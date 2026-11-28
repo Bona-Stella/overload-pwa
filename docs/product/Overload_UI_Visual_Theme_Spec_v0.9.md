@@ -50,6 +50,7 @@ linear-gradient(142deg, #28312C 0%, #222B26 50%, #1A231E 100%);
 - 과거 확인된 휴식일 `–`: 중립 보조색. 요일 대신 나타나지만 완료 의미가 아니다.
 - 세트 완료 원형 체크: 위 완료색 계열을 이용한 얇은 초록 체크와 둥근 테두리. **행 전체를 초록으로 채우지 않음.** 일반과 디로딩에서 동일 규칙. 완전 취소/정정 API 정책과 구분.
 - 홈과 운동 현황의 날짜 상태는 10.24.4절의 ✓/△/×/–을 공통 사용한다. 미래·판정 대기·근거 확인 불가는 기존 요일 또는 중립/미확정 표현을 유지하고 ×로 확정하지 않는다. 과거 날짜 숫자·루틴명만 어둡게 하며 상위 `opacity`로 상태 기호를 탈색시키지 않는다. △를 공식 완료율/G4 값으로 해석하거나 새 위험색·HEX를 정의하지 않는다.
+- 최근 운동 및 관련 기록 카드에서 `부분 완료`의 아이콘과 문구에 노란색 `--status-warning`을 적용한다. 완료는 `--status-done`, 기준 미달은 `--status-missed`, 물음표와 `확인 불가`는 중립 `--text-muted`를 사용한다. [기록 상태 CSS](../../src/features/statistics/statistics.css)
 
 **분석 ON 추천 게이지:** 0주부터 항상 가는 수평 트랙을 표시하며 채움 길이는 `clamp(weeks / 8, 0, 1)`. 0~4.0주(포함) Dusty Blue `#6C93C6`, 4.0주 초과는 황→주황→적의 점진 보간. 8주 이상 100% 빨강. 분석 OFF일 땐 게이지 숨김.
 
@@ -112,7 +113,7 @@ linear-gradient(142deg, #28312C 0%, #222B26 50%, #1A231E 100%);
 
 ## 7. T02-B 공통 표현 — 2026-11-07 개정
 
-주간 일정 상태 태그는 제목 행 오른쪽의 공통 76×32px 둥근 슬롯을 사용한다. 진행중의 체크에 완료색을 적용하고, 보기에는 기존 보조 텍스트색을 사용한다. 전환 태그 버튼은 세로 양쪽에 6px씩 터치 영역을 확장한다. 다음 행의 조작 아이콘은 15px로 표시하고 44×44px 버튼 영역과 키보드 포커스를 유지한다. [실제 스타일](../../src/features/workout-online/Presets.module.css)
+주간 일정 상태 태그는 제목 행 오른쪽의 공통 76×32px 둥근 슬롯을 사용한다. 진행중의 체크에 완료색을 적용하고, 보기에는 기존 보조 텍스트색을 사용한다. `전환` 버튼은 11px 양방향 화살표와 11px 글자 사이에 4px를 두고 수직 중앙에 맞춘다. 76×32px 외형과 세로 양쪽 6px의 확장 터치 영역을 사용한다. 다음 행의 조작 아이콘은 15px로 표시하고 44×44px 버튼 영역과 키보드 포커스를 유지한다. [실제 스타일](../../src/features/workout-online/Presets.module.css)
 
 홈 상태와 변경 범위 밖의 공통 표현은 [Decision Log 10.14절](Overload_UI_Decision_Log_v0.9.md#1014--2026-11-07-t02-b-최신-ui-통합-기준)을 따른다. 신규 프리셋의 요일 배정·루틴 폼·필터 동작은 [10.16절](Overload_UI_Decision_Log_v0.9.md#1016--다중-주간-루틴-일정과-자동-순환)이 우선한다. [현재 HTML](Overload_UI_Baseline_Wireframe_v0.9.html)은 무채색 정적 화면 기준이다. 확정 요구사항과 T02-B 최종 실기기 승인 여부는 별개다.
 
@@ -228,7 +229,7 @@ Onyx 전역 배경과 Dusty Blue `--accent`를 사용한다. 루틴에 한정된
 | 휴식 시간 | `RecordSubpageHeader`와 키보드 포커스를 유지한다. [소형 보조 버튼](#front18-card-visual-actions)인 편집·취소는 반복 구간 카드의 제목 오른쪽에 정렬한다. 5px 카드와 12px 패딩, `--surface-card`·`--border-subtle`을 쓴다. 편집은 3개 균등 열과 32px 삭제 열이다. 제목·숫자를 가운데 맞추며 행 사이 가로 구분선과 36px 무테 숫자 입력을 사용한다. 입력의 포커스와 오류 경계는 유지한다. 조회는 같은 너비의 가로 정보 열과 세로 구분선을 사용하며, 구간과 분:초를 가운데 정렬한다. 실제 설정은 3열, 승인된 4열은 Preview에 적용한다. |
 | 읽기 전용과 저장 | 한 카드 안에 같은 너비의 세 열을 배치한다. 세로 구분선과 가운데 정렬로 구간과 분:초를 표시한다. 승인된 4열은 합성 Preview에 적용한다. 편집의 구간 추가·삭제는 현행 고정 계약의 비활성 조작이다. 48px 저장 버튼은 `--text-primary` 배경과 `--surface-page` 글자를 쓴다. |
 | 알림 설정 | 공통 헤더와 5px 차콜 카드, `--border-subtle` 구분선. 우측 ON/OFF, 좌측 18px 아이콘의 활성 색은 `#9FBCE3`, 비활성은 `--text-muted`. 화면 어둡게는 원·중앙선과 ON의 반원 채움, 나머지는 광선/점·음파/음소거·종/사선 종 형태로 구분한다. |
-| 설정 컨트롤 | 두 위치 카드는 같은 크기로 2열 배치한다. 선택 카드와 3분할 시점 컨트롤에 `--accent`·`--accent-soft`를 쓴다. 볼륨은 `--accent`와 `#30343D`의 단일 트랙, 밝은 20px 손잡이와 `#B9D3FA` 퍼센트다. 재생·중지 아이콘은 같은 16px 자리에서 `▶`·`Ⅱ`로 바뀐다. |
+| 설정 컨트롤 | 두 위치 카드는 같은 크기로 2열 배치한다. 선택 카드와 3분할 시점 컨트롤에 `--accent`·`--accent-soft`를 쓴다. 볼륨은 `--accent`와 `#30343D`의 단일 트랙, 밝은 20px 손잡이와 `#B9D3FA` 퍼센트다. 전체 `알림 미리보기`와 개별 미리듣기의 재생·중지 아이콘은 같은 16px 자리에서 `▶`·`Ⅱ`로 바뀐다. 어둡게 시연에서도 상단에 동일한 미리보기 버튼을 배치한다. |
 | 시연과 운동 | 미리보기의 2열 상단·하단 카드는 5px이며 OFF는 회색조와 낮은 불투명도다. 움직임 줄이기에서는 정적 외곽선을 쓴다. 어둡게 오버레이는 `rgb(8 9 12 / 91%)`, 10초 이하 숫자는 `--status-warning`이다. 실제 운동은 측정된 하단 푸터 높이와 키보드 여백까지 오버레이에서 제외한다. |
 
 기존 운동의 상단 시간 바와 하단 준비 바는 같은 1초 점멸을 사용한다. 처음 18%에서 반전하고 나머지는 원래 표면으로 돌아온다. 각 영역의 색은 유지하며 하단 반전은 `--status-warning`을 사용한다. 움직임 줄이기에서는 정적 테두리를 표시한다. 이 부분 개선과 UI-20 통합 보류는 [P1 결정](Overload_UI_Decision_Log_v0.9.md#1040--p1-개선-정책과-순서)을 따른다. [상호작용 명세](ui-ux.md#휴식-타이머-알림)
@@ -299,7 +300,7 @@ Onyx 기본값은 `--accent: #6C93C6`, `--status-done: #74A68A`, `--status-warni
 
 - 일반 액션에는 `--radius-action: 999px` 캡슐을 쓴다. 기본 Primary는 Dusty Blue `--accent` 채움과 `--on-accent` 글자, 기본 보조는 `--border-subtle: #353941`의 카드와 같은 회색 테두리다. 초기 Preview의 `ActionButton`은 일반·모달·소형 최소 높이 48·44·36px을 사용했다. 서비스의 일반·소형 보조 `Button`과 운동 푸터는 [용도별 버튼 규격](#front18-controls-visual)을 적용한다. 토글·숫자 조절·전용 컨트롤의 기존 형태와 키보드 포커스를 유지한다. [버튼 CSS](../../src/components/common-ui/ActionButton.module.css) · [공통 테마 CSS](../../src/app/theme.module.css)
 - Toast는 페이지 흐름 밖의 캡슐형 알림이다. 정보는 강조색, 성공은 초록색, 주의는 노란색, 오류는 빨간 오류 아이콘으로 구분한다. 동기화는 두 회전 화살표, 전송은 구름과 위쪽 화살표 아이콘을 사용한다. [Toast CSS](../../src/components/common-ui/Toast.module.css) · [공통 아이콘](../../src/components/common-ui/FeedbackIcon.tsx)
-- 데이터 없는 조회 실패는 배경 배지 없는 오류 아이콘과 짧은 문구를 가운데 정렬한다. 공통 `RefreshButton`은 배경과 테두리 없이 왼쪽 18px 아이콘과 오른쪽 `새로고침`을 표시한다. 기본 최소 터치 높이는 44px이며 루틴 목록 제목의 기존 소형 배치는 36px이다. 조회 중 버튼을 비활성화하고 아이콘만 1.25초당 한 바퀴 반시계방향으로 회전시킨다. 대기 중 아이콘 대비를 유지하며, 모션 감소 설정에서는 정적인 점선 진행 표시를 제공한다. [조회 피드백 CSS](../../src/components/common-ui/ContentFeedback.module.css) · [루틴 목록 CSS](../../src/features/workout-online/Routine.module.css) · [동작 기준](ui-ux.md#front18-feedback)
+- 데이터 없는 조회 실패는 배경 배지 없는 오류 아이콘과 짧은 문구를 가운데 정렬한다. 공통 `RefreshButton`은 배경과 테두리 없이 왼쪽 18px 아이콘과 오른쪽 `새로고침`을 표시한다. 기본 최소 터치 높이는 44px이며 루틴 목록 제목의 기존 소형 배치는 36px이다. 조회 중 중복 입력을 막고 아이콘 대비와 버튼 외형을 유지한다. 아이콘은 중앙 관리한 Lucide `refresh-cw` 도형이며 viewBox의 중심에서 1.25초당 한 바퀴 시계방향으로 회전한다. 모션 감소 설정에서는 이 버튼에 정적인 점선 진행 표시를 제공한다. 설정의 앱 새로고침과 일정의 자동 순환은 같은 도형을 각 컨트롤의 기존 크기와 터치 영역에서 사용한다. [SVG 원본](../../src/components/icons/feedback.tsx) · [조회 피드백 CSS](../../src/components/common-ui/ContentFeedback.module.css) · [루틴 목록 CSS](../../src/features/workout-online/Routine.module.css) · [동작 기준](ui-ux.md#front18-feedback)
 
 <a id="front18-card-visual"></a>
 
@@ -345,6 +346,7 @@ Onyx 기본값은 `--accent: #6C93C6`, `--status-done: #74A68A`, `--status-warni
 | 승인 대기 검토 | 모서리 5px, 패딩 상하 8px·좌우 12px |
 | 과거 중량 검토 | 접이형 외곽의 상하 패딩 0px, 내부 투명·무선. 350px 이하 외곽 좌우 10px |
 | 독립 EmptyState | 모서리 5px, 패딩 상하 20px·좌우 16px, 최소 높이 222px |
+| 저장된 루틴 목록 카드 | 5px 공통 외곽, 상하 10px·좌우 12px, 목록 간격 8px. 제목과 본문은 왼쪽 기준으로 정렬하며 더보기는 우상단의 44×44px 조작 영역을 사용한다. |
 | 새 루틴 종목 없음 슬롯 | 모서리 5px, 패딩 8px, 최소 높이 78px, 점선 |
 | 기록 상세 수행 영역 | 항목 구분선 위 20px·아래 24px. 첫 항목과 웨이트·유산소 구획의 기존 배치 유지 |
 | 설정 목록 카드 | 상하 0px·좌우 12px, 행 자체 패딩 |
@@ -371,9 +373,9 @@ Onyx 기본값은 `--accent: #6C93C6`, `--status-done: #74A68A`, `--status-warni
 
 ### 설정·날짜 선택·일정
 
-- 설정 목록과 설치 카드 외곽은 5px, 상하 패딩 0px·좌우 12px이다. 행의 64px 조작 영역과 인접 행의 1px 구분선을 적용하며 유산소 거리 자동 추정과 운동 종목 보기 사이도 구분한다. 데이터 카드와 접이식 `앱 설치 · 오프라인 준비` 카드의 8px 간격은 상위 그룹에서 관리한다. [설정 메인 CSS](../../src/features/settings/SettingsMain.module.css) · [설치 카드 표면](../../src/pwa/PwaStatus.module.css)
+- 설정 목록과 설치 카드 외곽은 5px, 상하 패딩 0px·좌우 12px이다. 행의 64px 조작 영역과 인접 행의 1px 구분선을 적용하며 유산소 거리 자동 추정과 운동 종목 보기 사이도 구분한다. `앱 새로고침`은 데이터 카드의 공통 행과 18px 아이콘을 사용한다. 데이터 카드와 접이식 `앱 설치 · 오프라인 준비` 카드의 8px 간격은 상위 그룹에서 관리한다. [설정 메인 CSS](../../src/features/settings/SettingsMain.module.css) · [설치 카드 표면](../../src/pwa/PwaStatus.module.css)
 - 홈·루틴·운동 현황의 날짜 배치는 [22절](#front18-stage8-visual)을 따른다. 각 화면의 선택·오늘 강조·클릭 영역과 키보드 포커스는 해당 조작에 맞게 사용한다. [홈 날짜 CSS](../../src/features/home/Home.module.css) · [루틴 날짜 적용](../../src/features/workout-online/RoutineCards.tsx)
-- 일정 번호와 추가 버튼은 44×44px 원형이다. 번호와 추가 아이콘을 중심에 두고 기존 선택·비선택 색을 사용한다. 프리셋 보기와 활성 전환, 순환 설정 및 빈 프리셋 생성은 각각 기존 동작을 따른다. [프리셋 CSS](../../src/features/workout-online/Presets.module.css) · [일정 화면 동작](ui-ux.md#32-루틴-목록--routinelist)
+- 일정 번호와 추가 버튼은 44×44px 원형이다. 번호와 추가 아이콘을 중심에 두고 기존 선택·비선택 색을 사용한다. 프리셋 보기와 활성 전환, 순환 설정 및 빈 프리셋 생성은 각각 기존 동작을 따른다. 자동 순환의 15px 아이콘은 OFF에서 흰색 `--text-primary`, ON에서 파란색 `--accent`를 사용한다. 순환 변경 처리 중 같은 색으로 [공통 방향과 속도](#front18-feedback-visual)를 적용하며 모션 감소에서는 정지한다. 일시적으로 잠긴 순환·주변 버튼의 색상·불투명도·크기는 유지한다. [프리셋 CSS](../../src/features/workout-online/Presets.module.css) · [일정 화면 동작](ui-ux.md#32-루틴-목록--routinelist)
 
 <a id="front18-controls-visual"></a>
 
@@ -452,7 +454,7 @@ Onyx 기본값은 `--accent: #6C93C6`, `--status-done: #74A68A`, `--status-warni
 
 - 일반 웨이트 세트는 입력과 읽기 상태에서 동일한 16px 수치와 61px 행을 유지한다. 체크와 단위 슬롯은 제자리이며 다음 행의 문서상 위치를 보존한다. 한·두 자리와 소수의 숫자·단위 묶음은 열 중앙에 맞춘다. 맨몸은 추가 부하와 설명까지 포함한 기존 확장 행에서 완료 전후 높이·정렬을 유지한다. [세트 표](../../src/features/workout-flow/WeightFocus.tsx) · [고정 수치 슬롯](../../src/components/NumberWheel.module.css)
 - 루틴 상세의 좁은 유산소 목표 4열은 `18:08`, `59:59`, `1:00:00`을 한 줄로 표시한다. 상단 고정 타이머와 유산소 타이머는 정상 길이를 한 줄로 표시하고 계약상 긴 문자열은 영역 안에서 줄바꿈한다. 시간 표시 반올림과 저장 원본·정밀도는 독립적이다. [시간 표현](../../src/components/duration.ts) · [루틴 상세](../../src/features/workout-online/RoutineDetail.module.css)
-- 날짜의 가로 배치는 7열, 3px 간격, 78px 높이를 기준으로 한다. 홈의 원래 파란 오늘 캡슐과 다른 날짜 강조 중의 1px 중립 오늘 윤곽을 유지한다. 루틴은 14px 숫자 자리에 6px 채움점을 사용하며 기본 오늘 윤곽은 2px 회색, 선택 윤곽은 2px 강조색이다. 다른 날짜가 선택되면 오늘의 점은 보조 회색을 사용한다. 선택 요일 글자에만 강조색을 적용한다. 홈·루틴 날짜 상세는 패딩 10px, 5px 모서리, 입력 표면, 11px·1.5를 사용한다. 읽기 전용 운동 현황은 날짜 숫자와 오늘 강조 캡슐을 유지한다. 키보드 포커스와 포인터 선택을 구별한다. [홈 날짜 CSS](../../src/features/home/Home.module.css) · [공통 날짜 CSS](../../src/components/common-ui/WeekDateGrid.module.css)
+- 날짜의 가로 배치는 7열, 3px 간격, 78px 높이를 기준으로 한다. 홈의 원래 파란 오늘 캡슐과 다른 날짜 강조 중의 1px 중립 오늘 윤곽을 유지한다. 루틴은 14px 숫자 자리에 6px 채움점을 사용하며 기본 오늘 윤곽은 2px 회색, 선택 윤곽은 2px 강조색이다. 다른 날짜가 선택되면 오늘의 점은 보조 회색을 사용한다. 선택 요일 글자에만 강조색을 적용한다. 홈·루틴 날짜 상세는 패딩 10px, 5px 모서리, 입력 표면, 11px·1.5를 사용한다. 읽기 전용 운동 현황의 날짜 숫자는 홈과 같은 11px 및 굵기 650(`--type-week-date-weight`)을 적용한다. 오늘 강조 캡슐과 기존 상태색은 계속 사용한다. 키보드 포커스와 포인터 선택을 구별한다. [홈 날짜 CSS](../../src/features/home/Home.module.css) · [공통 날짜 CSS](../../src/components/common-ui/WeekDateGrid.module.css)
 - 기록 주간 요약은 같은 폭의 3열·세로 구분선·중앙 정렬을 쓴다. 시계·아령·발은 16px다. 주간/월간, 세트/총중량 및 성장 기간은 2개 또는 4개가 같은 캡슐과 48px 터치 높이를 공유한다. [정보 열](../../src/components/common-ui/MetricColumns.module.css) · [분할 선택](../../src/components/common-ui/SegmentedControl.module.css)
 
 ### 중앙 SVG 관리
