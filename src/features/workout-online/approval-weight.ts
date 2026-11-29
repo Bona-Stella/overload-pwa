@@ -9,13 +9,19 @@ export function suggestedApproval(reference: string, direction: 'increase' | 'de
   const proposal = adjustApproval(reference, direction === 'increase' ? 1 : -1, load === 'PLATE' || load === 'STACK' ? '5' : '2')
   return weightKg(proposal) ? proposal : null
 }
-/** Display exclusion, without rewriting the server's assessment or approval events. */
+export function matchesOriginalCombination(initial: Session['initialPlan'], snapshot: Snapshot, id: string) {
+  const original = initial.weightExercises.find(p => p.sessionExerciseId === id)
+  const applied = snapshot.appliedPlan.weightExercises.find(p => p.sessionExerciseId === id)
+  const registry = snapshot.sessionExercises.find(e => e.id === id)
+  return !!original && !!applied && registry?.standardExerciseId === original.standardExerciseId
+    && applied.manufacturerId === original.manufacturerId && applied.loadType === original.loadType
+}
+
 export function changedOriginalCombination(initial: Session['initialPlan'], snapshot: Snapshot) {
+  if (snapshot.originalCombinationChanged) return true
   const removed = initial.weightExercises.some(p => !snapshot.appliedPlan.weightExercises.some(e => e.sessionExerciseId === p.sessionExerciseId))
   const added = snapshot.appliedPlan.weightExercises.some(e => !initial.weightExercises.some(p => p.sessionExerciseId === e.sessionExerciseId))
-  return removed && added || initial.weightExercises.some(p => {
-    const actual = snapshot.appliedPlan.weightExercises.find(e => e.sessionExerciseId === p.sessionExerciseId)
-    const registry = snapshot.sessionExercises.find(e => e.id === p.sessionExerciseId)
-    return !!actual && (actual.manufacturerId !== p.manufacturerId || actual.loadType !== p.loadType || registry?.standardExerciseId !== p.standardExerciseId)
-  })
+  return removed && added || initial.weightExercises.some(p =>
+    snapshot.appliedPlan.weightExercises.some(e => e.sessionExerciseId === p.sessionExerciseId)
+      && !matchesOriginalCombination(initial, snapshot, p.sessionExerciseId))
 }

@@ -201,11 +201,11 @@ try{
   }
   await d.click('운동 종료',root);await d.click('운동 종료',dialog)
   await waitFor(()=>visible('운동 기록 요약'),'partial workout summary')
-  const reviewed=(await d.api('GET','/api/v1/workout-sessions/'+rid+'/assessment')).body
-  assert.deepEqual(reviewed.weightReview.exercises.map(e=>e.advice),['INCREASE','DECREASE','DECREASE'])
-  assert.deepEqual(reviewed.weightReview.exercises.map(e=>e.sets.map(s=>s.contributes)),[[true,true,true],[false,false,true],[false,false,false]])
-  assert(reviewed.currentAssessment.evaluation.exercises.every(e=>!e.eligible))
+  const reviewed=(await d.api('GET','/api/v1/workout-sessions/'+rid+'/weight-review')).body
+  assert.deepEqual(reviewed.frozen.exercises.map(e=>e.guidance.advice),['INCREASE','DECREASE','DECREASE'])
+  assert.deepEqual(reviewed.frozen.exercises.map(e=>e.guidance.sets.map(s=>s.contributes)),[[true,true,true],[false,false,true],[false,false,false]])
   const originalAssessment=(await detail(rid)).completionAssessment
+  assert(originalAssessment.exercises.every(e=>!e.eligible))
   assert.equal(await has('[aria-label="웨이트 수행"]'),true)
   const order=await d.evaluate(`(()=>{const a=[...document.querySelectorAll('article')].find(a=>a.querySelector('h1')?.textContent==='운동 기록 요약');return a.innerText})()`)
   assert(order.indexOf('이번 운동의 중량 검토')<order.indexOf('WEIGHT'))

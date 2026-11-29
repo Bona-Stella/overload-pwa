@@ -696,22 +696,22 @@ test('provisional assessment validates owner, generation, session, kind and matc
   data={...valid,evaluation:null,reasonCodes:['DELOAD_SESSION']};assert.equal((await api.progressAssessment(scope,start.id,signal)).evaluation,null)
 })
 
-test('assessment response validates independent weight-review version, baseline and complete-set evidence',async()=>{
-  const evaluation={schemaVersion:2,ruleVersion:'task009-completion-v1',sessionVersion:'3',assessedAt:'2026-11-13T00:00:00Z',overallWeightPlanComplete:false,exercises:[]}
-  const review={schemaVersion:1,ruleVersion:'workout-weight-review-v1',sessionVersion:'3',assessedAt:evaluation.assessedAt,
-    exercises:[{sessionExerciseId:OTHER,advice:'DECREASE',reasonCodes:[],referenceWeightKg:'45',plannedSetCount:4,completedSetCount:3,minReps:8,maxReps:12,incomplete:true,
-      sets:[OTHER,DEVICE,ROUTINE].map((id,i)=>({performedSetId:id,ordinal:i+1,reps:10,contributes:false}))}]}
-  const valid={...scope,sessionId:start.id,status:'FINISHED',version:'3',completionAssessment:evaluation,currentAssessment:{state:'EVALUATED',reasonCodes:[],advice:null,evaluation},weightReview:review}
-  let data=structuredClone(valid)
-  const api=new WorkoutApi({workoutRequest:async()=>({status:200,data})}),signal=new AbortController().signal
-  assert.equal((await api.assessment(scope,start.id,signal)).weightReview.exercises[0].advice,'DECREASE')
-  for(const patch of [{sessionVersion:'2'},{schemaVersion:2},{ruleVersion:'unknown'}]){
-    data={...valid,weightReview:{...review,...patch}};await assert.rejects(()=>api.assessment(scope,start.id,signal))
+test('benchmarks reads scoped sealed evidence and rejects extraneous generation, session or invalid fact counts', async () => {
+  const slot=routine.weightPlacements[0]
+  const context={routineId:routine.id,sourcePlacementId:slot.id,standardExerciseId:slot.standardExerciseId,
+    manufacturerId:null,loadType:null,plannedSetCount:3,minReps:6,maxReps:10,approvedWeightKg:slot.approvedWeightKg,unit:'KG'}
+  const benchmark={sessionId:OTHER,sessionVersion:'1',endedAt:session().startedAt,
+    performedSetIds:[OTHER,DEVICE,ROUTINE],reps:[10,11,9],repsSum:'30',ruleVersion:'task009-completion-v2'}
+  const item={sessionExerciseId:session().initialPlan.weightExercises[0].sessionExerciseId,context,benchmark,reasonCode:null}
+  const valid={...scope,sessionId:start.id,version:'3',writerEpoch:'0',items:[item]}
+  let data=valid, path
+  const api=new WorkoutApi({workoutRequest:async (_owner, requestPath)=>{path=requestPath;return {status:200,data}}})
+  const signal=new AbortController().signal
+  assert.equal((await api.benchmarks(scope,start.id,signal)).items[0].benchmark.repsSum,'30')
+  assert.equal(path,'/api/v1/workout-sessions/'+start.id+'/benchmarks')
+  for(const patch of [{dataGeneration:'0'},{sessionId:OTHER},{items:[{...item,context:{...context,loadType:'UNKNOWN'}}]},
+    {items:[{...item,benchmark:{...benchmark,repsSum:'31'}}]},{items:[{...item,benchmark:null}]}]) {
+    data={...valid,...patch}
+    await assert.rejects(()=>api.benchmarks(scope,start.id,signal))
   }
-  for(const patch of [{referenceWeightKg:null},{referenceWeightKg:45},{completedSetCount:4},{incomplete:false},{sets:[]}]) {
-    data={...valid,weightReview:{...review,exercises:[{...review.exercises[0],...patch}]}};
-    await assert.rejects(()=>api.assessment(scope,start.id,signal))
-  }
-  data={...valid,weightReview:undefined};await assert.rejects(()=>api.assessment(scope,start.id,signal))
-  data={...valid,weightReview:null};assert.equal((await api.assessment(scope,start.id,signal)).weightReview,null)
 })

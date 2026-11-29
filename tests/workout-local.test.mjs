@@ -40,13 +40,12 @@ test('replacements retain only real initial-slot links, preserve target count an
   assert.deepEqual(completed,preserved)
 })
 
-test('changing original equipment and returning preserves the local review exclusion without changing initial facts or the wire snapshot',()=>{
+test('changing original equipment and returning sends the exclusion flag with the snapshot without changing initial facts',()=>{
   const original=local(), plan=structuredClone(original.initialPlan)
   const equipment={manufacturerId:original.snapshot.appliedPlan.weightExercises[0].manufacturerId,loadType:original.snapshot.appliedPlan.weightExercises[0].loadType}
   let w=change(original,x=>m.changeEquipment(x,E,{...equipment,manufacturerId:OTHER}))
   w=change(w,x=>m.changeEquipment(x,E,equipment))
-  assert.equal(w.originalCombinationChanged,true);assert.ok(localWorkout(w));assert.deepEqual(w.initialPlan,plan)
-  assert.equal('originalCombinationChanged' in w.snapshot,false)
+  assert.equal(w.snapshot.originalCombinationChanged,true);assert.ok(localWorkout(w));assert.deepEqual(w.initialPlan,plan)
 })
 
 test('initial plan and server copy stay unchanged while applied plan and exact text are independent',()=>{

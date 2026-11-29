@@ -1,6 +1,4 @@
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
-import type { ReferenceRecord } from '../workout-online/reference-reminder.ts'
-import type { Routine } from '../workout-online/types.ts'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { StatusNotice, Button } from '../../components/ui.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
@@ -16,15 +14,16 @@ import { LocalWorkoutView } from './LocalWorkoutFlow.tsx'
 import { ApprovalControls } from './ApprovalControls.tsx'
 import type { WorkoutApi } from '../workout-online/api.ts'
 import { useProgressAssessment } from './useProgressAssessment.ts'
+import { useWorkoutBenchmarks } from './useWorkoutBenchmarks.ts'
 export { LocalWorkoutView } from './LocalWorkoutFlow.tsx'
 
-export function LocalWorkoutScreen({ server, policy, definitions, manufacturers = [], activities = [], authorized, localOnly = false, onExitGuard, sync, authenticated = false, onReady, onOpened, onWorkoutChange, offlineRestart = false, visible = true, preparingSummary = false, onHome, backLabel, history = [], historyPending, historyFailed, assessmentApi, referenceRecords = [], referenceRoutine = null, navigationIssue, permissionIssue, accountIssue, onReconnect, onRecheckSession, recheckBeforeOpen, editor }: {
+export function LocalWorkoutScreen({ server, policy, definitions, manufacturers = [], activities = [], authorized, localOnly = false, onExitGuard, sync, authenticated = false, onReady, onOpened, onWorkoutChange, offlineRestart = false, visible = true, preparingSummary = false, onHome, backLabel, history = [], historyPending, historyFailed, assessmentApi, benchmarkRevision = 0, navigationIssue, permissionIssue, accountIssue, onReconnect, onRecheckSession, recheckBeforeOpen, editor }: {
   server: Session; policy: RestPolicy; definitions: StandardExercise[]; manufacturers?: Manufacturer[]; activities?: CardioActivity[]
   authorized: () => boolean; localOnly?: boolean; onExitGuard?: ExitGuardRegistration; sync?: SyncOptions; authenticated?: boolean
   onReady?: (workout: LocalWorkout) => void; onWorkoutChange?: (workout: LocalWorkout) => void
   onOpened?: (session: Session) => void; preparingSummary?: boolean
   offlineRestart?: boolean; visible?: boolean; onHome?: () => void; backLabel?: string; history?: Session[] | null; historyPending?: boolean; historyFailed?: boolean
-  assessmentApi?: Pick<WorkoutApi, 'progressAssessment'>; referenceRecords?:ReferenceRecord[]; referenceRoutine?:Routine|null
+  assessmentApi?: Pick<WorkoutApi, 'progressAssessment' | 'benchmarks'>; benchmarkRevision?: number
   navigationIssue?: string; permissionIssue?: string; accountIssue?: string; onReconnect?: () => void; onRecheckSession?: () => void
   recheckBeforeOpen?: () => Promise<Session | null>
   editor?: LocalWorkoutController
@@ -43,6 +42,7 @@ export function LocalWorkoutScreen({ server, policy, definitions, manufacturers 
   })
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const progress = useProgressAssessment(state.workout, authenticated ? assessmentApi : undefined)
+  const benchmarks = useWorkoutBenchmarks(state.workout, authenticated ? assessmentApi : undefined, benchmarkRevision)
   const opening = state.loading || checking
   const openFailure = checking ? retryFailure ?? state.openFailure : state.openFailure
   const showOpening = visible && !openFailure && !preparingSummary
@@ -156,7 +156,7 @@ export function LocalWorkoutScreen({ server, policy, definitions, manufacturers 
       && <ApprovalControls key="approval" state={state} controller={controller} />,
   ].filter(Boolean)
   return <LocalWorkoutView state={state} controller={controller} definitions={definitions} manufacturers={manufacturers} activities={activities}
-    referenceRecords={referenceRecords} referenceRoutine={referenceRoutine} history={history} historyPending={historyPending} historyFailed={historyFailed} visible={visible} onHome={onHome} backLabel={backLabel} notices={notices} progressAssessment={progress.value}
+    benchmarks={benchmarks} history={history} historyPending={historyPending} historyFailed={historyFailed} visible={visible} onHome={onHome} backLabel={backLabel} notices={notices} progressAssessment={progress.value}
     progressAssessmentPending={progress.pending}
     preparingSummary={preparingSummary} confirmingFinish={confirmingFinish} navigationIssue={navigationIssue}
     recheckIssue={checkFailure === 'read' ? '현재 운동 상태를 확인하지 못했습니다. 연결을 확인해 주세요.' : checkFailure === 'changed'

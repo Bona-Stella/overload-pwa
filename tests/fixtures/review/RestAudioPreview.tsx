@@ -170,7 +170,7 @@ function ProcessSession({ editor, data, reset, screen, setScreen }: {
   const back = () => navigateBack(() => setScreen('home', true))
   return <AppShell authenticated focused={screen !== 'home'} tab="home" onNavigate={() => {}}>
     {screen === 'home' && <ProcessHome data={data} onStart={reset} editor={finished ? undefined : editor} local={state.workout} onResume={resume} />}
-    {finished && weightReview && screen === 'summary' && <WorkoutSummary {...summaryData(finished, null, exercises)}
+    {finished && weightReview && screen === 'summary' && <WorkoutSummary {...summaryData(finished, exercises)}
       takeInitialScroll={takeInitialScroll} manufacturers={[]} onBack={back}
       reviewContent={<SavedWeightReview api={weightReview} session={finished} readOnly={false} disabled={false} preview
         authorized={() => true} onChanged={async () => {}} />}

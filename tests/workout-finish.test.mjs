@@ -326,7 +326,7 @@ async function closed(options={}){
   let server=options.server??session({status:'FINISHED',version:'1',endedAt:new Date(at+20).toISOString(),closedAt:new Date(at+50).toISOString(),completionAssessment:assessment('1')}),events=[],pending=options.initialPending??null,held=true,authorized=true,fail=()=>false
   const calls=[],store={deviceId:async()=>DEVICE,saveSession:async()=>{},closedWrite:async()=>clone(pending),saveClosedWrite:async(next,previous,guard)=>{assert.deepEqual(previous,pending);if(!guard()||fail(next,pending))throw new LocalStoreError();pending=clone(next)}}
   const changes=()=>({...scope,sessionId:server.id,version:server.version,events:clone(events)})
-  const api={detail:async()=>clone(server),assessment:async()=>({...scope,sessionId:server.id,status:server.status,version:server.version,completionAssessment:server.completionAssessment,currentAssessment:{state:'EVALUATED',reasonCodes:[],advice:null,evaluation:server.completionAssessment}}),changes:async()=>changes(),records:async(_scope,_id,body)=>{
+  const api={detail:async()=>clone(server),changes:async()=>changes(),records:async(_scope,_id,body)=>{
     calls.push(clone(body));if(options.sendGate)await options.sendGate.promise
     if(body.expectedVersion!==server.version)throw{status:409,code:'SESSION_VERSION_CONFLICT'}
     server.version=String(BigInt(server.version)+1n)
@@ -335,10 +335,10 @@ async function closed(options={}){
       const result={timerMs:60000,...values,measurement:measurement&&{distanceSource:measurement.distanceSource,actualSpeedKmh:measurement.actualSpeedKmh}}
       events.push({id:crypto.randomUUID(),recordId:id,recordKind:'CARDIO',changeKind:'CORRECTED',before:null,after:{id,result},changeContext:{sessionVersion:server.version},recordedAt:new Date(at).toISOString()})
     }
-    const ack={...scope,sessionId:server.id,status:server.status,version:server.version,changed:true,changeEventIds:events.map(e=>e.id),recoveredIds:[],alreadyPresentIds:[],deletedAt:null}
+    const ack={...scope,sessionId:server.id,status:server.status,version:server.version,changed:true,changeEventIds:events.map(e=>e.id),deletedAt:null}
     if(options.lose)throw Error('lost response');return ack
   }}
-  const c=new ClosedWorkoutController(api,store,scope,server.id,()=>authorized,undefined,options.acquire??(async()=>options.readonly?null:{held:()=>held,release(){held=false}}),undefined,undefined,options.assessment);await c.open()
+  const c=new ClosedWorkoutController(api,store,scope,server.id,()=>authorized,undefined,options.acquire??(async()=>options.readonly?null:{held:()=>held,release(){held=false}}),undefined,undefined);await c.open()
   const body=()=>({dataGeneration:scope.dataGeneration,expectedVersion:server.version,setCorrections:[{id:OTHER,weightKg:'62.5',reps:9}],cardioCorrections:[],deletedPerformedSetIds:[],deletedCardioResultIds:[]})
   return{c,api,calls,body,read:()=>clone(pending),remote:()=>clone(server),setVersion:v=>server.version=v,authorize:v=>authorized=v,fail:fn=>fail=fn}
 }
@@ -373,16 +373,22 @@ test('closed version conflict keeps original expectedVersion and requires explic
 })
 test('closed reapproval can prepare a durable request on LAN HTTP without crypto.randomUUID', async () => {
   const browserMethod = Object.getOwnPropertyDescriptor(crypto, 'randomUUID')
-  const e = await closed()
+  const server=session({status:'FINISHED',version:'1',completionAssessment:{...assessment('1'),
+    pendingApprovals:[{sessionExerciseId:E,requestIds:[OTHER]}]}})
+  server.snapshot.approvalResults=[{id:OTHER,sessionExerciseId:E,status:'PENDING'}]
+  const e = await closed({server})
   let sent
-  e.api.routine = async () => clone(routine)
+  e.api.weightReview = async () => ({version:'1',routineVersion:routine.version,
+    current:[{sessionExerciseId:E,approvalEventId:OTHER,approvedWeightKg:routine.weightPlacements[0].approvedWeightKg}]})
   e.api.resolveClosed = async (_scope, _id, body) => {
     sent = body
     throw { status: 409, code: 'RESOLUTION_CONFLICT' }
   }
   Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined })
   try {
-    assert.equal(await e.c.resolve(E, 'REAPPROVE', '52.123456'), false)
+    const context=await e.c.approvalContext(E,'1')
+    assert.equal(await e.c.resolve(E,'1',{...context,nextWeight:'52.123456'}),false)
+    assert.equal(sent.expectedApprovalEventId,OTHER)
     assert.match(sent.newApprovalRequest.id, /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/)
     assert.equal(sent.expectedVersion, '1')
     assert.equal(sent.newApprovalRequest.expectedRoutineVersion, routine.version)

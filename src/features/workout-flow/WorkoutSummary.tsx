@@ -47,10 +47,10 @@ export function WeightApprovalHistory({ children }: { children: ReactNode }) {
   </Card>
 }
 
-export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, weights, cardio, manufacturers, plannedSets, whole, onBack, backLabel, dataNote, detail = false, recordMenu, children, reviewState = 'ready', reviewIssue, timing, reviewExcluded = false, previewApproval = false, historicalWeights = [], onPreviewApprove, reviewContent, recordFacts, recordRange, achievementReasons = {}, takeInitialScroll, recordChanges, recordFooter }: {
+export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, weights, cardio, manufacturers, plannedSets, whole, onBack, backLabel, dataNote, detail = false, recordMenu, children, timing, reviewExcluded = false, previewApproval = false, historicalWeights = [], onPreviewApprove, reviewContent, recordFacts, recordRange, achievementReasons = {}, takeInitialScroll, recordChanges, recordFooter }: {
   recordFacts?:RecordSummary;recordRange?:string;achievementReasons?:Record<string,string[]>
   routine: string; date: string; recordTime?:string; elapsed?: number; deload: boolean; weights: WeightSummary[]; dataNote?: string
-  onPreviewApprove?:(choices:{id:string;nextKg:string}[])=>Promise<boolean>;reviewContent?:ReactNode; historicalWeights?: WeightSummary[]; previewApproval?: boolean; reviewExcluded?: boolean; timing?: { start: string; end: string }; detail?: boolean; recordMenu?: ReactNode; children?: ReactNode; reviewState?: 'ready' | 'unavailable'; reviewIssue?: string
+  onPreviewApprove?:(choices:{id:string;nextKg:string}[])=>Promise<boolean>;reviewContent?:ReactNode; historicalWeights?: WeightSummary[]; previewApproval?: boolean; reviewExcluded?: boolean; timing?: { start: string; end: string }; detail?: boolean; recordMenu?: ReactNode; children?: ReactNode
   cardio: CardioSummary[]; manufacturers: Manufacturer[]; plannedSets: number; whole: boolean; onBack: () => void; backLabel?: string
   takeInitialScroll?: () => boolean
   recordFooter?: ReactNode
@@ -119,9 +119,8 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
     {reviewContent === undefined && detail && historicalWeights.some(w => w.review)
       ? <WeightApprovalHistory><WeightReview weights={historicalWeights} readOnly preview={previewApproval}/></WeightApprovalHistory>
       : reviewContent}
-    {reviewContent===undefined && !detail && !deload && !reviewExcluded && (reviewIssue
-      ? <p role="alert">{reviewIssue}</p>
-      : reviewState === 'ready' && reviews.length > 0 && <WeightReview key={JSON.stringify(reviews)} weights={reviews} preview={previewApproval} onApprove={onPreviewApprove} />)}
+    {reviewContent===undefined && !detail && !deload && !reviewExcluded && reviews.length > 0
+      && <WeightReview key={JSON.stringify(reviews)} weights={reviews} preview={previewApproval} onApprove={onPreviewApprove} />}
     {(weights.length > 0 || cardio.length > 0) && <Card className={styles.performance}>
       {weights.length > 0 && <section aria-label="웨이트 수행">
         <div className={styles.performanceHeading}><h3 className={styles.eyebrow}>WEIGHT</h3><hr/>

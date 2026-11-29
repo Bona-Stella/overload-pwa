@@ -85,7 +85,7 @@ window.feedback.trySummaryBack=()=>{
  navigateBack(()=>{})
 }
 const recordController={edit:async body=>{window.feedback.corrections.push(body);return true},}
-const recordState={server:recordServer,assessment:{userId:recordServer.userId,dataGeneration:recordServer.dataGeneration,sessionId:recordServer.id,version:'0',completionAssessment:null,currentAssessment:{state:'EVALUATED',evaluation:null},weightReview:{schemaVersion:1,ruleVersion:'workout-weight-review-v1',sessionVersion:'0',assessedAt:recordServer.closedAt,exercises:reviewExercises}},changes:{events:[]},pending:null,busy:false,writable:true,issue:null,notice:''}
+const recordState={server:recordServer,changes:{events:[]},pending:null,busy:false,writable:true,issue:null,notice:''}
 const derivedRecordState=structuredClone(recordState)
 const derivedRecord=derivedRecordState.server.snapshot.state.cardioResults[0]
 derivedRecord.result={activeMs:600000,timerMs:600000,corrected:false,distanceKm:'1',averageBpm:null,measurement:{actualSpeedKmh:'6',distanceSource:'CALCULATED'}}
@@ -98,13 +98,14 @@ const pendingApprovalState=structuredClone(recordState)
 pendingApprovalState.server.snapshot.approvalResults=[{
  id:crypto.randomUUID(),sessionExerciseId:first.sessionExerciseId,status:'PENDING',reason:'ROUTINE_CHANGED',
 }]
+pendingApprovalState.server.completionAssessment={pendingApprovals:pendingApprovalState.server.snapshot.approvalResults.map(({id,sessionExerciseId})=>({sessionExerciseId,requestIds:[id]}))}
 const recordViewStates={frozen:frozenRecordState,'pending-approval':pendingApprovalState,'derived-cardio':derivedRecordState,'derived-summary':derivedRecordState}
 const frozenSets=structuredClone(frozenServer.snapshot.state.performedSets)
 frozenServer.completionAssessment={schemaVersion:2,ruleVersion:'task009-completion-v1',sessionVersion:'0',assessedAt:frozenServer.closedAt,overallWeightPlanComplete:true,exercises:[{sessionExerciseId:first.sessionExerciseId,eligible:true,reasonCodes:[],comparisonContext:{routineId:frozenServer.initialPlan.routineId,sourcePlacementId:first.sourcePlacementId,standardExerciseId:first.standardExerciseId,approvedWeightKg:first.approvedWeightKg,plannedSetCount:3,minReps:first.minReps,maxReps:first.maxReps,unit:'KG'},evaluatedPerformedSetIds:frozenSets.map(s=>s.id),evaluatedReps:frozenSets.map(s=>s.reps),repsSum:'37',benchmarkEvidence:null,advice:'INCREASE',adviceReason:'ALL_AT_OR_ABOVE_MAX_REPS'}]}
 frozenServer.snapshot.state.performedSets[0].reps=5
 const savedReviewItem = {
  sessionExerciseId:first.sessionExerciseId, sourcePlacementId:first.sourcePlacementId, name:first.exerciseName,
- loadType:first.loadType, recommendedWeightKg:'50', guidance:reviewExercises[0],
+ loadType:first.loadType, approvalEventId:null, recommendedWeightKg:'50', guidance:reviewExercises[0],
 }
 const savedReviewNegative = ['MAINTAIN','UNAVAILABLE'].map(advice=>({
  ...savedReviewItem, name:'표시하면 안 되는 '+advice, sessionExerciseId:crypto.randomUUID(), recommendedWeightKg:null,
@@ -131,14 +132,14 @@ function ApprovalSummaryFixture({ empty }) {
   window.feedback.approvalNetwork=controls
   const exercises=empty?[]:recordServer.initialPlan.weightExercises.map((plan,index)=>({
    sessionExerciseId:plan.sessionExerciseId,sourcePlacementId:plan.sourcePlacementId,name:plan.exerciseName,
-   recommendedWeightKg:['50','25','35'][index],loadType:plan.loadType,guidance:reviewExercises[index],
+   recommendedWeightKg:['50','25','35'][index],approvalEventId:null,loadType:plan.loadType,guidance:reviewExercises[index],
   }))
   let version='0', approvals=[]
   const view=()=>({
    userId:recordServer.userId,dataGeneration:recordServer.dataGeneration,sessionId:recordServer.id,version,routineVersion:version,
    frozen:{sessionVersion:'0',exercises},approvals,
    current:exercises.map(item=>({sessionExerciseId:item.sessionExerciseId,available:true,
-    approvedWeightKg:approvals.find(event=>event.sessionExerciseId===item.sessionExerciseId)?.nextWeightKg??item.guidance.referenceWeightKg})),
+    approvalEventId:null,approvedWeightKg:approvals.find(event=>event.sessionExerciseId===item.sessionExerciseId)?.nextWeightKg??item.guidance.referenceWeightKg})),
   })
   return {version:()=>version,api:{
    weightReview:async()=>{controls.reads++;if(controls.failReads)throw Error('Read failed');return view()},
@@ -307,7 +308,6 @@ function ConfirmedSummaryFixture(){
  const [summaryReads]=useState(()=>[])
  const [api]=useState(()=>({
   async detail(){summaryReads.push('detail');if(summaryReads.filter(x=>x==='detail').length===1)throw new Error('summary read failed');return finishedSummarySource},
-  async assessment(){summaryReads.push('assessment');if(summaryReads.filter(x=>x==='assessment').length===1)throw new Error('summary read failed');return {...recordState.assessment,version:finishedSummarySource.version,weightReview:null}},
   async changes(){summaryReads.push('changes');return {...recordState.changes,version:summaryReads.includes('detail')?finishedSummarySource.version:'0'}},
   async weightReview(){summaryReads.push('weightReview');return {userId:finishedSummarySource.userId,dataGeneration:finishedSummarySource.dataGeneration,sessionId:finishedSummarySource.id,version:finishedSummarySource.version,current:[],approvals:[],frozen:null}},
   async finish(){summaryReads.push('finish');throw new Error('unexpected finish')},

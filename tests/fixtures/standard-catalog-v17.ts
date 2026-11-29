@@ -51,7 +51,6 @@ try {
   await change(x=>sync.acceptSnapshot(x,ack),true)
   check(w.pendingSnapshot===null&&w.snapshot.performedSets[0].manufacturerId===a.manufacturerId,'ACK preserves equipment')
   passed.push('혼합 완료 장비 IDB/서버 보존·고정 본문 duplicate·동일 revision 장비 충돌409·과거 장비 변조422')
-  const recoverySource=m.applyLocalChange(w,x=>complete(x,E,4)),missing=recoverySource.snapshot.performedSets.find(s=>s.ordinal===4)
   await change(x=>sync.intendFinish(x,Date.now()));await change(sync.sealFinish,true)
   const finishJson=w.finish.requestJson,finish=await api.finish(scope,server.id,JSON.parse(finishJson),signal)
   const again=await api.finish(scope,server.id,JSON.parse(finishJson),signal);check(again.duplicate&&finish.completionAssessment.schemaVersion===2,'FINISH duplicate schema2 assessment')
@@ -60,15 +59,12 @@ try {
   const edit={dataGeneration:scope.dataGeneration,expectedVersion:detail.version,setCorrections:[{id:request.snapshot.performedSets[0].id,weightKg:'61',reps:9}],cardioCorrections:[],deletedPerformedSetIds:[],deletedCardioResultIds:[]}
   await api.records(scope,server.id,edit,signal);detail=await api.detail(scope,server.id,signal)
   check(detail.snapshot.state.performedSets.find(s=>s.id===edit.setCorrections[0].id).manufacturerId===a.manufacturerId,'correction retains equipment')
-  const recovery={dataGeneration:scope.dataGeneration,expectedVersion:detail.version,confirm:true,origin:{editorDeviceId:w.editorDeviceId,writerEpoch:w.writerEpoch,localRevision:recoverySource.localRevision},performedSets:[missing],cardioResults:[]}
-  await api.recover(scope,server.id,recovery,signal);detail=await api.detail(scope,server.id,signal)
-  check(detail.snapshot.state.performedSets.find(s=>s.id===missing.id).manufacturerId===b.manufacturerId,'recovered original equipment')
+  const missing=detail.snapshot.state.performedSets.find(s=>s.manufacturerId===b.manufacturerId)
   await api.records(scope,server.id,{...edit,expectedVersion:detail.version,setCorrections:[],deletedPerformedSetIds:[missing.id]},signal)
   detail=await api.detail(scope,server.id,signal);const changes=await api.changes(scope,server.id,signal)
   check(changes.events.some(e=>e.changeKind==='DELETED'&&e.recordId===missing.id&&e.before.manufacturerId===b.manufacturerId),'deleted original equipment audit')
   check(JSON.stringify(detail.completionAssessment)===sealed,'first assessment immutable')
-  check((await api.assessment(scope,server.id,signal)).currentAssessment.evaluation.schemaVersion===2,'current assessment schema2')
-  passed.push('실제 FINISH 재송신·평가schema2·정정/명시 복구/삭제 감사의 장비 원본·최초 평가 불변')
+  passed.push('실제 FINISH 재송신·평가schema2·정정/삭제 감사의 장비 원본·최초 평가 불변')
   window.catalogV17Result.status='PASS'
 } catch(error) {window.catalogV17Result={status:'FAIL',passed,error:error.stack}}
 finally {await store.close();document.querySelector('#result').textContent=JSON.stringify(window.catalogV17Result,null,2)}

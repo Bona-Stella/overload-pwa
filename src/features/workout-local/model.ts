@@ -9,6 +9,7 @@ import { defaultRestAlerts, REST_TEST_MIDDLE_SECONDS, REST_TEST_SECONDS } from '
 import type { RestAlerts } from '../workout-flow/rest-alerts.ts'
 import { WorkoutActionError } from './action-error.ts'
 import { cardioCompletionInput, setCompletionInput } from './completion-input.ts'
+import { matchesOriginalCombination } from '../workout-online/approval-weight.ts'
 import { actualSetWeight } from '../workout-online/bodyweight-load.ts'
 
 export function increment(value: string) {
@@ -198,7 +199,7 @@ export function changeWeight(workout: LocalWorkout, id: string, value: string, a
     const resolving = workout.pendingResolution
     if (resolving && !resolving.rejected && resolving.request.sessionExerciseId === id) throw new WorkoutActionError('이 종목의 승인 해결 결과를 먼저 확인해 주세요. 오늘만 중량 변경은 계속할 수 있습니다.')
     const initial = workout.initialPlan.weightExercises.find(x => x.sessionExerciseId === id)
-    if (!initial) throw new WorkoutActionError('추가 종목에는 원래 루틴 배치가 없어 승인 요청을 만들 수 없습니다.')
+    if (!initial || !matchesOriginalCombination(workout.initialPlan, workout.snapshot, id)) throw new WorkoutActionError('원래 루틴의 운동 조합에서 중량을 승인할 수 있습니다.')
     const previous = workout.snapshot.approvalRequests.filter(x => x.sessionExerciseId === id).sort((a, b) => BigInt(a.sequence) < BigInt(b.sequence) ? -1 : 1).at(-1)
     const occurredAt = eventTime(workout, now)
     if (previous && Date.parse(previous.occurredAt) > now) throw new WorkoutActionError('승인 요청 시각이 선행 요청보다 이릅니다. 기기 시각을 확인해 주세요.')
@@ -226,7 +227,7 @@ export function changeEquipment(workout: LocalWorkout, id: string, settings: Equ
     setWorkingWeight(workout, id, '0', { kind: 'TODAY_ONLY', requestId: null })
   }
   if (workout.initialPlan.weightExercises.some(p => p.sessionExerciseId === id)
-    && (current.manufacturerId !== settings.manufacturerId || current.loadType !== settings.loadType)) workout.originalCombinationChanged = true
+    && (current.manufacturerId !== settings.manufacturerId || current.loadType !== settings.loadType)) workout.snapshot.originalCombinationChanged = true
   Object.assign(current, settings)
 }
 export function addWeight(workout: LocalWorkout, standardExerciseId: string, name: string, randomId = newId, settings: Equipment = { manufacturerId: null, loadType: null }) {
@@ -243,7 +244,7 @@ export function replaceWeight(workout: LocalWorkout, id: string, standardExercis
   const source = workout.replacementSlots?.[id] ?? workout.initialPlan.weightExercises.find(p => p.sessionExerciseId === id)?.sessionExerciseId
   addWeight(workout, standardExerciseId, name, randomId)
   const added = workout.currentExerciseId
-  if (source) { workout.replacementSlots = { ...workout.replacementSlots, [added]:source }; workout.originalCombinationChanged = true }
+  if (source) { workout.replacementSlots = { ...workout.replacementSlots, [added]:source }; workout.snapshot.originalCombinationChanged = true }
   updateTargets(workout, added, target.setCount, target.minReps, target.maxReps)
   removeExercise(workout, id)
   const plan = workout.snapshot.appliedPlan.weightExercises

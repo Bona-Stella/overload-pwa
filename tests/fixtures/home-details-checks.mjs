@@ -61,7 +61,7 @@ export async function runHomeDetails(d){
       await click('운동 시작');await wait(()=>evaluate(`!!document.querySelector('.local-workout')`),'actual START')
       const active=(await api('GET','/api/v1/workout-sessions/active')).body.session;testId=active.id
       const time=new Date().toISOString(),make=(plan,ordinal)=>({id:randomUUID(),sessionExerciseId:plan.sessionExerciseId,ordinal,weightKg:plan.approvedWeightKg,reps:plan.minReps,completedAt:time,weightContext:{kind:'INITIAL_APPROVED',requestId:null},manufacturerId:plan.manufacturerId,loadType:plan.loadType})
-      const first=make(active.initialPlan.weightExercises[0],1),pending=active.initialPlan.weightExercises[1]?Array.from({length:active.initialPlan.weightExercises[1].setCount},(_,i)=>make(active.initialPlan.weightExercises[1],i+1)):[]
+      const first=make(active.initialPlan.weightExercises[0],1)
       const snapshot={...active.snapshot.state,performedSets:[first]},revision=(BigInt(active.localRevision)+1n).toString()
       assert.equal((await api('POST',`/api/v1/workout-sessions/${testId}/finish`,{dataGeneration:scope.dataGeneration,editorDeviceId:active.editorDeviceId,writerEpoch:active.writerEpoch,localRevision:revision,snapshot,endedAt:new Date().toISOString()})).status,200)
       const firstClosed=(await api('GET','/api/v1/workout-sessions/'+testId)).body
@@ -69,10 +69,9 @@ export async function runHomeDetails(d){
       assert.equal((await api('PATCH',`/api/v1/workout-sessions/${testId}/records`,{dataGeneration:scope.dataGeneration,expectedVersion:firstClosed.version,setCorrections:[],cardioCorrections:[],deletedPerformedSetIds:[first.id],deletedCardioResultIds:[]})).status,200)
       await reload();assert.equal(await evaluate(`!!document.querySelector('[data-session-id="${testId}"]')`),false)
       const corrected=(await api('GET','/api/v1/workout-sessions/'+testId)).body
-      if(pending.length){assert.equal((await api('POST',`/api/v1/workout-sessions/${testId}/recoveries`,{dataGeneration:scope.dataGeneration,expectedVersion:corrected.version,confirm:true,origin:{editorDeviceId:active.editorDeviceId,writerEpoch:active.writerEpoch,localRevision:revision},performedSets:pending,cardioResults:[]})).status,200)
-        await reload();assert.equal(await evaluate(`!!document.querySelector('[data-session-id="${testId}"]')`),true)
-        const restored=(await api('GET','/api/v1/workout-sessions/'+testId)).body;assert.deepEqual(restored.initialPlan,firstClosed.initialPlan);assert.deepEqual(restored.completionAssessment,firstClosed.completionAssessment);assert.equal(sessionAchievement(restored).weight.completed,1);await screenshot('actual-api-recovery-393')}
-      passed.push('Actual START/FINISH partial record remains; record deletion filters it; explicit recovery updates counts without changing InitialPlan/first assessment')
+      assert.deepEqual(corrected.initialPlan,firstClosed.initialPlan)
+      assert.deepEqual(corrected.completionAssessment,firstClosed.completionAssessment)
+      passed.push('Actual START/FINISH partial record remains; record deletion filters it while keeping InitialPlan and first assessment')
     }finally{
       if(testId){const item=(await api('GET','/api/v1/workout-sessions/'+testId)).body;if(item.status!=='ACTIVE'&&!item.deletedAt)assert.equal((await api('DELETE','/api/v1/workout-sessions/'+testId,{dataGeneration:scope.dataGeneration,expectedVersion:item.version})).status,200)}
     }

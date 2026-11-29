@@ -20,7 +20,7 @@ const server=await createServer({envDir:false,cacheDir:resolve(directory,'vite-c
     requests.push({method:req.method,path:req.url})
     if(req.method!=='GET'){
       req.pause()
-      const chunks=[];req.on('data',c=>chunks.push(c));req.on('end',()=>{const text=Buffer.concat(chunks).toString();if(req.url.endsWith('/snapshot'))snapshots.push(text);if(req.url.endsWith('/approval-resolutions'))resolutions.push(text);if(req.url.endsWith('/takeover'))takeovers.push(text);if(req.url.endsWith('/finish'))finishes.push(text);if(/\/(records|recoveries|closed-approval-resolutions)$/.test(req.url)||req.method==='DELETE'&&/workout-sessions/.test(req.url))closedWrites.push({method:req.method,path:req.url,body:text})})
+      const chunks=[];req.on('data',c=>chunks.push(c));req.on('end',()=>{const text=Buffer.concat(chunks).toString();if(req.url.endsWith('/snapshot'))snapshots.push(text);if(req.url.endsWith('/approval-resolutions'))resolutions.push(text);if(req.url.endsWith('/takeover'))takeovers.push(text);if(req.url.endsWith('/finish'))finishes.push(text);if(/\/(records|closed-approval-resolutions)$/.test(req.url)||req.method==='DELETE'&&/workout-sessions/.test(req.url))closedWrites.push({method:req.method,path:req.url,body:text})})
     }
     next();return
   }
@@ -44,11 +44,11 @@ const server=await createServer({envDir:false,cacheDir:resolve(directory,'vite-c
   }catch(error){res.statusCode=500;send({error:error.message})}
 })}}],server:{host:'127.0.0.1',port,strictPort:true,watch:{ignored:['**/logs/**']},proxy:{'/api':{target:isolated.backendOrigin,selfHandleResponse:true,configure(proxy){
   proxy.on('proxyRes',(up,req,res)=>{const chunks=[];up.on('data',c=>chunks.push(c));up.on('end',async()=>{
-    const drop=req.url.endsWith('/snapshot')&&drops-->0||req.url.endsWith('/approval-resolutions')&&resolutionDrops-->0||req.url.endsWith('/takeover')&&takeoverDrops-->0||req.url.endsWith('/finish')&&finishDrops-->0||req.method!=='GET'&&/\/(records|recoveries|closed-approval-resolutions)$/.test(req.url)&&closedDrops-->0
+    const drop=req.url.endsWith('/snapshot')&&drops-->0||req.url.endsWith('/approval-resolutions')&&resolutionDrops-->0||req.url.endsWith('/takeover')&&takeoverDrops-->0||req.url.endsWith('/finish')&&finishDrops-->0||req.method!=='GET'&&/\/(records|closed-approval-resolutions)$/.test(req.url)&&closedDrops-->0
     let body=Buffer.concat(chunks)
     if(mismatch&&req.method==='GET'&&/^\/api\/v1\/workout-sessions\/[0-9a-f-]+$/.test(req.url)){mismatch=false;const value=JSON.parse(body);value.dataGeneration=(BigInt(value.dataGeneration)+1n).toString();body=Buffer.from(JSON.stringify(value))}
     if(req.url.endsWith('/snapshot')&&delay){const ms=delay;delay=0;await new Promise(r=>setTimeout(r,ms))}
-    if(req.method!=='GET'&&/\/(records|recoveries|closed-approval-resolutions)$/.test(req.url)&&closedDelay){const ms=closedDelay;closedDelay=0;await new Promise(r=>setTimeout(r,ms))}
+    if(req.method!=='GET'&&/\/(records|closed-approval-resolutions)$/.test(req.url)&&closedDelay){const ms=closedDelay;closedDelay=0;await new Promise(r=>setTimeout(r,ms))}
     if(drop){res.writeHead(503,{'Content-Type':'application/json'});res.end(JSON.stringify({code:'FIXTURE_ACK_LOST'}));return}
     const headers={...up.headers};delete headers['content-length'];delete headers['transfer-encoding'];res.writeHead(up.statusCode,headers);res.end(body)
     await appendFile(resolve(directory,'http.jsonl'),JSON.stringify({method:req.method,path:req.url,status:up.statusCode})+'\n')

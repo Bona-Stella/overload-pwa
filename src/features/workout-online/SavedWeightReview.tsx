@@ -91,7 +91,7 @@ export function SavedWeightReview({api,session,readOnly,disabled,onChanged,onRou
  async function approve(choices:{id:string;nextKg:string}[]){
   if(busy||disabled||issue||awaitingHistory.current||!latest||!mounted.current||!access.current()||!current?.routineVersion)return false
   const abort=new AbortController();flight.current?.abort();flight.current=abort;setBusy(true);setIssue('')
-  const body:ReviewApproval={dataGeneration:session.dataGeneration,expectedVersion:current.version,expectedRoutineVersion:current.routineVersion,confirm:true,approvals:choices.map(c=>({id:newId(),sessionExerciseId:c.id,previousWeightKg:current.current.find(v=>v.sessionExerciseId===c.id)!.approvedWeightKg!,nextWeightKg:c.nextKg}))}
+  const body:ReviewApproval={dataGeneration:session.dataGeneration,expectedVersion:current.version,expectedRoutineVersion:current.routineVersion,confirm:true,approvals:choices.map(c=>({id:newId(),sessionExerciseId:c.id,previousWeightKg:current.current.find(v=>v.sessionExerciseId===c.id)!.approvedWeightKg!,nextWeightKg:c.nextKg,expectedApprovalEventId:current.current.find(v=>v.sessionExerciseId===c.id)!.approvalEventId}))}
   const submitted={requests:body.approvals,acknowledged:false}
   awaitingHistory.current=submitted
   try{

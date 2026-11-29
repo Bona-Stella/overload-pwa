@@ -24,3 +24,12 @@ export function closedWriteFact(write: ClosedWrite, server: Session, changes: Ch
   const deleted = (ids: string[], kind: 'SET' | 'CARDIO') => ids.every(id => events.some(e => e.recordKind === kind && e.recordId === id && e.changeKind === 'DELETED'))
   return setsMatch && cardioMatches && deleted(b.deletedPerformedSetIds, 'SET') && deleted(b.deletedCardioResultIds, 'CARDIO')
 }
+
+export function closedPendingApprovals(server: Session) {
+  const pending = server.snapshot.approvalResults.filter(r => r.status === 'PENDING')
+  if (server.status === 'AUTO_CLOSED') return server.initialPlan.weightExercises.flatMap(exercise => {
+    const requestIds = pending.filter(r => r.sessionExerciseId === exercise.sessionExerciseId).map(r => r.id)
+    return requestIds.length ? [{ sessionExerciseId: exercise.sessionExerciseId, requestIds }] : []
+  })
+  return (server.completionAssessment?.pendingApprovals ?? []).filter(p => p.requestIds.every(id => pending.some(r => r.id === id)))
+}

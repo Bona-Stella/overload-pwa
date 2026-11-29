@@ -19,7 +19,7 @@ function invalidWriter(error: unknown) {
   return ['SESSION_NOT_ACTIVE', 'SESSION_AUTO_CLOSED', 'SESSION_DELETED', 'EDITOR_OWNERSHIP_LOST'].includes((error as { code?: string } | null)?.code ?? '')
 }
 export type SyncApi = Pick<WorkoutApi, 'detail' | 'snapshot' | 'resolve' | 'routine'> & Partial<Pick<WorkoutApi, 'finish'>>
-export type SyncOptions = { api: SyncApi; online: () => boolean; onServer?: (server: Session, finish?: { originalCombinationChanged: boolean }) => void; onInvalid?: (error: unknown) => void }
+export type SyncOptions = { api: SyncApi; online: () => boolean; onServer?: (server: Session, finish?: boolean) => void; onInvalid?: (error: unknown) => void }
 type Access = { read: () => LocalWorkout | null; allowed: () => boolean; mutate: (fn: (w: LocalWorkout) => void) => Promise<boolean>;
   saveServer: (server: Session) => Promise<unknown>; discardLocal?: (workout: LocalWorkout) => Promise<unknown> | undefined;
   status: (value: SyncStatus, issue?: string) => void; block: () => void | Promise<unknown> }
@@ -61,7 +61,7 @@ export class WorkoutSynchronizer {
       if (!this.stopped && !this.options.online()) this.access.status('WAITING')
       if (!this.stopped && this.options.online()) {
         if (finishedHere) this.access.status('SAVED')
-        this.options.onServer?.(server, finishedHere ? { originalCombinationChanged: !!w.originalCombinationChanged } : undefined)
+        this.options.onServer?.(server, finishedHere)
       }
       if (finishedHere) return server
       throw error

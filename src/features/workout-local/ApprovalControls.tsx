@@ -2,10 +2,11 @@ import { Button } from '../../components/ui.tsx'
 import { useState } from 'react'
 import type { EditorState, LocalWorkoutController } from './controller.ts'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
+import { matchesOriginalCombination } from '../workout-online/approval-weight.ts'
 import { weightDraft } from '../workout-online/validation.ts'
 import { WeightWheelField } from '../workout-flow/WeightWheelFields.tsx'
 
-const approvalReason: Record<string, string> = { ROUTINE_CHANGED: '다른 곳에서 루틴이 바뀌었습니다.', SOURCE_REMOVED: '원래 루틴 또는 배치가 제거되었습니다.', NO_SOURCE_PLACEMENT: '원래 루틴 배치가 없는 종목입니다.', PREDECESSOR_PENDING: '앞선 승인 요청의 확인이 필요합니다.', PREDECESSOR_NOT_APPLIED: '앞선 승인 요청이 적용되지 않았습니다.' }
+const approvalReason: Record<string, string> = { ROUTINE_CHANGED: '다른 곳에서 루틴이 바뀌었습니다.', SESSION_COMBINATION_CHANGED: '현재 운동의 종목 또는 장비가 바뀌었습니다.', SOURCE_REMOVED: '원래 루틴 또는 배치가 제거되었습니다.', NO_SOURCE_PLACEMENT: '원래 루틴 배치가 없는 종목입니다.', PREDECESSOR_PENDING: '앞선 승인 요청의 확인이 필요합니다.', PREDECESSOR_NOT_APPLIED: '앞선 승인 요청이 적용되지 않았습니다.' }
 export function ApprovalControls({ state, controller }: { state: EditorState; controller: LocalWorkoutController }) {
   const workout = state.workout!
   const groups = [...new Set(workout.approvalResults.filter(r => r.status === 'PENDING').map(r => r.sessionExerciseId))]
@@ -22,7 +23,7 @@ function ApprovalChoice({ state, controller, id }: { state: EditorState; control
   const [issue, setIssue] = useState('')
   const busy = !state.writable || state.pending > 0 || state.syncStatus === 'SENDING' || !!w.finish
   const source = w.initialPlan.weightExercises.find(e => e.sessionExerciseId === id)
-  const canApprove = source && !pending.some(r => r.reason === 'SOURCE_REMOVED' || r.reason === 'NO_SOURCE_PLACEMENT')
+  const canApprove = source && matchesOriginalCombination(w.initialPlan, w.snapshot, id) && !pending.some(r => r.reason === 'SOURCE_REMOVED' || r.reason === 'NO_SOURCE_PLACEMENT')
   const [confirm, confirmation] = useConfirmation()
   const decide = (keep: boolean) => {
     let kg = ''

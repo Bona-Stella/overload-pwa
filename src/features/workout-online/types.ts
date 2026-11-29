@@ -54,14 +54,20 @@ export type ApprovalRequest = { id: UUID; sessionExerciseId: UUID; sequence: Cou
 export type ApprovalResult = { id: UUID; sessionExerciseId: UUID; sequence: Counter; status: 'APPLIED' | 'PENDING' | 'NOT_APPLIED'; reason: string | null;
   approvalEventId: UUID | null; routineVersionBefore: Counter | null; routineVersionAfter: Counter | null; resolvedAt: Instant | null; resolvedByRequestId: UUID | null }
 export type WeightTiming={schemaVersion:1;complete:boolean;intervals:{startedAt:string;endedAt:string}[]}
-export type Snapshot = {weightTiming?:WeightTiming; sessionExercises: { id: UUID; kind: 'WEIGHT' | 'CARDIO'; standardExerciseId: UUID | null }[];
+export type Snapshot = {originalCombinationChanged?: boolean; weightTiming?:WeightTiming; sessionExercises: { id: UUID; kind: 'WEIGHT' | 'CARDIO'; standardExerciseId: UUID | null }[];
   appliedPlan: { schemaVersion: 2; weightExercises: (Equipment & { sessionExerciseId: UUID; setCount: number; minReps: number; maxReps: number })[]; cardioActivities: { sessionActivityId: UUID; plan: CardioPlan }[] };
   performedSets: PerformedSet[]; cardioResults: CardioResult[]; deletedPerformedSetIds: UUID[]; deletedCardioResultIds: UUID[]; approvalRequests: ApprovalRequest[] }
 export type Advice = 'INCREASE' | 'DECREASE' | 'MAINTAIN' | 'UNAVAILABLE'
-export type ComparisonContext = { routineId: UUID; sourcePlacementId: UUID; standardExerciseId: UUID; plannedSetCount: number; minReps: number; maxReps: number; approvedWeightKg: Decimal; unit: 'KG' }
-export type CompletionAssessment = { schemaVersion: 2; ruleVersion: 'task009-completion-v1'; sessionVersion: Counter; assessedAt: Instant;
+export type ComparisonContext = { routineId: UUID; sourcePlacementId: UUID; standardExerciseId: UUID; manufacturerId: UUID | null; loadType: LoadType | null; plannedSetCount: number; minReps: number; maxReps: number; approvedWeightKg: Decimal; unit: 'KG' }
+export type BenchmarkEvidence = { sessionId: UUID; sessionVersion: Counter; endedAt: Instant; performedSetIds: UUID[]; reps: number[]; repsSum: Counter; ruleVersion: string }
+export type SessionBenchmarks = Scope & { sessionId: UUID; version: Counter; writerEpoch: Counter; items: {
+  sessionExerciseId: UUID; context: ComparisonContext | null; reasonCode: string | null; benchmark: BenchmarkEvidence | null
+}[] }
+export type PendingApproval = { sessionExerciseId: UUID; requestIds: UUID[]; sourcePlacementId: UUID;
+  combination: Equipment & { standardExerciseId: UUID }; approvalEventId: UUID | null }
+export type CompletionAssessment = { schemaVersion: 2; ruleVersion: 'task009-completion-v1' | 'task009-completion-v2' | 'deload-record-only-v1'; pendingApprovals?: PendingApproval[]; sessionVersion: Counter; assessedAt: Instant;
   overallWeightPlanComplete: boolean | null; exercises: { sessionExerciseId: UUID; eligible: boolean; reasonCodes: string[]; comparisonContext: ComparisonContext | null;
-    evaluatedPerformedSetIds: UUID[]; evaluatedReps: number[]; repsSum: Counter; benchmarkEvidence: { sessionId: UUID; sessionVersion: Counter; endedAt: Instant; performedSetIds: UUID[]; reps: number[]; repsSum: Counter; ruleVersion: string } | null; advice: Advice; adviceReason: string }[] }
+    evaluatedPerformedSetIds: UUID[]; evaluatedReps: number[]; repsSum: Counter; benchmarkEvidence: BenchmarkEvidence | null; advice: Advice; adviceReason: string }[] }
 export type Session = Scope & { id: UUID; status: 'ACTIVE' | 'FINISHED' | 'AUTO_CLOSED'; version: Counter; startedAt: Instant; workoutDate: string; startedTimeZone: string;
   editorDeviceId: UUID; writerEpoch: Counter; localRevision: Counter; lastWorkoutSyncedAt: Instant; initialPlan: InitialPlan; lastSnapshotSavedAt: Instant | null;
   snapshot: { state: Snapshot; approvalResults: ApprovalResult[]; recordedContexts: { setId: UUID; approvalStateAtRecording: string; approvedWeightKgAtRecording: Decimal | null }[] };
@@ -74,10 +80,10 @@ export type FinishRequest = SnapshotRequest & { endedAt: Instant }
 export type Resolution = { dataGeneration: Counter; sessionExerciseId: UUID; pendingRequestIds: UUID[]; occurredAt: Instant } & (
   { decision: 'KEEP_CURRENT'; newApprovalRequest: null } | { decision: 'REAPPROVE'; newApprovalRequest: { id: UUID; sequence: Counter; expectedRoutineVersion: Counter; previousApprovedWeightKg: Decimal; nextApprovedWeightKg: Decimal } })
 export type ActiveResolution = Resolution & { editorDeviceId: UUID; writerEpoch: Counter; expectedSessionVersion: Counter; expectedLocalRevision: Counter }
-export type ClosedResolution = Resolution & { expectedVersion: Counter }
+export type ClosedResolution = Resolution & { expectedVersion: Counter; expectedApprovalEventId: UUID | null }
 export type RecordEdit = { dataGeneration: Counter; expectedVersion: Counter; setCorrections: { id: UUID; weightKg: Decimal; reps: number; bodyweightLoad?: BodyweightLoad }[];
   cardioCorrections: { id: UUID; activeMs: number; corrected: boolean; distanceKm: Decimal | null; averageBpm: number | null; measurement?: CardioMeasurement }[]; deletedPerformedSetIds: UUID[]; deletedCardioResultIds: UUID[] }
-export type RecordAck = Scope & { sessionId: UUID; status: Session['status']; version: Counter; changed: boolean; changeEventIds: UUID[]; recoveredIds: UUID[]; alreadyPresentIds: UUID[]; deletedAt: Instant | null }
+export type RecordAck = Scope & { sessionId: UUID; status: Session['status']; version: Counter; changed: boolean; changeEventIds: UUID[]; deletedAt: Instant | null }
 export type FinishAck = SnapshotAck & { status: 'FINISHED'; currentVersion: Counter; deletedAt: Instant | null; endedAt: Instant; closedAt: Instant; completionAssessment: CompletionAssessment }
 export type ResolutionAck = Scope & { sessionId: UUID; writerEpoch: Counter; localRevision: Counter; version: Counter; lastWorkoutSyncedAt: Instant; approvalResults: ApprovalResult[] }
 export type ClosedResolutionAck = Scope & { sessionId: UUID; status: Session['status']; version: Counter; changed: boolean; approvalResults: ApprovalResult[] }
@@ -85,8 +91,6 @@ export type WeightReview = { schemaVersion: 1; ruleVersion: 'workout-weight-revi
   exercises: { sessionExerciseId: UUID; advice: Advice; reasonCodes: string[]; referenceWeightKg: Decimal | null; plannedSetCount: number;
     completedSetCount: number; minReps: number; maxReps: number; incomplete: boolean;
     sets: { performedSetId: UUID; ordinal: number; reps: number; contributes: boolean }[] }[] }
-export type AssessmentView = Scope & { sessionId: UUID; status: Session['status']; version: Counter; completionAssessment: CompletionAssessment | null; weightReview: WeightReview | null;
-  currentAssessment: { state: 'EVALUATED' | 'EXCLUDED'; reasonCodes: string[]; advice: 'UNAVAILABLE' | null; evaluation: CompletionAssessment | null } }
 export type ChangeEvents = Scope & { sessionId: UUID; version: Counter; events: { id: UUID; recordKind: 'SET' | 'CARDIO' | 'SESSION'; recordId: UUID;
   changeKind: 'CORRECTED' | 'DELETED' | 'RECOVERED'; before: Record<string, unknown> | null; after: Record<string, unknown> | null; changeContext: Record<string, unknown> | null; recordedAt: Instant }[] }
 export type ClosedCursor = { beforeClosedAt: Instant; beforeId: UUID }

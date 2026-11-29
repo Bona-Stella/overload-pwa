@@ -1,10 +1,9 @@
 import { allExercisesResolved, sessionElapsed } from './session-clock.ts'
 import { revealWorkingWeight } from '../workout-flow/revealWorkingWeight.ts'
-import { referenceIncrease } from '../workout-online/reference-reminder.ts'
-import type { ReferenceRecord } from '../workout-online/reference-reminder.ts'
-import type { Routine } from '../workout-online/types.ts'
+import { benchmarkIncrease } from './benchmark-reference.ts'
+import type { SessionBenchmarks } from '../workout-online/types.ts'
 import { CombinationMemo } from '../workout-online/CombinationMemo.tsx'
-import { changedOriginalCombination } from '../workout-online/approval-weight.ts'
+import { changedOriginalCombination, matchesOriginalCombination } from '../workout-online/approval-weight.ts'
 import { localStoreErrorMessage } from '../workout-online/storage.ts'
 import { Children, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
@@ -45,10 +44,10 @@ type Modal = 'list' | 'weight' | 'end' | 'add' | 'replace' | 'cardio' | 'edit-ca
 const restKey = (rest: LocalWorkout['rest']) => rest ? [rest.sessionExerciseId, rest.ordinal, rest.startedAt].join(':') : null
 const REST_TRANSITION_GUARD_MS = 275
 const FINAL_SET_REVIEW_WINDOW_MS = 750
-export function LocalWorkoutView({ state, controller, definitions, manufacturers = [], activities = [], history = [], historyPending, historyFailed, visible = true, onHome = () => {}, backLabel, notices, progressAssessment, progressAssessmentPending = false, referenceRecords = [], referenceRoutine = null, createSetId, preparingSummary = false, confirmingFinish = false, navigationIssue, recheckIssue, localOnly = false, onReconnect, onRecheckSession, onReopenLocal, retryFinish, reopeningLocal = false }: {
+export function LocalWorkoutView({ state, controller, definitions, manufacturers = [], activities = [], history = [], historyPending, historyFailed, visible = true, onHome = () => {}, backLabel, notices, progressAssessment, progressAssessmentPending = false, benchmarks, createSetId, preparingSummary = false, confirmingFinish = false, navigationIssue, recheckIssue, localOnly = false, onReconnect, onRecheckSession, onReopenLocal, retryFinish, reopeningLocal = false }: {
   state: EditorState; controller: LocalWorkoutController; definitions: StandardExercise[]; manufacturers?: Manufacturer[]
   activities?: CardioActivity[]; history?: Session[] | null; historyPending?: boolean; historyFailed?: boolean; visible?: boolean; onHome?: () => void; backLabel?: string; notices?: ReactNode
-  progressAssessment?: ProgressAssessment; progressAssessmentPending?: boolean; referenceRecords?:ReferenceRecord[]; referenceRoutine?:Routine|null
+  progressAssessment?: ProgressAssessment; progressAssessmentPending?: boolean; benchmarks?: SessionBenchmarks
   createSetId?: () => string; preparingSummary?: boolean; confirmingFinish?: boolean; navigationIssue?: string; recheckIssue?: string
   localOnly?: boolean; onReconnect?: () => void; onRecheckSession?: () => void; onReopenLocal?: () => void; reopeningLocal?: boolean
   retryFinish?: () => Promise<string | undefined>
@@ -99,9 +98,9 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
   const weight = weights.find(weight => weight.id === workout?.currentExerciseId)
   const nextSet = weight?.sets.find(set => !set.result)
   const completeWeight = !!weight && isWeightDone(weight)
-  const changedCombination = !!workout && (workout.originalCombinationChanged === true || changedOriginalCombination(workout.initialPlan, workout.snapshot))
+  const changedCombination = !!workout && changedOriginalCombination(workout.initialPlan, workout.snapshot)
   const prior = workout && weight && !changedCombination
-    ? referenceIncrease({ ...workout, id: workout.sessionId }, weight.id, weight.approved, referenceRoutine, referenceRecords) : null
+    ? benchmarkIncrease(workout, weight.id, weight.approved, benchmarks) : null
   const activeCompletion = completion?.exerciseId === weight?.id ? completion : null
   const awaitingReview = !!activeCompletion && !!workout && !!weight && completeWeight && visible && !editing && !finishInFlight
     && state.writable && !workout.finish && !state.syncIssue && state.syncStatus !== 'WAITING'
@@ -565,7 +564,7 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
         plan.weightExercises = order.weights.map(next => plan.weightExercises.find(e => e.sessionExerciseId === next)!)
         plan.cardioActivities = order.cardio.map(next => plan.cardioActivities.find(e => e.sessionActivityId === next)!)
       }, true)} />}
-    {modal === 'weight' && weight && <WeightChange saveIssue={issue} weight={weight} progressionAllowed={workout.initialPlan.weightExercises.some(p => p.sessionExerciseId === id)}
+    {modal === 'weight' && weight && <WeightChange saveIssue={issue} weight={weight} progressionAllowed={matchesOriginalCombination(workout.initialPlan, workout.snapshot, id)}
       progressionNote="승인 요청을 서버에 저장하며, 적용 여부를 별도로 확인합니다." onClose={() => setModal(null)}
       onSave={async (value, mode) => {
         feedback.clear()

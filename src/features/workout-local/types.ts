@@ -40,7 +40,6 @@ export type LocalWorkout = LocalKey & {
   equipmentMemos?: Record<string, string>
   // Local UI link only; the current snapshot API cannot transmit replacement-slot evidence.
   replacementSlots?: Record<string, string>
-  originalCombinationChanged?: boolean
   excludedSetOrdinals?: Record<string, number[]>
   exerciseNames: Record<string, string>
   restPolicy: RestPolicy

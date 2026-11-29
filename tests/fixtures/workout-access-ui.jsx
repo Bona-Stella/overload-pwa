@@ -120,7 +120,6 @@ if (footerCompletion) {
 const reply = () => ({ userId: remote.userId, dataGeneration: remote.dataGeneration, sessionId: remote.id, version: remote.version })
 const api = {
   detail: async () => remote,
-  assessment: async () => ({ ...reply(), completionAssessment: remote.completionAssessment, currentAssessment: { state: 'EXCLUDED', reasonCodes: [], evaluation: null } }),
   changes: async () => ({ ...reply(), events: [] }),
   progressAssessment: async () => ({ ...reply(), status: 'ACTIVE', writerEpoch: remote.writerEpoch, localRevision: remote.localRevision,
     kind: 'PROVISIONAL', reasonCodes: [], evaluation: null }),

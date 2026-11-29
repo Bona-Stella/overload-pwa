@@ -21,6 +21,7 @@ registerHooks({
     return nextLoad(url,context)
   }
 })
+const {WeightReview}=await import('../src/features/workout-flow/WeightReview.tsx')
 const {WorkspaceView}=await import('../src/features/workout-online/WorkoutWorkspace.tsx')
 const {WorkoutHandoff}=await import('../src/features/workout-online/WorkoutHandoff.tsx')
 const {useRoutineEditorRoutes}=await import('../src/features/workout-online/useRoutineEditorRoutes.ts')
@@ -36,7 +37,7 @@ const state={...scope,scope,userId:scope.userId,data:bootstrap,selected:null,act
 const editorState=workout=>({workout:{...workout,warmupCompleted:true},memos:{},writable:true,loading:false,pending:0,issue:null,drafts:{},cardioDrafts:{},unsavedDrafts:false})
 test('AUTO_CLOSED UI keeps actual end absent, hides the former assessment route and protocol counters',()=>{
   const server=session({status:'AUTO_CLOSED',closedAt:'2026-11-01T01:00:00.000Z'})
-  const html=render(ClosedWorkoutView,{state:{server,assessment:{completionAssessment:null,currentAssessment:{state:'EXCLUDED',reasonCodes:['AUTO_CLOSED'],evaluation:null}},changes:{events:[]},copies:[],pending:null,busy:false,writable:false,issue:null,notice:''},controller:{}})
+  const html=render(ClosedWorkoutView,{state:{server,changes:{events:[]},copies:[],pending:null,busy:false,writable:false,issue:null,notice:''},controller:{}})
   assert.match(html,/종료 미확인/);assert.match(html,/기록이 자동 마감/);assert.doesNotMatch(html,/평가 변경 이력|기록 변경 이력|수정됨/);assert.match(html,/읽기 전용/);assert.doesNotMatch(html,/epoch|revision|hash/)
 })
 test('deleted closed-session UI blocks corrections, recovery and deletion controls while retaining its history',()=>{
@@ -242,14 +243,20 @@ function reviewedSession(advice='INCREASE', reps=[12,12,13],planned=3,min=8,max=
   const e=server.initialPlan.weightExercises[0];e.approvedWeightKg='40';e.setCount=planned
   server.snapshot.state.appliedPlan.weightExercises[0].setCount=planned
   server.snapshot.state.performedSets=reps.map((reps,i)=>({id:crypto.randomUUID(),sessionExerciseId:e.sessionExerciseId,ordinal:i+1,weightKg:'45',reps,completedAt:server.startedAt,manufacturerId:null,loadType:null,weightContext:{kind:'INITIAL_APPROVED',requestId:null}}))
-  const evaluation={schemaVersion:2,ruleVersion:'task009-completion-v1',sessionVersion:server.version,overallWeightPlanComplete:reps.length>=planned,assessedAt:server.closedAt,exercises:[]}
   const review={sessionExerciseId:e.sessionExerciseId,advice,reasonCodes:[],referenceWeightKg:advice==='UNAVAILABLE'?null:'45',plannedSetCount:planned,completedSetCount:reps.length,minReps:min,maxReps:max,incomplete:reps.length<planned,
     sets:server.snapshot.state.performedSets.map(s=>({performedSetId:s.id,ordinal:s.ordinal,reps:s.reps,contributes:advice==='INCREASE'||advice==='DECREASE'&&s.reps<min}))}
-  return{server,assessment:{...scope,sessionId:server.id,version:server.version,currentAssessment:{state:'EVALUATED',evaluation,reasonCodes:[]},completionAssessment:evaluation,
-    weightReview:{schemaVersion:1,ruleVersion:'workout-weight-review-v1',sessionVersion:server.version,assessedAt:server.closedAt,exercises:[review]}}}
+  return {server, review}
 }
 const closedState=pair=>({...pair,changes:{events:[]},copies:[],pending:null,busy:false,writable:true,issue:null,notice:''})
-const endView=pair=>render(ClosedWorkoutView,{state:closedState(pair),controller:{},summary:true,onBack(){}})
+const endView=pair=>{
+  const r=pair.review
+  const reviewContent=r&&['INCREASE','DECREASE'].includes(r.advice)
+    ? React.createElement(WeightReview,{weights:[{id:r.sessionExerciseId,name:'Bench press',results:[],review:{
+        direction:r.advice==='INCREASE'?'increase':'decrease',referenceKg:r.referenceWeightKg,planned:r.plannedSetCount,
+        completed:r.completedSetCount,incomplete:r.incomplete,sets:r.sets.map(s=>({id:s.performedSetId,reps:s.reps,contributes:s.contributes}))
+      }}]}) : null
+  return render(ClosedWorkoutView,{state:closedState({server:pair.server}),controller:{},summary:true,onBack(){},reviewContent})
+}
 test('summary restores WEIGHT and CARDIO below the weight review, removes only the redundant heading and keeps actual values',()=>{
   const pair=reviewedSession(),before=structuredClone(pair.server),html=endView(pair)
   assert.match(html,/<h1[^>]*>운동 기록 요약<\/h1>/);assert.match(html,/10\.31 · 토 · 21:00–21:30/);assert.match(html,/전체 완료/)
@@ -276,32 +283,15 @@ test('repetition contribution colors follow server review and missing planned se
     assert.doesNotMatch(html,/이번 수행|· 3세트|· 4세트|유지 검토/)
   }
 })
-test('summary hides empty review states and preserves stale and mismatched data errors',()=>{
-  const reviewArea = /aria-label="중량 검토 카드"|<h2>중량 변경 검토 사항<\/h2>|수행·승인 정보가 부족|중량 검토 결과를 확인하지 못했습니다/
-  assert.doesNotMatch(endView(reviewedSession('MAINTAIN',[13,12,11])),reviewArea)
-  assert.doesNotMatch(endView(reviewedSession('UNAVAILABLE')),reviewArea)
-  const pair=reviewedSession()
-  assert.doesNotMatch(endView({...pair,assessment:null}),reviewArea)
-  for(const assessment of [{...pair.assessment,version:'1'},{...pair.assessment,sessionId:OTHER},
-    {...pair.assessment,weightReview:{...pair.assessment.weightReview,sessionVersion:'1'}}]){
-    const html=endView({...pair,assessment})
-    assert.match(html,/role="alert">중량 검토 결과를 확인하지 못했습니다/)
-    assert.doesNotMatch(html,/aria-label="중량 검토 카드"|<h2>중량 변경 검토 사항<\/h2>/)
-  }
-  pair.assessment.weightReview.exercises[0].sets[0].performedSetId=OTHER
-  assert.match(endView(pair),/중량 검토에 해당하는 수행 기록을 확인하지 못했습니다/)
-})
 test('history detail preserves original reference and actual equipment while exposing lightweight management menu',()=>{
   const html=render(ClosedWorkoutView,{state:closedState(reviewedSession()),controller:{},onBack(){}})
   assert.match(html,/운동 기록 상세/);assert.match(html,/웨이트 수행/);assert.match(html,/45kg × 12회/)
   assert.match(html,/aria-label="운동 기록 메뉴"/);assert.match(html,/기록 정정|기록 전체 삭제/);assert.doesNotMatch(html,/평가 변경 이력|기록 보존 안내|누락 수행 복구/)
   assert.doesNotMatch(html,/기록 정정·복구 및 서버 평가 상세|명시 종료|서버 종료 확정/)
 })
-test('summary maps independent server recommendation and recorded reference without changing official eligibility',()=>{
+test('summary uses corrected records independently from the approved routine weight',()=>{
   const pair=reviewedSession('DECREASE',[10,10,9],4)
-  const mapped=summaryData(pair.server,pair.assessment)
-  assert.equal(mapped.weights[0].review.direction,'decrease');assert.equal(mapped.weights[0].review.referenceKg,'45')
-  assert.equal(mapped.weights[0].referenceKg,'40');assert.equal(mapped.weights[0].results[0].result.kg,'45')
-  assert.equal(mapped.reviewState,'ready')
-  pair.server.version='1';assert.equal(summaryData(pair.server,pair.assessment).reviewState,'unavailable')
+  const mapped=summaryData(pair.server)
+  assert.equal(mapped.weights[0].referenceKg,'40')
+  assert.equal(mapped.weights[0].results[0].result.kg,'45')
 })

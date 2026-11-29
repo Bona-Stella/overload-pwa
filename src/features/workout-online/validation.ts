@@ -64,7 +64,7 @@ export function weightTiming(v:unknown):boolean{
  return total<=86400000
 }
 export function snapshot(v: unknown): v is Snapshot {
-  return object(v) && (v.weightTiming===undefined||weightTiming(v.weightTiming)) && array(v.sessionExercises, x => object(x) && uuid(x.id) && (x.kind === 'WEIGHT' ? uuid(x.standardExerciseId) : x.kind === 'CARDIO' && nullable(x.standardExerciseId, uuid)))
+  return object(v) && (v.originalCombinationChanged === undefined || v.originalCombinationChanged === true) && (v.weightTiming===undefined||weightTiming(v.weightTiming)) && array(v.sessionExercises, x => object(x) && uuid(x.id) && (x.kind === 'WEIGHT' ? uuid(x.standardExerciseId) : x.kind === 'CARDIO' && nullable(x.standardExerciseId, uuid)))
     && object(v.appliedPlan) && v.appliedPlan.schemaVersion === 2
     && array(v.appliedPlan.weightExercises, x => object(x) && uuid(x.sessionExerciseId) && targets(x) && equipment(x))
     && array(v.appliedPlan.cardioActivities, x => object(x) && uuid(x.sessionActivityId) && cardioPlan(x.plan))
@@ -80,16 +80,37 @@ export function snapshot(v: unknown): v is Snapshot {
     && array(v.approvalRequests, x => object(x) && uuid(x.id) && uuid(x.sessionExerciseId) && counter(x.sequence) && nullable(x.previousRequestId, uuid)
       && counter(x.expectedRoutineVersion) && weightKg(x.previousApprovedWeightKg) && weightKg(x.nextApprovedWeightKg) && instant(x.occurredAt))
 }
+function contextFields(c: unknown): c is Record<string, unknown> {
+  return object(c) && uuid(c.routineId) && uuid(c.sourcePlacementId) && uuid(c.standardExerciseId)
+    && setCount(c.plannedSetCount) && repetitions(c.minReps) && repetitions(c.maxReps)
+    && c.minReps <= c.maxReps && weightKg(c.approvedWeightKg) && c.unit === 'KG'
+}
+function benchmarkEvidence(b: unknown): b is import('./types.ts').BenchmarkEvidence {
+  return object(b) && uuid(b.sessionId) && counter(b.sessionVersion) && instant(b.endedAt)
+    && array(b.performedSetIds, uuid) && array(b.reps, repetitions) && b.performedSetIds.length === b.reps.length
+    && counter(b.repsSum) && b.reps.reduce<bigint>((n, reps) => n + BigInt(reps as number), 0n) === BigInt(b.repsSum) && text(b.ruleVersion)
+}
+export function sessionBenchmarks(value: unknown): value is import('./types.ts').SessionBenchmarks {
+  return object(value) && uuid(value.sessionId) && counter(value.version) && counter(value.writerEpoch)
+    && array(value.items, item => object(item) && uuid(item.sessionExerciseId)
+      && nullable(item.context, c => contextFields(c) && equipment(c))
+      && (item.benchmark === null ? text(item.reasonCode) : item.reasonCode === null
+        && object(item.context) && benchmarkEvidence(item.benchmark)
+        && item.benchmark.ruleVersion === 'task009-completion-v2' && item.benchmark.reps.length === item.context.plannedSetCount))
+}
 export function assessment(v: unknown): v is CompletionAssessment {
-  return object(v) && v.schemaVersion === 2 && v.ruleVersion === 'task009-completion-v1' && counter(v.sessionVersion) && instant(v.assessedAt)
+  return object(v) && v.schemaVersion === 2
+    && ['task009-completion-v1', 'task009-completion-v2', 'deload-record-only-v1'].includes(String(v.ruleVersion))
+    && counter(v.sessionVersion) && instant(v.assessedAt)
     && (v.overallWeightPlanComplete === null || typeof v.overallWeightPlanComplete === 'boolean')
+    && (v.ruleVersion !== 'task009-completion-v2' || array(v.pendingApprovals, p => object(p) && uuid(p.sessionExerciseId)
+      && uuid(p.sourcePlacementId) && nullable(p.approvalEventId, uuid) && array(p.requestIds, uuid) && p.requestIds.length > 0
+      && object(p.combination) && uuid(p.combination.standardExerciseId) && equipment(p.combination)))
     && array(v.exercises, x => object(x) && uuid(x.sessionExerciseId) && typeof x.eligible === 'boolean' && array(x.reasonCodes, text)
-      && nullable(x.comparisonContext, c => object(c) && uuid(c.routineId) && uuid(c.sourcePlacementId) && uuid(c.standardExerciseId)
-        && setCount(c.plannedSetCount) && repetitions(c.minReps) && repetitions(c.maxReps) && weightKg(c.approvedWeightKg) && c.unit === 'KG')
+      && nullable(x.comparisonContext, c => contextFields(c) && (v.ruleVersion === 'task009-completion-v1' || equipment(c)))
       && array(x.evaluatedPerformedSetIds, uuid) && array(x.evaluatedReps, repetitions) && counter(x.repsSum)
       && ['INCREASE', 'DECREASE', 'MAINTAIN', 'UNAVAILABLE'].includes(String(x.advice)) && text(x.adviceReason)
-      && nullable(x.benchmarkEvidence, b => object(b) && uuid(b.sessionId) && counter(b.sessionVersion) && instant(b.endedAt)
-        && array(b.performedSetIds, uuid) && array(b.reps, repetitions) && counter(b.repsSum) && text(b.ruleVersion)))
+      && nullable(x.benchmarkEvidence, benchmarkEvidence))
 }
 export function session(v: unknown): v is Session {
   return object(v) && uuid(v.userId) && counter(v.dataGeneration) && uuid(v.id) && status(v.status) && counter(v.version)

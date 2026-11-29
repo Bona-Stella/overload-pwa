@@ -4,7 +4,6 @@ import ui from '../../components/ui.module.css'
 import {SearchExerciseDetails} from '../../components/SearchExerciseDetails.tsx'
 import { loadWorkoutHistory } from './workout-history.ts'
 import { clearClosedRecords } from './closed-record-read.ts'
-import type { ReferenceRecord } from './reference-reminder.ts'
 import { CombinationMemoProvider } from './CombinationMemo.tsx'
 import type { LiveSchedule } from '../statistics/weekly-schedule.ts'
 import { PresetAssignmentEditor } from '../statistics/WeeklySchedulePanel.tsx'
@@ -477,9 +476,9 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const [openedEditor, setOpenedEditor] = useState<string | null>(null)
   const onEditorOpened = useCallback((session: Session) => setOpenedEditor(editorIdentity(session)), [])
   const [retainedEditor, setRetainedEditor] = useState<Session | null>(null)
-  const [finishedHere, setFinishedHere] = useState<{ identity: string; originalCombinationChanged: boolean } | null>(null)
-  const observeSyncedSession = useCallback((server: Session, localFinish?: { originalCombinationChanged: boolean }) => {
-    if (localFinish) setFinishedHere({ identity: editorIdentity(server), ...localFinish })
+  const [finishedHere, setFinishedHere] = useState<string | null>(null)
+  const observeSyncedSession = useCallback((server: Session, localFinish?: boolean) => {
+    if (localFinish) setFinishedHere(editorIdentity(server))
     controller.observeSession(server)
   }, [controller])
   const [settledSummary, setSettledSummary] = useState<string | null>(null)
@@ -528,7 +527,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const opening = entry && entry.scope === state.scope && entry.tab === tab &&
     (entry.id === null || entry.id === workoutRoute && editableKey && openedEditor !== editableKey) ? entry : null
   const closedWorkoutRoute = visible && session && (session.status !== 'ACTIVE' || !!session.deletedAt) && workoutRoute === session.id ? session : null
-  const handoff = closedWorkoutRoute && finishedHere?.identity === editorIdentity(closedWorkoutRoute) && !closedWorkoutRoute.deletedAt ? closedWorkoutRoute : null
+  const handoff = closedWorkoutRoute && finishedHere === editorIdentity(closedWorkoutRoute) && !closedWorkoutRoute.deletedAt ? closedWorkoutRoute : null
   const [homeWorkout, setHomeWorkout] = useState<LocalWorkout | null>(null)
   if (homeWorkout && (!editable || homeWorkout.sessionId !== editable.id || homeWorkout.writerEpoch !== editable.writerEpoch
     || homeWorkout.editorDeviceId !== editable.editorDeviceId || homeWorkout.userId !== editable.userId || homeWorkout.dataGeneration !== editable.dataGeneration)) setHomeWorkout(null)
@@ -580,16 +579,12 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     }
   }, [detailId, accountReady, state.status, state.busy, state.detail?.id, controller])
   const [repHistory, setRepHistory] = useState<{ key: string; attempt: number; sessions: Session[]; pending: boolean; complete: boolean } | null>(null)
-  const [referenceHistory, setReferenceHistory] = useState<{ key: string; references: ReferenceRecord[]; routine: Routine } | null>(null)
   useEffect(() => () => clearClosedRecords(api), [api, state.scope?.userId, state.scope?.dataGeneration, auth.userId, accountReady])
   if (!accountReady && repHistory) setRepHistory(null)
-  if (!accountReady && referenceHistory) setReferenceHistory(null)
   const editingRoutine = tab === 'routines' && routineRoutes.editorRoute?.readOnly === false
   const historyScope = accountReady && (editingRoutine || session?.status === 'ACTIVE' || homeAction === 'start' || homeAction === 'retry' || entry && entry.scope === state.scope && entry.id === null) ? state.scope : null
   const historyKey = historyScope && [historyScope.userId, historyScope.dataGeneration, state.recordsRevision].join(':')
   const currentHistory = historyKey && repHistory?.key === historyKey ? repHistory : null
-  const referenceRoutineId = session?.status === 'ACTIVE' ? session.initialPlan.routineId : null
-  const referenceKey = historyKey && referenceRoutineId ? historyKey + ':' + referenceRoutineId : null
   const [historyRetry, setHistoryRetry] = useState(0)
   const historyReady = currentHistory?.complete === true && currentHistory.attempt === historyRetry
   useEffect(() => {
@@ -618,27 +613,6 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       .then(sessions => publish(sessions, false, true), fail)
     return () => abort.abort()
   }, [api, controller, historyScope, historyKey, historyRetry, historyReady])
-  useEffect(() => {
-    if (!historyScope || !referenceKey || !referenceRoutineId || !currentHistory?.complete) return
-    const abort = new AbortController()
-    const records = currentHistory.sessions.filter(record => record.initialPlan.routineId === referenceRoutineId)
-    if (!records.length) return
-    const loadReferences = async () => {
-      const referenceReads = async () => {
-        const read: ReferenceRecord[] = []
-        for (let at = 0; at < records.length && !abort.signal.aborted; at += 4) {
-          read.push(...await Promise.all(records.slice(at, at + 4).map(async session => ({
-            session, assessment: await api.assessment(historyScope, session.id, abort.signal),
-          }))))
-        }
-        return read
-      }
-      const [routine, references] = await Promise.all([api.routine(historyScope, referenceRoutineId, abort.signal), referenceReads()])
-      if (!abort.signal.aborted) setReferenceHistory({ key: referenceKey, references, routine })
-    }
-    void loadReferences().catch(error => { if (!abort.signal.aborted && boundaryError(error)) controller.invalidateScope(error) })
-    return () => abort.abort()
-  }, [api, controller, historyScope, referenceKey, referenceRoutineId, currentHistory])
   const otherEditor = session?.status === 'ACTIVE' && !session.deletedAt && !!state.deviceId && session.editorDeviceId !== state.deviceId
   const requestedHandoff = !!handoffEntry && handoffEntry.scope === state.scope && handoffEntry.id === workoutRoute
   const inHandoff = visible && otherEditor && requestedHandoff && workoutRoute === session.id
@@ -890,13 +864,12 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       recheckBeforeOpen={() => recheckWorkoutSession(localSession.id)}
       history={localOnly ? [] : currentHistory?.sessions ?? null} historyPending={!localOnly && !!historyKey && (currentHistory?.pending ?? true)}
       historyFailed={!localOnly && !!currentHistory && !currentHistory.pending && !currentHistory.complete}
-      referenceRecords={referenceHistory?.key===referenceKey?referenceHistory.references:[]} referenceRoutine={referenceHistory?.key===referenceKey?referenceHistory.routine:null}
+      benchmarkRevision={state.recordsRevision}
       server={localSession} policy={state.data!.settings} definitions={localOnly ? [] : sessionDefinitions} manufacturers={localOnly ? [] : state.data!.manufacturers} activities={localOnly ? [] : activities} authorized={authorized} localOnly={localOnly} onExitGuard={registerExit} onReady={admitOffline} onWorkoutChange={setHomeWorkout} onOpened={onEditorOpened}
       sync={{ api, online: () => { const a = authentication.getSnapshot(), s = controller.getSnapshot(); return navigator.onLine && a.status === 'authenticated' && a.pending === null && a.userId === localSession.userId && s.status === 'ready' && !s.busy }, onServer: observeSyncedSession, onInvalid: controller.invalidateScope }} authenticated={!localOnly && auth.pending === null && state.status === 'ready' && !state.busy} />}
     <div hidden={!visible || focused || !recordFocused || summaryPending}>
       {((visible && !localOnly) || preserveDrafts) && recordId && state.scope && recordCache.key === recordKey && <ClosedWorkout key={[recordKey, recordId].join(':')} api={api} scope={state.scope} recordId={recordId} cache={recordCache.entries}
       session={session?.id === recordId && session.status !== 'ACTIVE' ? session : null}
-      localCombinationChanged={summary && !!session && session.id === recordId && finishedHere?.identity === editorIdentity(session) && finishedHere.originalCombinationChanged}
       accountReady={accountReady} summary={summary} manufacturers={state.data?.manufacturers} definitions={sessionDefinitions} backLabel={recordRoute?.backLabel ?? (tab === 'routines' ? '루틴으로' : tab === 'home' ? '홈으로' : '기록으로')}
       onSettled={handoff ? () => setSettledSummary(summaryIdentity) : detailOpening
         ? loaded => {

@@ -37,7 +37,7 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
     const unavailable = async () => { await sleep(500); throw new TypeError('Preview response unavailable') }
     const commit = () => {
       remote = { ...remote, version: String(BigInt(remote.version) + 1n) }
-      return { ...response(), status: remote.status, changed: true, deletedAt: remote.deletedAt, changeEventIds: [], recoveredIds: [], alreadyPresentIds: [] }
+      return { ...response(), status: remote.status, changed: true, deletedAt: remote.deletedAt, changeEventIds: [] }
     }
     const loseFirstResponse = () => { if (!firstWrite) return false; firstWrite = false; return true }
     const api = Object.assign(new WorkoutApi({ workoutRequest: unavailable }), {

@@ -6,7 +6,7 @@ import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises'
 import { resolve, basename, sep } from 'node:path'
 import { devCatalogServer } from './dev-catalog-v17-server.mjs'
 
-const directory=resolve('logs/catalog-phase4'),resumeRecovery=process.argv.includes('--recovery'),resumeClosed=process.argv.includes('--closed')||resumeRecovery,resume=process.argv.includes('--resume')||resumeClosed,previous=resume?JSON.parse(await readFile(resolve(directory,'result.json'),'utf8')):null
+const directory=resolve('logs/catalog-phase4'),resumeClosed=process.argv.includes('--closed'),resume=process.argv.includes('--resume')||resumeClosed,previous=resume?JSON.parse(await readFile(resolve(directory,'result.json'),'utf8')):null
 const profile=resolve(previous?.profile??resolve(directory,'profile-'+crypto.randomUUID())),passed=previous?.passed??[],pids=[]
 if(!profile.startsWith(directory+sep)||!/^profile-[a-f0-9-]{36}$/.test(basename(profile)))throw Error('Use this task’s dedicated test profile only')
 await mkdir(profile,{recursive:true})
@@ -139,8 +139,6 @@ try{
     await status('RESUMED_WITH_ORIGINAL_DATA')
   }
   const {owner,generation,panata,hammer,routineId,placement,firstSession,exercise,frozen}=context;let server=context.server
-  let recoveryContext
-  if(!resumeRecovery){
   const offlineOrdinal=Math.max(...(await local(firstSession)).snapshot.performedSets.filter(s=>s.sessionExerciseId===exercise).map(s=>s.ordinal))+(resumeClosed?0:1)
   let finishJson=(await local(firstSession)).finish?.requestJson
   if(!resumeClosed){
@@ -168,8 +166,7 @@ try{
   await wait(()=>cdp.eval('!document.querySelector("dialog[open]")'),'correction closed');await recordDialog(offlineOrdinal);await click('이 수행 논리 삭제');await wait(()=>cdp.eval('!document.querySelector("dialog[open]")'),'deleted set')
   server=await api('/api/v1/workout-sessions/'+firstSession);assert.equal(server.snapshot.state.performedSets.find(s=>s.id===record1.id).manufacturerId,panata);assert.equal(JSON.stringify(server.completionAssessment),firstAssessment)
   const events=await api('/api/v1/workout-sessions/'+firstSession+'/record-change-events');assert.ok(events.events.some(e=>e.changeKind==='DELETED'&&e.before?.ordinal===offlineOrdinal&&e.before.manufacturerId===hammer))
-  await click('이 기기의 누락 완료 수행 비교·복구');await wait(()=>cdp.eval('!!document.querySelector("dialog[open]")'),'recovery view');assert.match(await cdp.eval('document.querySelector("dialog[open]").innerText'),/삭제되거나 이 기기에서 취소된 기록/);await cdp.eval('document.querySelector("dialog[open] button[aria-label=닫기]").click()')
-  pass('실제 FINISH ACK 유실 재확인·종료 UI·중량/반복 정정·세트 삭제·삭제 원본 장비 감사·tombstone 복구 차단·최초 평가 유지')
+  pass('실제 FINISH ACK 유실 재확인·종료 UI·중량/반복 정정·세트 삭제·삭제 원본 장비 감사·최초 평가 유지')
   await click('개발 V17 실제 앱 검증');await click('온라인으로 운동 시작');await wait(async()=>{const active=(await api('/api/v1/workout-sessions/active')).session;return active&&active.id!==firstSession},'second session')
   const second=(await api('/api/v1/workout-sessions/active')).session,secondId=second.id;await wait(()=>cdp.eval('!!document.querySelector(".local-workout input")'),'second editor');await highRow()
   await cdp.send('Network.emulateNetworkConditions',{offline:true,latency:0,downloadThroughput:0,uploadThroughput:0});await cdp.eval("window.dispatchEvent(new Event('offline'))")
@@ -181,38 +178,16 @@ try{
   await api('/api/v1/workout-sessions/'+secondId+'/finish','POST',{dataGeneration:generation,editorDeviceId:takeover.editorDeviceId,writerEpoch:takeover.writerEpoch,localRevision:'1',snapshot:takeover.snapshot.state,endedAt:new Date().toISOString()},other)
   await other.send('Page.close');other.ws.close();await cdp.send('Network.emulateNetworkConditions',{offline:false,latency:0,downloadThroughput:-1,uploadThroughput:-1});await cdp.eval("(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='로그인 상태 다시 확인'&&!b.disabled);b?.click()})()")
   await wait(()=>cdp.eval('!!document.querySelector(".closed-workout")'),'foreign closure protected');const sealed=JSON.stringify((await api('/api/v1/workout-sessions/'+secondId)).completionAssessment)
-  recoveryContext={secondId,source,sealed}
-  }else{
-    const source=(await saved()).workouts.find(w=>w.sessionId!==firstSession&&w.snapshot.performedSets.length===3),secondId=source.sessionId,current=await api('/api/v1/workout-sessions/'+secondId)
-    assert.equal(current.status,'FINISHED');await wait(()=>cdp.eval('!!document.querySelector(".closed-workout")'),'recovery closed UI')
-    recoveryContext={secondId,source,sealed:JSON.stringify(current.completionAssessment)}
-    await status('RESUMED_EXPLICIT_RECOVERY')
-  }
-  const {secondId,source,sealed}=recoveryContext
-  const existing=await api('/api/v1/workout-sessions/'+secondId),alreadyRecovered=existing.snapshot.state.performedSets.length>0
-  await click('이 기기의 누락 완료 수행 비교·복구')
-  if(!alreadyRecovered){
-    await wait(()=>cdp.eval('document.querySelectorAll("dialog[open] input[type=checkbox]:not(:disabled)").length===3'),'three recovery candidates')
-    for(let n=0;n<3;n++){await cdp.eval('(()=>{const inputs=[...document.querySelectorAll("dialog[open] input[type=checkbox]:not(:disabled)")];inputs.find(e=>!e.checked)?.click()})()');await sleep(70)}
-    await click('선택한 완료 수행 복구 확인');await wait(()=>cdp.eval('!document.querySelector("dialog[open]")'),'explicit recovery')
-  }else{
-    await wait(async()=>(await cdp.eval('document.querySelector("dialog[open]").innerText')).includes('이미 서버에 저장됨'),'already-present recovery facts')
-    assert.equal(await cdp.eval('document.querySelectorAll("dialog[open] input[type=checkbox]:not(:disabled)").length'),0)
-    await cdp.eval('document.querySelector("dialog[open] button[aria-label=닫기]").click()')
-    assert.equal(host.requests.filter(r=>r.method==='POST'&&r.path.endsWith('/recoveries')).length,0)
-  }
-  const recovered=await api('/api/v1/workout-sessions/'+secondId)
-  assert.deepEqual(recovered.snapshot.state.performedSets.map(s=>s.id).sort(),source.snapshot.performedSets.map(s=>s.id).sort())
-  for(const original of source.snapshot.performedSets){const current=recovered.snapshot.state.performedSets.find(s=>s.id===original.id);assert.deepEqual([current.manufacturerId,current.loadType,current.weightKg,current.reps,current.ordinal,Date.parse(current.completedAt)],[original.manufacturerId,original.loadType,original.weightKg,original.reps,original.ordinal,Date.parse(original.completedAt)])}
-  assert.equal(JSON.stringify(recovered.completionAssessment),sealed)
-  const audit=await api('/api/v1/workout-sessions/'+secondId+'/record-change-events');assert.equal(audit.events.filter(e=>e.changeKind==='RECOVERED').length,3)
-  const assessment=await api('/api/v1/workout-sessions/'+secondId+'/assessment');assert.equal(assessment.completionAssessment.schemaVersion,2);assert.ok(assessment.completionAssessment.exercises.every(e=>e.evaluatedPerformedSetIds.length===0));assert.equal(assessment.currentAssessment.evaluation.exercises.reduce((n,e)=>n+e.evaluatedPerformedSetIds.length,0),3)
-  pass('실제 다른 writer 종료 후 구 원본 명시 복구3세트·UUID/당시 장비(미지정 포함) 보존·이미 저장된 사실 재복구0건·최초/현재 평가 분리')
+  const secondFinal=await api('/api/v1/workout-sessions/'+secondId)
+  assert.equal(secondFinal.snapshot.state.performedSets.length,0)
+  assert.equal(JSON.stringify(secondFinal.completionAssessment),sealed)
+  assert.equal((await local(secondId)).snapshot.performedSets.length,source.snapshot.performedSets.length)
+  pass('다른 편집 기기의 종료 후 서버 원본 및 미전송 로컬 수행 보존')
   assert.equal(await cdp.eval("localStorage.getItem('another-app-marker')"),'keep');assert.equal(await cdp.eval("caches.open('another-app-cache').then(c=>c.match('/sentinel')).then(r=>r.text())"),'keep')
   assert.equal(await cdp.eval(`new Promise(r=>{const q=indexedDB.open('another-app-db');q.onsuccess=()=>{const db=q.result,tx=db.transaction('private'),v=tx.objectStore('private').get('marker');v.onsuccess=()=>{db.close();r(v.result)}}})`),'keep')
   const all=await saved();assert.equal(all.version,3);assert.ok(all.workouts.every(w=>w.schemaVersion===2));assert.equal(await cdp.eval('document.documentElement.scrollWidth<=document.documentElement.clientWidth'),true)
   const manifest=await cdp.send('Page.getAppManifest');assert.equal(manifest.errors.length,0)
-  await writeFile(resolve(directory,'domain-results.json'),JSON.stringify({userId:owner.userId,generation,routineId,placement,firstSession,secondSession:secondId,firstFinal:server,secondFinal:recovered,localOrigins:all.workouts.map(w=>({sessionId:w.sessionId,writerEpoch:w.writerEpoch,localRevision:w.localRevision,sets:w.snapshot.performedSets}))},null,2))
+  await writeFile(resolve(directory,'domain-results.json'),JSON.stringify({userId:owner.userId,generation,routineId,placement,firstSession,secondSession:secondId,firstFinal:server,secondFinal,localOrigins:all.workouts.map(w=>({sessionId:w.sessionId,writerEpoch:w.writerEpoch,localRevision:w.localRevision,sets:w.snapshot.performedSets}))},null,2))
   pass('다른 앱 IndexedDB/localStorage/Cache 불변·신규 schema2·DB3 재실행 유지·모바일 overflow/Manifest 정상')
   await api('/api/v1/workout-settings','PATCH',{dataGeneration:generation,restLowSeconds:180,restMediumSeconds:120,restHighSeconds:90})
   await click('로그아웃');await click('로그아웃 확인');await wait(async()=>(await text()).includes('이메일로 계속하기'),'real logout')

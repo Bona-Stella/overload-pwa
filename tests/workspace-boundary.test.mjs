@@ -64,7 +64,7 @@ test('real React reconciliation respects workout, settings, account, generation 
       const [loaded, setLoaded] = useState(false);
       const [reviewAttempt, setReviewAttempt] = useState(0);
       return createElement('section', {'data-boundary-summary': String(summary), style: {minHeight: '200vh'}}, loaded
-        ? createElement(WorkoutSummary, {...summaryData(session ?? window.recordScenario, null), manufacturers: [], detail: !summary, onBack,
+        ? createElement(WorkoutSummary, {...summaryData(session ?? window.recordScenario), manufacturers: [], detail: !summary, onBack,
           reviewContent: createElement('div', {'data-boundary-review': true}, createElement(SavedWeightReview, {
             key: reviewAttempt, api: reviewApi, session: session ?? window.recordScenario, readOnly: !summary, disabled: false, authorized: () => true, onReadSettled: () => onSettled?.(true)}))},
           createElement('button', {id: 'test-reopen-weight-review', onClick: () => setReviewAttempt(n => n + 1)}, '검토 다시 열기'))

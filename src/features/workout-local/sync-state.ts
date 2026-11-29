@@ -21,6 +21,7 @@ export function matchesFinish(w: LocalWorkout, server: Session) {
   return !!request && server.status === 'FINISHED' && !server.deletedAt && server.editorDeviceId === w.editorDeviceId
     && server.writerEpoch === w.writerEpoch && server.localRevision === request.localRevision
     && Date.parse(server.endedAt ?? '') === Date.parse(request.endedAt)
+    && (!request.snapshot.originalCombinationChanged || server.snapshot.state.originalCombinationChanged === true)
     && (!!w.finish?.ack || comparableSnapshot(request.snapshot) === comparableSnapshot(server.snapshot.state))
 }
 export function sealSnapshot(w: LocalWorkout) {
@@ -76,6 +77,7 @@ function comparableSnapshot(snapshot: Snapshot) {
   // Detail returns records in server order and serializes Instants without redundant fractional zeros.
   return JSON.stringify({
     ...snapshot,
+    originalCombinationChanged: undefined,
     sessionExercises: byId(snapshot.sessionExercises),
     performedSets: byId(snapshot.performedSets),
     cardioResults: byId(snapshot.cardioResults),

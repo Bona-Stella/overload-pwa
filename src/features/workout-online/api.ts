@@ -2,7 +2,7 @@ import {savedReview} from './saved-weight-review.ts'
 import type {SavedReview,ReviewApproval} from './saved-weight-review.ts'
 import type { AuthController } from '../auth/controller.ts'
 import type { ProgressAssessment, CardioActivity, CatalogExercise, StandardExerciseDetail, WorkoutSettingsResponse, StandardExercise, Manufacturer, Scope, Start, RoutineList, Routine, CreateRoutine, UpdateRoutine, Session, SnapshotRequest, SnapshotAck, FinishRequest, FinishAck,
-  ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, AssessmentView, ChangeEvents, ClosedPage, ClosedCursor } from './types.ts'
+  ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, SessionBenchmarks, ChangeEvents, ClosedPage, ClosedCursor } from './types.ts'
 import * as v from './validation.ts'
 
 export class WorkoutApiError extends Error {
@@ -22,7 +22,7 @@ const envelope = (value: unknown, scope: Scope): value is Record<string, unknown
 const ack = (x: unknown) => v.object(x) && v.uuid(x.sessionId) && v.counter(x.writerEpoch) && v.counter(x.acceptedLocalRevision) && v.counter(x.version)
   && v.instant(x.snapshotSavedAt) && v.instant(x.lastWorkoutSyncedAt) && typeof x.duplicate === 'boolean' && v.approvalResults(x.approvalResults)
 const recordAck = (x: unknown) => v.object(x) && v.uuid(x.sessionId) && v.status(x.status) && v.counter(x.version) && typeof x.changed === 'boolean'
-  && v.array(x.changeEventIds, v.uuid) && v.array(x.recoveredIds, v.uuid) && v.array(x.alreadyPresentIds, v.uuid) && v.nullable(x.deletedAt, v.instant)
+  && v.array(x.changeEventIds, v.uuid) && v.nullable(x.deletedAt, v.instant)
 const validRestSettings = (x: unknown) => v.object(x) && v.restDuration(x.restLowSeconds) && v.restDuration(x.restMediumSeconds) && v.restDuration(x.restHighSeconds)
 
 /** Explicit endpoint calls only. No request replay, queue, merge, or evaluation logic. */
@@ -141,11 +141,9 @@ export class WorkoutApi {
         && v.counter(x.version) && v.counter(x.writerEpoch) && v.counter(x.localRevision) && v.array(x.reasonCodes, v.text)
         && (x.evaluation === null || v.assessment(x.evaluation) && x.evaluation.sessionVersion === x.version), id)
   }
-  assessment(scope: Scope, id: string, signal: AbortSignal) { return this.call<AssessmentView>(scope, idPath(root, id) + '/assessment', 'GET', undefined, signal,
-    x => v.object(x) && v.uuid(x.sessionId) && v.status(x.status) && v.counter(x.version) && v.nullable(x.completionAssessment, v.assessment) && v.object(x.currentAssessment)
-      && ['EVALUATED', 'EXCLUDED'].includes(String(x.currentAssessment.state)) && v.array(x.currentAssessment.reasonCodes, v.text)
-      && (x.currentAssessment.advice === null || x.currentAssessment.advice === 'UNAVAILABLE') && v.nullable(x.currentAssessment.evaluation, v.assessment)
-      && (x.weightReview === null || v.weightReview(x.weightReview) && x.weightReview.sessionVersion === x.version), id) }
+  benchmarks(scope: Scope, id: string, signal: AbortSignal) {
+    return this.call<SessionBenchmarks>(scope, idPath(root, id) + '/benchmarks', 'GET', undefined, signal, v.sessionBenchmarks, id)
+  }
   changes(scope: Scope, id: string, signal: AbortSignal) { return this.call<ChangeEvents>(scope, idPath(root, id) + '/record-change-events', 'GET', undefined, signal,
     x => v.object(x) && v.uuid(x.sessionId) && v.counter(x.version) && v.array(x.events, e => v.object(e) && v.uuid(e.id) && v.uuid(e.recordId)
       && ['SET', 'CARDIO', 'SESSION'].includes(String(e.recordKind)) && ['CORRECTED', 'DELETED', 'RECOVERED'].includes(String(e.changeKind))

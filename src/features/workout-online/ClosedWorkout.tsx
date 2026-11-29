@@ -22,6 +22,7 @@ import { createRepeatPointerGuard } from '../../components/repeatPointerGuard.ts
 import type { RepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
 import { WorkoutApi } from './api.ts'
 import { WorkoutStore } from './storage.ts'
+import { closedPendingApprovals } from './closed-model.ts'
 import { ClosedWorkoutController } from './closed-controller.ts'
 import type { ClosedDisplay, ClosedState } from './closed-controller.ts'
 import type { Manufacturer, ClosedPage, Scope, Session } from './types.ts'
@@ -72,7 +73,7 @@ export function WorkoutHistory({ api, scope, onOpen, refreshKey, onInvalid }: { 
 }
 type ClosedPersistence = { store: ConstructorParameters<typeof ClosedWorkoutController>[1]; acquire: ConstructorParameters<typeof ClosedWorkoutController>[6] }
 
-export function ClosedWorkout({ api, scope, recordId, session, cache, authorized, onServer, onRoutineApproved, onInvalid, manufacturers = [], definitions = [], onBack, backLabel, accountReady, summary = false, onSettled, persistence, localCombinationChanged }: { summary?: boolean; localCombinationChanged?: boolean; onSettled?: (loaded: boolean) => void; api: WorkoutApi; scope: Scope; recordId: string; session: Session | null; cache: Map<string, ClosedDisplay>; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string; accountReady: boolean; authorized: () => boolean; onServer: (server: Session, changed: boolean) => void; onRoutineApproved: (scope: Scope, routineId: string, version: string) => void; onInvalid?: (error: unknown) => void; persistence?: ClosedPersistence }) {
+export function ClosedWorkout({ api, scope, recordId, session, cache, authorized, onServer, onRoutineApproved, onInvalid, manufacturers = [], definitions = [], onBack, backLabel, accountReady, summary = false, onSettled, persistence }: { summary?: boolean; onSettled?: (loaded: boolean) => void; api: WorkoutApi; scope: Scope; recordId: string; session: Session | null; cache: Map<string, ClosedDisplay>; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string; accountReady: boolean; authorized: () => boolean; onServer: (server: Session, changed: boolean) => void; onRoutineApproved: (scope: Scope, routineId: string, version: string) => void; onInvalid?: (error: unknown) => void; persistence?: ClosedPersistence }) {
   const latest = useRef({ session, authorized, onServer, onInvalid, accountReady, onSettled })
   useLayoutEffect(() => { latest.current = { session, authorized, onServer, onInvalid, accountReady, onSettled } }, [session, authorized, onServer, onInvalid, accountReady, onSettled])
   const [view, setView] = useState<{ controller: ClosedWorkoutController; state: ClosedState } | null>(null)
@@ -97,7 +98,7 @@ export function ClosedWorkout({ api, scope, recordId, session, cache, authorized
       }, persistence?.acquire, error => {
         cache.delete(recordId)
         latest.current.onInvalid?.(error)
-      }, cache.get(recordId), false)
+      }, cache.get(recordId))
     const update = () => {
       const state = c.getSnapshot()
       if (!state.busy) setLastIssue(state.issue)
@@ -106,9 +107,9 @@ export function ClosedWorkout({ api, scope, recordId, session, cache, authorized
     const unsubscribe = c.subscribe(() => {
       const state = c.getSnapshot()
       if (!state.busy && !state.issue && state.server && state.changes) {
-        const { server, assessment, changes } = state
+        const { server, changes } = state
         cache.delete(recordId)
-        cache.set(recordId, { server, assessment, changes })
+        cache.set(recordId, { server, changes })
         if (cache.size > 12) cache.delete(cache.keys().next().value!)
       }
       update()
@@ -128,11 +129,11 @@ export function ClosedWorkout({ api, scope, recordId, session, cache, authorized
           : <LoadingSkeleton layout="detail" label="운동 기록을 확인하는 중입니다." />}
     </>}
     {view?.state.server && <div hidden={!showRecord}>
-      <ClosedWorkoutView {...view} state={accountReady ? view.state : { ...view.state, writable: false }} accountReady={accountReady} manufacturers={manufacturers} definitions={definitions} onBack={onBack} backLabel={backLabel} summary={summary} localCombinationChanged={localCombinationChanged} renderReview={correcting => <SavedWeightReview api={api} session={view.state.server!} readOnly={!summary} disabled={correcting||!accountReady||view.state.busy||!view.state.writable||!!view.state.pending&&view.state.pending.status==='PENDING'} authorized={authorized} onChanged={view.controller.refresh} onRoutineApproved={onRoutineApproved} onReadSettled={setReviewVersion}/>} />
+      <ClosedWorkoutView {...view} state={accountReady ? view.state : { ...view.state, writable: false }} accountReady={accountReady} manufacturers={manufacturers} definitions={definitions} onBack={onBack} backLabel={backLabel} summary={summary} renderReview={correcting => <SavedWeightReview api={api} session={view.state.server!} readOnly={!summary} disabled={correcting||!accountReady||view.state.busy||!view.state.writable||!!view.state.pending&&view.state.pending.status==='PENDING'} authorized={authorized} onChanged={view.controller.refresh} onRoutineApproved={onRoutineApproved} onReadSettled={setReviewVersion}/>} />
     </div>}
   </>
 }
-export function ClosedWorkoutView({ state, controller, accountReady = true, manufacturers = [], definitions = [], onBack = () => {}, backLabel, summary = false, reviewContent, renderReview, localCombinationChanged, takeInitialScroll }: { localCombinationChanged?: boolean; reviewContent?:ReactNode; renderReview?: (correcting: boolean) => ReactNode; summary?: boolean; takeInitialScroll?: () => boolean; state: ClosedState; controller: ClosedWorkoutController; accountReady?: boolean; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string }) {
+export function ClosedWorkoutView({ state, controller, accountReady = true, manufacturers = [], definitions = [], onBack = () => {}, backLabel, summary = false, reviewContent, renderReview, takeInitialScroll }: { reviewContent?:ReactNode; renderReview?: (correcting: boolean) => ReactNode; summary?: boolean; takeInitialScroll?: () => boolean; state: ClosedState; controller: ClosedWorkoutController; accountReady?: boolean; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string }) {
   const [baseline, setBaseline] = useState<Session | null>(null)
   const [drafts, setDrafts] = useState(new Map<string, CorrectionDraft>())
   const [deleted, setDeleted] = useState(new Set<string>())
@@ -250,9 +251,8 @@ export function ClosedWorkoutView({ state, controller, accountReady = true, manu
       </div>,
     }
   }
-  const data = summaryData(batch?.display ?? server, summary ? state.assessment : null, definitions,
-    localCombinationChanged)
-  const preview = batch ? summaryData(batch.preview, null, definitions) : null
+  const data = summaryData(batch?.display ?? server, definitions)
+  const preview = batch ? summaryData(batch.preview, definitions) : null
   const footer = correcting && <div className={detailStyles.batchActions}>
     {stale && !pending && <StatusNotice error>서버 기록이 변경됐어요. 초안을 확인한 뒤 정정 모드를 종료하고 최신 기록에서 다시 열어 주세요.</StatusNotice>}
     {batch?.errors.size ? <StatusNotice error>입력값을 확인해 주세요.</StatusNotice> : null}
@@ -272,8 +272,8 @@ export function ClosedWorkoutView({ state, controller, accountReady = true, manu
     {state.changesIssue && <ContentError title="기록 변경 이력을 불러오지 못했어요."
       action={<RefreshButton loading={state.busy} failure={state.changesIssue} onRefresh={() => void controller.refresh()}/>}/>}
     {status}
-    {!summary && [...new Set(server.snapshot.approvalResults.filter(r=>r.status==='PENDING').map(r=>r.sessionExerciseId))].map(id =>
-      <ClosedApproval key={id} server={server} id={id} controller={controller} disabled={disabled || correcting}/>)}
+    {!summary && closedPendingApprovals(server).map(({ sessionExerciseId }) =>
+      <ClosedApproval key={sessionExerciseId} server={server} id={sessionExerciseId} controller={controller} disabled={disabled || correcting}/>)}
   </WorkoutSummary>{accountReady&&dialogs}{accountReady&&toast}</>
 }
 function DeleteDialog({ server, controller, busy, issue, resultPending, onClose, closePointerGuard }: { server: Session; controller: ClosedWorkoutController; busy: boolean; issue: string | null; resultPending: boolean; onClose: () => void; closePointerGuard: RepeatPointerGuard }) {
@@ -297,12 +297,16 @@ function ClosedApproval({ server, id, controller, disabled }: { server: Session;
   const [weight, setWeight] = useState('')
   const loadType = server.initialPlan.weightExercises.find(exercise => exercise.sessionExerciseId === id)?.loadType ?? null
   const [confirm, confirmation] = useConfirmation()
-  const decide = (keep: boolean) => void confirm({
-    title: keep ? '현재 루틴 중량을 유지할까요?' : '새 중량을 승인할까요?',
-    description: <p>{keep ? '남은 승인 요청은 적용하지 않아요.' : <>{weight} kg을 지금부터 적용해요.<br />과거 수행은 유지돼요.</>}</p>,
-    confirmLabel: keep ? '현재 중량 유지' : '중량 승인',
-    onConfirm: async () => { await controller.resolve(id, keep ? 'KEEP_CURRENT' : 'REAPPROVE', keep ? '' : weight, server.version) },
-  })
+  const decide = async (keep: boolean) => {
+    const current = keep ? null : await controller.approvalContext(id, server.version)
+    if (!keep && !current) return
+    await confirm({
+      title: keep ? '현재 루틴 중량을 유지할까요?' : '새 중량을 승인할까요?',
+      description: <p>{current ? <>{current.weight} kg에서 {weight} kg으로 변경해요.<br />과거 수행은 유지돼요.</> : '남은 승인 요청은 적용하지 않아요.'}</p>,
+      confirmLabel: keep ? '현재 중량 유지' : '중량 승인',
+      onConfirm: async () => { await controller.resolve(id, server.version, current ? { ...current, nextWeight: weight } : undefined) },
+    })
+  }
   return <Card className={`${styles.approvalConfirmation} stack`}><h3>승인 확인 필요</h3><p>수행은 보존되었습니다. 지금 해결해도 과거 수행의 승인 문맥과 최초 평가는 바뀌지 않습니다.</p>
     <Button disabled={disabled} onClick={() => decide(true)}>종료 후 현재 중량 유지</Button>
     <WeightWheelField label="지금 재승인할 중량" value={weight} disabled={disabled} onChange={setWeight} loadType={loadType} />

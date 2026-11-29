@@ -3,20 +3,20 @@ import { AuthError } from '../auth/api.ts'
 import { WorkoutApi } from './api.ts'
 import { onlineIssue } from './controller.ts'
 import { WorkoutStore, LocalStoreError } from './storage.ts'
-import type { AssessmentView, ChangeEvents, ClosedResolution, RecordEdit, Scope, Session } from './types.ts'
+import type { ChangeEvents, ClosedResolution, RecordEdit, Scope, Session } from './types.ts'
 import { acquireEditor } from '../workout-local/lock.ts'
 import type { EditorLease } from '../workout-local/lock.ts'
-import { closedWriteFact } from './closed-model.ts'
+import { closedPendingApprovals, closedWriteFact } from './closed-model.ts'
 import type { ClosedWrite } from './closed-model.ts'
 import { weightDraft } from './validation.ts'
 import { increment } from '../workout-local/model.ts'
 import { newId } from '../../id.ts'
 
 type Store = Pick<WorkoutStore, 'closedWrite' | 'saveClosedWrite' | 'saveSession' | 'deviceId'>
-type Api = Pick<WorkoutApi, 'detail' | 'assessment' | 'changes' | 'records' | 'deleteSession' | 'resolveClosed' | 'routine'>
-export type ClosedState = { server: Session | null; assessment: AssessmentView | null; changes: ChangeEvents | null; pending: ClosedWrite | null; changesIssue?: string | null;
+type Api = Pick<WorkoutApi, 'detail' | 'changes' | 'records' | 'deleteSession' | 'resolveClosed' | 'weightReview'>
+export type ClosedState = { server: Session | null; changes: ChangeEvents | null; pending: ClosedWrite | null; changesIssue?: string | null;
   busy: boolean; writable: boolean; issue: string | null; notice: string; noticeTone?: 'info' | 'success' }
-export type ClosedDisplay = Pick<ClosedState, 'server' | 'assessment' | 'changes'>
+export type ClosedDisplay = Pick<ClosedState, 'server' | 'changes'>
 function invalidClosedRead(error: unknown) {
   const { code, status } = (error ?? {}) as { code?: string; status?: number }
   return ['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED', 'AUTHENTICATION_REQUIRED'].includes(code ?? '')
@@ -26,7 +26,7 @@ function invalidClosedRead(error: unknown) {
 const lockedIssue = '다른 탭에서 운동을 열고 있거나 이 환경에서 편집 잠금을 사용할 수 없습니다. 다른 탭을 닫은 뒤 다시 확인해 주세요.'
 /** One online closed-session edit at a time, with one durable result-check slot. No automatic write replay. */
 export class ClosedWorkoutController {
-  private state: ClosedState = { server: null, assessment: null, changes: null, pending: null, busy: true, writable: false, issue: null, notice: '' }
+  private state: ClosedState = { server: null, changes: null, pending: null, busy: true, writable: false, issue: null, notice: '' }
   private listeners = new Set<() => void>()
   private lease: EditorLease | null = null
   private abort = new AbortController()
@@ -39,14 +39,12 @@ export class ClosedWorkoutController {
   private observe?: (server: Session) => void
   private acquire: typeof acquireEditor
   private invalid?: (error: unknown) => void
-  private includeAssessment: boolean
-  constructor(api: Api, store: Store, scope: Scope, id: string, authorized: () => boolean, observe?: (server: Session) => void, acquire = acquireEditor, invalid?: (error: unknown) => void, cached?: ClosedDisplay, includeAssessment = true) {
+  constructor(api: Api, store: Store, scope: Scope, id: string, authorized: () => boolean, observe?: (server: Session) => void, acquire = acquireEditor, invalid?: (error: unknown) => void, cached?: ClosedDisplay) {
     this.api = api; this.store = store; this.scope = scope; this.id = id; this.authorized = authorized; this.observe = observe
     this.acquire = acquire
     this.invalid = invalid
-    this.includeAssessment = includeAssessment
     if (cached?.server?.id === id && cached.server.userId === scope.userId && cached.server.dataGeneration === scope.dataGeneration) {
-      this.state = { ...this.state, ...cached, assessment: includeAssessment ? cached.assessment : null }
+      this.state = { ...this.state, ...cached }
     }
   }
   getSnapshot = () => this.state
@@ -56,7 +54,7 @@ export class ClosedWorkoutController {
   private set(patch: Partial<ClosedState>) { if (!this.current()) return; this.state = { ...this.state, ...patch }; this.listeners.forEach(f => f()) }
   private failure(error: unknown) {
     if (invalidClosedRead(error)) {
-      this.lease?.release(); this.set({ writable: false, server: null, assessment: null, changes: null, pending: null }); this.invalid?.(error)
+      this.lease?.release(); this.set({ writable: false, server: null, changes: null, pending: null }); this.invalid?.(error)
     }
     this.set({ issue: error instanceof Error && (error instanceof LocalStoreError || error.name === 'ClosedConflict') ? error.message : onlineIssue(error) })
   }
@@ -81,31 +79,30 @@ export class ClosedWorkoutController {
     } catch (error) { this.failure(error) } finally { this.set({ busy: false }) }
   }
   private async read(initial?: Session) {
-    const [{ server, assessment, changes, changesIssue }, pending] = await Promise.all([
+    const [{ server, changes, changesIssue }, pending] = await Promise.all([
       readWithDeadline(this.abort.signal, async signal => {
-        const [candidate, assessment, history] = await Promise.all([
+        const [candidate, history] = await Promise.all([
           initial ?? this.api.detail(this.scope, this.id, signal),
-          this.includeAssessment ? this.api.assessment(this.scope, this.id, signal) : null,
           this.api.changes(this.scope, this.id, signal).then(changes => ({ changes, issue: null })).catch(error => {
-            if (invalidClosedRead(error) || this.includeAssessment) throw error
+            if (invalidClosedRead(error)) throw error
             return { changes: null, issue: onlineIssue(error) }
           }),
         ])
         signal.throwIfAborted()
-        const version = assessment?.version ?? history.changes?.version
+        const version = history.changes?.version
         const server = initial && (version === undefined || candidate.version !== version)
           ? await this.api.detail(this.scope, this.id, signal) : candidate
         const consistent = !history.changes || server.version === history.changes.version
         const changed = '조회 중 기록이 바뀌었습니다. 최신 기록을 다시 확인해 주세요.'
-        if (server.status === 'ACTIVE' || assessment && server.version !== assessment.version || !consistent && this.includeAssessment)
+        if (server.status === 'ACTIVE')
           this.conflict(changed)
-        return { server, assessment, changes: consistent ? history.changes : null, changesIssue: consistent ? history.issue : changed }
+        return { server, changes: consistent ? history.changes : null, changesIssue: consistent ? history.issue : changed }
       }), this.store.closedWrite(this.scope, this.id),
     ])
     if (!this.current()) return
     await this.store.saveSession(this.scope, server)
     if (!this.current()) return
-    this.set({ server, assessment, changes, changesIssue, pending }); this.observe?.(server)
+    this.set({ server, changes, changesIssue, pending }); this.observe?.(server)
     if (changes && pending?.status === 'PENDING' && this.canWrite() && (pending.ack || closedWriteFact(pending, server, changes))) {
       const confirmed: ClosedWrite = { ...pending, status: 'CONFIRMED' }
       await this.store.saveClosedWrite(confirmed, pending, this.canWrite)
@@ -161,20 +158,31 @@ export class ClosedWorkoutController {
   }
   edit = (body: RecordEdit) => this.submit({ kind: 'records', body })
   delete = (expectedVersion = this.state.server!.version) => this.submit({ kind: 'delete', body: { dataGeneration: this.scope.dataGeneration, expectedVersion } })
-  resolve = async (exerciseId: string, decision: 'KEEP_CURRENT' | 'REAPPROVE', weight: string, expectedVersion = this.state.server!.version) => {
+  approvalContext = async (exerciseId: string, expectedVersion: string) => {
+    if (!this.canWrite() || this.state.busy || this.state.server?.version !== expectedVersion) return null
+    try {
+      const review = await this.api.weightReview(this.scope, this.id, this.abort.signal)
+      if (!this.canWrite()) return null
+      const current = review.current.find(item => item.sessionExerciseId === exerciseId)
+      if (review.version !== expectedVersion || this.state.server?.version !== expectedVersion || review.routineVersion === null || current?.approvedWeightKg == null)
+        this.conflict('원래 루틴 배치를 확인할 수 없습니다. 현재 중량 유지를 선택해 주세요.')
+      return { routineVersion: review.routineVersion, weight: current.approvedWeightKg, eventId: current.approvalEventId }
+    } catch (error) { this.failure(error); return null }
+  }
+  resolve = async (exerciseId: string, expectedVersion: string, reapproval?: { routineVersion: string; weight: string; eventId: string | null; nextWeight: string }) => {
     if (this.state.busy || !this.canWrite() || !this.state.server) return false
     const server = this.state.server
     try {
       if (server.version !== expectedVersion) this.conflict('화면의 기록이 바뀌었습니다. 최신 기록을 확인하고 다시 선택해 주세요.')
-      const pendingRequestIds = server.snapshot.approvalResults.filter(r => r.sessionExerciseId === exerciseId && r.status === 'PENDING').map(r => r.id)
-      const common = { dataGeneration: this.scope.dataGeneration, expectedVersion: server.version, sessionExerciseId: exerciseId, pendingRequestIds, occurredAt: new Date().toISOString() }
-      if (decision === 'KEEP_CURRENT') return this.submit({ kind: 'approval', body: { ...common, decision, newApprovalRequest: null } })
-      const r = await this.api.routine(this.scope, server.initialPlan.routineId, this.abort.signal)
-      if (!this.canWrite()) return false
-      const placement = r.weightPlacements.find(p => p.id === server.initialPlan.weightExercises.find(e => e.sessionExerciseId === exerciseId)?.sourcePlacementId && !p.deletedAt)
-      if (!placement) this.conflict('원래 루틴 배치를 확인할 수 없습니다. 현재 중량 유지를 선택해 주세요.')
+      const basis = closedPendingApprovals(server).find(item => item.sessionExerciseId === exerciseId)
+      if (!basis) return false
+      const common = { dataGeneration: this.scope.dataGeneration, expectedVersion: server.version, sessionExerciseId: exerciseId,
+        pendingRequestIds: basis.requestIds, occurredAt: new Date().toISOString() }
+      if (!reapproval) return this.submit({ kind: 'approval', body: { ...common, decision: 'KEEP_CURRENT', newApprovalRequest: null, expectedApprovalEventId: null } })
       const sequence = server.snapshot.state.approvalRequests.filter(r => r.sessionExerciseId === exerciseId).reduce((n, r) => BigInt(n) > BigInt(r.sequence) ? n : r.sequence, '0')
-      return this.submit({ kind: 'approval', body: { ...common, decision, newApprovalRequest: { id: newId(), sequence: increment(sequence), expectedRoutineVersion: r.version, previousApprovedWeightKg: placement.approvedWeightKg, nextApprovedWeightKg: weightDraft(weight) } } })
+      return this.submit({ kind: 'approval', body: { ...common, decision: 'REAPPROVE', expectedApprovalEventId: reapproval.eventId,
+        newApprovalRequest: { id: newId(), sequence: increment(sequence), expectedRoutineVersion: reapproval.routineVersion,
+          previousApprovedWeightKg: reapproval.weight, nextApprovedWeightKg: weightDraft(reapproval.nextWeight) } } })
     } catch (error) { this.failure(error); return false }
   }
   retry = async () => {

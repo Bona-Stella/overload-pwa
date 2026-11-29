@@ -92,7 +92,7 @@ test('recent Korean duration labels preserve minute truncation and unknown measu
  }
 })
 test('detail uses three columns, actual six values and frozen approvals without repeated timestamps or controls',()=>{
- const s=mixedRecord(),data=summaryData(s,null),html=render(WorkoutSummary,{...data,detail:true,manufacturers:[],onBack:()=>{}})
+ const s=mixedRecord(),data=summaryData(s),html=render(WorkoutSummary,{...data,detail:true,manufacturers:[],onBack:()=>{}})
  assert.match(html,/운동 기록 요약/);assert.match(html,/비수행 시간/);assert.match(html,/10:00/);assert.match(html,/총 3\/3세트 · 총 750kg/)
  assert.equal(recordRange(s.startedAt,s.endedAt,s.startedTimeZone,s.workoutDate),'10/31 · 토 · 21:00–22:10')
  const review={direction:'increase',referenceKg:'25',recommendedKg:'30',planned:1,completed:1,incomplete:false,sets:[{id:'set',reps:23,contributes:true}],approval:{nextWeightKg:'27.5',previousWeightKg:'25',occurredAt:'2026-11-15T10:33:49Z',source:'WORKOUT_REVIEW'}}
@@ -107,7 +107,7 @@ test('immediate summary uses the original set count and shows only saved cardio 
  const s=mixedRecord(),state=s.snapshot.state
  state.appliedPlan.weightExercises[0].setCount=4
  state.cardioResults[0].result.measurement={actualSpeedKmh:'7.5',distanceSource:'MANUAL'}
- const renderSummary=()=>render(WorkoutSummary,{...summaryData(s,null),manufacturers:[],onBack(){}})
+ const renderSummary=()=>render(WorkoutSummary,{...summaryData(s),manufacturers:[],onBack(){}})
  const mixed=renderSummary()
  assert.match(mixed,/<h1[^>]*>운동 기록 요약<\/h1>/)
  assert.match(mixed,/10\.31 · 토 · 21:00–22:10/)
@@ -129,7 +129,7 @@ test('immediate summary uses the original set count and shows only saved cardio 
  weightOnly.initialPlan.cardioActivities=[]
  weightOnly.snapshot.state.appliedPlan.cardioActivities=[]
  weightOnly.snapshot.state.cardioResults=[]
- const weightHtml=render(WorkoutSummary,{...summaryData(weightOnly,null),manufacturers:[],onBack(){}})
+ const weightHtml=render(WorkoutSummary,{...summaryData(weightOnly),manufacturers:[],onBack(){}})
  assert.match(weightHtml,/aria-label="웨이트 수행"/)
  assert.doesNotMatch(weightHtml,/aria-label="유산소 수행"/)
 })
@@ -149,7 +149,7 @@ test('summary and detail distinguish two saved cardio workouts from two missed o
   ...performed,id:'actual-'+index,sessionActivityId,
   result:{...performed.result,activeMs:(index+1)*1000,timerMs:(index+1)*1000,distanceKm:'0.1'},
  }))
- const data=summaryData(s,null)
+ const data=summaryData(s)
  assert.equal(data.whole,false)
  assert.deepEqual(data.cardio.map(item=>item.plan.targetSeconds),[60,60])
  for(const detail of [false,true]){
@@ -167,7 +167,7 @@ test('only the catalog opts into initially open results and tags',()=>{
 })
 
 test('detail keeps one common title, distinguishes unknown timing from zero, and retains historical review states',()=>{
- const s=mixedRecord(),data=summaryData(s,null),facts={...data.recordFacts,weightMs:null,inactiveMs:null,cardioMs:0}
+ const s=mixedRecord(),data=summaryData(s),facts={...data.recordFacts,weightMs:null,inactiveMs:null,cardioMs:0}
  const historicalWeights=[{id:E,name:'미승인 검토',results:[],review:{direction:'decrease',referenceKg:'25',recommendedKg:'20',planned:3,completed:3,incomplete:false,sets:[{id:'set',reps:4,contributes:true}]}}]
  const html=render(WorkoutSummary,{...data,recordFacts:facts,historicalWeights,detail:true,manufacturers:[],onBack(){}})
  assert.equal((html.match(/<h1\b/g)||[]).length,1);assert.match(html,/<h1[^>]*>운동 기록 상세<\/h1>/)
@@ -181,7 +181,7 @@ test('detail shows cardio values and original time without a per-value correctio
  for(const corrected of [false,true]){
   const s=mixedRecord(),result=s.snapshot.state.cardioResults[0].result
   result.corrected=corrected;result.measurement={actualSpeedKmh:'7.5',distanceSource:'MANUAL'};result.averageBpm=125
-  const before=structuredClone(s),data=summaryData(s,null),html=render(WorkoutSummary,{...data,detail:true,manufacturers:[],onBack(){}})
+  const before=structuredClone(s),data=summaryData(s),html=render(WorkoutSummary,{...data,detail:true,manufacturers:[],onBack(){}})
   assert.doesNotMatch(html,/class="corrected"/)
   assert.match(html,/<dt>실제 거리<\/dt><dd>2\.5<small>km<\/small><\/dd><small>직접 입력 거리/)
   assert.match(html,/<dt>평균 속도<\/dt><dd>7\.5<small>km\/h<\/small>/)

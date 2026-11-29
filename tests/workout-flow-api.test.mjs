@@ -188,7 +188,7 @@ test('server summary uses current evaluation, actual end and preserves skipped c
   const w=local();addCardio(w,{kind:'OUTDOOR',name:'걷기',targetSeconds:60,targetDistanceKm:null,intensity:null,inclinePercent:null,resistance:null},()=>OTHER)
   const server=session({status:'AUTO_CLOSED',closedAt:new Date(at).toISOString()});server.snapshot.state=w.snapshot
   server.snapshot.state.cardioResults=[{id:crypto.randomUUID(),sessionActivityId:OTHER,status:'SKIPPED',startedAt:null,occurredAt:new Date(at).toISOString(),result:null}]
-  const mapped=summaryData(server,{currentAssessment:{state:'EXCLUDED',evaluation:null}})
+  const mapped=summaryData(server)
   assert.equal(mapped.elapsed,undefined);assert.equal(mapped.whole,false);assert.equal(mapped.cardio[0].phase,'skipped')
   assert.equal(mapped.cardio[0].result,undefined);assert.equal(flowCardio(state(w),at)[0].phase,'skipped')
 })
