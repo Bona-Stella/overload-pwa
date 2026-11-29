@@ -3,9 +3,9 @@ import type { CardioPlan, CardioResult, Equipment } from '../workout-online/type
 import type { CardioMeasurementDraft } from '../workout-online/cardio-measurement.ts'
 
 export type WeightMode = 'approved' | 'today' | 'progression'
-export type SetDraft = { kg: string; reps: string; additional: string }
+export type SetDraft = { kg: string; reps: string }
 export type SetResult = Equipment & { kg: string; reps: number; additionalKg: string | null; mode: WeightMode; at: number }
-export type SetRow = { id: number; draft: SetDraft; previous?: SetDraft; result?: SetResult; repsPending?: boolean; repsInitial?: boolean; additionalInitial?: boolean }
+export type SetRow = { id: number; draft: SetDraft; previous?: SetDraft; result?: SetResult; repsPending?: boolean; repsInitial?: boolean }
 export type WeightFocusData = Equipment & {
   id: string; standardId: string; name: string; min: number; max: number
   working: string; workingInitial?: boolean; workingFromHistory?: boolean; workingAmbiguous?: boolean

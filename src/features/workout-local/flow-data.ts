@@ -6,6 +6,7 @@ import { slotKey } from './types.ts'
 import { elapsed, emptyTimer } from './model.ts'
 import { suggestedReps } from '../workout/reps.ts'
 import { latestActualWeight, previousWeightSets } from '../workout-online/workout-history.ts'
+import { actualSetWeight } from '../workout-online/bodyweight-load.ts'
 
 export function workoutExerciseName(id: string, snapshot: LocalWorkout['snapshot'], initialPlan: LocalWorkout['initialPlan'],
   definitions: StandardExercise[], names?: LocalWorkout['exerciseNames']) {
@@ -27,7 +28,7 @@ export function previousRecords(history: Session[], workout: LocalWorkout, id: s
     plan.manufacturerId === current.manufacturerId && plan.loadType === current.loadType &&
     workout.snapshot.sessionExercises.some(exercise => exercise.id === plan.sessionExerciseId && exercise.standardExerciseId === standard))
   const sets = standard ? previousWeightSets(history, standard, current, placement, duplicate) : []
-  return new Map(sets.map(s => [s.ordinal, { kg: s.weightKg, reps: String(s.reps), additional: s.bodyweightLoad?.additionalWeightKg ?? '' }]))
+  return new Map(sets.map(s => [s.ordinal, { kg: actualSetWeight(s), reps: String(s.reps) }]))
 }
 function workingValue(workout: LocalWorkout, id: string, history: Session[] | null) {
   const working = workout.weights[id]
@@ -42,7 +43,6 @@ export function inputDraft(workout: LocalWorkout, id: string, ordinal: number, h
   return {
     weight: workingValue(workout, id, history).value || '0',
     reps: prior ? prior.reps : suggestedReps(plan.minReps, plan.maxReps),
-    ...(plan.loadType === 'BODYWEIGHT' ? { additionalWeight: '0' } : {}),
     ...workout.drafts[slotKey(id, ordinal)],
     ...pending,
   }
@@ -79,8 +79,8 @@ export function flowWeights(state: EditorState, history: Session[] | null = [], 
         const existing = { ...w.drafts[key], ...state.drafts[key] }
         const prior = previous.get(ordinal)
         const result = performed.find(s => s.ordinal === ordinal)
-        return { id: ordinal, draft: { kg: existing.weight ?? (workingKg || '0'), reps: existing.reps ?? prior?.reps ?? suggestedReps(plan.minReps, plan.maxReps), additional: existing.additionalWeight || '0' },
-          repsInitial: existing.reps === undefined, additionalInitial: !existing.additionalWeight,
+        return { id: ordinal, draft: { kg: existing.weight ?? (workingKg || '0'), reps: existing.reps ?? prior?.reps ?? suggestedReps(plan.minReps, plan.maxReps) },
+          repsInitial: existing.reps === undefined,
           previous: prior, repsPending: historyPending && previous.size === 0 && existing.reps === undefined, ...(result ? { result: resultView(result) } : {}) }
       }) }
   })

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { flowWeights, flowCardio, inputDraft, isWeightDone, plannedOrdinals } from '../src/features/workout-local/flow-data.ts'
 import { suggestedReps } from '../src/features/workout/reps.ts'
-import { createLocalWorkout, addWeight, applyLocalChange, editDraft, completeSet, undoSet, addCardio, timerAction } from '../src/features/workout-local/model.ts'
+import { createLocalWorkout, addWeight, applyLocalChange, changeEquipment, changeWeight, editDraft, completeSet, undoSet, addCardio, timerAction } from '../src/features/workout-local/model.ts'
 import { summaryData, setVolume } from '../src/features/workout-online/summary-data.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
 import { workoutSaveStatus } from '../src/features/workout-local/save-status.ts'
@@ -132,17 +132,28 @@ test('a weight edit does not freeze a pending repetition and missing ordinals ne
   assert.equal(view.sets[0].repsInitial,true)
   assert.equal(view.sets[1].previous,undefined)
 })
-test('new bodyweight sets store explicit zero or positive extra weight',()=>{
-  const w=local()
-  w.snapshot.appliedPlan.weightExercises[0].loadType='BODYWEIGHT'
-  for(const [ordinal,additionalWeight] of [[1,'0'],[2,'7.123456']]){
-    if(ordinal===2) editDraft(w,E,ordinal,{additionalWeight})
+test('bodyweight uses the common working weight and preserves earlier sets across a progression change and restore',()=>{
+  const server=session()
+  Object.assign(server.initialPlan.weightExercises[0],{loadType:'BODYWEIGHT',approvedWeightKg:'0'})
+  server.snapshot.state.appliedPlan.weightExercises[0].loadType='BODYWEIGHT'
+  const w=createLocalWorkout(server,bootstrap.settings)
+  for(const [ordinal,weight] of [[1,'0'],[2,'7.123456']]){
+    if(ordinal===2) changeWeight(w,E,weight,true,at)
     const draft=inputDraft(w,E,ordinal,[])
-    assert.equal(draft.additionalWeight,additionalWeight)
+    assert.equal(draft.weight,weight)
     editDraft(w,E,ordinal,draft)
     completeSet(w,E,ordinal,at+ordinal)
   }
   assert.deepEqual(w.snapshot.performedSets.map(set=>set.bodyweightLoad.additionalWeightKg),['0','7.123456'])
+  const [first,second]=w.snapshot.performedSets
+  assert.equal(first.weightContext.kind,'INITIAL_APPROVED')
+  assert.equal(second.weightContext.requestId,w.snapshot.approvalRequests[0].id)
+  server.snapshot.state=w.snapshot
+  const restored=createLocalWorkout(server,bootstrap.settings)
+  assert.equal(restored.weights[E].value,'7.123456')
+  changeEquipment(restored,E,{manufacturerId:null,loadType:'PLATE'})
+  assert.equal(inputDraft(restored,E,3,[]).weight,'0')
+  assert.deepEqual(restored.snapshot.performedSets,w.snapshot.performedSets)
 })
 test('sparse exclusions never renumber completed ordinals and huge counts stay bounded',()=>{
   const w=local();w.excludedSetOrdinals={[E]:[2]};w.snapshot.appliedPlan.weightExercises[0].setCount=2

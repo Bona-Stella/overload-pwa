@@ -1,5 +1,5 @@
-import { weightDraft } from './validation.ts'
+import type { PerformedSet } from './types.ts'
 
-export function additionalLoadInput(value: string) {
-  return { additionalWeightKg: weightDraft(value) }
+export function actualSetWeight(set: PerformedSet) {
+  return set.loadType === 'BODYWEIGHT' ? set.bodyweightLoad!.additionalWeightKg : set.weightKg
 }

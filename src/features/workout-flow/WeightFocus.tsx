@@ -14,7 +14,7 @@ import { countDraft, MAX_REPS, MAX_SETS, weightDraft } from '../workout-online/v
 import { LOAD_LABELS } from '../workout-online/equipment.ts'
 import { EquipmentFields } from '../workout-online/EquipmentFields.tsx'
 import type { Equipment, Manufacturer } from '../workout-online/types.ts'
-import type { SetDraft, WeightFocusData } from './types.ts'
+import type { WeightFocusData } from './types.ts'
 import styles from './WorkoutFlow.module.css'
 import { useFitWorkoutTitle } from './useFitWorkoutTitle.ts'
 
@@ -39,15 +39,15 @@ export function KgWheel({ label, value, onChange, step = 2.5, compact = false, p
 }
 
 export function WeightFocus({ weight, position, description, manufacturers, progressNote, issue, preparing, resting, completionProtected, editing, editTools,
-  onDraft, onComplete, onUndo, onExcludeSet, onAddSet, onWeight, onEdit, onMemo, onList, onEnd, memoNote, approvalNote, additionalInput = false, memoContent, memoOpen = true, onMemoToggle, preview = false }: {
+  onReps, onComplete, onUndo, onExcludeSet, onAddSet, onWeight, onEdit, onMemo, onList, onEnd, memoNote, approvalNote, memoContent, memoOpen = true, onMemoToggle, preview = false }: {
   weight: WeightFocusData; position: number; description: string; manufacturers: Manufacturer[]; progressNote?: string
   issue?: ReactNode; preparing?: boolean; resting: boolean; completionProtected?: boolean; editing: boolean; editTools: ReactNode
-  onDraft: (id: number, draft: Partial<SetDraft>) => void; onComplete: (id: number) => void
+  onReps: (id: number, reps: string) => void; onComplete: (id: number) => void
   onUndo: (id: number) => void; onExcludeSet: (id: number) => void
   onAddSet: () => void
   onWeight: () => void; onEdit: () => void; onMemo: (memo: string) => void
   onList: () => void; onEnd: () => void
-  memoContent?: ReactNode; memoNote?: string; approvalNote?: string; additionalInput?: boolean; preview?: boolean
+  memoContent?: ReactNode; memoNote?: string; approvalNote?: string; preview?: boolean
   memoOpen?: boolean; onMemoToggle?: () => void
 }) {
   const completed = weight.sets.filter(s => s.result).length
@@ -73,7 +73,7 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
     </section>
     <Card hero className={styles.working} aria-label="진행 중량">
       <div className={styles.workingHead}>
-        <span className={styles.workingLabel}>진행 중량 · 잠금</span>
+        <span className={styles.workingLabel}>{weight.loadType === 'BODYWEIGHT' ? '진행 중량 (추가 중량)' : '진행 중량'} · 잠금</span>
         {plateWeight !== null && <span className={`${styles.workingLabel} ${styles.plateLabel}`}>한쪽 원판</span>}
         <Button compact variant="quiet" className={styles.weightChange} onClick={preview ? undefined : onWeight}>중량 변경</Button>
       </div>
@@ -106,16 +106,10 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
             <span role="cell" className={styles.prior}>{set.previous ? set.previous.reps + '회' : '—'}</span>
             <div role="cell" className={styles.setValues} data-set-input={ordinal}>{result ? <NumberWheelReadout value={String(result.reps)} unit="회" plainSteps /> :
               <NumberWheel preview={preview} label={`${ordinal}세트 이번 반복 횟수`} value={set.draft.reps || '0'}
-                onChange={reps => onDraft(set.id, { reps })} unit="회" start="0" valueState={set.repsInitial || !set.draft.reps ? 'initial' : 'confirmed'} plainSteps stableValue
+                onChange={reps => onReps(set.id, reps)} unit="회" start="0" valueState={set.repsInitial || !set.draft.reps ? 'initial' : 'confirmed'} plainSteps stableValue
                 valueNote={set.repsPending ? '이전 기록 확인 중' : undefined}
                 adjust={adjustReps} validate={value => String(countDraft(value, MAX_REPS))} />
             }
-              {additionalInput && (result ? result.loadType : weight.loadType) === 'BODYWEIGHT' && (result
-                ? <><NumberWheelReadout label="추가 중량" value={result.additionalKg!} unit="kg" />
-                  <small className="muted">체중은 포함하지 않습니다.</small></>
-                : <><KgWheel preview={preview} label={`${ordinal}세트 추가 중량 kg`} step={1} required stableValue value={set.draft.additional || '0'}
-                  valueState={set.additionalInitial ? 'initial' : 'confirmed'} onChange={additional => onDraft(set.id, { additional })} />
-                  <small className="muted">체중은 포함하지 않습니다.</small></>)}
             </div>
             <div role="cell" className={styles.checkCell} data-completion-protected={!result && completionProtected || undefined}>
               <CircleCheck label={`${ordinal}세트 ${result ? '완료 취소' : '완료'}`} checked={!!result}

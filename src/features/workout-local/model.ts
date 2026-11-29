@@ -9,6 +9,7 @@ import { defaultRestAlerts, REST_TEST_MIDDLE_SECONDS, REST_TEST_SECONDS } from '
 import type { RestAlerts } from '../workout-flow/rest-alerts.ts'
 import { WorkoutActionError } from './action-error.ts'
 import { cardioCompletionInput, setCompletionInput } from './completion-input.ts'
+import { actualSetWeight } from '../workout-online/bodyweight-load.ts'
 
 export function increment(value: string) {
   const next = (BigInt(value) + 1n).toString()
@@ -19,10 +20,12 @@ export function createLocalWorkout(server: Session, restPolicy: RestPolicy): Loc
   const state = structuredClone(server.snapshot.state)
   const weights: LocalWorkout['weights'] = {}
   for (const e of state.appliedPlan.weightExercises) {
-    const initial = server.initialPlan.weightExercises.find(x => x.sessionExerciseId === e.sessionExerciseId)
-    const last = state.performedSets.filter(x => x.sessionExerciseId === e.sessionExerciseId).sort((a, b) => b.ordinal - a.ordinal)[0]
+    const initial = server.initialPlan.weightExercises.find(x => x.sessionExerciseId === e.sessionExerciseId && x.loadType === e.loadType)
+    const last = state.performedSets.filter(x => x.sessionExerciseId === e.sessionExerciseId && x.loadType === e.loadType)
+      .reduce<(typeof state.performedSets)[number] | undefined>((latest, set) =>
+        !latest || Date.parse(set.completedAt) >= Date.parse(latest.completedAt) ? set : latest, undefined)
     // A prior request/record is historical context, never an implicit new approval.
-    weights[e.sessionExerciseId] = { value: last?.weightKg ?? initial?.approvedWeightKg ?? '0',
+    weights[e.sessionExerciseId] = { value: last ? actualSetWeight(last) : initial?.approvedWeightKg ?? '0',
       context: last?.weightContext.kind === 'UNVERIFIED' ? { kind: 'TODAY_ONLY', requestId: null }
         : last?.weightContext ?? { kind: initial ? 'INITIAL_APPROVED' : 'TODAY_ONLY', requestId: null } }
   }
@@ -160,7 +163,7 @@ export function completeSet(workout: LocalWorkout, id: string, ordinal: number, 
   if (selected?.initial) workout.weights[id] = { value: weightKg, context }
   workout.snapshot.performedSets.push(performed); workout.presence[performed.id] = 'LOCAL_ONLY'
   // Preserve the original input text, including trailing decimal zeros.
-  workout.drafts[slotKey(id, ordinal)] = { ...draft, ...(bodyweightLoad ? { additionalWeight: draft.additionalWeight || '0' } : {}) }
+  workout.drafts[slotKey(id, ordinal)] = draft
   const rests = migrateRest(workout)
   if (weightDone(workout.snapshot, id)) delete rests[id]
   else {
@@ -180,7 +183,11 @@ export function undoSet(workout: LocalWorkout, recordId: string) {
   if (workout.presence[record.id] !== 'LOCAL_ONLY') workout.snapshot.deletedPerformedSetIds.push(record.id)
   if (!workout.presence[record.id] || workout.presence[record.id] === 'UNKNOWN') { workout.presence[record.id] = 'UNKNOWN'; workout.syncState = 'UNKNOWN' }
   workout.snapshot.performedSets = workout.snapshot.performedSets.filter(x => x.id !== recordId)
-  workout.drafts[slotKey(record.sessionExerciseId, record.ordinal)] ??= { weight: record.weightKg, reps: String(record.reps), ...(record.bodyweightLoad ? { additionalWeight: record.bodyweightLoad.additionalWeightKg } : {}) }
+  const draft = workout.drafts[slotKey(record.sessionExerciseId, record.ordinal)] ??= { reps: String(record.reps) }
+  const working = workout.weights[record.sessionExerciseId]?.value
+  if (draft.weight === undefined || working !== undefined && actualSetWeight(record) !== working) {
+    draft.weight = working ?? actualSetWeight(record)
+  }
   if (exerciseRest(workout, record.sessionExerciseId)?.ordinal === record.ordinal) delete migrateRest(workout)[record.sessionExerciseId]
 }
 export function changeWeight(workout: LocalWorkout, id: string, value: string, approve: boolean, now: number, randomId = newId) {
@@ -200,6 +207,9 @@ export function changeWeight(workout: LocalWorkout, id: string, value: string, a
       previousApprovedWeightKg: previous?.nextApprovedWeightKg ?? initial.approvedWeightKg, nextApprovedWeightKg: weight, occurredAt }
     workout.snapshot.approvalRequests.push(request); context = { kind: 'APPROVAL_REQUEST', requestId: request.id }
   }
+  setWorkingWeight(workout, id, value, context)
+}
+function setWorkingWeight(workout: LocalWorkout, id: string, value: string, context: ActiveWeightContext) {
   workout.weights[id] = { value, context }
   for (const [key, draft] of Object.entries(workout.drafts)) {
     if (key.startsWith(id + ':') && !workout.snapshot.performedSets.some(x => slotKey(id, x.ordinal) === key && x.sessionExerciseId === id)) draft.weight = value
@@ -212,6 +222,9 @@ export function updateTargets(workout: LocalWorkout, id: string, setCount: numbe
 export function changeEquipment(workout: LocalWorkout, id: string, settings: Equipment) {
   if (!equipment(settings)) throw new WorkoutActionError('장비 설정을 확인해 주세요.')
   const current = requireWeight(workout, id)
+  if (current.loadType !== settings.loadType && (current.loadType === 'BODYWEIGHT' || settings.loadType === 'BODYWEIGHT')) {
+    setWorkingWeight(workout, id, '0', { kind: 'TODAY_ONLY', requestId: null })
+  }
   if (workout.initialPlan.weightExercises.some(p => p.sessionExerciseId === id)
     && (current.manufacturerId !== settings.manufacturerId || current.loadType !== settings.loadType)) workout.originalCombinationChanged = true
   Object.assign(current, settings)

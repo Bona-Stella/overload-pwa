@@ -4,7 +4,7 @@ import type { REST_TEST_MIDDLE_SECONDS, RestMiddleSeconds } from '../workout-flo
 
 export type LocalKey = Scope & { sessionId: string; editorDeviceId: string; writerEpoch: Counter }
 export type RecordPresence = 'LOCAL_ONLY' | 'SERVER_CONFIRMED' | 'UNKNOWN'
-export type SetDraft = { weight: string; reps: string; additionalWeight?: string }
+export type SetDraft = { weight: string; reps: string }
 export type CardioTimer = Omit<CardioMeasurementDraft, 'speed'> & { startedAt: string | null; runningSince: string | null; accumulatedMs: number;
   segments: { startedAt: string; stoppedAt: string }[]; speed?: string; bpm: string; bpmConfirmed?: true; correctedSeconds: string | null; reviewing: boolean }
 export type RestPolicy = { restLowSeconds: number; restMediumSeconds: number; restHighSeconds: number }

@@ -10,6 +10,7 @@ import { CardioSearch } from '../workout-online/CardioSearch.tsx'
 import { cardioPlan, draftCardio, emptyCardio, selectCardio } from '../workout-online/cardio-draft.ts'
 import { ExerciseSearch } from '../workout-online/ExerciseSearch.tsx'
 import { weightDraft } from '../workout-online/validation.ts'
+import { approvalStep } from '../workout-online/approval-weight.ts'
 import type { CardioActivity, CardioPlan, StandardExercise } from '../workout-online/types.ts'
 import { KgWheel } from './WeightFocus.tsx'
 import type { WeightFocusData } from './types.ts'
@@ -43,7 +44,7 @@ export function WeightChange({ weight, progressionAllowed, onSave, onClose, prog
       {saveIssue}
       <p>현재 승인 중량 {weight.approved === null ? '없음' : weight.approved + ' kg'}</p>
       <KgWheel label="변경 중량" required prominent valueState={confirmed ? 'confirmed' : 'initial'}
-        step={weight.loadType === 'PLATE' || weight.loadType === 'STACK' ? 2.5 : 1} value={value}
+        step={approvalStep(weight.loadType) === '2.5' ? 2.5 : 1} value={value}
         onChange={next => { setValue(next); setConfirmed(true); setIssue('') }} />
       <fieldset className="stack online-fieldset">
         <legend>변경 방식</legend>

@@ -129,7 +129,7 @@ test('offline explicit bodyweight load survives durable storage and lost ACK wit
   let lose=true;const e=await setup({afterSend:async()=>{if(lose){lose=false;throw Error('lost bodyweight ACK')}}})
   try {
     e.online(false)
-    await e.c.change(w=>{m.changeEquipment(w,E,{manufacturerId:null,loadType:'BODYWEIGHT'});m.editDraft(w,E,1,{weight:'80',reps:'8',additionalWeight:'10.000001'});m.completeSet(w,E,1,time)})
+    await e.c.change(w=>{m.changeEquipment(w,E,{manufacturerId:null,loadType:'BODYWEIGHT'});m.changeWeight(w,E,'10.000001',false,time);m.editDraft(w,E,1,{reps:'8'});m.completeSet(w,E,1,time)})
     assert.equal(e.writes.length,0);assert.ok(localWorkout(e.read()));assert.equal(e.read().snapshot.performedSets[0].bodyweightLoad.additionalWeightKg,'10.000001')
     e.online(true);await e.c.retrySync();await e.c.syncSettled()
     assert.equal(e.writes.length,2);assert.equal(e.writes[0],e.writes[1]);assert.equal(e.remote().snapshot.state.performedSets.length,1)

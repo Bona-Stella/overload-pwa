@@ -109,9 +109,7 @@
 .correctionNumbers { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .correctionNumbers > div { min-width: 0; }
 .correctionNumbers > div + div { border-inline-start: 1px solid var(--border-subtle); }
-.correctionNumbers :global([role='group']) > button, .additionalLoad :global([role='group']) > button { font-size: 14px; }
-.additionalLoad { display: grid; justify-items: center; gap: 4px; }
-.additionalLoad > div { width: min(100%, 160px); }
+.correctionNumbers :global([role='group']) > button { font-size: 14px; }
 .correctionTime { display: grid; justify-items: center; gap: 4px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 8px; }
 .correctionTime > span { color: var(--text-muted); font-size: 12px; }
 .correctionTime > div { width: 100%; text-align: center; }

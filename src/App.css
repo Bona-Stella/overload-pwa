@@ -158,9 +158,9 @@ dialog[data-editor-dialog] { overscroll-behavior: contain; }
 dialog [data-dialog-heading]:focus { outline: none; }
 dialog[open][data-edit-keyboard] {
   position: fixed;
-  inset-block: var(--editor-viewport-top) auto;
+  inset-block: var(--editor-viewport-top, 0px) auto;
   margin-block: 12px 0;
-  max-height: max(0px, calc(var(--editor-viewport-height) - 24px));
+  max-height: max(0px, calc(var(--editor-viewport-height, 100dvh) - 24px));
 }
 dialog > .section-heading { margin-bottom: 22px; }
 button.modal-neutral { border-width: 2px; padding: 9px 14px; }

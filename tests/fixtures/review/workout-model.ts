@@ -2,7 +2,7 @@ import {suggestedApproval} from '../../../src/features/workout-online/approval-w
 
 import type { WeightSummary } from '../../../src/features/workout-flow/WorkoutSummary.tsx'
 import { activeCardio, activeWeights } from '../../../src/features/home/model.ts'
-import { additionalLoadInput } from '../../../src/features/workout-online/bodyweight-load.ts'
+import { actualSetWeight } from '../../../src/features/workout-online/bodyweight-load.ts'
 import { actualCardioMeasurement } from '../../../src/features/workout-online/cardio-measurement.ts'
 import type { CardioPlan, Equipment, InitialPlan, Routine, Session, StandardExercise } from '../../../src/features/workout-online/types.ts'
 import { countDraft, decimalDraft } from '../../../src/features/workout-online/validation.ts'
@@ -29,7 +29,7 @@ export type ReviewSession = {
 export type ReviewRecord = { session: ReviewSession; endedAt: number; workoutDate?:string; judgments?:WeightSummary[] }
 
 function slot(id: number, kg: string, fallbackReps: string, previous?: SetDraft): SetRow {
-  return { id, previous, repsInitial: true, draft: { kg: kg || '0', reps: previous?.reps ?? fallbackReps, additional: '' } }
+  return { id, previous, repsInitial: true, draft: { kg: kg || '0', reps: previous?.reps ?? fallbackReps } }
 }
 
 export function previousSets(sessions: Session[], standardId: string, equipment: Equipment, approved?: string) {
@@ -41,7 +41,7 @@ export function previousSets(sessions: Session[], standardId: string, equipment:
       s.manufacturerId === equipment.manufacturerId && s.loadType === equipment.loadType &&
       (approved === undefined || approved === s.weightKg && s.weightContext.kind === 'INITIAL_APPROVED'))
     if (records.length) return new Map(records.map(s => [s.ordinal, {
-      kg: s.weightKg, reps: String(s.reps), additional: s.bodyweightLoad?.additionalWeightKg ?? '',
+      kg: actualSetWeight(s), reps: String(s.reps),
     }]))
   }
   return new Map<number, SetDraft>()
@@ -108,7 +108,7 @@ export function finishSet(session: ReviewSession, weight: ReviewWeight, set: Set
   const result: SetResult = {
     kg, reps: countDraft(set.draft.reps), at: now,
     manufacturerId: weight.manufacturerId, loadType: weight.loadType,
-    additionalKg: weight.loadType === 'BODYWEIGHT' ? additionalLoadInput(set.draft.additional || '0').additionalWeightKg : null,
+    additionalKg: weight.loadType === 'BODYWEIGHT' ? kg : null,
     mode: kg === weight.approved && weight.mode !== 'today' ? weight.mode : 'today',
   }
   const updated = { ...weight, sets: weight.sets.map(s => s.id === set.id ? { ...s, repsInitial: false, result } : s) }

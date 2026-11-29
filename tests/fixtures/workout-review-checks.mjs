@@ -617,7 +617,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await has('승인 중량 30 kg · 진행 중량 변경 시연')
   await click('중량 변경')
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('dialog[open] [aria-label="변경 중량"] > button')].map(b => b.textContent)`), ['−2.5', '30kg', '+2.5'])
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll('dialog[open] [aria-label="변경 중량"] > button')].map(b => getComputedStyle(b).borderTopWidth)`), ['1px', '0px', '1px'])
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('dialog[open] [aria-label="변경 중량"] > button')].map(b => getComputedStyle(b).borderTopWidth)`), ['0px', '0px', '0px'])
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('dialog[open] [aria-label="변경 중량"] [data-wheel-value]')).fontSize`), '30px')
   await press('변경 중량')
   await verifyWidth(320)

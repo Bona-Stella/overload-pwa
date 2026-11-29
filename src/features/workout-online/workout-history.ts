@@ -3,6 +3,7 @@ import type { WorkoutApi } from './api.ts'
 import { readClosedRecord } from './closed-record-read.ts'
 import type { ClosedPage, Equipment, PerformedSet, Scope, Session } from './types.ts'
 import { count, decimal } from './validation.ts'
+import { actualSetWeight } from './bodyweight-load.ts'
 
 function matchingWeightSets(session: Session, standardId: string, equipment: Equipment) {
   if (session.status !== 'FINISHED' || session.deletedAt) return []
@@ -35,7 +36,8 @@ export function latestActualWeight(history: readonly Session[], standardId: stri
     // Prefer the final completed fact. An ambiguous tie supplies no automatic value.
     const time = (timestamp: string) => timestamp.slice(0, 19) + (timestamp.split('.')[1]?.slice(0, -1) ?? '').padEnd(6, '0')
     const latest = matching.reduce((last, next) => time(next.completedAt) > time(last.completedAt) ? next : last)
-    return matching.some(set => time(set.completedAt) === time(latest.completedAt) && set.weightKg !== latest.weightKg) ? null : latest.weightKg
+    const weight = actualSetWeight(latest)
+    return matching.some(set => time(set.completedAt) === time(latest.completedAt) && actualSetWeight(set) !== weight) ? null : weight
   }
   return undefined
 }

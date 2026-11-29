@@ -66,12 +66,16 @@ test('real completed set is shown only from persisted facts, and read-only tabs 
   assert.match(html,/<fieldset disabled=""/);assert.doesNotMatch(html,/revision|epoch|hash/);assert.match(html,/>8<\/span><small>회<\/small>/);assert.match(html,/aria-label="1세트 완료 취소"/)
 })
 
-test('BODYWEIGHT recording offers an empty optional extra field without copying the existing weight',()=>{
-  const w=createLocalWorkout(session(),bootstrap.settings);w.snapshot.appliedPlan.weightExercises[0].loadType='BODYWEIGHT'
+test('BODYWEIGHT and ordinary exercise share the working weight and set controls',()=>{
+  const s=session();Object.assign(s.initialPlan.weightExercises[0],{loadType:'BODYWEIGHT',approvedWeightKg:'0'});s.snapshot.state.appliedPlan.weightExercises[0].loadType='BODYWEIGHT'
+  const w=createLocalWorkout(s,bootstrap.settings)
   const html=render(LocalWorkoutView,{state:editorState(w),controller:{},definitions:[]})
-  assert.match(html,/role="group" aria-label="1세트 추가 중량 kg"/);assert.match(html,/체중은 포함하지 않습니다/)
-  const ordinary=createLocalWorkout(session(),bootstrap.settings)
-  assert.doesNotMatch(render(LocalWorkoutView,{state:editorState(ordinary),controller:{},definitions:[]}),/세트 추가 중량 kg/)
+  assert.match(html,/진행 중량 \(추가 중량\)/)
+  const ordinary=render(LocalWorkoutView,{state:editorState(createLocalWorkout(session(),bootstrap.settings)),controller:{},definitions:[]})
+  for(const view of [html,ordinary]){
+    assert.match(view,/중량 변경.*1세트 이번 반복 횟수.*1세트 완료/)
+    assert.doesNotMatch(view,/1세트 추가 중량 kg|체중은 포함하지 않습니다/)
+  }
 })
 
 test('BODYWEIGHT history distinguishes explicit extra from unknown legacy weight in records and correction audit',()=>{

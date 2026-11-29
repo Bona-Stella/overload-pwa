@@ -2,6 +2,7 @@ import { iconGlyphs } from './icons/glyphs.ts'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
+import { flushSync } from 'react-dom'
 import { Button } from './ui.tsx'
 import { Dialog } from './Dialog.tsx'
 import { extendWheelOptions, numericStateDescription, wheelOptions } from './wheel-options.ts'
@@ -83,6 +84,7 @@ function WheelDialog({ label, seed, value, unit, adjust, validate, validateSelec
   const [choices, setChoices] = useState(() => wheelOptions(seed, adjust))
   const list = useRef<HTMLDivElement>(null)
   const selectedOption = useRef<HTMLButtonElement>(null)
+  const directInput = useRef<HTMLInputElement>(null)
   const reposition = useRef<{ top?: number; focus: boolean } | null>(null)
   const engaged = useRef(false)
   const touched = useRef(false)
@@ -146,7 +148,7 @@ function WheelDialog({ label, seed, value, unit, adjust, validate, validateSelec
       confirmDirect()
     }}>
       <label className={ui.field}>{label}{unit && !label.endsWith(`(${unit})`) && ` (${unit})`}
-        <input className={ui.input} inputMode={inputMode ?? (unit === 'kg' ? 'decimal' : 'numeric')} value={draft} autoFocus onChange={event => setDraft(event.target.value)} />
+        <input ref={directInput} className={ui.input} inputMode={inputMode ?? (unit === 'kg' ? 'decimal' : 'numeric')} value={draft} onChange={event => setDraft(event.target.value)} />
         {directHint && <small>{directHint}</small>}
       </label>
       {issue && <p className="notice error" role="alert">{issue}</p>}
@@ -188,8 +190,13 @@ function WheelDialog({ label, seed, value, unit, adjust, validate, validateSelec
         <div className={styles.actions}>
           <Button onClick={() => {
             const choice = choices[centerIndex()]
-            setDraft(!touched.current || choice === seed && value ? value : validateSelection === validate ? choice : validateSelection(choice))
-            setDirect(true); setIssue('')
+            // Mount before the user gesture ends so Safari can open the keyboard on this focus.
+            flushSync(() => {
+              setDraft(!touched.current || choice === seed && value ? value : validateSelection === validate ? choice : validateSelection(choice))
+              setDirect(true)
+              setIssue('')
+            })
+            directInput.current?.focus({ preventScroll: true })
           }}>직접 입력</Button>
           <Button variant="primary" disabled={disabled} onClick={confirm}>확인</Button>
         </div>

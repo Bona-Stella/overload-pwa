@@ -25,7 +25,6 @@
 .valuePair > span { min-inline-size: 0; text-align: center; overflow-wrap: anywhere; }
 .valuePair > small { flex: none; color: var(--text-muted); }
 .control.prominent { grid-template-columns: 48px minmax(0, 1fr) 48px; max-width: 270px; gap: 8px; }
-.control.prominent > button:not([data-wheel-value]) { border: var(--border-card); border-radius: var(--radius-control); }
 .control.prominent > [data-wheel-value] { font-size: var(--type-metric-size); font-weight: var(--type-heading-weight); }
 .prominent .valuePair > span { min-inline-size: min(3ch, 100%); }
 .prominent .valuePair > small { font-size: 13px; }

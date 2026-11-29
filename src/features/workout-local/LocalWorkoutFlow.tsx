@@ -457,7 +457,7 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
     const resting = model.restRemaining(workout, now, id) > 0
     const open = memoOpen[id] ?? !started
     return <>
-      {weight && <WeightFocus preview={preview} additionalInput weight={weight} position={at + 1} manufacturers={manufacturers}
+      {weight && <WeightFocus preview={preview} weight={weight} position={at + 1} manufacturers={manufacturers}
         description={exerciseDescription(definitions.find(d => d.id === weight.standardId) ?? { id: weight.standardId, name: weight.name, aliases: [] })}
         preparing={!started && !resting && !isWeightDone(weight)}
         resting={!started || resting || id === workout.currentExerciseId && endingRest}
@@ -466,12 +466,9 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
         memoContent={<CombinationMemo preview={preview} hiddenLabel exerciseId={weight.standardId} equipment={weight} initialText={weight.memo} />}
         progressNote={workout.replacementSlots?.[id] ? '대체 수행 ' + weight.sets.filter(s => s.result).length + '/' + weight.sets.length + '세트 · 원계획 슬롯 완료 인정은 서버 확인이 필요합니다.' : changedCombination ? '오늘만 조합 변경 · 공식 중량 검토 제외' : undefined}
         approvalNote={workout.approvalResults.some(r => r.sessionExerciseId === id && r.status === 'PENDING') ? '승인 확인 필요' : '승인 요청 상태 확인'}
-        onDraft={(ordinal, draft) => {
+        onReps={(ordinal, reps) => {
           feedback.clearError()
-          const current = controller.getSnapshot().workout
-          if (!current) return
-          controller.draft(id, ordinal, { ...(draft.reps !== undefined ? { reps: draft.reps } : {}),
-            ...(draft.kg !== undefined ? { weight: draft.kg } : {}), ...(draft.additional !== undefined ? { additionalWeight: draft.additional } : {}) })
+          if (controller.getSnapshot().workout) controller.draft(id, ordinal, { reps })
         }}
         onComplete={complete} onUndo={ordinal => setModal({ undo: ordinal })} onAddSet={addSet}
         onExcludeSet={ordinal => void act(w => {

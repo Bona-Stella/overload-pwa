@@ -98,7 +98,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
       {recordFacts ? <div className={styles.recordColumns} aria-label="운동 기록 요약">
         <section><h3>전체</h3><strong>{recordFacts.totalMs===null?'–':recordDuration(recordFacts.totalMs)}</strong><small>전체 경과 시간</small><strong>{recordFacts.inactiveMs===null?'–':recordDuration(recordFacts.inactiveMs)}</strong><small>비수행 시간</small></section>
         <section><h3>웨이트</h3><strong>{recordFacts.weightMs===null?'–':recordDuration(recordFacts.weightMs)}</strong><small>수행 시간</small><strong>{count(recordFacts.achievement.weight)}</strong><small>수행/계획 종목</small></section>
-        <section><h3>유산소</h3><strong>{recordFacts.cardioMs===null?'–':recordDuration(recordFacts.cardioMs)}</strong><small>수행 시간</small><strong>{count(recordFacts.achievement.cardio)}</strong><small>수행/계획 종목</small></section>
+        <section><h3>유산소</h3><strong>{recordFacts.cardioMs===null?'–':recordDuration(recordFacts.cardioMs)}</strong><small>수행 시간</small><strong>{count(recordFacts.achievement.cardio)}</strong><small>목표 달성/계획 종목</small></section>
       </div> : !detail ? <div className={styles.recordColumns} aria-label="운동 기록 요약">
         <section><h3>전체</h3><strong>{elapsed === undefined ? '–' : formatDuration(elapsed)}</strong><small>전체 운동 시간</small>
           <strong>–</strong><small>비수행 시간</small></section>
@@ -130,7 +130,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
         {weights.map((weight,index) => {
           const active = weight.results.filter(set => !isDeleted(set.recordId))
           const known = active.filter(set => set.volume !== null)
-          return <section className={styles.recordItem} data-achievement={detail&&achievementReasons[weight.id]?.length?recordFacts?.status.kind:undefined} key={weight.id}>
+          return <section className={styles.recordItem} data-achievement={achievementReasons[weight.id]?.length?recordFacts?.status.kind:undefined} key={weight.id}>
             <div className={styles.recordHead}><h4><span className={detailStyles.number}>{String(index+1).padStart(2,'0')}</span>{weight.name}</h4>
               <b>{weight.planned === undefined ? `${active.length}세트` : `${active.length}/${weight.planned}세트`}
                 {' · '}{known.length || !active.length ? '총 ' + formatKg(sumVolume(known)) : '볼륨 미확인'}</b></div>
@@ -149,24 +149,24 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
                 {controls && controls.editor}
               </Fragment>
             })}
-            {detail&&achievementReasons[weight.id]?.map(reason=><p className={styles.achievementReason} key={reason}>{recordFacts?.status.mark} {reason}</p>)}
+            {achievementReasons[weight.id]?.map(reason=><p className={styles.achievementReason} key={reason}>{recordFacts?.status.mark} {reason}</p>)}
             {!weight.results.length && <p className="muted small">완료한 세트 없음</p>}
           </section>
         })}
       </section>}
       {cardio.length > 0 && <section aria-label="유산소 수행">
         <div className={styles.performanceHeading}><h3 className={styles.eyebrow}>CARDIO</h3><hr/>
-          {detail ? recordFacts && <b>총 {recordFacts.achievement.cardio.completed}/{recordFacts.achievement.cardio.planned}종목</b> : <b>총 {cardioCount}종목</b>}</div>
+          <b>수행 기록 {completedCardio}종목{recordFacts?.achievement.cardio.planned ? ` · 목표 달성 ${count(recordFacts.achievement.cardio)}` : ''}</b></div>
         {cardio.map((item,index) => {
           const controls = item.recordId && recordChanges?.controls(item.recordId, item.plan?.name ?? '유산소')
           const correctedFields = item.recordId ? recordChanges?.corrected.get(item.recordId) : undefined
-          return <section className={styles.recordItem} data-achievement={detail&&achievementReasons[item.id]?.length?recordFacts?.status.kind:undefined} key={item.id}>
+          return <section className={styles.recordItem} data-achievement={achievementReasons[item.id]?.length?recordFacts?.status.kind:undefined} key={item.id}>
           <div className={detailStyles.cardioHeading} data-deletion={isDeleted(item.recordId) || undefined}><h4><span className={detailStyles.number}>{String(index+1).padStart(2,'0')}</span>{item.plan?.name ?? '운동 정보 확인 필요'}{item.added&&<small className="muted"> · 세션에서 추가</small>}</h4>
             {isDeleted(item.recordId) && <small className={detailStyles.deletionLabel}>삭제 예정</small>}
             {controls && controls.trigger}
           </div>
           <p className="muted small">{item.plan ? '목표 ' + cardioPlanLabel(item.plan) : '계획 정보 확인 필요'}</p>
-          {detail&&achievementReasons[item.id]?.map(reason=><p className={styles.achievementReason} key={reason}>{recordFacts?.status.mark} {reason}</p>)}
+          {achievementReasons[item.id]?.map(reason=><p className={styles.achievementReason} key={reason}>{recordFacts?.status.mark} {reason}</p>)}
           {item.result ? <div className={detailStyles.cardioActual} data-deletion={isDeleted(item.recordId) || undefined}>
             <CardioActual result={item.result} exactMeasurements correctedFields={correctedFields}
               timeModified={correctedFields?.has('time') || !detail && !recordChanges?.preview && item.result.corrected} />

@@ -8,6 +8,7 @@ import { CardioActualFields } from './CardioActualFields.tsx'
 import { supportsCardioMotion } from './cardio-draft.ts'
 import { exactActivityTime } from '../../components/duration.ts'
 import type { CorrectionDraft } from './record-correction.ts'
+import { actualSetWeight } from './bodyweight-load.ts'
 
 export function RecordCorrection({ draft, onChange, onDelete, onClose, disabled, deleted, changed, issue }: {
   draft: CorrectionDraft; onChange: (values: Partial<CorrectionDraft>) => void; onDelete: () => void
@@ -24,18 +25,12 @@ export function RecordCorrection({ draft, onChange, onDelete, onClose, disabled,
 
   return <div className={styles.correction} role="group" aria-label="수행 정정">
     <fieldset className={styles.correctionFields} disabled={disabled || deleted}>
-      {'ordinal' in record ? <>
-        <div className={styles.correctionNumbers}>
-          <WeightWheelField label="실제 중량" value={draft.weight} valueState={draft.weight !== record.weightKg ? 'modified' : 'confirmed'} loadType={record.loadType}
+      {'ordinal' in record ? <div className={styles.correctionNumbers}>
+          <WeightWheelField label={record.loadType === 'BODYWEIGHT' ? '실제 추가 중량' : '실제 중량'} value={draft.weight} valueState={draft.weight !== actualSetWeight(record) ? 'modified' : 'confirmed'} loadType={record.loadType}
             onChange={weight => onChange({ weight })} plainSteps/>
           <RecordedRepsField value={draft.reps} modified={draft.reps !== String(record.reps)} onChange={reps => onChange({ reps })} plainSteps/>
         </div>
-        {record.loadType === 'BODYWEIGHT' && <div className={styles.additionalLoad}>
-          <WeightWheelField label="추가 중량" value={draft.additional} valueState={draft.additional !== (record.bodyweightLoad?.additionalWeightKg ?? '') ? 'modified' : 'confirmed'} loadType="BODYWEIGHT" plainSteps
-            onChange={additional => onChange({ additional })}/>
-          <small className="muted">추가 중량이 없으면 0kg을 입력해 주세요. 체중은 포함하지 않습니다.</small>
-        </div>}
-      </> : result && <>
+        : result && <>
         <div className={styles.correctionTime}>
           <span>실제 활동 시간</span>
           <Button variant="quiet" aria-label="실제 활동 시간 편집" aria-expanded={timeOpen} aria-controls={timeOpen ? timeId : undefined}

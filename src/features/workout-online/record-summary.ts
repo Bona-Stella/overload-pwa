@@ -2,12 +2,12 @@ import type {PerformedSet, Session} from './types.ts'
 import {sessionAchievement} from '../home/achievement.ts'
 import {sessionDisplayStatus} from '../statistics/display-achievement.ts'
 import {measuredWeightMs} from '../workout-local/weight-timing.ts'
+import {actualSetWeight} from './bodyweight-load.ts'
 
 const scaled = (value:string) => {const [a,b='']=value.split('.');return BigInt(a)*1000000n+BigInt(b.padEnd(6,'0'))}
 const decimal = (value:bigint) => {const fraction=String(value%1000000n).padStart(6,'0').replace(/0+$/,'');return String(value/1000000n)+(fraction?'.'+fraction:'')}
 export function setVolume(set:PerformedSet):string {
- const kg=set.loadType==='BODYWEIGHT'?set.bodyweightLoad!.additionalWeightKg:set.weightKg
- return decimal(scaled(kg)*BigInt(set.reps))
+ return decimal(scaled(actualSetWeight(set))*BigInt(set.reps))
 }
 export function recordSummary(session:Session) {
  const facts=session.snapshot.state, plan=session.initialPlan, achievement=sessionAchievement(session)

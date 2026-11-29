@@ -103,7 +103,7 @@ test('detail uses three columns, actual six values and frozen approvals without 
  const pending=render(WeightReview,{weights:[{id:E,name:'운동',results:[],review:{...review,approval:undefined}}],readOnly:true})
  assert.match(pending,/30kg/);assert.match(pending,/미승인/);assert.doesNotMatch(pending,/증량 완료|감량 완료/)
 })
-test('immediate summary uses the applied set count and shows only saved cardio measurements',()=>{
+test('immediate summary uses the original set count and shows only saved cardio measurements',()=>{
  const s=mixedRecord(),state=s.snapshot.state
  state.appliedPlan.weightExercises[0].setCount=4
  state.cardioResults[0].result.measurement={actualSpeedKmh:'7.5',distanceSource:'MANUAL'}
@@ -111,8 +111,8 @@ test('immediate summary uses the applied set count and shows only saved cardio m
  const mixed=renderSummary()
  assert.match(mixed,/<h1[^>]*>운동 기록 요약<\/h1>/)
  assert.match(mixed,/10\.31 · 토 · 21:00–22:10/)
- assert.match(mixed,/총 3\/4세트 · 총 750kg/)
- assert.match(mixed,/총 1\/1종목/)
+ assert.match(mixed,/총 3\/3세트 · 총 750kg/)
+ assert.match(mixed,/수행 기록 1종목 · 목표 달성 1\/1/)
  assert.match(mixed,/<dt>실제 거리<\/dt><dd>2\.5<small>km<\/small><\/dd><small>직접 입력 거리/)
  assert.match(mixed,/<dt>평균 속도<\/dt><dd>7\.5<small>km\/h<\/small>/)
  assert.match(mixed,/<dt>평균 심박수<\/dt><dd><span data-numeric-value="empty" aria-label="미입력">—/)
@@ -132,6 +132,33 @@ test('immediate summary uses the applied set count and shows only saved cardio m
  const weightHtml=render(WorkoutSummary,{...summaryData(weightOnly,null),manufacturers:[],onBack(){}})
  assert.match(weightHtml,/aria-label="웨이트 수행"/)
  assert.doesNotMatch(weightHtml,/aria-label="유산소 수행"/)
+})
+
+test('summary and detail distinguish two saved cardio workouts from two missed original targets',()=>{
+ const s=mixedRecord(), facts=s.snapshot.state
+ const [planned]=s.initialPlan.cardioActivities, [performed]=facts.cardioResults
+ s.initialPlan.weightExercises.push({...s.initialPlan.weightExercises[0],sessionExerciseId:'second-weight'})
+ facts.appliedPlan.weightExercises.push({...facts.appliedPlan.weightExercises[0],sessionExerciseId:'second-weight'})
+ facts.performedSets.push(...facts.performedSets.map(set=>({...set,id:'second-'+set.id,sessionExerciseId:'second-weight'})))
+ s.initialPlan.cardioActivities=[
+  {...planned,plan:{...planned.plan,kind:'TREADMILL',name:'러닝머신',targetSeconds:60,targetDistanceKm:'0.1'}},
+  {...planned,sessionActivityId:'outdoor',plan:{...planned.plan,name:'야외 달리기',targetSeconds:60,targetDistanceKm:null}},
+ ]
+ facts.appliedPlan.cardioActivities=s.initialPlan.cardioActivities.map(({sessionActivityId,plan})=>({sessionActivityId,plan:{...plan,targetSeconds:1}}))
+ facts.cardioResults=s.initialPlan.cardioActivities.map(({sessionActivityId},index)=>({
+  ...performed,id:'actual-'+index,sessionActivityId,
+  result:{...performed.result,activeMs:(index+1)*1000,timerMs:(index+1)*1000,distanceKm:'0.1'},
+ }))
+ const data=summaryData(s,null)
+ assert.equal(data.whole,false)
+ assert.deepEqual(data.cardio.map(item=>item.plan.targetSeconds),[60,60])
+ for(const detail of [false,true]){
+  const html=render(WorkoutSummary,{...data,detail,manufacturers:[],onBack(){}})
+  assert.match(html,/수행 기록 2종목 · 목표 달성 0\/2/)
+  assert.match(html,/부분 완료/)
+  assert.equal((html.match(/시간 목표 미달/g)??[]).length,2)
+  assert.doesNotMatch(html,/전체 완료/)
+ }
 })
 test('only the catalog opts into initially open results and tags',()=>{
  const props={query:'',onQuery:()=>{},options:[],onSelect:()=>{},onClear:()=>{},tags:{label:'운동 부위',selected:'ALL',options:[{id:'ALL',name:'전체'}],onSelect:()=>{}}}

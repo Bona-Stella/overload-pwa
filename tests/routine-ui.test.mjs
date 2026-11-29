@@ -292,8 +292,31 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await tap(setting(1)+'[aria-label="설정 중량"]')
     assert.equal(await evaluate(`getComputedStyle(document.querySelector('dialog [aria-label="설정 중량 선택값"]')).overscrollBehaviorY`),'contain')
     await verifyScrollBoundary('dialog [aria-label="설정 중량 선택값"]')
+    assert.equal(await evaluate(`document.activeElement.matches('input')`),false,'opening a wheel does not activate the keyboard')
     await click('직접 입력')
+    assert.equal(await evaluate(`document.activeElement===document.querySelector('dialog[open] input')`),true)
+    const directInputBounds = await evaluate(`(()=>{
+      const dialog=document.querySelector('dialog[open]'), viewport=visualViewport, pageTop=scrollY;
+      Object.defineProperty(viewport,'height',{configurable:true,value:164});
+      Object.defineProperty(viewport,'pageTop',{configurable:true,value:pageTop+190});
+      viewport.dispatchEvent(new Event('resize'));
+      const bounds=element=>{const rect=element.getBoundingClientRect();return {top:rect.top,bottom:rect.bottom}};
+      const first=bounds(dialog);
+      Object.defineProperty(viewport,'pageTop',{configurable:true,value:pageTop+235});
+      viewport.dispatchEvent(new Event('scroll'));
+      const panned=bounds(dialog);
+      const input=bounds(dialog.querySelector('input'));
+      dialog.scrollTop=dialog.scrollHeight;
+      const buttons=[...dialog.querySelectorAll('button')].slice(-2).map(bounds);
+      return { first, panned, input, buttons, pageUnchanged:scrollY===pageTop };
+    })()`)
+    const {first:firstDialogBounds,panned:pannedDialogBounds,input:focusedInput,buttons:directActions,pageUnchanged}=directInputBounds
+    assert.ok(firstDialogBounds.top>=190&&firstDialogBounds.bottom<=354&&pannedDialogBounds.top>=235&&pannedDialogBounds.bottom<=399
+      &&focusedInput.top>=pannedDialogBounds.top&&focusedInput.bottom<=pannedDialogBounds.bottom
+      &&directActions.every(button=>button.top>=pannedDialogBounds.top&&button.bottom<=pannedDialogBounds.bottom)&&pageUnchanged,
+    'the focused input and scrolled actions stay inside a panned visual viewport '+JSON.stringify(directInputBounds))
     await keyboardField('dialog[open] input')
+    assert.equal(await evaluate(`document.activeElement.matches('input')`),false,'closing the keyboard does not refocus direct input')
     await click('취소')
     await wheel('[aria-label="웨이트 1"]','40.000001')
     await viewport(320)

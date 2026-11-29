@@ -138,6 +138,20 @@ export function useEditorKeyboard(ref: RefObject<HTMLElement | null>) {
       (placedViewport === null || !workoutMemoEditing && (viewport.height < placedViewport.height - 2 ||
         Math.abs(viewport.clientTop - placedViewport.clientTop) > 2))
 
+    const positionDialog = (dialog: HTMLDialogElement, viewport: ReturnType<typeof editorViewport>) => {
+      updateOwner(dialog)
+      dialog.style.setProperty('--editor-viewport-height', viewport.height + 'px')
+      dialog.style.setProperty('--editor-viewport-top', viewport.clientTop + 'px')
+      // Fixed dialog and client coordinates can move independently when Safari pans for the keyboard.
+      const inset = Number.parseFloat(getComputedStyle(dialog).marginBlockStart) || 0
+      const offset = dialog.getBoundingClientRect().top - (viewport.clientTop + inset)
+      if (Math.abs(offset) > 1) dialog.style.setProperty('--editor-viewport-top', viewport.clientTop - offset + 'px')
+      if (field && dialog.contains(field) && needsPlacement(viewport)) {
+        placedViewport = viewport
+        revealEditorField(field)
+      }
+    }
+
     const place = (input: HTMLElement, scope: HTMLElement, withKeyboard: boolean) => {
       revealEditorField(input, {
         header: scope.querySelector(':scope > [data-keyboard-header], :scope > header'),
@@ -183,12 +197,11 @@ export function useEditorKeyboard(ref: RefObject<HTMLElement | null>) {
         return
       }
       if (!field || !scope || !keyboard) return
-      updateOwner(scope)
       if (scope instanceof HTMLDialogElement) {
-        // Match the client coordinates used to check the field, even while Safari is panning.
-        scope.style.setProperty('--editor-viewport-top', viewport.clientTop + 'px')
-        scope.style.setProperty('--editor-viewport-height', viewport.height + 'px')
+        positionDialog(scope, viewport)
+        return
       }
+      updateOwner(scope)
       if (!needsPlacement(viewport)) return
       placedViewport = viewport
       place(field, scope, true)
@@ -215,8 +228,9 @@ export function useEditorKeyboard(ref: RefObject<HTMLElement | null>) {
         recovering = true
         if (field && !keyboard) setKeyboardOpen(true)
         keyboard ||= field !== null
-        // Keep the active field's footer hidden during the transition, but position dialogs only once stable.
-        if (scope && !(scope instanceof HTMLDialogElement)) updateOwner(scope)
+        if (scope instanceof HTMLDialogElement) positionDialog(scope, viewport)
+        else if (scope) updateOwner(scope)
+        else if (owner instanceof HTMLDialogElement && owner.open) positionDialog(owner, viewport)
         if (scope && (needsPlacement(viewport) || scope instanceof HTMLDialogElement)) schedule()
         else if (pending !== undefined) {
           clearTimeout(pending)
@@ -237,12 +251,11 @@ export function useEditorKeyboard(ref: RefObject<HTMLElement | null>) {
     }
     visual.addEventListener('resize', sync, { signal })
     visual.addEventListener('scroll', () => {
+      if (owner instanceof HTMLDialogElement && owner.open) { sync(); return }
       if (pending !== undefined) { schedule(); return }
       if (!keyboard || !field || workoutMemoEditing) return
       const viewport = editorViewport()
-      const dialogPanned = owner instanceof HTMLDialogElement &&
-        Math.abs(viewport.clientTop - (Number.parseFloat(owner.style.getPropertyValue('--editor-viewport-top')) || 0)) > 2
-      if (isCovered(viewport) && (dialogPanned || needsPlacement(viewport))) sync()
+      if (isCovered(viewport) && needsPlacement(viewport)) sync()
     }, { signal })
     window.addEventListener('resize', sync, { signal })
     window.addEventListener('wheel', manualScroll, { passive: true, signal })

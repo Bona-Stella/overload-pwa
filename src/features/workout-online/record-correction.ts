@@ -1,4 +1,4 @@
-import { additionalLoadInput } from './bodyweight-load.ts'
+import { actualSetWeight } from './bodyweight-load.ts'
 import { actualAverageBpm, cardioMeasurementDraft, measuredCardio } from './cardio-measurement.ts'
 import type { CardioMeasurementDraft } from './cardio-measurement.ts'
 import type { CardioResult, PerformedSet, RecordEdit, Session } from './types.ts'
@@ -9,7 +9,6 @@ export type CorrectionDraft = {
   record: PerformedSet | CardioResult
   weight: string
   reps: string
-  additional: string
   seconds: string
   corrected: boolean
   measurements: CardioMeasurementDraft
@@ -20,8 +19,7 @@ export function newCorrection(initial: Session, record: CorrectionDraft['record'
   const set = 'ordinal' in record ? record : null
   const cardio = 'result' in record ? record.result : null
   return {
-    initial, record, weight: set?.weightKg ?? '', reps: set ? String(set.reps) : '',
-    additional: set?.bodyweightLoad?.additionalWeightKg ?? '',
+    initial, record, weight: set ? actualSetWeight(set) : '', reps: set ? String(set.reps) : '',
     seconds: cardio ? String(cardio.activeMs / 1000) : '', corrected: cardio?.corrected ?? false,
     measurements: cardio ? cardioMeasurementDraft(cardio) : { distance: '', speed: '' },
     bpm: cardio?.averageBpm == null ? '' : String(cardio.averageBpm),
@@ -35,12 +33,14 @@ export function correctionRequest(draft: CorrectionDraft, remove = false) {
   if (remove) {
     ('ordinal' in record ? body.deletedPerformedSetIds : body.deletedCardioResultIds).push(record.id)
   } else if ('ordinal' in record) {
-    const weightKg = weightDraft(draft.weight)
+    const weight = weightDraft(draft.weight)
     const reps = countDraft(draft.reps, MAX_REPS)
-    const additional = record.loadType === 'BODYWEIGHT' ? additionalLoadInput(draft.additional) : undefined
-    const changedLoad = additional && additional.additionalWeightKg !== (record.bodyweightLoad?.additionalWeightKg ?? null)
-    if (weightKg === record.weightKg && reps === record.reps && !changedLoad) return null
-    body.setCorrections.push({ id: record.id, weightKg, reps, ...(changedLoad ? { bodyweightLoad: additional } : {}) })
+    const weightChanged = weight !== actualSetWeight(record)
+    if (!weightChanged && reps === record.reps) return null
+    // The additional load is the bodyweight fact being corrected; preserve the existing evaluation weight.
+    const bodyweight = record.loadType === 'BODYWEIGHT'
+    body.setCorrections.push({ id: record.id, weightKg: bodyweight ? record.weightKg : weight, reps,
+      ...(bodyweight && weightChanged ? { bodyweightLoad: { additionalWeightKg: weight } } : {}) })
   } else if (record.status === 'COMPLETED') {
     const result = record.result
     const activeMs = draft.corrected ? Math.round(Number(draft.seconds) * 1000) : result.timerMs

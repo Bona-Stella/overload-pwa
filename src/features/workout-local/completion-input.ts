@@ -1,6 +1,5 @@
 import type { CardioDraft } from '../workout-flow/types.ts'
 import { actualAverageBpm, actualCardioMeasurement } from '../workout-online/cardio-measurement.ts'
-import { additionalLoadInput } from '../workout-online/bodyweight-load.ts'
 import { supportsCardioMotion } from '../workout-online/cardio-draft.ts'
 import type { CardioPlan, Equipment } from '../workout-online/types.ts'
 import { countDraft, MAX_REPS, weightDraft } from '../workout-online/validation.ts'
@@ -19,8 +18,7 @@ export function setCompletionInput(draft: SetDraft, loadType: Equipment['loadTyp
   const reps = inputValue(() => countDraft(draft.reps, MAX_REPS), '입력한 반복 횟수를 확인해 주세요.')
   if (!draft.weight.trim()) throw new WorkoutActionError('중량을 입력해 주세요.')
   const weightKg = inputValue(() => weightDraft(draft.weight), '입력한 중량을 확인해 주세요.')
-  const bodyweightLoad = loadType === 'BODYWEIGHT'
-    ? inputValue(() => additionalLoadInput(draft.additionalWeight?.trim() || '0'), '입력한 추가 중량을 확인해 주세요.') : undefined
+  const bodyweightLoad = loadType === 'BODYWEIGHT' ? { additionalWeightKg: weightKg } : undefined
   return { reps, weightKg, bodyweightLoad }
 }
 
