@@ -323,7 +323,7 @@ test('logout during FINISH blocks a late ACK while keeping original request and 
 })
 
 async function closed(options={}){
-  let server=options.server??session({status:'FINISHED',version:'1',endedAt:new Date(at+20).toISOString(),closedAt:new Date(at+50).toISOString(),completionAssessment:assessment('1')}),events=[],pending=null,held=true,authorized=true,fail=()=>false
+  let server=options.server??session({status:'FINISHED',version:'1',endedAt:new Date(at+20).toISOString(),closedAt:new Date(at+50).toISOString(),completionAssessment:assessment('1')}),events=[],pending=options.initialPending??null,held=true,authorized=true,fail=()=>false
   const calls=[],store={deviceId:async()=>DEVICE,saveSession:async()=>{},closedWrite:async()=>clone(pending),saveClosedWrite:async(next,previous,guard)=>{assert.deepEqual(previous,pending);if(!guard()||fail(next,pending))throw new LocalStoreError();pending=clone(next)}}
   const changes=()=>({...scope,sessionId:server.id,version:server.version,events:clone(events)})
   const api={detail:async()=>clone(server),assessment:async()=>({...scope,sessionId:server.id,status:server.status,version:server.version,completionAssessment:server.completionAssessment,currentAssessment:{state:'EVALUATED',reasonCodes:[],advice:null,evaluation:server.completionAssessment}}),changes:async()=>changes(),records:async(_scope,_id,body)=>{
@@ -338,7 +338,7 @@ async function closed(options={}){
     const ack={...scope,sessionId:server.id,status:server.status,version:server.version,changed:true,changeEventIds:events.map(e=>e.id),recoveredIds:[],alreadyPresentIds:[],deletedAt:null}
     if(options.lose)throw Error('lost response');return ack
   }}
-  const c=new ClosedWorkoutController(api,store,scope,server.id,()=>authorized,undefined,options.acquire??(async()=>options.readonly?null:{held:()=>held,release(){held=false}}));await c.open()
+  const c=new ClosedWorkoutController(api,store,scope,server.id,()=>authorized,undefined,options.acquire??(async()=>options.readonly?null:{held:()=>held,release(){held=false}}),undefined,undefined,options.assessment);await c.open()
   const body=()=>({dataGeneration:scope.dataGeneration,expectedVersion:server.version,setCorrections:[{id:OTHER,weightKg:'62.5',reps:9}],cardioCorrections:[],deletedPerformedSetIds:[],deletedCardioResultIds:[]})
   return{c,api,calls,body,read:()=>clone(pending),remote:()=>clone(server),setVersion:v=>server.version=v,authorize:v=>authorized=v,fail:fn=>fail=fn}
 }

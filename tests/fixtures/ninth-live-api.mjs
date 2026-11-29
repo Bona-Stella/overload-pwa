@@ -55,11 +55,15 @@ try{
  for(const width of [320,375,390,430]){await d.send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});assert.equal(await d.evaluate('document.documentElement.scrollWidth>innerWidth'),false)}
  await shot('ninth-real-detail')
  console.log('STEP compared recent/history/detail at all widths')
- await d.evaluate('document.querySelector("summary[aria-label=\\"운동 기록 메뉴\\"]").click()');await d.click('기록 정정')
+ await d.evaluate('document.querySelector("button[aria-label=\\"운동 기록 메뉴\\"]").click()');await d.click('기록 정정')
  await waitFor(()=>visible('[aria-label$="1세트 정정"]'),'set correction');await d.evaluate('document.querySelector("[aria-label$=\\"1세트 정정\\"]").click()')
- await waitFor(()=>visible('dialog[open]'),'correction dialog');await d.input('dialog[open] input[inputmode="numeric"]','12');await d.click('변경 저장','dialog[open]');await waitFor(()=>d.evaluate('!document.querySelector("dialog[open]")'),'correction saved')
+ const editor='[aria-label="수행 정정"]'
+ await waitFor(()=>visible(editor),'in-page correction')
+ await d.evaluate('document.querySelector(\'button[aria-label="실제 반복 횟수"]\').click()')
+ await d.click('직접 입력','dialog[open]');await d.input('dialog[open] input[inputmode="numeric"]','12');await d.click('확인','dialog[open]')
+ await d.click('변경사항 저장');await waitFor(()=>d.evaluate('!document.querySelector(\'[aria-label="수행 정정"]\')'),'correction saved')
  console.log('STEP corrected actual repetitions')
- await d.click('‹ 운동 기록 상세');await d.click('기록으로');await waitFor(()=>visible('nav[aria-label="기본 탐색"]'),'record parent');await d.click('기록','nav')
+ await d.click('기록으로 돌아가기');await waitFor(()=>visible('nav[aria-label="기본 탐색"]'),'record parent');await d.click('기록','nav')
  await waitFor(()=>d.evaluate('document.querySelector('+JSON.stringify(selector(mixed.id))+')?.textContent.includes("300kg")'),'same-ID correction refresh in recent')
  const corrected=await api('GET','/api/v1/workout-sessions/'+mixed.id),reviewAfter=await api('GET','/api/v1/workout-sessions/'+mixed.id+'/weight-review')
  assert.equal(corrected.snapshot.state.performedSets[0].reps,12);assert.equal(reviewAfter.approvals[0].nextWeightKg,'27.5');assert.equal(reviewAfter.frozen.exercises[0].guidance.sets[0].reps,10)

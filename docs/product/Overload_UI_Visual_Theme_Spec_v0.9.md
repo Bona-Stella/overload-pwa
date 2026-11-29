@@ -469,3 +469,12 @@ Onyx 기본값은 `--accent: #6C93C6`, `--status-done: #74A68A`, `--status-warni
 - 도형은 [기능별 정의](../../src/components/icons/)에 의미 기반 이름으로 등록하고 [Icon](../../src/components/icons/Icon.tsx)에서 렌더링한다. 수정 전에 동일 path를 확인한다. 기본 폭 20px, 정사각 viewBox 기본 24, 선 굵기 기본 2이며 원본에 맞는 크기·viewBox·선 끝·모서리·채움을 정의에서 지정한다. 호출부의 크기 변경은 버튼의 외곽과 터치 영역을 유지한다. 색은 `currentColor`와 역할 토큰으로 전달한다.
 - 장식 SVG는 접근성 트리에서 숨긴다. 의미는 부모 버튼·상태의 레이블을 우선 사용하고, 독립적인 의미가 필요한 SVG에는 레이블을 준다. 새로고침·저장처럼 동작으로 전달하는 상태의 모션 감소 표현을 유지한다. 차트, 워드마크, 운동 분류 원본 6종, 디로딩 달, 복합 그래픽 및 기존 문자 표기는 역할별 예외다.
 - [발 원본 PNG](../../src/assets/record-footprints.png)의 채움 윤곽을 [기록 아이콘 정의](../../src/components/icons/record.tsx)에 경로로 보존한다. 마스크 로딩에 의존하지 않으며 같은 경로가 운영과 Preview에 사용된다. 카탈로그 소스는 [IconCatalogPreview](../../tests/fixtures/review/IconCatalogPreview.tsx)이고 4174의 `/common-ui-preview.html?icons=1`에서 테마·색·표시 크기를 확인한다. 실제 집계 기준은 [Frontend 8단계 현황](../engineering/frontend.md#front18-stage8)을 따른다.
+<a id="workout-record-final-visual"></a>
+
+## 운동 기록 정정 최종 시각 규격 — 2026-11-29
+
+- 종료 요약과 기록 상세의 상단 카드는 같은 Onyx 카드와 3열 지표를 사용한다. ⋮의 버튼 박스는 44×44px이고 아이콘은 날짜·상태 행 기준으로 고정한다. hover 밝기 필터를 이 버튼에서 해제하고 포커스 윤곽선은 버튼 안쪽에 둔다. 메뉴의 열림·닫힘이 행 높이와 주변 위치를 바꾸지 않는다.
+- 인라인 영역은 기존 입력면·제어 반경 및 공통 타이포그래피를 사용한다. 하단에는 왼쪽 위험색 삭제와 오른쪽 중립 닫기/적용을 텍스트 액션으로 배치한다. 접기 액션의 변경 표시는 6px 노란 점이며 정정 수치와 수정됨 태그에 쓰는 `--status-warning`(`#D6BC65`)을 공유한다. 삭제 예정에는 `--status-danger-text`와 취소선을 사용한다.
+- 화면 하단의 공통 캡슐형 변경사항 저장은 `--record-correction-cta`(`#E19150`)를 적용한다. 정정 모드 종료는 기존 외곽선 형태다. 변경 이력은 행 구분선·날짜/시간·chevron을 사용하고, 펼침 내용의 저장 후 수치는 정정 강조색을 사용한다.
+
+[적용 CSS](../../src/features/workout-flow/WorkoutRecordDetail.module.css) · [Onyx 토큰](../../src/app/theme.module.css) · [화면 조작](ui-ux.md#workout-record-batch-ux)

@@ -8,13 +8,13 @@ import type { ActualCardio } from '../workout-flow/types.ts'
 import styles from './CardioFields.module.css'
 
 export function CardioActualFields({ time, draft, bpm, bpmConfirmed, initial, activeMs, motion, incline, original, disabled, onChange, onBpm }: {
-  time: ReactNode; draft: CardioMeasurementDraft; bpm: string; activeMs: number; motion: boolean; incline: boolean
+  time?: ReactNode; draft: CardioMeasurementDraft; bpm: string; activeMs: number; motion: boolean; incline: boolean
   bpmConfirmed?: boolean; initial?: { distance?: string; speed?: string; bpm?: string }
   original?: ActualCardio; disabled?: boolean
   onChange?: (value: Partial<CardioMeasurementDraft>) => void; onBpm?: (bpm: string) => void
 }) {
   const realDistance = draft.distanceSource === 'estimated' ? '' : displayedCardioDistance(draft, activeMs)
-  const calculated = motion && !draft.speed && draft.speedSource !== 'manual' ? calculatedSpeed(realDistance, activeMs) : ''
+  const calculated = !original && motion && !draft.speed && draft.speedSource !== 'manual' ? calculatedSpeed(realDistance, activeMs) : ''
   const distanceCandidate = (!realDistance && draft.distanceSource !== 'manual' && initial?.distance) || ''
   const speedCandidate = (!draft.speed && draft.speedSource !== 'manual' && (calculated || initial?.speed)) || ''
   const bpmCandidate = (!bpm && !bpmConfirmed && initial?.bpm) || ''

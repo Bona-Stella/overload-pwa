@@ -32,17 +32,14 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
     }
     const loseFirstResponse = () => { if (!firstWrite) return false; firstWrite = false; return true }
     const api = Object.assign(new WorkoutApi({ workoutRequest: unavailable }), {
-      detail: async () => structuredClone(remote),
-      assessment: (_scope: Scope, _id: string, signal: AbortSignal) => {
-        const failed = summaryFailed
-        summaryFailed = false
-        const result = () => {
-          if (failed) throw new TypeError('Preview response unavailable')
-          return { ...response(), completionAssessment: remote.completionAssessment, currentAssessment: { state: 'EVALUATED' as const, evaluation: null }, weightReview: null }
-        }
-        return example === 'summary-failed' ? reviewRead(signal, result) : Promise.resolve(result())
+      detail: async () => {
+        if (summaryFailed) { summaryFailed = false; return unavailable() }
+        return structuredClone(remote)
       },
-      changes: async () => ({ ...response(), events: structuredClone(events) }),
+      changes: (_scope: Scope, _id: string, signal: AbortSignal) => {
+        const result = () => ({ ...response(), ...(summaryFailed ? { version: String(BigInt(remote.version) + 1n) } : {}), events: structuredClone(events) })
+        return example === 'summary-failed' ? reviewRead(signal, result, { slow: true }) : Promise.resolve(result())
+      },
       ...review,
       records: async (_scope: Scope, _id: string, body: RecordEdit) => {
         if (loseFirstResponse()) return unavailable()

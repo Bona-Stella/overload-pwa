@@ -826,7 +826,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         window.scrollTo(0,0)
         const row=menu.parentElement.parentElement.parentElement, [date,status]=row.children
         const icon=menu.firstElementChild.firstElementChild, divider=row.parentElement.nextElementSibling
-        const dateText=date.firstChild, statusText=status.lastChild, bounds=e=>e.getBoundingClientRect()
+        const dateText=date.querySelector('p').firstChild, statusText=status.lastChild, bounds=e=>e.getBoundingClientRect()
         const dateValue=dateText.data, statusValue=statusText.data
         const center=box=>(box.top+box.bottom)/2
         try {
@@ -854,23 +854,29 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       }
     }
     await viewport(393)
-    await menuAction('menu.click()')
+    const menuBoxes = () => menuAction('return [menu, menu.firstElementChild.firstElementChild, ...menu.parentElement.parentElement.parentElement.children].map(e => { const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height] })')
+    const menuIdle=await menuBoxes()
+    const [x,y]=menuIdle[0]
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:x+20,y:y+10})
+    assert.deepEqual(await menuBoxes(),menuIdle)
+    await send('Input.dispatchMouseEvent',{type:'mousePressed',x:x+20,y:y+10,button:'left',clickCount:1})
+    assert.deepEqual(await menuBoxes(),menuIdle)
+    await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:x+20,y:y+10,button:'left',clickCount:1})
+    assert.deepEqual(await menuBoxes(),menuIdle)
     const popup = await menuAction(`
       const target=menu.getBoundingClientRect(), pane=menu.nextElementSibling.getBoundingClientRect()
       return { inside:pane.left>=0&&pane.right<=innerWidth, anchored:Math.abs(pane.top-target.bottom-4)<.5&&Math.abs(pane.right-target.right)<.5,
         actions:[...menu.nextElementSibling.querySelectorAll('button')].map(b=>b.textContent) }
     `)
-    assert.deepEqual(popup,{inside:true,anchored:true,actions:['기록 정정','평가 변경 이력','기록 전체 삭제']})
+    assert.deepEqual(popup,{inside:true,anchored:true,actions:['기록 정정','기록 전체 삭제']})
     await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'})
     assert.ok(await menuAction('return menu.ariaExpanded === "false" &&document.activeElement===menu'))
     await menuAction('menu.click()')
     await evaluate("document.querySelector('h1').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))")
     assert.ok(await menuAction('return menu.ariaExpanded === "false" '))
     await menuAction('menu.click()');await click('기록 정정')
-    await evaluate('[...document.querySelectorAll("button")].filter(b=>b.textContent==="정정").at(-1).click()')
-    const openDuration=()=>evaluate(`document.querySelector('button[aria-label="실제 활동 시간 수정"]').click()`)
-    await wait(()=>evaluate(`!!document.querySelector('button[aria-label="실제 활동 시간 수정"]')`))
-    await openDuration()
+    await evaluate('document.querySelector(\'[aria-label="유산소 수행"] button[aria-expanded="false"]\').click()')
+    await evaluate('document.querySelector(\'button[aria-label="실제 활동 시간 편집"]\').click()')
     await wait(()=>evaluate('!!document.querySelector(".duration-wheels")'))
     const fontAudit=()=>evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()')
     assert.deepEqual(await fontAudit(),[],'correction dialog and dynamic activity text use the app font')
@@ -888,19 +894,21 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     }
     await setDuration('실제 활동 분','21')
     assert.deepEqual(await duration(),['0 시간','21 분','30.125 초'])
-    await click('취소')
+    await click('정정 모드 종료');await click('계속 편집')
     assert.equal(await evaluate('window.feedback.corrections.length'),0)
-    await evaluate('[...document.querySelectorAll("button")].filter(b=>b.textContent==="정정").at(-1).click()')
-    await openDuration()
-    await wait(()=>evaluate('!!document.querySelector(".duration-wheels")'));assert.deepEqual(await duration(),['0 시간','20 분','30.125 초'])
-    for(const width of [320,375,390,430]){await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:true});assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth'),false);if(captureEvidence)await writeFile(resolve(directory,'duration-wheel-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'))}
-    await setDuration('실제 활동 분','21')
-    await click('시간 적용')
-    await click('변경 저장')
+    assert.deepEqual(await duration(),['0 시간','21 분','30.125 초'])
+    assert.equal(await evaluate('document.querySelector("[data-draft-changed]").textContent.trim()'), '적용')
+    await click('적용')
+    await wait(()=>evaluate('!document.querySelector(".duration-wheels")'))
     assert.equal(await evaluate('window.feedback.corrections.length'),0)
-    assert.equal(await evaluate('document.querySelectorAll("dialog[open]").length'),1)
-    await click('계속 편집');await openDuration();assert.deepEqual(await duration(),['0 시간','21 분','30.125 초'])
-    await click('변경 저장');await click('변경 확인')
+    await evaluate('document.querySelector(\'[aria-label="유산소 수행"] button[aria-expanded="false"]\').click()')
+    await evaluate('document.querySelector(\'button[aria-label="실제 활동 시간 편집"]\').click()')
+    await wait(()=>evaluate('!!document.querySelector(".duration-wheels")'))
+    assert.deepEqual(await duration(),['0 시간','21 분','30.125 초'])
+    for(const width of [320,375,390,430]){await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:true});assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth'),false);await writeFile(resolve(directory,'duration-wheel-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'))}
+    await click('변경사항 저장')
+    await wait(()=>evaluate('!document.querySelector(\'[aria-label="수행 정정"]\')'))
+    assert.equal(await evaluate('document.querySelectorAll("dialog[open]").length'),0)
     const correction=await evaluate('window.feedback.corrections[0]')
     assert.equal(correction.cardioCorrections[0].activeMs,1290125)
     assert.equal(correction.cardioCorrections[0].distanceKm,'2.05')
@@ -1031,8 +1039,6 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await evaluate("window.feedback.record('pending-approval')")
     await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
     await wait(() => evaluate(`!!document.querySelector('button[aria-label="운동 기록 메뉴"]')`))
-    await evaluate(`document.querySelector('button[aria-label="운동 기록 메뉴"]').click()`)
-    await click('평가 변경 이력')
     await click('종료 후 현재 중량 유지')
     await auditMessageDialog({ send, evaluate }, '종료 후 현재 루틴 중량 유지', 'info')
     await click('취소')
@@ -1694,7 +1700,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       await evaluate(`[...document.querySelectorAll('main button')].find(b=>b.textContent==='새로고침').click()`)
       await wait(()=>evaluate(`window.feedback.summaryReads.includes('weightReview') && !document.querySelector('main [data-content-state=error]')`))
       assert.equal(await evaluate('window.feedback.summaryReads.includes("finish")'),false)
-      assert.equal(await evaluate('window.feedback.summaryReads.filter(x=>x==="assessment").length'),2)
+      assert.equal(await evaluate('window.feedback.summaryReads.filter(x=>x==="detail").length'),1)
+      assert.equal(await evaluate('window.feedback.summaryReads.includes("assessment")'),false)
     })
     await t.test('record deletion failure is visible in its dialog and points to result confirmation', async () => {
       await send('Page.navigate',{url:origin+'/boundary?input=failed-delete'})

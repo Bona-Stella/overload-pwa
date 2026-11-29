@@ -1,3 +1,5 @@
+import { changedFields, correctedRecordFields, recordChangeGroups } from '../src/features/workout-online/record-changes.ts'
+import { batchCorrection, correctionRequest, newCorrection } from '../src/features/workout-online/record-correction.ts'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {registerHooks} from 'node:module'
@@ -111,10 +113,9 @@ test('immediate summary uses the applied set count and shows only saved cardio m
  assert.match(mixed,/10\.31 · 토 · 21:00–22:10/)
  assert.match(mixed,/총 3\/4세트 · 총 750kg/)
  assert.match(mixed,/총 1\/1종목/)
- assert.match(mixed,/<dt>실제 거리<\/dt><dd>2\.5<small>km<\/small><\/dd><small>직접 입력 거리<\/small>/)
- assert.match(mixed,/<dt>평균 속도<\/dt><dd>7\.5<small>km\/h<\/small><\/dd>/)
- assert.match(mixed,/<dt>평균 심박수<\/dt><dd><span data-numeric-value="empty" aria-label="미입력">—<\/span><\/dd>/)
- assert.doesNotMatch(mixed,/경사도|운동 기록 메뉴|운동 기록 상세|<h2>중량 검토<\/h2>|중량 검토 결과를 확인하지 못했습니다/)
+ assert.match(mixed,/직접 입력 거리 2\.5 km/)
+ assert.match(mixed,/실제 평균 속도 7\.5 km\/h/)
+ assert.doesNotMatch(mixed,/평균 심박|경사도|운동 기록 메뉴|운동 기록 상세|<h2>중량 검토<\/h2>|중량 검토 결과를 확인하지 못했습니다/)
 
  s.initialPlan.weightExercises=[]
  state.appliedPlan.weightExercises=[]
@@ -145,19 +146,112 @@ test('detail keeps one common title, distinguishes unknown timing from zero, and
  assert.match(html,/aria-label="기록으로"/);assert.match(html,/전체 완료|부분 완료|기준 미달|확인 불가/)
  assert.match(html,/>–<\/strong><small>수행 시간/);assert.match(html,/>0:00<\/strong><small>수행 시간/)
  assert.match(html,/<details open=""><summary>/);assert.match(html,/미승인/);assert.match(html,/감량 검토/)
- assert.match(html,/중량 변경 승인 이력/);assert.match(html,/기록 보존 안내/);assert.match(html,/기록으로 돌아가기/)
+ assert.match(html,/중량 변경 승인 이력/);assert.doesNotMatch(html,/기록 보존 안내/);assert.match(html,/기록으로 돌아가기/)
 })
 
-test('detail marks only explicitly corrected cardio time and preserves measured values and the source record',()=>{
+test('detail shows cardio values and original time without a per-value correction badge',()=>{
  for(const corrected of [false,true]){
   const s=mixedRecord(),result=s.snapshot.state.cardioResults[0].result
   result.corrected=corrected;result.measurement={actualSpeedKmh:'7.5',distanceSource:'MANUAL'};result.averageBpm=125
   const before=structuredClone(s),data=summaryData(s,null),html=render(WorkoutSummary,{...data,detail:true,manufacturers:[],onBack(){}})
-  assert.equal((html.match(/data-modified="true"/g)||[]).length,corrected?1:0)
-  assert.doesNotMatch(html,/수정됨/)
-  assert.match(html,/<dt>실제 거리<\/dt><dd>2\.5<small>km<\/small><\/dd><small>직접 입력 거리/)
-  assert.match(html,/<dt>평균 심박수<\/dt><dd>125<small>BPM/);assert.match(html,/<dt>평균 속도<\/dt><dd>7\.5<small>km\/h/)
+  assert.doesNotMatch(html,/class="corrected"/)
+  assert.match(html,/직접 입력 거리.*2.5 km.*평균 심박.*125 BPM/);assert.match(html,/실제 속도.*7.5 km\/h/)
   assert.doesNotMatch(html,/\(수정\)/);if(corrected)assert.match(html,/자동 기록/)
   assert.deepEqual(s,before)
  }
+})
+
+test('record history groups only server transaction versions, retaining distinct simultaneous entries', () => {
+  const record = createAudit('original', 'SET', 'CORRECTED', {weightKg:'20',reps:8}, {weightKg:'25',reps:10}, '2')
+  const deleted = { ...createAudit('deleted', 'SET', 'DELETED', {weightKg:'25',reps:8}, null,'2'), recordId:'another-set' }
+  const restored = { ...createAudit('restored', 'CARDIO', 'RECOVERED', null, {result:{activeMs:600000}}, '3'), recordedAt:'2026-11-18T03:03:00.000001Z' }
+  const earlier = createAudit('earlier', 'SET', 'CORRECTED', {weightKg:'15',reps:8}, {weightKg:'20',reps:8})
+  const simultaneous = createAudit('other', 'SET', 'DELETED', {weightKg:'15',reps:8}, null)
+  const groups = recordChangeGroups([record, deleted, restored, earlier, simultaneous])
+  assert.equal(groups.length, 4)
+  assert.equal(groups[0].entries[0].id, 'restored')
+  assert.equal(groups.find(group => group.id === 'version-2').entries.length, 2)
+  assert.deepEqual(changedFields(record).map(change => change.field), ['weight','reps'])
+})
+
+test('durable audit highlights current changed fields and defers derived distance and reverted values', () => {
+  const server=mixedRecord(), set=server.snapshot.state.performedSets[0], cardio=server.snapshot.state.cardioResults[0]
+  const original={...set,weightKg:'30',reps:10}
+  const edited={...set,weightKg:'40',reps:11}
+  const restoredWeight={...edited,weightKg:'30'}
+  server.snapshot.state.performedSets[0]=restoredWeight
+  const initialCardio={...cardio,result:{...cardio.result,activeMs:1200000,distanceKm:'2',measurement:{actualSpeedKmh:'6',distanceSource:'CALCULATED'}}}
+  const correctedCardio={...cardio,result:{...initialCardio.result,activeMs:1500000,distanceKm:'2.5'}}
+  server.snapshot.state.cardioResults[0]=correctedCardio
+  const events=[
+    {...createAudit('set-2','SET','CORRECTED',edited,restoredWeight,'3'),recordId:set.id},
+    {...createAudit('set-1','SET','CORRECTED',original,edited,'2'),recordId:set.id},
+    {...createAudit('cardio','CARDIO','CORRECTED',initialCardio,correctedCardio,'4'),recordId:cardio.id},
+  ]
+  const fields=correctedRecordFields(server,events)
+  assert.deepEqual([...fields.get(set.id)],['reps'])
+  assert.deepEqual([...fields.get(cardio.id)],['time'])
+  assert.equal(correctedRecordFields(server,[]).size,0)
+})
+
+test('inline cardio uses known actual inputs to recalculate only distance and keeps original timer out of PATCH', () => {
+  const server=mixedRecord(), record=server.snapshot.state.cardioResults[0]
+  record.result={timerMs:1200125,activeMs:1200125,corrected:false,distanceKm:null,averageBpm:null}
+  const draft=newCorrection(server,record)
+  assert.equal(correctionRequest(draft),null)
+  const measured=correctionRequest({...draft,measurements:{distance:'',speed:'8',speedSource:'manual'}}).cardioCorrections[0]
+  assert.equal(measured.distanceKm,'2.666944')
+  assert.deepEqual(measured.measurement,{actualSpeedKmh:'8',distanceSource:'CALCULATED'})
+  assert.equal('timerMs' in measured,false)
+  assert.equal('inclinePercent' in measured,false)
+  const direct=correctionRequest({...draft,measurements:{distance:'3.123456',speed:'',distanceSource:'manual'}}).cardioCorrections[0]
+  assert.deepEqual(direct.measurement,{actualSpeedKmh:null,distanceSource:'MANUAL'})
+  assert.equal(direct.distanceKm,'3.123456')
+})
+
+function createAudit(id,recordKind,changeKind,before,after,version) {
+  return {id,recordKind,recordId:id,changeKind,before,after,recordedAt:'2026-11-18T03:03:00Z',
+    changeContext:version?{sessionVersion:version}:null}
+}
+
+test('one batch projects edits and deletion separately from its versioned request', () => {
+  const server=mixedRecord()
+  const [first, second]=server.snapshot.state.performedSets
+  const cardio=server.snapshot.state.cardioResults[0]
+  const drafts=new Map([
+    [first.id, {...newCorrection(server,first),reps:String(first.reps+1)}],
+    [second.id, {...newCorrection(server,second),reps:String(second.reps+1)}],
+    [cardio.id, {...newCorrection(server,cardio),bpm:'130'}],
+  ])
+  const batch=batchCorrection(server,drafts,new Set([second.id]))
+  assert.equal(batch.body.expectedVersion,server.version)
+  assert.deepEqual(batch.body.setCorrections.map(record=>record.id),[first.id])
+  assert.deepEqual(batch.body.cardioCorrections.map(record=>record.id),[cardio.id])
+  assert.deepEqual(batch.body.deletedPerformedSetIds,[second.id])
+  assert.equal(batch.display.snapshot.state.performedSets.length,server.snapshot.state.performedSets.length)
+  assert.equal(batch.display.snapshot.state.performedSets[1].reps,second.reps+1)
+  assert.equal(batch.preview.snapshot.state.performedSets.length,server.snapshot.state.performedSets.length-1)
+  assert.deepEqual([...correctedRecordFields(server,[],batch.display).get(first.id)],['reps'])
+  const restored=batchCorrection(server,drafts,new Set())
+  assert.equal(restored.body.setCorrections.length,2)
+  assert.equal(server.snapshot.state.performedSets[0].reps,first.reps)
+})
+
+test('a batch keeps two cardio drafts and two weight corrections independent', () => {
+  const server=mixedRecord()
+  const [first,second]=server.snapshot.state.performedSets
+  const [cardio]=server.snapshot.state.cardioResults
+  const next={...structuredClone(cardio),id:crypto.randomUUID(),sessionActivityId:crypto.randomUUID()}
+  server.snapshot.state.cardioResults.push(next)
+  const drafts=new Map([
+    [first.id,{...newCorrection(server,first),reps:'21'}],
+    [second.id,{...newCorrection(server,second),reps:'22'}],
+    [cardio.id,{...newCorrection(server,cardio),bpm:'130'}],
+    [next.id,{...newCorrection(server,next),bpm:'150'}],
+  ])
+  const result=batchCorrection(server,drafts,new Set())
+  assert.equal(result.errors.size,0)
+  assert.deepEqual(result.body.setCorrections.map(row=>row.reps),[21,22])
+  assert.deepEqual(result.body.cardioCorrections.map(row=>row.averageBpm),[130,150])
+  assert.deepEqual(result.preview.snapshot.state.cardioResults.map(row=>row.result.averageBpm),[130,150])
 })

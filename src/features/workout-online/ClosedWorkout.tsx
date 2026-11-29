@@ -2,14 +2,14 @@ import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import {SavedWeightReview} from './SavedWeightReview.tsx'
 import type {ReactNode} from 'react'
-import { formatDuration } from '../workout/model.ts'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useNavigationGuard } from '../../app/navigation.ts'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { useDelayedPending } from '../../components/useDelayedPending.ts'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
-import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
+import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
@@ -24,68 +24,24 @@ import { WorkoutApi } from './api.ts'
 import { WorkoutStore } from './storage.ts'
 import { ClosedWorkoutController } from './closed-controller.ts'
 import type { ClosedDisplay, ClosedState } from './closed-controller.ts'
-import type { Manufacturer, CardioResult, ChangeEvents, ClosedPage, CompletionAssessment, PerformedSet, RecordEdit, Scope, Session } from './types.ts'
-import { equipmentLabel } from './equipment.ts'
-import { equipment, cardioMeasurement } from './validation.ts'
-import { countDraft, decimalDraft } from './validation.ts'
+import type { Manufacturer, ClosedPage, Scope, Session } from './types.ts'
 import { onlineIssue } from './controller.ts'
-import { actualAverageBpm, actualCardioMeasurement, cardioMeasurementDraft, cardioMotionValue, distanceLabel } from './cardio-measurement.ts'
-import { CardioActualFields } from './CardioActualFields.tsx'
-import { CardioTimeField } from './CardioTimeField.tsx'
-import { CardioValue } from '../workout-flow/CardioValueRow.tsx'
-import { supportsCardioMotion } from './cardio-draft.ts'
-import { additionalLoadInput, bodyweightLoadLabel } from './bodyweight-load.ts'
 import { WorkoutSummary } from '../workout-flow/WorkoutSummary.tsx'
-import { RecordedRepsField, WeightWheelField } from '../workout-flow/WeightWheelFields.tsx'
+import { WeightWheelField } from '../workout-flow/WeightWheelFields.tsx'
 import { summaryData } from './summary-data.ts'
+import { correctedRecordFields, recordChangeGroups } from './record-changes.ts'
+import { RecordChangeHistory } from './RecordChangeHistory.tsx'
+import { RecordCorrection } from './RecordCorrection.tsx'
+import { batchCorrection, newCorrection } from './record-correction.ts'
+import type { CorrectionDraft } from './record-correction.ts'
 import type { StandardExercise } from './types.ts'
 
 const time = (value: string | null) => value ? new Date(value).toLocaleString('ko-KR') : '없음'
-const setPerformance = (record: PerformedSet) => (record.loadType==='BODYWEIGHT'
-  ? record.bodyweightLoad?.additionalWeightKg == null ? '맨몸' : '추가 '+record.bodyweightLoad.additionalWeightKg+'kg'
-  : record.weightKg+'kg')+' × '+record.reps+'회'
-const reason: Record<string, string> = { PENDING: '승인 확인 필요', UNVERIFIED: '승인 문맥 확인 불가', AUTO_CLOSED: '서버 자동 종료', SESSION_DELETED: '삭제된 운동', NO_APPROVED_CONTEXT: '수행 당시 승인 문맥 미충족', INCOMPLETE_INITIAL_WEIGHT_PLAN: '최초 웨이트 계획 미완료', INSUFFICIENT_PERFORMED_SETS: '유효 수행 부족', TEMPORARY_WEIGHT: '오늘만 중량', MIXED_WEIGHT: '서로 다른 중량', SET_COUNT_MISMATCH: '최초 세트 수와 다름', INITIAL_EXERCISE_REMOVED: '최초 종목 제외', COMPARISON_CONTEXT_MISMATCH: '최초 목표와 다름' }
-const advice = { INCREASE: '증량 검토', DECREASE: '감량 검토', MAINTAIN: '유지', UNAVAILABLE: '평가 자격 없음' }
-function ChangeEntry({ event: e, manufacturers, name }: { event: ChangeEvents['events'][number]; manufacturers: Manufacturer[]; name: (id: string) => string }) {
-  const summary = (value: Record<string, unknown> | null) => {
-    if (!value) return ''
-    if (typeof value.weightKg === 'string' && typeof value.reps === 'number') return `${value.ordinal}세트 · ${equipment(value) ? setPerformance(value as PerformedSet) : value.weightKg+' kg × '+value.reps+'회'}${equipment(value) ? ' · ' + equipmentLabel(value as PerformedSet, manufacturers) + (value.loadType === 'BODYWEIGHT' ? ' · ' + bodyweightLoadLabel(value as PerformedSet) : '') : ''}`
-    const r = value.result as Extract<CardioResult, { status: 'COMPLETED' }>['result'] | null
-    if (!r || typeof r.activeMs !== 'number') return ''
-    const measurement = cardioMeasurement(r.measurement) ? r.measurement : undefined
-    const distance = distanceLabel({ distanceKm: typeof r.distanceKm === 'string' ? r.distanceKm : null, measurement })
-    const speed = measurement?.actualSpeedKmh == null ? '미입력' : cardioMotionValue(measurement.actualSpeedKmh) + ' km/h'
-    return `${formatDuration(r.activeMs)} · ${distance} · 실제 속도 ${speed} · 심박수 ${r.averageBpm ?? '미입력'}`
-  }
-  const exercise = e.after?.sessionExerciseId ?? e.before?.sessionExerciseId ?? e.after?.sessionActivityId ?? e.before?.sessionActivityId
-  return <section className={styles.changeEntry}><small className="muted">{time(e.recordedAt)}</small>{typeof exercise === 'string' && <h4>{name(exercise)}</h4>}<p>{e.recordKind === 'SET' ? '세트' : e.recordKind === 'CARDIO' ? '유산소' : '운동'} · {e.changeKind === 'CORRECTED' ? '수치 정정' : e.changeKind === 'RECOVERED' ? '과거 수행 복구' : '기록 삭제'}{!!e.changeContext?.claimedWeightContext && <span> · 원래 승인 문맥 보존</span>}</p>
-    {e.before && summary(e.before) && <p className="muted small">변경 전 {summary(e.before)}</p>}{e.after && summary(e.after) && <p className="muted small">변경 후 {summary(e.after)}</p>}</section>
-}
-function Evaluation({ value, title, name }: { value: CompletionAssessment | null; title: string; name: (id: string) => string }) {
-  return <section className={styles.evaluation}><h3>{title}</h3>{!value ? <p className="muted small">평가 정보가 없습니다.</p> : value.exercises.map(e =>
-    <section className={styles.recordItem} key={e.sessionExerciseId}><div className={styles.headingRow}><h4>{name(e.sessionExerciseId)}</h4><span>{advice[e.advice]}</span></div>
-      {e.comparisonContext && <p className="muted small">기준 {e.comparisonContext.approvedWeightKg}kg · {e.comparisonContext.minReps}–{e.comparisonContext.maxReps}회</p>}
-      {e.evaluatedReps.length > 0 && <p>{e.evaluatedReps.map(r=>r+'회').join(' / ')}</p>}
-      {e.reasonCodes.length > 0 && <p className="muted small">{e.reasonCodes.map(r=>reason[r]??'평가 조건 미충족').join(' · ')}</p>}
-    </section>)}</section>
-}
-const clockTime = (value: string | null, zone: string) => value ? new Date(value).toLocaleTimeString('ko-KR', { timeZone: zone, hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '기록 없음'
 const recordName = (server: Session, id: string, definitions: StandardExercise[]) =>
   server.initialPlan.weightExercises.find(e=>e.sessionExerciseId===id)?.exerciseName
   ?? server.initialPlan.cardioActivities.find(e=>e.sessionActivityId===id)?.plan.name
   ?? server.snapshot.state.appliedPlan.cardioActivities.find(e=>e.sessionActivityId===id)?.plan.name
   ?? definitions.find(e=>e.id===server.snapshot.state.sessionExercises.find(e=>e.id===id)?.standardExerciseId)?.name ?? '추가된 운동'
-function RecordFacts({ record, server, manufacturers, showEquipment = true }: { record: PerformedSet | CardioResult; server: Session; manufacturers: Manufacturer[]; showEquipment?: boolean }) {
-  return <div className={styles.recordFacts}>
-    {'ordinal' in record ? <><strong>{setPerformance(record)}</strong>
-      {record.loadType==='BODYWEIGHT' && <small>{bodyweightLoadLabel(record)}</small>}
-      {showEquipment && <small>{equipmentLabel(record,manufacturers)}</small>}
-      <small><time dateTime={record.completedAt}>{clockTime(record.completedAt,server.startedTimeZone)}</time></small></>
-      : <><strong><CardioValue modified={record.result?.corrected}>{record.status==='SKIPPED'?'미수행':formatDuration(record.result.activeMs)}</CardioValue></strong>
-        {record.result && <small>{distanceLabel(record.result)} · 심박수 {record.result.averageBpm??'미입력'}</small>}
-        <small><time dateTime={record.occurredAt}>{clockTime(record.occurredAt,server.startedTimeZone)}</time></small></>}
-  </div>
-}
 export function WorkoutHistory({ api, scope, onOpen, refreshKey, onInvalid }: { api: WorkoutApi; scope: Scope; onOpen: (id: string) => void; refreshKey: string; onInvalid?: (error: unknown) => void }) {
   const [page, setPage] = useState<ClosedPage | null>(null), [busy, setBusy] = useState(true), [issue, setIssue] = useState<string | null>(null)
   const flight = useRef<AbortController | null>(null)
@@ -141,7 +97,7 @@ export function ClosedWorkout({ api, scope, recordId, session, cache, authorized
       }, persistence?.acquire, error => {
         cache.delete(recordId)
         latest.current.onInvalid?.(error)
-      }, cache.get(recordId))
+      }, cache.get(recordId), false)
     const update = () => {
       const state = c.getSnapshot()
       if (!state.busy) setLastIssue(state.issue)
@@ -149,7 +105,7 @@ export function ClosedWorkout({ api, scope, recordId, session, cache, authorized
     }
     const unsubscribe = c.subscribe(() => {
       const state = c.getSnapshot()
-      if (!state.busy && !state.issue && state.server && state.assessment && state.changes) {
+      if (!state.busy && !state.issue && state.server && state.changes) {
         const { server, assessment, changes } = state
         cache.delete(recordId)
         cache.set(recordId, { server, assessment, changes })
@@ -161,7 +117,7 @@ export function ClosedWorkout({ api, scope, recordId, session, cache, authorized
     let cancelled = false
     queueMicrotask(() => { if (latest.current.accountReady && !cancelled) { update(); void c.open(latest.current.session ?? undefined) } })
     return () => { cancelled = true; unsubscribe(); c.stop(); void store?.close() }
-  }, [api, accountReady, cache, scope, recordId, retry, persistence])
+  }, [api, accountReady, cache, scope, recordId, retry, persistence, summary])
   return <>
     {!showRecord && <>
       <RecordSubpageHeader title={summary ? '운동 기록 요약' : '운동 기록 상세'} onBack={onBack} backLabel={backLabel} />
@@ -172,84 +128,153 @@ export function ClosedWorkout({ api, scope, recordId, session, cache, authorized
           : <LoadingSkeleton layout="detail" label="운동 기록을 확인하는 중입니다." />}
     </>}
     {view?.state.server && <div hidden={!showRecord}>
-      <ClosedWorkoutView {...view} state={accountReady ? view.state : { ...view.state, writable: false }} accountReady={accountReady} manufacturers={manufacturers} definitions={definitions} onBack={onBack} backLabel={backLabel} summary={summary} localCombinationChanged={localCombinationChanged} reviewContent={<SavedWeightReview api={api} session={view.state.server} readOnly={!summary} disabled={!accountReady||view.state.busy||!view.state.writable||!!view.state.pending&&view.state.pending.status==='PENDING'} authorized={authorized} onChanged={view.controller.refresh} onRoutineApproved={onRoutineApproved} onReadSettled={setReviewVersion}/>} />
+      <ClosedWorkoutView {...view} state={accountReady ? view.state : { ...view.state, writable: false }} accountReady={accountReady} manufacturers={manufacturers} definitions={definitions} onBack={onBack} backLabel={backLabel} summary={summary} localCombinationChanged={localCombinationChanged} renderReview={correcting => <SavedWeightReview api={api} session={view.state.server!} readOnly={!summary} disabled={correcting||!accountReady||view.state.busy||!view.state.writable||!!view.state.pending&&view.state.pending.status==='PENDING'} authorized={authorized} onChanged={view.controller.refresh} onRoutineApproved={onRoutineApproved} onReadSettled={setReviewVersion}/>} />
     </div>}
   </>
 }
-type EditTarget = { kind: 'SET'; record: PerformedSet } | { kind: 'CARDIO'; record: Extract<CardioResult, { status: 'COMPLETED' }> } | { kind: 'SKIPPED'; record: Extract<CardioResult, { status: 'SKIPPED' }> }
-export function ClosedWorkoutView({ state, controller, accountReady = true, manufacturers = [], definitions = [], onBack = () => {}, backLabel, summary = false, reviewContent, takeInitialScroll, localCombinationChanged }: { reviewContent?:ReactNode; localCombinationChanged?: boolean; summary?: boolean; takeInitialScroll?: () => boolean; state: ClosedState; controller: ClosedWorkoutController; accountReady?: boolean; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string }) {
-  const [mode, setMode] = useState<'correction' | 'history' | null>(null)
-  const [dialog, setDialog] = useState<'delete' | EditTarget | null>(null)
+export function ClosedWorkoutView({ state, controller, accountReady = true, manufacturers = [], definitions = [], onBack = () => {}, backLabel, summary = false, reviewContent, renderReview, localCombinationChanged, takeInitialScroll }: { localCombinationChanged?: boolean; reviewContent?:ReactNode; renderReview?: (correcting: boolean) => ReactNode; summary?: boolean; takeInitialScroll?: () => boolean; state: ClosedState; controller: ClosedWorkoutController; accountReady?: boolean; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string }) {
+  const [baseline, setBaseline] = useState<Session | null>(null)
+  const [drafts, setDrafts] = useState(new Map<string, CorrectionDraft>())
+  const [deleted, setDeleted] = useState(new Set<string>())
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const [dialog, setDialog] = useState(false)
   const [deleteCloseGuard] = useState(createRepeatPointerGuard)
   const [confirm, confirmation] = useConfirmation()
-  const server = state.server, disabled = state.busy || !state.writable || !!server?.deletedAt || state.pending?.status === 'PENDING'
+  const editorId = useId()
+  const saving = useRef(false)
+  const [request, setRequest] = useState<string | null>(null)
+  const server = state.server
+  const correcting = baseline !== null
   const pending = state.pending?.status === 'PENDING'
+  const disabled = state.busy || !state.writable || !!server?.deletedAt || !!state.changesIssue || pending
+  const batch = baseline && batchCorrection(baseline, drafts, deleted)
+  const stale = !!baseline && baseline.version !== server?.version
+  const dirty = !!(batch?.changed || batch?.errors.size)
+  const confirmed = correcting && state.pending?.status === 'CONFIRMED' && request === state.pending.requestJson
+  const closeMode = () => {
+    setBaseline(null)
+    setDrafts(new Map())
+    setDeleted(new Set())
+    setOpenId(null)
+    setRequest(null)
+    setSaveFailed(false)
+  }
+  if (confirmed && !state.busy) closeMode()
+  const canDiscard = (duringTraversal = false) => !saving.current && !state.busy && (!dirty || confirm({
+    title: '저장하지 않은 변경사항이 있습니다.', description: <p>변경사항을 저장하지 않고 정정 모드를 종료할까요?</p>,
+    confirmLabel: '변경사항 폐기', cancelLabel: '계속 편집', duringTraversal,
+  }))
+  useNavigationGuard(() => !correcting || !accountReady || canDiscard(true))
+  useEffect(() => {
+    if (!dirty || !accountReady) return
+    const preventUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', preventUnload)
+    return () => window.removeEventListener('beforeunload', preventUnload)
+  }, [dirty, accountReady])
   const notice = !dialog && server && (state.issue || (!pending && state.notice))
   const feedback = useReadErrorToast(notice || null, state.issue ? pending ? 'warning' : 'error' : state.noticeTone ?? 'info')
   const toast = <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   if (!server) return <ContentError title="운동 기록을 불러오지 못했어요." action={<RefreshButton loading={state.busy} failure={state.issue} onRefresh={() => void controller.refresh()} />} />
   const name = (id: string) => recordName(server,id,definitions)
+  const records = new Map([...(baseline ?? server).snapshot.state.performedSets, ...(baseline ?? server).snapshot.state.cardioResults].map(record => [record.id, record]))
+  const history = recordChangeGroups(state.changes?.events ?? [])
+  const pendingActions = pending && !dialog && <Card className={detailStyles.recordPending}><StatusNotice>변경 결과를 아직 확인하지 못했어요.</StatusNotice>
+    <Button disabled={!state.writable || !!server.deletedAt} pending={state.busy} onClick={() => void controller.retry()}>저장 결과 확인</Button>
+    <Button variant="quiet" disabled={!state.writable || !state.changes} pending={state.busy} onClick={() => void confirm({
+      title: '현재 기록을 확인했나요?', description: <p>현재 기록과 변경 이력을 검토 완료로 표시해요.<br />추가 변경은 다시 선택해 주세요.</p>,
+      confirmLabel: '검토 완료', onConfirm: () => controller.reviewed(),
+    })}>현재 기록 확인 완료</Button>
+  </Card>
   const status = <>
-    {server.status==='AUTO_CLOSED' && <StatusNotice>마지막 서버 저장 기록으로 운동이 자동 종료되었습니다.</StatusNotice>}
+    {server.status==='AUTO_CLOSED' && <StatusNotice>연결 종료로 기록이 자동 마감되었습니다. 실제 종료 시각은 기록되지 않았습니다.</StatusNotice>}
     {server.deletedAt && <StatusNotice>삭제된 운동입니다. 기록을 변경할 수 없습니다.</StatusNotice>}
     {!state.writable && <StatusNotice>읽기 전용</StatusNotice>}
     {!state.writable && !server.deletedAt && accountReady &&
       <RefreshButton loading={state.busy} onRefresh={() => void controller.refresh()} />}
-    {pending && !dialog && <Card className={detailStyles.recordPending}><StatusNotice>변경 결과를 아직 확인하지 못했어요.</StatusNotice>
-      <Button disabled={!state.writable || !!server.deletedAt} pending={state.busy} onClick={() => void controller.retry()}>저장 결과 확인</Button>
-      <Button variant="quiet" disabled={!state.writable} pending={state.busy} onClick={() => void confirm({
-        title: '현재 기록을 확인했나요?', description: <p>현재 기록과 변경 이력을 검토 완료로 표시해요.<br />추가 변경은 다시 선택해 주세요.</p>,
-        confirmLabel: '검토 완료', onConfirm: () => controller.reviewed(),
-      })}>현재 기록 확인 완료</Button></Card>}
+    {pendingActions}
   </>
   const menu = <ActionMenu label="운동 기록 메뉴" className={styles.recordMenu} icon={iconGlyphs.moreVertical} actions={[
-    { label: '기록 정정', disabled, run: () => setMode('correction') },
-    { label: '평가 변경 이력', run: () => setMode('history') },
-    { label: '기록 전체 삭제', danger: true, disabled, run: event => { deleteCloseGuard.arm(event); setDialog('delete') } },
+    { label: '기록 정정', disabled: disabled || correcting, run: () => setBaseline(server) },
+    ...(!summary ? [{ label: '기록 전체 삭제', danger: true, disabled: disabled || correcting, run: (event: Parameters<typeof deleteCloseGuard.arm>[0]) => { deleteCloseGuard.arm(event); setDialog(true) } }] : []),
   ]} />
   const dialogs = <>
     {confirmation}
-    {dialog==='delete' && <DeleteDialog server={server} controller={controller} busy={state.busy} issue={state.issue} resultPending={state.pending?.status === 'PENDING'} closePointerGuard={deleteCloseGuard} onClose={()=>setDialog(null)}/>}
-    {dialog && typeof dialog==='object' && <CorrectionDialog target={dialog} server={server} controller={controller} busy={state.busy} manufacturers={manufacturers} definitions={definitions} onClose={()=>setDialog(null)}/>}
+    {dialog && <DeleteDialog server={server} controller={controller} busy={state.busy} issue={state.issue} resultPending={state.pending?.status === 'PENDING'} closePointerGuard={deleteCloseGuard} onClose={()=>setDialog(false)}/>}
   </>
-  if(!summary && mode) return <section className={styles.summary + ' closed-workout'}>
-    <Button variant="quiet" onClick={()=>setMode(null)}>{iconGlyphs.previous} 운동 기록 상세</Button>
-    <Card hero><p>{server.workoutDate} · {new Date(server.workoutDate+'T12:00:00Z').toLocaleDateString('ko-KR',{weekday:'long',timeZone:'UTC'})}</p>
-      <h1>{server.deletedAt?'삭제된 운동':server.status==='FINISHED'?'운동 완료':'운동 자동 마감'}</h1><p>{server.initialPlan.routineName}</p>
-      <dl className={styles.recordTimes}><div><dt>운동 시작</dt><dd>{clockTime(server.startedAt,server.startedTimeZone)}</dd></div><div><dt>운동 종료</dt><dd>{clockTime(server.endedAt,server.startedTimeZone)}</dd></div></dl>
-      <RefreshButton loading={state.busy} onRefresh={()=>void controller.refresh()} />
-    </Card>
+  const submit = async () => {
+    if (!batch?.changed || batch.errors.size || disabled || stale || saving.current) return
+    saving.current = true
+    setRequest(JSON.stringify(batch.body))
+    try {
+      if (await controller.edit(batch.body)) closeMode()
+      else setSaveFailed(true)
+    } finally { saving.current = false }
+  }
+  const markDeleted = (id: string, remove: boolean) => {
+    setDeleted(current => {
+      const next = new Set(current)
+      if (remove) next.add(id)
+      else next.delete(id)
+      return next
+    })
+    setSaveFailed(false)
+  }
+  const controls = (id: string, label: string) => {
+    const record = records.get(id)
+    if (!baseline || !record) return {}
+    const open = openId === id
+    const markedForDeletion = deleted.has(id)
+    const skipped = 'status' in record && record.status === 'SKIPPED'
+    const draft = open ? drafts.get(id) ?? newCorrection(baseline, record) : null
+    const changed = markedForDeletion || !!batch?.errors.has(id)
+      || !!batch?.body.setCorrections.some(value => value.id === id)
+      || !!batch?.body.cardioCorrections.some(value => value.id === id)
+    const triggerId = editorId + '-trigger-' + id
+    return {
+      trigger: markedForDeletion ? <Button id={triggerId} shape="control" variant="quiet" className={detailStyles.editRecord} disabled={disabled || stale}
+        aria-label={label + ' 삭제 취소'} onClick={() => markDeleted(id,false)}><FeedbackIcon name="undo" size={17}/></Button>
+        : <Button id={triggerId} shape="control" variant="quiet" className={detailStyles.editRecord} disabled={disabled || stale}
+        aria-label={label + (skipped ? ' 삭제' : ' 정정')} aria-expanded={open} aria-controls={open ? editorId : undefined}
+        onClick={() => setOpenId(open ? null : id)}><FeedbackIcon name={open ? 'chevron' : skipped ? 'destructive' : 'edit'} size={17}/></Button>,
+      editor: draft && <div id={editorId} key={id}>
+        <RecordCorrection draft={draft} disabled={disabled || stale} deleted={markedForDeletion} changed={changed} issue={batch?.errors.get(id)}
+          onClose={() => {
+            setOpenId(null)
+            document.getElementById(triggerId)?.focus({ preventScroll: true })
+          }}
+          onChange={values => {
+            setDrafts(current => new Map(current).set(id, { ...(current.get(id) ?? draft), ...values }))
+            setSaveFailed(false)
+          }} onDelete={() => markDeleted(id,true)}/>
+      </div>,
+    }
+  }
+  const data = summaryData(batch?.display ?? server, summary ? state.assessment : null, definitions,
+    localCombinationChanged)
+  const preview = batch ? summaryData(batch.preview, null, definitions) : null
+  const footer = correcting && <div className={detailStyles.batchActions}>
+    {stale && !pending && <StatusNotice error>서버 기록이 변경됐어요. 초안을 확인한 뒤 정정 모드를 종료하고 최신 기록에서 다시 열어 주세요.</StatusNotice>}
+    {batch?.errors.size ? <StatusNotice error>입력값을 확인해 주세요.</StatusNotice> : null}
+    {saveFailed && !pending && !stale && <StatusNotice error>{state.issue ?? '변경을 저장하지 못했어요.'}</StatusNotice>}
+    <Button variant="primary" className={detailStyles.saveBatch} disabled={disabled || stale || !batch?.changed || !!batch.errors.size}
+      pending={state.busy} onClick={() => void submit()}>변경사항 저장</Button>
+    <Button variant="secondary" disabled={state.busy} onClick={async () => {
+      if (await canDiscard()) closeMode()
+    }}>정정 모드 종료</Button>
+  </div>
+  return <><WorkoutSummary reviewContent={renderReview ? renderReview(correcting) : reviewContent} {...data}
+    recordFacts={preview?.recordFacts ?? data.recordFacts} achievementReasons={preview?.achievementReasons ?? data.achievementReasons} manufacturers={manufacturers}
+    onBack={async () => { if (!correcting || await canDiscard()) { closeMode(); onBack() } }} backLabel={backLabel}
+    detail={!summary} takeInitialScroll={takeInitialScroll} recordMenu={menu} recordFooter={footer}
+    recordChanges={{ exists: history.length > 0, preview: dirty, deleted, corrected: correctedRecordFields(baseline ?? server, state.changes?.events ?? [], batch?.display ?? server), controls }}>
+    {(!summary || correcting) && <RecordChangeHistory groups={history} timeZone={server.startedTimeZone} name={name}/>}
+    {state.changesIssue && <ContentError title="기록 변경 이력을 불러오지 못했어요."
+      action={<RefreshButton loading={state.busy} failure={state.changesIssue} onRefresh={() => void controller.refresh()}/>}/>}
     {status}
-    {mode==='correction' && !server.deletedAt && <Card className={styles.completedRecords}><h2>완료 수행</h2>
-      {[...new Set(server.snapshot.state.performedSets.map(s=>s.sessionExerciseId))].map(id=>{
-        const sets=server.snapshot.state.performedSets.filter(s=>s.sessionExerciseId===id).sort((a,b)=>a.ordinal-b.ordinal)
-        const same=sets.every(s=>s.manufacturerId===sets[0].manufacturerId&&s.loadType===sets[0].loadType)
-        return <section className={styles.recordItem} key={id}><h3>{name(id)}</h3>
-          {same && <p className="muted small">{equipmentLabel(sets[0],manufacturers)}</p>}
-          {sets.map(set=><div className={styles.recordEditRow} key={set.id}><b>{String(set.ordinal).padStart(2,'0')}세트</b>
-            <RecordFacts record={set} server={server} manufacturers={manufacturers} showEquipment={!same}/>
-            <Button variant="quiet" aria-label={name(id)+' '+set.ordinal+'세트 정정'} disabled={disabled} onClick={()=>setDialog({kind:'SET',record:set})}>정정</Button>
-          </div>)}
-        </section>
-      })}
-      {server.snapshot.state.cardioResults.map(record=><section className={styles.recordItem} key={record.id}><h3>{name(record.sessionActivityId)}</h3>
-        <div className={styles.recordEditRow}><span>유산소</span><RecordFacts record={record} server={server} manufacturers={manufacturers}/>
-          <Button variant="quiet" disabled={disabled} onClick={()=>setDialog(record.status==='COMPLETED'?{kind:'CARDIO',record}:{kind:'SKIPPED',record})}>{record.status==='SKIPPED'?'삭제':'정정'}</Button></div>
-      </section>)}
-      {!server.snapshot.state.performedSets.length&&!server.snapshot.state.cardioResults.length&&<EmptyState embedded icon={<FeedbackIcon name="record" size={24} />} title="완료한 운동이 없어요" />}
-    </Card>}
-    {mode==='history' && <>
-      <Card className={styles.recordAnalysis}><h2>공식 기준 기록 평가</h2><Evaluation value={state.assessment?.completionAssessment??null} title="운동 종료 당시" name={name}/><Evaluation value={state.assessment?.currentAssessment.evaluation??null} title="현재 기록 기준" name={name}/></Card>
-      <Card className={styles.recordAnalysis}><h2>기록 변경 이력</h2>{state.changes?.events.map(e=><ChangeEntry key={e.id} event={e} manufacturers={manufacturers} name={name}/>)}{!state.changes?.events.length&&<EmptyState embedded icon={<FeedbackIcon name="record" size={24} />} title="변경 이력이 없어요" />}</Card>
-    </>}
-    {[...new Set(server.snapshot.approvalResults.filter(r=>r.status==='PENDING').map(r=>r.sessionExerciseId))].map(id=><ClosedApproval key={id} server={server} id={id} controller={controller} disabled={disabled}/>)}
-    {dialogs}
-    {toast}
-  </section>
-  return <><WorkoutSummary reviewContent={reviewContent} {...summaryData(server,state.assessment,definitions,localCombinationChanged)} manufacturers={manufacturers} onBack={onBack} backLabel={backLabel}
-    detail={!summary} takeInitialScroll={takeInitialScroll} recordMenu={!summary?menu:undefined} timing={!summary?{start:clockTime(server.startedAt,server.startedTimeZone),end:clockTime(server.endedAt,server.startedTimeZone)}:undefined}>
-    {status}
-  </WorkoutSummary>{!summary&&dialogs}{toast}</>
+    {!summary && [...new Set(server.snapshot.approvalResults.filter(r=>r.status==='PENDING').map(r=>r.sessionExerciseId))].map(id =>
+      <ClosedApproval key={id} server={server} id={id} controller={controller} disabled={disabled || correcting}/>)}
+  </WorkoutSummary>{accountReady&&dialogs}{accountReady&&toast}</>
 }
 function DeleteDialog({ server, controller, busy, issue, resultPending, onClose, closePointerGuard }: { server: Session; controller: ClosedWorkoutController; busy: boolean; issue: string | null; resultPending: boolean; onClose: () => void; closePointerGuard: RepeatPointerGuard }) {
   const [version] = useState(server.version)
@@ -283,94 +308,4 @@ function ClosedApproval({ server, id, controller, disabled }: { server: Session;
     <WeightWheelField label="지금 재승인할 중량" value={weight} disabled={disabled} onChange={setWeight} loadType={loadType} />
     <Button disabled={disabled} onClick={() => decide(false)}>종료 후 명시 재승인</Button>{confirmation}
   </Card>
-}
-function CorrectionDialog({ target, server, controller, busy, onClose, manufacturers, definitions }: { target: EditTarget; server: Session; controller: ClosedWorkoutController; busy: boolean; onClose: () => void; manufacturers: Manufacturer[]; definitions: StandardExercise[] }) {
-  const [initial] = useState(server), [weight, setWeight] = useState(target.kind === 'SET' ? target.record.weightKg : ''), [reps, setReps] = useState(target.kind === 'SET' ? String(target.record.reps) : '')
-  const [additionalWeight, setAdditionalWeight] = useState(target.kind === 'SET' ? target.record.bodyweightLoad?.additionalWeightKg ?? '' : ''), [additionalTouched, setAdditionalTouched] = useState(false)
-  const cardio = target.kind === 'CARDIO' ? target.record.result : null
-  const [seconds, setSeconds] = useState(cardio ? String(cardio.activeMs / 1000) : ''), [corrected, setCorrected] = useState(cardio?.corrected ?? false)
-  const [measurements, setMeasurements] = useState(() => cardio ? cardioMeasurementDraft(cardio) : { distance: '', speed: '' })
-  const [bpm, setBpm] = useState(cardio?.averageBpm == null ? '' : String(cardio.averageBpm)), [issue, setIssue] = useState('')
-  const editedActiveMs = cardio && (corrected ? Math.round(Number(seconds) * 1000) : cardio.timerMs)
-  const [action, setAction] = useState<'save' | 'remove' | null>(null)
-  const [prepared, setPrepared] = useState<{ body: RecordEdit; remove: boolean } | null>(null)
-  const saving = useRef(false), cancelConfirmation = useRef<HTMLButtonElement>(null)
-  const saveButton = useRef<HTMLButtonElement>(null), removeButton = useRef<HTMLButtonElement>(null), lastAction = useRef<'save' | 'remove' | null>(null)
-  useLayoutEffect(() => {
-    const focus = prepared ? cancelConfirmation.current : lastAction.current === 'save' ? saveButton.current : lastAction.current === 'remove' ? removeButton.current : null
-    focus?.focus({ preventScroll: true })
-  }, [prepared])
-  const kind = target.kind === 'CARDIO' ? initial.snapshot.state.appliedPlan.cardioActivities.find(p => p.sessionActivityId === target.record.sessionActivityId)?.plan.kind ?? initial.initialPlan.cardioActivities.find(p => p.sessionActivityId === target.record.sessionActivityId)?.plan.kind : undefined
-  const supportsDistance = kind !== undefined && supportsCardioMotion(kind)
-  const prepare = (remove: boolean) => {
-    try {
-      const body: RecordEdit = { dataGeneration: initial.dataGeneration, expectedVersion: initial.version, setCorrections: [], cardioCorrections: [], deletedPerformedSetIds: [], deletedCardioResultIds: [] }
-      if (remove) (target.kind === 'SET' ? body.deletedPerformedSetIds : body.deletedCardioResultIds).push(target.record.id)
-      else if (target.kind === 'SET') body.setCorrections.push({ id: target.record.id, weightKg: decimalDraft(weight), reps: countDraft(reps),
-        ...(target.record.loadType === 'BODYWEIGHT' && additionalTouched ? { bodyweightLoad: additionalLoadInput(additionalWeight) } : {}) })
-      else if (target.kind === 'CARDIO') {
-        if (!/^\d{1,5}(\.\d{1,3})?$/.test(seconds)) throw Error('활동 시간을 소수 세 자리 이내의 초로 입력해 주세요.')
-        const [whole, fraction = ''] = seconds.split('.'), activeMs = corrected ? Number(BigInt(whole) * 1000n + BigInt(fraction.padEnd(3, '0'))) : target.record.result.timerMs
-        if (activeMs < 1 || activeMs > 86400000) throw Error('활동 시간은 0.001초~24시간이어야 합니다.')
-        const averageBpm = actualAverageBpm(bpm)
-        const measured = actualCardioMeasurement(measurements, activeMs)
-        body.cardioCorrections.push({ id: target.record.id, activeMs,
-          corrected: activeMs === target.record.result.activeMs ? target.record.result.corrected : corrected, distanceKm: measured.distanceKm, averageBpm,
-          ...(cardio?.measurement !== undefined || measurements.speedSource !== undefined || measurements.distanceSource === 'manual' ? { measurement: measured.measurement } : {}) })
-      }
-      setIssue('')
-      lastAction.current = remove ? 'remove' : 'save'
-      setPrepared({ body, remove })
-    } catch (error) { setIssue(error instanceof Error ? error.message : '입력을 확인해 주세요.') }
-  }
-  async function submit() {
-    if (busy || saving.current || !prepared) return
-    saving.current = true
-    setAction(prepared.remove ? 'remove' : 'save')
-    try {
-      if (await controller.edit(prepared.body)) onClose()
-      else {
-        setPrepared(null)
-        setIssue('저장 결과를 확인해 주세요. 입력은 유지했습니다. 이 창을 닫고 최신 기록과 변경 이력을 확인할 수 있습니다.')
-      }
-    } finally { saving.current = false; setAction(null) }
-  }
-  const id = target.kind==='SET'?target.record.sessionExerciseId:target.record.sessionActivityId
-  return <Dialog title="기록 정정" dismissBlocked={busy || !!action} onClose={onClose}><div className={styles.recordForm}>
-    <Card className={styles.recordOriginal}><h3>{recordName(initial,id,definitions)}{target.kind==='SET'&&' · '+String(target.record.ordinal).padStart(2,'0')+'세트'}</h3>
-      <RecordFacts record={target.record} server={initial} manufacturers={manufacturers}/></Card>
-    <fieldset disabled={busy || !!prepared} className="online-fieldset stack">
-    {target.kind === 'SET' ? <>
-      <WeightWheelField label="실제 중량" value={weight} loadType={target.record.loadType}
-        valueState={weight === target.record.weightKg ? 'confirmed' : 'modified'} onChange={next => { setWeight(next); setIssue('') }} />
-      <RecordedRepsField value={reps} modified={reps !== String(target.record.reps)} onChange={next => { setReps(next); setIssue('') }} />
-      {target.record.loadType === 'BODYWEIGHT' && <>
-        <WeightWheelField label="추가 중량" value={additionalWeight} loadType="BODYWEIGHT" optional valueState={additionalTouched ? 'modified' : undefined} onChange={next => {
-          setAdditionalWeight(next); setAdditionalTouched(next !== (target.record.bodyweightLoad?.additionalWeightKg ?? '')); setIssue('')
-        }} />
-        <p className="muted small">총중량에는 명시적 추가 중량만 사용합니다. 비우면 추가 중량을 제거합니다. 체중과 기존 중량을 자동 합산하지 않습니다.</p>
-      </>}
-    </>
-      : target.kind === 'CARDIO' ? <>
-        <p>원본 타이머 {formatDuration(target.record.result.timerMs)}</p>
-        <label><input type="checkbox" checked={corrected} onChange={e => { setCorrected(e.target.checked); setIssue('') }} />활동 시간 정정</label>
-        <CardioActualFields draft={measurements} bpm={bpm} activeMs={corrected ? Math.round(Number(seconds) * 1000) : target.record.result.timerMs}
-          motion={supportsDistance} incline={kind === 'TREADMILL'} original={target.record.result} disabled={busy || !!prepared}
-          time={<CardioTimeField key={String(corrected)} label="실제 활동 시간" seconds={seconds} fractionalSeconds
-            displayMs={editedActiveMs ?? target.record.result.activeMs} modified={editedActiveMs !== target.record.result.activeMs}
-            disabled={!corrected || busy || !!prepared} onChange={value => { setSeconds(value); setIssue('') }} />}
-          onChange={patch => { setMeasurements(value => ({ ...value, ...patch })); setIssue('') }}
-          onBpm={value => { setBpm(value); setIssue('') }} />
-      </> : <p>명시 건너뜀 기록입니다. 측정 수치를 만들거나 완료 기록으로 바꾸지 않습니다.</p>}
-    </fieldset>
-    {issue && <StatusNotice error>{issue}</StatusNotice>}
-    {prepared ? <>
-      <p>{prepared.remove ? '이 수행을 삭제하면 기록과 통계에서 제외됩니다.' : '입력한 실제 수행값으로 변경합니다. 운동 계획과 수행 시각은 유지됩니다.'}</p>
-      <div className={styles.actions} data-dialog-actions><Button variant="neutral" ref={cancelConfirmation} disabled={busy || !!action} onClick={() => setPrepared(null)}>계속 편집</Button>
-        <Button variant={prepared.remove ? 'danger' : 'primary'} loading={!!action} disabled={busy && !action} onClick={() => void submit()}>{prepared.remove ? '삭제 확인' : '변경 확인'}</Button></div>
-    </> : <>
-      <div className={styles.actions} data-dialog-actions><Button variant="neutral" pending={busy} onClick={onClose}>취소</Button>{target.kind !== 'SKIPPED' && <Button ref={saveButton} variant="primary" pending={busy} onClick={() => prepare(false)}>변경 저장</Button>}</div>
-      <Button ref={removeButton} variant="danger" pending={busy} onClick={() => prepare(true)}>이 수행 삭제</Button>
-    </>}
-  </div></Dialog>
 }

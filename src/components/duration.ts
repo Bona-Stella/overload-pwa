@@ -31,3 +31,10 @@ export function compactDuration(milliseconds: number | string) {
   const remainder = String(seconds % 60n).padStart(2, '0')
   return (hours ? hours + ':' : '') + minutes + ':' + remainder
 }
+
+export function exactActivityTime(value: number) {
+  const ms = value % 1000
+  const time = [Math.floor(value / 3600000), Math.floor(value / 60000) % 60, Math.floor(value / 1000) % 60]
+    .map(part => String(part).padStart(2, '0')).join(':')
+  return ms ? time + '.' + String(ms).padStart(3, '0').replace(/0+$/, '') : time
+}

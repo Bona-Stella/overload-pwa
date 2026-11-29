@@ -36,7 +36,7 @@ export function summaryData(server: Session, assessment: AssessmentView | null, 
     return { id, loadType: target?.loadType ?? planned?.loadType ?? null, name: planned?.exerciseName ?? definitions.find(e => e.id === registry?.standardExerciseId)?.name ?? '세션에서 추가한 운동',
       referenceKg: planned?.approvedWeightKg ?? null, planned: target?.setCount, goal: target ? `${target.minReps}–${target.maxReps}회 × ${target.setCount}세트` : undefined,
       results: actual.sort((a, b) => a.ordinal - b.ordinal)
-        .map(s => ({ id: s.ordinal, result: resultView(s), volume: setVolume(s) })),
+        .map(s => ({ id: s.ordinal, recordId: s.id, result: resultView(s), volume: setVolume(s) })),
       review: guidance }
   })
   const cardioIds = [...new Set([...initial.cardioActivities.map(e=>e.sessionActivityId), ...snapshot.appliedPlan.cardioActivities.map(e => e.sessionActivityId), ...snapshot.cardioResults.map(e => e.sessionActivityId)])]
@@ -44,7 +44,7 @@ export function summaryData(server: Session, assessment: AssessmentView | null, 
     const original = initial.cardioActivities.find(e => e.sessionActivityId === id)
     const plan = snapshot.appliedPlan.cardioActivities.find(e => e.sessionActivityId === id)?.plan ?? original?.plan
     const record = snapshot.cardioResults.find(e => e.sessionActivityId === id)
-    return [{ id, plan, added: !original, phase: record?.status === 'COMPLETED' ? 'completed' : record?.status === 'SKIPPED' ? 'skipped' : 'ready',
+    return [{ id, plan, recordId: record?.id, added: !original, phase: record?.status === 'COMPLETED' ? 'completed' : record?.status === 'SKIPPED' ? 'skipped' : 'ready',
       draft: { distance: '', speed: '', bpm: '', correctedSeconds: null }, result: record?.result ?? undefined }]
   })
   return { recordFacts:recordSummary(server),achievementReasons:achievementReasons(server),recordRange:recordRange(server.startedAt,server.endedAt,server.startedTimeZone,server.workoutDate), historicalWeights: historicalReviews(server), reviewExcluded: localCombinationChanged || changedOriginalCombination(initial, snapshot), reviewState: review ? 'ready' as const : 'unavailable' as const, reviewIssue, routine: initial.routineName, recordTime:formatRecordTime(server.startedAt,server.startedTimeZone,server.workoutDate), date: server.workoutDate, deload: false,

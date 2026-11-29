@@ -73,7 +73,7 @@ export function WeightReview({ weights, preview = false, readOnly = false, onApp
         {approvalLabel}
       </Button>}
     </div>
-    {readOnly&&<p className="muted small">운동 종료 당시 저장된 판정 · 현재 승인 중량과 정정 후 평가는 별개입니다.</p>}
+    {readOnly&&<p className="muted small">운동 종료 당시 저장된 평가와 승인 기록입니다.</p>}
     {!readOnly&&!preview&&!onApprove && <p className="muted small" role="status">선택·무게 수정은 승인 초안입니다. 현재는 검토만 가능하며 공식 승인 중량은 저장되지 않습니다.</p>}{!readOnly&&preview&&!onApprove&&<p className="muted small">합성 승인 시연 · 서버에는 저장하지 않습니다. 실제 계정 승인과 별개입니다.</p>}
     {pendingReviews.map(weight => {
       const review = weight.review!

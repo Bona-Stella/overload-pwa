@@ -60,7 +60,7 @@ export default function Front18Review() {
         <div className={styles.controls}>{Object.entries(pages).map(([key, label]) =>
           <Button key={key} onClick={() => open(key as PageExample)}>{label}</Button>)}</div>
       </section>
-      <section className={styles.section}><h2>기록 정정·삭제·복구</h2>
+      <section className={styles.section}><h2>기록 정정·삭제</h2>
         <p>기록 화면의 ⋮ 메뉴에서 작업을 선택해 주세요.</p>
         <div className={styles.controls}>{Object.entries(records).map(([key, label]) =>
           <Button key={key} onClick={() => open(key as RecordExample)}>{label}</Button>)}</div>
