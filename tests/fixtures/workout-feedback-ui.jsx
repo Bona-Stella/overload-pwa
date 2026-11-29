@@ -72,22 +72,12 @@ recordServer.initialPlan.cardioActivities=[{sourcePlacementId:crypto.randomUUID(
 recordServer.snapshot.state.appliedPlan.cardioActivities=[{sessionActivityId:cardioId,plan:cardioPlan}]
 recordServer.snapshot.state.cardioResults=[{id:crypto.randomUUID(),sessionActivityId:cardioId,status:'COMPLETED',occurredAt:recordServer.endedAt,startedAt:recordServer.startedAt,result:{activeMs:1230125,timerMs:1200000,corrected:true,distanceKm:'2.05',averageBpm:120,measurement:{actualSpeedKmh:null,distanceSource:'MANUAL'}}}]
 window.feedback.corrections=[]
-window.feedback.recoveries=[]
 window.feedback.trySummaryBack=()=>{
  changeScreenPath(location.pathname+'?approval-draft-check')
  navigateBack(()=>{})
 }
-const recordController={edit:async body=>{window.feedback.corrections.push(body);return true},
- recover:async (_copy,selected,version)=>{
-  window.feedback.recoveries.push({selected,version})
-  return new Promise(resolve=>{window.feedback.releaseRecovery=resolve})
- }}
-const recordState={server:recordServer,assessment:{userId:recordServer.userId,dataGeneration:recordServer.dataGeneration,sessionId:recordServer.id,version:'0',completionAssessment:null,currentAssessment:{state:'EVALUATED',evaluation:null},weightReview:{schemaVersion:1,ruleVersion:'workout-weight-review-v1',sessionVersion:'0',assessedAt:recordServer.closedAt,exercises:reviewExercises}},changes:{events:[]},copies:[],pending:null,busy:false,writable:true,issue:null,notice:''}
-const recoveryState=structuredClone(recordState)
-const missing=recoveryState.server.snapshot.state.performedSets.pop()
-window.feedback.missingRecord=missing.id
-recoveryState.copies=[{startedAt:recordServer.startedAt,writerEpoch:recordServer.writerEpoch,editorDeviceId:recordServer.editorDeviceId,
- snapshot:{performedSets:[missing],cardioResults:[]},cancelled:{sets:[],cardio:[]}}]
+const recordController={edit:async body=>{window.feedback.corrections.push(body);return true},}
+const recordState={server:recordServer,assessment:{userId:recordServer.userId,dataGeneration:recordServer.dataGeneration,sessionId:recordServer.id,version:'0',completionAssessment:null,currentAssessment:{state:'EVALUATED',evaluation:null},weightReview:{schemaVersion:1,ruleVersion:'workout-weight-review-v1',sessionVersion:'0',assessedAt:recordServer.closedAt,exercises:reviewExercises}},changes:{events:[]},pending:null,busy:false,writable:true,issue:null,notice:''}
 await c.open(session(),bootstrap.settings)
 const frozenRecordState=structuredClone(recordState),frozenServer=frozenRecordState.server,first=frozenServer.initialPlan.weightExercises[0]
 frozenServer.initialPlan.weightExercises=[first]
@@ -97,7 +87,7 @@ const pendingApprovalState=structuredClone(recordState)
 pendingApprovalState.server.snapshot.approvalResults=[{
  id:crypto.randomUUID(),sessionExerciseId:first.sessionExerciseId,status:'PENDING',reason:'ROUTINE_CHANGED',
 }]
-const recordViewStates={frozen:frozenRecordState,recovery:recoveryState,'pending-approval':pendingApprovalState}
+const recordViewStates={frozen:frozenRecordState,'pending-approval':pendingApprovalState}
 const frozenSets=structuredClone(frozenServer.snapshot.state.performedSets)
 frozenServer.completionAssessment={schemaVersion:2,ruleVersion:'task009-completion-v1',sessionVersion:'0',assessedAt:frozenServer.closedAt,overallWeightPlanComplete:true,exercises:[{sessionExerciseId:first.sessionExerciseId,eligible:true,reasonCodes:[],comparisonContext:{routineId:frozenServer.initialPlan.routineId,sourcePlacementId:first.sourcePlacementId,standardExerciseId:first.standardExerciseId,approvedWeightKg:first.approvedWeightKg,plannedSetCount:3,minReps:first.minReps,maxReps:first.maxReps,unit:'KG'},evaluatedPerformedSetIds:frozenSets.map(s=>s.id),evaluatedReps:frozenSets.map(s=>s.reps),repsSum:'37',benchmarkEvidence:null,advice:'INCREASE',adviceReason:'ALL_AT_OR_ABOVE_MAX_REPS'}]}
 frozenServer.snapshot.state.performedSets[0].reps=5

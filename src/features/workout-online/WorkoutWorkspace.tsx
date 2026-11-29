@@ -18,8 +18,9 @@ import { PublicCatalog } from './PublicCatalog.tsx'
 import { WorkoutApi } from './api.ts'
 import { WorkoutOnlineController } from './controller.ts'
 import type { OnlineState } from './controller.ts'
-import type { CardioActivity, Manufacturer, Routine, Scope, Session, StandardExercise } from './types.ts'
-import { equipmentLabel } from './equipment.ts'
+import type { CardioActivity, Routine, Scope, Session, StandardExercise } from './types.ts'
+import { WorkoutHandoff } from './WorkoutHandoff.tsx'
+import { HandoffRoutine } from './HandoffRoutine.tsx'
 import { RoutineCards } from './RoutineCards.tsx'
 import { RoutineDetail } from './RoutineDetail.tsx'
 import detailStyles from './RoutineDetail.module.css'
@@ -39,7 +40,7 @@ import type { LocalWorkout } from '../workout-local/types.ts'
 import { StatisticsApi } from '../statistics/api.ts'
 import { StatisticsPanel } from '../statistics/StatisticsPanel.tsx'
 import type { AppTab } from '../../app/types.ts'
-import { Metadata, StatusNotice } from '../../components/ui.tsx'
+import { StatusNotice } from '../../components/ui.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
@@ -62,31 +63,6 @@ import { useRoutineEditorRoutes } from './useRoutineEditorRoutes.ts'
 export const workoutNavigationFailure = '입력 초안을 저장하지 못해 화면 이동을 보류했습니다. 운동 원본과 입력을 유지합니다.'
 export const workoutPermissionFailure = '오프라인 재실행 허용을 저장하지 못했습니다. 운동 원본은 유지됩니다. 저장소 설정을 확인해 주세요.'
 
-export function SessionView({ session, deviceId, saved, busy, onRefresh, onTakeover, issue, manufacturers = [] }: { manufacturers?: Manufacturer[]; session: Session; deviceId: string | null; saved: boolean; busy: boolean; onRefresh: () => void; onTakeover?: () => Promise<void>; issue?: string | null }) {
-  const [confirm, confirmation] = useConfirmation()
-  const otherEditor = session.editorDeviceId !== deviceId
-  const label = session.status === 'ACTIVE' ? '진행 중' : session.status === 'FINISHED' ? '명시 종료' : '서버 자동 종료'
-  return <section className="card stack" aria-labelledby="online-session-title"><div className="section-heading"><h2 id="online-session-title">{session.initialPlan.routineName}</h2><span className="online-session-badge">{label}</span></div>
-    <p>{session.workoutDate} · <time dateTime={session.startedAt}>{session.startedAt}</time></p>
-    {session.status === 'ACTIVE' && otherEditor && <StatusNotice>다른 기기에서 편집 중입니다. 이 화면은 읽기 전용입니다.</StatusNotice>}
-    {session.status === 'ACTIVE' && otherEditor && onTakeover && <button className="outline full action-pill" disabled={busy || !deviceId || !saved} onClick={() => void confirm({
-      title: '이 기기에서 편집할까요?', description: <p>서버에 저장된 기록으로 시작해요.<br />다른 기기의 미전송 기록은 자동으로 합쳐지지 않아요.</p>,
-      confirmLabel: '편집 가져오기', onConfirm: onTakeover,
-    })}>이 기기로 편집 가져오기</button>}
-    {session.status === 'AUTO_CLOSED' && <p className="notice">서버가 마지막 저장 상태로 자동 종료했습니다. 사용자 종료 시각이나 최초 명시 종료 평가를 생성하지 않습니다.</p>}
-    {session.deletedAt && <p className="notice">삭제된 운동입니다. 기록을 자동 복원하지 않습니다.</p>}
-    {issue ? <StatusNotice error>{issue}</StatusNotice> : !saved && <StatusNotice error>이 기기에 운동을 열지 못해 수행 입력을 시작할 수 없습니다. 세션을 다시 확인해 주세요.</StatusNotice>}
-    <details><summary>시작 당시 계획</summary><div className="stack">{session.initialPlan.weightExercises.map(e => <p key={e.sessionExerciseId}>{e.exerciseName} · {e.setCount}세트 · {e.minReps}~{e.maxReps}회 · 승인 {e.approvedWeightKg} kg · <Metadata>{equipmentLabel(e, manufacturers)}</Metadata></p>)}
-      {session.initialPlan.cardioActivities.map(c => <p key={c.sessionActivityId}>{c.plan.name} · 목표 {c.plan.targetSeconds}초</p>)}</div></details>
-    <details><summary>서버에서 마지막 확인한 적용 계획·수행</summary><div className="stack">{session.snapshot.state.appliedPlan.weightExercises.map(e => <p key={e.sessionExerciseId}>{session.initialPlan.weightExercises.find(x => x.sessionExerciseId === e.sessionExerciseId)?.exerciseName ?? '추가된 세션 종목'} · {e.setCount}세트 · {e.minReps}~{e.maxReps}회</p>)}
-      {session.snapshot.state.appliedPlan.cardioActivities.map(c => <p key={c.sessionActivityId}>{c.plan.name} · 목표 {c.plan.targetSeconds}초</p>)}
-      <p>완료 웨이트 {session.snapshot.state.performedSets.length}세트 · 확정 유산소 {session.snapshot.state.cardioResults.length}건</p>
-      {session.snapshot.state.performedSets.map(s => <p key={s.id}>{s.ordinal}세트 · {s.weightKg} kg × {s.reps}회 · <Metadata>{equipmentLabel(s, manufacturers)}</Metadata></p>)}</div></details>
-    {session.snapshot.approvalResults.some(r => r.status === 'PENDING') && <p className="notice">승인 확인 필요 · 수행 기록의 저장과 중량 승인 적용은 별개입니다.</p>}
-    <button type="button" className="outline full action-pill" disabled={busy} onClick={onRefresh}>세션 상세 다시 확인</button>
-    {confirmation}
-  </section>
-}
 type RoutineEditorState = { routine: Routine | null; readOnly: boolean }
 type ScheduleEditorState = { type: 'assign'; id: string; base: LiveSchedule; priorityId?: string } | { type: 'order'; base: LiveSchedule }
 type RenameDraft = { id: string; version: string; base: LiveSchedule; value: string; issue?: string }
@@ -444,6 +420,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   useLayoutEffect(() => { canStartFromHome.current = training.canWrite }, [training.canWrite])
   const [permissionIssue, setPermissionIssue] = useState(false)
   const [workoutRoute, setWorkoutRoute] = useScreenHistory<string | null>('workout-view:' + state.scope?.userId + ':' + state.scope?.dataGeneration, null)
+  const [handoffEntry, setHandoffEntry] = useState<{ scope: Scope; id: string } | null>(null)
+  const [handoffRoutine, setHandoffRoutine] = useScreenHistory<string | null>('workout-view:routine:' + state.scope?.userId + ':' + state.scope?.dataGeneration, null)
   const routineRoutes = useRoutineEditorRoutes(state.scope)
   const [navigationIssue, setNavigationIssue] = useState(false)
   const [homeStartIssue, setHomeStartIssue] = useState<string | null>(null)
@@ -452,6 +430,11 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const [openedEditor, setOpenedEditor] = useState<string | null>(null)
   const onEditorOpened = useCallback((session: Session) => setOpenedEditor(editorIdentity(session)), [])
   const [retainedEditor, setRetainedEditor] = useState<Session | null>(null)
+  const [finishedHere, setFinishedHere] = useState<{ identity: string; originalCombinationChanged: boolean } | null>(null)
+  const observeSyncedSession = useCallback((server: Session, localFinish?: { originalCombinationChanged: boolean }) => {
+    if (localFinish) setFinishedHere({ identity: editorIdentity(server), ...localFinish })
+    controller.observeSession(server)
+  }, [controller])
   const [settledSummary, setSettledSummary] = useState<string | null>(null)
   const [recordOpening, setRecordOpening] = useState<{ key: string; id: string } | null>(null)
   const homeActionPending = useRef(false)
@@ -474,16 +457,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   useEffect(() => {
     if (auth.status !== 'authenticated' || auth.pending !== null || state.scope?.userId !== auth.userId) return
     void Promise.resolve().then(() => offlineAccess.scope(state.scope!)).catch(() => setPermissionIssue(true))
-    if (state.deviceId && state.detail && (state.detail.status !== 'ACTIVE' || state.detail.deletedAt || state.detail.editorDeviceId !== state.deviceId)) {
-      // Revoke only if this is the permitted workout, never an unrelated history detail.
-      void offlineAccess.source().then(source => {
-        const a = authentication.getSnapshot(), latest = controller.getSnapshot(), detail = latest.detail
-        if (source && a.status === 'authenticated' && a.userId === source.permit.userId && detail?.id === source.permit.sessionId && latest.deviceId
-          && (detail.status !== 'ACTIVE' || detail.deletedAt || detail.editorDeviceId !== latest.deviceId || detail.writerEpoch !== source.permit.writerEpoch)) return offlineAccess.deny()
-      }).catch(() => setPermissionIssue(true))
-    }
-  }, [auth.status, auth.pending, auth.userId, state.scope, state.detail, state.deviceId, authentication, controller])
-  const localOnly = !!state.userId && auth.localWorkoutUserId === state.userId && state.detail?.status === 'ACTIVE'
+  }, [auth.status, auth.pending, auth.userId, state.scope])
+  const localOnly = !!state.userId && auth.localWorkoutUserId === state.userId && state.detail?.status === 'ACTIVE' && state.detail.editorDeviceId === state.deviceId
   const visible = (localOnly || auth.status === 'authenticated' && auth.pending !== 'logout' && state.userId === auth.userId && !state.revalidatingScope) && !auth.accountOpen
   const retainOnlineViews = visible || auth.accountOpen && auth.status === 'authenticated' && state.scope?.userId === auth.userId && !state.revalidatingScope
   const preserveDrafts = state.revalidatingScope || auth.offlineNetworkFailure && !!state.scope && state.scope.userId === auth.localWorkoutUserId
@@ -496,8 +471,11 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   // Opening the local editor does not take ownership of the visible route yet.
   const opening = entry && entry.scope === state.scope && entry.tab === tab &&
     (entry.id === null || entry.id === workoutRoute && editableKey && openedEditor !== editableKey) ? entry : null
-  const handoff = visible && session?.status === 'FINISHED' && !session.deletedAt && workoutRoute === session.id ? session : null
+  const closedWorkoutRoute = visible && session && (session.status !== 'ACTIVE' || !!session.deletedAt) && workoutRoute === session.id ? session : null
+  const handoff = closedWorkoutRoute && finishedHere?.identity === editorIdentity(closedWorkoutRoute) && !closedWorkoutRoute.deletedAt ? closedWorkoutRoute : null
   const [homeWorkout, setHomeWorkout] = useState<LocalWorkout | null>(null)
+  if (homeWorkout && (!editable || homeWorkout.sessionId !== editable.id || homeWorkout.writerEpoch !== editable.writerEpoch
+    || homeWorkout.editorDeviceId !== editable.editorDeviceId || homeWorkout.userId !== editable.userId || homeWorkout.dataGeneration !== editable.dataGeneration)) setHomeWorkout(null)
   const [retainedNames, setRetainedNames] = useState<{ key: string; exercises: StandardExercise[] } | null>(null)
   const nameUser = accountReady ? session?.userId : null
   const missingNames = JSON.stringify([...new Set(session?.snapshot.state.sessionExercises.filter(e => e.kind === 'WEIGHT'
@@ -595,10 +573,38 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     void loadReferences().catch(error => { if (!abort.signal.aborted && boundaryError(error)) controller.invalidateScope(error) })
     return () => abort.abort()
   }, [api, controller, referenceUser, referenceGeneration, referenceKey, referenceRoutineId])
-  const focused = visible && !opening && !!session && session.status === 'ACTIVE' && (localOnly || workoutRoute === session.id)
+  const otherEditor = session?.status === 'ACTIVE' && !session.deletedAt && !!state.deviceId && session.editorDeviceId !== state.deviceId
+  const requestedHandoff = !!handoffEntry && handoffEntry.scope === state.scope && handoffEntry.id === workoutRoute
+  const inHandoff = visible && otherEditor && requestedHandoff && workoutRoute === session.id
+  const showHandoffRoutine = inHandoff && handoffRoutine === session.id
+  const focused = inHandoff || visible && !opening && !!editable && (localOnly || workoutRoute === editable.id)
+  const readOnlyId = inHandoff ? session.id : null
+  const abandonedRoute = !!closedWorkoutRoute && !handoff || visible && otherEditor && workoutRoute === session.id && !requestedHandoff
+  useLayoutEffect(() => {
+    if (!abandonedRoute) return
+    if (handoffRoutine) setHandoffRoutine(null, true)
+    setWorkoutRoute(null, true)
+    if (tab !== 'home') void onNavigate?.('home', true)
+  }, [abandonedRoute, handoffRoutine, onNavigate, setHandoffRoutine, setWorkoutRoute, tab])
+  if (handoffEntry && (!requestedHandoff || editable || closedWorkoutRoute)) setHandoffEntry(null)
+  useEffect(() => {
+    if (!accountReady || !readOnlyId) return
+    const check = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine && !controller.getSnapshot().busy) void controller.showDetail(readOnlyId)
+    }
+    const timer = window.setInterval(check, 15_000)
+    document.addEventListener('visibilitychange', check)
+    window.addEventListener('online', check)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
+      window.removeEventListener('online', check)
+    }
+  }, [accountReady, readOnlyId, controller])
   const enteredWorkout = focused && entry?.id === workoutRoute ? workoutRoute : null
   useLayoutEffect(() => { if (enteredWorkout) window.scrollTo(0, 0) }, [enteredWorkout])
-  const workoutLoading = visible && !opening && !!workoutRoute && workoutRoute !== session?.id
+  const workoutLoading = visible && !opening && !!workoutRoute && !inHandoff && !abandonedRoute
+    && (workoutRoute !== session?.id || session.status === 'ACTIVE' && !editable)
   const showWorkoutLoading = useDelayedPending(workoutLoading && !state.issue)
   const [dismissedWorkoutRoute, setDismissedWorkoutRoute] = useState<string | null>(null)
   const [recheckingWorkoutLoad, setRecheckingWorkoutLoad] = useState(false)
@@ -644,12 +650,16 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     const origin = window.history.state?.overloadNavigation
     const id = state.active?.id
     if (!id || !await flush() || window.history.state?.overloadNavigation !== origin) return
-    if (state.detail?.id !== id) await controller.showDetail(id)
-    const latest = controller.getSnapshot()
-    if (window.history.state?.overloadNavigation === origin && latest.detail?.id === id && latest.detail.status === 'ACTIVE') {
-      if (latest.scope) setEntry({ scope: latest.scope, tab, action: 'resume', id })
-      setWorkoutRoute(id)
+    const confirmed = await controller.showDetail(id)
+    const latest = controller.getSnapshot(), detail = latest.detail
+    if (window.history.state?.overloadNavigation !== origin || !latest.scope || !latest.deviceId
+      || detail?.id !== id || detail.status !== 'ACTIVE' || detail.deletedAt) return
+    if (detail.editorDeviceId !== latest.deviceId) {
+      if (!confirmed) return
+      setHandoffEntry({ scope: latest.scope, id })
     }
+    setEntry({ scope: latest.scope, tab, action: 'resume', id })
+    setWorkoutRoute(id)
   }
   const startWorkout = async () => {
     const origin = window.history.state?.overloadNavigation
@@ -734,7 +744,14 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
           void controller.showDetail(workoutRoute).finally(() => setRecheckingWorkoutLoad(false))
         }} />
       {showWorkoutLoading && <LoadingSkeleton layout="workout" label="운동 정보를 확인하는 중입니다." />}</>}
-    {session && session.status === 'ACTIVE' && !editable && <div hidden={!focused}><RecordSubpageHeader title="운동 진행" onBack={leaveWorkout} backLabel="이전 화면으로" /><details open><summary>세션 상태·편집 기기 확인</summary><SessionView session={session} deviceId={state.deviceId} saved={state.copySaved} busy={state.busy} issue={state.issue} manufacturers={state.data?.manufacturers} onRefresh={() => { void (async () => { if (await flush()) await controller.showDetail(session.id) })() }} onTakeover={controller.takeover} /></details></div>}
+    {inHandoff && session && (showHandoffRoutine && state.scope && state.data
+      ? <HandoffRoutine key={session.id} api={api} scope={state.scope} routineId={session.initialPlan.routineId}
+          definitions={sessionDefinitions} activities={activities} manufacturers={state.data.manufacturers}
+          onBack={() => navigateBack(() => setHandoffRoutine(null, true))} />
+      : <><RecordSubpageHeader title="운동 진행" onBack={leaveWorkout} backLabel="이전 화면으로" />
+        <WorkoutHandoff key={session.id} session={session} saved={state.copySaved} busy={state.busy}
+          definitions={sessionDefinitions} onRefresh={() => void recheckWorkoutSession(session.id)}
+          onTakeover={controller.takeover} onRoutine={() => setHandoffRoutine(session.id)} /></>)}
     {visible && !localSession && workoutPermissionIssue && <StatusNotice>{workoutPermissionIssue}</StatusNotice>}
     {summaryPending && !handoffEditor && <RecordSubpageHeader title="운동 기록 요약" onBack={leaveWorkout} />}
     {showSummaryWait && !handoffEditor && <StatusNotice>운동 기록 요약을 불러오고 있습니다.</StatusNotice>}
@@ -748,10 +765,11 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       history={repHistory?.key === localReferenceKey ? repHistory.sessions : referenceKey && referenceKey === localReferenceKey ? null : []}
       referenceRecords={referenceHistory?.key===localReferenceKey?referenceHistory.references:[]} referenceRoutine={referenceHistory?.key===localReferenceKey?referenceHistory.routine:null}
       server={localSession} policy={state.data!.settings} definitions={localOnly ? [] : sessionDefinitions} manufacturers={localOnly ? [] : state.data!.manufacturers} activities={localOnly ? [] : activities} authorized={authorized} localOnly={localOnly} onExitGuard={registerExit} onReady={admitOffline} onWorkoutChange={setHomeWorkout} onOpened={onEditorOpened}
-      sync={{ api, online: () => { const a = authentication.getSnapshot(), s = controller.getSnapshot(); return a.status === 'authenticated' && a.pending === null && a.userId === localSession.userId && s.status === 'ready' && !s.busy }, onServer: controller.observeSession, onInvalid: controller.invalidateScope }} authenticated={!localOnly && auth.pending === null && state.status === 'ready' && !state.busy} />}
+      sync={{ api, online: () => { const a = authentication.getSnapshot(), s = controller.getSnapshot(); return navigator.onLine && a.status === 'authenticated' && a.pending === null && a.userId === localSession.userId && s.status === 'ready' && !s.busy }, onServer: observeSyncedSession, onInvalid: controller.invalidateScope }} authenticated={!localOnly && auth.pending === null && state.status === 'ready' && !state.busy} />}
     <div hidden={!visible || focused || !recordFocused || summaryPending}>
       {visible && !localOnly && recordId && state.scope && recordCache.key === recordKey && <ClosedWorkout key={[recordKey, recordId].join(':')} api={api} scope={state.scope} recordId={recordId} cache={recordCache.entries}
       session={session?.id === recordId && session.status !== 'ACTIVE' ? session : null}
+      localCombinationChanged={summary && !!session && session.id === recordId && finishedHere?.identity === editorIdentity(session) && finishedHere.originalCombinationChanged}
       accountReady={accountReady} summary={summary} manufacturers={state.data?.manufacturers} definitions={sessionDefinitions} backLabel={recordRoute?.backLabel ?? (tab === 'routines' ? '루틴으로' : tab === 'home' ? '홈으로' : '기록으로')}
       onSettled={handoff ? () => setSettledSummary(summaryIdentity) : detailOpening
         ? () => setRecordOpening(opening => opening === detailOpening ? null : opening) : undefined}

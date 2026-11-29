@@ -10,7 +10,7 @@ export type AuthState = {
   userId: string | null
   // Memory-only access for an already open workout after expiry. Never admits a cold restart.
   localWorkoutUserId?: string | null
-  // Cold local access is offered only for an actual transport outage, never a definite 401.
+  // A transient outage can admit the scoped local workout. A definite 401 cannot.
   offlineNetworkFailure?: boolean
   pending: null | 'request' | 'verify' | 'logout' | 'google' | 'restore' | 'account' | 'proof-request' | 'proof-verify' | 'contact' | 'contact-navigation' | 'cancel-registration' | 'identity-change' | 'link' | 'link-navigation'
   challenge: null | { id: string | null; email: string; expiresAt: number }
@@ -151,7 +151,7 @@ export class AuthController {
     }
     catch (error) {
       if (error instanceof AuthError && error.status === 401 && error.code !== 'OTP_INVALID') this.accountFailure(error)
-      else this.set({ status: 'unavailable', offlineNetworkFailure: !this.sessionRejected && error instanceof AuthError && ['NETWORK', 'TIMEOUT'].includes(error.code), issue: authIssue(error), challenge: null, account: emptyAccount() })
+      else this.set({ status: 'unavailable', offlineNetworkFailure: !this.sessionRejected && error instanceof AuthError && (['NETWORK', 'TIMEOUT'].includes(error.code) || (error.status ?? 0) >= 500), issue: authIssue(error), challenge: null, account: emptyAccount() })
     }
     finally {
       await this.finish()

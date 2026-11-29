@@ -109,9 +109,11 @@ export function LocalWorkoutScreen({ server, policy, definitions, manufacturers 
   }
   useEffect(() => {
     const retry = () => { if (authenticated) void controller.retrySync() }
+    const visibleAgain = () => { if (document.visibilityState === 'visible') retry() }
     window.addEventListener('online', retry)
+    document.addEventListener('visibilitychange', visibleAgain)
     if (authenticated) retry()
-    return () => window.removeEventListener('online', retry)
+    return () => { window.removeEventListener('online', retry); document.removeEventListener('visibilitychange', visibleAgain) }
   }, [controller, authenticated])
   useEffect(() => { onExitGuard?.(controller.flushDrafts); return () => onExitGuard?.(null) }, [controller, onExitGuard])
   useEffect(() => {

@@ -82,7 +82,7 @@ npm run build
 테스트는 기존 Node test·React SSR을 사용한다. `tests/fixtures/auth-server.mjs`는 브라우저 검증 전용 loopback HTTP 가짜 서버이며,
 메일·Google·DB에 접속하지 않고 생산 코드에서 import하지 않는다. 테스트 OTP는 이 fixture에만 존재한다.
 서명된 OIDC와 실제 PostgreSQL은 백엔드 Testcontainers 회귀에서 별도로 검증한다.
-Task 007 검증 당시 설치형 PWA와 오프라인 Service Worker는 후속 범위였다. 현재 연결된 앱 셸과 명시적 오프라인 이어가기는 [5E 보고서](../tasks/task-009-frontend-5e-report.md)를 따른다. 실기기와 실서비스 Google/Resend 브라우저 검증은 각각의 검증 범위를 확인한다.
+Task 007과 5E의 앱 셸 및 오프라인 재실행 검증은 당시 기록입니다. 현재 진행 운동의 자동 복원과 로컬 접근 경계는 [로컬 보호 및 복원](frontend.md#12-진행-운동의-로컬-보호-및-복원)을 따릅니다. 실기기와 실서비스 Google/Resend 브라우저 검증은 각각의 검증 범위를 확인합니다. [5E 보고서](../tasks/task-009-frontend-5e-report.md)
 
 공식 참고: [React 외부 상태 구독](https://react.dev/reference/react/useSyncExternalStore),
 [Vite 프록시 설정](https://vite.dev/config/server-options.html#server-proxy),

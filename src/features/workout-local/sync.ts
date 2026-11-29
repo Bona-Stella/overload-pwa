@@ -9,10 +9,14 @@ export type SyncStatus = 'LOCAL' | 'SENDING' | 'SAVED' | 'WAITING' | 'APPROVAL' 
 class SessionReadError extends Error {
   constructor(cause: unknown) { super('세션을 확인하지 못했습니다.', { cause }) }
 }
+function invalidWriter(error: unknown) {
+  return ['SESSION_NOT_ACTIVE', 'SESSION_AUTO_CLOSED', 'SESSION_DELETED', 'EDITOR_OWNERSHIP_LOST'].includes((error as { code?: string } | null)?.code ?? '')
+}
 export type SyncApi = Pick<WorkoutApi, 'detail' | 'snapshot' | 'resolve' | 'routine'> & Partial<Pick<WorkoutApi, 'finish'>>
-export type SyncOptions = { api: SyncApi; online: () => boolean; onServer?: (server: Session) => void; onInvalid?: (error: unknown) => void }
+export type SyncOptions = { api: SyncApi; online: () => boolean; onServer?: (server: Session, finish?: { originalCombinationChanged: boolean }) => void; onInvalid?: (error: unknown) => void }
 type Access = { read: () => LocalWorkout | null; allowed: () => boolean; mutate: (fn: (w: LocalWorkout) => void) => Promise<boolean>;
-  saveServer: (server: Session) => Promise<unknown>; status: (value: SyncStatus, issue?: string) => void; block: () => void | Promise<unknown> }
+  saveServer: (server: Session) => Promise<unknown>; discardLocal?: (workout: LocalWorkout) => Promise<unknown> | undefined;
+  status: (value: SyncStatus, issue?: string) => void; block: () => void | Promise<unknown> }
 /** One session/epoch sender. The durable frozen document is authoritative; there is no command queue. */
 export class WorkoutSynchronizer {
   private readonly options: SyncOptions
@@ -36,13 +40,21 @@ export class WorkoutSynchronizer {
   private async detail() {
     const w = this.document(), server = await this.readSession(w)
     if (!this.current()) throw new state.SyncStateConflict()
-    // A closing session is published only after its duplicate FINISH ACK commits locally.
-    if (w.finish && !w.finish.ack && !server.deletedAt && server.status === 'FINISHED' && w.finish.request
-      && server.writerEpoch === w.writerEpoch && server.editorDeviceId === w.editorDeviceId) return server
-    await this.access.saveServer(server)
+    if (server.userId !== w.userId || server.dataGeneration !== w.dataGeneration || server.id !== w.sessionId
+      || BigInt(server.version) < BigInt(w.serverVersion)) throw new state.SyncStateConflict()
+    if (await this.access.saveServer(server) === false) throw new state.SyncStateConflict()
     if (!this.current()) throw new state.SyncStateConflict()
+    try { state.assertWriter(w, server) } catch (error) {
+      await this.access.block()
+      const finishedHere = state.matchesFinish(w, server)
+      if (!this.stopped && this.options.online()) {
+        if (finishedHere) this.access.status('SAVED')
+        this.options.onServer?.(server, finishedHere ? { originalCombinationChanged: !!w.originalCombinationChanged } : undefined)
+      }
+      if (finishedHere) return server
+      throw error
+    }
     this.options.onServer?.(server)
-    try { state.assertWriter(w, server) } catch (error) { this.access.block(); throw error }
     if (w.finish && w.pendingSnapshot?.rejected && (server.localRevision !== w.serverRevision || BigInt(server.version) < BigInt(w.serverVersion))) {
       throw new state.SyncStateConflict('서버 기록이 달라 이 기기의 운동을 종료할 수 없습니다. 이 기기의 기록은 보존했습니다.')
     }
@@ -51,6 +63,13 @@ export class WorkoutSynchronizer {
   private display() {
     const w = this.access.read()
     this.access.status(w?.approvalResults.some(r => r.status === 'PENDING') ? 'APPROVAL' : w?.syncState === 'CLEAN' ? 'SAVED' : 'LOCAL')
+  }
+  private async checkAfterRejection(error: unknown) {
+    try { return await this.detail() }
+    catch (readError) {
+      if (readError instanceof SessionReadError && invalidWriter(error)) throw error
+      throw readError
+    }
   }
   request = () => {
     if (!this.current()) { if (!this.stopped) this.access.status('WAITING'); return }
@@ -67,12 +86,20 @@ export class WorkoutSynchronizer {
     const work = this.pump(check).catch(error => this.failure(error)).finally(() => { if (this.running === work) this.running = null })
     this.running = work; return work
   }
-  private failure(failure: unknown) {
+  private async failure(failure: unknown) {
     if (this.stopped) return
     this.suspended = true
     const readFailed = failure instanceof SessionReadError
     const error = readFailed ? failure.cause : failure
     const code = (error as { code?: string } | null)?.code
+    const workout = this.access.read()
+    if (workout && (workout.finish?.ack || invalidWriter(error))) {
+      await this.access.block()
+      try { await this.access.discardLocal?.(workout) }
+      catch { this.access.status('CHECK', '이 기기의 운동을 정리하지 못했습니다. 저장소 설정을 확인해 주세요.'); return }
+      this.access.status('CHECK', '현재 운동 상태를 다시 확인해 주세요.')
+      return
+    }
     if (['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED'].includes(code ?? '')) { this.access.block(); this.options.onInvalid?.(error) }
     else if (readFailed && !hasPendingWorkoutSave(this.access.read())) {
       this.access.status('READ', '운동 정보를 다시 확인하지 못했습니다. 저장된 기록은 유지됩니다.')
@@ -106,7 +133,7 @@ export class WorkoutSynchronizer {
         await this.mutate(state.rejectSnapshot)
         if (this.document().finish) return
       }
-      if (code === 409) { const server = await this.detail(); state.assertWriter(this.document(), server) }
+      if (code === 409) { const server = await this.checkAfterRejection(error); state.assertWriter(this.document(), server) }
       throw error
     }
   }
@@ -118,7 +145,7 @@ export class WorkoutSynchronizer {
     if (state.resolutionFact(request, initial)) { await this.mutate(next => state.acceptResolution(next, initial)); return }
     let error: unknown
     try { await this.options.api.resolve(w, w.sessionId, request, this.abort.signal) } catch (failure) { error = failure }
-    const confirmed = await this.detail()
+    const confirmed = await this.checkAfterRejection(error)
     if (state.resolutionFact(request, confirmed)) { await this.mutate(next => state.acceptResolution(next, confirmed)); return }
     const status = (error as { status?: number })?.status
     if (status && status >= 400 && status < 500 && status !== 401 && status !== 403) {
@@ -130,8 +157,8 @@ export class WorkoutSynchronizer {
   private async pump(check: boolean) {
     let server: Session | undefined
     if (this.access.read()?.finish) this.access.status('SENDING')
-    if (this.access.read()?.finish?.ack) { await this.publishFinished(); return }
-    if (check) { server = await this.detail(); if (server.status === 'ACTIVE') await this.mutate(w => state.observeServer(w, server!)) }
+    if (this.access.read()?.finish?.ack) { await this.detail(); return }
+    if (check) { server = await this.detail(); if (server.status !== 'ACTIVE') return; await this.mutate(w => state.observeServer(w, server!)) }
     while (this.current()) {
       let w = this.document()
       if (w.pendingResolution && !w.pendingResolution.rejected) {
@@ -154,16 +181,6 @@ export class WorkoutSynchronizer {
       server = await this.detail(); await this.mutate(next => state.observeServer(next, server!))
     }
   }
-  private async publishFinished() {
-    const w = this.document(), server = await this.readSession(w)
-    if (!this.current()) return
-    await this.access.saveServer(server)
-    if (!this.current()) return
-    await this.access.block()
-    if (this.stopped || this.abort.signal.aborted) return
-    this.access.status('SAVED')
-    if (this.options.online()) this.options.onServer?.(server)
-  }
   private async sendFinish() {
     const w = this.document(), fixed = w.finish
     if (!fixed?.requestJson || !this.options.api.finish) throw new state.SyncStateConflict()
@@ -173,12 +190,16 @@ export class WorkoutSynchronizer {
     let ack
     try { ack = await send() } catch (error) {
       const status = (error as { status?: number }).status ?? 0
-      if (status >= 400 && status < 500) { if (status === 409) await this.detail(); throw error }
-      await this.detail() // AUTO_CLOSED, deletion and ownership loss stop here; FINISHED allows exact confirmation.
+      if (status >= 400 && status < 500) {
+        if (status === 409 && (await this.checkAfterRejection(error)).status !== 'ACTIVE') return
+        throw error
+      }
+      // Replay the frozen request only while the server confirms the same ACTIVE writer.
+      if ((await this.detail()).status !== 'ACTIVE') return
       ack = await send()
     }
     await this.mutate(next => state.acceptFinish(next, ack))
-    await this.publishFinished()
+    await this.detail()
   }
   resolve = async (exerciseId: string, pendingIds: string[], decision: 'KEEP_CURRENT' | 'REAPPROVE', nextWeight: string) => {
     if (this.resolving) return false

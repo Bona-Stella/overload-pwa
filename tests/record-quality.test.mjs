@@ -15,7 +15,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 
-test('record wireframe quality: navigation, complete isolated preview, responsive screenshot pairs', {timeout:180000}, async()=>{
+test('record wireframe quality: navigation, isolated preview and responsive bounds', {timeout:180000}, async()=>{
+ const writeEvidence=process.env.OVERLOAD_CAPTURE_RECORD_QUALITY==='1'
  const root=resolve('logs/record-quality');await mkdir(root,{recursive:true})
  const profile=await mkdtemp(resolve(root,'browser-'))
  const vite=await createReviewFixtureServer()
@@ -51,6 +52,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   if(side==='react'){
     assert.deepEqual(await evaluate('[...document.querySelectorAll("main button")].filter(e=>{const r=e.getBoundingClientRect();return !["운동 부위 필터","근육 분류 필터"].includes(e.closest("[role=group]")?.getAttribute("aria-label"))&&r.width>0&&(r.left<-.5||r.right>innerWidth+.5)}).map(e=>e.textContent)'),[],'button bounds at '+w+' '+name)
   }
+  if(!writeEvidence)return
   await evaluate('window.scrollTo(0,0)')
   const shotHeight=await evaluate((name.startsWith('fifth-search')||name==='fifth-growth-selection')?'innerHeight':'document.querySelector("dialog[open]")?innerHeight:Math.min(5500,document.documentElement.scrollHeight)')
   const shot=await send('Page.captureScreenshot',{format:'jpeg',quality:85,captureBeyondViewport:true,clip:{x:0,y:0,width:w,height:shotHeight,scale:1}})
@@ -405,7 +407,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   assert.equal(await evaluate('document.querySelectorAll("#viewer input[data-review-check]:checked").length'),historyRows)
   assert.equal(await evaluate('document.querySelectorAll("#viewer button[data-act^=review-weight-]:not(:disabled)").length'),historyRows)
   for(const w of [320,375,390,430])await capture('approval-edit','html',w)
-  report.apiRequests=api;report.errors=errors;await writeFile(resolve(root,'verification.json'),JSON.stringify(report,null,2))
+  report.apiRequests=api;report.errors=errors;if(writeEvidence)await writeFile(resolve(root,'verification.json'),JSON.stringify(report,null,2))
  }catch(error){if(socket?.readyState===1)console.error((await body()).slice(0,1800));throw error}
  finally{
   if(socket?.readyState===1){try{await send('Browser.close')}catch{/* exited */}}

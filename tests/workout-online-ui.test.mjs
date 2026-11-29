@@ -21,7 +21,8 @@ registerHooks({
     return nextLoad(url,context)
   }
 })
-const {WorkspaceView,SessionView}=await import('../src/features/workout-online/WorkoutWorkspace.tsx')
+const {WorkspaceView}=await import('../src/features/workout-online/WorkoutWorkspace.tsx')
+const {WorkoutHandoff}=await import('../src/features/workout-online/WorkoutHandoff.tsx')
 const {useRoutineEditorRoutes}=await import('../src/features/workout-online/useRoutineEditorRoutes.ts')
 const {RoutineForm}=await import('../src/features/workout-online/RoutineForm.tsx')
 const {RoutineDetail}=await import('../src/features/workout-online/RoutineDetail.tsx')
@@ -36,7 +37,7 @@ const editorState=workout=>({workout:{...workout,warmupCompleted:true},memos:{},
 test('AUTO_CLOSED UI keeps actual end absent, distinguishes assessments and hides protocol counters',()=>{
   const server=session({status:'AUTO_CLOSED',closedAt:'2026-11-01T01:00:00.000Z'})
   const html=render(ClosedWorkoutView,{state:{server,assessment:{completionAssessment:null,currentAssessment:{state:'EXCLUDED',reasonCodes:['AUTO_CLOSED'],evaluation:null}},changes:{events:[]},copies:[],pending:null,busy:false,writable:false,issue:null,notice:''},controller:{}})
-  assert.match(html,/종료 미확인/);assert.match(html,/기록이 자동 마감/);assert.match(html,/평가 변경 이력/);assert.match(html,/읽기 전용/);assert.doesNotMatch(html,/epoch|revision|hash/)
+  assert.match(html,/종료 미확인/);assert.match(html,/운동이 자동 종료/);assert.match(html,/평가 변경 이력/);assert.match(html,/읽기 전용/);assert.doesNotMatch(html,/epoch|revision|hash/)
 })
 test('deleted closed-session UI blocks corrections, recovery and deletion controls while retaining its history',()=>{
   const server=session({status:'AUTO_CLOSED',closedAt:'2026-11-01T01:00:00.000Z',deletedAt:'2026-11-01T01:01:00.000Z'})
@@ -152,11 +153,32 @@ test('routine detail displays exact stored plans and schedule membership without
   assert.match(html,/총 1개 일정.*>02<.*연결된 일정.*>월<.*>일</)
   assert.doesNotMatch(html,/<(?:form|fieldset|input|select|textarea)|배정되지 않은 프리셋|루틴 저장|제거한 배치|종목 추가|증량 가능|감량 가능|메모 없음/)
 })
-test('other editor is read only; AUTO_CLOSED does not claim a user finish or offer recovery yet',()=>{
-  const html=render(SessionView,{session:session({editorDeviceId:OTHER}),deviceId:DEVICE,saved:true,busy:false,onRefresh(){}})
-  assert.match(html,/다른 기기에서 편집 중/);assert.doesNotMatch(html,/<input|세트 완료/)
-  const auto=render(SessionView,{session:session({status:'AUTO_CLOSED',closedAt:'2026-11-01T12:00:00Z'}),deviceId:DEVICE,saved:true,busy:false,onRefresh(){}})
-  assert.match(auto,/서버 자동 종료/);assert.doesNotMatch(auto,/<input|복구 확인<|완료한 운동입니다/)
+test('an ACTIVE session with no performed sets shows real plan totals and can be taken over',()=>{
+  const props={saved:true,busy:false,onRefresh(){},onTakeover:async()=>undefined,onRoutine(){}}
+  const html=render(WorkoutHandoff,{...props,session:session({editorDeviceId:OTHER})})
+  assert.match(html,/다른 기기.*편집 권한 보유.*이 기기.*읽기 전용/);assert.match(html,/이 기기로 운동 가져오기/)
+  assert.match(html,/WEIGHT.*0 \/ 1.*CARDIO.*0 \/ 0.*아직 저장된 수행이 없습니다\./)
+  assert.doesNotMatch(html,/<input|세트 완료|운동 기록 상세 보기/)
+  for(const status of ['FINISHED','AUTO_CLOSED']) assert.equal(render(WorkoutHandoff,{...props,session:session({status})}),'')
+})
+test('handoff progress counts completed exercises and shows the last server set independently', () => {
+  const value = session({ editorDeviceId: OTHER })
+  const workout = applyLocalChange(createLocalWorkout(value, bootstrap.settings), draft => {
+    const id = draft.currentExerciseId
+    editDraft(draft, id, 1, { weight: '60', reps: '8' })
+    completeSet(draft, id, 1, Date.parse(value.startedAt) + 1000)
+  })
+  value.snapshot.state = workout.snapshot
+  const html = render(WorkoutHandoff, { session: value, saved: true, busy: false, onRefresh() {}, onTakeover() {} })
+  assert.match(html, /WEIGHT<\/span><p><strong>0 \/ 1<\/strong> 종목/)
+  assert.match(html, /aria-label="운동 순번 1">01<\/strong>.*벤치프레스.*60 kg · 8회.*1 \/ 3.*세트 완료/)
+  assert.doesNotMatch(html,/<img/)
+  const cardioId=crypto.randomUUID()
+  const plan={kind:'TREADMILL',name:'러닝머신',targetSeconds:600,targetDistanceKm:null,intensity:null,inclinePercent:null,resistance:null}
+  value.snapshot.state.appliedPlan.cardioActivities=[{sessionActivityId:cardioId,plan}]
+  value.snapshot.state.cardioResults=[{id:crypto.randomUUID(),sessionActivityId:cardioId,status:'COMPLETED',startedAt:value.startedAt,occurredAt:new Date(Date.parse(value.startedAt)+10_000).toISOString(),result:{activeMs:9000,distanceKm:null,averageBpm:null}}]
+  const cardioHtml=render(WorkoutHandoff,{session:value,saved:true,busy:false,onRefresh(){},onTakeover:async()=>undefined})
+  assert.match(cardioHtml,/aria-label="운동 순번 2">02<\/strong>.*러닝머신.*9초/)
 })
 test('routine editor shows a single weight stepper and leaves approval to explicit save confirmation',()=>{
   const html=render(RoutineForm,{routine,generation:scope.dataGeneration,exercises:bootstrap.exercises,busy:false,controller:{},onClose(){}})
@@ -166,8 +188,8 @@ test('routine editor shows a single weight stepper and leaves approval to explic
 })
 test('server strings are escaped, and the local-save warning never claims workout recording is ready',()=>{
   const value=session();value.initialPlan.routineName='<img src=x onerror=alert(1)>'
-  const html=render(SessionView,{session:value,deviceId:DEVICE,saved:false,busy:false,onRefresh(){}})
-  assert.match(html,/&lt;img/);assert.doesNotMatch(html,/<img/);assert.match(html,/수행 입력을 시작할 수 없습니다/)
+  const html=render(WorkoutHandoff,{session:value,saved:false,busy:false,onRefresh(){}})
+  assert.match(html,/&lt;img/);assert.doesNotMatch(html,/<img/);assert.match(html,/세션 상세 다시 확인/)
 })
 
 test('standard routine UI shows catalog search and optional equipment without personal creation',()=>{
@@ -266,7 +288,7 @@ test('summary hides empty review states and preserves stale and mismatched data 
 test('history detail preserves original reference and actual equipment while exposing lightweight management menu',()=>{
   const html=render(ClosedWorkoutView,{state:closedState(reviewedSession()),controller:{},onBack(){}})
   assert.match(html,/운동 기록 상세/);assert.match(html,/웨이트 수행/);assert.match(html,/45kg × 12회/)
-  assert.match(html,/aria-label="운동 기록 메뉴"/);assert.match(html,/기록 정정|누락 수행 복구|기록 전체 삭제|평가 변경 이력/)
+  assert.match(html,/aria-label="운동 기록 메뉴"/);assert.match(html,/기록 정정.*평가 변경 이력.*기록 전체 삭제/);assert.doesNotMatch(html,/누락 수행 복구/)
   assert.doesNotMatch(html,/기록 정정·복구 및 서버 평가 상세|명시 종료|서버 종료 확정/)
 })
 test('summary maps independent server recommendation and recorded reference without changing official eligibility',()=>{

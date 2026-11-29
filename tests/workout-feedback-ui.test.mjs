@@ -9,6 +9,7 @@ import react from '@vitejs/plugin-react'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 
 test('workout feedback keeps manual rest silent through queued writes and fits actual title widths', { timeout: 120000 }, async t => {
+  const writeEvidence = process.env.OVERLOAD_CAPTURE_WORKOUT_FEEDBACK === '1'
   const directory = resolve('logs/workout-feedback-ui'), profile = resolve(directory, 'profile-' + crypto.randomUUID())
   await mkdir(profile, { recursive: true })
   const server = await createServer({ configFile: false, envDir: false, cacheDir: resolve(directory,'vite-cache'), plugins: [{ name: 'workout-feedback-only', enforce: 'pre',
@@ -757,7 +758,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         }
         fonts.push({width,name,font:box.font,available:box.width,rendered:box.textWidth})
       }
-      await writeFile(resolve(directory,'workout-feedback-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'))
+      if (writeEvidence) await writeFile(resolve(directory,'workout-feedback-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'))
     }
 
     await wait(()=>evaluate('!!window.progressProbe'))
@@ -807,7 +808,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       assert.equal(values.overflow,false);assert.deepEqual(values.counts,[3,1,0])
       assert.deepEqual(values.headings.map(h=>h.number),['01','02','03'])
       assert(values.headings.every(h=>h.fits&&h.goalBelow&&/세트 · 총 .*kg/.test(h.totals)))
-      await writeFile(resolve(directory,'integrated-record-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'))
+      if (writeEvidence) await writeFile(resolve(directory,'integrated-record-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'))
     }
     assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'WEIGHT/CARDIO summary fonts')
     assert.match(await evaluate('document.querySelector(\'[aria-label="유산소 수행"] [class*="cardioTime"]\').textContent'),/수정00:20:30$/,'summary displays the correction badge and rounded seconds')
@@ -857,7 +858,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       return { inside:pane.left>=0&&pane.right<=innerWidth, anchored:Math.abs(pane.top-target.bottom-4)<.5&&Math.abs(pane.right-target.right)<.5,
         actions:[...menu.nextElementSibling.querySelectorAll('button')].map(b=>b.textContent) }
     `)
-    assert.deepEqual(popup,{inside:true,anchored:true,actions:['기록 정정','누락 수행 복구','평가 변경 이력','기록 전체 삭제']})
+    assert.deepEqual(popup,{inside:true,anchored:true,actions:['기록 정정','평가 변경 이력','기록 전체 삭제']})
     await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'})
     assert.ok(await menuAction('return menu.ariaExpanded === "false" &&document.activeElement===menu'))
     await menuAction('menu.click()')
@@ -886,7 +887,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     assert.equal(await evaluate('window.feedback.corrections.length'),0)
     await evaluate('[...document.querySelectorAll("button")].filter(b=>b.textContent==="정정").at(-1).click()')
     await wait(()=>evaluate('!!document.querySelector(".duration-wheels")'));assert.deepEqual(await duration(),['0 시간','20 분','30.125 초'])
-    for(const width of [320,375,390,430]){await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:true});assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth'),false);await writeFile(resolve(directory,'duration-wheel-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'))}
+    for(const width of [320,375,390,430]){await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:true});assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth'),false);if (writeEvidence) await writeFile(resolve(directory,'duration-wheel-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'))}
     await setDuration('실제 활동 분','21')
     await click('변경 저장')
     assert.equal(await evaluate('window.feedback.corrections.length'),0)
@@ -898,24 +899,6 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     assert.equal(correction.cardioCorrections[0].distanceKm,'2.05')
     assert.equal(correction.cardioCorrections[0].measurement.distanceSource,'MANUAL')
     assert.deepEqual(correction.setCorrections,[]);assert.equal('approvalRequests' in correction,false)
-    await evaluate("window.feedback.record('recovery')")
-    await wait(()=>evaluate('!!document.querySelector(\'[aria-label="운동 기록 메뉴"]\')'))
-    await menuAction('menu.click()');await click('누락 수행 복구')
-    const recoveryCheck = '[aria-label="복구 가능한 수행"] input'
-    await evaluate(`document.querySelector('${recoveryCheck}').click()`)
-    await click('선택한 수행 복구')
-    assert.equal(await evaluate('window.feedback.recoveries.length'),0)
-    await click('선택으로 돌아가기')
-    assert.equal(await evaluate(`document.querySelector('${recoveryCheck}').checked`),true)
-    await click('선택한 수행 복구');await click('복구 확인')
-    await wait(()=>evaluate('typeof window.feedback.releaseRecovery === "function"'))
-    await evaluate('history.back()')
-    await wait(()=>evaluate('!!history.state.overloadNavigation.values.__dialog && document.querySelector("dialog[open] [aria-label=닫기]").disabled'))
-    assert.deepEqual(await evaluate('window.feedback.recoveries'),[{selected:[await evaluate('window.feedback.missingRecord')],version:'0'}])
-    await evaluate('window.feedback.releaseRecovery(false)')
-    await wait(()=>evaluate('!!document.querySelector("dialog[open] [role=alert]")'))
-    assert.equal(await evaluate(`document.querySelector('${recoveryCheck}').checked`),true)
-    await click('취소')
     await evaluate("window.feedback.record('growth')")
     await wait(()=>evaluate('!!document.querySelector(".record-search")'))
     assert.equal(await evaluate('document.querySelector(".record-search select")'),null,'growth search has no scope')
@@ -982,7 +965,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
      await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:true})
      const growth=await evaluate('(()=>{const row=document.querySelector(".growth-event:has([data-direction=decrease])"),badge=row.querySelector("[data-direction=decrease]");return{overflow:document.documentElement.scrollWidth>innerWidth,color:getComputedStyle(badge).color,text:row.textContent,delta:badge.textContent,date:row.querySelector("time").textContent,latest:document.querySelector(".growth-latest").textContent,interactive:row.matches("button")}})()')
      assert.equal(growth.overflow,false);assert.equal(growth.color,'rgb(214, 188, 101)');assert.match(growth.text,/55\.000001kg → 52\.500001kg/);assert.equal(growth.delta,'−2.5kg');assert.match(growth.date,/^2026\.11\.11 · \d{2}시$/);assert.equal(growth.latest,'52.500001kg');assert.equal(growth.interactive,false)
-     await writeFile(resolve(directory,'growth-library-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'))
+     if (writeEvidence) await writeFile(resolve(directory,'growth-library-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'))
     }
     await evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
     assert.equal(await evaluate('document.querySelector(".search-disclosure").getAttribute("aria-expanded")'),'false','screenshots preserve search state')
@@ -1805,7 +1788,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       await wait(()=>evaluate('window.restSafety.local().snapshot.performedSets.length===2'))
       assert.equal(await evaluate('window.restSafety.local().snapshot.performedSets[1].reps'),9)
     })
-    await writeFile(resolve(directory,'feedback-checks.json'),JSON.stringify({manualSilent:true,queuedManualSilent:true,automaticTones:true,fonts,memoRunway,restSafetyGeometry},null,2))
+    if (writeEvidence) await writeFile(resolve(directory,'feedback-checks.json'),JSON.stringify({manualSilent:true,queuedManualSilent:true,automaticTones:true,fonts,memoRunway,restSafetyGeometry},null,2))
   } finally {
     if (ws?.readyState === 1) { try { await send('Browser.close') } catch { /* closed */ } }
     if (browser?.exitCode === null) await new Promise(r => browser.once('exit', r))

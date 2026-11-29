@@ -1,0 +1,54 @@
+.page { display: grid; gap: 12px; min-width: 0; }
+.page :is(h2, p, dl, dd) { margin: 0; }
+.page :is(.summary, .permission, .routine) {
+  background: var(--surface-card);
+  border-radius: var(--radius-card-compact);
+  border: 0;
+  min-inline-size: 0;
+}
+.page :is(.summary, .permission) { display: grid; gap: 12px; padding: var(--card-padding); }
+.summary h2 { font-size: 24px; overflow-wrap: anywhere; }
+.meta, .deviceHeading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.meta { color: var(--text-muted); font-size: 12px; min-height: 28px; }
+.page [data-active="true"] { color: var(--accent); }
+.page [data-active="true"]::before {
+  content: ''; display: inline-block; inline-size: 8px; block-size: 8px; border-radius: 50%;
+  background: currentColor; margin-inline-end: 5px;
+}
+.columns, .times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.columns { gap: 8px; }
+.progress { display: grid; gap: 7px; background: var(--surface-input); padding: 8px; border-radius: var(--radius-card-compact); }
+.progress > span { font-size: 12px; color: var(--accent); }
+.progress p { font-size: 13px; }
+.progress strong { font-size: 20px; }
+.track { height: 4px; background: var(--border-subtle); border-radius: 4px; overflow: hidden; }
+.track span { display: block; height: 100%; background: var(--accent); }
+.last { display: grid; gap: 12px; padding-top: 16px; margin-top: 8px; border-top: 1px solid var(--border-subtle); }
+.last > p, .lastRow p, .right { font-size: 13px; }
+.lastRow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.lastRow div { overflow-wrap: anywhere; }
+.lastRow p { margin-top: 3px; }
+.right { text-align: right; }
+.right strong { font-size: 16px; }
+.permissionTitle { font-size: 16px; }
+.page .permission { gap: 8px; }
+.device { background: var(--surface-input); padding: 12px; border: 1px solid transparent; border-radius: var(--radius-card-compact); }
+.device[data-owner] { background: color-mix(in srgb, var(--surface-card), var(--accent) 10%); border-color: var(--hero-border); }
+.deviceIcon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 8px; color: var(--text-muted); background: color-mix(in srgb, var(--surface-input), var(--text-muted) 8%); }
+.device[data-owner] .deviceIcon { color: var(--accent); background: color-mix(in srgb, var(--surface-card), var(--accent) 21%); }
+.deviceIcon svg { width: 22px; height: 22px; }
+.deviceName { flex: 1; overflow-wrap: anywhere; }
+.deviceHeading small { display: block; font-size: 12px; color: var(--text-muted); }
+.deviceRole { text-align: right; font-size: 13px; }
+.page .times { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--hero-border); text-align: center; }
+.times > div { position: relative; }
+.times > div + div::before { content: ''; position: absolute; inset: 15% auto 10% 0; border-left: 1px solid var(--hero-border); }
+.times dt { font-size: 13px; }
+.times dd { font-size: 17px; font-weight: 700; margin-top: 4px; }
+.arrow { display: grid; place-items: center; min-height: 20px; color: var(--accent); }
+.help, .empty { color: var(--text-muted); font-size: 13px; }
+.permission > button { width: 100%; min-height: 48px; }
+.page .routine { padding: 0; }
+.routine .routineRow { display: flex; width: 100%; gap: 8px; text-align: start; border: 0; background: transparent; border-radius: inherit; padding: 0 12px; min-height: 50px; }
+.routineRow svg { flex: none; color: var(--text-muted); }
+.routineRow svg:last-child { margin-inline-start: auto; width: 16px; height: 16px; }

@@ -25,6 +25,7 @@ test('real React reconciliation respects workout, settings, account, generation 
       getSnapshot=()=>window.boundaryState;
       subscribe=listener=>{ const scenario=window.startScenario; scenario?.listeners.add(listener); return ()=>scenario?.listeners.delete(listener); };
       connect=()=>()=>{}; invalidateScope=()=>{}; select=async()=>{};
+      observeSession=()=>{}; showDetail=async()=>window.handoffRead ? window.handoffRead() : window.boundaryState.detail;
       start=()=>new Promise(resolve=>{
         const scenario=window.startScenario;
         scenario.posts++;
@@ -41,12 +42,16 @@ test('real React reconciliation respects workout, settings, account, generation 
     export function useTrainingSchedule(){return {loading:false,canWrite:!!window.startScenario,schedule:window.graphBoundary?.schedule,refresh:()=>{}}};
     export const PresetAssignmentEditor=()=>null,WorkoutHistory=()=>null;
     export const HomeStartup=()=>createElement('section',{'aria-label':'홈'});
-    export const HomePanel=({active,onStart,onOpen,action})=>createElement('section',{'aria-label':'홈'},window.startScenario &&
-      createElement('button',{disabled:!!action,onClick:()=>onStart(window.startScenario.routine)},active?'운동 이어가기':'운동 시작'),
+    export const HomePanel=({active,onStart,onResume,onOpen,action})=>createElement('section',{'aria-label':'홈'},window.startScenario &&
+      createElement('button',{disabled:!!action,onClick:()=>active?onResume():onStart(window.startScenario.routine)},active?'운동 이어가기':'운동 시작'),
       window.recordScenario && createElement('div',{style:{minHeight:'200vh'}},
         createElement('button',{id:'test-home-record',onClick:()=>onOpen(window.recordScenario.id)},'최근 운동')));
-    export function LocalWorkoutScreen({server,onOpened,visible}) {
+    export function LocalWorkoutScreen({server,onOpened,visible,sync}) {
       const [opened,setOpened]=useState(!window.startScenario);
+      useEffect(()=>{
+        window.commitBoundaryFinish=result=>sync.onServer(result,{originalCombinationChanged:false});
+        return ()=>{window.commitBoundaryFinish=null};
+      },[sync]);
       useEffect(()=>{ if(window.startScenario) window.startScenario.open=()=>{
         setOpened(true);
         onOpened?.(server);
@@ -319,12 +324,12 @@ test('real React reconciliation respects workout, settings, account, generation 
 
     await access('conflict')
     await modalReady()
-    assert.equal(await evaluate(`document.querySelector('${dialog}').textContent.includes('운동 데이터는 보존되어 있습니다.')`),true)
+    assert.equal(await evaluate(`document.querySelector('${dialog}').textContent.includes('운동 데이터는 보존되어 있습니다.')`),false)
     await evaluate(`document.querySelector('${confirm}').click()`)
     await wait(() => evaluate(`window.workoutAccess.reads===1 && !document.querySelector('${confirm}').disabled`))
     assert.equal(await evaluate('window.workoutAccess.state().writable'),false)
     assert.equal(await evaluate(`document.querySelector('${dialog}').textContent.includes('운동 상태가 바뀌었습니다.')`),true)
-    assert.equal(await evaluate('window.workoutAccess.read().then(w=>JSON.stringify(w)===JSON.stringify(window.workoutAccess.original))'),true)
+    assert.equal(await evaluate('window.workoutAccess.read()'),null)
     await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
     await wait(() => evaluate(`!document.querySelector('${dialog}')`))
     await evaluate(`document.querySelector('button[aria-label="홈으로"]').click()`)
@@ -343,32 +348,58 @@ test('real React reconciliation respects workout, settings, account, generation 
     assert.equal(await evaluate('window.workoutAccess.original.snapshot.performedSets.length'),1)
 
     const findButton = label => `[...document.querySelectorAll('main button')].find(button=>button.textContent.trim()===${JSON.stringify(label)}&&button.getClientRects().length)`
-    for (const phase of ['finish-lock', 'closed-finish']) {
-      await access(phase)
-      const local = phase === 'finish-lock'
-      const button = findButton(local ? '서버 저장 상태 다시 확인' : '종료 결과 확인')
-      await wait(() => evaluate(`window.workoutAccess?.phase===${JSON.stringify(phase)} && !!(${button}) && !(${button}).disabled`))
-      assert.equal(await evaluate(`!(${button}).closest('[inert]') && (${button}).getBoundingClientRect().height>0`),true)
-      assert.equal(await evaluate('window.workoutAccess.'+(local ? 'state()' : 'closed()')+'.writable'),false)
-      await evaluate(`(${button}).click()`)
-      await wait(() => evaluate(local ? 'window.workoutAccess.reads===1 && !window.workoutAccess.state().loading'
-        : 'window.workoutAccess.closed().issue?.includes("다시 확인해 주세요") && !window.workoutAccess.closed().busy'))
-      assert.equal(await evaluate('window.workoutAccess.requests.length'),0)
-      assert.equal(await evaluate('window.workoutAccess.read().then(w=>JSON.stringify(w)===JSON.stringify(window.workoutAccess.original))'),true)
-      await evaluate('window.workoutAccess.release()')
-      await evaluate(`{const button=${button};button.click();button.click()}`)
-      await wait(() => evaluate('window.workoutAccess.requests.length===1'))
-      assert.equal(await evaluate(`(${button})?.disabled!==false`),true)
-      await evaluate('window.workoutAccess.completeRequest()')
-      await wait(() => evaluate('document.querySelector("main h1")?.textContent==="운동 기록 요약" && window.workoutAccess.closed().writable && !window.workoutAccess.closed().busy'))
-      assert.equal(await evaluate('window.workoutAccess.requests.length'),1)
-      assert.equal(await evaluate(`window.workoutAccess.read().then(w=>!!w.finish.ack && w.finish.requestJson===window.workoutAccess.requests[0] &&
-        w.finish.requestJson===window.workoutAccess.original.finish.requestJson &&
-        JSON.stringify(w.snapshot.performedSets)===JSON.stringify(window.workoutAccess.original.snapshot.performedSets))`),true)
-      assert.equal(await evaluate(`!(${findButton('종료 결과 확인')})`),true)
-      await evaluate(`document.querySelector('main button[aria-label="홈으로"]').click()`)
-      await wait(() => evaluate(`!!(${findButton('운동 이어가기')})`))
+    await access('finish-lock')
+    const finishCheck = findButton('서버 저장 상태 다시 확인')
+    await wait(() => evaluate(`window.workoutAccess?.phase==='finish-lock' && !!(${finishCheck}) && !(${finishCheck}).disabled`))
+    assert.equal(await evaluate(`!(${finishCheck}).closest('[inert]') && (${finishCheck}).getBoundingClientRect().height>0`),true)
+    assert.equal(await evaluate('window.workoutAccess.state().writable'),false)
+    await evaluate(`(${finishCheck}).click()`)
+    await wait(() => evaluate('window.workoutAccess.reads===1 && !window.workoutAccess.state().loading'))
+    assert.equal(await evaluate('window.workoutAccess.requests.length'),0)
+    assert.equal(await evaluate('window.workoutAccess.read().then(w=>JSON.stringify(w)===JSON.stringify(window.workoutAccess.original))'),true)
+    await evaluate('window.workoutAccess.release()')
+    await evaluate(`{const button=${finishCheck};button.click();button.click()}`)
+    await wait(() => evaluate('window.workoutAccess.requests.length===1'))
+    assert.equal(await evaluate(`(${finishCheck})?.disabled!==false`),true)
+    await evaluate('window.workoutAccess.completeRequest()')
+    await wait(() => evaluate('document.querySelector("main h1")?.textContent==="운동 기록 요약" && window.workoutAccess.closed().writable && !window.workoutAccess.closed().busy'))
+    assert.equal(await evaluate('window.workoutAccess.requests[0]===window.workoutAccess.original.finish.requestJson'),true)
+    assert.equal(await evaluate('window.workoutAccess.read()'),null)
+
+    for (const closedStatus of ['FINISHED', 'AUTO_CLOSED']) {
+      await send('Page.navigate', { url: origin + '/boundary' })
+      await wait(() => evaluate('typeof window.startBoundary === "function"'))
+      const continueButton = findButton('운동 이어가기')
+      const handoff = 'document.querySelector(\'[aria-label="운동 세션 상태"]\')'
+      await evaluate(`window.startBoundary();
+        const remote = { ...window.startScenario.session, editorDeviceId: crypto.randomUUID() };
+        const publish = detail => {
+          window.boundaryState = { ...window.boundaryState, active: detail.status === 'ACTIVE' ? detail : null, detail, copySaved: true };
+          window.startScenario.listeners.forEach(fn => fn());
+          return detail;
+        };
+        publish(remote);
+        window.handoffRead = async () => window.handoffOffline ? null : publish(window.handoffClosed ?? remote);
+      `)
+      await wait(() => evaluate('!!(' + continueButton + ')'))
+      assert.equal(await evaluate('!!(' + handoff + ')'), false)
+      await evaluate('(' + continueButton + ').click()')
+      await wait(() => evaluate('!!(' + handoff + ')'))
+      await evaluate(`window.handoffOffline = true; window.dispatchEvent(new Event('online'))`)
+      await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
+      assert.equal(await evaluate('!!(' + handoff + ')'), true)
+      await evaluate(`window.handoffOffline = false; window.handoffClosed = { ...window.boundaryState.detail, status: ${JSON.stringify(closedStatus)},
+        version: '1', closedAt: new Date().toISOString() }; window.dispatchEvent(new Event('online'))`)
+      const startButton = findButton('운동 시작')
+      await wait(() => evaluate('!(' + handoff + ') && !!(' + startButton + ')'))
+      assert.equal(await evaluate("!!document.querySelector('dialog[open], [data-boundary-summary]')"), false)
     }
+
+    await access('closed-finish')
+    await wait(() => evaluate('window.workoutAccess?.phase==="closed-finish" && window.workoutAccess.closed().server?.status==="FINISHED"'))
+    assert.equal(await evaluate('window.workoutAccess.requests.length'),0)
+    assert.equal(await evaluate('window.workoutAccess.read()'),null)
+    assert.equal(await evaluate(`!(${findButton('종료 결과 확인')})`),true)
 
     await access('finish-revoked')
     const recheckFinish = findButton('종료 결과 확인')
@@ -399,7 +430,7 @@ test('real React reconciliation respects workout, settings, account, generation 
     await evaluate('window.workoutAccess.completeRequest()')
     await wait(() => evaluate('document.querySelector("main h1")?.textContent==="운동 기록 요약" && window.workoutAccess.closed().writable && !window.workoutAccess.closed().busy'))
     assert.equal(await evaluate('new Set(window.workoutAccess.requests).size'),1)
-    assert.equal(await evaluate('window.workoutAccess.read().then(w=>!!w.finish.ack && w.snapshot.performedSets.length===1)'),true)
+    assert.equal(await evaluate('window.workoutAccess.read()'),null)
 
     await access('finish-rejected')
     await wait(() => evaluate(`window.workoutAccess?.phase==='finish-rejected' && !!(${recheckFinish}) && !(${recheckFinish}).disabled`))
@@ -416,9 +447,8 @@ test('real React reconciliation respects workout, settings, account, generation 
     await wait(() => evaluate('document.querySelector("main h1")?.textContent==="운동 기록 요약" && window.workoutAccess.closed().writable && !window.workoutAccess.closed().busy'))
     assert.equal(await evaluate('window.workoutAccess.requests.length'),3)
     assert.equal(await evaluate('new Set(window.workoutAccess.requests).size'),1)
-    assert.equal(await evaluate(`window.workoutAccess.read().then(w=>!!w.finish.ack && w.pendingSnapshot===null &&
-      w.finish.endedAt===window.workoutAccess.original.finish.endedAt &&
-      JSON.stringify(w.snapshot.performedSets)===JSON.stringify(window.workoutAccess.original.snapshot.performedSets))`),true)
+    assert.equal(await evaluate('window.workoutAccess.read()'),null)
+    assert.equal(await evaluate('window.workoutAccess.closed().server.snapshot.state.performedSets.length'),1)
   } catch(error){if(ws?.readyState===1){try{console.error('Boundary DOM:',await evaluate('document.body.innerText'));console.error('Boundary requests:',await evaluate('window.boundaryRequests'))}catch{}}throw error} finally {
     if (ws?.readyState === 1) { try { await send('Browser.close') } catch { /* closed */ } }
     if (browser?.exitCode === null) await new Promise(r => browser.once('exit', r))
