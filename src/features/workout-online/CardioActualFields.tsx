@@ -21,7 +21,7 @@ export function CardioActualFields({ time, draft, bpm, bpmConfirmed, initial, ac
   const distance = realDistance || distanceCandidate
   const speed = draft.speed || speedCandidate
   const shownBpm = bpm || bpmCandidate
-  const distanceModified = original ? realDistance !== (original.distanceKm ?? '') : draft.distanceSource === 'manual'
+  const distanceModified = draft.distanceSource === 'manual' && (!original || draft.distance === realDistance && draft.distance !== (original.distanceKm ?? ''))
   const speedModified = original ? draft.speed !== (original.measurement?.actualSpeedKmh ?? '') : draft.speedSource === 'manual'
   const bpmModified = bpm !== (original?.averageBpm == null ? '' : String(original.averageBpm))
 

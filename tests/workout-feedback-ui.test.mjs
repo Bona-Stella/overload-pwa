@@ -199,6 +199,103 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     })
     const click=async text=>{await evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&!b.disabled).click()`)}
     const viewport = width => send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:true})
+    await t.test('handoff timeout and failed confirmation offer a retry with the same IndexedDB request', async () => {
+      await evaluate(`window.feedback.record('handoff')`)
+      try {
+        await wait(() => evaluate(`window.feedback.handoff?.state().copySaved`))
+        await click('이 기기로 운동 가져오기')
+        await wait(() => evaluate(`document.querySelector('dialog[open]')?.textContent.includes('기기 변경 실패')`))
+        assert.equal(await evaluate(`window.feedback.handoff.editor().writable`),false)
+        assert.equal(await evaluate(`window.feedback.handoff.state().detail.writerEpoch`),'0')
+        assert.equal(await evaluate(`window.feedback.handoff.transport.current().writerEpoch`),'1')
+        assert.equal(await evaluate(`window.feedback.handoff.transport.calls.filter(c=>c.method==='GET'&&c.path==='/api/v1/workout-sessions/'+window.feedback.handoff.state().detail.id).length`),1)
+        await click('다시 시도')
+        await wait(() => evaluate(`window.feedback.handoff.editor().writable && !document.querySelector('dialog[open]')`))
+        const result=await evaluate(`(() => {
+          const h=window.feedback.handoff, requests=h.transport.calls.filter(c=>c.method==='POST')
+          return { bodies:requests.map(c=>c.body), transfers:h.transport.transfers(), epoch:h.editor().workout.writerEpoch,
+            owns: h.editor().workout.editorDeviceId === h.state().deviceId }
+        })()`)
+        assert.equal(result.bodies.length,2)
+        assert.equal(result.bodies[0],result.bodies[1])
+        assert.equal(JSON.parse(result.bodies[0]).expectedWriterEpoch,'0')
+        assert.equal(result.transfers,1)
+        assert.equal(result.epoch,'1')
+        assert.equal(result.owns,true)
+      } finally { await evaluate(`window.feedback.record(null)`) }
+    })
+    await t.test('cardio completion, summary and detail share the 2 by 2 actual grid at mobile and desktop widths', async () => {
+      try {
+        for(const view of ['cardio-completed','derived-summary','derived-cardio']) {
+          await evaluate(`window.feedback.record(${JSON.stringify(view)})`)
+          await wait(() => evaluate(`!!document.querySelector('dl[aria-label="실제 완료 기록"]')`))
+          for(const width of [320,393,430,1280]) {
+            await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:width<500})
+            const grid=await evaluate(`(() => {
+              const grid=document.querySelector('dl[aria-label="실제 완료 기록"]')
+              const boxes=[...grid.children].map(cell=>cell.getBoundingClientRect())
+              return {labels:[...grid.querySelectorAll('dt')].map(dt=>dt.textContent),values:[...grid.querySelectorAll('dd')].map(dd=>dd.textContent),
+                calculated:grid.textContent.includes('계산 거리'), missing:!!grid.querySelector('[aria-label="미입력"]'),
+                aligned:boxes[0].x===boxes[2].x&&boxes[1].x===boxes[3].x&&boxes[0].y===boxes[1].y&&boxes[2].y===boxes[3].y&&boxes[2].y>boxes[0].y,
+                fits:document.documentElement.scrollWidth<=innerWidth&&boxes.every(box=>box.left>=0&&box.right<=innerWidth)}
+            })()`)
+            assert.deepEqual(grid,{labels:['실제 활동 시간','실제 거리','평균 속도','평균 심박수'],values:['00:10:00','1.0km','6.0km/h','—'],calculated:true,missing:true,aligned:true,fits:true},`${view} at ${width}px`)
+          }
+        }
+      } finally {
+        await evaluate(`window.feedback.record(null)`)
+        await send('Emulation.clearDeviceMetricsOverride')
+      }
+    })
+    await t.test('the correction panel marks direct distance edits and keeps recalculated distances unmarked', async () => {
+      const openEditor = async () => {
+        await wait(() => evaluate(`!!document.querySelector('button[aria-label="운동 기록 메뉴"]')`))
+        await evaluate(`document.querySelector('button[aria-label="운동 기록 메뉴"]').click()`)
+        await click('기록 정정')
+        await evaluate(`document.querySelector('[aria-label="유산소 수행"] button[aria-expanded="false"]').click()`)
+        await wait(() => evaluate(`!!document.querySelector('[aria-label="수행 정정"]')`))
+      }
+      const edit = async (label,value) => {
+        await evaluate(`document.querySelector(${JSON.stringify('button[aria-label="'+label+'"]')}).click()`)
+        await click('직접 입력')
+        await evaluate(`(() => { const input=document.querySelector('dialog[open]:not(:has(dialog[open])) input')
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)})
+          input.dispatchEvent(new Event('input',{bubbles:true})) })()`)
+        await click('확인')
+      }
+      const numeric = () => evaluate(`(() => {
+        const pane=document.querySelector('[aria-label="수행 정정"]')
+        const value=(el)=>[el.textContent,el.dataset.numericValue]
+        return {distance:value(pane.querySelector('button[aria-label="실제 거리 수정"]').previousElementSibling.querySelector('[data-numeric-value]')),
+          speed:value(pane.querySelector('[aria-label="실제 평균 속도 (km/h)"] [data-numeric-value]'))}
+      })()`)
+      try {
+        await viewport(393)
+        await evaluate(`window.feedback.record('derived-cardio')`)
+        await openEditor()
+        await edit('실제 평균 속도 (km/h)','12')
+        assert.deepEqual(await numeric(),{distance:['2.0','confirmed'],speed:['12.0','modified']})
+        await edit('실제 거리 수정','3')
+        assert.deepEqual(await numeric(),{distance:['3.0','modified'],speed:['12.0','modified']})
+        await edit('실제 평균 속도 (km/h)','6')
+        assert.deepEqual(await numeric(),{distance:['3.0','modified'],speed:['6.0','confirmed']})
+        await edit('실제 거리 수정','1')
+        assert.deepEqual(await numeric(),{distance:['1.0','confirmed'],speed:['6.0','confirmed']})
+        assert.equal(await evaluate(`document.querySelector('[aria-label="수행 정정"] [data-draft-changed]')`),null)
+        await edit('실제 평균 속도 (km/h)','12')
+        await click('변경사항 저장')
+        await wait(()=>evaluate('window.feedback.corrections.length===1'))
+        assert.deepEqual(await evaluate(`(() => { const {distanceKm,measurement}=window.feedback.corrections[0].cardioCorrections[0]; return {distanceKm,measurement} })()`),
+          {distanceKm:'2',measurement:{actualSpeedKmh:'12',distanceSource:'CALCULATED'}})
+        await evaluate(`window.feedback.record('detail')`)
+        await openEditor()
+        await edit('실제 평균 속도 (km/h)','12')
+        assert.deepEqual(await numeric(),{distance:['2.1','confirmed'],speed:['12.0','modified']})
+      } finally {
+        await evaluate(`window.feedback.record(null);window.feedback.corrections.length=0`)
+        await send('Emulation.clearDeviceMetricsOverride')
+      }
+    })
     const closeKeyboard = async () => {
       await evaluate(`delete visualViewport.height;delete visualViewport.offsetTop;delete visualViewport.pageTop;visualViewport.dispatchEvent(new Event('resize'))`)
       await wait(() => evaluate(`!document.querySelector('[data-keyboard-open]')`))
@@ -813,7 +910,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       if(captureEvidence)await writeFile(resolve(directory,'integrated-record-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'))
     }
     assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'WEIGHT/CARDIO summary fonts')
-    assert.match(await evaluate('document.querySelector(\'[aria-label="유산소 수행"] h4 + strong\').textContent'),/00:20:30$/,'summary displays the correction badge and rounded seconds')
+    assert.equal(await evaluate(`document.querySelector('dl[aria-label="실제 완료 기록"] div:first-child dd [data-modified]').textContent`),'00:20:30',
+      'summary highlights the corrected activity time and preserves rounded seconds')
     assert.match(await evaluate('document.querySelector(\'[aria-label="유산소 수행"]\').textContent'),/자동 기록 00:20:00/)
     await evaluate("window.feedback.record('detail')")
     const recordMenu = 'button[aria-label="운동 기록 메뉴"]'

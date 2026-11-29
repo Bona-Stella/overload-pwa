@@ -9,6 +9,7 @@ import { searchExercises } from '../src/features/workout-online/catalog.ts'
 import { cardioPlan, draftCardio } from '../src/features/workout-online/cardio-draft.ts'
 import * as validate from '../src/features/workout-online/validation.ts'
 import { USER, OTHER, DEVICE, ROUTINE, scope, start, session, routine, bootstrap } from './fixtures/workout-online-data.mjs'
+import { handoffTransport } from './fixtures/handoff-transport.mjs'
 
 const gate=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}}
 const settle=async()=>{for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r))}
@@ -341,6 +342,121 @@ test('a confirmed FINISH clears the active-session block on the next START', asy
   assert.equal(s.starts.length,1)
   assert.notEqual(s.starts[0].id,running.id)
 })
+
+async function setupHandoff(t, options) {
+  const transport = handoffTransport(options)
+  const denied = []
+  const auth = new AuthController(new AuthApi(transport.fetch, 150), Date.now, () => {}, () => {}, {
+    identity: async () => {}, deny: async () => { denied.push(true) },
+  })
+  let saved, fixed
+  const store = {
+    deviceId: async () => DEVICE, attempt: async () => null, copies: async () => [],
+    saveSession: async (_, server) => { saved = server },
+    prepareTakeover: async (scope, _id, editorDeviceId, expectedWriterEpoch) => {
+      const request = { dataGeneration: scope.dataGeneration, editorDeviceId, expectedWriterEpoch }
+      fixed ??= { request, requestJson: JSON.stringify(request) }
+      return fixed
+    },
+  }
+  const controller = new WorkoutOnlineController(new WorkoutApi(auth), store)
+  t.after(controller.connect(auth))
+  await auth.start()
+  await settle()
+  assert.equal(controller.getSnapshot().detail?.editorDeviceId, OTHER)
+  assert.equal(controller.getSnapshot().copySaved, true)
+  transport.calls.length = 0
+  return { transport, auth, controller, denied, saved: () => saved, fixed: () => fixed }
+}
+
+test('authenticated takeover writes once and only reconciles timed-out responses by reading the exact session', async t => {
+  for (const fault of [undefined, 'timeout', 'body-timeout']) await t.test(fault ?? 'normal response', async t => {
+    const { transport, auth, controller, saved, fixed } = await setupHandoff(t, { post: [fault] })
+    const attempt = controller.takeover()
+    await controller.takeover()
+    assert.equal(controller.getSnapshot().detail.editorDeviceId, OTHER)
+    assert.equal(await attempt, undefined)
+    const result = controller.getSnapshot()
+    assert.deepEqual(result.detail, transport.current())
+    assert.deepEqual(saved(), transport.current())
+    assert.equal(result.copySaved, true)
+    assert.equal(result.detail.writerEpoch, '1')
+    assert.equal(result.detail.editorDeviceId, DEVICE)
+    assert.equal(transport.transfers(), 1)
+    assert.equal(auth.getSnapshot().status, 'authenticated')
+    const calls = transport.calls.map(({ path, method }) => `${method} ${path}`)
+    const postIndex = calls.indexOf(`POST /api/v1/workout-sessions/${start.id}/takeover`)
+    assert.deepEqual(calls.slice(0, postIndex), ['GET /api/v1/auth/session', 'GET /api/v1/auth/csrf', 'GET /api/v1/auth/session'])
+    assert.equal(transport.calls[postIndex].body, fixed().requestJson)
+    assert.deepEqual(calls.slice(postIndex + 1), fault ? ['GET /api/v1/auth/session', `GET /api/v1/workout-sessions/${start.id}`] : [])
+  })
+})
+
+test('an unconfirmed authenticated takeover retries the identical fixed body without advancing the server epoch twice', async t => {
+  const { transport, controller, fixed } = await setupHandoff(t, { post: ['timeout'], detail: ['timeout'] })
+  assert.match(await controller.takeover(), /기기 변경 결과를 확인하지 못했습니다/)
+  assert.equal(controller.getSnapshot().detail.editorDeviceId, OTHER)
+  assert.equal(transport.current().editorDeviceId, DEVICE)
+  assert.equal(await controller.takeover(), undefined)
+  assert.deepEqual(transport.calls.filter(call => call.method === 'POST').map(call => call.body), [fixed().requestJson, fixed().requestJson])
+  assert.equal(transport.transfers(), 1)
+  assert.equal(controller.getSnapshot().detail.editorDeviceId, DEVICE)
+})
+
+test('takeover preserves the fixed attempt and blocks editing on disconnect, authentication failure or account replacement', async t => {
+  for (const fault of ['disconnected', 'unauthorized', 'account-replaced']) await t.test(fault, async t => {
+    const harness = await setupHandoff(t, { post: [fault === 'account-replaced' ? () => {
+      harness.transport.sessionOwner = OTHER
+      throw new TypeError('Response lost')
+    } : fault] })
+    const { transport, auth, controller, denied, fixed, saved } = harness
+    await controller.takeover()
+    assert.equal(auth.getSnapshot().status, 'unavailable')
+    assert.equal(auth.getSnapshot().offlineNetworkFailure, fault === 'disconnected')
+    assert.equal(denied.length, Number(fault !== 'disconnected'))
+    assert.equal(controller.getSnapshot().detail?.editorDeviceId, fault === 'account-replaced' ? undefined : OTHER)
+    assert.equal(saved().writerEpoch, '0')
+    assert.equal(fixed().request.expectedWriterEpoch, '0')
+    assert.equal(transport.calls.filter(call => call.method === 'POST').length, 1)
+    assert.ok(!transport.calls.some(call => call.method === 'GET' && call.path.endsWith(start.id)))
+  })
+})
+
+test('takeover result confirmation respects account, generation, session, and newer writer state', async t => {
+  for (const change of ['account', 'generation', 'session', 'late-writer', 'closed']) await t.test(change, async t => {
+    const reading = gate(), answer = gate()
+    const { transport, auth, controller, saved } = await setupHandoff(t, { post: ['timeout'], detail: [async remote => {
+      reading.resolve()
+      await answer.promise
+      const result = change === 'generation' ? { ...remote, dataGeneration: '0' }
+        : change === 'session' ? { ...remote, id: crypto.randomUUID() }
+          : change === 'closed' ? { ...remote, status: 'AUTO_CLOSED', closedAt: remote.lastWorkoutSyncedAt, version: '2' } : remote
+      return json(result)
+    }] })
+    const attempt = controller.takeover()
+    try {
+      await Promise.race([reading.promise, attempt.then(() => assert.fail('Expected confirmation GET'))])
+      assert.equal(controller.getSnapshot().detail.editorDeviceId, OTHER)
+      if (change === 'account') auth.invalidateLocalWorkoutAccess()
+      if (change === 'late-writer') controller.observeSession({ ...transport.current(), version: '2', writerEpoch: '2', editorDeviceId: OTHER })
+    } finally { answer.resolve() }
+    const issue = await attempt
+    assert.equal(transport.transfers(), 1)
+    const result = controller.getSnapshot()
+    if (change === 'closed') {
+      assert.equal(saved().status, 'AUTO_CLOSED')
+      assert.equal(result.detail.status, 'AUTO_CLOSED')
+      assert.equal(result.active, null)
+    } else {
+      assert.equal(saved().editorDeviceId, OTHER)
+      assert.notEqual(result.detail?.editorDeviceId, DEVICE)
+      if (change === 'generation' || change === 'account') assert.equal(result.scope, null)
+      if (change === 'late-writer') assert.equal(result.detail.writerEpoch, '2')
+      if (change === 'session' || change === 'late-writer') assert.match(issue, /결과를 확인하지 못했습니다/)
+    }
+  })
+})
+
 test('lost takeover response confirms this device from detail without repeating the write', async t => {
   let remote = session({ editorDeviceId: OTHER }), sends = 0
   const s = setup({ active: async () => ({ ...scope, session: remote }), detail: async () => remote,

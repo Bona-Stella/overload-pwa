@@ -17,6 +17,13 @@ const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, m
 export function Front18Record({ example, session, onBack }: { example?: RecordExample; session?: Session; onBack: () => void }) {
   const [fixture] = useState(() => {
     const original = structuredClone(session ?? reviewSample('normal').sessions[1])
+    if (example === 'correction') {
+      const cardio = original.snapshot.state.cardioResults.find(record => record.status === 'COMPLETED')
+      if (cardio?.status === 'COMPLETED') {
+        cardio.result = { activeMs: 600_000, timerMs: 600_000, corrected: false, distanceKm: '1', averageBpm: null,
+          measurement: { actualSpeedKmh: '6', distanceSource: 'CALCULATED' } }
+      }
+    }
     let remote = structuredClone(original)
     const initial = original
     const review = processWeightReview(original, !!session)

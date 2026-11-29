@@ -691,9 +691,11 @@ test('real React reconciliation respects workout, settings, account, generation 
     }
     for (const view of ['summary','detail']) {
       await evaluate(`window.cardioSurface.setView('${view}')`)
-      await wait(() => evaluate(`!!document.querySelector('[aria-label="유산소 수행"]')`))
-      const values = await evaluate(`document.querySelector('[aria-label="유산소 수행"]').textContent`)
-      assert.ok(values.includes('3.234567 km') && values.includes('6.123456 km/h'))
+      const recordGrid = `[aria-label="유산소 수행"] ${actualGrid}`
+      await wait(() => evaluate(`!!document.querySelector('${recordGrid}')`))
+      const measurements = await evaluate(`Array.from(document.querySelectorAll('${recordGrid} dd small'),
+        unit => [unit.previousSibling.textContent, unit.textContent])`)
+      assert.deepEqual(measurements, [['3.234567', 'km'], ['6.123456', 'km/h'], ['142', 'BPM']])
     }
     await evaluate(`document.querySelector('button[aria-label="운동 기록 메뉴"]').click()`)
     await evaluate(`(${findButton('기록 정정')}).click()`)

@@ -155,6 +155,6 @@
 .detail .saveBatch:enabled { background: var(--record-correction-cta); border-color: var(--record-correction-cta); color: var(--on-accent); }
 .deletionLabel, [data-deletion] strong, [data-deletion].cardioActual { color: var(--status-danger-text); }
 [data-deletion] strong, [data-deletion].cardioActual { text-decoration: line-through; }
-.detail .deletionLabel, [data-deletion] .changedValue { color: var(--status-danger-text); }
+.detail .deletionLabel, [data-deletion] :is(.changedValue, [data-modified]) { color: var(--status-danger-text); }
 .deletionLabel { text-decoration: none; }
 .changeDetails + .changeDetails { border-top: 1px solid var(--border-subtle); padding-top: 10px; }

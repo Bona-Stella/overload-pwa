@@ -296,7 +296,7 @@ export class AuthController {
       if (signal.aborted || this.generation !== generation) throw obsolete()
       let failure = error
       if (current() && error instanceof AuthError && ['NETWORK', 'TIMEOUT'].includes(error.code)) {
-        const recoverableWorkoutWrite = method === 'POST' && /^\/api\/v1\/workout-sessions(?:\/[0-9a-f-]+\/finish)?$/.test(path)
+        const recoverableWorkoutWrite = method === 'POST' && /^\/api\/v1\/workout-sessions(?:\/[0-9a-f-]+\/(?:finish|takeover))?$/.test(path)
           || method === 'PUT' && /^\/api\/v1\/workout-sessions\/[0-9a-f-]+\/snapshot$/.test(path)
         // The frozen workout writes can reconcile a lost response while the account is still reachable.
         if (globalThis.navigator?.onLine === false || method !== 'GET' && !recoverableWorkoutWrite) this.networkUnavailable()

@@ -11,11 +11,10 @@ import type { RecordField } from '../workout-online/record-changes.ts'
 import { useLayoutEffect } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
-import { distanceLabel, distanceSourceLabel } from '../workout-online/cardio-measurement.ts'
 import { cardioPlanLabel } from '../home/model.ts'
 import { formatDuration } from '../workout/model.ts'
-import { exactActivityTime } from '../../components/duration.ts'
 import { equipmentLabel } from '../workout-online/equipment.ts'
+import { CardioActual } from './CardioFocus.tsx'
 import { WeightReview } from './WeightReview.tsx'
 import type { LoadType, Manufacturer } from '../workout-online/types.ts'
 import type { CardioFocusData, SetResult } from './types.ts'
@@ -160,27 +159,17 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
           {detail ? recordFacts && <b>총 {recordFacts.achievement.cardio.completed}/{recordFacts.achievement.cardio.planned}종목</b> : <b>총 {cardioCount}종목</b>}</div>
         {cardio.map((item,index) => {
           const controls = item.recordId && recordChanges?.controls(item.recordId, item.plan?.name ?? '유산소')
+          const correctedFields = item.recordId ? recordChanges?.corrected.get(item.recordId) : undefined
           return <section className={styles.recordItem} data-achievement={detail&&achievementReasons[item.id]?.length?recordFacts?.status.kind:undefined} key={item.id}>
           <div className={detailStyles.cardioHeading} data-deletion={isDeleted(item.recordId) || undefined}><h4><span className={detailStyles.number}>{String(index+1).padStart(2,'0')}</span>{item.plan?.name ?? '운동 정보 확인 필요'}{item.added&&<small className="muted"> · 세션에서 추가</small>}</h4>
-            {item.result&&<strong className={detailStyles.cardioTime}>
-              {!detail && <span className="sr-only">실제 활동 시간 </span>}
-              {!detail && !recordChanges?.preview && item.result.corrected && <span className={detailStyles.corrected}>수정</span>}
-              {displayValue(item.recordId, 'time', mark(item.recordId, 'time') ? exactActivityTime(item.result.activeMs) : formatDuration(item.result.activeMs))}
-            </strong>}
             {isDeleted(item.recordId) && <small className={detailStyles.deletionLabel}>삭제 예정</small>}
             {controls && controls.trigger}
           </div>
           <p className="muted small">{item.plan ? '목표 ' + cardioPlanLabel(item.plan) : '계획 정보 확인 필요'}</p>
           {detail&&achievementReasons[item.id]?.map(reason=><p className={styles.achievementReason} key={reason}>{recordFacts?.status.mark} {reason}</p>)}
           {item.result ? <div className={detailStyles.cardioActual} data-deletion={isDeleted(item.recordId) || undefined}>
-            {item.result.corrected&&<p className="muted small">자동 기록 {formatDuration(item.result.timerMs)}</p>}
-            {detail ? <p>{item.result.distanceKm === null ? distanceLabel(item.result) : <>{distanceSourceLabel(item.result.measurement?.distanceSource)} {displayValue(item.recordId, 'distance', item.result.distanceKm + ' km')}</>} · 평균 심박 {displayValue(item.recordId, 'bpm', item.result.averageBpm === null ? '미입력' : item.result.averageBpm + ' BPM')}</p>
-              : (item.result.distanceKm !== null || item.result.averageBpm !== null) && <p>
-                {item.result.distanceKm !== null && <>{distanceSourceLabel(item.result.measurement?.distanceSource)} {displayValue(item.recordId, 'distance', item.result.distanceKm + ' km')}</>}
-                {item.result.distanceKm !== null && item.result.averageBpm !== null && ' · '}
-                {item.result.averageBpm !== null && <>평균 심박 {displayValue(item.recordId, 'bpm', item.result.averageBpm + ' BPM')}</>}
-              </p>}
-            {item.result.measurement?.actualSpeedKmh!=null&&<p>{detail ? '실제 속도' : '실제 평균 속도'} {displayValue(item.recordId, 'speed', item.result.measurement.actualSpeedKmh + ' km/h')}</p>}
+            <CardioActual result={item.result} exactMeasurements correctedFields={correctedFields}
+              timeModified={correctedFields?.has('time') || !detail && !recordChanges?.preview && item.result.corrected} />
           </div> : <p className="muted small">{item.phase === 'ready' ? '미시작' : '미완료 · 건너뜀'}</p>}
           {controls && controls.editor}
         </section>})}

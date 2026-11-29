@@ -323,52 +323,62 @@ export class WorkoutOnlineController {
   takeover = async () => {
     const { scope, detail, deviceId } = this.state, context = this.context()
     if (!context || !scope || !detail || !deviceId || detail.editorDeviceId === deviceId || detail.status !== 'ACTIVE' || detail.deletedAt || !this.store.prepareTakeover) return
+    const current = () => context.current() && this.state.scope === scope && this.state.detail?.id === detail.id && this.state.deviceId === deviceId
+    const latest = (server: Session) => [this.state.detail, this.state.active].every(known =>
+      known?.id !== server.id || BigInt(known.version) < BigInt(server.version)
+      || known.version === server.version && known.writerEpoch === server.writerEpoch
+      && known.editorDeviceId === server.editorDeviceId && known.status === server.status && known.deletedAt === server.deletedAt)
+    const unconfirmed = '기기 변경 결과를 확인하지 못했습니다. 다시 시도해 주세요.'
     this.set({ busy: true, issue: null })
     let lease: Awaited<ReturnType<typeof acquireEditor>> = null
-    let fixed: Awaited<ReturnType<WorkoutStore['prepareTakeover']>> | null = null
+    let confirming = false
     try {
       lease = await acquireEditor({ ...scope, sessionId: detail.id, editorDeviceId: deviceId, writerEpoch: detail.writerEpoch })
-      if (!context.current()) return
-      if (!lease) return '다른 탭이 운동을 편집 중이거나 편집 잠금을 지원하지 않습니다.'
-      fixed = await this.store.prepareTakeover(scope, detail.id, deviceId, detail.writerEpoch)
-      if (!context.current()) return
-      const server = await this.api.takeover(scope, detail.id, fixed.request, context.signal)
-      if (!context.current()) return
+      if (!current()) return
+      const fixed = lease?.held() && await this.store.prepareTakeover(scope, detail.id, deviceId, detail.writerEpoch)
+      if (!current()) return
+      if (!fixed || !lease?.held()) return '다른 탭이 운동을 편집 중이거나 편집 잠금을 지원하지 않습니다.'
+      const before = this.state.detail
+      if (before?.status !== 'ACTIVE' || before.deletedAt) return
+      if (before.writerEpoch !== detail.writerEpoch || before.editorDeviceId !== detail.editorDeviceId) {
+        return '편집 기기가 바뀌었습니다. 현재 상태를 확인하고 다시 선택해 주세요.'
+      }
+      const expectedEpoch = BigInt(fixed.request.expectedWriterEpoch)
+      let server: Session
+      try {
+        server = await this.api.takeover(scope, detail.id, fixed.request, context.signal)
+        if (server.status !== 'ACTIVE' || server.deletedAt || server.editorDeviceId !== deviceId || BigInt(server.writerEpoch) !== expectedEpoch + 1n) {
+          throw new WorkoutApiError('RESPONSE_INVALID')
+        }
+      } catch (error) {
+        if (!current()) return
+        const { code, status } = (error ?? {}) as { code?: string; status?: number }
+        if (takeoverBoundary(error) || status && status < 500 && !['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID',
+          'EDITOR_OWNERSHIP_LOST', 'SESSION_AUTO_CLOSED', 'SESSION_NOT_ACTIVE', 'SESSION_DELETED'].includes(code ?? '')) throw error
+        confirming = true
+        server = await this.api.detail(scope, detail.id, context.signal)
+      }
+      if (!current()) return
+      if (!latest(server) || server.status === 'ACTIVE' && server.editorDeviceId === deviceId && BigInt(server.writerEpoch) <= expectedEpoch) return unconfirmed
       if (await this.store.saveSession(scope, server) === false) throw new WorkoutApiError('RESPONSE_INVALID')
+      if (!current()) return
+      if (confirming && server.status === 'ACTIVE' && !server.deletedAt && server.editorDeviceId !== deviceId) {
+        await this.store.rejectTakeover?.(scope, detail.id, deviceId, fixed.requestJson, server)
+      }
       // Release the takeover request's lock before publishing/mounting the new epoch editor.
       await lease.release(); lease = null
-      if (context.current()) { this.observeSession(server); this.set({ copySaved: true }) }
-    } catch (error) {
-      const { code, status } = (error ?? {}) as { code?: string; status?: number }
-      const uncertain = !status || status >= 500 || code === 'RESPONSE_INVALID'
-      const unconfirmed = '기기 변경 결과를 확인하지 못했습니다. 다시 시도해 주세요.'
-      if (context.current() && fixed && (uncertain || ['EDITOR_OWNERSHIP_LOST', 'SESSION_AUTO_CLOSED', 'SESSION_NOT_ACTIVE', 'SESSION_DELETED'].includes(code ?? ''))) {
-        try {
-          const server = await this.api.detail(scope, detail.id, context.signal)
-          if (!context.current()) return
-          if (await this.store.saveSession(scope, server) === false) throw new WorkoutApiError('RESPONSE_INVALID')
-          if (server.status === 'ACTIVE' && server.editorDeviceId !== deviceId && this.store.rejectTakeover) {
-            await this.store.rejectTakeover(scope, detail.id, deviceId, fixed.requestJson, server)
-          }
-          await lease?.release(); lease = null
-          if (context.current()) {
-            this.observeSession(server)
-            this.set({ copySaved: true })
-            if (server.status === 'ACTIVE' && !server.deletedAt && server.editorDeviceId !== deviceId) {
-              return server.writerEpoch === detail.writerEpoch ? unconfirmed : '편집 기기가 바뀌었습니다. 현재 상태를 확인하고 다시 선택해 주세요.'
-            }
-          }
-        } catch (failure) {
-          if (!context.current()) return
-          if (failure instanceof LocalStoreError) return failure.message
-          if (takeoverBoundary(failure)) { this.failure(failure); return }
-          return unconfirmed
-        }
-      } else if (context.current()) {
-        if (takeoverBoundary(error)) { this.failure(error); return }
-        if (error instanceof LocalStoreError) return error.message
-        return uncertain ? '기기 변경 요청을 준비하지 못했습니다. 다시 시도해 주세요.' : onlineIssue(error)
+      if (!current() || !latest(server)) return
+      this.observeSession(server)
+      if (!current() || this.state.detail !== server) return
+      this.set({ copySaved: true })
+      if (server.status === 'ACTIVE' && !server.deletedAt && server.editorDeviceId !== deviceId) {
+        return server.writerEpoch === detail.writerEpoch ? unconfirmed : '편집 기기가 바뀌었습니다. 현재 상태를 확인하고 다시 선택해 주세요.'
       }
+    } catch (error) {
+      if (!current()) return
+      if (takeoverBoundary(error)) { this.failure(error); return }
+      if (error instanceof LocalStoreError) return error.message
+      return confirming ? unconfirmed : onlineIssue(error)
     }
     finally { await lease?.release(); if (context.current()) this.set({ busy: false }) }
   }

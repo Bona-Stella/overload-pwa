@@ -38,6 +38,7 @@
 
 .goals.actualGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .actualGrid > div { padding-block: 8px; }
+.actualGrid dd { overflow-wrap: anywhere; }
 .actualGrid > div:nth-child(odd) { border-inline-start: 0; }
 .actualGrid > div:nth-child(n + 3) { border-block-start: 1px solid var(--hero-border); }
 .modifiedValue { color: var(--status-warning); }

@@ -252,6 +252,11 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   await fresh('종료 확정 후 요약')
   await shown('운동 기록 요약')
   await menu()
+  await click('기록 정정·저장 결과 미확인')
+  await shown('계산 거리')
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('dl[aria-label="실제 완료 기록"] dd'), cell => cell.textContent)`),
+    ['00:10:00', '1.0km', '6.0km/h', '—'])
+  await menu()
   await click('기록 삭제 결과 미확인')
   await waitFor(() => evaluate(`(() => {
     const menu = document.querySelector('button[aria-label="운동 기록 메뉴"]')
