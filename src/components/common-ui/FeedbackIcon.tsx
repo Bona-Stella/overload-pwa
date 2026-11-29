@@ -1,6 +1,9 @@
 import styles from './FeedbackIcon.module.css'
 
 const paths = {
+  edit: 'm4 16-1 5 5-1L20 8l-4-4L4 16Zm10-10 4 4',
+  undo: 'M9 4 4 9l5 5M4 9h10a5 5 0 1 1 0 10h-3',
+  chevron: 'm6 9 6 6 6-6',
   close: 'm18 6-12 12M6 6l12 12',
   check: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM8.5 12l2.5 2.5 4.5-5',
   critical: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 8v4m0 4h.01',

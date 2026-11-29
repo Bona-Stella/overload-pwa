@@ -9,14 +9,26 @@
 .menu { position: relative; align-self: stretch; width: var(--record-menu-size); margin-inline-end: calc(0px - var(--record-menu-outset)); }
 /* The icon follows the compact row. The trigger extends into the reserved space beside the routine name. */
 .menu > :global([data-dropdown='action']) { position: absolute; inset: 0; z-index: 3; }
-.menu > :global([data-dropdown='action']) > button[aria-haspopup] { justify-items: end; }
+.menu > :global([data-dropdown='action']) > button[aria-haspopup] {
+  box-sizing: border-box;
+  inline-size: var(--record-menu-size);
+  block-size: var(--record-menu-size);
+  min-block-size: var(--record-menu-size);
+  padding: 0;
+  border: 0;
+  filter: none;
+}
+.menu > :global([data-dropdown='action']) > button[aria-haspopup]:focus-visible { outline-offset: -2px; }
+/* Hover filters create a containing block. Keep the glyph anchored to the compact row. */
 .menu > :global([data-dropdown='action']) > button[aria-haspopup] > span {
   position: absolute;
-  inset-block-start: 50%;
+  inset-block: 0;
   inset-inline-end: var(--record-menu-outset);
-  transform: translateY(-50%);
+  display: grid;
+  align-items: center;
   pointer-events: none;
 }
+.menu > :global([data-dropdown='action']) > button[aria-haspopup]:is(:hover, :focus-visible, [aria-expanded='true']) { color: var(--text-primary); }
 .status { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: 11px; white-space: nowrap; }
 .status b { display: inline-grid; place-items: center; width: 14px; font-size: 14px; font-weight: 400; }
 .status[data-state='complete'] { color: var(--status-done); }
@@ -59,10 +71,10 @@
 .detail :global([aria-label='웨이트 수행']) > section > div:first-child > b { margin-left: auto; max-width: 100%; white-space: normal; font-size: 12px; }
 .number { display: inline-block; margin-right: 7px; color: var(--text-muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .detail :global([aria-label='웨이트 수행']) > section > p:first-of-type { margin-top: 10px; margin-bottom: 12px; }
-.detail :global([aria-label='웨이트 수행']) > section > div:not(:first-child) { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr) minmax(0,.7fr); align-items: baseline; gap: 8px; padding: 6px 0; }
-.detail :global([aria-label='웨이트 수행']) > section > div:not(:first-child) strong { font-size: 13px; }
-.detail :global([aria-label='웨이트 수행']) > section > div:not(:first-child) > small { min-width: 0; font-size: 10px; color: var(--text-muted); text-align: center; overflow-wrap: anywhere; }
-.detail :global([aria-label='웨이트 수행']) > section > div:not(:first-child) > span { min-width: 0; font-size: 11px; overflow-wrap: anywhere; }
+.detail :global([aria-label='웨이트 수행']) > section > .weightSet { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr) minmax(0,.7fr); align-items: baseline; gap: 8px; padding: 6px 0; }
+.detail :global([aria-label='웨이트 수행']) > section > .weightSet strong { font-size: 13px; }
+.detail :global([aria-label='웨이트 수행']) > section > .weightSet > small { min-width: 0; font-size: 10px; color: var(--text-muted); text-align: center; overflow-wrap: anywhere; }
+.detail :global([aria-label='웨이트 수행']) > section > .weightSet > span { min-width: 0; font-size: 11px; overflow-wrap: anywhere; }
 .cardioHeading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; }
 .cardioHeading h4 { flex: 1; min-width: 100px; }
 .cardioTime { display: inline-flex; align-items: baseline; flex-wrap: wrap; justify-content: flex-end; gap: 4px; margin-left: auto; font-size: 14px; }
@@ -80,6 +92,73 @@
 }
 .recordPending:global(.app-card) { padding: var(--space-card); }
 
+.recordDateGroup { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; min-width: 0; }
+.changedValue { color: var(--status-warning); }
+.detail :global([aria-label='웨이트 수행']) > section > .weightSet[data-editable] {
+  grid-template-columns: minmax(0,1.15fr) minmax(0,1fr) minmax(0,.7fr) 44px;
+  align-items: center;
+  padding-block: 0;
+}
+.detail .editRecord { width: 44px; min-width: 44px; min-height: 44px; padding: 0; }
+.cardioHeading:has(.editRecord) { align-items: center; }
+.correction {
+  display: grid;
+  gap: 12px;
+  margin-block: 4px 12px;
+  padding: 10px;
+  border-radius: var(--radius-control);
+  background: var(--surface-input);
+}
+.correctionFields { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.correctionNumbers { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.correctionNumbers > div { min-width: 0; }
+.correctionNumbers > div + div { border-inline-start: 1px solid var(--border-subtle); }
+.correctionNumbers :global([role='group']) > button, .additionalLoad :global([role='group']) > button { font-size: 14px; }
+.additionalLoad { display: grid; justify-items: center; gap: 4px; }
+.additionalLoad > div { width: min(100%, 160px); }
+.correctionTime { display: grid; justify-items: center; gap: 4px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 8px; }
+.correctionTime > span { color: var(--text-muted); font-size: 12px; }
+.correctionTime > div { width: 100%; text-align: center; }
+
+.editorActions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.correction .editorActions > button { min-height: 44px; padding-inline: 8px; font-size: 12px; white-space: nowrap; }
+.correction .editorActions > button.removePerformance { color: var(--status-danger-text); }
+.correction .foldEditor { display: inline-flex; align-items: center; gap: 5px; }
+.correction .foldEditor[data-draft-changed]::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-warning);
+}
+.history:global(.app-card) { gap: 0; padding-block: 10px; }
+.historyHeading, .history summary, .changeDetails dl > div, .changeAction { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.historyHeading { padding-block: 4px 8px; }
+.historyHeading h2 { margin: 0; font-size: 16px; }
+.historyHeading > span { color: var(--text-muted); font-size: 12px; }
+.history details { border-top: 1px solid var(--border-subtle); }
+.history summary { min-height: 44px; align-items: center; list-style: none; cursor: pointer; font-size: 13px; }
+.history summary::-webkit-details-marker { display: none; }
+.history summary svg { flex: none; color: var(--text-muted); }
+.history details[open] > summary svg { transform: rotate(180deg); }
+.history summary:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
+.changeDetails { padding: 4px 0 10px 8px; }
+.changeDetails h4 { margin: 0 0 8px; font-size: 13px; }
+.changeDetails dl { display: grid; gap: 6px; margin: 0; }
+.changeDetails dt, .changeDetails dd, .changeAction { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.changeDetails dd { text-align: right; }
+.changeDeleted { color: var(--status-danger-text); flex: none; }
+.changeRecovered { color: var(--status-done); flex: none; }
+.changeAction del { color: var(--text-muted); }
+
 .menu :global([data-dropdown-panel][data-placement='below']) {
   inset-block-start: calc(var(--record-menu-size) + var(--dropdown-gap));
 }
+
+.batchActions { display: grid; gap: 8px; }
+.detail .saveBatch:enabled { background: var(--record-correction-cta); border-color: var(--record-correction-cta); color: var(--on-accent); }
+.deletionLabel, [data-deletion] strong, [data-deletion].cardioActual { color: var(--status-danger-text); }
+[data-deletion] strong, [data-deletion].cardioActual { text-decoration: line-through; }
+.detail .deletionLabel, [data-deletion] .changedValue { color: var(--status-danger-text); }
+.deletionLabel { text-decoration: none; }
+.changeDetails + .changeDetails { border-top: 1px solid var(--border-subtle); padding-top: 10px; }

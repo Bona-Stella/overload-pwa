@@ -7,6 +7,7 @@ type Confirmation = {
   title: string
   description: ReactNode
   confirmLabel: string
+  cancelLabel?: string
   destructive?: boolean
   duringTraversal?: boolean
   onConfirm?: () => Promise<void>
@@ -49,7 +50,7 @@ export function useConfirmation() {
     duringTraversal={visible.duringTraversal} onDismissed={finish} onClose={cancelRequest}>
     <div id={descriptionId} data-dialog-description>{visible.description}</div>
     <div className="row">
-      <Button ref={cancel} variant="neutral" disabled={pending} onClick={cancelRequest}>취소</Button>
+      <Button ref={cancel} variant="neutral" disabled={pending} onClick={cancelRequest}>{visible.cancelLabel ?? '취소'}</Button>
       <Button variant={visible.destructive ? 'destructive' : 'primary'} loading={pending} onClick={async () => {
         const prompt = request.current
         if (!prompt || prompt.details !== visible || prompt.running || prompt.accepted !== undefined) return

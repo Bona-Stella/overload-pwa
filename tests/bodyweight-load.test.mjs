@@ -4,7 +4,7 @@ import * as model from '../src/features/workout-local/model.ts'
 import * as sync from '../src/features/workout-local/sync-state.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
 import { snapshot } from '../src/features/workout-online/validation.ts'
-import { sameRecord, recoveryRows, closedWriteFact } from '../src/features/workout-online/closed-model.ts'
+import { closedWriteFact } from '../src/features/workout-online/closed-model.ts'
 import { additionalLoadInput, bodyweightLoadLabel } from '../src/features/workout-online/bodyweight-load.ts'
 import { session, bootstrap, SESSION_EXERCISE as E, scope } from './fixtures/workout-online-data.mjs'
 
@@ -48,14 +48,6 @@ test('guards reject malformed or non-bodyweight evidence without changing valid 
   }
   for(const load of [null,'PLATE','STACK','DUMBBELL']){const bad=structuredClone(valid);bad.snapshot.performedSets[0].loadType=load;assert.equal(snapshot(bad.snapshot),false)}
   const clear=structuredClone(valid);clear.snapshot.performedSets[0].bodyweightLoad={additionalWeightKg:null};assert.ok(localWorkout(clear))
-})
-test('recovery detects added, changed and omitted extra evidence and preserves deleted records',()=>{
-  const w=complete(local(),'10'), record=w.snapshot.performedSets[0], server=session({status:'FINISHED',endedAt:new Date(at+1).toISOString()});server.snapshot.state=structuredClone(w.snapshot)
-  const changes={events:[]};assert.equal(recoveryRows(w,server,changes)[0].state,'PRESENT')
-  server.snapshot.state.performedSets[0].bodyweightLoad.additionalWeightKg='11';assert.equal(sameRecord(record,server.snapshot.state.performedSets[0]),false);assert.equal(recoveryRows(w,server,changes)[0].state,'VALUE_CONFLICT')
-  delete server.snapshot.state.performedSets[0].bodyweightLoad;assert.equal(recoveryRows(w,server,changes)[0].state,'VALUE_CONFLICT')
-  server.snapshot.state.performedSets=[];assert.equal(recoveryRows(w,server,changes)[0].state,'CANDIDATE')
-  server.snapshot.state.deletedPerformedSetIds=[record.id];assert.equal(recoveryRows(w,server,changes)[0].state,'DELETED')
 })
 test('explicit correction and clear are preserved and a lost ACK is verified from structured audit evidence',()=>{
   assert.deepEqual(additionalLoadInput('10.000000'),{additionalWeightKg:'10'});assert.deepEqual(additionalLoadInput(''),{additionalWeightKg:null})

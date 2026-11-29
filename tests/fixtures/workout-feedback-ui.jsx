@@ -282,9 +282,9 @@ function ConfirmedSummaryFixture(){
  const [cache]=useState(()=>new Map())
  const [summaryReads]=useState(()=>[])
  const [api]=useState(()=>({
-  async detail(){summaryReads.push('detail');return finishedSummarySource},
+  async detail(){summaryReads.push('detail');if(summaryReads.filter(x=>x==='detail').length===1)throw new Error('summary read failed');return finishedSummarySource},
   async assessment(){summaryReads.push('assessment');if(summaryReads.filter(x=>x==='assessment').length===1)throw new Error('summary read failed');return {...recordState.assessment,version:finishedSummarySource.version,weightReview:null}},
-  async changes(){summaryReads.push('changes');return {...recordState.changes,version:finishedSummarySource.version}},
+  async changes(){summaryReads.push('changes');return {...recordState.changes,version:summaryReads.includes('detail')?finishedSummarySource.version:'0'}},
   async weightReview(){summaryReads.push('weightReview');return {userId:finishedSummarySource.userId,dataGeneration:finishedSummarySource.dataGeneration,sessionId:finishedSummarySource.id,version:finishedSummarySource.version,current:[],approvals:[],frozen:null}},
   async finish(){summaryReads.push('finish');throw new Error('unexpected finish')},
  }))

@@ -33,20 +33,20 @@ const {createLocalWorkout,applyLocalChange,editDraft,completeSet}=await import('
 const render=(type,props)=>renderToStaticMarkup(React.createElement(type,props))
 const state={...scope,scope,userId:scope.userId,data:bootstrap,selected:null,active:null,detail:null,deviceId:DEVICE,attempt:null,status:'ready',busy:false,localReady:true,copySaved:false,issue:null,notice:''}
 const editorState=workout=>({workout:{...workout,warmupCompleted:true},memos:{},writable:true,loading:false,pending:0,issue:null,drafts:{},cardioDrafts:{},unsavedDrafts:false})
-test('AUTO_CLOSED UI keeps actual end absent, distinguishes assessments and hides protocol counters',()=>{
+test('AUTO_CLOSED UI keeps actual end absent, hides the former assessment route and protocol counters',()=>{
   const server=session({status:'AUTO_CLOSED',closedAt:'2026-11-01T01:00:00.000Z'})
   const html=render(ClosedWorkoutView,{state:{server,assessment:{completionAssessment:null,currentAssessment:{state:'EXCLUDED',reasonCodes:['AUTO_CLOSED'],evaluation:null}},changes:{events:[]},copies:[],pending:null,busy:false,writable:false,issue:null,notice:''},controller:{}})
-  assert.match(html,/종료 미확인/);assert.match(html,/기록이 자동 마감/);assert.match(html,/평가 변경 이력/);assert.match(html,/읽기 전용/);assert.doesNotMatch(html,/epoch|revision|hash/)
+  assert.match(html,/종료 미확인/);assert.match(html,/기록이 자동 마감/);assert.doesNotMatch(html,/평가 변경 이력|기록 변경 이력|수정됨/);assert.match(html,/읽기 전용/);assert.doesNotMatch(html,/epoch|revision|hash/)
 })
 test('deleted closed-session UI blocks corrections, recovery and deletion controls while retaining its history',()=>{
   const server=session({status:'AUTO_CLOSED',closedAt:'2026-11-01T01:00:00.000Z',deletedAt:'2026-11-01T01:01:00.000Z'})
   const html=render(ClosedWorkoutView,{state:{server,assessment:null,changes:{events:[]},copies:[],pending:null,busy:false,writable:true,issue:null,notice:''},controller:{}})
-  assert.match(html,/삭제된 운동/);assert.match(html,/평가 변경 이력/);assert.doesNotMatch(html,/선택한 완료 수행 복구 확인|운동 전체 논리 삭제|세트 정정·삭제/)
+  assert.match(html,/삭제된 운동/);assert.doesNotMatch(html,/평가 변경 이력|기록 변경 이력|수정됨/);assert.doesNotMatch(html,/선택한 완료 수행 복구 확인|운동 전체 논리 삭제|세트 정정·삭제/)
 })
 test('closed history shows preserved before/after values without exposing request protocol fields',()=>{
   const server=session({status:'AUTO_CLOSED',closedAt:'2026-11-01T01:00:00.000Z'}),event={id:OTHER,recordKind:'SET',changeKind:'CORRECTED',recordedAt:server.closedAt,before:{ordinal:1,weightKg:'60',reps:8},after:{ordinal:1,weightKg:'62.5',reps:9},changeContext:{sessionVersion:'2'}}
   const html=render(ClosedWorkoutView,{state:{server,assessment:null,changes:{events:[event]},copies:[],pending:null,busy:false,writable:true,issue:null,notice:''},controller:{}})
-  assert.match(html,/평가 변경 이력/);assert.doesNotMatch(html,/변경 전|변경 후/);assert.doesNotMatch(html,/sessionVersion|epoch|revision|hash/)
+  assert.match(html,/기록 변경 이력/);assert.match(html,/수정됨/);assert.match(html,/<details><summary><time/);assert.match(html,/60kg.*62.5kg/);assert.match(html,/8회.*9회/);assert.doesNotMatch(html,/sessionVersion|epoch|revision|hash/)
 })
 test('a preserved explicit cardio skip may be deleted without inventing completed measurements',()=>{
   const server=session({status:'AUTO_CLOSED',closedAt:'2026-11-01T01:00:00.000Z'});server.snapshot.state.cardioResults=[{id:OTHER,sessionActivityId:DEVICE,status:'SKIPPED',startedAt:null,occurredAt:server.closedAt,result:null}]
@@ -80,7 +80,7 @@ test('BODYWEIGHT history distinguishes explicit extra from unknown legacy weight
   const before={...record};delete before.bodyweightLoad
   const event={id:DEVICE,recordKind:'SET',recordId:OTHER,changeKind:'CORRECTED',recordedAt:server.closedAt,before,after:record,changeContext:{sessionVersion:'2'}}
   const html=render(ClosedWorkoutView,{state:{server,assessment:null,changes:{events:[event]},copies:[],pending:null,busy:false,writable:true,issue:null,notice:''},controller:{}})
-  assert.match(html,/추가 10kg × 8회/);assert.match(html,/80kg/)
+  assert.match(html,/추가 <span[^>]*>10kg<\/span> × 8회/);assert.match(html,/80kg/)
   assert.doesNotMatch(html,/명시적 추가 중량 80 kg|체중 80/)
 })
 test('INTEGER-sized planned count renders a bounded pending window rather than allocating planned slots',()=>{
@@ -224,11 +224,11 @@ const closedState=pair=>({...pair,changes:{events:[]},copies:[],pending:null,bus
 const endView=pair=>render(ClosedWorkoutView,{state:closedState(pair),controller:{},summary:true,onBack(){}})
 test('summary restores WEIGHT and CARDIO below the weight review, removes only the redundant heading and keeps actual values',()=>{
   const pair=reviewedSession(),before=structuredClone(pair.server),html=endView(pair)
-  assert.match(html,/<h1[^>]*>운동 기록 요약<\/h1>/);assert.match(html,/10\.31 · 토 · 21:00–21:30/);assert.match(html,/전체 루틴 완료/)
+  assert.match(html,/<h1[^>]*>운동 기록 요약<\/h1>/);assert.match(html,/10\.31 · 토 · 21:00–21:30/);assert.match(html,/전체 완료/)
   assert.match(html,/aria-label="홈으로"/);assert.match(html,/<h2>기록 보존 안내<\/h2>/)
   assert.match(html,/3\/3세트/);assert.match(html,/>45kg<\/span>.*>→</);assert.match(html,/기준 40kg · 6–10회 × 3세트/)
   assert.match(html,/45kg × 12회/);assert.match(html,/1,665kg/)
-  assert.doesNotMatch(html,/운동 수행<|이번 수행|유지 검토|기록 정정·복구 및 서버 평가 상세|운동 기록 메뉴/)
+  assert.doesNotMatch(html,/운동 수행<|이번 수행|유지 검토|기록 정정·복구 및 서버 평가 상세/);assert.match(html,/운동 기록 메뉴/)
   assert(html.includes('중량 변경 검토 사항') && html.indexOf('중량 변경 검토 사항')<html.indexOf('WEIGHT'))
   assert.deepEqual(pair.server,before)
 })
@@ -266,7 +266,7 @@ test('summary hides empty review states and preserves stale and mismatched data 
 test('history detail preserves original reference and actual equipment while exposing lightweight management menu',()=>{
   const html=render(ClosedWorkoutView,{state:closedState(reviewedSession()),controller:{},onBack(){}})
   assert.match(html,/운동 기록 상세/);assert.match(html,/웨이트 수행/);assert.match(html,/45kg × 12회/)
-  assert.match(html,/aria-label="운동 기록 메뉴"/);assert.match(html,/기록 정정|누락 수행 복구|기록 전체 삭제|평가 변경 이력/)
+  assert.match(html,/aria-label="운동 기록 메뉴"/);assert.match(html,/기록 정정|기록 전체 삭제/);assert.doesNotMatch(html,/평가 변경 이력|기록 보존 안내|누락 수행 복구/)
   assert.doesNotMatch(html,/기록 정정·복구 및 서버 평가 상세|명시 종료|서버 종료 확정/)
 })
 test('summary maps independent server recommendation and recorded reference without changing official eligibility',()=>{

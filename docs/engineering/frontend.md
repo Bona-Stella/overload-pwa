@@ -650,7 +650,7 @@ iPhone의 화면 구조를 고려합니다.
 | 운동·시간 | LocalWorkoutController·LocalWorkoutFlow → IndexedDB/snapshot/FINISH, weight-timing·record-summary | 미관찰 시간/과거 구간 미확인, 기기 간 로컬 초안 복원 보장 아님 |
 | 일반 운동 반복 입력(UI-05) | 미완료 세트의 기존 반복 초안을 우선 표시한다. 과거 수행 이력에 따른 자동 입력은 별도 평가 응답 전에 반영하고, 조회 중에는 `확인 중`을 표시한다. 미입력 상태의 중간값은 회색 한 줄로 표시하고 `(미정)`은 단위 스타일을 사용한다. 휠의 `확인`은 움직임 없이도 선택값을 로컬 초안으로 반영한다. 정상 저장 중에는 입력 보존 안내를 표시하지 않으며 실패한 초안은 재시도할 수 있다. | 3차 UI 보완 및 4173 사용자 검수 대기. 실제 iPhone Safari·설치형 PWA 및 다른 숫자 입력의 UI-22 적용은 별도 |
 | 권고·승인 | reference-reminder·SavedWeightReview → GET weight-review / POST weight-review-approvals, 승인 후 재조회 | 공식 evaluate의 전체 조합 제외·대체 슬롯 인정은 미완성 |
-| 달성·기록 | achievement·display-achievement·achievementReasons, RecordFeed/ClosedWorkout, 최초/현재 평가 구분 | loaded closed 페이지 범위. UI 이유는 파생값이며 서버 영구 판정 사건 아님 |
+| 달성·기록 | achievement·display-achievement·achievementReasons, RecordFeed/ClosedWorkout, 종료 당시 평가와 정정된 수행값 구분 | loaded closed 페이지 범위. UI 이유는 파생값이며 서버 영구 판정 사건 아님 |
 | 기록 메인 UI | `594cf25`의 주간 요약·분석 2×2·최근 3행 및 전용 CSS Modules. 사용자 디자인 승인·커밋 완료 | 총 운동 시간 미제공으로 미확인. 완료 종목 수·기존 조회/판정 유지. 색상 통합 검토·하위 기능 경계는 별도 |
 | 통계·성장 | plannedAnalysis·actualAnalysis·RecordChart, Overview·성장 API | 선택 프리셋/근육 기여 일부 구현. 네 수준 독립 집계·선택 대상 일별 추이·권장 범위 미완성 |
 | 메모·후속 | CombinationMemo의 계정/세대별 마운트 메모리, 프리뷰 분리 | 서버/기기 영속 메모 없음. G6·운영/실기기 검증 별도 |
@@ -743,7 +743,7 @@ iPhone의 화면 구조를 고려합니다.
 | 휴식·유산소 | 마지막 계획 세트는 휴식을 만들지 않는다. 수동 휴식 종료는 즉시 숨기고 재생 중 음을 끄며 진행 중 연장 뒤에 직렬 적용한다. 자동 5~1초 효과음과 구별한다. 유산소 준비/진행/일시정지/완료 확인/확정 및 실제 측정 출처를 유지한다. |
 | 저장·오류 | 전체 확정 snapshot을 고정 전송한다. 정상 저장 성공 문구·빈 상태 영역은 상시 노출하지 않는다. 미저장·오프라인·실패·승인 확인과 재시도는 노출하며 입력을 보존한다. FINISH의 최초 시각·최종 snapshot을 고정하고 ACK 보존 후 요약으로 전환한다. |
 | 평가·요약 | useProgressAssessment는 CLEAN 및 서버 확인 revision의 ACTIVE 잠정 평가만 사용한다. summary-data는 세션/version과 수행 UUID/ordinal/reps를 검증해 weightReview를 연결하고, BigInt 소수 산술로 실제 볼륨을 표시한다. 공식 평가 자격·기준 기록은 서버가 소유한다. |
-| 종료 기록 | ClosedWorkout은 WorkoutSummary를 공유한다. 상세/정정/복구/삭제/평가 변경 이력은 기존 ClosedWorkoutController와 API를 사용한다. 실패 입력, expectedVersion, tombstone 및 원본 UUID를 보존한다. |
+| 종료 기록 당시 구현 | ClosedWorkout은 WorkoutSummary를 공유한다. 상세/정정/복구/삭제/평가 변경 이력은 기존 ClosedWorkoutController와 API를 사용한다. 실패 입력, expectedVersion, tombstone 및 원본 UUID를 보존한다. |
 | 검색 | ExerciseSearch를 설정 공개 목록·루틴·세션 선택에서 공유한다. 이름/별칭·부위 필터·공식32px 아이콘·대분류/PRIMARY를 표시한다. 공개 열람과 신규 선택 가능 여부는 별개다. |
 | 메모 | equipmentMemos와 미저장 메모 버퍼는 해당 기기·세션에만 저장한다. snapshot·서버 revision·다른 기기 동기화에는 포함하지 않는다. 서버 메모 계약은 없다. |
 
@@ -933,6 +933,8 @@ Frontend HEAD `5543e7f`의 작업 트리에서 기존 통계 화면과 기간 �
 - 위 결과는 `f2a6768`에 포함된 UI 코드 작업 당시 기록이다. 이번에는 [UI/UX](../product/ui-ux.md#주간-근육-계획)·[결정 10.29](../product/Overload_UI_Decision_Log_v0.9.md#1029--주간-근육-계획통계와-공통-헤더-최종-ui-승인--2026-11-18)·기존 밝은 무채색 [HTML](../product/Overload_UI_Baseline_Wireframe_v0.9.html)을 동기화하며 앱 빌드·테스트·실기기·DB 검증을 재실행한 것으로 기록하지 않는다. 실제 API의 미연결 범위는 위 8.7절과 통계 계약에 남긴다.
 
 #### 운동 기록 상세·전체 이력·최근 카드 최종 UI 승인 — 2026-11-18
+
+당시 구현과 검수 기록이다. 현행 상세·종료 요약, 정정·복구·평가의 적용 범위는 [2026-11-29 마감](#workout-record-detail-closeout)을 따른다.
 
 - 사용자가 최종 승인과 코드 커밋 완료를 확인했다. 기준은 `3bd64a4`(`style(record): refine workout detail and unify history UI`)다. [WorkoutSummary](../../src/features/workout-flow/WorkoutSummary.tsx)의 상세 모드와 [상세 CSS](../../src/features/workout-flow/WorkoutRecordDetail.module.css), [RecordFeed/SessionRecordCard](../../src/features/history/RecordFeed.tsx), [StatisticsPanel](../../src/features/statistics/StatisticsPanel.tsx), [공통 카드 CSS](../../src/features/statistics/RecordMain.module.css)를 사용한다. 종료 직후 요약의 후속 시각 배치는 [홈 운동 프로세스 현황](#홈-운동-프로세스-리디자인-현황--2026-11-18)을 따른다.
 - 상세는 공통 헤더·요약·조건부 `중량 변경 승인 이력`·WEIGHT/CARDIO 통합 목록·기존 dataNote의 기록 보존 안내·복귀 버튼이다. 날짜/시작–종료·기록 메인과 같은 상태 아이콘/명칭·기존 ⋮ 메뉴와 최대 2줄 루틴명, 전체/웨이트/유산소 3열×2단을 표시한다. 미확인 시간 `–`와 확인된 0, 시간 관계 경고와 미수행 원인·미입력/출처 표시를 구분한다.
@@ -1159,6 +1161,17 @@ Frontend HEAD `5543e7f`의 작업 트리에서 기존 통계 화면과 기간 �
 
 6-1 기준 92곳 중 47곳에 연결형 선택, 소형 필터·검색 범위, 홈 콘텐츠, 검색·탐색, 액션 메뉴 또는 공용 가로 필터를 적용했다. 첫 사용자 검수 이후 일반 선택·홈 목록과 태그·루틴 편집의 운동 목록을 보정했다. Mac 4174에서 재검수 및 최종 승인 대기다. 전체 확대 및 누락 대조는 6-4에서 이어간다. 유산소 종목 검색은 이번 범위이며 운동 중 계획·완료 기록 디자인은 후속 과제다. [6-A 구현 범위](../tasks/front-18-6-a-dropdown-menu-foundation.md)
 
+<a id="workout-record-detail-closeout"></a>
+
+#### 운동 기록 상세 1-1·1-2 최종 마감 — 2026-11-29
+
+**1-1 기록 정정·1-2 기록 변경 이력 FRONT 사용자 최종 승인. 1-3 누락 수행 복구 제품 정책 폐기.** 공통 상단 카드, 인라인 초안·삭제 예정, 일괄 저장, 정정 수치 강조와 하단 이력을 적용했다. 종료 요약과 과거 상세는 현재 중량 평가를 조회하지 않고 봉인된 `weight-review`와 승인 자료를 사용한다. 진행 화면의 기준 기록 참조 경로는 BACKEND 후속 조사 대상이다. [현행 정책](../product/Overload_UI_Decision_Log_v0.9.md#workout-record-detail-final) · [실제 화면 동작](../product/ui-ux.md#workout-record-batch-ux)
+
+- **기존 API 지원.** `PATCH /api/v1/workout-sessions/{id}/records` 한 건에서 복수 웨이트·유산소 정정과 삭제 배열을 받는다. 서버는 계정·세대·세션 버전을 확인한 후 하나의 트랜잭션에서 적용하고, 실제 변경의 before/after 이력에 같은 새 세션 버전을 기록한다. 실패·응답 유실 확인에 고정 요청과 상세·이력 재조회를 재사용한다. 별도 배치 API 또는 새 이력 테이블은 필요하지 않다. [현재 HTTP 계약](../../../overload-server/docs/api/workout-sessions.md#선택-수행-정정삭제)
+- **검수 범위.** 기존 4173의 Chrome PC와 320·375·393·430px 모바일 화면에서 실제 종료 요약과 상세의 편집·저장·이력, LAN 진입을 확인했다. 초안 편집·적용 중 PATCH 0건이며 혼합 정정·삭제의 최종 PATCH 1건이 200을 반환했다. 세 개의 서버 이력 행은 세션 버전 하나로 묶였다. 최초 평가·추천 및 승인 자료를 대조했고, 두 화면의 메뉴 좌표를 입력 상태별로 검증했다. 자체 브라우저 검수와 사용자 화면 승인에 iPhone Safari·설치형 PWA 실기기 결과는 포함되지 않는다.
+- **최종 기술 검증.** 전체 FRONT 테스트 755건 통과(브라우저 회귀 포함), TypeScript·린트·프로덕션 빌드 및 diff 검사 통과다. 최종 브랜치의 검수 빌드를 다시 만들어 4173 PC·LAN이 제공하는 승인 HTML·JS·CSS·서비스 워커와 해시를 대조했다. 기존 기록의 LAN 진입을 별도 Chrome 프로필에서 확인했다.
+- **후속.** 실제 경사도 검증·저장·정정·감사, 서버 중량 재평가 종료 및 Benchmark·진행 중 기준 조회와 기존 PENDING 해소 검토, 폐기된 복구 엔드포인트·서비스·검증 정리를 남긴다. 기존 감사·승인과 통계·달성률 갱신, 오프라인 진행 보호를 보존한다. [서버 후속 범위](../../../overload-server/docs/engineering/backend.md#workout-record-server-follow-up)
+
 #### 현황 갱신
 
 Frontend 작업 담당자는 [공통 갱신 기준](../../../overload-server/docs/engineering/backend.md#현황-갱신)에 따라 이 절의 해당 항목을 갱신한다. 화면 작업은 [UI 단계 A~D](#181-기본-ui-개발-절차), 사용자 승인과 실기기 검증 범위를 함께 기록한다. 서버 쪽 상태는 [Backend 개발 현황](../../../overload-server/docs/engineering/backend.md#11-현재-개발-현황)으로 연결한다.
@@ -1204,7 +1217,7 @@ T02-A 일반 홈은 2026-11-06 iPhone 실기기에서 최종 승인됐다. 보�
 |---|---|---|
 | 홈·루틴 | [T02-A](../tasks/ui-v09-t02a-home-report.md)의 `HomePanel`이 실제 루틴 상세·주간 일정·통계 overview·세션 상세로 오늘 카드의 WEIGHT/CARDIO, 카드 밖 START, 두 줄 오늘만 선택, 월~일 상태, 최근 기록을 표시합니다. 날짜는 일정의 시간대를 사용하고 UNKNOWN/UNVERIFIABLE은 미수행으로 추정하지 않습니다. 상세는 버전별 재사용하며 새로고침 때 목록과 일정을 재조회합니다. START는 기존 controller에서 처리하며 직전 루틴 버전 변경은 재확인을 요구합니다. 루틴 탭의 온라인 관리와 `WeeklySchedulePanel` 일정 편집은 유지합니다. | 최신 iPhone Safari·설치형 PWA와 G6의 분석 설정 쓰기·디로딩 일정 연동. 미조회·로딩·실패를 분석 OFF나 0주로 대체하지 않습니다. |
 | 운동 진행 | `LocalWorkoutScreen`의 세트 완료·취소, 타이머·임시 편집·유산소 입력, 공통 `RepsInput`의 ±1과 직접 입력. | 기존 기록/이번 기록 배치를 재사용합니다. 공통 3열 가운데는 현재 탐색 위치와 표시 대상 종목 수로 파생합니다. 종목 이동·임시 계획 변경 때 갱신하며 완료율이나 별도 저장 필드로 다루지 않습니다. 반복 조작은 초안에만 적용하고 기존 완료 검증·타이머를 보존합니다. |
-| 운동 결과·기록 | 기록 탭에서 `ClosedWorkout`의 서버 종료 기록, 당시 장비, 정정·논리 삭제·선택 복구 및 평가에 접근합니다. | 결과와 과거 상세의 공통 수행 영역을 WEIGHT/CARDIO로 나누고 세트별·종목별 볼륨을 표시합니다. 당시 계획과 현재 유효한 실제 수행, 최초 평가와 현재 평가를 구분합니다. 데이터 갱신은 기존 세션 확인과 ACK 흐름을 사용합니다. |
+| 운동 결과·기록 당시 구현 | 기록 탭에서 `ClosedWorkout`의 서버 종료 기록, 당시 장비, 정정·논리 삭제·선택 복구 및 평가에 접근합니다. | 결과와 과거 상세의 공통 수행 영역을 WEIGHT/CARDIO로 나누고 세트별·종목별 볼륨을 표시합니다. 당시 계획과 현재 유효한 실제 수행, 최초 평가와 현재 평가를 구분합니다. 데이터 갱신은 기존 세션 확인과 ACK 흐름을 사용합니다. |
 | 카탈로그·통계 | `ExerciseSearch`의 표준 검색, 기록 탭의 `StatisticsPanel` 기간/집계·근육 상세와 `GrowthPanel` 종목·배치 검색을 유지합니다. 근육 화면은 대분류가 기본입니다. 공통 `ExerciseIcon`은 원본 6종을 32px로 제공하며, 현재 분류가 없는 검색 결과는 중립 표시입니다. | 카탈로그 분류 계약 후 대표 아이콘을 매핑합니다. 전체 세부 PRIMARY 기본 표시 및 부위 필터·SECONDARY 펼침을 적용합니다. 운동 현황 필터를 막대와 합계에 일관되게 전달하고, 성장 별칭 검색과 제조사별 참고 집계의 API 범위는 [백엔드 연동 설계](backend-ui-v0.9.md)를 확인합니다. |
 | 설정·인증·PWA | 설정 탭에 기존 계정 상세, 세 휴식 값 조회, 데이터 및 앱의 `PwaStatus`, 하단 로그아웃을 배치했습니다. 로그인 화면에는 설치 패널을 표시하지 않습니다. 기존 초안 저장 확인과 로그아웃 경고를 유지하고 공통 Help 팝오버를 제공합니다. | 고정 세 휴식 시간의 온라인 일괄 편집, 독립 설정 토글과 화면별 도움말 배치를 확장합니다. 유실·미전송·재인증 경고는 기존 접근 가능한 상태 영역에 남깁니다. |
 | 디로딩 | 일반 세션·기록·통계와 V30·V31 일정은 연동됐다. 홈의 분석·현재 기간 조회와 일반 쓰기 보호를 적용했다. 디로딩 변경과 혼재 세션 표시·동기화는 G6 범위다. | 기존 홈·루틴·운동 진행·기록을 재사용합니다. 상세·선택·미리보기와 시작 요청을 연결하고 최신 자격 실패 이유를 노출합니다. 완료·취소는 진행 상세의 단일 확인으로 처리합니다. |

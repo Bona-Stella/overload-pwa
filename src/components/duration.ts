@@ -23,3 +23,10 @@ export function durationLabel(milliseconds: number | string) {
 }
 
 export function durationMinutesLabel(milliseconds:number|string){const minutes=roundedDurationMs(milliseconds)/60n,hours=minutes/60n;return (hours?hours+'시간 ':'')+(minutes%60n)+'분'}
+
+export function exactActivityTime(value: number) {
+  const ms = value % 1000
+  const time = [Math.floor(value / 3600000), Math.floor(value / 60000) % 60, Math.floor(value / 1000) % 60]
+    .map(part => String(part).padStart(2, '0')).join(':')
+  return ms ? time + '.' + String(ms).padStart(3, '0').replace(/0+$/, '') : time
+}

@@ -1,3 +1,4 @@
+import { AuthError } from '../src/features/auth/api.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { LocalWorkoutController } from '../src/features/workout-local/controller.ts'
@@ -7,7 +8,7 @@ import { AuthApi } from '../src/features/auth/api.ts'
 import * as m from '../src/features/workout-local/model.ts'
 import * as s from '../src/features/workout-local/sync-state.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
-import { closedWriteFact, recoveryRows } from '../src/features/workout-online/closed-model.ts'
+import { closedWriteFact } from '../src/features/workout-online/closed-model.ts'
 import { session, scope, bootstrap, SESSION_EXERCISE as E, OTHER, DEVICE, routine } from './fixtures/workout-online-data.mjs'
 
 const at=Date.parse('2026-11-01T01:00:00Z'),clone=structuredClone
@@ -231,24 +232,16 @@ test('logout during FINISH blocks a late ACK while keeping original request and 
   const hold=gate(),e=await editor({afterFinish:()=>hold.promise});e.online(false);await e.c.change(w=>complete(w,1));await e.c.finish(at+20);e.online(true);const send=e.c.retrySync();await tick();e.authorize(false);hold.resolve();await send
   assert.ok(e.read().finish.request);assert.equal(e.read().finish.ack,undefined);assert.equal(e.read().snapshot.performedSets.length,1);e.c.stop()
 })
-test('recovery comparison separates present, UUID mismatch, deletion, slot conflict and unverifiable context',()=>{
-  const original=change(local(),w=>{for(let n=1;n<=6;n++)complete(w,n)})
-  const server=session({status:'AUTO_CLOSED',closedAt:new Date(at).toISOString()});server.snapshot.state.performedSets=[clone(original.snapshot.performedSets[0]),{...clone(original.snapshot.performedSets[1]),reps:9},{...clone(original.snapshot.performedSets[3]),id:OTHER}]
-  server.snapshot.state.deletedPerformedSetIds=[original.snapshot.performedSets[2].id];original.snapshot.performedSets[4].weightContext={kind:'APPROVAL_REQUEST',requestId:crypto.randomUUID()}
-  const rows=recoveryRows(original,server,{events:[]});assert.deepEqual(rows.map(r=>r.state),['PRESENT','VALUE_CONFLICT','DELETED','SLOT_CONFLICT','UNVERIFIED','CANDIDATE']);assert.deepEqual(rows.filter(r=>r.selectable).map(r=>r.record.ordinal),[5,6])
-  server.deletedAt=new Date(at).toISOString();assert.ok(recoveryRows(original,server,{events:[]}).every(r=>!r.selectable))
-})
 test('recovered UNVERIFIED values compare with preserved claim; original UUID/context is never rewritten',()=>{
   const w=change(local(),x=>complete(x,1)),record=w.snapshot.performedSets[0];record.weightContext={kind:'APPROVAL_REQUEST',requestId:OTHER}
   const server=session({status:'AUTO_CLOSED',closedAt:new Date(at).toISOString()}),after={...clone(record),weightContext:{kind:'UNVERIFIED',requestId:null}}
   server.snapshot.state.performedSets=[after];const changes={events:[{recordId:record.id,recordKind:'SET',changeKind:'RECOVERED',after,changeContext:{sessionVersion:'1',claimedWeightContext:clone(record.weightContext)}}]}
-  assert.equal(recoveryRows(w,server,changes)[0].state,'PRESENT')
   const write={...scope,sessionId:server.id,kind:'recovery',body:{expectedVersion:'0',performedSets:[record],cardioResults:[]}}
   assert.equal(closedWriteFact(write,server,changes),true);assert.equal(record.weightContext.kind,'APPROVAL_REQUEST')
 })
 
 async function closed(options={}){
-  let server=options.server??session({status:'FINISHED',version:'1',endedAt:new Date(at+20).toISOString(),closedAt:new Date(at+50).toISOString(),completionAssessment:assessment('1')}),events=[],pending=null,held=true,authorized=true,fail=()=>false
+  let server=options.server??session({status:'FINISHED',version:'1',endedAt:new Date(at+20).toISOString(),closedAt:new Date(at+50).toISOString(),completionAssessment:assessment('1')}),events=[],pending=options.initialPending??null,held=true,authorized=true,fail=()=>false
   const calls=[],store={deviceId:async()=>DEVICE,localCopies:async()=>[],saveSession:async()=>{},closedWrite:async()=>clone(pending),saveClosedWrite:async(next,previous,guard)=>{assert.deepEqual(previous,pending);if(!guard()||fail(next,pending))throw new LocalStoreError();pending=clone(next)}}
   const changes=()=>({...scope,sessionId:server.id,version:server.version,events:clone(events)})
   const api={detail:async()=>clone(server),assessment:async()=>({...scope,sessionId:server.id,status:server.status,version:server.version,completionAssessment:server.completionAssessment,currentAssessment:{state:'EVALUATED',reasonCodes:[],advice:null,evaluation:server.completionAssessment}}),changes:async()=>changes(),records:async(_scope,_id,body)=>{
@@ -263,7 +256,7 @@ async function closed(options={}){
     const ack={...scope,sessionId:server.id,status:server.status,version:server.version,changed:true,changeEventIds:events.map(e=>e.id),recoveredIds:[],alreadyPresentIds:[],deletedAt:null}
     if(options.lose)throw Error('lost response');return ack
   }}
-  const c=new ClosedWorkoutController(api,store,scope,server.id,()=>authorized,undefined,options.acquire??(async()=>options.readonly?null:{held:()=>held,release(){held=false}}));await c.open()
+  const c=new ClosedWorkoutController(api,store,scope,server.id,()=>authorized,undefined,options.acquire??(async()=>options.readonly?null:{held:()=>held,release(){held=false}}),undefined,undefined,options.assessment);await c.open()
   const body=()=>({dataGeneration:scope.dataGeneration,expectedVersion:server.version,setCorrections:[{id:OTHER,weightKg:'62.5',reps:9}],cardioCorrections:[],deletedPerformedSetIds:[],deletedCardioResultIds:[]})
   return{c,api,calls,body,read:()=>clone(pending),remote:()=>clone(server),setVersion:v=>server.version=v,authorize:v=>authorized=v,fail:fn=>fail=fn}
 }
@@ -368,4 +361,61 @@ test('closed generation changes stop editing and keep the durable prior request 
 test('confirming an old epoch cannot send the current epoch finish instead of its selected original',async()=>{
   const e=await closed();let w=change(local(),x=>{complete(x,1);s.intendFinish(x,at+20)});w.writerEpoch='1';w=change(w,s.sealFinish)
   await e.c.confirmFinish(w);assert.match(e.c.getSnapshot().issue,/다른 편집 사본/);assert.equal(e.calls.length,0);assert.equal(w.finish.ack,undefined);e.c.stop()
+})
+
+test('record detail keeps persisted facts when history fails and does not request a current evaluation', async () => {
+  const testSession = await closed({ assessment: false })
+  testSession.api.assessment = async () => assert.fail('historical detail does not read a current assessment')
+  const readHistory = testSession.api.changes
+  testSession.api.changes = async () => { throw new Error('temporarily unavailable') }
+  await testSession.c.refresh()
+  assert.equal(testSession.c.getSnapshot().server.id, testSession.remote().id)
+  assert.equal(testSession.c.getSnapshot().changes, null)
+  assert.ok(testSession.c.getSnapshot().changesIssue)
+  testSession.api.changes = readHistory
+  await testSession.c.refresh()
+  assert.deepEqual(testSession.c.getSnapshot().changes.events, [])
+  assert.equal(testSession.c.getSnapshot().changesIssue, null)
+  testSession.c.stop()
+})
+
+test('an explicit record validation rejection clears result checking without replaying the write', async () => {
+  const testSession = await closed({ assessment: false })
+  testSession.api.records = async (_scope, _id, body) => {
+    testSession.calls.push(body)
+    throw new AuthError('INVALID_REQUEST', 422)
+  }
+  assert.equal(await testSession.c.edit(testSession.body()), false)
+  assert.equal(testSession.c.getSnapshot().pending.status, 'REVIEWED')
+  assert.match(testSession.c.getSnapshot().issue, /입력 내용을 확인/)
+  await testSession.c.retry()
+  assert.equal(testSession.calls.length, 1)
+  testSession.c.stop()
+})
+
+test('record retries keep the fixed request while the change history is unavailable', async () => {
+  const testSession = await closed({ assessment: false })
+  testSession.api.records = async (_scope, _id, body) => {
+    testSession.calls.push(body)
+    throw new Error('response unavailable')
+  }
+  assert.equal(await testSession.c.edit(testSession.body()), false)
+  const written = testSession.read()
+  testSession.api.changes = async () => { throw new Error('history unavailable') }
+  await testSession.c.retry()
+  assert.equal(testSession.calls.length, 1)
+  assert.deepEqual(testSession.read(), written)
+  testSession.c.stop()
+})
+
+test('a pending request from the retired recovery flow can be checked without dispatching a write', async () => {
+  const body={dataGeneration:scope.dataGeneration,expectedVersion:'1',performedSets:[{id:OTHER}],cardioResults:[]}
+  const pending={...scope,kind:'recovery',status:'PENDING',body,requestJson:JSON.stringify(body)}
+  const testSession=await closed({assessment:false,initialPending:pending})
+  testSession.api.recover=async()=>assert.fail('retired recovery API must never be invoked')
+  await testSession.c.retry()
+  assert.deepEqual(testSession.read(),pending)
+  assert.match(testSession.c.getSnapshot().issue,/변경 이력/)
+  assert.equal(testSession.calls.length,0)
+  testSession.c.stop()
 })

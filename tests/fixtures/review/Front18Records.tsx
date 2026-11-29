@@ -4,14 +4,14 @@ import { WorkoutApi } from '../../../src/features/workout-online/api.ts'
 import { LocalStoreError } from '../../../src/features/workout-online/storage.ts'
 import type { ClosedDisplay } from '../../../src/features/workout-online/closed-controller.ts'
 import type { ClosedWrite } from '../../../src/features/workout-online/closed-model.ts'
-import type { ChangeEvents, RecordEdit, Recovery, Scope, Session } from '../../../src/features/workout-online/types.ts'
+import type { ChangeEvents, RecordEdit, Scope, Session } from '../../../src/features/workout-online/types.ts'
 import { createLocalWorkout } from '../../../src/features/workout-local/model.ts'
 import { exercises, manufacturers, reviewSample } from './routine-samples.ts'
 import { reviewRest } from './workout-model.ts'
 import { processWeightReview } from './process-weight-review.ts'
 import { reviewRead } from './review-read.ts'
 
-export type RecordExample = 'correction' | 'recovery' | 'delete' | 'delete-local' | 'delete-conflict' | 'delete-success' | 'delete-busy' | 'summary-failed'
+export type RecordExample = 'correction' | 'delete' | 'delete-local' | 'delete-conflict' | 'delete-success' | 'delete-busy' | 'summary-failed'
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
@@ -37,17 +37,14 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
     }
     const loseFirstResponse = () => { if (!firstWrite) return false; firstWrite = false; return true }
     const api = Object.assign(new WorkoutApi({ workoutRequest: unavailable }), {
-      detail: async () => structuredClone(remote),
-      assessment: (_scope: Scope, _id: string, signal: AbortSignal) => {
-        const failed = summaryFailed
-        summaryFailed = false
-        const result = () => {
-          if (failed) throw new TypeError('Preview response unavailable')
-          return { ...response(), completionAssessment: remote.completionAssessment, currentAssessment: { state: 'EVALUATED' as const, evaluation: null }, weightReview: null }
-        }
-        return example === 'summary-failed' ? reviewRead(signal, result) : Promise.resolve(result())
+      detail: async () => {
+        if (summaryFailed) { summaryFailed = false; return unavailable() }
+        return structuredClone(remote)
       },
-      changes: async () => ({ ...response(), events: structuredClone(events) }),
+      changes: (_scope: Scope, _id: string, signal: AbortSignal) => {
+        const result = () => ({ ...response(), ...(summaryFailed ? { version: String(BigInt(remote.version) + 1n) } : {}), events: structuredClone(events) })
+        return example === 'summary-failed' ? reviewRead(signal, result, { slow: true }) : Promise.resolve(result())
+      },
       ...review,
       records: async (_scope: Scope, _id: string, body: RecordEdit) => {
         if (loseFirstResponse()) return unavailable()
@@ -60,12 +57,6 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
           const correction = body.cardioCorrections.find(value => value.id === cardio.id)
           return correction && cardio.result ? { ...cardio, result: { ...cardio.result, ...correction } } : cardio
         })
-        return commit()
-      },
-      recover: async (_scope: Scope, _id: string, body: Recovery) => {
-        if (loseFirstResponse()) return unavailable()
-        remote.snapshot.state.performedSets.push(...body.performedSets)
-        remote.snapshot.state.cardioResults.push(...body.cardioResults)
         return commit()
       },
       deleteSession: async () => {

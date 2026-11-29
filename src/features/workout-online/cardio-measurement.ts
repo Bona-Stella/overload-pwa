@@ -79,8 +79,12 @@ export function measuredCardio(speedDraft: string, distanceDraft: string, active
 }
 export function distanceLabel(result: { distanceKm: string | null; measurement?: CardioMeasurement }) {
   if (result.distanceKm === null) return '거리 미입력'
-  const source = result.measurement?.distanceSource
-  return `${source === 'CALCULATED' ? '계산 거리' : source === 'MANUAL' ? '직접 입력 거리' : '거리 · 출처 미확인'} ${result.distanceKm} km`
+  return `${distanceName(result.measurement)} ${result.distanceKm} km`
+}
+
+export function distanceName(measurement?: CardioMeasurement) {
+  const source = measurement?.distanceSource
+  return source === 'CALCULATED' ? '계산 거리' : source === 'MANUAL' ? '직접 입력 거리' : '거리 · 출처 미확인'
 }
 export const averageBpmBounds = { min: 20, max: 300 } as const
 export const averageBpmMessage = '평균 심박수는 20~300 BPM을 입력해 주세요.'

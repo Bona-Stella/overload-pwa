@@ -2,7 +2,7 @@ import {savedReview} from './saved-weight-review.ts'
 import type {SavedReview,ReviewApproval} from './saved-weight-review.ts'
 import type { AuthController } from '../auth/controller.ts'
 import type { ProgressAssessment, CardioActivity, CatalogExercise, StandardExerciseDetail, WorkoutSettingsResponse, StandardExercise, Manufacturer, Scope, Start, RoutineList, Routine, CreateRoutine, UpdateRoutine, Session, SnapshotRequest, SnapshotAck, FinishRequest, FinishAck,
-  ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, Recovery, RecordAck, AssessmentView, ChangeEvents, ClosedPage, ClosedCursor } from './types.ts'
+  ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, AssessmentView, ChangeEvents, ClosedPage, ClosedCursor } from './types.ts'
 import * as v from './validation.ts'
 
 export class WorkoutApiError extends Error {
@@ -134,7 +134,6 @@ export class WorkoutApi {
   resolveClosed(scope: Scope, id: string, body: ClosedResolution, signal: AbortSignal) { return this.call<ClosedResolutionAck>(scope, idPath(root, id) + '/closed-approval-resolutions', 'POST', body, signal,
     x => v.object(x) && v.uuid(x.sessionId) && v.status(x.status) && v.counter(x.version) && typeof x.changed === 'boolean' && v.approvalResults(x.approvalResults), id) }
   records(scope: Scope, id: string, body: RecordEdit, signal: AbortSignal) { return this.call<RecordAck>(scope, idPath(root, id) + '/records', 'PATCH', body, signal, recordAck, id) }
-  recover(scope: Scope, id: string, body: Recovery, signal: AbortSignal) { return this.call<RecordAck>(scope, idPath(root, id) + '/recoveries', 'POST', body, signal, recordAck, id) }
   deleteSession(scope: Scope, id: string, expectedVersion: string, signal: AbortSignal) { return this.call<RecordAck>(scope, idPath(root, id), 'DELETE', { dataGeneration: scope.dataGeneration, expectedVersion }, signal, recordAck, id) }
   progressAssessment(scope: Scope, id: string, signal: AbortSignal) {
     return this.call<ProgressAssessment>(scope, idPath(root, id) + '/progress-assessment', 'GET', undefined, signal,

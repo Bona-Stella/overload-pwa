@@ -22,7 +22,7 @@ const pages = {
   records: '최근 운동·전체 이력 조회', growth: '성장 추적 검색·기간 변경', rest: '휴식 설정 저장·충돌·폐기', catalog: '운동 종목 보기',
 } satisfies Record<PageExample, string>
 const records = {
-  correction: '기록 정정·저장 결과 미확인', recovery: '누락 수행 복구·저장 결과 미확인',
+  correction: '기록 정정·저장 결과 미확인',
   delete: '기록 삭제 결과 미확인', 'delete-local': '기록 삭제 로컬 저장 실패',
   'delete-conflict': '기록 삭제 중 버전 충돌',
   'delete-success': '기록 삭제 성공', 'delete-busy': '기록 삭제 처리 중·닫힘 차단', 'summary-failed': '종료 확정 후 요약 조회 실패·재시도',
@@ -60,7 +60,7 @@ export default function Front18Review() {
         <div className={styles.controls}>{Object.entries(pages).map(([key, label]) =>
           <Button key={key} onClick={() => open(key as PageExample)}>{label}</Button>)}</div>
       </section>
-      <section className={styles.section}><h2>기록 정정·삭제·복구</h2>
+      <section className={styles.section}><h2>기록 정정·삭제</h2>
         <p>기록 화면의 ⋮ 메뉴에서 작업을 선택해 주세요.</p>
         <div className={styles.controls}>{Object.entries(records).map(([key, label]) =>
           <Button key={key} onClick={() => open(key as RecordExample)}>{label}</Button>)}</div>

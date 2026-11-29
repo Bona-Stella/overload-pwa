@@ -191,7 +191,6 @@
 .flow[data-cardio-focus] .footer button { font-size: 14px; }
 .flow[data-cardio-focus] .footer .actions > :global(.outline) { background: var(--surface-input); }
 .summary > button:first-child { justify-self: start; }
-.recordAnalysis:global(.app-card) { padding: var(--card-padding-statistics); }
 .approvalConfirmation { --card-padding-override: var(--card-padding-status-form); }
 .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
 .metrics dt { font-size: 11px; color: var(--text-muted); }
@@ -223,11 +222,7 @@
 .recordTimes > div { display: flex; gap: 12px; justify-content: space-between; }
 .recordTimes dt { color: var(--text-muted); }
 .recordTimes dd { margin: 0; }
-.completedRecords h3, .recordForm h3 { margin: 0; font-size: 14px; }
-.recordEditRow { display: grid; grid-template-columns: max-content minmax(0,1fr) 44px; gap: 10px; align-items: center; padding-block: 10px; }
-.recordEditRow + .recordEditRow { border-top: 1px solid var(--border-subtle); }
-.recordEditRow > b { font-size: 12px; font-weight: 600; }
-.recordEditRow > button { padding-inline: 0; font-size: 12px; }
+.recordForm h3 { margin: 0; font-size: 14px; }
 .recordFacts { display: grid; gap: 2px; min-width: 0; }
 .recordFacts strong { font-size: 14px; color: var(--text-primary); }
 .recordFacts small { color: var(--text-muted); font-size: 11px; }
@@ -238,11 +233,6 @@
 .recordForm .actions > button { flex-basis: 100px; }
 .recordForm .recoveryRow { display: grid; grid-template-columns: 24px minmax(0,1fr); gap: 10px; align-items: start; padding-block: 12px; border-bottom: 1px solid var(--border-subtle); }
 .recoveryRow input { width: 20px; height: 24px; min-height: 24px; margin: 0; }
-.changeEntry { padding-block: 10px; border-top: 1px solid var(--border-subtle); }
-.changeEntry h4 { margin: 4px 0; font-size: 14px; }
-.changeEntry p { margin-block: 4px; font-size: 12px; }
-.evaluation h3 { font-size: 14px; }
-
 .recordForm label:has(> input[type='checkbox']):not(.recoveryRow) { display: flex; align-items: center; gap: 8px; }
 .recordForm input[type='checkbox'] { width: 20px; min-height: 24px; height: 24px; }
 

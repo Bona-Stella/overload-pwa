@@ -9,7 +9,7 @@ import * as v from '../src/features/workout-online/validation.ts'
 import * as m from '../src/features/workout-local/model.ts'
 import * as sync from '../src/features/workout-local/sync-state.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
-import { sameRecord, recoveryRows } from '../src/features/workout-online/closed-model.ts'
+import { sameRecord } from '../src/features/workout-online/closed-model.ts'
 import { session, bootstrap, scope, EXERCISE, OTHER, PLACEMENT, SESSION_EXERCISE as E } from './fixtures/workout-online-data.mjs'
 
 const A = '80000000-1111-4222-8333-000000000001', B = '80000000-1111-4222-8333-000000000002'
@@ -112,7 +112,6 @@ test('snapshot content changes with equipment at the same revision; recovery com
   assert.equal(w.localRevision,changed.localRevision);assert.notEqual(w.pendingSnapshot.requestJson,changed.pendingSnapshot.requestJson)
   const record=w.snapshot.performedSets[0];assert.equal(sameRecord(record,{...record,...second}),false)
   const server=session({status:'AUTO_CLOSED',closedAt:new Date(at+2000).toISOString()});server.snapshot.state.performedSets=[{...record,...second}]
-  assert.equal(recoveryRows(w,server,{events:[]})[0].state,'VALUE_CONFLICT')
   const recovered={...record,weightContext:{kind:'UNVERIFIED',requestId:null}}
   assert.equal(sameRecord(record,recovered,record.weightContext),true)
   assert.equal(sameRecord(record,{...recovered,...second},record.weightContext),false)
