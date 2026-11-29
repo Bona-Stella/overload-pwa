@@ -57,7 +57,7 @@ test('a preserved explicit cardio skip may be deleted without inventing complete
 
 test('real workout view reuses approved layout with exact weight and truthful local status',()=>{
   const w=createLocalWorkout(session(),bootstrap.settings),html=render(LocalWorkoutView,{state:editorState(w),controller:{},definitions:bootstrap.exercises})
-  assert.match(html,/99999999999999.999999/);assert.match(html,/data-workout-frame/);assert.match(html,/1세트 이번 반복 횟수/);assert.match(html,/기구 세팅 메모/);assert.match(html,/운동 종료/)
+  assert.match(html,/999.999999/);assert.match(html,/data-workout-frame/);assert.match(html,/1세트 이번 반복 횟수/);assert.match(html,/기구 세팅 메모/);assert.match(html,/운동 종료/)
   assert.doesNotMatch(html,/목표 달성|증량 가능|합성 데이터|서버 저장 완료/)
 })
 test('real completed set is shown only from persisted facts, and read-only tabs disable edits',()=>{
@@ -85,9 +85,9 @@ test('BODYWEIGHT history distinguishes explicit extra from unknown legacy weight
   assert.doesNotMatch(html,/명시적 추가 중량 80 kg|체중 80/)
 })
 test('INTEGER-sized planned count renders a bounded pending window rather than allocating planned slots',()=>{
-  const w=createLocalWorkout(session(),bootstrap.settings);w.snapshot.appliedPlan.weightExercises[0].setCount=2147483647
+  const w=createLocalWorkout(session(),bootstrap.settings);w.snapshot.appliedPlan.weightExercises[0].setCount=100
   const html=render(LocalWorkoutView,{state:editorState(w),controller:{},definitions:[]})
-  assert.equal((html.match(/role="group" aria-label="\d+세트 이번 반복 횟수"/g)??[]).length,20);assert.match(html,/2147483647세트/)
+  assert.equal((html.match(/role="group" aria-label="\d+세트 이번 반복 횟수"/g)??[]).length,20);assert.match(html,/100세트/)
 })
 test('failed local write is never labeled as successful local saving',()=>{
   const html=render(LocalWorkoutView,{state:{...editorState(createLocalWorkout(session(),bootstrap.settings)),issue:'저장 실패'},controller:{},definitions:[]})
@@ -142,7 +142,7 @@ test('routine detail displays exact stored plans and schedule membership without
     { id: '2', name: '연결된 일정', assignments: [{dayOfWeek: 7, routineId: routine.id}, {dayOfWeek: 1, routineId: routine.id}] },
   ]
   const html=render(RoutineDetail,{routine:selected,exercises:bootstrap.exercises,activities,manufacturers:bootstrap.manufacturers,presets,timeZone:'Asia/Seoul',managementBlocked:false,onBack(){},onEdit(){},onDelete(){}})
-  assert.match(html,/승인 중량.*99999999999999\.999999.*kg/)
+  assert.match(html,/승인 중량.*999\.999999.*kg/)
   assert.match(html,/<h2[^>]*>실제 계정 루틴 Ω<\/h2>.*생성 · <time[^>]*>2026\.11\.15/)
   assert.match(html,/당시 러닝머신 이름<\/span><\/h3>.*달리기 · 러닝머신/)
   assert.match(html,/실내 사이클<\/span><\/h3><div[^>]*><span title="사이클">사이클<\/span>/)
@@ -182,7 +182,7 @@ test('handoff progress counts completed exercises and shows the last server set 
 })
 test('routine editor shows a single weight stepper and leaves approval to explicit save confirmation',()=>{
   const html=render(RoutineForm,{routine,generation:scope.dataGeneration,exercises:bootstrap.exercises,busy:false,controller:{},onClose(){}})
-  assert.match(html,/aria-label="설정 중량".*99999999999999\.999999/)
+  assert.match(html,/aria-label="설정 중량".*999\.999999/)
   assert.match(html,/<footer[^>]*><button[^>]*type="button"[^>]*>취소<\/button><button[^>]*>변경 사항 저장<\/button>/)
   assert.doesNotMatch(html,/structureModified|자동 증량|최초 0 kg|현재 승인|type="checkbox"|새 승인 중량 \(kg\)/)
 })
@@ -219,7 +219,9 @@ test('workout status reflects confirmed storage and offers details only when nee
   assert.doesNotMatch(view({unsavedDrafts:true}),/입력 다시 저장|<dialog|<aside/)
 })
 test('saved provisional recommendations distinguish increase, decrease and no advice without changing approval',()=>{
-  let w=createLocalWorkout(session(),bootstrap.settings)
+  const source=session()
+  source.initialPlan.weightExercises[0].approvedWeightKg='60'
+  let w=createLocalWorkout(source,bootstrap.settings)
   for(let n=1;n<=3;n++)w=applyLocalChange(w,x=>{editDraft(x,x.currentExerciseId,n,{weight:x.initialPlan.weightExercises[0].approvedWeightKg,reps:'10'});completeSet(x,x.currentExerciseId,n,Date.parse(x.startedAt)+n*1000)})
   w.rest=null
   const result={eligible:true,sessionExerciseId:w.currentExerciseId,comparisonContext:{approvedWeightKg:w.initialPlan.weightExercises[0].approvedWeightKg}}

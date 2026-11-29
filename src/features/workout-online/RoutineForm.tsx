@@ -24,7 +24,7 @@ import type { RoutineTag } from '../home/tags.ts'
 import styles from './Routine.module.css'
 import editStyles from './RoutineEdit.module.css'
 import type { CardioActivity, CreateRoutine, Manufacturer, Session, StandardExercise, Routine, UpdateRoutine } from './types.ts'
-import { count, countDraft, decimalDraft, name as validName } from './validation.ts'
+import { count, countDraft, MAX_REPS, MAX_SETS, weightDraft, name as validName } from './validation.ts'
 import type { WorkoutOnlineController } from './controller.ts'
 import { ExerciseSearch } from './ExerciseSearch.tsx'
 import { EquipmentFields } from './EquipmentFields.tsx'
@@ -45,8 +45,8 @@ export function RoutineTargetFields({ value, initial, onChange }: { value: Targe
     {([['setCount', '본세트', '세트'], ['minReps', '최소 반복', '회'], ['maxReps', '최대 반복', '회']] as const).map(([key, label, unit]) =>
       <div className={numeric.field} key={key}><span>{label}</span><NumberWheel label={label} value={value[key]} unit={unit} start="1" hideSteps
         valueState={initial?.includes(key) ? 'initial' : 'confirmed'}
-        adjust={(current, direction) => { const next = Number(current) + direction; return count(next) ? String(next) : null }}
-        validate={next => String(countDraft(next))} onChange={next => onChange({ [key]: next })} /></div>)}
+        adjust={(current, direction) => { const next = Number(current) + direction; return count(next) && next <= (key === 'setCount' ? MAX_SETS : MAX_REPS) ? String(next) : null }}
+        validate={next => String(countDraft(next, key === 'setCount' ? MAX_SETS : MAX_REPS))} onChange={next => onChange({ [key]: next })} /></div>)}
   </div>
 }
 type CardioDraft = PlanDraft & {id:string;existing:boolean;restore?:boolean}
@@ -217,7 +217,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         body = routine ? { dataGeneration: generation, expectedVersion: routine.version, name, tag:tag||null,
           weightPlacements: updatedWeights(resolvedWeights),
           cardioPlacements: cardioPlacements.map(c => ({ ...c, mode: cardio.find(x => x.id === c.id)!.restore ? 'RESTORE' as const : cardio.find(x => x.id === c.id)!.existing ? 'EXISTING' as const : 'NEW' as const })),
-          weightApprovals: weights.filter(w => w.approve && w.approvedWeightKg !== null).map(w => ({ placementId: w.id, nextApprovedWeightKg: decimalDraft(w.nextWeightKg), occurredAt: new Date().toISOString() })) }
+          weightApprovals: weights.filter(w => w.approve && w.approvedWeightKg !== null).map(w => ({ placementId: w.id, nextApprovedWeightKg: weightDraft(w.nextWeightKg), occurredAt: new Date().toISOString() })) }
           : { id, dataGeneration: generation, name, tag:tag||null, weightPlacements, cardioPlacements }
         if ('weightApprovals' in body && body.weightApprovals.length) {
           const changes = body.weightApprovals.map(approval => {
@@ -277,7 +277,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
             <KgWheel label="설정 중량" step={step} compact required value={settingWeight} valueState={unconfirmed ? 'initial' : 'confirmed'} onChange={value => {
               if (w.approvedWeightKg === null) changeWeight(w.id, { initialWeightKg: value })
               else {
-                const approve = value !== decimalDraft(w.approvedWeightKg)
+                const approve = value !== weightDraft(w.approvedWeightKg)
                 changeWeight(w.id, { nextWeightKg: approve ? value : w.approvedWeightKg, approve })
               }
             }} />

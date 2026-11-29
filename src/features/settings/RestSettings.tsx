@@ -12,7 +12,7 @@ import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import type { RestPolicy } from '../workout-local/types.ts'
-import { countDraft } from '../workout-online/validation.ts'
+import { countDraft, MAX_REST_SECONDS } from '../workout-online/validation.ts'
 import styles from './RestSettings.module.css'
 import workoutStyles from '../workout-flow/WorkoutFlow.module.css'
 
@@ -91,10 +91,10 @@ export function RestSettings({ settings, onBack, onRequest, onExitGuard, busy = 
     if (!reloading) {
       values = { restLowSeconds: 0, restMediumSeconds: 0, restHighSeconds: 0 }
       for (const { field, label } of bands) {
-        try { values[field] = countDraft(draft[field]) }
+        try { values[field] = countDraft(draft[field], MAX_REST_SECONDS) }
         catch {
           setInvalid(field)
-          feedback.show(`${label} 휴식 시간을 1초 이상으로 입력해 주세요.`, 'warning')
+          feedback.show(`${label} 휴식 시간을 1~${MAX_REST_SECONDS}초로 입력해 주세요.`, 'warning')
           event.currentTarget.querySelector<HTMLInputElement>(`[name="${field}"]`)?.focus()
           return
         }

@@ -9,7 +9,7 @@ import { ExerciseEditHeading } from '../workout-online/ExerciseEditHeading.tsx'
 import { CardioSearch } from '../workout-online/CardioSearch.tsx'
 import { cardioPlan, draftCardio, emptyCardio, selectCardio } from '../workout-online/cardio-draft.ts'
 import { ExerciseSearch } from '../workout-online/ExerciseSearch.tsx'
-import { decimalDraft } from '../workout-online/validation.ts'
+import { weightDraft } from '../workout-online/validation.ts'
 import type { CardioActivity, CardioPlan, StandardExercise } from '../workout-online/types.ts'
 import { KgWheel } from './WeightFocus.tsx'
 import type { WeightFocusData } from './types.ts'
@@ -56,7 +56,7 @@ export function WeightChange({ weight, progressionAllowed, onSave, onClose, prog
       <p className="muted small">완료한 세트는 보존됩니다.</p>
       {issue && <p role="alert" className="notice error">{issue}</p>}
       <div className={styles.actions} data-dialog-actions><Button variant="neutral" onClick={onClose}>취소</Button><Button variant="primary" onClick={() => {
-        try { onSave(decimalDraft(value), mode) }
+        try { onSave(weightDraft(value), mode) }
         catch (error) { setIssue(error instanceof Error ? error.message : '변경 중량을 확인해 주세요.') }
       }}>확인</Button></div>
     </div>

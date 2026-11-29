@@ -1,6 +1,6 @@
 import type { ActiveWeightContext, CardioPlan, Equipment, Session } from '../workout-online/types.ts'
 import { newId } from '../../id.ts'
-import { count, counter, decimalDraft, snapshot, targets, cardioPlan, uuid, equipment } from '../workout-online/validation.ts'
+import { count, counter, MAX_SETS, weightDraft, snapshot, targets, cardioPlan, uuid, equipment } from '../workout-online/validation.ts'
 import type { CardioTimer, LocalWorkout, RestPolicy, SetDraft } from './types.ts'
 import { slotKey } from './types.ts'
 import { estimatedCardioDistance } from '../workout-online/cardio-measurement.ts'
@@ -145,6 +145,8 @@ export function completeSet(workout: LocalWorkout, id: string, ordinal: number, 
   alerts: Pick<RestAlerts, 'testMode' | 'middleAt'> = defaultRestAlerts) {
   const plan = requireWeight(workout, id)
   if (!count(ordinal) || workout.snapshot.performedSets.some(x => x.sessionExerciseId === id && x.ordinal === ordinal)) throw new WorkoutActionError('이미 완료한 세트입니다.')
+  if (workout.snapshot.performedSets.filter(set => set.sessionExerciseId === id).length >= MAX_SETS)
+    throw new WorkoutActionError(`종목마다 최대 ${MAX_SETS}세트까지 완료할 수 있어요.`)
   const draft = draftFor(workout, id, ordinal), { weightKg, reps, bodyweightLoad } = setCompletionInput(draft, plan.loadType)
   const completedAt = eventTime(workout, now), selected = workout.weights[id]
   let context: ActiveWeightContext = selected?.context ?? { kind: 'TODAY_ONLY', requestId: null }
@@ -178,12 +180,12 @@ export function undoSet(workout: LocalWorkout, recordId: string) {
   if (workout.presence[record.id] !== 'LOCAL_ONLY') workout.snapshot.deletedPerformedSetIds.push(record.id)
   if (!workout.presence[record.id] || workout.presence[record.id] === 'UNKNOWN') { workout.presence[record.id] = 'UNKNOWN'; workout.syncState = 'UNKNOWN' }
   workout.snapshot.performedSets = workout.snapshot.performedSets.filter(x => x.id !== recordId)
-  workout.drafts[slotKey(record.sessionExerciseId, record.ordinal)] ??= { weight: record.weightKg, reps: String(record.reps), ...(record.bodyweightLoad ? { additionalWeight: record.bodyweightLoad.additionalWeightKg ?? '' } : {}) }
+  workout.drafts[slotKey(record.sessionExerciseId, record.ordinal)] ??= { weight: record.weightKg, reps: String(record.reps), ...(record.bodyweightLoad ? { additionalWeight: record.bodyweightLoad.additionalWeightKg } : {}) }
   if (exerciseRest(workout, record.sessionExerciseId)?.ordinal === record.ordinal) delete migrateRest(workout)[record.sessionExerciseId]
 }
 export function changeWeight(workout: LocalWorkout, id: string, value: string, approve: boolean, now: number, randomId = newId) {
   requireWeight(workout, id)
-  const weight = decimalDraft(value)
+  const weight = weightDraft(value)
   let context: ActiveWeightContext = { kind: 'TODAY_ONLY', requestId: null }
   if (approve) {
     const resolving = workout.pendingResolution

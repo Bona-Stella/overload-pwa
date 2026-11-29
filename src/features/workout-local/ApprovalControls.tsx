@@ -2,7 +2,7 @@ import { Button } from '../../components/ui.tsx'
 import { useState } from 'react'
 import type { EditorState, LocalWorkoutController } from './controller.ts'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
-import { decimalDraft } from '../workout-online/validation.ts'
+import { weightDraft } from '../workout-online/validation.ts'
 import { WeightWheelField } from '../workout-flow/WeightWheelFields.tsx'
 
 const approvalReason: Record<string, string> = { ROUTINE_CHANGED: '다른 곳에서 루틴이 바뀌었습니다.', SOURCE_REMOVED: '원래 루틴 또는 배치가 제거되었습니다.', NO_SOURCE_PLACEMENT: '원래 루틴 배치가 없는 종목입니다.', PREDECESSOR_PENDING: '앞선 승인 요청의 확인이 필요합니다.', PREDECESSOR_NOT_APPLIED: '앞선 승인 요청이 적용되지 않았습니다.' }
@@ -27,7 +27,7 @@ function ApprovalChoice({ state, controller, id }: { state: EditorState; control
   const decide = (keep: boolean) => {
     let kg = ''
     if (!keep) {
-      try { kg = decimalDraft(value) }
+      try { kg = weightDraft(value) }
       catch { setIssue(value.trim() ? '입력한 중량을 확인해 주세요.' : '중량을 입력해 주세요.'); return }
     }
     setIssue('')

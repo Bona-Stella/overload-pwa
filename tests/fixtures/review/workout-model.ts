@@ -108,7 +108,7 @@ export function finishSet(session: ReviewSession, weight: ReviewWeight, set: Set
   const result: SetResult = {
     kg, reps: countDraft(set.draft.reps), at: now,
     manufacturerId: weight.manufacturerId, loadType: weight.loadType,
-    additionalKg: weight.loadType === 'BODYWEIGHT' ? additionalLoadInput(set.draft.additional).additionalWeightKg : null,
+    additionalKg: weight.loadType === 'BODYWEIGHT' ? additionalLoadInput(set.draft.additional || '0').additionalWeightKg : null,
     mode: kg === weight.approved && weight.mode !== 'today' ? weight.mode : 'today',
   }
   const updated = { ...weight, sets: weight.sets.map(s => s.id === set.id ? { ...s, repsInitial: false, result } : s) }
@@ -198,7 +198,7 @@ export function captureReview(session:ReviewSession,endedAt:number,workoutDate:s
   const judgments:WeightSummary[]=changed?[]:copy.weights.flatMap(w=>{
     const p=copy.initialPlan.weightExercises.find(p=>p.sessionExerciseId===w.id),a=sessionAdvice(copy,w,true)
     if(!p||!a.kg||(a.advice!=='increase'&&a.advice!=='decrease'))return []
-    return [{id:w.id,name:w.name,loadType:w.loadType,results:[],review:{direction:a.advice,referenceKg:a.kg,recommendedKg:suggestedApproval(a.kg,a.advice,w.loadType),planned:p.setCount,completed:w.sets.filter(s=>s.result).length,incomplete:false,sets:w.sets.flatMap(s=>s.result?[{id:String(s.id),reps:s.result.reps,contributes:a.advice==='increase'||s.result.reps<p.minReps}]:[])}}]
+    return [{id:w.id,name:w.name,loadType:w.loadType,results:[],review:{direction:a.advice,referenceKg:a.kg,recommendedKg:suggestedApproval(a.kg,a.advice,w.loadType) ?? undefined,planned:p.setCount,completed:w.sets.filter(s=>s.result).length,incomplete:false,sets:w.sets.flatMap(s=>s.result?[{id:String(s.id),reps:s.result.reps,contributes:a.advice==='increase'||s.result.reps<p.minReps}]:[])}}]
   })
   return {session:copy,endedAt,workoutDate,judgments}
 }

@@ -104,7 +104,7 @@ test('month feed filters only selected workout dates, global routine query ignor
   assert.deepEqual(recordRows(rows,'2026-11-01','2026-12-01','푸시').map(r=>r.id),['a','b','c'])
 })
 test('approval recommendation and manual step differ by load type and remain exact decimals',()=>{
-  assert.equal(suggestedApproval('95','increase','PLATE'),'100');assert.equal(suggestedApproval('1','decrease','STACK'),'0')
+  assert.equal(suggestedApproval('95','increase','PLATE'),'100');assert.equal(suggestedApproval('999.999999','increase','PLATE'),null);assert.equal(suggestedApproval('1','decrease','STACK'),'0')
   assert.equal(suggestedApproval('20','increase','DUMBBELL'),'22');assert.equal(approvalStep('PLATE'),'2.5');assert.equal(approvalStep(null),'1')
   assert.equal(adjustApproval('99999999999990.5',1,'2.5'),'99999999999993')
   assert.throws(()=>adjustApproval('9007199254740993.5',1,'2.5'),/허용 중량/)

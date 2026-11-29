@@ -1,7 +1,7 @@
 import type { ActiveResolution, ApprovalRequest, FinishAck, Resolution, Session, Snapshot, SnapshotAck, SnapshotRequest } from '../workout-online/types.ts'
 import { newId } from '../../id.ts'
 import type { LocalWorkout } from './types.ts'
-import { decimalDraft } from '../workout-online/validation.ts'
+import { weightDraft } from '../workout-online/validation.ts'
 import { increment } from './model.ts'
 import { WorkoutActionError } from './action-error.ts'
 
@@ -136,7 +136,7 @@ export function makeResolution(w: LocalWorkout, server: Session, exerciseId: str
   if (!routine) throw new SyncStateConflict('원래 루틴 배치를 확인할 수 없습니다. 현재 중량 유지만 선택할 수 있습니다.')
   const sequence = server.snapshot.state.approvalRequests.filter(r => r.sessionExerciseId === exerciseId).reduce((max, r) => BigInt(r.sequence) > BigInt(max) ? r.sequence : max, '0')
   return { ...common, decision, newApprovalRequest: { id: randomId(), sequence: increment(sequence), expectedRoutineVersion: routine.version,
-    previousApprovedWeightKg: routine.approvedWeight, nextApprovedWeightKg: decimalDraft(nextWeight) } }
+    previousApprovedWeightKg: routine.approvedWeight, nextApprovedWeightKg: weightDraft(nextWeight) } }
 }
 export function resolutionFact(request: Resolution, server: Session) {
   const results = server.snapshot.approvalResults

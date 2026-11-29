@@ -31,9 +31,9 @@ export function RecordCorrection({ draft, onChange, onDelete, onClose, disabled,
           <RecordedRepsField value={draft.reps} modified={draft.reps !== String(record.reps)} onChange={reps => onChange({ reps })} plainSteps/>
         </div>
         {record.loadType === 'BODYWEIGHT' && <div className={styles.additionalLoad}>
-          <WeightWheelField label="추가 중량" value={draft.additional} valueState={draft.additional !== (record.bodyweightLoad?.additionalWeightKg ?? '') ? 'modified' : draft.additional ? 'confirmed' : 'empty'} loadType="BODYWEIGHT" optional plainSteps
+          <WeightWheelField label="추가 중량" value={draft.additional} valueState={draft.additional !== (record.bodyweightLoad?.additionalWeightKg ?? '') ? 'modified' : 'confirmed'} loadType="BODYWEIGHT" plainSteps
             onChange={additional => onChange({ additional })}/>
-          <small className="muted">비우면 추가 중량을 제거합니다. 볼륨에는 명시적 추가 중량만 사용합니다.</small>
+          <small className="muted">추가 중량이 없으면 0kg을 입력해 주세요. 체중은 포함하지 않습니다.</small>
         </div>}
       </> : result && <>
         <div className={styles.correctionTime}>

@@ -23,7 +23,7 @@ const ack = (x: unknown) => v.object(x) && v.uuid(x.sessionId) && v.counter(x.wr
   && v.instant(x.snapshotSavedAt) && v.instant(x.lastWorkoutSyncedAt) && typeof x.duplicate === 'boolean' && v.approvalResults(x.approvalResults)
 const recordAck = (x: unknown) => v.object(x) && v.uuid(x.sessionId) && v.status(x.status) && v.counter(x.version) && typeof x.changed === 'boolean'
   && v.array(x.changeEventIds, v.uuid) && v.array(x.recoveredIds, v.uuid) && v.array(x.alreadyPresentIds, v.uuid) && v.nullable(x.deletedAt, v.instant)
-const validRestSettings = (x: unknown) => v.object(x) && v.count(x.restLowSeconds) && v.count(x.restMediumSeconds) && v.count(x.restHighSeconds)
+const validRestSettings = (x: unknown) => v.object(x) && v.restDuration(x.restLowSeconds) && v.restDuration(x.restMediumSeconds) && v.restDuration(x.restHighSeconds)
 
 /** Explicit endpoint calls only. No request replay, queue, merge, or evaluation logic. */
 export class WorkoutApi {

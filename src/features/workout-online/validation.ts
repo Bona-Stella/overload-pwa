@@ -6,6 +6,15 @@ export const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9
 export const counter = (v: unknown): v is string => typeof v === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(v) && (v.length < 19 || v <= '9223372036854775807')
 export const decimal = (v: unknown): v is string => typeof v === 'string' && /^(0|[1-9][0-9]{0,13})(\.[0-9]{0,5}[1-9])?$/.test(v)
 export const count = (v: unknown): v is number => Number.isInteger(v) && typeof v === 'number' && v >= 1 && v <= 2147483647
+export const MAX_WEIGHT_KG = 1000
+export const MAX_REPS = 999
+export const MAX_SETS = 100
+export const MAX_REST_SECONDS = 3600
+
+export const weightKg = (v: unknown): v is string => decimal(v) && Number(v) <= MAX_WEIGHT_KG
+const repetitions = (v: unknown): v is number => count(v) && v <= MAX_REPS
+const setCount = (v: unknown): v is number => count(v) && v <= MAX_SETS
+export const restDuration = (v: unknown): v is number => count(v) && v <= MAX_REST_SECONDS
 export const instant = (v: unknown): v is string => typeof v === 'string' && /^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z$/.test(v) && Number.isFinite(Date.parse(v))
 export const nullable = (v: unknown, guard: (v: unknown) => boolean) => v === null || guard(v)
 export const array = (v: unknown, guard: (v: unknown) => boolean): v is unknown[] => Array.isArray(v) && v.every(guard)
@@ -15,7 +24,7 @@ export const status = (v: unknown) => v === 'ACTIVE' || v === 'FINISHED' || v ==
 export const loadType = (v: unknown): v is import('./types.ts').LoadType => typeof v === 'string' && ['PLATE', 'STACK', 'DUMBBELL', 'BODYWEIGHT'].includes(v)
 export const equipment = (v: Record<string, unknown>) => nullable(v.manufacturerId, uuid) && nullable(v.loadType, loadType)
 export const cardioMeasurement = (v: unknown): v is import('./types.ts').CardioMeasurement => object(v) && nullable(v.actualSpeedKmh, decimal) && nullable(v.distanceSource, x => x === 'MANUAL' || x === 'CALCULATED')
-export const targets = (v: Record<string, unknown>) => count(v.setCount) && count(v.minReps) && count(v.maxReps) && v.minReps <= v.maxReps
+export const targets = (v: Record<string, unknown>) => setCount(v.setCount) && repetitions(v.minReps) && repetitions(v.maxReps) && v.minReps <= v.maxReps
 export const unique = (values: { id: string }[]) => new Set(values.map(v => v.id)).size === values.length
 export function cardioPlan(v: unknown): v is CardioPlan {
   return object(v) && (v.activityId===undefined || uuid(v.activityId)) && (v.standardExerciseId === undefined || (uuid(v.standardExerciseId) && uuid(v.activityId))) && ['TREADMILL', 'BIKE', 'OUTDOOR', 'STAIRS', 'OTHER'].includes(String(v.kind)) && name(v.name) && count(v.targetSeconds) && v.targetSeconds <= 86400
@@ -30,14 +39,14 @@ const meta=(v:Record<string,unknown>)=>(v.tag===undefined||v.tag===null||routine
 export function routine(v: unknown): v is Routine {
   return object(v) && uuid(v.userId) && counter(v.dataGeneration) && uuid(v.id) && counter(v.version) && name(v.name) && meta(v)
     && array(v.weightPlacements, x => object(x) && uuid(x.id) && uuid(x.standardExerciseId) && name(x.exerciseName) && targets(x) && equipment(x)
-      && decimal(x.initialWeightKg) && decimal(x.approvedWeightKg) && nullable(x.deletedAt, instant))
+      && weightKg(x.initialWeightKg) && weightKg(x.approvedWeightKg) && nullable(x.deletedAt, instant))
     && array(v.cardioPlacements, x => object(x) && uuid(x.id) && cardioPlan(x.plan) && nullable(x.deletedAt, instant))
     && unique([...(v.weightPlacements as Routine['weightPlacements']), ...(v.cardioPlacements as Routine['cardioPlacements'])])
 }
 export function initialPlan(v: unknown): v is InitialPlan {
   return object(v) && v.schemaVersion === 2 && uuid(v.routineId) && name(v.routineName) && counter(v.routineVersion)
     && array(v.weightExercises, x => object(x) && uuid(x.sessionExerciseId) && uuid(x.sourcePlacementId) && uuid(x.standardExerciseId) && name(x.exerciseName)
-      && targets(x) && equipment(x) && decimal(x.initialWeightKg) && decimal(x.approvedWeightKg))
+      && targets(x) && equipment(x) && weightKg(x.initialWeightKg) && weightKg(x.approvedWeightKg))
     && array(v.cardioActivities, x => object(x) && uuid(x.sessionActivityId) && uuid(x.sourcePlacementId) && cardioPlan(x.plan))
 }
 export function approvalResults(v: unknown): v is ApprovalResult[] {
@@ -59,33 +68,35 @@ export function snapshot(v: unknown): v is Snapshot {
     && object(v.appliedPlan) && v.appliedPlan.schemaVersion === 2
     && array(v.appliedPlan.weightExercises, x => object(x) && uuid(x.sessionExerciseId) && targets(x) && equipment(x))
     && array(v.appliedPlan.cardioActivities, x => object(x) && uuid(x.sessionActivityId) && cardioPlan(x.plan))
-    && array(v.performedSets, x => object(x) && uuid(x.id) && uuid(x.sessionExerciseId) && count(x.ordinal) && decimal(x.weightKg) && count(x.reps) && instant(x.completedAt) && weightContext(x.weightContext) && equipment(x)
-      && (x.bodyweightLoad === undefined || x.loadType === 'BODYWEIGHT' && object(x.bodyweightLoad) && Object.keys(x.bodyweightLoad).length === 1 && nullable(x.bodyweightLoad.additionalWeightKg, decimal)))
+    && array(v.performedSets, x => object(x) && uuid(x.id) && uuid(x.sessionExerciseId) && count(x.ordinal) && weightKg(x.weightKg) && repetitions(x.reps) && instant(x.completedAt) && weightContext(x.weightContext) && equipment(x)
+      && (x.loadType === 'BODYWEIGHT'
+        ? object(x.bodyweightLoad) && Object.keys(x.bodyweightLoad).length === 1 && weightKg(x.bodyweightLoad.additionalWeightKg)
+        : x.bodyweightLoad === undefined))
     && array(v.cardioResults, x => object(x) && uuid(x.id) && uuid(x.sessionActivityId) && instant(x.occurredAt)
       && (x.status === 'SKIPPED' ? nullable(x.startedAt, instant) && x.result === null : x.status === 'COMPLETED' && instant(x.startedAt) && object(x.result)
         && Number.isSafeInteger(x.result.timerMs) && (x.result.timerMs as number) >= 0 && count(x.result.activeMs) && x.result.activeMs <= 86400000
         && typeof x.result.corrected === 'boolean' && nullable(x.result.distanceKm, decimal) && nullable(x.result.averageBpm, count) && (x.result.measurement === undefined || cardioMeasurement(x.result.measurement))))
     && array(v.deletedPerformedSetIds, uuid) && array(v.deletedCardioResultIds, uuid)
     && array(v.approvalRequests, x => object(x) && uuid(x.id) && uuid(x.sessionExerciseId) && counter(x.sequence) && nullable(x.previousRequestId, uuid)
-      && counter(x.expectedRoutineVersion) && decimal(x.previousApprovedWeightKg) && decimal(x.nextApprovedWeightKg) && instant(x.occurredAt))
+      && counter(x.expectedRoutineVersion) && weightKg(x.previousApprovedWeightKg) && weightKg(x.nextApprovedWeightKg) && instant(x.occurredAt))
 }
 export function assessment(v: unknown): v is CompletionAssessment {
   return object(v) && v.schemaVersion === 2 && v.ruleVersion === 'task009-completion-v1' && counter(v.sessionVersion) && instant(v.assessedAt)
     && (v.overallWeightPlanComplete === null || typeof v.overallWeightPlanComplete === 'boolean')
     && array(v.exercises, x => object(x) && uuid(x.sessionExerciseId) && typeof x.eligible === 'boolean' && array(x.reasonCodes, text)
       && nullable(x.comparisonContext, c => object(c) && uuid(c.routineId) && uuid(c.sourcePlacementId) && uuid(c.standardExerciseId)
-        && count(c.plannedSetCount) && count(c.minReps) && count(c.maxReps) && decimal(c.approvedWeightKg) && c.unit === 'KG')
-      && array(x.evaluatedPerformedSetIds, uuid) && array(x.evaluatedReps, count) && counter(x.repsSum)
+        && setCount(c.plannedSetCount) && repetitions(c.minReps) && repetitions(c.maxReps) && weightKg(c.approvedWeightKg) && c.unit === 'KG')
+      && array(x.evaluatedPerformedSetIds, uuid) && array(x.evaluatedReps, repetitions) && counter(x.repsSum)
       && ['INCREASE', 'DECREASE', 'MAINTAIN', 'UNAVAILABLE'].includes(String(x.advice)) && text(x.adviceReason)
       && nullable(x.benchmarkEvidence, b => object(b) && uuid(b.sessionId) && counter(b.sessionVersion) && instant(b.endedAt)
-        && array(b.performedSetIds, uuid) && array(b.reps, count) && counter(b.repsSum) && text(b.ruleVersion)))
+        && array(b.performedSetIds, uuid) && array(b.reps, repetitions) && counter(b.repsSum) && text(b.ruleVersion)))
 }
 export function session(v: unknown): v is Session {
   return object(v) && uuid(v.userId) && counter(v.dataGeneration) && uuid(v.id) && status(v.status) && counter(v.version)
     && instant(v.startedAt) && text(v.workoutDate) && /^\d{4}-\d{2}-\d{2}$/.test(v.workoutDate) && text(v.startedTimeZone)
     && uuid(v.editorDeviceId) && counter(v.writerEpoch) && counter(v.localRevision) && instant(v.lastWorkoutSyncedAt)
     && initialPlan(v.initialPlan) && nullable(v.lastSnapshotSavedAt, instant) && object(v.snapshot) && snapshot(v.snapshot.state)
-    && approvalResults(v.snapshot.approvalResults) && array(v.snapshot.recordedContexts, x => object(x) && uuid(x.setId) && text(x.approvalStateAtRecording) && nullable(x.approvedWeightKgAtRecording, decimal))
+    && approvalResults(v.snapshot.approvalResults) && array(v.snapshot.recordedContexts, x => object(x) && uuid(x.setId) && text(x.approvalStateAtRecording) && nullable(x.approvedWeightKgAtRecording, weightKg))
     && nullable(v.endedAt, instant) && nullable(v.closedAt, instant) && nullable(v.deletedAt, instant) && nullable(v.completionAssessment, assessment)
 }
 /** Normalize user drafts without rounding or binary floating-point conversion. */
@@ -97,19 +108,25 @@ export function decimalDraft(value: string): string {
   if (!decimal(result)) throw new Error('허용 중량 범위를 확인해 주세요.')
   return result
 }
-export function countDraft(value: string): number {
+export function weightDraft(value: string): string {
+  const result = decimalDraft(value)
+  if (!weightKg(result)) throw new Error(`중량을 0~${MAX_WEIGHT_KG}kg 범위로 입력해 주세요.`)
+  return result
+}
+
+export function countDraft(value: string, maximum = 2147483647): number {
   if (!/^\d+$/.test(value.trim())) throw new Error('양의 정수를 입력해 주세요.')
   const result = Number(value.trim())
-  if (!count(result)) throw new Error('입력한 숫자를 확인해 주세요.')
+  if (!count(result) || result > maximum) throw new Error(`1~${maximum} 범위의 정수를 입력해 주세요.`)
   return result
 }
 
 export function weightReview(v: unknown): v is import('./types.ts').WeightReview {
   return object(v) && v.schemaVersion === 1 && v.ruleVersion === 'workout-weight-review-v1' && counter(v.sessionVersion) && instant(v.assessedAt)
     && array(v.exercises, e => object(e) && uuid(e.sessionExerciseId) && ['INCREASE','DECREASE','MAINTAIN','UNAVAILABLE'].includes(String(e.advice))
-      && array(e.reasonCodes,text) && nullable(e.referenceWeightKg,decimal) && count(e.plannedSetCount) && Number.isSafeInteger(e.completedSetCount) && Number(e.completedSetCount)>=0
-      && count(e.minReps) && count(e.maxReps) && Number(e.minReps)<=Number(e.maxReps) && typeof e.incomplete==='boolean'
-      && array(e.sets,s=>object(s)&&uuid(s.performedSetId)&&count(s.ordinal)&&count(s.reps)&&typeof s.contributes==='boolean')
+      && array(e.reasonCodes,text) && nullable(e.referenceWeightKg,weightKg) && setCount(e.plannedSetCount) && Number.isSafeInteger(e.completedSetCount) && Number(e.completedSetCount)>=0
+      && repetitions(e.minReps) && repetitions(e.maxReps) && Number(e.minReps)<=Number(e.maxReps) && typeof e.incomplete==='boolean'
+      && array(e.sets,s=>object(s)&&uuid(s.performedSetId)&&count(s.ordinal)&&repetitions(s.reps)&&typeof s.contributes==='boolean')
       && e.completedSetCount===e.sets.length && e.incomplete===(e.completedSetCount<Number(e.plannedSetCount))
-      && (!['INCREASE','DECREASE'].includes(String(e.advice)) || decimal(e.referenceWeightKg)))
+      && (!['INCREASE','DECREASE'].includes(String(e.advice)) || weightKg(e.referenceWeightKg)))
 }

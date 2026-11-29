@@ -148,8 +148,8 @@ test('sparse exclusions never renumber completed ordinals and huge counts stay b
   const w=local();w.excludedSetOrdinals={[E]:[2]};w.snapshot.appliedPlan.weightExercises[0].setCount=2
   editDraft(w,E,3,{reps:'8'});completeSet(w,E,3,at)
   assert.deepEqual(plannedOrdinals(w,E),[1,3])
-  w.snapshot.appliedPlan.weightExercises[0].setCount=2147483647
-  const view=flowWeights(state(w))[0];assert.equal(view.plannedCount,2147483647)
+  w.snapshot.appliedPlan.weightExercises[0].setCount=100
+  const view=flowWeights(state(w))[0];assert.equal(view.plannedCount,100)
   assert.equal(view.sets.length,21);assert.equal(isWeightDone(view),false);assert.ok(localWorkout(w))
 })
 test('acknowledged snapshots and local memo do not invent a server memo contract',()=>{
@@ -166,12 +166,12 @@ test('confirmed undo exposes original draft and a new completion uses a new UUID
   assert.equal(row.result,undefined);assert.equal(row.draft.reps,'0009');assert.deepEqual(w.snapshot.deletedPerformedSetIds,[OTHER])
 })
 test('bodyweight volume uses explicit extra only and never loses decimal precision',()=>{
-  const w=local();editDraft(w,E,1,{weight:'99999999999999.999999',reps:'2147483647'});completeSet(w,E,1,at)
+  const w=local();editDraft(w,E,1,{weight:'999.999999',reps:'999'});completeSet(w,E,1,at)
   const set=w.snapshot.performedSets[0]
-  assert.equal(setVolume(set),'214748364699999999997852.516353')
-  set.loadType='BODYWEIGHT';assert.equal(setVolume(set),null)
+  assert.equal(setVolume(set),'998999.999001')
+  set.loadType='BODYWEIGHT'
   set.bodyweightLoad={additionalWeightKg:'0'};assert.equal(setVolume(set),'0')
-  set.bodyweightLoad={additionalWeightKg:'0.000001'};assert.equal(setVolume(set),'2147.483647')
+  set.bodyweightLoad={additionalWeightKg:'0.000001'};assert.equal(setVolume(set),'0.000999')
 })
 test('server summary uses current evaluation, actual end and preserves skipped cardio as unperformed',()=>{
   const w=local();addCardio(w,{kind:'OUTDOOR',name:'걷기',targetSeconds:60,targetDistanceKm:null,intensity:null,inclinePercent:null,resistance:null},()=>OTHER)

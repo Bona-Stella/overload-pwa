@@ -2,7 +2,7 @@ import { NumberWheel } from '../../components/NumberWheel.tsx'
 import styles from '../../components/NumberWheel.module.css'
 import { approvalStep } from '../workout-online/approval-weight.ts'
 import type { LoadType } from '../workout-online/types.ts'
-import { count, countDraft } from '../workout-online/validation.ts'
+import { count, countDraft, MAX_REPS } from '../workout-online/validation.ts'
 import { KgWheel } from './WeightFocus.tsx'
 import type { NumericValueState } from '../../components/wheel-options.ts'
 
@@ -24,7 +24,7 @@ export function RecordedRepsField({ value, onChange, modified, plainSteps }: { v
     <NumberWheel label={label} value={value} valueState={modified ? 'modified' : 'confirmed'} plainSteps={plainSteps} unit="회" start="1" onChange={onChange}
       adjust={(current, direction) => {
         const next = Number(current) + direction
-        return count(next) ? String(next) : null
-      }} validate={next => String(countDraft(next))} />
+        return count(next) && next <= MAX_REPS ? String(next) : null
+      }} validate={next => String(countDraft(next, MAX_REPS))} />
   </div>
 }

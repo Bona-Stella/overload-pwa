@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {adjust,cardioPlan,draftCardio,emptyCardio,parseCardioPlan,selectCardio} from '../src/features/workout-online/cardio-draft.ts'
+import {cardioPlan,draftCardio,emptyCardio,parseCardioPlan,selectCardio} from '../src/features/workout-online/cardio-draft.ts'
+import { adjustApproval } from '../src/features/workout-online/approval-weight.ts'
+import { weightDraft } from '../src/features/workout-online/validation.ts'
+import { newWeights, updatedWeights } from '../src/features/workout-online/routine-weights.ts'
 import { searchExercises } from '../src/features/workout-online/catalog.ts'
 import { cardioCategory } from '../src/features/workout-online/catalog-label.ts'
 import {routineMatches} from '../src/features/workout-online/routine-match.ts'
@@ -8,7 +11,22 @@ import {newestRoutines} from '../src/features/workout-online/routine-order.ts'
 import {scope,routine,session,bootstrap} from './fixtures/workout-online-data.mjs'
 import * as model from '../src/features/workout-local/model.ts'
 
-test('initial weight step retains six decimal places and clamps at zero',()=>{assert.equal(adjust('99999999.123456',1),'100000001.623456');assert.equal(adjust('0.1',-1),'0');assert.throws(()=>adjust('-2',1));assert.throws(()=>adjust('NaN',1))})
+test('weight steps keep six decimal places and cannot confirm past the maximum', () => {
+  assert.equal(weightDraft(adjustApproval('997.123456', 1, '2.5')), '999.623456')
+  assert.equal(weightDraft(adjustApproval('0.1', -1, '1')), '0')
+  assert.throws(() => weightDraft(adjustApproval('999', 1, '2.5')))
+})
+test('routine weight payloads preserve fixed placement modes and reject oversized plans', () => {
+  const original = routine.weightPlacements[0]
+  const draft = { ...original, setCount: '100', minReps: '1', maxReps: '999', approve: false, nextWeightKg: original.approvedWeightKg }
+  assert.equal(updatedWeights([draft])[0].mode, 'EXISTING')
+  assert.equal(updatedWeights([{ ...draft, restore: true }])[0].mode, 'RESTORE')
+  const replacement = { ...draft, id: crypto.randomUUID(), approvedWeightKg: null, initialWeightKg: '999.999999', loadType: 'BODYWEIGHT' }
+  assert.deepEqual(updatedWeights([replacement])[0], { mode: 'NEW', ...newWeights([replacement])[0] })
+  for (const patch of [{ setCount: '101' }, { maxReps: '1000' }, { minReps: '0' }, { initialWeightKg: '1000.000001' }]) {
+    assert.throws(() => newWeights([{ ...replacement, ...patch }]))
+  }
+})
 test('shared cardio draft preserves the existing plan and exact seconds without catalog inference',()=>{const p={kind:'TREADMILL',name:'과거 러닝',targetSeconds:61,targetDistanceKm:null,intensity:null,inclinePercent:null,resistance:null};assert.deepEqual(cardioPlan(draftCardio(p)),p);assert.equal(Object.hasOwn(cardioPlan(draftCardio(p)),'activityId'),false);const q=cardioPlan({...emptyCardio(),kind:'BIKE',name:'실내 자전거',activityId:'ca000000-0000-4000-8000-000000000007',minutes:'2.5',resistance:'1.5',incline:'9'});assert.equal(q.targetSeconds,150);assert.equal(q.inclinePercent,null);assert.equal(q.resistance,'1.5');assert.equal(typeof model.addCardio,'function')})
 test('fixed creation confirmation rejects another composition with the same UUID',()=>{assert.equal(routineMatches(routine,{name:routine.name,weightPlacements:[],cardioPlacements:[]}),false)})
 

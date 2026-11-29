@@ -111,7 +111,7 @@ export function WorkoutHandoff({ session, saved, busy, definitions = [], onRefre
           <div>
             <strong>{lastWeight ? workoutExerciseName(lastWeight.sessionExerciseId, facts, session.initialPlan, definitions) : cardioPlan?.name ?? '유산소 운동'}</strong>
             {lastWeight && <p>{lastWeight.loadType === 'BODYWEIGHT'
-              ? lastWeight.bodyweightLoad?.additionalWeightKg == null ? '맨몸 · ' : `추가 ${lastWeight.bodyweightLoad.additionalWeightKg} kg · `
+              ? `추가 ${lastWeight.bodyweightLoad!.additionalWeightKg} kg · `
               : `${lastWeight.weightKg} kg · `}{lastWeight.reps}회</p>}
             {lastCardio && <p>{[durationLabel(lastCardio.result.activeMs),
               lastCardio.result.distanceKm !== null && lastCardio.result.distanceKm + ' km',

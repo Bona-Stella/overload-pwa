@@ -43,7 +43,7 @@ export type InitialPlan = { schemaVersion: 2; routineId: UUID; routineName: stri
   cardioActivities: { sessionActivityId: UUID; sourcePlacementId: UUID; plan: CardioPlan }[] }
 export type ActiveWeightContext = { kind: 'INITIAL_APPROVED' | 'TODAY_ONLY'; requestId: null } | { kind: 'APPROVAL_REQUEST'; requestId: UUID }
 export type WeightContext = ActiveWeightContext | { kind: 'UNVERIFIED'; requestId: null }
-export type BodyweightLoad = { additionalWeightKg: Decimal | null }
+export type BodyweightLoad = { additionalWeightKg: Decimal }
 export type PerformedSet = Equipment & { id: UUID; sessionExerciseId: UUID; ordinal: number; weightKg: Decimal; reps: number; completedAt: Instant; weightContext: WeightContext; bodyweightLoad?: BodyweightLoad }
 export type CardioMeasurement = { actualSpeedKmh: Decimal | null; distanceSource: 'MANUAL' | 'CALCULATED' | null }
 export type CardioResult = { id: UUID; sessionActivityId: UUID; occurredAt: Instant } & (

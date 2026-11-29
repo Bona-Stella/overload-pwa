@@ -9,8 +9,8 @@ import { NumberWheel, NumberWheelReadout } from '../../components/NumberWheel.ts
 import type { NumericValueState } from '../../components/wheel-options.ts'
 import { adjustRepsDraft } from '../workout/reps.ts'
 import { halfWeight } from '../workout/weight.ts'
-import { adjust } from '../workout-online/cardio-draft.ts'
-import { countDraft, decimalDraft } from '../workout-online/validation.ts'
+import { adjustApproval } from '../workout-online/approval-weight.ts'
+import { countDraft, MAX_REPS, MAX_SETS, weightDraft } from '../workout-online/validation.ts'
 import { LOAD_LABELS } from '../workout-online/equipment.ts'
 import { EquipmentFields } from '../workout-online/EquipmentFields.tsx'
 import type { Equipment, Manufacturer } from '../workout-online/types.ts'
@@ -20,21 +20,21 @@ import { useFitWorkoutTitle } from './useFitWorkoutTitle.ts'
 
 function adjustKg(value: string, direction: -1 | 1, step?: 1 | 2.5) {
   try {
-    const next = adjust(value, direction, step)
+    const next = weightDraft(adjustApproval(value, direction, String(step ?? 2.5)))
     return next === value || !value && direction < 0 ? null : next
   } catch { return null }
 }
 function adjustReps(value: string, direction: -1 | 1) {
   if (!value || value === '0') return direction > 0 ? '1' : null
   const next = adjustRepsDraft(value, direction)
-  return next !== null && Number(next) <= 2147483647 ? next : null
+  return next !== null && Number(next) <= MAX_REPS ? next : null
 }
 export function KgWheel({ label, value, onChange, step = 2.5, compact = false, preview, disabled, required = false, valueState, stableValue, prominent, plainSteps }: {
   label: string; value: string; onChange: (value: string) => void; step?: 1 | 2.5; compact?: boolean; preview?: boolean; disabled?: boolean; required?: boolean; valueState?: NumericValueState; stableValue?: boolean; prominent?: boolean; plainSteps?: boolean
 }) {
   return <NumberWheel preview={preview} disabled={disabled} label={label} value={value} onChange={onChange} unit="kg" start="0"
     displayValue={!value && !required ? '—' : undefined} valueState={valueState ?? (!value && !required ? 'empty' : undefined)}
-    adjust={(value, direction) => adjustKg(value, direction, step)} validate={value => required || value.trim() ? decimalDraft(value) : ''}
+    adjust={(value, direction) => adjustKg(value, direction, step)} validate={value => required || value.trim() ? weightDraft(value) : ''}
     stepLabel={compact || plainSteps ? '' : String(step)} compactStepper={compact} plainSteps={plainSteps} stableValue={stableValue} prominent={prominent} />
 }
 
@@ -108,11 +108,11 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
               <NumberWheel preview={preview} label={`${ordinal}세트 이번 반복 횟수`} value={set.draft.reps || '0'}
                 onChange={reps => onDraft(set.id, { reps })} unit="회" start="0" valueState={set.repsInitial || !set.draft.reps ? 'initial' : 'confirmed'} plainSteps stableValue
                 valueNote={set.repsPending ? '이전 기록 확인 중' : undefined}
-                adjust={adjustReps} validate={value => String(countDraft(value))} />
+                adjust={adjustReps} validate={value => String(countDraft(value, MAX_REPS))} />
             }
-              {additionalInput && weight.loadType === 'BODYWEIGHT' && (result
-                ? <><NumberWheelReadout label="추가 중량" value={result.additionalKg ?? '—'} unit="kg" />
-                  <small className="muted">{result.additionalKg === null ? '추가 부하 미기록' : '체중은 포함하지 않습니다.'}</small></>
+              {additionalInput && (result ? result.loadType : weight.loadType) === 'BODYWEIGHT' && (result
+                ? <><NumberWheelReadout label="추가 중량" value={result.additionalKg!} unit="kg" />
+                  <small className="muted">체중은 포함하지 않습니다.</small></>
                 : <><KgWheel preview={preview} label={`${ordinal}세트 추가 중량 kg`} step={1} required stableValue value={set.draft.additional || '0'}
                   valueState={set.additionalInitial ? 'initial' : 'confirmed'} onChange={additional => onDraft(set.id, { additional })} />
                   <small className="muted">체중은 포함하지 않습니다.</small></>)}
@@ -122,7 +122,7 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
                 disabled={!result && (resting || completionProtected)} onClick={preview ? undefined : () => result ? onUndo(set.id) : onComplete(set.id)} />
             </div>
             {editing && <div className={styles.setActions}>
-              {set === weight.sets.at(-1) && <Button onClick={onAddSet}>+ 세트 추가</Button>}
+              {set === weight.sets.at(-1) && <Button onClick={onAddSet} disabled={count >= MAX_SETS}>+ 세트 추가</Button>}
               <Button disabled={!!result || count === 1} title={result ? '완료를 취소한 뒤 제외할 수 있습니다.' : undefined}
                 onClick={() => onExcludeSet(set.id)}>{ordinal}세트 제외</Button>
             </div>}

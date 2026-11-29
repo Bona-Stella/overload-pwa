@@ -2,7 +2,7 @@ import { additionalLoadInput } from './bodyweight-load.ts'
 import { actualAverageBpm, cardioMeasurementDraft, measuredCardio } from './cardio-measurement.ts'
 import type { CardioMeasurementDraft } from './cardio-measurement.ts'
 import type { CardioResult, PerformedSet, RecordEdit, Session } from './types.ts'
-import { countDraft, decimalDraft } from './validation.ts'
+import { countDraft, MAX_REPS, weightDraft } from './validation.ts'
 
 export type CorrectionDraft = {
   initial: Session
@@ -35,8 +35,8 @@ export function correctionRequest(draft: CorrectionDraft, remove = false) {
   if (remove) {
     ('ordinal' in record ? body.deletedPerformedSetIds : body.deletedCardioResultIds).push(record.id)
   } else if ('ordinal' in record) {
-    const weightKg = decimalDraft(draft.weight)
-    const reps = countDraft(draft.reps)
+    const weightKg = weightDraft(draft.weight)
+    const reps = countDraft(draft.reps, MAX_REPS)
     const additional = record.loadType === 'BODYWEIGHT' ? additionalLoadInput(draft.additional) : undefined
     const changedLoad = additional && additional.additionalWeightKg !== (record.bodyweightLoad?.additionalWeightKg ?? null)
     if (weightKg === record.weightKg && reps === record.reps && !changedLoad) return null

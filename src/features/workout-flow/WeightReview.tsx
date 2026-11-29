@@ -8,7 +8,7 @@ import { Dialog } from '../../components/Dialog.tsx'
 import { createRepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
 import type { RepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
 import { NumberWheel } from '../../components/NumberWheel.tsx'
-import { decimalDraft } from '../workout-online/validation.ts'
+import { weightDraft } from '../workout-online/validation.ts'
 import { adjustApproval, approvalStep, suggestedApproval } from '../workout-online/approval-weight.ts'
 import type { WeightSummary } from './WorkoutSummary.tsx'
 import styles from './WorkoutFlow.module.css'
@@ -44,13 +44,13 @@ export function WeightReview({ weights, preview = false, readOnly = false, onApp
   const [confirming, setConfirming] = useState<string[]>([]), [approved, setApproved] = useState<string[]>([])
   const [closePointerGuard] = useState(createRepeatPointerGuard)
   const submitting=useRef(false),[saving,setSaving]=useState(false),[confirmationIssue,setConfirmationIssue]=useState('')
-  const pendingReviews = weights.filter(w => w.review && (readOnly || !approved.includes(w.id)))
+  const defaultWeight = (weight: WeightSummary) => weight.review!.recommendedKg ?? suggestedApproval(weight.review!.referenceKg, weight.review!.direction, weight.loadType ?? null)
+  const pendingReviews = weights.filter(w => w.review && (readOnly || !approved.includes(w.id) && defaultWeight(w) !== null))
   const targets = pendingReviews.filter(w => !excluded.includes(w.id))
   const confirmedTargets = targets.filter(w => confirming.includes(w.id))
   const current = pendingReviews.find(w => w.id === modal)
   const approvalLabel = targets.length === pendingReviews.length ? '전체 승인' : '선택 승인'
-  const defaultWeight = (weight: WeightSummary) => weight.review!.recommendedKg ?? suggestedApproval(weight.review!.referenceKg, weight.review!.direction, weight.loadType ?? null)
-  const nextWeight = (weight: WeightSummary) => drafts[weight.id] ?? defaultWeight(weight)
+  const nextWeight = (weight: WeightSummary) => drafts[weight.id] ?? defaultWeight(weight)!
   const hasDraft = !!onApprove && !readOnly && !preview && pendingReviews.some(w => drafts[w.id] !== undefined && drafts[w.id] !== defaultWeight(w))
   const [confirm, confirmation] = useConfirmation()
   useNavigationGuard(() => !hasDraft || confirm({ title: '승인 중량 초안을 버릴까요?',
@@ -124,8 +124,8 @@ function ApprovalWeightDialog({ weight, value, onConfirm, onClose, closePointerG
   const [draft, setDraft] = useState(value), [issue, setIssue] = useState('')
   const step = approvalStep(weight.loadType ?? null)
   return <Dialog title="승인 예정 중량" onClose={onClose} closePointerGuard={closePointerGuard}><div className="stack"><p className="approval-draft-value">현재 승인 중량 {weight.review!.referenceKg}kg → <strong data-approval-direction={compareWeight(draft,weight.review!.referenceKg)}>{draft||'—'}kg</strong></p>
-    <NumberWheel label="승인 예정 중량" value={draft} onChange={setDraft} unit="kg" start="0" stepLabel={step} adjust={(s,d) => { try { const next = decimalDraft(adjustApproval(s,d,step)); return next === s ? null : next } catch { return null } }} validate={decimalDraft} />
-    {issue && <p role="alert">{issue}</p>}<div className={styles.actions} data-dialog-actions><Button variant="neutral" onClick={onClose}>취소</Button><Button variant="primary" onClick={() => { try { onConfirm(decimalDraft(draft)) } catch { setIssue('0 이상의 중량을 입력해 주세요.') } }}>확인</Button></div></div></Dialog>
+    <NumberWheel label="승인 예정 중량" value={draft} onChange={setDraft} unit="kg" start="0" stepLabel={step} adjust={(s,d) => { try { const next = weightDraft(adjustApproval(s,d,step)); return next === s ? null : next } catch { return null } }} validate={weightDraft} />
+    {issue && <p role="alert">{issue}</p>}<div className={styles.actions} data-dialog-actions><Button variant="neutral" onClick={onClose}>취소</Button><Button variant="primary" onClick={() => { try { onConfirm(weightDraft(draft)) } catch { setIssue('0~1,000kg 범위로 입력해 주세요.') } }}>확인</Button></div></div></Dialog>
 }
 
-function compareWeight(a:string,b:string){try{const scale=(v:string)=>{const [x,y='']=decimalDraft(v).split('.');return BigInt(x)*1000000n+BigInt(y.padEnd(6,'0'))};return scale(a)>scale(b)?'increase':scale(a)<scale(b)?'decrease':'same'}catch{return 'same'}}
+function compareWeight(a:string,b:string){try{const scale=(v:string)=>{const [x,y='']=weightDraft(v).split('.');return BigInt(x)*1000000n+BigInt(y.padEnd(6,'0'))};return scale(a)>scale(b)?'increase':scale(a)<scale(b)?'decrease':'same'}catch{return 'same'}}

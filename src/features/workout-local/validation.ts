@@ -12,7 +12,7 @@ function frozen(value: unknown, kind: 'snapshot' | 'resolution', owner: Record<s
   return kind === 'snapshot' ? v.counter(r.localRevision) && v.snapshot(r.snapshot) && v.array(value.localOnlyIds, v.uuid)
     : v.counter(r.expectedSessionVersion) && v.counter(r.expectedLocalRevision) && v.uuid(r.sessionExerciseId) && v.array(r.pendingRequestIds, v.uuid) && v.instant(r.occurredAt)
       && (r.decision === 'KEEP_CURRENT' ? r.newApprovalRequest === null : r.decision === 'REAPPROVE' && v.object(r.newApprovalRequest) && v.uuid(r.newApprovalRequest.id)
-        && v.counter(r.newApprovalRequest.sequence) && v.counter(r.newApprovalRequest.expectedRoutineVersion) && v.decimal(r.newApprovalRequest.previousApprovedWeightKg) && v.decimal(r.newApprovalRequest.nextApprovedWeightKg))
+        && v.counter(r.newApprovalRequest.sequence) && v.counter(r.newApprovalRequest.expectedRoutineVersion) && v.weightKg(r.newApprovalRequest.previousApprovedWeightKg) && v.weightKg(r.newApprovalRequest.nextApprovedWeightKg))
 }
 function finish(value: unknown, owner: Record<string, unknown>) {
   if (value === undefined) return true
@@ -64,8 +64,8 @@ export function localWorkout(value: unknown): value is LocalWorkout {
     && replacementSlots(value.replacementSlots, value.initialPlan, value.snapshot)
     && (value.originalCombinationChanged === undefined || typeof value.originalCombinationChanged === 'boolean')
     && (value.excludedSetOrdinals === undefined || dictionary(value.excludedSetOrdinals, x => v.array(x, v.count) && new Set(x as number[]).size === (x as number[]).length))
-    && v.array(value.recordedContexts, x => v.object(x) && v.uuid(x.setId) && v.text(x.approvalStateAtRecording) && v.nullable(x.approvedWeightKgAtRecording, v.decimal))
-    && v.object(value.restPolicy) && v.count(value.restPolicy.restLowSeconds) && v.count(value.restPolicy.restMediumSeconds) && v.count(value.restPolicy.restHighSeconds)
+    && v.array(value.recordedContexts, x => v.object(x) && v.uuid(x.setId) && v.text(x.approvalStateAtRecording) && v.nullable(x.approvedWeightKgAtRecording, v.weightKg))
+    && v.object(value.restPolicy) && v.restDuration(value.restPolicy.restLowSeconds) && v.restDuration(value.restPolicy.restMediumSeconds) && v.restDuration(value.restPolicy.restHighSeconds)
     && (value.rests === undefined || dictionary(value.rests, exerciseRest))
     && (value.rest === undefined || v.nullable(value.rest, exerciseRest))
 }

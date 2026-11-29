@@ -111,5 +111,3 @@ export function cardioPlan(d: CardioDraft): CardioPlan {
     if (plan.targetSeconds === null) throw new Error(`${d.name} · ${missingCardioTime}`)
     return { ...plan, targetSeconds: plan.targetSeconds }
 }
-export function adjust(value: string, direction: -1 | 1, step: 1 | 2.5 = 2.5) { const [w, f = ''] = decimalDraft(value || '0').split('.'); const units = BigInt(w) * 1000000n + BigInt(f.padEnd(6, '0')) + BigInt(direction) * (step === 1 ? 1000000n : 2500000n); if (units < 0n)
-    return '0'; return decimalDraft(String(units / 1000000n) + '.' + String(units % 1000000n).padStart(6, '0')); }

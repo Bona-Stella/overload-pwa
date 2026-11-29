@@ -64,8 +64,8 @@ test('draft, navigation, timer ticks and rest adjustments do not advance snapsho
   assert.equal(w.editVersion,'2');assert.equal(w.syncState,'CLEAN')
 })
 test('completion preserves precision, original input and real facts without assuming weight approval',()=>{
-  const w=set(local(),1,'0008','99999999999999.999998'), p=w.snapshot.performedSets[0]
-  assert.equal(p.weightKg,'99999999999999.999998');assert.equal(p.reps,8);assert.equal(p.completedAt,new Date(at+1).toISOString())
+  const w=set(local(),1,'0008','999.999998'), p=w.snapshot.performedSets[0]
+  assert.equal(p.weightKg,'999.999998');assert.equal(p.reps,8);assert.equal(p.completedAt,new Date(at+1).toISOString())
   assert.deepEqual(p.weightContext,{kind:'TODAY_ONLY',requestId:null});assert.equal(w.drafts[E+':1'].reps,'0008')
   assert.equal(w.presence[p.id],'LOCAL_ONLY');assert.equal(w.localRevision,'1');assert.equal(w.syncState,'UNSENT')
 })
@@ -108,7 +108,7 @@ test('explicit approval intent chains preserve UUID, sequence, prior weight and 
   w=change(w,x=>m.changeWeight(x,E,'67.5',true,at+2));const second=w.snapshot.approvalRequests[1]
   assert.equal(second.previousRequestId,first.id);assert.equal(second.sequence,'2');assert.equal(second.previousApprovedWeightKg,'65')
   assert.equal(second.expectedRoutineVersion,first.expectedRoutineVersion);assert.deepEqual(w.snapshot.performedSets[0].weightContext,firstContext)
-  assert.equal(firstContext.kind,'APPROVAL_REQUEST');assert.equal(w.approvalResults.length,0);assert.equal(w.initialPlan.weightExercises[0].approvedWeightKg,'99999999999999.999999')
+  assert.equal(firstContext.kind,'APPROVAL_REQUEST');assert.equal(w.approvalResults.length,0);assert.equal(w.initialPlan.weightExercises[0].approvedWeightKg,'999.999999')
 })
 test('today-only weight and direct per-set change cannot implicitly request approval',()=>{
   let w=change(local(),x=>m.changeWeight(x,E,'65',false,at));w=set(w,1,'8','65')
