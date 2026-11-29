@@ -55,7 +55,7 @@ try{
     const previous=(await saved()).workouts,previousBytes=JSON.stringify(previous),oldOwners=new Set(previous.map(w=>w.userId))
     await input('input[type="email"]','pwa-boundary-'+crypto.randomUUID()+'@example.test');await click('이메일로 계속하기')
     const otp=await wait(async()=>JSON.parse(await readFile(resolve('../overload-server/build/task-008-1c/otp.json'),'utf8')).code,'new account OTP')
-    await input('input[autocomplete="one-time-code"]',otp);await click('코드 확인');await wait(async()=>(await text()).includes('로그인되었습니다.'),'new owner')
+    await input('input[autocomplete="one-time-code"]',otp);await click('인증하기');await wait(async()=>(await text()).includes('로그인되었습니다.'),'new owner')
     const owner=(await api('/api/v1/auth/session')).userId
     assert.ok(!oldOwners.has(owner));assert.ok(!(await text()).includes('5E 오프라인 운동'));assert.equal(JSON.stringify((await saved()).workouts),previousBytes)
     pass('real OTP account switch never exposes or retags the previous account workout sources')
@@ -90,7 +90,7 @@ try{
   await wait(async()=>(await text()).includes('이메일로 계속하기'),'anonymous page')
   await input('input[type="email"]','pwa-'+crypto.randomUUID()+'@example.test');await click('이메일로 계속하기')
   const otp=await wait(async()=>{try{return JSON.parse(await readFile(resolve('../overload-server/build/task-008-1c/otp.json'),'utf8')).code}catch{return null}},'OTP')
-  await input('input[autocomplete="one-time-code"]',otp);await click('코드 확인')
+  await input('input[autocomplete="one-time-code"]',otp);await click('인증하기')
   await wait(async()=>(await text()).includes('로그인되었습니다.'),'real login')
   const routines=await api('/api/v1/routines'),exercises=await api('/api/v1/standard-exercises/search-data'),generation=routines.dataGeneration
   await api('/api/v1/workout-settings','PATCH',{dataGeneration:generation,restLowSeconds:10,restMediumSeconds:10,restHighSeconds:10})

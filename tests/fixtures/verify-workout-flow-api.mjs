@@ -33,7 +33,7 @@ try{
   await waitFor(()=>d.requests.some(r=>r.path.endsWith('/email-otp/request')&&r.status===202),'OTP issuance')
   const challenge=await d.responseForLast('/api/v1/auth/email-otp/request')
   const message=await d.control('otp',{issuanceId:challenge.challengeId})
-  await d.input('#auth-code',message.code);await d.click('코드 확인')
+  await d.input('#auth-code',message.code);await d.click('인증하기')
   await waitFor(()=>has('.workout-online'),'authenticated shell')
   await d.evaluate("window.apiFlowErrors=[];addEventListener('error',e=>window.apiFlowErrors.push(e.error?.stack??e.message));addEventListener('unhandledrejection',e=>window.apiFlowErrors.push(String(e.reason?.stack??e.reason)))")
   const routines=(await d.api('GET','/api/v1/routines')).body

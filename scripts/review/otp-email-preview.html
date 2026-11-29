@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="supported-color-schemes" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; form-action 'none'">
+  <title>Overload 이메일 인증 · 미리보기</title>
+  <style>
+    :root { color-scheme: dark; }
+    #otp { -webkit-user-select: text; user-select: text; }
+    @media only screen and (max-width: 480px) {
+      .canvas { padding: 16px 10px !important; }
+      .content { padding: 24px 18px 26px !important; }
+      .brand { padding: 26px 12px !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+      .canvas { background-color: #111216 !important; }
+      .mail { background-color: #1b1d22 !important; }
+      .code-card { background-color: #25282e !important; }
+      .code { color: #f0f1f4 !important; }
+    }
+  </style>
+</head>
+<body bgcolor="#111216" style="margin:0; padding:0; background-color:#111216; color:#f0f1f4; font-family:Arial, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#111216" style="background-color:#111216;">
+    <tr>
+      <td align="center" class="canvas" style="padding:32px 16px;">
+        <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" bgcolor="#1b1d22" class="mail"
+          style="width:100%; max-width:560px; background-color:#1b1d22; border:1px solid #343841; border-radius:12px;">
+          <tr>
+            <td align="center" bgcolor="#08090b" class="brand" style="padding:34px 16px; background-color:#08090b; border-radius:11px 11px 0 0;">
+              <img src="./overload-email-wordmark.png" width="242" height="29" alt="OVERLOAD"
+                style="display:block; width:242px; max-width:100%; height:auto; margin:0 auto; border:0; color:#0085fd; font-size:22px; font-weight:bold;">
+            </td>
+          </tr>
+          <tr>
+            <td class="content" style="padding:36px 38px 34px;">
+              <p lang="en" style="margin:0 0 12px; color:#6c93c6; font-size:11px; font-weight:bold; letter-spacing:1.2px; line-height:1.5;">EMAIL VERIFICATION</p>
+              <h1 style="margin:0 0 14px; color:#f0f1f4; font-size:24px; line-height:1.35;">이메일 인증</h1>
+              <p style="margin:0 0 30px; color:#a9adb7; font-size:14px; line-height:1.75;">
+                안녕하세요. OVERLOAD입니다.<br>
+                아래 6자리 인증번호를 입력하여 이메일 인증을 완료해 주세요.
+              </p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#25282e"
+                class="code-card" style="background-color:#25282e; border:1px solid #3e4652; border-radius:10px;">
+                <tr>
+                  <td align="center" style="padding:22px 12px;">
+                    <p style="margin:0 0 10px; color:#a9adb7; font-size:12px; line-height:1.5;">인증번호</p>
+                    <p class="code" id="otp" style="margin:0; color:#f0f1f4; font-size:36px; line-height:1.3; letter-spacing:4px; font-weight:bold;">123456</p>
+                    <table role="presentation" width="40" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:16px auto 13px;">
+                      <tr><td bgcolor="#0085fd" height="2" style="background-color:#0085fd; height:2px; font-size:1px; line-height:1px;">&nbsp;</td></tr>
+                    </table>
+                    <p style="margin:0; color:#a9adb7; font-size:12px; line-height:1.6;">발급 후 <strong style="color:#f0f1f4;">5분</strong> 동안 유효합니다.</p>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:26px 0 10px; color:#a9adb7; font-size:12px; line-height:1.75;">
+                인증번호가 만료되었다면 OVERLOAD에서 새로운 인증번호를 요청해 주세요.
+              </p>
+              <p style="margin:0; color:#a9adb7; font-size:12px; line-height:1.75;">
+                본인이 요청하지 않았다면 이 이메일을 무시하셔도 됩니다. 인증번호는 다른 사람에게 공유하지 마세요.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:22px 16px 24px; border-top:1px solid #343841;">
+              <p style="margin:0; color:#a9adb7; font-size:12px; line-height:1.75;">
+                본 메일은 발신 전용으로 발송되었습니다.<br>
+                이 메일에 회신하셔도 답변을 받으실 수 없습니다.
+              </p>
+              <table role="presentation" width="44" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:16px auto 13px;">
+                <tr><td bgcolor="#343841" height="1" style="background-color:#343841; height:1px; font-size:1px; line-height:1px;">&nbsp;</td></tr>
+              </table>
+              <p style="margin:0; color:#a9adb7; font-size:12px; line-height:1.75;">© OVERLOAD<br>기록하고, 더 강해지다.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

@@ -1,0 +1,54 @@
+@font-face {
+  font-family: 'Google Sans';
+  src: url('../../assets/google-sans-medium.woff2?no-inline') format('woff2');
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+0047, U+0065, U+0067, U+006C, U+006F;
+}
+.screen {
+  display: grid;
+  width: min(100%, 380px);
+  margin: clamp(0px, 8vh - 38px, 52px) auto 0;
+  min-width: 0;
+}
+.screen[hidden], .screen > :global(#auth-feedback:empty) { display: none; }
+.screen > :global(#auth-feedback:not(:empty)) { margin-top: 12px; }
+.screen > :global(#auth-feedback) > :global(.notice) { margin: 0 0 8px; }
+.screen > :global(#auth-feedback) p + p { margin-block-start: 4px; }
+.screen > :global(#auth-feedback), .otpIntro, .legal, .otpFooter { word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
+.backSlot { min-height: 48px; }
+.backSlot button.back { padding-inline: 0; color: var(--text-muted); }
+.brand { display: grid; justify-items: center; gap: 12px; text-align: center; margin-block: 18px 28px; }
+.brand img { width: min(100%, 250px); height: auto; display: block; }
+.brand p { color: var(--text-muted); font-size: 14px; }
+.intro { display: grid; align-content: start; gap: 16px; min-height: 98px; min-width: 0; padding-bottom: 12px; }
+.divider { display: flex; align-items: center; gap: 12px; color: var(--text-muted); font-size: 12px; }
+.divider::before, .divider::after { content: ''; height: 1px; background: var(--border-subtle); flex: 1; }
+.otpIntro { text-align: center; min-width: 0; font-size: 13px; }
+.otpIntro h1 { margin: 0 0 7px; font-size: 21px; line-height: 1.3; }
+.otpIntro p { color: var(--text-muted); line-height: 1.45; }
+.otpIntro .address { color: var(--text-primary); margin-top: 4px; overflow-wrap: anywhere; }
+.form { display: grid; gap: 12px; min-width: 0; }
+.form label { font-size: 14px; font-weight: 600; }
+.screen .control.control {
+  box-sizing: border-box; width: 100%; min-height: 50px; height: 50px;
+  padding-block: 0; border-width: 1px; border-radius: 12px;
+}
+.screen button.control { font-size: 14px; }
+.screen button.google {
+  position: relative; padding-inline: 42px; border-color: #8e918f;
+  background: #131314; color: #e3e3e3; font-family: 'Google Sans', var(--font-family-app); font-weight: 500;
+}
+.google img { position: absolute; inset-inline-start: 13px; top: calc(50% - 9px); object-fit: contain; }
+.codeLabel, .screen input.code, .screen input.code::placeholder { text-align: center; }
+.screen input.code { letter-spacing: .2em; font-variant-numeric: tabular-nums; }
+.legal { margin: 20px auto 0; color: var(--text-muted); text-align: center; font-size: 12px; line-height: 1.7; }
+.legal a { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
+.legal a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+.otpFooter { color: var(--text-muted); text-align: center; font-size: 12px; }
+.codeCaption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; }
+.expired { color: var(--status-danger-text); }
+.resend { display: flex; justify-content: center; align-items: center; gap: 4px 8px; flex-wrap: wrap; margin-top: 5px; }
+.resend button { padding-inline: 3px; color: var(--accent); font-size: 12px; }
+.resend button:disabled { color: var(--text-muted); }

@@ -21,6 +21,7 @@ import styles from './CommonUiPreview.module.css'
 
 const IconCatalogPreview = lazy(() => import('./IconCatalogPreview.tsx'))
 const Front18Review = lazy(() => import('./Front18Review.tsx'))
+const PwaAuthReview = lazy(() => import('./PwaAuthReview.tsx'))
 const DropdownFoundationPreview = lazy(() => import('./DropdownFoundationPreview.tsx'))
 const ControlFoundationPreview = lazy(() => import('./ControlFoundationPreview.tsx'))
 const refreshExamples = { success: '조회 성공', failure: '조회 실패', timeout: '응답 시간 초과' } as const
@@ -145,7 +146,7 @@ const emptyExamples = {
 
 export default function CommonUiPreview() {
   const query = new URLSearchParams(location.search)
-  const Review = query.has('icons') ? IconCatalogPreview : query.has('dropdowns') ? DropdownFoundationPreview : query.has('controls') ? ControlFoundationPreview : query.has('front18') ? Front18Review : null
+  const Review = query.has('pwaAuth') ? PwaAuthReview : query.has('icons') ? IconCatalogPreview : query.has('dropdowns') ? DropdownFoundationPreview : query.has('controls') ? ControlFoundationPreview : query.has('front18') ? Front18Review : null
   return Review ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}><Review /></Suspense> : <ComponentExamples />
 }
 
@@ -212,6 +213,7 @@ function ComponentExamples() {
       <p>검토용 예시 데이터</p>
       <a href="?dropdowns=1">드롭다운·검색·메뉴 검수</a>
       <a href="?front18=1">FRONT 18 안내·오류·복구 검수</a>
+      <a href="?pwaAuth=1">PWA 관리 및 인증 검토</a>
       <a href="?controls=1">FRONT 18 버튼·입력 검수</a>
       <a href="?icons=1">UI 아이콘 카탈로그</a>
     </div>

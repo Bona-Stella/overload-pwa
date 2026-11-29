@@ -67,7 +67,7 @@ export default function Front18Review() {
       </section>
       <section className={styles.section}><h2>계정·설치 상태</h2><div className={styles.controls}>
         <Button onClick={() => open('account')}>계정 재인증·로그인 수단</Button>
-        <Button onClick={() => open('pwa')}>앱 설치·오프라인 상태</Button>
+        <Button onClick={() => open('pwa')}>앱 설치·버전</Button>
         <Button onClick={() => open('settings')}>설정 메인·휴식 타이머 알림</Button>
       </div></section>
     </>}

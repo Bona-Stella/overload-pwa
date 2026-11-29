@@ -10,6 +10,7 @@ import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { PwaStatus } from '../../pwa/PwaStatus.tsx'
+import type { UpdateBlock } from '../../pwa/PwaStatus.tsx'
 import { useCardioEstimate } from './useCardioEstimate.ts'
 import styles from './SettingsMain.module.css'
 
@@ -17,11 +18,13 @@ type Click = MouseEventHandler<HTMLButtonElement>
 type LoginMethod = 'email' | 'google'
 type AccountSummary = { email?: string; loginMethod?: LoginMethod; loginMethods?: LoginMethod[]; deviceCount?: number }
 
-export function SettingsMain({ hidden = false, busy = false, review = false, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onReload, reloadPending = false, onLogout, userId, reviewEstimate }: {
+export function SettingsMain({ hidden = false, busy = false, review = false, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onReload, reloadPending = false, onLogout, userId, reviewEstimate, reviewPwa, checkUpdateBlock }: {
   hidden?: boolean; busy?: boolean; review?: boolean; account?: AccountSummary; accountLoading?: boolean; accountIssue?: string; onRetryAccount?: () => void
   onAccount: Click; onRest: Click; onRestAlerts?: Click; onCatalog: Click; onReload?: Click; reloadPending?: boolean; onLogout: () => void
   userId?: string | null
   reviewEstimate?: { value: boolean; onChange: (value: boolean) => void }
+  reviewPwa?: ReactNode
+  checkUpdateBlock?: () => Promise<UpdateBlock | undefined>
 }) {
   const email = account?.email?.trim() ?? ''
   const [initial] = email
@@ -71,10 +74,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, acc
         <SettingsRow icon="download" title="운동 데이터 내보내기" description="운동 기록 다운로드" />
         {onReload && <SettingsRow icon="refresh" title="앱 새로고침" description="현재 페이지 다시 열기" onClick={onReload} busy={busy} pending={reloadPending} />}
       </Card>
-      <PwaStatus review={review} className={styles.install} summary={<>
-        <RowContent icon="phone" title="앱 설치 · 오프라인 준비" description="홈 화면 설치 및 오프라인 사용 안내" />
-        <SettingsIcon name="down" />
-      </>} />
+      {reviewPwa ?? <PwaStatus review={review} hidden={hidden} checkUpdateBlock={checkUpdateBlock} />}
     </div>
     <Card className={styles.rows} aria-label="계정 및 데이터 삭제">
       <SettingsRow icon="reset" title="전체 운동 데이터 초기화" description="가입 초기 운동 상태로 복원" danger />

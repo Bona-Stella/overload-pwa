@@ -54,7 +54,8 @@ test('settings main starts with the account summary and keeps unsupported action
     assert.match(button, /disabled/); assert.match(button, /미구현/)
   }
   for (const title of ['내 계정', '세트 사이 휴식', '운동 종목 보기', '로그아웃']) assert.doesNotMatch(buttons.find(b => b.includes(title)), /disabled/)
-  assert.match(markup, /<details[^>]*><summary>.*앱 설치 · 오프라인 준비.*<\/summary>/s)
+  assert.match(markup, /aria-label="앱 관리".*앱 설치.*설치 안내.*앱 버전.*버전 확인/s)
+  assert.doesNotMatch(markup, /오프라인 준비|최신 버전/)
   assert.doesNotMatch(markup, /합성 데이터|검토용 예시|r\*\*\*@example/)
 })
 test('settings account summary renders provided identity data and an uppercase email initial', () => {

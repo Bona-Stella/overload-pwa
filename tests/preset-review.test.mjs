@@ -760,7 +760,7 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     assert.equal(await evaluate(`document.querySelectorAll('${settingsPage} h1, ${settingsPage} h2').length`), 0)
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${settingsPage} button strong, ${settingsPage} summary strong')].map(e => e.textContent)`),
       ['내 계정', '세트 사이 휴식', '휴식 타이머 알림', '유산소 거리 자동 추정', '운동 종목 보기', '디로딩 설정', '운동 데이터 상태',
-        '운동 데이터 내보내기', '앱 설치 · 오프라인 준비', '전체 운동 데이터 초기화', '회원 탈퇴'])
+        '운동 데이터 내보내기', '앱 설치', '전체 운동 데이터 초기화', '회원 탈퇴'])
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${settingsPage} button:disabled strong')].map(e => e.textContent)`),
       ['디로딩 설정', '운동 데이터 상태', '운동 데이터 내보내기', '전체 운동 데이터 초기화', '회원 탈퇴'])
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('nav[aria-label="기본 탐색"] button')].map(e => e.ariaLabel)`),
@@ -778,15 +778,15 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     assert.equal(await evaluate('document.querySelector("dialog[open][data-message-tone=warning] button.warning-action").disabled'), true)
     await audit('설정 Preview 로그아웃', 'warning')
     await click('취소')
-    await click('앱 설치 · 오프라인 준비', 'textContent', 'summary strong')
-    assert.match(await body(), /검토용 설치 안내/)
+    await click('앱 설치', 'textContent', settingsPage + ' button strong')
+    assert.match(await body(), /홈 화면에 앱 추가/)
     const installationSurface = () => evaluate(`(() => {
       const data = document.querySelector('${settingsPage} [aria-label="데이터 및 앱"]')
       const card = data.nextElementSibling, css = getComputedStyle(card)
       return [css.borderRadius, css.padding, css.marginBlock, card.offsetTop - data.offsetTop - data.offsetHeight]
     })()`)
     assert.deepEqual(await installationSurface(), ['5px', '0px 12px', '0px', 8])
-    await click('앱 설치 · 오프라인 준비', 'textContent', 'summary strong')
+    await click('닫기', 'ariaLabel', 'dialog button')
     assert.deepEqual(await installationSurface(), ['5px', '0px 12px', '0px', 8])
     await click('내 계정', 'ariaLabel', settingsPage + ' button')
     assert.match(await body(), /대표 재인증 이메일/)

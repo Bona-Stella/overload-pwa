@@ -68,7 +68,7 @@ async function login(email) {
     assert.equal(r.statusCode, 200)
     return JSON.parse(Buffer.concat(await Array.fromAsync(r)).toString())
   })
-  await input('#auth-code', message.code); await click('코드 확인')
+  await input('#auth-code', message.code); await click('인증하기')
   await wait(() => evaluate('document.querySelectorAll("nav button").length===4 && !!document.querySelector("[aria-label=홈]")'), 'authenticated shell')
 }
 try {

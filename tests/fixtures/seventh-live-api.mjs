@@ -14,7 +14,7 @@ try{
  await d.input('#auth-email',email);await d.click('이메일로 계속하기')
  await waitFor(()=>d.requests.some(r=>r.path==='/api/v1/auth/email-otp/request'&&r.status===202),'OTP request')
  const challenge=await d.responseForLast('/api/v1/auth/email-otp/request'),message=await d.control('otp',{issuanceId:challenge.challengeId})
- await d.input('#auth-code',message.code);await d.click('코드 확인');await waitFor(()=>visible('nav[aria-label="기본 탐색"]'),'authenticated shell')
+ await d.input('#auth-code',message.code);await d.click('인증하기');await waitFor(()=>visible('nav[aria-label="기본 탐색"]'),'authenticated shell')
  const catalog=await api('GET','/api/v1/standard-exercises/search-data'),owner=await api('GET','/api/v1/routines')
  const choices=catalog.exercises.slice(0,2);assert.equal(choices.length,2)
  for(const [index,reps,mode] of [[0,[10,5],'all'],[1,[5,10],'partial'],[2,[10,5],'none']]){
