@@ -1,7 +1,23 @@
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { test } from 'node:test'
 import { approvedCatalogMedia, highRowGifPath } from '../scripts/approved-catalog-media.mjs'
+
+async function listenForFetch(server) {
+  // Fetch rejects some ports even on loopback, including ones Windows can assign with listen(0).
+  for (let port = 21820; port < 21840; port++) {
+    try {
+      const listening = once(server, 'listening')
+      server.listen(port, '127.0.0.1')
+      await listening
+      return port
+    } catch (error) {
+      if (error.code !== 'EADDRINUSE' && error.code !== 'EACCES') throw error
+    }
+  }
+  throw new Error('No loopback port is available for the media test')
+}
 
 test('review media only forwards the exact high-row request and real session cookie to the protected upstream', async t => {
   const observed = []
@@ -9,14 +25,13 @@ test('review media only forwards the exact high-row request and real session coo
     observed.push({ path: req.url, method: req.method, cookie: req.headers.cookie })
     res.writeHead(403, { 'Cache-Control': 'no-store' }).end()
   })
-  await new Promise(done => upstream.listen(0, '127.0.0.1', done))
   const origins = []
-  const media = approvedCatalogMedia(String(upstream.address().port), origins)
+  t.after(() => { upstream.close(); upstream.closeAllConnections() })
+  const media = approvedCatalogMedia(String(await listenForFetch(upstream)), origins)
   const proxy = createServer((req, res) => { void media(req, res) })
-  await new Promise(done => proxy.listen(0, '127.0.0.1', done))
-  const origin = 'http://127.0.0.1:' + proxy.address().port
+  t.after(() => { proxy.close(); proxy.closeAllConnections() })
+  const origin = 'http://127.0.0.1:' + await listenForFetch(proxy)
   origins.push(origin)
-  t.after(() => { proxy.close(); proxy.closeAllConnections(); upstream.close(); upstream.closeAllConnections() })
   const headers = { Cookie: 'other=secret; SESSION=fixture; XSRF-TOKEN=fixture' }
   for (const [path, options, status] of [
     [highRowGifPath, {}, 401],

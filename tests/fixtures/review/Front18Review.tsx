@@ -34,6 +34,7 @@ const route = 'front18-review'
 export default function Front18Review() {
   const [section, setSection] = useScreenHistory<ReviewSection>(route, 'menu')
   const [alerts, setAlerts] = useState(defaultRestAlerts)
+  const [homeRefresh, setHomeRefresh] = useState(0)
   useEffect(() => { window.scrollTo(0, 0) }, [section])
   const open = (next: ReviewSection) => {
     if (next === section) return
@@ -44,7 +45,8 @@ export default function Front18Review() {
   const tab: AppTab = section === 'routine' || section === 'schedule' ? 'routines'
     : section === 'records' || section === 'growth' || Object.hasOwn(records, section) ? 'history'
     : section === 'account' || section === 'settings' || section === 'pwa' || section === 'rest' || section === 'catalog' ? 'settings' : 'home'
-  return <AppShell authenticated focused={section === 'workout' || Object.hasOwn(records, section)} tab={tab} onNavigate={next => open(tabs[next])}>
+  return <AppShell authenticated focused={section === 'workout' || Object.hasOwn(records, section)} tab={tab}
+    onNavigate={next => open(tabs[next])} onRetap={section === 'home' ? () => setHomeRefresh(value => value + 1) : undefined}>
     {section === 'menu' && <>
       <div className={styles.intro}>
         <h1>FRONT 18 안내·오류·복구 검수</h1>
@@ -72,7 +74,8 @@ export default function Front18Review() {
       </div></section>
     </>}
     {section === 'workout' && <Front18Workout onExit={back} />}
-    {Object.hasOwn(pages, section) && <Front18Page key={section} page={section as PageExample} onBack={back} openWorkout={() => open('workout')} />}
+    {Object.hasOwn(pages, section) && <Front18Page key={section} page={section as PageExample} onBack={back}
+      homeRefresh={homeRefresh} openWorkout={() => open('workout')} />}
     {Object.hasOwn(records, section) && <Front18Record key={section} example={section as RecordExample} onBack={back} />}
     {section === 'account' && <Front18Account onBack={back} />}
     {section === 'pwa' && <Front18Pwa onBack={back} />}

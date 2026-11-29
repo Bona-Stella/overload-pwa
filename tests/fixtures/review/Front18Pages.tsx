@@ -25,7 +25,7 @@ export type PageExample = 'home' | 'routine' | 'schedule' | 'records' | 'growth'
 const authenticated: AuthState = { status: 'authenticated', userId: scope.userId, pending: null, challenge: null,
   resendAt: 0, verifyAt: 0, issue: null, notice: '', updatedAt: 0, accountOpen: false, account: emptyAccount() }
 
-type Props = { page: PageExample; openWorkout: () => void; onBack: () => void }
+type Props = { page: PageExample; openWorkout: () => void; onBack: () => void; homeRefresh: number }
 
 export function Front18Page(props: Props) {
   const [setup, setSetup] = useState({ attempt: 0, schedule: 'normal' as ReadExample })
@@ -33,12 +33,13 @@ export function Front18Page(props: Props) {
     reset={schedule => setSetup(previous => ({ attempt: previous.attempt + 1, schedule }))} />
 }
 
-function PageExampleView({ page, openWorkout, onBack, initialSchedule, reset }: Props & { initialSchedule: ReadExample; reset: (mode: ReadExample) => void }) {
+function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedule, reset }: Props & { initialSchedule: ReadExample; reset: (mode: ReadExample) => void }) {
   const [fixture] = useState(() => createPageExample(initialSchedule))
   const [controller] = useState(() => new WorkoutOnlineController(fixture.api, fixture.store))
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
   const [revision, setRevision] = useState(0)
-  const training = useTrainingSchedule(fixture.transport, scope, String(revision), ignore)
+  const refreshKey = page === 'home' ? `${revision}:${homeRefresh}` : String(revision)
+  const training = useTrainingSchedule(fixture.transport, scope, refreshKey, ignore)
   const routes = useRoutineEditorRoutes(scope)
   const [, selectPlan] = useScreenHistory<string | null>('routine-plan:' + scope.userId + ':' + scope.dataGeneration, null)
   const [readsCleared, setReadsCleared] = useState(0)
@@ -47,7 +48,7 @@ function PageExampleView({ page, openWorkout, onBack, initialSchedule, reset }: 
   const catalogRead = useReviewRecovery()
   const showCatalog = (mode: typeof catalogMode) => { catalogRead.cancel(); setCatalogMode(mode) }
   const [homeBusy, setHomeBusy] = useState(false)
-  const [homeIssue, setHomeIssue] = useState<string | null>(null)
+  const [homeIssue, setHomeIssue] = useState<{ message: string; tone?: 'warning' } | null>(null)
   const [homeAttempt, setHomeAttempt] = useState(false)
   const homeFlight = useRef(false)
   const [homeFault, setHomeFault] = useState<'none' | 'fail' | 'unknown' | 'version'>('none')
@@ -76,8 +77,8 @@ function PageExampleView({ page, openWorkout, onBack, initialSchedule, reset }: 
     if (homeAttempt) { setHomeAttempt(false); return }
     if (homeFault === 'none') { openWorkout(); return }
     if (homeFault === 'unknown') setHomeAttempt(true)
-    setHomeIssue(homeFault === 'version' ? '루틴이 변경됐어요. 다시 확인해 주세요.'
-      : onlineIssue(new WorkoutApiError(homeFault === 'unknown' ? 'RESPONSE_INVALID' : 'CLOCK_CONTEXT_INVALID')))
+    setHomeIssue(homeFault === 'version' ? { message: '루틴이 변경됐어요. 다시 확인해 주세요.', tone: 'warning' }
+      : { message: onlineIssue(new WorkoutApiError(homeFault === 'unknown' ? 'RESPONSE_INVALID' : 'CLOCK_CONTEXT_INVALID')) })
     setHomeFault('none')
   }
   if (page === 'catalog') return <>
@@ -167,10 +168,11 @@ function PageExampleView({ page, openWorkout, onBack, initialSchedule, reset }: 
       {page === 'records' && <p>기록 조회 실패를 선택한 다음 원하는 새로고침 상태를 예약하고 화면의 ‘새로고침’을 누르세요.</p>}
       {page === 'rest' && <p>저장 상태를 선택한 뒤 휴식 시간을 바꾸고 ‘변경 사항 저장’을 누르세요.</p>}
     </details>
-    {page === 'home' && <HomePanel scope={scope} routines={state.data?.routines ?? fixture.routines()} api={fixture.api} training={training}
-      statistics={fixture.statistics} visit={1} refreshKey={String(revision)} active={null} attempt={homeAttempt} busy={homeBusy}
-      localReady issue={homeIssue} action={homeBusy ? homeAttempt ? 'retry' : 'start' : null} onStart={start} onResume={openWorkout} onRetry={() => void start()}
-      onNavigate={ignore} onOpen={ignore} onInvalid={ignore} />}
+    {page === 'home' && <div data-tab-overview><HomePanel scope={scope} routines={state.data?.routines ?? fixture.routines()} api={fixture.api} training={training}
+      statistics={fixture.statistics} visit={1} refreshKey={refreshKey} active={null} attempt={homeAttempt} busy={homeBusy}
+      localReady issue={homeIssue?.message ?? null} startIssueTone={homeIssue?.tone}
+      action={homeBusy ? homeAttempt ? 'retry' : 'start' : null} onStart={start} onResume={openWorkout} onRetry={() => void start()}
+      onNavigate={ignore} onOpen={ignore} onInvalid={ignore} /></div>}
     {(page === 'routine' || page === 'schedule') && <SearchExerciseDetails preview={catalogSamples}>
       <WorkspaceView state={state} controller={controller} api={fixture.api} training={training} enabled activities={activities} routes={routes} />
     </SearchExerciseDetails>}

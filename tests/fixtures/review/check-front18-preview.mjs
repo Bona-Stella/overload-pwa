@@ -500,7 +500,8 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   await cardSurface('.app-card[aria-label="이번 주 일정"]', '12px')
   await click('기존 홈 데이터 조회 실패')
   await toast('일정을 불러오지 못했어요.', 'error')
-  await fresh('홈 기존 데이터 조회 실패')
+  assert.equal(await evaluate(`document.querySelector('[data-click-action="start"]').disabled`), true)
+  await click('홈', 'nav[aria-label="기본 탐색"] button')
   await waitFor(() => evaluate(`(() => {
     const button = [...document.querySelectorAll('button')].find(item => item.textContent.trim() === '운동 시작');
     if (!button || button.disabled) return false;
