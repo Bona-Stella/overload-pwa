@@ -104,10 +104,10 @@ test('either durable logout barrier suffices; failure of BOTH is reported rather
   f.block();await assert.rejects(f.access.deny(),/차단/)
 })
 function auth(api,boundary){return new AuthController({refreshCsrf:async()=>{},...api},()=>0,()=>{},()=>{},boundary)}
-test('network/timeout cold restart remains unavailable and offers only local consent; 503 is not offline auth',async()=>{
+test('network errors, timeouts and a 503 admit only the scoped offline path',async()=>{
   for(const error of [new AuthError('NETWORK'),new AuthError('TIMEOUT'),new AuthError('UNAVAILABLE',503)]){
     const calls=[],c=auth({session:async()=>{throw error}},{identity:async id=>calls.push(id),deny:async()=>calls.push('deny')})
-    await c.start();assert.equal(c.getSnapshot().status,'unavailable');assert.equal(c.getSnapshot().offlineNetworkFailure,error.status!==503);assert.deepEqual(calls,[]);assert.equal(c.getSnapshot().userId,null)
+    await c.start();assert.equal(c.getSnapshot().status,'unavailable');assert.equal(c.getSnapshot().offlineNetworkFailure,true);assert.deepEqual(calls,[]);assert.equal(c.getSnapshot().userId,null)
   }
 })
 test('definitive anonymous session followed by CSRF network loss never permits offline cold resume',async()=>{

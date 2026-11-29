@@ -70,6 +70,7 @@ window.renderBoundary = (owner = 'A', generation = '0', active = false, finishFl
   window.boundaryAuth = { status: owner === 'logout' ? 'anonymous' : owner === 'expired' ? 'unavailable' : 'authenticated', pending: null, userId, accountOpen: false, localWorkoutUserId: null }
   const detail = active ? session({ ...scope, editorDeviceId: DEVICE, ...(active === 'finished'
     ? { status: 'FINISHED', endedAt: '2026-10-31T12:30:00Z', closedAt: '2026-10-31T12:30:01Z' } : {}) }) : null
+  if (finishFlow && active === 'finished' && window.boundaryState?.detail?.status === 'ACTIVE') window.commitBoundaryFinish?.(detail)
   window.boundaryState = { userId, scope, data: { ...bootstrap, scope, routines: [] }, selected: null,
     active: detail?.status === 'ACTIVE' ? detail : null, detail, deviceId: DEVICE,
     attempt: null, status: refreshing ? 'loading' : 'ready', busy: refreshing, localReady: true, copySaved: finishFlow && !!detail, issue: null, notice: '' }

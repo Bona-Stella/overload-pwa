@@ -4,24 +4,19 @@ import { WorkoutApi } from '../../../src/features/workout-online/api.ts'
 import { LocalStoreError } from '../../../src/features/workout-online/storage.ts'
 import type { ClosedDisplay } from '../../../src/features/workout-online/closed-controller.ts'
 import type { ClosedWrite } from '../../../src/features/workout-online/closed-model.ts'
-import type { ChangeEvents, RecordEdit, Recovery, Scope, Session } from '../../../src/features/workout-online/types.ts'
-import { createLocalWorkout } from '../../../src/features/workout-local/model.ts'
+import type { ChangeEvents, RecordEdit, Scope, Session } from '../../../src/features/workout-online/types.ts'
 import { exercises, manufacturers, reviewSample } from './routine-samples.ts'
-import { reviewRest } from './workout-model.ts'
 import { processWeightReview } from './process-weight-review.ts'
 import { reviewRead } from './review-read.ts'
 
-export type RecordExample = 'correction' | 'recovery' | 'delete' | 'delete-local' | 'delete-conflict' | 'delete-success' | 'delete-busy' | 'summary-failed'
+export type RecordExample = 'correction' | 'delete' | 'delete-local' | 'delete-conflict' | 'delete-success' | 'delete-busy' | 'summary-failed'
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
 export function Front18Record({ example, session, onBack }: { example?: RecordExample; session?: Session; onBack: () => void }) {
   const [fixture] = useState(() => {
     const original = structuredClone(session ?? reviewSample('normal').sessions[1])
-    const local = createLocalWorkout(original, reviewRest)
-    local.snapshot.performedSets = local.snapshot.performedSets.slice(-1)
     let remote = structuredClone(original)
-    if (!session) remote.snapshot.state.performedSets.pop()
     const initial = remote
     const review = processWeightReview(original, !!session)
     let summaryFailed = example === 'summary-failed'
@@ -62,12 +57,6 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
         })
         return commit()
       },
-      recover: async (_scope: Scope, _id: string, body: Recovery) => {
-        if (loseFirstResponse()) return unavailable()
-        remote.snapshot.state.performedSets.push(...body.performedSets)
-        remote.snapshot.state.cardioResults.push(...body.cardioResults)
-        return commit()
-      },
       deleteSession: async () => {
         if (example === 'delete-busy') await sleep(4000)
         if (example === 'delete-conflict') { commit(); throw { status: 409 } }
@@ -79,13 +68,12 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
     const persistence = {
       acquire: async () => ({ held: () => true, release: () => {} }),
       store: {
-        deviceId: async () => remote.editorDeviceId, localCopies: async () => session ? [] : [structuredClone(local)],
+        deviceId: async () => remote.editorDeviceId,
         saveSession: async () => {}, closedWrite: async () => pending && structuredClone(pending),
         saveClosedWrite: async (value: ClosedWrite) => {
           if (localFailed) { localFailed = false; throw new LocalStoreError() }
           pending = structuredClone(value)
         },
-        openLocal: async () => structuredClone(local), readLocal: async () => structuredClone(local),
         saveLocal: async () => {}, saveSyncLocal: async () => {},
       },
     }

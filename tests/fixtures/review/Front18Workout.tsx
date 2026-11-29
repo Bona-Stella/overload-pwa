@@ -2,10 +2,10 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Dialog } from '../../../src/components/Dialog.tsx'
 import { Button } from '../../../src/components/ui.tsx'
 import { LocalWorkoutScreen } from '../../../src/features/workout-local/LocalWorkoutScreen.tsx'
-import { OfflineResumeOffer } from '../../../src/features/workout-local/OfflineResume.tsx'
+import { WorkoutHandoff } from '../../../src/features/workout-online/WorkoutHandoff.tsx'
 import { AuthError } from '../../../src/features/auth/api.ts'
 import { authIssue } from '../../../src/features/auth/controller.ts'
-import { SessionView, workoutNavigationFailure, workoutPermissionFailure } from '../../../src/features/workout-online/WorkoutWorkspace.tsx'
+import { workoutNavigationFailure, workoutPermissionFailure } from '../../../src/features/workout-online/WorkoutWorkspace.tsx'
 import { CombinationMemoProvider } from '../../../src/features/workout-online/CombinationMemo.tsx'
 import { activities, exercises, manufacturers } from './routine-samples.ts'
 import { reviewRest } from './workout-model.ts'
@@ -42,9 +42,9 @@ function WorkoutExampleView({ example, reset, onExit }: { example: WorkoutExampl
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
   const [toolsOpen, setToolsOpen] = useState(false)
   const [handoff, setHandoff] = useState(false)
-  const [handingOff, setHandingOff] = useState(false)
+  const [handoffAttempted, setHandoffAttempted] = useState(false)
   const [localOnly, setLocalOnly] = useState(example === 'offline')
-  const [offered, setOffered] = useState(example.startsWith('offline'))
+  const offlineUnavailable = example === 'offline-error' || example === 'offline-empty'
   const [navigationIssue, setNavigationIssue] = useState<string>()
   const [permissionIssue, setPermissionIssue] = useState<string>()
   const summary = state.workout?.finish?.ack ? fixture.remote() : null
@@ -110,15 +110,15 @@ function WorkoutExampleView({ example, reset, onExit }: { example: WorkoutExampl
   </>
   return <>
     {summary ? <Front18Record session={summary} example={fixture.summaryFault ? 'summary-failed' : undefined} onBack={() => reset('reps')} />
-      : handoff ? <SessionView session={fixture.remote()} deviceId={fixture.initial.editorDeviceId} busy={handingOff} saved
+      : handoff ? <WorkoutHandoff session={fixture.remote()} busy={false} saved
         onRefresh={() => { setHandoff(false); void controller.retrySync() }} onTakeover={async () => {
-          setHandingOff(true)
-          await new Promise(resolve => setTimeout(resolve, 1500))
+          if (!handoffAttempted) {
+            setHandoffAttempted(true)
+            return '기기 변경 결과를 확인하지 못했습니다. 다시 시도해 주세요.'
+          }
           reset('reps')
         }} />
-      : offered ? <section aria-label="오프라인 운동 이어가기"><OfflineResumeOffer
-        status={example === 'offline-error' ? 'failed' : example === 'offline-empty' ? 'unavailable' : 'ready'}
-        disabled={false} onContinue={() => setOffered(false)} /></section>
+      : offlineUnavailable ? <p role="status">이 기기의 운동을 불러오지 못했습니다.</p>
       : <LocalWorkoutScreen server={fixture.initial} policy={reviewRest} definitions={exercises} manufacturers={manufacturers} activities={activities}
         authorized={() => true} editor={controller} localOnly={localOnly} authenticated={!localOnly} assessmentApi={fixture.assessmentApi}
         offlineRestart={localOnly} onReconnect={retry} onRecheckSession={() => setHandoff(true)}

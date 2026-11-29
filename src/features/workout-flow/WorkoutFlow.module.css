@@ -234,14 +234,12 @@
 .recordForm label { display: grid; gap: 6px; font-size: 13px; }
 .recordForm .actions { flex-wrap: wrap; }
 .recordForm .actions > button { flex-basis: 100px; }
-.recordForm .recoveryRow { display: grid; grid-template-columns: 24px minmax(0,1fr); gap: 10px; align-items: start; padding-block: 12px; border-bottom: 1px solid var(--border-subtle); }
-.recoveryRow input { width: 20px; height: 24px; min-height: 24px; margin: 0; }
 .changeEntry { padding-block: 10px; border-top: 1px solid var(--border-subtle); }
 .changeEntry h4 { margin: 4px 0; font-size: 14px; }
 .changeEntry p { margin-block: 4px; font-size: 12px; }
 .evaluation h3 { font-size: 14px; }
 
-.recordForm label:has(> input[type='checkbox']):not(.recoveryRow) { display: flex; align-items: center; gap: 8px; }
+.recordForm label:has(> input[type='checkbox']) { display: flex; align-items: center; gap: 8px; }
 .recordForm input[type='checkbox'] { width: 20px; min-height: 24px; height: 24px; }
 
 /* Shared Onyx text hierarchy and compact weight-review controls. */

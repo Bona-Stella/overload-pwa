@@ -176,7 +176,7 @@ React와 TypeScript를 기반으로 모바일 중심의 웹 애플리케이션�
 | Browser Test | 격리 Chrome/CDP 검증 | Playwright 미도입, 실제 iPhone 검증은 별도 |
 | Hosting | Cloudflare Pages | 배포 예정 |
 
-> 현재 React, TypeScript, Vite, ESLint와 Node.js 내장 테스트 러너를 사용하며, 계정 셸·공통 표현은 CSS Custom Properties + CSS Modules, 기존 기능 패널은 일반 CSS를 함께 사용합니다. 버전 표는 `package-lock.json` 기준입니다. 미도입 라이브러리는 현재 필수 도구가 아니며 채택 여부를 별도로 검토합니다. 실제 구성은 `package.json`과 [프론트엔드 개발 규칙](docs/engineering/frontend.md)을 확인합니다. 운동 쓰기·진행 세션·복구의 현행 기준은 [Task 009 v1.0](../overload-server/docs/tasks/task-009-redesign-v1.0.md)입니다. 온라인 관리·START, IndexedDB·snapshot 동기화, FINISH·사후 정정/선택 복구까지 연결했습니다. 범용 Outbox와 Dexie.js는 도입하지 않았습니다.
+> 현재 React, TypeScript, Vite, ESLint와 Node.js 내장 테스트 러너를 사용하며, 계정 셸·공통 표현은 CSS Custom Properties + CSS Modules, 기존 기능 패널은 일반 CSS를 함께 사용합니다. 버전 표는 `package-lock.json` 기준입니다. 미도입 라이브러리는 현재 필수 도구가 아니며 채택 여부를 별도로 검토합니다. 실제 구성은 `package.json`과 [프론트엔드 개발 규칙](docs/engineering/frontend.md)을 확인합니다. 운동 쓰기·세션 계약은 [Task 009 v1.0](../overload-server/docs/tasks/task-009-redesign-v1.0.md), 진행 운동 보호·기기 인계와 복구 폐기는 [오프라인 운동 데이터 보호 정책](docs/product/Overload_UI_Decision_Log_v0.9.md#offline-workout-protection)을 따릅니다. 범용 Outbox와 Dexie.js는 도입하지 않았습니다.
 
 ---
 
@@ -213,12 +213,12 @@ Overload는 **모바일 퍼스트(Mobile First)** 방식을 기반으로 설계�
 
 실제 계정의 운동은 `overload.workout.v1` IndexedDB 버전 3에 로컬 운동 문서 schema 2로 저장합니다. 사용자·세대별로 데이터를 격리하며, 명시적 로그아웃 후에는 같은 계정으로 재인증하기 전까지 해당 로컬 운동을 표시하지 않습니다. 개발 전용 `/demo` 기록은 별도의 `localStorage`에 저장하며 실제 계정으로 이전하거나 전송하지 않습니다.
 
-최초 접속과 앱 셸 준비는 온라인에서 이루어집니다. 새 운동 START, 종료 후 기록 정정·복구, 종목/루틴/설정 관리와 로그아웃도 온라인 기능입니다. 오프라인에서는 이미 시작한 운동의 수행·입력 초안·타이머·종료 의도를 보존하고, 사용자가 명시적으로 이어갈 수 있습니다. 진행 운동의 확정 변경은 전체 스냅샷으로 동기화하며 초안과 타이머 tick은 전송하지 않습니다.
+최초 접속과 앱 셸 준비는 온라인에서 이루어집니다. 새 운동 시작, 종료 기록 정정·삭제, 종목/루틴/설정 관리와 로그아웃도 온라인 기능입니다. 이미 시작한 운동의 보호와 자동 복원은 [오프라인 운동 데이터 보호 정책](docs/product/Overload_UI_Decision_Log_v0.9.md#offline-workout-protection)을 따릅니다.
 한 사용자당 진행 운동 하나, 명시적 편집 권한 이전, epoch/revision 검사를 적용하며 자동 병합은 하지 않습니다.
 24시간 서버 미갱신 시 마지막 서버 완료 기록을 자동 종료·보존합니다.
-오프라인 종료 선택의 원래 시각과 최종 상태를 보존하고, 재연결 시 선행 요청을 확인한 뒤 FINISH를 처리합니다. AUTO_CLOSED·다른 편집권·삭제가 확인되면 자동 전송을 중단합니다. 종료 후 복구는 원래 사본에서 사용자가 선택한 완료 수행만 보냅니다. 최초 평가와 현재 평가는 구분합니다.
+재연결 시 서버가 진행 상태와 같은 편집 권한을 확인하면 보존된 종료 요청을 처리합니다. 종료 또는 권한 상실을 확인하면 해당 로컬 상태를 폐기합니다. 최초 평가와 현재 평가는 구분합니다.
 
-6B의 실제 데스크톱 Chrome 검증에서 Service Worker의 정적 앱 셸 캐시, 오프라인 앱 셸 복구, 브라우저 재시작 후 수행·초안 등 로컬 운동 복원, 재연결 후 Backend 동기화와 계정 격리를 확인했습니다. 서버 커밋 후 snapshot·FINISH ACK가 유실돼도 동일한 고정 요청을 재전송하며, 서버는 중복 기록 없이 처리합니다. 서버 반영은 유효한 ACK 또는 계약이 허용하는 서버 확인 결과를 로컬에 저장한 뒤 표시합니다.
+이전 6B의 데스크톱 Chrome 검증에서는 Service Worker의 정적 앱 셸 캐시, 오프라인 앱 셸 복구, 브라우저 재시작 후 수행·초안 등 로컬 운동 복원, 재연결 후 Backend 동기화와 계정 격리를 확인했습니다. 서버 커밋 뒤 응답이 유실된 당시의 재시도 기록은 6B 검증 범위입니다. 현재는 종료 확인 뒤 이전 종료 요청을 다시 보내지 않습니다. 서버 반영은 유효한 ACK 또는 계약이 허용하는 서버 확인 결과를 로컬에 저장한 뒤 표시합니다.
 
 ---
 

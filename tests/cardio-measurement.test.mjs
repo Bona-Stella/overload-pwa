@@ -4,7 +4,6 @@ import { actualCardioMeasurement, calculatedDistance, calculatedSpeed, cardioMea
 import * as m from '../src/features/workout-local/model.ts'
 import * as sync from '../src/features/workout-local/sync-state.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
-import { sameRecord } from '../src/features/workout-online/closed-model.ts'
 import { session, bootstrap } from './fixtures/workout-online-data.mjs'
 const at=Date.parse('2026-10-31T14:55:00.000Z')
 const plan={kind:'TREADMILL',name:'actual run',targetSeconds:1800,targetDistanceKm:null,intensity:{mode:'SPEED',value:'20'},inclinePercent:null,resistance:null}
@@ -48,12 +47,10 @@ test('legacy and extended frozen snapshot bytes survive reload and subsequent in
     if(legacy)assert.doesNotMatch(frozen,/measurement|actualSpeed/);else assert.match(frozen,/"actualSpeedKmh":"8"/)
   }
 })
-test('extended finish is sealed once with original measurements and audit comparisons do not erase source conflicts',()=>{
+test('extended finish is sealed once with the original measurements',()=>{
   let w=complete('8');w=m.applyLocalChange(w,x=>sync.intendFinish(x,at+1800000));w=m.applyLocalChange(w,sync.sealFinish)
   const raw=w.finish.requestJson,copy=structuredClone(w);assert.ok(localWorkout(copy));sync.sealFinish(copy);assert.equal(copy.finish.requestJson,raw)
-  const r=copy.snapshot.cardioResults[0],legacy=structuredClone(r);delete legacy.result.measurement
-  assert.equal(sameRecord(r,legacy),false);assert.equal(sameRecord(r,structuredClone(r)),true)
-  const changed=structuredClone(r);changed.result.measurement.actualSpeedKmh='10';assert.equal(sameRecord(r,changed),false)
+  assert.deepEqual(JSON.parse(raw).snapshot.cardioResults[0].result.measurement,copy.snapshot.cardioResults[0].result.measurement)
 })
 test('manual calculated and unknown distances have distinct labels, including zero and absent values',()=>{
   assert.match(distanceLabel(measuredCardio('8','',1800000)),/계산 거리 4\.0 km/)

@@ -1,0 +1,31 @@
+import { useEffect, useState } from 'react'
+import { readWithDeadline } from '../../app/read-deadline.ts'
+import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
+import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
+import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
+import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
+import { RoutineDetail } from './RoutineDetail.tsx'
+import type { WorkoutApi } from './api.ts'
+import type { CardioActivity, Manufacturer, Routine, Scope, StandardExercise } from './types.ts'
+
+export function HandoffRoutine({ api, scope, routineId, definitions, activities, manufacturers, onBack }: {
+  api: WorkoutApi; scope: Scope; routineId: string; definitions: StandardExercise[]
+  activities: CardioActivity[]; manufacturers: Manufacturer[]; onBack: () => void
+}) {
+  const [routine, setRoutine] = useState<Routine | null>()
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    const abort = new AbortController()
+    void readWithDeadline(abort.signal, signal => api.routine(scope, routineId, signal)).then(value => {
+      if (!abort.signal.aborted) setRoutine(value)
+    }).catch(() => { if (!abort.signal.aborted) setRoutine(null) })
+    return () => abort.abort()
+  }, [api, scope, routineId, retry])
+  if (routine) return <RoutineDetail routine={routine} exercises={definitions} activities={activities}
+    manufacturers={manufacturers} managementBlocked onBack={onBack} backLabel="운동 화면으로" />
+  return <>
+    <RecordSubpageHeader title="루틴 상세" onBack={onBack} />
+    {routine === undefined ? <LoadingSkeleton layout="detail" label="루틴을 불러오고 있어요." />
+      : <ContentError title="루틴을 불러오지 못했어요." action={<RefreshButton onRefresh={() => { setRoutine(undefined); setRetry(value => value + 1) }} />} />}
+  </>
+}

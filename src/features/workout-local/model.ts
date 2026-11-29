@@ -93,7 +93,7 @@ export function preparationCompletedAt(workout: LocalWorkout, id: string) {
   return set && weightDone(workout.snapshot, set.sessionExerciseId) ? set.completedAt
     : workout.snapshot.cardioResults.find(c => c.id === recordId)?.occurredAt
 }
-function exerciseOrder(snapshot: LocalWorkout['snapshot']) {
+export function exerciseOrder(snapshot: LocalWorkout['snapshot']) {
   return [...snapshot.appliedPlan.weightExercises.map(e => e.sessionExerciseId), ...snapshot.appliedPlan.cardioActivities.map(c => c.sessionActivityId)]
 }
 export function exercisePreparationStartedAt(workout: LocalWorkout, id: string) {

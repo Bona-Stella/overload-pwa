@@ -17,9 +17,10 @@ export class LocalStoreError extends Error {
   constructor() { super(localStoreErrorMessage); this.name = 'LocalStoreError' }
 }
 export class LocalWriteBlocked extends Error {
-  constructor() { super('편집권 또는 저장 기준이 변경되었습니다. 로컬 원본은 보존했습니다. 현재 세션을 다시 확인해 주세요.'); this.name = 'LocalWriteBlocked' }
+  constructor() { super('편집 권한 또는 저장 기준이 바뀌었습니다. 현재 운동을 다시 확인해 주세요.'); this.name = 'LocalWriteBlocked' }
 }
 const scopeKey = (scope: Scope) => [scope.userId, scope.dataGeneration]
+const sessionKeys = (scope: Scope, id: string) => IDBKeyRange.bound([...scopeKey(scope), id], [...scopeKey(scope), id, []])
 const request = <T>(value: IDBRequest<T>) => new Promise<T>((resolve, reject) => { value.onsuccess = () => resolve(value.result); value.onerror = () => reject(new LocalStoreError()) })
 export function isAttempt(value: unknown, scope: Scope): value is StartAttempt {
   if (!object(value) || value.userId !== scope.userId || value.dataGeneration !== scope.dataGeneration || !object(value.request)) return false
@@ -102,8 +103,7 @@ export class WorkoutStore {
     const device: unknown = await request(tx.objectStore('meta').get('editorDeviceId'))
     const workout: unknown = await request(tx.objectStore('localWorkouts').get(localKey(permit)))
     if (device !== permit.editorDeviceId || !localWorkout(workout) || workout.finish?.ack) return null
-    const copies: SessionCopy[] = await request(tx.objectStore('sessionCopies').index('scope').getAll(scopeKey(permit)))
-    const latest = copies.filter(x => x.sessionId === permit.sessionId).sort((a, b) => BigInt(a.server.version) > BigInt(b.server.version) ? -1 : 1)[0]?.server
+    const latest = await this.latestSession(tx, permit, permit.sessionId)
     if (!session(latest) || latest.status !== 'ACTIVE' || latest.deletedAt || latest.userId !== permit.userId || latest.dataGeneration !== permit.dataGeneration
       || latest.editorDeviceId !== permit.editorDeviceId || latest.writerEpoch !== permit.writerEpoch || JSON.stringify(localKey(workout)) !== JSON.stringify(localKey(permit))
       || JSON.stringify(latest.initialPlan) !== JSON.stringify(workout.initialPlan) || latest.startedAt !== workout.startedAt) return null
@@ -150,20 +150,38 @@ export class WorkoutStore {
   }
   saveSession(scope: Scope, value: Session, attemptId?: string) {
     if (!session(value) || value.userId !== scope.userId || value.dataGeneration !== scope.dataGeneration) return Promise.reject(new LocalStoreError())
-    return this.run(['sessionCopies', 'startAttempts', 'meta'], 'readwrite', async tx => {
-      const store = tx.objectStore('sessionCopies'), key = [...scopeKey(scope), value.id, value.editorDeviceId, value.writerEpoch]
-      const previous: SessionCopy | undefined = await request(store.get(key))
-      if (!previous || BigInt(previous.server.version) <= BigInt(value.version)) {
-        await request(store.put({ ...scope, sessionId: value.id, editorDeviceId: value.editorDeviceId, writerEpoch: value.writerEpoch, server: value } satisfies SessionCopy))
+    return this.run(['sessionCopies', 'localWorkouts', 'startAttempts', 'meta'], 'readwrite', async tx => {
+      const store = tx.objectStore('sessionCopies')
+      const range = sessionKeys(scope, value.id), latest = await this.latestSession(tx, scope, value.id)
+      if (latest && BigInt(latest.version) > BigInt(value.version)) return false
+      const active = value.status === 'ACTIVE' && !value.deletedAt
+      const valid = (candidate: IDBValidKey) => Array.isArray(candidate) && candidate[3] === value.editorDeviceId && candidate[4] === value.writerEpoch
+      // Publish the new writer and remove superseded documents in the same transaction.
+      // A different tab cannot recreate the old draft after the new server state is visible.
+      for (const old of await request(store.getAllKeys(range))) {
+        if (!valid(old)) await request(store.delete(old))
+      }
+      await request(store.put({ ...scope, sessionId: value.id, editorDeviceId: value.editorDeviceId, writerEpoch: value.writerEpoch, server: value } satisfies SessionCopy))
+      const workouts = tx.objectStore('localWorkouts')
+      for (const old of await request(workouts.getAllKeys(range))) {
+        if (!active || !valid(old)) await request(workouts.delete(old))
       }
       if (attemptId) {
         const attempts = tx.objectStore('startAttempts'), attempt: unknown = await request(attempts.get(scopeKey(scope)))
         if (isAttempt(attempt, scope) && attempt.request.id === attemptId) await request(attempts.delete(scopeKey(scope)))
       }
       const meta = tx.objectStore('meta'), takeoverKey = ['takeover', ...scopeKey(scope), value.id, value.editorDeviceId]
+      if (!active) {
+        const device: unknown = await request(meta.get('editorDeviceId'))
+        if (uuid(device)) await request(meta.delete(['takeover', ...scopeKey(scope), value.id, device]))
+      }
+      const permit: unknown = await request(meta.get('offlineResume'))
+      if (offlinePermit(permit) && permit.userId === scope.userId && permit.dataGeneration === scope.dataGeneration
+        && permit.sessionId === value.id && (!active || !valid(localKey(permit)))) await request(meta.delete('offlineResume'))
       const pending: unknown = await request(meta.get(takeoverKey))
       if (object(pending) && object(pending.request) && counter(pending.request.expectedWriterEpoch)
-        && BigInt(value.writerEpoch) === BigInt(pending.request.expectedWriterEpoch) + 1n) await request(meta.delete(takeoverKey))
+        && BigInt(value.writerEpoch) > BigInt(pending.request.expectedWriterEpoch)) await request(meta.delete(takeoverKey))
+      return true
     })
   }
   prepareTakeover(scope: Scope, sessionId: string, editorDeviceId: string, expectedWriterEpoch: string) {
@@ -216,6 +234,27 @@ export class WorkoutStore {
         || writes.some(write => write.status === 'PENDING')
     })
   }
+  async discardArchived(scope: Scope, copies: SessionCopy[]) {
+    const latest = new Map<string, Session>()
+    for (const { sessionId, server } of copies) {
+      if (server.userId !== scope.userId || server.dataGeneration !== scope.dataGeneration) continue
+      const previous = latest.get(sessionId)
+      if (!previous || BigInt(server.version) > BigInt(previous.version)) latest.set(sessionId, server)
+    }
+    const closed = [...latest.values()].filter(server => server.status !== 'ACTIVE' || server.deletedAt)
+    if (!closed.length) return
+    await this.run(['localWorkouts', 'meta'], 'readwrite', async tx => {
+      const workouts = tx.objectStore('localWorkouts'), meta = tx.objectStore('meta')
+      const permit: unknown = await request(meta.get('offlineResume'))
+      for (const server of closed) {
+        await request(workouts.delete(sessionKeys(scope, server.id)))
+        const key = ['closedWrite', ...scopeKey(scope), server.id], write: unknown = await request(meta.get(key))
+        if (object(write) && write.kind === 'recovery') await request(meta.delete(key))
+      }
+      if (offlinePermit(permit) && permit.userId === scope.userId && permit.dataGeneration === scope.dataGeneration
+        && closed.some(server => server.id === permit.sessionId)) await request(meta.delete('offlineResume'))
+    })
+  }
   readLocal(key: LocalKey) {
     return this.run(['localWorkouts'], 'readonly', async tx => {
       const value: unknown = await request(tx.objectStore('localWorkouts').get(localKey(key)))
@@ -224,20 +263,26 @@ export class WorkoutStore {
       return value
     })
   }
-  localCopies(scope: Scope, sessionId: string) {
-    return this.run(['localWorkouts'], 'readonly', async tx => {
-      const values: unknown[] = await request(tx.objectStore('localWorkouts').getAll(IDBKeyRange.bound([...scopeKey(scope), sessionId], [...scopeKey(scope), sessionId, []])))
-      if (!values.every(x => localWorkout(x) && x.userId === scope.userId && x.dataGeneration === scope.dataGeneration && x.sessionId === sessionId)) throw new LocalStoreError()
-      return values as LocalWorkout[]
+  discardLocal(key: LocalKey) {
+    return this.run(['localWorkouts', 'sessionCopies', 'meta'], 'readwrite', async tx => {
+      const id = localKey(key), copies = tx.objectStore('sessionCopies')
+      const copy: SessionCopy | undefined = await request(copies.get(id))
+      // Remove only this writer's ACTIVE baseline. Keep any already fetched closed detail.
+      if (copy?.server.status === 'ACTIVE') await request(copies.delete(id))
+      await request(tx.objectStore('localWorkouts').delete(id))
+      const meta = tx.objectStore('meta'), permit: unknown = await request(meta.get('offlineResume'))
+      if (offlinePermit(permit) && IDBKeyRange.only(id).includes(localKey(permit))) await request(meta.delete('offlineResume'))
     })
   }
   closedWrite(scope: Scope, sessionId: string) {
-    return this.run(['meta'], 'readonly', async tx => {
-      const value: unknown = await request(tx.objectStore('meta').get(['closedWrite', ...scopeKey(scope), sessionId]))
+    return this.run(['meta'], 'readwrite', async tx => {
+      const store = tx.objectStore('meta'), key = ['closedWrite', ...scopeKey(scope), sessionId]
+      const value: unknown = await request(store.get(key))
       if (value === undefined) return null
       if (!object(value) || value.userId !== scope.userId || value.dataGeneration !== scope.dataGeneration || value.sessionId !== sessionId
-        || !['records','recovery','delete','approval'].includes(String(value.kind)) || !['PENDING','CONFIRMED','REVIEWED'].includes(String(value.status))
         || !object(value.body) || value.body.dataGeneration !== scope.dataGeneration || !counter(value.body.expectedVersion) || value.requestJson !== JSON.stringify(value.body)) throw new LocalStoreError()
+      if (value.kind === 'recovery') { await request(store.delete(key)); return null }
+      if (!['records', 'delete', 'approval'].includes(String(value.kind)) || !['PENDING', 'CONFIRMED', 'REVIEWED'].includes(String(value.status))) throw new LocalStoreError()
       return value as ClosedWrite
     })
   }
@@ -251,11 +296,14 @@ export class WorkoutStore {
       await request(store.put(value, key)); if (!canWrite()) throw new LocalWriteBlocked()
     })
   }
-  private async checkWriter(tx: IDBTransaction, key: LocalKey, revision: string, finish = false) {
-    const copies: SessionCopy[] = await request(tx.objectStore('sessionCopies').index('scope').getAll(scopeKey(key)))
-    const same = copies.filter(x => x.sessionId === key.sessionId).sort((a, b) => BigInt(a.server.version) > BigInt(b.server.version) ? -1 : 1)
-    const latest = same[0]?.server
-    if (!latest || latest.status !== 'ACTIVE' && !(finish && latest.status === 'FINISHED') || latest.deletedAt || latest.editorDeviceId !== key.editorDeviceId || latest.writerEpoch !== key.writerEpoch || BigInt(latest.localRevision) > BigInt(revision)) throw new LocalWriteBlocked()
+  private async latestSession(tx: IDBTransaction, scope: Scope, id: string) {
+    const copies: SessionCopy[] = await request(tx.objectStore('sessionCopies').getAll(sessionKeys(scope, id)))
+    return copies.reduce<Session | undefined>((latest, copy) =>
+      !latest || BigInt(copy.server.version) > BigInt(latest.version) ? copy.server : latest, undefined)
+  }
+  private async checkWriter(tx: IDBTransaction, key: LocalKey, revision: string) {
+    const latest = await this.latestSession(tx, key, key.sessionId)
+    if (!latest || latest.status !== 'ACTIVE' || latest.deletedAt || latest.editorDeviceId !== key.editorDeviceId || latest.writerEpoch !== key.writerEpoch || BigInt(latest.localRevision) > BigInt(revision)) throw new LocalWriteBlocked()
   }
   openLocal(server: Session, policy: RestPolicy, canWrite: () => boolean) {
     const key = { userId: server.userId, dataGeneration: server.dataGeneration, sessionId: server.id, editorDeviceId: server.editorDeviceId, writerEpoch: server.writerEpoch }
@@ -265,7 +313,7 @@ export class WorkoutStore {
       if (previous !== undefined) {
         if (!localWorkout(previous)) throw new LocalStoreError()
         if (JSON.stringify(previous.initialPlan) !== JSON.stringify(server.initialPlan) || previous.startedAt !== server.startedAt) throw new LocalWriteBlocked()
-        await this.checkWriter(tx, key, previous.finish?.request?.localRevision ?? (previous.pendingSnapshot && !previous.pendingSnapshot.rejected ? previous.pendingSnapshot.request.localRevision : previous.serverRevision), !!previous.finish?.request && !previous.finish.ack)
+        await this.checkWriter(tx, key, previous.finish?.request?.localRevision ?? (previous.pendingSnapshot && !previous.pendingSnapshot.rejected ? previous.pendingSnapshot.request.localRevision : previous.serverRevision))
         return previous
       }
       await this.checkWriter(tx, key, server.localRevision)
@@ -296,7 +344,7 @@ export class WorkoutStore {
       if (BigInt(value.localRevision) !== BigInt(previous.localRevision) + (meaningful ? 1n : 0n)
         || meaningful && value.syncState === 'CLEAN') throw new LocalWriteBlocked()
       const bound = previous.finish?.request?.localRevision ?? (previous.pendingSnapshot && !previous.pendingSnapshot.rejected ? previous.pendingSnapshot.request.localRevision : previous.serverRevision)
-      await this.checkWriter(tx, value, bound, sync && !!previous.finish?.request && !previous.finish.ack)
+      await this.checkWriter(tx, value, bound)
       if (BigInt(value.serverRevision) < BigInt(previous.serverRevision) || BigInt(value.serverVersion) < BigInt(previous.serverVersion) || BigInt(value.localRevision) < BigInt(value.serverRevision)) throw new LocalWriteBlocked()
       if (!canWrite()) throw new LocalWriteBlocked()
       await request(store.put(value))

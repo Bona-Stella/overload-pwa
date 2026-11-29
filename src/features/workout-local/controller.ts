@@ -12,7 +12,7 @@ import type { SyncOptions, SyncStatus } from './sync.ts'
 import { WorkoutActionError } from './action-error.ts'
 import type { WorkoutActionFailure } from './action-error.ts'
 
-type Store = Pick<WorkoutStore, 'openLocal' | 'readLocal' | 'saveLocal'> & Partial<Pick<WorkoutStore, 'saveSyncLocal' | 'saveSession'>>
+type Store = Pick<WorkoutStore, 'openLocal' | 'readLocal' | 'saveLocal'> & Partial<Pick<WorkoutStore, 'saveSyncLocal' | 'saveSession' | 'discardLocal'>>
 export type EditorState = { workout: LocalWorkout | null; writable: boolean; loading: boolean; pending: number; issue: string | null;
   openFailure?: { kind: 'lock' | 'conflict' | 'storage'; preserved: boolean } | null;
   drafts: Record<string, Partial<SetDraft>>; cardioDrafts: Record<string, Partial<CardioTimer>>; memos: Record<string, string>; unsavedDrafts: boolean; syncStatus?: SyncStatus; syncIssue?: string | null }
@@ -89,6 +89,7 @@ export class LocalWorkoutController {
         this.synchronizer = new WorkoutSynchronizer(this.syncOptions, {
           read: () => this.state.workout, allowed,
           mutate: fn => this.update(fn, true), saveServer: s => this.store.saveSession!(s, s),
+          discardLocal: value => this.store.discardLocal?.(value),
           block: () => {
             if (!current()) return
             const released = this.releaseEditor()

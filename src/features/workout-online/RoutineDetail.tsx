@@ -32,18 +32,18 @@ function ExerciseHeading({ index, name }: { index: number; name: string }) {
   </h3>
 }
 
-export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleLoading, timeZone, managementBlocked, deleting, onBack, onEdit, onDelete, retry }: {
+export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleLoading, timeZone, managementBlocked, deleting, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retry }: {
   routine: Routine; exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; presets?: SchedulePreset[]
   scheduleLoading?: boolean; timeZone?: string; managementBlocked: boolean
-  onBack: () => void; onEdit: () => void; onDelete: () => void; deleting?: boolean; retry?: ReactNode
+  onBack: () => void; backLabel?: string; onEdit?: () => void; onDelete?: () => void; deleting?: boolean; retry?: ReactNode
 }) {
   const weights = activeWeights(routine)
   const cardio = activeCardio(routine)
   const entries = presets && routinePresetEntries(presets, routine.id)
   const created = routine.createdAt ? new Date(routine.createdAt) : null
   return <section className={styles.detail} aria-label="루틴 상세">
-    <RecordSubpageHeader title="루틴 상세" onBack={onBack} backLabel="루틴 목록으로"
-      action={<Button compact className={styles.edit} disabled={managementBlocked} onClick={onEdit}>편집</Button>} />
+    <RecordSubpageHeader title="루틴 상세" onBack={onBack} backLabel={backLabel}
+      action={onEdit && <Button compact className={styles.edit} disabled={managementBlocked} onClick={onEdit}>편집</Button>} />
     <Card hero className={styles.summary}>
       <div className={styles.identity}>
         <div className={styles.routineTitle}>
@@ -111,12 +111,12 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
         </li>)}</ol>
       </Card> : <p className={styles.empty} aria-busy={!entries && scheduleLoading}>{entries ? '배정된 주간 일정 없음' : scheduleLoading ? '' : '주간 일정을 확인하지 못했습니다.'}</p>}
     </section>
-    <div className={styles.actions}>
+    {(retry || onDelete) && <div className={styles.actions}>
       {retry}
-      <Button variant="danger" className={styles.delete} disabled={managementBlocked && !deleting} loading={deleting} onClick={onDelete}>
+      {onDelete && <Button variant="danger" className={styles.delete} disabled={managementBlocked && !deleting} loading={deleting} onClick={onDelete}>
         <Icon icon={routineDelete} size={16} />
         루틴 삭제
-      </Button>
-    </div>
+      </Button>}
+    </div>}
   </section>
 }

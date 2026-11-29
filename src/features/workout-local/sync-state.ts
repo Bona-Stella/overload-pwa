@@ -13,8 +13,15 @@ export class SyncStateConflict extends Error {
 }
 export function assertWriter(w: LocalWorkout, server: Session) {
   if (server.userId !== w.userId || server.dataGeneration !== w.dataGeneration || server.id !== w.sessionId) throw new SyncStateConflict('계정 또는 운동 데이터가 변경되었습니다. 이전 기록은 보존했습니다.')
-  if (server.writerEpoch !== w.writerEpoch || server.editorDeviceId !== w.editorDeviceId) throw new SyncStateConflict('다른 기기에서 편집 중입니다. 이 기기의 미전송 기록은 보존했습니다.', true)
-  if (server.status !== 'ACTIVE' || server.deletedAt) throw new SyncStateConflict(server.status === 'AUTO_CLOSED' ? '서버가 마지막 저장 기록으로 운동을 자동 종료했습니다. 미전송 원본은 이 기기에 보존했습니다.' : '서버에서 종료되거나 삭제된 운동입니다. 로컬 원본은 보존했습니다.')
+  if (server.status !== 'ACTIVE' || server.deletedAt) throw new SyncStateConflict('종료된 운동은 다시 이어갈 수 없습니다.')
+  if (server.writerEpoch !== w.writerEpoch || server.editorDeviceId !== w.editorDeviceId) throw new SyncStateConflict('다른 기기가 운동 편집 권한을 보유하고 있습니다.', true)
+}
+export function matchesFinish(w: LocalWorkout, server: Session) {
+  const request = w.finish?.request
+  return !!request && server.status === 'FINISHED' && !server.deletedAt && server.editorDeviceId === w.editorDeviceId
+    && server.writerEpoch === w.writerEpoch && server.localRevision === request.localRevision
+    && Date.parse(server.endedAt ?? '') === Date.parse(request.endedAt)
+    && (!!w.finish?.ack || comparableSnapshot(request.snapshot) === comparableSnapshot(server.snapshot.state))
 }
 export function sealSnapshot(w: LocalWorkout) {
   if (w.pendingSnapshot && !w.pendingSnapshot.rejected || w.pendingResolution && !w.pendingResolution.rejected) throw new SyncStateConflict()

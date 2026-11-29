@@ -7,7 +7,7 @@ import { AuthApi, AuthError } from '../src/features/auth/api.ts'
 import * as m from '../src/features/workout-local/model.ts'
 import * as s from '../src/features/workout-local/sync-state.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
-import { closedWriteFact, recoveryRows } from '../src/features/workout-online/closed-model.ts'
+import { closedWriteFact } from '../src/features/workout-online/closed-model.ts'
 import { session, scope, bootstrap, SESSION_EXERCISE as E, OTHER, DEVICE, routine } from './fixtures/workout-online-data.mjs'
 
 const at=Date.parse('2026-11-01T01:00:00Z'),clone=structuredClone
@@ -48,7 +48,7 @@ async function editor(options={}){
     if(options.afterFinish)await options.afterFinish(value);return value
   }}
   const c=new LocalWorkoutController(store,()=>authorized,async()=>({held:()=>held,release(){held=false;return options.releaseGate?.promise}}),{api,online:()=>online,onServer:value=>{
-    if(value.status==='FINISHED'){assert.ok(stored.finish.ack,'publish only after durable ACK');options.onFinished?.(value)}
+    if(value.status==='FINISHED'){assert.ok(seen.some(server => server.status === 'FINISHED'));options.onFinished?.(value)}
   }})
   await c.open(server,bootstrap.settings);await c.syncSettled()
   return{c,api,calls,seen,read:()=>clone(stored),remote:()=>clone(server),fail:fn=>fail=fn,online:v=>online=v,authorize:v=>authorized=v,setServer:v=>server=v}
@@ -169,9 +169,9 @@ test('a durable unresolved approval resolution is confirmed before freezing FINI
   const hold=gate();let e;const opening=editor({stored:w,server,resolutionGate:hold});await tick();hold.resolve();e=await opening
   assert.deepEqual(e.calls.map(c=>c.kind),['resolve','finish']);assert.ok(e.read().finish.ack);assert.equal(e.read().pendingResolution,null);e.c.stop()
 })
-test('FINISH ACK loss is confirmed by detail with no duplicate POST',async()=>{
-  let lost=true;const e=await editor({afterFinish:async()=>{if(lost){lost=false;throw new AuthError('NETWORK')}}});e.online(false);await e.c.change(w=>complete(w,1));await e.c.finish(at+20);e.online(true);await e.c.retrySync()
-  assert.deepEqual(e.calls.map(c=>c.kind),['finish']);assert.ok(e.read().finish.ack);e.c.stop()
+test('FINISH ACK loss recognizes committed closure without a second write',async()=>{
+  let lost=true;const e=await editor({afterFinish:async()=>{if(lost){lost=false;throw Error('lost ACK')}}});e.online(false);await e.c.change(w=>complete(w,1));await e.c.finish(at+20);e.online(true);await e.c.retrySync()
+  assert.deepEqual(e.calls.map(c=>c.kind),['finish']);assert.equal(e.c.getSnapshot().syncStatus,'SAVED');assert.equal(e.remote().status,'FINISHED');e.c.stop()
 })
 test('a suspended snapshot is reconciled automatically when finish is requested',async t=>{
   let errors=2
@@ -204,7 +204,8 @@ test('snapshot response recovery does not spend the FINISH confirmation attempt'
   snapshotGate.resolve()
   await e.c.syncSettled()
   assert.deepEqual(e.calls.map(call=>call.kind),['snapshot','snapshot','finish'])
-  assert.equal(e.read().finish.ack.status,'FINISHED')
+  assert.equal(e.remote().status,'FINISHED')
+  assert.equal(e.c.getSnapshot().syncStatus,'SAVED')
 })
 test('a failed FINISH is replayed once only after the server confirms ACTIVE',async t=>{
   let tries=0,reads=0
@@ -294,23 +295,23 @@ test('a FINISH clock rejection preserves measured intervals, set time and the ex
     assert.deepEqual(e.read().snapshot.weightTiming,stored.snapshot.weightTiming)
   } finally { e.c.stop() }
 })
-test('fixed FINISH storage failure prevents HTTP; ACK storage failure retains the same fixed original',async()=>{
+test('fixed FINISH storage failure prevents HTTP; a committed FINISH is checked by GET after local ACK storage fails',async()=>{
   const e=await editor();e.online(false);await e.c.change(w=>complete(w,1));await e.c.finish(at+20)
   e.fail((next,old)=>!!next.finish?.request&&!old.finish?.request);e.online(true);await e.c.retrySync();assert.equal(e.calls.length,0);assert.ok(e.read().finish)
   e.fail((next,old)=>!!next.finish?.ack&&!old.finish?.ack);await e.c.retrySync();assert.equal(e.calls.length,1);const fixed=e.read().finish.requestJson;assert.equal(e.read().finish.ack,undefined)
-  e.fail(()=>false);await e.c.retrySync();assert.equal(e.read().finish.requestJson,fixed);assert.ok(e.read().finish.ack);e.c.stop()
+  e.fail(()=>false);await e.c.retrySync();assert.equal(e.read().finish.requestJson,fixed);assert.equal(e.calls.length,1);assert.equal(e.c.getSnapshot().syncStatus,'SAVED');e.c.stop()
 })
-test('restart with server FINISHED confirms the durable original FINISH instead of creating a new end time',async()=>{
+test('restart with server FINISHED only reads the committed result',async()=>{
   let stored=change(local(),w=>{complete(w,1);s.intendFinish(w,at+20)});stored=change(stored,s.sealFinish)
   const server=session({status:'FINISHED',version:'1',localRevision:stored.localRevision,endedAt:stored.finish.endedAt,closedAt:new Date(at+50).toISOString(),
     lastSnapshotSavedAt:new Date(at).toISOString(),completionAssessment:assessment('1'),snapshot:{state:clone(stored.snapshot),approvalResults:[],recordedContexts:[]}})
-  const e=await editor({stored,server});assert.equal(e.calls.length,0);assert.equal(e.read().finish.requestJson,stored.finish.requestJson);assert.ok(e.read().finish.ack);e.c.stop()
+  const e=await editor({stored,server});assert.equal(e.calls.length,0);assert.equal(e.read().finish.requestJson,stored.finish.requestJson);assert.equal(e.c.getSnapshot().syncStatus,'SAVED');e.c.stop()
   const altered=clone(server);altered.snapshot.state.performedSets[0].reps++
   const conflict=await editor({stored,server:altered})
   assert.equal(conflict.calls.length,0);assert.equal(conflict.c.getSnapshot().syncStatus,'CHECK')
   assert.deepEqual(conflict.read().finish,stored.finish);conflict.c.stop()
 })
-test('AUTO_CLOSED, deleted and foreign epoch stop automatic FINISH and preserve the intent',async()=>{
+test('AUTO_CLOSED, deletion and foreign epoch stop automatic FINISH',async()=>{
   for(const patch of [{status:'AUTO_CLOSED',closedAt:new Date(at+30).toISOString()},{deletedAt:new Date(at+30).toISOString()},{writerEpoch:'1',editorDeviceId:OTHER}]){
     const e=await editor();e.online(false);await e.c.change(w=>complete(w,1));await e.c.finish(at+20);const before=e.read()
     e.setServer(session(patch));e.online(true);await e.c.retrySync();assert.equal(e.calls.length,0);assert.equal(e.c.getSnapshot().writable,false);assert.deepEqual(e.read(),before);e.c.stop()
@@ -320,25 +321,10 @@ test('logout during FINISH blocks a late ACK while keeping original request and 
   const hold=gate(),e=await editor({afterFinish:()=>hold.promise});e.online(false);await e.c.change(w=>complete(w,1));await e.c.finish(at+20);e.online(true);const send=e.c.retrySync();await tick();e.authorize(false);hold.resolve();await send
   assert.ok(e.read().finish.request);assert.equal(e.read().finish.ack,undefined);assert.equal(e.read().snapshot.performedSets.length,1);e.c.stop()
 })
-test('recovery comparison separates present, UUID mismatch, deletion, slot conflict and unverifiable context',()=>{
-  const original=change(local(),w=>{for(let n=1;n<=6;n++)complete(w,n)})
-  const server=session({status:'AUTO_CLOSED',closedAt:new Date(at).toISOString()});server.snapshot.state.performedSets=[clone(original.snapshot.performedSets[0]),{...clone(original.snapshot.performedSets[1]),reps:9},{...clone(original.snapshot.performedSets[3]),id:OTHER}]
-  server.snapshot.state.deletedPerformedSetIds=[original.snapshot.performedSets[2].id];original.snapshot.performedSets[4].weightContext={kind:'APPROVAL_REQUEST',requestId:crypto.randomUUID()}
-  const rows=recoveryRows(original,server,{events:[]});assert.deepEqual(rows.map(r=>r.state),['PRESENT','VALUE_CONFLICT','DELETED','SLOT_CONFLICT','UNVERIFIED','CANDIDATE']);assert.deepEqual(rows.filter(r=>r.selectable).map(r=>r.record.ordinal),[5,6])
-  server.deletedAt=new Date(at).toISOString();assert.ok(recoveryRows(original,server,{events:[]}).every(r=>!r.selectable))
-})
-test('recovered UNVERIFIED values compare with preserved claim; original UUID/context is never rewritten',()=>{
-  const w=change(local(),x=>complete(x,1)),record=w.snapshot.performedSets[0];record.weightContext={kind:'APPROVAL_REQUEST',requestId:OTHER}
-  const server=session({status:'AUTO_CLOSED',closedAt:new Date(at).toISOString()}),after={...clone(record),weightContext:{kind:'UNVERIFIED',requestId:null}}
-  server.snapshot.state.performedSets=[after];const changes={events:[{recordId:record.id,recordKind:'SET',changeKind:'RECOVERED',after,changeContext:{sessionVersion:'1',claimedWeightContext:clone(record.weightContext)}}]}
-  assert.equal(recoveryRows(w,server,changes)[0].state,'PRESENT')
-  const write={...scope,sessionId:server.id,kind:'recovery',body:{expectedVersion:'0',performedSets:[record],cardioResults:[]}}
-  assert.equal(closedWriteFact(write,server,changes),true);assert.equal(record.weightContext.kind,'APPROVAL_REQUEST')
-})
 
 async function closed(options={}){
   let server=options.server??session({status:'FINISHED',version:'1',endedAt:new Date(at+20).toISOString(),closedAt:new Date(at+50).toISOString(),completionAssessment:assessment('1')}),events=[],pending=null,held=true,authorized=true,fail=()=>false
-  const calls=[],store={deviceId:async()=>DEVICE,localCopies:async()=>[],saveSession:async()=>{},closedWrite:async()=>clone(pending),saveClosedWrite:async(next,previous,guard)=>{assert.deepEqual(previous,pending);if(!guard()||fail(next,pending))throw new LocalStoreError();pending=clone(next)}}
+  const calls=[],store={deviceId:async()=>DEVICE,saveSession:async()=>{},closedWrite:async()=>clone(pending),saveClosedWrite:async(next,previous,guard)=>{assert.deepEqual(previous,pending);if(!guard()||fail(next,pending))throw new LocalStoreError();pending=clone(next)}}
   const changes=()=>({...scope,sessionId:server.id,version:server.version,events:clone(events)})
   const api={detail:async()=>clone(server),assessment:async()=>({...scope,sessionId:server.id,status:server.status,version:server.version,completionAssessment:server.completionAssessment,currentAssessment:{state:'EVALUATED',reasonCodes:[],advice:null,evaluation:server.completionAssessment}}),changes:async()=>changes(),records:async(_scope,_id,body)=>{
     calls.push(clone(body));if(options.sendGate)await options.sendGate.promise
@@ -439,22 +425,7 @@ test('closed result can restore editing after the previous view releases the ses
   assert.equal(e.c.getSnapshot().issue,null)
   e.c.stop()
 })
-test('confirm FINISH reports a held lock and does not send or change the frozen original',async()=>{
-  const e=await closed({readonly:true})
-  const original=change(change(local(),x=>{complete(x,1);s.intendFinish(x,at+20)}),s.sealFinish)
-  const before=clone(original)
-  await e.c.confirmFinish(original)
-  assert.match(e.c.getSnapshot().issue,/다른 탭.*다시 확인/)
-  assert.equal(e.c.getSnapshot().busy,false)
-  assert.deepEqual(e.calls,[])
-  assert.deepEqual(original,before)
-  e.c.stop()
-})
 test('closed generation changes stop editing and keep the durable prior request intact',async()=>{
   const e=await closed();const before=e.read();e.api.detail=async()=>{throw{status:409,code:'DATA_GENERATION_MISMATCH'}}
   await e.c.refresh();assert.equal(e.c.getSnapshot().writable,false);assert.equal(e.c.getSnapshot().server,null);assert.deepEqual(e.read(),before);assert.equal(await e.c.edit(e.body()),false);assert.equal(e.calls.length,0);e.c.stop()
-})
-test('confirming an old epoch cannot send the current epoch finish instead of its selected original',async()=>{
-  const e=await closed();let w=change(local(),x=>{complete(x,1);s.intendFinish(x,at+20)});w.writerEpoch='1';w=change(w,s.sealFinish)
-  await e.c.confirmFinish(w);assert.match(e.c.getSnapshot().issue,/다른 편집 사본/);assert.equal(e.calls.length,0);assert.equal(w.finish.ack,undefined);e.c.stop()
 })

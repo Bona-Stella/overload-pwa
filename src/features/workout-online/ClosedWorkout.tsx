@@ -1,6 +1,5 @@
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
-import { DropdownField } from '../../components/common-ui/SelectDropdown.tsx'
 import {SavedWeightReview} from './SavedWeightReview.tsx'
 import type {ReactNode} from 'react'
 import { formatDuration } from '../workout/model.ts'
@@ -23,14 +22,12 @@ import { createRepeatPointerGuard } from '../../components/repeatPointerGuard.ts
 import type { RepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
 import { WorkoutApi } from './api.ts'
 import { WorkoutStore } from './storage.ts'
-import type { LocalWorkout } from '../workout-local/types.ts'
 import { ClosedWorkoutController } from './closed-controller.ts'
 import type { ClosedDisplay, ClosedState } from './closed-controller.ts'
 import type { Manufacturer, CardioResult, ChangeEvents, ClosedPage, CompletionAssessment, PerformedSet, RecordEdit, Scope, Session } from './types.ts'
 import { equipmentLabel } from './equipment.ts'
 import { equipment, cardioMeasurement } from './validation.ts'
 import { countDraft, decimalDraft } from './validation.ts'
-import { recoveryRows, RECOVERY_LABEL } from './closed-model.ts'
 import { onlineIssue } from './controller.ts'
 import { actualAverageBpm, actualCardioMeasurement, cardioMeasurementDraft, cardioMotionValue, distanceLabel } from './cardio-measurement.ts'
 import { CardioActualFields } from './CardioActualFields.tsx'
@@ -61,7 +58,7 @@ function ChangeEntry({ event: e, manufacturers, name }: { event: ChangeEvents['e
     return `${formatDuration(r.activeMs)} · ${distance} · 실제 속도 ${speed} · 심박수 ${r.averageBpm ?? '미입력'}`
   }
   const exercise = e.after?.sessionExerciseId ?? e.before?.sessionExerciseId ?? e.after?.sessionActivityId ?? e.before?.sessionActivityId
-  return <section className={styles.changeEntry}><small className="muted">{time(e.recordedAt)}</small>{typeof exercise === 'string' && <h4>{name(exercise)}</h4>}<p>{e.recordKind === 'SET' ? '세트' : e.recordKind === 'CARDIO' ? '유산소' : '운동'} · {e.changeKind === 'CORRECTED' ? '수치 정정' : e.changeKind === 'RECOVERED' ? '누락 수행 복구' : '기록 삭제'}{!!e.changeContext?.claimedWeightContext && <span> · 원래 승인 문맥 보존</span>}</p>
+  return <section className={styles.changeEntry}><small className="muted">{time(e.recordedAt)}</small>{typeof exercise === 'string' && <h4>{name(exercise)}</h4>}<p>{e.recordKind === 'SET' ? '세트' : e.recordKind === 'CARDIO' ? '유산소' : '운동'} · {e.changeKind === 'CORRECTED' ? '수치 정정' : e.changeKind === 'RECOVERED' ? '과거 수행 복구' : '기록 삭제'}{!!e.changeContext?.claimedWeightContext && <span> · 원래 승인 문맥 보존</span>}</p>
     {e.before && summary(e.before) && <p className="muted small">변경 전 {summary(e.before)}</p>}{e.after && summary(e.after) && <p className="muted small">변경 후 {summary(e.after)}</p>}</section>
 }
 function Evaluation({ value, title, name }: { value: CompletionAssessment | null; title: string; name: (id: string) => string }) {
@@ -119,7 +116,7 @@ export function WorkoutHistory({ api, scope, onOpen, refreshKey, onInvalid }: { 
 }
 type ClosedPersistence = { store: ConstructorParameters<typeof ClosedWorkoutController>[1]; acquire: ConstructorParameters<typeof ClosedWorkoutController>[6] }
 
-export function ClosedWorkout({ api, scope, recordId, session, cache, authorized, onServer, onRoutineApproved, onInvalid, manufacturers = [], definitions = [], onBack, backLabel, accountReady, summary = false, onSettled, persistence }: { summary?: boolean; onSettled?: (loaded: boolean) => void; api: WorkoutApi; scope: Scope; recordId: string; session: Session | null; cache: Map<string, ClosedDisplay>; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string; accountReady: boolean; authorized: () => boolean; onServer: (server: Session, changed: boolean) => void; onRoutineApproved: (scope: Scope, routineId: string, version: string) => void; onInvalid?: (error: unknown) => void; persistence?: ClosedPersistence }) {
+export function ClosedWorkout({ api, scope, recordId, session, cache, authorized, onServer, onRoutineApproved, onInvalid, manufacturers = [], definitions = [], onBack, backLabel, accountReady, summary = false, onSettled, persistence, localCombinationChanged }: { summary?: boolean; localCombinationChanged?: boolean; onSettled?: (loaded: boolean) => void; api: WorkoutApi; scope: Scope; recordId: string; session: Session | null; cache: Map<string, ClosedDisplay>; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string; accountReady: boolean; authorized: () => boolean; onServer: (server: Session, changed: boolean) => void; onRoutineApproved: (scope: Scope, routineId: string, version: string) => void; onInvalid?: (error: unknown) => void; persistence?: ClosedPersistence }) {
   const latest = useRef({ session, authorized, onServer, onInvalid, accountReady, onSettled })
   useLayoutEffect(() => { latest.current = { session, authorized, onServer, onInvalid, accountReady, onSettled } }, [session, authorized, onServer, onInvalid, accountReady, onSettled])
   const [view, setView] = useState<{ controller: ClosedWorkoutController; state: ClosedState } | null>(null)
@@ -175,14 +172,14 @@ export function ClosedWorkout({ api, scope, recordId, session, cache, authorized
           : <LoadingSkeleton layout="detail" label="운동 기록을 확인하는 중입니다." />}
     </>}
     {view?.state.server && <div hidden={!showRecord}>
-      <ClosedWorkoutView {...view} state={accountReady ? view.state : { ...view.state, writable: false }} accountReady={accountReady} manufacturers={manufacturers} definitions={definitions} onBack={onBack} backLabel={backLabel} summary={summary} reviewContent={<SavedWeightReview api={api} session={view.state.server} readOnly={!summary} disabled={!accountReady||view.state.busy||!view.state.writable||!!view.state.pending&&view.state.pending.status==='PENDING'} authorized={authorized} onChanged={view.controller.refresh} onRoutineApproved={onRoutineApproved} onReadSettled={setReviewVersion}/>} />
+      <ClosedWorkoutView {...view} state={accountReady ? view.state : { ...view.state, writable: false }} accountReady={accountReady} manufacturers={manufacturers} definitions={definitions} onBack={onBack} backLabel={backLabel} summary={summary} localCombinationChanged={localCombinationChanged} reviewContent={<SavedWeightReview api={api} session={view.state.server} readOnly={!summary} disabled={!accountReady||view.state.busy||!view.state.writable||!!view.state.pending&&view.state.pending.status==='PENDING'} authorized={authorized} onChanged={view.controller.refresh} onRoutineApproved={onRoutineApproved} onReadSettled={setReviewVersion}/>} />
     </div>}
   </>
 }
 type EditTarget = { kind: 'SET'; record: PerformedSet } | { kind: 'CARDIO'; record: Extract<CardioResult, { status: 'COMPLETED' }> } | { kind: 'SKIPPED'; record: Extract<CardioResult, { status: 'SKIPPED' }> }
-export function ClosedWorkoutView({ state, controller, accountReady = true, manufacturers = [], definitions = [], onBack = () => {}, backLabel, summary = false, reviewContent, takeInitialScroll }: { reviewContent?:ReactNode; summary?: boolean; takeInitialScroll?: () => boolean; state: ClosedState; controller: ClosedWorkoutController; accountReady?: boolean; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string }) {
+export function ClosedWorkoutView({ state, controller, accountReady = true, manufacturers = [], definitions = [], onBack = () => {}, backLabel, summary = false, reviewContent, takeInitialScroll, localCombinationChanged }: { reviewContent?:ReactNode; localCombinationChanged?: boolean; summary?: boolean; takeInitialScroll?: () => boolean; state: ClosedState; controller: ClosedWorkoutController; accountReady?: boolean; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string }) {
   const [mode, setMode] = useState<'correction' | 'history' | null>(null)
-  const [dialog, setDialog] = useState<'delete' | 'recovery' | EditTarget | null>(null)
+  const [dialog, setDialog] = useState<'delete' | EditTarget | null>(null)
   const [deleteCloseGuard] = useState(createRepeatPointerGuard)
   const [confirm, confirmation] = useConfirmation()
   const server = state.server, disabled = state.busy || !state.writable || !!server?.deletedAt || state.pending?.status === 'PENDING'
@@ -191,15 +188,12 @@ export function ClosedWorkoutView({ state, controller, accountReady = true, manu
   const feedback = useReadErrorToast(notice || null, state.issue ? pending ? 'warning' : 'error' : state.noticeTone ?? 'info')
   const toast = <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   if (!server) return <ContentError title="운동 기록을 불러오지 못했어요." action={<RefreshButton loading={state.busy} failure={state.issue} onRefresh={() => void controller.refresh()} />} />
-  const finishCopies = state.copies.filter(copy => copy.finish?.request && !copy.finish.ack)
-  const canConfirmFinish = (copy: LocalWorkout) => accountReady && server.status === 'FINISHED' &&
-    copy.writerEpoch === server.writerEpoch && copy.editorDeviceId === server.editorDeviceId
   const name = (id: string) => recordName(server,id,definitions)
   const status = <>
-    {server.status==='AUTO_CLOSED' && <StatusNotice>연결 종료로 기록이 자동 마감되었습니다. 실제 종료 시각은 기록되지 않았으며, 기기에 남은 완료 수행을 확인할 수 있습니다.</StatusNotice>}
-    {server.deletedAt && <StatusNotice>삭제된 운동입니다. 기록 변경과 복구를 할 수 없습니다.</StatusNotice>}
+    {server.status==='AUTO_CLOSED' && <StatusNotice>마지막 서버 저장 기록으로 운동이 자동 종료되었습니다.</StatusNotice>}
+    {server.deletedAt && <StatusNotice>삭제된 운동입니다. 기록을 변경할 수 없습니다.</StatusNotice>}
     {!state.writable && <StatusNotice>읽기 전용</StatusNotice>}
-    {!state.writable && !server.deletedAt && accountReady && !finishCopies.some(canConfirmFinish) &&
+    {!state.writable && !server.deletedAt && accountReady &&
       <RefreshButton loading={state.busy} onRefresh={() => void controller.refresh()} />}
     {pending && !dialog && <Card className={detailStyles.recordPending}><StatusNotice>변경 결과를 아직 확인하지 못했어요.</StatusNotice>
       <Button disabled={!state.writable || !!server.deletedAt} pending={state.busy} onClick={() => void controller.retry()}>저장 결과 확인</Button>
@@ -207,19 +201,15 @@ export function ClosedWorkoutView({ state, controller, accountReady = true, manu
         title: '현재 기록을 확인했나요?', description: <p>현재 기록과 변경 이력을 검토 완료로 표시해요.<br />추가 변경은 다시 선택해 주세요.</p>,
         confirmLabel: '검토 완료', onConfirm: () => controller.reviewed(),
       })}>현재 기록 확인 완료</Button></Card>}
-    {!server.deletedAt && finishCopies.map((copy, i) => <Button key={i} pending={state.busy} disabled={!canConfirmFinish(copy)}
-      onClick={() => void controller.confirmFinish(copy)}>종료 결과 확인</Button>)}
   </>
   const menu = <ActionMenu label="운동 기록 메뉴" className={styles.recordMenu} icon={iconGlyphs.moreVertical} actions={[
     { label: '기록 정정', disabled, run: () => setMode('correction') },
-    { label: '누락 수행 복구', disabled: disabled || !state.copies.length || !state.changes, run: () => setDialog('recovery') },
     { label: '평가 변경 이력', run: () => setMode('history') },
     { label: '기록 전체 삭제', danger: true, disabled, run: event => { deleteCloseGuard.arm(event); setDialog('delete') } },
   ]} />
   const dialogs = <>
     {confirmation}
     {dialog==='delete' && <DeleteDialog server={server} controller={controller} busy={state.busy} issue={state.issue} resultPending={state.pending?.status === 'PENDING'} closePointerGuard={deleteCloseGuard} onClose={()=>setDialog(null)}/>}
-    {dialog==='recovery' && state.changes && state.copies.length>0 && <RecoveryDialog state={state} controller={controller} manufacturers={manufacturers} definitions={definitions} onClose={()=>setDialog(null)}/>}
     {dialog && typeof dialog==='object' && <CorrectionDialog target={dialog} server={server} controller={controller} busy={state.busy} manufacturers={manufacturers} definitions={definitions} onClose={()=>setDialog(null)}/>}
   </>
   if(!summary && mode) return <section className={styles.summary + ' closed-workout'}>
@@ -256,7 +246,7 @@ export function ClosedWorkoutView({ state, controller, accountReady = true, manu
     {dialogs}
     {toast}
   </section>
-  return <><WorkoutSummary reviewContent={reviewContent} {...summaryData(server,state.assessment,definitions,state.copies.some(c => c.originalCombinationChanged === true))} manufacturers={manufacturers} onBack={onBack} backLabel={backLabel}
+  return <><WorkoutSummary reviewContent={reviewContent} {...summaryData(server,state.assessment,definitions,localCombinationChanged)} manufacturers={manufacturers} onBack={onBack} backLabel={backLabel}
     detail={!summary} takeInitialScroll={takeInitialScroll} recordMenu={!summary?menu:undefined} timing={!summary?{start:clockTime(server.startedAt,server.startedTimeZone),end:clockTime(server.endedAt,server.startedTimeZone)}:undefined}>
     {status}
   </WorkoutSummary>{!summary&&dialogs}{toast}</>
@@ -382,46 +372,5 @@ function CorrectionDialog({ target, server, controller, busy, onClose, manufactu
       <div className={styles.actions} data-dialog-actions><Button variant="neutral" pending={busy} onClick={onClose}>취소</Button>{target.kind !== 'SKIPPED' && <Button ref={saveButton} variant="primary" pending={busy} onClick={() => prepare(false)}>변경 저장</Button>}</div>
       <Button ref={removeButton} variant="danger" pending={busy} onClick={() => prepare(true)}>이 수행 삭제</Button>
     </>}
-  </div></Dialog>
-}
-function RecoveryDialog({ state, controller, onClose, manufacturers, definitions }: { state: ClosedState; controller: ClosedWorkoutController; manufacturers: Manufacturer[]; definitions: StandardExercise[]; onClose: () => void }) {
-  const [initial] = useState(state), [copyIndex,setCopyIndex] = useState(0), [selected,setSelected] = useState<string[]>([]), [issue,setIssue] = useState('')
-  const [confirming, setConfirming] = useState(false), [pending, setPending] = useState(false)
-  const saving = useRef(false), cancelConfirmation = useRef<HTMLButtonElement>(null), trigger = useRef<HTMLButtonElement>(null), reviewed = useRef(false)
-  useLayoutEffect(() => { (confirming ? cancelConfirmation.current : reviewed.current ? trigger.current : null)?.focus({ preventScroll: true }) }, [confirming])
-  const locked = state.busy || pending
-  const copy=initial.copies[copyIndex], rows=recoveryRows(copy,initial.server!,initial.changes!)
-  const renderRow=(row:typeof rows[number])=>{
-    const record=row.record
-    const id='ordinal' in record?record.sessionExerciseId:record.sessionActivityId
-    return <label className={styles.recoveryRow} key={row.record.id}><input type="checkbox" disabled={!row.selectable || locked || confirming} checked={selected.includes(row.record.id)} onChange={e=>setSelected(e.target.checked?[...selected,row.record.id]:selected.filter(id=>id!==row.record.id))}/>
-      <div><h4>{recordName(initial.server!,id,definitions)}{'ordinal' in record&&' · '+String(record.ordinal).padStart(2,'0')+'세트'}</h4>
-        <p className="muted small">{RECOVERY_LABEL[row.state]}</p><RecordFacts record={row.record} server={initial.server!} manufacturers={manufacturers}/></div></label>
-  }
-  return <Dialog title="누락 수행 복구" dismissBlocked={locked} onClose={onClose}><div className={styles.recordForm}>
-    <p className="muted small">이 기기에 남은 완료 기록 중 누락된 수행만 선택해 복구합니다. 이미 저장되거나 삭제된 수행은 복구할 수 없습니다.</p>
-    <DropdownField label="보관된 운동 기록" value={String(copyIndex)} disabled={locked || confirming}
-      options={initial.copies.map((c, i) => ({ id: String(i), name: `${time(c.startedAt)} · ${c.snapshot.performedSets.length}세트` }))}
-      onChange={id => { setCopyIndex(Number(id)); setSelected([]); setIssue('') }} />
-    <section aria-label="복구 가능한 수행">{rows.filter(r=>r.selectable).map(renderRow)}{!rows.some(r=>r.selectable)&&<p className="muted small">복구 가능한 누락 수행이 없습니다.</p>}</section>
-    {rows.some(r=>!r.selectable)&&<details><summary>복구할 수 없는 기록 확인</summary>{rows.filter(r=>!r.selectable).map(renderRow)}</details>}
-    {issue&&<StatusNotice error>{issue}</StatusNotice>}
-    {confirming ? <>
-      <p>선택한 완료 수행 {selected.length}건을 원래 중량·반복·완료 시각으로 복구합니다.</p>
-      <div className={styles.actions} data-dialog-actions><Button variant="neutral" ref={cancelConfirmation} disabled={locked} onClick={() => setConfirming(false)}>선택으로 돌아가기</Button>
-        <Button variant="primary" loading={pending} disabled={state.busy && !pending} onClick={async () => {
-          if (locked || saving.current) return
-          saving.current = true
-          setPending(true)
-          try {
-            if (await controller.recover(copy, selected, initial.server!.version)) onClose()
-            else {
-              setConfirming(false)
-              setIssue('복구 결과를 확인하지 못했습니다. 선택한 기록은 유지됩니다. 창을 닫고 최신 기록을 확인해 주세요.')
-            }
-          } finally { saving.current = false; setPending(false) }
-        }}>복구 확인</Button></div>
-    </> : <div className={styles.actions} data-dialog-actions><Button variant="neutral" pending={locked} onClick={onClose}>취소</Button>
-      <Button ref={trigger} variant="primary" disabled={locked || !selected.length} onClick={() => { reviewed.current = true; setIssue(''); setConfirming(true) }}>선택한 수행 복구</Button></div>}
   </div></Dialog>
 }

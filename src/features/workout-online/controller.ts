@@ -11,7 +11,7 @@ import type { RestPolicy } from '../workout-local/types.ts'
 
 type Bootstrap = Awaited<ReturnType<WorkoutApi['bootstrap']>>
 type AuthSource = Pick<AuthController, 'getSnapshot' | 'subscribe'>
-type Store = Pick<WorkoutStore, 'deviceId' | 'attempt' | 'prepareStart' | 'saveSession' | 'copies'> & Partial<Pick<WorkoutStore, 'prepareTakeover' | 'rejectTakeover' | 'rejectStart'>>
+type Store = Pick<WorkoutStore, 'deviceId' | 'attempt' | 'prepareStart' | 'saveSession' | 'copies'> & Partial<Pick<WorkoutStore, 'prepareTakeover' | 'rejectTakeover' | 'rejectStart' | 'discardArchived'>>
 type RoutineRefresh = { version: string; failed: boolean; retrying?: boolean }
 export type OnlineState = { userId: string | null; scope: Scope | null; data: Bootstrap | null; selected: Routine | null;
   active: Session | null; detail: Session | null; deviceId: string | null; attempt: StartAttempt | null;
@@ -34,6 +34,10 @@ export function onlineIssue(error: unknown): string {
   if (e?.status === 409) return '다른 곳에서 변경됐어요. 최신 정보를 확인해 주세요.'
   if (e?.status === 400 || e?.status === 422) return '입력 내용을 확인해 주세요.'
   return '연결을 확인한 뒤 다시 시도해 주세요.'
+}
+function takeoverBoundary(error: unknown) {
+  const { code, status } = (error ?? {}) as { code?: string; status?: number }
+  return status === 401 || ['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED', 'AUTHENTICATION_REQUIRED'].includes(code ?? '')
 }
 export function startBody(scope: Scope, routineId: string, deviceId: string, id: string, now: Date, zone: string) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
@@ -127,11 +131,11 @@ export class WorkoutOnlineController {
       })
       if (!context.current()) return
       const sameScope = previous.scope?.userId === data.scope.userId && previous.scope.dataGeneration === data.scope.dataGeneration
-      const detail = active ?? (sameScope && previous.detail?.status !== 'ACTIVE' ? previous.detail : null)
+      const detail = active ?? (sameScope ? previous.detail : null)
       const copySaved = sameScope && previous.copySaved && previous.detail?.id === detail?.id
         && previous.detail?.writerEpoch === detail?.writerEpoch && previous.detail?.editorDeviceId === detail?.editorDeviceId
       const selected = sameScope && data.routines.some(r => r.id === previous.selected?.id && r.version === previous.selected.version) ? previous.selected : null
-      this.set({ scope: sameScope ? previous.scope : data.scope, data, active, detail, copySaved, selected, issue: null, revalidatingScope: false,
+      this.set({ scope: sameScope ? previous.scope : data.scope, data, active, detail, copySaved: copySaved && !!active, selected, issue: null,
         routineRefreshes: this.remainingRoutineRefreshes(data.routines),
         recordsRevision: sameScope ? previous.recordsRevision + Number(!overviewOnly) : 0,
         overviewRevision: sameScope ? (previous.overviewRevision ?? 0) + Number(overviewOnly) : 0 })
@@ -141,19 +145,26 @@ export class WorkoutOnlineController {
         attempt = await this.store.attempt(data.scope)
         copies = await this.store.copies(data.scope)
         if (!context.current()) return
+        await this.store.discardArchived?.(data.scope, copies)
+        if (!context.current()) return
         this.set({ deviceId, attempt, localReady: true })
         if (active) {
-          await this.store.saveSession(data.scope, active)
+          if (await this.store.saveSession(data.scope, active) === false) throw new WorkoutApiError('RESPONSE_INVALID')
           if (context.current()) this.set({ copySaved: true })
-        } else {
-          const latest = detail ? copies.find(copy => copy.sessionId === detail.id) : copies.sort((a, b) => b.server.startedAt.localeCompare(a.server.startedAt))[0]
-          if (latest) {
-            const verified = await this.api.detail(data.scope, latest.sessionId, context.signal)
-            if (!context.current()) return
-            await this.store.saveSession(data.scope, verified)
-            if (context.current()) this.set({ detail: verified, copySaved: true })
-          }
         }
+        // An empty ACTIVE lookup does not identify the terminal session. Check the exact
+        // previous session even if another device has already started a different one.
+        const unchecked = new Set(copies.filter(copy => copy.server.status === 'ACTIVE').map(copy => copy.sessionId))
+        if (sameScope && previous.detail?.status === 'ACTIVE') unchecked.add(previous.detail.id)
+        if (active) unchecked.delete(active.id)
+        await Promise.all([...unchecked].map(async id => {
+          const verified = await readWithDeadline(context.signal, signal => this.api.detail(data.scope, id, signal))
+          if (!context.current() || await this.store.saveSession(data.scope, verified) === false) return
+          if (context.current() && this.state.detail?.id === id) {
+            this.observeSession(verified)
+            this.set({ copySaved: true })
+          }
+        }))
       } catch (error) {
         if (!(error instanceof LocalStoreError)) throw error
         if (context.current()) this.set({ deviceId, attempt, localReady: false, copySaved: false, issue: onlineIssue(error) })
@@ -171,7 +182,7 @@ export class WorkoutOnlineController {
       }
     }
     finally {
-      if (context.current()) this.set({ status: 'ready', busy: false })
+      if (context.current()) this.set({ status: 'ready', busy: false, revalidatingScope: false })
     }
   }
   private currentScope(scope: Scope) {
@@ -280,10 +291,11 @@ export class WorkoutOnlineController {
       if ([known, this.state.active].some(value => value?.id === id && BigInt(value.version) > BigInt(detail.version))) {
         throw new WorkoutApiError('RESPONSE_INVALID')
       }
+      if (await this.store.saveSession(scope, detail) === false) throw new WorkoutApiError('RESPONSE_INVALID')
+      if (!context.current()) return null
       if (known?.id !== id || known.editorDeviceId !== detail.editorDeviceId || known.writerEpoch !== detail.writerEpoch) this.set({ copySaved: false })
       if (this.state.detail?.id === id) this.observeSession(detail)
       else this.set({ detail, active: detail.status === 'ACTIVE' ? detail : this.state.active?.id === detail.id ? null : this.state.active })
-      await this.store.saveSession(scope, detail)
       const published = this.state.detail
       if (!context.current() || published?.id !== detail.id || published.version !== detail.version
         || published.editorDeviceId !== detail.editorDeviceId || published.writerEpoch !== detail.writerEpoch) return null
@@ -310,32 +322,53 @@ export class WorkoutOnlineController {
   invalidateScope = (error: unknown) => this.failure(error)
   takeover = async () => {
     const { scope, detail, deviceId } = this.state, context = this.context()
-    if (!context || !scope || !detail || !deviceId || detail.status !== 'ACTIVE' || !this.store.prepareTakeover) return
+    if (!context || !scope || !detail || !deviceId || detail.editorDeviceId === deviceId || detail.status !== 'ACTIVE' || detail.deletedAt || !this.store.prepareTakeover) return
     this.set({ busy: true, issue: null })
     let lease: Awaited<ReturnType<typeof acquireEditor>> = null
     let fixed: Awaited<ReturnType<WorkoutStore['prepareTakeover']>> | null = null
     try {
       lease = await acquireEditor({ ...scope, sessionId: detail.id, editorDeviceId: deviceId, writerEpoch: detail.writerEpoch })
-      if (!lease || !context.current()) { if (context.current()) this.set({ issue: '다른 탭이 운동을 편집 중이거나 편집 잠금을 지원하지 않습니다.' }); return }
+      if (!context.current()) return
+      if (!lease) return '다른 탭이 운동을 편집 중이거나 편집 잠금을 지원하지 않습니다.'
       fixed = await this.store.prepareTakeover(scope, detail.id, deviceId, detail.writerEpoch)
       if (!context.current()) return
       const server = await this.api.takeover(scope, detail.id, fixed.request, context.signal)
       if (!context.current()) return
-      await this.store.saveSession(scope, server)
+      if (await this.store.saveSession(scope, server) === false) throw new WorkoutApiError('RESPONSE_INVALID')
       // Release the takeover request's lock before publishing/mounting the new epoch editor.
       await lease.release(); lease = null
-      if (context.current()) this.set({ detail: server, active: server.status === 'ACTIVE' ? server : null, copySaved: true, notice: '서버에 저장된 기록으로 이 기기의 편집을 시작합니다. 이전 기기의 미전송 원본은 자동으로 합치지 않았습니다.' })
+      if (context.current()) { this.observeSession(server); this.set({ copySaved: true }) }
     } catch (error) {
-      if (context.current() && ['EDITOR_OWNERSHIP_LOST', 'SESSION_AUTO_CLOSED', 'SESSION_NOT_ACTIVE'].includes((error as { code?: string }).code ?? '')) {
+      const { code, status } = (error ?? {}) as { code?: string; status?: number }
+      const uncertain = !status || status >= 500 || code === 'RESPONSE_INVALID'
+      const unconfirmed = '기기 변경 결과를 확인하지 못했습니다. 다시 시도해 주세요.'
+      if (context.current() && fixed && (uncertain || ['EDITOR_OWNERSHIP_LOST', 'SESSION_AUTO_CLOSED', 'SESSION_NOT_ACTIVE', 'SESSION_DELETED'].includes(code ?? ''))) {
         try {
           const server = await this.api.detail(scope, detail.id, context.signal)
           if (!context.current()) return
-          await this.store.saveSession(scope, server)
-          if (fixed && this.store.rejectTakeover) await this.store.rejectTakeover(scope, detail.id, deviceId, fixed.requestJson, server)
+          if (await this.store.saveSession(scope, server) === false) throw new WorkoutApiError('RESPONSE_INVALID')
+          if (server.status === 'ACTIVE' && server.editorDeviceId !== deviceId && this.store.rejectTakeover) {
+            await this.store.rejectTakeover(scope, detail.id, deviceId, fixed.requestJson, server)
+          }
           await lease?.release(); lease = null
-          if (context.current()) { this.observeSession(server); this.set({ issue: '편집 기기 또는 운동 상태가 다시 바뀌었습니다. 현재 기록을 확인하고 다시 선택해 주세요.' }) }
-        } catch (failure) { if (context.current()) this.failure(failure) }
-      } else if (context.current()) this.failure(error)
+          if (context.current()) {
+            this.observeSession(server)
+            this.set({ copySaved: true })
+            if (server.status === 'ACTIVE' && !server.deletedAt && server.editorDeviceId !== deviceId) {
+              return server.writerEpoch === detail.writerEpoch ? unconfirmed : '편집 기기가 바뀌었습니다. 현재 상태를 확인하고 다시 선택해 주세요.'
+            }
+          }
+        } catch (failure) {
+          if (!context.current()) return
+          if (failure instanceof LocalStoreError) return failure.message
+          if (takeoverBoundary(failure)) { this.failure(failure); return }
+          return unconfirmed
+        }
+      } else if (context.current()) {
+        if (takeoverBoundary(error)) { this.failure(error); return }
+        if (error instanceof LocalStoreError) return error.message
+        return uncertain ? '기기 변경 요청을 준비하지 못했습니다. 다시 시도해 주세요.' : onlineIssue(error)
+      }
     }
     finally { await lease?.release(); if (context.current()) this.set({ busy: false }) }
   }

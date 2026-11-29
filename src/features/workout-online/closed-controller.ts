@@ -2,26 +2,24 @@ import { readWithDeadline } from '../../app/read-deadline.ts'
 import { WorkoutApi } from './api.ts'
 import { onlineIssue } from './controller.ts'
 import { WorkoutStore, LocalStoreError } from './storage.ts'
-import type { AssessmentView, ChangeEvents, ClosedResolution, RecordEdit, Recovery, Scope, Session } from './types.ts'
-import type { LocalWorkout } from '../workout-local/types.ts'
+import type { AssessmentView, ChangeEvents, ClosedResolution, RecordEdit, Scope, Session } from './types.ts'
 import { acquireEditor } from '../workout-local/lock.ts'
 import type { EditorLease } from '../workout-local/lock.ts'
-import { LocalWorkoutController } from '../workout-local/controller.ts'
-import { closedWriteFact, recoveryRows } from './closed-model.ts'
+import { closedWriteFact } from './closed-model.ts'
 import type { ClosedWrite } from './closed-model.ts'
 import { decimalDraft } from './validation.ts'
 import { increment } from '../workout-local/model.ts'
 import { newId } from '../../id.ts'
 
-type Store = Pick<WorkoutStore, 'localCopies' | 'closedWrite' | 'saveClosedWrite' | 'saveSession' | 'deviceId' | 'openLocal' | 'readLocal' | 'saveLocal' | 'saveSyncLocal'>
-type Api = Pick<WorkoutApi, 'detail' | 'assessment' | 'changes' | 'records' | 'recover' | 'deleteSession' | 'resolveClosed' | 'routine' | 'finish' | 'snapshot' | 'resolve'>
-export type ClosedState = { server: Session | null; assessment: AssessmentView | null; changes: ChangeEvents | null; copies: LocalWorkout[]; pending: ClosedWrite | null;
+type Store = Pick<WorkoutStore, 'closedWrite' | 'saveClosedWrite' | 'saveSession' | 'deviceId'>
+type Api = Pick<WorkoutApi, 'detail' | 'assessment' | 'changes' | 'records' | 'deleteSession' | 'resolveClosed' | 'routine'>
+export type ClosedState = { server: Session | null; assessment: AssessmentView | null; changes: ChangeEvents | null; pending: ClosedWrite | null;
   busy: boolean; writable: boolean; issue: string | null; notice: string; noticeTone?: 'info' | 'success' }
 export type ClosedDisplay = Pick<ClosedState, 'server' | 'assessment' | 'changes'>
 const lockedIssue = '다른 탭에서 운동을 열고 있거나 이 환경에서 편집 잠금을 사용할 수 없습니다. 다른 탭을 닫은 뒤 다시 확인해 주세요.'
 /** One online closed-session edit at a time, with one durable result-check slot. No automatic write replay. */
 export class ClosedWorkoutController {
-  private state: ClosedState = { server: null, assessment: null, changes: null, copies: [], pending: null, busy: true, writable: false, issue: null, notice: '' }
+  private state: ClosedState = { server: null, assessment: null, changes: null, pending: null, busy: true, writable: false, issue: null, notice: '' }
   private listeners = new Set<() => void>()
   private lease: EditorLease | null = null
   private abort = new AbortController()
@@ -50,7 +48,7 @@ export class ClosedWorkoutController {
   private failure(error: unknown) {
     const { code, status } = (error ?? {}) as { code?: string; status?: number }
     if (['DATA_GENERATION_MISMATCH','OWNER_MISMATCH','SESSION_CHANGED','AUTHENTICATION_REQUIRED'].includes(code ?? '') || status === 401 || status === 403 || status === 404) {
-      this.lease?.release(); this.set({ writable: false, server: null, assessment: null, changes: null, copies: [], pending: null }); this.invalid?.(error)
+      this.lease?.release(); this.set({ writable: false, server: null, assessment: null, changes: null, pending: null }); this.invalid?.(error)
     }
     this.set({ issue: error instanceof Error && (error instanceof LocalStoreError || error.name === 'ClosedConflict') ? error.message : onlineIssue(error) })
   }
@@ -75,7 +73,7 @@ export class ClosedWorkoutController {
     } catch (error) { this.failure(error) } finally { this.set({ busy: false }) }
   }
   private async read(initial?: Session) {
-    const [{ server, assessment, changes }, copies, pending] = await Promise.all([
+    const [{ server, assessment, changes }, pending] = await Promise.all([
       readWithDeadline(this.abort.signal, async signal => {
         const [candidate, assessment, changes] = await Promise.all([
           initial ?? this.api.detail(this.scope, this.id, signal), this.api.assessment(this.scope, this.id, signal), this.api.changes(this.scope, this.id, signal),
@@ -84,13 +82,13 @@ export class ClosedWorkoutController {
         const server = initial && (candidate.version !== assessment.version || candidate.version !== changes.version)
           ? await this.api.detail(this.scope, this.id, signal) : candidate
         return { server, assessment, changes }
-      }), this.store.localCopies(this.scope, this.id), this.store.closedWrite(this.scope, this.id),
+      }), this.store.closedWrite(this.scope, this.id),
     ])
     if (!this.current()) return
     if (server.status === 'ACTIVE' || server.version !== assessment.version || server.version !== changes.version) this.conflict('조회 중 기록이 바뀌었습니다. 최신 기록을 다시 확인해 주세요.')
     await this.store.saveSession(this.scope, server)
     if (!this.current()) return
-    this.set({ server, assessment, changes, copies, pending }); this.observe?.(server)
+    this.set({ server, assessment, changes, pending }); this.observe?.(server)
     if (pending?.status === 'PENDING' && this.canWrite() && (pending.ack || closedWriteFact(pending, server, changes))) {
       const confirmed: ClosedWrite = { ...pending, status: 'CONFIRMED' }
       await this.store.saveClosedWrite(confirmed, pending, this.canWrite)
@@ -106,7 +104,6 @@ export class ClosedWorkoutController {
   private async dispatch(write: ClosedWrite) {
     switch (write.kind) {
       case 'records': return this.api.records(this.scope, this.id, write.body, this.abort.signal)
-      case 'recovery': return this.api.recover(this.scope, this.id, write.body, this.abort.signal)
       case 'delete': return this.api.deleteSession(this.scope, this.id, write.body.expectedVersion, this.abort.signal)
       case 'approval': return this.api.resolveClosed(this.scope, this.id, write.body, this.abort.signal)
     }
@@ -124,9 +121,9 @@ export class ClosedWorkoutController {
     if (this.state.pending?.status !== 'CONFIRMED') this.conflict((error as { status?: number })?.status === 409
       ? '기록이 변경됐어요. 최신 기록을 확인해 주세요.'
       : '변경 결과를 확인하지 못했어요.')
-    this.set({ notice: write.kind === 'delete' ? '운동 기록을 삭제했어요.' : write.kind === 'recovery' ? '운동 기록을 복구했어요.' : '운동 기록을 저장했어요.', noticeTone: 'success' }); return true
+    this.set({ notice: write.kind === 'delete' ? '운동 기록을 삭제했어요.' : '운동 기록을 저장했어요.', noticeTone: 'success' }); return true
   }
-  private async submit(input: { kind: 'records'; body: RecordEdit } | { kind: 'recovery'; body: Recovery } | { kind: 'delete'; body: { dataGeneration: string; expectedVersion: string } } | { kind: 'approval'; body: ClosedResolution }) {
+  private async submit(input: { kind: 'records'; body: RecordEdit } | { kind: 'delete'; body: { dataGeneration: string; expectedVersion: string } } | { kind: 'approval'; body: ClosedResolution }) {
     if (!this.canWrite() || this.state.busy || this.state.server?.deletedAt || !this.state.server) return false
     if (this.state.pending?.status === 'PENDING') { this.set({ issue: '먼저 이전 변경의 저장 결과를 확인해 주세요.' }); return false }
     this.set({ busy: true, issue: null, notice: '' })
@@ -139,15 +136,6 @@ export class ClosedWorkoutController {
     } catch (error) { this.failure(error); return false } finally { this.set({ busy: false }) }
   }
   edit = (body: RecordEdit) => this.submit({ kind: 'records', body })
-  recover = (local: LocalWorkout, ids: string[], expectedVersion = this.state.server!.version) => {
-    if (!this.state.server || !this.state.changes || local.userId !== this.scope.userId || local.dataGeneration !== this.scope.dataGeneration || local.sessionId !== this.id
-      || !ids.length || new Set(ids).size !== ids.length || ids.some(id => !recoveryRows(local, this.state.server!, this.state.changes!).some(r => r.record.id === id && r.selectable))) {
-      this.set({ issue: '복구할 원본과 서버 기록을 다시 확인해 주세요. 충돌·삭제 항목은 자동 복구하지 않습니다.' }); return Promise.resolve(false)
-    }
-    const performedSets = local.snapshot.performedSets.filter(r => ids.includes(r.id)), cardioResults = local.snapshot.cardioResults.filter((r): r is Extract<typeof r, { status: 'COMPLETED' }> => ids.includes(r.id) && r.status === 'COMPLETED')
-    return this.submit({ kind: 'recovery', body: { dataGeneration: this.scope.dataGeneration, expectedVersion, confirm: true,
-      origin: { editorDeviceId: local.editorDeviceId, writerEpoch: local.writerEpoch, localRevision: local.localRevision }, performedSets, cardioResults } })
-  }
   delete = (expectedVersion = this.state.server!.version) => this.submit({ kind: 'delete', body: { dataGeneration: this.scope.dataGeneration, expectedVersion } })
   resolve = async (exerciseId: string, decision: 'KEEP_CURRENT' | 'REAPPROVE', weight: string, expectedVersion = this.state.server!.version) => {
     if (this.state.busy || !this.canWrite() || !this.state.server) return false
@@ -184,34 +172,6 @@ export class ClosedWorkoutController {
     if (!pending || pending.status !== 'PENDING' || !this.canWrite() || this.state.busy) return
     const next: ClosedWrite = { ...pending, status: 'REVIEWED' }
     try { await this.store.saveClosedWrite(next, pending, this.canWrite); this.set({ pending: next, issue: null, notice: '현재 기록을 확인했어요.', noticeTone: 'info' }) } catch (error) { this.failure(error) }
-  }
-  confirmFinish = async (local: LocalWorkout) => {
-    const server = this.state.server
-    if (!this.current() || this.state.busy || !local.finish?.request || local.finish.ack || server?.deletedAt || server?.status !== 'FINISHED') return
-    if (local.userId !== this.scope.userId || local.dataGeneration !== this.scope.dataGeneration || local.sessionId !== this.id
-      || local.writerEpoch !== server.writerEpoch || local.editorDeviceId !== server.editorDeviceId) {
-      this.set({ issue: '다른 편집 사본의 종료 요청은 자동 적용하지 않습니다. 원본을 보존하고 누락 수행 비교에서 확인해 주세요.' }); return
-    }
-    this.set({ busy: true, issue: null })
-    try {
-      if (!await this.ensureLease()) return
-      const original = await this.store.readLocal(local)
-      if (!this.canWrite()) return
-      if (!original?.finish?.request || original.finish.requestJson !== local.finish.requestJson) {
-        this.conflict('이 기기의 종료 요청이 변경되었습니다. 현재 기록을 다시 확인해 주세요.')
-      }
-      if (!original.finish.ack) {
-        // The original FINISH sender uses the lock already held by this screen.
-        const c = new LocalWorkoutController(this.store, this.current, async () => ({ held: this.canWrite, release() {} }), { api: this.api, online: this.current })
-        try {
-          await c.open(server, original.restPolicy)
-          await c.syncSettled()
-          const result = c.getSnapshot()
-          if (!result.workout?.finish?.ack) this.conflict(result.syncIssue ?? '원래 종료 요청과 서버 종료가 일치하는지 확인하지 못했습니다. 원본을 유지합니다.')
-        } finally { c.stop() }
-      }
-      if (this.current()) { await this.read(); this.set({ notice: '운동 종료 결과를 확인했어요.', noticeTone: 'info' }) }
-    } catch (error) { this.failure(error) } finally { this.set({ busy: false }) }
   }
   stop() { this.stopped = true; this.abort.abort(); this.lease?.release() }
 }

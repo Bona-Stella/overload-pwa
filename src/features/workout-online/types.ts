@@ -77,7 +77,6 @@ export type ActiveResolution = Resolution & { editorDeviceId: UUID; writerEpoch:
 export type ClosedResolution = Resolution & { expectedVersion: Counter }
 export type RecordEdit = { dataGeneration: Counter; expectedVersion: Counter; setCorrections: { id: UUID; weightKg: Decimal; reps: number; bodyweightLoad?: BodyweightLoad }[];
   cardioCorrections: { id: UUID; activeMs: number; corrected: boolean; distanceKm: Decimal | null; averageBpm: number | null; measurement?: CardioMeasurement }[]; deletedPerformedSetIds: UUID[]; deletedCardioResultIds: UUID[] }
-export type Recovery = { dataGeneration: Counter; expectedVersion: Counter; confirm: true; origin: { editorDeviceId: UUID; writerEpoch: Counter; localRevision: Counter }; performedSets: PerformedSet[]; cardioResults: Extract<CardioResult, { status: 'COMPLETED' }>[] }
 export type RecordAck = Scope & { sessionId: UUID; status: Session['status']; version: Counter; changed: boolean; changeEventIds: UUID[]; recoveredIds: UUID[]; alreadyPresentIds: UUID[]; deletedAt: Instant | null }
 export type FinishAck = SnapshotAck & { status: 'FINISHED'; currentVersion: Counter; deletedAt: Instant | null; endedAt: Instant; closedAt: Instant; completionAssessment: CompletionAssessment }
 export type ResolutionAck = Scope & { sessionId: UUID; writerEpoch: Counter; localRevision: Counter; version: Counter; lastWorkoutSyncedAt: Instant; approvalResults: ApprovalResult[] }

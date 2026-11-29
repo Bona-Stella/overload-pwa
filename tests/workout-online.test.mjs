@@ -341,6 +341,90 @@ test('a confirmed FINISH clears the active-session block on the next START', asy
   assert.equal(s.starts.length,1)
   assert.notEqual(s.starts[0].id,running.id)
 })
+test('lost takeover response confirms this device from detail without repeating the write', async t => {
+  let remote = session({ editorDeviceId: OTHER }), sends = 0
+  const s = setup({ active: async () => ({ ...scope, session: remote }), detail: async () => remote,
+    takeover: async (_scope, id, request) => {
+      assert.equal(id, remote.id)
+      assert.equal(request.expectedWriterEpoch, remote.writerEpoch)
+      sends++
+      remote = { ...remote, editorDeviceId: DEVICE, writerEpoch: '1', version: '1' }
+      throw new Error('lost response')
+    } })
+  t.after(s.disconnect)
+  await settle()
+  s.store.prepareTakeover = async (owner, _id, editorDeviceId, expectedWriterEpoch) => {
+    const request = { dataGeneration: owner.dataGeneration, editorDeviceId, expectedWriterEpoch }
+    return { request, requestJson: JSON.stringify(request) }
+  }
+  s.store.rejectTakeover = async () => assert.fail('The confirmed current device no longer has a rejected request')
+  await Promise.all([s.controller.takeover(), s.controller.takeover()])
+  assert.equal(sends, 1)
+  assert.equal(s.controller.getSnapshot().copySaved, true)
+  assert.equal(s.controller.getSnapshot().detail.editorDeviceId, DEVICE)
+  assert.equal(s.controller.getSnapshot().issue, null)
+})
+test('takeover retries the same epoch when both the response and confirmation are lost', async t => {
+  let remote = session({ editorDeviceId: OTHER })
+  let readsFail = false
+  const requests = []
+  const s = setup({
+    active: async () => ({ ...scope, session: remote }),
+    detail: async () => {
+      if (readsFail) throw new Error('read timed out')
+      return remote
+    },
+    takeover: async (_scope, _id, request) => {
+      requests.push(JSON.stringify(request))
+      if (requests.length === 1) {
+        remote = { ...remote, editorDeviceId: DEVICE, writerEpoch: '1', version: '1' }
+        readsFail = true
+        throw new Error('lost response')
+      }
+      assert.equal(request.expectedWriterEpoch, '0')
+      return remote
+    },
+  })
+  t.after(s.disconnect)
+  await settle()
+  s.store.prepareTakeover = async (owner, _id, editorDeviceId, expectedWriterEpoch) => {
+    const request = { dataGeneration: owner.dataGeneration, editorDeviceId, expectedWriterEpoch }
+    return { request, requestJson: JSON.stringify(request) }
+  }
+  assert.equal(await s.controller.takeover(), '기기 변경 결과를 확인하지 못했습니다. 다시 시도해 주세요.')
+  assert.equal(s.controller.getSnapshot().detail.editorDeviceId, OTHER)
+  assert.equal(s.controller.getSnapshot().issue, null)
+  assert.equal(await s.controller.takeover(), undefined)
+  assert.equal(requests.length, 2)
+  assert.equal(requests[0], requests[1])
+  assert.equal(s.controller.getSnapshot().detail.editorDeviceId, DEVICE)
+  assert.equal(s.controller.getSnapshot().detail.writerEpoch, '1')
+})
+test('takeover race loads the competing writer and waits for another explicit choice', async t => {
+  const otherWriter = crypto.randomUUID()
+  let remote = session({ editorDeviceId: OTHER }), rejected, sends = 0
+  const s = setup({ active: async () => ({ ...scope, session: remote }), detail: async () => remote,
+    takeover: async () => {
+      sends++
+      remote = { ...remote, editorDeviceId: otherWriter, writerEpoch: '1', version: '1' }
+      throw new WorkoutApiError('EDITOR_OWNERSHIP_LOST', 409)
+    } })
+  t.after(s.disconnect)
+  await settle()
+  s.store.prepareTakeover = async (owner, _id, editorDeviceId, expectedWriterEpoch) => {
+    const request = { dataGeneration: owner.dataGeneration, editorDeviceId, expectedWriterEpoch }
+    return { request, requestJson: JSON.stringify(request) }
+  }
+  s.store.rejectTakeover = async (_owner, _id, _device, requestJson, server) => {
+    rejected = { expectedEpoch: JSON.parse(requestJson).expectedWriterEpoch, actualEpoch: server.writerEpoch }
+  }
+  const issue = await s.controller.takeover()
+  assert.equal(sends, 1)
+  assert.deepEqual(rejected, { expectedEpoch: '0', actualEpoch: '1' })
+  assert.equal(s.controller.getSnapshot().detail.editorDeviceId, otherWriter)
+  assert.match(issue, /편집 기기가 바뀌었습니다/)
+  assert.equal(s.controller.getSnapshot().issue, null)
+})
 test('START is dispatched only after durable attempt, and duplicate clicks do not start twice',async()=>{
   const s=setup();await settle();await s.controller.select(ROUTINE)
   const disk=gate(),prepare=s.store.prepareStart;s.store.prepareStart=async(...args)=>{await disk.promise;return prepare(...args)}
