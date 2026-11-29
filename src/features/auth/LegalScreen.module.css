@@ -1,0 +1,4 @@
+.document { display: grid; gap: var(--card-gap-independent); min-width: 0; }
+.document p { font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.document section h2 { margin: 0 0 8px; font-size: 16px; }
+.document .meta { color: var(--text-muted); }

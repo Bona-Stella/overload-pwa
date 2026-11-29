@@ -1,0 +1,174 @@
+import { useEffect, useState } from 'react'
+import { AppShell } from '../../../src/app/AppShell.tsx'
+import { RecordSubpageHeader } from '../../../src/components/RecordSubpageHeader.tsx'
+import { Button } from '../../../src/components/ui.tsx'
+import { Toast } from '../../../src/components/common-ui/Toast.tsx'
+import { useSuccessToast } from '../../../src/components/common-ui/useSuccessToast.ts'
+import { LoginScreens } from '../../../src/features/auth/LoginScreens.tsx'
+import { LegalScreen } from '../../../src/features/auth/LegalScreen.tsx'
+import type { LegalExample } from '../../../src/features/auth/LegalScreen.tsx'
+import type { LegalDocument } from '../../../src/features/auth/legal-document.ts'
+import type { AuthState } from '../../../src/features/auth/controller.ts'
+import { emptyAccount } from '../../../src/features/auth/account.ts'
+import { SettingsMain } from '../../../src/features/settings/SettingsMain.tsx'
+import { PwaStatusView } from '../../../src/pwa/PwaStatus.tsx'
+import type { UpdateBlock } from '../../../src/pwa/PwaStatus.tsx'
+import type { PwaVersion } from '../../../src/pwa/registration.ts'
+import { navigateBack, useScreenHistory } from '../../../src/app/navigation.ts'
+import styles from './CommonUiPreview.module.css'
+import assetStyles from './PwaAuthReview.module.css'
+import '../../../src/features/auth/auth.css'
+
+const reviewEmail = 'review@example.test'
+const reviewLegalLinks = { terms: '?pwaAuth=1#terms', privacy: '?pwaAuth=1#privacy' }
+const authCases = {
+  login: '기본 로그인',
+  sent: '발송 완료 · 재전송 대기',
+  failed: '발송 실패',
+  wrong: '잘못된 코드',
+  expired: '유효시간 만료',
+  limited: '입력 제한',
+  resend: '재전송 가능',
+  long: '긴 이메일 주소',
+} as const
+type AuthCase = keyof typeof authCases
+
+const legalExample: Record<LegalDocument, LegalExample> = {
+  terms: [
+    { heading: '제1조 목적', text: '이용약관의 목적이 들어갈 자리입니다.' },
+    { heading: '제2조 서비스 이용', text: '운동 기록 서비스 이용에 관한 조항이 들어갈 자리입니다.' },
+  ],
+  privacy: [
+    { heading: '제1조 처리방침 안내', text: '개인정보 처리방침의 주요 안내가 들어갈 자리입니다.' },
+    { heading: '제2조 이용자의 권리', text: '이용자의 권리와 관련 절차를 안내할 자리입니다.' },
+  ],
+}
+
+function authExample(scenario: AuthCase, now: number, email = reviewEmail): AuthState {
+  const failed = scenario === 'failed'
+  const limited = scenario === 'limited'
+  const message = failed ? '발송 요청이 완료되지 않았습니다.' : limited ? '입력 제한에 도달했습니다. 안내된 시간이 지난 뒤 다시 시도해 주세요.' :
+    scenario === 'wrong' ? '코드가 맞지 않거나 만료됐습니다. 받은 메일과 유효시간을 확인해 주세요.' : ''
+  const challenge = scenario === 'login' ? null : {
+    id: failed ? null : 'review-challenge',
+    email: scenario === 'long' ? `${'overload-review-'.repeat(4)}sets@training.example.test` : email,
+    expiresAt: scenario === 'expired' ? now : now + 300_000,
+  }
+  return {
+    status: 'anonymous', userId: null, pending: null, challenge, verifyAt: limited ? now + 120_000 : 0,
+    resendAt: limited ? now + 120_000 : scenario === 'sent' || failed ? now + 57_000 : 0,
+    issue: message ? { code: scenario, message } : null, notice: '', updatedAt: now, accountOpen: false, account: emptyAccount(),
+  }
+}
+
+function AuthReview({ onBack, initialLegal }: { onBack: () => void; initialLegal: LegalDocument | null }) {
+  const [scenario, setScenario] = useState<AuthCase>('login')
+  const [state, setState] = useState(() => authExample('login', Date.now()))
+  const [clock, setClock] = useState(() => Date.now())
+  const [legal, setLegal] = useScreenHistory<LegalDocument | null>('pwa-auth-legal-review', initialLegal)
+  const feedback = useSuccessToast('pwa-auth-review')
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const load = (next: AuthCase) => {
+    setScenario(next)
+    setState(authExample(next, Date.now()))
+  }
+  return <>
+    {!legal && <details>
+      <summary>인증 상태 선택 · Mock</summary>
+      <div className={styles.controls}>
+        <label>인증 상태 <select value={scenario} onChange={event => load(event.target.value as AuthCase)}>
+          {Object.entries(authCases).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+        <Button onClick={onBack}>검토 메뉴</Button>
+      </div>
+    </details>}
+    <LoginScreens state={state} now={clock} hidden={!!legal} legalLinks={reviewLegalLinks} onLegal={setLegal} controller={{
+      requestOtp: async email => setState(authExample('sent', Date.now(), email.trim())),
+      verifyOtp: async () => setState(current => ({ ...current, issue: authExample('wrong', Date.now()).issue })),
+      cancelOtp: () => load('login'),
+      googleLogin: () => feedback.show('Mock에서 Google 로그인 선택을 확인했어요.', 'info'),
+    }} />
+    {legal && <LegalScreen document={legal} example={legalExample[legal]} onBack={() => navigateBack(() => setLegal(null, true))} />}
+    <Toast toast={feedback.toast} onDismiss={feedback.dismiss} />
+  </>
+}
+
+const versionCases = {
+  unconfirmed: '버전 미확인', checking: '확인 중', current: '최신 버전', preparing: '다운로드 및 검증 중',
+  waiting: '업데이트 가능', workout: '운동 진행 중', unsaved: '미저장·미전송', updating: '업데이트 적용 중', failed: '확인 실패',
+} as const
+type VersionCase = keyof typeof versionCases
+
+export function PwaStatusReview({ onBack }: { onBack: () => void }) {
+  const [mode, setMode] = useState<VersionCase>('unconfirmed')
+  const [platform, setPlatform] = useState('ios')
+  const feedback = useSuccessToast('pwa-install-review')
+  const updateBlock: UpdateBlock | undefined = mode === 'workout' || mode === 'unsaved' ? mode : undefined
+  const version: PwaVersion = mode === 'workout' || mode === 'unsaved' ? 'waiting' : mode
+  return <>
+    <details open>
+      <summary>앱 관리 상태 선택 · Mock</summary>
+      <div className={styles.controls}>
+        <label>실행 환경 <select value={platform} onChange={event => setPlatform(event.target.value)}>
+          <option value="ios">iOS Safari</option>
+          <option value="native">네이티브 설치를 지원하는 브라우저</option>
+          <option value="unsupported">설치 이벤트가 없는 브라우저</option>
+          <option value="standalone">설치형 PWA</option>
+        </select></label>
+        <label>앱 버전 상태 <select value={mode} onChange={event => setMode(event.target.value as VersionCase)}>
+          {Object.entries(versionCases).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+        <Button onClick={onBack}>검토 메뉴</Button>
+      </div>
+    </details>
+    <PwaStatusView review version={version} release={version === 'current' ? 'v1.0.3' : undefined} latest ios={platform === 'ios'} standalone={platform === 'standalone'}
+      checkUpdateBlock={async () => updateBlock}
+      onCheck={async () => { if (mode === 'failed') return 'failed'; setMode('current'); return 'current' }}
+      onInstall={platform === 'native' ? async () => feedback.show('Mock에서 브라우저 설치 기능 선택을 확인했어요.', 'info') : undefined}
+      onApply={() => setMode('updating')} />
+    <Toast toast={feedback.toast} onDismiss={feedback.dismiss} />
+  </>
+}
+
+export default function PwaAuthReview() {
+  const fragment = window.location.hash.slice(1)
+  const initialLegal = fragment === 'terms' || fragment === 'privacy' ? fragment : null
+  const [screen, setScreen] = useScreenHistory<'auth' | 'settings' | 'icon' | 'email' | null>('pwa-auth-review', initialLegal ? 'auth' : null)
+  const back = () => navigateBack(() => setScreen(null, true))
+  return <AppShell authenticated={screen === 'settings'} tab="settings" onNavigate={tab => { if (tab !== 'settings') back() }}>
+    {screen === 'auth' ? <AuthReview onBack={back} initialLegal={initialLegal} /> : screen === 'settings' ? <SettingsMain review
+      account={{ email: reviewEmail, loginMethod: 'email', deviceCount: 1 }} onAccount={back} onRest={back} onCatalog={back} onLogout={back}
+      reviewPwa={<PwaStatusReview onBack={back} />} /> : screen === 'icon' ? <IconReview onBack={back} /> : screen === 'email' ? <>
+      <RecordSubpageHeader title="인증 이메일 · 모바일" onBack={back} backLabel="검토 메뉴" />
+      <iframe className={assetStyles.emailFrame} src="./otp-email-preview.html" title="인증 이메일 모바일 미리보기" sandbox="allow-same-origin" />
+    </> : <>
+      <RecordSubpageHeader title="PWA 관리 및 인증 검토" />
+      <p className="muted">Mock 검토 · 설치, 업데이트, Google 로그인과 이메일은 시연 상태로 표시됩니다.</p>
+      <div className={styles.controls}>
+        <Button onClick={() => setScreen('settings')}>설정 · 앱 관리</Button>
+        <Button onClick={() => setScreen('auth')}>로그인 · 이메일 인증 · 약관</Button>
+        <a href="./otp-email-preview.html" target="_blank" rel="noreferrer">인증 이메일 · PC</a>
+        <Button onClick={() => setScreen('email')}>인증 이메일 · 모바일</Button>
+        <Button onClick={() => setScreen('icon')}>Electric Blue 앱 아이콘</Button>
+        <a href="?">공통 UI 검토</a>
+      </div>
+    </>}
+  </AppShell>
+}
+
+function IconReview({ onBack }: { onBack: () => void }) {
+  const standard = new URL('../../../public/icons/icon-512.png', import.meta.url).href
+  const maskable = new URL('../../../public/icons/maskable-512.png', import.meta.url).href
+  const apple = new URL('../../../public/icons/apple-touch-icon.png', import.meta.url).href
+  return <>
+    <RecordSubpageHeader title="Electric Blue 앱 아이콘" onBack={onBack} backLabel="검토 메뉴" />
+    <div className={assetStyles.icons}>
+      <figure><img src={standard} width="104" height="104" alt="검은 바탕의 파란색 OVER / LOAD" /><figcaption>기본 192 · 512px</figcaption></figure>
+      <figure><img src={maskable} width="104" height="104" alt="원형 마스크 안에 배치한 OVER / LOAD" /><figcaption>Maskable 512px</figcaption></figure>
+      <figure><img src={apple} width="104" height="104" alt="둥근 모서리 안에 배치한 OVER / LOAD" /><figcaption>Apple Touch 180px</figcaption></figure>
+    </div>
+  </>
+}

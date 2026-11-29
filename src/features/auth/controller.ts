@@ -24,6 +24,7 @@ export type AuthState = {
   account: AccountState
 }
 export type ReturnFlow = 'none' | 'complete' | 'failed' | 'account' | 'contact-complete' | 'contact-failed' | 'link-complete' | 'link-failed'
+export const isLoginEmail = (address: string) => address.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)
 export const returnFlow = (path: string): ReturnFlow => path === '/auth/complete' ? 'complete' : path === '/auth/failed' ? 'failed'
   : path === '/account/contact/complete' ? 'contact-complete' : path === '/account/contact/failed' ? 'contact-failed'
   : path === '/account/link/complete' ? 'link-complete' : path === '/account/link/failed' ? 'link-failed' : path === '/account' ? 'account' : 'none'
@@ -160,7 +161,7 @@ export class AuthController {
   async requestOtp(email: string) {
     if (this.running || this.state.status !== 'anonymous' || this.now() < this.state.resendAt) return
     const address = email.trim().toLowerCase()
-    if (address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
+    if (!isLoginEmail(address)) {
       this.set({ issue: { code: 'EMAIL_INVALID', message: '올바른 이메일 주소를 입력해 주세요.' } }); return
     }
     this.running = true

@@ -1,0 +1,6 @@
+.dots { display: inline-block; white-space: nowrap; }
+.dots > span { animation: reveal-dot 1.35s steps(1, end) infinite; }
+.dots > span:last-child { animation-name: reveal-last-dot; }
+@keyframes reveal-dot { 0% { opacity: 0; } 33.333% { opacity: 1; } }
+@keyframes reveal-last-dot { 0% { opacity: 0; } 66.666% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dots > span { animation: none; } }

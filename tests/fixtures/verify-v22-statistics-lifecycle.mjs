@@ -19,7 +19,7 @@ async function login(account) {
   const issuance = await d.responseForLast('/api/v1/auth/email-otp/request')
   let delivery = await d.control('otp', { issuanceId: issuance.challengeId })
   await d.input('#auth-code', delivery.code); delivery = null
-  await d.click('코드 확인'); await waitFor(() => d.evaluate('!!document.querySelector(".workout-online")'), 'authenticated workspace')
+  await d.click('인증하기'); await waitFor(() => d.evaluate('!!document.querySelector(".workout-online")'), 'authenticated workspace')
   return (await d.api('GET', '/api/v1/auth/session')).body
 }
 async function logout() {

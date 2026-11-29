@@ -10,6 +10,65 @@ import { session, scope, USER, OTHER, DEVICE, SESSION } from './fixtures/workout
 import { createLocalWorkout } from '../src/features/workout-local/model.ts'
 import { acquireEditor } from '../src/features/workout-local/lock.ts'
 
+test('version checks retry registration and require the published release and app files to match', async t => {
+  const { registerPwa, checkUpdate, pwaSnapshot, subscribePwa } = await import('../src/pwa/registration.ts')
+  const registration = Object.assign(new EventTarget(), {
+    active: {}, installing: null, waiting: null,
+    async update() {},
+  })
+  const appFiles = ['/assets/index-one.js', '/assets/index-one.css']
+  const document = {
+    querySelector: () => ({ content: 'v1.2.3' }),
+    querySelectorAll: () => appFiles.map(path => ({ getAttribute: () => path })),
+  }
+  const window = Object.assign(new EventTarget(), { isSecureContext: true, document })
+  let deployed = null
+  let attempts = 0
+  const serviceWorker = {
+    async register(path, options) {
+      assert.equal(path, '/sw.js')
+      assert.deepEqual(options, { scope: '/', updateViaCache: 'none' })
+      if (++attempts === 1) throw Error('temporarily offline')
+      return registration
+    },
+  }
+  globalThis.window = window
+  globalThis.document = document
+  t.after(() => { delete globalThis.window; delete globalThis.document })
+  t.mock.getter(globalThis, 'navigator', () => ({ serviceWorker }))
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    assert.equal(path, '/release.json')
+    assert.equal(options.cache, 'no-store')
+    return deployed ? Response.json(deployed) : new Response(null, { status: 404 })
+  })
+  assert.equal(pwaSnapshot().version, 'unconfirmed')
+  const failed = new Promise(resolve => {
+    const off = subscribePwa(() => { if (pwaSnapshot().version === 'failed') { off(); resolve() } })
+  })
+  registerPwa()
+  await failed
+  assert.equal(await checkUpdate(), 'current')
+  assert.equal(pwaSnapshot().version, 'current')
+  assert.equal(pwaSnapshot().release, 'v1.2.3')
+  assert.equal(pwaSnapshot().latest, false)
+  deployed = { version: 'v1.2.3', appFiles: ['/assets/index-two.js', appFiles[1]] }
+  await checkUpdate()
+  assert.equal(pwaSnapshot().latest, false)
+  deployed = { version: 'v1.2.3', appFiles }
+  await checkUpdate()
+  assert.equal(pwaSnapshot().latest, true)
+  const candidate = Object.assign(new EventTarget(), { state: 'installing' })
+  registration.installing = candidate
+  registration.dispatchEvent(new Event('updatefound'))
+  assert.equal(pwaSnapshot().version, 'preparing')
+  registration.installing = null
+  registration.waiting = candidate
+  candidate.state = 'installed'
+  candidate.dispatchEvent(new Event('statechange'))
+  assert.equal(pwaSnapshot().version, 'waiting')
+  assert.equal(pwaSnapshot().latest, false)
+})
+
 test('iOS launch images match the page background and their portrait device sizes', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
   const manifest = JSON.parse(readFileSync(new URL('../public/manifest.webmanifest', import.meta.url), 'utf8'))

@@ -1,5 +1,27 @@
-.details {
-  composes: cardSurface from '../components/ui.module.css';
-  min-width: 0;
-  padding: var(--card-padding);
+.card { gap: 0; padding: 0 var(--card-padding); }
+.card .row {
+  display: grid; align-items: center; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px;
+  width: 100%; min-height: 64px; padding: 0; border: 0; border-radius: 0;
+  background: transparent; color: var(--text-primary); text-align: start;
 }
+.card .row + .row { border-top: 1px solid var(--border-subtle); }
+.row strong { font-size: 14px; font-weight: 650; }
+.icon {
+  display: grid; place-items: center; width: 36px; height: 36px;
+  border-radius: 10px; background: var(--surface-input); color: #9fbce3;
+}
+.icon svg { width: 18px; height: 18px; }
+.row .status, .row .action { font-size: 12px; text-align: end; }
+.row .status { color: var(--text-primary); white-space: nowrap; }
+.row .action { color: var(--accent); }
+.versionAction { display: flex; align-items: center; justify-content: end; gap: 8px; }
+.row button.action {
+  min-height: 44px; padding: 0; background: transparent; border: 0;
+}
+.row button.action[data-failed] { color: var(--status-danger-text); }
+.instructions p, .instructions li, .card [data-tone] p { word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
+.instructions p > span, .steps li > span { white-space: nowrap; }
+.paragraphs { display: grid; gap: 8px; }
+.installCopy, .steps { text-align: center; }
+.steps { margin: 0; padding-inline-start: 0; list-style-position: inside; }
+.steps > li + li { margin-top: 8px; }

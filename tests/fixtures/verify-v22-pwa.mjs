@@ -35,7 +35,7 @@ async function login(account) {
   issued.set(account, Date.now())
   const challenge = await d.responseForLast('/api/v1/auth/email-otp/request')
   let message = await d.control('otp', { issuanceId: challenge.challengeId }); await d.input('#auth-code', message.code); message = null
-  await d.click('코드 확인'); await waitFor(() => selector('.workout-online'), 'authenticated workspace')
+  await d.click('인증하기'); await waitFor(() => selector('.workout-online'), 'authenticated workspace')
   const session = await d.api('GET', '/api/v1/auth/session'); assert.equal(session.status, 200); return session.body
 }
 async function prepare(name) {

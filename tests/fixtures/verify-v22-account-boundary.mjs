@@ -15,7 +15,7 @@ async function login(suffix) {
   const issuance = await d.responseForLast('/api/v1/auth/email-otp/request')
   let delivery = await d.control('otp', { issuanceId: issuance.challengeId })
   await d.input('#auth-code', delivery.code); delivery = null
-  await d.click('코드 확인'); await waitFor(authenticated, 'authenticated UI')
+  await d.click('인증하기'); await waitFor(authenticated, 'authenticated UI')
 }
 try {
   await login('a')

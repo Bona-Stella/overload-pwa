@@ -50,7 +50,7 @@ async function login(){
   await wait(()=>cdp.eval('!!document.querySelector("input[autocomplete=one-time-code]")'),'OTP challenge')
   await status('WAITING_FOR_OTP')
   const code=await wait(async()=>{try{const r=JSON.parse(await readFile(resolve(directory,'otp.json'),'utf8'));if(!/^\d{6}$/.test(r.code))return null;await unlink(resolve(directory,'otp.json'));return r.code}catch{return null}},'user OTP',240000)
-  await input('input[autocomplete=one-time-code]',code);await click('코드 확인');await wait(async()=>(await text()).includes('로그인되었습니다.'),'real OTP verification');await status('AUTHENTICATED')
+  await input('input[autocomplete=one-time-code]',code);await click('인증하기');await wait(async()=>(await text()).includes('로그인되었습니다.'),'real OTP verification');await status('AUTHENTICATED')
 }
 async function search(query){await input('.online-routine input[role=combobox]',query);await cdp.eval("document.querySelector('.online-routine input[role=combobox]').focus()");await sleep(90)}
 const weightSection=n=>`.online-routine section[aria-label="웨이트 ${n}"]`

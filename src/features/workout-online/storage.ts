@@ -5,6 +5,7 @@ import type { LocalKey, LocalWorkout, RestPolicy } from '../workout-local/types.
 import { localKey } from '../workout-local/types.ts'
 import { advancesLocalRevision, createLocalWorkout } from '../workout-local/model.ts'
 import { localWorkout } from '../workout-local/validation.ts'
+import { hasPendingWorkoutSave } from '../workout-local/save-status.ts'
 import type { ClosedWrite } from './closed-model.ts'
 import { offlinePermit } from '../workout-local/offline-access.ts'
 import type { OfflinePermit } from '../workout-local/offline-access.ts'
@@ -198,6 +199,21 @@ export class WorkoutStore {
       if (!values.every(x => object(x) && x.userId === scope.userId && x.dataGeneration === scope.dataGeneration && session(x.server)
         && x.server.userId === scope.userId && x.server.dataGeneration === scope.dataGeneration && x.sessionId === x.server.id && x.writerEpoch === x.server.writerEpoch && x.editorDeviceId === x.server.editorDeviceId)) throw new LocalStoreError()
       return values as SessionCopy[]
+    })
+  }
+  hasPendingWorkoutWrites(scope: Scope) {
+    return this.run(['localWorkouts', 'meta'], 'readonly', async tx => {
+      const account = scopeKey(scope)
+      const range = (prefix: string[]) => IDBKeyRange.bound(prefix, [...prefix, []])
+      const [workouts, writes]: [unknown[], unknown[]] = await Promise.all([
+        request(tx.objectStore('localWorkouts').getAll(range(account))),
+        request(tx.objectStore('meta').getAll(range(['closedWrite', ...account]))),
+      ])
+      if (!workouts.every(localWorkout) || !writes.every(object)
+        || workouts.some(workout => workout.userId !== scope.userId || workout.dataGeneration !== scope.dataGeneration)
+        || writes.some(write => write.userId !== scope.userId || write.dataGeneration !== scope.dataGeneration
+          || !['PENDING', 'CONFIRMED', 'REVIEWED'].includes(String(write.status)))) throw new LocalStoreError()
+      return workouts.some(hasPendingWorkoutSave) || writes.some(write => write.status === 'PENDING')
     })
   }
   readLocal(key: LocalKey) {

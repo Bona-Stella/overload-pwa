@@ -12,7 +12,7 @@ try{
  await d.input('#auth-email','ninth-'+crypto.randomUUID()+'@example.invalid');await d.click('이메일로 계속하기')
  await waitFor(()=>d.requests.some(r=>r.path==='/api/v1/auth/email-otp/request'&&r.status===202),'OTP request')
  const challenge=await d.responseForLast('/api/v1/auth/email-otp/request'),message=await d.control('otp',{issuanceId:challenge.challengeId})
- await d.input('#auth-code',message.code);await d.click('코드 확인');await waitFor(()=>visible('nav[aria-label="기본 탐색"]'),'authenticated shell')
+ await d.input('#auth-code',message.code);await d.click('인증하기');await waitFor(()=>visible('nav[aria-label="기본 탐색"]'),'authenticated shell')
  const catalog=await api('GET','/api/v1/standard-exercises/search-data'),owner=await api('GET','/api/v1/routines'),cardioCatalog=await api('GET','/api/v1/standard-exercises/cardio-choices')
  const activity=cardioCatalog.activities.find(a=>a.kind==='OUTDOOR')??cardioCatalog.activities[0];assert(activity)
  for(const mode of ['mixed','weight','cardio']){

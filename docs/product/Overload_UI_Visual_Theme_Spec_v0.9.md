@@ -206,6 +206,14 @@ Onyx 전역 배경과 Dusty Blue `--accent`를 사용한다. 루틴에 한정된
 
 [화면 상태와 운영·검토 구분](ui-ux.md#로그인된-기기-관리)
 
+<a id="pwa-auth-final-visual"></a>
+
+### PWA 관리·인증·브랜드 최종 규격
+
+- 앱 버전 행은 36px 아이콘 표면에 18px Info와 1.65px 선을 적용한다. 확인된 버전과 `(최신)`은 Primary Text, 보통 링크는 Dusty Blue, 실패 재확인은 기존 오류 토큰을 사용한다. 진행 점은 450ms마다 1~3개를 표시하고 세 점의 너비를 고정한다. 모션 감소에서는 세 점을 고정한다. [앱 관리 스타일](../../src/pwa/PwaStatus.module.css)
+- 인증 화면은 Onyx 바탕과 공식 흰색 OVERLOAD 워드마크를 사용한다. 워드마크는 원본 비율을 유지하며 최대 너비 250px이다. 슬로건은 `기록하고, 더 강해지다.`다. Google 버튼, 이메일·OTP 입력과 주요 버튼의 외곽은 동일한 폭에 높이 50px, 모서리 12px, 테두리 1px로 맞춘다. 폼 간격은 12px이며 주요 버튼은 Dusty Blue, OTP 만료는 기존 오류 토큰을 사용한다. [공통 인증 화면 스타일](../../src/features/auth/LoginScreens.module.css)
+- Electric Blue는 검은 바탕의 두 줄 앱 아이콘과 인증 이메일 워드마크에 사용한다. 기본 192·512px, Maskable 512px, Apple Touch 180px를 제공하며 별도 SVG favicon은 기존 정책을 유지한다. 인증 이메일 미리보기는 검은 헤더, Off White 인증번호, 최종 슬로건을 사용한다. [매니페스트](../../public/manifest.webmanifest) · [이메일 미리보기](../../scripts/review/otp-email-preview.html)
+
 ## 13. 설정 메인과 계정 설정 — 2026-11-18
 
 전역 Onyx와 Dusty Blue를 사용한다. 추가 규칙은 [설정 메인 CSS](../../src/features/settings/SettingsMain.module.css)와 [계정 설정 CSS](../../src/features/auth/AccountSettings.module.css)의 페이지 범위다.
@@ -371,7 +379,7 @@ Onyx 기본값은 `--accent: #6C93C6`, `--status-done: #74A68A`, `--status-warni
 
 ### 설정·날짜 선택·일정
 
-- 설정 목록과 설치 카드 외곽은 5px, 상하 패딩 0px·좌우 12px이다. 행의 64px 조작 영역과 인접 행의 1px 구분선을 적용하며 유산소 거리 자동 추정과 운동 종목 보기 사이도 구분한다. 데이터 카드와 접이식 `앱 설치 · 오프라인 준비` 카드의 8px 간격은 상위 그룹에서 관리한다. [설정 메인 CSS](../../src/features/settings/SettingsMain.module.css) · [설치 카드 표면](../../src/pwa/PwaStatus.module.css)
+- 설정 목록과 앱 관리 카드 외곽은 5px, 상하 패딩 0px·좌우 12px이다. 행의 64px 조작 영역과 인접 행의 1px 구분선을 적용하며 유산소 거리 자동 추정과 운동 종목 보기 사이도 구분한다. 데이터 카드와 앱 관리 카드의 8px 간격은 상위 그룹에서 관리한다. [설정 메인 CSS](../../src/features/settings/SettingsMain.module.css) · [앱 관리 카드](../../src/pwa/PwaStatus.module.css)
 - 홈 날짜 선택을 기준으로 선택·오늘 표시의 2px 강조 테두리와 999px 캡슐 윤곽을 공유한다. 홈에서 다른 날짜를 포인터로 선택했거나 키보드로 강조 중이면 오늘 윤곽은 1px 중립 테두리다. 비선택 상태, 클릭 영역과 키보드 포커스 정책을 유지한다. 루틴의 가로와 세로 날짜 보기에 같은 선택 윤곽을 사용한다. [홈 날짜 CSS](../../src/features/home/Home.module.css) · [루틴 날짜 적용](../../src/features/workout-online/RoutineCards.tsx)
 - 일정 번호와 추가 버튼은 44×44px 원형이다. 번호와 추가 아이콘을 중심에 두고 기존 선택·비선택 색을 사용한다. 프리셋 보기와 활성 전환, 순환 설정 및 빈 프리셋 생성은 각각 기존 동작을 따른다. [프리셋 CSS](../../src/features/workout-online/Presets.module.css) · [일정 화면 동작](ui-ux.md#32-루틴-목록--routinelist)
 

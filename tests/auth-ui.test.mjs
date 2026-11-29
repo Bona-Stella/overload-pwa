@@ -18,6 +18,7 @@ registerHooks({
   },
   load(url, context, nextLoad) {
     if (url.endsWith('.css')) return { format: 'module', source: 'export default ""', shortCircuit: true }
+    if (url.endsWith('.png')) return { format: 'module', source: `export default ${JSON.stringify(new URL(url).pathname)}`, shortCircuit: true }
     if (url.endsWith('.tsx')) return { format: 'module', shortCircuit: true, source: ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023 } }).outputText }
     return nextLoad(url, context)
   },
@@ -34,32 +35,35 @@ const initial = { status: 'anonymous', userId: null, pending: null, challenge: n
 const render = state => renderToStaticMarkup(React.createElement(AuthContext, { value: { state, controller } }, React.createElement(AuthApp)))
 const login = state => renderToStaticMarkup(React.createElement(LoginScreens, { state, controller, now: NOW, onLegal: () => {} }))
 
-test('approved login layout keeps wordmark, headline, Google-first and labeled email form', () => {
+test('login uses the wordmark, Korean slogan, Google-first layout and legal links', () => {
   const html = login(initial)
-  for (const label of ['OVERLOAD', '꾸준히 쌓은 나의 기록', '어디서든 이어서', 'Google로 계속하기', '또는 이메일로', '이메일로 계속하기']) assert.ok(html.includes(label), label)
+  for (const label of ['OVERLOAD', '기록하고, 더 강해지다.', 'Google로 계속하기', '또는', '이메일로 계속하기']) assert.ok(html.includes(label), label)
   assert.ok(html.indexOf('Google로 계속하기') < html.indexOf('auth-email'))
   assert.match(html, /type="email"/); assert.match(html, /autoComplete="email"/)
+  assert.match(html, /href="\/terms">이용약관/); assert.match(html, /href="\/privacy">개인정보 처리방침/)
+  assert.match(html, /<button[^>]*disabled=""[^>]*type="submit"[^>]*>이메일로 계속하기/)
   assert.doesNotMatch(html, /가상 계정|프리뷰 전용 코드|123456|Apple로|게스트로|type="password"/)
 })
-test('OTP uses one numeric/autofill field, explicit resend and server-authoritative timing hint', () => {
+test('OTP uses one numeric/autofill field and displays the current validity and resend wait', () => {
   const state = { ...initial, resendAt: NOW + 60_000, challenge: { id: 'test', email: 'athlete@example.test', expiresAt: NOW + 300_000 } }
   const html = login(state)
-  for (const part of ['inputMode="numeric"', 'autoComplete="one-time-code"', 'maxLength="6"', '5:00', '60초 후 재발송', '이메일 주소 변경', '서버 확인이 기준']) assert.ok(html.includes(part), part)
+  for (const part of ['inputMode="numeric"', 'autoComplete="one-time-code"', 'maxLength="6"', '5:00', '60초 후 재전송', '이메일 주소 변경', '최대 5회 입력']) assert.ok(html.includes(part), part)
   assert.match(login({ ...state, challenge: { ...state.challenge, expiresAt: NOW } }), /코드 만료/)
   assert.match(login({ ...state, pending: 'request' }), /인증코드를 보내는 중/)
 })
 test('a stale interval tick cannot display 5:01 or a spurious 61-second resend delay', () => {
   const html = login({ ...initial, updatedAt: NOW + 500, resendAt: NOW + 60_500, challenge: { id: 'test', email: 'athlete@example.test', expiresAt: NOW + 300_500 } })
-  assert.match(html, /5:00/); assert.match(html, /60초 후 재발송/); assert.doesNotMatch(html, /5:01|61초 후/)
+  assert.match(html, /5:00/); assert.match(html, /60초 후 재전송/); assert.doesNotMatch(html, /5:01|61초 후/)
 })
 test('unaccepted requests never present an active code lifetime or enabled verification input', () => {
   const html = login({ ...initial, challenge: { id: null, email: 'athlete@example.test', expiresAt: NOW + 300_000 } })
   assert.match(html, /발송 완료 후 5분간 유효/); assert.doesNotMatch(html, /유효시간 5:00/)
+  assert.doesNotMatch(html, /이메일로 전송된 6자리 코드/)
   assert.match(html, /disabled=""/)
 })
 test('verification Retry-After disables code input and shows a separate verification wait', () => {
   const html = login({ ...initial, verifyAt: NOW + 120_000, challenge: { id: 'test', email: 'athlete@example.test', expiresAt: NOW + 300_000 } })
-  assert.match(html, /120초 후 코드 확인/); assert.match(html, /disabled=""/)
+  assert.match(html, /120초 후 인증 가능/); assert.match(html, /disabled=""/)
 })
 test('authenticated UI is separated from demo data and identity-management preview actions', () => {
   const html = render({ ...initial, status: 'authenticated', userId: 'a-private-user' })
@@ -91,15 +95,12 @@ test('initial checking, connection failure, processing and logged-out states sta
   assert.match(render({ ...initial, notice: '로그아웃했습니다.' }), /로그아웃했습니다/)
   assert.match(login({ ...initial, pending: 'google' }), /Google로 이동 중/)
 })
-test('layout geometry follows the approved mock while current app colors take priority', () => {
-  const mock = readFileSync(new URL('./fixtures/auth-preview/auth-preview.css', import.meta.url), 'utf8')
-  const real = readFileSync(new URL('../src/features/auth/auth.css', import.meta.url), 'utf8')
-  const block = (css, selector) => css.slice(css.indexOf(selector)).split('{')[1].split('}')[0].trim()
-  for (const [before, after] of [['.preview-wordmark {', '.auth-wordmark {'], ['.preview-entry-heading {', '.auth-entry-heading {'], ['.preview-entry h1 {', '.auth-entry h1 {'], ['.preview-code {', '.auth-code {']]) assert.equal(block(real, after), block(mock, before))
-  assert.equal(block(real, '.auth-app button {'), 'min-height: 48px;')
-  assert.match(block(real, '.auth-google {'), /align-items: center; justify-content: center/)
-  assert.doesNotMatch(real, /--blue\s*:|#d93b40|#fa696d/)
-  assert.match(real, /#68a2ff/)
+test('login and OTP render the same official wordmark and slogan', () => {
+  for (const html of [login(initial), login({ ...initial, challenge: { id: 'test', email: 'athlete@example.test', expiresAt: NOW + 1_000 } })]) {
+    assert.match(html, /OVERLOAD_white_transparent_4x\.png" width="3624" height="428" alt="OVERLOAD"/)
+    assert.match(html, /기록하고, 더 강해지다\./)
+    assert.doesNotMatch(html, /CHECK YOUR EMAIL|YOUR PROGRESS, TOGETHER/)
+  }
 })
 
 const accountHtml = (patch = {}, statePatch = {}) => renderToStaticMarkup(React.createElement(AccountSettings, { state: { ...initial, status: 'authenticated', updatedAt: NOW, accountOpen: true, account: { ...emptyAccount(), loaded: true, ...patch }, ...statePatch }, controller, now: NOW }))

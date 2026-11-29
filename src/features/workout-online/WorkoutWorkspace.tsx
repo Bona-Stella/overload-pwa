@@ -26,7 +26,9 @@ import detailStyles from './RoutineDetail.module.css'
 import { RoutineForm } from './RoutineForm.tsx'
 import { LocalWorkoutScreen } from '../workout-local/LocalWorkoutScreen.tsx'
 import { supportsWorkoutEditing } from '../workout-local/lock.ts'
+import { hasPendingWorkoutSave } from '../workout-local/save-status.ts'
 import type { ExitGuardRegistration } from '../workout-local/types.ts'
+import type { UpdateBlock } from '../../pwa/PwaStatus.tsx'
 import './online.css'
 import { ClosedWorkout } from './ClosedWorkout.tsx'
 import type { ClosedDisplay } from './closed-controller.ts'
@@ -34,7 +36,7 @@ import flowStyles from '../workout-flow/WorkoutFlow.module.css'
 import { navigateBack, useScreenHistory } from '../../app/navigation.ts'
 import { useRecordDetailHistory } from '../history/useRecordDetailHistory.ts'
 import { WeeklyMusclePlan } from '../statistics/MuscleAnalysis.tsx'
-import { offlineAccess } from '../workout-local/offline.ts'
+import { offlineAccess, offlineStore } from '../workout-local/offline.ts'
 import type { LocalWorkout } from '../workout-local/types.ts'
 import { StatisticsApi } from '../statistics/api.ts'
 import { StatisticsPanel } from '../statistics/StatisticsPanel.tsx'
@@ -409,7 +411,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
 }
 export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, catalogOpen = false, restOpen = false, onSettingsBack, onRestExitGuard }: {
   onExitGuard?: ExitGuardRegistration; tab?: AppTab; onNavigate?: (tab: AppTab, replace?: boolean, children?: Record<string, unknown>, resetScroll?: boolean) => Promise<boolean>
-  renderShell?: (content: ReactNode, focused: boolean, routineEditor: boolean) => ReactNode
+  renderShell?: (content: ReactNode, focused: boolean, routineEditor: boolean, checkUpdateBlock: () => Promise<UpdateBlock | undefined>) => ReactNode
   catalogOpen?: boolean; restOpen?: boolean; onSettingsBack?: (canLeave?: RestExitGuard) => void
   onRestExitGuard?: (guard: RestExitGuard | null) => void
 } = {}) {
@@ -605,7 +607,22 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   if (!workoutLoading && dismissedWorkoutRoute) setDismissedWorkoutRoute(null)
   const routineEditor = visible && tab === 'routines' && routineRoutes.focused
   const shellFocused = visible && (focused || workoutLoading || recordFocused || routineEditor)
-  const present = (content: ReactNode) => renderShell ? renderShell(content, shellFocused, routineEditor) : content
+  const checkUpdateBlock = async (): Promise<UpdateBlock | undefined> => {
+    const { scope } = controller.getSnapshot()
+    const readBlock = (): UpdateBlock | undefined => {
+      const workout = controller.getSnapshot(), account = authentication.getSnapshot()
+      if (!scope || workout.scope !== scope || account.status !== 'authenticated' || account.userId !== scope.userId
+        || account.pending || workout.revalidatingScope) return 'unknown'
+      if (workout.active || workout.detail?.status === 'ACTIVE') return 'workout'
+      if (workout.attempt || hasPendingWorkoutSave(homeWorkout)) return 'unsaved'
+      if (!navigator.onLine || !workout.data || !workout.localReady || workout.busy || workout.issue) return 'unknown'
+    }
+    const block = readBlock()
+    if (block || !scope) return block
+    const [attempt, pending] = await Promise.all([offlineStore.attempt(scope), offlineStore.hasPendingWorkoutWrites(scope)])
+    return readBlock() ?? (attempt || pending ? 'unsaved' : undefined)
+  }
+  const present = (content: ReactNode) => renderShell ? renderShell(content, shellFocused, routineEditor, checkUpdateBlock) : content
   useStartupReveal(auth.status === 'authenticated' && tab === 'home' && (
     visible && (focused || workoutLoading || recordFocused) || state.userId === auth.userId && !!state.issue && !state.data
   ))

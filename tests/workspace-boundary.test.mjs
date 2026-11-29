@@ -15,6 +15,7 @@ test('real React reconciliation respects workout, settings, account, generation 
     import {WorkoutSummary} from '/src/features/workout-flow/WorkoutSummary.tsx';
     import {SavedWeightReview} from '/src/features/workout-online/SavedWeightReview.tsx';
     import {summaryData} from '/src/features/workout-online/summary-data.ts';
+    export {offlineStore} from '/src/features/workout-local/offline.ts';
     const reviewApi = {weightReview: (...args) => window.boundaryWeightReview(...args)};
     export class WorkoutApi {
       cardioActivities=async()=>[];closed=async scope=>({...scope,sessions:window.recordScenario?[window.recordScenario]:[],next:null});detail=async()=>window.recordScenario;

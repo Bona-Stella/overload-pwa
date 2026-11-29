@@ -4,7 +4,7 @@ import { AuthApi, AuthError } from '../../../src/features/auth/api.ts'
 import type { Contact, Identity } from '../../../src/features/auth/api.ts'
 import { AuthController } from '../../../src/features/auth/controller.ts'
 import { Button } from '../../../src/components/ui.tsx'
-import { PwaStatusView } from '../../../src/pwa/PwaStatus.tsx'
+import { PwaStatusReview } from './PwaAuthReview.tsx'
 import { DevicesReview } from './DevicesReview.tsx'
 import { ignore, sleep } from './front18-pages.ts'
 import { reviewRead } from './review-read.ts'
@@ -133,15 +133,5 @@ export function Front18Account({ onBack }: { onBack: () => void }) {
 }
 
 export function Front18Pwa({ onBack }: { onBack: () => void }) {
-  const [mode, setMode] = useState<'ready' | 'offline' | 'update' | 'failed'>('ready')
-  return <>
-    <div className={styles.controls}>
-      <Button onClick={() => setMode('ready')}>앱 화면 준비</Button>
-      <Button onClick={() => setMode('offline')}>앱 화면 미준비</Button>
-      <Button onClick={() => setMode('update')}>업데이트 준비</Button>
-      <Button onClick={() => setMode('failed')}>설치·업데이트 확인 실패</Button>
-      <Button onClick={onBack}>검수 분류로 돌아가기</Button>
-    </div>
-    <PwaStatusView review state={{ ready: mode === 'ready' || mode === 'update', waiting: mode === 'update', failed: mode === 'failed', installable: false }} />
-  </>
+  return <PwaStatusReview onBack={onBack} />
 }

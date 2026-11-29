@@ -4,7 +4,7 @@
   border-radius: var(--radius-card-compact); background: var(--surface-card);
 }
 .dataCards { display: grid; gap: var(--card-gap-dense); min-width: 0; }
-.page .accountLink, .rows .row, .install > summary {
+.page .accountLink, .rows .row {
   display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px;
   width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0;
   background: transparent; color: var(--text-primary); text-align: start;
@@ -28,14 +28,14 @@
   margin: 0; font-size: 14px; font-weight: 700;
 }
 .accountStats svg { width: 14px; height: 14px; color: #9fbce3; }
-.page .rows, .page .install { gap: 0; padding: 0 var(--card-padding); }
-.rows .row, .install > summary { min-height: 64px; }
+.page .rows { gap: 0; padding: 0 var(--card-padding); }
+.rows .row { min-height: 64px; }
 .rows .row + .row { border-top: 1px solid var(--border-subtle); }
 .rows .row[data-unavailable] { color: #b0b5bf; opacity: 1; }
 .text { display: grid; gap: var(--card-gap-title); min-width: 0; line-height: 1.4; }
 .text strong, .text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .text strong { font-weight: 650; }
-.row .text strong, .install .text strong { font-size: 14px; }
+.row .text strong { font-size: 14px; }
 .text small { color: var(--text-muted); font-size: 12px; font-weight: 400; }
 .iconBox {
   display: grid; place-items: center; width: 36px; height: 36px;
@@ -45,15 +45,11 @@
 .row[data-unavailable] .iconBox { color: #798391; }
 .row[data-danger] .iconBox { color: #aa858f; }
 .row[data-danger] .text strong { color: #c6b0b7; }
-.accountLink > svg, .row > svg, .install summary > svg { width: 15px; height: 15px; color: #8e9caf; }
+.accountLink > svg, .row > svg { width: 15px; height: 15px; color: #8e9caf; }
 .status { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
 .estimateStatus { color: var(--text-muted); font-size: 12px; }
 .row[aria-checked='true'] .estimateStatus { color: var(--accent); }
 .row[role='switch'] .text small { white-space: normal; }
-.install > summary { cursor: pointer; list-style: none; }
-.install > summary::-webkit-details-marker { display: none; }
-.install[open] > summary > svg { transform: rotate(180deg); }
-.install > div { border-top: 1px solid var(--border-subtle); padding-block: 12px; }
 .page .logout {
   display: flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 48px; padding: 8px 16px; color: #d4a0ab;
