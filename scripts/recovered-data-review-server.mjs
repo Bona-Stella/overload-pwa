@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { networkInterfaces } from 'node:os'
 import { isIPv4 } from 'node:net'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { build, preview } from 'vite'
 import react from '@vitejs/plugin-react'
 import { reviewFixtureEntry } from '../tests/fixtures/review-server.mjs'
@@ -17,9 +18,11 @@ assert([4173, 4174].includes(port))
 assert([undefined, 'build-only', 'serve-built'].includes(action))
 assert(!process.env.OVERLOAD_DEV_API_TARGET)
 const marker = port === 4174 ? 'validation-current.json' : 'recovery-current.json'
-const state = JSON.parse(await readFile(resolve('logs/workout-api-review', marker), 'utf8'))
+// Linked integration worktrees build their own source against the existing review run.
+const dataRoot = dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim())
+const state = JSON.parse(await readFile(resolve(dataRoot, 'logs/workout-api-review', marker), 'utf8'))
 assert.match(state.runId, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
-const directory = resolve('.local-backups/workout-api-review', state.runId)
+const directory = resolve(dataRoot, '.local-backups/workout-api-review', state.runId)
 assert.equal(resolve(state.directory), directory)
 const evidence = JSON.parse(await readFile(resolve(directory, 'backend.json'), 'utf8'))
 assert.equal(evidence.runId, state.runId)

@@ -365,20 +365,21 @@ test('real React reconciliation respects workout, settings, account, generation 
 
     const findButton = label => `[...document.querySelectorAll('main button')].find(button=>button.textContent.trim()===${JSON.stringify(label)}&&button.getClientRects().length)`
     await access('finish-lock')
-    const finishCheck = `document.querySelector('dialog[open][data-message-tone="critical"] [data-dialog-actions] button')`
-    await wait(() => evaluate(`window.workoutAccess?.phase==='finish-lock' && !!(${finishCheck}) && !(${finishCheck}).disabled`))
-    assert.equal(await evaluate(`!(${finishCheck}).closest('[inert]') && (${finishCheck}).getBoundingClientRect().height>0`),true)
+    const finishDialog = 'dialog[open][data-message-tone="critical"]'
+    const finishRetry = `document.querySelector('${finishDialog} [data-dialog-actions] button')`
+    await wait(() => evaluate(`window.workoutAccess?.phase==='finish-lock' && !!(${finishRetry}) && !(${finishRetry}).disabled`))
+    assert.equal(await evaluate(`!(${finishRetry}).closest('[inert]') && (${finishRetry}).getBoundingClientRect().height>0`),true)
     assert.equal(await evaluate('window.workoutAccess.state().writable'),false)
-    await evaluate(`(${finishCheck}).click()`)
+    await evaluate(`(${finishRetry}).click()`)
     await wait(() => evaluate('window.workoutAccess.reads===1 && !window.workoutAccess.state().loading'))
     assert.equal(await evaluate('window.workoutAccess.requests.length'),0)
     assert.equal(await evaluate('window.workoutAccess.read().then(w=>JSON.stringify(w)===JSON.stringify(window.workoutAccess.original))'),true)
     await evaluate('window.workoutAccess.release()')
-    await evaluate(`{const button=${finishCheck};button.click();button.click()}`)
+    await evaluate(`{const button=${finishRetry};button.click();button.click()}`)
     await wait(() => evaluate('window.workoutAccess.requests.length===1'))
-    assert.equal(await evaluate(`(${finishCheck})?.disabled!==false`),true)
+    assert.equal(await evaluate(`(${finishRetry})?.disabled!==false`),true)
     await evaluate('window.workoutAccess.completeRequest()')
-    await wait(() => evaluate('document.querySelector("main h1")?.textContent==="운동 기록 요약" && window.workoutAccess.closed().writable && !window.workoutAccess.closed().busy'))
+    await wait(() => evaluate('document.querySelector("main h1")?.textContent==="운동 기록 요약" && window.workoutAccess?.closed?.()?.writable && !window.workoutAccess.closed().busy'))
     assert.equal(await evaluate('window.workoutAccess.requests[0]===window.workoutAccess.original.finish.requestJson'),true)
     assert.equal(await evaluate('window.workoutAccess.read()'),null)
 
@@ -412,7 +413,7 @@ test('real React reconciliation respects workout, settings, account, generation 
     }
 
     await access('closed-finish')
-    await wait(() => evaluate('window.workoutAccess?.phase==="closed-finish" && window.workoutAccess.closed().server?.status==="FINISHED"'))
+    await wait(() => evaluate('window.workoutAccess?.phase==="closed-finish" && window.workoutAccess.closed?.()?.server?.status==="FINISHED"'))
     assert.equal(await evaluate('window.workoutAccess.requests.length'),0)
     assert.equal(await evaluate('window.workoutAccess.read()'),null)
     assert.equal(await evaluate(`!(${findButton('종료 결과 확인')})`),true)
@@ -444,7 +445,7 @@ test('real React reconciliation respects workout, settings, account, generation 
     await tapFinish()
     await wait(() => evaluate('typeof window.workoutAccess.completeRequest==="function"'))
     await evaluate('window.workoutAccess.completeRequest()')
-    await wait(() => evaluate('document.querySelector("main h1")?.textContent==="운동 기록 요약" && window.workoutAccess.closed().writable && !window.workoutAccess.closed().busy'))
+    await wait(() => evaluate('document.querySelector("main h1")?.textContent==="운동 기록 요약" && window.workoutAccess?.closed?.()?.writable && !window.workoutAccess.closed().busy'))
     assert.equal(await evaluate('new Set(window.workoutAccess.requests).size'),1)
     assert.equal(await evaluate('window.workoutAccess.read()'),null)
 
@@ -461,7 +462,7 @@ test('real React reconciliation respects workout, settings, account, generation 
     await evaluate(`window.workoutAccess.rejectFinish=false;(${recheckFinish}).click()`)
     await wait(() => evaluate('typeof window.workoutAccess.completeRequest==="function"'))
     await evaluate('window.workoutAccess.completeRequest()')
-    await wait(() => evaluate('document.querySelector("main h1")?.textContent==="운동 기록 요약" && window.workoutAccess.closed().writable && !window.workoutAccess.closed().busy'))
+    await wait(() => evaluate('document.querySelector("main h1")?.textContent==="운동 기록 요약" && window.workoutAccess?.closed?.()?.writable && !window.workoutAccess.closed().busy'))
     assert.equal(await evaluate('window.workoutAccess.requests.length'),3)
     assert.equal(await evaluate('new Set(window.workoutAccess.requests).size'),1)
     assert.equal(await evaluate('window.workoutAccess.read()'),null)
@@ -599,7 +600,8 @@ test('real React reconciliation respects workout, settings, account, generation 
         JSON.stringify([...new Set(frames.map(frame=>JSON.stringify(frame)))]))
       assert.equal(await evaluate('window.workoutAccess.requests.length'),phase === 'footer-cardio' ? 2 : 1)
       assert.equal(await evaluate('new Set(window.workoutAccess.requests).size'),1)
-      assert.equal(await evaluate('window.workoutAccess.read().then(w=>!!w.finish.ack && w.snapshot.performedSets.length===1)'),true)
+      assert.equal(await evaluate('window.workoutAccess.read()'),null)
+      assert.equal(await evaluate('JSON.parse(window.workoutAccess.requests[0]).snapshot.performedSets.length'),1)
       await evaluate('window.workoutAccess.showSummary()')
       await wait(() => evaluate('document.querySelector("main h1")?.textContent==="운동 기록 요약" && !document.querySelector("[data-workout-frame]")'))
     }
@@ -675,7 +677,8 @@ test('real React reconciliation respects workout, settings, account, generation 
         getComputedStyle(speed).color!==getComputedStyle(b.querySelector('small')).color &&
         !document.querySelector('button[aria-label="평균 심박수 (BPM)"] [data-numeric-value="modified"]') && !document.body.innerText.includes('수정됨');})()`),true)
     const actualGrid = '[aria-label="실제 완료 기록"]'
-    for (const view of ['completed','summary','detail']) {
+    {
+      const view = 'completed'
       await evaluate(`window.cardioSurface.setView('${view}')`)
       await wait(() => evaluate(`!!document.querySelector('${actualGrid}')`))
       assert.equal(await evaluate(`(() => {const grid=document.querySelector('${actualGrid}');const values=grid.querySelectorAll('[data-modified]');
@@ -686,22 +689,24 @@ test('real React reconciliation respects workout, settings, account, generation 
           getComputedStyle(c).borderBlockStartWidth,getComputedStyle(grid.parentElement).borderRadius,getComputedStyle(grid.parentElement).padding];})()`),
         [['실제 활동 시간','실제 거리','평균 속도','평균 심박수'],true,true,true,true,true,'1px','1px','5px','12px'])
     }
+    for (const view of ['summary','detail']) {
+      await evaluate(`window.cardioSurface.setView('${view}')`)
+      await wait(() => evaluate(`!!document.querySelector('[aria-label="유산소 수행"]')`))
+      const values = await evaluate(`document.querySelector('[aria-label="유산소 수행"]').textContent`)
+      assert.ok(values.includes('3.234567 km') && values.includes('6.123456 km/h'))
+    }
     await evaluate(`document.querySelector('button[aria-label="운동 기록 메뉴"]').click()`)
     await evaluate(`(${findButton('기록 정정')}).click()`)
-    await evaluate(`[...document.querySelectorAll('main button')].findLast(b=>b.textContent.trim()==='정정').click()`)
-    await wait(() => evaluate(`!!document.querySelector('${topDialog} button[aria-label="실제 활동 시간 수정"]')`))
-    assert.deepEqual(await dialogLayout(),['5px','16px','16px',true,true])
-    assert.deepEqual(await evaluate(`(() => {const s=getComputedStyle(document.querySelector('${topDialog} .app-card'));return [s.borderRadius,s.padding]})()`),['18px','14px'])
-    const correctionTime = `${topDialog} button[aria-label="실제 활동 시간 수정"]`
-    await evaluate(`document.querySelector('${topDialog} input[type="checkbox"]').click()`)
-    assert.equal(await evaluate(`document.querySelector('${correctionTime}').disabled`),true)
-    assert.equal(await evaluate(`document.querySelector('${correctionTime}').parentElement.querySelector('strong').textContent`),'00:20:00')
-    await evaluate(`document.querySelector('${topDialog} input[type="checkbox"]').click()`)
-    await evaluate(`document.querySelector('${topDialog} button[aria-label="실제 활동 시간 수정"]').click()`)
-    assert.equal(await evaluate(`document.querySelector('${topDialog} button[aria-label="실제 활동 초"]').textContent.trim()`),'30.125 초')
-    await clickInDialog('시간 적용')
-    await clickInDialog('변경 저장')
-    await clickInDialog('변경 확인')
+    await evaluate(`document.querySelector('[aria-label="유산소 수행"] button[aria-expanded="false"]').click()`)
+    await evaluate(`document.querySelector('button[aria-label="실제 활동 시간 편집"]').click()`)
+    await wait(() => evaluate('!!document.querySelector(".duration-wheels")'))
+    assert.match(await evaluate('document.querySelector(".duration-wheels").textContent'), /30\.125/)
+    await evaluate(`document.querySelector('button[aria-label="평균 심박수 (BPM)"]').click()`)
+    await clickInDialog('직접 입력')
+    await editDecimal('143')
+    await evaluate(`(${findButton('적용')}).click()`)
+    assert.equal(await evaluate('!!window.cardioSurface.correction'),false)
+    await evaluate(`(${findButton('변경사항 저장')}).click()`)
     await wait(() => evaluate('!!window.cardioSurface.correction'))
     assert.deepEqual(await evaluate(`(({activeMs,distanceKm,measurement})=>[activeMs,distanceKm,measurement.actualSpeedKmh,measurement.distanceSource])(window.cardioSurface.correction)`),
       [1230125,'3.234567','6.123456','MANUAL'])

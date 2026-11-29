@@ -142,7 +142,7 @@ export function LocalWorkoutScreen({ server, policy, definitions, manufacturers 
   // A saved FINISH can reach the editor before the workspace commits the summary handoff.
   const confirmingFinish = !!state.workout.finish && (state.syncStatus === 'SENDING' ||
     authenticated && state.writable && state.syncStatus === undefined ||
-    authenticated && !!state.workout.finish.ack && state.syncStatus === 'SAVED')
+    authenticated && state.syncStatus === 'SAVED' && !state.writable)
   const onReopenLocal = retryLocal ? () => void retryOpen() : undefined
   const notices = [
     localOnly && <p key="local">{offlineRestart ? <>이 기기에 남은 운동을 이어가고 있어요.<br />로그인 상태를 확인하면 서버로 전송할 수 있어요.</> : '로그인 상태를 확인하기 전까지 이 기기에 기록해요.'}</p>,

@@ -192,11 +192,13 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   assert.equal(await heads('중간 알림음'), 'true')
   await left('35%')
   await click('홈', 'ariaLabel', 'nav button')
-  await click('운동 시작'); await click('준비운동 완료'); await click('1세트 완료')
+  await click('운동 시작'); await click('준비운동 완료')
+  const beforeWorkoutRest = await tones()
+  await click('1세트 완료')
   await wait(() => evaluate('!!document.querySelector("[data-workout-frame] [data-rest-countdown]")'), 'workout uses the same dim preference')
   await advance(2100)
   await wait(() => evaluate('!!document.querySelector("[data-workout-frame] [data-rest-countdown][data-warning]")'), 'workout countdown turns yellow')
-  await wait(async () => await tones() === trialTones + 4, 'real rest plays its three-beep midpoint at 10 seconds')
+  await wait(async () => await tones() === beforeWorkoutRest + 3, 'real rest plays its three-beep midpoint at 10 seconds')
   assert.ok((await evaluate('window.reviewToneGain.slice(-3)')).every(gain => Math.abs(gain - 0.065) < 0.001))
   await wait(() => evaluate(`(() => {
     const frame=document.querySelector('[data-workout-frame]'), overlay=frame.querySelector('[data-rest-countdown]').parentElement, footer=frame.querySelector('footer');
@@ -210,6 +212,6 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   await wait(() => evaluate('!!document.querySelector("[data-workout-frame] [data-rest-countdown]")'), 'dim reappears before natural end')
   await click('휴식 종료')
   await wait(() => evaluate('!document.querySelector("[data-workout-frame] [data-rest-countdown]")'), 'manual end removes dim layer')
-  assert.equal(await tones(), trialTones + 4)
+  assert.equal(await tones(), beforeWorkoutRest + 3)
   await send('Emulation.setEmulatedMedia', { features: [] })
 }

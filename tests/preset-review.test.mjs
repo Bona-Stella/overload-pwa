@@ -712,7 +712,7 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     await click('빈 프리셋 추가', 'ariaLabel')
     await wait(async () => !(await evaluate('!!document.querySelector("button[aria-label=\'빈 프리셋 추가\']")')), 'four presets maximum')
     await send('Emulation.setDeviceMetricsOverride', {width:393,height:400,deviceScaleFactor:1,mobile:true})
-    await menu(); await click('이름 변경')
+    await menu(); await click('주간 일정 이름 변경')
     assert.equal(await evaluate(`document.activeElement.matches('dialog [data-dialog-heading]')`),true,'rename waits for the user to focus the input')
     assert.ok(await evaluate('document.documentElement.scrollHeight > innerHeight'),'fixture has a scrollable background')
     const renamePageScroll = await evaluate('scrollY')

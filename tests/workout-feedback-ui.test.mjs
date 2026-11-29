@@ -813,7 +813,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       if(captureEvidence)await writeFile(resolve(directory,'integrated-record-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'))
     }
     assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'WEIGHT/CARDIO summary fonts')
-    assert.match(await evaluate('document.querySelector(\'[aria-label="유산소 수행"] [aria-label="실제 완료 기록"] [data-modified]\').textContent'),/00:20:30$/,'summary displays the correction badge and rounded seconds')
+    assert.match(await evaluate('document.querySelector(\'[aria-label="유산소 수행"] h4 + strong\').textContent'),/00:20:30$/,'summary displays the correction badge and rounded seconds')
     assert.match(await evaluate('document.querySelector(\'[aria-label="유산소 수행"]\').textContent'),/자동 기록 00:20:00/)
     await evaluate("window.feedback.record('detail')")
     const recordMenu = 'button[aria-label="운동 기록 메뉴"]'
@@ -905,7 +905,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await evaluate('document.querySelector(\'button[aria-label="실제 활동 시간 편집"]\').click()')
     await wait(()=>evaluate('!!document.querySelector(".duration-wheels")'))
     assert.deepEqual(await duration(),['0 시간','21 분','30.125 초'])
-    for(const width of [320,375,390,430]){await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:true});assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth'),false);await writeFile(resolve(directory,'duration-wheel-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'))}
+    for(const width of [320,375,390,430]){await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:true});assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth'),false);if(captureEvidence)await writeFile(resolve(directory,'duration-wheel-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'))}
     await click('변경사항 저장')
     await wait(()=>evaluate('!document.querySelector(\'[aria-label="수행 정정"]\')'))
     assert.equal(await evaluate('document.querySelectorAll("dialog[open]").length'),0)

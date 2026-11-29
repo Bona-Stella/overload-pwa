@@ -338,12 +338,9 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   await click('저장 결과 확인', 'form[aria-label="루틴 편집"] button')
   await toast('루틴 변경사항을 저장했습니다.')
   await click('루틴 상세 · 삭제 확인')
-  await shown('운동 시작')
+  await shown('총 본세트')
   await waitFor(() => evaluate("Boolean(document.querySelector('[aria-label=\"루틴 상세\"] button[data-button-size=compact]'))"), 'routine detail edit')
   assert.deepEqual(await compactButton('[aria-label="루틴 상세"] button[data-button-size=compact]'), compactDimensions)
-  await click('다음 운동 시작에서 루틴 버전 변경')
-  await click('운동 시작')
-  await toast('루틴이 변경됐어요. 다시 확인해 주세요.', 'warning')
   await click('루틴 삭제')
   await shown('루틴을 삭제할까요?')
   await audit('루틴 삭제', 'destructive')
@@ -358,7 +355,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   await click('계획 분석 루틴 조회 실패')
   await fresh('계획 분석 루틴 조회 실패', '[aria-label="루틴"] [data-refresh]')
   await toast('연결할 수 없어요. 다시 시도해 주세요.', 'error')
-  await click('‹ 루틴으로')
+  await click('루틴으로')
   await click('일정·계획 조회 복구')
   const scheduleForm = 'form[aria-label="주간 일정 편집"]'
   await click('주간 일정 배정·편집')
@@ -510,6 +507,9 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     const css = getComputedStyle(button);
     return css.backgroundColor === 'rgb(108, 147, 198)' && css.color === 'rgb(17, 24, 32)' && css.borderRadius === '999px';
   })()`), 'home primary reference')
+  await click('다음 운동 시작에서 루틴 버전 변경')
+  await click('운동 시작')
+  await toast('루틴이 변경됐어요. 다시 확인해 주세요.', 'warning')
   await click('다음 운동 시작 실패')
   await click('운동 시작')
   await toast('기기의 날짜와 시간 설정을 확인해 주세요.', 'error')

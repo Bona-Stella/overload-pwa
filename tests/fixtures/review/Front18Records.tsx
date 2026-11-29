@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ClosedWorkout } from '../../../src/features/workout-online/ClosedWorkout.tsx'
+import { newId } from '../../../src/id.ts'
 import { WorkoutApi } from '../../../src/features/workout-online/api.ts'
 import { LocalStoreError } from '../../../src/features/workout-online/storage.ts'
 import type { ClosedDisplay } from '../../../src/features/workout-online/closed-controller.ts'
@@ -9,7 +10,7 @@ import { exercises, manufacturers, reviewSample } from './routine-samples.ts'
 import { processWeightReview } from './process-weight-review.ts'
 import { reviewRead } from './review-read.ts'
 
-export type RecordExample = 'correction' | 'delete' | 'delete-local' | 'delete-conflict' | 'delete-success' | 'delete-busy' | 'summary-failed'
+export type RecordExample = 'history-error' | 'correction' | 'delete' | 'delete-local' | 'delete-conflict' | 'delete-success' | 'delete-busy' | 'summary-failed'
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
@@ -17,9 +18,10 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
   const [fixture] = useState(() => {
     const original = structuredClone(session ?? reviewSample('normal').sessions[1])
     let remote = structuredClone(original)
-    const initial = remote
+    const initial = original
     const review = processWeightReview(original, !!session)
     let summaryFailed = example === 'summary-failed'
+    let historyFailed = example === 'history-error'
     let firstWrite = true
     let localFailed = example === 'delete-local'
     let pending: ClosedWrite | null = null
@@ -37,6 +39,10 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
         return structuredClone(remote)
       },
       changes: (_scope: Scope, _id: string, signal: AbortSignal) => {
+        if (historyFailed) return reviewRead(signal, () => {
+          historyFailed = false
+          throw new TypeError('Preview history unavailable')
+        })
         const result = () => ({ ...response(), ...(summaryFailed ? { version: String(BigInt(remote.version) + 1n) } : {}), events: structuredClone(events) })
         return example === 'summary-failed' ? reviewRead(signal, result, { slow: true }) : Promise.resolve(result())
       },
@@ -44,13 +50,30 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
       records: async (_scope: Scope, _id: string, body: RecordEdit) => {
         if (loseFirstResponse()) return unavailable()
         const state = remote.snapshot.state
-        state.performedSets = state.performedSets.filter(set => !body.deletedPerformedSetIds.includes(set.id)).map(set => {
+        const version = String(BigInt(remote.version) + 1n)
+        const recordEvent = (recordKind: 'SET' | 'CARDIO', before: { id: string }, after: Record<string, unknown> | null) => {
+          events.push({ id: newId(), recordKind, recordId: before.id, before: { ...before }, after,
+            changeKind: after ? 'CORRECTED' : 'DELETED', changeContext: { sessionVersion: version }, recordedAt: new Date().toISOString() })
+        }
+        state.performedSets = state.performedSets.flatMap(set => {
+          if (body.deletedPerformedSetIds.includes(set.id)) { recordEvent('SET', set, null); return [] }
           const correction = body.setCorrections.find(value => value.id === set.id)
-          return correction ? { ...set, ...correction } : set
+          if (!correction) return [set]
+          const changed = { ...set, ...correction }
+          recordEvent('SET', set, changed)
+          return [changed]
         })
-        state.cardioResults = state.cardioResults.filter(cardio => !body.deletedCardioResultIds.includes(cardio.id)).map(cardio => {
+        state.cardioResults = state.cardioResults.filter(cardio => {
+          if (!body.deletedCardioResultIds.includes(cardio.id)) return true
+          recordEvent('CARDIO', cardio, null)
+          return false
+        }).map(cardio => {
           const correction = body.cardioCorrections.find(value => value.id === cardio.id)
-          return correction && cardio.result ? { ...cardio, result: { ...cardio.result, ...correction } } : cardio
+          if (!correction || !cardio.result) return cardio
+          const changed = { ...cardio, result: { ...cardio.result, activeMs: correction.activeMs, corrected: correction.corrected,
+            distanceKm: correction.distanceKm, averageBpm: correction.averageBpm, measurement: correction.measurement ?? cardio.result.measurement } }
+          recordEvent('CARDIO', cardio, changed)
+          return changed
         })
         return commit()
       },
@@ -71,7 +94,6 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
           if (localFailed) { localFailed = false; throw new LocalStoreError() }
           pending = structuredClone(value)
         },
-        saveLocal: async () => {}, saveSyncLocal: async () => {},
       },
     }
     return { initial, api, persistence, cache: new Map<string, ClosedDisplay>() }

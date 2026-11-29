@@ -1,3 +1,5 @@
+import { Icon } from '../components/icons/Icon.tsx'
+import { settingsIcons } from '../components/icons/settings.tsx'
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { Dialog } from '../components/Dialog.tsx'
 import { Button, Card } from '../components/ui.tsx'
@@ -83,9 +85,7 @@ export function PwaStatusView({ version, release, latest = false, standalone = f
   }
   return <Card className={styles.card} aria-label="앱 관리">
     {!standalone && <button type="button" className={styles.row} onClick={() => setDialog('install')}>
-      <span className={styles.icon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm4 16h.01" />
-      </svg></span><strong>앱 설치</strong><span className={styles.action}>설치 안내 <span aria-hidden="true">›</span></span>
+      <span className={styles.icon} aria-hidden="true"><Icon icon={settingsIcons.phone} size={18} strokeWidth={1.65} /></span><strong>앱 설치</strong><span className={styles.action}>설치 안내 <span aria-hidden="true">›</span></span>
     </button>}
     <div className={styles.row}>
       <span className={styles.icon}><FeedbackIcon name="info" strokeWidth={1.65} /></span><strong>앱 버전</strong>

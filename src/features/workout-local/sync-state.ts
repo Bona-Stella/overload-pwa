@@ -91,21 +91,6 @@ function comparableSnapshot(snapshot: Snapshot) {
   })
 }
 
-export function finishedDetailAck(w: LocalWorkout, server: Session): FinishAck {
-  const request = w.finish?.request
-  const { completionAssessment, endedAt, closedAt, lastSnapshotSavedAt } = server
-  if (!request || server.status !== 'FINISHED' || server.deletedAt || server.editorDeviceId !== w.editorDeviceId
-    || server.writerEpoch !== w.writerEpoch || server.id !== w.sessionId || server.userId !== w.userId || server.dataGeneration !== w.dataGeneration
-    || server.localRevision !== request.localRevision || Date.parse(endedAt ?? '') !== Date.parse(request.endedAt)
-    || !completionAssessment || !endedAt || !closedAt || !lastSnapshotSavedAt || server.version !== completionAssessment.sessionVersion
-    || BigInt(server.version) < BigInt(w.serverVersion) || comparableSnapshot(server.snapshot.state) !== comparableSnapshot(request.snapshot)) {
-    throw new SyncStateConflict('서버의 종료 기록과 이 기기의 기록이 달라 확인이 필요합니다. 이 기기의 기록은 보존했습니다.')
-  }
-  return { userId: server.userId, dataGeneration: server.dataGeneration, sessionId: server.id, writerEpoch: server.writerEpoch,
-    status: 'FINISHED', acceptedLocalRevision: server.localRevision, version: completionAssessment.sessionVersion, currentVersion: server.version,
-    deletedAt: null, snapshotSavedAt: lastSnapshotSavedAt, lastWorkoutSyncedAt: server.lastWorkoutSyncedAt, endedAt, closedAt,
-    duplicate: false, approvalResults: server.snapshot.approvalResults, completionAssessment }
-}
 export function acceptSnapshot(w: LocalWorkout, ack: SnapshotAck) {
   const pending = w.pendingSnapshot
   if (!pending || ack.userId !== w.userId || ack.dataGeneration !== w.dataGeneration || ack.sessionId !== w.sessionId

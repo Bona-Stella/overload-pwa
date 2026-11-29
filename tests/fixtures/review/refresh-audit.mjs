@@ -33,12 +33,12 @@ export async function auditRefreshMotion(evaluate, selector, reduced = false, mi
     assert.ok(sample.center.every((value, i) => Math.abs(value - first.center[i]) < 0.1))
     assert.equal(sample.animation === 'none', reduced)
     if (reduced) assert.equal(sample.alternative, 'dashed')
-    else assert.deepEqual([sample.duration, sample.direction], ['1.25s', 'reverse'])
+    else assert.deepEqual([sample.duration, sample.direction], ['1.25s', 'normal'])
   }
   if (!reduced) {
     assert.ok(new Set(samples.map(sample => sample.angle)).size >= 4, 'rendered rotation changes across frames')
     const delta = ((samples[1].angle - first.angle + 540) % 360) - 180
-    assert.ok(delta < 0, 'the measured SVG moves counterclockwise')
+    assert.ok(delta > 0, 'the measured SVG moves clockwise')
   }
   return samples
 }

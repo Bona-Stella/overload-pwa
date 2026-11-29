@@ -22,7 +22,7 @@ const pages = {
   records: '최근 운동·전체 이력 조회', growth: '성장 추적 검색·기간 변경', rest: '휴식 설정 저장·충돌·폐기', catalog: '운동 종목 보기',
 } satisfies Record<PageExample, string>
 const records = {
-  correction: '기록 정정·저장 결과 미확인',
+  correction: '기록 정정·저장 결과 미확인', 'history-error': '기록 변경 이력 조회 실패·재시도',
   delete: '기록 삭제 결과 미확인', 'delete-local': '기록 삭제 로컬 저장 실패',
   'delete-conflict': '기록 삭제 중 버전 충돌',
   'delete-success': '기록 삭제 성공', 'delete-busy': '기록 삭제 처리 중·닫힘 차단', 'summary-failed': '종료 확정 후 요약 조회 실패·재시도',
