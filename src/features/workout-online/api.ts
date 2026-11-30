@@ -2,7 +2,7 @@ import {savedReview} from './saved-weight-review.ts'
 import type {SavedReview,ReviewApproval} from './saved-weight-review.ts'
 import type { AuthController } from '../auth/controller.ts'
 import type { ProgressAssessment, CardioActivity, CatalogExercise, WeeklyMusclePlanData, StandardExerciseDetail, WorkoutSettingsResponse, StandardExercise, Manufacturer, Scope, Start, RoutineList, Routine, CreateRoutine, UpdateRoutine, Session, SnapshotRequest, SnapshotAck, FinishRequest, FinishAck,
-  ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, SessionBenchmarks, ChangeEvents, ClosedPage, ClosedCursor } from './types.ts'
+  ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, SessionBenchmarks, ChangeEvents, ClosedPage, ClosedQuery } from './types.ts'
 import * as v from './validation.ts'
 import type { CardioLookup, RecentCardio, RecentPerformance, WeightLookup } from './recent-performance.ts'
 import { recentCardioResponse, recentPerformanceResponse } from './recent-performance.ts'
@@ -143,12 +143,19 @@ export class WorkoutApi {
   active(scope: Scope, signal: AbortSignal) { return this.call<Scope & { session: Session | null }>(scope, root + '/active', 'GET', undefined, signal,
     x => v.object(x) && (x.session === null || v.session(x.session) && envelope(x.session, scope))) }
   detail(scope: Scope, id: string, signal: AbortSignal) { return this.call<Session>(scope, idPath(root, id), 'GET', undefined, signal, v.session, id) }
-  closed(scope: Scope, cursor: ClosedCursor | null, signal: AbortSignal) {
-    const query = new URLSearchParams({ limit: '20', ...(cursor ?? {}) })
+  closed(scope: Scope, request: ClosedQuery, signal: AbortSignal) {
+    const query = new URLSearchParams()
+    for (const [key, value] of Object.entries(request)) if (value !== undefined) query.set(key, String(value))
+    const date = (value: unknown) => v.text(value) && /^(?:\d{4}|\+\d{5,})-\d{2}-\d{2}$/.test(value)
     return this.call<ClosedPage>(scope, root + '/closed?' + query, 'GET', undefined, signal, x => v.object(x)
-      && v.array(x.sessions, s => v.object(s) && v.uuid(s.id) && v.text(s.routineName) && ['FINISHED', 'AUTO_CLOSED'].includes(String(s.status)) && v.counter(s.version)
-        && v.text(s.workoutDate) && v.instant(s.startedAt) && v.nullable(s.endedAt, v.instant) && v.instant(s.closedAt) && v.nullable(s.deletedAt, v.instant) && v.workoutTiming(s.timing) && typeof s.recordCorrected === 'boolean' && v.nullable(s.achievement, v.achievement))
-      && v.nullable(x.next, n => v.object(n) && v.instant(n.beforeClosedAt) && v.uuid(n.beforeId)))
+      && v.object(x.range) && v.nullable(x.range.fromDate, date) && v.nullable(x.range.toDateExclusive, date)
+      && v.nullable(x.range.timeZone, v.text) && (x.range.dateBasis === null || ['WORKOUT_DATE', 'RECORD_END_DATE'].includes(String(x.range.dateBasis)))
+      && v.array(x.sessions, s => v.object(s) && v.uuid(s.id) && v.nullable(s.routineId, v.uuid) && v.text(s.routineName)
+        && ['FINISHED', 'AUTO_CLOSED'].includes(String(s.status)) && v.counter(s.version) && date(s.workoutDate) && date(s.recordDate)
+        && v.text(s.displayTimeZone) && v.instant(s.startedAt) && (s.status === 'FINISHED' ? v.instant(s.endedAt) : s.endedAt === null)
+        && v.instant(s.closedAt) && v.workoutTiming(s.timing) && typeof s.recordCorrected === 'boolean' && v.achievement(s.achievement))
+      && v.nullable(x.nextCursor, n => v.text(n) && /^[A-Za-z0-9_-]{1,240}$/.test(n))
+      && (request.view === 'SEARCH' ? v.array(x.suggestions, item => v.object(item) && v.text(item.name)) : x.suggestions === undefined))
   }
   // Later phases may call these typed contracts; 5A mounts no corresponding write controls.
   takeover(scope: Scope, id: string, body: { dataGeneration: string; editorDeviceId: string; expectedWriterEpoch: string }, signal: AbortSignal) { return this.call<Session>(scope, idPath(root, id) + '/takeover', 'POST', body, signal, v.session, id) }

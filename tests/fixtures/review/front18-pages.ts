@@ -1,7 +1,7 @@
 import { WorkoutApi, WorkoutApiError } from '../../../src/features/workout-online/api.ts'
 import { reviewRead } from './review-read.ts'
 import type { WorkoutTransport } from '../../../src/features/workout-online/api.ts'
-import type { CreateRoutine, UpdateRoutine, ClosedPage, StandardExerciseDetail } from '../../../src/features/workout-online/types.ts'
+import type { CreateRoutine, UpdateRoutine, ClosedQuery, StandardExerciseDetail } from '../../../src/features/workout-online/types.ts'
 import { GrowthApi } from '../../../src/features/statistics/growth.ts'
 import type { GrowthPeriod } from '../../../src/features/statistics/growth.ts'
 import { StatisticsApi } from '../../../src/features/statistics/api.ts'
@@ -11,6 +11,7 @@ import { newId } from '../../../src/id.ts'
 import { changedSchedule, mockScheduleWrite, unassignRoutine } from './preset-mock.ts'
 import { mockSaveRoutine } from './routine-mock.ts'
 import { exercises, manufacturers, reviewHome, reviewSample, reviewToday, scope } from './routine-samples.ts'
+import { previewClosedPage } from './closed-records.ts'
 import { reviewRest } from './workout-model.ts'
 
 export type ReadExample = 'normal' | 'delayed' | 'failed' | 'empty'
@@ -31,7 +32,9 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
   const historical = sample.sessions[1]
   const recent = { ...historical, workoutDate: reviewToday,
     startedAt: reviewToday + 'T02:00:00Z', endedAt: reviewToday + 'T03:00:00Z', closedAt: reviewToday + 'T03:00:00Z' }
-  const summary = { ...recent, routineName: recent.initialPlan.routineName, status: 'FINISHED' as const }
+  const recordPage = (query: ClosedQuery, empty = false) => previewClosedPage(scope,
+    new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)])),
+    reviewToday, 'Asia/Seoul', empty ? [] : [recent], exercises)
   const modes = { routines: 'normal', details: 'normal', schedule: initialSchedule, records: 'normal', growthSearch: 'normal', growthDetails: 'normal' } as Record<string, ReadExample>
   const writes = { routines: 'normal', schedule: 'normal', rest: 'normal' } as Record<string, WriteExample>
   let nextRecordRefresh: RecordRefresh | null = null
@@ -85,14 +88,14 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
       schedule = unassignRoutine(schedule, id)
       routines = routines.filter(routine => routine.id !== id)
     },
-    closed: async (_owner: unknown, _cursor: unknown, signal: AbortSignal) => {
+    closed: async (_owner: unknown, query: ClosedQuery, signal: AbortSignal) => {
       const refresh = nextRecordRefresh
       nextRecordRefresh = null
       if (refresh) return reviewRead(signal, () => {
         if (refresh === 'failed') throw netError()
-        return { ...scope, sessions: [summary], next: null } satisfies ClosedPage
+        return recordPage(query)
       }, { timeout: refresh === 'timeout' })
-      return read('records', signal, mode => ({ ...scope, sessions: mode === 'empty' ? [] : [summary], next: null } satisfies ClosedPage))
+      return read('records', signal, mode => recordPage(query, mode === 'empty'))
     },
     detail: async () => structuredClone(recent),
     settings: async (_scope: unknown, values: typeof rest) => {

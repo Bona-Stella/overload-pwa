@@ -2,7 +2,7 @@ import {SearchExerciseDetails} from '../../../src/components/SearchExerciseDetai
 import {catalogSamples} from './catalog-samples.ts'
 import { CombinationMemoProvider } from '../../../src/features/workout-online/CombinationMemo.tsx'
 import { reviewRecordSession } from './record-data.ts'
-import { hasActualPerformance } from '../../../src/features/home/achievement.ts'
+import { previewClosedSummary } from './closed-records.ts'
 import { RecordPreview } from './RecordPreview.tsx'
 import { useScreenHistory, useNavigationGuard, navigateBack, navigateTabRoot, navigateToCurrentTabRoot } from '../../../src/app/navigation.ts'
 import { useRecordDetailHistory } from '../../../src/features/history/useRecordDetailHistory.ts'
@@ -120,8 +120,8 @@ function Review({ scenario, tab, reset }: { scenario: ReviewScenario; tab: AppTa
     const base = reviewHome(data)
     if (!records.length) return base
     const extra=records.map(reviewRecordSession),details=new Map([...base.recent,...extra.map(s=>[s.id,s] as const)])
-    const rows=[...new Map([...base.recentRows,...extra.map(s=>({...s,routineName:s.initialPlan.routineName,status:'FINISHED' as const,closedAt:s.closedAt!}))].map(r=>[r.id,r])).values()]
-      .filter(r=>!r.deletedAt&&(!details.has(r.id)||hasActualPerformance(details.get(r.id)!)))
+    const rows=[...new Map([...base.recentRows,...extra.map(s=>previewClosedSummary(s))].map(r=>[r.id,r])).values()]
+      .filter(r=>Number(r.achievement.performedExercises))
       .toSorted((a,b)=>(b.endedAt??b.closedAt).localeCompare(a.endedAt??a.closedAt)||b.id.localeCompare(a.id)).slice(0,3)
     return { ...base, recentRows: rows, recent: new Map(rows.flatMap(r=>details.has(r.id)?[[r.id,details.get(r.id)!] as const]:[])) }
   }, [data, records])

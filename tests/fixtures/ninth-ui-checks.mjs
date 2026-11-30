@@ -18,12 +18,14 @@ export async function verifyNinthUi({go,title,click,set,evaluate,send,wait,width
   assert.equal(await evaluate('document.querySelector(".record-search input").value'),'')
   assert.equal(await evaluate('document.querySelector(".record-search").dataset.searchState'),'EDITING')
   assert.equal(await evaluate('document.activeElement===document.querySelector(".record-search input")'),true)
-  assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group],.record-search ul").length'),2)
+  const history = screen === '전체 운동 이력'
+  assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group],.record-search ul").length'),history?0:2)
   await pointer('.search-disclosure')
   assert.equal(await evaluate('document.querySelector(".record-search").dataset.searchState'),'IDLE')
   assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group],.record-search ul").length'),0)
   assert.equal(await evaluate('document.activeElement===document.querySelector(".record-search input")'),false)
   await pointer('.record-search input');await set('.record-search input','벤치');await settle()
+  await wait(()=>evaluate('!!document.querySelector(".record-search li strong")'), 'search suggestions for '+screen)
   const name=await evaluate('document.querySelector(".record-search li strong").textContent')
   if(screen!=='운동 종목 보기'){
    await pointer('.record-search li > button:first-child')
@@ -38,10 +40,11 @@ export async function verifyNinthUi({go,title,click,set,evaluate,send,wait,width
  await go('/routine-preview?tab=history');await tab('기록');await title('이번 주 요약')
  await wait(()=>evaluate('document.querySelectorAll(".recent-records .session-record-card").length>1'),'recent cards')
  const rows=await evaluate('[...document.querySelectorAll(".session-record-card")].map(e=>({id:e.dataset.sessionId,name:e.querySelector("h4").textContent,time:e.querySelector(".record-durations").textContent,text:e.textContent}))')
- assert(rows.every(r=>/^총 (?:\d+시간(?: \d+분)?|\d+분|미확인)$/.test(r.time)))
+ assert(rows.every(r=>/^총 (?:(?:\d+:)?\d+:\d{2}|—)$/.test(r.time)))
  const cardioOnly=rows.find(r=>r.name==='아침 유산소');assert(cardioOnly);assert.doesNotMatch(cardioOnly.text,/웨이트|총중량|세트/)
  for(const w of [320,375,390,430])await capture('ninth-recent','react',w)
  await click('전체 보기 ›');await title('전체 운동 이력')
+ await wait(()=>evaluate('!!document.querySelector("button.session-record-card[data-session-id]")'),'history cards')
  const cards=await evaluate('[...document.querySelectorAll(".session-record-card")].map(e=>({id:e.dataset.sessionId,name:e.querySelector("h4").textContent,total:!!e.querySelector(".record-total"),types:!!e.querySelector(".record-type-times")}))')
  for(const row of rows){const card=cards.find(c=>c.id===row.id);assert(card);assert.equal(card.name,row.name);assert(!card.total&&!card.types)}
  for(const w of [320,375,390,430])await capture('ninth-full-history','react',w)
@@ -55,5 +58,5 @@ export async function verifyNinthUi({go,title,click,set,evaluate,send,wait,width
   assert.equal(columns.sections,3);assert.equal(columns.values,6);assert(columns.widths.every(n=>n>0));assert(columns.badge)
   await capture('ninth-detail-partial','react',w)
  }
- report.interactions.push('ninth: real pointer X nonempty/empty/selected and input blur; shared tag visibility on all four searches; recent Korean minute labels and conditional cardio-only facts; same IDs/names across history; two time rows; three-column six-fact detail and only actual partial reasons; four widths')
+ report.interactions.push('ninth: real pointer X nonempty/empty/selected and input blur; shared tag visibility on all four searches; recent official duration labels and conditional cardio-only facts; same IDs/names across history; two time rows; three-column six-fact detail and only actual partial reasons; four widths')
 }

@@ -71,7 +71,6 @@ function fixture() {
   const active = { ...schedule, activeId: routine.id, appliedVersion: schedule.version, presets: [{ id: routine.id, assignments: schedule.assignments }] }, statistics = { async overview(_scope, period) { calls.push(period); return overview } }
   const summaries = [{ id: routine.id, name: routine.name, version: routine.version }]
   api.routines = async () => ({ ...scope, routines: summaries })
-  api.closed = async () => ({ ...scope, sessions: [{ id: OTHER, deletedAt: null }], next: null })
   const cache = new Map(), signal = new AbortController().signal
   const start = () => loadHome(scope, api, summaries, active, statistics, cache, new Date('2026-11-01T15:30:00Z'), 'America/Los_Angeles', signal)
   return { calls, api, statistics, summaries, cache, signal, start, read: async () => {
@@ -198,11 +197,11 @@ test('empty plan sections remain visible', () => {
 test('recent row renders exercise achievement, omits absent sections and uses neutral unknown state', () => {
   const s=session({status:'FINISHED',achievement:{plannedExercises:'1',completedExercises:'1',unverifiableExercises:'0',performedExercises:'1',
     weight:{planned:1,completed:1,unknown:0},cardio:{planned:0,completed:0,unknown:0},displayStatus:'FULL'}})
-  const row={...s,routineName:s.initialPlan.routineName}
-  const complete=renderToStaticMarkup(React.createElement(RecentWorkout,{row,detail:s,onOpen(){}}))
+  const row={...s,routineName:s.initialPlan.routineName,displayTimeZone:s.startedTimeZone}
+  const complete=renderToStaticMarkup(React.createElement(RecentWorkout,{row,onOpen(){}}))
   assert.match(complete,/웨이트 1\/1종목 완료/);assert.match(complete,/data-state="complete"/);assert.doesNotMatch(complete,/0\/0|kg|유산소 0/)
-  s.achievement={...s.achievement,displayStatus:'BELOW'};assert.match(renderToStaticMarkup(React.createElement(RecentWorkout,{row,detail:s,onOpen(){}})),/data-state="missed"/)
-  assert.match(renderToStaticMarkup(React.createElement(RecentWorkout,{row:{...row,achievement:null},onOpen(){}})),/data-state="unknown"/)
+  assert.match(renderToStaticMarkup(React.createElement(RecentWorkout,{row:{...row,achievement:{...row.achievement,displayStatus:'BELOW'}},onOpen(){}})),/data-state="missed"/)
+  assert.match(renderToStaticMarkup(React.createElement(RecentWorkout,{row:{...row,achievement:{...row.achievement,displayStatus:'UNVERIFIABLE'}},onOpen(){}})),/data-state="unknown"/)
 })
 test('ON/OFF header reuses official moon mask with no visible sample badge and no week text when off', () => {
   const on=renderToStaticMarkup(React.createElement(ReviewHeader,{analysisOn:true})),off=renderToStaticMarkup(React.createElement(ReviewHeader,{analysisOn:false}))

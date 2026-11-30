@@ -14,12 +14,12 @@ type Sample = Omit<CatalogBrowseExercise, 'id' | 'muscles' | 'recordMethod' | 'e
 
 const samples: Sample[] = [
   {
-    name: '바벨 벤치프레스', aliases: ['bench', 'barbell bench press', '바벨 벤치'],
-    pplSplit: 'PUSH', frontBackSplit: 'FRONT', reviewedRegionCode: 'CHEST', primary: [['CHEST', '대흉근']],
+    id: coreExercises[0].id, name: '바벨 벤치프레스', aliases: ['bench', 'barbell bench press', '바벨 벤치'],
+    pplSplit: 'PUSH', frontBackSplit: 'FRONT', reviewedRegionCode: 'CHEST', primary: [['CHEST', '대흉근 중부']],
     secondary: [['SHOULDERS', '전면삼각근'], ['ARMS', '삼두근']],
     steps: ['벤치에 누워 바벨을 안정적으로 잡습니다.', '바벨을 천천히 가슴 쪽으로 내립니다.', '호흡을 내쉬며 바벨을 위로 밀어 올립니다.'],
   },
-  { name: '인클라인 덤벨 프레스', aliases: ['incline dumbbell press'], reviewedRegionCode: 'CHEST', primary: [['CHEST', '상부 대흉근']] },
+  { name: '인클라인 덤벨 프레스', aliases: ['incline dumbbell press'], reviewedRegionCode: 'CHEST', primary: [['CHEST', '대흉근 상부']] },
   { name: '덤벨 숄더 프레스', aliases: ['shoulder press', '덤벨 프레스'], reviewedRegionCode: 'SHOULDERS', primary: [['SHOULDERS', '전면삼각근']] },
   {
     name: '랫 풀다운', aliases: ['lat pulldown', '랫풀다운'], pplSplit: 'PULL', frontBackSplit: 'BACK',
@@ -70,7 +70,7 @@ export const catalogSamples: CatalogBrowseExercise[] = samples.map(({
   id: standardId, exerciseType = 'WEIGHT', primary = [], secondary = [], steps,
   muscles: registeredMuscles, equipmentDescription = null, ...exercise
 }, index) => {
-  const core=index<3?coreExercises[index]:undefined
+  const core=coreExercises.find(item=>item.id===standardId||item.name===exercise.name)
   const id = standardId ?? core?.id ?? `catalog-example-${index + 1}`
   const muscles = (entries: SampleMuscle[], role: CatalogMuscle['role']): CatalogMuscle[] =>
     entries.map(([groupCode, name], order) => ({ id: `${id}-${role}-${order}`, groupCode, name, role }))

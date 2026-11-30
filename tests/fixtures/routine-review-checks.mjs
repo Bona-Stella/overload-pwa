@@ -13,7 +13,7 @@ export async function runRoutineReview({send,evaluate,click,api,screenshot,wait,
  console.log('Routine check: baseline');
  const before=await get('/api/v1/routines'),originals=[]
  for(const r of before.routines)originals.push(await get('/api/v1/routines/'+r.id))
- const history=await get('/api/v1/workout-sessions/closed?limit=20'),sessions=[]
+ const history=await get('/api/v1/workout-sessions/closed?view=ALL&limit=20'),sessions=[]
  for(const r of history.sessions)sessions.push(await get('/api/v1/workout-sessions/'+r.id))
  const schedule=await get('/api/v1/weekly-schedule?timeZone=Asia%2FSeoul'),catalog=await get('/api/v1/standard-exercises/search-data'),cardio=await get('/api/v1/cardio-activities')
  assert.equal(cardio.activities.length,8);assert(catalog.exercises.every(e=>Array.isArray(e.muscles)))

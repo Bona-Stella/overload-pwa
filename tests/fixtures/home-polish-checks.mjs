@@ -21,9 +21,9 @@ export async function runHomePolish(d){
   const schedulePath='/api/v1/weekly-schedule?timeZone=Asia%2FSeoul',schedule=await get(schedulePath),active=await get('/api/v1/workout-sessions/active')
   let cursor=null
   for(let page=0;page<3;page++){
-    const list=await get('/api/v1/workout-sessions/closed?'+new URLSearchParams({limit:'20',...(cursor||{})}))
+    const list=await get('/api/v1/workout-sessions/closed?'+new URLSearchParams({view:'ALL',limit:'20',...(cursor ? {cursor} : {})}))
     for(const row of list.sessions)baseline.push({id:row.id,hash:hash(await get('/api/v1/workout-sessions/'+row.id))})
-    cursor=list.next;if(!cursor)break
+    cursor=list.nextCursor;if(!cursor)break
   }
   assert.equal(cursor,null)
   const mixed=details.find(r=>r.weightPlacements.some(w=>!w.deletedAt)&&r.cardioPlacements.some(c=>!c.deletedAt))

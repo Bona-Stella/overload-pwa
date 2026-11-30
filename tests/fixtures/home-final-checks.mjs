@@ -29,9 +29,9 @@ export async function runHomeFinal(d){
   const schedulePath='/api/v1/weekly-schedule?timeZone=Asia%2FSeoul',schedule=await checked('GET',schedulePath)
   const original=[];let cursor=null
   for(let page=0;page<3;page++){
-    const closed=await checked('GET','/api/v1/workout-sessions/closed?'+new URLSearchParams({limit:'20',...(cursor||{})}))
+    const closed=await checked('GET','/api/v1/workout-sessions/closed?'+new URLSearchParams({view:'ALL',limit:'20',...(cursor ? {cursor} : {})}))
     for(const row of closed.sessions)original.push({id:row.id,hash:hash(await checked('GET','/api/v1/workout-sessions/'+row.id))})
-    cursor=closed.next;if(!cursor)break
+    cursor=closed.nextCursor;if(!cursor)break
   }
   assert.equal(cursor,null,'Baseline must fit the bounded preservation audit')
   const pointer=resolve(directory,'running-record.json')

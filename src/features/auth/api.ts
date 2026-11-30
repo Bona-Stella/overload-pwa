@@ -18,10 +18,24 @@ const uuid = (value: unknown): value is string => typeof value === 'string' && /
 function closedWorkoutPage(path: string, method: string, body: unknown) {
   if (method !== 'GET' || body !== undefined || !path.startsWith('/api/v1/workout-sessions/closed?')) return false
   const url = new URL(path, 'https://local.invalid'), keys = [...url.searchParams.keys()]
-  if (url.hash || new Set(keys).size !== keys.length || keys.some(k => !['limit', 'beforeClosedAt', 'beforeId'].includes(k))) return false
-  const limit = url.searchParams.get('limit'), at = url.searchParams.get('beforeClosedAt'), id = url.searchParams.get('beforeId')
-  return (limit === null || /^(?:[1-9]|[1-4][0-9]|50)$/.test(limit)) && (at === null && id === null
-    || typeof at === 'string' && /^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z$/.test(at) && Number.isFinite(Date.parse(at)) && uuid(id))
+  if (url.hash || new Set(keys).size !== keys.length) return false
+  const params = url.searchParams
+  const view = params.get('view'), limit = params.get('limit'), cursor = params.get('cursor')
+  const allowed = ['view', 'limit', 'cursor']
+  if (limit !== null && !/^(?:[1-9]|[1-4][0-9]|50)$/.test(limit)
+    || cursor !== null && !/^[A-Za-z0-9_-]{1,240}$/.test(cursor)) return false
+  if (view === 'MONTH') {
+    if (!/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/.test(params.get('month') ?? '')) return false
+    allowed.push('month')
+  } else if (view === 'RECENT_7_DAYS') {
+    allowed.push('timeZone')
+  } else if (view === 'SEARCH') {
+    const by = params.get('searchBy'), match = params.get('match')
+    if ((by !== 'ROUTINE' && by !== 'EXERCISE') || !params.has('q')
+      || (match !== null && match !== 'EXACT' && match !== 'CONTAINS')) return false
+    allowed.push('searchBy', 'q', 'match')
+  } else if (view !== 'ALL' && view !== 'RECENT_PERFORMED') return false
+  return keys.every(key => allowed.includes(key))
 }
 
 function trainingScheduleRequest(path: string, method: string, body: unknown) {

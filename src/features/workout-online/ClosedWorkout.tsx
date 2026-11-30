@@ -3,7 +3,7 @@ import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import {SavedWeightReview} from './SavedWeightReview.tsx'
 import type {ReactNode} from 'react'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigationGuard } from '../../app/navigation.ts'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { useDelayedPending } from '../../components/useDelayedPending.ts'
@@ -26,8 +26,7 @@ import { WorkoutStore } from './storage.ts'
 import { closedPendingApprovals } from './closed-model.ts'
 import { ClosedWorkoutController } from './closed-controller.ts'
 import type { ClosedDisplay, ClosedState } from './closed-controller.ts'
-import type { Manufacturer, ClosedPage, Scope, Session } from './types.ts'
-import { onlineIssue } from './controller.ts'
+import type { Manufacturer, Scope, Session } from './types.ts'
 import { WorkoutSummary } from '../workout-flow/WorkoutSummary.tsx'
 import { WeightWheelField } from '../workout-flow/WeightWheelFields.tsx'
 import { summaryData } from './summary-data.ts'
@@ -38,40 +37,11 @@ import { batchCorrection, newCorrection } from './record-correction.ts'
 import type { CorrectionDraft } from './record-correction.ts'
 import type { StandardExercise } from './types.ts'
 
-const time = (value: string | null) => value ? new Date(value).toLocaleString('ko-KR') : '없음'
 const recordName = (server: Session, id: string, definitions: StandardExercise[]) =>
   server.initialPlan.weightExercises.find(e=>e.sessionExerciseId===id)?.exerciseName
   ?? server.initialPlan.cardioActivities.find(e=>e.sessionActivityId===id)?.plan.name
   ?? server.snapshot.state.appliedPlan.cardioActivities.find(e=>e.sessionActivityId===id)?.plan.name
   ?? definitions.find(e=>e.id===server.snapshot.state.sessionExercises.find(e=>e.id===id)?.standardExerciseId)?.name ?? '추가된 운동'
-export function WorkoutHistory({ api, scope, onOpen, refreshKey, onInvalid }: { api: WorkoutApi; scope: Scope; onOpen: (id: string) => void; refreshKey: string; onInvalid?: (error: unknown) => void }) {
-  const [page, setPage] = useState<ClosedPage | null>(null), [busy, setBusy] = useState(true), [issue, setIssue] = useState<string | null>(null)
-  const flight = useRef<AbortController | null>(null)
-  const { userId, dataGeneration } = scope
-  const failure = useCallback((error: unknown) => {
-    setPage(null); setIssue(onlineIssue(error))
-    if (['DATA_GENERATION_MISMATCH','OWNER_MISMATCH','SESSION_CHANGED'].includes((error as { code?: string }).code ?? '')) onInvalid?.(error)
-  }, [onInvalid])
-  const load = useCallback(async (cursor: ClosedPage['next'] = null) => {
-    flight.current?.abort(); const abort = new AbortController(); flight.current = abort
-    await Promise.resolve(); if (abort.signal.aborted) return
-    setBusy(true); setIssue(null)
-    try { const next = await api.closed({ userId, dataGeneration }, cursor, abort.signal); if (!abort.signal.aborted) setPage(previous => cursor && previous ? { ...next, sessions: [...previous.sessions, ...next.sessions.filter(s => !previous.sessions.some(p => p.id === s.id))] } : next) }
-    catch (error) { if (!abort.signal.aborted) failure(error) } finally { if (!abort.signal.aborted) setBusy(false) }
-  }, [api, userId, dataGeneration, failure])
-  useEffect(() => {
-    const abort = new AbortController(); flight.current?.abort(); flight.current = abort
-    void api.closed({ userId, dataGeneration }, null, abort.signal).then(next => { if (!abort.signal.aborted) { setPage(next); setIssue(null) } })
-      .catch(error => { if (!abort.signal.aborted) failure(error) }).finally(() => { if (!abort.signal.aborted) setBusy(false) })
-    return () => abort.abort()
-  }, [api, userId, dataGeneration, refreshKey, failure])
-  return <section className="card stack" aria-label="종료 운동 이력"><div className="section-heading"><h2 id="workout-history-title">종료 운동 이력</h2><RefreshButton loading={busy} onRefresh={() => void load()} /></div>
-    {issue && <p className="notice" role="alert">{issue}</p>}{busy && <p role="status">이력을 확인 중입니다.</p>}
-    {page?.sessions.length === 0 && <p>종료한 운동이 없습니다.</p>}
-    {page?.sessions.map(s => <button className="outline full" key={s.id} disabled={busy} onClick={() => onOpen(s.id)}>{s.routineName} · {s.workoutDate} · {s.deletedAt ? '삭제된 운동' : s.status === 'FINISHED' ? '명시 종료 ' + time(s.endedAt) : '서버 자동 종료 ' + time(s.closedAt)}</button>)}
-    {page?.next && <Button disabled={busy} onClick={() => void load(page.next)}>이전 운동 더 보기</Button>}
-  </section>
-}
 type ClosedPersistence = { store: ConstructorParameters<typeof ClosedWorkoutController>[1]; acquire: ConstructorParameters<typeof ClosedWorkoutController>[6] }
 
 export function ClosedWorkout({ api, scope, recordId, session, cache, authorized, onServer, onRoutineApproved, onInvalid, manufacturers = [], definitions = [], onBack, backLabel, accountReady, summary = false, onSettled, persistence }: { summary?: boolean; onSettled?: (loaded: boolean) => void; api: WorkoutApi; scope: Scope; recordId: string; session: Session | null; cache: Map<string, ClosedDisplay>; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string; accountReady: boolean; authorized: () => boolean; onServer: (server: Session, changed: boolean) => void; onRoutineApproved: (scope: Scope, routineId: string, version: string) => void; onInvalid?: (error: unknown) => void; persistence?: ClosedPersistence }) {

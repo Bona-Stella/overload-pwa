@@ -127,14 +127,14 @@ async function run(){try{
       check(context&&await closed.resolve(exerciseId,version,{...context,nextWeight:'72.500000'}),'closed REAPPROVE')
       check(JSON.stringify(closed.getSnapshot().server.snapshot.recordedContexts)===contexts&&JSON.stringify(closed.getSnapshot().server.completionAssessment)===first,'closed approval never rewrites recording')
       passed('실제 FINISH PENDING 허용·종료 후 KEEP_CURRENT/REAPPROVE·해결 응답 유실 확인·과거 문맥/최초 평가 불변')
-      const page=await api.closed(proof.scope,null,signal);check(page.sessions.some(s=>s.id===proof.key.sessionId&&s.deletedAt)&&page.sessions.some(s=>s.status==='AUTO_CLOSED'),'actual closed listing metadata')
+      const page=await api.closed(proof.scope,{view:'ALL'},signal);check(!page.sessions.some(s=>s.id===proof.key.sessionId)&&page.sessions.some(s=>s.status==='AUTO_CLOSED'),'actual closed listing metadata')
       passed('최소 목록 API: 본인 종료/자동 종료/삭제 메타 조회·다른 기기에서도 이력 진입 가능')
       await fault({closedDelay:700});const srv=closed.getSnapshot().server,record=srv.snapshot.state.performedSets[0]
       const sending=closed.edit({dataGeneration:proof.scope.dataGeneration,expectedVersion:srv.version,setCorrections:[{id:record.id,weightKg:record.weightKg,reps:9}],cardioCorrections:[],deletedPerformedSetIds:[],deletedCardioResultIds:[]})
       await wait(async()=>(await store.closedWrite(proof.scope,next.id))?.status==='PENDING','late response pending');await auth.logout();await sending
       check((await store.closedWrite(proof.scope,next.id)).status==='PENDING','logout preserves pending original');closed.stop();mount();await wait(()=>auth.getSnapshot().status==='anonymous','logout');check(!document.querySelector('.closed-workout'),'logout hides closed data')
       const other=new AuthController(new AuthApi());await other.start();await other.requestOtp('finish-other-'+crypto.randomUUID()+'@example.test');await other.verifyOtp((await json('/__fixture/otp')).code);const otherApi=new WorkoutApi(other),otherData=await otherApi.bootstrap(other.getSnapshot().userId,signal)
-      check((await store.localCopies(otherData.scope,next.id)).length===0&&(await otherApi.closed(otherData.scope,null,signal)).sessions.length===0,'different owner no local/server records');await auth.restore();await wait(()=>document.body.textContent.includes('아직 루틴이 없습니다'),'account B UI');check(!document.querySelector('.closed-workout'),'other account no closed data')
+      check((await store.localCopies(otherData.scope,next.id)).length===0&&(await otherApi.closed(otherData.scope,{view:'ALL'},signal)).sessions.length===0,'different owner no local/server records');await auth.restore();await wait(()=>document.body.textContent.includes('아직 루틴이 없습니다'),'account B UI');check(!document.querySelector('.closed-workout'),'other account no closed data')
       passed('종료 후 요청 전송 중 실제 로그아웃·계정 B 전환: 늦은 응답 차단·미확인 요청/원본 보존·계정 격리')
       root.unmount();root=null;await store.close();out.textContent='PASS '+proof.passed.length+'\n'+proof.passed.join('\n')+'\nFINISH_BROWSER_SUITE_PASS'
     }

@@ -2,7 +2,6 @@ import { usePageRead } from '../../app/usePageRead.ts'
 import { useDetailReturn } from '../history/useRecordDetailHistory.ts'
 import ui from '../../components/ui.module.css'
 import {SearchExerciseDetails} from '../../components/SearchExerciseDetails.tsx'
-import { clearClosedRecords } from './closed-record-read.ts'
 import { CombinationMemoProvider } from './CombinationMemo.tsx'
 import type { LiveSchedule } from '../statistics/weekly-schedule.ts'
 import { PresetAssignmentEditor } from '../statistics/WeeklySchedulePanel.tsx'
@@ -577,7 +576,6 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       void controller.showDetail(detailId)
     }
   }, [detailId, accountReady, state.status, state.busy, state.detail?.id, controller])
-  useEffect(() => () => clearClosedRecords(api), [api, state.scope?.userId, state.scope?.dataGeneration, auth.userId, accountReady])
   const otherEditor = session?.status === 'ACTIVE' && !session.deletedAt && !!state.deviceId && session.editorDeviceId !== state.deviceId
   const requestedHandoff = !!handoffEntry && handoffEntry.scope === state.scope && handoffEntry.id === workoutRoute
   const inHandoff = visible && otherEditor && requestedHandoff && workoutRoute === session.id

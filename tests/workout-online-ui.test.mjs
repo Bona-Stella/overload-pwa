@@ -46,7 +46,7 @@ test('deleted closed-session UI blocks corrections, recovery and deletion contro
   assert.match(html,/삭제된 운동/);assert.doesNotMatch(html,/평가 변경 이력|기록 변경 이력|수정됨/);assert.doesNotMatch(html,/선택한 완료 수행 복구 확인|운동 전체 논리 삭제|세트 정정·삭제/)
 })
 test('closed history shows preserved before/after values without exposing request protocol fields',()=>{
-  const server=session({status:'AUTO_CLOSED',closedAt:'2026-11-01T01:00:00.000Z'}),event={id:OTHER,recordKind:'SET',changeKind:'CORRECTED',recordedAt:server.closedAt,before:{ordinal:1,weightKg:'60',reps:8},after:{ordinal:1,weightKg:'62.5',reps:9},changeContext:{sessionVersion:'2'}}
+  const server=session({status:'AUTO_CLOSED',closedAt:'2026-11-01T01:00:00.000Z',version:'2',recordCorrected:true}),event={id:OTHER,recordKind:'SET',changeKind:'CORRECTED',recordedAt:server.closedAt,before:{ordinal:1,weightKg:'60',reps:8},after:{ordinal:1,weightKg:'62.5',reps:9},changeContext:{sessionVersion:'2'}}
   const html=render(ClosedWorkoutView,{state:{server,assessment:null,changes:{events:[event]},copies:[],pending:null,busy:false,writable:true,issue:null,notice:''},controller:{}})
   assert.match(html,/기록 변경 이력/);assert.match(html,/수정됨/);assert.match(html,/<details><summary><time/);assert.match(html,/60kg.*62.5kg/);assert.match(html,/8회.*9회/);assert.doesNotMatch(html,/sessionVersion|epoch|revision|hash/)
 })
@@ -128,7 +128,7 @@ test('routine weekly tiles distinguish unregistered, explicit rest and an unavai
   assert.match(unavailable,/월요일 · 루틴 확인 필요/)
 })
 
-test('routine detail displays exact stored plans and schedule membership without form controls',()=>{
+test('routine detail formats stored goals and schedule membership without form controls',()=>{
   const selected = { ...routine, tag: 'PUSH', createdAt: '2026-11-14T16:00:00Z', cardioPlacements: [
     { id: 'bike', deletedAt: null, plan: { kind: 'BIKE', name: '실내 사이클', targetSeconds: 601, targetDistanceKm: null, activityId: 'legacy-bike',
       intensity: { mode: 'PACE', value: '3.125' }, resistance: '7.5', inclinePercent: null } },
@@ -146,6 +146,7 @@ test('routine detail displays exact stored plans and schedule membership without
     { id: '1', name: '배정되지 않은 프리셋', assignments: [] },
     { id: '2', name: '연결된 일정', assignments: [{dayOfWeek: 7, routineId: routine.id}, {dayOfWeek: 1, routineId: routine.id}] },
   ]
+  const original = structuredClone(selected)
   const html=render(RoutineDetail,{routine:selected,exercises:bootstrap.exercises,activities,manufacturers:bootstrap.manufacturers,presets,timeZone:'Asia/Seoul',managementBlocked:false,onBack(){},onEdit(){},onDelete(){}})
   assert.match(html,/승인 중량.*999\.999999.*kg/)
   assert.match(html,/<h2[^>]*>실제 계정 루틴 Ω<\/h2>.*생성 · <time[^>]*>2026\.11\.15/)
@@ -153,8 +154,9 @@ test('routine detail displays exact stored plans and schedule membership without
   assert.match(html,/실내 사이클<\/span><\/h3><div[^>]*><span title="사이클">사이클<\/span>/)
   assert.match(html,/aria-label="유산소 3".*유산소 분류 미확인/)
   assert.doesNotMatch(html,/걷기 · 실내 걷기|사이클 · 실내 자전거/)
-  assert.match(html,/목표 시간.*10:01.*목표 페이스.*3:08.*분\/km.*저항.*7\.5/)
-  assert.match(html,/경사도<\/dt><dd>0 <small>%/)
+  assert.match(html,/목표 시간.*10:01.*목표 페이스.*3:08.*분\/km.*목표 저항<\/dt><dd>8<\/dd>/)
+  assert.match(html,/목표 경사도<\/dt><dd>0\.0<small>%/)
+  assert.deepEqual(selected, original)
   assert.match(html,/총 1개 일정.*>02<.*연결된 일정.*>월<.*>일</)
   assert.doesNotMatch(html,/<(?:form|fieldset|input|select|textarea)|배정되지 않은 프리셋|루틴 저장|제거한 배치|종목 추가|증량 가능|감량 가능|메모 없음/)
 })
@@ -258,13 +260,23 @@ const endView=pair=>{
   return render(ClosedWorkoutView,{state:closedState({server:pair.server}),controller:{},summary:true,onBack(){},reviewContent})
 }
 test('summary restores WEIGHT and CARDIO below the weight review, removes only the redundant heading and keeps actual values',()=>{
-  const pair=reviewedSession(),before=structuredClone(pair.server),html=endView(pair)
+  const pair=reviewedSession(), server=pair.server
+  const plan = {kind:'BIKE',name:'실내 사이클',targetSeconds:600,targetDistanceKm:'2.5',intensity:null,inclinePercent:null,resistance:null}
+  server.initialPlan.cardioActivities = [{sessionActivityId:OTHER,sourcePlacementId:OTHER,plan}]
+  server.snapshot.state.appliedPlan.cardioActivities = [{sessionActivityId:OTHER,plan}]
+  server.snapshot.state.sessionExercises.push({id:OTHER,kind:'CARDIO',standardExerciseId:null})
+  server.snapshot.state.cardioResults = [{id:crypto.randomUUID(),sessionActivityId:OTHER,status:'COMPLETED',
+    startedAt:'2026-10-31T12:20:00Z',occurredAt:server.endedAt,result:{timerMs:600000,activeMs:600000,corrected:false,distanceKm:'2.5',averageBpm:null}}]
+  server.achievement = { plannedExercises:'2', completedExercises:'2', performedExercises:'2', unverifiableExercises:'0',
+    displayStatus:'FULL', weight:{planned:1,completed:1,unknown:0},cardio:{planned:1,completed:1,unknown:0} }
+  const before=structuredClone(server),html=endView(pair)
   assert.match(html,/<h1[^>]*>운동 기록 요약<\/h1>/);assert.match(html,/10\.31 · 토 · 21:00–21:30/);assert.match(html,/전체 완료/)
   assert.match(html,/aria-label="홈으로"/);assert.match(html,/<h2>기록 보존 안내<\/h2>/)
   assert.match(html,/3\/3세트/);assert.match(html,/>45kg<\/span>.*>→</);assert.match(html,/기준 40kg · 6–10회 × 3세트/)
   assert.match(html,/45kg × 12회/);assert.match(html,/1,665kg/)
   assert.doesNotMatch(html,/운동 수행<|이번 수행|유지 검토|기록 정정·복구 및 서버 평가 상세/);assert.match(html,/운동 기록 메뉴/)
-  assert(html.includes('중량 변경 검토 사항') && html.indexOf('중량 변경 검토 사항')<html.indexOf('WEIGHT'))
+  assert.match(html,/중량 변경 검토 사항.*<h3>WEIGHT<\/h3>.*<h3>CARDIO<\/h3>.*실내 사이클/)
+  assert.match(html,/2\.5.*km/)
   assert.deepEqual(pair.server,before)
 })
 test('repetition contribution colors follow server review and missing planned sets create no fabricated repetitions',()=>{

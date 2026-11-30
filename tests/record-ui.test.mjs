@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { session, scope, OTHER, routine } from './fixtures/workout-online-data.mjs'
 import { dayStatus } from '../src/features/home/model.ts'
 import { weeklyPlanDisplay, actualAnalysis } from '../src/features/statistics/muscle-analysis.ts'
-import { recordRows, recordWeek } from '../src/features/history/record-feed.ts'
+import { mergeRecordPages, recordWeek } from '../src/features/history/record-feed.ts'
 import { suggestedApproval, approvalStep, adjustApproval, changedOriginalCombination } from '../src/features/workout-online/approval-weight.ts'
 import { updatedWeights } from '../src/features/workout-online/routine-weights.ts'
 
@@ -71,12 +71,12 @@ test('week captions show actual Monday-Sunday ranges across month and year bound
   assert.equal(recordWeek('2027-01-01').range,'12/28~1/3')
   assert.equal(recordWeek('2026-11-15').title,'11월 2주차')
 })
-test('month feed filters only selected workout dates, global routine query ignores month, duplicates remain separate',()=>{
-  const rows=[{id:'a',routineName:'푸시',workoutDate:'2026-11-01',endedAt:'2026-11-02T01:00:00Z',closedAt:'2026-11-02T01:00:00Z',deletedAt:null},
-    {id:'b',routineName:'푸시',workoutDate:'2026-11-01',endedAt:'2026-11-01T23:00:00Z',closedAt:'2026-11-01T23:00:00Z',deletedAt:null},
-    {id:'c',routineName:'푸시',workoutDate:'2026-10-31',endedAt:'2026-11-01T01:00:00Z',closedAt:'2026-11-01T01:00:00Z',deletedAt:null}]
-  assert.deepEqual(recordRows(rows,'2026-11-01','2026-12-01').map(r=>r.id),['a','b'])
-  assert.deepEqual(recordRows(rows,'2026-11-01','2026-12-01','푸시').map(r=>r.id),['a','b','c'])
+test('additional pages keep server order, deduplicate by session ID and update the existing summary',()=>{
+  const first = { sessions:[{ id:'a',version:'1' },{ id:'b',version:'1' }], nextCursor:'second' }
+  const second = { sessions:[{ id:'b',version:'2' },{ id:'c',version:'1' },{ id:'c',version:'1' }], nextCursor:null }
+  assert.deepEqual(mergeRecordPages(first, second).sessions, [{ id:'a',version:'1' },{ id:'b',version:'2' },{ id:'c',version:'1' }])
+  assert.deepEqual(mergeRecordPages(undefined, second).sessions.map(r=>r.id), ['b','c'])
+  assert.equal(mergeRecordPages(first, second).nextCursor,null)
 })
 test('approval recommendation and manual step differ by load type and remain exact decimals',()=>{
   assert.equal(suggestedApproval('95','increase','PLATE'),'100');assert.equal(suggestedApproval('999.999999','increase','PLATE'),null);assert.equal(suggestedApproval('1','decrease','STACK'),'0')

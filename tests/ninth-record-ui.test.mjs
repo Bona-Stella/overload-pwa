@@ -19,6 +19,7 @@ registerHooks({load(url,context,next){
  if(url.endsWith('.tsx'))return {format:'module',shortCircuit:true,source:ts.transpileModule(readFileSync(fileURLToPath(url),'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2023}}).outputText}
  return next(url,context)
 }})
+const {previewClosedSummary}=await import('./fixtures/review/closed-records.ts')
 const {SessionRecordCard}=await import('../src/features/history/RecordFeed.tsx')
 const {WorkoutSummary}=await import('../src/features/workout-flow/WorkoutSummary.tsx')
 const {WeightReview}=await import('../src/features/workout-flow/WeightReview.tsx')
@@ -49,7 +50,7 @@ test('shared record cards show compact actual/planned counts without changing re
  assert.deepEqual([f.totalMs,f.weightMs,f.cardioMs,f.inactiveMs],[4200000,2400000,1200000,600000])
  assert.deepEqual([f.completedSets,f.plannedSets,f.volumeKg,f.distanceKm],[3,3,'750','2.5'])
  assert.equal(f.status.kind,'complete');assert.deepEqual(achievementReasons(s),{})
- const row={...s,routineName:s.initialPlan.routineName},props={row,session:s,onOpen:()=>{}}
+ const row=previewClosedSummary(s),props={row,onOpen:()=>{}}
  const recent=render(SessionRecordCard,props)
  assert.match(recent,/10.31 · 토 · 21:00/);assert.match(recent,/총 1:10:00/)
  assert.match(recent,/웨이트 1\/1종목 · 유산소 1\/1종목/);assert.match(recent,/전체 완료/)
@@ -80,7 +81,7 @@ test('server reasons keep missing distance and unverifiable evidence visible tog
 })
 test('recent cards render the confirmed server verdict independently of inputs and detail availability',()=>{
  const s=mixedRecord();s.achievement.weight={planned:0,completed:0,unknown:0}
- const renderCard=()=>render(SessionRecordCard,{row:{...s,routineName:'러닝'},onOpen:()=>{}})
+ const renderCard=()=>render(SessionRecordCard,{row:{...previewClosedSummary(s),routineName:'러닝'},onOpen:()=>{}})
  assert.match(renderCard(),/유산소 1\/1종목/)
  assert.match(renderCard(),/전체 완료/)
  s.achievement.displayStatus='UNVERIFIABLE';s.achievement.cardio={planned:1,completed:0,unknown:1}
@@ -93,7 +94,7 @@ test('recent duration labels preserve whole seconds and unknown measurements',()
  for(const [milliseconds,label] of [[2520000,'42:00'],[3600000,'1:00:00'],[4200000,'1:10:00'],[8100000,'2:15:00'],[3599999,'59:59'],[59999,'0:59'],[null,'—']]){
   const s=mixedRecord()
   s.timing=milliseconds===null?missingTiming:{...s.timing,officialWorkoutMs:String(milliseconds),knownWorkoutMs:String(milliseconds)}
-  const before=structuredClone(s),html=render(SessionRecordCard,{row:{...s,routineName:s.initialPlan.routineName},session:s,recent:true,onOpen:()=>{}})
+  const before=structuredClone(s),html=render(SessionRecordCard,{row:previewClosedSummary(s),onOpen:()=>{}})
   assert.ok(html.includes('총 '+label),label)
   assert.deepEqual(s,before)
  }

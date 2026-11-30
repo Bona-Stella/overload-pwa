@@ -3,7 +3,7 @@ import { compactDuration } from '../../components/duration.ts'
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import type { ReactNode } from 'react'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Button, Card, Metadata } from '../../components/ui.tsx'
+import { Button, Card } from '../../components/ui.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
@@ -195,7 +195,7 @@ export function HomePanel(props: Props) {
   const refreshIssue = props.readIssue ?? (schedule ? training.issue : undefined)
     ?? (data && refreshFailed ? '홈을 새로 불러오지 못했어요.' : undefined)
     ?? (week && weekUnavailable ? '이번 주 일정을 새로 불러오지 못했어요.' : undefined)
-    ?? (recentResult?.data && (recentResult.failed || recentResult.data.failed) ? '최근 운동을 모두 불러오지 못했어요.' : undefined)
+    ?? (recentResult?.data && recentResult.failed ? '최근 운동을 모두 불러오지 못했어요.' : undefined)
   const refreshing = props.busy || training.loading || !!schedule && (loading || !weekUnavailable && weekly?.key !== requestKey) || recentResult?.request !== recentRequest
   const { onReadPending } = props
   useLayoutEffect(() => { onReadPending?.(refreshing) }, [onReadPending, refreshing])
@@ -207,8 +207,7 @@ export function HomePanel(props: Props) {
     week={week ?? undefined} weekFailed={weekUnavailable || !!weekFailed?.startsWith(context + '|')} today={today} loading={loading}
     homeFailed={!!failed?.startsWith(context + '|') || !!training.issue && !data}
     refreshing={refreshing}
-    recent={recentResult?.data && { recent: recentResult.data.details, recentRows: recentResult.data.rows,
-      recentLimited: recentResult.data.limited, recentFailed: recentResult.data.failed }} recentFailed={recentResult?.failed}
+    recentRows={recentResult?.data} recentFailed={recentResult?.failed}
     canStart={props.enabled !== false && editingSupported && props.localReady && !loading && !refreshFailed && !props.readIssue && training.canWrite}
     protectedView={protectedView} completeRest={training.completeRest} protectionNotice={protectionNotice} refreshIssue={refreshIssue} feedbackVisible={props.startupHome !== false}
     header={<HomeTrainingHeader analysis={analysis} protection={protection} />}
@@ -221,7 +220,7 @@ export function HomePanel(props: Props) {
     }} />
 }
 
-type HomeViewData = Pick<HomeData, 'summaries' | 'routines'> & Partial<Pick<HomeData, 'recent' | 'recentRows' | 'recentLimited' | 'recentFailed'>> & {
+type HomeViewData = Pick<HomeData, 'summaries' | 'routines'> & Partial<Pick<HomeData, 'recentRows'>> & {
   schedule: Pick<HomeData['schedule'], 'assignments' | 'version'>
   overview?: Pick<HomeData['overview'], 'plannedDays'>
   unavailable?: HomePlan['unavailable']
@@ -234,7 +233,7 @@ type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'localReady' | 
   active: Pick<Session, 'initialPlan'> | null
   progress?: ActiveWorkoutProgress
   data?: HomeViewData | null
-  recent?: Pick<HomeData, 'recent' | 'recentRows' | 'recentLimited' | 'recentFailed'>
+  recentRows?: HomeData['recentRows']
   recentFailed?: boolean
   today: string
   loading?: boolean
@@ -322,7 +321,7 @@ export function HomeView(props: HomeViewProps) {
     : null, unconfirmed || props.issue && props.startIssueTone === 'warning' ? 'warning' : 'error')
   const homeError = !active && !data && (props.homeFailed || !loading)
   const weekError = !overview && props.weekFailed
-  const recentError = props.recentFailed && !(props.recent?.recentRows ?? data?.recentRows)
+  const recentError = props.recentFailed && !(props.recentRows ?? data?.recentRows)
   const refresh = <RefreshButton loading={props.refreshing ?? loading} onRefresh={() => props.onRefresh?.()}
     failure={homeError ? '홈을 불러오지 못했어요.' : weekError && !active ? '이번 주 일정을 불러오지 못했어요.' : recentError ? '최근 운동을 불러오지 못했어요.' : undefined} />
   return <section className={styles.home} aria-label="홈">
@@ -397,11 +396,10 @@ export function HomeView(props: HomeViewProps) {
         ].filter(Boolean).join(' - ')}</p>
         </>}
       </Card>
-      <section aria-label="최근 운동" className={styles.recent} aria-busy={!(props.recent?.recentRows ?? data?.recentRows) && !props.recentFailed}><div className={styles.sectionTitle}><h2>최근 운동</h2><Button compact variant="quiet" onClick={() => props.onHistory?props.onHistory():props.onNavigate('history')}>전체 보기 {iconGlyphs.next}</Button></div>
-        {!(props.recent?.recentRows ?? data?.recentRows) && !props.recentFailed && <HomePlaceholder area="recent" />}
-        {(props.recent?.recentRows ?? data?.recentRows)?.length === 0 && <EmptyState icon={<FeedbackIcon name="record" size={24} />} title="아직 운동 기록이 없어요" />}
-        {(props.recent?.recentRows ?? data?.recentRows)?.map(item => <RecentWorkout key={item.id} row={item} detail={(props.recent ?? data)?.recent?.get(item.id)} onOpen={props.onOpen} />)}
-        {(props.recent?.recentLimited || data?.recentLimited) && <Metadata>최근 60개 종료 기록 범위입니다. 이전 기록은 기록 탭에서 확인하세요.</Metadata>}
+      <section aria-label="최근 운동" className={styles.recent} aria-busy={!(props.recentRows ?? data?.recentRows) && !props.recentFailed}><div className={styles.sectionTitle}><h2>최근 운동</h2><Button compact variant="quiet" onClick={() => props.onHistory?props.onHistory():props.onNavigate('history')}>전체 보기 {iconGlyphs.next}</Button></div>
+        {!(props.recentRows ?? data?.recentRows) && !props.recentFailed && <HomePlaceholder area="recent" />}
+        {(props.recentRows ?? data?.recentRows)?.length === 0 && <EmptyState icon={<FeedbackIcon name="record" size={24} />} title="아직 운동 기록이 없어요" />}
+        {(props.recentRows ?? data?.recentRows)?.map(item => <RecentWorkout key={item.id} row={item} onOpen={props.onOpen} />)}
         {recentError && <ContentError title="최근 운동을 불러오지 못했어요." action={!homeError && !weekError && refresh} />}
         {props.showHttpNote && <p className={styles.httpNote}>HTTP에서는 홈·로그인·기록을 검토할 수 있습니다. 운동 편집은 PC localhost 또는 HTTPS에서, 설치형 PWA는 별도 HTTPS 빌드에서 확인하세요.</p>}
       </section>

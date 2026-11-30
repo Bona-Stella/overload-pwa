@@ -1,11 +1,10 @@
 import type { WorkoutApi } from '../workout-online/api.ts'
-import type { Routine, RoutineList, Scope, Session } from '../workout-online/types.ts'
+import type { Routine, RoutineList, Scope, ClosedSummary } from '../workout-online/types.ts'
 import type { StatisticsApi, Overview } from '../statistics/api.ts'
 import type { Assignment, LiveSchedule } from '../statistics/weekly-schedule.ts'
 import { addDays, dateInZone, dayOfWeek, weekDates } from './model.ts'
-import type { RecentRow } from './recent.ts'
 
-export type HomeRecent = { recent: Map<string, Session>; recentRows: RecentRow[]; recentLimited: boolean; recentFailed: boolean }
+type HomeRecent = { recentRows: ClosedSummary[] }
 export type HomePlan = { summaries: RoutineList['routines']; schedule: { version: string; assignments: Assignment[] }; routines: Map<string, Routine>; unavailable: string[] }
 export type HomeWeek = { overview: Overview }
 export type HomeData = HomePlan & Pick<HomeWeek, 'overview'> & HomeRecent

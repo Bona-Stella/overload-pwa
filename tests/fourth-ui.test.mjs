@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {captureReview,startReview} from './fixtures/review/workout-model.ts'
 import {reviewRecordSession,recordPreviewData} from './fixtures/review/record-data.ts'
-import {recordRows} from '../src/features/history/record-feed.ts'
+import {previewClosedPage} from './fixtures/review/closed-records.ts'
 import {historicalReviews} from '../src/features/workout-online/summary-data.ts'
-import {reviewSample,reviewToday} from './fixtures/review/routine-samples.ts'
+import {reviewSample,reviewToday,scope} from './fixtures/review/routine-samples.ts'
 import {session,SESSION_EXERCISE} from './fixtures/workout-online-data.mjs'
 
 function finished(){
@@ -28,9 +28,13 @@ test('recent records filter seven dates, keep multiple sessions and deduplicate 
  const future=structuredClone(today);future.id='90000000-1111-4222-8333-000000000003';future.workoutDate=addDays(reviewToday,1)
  const preview=recordPreviewData(data.routines,data.schedule,data.sessions,[],false,[today,within,outside,future,today])
  assert.equal(preview.sessions.filter(s=>s.id===today.id).length,1)
- const rows=recordRows(preview.sessions.map(s=>({...s,routineName:s.initialPlan.routineName})), addDays(reviewToday,-6),addDays(reviewToday,1))
+ for (const entry of [within, outside, future]) {
+   entry.endedAt = entry.workoutDate + 'T03:00:00Z'
+   entry.closedAt = entry.endedAt
+ }
+ const rows=previewClosedPage(scope,new URLSearchParams('view=RECENT_7_DAYS'),reviewToday,'Asia/Seoul',preview.sessions,preview.definitions).sessions
  assert(rows.some(r=>r.id===today.id));assert(rows.some(r=>r.id===within.id));assert(!rows.some(r=>r.id===outside.id||r.id===future.id))
- assert(rows.every(r=>r.workoutDate>=addDays(reviewToday,-6)&&r.workoutDate<addDays(reviewToday,1)))
+ assert(rows.every(r=>r.recordDate>=addDays(reviewToday,-6)&&r.recordDate<addDays(reviewToday,1)))
  assert.equal(new Set(rows.map(r=>r.id)).size,rows.length)
 })
 test('historical advice comes only from the frozen FINISH assessment, independently of corrected actual values',()=>{

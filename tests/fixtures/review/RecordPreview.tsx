@@ -12,6 +12,7 @@ import { summaryData } from '../../../src/features/workout-online/summary-data.t
 import { manufacturers, scope, reviewToday } from './routine-samples.ts'
 import { RecordDisplayContext } from '../../../src/features/statistics/RecordDisplayContext.ts'
 import { recordPreviewData, reviewRecordSession } from './record-data.ts'
+import { previewClosedPage } from './closed-records.ts'
 import { activitySample } from './activity-sample.ts'
 
 export function RecordPreview({ routines, schedule, sessions, days, records = [], selected, onOpen, onBack, backLabel, initialPreset, enabled = true }: { routines: Routine[]; schedule: PresetSchedule; sessions: Session[]; days: PlannedDay[]; records?: ReviewRecord[]; selected?: string; onOpen: (id: string) => void; onBack: () => void; backLabel?: string; initialPreset?: string; enabled?: boolean }) {
@@ -27,7 +28,7 @@ export function RecordPreview({ routines, schedule, sessions, days, records = []
    const url=new URL(path,'http://review.invalid')
    let data:unknown
    if(url.pathname==='/api/v1/statistics/overview')data=fixture.overview({fromDate:url.searchParams.get('fromDate')!,toDateExclusive:url.searchParams.get('toDateExclusive')!})
-   else if(url.pathname.endsWith('/closed'))data={...scope,next:null,sessions:fixture.sessions.map(s=>({id:s.id,routineName:s.initialPlan.routineName,status:s.status,version:s.version,workoutDate:s.workoutDate,startedAt:s.startedAt,endedAt:s.endedAt,closedAt:s.closedAt,deletedAt:s.deletedAt,timing:s.timing,recordCorrected:s.recordCorrected}))}
+   else if(url.pathname.endsWith('/closed'))data=previewClosedPage(scope,url.searchParams,fixture.today,'Asia/Seoul',fixture.sessions,fixture.definitions)
    else data=routines.find(r=>r.id===url.pathname.split('/').at(-1))
    return {status:data?200:404,data,contentType:'application/json',requestId:null}
   }}

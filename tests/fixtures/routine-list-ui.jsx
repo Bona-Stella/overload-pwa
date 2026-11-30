@@ -55,8 +55,13 @@ const summaries = plans.map(({ id, name, version, tag, createdAt }) => ({ id, na
 const api = { routine: async (_scope, id) => structuredClone(plans.find(p => p.id === id)), cardioActivities: async () => [], routines: async () => ({ ...scope, routines: summaries }), closed: async () => ({ ...scope, sessions: [], next: null }) }
 const statistics = { overview: async (_scope, period) => ({ plannedDays: Array.from({ length: 7 }, (_, i) => {
   const date = addDays(period.fromDate, i), assignment = calendar.assignments.find(a => a.dayOfWeek === dayOfWeek(date)), plan = plans.find(p => p.id === assignment?.routineId)
-  const result={ date, status: plan ? 'PLANNED' : 'REST', plan: plan ?? null, effectiveDay: '0', reviewStatus: null, selectedSessionId: null }
-  if(i===0&&ui.homeReview)return {...result,status:ui.homeReview==='rest'?'REST':'PLANNED',plan:ui.homeReview==='rest'?null:result.plan,effectiveDay:ui.homeReview==='completed'?'1':ui.homeReview==='partial'?'0.5':'0',reviewStatus:['completed','partial'].includes(ui.homeReview)?'PERFORMED':ui.homeReview==='missed'?'MISSED':null}
+  const result={ date, status: plan ? 'PLANNED' : 'REST', displayStatus: plan ? 'SCHEDULED' : 'REST', plan: plan ?? null, effectiveDay: '0', reviewStatus: null, selectedSessionId: null }
+  if (i === 0 && ui.homeReview) {
+    const displayStatus = { pending:'PENDING', completed:'FULL', partial:'PARTIAL', missed:'MISSED', rest:'REST' }[ui.homeReview]
+    return { ...result, displayStatus, status:ui.homeReview==='rest'?'REST':ui.homeReview==='pending'?'PENDING':'PLANNED',
+      plan:ui.homeReview==='rest'?null:result.plan,effectiveDay:ui.homeReview==='completed'?'1':ui.homeReview==='partial'?'0.5':'0',
+      reviewStatus:['completed','partial'].includes(ui.homeReview)?'PERFORMED':ui.homeReview==='missed'?'MISSED':null }
+  }
   return result
 }) }) }
 function ReviewWorkspace() {

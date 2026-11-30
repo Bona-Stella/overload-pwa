@@ -15,7 +15,7 @@ import type { Statistics } from './api.ts'
 import { boundaryError, readAccessDenied } from '../home/load.ts'
 import { addDays } from '../home/model.ts'
 import { useScreenHistory } from '../../app/navigation.ts'
-import { useGrowthGuide } from './useGrowthGuide.ts'
+import { useGrowthGuide, useIncludeZeroSets } from './weekly-muscle-preferences.ts'
 import { useRecordPreview } from './RecordDisplayContext.ts'
 import './statistics.css'
 import planStyles from './WeeklyMusclePlan.module.css'
@@ -53,8 +53,9 @@ function AnalysisRows({ rows, plan, metric, showAll, recommendation }: {
 }
 
 export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelect, stateKey = 'isolated', period, loading = false, userId }: { data: AnalysisData | null; plan: boolean; presets?: { id: string; name: string }[]; selected?: string; onSelect?: (id: string) => void; stateKey?: string; period?: { fromDate: string; toDateExclusive: string }; loading?: boolean; userId?: string }) {
-  const [view, setView] = useScreenHistory('muscle-view:' + stateKey, { tab:'groups', showAll:false, metric:'sets' })
-  const { tab, showAll, metric } = view
+  const [view, setView] = useScreenHistory('muscle-view:' + stateKey, { tab:'groups', metric:'sets' })
+  const { tab, metric } = view
+  const [showAll, setShowAll] = useIncludeZeroSets(plan ? userId : undefined)
   const { enabled, mode, save } = useGrowthGuide(userId)
   const showRecommendations = tab === 'muscles' && enabled
   if (plan) return <section className={`stack muscle-analysis ${planStyles.page}`} aria-label="주간 근육 계획">
@@ -80,7 +81,7 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
     </Card>}
     <div className={planStyles.distributionHeading}>
       <h2>계획 세트 분포</h2>
-      <label className={`analysis-toggle ${planStyles.toggle}`}>0세트 포함<button type="button" role="switch" aria-label="0세트 포함" aria-checked={showAll} onClick={()=>setView({...view,showAll:!showAll},true)}><i /></button></label>
+      <label className={`analysis-toggle ${planStyles.toggle}`}>0세트 포함<button type="button" role="switch" aria-label="0세트 포함" aria-checked={showAll} onClick={()=>setShowAll(!showAll)}><i /></button></label>
     </div>
     <Card className={planStyles.distribution} aria-label="계획 세트 분포" aria-busy={loading}>
       {data && tab==='muscles' && !data.muscles.some(row=>showAll || row.planned!=='0') && <p className="muted">표시할 항목이 없습니다.</p>}

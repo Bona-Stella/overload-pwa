@@ -1,6 +1,6 @@
 import { localToday } from '../../../src/features/statistics/period-selection.ts'
 import { activeCardio, activeWeights, dayOfWeek, weekDates } from '../../../src/features/home/model.ts'
-import { hasActualPerformance } from '../../../src/features/home/achievement.ts'
+import { previewClosedSummary } from './closed-records.ts'
 import type { PlannedDay } from '../../../src/features/statistics/api.ts'
 import type { PresetSchedule } from '../../../src/features/workout-online/preset-schedule.ts'
 import type { CardioActivity, Manufacturer, Routine, Scope, Session, StandardExercise } from '../../../src/features/workout-online/types.ts'
@@ -8,10 +8,16 @@ import type { CardioActivity, Manufacturer, Routine, Scope, Session, StandardExe
 export const reviewToday = localToday()
 export const scope: Scope = { userId: '10000000-0000-4000-8000-000000000001', dataGeneration: '0' }
 const id = (number: number) => '10000000-0000-4000-8000-' + String(number).padStart(12, '0')
+const primary = (number: number, groupCode: string, name: string) => ({
+  id: 'd3200000-0000-4000-8000-' + String(number).padStart(12, '0'), groupCode, name, role: 'PRIMARY' as const,
+})
+const bench = primary(2, 'CHEST', '대흉근 중부')
+const squat = primary(28, 'LEGS', '대퇴사두근')
+const pulldown = primary(5, 'BACK', '광배근')
 export const exercises: StandardExercise[] = [
-  { id: id(11), name: '벤치 프레스', aliases: ['bench press'], muscles: [{ id: id(111), groupCode: 'CHEST', name: '가슴', role: 'PRIMARY' }] },
-  { id: id(12), name: '바벨 스쿼트', aliases: ['squat'], muscles: [{ id: id(112), groupCode: 'LEGS', name: '대퇴사두근', role: 'PRIMARY' }] },
-  { id: id(13), name: '랫 풀다운', aliases: ['lat pulldown'], muscles: [{ id: id(113), groupCode: 'BACK', name: '광배근', role: 'PRIMARY' }] },
+  { id: id(11), name: '벤치 프레스', aliases: ['bench press'], reviewedRegionCode: 'CHEST', frontBackSplit: 'FRONT', pplSplit: 'PUSH', firstPrimaryMuscleId: bench.id, muscles: [bench] },
+  { id: id(12), name: '바벨 스쿼트', aliases: ['squat'], reviewedRegionCode: 'LEGS', frontBackSplit: 'FRONT', pplSplit: 'LEGS', firstPrimaryMuscleId: squat.id, muscles: [squat] },
+  { id: id(13), name: '랫 풀다운', aliases: ['lat pulldown'], reviewedRegionCode: 'BACK', frontBackSplit: 'BACK', pplSplit: 'PULL', firstPrimaryMuscleId: pulldown.id, muscles: [pulldown] },
 ]
 export const activities: CardioActivity[] = [
   { id: id(14), activityId: id(114), aliases: ['treadmill run'], category: 'RUNNING', name: '러닝머신', kind: 'TREADMILL' },
@@ -108,7 +114,7 @@ const sampleSessions = [
 export type ReviewData = ReturnType<typeof reviewSample>
 export function reviewHome({ schedule, routines, sessions, applied, pastPreset }: ReviewData) {
   const active = schedule.presets.find(preset => preset.id === schedule.activeId)!
-  const recent = sessions.filter(hasActualPerformance).slice(0, 3)
+  const recent = sessions.filter(s => Number(s.achievement?.performedExercises)).slice(0, 3)
   const plannedDays = weekDates(reviewToday).map((date): PlannedDay => {
     // Historical evidence is fixed. Editing or switching a preset affects today and future dates.
     const historical = date < reviewToday
@@ -129,8 +135,7 @@ export function reviewHome({ schedule, routines, sessions, applied, pastPreset }
     schedule: { assignments: active.assignments, version: applied ? '1' : '0' },
     summaries: routines, routines: new Map(routines.map(r => [r.id, r])), overview: { plannedDays },
     recent: new Map(recent.map(s => [s.id, s])),
-    recentRows: recent.map(s => ({ ...s, status: 'FINISHED' as const, closedAt: s.closedAt!, routineName: s.initialPlan.routineName })),
-    recentLimited: false, recentFailed: false,
+    recentRows: recent.map(s => previewClosedSummary(s)),
   }
 }
 

@@ -8,9 +8,9 @@ export async function verifyEighthUi({go,title,click,set,evaluate,wait,width,cap
  await go('/routine-preview?tab=home');await tab('홈');await wait(()=>evaluate('!!document.querySelector("section[aria-label=홈]")'),'home')
  for(const w of sizes){
   await width(w,'react')
-  const rows=await evaluate(`(()=>{const home=document.querySelector('[data-exercise-detail-source]');return [...home.querySelectorAll('button[data-session-id]')].map(e=>{const d=e.firstElementChild,n=e.querySelector('strong'),s=e.querySelector('[data-state]'),r=e.getBoundingClientRect(),a=d.getBoundingClientRect(),b=s.getBoundingClientRect();return {date:d.textContent,height:r.height,name:n.getBoundingClientRect().width,ellipsis:getComputedStyle(n).textOverflow,aligned:Math.abs(a.y+a.height/2-b.y-b.height/2)<2,right:b.right<=r.right}})})()`)
+  const rows=await evaluate(`(()=>{const home=document.querySelector('[data-exercise-detail-source]');return [...home.querySelectorAll('button[data-session-id]')].map(e=>{const d=e.firstElementChild,n=e.querySelector('strong'),s=e.querySelector('[data-state]'),r=e.getBoundingClientRect(),a=d.getBoundingClientRect(),b=s.getBoundingClientRect();return {date:d.querySelector("time").textContent,height:r.height,name:n.getBoundingClientRect().width,ellipsis:getComputedStyle(n).textOverflow,aligned:Math.abs(a.y+a.height/2-b.y-b.height/2)<2,right:b.right<=r.right}})})()`)
   assert.ok(rows.length)
-  for(const r of rows){assert.match(r.date,/^\d{2}\.\d{2} [월화수목금토일] \d{1,2}시$/);assert.ok(r.height<=46);assert.ok(r.name>0);assert.equal(r.ellipsis,'ellipsis');assert.ok(r.aligned&&r.right)}
+  for(const r of rows){assert.match(r.date,/^\d{2}\.\d{2} [월화수목금토일] \d{1,2}시 · (?:(?:\d+:)?\d+:\d{2}|—)$/);assert.ok(r.height<=46);assert.ok(r.name>0);assert.equal(r.ellipsis,'ellipsis');assert.ok(r.aligned&&r.right)}
   await capture('eighth-home','react',w)
  }
  await tab('설정');await click('운동 종목 보기','strong');await title('운동 종목 보기')
@@ -37,7 +37,7 @@ export async function verifyEighthUi({go,title,click,set,evaluate,wait,width,cap
  await back();await title('성장 추적')
  for(const w of sizes)await capture('eighth-growth-tags','react',w)
  await tab('기록');await title('이번 주 요약');await wait(()=>evaluate('!!document.querySelector(".record-durations")'),'history durations')
- assert.match(await evaluate('document.querySelector(".recent-records").textContent'),/총 \d+(?:시간|분)/);assert.doesNotMatch(await evaluate('document.querySelector(".recent-records").textContent'),/총중량|웨이트 미확인/)
+ assert.match(await evaluate('document.querySelector(".recent-records").textContent'),/총 (?:\d+:)?\d+:\d{2}/);assert.doesNotMatch(await evaluate('document.querySelector(".recent-records").textContent'),/총중량|웨이트 미확인/)
  for(const w of sizes)await capture('eighth-history-durations','react',w)
  report.interactions.push('eighth: four-width compact home real hour, default catalog list, Settings/Activity/Growth exact detail card/theme/nav equality and return state, shared growth tags, historical duration evidence')
 }

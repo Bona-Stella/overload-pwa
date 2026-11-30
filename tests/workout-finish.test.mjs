@@ -21,14 +21,14 @@ const gate=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promi
 const tick=async()=>{for(let n=0;n<12;n++)await new Promise(r=>setImmediate(r))}
 test('auth transport permits only the bounded closed-list GET query and retains cookie protections',async()=>{
   const calls=[],api=new AuthApi(async(path,init)=>{calls.push({path,init});return new Response('{}',{headers:{'Content-Type':'application/json'}})}),signal=new AbortController().signal
-  await api.workoutRequest('/api/v1/workout-sessions/closed?limit=20','GET',undefined,signal)
-  await api.workoutRequest('/api/v1/workout-sessions/closed?limit=1&beforeClosedAt=2026-11-01T01%3A00%3A00.123456Z&beforeId='+OTHER,'GET',undefined,signal)
+  await api.workoutRequest('/api/v1/workout-sessions/closed?view=ALL&limit=20','GET',undefined,signal)
+  await api.workoutRequest('/api/v1/workout-sessions/closed?view=SEARCH&searchBy=EXERCISE&q=Bench+Press&match=EXACT&limit=1&cursor=opaque','GET',undefined,signal)
   assert.equal(calls.length,2);assert.equal(calls[0].init.credentials,'include');assert.equal(calls[0].init.cache,'no-store')
-  for(const query of ['limit=51','limit=01','limit=2&limit=3','userId='+OTHER,'beforeId='+OTHER,'limit=1#fragment'])await assert.rejects(()=>api.workoutRequest('/api/v1/workout-sessions/closed?'+query,'GET',undefined,signal),{code:'INVALID_REQUEST'})
-  await assert.rejects(()=>api.workoutRequest('/api/v1/workout-sessions/closed?limit=20','POST',{},signal),{code:'INVALID_REQUEST'})
+  for(const query of ['view=ALL&limit=51','view=ALL&limit=01','view=ALL&limit=2&limit=3','view=ALL&userId='+OTHER,'view=ALL&beforeId='+OTHER,'view=ALL&limit=1#fragment','view=SEARCH&searchBy=EXERCISE&q=run&month=2026-11','view=MONTH','view=ALL&cursor=%21'])await assert.rejects(()=>api.workoutRequest('/api/v1/workout-sessions/closed?'+query,'GET',undefined,signal),{code:'INVALID_REQUEST'})
+  await assert.rejects(()=>api.workoutRequest('/api/v1/workout-sessions/closed?view=ALL&limit=20','POST',{},signal),{code:'INVALID_REQUEST'})
   await assert.rejects(()=>api.workoutRequest('/api/v1/routines?limit=20','GET',undefined,signal),{code:'INVALID_REQUEST'});assert.equal(calls.length,2)
 })
-function finishAck(w,version='1'){return{...scope,sessionId:w.sessionId,status:'FINISHED',writerEpoch:w.writerEpoch,acceptedLocalRevision:w.finish.request.localRevision,version,currentVersion:version,deletedAt:null,snapshotSavedAt:new Date(at).toISOString(),lastWorkoutSyncedAt:new Date(at).toISOString(),endedAt:w.finish.endedAt,closedAt:new Date(at+50).toISOString(),completionAssessment:assessment(version),approvalResults:[],duplicate:false}}
+function finishAck(w,version='1'){return{...scope,sessionId:w.sessionId,status:'FINISHED',writerEpoch:w.writerEpoch,acceptedLocalRevision:w.finish.request.localRevision,version,currentVersion:version,deletedAt:null,snapshotSavedAt:new Date(at).toISOString(),lastWorkoutSyncedAt:new Date(at).toISOString(),endedAt:w.finish.endedAt,closedAt:new Date(at+50).toISOString(),completionAssessment:assessment(version),achievement:null,approvalResults:[],duplicate:false}}
 async function editor(options={}){
   let stored=options.stored??local(),server=options.server??session(),online=true,authorized=true,held=true,fail=()=>false,fixedFinish
   const calls=[],seen=[],store={openLocal:async()=>clone(stored),readLocal:async()=>clone(stored),saveSession:async(_scope,value)=>{seen.push(clone(value))},saveLocal:async(value,expected,guard)=>{if(!guard()||fail(value,stored))throw new LocalStoreError();assert.equal(expected,stored.editVersion);stored=clone(value)}}

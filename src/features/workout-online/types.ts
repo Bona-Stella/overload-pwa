@@ -133,8 +133,14 @@ export type WeightReview = { schemaVersion: 1; ruleVersion: 'workout-weight-revi
     sets: { performedSetId: UUID; ordinal: number; reps: number; contributes: boolean }[] }[] }
 export type ChangeEvents = Scope & { sessionId: UUID; version: Counter; events: { id: UUID; recordKind: 'SET' | 'CARDIO' | 'SESSION'; recordId: UUID;
   changeKind: 'CORRECTED' | 'DELETED' | 'RECOVERED'; before: Record<string, unknown> | null; after: Record<string, unknown> | null; changeContext: Record<string, unknown> | null; recordedAt: Instant }[] }
-export type ClosedCursor = { beforeClosedAt: Instant; beforeId: UUID }
+export type ClosedQuery = ({ view: 'MONTH'; month: string } | { view: 'RECENT_7_DAYS'; timeZone: string }
+  | { view: 'ALL' | 'RECENT_PERFORMED' } | { view: 'SEARCH'; searchBy: 'ROUTINE' | 'EXERCISE'; q: string; match: 'EXACT' | 'CONTAINS' })
+  & { cursor?: string; limit?: number }
 export type ProgressAssessment = Scope & { sessionId: UUID; status: 'ACTIVE'; version: Counter; writerEpoch: Counter; localRevision: Counter;
   kind: 'PROVISIONAL'; reasonCodes: string[]; evaluation: CompletionAssessment | null }
-export type ClosedPage = Scope & { sessions: { id: UUID; routineName: string; status: 'FINISHED' | 'AUTO_CLOSED'; version: Counter; workoutDate: string;
-  startedAt: Instant; endedAt: Instant | null; closedAt: Instant; deletedAt: Instant | null; timing: WorkoutTiming; recordCorrected: boolean; achievement: Achievement | null }[]; next: ClosedCursor | null }
+export type ClosedSummary = { id: UUID; version: Counter; routineId: UUID | null; routineName: string; status: 'FINISHED' | 'AUTO_CLOSED'
+  startedAt: Instant; endedAt: Instant | null; closedAt: Instant; workoutDate: string; recordDate: string; displayTimeZone: string
+  timing: WorkoutTiming; recordCorrected: boolean; achievement: Achievement }
+export type ClosedRange = { fromDate: string | null; toDateExclusive: string | null
+  dateBasis: 'WORKOUT_DATE' | 'RECORD_END_DATE' | null; timeZone: string | null }
+export type ClosedPage = Scope & { range: ClosedRange; sessions: ClosedSummary[]; nextCursor: string | null; suggestions?: { name: string }[] }

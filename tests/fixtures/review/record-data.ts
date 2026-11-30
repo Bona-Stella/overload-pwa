@@ -1,5 +1,5 @@
 import type { ReviewRecord } from './workout-model.ts'
-import type { Routine, Session, StandardExercise } from '../../../src/features/workout-online/types.ts'
+import type { AchievementCounts, FrontBackSplit, PplSplit, RegionCode, Routine, Session, StandardExercise } from '../../../src/features/workout-online/types.ts'
 import type { PresetSchedule } from '../../../src/features/workout-online/preset-schedule.ts'
 import type { Period, PlannedDay, WeightStats } from '../../../src/features/statistics/api.ts'
 import type { AnalysisData, AnalysisRow } from '../../../src/features/statistics/muscle-analysis.ts'
@@ -9,9 +9,14 @@ import { addDays, weekDates } from '../../../src/features/home/model.ts'
 import { reviewToday, scope } from './routine-samples.ts'
 
 const uid = (n: number) => '20000000-0000-4000-8000-' + String(n).padStart(12,'0')
-const muscleNames = [['대흉근 중부','CHEST'],['광배근','BACK'],['중부승모근','BACK'],['전면삼각근','SHOULDERS'],['측면삼각근','SHOULDERS'],['후면삼각근','SHOULDERS'],['이두근','ARMS'],['삼두근','ARMS'],['대퇴사두근','LEGS'],['햄스트링','LEGS'],['대둔근','LEGS'],['복직근','CORE']]
-const muscles = muscleNames.map(([name,groupCode],i) => ({id:uid(100+i),name,groupCode}))
-const specs: [string,string,string,string,number[],number[]][] = [
+const muscleNames = [
+ [2,'대흉근 중부','CHEST'],[5,'광배근','BACK'],[8,'중부승모근','BACK'],
+ [12,'전면삼각근','SHOULDERS'],[13,'측면삼각근','SHOULDERS'],[14,'후면삼각근','SHOULDERS'],
+ [20,'이두근','ARMS'],[23,'삼두근','ARMS'],[28,'대퇴사두근','LEGS'],[29,'햄스트링','LEGS'],
+ [30,'대둔근','LEGS'],[38,'복직근','CORE'],
+] as const
+const muscles = muscleNames.map(([id,name,groupCode]) => ({id:'d3200000-0000-4000-8000-'+String(id).padStart(12,'0'),name,groupCode}))
+const specs: [string,RegionCode,FrontBackSplit,PplSplit,number[],number[]][] = [
  ['벤치 프레스','CHEST','FRONT','PUSH',[0],[3,7]],
  ['바벨 스쿼트','LEGS','FRONT','LEGS',[8],[9,10]],
  ['랫 풀다운','BACK','BACK','PULL',[1],[6]],
@@ -25,8 +30,43 @@ const specs: [string,string,string,string,number[],number[]][] = [
  ['레그 프레스','LEGS','FRONT','LEGS',[8],[10]],
  ['크런치','CORE','FRONT','PUSH',[11],[]],
 ]
+function withPreviewAchievement(session: Session): Session {
+ const { performedSets, cardioResults } = session.snapshot.state
+ const details: Session['achievementDetails'] = []
+ const weight: AchievementCounts = { planned:session.initialPlan.weightExercises.length, completed:0, unknown:0 }
+ const cardio: AchievementCounts = { planned:session.initialPlan.cardioActivities.length, completed:0, unknown:0 }
+ for (const exercise of session.initialPlan.weightExercises) {
+   const done = performedSets.filter(set => set.sessionExerciseId === exercise.sessionExerciseId).length >= exercise.setCount
+   if (done) weight.completed++
+   details.push({sessionExerciseId:exercise.sessionExerciseId,initialSlotId:exercise.sessionExerciseId,
+     kind:'WEIGHT',status:done?'FULL':'BELOW',reasonCodes:done?[]:['SETS_NOT_PERFORMED']})
+ }
+ const measured = cardioResults.filter(result => result.status === 'COMPLETED')
+ for (const activity of session.initialPlan.cardioActivities) {
+   const result = measured.find(item => item.sessionActivityId === activity.sessionActivityId)?.result
+   const done = !!result && result.activeMs >= activity.plan.targetSeconds*1000
+     && (activity.plan.targetDistanceKm === null || Number(result.distanceKm) >= Number(activity.plan.targetDistanceKm))
+   if (done) cardio.completed++
+   details.push({sessionExerciseId:activity.sessionActivityId,initialSlotId:activity.sessionActivityId,
+     kind:'CARDIO',status:done?'FULL':'BELOW',reasonCodes:[]})
+ }
+ const planned = weight.planned + cardio.planned, completed = weight.completed + cardio.completed
+ const performed = new Set(performedSets.map(set => set.sessionExerciseId)).size + measured.length
+ return { ...session, achievementDetails: details, achievement: {
+   displayStatus: !planned ? 'UNVERIFIABLE' : completed === planned ? 'FULL' : completed > 0 ? 'PARTIAL' : 'BELOW',
+   plannedExercises:String(planned), completedExercises:String(completed), unverifiableExercises:'0',
+   performedExercises:String(performed), weight, cardio,
+ }}
+}
+
 export function recordPreviewData(routines: Routine[], schedule: PresetSchedule, seeds: Session[], days: PlannedDay[], empty = false, extraSessions:Session[]=[]): RecordPreviewData & { today: string } {
- const definitions: StandardExercise[] = specs.map(([name,,, ,primary,secondary],i) => ({id:i<3?routines.flatMap(r=>r.weightPlacements).find(p=>p.exerciseName===name)?.standardExerciseId??uid(i+1):uid(i+1),name,aliases:[['bench press','squat','lat pulldown'][i]??name],muscles:[...primary.map(index=>({...muscles[index],role:'PRIMARY' as const})),...secondary.map(index=>({...muscles[index],role:'SECONDARY' as const}))]}))
+ const definitions: StandardExercise[] = specs.map(([name,reviewedRegionCode,frontBackSplit,pplSplit,primary,secondary],i) => ({
+   id:i<3?routines.flatMap(r=>r.weightPlacements).find(p=>p.exerciseName===name)?.standardExerciseId??uid(i+1):uid(i+1),
+   name,aliases:[['bench press','squat','lat pulldown'][i]??name],reviewedRegionCode,frontBackSplit,pplSplit,
+   firstPrimaryMuscleId:muscles[primary[0]].id,
+   muscles:[...primary.map(index=>({...muscles[index],role:'PRIMARY' as const})),...secondary.map(index=>({...muscles[index],role:'SECONDARY' as const}))],
+ }))
+
  const split = [[0,5,8],[1,9,10],[2,4,7],[3,6,11]]
  const offsets=[0,0,-1,-3,-6,-7,-12,-34,-65]
  const sessions: Session[] = empty || !seeds.length ? [] : offsets.map((offset,i) => {
@@ -39,7 +79,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
    const state={...base.snapshot.state,sessionExercises:[...weightExercises.map(e=>({id:e.sessionExerciseId,kind:'WEIGHT' as const,standardExerciseId:e.standardExerciseId})),...cardioActivities.map(e=>({id:e.sessionActivityId,kind:'CARDIO' as const,standardExerciseId:null}))],appliedPlan:{schemaVersion:2 as const,weightExercises,cardioActivities},
     performedSets:weightExercises.flatMap((e,j)=>Array.from({length:i===2?(j===2?0:3):3},(_,k)=>({id:uid(4000+i*100+j*10+k),sessionExerciseId:e.sessionExerciseId,ordinal:k+1,weightKg:e.approvedWeightKg,reps:12-k,completedAt:end,manufacturerId:e.manufacturerId,loadType:e.loadType,weightContext:{kind:'INITIAL_APPROVED' as const,requestId:null}}))),
     cardioResults:cardioActivities.map(e=>({id:uid(6000+i),sessionActivityId:e.sessionActivityId,status:'COMPLETED' as const,startedAt:start,occurredAt:end,result:{activeMs:1800000,timerMs:1800000,corrected:false,distanceKm:e.plan.targetDistanceKm,averageBpm:132,measurement:{actualSpeedKmh:cardioOnly?null:'8',distanceSource:cardioOnly?'MANUAL' as const:'CALCULATED' as const}}})),approvalRequests:[],deletedPerformedSetIds:[],deletedCardioResultIds:[]}
-   return {...base,id:uid(7000+i),timing:{...base.timing,cardioActiveMs:cardioOnly?'1800000':'0'},workoutDate:date,startedAt:start,endedAt:end,closedAt:end,initialPlan:{schemaVersion:2,routineId:routine.id,routineName:cardioOnly?'아침 유산소':routine.name,routineVersion:routine.version,weightExercises,cardioActivities},snapshot:{...base.snapshot,state,approvalResults:[],recordedContexts:[]}}
+   return withPreviewAchievement({...base,id:uid(7000+i),timing:{...base.timing,cardioActiveMs:cardioOnly?'1800000':'0'},workoutDate:date,startedAt:start,endedAt:end,closedAt:end,initialPlan:{schemaVersion:2,routineId:routine.id,routineName:cardioOnly?'아침 유산소':routine.name,routineVersion:routine.version,weightExercises,cardioActivities},snapshot:{...base.snapshot,state,approvalResults:[],recordedContexts:[]}})
  })
  if(!empty)for(const seed of seeds)if(days.some(d=>d.selectedSessionId===seed.id)&&!sessions.some(s=>s.id===seed.id))sessions.push(structuredClone(seed))
  if(!empty)for(const extra of extraSessions){const at=sessions.findIndex(s=>s.id===extra.id);if(at>=0)sessions.splice(at,1);sessions.push(extra)}
@@ -108,10 +148,10 @@ export function reviewRecordSession(record:ReviewRecord):Session{
  const {session:s,endedAt}=record,at=new Date(endedAt).toISOString()
  const weights=s.weights.map(w=>({sessionExerciseId:w.id,setCount:w.sets.length,minReps:w.min,maxReps:w.max,manufacturerId:w.manufacturerId,loadType:w.loadType}))
  const cardio=s.cardio.map(c=>({sessionActivityId:c.id,plan:structuredClone(c.plan)}))
- return {...scope,id:s.id,status:'FINISHED',version:'0',timingEditorStartedAt:null,recordCorrected:false,
+ return withPreviewAchievement({...scope,id:s.id,status:'FINISHED',version:'0',timingEditorStartedAt:null,recordCorrected:false,
  timing:{officialWorkoutMs:String(endedAt-s.startedAt),knownWorkoutMs:String(endedAt-s.startedAt),timingStatus:'COMPLETE',observedWeightMs:null,nonPerformingMs:null,
  cardioActiveMs:String(s.cardio.reduce((ms,c)=>ms+(c.result?.activeMs??0),0))},startedAt:new Date(s.startedAt).toISOString(),workoutDate:record.workoutDate??new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(s.startedAt)),startedTimeZone:'Asia/Seoul',editorDeviceId:s.id,writerEpoch:'0',localRevision:'0',lastWorkoutSyncedAt:at,lastSnapshotSavedAt:at,initialPlan:structuredClone(s.initialPlan),endedAt:at,closedAt:at,deletedAt:null,completionAssessment:null,achievement:null,achievementDetails:[],
  snapshot:{state:{sessionExercises:[...s.weights.map(w=>({id:w.id,kind:'WEIGHT' as const,standardExerciseId:w.standardId})),...s.cardio.map(c=>({id:c.id,kind:'CARDIO' as const,standardExerciseId:null}))],appliedPlan:{schemaVersion:2,weightExercises:weights,cardioActivities:cardio},
  performedSets:s.weights.flatMap(w=>w.sets.flatMap(row=>row.result?[{id:s.id+':'+w.id+':'+row.id,sessionExerciseId:w.id,ordinal:row.id,weightKg:row.result.kg,reps:row.result.reps,completedAt:new Date(row.result.at).toISOString(),manufacturerId:row.result.manufacturerId,loadType:row.result.loadType,weightContext:{kind:row.result.mode==='approved'?'INITIAL_APPROVED' as const:'UNVERIFIED' as const,requestId:null},...(row.result.additionalKg!==null?{bodyweightLoad:{additionalWeightKg:row.result.additionalKg}}:{})}]:[])),
- cardioResults:s.cardio.flatMap<Session['snapshot']['state']['cardioResults'][number]>(c=>c.phase==='completed'&&c.result?[{id:s.id+':'+c.id,sessionActivityId:c.id,status:'COMPLETED' as const,startedAt:new Date(s.startedAt).toISOString(),occurredAt:at,result:structuredClone(c.result)}]:c.phase==='skipped'?[{id:s.id+':'+c.id,sessionActivityId:c.id,status:'SKIPPED' as const,startedAt:null,result:null,occurredAt:at}]:[]),approvalRequests:[],deletedPerformedSetIds:[],deletedCardioResultIds:[]},approvalResults:[],recordedContexts:[]}}
+ cardioResults:s.cardio.flatMap<Session['snapshot']['state']['cardioResults'][number]>(c=>c.phase==='completed'&&c.result?[{id:s.id+':'+c.id,sessionActivityId:c.id,status:'COMPLETED' as const,startedAt:new Date(s.startedAt).toISOString(),occurredAt:at,result:structuredClone(c.result)}]:c.phase==='skipped'?[{id:s.id+':'+c.id,sessionActivityId:c.id,status:'SKIPPED' as const,startedAt:null,result:null,occurredAt:at}]:[]),approvalRequests:[],deletedPerformedSetIds:[],deletedCardioResultIds:[]},approvalResults:[],recordedContexts:[]}})
 }

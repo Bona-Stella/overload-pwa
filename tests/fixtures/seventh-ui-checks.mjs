@@ -9,7 +9,7 @@ export async function verifySeventhUi({go,title,click,set,evaluate,send,wait,wid
  await tag('가슴');assert.deepEqual(await names(),['벤치 프레스'])
  await evaluate('document.querySelector(".record-search li > button:first-child").click()');await settle()
  await set('.record-search select','muscle');await settle();assert.equal(await evaluate('document.querySelector(".record-search input").value'),'')
- await tag('등');assert.deepEqual((await names()).sort(),['광배근','승모근'].sort());assert.equal(await evaluate('document.querySelectorAll(".record-search li button[aria-label]").length'),0)
+ await tag('등');assert.deepEqual((await names()).sort(),['광배근','중부승모근'].sort());assert.equal(await evaluate('document.querySelectorAll(".record-search li button[aria-label]").length'),0)
  await set('.record-search select','group');await settle();assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group]").length'),0)
  await set('.record-search select','exercise');await settle()
  for(const w of [320,375,390,430]){
@@ -24,8 +24,8 @@ export async function verifySeventhUi({go,title,click,set,evaluate,send,wait,wid
   await capture('seventh-tags','react',w)
  }
  await tab('기록');await title('이번 주 요약')
- await wait(()=>evaluate('document.querySelectorAll(".recent-records .session-record-card").length>0'),'record cards')
- assert.match(await evaluate('document.querySelector(".recent-records .session-record-card").textContent'),/웨이트 3\/3종목 · 유산소 1\/1종목/)
+ await wait(()=>evaluate('document.querySelectorAll(".recent-records button.session-record-card[data-session-id]").length>0'),'record cards')
+ assert.match(await evaluate('document.querySelector(".recent-records button.session-record-card[data-session-id]").textContent'),/웨이트 3\/3종목 · 유산소 1\/1종목/)
  for(const w of [320,375,390,430]){
   await width(w,'react')
   assert(await evaluate('(()=>{const c=document.querySelector(".session-record-card"),t=c.querySelector("time").getBoundingClientRect(),s=c.querySelector(".record-card-status").getBoundingClientRect();return t.right<=s.left&&Math.abs(t.y+t.height/2-s.y-s.height/2)<1})()'))
