@@ -35,7 +35,7 @@ const {summaryData}=await import('../src/features/workout-online/summary-data.ts
 const {createLocalWorkout,applyLocalChange,editDraft,completeSet}=await import('../src/features/workout-local/model.ts')
 const render=(type,props)=>renderToStaticMarkup(React.createElement(type,props))
 const state={...scope,scope,userId:scope.userId,data:bootstrap,selected:null,active:null,detail:null,deviceId:DEVICE,attempt:null,status:'ready',busy:false,localReady:true,copySaved:false,issue:null,notice:''}
-const editorState=workout=>({workout:{...workout,warmupCompleted:true},memos:{},writable:true,loading:false,pending:0,issue:null,drafts:{},cardioDrafts:{},unsavedDrafts:false})
+const editorState=workout=>({workout:{...workout,warmupCompleted:true},writable:true,loading:false,pending:0,issue:null,drafts:{},cardioDrafts:{},unsavedDrafts:false})
 test('AUTO_CLOSED UI keeps actual end absent, hides the former assessment route and protocol counters',()=>{
   const server=session({status:'AUTO_CLOSED',closedAt:'2026-11-01T01:00:00.000Z'})
   const html=render(ClosedWorkoutView,{state:{server,changes:{events:[]},copies:[],pending:null,busy:false,writable:false,issue:null,notice:''},controller:{}})

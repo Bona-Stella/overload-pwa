@@ -1,3 +1,4 @@
+import { combinationMemoRoot } from '../workout-online/combination-memo-contract.ts'
 import { AuthApi, AuthError } from './api.ts'
 import { emptyAccount } from './account.ts'
 import type { AccountState } from './account.ts'
@@ -299,7 +300,8 @@ export class AuthController {
         const readOnly = method === 'GET' || method === 'POST' &&
           /^\/api\/v1\/workout-sessions\/recent-(performance|cardio)\/lookup$/.test(path)
         const recoverableWorkoutWrite = method === 'POST' && /^\/api\/v1\/workout-sessions(?:\/[0-9a-f-]+\/(?:finish|takeover))?$/.test(path)
-          || method === 'PUT' && /^\/api\/v1\/workout-sessions\/[0-9a-f-]+\/snapshot$/.test(path)
+          || method === 'PUT' && (/^\/api\/v1\/workout-sessions\/[0-9a-f-]+\/snapshot$/.test(path)
+            || path.startsWith(combinationMemoRoot))
         // The frozen workout writes can reconcile a lost response while the account is still reachable.
         if (globalThis.navigator?.onLine === false || !readOnly && !recoverableWorkoutWrite) this.networkUnavailable()
         else {

@@ -73,7 +73,6 @@ export function flowWeights(state: EditorState, suggestions?: Suggestions<Recent
       workingUnavailable: working?.initial && !workingKg ? suggestion?.status === 'pending' ? 'pending' : 'unavailable' : undefined,
       approved: applied?.nextApprovedWeightKg ?? initial?.approvedWeightKg ?? null,
       mode: working?.context.kind === 'INITIAL_APPROVED' ? 'approved' : working?.context.kind === 'APPROVAL_REQUEST' ? 'progression' : 'today',
-      memo: state.memos?.[id] ?? w.equipmentMemos?.[id] ?? '',
       sets: plannedOrdinals(w, id).map(ordinal => {
         const key = slotKey(id, ordinal)
         const existing = { ...w.drafts[key], ...state.drafts[key] }

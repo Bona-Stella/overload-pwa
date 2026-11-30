@@ -9,7 +9,7 @@ import { workoutSaveStatus } from '../src/features/workout-local/save-status.ts'
 import { cardioCompletionInput } from '../src/features/workout-local/completion-input.ts'
 import { session, bootstrap, SESSION_EXERCISE as E, EXERCISE, OTHER } from './fixtures/workout-online-data.mjs'
 const local=()=>createLocalWorkout(session(),bootstrap.settings)
-const state=w=>({workout:w,drafts:{},cardioDrafts:{},memos:{},writable:true})
+const state=w=>({workout:w,drafts:{},cardioDrafts:{},writable:true})
 const at=Date.parse(session().startedAt)+1000
 const suggestion=(workout,id,sets,weightKg='42.123456')=>{
   const {key,sourcePlacementId}=weightLookup(workout,id)
@@ -184,12 +184,11 @@ test('sparse exclusions never renumber completed ordinals and huge counts stay b
   const view=flowWeights(state(w))[0];assert.equal(view.plannedCount,100)
   assert.equal(view.sets.length,21);assert.equal(isWeightDone(view),false);assert.ok(localWorkout(w))
 })
-test('acknowledged snapshots and local memo do not invent a server memo contract',()=>{
-  const w=local();w.equipmentMemos[E]='기기 내 메모'
-  assert.equal(flowWeights(state(w))[0].memo,'기기 내 메모')
-  assert.equal(flowWeights({...state(w),memos:{[E]:'아직 저장하지 못한 입력'}})[0].memo,'아직 저장하지 못한 입력')
-  const next=applyLocalChange(w,x=>{x.equipmentMemos[E]='최신 메모';x.currentExerciseId=E})
-  assert.equal(next.localRevision,w.localRevision);assert.deepEqual(next.snapshot,w.snapshot)
+test('the workout model and applied snapshot carry no equipment memo state',()=>{
+  const w=local()
+  assert.equal(Object.hasOwn(w,'equipmentMemos'),false)
+  assert.equal(Object.hasOwn(w.snapshot,'equipmentMemos'),false)
+  assert.equal(Object.hasOwn(flowWeights(state(w))[0],'memo'),false)
 })
 test('confirmed undo exposes original draft and a new completion uses a new UUID',()=>{
   const w=local();editDraft(w,E,1,{weight:'62.500000',reps:'0009'});completeSet(w,E,1,at,()=>OTHER)

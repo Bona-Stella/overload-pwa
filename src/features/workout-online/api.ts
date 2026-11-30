@@ -1,3 +1,5 @@
+import { combinationMemoRoot, normalizeMemoText, validMemoText } from './combination-memo-contract.ts'
+import type { MemoCombination, MemoEdit, MemoResult, MemoView } from './combination-memo-contract.ts'
 import {savedReview} from './saved-weight-review.ts'
 import type {SavedReview,ReviewApproval} from './saved-weight-review.ts'
 import type { AuthController } from '../auth/controller.ts'
@@ -27,6 +29,19 @@ const recordAck = (x: unknown) => v.object(x) && v.uuid(x.sessionId) && v.status
   && v.array(x.changeEventIds, v.uuid) && v.nullable(x.deletedAt, v.instant) && v.nullable(x.achievement, v.achievement)
 const validRestSettings = (x: unknown) => v.object(x) && v.restDuration(x.restLowSeconds) && v.restDuration(x.restMediumSeconds) && v.restDuration(x.restHighSeconds)
 
+function combinationMemoPath(combination: MemoCombination) {
+  const path = idPath(combinationMemoRoot.slice(0, -1), combination.exerciseId)
+  const query = new URLSearchParams()
+  if (combination.manufacturerId !== null) query.set('manufacturerId', combination.manufacturerId)
+  if (combination.loadType !== null) query.set('loadType', combination.loadType)
+  const encoded = query.toString()
+  return encoded ? path + '?' + encoded : path
+}
+const memoView = (value: unknown): value is MemoView =>
+  v.object(value) && v.uuid(value.userId) && v.counter(value.dataGeneration) && v.counter(value.version)
+  && (value.text === null || typeof value.text === 'string' && validMemoText(value.text) && normalizeMemoText(value.text) !== null)
+  && (value.version === '0' ? value.text === null && value.updatedAt === null : v.instant(value.updatedAt))
+
 const exerciseKind = (value: Record<string, unknown>) =>
   ['WEIGHT', 'CARDIO', 'STATIC_HOLD', 'STRETCH', 'OTHER'].includes(String(value.exerciseType))
     && ['SETS_REPS', 'CARDIO', 'HOLD_DURATION', 'UNSPECIFIED'].includes(String(value.recordMethod))
@@ -52,6 +67,14 @@ export class WorkoutApi {
     if (!envelope(result.data, scope) || !guard(result.data)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
     if (id && result.data.id !== id && result.data.sessionId !== id) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
     return result.data as T
+  }
+  combinationMemo(scope: Scope, combination: MemoCombination, signal: AbortSignal) {
+    return this.call<MemoView>(scope, combinationMemoPath(combination), 'GET', undefined, signal, memoView)
+  }
+  saveCombinationMemo(scope: Scope, combination: MemoCombination, edit: MemoEdit, signal: AbortSignal) {
+    return this.call<MemoResult>(scope, combinationMemoPath(combination), 'PUT', edit, signal, data =>
+      memoView(data) && data.version !== '0' && 'outcome' in data
+      && (data.outcome === 'APPLIED' || data.outcome === 'CONFIRMED' || data.outcome === 'SUPERSEDED'))
   }
   recentPerformance(scope: Scope, items: WeightLookup[], signal: AbortSignal) {
     return this.scopedRequest<Scope & { items: RecentPerformance[] }>(scope, root + '/recent-performance/lookup', 'POST', { items }, signal,

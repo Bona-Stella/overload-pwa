@@ -77,7 +77,7 @@ export function AuthApp() {
     if (guard) setNavigating(true)
     try {
       if (restGuard && !await restGuard()) return false
-      const saved = guard ? await guard() : true
+      const saved = (await workspaceActions.current?.flushMemos()) !== false && (guard ? await guard() : true)
       setLocalExitIssue(!saved)
       const latest = controller.getSnapshot()
       const entry = window.history.state?.overloadNavigation
@@ -92,11 +92,11 @@ export function AuthApp() {
   useNavigationGuard(useCallback(async () => {
     const before = controller.getSnapshot(), guard = localExitGuard.current
     if (before.pending !== null || navigationPending.current || (await restExitGuard.current?.(true)) === false) return false
-    const saved = await (guard?.() ?? Promise.resolve(true))
+    const saved = (await workspaceActions.current?.flushMemos()) !== false && await (guard?.() ?? Promise.resolve(true))
     setLocalExitIssue(!saved)
     return saved && controller.getSnapshot().userId === before.userId && localExitGuard.current === guard
   }, [controller]))
-  const flushLocal = async () => { const saved = await (localExitGuard.current?.() ?? Promise.resolve(true)); setLocalExitIssue(!saved); return saved }
+  const flushLocal = async () => { const saved = (await workspaceActions.current?.flushMemos()) !== false && await (localExitGuard.current?.() ?? Promise.resolve(true)); setLocalExitIssue(!saved); return saved }
   const showAuthTimer = !!state.challenge || state.accountOpen || state.status === 'anonymous' && state.resendAt > now
   useEffect(() => {
     if (!showAuthTimer) return
@@ -177,7 +177,7 @@ export function AuthApp() {
   return <WorkoutWorkspace actionsRef={workspaceActions} onExitGuard={registerExitGuard} tab={tab} onNavigate={navigate}
     catalogOpen={catalogOpen} restOpen={restOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
     renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock) => {
-      const showingOfflineWorkout = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
+      const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
       return <AppShell authenticated={authenticated} tab={tab} onNavigate={navigateFromTabs} onRetap={() => {
         if (tab === 'settings') {
           setSettingsAccountRetry(value => settingsSummary?.request === value ? value + 1 : value)
@@ -187,10 +187,10 @@ export function AuthApp() {
     {state.status === 'anonymous' && <LoginScreens hidden={!!legal} state={state} controller={controller} now={now}
       onLegal={document => changeScreenPath(legalPaths[document])} />}
     {legal ? <LegalScreen document={legal} onBack={() => navigateBack(() => changeScreenPath('/', true))} /> : <>
-    {state.status !== 'anonymous' && !showingOfflineWorkout && !state.accountOpen && <AuthFeedback state={settingsMain ? { ...state, issue: null } : state} />}
+    {state.status !== 'anonymous' && !showingOfflineEditor && !state.accountOpen && <AuthFeedback state={settingsMain ? { ...state, issue: null } : state} />}
     {state.status === 'checking' ? checkingHome
       ? <HomeStartup label="로그인 상태를 확인하고 있어요." /> : <LoadingSkeleton layout="auth" label="로그인 상태를 확인하고 있어요." />
-      : state.status === 'unavailable' ? !showingOfflineWorkout && <Card className="auth-panel auth-recovery stack"><p className="eyebrow">CONNECTION</p><h1>연결을 확인해 주세요</h1><p className="muted">현재 로그인 상태를 확인하지 못했습니다. 연결 문제만으로 로그아웃 처리하지 않습니다.</p><Button variant="primary" className="full" disabled={busy} onClick={async () => { if (await flushLocal()) void controller.restore() }}>{busy ? '확인 중…' : '로그인 상태 다시 확인'}</Button></Card>
+      : state.status === 'unavailable' ? !showingOfflineEditor && <Card className="auth-panel auth-recovery stack"><p className="eyebrow">CONNECTION</p><h1>연결을 확인해 주세요</h1><p className="muted">현재 로그인 상태를 확인하지 못했습니다. 연결 문제만으로 로그아웃 처리하지 않습니다.</p><Button variant="primary" className="full" disabled={busy} onClick={async () => { if (await flushLocal()) void controller.restore() }}>{busy ? '확인 중…' : '로그인 상태 다시 확인'}</Button></Card>
       : authenticated && state.accountOpen ? <AccountSettings key={state.userId + ':' + (state.account?.challenge?.id ?? 'none')} state={state} controller={controller} now={now} onBack={accountBack} /> : null}
     {authenticated && tab === 'settings' && <SettingsMain userId={state.userId} hidden={!settingsMain || focused} busy={busy} checkUpdateBlock={checkUpdateBlock} account={settingsSummary?.data ?? undefined} accountLoading={!settingsSummary || settingsSummary.request !== settingsAccountRetry} accountIssue={settingsSummary?.message}
       onRetryAccount={settingsSummary?.failed ? () => setSettingsAccountRetry(value => value + 1) : undefined}
@@ -204,7 +204,7 @@ export function AuthApp() {
     <Toast toast={reloadFeedback.toast ?? settingsFeedback.toast} onDismiss={reloadFeedback.toast ? reloadFeedback.dismiss : settingsFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     {state.status === 'unavailable' && state.offlineNetworkFailure && !state.localWorkoutUserId && <OfflineResume onExitGuard={registerExitGuard}
       onActiveChange={setOfflineWorkoutOpen} onReconnect={async () => { if (await flushLocal()) void controller.restore() }} />}
-    {localExitIssue && !showingOfflineWorkout && <p className="notice error" role="alert">입력 초안을 이 기기에 저장하지 못해 화면을 유지했습니다. 로컬 저장 오류를 해결한 뒤 다시 시도해 주세요.</p>}
+    {localExitIssue && !showingOfflineEditor && <p className="notice error" role="alert">입력 초안을 이 기기에 저장하지 못해 화면을 유지했습니다. 로컬 저장 오류를 해결한 뒤 다시 시도해 주세요.</p>}
     {logoutOpen && <Dialog tone="warning" title="로그아웃할까요?" dismissBlocked={busy} onClose={() => setLogoutOpen(false)}>
       <div className="stack">
         <p>미전송 기록과 입력·타이머·운동 사본은 이 기기에 남아요.<br />결과를 확인 중인 운동 시작 요청도 보존돼요.<br />다시 인증하면 이 기기의 데이터를 볼 수 있어요.<br />데모 기록은 실제 계정에 연결되지 않아요.</p>

@@ -32,9 +32,9 @@ function ExerciseHeading({ index, name }: { index: number; name: string }) {
   </h3>
 }
 
-export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleLoading, timeZone, managementBlocked, deleting, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retry }: {
+export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleLoading, timeZone, managementBlocked, deleting, memoActive = true, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retry }: {
   routine: Routine; exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; presets?: SchedulePreset[]
-  scheduleLoading?: boolean; timeZone?: string; managementBlocked: boolean
+  scheduleLoading?: boolean; timeZone?: string; managementBlocked: boolean; memoActive?: boolean
   onBack: () => void; backLabel?: string; onEdit?: () => void; onDelete?: () => void; deleting?: boolean; retry?: ReactNode
 }) {
   const weights = activeWeights(routine)
@@ -80,7 +80,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
             { label: '최소 반복', value: placement.minReps },
             { label: '최대 반복', value: placement.maxReps },
           ]} />
-          <CombinationMemo exerciseId={placement.standardExerciseId} equipment={placement} readOnly className={styles.memo} />
+          <CombinationMemo exerciseId={placement.standardExerciseId} equipment={placement} active={memoActive} readOnly className={styles.memo} />
         </Card>
       })}
     </section>

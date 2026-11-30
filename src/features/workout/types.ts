@@ -85,7 +85,6 @@ export type WorkoutState = {
   schedule: Record<string, string>
   progress: Record<string, number>
   benchmarks: Record<string, Benchmark>
-  memos: Record<string, string>
   restSettings: RestSettings
   active: WorkoutSession | null
   history: WorkoutSession[]

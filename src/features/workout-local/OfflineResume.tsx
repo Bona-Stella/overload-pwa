@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { navigateBack, useScreenHistory } from '../../app/navigation.ts'
 import { useAuth } from '../auth/context.ts'
 import { WorkoutApi } from '../workout-online/api.ts'
+import { CombinationMemoProvider } from '../workout-online/CombinationMemo.tsx'
+import { CombinationMemoSession } from '../workout-online/combination-memo-session.ts'
 import type { ExitGuardRegistration } from './types.ts'
 import type { OfflineSource } from './offline-access.ts'
 import { OFFLINE_FENCE } from './offline-access.ts'
@@ -51,6 +53,15 @@ export function OfflineResume({ onExitGuard, onActiveChange, onReconnect }: { on
     document.addEventListener('visibilitychange', visible)
     return () => { current = false; choice.current = false; window.removeEventListener('storage', changed); document.removeEventListener('visibilitychange', visible) }
   }, [])
+  const memoSession = useMemo(() => {
+    if (!source) return null
+    const allowed = () => {
+      const a = controller.getSnapshot()
+      return offlineAccess.matches(source.permit) && a.status === 'unavailable' && !!a.offlineNetworkFailure
+        && a.pending !== 'logout' && !a.localWorkoutUserId
+    }
+    return new CombinationMemoSession(source.permit, api, allowed, () => false, () => {})
+  }, [api, controller, source])
   if (!eligible) return null
   const authorized = () => {
     const a = controller.getSnapshot()
@@ -58,9 +69,9 @@ export function OfflineResume({ onExitGuard, onActiveChange, onReconnect }: { on
   }
   return <section className="stack" aria-label="오프라인 운동 이어가기">
     {issue && <StatusNotice error>이 기기의 운동을 불러오지 못했습니다. 연결 상태를 확인해 주세요.</StatusNotice>}
-    {chosen && source && <LocalWorkoutScreen key={source.permit.sessionId + ':' + source.permit.writerEpoch} server={source.server} policy={source.workout.restPolicy} definitions={[]} authorized={authorized} localOnly offlineRestart onExitGuard={registerExit}
-      onHome={() => navigateBack(() => { void (exitGuard.current?.() ?? Promise.resolve(true)).then(saved => { if (saved) setSelected(null, true) }) })}
-      accountIssue={state.issue?.message} onReconnect={onReconnect} sync={{ api, online: () => false }} />}
+    {chosen && source && <CombinationMemoProvider session={memoSession} online={false}><LocalWorkoutScreen key={source.permit.sessionId + ':' + source.permit.writerEpoch} server={source.server} policy={source.workout.restPolicy} definitions={[]} authorized={authorized} localOnly offlineRestart onExitGuard={registerExit}
+      onHome={() => navigateBack(() => { void (async () => (await memoSession?.flushLocal()) !== false && await (exitGuard.current?.() ?? Promise.resolve(true)))().then(saved => { if (saved) setSelected(null, true) }) })}
+      accountIssue={state.issue?.message} onReconnect={onReconnect} sync={{ api, online: () => false }} /></CombinationMemoProvider>}
     {source === undefined && <LoadingSkeleton layout="workout" label="이 기기에 저장된 운동을 확인하는 중입니다." />}
   </section>
 }

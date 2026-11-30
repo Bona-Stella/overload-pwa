@@ -50,7 +50,7 @@ export function isWorkoutState(v: unknown): v is WorkoutState {
   const routines = v.routines as { id: string; exercises: { exerciseId: string; id: string }[]; cardio?: { id: string }[] }[]
   if (!unique(definitions) || !unique(routines) || !unique(routines.flatMap(r => [...r.exercises, ...(r.cardio ?? [])])) || routines.some(r => r.exercises.some(e => !definitions.some(d => d.id === e.exerciseId)) || r.cardio?.some(e => definitions.some(d => d.id === e.id)))) return false
   if (v.progressChanges !== undefined && (!list(v.progressChanges, progressChange) || !unique(v.progressChanges))) return false
-  return record(v.schedule) && Object.entries(v.schedule).every(([day, id]) => /^[0-6]$/.test(day) && routines.some(r => r.id === id)) && dictionary(v.progress, number) && dictionary(v.memos, text) && dictionary(v.benchmarks, b => record(b) && text(b.sessionId) && list(b.reps, integer)) && record(v.restSettings) && positive(v.restSettings.low) && positive(v.restSettings.medium) && positive(v.restSettings.high) && (v.active === null || session(v.active, false)) && list(v.history, h => session(h, true))
+  return record(v.schedule) && Object.entries(v.schedule).every(([day, id]) => /^[0-6]$/.test(day) && routines.some(r => r.id === id)) && dictionary(v.progress, number) && dictionary(v.benchmarks, b => record(b) && text(b.sessionId) && list(b.reps, integer)) && record(v.restSettings) && positive(v.restSettings.low) && positive(v.restSettings.medium) && positive(v.restSettings.high) && (v.active === null || session(v.active, false)) && list(v.history, h => session(h, true))
 }
 
 export function loadWorkout(storage: StorageAdapter): { state: WorkoutState; error: string | null; blocked: boolean } {

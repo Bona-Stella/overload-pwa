@@ -9,6 +9,12 @@ import type { WorkoutState } from './types'
 import { CardioScreen, SessionCardioAdder } from './CardioScreen'
 import { CARDIO_STATUS, cardioCounts } from './cardio'
 
+function DemoMemo() {
+  const [memo, setMemo] = useState('')
+  return <section className="card memo-card"><label>기구 세팅 메모<textarea value={memo}
+    placeholder="예: 의자 높이 3 · 그립 눈금 2" onChange={event => setMemo(event.target.value)} rows={3} /></label></section>
+}
+
 type Props = { hiddenRecommendations?:ReadonlySet<string>; onDismissRecommendation?:(key:string)=>void; state: WorkoutState; now: number; onUpdate: (transform: (s: WorkoutState) => WorkoutState) => boolean; onExit: () => void; onFinish: () => void; onCreate: (name: string) => string }
 
 export function WorkoutScreen({ state, now, onUpdate, onExit, onFinish, onCreate, hiddenRecommendations: hidden, onDismissRecommendation }: Props) {
@@ -99,7 +105,7 @@ export function WorkoutScreen({ state, now, onUpdate, onExit, onFinish, onCreate
         {advice && <p className={`notice ${advice === 'increase' ? 'success' : 'warning'}`}>{advice === 'increase' ? '목표 달성! 중량 증가를 고려해 보세요.' : '목표 하한 미달 · 중량 감소를 고려해 보세요.'}<br /><span className="small">중량은 직접 확인하기 전까지 유지됩니다.</span></p>}
         <button data-close-text={edit||undefined} className="quiet full" onClick={() => setEdit(!edit)}>{edit ? '임시 편집 닫기' : '현재 세션에서 세트 / 종목 변경'}</button>
         {edit && <section className="card stack"><p className="small muted">현재 운동에만 적용됩니다. 완료 기록을 먼저 취소해야 해당 세트나 종목을 제외할 수 있습니다.</p><button className="outline" onClick={() => onUpdate(s => addSessionSet(s, exercise.id))}>＋ 본세트 추가</button><button className="outline" onClick={() => setPicker('add')}>＋ 종목 추가</button><button className="outline" onClick={() => setCardioAdd(true)}>＋ 유산소 추가</button><button className="quiet" disabled={exercise.sets.some(s => s.actual)} onClick={() => setPicker('replace')}>현재 종목 교체</button><button className="quiet danger" disabled={exercise.sets.some(s => s.actual) || session.exercises.length <= 1} onClick={() => { if (window.confirm('현재 종목을 이번 운동에서만 제외할까요?')) onUpdate(s => removeSessionExercise(s, exercise.id)) }}>현재 종목 제외</button></section>}
-        <section className="card memo-card"><label>기구 세팅 메모<textarea value={state.memos[exercise.exerciseId] ?? ''} placeholder="예: 의자 높이 3 · 그립 눈금 2" onChange={event => onUpdate(s => ({ ...s, memos: { ...s.memos, [exercise.exerciseId]: event.target.value } }))} rows={3} /></label><p className="small muted">이 종목의 기본 메모로 다음 운동에도 유지됩니다.</p></section>
+        <DemoMemo key={exercise.exerciseId} />
         <div className="bottom-actions workout-actions">
           {weightDone && <button className="outline full cardio-add-end" onClick={() => setCardioAdd(true)}>＋ 유산소 추가</button>}
           {restWarning && <aside className={`rest-preparation-card${restUrgent ? ' rest-urgent' : ''}`} role="status" aria-label="휴식 종료 준비"><span>다음 세트 준비</span><strong>{restRemaining}<small>초</small></strong></aside>}

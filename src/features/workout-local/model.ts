@@ -44,7 +44,7 @@ export function createLocalWorkout(server: Session, restPolicy: RestPolicy): Loc
       ?? state.appliedPlan.cardioActivities.at(-1)?.sessionActivityId ?? state.appliedPlan.weightExercises.at(-1)?.sessionExerciseId ?? '',
     startedWeights: {}, preparationFrom: {},
     warmupCompleted: server.localRevision !== '0' || state.performedSets.length > 0 || state.cardioResults.length > 0 || !state.appliedPlan.weightExercises.length,
-    equipmentMemos: {}, restPolicy: { ...restPolicy }, rests: {} }
+    restPolicy: { ...restPolicy }, rests: {} }
   initializeSessionClock(workout, server, Date.now())
   return workout
 }

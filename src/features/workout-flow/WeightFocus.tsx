@@ -39,15 +39,15 @@ export function KgWheel({ label, value, onChange, step = 2.5, compact = false, p
 }
 
 export function WeightFocus({ weight, position, description, manufacturers, progressNote, issue, preparing, resting, completionProtected, editing, editTools,
-  onReps, onComplete, onUndo, onExcludeSet, onAddSet, onWeight, onEdit, onMemo, onList, onEnd, memoNote, approvalNote, memoContent, memoOpen = true, onMemoToggle, preview = false }: {
+  onReps, onComplete, onUndo, onExcludeSet, onAddSet, onWeight, onEdit, onList, onEnd, approvalNote, memoContent, memoOpen = true, onMemoToggle, preview = false }: {
   weight: WeightFocusData; position: number; description: string; manufacturers: Manufacturer[]; progressNote?: string
   issue?: ReactNode; preparing?: boolean; resting: boolean; completionProtected?: boolean; editing: boolean; editTools: ReactNode
   onReps: (id: number, reps: string) => void; onComplete: (id: number) => void
   onUndo: (id: number) => void; onExcludeSet: (id: number) => void
   onAddSet: () => void
-  onWeight: () => void; onEdit: () => void; onMemo: (memo: string) => void
+  onWeight: () => void; onEdit: () => void
   onList: () => void; onEnd: () => void
-  memoContent?: ReactNode; memoNote?: string; approvalNote?: string; preview?: boolean
+  memoContent: ReactNode; approvalNote?: string; preview?: boolean
   memoOpen?: boolean; onMemoToggle?: () => void
 }) {
   const completed = weight.sets.filter(s => s.result).length
@@ -59,9 +59,6 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
   const workingInitial = weight.workingInitial || !weight.working
   const shownWeight = weight.working || (weight.workingUnavailable ? '—' : '0')
   const memoId = useId()
-  const memo = memoContent ?? <><label>기구 세팅 메모<textarea data-workout-memo={preview ? undefined : ''} rows={2} value={weight.memo} readOnly={preview}
-    onChange={preview ? undefined : event => onMemo(event.target.value)} placeholder="예: 의자 높이 3" /></label>
-    <small className="muted">{memoNote ?? '검토 세션에서 메모를 확인할 수 있습니다.'}</small></>
   return <>
     <section className={styles.focus}>
       <p className={styles.eyebrow}>WEIGHT</p>
@@ -134,7 +131,7 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
         기구 세팅 메모
         <Icon icon={memoChevron} />
       </Button>}
-      {onMemoToggle ? <div id={memoId} hidden={!memoOpen}>{memo}</div> : memo}
+      {onMemoToggle ? <div id={memoId} hidden={!memoOpen}>{memoContent}</div> : memoContent}
     </section>
     <Button className={styles.endWorkout} onClick={preview ? undefined : onEnd}>운동 종료</Button>
   </>

@@ -1,5 +1,5 @@
 import { revealWorkingWeight } from '../../../src/features/workout-flow/revealWorkingWeight.ts'
-import { CombinationMemo } from '../../../src/features/workout-online/CombinationMemo.tsx'
+import { MemoEditor } from '../../../src/features/workout-online/CombinationMemo.tsx'
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -219,7 +219,7 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
     const original = weight && session.deload ? recoveryOriginal.weightPlacements.find(p => p.id === source?.sourcePlacementId) : undefined
     return <>
       {weight && <WeightFocus preview={preview} weight={weight} position={at + 1}
-        memoContent={<CombinationMemo preview={preview} exerciseId={weight.standardId} equipment={weight} initialText={weight.memo} />} onAddSet={() => updateWeight(addSet(weight))}
+        memoContent={<MemoEditor text={weight.memo} readOnly={preview} status="검수용 메모" onChange={preview ? undefined : memo => updateWeight({ ...weight, memo })} onClear={preview ? undefined : () => updateWeight({ ...weight, memo: '' })} />} onAddSet={() => updateWeight(addSet(weight))}
         description={exerciseDescription(sessionExercises.find(e => e.id === weight.standardId) ?? { id: weight.standardId, name: weight.name, aliases: [] })}
         manufacturers={manufacturers} progressNote={original ? `디로딩 목표 ${source?.approvedWeightKg}kg · 원본 목표 ${original.approvedWeightKg}kg × ${original.setCount}세트` : undefined}
         issue={preview ? null : issueView} resting={restRemaining(weight, now) > 0} editing={!preview && editing}
@@ -231,7 +231,6 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
           setIssue('')
         }}
         onExcludeSet={id => updateWeight({ ...weight, sets: weight.sets.filter(s => s.id !== id) })}
-        onMemo={memo => updateWeight({ ...weight, memo })}
         editTools={<>
           <EquipmentEditor key={weight.id} equipment={weight} manufacturers={manufacturers} onApply={equipment => updateWeight({ ...weight, ...equipment })} />
           <Card>

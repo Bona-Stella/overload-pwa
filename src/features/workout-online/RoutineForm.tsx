@@ -73,8 +73,8 @@ function EmptyExerciseList({ weight = false }: { weight?: boolean }) {
   </Card>
 }
 
-export function RoutineForm({ routine, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', recentApi, recentScope = null, recordsRevision = 0 }: {
-  recentApi?: Pick<WorkoutApi, 'recentPerformance'>; recentScope?: Scope | null; recordsRevision?: number
+export function RoutineForm({ routine, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', recentApi, recentScope = null, recordsRevision = 0, memoActive = true, offlineMemoEditor = false }: {
+  recentApi?: Pick<WorkoutApi, 'recentPerformance'>; recentScope?: Scope | null; recordsRevision?: number; memoActive?: boolean; offlineMemoEditor?: boolean
   activities?:CardioActivity[]; onSaved?:(id: string, name: string)=>void; managementBlocked?:boolean; routine: Routine | null; generation: string; exercises: StandardExercise[]; manufacturers?: Manufacturer[]; busy: boolean; controller: Pick<WorkoutOnlineController, 'saveRoutine' | 'removedRoutine' | 'invalidateScope'> & Partial<Pick<WorkoutOnlineController, 'getSnapshot'>>; onClose: () => void; navigationKey?: string; backLabel?: string
 }) {
   const editing = routine !== null
@@ -255,14 +255,16 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
   const cardClass = `stack ${editStyles.exercise}`
   return <form ref={form} className={`${styles.editor} stack online-routine ${editStyles.form}${editing ? '' : ' ' + editStyles.create}`} data-keyboard-editor data-picking={picker !== null} aria-label={title} noValidate onSubmit={event => { event.preventDefault(); void save() }}>
     <RecordSubpageHeader title={title} onBack={close} backLabel={backLabel} backDisabled={locked} />
-    <fieldset disabled={locked || managementBlocked || submitted !== null} className="stack online-fieldset">
-      <h2 className={editStyles.group}>기본 정보</h2>
-      <section className={styles.formbox}>
-        <label className={styles.identityField}>루틴 이름<input className={ui.input} placeholder="나의 루틴" value={name} onChange={e => setName(e.target.value)} /></label>
-        <TagPicker value={tag} onChange={setTag} />
-      </section>
-      <h3 className={editStyles.group}>WEIGHT <small>총 {weights.length}종목</small></h3>
-      {!editing && !weights.length && <EmptyExerciseList weight />}
+    <fieldset disabled={(locked || managementBlocked || submitted !== null) && !offlineMemoEditor} className="stack online-fieldset">
+      <div className={editStyles.groupContents} inert={offlineMemoEditor}>
+        <h2 className={editStyles.group}>기본 정보</h2>
+        <section className={styles.formbox}>
+          <label className={styles.identityField}>루틴 이름<input className={ui.input} placeholder="나의 루틴" value={name} onChange={e => setName(e.target.value)} /></label>
+          <TagPicker value={tag} onChange={setTag} />
+        </section>
+        <h3 className={editStyles.group}>WEIGHT <small>총 {weights.length}종목</small></h3>
+        {!editing && !weights.length && <EmptyExerciseList weight />}
+      </div>
       {weights.map((w, index) => {
         const definition = exercises.find(e => e.id === w.standardExerciseId)
         const description = definition ? exerciseDescription(definition) : '부위·근육 미분류'
@@ -271,74 +273,80 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         const suggestion = suggestions.get(w.id)
         const settingWeight = w.approvedWeightKg === null ? w.initialWeightKg || suggestedWeight(suggestion) : w.nextWeightKg
         return <Card className={cardClass} key={w.id} aria-label={`웨이트 ${index + 1}`} ref={addedCardId === w.id ? addedCard : undefined}>
-          <ExerciseEditHeading index={index} name={w.exerciseName} description={description} picking={picker === w.id} onChange={() => showPicker(w.id)} />
-          <EquipmentFields value={w} manufacturers={manufacturers} onChange={value => {
-            if (value.manufacturerId === w.manufacturerId && value.loadType === w.loadType) return
-            changeWeight(w.id, { ...value, ...(w.approvedWeightKg !== null ? { id:newId(), approvedWeightKg:null, initialWeightKg:'', approve:false, nextWeightKg:'', restore:false } : {}) })
-          }} />
-          <RoutineTargetFields value={w} initial={w.initialTargets}
-            onChange={changes => changeWeight(w.id, { ...changes, initialTargets: w.initialTargets?.filter(key => !(key in changes)) })} />
-          <div className={editStyles.weight}>
-            <div><span>설정 중량</span><small>{step}kg 단위</small></div>
-            <KgWheel label="설정 중량" step={step} compact required value={settingWeight} valueState={unconfirmed ? 'initial' : 'confirmed'}
-              valueNote={unconfirmed && !settingWeight ? suggestion?.status === 'pending' ? '이전 중량 확인 중' : '이전 중량을 확인하지 못했어요' : undefined}
-              onChange={value => {
-              if (w.approvedWeightKg === null) changeWeight(w.id, { initialWeightKg: value })
-              else {
-                const approve = value !== weightDraft(w.approvedWeightKg)
-                changeWeight(w.id, { nextWeightKg: approve ? value : w.approvedWeightKg, approve })
-              }
+          <div className={editStyles.groupContents} inert={offlineMemoEditor}>
+            <ExerciseEditHeading index={index} name={w.exerciseName} description={description} picking={picker === w.id} onChange={() => showPicker(w.id)} />
+            <EquipmentFields value={w} manufacturers={manufacturers} onChange={value => {
+              if (value.manufacturerId === w.manufacturerId && value.loadType === w.loadType) return
+              changeWeight(w.id, { ...value, ...(w.approvedWeightKg !== null ? { id:newId(), approvedWeightKg:null, initialWeightKg:'', approve:false, nextWeightKg:'', restore:false } : {}) })
+            }} />
+            <RoutineTargetFields value={w} initial={w.initialTargets}
+              onChange={changes => changeWeight(w.id, { ...changes, initialTargets: w.initialTargets?.filter(key => !(key in changes)) })} />
+            <div className={editStyles.weight}>
+              <div><span>설정 중량</span><small>{step}kg 단위</small></div>
+              <KgWheel label="설정 중량" step={step} compact required value={settingWeight} valueState={unconfirmed ? 'initial' : 'confirmed'}
+                valueNote={unconfirmed && !settingWeight ? suggestion?.status === 'pending' ? '이전 중량 확인 중' : '이전 중량을 확인하지 못했어요' : undefined}
+                onChange={value => {
+                  if (w.approvedWeightKg === null) changeWeight(w.id, { initialWeightKg: value })
+                  else {
+                    const approve = value !== weightDraft(w.approvedWeightKg)
+                    changeWeight(w.id, { nextWeightKg: approve ? value : w.approvedWeightKg, approve })
+                  }
+                }} />
+            </div>
+          </div>
+          <CombinationMemo exerciseId={w.standardExerciseId} equipment={w} active={memoActive} disabled={locked || submitted !== null} />
+          <div className={editStyles.groupContents} inert={offlineMemoEditor}>
+            <ExerciseActions index={index} count={weights.length} onMove={delta => setWeights(v => move(v, index, delta))} onRemove={() => {
+              setWeights(values => values.filter(x => x.id !== w.id))
+              if (picker === w.id) setPicker(null)
             }} />
           </div>
-          <CombinationMemo exerciseId={w.standardExerciseId} equipment={w} draftNotice="미저장 · 새로고침하면 메모가 사라집니다." />
-          <ExerciseActions index={index} count={weights.length} onMove={delta => setWeights(v => move(v, index, delta))} onRemove={() => {
-            setWeights(values => values.filter(x => x.id !== w.id))
-            if (picker === w.id) setPicker(null)
-          }} />
         </Card>
       })}
-      <button data-close-text={editing && picker !== null || undefined} type="button" className="outline" aria-expanded={editing ? picker !== null : picker === 'add'} onClick={()=>{ if (!editing || picker === null) showPicker('add'); else setPicker(null) }}>{editing && picker !== null ? '종목 선택 닫기' : '+ 웨이트 종목 추가'}</button>
-      {picker !== null && <section ref={searchRegion} data-edit-picker className={`${styles.formbox} ${styles.searchRegion} stack`} aria-label={picker === 'add' ? '웨이트 종목 추가 선택' : '웨이트 종목 변경 선택'}><ExerciseSearch key={picker} exercises={exercises} defaultOpen onCancel={() => setPicker(null)} onSelect={exercise => {
-        const fresh: WeightDraft = { id: newId(), standardExerciseId: exercise.id, exerciseName: exercise.name, manufacturerId: null, loadType: null,
-          setCount: '3', minReps: '6', maxReps: '10', initialTargets: ['setCount', 'minReps', 'maxReps'],
-          initialWeightKg: '', approvedWeightKg: null, approve: false, nextWeightKg: '' }
-        // A different exercise is a NEW placement; never retarget an immutable existing placement/approval.
-        setWeights(values => picker === 'add' ? [...values, fresh] : values.map(w => w.id !== picker || w.standardExerciseId === exercise.id ? w
-          : { ...fresh, setCount: w.setCount, minReps: w.minReps, maxReps: w.maxReps, initialTargets: w.initialTargets }))
-        if (picker === 'add') setAddedCardId(fresh.id)
-        setPicker(null)
-      }} />{!editing && <button type="button" className="outline" data-close-text onClick={() => setPicker(null)}>종목 선택 닫기</button>}</section>}
-      <h3 className={editStyles.group}>CARDIO <small>총 {chosenCardio.length}종목</small></h3>
-      {!editing && !chosenCardio.length && <EmptyExerciseList />}
-      {cardio.map((c, index) => {
-        const picking = cardioPicker === c.id
-        const selectionOnly = !c.existing && !c.standardExerciseId
-        const search = <CardioSearch activities={activities} onCancel={() => openCardioPicker(null)}
-          onSelect={activity => chooseCardio(c, selectCardio(c, activity))} />
-        if (selectionOnly) return <section key={c.id} ref={cardioSearchRegion} data-edit-picker className={styles.formbox} aria-label="유산소 종목 추가 선택">
-          {search}
-          <button type="button" className="outline" data-close-text onClick={() => openCardioPicker(null)}>유산소 종목 선택 닫기</button>
-        </section>
-        return <Card className={cardClass} key={c.id} aria-label={`유산소 ${index + 1}`}
-          data-edit-picker={picking || undefined} ref={addedCardId === c.id ? addedCard : picking ? cardioSearchRegion : undefined}>
-          <ExerciseEditHeading index={index} name={c.name || '유산소 종목 선택'} description={editing ? undefined : cardioDescription(c, activities)}
-            picking={picking} onChange={() => openCardioPicker(picking ? null : c.id)} />
-          {picking ? search : <CardioPlanFields value={c} onChange={v => changeCardio(c.id, v)} />}
-          <ExerciseActions index={index} count={chosenCardio.length} onMove={delta => setCardio(v => move(v, index, delta))} onRemove={() => {
-            setCardio(values => values.filter(x => x.id !== c.id))
-            if (picking) setCardioPicker(null)
-          }} />
-        </Card>
-      })}
-      <button type="button" className="outline action-pill" onClick={addCardio}>+ 유산소 종목 추가</button>
-      {editing && <details className={editStyles.restore}>
-        <summary>제거한 종목 복원</summary>
-        <div className="stack">
-          <Button onClick={lookupRemoved}>복원 후보 조회</Button>
-          {removed?.weightPlacements.filter(p => !weights.some(w => w.id === p.id)).map(p => <Button key={p.id} onClick={() => setWeights(values => [...values, { ...p, restore: true, setCount: String(p.setCount), minReps: String(p.minReps), maxReps: String(p.maxReps), approve: false, nextWeightKg: p.approvedWeightKg }])}>{p.exerciseName} 배치 복원</Button>)}
-          {removed?.cardioPlacements.filter(p => !cardio.some(c => c.id === p.id)).map(p => <Button key={p.id} onClick={() => setCardio(values => [...values, {id:p.id,existing:true,restore:true,...draftCardio(p.plan)}])}>{p.plan.name} 배치 복원</Button>)}
-        </div>
-      </details>}
+      <div className={editStyles.groupContents} inert={offlineMemoEditor}>
+        <button data-close-text={editing && picker !== null || undefined} type="button" className="outline" aria-expanded={editing ? picker !== null : picker === 'add'} onClick={()=>{ if (!editing || picker === null) showPicker('add'); else setPicker(null) }}>{editing && picker !== null ? '종목 선택 닫기' : '+ 웨이트 종목 추가'}</button>
+        {picker !== null && <section ref={searchRegion} data-edit-picker className={`${styles.formbox} ${styles.searchRegion} stack`} aria-label={picker === 'add' ? '웨이트 종목 추가 선택' : '웨이트 종목 변경 선택'}><ExerciseSearch key={picker} exercises={exercises} defaultOpen onCancel={() => setPicker(null)} onSelect={exercise => {
+          const fresh: WeightDraft = { id: newId(), standardExerciseId: exercise.id, exerciseName: exercise.name, manufacturerId: null, loadType: null,
+            setCount: '3', minReps: '6', maxReps: '10', initialTargets: ['setCount', 'minReps', 'maxReps'],
+            initialWeightKg: '', approvedWeightKg: null, approve: false, nextWeightKg: '' }
+          // A different exercise is a NEW placement; never retarget an immutable existing placement/approval.
+          setWeights(values => picker === 'add' ? [...values, fresh] : values.map(w => w.id !== picker || w.standardExerciseId === exercise.id ? w
+            : { ...fresh, setCount: w.setCount, minReps: w.minReps, maxReps: w.maxReps, initialTargets: w.initialTargets }))
+          if (picker === 'add') setAddedCardId(fresh.id)
+          setPicker(null)
+        }} />{!editing && <button type="button" className="outline" data-close-text onClick={() => setPicker(null)}>종목 선택 닫기</button>}</section>}
+        <h3 className={editStyles.group}>CARDIO <small>총 {chosenCardio.length}종목</small></h3>
+        {!editing && !chosenCardio.length && <EmptyExerciseList />}
+        {cardio.map((c, index) => {
+          const picking = cardioPicker === c.id
+          const selectionOnly = !c.existing && !c.standardExerciseId
+          const search = <CardioSearch activities={activities} onCancel={() => openCardioPicker(null)}
+            onSelect={activity => chooseCardio(c, selectCardio(c, activity))} />
+          if (selectionOnly) return <section key={c.id} ref={cardioSearchRegion} data-edit-picker className={styles.formbox} aria-label="유산소 종목 추가 선택">
+            {search}
+            <button type="button" className="outline" data-close-text onClick={() => openCardioPicker(null)}>유산소 종목 선택 닫기</button>
+          </section>
+          return <Card className={cardClass} key={c.id} aria-label={`유산소 ${index + 1}`}
+            data-edit-picker={picking || undefined} ref={addedCardId === c.id ? addedCard : picking ? cardioSearchRegion : undefined}>
+            <ExerciseEditHeading index={index} name={c.name || '유산소 종목 선택'} description={editing ? undefined : cardioDescription(c, activities)}
+              picking={picking} onChange={() => openCardioPicker(picking ? null : c.id)} />
+            {picking ? search : <CardioPlanFields value={c} onChange={v => changeCardio(c.id, v)} />}
+            <ExerciseActions index={index} count={chosenCardio.length} onMove={delta => setCardio(v => move(v, index, delta))} onRemove={() => {
+              setCardio(values => values.filter(x => x.id !== c.id))
+              if (picking) setCardioPicker(null)
+            }} />
+          </Card>
+        })}
+        <button type="button" className="outline action-pill" onClick={addCardio}>+ 유산소 종목 추가</button>
+        {editing && <details className={editStyles.restore}>
+          <summary>제거한 종목 복원</summary>
+          <div className="stack">
+            <Button onClick={lookupRemoved}>복원 후보 조회</Button>
+            {removed?.weightPlacements.filter(p => !weights.some(w => w.id === p.id)).map(p => <Button key={p.id} onClick={() => setWeights(values => [...values, { ...p, restore: true, setCount: String(p.setCount), minReps: String(p.minReps), maxReps: String(p.maxReps), approve: false, nextWeightKg: p.approvedWeightKg }])}>{p.exerciseName} 배치 복원</Button>)}
+            {removed?.cardioPlacements.filter(p => !cardio.some(c => c.id === p.id)).map(p => <Button key={p.id} onClick={() => setCardio(values => [...values, {id:p.id,existing:true,restore:true,...draftCardio(p.plan)}])}>{p.plan.name} 배치 복원</Button>)}
+          </div>
+        </details>}
+      </div>
     </fieldset>
     <footer className={editStyles.footer}>
       <Button disabled={locked && !saving} pending={saving} onClick={close}>취소</Button>

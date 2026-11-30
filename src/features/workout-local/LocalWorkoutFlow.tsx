@@ -471,7 +471,7 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
         resting={!started || resting || id === workout.currentExerciseId && endingRest}
         completionProtected={id === workout.currentExerciseId && restProtected} editing={!preview && editing}
         memoOpen={open} onMemoToggle={() => setMemoOpen(value => ({ ...value, [id]: !open }))}
-        memoContent={<CombinationMemo preview={preview} hiddenLabel exerciseId={weight.standardId} equipment={weight} initialText={weight.memo} />}
+        memoContent={<CombinationMemo preview={preview} hiddenLabel exerciseId={weight.standardId} equipment={weight} active={visible && open && !preview} />}
         progressNote={workout.snapshot.sessionExercises.some(e => e.id === id && e.replacesInitialExerciseId) ? '대체 수행 ' + weight.sets.filter(s => s.result).length + '/' + weight.sets.length + '세트 · 원계획 슬롯 완료 인정은 서버 확인이 필요합니다.' : changedCombination ? '오늘만 조합 변경 · 공식 중량 검토 제외' : undefined}
         approvalNote={workout.approvalResults.some(r => r.sessionExerciseId === id && r.status === 'PENDING') ? '승인 확인 필요' : '승인 요청 상태 확인'}
         onReps={(ordinal, reps) => {
@@ -485,7 +485,7 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
           model.updateTargets(w, id, plan.setCount - 1, plan.minReps, plan.maxReps)
           w.excludedSetOrdinals = { ...w.excludedSetOrdinals, [id]: [...(w.excludedSetOrdinals?.[id] ?? []), ordinal] }
         })}
-        onWeight={() => setModal('weight')} onEdit={() => setEditing(true)} onMemo={value => controller.memo(id, value)}
+        onWeight={() => setModal('weight')} onEdit={() => setEditing(true)}
         onList={() => setModal('list')} onEnd={requestEnd}
         editTools={<><EquipmentEditor key={id} equipment={weight} manufacturers={manufacturers} onApply={async value => {
           feedback.clear()

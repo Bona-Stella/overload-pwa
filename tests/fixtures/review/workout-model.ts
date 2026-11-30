@@ -16,7 +16,7 @@ import type { RestMiddleSeconds } from '../../../src/features/workout-flow/rest-
 export const reviewRest = { restLowSeconds: 180, restMediumSeconds: 120, restHighSeconds: 90 }
 export const reviewClock = () => Date.now()
 
-export type ReviewWeight = WeightFocusData & {
+export type ReviewWeight = WeightFocusData & { memo: string } & {
   nextSlot: number; rest?: { ends: number; slot: number; middleAt: RestMiddleSeconds | typeof REST_TEST_MIDDLE_SECONDS }
 }
 export type ReviewCardio = CardioFocusData & {

@@ -26,7 +26,7 @@ export function createInitialState(): WorkoutState {
     ].map(([id, name]) => ({ id, name })),
     routines, schedule: { 1: 'push', 2: 'pull', 3: 'legs', 4: 'push', 5: 'pull', 6: 'legs' },
     progress: Object.fromEntries(routines.flatMap(r => r.exercises.map(e => [e.id, e.initialWeight]))),
-    benchmarks: {}, memos: {}, restSettings: { ...DEFAULT_REST_SETTINGS }, active: null, history: [],
+    benchmarks: {}, restSettings: { ...DEFAULT_REST_SETTINGS }, active: null, history: [],
   }
 }
 

@@ -1,32 +1,89 @@
 import { Icon } from '../../components/icons/Icon.tsx'
 import { equipmentMemoEdit } from '../../components/icons/routine.tsx'
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
+import { emptyMemo } from './combination-memo-session.ts'
+import type { CombinationMemoSession } from './combination-memo-session.ts'
 import type { Equipment } from './types.ts'
 import ui from '../../components/ui.module.css'
 
-type Drafts = { values: Record<string,string>; change: (key: string, value: string) => void }
-const Context = createContext<Drafts | null>(null)
-const combinationKey = (exerciseId: string, equipment: Equipment) => JSON.stringify([exerciseId, equipment.manufacturerId, equipment.loadType])
+const Context = createContext<{ session: CombinationMemoSession | null; online: boolean } | null>(null)
 
-/** Scoped by the authenticated account/generation at the caller. No fake server persistence. */
-export function CombinationMemoProvider({ children }: { children: ReactNode }) {
-  const [values, setValues] = useState<Record<string,string>>({})
-  const value = useMemo(() => ({ values, change: (key: string, text: string) => setValues(old => ({ ...old, [key]:text })) }), [values])
-  return <Context value={value}>{children}</Context>
+export function CombinationMemoProvider({ children, session, online }: {
+  children: ReactNode; session: CombinationMemoSession | null; online: boolean
+}) {
+  useLayoutEffect(() => session?.connect(), [session])
+  useEffect(() => { if (online) void session?.resume() }, [session, online])
+  useEffect(() => {
+    if (!session) return
+    const save = () => { void session.flushLocal() }
+    window.addEventListener('pagehide', save)
+    return () => window.removeEventListener('pagehide', save)
+  }, [session])
+  return <Context value={{ session, online }}>{children}</Context>
 }
-function useCombinationMemo(exerciseId: string, equipment: Equipment, initialText: string) {
-  const key = combinationKey(exerciseId, equipment)
-  const context = useContext(Context), [local, setLocal] = useState<Record<string,string>>(() => ({ [key]:initialText }))
-  return { text: context?.values[key] ?? local[key] ?? initialText, change: (text: string) => context ? context.change(key,text) : setLocal(old => ({ ...old, [key]:text })), key }
+
+export function MemoEditor({ text, status, hiddenLabel, readOnly, onChange, onBlur, onClear, onRetry }: {
+  text: string; status: string; hiddenLabel?: boolean; readOnly?: boolean
+  onChange?: (text: string) => void; onBlur?: () => void; onClear?: () => void; onRetry?: () => void
+}) {
+  return <div className="stack">
+    <label className={ui.field}>
+      <span className={hiddenLabel ? 'sr-only' : undefined}>기구 세팅 메모</span>
+      <textarea className={ui.input} data-workout-memo={readOnly ? undefined : ''} rows={2}
+        value={text} readOnly={readOnly} placeholder="예: 의자 높이 3"
+        onChange={onChange && (event => onChange(event.target.value))} onBlur={onBlur} />
+    </label>
+    <small className="muted" role="status">{status}</small>
+    {!!text && <button type="button" className="quiet" onClick={onClear}>메모 지우기</button>}
+    {onRetry && <button type="button" className="quiet" onClick={onRetry}>메모 다시 시도</button>}
+  </div>
 }
-export function CombinationMemo({ exerciseId, equipment, readOnly = false, initialText = '', className, draftNotice, hiddenLabel, preview = false }: { exerciseId: string; equipment: Equipment; readOnly?: boolean; initialText?: string; className?: string; draftNotice?: string; hiddenLabel?: boolean; preview?: boolean }) {
-  const memo = useCombinationMemo(exerciseId, equipment, initialText)
-  if (readOnly) return memo.text.trim() ? <p className={className} aria-label="기구 세팅 메모">
+
+export function CombinationMemo({ exerciseId, equipment: { manufacturerId, loadType }, readOnly = false,
+  className, hiddenLabel, preview = false, active = true, disabled = false }: {
+    exerciseId: string; equipment: Equipment; readOnly?: boolean; className?: string
+    hiddenLabel?: boolean; preview?: boolean; active?: boolean; disabled?: boolean
+  }) {
+  const context = useContext(Context)
+  const session = exerciseId ? context?.session : null
+  const online = !!context?.online
+  const combination = useMemo(() => ({ exerciseId, manufacturerId, loadType }), [exerciseId, manufacturerId, loadType])
+  const subscribe = useCallback((listener: () => void) => session?.watch(combination, listener) ?? (() => {}), [session, combination])
+  const get = useCallback(() => session?.snapshot(combination) ?? emptyMemo, [session, combination])
+  const memo = useSyncExternalStore(subscribe, get, get)
+  useEffect(() => {
+    if (!session || !active || preview) return
+    const visit = () => session.visit(combination)
+    const visible = () => { if (document.visibilityState === 'visible') visit() }
+    visit()
+    window.addEventListener('focus', visit)
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      window.removeEventListener('focus', visit)
+      document.removeEventListener('visibilitychange', visible)
+      if (!readOnly) void session.stage(combination)
+    }
+  }, [active, combination, preview, readOnly, session])
+  useEffect(() => { if (online && active && !preview) session?.visit(combination) }, [active, combination, online, preview, session])
+  const status = !session ? '메모를 확인할 수 없어요.'
+    : memo.issue === 'input' ? '메모는 500자까지 입력할 수 있어요.'
+      : memo.issue === 'storage' ? '이 기기에 메모를 저장하지 못했어요.'
+        : !online ? memo.pending ? '오프라인 · 연결되면 저장해요.' : '오프라인'
+          : memo.issue === 'write' ? '메모를 저장하지 못했어요. 입력은 이 기기에 남아 있어요.'
+            : memo.pending ? '저장 대기 중'
+              : memo.issue === 'read' ? '최신 메모를 확인하지 못했어요.'
+                : memo.saved ? '저장됨' : '같은 운동·장비 조합에서 공유하는 메모예요.'
+  if (readOnly) return memo.text ? <p className={className} aria-label="기구 세팅 메모">
     <Icon icon={equipmentMemoEdit} />
-    <span>{memo.text}</span><small>미저장</small>
+    <span>{memo.text}</span><small>{status}</small>
   </p> : null
-  return <div className="stack"><label className={ui.field}><span className={hiddenLabel ? 'sr-only' : undefined}>기구 세팅 메모</span><textarea className={ui.input} data-workout-memo={preview ? undefined : ''} rows={2} value={memo.text} readOnly={preview} placeholder="예: 의자 높이 3" onChange={preview ? undefined : e => memo.change(e.target.value)} /></label>
-    <small className="muted" role="status">{draftNotice ?? '같은 운동·장비 조합에서 공유할 메모입니다. 서버 저장 연결 전이며 입력은 아직 저장되지 않았습니다.'}</small>
-    {!!memo.text && <button type="button" className="quiet" onClick={preview ? undefined : () => memo.change('')}>메모 지우기</button>}</div>
+  const editable = !!session && !preview && !disabled
+  const save = () => { void session?.stage(combination) }
+  const retry = memo.issue === 'read' ? () => session?.visit(combination) : save
+  return <MemoEditor hiddenLabel={hiddenLabel} text={memo.text} status={status} readOnly={!editable}
+    onChange={editable ? text => session.change(combination, text) : undefined}
+    onBlur={editable ? save : undefined}
+    onClear={editable ? () => { session.change(combination, ''); save() } : undefined}
+    onRetry={editable && !preview && (memo.issue === 'storage' || memo.issue === 'write' || memo.issue === 'read') ? retry : undefined} />
 }

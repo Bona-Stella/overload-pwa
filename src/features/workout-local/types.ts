@@ -35,8 +35,6 @@ export type LocalWorkout = LocalKey & {
   preparationFrom?: Record<string, string>
   warmupCompleted?: boolean
   warmupCompletedAt?: string
-  // The current server contract has no equipment memo field. Never send these as snapshots.
-  equipmentMemos?: Record<string, string>
   excludedSetOrdinals?: Record<string, number[]>
   exerciseNames: Record<string, string>
   restPolicy: RestPolicy

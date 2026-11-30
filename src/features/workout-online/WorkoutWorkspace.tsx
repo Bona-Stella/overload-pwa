@@ -3,6 +3,7 @@ import { useDetailReturn } from '../history/useRecordDetailHistory.ts'
 import ui from '../../components/ui.module.css'
 import {SearchExerciseDetails} from '../../components/SearchExerciseDetails.tsx'
 import { CombinationMemoProvider } from './CombinationMemo.tsx'
+import { CombinationMemoSession } from './combination-memo-session.ts'
 import type { LiveSchedule } from '../statistics/weekly-schedule.ts'
 import { PresetAssignmentEditor } from '../statistics/WeeklySchedulePanel.tsx'
 import { PresetHeader, PresetLoadingHeader, PresetLoadingNavigation, PresetMembership, PresetNavigation, RoutineCreatedNotice } from './PresetControls.tsx'
@@ -12,7 +13,7 @@ import { useTrainingSchedule } from './useTrainingSchedule.ts'
 import type { TrainingSchedule } from './useTrainingSchedule.ts'
 import { Dialog } from '../../components/Dialog.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode, Ref } from 'react'
 import { useAuth } from '../auth/context.ts'
 import { PublicCatalog } from './PublicCatalog.tsx'
@@ -70,9 +71,9 @@ type ScheduleEditorState = { type: 'assign'; id: string; base: LiveSchedule; pri
 type RenameDraft = { id: string; version: string; base: LiveSchedule; value: string; issue?: string }
 const editorIdentity = (session: Session) => [session.userId, session.dataGeneration, session.id, session.editorDeviceId, session.writerEpoch].join(':')
 
-export function WorkspaceView({ state, controller, api, training, enabled, activities = [], routes, visible = true }: {
+export function WorkspaceView({ state, controller, api, training, enabled, activities = [], routes, visible = true, offlineMemoEditor = false }: {
   state: OnlineState; controller: WorkoutOnlineController; api: WorkoutApi; training: TrainingSchedule
-  enabled: boolean; activities?: CardioActivity[]; routes: ReturnType<typeof useRoutineEditorRoutes>; visible?: boolean
+  enabled: boolean; activities?: CardioActivity[]; routes: ReturnType<typeof useRoutineEditorRoutes>; visible?: boolean; offlineMemoEditor?: boolean
 }) {
   const { schedule, protection } = training
   const [requestedPlan, setRequestedPlan] = useState<string | null>(null)
@@ -326,7 +327,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
         navigationKey={scheduleKey} onClose={closeScheduleEditor} onReload={() => { if (schedule) { training.clearWriteIssue(); setScheduleEditor({ type: 'order', base: schedule }, true) } }}
         onSave={async entries => !!await training.write({ type: 'rotate', enabled: scheduleEditor.base.autoEnabled, entries }, scheduleEditor.base)} />}
       {editor?.readOnly && editor.routine && <RoutineDetail routine={editor.routine} exercises={state.data.exercises} activities={activities} manufacturers={state.data.manufacturers}
-        presets={schedule?.presets} scheduleLoading={training.loading} timeZone={schedule?.timeZone ?? undefined} managementBlocked={managementBlocked} deleting={deletingRoutine === editor.routine.id}
+        presets={schedule?.presets} scheduleLoading={training.loading} timeZone={schedule?.timeZone ?? undefined} managementBlocked={managementBlocked} memoActive={visible} deleting={deletingRoutine === editor.routine.id}
         onBack={backFromEditor} onEdit={() => { if (!managementBlocked) setEditor({ ...editor, readOnly: false }, true) }}
         onDelete={() => { if (editor.routine) void deleteRoutine(editor.routine.id) }}
         retry={editorRefresh && (editorRefresh.failed || editorRefresh.retrying) &&
@@ -340,7 +341,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
           training.refresh()
         }}
         generation={state.scope.dataGeneration} exercises={state.data.exercises} manufacturers={state.data.manufacturers}
-        busy={busy} controller={controller} onClose={() => setEditor(null)} navigationKey={editorKey} backLabel={editorRoute?.fromDetail ? '루틴 상세로' : undefined} managementBlocked={managementBlocked} />}
+        busy={busy} controller={controller} memoActive={visible} offlineMemoEditor={offlineMemoEditor} onClose={() => setEditor(null)} navigationKey={editorKey} backLabel={editorRoute?.fromDetail ? '루틴 상세로' : undefined} managementBlocked={managementBlocked} />}
     </>}
     {editor && retryEditor}
     {!state.data && editorRoute && <><RecordSubpageHeader title="루틴" onBack={backFromEditor} />
@@ -391,7 +392,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
       onDismiss={openFeedback.toast ? openFeedback.dismiss : readFeedback.toast ? readFeedback.dismiss : feedback.dismiss} bottomClearance={focused ? '0px' : 'var(--tabs-height, 56px)'} />
   </section>
 }
-export type WorkspaceActions = { refreshTab: () => void; canReload: () => Promise<boolean> }
+export type WorkspaceActions = { refreshTab: () => void; canReload: () => Promise<boolean>; flushMemos: () => Promise<boolean> }
 
 export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, catalogOpen = false, restOpen = false, onSettingsBack, onRestExitGuard }: {
   onExitGuard?: ExitGuardRegistration; tab?: AppTab; onNavigate?: (tab: AppTab, replace?: boolean, children?: Record<string, unknown>, resetScroll?: boolean) => Promise<boolean>
@@ -409,6 +410,20 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const registerExit = useCallback<ExitGuardRegistration>(guard => { exitGuard.current = guard; onExitGuard?.(guard) }, [onExitGuard])
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const accountReady = auth.status === 'authenticated' && auth.pending === null && state.scope?.userId === auth.userId && !state.revalidatingScope && !auth.accountOpen
+  const memoSession = useMemo(() => {
+    const scope = state.scope
+    if (!scope) return null
+    const authForMemo = () => {
+      const current = controller.getSnapshot()
+      const account = authentication.getSnapshot()
+      if (current.scope !== scope || current.revalidatingScope || account.pending === 'logout') return null
+      if (account.status === 'authenticated' && account.userId === scope.userId) return 'authenticated'
+      if (account.offlineNetworkFailure && account.localWorkoutUserId === scope.userId) return 'offline'
+      return null
+    }
+    return new CombinationMemoSession(scope, api, () => authForMemo() !== null,
+      () => navigator.onLine && authForMemo() === 'authenticated' && authentication.getSnapshot().pending === null, controller.invalidateScope)
+  }, [api, authentication, controller, state.scope])
   const cardioScope = auth.status === 'authenticated' && !state.revalidatingScope && state.scope?.userId === auth.userId ? state.scope : null
   const [cardioChoices, setCardioChoices] = useState<{ key: string; values: CardioActivity[] } | null>(null)
   const cardioKey = cardioScope ? cardioScope.userId + ':' + cardioScope.dataGeneration : null
@@ -585,8 +600,10 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const [dismissedWorkoutRoute, setDismissedWorkoutRoute] = useState<string | null>(null)
   const [recheckingWorkoutLoad, setRecheckingWorkoutLoad] = useState(false)
   if (!workoutLoading && dismissedWorkoutRoute) setDismissedWorkoutRoute(null)
-  const routineEditor = visible && tab === 'routines' && routineRoutes.focused
-  const shellFocused = visible && (focused || workoutLoading || recordFocused || routineEditor)
+  const offlineMemoEditor = !localOnly && preserveDrafts && auth.pending !== 'logout' && !!auth.offlineNetworkFailure
+    && auth.localWorkoutUserId === state.scope?.userId && tab === 'routines' && routineRoutes.editorRoute?.readOnly === false
+  const routineEditor = offlineMemoEditor || visible && tab === 'routines' && routineRoutes.focused
+  const shellFocused = routineEditor || visible && (focused || workoutLoading || recordFocused)
   const catalogRead = usePageRead(accountReady && tab === 'settings' && !catalogOpen)
   const [loadedCatalog, setLoadedCatalog] = useState<{ scope: Scope; items: CatalogExercise[] }>()
   if (loadedCatalog && (!accountReady || loadedCatalog.scope !== state.scope)) setLoadedCatalog(undefined)
@@ -621,7 +638,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     if (await store.attempt(before.scope) || await store.hasPendingWorkoutWrites(before.scope)) return false
     return idle(controller.getSnapshot()) && !homeActionPending.current
   }
-  useImperativeHandle(actionsRef, () => ({ refreshTab, canReload }))
+  useImperativeHandle(actionsRef, () => ({ refreshTab, canReload, flushMemos: () => memoSession?.flushLocal() ?? Promise.resolve(true) }))
   const checkUpdateBlock = async (): Promise<UpdateBlock | undefined> => {
     const { scope } = controller.getSnapshot()
     const readBlock = (): UpdateBlock | undefined => {
@@ -730,7 +747,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const starting = opening !== null && opening.action !== 'resume'
   const workoutNavigationIssue = navigationIssue ? workoutNavigationFailure : undefined
   const workoutPermissionIssue = permissionIssue ? workoutPermissionFailure : undefined
-  return present(<CombinationMemoProvider key={state.scope?.userId + ':' + state.scope?.dataGeneration}><SearchExerciseDetails api={api} userId={state.scope?.userId} enabled={accountReady} onInvalid={controller.invalidateScope}>
+  return present(<CombinationMemoProvider session={memoSession} online={auth.status === 'authenticated' && auth.pending === null
+    && auth.userId === state.scope?.userId && !state.revalidatingScope}><SearchExerciseDetails api={api} userId={state.scope?.userId} enabled={accountReady} onInvalid={controller.invalidateScope}>
     {state.revalidatingScope && state.issue && <ContentError title="운동 정보를 불러오지 못했어요." action={<RefreshButton loading={state.status === 'loading'} failure={state.issue} onRefresh={() => void controller.refresh(true)} />} />}
     {visible && !localSession && workoutNavigationIssue && <StatusNotice error>{workoutNavigationIssue}</StatusNotice>}
     <div data-tab-overview hidden={!visible || focused || workoutLoading || recordFocused || tab !== 'home'}>{retainOnlineViews && !localOnly && (state.scope && state.data ? <HomePanel
@@ -756,9 +774,9 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
           if (!canStartFromHome.current || latest.routineRefreshes.has(routine.id)) return
           await startWorkout()
       })} /> : state.issue ? <ContentError title="홈을 불러오지 못했어요." action={<RefreshButton loading={state.status === 'loading'} failure={state.issue} onRefresh={() => void controller.refresh()} />} /> : <HomeStartup />)}</div>
-    {(!localOnly || preserveDrafts) && <div hidden={!visible || localOnly || focused || workoutLoading || recordFocused || tab !== 'routines'}>
+    {(!localOnly || preserveDrafts) && <div hidden={!offlineMemoEditor && (!visible || localOnly || focused || workoutLoading || recordFocused || tab !== 'routines')}>
       <WorkspaceView activities={activities} training={training} enabled={accountReady && visit.routines} api={api} key={state.userId + ':' + (state.scope?.dataGeneration ?? 'checking')} state={state} controller={controller} routes={routineRoutes}
-        visible={visible && !localOnly && !focused && !workoutLoading && !recordFocused && tab === 'routines'} />
+        offlineMemoEditor={offlineMemoEditor} visible={offlineMemoEditor || visible && !localOnly && !focused && !workoutLoading && !recordFocused && tab === 'routines'} />
     </div>}
 
     <div hidden={!visible || focused || workoutLoading || recordFocused || tab !== 'history'}

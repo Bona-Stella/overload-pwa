@@ -14,14 +14,14 @@ import type { WorkoutActionFailure } from './action-error.ts'
 type Store = Pick<WorkoutStore, 'openLocal' | 'readLocal' | 'saveLocal'> & Partial<Pick<WorkoutStore, 'saveSyncLocal' | 'saveSession' | 'discardLocal'>>
 export type EditorState = { workout: LocalWorkout | null; writable: boolean; loading: boolean; pending: number; issue: string | null;
   openFailure?: { kind: 'lock' | 'conflict' | 'storage'; preserved: boolean } | null;
-  drafts: Record<string, Partial<SetDraft>>; cardioDrafts: Record<string, Partial<CardioTimer>>; memos: Record<string, string>; unsavedDrafts: boolean; syncStatus?: SyncStatus; syncIssue?: string | null }
-type DraftCollections = Pick<EditorState, 'drafts' | 'cardioDrafts' | 'memos'>
+  drafts: Record<string, Partial<SetDraft>>; cardioDrafts: Record<string, Partial<CardioTimer>>; unsavedDrafts: boolean; syncStatus?: SyncStatus; syncIssue?: string | null }
+type DraftCollections = Pick<EditorState, 'drafts' | 'cardioDrafts'>
 type DraftPatch = Partial<DraftCollections & Pick<EditorState, 'unsavedDrafts'>>
 type DraftWrite = { queued?: DraftPatch; committed: () => DraftPatch | undefined }
 type OnActionFailure = (failure: WorkoutActionFailure) => void
 /** Serial local transactions. Completion UI only observes committed documents; the sender follows durable changes. */
 export class LocalWorkoutController {
-  private state: EditorState = { workout: null, writable: false, loading: true, pending: 0, issue: null, drafts: {}, cardioDrafts: {}, memos: {}, unsavedDrafts: false }
+  private state: EditorState = { workout: null, writable: false, loading: true, pending: 0, issue: null, drafts: {}, cardioDrafts: {}, unsavedDrafts: false }
   private listeners = new Set<() => void>()
   private lease: EditorLease | null = null
   private stopped = false
@@ -176,8 +176,8 @@ export class LocalWorkoutController {
         const remaining = { ...this.state[collection] }
         delete remaining[key]
         const outstanding = { ...this.state, [collection]: remaining }
-        const { drafts, cardioDrafts, memos } = outstanding
-        return { [collection]: remaining, unsavedDrafts: Object.keys(drafts).length + Object.keys(cardioDrafts).length + Object.keys(memos).length > 0 }
+        const { drafts, cardioDrafts } = outstanding
+        return { [collection]: remaining, unsavedDrafts: Object.keys(drafts).length + Object.keys(cardioDrafts).length > 0 }
       },
     })
   }
@@ -192,20 +192,13 @@ export class LocalWorkoutController {
       workout.timers[id] = { ...(workout.timers[id] ?? emptyTimer()), ...value }
     })
   }
-  memo(id: string, value: string) {
-    this.saveDraft('memos', id, value, w => {
-      if (!w.snapshot.appliedPlan.weightExercises.some(e => e.sessionExerciseId === id)) throw new Error('현재 종목을 확인해 주세요.')
-      w.equipmentMemos = { ...w.equipmentMemos, [id]: value }
-    })
-  }
   async retryDrafts(at = Date.now()) {
-    const drafts = { ...this.state.drafts }, cardioDrafts = { ...this.state.cardioDrafts }, memos = { ...this.state.memos }, serial = this.draftSerial
+    const drafts = { ...this.state.drafts }, cardioDrafts = { ...this.state.cardioDrafts }, serial = this.draftSerial
     return this.update(workout => {
       for (const [key, value] of Object.entries(drafts)) { const at = key.lastIndexOf(':'); editDraft(workout, key.slice(0, at), Number(key.slice(at + 1)), value) }
       for (const [id, value] of Object.entries(cardioDrafts)) workout.timers[id] = { ...(workout.timers[id] ?? emptyTimer()), ...value }
-      workout.equipmentMemos = { ...workout.equipmentMemos, ...memos }
     }, false, at, {
-      committed: () => this.draftSerial === serial ? { drafts: {}, cardioDrafts: {}, memos: {}, unsavedDrafts: false } : undefined,
+      committed: () => this.draftSerial === serial ? { drafts: {}, cardioDrafts: {}, unsavedDrafts: false } : undefined,
     })
   }
   async complete(transform: (workout: LocalWorkout, now: number) => void, onFailure?: OnActionFailure) {

@@ -55,7 +55,6 @@ export function localWorkout(value: unknown): value is LocalWorkout {
     && (value.warmupCompletedAt === undefined || v.instant(value.warmupCompletedAt))
     && (value.startedWeights === undefined || dictionary(value.startedWeights, v.instant))
     && (value.preparationFrom === undefined || dictionary(value.preparationFrom, v.uuid))
-    && (value.equipmentMemos === undefined || dictionary(value.equipmentMemos, v.text))
     && (value.excludedSetOrdinals === undefined || dictionary(value.excludedSetOrdinals, x => v.array(x, v.count) && new Set(x as number[]).size === (x as number[]).length))
     && v.array(value.recordedContexts, x => v.object(x) && v.uuid(x.setId) && v.text(x.approvalStateAtRecording) && v.nullable(x.approvedWeightKgAtRecording, v.weightKg))
     && v.object(value.restPolicy) && v.restDuration(value.restPolicy.restLowSeconds) && v.restDuration(value.restPolicy.restMediumSeconds) && v.restDuration(value.restPolicy.restHighSeconds)

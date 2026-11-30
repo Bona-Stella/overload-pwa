@@ -10,7 +10,7 @@ export type SetRow = { id: number; draft: SetDraft; previous?: Pick<SetDraft, 'r
 export type WeightFocusData = Equipment & {
   id: string; standardId: string; name: string; min: number; max: number
   working: string; workingInitial?: boolean; workingUnavailable?: 'pending' | 'unavailable'
-  approved: string | null; mode: WeightMode; sets: SetRow[]; memo: string
+  approved: string | null; mode: WeightMode; sets: SetRow[]
   plannedCount?: number
 }
 export type CardioDraft = CardioMeasurementDraft & { bpm: string; bpmConfirmed?: true; correctedSeconds: string | null }
