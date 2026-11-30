@@ -1,4 +1,4 @@
-import type { ActiveResolution, ActiveWeightContext, CardioResult, Counter, FinishAck, FinishRequest, InitialPlan, PerformedSet, Scope, Session, Snapshot, SnapshotAck, SnapshotRequest } from '../workout-online/types.ts'
+import type { ActiveResolution, ActiveWeightContext, CardioResult, Counter, FinishAck, FinishRequest, InitialPlan, PerformedSet, Scope, Session, Snapshot, SnapshotAck, SnapshotRequest, WeightAttempt } from '../workout-online/types.ts'
 import type { CardioMeasurementDraft } from '../workout-online/cardio-measurement.ts'
 import type { REST_TEST_MIDDLE_SECONDS, RestMiddleSeconds } from '../workout-flow/rest-alerts.ts'
 
@@ -14,7 +14,7 @@ export type ExitGuardRegistration = (guard: (() => Promise<boolean>) | null) => 
 export type LocalWorkout = LocalKey & {
   schemaVersion: 2
   startedAt: string
-  sessionClock?: { waitingMs: number; pausedAt?: number }
+  clock?: { visible: boolean; boundary: boolean; transitionEdit?: Counter; attempt?: WeightAttempt }
   initialPlan: InitialPlan
   snapshot: Snapshot
   // editVersion serializes every local write; localRevision changes only with snapshot meaning.
@@ -33,7 +33,6 @@ export type LocalWorkout = LocalKey & {
   currentExerciseId: string
   startedWeights?: Record<string, string>
   preparationFrom?: Record<string, string>
-  weightClock?:{visible:boolean;runningSince:string|null;observedAt:string}
   warmupCompleted?: boolean
   warmupCompletedAt?: string
   // The current server contract has no equipment memo field. Never send these as snapshots.

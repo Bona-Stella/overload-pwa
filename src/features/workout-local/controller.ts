@@ -1,5 +1,4 @@
-import { updateSessionClock } from './session-clock.ts'
-import {settleWeightClock,resumeWeightClock,weightVisibility,recoverWeightClock} from './weight-timing.ts'
+import { checkpointSessionClock, transitionSessionClock } from './session-clock.ts'
 import { LocalStoreError, LocalWriteBlocked, WorkoutStore } from '../workout-online/storage.ts'
 import type { Session } from '../workout-online/types.ts'
 import { applyLocalChange, editDraft, emptyTimer, migrateRest } from './model.ts'
@@ -77,8 +76,12 @@ export class LocalWorkoutController {
       }
       let workout = await this.store.openLocal(server, policy, allowed)
       // FINISH was sealed with its last clock checkpoint. Recovery must replay that durable intent as-is.
-      if (!workout.finish && (workout.weightClock || workout.rest !== undefined)) {
-        const next = applyLocalChange(workout, w => { migrateRest(w); recoverWeightClock(w, Date.now()) }, true)
+      if (!workout.finish && (workout.clock?.visible || workout.rest !== undefined)) {
+        const next = applyLocalChange(workout, w => {
+          migrateRest(w)
+          checkpointSessionClock(w, Date.now(), false)
+          if (w.clock) w.clock.visible = false
+        }, true)
         await this.store.saveLocal(next, workout.editVersion, allowed)
         workout = next
       }
@@ -130,12 +133,9 @@ export class LocalWorkoutController {
       let next: LocalWorkout
       try {
         next = applyLocalChange(previous, w => {
-          if (!sync) settleWeightClock(w, now)
+          if (!sync) checkpointSessionClock(w, now)
           transform(w, now)
-          if (!sync) {
-            resumeWeightClock(w, now)
-            updateSessionClock(previous, w, now)
-          }
+          if (!sync) transitionSessionClock(previous, w, now)
         }, !sync)
       } catch (error) {
         const message = error instanceof WorkoutActionError ? error.message : '현재 운동 상태를 확인한 뒤 다시 시도해 주세요.'
@@ -198,13 +198,13 @@ export class LocalWorkoutController {
       w.equipmentMemos = { ...w.equipmentMemos, [id]: value }
     })
   }
-  async retryDrafts() {
+  async retryDrafts(at = Date.now()) {
     const drafts = { ...this.state.drafts }, cardioDrafts = { ...this.state.cardioDrafts }, memos = { ...this.state.memos }, serial = this.draftSerial
     return this.update(workout => {
       for (const [key, value] of Object.entries(drafts)) { const at = key.lastIndexOf(':'); editDraft(workout, key.slice(0, at), Number(key.slice(at + 1)), value) }
       for (const [id, value] of Object.entries(cardioDrafts)) workout.timers[id] = { ...(workout.timers[id] ?? emptyTimer()), ...value }
       workout.equipmentMemos = { ...workout.equipmentMemos, ...memos }
-    }, false, Date.now(), {
+    }, false, at, {
       committed: () => this.draftSerial === serial ? { drafts: {}, cardioDrafts: {}, memos: {}, unsavedDrafts: false } : undefined,
     })
   }
@@ -217,14 +217,21 @@ export class LocalWorkoutController {
     }
     return this.update(transform, false, Date.now(), undefined, onFailure)
   }
-  observeWeightVisibility=(visible:boolean,now=Date.now())=>this.update(w=>weightVisibility(w,visible,now),false,now)
+  observeWeightVisibility = (visible: boolean, now = Date.now()) => {
+    const workout = this.state.workout
+    if (!workout?.clock) return Promise.resolve(true)
+    const boundary = Date.parse(workout.snapshot.timeline?.throughAt ?? '')
+    // A newly granted editor may be a few milliseconds behind the server anchor.
+    const at = workout.clock.boundary && boundary > now && boundary - now <= 5000 ? boundary : now
+    return this.update(w => { if (w.clock) w.clock.visible = visible }, false, at)
+  }
   async settled() { await this.tail }
-  flushDrafts = async () => { await this.tail; return !this.state.unsavedDrafts || this.retryDrafts() }
+  flushDrafts = async (at?: number) => { await this.tail; return !this.state.unsavedDrafts || this.retryDrafts(at) }
   retrySync = () => this.synchronizer?.retry()
   canRetrySync = () => this.allowed() && !!this.synchronizer
   finish = async (now: number, onFailure?: OnActionFailure) => {
     if (this.state.workout?.finish) { await this.retrySync(); return false }
-    if (!await this.flushDrafts()) {
+    if (!await this.flushDrafts(now)) {
       onFailure?.({ kind: 'storage', message: '입력값을 이 기기에 보존하지 못했습니다. 저장 상태를 열어 다시 확인해 주세요.' })
       return false
     }

@@ -1,5 +1,11 @@
+import { newId } from '../../id.ts'
+import type { Session, WeightAttempt, WorkoutInterval } from '../workout-online/types.ts'
+import { WorkoutActionError } from './action-error.ts'
+import { exerciseRest, nextWeightOrdinal, weightDone, weightStarted } from './model.ts'
 import type { LocalWorkout } from './types.ts'
-import { weightDone } from './model.ts'
+
+type Phase = Pick<WorkoutInterval, 'phase' | 'sessionExerciseId'>
+type ActivePhase = Phase & { until?: number; setOrdinal?: number }
 
 export function allExercisesResolved({ snapshot }: LocalWorkout) {
   const { weightExercises, cardioActivities } = snapshot.appliedPlan
@@ -8,28 +14,116 @@ export function allExercisesResolved({ snapshot }: LocalWorkout) {
     && cardioActivities.every(a => snapshot.cardioResults.some(r => r.sessionActivityId === a.sessionActivityId))
 }
 
-function restoredPause(workout: LocalWorkout) {
-  if (!allExercisesResolved(workout)) return undefined
-  const { performedSets, cardioResults } = workout.snapshot
-  const lastSet = performedSets.reduce((latest, set) => Math.max(latest, Date.parse(set.completedAt)), Date.parse(workout.startedAt))
-  return cardioResults.reduce((latest, result) => Math.max(latest, Date.parse(result.occurredAt)), lastSet)
+function activePhase(workout: LocalWorkout, at: number): ActivePhase {
+  if (allExercisesResolved(workout)) return { phase: 'COMPLETED_WAIT', sessionExerciseId: null }
+  const id = workout.currentExerciseId
+  if (workout.warmupCompleted === false) return { phase: 'PREPARE_OR_MOVE', sessionExerciseId: null }
+  const setOrdinal = nextWeightOrdinal(workout, id)
+  if (setOrdinal !== undefined && weightStarted(workout, id)) {
+    const rest = exerciseRest(workout, id)
+    const until = rest && Date.parse(rest.endsAt)
+    if (until && at < until) return { phase: 'REST', sessionExerciseId: id, until }
+    return { phase: 'WEIGHT', sessionExerciseId: id, setOrdinal }
+  }
+  const runningCardio = Object.keys(workout.timers).find(activity => workout.timers[activity].runningSince)
+  if (runningCardio) return { phase: 'CARDIO', sessionExerciseId: runningCardio }
+  return { phase: 'PREPARE_OR_MOVE', sessionExerciseId: id || null }
 }
 
-/** Kept with the local workout, outside the authoritative FINISH snapshot. */
-export function updateSessionClock(previous: LocalWorkout, next: LocalWorkout, at: number) {
-  const before = previous.sessionClock
-  const pause = before ? before.pausedAt : restoredPause(previous)
-  const waitingMs = before?.waitingMs ?? 0
-  if (allExercisesResolved(next)) {
-    next.sessionClock = { waitingMs, pausedAt: pause ?? at }
-  } else if (pause !== undefined) {
-    next.sessionClock = { waitingMs: waitingMs + Math.max(0, at - pause) }
+const iso = (ms: number) => new Date(ms).toISOString()
+const samePhase = (a: Phase, b: Phase) => a.phase === b.phase && a.sessionExerciseId === b.sessionExerciseId
+const elapsed = (row: Pick<WorkoutInterval, 'startedAt' | 'endedAt'>) => Date.parse(row.endedAt) - Date.parse(row.startedAt)
+const sameAttempt = (attempt: WeightAttempt | undefined, phase: ActivePhase) => attempt && phase.phase === 'WEIGHT'
+  && phase.sessionExerciseId === attempt.sessionExerciseId && phase.setOrdinal === attempt.setOrdinal
+
+/** A server-only restore starts a new observation at this device, leaving unseen time uncovered. */
+export function initializeSessionClock(workout: LocalWorkout, server: Session, now: number) {
+  const previous = workout.snapshot.timeline
+  const fresh = !previous && server.writerEpoch === '0' && server.localRevision === '0'
+  const through = Date.parse(previous?.throughAt ?? server.startedAt)
+  const editorAt = server.timingEditorStartedAt ? Date.parse(server.timingEditorStartedAt) : through
+  // The new epoch starts at the server-confirmed ownership boundary, before its first editor action.
+  const uneditedEpoch = server.localRevision === '0' && server.timingEditorStartedAt !== null
+  const anchor = fresh ? through : Math.max(through, editorAt, uneditedEpoch ? editorAt : now)
+  workout.snapshot.timeline = { schemaVersion: 1, throughAt: iso(anchor),
+    complete: fresh || !!previous?.complete && anchor === through, phases: previous?.phases ?? [] }
+  const weight = workout.snapshot.weightTiming ??= { schemaVersion: 1, complete: fresh, intervals: [] }
+  if (!fresh && anchor > through) weight.complete = false
+  workout.clock = { visible: false, boundary: !fresh }
+}
+
+function alignAttempt(workout: LocalWorkout, phase: ActivePhase) {
+  const clock = workout.clock!
+  if (sameAttempt(clock.attempt, phase)) return
+  delete clock.attempt
+  if (phase.phase === 'WEIGHT' && phase.sessionExerciseId && phase.setOrdinal !== undefined) {
+    clock.attempt = { sessionExerciseId: phase.sessionExerciseId, setOrdinal: phase.setOrdinal, attemptId: newId() }
   }
 }
 
-export function sessionElapsed(workout: LocalWorkout, now: number) {
-  const clock = workout.sessionClock
-  const pausedAt = clock ? clock.pausedAt : restoredPause(workout)
-  const end = workout.finish ? Date.parse(workout.finish.endedAt) : now
-  return Math.max(0, Math.min(end, pausedAt ?? end) - Date.parse(workout.startedAt) - (clock?.waitingMs ?? 0))
+/** Advance the durable checkpoint before mutating exercise state. Only the open tail can grow. */
+export function checkpointSessionClock(workout: LocalWorkout, now: number, observe = true) {
+  const timeline = workout.snapshot.timeline, clock = workout.clock, weight = workout.snapshot.weightTiming
+  if (!timeline || !clock || !weight) return
+  let from = Date.parse(timeline.throughAt)
+  if (!Number.isSafeInteger(now) || now < from) throw new WorkoutActionError('기기 시각이 마지막 운동 측정 시각보다 이릅니다. 날짜·시간을 확인해 주세요.')
+  while (from < now) {
+    const phase = activePhase(workout, from)
+    const to = Math.min(now, phase.until ?? now)
+    alignAttempt(workout, phase)
+    const last = timeline.phases.at(-1)
+    const startedAt = iso(from), endedAt = iso(to)
+    if (!clock.boundary && last && samePhase(last, phase) && last.endedAt === startedAt) last.endedAt = endedAt
+    else timeline.phases.push({ phase: phase.phase, sessionExerciseId: phase.sessionExerciseId, startedAt, endedAt })
+
+    if (clock.attempt) {
+      const prior = weight.intervals.at(-1)
+      if (!observe || !clock.visible) weight.complete = false
+      else if (!clock.boundary && prior?.attemptId === clock.attempt.attemptId && prior.endedAt === startedAt) prior.endedAt = endedAt
+      else weight.intervals.push({ ...clock.attempt, startedAt, endedAt })
+    }
+    clock.boundary = false
+    from = to
+  }
+  timeline.throughAt = iso(now)
+  alignAttempt(workout, activePhase(workout, now))
+}
+
+export function transitionSessionClock(previous: LocalWorkout, next: LocalWorkout, at: number) {
+  if (!next.clock || next.finish) return
+  const phase = activePhase(next, at)
+  if (!samePhase(activePhase(previous, at), phase)) {
+    next.clock.boundary = true
+    next.clock.transitionEdit = previous.editVersion
+  }
+  alignAttempt(next, phase)
+}
+
+export function sessionTimers(workout: LocalWorkout, now: number) {
+  const timeline = workout.snapshot.timeline
+  const through = Date.parse(timeline?.throughAt ?? workout.startedAt)
+  const end = Math.max(through, workout.finish ? Date.parse(workout.finish.endedAt) : now)
+  const phase = activePhase(workout, end)
+  const rest = phase.phase === 'WEIGHT' ? exerciseRest(workout) : undefined
+  const weightFrom = Math.max(through, rest ? Date.parse(rest.endsAt) : through)
+  const openWeight = phase.phase === 'WEIGHT' && workout.clock?.visible ? Math.max(0, end - weightFrom) : 0
+  const attempt = workout.clock?.attempt
+  let allWeight = 0, currentWeight = 0
+  for (const row of workout.snapshot.weightTiming?.intervals ?? []) {
+    const ms = elapsed(row)
+    allWeight += ms
+    if (sameAttempt(attempt, phase) && row.attemptId === attempt?.attemptId) currentWeight += ms
+  }
+  const phases = timeline?.phases ?? []
+  const last = phases.at(-1)
+  const phaseFrom = last && !workout.clock?.boundary && samePhase(last, phase) && Date.parse(last.endedAt) === through
+    ? Date.parse(last.startedAt) : through
+  return {
+    phase: phase.phase,
+    phaseMs: end - phaseFrom,
+    workoutMs: phases.reduce((ms, row) => ms + (row.phase === 'COMPLETED_WAIT' ? 0 : elapsed(row)), 0)
+      + (phase.phase === 'COMPLETED_WAIT' ? 0 : end - through),
+    accumulatedWeightMs: allWeight + openWeight,
+    currentWeightMs: currentWeight + openWeight,
+  }
 }

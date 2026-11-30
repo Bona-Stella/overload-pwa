@@ -1,3 +1,4 @@
+import { projectCardioResult } from '../src/features/workout-online/cardio-measurement.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { LocalWorkoutController } from '../src/features/workout-local/controller.ts'
@@ -30,7 +31,9 @@ async function setup(options={}){
     const duplicate=body.localRevision===server.localRevision
     if(duplicate){assert.equal(JSON.stringify(body),payload)}else{
       assert.ok(BigInt(body.localRevision)>BigInt(server.localRevision));payload=JSON.stringify(body)
-      server={...server,localRevision:body.localRevision,version:String(BigInt(server.version)+1n),lastSnapshotSavedAt:new Date(time).toISOString(),snapshot:{...server.snapshot,state:structuredClone(body.snapshot)}}
+      const state=structuredClone(body.snapshot)
+      for(const row of state.cardioResults) if(row.status==='COMPLETED')row.result=projectCardioResult(row.result)
+      server={...server,localRevision:body.localRevision,version:String(BigInt(server.version)+1n),lastSnapshotSavedAt:new Date(time).toISOString(),snapshot:{...server.snapshot,state}}
     }
     const value={...scope,sessionId:id,writerEpoch:server.writerEpoch,acceptedLocalRevision:server.localRevision,version:server.version,snapshotSavedAt:server.lastSnapshotSavedAt,lastWorkoutSyncedAt:server.lastWorkoutSyncedAt,duplicate,approvalResults:server.snapshot.approvalResults}
     if(options.afterSend)await options.afterSend(value)
@@ -120,10 +123,10 @@ test('offline actual cardio measurements survive ACK loss with byte-identical re
   let lose=true;const e=await setup({afterSend:async()=>{if(lose){lose=false;throw Error('lost cardio ACK')}}})
   e.online(false)
   await e.c.change(w=>{m.addCardio(w,{kind:'TREADMILL',name:'offline run',targetSeconds:1800,targetDistanceKm:null,intensity:{mode:'SPEED',value:'20'},inclinePercent:null,resistance:null});const id=w.currentExerciseId;m.timerAction(w,id,'start',time);w.timers[id].speed='8';m.completeCardio(w,id,time+1800000)})
-  assert.equal(e.writes.length,0);const before=e.read().snapshot.cardioResults[0];assert.equal(before.result.distanceKm,'4')
+  assert.equal(e.writes.length,0);const before=e.read().snapshot.cardioResults[0];assert.equal(before.result.distanceKm,null);assert.equal(projectCardioResult(before.result).distanceKm,'4')
   e.online(true);await e.c.retrySync();await e.c.syncSettled()
   assert.equal(e.writes.length,2);assert.equal(e.writes[0],e.writes[1]);assert.equal(e.remote().snapshot.state.cardioResults.length,1)
-  assert.deepEqual(e.remote().snapshot.state.cardioResults[0].result.measurement,{actualSpeedKmh:'8',distanceSource:'CALCULATED'});assert.equal(e.read().syncState,'CLEAN');e.c.stop()
+  assert.deepEqual(e.remote().snapshot.state.cardioResults[0].result.measurement,{actualSpeedKmh:'8',actualInclinePercent:null,distanceSource:'CALCULATED'});assert.equal(e.read().syncState,'CLEAN');e.c.stop()
 })
 test('offline explicit bodyweight load survives durable storage and lost ACK with identical replay',async()=>{
   let lose=true;const e=await setup({afterSend:async()=>{if(lose){lose=false;throw Error('lost bodyweight ACK')}}})

@@ -121,7 +121,7 @@ export class WorkoutApi {
     const query = new URLSearchParams({ limit: '20', ...(cursor ?? {}) })
     return this.call<ClosedPage>(scope, root + '/closed?' + query, 'GET', undefined, signal, x => v.object(x)
       && v.array(x.sessions, s => v.object(s) && v.uuid(s.id) && v.text(s.routineName) && ['FINISHED', 'AUTO_CLOSED'].includes(String(s.status)) && v.counter(s.version)
-        && v.text(s.workoutDate) && v.instant(s.startedAt) && v.nullable(s.endedAt, v.instant) && v.instant(s.closedAt) && v.nullable(s.deletedAt, v.instant))
+        && v.text(s.workoutDate) && v.instant(s.startedAt) && v.nullable(s.endedAt, v.instant) && v.instant(s.closedAt) && v.nullable(s.deletedAt, v.instant) && v.workoutTiming(s.timing) && typeof s.recordCorrected === 'boolean')
       && v.nullable(x.next, n => v.object(n) && v.instant(n.beforeClosedAt) && v.uuid(n.beforeId)))
   }
   // Later phases may call these typed contracts; 5A mounts no corresponding write controls.

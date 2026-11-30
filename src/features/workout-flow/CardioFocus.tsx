@@ -3,7 +3,7 @@ import { cardioReview, cardioStopwatch } from '../../components/icons/workout.ts
 
 import type { ReactNode } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
-import { exactActivityTime, roundedDurationMs } from '../../components/duration.ts'
+import { compactDuration, exactActivityTime, roundedDurationMs } from '../../components/duration.ts'
 import { formatDuration } from '../workout/model.ts'
 import { calculatedSpeed, cardioMotionValue, distanceSourceLabel, estimatedCardioDistance, projectCardioResult } from '../workout-online/cardio-measurement.ts'
 import { CardioTimeField } from '../workout-online/CardioTimeField.tsx'
@@ -25,8 +25,8 @@ export function CardioActual({ result, correctedFields, timeModified = corrected
   const empty = <span data-numeric-value="empty" aria-label="미입력">—</span>
   return <dl className={cardioStyles.actualGrid} aria-label="실제 완료 기록">
     <div><dt>실제 활동 시간</dt>
-      <dd><CardioValue modified={timeModified}>{correctedFields?.has('time') ? exactActivityTime(result.activeMs) : formatDuration(result.activeMs)}</CardioValue></dd>
-      {result.corrected && <small>자동 기록 {formatDuration(result.timerMs)}</small>}
+      <dd><CardioValue modified={timeModified}>{correctedFields?.has('time') ? exactActivityTime(result.activeMs) : compactDuration(result.activeMs)}</CardioValue></dd>
+      {result.corrected && <small>자동 기록 {compactDuration(result.timerMs)}</small>}
     </div>
     <div><dt>실제 거리</dt>
       <dd>{result.distanceKm === null ? empty : <><CardioValue modified={correctedFields?.has('distance')}>{cardioMotionValue(result.distanceKm)}</CardioValue><small>km</small></>}</dd>
@@ -89,7 +89,7 @@ export function CardioFocus({ cardio, activeMs, estimate = false, navigation, is
 }) {
   const { plan, initialPlan, phase, draft, result } = cardio
   const changedPlan = initialPlan && !cardioPlansMatch(initialPlan, plan)
-  const activityTime = phase === 'skipped' ? '—' : formatDuration(result?.activeMs ?? activeMs)
+  const activityTime = phase === 'skipped' ? '—' : result ? compactDuration(result.activeMs) : formatDuration(activeMs)
   const measurementStatus = {
     ready: '시작하면 측정이 진행돼요', running: '측정 중', paused: '측정 일시정지',
     review: '측정 종료', completed: '측정 종료', skipped: '미수행 · 명시적으로 건너뜀',

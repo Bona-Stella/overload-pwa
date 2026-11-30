@@ -4,7 +4,7 @@ import { AuthApi } from '../src/features/auth/api.ts'
 import { AuthController } from '../src/features/auth/controller.ts'
 import { WorkoutApi, WorkoutApiError } from '../src/features/workout-online/api.ts'
 import { WorkoutOnlineController, startBody } from '../src/features/workout-online/controller.ts'
-import { LocalStoreError } from '../src/features/workout-online/storage.ts'
+import { LocalStoreError, WorkoutStore } from '../src/features/workout-online/storage.ts'
 import { searchExercises } from '../src/features/workout-online/catalog.ts'
 import { cardioPlan, draftCardio } from '../src/features/workout-online/cardio-draft.ts'
 import * as validate from '../src/features/workout-online/validation.ts'
@@ -31,6 +31,43 @@ function setup(options={}) {
   const controller=new WorkoutOnlineController(api,store),disconnect=controller.connect(auth)
   return {controller,disconnect,change,store,api,starts,getAttempt:()=>attempt,getCopies:()=>copies,setFailSave:v=>{failSave=v},setFailPrepare:v=>{failPrepare=v}}
 }
+test('IndexedDB initialization preserves the actual exception and distinguishes access from capacity', async () => {
+  const denied = new DOMException('blocked by browser settings', 'SecurityError')
+  const missing = new WorkoutStore({ open() { throw denied } })
+  await assert.rejects(() => missing.deviceId(true), error => error instanceof LocalStoreError
+    && error.cause === denied && error.errorName === 'SecurityError' && /저장 설정/.test(error.message))
+  const full = new LocalStoreError(new DOMException('write capacity exceeded', 'QuotaExceededError'), 'request')
+  assert.equal(full.errorName, 'QuotaExceededError')
+  assert.match(full.message, /저장 공간이 부족/)
+})
+
+test('storage verification distinguishes pending work from an actual START blocker', async () => {
+  const s = setup()
+  try {
+    await settle()
+    let receivedWriteCheck
+    const disk = gate()
+    s.store.deviceId = async checkWrite => {
+      receivedWriteCheck = checkWrite
+      await disk.promise
+      throw new LocalStoreError(new DOMException('write denied', 'QuotaExceededError'), 'request')
+    }
+    const refreshing = s.controller.refresh()
+    await settle()
+    const probing = s.controller.getSnapshot()
+    assert.equal(receivedWriteCheck, true)
+    assert.equal(probing.busy, true)
+    assert.equal(probing.localIssue, undefined)
+    disk.resolve()
+    await refreshing
+    assert.equal(s.controller.getSnapshot().localReady, false)
+    assert.match(s.controller.getSnapshot().localIssue, /저장 공간이 부족/)
+    await s.controller.select(ROUTINE)
+    await s.controller.start()
+    assert.equal(s.starts.length, 0)
+  } finally { s.disconnect() }
+})
+
 test('a pending or failed same-account bootstrap retains the verified exercise workspace', async () => {
   const s = setup()
   try {

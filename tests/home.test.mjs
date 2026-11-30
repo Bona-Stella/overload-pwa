@@ -76,13 +76,13 @@ test('saved plan strings retain precision and WEIGHT/CARDIO have independent lis
   const html = renderToStaticMarkup(React.createElement(RoutinePlan, { routine: mixed }))
   assert.ok(html.includes(mixed.weightPlacements[0].approvedWeightKg + 'kg'))
   assert.match(html, /3세트 · 6~10회/)
-  assert.match(html, /00:20:00 · 8\.1\skm\/h/)
+  assert.match(html, /20:00/);assert.doesNotMatch(html, /8\.1\s?km\/h/)
   assert.equal(cardio.intensity.value, '8.123456')
   assert.equal((html.match(/<ol>/g) ?? []).length, 2)
   assert.equal((html.match(/총 1종목/g) ?? []).length, 2)
   assert.equal(representativeExercises(mixed), '벤치프레스 · 러닝머신')
-  assert.equal(cardioPlanLabel({ ...cardio, intensity: null, targetSeconds: 90, targetDistanceKm: '0' }), '00:01:30 · 0.0\u00a0km')
-  assert.equal(cardioPlanLabel({ ...cardio, intensity: { mode: 'PACE', value: '5.333333' }, targetDistanceKm: null }), '00:20:00 · 5:20\u00a0분/km')
+  assert.equal(cardioPlanLabel({ ...cardio, intensity: null, targetSeconds: 90, targetDistanceKm: '0' }), '1:30 · 0.0km')
+  assert.equal(cardioPlanLabel({ ...cardio, intensity: { mode: 'PACE', value: '5.333333' }, targetDistanceKm: null }), '20:00 · 5:20\u00a0분/km')
 })
 function fixture() {
   const calls = [], schedule = { timeZone: 'Asia/Seoul', assignments: [{ dayOfWeek: 1, routineId: routine.id }] }, overview = { plannedDays: [], statistics: { recentSessions: [{ id: OTHER }] } }

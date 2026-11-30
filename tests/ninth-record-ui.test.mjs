@@ -8,10 +8,11 @@ import {fileURLToPath} from 'node:url'
 import ts from 'typescript'
 import React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
-import {session,SESSION_EXERCISE as E,OTHER} from './fixtures/workout-online-data.mjs'
-import {recordSummary,recordDuration,recordKg} from '../src/features/workout-online/record-summary.ts'
+import {session,SESSION_EXERCISE as E,OTHER,missingTiming} from './fixtures/workout-online-data.mjs'
+import {recordSummary,recordKg} from '../src/features/workout-online/record-summary.ts'
 import {achievementReasons,sessionDisplayStatus} from '../src/features/statistics/display-achievement.ts'
 import {summaryData} from '../src/features/workout-online/summary-data.ts'
+import { compactDuration } from '../src/components/duration.ts'
 import {recordRange} from '../src/components/record-time.ts'
 registerHooks({load(url,context,next){
  if(url.endsWith('.css'))return {format:'module',source:'export default new Proxy({}, {get:(_,key)=>String(key)})',shortCircuit:true}
@@ -30,7 +31,12 @@ export function mixedRecord(){
  s.snapshot.state.appliedPlan.cardioActivities=[{sessionActivityId:OTHER,plan:goal}]
  s.snapshot.state.sessionExercises.push({id:OTHER,kind:'CARDIO',standardExerciseId:null})
  s.snapshot.state.performedSets=Array.from({length:3},(_,i)=>({id:'set'+i,sessionExerciseId:E,ordinal:i+1,weightKg:'25',reps:10,completedAt:'2026-10-31T12:30:00Z',manufacturerId:null,loadType:null,weightContext:{kind:'INITIAL_APPROVED',requestId:null}}))
- s.snapshot.state.weightTiming={schemaVersion:1,complete:true,intervals:[{startedAt:'2026-10-31T12:00:00Z',endedAt:'2026-10-31T12:40:00Z'}]}
+ s.timing={officialWorkoutMs:'4200000',knownWorkoutMs:'4200000',timingStatus:'COMPLETE',observedWeightMs:'2400000',cardioActiveMs:'1200000',nonPerformingMs:'600000'}
+ s.snapshot.state.timeline={schemaVersion:1,complete:true,throughAt:s.endedAt,phases:[
+  {phase:'WEIGHT',sessionExerciseId:E,startedAt:s.startedAt,endedAt:'2026-10-31T12:40:00Z'},
+  {phase:'PREPARE_OR_MOVE',sessionExerciseId:OTHER,startedAt:'2026-10-31T12:40:00Z',endedAt:'2026-10-31T12:50:00Z'},
+  {phase:'CARDIO',sessionExerciseId:OTHER,startedAt:'2026-10-31T12:50:00Z',endedAt:s.endedAt},
+ ]}
  s.snapshot.state.cardioResults=[{id:'cardio',sessionActivityId:OTHER,status:'COMPLETED',startedAt:'2026-10-31T12:50:00Z',occurredAt:s.endedAt,result:{timerMs:1200000,activeMs:1200000,corrected:false,distanceKm:'2.5',averageBpm:null}}]
  return s
 }
@@ -41,19 +47,21 @@ test('shared record cards show compact actual/planned counts without changing re
  assert.equal(f.status.kind,'complete');assert.deepEqual(achievementReasons(s),{})
  const row={...s,routineName:s.initialPlan.routineName},props={row,session:s,onOpen:()=>{}}
  const recent=render(SessionRecordCard,props)
- assert.match(recent,/10.31 · 토 · 21:00/);assert.match(recent,/총 1시간 10분/)
+ assert.match(recent,/10.31 · 토 · 21:00/);assert.match(recent,/총 1:10:00/)
  assert.match(recent,/웨이트 1\/1종목 · 유산소 1\/1종목/);assert.match(recent,/전체 완료/)
  assert.doesNotMatch(recent,/00:40|00:20|총 3세트|2.5km|750kg|총중량/)
  const unavailable=render(SessionRecordCard,{row,onOpen(){}})
- assert.doesNotMatch(unavailable,/상세 조회 필요|달성 확인 중|0\/0종목|총 1시간/);assert.deepEqual(s,before)
+ assert.doesNotMatch(unavailable,/상세 조회 필요|달성 확인 중|0\/0종목/);assert.match(unavailable,/총 1:10:00/);assert.deepEqual(s,before)
 })
-test('unknown coverage and inconsistent durations cannot manufacture nonperformance time',()=>{
- const s=mixedRecord();delete s.snapshot.state.weightTiming
- assert.equal(recordSummary(s).inactiveMs,null);assert.equal(recordSummary(s).weightMs,null)
- s.snapshot.state.weightTiming={schemaVersion:1,complete:true,intervals:[{startedAt:s.startedAt,endedAt:'2026-10-31T12:55:00Z'}]}
- assert.equal(recordSummary(s).inactiveMs,null);assert.match(recordSummary(s).timingIssue,/초과/)
- assert.equal(recordDuration(-1),'미확인');assert.equal(recordDuration(14999,'minute'),'00:00')
- assert.equal(recordDuration(3599999,'minute'),'00:59');assert.equal(recordDuration(3600000,'minute'),'01:00')
+test('partial timing keeps confirmed time apart from official time and nonperformance',()=>{
+ const s=mixedRecord()
+ s.timing={...s.timing,officialWorkoutMs:null,knownWorkoutMs:'3000000',timingStatus:'PARTIAL',observedWeightMs:null}
+ const partial=recordSummary(s)
+ assert.equal(partial.totalMs,null);assert.equal(partial.inactiveMs,600000);assert.equal(partial.weightMs,null)
+ s.timing={...missingTiming}
+ assert.equal(recordSummary(s).inactiveMs,null)
+ assert.equal(compactDuration(-1),'—');assert.equal(compactDuration('14999'),'0:14')
+ assert.equal(compactDuration('3599999'),'59:59');assert.equal(compactDuration('3600000'),'1:00:00')
  assert.equal(recordKg('99999999999999.999999'),'99,999,999,999,999.999999kg')
 })
 test('reasons explain the existing judgment and only highlight contributors to that threshold',()=>{
@@ -70,22 +78,22 @@ test('recent cards retain existing completion counts and unknown judgments witho
  assert.match(html,/유산소 1\/1종목/);assert.match(html,/전체 완료/);assert.doesNotMatch(html,/웨이트|총중량|세트|2.5km/)
  s.snapshot.state.cardioResults[0].result.distanceKm=null
  html=render(SessionRecordCard,{row:{...s,routineName:'러닝'},session:s,recent:true,onOpen:()=>{}})
- assert.match(html,/확인 불가/);assert.match(html,/일부 확인 불가/);assert.doesNotMatch(html,/2.5km|기준 미달/)
+ assert.match(html,/확인 불가/);assert.match(html,/일부 미확인/);assert.doesNotMatch(html,/2.5km|기준 미달/)
  const partial=mixedRecord();partial.snapshot.state.cardioResults[0].result.distanceKm='1.5'
  html=render(SessionRecordCard,{row:{...partial,routineName:'혼합'},session:partial,recent:true,onOpen:()=>{}})
  assert.match(html,/부분 완료/);assert.equal(recordSummary(partial).status.kind,'partial')
  partial.snapshot.state.performedSets=[]
  html=render(SessionRecordCard,{row:{...partial,routineName:'혼합'},session:partial,recent:true,onOpen:()=>{}})
  assert.match(html,/기준 미달/);assert.equal(recordSummary(partial).status.kind,'missed')
- const unknown={...partial,endedAt:null}
+ const unknown={...partial,endedAt:null,timing:missingTiming}
  html=render(SessionRecordCard,{row:{...unknown,routineName:'미확인'},session:unknown,recent:true,onOpen:()=>{}})
- assert.match(html,/총 미확인/)
+ assert.match(html,/총 —/)
 })
 
-test('recent Korean duration labels preserve minute truncation and unknown measurements',()=>{
- for(const [milliseconds,label] of [[2520000,'42분'],[3600000,'1시간'],[4200000,'1시간 10분'],[8100000,'2시간 15분'],[3599999,'59분'],[59999,'0분'],[null,'미확인']]){
+test('recent duration labels preserve whole seconds and unknown measurements',()=>{
+ for(const [milliseconds,label] of [[2520000,'42:00'],[3600000,'1:00:00'],[4200000,'1:10:00'],[8100000,'2:15:00'],[3599999,'59:59'],[59999,'0:59'],[null,'—']]){
   const s=mixedRecord()
-  s.endedAt=milliseconds===null?null:new Date(Date.parse(s.startedAt)+milliseconds).toISOString()
+  s.timing=milliseconds===null?missingTiming:{...s.timing,officialWorkoutMs:String(milliseconds),knownWorkoutMs:String(milliseconds)}
   const before=structuredClone(s),html=render(SessionRecordCard,{row:{...s,routineName:s.initialPlan.routineName},session:s,recent:true,onOpen:()=>{}})
   assert.ok(html.includes('총 '+label),label)
   assert.deepEqual(s,before)
@@ -113,9 +121,9 @@ test('immediate summary uses the original set count and shows only saved cardio 
  assert.match(mixed,/10\.31 · 토 · 21:00–22:10/)
  assert.match(mixed,/총 3\/3세트 · 총 750kg/)
  assert.match(mixed,/수행 기록 1종목 · 목표 달성 1\/1/)
- assert.match(mixed,/<dt>실제 거리<\/dt><dd>2\.5<small>km<\/small><\/dd><small>직접 입력 거리/)
- assert.match(mixed,/<dt>평균 속도<\/dt><dd>7\.5<small>km\/h<\/small>/)
- assert.match(mixed,/<dt>평균 심박수<\/dt><dd><span data-numeric-value="empty" aria-label="미입력">—/)
+ assert.match(mixed,/20:00.*2\.5km.*직접 입력 거리/)
+ assert.match(mixed,/평균 속도 <b>7\.5km\/h<\/b>/)
+ assert.doesNotMatch(mixed,/평균 심박수/)
  assert.doesNotMatch(mixed,/경사도|운동 기록 메뉴|운동 기록 상세|<h2>중량 검토<\/h2>|중량 검토 결과를 확인하지 못했습니다/)
 
  s.initialPlan.weightExercises=[]
@@ -172,7 +180,7 @@ test('detail keeps one common title, distinguishes unknown timing from zero, and
  const html=render(WorkoutSummary,{...data,recordFacts:facts,historicalWeights,detail:true,manufacturers:[],onBack(){}})
  assert.equal((html.match(/<h1\b/g)||[]).length,1);assert.match(html,/<h1[^>]*>운동 기록 상세<\/h1>/)
  assert.match(html,/aria-label="기록으로"/);assert.match(html,/전체 완료|부분 완료|기준 미달|확인 불가/)
- assert.match(html,/>–<\/strong><small>수행 시간/);assert.match(html,/>0:00<\/strong><small>수행 시간/)
+ assert.match(html,/>—<\/strong><small>수행 시간/);assert.match(html,/>0:00<\/strong><small>수행 시간/)
  assert.match(html,/<details open=""><summary>/);assert.match(html,/미승인/);assert.match(html,/감량 검토/)
  assert.match(html,/중량 변경 승인 이력/);assert.doesNotMatch(html,/기록 보존 안내/);assert.match(html,/기록으로 돌아가기/)
 })
@@ -183,12 +191,36 @@ test('detail shows cardio values and original time without a per-value correctio
   result.corrected=corrected;result.measurement={actualSpeedKmh:'7.5',distanceSource:'MANUAL'};result.averageBpm=125
   const before=structuredClone(s),data=summaryData(s),html=render(WorkoutSummary,{...data,detail:true,manufacturers:[],onBack(){}})
   assert.doesNotMatch(html,/class="corrected"/)
-  assert.match(html,/<dt>실제 거리<\/dt><dd>2\.5<small>km<\/small><\/dd><small>직접 입력 거리/)
-  assert.match(html,/<dt>평균 속도<\/dt><dd>7\.5<small>km\/h<\/small>/)
-  assert.match(html,/<dt>평균 심박수<\/dt><dd>125<small>BPM<\/small>/)
+  assert.match(html,/2\.5km.*직접 입력 거리/)
+  assert.match(html,/평균 속도 <b>7\.5km\/h<\/b>/)
+  assert.match(html,/평균 심박수 <b>125 BPM<\/b>/)
   assert.doesNotMatch(html,/\(수정\)/);if(corrected)assert.match(html,/자동 기록/)
   assert.deepEqual(s,before)
  }
+})
+
+test('record metrics retain exact distance and display only actual values with grouped warnings', () => {
+ const s=mixedRecord(), result=s.snapshot.state.cardioResults[0].result
+ const plan=s.initialPlan.cardioActivities[0].plan
+ Object.assign(plan,{kind:'TREADMILL',targetDistanceKm:'1.5',inclinePercent:'2.512345',intensity:{mode:'SPEED',value:'9.123456'},
+   heartRateBpm:{min:120,max:160},cadence:{min:null,max:180}})
+ result.distanceKm='1.45'
+ result.measurement={actualSpeedKmh:'8.123456',actualInclinePercent:'3.512345',distanceSource:'MANUAL'}
+ s.recordCorrected=true
+ const before=structuredClone(s)
+ const data=summaryData(s),html=render(WorkoutSummary,{...data,manufacturers:[],onBack(){}})
+ assert.match(html,/1\.5km/)
+ assert.match(html,/1\.45km.*직접 입력 거리/)
+ assert.match(html,/2\.5%/)
+ assert.match(html,/실제 경사도 <b>3\.5%<\/b>/)
+ assert.match(html,/9\.1km\/h/)
+ assert.match(html,/평균 속도 <b>8\.1km\/h<\/b>/)
+ assert.doesNotMatch(html,/512345|123456/)
+ assert.deepEqual(s,before)
+ assert.match(html,/심박수 120–160.*BPM.*케이던스 180.*SPM 이하/)
+ assert.match(html,/거리, 강도 목표 미달/)
+ assert.match(html,/data-kind="corrected">수정됨/)
+ assert.doesNotMatch(html,/십자|평균 심박수|전체 운동 시간 일부 확인/)
 })
 
 test('record history groups only server transaction versions, retaining distinct simultaneous entries', () => {

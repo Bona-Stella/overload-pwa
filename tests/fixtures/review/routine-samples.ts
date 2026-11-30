@@ -62,7 +62,9 @@ function session(routine: Routine, date: string, number: number, result: 'comple
   const weightExercises = activeWeights(routine).map((p, index) => ({ ...p, sessionExerciseId: id(1000 + number * 100 + index), sourcePlacementId: p.id }))
   const cardioActivities = activeCardio(routine).map((p, index) => ({ plan: p.plan, sessionActivityId: id(1500 + number * 100 + index), sourcePlacementId: p.id }))
   return {
-    ...scope, id: id(100 + number), status: 'FINISHED', version: '1', startedAt, endedAt, closedAt: endedAt, workoutDate: date,
+    ...scope, id: id(100 + number), status: 'FINISHED', version: '1', timingEditorStartedAt: null, recordCorrected: false,
+    timing: { officialWorkoutMs: '2400000', knownWorkoutMs: '2400000', timingStatus: 'COMPLETE',
+      observedWeightMs: weightExercises.length ? null : '0', nonPerformingMs: null, cardioActiveMs: result === 'empty' || result === 'partial' ? '0' : String(cardioActivities.length * 1200000) }, startedAt, endedAt, closedAt: endedAt, workoutDate: date,
     startedTimeZone: 'Asia/Seoul', editorDeviceId: id(90), writerEpoch: '0', localRevision: '1',
     lastWorkoutSyncedAt: endedAt, lastSnapshotSavedAt: endedAt, completionAssessment: null, deletedAt: null,
     initialPlan: { schemaVersion: 2, routineId: routine.id, routineName: routine.name, routineVersion: routine.version, weightExercises, cardioActivities },

@@ -56,7 +56,7 @@ export function achievementReasons(session:Session) {
  })
  const recognized=counts.filter(e=>e.count>=Math.min(2,e.plan.setCount)).length+cardio.filter(c=>c.half).length
  const setsBelow=performed*2<plannedSets,exercisesBelow=recognized*2<counts.length+cardio.length
- for(const {plan:p,count} of counts)if(count<p.setCount&&(status.kind==='partial'||setsBelow||exercisesBelow&&count<Math.min(2,p.setCount)))result[p.sessionExerciseId]=[count?'계획 세트 미달':'계획 세트 미수행']
+ for(const {plan:p,count} of counts)if(count<p.setCount&&(status.kind==='partial'||setsBelow||exercisesBelow&&count<Math.min(2,p.setCount)))result[p.sessionExerciseId]=[count?'세트 목표 미달':'계획 세트 미수행']
  for(const {plan:p,record,half} of cardio){
   if(status.kind==='missed'&&(!exercisesBelow||half))continue
   if(!record){result[p.sessionActivityId]=['계획 종목 미수행'];continue}
@@ -69,4 +69,13 @@ export function achievementReasons(session:Session) {
   if(reasons.length)result[p.sessionActivityId]=reasons
  }
  return result
+}
+
+/** Combine only goal shortfalls; unperformed items retain their own message. */
+export function groupedAchievementReasons(reasons: string[]) {
+  const distinct = [...new Set(reasons)]
+  const shortfalls = distinct.filter(reason => reason.endsWith(' 목표 미달'))
+  if (shortfalls.length < 2) return distinct
+  const combined = shortfalls.map(reason => reason.slice(0, -' 목표 미달'.length)).join(', ') + ' 목표 미달'
+  return distinct.flatMap(reason => reason === shortfalls[0] ? [combined] : shortfalls.includes(reason) ? [] : [reason])
 }

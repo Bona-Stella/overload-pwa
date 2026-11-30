@@ -1,9 +1,9 @@
-import { FeedbackIcon } from './FeedbackIcon'
+import { FeedbackIcon } from './FeedbackIcon.tsx'
 import styles from './StatusIndicator.module.css'
 
 type StatusTagProps = { label: string } & (
   | { kind: 'recommendation'; onOpenDetails?: () => void }
-  | { kind: 'activity' | 'quantity' }
+  | { kind: 'activity' | 'quantity' | 'corrected' }
 )
 
 export function StatusTag(props: StatusTagProps) {

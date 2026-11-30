@@ -7,6 +7,7 @@ import { GrowthApi } from './growth.ts'
 export type WeightStats = { plannedSets: string; completedSets: string; reps: string; volumeLoadKg: string | null; setsWithoutVolume: string }
 export type Statistics = Scope & { fromDate: string; toDateExclusive: string; planCoverage: 'FULL_SCHEDULE_HISTORY' | 'PARTIAL_SCHEDULE_HISTORY'; plannedWorkoutDays: number | null; routineAchievementPercent: string | null;
   summary: WeightStats; cardioActiveMs: string; unmappedCompletedSets: string;
+  officialWorkoutMs: string | null; sessionsWithoutCompleteTiming: string;
   days: { date: string; weights: WeightStats; cardioActiveMs: string }[];
   exercises: { standardExerciseId: string; name: string; weights: WeightStats }[];
   muscles: { id: string; name: string; groupCode: string; role: 'PRIMARY' | 'SECONDARY'; weights: WeightStats; contributionSets: string }[];
@@ -36,6 +37,7 @@ const contributionSets = (value: unknown, completed: string, role: 'PRIMARY' | '
 function facts(x: unknown): x is Statistics {
   return v.object(x) && v.uuid(x.userId) && v.counter(x.dataGeneration) && date(x.fromDate) && date(x.toDateExclusive)
     && weightStats(x.summary) && v.counter(x.cardioActiveMs) && v.counter(x.unmappedCompletedSets)
+    && v.nullable(x.officialWorkoutMs, v.counter) && v.counter(x.sessionsWithoutCompleteTiming)
     && v.array(x.days, d => v.object(d) && date(d.date) && weightStats(d.weights) && v.counter(d.cardioActiveMs))
     && v.array(x.exercises, e => v.object(e) && v.uuid(e.standardExerciseId) && v.name(e.name) && weightStats(e.weights))
     && v.array(x.muscles, m => v.object(m) && v.uuid(m.id) && v.name(m.name) && group(m.groupCode) && role(m.role) && weightStats(m.weights)

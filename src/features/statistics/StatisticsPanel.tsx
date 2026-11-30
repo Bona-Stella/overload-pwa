@@ -10,7 +10,7 @@ import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
 import {browseExercises,catalogGroups} from '../workout-online/catalog-browse.ts'
 import type {CatalogGroup} from '../workout-online/catalog-browse.ts'
-import { durationLabel, durationMinutesLabel } from '../../components/duration.ts'
+import { durationLabel, compactDuration } from '../../components/duration.ts'
 import { RecordChart } from './RecordChart.tsx'
 import { ActivityTrendChart } from './ActivityTrendChart.tsx'
 import { displayDecimal, sumDecimals } from './display-decimal.ts'
@@ -90,9 +90,10 @@ function RecordSummary({ data, planning, onScreen }: { data: Statistics | null; 
       <div className={styles.progress} role="progressbar" aria-label="루틴 달성률" aria-valuemin={0} aria-valuemax={100} aria-valuenow={data?.routineAchievementPercent == null ? undefined : Number(data.routineAchievementPercent)} aria-valuetext={data ? data.routineAchievementPercent===null?'확인 불가':format(data.routineAchievementPercent,0)+'%' : undefined}><span style={{width:(data?.routineAchievementPercent??'0')+'%'}} /></div>
       <p className={styles.completion}>{data && planning && ('계획한 ' + (data.plannedWorkoutDays??'—') + '일 중 ' + format(planning.effectiveWorkoutDays) + '일 운동 완료')}</p>
       <div className={styles.metrics} role="group" aria-label="주간 운동 요약">
-        <div><RecordMainIcon kind="clock" /><strong>{data && '미확인'}</strong><small>총 운동 시간</small></div>
+        <div><RecordMainIcon kind="clock" /><strong>{data && compactDuration(data.officialWorkoutMs)}</strong>
+          <small>총 운동 시간{data && data.sessionsWithoutCompleteTiming !== '0' ? ` · 미확인 ${data.sessionsWithoutCompleteTiming}건` : ''}</small></div>
         <div><RecordMainIcon kind="weight" /><strong>{data && format(data.summary.completedSets) + '세트'}</strong><small>웨이트 세트</small></div>
-        <div><RecordMainIcon kind="footprints" /><strong>{data && durationMinutesLabel(data.cardioActiveMs)}</strong><small>유산소 시간</small></div>
+        <div><RecordMainIcon kind="footprints" /><strong>{data && compactDuration(data.cardioActiveMs)}</strong><small>유산소 시간</small></div>
       </div>
     </Card>
     <section className={styles.analysis} aria-label="운동 분석">

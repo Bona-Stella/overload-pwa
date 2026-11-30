@@ -1,45 +1,99 @@
-import {test} from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {session} from './fixtures/workout-online-data.mjs'
-import {createLocalWorkout, startExercise, exerciseRest} from '../src/features/workout-local/model.ts'
-import {weightVisibility,settleWeightClock,resumeWeightClock,recoverWeightClock,measuredWeightMs,observedWeightMs} from '../src/features/workout-local/weight-timing.ts'
-import {weightTiming} from '../src/features/workout-online/validation.ts'
-import {homeRecordTime} from '../src/components/record-time.ts'
-const at=Date.parse('2026-10-31T12:00:00Z')
-const make=()=>createLocalWorkout(session(),{restLowSeconds:180,restMediumSeconds:120,restHighSeconds:90})
-const change=(w,t,fn)=>{settleWeightClock(w,at+t);fn();resumeWeightClock(w,at+t)}
-test('measures only active weight screen; excludes warmup, rest, cardio, hidden time and completed slots',()=>{
- const w=make();weightVisibility(w,true,at);resumeWeightClock(w,at)
- change(w,5000,()=>{w.warmupCompleted=true})
- assert.equal(observedWeightMs(w, at + 10000), 0)
- change(w,10000,()=>startExercise(w, w.currentExerciseId, at + 10000))
- change(w,20000,()=>{w.rests[w.currentExerciseId]={startedAt:new Date(at+20000).toISOString(),endsAt:new Date(at+50000).toISOString(),seconds:30,sessionExerciseId:w.currentExerciseId,ordinal:1}})
- change(w,40000,()=>{exerciseRest(w).endsAt=new Date(at+55000).toISOString()})
- assert.equal(observedWeightMs(w, at + 54000), 10000)
- assert.equal(observedWeightMs(w, at + 60000), 15000)
- change(w,65000,()=>{w.currentExerciseId='cardio'})
- change(w,80000,()=>{w.currentExerciseId=w.initialPlan.weightExercises[0].sessionExerciseId})
- change(w,90000,()=>weightVisibility(w,false,at+90000))
- change(w,120000,()=>weightVisibility(w,true,at+120000))
- change(w,125000,()=>{w.finish={endedAt:new Date(at+125000).toISOString(),snapshot:structuredClone(w.snapshot)}})
- assert.equal(measuredWeightMs(w),35000)
- assert(weightTiming(w.snapshot.weightTiming))
- assert.equal(w.weightClock.runningSince,null)
-})
-test('missing and interrupted coverage remain unknown; backward device time cannot silently change it',()=>{
- const w=make();assert.equal(measuredWeightMs(w),null)
- weightVisibility(w,true,at);w.warmupCompleted=true;startExercise(w,w.currentExerciseId,at);resumeWeightClock(w,at)
- settleWeightClock(w,at+10000);resumeWeightClock(w,at+10000)
- assert.throws(()=>settleWeightClock(w,at+9999))
- recoverWeightClock(w,at+60000);assert.equal(measuredWeightMs(w),null);assert.equal(w.snapshot.weightTiming.complete,false)
- assert.equal(weightTiming({schemaVersion:1,complete:true,intervals:[{startedAt:new Date(at).toISOString(),endedAt:new Date(at).toISOString()}]}),false)
-})
-test('home timestamp is compact but still comes from the stored instant and timezone',()=>{
- assert.equal(homeRecordTime('2026-11-09T09:32:00Z','Asia/Seoul','2026-11-09'),'11.09 월 18시')
- assert.equal(homeRecordTime(null,'Asia/Seoul','2026-11-09'),'2026-11-09 · 시각 미확인')
+import { session, SESSION_EXERCISE, EXERCISE } from './fixtures/workout-online-data.mjs'
+import { addWeight, completeSet, completeWarmup, createLocalWorkout, editDraft, startExercise, undoSet } from '../src/features/workout-local/model.ts'
+import { checkpointSessionClock, sessionTimers, transitionSessionClock } from '../src/features/workout-local/session-clock.ts'
+import { weightTiming } from '../src/features/workout-online/validation.ts'
+import { homeRecordTime } from '../src/components/record-time.ts'
+
+const start = Date.parse('2026-10-31T12:00:00Z')
+const stamp = offset => new Date(start + offset).toISOString()
+const policy = { restLowSeconds: 180, restMediumSeconds: 120, restHighSeconds: 90 }
+const make = () => createLocalWorkout(session(), policy)
+const change = (workout, offset, mutate) => {
+  const previous = structuredClone(workout)
+  checkpointSessionClock(workout, start + offset)
+  mutate(workout, start + offset)
+  transitionSessionClock(previous, workout, start + offset)
+}
+const complete = (workout, id, ordinal, at) => {
+  editDraft(workout, id, ordinal, { weight: '0', reps: '8' })
+  completeSet(workout, id, ordinal, at)
+}
+
+test('observes all weight exercises but shows only the active set on the right', () => {
+  const w = make(), id = SESSION_EXERCISE
+  change(w, 0, w => { w.clock.visible = true })
+  change(w, 5000, completeWarmup)
+  assert.equal(sessionTimers(w, start + 10000).accumulatedWeightMs, 0)
+  change(w, 10000, (w, at) => startExercise(w, id, at))
+  const first = w.clock.attempt.attemptId
+  change(w, 20000, (w, at) => complete(w, id, 1, at))
+  assert.equal(w.snapshot.performedSets[0].id, first)
+  assert.equal(sessionTimers(w, start + 199999).phase, 'REST')
+  assert.equal(sessionTimers(w, start + 201000).currentWeightMs, 1000)
+  change(w, 205000, w => addWeight(w, EXERCISE, '다른 종목'))
+  change(w, 210000, (w, at) => startExercise(w, w.currentExerciseId, at))
+  assert.deepEqual(sessionTimers(w, start + 220000), {
+    phase: 'WEIGHT', phaseMs: 10000, workoutMs: 220000, accumulatedWeightMs: 25000, currentWeightMs: 10000,
+  })
+  assert.equal(w.snapshot.weightTiming.intervals[1].setOrdinal, 2)
+  assert(weightTiming(w.snapshot.weightTiming))
 })
 
-test('taking over a server measurement without its local clock leaves missing coverage unknown',()=>{
- const w=make();w.serverRevision='2';w.snapshot.weightTiming={schemaVersion:1,complete:true,intervals:[]}
- weightVisibility(w,true,at);assert.equal(w.snapshot.weightTiming.complete,false);assert.equal(measuredWeightMs(w),null)
+test('hidden and restored workout time stays continuous while unobserved weight is excluded', () => {
+  let w = make()
+  change(w, 5000, (w, at) => {
+    w.clock.visible = true
+    completeWarmup(w, at)
+    startExercise(w, SESSION_EXERCISE, at)
+  })
+  const attempt = w.clock.attempt.attemptId
+  change(w, 10000, w => { w.clock.visible = false })
+  assert.equal(sessionTimers(w, start + 20000).accumulatedWeightMs, 5000)
+  w = JSON.parse(JSON.stringify(w))
+  checkpointSessionClock(w, start + 25000, false)
+  assert.equal(w.snapshot.weightTiming.complete, false)
+  assert.equal(w.clock.attempt.attemptId, attempt)
+  change(w, 25000, w => { w.clock.visible = true })
+  assert.equal(sessionTimers(w, start + 30000).currentWeightMs, 10000)
+  assert.equal(sessionTimers(w, start + 30000).workoutMs, 30000)
+  assert.throws(() => checkpointSessionClock(w, start + 24999), /마지막 운동 측정 시각/)
+})
+
+test('cancel and retry leave the old measurement and assign a new attempt to the same ordinal', () => {
+  const w = make(), id = SESSION_EXERCISE
+  change(w, 5000, (w, at) => {
+    w.clock.visible = true
+    completeWarmup(w, at)
+    startExercise(w, id, at)
+  })
+  change(w, 10000, (w, at) => complete(w, id, 1, at))
+  const first = w.snapshot.performedSets[0].id
+  change(w, 20000, w => undoSet(w, first))
+  change(w, 30000, (w, at) => complete(w, id, 1, at))
+  const retry = w.snapshot.performedSets[0].id
+  assert.notEqual(first, retry)
+  assert.deepEqual(w.snapshot.weightTiming.intervals.map(i => [i.attemptId, i.setOrdinal]), [[first, 1], [retry, 1]])
+})
+
+test('handoff preserves the acknowledged prefix and leaves the gap unmeasured', context => {
+  const w = make()
+  change(w, 5000, completeWarmup)
+  const acknowledged = structuredClone(w.snapshot.timeline)
+  const server = session({ writerEpoch: '1', timingEditorStartedAt: stamp(10000) })
+  server.snapshot.state.timeline = acknowledged
+  context.mock.method(Date, 'now', () => start + 12000)
+  const taken = createLocalWorkout(server, policy)
+  change(taken, 14000, w => { w.clock.visible = true })
+  assert.equal(taken.snapshot.timeline.complete, false)
+  assert.equal(taken.snapshot.weightTiming.complete, false)
+  assert.deepEqual(taken.snapshot.timeline.phases[0], acknowledged.phases[0])
+  assert.equal(taken.snapshot.timeline.phases[1].startedAt, stamp(10000))
+  assert.equal(sessionTimers(taken, start + 14000).workoutMs, 9000)
+})
+
+test('home timestamp is compact but still comes from the stored instant and timezone', () => {
+  assert.equal(homeRecordTime('2026-11-09T09:32:00Z', 'Asia/Seoul', '2026-11-09'), '11.09 월 18시')
+  assert.equal(homeRecordTime(null, 'Asia/Seoul', '2026-11-09'), '2026-11-09 · 시각 미확인')
 })

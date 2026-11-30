@@ -92,7 +92,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
         return <Card key={id} className={styles.exercise} aria-label={`유산소 ${index + 1}`}>
           <ExerciseHeading index={index} name={plan.name} />
           <div className={styles.metadata}><span title={description}>{description}</span></div>
-          <CardioGoalRows plan={plan} compactTime className={styles.cardioGoals} />
+          <CardioGoalRows plan={plan} className={styles.cardioGoals} />
         </Card>
       })}
     </section>

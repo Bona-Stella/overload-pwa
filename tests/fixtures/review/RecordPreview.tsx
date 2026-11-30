@@ -27,7 +27,7 @@ export function RecordPreview({ routines, schedule, sessions, days, records = []
    const url=new URL(path,'http://review.invalid')
    let data:unknown
    if(url.pathname==='/api/v1/statistics/overview')data=fixture.overview({fromDate:url.searchParams.get('fromDate')!,toDateExclusive:url.searchParams.get('toDateExclusive')!})
-   else if(url.pathname.endsWith('/closed'))data={...scope,next:null,sessions:fixture.sessions.map(s=>({id:s.id,routineName:s.initialPlan.routineName,status:s.status,version:s.version,workoutDate:s.workoutDate,startedAt:s.startedAt,endedAt:s.endedAt,closedAt:s.closedAt,deletedAt:s.deletedAt}))}
+   else if(url.pathname.endsWith('/closed'))data={...scope,next:null,sessions:fixture.sessions.map(s=>({id:s.id,routineName:s.initialPlan.routineName,status:s.status,version:s.version,workoutDate:s.workoutDate,startedAt:s.startedAt,endedAt:s.endedAt,closedAt:s.closedAt,deletedAt:s.deletedAt,timing:s.timing,recordCorrected:s.recordCorrected}))}
    else data=routines.find(r=>r.id===url.pathname.split('/').at(-1))
    return {status:data?200:404,data,contentType:'application/json',requestId:null}
   }}

@@ -24,7 +24,7 @@ const period={fromDate:'2026-10-26',toDateExclusive:'2026-11-02'}
 const fixture=()=>({...scope,...period,planCoverage:'PARTIAL_SCHEDULE_HISTORY',plannedWorkoutDays:null,routineAchievementPercent:null,
   summary:{...weights},cardioActiveMs:'1800000',unmappedCompletedSets:'0',days:[{date:'2026-11-01',weights:{...weights},cardioActiveMs:'1800000'}],
   exercises:[{standardExerciseId:OTHER,name:'스쿼트',weights:{...weights}}],muscles:[{id:OTHER,name:'대퇴사두근',groupCode:'LEGS',role:'PRIMARY',weights:{...weights},contributionSets:'3.0'},
-    {id:scope.userId,name:'보조근',groupCode:'LEGS',role:'SECONDARY',weights:{...weights},contributionSets:'1.5'}],groupActuals:[{groupCode:'LEGS',completedSets:'3'}],groups:[{groupCode:'LEGS',role:'PRIMARY',weights:{...weights}}],
+    {id:scope.userId,name:'보조근',groupCode:'LEGS',role:'SECONDARY',weights:{...weights},contributionSets:'1.5'}],officialWorkoutMs:null,sessionsWithoutCompleteTiming:'1',groupActuals:[{groupCode:'LEGS',completedSets:'3'}],groups:[{groupCode:'LEGS',role:'PRIMARY',weights:{...weights}}],
   cardio:[{kind:'TREADMILL',name:'달리기',activeMs:'1800000',distanceKm:'3.8',recordsWithoutDistance:'0'}],recentSessions:[]})
 
 test('activity trend renders known values from one snapshot and distinguishes zero, unknown and exact decimal labels', () => {

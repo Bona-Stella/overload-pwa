@@ -267,7 +267,7 @@ export function ClosedWorkoutView({ state, controller, accountReady = true, manu
     recordFacts={preview?.recordFacts ?? data.recordFacts} achievementReasons={preview?.achievementReasons ?? data.achievementReasons} manufacturers={manufacturers}
     onBack={async () => { if (!correcting || await canDiscard()) { closeMode(); onBack() } }} backLabel={backLabel}
     detail={!summary} takeInitialScroll={takeInitialScroll} recordMenu={menu} recordFooter={footer}
-    recordChanges={{ exists: history.length > 0, preview: dirty, deleted, corrected: correctedRecordFields(baseline ?? server, state.changes?.events ?? [], batch?.display ?? server), controls }}>
+    recordChanges={{ preview: dirty, deleted, corrected: correctedRecordFields(baseline ?? server, state.changes?.events ?? [], batch?.display ?? server), controls }}>
     {(!summary || correcting) && <RecordChangeHistory groups={history} timeZone={server.startedTimeZone} name={name}/>}
     {state.changesIssue && <ContentError title="기록 변경 이력을 불러오지 못했어요."
       action={<RefreshButton loading={state.busy} failure={state.changesIssue} onRefresh={() => void controller.refresh()}/>}/>}

@@ -5,8 +5,7 @@ import * as m from '../src/features/workout-local/model.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
 import { LocalWorkoutController } from '../src/features/workout-local/controller.ts'
 import { activeWorkoutProgress } from '../src/features/home/active-workout.ts'
-import { observedWeightMs } from '../src/features/workout-local/weight-timing.ts'
-import { allExercisesResolved, sessionElapsed, updateSessionClock } from '../src/features/workout-local/session-clock.ts'
+import { allExercisesResolved, sessionTimers, checkpointSessionClock, transitionSessionClock } from '../src/features/workout-local/session-clock.ts'
 import { intendFinish, sealFinish } from '../src/features/workout-local/sync-state.ts'
 import { acquireEditor, editorLockName } from '../src/features/workout-local/lock.ts'
 import { LocalStoreError, LocalWriteBlocked } from '../src/features/workout-online/storage.ts'
@@ -234,7 +233,7 @@ test('last-set commit and automatic advance are atomic; preparation survives nav
   assert.equal(await e.c.complete(complete),false,'a stale repeat cannot create another completion or skip a destination')
   await e.c.change(w=>{w.currentExerciseId=E})
   await e.c.change(w=>{w.currentExerciseId=target})
-  assert.equal(current().localRevision,prepared.localRevision)
+  assert.equal(current().localRevision,String(BigInt(prepared.localRevision)+2n))
   assert.equal(m.preparationCompletedAt(current(),target),anchor)
   await e.c.change((w,now)=>m.startExercise(w,target,now))
   assert.equal(m.preparationCompletedAt(current(),target),undefined)
@@ -253,10 +252,10 @@ test('rest, drafts and observed weight checkpoints are independent of the browse
   await new Promise(resolve=>setTimeout(resolve,12))
   const revision=current().localRevision
   await e.c.change(w=>{w.currentExerciseId=second})
-  assert.equal(current().localRevision,revision,'browsing checkpoints time locally without allocating a server revision')
-  const elapsed=observedWeightMs(current(),Date.now())
+  assert.equal(current().localRevision,String(BigInt(revision)+1n),'leaving an active set persists and schedules the timing boundary')
+  const elapsed=sessionTimers(current(),Date.now()).accumulatedWeightMs
   assert.ok(elapsed>0)
-  assert.equal(observedWeightMs(current(),Date.now()+5000),elapsed)
+  assert.equal(sessionTimers(current(),Date.now()+5000).accumulatedWeightMs,elapsed)
   for(const id of [E,second]){
     await e.c.change((w,now)=>{
       w.currentExerciseId=id
@@ -275,8 +274,9 @@ test('rest, drafts and observed weight checkpoints are independent of the browse
 
 test('elapsed time persists through full completion, resumes for added cardio, and preserves the FINISH timestamp', () => {
   const timed = (previous, now, transform) => change(previous, next => {
+    checkpointSessionClock(next, now)
     transform(next)
-    updateSessionClock(previous, next, now)
+    transitionSessionClock(previous, next, now)
   })
   let workout = timed(local(), at, next => {
     m.updateTargets(next, E, 1, 8, 10)
@@ -286,10 +286,10 @@ test('elapsed time persists through full completion, resumes for added cardio, a
     m.completeSet(next, E, 1, at)
   })
   assert.ok(allExercisesResolved(workout))
-  const stopped = sessionElapsed(workout, at)
+  const stopped = sessionTimers(workout, at).workoutMs
   workout = JSON.parse(JSON.stringify(workout))
   assert.ok(localWorkout(workout))
-  assert.equal(sessionElapsed(workout, at + 5000), stopped)
+  assert.equal(sessionTimers(workout, at + 5000).workoutMs, stopped)
 
   const plan = { kind: 'TREADMILL', name: '러닝', targetSeconds: 600, targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null }
   workout = timed(workout, at + 5000, next => {
@@ -297,15 +297,15 @@ test('elapsed time persists through full completion, resumes for added cardio, a
     m.startExercise(next, next.currentExerciseId, at + 5000)
   })
   assert.equal(allExercisesResolved(workout), false)
-  assert.equal(sessionElapsed(workout, at + 7000), stopped + 2000)
+  assert.equal(sessionTimers(workout, at + 7000).workoutMs, stopped + 2000)
 
   workout = timed(workout, at + 8000, next => m.completeCardio(next, next.currentExerciseId, at + 8000))
   assert.ok(allExercisesResolved(workout))
-  assert.equal(sessionElapsed(workout, at + 12000), stopped + 3000)
+  assert.equal(sessionTimers(workout, at + 12000).workoutMs, stopped + 3000)
   workout = timed(workout, at + 12000, next => intendFinish(next, at + 12000))
   assert.equal(workout.finish.endedAt, new Date(at + 12000).toISOString())
-  assert.equal(sessionElapsed(workout, at + 15000), stopped + 3000)
-  assert.equal('sessionClock' in workout.snapshot, false)
+  assert.equal(sessionTimers(workout, at + 15000).workoutMs, stopped + 3000)
+  assert.deepEqual(workout.finish.snapshot.timeline.phases.filter(p => p.phase === 'COMPLETED_WAIT').map(p => Date.parse(p.endedAt) - Date.parse(p.startedAt)), [5000, 4000])
 })
 test('completed cardio prepares the next activity without starting its clock or finishing the session',()=>{
   let w=cardio(), first=w.currentExerciseId
@@ -450,7 +450,7 @@ test('StrictMode setup-cleanup-setup cannot revive an obsolete acquisition or lo
 })
 test('reopening a sealed finish with a weight clock preserves the document and the fixed request',async()=>{
   let stored=set(local())
-  stored.weightClock={visible:false,runningSince:null,observedAt:new Date(at+2).toISOString()}
+  checkpointSessionClock(stored, at + 2)
   stored=change(stored,w=>intendFinish(w,at+3))
   sealFinish(stored)
   const original=structuredClone(stored)
@@ -525,7 +525,7 @@ test('memo failure retains latest text through retry and never changes the serve
   e.c.memo(E,'의자 3\n손잡이 2');await e.c.settled()
   e.fail(false);assert.equal(await e.c.flushDrafts(),true)
   assert.equal(e.stored().equipmentMemos[E],'의자 3\n손잡이 2')
-  assert.equal(e.stored().localRevision,'0');assert.deepEqual(e.stored().snapshot,original)
+  assert.equal(e.stored().localRevision,'0');assert.equal(m.advancesLocalRevision({snapshot:original},e.stored(),true),false)
   assert.equal(e.c.getSnapshot().unsavedDrafts,false);assert.ok(localWorkout(e.stored()));e.c.stop()
 })
 test('last planned set removes rest without manufacturing another completed set',()=>{

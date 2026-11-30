@@ -13,16 +13,33 @@ import type { OfflinePermit } from '../workout-local/offline-access.ts'
 export const DATABASE_NAME = 'overload.workout.v1'
 export type StartAttempt = Scope & { request: Start; requestJson: string }
 export type SessionCopy = Scope & { editorDeviceId: string; writerEpoch: string; sessionId: string; server: Session }
+type SessionReference = Pick<Session, 'id' | 'userId' | 'dataGeneration' | 'status' | 'version' | 'editorDeviceId' | 'writerEpoch' | 'deletedAt'>
+export type SessionCopyReference = Omit<SessionCopy, 'server'> & { server: SessionReference }
 export const localStoreErrorMessage = '이 기기에 저장하지 못했습니다. 저장소 설정과 여유 공간을 확인한 뒤 다시 시도해 주세요.'
 export class LocalStoreError extends Error {
-  constructor() { super(localStoreErrorMessage); this.name = 'LocalStoreError' }
+  readonly errorName?: string
+  constructor(cause?: unknown, stage?: 'open' | 'upgrade' | 'transaction' | 'request' | 'cache' | 'blocked') {
+    const errorName = object(cause) && typeof cause.name === 'string' ? cause.name : undefined
+    const message = stage === 'blocked' ? '다른 탭이 운동 저장소를 사용 중입니다. 해당 탭을 닫고 운동 정보를 다시 확인해 주세요.'
+      : stage === 'cache' ? '이 기기에 저장된 운동의 계정 또는 편집 정보를 확인할 수 없어요. 운동 정보를 다시 확인해 주세요.'
+      : errorName === 'QuotaExceededError' ? '이 기기의 저장 공간이 부족해 운동을 저장하지 못했어요.'
+      : errorName === 'SecurityError' || errorName === 'NotAllowedError' || errorName === 'NotSupportedError'
+        ? '브라우저가 운동 저장소 사용을 허용하지 않았어요. 데이터 저장 설정을 확인해 주세요.'
+      : errorName === 'VersionError' || errorName === 'NotFoundError' || stage === 'upgrade'
+        ? '운동 저장소 구조를 확인하지 못했어요. 최신 앱으로 다시 접속해 주세요.'
+      : stage ? '이 기기의 운동 저장소를 이용하지 못했어요. 운동 정보를 다시 확인해 주세요.'
+      : localStoreErrorMessage
+    super(message, { cause })
+    this.name = 'LocalStoreError'
+    this.errorName = errorName
+  }
 }
 export class LocalWriteBlocked extends Error {
   constructor() { super('편집 권한 또는 저장 기준이 바뀌었습니다. 현재 운동을 다시 확인해 주세요.'); this.name = 'LocalWriteBlocked' }
 }
 const scopeKey = (scope: Scope) => [scope.userId, scope.dataGeneration]
 const sessionKeys = (scope: Scope, id: string) => IDBKeyRange.bound([...scopeKey(scope), id], [...scopeKey(scope), id, []])
-const request = <T>(value: IDBRequest<T>) => new Promise<T>((resolve, reject) => { value.onsuccess = () => resolve(value.result); value.onerror = () => reject(new LocalStoreError()) })
+const request = <T>(value: IDBRequest<T>) => new Promise<T>((resolve, reject) => { value.onsuccess = () => resolve(value.result); value.onerror = () => reject(new LocalStoreError(value.error, 'request')) })
 export function isAttempt(value: unknown, scope: Scope): value is StartAttempt {
   if (!object(value) || value.userId !== scope.userId || value.dataGeneration !== scope.dataGeneration || !object(value.request)) return false
   const r = value.request
@@ -30,21 +47,33 @@ export function isAttempt(value: unknown, scope: Scope): value is StartAttempt {
     && typeof r.workoutDate === 'string' && typeof r.startedTimeZone === 'string' && value.requestJson === JSON.stringify(r)
 }
 
+// Only ownership and lifecycle facts are consumed during startup. Display data is fetched from the API.
+function copyReference(value: unknown, scope: Scope): value is SessionCopyReference {
+  if (!object(value) || value.userId !== scope.userId || value.dataGeneration !== scope.dataGeneration || !object(value.server)) return false
+  const { server } = value
+  return server.userId === scope.userId && server.dataGeneration === scope.dataGeneration
+    && uuid(server.id) && value.sessionId === server.id && uuid(server.editorDeviceId) && value.editorDeviceId === server.editorDeviceId
+    && counter(server.writerEpoch) && value.writerEpoch === server.writerEpoch && counter(server.version)
+    && (server.status === 'ACTIVE' || server.status === 'FINISHED' || server.status === 'AUTO_CLOSED')
+    && (server.deletedAt === null || instant(server.deletedAt))
+}
+
 /** START recovery, server copies, and one complete local workout document per writer epoch. */
 export class WorkoutStore {
   private connection: Promise<IDBDatabase> | null = null
-  private readonly factory: IDBFactory
+  private readonly factory?: IDBFactory
   private readonly randomId: () => string
   private readonly databaseName: string
-  constructor(factory: IDBFactory = globalThis.indexedDB, randomId = newId, databaseName = DATABASE_NAME) {
+  constructor(factory?: IDBFactory, randomId = newId, databaseName = DATABASE_NAME) {
     this.factory = factory; this.randomId = randomId; this.databaseName = databaseName
   }
   private open(): Promise<IDBDatabase> {
     if (this.connection) return this.connection
     const forget = () => { if (this.connection === connection) this.connection = null }
     const connection = new Promise<IDBDatabase>((resolve, reject) => {
-      if (!this.factory) { reject(new LocalStoreError()); return }
-      const opening = this.factory.open(this.databaseName, 3)
+      const factory = this.factory ?? globalThis.indexedDB
+      if (!factory) { reject(new LocalStoreError(new DOMException('IndexedDB is unavailable', 'NotSupportedError'), 'open')); return }
+      const opening = factory.open(this.databaseName, 3)
       let failed = false
       opening.onupgradeneeded = event => {
         try {
@@ -60,13 +89,14 @@ export class WorkoutStore {
           if (event.oldVersion > 0 && event.oldVersion < 3) {
             for (const name of ['meta', 'startAttempts', 'sessionCopies', 'localWorkouts']) opening.transaction!.objectStore(name).clear()
           }
-        } catch {
+        } catch (error) {
           failed = true
           try { opening.transaction?.abort() } catch { /* transaction already aborted */ }
-          reject(new LocalStoreError())
+          reject(new LocalStoreError(error, 'upgrade'))
         }
       }
-      opening.onerror = opening.onblocked = () => { failed = true; reject(new LocalStoreError()) }
+      opening.onerror = () => { failed = true; reject(new LocalStoreError(opening.error, 'open')) }
+      opening.onblocked = () => { failed = true; reject(new LocalStoreError(undefined, 'blocked')) }
       opening.onsuccess = () => {
         const db = opening.result
         if (failed) { db.close(); return }
@@ -74,27 +104,38 @@ export class WorkoutStore {
         db.onversionchange = () => { db.close(); forget() }
         resolve(db)
       }
-    }).catch(error => { forget(); throw error instanceof LocalStoreError ? error : new LocalStoreError() })
+    }).catch(error => { forget(); throw error instanceof LocalStoreError ? error : new LocalStoreError(error, 'open') })
     this.connection = connection
     return connection
   }
   private async run<T>(stores: string[], mode: IDBTransactionMode, action: (tx: IDBTransaction) => Promise<T>): Promise<T> {
-    let tx: IDBTransaction | undefined
     try {
-      tx = (await this.open()).transaction(stores, mode)
-      const done = new Promise<void>((resolve, reject) => { tx!.oncomplete = () => resolve(); tx!.onabort = () => reject(new LocalStoreError()); tx!.onerror = () => { /* abort determines transaction outcome */ } })
-      // Attach the rejection handler before issuing work: request errors also abort their transaction.
-      const outcome = done.catch(() => { throw new LocalStoreError() })
-      try { const result = await action(tx); await outcome; return result }
-      catch (error) { try { tx.abort() } catch { /* already aborted/committed */ } await outcome.catch(() => {}); throw error }
-    } catch (error) { throw error instanceof LocalWriteBlocked ? error : new LocalStoreError() }
+      const tx = (await this.open()).transaction(stores, mode)
+      const outcome = new Promise<LocalStoreError | null>(resolve => {
+        tx.oncomplete = () => resolve(null)
+        tx.onabort = () => resolve(new LocalStoreError(tx.error, 'transaction'))
+      })
+      try {
+        const result = await action(tx)
+        const failure = await outcome
+        if (failure) throw failure
+        return result
+      } catch (error) {
+        try { tx.abort() } catch { /* already aborted/committed */ }
+        await outcome
+        throw error
+      }
+    } catch (error) {
+      throw error instanceof LocalWriteBlocked || error instanceof LocalStoreError ? error : new LocalStoreError(error, 'transaction')
+    }
   }
-  deviceId() {
-    return this.run(['meta'], 'readwrite', async tx => {
+  deviceId(checkWrite = false) {
+    return this.run(checkWrite ? ['meta', 'startAttempts', 'sessionCopies', 'localWorkouts'] : ['meta'], 'readwrite', async tx => {
       const store = tx.objectStore('meta'), existing: unknown = await request(store.get('editorDeviceId'))
-      if (existing !== undefined) { if (!uuid(existing)) throw new LocalStoreError(); return existing }
-      const id = this.randomId(); if (!uuid(id)) throw new LocalStoreError()
-      await request(store.put(id, 'editorDeviceId')); return id
+      const id = existing === undefined ? this.randomId() : existing
+      if (!uuid(id)) throw new LocalStoreError(undefined, 'cache')
+      if (existing === undefined || checkWrite) await request(store.put(id, 'editorDeviceId'))
+      return id
     })
   }
   clearOfflinePermit() {
@@ -214,9 +255,8 @@ export class WorkoutStore {
   copies(scope: Scope) {
     return this.run(['sessionCopies'], 'readonly', async tx => {
       const values: unknown[] = await request(tx.objectStore('sessionCopies').index('scope').getAll(scopeKey(scope)))
-      if (!values.every(x => object(x) && x.userId === scope.userId && x.dataGeneration === scope.dataGeneration && session(x.server)
-        && x.server.userId === scope.userId && x.server.dataGeneration === scope.dataGeneration && x.sessionId === x.server.id && x.writerEpoch === x.server.writerEpoch && x.editorDeviceId === x.server.editorDeviceId)) throw new LocalStoreError()
-      return values as SessionCopy[]
+      if (!values.every(value => copyReference(value, scope))) throw new LocalStoreError(undefined, 'cache')
+      return values
     })
   }
   hasPendingWorkoutWrites(scope: Scope) {
@@ -234,8 +274,8 @@ export class WorkoutStore {
       return workouts.some(hasPendingWorkoutSave) || writes.some(write => write.status === 'PENDING')
     })
   }
-  async discardArchived(scope: Scope, copies: SessionCopy[]) {
-    const latest = new Map<string, Session>()
+  async discardArchived(scope: Scope, copies: SessionCopyReference[]) {
+    const latest = new Map<string, SessionReference>()
     for (const { sessionId, server } of copies) {
       if (server.userId !== scope.userId || server.dataGeneration !== scope.dataGeneration) continue
       const previous = latest.get(sessionId)

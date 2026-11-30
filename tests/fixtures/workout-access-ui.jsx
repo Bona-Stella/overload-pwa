@@ -176,7 +176,7 @@ const closed = new ClosedWorkoutController(api, store, initial, initial.id, () =
 fixture.closed = closed.getSnapshot
 fixture.rejectOrdinaryWrite = async () => {
   const previous = await store.readLocal(key)
-  const next = applyLocalChange(previous, w => { w.weightClock.observedAt = new Date().toISOString() }, true)
+  const next = applyLocalChange(previous, w => { w.snapshot.timeline.throughAt = new Date().toISOString() }, true)
   try { await store.saveLocal(next, previous.editVersion, () => true) }
   catch (error) { if (error instanceof LocalWriteBlocked) return true; throw error }
   return false

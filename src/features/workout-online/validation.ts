@@ -64,11 +64,32 @@ function weightContext(v: unknown) {
 export function weightTiming(v:unknown):boolean{
  if(!object(v)||v.schemaVersion!==1||typeof v.complete!=='boolean'||!Array.isArray(v.intervals)||v.intervals.length>10000)return false
  let end=-Infinity,total=0
- for(const row of v.intervals){if(!object(row)||!instant(row.startedAt)||!instant(row.endedAt))return false;const a=Date.parse(row.startedAt),b=Date.parse(row.endedAt);if(a<end||b<=a)return false;end=b;total+=b-a}
+ for(const row of v.intervals){if(!object(row)||!instant(row.startedAt)||!instant(row.endedAt)||!uuid(row.sessionExerciseId)||!uuid(row.attemptId)||!count(row.setOrdinal))return false;const a=Date.parse(row.startedAt),b=Date.parse(row.endedAt);if(a<end||b<=a)return false;end=b;total+=b-a}
  return total<=86400000
 }
+function timeline(value: unknown) {
+  if (!object(value) || value.schemaVersion !== 1 || !instant(value.throughAt) || typeof value.complete !== 'boolean'
+    || !Array.isArray(value.phases) || value.phases.length > 10000) return false
+  let end = -Infinity
+  const through = Date.parse(value.throughAt)
+  for (const row of value.phases) {
+    if (!object(row) || !['PREPARE_OR_MOVE', 'WEIGHT', 'REST', 'CARDIO', 'COMPLETED_WAIT'].includes(String(row.phase))
+      || !instant(row.startedAt) || !instant(row.endedAt) || !nullable(row.sessionExerciseId, uuid)) return false
+    const start = Date.parse(row.startedAt), nextEnd = Date.parse(row.endedAt)
+    if (start < end || nextEnd <= start || nextEnd > through) return false
+    end = nextEnd
+  }
+  return true
+}
+export function workoutTiming(value: unknown, closed = true) {
+  if (!object(value) || !nullable(value.officialWorkoutMs, counter) || !nullable(value.knownWorkoutMs, counter)
+    || !nullable(value.observedWeightMs, counter) || !counter(value.cardioActiveMs) || (closed ? !nullable(value.nonPerformingMs, counter) : value.nonPerformingMs !== undefined && !nullable(value.nonPerformingMs, counter))) return false
+  if (value.timingStatus === 'COMPLETE') return value.officialWorkoutMs !== null && value.officialWorkoutMs === value.knownWorkoutMs
+  return value.officialWorkoutMs === null && (value.timingStatus === 'PARTIAL' && value.knownWorkoutMs !== null
+    || value.timingStatus === 'UNAVAILABLE' && value.knownWorkoutMs === null)
+}
 export function snapshot(v: unknown): v is Snapshot {
-  return object(v) && (v.originalCombinationChanged === undefined || v.originalCombinationChanged === true) && (v.weightTiming===undefined||weightTiming(v.weightTiming)) && array(v.sessionExercises, x => object(x) && uuid(x.id) && (x.kind === 'WEIGHT' ? uuid(x.standardExerciseId) : x.kind === 'CARDIO' && nullable(x.standardExerciseId, uuid)))
+  return object(v) && (v.originalCombinationChanged === undefined || v.originalCombinationChanged === true) && (v.weightTiming === undefined || weightTiming(v.weightTiming)) && (v.timeline === undefined || timeline(v.timeline)) && array(v.sessionExercises, x => object(x) && uuid(x.id) && (x.kind === 'WEIGHT' ? uuid(x.standardExerciseId) : x.kind === 'CARDIO' && nullable(x.standardExerciseId, uuid)))
     && object(v.appliedPlan) && v.appliedPlan.schemaVersion === 2
     && array(v.appliedPlan.weightExercises, x => object(x) && uuid(x.sessionExerciseId) && targets(x) && equipment(x))
     && array(v.appliedPlan.cardioActivities, x => object(x) && uuid(x.sessionActivityId) && cardioPlan(x.plan))
@@ -118,7 +139,8 @@ export function assessment(v: unknown): v is CompletionAssessment {
 }
 export function session(v: unknown): v is Session {
   return object(v) && uuid(v.userId) && counter(v.dataGeneration) && uuid(v.id) && status(v.status) && counter(v.version)
-    && instant(v.startedAt) && text(v.workoutDate) && /^\d{4}-\d{2}-\d{2}$/.test(v.workoutDate) && text(v.startedTimeZone)
+    && instant(v.startedAt) && nullable(v.timingEditorStartedAt, instant) && workoutTiming(v.timing, v.status !== 'ACTIVE')
+    && (v.status === 'ACTIVE' && v.recordCorrected === undefined || typeof v.recordCorrected === 'boolean') && text(v.workoutDate) && /^\d{4}-\d{2}-\d{2}$/.test(v.workoutDate) && text(v.startedTimeZone)
     && uuid(v.editorDeviceId) && counter(v.writerEpoch) && counter(v.localRevision) && instant(v.lastWorkoutSyncedAt)
     && initialPlan(v.initialPlan) && nullable(v.lastSnapshotSavedAt, instant) && object(v.snapshot) && snapshot(v.snapshot.state)
     && approvalResults(v.snapshot.approvalResults) && array(v.snapshot.recordedContexts, x => object(x) && uuid(x.setId) && text(x.approvalStateAtRecording) && nullable(x.approvedWeightKgAtRecording, weightKg))

@@ -104,14 +104,14 @@ test('goal rows show configured values only, with shared precision and exact par
     intensity: { mode: 'PACE', value: '6.916667' }, inclinePercent: '0', resistance: null,
     heartRateBpm: { min: null, max: 160 }, cadence: { min: 155, max: null },
   }
-  assert.deepEqual(cardioGoalValues(plan, true).map(row => [row.value, row.unit]), [
+  assert.deepEqual(cardioGoalValues(plan).map(row => [row.value, row.unit]), [
     ['18:08', undefined], ['5.1', 'km'], ['6:55', '분/km'], ['0.0', '%'],
   ])
   assert.deepEqual(cardioRangeValues(plan).map(row => [row.value, row.unit]), [
     ['160', 'BPM 이하'], ['155', 'SPM 이상'],
   ])
   const incomplete = { ...plan, targetDistanceKm: null, intensity: null, inclinePercent: null, heartRateBpm: undefined, cadence: undefined }
-  assert.deepEqual(cardioGoalValues(incomplete, true), [{ label: '목표 시간', value: '18:08' }])
+  assert.deepEqual(cardioGoalValues(incomplete), [{ label: '목표 시간', value: '18:08' }])
   assert.deepEqual(cardioRangeValues(incomplete), [])
   const cycling = { ...plan, kind: 'BIKE', inclinePercent: null, resistance: '7.512345', cadence: { min: 70, max: 90 } }
   assert.deepEqual(cardioGoalValues(cycling).at(-1), { label: '목표 저항', value: '8' })

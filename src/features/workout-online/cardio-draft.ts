@@ -1,8 +1,7 @@
 import { compactDuration } from '../../components/duration.ts'
 import type { CardioActivity, CardioGoalRange, CardioPlan } from './types.ts';
 import { countDraft, decimalDraft, name as validName } from './validation.ts';
-import { formatDuration } from '../workout/model.ts'
-import { cardioMotionValue } from './cardio-measurement.ts'
+import { cardioMotionValue, cardioRecordedValue } from './cardio-measurement.ts'
 type RangeDraft = { min: string; max: string }
 export type CardioDraft = {
     activityId?: string;
@@ -60,12 +59,12 @@ export const cardioResistanceValue = (value: string) => Number(value).toFixed(0)
 
 type CardioGoalMetric = { label: string; value: string; unit?: string }
 
-export function cardioGoalValues(plan: CardioPlan, compactTime = false): CardioGoalMetric[] {
-    const formatTime = compactTime ? compactDuration : formatDuration
-    const goals: CardioGoalMetric[] = [{ label: '목표 시간', value: formatTime(plan.targetSeconds * 1000) }]
+export function cardioGoalValues(plan: CardioPlan, exactDistance = false): CardioGoalMetric[] {
+    const distance = exactDistance ? cardioRecordedValue : cardioMotionValue
+    const goals: CardioGoalMetric[] = [{ label: '목표 시간', value: compactDuration(plan.targetSeconds * 1000) }]
     if (supportsCardioMotion(plan.kind)) {
         if (plan.targetDistanceKm !== null)
-            goals.push({ label: '목표 거리', value: cardioMotionValue(plan.targetDistanceKm), unit: 'km' })
+            goals.push({ label: '목표 거리', value: distance(plan.targetDistanceKm), unit: 'km' })
         if (plan.intensity?.mode === 'PACE')
             goals.push({ label: '목표 페이스', value: paceLabel(cardioPaceSeconds(plan.intensity.value)), unit: '분/km' })
         else if (plan.intensity)
@@ -163,12 +162,13 @@ export function cardioRangeValues(plan: CardioPlan): CardioGoalMetric[] {
     return goals
 }
 
+export function cardioGoalText({ label, value, unit }: CardioGoalMetric) {
+    const metric = unit ? value + (['%', 'km', 'km/h'].includes(unit) ? '' : '\u00a0') + unit : value
+    return ['목표 저항', '목표 심박수', '목표 케이던스'].includes(label) ? label.slice(3) + ' ' + metric : metric
+}
+
 export function cardioPlanLabel(plan: CardioPlan) {
-    return [...cardioGoalValues(plan), ...cardioRangeValues(plan)].map(({ label, value, unit }) => {
-        const metric = unit ? value + (unit === '%' ? '' : '\u00a0') + unit : value
-        return label === '목표 저항' || label === '목표 심박수' || label === '목표 케이던스'
-            ? label.slice(3) + ' ' + metric : metric
-    }).join(' · ')
+    return [...cardioGoalValues(plan), ...cardioRangeValues(plan)].map(cardioGoalText).join(' · ')
 }
 
 export function cardioPlansMatch(a: CardioPlan, b: CardioPlan) {

@@ -1,6 +1,9 @@
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { clearClosedRecords, readClosedRecord } from '../workout-online/closed-record-read.ts'
-import {recordSummary,recordDuration} from '../workout-online/record-summary.ts'
+import { recordSummary } from '../workout-online/record-summary.ts'
+import { compactDuration } from '../../components/duration.ts'
+import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
+import { achievementCount, achievementUncertainty } from '../home/achievement.ts'
 import {browseExercises,catalogGroups} from '../workout-online/catalog-browse.ts'
 import type {CatalogGroup} from '../workout-online/catalog-browse.ts'
 import {recordTime} from '../../components/record-time.ts'
@@ -30,33 +33,26 @@ import styles from '../statistics/RecordMain.module.css'
 import activityStyles from '../statistics/Activity.module.css'
 import { SearchScopePopover } from '../statistics/SearchScopePopover.tsx'
 
-function recentDuration(milliseconds: number | null) {
- const value=recordDuration(milliseconds,'minute')
- if(value==='미확인')return value
- const [hours,minutes]=value.split(':').map(Number)
- return [hours?hours+'시간':'',minutes||!hours?minutes+'분':''].filter(Boolean).join(' ')
-}
-
 function RecordCardPlaceholder() {
   return <article className={`session-record-card ${styles.recentCard}`} aria-busy="true" aria-label="운동 기록을 확인하는 중입니다.">
    <div className={styles.recentCardHeading} aria-hidden="true"><time className={styles.recordPlaceholder}>00.00 · 월 · 00:00</time><span className={styles.recentStatus}><span className={styles.recordPlaceholder}>전체 완료</span></span><span>{iconGlyphs.next}</span></div>
    <h4 aria-hidden="true"><span className={styles.recordPlaceholder}>운동 루틴</span></h4>
-   <div className={styles.recentFacts} aria-hidden="true"><span className={styles.recordPlaceholder}>웨이트 0/0종목 · 총 0분</span></div>
+   <div className={styles.recentFacts} aria-hidden="true"><span className={styles.recordPlaceholder}>웨이트 0/0종목 · 총 0:00</span></div>
   </article>
 }
 
 export function SessionRecordCard({row,session,pending=false,onOpen,timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone}:{row:RecordRow;session?:Session;pending?:boolean;timeZone?:string;onOpen:(id:string)=>void}) {
  const summary=session?recordSummary(session):null,status=summary?.status
- const elapsed=summary?.totalMs??(row.endedAt?Date.parse(row.endedAt)-Date.parse(row.startedAt):null)
+ const duration = compactDuration((session?.timing ?? row.timing).officialWorkoutMs)
  const stamp=recordTime(summary?.startedAt??row.startedAt,session?.startedTimeZone??timeZone,row.workoutDate)
  const date=stamp.replace(/^\d{4}-(\d{2})-(\d{2}) · ([월화수목금토일])요일 · /,'$1.$2 · $3 · ')
- const counts=summary?[summary.hasWeight?'웨이트 '+summary.achievement.weight.completed+'/'+summary.achievement.weight.planned+'종목':null,summary.hasCardio?'유산소 '+summary.achievement.cardio.completed+'/'+summary.achievement.cardio.planned+'종목'+(summary.achievement.cardio.unknown?' · 일부 확인 불가':''):null].filter(Boolean).join(' · '):''
+ const counts=summary?[summary.hasWeight?'웨이트 ' + achievementCount(summary.achievement.weight) + '종목':null,summary.hasCardio?'유산소 ' + achievementCount(summary.achievement.cardio) + (achievementUncertainty(summary.achievement.cardio) || '종목'):null].filter(Boolean).join(' · '):''
  const label=status?.kind==='complete'?'전체 완료':status?.kind==='partial'?'부분 완료':status?.label
   if (pending) return <RecordCardPlaceholder />
   return <button type="button" className={`session-record-card ${styles.recentCard}`} data-session-id={row.id} data-session-version={summary?.version} onClick={()=>onOpen(row.id)}>
-   <div className={styles.recentCardHeading}><time>{session ? date : row.workoutDate.slice(5).replace('-', '.')}</time><span className={`record-card-status ${styles.recentStatus}`} data-state={status?.kind}>{status&&<b aria-hidden="true">{status.mark}</b>}{label}</span><span aria-hidden="true">{iconGlyphs.next}</span></div>
+   <div className={styles.recentCardHeading}><div className={styles.recordDateGroup}><time>{session ? date : row.workoutDate.slice(5).replace('-', '.')}</time>{(session?.recordCorrected ?? row.recordCorrected) && <StatusTag kind="corrected" label="수정됨" />}</div><span className={`record-card-status ${styles.recentStatus}`} data-state={status?.kind}>{status&&<b aria-hidden="true">{status.mark}</b>}{label}</span><span aria-hidden="true">{iconGlyphs.next}</span></div>
    <h4>{row.routineName}</h4>
-   <div className={styles.recentFacts}>{session && <>{counts}{counts&&' · '}<span className="record-durations">총 {recentDuration(elapsed)}</span></>}</div>
+   <div className={styles.recentFacts}>{counts}{counts&&' · '}<span className="record-durations">총 {duration}</span></div>
   </button>
 }
 
@@ -103,7 +99,7 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
   const appliedTerm=search.selected||search.query.trim()
   const searching = !recent && !!appliedTerm
   const exerciseSearch = searching && search.scope === 'exercise'
-  const source=preview?preview.sessions.map(s=>({...s,routineName:s.initialPlan.routineName,status:s.status==='AUTO_CLOSED'?'AUTO_CLOSED' as const:'FINISHED' as const,closedAt:s.closedAt!})):page?.sessions??[]
+  const source=preview?preview.sessions.map(s=>({...s,routineName:s.initialPlan.routineName,status:s.status==='AUTO_CLOSED'?'AUTO_CLOSED' as const:'FINISHED' as const,closedAt:s.closedAt!} as RecordRow)):page?.sessions??[]
   const previewExercises = new Map(preview?.sessions.filter(s => !s.deletedAt).map(s => {
     const snapshot = s.snapshot.state
     const performed = new Set(snapshot.performedSets.filter(set => !snapshot.deletedPerformedSetIds.includes(set.id)).map(set => set.sessionExerciseId))

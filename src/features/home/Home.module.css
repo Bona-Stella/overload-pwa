@@ -116,7 +116,8 @@
 .record > span:last-child {grid-column:3;grid-row:1;}
 
 .home .record {display:flex;gap:6px;}
-.recordDate {flex:none;white-space:nowrap;font-size:10px;}
+.recordDate {flex:none;font-size:10px;}
+.recordDate:has([data-kind='corrected']) {display:flex;align-items:center;flex-wrap:wrap;gap:2px 6px;flex:0 1 auto;min-width:0;white-space:normal;}
 .recordName {flex:1;min-width:0;}
 .recordFacts {gap:5px;font-size:11px;}
 .recordFacts > span {min-width:0;gap:3px;}

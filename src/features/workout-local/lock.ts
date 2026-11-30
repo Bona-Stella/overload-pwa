@@ -6,7 +6,7 @@ export type LockSource = Pick<LockManager, 'request'> | null | undefined
 export function usesReviewEditorLock() {
   const origin = import.meta.env?.VITE_HTTP_WORKOUT_REVIEW_ORIGIN
   return !!origin && globalThis.location?.origin === origin && globalThis.isSecureContext === false &&
-    typeof globalThis.navigator?.locks?.request !== 'function' && typeof globalThis.indexedDB?.open === 'function'
+    typeof globalThis.navigator?.locks?.request !== 'function'
 }
 export function supportsWorkoutEditing() {
   return (typeof globalThis.navigator?.locks?.request === 'function' || usesReviewEditorLock()) &&
@@ -14,8 +14,11 @@ export function supportsWorkoutEditing() {
 }
 export function editorLockName(key: LocalKey) { return `overload.workout.editor:${key.userId}:${key.dataGeneration}:${key.sessionId}` }
 export function acquireEditor(key: LocalKey, locks: LockSource = globalThis.navigator?.locks): Promise<EditorLease | null> {
-  if (typeof locks?.request !== 'function') return locks !== null && usesReviewEditorLock()
-    ? acquireReviewEditor(globalThis.indexedDB, editorLockName(key)) : Promise.resolve(null)
+  if (typeof locks?.request !== 'function') {
+    if (locks === null || !usesReviewEditorLock()) return Promise.resolve(null)
+    try { return acquireReviewEditor(globalThis.indexedDB, editorLockName(key)) }
+    catch { return Promise.resolve(null) }
+  }
   return new Promise(resolve => {
     let answered = false
     const released: Promise<void> = locks.request(editorLockName(key), { mode: 'exclusive', ifAvailable: true }, async lock => {

@@ -1,4 +1,4 @@
-import { allExercisesResolved, sessionElapsed } from './session-clock.ts'
+import { sessionTimers } from './session-clock.ts'
 import { revealWorkingWeight } from '../workout-flow/revealWorkingWeight.ts'
 import { benchmarkIncrease } from './benchmark-reference.ts'
 import type { SessionBenchmarks } from '../workout-online/types.ts'
@@ -29,7 +29,6 @@ import type { LocalWorkout } from './types.ts'
 import { slotKey } from './types.ts'
 import * as model from './model.ts'
 import { flowCardio, flowWeights, inputDraft, isWeightDone, previousCardioResult } from './flow-data.ts'
-import { observedWeightMs } from './weight-timing.ts'
 import { workoutSaveStatus } from './save-status.ts'
 import { WorkoutActionError } from './action-error.ts'
 import type { WorkoutActionFailure } from './action-error.ts'
@@ -148,8 +147,15 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
     if (!timingReady) return
     const observe = () => { void controller.observeWeightVisibility(visible && document.visibilityState === 'visible') }
     observe()
+    const hide = () => { void controller.observeWeightVisibility(false) }
     document.addEventListener('visibilitychange', observe)
-    return () => document.removeEventListener('visibilitychange', observe)
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', observe)
+    return () => {
+      document.removeEventListener('visibilitychange', observe)
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', observe)
+    }
   }, [controller, timingReady, visible])
   const rests = workout?.rests ? Object.values(workout.rests) : workout?.rest ? [workout.rest] : []
   const audioRests = rests.filter(rest => restKey(rest) !== restChange?.key)
@@ -198,7 +204,8 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
   const preparingWeight = !!weight && !completeWeight && !model.weightStarted(workout, id)
   const preparing = !warmup && (preparingWeight || activity?.phase === 'ready')
   const allWeights = weights.every(isWeightDone)
-  const allDone = allExercisesResolved(workout)
+  const clocks = sessionTimers(workout, now)
+  const allDone = clocks.phase === 'COMPLETED_WAIT'
   const pending = items.slice(index + 1).concat(items.slice(0, index + 1)).find(item => {
     const w = weights.find(e => e.id === item.id), c = cardio.find(e => e.id === item.id)
     return w ? !isWeightDone(w) : c?.phase !== 'completed' && c?.phase !== 'skipped'
@@ -412,7 +419,7 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
   }}>유산소 기록 확정</Button>
   else if (activity?.phase === 'completed' || activity?.phase === 'skipped') actions = finalActions
   else actions = <div className={styles.actions}>
-    <Button onClick={() => void act(w => model.timerAction(w, id, activity?.phase === 'running' ? 'pause' : 'start', Date.now()))}>{activity?.phase === 'running' ? '일시정지' : '재개'}</Button>
+    <Button onClick={() => void act((w, at) => model.timerAction(w, id, activity?.phase === 'running' ? 'pause' : 'start', at))}>{activity?.phase === 'running' ? '일시정지' : '재개'}</Button>
     <Button variant="primary" data-click-action={id + ':review-cardio'} onClick={event => {
       if (action.current || blocked) return
       footerRepeatGuard.arm(event)
@@ -420,14 +427,15 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
     }}>유산소 완료</Button>
   </div>
   const footerRecommendation = !warmup && !editing && (!blocked || finishInFlight || keepFinalActions) && recommendation
-  const preparedFrom = preparing ? model.exercisePreparationStartedAt(workout, id) : undefined
-  const performingWeight = !!weight && !warmup && !preparingWeight && !completeWeight
-  const weightTimingLabel = workout.snapshot.weightTiming?.complete === false ? 'WEIGHT 수행 · 일부' : 'WEIGHT 수행'
-  const timerHeading = preparing ? '종목 준비' : remaining > 0 ? '휴식 시간'
-    : performingWeight ? weightTimingLabel : activity ? '유산소 시간' : '운동 상태'
-  const timerLabel = warmup || preparing ? '준비 중' : allDone ? '모든 종목 완료' : activity?.phase === 'skipped' ? '건너뜀' : '완료'
-  const timer = preparedFrom ? Math.max(0, now - Date.parse(preparedFrom)) : remaining > 0 ? remaining * 1000
-    : performingWeight ? observedWeightMs(workout, now) : activity && !preparing && !allDone && activity.phase !== 'skipped' ? activity.activeMs : undefined
+  const performingWeight = clocks.phase === 'WEIGHT' && !showingRest && !allDone
+  const moving = !warmup && !activity && clocks.phase === 'PREPARE_OR_MOVE' && !allDone
+  const preparedFrom = activity && preparing ? model.exercisePreparationStartedAt(workout, id) : undefined
+  const timerHeading = allDone ? '운동 상태' : showingRest ? '휴식 시간' : performingWeight ? '현재 세트 시간'
+    : moving ? '이동 시간' : preparing ? '종목 준비' : activity ? '유산소 시간' : '운동 상태'
+  const timerLabel = allDone ? '모든 종목 완료' : warmup || preparing ? '준비 중' : activity?.phase === 'skipped' ? '건너뜀' : '완료'
+  const timer = allDone ? undefined : showingRest ? remaining * 1000 : performingWeight ? clocks.currentWeightMs
+    : moving ? clocks.phaseMs : preparedFrom ? Math.max(0, now - Date.parse(preparedFrom))
+    : activity && activity.phase !== 'skipped' ? activity.activeMs : undefined
   const issue = modal && modal === modalFailure?.target ? <StatusNotice error>{modalFailure.message}</StatusNotice> : null
   const dataStatus = workoutSaveStatus(state, finishInFlight)
   const draftsNeedRetry = state.writable && state.unsavedDrafts
@@ -503,7 +511,8 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
     <WorkoutFrame hidden={!visible} routine={workout.initialPlan.routineName} deload={false} exerciseScroll={exerciseScroll}
       feedback={<Toast toast={feedback.toast} onDismiss={feedback.dismiss} passThrough
         bottomClearance="max(0px, calc(var(--workout-footer-height, 0px) - env(safe-area-inset-bottom)))" />}
-      elapsed={sessionElapsed(workout, now)} position={warmup ? 0 : index + 1} count={items.length}
+      elapsed={performingWeight ? clocks.accumulatedWeightMs : clocks.workoutMs}
+      elapsedHeading={performingWeight ? '누적 웨이트 수행 시간' : '전체 운동 시간'} position={warmup ? 0 : index + 1} count={items.length}
       flash={visual.top} dim={visual.dim && !editing && !blocked && !modal ? remaining : undefined}
       timerHeading={timerHeading} timerLabel={timerLabel} timer={timer} clockRef={clock}
       navigation={weight && !warmup ? { previous: items[index - 1], next: items[index + 1], onGo: go } : undefined}

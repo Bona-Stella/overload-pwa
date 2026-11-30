@@ -2,6 +2,8 @@ import type { CardioPlan, CardioResult, Session } from '../workout-online/types.
 
 type CompletedCardio = Extract<CardioResult, { status: 'COMPLETED' }>
 export type Achievement = { planned: number; completed: number; unknown: number }
+export const achievementCount = (value: Achievement) => `${value.completed}/${value.planned}`
+export const achievementUncertainty = (value: Achievement) => value.unknown ? ' · 일부 미확인' : ''
 const scale = (value: string) => { const [a,b=''] = value.split('.'); return BigInt(a) * 1000000n + BigInt(b.padEnd(6,'0')) }
 
 /** Projection of the existing PlanningCalculator.judge / weekly-schedule contract, not approval eligibility. */

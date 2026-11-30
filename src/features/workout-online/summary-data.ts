@@ -34,7 +34,6 @@ export function summaryData(server: Session, definitions: StandardExercise[] = [
       draft: { distance: '', speed: '', bpm: '', correctedSeconds: null }, result: record?.result ?? undefined }]
   })
   return { recordFacts,achievementReasons:achievementReasons(server),recordRange:recordRange(server.startedAt,server.endedAt,server.startedTimeZone,server.workoutDate), historicalWeights: historicalReviews(server), reviewExcluded: changedOriginalCombination(initial, snapshot), routine: initial.routineName, recordTime:formatRecordTime(server.startedAt,server.startedTimeZone,server.workoutDate), date: server.workoutDate, deload: false,
-    elapsed: server.endedAt ? Math.max(0, Date.parse(server.endedAt) - Date.parse(server.startedAt)) : undefined,
     plannedSets: recordFacts.plannedSets, weights, cardio,
     whole: recordFacts.status.kind === 'complete',
     dataNote: server.deletedAt ? '삭제된 운동 · 원본 및 변경 이력은 보존됩니다.' : server.status === 'AUTO_CLOSED'

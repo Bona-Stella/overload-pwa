@@ -44,7 +44,8 @@ function createReviewWorkout(swipe: boolean, matrix: boolean, process?: ProcessP
     ],
     appliedPlan: { schemaVersion: 2 as const, weightExercises, cardioActivities } }
   const server = { ...sample, id: newId(), userId: newId(), status: 'ACTIVE' as const, version: '0', localRevision: '0',
-    startedAt, workoutDate: reviewToday, endedAt: null, closedAt: null, lastWorkoutSyncedAt: startedAt, lastSnapshotSavedAt: null,
+    startedAt, workoutDate: reviewToday, endedAt: null, closedAt: null, lastWorkoutSyncedAt: startedAt, lastSnapshotSavedAt: null, timingEditorStartedAt: null, recordCorrected: false,
+    timing: { officialWorkoutMs: null, knownWorkoutMs: null, timingStatus: 'UNAVAILABLE', observedWeightMs: null, nonPerformingMs: null, cardioActiveMs: '0' },
     initialPlan: { ...sample.initialPlan, weightExercises, cardioActivities }, snapshot: { ...sample.snapshot, state } }
   let stored = createLocalWorkout(server, policy)
   for (const exercise of weightExercises) {

@@ -126,7 +126,7 @@ test('changed combination is excluded in the display while same-combination extr
   assert.deepEqual(s.initialPlan,before.initialPlan)
 })
 test('record main is exactly four analysis entries without a separate history analysis card',()=>{
-  const result=html(StatisticsView,{data:{...scope,fromDate:'2026-11-09',toDateExclusive:'2026-11-16',summary:{completedSets:'0',volumeLoadKg:'0'},cardioActiveMs:'0',plannedWorkoutDays:null,routineAchievementPercent:null,days:[],muscles:[],exercises:[]},planning:{effectiveWorkoutDays:null},screen:'summary',onScreen(){},onOpen(){},onHistory(){}})
+  const result=html(StatisticsView,{data:{...scope,fromDate:'2026-11-09',toDateExclusive:'2026-11-16',summary:{completedSets:'0',volumeLoadKg:'0'},cardioActiveMs:'0',officialWorkoutMs:null,sessionsWithoutCompleteTiming:'0',plannedWorkoutDays:null,routineAchievementPercent:null,days:[],muscles:[],exercises:[]},planning:{effectiveWorkoutDays:null},screen:'summary',onScreen(){},onOpen(){},onHistory(){}})
   for(const title of ['운동 현황','성장 추적','주간 근육 계획','주간 근육 통계'])assert.match(result,new RegExp(title))
   assert.equal((result.match(/<button/g)||[]).length,4);assert.doesNotMatch(result,/근육별 통계 분석|운동 이력 전체 보기/)
 })

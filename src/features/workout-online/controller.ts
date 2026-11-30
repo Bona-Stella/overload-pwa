@@ -4,7 +4,7 @@ import { newId } from '../../id.ts'
 import type { AuthController, AuthState } from '../auth/controller.ts'
 import { WorkoutApi, WorkoutApiError } from './api.ts'
 import { WorkoutStore, LocalStoreError } from './storage.ts'
-import type { StartAttempt, SessionCopy } from './storage.ts'
+import type { StartAttempt, SessionCopyReference } from './storage.ts'
 import type { Scope, Session, Routine, RoutineList, CreateRoutine, UpdateRoutine } from './types.ts'
 import { acquireEditor, supportsWorkoutEditing, usesReviewEditorLock } from '../workout-local/lock.ts'
 import type { RestPolicy } from '../workout-local/types.ts'
@@ -17,9 +17,9 @@ export type OnlineState = { userId: string | null; scope: Scope | null; data: Bo
   active: Session | null; detail: Session | null; deviceId: string | null; attempt: StartAttempt | null;
   routineRefreshes: ReadonlyMap<string, RoutineRefresh>;
   revalidatingScope?: boolean; readIssue?: boolean; issueCode?: string; startUnconfirmed?: boolean; routineSaveRejected?: boolean;
-  status: 'idle' | 'loading' | 'ready'; busy: boolean; localReady: boolean; copySaved: boolean; issue: string | null; notice: string; recordsRevision: number; overviewRevision?: number }
+  status: 'idle' | 'loading' | 'ready'; busy: boolean; localReady: boolean; localIssue?: string; copySaved: boolean; issue: string | null; notice: string; recordsRevision: number; overviewRevision?: number }
 const empty = (): OnlineState => ({ userId: null, scope: null, data: null, selected: null, active: null, detail: null, deviceId: null, attempt: null,
-  routineRefreshes: new Map(), status: 'idle', busy: false, localReady: false, copySaved: false, issue: null, notice: '', recordsRevision: 0 })
+  routineRefreshes: new Map(), status: 'idle', busy: false, localReady: false, localIssue: undefined, copySaved: false, issue: null, notice: '', recordsRevision: 0 })
 const eligible = (state: AuthState) => state.status === 'authenticated' && state.pending === null ? state.userId : null
 export function onlineIssue(error: unknown): string {
   if (error instanceof LocalStoreError) return error.message
@@ -117,7 +117,7 @@ export class WorkoutOnlineController {
     const context = this.context(); if (!context) return
     this.cancelRoutineRead()
     const previous = this.state
-    this.set({ userId: context.userId, status: 'loading', busy: true, revalidatingScope: keepDraftScope && !!previous.scope })
+    this.set({ userId: context.userId, status: 'loading', busy: true, localIssue: undefined, revalidatingScope: keepDraftScope && !!previous.scope })
     try {
       const { data, active } = await readWithDeadline(context.signal, async signal => {
         const existing = overviewOnly && previous.data ? previous.data : null
@@ -139,9 +139,9 @@ export class WorkoutOnlineController {
         routineRefreshes: this.remainingRoutineRefreshes(data.routines),
         recordsRevision: sameScope ? previous.recordsRevision + Number(!overviewOnly) : 0,
         overviewRevision: sameScope ? (previous.overviewRevision ?? 0) + Number(overviewOnly) : 0 })
-      let deviceId: string | null = null, attempt: StartAttempt | null = null, copies: SessionCopy[] = []
+      let deviceId: string | null = null, attempt: StartAttempt | null = null, copies: SessionCopyReference[] = []
       try {
-        deviceId = await this.store.deviceId()
+        deviceId = await this.store.deviceId(true)
         attempt = await this.store.attempt(data.scope)
         copies = await this.store.copies(data.scope)
         if (!context.current()) return
@@ -167,7 +167,7 @@ export class WorkoutOnlineController {
         }))
       } catch (error) {
         if (!(error instanceof LocalStoreError)) throw error
-        if (context.current()) this.set({ deviceId, attempt, localReady: false, copySaved: false, issue: onlineIssue(error) })
+        if (context.current()) this.set({ deviceId, attempt, localReady: false, localIssue: error.message, copySaved: false, issue: onlineIssue(error) })
       }
     } catch (error) {
       if (context.current()) {

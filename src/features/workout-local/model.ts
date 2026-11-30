@@ -10,6 +10,7 @@ import type { RestAlerts } from '../workout-flow/rest-alerts.ts'
 import { WorkoutActionError } from './action-error.ts'
 import { cardioCompletionInput, setCompletionInput } from './completion-input.ts'
 import { matchesOriginalCombination } from '../workout-online/approval-weight.ts'
+import { initializeSessionClock } from './session-clock.ts'
 import { actualSetWeight } from '../workout-online/bodyweight-load.ts'
 
 export function increment(value: string) {
@@ -30,7 +31,7 @@ export function createLocalWorkout(server: Session, restPolicy: RestPolicy): Loc
       context: last?.weightContext.kind === 'UNVERIFIED' ? { kind: 'TODAY_ONLY', requestId: null }
         : last?.weightContext ?? { kind: initial ? 'INITIAL_APPROVED' : 'TODAY_ONLY', requestId: null } }
   }
-  return { schemaVersion: 2, userId: server.userId, dataGeneration: server.dataGeneration, sessionId: server.id, editorDeviceId: server.editorDeviceId,
+  const workout: LocalWorkout = { schemaVersion: 2, userId: server.userId, dataGeneration: server.dataGeneration, sessionId: server.id, editorDeviceId: server.editorDeviceId,
     writerEpoch: server.writerEpoch, startedAt: server.startedAt, initialPlan: structuredClone(server.initialPlan), snapshot: state,
     editVersion: '0', localRevision: server.localRevision, serverRevision: server.localRevision, serverVersion: server.version, syncState: 'CLEAN',
     recordedContexts: structuredClone(server.snapshot.recordedContexts), approvalResults: structuredClone(server.snapshot.approvalResults),
@@ -42,6 +43,8 @@ export function createLocalWorkout(server: Session, restPolicy: RestPolicy): Loc
     startedWeights: {}, preparationFrom: {},
     warmupCompleted: server.localRevision !== '0' || state.performedSets.length > 0 || state.cardioResults.length > 0 || !state.appliedPlan.weightExercises.length,
     equipmentMemos: {}, restPolicy: { ...restPolicy }, rests: {} }
+  initializeSessionClock(workout, server, Date.now())
+  return workout
 }
 export const emptyTimer = (): CardioTimer => ({ startedAt: null, runningSince: null, accumulatedMs: 0, segments: [], distance: '', speed: '', bpm: '', correctedSeconds: null, reviewing: false })
 function eventTime(workout: LocalWorkout, now: number) {
@@ -70,6 +73,14 @@ export function restRemaining(workout: LocalWorkout, now: number, id = workout.c
 export function weightDone(snapshot: LocalWorkout['snapshot'], id: string) {
   const plan = snapshot.appliedPlan.weightExercises.find(e => e.sessionExerciseId === id)
   return !!plan && snapshot.performedSets.filter(s => s.sessionExerciseId === id).length >= plan.setCount
+}
+export function nextWeightOrdinal(workout: LocalWorkout, id: string) {
+  if (weightDone(workout.snapshot, id) || !workout.snapshot.appliedPlan.weightExercises.some(e => e.sessionExerciseId === id)) return
+  const unavailable = new Set(workout.excludedSetOrdinals?.[id])
+  for (const set of workout.snapshot.performedSets) if (set.sessionExerciseId === id) unavailable.add(set.ordinal)
+  let ordinal = 1
+  while (unavailable.has(ordinal)) ordinal++
+  return ordinal
 }
 export function weightStarted(workout: LocalWorkout, id: string) {
   return !!workout.startedWeights?.[id] || workout.snapshot.performedSets.some(s => s.sessionExerciseId === id)
@@ -159,7 +170,9 @@ export function completeSet(workout: LocalWorkout, id: string, ordinal: number, 
   if (approved !== weightKg) context = { kind: 'TODAY_ONLY', requestId: null }
   const approval = context.kind === 'APPROVAL_REQUEST' ? workout.snapshot.approvalRequests.find(x => x.id === context.requestId) : null
   if (approval && Date.parse(approval.occurredAt) > now) throw new WorkoutActionError('완료 시각이 승인 요청보다 이릅니다. 기기 시각을 확인해 주세요.')
-  const performed = { id: freshId(workout, randomId), sessionExerciseId: id, ordinal, weightKg, reps, completedAt, weightContext: { ...context }, manufacturerId: plan.manufacturerId, loadType: plan.loadType,
+  const attempt = workout.clock?.attempt
+  const setId = attempt?.sessionExerciseId === id && attempt.setOrdinal === ordinal ? attempt.attemptId : randomId()
+  const performed = { id: freshId(workout, () => setId), sessionExerciseId: id, ordinal, weightKg, reps, completedAt, weightContext: { ...context }, manufacturerId: plan.manufacturerId, loadType: plan.loadType,
     ...(bodyweightLoad ? { bodyweightLoad } : {}) }
   if (selected?.initial) workout.weights[id] = { value: weightKg, context }
   workout.snapshot.performedSets.push(performed); workout.presence[performed.id] = 'LOCAL_ONLY'
@@ -346,20 +359,22 @@ export function exerciseList(workout: LocalWorkout) {
     priority: initial.has(x.sessionExerciseId) && workout.snapshot.performedSets.filter(s => s.sessionExerciseId === x.sessionExerciseId).length < x.setCount ? 0 : 1 }))
   return [...weights.sort((a, b) => a.priority - b.priority), ...workout.snapshot.appliedPlan.cardioActivities.map(x => ({ id: x.sessionActivityId, name: x.plan.name, kind: 'CARDIO' as const, priority: 2 }))]
 }
-// Clock checkpoints stay durable locally. The next record edit or FINISH carries them with its snapshot.
-export function advancesLocalRevision(previous: LocalWorkout, next: LocalWorkout, deferWeightTiming: boolean) {
-  const snapshotJson = (state: LocalWorkout['snapshot']) => JSON.stringify(deferWeightTiming ? { ...state, weightTiming: undefined } : state)
-  return snapshotJson(previous.snapshot) !== snapshotJson(next.snapshot) || !previous.finish && !!next.finish
+// Persist every checkpoint locally. Phase transitions and record edits advance the snapshot revision.
+export function advancesLocalRevision(previous: LocalWorkout, next: LocalWorkout, deferTiming: boolean) {
+  const snapshotJson = (state: LocalWorkout['snapshot']) => JSON.stringify(deferTiming ? { ...state, weightTiming: undefined, timeline: undefined } : state)
+  return snapshotJson(previous.snapshot) !== snapshotJson(next.snapshot)
+    || previous.clock?.transitionEdit !== next.clock?.transitionEdit
+    || !previous.finish && !!next.finish
 }
 
-export function applyLocalChange(previous: LocalWorkout, transform: (next: LocalWorkout) => void, deferWeightTiming = false): LocalWorkout {
+export function applyLocalChange(previous: LocalWorkout, transform: (next: LocalWorkout) => void, deferTiming = false): LocalWorkout {
   const next = structuredClone(previous); transform(next)
   for (const record of previous.snapshot.performedSets) {
     const current = next.snapshot.performedSets.find(s => s.id === record.id)
     if (current && (current.manufacturerId !== record.manufacturerId || current.loadType !== record.loadType)) throw new WorkoutActionError('완료 당시 장비는 변경할 수 없습니다.')
   }
   if (!snapshot(next.snapshot)) throw new Error('운동 저장 형식을 확인하지 못했습니다.')
-  if (advancesLocalRevision(previous, next, deferWeightTiming)) {
+  if (advancesLocalRevision(previous, next, deferTiming)) {
     next.localRevision = increment(previous.localRevision)
     next.syncState = next.syncState === 'UNKNOWN' ? 'UNKNOWN' : 'UNSENT'
   }

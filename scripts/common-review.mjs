@@ -23,7 +23,7 @@ const localhost = '127.0.0.1'
 const windows = process.platform === 'win32'
 const accountEntry = '/scripts/review/account-entry.tsx'
 const reviewDate = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date())
-const scopes = ['none', 'all', 'routines', 'assessment', 'cardio']
+const scopes = ['none', 'all', 'routines', 'assessment', 'cardio', 'timing', 'timing-feedback']
 const validId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 async function readOptional(path) {
@@ -206,7 +206,7 @@ async function serve(action, options) {
       build: { outDir, emptyOutDir: true },
       plugins: [react(), appShell(), reviewFixtureEntry(accountEntry)],
     })
-    const accessReview = reviewAccess(evidence, origins, lan)
+    const accessReview = reviewAccess(evidence, origins, lan, database.prepareOtpRequest)
     gateway = await vite.preview({
       configFile: false, mode: 'ui-review', envDir: false, logLevel: 'warn', build: { outDir },
       preview: { host: lan ? '0.0.0.0' : localhost, port, strictPort: true, proxy: {}, cors: false },
@@ -284,7 +284,7 @@ async function main() {
     const selected = values.scenarios.split(',')
     if (new Set(selected).size !== selected.length || selected.some(name => !scopes.includes(name)) ||
         selected.length > 1 && selected.some(name => name === 'all' || name === 'none')) {
-      throw new Error('Use all, none, or a comma-separated list of routines,assessment,cardio.')
+      throw new Error('Use all, none, or a comma-separated list of routines,assessment,cardio,timing,timing-feedback.')
     }
   }
   process.chdir(frontend)

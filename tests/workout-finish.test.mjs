@@ -1,4 +1,4 @@
-import { test } from 'node:test'
+import { beforeEach, test } from 'node:test'
 import { projectCardioCorrection } from '../src/features/workout-online/cardio-measurement.ts'
 import assert from 'node:assert/strict'
 import { LocalWorkoutController } from '../src/features/workout-local/controller.ts'
@@ -12,6 +12,7 @@ import { closedWriteFact } from '../src/features/workout-online/closed-model.ts'
 import { session, scope, bootstrap, SESSION_EXERCISE as E, OTHER, DEVICE, routine } from './fixtures/workout-online-data.mjs'
 
 const at=Date.parse('2026-11-01T01:00:00Z'),clone=structuredClone
+beforeEach(context => { context.mock.method(Date, 'now', () => at) })
 const assessment=version=>({schemaVersion:2,ruleVersion:'task009-completion-v1',sessionVersion:version,assessedAt:new Date(at).toISOString(),overallWeightPlanComplete:false,exercises:[]})
 const complete=(w,n)=>{m.editDraft(w,E,n,{weight:'60.000000',reps:'8'});m.completeSet(w,E,n,at+n)}
 const local=()=>m.createLocalWorkout(session(),bootstrap.settings)
@@ -59,6 +60,20 @@ test('finish intent freezes original time/state and advances revision once for t
   w=change(w,x=>s.intendFinish(x,at+10));w=change(w,x=>s.intendFinish(x,at+30))
   assert.equal(w.finish.endedAt,new Date(at+10).toISOString());assert.equal(w.localRevision,String(BigInt(before.localRevision)+1n));assert.deepEqual(w.finish.snapshot,before.snapshot);assert.deepEqual(w.snapshot.cardioResults,[])
   assert.equal(localWorkout(w),true);assert.throws(()=>s.intendFinish(local(),Date.parse(session().startedAt)-1))
+})
+test('finishing while retrying a local draft does not move the captured end checkpoint', async context => {
+  const e = await editor()
+  e.fail(() => true)
+  e.c.draft(E, 1, { reps: '9' })
+  await e.c.settled()
+  assert.equal(e.c.getSnapshot().unsavedDrafts, true)
+  e.fail(() => false)
+  context.mock.method(Date, 'now', () => at + 100)
+  assert.equal(await e.c.finish(at + 20), true)
+  await e.c.syncSettled()
+  assert.equal(e.read().drafts[E + ':1'].reps, '9')
+  assert.equal(e.read().finish.request.snapshot.timeline.throughAt, new Date(at + 20).toISOString())
+  e.c.stop()
 })
 test('FINISH refuses unresolved snapshot/resolution and UNKNOWN without its original request',()=>{
   let w=change(local(),x=>complete(x,1));w=change(w,s.sealSnapshot);w=change(w,x=>s.intendFinish(x,at+10));assert.throws(()=>s.sealFinish(w))
@@ -223,8 +238,9 @@ test('a failed FINISH is replayed once only after the server confirms ACTIVE',as
 function finishAfterRejectedSnapshot(){
   let stored=change(local(),w=>{
     complete(w,1)
+    const set = w.snapshot.performedSets[0]
     w.snapshot.weightTiming={schemaVersion:1,complete:true,
-      intervals:[{startedAt:new Date(at-1499).toISOString(),endedAt:w.snapshot.performedSets[0].completedAt}],
+      intervals:[{startedAt:new Date(at-1499).toISOString(),endedAt:set.completedAt,sessionExerciseId:E,setOrdinal:1,attemptId:set.id}],
     }
   })
   stored=change(stored,s.sealSnapshot)

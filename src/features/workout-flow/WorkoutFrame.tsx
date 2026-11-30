@@ -30,8 +30,8 @@ function measureWorkoutFrame(frame: HTMLElement, clock: HTMLElement | null, foot
   }
 }
 
-export function WorkoutFrame({ routine, deload, elapsed, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, dim, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, dataStatus, syncing, onDataStatusDetails }: {
-  routine: string; deload: boolean; elapsed: number; position: number; count: number
+export function WorkoutFrame({ routine, deload, elapsed, elapsedHeading = '전체 운동 시간', position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, dim, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, dataStatus, syncing, onDataStatusDetails }: {
+  routine: string; deload: boolean; elapsed: number; elapsedHeading?: string; position: number; count: number
   timerHeading?: string; timerLabel: string; timer?: number; flash?: boolean; dim?: number; children: ReactNode; actions?: ReactNode; actionsBlocked?: boolean
   footerGuard?: RepeatPointerGuard
   feedback?: ReactNode
@@ -86,7 +86,7 @@ export function WorkoutFrame({ routine, deload, elapsed, position, count, timerH
     data-weight-focus={!!navigation || undefined} data-cardio-focus={cardioFocus || undefined}>
     <div className={styles.clockDock} ref={timeBar} data-keyboard-header>
       <div className={`${styles.clock} ${styles.restFlash}`} data-flash={flash || undefined} aria-label="운동 시간">
-        <div><small>전체 운동 시간</small><strong data-long-time={elapsedText.length > 8 || undefined}>{elapsedText}</strong></div>
+        <div><small>{elapsedHeading}</small><strong data-long-time={elapsedText.length > 8 || undefined}>{elapsedText}</strong></div>
         <div className={styles.clockProgress}>{dataStatus ? <WorkoutSaveLabel status={dataStatus} syncing={syncing} onDetails={onDataStatusDetails} /> : <small>운동 진행</small>}
           <strong>{position ? `현재 ${position} / ${count}종목` : '준비운동'}</strong>
           <div className={styles.segments} aria-hidden="true">{Array.from({ length: count }, (_, i) =>

@@ -92,7 +92,7 @@ function comparableSnapshot(snapshot: Snapshot, expected = false) {
     deletedPerformedSetIds: snapshot.deletedPerformedSetIds.toSorted(),
     deletedCardioResultIds: snapshot.deletedCardioResultIds.toSorted(),
   }, (key, value: unknown) => {
-    if (typeof value === 'string' && /^(started|ended|occurred|completed)At$/.test(key)) {
+    if (typeof value === 'string' && /^(started|ended|occurred|completed|through)At$/.test(key)) {
       return value.replace(/(\.\d*?[1-9])0+Z$/, '$1Z').replace(/\.0+Z$/, 'Z')
     }
     if (value && typeof value === 'object' && !Array.isArray(value)) return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))

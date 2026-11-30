@@ -24,12 +24,13 @@ export function durationLabel(milliseconds: number | string) {
 
 export function durationMinutesLabel(milliseconds:number|string){const minutes=roundedDurationMs(milliseconds)/60n,hours=minutes/60n;return (hours?hours+'시간 ':'')+(minutes%60n)+'분'}
 
-export function compactDuration(milliseconds: number | string) {
-  const seconds = roundedDurationMs(milliseconds)
-  const hours = seconds / 3600n
-  const minutes = String(seconds % 3600n / 60n).padStart(2, '0')
+export function compactDuration(milliseconds: number | string | null | undefined) {
+  if (milliseconds == null || typeof milliseconds === 'number' && (!Number.isFinite(milliseconds) || milliseconds < 0)) return '—'
+  const ms = typeof milliseconds === 'string' ? BigInt(milliseconds) : BigInt(Math.floor(milliseconds))
+  const seconds = ms / 1000n, hours = seconds / 3600n
+  const minutes = String(seconds % 3600n / 60n)
   const remainder = String(seconds % 60n).padStart(2, '0')
-  return (hours ? hours + ':' : '') + minutes + ':' + remainder
+  return (hours ? hours + ':' + minutes.padStart(2, '0') : minutes) + ':' + remainder
 }
 
 export function exactActivityTime(value: number) {

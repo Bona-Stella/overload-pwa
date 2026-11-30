@@ -1,4 +1,5 @@
-import { cardioPlanLabel } from '../workout-online/cardio-draft.ts'
+import { cardioRecordedValue } from '../workout-online/cardio-measurement.ts'
+import { compactDuration } from '../../components/duration.ts'
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { partialAchievement } from '../statistics/display-achievement.ts'
 import type { ReactNode } from 'react'
@@ -64,7 +65,7 @@ export function RoutinePlan({ routine }: { routine: Routine }) {
 function PlanList({ weights, cardio }: { weights: PlanWeight[]; cardio: PlanCardio[] }) {
   return <>
     <div className={styles.planSection}><h3>WEIGHT <span>총 {weights.length}종목</span></h3><ol>{weights.map(p => <li key={p.id}><span title={p.exerciseName}>{p.exerciseName}</span><strong>{p.weightKg == null ? '중량 미확인' : p.weightKg + 'kg'} · {p.setCount}세트 · {p.minReps === p.maxReps ? p.minReps : `${p.minReps}~${p.maxReps}`}회</strong></li>)}</ol>{!weights.length && <p className={styles.emptyPlan}>계획된 웨이트 없음</p>}</div>
-    <div className={styles.planSection}><h3>CARDIO <span>총 {cardio.length}종목</span></h3><ol>{cardio.map(p => <li className={styles.cardioPlan} key={p.id}><span title={p.plan.name}>{p.plan.name}</span><strong>{cardioPlanLabel(p.plan)}</strong></li>)}</ol>{!cardio.length && <p className={styles.emptyPlan}>유산소 계획 없음</p>}</div>
+    <div className={styles.planSection}><h3>CARDIO <span>총 {cardio.length}종목</span></h3><ol>{cardio.map(p => <li className={styles.cardioPlan} key={p.id}><span title={p.plan.name}>{p.plan.name}</span><strong>{compactDuration(p.plan.targetSeconds * 1000)}{p.plan.targetDistanceKm !== null && ' · ' + cardioRecordedValue(p.plan.targetDistanceKm) + 'km'}</strong></li>)}</ol>{!cardio.length && <p className={styles.emptyPlan}>유산소 계획 없음</p>}</div>
   </>
 }
 function ActiveRoutine({ routineName, progress, busy, loading, refreshing, onResume }: {
@@ -97,7 +98,7 @@ type Props = {
   enabled?: boolean
   startupHome?: boolean
   scope: Scope; routines: RoutineList['routines']; api: WorkoutApi; training: TrainingSchedule; statistics: StatisticsApi; visit: number;
-  refreshKey: string; active: Session | null; attempt: boolean; busy: boolean; localReady: boolean; issue: string | null;
+  refreshKey: string; active: Session | null; attempt: boolean; busy: boolean; localReady: boolean; localIssue?: string; issue: string | null;
   progress?: ActiveWorkoutProgress
   action?: 'start' | 'retry' | 'resume' | null
   startUnconfirmed?: boolean
@@ -200,6 +201,7 @@ export function HomePanel(props: Props) {
   const { onReadPending } = props
   useLayoutEffect(() => { onReadPending?.(refreshing) }, [onReadPending, refreshing])
   return <HomeView {...props} localReady={props.localReady && editingSupported}
+    localIssue={props.localIssue ?? (!editingSupported ? '이 환경에서 운동 편집 잠금을 사용할 수 없어요.' : undefined)}
     data={data} chooserPending={!refreshFailed && !completePlan}
     startReadIssue={props.readIssue ?? training.issue ?? (refreshFailed ? '홈의 최신 루틴을 불러오지 못했어요.' : undefined)}
     verifiedRoutines={verifiedPlan?.data.routines ?? null}
@@ -226,7 +228,7 @@ type HomeViewData = Pick<HomeData, 'summaries' | 'routines'> & Partial<Pick<Home
   unavailable?: HomePlan['unavailable']
 }
 
-type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'localReady' | 'issue' | 'startUnconfirmed' | 'startIssueTone' | 'onStart' | 'onResume' | 'onRetry' | 'onNavigate' | 'onHistory' | 'onOpen' | 'routineRefreshes' | 'onRetryRoutineRefresh'> & {
+type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'localReady' | 'localIssue' | 'issue' | 'startUnconfirmed' | 'startIssueTone' | 'onStart' | 'onResume' | 'onRetry' | 'onNavigate' | 'onHistory' | 'onOpen' | 'routineRefreshes' | 'onRetryRoutineRefresh'> & {
   refreshIssue?: string
   protectionNotice?: string | null
   feedbackVisible?: boolean
@@ -301,7 +303,7 @@ export function HomeView(props: HomeViewProps) {
   const startNotice = !data || props.attempt || props.protectedView || props.startReadIssue || routineReadIssue ? null
     : chosen && !startable(chosen) ? '이 루틴에 등록된 운동이 없어요.'
     : noUsableRoutine ? '시작할 수 있는 루틴이 없어요. 루틴 탭에서 운동을 등록해 주세요.'
-    : !props.localReady ? '이 환경에서 운동 기록을 저장할 수 있는지 확인해 주세요.' : null
+    : !props.localReady && !props.busy ? props.localIssue ?? null : null
   const selected = dates.includes(selectedDay ?? '') ? selectedDay! : today
   const overview = props.week?.overview ?? data?.overview
   const pointerDateSelected = !!overview && selected === datePointer?.date

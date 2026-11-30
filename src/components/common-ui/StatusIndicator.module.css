@@ -26,6 +26,18 @@
   background: color-mix(in srgb, var(--accent) 22%, var(--surface-card));
   color: color-mix(in srgb, var(--accent) 65%, var(--text-primary));
 }
+.tag[data-kind='corrected'] {
+  flex: none;
+  min-height: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  color: var(--status-warning);
+  background: var(--surface-warning);
+  font-size: inherit;
+  line-height: inherit;
+  white-space: nowrap;
+}
 button.tagTrigger[aria-haspopup='dialog'] {
   display: inline-grid;
   place-items: center;

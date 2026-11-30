@@ -100,6 +100,8 @@ export function cardioMotionValue(value: string) {
   const tenths = (scaled(value) + 50000n) / 100000n
   return `${tenths / 10n}.${tenths % 10n}`
 }
+export const cardioRecordedValue = (value: string) => value.includes('.') ? value : value + '.0'
+
 export function distanceSourceLabel(source: CardioMeasurement['distanceSource'] | undefined) {
   return source === 'CALCULATED' ? '계산 거리' : source === 'MANUAL' ? '직접 입력 거리' : '거리 · 출처 미확인'
 }

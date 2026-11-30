@@ -13,7 +13,7 @@ new MutationObserver(()=>{const text=document.querySelector('#result').textConte
 import { WorkoutStore, LocalWriteBlocked } from '/src/features/workout-online/storage.ts'
 import { LocalWorkoutController } from '/src/features/workout-local/controller.ts'
 import { acquireEditor } from '/src/features/workout-local/lock.ts'
-import { weightVisibility } from '/src/features/workout-local/weight-timing.ts'
+import { checkpointSessionClock } from '/src/features/workout-local/session-clock.ts'
 import * as m from '/src/features/workout-local/model.ts'
 import { localKey } from '/src/features/workout-local/types.ts'
 import { scope, session, start, SESSION_EXERCISE as E, OTHER, bootstrap } from './workout-online-data.mjs'
@@ -39,10 +39,10 @@ document.querySelector('#run').onclick=async()=>{
     const base=structuredClone(w), draft=change(w,x=>m.editDraft(x,E,1,{weight:'00062.500000',reps:'0008'}))
     await store.saveLocal(draft,w.editVersion,()=>true);w=draft
     check(w.localRevision==='0','draft revision');passed.push('실제 IndexedDB: 입력 원문 보존·초안 revision 미증가')
-    const clock=m.applyLocalChange(w,x=>weightVisibility(x,true,now),true)
+    const clock=m.applyLocalChange(w,x=>{checkpointSessionClock(x,now);x.clock.visible=true},true)
     await store.saveLocal(clock,w.editVersion,()=>true);w=clock
     const checkpoint=await second.readLocal(key)
-    check(checkpoint.localRevision==='0'&&checkpoint.snapshot.weightTiming.complete&&checkpoint.weightClock.visible,'local clock checkpoint does not advance the server revision')
+    check(checkpoint.localRevision==='0'&&checkpoint.snapshot.weightTiming.complete&&checkpoint.clock.visible,'local clock checkpoint does not advance the server revision')
     passed.push('웨이트 타이머 초기 상태를 IndexedDB에 저장하고 다음 수행 기록까지 revision 유지')
     const originalPut=IDBObjectStore.prototype.put
     IDBObjectStore.prototype.put=function(...args){const r=originalPut.apply(this,args);if(this.transaction.db.name===database&&this.name==='localWorkouts')this.transaction.abort();return r}
