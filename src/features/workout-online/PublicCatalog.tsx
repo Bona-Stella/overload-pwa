@@ -179,7 +179,7 @@ export function SelectedExercise({ exercise, loadDetail, detailCache, instructio
 function ExerciseDetail({ exercise, instructionNote, mediaSource, protectedMedia = false }: {
   exercise: CatalogBrowseExercise; instructionNote?: string; mediaSource?: string; protectedMedia?: boolean
 }) {
-  const { name, aliases, pplSplit, frontBackSplit, instructionsKo, equipmentDescription } = exercise
+  const { name, aliases, pplSplit, frontBackSplit, reviewedRegionCode, instructionsKo, equipmentDescription } = exercise
   const steps = exercise.instructionSteps ?? instructionsKo?.split(/\r\n|\r|\n/).map(step => step.trim()).filter(Boolean) ?? []
   return <>
     <Card>
@@ -188,6 +188,7 @@ function ExerciseDetail({ exercise, instructionNote, mediaSource, protectedMedia
         <div className={styles.tags}>
           {pplSplit && <span className={styles.tag}>{pplSplit}</span>}
           {frontBackSplit && <span className={styles.tag}>{frontBackSplit === 'FRONT' ? '전면' : '후면'}</span>}
+          {reviewedRegionCode && <span className={styles.tag}>{groupNames[reviewedRegionCode]}</span>}
           <span className={styles.tag}>조회 전용</span>
         </div>
       </div>

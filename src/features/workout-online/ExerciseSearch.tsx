@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { MouseEvent } from 'react'
 import type { CatalogExercise, StandardExercise } from './types.ts'
-import { browseExercises, catalogGroups, catalogRowGroup, primaryMuscles } from './catalog-browse.ts'
+import { browseExercises, catalogGroups, catalogRowGroup } from './catalog-browse.ts'
 import type { CatalogGroup } from './catalog-browse.ts'
 import { ExerciseIcon } from '../../components/ExerciseIcon.tsx'
 import {useExerciseDetails} from '../../components/search-detail-context.ts'
@@ -24,7 +24,7 @@ export function ExerciseSearch<T extends SearchExercise>({ exercises, onSelect, 
       resultsLabel="표준 운동 목록" closeOnSelect={resetOnSelect} query={query} onQuery={setQuery} onClear={()=>{setQuery('');setFilter('ALL')}} disabled={disabled} autoFocus={autoFocus}
       label="표준 운동 검색 · 이름 또는 별칭" loading={loading} issue={failed?'운동 목록을 불러오지 못했어요.':undefined}
       emptyTitle={exercises.length ? '검색 결과가 없어요' : '등록된 표준 운동이 없어요'}
-      options={results.map(exercise=>{const first=primaryMuscles(exercise)[0],group=catalogGroups[catalogRowGroup(exercise,first)];return{id:exercise.id,exerciseId:exercise.id,name:exercise.name,description:group.label+' · '+(first?.name??'등록 정보 없음'),icon:<ExerciseIcon kind={group.icon}/>}})}
+      options={results.map(exercise=>{const first=exercise.muscles?.find(muscle=>muscle.id===exercise.firstPrimaryMuscleId),code=catalogRowGroup(exercise),group=catalogGroups[code];return{id:exercise.id,exerciseId:exercise.id,name:exercise.name,description:(code==='OTHER'?'부위 미분류':group.label)+' · '+(first?.name??'등록 정보 없음'),icon:<ExerciseIcon kind={group.icon}/>}})}
       onSelect={(id,event)=>{const exercise=results.find(e=>e.id===id);if(exercise)onSelect(exercise,event);if(resetOnSelect)setQuery('')}} />
   </div>
 }

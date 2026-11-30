@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AuthApi } from '../src/features/auth/api.ts'
 import { AuthController } from '../src/features/auth/controller.ts'
+import { WorkoutApi } from '../src/features/workout-online/api.ts'
 import { StatisticsApi } from '../src/features/statistics/api.ts'
 import { WeeklyScheduleApi } from '../src/features/statistics/weekly-schedule.ts'
 import { USER, OTHER, ROUTINE, EXERCISE, PLACEMENT, scope } from './fixtures/workout-online-data.mjs'
@@ -51,6 +52,35 @@ test('overview reaches real authenticated transport with its date query and cred
   assert.equal(init.headers.Accept, 'application/json'); assert.equal(init.headers[csrf.headerName], undefined)
 })
 
+test('weekly muscle plan uses the authenticated GET and rejects mismatched scope, preset or malformed buckets', async () => {
+  const buckets = codes => codes.map(code => ({ code, plannedSets: '0' }))
+  const expected = { ...scope, presetId: ROUTINE, presetVersion: '0', scheduleVersion: '1', routineVersions: [], plannedSets: '0', plannedWorkoutDays: 0,
+    byDimension: { frontBack: buckets(['FRONT', 'BACK']), ppl: buckets(['PUSH', 'PULL', 'LEGS']),
+      region: buckets(['CHEST', 'BACK', 'SHOULDERS', 'ARMS', 'LEGS', 'CORE']), muscles: [
+        { muscleId:EXERCISE, groupCode:'SHOULDERS', name:'회전근개', recommendationBasis:'EXCLUDED',
+          recommendationSource:'사용자 확정 기준', growthGuide:null, participatingSets:'0', contributionSets:'0' },
+        { muscleId:OTHER, groupCode:'CHEST', name:'대흉근 중부', recommendationBasis:'PRODUCT',
+          recommendationSource:'사용자 확정 기준', growthGuide:{baseline:{min:6,max:10},focus:{min:10,max:14},grade:null},
+          participatingSets:'0', contributionSets:'0' },
+      ] },
+    muscleGroupSubtotals: { SHOULDERS:'0', CHEST:'0' } }
+  let payload = expected
+  const f = await connected(() => json(payload))
+  const api = new WorkoutApi(f.controller)
+  assert.deepEqual(await api.weeklyMusclePlan(scope, ROUTINE, signal()), expected)
+  const { path, init } = f.calls.at(-1)
+  assert.equal(path, '/api/v1/statistics/weekly-muscle-plan?presetId=' + ROUTINE)
+  assert.equal(init.method, 'GET')
+  assert.equal(init.cache, 'no-store')
+  for (const [changes, code] of [[{presetId:OTHER},'RESPONSE_INVALID'], [{dataGeneration:'1'},'DATA_GENERATION_MISMATCH'],
+    [{userId:OTHER},'OWNER_MISMATCH'], [{plannedWorkoutDays:8},'RESPONSE_INVALID'], [{byDimension:{...expected.byDimension,region:[]}},'RESPONSE_INVALID']]) {
+    payload = {...expected, ...changes}
+    await assert.rejects(api.weeklyMusclePlan(scope, ROUTINE, signal()), {code})
+  }
+  for (const query of ['', '?presetId=invalid', '?presetId='+ROUTINE+'&presetId='+ROUTINE, '?presetId='+ROUTINE+'&userId='+OTHER]) {
+    await assert.rejects(f.api.workoutRequest('/api/v1/statistics/weekly-muscle-plan' + query, 'GET', undefined, signal()), {code:'INVALID_REQUEST'})
+  }
+})
 test('all growth routes traverse real transport without changing encoded search, timezone, IDs or pagination', async () => {
   const query = '벤치 + /?#% Ω', f = await connected(path => {
     const url = new URL(path, 'https://local.invalid')

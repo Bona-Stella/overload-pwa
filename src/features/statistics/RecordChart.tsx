@@ -41,7 +41,9 @@ export function RecordChart({ data, kind = 'bar', unit, label, maximum, guide, c
   // including their backgrounds; a fixed-height track also avoids per-row size observers.
   if(gauge)return <div className="record-chart record-chart-compact" role="img" aria-label={label} data-chart-kind={kind}>
     {points.map(p=>{const max=Math.max(1,maximum??Number(p.raw??0)),percent=(v:number)=>Math.max(0,Math.min(100,v/max*100));return <div key={p.id} className="record-gauge" data-guide={guide!==undefined?true:undefined} title={p.label+' · '+(p.raw===null?'확인 불가':p.raw+unit)}>
-      <div className="record-gauge-track"><i className="record-gauge-fill" style={{width:percent(Number(p.raw??0))+'%'}} /></div>
+      <div className="record-gauge-track">
+        {guide!==undefined&&<span className="record-gauge-range" style={{left:percent(guide)+'%'}} />}
+        <i className="record-gauge-fill" style={{width:percent(Number(p.raw??0))+'%'}} /></div>
       {guide!==undefined&&<span aria-hidden="true" className="record-gauge-guide" style={{left:percent(guide)+'%'}}>▼</span>}
     </div>})}
     <ul className="sr-only" aria-label={label+' 수치'}>{data.map(p=><li key={p.id}>{p.label}: {p.value===null?'확인 불가':p.value+unit}{guide!==undefined?' · ▼ 권장 시작점 '+guide+unit:''}</li>)}</ul>

@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { session, scope, OTHER, routine } from './fixtures/workout-online-data.mjs'
 import { partialAchievement } from '../src/features/statistics/display-achievement.ts'
 import { dayStatus } from '../src/features/home/model.ts'
-import { plannedAnalysis, actualAnalysis } from '../src/features/statistics/muscle-analysis.ts'
+import { weeklyPlanDisplay, actualAnalysis } from '../src/features/statistics/muscle-analysis.ts'
 import { recordRows, recordWeek } from '../src/features/history/record-feed.ts'
 import { suggestedApproval, approvalStep, adjustApproval, changedOriginalCombination } from '../src/features/workout-online/approval-weight.ts'
 import { updatedWeights } from '../src/features/workout-online/routine-weights.ts'
@@ -68,23 +68,33 @@ test('home and records use one display classifier without treating official frac
   assert.equal(dayStatus(day,'2026-11-16','2026-11-14','below').mark,'월')
   assert.deepEqual(day,before)
 })
-test('repeating plan counts each assigned day and keeps direct splits independent of muscle contributions and missing PPL',()=>{
-  const definition={id:routine.weightPlacements[0].standardExerciseId,frontBackSplit:'FRONT',pplSplit:null,
-    primaryMuscles:[{id:'primary',name:'가슴',groupCode:'CHEST'}],secondaryMuscles:[{id:'secondary',name:'삼두근',groupCode:'ARMS'}]}
-  const preset={assignments:[{dayOfWeek:1,routineId:routine.id},{dayOfWeek:3,routineId:routine.id}]}
-  const data=plannedAnalysis(preset,new Map([[routine.id,routine]]),[definition])
-  assert.equal(data.total,'6');assert.equal(data.frontBack[0].planned,'6');assert.equal(data.ppl[0].planned,null)
-  assert.equal(data.muscles.find(m=>m.id==='primary').planned,'6')
-  assert.equal(data.muscles.find(m=>m.id==='secondary').planned,'3')
-  assert(data.groups.every(g=>g.planned===null),'muscle.groupCode never becomes an exercise classification')
+test('weekly plan displays server buckets, zeroes and independent contribution subtotals',()=>{
+  const data = weeklyPlanDisplay({
+    plannedSets:'6', plannedWorkoutDays:2, muscleGroupSubtotals:{CHEST:'6',ARMS:'1.5'},
+    byDimension:{
+      frontBack:[{code:'FRONT',plannedSets:'6'},{code:'BACK',plannedSets:'0'}],
+      ppl:[{code:'PUSH',plannedSets:'0'},{code:'LEGS',plannedSets:'6'}],
+      region:[{code:'SHOULDERS',plannedSets:'6'}],
+      muscles:[{muscleId:'primary',name:'가슴',groupCode:'CHEST',participatingSets:'6',contributionSets:'6',growthGuide:null},
+        {muscleId:'secondary',name:'삼두근',groupCode:'ARMS',participatingSets:'3',contributionSets:'1.5',growthGuide:null}],
+    },
+  })
+  assert.equal(data.total,'6')
+  assert.equal(data.plannedWorkoutDays,2)
+  assert.equal(data.frontBack[1].planned,'0')
+  assert.equal(data.ppl[0].planned,'0')
+  assert.equal(data.groups[0].planned,'6')
+  assert.equal(data.muscles[1].planned,'1.5')
+  assert.equal(data.muscles[1].participatingSets,'3')
+  assert.equal(data.muscleGroupSubtotals.ARMS,'1.5')
 })
-test('plan toggle defaults OFF, guide points down, bar clamps without losing numeric value, unknown is not zero',()=>{
-  const row=(id,planned)=>({id,name:id,group:'CHEST',actual:null,planned,volume:null,minimum:4,maximum:12})
-  const data={total:'20',frontBack:[row('positive','20'),row('zero','0'),row('unknown',null)],ppl:[],groups:[],muscles:[],issues:[]}
+test('plan defaults to hiding zero rows and rendering relative bars without guide markers',()=>{
+  const row=(id,planned)=>({id,name:id,group:'CHEST',actual:null,planned,volume:null})
+  const data={total:'20',plannedWorkoutDays:2,frontBack:[row('positive','20'),row('zero','0')],ppl:[],groups:[],muscles:[],issues:[]}
   const result=html(MuscleAnalysisView,{data,plan:true})
   assert.match(result,/role="switch".*aria-checked="false"/)
-  assert.match(result,/20 \/ 12세트/);assert.match(result,/data-chart-kind="horizontal"/);assert.match(result,/▼/)
-  assert.match(result,/▼ 권장 시작점 4세트/);assert.match(result,/>unknown</);assert.doesNotMatch(result,/>zero</)
+  assert.match(result,/20세트/);assert.match(result,/data-chart-kind="horizontal"/)
+  assert.doesNotMatch(result,/▼|>zero<|근성장 추천/)
 })
 test('actual muscle contribution preserves half sets and never weights volume or fabricates missing plans',()=>{
   const w={plannedSets:'9',completedSets:'3',volumeLoadKg:'100.25'}

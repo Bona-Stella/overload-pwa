@@ -71,7 +71,8 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
       if (!exercise) throw new WorkoutApiError('EXERCISE_NOT_FOUND', 404)
       const muscles = exercise.muscles ?? []
       return { id, name: exercise.name, aliases: exercise.aliases, exerciseType: 'WEIGHT', recordMethod: 'SETS_REPS',
-        equipmentDescription: null, jointType: null, pplSplit: null, frontBackSplit: null, instructionSteps: [], selectableForRoutine: true,
+        equipmentDescription: null, jointType: null, pplSplit: null, frontBackSplit: null, reviewedRegionCode: exercise.reviewedRegionCode ?? null,
+        firstPrimaryMuscleId: exercise.firstPrimaryMuscleId ?? null, instructionSteps: [], selectableForRoutine: true,
         primaryMuscles: muscles.filter(muscle => muscle.role === 'PRIMARY').map(({ id, groupCode, name }, index) => ({ id, groupCode, name, primaryOrder: index + 1 })),
         secondaryMuscles: muscles.filter(muscle => muscle.role === 'SECONDARY').map(({ id, groupCode, name }) => ({ id, groupCode, name })) }
     },

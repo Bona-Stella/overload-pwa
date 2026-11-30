@@ -20,6 +20,44 @@ export const nullable = (v: unknown, guard: (v: unknown) => boolean) => v === nu
 export const array = (v: unknown, guard: (v: unknown) => boolean): v is unknown[] => Array.isArray(v) && v.every(guard)
 export const text = (v: unknown): v is string => typeof v === 'string'
 export const name = (v: unknown): v is string => text(v) && v.trim().length > 0 && !v.includes('\0') && !/[\uD800-\uDFFF]/u.test(v)
+export const frontBackCodes = ['FRONT', 'BACK'] as const
+export const pplCodes = ['PUSH', 'PULL', 'LEGS'] as const
+export const regionCodes = ['CHEST', 'BACK', 'SHOULDERS', 'ARMS', 'LEGS', 'CORE'] as const
+export const regionCode = (value: unknown) => regionCodes.some(code => code === value)
+export const classification = (value: Record<string, unknown>) => nullable(value.frontBackSplit, x => frontBackCodes.some(code => code === x))
+  && nullable(value.pplSplit, x => pplCodes.some(code => code === x)) && nullable(value.reviewedRegionCode, regionCode)
+  && nullable(value.firstPrimaryMuscleId, uuid)
+export const muscleDefinition = (value: unknown) => object(value) && uuid(value.id) && name(value.name) && regionCode(value.groupCode)
+export const catalogMuscle = (value: unknown) => muscleDefinition(value) && object(value) && (value.role === 'PRIMARY' || value.role === 'SECONDARY')
+
+function planBuckets(value: unknown, codes: readonly string[]) {
+  return array(value, row => object(row) && counter(row.plannedSets)) && value.length === codes.length
+    && value.every((row, i) => object(row) && row.code === codes[i])
+}
+const setContribution = (value: unknown) => typeof value === 'string' && /^(0|[1-9][0-9]*)(\.5)?$/.test(value)
+const growthRange = (value: unknown): value is {min: number; max: number} =>
+  object(value) && count(value.min) && count(value.max) && value.min <= value.max
+function muscleRecommendation(row: Record<string, unknown>) {
+  const { recommendationBasis: basis, recommendationSource: source, growthGuide: guide } = row
+  if (basis === 'EXCLUDED') return guide === null && name(source)
+  if (basis === 'MISSING') return guide === null && source === null
+  if (!name(source) || !object(guide) || !growthRange(guide.baseline) || !growthRange(guide.focus)
+    || guide.focus.min < guide.baseline.min || guide.focus.max < guide.baseline.max) return false
+  return basis === 'PRODUCT' && guide.grade === null || basis === 'SOURCE' && ['A', 'B', 'C'].includes(String(guide.grade))
+}
+export function weeklyMusclePlan(value: unknown) {
+  if (!object(value) || !uuid(value.presetId) || !counter(value.presetVersion) || !counter(value.scheduleVersion)
+    || !counter(value.plannedSets) || !array(value.routineVersions, row => object(row) && uuid(row.routineId) && counter(row.version))) return false
+  const dimensions = value.byDimension, subtotals = value.muscleGroupSubtotals
+  const days = value.plannedWorkoutDays
+  if (typeof days !== 'number' || !Number.isInteger(days) || days < 0 || days > 7) return false
+  return object(dimensions) && planBuckets(dimensions.frontBack, frontBackCodes) && planBuckets(dimensions.ppl, pplCodes)
+    && planBuckets(dimensions.region, regionCodes)
+    && array(dimensions.muscles, row => object(row) && uuid(row.muscleId) && regionCode(row.groupCode) && name(row.name)
+      && counter(row.participatingSets) && setContribution(row.contributionSets) && muscleRecommendation(row))
+    && object(subtotals) && Object.entries(subtotals).every(([code, count]) => regionCode(code) && setContribution(count))
+    && dimensions.muscles.every(row => object(row) && typeof row.groupCode === 'string' && Object.hasOwn(subtotals, row.groupCode))
+}
 export const status = (v: unknown) => v === 'ACTIVE' || v === 'FINISHED' || v === 'AUTO_CLOSED'
 export const loadType = (v: unknown): v is import('./types.ts').LoadType => typeof v === 'string' && ['PLATE', 'STACK', 'DUMBBELL', 'BODYWEIGHT'].includes(v)
 export const equipment = (v: Record<string, unknown>) => nullable(v.manufacturerId, uuid) && nullable(v.loadType, loadType)

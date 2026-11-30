@@ -41,7 +41,10 @@ function statisticsRequest(path: string, method: string, body: unknown) {
   const pathname = path.slice(0, queryStart), query = new URLSearchParams(path.slice(queryStart + 1))
   let required: string[], optional: string[] = []
   if (pathname === '/api/v1/statistics/overview') required = ['fromDate', 'toDateExclusive']
-  else {
+  else if (pathname === '/api/v1/statistics/weekly-muscle-plan') {
+    if (!uuid(query.get('presetId'))) return false
+    required = ['presetId']
+  } else {
     const growth = /^\/api\/v1\/statistics\/growth\/exercises(?:\/([^/]+)(?:\/placements\/([^/]+))?)?$/.exec(pathname)
     if (!growth || growth[1] !== undefined && !uuid(growth[1]) || growth[2] !== undefined && !uuid(growth[2])) return false
     required = ['period', 'timeZone']

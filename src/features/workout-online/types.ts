@@ -6,6 +6,16 @@ export type Decimal = string
 export type Instant = string
 export type Scope = { userId: UUID; dataGeneration: Counter }
 export type WorkoutSettingsResponse = Scope & { restLowSeconds: number; restMediumSeconds: number; restHighSeconds: number }
+export type FrontBackSplit = 'FRONT' | 'BACK'
+export type PplSplit = 'PUSH' | 'PULL' | 'LEGS'
+export type RegionCode = 'CHEST' | 'BACK' | 'SHOULDERS' | 'ARMS' | 'LEGS' | 'CORE'
+export type GrowthRange = { min: number; max: number }
+export type GrowthGuide = { baseline: GrowthRange; focus: GrowthRange; grade: 'A' | 'B' | 'C' | null }
+export type RecommendationBasis = 'SOURCE' | 'PRODUCT' | 'EXCLUDED' | 'MISSING'
+export type ExerciseClassification = {
+  frontBackSplit: FrontBackSplit | null; pplSplit: PplSplit | null
+  reviewedRegionCode: RegionCode | null; firstPrimaryMuscleId: UUID | null
+}
 export type CatalogExercise = StandardExercise & {
   exerciseType: 'WEIGHT' | 'CARDIO' | 'STATIC_HOLD' | 'STRETCH' | 'OTHER';
   recordMethod: 'SETS_REPS' | 'CARDIO' | 'HOLD_DURATION' | 'UNSPECIFIED';
@@ -15,9 +25,19 @@ export type StandardExerciseDetail = Pick<CatalogExercise, 'id' | 'name' | 'alia
   jointType: 'COMPOUND' | 'ISOLATION' | 'OTHER' | null;
   primaryMuscles: { id: UUID; groupCode: string; name: string; primaryOrder: number }[];
   secondaryMuscles: { id: UUID; groupCode: string; name: string }[];
-  pplSplit: 'PUSH' | 'PULL' | 'LEGS' | null;
-  frontBackSplit: 'FRONT' | 'BACK' | null;
   instructionSteps: string[]; selectableForRoutine: boolean;
+} & ExerciseClassification
+export type WeeklyMusclePlanData = Scope & {
+  presetId: UUID; presetVersion: Counter; scheduleVersion: Counter
+  routineVersions: { routineId: UUID; version: Counter }[]
+  plannedSets: Counter; plannedWorkoutDays: number
+  byDimension: {
+    frontBack: { code: FrontBackSplit; plannedSets: Counter }[]
+    ppl: { code: PplSplit; plannedSets: Counter }[]
+    region: { code: RegionCode; plannedSets: Counter }[]
+    muscles: { muscleId: UUID; groupCode: RegionCode; name: string; recommendationBasis: RecommendationBasis; recommendationSource: string | null; growthGuide: GrowthGuide | null; participatingSets: Counter; contributionSets: Decimal }[]
+  }
+  muscleGroupSubtotals: Partial<Record<RegionCode, Decimal>>
 }
 export type CardioActivity = { id: UUID; activityId: UUID; aliases: string[]; category: 'RUNNING'|'WALKING'|'CYCLING'|'OTHER'; name:string; kind:CardioPlan['kind'] }
 export type CardioGoalRange = { min: number | null; max: number | null }
@@ -26,7 +46,7 @@ export type CardioPlan = { activityId?:UUID; standardExerciseId?:UUID; kind: 'TR
   heartRateBpm?: CardioGoalRange; cadence?: CardioGoalRange }
 export type LoadType = 'PLATE' | 'STACK' | 'DUMBBELL' | 'BODYWEIGHT'
 export type Equipment = { manufacturerId: UUID | null; loadType: LoadType | null }
-export type StandardExercise = { id: UUID; name: string; aliases: string[]; muscles?: {id:UUID;groupCode:string;name:string;role:'PRIMARY'|'SECONDARY'}[] }
+export type StandardExercise = { id: UUID; name: string; aliases: string[]; muscles?: {id:UUID;groupCode:string;name:string;role:'PRIMARY'|'SECONDARY'}[] } & Partial<ExerciseClassification>
 export type Manufacturer = { id: UUID; name: string }
 export type WeightNew = Equipment & { id: UUID; standardExerciseId: UUID; setCount: number; minReps: number; maxReps: number; initialWeightKg: Decimal }
 export type WeightPlacement = WeightNew & { exerciseName: string; approvedWeightKg: Decimal; deletedAt: Instant | null }

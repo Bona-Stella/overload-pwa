@@ -1,7 +1,7 @@
 import {savedReview} from './saved-weight-review.ts'
 import type {SavedReview,ReviewApproval} from './saved-weight-review.ts'
 import type { AuthController } from '../auth/controller.ts'
-import type { ProgressAssessment, CardioActivity, CatalogExercise, StandardExerciseDetail, WorkoutSettingsResponse, StandardExercise, Manufacturer, Scope, Start, RoutineList, Routine, CreateRoutine, UpdateRoutine, Session, SnapshotRequest, SnapshotAck, FinishRequest, FinishAck,
+import type { ProgressAssessment, CardioActivity, CatalogExercise, WeeklyMusclePlanData, StandardExerciseDetail, WorkoutSettingsResponse, StandardExercise, Manufacturer, Scope, Start, RoutineList, Routine, CreateRoutine, UpdateRoutine, Session, SnapshotRequest, SnapshotAck, FinishRequest, FinishAck,
   ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, SessionBenchmarks, ChangeEvents, ClosedPage, ClosedCursor } from './types.ts'
 import * as v from './validation.ts'
 
@@ -24,6 +24,16 @@ const ack = (x: unknown) => v.object(x) && v.uuid(x.sessionId) && v.counter(x.wr
 const recordAck = (x: unknown) => v.object(x) && v.uuid(x.sessionId) && v.status(x.status) && v.counter(x.version) && typeof x.changed === 'boolean'
   && v.array(x.changeEventIds, v.uuid) && v.nullable(x.deletedAt, v.instant)
 const validRestSettings = (x: unknown) => v.object(x) && v.restDuration(x.restLowSeconds) && v.restDuration(x.restMediumSeconds) && v.restDuration(x.restHighSeconds)
+
+const exerciseKind = (value: Record<string, unknown>) =>
+  ['WEIGHT', 'CARDIO', 'STATIC_HOLD', 'STRETCH', 'OTHER'].includes(String(value.exerciseType))
+    && ['SETS_REPS', 'CARDIO', 'HOLD_DURATION', 'UNSPECIFIED'].includes(String(value.recordMethod))
+function exerciseMetadata(value: unknown) {
+  if (!v.object(value) || !v.uuid(value.id) || !v.name(value.name) || !v.array(value.aliases, v.name)
+    || !v.classification(value) || !v.array(value.muscles, v.catalogMuscle)) return false
+  const first = value.muscles.find(m => v.object(m) && m.role === 'PRIMARY')
+  return value.firstPrimaryMuscleId === (v.object(first) ? first.id : null)
+}
 
 /** Explicit endpoint calls only. No request replay, queue, merge, or evaluation logic. */
 export class WorkoutApi {
@@ -53,37 +63,40 @@ export class WorkoutApi {
     return { scope, exercises: catalog, manufacturers, settings, routines: result.data.routines }
   }
   async catalog(userId: string, signal: AbortSignal): Promise<StandardExercise[]> {
-    const result = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/search-data', 'GET', undefined, signal)
-    const data = result.data
-    if (result.status !== 200 || !v.object(data) || data.schemaVersion !== 1 || !v.array(data.exercises, e => v.object(e) && v.uuid(e.id) && v.name(e.name) && v.array(e.aliases, v.name) && (e.muscles===undefined || v.array(e.muscles,m=>v.object(m)&&v.uuid(m.id)&&v.name(m.groupCode)&&v.name(m.name)&&['PRIMARY','SECONDARY'].includes(String(m.role)))))) throw new WorkoutApiError('RESPONSE_INVALID')
+    const { status, data } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/search-data', 'GET', undefined, signal)
+    if (status !== 200 || !v.object(data) || data.schemaVersion !== 1 || !v.array(data.exercises, exerciseMetadata)) {
+      throw new WorkoutApiError('RESPONSE_INVALID', status)
+    }
     return data.exercises as StandardExercise[]
   }
   async publicCatalog(userId: string, signal: AbortSignal): Promise<CatalogExercise[]> {
     const { status, data } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/catalog', 'GET', undefined, signal)
-    if (status !== 200 || !v.object(data) || !v.array(data.exercises, e => v.object(e) && v.uuid(e.id) && v.name(e.name)
-      && v.array(e.aliases, v.name) && v.array(e.muscles, m => v.object(m) && v.uuid(m.id) && v.name(m.groupCode) && v.name(m.name)
-        && ['PRIMARY', 'SECONDARY'].includes(String(m.role)))
-      && ['WEIGHT', 'CARDIO', 'STATIC_HOLD', 'STRETCH', 'OTHER'].includes(String(e.exerciseType))
-      && ['SETS_REPS', 'CARDIO', 'HOLD_DURATION', 'UNSPECIFIED'].includes(String(e.recordMethod))
-      && v.nullable(e.instructionsKo, v.name) && v.nullable(e.equipmentDescription, v.name))) throw new WorkoutApiError('RESPONSE_INVALID')
+    if (status !== 200 || !v.object(data) || !v.array(data.exercises, e => exerciseMetadata(e) && v.object(e)
+      && exerciseKind(e) && v.nullable(e.instructionsKo, v.name) && v.nullable(e.equipmentDescription, v.name))) throw new WorkoutApiError('RESPONSE_INVALID', status)
     return data.exercises as CatalogExercise[]
   }
   async exerciseDetail(userId: string, exerciseId: string, signal: AbortSignal): Promise<StandardExerciseDetail> {
     const { status, data } = await this.transport.workoutRequest(userId, idPath('/api/v1/standard-exercises', exerciseId), 'GET', undefined, signal)
-    const muscle = (m: unknown) => v.object(m) && v.uuid(m.id) && v.name(m.groupCode) && v.name(m.name)
     if (status !== 200 || !v.object(data) || data.id !== exerciseId || !v.name(data.name) || !v.array(data.aliases, v.name)
-      || !['WEIGHT', 'CARDIO', 'STATIC_HOLD', 'STRETCH', 'OTHER'].includes(String(data.exerciseType))
-      || !['SETS_REPS', 'CARDIO', 'HOLD_DURATION', 'UNSPECIFIED'].includes(String(data.recordMethod))
-      || !v.nullable(data.equipmentDescription, v.name) || !v.nullable(data.jointType, x => ['COMPOUND', 'ISOLATION', 'OTHER'].includes(String(x)))
-      || !v.array(data.primaryMuscles, m => muscle(m) && v.object(m) && v.count(m.primaryOrder))
-      || !v.array(data.secondaryMuscles, muscle)
-      || !v.nullable(data.pplSplit, x => ['PUSH', 'PULL', 'LEGS'].includes(String(x)))
-      || !v.nullable(data.frontBackSplit, x => ['FRONT', 'BACK'].includes(String(x)))
+      || !exerciseKind(data) || !v.nullable(data.equipmentDescription, v.name)
+      || !v.nullable(data.jointType, x => x === 'COMPOUND' || x === 'ISOLATION' || x === 'OTHER')
+      || !v.array(data.primaryMuscles, m => v.muscleDefinition(m) && v.object(m) && v.count(m.primaryOrder))
+      || !v.array(data.secondaryMuscles, v.muscleDefinition) || !v.classification(data)
       || !v.array(data.instructionSteps, v.name) || typeof data.selectableForRoutine !== 'boolean') throw new WorkoutApiError('RESPONSE_INVALID', status)
     const detail = data as StandardExerciseDetail
-    if (!v.unique(detail.primaryMuscles) || !v.unique(detail.secondaryMuscles)
-      || new Set(detail.primaryMuscles.map(m => m.primaryOrder)).size !== detail.primaryMuscles.length) throw new WorkoutApiError('RESPONSE_INVALID', status)
+    if (!v.unique([...detail.primaryMuscles, ...detail.secondaryMuscles])
+      || new Set(detail.primaryMuscles.map(m => m.primaryOrder)).size !== detail.primaryMuscles.length
+      || detail.firstPrimaryMuscleId !== (detail.primaryMuscles.toSorted((a, b) => a.primaryOrder - b.primaryOrder)[0]?.id ?? null)) {
+      throw new WorkoutApiError('RESPONSE_INVALID', status)
+    }
     return detail
+  }
+  async weeklyMusclePlan(scope: Scope, presetId: string, signal: AbortSignal): Promise<WeeklyMusclePlanData> {
+    if (!v.uuid(presetId)) throw new WorkoutApiError('INVALID_REQUEST', 400)
+    const plan = await this.call<WeeklyMusclePlanData>(scope, '/api/v1/statistics/weekly-muscle-plan?' + new URLSearchParams({ presetId }),
+      'GET', undefined, signal, v.weeklyMusclePlan)
+    if (plan.presetId !== presetId) throw new WorkoutApiError('RESPONSE_INVALID')
+    return plan
   }
   async cardioActivities(userId: string, signal: AbortSignal): Promise<CardioActivity[]> {
     const { status, data } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/cardio-choices', 'GET', undefined, signal)

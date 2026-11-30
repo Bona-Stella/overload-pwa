@@ -12,5 +12,8 @@ export function cardioDescription(plan: Pick<CardioPlan, 'standardExerciseId' | 
   return activity ? cardioCategoryLabels[cardioCategory(activity)] : '유산소 분류 미확인'
 }
 export const groupNames: Record<string, string> = { CHEST: '가슴', BACK: '등', SHOULDERS: '어깨', ARMS: '팔', LEGS: '하체', CORE: '코어' };
-export function exerciseDescription(e: StandardExercise) { const primary = e.muscles?.filter(m => m.role === 'PRIMARY') ?? []; return primary.length ? [...new Set(primary.map(m => groupNames[m.groupCode] ?? m.groupCode))].join('·') + ' · ' + primary.map(m => m.name).join('·') : '부위·근육 미분류'; }
-export function exerciseIcon(e: StandardExercise): 'chest' | 'back' | 'legs' | undefined { const groups = [...new Set(e.muscles?.filter(m => m.role === 'PRIMARY').map(m => m.groupCode) ?? [])]; return groups.length === 1 ? ({ CHEST: 'chest', BACK: 'back', LEGS: 'legs' } as Record<string, 'chest' | 'back' | 'legs'>)[groups[0]] : undefined; }
+export function exerciseDescription(exercise: StandardExercise) {
+  const region = exercise.reviewedRegionCode ? groupNames[exercise.reviewedRegionCode] : '부위 미분류'
+  const primary = exercise.muscles?.filter(muscle => muscle.role === 'PRIMARY').map(muscle => muscle.name) ?? []
+  return region + ' · ' + (primary.length ? primary.join('·') : '근육 미분류')
+}

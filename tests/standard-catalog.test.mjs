@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { normalizeSearch, searchExercises } from '../src/features/workout-online/catalog.ts'
-import { browseExercises, catalogRowGroup, primaryMuscles } from '../src/features/workout-online/catalog-browse.ts'
+import { browseExercises, catalogRowGroup } from '../src/features/workout-online/catalog-browse.ts'
 import { newWeights, updatedWeights } from '../src/features/workout-online/routine-weights.ts'
 import { WorkoutApi } from '../src/features/workout-online/api.ts'
 import { AuthApi } from '../src/features/auth/api.ts'
@@ -12,7 +12,11 @@ import { localWorkout } from '../src/features/workout-local/validation.ts'
 import { session, bootstrap, scope, EXERCISE, OTHER, PLACEMENT, SESSION_EXERCISE as E } from './fixtures/workout-online-data.mjs'
 
 const A = '80000000-1111-4222-8333-000000000001', B = '80000000-1111-4222-8333-000000000002'
-const catalog = [{id:EXERCISE,name:'벤치프레스',aliases:['Bench Press','공통 별칭']},{id:OTHER,name:'덤벨 벤치프레스',aliases:['공통 별칭']}]
+const classifications = { frontBackSplit:null, pplSplit:null, reviewedRegionCode:null, firstPrimaryMuscleId:null, muscles:[] }
+const catalog = [
+  {id:EXERCISE,name:'벤치프레스',aliases:['Bench Press','공통 별칭'],...classifications},
+  {id:OTHER,name:'덤벨 벤치프레스',aliases:['공통 별칭'],...classifications},
+]
 const first = {manufacturerId:A,loadType:'PLATE'}, second = {manufacturerId:B,loadType:'STACK'}
 const at = Date.parse(session().startedAt) + 60000
 const local = () => {const s=session();Object.assign(s.initialPlan.weightExercises[0],first);Object.assign(s.snapshot.state.appliedPlan.weightExercises[0],first);return m.createLocalWorkout(s,bootstrap.settings)}
@@ -27,9 +31,9 @@ test('catalog normalizes case, NFKC, Unicode whitespace and searches names and a
   assert.equal(searchExercises(Array.from({length:30},(_,i)=>({id:String(i),name:'운동',aliases:[]})),'').length,20)
   assert.deepEqual(searchExercises([],''),[])
 })
-test('settings catalog browses all matches and combines aliases with any PRIMARY group by exercise ID', () => {
+test('settings catalog browses all matches and filters by the reviewed exercise region independently of PRIMARY muscle groups', () => {
   const items = Array.from({ length: 25 }, (_, id) => ({
-    id: String(id), name: '케이블 로우', aliases: ['Wide Row', '와이드 로우'], exerciseType: 'WEIGHT',
+    id: String(id), name: '케이블 로우', aliases: ['Wide Row', '와이드 로우'], exerciseType: 'WEIGHT', reviewedRegionCode: 'BACK',
     muscles: [
       { id: 'back', groupCode: 'BACK', name: '광배근', role: 'PRIMARY' },
       { id: 'shoulder', groupCode: 'SHOULDERS', name: '후면 삼각근', role: 'PRIMARY' },
@@ -40,13 +44,15 @@ test('settings catalog browses all matches and combines aliases with any PRIMARY
   const other = { id: 'stretch', name: '스트레칭', aliases: [], exerciseType: 'STRETCH', muscles: [] }
   const all = [...items, items[0], cardio, other]
   assert.equal(browseExercises(all, '', 'ALL').length, 27)
-  assert.deepEqual(browseExercises(all, 'ＷＩＤＥ row', 'SHOULDERS'), items)
+  assert.deepEqual(browseExercises(all, 'ＷＩＤＥ row', 'SHOULDERS'), [])
   assert.deepEqual(browseExercises(all, '와이드 로우', 'BACK'), items)
   assert.deepEqual(browseExercises(all, 'row', 'ARMS'), [])
   assert.deepEqual(browseExercises(all, 'row', 'CARDIO'), [])
   assert.deepEqual(browseExercises(all, '', 'CARDIO'), [cardio])
   assert.deepEqual(browseExercises(all, '', 'OTHER'), [other])
-  assert.equal(catalogRowGroup(items[0], primaryMuscles(items[0])[0]), 'BACK')
+  assert.equal(catalogRowGroup(items[0]), 'BACK')
+  assert.equal(catalogRowGroup({ ...items[0], reviewedRegionCode: null }), 'OTHER')
+  assert.equal(catalogRowGroup({ ...items[0], reviewedRegionCode: 'CORE' }), 'CORE')
 })
 test('catalog endpoints use the authenticated transport and keep their own unscoped schema1 envelope',async()=>{
   const calls=[],api=new WorkoutApi({workoutRequest:async(user,path,method,body)=>{

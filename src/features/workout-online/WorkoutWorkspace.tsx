@@ -329,7 +329,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
         : training.loading || !state.data ? <LoadingSkeleton layout="detail" label="주간 일정을 확인하는 중입니다." /> : <StatusNotice>주간 일정을 찾을 수 없어요.</StatusNotice>)}</>}
     {state.data && state.scope && <>
       {(planPreset || requestedPlan) && schedule && <div hidden={!planPreset}>
-        <WeeklyMusclePlan key={planPreset ?? requestedPlan} definitions={state.data.exercises} api={api} scope={state.scope} schedule={schedule}
+        <WeeklyMusclePlan key={planPreset ?? requestedPlan} api={api} scope={state.scope} schedule={schedule}
           initialPreset={planPreset ?? requestedPlan ?? undefined} refreshKey={previewKey} onInvalid={controller.invalidateScope} onReadSettled={settlePlan} />
         {retrySchedule}
       </div>}

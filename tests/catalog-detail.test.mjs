@@ -8,7 +8,7 @@ const user = '80000000-1111-4222-8333-000000000001'
 const id = '2d04629b-b651-811b-8e66-3d56102988a8'
 const muscle = n => ({ id: `d3200000-0000-4000-8000-${String(n).padStart(12, '0')}`, groupCode: 'BACK', name: '근육 ' + n })
 const detail = () => ({ id, name: '머신 하이 로우', aliases: ['high row'], exerciseType: 'WEIGHT', recordMethod: 'SETS_REPS',
-  equipmentDescription: null, jointType: 'COMPOUND', pplSplit: 'PULL', frontBackSplit: 'BACK', selectableForRoutine: true,
+  equipmentDescription: null, jointType: 'COMPOUND', pplSplit: 'PULL', frontBackSplit: 'BACK', reviewedRegionCode: 'SHOULDERS', firstPrimaryMuscleId: muscle(1).id, selectableForRoutine: true,
   primaryMuscles: [{ ...muscle(2), primaryOrder: 2 }, { ...muscle(1), primaryOrder: 1 }], secondaryMuscles: [muscle(3)],
   instructionSteps: ['1. 첫 단계. 문장 안의 점은 유지합니다.', '두 번째 단계\n같은 단계의 설명입니다.'] })
 const signal = new AbortController().signal
@@ -43,9 +43,11 @@ test('detail rendering preserves ordered muscles, optional values and native ins
   assert.deepEqual(view.instructionSteps, wire.instructionSteps)
   assert.equal(view.instructionsKo, null)
   assert.equal(view.pplSplit, 'PULL')
+  assert.equal(view.reviewedRegionCode, 'SHOULDERS')
+  assert.equal(view.firstPrimaryMuscleId, muscle(1).id)
   assert.deepEqual(wire, before)
   Object.assign(wire, { aliases: [], primaryMuscles: [], secondaryMuscles: [], instructionSteps: [],
-    equipmentDescription: null, pplSplit: null, frontBackSplit: null, jointType: 'OTHER', selectableForRoutine: false })
+    equipmentDescription: null, pplSplit: null, frontBackSplit: null, reviewedRegionCode: null, firstPrimaryMuscleId: null, jointType: 'OTHER', selectableForRoutine: false })
   const empty = catalogDetailView(await api.exerciseDetail(user, id, signal))
   assert.deepEqual(empty.muscles, [])
   assert.deepEqual(empty.instructionSteps, [])
@@ -56,7 +58,7 @@ test('detail validates the UUID, required nullable fields, enums, unique muscles
   for (const mutate of [d => { d.id = user }, d => { delete d.equipmentDescription }, d => { d.jointType = 'UNKNOWN' },
     d => { d.instructionSteps = null }, d => { d.primaryMuscles[0].primaryOrder = 0 },
     d => { d.primaryMuscles[0].primaryOrder = 1 }, d => { d.secondaryMuscles.push(muscle(3)) },
-    d => { d.pplSplit = 'OTHER' }, d => { d.selectableForRoutine = undefined }]) {
+    d => { d.pplSplit = 'OTHER' }, d => { d.reviewedRegionCode = 'OTHER' }, d => { d.firstPrimaryMuscleId = muscle(2).id }, d => { d.selectableForRoutine = undefined }]) {
     const wire = detail(); mutate(wire)
     await assert.rejects(new WorkoutApi({ workoutRequest: async () => ({ status: 200, data: wire }) }).exerciseDetail(user, id, signal), { code: 'RESPONSE_INVALID' })
   }

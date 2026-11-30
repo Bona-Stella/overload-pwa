@@ -8,7 +8,7 @@ import { ContentError, EmptyState } from '../../components/common-ui/ContentFeed
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
-import {browseExercises,catalogGroups} from '../workout-online/catalog-browse.ts'
+import {browseExercises,catalogGroups,catalogRowGroup} from '../workout-online/catalog-browse.ts'
 import type {CatalogGroup} from '../workout-online/catalog-browse.ts'
 import { durationLabel, compactDuration } from '../../components/duration.ts'
 import { RecordChart } from './RecordChart.tsx'
@@ -126,7 +126,7 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
     ...recordedExercises.map(e => {
       const definition = definitionsById.get(e.standardExerciseId)
       const aliases = definition?.aliases.join(' ') ?? ''
-      const kind = (definition?.muscles?.[0]?.groupCode.toLowerCase() ?? 'other') as 'chest'
+      const kind = catalogGroups[definition ? catalogRowGroup(definition) : 'OTHER'].icon
       return { id: 'exercise:' + e.standardExerciseId, exerciseId: e.standardExerciseId, kind: 'exercise', name: e.name,
         description: definition?.aliases.join(' · ') || '완료 웨이트 수행 기록', aliases, icon: <ExerciseIcon kind={kind} /> }
     }),
@@ -456,7 +456,7 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
         {(issue || refreshing) && (displayed ? retryOverview : <ContentError title={readIssue} action={retryOverview} />)}
         {shown === 'summary' && <section className={`recent-records ${styles.recent}`}>{workoutApi ? <RecordFeed enabled={enabled} cache={recordCache} api={workoutApi} scope={scope} refreshKey={refreshKey} onOpen={openRecent} onInvalid={onInvalid} timeZone={schedule?.timeZone} onViewAll={()=>openScreen('history')} refreshRef={recentRefresh} recent /> : <><div className={styles.recentHeading}><h2>최근 운동</h2><Button compact variant="quiet" onClick={() => openScreen('history')}>전체 보기 {iconGlyphs.next}</Button></div><p>최근 7일 데이터 연결 필요</p></>}</section>}</>}
     {retainPlan && workoutApi && <div hidden={shown !== 'plan'} className="statistics-plan">
-      <WeeklyMusclePlan initialPreset={initialPreset} definitions={definitions} api={workoutApi} scope={scope} schedule={schedule} refreshKey={refreshKey} onInvalid={onInvalid} active={enabled && (screen === 'plan' || requestedScreen === 'plan')} onReadSettled={settlePlan} />
+      <WeeklyMusclePlan initialPreset={initialPreset} api={workoutApi} scope={scope} schedule={schedule} refreshKey={refreshKey} onInvalid={onInvalid} active={enabled && (screen === 'plan' || requestedScreen === 'plan')} onReadSettled={settlePlan} />
     </div>}
     {shown === 'plan' && !schedule && !scheduleIssue && <LoadingSkeleton layout="detail" label="운동 통계를 불러오는 중입니다." />}
     <Toast toast={openFeedback.toast ?? feedback.toast} onDismiss={openFeedback.toast ? openFeedback.dismiss : feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />

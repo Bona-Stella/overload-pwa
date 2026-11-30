@@ -1,45 +1,31 @@
 import {sumDecimals,displayDecimal} from './display-decimal.ts'
-import type { Routine, StandardExercise, StandardExerciseDetail } from '../workout-online/types.ts'
-import type { SchedulePreset } from '../workout-online/preset-schedule.ts'
+import type { GrowthGuide, RecommendationBasis, WeeklyMusclePlanData } from '../workout-online/types.ts'
+import { groupNames } from '../workout-online/catalog-label.ts'
 import type { Statistics } from './api.ts'
 
-export const muscleGroups: Record<string, string> = { CHEST: '가슴', BACK: '등', SHOULDERS: '어깨', ARMS: '팔', LEGS: '하체', CORE: '코어' }
-export type AnalysisRow = { id: string; name: string; group: string; actual: string | null; planned: string | null; planState?: 'none' | 'unknown'; volume: string | null; minimum?: number; maximum?: number }
-export type AnalysisData = { muscles: AnalysisRow[]; frontBack: AnalysisRow[]; ppl: AnalysisRow[]; groups: AnalysisRow[]; total: string; issues: string[] }
+export const muscleGroups = groupNames
+export type AnalysisRow = { id: string; name: string; group: string; actual: string | null; planned: string | null; planState?: 'none' | 'unknown'; volume: string | null; participatingSets?: string; growthGuide?: GrowthGuide | null; recommendationBasis?: RecommendationBasis }
+export type AnalysisData = { muscles: AnalysisRow[]; frontBack: AnalysisRow[]; ppl: AnalysisRow[]; groups: AnalysisRow[]; total: string; issues: string[]; plannedWorkoutDays?: number; muscleGroupSubtotals?: Record<string, string> }
 export const halfString = (value: bigint) => `${value / 2n}${value % 2n ? '.5' : ''}`
 const base = (id: string, name: string, group = ''): AnalysisRow => ({ id, name, group, actual: null, planned: '0', volume: null })
 
-/** Current repeating-plan presentation only. Never used for official completion or G4. */
-export function plannedAnalysis(preset: SchedulePreset, routines: Map<string, Routine>, catalog: StandardExerciseDetail[], knownMuscles: NonNullable<StandardExercise['muscles']> = []): AnalysisData {
-  const muscles = new Map<string, AnalysisRow>(), halves = new Map<string, bigint>()
-  const frontBack = [base('FRONT', '전면'), base('BACK', '후면')], ppl = [base('PUSH', 'PUSH'), base('PULL', 'PULL'), base('LEGS', 'LEGS')]
-  const groups = Object.entries(muscleGroups).map(([id, name]) => ({ ...base(id, name), planned: null }))
-  const issues = new Set<string>(); let total = 0n
-  let missingPlan = false, missingMuscles = false, missingFront = false, missingPpl = false
-  for (const muscle of knownMuscles) muscles.set(muscle.id, base(muscle.id, muscle.name, muscle.groupCode))
-  for (const exercise of catalog) for (const muscle of [...exercise.primaryMuscles, ...exercise.secondaryMuscles]) {
-    if (!muscles.has(muscle.id)) muscles.set(muscle.id, base(muscle.id, muscle.name, muscle.groupCode))
+export function weeklyPlanDisplay(plan: WeeklyMusclePlanData): AnalysisData {
+  const { byDimension } = plan
+  const rows = (buckets: { code: string; plannedSets: string }[], names: Record<string, string> = {}) =>
+    buckets.map(({ code, plannedSets }) => ({ ...base(code, names[code] ?? code), planned: plannedSets }))
+  return {
+    frontBack: rows(byDimension.frontBack, { FRONT: '전면', BACK: '후면' }),
+    ppl: rows(byDimension.ppl),
+    groups: rows(byDimension.region, muscleGroups),
+    muscles: byDimension.muscles.map(muscle => ({
+      ...base(muscle.muscleId, muscle.name, muscle.groupCode), participatingSets: muscle.participatingSets,
+      planned: muscle.contributionSets, growthGuide: muscle.growthGuide, recommendationBasis: muscle.recommendationBasis,
+    })),
+    total: plan.plannedSets,
+    plannedWorkoutDays: plan.plannedWorkoutDays,
+    muscleGroupSubtotals: plan.muscleGroupSubtotals,
+    issues: [],
   }
-  for (const assignment of preset.assignments) {
-    const routine = routines.get(assignment.routineId)
-    if (!routine) { missingPlan = true; issues.add('일부 배정 루틴의 현재 계획을 확인하지 못했습니다.'); continue }
-    for (const plan of routine.weightPlacements.filter(p => !p.deletedAt)) {
-      const count = BigInt(plan.setCount); total += count
-      const exercise = catalog.find(e => e.id === plan.standardExerciseId)
-      if (!exercise) { missingMuscles = true; missingFront = true; missingPpl = true; issues.add('일부 운동의 검수 분류·근육 매핑을 확인하지 못했습니다.'); continue }
-      const front = frontBack.find(r => r.id === exercise.frontBackSplit), split = ppl.find(r => r.id === exercise.pplSplit)
-      if (front) front.planned = String(BigInt(front.planned!) + count); else { missingFront = true; issues.add('전면/후면 분류가 없는 운동이 있습니다.') }
-      if (split) split.planned = String(BigInt(split.planned!) + count); else { missingPpl = true; issues.add('PPL 분류가 없는 운동이 있습니다.') }
-      if (!exercise.primaryMuscles.length) missingMuscles = true
-      for (const muscle of exercise.primaryMuscles) halves.set(muscle.id, (halves.get(muscle.id) ?? 0n) + count * 2n)
-      for (const muscle of exercise.secondaryMuscles) if (!exercise.primaryMuscles.some(m => m.id === muscle.id)) halves.set(muscle.id, (halves.get(muscle.id) ?? 0n) + count)
-    }
-  }
-  if (missingPlan || missingFront) frontBack.forEach(row => { row.planned = null })
-  if (missingPlan || missingPpl) ppl.forEach(row => { row.planned = null })
-  for (const row of muscles.values()) row.planned = missingPlan || missingMuscles ? null : halfString(halves.get(row.id) ?? 0n)
-  issues.add('일부 부위 분류·전체 근육 목록과 권장 범위는 확인 중입니다. 확인된 항목만 표시합니다.')
-  return { muscles: [...muscles.values()], frontBack, ppl, groups, total: missingPlan ? '—' : String(total), issues: [...issues] }
 }
 
 export function actualAnalysis(statistics: Statistics): AnalysisData {
