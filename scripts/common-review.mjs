@@ -1,0 +1,294 @@
+import { spawn, spawnSync } from 'node:child_process'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { access, mkdir, readFile, open, rename, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { networkInterfaces } from 'node:os'
+import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { parseArgs } from 'node:util'
+import { verifyV22Ownership } from '../tests/fixtures/v22-environment.mjs'
+import { reviewAccess } from './home-review-access.mjs'
+
+const frontend = fileURLToPath(new URL('../', import.meta.url))
+const backend = resolve(frontend, '../overload-server')
+const privateState = join(frontend, '.local-backups/common-review')
+const output = join(frontend, 'logs/common-review')
+const lockPath = join(privateState, 'launcher.lock')
+const activePath = join(privateState, 'active.private.json')
+const currentPath = join(privateState, 'current')
+const localhost = '127.0.0.1'
+const windows = process.platform === 'win32'
+const accountEntry = '/scripts/review/account-entry.tsx'
+const reviewDate = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date())
+const scopes = ['none', 'all', 'routines', 'assessment', 'cardio']
+const validId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
+async function readOptional(path) {
+  try { return await readFile(path, 'utf8') } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+    return null
+  }
+}
+
+async function writeState(path, value) {
+  const temporary = path + '.' + randomUUID()
+  await writeFile(temporary, value, { flag: 'wx', mode: 0o600 })
+  await rename(temporary, path)
+}
+
+async function preflight(port, lanIp) {
+  if (Number(process.versions.node.split('.')[0]) < 24) throw new Error('Node.js 24 or newer is required.')
+  const overrides = Object.keys(process.env).filter(key =>
+    /^(SPRING_|OTP_|RESEND_|GOOGLE_|AUTH_|OVERLOAD_|VITE_|JAVA_TOOL_OPTIONS$|_JAVA_OPTIONS$|JDK_JAVA_OPTIONS$)/i.test(key))
+  if (overrides.length) throw new Error('Use a clean review shell. Unset: ' + overrides.sort().join(', '))
+  if (!process.env.JAVA_HOME) throw new Error('Set JAVA_HOME to an installed JDK 25.')
+  const java = resolve(process.env.JAVA_HOME, 'bin', windows ? 'java.exe' : 'java')
+  const version = spawnSync(java, ['-version'], { encoding: 'utf8', windowsHide: true })
+  if (version.status !== 0 || !/version "25(?:[.+"-])/.test(version.stderr)) throw new Error('JAVA_HOME must point to JDK 25.')
+  await access(resolve(process.env.JAVA_HOME, 'bin', windows ? 'javac.exe' : 'javac'))
+  await access(join(backend, windows ? 'gradlew.bat' : 'gradlew')).catch(() => {
+    throw new Error('Place overload-server beside overload-pwa.')
+  })
+  const lan = lanIp && Object.values(networkInterfaces()).flat().find(
+    entry => entry.family === 'IPv4' && !entry.internal && entry.address === lanIp)
+  if (lanIp && (!lan || !/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(lanIp))) {
+    throw new Error('--lan must be this PC’s private Wi-Fi IPv4 address.')
+  }
+  const portProbe = createServer()
+  portProbe.listen({ host: lan ? '0.0.0.0' : localhost, port, exclusive: true })
+  await once(portProbe, 'listening').catch(error => {
+    if (error.code === 'EADDRINUSE') throw new Error(`Frontend port ${port} is in use. Choose another --port.`)
+    throw error
+  })
+  await new Promise((done, reject) => portProbe.close(error => error ? reject(error) : done()))
+  const { localReviewDocker, openReviewDatabase } = await import(new URL('../overload-server/scripts/common-review-db.mjs', new URL('../', import.meta.url)))
+  return { java, lan, docker: localReviewDocker(), openReviewDatabase }
+}
+
+function gradleClasspath() {
+  const tasks = ['--no-daemon', '--console=plain', '-q', '-I', 'scripts/home-review.gradle', 'homeReviewClasspath']
+  const child = windows
+    ? spawn('cmd.exe', ['/d', '/c', 'gradlew.bat', ...tasks], { cwd: backend, stdio: 'inherit', windowsHide: true })
+    : spawn('sh', ['./gradlew', ...tasks], { cwd: backend, stdio: 'inherit' })
+  return once(child, 'close').then(([code]) => {
+    if (code !== 0) throw new Error('Gradle could not build the review test classpath.')
+    return readFile(join(backend, 'build/home-review/classpath.txt'), 'utf8')
+  })
+}
+
+async function startBackend(java, config, directory, classpath) {
+  const arg = value => '"' + value.replaceAll('\\', '\\\\').replaceAll('"', '\\"') + '"'
+  const argsFile = join(output, 'backend.args')
+  await writeFile(argsFile, ['-cp', arg(classpath.trim()), 'com.overload.testfixture.CommonReviewEnvironment', arg(directory)].join('\n'))
+  const child = spawn(java, ['@' + argsFile], { cwd: backend, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true })
+  const closed = once(child, 'close').then(([code]) => code)
+  const lines = createInterface({ input: child.stdout })
+  const ready = new Promise((resolveReady, reject) => {
+    lines.on('line', line => {
+      const prefix = 'COMMON_REVIEW_READY '
+      if (line.startsWith(prefix)) {
+        try { resolveReady(JSON.parse(line.slice(prefix.length))) } catch (error) { reject(error) }
+      } else if (line.trim()) {
+        console.log(line)
+      }
+    })
+    closed.then(code => reject(new Error('Review Backend exited before readiness (code ' + code + ').')), reject)
+  })
+  child.stdin.on('error', () => {}) // The exit/readiness path above reports failed starts.
+  child.stdin.write(JSON.stringify(config) + '\n')
+  return { child, closed, ready }
+}
+
+async function waitFor(result, milliseconds, message) {
+  const timer = new AbortController()
+  try {
+    return await Promise.race([result, delay(milliseconds, null, { signal: timer.signal }).then(() => { throw new Error(message) })])
+  } finally {
+    timer.abort()
+  }
+}
+
+function print(state) {
+  console.log('PC      ' + state.origins[0])
+  if (state.origins.length > 2) console.log('iPhone  ' + state.origins[2])
+  console.log('Account ' + state.email + ' (검토 계정으로 로그인)')
+  console.log('Flyway  V' + state.schema + ' / sample date ' + state.date)
+}
+
+async function manage(action) {
+  const data = await readOptional(activePath)
+  if (!data) {
+    if (await readOptional(lockPath)) throw new Error('Review launcher is starting or stopping. Check its terminal.')
+    console.log('Common review is stopped.')
+    return
+  }
+  const state = JSON.parse(data)
+  if (!Number.isInteger(state.port) || state.port < 1024 || state.port > 65535 || !/^[a-f0-9]{64}$/.test(state.key)) {
+    throw new Error('Invalid local launcher state.')
+  }
+  const response = await fetch(`http://${localhost}:${state.port}/__review/launcher/${action}`, {
+    method: 'POST', headers: { 'X-Review-Key': state.key }, signal: AbortSignal.timeout(5_000),
+  }).catch(() => { throw new Error('The recorded review gateway is unreachable. Check the launcher terminal.') })
+  if (response.status !== 204) throw new Error('Review gateway identity did not match.')
+  if (action === 'status') return print(state)
+  for (let i = 0; i < 90; i++) {
+    if (!await readOptional(lockPath)) { console.log('Common review stopped. The database volume is retained.'); return }
+    await delay(500)
+  }
+  throw new Error('Review shutdown is still pending. Check the launcher terminal.')
+}
+
+async function serve(action, options) {
+  const { port, date: requestedDate, lan: lanIp } = options
+  const { java, lan, docker, openReviewDatabase } = await preflight(port, lanIp)
+  const [vite, { default: react }, { reviewFixtureEntry }, { appShell }] = await Promise.all([
+    import('vite'), import('@vitejs/plugin-react'), import('../tests/fixtures/review-server.mjs'), import('./pwa-build.ts'),
+  ]).catch(error => {
+    if (error.code === 'ERR_MODULE_NOT_FOUND') throw new Error('Frontend dependencies are missing. Run npm ci.')
+    throw error
+  })
+  if (action === 'check') { console.log('Review prerequisites ready: Node.js, npm dependencies, JDK 25, sibling Backend, local Docker, frontend port.'); return }
+  await mkdir(privateState, { recursive: true, mode: 0o700 })
+  await mkdir(output, { recursive: true })
+  const lock = await open(lockPath, 'wx', 0o600).catch(error => {
+    if (error.code === 'EEXIST') throw new Error('A review launcher already holds the lock. Run status or stop.')
+    throw error
+  })
+  let database, processState, gateway, registered = false
+  let resolveStop
+  const stop = new Promise(done => { resolveStop = done })
+  const onSignal = () => resolveStop()
+  process.on('SIGINT', onSignal)
+  process.on('SIGTERM', onSignal)
+  try {
+    await lock.writeFile(String(process.pid))
+    const current = await readOptional(currentPath)
+    if (current && !validId.test(current)) throw new Error('Invalid local review dataset pointer.')
+    const fresh = !current || action === 'reset'
+    const dataset = fresh ? randomUUID() : current
+    const directory = join(privateState, dataset)
+    await mkdir(directory, { mode: 0o700, recursive: true })
+    const datePath = join(directory, 'date')
+    const savedDate = await readOptional(datePath)
+    const date = requestedDate ?? savedDate ?? reviewDate()
+    if (savedDate && savedDate !== date) throw new Error('Use reset to change the sample date. The existing review DB is retained.')
+    if (!savedDate) await writeState(datePath, date)
+    const initializedPath = join(directory, 'initialized')
+    const initialScopePath = join(directory, 'initial-scenarios')
+    const initialScope = await readOptional(initialScopePath)
+    if (!initialScope) await writeState(initialScopePath, options.scenarios ?? 'all')
+    const initialized = await readOptional(initializedPath)
+    if (!current) await writeState(currentPath, dataset)
+    const classpath = await gradleClasspath()
+    database = await openReviewDatabase(docker, directory)
+    const key = randomBytes(32).toString('hex')
+    const runId = randomUUID()
+    processState = await startBackend(java, {
+      runId, date, scenarios: options.scenarios ?? (initialized ? 'none' : initialScope ?? 'all'), databasePort: database.port,
+      password: database.password, cluster: database.cluster, key,
+    }, directory, classpath)
+    const evidence = await waitFor(Promise.race([
+      processState.ready,
+      stop.then(() => { throw new Error('Review startup stopped.') }),
+    ]), 180_000, 'Review Backend did not become ready.')
+    if (evidence.runId !== runId || evidence.backendPid !== processState.child.pid) throw new Error('Review Backend identity mismatch.')
+    await verifyV22Ownership(evidence)
+    evidence.reviewControlKey = key
+    const origins = [`http://${localhost}:${port}`, `http://localhost:${port}`]
+    if (lan) origins.push(`http://${lan.address}:${port}`)
+    const outDir = join(output, 'frontend')
+    await vite.build({
+      configFile: false, mode: 'ui-review', envDir: false, logLevel: 'warn',
+      define: { 'import.meta.env.VITE_HTTP_WORKOUT_REVIEW_ORIGIN': JSON.stringify(origins[2] ?? '') },
+      build: { outDir, emptyOutDir: true },
+      plugins: [react(), appShell(), reviewFixtureEntry(accountEntry)],
+    })
+    const accessReview = reviewAccess(evidence, origins, lan)
+    gateway = await vite.preview({
+      configFile: false, mode: 'ui-review', envDir: false, logLevel: 'warn', build: { outDir },
+      preview: { host: lan ? '0.0.0.0' : localhost, port, strictPort: true, proxy: {}, cors: false },
+      plugins: [{
+        name: 'overload-common-review',
+        configurePreviewServer(server) {
+          server.middlewares.use((req, res, next) => {
+            if (req.url === '/__review/launcher/stop' || req.url === '/__review/launcher/status') {
+              const remote = req.socket.remoteAddress?.replace(/^::ffff:/, '')
+              if (remote !== localhost || req.headers.host !== `${localhost}:${port}` || req.headers.origin ||
+                  req.method !== 'POST' || req.headers['x-review-key'] !== key) { res.writeHead(403).end(); return }
+              if (req.url.endsWith('/stop')) res.once('finish', resolveStop)
+              res.writeHead(204, { 'Cache-Control': 'no-store' }).end()
+              return
+            }
+            void accessReview(req, res, next).catch(() => {
+              if (!res.headersSent && !res.destroyed) res.writeHead(502).end('Review Backend unavailable')
+            })
+          })
+        },
+      }],
+    })
+    const state = { port, key, origins, email: evidence.reviewEmail, schema: evidence.schema, date }
+    const health = await fetch(origins[0] + '/api/v1/health', { signal: AbortSignal.timeout(5_000) })
+    if (!health.ok || (await health.json()).status !== 'UP') throw new Error('Integrated review health failed.')
+    if (!initialized) await writeState(initializedPath, 'ready')
+    if (action === 'reset') await writeState(currentPath, dataset)
+    await writeState(activePath, JSON.stringify(state))
+    registered = true
+    print(state)
+    if (action === 'reset' && current) console.log('Prior review volume retained and stopped.')
+    await Promise.race([stop, processState.closed.then(code => { throw new Error('Review Backend exited (code ' + code + ').') })])
+  } finally {
+    process.off('SIGINT', onSignal)
+    process.off('SIGTERM', onSignal)
+    try {
+      if (gateway) await gateway.close()
+      if (processState) {
+        processState.child.stdin.end()
+        await waitFor(processState.closed, 20_000, 'Review Backend shutdown timed out.').catch(async error => {
+          processState.child.kill()
+          await processState.closed
+          throw error
+        })
+      }
+    } finally {
+      try { database?.stop() } finally {
+        if (registered) await rm(activePath, { force: true })
+        await lock.close()
+        await rm(lockPath)
+      }
+    }
+  }
+}
+
+async function main() {
+  const [action, ...args] = process.argv.slice(2)
+  if (!['check', 'start', 'reset', 'status', 'stop'].includes(action)) {
+    throw new Error('Usage: npm run review:common -- <check|start|reset|status|stop> [--port 4173] [--lan PRIVATE_IP] [--scenarios all] [--date YYYY-MM-DD]')
+  }
+  if (action === 'status' || action === 'stop') {
+    if (args.length) throw new Error('status and stop take no options.')
+    return manage(action)
+  }
+  const { values } = parseArgs({ args, options: {
+    port: { type: 'string', default: '4173' }, lan: { type: 'string' },
+    scenarios: { type: 'string' }, date: { type: 'string' },
+  } })
+  const port = Number(values.port)
+  if (!/^\d+$/.test(values.port) || !Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Use a port from 1024 to 65535.')
+  if (values.date && (!/^\d{4}-\d{2}-\d{2}$/.test(values.date) || !Number.isFinite(Date.parse(values.date)) ||
+      new Date(values.date).toISOString().slice(0, 10) !== values.date)) throw new Error('Use a valid date in YYYY-MM-DD format.')
+  if (values.date && values.date > reviewDate()) throw new Error('The review date cannot be in the future (Asia/Seoul).')
+  if (values.scenarios !== undefined) {
+    const selected = values.scenarios.split(',')
+    if (new Set(selected).size !== selected.length || selected.some(name => !scopes.includes(name)) ||
+        selected.length > 1 && selected.some(name => name === 'all' || name === 'none')) {
+      throw new Error('Use all, none, or a comma-separated list of routines,assessment,cardio.')
+    }
+  }
+  process.chdir(frontend)
+  await serve(action, { ...values, port })
+}
+
+main().catch(error => { console.error(error.message); process.exitCode = 1 })
