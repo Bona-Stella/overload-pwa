@@ -32,8 +32,8 @@ const selectionFor = (key: string): TrendSelection => {
 }
 const inaccessible = (error: unknown) => readAccessDenied(error) || boundaryError(error)
 
-export function ActivityTrendPanel({ data, reads, identity, overviewLoading, metric, onMetric }: {
-  data: Statistics | null; reads?: ActivityReads; identity?: string; overviewLoading: boolean; metric: TrendMetric; onMetric: (metric: TrendMetric) => void
+export function ActivityTrendPanel({ data, actualMuscles = [], reads, identity, overviewLoading, metric, onMetric }: {
+  data: Statistics | null; actualMuscles?: import('./api.ts').ActualMuscle[]; reads?: ActivityReads; identity?: string; overviewLoading: boolean; metric: TrendMetric; onMetric: (metric: TrendMetric) => void
 }) {
   const historyKey = identity ?? (data?.userId + ':' + data?.dataGeneration)
   const [search, setSearch] = useScreenHistory('trend:' + historyKey,
@@ -125,7 +125,7 @@ export function ActivityTrendPanel({ data, reads, identity, overviewLoading, met
     }
   }
 
-  const muscles = [...new Map(data?.muscles.filter(row => row.weights.completedSets !== '0').map(row => [row.id, row])).values()]
+  const muscles = actualMuscles.filter(row => row.participatingSets !== '0')
   const muscleTags = regionCodes.filter(code => muscles.some(row => row.groupCode === code)).map(code => ({ id: code, name: muscleGroups[code] }))
   const matches = (name: string) => name.toLocaleLowerCase().includes(term.toLocaleLowerCase())
   const options = [
@@ -137,7 +137,7 @@ export function ActivityTrendPanel({ data, reads, identity, overviewLoading, met
       id: 'group:' + row.id, name: row.name, description: '부위 분류', icon: <ExerciseIcon kind={catalogGroups[row.id].icon} />,
     })) : []),
     ...(search.scope === 'all' || search.scope === 'muscle' ? muscles.filter(row => (tag === 'ALL' || tag === row.groupCode) && matches(row.name)).map(row => ({
-      id: 'muscle:' + row.id, name: row.name, description: muscleGroups[row.groupCode] + ' · 세부 근육',
+      id: 'muscle:' + row.muscleId, name: row.name, description: muscleGroups[row.groupCode] + ' · 세부 근육',
       icon: <ExerciseIcon kind={catalogGroups[row.groupCode as RegionCode].icon} />,
     })) : []),
   ]

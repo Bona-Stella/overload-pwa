@@ -1,53 +1,29 @@
+import { WorkoutApiError } from '../workout-online/api.ts'
 import type { WorkoutApi } from '../workout-online/api.ts'
-import type { Routine, RoutineList, Scope, ClosedSummary } from '../workout-online/types.ts'
-import type { StatisticsApi, Overview } from '../statistics/api.ts'
-import type { Assignment, LiveSchedule } from '../statistics/weekly-schedule.ts'
-import { addDays, dateInZone, dayOfWeek, weekDates } from './model.ts'
+import type { Routine, RoutineSummary, Scope, ClosedSummary } from '../workout-online/types.ts'
+import type { Overview } from '../statistics/api.ts'
+import type { Assignment } from '../statistics/weekly-schedule.ts'
 
-type HomeRecent = { recentRows: ClosedSummary[] }
-export type HomePlan = { summaries: RoutineList['routines']; schedule: { version: string; assignments: Assignment[] }; routines: Map<string, Routine>; unavailable: string[] }
 export type HomeWeek = { overview: Overview }
-export type HomeData = HomePlan & Pick<HomeWeek, 'overview'> & HomeRecent
-/** Successful detail reads only, scoped by the owning HomePanel and routine version. */
-export function loadHome(scope: Scope, api: WorkoutApi, summaries: RoutineList['routines'], schedule: LiveSchedule,
-  statistics: StatisticsApi, cache: Map<string, Routine>, now: Date, timeZone: string, signal: AbortSignal) {
-  const active = schedule.presets.find(p => p.id === schedule.activeId)!
-  const today = dateInZone(now, schedule.timeZone ?? timeZone)
-  const days = weekDates(today)
-  const assignment = active.assignments.find(a => a.dayOfWeek === dayOfWeek(today))
-  const assigned = summaries.find(summary => summary.id === assignment?.routineId)
-  const remaining = summaries.filter(summary => summary !== assigned)
-  const planSchedule = { version: schedule.appliedVersion ?? '0', assignments: active.assignments }
-  const routines = new Map<string, Routine>(), unavailable: string[] = []
-  // Bound parallel routine reads for accounts with many saved routines.
-  let index = 0
-  const overviewRead = statistics.overview(scope, { fromDate: days[0], toDateExclusive: addDays(days[6], 1) }, signal).then(overview => ({ overview }))
-  async function readRoutine(summary: RoutineList['routines'][number]) {
-    const key = summary.id + ':' + summary.version
-    try {
-      const value = cache.get(key) ?? await api.routine(scope, summary.id, signal)
-      if (!signal.aborted) {
-        if (BigInt(value.version) < BigInt(summary.version)) { unavailable.push(summary.id); return }
-        if (value.version === summary.version) cache.set(key, value)
-        routines.set(summary.id, value)
-        return value
-      }
-    } catch (error) {
-      if (boundaryError(error) || readAccessDenied(error) || signal.aborted) throw error
-      unavailable.push(summary.id)
-    }
-  }
-  async function readRemaining() {
-    while (index < remaining.length && !signal.aborted) await readRoutine(remaining[index++])
-  }
-  const assignedRead = assigned ? readRoutine(assigned) : Promise.resolve(undefined)
-  // Give the assigned routine the first of the four read slots.
-  const plan = Promise.all([assignedRead.then(readRemaining), ...Array.from({ length: Math.min(3, remaining.length) }, readRemaining)])
-    .then((): HomePlan => ({ summaries, schedule: planSchedule, routines, unavailable }))
-  const todayPlan = assignedRead.then((detail): HomePlan => ({ summaries, schedule: planSchedule,
-    routines: detail ? new Map([[detail.id, detail]]) : new Map(), unavailable: !detail && assigned ? [assigned.id] : [] }))
-  return { todayPlan, plan, week: overviewRead }
+export type HomeData = HomeWeek & {
+  summaries: RoutineSummary[]
+  schedule: { version: string; assignments: Assignment[] }
+  routines: Map<string, Routine>
+  recentRows: ClosedSummary[]
 }
+
+export function routineDetailKey(scope: Scope, id: string, version: string) {
+  return [scope.userId, scope.dataGeneration, id, version].join(':')
+}
+
+export async function readSelectedRoutine(scope: Scope, api: Pick<WorkoutApi, 'routine'>, id: string, version: string,
+  signal: AbortSignal) {
+  const detail = await api.routine(scope, id, signal)
+  signal.throwIfAborted()
+  if (detail.version !== version) throw new WorkoutApiError('ROUTINE_VERSION_CONFLICT', 409)
+  return detail
+}
+
 export function boundaryError(error: unknown) {
   return error instanceof Error && 'code' in error && ['OWNER_MISMATCH', 'DATA_GENERATION_MISMATCH', 'AUTHENTICATION_REQUIRED', 'SESSION_CHANGED'].includes(String(error.code))
 }

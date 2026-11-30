@@ -1,3 +1,4 @@
+import { emptyOverviewGroups } from './overview-groups.ts'
 import { WorkoutApi, WorkoutApiError } from '../../../src/features/workout-online/api.ts'
 import { reviewRead } from './review-read.ts'
 import type { WorkoutTransport } from '../../../src/features/workout-online/api.ts'
@@ -10,7 +11,7 @@ import { activeWeights, dayOfWeek } from '../../../src/features/home/model.ts'
 import { newId } from '../../../src/id.ts'
 import { changedSchedule, mockScheduleWrite, unassignRoutine } from './preset-mock.ts'
 import { mockSaveRoutine } from './routine-mock.ts'
-import { exercises, manufacturers, reviewHome, reviewSample, reviewToday, scope } from './routine-samples.ts'
+import { exercises, manufacturers, reviewHome, reviewSample, reviewToday, routineSummary, scope } from './routine-samples.ts'
 import { previewClosedPage } from './closed-records.ts'
 import { reviewRest } from './workout-model.ts'
 
@@ -49,7 +50,7 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
       return result(mode)
     }, { slow: mode === 'delayed' })
   }
-  const listed = (mode = modes.routines) => (mode === 'empty' ? [] : routines).map(routine => ({ ...routine, createdAt: routine.createdAt }))
+  const listed = (mode = modes.routines) => (mode === 'empty' ? [] : routines).map(routineSummary)
   const update = (body: CreateRoutine | UpdateRoutine, id?: string) => {
     const fault = writes.routines
     writes.routines = 'normal'
@@ -143,8 +144,8 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
   const statistics = Object.assign(new StatisticsApi(disconnected), { overview: async (_scope: unknown, period: Period): Promise<Overview> => ({
     statistics: { ...scope, ...period, planCoverage: 'FULL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
       summary: { plannedSets: '0', completedSets: '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
-      cardioActiveMs: '0', unmappedCompletedSets: '0', days: [], exercises: [], groups: [], muscles: [], officialWorkoutMs:null,sessionsWithoutCompleteTiming:'1',groupActuals: [], cardio: [], recentSessions: [] },
-    effectiveWorkoutDays: null, unknownPlanDays: 0, unverifiableDays: 0, plannedDays: reviewHome({ ...sample, schedule, routines }).overview!.plannedDays, cardioByKind: [],
+      cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs:null,sessionsWithoutCompleteTiming:'1',cardio: [] },
+    effectiveWorkoutDays: null, unknownPlanDays: 0, unverifiableDays: 0, plannedDays: reviewHome({ ...sample, schedule, routines }).overview!.plannedDays, cardioByKind: [], plannedCardioMs: '0', ...emptyOverviewGroups(),
   }) })
   const placed = activeWeights(first)[0], lastApprovalAt = recent.endedAt!, leaf = { standardExerciseId: placed.standardExerciseId,
     name: placed.exerciseName, lastPerformedAt: lastApprovalAt, lastApprovalAt }

@@ -6,15 +6,11 @@ import { GrowthApi } from './growth.ts'
 
 export type WeightStats = { plannedSets: string; completedSets: string; reps: string; volumeLoadKg: string | null; setsWithoutVolume: string }
 export type Statistics = Scope & { fromDate: string; toDateExclusive: string; planCoverage: 'FULL_SCHEDULE_HISTORY' | 'PARTIAL_SCHEDULE_HISTORY'; plannedWorkoutDays: number | null; routineAchievementPercent: string | null;
-  summary: WeightStats; cardioActiveMs: string; unmappedCompletedSets: string;
+  summary: WeightStats; cardioActiveMs: string; cardioWorkoutDays: string;
   officialWorkoutMs: string | null; sessionsWithoutCompleteTiming: string;
   days: { date: string; weights: WeightStats; cardioActiveMs: string }[];
   exercises: { standardExerciseId: string; name: string; weights: WeightStats }[];
-  muscles: { id: string; name: string; groupCode: string; role: 'PRIMARY' | 'SECONDARY'; weights: WeightStats; contributionSets: string }[];
-  groupActuals: { groupCode: string; completedSets: string }[];
-  groups: { groupCode: string; role: 'PRIMARY' | 'SECONDARY'; weights: WeightStats }[];
-  cardio: { kind: string; name: string; activeMs: string; distanceKm: string | null; recordsWithoutDistance: string }[];
-  recentSessions: { id: string; routineName: string; workoutDate: string; startedAt: string; status: 'FINISHED' | 'AUTO_CLOSED' }[] }
+  cardio: { kind: string; name: string; activeMs: string; distanceKm: string | null; recordsWithoutDistance: string }[] }
 export type Period = { fromDate: string; toDateExclusive: string }
 export type PerformedExercise = Equipment & {
   key: string; kind: 'WEIGHT' | 'CARDIO'; standardExerciseId: string | null; name: string; aliases: string[];
@@ -33,11 +29,21 @@ export type TrendSelection = { dimension: 'ALL'; target?: never }
 type TrendTotal = { completedSets: string; volumeKg: string | null }
 export type ActivityTrend = Scope & { range: Period; dimension: TrendSelection['dimension']; target: string | null; days: (TrendTotal & { date: string })[]; totals: TrendTotal }
 export type PlannedDay = { date: string; status: 'UNKNOWN' | 'BEFORE_REGISTRATION' | 'REST' | 'PLANNED' | 'UNVERIFIABLE' | 'PENDING'; scheduleVersion: string | null;
-  plan: import('../workout-online/types.ts').Routine | null; plannedExercises: number | null; completedExercises: number | null; effectiveDay: string | null; selectedSessionId: string | null; reviewStatus: string | null; reviewRevision: string | null;
-  displayStatus: import('../workout-online/types.ts').AchievementStatus | 'REST' | 'PENDING' | 'MISSED' | 'SCHEDULED'
-  officialFraction: { numerator: string; denominator: string } | null }
+  plan: import('../workout-online/types.ts').Routine | null; reviewStatus: string | null; reviewRevision: string | null;
+  achievement: { plannedExercises: number | null; completedExercises: number | null; selectedSessionId: string | null;
+    displayStatus: import('../workout-online/types.ts').AchievementStatus | 'REST' | 'PENDING' | 'MISSED' | 'SCHEDULED';
+    officialFraction: { numerator: string; denominator: string } | null } }
 export type CardioTotal = { kind: string; activeMs: string; distanceKm: string | null; manualDistanceKm: string | null; calculatedDistanceKm: string | null; unknownSourceDistanceKm: string | null; manualRecords: string; calculatedRecords: string; unknownSourceRecords: string; recordsWithoutDistance: string }
-export type Overview = { statistics: Statistics; effectiveWorkoutDays: string | null; unknownPlanDays: number; unverifiableDays: number; plannedDays: PlannedDay[]; cardioByKind: CardioTotal[] }
+type UnknownByDimension = { frontBack: string; ppl: string; region: string; muscles: string }
+type Dimensions<Bucket, Muscle> = { frontBack: Bucket[]; ppl: Bucket[]; region: Bucket[]; muscles: Muscle[] }
+type PlannedBucket = { code: string; plannedSets: string }
+type ActualBucket = { code: string; completedSets: string; volumeKg: string | null }
+type MuscleSets = { muscleId: string; participatingSets: string; contributionSets: string }
+export type ActualMuscle = MuscleSets & { groupCode: RegionCode; name: string; volumeKg: string | null }
+export type Overview = { statistics: Statistics; effectiveWorkoutDays: string | null; unknownPlanDays: number; unverifiableDays: number;
+  plannedDays: PlannedDay[]; cardioByKind: CardioTotal[]; plannedCardioMs: string | null;
+  plannedGroups: { byDimension: Dimensions<PlannedBucket, MuscleSets>; unknownByDimension: UnknownByDimension };
+  actualGroups: { byDimension: Dimensions<ActualBucket, ActualMuscle>; unknownByDimension: UnknownByDimension } }
 const nonnegative = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 2147483647
 const fraction = (x: unknown, maximum: number): x is string => typeof x === 'string' && /^(0|[1-9][0-9]*)(\.[0-9]{0,11}[1-9])?$/.test(x) && Number(x) <= maximum
 export const date = (x: unknown): x is string => typeof x === 'string' && /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(x)
@@ -53,24 +59,39 @@ const candidate = (x: unknown): x is PerformedExercise => v.object(x) && typeof 
 const trendTotal = (x: unknown): x is TrendTotal => v.object(x) && v.counter(x.completedSets) && v.nullable(x.volumeKg, decimal)
 const trendDay = (x: unknown): x is ActivityTrend['days'][number] => v.object(x) && date(x.date) && trendTotal(x)
 const sameRange = (range: unknown, period?: Period) => v.object(range) && range.fromDate === (period?.fromDate ?? null) && range.toDateExclusive === (period?.toDateExclusive ?? null)
-const role = (x: unknown) => x === 'PRIMARY' || x === 'SECONDARY'
-const contributionSets = (value: unknown, completed: string, role: 'PRIMARY' | 'SECONDARY') => {
-  if (typeof value !== 'string' || !/^(0|[1-9][0-9]*)\.[05]$/.test(value)) return false
-  const [whole, half] = value.split('.')
-  return BigInt(whole) * 2n + (half === '5' ? 1n : 0n) === BigInt(completed) * (role === 'PRIMARY' ? 2n : 1n)
+function muscleSets(row: unknown): row is MuscleSets {
+  if (!v.object(row) || !v.uuid(row.muscleId) || !v.counter(row.participatingSets) || !v.setContribution(row.contributionSets)) return false
+  const [full, half] = String(row.contributionSets).split('.')
+  const units = BigInt(full) * 2n + (half ? 1n : 0n)
+  const participating = BigInt(row.participatingSets)
+  return units >= participating && units <= participating * 2n
+}
+function classifiedGroups(value: unknown, actual: boolean) {
+  if (!v.object(value) || !v.object(value.byDimension) || !v.object(value.unknownByDimension)) return false
+  const { byDimension, unknownByDimension } = value
+  const buckets = (rows: unknown, codes: readonly string[]) => v.array(rows, (row => v.object(row)
+    && (actual ? v.counter(row.completedSets) && v.nullable(row.volumeKg, decimal) : v.counter(row.plannedSets))))
+    && rows.length === codes.length && rows.every((row, i) => v.object(row) && row.code === codes[i])
+  return ['frontBack', 'ppl', 'region', 'muscles'].every(key => v.counter(unknownByDimension[key]))
+    && buckets(byDimension.frontBack, v.frontBackCodes) && buckets(byDimension.ppl, v.pplCodes) && buckets(byDimension.region, v.regionCodes)
+    && Array.isArray(byDimension.muscles) && byDimension.muscles.every(row => v.object(row) && (!actual || (group(row.groupCode) && v.name(row.name) && v.nullable(row.volumeKg, decimal)))
+      && muscleSets(row))
+    && new Set(byDimension.muscles.map(row => row.muscleId)).size === byDimension.muscles.length
+}
+function dayAchievement(value: unknown) {
+  return v.object(value) && v.nullable(value.plannedExercises, nonnegative) && v.nullable(value.completedExercises, nonnegative)
+    && v.nullable(value.selectedSessionId, v.uuid) && (v.achievementStatus(value.displayStatus) || ['REST','PENDING','MISSED','SCHEDULED'].includes(String(value.displayStatus)))
+    && v.nullable(value.officialFraction, f => v.object(f) && v.counter(f.numerator) && v.counter(f.denominator)
+      && f.denominator !== '0' && BigInt(f.numerator) <= BigInt(f.denominator))
 }
 function facts(x: unknown): x is Statistics {
   return v.object(x) && v.uuid(x.userId) && v.counter(x.dataGeneration) && date(x.fromDate) && date(x.toDateExclusive)
-    && weightStats(x.summary) && v.counter(x.cardioActiveMs) && v.counter(x.unmappedCompletedSets)
+    && weightStats(x.summary) && v.counter(x.cardioActiveMs) && v.counter(x.cardioWorkoutDays)
     && v.nullable(x.officialWorkoutMs, v.counter) && v.counter(x.sessionsWithoutCompleteTiming)
     && v.array(x.days, d => v.object(d) && date(d.date) && weightStats(d.weights) && v.counter(d.cardioActiveMs))
     && v.array(x.exercises, e => v.object(e) && v.uuid(e.standardExerciseId) && v.name(e.name) && weightStats(e.weights))
-    && v.array(x.muscles, m => v.object(m) && v.uuid(m.id) && v.name(m.name) && group(m.groupCode) && role(m.role) && weightStats(m.weights)
-      && contributionSets(m.contributionSets, m.weights.completedSets, m.role))
-    && v.array(x.groupActuals, g => v.object(g) && group(g.groupCode) && v.counter(g.completedSets))
-    && v.array(x.groups, g => v.object(g) && group(g.groupCode) && role(g.role) && weightStats(g.weights))
     && v.array(x.cardio, c => v.object(c) && v.name(c.kind) && v.name(c.name) && v.counter(c.activeMs) && v.nullable(c.distanceKm, decimal) && v.counter(c.recordsWithoutDistance))
-    && v.array(x.recentSessions, s => v.object(s) && v.uuid(s.id) && v.name(s.routineName) && date(s.workoutDate) && v.instant(s.startedAt) && ['FINISHED', 'AUTO_CLOSED'].includes(String(s.status)))
+
 }
 export function overview(x: unknown): x is Overview {
   return v.object(x) && facts(x.statistics) && ['FULL_SCHEDULE_HISTORY', 'PARTIAL_SCHEDULE_HISTORY'].includes(x.statistics.planCoverage)
@@ -80,11 +101,12 @@ export function overview(x: unknown): x is Overview {
     && nonnegative(x.unverifiableDays) && x.unverifiableDays <= 366
     && (x.unknownPlanDays === 0 ? x.statistics.planCoverage === 'FULL_SCHEDULE_HISTORY' : x.statistics.planCoverage === 'PARTIAL_SCHEDULE_HISTORY' && x.statistics.plannedWorkoutDays === null && x.statistics.routineAchievementPercent === null && x.effectiveWorkoutDays === null)
     && (x.unverifiableDays === 0 || x.statistics.routineAchievementPercent === null && x.effectiveWorkoutDays === null)
+    && v.nullable(x.plannedCardioMs, v.counter)
+    && classifiedGroups(x.plannedGroups, false) && classifiedGroups(x.actualGroups, true)
     && v.array(x.cardioByKind, c => v.object(c) && v.name(c.kind) && v.counter(c.activeMs) && v.nullable(c.distanceKm, decimal) && v.nullable(c.manualDistanceKm, decimal) && v.nullable(c.calculatedDistanceKm, decimal) && v.nullable(c.unknownSourceDistanceKm, decimal) && v.counter(c.manualRecords) && v.counter(c.calculatedRecords) && v.counter(c.unknownSourceRecords) && v.counter(c.recordsWithoutDistance))
     && v.array(x.plannedDays, d => v.object(d) && date(d.date) && ['UNKNOWN', 'BEFORE_REGISTRATION', 'REST', 'PLANNED', 'UNVERIFIABLE', 'PENDING'].includes(String(d.status)) && v.nullable(d.scheduleVersion, v.counter)
-      && v.nullable(d.plan, v.routine) && v.nullable(d.plannedExercises, nonnegative) && v.nullable(d.completedExercises, nonnegative) && v.nullable(d.effectiveDay, n => fraction(n, 1)) && v.nullable(d.selectedSessionId, v.uuid) && v.nullable(d.reviewStatus, s => typeof s === 'string' && ['PENDING','PENDING_ACTIVE','UNKNOWN','MISSED','PERFORMED','EMPTY'].includes(s)) && v.nullable(d.reviewRevision, v.counter)
-      && (v.achievementStatus(d.displayStatus) || ['REST','PENDING','MISSED','SCHEDULED'].includes(String(d.displayStatus)))
-      && v.nullable(d.officialFraction, f => v.object(f) && v.counter(f.numerator) && v.counter(f.denominator) && f.denominator !== '0'))
+      && v.nullable(d.plan, v.routine) && dayAchievement(d.achievement)
+      && v.nullable(d.reviewStatus, s => typeof s === 'string' && ['PENDING','PENDING_ACTIVE','UNKNOWN','MISSED','PERFORMED','EMPTY'].includes(s)) && v.nullable(d.reviewRevision, v.counter))
 }
 export class StatisticsApi {
   private readonly transport: WorkoutTransport
@@ -128,7 +150,8 @@ export class StatisticsApi {
     const data = result.data.statistics
     if (data.userId !== scope.userId) throw new WorkoutApiError('OWNER_MISMATCH')
     if (data.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)
-    if (data.fromDate !== period.fromDate || data.toDateExclusive !== period.toDateExclusive) throw new WorkoutApiError('RESPONSE_INVALID')
+    if (data.fromDate !== period.fromDate || data.toDateExclusive !== period.toDateExclusive
+      || result.data.plannedDays.some(day => day.plan && (day.plan.userId !== scope.userId || day.plan.dataGeneration !== scope.dataGeneration))) throw new WorkoutApiError('RESPONSE_INVALID')
     return result.data
   }
 }

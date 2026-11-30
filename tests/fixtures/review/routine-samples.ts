@@ -3,7 +3,7 @@ import { activeCardio, activeWeights, dayOfWeek, weekDates } from '../../../src/
 import { previewClosedSummary } from './closed-records.ts'
 import type { PlannedDay } from '../../../src/features/statistics/api.ts'
 import type { PresetSchedule } from '../../../src/features/workout-online/preset-schedule.ts'
-import type { CardioActivity, Manufacturer, Routine, Scope, Session, StandardExercise } from '../../../src/features/workout-online/types.ts'
+import type { CardioActivity, Manufacturer, Routine, RoutineSummary, Scope, Session, StandardExercise } from '../../../src/features/workout-online/types.ts'
 
 export const reviewToday = localToday()
 export const scope: Scope = { userId: '10000000-0000-4000-8000-000000000001', dataGeneration: '0' }
@@ -111,6 +111,15 @@ const sampleSessions = [
   session(plans[1], '2026-11-06', 3, 'partial'),
   session(plans[3], '2026-11-05', 4, 'unknown'),
 ]
+export function routineSummary(routine: Routine): RoutineSummary {
+  const { id, name, version, tag, createdAt } = routine
+  const weights = activeWeights(routine), cardio = activeCardio(routine)
+  return { id, name, version, tag, createdAt, firstCardioExerciseName: cardio[0]?.plan.name ?? null,
+    scheduleSummary: { weightExerciseCount: weights.length, cardioExerciseCount: cardio.length,
+      plannedWeightSets: String(weights.reduce((sum, item) => sum + item.setCount, 0)),
+      representativeExerciseNames: [...weights.map(item => item.exerciseName), ...cardio.map(item => item.plan.name)].slice(0, 2) } }
+}
+
 export type ReviewData = ReturnType<typeof reviewSample>
 export function reviewHome({ schedule, routines, sessions, applied, pastPreset }: ReviewData) {
   const active = schedule.presets.find(preset => preset.id === schedule.activeId)!
@@ -125,15 +134,14 @@ export function reviewHome({ schedule, routines, sessions, applied, pastPreset }
       recent.some(s => s.id === confirmedMondaySession.id)
     return { date, plan, status: !preset ? 'BEFORE_REGISTRATION' : plan ? 'PLANNED' : assignment ? 'UNVERIFIABLE' : 'REST',
       scheduleVersion: historical ? pastPreset?.version ?? null : applied ? schedule.version : null,
-      plannedExercises: null, completedExercises: null,
-      effectiveDay: confirmed ? '1' : null, reviewStatus: confirmed ? 'PERFORMED' : null,
-      selectedSessionId: confirmed ? confirmedMondaySession.id : null, reviewRevision: confirmed ? '1' : null,
-      displayStatus: confirmed ? 'FULL' : plan ? 'SCHEDULED' : assignment ? 'UNVERIFIABLE' : 'REST',
-      officialFraction: confirmed ? { numerator: '1', denominator: '1' } : null }
+      reviewStatus: confirmed ? 'PERFORMED' : null, reviewRevision: confirmed ? '1' : null,
+      achievement: { plannedExercises: null, completedExercises: null, selectedSessionId: confirmed ? confirmedMondaySession.id : null,
+        displayStatus: confirmed ? 'FULL' : plan ? 'SCHEDULED' : assignment ? 'UNVERIFIABLE' : 'REST',
+        officialFraction: confirmed ? { numerator: '1', denominator: '1' } : null } }
   })
   return {
     schedule: { assignments: active.assignments, version: applied ? '1' : '0' },
-    summaries: routines, routines: new Map(routines.map(r => [r.id, r])), overview: { plannedDays },
+    summaries: routines.map(routineSummary), routines: new Map(routines.map(r => [r.id, r])), overview: { plannedDays },
     recent: new Map(recent.map(s => [s.id, s])),
     recentRows: recent.map(s => previewClosedSummary(s)),
   }

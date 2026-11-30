@@ -1,3 +1,4 @@
+import { emptyOverviewGroups } from './overview-groups.ts'
 import type { ReviewRecord } from './workout-model.ts'
 import type { AchievementCounts, FrontBackSplit, PplSplit, RegionCode, Routine, Session, StandardExercise } from '../../../src/features/workout-online/types.ts'
 import type { PresetSchedule } from '../../../src/features/workout-online/preset-schedule.ts'
@@ -85,7 +86,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
     cardioResults:cardioActivities.map(e=>({id:uid(6000+i),sessionActivityId:e.sessionActivityId,status:'COMPLETED' as const,startedAt:start,occurredAt:end,result:{activeMs:1800000,timerMs:1800000,corrected:false,distanceKm:e.plan.targetDistanceKm,averageBpm:132,measurement:{actualSpeedKmh:cardioOnly?null:'8',distanceSource:cardioOnly?'MANUAL' as const:'CALCULATED' as const}}})),approvalRequests:[],deletedPerformedSetIds:[],deletedCardioResultIds:[]}
    return withPreviewAchievement({...base,id:uid(7000+i),timing:{...base.timing,cardioActiveMs:cardioOnly?'1800000':'0'},workoutDate:date,startedAt:start,endedAt:end,closedAt:end,initialPlan:{schemaVersion:2,routineId:routine.id,routineName:cardioOnly?'아침 유산소':routine.name,routineVersion:routine.version,weightExercises,cardioActivities},snapshot:{...base.snapshot,state,approvalResults:[],recordedContexts:[]}})
  })
- if(!empty)for(const seed of seeds)if(days.some(d=>d.selectedSessionId===seed.id)&&!sessions.some(s=>s.id===seed.id))sessions.push(structuredClone(seed))
+ if(!empty)for(const seed of seeds)if(days.some(d=>d.achievement.selectedSessionId===seed.id)&&!sessions.some(s=>s.id===seed.id))sessions.push(structuredClone(seed))
  if(!empty)for(const extra of extraSessions){const at=sessions.findIndex(s=>s.id===extra.id);if(at>=0)sessions.splice(at,1);sessions.push(extra)}
  const facts=sessions.flatMap(s=>s.initialPlan.weightExercises.map(e=>{const rows=s.snapshot.state.performedSets.filter(f=>f.sessionExerciseId===e.sessionExerciseId);return {id:e.standardExerciseId,date:s.workoutDate,lastPerformedAt:rows.map(row=>row.completedAt).sort().at(-1),actual:rows.length,planned:e.setCount,reps:rows.reduce((n,f)=>n+f.reps,0),volume:rows.reduce((n,f)=>n+Number(f.weightKg)*f.reps,0)}}))
  const aggregate=(rows:typeof facts,plan=false):AnalysisData=>{
@@ -105,29 +106,41 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
   overview:range=>{const rows=facts.filter(f=>inRange(f.date,range)), dates:string[]=[];for(let d=range.fromDate;d<range.toDateExclusive;d=addDays(d,1))dates.push(d)
    const knownDays=dates.map(date=>days.find(d=>d.date===date)),unknown=knownDays.filter(d=>!d||d.status==='UNKNOWN'||d.status==='UNVERIFIABLE').length
    const plannedDays=unknown?null:knownDays.filter(d=>d?.status==='PLANNED').length
-   const effective=unknown?null:String(knownDays.reduce((n,d)=>n+Number(d?.effectiveDay??0),0))
+   const effective=unknown?null:String(knownDays.reduce((n,d)=>n+(d?.achievement.officialFraction ? Number(d.achievement.officialFraction.numerator) / Number(d.achievement.officialFraction.denominator) : 0),0))
    const percent=plannedDays&&effective!==null?(Number(effective)/plannedDays*100).toFixed(6).replace(/\.?0+$/,''):null
    const cardios=sessions.filter(s=>inRange(s.workoutDate,range)).flatMap(s=>s.snapshot.state.cardioResults.filter(c=>c.status==='COMPLETED').map(c=>({...c,kind:s.initialPlan.cardioActivities.find(a=>a.sessionActivityId===c.sessionActivityId)?.plan.kind??'OTHER'})))
    const cardioMs=cardios.reduce((n,c)=>n+(c.status==='COMPLETED'?c.result.activeMs:0),0)
-   const muscleStats = definitions.flatMap(definition => definition.muscles ?? [])
-   const links = [...new Map(muscleStats.map(m => [m.id + ':' + m.role, m])).values()]
-   const touches = (row: typeof facts[number], id: string, role: 'PRIMARY' | 'SECONDARY') =>
-    definitions.find(d => d.id === row.id)?.muscles?.some(m => m.id === id && m.role === role)
-   const muscleRows = links.map(m => {
-    const weights = weightStats(rows.filter(row => touches(row, m.id, m.role)))
-    return {...m, weights, contributionSets: (Number(weights.completedSets) * (m.role === 'PRIMARY' ? 1 : .5)).toFixed(1)}
+   const groups = emptyOverviewGroups()
+   const analysis = aggregate(rows)
+   for (const dimension of ['frontBack', 'ppl', 'region'] as const) {
+    const source = analysis[dimension === 'region' ? 'groups' : dimension]
+    groups.plannedGroups.byDimension[dimension] = groups.plannedGroups.byDimension[dimension].map(bucket => ({
+     ...bucket, plannedSets: source.find(row => row.id === bucket.code)?.planned ?? '0',
+    }))
+    groups.actualGroups.byDimension[dimension] = groups.actualGroups.byDimension[dimension].map(bucket => {
+     const row = source.find(row => row.id === bucket.code)
+     return { ...bucket, completedSets: row?.actual ?? '0', volumeKg: row?.volume ?? null }
+    })
+   }
+   const muscleRows = analysis.muscles.flatMap(row => {
+    const groupCode = muscles.find(muscle => muscle.id === row.id)?.groupCode
+    if (!groupCode) return []
+    const counts = weightStats(rows.filter(item => definitions.find(exercise => exercise.id === item.id)?.muscles?.some(muscle => muscle.id === row.id)))
+    return [{ row, groupCode, counts }]
    })
-   const groupRows = [...new Map(links.map(m => [m.groupCode + ':' + m.role, m])).values()].map(({groupCode, role}) => ({
-    groupCode, role, weights: weightStats(rows.filter(row => links.some(m => m.groupCode === groupCode && m.role === role && touches(row, m.id, role)))),
+   groups.plannedGroups.byDimension.muscles = muscleRows.map(({row, counts}) => ({
+    muscleId: row.id, participatingSets: counts.plannedSets, contributionSets: row.planned ?? '0',
    }))
-   const groupActuals = [...new Set(links.map(m => m.groupCode))].map(groupCode => ({
-    groupCode, completedSets: weightStats(rows.filter(row => links.some(m => m.groupCode === groupCode && touches(row, m.id, m.role)))).completedSets,
+   groups.actualGroups.byDimension.muscles = muscleRows.map(({row, groupCode, counts}) => ({
+    muscleId: row.id, name: row.name, groupCode, participatingSets: counts.completedSets, contributionSets: row.actual ?? '0', volumeKg: row.volume,
    }))
    const periodSessions = sessions.filter(s => inRange(s.workoutDate, range))
    const officialTimes = periodSessions.flatMap(s => s.timing.officialWorkoutMs === null ? [] : [Number(s.timing.officialWorkoutMs)])
    const officialWorkoutMs = periodSessions.length && !officialTimes.length ? null : String(officialTimes.reduce((a, b) => a + b, 0))
    const sessionsWithoutCompleteTiming = String(periodSessions.length - officialTimes.length)
-   return {statistics:{...scope,...range,planCoverage:unknown?'PARTIAL_SCHEDULE_HISTORY':'FULL_SCHEDULE_HISTORY',plannedWorkoutDays:plannedDays,routineAchievementPercent:percent,summary:weightStats(rows),cardioActiveMs:String(cardioMs),unmappedCompletedSets:'0',days:dates.map(date=>({date,weights:weightStats(rows.filter(r=>r.date===date)),cardioActiveMs:'0'})),exercises:definitions.map(e=>({standardExerciseId:e.id,name:e.name,weights:weightStats(rows.filter(r=>r.id===e.id))})),muscles:muscleRows,groups:groupRows,groupActuals,officialWorkoutMs,sessionsWithoutCompleteTiming,cardio:[],recentSessions:[]},effectiveWorkoutDays:effective,unknownPlanDays:unknown,unverifiableDays:0,plannedDays:dates.map(date=>days.find(d=>d.date===date)??{date,status:'UNKNOWN',scheduleVersion:null,plan:null,plannedExercises:null,completedExercises:null,effectiveDay:null,selectedSessionId:null,reviewStatus:null,reviewRevision:null,displayStatus:'UNVERIFIABLE',officialFraction:null}),
+   return {statistics:{...scope,...range,planCoverage:unknown?'PARTIAL_SCHEDULE_HISTORY':'FULL_SCHEDULE_HISTORY',plannedWorkoutDays:plannedDays,routineAchievementPercent:percent,summary:weightStats(rows),cardioActiveMs:String(cardioMs),cardioWorkoutDays:String(new Set(periodSessions.filter(session => session.snapshot.state.cardioResults.some(item => item.status === 'COMPLETED')).map(session => session.workoutDate)).size),days:dates.map(date=>({date,weights:weightStats(rows.filter(r=>r.date===date)),cardioActiveMs:'0'})),exercises:definitions.map(e=>({standardExerciseId:e.id,name:e.name,weights:weightStats(rows.filter(r=>r.id===e.id))})),officialWorkoutMs,sessionsWithoutCompleteTiming,cardio:[]},effectiveWorkoutDays:effective,unknownPlanDays:unknown,unverifiableDays:0,plannedDays:dates.map(date=>days.find(d=>d.date===date)??{date,status:'UNKNOWN',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',officialFraction:null}}),
+    ...groups, plannedCardioMs: unknown ? null : String(knownDays.reduce((total, day) => total
+     + (day?.plan?.cardioPlacements ?? []).reduce((sum, item) => sum + item.plan.targetSeconds * 1000, 0), 0)),
     cardioByKind:[...new Set(cardios.map(c=>c.kind))].map(kind=>{
      const records=cardios.filter(c=>c.kind===kind),source=(value:string|null)=>records.filter(c=>(c.result.measurement?.distanceSource??null)===value),distance=(rows:typeof records)=>{const values=rows.flatMap(c=>c.result.distanceKm!==null?[c.result.distanceKm]:[]);return values.length?String(values.reduce((n,v)=>n+Number(v),0)):null}
      return {kind,activeMs:String(records.reduce((n,c)=>n+c.result.activeMs,0)),distanceKm:distance(records),manualDistanceKm:distance(source('MANUAL')),calculatedDistanceKm:distance(source('CALCULATED')),unknownSourceDistanceKm:distance(source(null)),manualRecords:String(source('MANUAL').length),calculatedRecords:String(source('CALCULATED').length),unknownSourceRecords:String(source(null).length),recordsWithoutDistance:String(records.filter(c=>c.result.distanceKm===null).length)}

@@ -1,3 +1,4 @@
+import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {recordTime} from '../src/components/record-time.ts'
@@ -37,15 +38,23 @@ test('saved approval response requires actual event identity, weights, times and
  const broken=structuredClone(r);broken.approvals[0].source='ROUTINE_EDIT';assert.equal(savedReview(broken),false)
 })
 
-test('full historical plan applies each muscle role coefficient independently; incomplete coverage stays unknown',()=>{
- const weight={plannedSets:'3',completedSets:'2',reps:'20',volumeLoadKg:'500',setsWithoutVolume:'0'}
- const source={planCoverage:'FULL_SCHEDULE_HISTORY',summary:{completedSets:'2'},muscles:[{id:OTHER,name:'주동근',groupCode:'BACK',role:'PRIMARY',weights:weight,contributionSets:'2.0'},{id:OTHER,name:'주동근',groupCode:'BACK',role:'SECONDARY',weights:{...weight,plannedSets:'1',volumeLoadKg:'250'},contributionSets:'1.0'}]}
- const data=actualAnalysis(source)
- assert.equal(data.muscles[0].actual,'3');assert.equal(data.muscles[0].planned,'3.5');assert.equal(data.muscles[0].volume,'500')
- assert.equal(muscleSubtotal(data.muscles),'3 / 3.5세트')
- assert(data.groups.every(g=>g.actual===null&&g.planned===null))
- const unknown=actualAnalysis({...source,planCoverage:'PARTIAL_SCHEDULE_HISTORY'}).muscles[0]
- assert.equal(unknown.planned,null);assert.equal(unknown.planState,'unknown')
- const noPlan=actualAnalysis({...source,muscles:[{...source.muscles[0],weights:{...weight,plannedSets:'0'}}]}).muscles[0]
- assert.equal(noPlan.planned,null);assert.equal(noPlan.planState,'none')
+test('classified plans and actuals preserve participation, contribution, volume and coverage independently', () => {
+ const source = { ...emptyOverviewGroups(), statistics: {
+   planCoverage: 'FULL_SCHEDULE_HISTORY', summary: { completedSets: '4', plannedSets: '4' },
+ } }
+ source.actualGroups.byDimension.muscles = [{ muscleId: OTHER, name: '주동근', groupCode: 'BACK', participatingSets: '4', contributionSets: '3', volumeKg: '500' }]
+ source.plannedGroups.byDimension.muscles = [{ muscleId: OTHER, participatingSets: '4', contributionSets: '3.5' }]
+ const data = actualAnalysis(source)
+ assert.equal(data.muscles[0].actual, '3')
+ assert.equal(data.muscles[0].planned, '3.5')
+ assert.equal(data.muscles[0].participatingSets, '4')
+ assert.equal(data.muscles[0].volume, '500')
+ assert.equal(muscleSubtotal(data.muscles), '3 / 3.5세트')
+ const unknown = actualAnalysis({ ...source, statistics: { ...source.statistics, planCoverage: 'PARTIAL_SCHEDULE_HISTORY' } }).muscles[0]
+ assert.equal(unknown.planned, null)
+ assert.equal(unknown.planState, 'unknown')
+ source.plannedGroups.byDimension.muscles = []
+ const noPlan = actualAnalysis(source).muscles[0]
+ assert.equal(noPlan.planned, null)
+ assert.equal(noPlan.planState, 'none')
 })

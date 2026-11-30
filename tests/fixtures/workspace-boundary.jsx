@@ -1,3 +1,4 @@
+import { emptyOverviewGroups } from './review/overview-groups.ts'
 // Component-only fixture: real React DOM, WorkoutWorkspace and StatisticsPanel; no Backend claims.
 import React from 'react'
 import { createRoot } from 'react-dom/client'
@@ -15,10 +16,8 @@ window.boundaryRequests = []
 window.boundaryOverview = (scope, period, signal) => {
   const count = scope.userId === USER && scope.dataGeneration === '0' ? 7 : 0
   const value = { statistics: { ...scope, ...period, planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
-    summary: weights(count), cardioActiveMs: '0', unmappedCompletedSets: '0', days: [], exercises: [],
-    muscles: count ? [{ id: DEVICE, groupCode: 'LEGS', role: 'SECONDARY', name: '햄스트링', weights: weights(3), contributionSets: '1.5' }] : [],
-    groups: [], groupActuals: count ? [{ groupCode: 'LEGS', completedSets: '3' }] : [], cardio: [], recentSessions: [] },
-    effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [] }
+    summary: weights(count), cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs: null, sessionsWithoutCompleteTiming: '0', cardio: [] },
+    effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() }
   const request = { scope, signal }; window.boundaryRequests.push(request)
   if (window.holdBoundaryRequest) { window.holdBoundaryRequest = false; request.held = true; return new Promise(resolve => held.push(() => resolve(value))) }
   return Promise.resolve(value)
@@ -99,13 +98,16 @@ window.openRecordBoundary = tab => {
   const ended = new Date()
   const workoutDate = ended.toISOString().slice(0, 10)
   window.recordScenario = { ...session({ ...scope, editorDeviceId: DEVICE, status: 'FINISHED', workoutDate,
-    endedAt: ended.toISOString(), closedAt: ended.toISOString() }), routineName: '검수 루틴' }
+    startedAt: new Date(ended.getTime() - 60000).toISOString(), endedAt: ended.toISOString(), closedAt: ended.toISOString(),
+    achievement: { plannedExercises: '1', completedExercises: '1', unverifiableExercises: '0', performedExercises: '1',
+      displayStatus: 'FULL', weight: { planned: 1, completed: 1, unknown: 0 }, cardio: { planned: 0, completed: 0, unknown: 0 } },
+  }), routineName: '검수 루틴' }
   window.renderBoundary('A', '0', false, true, tab)
 }
 window.openGraphBoundary = () => {
   window.openRecordBoundary('history')
   const scope = window.boundaryState.scope
-  const exercise = { standardExerciseId: EXERCISE, name: '벤치프레스', lastPerformedAt: '2026-11-01T09:00:00Z' }
+  const exercise = { standardExerciseId: EXERCISE, name: '벤치프레스', aliases: [], regionCode: 'CHEST', hasMuscleInfo: true, lastPerformedAt: '2026-11-01T09:00:00Z' }
   const placement = { routineId: ROUTINE, placementId: PLACEMENT, routineName: routine.name, deleted: false }
   window.graphBoundary = {
     schedule: { activeId: ROUTINE, presets: [
@@ -113,10 +115,14 @@ window.openGraphBoundary = () => {
       { id: DEVICE, version: '1', name: '빈 계획', assignments: [] },
     ] },
     routineReads: 0,
-    routine: () => new Promise(resolve => {
-      window.graphBoundary.routineReads++
-      window.releasePlan = () => resolve({ ...routine, ...scope })
-    }),
+    routine: async () => { window.graphBoundary.routineReads++; return { ...routine, ...scope } },
+    plan: (scope, presetId) => {
+      const hasRoutine = presetId === ROUTINE
+      const { byDimension } = emptyOverviewGroups().plannedGroups
+      if (hasRoutine) byDimension.frontBack[0].plannedSets = '3'
+      const data = { ...scope, presetId, plannedSets: hasRoutine ? '3' : '0', plannedWorkoutDays: hasRoutine ? 1 : 0, byDimension }
+      return hasRoutine ? new Promise(resolve => { window.releasePlan = () => resolve(data) }) : Promise.resolve(data)
+    },
     exerciseDetail: async () => ({ id: EXERCISE, primaryMuscles: [], secondaryMuscles: [], frontBackSplit: 'FRONT', pplSplit: 'PUSH' }),
     growth: {
       search: async () => ({ exercises: [exercise], nextOffset: null }),

@@ -15,10 +15,17 @@ test('real React reconciliation respects workout, settings, account, generation 
     import {WorkoutSummary} from '/src/features/workout-flow/WorkoutSummary.tsx';
     import {SavedWeightReview} from '/src/features/workout-online/SavedWeightReview.tsx';
     import {summaryData} from '/src/features/workout-online/summary-data.ts';
+    import {previewClosedPage} from '/tests/fixtures/review/closed-records.ts';
+    import {dateInZone} from '/src/features/home/model.ts';
     export {offlineStore} from '/src/features/workout-local/offline.ts';
     const reviewApi = {weightReview: (...args) => window.boundaryWeightReview(...args)};
     export class WorkoutApi {
-      cardioActivities=async()=>[];closed=async scope=>({...scope,sessions:window.recordScenario?[window.recordScenario]:[],next:null});detail=async()=>window.recordScenario;
+      cardioActivities=async()=>[];closed=async (scope,query)=>{
+        const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+        return previewClosedPage(scope,new URLSearchParams(Object.entries(query).filter(([,value])=>value!==undefined)),
+          dateInZone(new Date(),zone),zone,window.recordScenario?[window.recordScenario]:[],[]);
+      };detail=async()=>window.recordScenario;
+      weeklyMusclePlan=(...args)=>window.graphBoundary.plan(...args);
       routine=(...args)=>window.graphBoundary.routine(...args);exerciseDetail=(...args)=>window.graphBoundary.exerciseDetail(...args);
       publicCatalog=async()=>[];
     };
@@ -226,11 +233,11 @@ test('real React reconciliation respects workout, settings, account, generation 
     await wait(() => visible(graphMenu))
     await click(graphMenu+' button[aria-label="주간 근육 계획"]')
     await wait(() => visible(plan+' .analysis-row'))
-    assert.equal(await evaluate('window.graphBoundary.routineReads'), 1, 'reentering uses the confirmed preset for this revision')
+    assert.equal(await evaluate('window.graphBoundary.routineReads'), 0, 'plan reentry does not read routine details')
     const planPreset = '[aria-label="주간 근육 계획"] [data-dropdown-label="분석 대상 프리셋"]'
     await chooseDropdown(evaluate, planPreset, (await dropdownOptions(evaluate, planPreset))[1].id)
     await wait(() => evaluate('document.querySelector("[aria-label=\\"주간 계획 요약\\"] strong")?.textContent==="0세트"'))
-    assert.equal(await evaluate('window.graphBoundary.routineReads'), 1, 'an empty preset has no routines to fetch')
+    assert.equal(await evaluate('window.graphBoundary.routineReads'), 0, 'an empty preset does not read routine details')
     await evaluate('history.back()')
     await wait(() => visible(graphMenu))
     await click(graphMenu+' button[aria-label="성장 추적"]')

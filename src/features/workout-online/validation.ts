@@ -34,7 +34,7 @@ function planBuckets(value: unknown, codes: readonly string[]) {
   return array(value, row => object(row) && counter(row.plannedSets)) && value.length === codes.length
     && value.every((row, i) => object(row) && row.code === codes[i])
 }
-const setContribution = (value: unknown) => typeof value === 'string' && /^(0|[1-9][0-9]*)(\.5)?$/.test(value)
+export const setContribution = (value: unknown): value is string => typeof value === 'string' && /^(0|[1-9][0-9]*)(\.5)?$/.test(value)
 const growthRange = (value: unknown): value is {min: number; max: number} =>
   object(value) && count(value.min) && count(value.max) && value.min <= value.max
 function muscleRecommendation(row: Record<string, unknown>) {
@@ -73,8 +73,18 @@ export function cardioPlan(v: unknown): v is CardioPlan {
     && nullable(v.targetDistanceKm, decimal) && nullable(v.inclinePercent, decimal) && nullable(v.resistance, decimal)
     && nullable(v.intensity, x => object(x) && ['SPEED', 'PACE'].includes(String(x.mode)) && decimal(x.value))
 }
+function routineSummary(value: unknown) {
+  if (!object(value) || !uuid(value.id) || !name(value.name) || !counter(value.version) || !meta(value)) return false
+  const summary = value.scheduleSummary
+  if (!object(summary) || !counter(summary.plannedWeightSets) || !array(summary.representativeExerciseNames, name)) return false
+  const { weightExerciseCount: weights, cardioExerciseCount: cardio, representativeExerciseNames: names } = summary
+  return (weights === 0 || count(weights)) && (cardio === 0 || count(cardio))
+    && names.length === Math.min(2, weights + cardio)
+    && (weights === 0 ? summary.plannedWeightSets === '0' : BigInt(summary.plannedWeightSets) >= BigInt(weights))
+    && (cardio === 0 ? value.firstCardioExerciseName === null : name(value.firstCardioExerciseName))
+}
 export function routineList(v: unknown): v is RoutineList {
-  return object(v) && uuid(v.userId) && counter(v.dataGeneration) && array(v.routines, x => object(x) && uuid(x.id) && name(x.name) && counter(x.version) && meta(x))
+  return object(v) && uuid(v.userId) && counter(v.dataGeneration) && array(v.routines, routineSummary)
     && unique(v.routines as RoutineList['routines'])
 }
 const meta=(v:Record<string,unknown>)=>(v.tag===undefined||v.tag===null||routineTags.includes(v.tag as typeof routineTags[number]))&&(v.createdAt===undefined||v.createdAt===null||instant(v.createdAt))

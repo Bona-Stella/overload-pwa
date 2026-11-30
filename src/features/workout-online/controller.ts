@@ -123,6 +123,9 @@ export class WorkoutOnlineController {
         const existing = overviewOnly && previous.data ? previous.data : null
         const data = existing ? { ...existing, routines: (await this.api.routines(existing.scope, signal)).routines }
           : await this.api.bootstrap(context.userId, signal)
+        if (previous.scope?.userId === data.scope.userId && previous.scope.dataGeneration === data.scope.dataGeneration) {
+          this.routineListPatch(data.routines)
+        }
         signal.throwIfAborted()
         if (context.current() && previous.scope && (previous.scope.userId !== data.scope.userId || previous.scope.dataGeneration !== data.scope.dataGeneration)) {
           this.set({ ...empty(), userId: context.userId, status: 'loading', busy: true })
@@ -307,6 +310,9 @@ export class WorkoutOnlineController {
     } catch (error) { if (context.current()) this.failure(error) }
     finally { if (context.current()) this.set({ busy: false }) }
     return null
+  }
+  observeWorkoutSave = (scope: Scope) => {
+    if (this.currentScope(scope)) this.set({ recordsRevision: this.state.recordsRevision + 1 })
   }
   observeSession = (detail: Session) => {
     const current = this.state.detail

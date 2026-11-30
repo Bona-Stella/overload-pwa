@@ -1,3 +1,4 @@
+import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { registerHooks } from 'node:module'
@@ -30,8 +31,8 @@ const flush = () => new Promise(resolve => setImmediate(resolve))
 const weights = count => ({ plannedSets: '0', completedSets: String(count), reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' })
 function overview(owner, period, count) {
   return { statistics: { ...owner, ...period, planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
-    summary: weights(count), cardioActiveMs: '0', unmappedCompletedSets: '0', days: [], exercises: [], muscles: [], groups: [], officialWorkoutMs:null,sessionsWithoutCompleteTiming:'1',groupActuals: [], cardio: [], recentSessions: [],
-  }, effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [] }
+    summary: weights(count), cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs:null,sessionsWithoutCompleteTiming:'1',cardio: [],
+  }, effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() }
 }
 function nodes(tree) {
   if (Array.isArray(tree)) return tree.flatMap(nodes)
@@ -42,7 +43,7 @@ function setup(t, owner = scope, freezeTime = true) {
   const events = new EventTarget()
   if (!globalThis.window) {
     globalThis.window = { history: { state: null }, scrollY: 0, scrollTo() {},
-      addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events) }
+      addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events), setInterval: () => 0, clearInterval: () => {} }
     globalThis.document = { activeElement: null }
     globalThis.HTMLElement = class {}
   }

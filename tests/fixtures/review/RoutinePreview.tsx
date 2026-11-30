@@ -1,3 +1,4 @@
+import { routineSummary } from './routine-samples.ts'
 import {SearchExerciseDetails} from '../../../src/components/SearchExerciseDetails.tsx'
 import {catalogSamples} from './catalog-samples.ts'
 import { CombinationMemoProvider } from '../../../src/features/workout-online/CombinationMemo.tsx'
@@ -260,7 +261,7 @@ function Review({ scenario, tab, reset }: { scenario: ReviewScenario; tab: AppTa
       {protectedView && <p className="notice" role="status">{scenario === 'completed' ? '디로딩 완료 당일' : '디로딩 진행 중'} · 일반 루틴과 주간 일정은 조회 전용입니다.</p>}
       <div hidden={!!editor}>
         {created && <RoutineCreatedNotice name={created.name} onLater={() => setCreated(null)} onAssign={() => openSchedule(created.id)} />}
-        <RoutineCards summaries={routines} details={details} busy={busy} managementBlocked={protectedView}
+        <RoutineCards summaries={routines.map(routineSummary)} busy={busy} managementBlocked={protectedView}
           week={{ assignments: viewed.assignments, version: viewed.version }}
           presetHeader={viewToggle => <PresetHeader schedule={schedule} viewed={viewed} busy={busy} readOnly={protectedView} viewToggle={viewToggle}
             onPlan={() => { navigateTabRoot('review-tab','history',{'routine-plan:review':viewed.id}); window.scrollTo(0,0) }}

@@ -8,7 +8,7 @@ import { useRef, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import { createRepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
 import type { SchedulePreset } from './preset-schedule.ts'
-import { activeWeights, activeCardio, dateInZone, dayOfWeek, weekDates } from '../home/model.ts'
+import { dateInZone, dayOfWeek, weekDates } from '../home/model.ts'
 import { scheduleRoutineLabel } from '../home/tags.ts'
 import { AchievementIcon } from '../../components/AchievementIcon.tsx'
 import { Button, Card } from '../../components/ui.tsx'
@@ -16,24 +16,20 @@ import { EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { newestRoutines } from './routine-order.ts'
 import { dayNames } from './routine-schedule.ts'
-import type { Routine, RoutineList } from './types.ts'
+import type { RoutineList } from './types.ts'
 import styles from './Routine.module.css'
 
-function exerciseSummary(names: string[]) {
-  const first = names[0] ?? '없음', remaining = Math.max(0, names.length - 1)
-  return { first, remaining, text: first + (remaining ? ` 외 ${remaining}` : '') }
+function exerciseSummary(first: string | null, count: number) {
+  return (first ?? '없음') + (count > 1 ? ` 외 ${count - 1}` : '')
 }
-function composition(routine: Routine | undefined) {
-  return routine ? { weight: exerciseSummary(activeWeights(routine).map(p => p.exerciseName)), cardio: exerciseSummary(activeCardio(routine).map(p => p.plan.name)) }
-    : null
-}
-export function RoutineCards({ summaries, details, busy, managementBlocked = false, managementPending = false, onSelect, onNew, onEdit, onDelete, schedule, scheduleEditing = false, week, presetHeader, presetNavigation, presetAssignments, scheduleState, scheduleLoading = false, listState, listRetry, timeZone }: {
+
+export function RoutineCards({ summaries, busy, managementBlocked = false, managementPending = false, onSelect, onNew, onEdit, onDelete, schedule, scheduleEditing = false, week, presetHeader, presetNavigation, presetAssignments, scheduleState, scheduleLoading = false, listState, listRetry, timeZone }: {
   timeZone?: string;
   week?: Pick<SchedulePreset, 'assignments' | 'version'>;
   presetHeader?: (viewToggle: ReactNode) => ReactNode; presetNavigation?: ReactNode; presetAssignments?: (id: string) => ReactNode; schedule?: ReactNode; scheduleEditing?: boolean;
   scheduleState?: ReactNode; scheduleLoading?: boolean; listState?: ReactNode; listRetry?: ReactNode;
   onEdit?: (id: string) => void; onDelete?: (id: string) => void;
-  summaries: RoutineList['routines']; details: Map<string, Routine>; busy: boolean; managementBlocked?: boolean; managementPending?: boolean;
+  summaries: RoutineList['routines']; busy: boolean; managementBlocked?: boolean; managementPending?: boolean;
   onSelect: (id: string, trigger: HTMLButtonElement) => void; onNew: (trigger: HTMLButtonElement) => void;
 }) {
   const [day, setDay] = useState<number | null>(null)
@@ -81,9 +77,9 @@ export function RoutineCards({ summaries, details, busy, managementBlocked = fal
           const value = index + 1
           const weekday = dayNames[index]
           const routine = dayRoutine(value)
-          const detail = vertical && routine ? details.get(routine.id) : undefined
-          const weight = detail ? activeWeights(detail).length : 0
-          const cardio = detail ? activeCardio(detail).length : 0
+          const detail = vertical ? routine?.scheduleSummary : undefined
+          const weight = detail?.weightExerciseCount ?? 0
+          const cardio = detail?.cardioExerciseCount ?? 0
           return {
             date, weekday, infoTitle: dayLabel(value),
             info: routine ? scheduleRoutineLabel(routine.name, routine.tag ?? undefined) : dayLabel(value),
@@ -113,7 +109,10 @@ export function RoutineCards({ summaries, details, busy, managementBlocked = fal
       {!summaries.length && <Card><EmptyState embedded icon={<FeedbackIcon name="routine" size={24} />} title="등록된 루틴이 없어요" description="첫 번째 루틴을 만들어 보세요." /></Card>}
       {!!summaries.length && !filtered.length && <EmptyState icon={<FeedbackIcon name="search" size={24} />} title={day !== null ? `${dayNames[day-1]}요일에 배정된 루틴이 없어요` : '조건에 맞는 루틴이 없어요'} />}
       <div className={styles.cardList}>{filtered.map(r => {
-        const summary = composition(details.get(r.id)), days = assigned.filter(a => a.routineId === r.id).sort((a,b) => a.dayOfWeek-b.dayOfWeek).map(a => dayNames[a.dayOfWeek - 1]).join('·') || (week ? '미배정' : '')
+        const { weightExerciseCount, cardioExerciseCount, representativeExerciseNames } = r.scheduleSummary
+        const weight = exerciseSummary(weightExerciseCount ? representativeExerciseNames[0] : null, weightExerciseCount)
+        const cardio = exerciseSummary(r.firstCardioExerciseName, cardioExerciseCount)
+        const days = assigned.filter(a => a.routineId === r.id).sort((a,b) => a.dayOfWeek-b.dayOfWeek).map(a => dayNames[a.dayOfWeek - 1]).join('·') || (week ? '미배정' : '')
         return <article className={`${styles.compactCard} ${assignedIds.has(r.id) ? styles.assignedCard : ''}`} key={r.id} aria-label={`${r.name} 루틴 카드`}>
           <div className={styles.cardTop}><span className={styles.eyebrow}>ROUTINE {String(newest.findIndex(x => x.id === r.id) + 1).padStart(2, '0')}</span>{r.tag && <span className={styles.tag}>{r.tag}</span>}{!presetAssignments && <span className={styles.cardDays} title={days}>{days}</span>}
             {(onEdit || onDelete) && <ActionMenu label={`${r.name} 메뉴`} className={styles.cardMenu} actions={[
@@ -123,7 +122,7 @@ export function RoutineCards({ summaries, details, busy, managementBlocked = fal
           </div>
           <button type="button" className={styles.cardBody} aria-label={`${r.name} 상세`} data-routine-detail
             onPointerDown={detailPointerGuard.pointerDown} onPointerCancel={detailPointerGuard.pointerCancel}
-            onClick={event => { if (!detailPointerGuard.blocksClick(event)) onSelect(r.id, event.currentTarget) }}><span className={styles.cardName}>{r.name}</span><span className={styles.exerciseLine}><b>WEIGHT</b><span title={summary?.weight.text}>{summary?.weight.text}</span></span><span className={styles.exerciseLine}><b>CARDIO</b><span title={summary?.cardio.text}>{summary?.cardio.text}</span></span></button>
+            onClick={event => { if (!detailPointerGuard.blocksClick(event)) onSelect(r.id, event.currentTarget) }}><span className={styles.cardName}>{r.name}</span><span className={styles.exerciseLine}><b>WEIGHT</b><span title={weight}>{weight}</span></span><span className={styles.exerciseLine}><b>CARDIO</b><span title={cardio}>{cardio}</span></span></button>
           {presetAssignments?.(r.id)}
         </article>
       })}</div>

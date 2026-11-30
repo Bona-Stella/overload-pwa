@@ -1,3 +1,4 @@
+import { emptyOverviewGroups } from './review/overview-groups.ts'
 // Browser-only account UI test: actual controllers, IndexedDB and editor; simulated HTTP responses.
 import React, { useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -36,7 +37,7 @@ async function fetcher(path, options = {}) {
   if (url.pathname === '/api/v1/manufacturers') return response({ manufacturers: [] })
   if (url.pathname === '/api/v1/workout-settings') return response({ ...bootstrap.settings, ...currentScope() })
   if (url.pathname === '/api/v1/weekly-schedule') return response({ ...currentScope(), version: '0', timeZone: 'Asia/Seoul', appliedAt: null, assignments: [] })
-  if (url.pathname === '/api/v1/statistics/overview') return response({ statistics: { ...currentScope(), fromDate: url.searchParams.get('fromDate'), toDateExclusive: url.searchParams.get('toDateExclusive'), planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null, summary: weights, cardioActiveMs: '0', unmappedCompletedSets: '0', days: [], exercises: [], muscles: [], groups: [], groupActuals: [], cardio: [], recentSessions: [] }, effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [] })
+  if (url.pathname === '/api/v1/statistics/overview') return response({ statistics: { ...currentScope(), fromDate: url.searchParams.get('fromDate'), toDateExclusive: url.searchParams.get('toDateExclusive'), planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null, summary: weights, officialWorkoutMs: '0', sessionsWithoutCompleteTiming: '0', cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], cardio: [] }, effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() })
   if (url.pathname === '/api/v1/workout-sessions/closed') return response({ ...currentScope(), sessions: [], next: null })
   if (url.pathname === '/api/v1/workout-sessions/active') return response({ ...currentScope(), session: active })
   if (active && url.pathname === '/api/v1/workout-sessions/' + active.id) return response(active)

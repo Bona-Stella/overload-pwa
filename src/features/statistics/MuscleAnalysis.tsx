@@ -11,7 +11,7 @@ import type { Scope } from '../workout-online/types.ts'
 import type { LiveSchedule } from './weekly-schedule.ts'
 import { actualAnalysis, muscleGroups, weeklyPlanDisplay, muscleSubtotal } from './muscle-analysis.ts'
 import type { AnalysisData, AnalysisRow } from './muscle-analysis.ts'
-import type { Statistics } from './api.ts'
+import type { Overview } from './api.ts'
 import { boundaryError, readAccessDenied } from '../home/load.ts'
 import { addDays } from '../home/model.ts'
 import { useScreenHistory } from '../../app/navigation.ts'
@@ -34,7 +34,7 @@ function PlanSubtotal({ total }: { total?: string }) {
 function AnalysisRows({ rows, plan, metric, showAll, recommendation }: {
   rows: AnalysisRow[]; plan: boolean; metric: string; showAll: boolean; recommendation?: 'baseline' | 'focus'
 }) {
-  const visible = rows.filter(row => plan ? showAll || row.planned !== '0' : row.actual !== '0' || row.planned !== '0')
+  const visible = rows.filter(row => plan ? showAll || row.planned !== '0' : row.actual !== '0' || row.planned !== null)
   const max = Math.max(1, ...visible.flatMap(row => plan ? [Number(row.planned)] : metric === 'volume' ? [Number(row.volume)] : [Number(row.actual),Number(row.planned)]))
   return <>{visible.map(row => {
     const value = plan ? row.planned : metric === 'volume' ? row.volume : row.actual
@@ -42,7 +42,7 @@ function AnalysisRows({ rows, plan, metric, showAll, recommendation }: {
     const maximum = guide?.max ?? max
     const plannedLabel = value === null ? '확인 필요' : guide ? value + ' / ' + maximum + '세트' : value + '세트'
     return <div className="statistics-row analysis-row" key={row.id}>
-      <div><strong>{row.name}</strong><span title={plan && value !== null && row.participatingSets !== undefined ? `참여 ${row.participatingSets}세트` : undefined}>
+      <div><strong>{row.name}</strong><span title={metric === 'sets' && value !== null && row.participatingSets !== undefined ? `참여 ${row.participatingSets}세트` : undefined}>
         {plan ? plannedLabel : <>{value===null?'확인 필요':metric==='volume'?displayDecimal(value)+'kg':value}{metric==='sets'?row.planned!==null?' / '+row.planned+'세트':row.planState==='none'?' / —세트':' / 당시 계획 확인 필요':''}</>}
       </span></div>
       <RecordChart data={[{id:row.id,label:row.name,value}]} kind="horizontal" compact unit={!plan&&metric==='volume'?'kg':'세트'} label={row.name+' '+(plan?'계획':'실제')} maximum={maximum} guide={guide?.min} />
@@ -113,21 +113,21 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
     </Card>
     <Card className={statisticsStyles.achievement} aria-label="주간 세트 달성">
       <div><h2>주간 세트 달성</h2><strong>미확인</strong></div>
-      {/* The existing analysis has no weekly set target or achievement rate. */}
-      <div><span className={statisticsStyles.track} role="progressbar" aria-label="주간 세트 달성률" aria-valuetext="당시 계획과 달성률 미확인"/><span>{data.total==='—'?'미확인':displayDecimal(data.total)} / 미확인 세트</span></div>
+      {/* Set volume has no official achievement rate. */}
+      <div><span className={statisticsStyles.track} role="progressbar" aria-label="주간 세트 달성률" aria-valuetext="세트 달성률 미확인"/><span>{data.total==='—'?'미확인':displayDecimal(data.total)} / {data.plannedTotal == null ? '미확인' : displayDecimal(data.plannedTotal)} 세트</span></div>
     </Card>
     <div className={planStyles.distributionHeading}><h2>{tab==='groups'?'분류별':'근육별'} 달성 현황</h2></div>
     <Card className={planStyles.distribution} aria-label={tab==='groups'?'분류별 달성 현황':'근육별 달성 현황'}>
       {tab==='groups'?([[data.frontBack,'전면 / 후면'],[data.ppl,'PPL'],[data.groups,'신체 부위']] as const).map(([rows,title])=><section className={planStyles.group} key={title}>
-        <div className={`analysis-group ${planStyles.groupHeading}`}><h2>{title}</h2><hr />{metric==='sets'&&<span>합계 확인 불가</span>}</div>
+        <div className={`analysis-group ${planStyles.groupHeading}`}><h2>{title}</h2><hr />{metric==='sets'&&<span className="analysis-subtotal">합계 {muscleSubtotal(rows)}</span>}</div>
         <AnalysisRows rows={rows} plan={false} metric={metric} showAll={showAll} />
-      </section>):Object.entries(muscleGroups).filter(([code])=>data.muscles.some(m=>m.group===code&&(m.actual!=='0'||m.planned!=='0'))).map(([code,label])=><section className={planStyles.group} key={code}>
+      </section>):Object.entries(muscleGroups).filter(([code])=>data.muscles.some(m=>m.group===code&&(m.actual !== '0' || m.planned !== null))).map(([code,label])=><section className={planStyles.group} key={code}>
         <div className={`analysis-group ${planStyles.groupHeading}`}><h2>{label}</h2><hr />{metric==='sets'&&<span className="analysis-subtotal">합계 {muscleSubtotal(data.muscles.filter(m=>m.group===code))}</span>}</div>
         <AnalysisRows rows={data.muscles.filter(m=>m.group===code)} plan={false} metric={metric} showAll={showAll} />
       </section>)}
     </Card>
     <div className={planStyles.notes}>
-      <p role="status">주간 전체 당시 계획 세트와 세트 달성률은 확인할 수 없습니다.</p>
+      {data.plannedTotal == null && <p role="status">주간 전체 당시 계획 세트를 확인할 수 없습니다.</p>}
       {data.issues.map(issue=><p role="status" key={issue}>{issue}</p>)}
     </div>
   </section>
@@ -194,4 +194,9 @@ export function WeeklyMusclePlan({ api, scope, schedule, initialPreset, refreshK
   </>
 }
 
-export function WeeklyMuscleStatistics({ data }: { data: Statistics }) { const preview=useRecordPreview(); return <MuscleAnalysisView stateKey={data.userId + ':' + data.dataGeneration + ':actual'} data={preview?.actual??actualAnalysis(data)} plan={false} period={data} /> }
+export function WeeklyMuscleStatistics({ data }: { data: Overview }) {
+  const preview = useRecordPreview()
+  const { statistics } = data
+  return <MuscleAnalysisView stateKey={statistics.userId + ':' + statistics.dataGeneration + ':actual'}
+    data={preview?.actual ?? actualAnalysis(data)} plan={false} period={statistics} />
+}

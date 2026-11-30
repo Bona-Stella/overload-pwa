@@ -19,17 +19,14 @@ export function dayStatus(day: PlannedDay | undefined, date: string, today: stri
   if (!day || day.status === 'UNKNOWN') return { mark: weekday, label: '확인 불가', kind: 'unknown' }
   if (day.status === 'BEFORE_REGISTRATION') return { mark: weekday, label: '일정 등록 전', kind: 'unknown' }
   if (date > today) return { mark: weekday, label: '예정', kind: 'planned' }
-  switch (day.displayStatus) {
+  switch (day.achievement.displayStatus) {
     case 'PENDING': return { mark: weekday, label: '운동 판정 대기', kind: 'unknown' }
     case 'REST': return { mark: '–', label: '휴식', kind: 'rest' }
     case 'SCHEDULED': return { mark: weekday, label: date === today ? '오늘 예정' : '검사 대기', kind: 'planned' }
     case 'MISSED': return { mark: iconGlyphs.close, label: '미수행', kind: 'missed' }
     case 'UNVERIFIABLE': return { mark: weekday, label: '달성 확인 불가', kind: 'unknown' }
-    default: return achievementDisplay(day.displayStatus)
+    default: return achievementDisplay(day.achievement.displayStatus)
   }
 }
 export const activeWeights = (routine: Routine) => routine.weightPlacements.filter(p => p.deletedAt === null)
 export const activeCardio = (routine: Routine) => routine.cardioPlacements.filter(p => p.deletedAt === null)
-export function representativeExercises(routine: Routine) {
-  return [...activeWeights(routine).map(p => p.exerciseName), ...activeCardio(routine).map(p => p.plan.name)].slice(0, 2).join(' · ') || '등록된 운동 없음'
-}

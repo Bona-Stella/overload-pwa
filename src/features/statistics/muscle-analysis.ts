@@ -1,12 +1,11 @@
 import {sumDecimals,displayDecimal} from './display-decimal.ts'
 import type { GrowthGuide, RecommendationBasis, WeeklyMusclePlanData } from '../workout-online/types.ts'
 import { groupNames } from '../workout-online/catalog-label.ts'
-import type { Statistics } from './api.ts'
+import type { Overview } from './api.ts'
 
 export const muscleGroups = groupNames
 export type AnalysisRow = { id: string; name: string; group: string; actual: string | null; planned: string | null; planState?: 'none' | 'unknown'; volume: string | null; participatingSets?: string; growthGuide?: GrowthGuide | null; recommendationBasis?: RecommendationBasis }
-export type AnalysisData = { muscles: AnalysisRow[]; frontBack: AnalysisRow[]; ppl: AnalysisRow[]; groups: AnalysisRow[]; total: string; issues: string[]; plannedWorkoutDays?: number; muscleGroupSubtotals?: Record<string, string> }
-export const halfString = (value: bigint) => `${value / 2n}${value % 2n ? '.5' : ''}`
+export type AnalysisData = { muscles: AnalysisRow[]; frontBack: AnalysisRow[]; ppl: AnalysisRow[]; groups: AnalysisRow[]; total: string; plannedTotal?: string | null; issues: string[]; plannedWorkoutDays?: number; muscleGroupSubtotals?: Record<string, string> }
 const base = (id: string, name: string, group = ''): AnalysisRow => ({ id, name, group, actual: null, planned: '0', volume: null })
 
 export function weeklyPlanDisplay(plan: WeeklyMusclePlanData): AnalysisData {
@@ -28,22 +27,37 @@ export function weeklyPlanDisplay(plan: WeeklyMusclePlanData): AnalysisData {
   }
 }
 
-export function actualAnalysis(statistics: Statistics): AnalysisData {
-  const muscles = new Map<string, AnalysisRow>()
-  for (const m of statistics.muscles) {
-    const row = muscles.get(m.id) ?? { ...base(m.id, m.name, m.groupCode), actual: '0', planned: statistics.planCoverage==='FULL_SCHEDULE_HISTORY'?'0':null }
-    const toHalves = (s: string) => { const [whole, fraction] = s.split('.'); return BigInt(whole) * 2n + (fraction === '5' ? 1n : 0n) }
-    row.actual = halfString(toHalves(row.actual!) + toHalves(m.contributionSets))
-    if(row.planned!==null)row.planned=halfString(toHalves(row.planned)+BigInt(m.weights.plannedSets)*(m.role==='PRIMARY'?2n:1n))
-    // Existing volume policy is PRIMARY participation, without the contribution coefficient.
-    if (m.role === 'PRIMARY') row.volume = m.weights.volumeLoadKg
-    muscles.set(m.id, row)
+export function actualAnalysis({ statistics, plannedGroups, actualGroups }: Overview): AnalysisData {
+  const knownPlan = statistics.planCoverage === 'FULL_SCHEDULE_HISTORY'
+  const planned = plannedGroups.byDimension
+  const actual = actualGroups.byDimension
+  const plan = (value: string | undefined, unknown: string): Pick<AnalysisRow, 'planned' | 'planState'> =>
+    !knownPlan || unknown !== '0' ? { planned: null, planState: 'unknown' }
+      : !value || value === '0' ? { planned: null, planState: 'none' } : { planned: value }
+  const buckets = (dimension: 'frontBack' | 'ppl' | 'region', names: Record<string, string> = {}) =>
+    actual[dimension].map(row => ({
+      ...base(row.code, names[row.code] ?? row.code),
+      ...plan(planned[dimension].find(bucket => bucket.code === row.code)?.plannedSets, plannedGroups.unknownByDimension[dimension]),
+      actual: row.completedSets, volume: row.volumeKg,
+    }))
+  const plannedMuscles = new Map(planned.muscles.map(row => [row.muscleId, row.contributionSets]))
+  return {
+    frontBack: buckets('frontBack', { FRONT: '전면', BACK: '후면' }),
+    ppl: buckets('ppl'),
+    groups: buckets('region', muscleGroups),
+    muscles: actual.muscles.map(row => ({
+      ...base(row.muscleId, row.name, row.groupCode),
+      ...plan(plannedMuscles.get(row.muscleId), plannedGroups.unknownByDimension.muscles),
+      actual: row.contributionSets, participatingSets: row.participatingSets, volume: row.volumeKg,
+    })),
+    total: statistics.summary.completedSets,
+    plannedTotal: knownPlan ? statistics.summary.plannedSets : null,
+    issues: [
+      ...(!knownPlan ? ['당시 계획을 모두 확인할 수 없습니다.'] : []),
+      ...(Object.values(actualGroups.unknownByDimension).some(count => count !== '0') ? ['일부 실제 세트의 분류 근거를 확인할 수 없습니다.'] : []),
+      ...(Object.values(plannedGroups.unknownByDimension).some(count => count !== '0') ? ['일부 계획 세트의 분류 근거를 확인할 수 없습니다.'] : []),
+    ],
   }
-  for(const row of muscles.values())if(row.planned==='0'){row.planned=null;row.planState='none'}else if(row.planned===null)row.planState='unknown'
-  return { muscles: [...muscles.values()], frontBack: [base('FRONT', '전면'), base('BACK', '후면')].map(r => ({ ...r, planned: null })),
-    ppl: [base('PUSH', 'PUSH'), base('PULL', 'PULL'), base('LEGS', 'LEGS')].map(r => ({ ...r, planned: null })),
-    groups: Object.entries(muscleGroups).map(([id, name]) => ({ ...base(id, name), planned: null })), total: statistics.summary.completedSets,
-    issues: [statistics.planCoverage==='FULL_SCHEDULE_HISTORY'?'근육별 실제 기여와 당시 계획을 표시합니다. 분류별 독립 집계는 아직 확인할 수 없습니다.':'실제 근육 기여를 표시합니다. 분류별 값과 당시 계획은 아직 확인할 수 없습니다.'] }
 }
 
 /** Visible detailed-muscle contribution sums only, never classification or volume totals. */

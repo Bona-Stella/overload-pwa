@@ -12,7 +12,7 @@ import { useTrainingSchedule } from './useTrainingSchedule.ts'
 import type { TrainingSchedule } from './useTrainingSchedule.ts'
 import { Dialog } from '../../components/Dialog.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
-import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode, Ref } from 'react'
 import { useAuth } from '../auth/context.ts'
 import { PublicCatalog } from './PublicCatalog.tsx'
@@ -113,43 +113,17 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
   const [renaming, setRenaming] = useState<RenameDraft | null>(null)
   const [previews, setPreviews] = useState(() => new Map<string, Routine>())
   const routineList = state.data?.routines
-  const previewKey = JSON.stringify([state.scope, routineList?.map(r => [r.id, r.version])])
-  const cachedPreviews = useEffectEvent(() => previews)
-  useEffect(() => {
-    if (!enabled || !state.scope || !routineList) return
-    const abort = new AbortController(), scope = state.scope, list = routineList
-    const cached = cachedPreviews()
-    const missing = list.filter(routine => {
-      const detail = cached.get(routine.id)
-      return detail?.userId !== scope.userId || detail.dataGeneration !== scope.dataGeneration || detail.version !== routine.version
-    })
-    if (!missing.length) return
-    const values = new Map<string, Routine>()
-    let index = 0
-    void Promise.all(Array.from({ length: Math.min(4, missing.length) }, async () => {
-      while (index < missing.length && !abort.signal.aborted) {
-        const routine = missing[index++]
-        try {
-          const detail = await api.routine(scope, routine.id, abort.signal)
-          if (detail.version === routine.version) values.set(routine.id, detail)
-        }
-        catch (error) { if (!abort.signal.aborted && boundaryError(error)) controller.invalidateScope(error) }
-      }
-    })).then(() => { if (!abort.signal.aborted) setPreviews(previous => new Map(list.flatMap(routine => {
-      const detail = values.get(routine.id) ?? previous.get(routine.id)
-      return detail?.userId === scope.userId && detail.dataGeneration === scope.dataGeneration && detail.version === routine.version ? [[detail.id, detail]] : []
-    }))) })
-    return () => abort.abort()
-  }, [api, previewKey, state.scope, routineList, controller, enabled])
-  const cards = new Map(routineList?.flatMap(routine => {
-    const detail = previews.get(routine.id)
-    return detail && detail.userId === state.scope?.userId && detail.dataGeneration === state.scope.dataGeneration && detail.version === routine.version ? [[detail.id, detail]] : []
-  }))
-  if (state.selected && state.data?.routines.some(r => r.id === state.selected?.id && r.version === state.selected.version)) cards.set(state.selected.id, state.selected)
+  const planRevision = routineList?.map(routine => routine.id + ':' + routine.version).join(',') ?? ''
+  const cachedDetail = (id: string) => {
+    const detail = state.selected?.id === id ? state.selected : previews.get(id)
+    const listed = routineList?.find(routine => routine.id === id)
+    return detail && detail.userId === state.scope?.userId && detail.dataGeneration === state.scope.dataGeneration
+      && detail.version === listed?.version ? detail : undefined
+  }
   const editorId = editorRoute?.id
   const readOnly = editorRoute?.readOnly ?? false
   const editorVersion = routineList?.find(routine => routine.id === editorId)?.version
-  const cachedRoutine = editorId ? cards.get(editorId) : undefined
+  const cachedRoutine = editorId ? cachedDetail(editorId) : undefined
   const draft = editorData && editorId === (editorData.routine?.id ?? 'new') && editorData.readOnly === readOnly ? editorData : null
   const editingDraft = !!draft && !readOnly
   const editorTarget = JSON.stringify([editorId, editorVersion])
@@ -213,7 +187,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
     setRequestedPlan(null)
     openFeedback.clear()
     feedback.clear()
-    const routine = cards.get(id)
+    const routine = cachedDetail(id)
     rememberRoutineReturn(trigger)
     if (routine || !readOnly) {
       preparedEditor.current = null
@@ -291,7 +265,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
     {protection && <p className="notice" role="status">{protection === 'ACTIVE' ? '디로딩 진행 중' : '디로딩 완료 당일'} · 일반 루틴과 주간 일정은 조회 전용입니다.</p>}
       <div hidden={focused || !!planPreset}>
         {created && <RoutineCreatedNotice name={created.name} onLater={() => setCreated(null)} onAssign={() => openSchedule(created.id)} blocked={scheduleBlocked} />}
-        <RoutineCards week={viewed} timeZone={schedule?.timeZone ?? undefined} summaries={state.data?.routines ?? []} details={cards} busy={busy} managementBlocked={managementBlocked} managementPending={managementPending}
+        <RoutineCards week={viewed} timeZone={schedule?.timeZone ?? undefined} summaries={state.data?.routines ?? []} busy={busy} managementBlocked={managementBlocked} managementPending={managementPending}
           listState={!state.data && (state.issue ? <ContentError embedded title="루틴을 불러오지 못했어요." action={retryRoutines} />
             : <LoadingSkeleton layout="list" label="루틴 목록을 확인하는 중입니다." />) || undefined}
           listRetry={state.data && state.readIssue && state.issue && retryRoutines}
@@ -327,7 +301,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
     {state.data && state.scope && <>
       {(planPreset || requestedPlan) && schedule && <div hidden={!planPreset}>
         <WeeklyMusclePlan key={planPreset ?? requestedPlan} api={api} scope={state.scope} schedule={schedule}
-          initialPreset={planPreset ?? requestedPlan ?? undefined} refreshKey={previewKey} onInvalid={controller.invalidateScope} onReadSettled={settlePlan} />
+          initialPreset={planPreset ?? requestedPlan ?? undefined} refreshKey={planRevision} onInvalid={controller.invalidateScope} onReadSettled={settlePlan} />
         {retrySchedule}
       </div>}
       {planPreset && !schedule && (unavailableSchedule || <LoadingSkeleton layout="detail" label="주간 일정을 확인하는 중입니다." />)}
@@ -763,7 +737,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       key={'home:' + state.scope.userId + ':' + state.scope.dataGeneration} scope={state.scope} routines={state.data.routines} api={api} training={training} statistics={statistics} visit={visit.home}
       enabled={accountReady} startupHome={visible && tab === 'home' && !focused && !workoutLoading && !recordFocused}
       refreshKey={overviewRevision} active={starting ? null : state.active} progress={!starting && state.active ? activeWorkoutProgress(state.active, homeWorkout, state.data.exercises) : undefined}
-      onReadPending={setHomeReadPending} tabRefreshing={tabRefresh?.tab === 'home'} onRefreshRoutines={() => void controller.refresh()}
+      onReadPending={setHomeReadPending} tabRefreshing={tabRefresh?.tab === 'home'} onRefreshRoutines={() => void controller.refresh(false, 'overview')}
       routineRefreshes={state.routineRefreshes} onRetryRoutineRefresh={controller.retryRoutineRefresh}
       attempt={starting ? opening.action === 'retry' : state.attempt !== null} busy={state.busy} localReady={state.localReady} localIssue={state.localIssue} action={opening?.action ?? homeAction}
       startUnconfirmed={state.startUnconfirmed}
@@ -826,7 +800,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       recheckBeforeOpen={() => recheckWorkoutSession(localSession.id)}
       recentApi={accountReady ? api : undefined} recordsRevision={state.recordsRevision}
       server={localSession} policy={state.data!.settings} definitions={localOnly ? [] : sessionDefinitions} manufacturers={localOnly ? [] : state.data!.manufacturers} activities={localOnly ? [] : activities} authorized={authorized} localOnly={localOnly} onExitGuard={registerExit} onReady={admitOffline} onWorkoutChange={setHomeWorkout} onOpened={onEditorOpened}
-      sync={{ api, online: () => { const a = authentication.getSnapshot(), s = controller.getSnapshot(); return navigator.onLine && a.status === 'authenticated' && a.pending === null && a.userId === localSession.userId && s.status === 'ready' && !s.busy }, onServer: observeSyncedSession, onInvalid: controller.invalidateScope }} authenticated={!localOnly && auth.pending === null && state.status === 'ready' && !state.busy} />}
+      sync={{ api, online: () => { const a = authentication.getSnapshot(), s = controller.getSnapshot(); return navigator.onLine && a.status === 'authenticated' && a.pending === null && a.userId === localSession.userId && s.status === 'ready' && !s.busy }, onServer: observeSyncedSession, onSaved: controller.observeWorkoutSave, onInvalid: controller.invalidateScope }} authenticated={!localOnly && auth.pending === null && state.status === 'ready' && !state.busy} />}
     <div hidden={!visible || focused || !recordFocused || summaryPending}>
       {((visible && !localOnly) || preserveDrafts) && recordId && state.scope && recordCache.key === recordKey && <ClosedWorkout key={[recordKey, recordId].join(':')} api={api} scope={state.scope} recordId={recordId} cache={recordCache.entries}
       session={session?.id === recordId && session.status !== 'ACTIVE' ? session : null}

@@ -96,7 +96,7 @@ test('overview refresh deduplicates routine reads, reuses the catalog and verifi
     assert.equal(owner, before.scope)
     reads++
     await response.promise
-    return { ...scope, routines: [{ ...bootstrap.routines[0], version: '2' }] }
+    return { ...scope, routines: [{ ...bootstrap.routines[0], version: '9007199254740995' }] }
   }
   const pending = s.controller.refresh(false, 'overview')
   await s.controller.refresh(false, 'overview')
@@ -106,7 +106,7 @@ test('overview refresh deduplicates routine reads, reuses the catalog and verifi
   await pending
   const updated = s.controller.getSnapshot()
   assert.equal(updated.data.exercises, before.data.exercises)
-  assert.equal(updated.data.routines[0].version, '2')
+  assert.equal(updated.data.routines[0].version, '9007199254740995')
   assert.equal(updated.recordsRevision, before.recordsRevision)
   assert.equal(updated.overviewRevision, before.overviewRevision + 1)
 

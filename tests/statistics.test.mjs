@@ -1,3 +1,4 @@
+import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { registerHooks } from 'node:module'
@@ -21,11 +22,22 @@ const { actualAnalysis } = await import('../src/features/statistics/muscle-analy
 const {ScheduleEditor}=await import('../src/features/statistics/WeeklySchedulePanel.tsx')
 const weights={plannedSets:'4',completedSets:'3',reps:'28',volumeLoadKg:'2140',setsWithoutVolume:'0'}
 const period={fromDate:'2026-10-26',toDateExclusive:'2026-11-02'}
-const fixture=()=>({...scope,...period,planCoverage:'PARTIAL_SCHEDULE_HISTORY',plannedWorkoutDays:null,routineAchievementPercent:null,
-  summary:{...weights},cardioActiveMs:'1800000',unmappedCompletedSets:'0',days:[{date:'2026-11-01',weights:{...weights},cardioActiveMs:'1800000'}],
-  exercises:[{standardExerciseId:OTHER,name:'스쿼트',weights:{...weights}}],muscles:[{id:OTHER,name:'대퇴사두근',groupCode:'LEGS',role:'PRIMARY',weights:{...weights},contributionSets:'3.0'},
-    {id:scope.userId,name:'보조근',groupCode:'LEGS',role:'SECONDARY',weights:{...weights},contributionSets:'1.5'}],officialWorkoutMs:null,sessionsWithoutCompleteTiming:'1',groupActuals:[{groupCode:'LEGS',completedSets:'3'}],groups:[{groupCode:'LEGS',role:'PRIMARY',weights:{...weights}}],
-  cardio:[{kind:'TREADMILL',name:'달리기',activeMs:'1800000',distanceKm:'3.8',recordsWithoutDistance:'0'}],recentSessions:[]})
+const fixture = () => ({ ...scope, ...period, planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
+  summary: { ...weights }, cardioActiveMs: '1800000', cardioWorkoutDays: '1',
+  days: [{ date: '2026-11-01', weights: { ...weights }, cardioActiveMs: '1800000' }],
+  exercises: [{ standardExerciseId: OTHER, name: '스쿼트', weights: { ...weights } }],
+  officialWorkoutMs: null, sessionsWithoutCompleteTiming: '1',
+  cardio: [{ kind: 'TREADMILL', name: '달리기', activeMs: '1800000', distanceKm: '3.8', recordsWithoutDistance: '0' }],
+})
+function overviewGroups() {
+  const groups = emptyOverviewGroups()
+  groups.actualGroups.byDimension.muscles = [
+    { muscleId: OTHER, name: '대퇴사두근', groupCode: 'LEGS', participatingSets: '3', contributionSets: '3', volumeKg: '2140' },
+    { muscleId: scope.userId, name: '보조근', groupCode: 'LEGS', participatingSets: '3', contributionSets: '1.5', volumeKg: null },
+  ]
+  groups.actualGroups.byDimension.region.find(bucket => bucket.code === 'LEGS').completedSets = '3'
+  return groups
+}
 
 test('activity trend renders known values from one snapshot and distinguishes zero, unknown and exact decimal labels', () => {
   const html = renderToStaticMarkup(React.createElement(ActivityTrendChart, { label: '총중량', unit: 'kg', data: [
@@ -72,10 +84,10 @@ test('overview validates exact half-set contribution without changing integer ac
   assert.equal(overview(response), true)
   for (const value of ['3.0', '1.499999', '1.50', 1.5]) {
     const changed = structuredClone(response)
-    changed.statistics.muscles[1].contributionSets = value
+    changed.actualGroups.byDimension.muscles[1].contributionSets = value
     assert.equal(overview(changed), false)
   }
-  response.statistics.groupActuals[0].completedSets = '1.5'
+  response.actualGroups.byDimension.region[0].completedSets = '1.5'
   assert.equal(overview(response), false)
 })
 test('overview forwards cancellation to an in-flight transport request',async()=>{
@@ -101,12 +113,12 @@ test('summary distinguishes confirmed server records from unsent local facts and
   assert.doesNotMatch(html,/유산소 수행 기록 보기/);assert.match(html,/상세 보기/);assert.match(html,/운동량 추이/)
   assert.match(html,/주간 루틴 달성/);assert.match(html,/누적 일수/);assert.match(html,/미확인/)
 })
-test('weekly muscle statistics preserves exact contributions and does not pretend missing independent classifications are zero',()=>{
-  const data=partial(), analysis=actualAnalysis(data.statistics)
+test('weekly muscle statistics uses server classifications and preserves exact muscle contributions',()=>{
+  const data=partial(), analysis=actualAnalysis(data)
   assert.equal(analysis.muscles.find(m=>m.name==='보조근').actual,'1.5')
   assert.equal(analysis.muscles.find(m=>m.name==='대퇴사두근').actual,'3')
   assert.equal(analysis.muscles.find(m=>m.name==='대퇴사두근').planned,null)
-  assert(analysis.groups.every(g=>g.actual===null))
+  assert.equal(analysis.groups.find(g => g.id === 'LEGS').actual, '3')
   const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'muscles',onScreen(){},onOpen(){},onHistory(){}}))
   assert.match(html,/주간 근육 통계/)
   const periodRow = html.match(/<div[^>]*aria-label="이번 주 조회 기간"[^>]*>(.*?)<\/div>/s)?.[1]
@@ -124,8 +136,8 @@ test('explicit bodyweight load enables total-weight view while unknown sets reta
   const html=renderToStaticMarkup(React.createElement(WeightChart,{rows:[{key:'body',name:'중량 푸시업',weights:{plannedSets:'0',completedSets:'2',reps:'18',volumeLoadKg:'80',setsWithoutVolume:'1'}}]}))
   assert.match(html,/>총중량</);assert.match(html,/2세트 · 18회/);assert.match(html,/추가 중량 근거가 없는 맨몸 세트는 총중량에서 제외/)
 })
-const planned=()=>({statistics:{...fixture(),planCoverage:'FULL_SCHEDULE_HISTORY',plannedWorkoutDays:4,routineAchievementPercent:'56.25'},effectiveWorkoutDays:'2.25',unknownPlanDays:0,unverifiableDays:0,plannedDays:[],cardioByKind:[{kind:'TREADMILL',activeMs:'1800000',distanceKm:'3.8',manualDistanceKm:'3.8',calculatedDistanceKm:null,unknownSourceDistanceKm:null,manualRecords:'1',calculatedRecords:'0',unknownSourceRecords:'0',recordsWithoutDistance:'0'}]})
-const partial=()=>({...planned(),statistics:fixture(),effectiveWorkoutDays:null,unknownPlanDays:7})
+const planned=()=>({...overviewGroups(),plannedCardioMs:'0',statistics:{...fixture(),planCoverage:'FULL_SCHEDULE_HISTORY',plannedWorkoutDays:4,routineAchievementPercent:'56.25'},effectiveWorkoutDays:'2.25',unknownPlanDays:0,unverifiableDays:0,plannedDays:[],cardioByKind:[{kind:'TREADMILL',activeMs:'1800000',distanceKm:'3.8',manualDistanceKm:'3.8',calculatedDistanceKm:null,unknownSourceDistanceKm:null,manualRecords:'1',calculatedRecords:'0',unknownSourceRecords:'0',recordsWithoutDistance:'0'}]})
+const partial=()=>({...planned(),statistics:fixture(),...overviewGroups(),plannedCardioMs:null,effectiveWorkoutDays:null,unknownPlanDays:7})
 const weekly=()=>({...scope,version:'0',timeZone:'Asia/Seoul',appliedAt:null,assignments:[]})
 test('overview accepts verified weekly rate and rejects fabricated denominators for unknown history',async()=>{
   const data=planned();assert.equal(overview(data),true)
@@ -156,7 +168,7 @@ test('existing schedule editor applies immediately without reservation controls'
 
 test('first registration week renders two out of three without inventing plans before registration',()=>{
   const data=planned();data.statistics.plannedWorkoutDays=3;data.statistics.routineAchievementPercent='66.666667';data.effectiveWorkoutDays='2'
-  data.plannedDays=[{date:'2026-11-09',status:'BEFORE_REGISTRATION',scheduleVersion:null,plan:null,plannedExercises:null,completedExercises:null,effectiveDay:null,selectedSessionId:null,reviewStatus:null,reviewRevision:null,displayStatus:'UNVERIFIABLE',officialFraction:null}]
+  data.plannedDays=[{date:'2026-11-09',status:'BEFORE_REGISTRATION',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',officialFraction:null}}]
   assert.equal(overview(data),true)
   const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:'2026-11-09',screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
   assert.match(html,/2 \/ 3일/);assert.match(html,/67%/);assert.match(html,/일정 등록 전/);assert.doesNotMatch(html,/과거 계획 확인 불가|undefined|null종목/)
@@ -208,7 +220,7 @@ test('overview requires planning fields while preserving null evidence and unkno
     const data=planned();delete data[key];assert.equal(overview(data),false)
   }
   const data=partial();data.cardioByKind=[{...planned().cardioByKind[0],distanceKm:null,manualDistanceKm:null,manualRecords:'0',recordsWithoutDistance:'1'}]
-  data.plannedDays=[{date:period.fromDate,status:'UNKNOWN',scheduleVersion:null,plan:null,plannedExercises:null,completedExercises:null,effectiveDay:null,selectedSessionId:null,reviewStatus:null,reviewRevision:null,displayStatus:'UNVERIFIABLE',officialFraction:null}]
+  data.plannedDays=[{date:period.fromDate,status:'UNKNOWN',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',officialFraction:null}}]
   assert.equal(overview(data),true)
   const activity=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
   assert.match(activity,/러닝머신 · 30분/);assert.match(activity,/거리 미입력 기록 포함/);assert.doesNotMatch(activity,/ km/)
@@ -227,6 +239,7 @@ function cardioTimeData(activeMs, plans = [{ date: period.fromDate, targets: [{ 
   data.effectiveWorkoutDays = '0'
   data.cardioByKind = activeMs === '0' ? [] : [{ kind, activeMs, distanceKm: null, manualDistanceKm: null, calculatedDistanceKm: null, unknownSourceDistanceKm: null,
     manualRecords: '0', calculatedRecords: '0', unknownSourceRecords: '0', recordsWithoutDistance: '1' }]
+  data.plannedCardioMs = String(plans.flatMap(plan => plan.targets).reduce((total, target) => total + target.seconds * 1000, 0))
   data.plannedDays = []
   for (let at = Date.parse(range.fromDate); at < Date.parse(range.toDateExclusive); at += 86400000) {
     const date = new Date(at).toISOString().slice(0, 10), entry = plans.find(p => p.date === date)
@@ -235,7 +248,10 @@ function cardioTimeData(activeMs, plans = [{ date: period.fromDate, targets: [{ 
         cardioPlacements: entry.targets.map((target, index) => ({ id: index === 0 ? scope.userId : OTHER, deletedAt: null,
           plan: { kind: target.kind, name: target.kind, targetSeconds: target.seconds, targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null },
         })),
-      } : null, plannedExercises: entry?.targets.length ?? 0, completedExercises: 0, effectiveDay: '0', selectedSessionId: null, reviewStatus: null, reviewRevision: null, displayStatus: entry ? 'SCHEDULED' : 'REST', officialFraction: entry ? {numerator:'0',denominator:'1'} : null,
+      } : null, reviewStatus: null, reviewRevision: null, achievement: {
+        plannedExercises: entry?.targets.length ?? 0, completedExercises: 0, selectedSessionId: null,
+        displayStatus: entry ? 'SCHEDULED' : 'REST', officialFraction: { numerator: '0', denominator: '1' },
+      },
     })
   }
   return data
@@ -275,21 +291,22 @@ test('known absence of cardio plans is distinct from unknown historical planning
   assert.match(html, /실제 누적 15분 · 계획 없음/); assert.doesNotMatch(html, /계획 0분|NaN|Infinity/)
   // A known weight-only plan also has no cardio goal.
   const weightOnly = cardioTimeData('900000')
+  weightOnly.plannedCardioMs = '0'
   weightOnly.plannedDays[0].plan.cardioPlacements = []
   weightOnly.plannedDays[0].plan.weightPlacements = routine.weightPlacements
   html = renderCardioTime(weightOnly); assert.match(html, /계획 없음/)
   const unknown = cardioTimeData('900000')
   Object.assign(unknown.statistics, { planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null })
-  unknown.unknownPlanDays = 1; unknown.effectiveWorkoutDays = null
-  Object.assign(unknown.plannedDays[1], { status: 'UNKNOWN', plan: null, plannedExercises: null, completedExercises: null, effectiveDay: null })
+  unknown.unknownPlanDays = 1; unknown.effectiveWorkoutDays = null; unknown.plannedCardioMs = null
+  Object.assign(unknown.plannedDays[1], { status: 'UNKNOWN', plan: null })
   html = renderCardioTime(unknown)
   assert.match(html, /실제 누적 15분 · 계획 시간 확인 불가/); assert.doesNotMatch(html, /계획 없음|계획 0분|\/ 계획 30분/)
 })
 
 test('first-registration exclusions and unverifiable intensity do not erase known time goals', () => {
   const data = cardioTimeData('1800000', [{ date: '2026-10-29', targets: [{ kind: 'TREADMILL', seconds: 1800 }] }])
-  for (const day of data.plannedDays.slice(0, 3)) Object.assign(day, { status: 'BEFORE_REGISTRATION', scheduleVersion: null, plannedExercises: null, completedExercises: null, effectiveDay: null })
-  Object.assign(data.plannedDays[3], { status: 'UNVERIFIABLE', completedExercises: null, effectiveDay: null })
+  for (const day of data.plannedDays.slice(0, 3)) Object.assign(day, { status: 'BEFORE_REGISTRATION', scheduleVersion: null })
+  Object.assign(data.plannedDays[3], { status: 'UNVERIFIABLE' })
   data.plannedDays[3].plan.cardioPlacements[0].plan.intensity = { mode: 'SPEED', value: '8' }
   data.unverifiableDays = 1; data.effectiveWorkoutDays = null
   assert.match(renderCardioTime(data), /실제 누적 30분 \/ 계획 30분/)

@@ -1,3 +1,4 @@
+import type { Scope } from '../workout-online/types.ts'
 import type { WorkoutApi } from '../workout-online/api.ts'
 import type { ActiveResolution, FinishRequest, Session, SnapshotRequest } from '../workout-online/types.ts'
 import type { LocalWorkout } from './types.ts'
@@ -19,7 +20,7 @@ function invalidWriter(error: unknown) {
   return ['SESSION_NOT_ACTIVE', 'SESSION_AUTO_CLOSED', 'SESSION_DELETED', 'EDITOR_OWNERSHIP_LOST'].includes((error as { code?: string } | null)?.code ?? '')
 }
 export type SyncApi = Pick<WorkoutApi, 'detail' | 'snapshot' | 'resolve' | 'routine'> & Partial<Pick<WorkoutApi, 'finish'>>
-export type SyncOptions = { api: SyncApi; online: () => boolean; onServer?: (server: Session, finish?: boolean) => void; onInvalid?: (error: unknown) => void }
+export type SyncOptions = { api: SyncApi; online: () => boolean; onServer?: (server: Session, finish?: boolean) => void; onSaved?: (scope: Scope) => void; onInvalid?: (error: unknown) => void }
 type Access = { read: () => LocalWorkout | null; allowed: () => boolean; mutate: (fn: (w: LocalWorkout) => void) => Promise<boolean>;
   saveServer: (server: Session) => Promise<unknown>; discardLocal?: (workout: LocalWorkout) => Promise<unknown> | undefined;
   status: (value: SyncStatus, issue?: string) => void; block: () => void | Promise<unknown> }
@@ -139,6 +140,7 @@ export class WorkoutSynchronizer {
         ack = await send()
       }
       await this.mutate(next => state.acceptSnapshot(next, ack))
+      this.options.onSaved?.(ack)
     } catch (error) {
       const code = (error as { status?: number }).status
       if (code === 400 || code === 404 || code === 422) {
@@ -221,6 +223,7 @@ export class WorkoutSynchronizer {
         continue
       }
       await this.mutate(next => state.acceptFinish(next, ack))
+      this.options.onSaved?.(ack)
       await this.detail()
       return
     }

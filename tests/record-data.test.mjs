@@ -38,5 +38,5 @@ test('every review approval links to the matching session date, exercise and pre
   assert.equal(record.workoutDate,point.date)
   assert.equal(record.initialPlan.weightExercises.find(e=>e.standardExerciseId===point.exerciseId).approvedWeightKg,point.kg)
  }
- for(const day of reviewHome(seed).overview.plannedDays)if(day.selectedSessionId)assert.ok(data.sessions.some(s=>s.id===day.selectedSessionId))
+ for(const day of reviewHome(seed).overview.plannedDays)if(day.achievement.selectedSessionId)assert.ok(data.sessions.some(s=>s.id===day.achievement.selectedSessionId))
 })

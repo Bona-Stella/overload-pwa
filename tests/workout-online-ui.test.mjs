@@ -1,3 +1,4 @@
+import { routineSummary } from './fixtures/review/routine-samples.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
@@ -110,7 +111,7 @@ test('new account shows empty routines without demo seeds or workout input contr
 })
 test('compact routine cards show only active exercise summaries and keep detail separate from the action menu',()=>{
   const detail={...routine,weightPlacements:[...routine.weightPlacements,{...routine.weightPlacements[0],id:OTHER,exerciseName:'제거된 종목',deletedAt:'2026-11-06T00:00:00Z'},{...routine.weightPlacements[0],id:DEVICE,exerciseName:'추가 종목'}]}
-  const html=render(RoutineCards,{summaries:bootstrap.routines,details:new Map([[routine.id,detail]]),busy:false,onSelect(){},onNew(){},onEdit(){},onDelete(){}})
+  const html=render(RoutineCards,{summaries:[routineSummary(detail)],busy:false,onSelect(){},onNew(){},onEdit(){},onDelete(){}})
   assert.match(html,/벤치프레스 외 1/);assert.doesNotMatch(html,/제거된 종목|추가 종목/)
   assert.match(html,/ROUTINE 01/);assert.match(html,/CARDIO/);assert.match(html,/없음/)
   assert.match(html,/aria-label="실제 계정 루틴 Ω 상세"/);assert.match(html,/aria-label="실제 계정 루틴 Ω 메뉴"/)

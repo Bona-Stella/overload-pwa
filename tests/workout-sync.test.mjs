@@ -39,7 +39,7 @@ async function setup(options={}){
     if(options.afterSend)await options.afterSend(value)
     return value
   },...options.api}
-  const c=new LocalWorkoutController(store,()=>authorized,async()=>({held:()=>held,release(){held=false}}),{api,online:()=>online})
+  const c=new LocalWorkoutController(store,()=>authorized,async()=>({held:()=>held,release(){held=false}}),{api,online:()=>online,onSaved:options.onSaved})
   await c.open(server,bootstrap.settings);await c.syncSettled()
   return{c,store,api,writes,gets,statuses,read:()=>structuredClone(stored),remote:()=>structuredClone(server),setServer:value=>server=value,fail:fn=>fail=fn,authorize:value=>authorized=value,online:value=>online=value}
 }
@@ -150,6 +150,19 @@ test('failure saving fixed payload prevents HTTP dispatch; the completed local f
   const e=await setup();e.fail((next,previous)=>!!next.pendingSnapshot&&!previous.pendingSnapshot)
   await e.c.change(w=>complete(w));await e.c.syncSettled();assert.equal(e.writes.length,0);assert.equal(e.read().snapshot.performedSets.length,1);assert.equal(e.read().pendingSnapshot,undefined)
   e.fail(()=>false);await e.c.retrySync();assert.equal(e.writes.length,1);assert.equal(e.read().syncState,'CLEAN');e.c.stop()
+})
+test('a confirmed snapshot invalidates record reads only after the local ACK commits', async () => {
+  const received = []
+  const e = await setup({ onSaved: ack => received.push({ ack, durable: e.read().lastAck }) })
+  e.online(false)
+  assert.equal(await e.c.change(workout => complete(workout)), true)
+  assert.equal(received.length, 0)
+  e.online(true)
+  await e.c.retrySync()
+  assert.equal(received.length, 1)
+  assert.equal(received[0].ack.userId, scope.userId)
+  assert.deepEqual(received[0].durable, received[0].ack)
+  e.c.stop()
 })
 test('ACK storage failure retains exact frozen request and confirms by duplicate retry later',async()=>{
   const e=await setup();e.fail((next,previous)=>previous.pendingSnapshot&&!next.pendingSnapshot)

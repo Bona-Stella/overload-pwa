@@ -15,7 +15,6 @@ import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutE
 import type { ReactNode, Ref } from 'react'
 import type { Scope } from '../workout-online/types.ts'
 import type { Statistics, StatisticsApi, WeightStats, Overview } from './api.ts'
-import { periodFor } from './api.ts'
 import type { WorkoutApi } from '../workout-online/api.ts'
 import type { LiveSchedule } from './weekly-schedule.ts'
 import { Button, Card } from '../../components/ui.tsx'
@@ -27,7 +26,7 @@ import { WeeklyMusclePlan, WeeklyMuscleStatistics } from './MuscleAnalysis.tsx'
 import { PeriodControls } from './PeriodControls.tsx'
 import { localToday, selectedPeriod } from './period-selection.ts'
 import type { PeriodSelection } from './period-selection.ts'
-import { addDays, dayOfWeek, weekdays, dayStatus } from '../home/model.ts'
+import { addDays, dateInZone, dayOfWeek, weekdays, dayStatus } from '../home/model.ts'
 import { useRecordPreview } from './RecordDisplayContext.ts'
 import { ExerciseIcon } from '../../components/ExerciseIcon.tsx'
 import './statistics.css'
@@ -49,16 +48,6 @@ function RecordMainIcon({ kind }: { kind: keyof typeof recordIcons }) {
 
 const cardioKinds: Record<string, string> = { TREADMILL: '러닝머신', BIKE: '자전거', OUTDOOR: '야외 운동', STAIRS: '계단', OTHER: '기타', UNCLASSIFIED: '미분류' }
 const cardioTime = durationLabel
-function plannedCardioMs(planning: Overview) {
-  if (planning.statistics.planCoverage !== 'FULL_SCHEDULE_HISTORY') return null
-  let total = 0n
-  for (const day of planning.plannedDays) {
-    if (day.status === 'REST' || day.status === 'BEFORE_REGISTRATION') continue
-    if (day.status === 'UNKNOWN' || day.plan === null) return null
-    for (const activity of day.plan.cardioPlacements) total += BigInt(activity.plan.targetSeconds) * 1000n
-  }
-  return total
-}
 type Row = { key: string; name: string; weights: WeightStats; contributionSets?: string }
 export function WeightChart({ rows }: { rows: Row[] }) {
   const [metric, setMetric] = useState<'sets' | 'volume'>('sets')
@@ -102,20 +91,20 @@ function RecordSummary({ data, planning, onScreen }: { data: Statistics | null; 
   </>
 }
 
-export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHistory, achievementPlanning, achievementAnchor, activityState, identity, activityReads }: {
+export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHistory, achievementPlanning, achievementAnchor, activityState, identity, activityReads, today: accountToday }: {
   data: Statistics | null; planning: Overview | null; identity?: string; screen: string; onScreen: (screen: RecordScreen) => void; onOpen: (id: string) => void; onHistory: () => void; achievementPlanning?:Overview|null; achievementAnchor?:string; activityReads?: ActivityReads
-  activityState?: 'loading' | 'error'
+  activityState?: 'loading' | 'error'; today?: string
 }) {
   const preview = useRecordPreview()
   const [cardioDetail,setCardioDetail] = useState(false)
   const [metric, setMetric] = useState<TrendMetric>('sets')
   if (screen === 'summary') return <RecordSummary data={data} planning={planning} onScreen={onScreen} />
-  if (screen === 'muscles') return data ? <WeeklyMuscleStatistics data={data} /> : null
-  const today = preview?.today ?? localToday()
-  const plannedMs = planning ? plannedCardioMs(planning) : null
+  if (screen === 'muscles') return planning ? <WeeklyMuscleStatistics data={planning} /> : null
+  const today = preview?.today ?? accountToday ?? localToday()
+  const plannedMs = planning?.plannedCardioMs ?? null
   const format = displayDecimal
   const range = data && {fromDate:data.fromDate,toDateExclusive:data.toDateExclusive}
-  const achievementRange=periodFor(new Date((achievementAnchor??data?.fromDate??localToday())+'T12:00:00'),'week',0)
+  const achievementRange = selectedPeriod({ mode: 'week', anchor: achievementAnchor ?? data?.fromDate ?? today })
   const sample=preview?.activity
   const sampleAchievement=sample?.period.fromDate===achievementRange.fromDate?sample:undefined
   const sampleCardio=sample && sample.period.fromDate===range?.fromDate&&sample.period.toDateExclusive===range?.toDateExclusive?sample.cardio:undefined
@@ -124,7 +113,10 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
   const periodLoading = activityState === 'loading'
   const weeklyPlanning=achievementPlanning === undefined ? planning : achievementPlanning
   const dayPlans=sampleAchievement?.achievement.plannedDays??weeklyPlanning?.plannedDays??[]
-  const weekDays=Array.from({length:7},(_,i)=>{const date=addDays(achievementRange.fromDate,i);return dayPlans.find(d=>d.date===date)??{date,status:'UNKNOWN' as const,scheduleVersion:null,plan:null,plannedExercises:null,completedExercises:null,effectiveDay:null,selectedSessionId:null,reviewStatus:null,reviewRevision:null,displayStatus:'UNVERIFIABLE' as const,officialFraction:null}})
+  const weekDays = Array.from({ length: 7 }, (_, index) => {
+    const date = addDays(achievementRange.fromDate, index)
+    return { date, plan: dayPlans.find(day => day.date === date) }
+  })
   const weekStatistics=weeklyPlanning?.statistics
   const plannedDays = sampleAchievement?.achievement.plannedWorkoutDays??weekStatistics?.plannedWorkoutDays??null
   const achievementRate = sampleAchievement?.achievement.routineAchievementPercent??(plannedDays === null ? null : weekStatistics?.routineAchievementPercent??null)
@@ -138,7 +130,7 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
         <Card><span>총중량</span><strong>{data && <>{format(data.summary.volumeLoadKg)}<small>kg</small></>}</strong></Card>
       </div>
     </section>
-    <ActivityTrendPanel data={data} reads={activityReads} identity={identity} overviewLoading={periodLoading} metric={metric} onMetric={setMetric} />
+    <ActivityTrendPanel data={data} actualMuscles={planning?.actualGroups.byDimension.muscles} reads={activityReads} identity={identity} overviewLoading={periodLoading} metric={metric} onMetric={setMetric} />
     <Card className={activityStyles.achievement}>
       <div className={activityStyles.sectionHeading}><h2>주간 루틴 달성</h2><strong>{weeklyPlanning && (achievementRate===null?'—':format(achievementRate,0)+'%')}</strong></div>
       <div className={activityStyles.progress} role="progressbar" aria-label="주간 루틴 달성률" aria-valuemin={0} aria-valuemax={100} aria-valuenow={achievementRate===null?undefined:Number(achievementRate)} aria-valuetext={weeklyPlanning ? achievementRate===null?'확인 불가':format(achievementRate,0)+'%' : undefined}><span style={{width:(achievementRate??'0')+'%'}} /></div>
@@ -150,8 +142,9 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
         {plannedDays!==null&&achievementRate===null&&<p className="muted small">유산소 목표 달성 확인 필요</p>}
       </div>
       <WeekDateGrid days={weekDays.map(day => {
-        const result = dayStatus(day, day.date, today)
-        const mark = result.kind === 'unknown' ? (sampleAchievement && day.reviewStatus !== 'PENDING' ? '?' : '·')
+        const result = dayStatus(day.plan, day.date, today)
+        const display = day.plan?.achievement.displayStatus
+        const mark = result.kind === 'unknown' ? (display === 'PENDING' || day.date > today ? '·' : '?')
           : result.kind === 'planned' ? '·' : result.mark
         return { date: day.date, weekday: weekdays[dayOfWeek(day.date) - 1],
           label: weeklyPlanning ? day.date + ' ' + result.label : day.date,
@@ -162,7 +155,7 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
     <Card className={activityStyles.cardio} aria-busy={periodLoading}><div className={activityStyles.sectionHeading}><h2>유산소 현황</h2><Button variant="quiet" compact onClick={()=>setCardioDetail(!cardioDetail)} aria-expanded={cardioDetail}>{cardioDetail?'상세 닫기':'상세 보기 ›'}</Button></div>
       <div className={activityStyles.cardioMetrics}>
         <div><span><RecordMainIcon kind="clock" />누적 유산소 시간</span><strong>{activeCardioMs !== undefined && cardioTime(activeCardioMs)}</strong></div>
-        <div><span><RecordMainIcon kind="plan" />누적 일수</span><strong>{data && (sampleCardio ? sampleCardio.days+'일':'미확인')}</strong></div>
+        <div><span><RecordMainIcon kind="plan" />누적 일수</span><strong>{data && (sampleCardio?.days ?? data.cardioWorkoutDays) + '일'}</strong></div>
       </div>
       <section className={activityStyles.cardioKinds}><h3>종류별 누적 거리</h3>
         {cardioTotals.map(c=><div className={activityStyles.cardioKind} key={c.kind}><span><ExerciseIcon kind={c.kind==='BIKE'?'cycling':c.kind==='TREADMILL'||c.kind==='OUTDOOR'?'running':'other'} />{cardioKinds[c.kind]??c.kind}</span>
@@ -171,7 +164,7 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
       </section>
       <p className="muted small">{sampleCardio?'UI 검토용 합성 유산소 기록':<>선택 기간 실제 기록 기준 · 계획 외 유산소도 포함{!preview&&'. 미전송 기록은 포함되지 않습니다.'}</>}</p>
       <div className={`stack ${activityStyles.cardioDetails}`} hidden={!cardioDetail}>
-        <div className="record-pair">{activeCardioMs !== undefined && <p className="muted small">{sampleCardio?'시연':'실제'} 누적 {cardioTime(activeCardioMs)}{sampleCardio?' · 계획 없음':plannedMs===null?' · 계획 시간 확인 불가':plannedMs===0n?' · 계획 없음':' / 계획 '+cardioTime(plannedMs.toString())}</p>}<Button variant="quiet" onClick={onHistory}>운동 이력 ›</Button></div>
+        <div className="record-pair">{activeCardioMs !== undefined && <p className="muted small">{sampleCardio?'시연':'실제'} 누적 {cardioTime(activeCardioMs)}{sampleCardio?' · 계획 없음':plannedMs===null?' · 계획 시간 확인 불가':plannedMs==='0'?' · 계획 없음':' / 계획 '+cardioTime(plannedMs)}</p>}<Button variant="quiet" onClick={onHistory}>운동 이력 ›</Button></div>
         {cardioTotals.map(c=><section key={c.kind}>
           <p className="muted small">{cardioKinds[c.kind]??c.kind} · {cardioTime(c.activeMs)}{c.distanceKm!==null&&' · '+c.distanceKm+' km'}</p>
           <small className="muted">{[
@@ -218,7 +211,17 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   const settlePlan = useCallback((ready: boolean, failure?: string) => setPlanReady({ ready, failure }), [])
   const [retainPlan, setRetainPlan] = useState(screen === 'plan')
   if ((screen === 'plan' || requestedScreen === 'plan') && !retainPlan) setRetainPlan(true)
-  const [activityPeriod, setActivityPeriod] = useScreenHistory<PeriodSelection>('activity-period:' + identity + (preview?.activity ? ':sample' : ''), { mode:'week', anchor:preview?.activity?.period.fromDate??preview?.today??localToday() })
+  const [clock, setClock] = useState(() => new Date())
+  useEffect(() => {
+    if (!enabled) return
+    const tick = () => setClock(new Date())
+    const interval = window.setInterval(tick, 30000)
+    window.addEventListener('pageshow', tick)
+    return () => { window.clearInterval(interval); window.removeEventListener('pageshow', tick) }
+  }, [enabled])
+  const timeZone = schedule?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+  const today = preview?.today ?? dateInZone(clock, timeZone)
+  const [activityPeriod, setActivityPeriod] = useScreenHistory<PeriodSelection>('activity-period:' + identity + (preview?.activity ? ':sample' : ''), { mode:'week', anchor:preview?.activity?.period.fromDate ?? today })
   type Mode = PeriodSelection['mode']
   const inActivity = screen === 'activity' || requestedScreen === 'activity'
   const selectionKey = enabled && inActivity ? JSON.stringify([identity, activityPeriod]) : null
@@ -232,22 +235,21 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   const invalid = useRef(onInvalid)
   useEffect(() => { invalid.current = onInvalid }, [onInvalid])
   const { userId, dataGeneration } = scope
-  const weekAnchor = inActivity ? activityPeriod.anchor : preview?.today ?? localToday()
+  const weekAnchor = inActivity ? activityPeriod.anchor : today
   const { fromDate: weekFrom, toDateExclusive: weekTo } = selectedPeriod({ mode: 'week', anchor: pending?.mode === 'week' ? pending.anchor : weekAnchor })
   const { fromDate: monthFrom, toDateExclusive: monthTo } = selectedPeriod({ mode: 'month', anchor: pending?.mode === 'month' ? pending.anchor : activityPeriod.anchor })
   const cachedPeriod = (value: PeriodSelection) => {
     const {fromDate, toDateExclusive} = selectedPeriod(value)
-    return overviews.find(item => item.key === [identity, fromDate, toDateExclusive].join(':'))?.data ?? null
+    return overviews.find(item => item.key === [identity, timeZone, fromDate, toDateExclusive].join(':'))?.data ?? null
   }
-  const weekKey = [identity, weekFrom, weekTo].join(':')
-  const monthKey = [identity, monthFrom, monthTo].join(':')
-  const appliedVersion = schedule?.appliedVersion
-  const [knownSchedule, setKnownSchedule] = useState({ appliedVersion, changes: 0 })
-  const scheduleReceived = appliedVersion !== undefined && appliedVersion !== knownSchedule.appliedVersion
-  const scheduleChanges = knownSchedule.changes + Number(scheduleReceived && knownSchedule.appliedVersion !== undefined)
-  // The initial schedule GET supplies metadata. Only later applied-version changes invalidate Overview.
-  if (scheduleReceived) setKnownSchedule({ appliedVersion, changes: scheduleChanges })
-  const overviewRevision = dataRevision === undefined ? refreshKey : JSON.stringify([dataRevision, scheduleChanges])
+  const weekKey = [identity, timeZone, weekFrom, weekTo].join(':')
+  const monthKey = [identity, timeZone, monthFrom, monthTo].join(':')
+  const scheduleVersion = schedule && JSON.stringify([schedule.activeId, schedule.appliedVersion])
+  const [knownSchedule, setKnownSchedule] = useState({ version: scheduleVersion, changes: 0 })
+  const scheduleChanged = !!scheduleVersion && scheduleVersion !== knownSchedule.version
+  const scheduleChanges = knownSchedule.changes + Number(scheduleChanged && !!knownSchedule.version)
+  if (scheduleChanged) setKnownSchedule({ version: scheduleVersion, changes: scheduleChanges })
+  const overviewRevision = JSON.stringify([dataRevision ?? refreshKey, scheduleChanges])
   const weekRequest = JSON.stringify([weekKey, overviewRevision, retryCount.week])
   const monthRequest = JSON.stringify([monthKey, overviewRevision, retryCount.month])
   // The monthly view still uses the selected anchor's week for routine achievement.
@@ -256,7 +258,7 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   const weekly = cachedPeriod({ mode: 'week', anchor: weekAnchor })
   const monthly = cachedPeriod({ mode: 'month', anchor: activityPeriod.anchor })
   const current = inActivity && activityPeriod.mode === 'month' ? monthly : weekly
-  const summaryOverview = cachedPeriod({ mode: 'week', anchor: preview?.today ?? localToday() })
+  const summaryOverview = cachedPeriod({ mode: 'week', anchor: today })
   const failedMode = inActivity ? pending?.mode ?? activityPeriod.mode : 'week'
   const failedRequest = failedMode === 'week' ? weekRequest : monthRequest
   const failure = failures[failedMode]
@@ -339,7 +341,7 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
     if (!samePeriod && !cachedPeriod(value)) {
       setQueuedPeriod({ origin: selectionKey, value })
       const {fromDate, toDateExclusive} = selectedPeriod(value)
-      const failed = JSON.stringify([[identity, fromDate, toDateExclusive].join(':'), overviewRevision, retryCount[value.mode]])
+      const failed = JSON.stringify([[identity, timeZone, fromDate, toDateExclusive].join(':'), overviewRevision, retryCount[value.mode]])
       if (failures[value.mode]?.request === failed) retry(value.mode)
       return
     }
@@ -353,7 +355,7 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
     setOpenIssue(null)
     rememberAnalysisReturn()
     if (!preview && (next === 'plan' && workoutApi || (next === 'activity' || next === 'muscles') &&
-      !cachedPeriod(next === 'activity' ? activityPeriod : { mode: 'week', anchor: localToday() }))) {
+      !cachedPeriod(next === 'activity' ? activityPeriod : { mode: 'week', anchor: today }))) {
       if (next === 'plan') {
         setPlanReady({ ready: false })
         if (scheduleIssue) onRetrySchedule?.()
@@ -375,14 +377,14 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   return <section ref={panel} className={`stack statistics record-screen ${shown==='summary'?styles.main:''} ${shown==='activity'?activityStyles.page:''}`}
     aria-label="운동 기록·분석" data-tab-overview={shown === 'summary' || undefined}>
     {shown === 'activity' || shown === 'plan' || shown === 'muscles' || shown === 'history' ? <RecordSubpageHeader title={shown==='activity'?'운동 현황':shown==='plan'?'주간 근육 계획':shown==='muscles'?'주간 근육 통계':'전체 운동 이력'} onBack={back} backLabel={initialPreset?'루틴으로':'기록으로'} /> : null}
-    {shown === 'activity' && <PeriodControls variant="activity" days={current?.plannedDays} value={activityPeriod} pendingMode={issue ? undefined : pending?.mode} pendingValue={issue ? undefined : pending ?? undefined} onChange={changePeriod} />}
+    {shown === 'activity' && <PeriodControls variant="activity" today={today} days={current?.plannedDays} value={activityPeriod} pendingMode={issue ? undefined : pending?.mode} pendingValue={issue ? undefined : pending ?? undefined} onChange={changePeriod} />}
     {shown === 'growth' ? <GrowthPanel api={api.growth} scope={scope} refreshKey={refreshKey} onInvalid={onInvalid} onOpen={onOpen} onBack={back} backLabel={initialPreset?'루틴으로':'기록으로'} />
       : shown === 'plan' ? !workoutApi ? <p role="status">운동 계획 데이터 연결을 기다리고 있습니다.</p>
         : !schedule && scheduleIssue ? <ContentError title={scheduleIssue} action={onRetrySchedule && <RefreshButton loading={scheduleLoading} failure={scheduleIssue} onRefresh={onRetrySchedule} />} /> : null
       : shown === 'history' ? workoutApi ? <RecordFeed enabled={enabled} cached={historyPage} onPage={setHistoryPage} api={workoutApi} scope={scope} refreshKey={refreshKey} onOpen={onOpen} onInvalid={onInvalid} /> : <p>운동 이력 연결 필요</p>
       : <>{(displayed || shown === 'summary' || shown === 'activity') ? <div className="stack record-statistics-body" data-activity-state={shown === 'activity' ? activityState : undefined}>
           {shown === 'activity' && activityState === 'loading' && <span role="status" className="sr-only">선택 기간의 운동 통계를 불러오는 중입니다.</span>}
-          <StatisticsView achievementPlanning={achievement} achievementAnchor={activityPeriod.anchor} data={displayed?.statistics ?? null} planning={displayed} identity={identity} screen={shown} onScreen={openScreen} onOpen={onOpen} onHistory={()=>setScreen('history')} activityReads={shown === 'activity' && enabled ? { api, scope, revision: dataRevision ?? refreshKey, onInvalid } : undefined} activityState={activityState}/>
+          <StatisticsView today={today} achievementPlanning={achievement} achievementAnchor={activityPeriod.anchor} data={displayed?.statistics ?? null} planning={displayed} identity={identity} screen={shown} onScreen={openScreen} onOpen={onOpen} onHistory={()=>setScreen('history')} activityReads={shown === 'activity' && enabled ? { api, scope, revision: dataRevision ?? refreshKey, onInvalid } : undefined} activityState={activityState}/>
         </div> : !issue && !refreshing && <StatisticsWait pending skeleton label="운동 통계를 불러오는 중입니다." />}
         {(issue || refreshing) && (displayed ? retryOverview : <ContentError title={readIssue} action={retryOverview} />)}
         {shown === 'summary' && <section className={`recent-records ${styles.recent}`}>{workoutApi ? <RecordFeed enabled={enabled} cached={recentPage} onPage={setRecentPage} api={workoutApi} scope={scope} refreshKey={refreshKey} onOpen={openRecent} onInvalid={onInvalid} timeZone={schedule?.timeZone} onViewAll={()=>openScreen('history')} refreshRef={recentRefresh} recent /> : <><div className={styles.recentHeading}><h2>최근 운동</h2><Button compact variant="quiet" onClick={() => openScreen('history')}>전체 보기 {iconGlyphs.next}</Button></div><p>최근 7일 데이터 연결 필요</p></>}</section>}</>}

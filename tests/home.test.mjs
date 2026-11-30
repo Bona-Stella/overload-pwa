@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { dateInZone, weekDates, dayStatus, representativeExercises } from '../src/features/home/model.ts'
-import { loadHome } from '../src/features/home/load.ts'
-import { routine, scope, OTHER, session } from './fixtures/workout-online-data.mjs'
+import { dateInZone, weekDates, dayStatus } from '../src/features/home/model.ts'
+import { readSelectedRoutine, routineDetailKey } from '../src/features/home/load.ts'
+import { routine, scope, OTHER, session, bootstrap } from './fixtures/workout-online-data.mjs'
 registerHooks({ load(url, context, next) {
   if (url.endsWith('.css')) return { format: 'module', source: 'export default new Proxy({}, {get:(_,key)=>String(key)})', shortCircuit: true }
   if (url.endsWith('.tsx')) return { format: 'module', source: ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023 } }).outputText, shortCircuit: true }
@@ -30,7 +30,7 @@ test('Monday-Sunday date arithmetic survives DST and year boundaries', () => {
   assert.deepEqual(weekDates('2026-11-01'), ['2026-10-26','2026-10-27','2026-10-28','2026-10-29','2026-10-30','2026-10-31','2026-11-01'])
 })
 test('past-day marks distinguish server achievement from pending, missed and rest', () => {
-  const classify = (displayStatus, status = 'PLANNED') => dayStatus({ status, displayStatus }, '2026-11-02', '2026-11-05')
+  const classify = (displayStatus, status = 'PLANNED') => dayStatus({ status, achievement: { displayStatus } }, '2026-11-02', '2026-11-05')
   assert.equal(classify('FULL').mark, '✓')
   assert.equal(classify('PARTIAL').mark, '△')
   assert.equal(classify('BELOW').label, '기준 미달')
@@ -42,7 +42,7 @@ test('past-day marks distinguish server achievement from pending, missed and res
   assert.equal(classify('SCHEDULED').label, '검사 대기')
 })
 test('weekday occupies the status slot until a server result replaces it, including same-day completion',()=>{
-  const mark=(displayStatus,date,today)=>dayStatus({status:'PLANNED',displayStatus},date,today).mark
+  const mark=(displayStatus,date,today)=>dayStatus({status:'PLANNED',achievement:{displayStatus}},date,today).mark
   assert.equal(mark('SCHEDULED','2026-11-02','2026-11-02'),'월')
   assert.equal(mark('FULL','2026-11-02','2026-11-02'),'✓')
   assert.equal(mark('MISSED','2026-11-02','2026-11-03'),'×')
@@ -61,72 +61,25 @@ test('saved plan strings retain precision and WEIGHT/CARDIO have independent lis
   assert.equal(cardio.intensity.value, '8.123456')
   assert.equal((html.match(/<ol>/g) ?? []).length, 2)
   assert.equal((html.match(/총 1종목/g) ?? []).length, 2)
-  assert.equal(representativeExercises(mixed), '벤치프레스 · 러닝머신')
   assert.equal(cardioPlanLabel({ ...cardio, intensity: null, targetSeconds: 90, targetDistanceKm: '0' }), '1:30 · 0.0km')
   assert.equal(cardioPlanLabel({ ...cardio, intensity: { mode: 'PACE', value: '5.333333' }, targetDistanceKm: null }), '20:00 · 5:20\u00a0분/km')
 })
-function fixture() {
-  const calls = [], schedule = { timeZone: 'Asia/Seoul', assignments: [{ dayOfWeek: 1, routineId: routine.id }] }, overview = { plannedDays: [], statistics: { recentSessions: [{ id: OTHER }] } }
-  const api = { async routine(_scope, id) { calls.push(id); return { ...routine, id } }, async detail() { return session({ status: 'FINISHED' }) } }
-  const active = { ...schedule, activeId: routine.id, appliedVersion: schedule.version, presets: [{ id: routine.id, assignments: schedule.assignments }] }, statistics = { async overview(_scope, period) { calls.push(period); return overview } }
-  const summaries = [{ id: routine.id, name: routine.name, version: routine.version }]
-  api.routines = async () => ({ ...scope, routines: summaries })
-  const cache = new Map(), signal = new AbortController().signal
-  const start = () => loadHome(scope, api, summaries, active, statistics, cache, new Date('2026-11-01T15:30:00Z'), 'America/Los_Angeles', signal)
-  return { calls, api, statistics, summaries, cache, signal, start, read: async () => {
-    const {todayPlan, plan, week} = start()
-    const [routinePlan, weekly] = await Promise.all([plan, week, todayPlan])
-    return { ...routinePlan, ...weekly }
-  } }
-}
-test('home reads authoritative timezone then overview; successful routine details reused by version', async () => {
-  const f = fixture(), first = await f.read()
-  assert.deepEqual(f.calls[0], { fromDate: '2026-11-02', toDateExclusive: '2026-11-09' })
-  assert.equal(first.routines.get(routine.id).version, routine.version)
-  await f.read(); assert.equal(f.calls.filter(x => x === routine.id).length, 1)
-  f.summaries[0].version = '9007199254740995'; await f.read()
-  assert.equal(f.calls.filter(x => x === routine.id).length, 2)
+test('selected routine cache keys isolate account, generation, routine and exact version', () => {
+  const key = routineDetailKey(scope, routine.id, routine.version)
+  assert.notEqual(key, routineDetailKey({ ...scope, userId: OTHER }, routine.id, routine.version))
+  assert.notEqual(key, routineDetailKey({ ...scope, dataGeneration: '1' }, routine.id, routine.version))
+  assert.notEqual(key, routineDetailKey(scope, OTHER, routine.version))
+  assert.notEqual(key, routineDetailKey(scope, routine.id, String(BigInt(routine.version) + 1n)))
 })
-test('a late detail older than the refreshed list cannot become the home plan', async () => {
-  const f = fixture()
-  const previous = await f.read()
-  assert.equal(previous.routines.get(routine.id).version, routine.version)
-  const next = String(BigInt(routine.version) + 1n)
-  f.summaries[0].version = next
-  const stale = await f.read()
-  assert.equal(stale.routines.has(routine.id), false)
-  assert.deepEqual(stale.unavailable, [routine.id])
-  f.api.routine = async () => ({ ...routine, version: next, weightPlacements: [{ ...routine.weightPlacements[0], approvedWeightKg: '47.5' }] })
-  const latest = (await f.read()).routines.get(routine.id)
-  assert.equal(latest.version, next)
-  assert.equal(latest.weightPlacements[0].approvedWeightKg, '47.5')
-})
-test('a slow or failed weekly request does not delay the ready routine plan', async () => {
-  const f = fixture()
-  let failWeek
-  f.statistics.overview = () => new Promise((_, reject) => { failWeek = reject })
-  const {plan, week} = f.start()
-  assert.equal((await plan).routines.get(routine.id).name, routine.name)
-  failWeek(Error('offline'))
-  await assert.rejects(week, /offline/)
-})
-test('today’s assigned routine is ready before other routine choices without issuing duplicate reads', async () => {
-  const f = fixture()
-  f.summaries.unshift({ id: OTHER, name: '다른 루틴', version: routine.version })
-  let allowOther
-  const other = new Promise(resolve => { allowOther = resolve })
-  const read = f.api.routine
-  f.api.routine = async (scope, id) => {
-    const detail = await read(scope, id)
-    if (id === OTHER) await other
-    return detail
-  }
-  const {todayPlan, plan, week} = f.start()
-  assert.deepEqual([...(await todayPlan).routines.keys()], [routine.id])
-  assert.deepEqual(f.calls.filter(call => typeof call === 'string'), [routine.id, OTHER])
-  allowOther()
-  assert.equal((await plan).routines.size, 2)
-  await week
+test('a selected routine must match the listed version and reads only the requested ID', async () => {
+  const calls = []
+  const latest = String(BigInt(routine.version) + 1n)
+  const signal = new AbortController().signal
+  const api = { async routine(...args) { calls.push(args); return routine } }
+  await assert.rejects(readSelectedRoutine(scope, api, routine.id, latest, signal), { code: 'ROUTINE_VERSION_CONFLICT' })
+  assert.deepEqual(calls, [[scope, routine.id, signal]])
+  api.routine = async () => ({ ...routine, version: latest })
+  assert.equal((await readSelectedRoutine(scope, api, routine.id, latest, signal)).version, latest)
 })
 test('weekly data can render while the routine plan is still pending, without fake statistics', () => {
   const startup = renderToStaticMarkup(React.createElement(HomeStartup))
@@ -138,57 +91,26 @@ test('weekly data can render while the routine plan is still pending, without fa
   assert.match(view, /data-loading-skeleton="home-today"/)
   assert.doesNotMatch(view, /data-loading-skeleton="home-week"|0세트|0kg|표시할 운동 기록이 없습니다/)
 })
-test('individual detail failures do not fabricate plans or zero performed counts', async () => {
-  const f = fixture(); f.api.routine = async () => { throw Error('offline') }; let detailReads = 0; f.api.detail = async () => { detailReads++; throw Error('offline') }
-  const data = await f.read()
-  assert.equal(data.routines.size, 0); assert.deepEqual(data.unavailable, [routine.id]); assert.equal(detailReads, 0)
-  assert.equal(f.cache.size, 0)
-})
-test('rest day, unavailable routine details and recovered home plans expose consistent start controls', async () => {
-  const f = fixture()
-  const rest = { version: '1', assignments: [] }
-  const render = (data, extra = {}) => renderToStaticMarkup(React.createElement(HomeView, {
-    today: '2026-11-02', localReady: true, canStart: true, data, ...extra,
+test('START stays disabled pending the selected detail, and keeps active and unconfirmed protections', () => {
+  const date = '2026-11-02'
+  const data = { schedule: { version: '1', assignments: [{ dayOfWeek: 1, routineId: routine.id }] },
+    summaries: bootstrap.routines, routines: new Map([[routine.id, routine]]) }
+  const render = (patch = {}, options = {}) => renderToStaticMarkup(React.createElement(HomeView, {
+    today: date, localReady: true, canStart: true, data: { ...data, ...patch }, ...options,
   }))
   const start = html => html.match(/<button[^>]+data-click-action="start"[^>]*>/)?.[0] ?? ''
-  f.api.routine = async () => { throw Error('detail unavailable') }
-  const failed = await f.read()
-  const unavailable = render({ ...failed, schedule: rest })
-  assert.match(unavailable, /루틴 구성을 불러오지 못했어요/)
-  assert.match(unavailable, /새로고침/)
-  assert.equal(start(unavailable), '')
-  f.api.routine = async () => routine
-  const recovered = await f.read()
-  const unselected = render({ ...recovered, schedule: rest })
-  assert.match(unselected, /오늘은 쉬어가는 날/)
-  assert.equal(start(unselected), '')
-  assert.match(unselected, /오늘만 다른 루틴 선택/)
-  assert.doesNotMatch(unselected, /루틴 구성을 불러오지 못했어요/)
-  const retry = render({ ...recovered, schedule: rest }, { attempt: true })
-  assert.match(retry, /data-click-action="retry-start"[^>]*>기존 시작 요청 다시 확인/)
-  const today = { ...recovered, schedule: { ...rest, assignments: [{ dayOfWeek: 1, routineId: routine.id }] } }
-  assert.equal(start(render(today, { protectedView: true, completeRest: true })), '')
-  assert.match(start(render(today)), /data-click-action/)
-  assert.doesNotMatch(start(render(today)), / disabled=/)
-  assert.match(start(render(today, { protectedView: true })), / disabled=/)
-  assert.match(start(render(today, { verifiedRoutines: null })), / disabled=/)
-  assert.match(start(render(today, { canStart: false, startReadIssue: '일정을 불러오지 못했어요.' })), / disabled=/)
-  const emptyRoutine = { ...routine, weightPlacements: [], cardioPlacements: [] }
-  const empty = render({ ...today, routines: new Map([[routine.id, emptyRoutine]]) })
+  assert.doesNotMatch(start(render()), / disabled=/)
+  assert.match(start(render({ routines: new Map() }, { detailPending: true })), / disabled=/)
+  assert.match(start(render({ routines: new Map(), unavailable: [routine.id] })), / disabled=/)
+  assert.match(start(render({}, { protectedView: true })), / disabled=/)
+  assert.match(start(render({}, { canStart: false, startReadIssue: '일정 확인 필요' })), / disabled=/)
+  const rest = { schedule: { version: '1', assignments: [] } }
+  assert.match(render(rest), /오늘은 쉬어가는 날/)
+  assert.equal(start(render(rest)), '')
+  assert.match(render(rest, { attempt: true }), /data-click-action="retry-start"[^>]*>기존 시작 요청 다시 확인/)
+  const empty = render({ routines: new Map([[routine.id, { ...routine, weightPlacements: [], cardioPlacements: [] }]]) })
   assert.match(start(empty), / disabled=/)
   assert.match(empty, /이 루틴에 등록된 운동이 없어요/)
-})
-test('owner and generation failures abort the home result instead of rendering a partial account', async () => {
-  for (const code of ['OWNER_MISMATCH','DATA_GENERATION_MISMATCH']) {
-    const f = fixture(); f.api.routine = async () => { throw Object.assign(Error('boundary'), { code }) }
-    await assert.rejects(f.read(), { code })
-  }
-})
-test('many routines use at most four concurrent detail reads', async () => {
-  const f = fixture(); let active = 0, maximum = 0
-  f.summaries.splice(0, 1, ...Array.from({ length: 13 }, (_, i) => ({ id: String(i), version: '1' })))
-  f.api.routine = async (_scope, id) => { maximum = Math.max(maximum, ++active); await new Promise(r => setTimeout(r, 3)); --active; return { ...routine, id } }
-  const data = await f.read(); assert.equal(data.routines.size, 13); assert.equal(maximum, 4)
 })
 test('empty plan sections remain visible', () => {
   const html = renderToStaticMarkup(React.createElement(RoutinePlan, { routine }))

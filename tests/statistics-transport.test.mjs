@@ -1,3 +1,4 @@
+import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AuthApi } from '../src/features/auth/api.ts'
@@ -20,8 +21,8 @@ const placement = { routineId: ROUTINE, placementId: PLACEMENT, routineName: 'ìš
 const overview = () => ({ statistics: {
   ...scope, ...period, planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
   summary: { plannedSets: '0', completedSets: '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
-  cardioActiveMs: '0', unmappedCompletedSets: '0', days: [], exercises: [], muscles: [], groups: [], officialWorkoutMs:null,sessionsWithoutCompleteTiming:'1',groupActuals: [], cardio: [], recentSessions: [],
-}, effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0, plannedDays: [], cardioByKind: [] })
+  cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs:null,sessionsWithoutCompleteTiming:'1',cardio: [],
+}, effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() })
 
 // Only the network is substituted: feature API -> AuthController -> AuthApi -> fetch.
 async function connected(handler, { userId = USER, boundary } = {}) {

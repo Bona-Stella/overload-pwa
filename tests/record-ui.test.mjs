@@ -1,3 +1,4 @@
+import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
 import { displayDecimal, sumDecimals } from '../src/features/statistics/display-decimal.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -25,11 +26,11 @@ const { StatisticsView }=await import('../src/features/statistics/StatisticsPane
 const html=(component,props)=>renderToStaticMarkup(React.createElement(component,props))
 
 test('the day badge displays the server status independently of the official fraction',()=>{
-  const day={status:'PLANNED',effectiveDay:'0',officialFraction:{numerator:'0',denominator:'1'},displayStatus:'PARTIAL',reviewStatus:'PERFORMED',selectedSessionId:OTHER}
+  const day={status:'PLANNED',reviewStatus:'PERFORMED',achievement:{officialFraction:{numerator:'0',denominator:'1'},displayStatus:'PARTIAL',selectedSessionId:OTHER}}
   const before=structuredClone(day)
   assert.equal(dayStatus(day,'2026-11-13','2026-11-14').mark,'△')
-  assert.equal(dayStatus({...day,displayStatus:'BELOW'},'2026-11-13','2026-11-14').mark,'×')
-  assert.equal(dayStatus({...day,displayStatus:'FULL'},'2026-11-13','2026-11-14').mark,'✓')
+  assert.equal(dayStatus({...day,achievement:{...day.achievement,displayStatus:'BELOW'}},'2026-11-13','2026-11-14').mark,'×')
+  assert.equal(dayStatus({...day,achievement:{...day.achievement,displayStatus:'FULL'}},'2026-11-13','2026-11-14').mark,'✓')
   assert.equal(dayStatus(day,'2026-11-16','2026-11-14').mark,'월')
   assert.deepEqual(day,before)
 })
@@ -62,8 +63,10 @@ test('plan defaults to hiding zero rows and rendering relative bars without guid
   assert.doesNotMatch(result,/▼|>zero<|근성장 추천/)
 })
 test('actual muscle contribution preserves half sets and never weights volume or fabricates missing plans',()=>{
-  const w={plannedSets:'9',completedSets:'3',volumeLoadKg:'100.25'}
-  const result=actualAnalysis({summary:{completedSets:'3'},muscles:[{id:'m',name:'근육',groupCode:'CHEST',role:'PRIMARY',weights:w,contributionSets:'3.0'},{id:'m',name:'근육',groupCode:'CHEST',role:'SECONDARY',weights:w,contributionSets:'1.5'}]})
+  const groups = emptyOverviewGroups()
+  groups.actualGroups.byDimension.muscles = [{ muscleId: 'm', name: '근육', groupCode: 'CHEST',
+    participatingSets: '6', contributionSets: '4.5', volumeKg: '100.25' }]
+  const result = actualAnalysis({ ...groups, statistics: { summary: { completedSets: '6' } } })
   assert.equal(result.muscles[0].actual,'4.5');assert.equal(result.muscles[0].volume,'100.25');assert.equal(result.muscles[0].planned,null)
 })
 test('week captions show actual Monday-Sunday ranges across month and year boundaries',()=>{
