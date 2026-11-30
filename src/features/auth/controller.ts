@@ -2,8 +2,9 @@ import { combinationMemoRoot } from '../workout-online/combination-memo-contract
 import { AuthApi, AuthError } from './api.ts'
 import { emptyAccount } from './account.ts'
 import type { AccountState } from './account.ts'
-import type { Identity, ServerSession } from './api.ts'
+import type { DeviceLogout, Identity, ServerSession } from './api.ts'
 import type { AuthBoundary } from '../workout-local/offline-access.ts'
+import { offlineStore } from '../workout-local/offline.ts'
 
 export type AuthIssue = { code: string; message: string; tone?: 'warning' }
 export type AuthState = {
@@ -13,7 +14,7 @@ export type AuthState = {
   localWorkoutUserId?: string | null
   // A transient outage can admit the scoped local workout. A definite 401 cannot.
   offlineNetworkFailure?: boolean
-  pending: null | 'request' | 'verify' | 'logout' | 'google' | 'restore' | 'account' | 'proof-request' | 'proof-verify' | 'contact' | 'contact-navigation' | 'cancel-registration' | 'identity-change' | 'link' | 'link-navigation'
+  pending: null | 'request' | 'verify' | 'logout' | 'remote-logout' | 'google' | 'restore' | 'account' | 'proof-request' | 'proof-verify' | 'contact' | 'contact-navigation' | 'cancel-registration' | 'identity-change' | 'link' | 'link-navigation'
   challenge: null | { id: string | null; email: string; expiresAt: number }
   resendAt: number
   verifyAt: number
@@ -33,6 +34,7 @@ export function authIssue(error: unknown): AuthIssue {
   const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
   let message = '요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.'
   if (e.code === 'NETWORK' || e.code === 'TIMEOUT') message = '서버에 연결하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.'
+  else if (e.code === 'DEVICE_STORAGE') message = '이 기기의 로그인 정보를 저장하지 못했습니다. 브라우저 저장소 설정을 확인해 주세요.'
   else if (e.code === 'CSRF_INVALID') message = '보안 확인이 만료됐습니다. 다시 눌러 새 보안 정보로 요청해 주세요. 이전 요청은 자동 재실행하지 않습니다.'
   else if (e.code === 'OTP_INVALID') message = '코드가 맞지 않거나 만료됐습니다. 받은 메일과 유효시간을 확인해 주세요.'
   else if (e.status === 429) message = '요청 또는 입력 제한에 도달했습니다. 안내된 시간이 지난 뒤 다시 시도해 주세요.'
@@ -76,7 +78,8 @@ export class AuthController {
   private readSessionCheck: { generation: number; result: Promise<ServerSession | null> } | null = null
   private accountDetailsCache: Pick<AccountState, 'identities' | 'contact'> | null = null
   private readonly boundary?: AuthBoundary
-  constructor(api = new AuthApi(), now = () => Date.now(), navigate = (path: string) => window.location.assign(path), route: (path: string) => void = () => {}, boundary?: AuthBoundary) { this.api = api; this.now = now; this.navigate = navigate; this.route = route; this.boundary = boundary }
+  private readonly deviceId: () => Promise<string>
+  constructor(api = new AuthApi(), now = () => Date.now(), navigate = (path: string) => window.location.assign(path), route: (path: string) => void = () => {}, boundary?: AuthBoundary, deviceId = () => offlineStore.deviceId()) { this.api = api; this.now = now; this.navigate = navigate; this.route = route; this.boundary = boundary; this.deviceId = deviceId }
   getSnapshot = () => this.state
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   private successSequence = 0
@@ -185,7 +188,8 @@ export class AuthController {
     const generation = this.generation
     this.running = true; this.set({ pending: 'verify', issue: null, notice: '' })
     try {
-      await this.api.verifyOtp(challenge.email, challenge.id, code)
+      const deviceId = await this.loginDeviceId()
+      await this.api.verifyOtp(challenge.email, challenge.id, code, deviceId)
       // A consumed OTP is never retried if session restoration or CSRF retrieval fails.
       this.set({ challenge: null })
       const session = await this.api.session()
@@ -206,29 +210,118 @@ export class AuthController {
   cancelOtp() {
     if (!this.running) this.set({ challenge: null, issue: null, notice: '' })
   }
-  async logout() {
-    if (this.running || this.state.status !== 'authenticated') return
+  async logout(request?: DeviceLogout) {
+    const expected = this.state.userId
+    if (this.running || this.state.status !== 'authenticated' || !expected) return false
     this.localWorkoutLocked = true
-    this.running = true; this.generation++; this.set({ pending: 'logout', localWorkoutUserId: null, offlineNetworkFailure: false, issue: null, account: emptyAccount(), accountOpen: false })
+    this.running = true
+    const generation = ++this.generation
+    this.set({ pending: 'logout', localWorkoutUserId: null, offlineNetworkFailure: false, issue: null })
     try {
       await this.boundary?.deny()
-      await this.api.logout()
-      if (await this.api.session()) throw new AuthError('RESPONSE_INVALID')
-      this.set({ userId: null, challenge: null })
-      await this.api.refreshCsrf()
-      this.set({ status: 'anonymous', issue: null, notice: '로그아웃했습니다.' })
+      await this.prepareWrite(expected, generation)
+      if (request) {
+        const devices = await this.api.devices()
+        if (devices.userId !== expected || !devices.devices.some(device => device.current) || request.scope === 'OTHERS'
+          || request.scope === 'DEVICE' && request.deviceId !== devices.currentDeviceId) throw new AuthError('RESPONSE_INVALID')
+        const result = await this.api.logoutDevices(request)
+        if (result.userId !== expected || !result.currentSessionRevoked) throw new AuthError('RESPONSE_INVALID')
+      } else await this.api.logout()
     } catch (error) {
-      this.set({ status: 'unavailable', issue: authIssue(error), challenge: null })
+      // A response can be lost after revocation commits. Read the session once and never replay a logout.
+      this.set({ issue: authIssue(error) })
+    }
+    try {
+      const session = await this.api.session()
+      if (session) {
+        if (session.userId !== expected) { this.invalidateLocalWorkoutAccess(); return false }
+        this.localWorkoutLocked = false
+        await this.boundary?.identity(expected)
+        if (request) await this.api.devices()
+        this.set({ issue: { code: 'LOGOUT_UNCONFIRMED', message: '로그아웃 결과를 확인하지 못했어요. 최신 기기 목록을 확인한 뒤 다시 시도해 주세요.' } })
+        return false
+      }
+      this.api.clearCsrf?.()
+      this.set({ status: 'anonymous', userId: null, account: emptyAccount(), accountOpen: false, challenge: null, issue: null, notice: '로그아웃했습니다.' })
+      await this.api.refreshCsrf().catch(() => {})
+      return true
+    } catch (error) {
+      this.set({ status: 'unavailable', localWorkoutUserId: null, account: emptyAccount(), accountOpen: false, issue: authIssue(error), challenge: null })
+      return false
     } finally { await this.finish() }
   }
+
+  async readDevices(expected: string, signal?: AbortSignal) {
+    const generation = this.generation
+    if (this.state.status !== 'authenticated' || this.state.userId !== expected) throw new AuthError('SESSION_CHANGED', 409)
+    try {
+      const devices = await this.api.devices(signal)
+      if (signal?.aborted || this.generation !== generation || this.state.status !== 'authenticated'
+        || this.state.userId !== expected) throw new AuthError('REQUEST_SUPERSEDED')
+      if (devices.userId !== expected) throw new AuthError('SESSION_CHANGED', 409)
+      return devices
+    } catch (error) {
+      if (!signal?.aborted && this.generation === generation && error instanceof AuthError
+        && (error.status === 401 || error.code === 'SESSION_CHANGED')) this.accountFailure(error)
+      throw error
+    }
+  }
+
+  async logoutOtherDevices(request: DeviceLogout, currentDeviceId: string) {
+    const expected = this.state.userId
+    if (this.running || this.state.status !== 'authenticated' || !expected || request.scope === 'ALL'
+      || request.scope === 'DEVICE' && request.deviceId === currentDeviceId) return false
+    this.running = true
+    const generation = ++this.generation
+    this.set({ pending: 'remote-logout', issue: null })
+    try {
+      await this.prepareWrite(expected, generation)
+      const snapshot = await this.readDevices(expected)
+      if (snapshot.currentDeviceId !== currentDeviceId || !snapshot.devices.some(device => device.current)
+        || request.scope === 'DEVICE' && !snapshot.devices.some(device => device.deviceId === request.deviceId && !device.current)) {
+        throw new AuthError('RESPONSE_INVALID')
+      }
+      const result = await this.api.logoutDevices(request)
+      if (result.userId !== expected || result.currentSessionRevoked) throw new AuthError('SESSION_CHANGED', 409)
+      return true
+    } catch (error) {
+      // Refresh the live list even when the response was lost. OTHERS may race with a new login.
+      try {
+        const session = await this.api.session()
+        if (!session) throw new AuthError('AUTHENTICATION_REQUIRED', 401)
+        if (session.userId !== expected) throw new AuthError('SESSION_CHANGED', 409)
+        const devices = await this.readDevices(expected)
+        if (devices.currentDeviceId === currentDeviceId && (request.scope === 'DEVICE'
+          ? !devices.devices.some(device => device.deviceId === request.deviceId)
+          : devices.devices.every(device => device.current))) return true
+        this.set({ issue: { code: 'LOGOUT_UNCONFIRMED', message: '로그아웃 결과를 확인하지 못했어요. 최신 기기 목록에서 확인해 주세요.' } })
+      } catch (confirmation) {
+        if (this.state.status === 'authenticated') this.accountFailure(confirmation instanceof AuthError ? confirmation : error)
+      }
+      return false
+    } finally { await this.finish() }
+  }
+
   private async recoverSession() {
     try { await this.loadSession() } catch (error) { this.set({ status: 'unavailable', issue: authIssue(error) }) }
   }
-  googleLogin() {
+  private async loginDeviceId() {
+    try { return await this.deviceId() }
+    catch { throw new AuthError('DEVICE_STORAGE') }
+  }
+
+  async googleLogin() {
     if (this.running || this.state.status !== 'anonymous') return
+    const generation = this.generation
     this.running = true; this.set({ pending: 'google', challenge: null, issue: null })
-    // Fixed path, top-level navigation; no email, state, code, token or returnUrl parameters.
-    this.navigate('/oauth2/authorization/google')
+    try {
+      const deviceId = await this.loginDeviceId()
+      if (generation === this.generation && this.state.pending === 'google') {
+        this.navigate('/oauth2/authorization/google?deviceId=' + encodeURIComponent(deviceId))
+      }
+    } catch (error) {
+      if (generation === this.generation) { this.set({ issue: authIssue(error) }); await this.finish() }
+    }
   }
 
   private accountPatch(patch: Partial<AccountState>) { this.set({ account: { ...this.state.account, ...patch } }) }
@@ -253,11 +346,13 @@ export class AuthController {
     this.accountPatch({ ...details, loaded: true, form: null, linkForm: null, unlink: null })
   }
   async readSettingsAccount(expected: string, signal: AbortSignal) {
-    if (this.state.status !== 'authenticated' || this.state.pending !== null || this.state.userId !== expected) {
+    if (signal.aborted || this.state.status !== 'authenticated' || this.state.pending !== null || this.state.userId !== expected) {
       throw new AuthError('SESSION_CHANGED', 409)
     }
-    const { identities, contact } = await this.accountDetails(expected, this.generation, signal)
-    return { email: contact.status === 'VERIFIED' ? contact.maskedEmail : undefined,
+    const [{ identities, contact }, devices] = await Promise.all([
+      this.accountDetails(expected, this.generation, signal), this.readDevices(expected, signal),
+    ])
+    return { deviceCount: devices.devices.length, email: contact.status === 'VERIFIED' ? contact.maskedEmail : undefined,
       loginMethods: [...new Set(identities.map(identity => identity.provider))] }
   }
   private async prepareWrite(expected: string, generation: number) {

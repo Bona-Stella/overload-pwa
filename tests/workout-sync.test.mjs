@@ -43,6 +43,44 @@ async function setup(options={}){
   await c.open(server,bootstrap.settings);await c.syncSettled()
   return{c,store,api,writes,gets,statuses,read:()=>structuredClone(stored),remote:()=>structuredClone(server),setServer:value=>server=value,fail:fn=>fail=fn,authorize:value=>authorized=value,online:value=>online=value}
 }
+test('protected logout confirms the newest revision and holds new edits until logout settles', async () => {
+  const sending = gate(), revoked = gate()
+  const e = await setup({ beforeSend: () => sending.promise })
+  e.online(false)
+  assert.equal(await e.c.change(w => complete(w)), true)
+  assert.equal(await e.c.change(w => complete(w, 2)), true)
+  e.online(true)
+  let submitted = false
+  const exiting = e.c.holdForLogout(session(), true, async () => {
+    submitted = true
+    assert.equal(e.read().serverRevision, '2')
+    await revoked.promise
+    return true
+  })
+  await tick()
+  assert.equal(await e.c.change(w => complete(w, 3)), false)
+  assert.equal(submitted, false)
+  sending.resolve()
+  await tick()
+  assert.equal(submitted, true)
+  assert.equal(await e.c.change(w => complete(w, 3)), false)
+  revoked.resolve()
+  assert.equal(await exiting, true)
+  assert.equal(JSON.parse(e.writes[0]).localRevision, '2')
+  e.c.stop()
+})
+
+test('a stale ACK blocks protected logout and preserves the frozen workout', async () => {
+  const e = await setup({ api: { snapshot: async () => ({ ...ack(e.read()), acceptedLocalRevision: '0' }) } })
+  e.online(false)
+  assert.equal(await e.c.change(w => complete(w)), true)
+  e.online(true)
+  assert.equal(await e.c.holdForLogout(session(), true, async () => assert.fail('logout called before confirmed ACK')), false)
+  assert.equal(e.read().snapshot.performedSets.length, 1)
+  assert.equal(e.read().pendingSnapshot.request.localRevision, '1')
+  assert.equal(await e.c.holdForLogout(session(), false, async () => true), true)
+  e.c.stop()
+})
 test('a detail-only read failure stays separate from failure to confirm a pending snapshot',async()=>{
   const e=await setup()
   e.api.detail=async()=>{throw new TypeError('network failure')}

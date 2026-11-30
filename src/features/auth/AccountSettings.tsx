@@ -9,15 +9,16 @@ import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
 import { AccountIcon, AccountItem, AccountNote, AccountStatus } from './AccountDetailUi.tsx'
+import type { DeviceLogout } from './api.ts'
 import type { AuthController, AuthState } from './controller.ts'
 import { IdentityManagement } from './IdentityManagement'
-import { LoggedInDevices } from './LoggedInDevices.tsx'
+import { AccountDevices } from './LoggedInDevices.tsx'
 import type { DevicesNavigation } from './LoggedInDevices.tsx'
 import styles from './AccountSettings.module.css'
 
-export function AccountSettings({ state, controller, now, headingRef, onBack, DevicesPage = LoggedInDevices, children }: {
+export function AccountSettings({ state, controller, now, headingRef, onBack, DevicesPage, activeEditor, onCurrentLogout, children }: {
   state: AuthState; controller?: AuthController; now: number; headingRef?: Ref<HTMLHeadingElement>; onBack?: () => void
-  DevicesPage?: ComponentType<DevicesNavigation>; children?: ReactNode
+  DevicesPage?: ComponentType<DevicesNavigation>; activeEditor?: string | null; onCurrentLogout?: (request: DeviceLogout) => void; children?: ReactNode
 }) {
   const [code, setCode] = useState('')
   const account = state.account, busy = state.pending !== null
@@ -49,7 +50,12 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
       window.scrollTo(0, devicesScroll.current)
     }
   }, [devicesOpen])
-  if (devicesOpen) return <DevicesPage headingRef={devicesHeading} onBack={() => navigateBack(() => setDevicesOpen(false, true))} />
+  if (devicesOpen) {
+    const navigation = { headingRef: devicesHeading, onBack: () => navigateBack(() => setDevicesOpen(false, true)) }
+    if (DevicesPage) return <DevicesPage {...navigation} />
+    if (controller) return <AccountDevices {...navigation} state={state} controller={controller}
+      activeEditor={activeEditor} onCurrentLogout={onCurrentLogout} />
+  }
   const refresh = <RefreshButton className={styles.refresh} disabled={locked} loading={state.pending === 'account'}
     failure={!account.loaded ? state.issue?.message : null} onRefresh={() => { clear(); void controller?.openAccount() }} />
   return <><section className={styles.page} aria-label="계정 설정" aria-busy={busy}>
@@ -107,7 +113,7 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
             devicesScroll.current = window.scrollY
             setDevicesOpen(true)
           }}>
-          <AccountItem icon="devices" title="로그인된 기기 관리" description="접속 상태 확인 · 원격 로그아웃"
+          <AccountItem icon="devices" title="로그인된 기기 관리" description="로그인 확인 · 원격 로그아웃"
             status={<AccountStatus><AccountIcon name="forward" /></AccountStatus>} />
         </button>
       </Card>

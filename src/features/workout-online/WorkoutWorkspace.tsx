@@ -29,6 +29,9 @@ import { RoutineDetail } from './RoutineDetail.tsx'
 import detailStyles from './RoutineDetail.module.css'
 import { RoutineForm } from './RoutineForm.tsx'
 import { LocalWorkoutScreen } from '../workout-local/LocalWorkoutScreen.tsx'
+import { protectWorkoutLogout } from './logout-protection.ts'
+import type { LogoutMode } from './logout-protection.ts'
+import type { LocalWorkoutController } from '../workout-local/controller.ts'
 import { hasPendingWorkoutSave } from '../workout-local/save-status.ts'
 import type { ExitGuardRegistration } from '../workout-local/types.ts'
 import type { UpdateBlock } from '../../pwa/PwaStatus.tsx'
@@ -393,11 +396,11 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
       onDismiss={openFeedback.toast ? openFeedback.dismiss : readFeedback.toast ? readFeedback.dismiss : feedback.dismiss} bottomClearance={focused ? '0px' : 'var(--tabs-height, 56px)'} />
   </section>
 }
-export type WorkspaceActions = { refreshTab: () => void; canReload: () => Promise<boolean>; flushMemos: () => Promise<boolean> }
+export type WorkspaceActions = { refreshTab: () => void; canReload: () => Promise<boolean>; flushMemos: () => Promise<boolean>; hasPendingLogout: () => Promise<boolean>; protectLogout: (mode: LogoutMode, submit: () => Promise<boolean>) => Promise<boolean> }
 
 export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, catalogOpen = false, restOpen = false, restAlertsOpen = false, onSettingsBack, onRestExitGuard }: {
   onExitGuard?: ExitGuardRegistration; tab?: AppTab; onNavigate?: (tab: AppTab, replace?: boolean, children?: Record<string, unknown>, resetScroll?: boolean) => Promise<boolean>
-  renderShell?: (content: ReactNode, focused: boolean, routineEditor: boolean, prepareCatalog: (open: () => void) => void, checkUpdateBlock: () => Promise<UpdateBlock | undefined>) => ReactNode
+  renderShell?: (content: ReactNode, focused: boolean, routineEditor: boolean, prepareCatalog: (open: () => void) => void, checkUpdateBlock: () => Promise<UpdateBlock | undefined>, activeEditor: string | null) => ReactNode
   actionsRef?: Ref<WorkspaceActions>
   catalogOpen?: boolean; restOpen?: boolean; restAlertsOpen?: boolean; onSettingsBack?: (canLeave?: RestExitGuard) => void
   onRestExitGuard?: (guard: RestExitGuard | null) => void
@@ -407,6 +410,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const [statistics] = useState(() => new StatisticsApi(authentication))
   const [store] = useState(() => new WorkoutStore())
   const [controller] = useState(() => new WorkoutOnlineController(api, store, () => authentication.invalidateLocalWorkoutAccess()))
+  const editor = useRef<LocalWorkoutController | null>(null)
+  const registerEditor = useCallback((value: LocalWorkoutController | null) => { editor.current = value }, [])
   const exitGuard = useRef<(() => Promise<boolean>) | null>(null)
   const registerExit = useCallback<ExitGuardRegistration>(guard => { exitGuard.current = guard; onExitGuard?.(guard) }, [onExitGuard])
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
@@ -503,7 +508,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   }, [auth.status, auth.pending, auth.userId, state.scope])
   const localOnly = !!state.userId && auth.localWorkoutUserId === state.userId && state.detail?.status === 'ACTIVE' && state.detail.editorDeviceId === state.deviceId
   const visible = (localOnly || auth.status === 'authenticated' && auth.pending !== 'logout' && state.userId === auth.userId && !state.revalidatingScope) && !auth.accountOpen
-  const retainOnlineViews = visible || auth.accountOpen && auth.status === 'authenticated' && state.scope?.userId === auth.userId && !state.revalidatingScope
+  const retainOnlineViews = visible || (auth.accountOpen || auth.pending === 'logout') && auth.status === 'authenticated' && state.scope?.userId === auth.userId && !state.revalidatingScope
   const preserveDrafts = state.revalidatingScope || auth.offlineNetworkFailure && !!state.scope && state.scope.userId === auth.localWorkoutUserId
   const session = state.detail
   const editable = session?.status === 'ACTIVE' && !session.deletedAt && session.editorDeviceId === state.deviceId && state.copySaved && state.data
@@ -640,7 +645,26 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     if (await store.attempt(before.scope) || await store.hasPendingWorkoutWrites(before.scope)) return false
     return idle(controller.getSnapshot()) && !homeActionPending.current
   }
-  useImperativeHandle(actionsRef, () => ({ refreshTab, canReload, flushMemos: () => memoSession?.flushLocal() ?? Promise.resolve(true) }))
+  const hasPendingLogout = async () => {
+    const workout = controller.getSnapshot()
+    const local = editor.current?.getSnapshot()
+    if (!workout.scope || local?.pending || local?.unsavedDrafts || local && hasPendingWorkoutSave(local.workout)) return true
+    return !!await store.attempt(workout.scope) || await store.hasPendingWorkoutWrites(workout.scope)
+  }
+  const protectLogout = async (mode: LogoutMode, submit: () => Promise<boolean>) => {
+    const before = authentication.getSnapshot()
+    const initialScope = controller.getSnapshot().scope
+    if (before.status !== 'authenticated' || !before.userId || before.pending !== null) return false
+    const { scope } = initialScope ? { scope: initialScope } : await api.bootstrap(before.userId, AbortSignal.timeout(10_000))
+    const current = () => {
+      const account = authentication.getSnapshot(), workspace = controller.getSnapshot()
+      return account.status === 'authenticated' && account.pending === null && account.userId === scope.userId
+        && (!workspace.scope || workspace.scope.userId === scope.userId && workspace.scope.dataGeneration === scope.dataGeneration)
+    }
+    return current() && protectWorkoutLogout({ api, store, scope, mounted: editor.current, mode, current, submit })
+  }
+  useImperativeHandle(actionsRef, () => ({ refreshTab, canReload, hasPendingLogout, protectLogout,
+    flushMemos: () => memoSession?.flushLocal() ?? Promise.resolve(true) }))
   const checkUpdateBlock = async (): Promise<UpdateBlock | undefined> => {
     const { scope } = controller.getSnapshot()
     const readBlock = (): UpdateBlock | undefined => {
@@ -656,7 +680,9 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     const [attempt, pending] = await Promise.all([store.attempt(scope), store.hasPendingWorkoutWrites(scope)])
     return readBlock() ?? (attempt || pending ? 'unsaved' : undefined)
   }
-  const present = (content: ReactNode) => renderShell ? renderShell(content, shellFocused, routineEditor, prepareCatalog, checkUpdateBlock) : content
+  const present = (content: ReactNode) => renderShell ? renderShell(content, shellFocused, routineEditor, prepareCatalog, checkUpdateBlock,
+    state.status === 'ready' && !state.revalidatingScope && state.active?.status === 'ACTIVE'
+      && !state.active.deletedAt && state.scope?.userId === auth.userId ? state.active.editorDeviceId : null) : content
   useStartupReveal(auth.status === 'authenticated' && tab === 'home' && (
     visible && (focused || workoutLoading || recordFocused) || state.userId === auth.userId && !!state.issue && !state.data
   ))
@@ -830,7 +856,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     {showSummaryWait && !handoffEditor && <StatusNotice>운동 기록 요약을 불러오고 있습니다.</StatusNotice>}
     {localSession && <LocalWorkoutScreen key={editorIdentity(localSession)}
       assessmentApi={localOnly ? undefined : api}
-      visible={focused || summaryPending} preparingSummary={summaryPending} onHome={leaveWorkout} backLabel={tab === 'routines' ? '루틴' : undefined}
+      visible={focused || summaryPending} onController={registerEditor} preparingSummary={summaryPending} onHome={leaveWorkout} backLabel={tab === 'routines' ? '루틴' : undefined}
       navigationIssue={workoutNavigationIssue} permissionIssue={workoutPermissionIssue}
       accountIssue={localOnly ? auth.issue?.message : undefined} onReconnect={() => void authentication.restore()}
       onRecheckSession={() => { void recheckWorkoutSession(localSession.id) }}

@@ -19,7 +19,7 @@ import { weightLookup } from './flow-data.ts'
 import { useRecentCardio, useRecentPerformance } from '../workout-online/useRecentPerformance.ts'
 export { LocalWorkoutView } from './LocalWorkoutFlow.tsx'
 
-export function LocalWorkoutScreen({ server, settings, definitions, manufacturers = [], activities = [], authorized, localOnly = false, onExitGuard, sync, authenticated = false, onReady, onOpened, onWorkoutChange, offlineRestart = false, visible = true, preparingSummary = false, onHome, backLabel, assessmentApi, recentApi, recordsRevision = 0, navigationIssue, permissionIssue, accountIssue, onReconnect, onRecheckSession, recheckBeforeOpen, editor }: {
+export function LocalWorkoutScreen({ server, settings, definitions, manufacturers = [], activities = [], authorized, localOnly = false, onExitGuard, sync, authenticated = false, onReady, onOpened, onWorkoutChange, offlineRestart = false, visible = true, preparingSummary = false, onHome, backLabel, assessmentApi, recentApi, recordsRevision = 0, navigationIssue, permissionIssue, accountIssue, onReconnect, onRecheckSession, recheckBeforeOpen, editor, onController }: {
   server: Session; settings?: WorkoutSettingsResponse; definitions: StandardExercise[]; manufacturers?: Manufacturer[]; activities?: CardioActivity[]
   authorized: () => boolean; localOnly?: boolean; onExitGuard?: ExitGuardRegistration; sync?: SyncOptions; authenticated?: boolean
   onReady?: (workout: LocalWorkout) => void; onWorkoutChange?: (workout: LocalWorkout) => void
@@ -30,6 +30,7 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   navigationIssue?: string; permissionIssue?: string; accountIssue?: string; onReconnect?: () => void; onRecheckSession?: () => void
   recheckBeforeOpen?: () => Promise<Session | null>
   editor?: LocalWorkoutController
+  onController?: (controller: LocalWorkoutController | null) => void
 }) {
   const [initial] = useState(() => ({ server, onReady, onOpened }))
   const [checking, setChecking] = useState(false)
@@ -43,6 +44,7 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     const store = new WorkoutStore()
     return { controller: new LocalWorkoutController(store, authorized, undefined, sync), store }
   })
+  useLayoutEffect(() => { onController?.(controller); return () => onController?.(null) }, [controller, onController])
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const progress = useProgressAssessment(state.workout, authenticated ? assessmentApi : undefined)
   const benchmarks = useWorkoutBenchmarks(state.workout, authenticated ? assessmentApi : undefined, recordsRevision)

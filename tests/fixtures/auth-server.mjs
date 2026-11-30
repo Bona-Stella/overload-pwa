@@ -25,7 +25,13 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
       return value
     }
     const cookie = id => ({ 'Set-Cookie': `SESSION=${id}; Path=/; HttpOnly; SameSite=Lax` })
-    const establish = userId => { if (sid) sessions.delete(sid); const id = randomUUID(); sessions.set(id, { csrf: randomUUID(), userId }); return cookie(id) }
+    const validDevice = value => typeof value === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)
+    const establish = (userId, deviceId = session?.deviceId) => {
+      if (sid) sessions.delete(sid)
+      const id = randomUUID(), now = new Date().toISOString()
+      sessions.set(id, { csrf: randomUUID(), userId, deviceId, loginStartedAt: session?.userId === userId ? session.loginStartedAt : now })
+      return cookie(id)
+    }
     if (path === '/api/v1/auth/session' && req.method === 'GET') {
       if (mode === 'session-down') return send(503, { code: 'TEST_UNAVAILABLE' })
       return session?.userId ? send(200, { userId: session.userId }) : send(401, { code: 'AUTHENTICATION_REQUIRED' })
@@ -34,6 +40,17 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
       let headers = {}
       if (!session) { const id = randomUUID(); session = { csrf: randomUUID(), userId: null }; sessions.set(id, session); headers = cookie(id) }
       return send(200, { headerName: 'X-CSRF-TOKEN', token: session.csrf }, headers)
+    }
+    if (path === '/api/v1/auth/devices' && req.method === 'GET') {
+      if (!session?.userId) return send(401, { code: 'AUTHENTICATION_REQUIRED' })
+      const devices = new Map()
+      for (const row of sessions.values()) {
+        if (row.userId !== session.userId || devices.has(row.deviceId)) continue
+        devices.set(row.deviceId, { deviceId: row.deviceId, current: row.deviceId === session.deviceId, status: 'SIGNED_IN',
+          os: null, browser: null, deviceType: null, loginStartedAt: row.loginStartedAt, lastAuthenticatedAt: row.loginStartedAt })
+      }
+      return send(200, { userId: session.userId, currentDeviceId: session.deviceId,
+        devices: [...devices.values()].sort((a, b) => Number(b.current) - Number(a.current)) })
     }
     // Synthetic workout reads for browser checks only; no database or demo storage access.
     if (path === '/api/v1/workout-settings' && req.method === 'GET') {
@@ -53,15 +70,17 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
     }
     if (path === '/oauth2/authorization/google') {
       if (mode === 'google-failed') return send(302, undefined, { Location: frontend + '/auth/failed' })
-      const flow = randomUUID(); pendingGoogle.set(flow, sid)
+      const deviceId = url.searchParams.get('deviceId')
+      if (!validDevice(deviceId)) return send(302, undefined, { Location: frontend + '/auth/failed' })
+      const flow = randomUUID(); pendingGoogle.set(flow, { sid, deviceId })
       return send(302, undefined, { Location: `http://localhost:${server.address().port}/login/oauth2/code/google?fixture=${flow}` })
     }
     if (path === '/login/oauth2/code/google') {
       const flow = url.searchParams.get('fixture'), expected = pendingGoogle.get(flow)
       pendingGoogle.delete(flow)
-      const matched = Boolean(expected && expected === sid && session)
+      const matched = Boolean(expected && expected.sid === sid && session)
       events.push({ callbackCookieMatched: matched })
-      return matched ? send(302, undefined, { ...establish('30000000-1111-4222-8333-000000000003'), Location: frontend + '/auth/complete' })
+      return matched ? send(302, undefined, { ...establish('30000000-1111-4222-8333-000000000003', expected.deviceId), Location: frontend + '/auth/complete' })
         : send(302, undefined, { Location: frontend + '/auth/failed' })
     }
     if(path==='/login/oauth2/code/google-contact'&&req.method==='GET'){
@@ -101,6 +120,16 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
         return send(204,undefined,establish(session.userId))
       }
     }
+    if (path === '/api/v1/auth/devices/logout') {
+      if (!session?.userId) return send(401, { code: 'AUTHENTICATION_REQUIRED' })
+      if (!['DEVICE', 'OTHERS', 'ALL'].includes(body.scope) || body.scope === 'DEVICE' && !validDevice(body.deviceId)) return send(400, { code: 'INVALID_REQUEST' })
+      const revoked = [...sessions].filter(([, row]) => row.userId === session.userId && (body.scope === 'ALL'
+        || (body.scope === 'DEVICE' ? row.deviceId === body.deviceId : row.deviceId !== session.deviceId)))
+      revoked.forEach(([id]) => sessions.delete(id))
+      const currentSessionRevoked = revoked.some(([id]) => sid === id)
+      return send(200, { userId: session.userId, revokedDeviceCount: new Set(revoked.map(([, row]) => row.deviceId)).size,
+        revokedSessionCount: revoked.length, currentSessionRevoked }, currentSessionRevoked ? { 'Set-Cookie': 'SESSION=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax' } : {})
+    }
     if (path === '/api/v1/auth/logout') { sessions.delete(sid); return send(204, undefined, { 'Set-Cookie': 'SESSION=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax' }) }
     if (path === '/api/v1/auth/email-otp/request') {
       if (mode === 'request-down') return send(503, { code: 'OTP_UNAVAILABLE' })
@@ -109,10 +138,11 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
       return send(202, { status: 'ACCEPTED', challengeId: id })
     }
     if (path === '/api/v1/auth/email-otp/verify') {
+      if (!validDevice(body.deviceId)) return send(400, { code: 'INVALID_REQUEST' })
       const challenge = challenges.get(body.challengeId)
       if (!challenge || challenge.sid !== sid || challenge.email !== body.email || body.code !== '246810' || mode === 'otp-invalid') return send(401, { code: 'OTP_INVALID' })
       challenges.delete(body.challengeId)
-      return send(204, undefined, establish('10000000-1111-4222-8333-000000000001'))
+      return send(204, undefined, establish('10000000-1111-4222-8333-000000000001', body.deviceId))
     }
     return send(404, { code: 'NOT_FOUND' })
   })

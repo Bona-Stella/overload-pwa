@@ -185,6 +185,22 @@ test('a durable unresolved approval resolution is confirmed before freezing FINI
   const hold=gate();let e;const opening=editor({stored:w,server,resolutionGate:hold});await tick();hold.resolve();e=await opening
   assert.deepEqual(e.calls.map(c=>c.kind),['resolve','finish']);assert.ok(e.read().finish.ack);assert.equal(e.read().pendingResolution,null);e.c.stop()
 })
+test('protected logout confirms an existing FINISH with a lost ACK without creating another finish', async () => {
+  const e = await editor({ afterFinish: async () => { throw new AuthError('TIMEOUT') } })
+  e.online(false)
+  assert.equal(await e.c.change(w => complete(w, 1)), true)
+  assert.equal(await e.c.finish(at + 20), true)
+  e.online(true)
+  assert.equal(await e.c.holdForLogout(session(), true, async () => {
+    assert.equal(e.remote().status, 'FINISHED')
+    assert.equal(e.remote().localRevision, e.read().localRevision)
+    assert.equal(e.read().finish.endedAt, new Date(at + 20).toISOString())
+    return true
+  }), true)
+  assert.deepEqual(e.calls.map(call => call.kind), ['finish'])
+  e.c.stop()
+})
+
 test('FINISH ACK loss recognizes committed closure without a second write',async()=>{
   let lost=true;const e=await editor({afterFinish:async()=>{if(lost){lost=false;throw Error('lost ACK')}}});e.online(false);await e.c.change(w=>complete(w,1));await e.c.finish(at+20);e.online(true);await e.c.retrySync()
   assert.deepEqual(e.calls.map(c=>c.kind),['finish']);assert.equal(e.c.getSnapshot().syncStatus,'SAVED');assert.equal(e.remote().status,'FINISHED');e.c.stop()

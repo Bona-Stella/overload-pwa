@@ -3,6 +3,7 @@ import { AuthProvider } from '../../src/features/auth/AuthProvider.tsx'
 import { AuthApp } from '../../src/features/auth/AuthApp.tsx'
 import { useAuth } from '../../src/features/auth/context.ts'
 import { authIssue, returnFlow } from '../../src/features/auth/controller.ts'
+import { offlineStore } from '../../src/features/workout-local/offline.ts'
 import { AuthApi, AuthError } from '../../src/features/auth/api.ts'
 import { HomeReviewContext, ReviewExerciseMediaContext } from '../../src/app/review-context.ts'
 import styles from './ReviewLogin.module.css'
@@ -51,11 +52,12 @@ function ReviewLogin() {
         return fetch(input, { ...init, headers })
       })
       if (!await api.session()) {
+        const deviceId = await offlineStore.deviceId()
         const challengeId = await api.requestOtp(email)
         const delivery = await fetch('/__review/otp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ challengeId }), cache: 'no-store' })
         if (!delivery.ok) throw Error('Review delivery unavailable')
         const { code } = await delivery.json()
-        await api.verifyOtp(email, challengeId, code)
+        await api.verifyOtp(email, challengeId, code, deviceId)
       }
       await controller.restore()
     } catch (error) {

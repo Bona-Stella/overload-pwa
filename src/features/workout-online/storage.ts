@@ -259,6 +259,16 @@ export class WorkoutStore {
       return values
     })
   }
+  pendingLocalWorkouts(scope: Scope) {
+    return this.run(['localWorkouts'], 'readonly', async tx => {
+      const prefix = scopeKey(scope)
+      const values: unknown[] = await request(tx.objectStore('localWorkouts').getAll(IDBKeyRange.bound(prefix, [...prefix, []])))
+      if (!values.every(localWorkout) || values.some(value => value.userId !== scope.userId || value.dataGeneration !== scope.dataGeneration)) {
+        throw new LocalStoreError(undefined, 'cache')
+      }
+      return values.filter(hasPendingWorkoutSave)
+    })
+  }
   hasPendingWorkoutWrites(scope: Scope) {
     return this.run(['localWorkouts', 'meta'], 'readonly', async tx => {
       const account = scopeKey(scope)

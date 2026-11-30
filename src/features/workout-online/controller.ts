@@ -84,7 +84,7 @@ export class WorkoutOnlineController {
       if (authState.offlineNetworkFailure && this.owner && authState.localWorkoutUserId === this.owner && this.state.scope) {
         this.cancel(); this.cancelRoutineRead(); this.needsRevalidation = true; this.set({ busy: false }); return
       }
-      const owner = authState.status === 'authenticated' && (authState.pending === null || authState.userId === this.owner && authState.pending !== 'logout') ? authState.userId : null
+      const owner = authState.status === 'authenticated' && (authState.pending === null || authState.userId === this.owner) ? authState.userId : null
       if (this.owner === owner) {
         if (this.needsRevalidation && eligible(authState)) { this.needsRevalidation = false; void this.refresh(true) }
         else if (eligible(authState)) void this.refreshApprovedRoutines()

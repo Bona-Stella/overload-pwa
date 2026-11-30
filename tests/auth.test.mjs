@@ -5,6 +5,7 @@ import { AuthController, returnFlow } from '../src/features/auth/controller.ts'
 
 const USER = '10000000-1111-4222-8333-000000000001'
 const CHALLENGE = '20000000-1111-4222-8333-000000000002'
+const DEVICE = '70000000-1111-4222-8333-000000000005'
 const EMAIL = 'athlete@example.test'
 const csrf = { headerName: 'X-CSRF-TOKEN', token: 'test-csrf-only' }
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', ...headers } })
@@ -21,7 +22,7 @@ function fake() {
     logout: async () => { calls.push('logout'); session = null },
   }
   const navigations = []
-  const controller = new AuthController(api, () => now, path => navigations.push(path))
+  const controller = new AuthController(api, () => now, path => navigations.push(path), undefined, undefined, async () => DEVICE)
   return { api, calls, controller, navigations, setSession: value => { session = value }, advance: ms => { now += ms } }
 }
 
@@ -32,7 +33,8 @@ test('settings account summary uses verified masked contact and linked methods w
   const signal = new AbortController().signal
   api.identities = async received => { assert.equal(received, signal); return [{id: CHALLENGE, provider: 'email'}] }
   api.contact = async received => { assert.equal(received, signal); return {status: 'VERIFIED', maskedEmail: 'a***@***'} }
-  assert.deepEqual(await controller.readSettingsAccount(USER, signal), {email:'a***@***',loginMethods:['email']})
+  api.devices = async () => ({ userId: USER, currentDeviceId: DEVICE, devices: [{ deviceId: DEVICE, current: true }] })
+  assert.deepEqual(await controller.readSettingsAccount(USER, signal), {email:'a***@***',loginMethods:['email'],deviceCount:1})
   assert.equal(controller.getSnapshot().accountOpen, false)
   const stale = new AbortController()
   stale.abort()
@@ -112,10 +114,10 @@ test('OTP calls use the server header name and clear old CSRF on 204 session rot
     return new Response(null, { status: 204 })
   })
   assert.equal(await api.requestOtp(EMAIL), CHALLENGE)
-  await api.verifyOtp(EMAIL, CHALLENGE, '123456')
+  await api.verifyOtp(EMAIL, CHALLENGE, '123456', DEVICE)
   await api.logout()
   assert.equal(generation, 2)
-  assert.deepEqual(JSON.parse(requests.find(([p]) => p.endsWith('/verify'))[1].body), { email: EMAIL, challengeId: CHALLENGE, code: '123456' })
+  assert.deepEqual(JSON.parse(requests.find(([p]) => p.endsWith('/verify'))[1].body), { email: EMAIL, challengeId: CHALLENGE, code: '123456', deviceId: DEVICE })
 })
 test('403 CSRF_INVALID never retries a write and the next explicit call fetches a new token', async () => {
   const paths = []
@@ -129,7 +131,7 @@ test('429 carries Retry-After and OTP_INVALID is not mistaken for a session endp
   const api = new AuthApi(async path => path.endsWith('/csrf') ? json(csrf) : json({ code: 'OTP_RATE_LIMITED' }, 429, { 'Retry-After': '120' }))
   await assert.rejects(api.requestOtp(EMAIL), e => e.retryAfter === 120 && e.status === 429)
   const invalid = new AuthApi(async path => path.endsWith('/csrf') ? json(csrf) : json({ code: 'OTP_INVALID' }, 401))
-  await assert.rejects(invalid.verifyOtp(EMAIL, CHALLENGE, '654321'), e => e.code === 'OTP_INVALID')
+  await assert.rejects(invalid.verifyOtp(EMAIL, CHALLENGE, '654321', DEVICE), e => e.code === 'OTP_INVALID')
 })
 test('unexpected status/schema/header name are rejected instead of claiming delivery', async () => {
   const invalidHeader = new AuthApi(async () => json({ headerName: 'Cookie', token: 'fake' }))
@@ -240,12 +242,16 @@ test('unconfirmed or failed logout never pretends to be signed out', async () =>
   for (const mode of ['stillAuthenticated', 'network', 'csrf']) {
     const f = fake(); f.setSession({ userId: USER }); await f.controller.start()
     f.api.logout = async () => { if (mode !== 'stillAuthenticated') throw new AuthError(mode === 'csrf' ? 'CSRF_INVALID' : 'NETWORK', mode === 'csrf' ? 403 : 0) }
-    await f.controller.logout(); assert.equal(f.controller.getSnapshot().status, 'unavailable'); assert.equal(f.controller.getSnapshot().userId, USER)
+    assert.equal(await f.controller.logout(), false)
+    assert.equal(f.controller.getSnapshot().status, 'authenticated')
+    assert.equal(f.controller.getSnapshot().issue.code, 'LOGOUT_UNCONFIRMED')
+    assert.equal(f.controller.getSnapshot().userId, USER)
   }
 })
 test('Google uses fixed top-level navigation and no OAuth fetch', async () => {
   const f = fake(); await f.controller.start(); const before = f.calls.length
-  f.controller.googleLogin(); f.controller.googleLogin(); assert.deepEqual(f.navigations, ['/oauth2/authorization/google']); assert.equal(f.calls.length, before)
+  await Promise.all([f.controller.googleLogin(), f.controller.googleLogin()])
+  assert.deepEqual(f.navigations, ['/oauth2/authorization/google?deviceId=' + DEVICE]); assert.equal(f.calls.length, before)
   await f.controller.resume(); assert.equal(f.controller.getSnapshot().status, 'anonymous')
 })
 test('callback path cannot authenticate by itself and failures are explicit', async () => {
@@ -262,4 +268,40 @@ test('auth never reads or writes browser storage and subscriptions detach', asyn
     await f.controller.start(); assert.ok(updates > 0); stop(); const count = updates
     await f.controller.requestOtp(EMAIL); await f.controller.verifyOtp('123456'); await f.controller.logout(); assert.equal(updates, count)
   } finally { if (prior) Object.defineProperty(globalThis, 'localStorage', prior); else delete globalThis.localStorage }
+})
+
+test('a lost OTHERS result reads current devices and never replays against a new login', async () => {
+  const f = fake()
+  f.setSession({ userId: USER })
+  await f.controller.start()
+  let writes = 0, reads = 0
+  f.api.devices = async () => ({ userId: USER, currentDeviceId: DEVICE, devices: [
+    { current: true, deviceId: DEVICE }, { current: false, deviceId: ++reads === 1 ? CHALLENGE : USER },
+  ] })
+  f.api.logoutDevices = async () => { writes++; throw new AuthError('TIMEOUT') }
+  assert.equal(await f.controller.logoutOtherDevices({ scope: 'OTHERS' }, DEVICE), false)
+  assert.equal(writes, 1)
+  assert.equal(reads, 2)
+  assert.equal(f.controller.getSnapshot().issue.code, 'LOGOUT_UNCONFIRMED')
+})
+
+test('a lost ALL response confirms the current session once without resending revocation', async () => {
+  const f = fake()
+  f.setSession({ userId: USER })
+  await f.controller.start()
+  f.api.devices = async () => ({ userId: USER, currentDeviceId: DEVICE, devices: [{ current: true, deviceId: DEVICE }] })
+  let writes = 0
+  f.api.logoutDevices = async () => { writes++; f.setSession(null); throw new AuthError('TIMEOUT') }
+  assert.equal(await f.controller.logout({ scope: 'ALL' }), true)
+  assert.equal(f.controller.getSnapshot().status, 'anonymous')
+  assert.equal(writes, 1)
+})
+
+test('device response rejects duplicate or inconsistent memberships', async () => {
+  const device = { deviceId: DEVICE, current: true, status: 'SIGNED_IN', os: 'macOS', browser: 'Chrome',
+    deviceType: 'DESKTOP', loginStartedAt: '2026-11-01T00:00:00Z', lastAuthenticatedAt: '2026-11-01T00:30:00Z' }
+  const list = devices => new AuthApi(async () => json({ userId: USER, currentDeviceId: DEVICE, devices }))
+  assert.deepEqual((await list([device]).devices()).devices, [device])
+  await assert.rejects(list([device, device]).devices(), { code: 'RESPONSE_INVALID' })
+  await assert.rejects(list([{ ...device, current: false }]).devices(), { code: 'RESPONSE_INVALID' })
 })

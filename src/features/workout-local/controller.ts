@@ -30,6 +30,7 @@ export class LocalWorkoutController {
   private readonly authorized: () => boolean
   private readonly acquire: typeof acquireEditor
   private draftSerial = 0
+  private holdingForLogout = false
   private generation = 0
   private opening: Promise<unknown> = Promise.resolve()
   private releasing: Promise<unknown> = Promise.resolve()
@@ -46,7 +47,7 @@ export class LocalWorkoutController {
     if (lease) this.releasing = Promise.resolve(lease.release())
     return this.releasing
   }
-  async open(server: Session) {
+  async open(server: Session, syncOnOpen = true) {
     const generation = ++this.generation
     this.stopped = false
     this.synchronizer?.stop()
@@ -101,7 +102,7 @@ export class LocalWorkoutController {
           },
           status: (syncStatus, issue) => { if (current()) this.set({ syncStatus, syncIssue: issue ?? null, ...(syncStatus === 'OTHER' ? { writable: false } : {}) }) },
         })
-        void this.synchronizer.retry()
+        if (syncOnOpen) void this.synchronizer.retry()
       }
     } catch (error) {
       if (!current()) return
@@ -122,7 +123,7 @@ export class LocalWorkoutController {
       onFailure?.({ kind: 'blocked', message: '편집 상태가 변경되었습니다. 운동을 다시 확인해 주세요.' })
       return false
     }
-    if (!this.allowed() || !this.state.writable) return Promise.resolve(blocked())
+    if (!this.allowed() || !this.state.writable || this.holdingForLogout && !sync) return Promise.resolve(blocked())
     const generation = this.generation
     const allowed = () => generation === this.generation && this.allowed()
     let counted = !onFailure
@@ -166,7 +167,7 @@ export class LocalWorkoutController {
   }
   private saveDraft<K extends keyof DraftCollections>(collection: K, key: string, value: DraftCollections[K][string],
     transform: (workout: LocalWorkout) => void) {
-    if (!this.allowed() || !this.state.writable || this.state.workout?.finish) return
+    if (!this.allowed() || !this.state.writable || this.holdingForLogout || this.state.workout?.finish) return
     this.draftSerial++
     void this.update(transform, false, Date.now(), {
       queued: { [collection]: { ...this.state[collection], [key]: value }, unsavedDrafts: true },
@@ -220,9 +221,10 @@ export class LocalWorkoutController {
   }
   async settled() { await this.tail }
   flushDrafts = async (at?: number) => { await this.tail; return !this.state.unsavedDrafts || this.retryDrafts(at) }
-  retrySync = () => this.synchronizer?.retry()
+  retrySync = () => this.holdingForLogout ? undefined : this.synchronizer?.retry()
   canRetrySync = () => this.allowed() && !!this.synchronizer
   finish = async (now: number, onFailure?: OnActionFailure) => {
+    if (this.holdingForLogout) return false
     if (this.state.workout?.finish) { await this.retrySync(); return false }
     if (!await this.flushDrafts(now)) {
       onFailure?.({ kind: 'storage', message: '입력값을 이 기기에 보존하지 못했습니다. 저장 상태를 열어 다시 확인해 주세요.' })
@@ -234,7 +236,26 @@ export class LocalWorkoutController {
     return saved
   }
   async syncSettled() { await this.synchronizer?.settled(); await this.tail }
-  resolveApproval = (exerciseId: string, ids: string[], decision: 'KEEP_CURRENT' | 'REAPPROVE', nextWeight: string) => this.synchronizer?.resolve(exerciseId, ids, decision, nextWeight)
+  async holdForLogout(server: Session, synchronize: boolean, logout: () => Promise<boolean>) {
+    if (this.holdingForLogout || !await this.flushDrafts() || this.holdingForLogout) return false
+    this.holdingForLogout = true
+    try {
+      await this.tail
+      const current = () => {
+        const w = this.state.workout
+        return this.allowed() && this.state.writable && !this.state.unsavedDrafts && !!w && w.userId === server.userId
+          && w.dataGeneration === server.dataGeneration && w.sessionId === server.id
+          && w.editorDeviceId === server.editorDeviceId && w.writerEpoch === server.writerEpoch
+      }
+      if (!current()) return false
+      const revision = this.state.workout!.localRevision
+      if (synchronize && !await this.synchronizer?.confirmForLogout(revision)) return false
+      await this.tail
+      if (!current() || this.state.workout!.localRevision !== revision) return false
+      return await logout()
+    } finally { this.holdingForLogout = false }
+  }
+  resolveApproval = (exerciseId: string, ids: string[], decision: 'KEEP_CURRENT' | 'REAPPROVE', nextWeight: string) => this.holdingForLogout ? undefined : this.synchronizer?.resolve(exerciseId, ids, decision, nextWeight)
   isStopped() { return this.stopped }
   stop() { this.stopped = true; this.generation++; this.synchronizer?.stop(); this.synchronizer = null; void this.releaseEditor() }
 }

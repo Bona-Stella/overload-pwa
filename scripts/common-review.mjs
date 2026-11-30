@@ -72,7 +72,7 @@ function gradleClasspath() {
   const tasks = ['--no-daemon', '--console=plain', '-q', '-I', 'scripts/home-review.gradle', 'homeReviewClasspath']
   const child = windows
     ? spawn('cmd.exe', ['/d', '/c', 'gradlew.bat', ...tasks], { cwd: backend, stdio: 'inherit', windowsHide: true })
-    : spawn('sh', ['./gradlew', ...tasks], { cwd: backend, stdio: 'inherit' })
+    : spawn('sh', ['gradlew', ...tasks], { cwd: backend, stdio: 'inherit' })
   return once(child, 'close').then(([code]) => {
     if (code !== 0) throw new Error('Gradle could not build the review test classpath.')
     return readFile(join(backend, 'build/home-review/classpath.txt'), 'utf8')

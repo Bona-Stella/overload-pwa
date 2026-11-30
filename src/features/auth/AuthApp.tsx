@@ -5,6 +5,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExter
 import { changeScreenPath, observeNavigation, useScreenHistory, useNavigationGuard, navigateBack, navigateTabRoot, navigateToCurrentTabRoot } from '../../app/navigation.ts'
 import { Dialog } from '../../components/Dialog'
 import { Button, Card } from '../../components/ui.tsx'
+import type { DeviceLogout } from './api.ts'
+import type { LogoutMode } from '../workout-online/logout-protection.ts'
 import { useAuth } from './context.ts'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { LoginScreens } from './LoginScreens'
@@ -36,7 +38,9 @@ export function AuthApp() {
   const { state, controller } = useAuth()
   const [clock, setClock] = useState(() => Date.now())
   const now = Math.max(clock, state.updatedAt)
-  const [logoutOpen, setLogoutOpen] = useState(false)
+  const [logout, setLogout] = useState<{ request?: DeviceLogout; pendingData: boolean | null; issue?: string } | null>(null)
+  const [logoutPending, setLogoutPending] = useState(false)
+  const processingLogout = useRef(false)
   const legal = useSyncExternalStore(observeNavigation, legalDocument, () => null)
   const [localExitIssue, setLocalExitIssue] = useState(false)
   const [offlineWorkoutOpen, setOfflineWorkoutOpen] = useState(false)
@@ -69,7 +73,7 @@ export function AuthApp() {
     if (next === tab && !replace) return false
     const before = controller.getSnapshot(), guard = localExitGuard.current, origin = window.history.state?.overloadNavigation
     const restGuard = restExitGuard.current
-    if (navigationPending.current || before.status !== 'authenticated' || before.pending !== null || !before.userId) return false
+    if (navigationPending.current || processingLogout.current || before.status !== 'authenticated' || before.pending !== null || !before.userId) return false
     navigationPending.current = true
     if (guard) setNavigating(true)
     try {
@@ -88,12 +92,50 @@ export function AuthApp() {
   }, [controller, tab])
   useNavigationGuard(useCallback(async () => {
     const before = controller.getSnapshot(), guard = localExitGuard.current
-    if (before.pending !== null || navigationPending.current || (await restExitGuard.current?.(true)) === false) return false
+    if (before.pending !== null || navigationPending.current || processingLogout.current || (await restExitGuard.current?.(true)) === false) return false
     const saved = (await workspaceActions.current?.flushMemos()) !== false && await (guard?.() ?? Promise.resolve(true))
     setLocalExitIssue(!saved)
     return saved && controller.getSnapshot().userId === before.userId && localExitGuard.current === guard
   }, [controller]))
   const flushLocal = async () => { const saved = (await workspaceActions.current?.flushMemos()) !== false && await (localExitGuard.current?.() ?? Promise.resolve(true)); setLocalExitIssue(!saved); return saved }
+  const openLogout = (request?: DeviceLogout) => {
+    const target = { request, pendingData: null }
+    setLogout(target)
+    void (workspaceActions.current?.hasPendingLogout() ?? Promise.resolve(true)).then(pendingData => {
+      setLogout(current => current === target ? { ...target, pendingData } : current)
+    }, () => setLogout(current => current === target ? { ...target, pendingData: true } : current))
+  }
+  const confirmLogout = async (mode: LogoutMode) => {
+    if (!logout || processingLogout.current) return
+    processingLogout.current = true
+    setLogoutPending(true)
+    setLogout(current => current && { ...current, issue: undefined })
+    try {
+      if (!await flushLocal()) return
+      const actions = workspaceActions.current
+      let submitted = false, needsChoice = false
+      const completed = await actions?.protectLogout(mode, async () => {
+        if (logout.pendingData === false && await actions.hasPendingLogout()) {
+          needsChoice = true
+          return false
+        }
+        submitted = true
+        return controller.logout(logout.request)
+      })
+      const account = controller.getSnapshot()
+      if (completed) {
+        navigateTabRoot('app:' + state.userId, null, {}, '/', true)
+        setLogout(null)
+      } else if (account.status !== 'authenticated') setLogout(null)
+      else if (needsChoice) setLogout(current => current && { ...current, pendingData: true })
+      else setLogout(current => current && { ...current, pendingData: true,
+        issue: submitted && account.issue ? account.issue.message : mode === 'sync'
+          ? '최신 운동 기록의 저장과 편집 권한을 확인하지 못했어요. 기록을 보존했고 로그아웃을 보류했어요.'
+          : '이 기기의 운동 저장 상태를 확인하지 못했어요. 운동을 편집 중인 다른 탭이 있는지 확인해 주세요.' })
+    } catch {
+      setLogout(current => current && { ...current, pendingData: true, issue: '운동 기록 또는 서버 연결을 확인하지 못했어요. 기록을 보존했고 로그아웃을 보류했어요.' })
+    } finally { processingLogout.current = false; setLogoutPending(false) }
+  }
   const showAuthTimer = !!state.challenge || state.accountOpen || state.status === 'anonymous' && state.resendAt > now
   useEffect(() => {
     if (!showAuthTimer) return
@@ -173,7 +215,7 @@ export function AuthApp() {
   })
   return <WorkoutWorkspace actionsRef={workspaceActions} onExitGuard={registerExitGuard} tab={tab} onNavigate={navigate}
     catalogOpen={catalogOpen} restOpen={restOpen} restAlertsOpen={restAlertsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
-    renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock) => {
+    renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor) => {
       const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
       return <AppShell authenticated={authenticated} tab={tab} onNavigate={navigateFromTabs} onRetap={() => {
         if (tab === 'settings') {
@@ -189,25 +231,34 @@ export function AuthApp() {
     {state.status === 'checking' ? checkingHome
       ? <HomeStartup label="로그인 상태를 확인하고 있어요." /> : <LoadingSkeleton layout="auth" label="로그인 상태를 확인하고 있어요." />
       : state.status === 'unavailable' ? !showingOfflineEditor && <Card className="auth-panel auth-recovery stack"><p className="eyebrow">CONNECTION</p><h1>연결을 확인해 주세요</h1><p className="muted">현재 로그인 상태를 확인하지 못했습니다. 연결 문제만으로 로그아웃 처리하지 않습니다.</p><Button variant="primary" className="full" disabled={busy} onClick={async () => { if (await flushLocal()) void controller.restore() }}>{busy ? '확인 중…' : '로그인 상태 다시 확인'}</Button></Card>
-      : authenticated && state.accountOpen ? <AccountSettings key={state.userId + ':' + (state.account?.challenge?.id ?? 'none')} state={state} controller={controller} now={now} onBack={accountBack} /> : null}
+      : authenticated && state.accountOpen ? <AccountSettings key={state.userId + ':' + (state.account?.challenge?.id ?? 'none')} state={state} controller={controller} now={now} onBack={accountBack}
+        activeEditor={activeEditor} onCurrentLogout={openLogout} /> : null}
     {authenticated && tab === 'settings' && <SettingsMain userId={state.userId} hidden={!settingsMain || focused} busy={busy} checkUpdateBlock={checkUpdateBlock} account={settingsSummary?.data ?? undefined} accountLoading={!settingsSummary || settingsSummary.request !== settingsAccountRetry} accountIssue={settingsSummary?.message}
       onRetryAccount={settingsSummary?.failed ? () => setSettingsAccountRetry(value => value + 1) : undefined}
       onAccount={async event => { rememberSettings(event.currentTarget); if (await flushLocal()) void controller.openAccount() }}
       onRest={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'rest' }) }}
       onRestAlerts={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'alerts' }) }}
       onCatalog={event => { rememberSettings(event.currentTarget); prepareCatalog(() => setSelection(current => current && { ...current, settingsView: 'catalog' })) }}
-      onReload={() => void reloadApp()} reloadPending={reloadPending} onLogout={() => setLogoutOpen(true)} />}
+      onReload={() => void reloadApp()} reloadPending={reloadPending} onLogout={() => openLogout()} />}
     {workspace}
     <Toast toast={reloadFeedback.toast ?? settingsFeedback.toast} onDismiss={reloadFeedback.toast ? reloadFeedback.dismiss : settingsFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     {state.status === 'unavailable' && state.offlineNetworkFailure && !state.localWorkoutUserId && <OfflineResume onExitGuard={registerExitGuard}
       onActiveChange={setOfflineWorkoutOpen} onReconnect={async () => { if (await flushLocal()) void controller.restore() }} />}
     {localExitIssue && !showingOfflineEditor && <p className="notice error" role="alert">입력 초안을 이 기기에 저장하지 못해 화면을 유지했습니다. 로컬 저장 오류를 해결한 뒤 다시 시도해 주세요.</p>}
-    {logoutOpen && <Dialog tone="warning" title="로그아웃할까요?" dismissBlocked={busy} onClose={() => setLogoutOpen(false)}>
+    {logout && authenticated && <Dialog tone="warning" title="로그아웃할까요?"
+      dismissBlocked={busy || logoutPending} onClose={() => setLogout(null)}>
       <div className="stack">
-        <p>미전송 기록과 입력·타이머·운동 사본은 이 기기에 남아요.<br />결과를 확인 중인 운동 시작 요청도 보존돼요.<br />다시 인증하면 이 기기의 데이터를 볼 수 있어요.<br />데모 기록은 실제 계정에 연결되지 않아요.</p>
-        {localExitIssue && <p className="notice error" role="alert">초안을 저장하지 못했어요.<br />로그아웃은 보류됐어요.</p>}
-        <Button variant="warning" disabled={busy} onClick={async () => { if (await flushLocal()) { setLogoutOpen(false); void controller.logout() } }}>로그아웃</Button>
-        <Button variant="neutral" onClick={() => setLogoutOpen(false)}>취소</Button>
+        {logout.request?.scope === 'ALL' && <p>이 기기를 포함한 모든 기기에서 로그아웃해요.</p>}
+        {logout.request?.scope === 'DEVICE' && <p>이 기기의 모든 로그인 세션에서 로그아웃해요.</p>}
+        {logout.pendingData === null ? <p role="status">이 기기의 운동 저장 상태를 확인하고 있어요.</p>
+          : logout.pendingData ? <p>미전송 기록을 서버에 저장하거나 이 기기에 보존할 수 있어요.<br />로컬 기록은 같은 계정으로 다시 로그인한 뒤 확인할 수 있어요.</p>
+          : <p>입력 초안과 운동 사본은 이 기기에 보존해요.</p>}
+        {(localExitIssue || logout.issue) && <p className="notice error" role="alert">{logout.issue ?? '초안을 저장하지 못해 로그아웃을 보류했어요.'}</p>}
+        {logout.pendingData && <Button variant="primary" disabled={busy || logoutPending} onClick={() => void confirmLogout('sync')}>동기화 후 로그아웃</Button>}
+        {logout.pendingData !== null && <Button variant="warning" disabled={busy || logoutPending} onClick={() => void confirmLogout('keep')}>
+          {logout.pendingData ? '로컬 유지 후 로그아웃' : '로그아웃'}
+        </Button>}
+        <Button variant="neutral" disabled={busy || logoutPending} onClick={() => setLogout(null)}>취소</Button>
       </div>
     </Dialog>}
     </>}

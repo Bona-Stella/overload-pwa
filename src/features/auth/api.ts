@@ -97,6 +97,23 @@ function combinationMemoRequest(path: string, method: string, body: unknown) {
     : key === 'loadType' && memoLoadTypes.includes(query.get(key) ?? ''))
 }
 
+export type LoginDevice = {
+  deviceId: string; current: boolean; status: 'SIGNED_IN'
+  os: string | null; browser: string | null; deviceType: 'DESKTOP' | 'MOBILE' | 'TABLET' | null
+  loginStartedAt: string; lastAuthenticatedAt: string
+}
+export type LoginDevices = { userId: string; currentDeviceId: string | null; devices: LoginDevice[] }
+export type DeviceLogout = { scope: 'DEVICE'; deviceId: string } | { scope: 'OTHERS' | 'ALL' }
+type DeviceRevocation = { userId: string; revokedDeviceCount: number; revokedSessionCount: number; currentSessionRevoked: boolean }
+
+function loginDevice(value: unknown): value is LoginDevice {
+  const label = (item: unknown) => item === null || typeof item === 'string' && item.length <= 60 && item.length > 0
+  const instant = (item: unknown) => typeof item === 'string' && Number.isFinite(Date.parse(item))
+  return object(value) && uuid(value.deviceId) && typeof value.current === 'boolean' && value.status === 'SIGNED_IN'
+    && label(value.os) && label(value.browser) && (value.deviceType === null || value.deviceType === 'DESKTOP' || value.deviceType === 'MOBILE' || value.deviceType === 'TABLET')
+    && instant(value.loginStartedAt) && instant(value.lastAuthenticatedAt)
+}
+
 export class AuthApi {
   private csrf: Csrf | null = null
   private readonly fetcher: typeof fetch
@@ -170,8 +187,8 @@ export class AuthApi {
     if (status !== 202 || !object(data) || data.status !== 'ACCEPTED' || !uuid(data.challengeId)) throw new AuthError('RESPONSE_INVALID')
     return data.challengeId
   }
-  async verifyOtp(email: string, challengeId: string, code: string) {
-    const { status } = await this.post('/api/v1/auth/email-otp/verify', { email, challengeId, code })
+  async verifyOtp(email: string, challengeId: string, code: string, deviceId: string) {
+    const { status } = await this.post('/api/v1/auth/email-otp/verify', { email, challengeId, code, deviceId })
     if (status !== 204) throw new AuthError('RESPONSE_INVALID')
     this.clearCsrf()
   }
@@ -179,6 +196,24 @@ export class AuthApi {
     const { status } = await this.post('/api/v1/auth/logout', {})
     if (status !== 204) throw new AuthError('RESPONSE_INVALID')
     this.clearCsrf()
+  }
+  async devices(signal?: AbortSignal): Promise<LoginDevices> {
+    const { status, data } = await this.call('/api/v1/auth/devices', 'GET', undefined, undefined, signal)
+    if (status !== 200 || !object(data) || !uuid(data.userId) || (data.currentDeviceId !== null && !uuid(data.currentDeviceId))
+      || !Array.isArray(data.devices) || !data.devices.every(loginDevice)
+      || new Set(data.devices.map(device => device.deviceId)).size !== data.devices.length
+      || data.devices.some(device => device.current !== (device.deviceId === data.currentDeviceId))) throw new AuthError('RESPONSE_INVALID')
+    return { userId: data.userId, currentDeviceId: data.currentDeviceId, devices: data.devices }
+  }
+  async logoutDevices(request: DeviceLogout): Promise<DeviceRevocation> {
+    const { status, data } = await this.post('/api/v1/auth/devices/logout', request)
+    if (status !== 200 || !object(data) || !uuid(data.userId) || typeof data.currentSessionRevoked !== 'boolean'
+      || typeof data.revokedDeviceCount !== 'number' || !Number.isSafeInteger(data.revokedDeviceCount) || data.revokedDeviceCount < 0
+      || typeof data.revokedSessionCount !== 'number' || !Number.isSafeInteger(data.revokedSessionCount)
+      || data.revokedSessionCount < data.revokedDeviceCount) throw new AuthError('RESPONSE_INVALID')
+    if (data.currentSessionRevoked) this.clearCsrf()
+    return { userId: data.userId, currentSessionRevoked: data.currentSessionRevoked,
+      revokedDeviceCount: data.revokedDeviceCount, revokedSessionCount: data.revokedSessionCount }
   }
   async identities(signal?: AbortSignal): Promise<Identity[]> {
     const { status, data } = await this.call('/api/v1/auth/identities', 'GET', undefined, undefined, signal)

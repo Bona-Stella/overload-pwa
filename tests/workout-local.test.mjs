@@ -505,7 +505,7 @@ test('OTP reauthentication clears expired local access for both the same account
   for(const nextOwner of [USER,OTHER]){
     let owner=USER
     const api={session:async()=>owner?{userId:owner}:null,refreshCsrf:async()=>{},workoutRequest:async()=>{throw new AuthError('AUTHENTICATION_REQUIRED',401)},requestOtp:async()=>OTHER,verifyOtp:async()=>{owner=nextOwner}}
-    const auth=new AuthController(api,()=>at,()=>{});await auth.start();await assert.rejects(()=>auth.workoutRequest(USER,'/api/v1/workout-sessions/active','GET',undefined,new AbortController().signal))
+    const auth=new AuthController(api,()=>at,()=>{},undefined,undefined,async()=>OTHER);await auth.start();await assert.rejects(()=>auth.workoutRequest(USER,'/api/v1/workout-sessions/active','GET',undefined,new AbortController().signal))
     owner=null;await auth.restore();assert.equal(auth.getSnapshot().localWorkoutUserId,USER)
     await auth.requestOtp('fixture@example.test');await auth.verifyOtp('123456')
     assert.equal(auth.getSnapshot().status,'authenticated');assert.equal(auth.getSnapshot().userId,nextOwner);assert.equal(auth.getSnapshot().localWorkoutUserId,null)

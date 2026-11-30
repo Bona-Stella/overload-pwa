@@ -174,9 +174,9 @@ test('account settings disables the last identity and exposes both unlink action
     assert.doesNotMatch(markup, /\d대/)
   }
 })
-test('the account device route renders unavailable data and disabled remote actions without a review source', () => {
-  const markup = renderToStaticMarkup(React.createElement(LoggedInDevices, { onBack: () => {} }))
-  assert.match(markup, /접속 현황.*로그인된 기기 목록은 아직 제공되지 않아요/s)
+test('a failed device read leaves counts unset and remote actions disabled', () => {
+  const markup = renderToStaticMarkup(React.createElement(LoggedInDevices, { onBack: () => {}, state: { status: 'error' }, onRetry: () => {} }))
+  assert.match(markup, /로그인 현황.*로그인된 기기를 불러오지 못했어요/s)
   assert.doesNotMatch(markup, /iPhone|MacBook|\d대|검토용|<dialog/)
   const buttons = markup.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)
   assert.equal(buttons.filter(button => /로그아웃.*<\/button>/.test(button) && /\bdisabled\b/.test(button)).length, 2)

@@ -32,6 +32,7 @@ export class WorkoutSynchronizer {
   private suspended = false
   private stopped = false
   private resolving = false
+  private confirmingLogout = false
   private abort = new AbortController()
   constructor(options: SyncOptions, access: Access) { this.options = options; this.access = access }
   private current() { return !this.stopped && this.access.allowed() && this.options.online() && !this.abort.signal.aborted }
@@ -54,6 +55,10 @@ export class WorkoutSynchronizer {
     if (!this.current()) throw new state.SyncStateConflict()
     if (server.userId !== w.userId || server.dataGeneration !== w.dataGeneration || server.id !== w.sessionId
       || BigInt(server.version) < BigInt(w.serverVersion)) throw new SessionReadError(new state.SyncStateConflict())
+    if (this.confirmingLogout) {
+      if (state.matchesFinish(w, server)) return server
+      state.assertWriter(w, server)
+    }
     if (await this.access.saveServer(server) === false) throw new state.SyncStateConflict()
     if (!this.current()) throw new state.SyncStateConflict()
     try { state.assertWriter(w, server) } catch (error) {
@@ -106,14 +111,17 @@ export class WorkoutSynchronizer {
     const error = readFailed ? failure.cause : failure
     const code = (error as { code?: string } | null)?.code
     const workout = this.access.read()
-    if (workout && invalidWriter(error)) {
+    if (!this.confirmingLogout && workout && invalidWriter(error)) {
       await this.access.block()
       try { await this.access.discardLocal?.(workout) }
       catch { this.access.status('CHECK', '이 기기의 운동을 정리하지 못했습니다. 저장소 설정을 확인해 주세요.'); return }
       this.access.status('CHECK', '현재 운동 상태를 다시 확인해 주세요.')
       return
     }
-    if (['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED'].includes(code ?? '')) { this.access.block(); this.options.onInvalid?.(error) }
+    if (['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED'].includes(code ?? '')) {
+      if (!this.confirmingLogout) this.access.block()
+      this.options.onInvalid?.(error)
+    }
     else if (readFailed && !hasPendingWorkoutSave(this.access.read())) {
       this.access.status('READ', '운동 정보를 다시 확인하지 못했습니다. 저장된 기록은 유지됩니다.')
       return
@@ -262,6 +270,25 @@ export class WorkoutSynchronizer {
     if (!this.suspended) this.request()
     return !this.suspended
   }
+  async confirmForLogout(expected: string) {
+    await this.running
+    if (!this.current()) return false
+    this.confirmingLogout = true
+    try {
+      await this.retry()
+      if (!this.current() || this.suspended) return false
+      const w = this.document()
+      if (w.localRevision !== expected) return false
+      if (w.finish?.ack?.acceptedLocalRevision === expected) return true
+      const server = await this.detail()
+      if (w.finish) return w.finish.request?.localRevision === expected && state.matchesFinish(w, server)
+      return !hasPendingWorkoutSave(w) && server.localRevision === expected && w.serverRevision === expected
+    } catch (error) {
+      await this.failure(error)
+      return false
+    } finally { this.confirmingLogout = false }
+  }
+
   stop() { this.stopped = true; this.abort.abort() }
   async settled() { await this.running }
 }

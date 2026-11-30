@@ -26,11 +26,12 @@ export function AuthProvider({ children, flow = 'none' }: { children: ReactNode;
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return
     const channel = new BroadcastChannel('overload.auth.boundary')
-    let logoutPending = false
+    let loggedOut = false
     const unsubscribe = controller.subscribe(() => {
-      const pending = controller.getSnapshot().pending === 'logout'
-      if (pending && !logoutPending) channel.postMessage({ kind: 'logout' })
-      logoutPending = pending
+      const { pending, status } = controller.getSnapshot()
+      const confirmed = pending === 'logout' && status === 'anonymous'
+      if (confirmed && !loggedOut) channel.postMessage({ kind: 'logout' })
+      loggedOut = confirmed
     })
     channel.onmessage = event => { if (event.data?.kind === 'logout') controller.invalidateLocalWorkoutAccess() }
     return () => { unsubscribe(); channel.close() }

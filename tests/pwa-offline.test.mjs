@@ -175,7 +175,7 @@ test('definitive anonymous session followed by CSRF network loss never permits o
 })
 test('logout revokes local access BEFORE a failing network request; no fake logout ACK',async()=>{
   const calls=[],c=auth({session:async()=>({userId:USER}),logout:async()=>{calls.push('logout');throw new AuthError('NETWORK')}},{identity:async()=>{},deny:async()=>{calls.push('deny')}})
-  await c.start();await c.logout();assert.deepEqual(calls,['deny','logout']);assert.equal(c.getSnapshot().status,'unavailable');assert.equal(c.getSnapshot().offlineNetworkFailure,false)
+  await c.start();await c.logout();assert.deepEqual(calls,['deny','logout']);assert.equal(c.getSnapshot().status,'authenticated');assert.equal(c.getSnapshot().offlineNetworkFailure,false)
 })
 test('warm transport loss suspends authenticated sending and requires a fresh session before resume',async()=>{
   let count=0
