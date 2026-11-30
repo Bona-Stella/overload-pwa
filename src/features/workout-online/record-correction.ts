@@ -1,7 +1,8 @@
 import { actualSetWeight } from './bodyweight-load.ts'
-import { actualAverageBpm, cardioMeasurementDraft, measuredCardio } from './cardio-measurement.ts'
+import { cardioWheelValue } from './cardio-draft.ts'
+import { actualAverageBpm, cardioMeasurementDraft, projectCardioCorrection } from './cardio-measurement.ts'
 import type { CardioMeasurementDraft } from './cardio-measurement.ts'
-import type { CardioResult, PerformedSet, RecordEdit, Session } from './types.ts'
+import type { CardioCorrection, CardioResult, PerformedSet, RecordEdit, Session } from './types.ts'
 import { countDraft, MAX_REPS, weightDraft } from './validation.ts'
 
 export type CorrectionDraft = {
@@ -47,14 +48,23 @@ export function correctionRequest(draft: CorrectionDraft, remove = false) {
     if (!/^\d{1,5}(\.\d{1,3})?$/.test(draft.seconds) || !Number.isSafeInteger(activeMs) || activeMs < 1 || activeMs > 86400000)
       throw Error('활동 시간은 0.001초~24시간이어야 합니다.')
     const averageBpm = actualAverageBpm(draft.bpm)
-    const { distanceKm, measurement } = measuredCardio(measurements.speed, measurements.distanceSource === 'derived' ? '' : measurements.distance,
-      activeMs, measurements.distanceSource === 'stored')
-    const measurementChanged = measurement.actualSpeedKmh !== (result.measurement?.actualSpeedKmh ?? null)
-      || measurement.distanceSource !== (result.measurement?.distanceSource ?? null)
-    if (activeMs === result.activeMs && draft.corrected === result.corrected && averageBpm === result.averageBpm
-      && distanceKm === result.distanceKm && !measurementChanged) return null
-    body.cardioCorrections.push({ id: record.id, activeMs, corrected: draft.corrected, distanceKm, averageBpm,
-      ...(result.measurement !== undefined || measurementChanged ? { measurement } : {}) })
+    const speed = cardioWheelValue(measurements.speed, 'actualSpeed') || null
+    const incline = cardioWheelValue(measurements.incline ?? '', 'incline') || null
+    const edit: CardioCorrection = { id: record.id }
+    if (activeMs !== result.activeMs) edit.activeMs = activeMs
+    if (draft.corrected !== result.corrected) edit.corrected = draft.corrected
+    if (averageBpm !== result.averageBpm) edit.averageBpm = averageBpm
+    if (measurements.distanceSource === 'manual') {
+      const distanceKm = cardioWheelValue(measurements.distance, 'distance') || null
+      if (distanceKm !== result.distanceKm || result.measurement?.distanceSource !== 'MANUAL') edit.distanceKm = distanceKm
+    }
+    const measurement: NonNullable<CardioCorrection['measurement']> = {}
+    if (speed !== (result.measurement?.actualSpeedKmh ?? null)) measurement.actualSpeedKmh = speed
+    if (incline !== (result.measurement?.actualInclinePercent ?? null)) measurement.actualInclinePercent = incline
+    if (Object.keys(measurement).length) edit.measurement = measurement
+    if (Object.keys(edit).length === 1) return null
+    projectCardioCorrection(result, edit)
+    body.cardioCorrections.push(edit)
   } else return null
   return body
 }
@@ -91,8 +101,7 @@ export function batchCorrection(initial: Session, drafts: ReadonlyMap<string, Co
     if (deleted.has(record.id)) body.deletedCardioResultIds.push(record.id)
     const edit = cardio.get(record.id)
     if (!edit || record.status !== 'COMPLETED') return record
-    const { id, ...result } = edit
-    return { ...record, id, result: { ...record.result, ...result } }
+    return { ...record, result: projectCardioCorrection(record.result, edit) }
   })
   const display: Session = { ...initial, snapshot: { ...initial.snapshot, state: { ...data, performedSets, cardioResults } } }
   const preview: Session = { ...display, snapshot: { ...display.snapshot, state: { ...display.snapshot.state,

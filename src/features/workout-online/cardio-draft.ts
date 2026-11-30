@@ -1,12 +1,12 @@
 import { compactDuration } from '../../components/duration.ts'
-import type { CardioActivity, CardioPlan } from './types.ts';
+import type { CardioActivity, CardioGoalRange, CardioPlan } from './types.ts';
 import { countDraft, decimalDraft, name as validName } from './validation.ts';
 import { formatDuration } from '../workout/model.ts'
 import { cardioMotionValue } from './cardio-measurement.ts'
+type RangeDraft = { min: string; max: string }
 export type CardioDraft = {
     activityId?: string;
     standardExerciseId?: string;
-    minutes?: string;
     kind: CardioPlan['kind'];
     name: string;
     seconds: string;
@@ -15,15 +15,22 @@ export type CardioDraft = {
     intensity: string;
     incline: string;
     resistance: string;
+    heartRateBpm: RangeDraft;
+    cadence: RangeDraft;
 };
-export const emptyCardio = (): CardioDraft => ({ kind: 'OTHER', name: '', seconds: '', distance: '', intensityMode: 'SPEED', intensity: '', incline: '', resistance: '' });
-export const draftCardio = (p: CardioPlan): CardioDraft => ({ ...emptyCardio(), ...(p.activityId ? { activityId: p.activityId } : {}), ...(p.standardExerciseId ? { standardExerciseId: p.standardExerciseId } : {}), kind: p.kind, name: p.name, seconds: String(p.targetSeconds), distance: p.targetDistanceKm ?? '', intensityMode: p.intensity?.mode ?? 'SPEED', intensity: p.intensity?.value ?? '', incline: p.inclinePercent ?? '', resistance: p.resistance ?? '' });
+const rangeDraft = (range?: CardioGoalRange): RangeDraft => ({ min: String(range?.min ?? ''), max: String(range?.max ?? '') })
+export const emptyCardio = (): CardioDraft => ({ kind: 'OTHER', name: '', seconds: '', distance: '', intensityMode: 'SPEED', intensity: '', incline: '', resistance: '', heartRateBpm: rangeDraft(), cadence: rangeDraft() });
+export const draftCardio = (p: CardioPlan): CardioDraft => ({ ...emptyCardio(), ...(p.activityId ? { activityId: p.activityId } : {}), ...(p.standardExerciseId ? { standardExerciseId: p.standardExerciseId } : {}), kind: p.kind, name: p.name, seconds: String(p.targetSeconds), distance: p.targetDistanceKm ?? '', intensityMode: p.intensity?.mode ?? 'SPEED', intensity: p.intensity?.value ?? '', incline: p.inclinePercent ?? '', resistance: p.resistance ?? '', heartRateBpm: rangeDraft(p.heartRateBpm), cadence: rangeDraft(p.cadence) });
 export const supportsCardioMotion = (kind: CardioPlan['kind']) => kind === 'TREADMILL' || kind === 'BIKE' || kind === 'OUTDOOR'
 
+export const supportsCardioResistance = ({ kind, activityId }: Pick<CardioPlan, 'kind' | 'activityId'>) =>
+    kind === 'BIKE' && activityId !== 'ca000000-0000-4000-8000-000000000008'
+
 export const cardioWheelBounds = {
-    distance: { min: '0.001', max: '1000' },
+    distance: { min: '0.001', max: '500' },
     speed: { min: '0.1', max: '100' },
-    pace: { min: '0.1', max: '120' },
+    actualSpeed: { min: '0', max: '100' },
+    pace: { min: '0.1', max: '60' },
     incline: { min: '0', max: '50' },
     resistance: { min: '1', max: '100' },
 } as const
@@ -48,14 +55,27 @@ export function paceLabel(seconds: number) {
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-export function cardioGoalValues(plan: CardioPlan, compactTime = false) {
-    const pace = plan.intensity?.mode === 'PACE'
-    return [
-        { label: '목표 시간', value: compactTime ? compactDuration(plan.targetSeconds * 1000) : formatDuration(plan.targetSeconds * 1000), duration: compactTime },
-        { label: '목표 거리', value: plan.targetDistanceKm === null ? null : cardioMotionValue(plan.targetDistanceKm), unit: 'km' },
-        { label: pace ? '목표 페이스' : '목표 속도', value: !plan.intensity ? null
-            : pace ? paceLabel(Math.round(Number(plan.intensity.value) * 60)) : cardioMotionValue(plan.intensity.value), unit: pace ? '분/km' : 'km/h' },
-    ]
+export const cardioPaceSeconds = (value: string) => Math.round(Number(value) * 60)
+export const cardioResistanceValue = (value: string) => Number(value).toFixed(0)
+
+type CardioGoalMetric = { label: string; value: string; unit?: string }
+
+export function cardioGoalValues(plan: CardioPlan, compactTime = false): CardioGoalMetric[] {
+    const formatTime = compactTime ? compactDuration : formatDuration
+    const goals: CardioGoalMetric[] = [{ label: '목표 시간', value: formatTime(plan.targetSeconds * 1000) }]
+    if (supportsCardioMotion(plan.kind)) {
+        if (plan.targetDistanceKm !== null)
+            goals.push({ label: '목표 거리', value: cardioMotionValue(plan.targetDistanceKm), unit: 'km' })
+        if (plan.intensity?.mode === 'PACE')
+            goals.push({ label: '목표 페이스', value: paceLabel(cardioPaceSeconds(plan.intensity.value)), unit: '분/km' })
+        else if (plan.intensity)
+            goals.push({ label: '목표 속도', value: cardioMotionValue(plan.intensity.value), unit: 'km/h' })
+    }
+    if (plan.kind === 'TREADMILL' && plan.inclinePercent !== null)
+        goals.push({ label: '목표 경사도', value: cardioMotionValue(plan.inclinePercent), unit: '%' })
+    if (supportsCardioResistance(plan) && plan.resistance !== null)
+        goals.push({ label: '목표 저항', value: cardioResistanceValue(plan.resistance) })
+    return goals
 }
 
 // The API stores decimal minutes with up to six fractional digits.
@@ -69,18 +89,14 @@ export function paceDirectValue(value: string) {
     const clock = /^(\d+):([0-5]\d)$/.exec(input)
     if (!clock) throw Error('분:초 형식으로 입력해 주세요.')
     const seconds = Number(clock[1]) * 60 + Number(clock[2])
-    if (seconds < 6 || seconds > 7200) throw Error('0:06~120:00 범위로 입력해 주세요.')
+    if (seconds < 6 || seconds > 3600) throw Error('0:06~60:00 범위로 입력해 주세요.')
     return paceFromSeconds(String(seconds))
 }
 
 export function adjustPaceWheel(value: string, direction: -1 | 1) {
     const seconds = Number(value)
     const next = seconds === 0 && direction === 1 ? 10 : seconds === 10 && direction === -1 ? 0 : seconds + direction * 5
-    return next >= 0 && next <= 7200 ? String(next) : null
-}
-
-export function cardioSecondsFromMinutes(minutes: string) {
-    return minutes.trim() ? String(Math.round(Number(decimalDraft(minutes)) * 60)) : ''
+    return next >= 0 && next <= 3600 ? String(next) : null
 }
 
 export function selectCardio(value: CardioDraft, activity: CardioActivity): CardioDraft {
@@ -89,25 +105,75 @@ export function selectCardio(value: CardioDraft, activity: CardioActivity): Card
     return { ...value, standardExerciseId: activity.id, activityId: activity.activityId, kind: activity.kind, name: activity.name,
         distance: motion ? value.distance : '', intensity: motion ? value.intensity : '',
         intensityMode: motion ? value.intensityMode : 'SPEED',
-        incline: activity.kind === 'TREADMILL' ? value.incline : '', resistance: activity.kind === 'BIKE' ? value.resistance : '' }
+        incline: activity.kind === 'TREADMILL' ? value.incline : '', resistance: supportsCardioResistance(activity) ? value.resistance : '',
+        cadence: motion && (activity.kind === 'BIKE') === (value.kind === 'BIKE') ? value.cadence : rangeDraft() }
 }
 
 export function parseCardioPlan(d: CardioDraft): Omit<CardioPlan, 'targetSeconds'> & { targetSeconds: number | null } {
-    let seconds = d.seconds;
-    if (d.minutes !== undefined) {
-        seconds = cardioSecondsFromMinutes(d.minutes);
-    }
-    const targetSeconds = seconds ? countDraft(seconds) : null, opt = (s: string) => s.trim() ? decimalDraft(s) : null;
-    const range = (s: string | null, min: number, max: number) => s === null || Number(s) >= min && Number(s) <= max;
+    const targetSeconds = d.seconds ? countDraft(d.seconds, 86400) : null;
     const motion = supportsCardioMotion(d.kind);
-    const targetDistanceKm = motion ? opt(d.distance) : null, intensity = motion ? opt(d.intensity) : null, inclinePercent = d.kind === 'TREADMILL' ? opt(d.incline) : null, resistance = d.kind === 'BIKE' ? opt(d.resistance) : null;
-    if (!validName(d.name) || d.name.length > 100 || (targetSeconds ?? 0) > 86400 || !range(targetDistanceKm, .001, 1000) || !range(intensity, .1, d.intensityMode === 'SPEED' ? 100 : 120) || !range(inclinePercent, 0, 50) || !range(resistance, 1, 100))
+    const targetDistanceKm = motion ? cardioWheelValue(d.distance, 'distance') || null : null;
+    const intensity = motion ? cardioWheelValue(d.intensity, d.intensityMode === 'SPEED' ? 'speed' : 'pace') || null : null;
+    const inclinePercent = d.kind === 'TREADMILL' ? cardioWheelValue(d.incline, 'incline') || null : null;
+    const resistance = supportsCardioResistance(d) ? cardioWheelValue(d.resistance, 'resistance') || null : null;
+    const heartRateBpm = parseGoalRange('heartRateBpm', d.heartRateBpm);
+    const cadence = motion ? parseGoalRange('cadence', d.cadence) : null;
+    if (!validName(d.name) || d.name.length > 100)
         throw new Error('유산소 이름·시간 및 선택값의 허용 범위를 확인해 주세요.');
-    return { ...(d.activityId ? { activityId: d.activityId } : {}), ...(d.standardExerciseId ? { standardExerciseId: d.standardExerciseId } : {}), kind: d.kind, name: d.name, targetSeconds, targetDistanceKm, intensity: intensity === null ? null : { mode: d.intensityMode, value: intensity }, inclinePercent, resistance };
+    return { ...(d.activityId ? { activityId: d.activityId } : {}), ...(d.standardExerciseId ? { standardExerciseId: d.standardExerciseId } : {}), kind: d.kind, name: d.name, targetSeconds, targetDistanceKm, intensity: intensity === null ? null : { mode: d.intensityMode, value: intensity }, inclinePercent, resistance,
+        ...(heartRateBpm ? { heartRateBpm } : {}), ...(cadence ? { cadence } : {}) };
 }
 export const missingCardioTime = '유산소 목표 시간을 입력해 주세요.'
 export function cardioPlan(d: CardioDraft): CardioPlan {
     const plan = parseCardioPlan(d)
     if (plan.targetSeconds === null) throw new Error(`${d.name} · ${missingCardioTime}`)
     return { ...plan, targetSeconds: plan.targetSeconds }
+}
+
+export const cardioGoalRangeBounds = { heartRateBpm: { min: 1, max: 250 }, cadence: { min: 1, max: 300 } } as const
+export type CardioRangeField = keyof typeof cardioGoalRangeBounds
+
+export function parseGoalRange(field: CardioRangeField, range: RangeDraft): CardioGoalRange | null {
+    const bounds = cardioGoalRangeBounds[field]
+    const parse = (value: string) => {
+        if (!value.trim()) return null
+        if (!/^\d+$/.test(value.trim()) || Number(value) < bounds.min || Number(value) > bounds.max)
+            throw Error(`${bounds.min}~${bounds.max} 범위의 정수를 입력해 주세요.`)
+        return Number(value)
+    }
+    const min = parse(range.min), max = parse(range.max)
+    if (min !== null && max !== null && min > max) throw Error('최소값은 최대값 이하여야 합니다.')
+    return min === null && max === null ? null : { min, max }
+}
+
+export function cardioCadenceUnit(kind: CardioPlan['kind']) {
+    return kind === 'BIKE' ? 'RPM' : 'SPM'
+}
+
+export function cardioRangeValues(plan: CardioPlan): CardioGoalMetric[] {
+    const goals: CardioGoalMetric[] = []
+    const add = (label: string, unit: string, range?: CardioGoalRange) => {
+        if (range?.min == null && range?.max == null) return
+        if (range.min === null) goals.push({ label, value: String(range.max), unit: unit + ' 이하' })
+        else if (range.max === null) goals.push({ label, value: String(range.min), unit: unit + ' 이상' })
+        else goals.push({ label, value: range.min === range.max ? String(range.min) : `${range.min}–${range.max}`, unit })
+    }
+    add('목표 심박수', 'BPM', plan.heartRateBpm)
+    if (supportsCardioMotion(plan.kind)) add('목표 케이던스', cardioCadenceUnit(plan.kind), plan.cadence)
+    return goals
+}
+
+export function cardioPlanLabel(plan: CardioPlan) {
+    return [...cardioGoalValues(plan), ...cardioRangeValues(plan)].map(({ label, value, unit }) => {
+        const metric = unit ? value + (unit === '%' ? '' : '\u00a0') + unit : value
+        return label === '목표 저항' || label === '목표 심박수' || label === '목표 케이던스'
+            ? label.slice(3) + ' ' + metric : metric
+    }).join(' · ')
+}
+
+export function cardioPlansMatch(a: CardioPlan, b: CardioPlan) {
+    return (['standardExerciseId', 'activityId', 'kind', 'name', 'targetSeconds', 'targetDistanceKm', 'inclinePercent', 'resistance'] as const)
+        .every(key => a[key] === b[key])
+        && a.intensity?.mode === b.intensity?.mode && a.intensity?.value === b.intensity?.value
+        && (['heartRateBpm', 'cadence'] as const).every(key => a[key]?.min === b[key]?.min && a[key]?.max === b[key]?.max)
 }

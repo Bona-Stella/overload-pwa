@@ -1,4 +1,5 @@
 import type { CardioResult, ChangeEvents, ClosedResolution, PerformedSet, RecordEdit, Scope, Session } from './types.ts'
+import { projectCardioCorrection } from './cardio-measurement.ts'
 import { resolutionFact } from '../workout-local/sync-state.ts'
 
 export type ClosedWrite = Scope & { sessionId: string; requestJson: string; status: 'PENDING' | 'CONFIRMED' | 'REVIEWED'; ack?: unknown } & (
@@ -16,10 +17,17 @@ export function closedWriteFact(write: ClosedWrite, server: Session, changes: Ch
       && (c.bodyweightLoad === undefined || after.bodyweightLoad?.additionalWeightKg === c.bodyweightLoad.additionalWeightKg)
   })
   const cardioMatches = b.cardioCorrections.every(c => {
-    const result = (corrected('CARDIO', c.id) as Extract<CardioResult, { status: 'COMPLETED' }> | undefined)?.result
-    return result?.activeMs === c.activeMs && result.corrected === c.corrected && result.distanceKm === c.distanceKm && result.averageBpm === c.averageBpm
-      && (c.measurement === undefined || result.measurement?.actualSpeedKmh === c.measurement.actualSpeedKmh
-        && result.measurement?.distanceSource === c.measurement.distanceSource)
+    const event = events.find(e => e.recordKind === 'CARDIO' && e.recordId === c.id && e.changeKind === 'CORRECTED')
+    type Completed = Extract<CardioResult, { status: 'COMPLETED' }>
+    const before = (event?.before as Completed | undefined)?.result
+    const after = (event?.after as Completed | undefined)?.result
+    if (!before || !after) return false
+    const expected = projectCardioCorrection(before, c)
+    return after.activeMs === expected.activeMs && after.corrected === expected.corrected
+      && after.timerMs === expected.timerMs && after.distanceKm === expected.distanceKm && after.averageBpm === expected.averageBpm
+      && (after.measurement?.actualSpeedKmh ?? null) === (expected.measurement?.actualSpeedKmh ?? null)
+      && (after.measurement?.actualInclinePercent ?? null) === (expected.measurement?.actualInclinePercent ?? null)
+      && (after.measurement?.distanceSource ?? null) === (expected.measurement?.distanceSource ?? null)
   })
   const deleted = (ids: string[], kind: 'SET' | 'CARDIO') => ids.every(id => events.some(e => e.recordKind === kind && e.recordId === id && e.changeKind === 'DELETED'))
   return setsMatch && cardioMatches && deleted(b.deletedPerformedSetIds, 'SET') && deleted(b.deletedCardioResultIds, 'CARDIO')

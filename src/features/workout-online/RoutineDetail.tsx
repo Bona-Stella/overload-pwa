@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import { activeCardio, activeWeights, dateInZone } from '../home/model.ts'
 import { cardioDescription, exerciseDescription } from './catalog-label.ts'
-import { cardioGoalValues } from './cardio-draft.ts'
+import { CardioGoalRows } from './CardioGoalRows.tsx'
 import { CombinationMemo } from './CombinationMemo.tsx'
 import { LOAD_LABELS } from './equipment.ts'
 import { routinePresetEntries } from './preset-schedule.ts'
@@ -14,13 +14,13 @@ import { dayNames } from './routine-schedule.ts'
 import type { CardioActivity, Manufacturer, Routine, StandardExercise } from './types.ts'
 import styles from './RoutineDetail.module.css'
 
-type Metric = { label: string; value: string | number | null; unit?: string; duration?: boolean }
+type Metric = { label: string; value: string | number | null; unit?: string }
 
 function Metrics({ values }: { values: Metric[] }) {
   return <dl className={styles.metrics} style={{ gridTemplateColumns: `repeat(${values.length}, minmax(0, 1fr))` }}>
-    {values.map(({ label, value, unit, duration }) => <div key={label}>
+    {values.map(({ label, value, unit }) => <div key={label}>
       <dt>{label}</dt>
-      <dd data-duration={duration || undefined} data-missing={value == null || undefined}>{value ?? '—'}{value != null && unit && <> <small>{unit}</small></>}</dd>
+      <dd data-missing={value == null || undefined}>{value ?? '—'}{value != null && unit && <> <small>{unit}</small></>}</dd>
     </div>)}
   </dl>
 }
@@ -92,10 +92,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
         return <Card key={id} className={styles.exercise} aria-label={`유산소 ${index + 1}`}>
           <ExerciseHeading index={index} name={plan.name} />
           <div className={styles.metadata}><span title={description}>{description}</span></div>
-          <Metrics values={[
-            ...cardioGoalValues(plan, true),
-            plan.kind === 'BIKE' ? { label: '저항', value: plan.resistance } : { label: '경사도', value: plan.inclinePercent, unit: '%' },
-          ]} />
+          <CardioGoalRows plan={plan} compactTime className={styles.cardioGoals} />
         </Card>
       })}
     </section>

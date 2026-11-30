@@ -2,9 +2,9 @@ import type { ChangeEvents, Session } from './types.ts'
 import { counter, decimal, object } from './validation.ts'
 
 export type RecordChange = ChangeEvents['events'][number]
-export type RecordField = 'weight' | 'additional' | 'reps' | 'time' | 'distance' | 'speed' | 'bpm'
+export type RecordField = 'weight' | 'additional' | 'reps' | 'time' | 'distance' | 'speed' | 'incline' | 'bpm' | 'distanceSource'
 type RecordedValues = Partial<Record<RecordField, string | number | null>>
-const fields: RecordField[] = ['weight', 'additional', 'reps', 'time', 'distance', 'speed', 'bpm']
+const fields: RecordField[] = ['weight', 'additional', 'reps', 'time', 'distance', 'speed', 'incline', 'bpm', 'distanceSource']
 
 const measuredDecimal = (value: unknown) => value === null || decimal(value) ? value : undefined
 const measuredInteger = (value: unknown) => value === null || typeof value === 'number' && Number.isSafeInteger(value) ? value : undefined
@@ -25,7 +25,10 @@ export function recordValues(kind: RecordChange['recordKind'], value: unknown): 
     time: measuredInteger(result.activeMs),
     distance: measuredDecimal(result.distanceKm),
     speed: object(result.measurement) ? measuredDecimal(result.measurement.actualSpeedKmh) : null,
+    incline: object(result.measurement) ? measuredDecimal(result.measurement.actualInclinePercent) ?? null : null,
     bpm: measuredInteger(result.averageBpm),
+    distanceSource: object(result.measurement) && typeof result.measurement.distanceSource === 'string'
+      ? result.measurement.distanceSource : null,
   }
 }
 

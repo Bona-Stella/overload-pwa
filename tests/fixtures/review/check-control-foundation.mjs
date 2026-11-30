@@ -11,8 +11,8 @@ export async function checkControlFoundation({ click, evaluate, send, waitFor, m
   }
   const selector = 'dialog[open] button[aria-pressed="true"]'
   const dialog = 'dialog[open] button'
-  const open = async label => {
-    await click(label)
+  const open = async (label, scope) => {
+    await click(label, scope)
     await waitFor(() => evaluate('!!document.querySelector("[data-wheel-selection]")'), label)
     await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
   }
@@ -350,7 +350,7 @@ export async function checkControlFoundation({ click, evaluate, send, waitFor, m
   await press('ArrowUp',38); assert.equal(await selected(),'130 BPM')
   await press('Escape',27); await modalClosed(); assert.equal(await valueOf(bpm),'130 BPM')
   await open(bpm); await direct('301')
-  assert.match(await evaluate(`document.querySelector('dialog[open] [role="alert"]').textContent`),/20~300 BPM/)
+  assert.match(await evaluate(`document.querySelector('dialog[open] [role="alert"]').textContent`),/20~250 BPM/)
   await press('Escape',27); await modalClosed()
   await open(bpm); await direct(''); await modalClosed(); assert.equal(await valueOf(bpm),'— BPM')
 
@@ -362,11 +362,11 @@ export async function checkControlFoundation({ click, evaluate, send, waitFor, m
   assert.deepEqual(running.map(x=>x.value),['130 BPM','150 BPM','160 SPM','180 SPM'])
   assert.equal(running[0].y,running[1].y);assert.equal(running[2].y,running[3].y)
   await capture('future-goals-393',future)
-  await open('최소 심박수'); await focusSelection(); await press('ArrowDown',40)
+  await open('최소 심박수', future + ' button'); await focusSelection(); await press('ArrowDown',40)
   assert.equal(await selected(),'131 BPM')
   await click('확인',dialog); await modalClosed()
-  assert.equal(await valueOf('최소 심박수'),'131 BPM')
-  await open('최대 심박수'); await direct('130')
+  assert.equal((await range())[0].value,'131 BPM')
+  await open('최대 심박수', future + ' button'); await direct('130')
   assert.match(await evaluate(`document.querySelector('dialog[open] [role="alert"]').textContent`),/최소값은 최대값 이하여야/)
   await press('Escape',27); await modalClosed()
   await evaluate(`(() => {const input=document.querySelector('${future} select'); input.value='BIKE'; input.dispatchEvent(new Event('change',{bubbles:true}));})()`)

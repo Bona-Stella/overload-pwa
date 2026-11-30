@@ -328,7 +328,7 @@ export function completeCardio(workout: LocalWorkout, id: string, now: number, r
   if (timerMs > now - Date.parse(timer.startedAt)) throw new WorkoutActionError('운동 시간이 맞지 않습니다. 기기 시각과 타이머를 확인해 주세요.')
   const { activeMs, corrected, distanceKm, measurement, averageBpm } = cardioCompletionInput({ ...timer, speed: timer.speed ?? '' }, activity.plan.kind, timerMs)
   const result = { id: freshId(workout, randomId), sessionActivityId: id, status: 'COMPLETED' as const, startedAt: timer.startedAt, occurredAt: eventTime(workout, now),
-    result: { timerMs, activeMs, corrected, distanceKm, averageBpm, ...(distanceKm !== null || measurement.actualSpeedKmh !== null ? { measurement } : {}) } }
+    result: { timerMs, activeMs, corrected, distanceKm, averageBpm, ...(distanceKm !== null || measurement.actualSpeedKmh !== null || measurement.actualInclinePercent !== null ? { measurement } : {}) } }
   workout.snapshot.cardioResults.push(result); workout.presence[result.id] = 'LOCAL_ONLY'
 }
 export function undoCardio(workout: LocalWorkout, recordId: string) {

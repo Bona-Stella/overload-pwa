@@ -3,16 +3,18 @@ import { compactRecordTime, recordTime } from '../../components/record-time.ts'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Card } from '../../components/ui.tsx'
 import styles from '../workout-flow/WorkoutRecordDetail.module.css'
+import { distanceSourceLabel } from './cardio-measurement.ts'
 import { changedFields, recordValues } from './record-changes.ts'
 import type { RecordChange, RecordField, recordChangeGroups } from './record-changes.ts'
 
 const captions: Record<RecordField, string> = {
   weight: '실제 중량', additional: '추가 중량', reps: '반복 횟수', time: '실제 활동 시간',
-  distance: '실제 거리', speed: '평균 속도', bpm: '평균 심박수',
+  distance: '실제 거리', speed: '평균 속도', incline: '실제 경사도', bpm: '평균 심박수', distanceSource: '거리 출처',
 }
-const units: Record<RecordField, string> = { weight: 'kg', additional: 'kg', reps: '회', time: '', distance: ' km', speed: ' km/h', bpm: ' BPM' }
+const units: Record<RecordField, string> = { weight: 'kg', additional: 'kg', reps: '회', time: '', distance: ' km', speed: ' km/h', incline: '%', bpm: ' BPM', distanceSource: '' }
 
 function formatValue(field: RecordField, value: string | number | null) {
+  if (field === 'distanceSource') return distanceSourceLabel(value === 'MANUAL' || value === 'CALCULATED' ? value : null)
   if (value === null) return '미입력'
   return field === 'time' ? exactActivityTime(Number(value)) : value + units[field]
 }
@@ -29,7 +31,7 @@ function ChangeDetails({ event, name }: { event: RecordChange; name: (id: string
     : values.additional != null ? '추가 ' + formatValue('additional', values.additional) : record?.loadType === 'BODYWEIGHT' ? '맨몸' : null
   const performance = event.recordKind === 'SET'
     ? [weight, values.reps != null ? formatValue('reps', values.reps) : null].filter(Boolean).join(' × ')
-    : (['time', 'distance', 'speed', 'bpm'] as const).flatMap(field =>
+    : (['time', 'distance', 'speed', 'incline', 'bpm', 'distanceSource'] as const).flatMap(field =>
       values[field] == null ? [] : [formatValue(field, values[field])]).join(' · ')
   return <div className={styles.changeDetails}>
     {typeof exercise === 'string' && <h4>{name(exercise)}{ordinal}</h4>}

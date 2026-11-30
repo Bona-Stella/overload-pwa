@@ -1,3 +1,4 @@
+import { cardioPlanLabel } from '../src/features/workout-online/cardio-draft.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
@@ -6,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { dateInZone, weekDates, dayStatus, representativeExercises, cardioPlanLabel } from '../src/features/home/model.ts'
+import { dateInZone, weekDates, dayStatus, representativeExercises } from '../src/features/home/model.ts'
 import { loadHome } from '../src/features/home/load.ts'
 import { routine, scope, OTHER, session } from './fixtures/workout-online-data.mjs'
 registerHooks({ load(url, context, next) {
@@ -73,15 +74,15 @@ test('weekday occupies the status slot until a server result replaces it, includ
 test('saved plan strings retain precision and WEIGHT/CARDIO have independent lists and totals', () => {
   const mixed = { ...routine, cardioPlacements: [{ id: OTHER, plan: cardio, deletedAt: null }] }
   const html = renderToStaticMarkup(React.createElement(RoutinePlan, { routine: mixed }))
-  assert.match(html, /99999999999999.999999kg/)
+  assert.ok(html.includes(mixed.weightPlacements[0].approvedWeightKg + 'kg'))
   assert.match(html, /3세트 · 6~10회/)
-  assert.match(html, /00:20:00 · 8\.1 km\/h/)
+  assert.match(html, /00:20:00 · 8\.1\skm\/h/)
   assert.equal(cardio.intensity.value, '8.123456')
   assert.equal((html.match(/<ol>/g) ?? []).length, 2)
   assert.equal((html.match(/총 1종목/g) ?? []).length, 2)
   assert.equal(representativeExercises(mixed), '벤치프레스 · 러닝머신')
-  assert.equal(cardioPlanLabel({ ...cardio, intensity: null, targetSeconds: 90, targetDistanceKm: '0' }), '00:01:30 · 0.0 km')
-  assert.equal(cardioPlanLabel({ ...cardio, intensity: { mode: 'PACE', value: '5.333333' }, targetDistanceKm: null }), '00:20:00 · 5:20 분/km')
+  assert.equal(cardioPlanLabel({ ...cardio, intensity: null, targetSeconds: 90, targetDistanceKm: '0' }), '00:01:30 · 0.0\u00a0km')
+  assert.equal(cardioPlanLabel({ ...cardio, intensity: { mode: 'PACE', value: '5.333333' }, targetDistanceKm: null }), '00:20:00 · 5:20\u00a0분/km')
 })
 function fixture() {
   const calls = [], schedule = { timeZone: 'Asia/Seoul', assignments: [{ dayOfWeek: 1, routineId: routine.id }] }, overview = { plannedDays: [], statistics: { recentSessions: [{ id: OTHER }] } }

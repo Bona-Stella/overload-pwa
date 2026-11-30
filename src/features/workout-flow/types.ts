@@ -15,7 +15,7 @@ export type WeightFocusData = Equipment & {
 export type CardioDraft = CardioMeasurementDraft & { bpm: string; bpmConfirmed?: true; correctedSeconds: string | null }
 export type ActualCardio = Extract<CardioResult, { status: 'COMPLETED' }>['result']
 export type CardioFocusData = {
-  id: string; plan: CardioPlan; phase: 'ready' | 'running' | 'paused' | 'review' | 'completed' | 'skipped'
+  id: string; plan: CardioPlan; initialPlan?: CardioPlan; phase: 'ready' | 'running' | 'paused' | 'review' | 'completed' | 'skipped'
   draft: CardioDraft; result?: ActualCardio; previous?: ActualCardio
 }
 export const cardioPhaseLabel: Record<CardioFocusData['phase'], string> = {

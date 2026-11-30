@@ -13,7 +13,7 @@ export function CardioActualFields({ time, draft, bpm, bpmConfirmed, initial, ac
   original?: ActualCardio; disabled?: boolean
   onChange?: (value: Partial<CardioMeasurementDraft>) => void; onBpm?: (bpm: string) => void
 }) {
-  const realDistance = draft.distanceSource === 'estimated' ? '' : displayedCardioDistance(draft, activeMs)
+  const realDistance = displayedCardioDistance(draft, activeMs)
   const calculated = !original && motion && !draft.speed && draft.speedSource !== 'manual' ? calculatedSpeed(realDistance, activeMs) : ''
   const distanceCandidate = (!realDistance && draft.distanceSource !== 'manual' && initial?.distance) || ''
   const speedCandidate = (!draft.speed && draft.speedSource !== 'manual' && (calculated || initial?.speed)) || ''
@@ -24,6 +24,9 @@ export function CardioActualFields({ time, draft, bpm, bpmConfirmed, initial, ac
   const distanceModified = draft.distanceSource === 'manual' && (!original || draft.distance === realDistance && draft.distance !== (original.distanceKm ?? ''))
   const speedModified = original ? draft.speed !== (original.measurement?.actualSpeedKmh ?? '') : draft.speedSource === 'manual'
   const bpmModified = bpm !== (original?.averageBpm == null ? '' : String(original.averageBpm))
+
+  const inclineValue = draft.incline ?? ''
+  const inclineModified = inclineValue !== (original?.measurement?.actualInclinePercent ?? '')
 
   return <div className={`${styles.fields} ${styles.planFields}`}>
     {time}
@@ -42,7 +45,7 @@ export function CardioActualFields({ time, draft, bpm, bpmConfirmed, initial, ac
     {motion && <CardioNumberField field="speed" label="실제 평균 속도" actual value={speed}
       valueState={speedCandidate ? 'initial' : speedModified && (speed || original) ? 'modified' : speed ? 'confirmed' : 'empty'}
       onChange={!disabled && onChange ? next => {
-        const edit = editCardioSpeed(draft, next, activeMs)
+        const edit = editCardioSpeed(draft, next)
         onChange(original && next === (original.measurement?.actualSpeedKmh ?? '') ? { ...edit, speedSource: undefined } : edit)
       } : undefined} />}
     <div className={numeric.field}>
@@ -56,7 +59,9 @@ export function CardioActualFields({ time, draft, bpm, bpmConfirmed, initial, ac
           return next >= averageBpmBounds.min && next <= averageBpmBounds.max ? String(next) : null
         }} validate={next => String(actualAverageBpm(next) ?? '')} onChange={next => onBpm?.(next)} />
     </div>
-    {incline && <small className={styles.note}>실제 경사도는 현재 저장할 수 없습니다.</small>}
+    {incline && <CardioNumberField field="incline" label="실제 경사도" value={inclineValue} actual
+      valueState={inclineModified ? 'modified' : inclineValue ? 'confirmed' : 'empty'}
+      onChange={!disabled && onChange ? incline => onChange({ incline }) : undefined} />}
     {calculated && <small className={styles.note}>자동 계산한 평균 속도는 확인용으로 표시됩니다.</small>}
   </div>
 }

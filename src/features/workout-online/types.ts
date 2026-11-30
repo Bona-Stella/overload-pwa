@@ -20,8 +20,10 @@ export type StandardExerciseDetail = Pick<CatalogExercise, 'id' | 'name' | 'alia
   instructionSteps: string[]; selectableForRoutine: boolean;
 }
 export type CardioActivity = { id: UUID; activityId: UUID; aliases: string[]; category: 'RUNNING'|'WALKING'|'CYCLING'|'OTHER'; name:string; kind:CardioPlan['kind'] }
+export type CardioGoalRange = { min: number | null; max: number | null }
 export type CardioPlan = { activityId?:UUID; standardExerciseId?:UUID; kind: 'TREADMILL' | 'BIKE' | 'OUTDOOR' | 'STAIRS' | 'OTHER'; name: string; targetSeconds: number;
-  targetDistanceKm: Decimal | null; intensity: { mode: 'SPEED' | 'PACE'; value: Decimal } | null; inclinePercent: Decimal | null; resistance: Decimal | null }
+  targetDistanceKm: Decimal | null; intensity: { mode: 'SPEED' | 'PACE'; value: Decimal } | null; inclinePercent: Decimal | null; resistance: Decimal | null;
+  heartRateBpm?: CardioGoalRange; cadence?: CardioGoalRange }
 export type LoadType = 'PLATE' | 'STACK' | 'DUMBBELL' | 'BODYWEIGHT'
 export type Equipment = { manufacturerId: UUID | null; loadType: LoadType | null }
 export type StandardExercise = { id: UUID; name: string; aliases: string[]; muscles?: {id:UUID;groupCode:string;name:string;role:'PRIMARY'|'SECONDARY'}[] }
@@ -45,7 +47,7 @@ export type ActiveWeightContext = { kind: 'INITIAL_APPROVED' | 'TODAY_ONLY'; req
 export type WeightContext = ActiveWeightContext | { kind: 'UNVERIFIED'; requestId: null }
 export type BodyweightLoad = { additionalWeightKg: Decimal }
 export type PerformedSet = Equipment & { id: UUID; sessionExerciseId: UUID; ordinal: number; weightKg: Decimal; reps: number; completedAt: Instant; weightContext: WeightContext; bodyweightLoad?: BodyweightLoad }
-export type CardioMeasurement = { actualSpeedKmh: Decimal | null; distanceSource: 'MANUAL' | 'CALCULATED' | null }
+export type CardioMeasurement = { actualSpeedKmh: Decimal | null; distanceSource: 'MANUAL' | 'CALCULATED' | null; actualInclinePercent?: Decimal | null }
 export type CardioResult = { id: UUID; sessionActivityId: UUID; occurredAt: Instant } & (
   { status: 'COMPLETED'; startedAt: Instant; result: { timerMs: number; activeMs: number; corrected: boolean; distanceKm: Decimal | null; averageBpm: number | null; measurement?: CardioMeasurement } }
   | { status: 'SKIPPED'; startedAt: Instant | null; result: null })
@@ -81,8 +83,10 @@ export type Resolution = { dataGeneration: Counter; sessionExerciseId: UUID; pen
   { decision: 'KEEP_CURRENT'; newApprovalRequest: null } | { decision: 'REAPPROVE'; newApprovalRequest: { id: UUID; sequence: Counter; expectedRoutineVersion: Counter; previousApprovedWeightKg: Decimal; nextApprovedWeightKg: Decimal } })
 export type ActiveResolution = Resolution & { editorDeviceId: UUID; writerEpoch: Counter; expectedSessionVersion: Counter; expectedLocalRevision: Counter }
 export type ClosedResolution = Resolution & { expectedVersion: Counter; expectedApprovalEventId: UUID | null }
+export type CardioCorrection = { id: UUID; activeMs?: number; corrected?: boolean; distanceKm?: Decimal | null;
+  averageBpm?: number | null; measurement?: Partial<CardioMeasurement> | null }
 export type RecordEdit = { dataGeneration: Counter; expectedVersion: Counter; setCorrections: { id: UUID; weightKg: Decimal; reps: number; bodyweightLoad?: BodyweightLoad }[];
-  cardioCorrections: { id: UUID; activeMs: number; corrected: boolean; distanceKm: Decimal | null; averageBpm: number | null; measurement?: CardioMeasurement }[]; deletedPerformedSetIds: UUID[]; deletedCardioResultIds: UUID[] }
+  cardioCorrections: CardioCorrection[]; deletedPerformedSetIds: UUID[]; deletedCardioResultIds: UUID[] }
 export type RecordAck = Scope & { sessionId: UUID; status: Session['status']; version: Counter; changed: boolean; changeEventIds: UUID[]; deletedAt: Instant | null }
 export type FinishAck = SnapshotAck & { status: 'FINISHED'; currentVersion: Counter; deletedAt: Instant | null; endedAt: Instant; closedAt: Instant; completionAssessment: CompletionAssessment }
 export type ResolutionAck = Scope & { sessionId: UUID; writerEpoch: Counter; localRevision: Counter; version: Counter; lastWorkoutSyncedAt: Instant; approvalResults: ApprovalResult[] }

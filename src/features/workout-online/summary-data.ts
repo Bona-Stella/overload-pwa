@@ -27,9 +27,10 @@ export function summaryData(server: Session, definitions: StandardExercise[] = [
   const cardioIds = [...new Set([...initial.cardioActivities.map(e=>e.sessionActivityId), ...snapshot.appliedPlan.cardioActivities.map(e => e.sessionActivityId), ...snapshot.cardioResults.map(e => e.sessionActivityId)])]
   const cardio: CardioSummary[] = cardioIds.flatMap(id => {
     const original = initial.cardioActivities.find(e => e.sessionActivityId === id)
-    const plan = original?.plan ?? snapshot.appliedPlan.cardioActivities.find(e => e.sessionActivityId === id)?.plan
+    const appliedPlan = snapshot.appliedPlan.cardioActivities.find(e => e.sessionActivityId === id)?.plan
+    const plan = original?.plan ?? appliedPlan
     const record = snapshot.cardioResults.find(e => e.sessionActivityId === id)
-    return [{ id, plan, recordId: record?.id, added: !original, phase: record?.status === 'COMPLETED' ? 'completed' : record?.status === 'SKIPPED' ? 'skipped' : 'ready',
+    return [{ id, plan, appliedPlan, recordId: record?.id, added: !original, phase: record?.status === 'COMPLETED' ? 'completed' : record?.status === 'SKIPPED' ? 'skipped' : 'ready',
       draft: { distance: '', speed: '', bpm: '', correctedSeconds: null }, result: record?.result ?? undefined }]
   })
   return { recordFacts,achievementReasons:achievementReasons(server),recordRange:recordRange(server.startedAt,server.endedAt,server.startedTimeZone,server.workoutDate), historicalWeights: historicalReviews(server), reviewExcluded: changedOriginalCombination(initial, snapshot), routine: initial.routineName, recordTime:formatRecordTime(server.startedAt,server.startedTimeZone,server.workoutDate), date: server.workoutDate, deload: false,

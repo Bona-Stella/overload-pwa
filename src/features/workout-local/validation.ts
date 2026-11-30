@@ -50,6 +50,7 @@ export function localWorkout(value: unknown): value is LocalWorkout {
     && dictionary(value.weights, x => v.object(x) && v.text(x.value) && (x.initial === undefined || x.initial === true) && v.object(x.context) && (x.context.kind === 'APPROVAL_REQUEST' ? v.uuid(x.context.requestId) : ['INITIAL_APPROVED', 'TODAY_ONLY'].includes(String(x.context.kind)) && x.context.requestId === null))
     && dictionary(value.timers, x => v.object(x) && v.nullable(x.startedAt, v.instant) && v.nullable(x.runningSince, v.instant) && ms(x.accumulatedMs)
       && v.array(x.segments, s => v.object(s) && v.instant(s.startedAt) && v.instant(s.stoppedAt)) && v.text(x.distance) && (x.speed === undefined || v.text(x.speed))
+      && (x.incline === undefined || typeof x.incline === 'string')
       && (x.distanceSource === undefined || x.distanceSource === 'estimated' || x.distanceSource === 'derived' || x.distanceSource === 'manual')
       && (x.speedSource === undefined || x.speedSource === 'manual') && v.text(x.bpm) && (x.bpmConfirmed === undefined || x.bpmConfirmed === true)
       && v.nullable(x.correctedSeconds, v.text) && typeof x.reviewing === 'boolean')

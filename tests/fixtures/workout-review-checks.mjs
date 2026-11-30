@@ -885,7 +885,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'cardio plan, goals, timer, pause and completion review fonts')
   await press('평균 심박수 (BPM)')
   await dialogClick('직접 입력'); await set('dialog[open] input', '301'); await dialogClick('확인')
-  await has('평균 심박수는 20~300 BPM')
+  await has('평균 심박수는 20~250 BPM')
   await set('dialog[open] input', '120'); await dialogClick('확인'); await notOpen()
   await press('실제 거리 수정');await dialogClick('직접 입력');await set('dialog[open] input','0.012');await dialogClick('확인');await notOpen()
   await click('완료 취소 · 일시정지로 돌아가기')

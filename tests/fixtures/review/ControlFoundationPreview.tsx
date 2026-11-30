@@ -14,8 +14,6 @@ import { RecordedRepsField, WeightWheelField } from '../../../src/features/worko
 import { CardioNumberField } from '../../../src/features/workout-online/CardioNumberField.tsx'
 import { CardioPlanFields } from '../../../src/features/workout-online/CardioPlanFields.tsx'
 import { CardioActualFields } from '../../../src/features/workout-online/CardioActualFields.tsx'
-import { NumberWheel } from '../../../src/components/NumberWheel.tsx'
-import numeric from '../../../src/components/NumberWheel.module.css'
 import { RoutineTargetFields } from '../../../src/features/workout-online/RoutineForm.tsx'
 import { emptyCardio } from '../../../src/features/workout-online/cardio-draft.ts'
 import '../../../src/features/statistics/statistics.css'
@@ -27,39 +25,18 @@ const fourRestBands = [
   { label: '11~12회', seconds: 120 }, { label: '13회 이상', seconds: 90 },
 ]
 
-function ExampleRange({ label, unit, initial }: { label: string; unit: string; initial: readonly [string, string] }) {
-  const [range, setRange] = useState(initial)
-  return <>{(['최소', '최대'] as const).map((side, index) => <div className={numeric.field} key={side}>
-    <span>{side} {label} · 선택</span>
-    <NumberWheel label={`${side} ${label}`} value={range[index]} displayValue={range[index] || '0'} unit={unit} start="0" hideSteps describeBlank
-      adjust={(current, direction) => {
-        const next = Number(current) + direction
-        return Number.isSafeInteger(next) && next >= 0 ? String(next) : null
-      }} validate={value => {
-        const next = value.trim()
-        if (!next || next === '0') return ''
-        if (!/^\d+$/.test(next) || !Number.isSafeInteger(Number(next))) throw Error('정수를 입력해 주세요.')
-        const other = range[1 - index]
-        if (other && (index === 0 ? Number(next) > Number(other) : Number(next) < Number(other))) throw Error('최소값은 최대값 이하여야 합니다.')
-        return String(Number(next))
-      }} onChange={next => setRange(index === 0 ? [next, range[1]] : [range[0], next])} />
-  </div>)}</>
-}
-
-function FutureGoalsPreview() {
+function GoalRangesPreview() {
   const [bike, setBike] = useState(false)
-  const [running, setRunning] = useState({ ...emptyCardio(), kind: 'TREADMILL' as const, name: '러닝머신', seconds: '150', intensity: '8', incline: '3.5' })
-  const [cycling, setCycling] = useState({ ...emptyCardio(), kind: 'BIKE' as const, name: '실내 사이클', seconds: '300', intensity: '18', resistance: '7.5' })
+  const [running, setRunning] = useState({ ...emptyCardio(), kind: 'TREADMILL' as const, name: '러닝머신', seconds: '150', intensity: '8', incline: '3.5', heartRateBpm: { min: '130', max: '150' }, cadence: { min: '160', max: '180' } })
+  const [cycling, setCycling] = useState({ ...emptyCardio(), kind: 'BIKE' as const, name: '실내 사이클', seconds: '300', intensity: '18', resistance: '7.5', heartRateBpm: { min: '130', max: '150' }, cadence: { min: '70', max: '90' } })
   const plan = bike ? cycling : running
   return <>
-    <p className="muted small">목표 심박수·케이던스는 합성 예시입니다. 서버에 저장되지 않습니다.</p>
+    <p className="muted small">합성 예시 · 실제 목표와 동일한 입력을 사용합니다.</p>
     <label>예시 운동<select value={plan.kind} onChange={event => setBike(event.target.value === 'BIKE')}>
       <option value="TREADMILL">러닝머신</option><option value="BIKE">실내 사이클</option>
     </select></label>
     <CardioPlanFields key={plan.kind} value={plan} onChange={value => bike
-      ? setCycling({ ...value, kind: 'BIKE' }) : setRunning({ ...value, kind: 'TREADMILL' })}
-      previewGoals={<><ExampleRange label="심박수" unit="BPM" initial={['130', '150']} />
-        <ExampleRange label="케이던스" unit={bike ? 'RPM' : 'SPM'} initial={bike ? ['70', '90'] : ['160', '180']} /></>} />
+      ? setCycling({ ...value, kind: 'BIKE' }) : setRunning({ ...value, kind: 'TREADMILL' })} />
   </>
 }
 
@@ -112,7 +89,7 @@ export default function ControlFoundationPreview() {
       <Card data-control-example="fields">
         <h2>입력·검색</h2>
         <Field label="루틴 이름"><input className={ui.input} placeholder="나의 루틴" /></Field>
-        <CardioNumberField label="실제 거리 (km)" value={distance} onChange={setDistance} />
+        <CardioNumberField field="distance" label="실제 거리" actual value={distance} onChange={setDistance} />
         <SearchList query={query} onQuery={setQuery} label="운동 검색" selected={selected}
           tags={{ label: '운동 부위', options: tags, selected: tag, onSelect: setTag }}
           options={exercises.filter(e => (tag === 'all' || e.id === tag) && e.name.includes(query))}
@@ -136,8 +113,8 @@ export default function ControlFoundationPreview() {
       </Card>
       <Card data-control-example="future-goals">
         <details onToggle={event => setFuture(event.currentTarget.open)}>
-          <summary>미지원 목표 범위 · Preview</summary>
-          {future && <FutureGoalsPreview />}
+          <summary>목표 범위 · Preview</summary>
+          {future && <GoalRangesPreview />}
         </details>
       </Card>
       <RestSettings settings={rest} review onBack={back} onRequest={async next => { if (next) setRest(next); return null }} />

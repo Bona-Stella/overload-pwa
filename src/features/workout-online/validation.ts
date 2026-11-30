@@ -23,11 +23,15 @@ export const name = (v: unknown): v is string => text(v) && v.trim().length > 0 
 export const status = (v: unknown) => v === 'ACTIVE' || v === 'FINISHED' || v === 'AUTO_CLOSED'
 export const loadType = (v: unknown): v is import('./types.ts').LoadType => typeof v === 'string' && ['PLATE', 'STACK', 'DUMBBELL', 'BODYWEIGHT'].includes(v)
 export const equipment = (v: Record<string, unknown>) => nullable(v.manufacturerId, uuid) && nullable(v.loadType, loadType)
+const cardioGoalRange = (v: unknown) => object(v) && nullable(v.min, count) && nullable(v.max, count)
 export const cardioMeasurement = (v: unknown): v is import('./types.ts').CardioMeasurement => object(v) && nullable(v.actualSpeedKmh, decimal) && nullable(v.distanceSource, x => x === 'MANUAL' || x === 'CALCULATED')
+    && (v.actualInclinePercent === undefined || nullable(v.actualInclinePercent, decimal))
 export const targets = (v: Record<string, unknown>) => setCount(v.setCount) && repetitions(v.minReps) && repetitions(v.maxReps) && v.minReps <= v.maxReps
 export const unique = (values: { id: string }[]) => new Set(values.map(v => v.id)).size === values.length
 export function cardioPlan(v: unknown): v is CardioPlan {
   return object(v) && (v.activityId===undefined || uuid(v.activityId)) && (v.standardExerciseId === undefined || (uuid(v.standardExerciseId) && uuid(v.activityId))) && ['TREADMILL', 'BIKE', 'OUTDOOR', 'STAIRS', 'OTHER'].includes(String(v.kind)) && name(v.name) && count(v.targetSeconds) && v.targetSeconds <= 86400
+    && (v.heartRateBpm === undefined || cardioGoalRange(v.heartRateBpm))
+    && (v.cadence === undefined || cardioGoalRange(v.cadence))
     && nullable(v.targetDistanceKm, decimal) && nullable(v.inclinePercent, decimal) && nullable(v.resistance, decimal)
     && nullable(v.intensity, x => object(x) && ['SPEED', 'PACE'].includes(String(x.mode)) && decimal(x.value))
 }

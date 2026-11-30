@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { projectCardioCorrection } from '../src/features/workout-online/cardio-measurement.ts'
 import assert from 'node:assert/strict'
 import { LocalWorkoutController } from '../src/features/workout-local/controller.ts'
 import { ClosedWorkoutController } from '../src/features/workout-online/closed-controller.ts'
@@ -331,9 +332,10 @@ async function closed(options={}){
     if(body.expectedVersion!==server.version)throw{status:409,code:'SESSION_VERSION_CONFLICT'}
     server.version=String(BigInt(server.version)+1n)
     for(const c of body.setCorrections){events.push({id:crypto.randomUUID(),recordId:c.id,recordKind:'SET',changeKind:'CORRECTED',before:null,after:clone(c),changeContext:{sessionVersion:server.version},recordedAt:new Date(at).toISOString()})}
-    for(const {id,measurement,...values} of body.cardioCorrections){
-      const result={timerMs:60000,...values,measurement:measurement&&{distanceSource:measurement.distanceSource,actualSpeedKmh:measurement.actualSpeedKmh}}
-      events.push({id:crypto.randomUUID(),recordId:id,recordKind:'CARDIO',changeKind:'CORRECTED',before:null,after:{id,result},changeContext:{sessionVersion:server.version},recordedAt:new Date(at).toISOString()})
+    for (const patch of body.cardioCorrections) {
+      const before = { id: patch.id, result: { timerMs: 60000, activeMs: 60000, corrected: false, distanceKm: null, averageBpm: null } }
+      const after = { ...before, result: projectCardioCorrection(before.result, patch) }
+      events.push({id:crypto.randomUUID(),recordId:patch.id,recordKind:'CARDIO',changeKind:'CORRECTED',before,after,changeContext:{sessionVersion:server.version},recordedAt:new Date(at).toISOString()})
     }
     const ack={...scope,sessionId:server.id,status:server.status,version:server.version,changed:true,changeEventIds:events.map(e=>e.id),deletedAt:null}
     if(options.lose)throw Error('lost response');return ack
@@ -347,7 +349,7 @@ test('closed corrections persist exact request before HTTP and confirm response 
 })
 test('a lost cardio correction response is confirmed by the nested server result and measurement',async()=>{
   const e=await closed({lose:true})
-  const body={...e.body(),setCorrections:[],cardioCorrections:[{id:OTHER,activeMs:30000,corrected:true,distanceKm:'0.1',averageBpm:92,measurement:{actualSpeedKmh:null,distanceSource:'MANUAL'}}]}
+  const body={...e.body(),setCorrections:[],cardioCorrections:[{id:OTHER,activeMs:30000,corrected:true,averageBpm:92,measurement:{actualSpeedKmh:'12',actualInclinePercent:'0'}}]}
   assert.equal(await e.c.edit(body),true)
   assert.equal(e.read().status,'CONFIRMED');assert.equal(e.calls.length,1);e.c.stop()
 })

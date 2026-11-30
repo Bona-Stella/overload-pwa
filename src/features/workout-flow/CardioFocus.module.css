@@ -24,21 +24,20 @@
 
 .card { padding: 12px; gap: 12px; font-variant-numeric: tabular-nums; }
 .card :is(h2, h5) { margin: 0; font-size: var(--type-card-title-size); font-weight: var(--type-control-weight); line-height: var(--type-heading-line); }
-.goals {
+.actualGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin: 0;
   text-align: center;
 }
-.goals > div { padding: 1px 5px; min-width: 0; }
-.goals > div + div { border-inline-start: 1px solid var(--hero-border); }
-.goals dt, .goals small { color: var(--text-muted); font-size: 11px; }
-.goals dd { margin: 3px 0 0; font-size: 18px; font-weight: 700; line-height: 1.3; }
-.goals small { display: inline-block; margin-inline-start: 4px; font-weight: 400; }
+.actualGrid > div { padding: 1px 5px; min-width: 0; }
+.actualGrid > div + div { border-inline-start: 1px solid var(--hero-border); }
+.actualGrid dt, .actualGrid small { color: var(--text-muted); font-size: 11px; }
+.actualGrid dd { margin: 3px 0 0; font-size: 18px; font-weight: 700; line-height: 1.3; }
+.actualGrid small { display: inline-block; margin-inline-start: 4px; font-weight: 400; }
 
-.goals.actualGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .actualGrid > div { padding-block: 8px; }
-.actualGrid dd { overflow-wrap: anywhere; }
+.actualGrid dd { white-space: nowrap; }
 .actualGrid > div:nth-child(odd) { border-inline-start: 0; }
 .actualGrid > div:nth-child(n + 3) { border-block-start: 1px solid var(--hero-border); }
 .modifiedValue { color: var(--status-warning); }

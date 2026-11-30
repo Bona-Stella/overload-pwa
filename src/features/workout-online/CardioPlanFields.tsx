@@ -5,59 +5,57 @@ import segmented from '../../components/common-ui/SegmentedControl.module.css'
 import { Button } from '../../components/ui.tsx'
 import { CardioNumberField } from './CardioNumberField.tsx'
 import { CardioTimeField } from './CardioTimeField.tsx'
-import { adjustCardioWheel, adjustPaceWheel, cardioSecondsFromMinutes, cardioWheelValue, missingCardioTime, paceDirectValue, paceFromSeconds, paceLabel, supportsCardioMotion } from './cardio-draft.ts'
-import type { CardioDraft } from './cardio-draft.ts'
+import { adjustCardioWheel, adjustPaceWheel, cardioCadenceUnit, cardioGoalRangeBounds, cardioPaceSeconds, cardioResistanceValue, cardioWheelValue, parseGoalRange, missingCardioTime, paceDirectValue, paceFromSeconds, paceLabel, supportsCardioMotion, supportsCardioResistance } from './cardio-draft.ts'
+import type { CardioDraft, CardioRangeField } from './cardio-draft.ts'
 import { decimalDraft } from './validation.ts'
 import styles from './CardioFields.module.css'
 
-export function CardioPlanFields({ value, onChange, previewGoals }: {
-  value: CardioDraft; onChange: (value: CardioDraft) => void; previewGoals?: React.ReactNode
+export function CardioPlanFields({ value, onChange }: {
+  value: CardioDraft; onChange: (value: CardioDraft) => void
 }) {
-  const [expanded, setExpanded] = useState(Boolean(value.intensity || value.incline || value.resistance))
+  const [expanded, setExpanded] = useState(Boolean(value.intensity || value.incline || value.resistance
+    || value.heartRateBpm.min || value.heartRateBpm.max || value.cadence.min || value.cadence.max))
   const [unitError, setUnitError] = useState('')
   const patch = (changes: Partial<CardioDraft>) => onChange({ ...value, ...changes })
   const motion = supportsCardioMotion(value.kind)
-  let seconds = value.seconds
-  if (value.minutes !== undefined) {
-    try { seconds = cardioSecondsFromMinutes(value.minutes) }
-    catch { seconds = '' }
-  }
-  if (Number(seconds) > 86400) seconds = ''
+  const seconds = value.seconds
+
   function changeUnit(mode: CardioDraft['intensityMode']) {
     try {
       const number = value.intensity.trim() ? Number(decimalDraft(value.intensity)) : null
       const converted = number === null ? null : Math.round(60 / number * 1e6) / 1e6
-      if (converted !== null && (converted < .1 || converted > (mode === 'SPEED' ? 100 : 120))) throw Error()
+      if (converted !== null) cardioWheelValue(String(converted), mode === 'SPEED' ? 'speed' : 'pace')
       patch({ intensityMode: mode, intensity: converted === null ? '' : String(converted) })
       setUnitError('')
     } catch { setUnitError('현재 강도를 새 단위로 바꿀 수 없습니다. 값을 확인해 주세요.') }
   }
 
   return <div className={`${styles.fields} ${styles.planFields}`}>
-    <CardioTimeField label="목표 시간" wheelLabel="목표 시간" seconds={seconds} initial={!Number(seconds)} onChange={seconds => patch({ seconds, minutes: undefined })} />
+    <CardioTimeField label="목표 시간" wheelLabel="목표 시간" seconds={seconds} initial={!Number(seconds)} onChange={seconds => patch({ seconds })} />
     {motion && <CardioNumberField field="distance" label="목표 거리" value={value.distance} onChange={distance => patch({ distance })} />}
     {!Number(seconds) && <small className={styles.note}>{missingCardioTime}</small>}
-    {motion && <details className={styles.extra} open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
+    <details className={styles.extra} open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
       <summary>추가 목표 설정</summary>
       {expanded && <div className={styles.fields}>
-        <div className={`${segmented.segment} ${styles.intensity}`} role="group" aria-label="강도 단위">
+        {motion && <><div className={`${segmented.segment} ${styles.intensity}`} role="group" aria-label="강도 단위">
           <Button aria-pressed={value.intensityMode === 'SPEED'} onClick={() => { if (value.intensityMode !== 'SPEED') changeUnit('SPEED') }}>속도 (km/h)</Button>
           <Button aria-pressed={value.intensityMode === 'PACE'} onClick={() => { if (value.intensityMode !== 'PACE') changeUnit('PACE') }}>페이스 (분/km)</Button>
         </div>
         {value.intensityMode === 'PACE'
           ? <PaceGoal value={value.intensity} onChange={intensity => { setUnitError(''); patch({ intensity }) }} />
-          : <CardioNumberField field="speed" label="목표 속도" value={value.intensity} onChange={intensity => { setUnitError(''); patch({ intensity }) }} />}
-        {value.kind === 'TREADMILL' && <AdditionalGoal field="incline" value={value.incline} onChange={incline => patch({ incline })} />}
-        {value.kind === 'BIKE' && <AdditionalGoal field="resistance" value={value.resistance} onChange={resistance => patch({ resistance })} />}
+          : <CardioNumberField field="speed" label="목표 속도" value={value.intensity} onChange={intensity => { setUnitError(''); patch({ intensity }) }} />}</>}
+        {value.kind === 'TREADMILL' && <CardioNumberField field="incline" label="목표 경사도" value={value.incline} onChange={incline => patch({ incline })} />}
+        {supportsCardioResistance(value) && <ResistanceGoal value={value.resistance} onChange={resistance => patch({ resistance })} />}
         {unitError && <small className={styles.note} role="status">{unitError}</small>}
-        {previewGoals}
+        <GoalRange field="heartRateBpm" label="심박수" unit="BPM" value={value.heartRateBpm} onChange={heartRateBpm => patch({ heartRateBpm })} />
+        {motion && <GoalRange field="cadence" label="케이던스" unit={cardioCadenceUnit(value.kind)} value={value.cadence} onChange={cadence => patch({ cadence })} />}
       </div>}
-    </details>}
+    </details>
   </div>
 }
 
 function PaceGoal({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const seconds = Math.round(Number(value) * 60)
+  const seconds = cardioPaceSeconds(value)
   const seed = seconds ? Math.max(10, Math.round(seconds / 5) * 5) : 0
   return <div className={numeric.field}>
     <span>목표 페이스 · 선택</span>
@@ -69,17 +67,43 @@ function PaceGoal({ value, onChange }: { value: string; onChange: (value: string
   </div>
 }
 
-function AdditionalGoal({ field, value, onChange }: { field: 'incline' | 'resistance'; value: string; onChange: (value: string) => void }) {
-  const incline = field === 'incline'
-  const label = incline ? '목표 경사도' : '목표 저항'
-  const seed = Number(value || 0).toFixed(incline ? 1 : 0)
-  const validate = (next: string) => cardioWheelValue(next, field)
+
+function ResistanceGoal({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const seed = cardioResistanceValue(value || '0')
+  const validate = (next: string) => cardioWheelValue(next, 'resistance')
   return <div className={numeric.field}>
-    <span>{label} · 선택</span>
-    <NumberWheel label={incline ? `${label} (%)` : label} value={value} unit={incline ? '%' : ''} hideSteps showEmptyUnit valueState={value ? 'confirmed' : 'empty'}
-      displayValue={seed}
-      start={incline ? '0.0' : '0'} wheelSeed={seed} inputMode="decimal" validate={validate}
-      validateSelection={incline ? undefined : next => next === '0' ? '' : validate(next)}
-      adjust={(current, direction) => adjustCardioWheel(current, direction, field)} onChange={onChange} />
+    <span>목표 저항 · 선택</span>
+    <NumberWheel label="목표 저항" unit="" value={value} hideSteps showEmptyUnit valueState={value ? 'confirmed' : 'empty'}
+      displayValue={seed} start="0" wheelSeed={seed} inputMode="decimal" validate={validate}
+      validateSelection={next => next === '0' ? '' : validate(next)}
+      adjust={(current, direction) => adjustCardioWheel(current, direction, 'resistance')} onChange={onChange} />
   </div>
+}
+
+function GoalRange({ field, label, unit, value, onChange }: { field: CardioRangeField; label: string; unit: string;
+  value: CardioDraft[CardioRangeField]; onChange: (range: CardioDraft[CardioRangeField]) => void
+}) {
+  const { min, max } = cardioGoalRangeBounds[field]
+  const adjust = (current: string, direction: -1 | 1) => {
+    const number = Number(current)
+    const next = number === 0 && direction === 1 ? min : number === min && direction === -1 ? 0 : number + direction
+    return next >= 0 && next <= max ? String(next) : null
+  }
+  return <fieldset className={styles.goalRange}>
+    <legend>목표 {label}(범위) · 선택</legend>
+    <div className={styles.rangeFields}>
+      {(['min', 'max'] as const).map(bound => {
+        const edge = bound === 'min' ? '최소' : '최대'
+        const validate = (next: string) => String(parseGoalRange(field, { ...value, [bound]: next })?.[bound] ?? '')
+        return <div className={numeric.field} key={bound}>
+          <span>{edge}</span>
+          <NumberWheel label={edge + ' ' + label} value={value[bound]} unit={unit}
+            start="0" hideSteps showEmptyUnit valueState={value[bound] ? 'confirmed' : 'empty'} adjust={adjust}
+            validateSelection={next => next === '0' ? '' : validate(next)}
+            validate={validate} onChange={next => onChange({ ...value, [bound]: next })} />
+        </div>
+      })}
+      <span className={styles.rangeSeparator} aria-hidden="true">~</span>
+    </div>
+  </fieldset>
 }

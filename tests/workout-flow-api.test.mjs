@@ -34,11 +34,11 @@ test('cardio validation keeps optional measurements and explains invalid actual 
   const draft={distance:'',speed:'',bpm:'',correctedSeconds:null}
   assert.equal(cardioCompletionInput(draft,'TREADMILL',1000).distanceKm,null)
   assert.throws(()=>cardioCompletionInput(draft,'TREADMILL',0),/운동 시간을 기록해 주세요/)
-  assert.throws(()=>cardioCompletionInput({...draft,distance:'0.0001'},'TREADMILL',1000),/0.001~1000 km/)
+  assert.throws(()=>cardioCompletionInput({...draft,distance:'0.0001'},'TREADMILL',1000),/0.001~500/)
   assert.deepEqual(cardioCompletionInput({...draft,speed:'12',speedSource:'manual'},'TREADMILL',300000).measurement,
-    {actualSpeedKmh:'12',distanceSource:'CALCULATED'})
-  assert.equal(cardioCompletionInput({...draft,speed:'12',speedSource:'manual'},'TREADMILL',300000).distanceKm,'1')
-  assert.throws(()=>cardioCompletionInput({...draft,bpm:'301'},'TREADMILL',1000),/20~300 BPM/)
+    {actualSpeedKmh:'12',distanceSource:null,actualInclinePercent:null})
+  assert.equal(cardioCompletionInput({...draft,speed:'12',speedSource:'manual'},'TREADMILL',300000).distanceKm,null)
+  assert.throws(()=>cardioCompletionInput({...draft,bpm:'301'},'TREADMILL',1000),/20~250 BPM/)
 })
 test('applied order and stable exercise IDs survive mapping, completion and navigation',()=>{
   let w=local();addWeight(w,EXERCISE,'추가',()=>OTHER)

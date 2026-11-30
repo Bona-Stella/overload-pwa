@@ -1,7 +1,6 @@
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
-import { cardioGoalValues } from '../workout-online/cardio-draft.ts'
 import type { PlannedDay } from '../statistics/api.ts'
-import type { CardioPlan, Routine } from '../workout-online/types.ts'
+import type { Routine } from '../workout-online/types.ts'
 import type { PartialResult } from '../statistics/display-achievement.ts'
 
 export const weekdays = ['월', '화', '수', '목', '금', '토', '일']
@@ -38,7 +37,4 @@ export const activeWeights = (routine: Routine) => routine.weightPlacements.filt
 export const activeCardio = (routine: Routine) => routine.cardioPlacements.filter(p => p.deletedAt === null)
 export function representativeExercises(routine: Routine) {
   return [...activeWeights(routine).map(p => p.exerciseName), ...activeCardio(routine).map(p => p.plan.name)].slice(0, 2).join(' · ') || '등록된 운동 없음'
-}
-export function cardioPlanLabel(plan: CardioPlan) {
-  return cardioGoalValues(plan).flatMap(({ value, unit }) => value === null ? [] : [unit ? value + ' ' + unit : value]).join(' · ')
 }

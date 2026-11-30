@@ -4,7 +4,7 @@ import { CombinationMemo } from '../../../src/features/workout-online/Combinatio
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button, Card, StatusNotice } from '../../../src/components/ui.tsx'
-import { cardioPlanLabel } from '../../../src/features/home/model.ts'
+import { cardioPlanLabel } from '../../../src/features/workout-online/cardio-draft.ts'
 import { exerciseDescription } from '../../../src/features/workout-online/catalog-label.ts'
 import { equipmentLabel } from '../../../src/features/workout-online/equipment.ts'
 import type { Session, StandardExercise } from '../../../src/features/workout-online/types.ts'

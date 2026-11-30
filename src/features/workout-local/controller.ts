@@ -186,7 +186,7 @@ export class LocalWorkoutController {
     const value = { ...this.state.drafts[key], ...patch }
     this.saveDraft('drafts', key, value, workout => editDraft(workout, id, ordinal, value))
   }
-  cardioDraft(id: string, patch: Pick<Partial<CardioTimer>, 'distance' | 'distanceSource' | 'speed' | 'speedSource' | 'bpm' | 'bpmConfirmed' | 'correctedSeconds'>) {
+  cardioDraft(id: string, patch: Pick<Partial<CardioTimer>, 'distance' | 'distanceSource' | 'speed' | 'speedSource' | 'incline' | 'bpm' | 'bpmConfirmed' | 'correctedSeconds'>) {
     const value = { ...this.state.cardioDrafts[id], ...patch }
     this.saveDraft('cardioDrafts', id, value, workout => {
       workout.timers[id] = { ...(workout.timers[id] ?? emptyTimer()), ...value }

@@ -234,7 +234,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
             const grid=await evaluate(`(() => {
               const grid=document.querySelector('dl[aria-label="실제 완료 기록"]')
               const boxes=[...grid.children].map(cell=>cell.getBoundingClientRect())
-              return {labels:[...grid.querySelectorAll('dt')].map(dt=>dt.textContent),values:[...grid.querySelectorAll('dd')].map(dd=>dd.textContent),
+              return {labels:[...grid.querySelectorAll('dt')].slice(0,4).map(dt=>dt.textContent),values:[...grid.querySelectorAll('dd')].slice(0,4).map(dd=>dd.textContent),
                 calculated:grid.textContent.includes('계산 거리'), missing:!!grid.querySelector('[aria-label="미입력"]'),
                 aligned:boxes[0].x===boxes[2].x&&boxes[1].x===boxes[3].x&&boxes[0].y===boxes[1].y&&boxes[2].y===boxes[3].y&&boxes[2].y>boxes[0].y,
                 fits:document.documentElement.scrollWidth<=innerWidth&&boxes.every(box=>box.left>=0&&box.right<=innerWidth)}
@@ -286,7 +286,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         await click('변경사항 저장')
         await wait(()=>evaluate('window.feedback.corrections.length===1'))
         assert.deepEqual(await evaluate(`(() => { const {distanceKm,measurement}=window.feedback.corrections[0].cardioCorrections[0]; return {distanceKm,measurement} })()`),
-          {distanceKm:'2',measurement:{actualSpeedKmh:'12',distanceSource:'CALCULATED'}})
+          {measurement:{actualSpeedKmh:'12'}})
         await evaluate(`window.feedback.record('detail')`)
         await openEditor()
         await edit('실제 평균 속도 (km/h)','12')
@@ -1010,7 +1010,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     const correction=await evaluate('window.feedback.corrections[0]')
     assert.equal(correction.cardioCorrections[0].activeMs,1290125)
     assert.equal(correction.cardioCorrections[0].distanceKm,'2.05')
-    assert.equal(correction.cardioCorrections[0].measurement.distanceSource,'MANUAL')
+    assert.equal(correction.cardioCorrections[0].measurement,undefined)
     assert.deepEqual(correction.setCorrections,[]);assert.equal('approvalRequests' in correction,false)
     await evaluate("window.feedback.record('growth')")
     await wait(()=>evaluate('!!document.querySelector(".record-search")'))

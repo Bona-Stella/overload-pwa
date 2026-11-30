@@ -31,6 +31,9 @@ export function cardioCompletionInput(draft: CardioDraft, kind: CardioPlan['kind
   if ((distanceKm !== null || measurement.actualSpeedKmh !== null) && !supportsCardioMotion(kind)) {
     throw new WorkoutActionError('거리와 속도는 러닝머신·자전거·야외 운동에만 입력할 수 있습니다.')
   }
+  if (measurement.actualInclinePercent != null && kind !== 'TREADMILL') {
+    throw new WorkoutActionError('실제 경사도는 러닝머신에만 입력할 수 있습니다.')
+  }
   const averageBpm = inputValue(() => actualAverageBpm(draft.bpm))
   return { activeMs, corrected, distanceKm, measurement, averageBpm }
 }

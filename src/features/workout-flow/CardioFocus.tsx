@@ -5,38 +5,42 @@ import type { ReactNode } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import { exactActivityTime, roundedDurationMs } from '../../components/duration.ts'
 import { formatDuration } from '../workout/model.ts'
-import { calculatedSpeed, cardioMotionValue, distanceSourceLabel, estimatedCardioDistance } from '../workout-online/cardio-measurement.ts'
+import { calculatedSpeed, cardioMotionValue, distanceSourceLabel, estimatedCardioDistance, projectCardioResult } from '../workout-online/cardio-measurement.ts'
 import { CardioTimeField } from '../workout-online/CardioTimeField.tsx'
 import { CardioValue } from './CardioValueRow.tsx'
 import { CardioActualFields } from '../workout-online/CardioActualFields.tsx'
-import { cardioGoalValues, supportsCardioMotion } from '../workout-online/cardio-draft.ts'
+import { cardioPlanLabel, cardioPlansMatch, supportsCardioMotion } from '../workout-online/cardio-draft.ts'
+import { CardioGoalRows } from '../workout-online/CardioGoalRows.tsx'
 import type { RecordField } from '../workout-online/record-changes.ts'
 import { cardioPhaseLabel } from './types.ts'
 import type { ActualCardio, CardioDraft, CardioFocusData } from './types.ts'
 import styles from './WorkoutFlow.module.css'
 import cardioStyles from './CardioFocus.module.css'
 
-export function CardioActual({ result, correctedFields, timeModified = correctedFields?.has('time'), exactMeasurements = false }: {
-  result: ActualCardio; correctedFields?: ReadonlySet<RecordField>; timeModified?: boolean; exactMeasurements?: boolean
+export function CardioActual({ result, correctedFields, timeModified = correctedFields?.has('time'), showIncline = false }: {
+  result: ActualCardio; correctedFields?: ReadonlySet<RecordField>; timeModified?: boolean; showIncline?: boolean
 }) {
   const speed = result.measurement?.actualSpeedKmh ?? null
+  const incline = result.measurement?.actualInclinePercent ?? null
   const empty = <span data-numeric-value="empty" aria-label="미입력">—</span>
-  const motionValue = (value: string) => exactMeasurements && (value.split('.')[1]?.length ?? 0) > 1 ? value : cardioMotionValue(value)
-  return <dl className={`${cardioStyles.goals} ${cardioStyles.actualGrid}`} aria-label="실제 완료 기록">
+  return <dl className={cardioStyles.actualGrid} aria-label="실제 완료 기록">
     <div><dt>실제 활동 시간</dt>
       <dd><CardioValue modified={timeModified}>{correctedFields?.has('time') ? exactActivityTime(result.activeMs) : formatDuration(result.activeMs)}</CardioValue></dd>
       {result.corrected && <small>자동 기록 {formatDuration(result.timerMs)}</small>}
     </div>
     <div><dt>실제 거리</dt>
-      <dd>{result.distanceKm === null ? empty : <><CardioValue modified={correctedFields?.has('distance')}>{motionValue(result.distanceKm)}</CardioValue><small>km</small></>}</dd>
+      <dd>{result.distanceKm === null ? empty : <><CardioValue modified={correctedFields?.has('distance')}>{cardioMotionValue(result.distanceKm)}</CardioValue><small>km</small></>}</dd>
       {result.distanceKm !== null && <small>{distanceSourceLabel(result.measurement?.distanceSource)}</small>}
     </div>
     <div><dt>평균 속도</dt>
-      <dd>{speed === null ? empty : <><CardioValue modified={correctedFields?.has('speed')}>{motionValue(speed)}</CardioValue><small>km/h</small></>}</dd>
+      <dd>{speed === null ? empty : <><CardioValue modified={correctedFields?.has('speed')}>{cardioMotionValue(speed)}</CardioValue><small>km/h</small></>}</dd>
     </div>
     <div><dt>평균 심박수</dt>
       <dd>{result.averageBpm === null ? empty : <><CardioValue modified={correctedFields?.has('bpm')}>{result.averageBpm}</CardioValue><small>BPM</small></>}</dd>
     </div>
+    {(showIncline || incline !== null) && <div><dt>실제 경사도</dt>
+      <dd>{incline === null ? empty : <><CardioValue modified={correctedFields?.has('incline')}>{cardioMotionValue(incline)}</CardioValue><small>%</small></>}</dd>
+    </div>}
   </dl>
 }
 
@@ -52,10 +56,10 @@ function CardioReview({ draft, activeMs, plan, previous, estimate, issue, onDraf
   const estimated = estimatedCardioDistance(draft, plan.targetDistanceKm, recordMs, estimate)
   const pastDistance = previous?.distanceKm
   const initial = {
-    distance: pastDistance && Number(pastDistance) >= .001 && Number(pastDistance) <= 1000 ? pastDistance : estimated.distance,
+    distance: pastDistance && Number(pastDistance) >= .001 && Number(pastDistance) <= 500 ? pastDistance : estimated.distance,
     speed: previous?.measurement?.actualSpeedKmh ?? (plan.intensity?.mode === 'SPEED' ? plan.intensity.value
       : estimated.distance ? calculatedSpeed(estimated.distance, recordMs) : undefined),
-    bpm: previous?.averageBpm == null ? undefined : String(previous.averageBpm),
+    bpm: previous?.averageBpm == null || previous.averageBpm > 250 ? undefined : String(previous.averageBpm),
   }
 
   return <Card className={cardioStyles.card}>
@@ -83,7 +87,8 @@ export function CardioFocus({ cardio, activeMs, estimate = false, navigation, is
   editing: boolean; editTools: ReactNode; onEdit: () => void; onDraft: (value: Partial<CardioDraft>) => void
   onCancelReview: () => void; onUndo: () => void; preview?: boolean; estimate?: boolean
 }) {
-  const { plan, phase, draft, result } = cardio
+  const { plan, initialPlan, phase, draft, result } = cardio
+  const changedPlan = initialPlan && !cardioPlansMatch(initialPlan, plan)
   const activityTime = phase === 'skipped' ? '—' : formatDuration(result?.activeMs ?? activeMs)
   const measurementStatus = {
     ready: '시작하면 측정이 진행돼요', running: '측정 중', paused: '측정 일시정지',
@@ -99,11 +104,9 @@ export function CardioFocus({ cardio, activeMs, estimate = false, navigation, is
     </header>
     {navigation}
     <Card className={cardioStyles.card}>
-      <h2>당시 계획</h2>
-      <dl className={cardioStyles.goals}>{cardioGoalValues(plan).map(({ label, value, unit }) => <div key={label}>
-        <dt>{label}</dt><dd>{value ?? '—'}{value !== null && unit && <small>{unit}</small>}</dd>
-      </div>)}</dl>
-      {(plan.inclinePercent !== null || plan.resistance !== null) && <small className="muted">{plan.inclinePercent !== null ? `경사 ${plan.inclinePercent}%` : `저항 ${plan.resistance}`}</small>}
+      <h2>적용 계획</h2>
+      <CardioGoalRows plan={plan} />
+      {changedPlan && <p className="muted small">시작 목표 {cardioPlanLabel(initialPlan)}</p>}
     </Card>
     <Card className={`${cardioStyles.card} ${cardioStyles.timer}`}>
       <p>
@@ -117,7 +120,7 @@ export function CardioFocus({ cardio, activeMs, estimate = false, navigation, is
       issue={issue} onDraft={onDraft} onCancel={onCancelReview} preview={preview} />}
     {result && <Card className={cardioStyles.card}>
       <h2>실제 완료 기록</h2>
-      <CardioActual result={result} timeModified={result.corrected} />
+      <CardioActual result={projectCardioResult(result)} showIncline={plan.kind === 'TREADMILL'} timeModified={result.corrected} />
       <Button onClick={preview ? undefined : onUndo}>유산소 완료 취소</Button>
     </Card>}
     <Button className={styles.editClose} aria-expanded={editing} onClick={preview ? undefined : onEdit}>

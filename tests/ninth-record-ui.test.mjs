@@ -230,12 +230,12 @@ test('inline cardio uses known actual inputs to recalculate only distance and ke
   const draft=newCorrection(server,record)
   assert.equal(correctionRequest(draft),null)
   const measured=correctionRequest({...draft,measurements:{distance:'',speed:'8',speedSource:'manual'}}).cardioCorrections[0]
-  assert.equal(measured.distanceKm,'2.666944')
-  assert.deepEqual(measured.measurement,{actualSpeedKmh:'8',distanceSource:'CALCULATED'})
+  assert.equal(measured.distanceKm,undefined)
+  assert.deepEqual(measured.measurement,{actualSpeedKmh:'8'})
   assert.equal('timerMs' in measured,false)
   assert.equal('inclinePercent' in measured,false)
   const direct=correctionRequest({...draft,measurements:{distance:'3.123456',speed:'',distanceSource:'manual'}}).cardioCorrections[0]
-  assert.deepEqual(direct.measurement,{actualSpeedKmh:null,distanceSource:'MANUAL'})
+  assert.equal(direct.measurement,undefined)
   assert.equal(direct.distanceKm,'3.123456')
 })
 

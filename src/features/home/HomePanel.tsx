@@ -1,3 +1,4 @@
+import { cardioPlanLabel } from '../workout-online/cardio-draft.ts'
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { partialAchievement } from '../statistics/display-achievement.ts'
 import type { ReactNode } from 'react'
@@ -18,7 +19,7 @@ import type { Routine, RoutineList, Scope, Session } from '../workout-online/typ
 import type { StatisticsApi } from '../statistics/api.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import { HomeTrainingHeader } from './HomeTrainingHeader.tsx'
-import { activeCardio, activeWeights, cardioPlanLabel, dateInZone, dayOfWeek, dayStatus, representativeExercises, weekdays, weekDates } from './model.ts'
+import { activeCardio, activeWeights, dateInZone, dayOfWeek, dayStatus, representativeExercises, weekdays, weekDates } from './model.ts'
 import { boundaryError, loadHome, readAccessDenied } from './load.ts'
 import type { HomeData, HomePlan, HomeWeek } from './load.ts'
 import { loadRecent } from './recent.ts'
@@ -63,7 +64,7 @@ export function RoutinePlan({ routine }: { routine: Routine }) {
 function PlanList({ weights, cardio }: { weights: PlanWeight[]; cardio: PlanCardio[] }) {
   return <>
     <div className={styles.planSection}><h3>WEIGHT <span>총 {weights.length}종목</span></h3><ol>{weights.map(p => <li key={p.id}><span title={p.exerciseName}>{p.exerciseName}</span><strong>{p.weightKg == null ? '중량 미확인' : p.weightKg + 'kg'} · {p.setCount}세트 · {p.minReps === p.maxReps ? p.minReps : `${p.minReps}~${p.maxReps}`}회</strong></li>)}</ol>{!weights.length && <p className={styles.emptyPlan}>계획된 웨이트 없음</p>}</div>
-    <div className={styles.planSection}><h3>CARDIO <span>총 {cardio.length}종목</span></h3><ol>{cardio.map(p => <li key={p.id}><span title={p.plan.name}>{p.plan.name}</span><strong>{cardioPlanLabel(p.plan)}</strong></li>)}</ol>{!cardio.length && <p className={styles.emptyPlan}>유산소 계획 없음</p>}</div>
+    <div className={styles.planSection}><h3>CARDIO <span>총 {cardio.length}종목</span></h3><ol>{cardio.map(p => <li className={styles.cardioPlan} key={p.id}><span title={p.plan.name}>{p.plan.name}</span><strong>{cardioPlanLabel(p.plan)}</strong></li>)}</ol>{!cardio.length && <p className={styles.emptyPlan}>유산소 계획 없음</p>}</div>
   </>
 }
 function ActiveRoutine({ routineName, progress, busy, loading, refreshing, onResume }: {

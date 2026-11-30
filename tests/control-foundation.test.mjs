@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { extendWheelOptions, wheelOptions } from '../src/components/wheel-options.ts'
-import { adjustCardioWheel, adjustPaceWheel, cardioPlan, cardioWheelValue, emptyCardio, paceDirectValue, paceFromSeconds, paceLabel } from '../src/features/workout-online/cardio-draft.ts'
+import { adjustCardioWheel, adjustPaceWheel, cardioGoalValues, cardioPlan, cardioRangeValues, cardioWheelValue, draftCardio, emptyCardio, paceDirectValue, paceFromSeconds, paceLabel, parseGoalRange } from '../src/features/workout-online/cardio-draft.ts'
 import { actualAverageBpm } from '../src/features/workout-online/cardio-measurement.ts'
 import { durationParts, durationSeconds } from '../src/components/duration.ts'
 
@@ -38,12 +38,11 @@ test('cardio wheel uses exact tenths from zero while direct input retains off-gr
   assert.equal(adjustCardioWheel('0.0', -1, 'distance'), null)
   assert.equal(cardioWheelValue('52.300001', 'distance'), '52.300001')
   assert.equal(cardioWheelValue('', 'distance'), '')
-  assert.throws(() => cardioWheelValue('0', 'distance'), /0\.001~1000/)
+  assert.throws(() => cardioWheelValue('0', 'distance'), /0\.001~500/)
 })
 
 test('goal duration retains both existing draft paths and record correction retains untouched fractional seconds', () => {
   const cardio = { ...emptyCardio(), kind: 'TREADMILL', name: '러닝머신', distance: '5.123', intensity: '8.125' }
-  assert.deepEqual(cardioPlan({ ...cardio, minutes: '2.5' }), cardioPlan({ ...cardio, seconds: '150' }))
   assert.equal(cardioPlan({ ...cardio, seconds: '86400' }).targetSeconds, 86400)
   assert.throws(() => cardioPlan({ ...cardio, seconds: '86401' }))
   assert.equal(durationSeconds({ ...durationParts('62.125'), minutes: '2' }), '122.125')
@@ -56,14 +55,14 @@ test('pace wheel rolls across minutes and retains the decimal-minute API contrac
   assert.equal(adjustPaceWheel(next, -1), '415')
   assert.equal(adjustPaceWheel('0', 1), '10')
   assert.equal(adjustPaceWheel('10', -1), '0')
-  assert.equal(adjustPaceWheel('7200', 1), null)
+  assert.equal(adjustPaceWheel('3600', 1), null)
   assert.equal(paceFromSeconds('415'), '6.916667')
   assert.equal(paceDirectValue('6:55'), '6.916667')
   assert.equal(paceDirectValue('6.512345'), '6.512345')
   assert.equal(paceDirectValue('0:06'), '0.1')
-  assert.equal(paceDirectValue('120:00'), '120')
+  assert.equal(paceDirectValue('60:00'), '60')
   assert.equal(paceDirectValue(''), '')
-  for (const value of ['0', '0:00', '3:60', '120:01']) assert.throws(() => paceDirectValue(value))
+  for (const value of ['0', '0:00', '3:60', '60:01']) assert.throws(() => paceDirectValue(value))
 })
 
 test('incline, resistance and actual average BPM preserve their separate bounds and optional values', () => {
@@ -81,6 +80,62 @@ test('incline, resistance and actual average BPM preserve their separate bounds 
   assert.throws(() => cardioWheelValue('0','resistance'))
   assert.equal(actualAverageBpm(''),null)
   assert.equal(actualAverageBpm('20'),20)
-  assert.equal(actualAverageBpm('300'),300)
-  for (const value of ['0','19','301','130.5']) assert.throws(() => actualAverageBpm(value),/20~300 BPM/)
+  assert.equal(actualAverageBpm('250'),250)
+  for (const value of ['0','19','251','130.5']) assert.throws(() => actualAverageBpm(value),/20~250 BPM/)
+})
+
+test('cardio goal ranges support blank and single endpoints and enforce maximums and ordering', () => {
+  assert.equal(parseGoalRange('heartRateBpm', { min: '', max: '' }), null)
+  assert.deepEqual(parseGoalRange('heartRateBpm', { min: '', max: '250' }), { min: null, max: 250 })
+  assert.deepEqual(parseGoalRange('cadence', { min: '1', max: '300' }), { min: 1, max: 300 })
+  assert.throws(() => parseGoalRange('cadence', { min: '101', max: '100' }))
+  assert.throws(() => parseGoalRange('cadence', { min: '0', max: '300' }))
+  assert.throws(() => parseGoalRange('heartRateBpm', { min: '130', max: '251' }))
+  const bike = { ...emptyCardio(), kind: 'BIKE', name: 'test', seconds: '86400', distance: '500', resistance: '100' }
+  assert.equal(cardioPlan(bike).resistance, '100')
+  assert.equal(cardioPlan({ ...bike, activityId: 'ca000000-0000-4000-8000-000000000008' }).resistance, null)
+  assert.throws(() => cardioPlan({ ...bike, distance: '500.000001' }))
+  assert.throws(() => cardioPlan({ ...bike, seconds: '86401' }))
+})
+
+test('goal rows show configured values only, with shared precision and exact partial limits', () => {
+  const plan = {
+    kind: 'TREADMILL', name: '러닝머신', targetSeconds: 1088, targetDistanceKm: '5.123456',
+    intensity: { mode: 'PACE', value: '6.916667' }, inclinePercent: '0', resistance: null,
+    heartRateBpm: { min: null, max: 160 }, cadence: { min: 155, max: null },
+  }
+  assert.deepEqual(cardioGoalValues(plan, true).map(row => [row.value, row.unit]), [
+    ['18:08', undefined], ['5.1', 'km'], ['6:55', '분/km'], ['0.0', '%'],
+  ])
+  assert.deepEqual(cardioRangeValues(plan).map(row => [row.value, row.unit]), [
+    ['160', 'BPM 이하'], ['155', 'SPM 이상'],
+  ])
+  const incomplete = { ...plan, targetDistanceKm: null, intensity: null, inclinePercent: null, heartRateBpm: undefined, cadence: undefined }
+  assert.deepEqual(cardioGoalValues(incomplete, true), [{ label: '목표 시간', value: '18:08' }])
+  assert.deepEqual(cardioRangeValues(incomplete), [])
+  const cycling = { ...plan, kind: 'BIKE', inclinePercent: null, resistance: '7.512345', cadence: { min: 70, max: 90 } }
+  assert.deepEqual(cardioGoalValues(cycling).at(-1), { label: '목표 저항', value: '8' })
+  assert.deepEqual(cardioRangeValues(cycling).at(-1), { label: '목표 케이던스', value: '70–90', unit: 'RPM' })
+  const draft = draftCardio({ ...plan, inclinePercent: '2.512345' })
+  assert.equal(cardioPlan({ ...draft, heartRateBpm: { ...draft.heartRateBpm, min: '120' } }).inclinePercent, '2.512345')
+  assert.equal(cardioPlan(draft).targetDistanceKm, '5.123456')
+  assert.equal(cardioPlan(draft).intensity.value, '6.916667')
+})
+
+test('both goal ranges allow independent endpoints and display equal endpoints once', () => {
+  const plan = { ...cardioPlan({ ...emptyCardio(), kind: 'BIKE', name: '사이클', seconds: '60' }) }
+  for (const [field, unit] of [['heartRateBpm', 'BPM'], ['cadence', 'RPM']]) {
+    for (const [min, max, value, suffix] of [
+      ['', '', null, null],
+      ['120', '', '120', ' 이상'],
+      ['', '160', '160', ' 이하'],
+      ['120', '160', '120–160', ''],
+      ['140', '140', '140', ''],
+    ]) {
+      const saved = cardioPlan({ ...draftCardio(plan), [field]: { min, max } })
+      assert.deepEqual(saved[field], value === null ? undefined : { min: min ? Number(min) : null, max: max ? Number(max) : null })
+      assert.deepEqual(cardioRangeValues(saved).map(row => [row.value, row.unit]), value === null ? [] : [[value, unit + suffix]])
+    }
+    assert.throws(() => parseGoalRange(field, { min: '160', max: '120' }), /최소값은 최대값 이하여야/)
+  }
 })

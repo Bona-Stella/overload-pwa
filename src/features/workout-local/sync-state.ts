@@ -1,6 +1,7 @@
 import type { ActiveResolution, ApprovalRequest, FinishAck, Resolution, Session, Snapshot, SnapshotAck, SnapshotRequest } from '../workout-online/types.ts'
 import { newId } from '../../id.ts'
 import type { LocalWorkout } from './types.ts'
+import { projectCardioResult } from '../workout-online/cardio-measurement.ts'
 import { weightDraft } from '../workout-online/validation.ts'
 import { increment } from './model.ts'
 import { WorkoutActionError } from './action-error.ts'
@@ -22,7 +23,7 @@ export function matchesFinish(w: LocalWorkout, server: Session) {
     && server.writerEpoch === w.writerEpoch && server.localRevision === request.localRevision
     && Date.parse(server.endedAt ?? '') === Date.parse(request.endedAt)
     && (!request.snapshot.originalCombinationChanged || server.snapshot.state.originalCombinationChanged === true)
-    && (!!w.finish?.ack || comparableSnapshot(request.snapshot) === comparableSnapshot(server.snapshot.state))
+    && (!!w.finish?.ack || comparableSnapshot(request.snapshot, true) === comparableSnapshot(server.snapshot.state))
 }
 export function sealSnapshot(w: LocalWorkout) {
   if (w.pendingSnapshot && !w.pendingSnapshot.rejected || w.pendingResolution && !w.pendingResolution.rejected) throw new SyncStateConflict()
@@ -72,7 +73,7 @@ export function acceptFinish(w: LocalWorkout, ack: FinishAck) {
   w.approvalResults = structuredClone(ack.approvalResults); w.finish!.ack = structuredClone(ack); w.syncState = 'CLEAN'
 }
 
-function comparableSnapshot(snapshot: Snapshot) {
+function comparableSnapshot(snapshot: Snapshot, expected = false) {
   const byId = <T extends { id: string }>(items: T[]) => items.toSorted((a, b) => a.id.localeCompare(b.id))
   // Detail returns records in server order and serializes Instants without redundant fractional zeros.
   return JSON.stringify({
@@ -80,7 +81,13 @@ function comparableSnapshot(snapshot: Snapshot) {
     originalCombinationChanged: undefined,
     sessionExercises: byId(snapshot.sessionExercises),
     performedSets: byId(snapshot.performedSets),
-    cardioResults: byId(snapshot.cardioResults),
+    cardioResults: byId(snapshot.cardioResults).map(record => {
+      if (record.status !== 'COMPLETED') return record
+      const result = expected ? projectCardioResult(record.result) : record.result
+      const measurement = result.measurement
+      return { ...record, result: { ...result, measurement: measurement
+        ? { ...measurement, actualInclinePercent: measurement.actualInclinePercent ?? null } : undefined } }
+    }),
     approvalRequests: byId(snapshot.approvalRequests),
     deletedPerformedSetIds: snapshot.deletedPerformedSetIds.toSorted(),
     deletedCardioResultIds: snapshot.deletedCardioResultIds.toSorted(),

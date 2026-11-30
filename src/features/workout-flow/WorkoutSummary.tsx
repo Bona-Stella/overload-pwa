@@ -11,7 +11,7 @@ import type { RecordField } from '../workout-online/record-changes.ts'
 import { useLayoutEffect } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
-import { cardioPlanLabel } from '../home/model.ts'
+import { cardioPlanLabel, cardioPlansMatch } from '../workout-online/cardio-draft.ts'
 import { formatDuration } from '../workout/model.ts'
 import { equipmentLabel } from '../workout-online/equipment.ts'
 import { CardioActual } from './CardioFocus.tsx'
@@ -21,7 +21,7 @@ import type { CardioFocusData, SetResult } from './types.ts'
 import styles from './WorkoutFlow.module.css'
 import detailStyles from './WorkoutRecordDetail.module.css'
 
-export type CardioSummary = Omit<CardioFocusData, 'plan'> & { plan?: CardioFocusData['plan']; added: boolean; recordId?: string }
+export type CardioSummary = Omit<CardioFocusData, 'plan'> & { plan?: CardioFocusData['plan']; appliedPlan?: CardioFocusData['plan']; added: boolean; recordId?: string }
 export type WeightSummary = {
   id: string; name: string; loadType?: LoadType | null; planned?: number; goal?: string; referenceKg?: string | null
   results: { id: number; recordId?: string; result: SetResult; volume: number | string | null }[]
@@ -164,10 +164,13 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
             {isDeleted(item.recordId) && <small className={detailStyles.deletionLabel}>삭제 예정</small>}
             {controls && controls.trigger}
           </div>
-          <p className="muted small">{item.plan ? '목표 ' + cardioPlanLabel(item.plan) : '계획 정보 확인 필요'}</p>
+          {item.plan && item.appliedPlan && !cardioPlansMatch(item.plan, item.appliedPlan)
+            ? <><p className="muted small">시작 목표 {cardioPlanLabel(item.plan)}</p>
+              <p className="muted small">적용 목표 {cardioPlanLabel(item.appliedPlan)}</p></>
+            : <p className="muted small">{item.plan ? '목표 ' + cardioPlanLabel(item.plan) : '계획 정보 확인 필요'}</p>}
           {achievementReasons[item.id]?.map(reason=><p className={styles.achievementReason} key={reason}>{recordFacts?.status.mark} {reason}</p>)}
           {item.result ? <div className={detailStyles.cardioActual} data-deletion={isDeleted(item.recordId) || undefined}>
-            <CardioActual result={item.result} exactMeasurements correctedFields={correctedFields}
+            <CardioActual result={item.result} showIncline={item.plan?.kind === 'TREADMILL'} correctedFields={correctedFields}
               timeModified={correctedFields?.has('time') || !detail && !recordChanges?.preview && item.result.corrected} />
           </div> : <p className="muted small">{item.phase === 'ready' ? '미시작' : '미완료 · 건너뜀'}</p>}
           {controls && controls.editor}

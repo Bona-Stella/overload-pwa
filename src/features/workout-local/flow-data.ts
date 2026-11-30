@@ -92,9 +92,10 @@ export function flowCardio(state: EditorState, now: number): (CardioFocusData & 
     const result = w.snapshot.cardioResults.find(r => r.sessionActivityId === id)
     return { id, plan: activity.plan, phase: cardioPhase(result, timer),
       draft: { distance: timer.distance, speed: timer.speed ?? '', bpm: timer.bpm, bpmConfirmed: timer.bpmConfirmed, correctedSeconds: timer.correctedSeconds,
-        distanceSource: timer.distanceSource, speedSource: timer.speedSource },
+        distanceSource: timer.distanceSource, speedSource: timer.speedSource, incline: timer.incline },
       // A committed START may be newer than this render's 250ms display tick.
       // Clamp display only; timer mutations still reject an actual clock reversal.
+      initialPlan: w.initialPlan.cardioActivities.find(activity => activity.sessionActivityId === id)?.plan,
       result: result?.result ?? undefined, activeMs: result?.result?.activeMs ?? elapsed(timer, Math.max(now, timer.runningSince ? Date.parse(timer.runningSince) : now)) }
   })
 }

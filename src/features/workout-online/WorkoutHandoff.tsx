@@ -6,6 +6,7 @@ import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Button, Card } from '../../components/ui.tsx'
 import { AccountIcon } from '../auth/AccountDetailUi.tsx'
 import { workoutExerciseName } from '../workout-local/flow-data.ts'
+import { cardioMotionValue } from './cardio-measurement.ts'
 import type { Session, StandardExercise } from './types.ts'
 import { exerciseOrder } from '../workout-local/model.ts'
 import styles from './WorkoutHandoff.module.css'
@@ -114,9 +115,10 @@ export function WorkoutHandoff({ session, saved, busy, definitions = [], onRefre
               ? `추가 ${lastWeight.bodyweightLoad!.additionalWeightKg} kg · `
               : `${lastWeight.weightKg} kg · `}{lastWeight.reps}회</p>}
             {lastCardio && <p>{[durationLabel(lastCardio.result.activeMs),
-              lastCardio.result.distanceKm !== null && lastCardio.result.distanceKm + ' km',
-              lastCardio.result.measurement?.actualSpeedKmh != null && lastCardio.result.measurement.actualSpeedKmh + ' km/h',
-              lastCardio.result.averageBpm !== null && lastCardio.result.averageBpm + ' bpm'].filter(Boolean).join(' · ')}</p>}
+              lastCardio.result.distanceKm !== null && cardioMotionValue(lastCardio.result.distanceKm) + '\u00a0km',
+              lastCardio.result.measurement?.actualSpeedKmh != null && cardioMotionValue(lastCardio.result.measurement.actualSpeedKmh) + '\u00a0km/h',
+              lastCardio.result.measurement?.actualInclinePercent != null && cardioMotionValue(lastCardio.result.measurement.actualInclinePercent) + '%',
+              lastCardio.result.averageBpm !== null && lastCardio.result.averageBpm + '\u00a0BPM'].filter(Boolean).join(' · ')}</p>}
           </div>
           {lastWeight && weightPlan && <div className={styles.right}><strong>{sets.get(lastWeight.sessionExerciseId)} / {weightPlan.setCount}</strong><p>세트 완료</p></div>}
           {lastCardio && <div className={styles.right}>완료</div>}
