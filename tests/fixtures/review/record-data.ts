@@ -1,12 +1,13 @@
 import type { ReviewRecord } from './workout-model.ts'
 import type { AchievementCounts, FrontBackSplit, PplSplit, RegionCode, Routine, Session, StandardExercise } from '../../../src/features/workout-online/types.ts'
 import type { PresetSchedule } from '../../../src/features/workout-online/preset-schedule.ts'
-import type { Period, PlannedDay, WeightStats } from '../../../src/features/statistics/api.ts'
+import type { ActivityTrend, Period, PerformedExercise, PlannedDay, TrendSelection, WeightStats } from '../../../src/features/statistics/api.ts'
 import type { AnalysisData, AnalysisRow } from '../../../src/features/statistics/muscle-analysis.ts'
 import type { RecordPreviewData } from '../../../src/features/statistics/RecordDisplayContext.ts'
 import { muscleGroups } from '../../../src/features/statistics/muscle-analysis.ts'
 import { addDays, weekDates } from '../../../src/features/home/model.ts'
 import { reviewToday, scope } from './routine-samples.ts'
+import { browseExercises } from '../../../src/features/workout-online/catalog-browse.ts'
 
 const uid = (n: number) => '20000000-0000-4000-8000-' + String(n).padStart(12,'0')
 const muscleNames = [
@@ -59,7 +60,10 @@ function withPreviewAchievement(session: Session): Session {
  }}
 }
 
-export function recordPreviewData(routines: Routine[], schedule: PresetSchedule, seeds: Session[], days: PlannedDay[], empty = false, extraSessions:Session[]=[]): RecordPreviewData & { today: string } {
+export function recordPreviewData(routines: Routine[], schedule: PresetSchedule, seeds: Session[], days: PlannedDay[], empty = false, extraSessions:Session[]=[]): RecordPreviewData & {
+ trend: (range: Period, selection: TrendSelection) => ActivityTrend
+ performed: (range: Period, query: string, region: RegionCode | 'ALL') => PerformedExercise[]
+} {
  const definitions: StandardExercise[] = specs.map(([name,reviewedRegionCode,frontBackSplit,pplSplit,primary,secondary],i) => ({
    id:i<3?routines.flatMap(r=>r.weightPlacements).find(p=>p.exerciseName===name)?.standardExerciseId??uid(i+1):uid(i+1),
    name,aliases:[['bench press','squat','lat pulldown'][i]??name],reviewedRegionCode,frontBackSplit,pplSplit,
@@ -83,7 +87,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
  })
  if(!empty)for(const seed of seeds)if(days.some(d=>d.selectedSessionId===seed.id)&&!sessions.some(s=>s.id===seed.id))sessions.push(structuredClone(seed))
  if(!empty)for(const extra of extraSessions){const at=sessions.findIndex(s=>s.id===extra.id);if(at>=0)sessions.splice(at,1);sessions.push(extra)}
- const facts=sessions.flatMap(s=>s.initialPlan.weightExercises.map(e=>{const rows=s.snapshot.state.performedSets.filter(f=>f.sessionExerciseId===e.sessionExerciseId);return {id:e.standardExerciseId,date:s.workoutDate,actual:rows.length,planned:e.setCount,reps:rows.reduce((n,f)=>n+f.reps,0),volume:rows.reduce((n,f)=>n+Number(f.weightKg)*f.reps,0)}}))
+ const facts=sessions.flatMap(s=>s.initialPlan.weightExercises.map(e=>{const rows=s.snapshot.state.performedSets.filter(f=>f.sessionExerciseId===e.sessionExerciseId);return {id:e.standardExerciseId,date:s.workoutDate,lastPerformedAt:rows.map(row=>row.completedAt).sort().at(-1),actual:rows.length,planned:e.setCount,reps:rows.reduce((n,f)=>n+f.reps,0),volume:rows.reduce((n,f)=>n+Number(f.weightKg)*f.reps,0)}}))
  const aggregate=(rows:typeof facts,plan=false):AnalysisData=>{
   const row=(id:string,name:string,group=''):AnalysisRow=>({id,name,group,actual:'0',planned:'0',volume:'0'})
   const frontBack=[row('FRONT','전면'),row('BACK','후면')],ppl=['PUSH','PULL','LEGS'].map(n=>row(n,n)),groups=Object.entries(muscleGroups).map(([id,name])=>row(id,name)),muscleRows=muscles.map(m=>({...row(m.id,m.name,m.groupCode),...(plan?{growthGuide:{baseline:{min:4,max:12},focus:{min:8,max:16},grade:null}}:{})}))
@@ -130,10 +134,42 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
     })}
   },
   actual:aggregate(facts.filter(f=>inRange(f.date,range))),
-  plan:preset=>{const p=schedule.presets.find(p=>p.id===preset);const rows=(p?.assignments??[]).flatMap(a=>{const r=routines.find(r=>r.id===a.routineId);return (r?.weightPlacements.filter(p=>!p.deletedAt)??[]).flatMap(e=>{const at=definitions.findIndex(d=>d.id===e.standardExerciseId);return at<0?[]:[{id:definitions[at].id,date:reviewToday,actual:0,planned:e.setCount,reps:0,volume:0}]})});const plannedWorkoutDays=(p?.assignments??[]).filter(a=>routines.some(r=>r.id===a.routineId&&
+  plan:preset=>{const p=schedule.presets.find(p=>p.id===preset);const rows=(p?.assignments??[]).flatMap(a=>{const r=routines.find(r=>r.id===a.routineId);return (r?.weightPlacements.filter(p=>!p.deletedAt)??[]).flatMap(e=>{const at=definitions.findIndex(d=>d.id===e.standardExerciseId);return at<0?[]:[{id:definitions[at].id,date:reviewToday,lastPerformedAt:undefined,actual:0,planned:e.setCount,reps:0,volume:0}]})});const plannedWorkoutDays=(p?.assignments??[]).filter(a=>routines.some(r=>r.id===a.routineId&&
     [...r.weightPlacements,...r.cardioPlacements].some(placement=>!placement.deletedAt))).length
    return {...aggregate(rows,true),plannedWorkoutDays}},
-  trend:(range,selected,metric)=>{const dates:string[]=[];for(let d=range.fromDate;d<range.toDateExclusive;d=addDays(d,1))dates.push(d);return dates.map(date=>facts.filter(f=>f.date===date).reduce((sum,f)=>{const e=definitions.find(e=>e.id===f.id), spec=e?specs[definitions.indexOf(e)]:undefined;let factor=1;if(selected.startsWith('exercise:')&&f.id!==selected.slice(9))return sum;if(selected.startsWith('group:')&&(!spec||spec[1]!==selected.slice(6)))return sum;if(selected.startsWith('muscle:')){const m=e?.muscles?.find(m=>m.id===selected.slice(7));if(!m)return sum;factor=metric==='sets'&&m.role==='SECONDARY'?.5:1}return sum+(metric==='sets'?f.actual*factor:f.volume)},0))},
+  performed:(range, query, region)=>browseExercises(definitions, query, region).flatMap((definition):PerformedExercise[]=>{
+   const latest = facts.filter(row => row.id === definition.id && inRange(row.date, range)).flatMap(row => row.lastPerformedAt ?? []).sort().at(-1)
+   return latest ? [{key:definition.id.replaceAll('-', '').padStart(64, '0'),kind:'WEIGHT',standardExerciseId:definition.id,
+    name:definition.name,aliases:definition.aliases,manufacturerId:null,loadType:null,cardioActivityId:null,
+    regionCode:definition.reviewedRegionCode ?? null,hasMuscleInfo:!!definition.muscles?.length,lastPerformedAt:latest}] : []
+  }).sort((a,b)=>b.lastPerformedAt.localeCompare(a.lastPerformedAt)||a.key.localeCompare(b.key)),
+  trend:(range, selection)=>{
+   const filtered = facts.filter(row => row.actual && inRange(row.date, range) && (()=>{
+    const definition = definitions.find(item => item.id === row.id)
+    switch (selection.dimension) {
+     case 'ALL': return true
+     case 'EXERCISE': return row.id === selection.target
+     case 'REGION': return definition?.reviewedRegionCode === selection.target
+     case 'FRONT_BACK': return definition?.frontBackSplit === selection.target
+     case 'PPL': return definition?.pplSplit === selection.target
+     case 'MUSCLE': return definition?.muscles?.some(muscle => muscle.id === selection.target)
+    }
+   })())
+   const total = (rows:typeof facts)=>({completedSets:String(rows.reduce((sum,row)=>sum+row.actual,0)),
+    volumeKg:filtered.length?String(rows.reduce((sum,row)=>sum+row.volume,0)):null})
+   const days:ActivityTrend['days']=[]
+   for(let date=range.fromDate;date<range.toDateExclusive;date=addDays(date,1)) days.push({date,...total(filtered.filter(row=>row.date===date))})
+   return {...scope, range, dimension:selection.dimension,target:selection.target ?? null,days,totals:total(filtered)}
+  },
+  growthCandidates:(period,query,tag)=>{
+   const from=new Date(reviewToday+'T12:00:00Z'), day=from.getUTCDate()
+   from.setUTCDate(1)
+   from.setUTCMonth(from.getUTCMonth()-Number(period === 'all' ? 0 : period))
+   from.setUTCDate(Math.min(day,new Date(Date.UTC(from.getUTCFullYear(),from.getUTCMonth()+1,0)).getUTCDate()))
+   const start=period === 'all' ? '' : from.toISOString().slice(0,10)
+   const performed=new Set(facts.filter(row=>row.actual && row.date>=start).map(row=>row.id))
+   return browseExercises(definitions,query,tag).filter(row=>performed.has(row.id))
+  },
   growth:definitions.slice(0,5).flatMap((e,i)=>{
    if(i===2)return []
    const records=sessions.filter(s=>s.initialPlan.weightExercises.some(w=>w.standardExerciseId===e.id)).toSorted((a,b)=>a.workoutDate.localeCompare(b.workoutDate))

@@ -169,11 +169,13 @@ test('confirmed approval refreshes the list once per version and preserves the c
   await settle()
   await s.controller.showDetail(finished.id)
   const copies = s.getCopies()
+  const statisticsRevision = s.controller.getSnapshot().recordsRevision
   s.controller.observeRoutineApproval(scope, ROUTINE, version)
   s.controller.observeRoutineApproval(scope, ROUTINE, version)
   await settle()
   s.controller.observeRoutineApproval(scope, ROUTINE, version)
   assert.equal(reads, 1)
+  assert.equal(s.controller.getSnapshot().recordsRevision, statisticsRevision + 1)
   assert.equal(s.controller.getSnapshot().data.routines[0].version, version)
   assert.equal(s.controller.getSnapshot().routineRefreshes.size, 0)
   assert.equal(s.controller.getSnapshot().detail.initialPlan.routineVersion, routine.version)

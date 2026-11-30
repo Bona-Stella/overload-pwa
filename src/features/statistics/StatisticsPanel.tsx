@@ -8,28 +8,22 @@ import { ContentError, EmptyState } from '../../components/common-ui/ContentFeed
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
-import {browseExercises,catalogGroups,catalogRowGroup} from '../workout-online/catalog-browse.ts'
-import type {CatalogGroup} from '../workout-online/catalog-browse.ts'
 import { durationLabel, compactDuration } from '../../components/duration.ts'
 import { RecordChart } from './RecordChart.tsx'
-import { ActivityTrendChart } from './ActivityTrendChart.tsx'
-import { displayDecimal, sumDecimals } from './display-decimal.ts'
+import { displayDecimal } from './display-decimal.ts'
 import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, Ref } from 'react'
 import type { Scope } from '../workout-online/types.ts'
 import type { Statistics, StatisticsApi, WeightStats, Overview } from './api.ts'
 import { periodFor } from './api.ts'
 import type { WorkoutApi } from '../workout-online/api.ts'
-import type { StandardExercise } from '../workout-online/types.ts'
 import type { LiveSchedule } from './weekly-schedule.ts'
-import { SearchList } from '../../components/SearchList.tsx'
 import { Button, Card } from '../../components/ui.tsx'
 import { navigateBack, observeNavigation, useScreenHistory } from '../../app/navigation.ts'
 import { RecordFeed } from '../history/RecordFeed.tsx'
 import type { RecordFeedPage } from '../history/RecordFeed.tsx'
 import { useDetailReturn } from '../history/useRecordDetailHistory.ts'
 import { WeeklyMusclePlan, WeeklyMuscleStatistics } from './MuscleAnalysis.tsx'
-import { muscleGroups } from './muscle-analysis.ts'
 import { PeriodControls } from './PeriodControls.tsx'
 import { localToday, selectedPeriod } from './period-selection.ts'
 import type { PeriodSelection } from './period-selection.ts'
@@ -41,11 +35,11 @@ import { GrowthPanel } from './GrowthPanel.tsx'
 import styles from './RecordMain.module.css'
 import activityStyles from './Activity.module.css'
 import { WeekDateGrid } from '../../components/common-ui/WeekDateGrid.tsx'
-import segmented from '../../components/common-ui/SegmentedControl.module.css'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
-import { SearchScopePopover } from './SearchScopePopover.tsx'
 import { boundaryError, readAccessDenied } from '../home/load.ts'
 import { StatisticsWait } from './StatisticsWait.tsx'
+import { ActivityTrendPanel } from './ActivityTrendPanel.tsx'
+import type { ActivityReads, TrendMetric } from './ActivityTrendPanel.tsx'
 
 const wordmark = new URL('../../assets/OVERLOAD_white_transparent_4x.png', import.meta.url).href
 
@@ -108,47 +102,19 @@ function RecordSummary({ data, planning, onScreen }: { data: Statistics | null; 
   </>
 }
 
-export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHistory, definitions = [], achievementPlanning, achievementAnchor, activityState, identity }: {
-  data: Statistics | null; planning: Overview | null; identity?: string; screen: string; onScreen: (screen: RecordScreen) => void; onOpen: (id: string) => void; onHistory: () => void; definitions?: StandardExercise[]; achievementPlanning?:Overview|null; achievementAnchor?:string
+export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHistory, achievementPlanning, achievementAnchor, activityState, identity, activityReads }: {
+  data: Statistics | null; planning: Overview | null; identity?: string; screen: string; onScreen: (screen: RecordScreen) => void; onOpen: (id: string) => void; onHistory: () => void; achievementPlanning?:Overview|null; achievementAnchor?:string; activityReads?: ActivityReads
   activityState?: 'loading' | 'error'
 }) {
   const preview = useRecordPreview()
   const [cardioDetail,setCardioDetail] = useState(false)
-  const [search, setSearch] = useScreenHistory('trend:' + (identity ?? (data?.userId + ':' + data?.dataGeneration)), { scope: 'exercise', query: '', selected: '', selectedName: '', tag:'ALL' })
-  const [metric, setMetric] = useState<'sets' | 'volume'>('sets')
+  const [metric, setMetric] = useState<TrendMetric>('sets')
   if (screen === 'summary') return <RecordSummary data={data} planning={planning} onScreen={onScreen} />
   if (screen === 'muscles') return data ? <WeeklyMuscleStatistics data={data} /> : null
-  const recordedExercises = (data?.exercises ?? []).filter(e => e.weights.completedSets !== '0')
-  const definitionsById = new Map(definitions.map(e => [e.id, e]))
-  const groups = new Set((data?.groupActuals ?? []).filter(g => g.completedSets !== '0').map(g => g.groupCode))
-  const muscles = [...new Map((data?.muscles ?? []).filter(m => m.weights.completedSets !== '0').map(m => [m.id, m])).values()]
-  const candidates = [
-    ...recordedExercises.map(e => {
-      const definition = definitionsById.get(e.standardExerciseId)
-      const aliases = definition?.aliases.join(' ') ?? ''
-      const kind = catalogGroups[definition ? catalogRowGroup(definition) : 'OTHER'].icon
-      return { id: 'exercise:' + e.standardExerciseId, exerciseId: e.standardExerciseId, kind: 'exercise', name: e.name,
-        description: definition?.aliases.join(' · ') || '완료 웨이트 수행 기록', aliases, icon: <ExerciseIcon kind={kind} /> }
-    }),
-    ...Object.entries(muscleGroups).filter(([id]) => groups.has(id)).map(([id, name]) => ({
-      id: 'group:' + id, kind: 'group', name, description: '부위 분류', aliases: '', icon: <ExerciseIcon kind={id.toLowerCase() as 'chest'} />
-    })),
-    ...muscles.map(m => ({ id: 'muscle:' + m.id, kind: 'muscle', name: m.name, description: muscleGroups[m.groupCode] + ' · 세부 근육', aliases: '', icon: <ExerciseIcon kind={m.groupCode.toLowerCase() as 'chest'} /> }))
-  ]
-  const tag=search.tag??'ALL'
-  const matchingExercises=new Set(browseExercises(definitions,'',tag as CatalogGroup|'ALL').map(e=>e.id))
-  const options = candidates.filter(c => (search.scope === 'all' || c.kind === search.scope) && (tag==='ALL'||search.scope==='exercise'&&matchingExercises.has(c.id.slice(9))||search.scope==='muscle'&&muscles.some(m=>'muscle:'+m.id===c.id&&m.groupCode===tag)) && (c.name + ' ' + c.aliases).toLocaleLowerCase().includes(search.query.trim().toLocaleLowerCase()))
-  const selected = search.selected && (candidates.find(c => c.id === search.selected)?.name ?? search.selectedName)
-  const eligibleGroups = Object.entries(catalogGroups).filter(([id]) =>
-    browseExercises(definitions, '', id as CatalogGroup).some(e => recordedExercises.some(row => row.standardExerciseId === e.id)))
   const today = preview?.today ?? localToday()
   const plannedMs = planning ? plannedCardioMs(planning) : null
   const format = displayDecimal
   const range = data && {fromDate:data.fromDate,toDateExclusive:data.toDateExclusive}
-  const daily = preview && range ? preview.trend(range,search.selected,metric).map(String) : selected ? [] : data?.days.map(d=>metric==='sets'?d.weights.completedSets:d.weights.volumeLoadKg) ?? []
-  const monthly = (data?.days.length ?? 0)>7
-  const values = monthly ? Array.from({length:Math.ceil(daily.length/7)},(_,i)=>daily.slice(i*7,i*7+7).some(v=>v===null)?null:sumDecimals(daily.slice(i*7,i*7+7) as string[])) : daily
-  const labels = monthly ? values.map((_,i)=>(i*7+1)+'–'+Math.min((i+1)*7,daily.length)+'일') : ['월','화','수','목','금','토','일']
   const achievementRange=periodFor(new Date((achievementAnchor??data?.fromDate??localToday())+'T12:00:00'),'week',0)
   const sample=preview?.activity
   const sampleAchievement=sample?.period.fromDate===achievementRange.fromDate?sample:undefined
@@ -172,24 +138,7 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
         <Card><span>총중량</span><strong>{data && <>{format(data.summary.volumeLoadKg)}<small>kg</small></>}</strong></Card>
       </div>
     </section>
-    <Card className={activityStyles.trend}><div className={activityStyles.sectionHeading}><h2>운동량 추이</h2><span>완료 기록 기준</span></div>
-      <div className={segmented.segment} role="group" aria-label="운동량 지표"><Button aria-pressed={metric==='sets'} onClick={()=>setMetric('sets')}>세트</Button><Button aria-pressed={metric==='volume'} onClick={()=>setMetric('volume')}>총중량</Button></div>
-      <SearchList scopes={[{id:'all',name:'전체'},{id:'exercise',name:'운동별'},{id:'group',name:'분류별'},{id:'muscle',name:'근육별'}]} scope={search.scope}
-        renderScope={control=><SearchScopePopover {...control} />}
-        onScope={scope=>setSearch({...search,scope,query:'',selected:'', selectedName:'', tag:'ALL'},true)} query={search.query} onQuery={query=>setSearch({...search,query},true)}
-        tags={search.scope==='exercise'?{label:'운동 부위',options:[{id:'ALL',name:'전체'},...eligibleGroups.map(([id,g])=>({id,name:g.label}))],selected:tag,onSelect:tag=>setSearch({...search,tag,selected:'',query:''},true)}:search.scope==='muscle'?{label:'근육 분류',options:[{id:'ALL',name:'전체'},...[...new Set(muscles.map(m=>m.groupCode))].map(id=>({id,name:muscleGroups[id]??id}))],selected:tag,onSelect:tag=>setSearch({...search,tag,selected:'',query:''},true)}:undefined}
-        options={options} onSelect={id=>setSearch({...search,selected:id,selectedName:options.find(option=>option.id===id)?.name ?? '',query:''},true)} selected={selected || undefined}
-        loading={!data && periodLoading} issue={!data && activityState === 'error' ? '선택 기간의 운동 기록을 불러오지 못했어요.' : undefined}
-        emptyTitle="선택 기간에 일치하는 수행 기록이 없어요" resultsLabel="선택 기간의 수행 기록 검색 결과"
-        onClear={()=>setSearch({...search,tag:'ALL',query:'',selected:''},true)} label="운동·분류·근육 검색" />
-      <div className={`record-pair ${activityStyles.chartHeading}`}><span>{selected||'전체 운동'} · 선택한 기간</span><b>{data && (!selected || preview) && format(values.some(v=>v===null)?null:sumDecimals(values as string[])) + (metric==='sets'?'세트':'kg')}</b></div>
-      {!preview&&selected ? <p role="status" className="muted small">선택 항목의 날짜별 집계 API 연결이 필요합니다. 전체 추이는 선택 해제 후 확인할 수 있습니다.</p>
-        : <div className={activityStyles.chartContent} aria-busy={periodLoading}>
-          {data && <ActivityTrendChart data={values.map((value, index) => ({ id: `${data.fromDate}:${data.toDateExclusive}:${index}`, label: labels[index], value }))}
-            unit={metric === 'sets' ? '세트' : 'kg'} label={(selected || '전체 운동') + ' ' + (metric === 'sets' ? '완료 세트' : '총중량') + ' 추이'} />}
-        </div>}
-      <p className="muted small">{metric==='sets'?'세부 근육만 기여 세트 · 분류/전체는 원본 세트':'실제 중량 × 실제 반복 합계 · 기여 계수 미적용'}</p>
-    </Card>
+    <ActivityTrendPanel data={data} reads={activityReads} identity={identity} overviewLoading={periodLoading} metric={metric} onMetric={setMetric} />
     <Card className={activityStyles.achievement}>
       <div className={activityStyles.sectionHeading}><h2>주간 루틴 달성</h2><strong>{weeklyPlanning && (achievementRate===null?'—':format(achievementRate,0)+'%')}</strong></div>
       <div className={activityStyles.progress} role="progressbar" aria-label="주간 루틴 달성률" aria-valuemin={0} aria-valuemax={100} aria-valuenow={achievementRate===null?undefined:Number(achievementRate)} aria-valuetext={weeklyPlanning ? achievementRate===null?'확인 불가':format(achievementRate,0)+'%' : undefined}><span style={{width:(achievementRate??'0')+'%'}} /></div>
@@ -238,8 +187,8 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
   </>
 }
 
-export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, onInvalid, workoutApi, schedule = null, scheduleLoading, scheduleIssue, onRetrySchedule, definitions = [], initialPreset, enabled=true, refreshRef }: { enabled?:boolean; refreshRef?: Ref<() => void>;
-  api: StatisticsApi; scope: Scope; refreshKey: string; onOpen: (id: string) => void; onInvalid: (error: unknown) => void; workoutApi?: WorkoutApi; schedule?: LiveSchedule | null; definitions?: StandardExercise[]
+export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, onInvalid, workoutApi, schedule = null, scheduleLoading, scheduleIssue, onRetrySchedule, initialPreset, enabled=true, refreshRef }: { enabled?:boolean; refreshRef?: Ref<() => void>;
+  api: StatisticsApi; scope: Scope; refreshKey: string; onOpen: (id: string) => void; onInvalid: (error: unknown) => void; workoutApi?: WorkoutApi; schedule?: LiveSchedule | null
   recentContent?: ReactNode
   initialPreset?: string
   dataRevision?: string
@@ -433,7 +382,7 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
       : shown === 'history' ? workoutApi ? <RecordFeed enabled={enabled} cached={historyPage} onPage={setHistoryPage} api={workoutApi} scope={scope} refreshKey={refreshKey} onOpen={onOpen} onInvalid={onInvalid} /> : <p>운동 이력 연결 필요</p>
       : <>{(displayed || shown === 'summary' || shown === 'activity') ? <div className="stack record-statistics-body" data-activity-state={shown === 'activity' ? activityState : undefined}>
           {shown === 'activity' && activityState === 'loading' && <span role="status" className="sr-only">선택 기간의 운동 통계를 불러오는 중입니다.</span>}
-          <StatisticsView achievementPlanning={achievement} achievementAnchor={activityPeriod.anchor} data={displayed?.statistics ?? null} planning={displayed} identity={identity} screen={shown} onScreen={openScreen} onOpen={onOpen} onHistory={()=>setScreen('history')} definitions={definitions} activityState={activityState}/>
+          <StatisticsView achievementPlanning={achievement} achievementAnchor={activityPeriod.anchor} data={displayed?.statistics ?? null} planning={displayed} identity={identity} screen={shown} onScreen={openScreen} onOpen={onOpen} onHistory={()=>setScreen('history')} activityReads={shown === 'activity' && enabled ? { api, scope, revision: dataRevision ?? refreshKey, onInvalid } : undefined} activityState={activityState}/>
         </div> : !issue && !refreshing && <StatisticsWait pending skeleton label="운동 통계를 불러오는 중입니다." />}
         {(issue || refreshing) && (displayed ? retryOverview : <ContentError title={readIssue} action={retryOverview} />)}
         {shown === 'summary' && <section className={`recent-records ${styles.recent}`}>{workoutApi ? <RecordFeed enabled={enabled} cached={recentPage} onPage={setRecentPage} api={workoutApi} scope={scope} refreshKey={refreshKey} onOpen={openRecent} onInvalid={onInvalid} timeZone={schedule?.timeZone} onViewAll={()=>openScreen('history')} refreshRef={recentRefresh} recent /> : <><div className={styles.recentHeading}><h2>최근 운동</h2><Button compact variant="quiet" onClick={() => openScreen('history')}>전체 보기 {iconGlyphs.next}</Button></div><p>최근 7일 데이터 연결 필요</p></>}</section>}</>}

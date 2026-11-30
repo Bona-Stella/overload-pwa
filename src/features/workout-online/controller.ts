@@ -211,7 +211,10 @@ export class WorkoutOnlineController {
     const confirmedVersion = BigInt(version)
     if (summary && BigInt(summary.version) >= confirmedVersion || pending && BigInt(pending.version) >= confirmedVersion) return
     this.cancelRoutineRead()
-    this.set({ routineRefreshes: new Map(this.state.routineRefreshes).set(routineId, { version, failed: false }) })
+    this.set({
+      routineRefreshes: new Map(this.state.routineRefreshes).set(routineId, { version, failed: false }),
+      recordsRevision: this.state.recordsRevision + 1,
+    })
     void this.refreshApprovedRoutines()
   }
   retryRoutineRefresh = (routineId: string) => {

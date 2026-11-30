@@ -22,7 +22,8 @@ test('a newly completed preview exercise without catalog classification cannot c
  const data=workoutSample('workout-complete'),record=reviewRecordSession(completedReview(data))
  const preview=recordPreviewData(data.routines,data.schedule,data.sessions,[],false,[record])
  const range={fromDate:reviewToday,toDateExclusive:addDays(reviewToday,1)}
- for(const filter of ['','group:CHEST','group:LEGS',...preview.definitions.flatMap(e=>e.muscles??[]).map(m=>'muscle:'+m.id)]){
-  const values=preview.trend(range,filter,'sets');assert(values.every(Number.isFinite))
+ for(const selection of [{dimension:'ALL'},{dimension:'REGION',target:'CHEST'},{dimension:'REGION',target:'LEGS'},...preview.definitions.flatMap(e=>e.muscles??[]).map(m=>({dimension:'MUSCLE',target:m.id}))]){
+  const {days}=preview.trend(range,selection);assert.equal(days.length,1)
+  assert.match(days[0].completedSets,/^\d+$/)
  }
 })

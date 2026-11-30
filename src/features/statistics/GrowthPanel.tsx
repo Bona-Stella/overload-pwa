@@ -3,7 +3,7 @@ import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { weightHistory } from '../../components/icons/record.tsx'
 import { DropdownField } from '../../components/common-ui/SelectDropdown.tsx'
-import {browseExercises,catalogGroups} from '../workout-online/catalog-browse.ts'
+import {catalogGroups} from '../workout-online/catalog-browse.ts'
 import type {CatalogGroup} from '../workout-online/catalog-browse.ts'
 import { growthChartData } from './growth-chart.ts'
 import type { ReactNode } from 'react'
@@ -121,26 +121,25 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
     return () => { abort.abort(); flight.current?.abort() }
   }, [api, scope, period, zone, query, onInvalid,searchOpen,tag,queryKey])
   async function more() {
-    if (busy || next === null) return
+    if (busy || pending || next === null) return
     const abort = new AbortController(); flight.current = abort; setBusy(true)
-    try { const page = await api.search(scope, period, zone, query, next, abort.signal,tag); if (!abort.signal.aborted) { setIssue(''); setRows(values => [...new Map([...values, ...page.exercises].map(e => [e.standardExerciseId, e])).values()]); setNext(page.nextOffset) } }
+    try { const page = await readWithDeadline(abort.signal, signal => api.search(scope, period, zone, query, next, signal, tag)); if (!abort.signal.aborted) { setIssue(''); setRows(values => [...new Map([...values, ...page.exercises].map(e => [e.standardExerciseId, e])).values()]); setNext(page.nextOffset) } }
     catch (error) { if (!abort.signal.aborted) { onInvalid(error); setIssue('운동을 더 불러오지 못했어요.') } }
     finally { if (!abort.signal.aborted) setBusy(false) }
   }
   const pending = loadedQuery !== queryKey
-  const recorded = rows.filter(exercise => exercise.lastPerformedAt !== null)
-  // The server orders performed exercises first. Approval-only rows mark the end of the performed list.
-  const hasMoreRecords = next !== null && recorded.length === rows.length
-  const feedback = useReadErrorToast(searchOpen && recorded.length && !busy ? issue : null)
+  const feedback = useReadErrorToast(searchOpen && rows.length && !busy ? issue : null)
   return <div className="stack"><SearchList tags={{label:'운동 부위',options:[{id:'ALL',name:'전체'},...Object.entries(catalogGroups).map(([id,g])=>({id,name:g.label}))],selected:tag,onSelect:setTag}}
     onSearchOpenChange={setSearchOpen} query={query} onQuery={onQuery} selected={selected} onClear={onClear} label="과거 운동 검색" issue={issue}
     loading={pending} resultsPending={pending && rows.length > 0}
-    options={recorded.map(e=>({id:e.standardExerciseId,exerciseId:e.standardExerciseId,name:e.name,description:'완료 웨이트 수행 기록',icon:<ExerciseIcon kind="other" />}))}
-    emptyTitle="선택 기간에 일치하는 수행 기록이 없어요"
-    onSelect={id=>{const row=recorded.find(e=>e.standardExerciseId===id);if(row&&!pending)onSelect(row)}}
+    options={rows.map(e=>({id:e.standardExerciseId,exerciseId:e.standardExerciseId,name:e.name,
+      description:e.aliases.join(' · ') || (e.lastPerformedAt === null ? '공식 승인 중량 이력' : '완료 웨이트 수행 기록'),
+      icon:<ExerciseIcon kind={catalogGroups[e.regionCode ?? 'OTHER'].icon} />}))}
+    emptyTitle="선택 기간에 일치하는 운동이 없어요"
+    onSelect={id=>{const row=rows.find(e=>e.standardExerciseId===id);if(row&&!pending)onSelect(row)}}
     resultsFooter={issue
-      ? <RefreshButton loading={busy} failure={!recorded.length ? issue : null} onRefresh={() => { if (pending || next === null) retrySearch(value => value + 1); else void more() }} />
-      : hasMoreRecords && <Button disabled={busy || pending} onClick={() => void more()}>운동 더 보기</Button>} />
+      ? <RefreshButton loading={busy} failure={!rows.length ? issue : null} onRefresh={() => { if (pending || next === null) retrySearch(value => value + 1); else void more() }} />
+      : next !== null && <Button disabled={busy || pending} onClick={() => void more()}>운동 더 보기</Button>} />
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </div>
 }
@@ -264,16 +263,11 @@ function PreviewGrowth({ data, onOpen }: { data:RecordPreviewData; onOpen:(id:st
   d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()))
   return d.toISOString().slice(0,10)
  })()
- const recordedIds = new Set(data.sessions.filter(s => s.status !== 'ACTIVE' && !s.deletedAt && s.workoutDate >= from).flatMap(s => {
-  const snapshot = s.snapshot.state
-  const performed = new Set(snapshot.performedSets.filter(set => !snapshot.deletedPerformedSetIds.includes(set.id)).map(set => set.sessionExerciseId))
-  return snapshot.sessionExercises.filter(e => performed.has(e.id)).map(e => e.standardExerciseId)
- }))
- const [selected,setSelected]=useState(data.definitions.find(e=>recordedIds.has(e.id))?.id??'')
+ const [selected,setSelected]=useState(()=>data.growthCandidates('3','','ALL')[0]?.id??'')
  const exercise=data.definitions.find(e=>e.id===selected)
  const rows=data.growth.filter(p=>p.exerciseId===selected&&p.date>=from)
  const points:GrowthPoint[]=rows.map((p,i)=>({id:p.exerciseId+':'+p.date,approvedWeightKg:p.kg,previousWeightKg:p.previousKg,occurredAt:p.date+'T10:00:00Z',recordedAt:p.date+'T10:00:00Z',source:'WORKOUT',sessionId:p.sessionId,connectFromPrevious:i>0,previousPointId:i?rows[i-1].exerciseId+':'+rows[i-1].date:null}))
- const candidates=browseExercises(data.definitions,query,tag as CatalogGroup|'ALL').filter(e=>recordedIds.has(e.id))
+ const candidates=data.growthCandidates(period,query,tag as CatalogGroup|'ALL')
  return <>
   <Card className={styles.searchCard}><h2>분석할 운동</h2><SearchList tags={{label:'운동 부위',options:[{id:'ALL',name:'전체'},...Object.entries(catalogGroups).map(([id,g])=>({id,name:g.label}))],selected:tag,onSelect:tag=>{setTag(tag);setSelected('');setQuery('')}}} query={query} onQuery={setQuery} selected={exercise?.name} label="과거 운동 검색" options={candidates.map(e=>({id:e.id,exerciseId:e.id,name:e.name,description:(e.muscles??[]).filter(m=>m.role==='PRIMARY').map(m=>m.name).join(' · '),icon:<ExerciseIcon kind={(e.muscles?.[0]?.groupCode.toLowerCase()??'other') as 'chest'} />}))} onSelect={id=>{setSelected(id);setQuery('')}} onClear={()=>{setQuery('');setSelected('')}} /></Card>
   <GrowthAnalysis controls={<GrowthPeriods period={period} onChange={setPeriod} />} latest={points.at(-1)} count={points.length} zone="Asia/Seoul">

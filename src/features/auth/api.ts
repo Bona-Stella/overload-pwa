@@ -51,10 +51,18 @@ function trainingScheduleRequest(path: string, method: string, body: unknown) {
 function statisticsRequest(path: string, method: string, body: unknown) {
   if (method !== 'GET' || body !== undefined || /[\s\\#]/.test(path)) return false
   const queryStart = path.indexOf('?')
-  if (queryStart === -1) return false
+  if (queryStart === -1) return path === '/api/v1/statistics/performed-exercises'
   const pathname = path.slice(0, queryStart), query = new URLSearchParams(path.slice(queryStart + 1))
   let required: string[], optional: string[] = []
   if (pathname === '/api/v1/statistics/overview') required = ['fromDate', 'toDateExclusive']
+  else if (pathname === '/api/v1/statistics/trend') {
+    required = ['fromDate', 'toDateExclusive', 'dimension']
+    optional = ['target']
+  } else if (pathname === '/api/v1/statistics/performed-exercises') {
+    if (query.has('fromDate') !== query.has('toDateExclusive')) return false
+    required = []
+    optional = ['fromDate', 'toDateExclusive', 'kind', 'groupBy', 'q', 'regionCode', 'limit', 'cursor']
+  }
   else if (pathname === '/api/v1/statistics/weekly-muscle-plan') {
     if (!uuid(query.get('presetId'))) return false
     required = ['presetId']

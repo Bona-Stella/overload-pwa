@@ -52,6 +52,30 @@ test('overview reaches real authenticated transport with its date query and cred
   assert.equal(init.headers.Accept, 'application/json'); assert.equal(init.headers[csrf.headerName], undefined)
 })
 
+test('performed candidates and daily trend pass the authenticated contract with exact period and selection', async () => {
+  const range = { fromDate: '2026-11-01', toDateExclusive: '2026-11-03' }
+  const item = { key: 'a'.repeat(64), kind: 'WEIGHT', standardExerciseId: EXERCISE, name: '벤치 프레스', aliases: ['플랫 프레스'],
+    manufacturerId: null, loadType: null, cardioActivityId: null, regionCode: 'CHEST', hasMuscleInfo: true, lastPerformedAt: '2026-11-01T12:30:00Z' }
+  let candidates = { ...scope, range, items: [item], nextCursor: 'next_1' }
+  let timeline = { ...scope, range, dimension: 'MUSCLE', target: OTHER, totals: { completedSets: '2', volumeKg: '0' },
+    days: [{ date: '2026-11-01', completedSets: '1', volumeKg: null }, { date: '2026-11-02', completedSets: '1', volumeKg: '0' }] }
+  const f = await connected(path => json(path.includes('/trend?') ? timeline : candidates))
+  const query = { period: range, kind: 'WEIGHT', groupBy: 'EXERCISE', q: '플랫 +', regionCode: 'CHEST', cursor: 'prev_1' }
+  assert.deepEqual(await f.statistics.performedExercises(scope, query, signal()), candidates)
+  assert.equal(f.calls.at(-1).path, '/api/v1/statistics/performed-exercises?' + new URLSearchParams({
+    ...range, kind: 'WEIGHT', groupBy: 'EXERCISE', q: '플랫 +', regionCode: 'CHEST', cursor: 'prev_1',
+  }))
+  const selection = { dimension: 'MUSCLE', target: OTHER }
+  assert.deepEqual(await f.statistics.trend(scope, range, selection, signal()), timeline)
+  assert.equal(f.calls.at(-1).path, '/api/v1/statistics/trend?' + new URLSearchParams({ ...range, ...selection }))
+  assert.equal(f.calls.at(-1).init.cache, 'no-store')
+  candidates = { ...candidates, dataGeneration: '99' }
+  await assert.rejects(f.statistics.performedExercises(scope, query, signal()), { code: 'DATA_GENERATION_MISMATCH' })
+  timeline = { ...timeline, days: timeline.days.toReversed() }
+  await assert.rejects(f.statistics.trend(scope, range, selection, signal()), { code: 'RESPONSE_INVALID' })
+  await assert.rejects(f.api.workoutRequest('/api/v1/statistics/performed-exercises?fromDate=2026-11-01', 'GET', undefined, signal()), { code: 'INVALID_REQUEST' })
+})
+
 test('weekly muscle plan uses the authenticated GET and rejects mismatched scope, preset or malformed buckets', async () => {
   const buckets = codes => codes.map(code => ({ code, plannedSets: '0' }))
   const expected = { ...scope, presetId: ROUTINE, presetVersion: '0', scheduleVersion: '1', routineVersions: [], plannedSets: '0', plannedWorkoutDays: 0,
@@ -110,6 +134,15 @@ test('growth body tags reach authenticated transport and reject unsupported or m
   await assert.rejects(f.api.workoutRequest(path,'GET',undefined,signal()))
   assert.equal(f.calls.length,before)
  }
+})
+
+test('growth preserves approval-only candidates and their reviewed search metadata', async () => {
+  const exercise = { standardExerciseId: EXERCISE, name: '검수 로우', aliases: ['다른 이름'], regionCode: 'BACK',
+    hasMuscleInfo: false, lastPerformedAt: null, lastApprovalAt: placement.lastApprovalAt }
+  const f = await connected(() => json({ ...envelope(), query: '다른 이름', offset: 0, exercises: [exercise], nextOffset: 50 }))
+  const result = await f.statistics.growth.search(scope, '3', zone, '   다른 이름  ', 0, signal(), 'BACK')
+  assert.deepEqual(result.exercises, [exercise])
+  assert.equal(result.nextOffset, 50)
 })
 
 test('V30 schedule uses queryless reads, separate versioned writes, and full server responses', async () => {

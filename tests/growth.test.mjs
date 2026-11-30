@@ -20,7 +20,8 @@ const selected={routineId:OTHER,placementId:ID,routineName:'deleted routine',del
 const envelope=()=>({...scope,period:'3',range:{fromDate:'2026-08-02',toDateExclusive:'2026-11-03',timeZone:'UTC'}})
 const point=(id=ID)=>({id,previousWeightKg:'80',approvedWeightKg:'82.5',occurredAt:'2026-11-01T00:00:00Z',recordedAt:'2026-11-01T00:00:01Z',source:'ROUTINE_EDITOR',sessionId:null,connectFromPrevious:false,previousPointId:null})
 test('growth search uses authenticated GET, chosen period, literal query and original abort signal',async()=>{
-  let request;const data={...envelope(),query:'old %',offset:0,exercises:[{standardExerciseId:OTHER,name:'old exercise',lastPerformedAt:null,lastApprovalAt:'2026-11-01T00:00:00Z'}],nextOffset:null}
+  let request;const data={...envelope(),query:'old %',offset:0,exercises:[{standardExerciseId:OTHER,name:'old exercise',
+    aliases:['old %'],regionCode:null,hasMuscleInfo:false,lastPerformedAt:null,lastApprovalAt:'2026-11-01T00:00:00Z'}],nextOffset:null}
   const api=new GrowthApi({workoutRequest:async(...args)=>{request=args;return{status:200,data}}}),signal=new AbortController().signal
   assert.deepEqual(await api.search(scope,'3','UTC','old %',0,signal),data)
   assert.equal(request[0],scope.userId);assert.equal(request[2],'GET');assert.equal(request[3],undefined);assert.equal(request[4],signal)

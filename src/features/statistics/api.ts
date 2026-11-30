@@ -1,6 +1,6 @@
 import type { WorkoutTransport } from '../workout-online/api.ts'
 import { WorkoutApiError } from '../workout-online/api.ts'
-import type { Scope } from '../workout-online/types.ts'
+import type { Equipment, RegionCode, Scope } from '../workout-online/types.ts'
 import * as v from '../workout-online/validation.ts'
 import { GrowthApi } from './growth.ts'
 
@@ -16,6 +16,22 @@ export type Statistics = Scope & { fromDate: string; toDateExclusive: string; pl
   cardio: { kind: string; name: string; activeMs: string; distanceKm: string | null; recordsWithoutDistance: string }[];
   recentSessions: { id: string; routineName: string; workoutDate: string; startedAt: string; status: 'FINISHED' | 'AUTO_CLOSED' }[] }
 export type Period = { fromDate: string; toDateExclusive: string }
+export type PerformedExercise = Equipment & {
+  key: string; kind: 'WEIGHT' | 'CARDIO'; standardExerciseId: string | null; name: string; aliases: string[];
+  cardioActivityId: string | null; regionCode: RegionCode | null; hasMuscleInfo: boolean; lastPerformedAt: string
+}
+export type PerformedQuery = {
+  period?: Period; kind?: 'ALL' | PerformedExercise['kind']; groupBy?: 'EXERCISE' | 'COMBINATION';
+  q?: string; regionCode?: RegionCode; limit?: number; cursor?: string
+}
+type PerformedPage = Scope & { range: { fromDate: string | null; toDateExclusive: string | null }; items: PerformedExercise[]; nextCursor: string | null }
+export type TrendSelection = { dimension: 'ALL'; target?: never }
+  | { dimension: 'EXERCISE' | 'MUSCLE'; target: string }
+  | { dimension: 'REGION'; target: RegionCode }
+  | { dimension: 'FRONT_BACK'; target: 'FRONT' | 'BACK' }
+  | { dimension: 'PPL'; target: 'PUSH' | 'PULL' | 'LEGS' }
+type TrendTotal = { completedSets: string; volumeKg: string | null }
+export type ActivityTrend = Scope & { range: Period; dimension: TrendSelection['dimension']; target: string | null; days: (TrendTotal & { date: string })[]; totals: TrendTotal }
 export type PlannedDay = { date: string; status: 'UNKNOWN' | 'BEFORE_REGISTRATION' | 'REST' | 'PLANNED' | 'UNVERIFIABLE' | 'PENDING'; scheduleVersion: string | null;
   plan: import('../workout-online/types.ts').Routine | null; plannedExercises: number | null; completedExercises: number | null; effectiveDay: string | null; selectedSessionId: string | null; reviewStatus: string | null; reviewRevision: string | null;
   displayStatus: import('../workout-online/types.ts').AchievementStatus | 'REST' | 'PENDING' | 'MISSED' | 'SCHEDULED'
@@ -29,7 +45,14 @@ export const date = (x: unknown): x is string => typeof x === 'string' && /^(?!0
 const decimal = (x: unknown): x is string => typeof x === 'string' && /^(0|[1-9][0-9]*)(\.[0-9]{0,5}[1-9])?$/.test(x)
 export const weightStats = (x: unknown): x is WeightStats => v.object(x) && v.counter(x.plannedSets) && v.counter(x.completedSets) && v.counter(x.reps)
   && v.nullable(x.volumeLoadKg, decimal) && v.counter(x.setsWithoutVolume) && BigInt(x.setsWithoutVolume) <= BigInt(x.completedSets)
-const group = (x: unknown) => typeof x === 'string' && ['CHEST', 'BACK', 'SHOULDERS', 'ARMS', 'LEGS', 'CORE'].includes(x)
+const group = v.regionCode
+const cursor = (x: unknown): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{1,240}$/.test(x)
+const candidate = (x: unknown): x is PerformedExercise => v.object(x) && typeof x.key === 'string' && /^[a-f0-9]{64}$/.test(x.key)
+  && (x.kind === 'WEIGHT' || x.kind === 'CARDIO') && v.nullable(x.standardExerciseId, v.uuid) && v.name(x.name) && v.array(x.aliases, v.name)
+  && v.equipment(x) && v.nullable(x.cardioActivityId, v.uuid) && v.nullable(x.regionCode, group) && typeof x.hasMuscleInfo === 'boolean' && v.instant(x.lastPerformedAt)
+const trendTotal = (x: unknown): x is TrendTotal => v.object(x) && v.counter(x.completedSets) && v.nullable(x.volumeKg, decimal)
+const trendDay = (x: unknown): x is ActivityTrend['days'][number] => v.object(x) && date(x.date) && trendTotal(x)
+const sameRange = (range: unknown, period?: Period) => v.object(range) && range.fromDate === (period?.fromDate ?? null) && range.toDateExclusive === (period?.toDateExclusive ?? null)
 const role = (x: unknown) => x === 'PRIMARY' || x === 'SECONDARY'
 const contributionSets = (value: unknown, completed: string, role: 'PRIMARY' | 'SECONDARY') => {
   if (typeof value !== 'string' || !/^(0|[1-9][0-9]*)\.[05]$/.test(value)) return false
@@ -67,6 +90,37 @@ export class StatisticsApi {
   private readonly transport: WorkoutTransport
   readonly growth: GrowthApi
   constructor(transport: WorkoutTransport) { this.transport = transport; this.growth = new GrowthApi(transport) }
+  private async activity(scope: Scope, path: string, params: URLSearchParams, signal: AbortSignal) {
+    if (!v.uuid(scope.userId) || !v.counter(scope.dataGeneration)) throw new WorkoutApiError('INVALID_REQUEST', 400)
+    const result = await this.transport.workoutRequest(scope.userId, '/api/v1/statistics/' + path + '?' + params, 'GET', undefined, signal)
+    const data = result.data
+    if (result.status !== 200 || !v.object(data) || !v.uuid(data.userId) || !v.counter(data.dataGeneration)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
+    if (data.userId !== scope.userId) throw new WorkoutApiError('OWNER_MISMATCH')
+    if (data.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)
+    return data
+  }
+  async performedExercises(scope: Scope, query: PerformedQuery, signal: AbortSignal): Promise<PerformedPage> {
+    const { period, ...filters } = query
+    const params = new URLSearchParams(period)
+    for (const [key, value] of Object.entries(filters)) if (value !== undefined) params.set(key, String(value))
+    const data = await this.activity(scope, 'performed-exercises', params, signal)
+    if (!sameRange(data.range, period) || !Array.isArray(data.items) || !data.items.every(candidate) || data.items.length > (query.limit ?? 20)
+      || !v.nullable(data.nextCursor, cursor) || data.nextCursor !== null && data.nextCursor === query.cursor
+      || new Set(data.items.map(row => row.key)).size !== data.items.length) throw new WorkoutApiError('RESPONSE_INVALID')
+    return data as PerformedPage
+  }
+  async trend(scope: Scope, period: Period, selection: TrendSelection, signal: AbortSignal): Promise<ActivityTrend> {
+    const params = new URLSearchParams({ ...period, dimension: selection.dimension })
+    if (selection.target) params.set('target', selection.target)
+    const data = await this.activity(scope, 'trend', params, signal)
+    const start = Date.parse(period.fromDate)
+    const dayMs = 86_400_000
+    if (!sameRange(data.range, period) || data.dimension !== selection.dimension || data.target !== (selection.target ?? null)
+      || !trendTotal(data.totals) || !Array.isArray(data.days) || !data.days.every(trendDay)
+      || data.days.length !== (Date.parse(period.toDateExclusive) - start) / dayMs
+      || data.days.some((day, index) => Date.parse(day.date) !== start + index * dayMs)) throw new WorkoutApiError('RESPONSE_INVALID')
+    return data as ActivityTrend
+  }
   async overview(scope: Scope, period: Period, signal: AbortSignal): Promise<Overview> {
     if (!v.uuid(scope.userId) || !v.counter(scope.dataGeneration) || !date(period.fromDate) || !date(period.toDateExclusive)) throw new WorkoutApiError('INVALID_REQUEST', 400)
     const result = await this.transport.workoutRequest(scope.userId, '/api/v1/statistics/overview?' + new URLSearchParams(period), 'GET', undefined, signal)
