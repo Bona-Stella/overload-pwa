@@ -5,10 +5,10 @@ import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { WorkoutStore } from '../workout-online/storage.ts'
-import type { CardioActivity, Manufacturer, StandardExercise, Session } from '../workout-online/types.ts'
+import type { CardioActivity, Manufacturer, StandardExercise, Session, WorkoutSettingsResponse } from '../workout-online/types.ts'
 import type { EditorState } from './controller.ts'
 import { LocalWorkoutController } from './controller.ts'
-import type { ExitGuardRegistration, LocalWorkout, RestPolicy } from './types.ts'
+import type { ExitGuardRegistration, LocalWorkout } from './types.ts'
 import type { SyncOptions } from './sync.ts'
 import { LocalWorkoutView } from './LocalWorkoutFlow.tsx'
 import { ApprovalControls } from './ApprovalControls.tsx'
@@ -19,8 +19,8 @@ import { weightLookup } from './flow-data.ts'
 import { useRecentCardio, useRecentPerformance } from '../workout-online/useRecentPerformance.ts'
 export { LocalWorkoutView } from './LocalWorkoutFlow.tsx'
 
-export function LocalWorkoutScreen({ server, policy, definitions, manufacturers = [], activities = [], authorized, localOnly = false, onExitGuard, sync, authenticated = false, onReady, onOpened, onWorkoutChange, offlineRestart = false, visible = true, preparingSummary = false, onHome, backLabel, assessmentApi, recentApi, recordsRevision = 0, navigationIssue, permissionIssue, accountIssue, onReconnect, onRecheckSession, recheckBeforeOpen, editor }: {
-  server: Session; policy: RestPolicy; definitions: StandardExercise[]; manufacturers?: Manufacturer[]; activities?: CardioActivity[]
+export function LocalWorkoutScreen({ server, settings, definitions, manufacturers = [], activities = [], authorized, localOnly = false, onExitGuard, sync, authenticated = false, onReady, onOpened, onWorkoutChange, offlineRestart = false, visible = true, preparingSummary = false, onHome, backLabel, assessmentApi, recentApi, recordsRevision = 0, navigationIssue, permissionIssue, accountIssue, onReconnect, onRecheckSession, recheckBeforeOpen, editor }: {
+  server: Session; settings?: WorkoutSettingsResponse; definitions: StandardExercise[]; manufacturers?: Manufacturer[]; activities?: CardioActivity[]
   authorized: () => boolean; localOnly?: boolean; onExitGuard?: ExitGuardRegistration; sync?: SyncOptions; authenticated?: boolean
   onReady?: (workout: LocalWorkout) => void; onWorkoutChange?: (workout: LocalWorkout) => void
   onOpened?: (session: Session) => void; preparingSummary?: boolean
@@ -31,7 +31,7 @@ export function LocalWorkoutScreen({ server, policy, definitions, manufacturers 
   recheckBeforeOpen?: () => Promise<Session | null>
   editor?: LocalWorkoutController
 }) {
-  const [initial] = useState(() => ({ server, policy, onReady, onOpened }))
+  const [initial] = useState(() => ({ server, onReady, onOpened }))
   const [checking, setChecking] = useState(false)
   const [checkFailure, setCheckFailure] = useState<'read' | 'changed' | null>(null)
   const [retryFailure, setRetryFailure] = useState<EditorState['openFailure']>()
@@ -69,7 +69,7 @@ export function LocalWorkoutScreen({ server, policy, definitions, manufacturers 
   useEffect(() => {
     let cancelled = false
     mounted.current = true
-    const open = controller.open(initial.server, initial.policy)
+    const open = controller.open(initial.server)
     void open.then(() => {
       if (cancelled || controller.isStopped()) return
       const opened = controller.getSnapshot()
@@ -98,7 +98,7 @@ export function LocalWorkoutScreen({ server, policy, definitions, manufacturers 
         setCheckFailure('changed')
         return
       }
-      await controller.open(latest, policy)
+      await controller.open(latest)
       setCheckFailure(null)
       if (!mounted.current || controller.isStopped()) return
       const opened = controller.getSnapshot()
@@ -170,7 +170,7 @@ export function LocalWorkoutScreen({ server, policy, definitions, manufacturers 
     !!(sync || editor) && (state.workout.approvalResults.some(r => r.status === 'PENDING') || !!state.workout.pendingResolution)
       && <ApprovalControls key="approval" state={state} controller={controller} />,
   ].filter(Boolean)
-  return <LocalWorkoutView state={state} controller={controller} definitions={definitions} manufacturers={manufacturers} activities={activities}
+  return <LocalWorkoutView settings={settings} state={state} controller={controller} definitions={definitions} manufacturers={manufacturers} activities={activities}
     benchmarks={benchmarks} suggestions={suggestions} cardioSuggestions={cardioSuggestions} visible={visible} onHome={onHome} backLabel={backLabel} notices={notices} progressAssessment={progress.value}
     progressAssessmentPending={progress.pending}
     preparingSummary={preparingSummary} confirmingFinish={confirmingFinish} navigationIssue={navigationIssue}

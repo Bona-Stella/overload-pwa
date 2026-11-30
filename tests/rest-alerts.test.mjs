@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { defaultRestAlerts, readRestAlerts, restAlertVisual, REST_PREVIEW_SECONDS } from '../src/features/workout-flow/rest-alerts.ts'
+import { accountAlertPreferences, defaultRestAlerts, restAlertPreferences, restAlertVisual, REST_PREVIEW_SECONDS } from '../src/features/workout-flow/rest-alerts.ts'
 
-test('rest alerts keep independent choices and only restore supported browser settings', () => {
-  assert.deepEqual(readRestAlerts(null), defaultRestAlerts)
-  assert.deepEqual(readRestAlerts('{'), defaultRestAlerts)
-  const preferences = { visual: 'dim', top: false, bottom: true, threshold: 3, sound: false, volume: 0, middle: true, middleAt: 20, testMode: true }
-  assert.deepEqual(readRestAlerts(JSON.stringify(preferences)), preferences)
-  assert.deepEqual(readRestAlerts('{"visual":"both","threshold":4,"volume":105,"middleAt":10,"testMode":"true"}'), defaultRestAlerts)
-  for (const middleAt of [20, 30, 60]) {
-    assert.deepEqual(readRestAlerts(JSON.stringify({ sound: false, middle: true, middleAt })), { ...defaultRestAlerts, sound: false, middle: true, middleAt })
-  }
+test('OFF retains independent choices and test mode stays on the device', () => {
+  const preferences = { visual: 'off', top: false, bottom: true, threshold: 3, sound: false, volume: 0, middle: true, middleAt: 20, testMode: true }
+  const account = accountAlertPreferences(preferences)
+  assert.equal(account.visual, 'OFF')
+  assert.ok(!Object.hasOwn(account, 'testMode'))
+  assert.deepEqual(restAlertPreferences(account, true), preferences)
+  assert.deepEqual(restAlertPreferences(undefined, false), defaultRestAlerts)
 })
 
 test('rest alert visuals use the current time, do not overlap and exclude unselected areas', () => {

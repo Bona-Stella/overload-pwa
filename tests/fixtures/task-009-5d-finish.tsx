@@ -22,7 +22,7 @@ const fault=b=>json('/__fixture/fault',b),buttons=()=>[...document.querySelector
 const click=async text=>{const b=await wait(()=>buttons().find(b=>b.textContent.trim()===text&&!b.disabled),text);b.click();await new Promise(r=>setTimeout(r,40))}
 const input=async(label,value)=>{const e=await wait(()=>[...document.querySelectorAll('label')].find(x=>x.textContent.trim().startsWith(label))?.querySelector('input'),label);Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,value);e.dispatchEvent(new Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,30))}
 const closeDialog=()=>document.querySelector('dialog[open] button[aria-label="닫기"]').click()
-const auth=new AuthController(new AuthApi()),api=new WorkoutApi(auth),store=new WorkoutStore(),policy={restLowSeconds:1,restMediumSeconds:1,restHighSeconds:1}
+const auth=new AuthController(new AuthApi()),api=new WorkoutApi(auth),store=new WorkoutStore()
 let proof,c,closed,root,online=true
 const key=s=>({userId:s.userId,dataGeneration:s.dataGeneration,sessionId:s.id,editorDeviceId:s.editorDeviceId,writerEpoch:s.writerEpoch})
 const authorized=()=>auth.getSnapshot().status==='authenticated'&&auth.getSnapshot().pending===null&&auth.getSnapshot().userId===proof.scope.userId
@@ -31,7 +31,7 @@ const passed=text=>{proof.passed.push(text);out.textContent='RUNNING\n'+proof.pa
 const checkpoint=async phase=>{proof.phase=phase;await pointer(proof);await json('/__fixture/checkpoint',{runId,phase});out.textContent='CHECKPOINT '+phase}
 const settle=async()=>{await c.settled();await c.syncSettled()}
 const start=async routineId=>{const device=await store.deviceId(),s=await api.start(proof.scope,startBody(proof.scope,routineId,device,crypto.randomUUID(),new Date(),Intl.DateTimeFormat().resolvedOptions().timeZone),signal);await store.saveSession(proof.scope,s);return s}
-const editor=async server=>{c=new LocalWorkoutController(store,authorized,undefined,{api,online:()=>online&&authorized()});await c.open(server,policy);await settle();check(c.getSnapshot().writable,'local editor');return c}
+const editor=async server=>{c=new LocalWorkoutController(store,authorized,undefined,{api,online:()=>online&&authorized()});await c.open(server);await settle();check(c.getSnapshot().writable,'local editor');return c}
 const complete=(w,id,n,weight='60.000000')=>{m.editDraft(w,id,n,{weight,reps:'8'});m.completeSet(w,id,n,Date.now())}
 const closedEditor=async id=>{closed=new ClosedWorkoutController(api,store,proof.scope,id,authorized);await closed.open();check(closed.getSnapshot().writable,'closed editor');return closed}
 export function TestApp(){const state=useSyncExternalStore(auth.subscribe,auth.getSnapshot,auth.getSnapshot);return <AuthContext value={{state,controller:auth}}><AuthApp/></AuthContext>}

@@ -9,11 +9,16 @@ import { countDraft, decimalDraft } from '../../../src/features/workout-online/v
 import { restSeconds } from '../../../src/features/workout-local/model.ts'
 import { suggestedReps } from '../../../src/features/workout/reps.ts'
 import type { ActualCardio, CardioFocusData, SetDraft, SetResult, SetRow, WeightAdvice, WeightFocusData } from '../../../src/features/workout-flow/types.ts'
+import { defaultRestPolicy } from '../../../src/features/workout-online/workout-settings.ts'
+import type { WorkoutSettingsResponse } from '../../../src/features/workout-online/types.ts'
 import { newId } from '../../../src/id.ts'
-import { defaultRestAlerts, REST_TEST_MIDDLE_SECONDS, REST_TEST_SECONDS } from '../../../src/features/workout-flow/rest-alerts.ts'
+import { accountAlertPreferences, defaultRestAlerts, REST_TEST_MIDDLE_SECONDS, REST_TEST_SECONDS } from '../../../src/features/workout-flow/rest-alerts.ts'
 import type { RestMiddleSeconds } from '../../../src/features/workout-flow/rest-alerts.ts'
 
-export const reviewRest = { restLowSeconds: 180, restMediumSeconds: 120, restHighSeconds: 90 }
+export const reviewSettings: WorkoutSettingsResponse = {
+  userId: '10000000-1111-4222-8333-000000000001', dataGeneration: '0', version: '0',
+  rest: defaultRestPolicy, alerts: accountAlertPreferences(defaultRestAlerts),
+}
 export const reviewClock = () => Date.now()
 
 export type ReviewWeight = WeightFocusData & { memo: string } & {
@@ -114,7 +119,7 @@ export function finishSet(session: ReviewSession, weight: ReviewWeight, set: Set
   const updated = { ...weight, sets: weight.sets.map(s => s.id === set.id ? { ...s, repsInitial: false, result } : s) }
   const complete = weightDone(updated)
   updated.rest = complete ? undefined : { slot: set.id,
-    ends: now + (previewRest ? REST_TEST_SECONDS : restSeconds(reviewRest, weight.max)) * 1000,
+    ends: now + (previewRest ? REST_TEST_SECONDS : restSeconds(reviewSettings.rest, weight.max)) * 1000,
     middleAt: previewRest ? REST_TEST_MIDDLE_SECONDS : middleAt }
   return { ...session, weights: session.weights.map(w => w.id === updated.id ? updated : w),
     transition: complete ? { exerciseId: weight.id, at: now } : undefined }

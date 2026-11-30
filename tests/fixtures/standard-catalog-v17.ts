@@ -29,7 +29,7 @@ try {
   passed.push('실제 V17 루틴 NEW·제거·RESTORE: 표준 UUID·배치·장비·승인 중량 보존')
   const device=await store.deviceId(),body=startBody(scope,routine.id,device,crypto.randomUUID(),new Date(),Intl.DateTimeFormat().resolvedOptions().timeZone)
   await store.prepareStart(scope,body);const server=await api.start(scope,body,signal);await store.saveSession(scope,server,body.id)
-  let w=await store.openLocal(server,data.settings,()=>true)
+  let w=await store.openLocal(server,()=>true)
   const initial=JSON.stringify(server.initialPlan),E=server.initialPlan.weightExercises[0].sessionExerciseId,F=server.initialPlan.weightExercises[1].sessionExerciseId
   check(server.initialPlan.schemaVersion===2&&server.snapshot.state.appliedPlan.schemaVersion===2&&w.snapshot.appliedPlan.weightExercises[0].manufacturerId===a.manufacturerId,'START copies equipment without extra input')
   const routineDrafts=routine.weightPlacements.map(p=>({...p,setCount:String(p.setCount),minReps:String(p.minReps),maxReps:String(p.maxReps),approve:false,nextWeightKg:p.approvedWeightKg,...b}))

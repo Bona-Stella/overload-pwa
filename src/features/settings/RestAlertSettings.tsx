@@ -79,9 +79,10 @@ function FlashPreview({ alerts, seconds, running }: { alerts: RestAlerts; second
   </div>
 }
 
-export function RestAlertSettings({ alerts, onChange, onBack, review = false }: {
-  alerts: RestAlerts; onChange: (next: RestAlerts) => boolean | void; onBack: () => void; review?: boolean
+export function RestAlertSettings({ alerts, onChange, onBack, review = false, locked = false, children }: {
+  alerts: RestAlerts; onChange: (next: RestAlerts) => boolean | void; onBack: () => void; review?: boolean; locked?: boolean; children?: ReactNode
 }) {
+  const [volumeDraft, setVolumeDraft] = useState<number | null>(null)
   const [run, setRun] = useState<{ id: string; ends: number; alerts: RestAlerts } | null>(null)
   const previewAlerts = run?.alerts ?? alerts
   const audio = useRestAudio(previewAlerts.sound || previewAlerts.middle, previewAlerts.volume)
@@ -92,18 +93,21 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false }: 
   const restorePreviewFocus = useCallback(() => previewTrigger.current?.focus({ preventScroll: true }), [])
   const dimPreviewButton = useRef<HTMLButtonElement>(null)
   const preview = useRef<HTMLElement>(null)
-  const [seconds, setSeconds] = useState(0)
+  const [now, setNow] = useState(0)
+  const seconds = run ? Math.max(0, Math.ceil((run.ends - now) / 1000)) : 0
   const [completed, setCompleted] = useState(false)
   const [saveIssue, setSaveIssue] = useState(false)
   const [playIssue, setPlayIssue] = useState(false)
   const [playingSample, setPlayingSample] = useState<1 | 3 | null>(null)
   const sampleRequest = useRef<{ count: 1 | 3 } | null>(null)
   const running = run !== null
+  const controlsLocked = running || locked
+  const displayedVolume = volumeDraft ?? alerts.volume
   const dim = alerts.visual === 'dim'
   const flash = alerts.visual === 'flash'
   const previewDim = previewAlerts.visual === 'dim'
   const previewFlash = previewAlerts.visual === 'flash'
-  useRestTimerAudio(audio, { id: run?.id ?? null, ends: run?.ends, remaining: seconds, countdown: previewAlerts.sound, middleAt: previewAlerts.middle ? 10 : undefined })
+  useRestTimerAudio(audio, { id: run?.id ?? null, ends: run?.ends, remaining: seconds, now, countdown: previewAlerts.sound, middleAt: previewAlerts.middle ? 10 : undefined })
 
   useLayoutEffect(() => { title.current?.focus({ preventScroll: true }); window.scrollTo(0, 0) }, [])
   useEffect(() => () => { sampleRequest.current = null }, [])
@@ -111,9 +115,9 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false }: 
     if (!run) return
     const { ends } = run
     const tick = () => {
-      const left = ends - Date.now()
-      setSeconds(Math.max(0, Math.ceil(left / 1000)))
-      if (left <= 0) { stop(); setCompleted(true); setRun(null) }
+      const current = Date.now()
+      setNow(current)
+      if (current >= ends) { stop(); setCompleted(true); setRun(null) }
     }
     const timer = window.setInterval(tick, 80)
     document.addEventListener('visibilitychange', tick)
@@ -139,6 +143,10 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false }: 
     setPlayIssue(false)
     setSaveIssue(onChange({ ...alerts, ...patch }) === false)
   }
+  const commitVolume = (value: number) => {
+    setVolumeDraft(null)
+    if (value !== alerts.volume) update({ volume: value })
+  }
   const playSample = async (count: 1 | 3) => {
     if (sampleRequest.current?.count === count) { stopSample(); return }
     const request = { count }
@@ -157,10 +165,11 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false }: 
     if (running) return
     stopSample()
     if ((alerts.sound || alerts.middle) && alerts.volume) void unlock()
-    setPlayIssue(false); setCompleted(false); setSeconds(REST_PREVIEW_SECONDS)
-    setRun({ id: `preview:${++previewSequence.current}`, ends: Date.now() + REST_PREVIEW_SECONDS * 1000, alerts })
+    const started = Date.now()
+    setPlayIssue(false); setCompleted(false); setNow(started)
+    setRun({ id: `preview:${++previewSequence.current}`, ends: started + REST_PREVIEW_SECONDS * 1000, alerts })
   }
-  const close = () => { stop(); setRun(null); setSeconds(0); setCompleted(false) }
+  const close = () => { stop(); setRun(null); setCompleted(false) }
   const previewButton = <Button ref={running && previewDim ? dimPreviewButton : previewTrigger} className={styles.previewButton}
     aria-pressed={running} onClick={running ? close : start}><RestAlertIcon name={running ? 'pause' : 'play'} />알림 미리보기</Button>
   const text = running ? `종료까지 ${seconds}초` : completed ? '시연 완료' : '시연 준비'
@@ -168,43 +177,48 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false }: 
   return <section className={styles.page} aria-label="휴식 타이머 알림">
     <RecordSubpageHeader title="휴식 타이머 알림" onBack={onBack} backLabel="설정으로" headingRef={title} />
     <Card className={styles.card}>
-      <AlertSection title="화면 어둡게" icon="dim" checked={dim} locked={running} onToggle={() => update({ visual: dim ? 'off' : 'dim' })}>
+      <AlertSection title="화면 어둡게" icon="dim" checked={dim} locked={controlsLocked} onToggle={() => update({ visual: dim ? 'off' : 'dim' })}>
         {dim && <p>휴식 종료 12초 전부터 화면을 어둡게 하고 남은 시간을 크게 보여줘요.</p>}
       </AlertSection>
-      <AlertSection title="화면 깜빡임" icon="flash" checked={flash} locked={running} onToggle={() => update({ visual: flash ? 'off' : 'flash' })}>
+      <AlertSection title="화면 깜빡임" icon="flash" checked={flash} locked={controlsLocked} onToggle={() => update({ visual: flash ? 'off' : 'flash' })}>
         {flash && <>
           <p>휴식 종료 전, 선택한 운동 화면 영역을 깜빡여 알려줘요.</p>
           <div className={styles.field}>
             <span>알림 표시 위치</span>
             <div className={styles.locationPair} role="group" aria-label="알림 표시 위치">
-              <LocationChoice location="top" selected={alerts.top} disabled={running} onToggle={() => update({ top: !alerts.top })} />
-              <LocationChoice location="bottom" selected={alerts.bottom} disabled={running} onToggle={() => update({ bottom: !alerts.bottom })} />
+              <LocationChoice location="top" selected={alerts.top} disabled={controlsLocked} onToggle={() => update({ top: !alerts.top })} />
+              <LocationChoice location="bottom" selected={alerts.bottom} disabled={controlsLocked} onToggle={() => update({ bottom: !alerts.bottom })} />
             </div>
           </div>
-          <Times label="깜빡임 시작 시점" options={[3, 5, 10] as const} selected={alerts.threshold} disabled={running} onSelect={threshold => update({ threshold })} />
+          <Times label="깜빡임 시작 시점" options={[3, 5, 10] as const} selected={alerts.threshold} disabled={controlsLocked} onSelect={threshold => update({ threshold })} />
         </>}
       </AlertSection>
-      <AlertSection title="효과음" icon="sound" checked={alerts.sound} locked={running} onToggle={() => update({ sound: !alerts.sound })}
+      <AlertSection title="효과음" icon="sound" checked={alerts.sound} locked={controlsLocked} onToggle={() => update({ sound: !alerts.sound })}
         onPlay={() => void playSample(1)} playing={playingSample === 1} playDisabled={!alerts.sound || !alerts.volume}>
         {(alerts.sound || alerts.middle) &&
           <label className={styles.volume}>
-            <span>효과음 볼륨 <strong aria-hidden="true">{alerts.volume}%</strong></span>
-            <span><RestAlertIcon name="quiet" /><input type="range" aria-label="효과음 볼륨" aria-valuetext={`${alerts.volume}%`} min={0} max={100} step={5}
-              value={alerts.volume} disabled={running} style={{ '--volume': alerts.volume / 100 } as CSSProperties}
-              onChange={event => update({ volume: Number(event.target.value) })} /><RestAlertIcon name="sound" /></span>
+            <span>효과음 볼륨 <strong aria-hidden="true">{displayedVolume}%</strong></span>
+            <span><RestAlertIcon name="quiet" /><input type="range" aria-label="효과음 볼륨" aria-valuetext={`${displayedVolume}%`} min={0} max={100} step={5}
+              value={displayedVolume} disabled={controlsLocked} style={{ '--volume': displayedVolume / 100 } as CSSProperties}
+              onChange={event => { stopSample(); setVolumeDraft(event.currentTarget.valueAsNumber) }}
+              onPointerUp={event => commitVolume(event.currentTarget.valueAsNumber)}
+              onPointerCancel={event => commitVolume(event.currentTarget.valueAsNumber)}
+              onKeyUp={event => commitVolume(event.currentTarget.valueAsNumber)}
+              onBlur={event => commitVolume(event.currentTarget.valueAsNumber)} /><RestAlertIcon name="sound" /></span>
           </label>}
         {alerts.sound && <p>휴식 종료 전 마지막 5초에 효과음이 재생돼요.</p>}
       </AlertSection>
-      <AlertSection title="중간 알림음" icon="middle" checked={alerts.middle} locked={running} onToggle={() => update({ middle: !alerts.middle })}
+      <AlertSection title="중간 알림음" icon="middle" checked={alerts.middle} locked={controlsLocked} onToggle={() => update({ middle: !alerts.middle })}
         onPlay={() => void playSample(3)} playing={playingSample === 3} playDisabled={!(alerts.sound || alerts.middle) || !alerts.volume}>
-        {alerts.middle && <Times label="휴식 종료 몇 초 전에 알릴까요?" options={REST_MIDDLE_OPTIONS} selected={alerts.middleAt} disabled={running}
+        {alerts.middle && <Times label="휴식 종료 몇 초 전에 알릴까요?" options={REST_MIDDLE_OPTIONS} selected={alerts.middleAt} disabled={controlsLocked}
           onSelect={middleAt => update({ middleAt })} />}
       </AlertSection>
-      <AlertSection title="휴식 테스트" checked={alerts.testMode} locked={running} onToggle={() => update({ testMode: !alerts.testMode })}>
+      <AlertSection title="휴식 테스트" checked={alerts.testMode} locked={controlsLocked} onToggle={() => update({ testMode: !alerts.testMode })}>
         <p>켜면 실제 운동의 휴식 시간이 12초로 적용됩니다.</p>
       </AlertSection>
     </Card>
-    {saveIssue && <StatusNotice error>이 브라우저에 알림 설정을 저장하지 못했어요.</StatusNotice>}
+    {saveIssue && <StatusNotice error>이 기기에서 휴식 테스트 설정을 저장하지 못했어요.</StatusNotice>}
+    {children}
     {running && previewDim ? <div className={styles.previewButtonSpace} /> : previewButton}
     {playIssue && <StatusNotice>이 브라우저에서 효과음을 재생하지 못했어요.</StatusNotice>}
     {(previewFlash || running && !previewDim || completed) && <Card ref={preview} className={styles.preview} aria-label="미리보기">
@@ -212,7 +226,7 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false }: 
       {previewFlash && <FlashPreview alerts={previewAlerts} seconds={running || completed ? seconds : previewAlerts.threshold} running={running} />}
     </Card>}
     <p className={styles.note}>실제 효과음 크기는 기기 음량과 브라우저 환경의 영향을 받을 수 있어요.</p>
-    <p className={styles.note}>{review ? 'UI 검토용 설정입니다.' : '알림 설정은 이 브라우저에 저장돼요.'}</p>
+    <p className={styles.note}>{review ? 'UI 검토용 설정입니다.' : '알림 설정은 계정에 저장돼요.'}</p>
     {running && previewDim && <div className={styles.dimPreview}>
       <Dialog title="화면 어둡게 미리보기" surface="fullscreen" onClose={close} initialFocus={dimPreviewButton} onDismissed={restorePreviewFocus}>
         {previewButton}<RestCountdown seconds={seconds} />

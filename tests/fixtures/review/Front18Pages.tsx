@@ -179,6 +179,6 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
     {page === 'records' && <RecordFeed key={readsCleared} api={fixture.api} scope={scope} recent={recent} definitions={exercises}
       refreshKey={String(revision)} onOpen={ignore} onInvalid={ignore} onViewAll={() => setRecent(false)} />}
     {page === 'growth' && <GrowthPanel api={fixture.growth} scope={scope} onBack={onBack} onInvalid={ignore} onOpen={ignore} refreshKey={String(revision)} />}
-    {page === 'rest' && <RestSettings settings={state.data?.settings} onBack={onBack} onRequest={controller.requestRestSettings} busy={state.busy} review />}
+    {page === 'rest' && <RestSettings settings={state.data?.settings} onBack={onBack} onRequest={controller.requestWorkoutSettings} busy={state.busy} review />}
   </>
 }

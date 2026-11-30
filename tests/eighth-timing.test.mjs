@@ -4,12 +4,13 @@ import { session, SESSION_EXERCISE, EXERCISE } from './fixtures/workout-online-d
 import { addWeight, completeSet, completeWarmup, createLocalWorkout, editDraft, startExercise, undoSet } from '../src/features/workout-local/model.ts'
 import { checkpointSessionClock, sessionTimers, transitionSessionClock } from '../src/features/workout-local/session-clock.ts'
 import { weightTiming } from '../src/features/workout-online/validation.ts'
+import { defaultRestPolicy } from '../src/features/workout-online/workout-settings.ts'
 import { homeRecordTime } from '../src/components/record-time.ts'
 
 const start = Date.parse('2026-10-31T12:00:00Z')
 const stamp = offset => new Date(start + offset).toISOString()
-const policy = { restLowSeconds: 180, restMediumSeconds: 120, restHighSeconds: 90 }
-const make = () => createLocalWorkout(session(), policy)
+const policy = { ...defaultRestPolicy, reps6To10Seconds: 180 }
+const make = () => createLocalWorkout(session())
 const change = (workout, offset, mutate) => {
   const previous = structuredClone(workout)
   checkpointSessionClock(workout, start + offset)
@@ -18,7 +19,7 @@ const change = (workout, offset, mutate) => {
 }
 const complete = (workout, id, ordinal, at) => {
   editDraft(workout, id, ordinal, { weight: '0', reps: '8' })
-  completeSet(workout, id, ordinal, at)
+  completeSet(workout, id, ordinal, at, undefined, undefined, policy)
 }
 
 test('observes all weight exercises but shows only the active set on the right', () => {
@@ -84,7 +85,7 @@ test('handoff preserves the acknowledged prefix and leaves the gap unmeasured', 
   const server = session({ writerEpoch: '1', timingEditorStartedAt: stamp(10000) })
   server.snapshot.state.timeline = acknowledged
   context.mock.method(Date, 'now', () => start + 12000)
-  const taken = createLocalWorkout(server, policy)
+  const taken = createLocalWorkout(server)
   change(taken, 14000, w => { w.clock.visible = true })
   assert.equal(taken.snapshot.timeline.complete, false)
   assert.equal(taken.snapshot.weightTiming.complete, false)

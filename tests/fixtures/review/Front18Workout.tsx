@@ -8,7 +8,7 @@ import { authIssue } from '../../../src/features/auth/controller.ts'
 import { workoutNavigationFailure, workoutPermissionFailure } from '../../../src/features/workout-online/WorkoutWorkspace.tsx'
 import { CombinationMemoProvider } from '../../../src/features/workout-online/CombinationMemo.tsx'
 import { activities, exercises, manufacturers } from './routine-samples.ts'
-import { reviewRest } from './workout-model.ts'
+import { reviewSettings } from './workout-model.ts'
 import { createWorkoutExample } from './front18-workout.ts'
 import type { WorkoutExample } from './front18-workout.ts'
 import { Front18Record } from './Front18Records.tsx'
@@ -119,7 +119,7 @@ function WorkoutExampleView({ example, reset, onExit }: { example: WorkoutExampl
           reset('reps')
         }} />
       : offlineUnavailable ? <p role="status">이 기기의 운동을 불러오지 못했습니다.</p>
-      : <LocalWorkoutScreen server={fixture.initial} policy={reviewRest} definitions={exercises} manufacturers={manufacturers} activities={activities}
+      : <LocalWorkoutScreen server={fixture.initial} settings={{ ...reviewSettings, userId: fixture.initial.userId, dataGeneration: fixture.initial.dataGeneration }} definitions={exercises} manufacturers={manufacturers} activities={activities}
         authorized={() => true} editor={controller} localOnly={localOnly} authenticated={!localOnly} assessmentApi={fixture.assessmentApi}
         offlineRestart={localOnly} onReconnect={retry} onRecheckSession={() => setHandoff(true)}
         navigationIssue={state.unsavedDrafts ? navigationIssue : undefined} permissionIssue={permissionIssue}

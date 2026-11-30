@@ -43,7 +43,8 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
       if (mode === 'workout-503') return send(503, { code: 'WORKOUT_DATA_UNAVAILABLE' }, headers)
       if (mode === 'workout-missing') return send(500, { code: 'WORKOUT_SETTINGS_MISSING' }, headers)
       const userId = session.userId, dataGeneration = mode === 'workout-mismatch' ? '9007199254740994' : '9007199254740993'
-      return send(200, { userId, dataGeneration, restLowSeconds: 17, restMediumSeconds: 29, restHighSeconds: 43 }, headers)
+      return send(200, { userId, dataGeneration, version: '0', rest: { reps1To5Seconds: 17, reps6To10Seconds: 23, reps11To12Seconds: 29, reps13PlusSeconds: 43 },
+        alerts: { visual: 'FLASH', top: true, bottom: true, thresholdSeconds: 5, endSound: true, middleSound: false, middleAtSeconds: 30, volume: 70 } }, headers)
     }
     if(['/api/v1/auth/identities','/api/v1/auth/reauth/email/contact'].includes(path)&&req.method==='GET'){
       if(!session?.userId)return send(401,{code:'AUTHENTICATION_REQUIRED'})

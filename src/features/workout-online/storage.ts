@@ -1,7 +1,7 @@
 import type { Scope, Session, Start } from './types.ts'
 import { newId } from '../../id.ts'
 import { counter, object, session, uuid, instant } from './validation.ts'
-import type { LocalKey, LocalWorkout, RestPolicy } from '../workout-local/types.ts'
+import type { LocalKey, LocalWorkout } from '../workout-local/types.ts'
 import { localKey } from '../workout-local/types.ts'
 import { advancesLocalRevision, createLocalWorkout } from '../workout-local/model.ts'
 import { localWorkout } from '../workout-local/validation.ts'
@@ -345,7 +345,7 @@ export class WorkoutStore {
     const latest = await this.latestSession(tx, key, key.sessionId)
     if (!latest || latest.status !== 'ACTIVE' || latest.deletedAt || latest.editorDeviceId !== key.editorDeviceId || latest.writerEpoch !== key.writerEpoch || BigInt(latest.localRevision) > BigInt(revision)) throw new LocalWriteBlocked()
   }
-  openLocal(server: Session, policy: RestPolicy, canWrite: () => boolean) {
+  openLocal(server: Session, canWrite: () => boolean) {
     const key = { userId: server.userId, dataGeneration: server.dataGeneration, sessionId: server.id, editorDeviceId: server.editorDeviceId, writerEpoch: server.writerEpoch }
     return this.run(['localWorkouts', 'sessionCopies'], 'readwrite', async tx => {
       if (!canWrite()) throw new LocalWriteBlocked()
@@ -357,7 +357,7 @@ export class WorkoutStore {
         return previous
       }
       await this.checkWriter(tx, key, server.localRevision)
-      const value = createLocalWorkout(server, policy)
+      const value = createLocalWorkout(server)
       if (!canWrite() || !localWorkout(value)) throw new LocalWriteBlocked()
       await request(store.add(value)); return value
     })

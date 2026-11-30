@@ -864,9 +864,9 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     await click('세트 사이 휴식', 'textContent', settingsItem + ' strong')
     assert.match(await body(), /검토용 예시 휴식 시간입니다/)
     const restPage = 'section[aria-label="세트 사이 휴식"]'
-    const restSeconds = restPage + ' [name="restLowSeconds"]'
+    const restSeconds = restPage + ' [name="reps1To5Seconds"]'
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${restPage} dt, ${restPage} dd strong')].map(e => e.textContent)`),
-      ['1~10회', '03:00', '11~12회', '02:00', '13회 이상', '01:30'])
+      ['1~5회', '03:00', '6~10회', '02:30', '11~12회', '02:00', '13회 이상', '01:30'])
     const cardAction = restPage + ' form .app-card > div:first-child > button'
     assert.equal(await evaluate(`document.querySelectorAll('${restPage} header img[alt="OVERLOAD"]').length`), 0)
     assert.equal(await evaluate(`document.querySelectorAll('${restPage} header button').length`), 1)
@@ -930,10 +930,10 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     await wait(() => evaluate(`!document.querySelector('${nav}') && !!document.querySelector(${JSON.stringify(restSeconds)})`), 'keyboard hides capsule without leaving edit')
     await evaluate(`delete window.visualViewport.height; window.visualViewport.dispatchEvent(new Event('resize'))`)
     await activeTab('설정')
-    for (const invalid of ['', '0', '2.5', '2147483648']) {
+    for (const invalid of ['', '-1', '2.5', '2147483648']) {
       await set(restSeconds, invalid); await click('변경 사항 저장', 'textContent', restPage + ' button')
       assert.equal(await evaluate(`document.querySelector(${JSON.stringify(restSeconds)}).getAttribute('aria-invalid')`), 'true')
-      assert.match(await evaluate(`document.querySelector('[data-tone="warning"]')?.textContent`), /1~10회 휴식 시간을/)
+      assert.match(await evaluate(`document.querySelector('[data-tone="warning"]')?.textContent`), /1~5회 휴식 시간을/)
     }
     await set(restSeconds, '185')
     await click('취소', 'textContent', cardAction)

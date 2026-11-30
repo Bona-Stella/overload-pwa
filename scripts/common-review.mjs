@@ -23,7 +23,7 @@ const localhost = '127.0.0.1'
 const windows = process.platform === 'win32'
 const accountEntry = '/scripts/review/account-entry.tsx'
 const reviewDate = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date())
-const scopes = ['none', 'all', 'routines', 'assessment', 'cardio', 'timing', 'timing-feedback', 'classification', 'classification-complete', 'taxonomy', 'achievement', 'recent-performance', 'closed-records', 'activity-statistics', 'overview', 'equipment-memos']
+const scopes = ['none', 'all', 'routines', 'assessment', 'cardio', 'timing', 'timing-feedback', 'classification', 'classification-complete', 'taxonomy', 'achievement', 'recent-performance', 'closed-records', 'activity-statistics', 'overview', 'equipment-memos', 'rest-alerts']
 const validId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 async function readOptional(path) {

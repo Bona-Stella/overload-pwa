@@ -1,6 +1,6 @@
 import * as v from '../workout-online/validation.ts'
 import type { LocalWorkout } from './types.ts'
-import { isRestMiddleSeconds, REST_TEST_MIDDLE_SECONDS } from '../workout-flow/rest-alerts.ts'
+import { isRestMiddleSeconds, isRestVolume, REST_TEST_MIDDLE_SECONDS } from '../workout-flow/rest-alerts.ts'
 const dictionary = (value: unknown, guard: (x: unknown) => boolean) => v.object(value) && Object.values(value).every(guard)
 const ms = (x: unknown) => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0
 function frozen(value: unknown, kind: 'snapshot' | 'resolution', owner: Record<string, unknown>) {
@@ -57,9 +57,10 @@ export function localWorkout(value: unknown): value is LocalWorkout {
     && (value.preparationFrom === undefined || dictionary(value.preparationFrom, v.uuid))
     && (value.excludedSetOrdinals === undefined || dictionary(value.excludedSetOrdinals, x => v.array(x, v.count) && new Set(x as number[]).size === (x as number[]).length))
     && v.array(value.recordedContexts, x => v.object(x) && v.uuid(x.setId) && v.text(x.approvalStateAtRecording) && v.nullable(x.approvedWeightKgAtRecording, v.weightKg))
-    && v.object(value.restPolicy) && v.restDuration(value.restPolicy.restLowSeconds) && v.restDuration(value.restPolicy.restMediumSeconds) && v.restDuration(value.restPolicy.restHighSeconds)
+    && (value.restAudioSetId === undefined || v.uuid(value.restAudioSetId))
     && (value.rests === undefined || dictionary(value.rests, exerciseRest))
     && (value.rest === undefined || v.nullable(value.rest, exerciseRest))
 }
 const exerciseRest = (x: unknown) => v.object(x) && v.instant(x.startedAt) && v.instant(x.endsAt) && v.count(x.seconds) && v.uuid(x.sessionExerciseId) && v.count(x.ordinal)
+  && (x.audio === undefined || v.object(x.audio) && typeof x.audio.sound === 'boolean' && typeof x.audio.middle === 'boolean' && isRestVolume(x.audio.volume))
   && (x.middleAt === undefined || x.middleAt === REST_TEST_MIDDLE_SECONDS || isRestMiddleSeconds(x.middleAt))

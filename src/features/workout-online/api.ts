@@ -3,9 +3,10 @@ import type { MemoCombination, MemoEdit, MemoResult, MemoView } from './combinat
 import {savedReview} from './saved-weight-review.ts'
 import type {SavedReview,ReviewApproval} from './saved-weight-review.ts'
 import type { AuthController } from '../auth/controller.ts'
-import type { ProgressAssessment, CardioActivity, CatalogExercise, WeeklyMusclePlanData, StandardExerciseDetail, WorkoutSettingsResponse, StandardExercise, Manufacturer, Scope, Start, RoutineList, Routine, CreateRoutine, UpdateRoutine, Session, SnapshotRequest, SnapshotAck, FinishRequest, FinishAck,
+import type { ProgressAssessment, CardioActivity, CatalogExercise, WeeklyMusclePlanData, StandardExerciseDetail, WorkoutSettingsResponse, WorkoutSettingsPatch, StandardExercise, Manufacturer, Scope, Start, RoutineList, Routine, CreateRoutine, UpdateRoutine, Session, SnapshotRequest, SnapshotAck, FinishRequest, FinishAck,
   ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, SessionBenchmarks, ChangeEvents, ClosedPage, ClosedQuery } from './types.ts'
 import * as v from './validation.ts'
+import { workoutSettings } from './workout-settings.ts'
 import type { CardioLookup, RecentCardio, RecentPerformance, WeightLookup } from './recent-performance.ts'
 import { recentCardioResponse, recentPerformanceResponse } from './recent-performance.ts'
 
@@ -27,7 +28,6 @@ const ack = (x: unknown) => v.object(x) && v.uuid(x.sessionId) && v.counter(x.wr
   && v.instant(x.snapshotSavedAt) && v.instant(x.lastWorkoutSyncedAt) && typeof x.duplicate === 'boolean' && v.approvalResults(x.approvalResults)
 const recordAck = (x: unknown) => v.object(x) && v.uuid(x.sessionId) && v.status(x.status) && v.counter(x.version) && typeof x.changed === 'boolean'
   && v.array(x.changeEventIds, v.uuid) && v.nullable(x.deletedAt, v.instant) && v.nullable(x.achievement, v.achievement)
-const validRestSettings = (x: unknown) => v.object(x) && v.restDuration(x.restLowSeconds) && v.restDuration(x.restMediumSeconds) && v.restDuration(x.restHighSeconds)
 
 function combinationMemoPath(combination: MemoCombination) {
   const path = idPath(combinationMemoRoot.slice(0, -1), combination.exerciseId)
@@ -94,7 +94,7 @@ export class WorkoutApi {
     const [catalog, manufacturers, settings] = await Promise.all([
       this.catalog(userId, signal),
       this.manufacturers(userId, signal),
-      this.restSettings(scope, signal),
+      this.getWorkoutSettings(scope, signal),
     ])
     return { scope, exercises: catalog, manufacturers, settings, routines: result.data.routines }
   }
@@ -156,11 +156,11 @@ export class WorkoutApi {
     const result = await this.transport.workoutRequest(scope.userId, idPath('/api/v1/routines', id), 'DELETE', { dataGeneration: scope.dataGeneration, expectedVersion }, signal)
     if (result.status !== 204) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
   }
-  settings(scope: Scope, body: { dataGeneration: string; restLowSeconds: number; restMediumSeconds: number; restHighSeconds: number }, signal: AbortSignal) {
-    return this.call<WorkoutSettingsResponse>(scope, '/api/v1/workout-settings', 'PATCH', body, signal, validRestSettings)
+  patchWorkoutSettings(scope: Scope, body: WorkoutSettingsPatch, signal: AbortSignal) {
+    return this.call<WorkoutSettingsResponse>(scope, '/api/v1/workout-settings', 'PATCH', body, signal, workoutSettings)
   }
-  restSettings(scope: Scope, signal: AbortSignal) {
-    return this.call<WorkoutSettingsResponse>(scope, '/api/v1/workout-settings', 'GET', undefined, signal, validRestSettings)
+  getWorkoutSettings(scope: Scope, signal: AbortSignal) {
+    return this.call<WorkoutSettingsResponse>(scope, '/api/v1/workout-settings', 'GET', undefined, signal, workoutSettings)
   }
   start(scope: Scope, request: Start, signal: AbortSignal) { return this.call<Session>(scope, root, 'POST', request, signal, v.session, request.id, [200, 201]) }
   active(scope: Scope, signal: AbortSignal) { return this.call<Scope & { session: Session | null }>(scope, root + '/active', 'GET', undefined, signal,

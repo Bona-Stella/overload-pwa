@@ -25,7 +25,7 @@ check('real PostgreSQL account initialization has 1 settings row with default re
   assert.equal(seed.users.length, 1); assert.equal(seed.settings.length, 1)
   assert.deepEqual(seed.settings.map(row => [row.rest_low_seconds, row.rest_medium_seconds, row.rest_high_seconds]), [[180, 120, 90]])
   const settings = get('/api/v1/workout-settings', ownerA).body
-  assert.deepEqual([settings.restLowSeconds, settings.restMediumSeconds, settings.restHighSeconds], [180, 120, 90])
+  assert.deepEqual([settings.rest.reps1To5Seconds, settings.rest.reps6To10Seconds, settings.rest.reps11To12Seconds, settings.rest.reps13PlusSeconds], [180, 150, 120, 90])
 })
 check('every successful workout response matches the authenticated session owner and generation string', () => {
   let owner
@@ -47,7 +47,7 @@ check('A and B have distinct user IDs and independent stored settings', () => {
   assert.equal(owned(activeB.settings, ownerB).length, 1)
   assert.deepEqual(owned(activeB.settings, ownerB).map(row => [row.rest_low_seconds, row.rest_medium_seconds, row.rest_high_seconds]), [[180, 120, 90]])
   const lastSettings = events.filter(event => event.path === '/api/v1/workout-settings' && event.status === 200).at(-1).body
-  assert.deepEqual([lastSettings.restLowSeconds, lastSettings.restMediumSeconds, lastSettings.restHighSeconds], [17, 29, 43])
+  assert.deepEqual([lastSettings.rest.reps1To5Seconds, lastSettings.rest.reps6To10Seconds, lastSettings.rest.reps11To12Seconds, lastSettings.rest.reps13PlusSeconds], [17, 23, 29, 43])
 })
 check('actual missing settings is 500 without read-time repair', () => {
   assert.equal(missing.settings.length, 0)

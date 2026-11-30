@@ -2,7 +2,7 @@ import { emptyOverviewGroups } from './overview-groups.ts'
 import { WorkoutApi, WorkoutApiError } from '../../../src/features/workout-online/api.ts'
 import { reviewRead } from './review-read.ts'
 import type { WorkoutTransport } from '../../../src/features/workout-online/api.ts'
-import type { CreateRoutine, UpdateRoutine, ClosedQuery, StandardExerciseDetail } from '../../../src/features/workout-online/types.ts'
+import type { CreateRoutine, UpdateRoutine, ClosedQuery, StandardExerciseDetail, WorkoutSettingsPatch } from '../../../src/features/workout-online/types.ts'
 import { GrowthApi } from '../../../src/features/statistics/growth.ts'
 import type { GrowthPeriod } from '../../../src/features/statistics/growth.ts'
 import { StatisticsApi } from '../../../src/features/statistics/api.ts'
@@ -13,7 +13,7 @@ import { changedSchedule, mockScheduleWrite, unassignRoutine } from './preset-mo
 import { mockSaveRoutine } from './routine-mock.ts'
 import { exercises, manufacturers, reviewHome, reviewSample, reviewToday, routineSummary, scope } from './routine-samples.ts'
 import { previewClosedPage } from './closed-records.ts'
-import { reviewRest } from './workout-model.ts'
+import { reviewSettings } from './workout-model.ts'
 
 export type ReadExample = 'normal' | 'delayed' | 'failed' | 'empty'
 type RecordRefresh = 'delayed' | 'failed' | 'timeout'
@@ -25,7 +25,8 @@ const disconnected = { workoutRequest: async () => { throw netError() } }
 const response = (data: unknown, status = 200) => ({ data, status, contentType: 'application/json', requestId: null })
 
 export function createPageExample(initialSchedule: ReadExample = 'normal') {
-  const sample = reviewSample('normal'), rest = { ...reviewRest }
+  const sample = reviewSample('normal')
+  let settings = { ...reviewSettings, ...scope }
   const first = sample.routines[0]
   let { routines, schedule } = sample
   const assignments = schedule.presets[0].assignments
@@ -61,7 +62,7 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
     return structuredClone(result)
   }
   const api = Object.assign(new WorkoutApi(disconnected), {
-    bootstrap: (_userId: string, signal: AbortSignal) => read('routines', signal, mode => ({ scope, routines: listed(mode), exercises, manufacturers, settings: { ...scope, ...rest } })),
+    bootstrap: (_userId: string, signal: AbortSignal) => read('routines', signal, mode => ({ scope, routines: listed(mode), exercises, manufacturers, settings })),
     active: async () => ({ ...scope, session: null }),
     routine: (_scope: unknown, id: string, signal: AbortSignal) => {
       return read('details', signal, () => {
@@ -99,16 +100,20 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
       return read('records', signal, mode => recordPage(query, mode === 'empty'))
     },
     detail: async () => structuredClone(recent),
-    settings: async (_scope: unknown, values: typeof rest) => {
+    patchWorkoutSettings: async (_scope: unknown, values: WorkoutSettingsPatch) => {
       await sleep(650)
       const fault = writes.rest
       writes.rest = 'normal'
-      if (fault === 'conflict') { rest.restLowSeconds = 150; throw new WorkoutApiError('WRITE_CONFLICT', 409) }
+      if (fault === 'conflict') {
+        settings = { ...settings, version: String(BigInt(settings.version) + 1n), rest: { ...settings.rest, reps1To5Seconds: 150 } }
+      }
+      if (settings.version !== values.expectedVersion) throw new WorkoutApiError('WRITE_CONFLICT', 409)
       if (fault === 'failed') throw netError()
-      Object.assign(rest, values)
-      return { ...rest }
+      settings = { ...settings, version: String(BigInt(settings.version) + 1n),
+        rest: { ...settings.rest, ...values.rest }, alerts: { ...settings.alerts, ...values.alerts } }
+      return settings
     },
-    restSettings: async () => ({ ...rest }),
+    getWorkoutSettings: async () => settings,
   })
   const transport: WorkoutTransport = {
     async workoutRequest(_owner, path, method, body, signal) {

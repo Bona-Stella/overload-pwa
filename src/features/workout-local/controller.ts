@@ -5,7 +5,7 @@ import { applyLocalChange, editDraft, emptyTimer, migrateRest } from './model.ts
 import { intendFinish } from './sync-state.ts'
 import { acquireEditor } from './lock.ts'
 import type { EditorLease } from './lock.ts'
-import type { CardioTimer, LocalKey, LocalWorkout, RestPolicy, SetDraft } from './types.ts'
+import type { CardioTimer, LocalKey, LocalWorkout, SetDraft } from './types.ts'
 import { WorkoutSynchronizer } from './sync.ts'
 import type { SyncOptions, SyncStatus } from './sync.ts'
 import { WorkoutActionError } from './action-error.ts'
@@ -46,7 +46,7 @@ export class LocalWorkoutController {
     if (lease) this.releasing = Promise.resolve(lease.release())
     return this.releasing
   }
-  async open(server: Session, policy: RestPolicy) {
+  async open(server: Session) {
     const generation = ++this.generation
     this.stopped = false
     this.synchronizer?.stop()
@@ -74,7 +74,7 @@ export class LocalWorkoutController {
           openFailure: workout ? null : { kind: 'lock', preserved: false } })
         return
       }
-      let workout = await this.store.openLocal(server, policy, allowed)
+      let workout = await this.store.openLocal(server, allowed)
       // FINISH was sealed with its last clock checkpoint. Recovery must replay that durable intent as-is.
       if (!workout.finish && (workout.clock?.visible || workout.rest !== undefined)) {
         const next = applyLocalChange(workout, w => {

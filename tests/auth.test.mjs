@@ -81,7 +81,7 @@ test('workout transport rejects retired personal routes and preserves current re
     assert.equal((await api.workoutRequest(path, 'GET', undefined, signal)).status, 200)
     assert.equal(calls.at(-1).init.credentials, 'include'); assert.equal(calls.at(-1).init.cache, 'no-store')
   }
-  const count = calls.length, body = { dataGeneration: '0', restLowSeconds: 17, restMediumSeconds: 29, restHighSeconds: 43 }
+  const count = calls.length, body = { dataGeneration: '0', expectedVersion: '0', rest: { reps1To5Seconds: 17 } }
   await assert.rejects(api.workoutRequest('/api/v1/workout-settings', 'PATCH', body, signal), { code: 'CSRF_INVALID', status: 403 })
   assert.equal(calls.length, count)
   await api.refreshCsrf()

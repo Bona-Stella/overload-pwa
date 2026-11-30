@@ -6,7 +6,7 @@ import { RoutineForm } from '/src/features/workout-online/RoutineForm.tsx'
 import { WorkoutStore } from '/src/features/workout-online/storage.ts'
 import * as model from '/src/features/workout-local/model.ts'
 import { OfflineAccess } from '/src/features/workout-local/offline-access.ts'
-import { scope, session, DEVICE, bootstrap, routine } from './workout-online-data.mjs'
+import { scope, session, DEVICE, routine } from './workout-online-data.mjs'
 import '/src/index.css'
 import '/src/App.css'
 import '/src/features/workout-online/online.css'
@@ -37,7 +37,7 @@ async function databaseTests() {
   const store=new WorkoutStore(indexedDB,()=>DEVICE,name);check(await store.offlineSource()===null,'legacy offline grant revoked');check(await store.attempt(scope)===null,'legacy pending cleared')
   check((await store.copies(scope)).length===0,'legacy copies cleared');const inspected=await raw(name,3);let data=await counts(inspected)
   check(Object.values(data).every(rows=>rows.length===0),'one atomic reset of four known stores');inspected.close()
-  await store.deviceId();await store.saveSession(scope,session());const base=await store.openLocal(session(),bootstrap.settings,()=>true)
+  await store.deviceId();await store.saveSession(scope,session());const base=await store.openLocal(session(),()=>true)
   const w=model.applyLocalChange(base,x=>{
     const id=x.currentExerciseId
     model.changeEquipment(x,id,{manufacturerId:'80000000-1111-4222-8333-000000000001',loadType:'PLATE'})

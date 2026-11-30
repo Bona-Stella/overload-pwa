@@ -1,3 +1,4 @@
+import { cacheWorkoutSettings, cachedWorkoutSettings } from '../src/features/workout-online/workout-settings.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AuthApi } from '../src/features/auth/api.ts'
@@ -308,48 +309,74 @@ test('API rejects wrong outer/nested owner, generation, IDs, nullable omissions 
   }
   data={...scope,session:session({userId:OTHER})};await assert.rejects(()=>api.active(scope,signal),{code:'OWNER_MISMATCH'})
 })
-test('rest settings PATCH confirms an account-scoped response and GET reloads the same contract', async () => {
-  const values = { restLowSeconds: 181, restMediumSeconds: 121, restHighSeconds: 91 }
+test('workout settings use a scope and version with strict nested response validation', async () => {
+  const changes = { rest: { reps1To5Seconds: 0, reps13PlusSeconds: 3600 }, alerts: { volume: 0, visual: 'OFF' } }
   const requests = []
-  let response = { ...scope, ...values }
+  let response = { ...bootstrap.settings, version: '1', rest: { ...bootstrap.settings.rest, ...changes.rest },
+    alerts: { ...bootstrap.settings.alerts, ...changes.alerts } }
   const api = new WorkoutApi({ workoutRequest: async (user, path, method, body) => {
     requests.push([user, path, method, body]); return { status: 200, data: response }
   } })
   const signal = new AbortController().signal
-  const body = { dataGeneration: scope.dataGeneration, ...values }
-  assert.deepEqual(await api.settings(scope, body, signal), response)
-  assert.deepEqual(await api.restSettings(scope, signal), response)
+  const body = { dataGeneration: scope.dataGeneration, expectedVersion: '0', ...changes }
+  assert.deepEqual(await api.patchWorkoutSettings(scope, body, signal), response)
+  assert.deepEqual(await api.getWorkoutSettings(scope, signal), response)
   assert.deepEqual(requests, [[USER, '/api/v1/workout-settings', 'PATCH', body], [USER, '/api/v1/workout-settings', 'GET', undefined]])
-  response = { ...response, restHighSeconds: 0 }
-  await assert.rejects(api.settings(scope, body, signal), { code: 'RESPONSE_INVALID' })
-  response = { ...response, userId: OTHER }
-  await assert.rejects(api.restSettings(scope, signal), { code: 'OWNER_MISMATCH' })
+  const valid = response
+  for (const rest of [{ ...valid.rest, reps13PlusSeconds: 3601 }, { ...valid.rest, reps1To5Seconds: null }]) {
+    response = { ...valid, rest }
+    await assert.rejects(api.patchWorkoutSettings(scope, body, signal), { code: 'RESPONSE_INVALID' })
+  }
+  for (const alerts of [{ ...valid.alerts, volume: 100.5 }, { ...valid.alerts, middleAtSeconds: 10 }]) {
+    response = { ...valid, alerts }
+    await assert.rejects(api.getWorkoutSettings(scope, signal), { code: 'RESPONSE_INVALID' })
+  }
+  response = { ...valid, userId: OTHER }
+  await assert.rejects(api.getWorkoutSettings(scope, signal), { code: 'OWNER_MISMATCH' })
+  response = { ...valid, dataGeneration: '0' }
+  await assert.rejects(api.getWorkoutSettings(scope, signal), { code: 'DATA_GENERATION_MISMATCH' })
 })
-test('rest settings change only on confirmation, retain previous values on failure and can reload before retry', async t => {
-  const values = { restLowSeconds: 185, restMediumSeconds: 120, restHighSeconds: 90 }
+test('offline settings restore only the latest validated response in the same account and generation', t => {
+  const data = new Map()
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value),
+  } })
+  t.after(() => { if (previous) Object.defineProperty(globalThis, 'localStorage', previous); else Reflect.deleteProperty(globalThis, 'localStorage') })
+  const latest = { ...bootstrap.settings, version: '3', alerts: { ...bootstrap.settings.alerts, volume: 0 } }
+  cacheWorkoutSettings(latest)
+  cacheWorkoutSettings(bootstrap.settings)
+  assert.deepEqual(cachedWorkoutSettings(scope), latest)
+  assert.equal(cachedWorkoutSettings({ ...scope, userId: OTHER }), null)
+  assert.equal(cachedWorkoutSettings({ ...scope, dataGeneration: '0' }), null)
+  data.set(data.keys().next().value, JSON.stringify({ ...latest, userId: OTHER }))
+  assert.equal(cachedWorkoutSettings(scope), null)
+})
+test('settings reconcile a lost response by GET, preserve the submitted version on conflict and never replay PATCH', async t => {
+  const body = { dataGeneration: scope.dataGeneration, expectedVersion: '0', rest: { reps1To5Seconds: 185 } }
   const delayed = gate()
-  const serverValues = { ...scope, ...values, restLowSeconds: 190 }
+  let serverValues = bootstrap.settings
   const calls = []
   const state = setup({
-    settings: async (account, body) => { calls.push([account, body]); return delayed.promise },
-    restSettings: async account => { assert.deepEqual(account, scope); return serverValues },
+    patchWorkoutSettings: async (account, patch) => { calls.push([account, patch]); await delayed.promise; throw new WorkoutApiError('TIMEOUT') },
+    getWorkoutSettings: async account => { assert.deepEqual(account, scope); return serverValues },
   })
   t.after(state.disconnect)
   await settle()
-  const save = state.controller.requestRestSettings(values)
-  assert.equal(state.controller.getSnapshot().data.settings.restLowSeconds, 180)
-  assert.ok(await state.controller.requestRestSettings(values))
-  delayed.resolve({ ...scope, ...values })
+  const save = state.controller.requestWorkoutSettings(body)
+  assert.equal(state.controller.getSnapshot().data.settings.rest.reps1To5Seconds, 180)
+  assert.ok(await state.controller.requestWorkoutSettings(body))
+  serverValues = { ...serverValues, version: '1', rest: { ...serverValues.rest, reps1To5Seconds: 185 } }
+  delayed.resolve()
   assert.equal(await save, null)
-  assert.deepEqual(calls, [[scope, { dataGeneration: scope.dataGeneration, ...values }]])
-  assert.equal(state.controller.getSnapshot().data.settings.restLowSeconds, 185)
-  state.api.settings = async () => { throw new WorkoutApiError('WORKOUT_DATA_UNAVAILABLE', 503) }
-  assert.ok((await state.controller.requestRestSettings(values)).message)
-  assert.equal(state.controller.getSnapshot().data.settings.restLowSeconds, 185)
-  state.api.settings = async () => { throw new WorkoutApiError('WRITE_CONFLICT', 409) }
-  assert.equal((await state.controller.requestRestSettings(values)).conflict, true)
-  assert.equal(await state.controller.requestRestSettings(null), null)
-  assert.equal(state.controller.getSnapshot().data.settings.restLowSeconds, 190)
+  assert.deepEqual(calls, [[scope, body]])
+  assert.equal(state.controller.getSnapshot().data.settings.rest.reps1To5Seconds, 185)
+  state.api.patchWorkoutSettings = async () => { throw new WorkoutApiError('WRITE_CONFLICT', 409) }
+  serverValues = { ...serverValues, version: '2', rest: { ...serverValues.rest, reps1To5Seconds: 190 } }
+  assert.equal((await state.controller.requestWorkoutSettings(body)).conflict, true)
+  assert.equal(state.controller.getSnapshot().data.settings.version, '1')
+  assert.deepEqual(await state.controller.requestWorkoutSettings(null), serverValues)
+  assert.equal(state.controller.getSnapshot().data.settings.rest.reps1To5Seconds, 190)
 })
 test('definitive START clock rejection retires only that attempt and permits a corrected start', async () => {
   const s = setup()

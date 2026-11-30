@@ -1,3 +1,4 @@
+import { reviewSettings } from './workout-model.ts'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import { navigateBack, useScreenHistory } from '../../../src/app/navigation.ts'
@@ -20,7 +21,7 @@ import { processWeightReview } from './process-weight-review.ts'
 import '../../../src/features/workout-online/online.css'
 
 const restSeconds = 10
-const policy = { restLowSeconds: restSeconds, restMediumSeconds: restSeconds, restHighSeconds: restSeconds }
+const rest = { reps1To5Seconds: restSeconds, reps6To10Seconds: restSeconds, reps11To12Seconds: restSeconds, reps13PlusSeconds: restSeconds }
 
 type ProcessPlan = 'mixed' | 'weight' | 'cardio'
 function createReviewWorkout(swipe: boolean, matrix: boolean, process?: ProcessPlan, withRecommendation = false) {
@@ -47,7 +48,7 @@ function createReviewWorkout(swipe: boolean, matrix: boolean, process?: ProcessP
     startedAt, workoutDate: reviewToday, endedAt: null, closedAt: null, lastWorkoutSyncedAt: startedAt, lastSnapshotSavedAt: null, timingEditorStartedAt: null, recordCorrected: false,
     timing: { officialWorkoutMs: null, knownWorkoutMs: null, timingStatus: 'UNAVAILABLE', observedWeightMs: null, nonPerformingMs: null, cardioActiveMs: '0' },
     initialPlan: { ...sample.initialPlan, weightExercises, cardioActivities }, snapshot: { ...sample.snapshot, state } }
-  let stored = createLocalWorkout(server, policy)
+  let stored = createLocalWorkout(server)
   for (const exercise of weightExercises) {
     for (let ordinal = 1; ordinal <= exercise.setCount; ordinal++) {
       editDraft(stored, exercise.sessionExerciseId, ordinal, { weight: exercise.approvedWeightKg ?? '0',
@@ -102,7 +103,7 @@ type ReviewEditor = ReturnType<typeof createReviewWorkout>
 function useReviewEditor({ controller, server }: ReviewEditor) {
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
   useEffect(() => {
-    void controller.open(server, policy)
+    void controller.open(server)
     return () => controller.stop()
   }, [controller, server])
   return state
@@ -116,7 +117,7 @@ function ReviewWorkout({ reset, swipe, matrix }: { reset: () => void; swipe: boo
     <Button onClick={reset}>10초 검토 다시 시작</Button>
   </aside>
     {state.workout?.finish ? <p role="status">검토 운동을 종료했습니다.</p> :
-      state.workout ? <LocalWorkoutView state={state} controller={controller} definitions={exercises} createSetId={newId} onHome={reset} /> :
+      state.workout ? <LocalWorkoutView settings={{ ...reviewSettings, userId: editor.server.userId, dataGeneration: editor.server.dataGeneration, rest }} state={state} controller={controller} definitions={exercises} createSetId={newId} onHome={reset} /> :
         <p role="alert">{state.issue ?? '검토 운동을 열지 못했습니다.'}</p>}
   </>
 }
@@ -176,7 +177,7 @@ function ProcessSession({ editor, data, reset, screen, setScreen }: {
       reviewContent={<SavedWeightReview api={weightReview} session={finished} readOnly={false} disabled={false} preview
         authorized={() => true} onChanged={async () => {}} />}
       dataNote="검토용 세션의 저장 결과입니다. 운영 계정 기록과 서버 중량 평가는 사용하지 않습니다." />}
-    {!finished && (state.workout ? <LocalWorkoutView state={state} controller={editor.controller} definitions={exercises}
+    {!finished && (state.workout ? <LocalWorkoutView settings={{ ...reviewSettings, userId: editor.server.userId, dataGeneration: editor.server.dataGeneration, rest }} state={state} controller={editor.controller} definitions={exercises}
       visible={focused} createSetId={newId} onHome={back} /> : <p role="status">{state.issue ?? '운동 검토 준비 중…'}</p>)}
   </AppShell>
 }

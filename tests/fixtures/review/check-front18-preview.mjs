@@ -488,7 +488,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   assert.deepEqual(await compactButton('[aria-label="세트 사이 휴식"] button[data-button-size=compact]'), compactDimensions)
   await click('편집')
   await cardSurface('[aria-label="세트 사이 휴식"] .app-card', '12px')
-  await input('input[name="restLowSeconds"]', '135')
+  await input('input[name="reps1To5Seconds"]', '135')
   await click('다음 휴식 설정 충돌')
   await click('변경 사항 저장')
   await toast('휴식 설정이 변경됐어요.', 'warning')

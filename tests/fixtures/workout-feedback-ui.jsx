@@ -12,8 +12,8 @@ import {Button} from '../../src/components/ui.tsx'
 import {ClosedWorkout,ClosedWorkoutView} from '../../src/features/workout-online/ClosedWorkout.tsx'
 import {SavedWeightReview} from '../../src/features/workout-online/SavedWeightReview.tsx'
 import {LocalWorkoutView} from '../../src/features/workout-local/LocalWorkoutFlow.tsx'
-import {RestAlertSettings} from '../../src/features/settings/RestAlertSettings.tsx'
-import {useRestAlertPreferences} from '../../src/features/workout-flow/useRestAlertPreferences.ts'
+import {AccountRestAlertSettings} from '../../src/features/settings/AccountRestAlertSettings.tsx'
+import {cachedWorkoutSettings,cacheWorkoutSettings} from '../../src/features/workout-online/workout-settings.ts'
 import {useProgressAssessment} from '../../src/features/workout-local/useProgressAssessment.ts'
 import {AppShell} from '../../src/app/AppShell.tsx'
 import {changeScreenPath, navigateBack} from '../../src/app/navigation.ts'
@@ -182,8 +182,13 @@ const growthApi={
 }
 const onGrowthInvalid=()=>{}
 function Preferences({ owner, onBack }) {
- const [alerts, save] = useRestAlertPreferences(owner)
- return <RestAlertSettings alerts={alerts} onChange={save} onBack={onBack}/>
+ const scope = {...bootstrap.settings,userId:owner}
+ const [settings,setSettings] = useState(()=>cachedWorkoutSettings(scope)??scope)
+ return <AccountRestAlertSettings settings={settings} locked={false} hidden={false} onBack={onBack} onRequest={async patch=>{
+   if(!patch)return settings
+   const next={...settings,version:String(BigInt(settings.version)+1n),alerts:{...settings.alerts,...patch.alerts}}
+   cacheWorkoutSettings(next);setSettings(next);return null
+ }}/>
 }
 function RestSafetyFixture({ finalFooter = false, validation = false }) {
  const [fixture]=useState(()=>{
@@ -253,7 +258,7 @@ function RestSafetyFixture({ finalFooter = false, validation = false }) {
    progressAssessment={progress.value} progressAssessmentPending={progress.pending}/>
  </AppShell>
 }
-function Fixture(){const state=useSyncExternalStore(c.subscribe,c.getSnapshot),[advice,setAdvice]=useState(null),[record,setRecord]=useState(null),[history,setHistory]=useState([]);window.feedback.history=setHistory;window.feedback.advice=setAdvice;window.feedback.record=setRecord;return <AppShell authenticated focused tab="home" onNavigate={()=>{}}>{record?.startsWith('alerts')?<Preferences owner={record==='alerts' ? USER : OTHER} onBack={()=>setRecord(null)}/>:record==='growth'?<GrowthPanel api={growthApi} scope={recordServer} onInvalid={onGrowthInvalid} onOpen={()=>{}} refreshKey="fixture"/>:record==='chart'?<RecordChart data={[{id:'zero',label:'실제 0',value:'0'},{id:'missing',label:'미확인',value:null},{id:'value',label:'정확한 수치',value:'52.500001'}]} label="수치 검증" unit="kg"/>:record?.startsWith('saved-review:') ? <SavedReviewFixture key={record} mode={record.split(':')[1]}/> : record?.startsWith('approval-summary:') ? <ApprovalSummaryFixture key={record} empty={record==='approval-summary:empty'}/> : record==='cardio-completed' ? <CardioFocus cardio={{id:cardioId,plan:cardioPlan,phase:'completed',result:derivedRecord.result}} preview/> : record==='handoff' ? <HandoffFixture/> : record ? <ClosedWorkoutView key={record} state={recordViewStates[record] ?? recordState} controller={recordController} summary={record==='summary'||record==='derived-summary'} onBack={()=>setRecord(null)}/> : advice ? <WorkoutFrame routine="안내 높이 검증" elapsed={0} deload={false} position={1} count={2} onHome={()=>{}} onEnd={()=>{}} actions={<><WeightRecommendation direction={advice.direction} kg={advice.kg}/><Button variant="primary">다음 종목으로</Button></>}><p>두 줄 안내와 다음 종목 버튼</p></WorkoutFrame> : <LocalWorkoutView state={state} controller={c} definitions={bootstrap.exercises} history={history}/>} </AppShell>}
+function Fixture(){const state=useSyncExternalStore(c.subscribe,c.getSnapshot),[advice,setAdvice]=useState(null),[record,setRecord]=useState(null),[history,setHistory]=useState([]);window.feedback.history=setHistory;window.feedback.advice=setAdvice;window.feedback.record=setRecord;return <AppShell authenticated focused tab="home" onNavigate={()=>{}}>{record?.startsWith('alerts')?<Preferences key={record} owner={record==='alerts' ? USER : OTHER} onBack={()=>setRecord(null)}/>:record==='growth'?<GrowthPanel api={growthApi} scope={recordServer} onInvalid={onGrowthInvalid} onOpen={()=>{}} refreshKey="fixture"/>:record==='chart'?<RecordChart data={[{id:'zero',label:'실제 0',value:'0'},{id:'missing',label:'미확인',value:null},{id:'value',label:'정확한 수치',value:'52.500001'}]} label="수치 검증" unit="kg"/>:record?.startsWith('saved-review:') ? <SavedReviewFixture key={record} mode={record.split(':')[1]}/> : record?.startsWith('approval-summary:') ? <ApprovalSummaryFixture key={record} empty={record==='approval-summary:empty'}/> : record==='cardio-completed' ? <CardioFocus cardio={{id:cardioId,plan:cardioPlan,phase:'completed',result:derivedRecord.result}} preview/> : record==='handoff' ? <HandoffFixture/> : record ? <ClosedWorkoutView key={record} state={recordViewStates[record] ?? recordState} controller={recordController} summary={record==='summary'||record==='derived-summary'} onBack={()=>setRecord(null)}/> : advice ? <WorkoutFrame routine="안내 높이 검증" elapsed={0} deload={false} position={1} count={2} onHome={()=>{}} onEnd={()=>{}} actions={<><WeightRecommendation direction={advice.direction} kg={advice.kg}/><Button variant="primary">다음 종목으로</Button></>}><p>두 줄 안내와 다음 종목 버튼</p></WorkoutFrame> : <LocalWorkoutView state={state} controller={c} definitions={bootstrap.exercises} history={history}/>} </AppShell>}
 
 function HandoffFixture() {
  const [fixture]=useState(()=>{
@@ -274,7 +279,7 @@ function HandoffFixture() {
  },[auth,controller])
  window.feedback.handoff={transport,state:controller.getSnapshot,editor:editor.getSnapshot}
  if(!state.detail||!state.deviceId) return null
- if(state.copySaved&&authorized()) return <LocalWorkoutScreen server={state.detail} policy={bootstrap.settings} definitions={bootstrap.exercises} editor={editor} authorized={authorized} authenticated/>
+ if(state.copySaved&&authorized()) return <LocalWorkoutScreen server={state.detail} settings={bootstrap.settings} definitions={bootstrap.exercises} editor={editor} authorized={authorized} authenticated/>
  return <WorkoutHandoff session={state.detail} saved={state.copySaved} busy={state.busy} onRefresh={()=>void controller.showDetail(state.detail.id)} onTakeover={controller.takeover}/>
 }
 const authInput = new URLSearchParams(location.search).get('input')

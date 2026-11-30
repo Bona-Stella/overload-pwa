@@ -5,10 +5,11 @@ import type { AuthController, AuthState } from '../auth/controller.ts'
 import { WorkoutApi, WorkoutApiError } from './api.ts'
 import { WorkoutStore, LocalStoreError } from './storage.ts'
 import type { StartAttempt, SessionCopyReference } from './storage.ts'
-import type { Scope, Session, Routine, RoutineList, CreateRoutine, UpdateRoutine } from './types.ts'
+import type { Scope, Session, Routine, RoutineList, CreateRoutine, UpdateRoutine, WorkoutSettingsResponse, WorkoutSettingsPatch } from './types.ts'
 import { acquireEditor, supportsWorkoutEditing, usesReviewEditorLock } from '../workout-local/lock.ts'
-import type { RestPolicy } from '../workout-local/types.ts'
+import { cacheWorkoutSettings, matchesWorkoutSettings } from './workout-settings.ts'
 
+export type WorkoutSettingsIssue = { message: string; conflict?: boolean; unconfirmed?: boolean; tone?: 'warning' | 'error' }
 type Bootstrap = Awaited<ReturnType<WorkoutApi['bootstrap']>>
 type AuthSource = Pick<AuthController, 'getSnapshot' | 'subscribe'>
 type Store = Pick<WorkoutStore, 'deviceId' | 'attempt' | 'prepareStart' | 'saveSession' | 'copies'> & Partial<Pick<WorkoutStore, 'prepareTakeover' | 'rejectTakeover' | 'rejectStart' | 'discardArchived'>>
@@ -138,6 +139,11 @@ export class WorkoutOnlineController {
       const copySaved = sameScope && previous.copySaved && previous.detail?.id === detail?.id
         && previous.detail?.writerEpoch === detail?.writerEpoch && previous.detail?.editorDeviceId === detail?.editorDeviceId
       const selected = sameScope && data.routines.some(r => r.id === previous.selected?.id && r.version === previous.selected.version) ? previous.selected : null
+      const currentSettings = this.state.data?.settings
+      if (sameScope && currentSettings && BigInt(currentSettings.version) > BigInt(data.settings.version)) {
+        data.settings = currentSettings
+      }
+      cacheWorkoutSettings(data.settings)
       this.set({ scope: sameScope ? previous.scope : data.scope, data, active, detail, copySaved: copySaved && !!active, selected, issue: null,
         routineRefreshes: this.remainingRoutineRefreshes(data.routines),
         recordsRevision: sameScope ? previous.recordsRevision + Number(!overviewOnly) : 0,
@@ -263,26 +269,65 @@ export class WorkoutOnlineController {
     catch (error) { if (context.current()) this.failure(error) }
     finally { if (context.current()) this.set({ busy: false }) }
   }
-  requestRestSettings = async (values: RestPolicy | null) => {
+  private acceptWorkoutSettings(scope: Scope, settings: WorkoutSettingsResponse) {
+    const data = this.state.data
+    if (this.state.scope !== scope || !data || BigInt(data.settings.version) > BigInt(settings.version)) return
+    cacheWorkoutSettings(settings)
+    this.set({ data: { ...data, settings } })
+  }
+
+  refreshWorkoutSettings = async (): Promise<WorkoutSettingsIssue | null> => {
+    const scope = this.state.scope, auth = this.auth
+    const current = () => !!scope && this.state.scope === scope && auth === this.auth && !!auth
+      && eligible(auth.getSnapshot()) === scope.userId
+    if (!scope || !current()) return { message: '현재 계정의 휴식 설정을 확인할 수 없어요.' }
+    try {
+      const settings = await this.api.getWorkoutSettings(scope, AbortSignal.timeout(10_000))
+      if (current()) { this.acceptWorkoutSettings(scope, settings); return null }
+    } catch (error) {
+      if (current()) this.settingsBoundary(error)
+    }
+    return { message: '최신 휴식 설정을 불러오지 못했어요.' }
+  }
+
+  private settingsBoundary(error: unknown) {
+    const { code, status } = (error as { code?: string; status?: number } | null) ?? {}
+    if (status === 401 || ['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED', 'AUTHENTICATION_REQUIRED'].includes(code ?? '')) {
+      this.failure(status === 401 ? { code: 'AUTHENTICATION_REQUIRED', status } : error)
+      return true
+    }
+    return false
+  }
+
+  requestWorkoutSettings = async (patch: WorkoutSettingsPatch | null): Promise<WorkoutSettingsIssue | WorkoutSettingsResponse | null> => {
+    if (!patch) return await this.refreshWorkoutSettings() ?? this.state.data?.settings ?? { message: '최신 휴식 설정을 불러오지 못했어요.' }
     const { scope, data } = this.state
     const context = scope && data && this.context()
-    if (!scope || !data || !context) return { message: '현재 휴식 설정을 확인할 수 없습니다. 연결을 확인한 뒤 다시 시도해 주세요.' }
+    if (!scope || !data || !context) return { message: '현재 휴식 설정을 확인할 수 없어요. 연결을 확인해 주세요.' }
     this.set({ busy: true })
+    const interrupted = { unconfirmed: true, tone: 'warning' as const, message: '휴식 설정 저장 결과를 확인하지 못했어요.' }
+    const conflict = { conflict: true, message: '휴식 설정이 변경됐어요. 최신 설정을 확인해 주세요.' }
     try {
-      const settings = values
-        ? await this.api.settings(scope, { ...values, dataGeneration: scope.dataGeneration }, context.signal)
-        : await this.api.restSettings(scope, context.signal)
-      if (!context.current()) return { message: '요청이 중단되었습니다. 연결을 확인한 뒤 다시 시도해 주세요.' }
-      if (this.state.data) this.set({ data: { ...this.state.data, settings } })
+      const settings = await this.api.patchWorkoutSettings(scope, patch, context.signal)
+      if (!context.current()) return interrupted
+      this.acceptWorkoutSettings(scope, settings)
       return null
     } catch (error) {
-      const code = (error as { code?: string })?.code
-      if (context.current() && ['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED'].includes(code ?? '')) this.failure(error)
-      if (code === 'WRITE_CONFLICT') return { conflict: true, message: '휴식 설정이 변경됐어요. 최신 설정을 확인해 주세요.' }
-      const status = (error as { status?: number } | null)?.status
-      return values && (!status || status >= 500)
-        ? { tone: 'warning' as const, message: '휴식 설정 저장 결과를 확인하지 못했어요.' }
-        : { message: values ? '휴식 시간을 저장하지 못했어요.' : '휴식 설정을 불러오지 못했어요.' }
+      if (!context.current() || this.settingsBoundary(error)) return interrupted
+      const { code, status } = (error as { code?: string; status?: number } | null) ?? {}
+      if (code === 'WRITE_CONFLICT') return conflict
+      if (status && status < 500 && code !== 'RESPONSE_INVALID') return { message: '휴식 설정을 저장하지 못했어요.' }
+      try {
+        const latest = await readWithDeadline(context.signal, signal => this.api.getWorkoutSettings(scope, signal))
+        if (!context.current()) return interrupted
+        this.acceptWorkoutSettings(scope, latest)
+        const current = this.state.data?.settings
+        if (current && matchesWorkoutSettings(current, patch)) return null
+        return latest.version === patch.expectedVersion ? interrupted : conflict
+      } catch (readError) {
+        if (context.current()) this.settingsBoundary(readError)
+        return interrupted
+      }
     } finally {
       if (context.current()) this.set({ busy: false })
     }

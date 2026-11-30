@@ -22,7 +22,7 @@ import { formatDuration } from '../workout/model.ts'
 import { ExerciseList, WeightChange, ConfirmWorkoutAction, SessionExerciseSearch, SessionCardioPlan } from '../workout-flow/WorkoutDialogs.tsx'
 import { exerciseDescription } from '../workout-online/catalog-label.ts'
 import { equipmentLabel } from '../workout-online/equipment.ts'
-import type { CardioActivity, Manufacturer, ProgressAssessment, StandardExercise } from '../workout-online/types.ts'
+import type { CardioActivity, Manufacturer, ProgressAssessment, StandardExercise, WorkoutSettingsResponse } from '../workout-online/types.ts'
 import { decimalDraft } from '../workout-online/validation.ts'
 import type { EditorState, LocalWorkoutController } from './controller.ts'
 import type { LocalWorkout } from './types.ts'
@@ -35,17 +35,17 @@ import { WorkoutActionError } from './action-error.ts'
 import type { WorkoutActionFailure } from './action-error.ts'
 import { cardioCompletionInput, setCompletionInput } from './completion-input.ts'
 import { useRestAudio, useRestTimerAudio } from '../workout-flow/useRestAudio.ts'
-import { useRestAlertPreferences } from '../workout-flow/useRestAlertPreferences.ts'
+import { useRestTestMode } from '../workout-flow/useRestTestMode.ts'
 import { useCardioEstimate } from '../settings/useCardioEstimate.ts'
-import { defaultRestAlerts, restAlertVisual } from '../workout-flow/rest-alerts.ts'
+import { defaultRestAlerts, restAlertPreferences, restAlertVisual } from '../workout-flow/rest-alerts.ts'
 import styles from '../workout-flow/WorkoutFlow.module.css'
 
 type Modal = 'list' | 'weight' | 'end' | 'add' | 'replace' | 'cardio' | 'edit-cardio' | 'remove' | 'undo-cardio' | { undo: number }
 const restKey = (rest: LocalWorkout['rest']) => rest ? [rest.sessionExerciseId, rest.ordinal, rest.startedAt].join(':') : null
 const REST_TRANSITION_GUARD_MS = 275
 const FINAL_SET_REVIEW_WINDOW_MS = 750
-export function LocalWorkoutView({ state, controller, definitions, manufacturers = [], activities = [], suggestions, cardioSuggestions, visible = true, onHome = () => {}, backLabel, notices, progressAssessment, progressAssessmentPending = false, benchmarks, createSetId, preparingSummary = false, confirmingFinish = false, navigationIssue, recheckIssue, localOnly = false, onReconnect, onRecheckSession, onReopenLocal, retryFinish, reopeningLocal = false }: {
-  state: EditorState; controller: LocalWorkoutController; definitions: StandardExercise[]; manufacturers?: Manufacturer[]
+export function LocalWorkoutView({ settings, state, controller, definitions, manufacturers = [], activities = [], suggestions, cardioSuggestions, visible = true, onHome = () => {}, backLabel, notices, progressAssessment, progressAssessmentPending = false, benchmarks, createSetId, preparingSummary = false, confirmingFinish = false, navigationIssue, recheckIssue, localOnly = false, onReconnect, onRecheckSession, onReopenLocal, retryFinish, reopeningLocal = false }: {
+  settings?: WorkoutSettingsResponse; state: EditorState; controller: LocalWorkoutController; definitions: StandardExercise[]; manufacturers?: Manufacturer[]
   activities?: CardioActivity[]; suggestions?: Suggestions<RecentPerformance>; cardioSuggestions?: Suggestions<RecentCardio>
   visible?: boolean; onHome?: () => void; backLabel?: string; notices?: ReactNode
   progressAssessment?: ProgressAssessment; progressAssessmentPending?: boolean; benchmarks?: SessionBenchmarks
@@ -78,11 +78,11 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
   const guardTimer = useRef<number | undefined>(undefined)
   const manualEndPending = useRef(false)
   const action = useRef(false), clock = useRef<HTMLDivElement>(null)
-  const [alerts] = useRestAlertPreferences(state.workout?.userId ?? null)
-  const [estimateCardio] = useCardioEstimate(state.workout?.userId ?? null)
-  const audio = useRestAudio(alerts.sound || alerts.middle, alerts.volume)
-  const { stop, unlock } = audio
   const workout = state.workout
+  const [testMode] = useRestTestMode(workout)
+  const preferences = workout && settings?.userId === workout.userId && settings.dataGeneration === workout.dataGeneration ? settings : undefined
+  const alerts = restAlertPreferences(preferences?.alerts, testMode)
+  const [estimateCardio] = useCardioEstimate(workout?.userId ?? null)
   const feedback = useSuccessToast(workout && visible ? workout.sessionId + ':' + workout.currentExerciseId : null)
   const showFeedback = feedback.show
   useEffect(() => {
@@ -155,18 +155,19 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
       window.removeEventListener('pageshow', observe)
     }
   }, [controller, timingReady, visible])
-  const rests = workout?.rests ? Object.values(workout.rests) : workout?.rest ? [workout.rest] : []
-  const audioRests = rests.filter(rest => restKey(rest) !== restChange?.key)
-    .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-  const audioRest = audioRests.find(rest => Date.parse(rest.endsAt) > now)
+  const latestRest = workout && model.latestRestForAudio(workout)
+  const audioRest = latestRest && restKey(latestRest) !== restChange?.key && Date.parse(latestRest.endsAt) > now ? latestRest : undefined
   const restStarted = audioRest ? Date.parse(audioRest.startedAt) : undefined
   const restEnd = audioRest ? Date.parse(audioRest.endsAt) : undefined
   const restNow = Math.max(now, restStarted ?? now)
+  const audioAlerts = audioRest?.audio ?? alerts
+  const audio = useRestAudio(audioAlerts.sound || audioAlerts.middle, audioAlerts.volume)
+  const { stop, unlock } = audio
   const alertsActive = visible && state.writable && !workout?.finish && !finishing
   useRestTimerAudio(audio, {
     id: alertsActive ? restKey(audioRest) : null, ends: restEnd, now: restNow,
     remaining: restEnd === undefined ? 0 : Math.max(0, Math.ceil((restEnd - restNow) / 1000)),
-    countdown: alerts.sound, middleAt: alerts.middle ? audioRest?.middleAt ?? defaultRestAlerts.middleAt : undefined,
+    countdown: audioAlerts.sound, middleAt: audioAlerts.middle ? audioRest?.middleAt ?? defaultRestAlerts.middleAt : undefined,
     userId: workout?.userId, workoutId: workout ? `${workout.dataGeneration}:${workout.sessionId}` : undefined,
   })
   useEffect(() => {
@@ -332,7 +333,7 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
     void completeExercise((w, at) => {
       if (!model.weightStarted(w, id) || model.restRemaining(w, at, id) > 0) throw new WorkoutActionError('운동을 시작하고 휴식을 마친 뒤 완료해 주세요.')
       model.editDraft(w, id, ordinal, { ...draft, ...w.drafts[slotKey(id, ordinal)] })
-      model.completeSet(w, id, ordinal, at, createSetId, alerts)
+      model.completeSet(w, id, ordinal, at, createSetId, alerts, preferences?.rest)
     }, ordinal).then(saved => {
       if (saved && controller.getSnapshot().workout?.currentExerciseId === id) setCompletedScroll({ exerciseId: id, top: completionTop })
     })
@@ -398,7 +399,13 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
   else if (preparing) actions = <Button variant="primary" data-click-action={id + ':start'} onClick={startExercise}>운동 시작하기</Button>
   else if (weight && showingRest) actions = <RestActions remaining={remaining} flash={visual.bottom} disabled={endingRest}
     onEnd={endRest}
-    onExtend={() => { if (!manualEndPending.current) void act(w => { const current = model.exerciseRest(w, id); if (current) current.endsAt = new Date(Date.parse(current.endsAt) + 30000).toISOString() }) }} />
+    onExtend={() => {
+      if (manualEndPending.current) return
+      void act(w => {
+        const current = model.exerciseRest(w, id)
+        if (current) current.endsAt = new Date(Date.parse(current.endsAt) + 30_000).toISOString()
+      })
+    }} />
   else if (weight && completionOrdinal !== undefined) {
     const ordinal = completionOrdinal
     const saving = activeCompletion?.ordinal === ordinal && activeCompletion.saving

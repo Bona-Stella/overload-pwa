@@ -13,7 +13,7 @@ import { SettingsMain } from '../../../src/features/settings/SettingsMain.tsx'
 import { catalogInstructionNotes, catalogSamples } from './catalog-samples.ts'
 import { useReviewMedia } from './useReviewMedia.ts'
 import type { RestAlerts } from '../../../src/features/workout-flow/rest-alerts.ts'
-import { reviewRest } from './workout-model.ts'
+import { reviewSettings } from './workout-model.ts'
 import { DevicesReview } from './DevicesReview.tsx'
 
 type View = 'account' | 'rest' | 'catalog' | 'alerts'
@@ -42,7 +42,7 @@ export function SettingsReview({ alerts, onAlerts, onRestExitGuard, takeRestSave
   const [view, setView] = useScreenHistory<View | null>('review-settings', null)
   const [accountMode, setAccountMode] = useState<keyof typeof accountProviders>('email')
   const [logoutOpen, setLogoutOpen] = useState(false)
-  const [rest, setRest] = useState(reviewRest)
+  const [rest, setRest] = useState(reviewSettings)
   const trigger = useRef<HTMLButtonElement>(null)
   const menuScroll = useRef(0)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -83,7 +83,7 @@ export function SettingsReview({ alerts, onAlerts, onRestExitGuard, takeRestSave
     </AccountSettings>}
     {view === 'rest' && <RestSettings settings={rest} onBack={back} onExitGuard={onRestExitGuard} review onRequest={async values => {
       if (takeRestSaveFailure?.()) return { message: '연결을 확인하지 못했습니다. 입력을 유지하고 다시 시도해 주세요.' }
-      if (values) setRest(values)
+      if (values?.rest) setRest(current => ({ ...current, rest: { ...current.rest, ...values.rest } }))
       return null
     }} />}
     {view === 'alerts' && alerts && onAlerts && <RestAlertSettings alerts={alerts} onChange={onAlerts} onBack={back} review />}

@@ -80,10 +80,10 @@ try{
   const owner=await api('/api/v1/auth/session'),routines=await api('/api/v1/routines'),generation=routines.dataGeneration
   const catalog=await api('/api/v1/standard-exercises/search-data'),manufacturers=await api('/api/v1/manufacturers'),defaults=await api('/api/v1/workout-settings')
   assert.equal(catalog.exercises.length,5);assert.equal(manufacturers.manufacturers.length,2);assert.equal(defaults.dataGeneration,generation)
-  assert.deepEqual([defaults.restLowSeconds,defaults.restMediumSeconds,defaults.restHighSeconds],[180,120,90])
+  assert.deepEqual([defaults.rest.reps1To5Seconds,defaults.rest.reps6To10Seconds,defaults.rest.reps11To12Seconds,defaults.rest.reps13PlusSeconds],[180,150,120,90])
   for(const [method,path,body]of [['POST','/api/v1/exercises',{id:crypto.randomUUID(),dataGeneration:generation,name:'차단 확인'}],['PATCH','/api/v1/exercises/'+crypto.randomUUID(),{dataGeneration:generation,name:'차단 확인'}]]){const r=await apiRaw(path,method,body);assert.equal(r.status,403);assert.equal(r.data.code,'ACCESS_DENIED')}
   pass('실제 OTP/쿠키/CSRF·세대·기본 휴식·표준5/제조사2 조회·개인 POST/PATCH403')
-  await api('/api/v1/workout-settings','PATCH',{dataGeneration:generation,restLowSeconds:1,restMediumSeconds:1,restHighSeconds:1});await click('다시 조회')
+  await api('/api/v1/workout-settings','PATCH',{dataGeneration:generation,expectedVersion:(await api('/api/v1/workout-settings')).version,rest:{reps1To5Seconds:1,reps6To10Seconds:1,reps11To12Seconds:1,reps13PlusSeconds:1}});await click('다시 조회')
   await click('새 루틴 만들기');await labelInput('루틴 이름','개발 V17 실제 앱 검증')
   const searches=()=>host.requests.filter(r=>r.path==='/api/v1/standard-exercises/search-data').length,beforeSearch=searches()
   for(const query of ['하','하이','High Row','하이 로우']){await search(query);assert.equal(await cdp.eval('document.querySelectorAll(".online-routine [role=option]").length'),1)}
@@ -189,7 +189,7 @@ try{
   const manifest=await cdp.send('Page.getAppManifest');assert.equal(manifest.errors.length,0)
   await writeFile(resolve(directory,'domain-results.json'),JSON.stringify({userId:owner.userId,generation,routineId,placement,firstSession,secondSession:secondId,firstFinal:server,secondFinal,localOrigins:all.workouts.map(w=>({sessionId:w.sessionId,writerEpoch:w.writerEpoch,localRevision:w.localRevision,sets:w.snapshot.performedSets}))},null,2))
   pass('다른 앱 IndexedDB/localStorage/Cache 불변·신규 schema2·DB3 재실행 유지·모바일 overflow/Manifest 정상')
-  await api('/api/v1/workout-settings','PATCH',{dataGeneration:generation,restLowSeconds:180,restMediumSeconds:120,restHighSeconds:90})
+  await api('/api/v1/workout-settings','PATCH',{dataGeneration:generation,expectedVersion:(await api('/api/v1/workout-settings')).version,rest:{reps1To5Seconds:180,reps6To10Seconds:180,reps11To12Seconds:120,reps13PlusSeconds:90}})
   await click('로그아웃');await click('로그아웃 확인');await wait(async()=>(await text()).includes('이메일로 계속하기'),'real logout')
   assert.equal((await apiRaw('/api/v1/auth/session')).status,401);assert.equal((await saved()).permit,undefined);assert.equal((await saved()).workouts.length,all.workouts.length)
   pass('실제 로그아웃401·오프라인 접근 해제·원본 유지·테스트 계정 휴식 기본값 복구')

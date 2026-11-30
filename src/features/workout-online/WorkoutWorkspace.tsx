@@ -57,6 +57,7 @@ import { Button } from '../../components/ui.tsx'
 import { HomePanel, HomeStartup } from '../home/HomePanel.tsx'
 import { useStartupReveal } from '../../app/useStartupReveal.ts'
 import { activeWorkoutProgress } from '../home/active-workout.ts'
+import { AccountRestAlertSettings } from '../settings/AccountRestAlertSettings.tsx'
 import { RestSettings } from '../settings/RestSettings.tsx'
 import type { RestExitGuard } from '../settings/RestSettings.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
@@ -394,11 +395,11 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
 }
 export type WorkspaceActions = { refreshTab: () => void; canReload: () => Promise<boolean>; flushMemos: () => Promise<boolean> }
 
-export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, catalogOpen = false, restOpen = false, onSettingsBack, onRestExitGuard }: {
+export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, catalogOpen = false, restOpen = false, restAlertsOpen = false, onSettingsBack, onRestExitGuard }: {
   onExitGuard?: ExitGuardRegistration; tab?: AppTab; onNavigate?: (tab: AppTab, replace?: boolean, children?: Record<string, unknown>, resetScroll?: boolean) => Promise<boolean>
   renderShell?: (content: ReactNode, focused: boolean, routineEditor: boolean, prepareCatalog: (open: () => void) => void, checkUpdateBlock: () => Promise<UpdateBlock | undefined>) => ReactNode
   actionsRef?: Ref<WorkspaceActions>
-  catalogOpen?: boolean; restOpen?: boolean; onSettingsBack?: (canLeave?: RestExitGuard) => void
+  catalogOpen?: boolean; restOpen?: boolean; restAlertsOpen?: boolean; onSettingsBack?: (canLeave?: RestExitGuard) => void
   onRestExitGuard?: (guard: RestExitGuard | null) => void
 } = {}) {
   const { state: auth, controller: authentication } = useAuth()
@@ -623,6 +624,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     })
   }
   const refreshTab = () => {
+    void controller.refreshWorkoutSettings()
     if (tab === 'history' && historyRefresh.current) { historyRefresh.current(); return }
     if (tab !== 'home' && tab !== 'routines' && tab !== 'history') return
     const latest = controller.getSnapshot()
@@ -661,9 +663,23 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   useEffect(() => {
     if (handoff && !summaryPending) void onNavigate?.('history', true, { [recordKey]: { id: handoff.id, summary: true, backLabel: tab === 'routines' ? '루틴으로' : '홈으로' } }, false)
   }, [handoff, summaryPending, onNavigate, recordKey, tab])
+  const settingsVisible = accountReady && (restOpen || restAlertsOpen)
+  useEffect(() => {
+    if (settingsVisible) void controller.refreshWorkoutSettings()
+  }, [settingsVisible, restOpen, restAlertsOpen, controller])
+  useEffect(() => {
+    const online = () => { void controller.refreshWorkoutSettings() }
+    window.addEventListener('online', online)
+    return () => window.removeEventListener('online', online)
+  }, [controller])
   const settingsDetail = onSettingsBack && <>{restOpen && !shellFocused && <RestSettings key={'rest-settings:' + state.userId + ':' + state.scope?.dataGeneration}
     settings={state.userId === auth.userId && !state.revalidatingScope ? state.data?.settings : undefined} hidden={auth.status !== 'authenticated'} busy={!accountReady || state.busy} loadIssue={state.issue}
-    onBack={onSettingsBack} onRequest={controller.requestRestSettings} onRetry={() => void controller.refresh()} onExitGuard={onRestExitGuard} />}
+    onBack={onSettingsBack} onRequest={controller.requestWorkoutSettings} onRetry={() => void controller.refresh()} onExitGuard={onRestExitGuard} />}
+    {restAlertsOpen && !shellFocused && state.data && state.userId === auth.userId &&
+      <AccountRestAlertSettings key={state.userId + ':' + state.scope?.dataGeneration}
+        settings={state.data.settings} hidden={auth.status !== 'authenticated' || !!state.revalidatingScope}
+        locked={!accountReady || state.busy} onRequest={controller.requestWorkoutSettings}
+        onBack={onSettingsBack} onExitGuard={onRestExitGuard} />}
     {(catalogOpen || cardioKey && catalogScope === cardioKey) && <PublicCatalog key={'public-catalog:' + cardioKey} api={api} userId={cardioScope?.userId ?? null}
       active={!localOnly && !shellFocused && tab === 'settings' && catalogOpen} enabled={accountReady} prefetched={loadedCatalog?.scope === state.scope ? loadedCatalog?.items : undefined} onInvalid={controller.invalidateScope} onBack={onSettingsBack} />}</>
   if (!retainOnlineViews && !preserveDrafts) return present(auth.status === 'authenticated' && auth.pending === null && !auth.accountOpen && tab === 'home'
@@ -703,6 +719,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     const origin = window.history.state?.overloadNavigation
     const id = state.active?.id
     if (!id || !await flush() || window.history.state?.overloadNavigation !== origin) return
+    await controller.refreshWorkoutSettings()
+    if (window.history.state?.overloadNavigation !== origin) return
     const confirmed = await controller.showDetail(id)
     const latest = controller.getSnapshot(), detail = latest.detail
     if (window.history.state?.overloadNavigation !== origin || !latest.scope || !latest.deviceId
@@ -720,7 +738,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     if (!initial.scope) return
     const opening = { scope: initial.scope, tab, action: initial.attempt ? 'retry' as const : 'start' as const, id: null }
     setEntry(opening)
-    await controller.start()
+    await controller.refreshWorkoutSettings()
+    if (controller.getSnapshot().scope === opening.scope && window.history.state?.overloadNavigation === origin) await controller.start()
     const latest = controller.getSnapshot()
     if (window.history.state?.overloadNavigation === origin && latest.scope === opening.scope && latest.detail?.status === 'ACTIVE' && latest.copySaved) {
       setEntry({ ...opening, id: latest.detail.id })
@@ -817,7 +836,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       onRecheckSession={() => { void recheckWorkoutSession(localSession.id) }}
       recheckBeforeOpen={() => recheckWorkoutSession(localSession.id)}
       recentApi={accountReady ? api : undefined} recordsRevision={state.recordsRevision}
-      server={localSession} policy={state.data!.settings} definitions={localOnly ? [] : sessionDefinitions} manufacturers={localOnly ? [] : state.data!.manufacturers} activities={localOnly ? [] : activities} authorized={authorized} localOnly={localOnly} onExitGuard={registerExit} onReady={admitOffline} onWorkoutChange={setHomeWorkout} onOpened={onEditorOpened}
+      server={localSession} settings={state.data!.settings} definitions={localOnly ? [] : sessionDefinitions} manufacturers={localOnly ? [] : state.data!.manufacturers} activities={localOnly ? [] : activities} authorized={authorized} localOnly={localOnly} onExitGuard={registerExit} onReady={admitOffline} onWorkoutChange={setHomeWorkout} onOpened={onEditorOpened}
       sync={{ api, online: () => { const a = authentication.getSnapshot(), s = controller.getSnapshot(); return navigator.onLine && a.status === 'authenticated' && a.pending === null && a.userId === localSession.userId && s.status === 'ready' && !s.busy }, onServer: observeSyncedSession, onSaved: controller.observeWorkoutSave, onInvalid: controller.invalidateScope }} authenticated={!localOnly && auth.pending === null && state.status === 'ready' && !state.busy} />}
     <div hidden={!visible || focused || !recordFocused || summaryPending}>
       {((visible && !localOnly) || preserveDrafts) && recordId && state.scope && recordCache.key === recordKey && <ClosedWorkout key={[recordKey, recordId].join(':')} api={api} scope={state.scope} recordId={recordId} cache={recordCache.entries}

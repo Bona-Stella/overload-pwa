@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { flowWeights, flowCardio, inputDraft, isWeightDone, plannedOrdinals, weightLookup } from '../src/features/workout-local/flow-data.ts'
 import { suggestedReps } from '../src/features/workout/reps.ts'
-import { createLocalWorkout, addWeight, applyLocalChange, changeEquipment, changeWeight, editDraft, completeSet, undoSet, addCardio, timerAction } from '../src/features/workout-local/model.ts'
+import { latestRestForAudio, createLocalWorkout, addWeight, applyLocalChange, changeEquipment, changeWeight, editDraft, completeSet, undoSet, addCardio, timerAction } from '../src/features/workout-local/model.ts'
 import { summaryData, setVolume } from '../src/features/workout-online/summary-data.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
 import { workoutSaveStatus } from '../src/features/workout-local/save-status.ts'
@@ -55,16 +55,17 @@ test('applied order and stable exercise IDs survive mapping, completion and navi
   assert.equal(isWeightDone(flowWeights(state(w))[1]),false)
 })
 test('only newly started rest uses the 12-second override and the configured bands stay intact', () => {
-  const policy = {...bootstrap.settings, restLowSeconds: 180, restMediumSeconds: 120}
-  for (const [maxReps, duration, middleAt] of [[10, 180, 60], [12, 120, 20], [12, 120, 30]]) {
-    const w = createLocalWorkout(session(), policy)
+  const policy = bootstrap.settings.rest
+  for (const [maxReps, duration, middleAt] of [[5, 180, 60], [6, 150, 20], [10, 150, 30], [11, 120, 20], [12, 120, 30], [13, 90, 20]]) {
+    const w = createLocalWorkout(session())
     const plan = w.snapshot.appliedPlan.weightExercises[0]
+    plan.minReps = Math.min(plan.minReps, maxReps)
     plan.maxReps = maxReps
     plan.setCount = 4
     for (const [ordinal, testMode, seconds] of [[1, false, duration], [2, true, 12], [3, false, duration], [4, true, 0]]) {
       const now = at + 180000 * ordinal
       editDraft(w, E, ordinal, {reps: '8'})
-      completeSet(w, E, ordinal, now, undefined, { testMode, middleAt })
+      completeSet(w, E, ordinal, now, undefined, { testMode, middleAt }, policy)
       const rest = w.rests[E]
       assert.equal(rest?.seconds ?? 0, seconds)
       if (rest) {
@@ -72,10 +73,26 @@ test('only newly started rest uses the 12-second override and the configured ban
         assert.equal(rest.middleAt, testMode ? 10 : middleAt)
         assert.ok(localWorkout(structuredClone(w)))
       }
-      assert.deepEqual(w.restPolicy, policy)
+      assert.equal(w.restPolicy, undefined)
     }
     assert.ok(localWorkout(w))
   }
+})
+test('a settings update applies to the next rest and finishing a newer set retires the earlier audio anchor', () => {
+  const w = createLocalWorkout(session())
+  editDraft(w, E, 1, { reps: '8' })
+  completeSet(w, E, 1, at, undefined, { sound: true, middle: true, middleAt: 30, volume: 70 }, bootstrap.settings.rest)
+  const original = structuredClone(w.rests[E])
+  const changed = { ...bootstrap.settings.rest, reps6To10Seconds: 0 }
+  assert.deepEqual(w.rests[E], original)
+  addWeight(w, bootstrap.exercises[0].id, '다음 종목')
+  const next = w.currentExerciseId
+  editDraft(w, next, 1, { reps: '8' })
+  completeSet(w, next, 1, at + 1000, undefined, { sound: false, volume: 100 }, changed)
+  assert.equal(w.rests[next], undefined)
+  assert.deepEqual(w.rests[E], original)
+  assert.equal(latestRestForAudio(w), undefined)
+  assert.ok(localWorkout(structuredClone(w)))
 })
 test('recent performance stays bound to equipment and preserves explicitly empty or pending input',()=>{
   const w=local(), previous=suggestion(w,E,[{ordinal:1,reps:9}])

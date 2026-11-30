@@ -5,7 +5,6 @@ import { LocalStoreError } from '../../../src/features/workout-online/storage.ts
 import type { ProgressAssessment, Session, SnapshotRequest } from '../../../src/features/workout-online/types.ts'
 import { newId } from '../../../src/id.ts'
 import { reviewSample } from './routine-samples.ts'
-import { reviewRest } from './workout-model.ts'
 import { reviewRead } from './review-read.ts'
 
 export type WorkoutExample = 'reps' | 'weight' | 'reps-range' | 'weight-range' | 'extra' | 'time' | 'time-range'
@@ -36,7 +35,7 @@ export function createWorkoutExample(example: WorkoutExample) {
         ...cardioActivities.map(item => ({ id: item.sessionActivityId, kind: 'CARDIO' as const, standardExerciseId: null }))] } },
   }
   const initial = remote
-  let local = createLocalWorkout(initial, reviewRest)
+  let local = createLocalWorkout(initial)
   const id = local.currentExerciseId
   if (example !== 'warmup') { completeWarmup(local, now - 90_000); startExercise(local, id, now - 80_000) }
   if (cardio) {

@@ -29,13 +29,13 @@ document.querySelector('#run').onclick=async()=>{
     const originalSession=session(), originalKey=keyOf(originalSession)
     await new Promise((resolve,reject)=>{const tx=old.transaction(['meta','startAttempts','sessionCopies'],'readwrite');tx.objectStore('meta').put(start.editorDeviceId,'editorDeviceId');tx.objectStore('startAttempts').put({...scope,request:start,requestJson:JSON.stringify(start)});tx.objectStore('sessionCopies').put({...scope,sessionId:originalSession.id,editorDeviceId:originalSession.editorDeviceId,writerEpoch:originalSession.writerEpoch,server:originalSession});tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error)})
     old.close();const upgraded=new WorkoutStore(indexedDB,()=>crypto.randomUUID(),upgradeName)
-    try{check(await upgraded.deviceId()!==start.editorDeviceId&&await upgraded.attempt(scope)===null&&(await upgraded.copies(scope)).length===0,'pre-release v1 reset on DB v3');await upgraded.saveSession(scope,originalSession);await upgraded.openLocal(originalSession,bootstrap.settings,()=>true);check((await upgraded.readLocal(originalKey)).localRevision==='0','v3 local store')}finally{await upgraded.close()}
+    try{check(await upgraded.deviceId()!==start.editorDeviceId&&await upgraded.attempt(scope)===null&&(await upgraded.copies(scope)).length===0,'pre-release v1 reset on DB v3');await upgraded.saveSession(scope,originalSession);await upgraded.openLocal(originalSession,()=>true);check((await upgraded.readLocal(originalKey)).localRevision==='0','v3 local store')}finally{await upgraded.close()}
     passed.push('격리 픽스처 DB v1→v3 전환: 현행 출시 전 초기화 정책과 새 로컬 저장소 확인')
     store=new WorkoutStore(indexedDB,()=>crypto.randomUUID(),database);second=new WorkoutStore(indexedDB,()=>crypto.randomUUID(),database)
     const s=session({dataGeneration:String(Date.now())}), key=keyOf(s)
     s.initialPlan.weightExercises[0].setCount=5
     s.snapshot.state.appliedPlan.weightExercises[0].setCount=5
-    await store.saveSession(s,s);let w=await store.openLocal(s,bootstrap.settings,()=>true)
+    await store.saveSession(s,s);let w=await store.openLocal(s,()=>true)
     const base=structuredClone(w), draft=change(w,x=>m.editDraft(x,E,1,{weight:'00062.500000',reps:'0008'}))
     await store.saveLocal(draft,w.editVersion,()=>true);w=draft
     check(w.localRevision==='0','draft revision');passed.push('실제 IndexedDB: 입력 원문 보존·초안 revision 미증가')
@@ -73,21 +73,21 @@ document.querySelector('#run').onclick=async()=>{
     passed.push('서버 InitialPlan 재조회가 미전송 로컬 운동을 덮어쓰지 않음')
     const handoffStart=session({...s,id:crypto.randomUUID()}), oldKey=keyOf(handoffStart)
     await store.saveSession(s,handoffStart)
-    const originalWriter=await store.openLocal(handoffStart,bootstrap.settings,()=>true)
+    const originalWriter=await store.openLocal(handoffStart,()=>true)
     const oldDraft=change(originalWriter,x=>m.editDraft(x,E,1,{weight:'60',reps:'9'}))
     await store.saveLocal(oldDraft,originalWriter.editVersion,()=>true)
     const newer=session({...handoffStart,version:'1',writerEpoch:'1',editorDeviceId:OTHER});await store.saveSession(s,newer)
     let lost=false;try{await store.saveLocal(change(oldDraft,x=>m.editDraft(x,E,1,{weight:'60',reps:'10'})),oldDraft.editVersion,()=>true)}catch(e){lost=e instanceof LocalWriteBlocked}check(lost,'known takeover blocks old writer')
     check(await store.readLocal(oldKey)===null,'old epoch discarded')
-    const bKey=keyOf(newer), bDocument=await store.openLocal(newer,bootstrap.settings,()=>true)
+    const bKey=keyOf(newer), bDocument=await store.openLocal(newer,()=>true)
     check(bDocument.snapshot.performedSets.length===newer.snapshot.state.performedSets.length,'new writer starts from the server')
     const returned=session({...handoffStart,version:'2',writerEpoch:'2'}), returnedKey=keyOf(returned)
     await store.saveSession(s,returned)
     check(await store.saveSession(s,newer)===false,'late epoch response ignored')
-    const returnedDocument=await store.openLocal(returned,bootstrap.settings,()=>true)
+    const returnedDocument=await store.openLocal(returned,()=>true)
     check(await store.readLocal(oldKey)===null&&await store.readLocal(bKey)===null&&returnedDocument.snapshot.performedSets.length===0&&Object.keys(returnedDocument.drafts).length===0,'A to B to A excludes old state')
     const otherAccount=session({...handoffStart,userId:OTHER}), otherGeneration=session({...handoffStart,dataGeneration:'18'})
-    for(const value of [otherAccount,otherGeneration]){await store.saveSession(value,value);await store.openLocal(value,bootstrap.settings,()=>true)}
+    for(const value of [otherAccount,otherGeneration]){await store.saveSession(value,value);await store.openLocal(value,()=>true)}
     const auto=session({...returned,status:'AUTO_CLOSED',closedAt:new Date(now+30000).toISOString(),version:'3'})
     await store.saveSession(s,auto)
     check(await store.readLocal(returnedKey)===null&&await store.readLocal(keyOf(otherAccount))&&await store.readLocal(keyOf(otherGeneration))&&await store.readLocal(key),'AUTO_CLOSED cleanup stays in account, generation and session')

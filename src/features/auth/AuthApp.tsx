@@ -19,9 +19,7 @@ import { HomeStartup } from '../home/HomePanel.tsx'
 import type { ExitGuardRegistration } from '../workout-local/types.ts'
 import { OfflineResume } from '../workout-local/OfflineResume.tsx'
 import { SettingsMain } from '../settings/SettingsMain.tsx'
-import { RestAlertSettings } from '../settings/RestAlertSettings.tsx'
 import type { RestExitGuard } from '../settings/RestSettings.tsx'
-import { useRestAlertPreferences } from '../workout-flow/useRestAlertPreferences.ts'
 import { AppShell } from '../../app/AppShell.tsx'
 import { useStartupReveal } from '../../app/useStartupReveal.ts'
 import type { AppTab } from '../../app/types.ts'
@@ -43,7 +41,6 @@ export function AuthApp() {
   const [localExitIssue, setLocalExitIssue] = useState(false)
   const [offlineWorkoutOpen, setOfflineWorkoutOpen] = useState(false)
   const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'alerts' } | null>('app:' + state.userId, null)
-  const [restAlerts, saveRestAlerts] = useRestAlertPreferences(state.status === 'authenticated' ? state.userId : null)
   const [navigating, setNavigating] = useState(false)
   const [reloadPending, setReloadPending] = useState(false)
   const reloading = useRef(false)
@@ -122,7 +119,7 @@ export function AuthApp() {
   useStartupReveal(state.status !== 'checking' && (!authenticated || tab !== 'home' || state.accountOpen))
   const settingsVisible = authenticated && tab === 'settings' && !state.accountOpen
   const catalogOpen = settingsVisible && selection?.settingsView === 'catalog'
-  const restAlertsOpen = settingsVisible && selection?.settingsView === 'alerts'
+  const restAlertsOpen = tab === 'settings' && !state.accountOpen && (authenticated || state.offlineNetworkFailure) && selection?.settingsView === 'alerts'
   const restOpen = tab === 'settings' && !state.accountOpen && (authenticated || state.offlineNetworkFailure) && selection?.settingsView === 'rest'
   const settingsMain = settingsVisible && !catalogOpen && !restOpen && !restAlertsOpen
   const reloadFeedback = useSuccessToast(settingsMain ? 'reload:' + state.userId : null)
@@ -175,11 +172,12 @@ export function AuthApp() {
     navigateTabRoot('app:' + state.userId, { userId: state.userId, tab: 'settings' }, {}, '/', true)
   })
   return <WorkoutWorkspace actionsRef={workspaceActions} onExitGuard={registerExitGuard} tab={tab} onNavigate={navigate}
-    catalogOpen={catalogOpen} restOpen={restOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
+    catalogOpen={catalogOpen} restOpen={restOpen} restAlertsOpen={restAlertsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
     renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock) => {
       const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
       return <AppShell authenticated={authenticated} tab={tab} onNavigate={navigateFromTabs} onRetap={() => {
         if (tab === 'settings') {
+          workspaceActions.current?.refreshTab()
           setSettingsAccountRetry(value => settingsSummary?.request === value ? value + 1 : value)
         } else workspaceActions.current?.refreshTab()
       }}
@@ -199,7 +197,6 @@ export function AuthApp() {
       onRestAlerts={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'alerts' }) }}
       onCatalog={event => { rememberSettings(event.currentTarget); prepareCatalog(() => setSelection(current => current && { ...current, settingsView: 'catalog' })) }}
       onReload={() => void reloadApp()} reloadPending={reloadPending} onLogout={() => setLogoutOpen(true)} />}
-    {restAlertsOpen && !focused && <RestAlertSettings alerts={restAlerts} onChange={saveRestAlerts} onBack={settingsBack} />}
     {workspace}
     <Toast toast={reloadFeedback.toast ?? settingsFeedback.toast} onDismiss={reloadFeedback.toast ? reloadFeedback.dismiss : settingsFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     {state.status === 'unavailable' && state.offlineNetworkFailure && !state.localWorkoutUserId && <OfflineResume onExitGuard={registerExitGuard}

@@ -65,12 +65,12 @@ async function run(){try{
     if(!proof){
       const email='snapshot-'+crypto.randomUUID()+'@example.test';await auth.requestOtp(email);const code=(await json('/__fixture/otp')).code;await auth.verifyOtp(code);check(auth.getSnapshot().status==='authenticated','test login')
       const owner=auth.getSnapshot().userId,data=await api.bootstrap(owner,signal),device=await store.deviceId(),routineId=crypto.randomUUID()
-      await api.settings(data.scope,{dataGeneration:data.scope.dataGeneration,restLowSeconds:1,restMediumSeconds:1,restHighSeconds:1},signal)
+      await api.patchWorkoutSettings(data.scope,{dataGeneration:data.scope.dataGeneration,expectedVersion:data.settings.version,rest:{reps1To5Seconds:1,reps6To10Seconds:1,reps11To12Seconds:1,reps13PlusSeconds:1}},signal)
       const r=await api.createRoutine(data.scope,{id:routineId,dataGeneration:data.scope.dataGeneration,name:'5C 실제 동기화',weightPlacements:[{manufacturerId:null,loadType:null,id:crypto.randomUUID(),standardExerciseId:data.exercises[0].id,setCount:3,minReps:6,maxReps:10,initialWeightKg:'60'}],cardioPlacements:[]},signal)
       const body=startBody(data.scope,r.id,device,crypto.randomUUID(),new Date(),Intl.DateTimeFormat().resolvedOptions().timeZone),attempt=await store.prepareStart(data.scope,body),server=await api.start(data.scope,attempt.request,signal)
       await store.saveSession(data.scope,server,body.id)
-      proof={email,issuedAt:Date.now(),key:keyOf(server),exerciseId:server.initialPlan.weightExercises[0].sessionExerciseId,routineId:r.id,placementId:r.weightPlacements[0].id,settings:{restLowSeconds:1,restMediumSeconds:1,restHighSeconds:1},passed:[],phase:'sealed'}
-      const lease=await acquireEditor(proof.key);check(lease,'initial lock');let w=await store.openLocal(server,proof.settings,()=>lease.held())
+      proof={email,issuedAt:Date.now(),key:keyOf(server),exerciseId:server.initialPlan.weightExercises[0].sessionExerciseId,routineId:r.id,placementId:r.weightPlacements[0].id,passed:[],phase:'sealed'}
+      const lease=await acquireEditor(proof.key);check(lease,'initial lock');let w=await store.openLocal(server,()=>lease.held())
       let next=m.applyLocalChange(w,x=>record(x,1));await store.saveLocal(next,w.editVersion,()=>lease.held());w=next
       next=m.applyLocalChange(w,sealSnapshot);await store.saveSyncLocal(next,w.editVersion,()=>lease.held());proof.frozen=next.pendingSnapshot.requestJson;persist()
       check((await api.detail(proof.key,server.id,signal)).snapshot.state.performedSets.length===0,'not dispatched before sealing reload')
@@ -193,7 +193,7 @@ async function run(){try{
 async function runEdge(){let disconnect;try{
   await auth.start();await auth.requestOtp('snapshot-edge-'+crypto.randomUUID()+'@example.test');await auth.verifyOtp((await json('/__fixture/otp')).code)
   check(auth.getSnapshot().status==='authenticated','edge login')
-  const data=await api.bootstrap(auth.getSnapshot().userId,signal),device=await store.deviceId(),settings={restLowSeconds:1,restMediumSeconds:1,restHighSeconds:1}
+  const data=await api.bootstrap(auth.getSnapshot().userId,signal),device=await store.deviceId()
   const routine=await api.createRoutine(data.scope,{id:crypto.randomUUID(),dataGeneration:data.scope.dataGeneration,name:'5C 유산소 인수 경계',weightPlacements:[{manufacturerId:null,loadType:null,id:crypto.randomUUID(),standardExerciseId:data.exercises[0].id,setCount:1,minReps:6,maxReps:10,initialWeightKg:'60'}],cardioPlacements:[{id:crypto.randomUUID(),plan:{kind:'OUTDOOR',name:'야외',targetSeconds:60,targetDistanceKm:null,intensity:null,inclinePercent:null,resistance:null}}]},signal)
   const server=await api.start(data.scope,startBody(data.scope,routine.id,device,crypto.randomUUID(),new Date(),Intl.DateTimeFormat().resolvedOptions().timeZone),signal),key=keyOf(server),id=server.initialPlan.cardioActivities[0].sessionActivityId
   await store.saveSession(key,server);c=new LocalWorkoutController(store,()=>auth.getSnapshot().status==='authenticated',undefined,{api,online:()=>true});await c.open(server,settings);await settle()
@@ -220,7 +220,7 @@ async function runEdge(){let disconnect;try{
   await online.takeover();current=online.getSnapshot().detail;sent=(await json('/__fixture/summary')).takeovers.slice(offset)
   check(current.writerEpoch==='4'&&current.editorDeviceId===device&&JSON.parse(sent[3]).expectedWriterEpoch==='3','new explicit selection takes current epoch')
   check(current.lastWorkoutSyncedAt===syncedAt,'takeover never extends workout sync clock')
-  const newLocal=await store.openLocal(current,settings,()=>true);check(newLocal.writerEpoch==='4'&&newLocal.localRevision==='0','new epoch separate local document')
+  const newLocal=await store.openLocal(current,()=>true);check(newLocal.writerEpoch==='4'&&newLocal.localRevision==='0','new epoch separate local document')
   check((await store.readLocal(key)).writerEpoch==='0'&&(await store.readLocal(key)).cancelled.cardio[0].id===first.id,'old epoch preserved')
   out.textContent='PASS 2\n실제 V13 유산소 완료·서버 확인 취소·새 UUID 재완료·decimal 원문 보존\n인수 응답 유실 후 제3기기 재인수: 고정 요청 재확인·명시 재선택·구 epoch 보존·동기화 시각 불변\nSYNC_BROWSER_SUITE_PASS'
 }catch(error){out.textContent='FAIL '+error.stack}finally{c?.stop();disconnect?.();await store.close()}}

@@ -93,7 +93,7 @@ try{
   await input('input[autocomplete="one-time-code"]',otp);await click('인증하기')
   await wait(async()=>(await text()).includes('로그인되었습니다.'),'real login')
   const routines=await api('/api/v1/routines'),exercises=await api('/api/v1/standard-exercises/search-data'),generation=routines.dataGeneration
-  await api('/api/v1/workout-settings','PATCH',{dataGeneration:generation,restLowSeconds:10,restMediumSeconds:10,restHighSeconds:10})
+  await api('/api/v1/workout-settings','PATCH',{dataGeneration:generation,expectedVersion:(await api('/api/v1/workout-settings')).version,rest:{reps1To5Seconds:10,reps6To10Seconds:10,reps11To12Seconds:10,reps13PlusSeconds:10}})
   const routine=await api('/api/v1/routines','POST',{id:crypto.randomUUID(),dataGeneration:generation,name:'5E 오프라인 운동',weightPlacements:[{manufacturerId:null,loadType:null,id:crypto.randomUUID(),standardExerciseId:exercises.exercises[0].id,setCount:3,minReps:6,maxReps:10,initialWeightKg:'60'}],cardioPlacements:[{id:crypto.randomUUID(),plan:{kind:'OUTDOOR',name:'야외 걷기',targetSeconds:60,targetDistanceKm:null,intensity:null,inclinePercent:null,resistance:null}}]})
   await click('다시 조회');await click(routine.name);await click('온라인으로 운동 시작')
   const permissionReady=async()=>{const v=await saved();assert.equal(v.version,3);const f=JSON.parse(await cdp.eval("localStorage.getItem('overload.offline.access.v1')")??'null');return v.permit&&f?.allowed&&v.permit.nonce===f.nonce&&v.workouts.length===1}

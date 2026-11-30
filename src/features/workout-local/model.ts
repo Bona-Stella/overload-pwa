@@ -1,7 +1,9 @@
+import { defaultRestPolicy } from '../workout-online/workout-settings.ts'
+import type { RestPolicy } from '../workout-online/types.ts'
 import type { ActiveWeightContext, CardioPlan, Equipment, Session } from '../workout-online/types.ts'
 import { newId } from '../../id.ts'
 import { count, counter, MAX_SETS, weightDraft, snapshot, targets, cardioPlan, uuid, equipment } from '../workout-online/validation.ts'
-import type { CardioTimer, LocalWorkout, RestPolicy, SetDraft } from './types.ts'
+import type { CardioTimer, LocalWorkout, SetDraft } from './types.ts'
 import { slotKey } from './types.ts'
 import { estimatedCardioDistance } from '../workout-online/cardio-measurement.ts'
 import { supportsCardioMotion } from '../workout-online/cardio-draft.ts'
@@ -18,7 +20,7 @@ export function increment(value: string) {
   if (!counter(next)) throw new Error('로컬 순번 한도에 도달해 편집을 중단했습니다.')
   return next
 }
-export function createLocalWorkout(server: Session, restPolicy: RestPolicy): LocalWorkout {
+export function createLocalWorkout(server: Session): LocalWorkout {
   const state = structuredClone(server.snapshot.state)
   const weights: LocalWorkout['weights'] = {}
   for (const e of state.appliedPlan.weightExercises) {
@@ -44,7 +46,7 @@ export function createLocalWorkout(server: Session, restPolicy: RestPolicy): Loc
       ?? state.appliedPlan.cardioActivities.at(-1)?.sessionActivityId ?? state.appliedPlan.weightExercises.at(-1)?.sessionExerciseId ?? '',
     startedWeights: {}, preparationFrom: {},
     warmupCompleted: server.localRevision !== '0' || state.performedSets.length > 0 || state.cardioResults.length > 0 || !state.appliedPlan.weightExercises.length,
-    restPolicy: { ...restPolicy }, rests: {} }
+    rests: {} }
   initializeSessionClock(workout, server, Date.now())
   return workout
 }
@@ -59,10 +61,27 @@ function freshId(workout: LocalWorkout, randomId: () => string) {
     || state.deletedPerformedSetIds.includes(id) || state.deletedCardioResultIds.includes(id)) throw new Error('수행 UUID가 중복되어 저장하지 않았습니다. 다시 시도해 주세요.')
   return id
 }
-export function restSeconds(policy: RestPolicy, maxReps: number) { return maxReps <= 10 ? policy.restLowSeconds : maxReps <= 12 ? policy.restMediumSeconds : policy.restHighSeconds }
+export function restSeconds(policy: RestPolicy, maxReps: number) {
+  if (maxReps <= 5) return policy.reps1To5Seconds
+  if (maxReps <= 10) return policy.reps6To10Seconds
+  if (maxReps <= 12) return policy.reps11To12Seconds
+  return policy.reps13PlusSeconds
+}
 export function exerciseRest(workout: LocalWorkout, id = workout.currentExerciseId) {
   return workout.rests?.[id] ?? (workout.rest?.sessionExerciseId === id ? workout.rest : undefined)
 }
+export function latestRestForAudio(workout: LocalWorkout) {
+  // Other exercises can retain their own rest display after the latest set was completed.
+  const sets = workout.snapshot.performedSets
+  const latest = workout.restAudioSetId
+    ? sets.find(set => set.id === workout.restAudioSetId)
+    : sets.reduce<typeof sets[number] | undefined>(
+      (a, b) => !a || Date.parse(b.completedAt) >= Date.parse(a.completedAt) ? b : a, undefined)
+  if (!latest) return undefined
+  const rest = exerciseRest(workout, latest.sessionExerciseId)
+  return rest?.ordinal === latest.ordinal && Date.parse(rest.startedAt) === Date.parse(latest.completedAt) ? rest : undefined
+}
+
 export function migrateRest(workout: LocalWorkout) {
   workout.rests ??= workout.rest ? { [workout.rest.sessionExerciseId]: workout.rest } : {}
   delete workout.rest
@@ -159,7 +178,7 @@ function requireWeight(workout: LocalWorkout, id: string) {
   return e
 }
 export function completeSet(workout: LocalWorkout, id: string, ordinal: number, now: number, randomId = newId,
-  alerts: Pick<RestAlerts, 'testMode' | 'middleAt'> = defaultRestAlerts) {
+  alerts: Partial<RestAlerts> = defaultRestAlerts, policy: RestPolicy = defaultRestPolicy) {
   const plan = requireWeight(workout, id)
   if (!count(ordinal) || workout.snapshot.performedSets.some(x => x.sessionExerciseId === id && x.ordinal === ordinal)) throw new WorkoutActionError('이미 완료한 세트입니다.')
   if (workout.snapshot.performedSets.filter(set => set.sessionExerciseId === id).length >= MAX_SETS)
@@ -178,14 +197,17 @@ export function completeSet(workout: LocalWorkout, id: string, ordinal: number, 
     ...(bodyweightLoad ? { bodyweightLoad } : {}) }
   if (selected?.initial) workout.weights[id] = { value: weightKg, context }
   workout.snapshot.performedSets.push(performed); workout.presence[performed.id] = 'LOCAL_ONLY'
+  workout.restAudioSetId = performed.id
   // Preserve the original input text, including trailing decimal zeros.
   workout.drafts[slotKey(id, ordinal)] = draft
   const rests = migrateRest(workout)
-  if (weightDone(workout.snapshot, id)) delete rests[id]
+  const seconds = alerts.testMode ? REST_TEST_SECONDS : restSeconds(policy, plan.maxReps)
+  if (!seconds || weightDone(workout.snapshot, id)) delete rests[id]
   else {
-    const seconds = alerts.testMode ? REST_TEST_SECONDS : restSeconds(workout.restPolicy, plan.maxReps)
-    const middleAt = alerts.testMode ? REST_TEST_MIDDLE_SECONDS : alerts.middleAt
-    rests[id] = { startedAt: completedAt, endsAt: new Date(now + seconds * 1000).toISOString(), seconds, sessionExerciseId: id, ordinal, middleAt }
+    const middleAt = alerts.testMode ? REST_TEST_MIDDLE_SECONDS : alerts.middleAt ?? defaultRestAlerts.middleAt
+    const audio = { sound: alerts.sound ?? defaultRestAlerts.sound, middle: alerts.middle ?? defaultRestAlerts.middle,
+      volume: alerts.volume ?? defaultRestAlerts.volume }
+    rests[id] = { startedAt: completedAt, endsAt: new Date(now + seconds * 1000).toISOString(), seconds, sessionExerciseId: id, ordinal, middleAt, audio }
   }
 }
 export function undoSet(workout: LocalWorkout, recordId: string) {

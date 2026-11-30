@@ -65,7 +65,7 @@ window.t01 = {
     active = session({ editorDeviceId: deviceId, startedAt, workoutDate: startedAt.slice(0, 10), lastWorkoutSyncedAt: startedAt })
     workoutKey = { ...scope, sessionId: active.id, editorDeviceId: active.editorDeviceId, writerEpoch: active.writerEpoch }
     await store.saveSession(scope, active)
-    const initial = await store.openLocal(active, bootstrap.settings, () => true)
+    const initial = await store.openLocal(active, () => true)
     const next = applyLocalChange(initial, value => { editDraft(value, SESSION_EXERCISE, 1, { weight: '60.000000', reps: '8' }); completeSet(value, SESSION_EXERCISE, 1, Date.now()); editDraft(value, SESSION_EXERCISE, 2, { weight: '60.000000', reps: '9' }) })
     sealSnapshot(next); await store.saveSyncLocal(next, initial.editVersion, () => true)
   },

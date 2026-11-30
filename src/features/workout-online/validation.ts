@@ -14,7 +14,7 @@ export const MAX_REST_SECONDS = 3600
 export const weightKg = (v: unknown): v is string => decimal(v) && Number(v) <= MAX_WEIGHT_KG
 const repetitions = (v: unknown): v is number => count(v) && v <= MAX_REPS
 const setCount = (v: unknown): v is number => count(v) && v <= MAX_SETS
-export const restDuration = (v: unknown): v is number => count(v) && v <= MAX_REST_SECONDS
+export const restDuration = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= MAX_REST_SECONDS
 export const instant = (v: unknown): v is string => typeof v === 'string' && /^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z$/.test(v) && Number.isFinite(Date.parse(v))
 export const nullable = (v: unknown, guard: (v: unknown) => boolean) => v === null || guard(v)
 export const array = (v: unknown, guard: (v: unknown) => boolean): v is unknown[] => Array.isArray(v) && v.every(guard)

@@ -1,3 +1,4 @@
+import { reviewSettings } from './workout-model.ts'
 import { useState } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import { Button, Card, Field } from '../../../src/components/ui.tsx'
@@ -68,7 +69,7 @@ export default function ControlFoundationPreview() {
   const [plate, setPlate] = useState('52.3')
   const [dumbbell, setDumbbell] = useState('12.3')
   const [distance, setDistance] = useState('5.123')
-  const [rest, setRest] = useState({ restLowSeconds: 180, restMediumSeconds: 120, restHighSeconds: 90 })
+  const [rest, setRest] = useState(reviewSettings)
   const [plan, setPlan] = useState({ ...emptyCardio(), kind: 'TREADMILL' as const, name: '러닝머신', seconds: '150', distance: '5.123', intensity: '8.125' })
   const [bpm, setBpm] = useState('130')
   const [future, setFuture] = useState(false)
@@ -117,7 +118,7 @@ export default function ControlFoundationPreview() {
           {future && <GoalRangesPreview />}
         </details>
       </Card>
-      <RestSettings settings={rest} review onBack={back} onRequest={async next => { if (next) setRest(next); return null }} />
+      <RestSettings settings={rest} review onBack={back} onRequest={async next => { if (next?.rest) setRest(current => ({ ...current, rest: { ...current.rest, ...next.rest } })); return null }} />
       <Card data-control-example="rest-four">
         <h2>휴식 설정 · 4열 표시 예시</h2>
         <RestTimeColumns entries={fourRestBands} />

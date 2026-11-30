@@ -90,7 +90,7 @@ const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{p
 function permission(){
   let value=null,permit=null,blocked=false
   const storage={getItem:()=>value,setItem:(_key,next)=>{if(blocked)throw Error('storage blocked');value=next}}
-  const port={clearOfflinePermit:async()=>{permit=null},saveOfflinePermit:async(next,allowed)=>{assert.ok(allowed());permit=structuredClone(next)},offlineSource:async()=>permit?{permit,workout:createLocalWorkout(session(),{restLowSeconds:180,restMediumSeconds:120,restHighSeconds:90}),server:session()}:null}
+  const port={clearOfflinePermit:async()=>{permit=null},saveOfflinePermit:async(next,allowed)=>{assert.ok(allowed());permit=structuredClone(next)},offlineSource:async()=>permit?{permit,workout:createLocalWorkout(session()),server:session()}:null}
   const access=new OfflineAccess(port,storage)
   return{access,storage,port,block:()=>{blocked=true}}
 }
@@ -131,7 +131,7 @@ test('concurrent permit commits cannot leave the IDB pointer paired with a diffe
     // Model IDB's last guard passing before its asynchronous commit notification.
     const commit=deferred();commits.push(commit);await commit.promise;persisted=structuredClone(next)
   }
-  f.port.offlineSource=async()=>persisted?{permit:persisted,server:session(),workout:createLocalWorkout(session(),{restLowSeconds:180,restMediumSeconds:120,restHighSeconds:90})}:null
+  f.port.offlineSource=async()=>persisted?{permit:persisted,server:session(),workout:createLocalWorkout(session())}:null
   const first=f.access.grant(key,()=>true),second=f.access.grant(key,()=>true)
   for(let i=0;i<4;i++)await Promise.resolve()
   commits[0].resolve();await first

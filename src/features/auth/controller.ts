@@ -302,7 +302,8 @@ export class AuthController {
         const recoverableWorkoutWrite = method === 'POST' && /^\/api\/v1\/workout-sessions(?:\/[0-9a-f-]+\/(?:finish|takeover))?$/.test(path)
           || method === 'PUT' && (/^\/api\/v1\/workout-sessions\/[0-9a-f-]+\/snapshot$/.test(path)
             || path.startsWith(combinationMemoRoot))
-        // The frozen workout writes can reconcile a lost response while the account is still reachable.
+          || method === 'PATCH' && path === '/api/v1/workout-settings'
+        // These writes can reconcile a lost response while the account is still reachable.
         if (globalThis.navigator?.onLine === false || !readOnly && !recoverableWorkoutWrite) this.networkUnavailable()
         else {
           try { await this.checkSessionAfterReadFailure(generation, expected) }
