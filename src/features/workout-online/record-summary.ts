@@ -1,6 +1,5 @@
 import type {PerformedSet, Session} from './types.ts'
-import {sessionAchievement} from '../home/achievement.ts'
-import {sessionDisplayStatus} from '../statistics/display-achievement.ts'
+import {achievementDisplay} from '../statistics/display-achievement.ts'
 import {actualSetWeight} from './bodyweight-load.ts'
 
 const scaled = (value:string) => {const [a,b='']=value.split('.');return BigInt(a)*1000000n+BigInt(b.padEnd(6,'0'))}
@@ -9,7 +8,7 @@ export function setVolume(set:PerformedSet):string {
  return decimal(scaled(actualSetWeight(set))*BigInt(set.reps))
 }
 export function recordSummary(session:Session) {
- const facts=session.snapshot.state, plan=session.initialPlan, achievement=sessionAchievement(session)
+ const facts=session.snapshot.state, plan=session.initialPlan, achievement=session.achievement
  const volumes=facts.performedSets.map(setVolume)
  const cardio=facts.cardioResults.filter(c=>c.status==='COMPLETED')
  const distances=cardio.flatMap(c=>c.result.distanceKm===null?[]:[c.result.distanceKm])
@@ -20,7 +19,7 @@ export function recordSummary(session:Session) {
  const hasWeight=plan.weightExercises.length>0,hasCardio=plan.cardioActivities.length>0
  const inactiveMs = nonPerformingMs == null ? null : Number(nonPerformingMs)
  return {sessionId:session.id,version:session.version,routineName:plan.routineName,startedAt:session.startedAt,endedAt:session.endedAt,
-  hasWeight,hasCardio,achievement,status:sessionDisplayStatus(session),totalMs,weightMs,cardioMs,inactiveMs,
+  hasWeight,hasCardio,achievement,status:achievementDisplay(achievement?.displayStatus),totalMs,weightMs,cardioMs,inactiveMs,
   recordCorrected: session.recordCorrected,
   completedSets:facts.performedSets.length,plannedSets:plan.weightExercises.reduce((n,p)=>n+p.setCount,0),
   volumeKg:decimal(volumes.reduce((n,v)=>n+scaled(v),0n)),

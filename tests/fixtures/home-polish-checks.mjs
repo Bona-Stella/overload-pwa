@@ -1,9 +1,9 @@
+import { achievementDisplay } from '../../src/features/statistics/display-achievement.ts'
 // Read-only workout verification: actual API records, no START/FINISH/correction/cleanup writes.
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
-import { sessionAchievement } from '../../src/features/home/achievement.ts'
 import { chooserRows, chooserTrigger, openHomeChooser } from './home-chooser.mjs'
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -41,7 +41,7 @@ export async function runHomePolish(d){
   const officialShapes=await evaluate(`(async()=>{const img=document.querySelector('[data-session-id] img'),parse=s=>{const doc=new DOMParser().parseFromString(s,'image/svg+xml');return [...doc.querySelectorAll('radialGradient,stop,circle,g,rect')].map(e=>({tag:e.localName,attributes:[...e.attributes].map(a=>[a.name,a.value]).sort((a,b)=>a[0].localeCompare(b[0]))}))};return JSON.stringify(parse(await(await fetch(img.src)).text()))===JSON.stringify(parse(${JSON.stringify(source)}))})()`)
   assert.equal(officialShapes,true,'Rendered SVG preserves the original gradient, circle and dumbbell geometry')
   const rows=await evaluate(`[...document.querySelectorAll('[data-session-id]')].map(e=>({id:e.dataset.sessionId,state:e.querySelector('[data-state]').dataset.state,label:e.getAttribute('aria-label')}))`)
-  for(const row of rows){const detail=await get('/api/v1/workout-sessions/'+row.id);assert.equal(row.state,sessionAchievement(detail).state)}
+  for(const row of rows){const detail=await get('/api/v1/workout-sessions/'+row.id);assert.equal(row.state,achievementDisplay(detail.achievement?.displayStatus).kind)}
   assert(rows.some(r=>r.state==='complete'&&r.label.includes('웨이트 2/2')&&r.label.includes('유산소 1/1')))
   for(const width of [393,320]){
     await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:true})

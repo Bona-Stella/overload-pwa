@@ -18,16 +18,17 @@ test('actual speed uses active milliseconds and rounds exact distance to six dec
   assert.equal(calculatedDistance('1.8',1),'0.000001');assert.equal(calculatedDistance('0',1800000),'0')
   assert.equal(calculatedDistance('100',18000000),'500');assert.throws(()=>calculatedDistance('100',18000001),/500 km/)
 })
-function measuredCardio(speed, distance, activeMs, incline = '') {
-  return { activeMs, ...actualCardioMeasurement({ speed, distance, incline }, activeMs) }
+function measuredCardio(speed, distance, activeMs, incline = '', autoEstimate = true) {
+  return { activeMs, ...actualCardioMeasurement({ speed, distance, incline }, activeMs, autoEstimate) }
 }
 
 test('only explicit distance goes on the wire, including exact manual precision', () => {
   assert.equal(measuredCardio('8', '3.8', 1800000).measurement.distanceSource, 'MANUAL')
   const raw = measuredCardio('10', '', 3600000, '3.512345')
   assert.equal(raw.distanceKm, null)
-  assert.deepEqual(raw.measurement, { actualSpeedKmh: '10', distanceSource: null, actualInclinePercent: '3.512345' })
+  assert.deepEqual(raw.measurement, { actualSpeedKmh: '10', distanceSource: 'CALCULATED', actualInclinePercent: '3.512345' })
   assert.equal(projectCardioResult(raw).distanceKm, '10')
+  assert.equal(projectCardioResult(measuredCardio('10', '', 3600000, '', false)).distanceKm, null)
 })
 test('missing actual speed or valid active time never guesses a distance from targets',()=>{
   assert.equal(calculatedDistance(null,1800000),null);assert.equal(calculatedDistance('8',0),null);assert.equal(calculatedDistance('8',NaN),null)
@@ -37,7 +38,7 @@ test('missing actual speed or valid active time never guesses a distance from ta
 test('pause intervals and midnight do not become active time or change the session origin',()=>{
   let w=local(),id=w.currentExerciseId,initial=structuredClone(w.initialPlan)
   for(const [action,delta] of [['start',0],['pause',600000],['start',1800000]])w=m.applyLocalChange(w,x=>m.timerAction(x,id,action,at+delta))
-  w=m.applyLocalChange(w,x=>{x.timers[id].speed='8';m.completeCardio(x,id,at+3000000)})
+  w=m.applyLocalChange(w,x=>{x.timers[id].speed='8';m.completeCardio(x,id,at+3000000,undefined,true)})
   const r=w.snapshot.cardioResults[0];assert.equal(r.result.activeMs,1800000);assert.equal(r.result.distanceKm,null);assert.equal(projectCardioResult(r.result).distanceKm,'4');assert.equal(projectCardioResult(r.result).measurement.distanceSource,'CALCULATED')
   assert.equal(r.startedAt,new Date(at).toISOString());assert.equal(r.occurredAt,new Date(at+3000000).toISOString());assert.deepEqual(w.initialPlan,initial);assert.equal(w.startedAt,session().startedAt)
 })
@@ -108,7 +109,9 @@ test('projection preserves manual and unknown distance and recalculates only der
   const raw = { ...measuredCardio('8', '', 1800000, '3.512345'), corrected: false, timerMs: 1800000, averageBpm: 120 }
   const saved = projectCardioResult(raw)
   const time = { id: 'cardio', activeMs: 3600000, corrected: true }
-  const derived = projectCardioCorrection(saved, time)
+  assert.equal(projectCardioCorrection(saved,{id:'cardio',averageBpm:125}).distanceKm,'4')
+  assert.equal(projectCardioCorrection(saved,time).distanceKm,null)
+  const derived = projectCardioCorrection(saved, {...time,distanceKm:null,measurement:{distanceSource:'CALCULATED'}})
   assert.equal(derived.distanceKm, '8')
   assert.equal(derived.timerMs, 1800000)
   assert.equal(derived.measurement.actualInclinePercent, '3.512345')
@@ -125,8 +128,8 @@ test('estimated draft changes remain provisional and confirmed wheel inputs reta
   const estimate = { distance: '5', speed: '', distanceSource: 'estimated' }
   const speed = { ...estimate, ...editCardioSpeed(estimate, '9.5') }
   assert.equal(speed.distance, '')
-  assert.equal(actualCardioMeasurement(speed, 1800000).distanceKm, null)
-  assert.equal(projectCardioResult({ activeMs: 1800000, ...actualCardioMeasurement(speed, 1800000) }).distanceKm, '4.75')
+  assert.equal(actualCardioMeasurement(speed, 1800000, true).distanceKm, null)
+  assert.equal(projectCardioResult({ activeMs: 1800000, ...actualCardioMeasurement(speed, 1800000, true) }).distanceKm, '4.75')
   const blank = { distance: '', speed: '', distanceSource: 'manual' }
   assert.equal(editCardioSpeed(blank, '').distanceSource, 'manual')
 })

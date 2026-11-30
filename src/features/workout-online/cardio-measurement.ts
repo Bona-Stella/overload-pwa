@@ -41,18 +41,21 @@ export function cardioMeasurementDraft(result: ActualCardio): CardioMeasurementD
     incline: result.measurement?.actualInclinePercent ?? '', distanceSource: source === 'CALCULATED' ? 'derived' : source === 'MANUAL' ? 'manual' : 'stored' }
 }
 
-export function actualCardioMeasurement(draft: CardioMeasurementDraft, activeMs: number) {
+export function actualCardioMeasurement(draft: CardioMeasurementDraft, activeMs: number, autoEstimate: boolean) {
   const actualSpeedKmh = cardioWheelValue(draft.speed, 'actualSpeed') || null
   const actualInclinePercent = cardioWheelValue(draft.incline ?? '', 'incline') || null
   const provisional = draft.distanceSource === 'estimated' || draft.distanceSource === 'derived'
   const distanceKm = provisional ? null : cardioWheelValue(draft.distance, 'distance') || null
-  if (distanceKm === null) calculatedDistance(actualSpeedKmh, activeMs)
-  const measurement: CardioMeasurement = { actualSpeedKmh, actualInclinePercent, distanceSource: distanceKm === null ? null : 'MANUAL' }
+  const calculate = autoEstimate && actualSpeedKmh !== null && distanceKm === null && draft.distanceSource !== 'manual'
+  if (calculate) calculatedDistance(actualSpeedKmh, activeMs)
+  const measurement: CardioMeasurement = { actualSpeedKmh, actualInclinePercent,
+    distanceSource: distanceKm !== null ? 'MANUAL' : calculate ? 'CALCULATED' : null }
   return { distanceKm, measurement }
 }
 
-export function displayedCardioDistance(draft: CardioMeasurementDraft, activeMs: number) {
+export function displayedCardioDistance(draft: CardioMeasurementDraft, activeMs: number, autoEstimate: boolean) {
   if (draft.distanceSource !== 'estimated' && draft.distanceSource !== 'derived' && draft.distance) return draft.distance
+  if (!autoEstimate || draft.distanceSource === 'manual') return ''
   try { return calculatedDistance(draft.speed || null, activeMs) ?? '' }
   catch { return '' }
 }
@@ -66,7 +69,7 @@ export function calculatedDistance(speed: string | null, activeMs: number): stri
 // This projection serves local display and ACK verification. Requests carry measured inputs.
 export function projectCardioResult(result: ActualCardio): ActualCardio {
   const measurement = result.measurement
-  if (result.distanceKm !== null || !measurement) return result
+  if (result.distanceKm !== null || measurement?.distanceSource !== 'CALCULATED') return result
   const distanceKm = calculatedDistance(measurement.actualSpeedKmh, result.activeMs)
   return distanceKm === null ? result : { ...result, distanceKm, measurement: { ...measurement, distanceSource: 'CALCULATED' } }
 }
@@ -83,7 +86,8 @@ export function projectCardioCorrection(before: ActualCardio, patch: CardioCorre
   if (patch.distanceKm !== undefined) {
     distanceKm = patch.distanceKm
     distanceSource = changes?.distanceSource ?? (distanceKm === null ? null : 'MANUAL')
-  } else if (distanceSource === 'CALCULATED') {
+  } else if (distanceSource === 'CALCULATED' && ((patch.activeMs ?? before.activeMs) !== before.activeMs
+    || actualSpeedKmh !== previous?.actualSpeedKmh)) {
     distanceKm = null
     distanceSource = null
   }

@@ -127,7 +127,7 @@ export function workoutTiming(value: unknown, closed = true) {
     || value.timingStatus === 'UNAVAILABLE' && value.knownWorkoutMs === null)
 }
 export function snapshot(v: unknown): v is Snapshot {
-  return object(v) && (v.originalCombinationChanged === undefined || v.originalCombinationChanged === true) && (v.weightTiming === undefined || weightTiming(v.weightTiming)) && (v.timeline === undefined || timeline(v.timeline)) && array(v.sessionExercises, x => object(x) && uuid(x.id) && (x.kind === 'WEIGHT' ? uuid(x.standardExerciseId) : x.kind === 'CARDIO' && nullable(x.standardExerciseId, uuid)))
+  return object(v) && (v.originalCombinationChanged === undefined || v.originalCombinationChanged === true) && (v.weightTiming === undefined || weightTiming(v.weightTiming)) && (v.timeline === undefined || timeline(v.timeline)) && array(v.sessionExercises, x => object(x) && uuid(x.id) && (x.kind === 'WEIGHT' ? uuid(x.standardExerciseId) && (x.replacesInitialExerciseId === undefined || uuid(x.replacesInitialExerciseId) && x.replacesInitialExerciseId !== x.id) : x.kind === 'CARDIO' && nullable(x.standardExerciseId, uuid) && x.replacesInitialExerciseId === undefined))
     && object(v.appliedPlan) && v.appliedPlan.schemaVersion === 2
     && array(v.appliedPlan.weightExercises, x => object(x) && uuid(x.sessionExerciseId) && targets(x) && equipment(x))
     && array(v.appliedPlan.cardioActivities, x => object(x) && uuid(x.sessionActivityId) && cardioPlan(x.plan))
@@ -175,6 +175,12 @@ export function assessment(v: unknown): v is CompletionAssessment {
       && ['INCREASE', 'DECREASE', 'MAINTAIN', 'UNAVAILABLE'].includes(String(x.advice)) && text(x.adviceReason)
       && nullable(x.benchmarkEvidence, benchmarkEvidence))
 }
+export const achievementStatus = (v: unknown) => typeof v === 'string' && ['FULL', 'PARTIAL', 'BELOW', 'UNVERIFIABLE'].includes(v)
+const counts = (v: unknown) => object(v) && [v.planned, v.completed, v.unknown].every(n => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0)
+export const achievement = (v: unknown) => object(v) && counter(v.plannedExercises) && counter(v.completedExercises)
+  && counter(v.unverifiableExercises) && counter(v.performedExercises) && achievementStatus(v.displayStatus) && counts(v.weight) && counts(v.cardio)
+const achievementDetail = (v: unknown) => object(v) && uuid(v.sessionExerciseId) && uuid(v.initialSlotId)
+  && (v.kind === 'WEIGHT' || v.kind === 'CARDIO') && achievementStatus(v.status) && array(v.reasonCodes, text)
 export function session(v: unknown): v is Session {
   return object(v) && uuid(v.userId) && counter(v.dataGeneration) && uuid(v.id) && status(v.status) && counter(v.version)
     && instant(v.startedAt) && nullable(v.timingEditorStartedAt, instant) && workoutTiming(v.timing, v.status !== 'ACTIVE')
@@ -182,7 +188,7 @@ export function session(v: unknown): v is Session {
     && uuid(v.editorDeviceId) && counter(v.writerEpoch) && counter(v.localRevision) && instant(v.lastWorkoutSyncedAt)
     && initialPlan(v.initialPlan) && nullable(v.lastSnapshotSavedAt, instant) && object(v.snapshot) && snapshot(v.snapshot.state)
     && approvalResults(v.snapshot.approvalResults) && array(v.snapshot.recordedContexts, x => object(x) && uuid(x.setId) && text(x.approvalStateAtRecording) && nullable(x.approvedWeightKgAtRecording, weightKg))
-    && nullable(v.endedAt, instant) && nullable(v.closedAt, instant) && nullable(v.deletedAt, instant) && nullable(v.completionAssessment, assessment)
+    && nullable(v.endedAt, instant) && nullable(v.closedAt, instant) && nullable(v.deletedAt, instant) && nullable(v.completionAssessment, assessment) && nullable(v.achievement, achievement) && array(v.achievementDetails, achievementDetail)
 }
 /** Normalize user drafts without rounding or binary floating-point conversion. */
 export function decimalDraft(value: string): string {

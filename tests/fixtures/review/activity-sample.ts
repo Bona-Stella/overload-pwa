@@ -37,9 +37,11 @@ export function activitySample(fixture: RecordPreviewData, routines: Routine[]):
   const planned = (index: number, completed: number, reviewStatus: string, selectedSessionId: string | null): PlannedDay => ({
     date: dates[index], status: 'PLANNED', scheduleVersion: '1', plan, plannedExercises: weightExercises.length,
     completedExercises: completed, effectiveDay: String(completed / weightExercises.length), selectedSessionId, reviewStatus, reviewRevision: '1',
+    displayStatus: (['FULL', 'PARTIAL', 'MISSED', 'REST', 'PENDING', 'UNVERIFIABLE'] as const)[index],
+    officialFraction: selectedSessionId ? { numerator: String(completed), denominator: String(weightExercises.length) } : null,
   })
   const rest = (date: string): PlannedDay => ({ date, status: 'REST', scheduleVersion: '1', plan: null, plannedExercises: 0,
-    completedExercises: 0, effectiveDay: '0', selectedSessionId: null, reviewStatus: null, reviewRevision: null })
+    completedExercises: 0, effectiveDay: '0', selectedSessionId: null, reviewStatus: null, reviewRevision: null, displayStatus: 'REST', officialFraction: null })
   const plannedDays = [
     planned(0, 2, 'PERFORMED', evidence[0].id), planned(1, 1, 'PERFORMED', evidence[1].id), planned(2, 0, 'MISSED', null), rest(dates[3]),
     planned(4, 0, 'PENDING', null), planned(5, 1, 'PERFORMED', '20000000-0000-4000-8000-000000008002'), rest(dates[6]),

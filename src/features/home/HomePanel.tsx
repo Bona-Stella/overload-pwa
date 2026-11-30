@@ -1,7 +1,6 @@
 import { cardioRecordedValue } from '../workout-online/cardio-measurement.ts'
 import { compactDuration } from '../../components/duration.ts'
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
-import { partialAchievement } from '../statistics/display-achievement.ts'
 import type { ReactNode } from 'react'
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, Card, Metadata } from '../../components/ui.tsx'
@@ -316,7 +315,6 @@ export function HomeView(props: HomeViewProps) {
     document.addEventListener('pointerdown', dismiss, true)
     return () => document.removeEventListener('pointerdown', dismiss, true)
   }, [pointerDateSelected])
-  const evidence = props.week?.evidence ?? data?.recent
   const day = overview?.plannedDays.find(d => d.date === selected)
   const unconfirmed = !!props.issue && (props.startUnconfirmed ?? props.attempt)
   const feedback = useReadErrorToast(props.feedbackVisible !== false
@@ -383,8 +381,7 @@ export function HomeView(props: HomeViewProps) {
           if (event.target.matches(':focus-visible')) setDatePointer(null)
         }} onKeyDown={() => setDatePointer(null)}>{dates.map((date, index) => {
           const planned = overview.plannedDays.find(d => d.date === date)
-          const session = planned?.selectedSessionId ? evidence?.get(planned.selectedSessionId) : undefined
-          const state = dayStatus(planned, date, today, session ? partialAchievement(session) : 'unknown')
+          const state = dayStatus(planned, date, today)
           return <button type="button" key={date} aria-pressed={selected === date} aria-label={`${date} ${weekdays[index]} ${planned?.plan?.name ?? ''} ${state.label}`} aria-current={date === today ? 'date' : undefined}
             data-pointer-highlight={pointerDateSelected && selected === date && date !== today ? true : undefined} onClick={event => {
               setSelectedDay(date)

@@ -251,7 +251,7 @@ test('newer approval and account or generation changes discard late list results
 test('public and selectable catalogs are separate and normalized aliases keep independent IDs', async () => {
   const treadmill = { id: OTHER, activityId: DEVICE, category: 'RUNNING', name: '트레드밀 러닝', kind: 'TREADMILL', aliases: ['treadmill run'] }
   const stretch = { id: ROUTINE, name: '스트레칭', aliases: ['stretch'], muscles: [], exerciseType: 'STRETCH',
-    recordMethod: 'UNSPECIFIED', instructionsKo: null, equipmentDescription: null }
+    recordMethod: 'UNSPECIFIED', instructionsKo: null, equipmentDescription: null, frontBackSplit: null, pplSplit: null, reviewedRegionCode: null, firstPrimaryMuscleId: null }
   const requests = []
   const api = new WorkoutApi({ workoutRequest: async (_user, path) => {
     requests.push(path)

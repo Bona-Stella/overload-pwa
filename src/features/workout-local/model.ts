@@ -254,10 +254,13 @@ export function replaceWeight(workout: LocalWorkout, id: string, standardExercis
   const target = requireWeight(workout, id)
   if (workout.snapshot.performedSets.some(s => s.sessionExerciseId === id)) throw new WorkoutActionError('완료 기록을 먼저 취소해 주세요.')
   const index = workout.snapshot.appliedPlan.weightExercises.findIndex(e => e.sessionExerciseId === id)
-  const source = workout.replacementSlots?.[id] ?? workout.initialPlan.weightExercises.find(p => p.sessionExerciseId === id)?.sessionExerciseId
+  const source = workout.snapshot.sessionExercises.find(e => e.id === id)?.replacesInitialExerciseId ?? workout.initialPlan.weightExercises.find(p => p.sessionExerciseId === id)?.sessionExerciseId
   addWeight(workout, standardExerciseId, name, randomId)
   const added = workout.currentExerciseId
-  if (source) { workout.replacementSlots = { ...workout.replacementSlots, [added]:source }; workout.snapshot.originalCombinationChanged = true }
+  if (source) {
+    workout.snapshot.sessionExercises.find(e => e.id === added)!.replacesInitialExerciseId = source
+    workout.snapshot.originalCombinationChanged = true
+  }
   updateTargets(workout, added, target.setCount, target.minReps, target.maxReps)
   removeExercise(workout, id)
   const plan = workout.snapshot.appliedPlan.weightExercises
@@ -333,13 +336,13 @@ export function reviewCardio(workout: LocalWorkout, id: string, now: number, est
   applyCardioEstimate(timer, plan, estimate)
   timer.reviewing = true
 }
-export function completeCardio(workout: LocalWorkout, id: string, now: number, randomId = newId) {
+export function completeCardio(workout: LocalWorkout, id: string, now: number, randomId = newId, autoEstimate = false) {
   timerAction(workout, id, 'pause', now)
   const timer = workout.timers[id], activity = workout.snapshot.appliedPlan.cardioActivities.find(x => x.sessionActivityId === id)
   if (!timer?.startedAt || !activity) throw new WorkoutActionError('유산소를 먼저 시작해 주세요.')
   const timerMs = timer.accumulatedMs
   if (timerMs > now - Date.parse(timer.startedAt)) throw new WorkoutActionError('운동 시간이 맞지 않습니다. 기기 시각과 타이머를 확인해 주세요.')
-  const { activeMs, corrected, distanceKm, measurement, averageBpm } = cardioCompletionInput({ ...timer, speed: timer.speed ?? '' }, activity.plan.kind, timerMs)
+  const { activeMs, corrected, distanceKm, measurement, averageBpm } = cardioCompletionInput({ ...timer, speed: timer.speed ?? '' }, activity.plan.kind, timerMs, autoEstimate)
   const result = { id: freshId(workout, randomId), sessionActivityId: id, status: 'COMPLETED' as const, startedAt: timer.startedAt, occurredAt: eventTime(workout, now),
     result: { timerMs, activeMs, corrected, distanceKm, averageBpm, ...(distanceKm !== null || measurement.actualSpeedKmh !== null || measurement.actualInclinePercent !== null ? { measurement } : {}) } }
   workout.snapshot.cardioResults.push(result); workout.presence[result.id] = 'LOCAL_ONLY'

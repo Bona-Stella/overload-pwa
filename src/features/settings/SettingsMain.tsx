@@ -62,7 +62,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, acc
           else if (saveEstimate(!estimate)) feedback.clear()
           else feedback.show('자동 추정 설정을 저장하지 못했어요.', 'error')
         }}>
-        <RowContent icon="sliders" title="유산소 거리 자동 추정" description="완료 확인에 목표 거리 표시 · 이 기기" />
+        <RowContent icon="sliders" title="유산소 거리 자동 추정" description="실제 평균 속도와 활동 시간으로 계산 · 이 기기" />
         <span className={styles.estimateStatus} aria-hidden="true">{estimate ? '켜짐' : '꺼짐'}</span>
       </button>}
       <SettingsRow icon="weight" title="운동 종목 보기" description="운동 이름과 별칭으로 검색" onClick={onCatalog} busy={busy} />

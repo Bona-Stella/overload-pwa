@@ -6,7 +6,7 @@ import { localWorkout } from '../src/features/workout-local/validation.ts'
 import { LocalWorkoutController } from '../src/features/workout-local/controller.ts'
 import { activeWorkoutProgress } from '../src/features/home/active-workout.ts'
 import { allExercisesResolved, sessionTimers, checkpointSessionClock, transitionSessionClock } from '../src/features/workout-local/session-clock.ts'
-import { intendFinish, sealFinish } from '../src/features/workout-local/sync-state.ts'
+import { intendFinish, sealFinish, sealSnapshot } from '../src/features/workout-local/sync-state.ts'
 import { acquireEditor, editorLockName } from '../src/features/workout-local/lock.ts'
 import { LocalStoreError, LocalWriteBlocked } from '../src/features/workout-online/storage.ts'
 import { AuthController } from '../src/features/auth/controller.ts'
@@ -15,25 +15,26 @@ import { session, bootstrap, SESSION_EXERCISE as E, EXERCISE, OTHER, USER } from
 
 const at=Date.parse('2026-10-31T12:10:00.000Z'), policy=bootstrap.settings
 const local=()=>m.createLocalWorkout(session(),policy)
+const syncRequest=w=>{const draft=structuredClone(w);sealSnapshot(draft);return JSON.stringify(draft.pendingSnapshot.request.snapshot)}
 const change=(w,fn)=>m.applyLocalChange(w,fn)
 const id=()=>crypto.randomUUID()
 const set=(w,n=1,reps='8',weight='62.500000')=>change(w,x=>{m.editDraft(x,E,n,{weight,reps});m.completeSet(x,E,n,at+n)})
 const gate=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve}}
 const settle=async()=>{for(let i=0;i<10;i++)await new Promise(r=>setImmediate(r))}
 
-test('replacements retain only real initial-slot links, preserve target count and never transmit local linkage',()=>{
+test('replacements retain only real initial-slot links, preserve target count and send the immutable root in the snapshot',()=>{
   const original=local(), before=structuredClone(original.initialPlan)
   const replaced=change(original,w=>m.replaceWeight(w,E,EXERCISE,'대체 운동'))
   const first=replaced.currentExerciseId
-  assert.equal(replaced.replacementSlots[first],E);assert.deepEqual(replaced.initialPlan,before)
+  assert.equal(replaced.snapshot.sessionExercises.find(e=>e.id===first).replacesInitialExerciseId,E);assert.deepEqual(replaced.initialPlan,before)
   assert.equal(replaced.snapshot.appliedPlan.weightExercises[0].setCount,before.weightExercises[0].setCount)
-  assert.ok(localWorkout(replaced));assert.equal('replacementSlots' in replaced.snapshot,false)
+  assert.ok(localWorkout(replaced));assert.equal(JSON.parse(syncRequest(replaced)).sessionExercises.find(e=>e.id===first).replacesInitialExerciseId,E)
   const again=change(replaced,w=>m.replaceWeight(w,first,EXERCISE,'다시 대체'))
-  assert.equal(again.replacementSlots[again.currentExerciseId],E);assert.ok(localWorkout(again))
+  assert.equal(again.snapshot.sessionExercises.find(e=>e.id===again.currentExerciseId).replacesInitialExerciseId,E);assert.ok(localWorkout(again))
   let temporary=change(local(),w=>m.addWeight(w,EXERCISE,'추가 운동'))
   const added=temporary.currentExerciseId
   temporary=change(temporary,w=>m.replaceWeight(w,added,EXERCISE,'추가 운동 교체'))
-  assert.equal(temporary.replacementSlots?.[temporary.currentExerciseId],undefined);assert.ok(localWorkout(temporary))
+  assert.equal(temporary.snapshot.sessionExercises.find(e=>e.id===temporary.currentExerciseId).replacesInitialExerciseId,undefined);assert.ok(localWorkout(temporary))
   const completed=set(local()), preserved=structuredClone(completed)
   assert.throws(()=>m.replaceWeight(completed,E,EXERCISE,'교체'),/완료 기록/)
   assert.deepEqual(completed,preserved)

@@ -7,13 +7,16 @@ import type { CardioMeasurementDraft } from './cardio-measurement.ts'
 import type { ActualCardio } from '../workout-flow/types.ts'
 import styles from './CardioFields.module.css'
 
-export function CardioActualFields({ time, draft, bpm, bpmConfirmed, initial, activeMs, motion, incline, original, disabled, onChange, onBpm }: {
+export function CardioActualFields({ time, draft, bpm, bpmConfirmed, initial, activeMs, motion, incline, original, autoEstimate = false, disabled, onChange, onBpm }: {
   time?: ReactNode; draft: CardioMeasurementDraft; bpm: string; activeMs: number; motion: boolean; incline: boolean
   bpmConfirmed?: boolean; initial?: { distance?: string; speed?: string; bpm?: string }
-  original?: ActualCardio; disabled?: boolean
+  original?: ActualCardio; autoEstimate?: boolean; disabled?: boolean
   onChange?: (value: Partial<CardioMeasurementDraft>) => void; onBpm?: (bpm: string) => void
 }) {
-  const realDistance = displayedCardioDistance(draft, activeMs)
+  const savedCalculation = draft.distanceSource === 'derived' && activeMs === original?.activeMs
+    && draft.speed === original.measurement?.actualSpeedKmh
+  const realDistance = savedCalculation ? original.distanceKm ?? '' : displayedCardioDistance(draft, activeMs, autoEstimate)
+  const provisionalDistance = !!realDistance && !draft.distance && !savedCalculation
   const calculated = !original && motion && !draft.speed && draft.speedSource !== 'manual' ? calculatedSpeed(realDistance, activeMs) : ''
   const distanceCandidate = (!realDistance && draft.distanceSource !== 'manual' && initial?.distance) || ''
   const speedCandidate = (!draft.speed && draft.speedSource !== 'manual' && (calculated || initial?.speed)) || ''
@@ -31,11 +34,11 @@ export function CardioActualFields({ time, draft, bpm, bpmConfirmed, initial, ac
   return <div className={`${styles.fields} ${styles.planFields}`}>
     {time}
     {motion && <CardioNumberField field="distance" label="실제 거리" value={distance} actual
-      valueState={distanceCandidate ? 'initial' : distanceModified && (distance || original) ? 'modified' : distance ? 'confirmed' : 'empty'}
+      valueState={distanceCandidate || provisionalDistance ? 'initial' : distanceModified && (distance || original) ? 'modified' : distance ? 'confirmed' : 'empty'}
       onChange={!disabled && onChange ? next => {
         const canRestoreSource = original?.measurement?.distanceSource !== 'CALCULATED' ||
-          displayedCardioDistance({ ...draft, distanceSource: 'derived' }, activeMs) === next
-        if (original && canRestoreSource && next === (original.distanceKm ?? '')) {
+          displayedCardioDistance({ ...draft, distanceSource: 'derived' }, activeMs, true) === next
+        if (original && canRestoreSource && (next || !realDistance) && next === (original.distanceKm ?? '')) {
           const saved = cardioMeasurementDraft(original)
           onChange({ distance: saved.distance, distanceSource: saved.distanceSource })
         } else if (next !== realDistance || distanceCandidate || !next) {

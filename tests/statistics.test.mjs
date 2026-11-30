@@ -156,7 +156,7 @@ test('existing schedule editor applies immediately without reservation controls'
 
 test('first registration week renders two out of three without inventing plans before registration',()=>{
   const data=planned();data.statistics.plannedWorkoutDays=3;data.statistics.routineAchievementPercent='66.666667';data.effectiveWorkoutDays='2'
-  data.plannedDays=[{date:'2026-11-09',status:'BEFORE_REGISTRATION',scheduleVersion:null,plan:null,plannedExercises:null,completedExercises:null,effectiveDay:null,selectedSessionId:null,reviewStatus:null,reviewRevision:null}]
+  data.plannedDays=[{date:'2026-11-09',status:'BEFORE_REGISTRATION',scheduleVersion:null,plan:null,plannedExercises:null,completedExercises:null,effectiveDay:null,selectedSessionId:null,reviewStatus:null,reviewRevision:null,displayStatus:'UNVERIFIABLE',officialFraction:null}]
   assert.equal(overview(data),true)
   const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:'2026-11-09',screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
   assert.match(html,/2 \/ 3일/);assert.match(html,/67%/);assert.match(html,/일정 등록 전/);assert.doesNotMatch(html,/과거 계획 확인 불가|undefined|null종목/)
@@ -208,7 +208,7 @@ test('overview requires planning fields while preserving null evidence and unkno
     const data=planned();delete data[key];assert.equal(overview(data),false)
   }
   const data=partial();data.cardioByKind=[{...planned().cardioByKind[0],distanceKm:null,manualDistanceKm:null,manualRecords:'0',recordsWithoutDistance:'1'}]
-  data.plannedDays=[{date:period.fromDate,status:'UNKNOWN',scheduleVersion:null,plan:null,plannedExercises:null,completedExercises:null,effectiveDay:null,selectedSessionId:null,reviewStatus:null,reviewRevision:null}]
+  data.plannedDays=[{date:period.fromDate,status:'UNKNOWN',scheduleVersion:null,plan:null,plannedExercises:null,completedExercises:null,effectiveDay:null,selectedSessionId:null,reviewStatus:null,reviewRevision:null,displayStatus:'UNVERIFIABLE',officialFraction:null}]
   assert.equal(overview(data),true)
   const activity=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
   assert.match(activity,/러닝머신 · 30분/);assert.match(activity,/거리 미입력 기록 포함/);assert.doesNotMatch(activity,/ km/)
@@ -235,7 +235,7 @@ function cardioTimeData(activeMs, plans = [{ date: period.fromDate, targets: [{ 
         cardioPlacements: entry.targets.map((target, index) => ({ id: index === 0 ? scope.userId : OTHER, deletedAt: null,
           plan: { kind: target.kind, name: target.kind, targetSeconds: target.seconds, targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null },
         })),
-      } : null, plannedExercises: entry?.targets.length ?? 0, completedExercises: 0, effectiveDay: '0', selectedSessionId: null, reviewStatus: null, reviewRevision: null,
+      } : null, plannedExercises: entry?.targets.length ?? 0, completedExercises: 0, effectiveDay: '0', selectedSessionId: null, reviewStatus: null, reviewRevision: null, displayStatus: entry ? 'SCHEDULED' : 'REST', officialFraction: entry ? {numerator:'0',denominator:'1'} : null,
     })
   }
   return data

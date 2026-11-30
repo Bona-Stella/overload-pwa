@@ -23,7 +23,7 @@ const localhost = '127.0.0.1'
 const windows = process.platform === 'win32'
 const accountEntry = '/scripts/review/account-entry.tsx'
 const reviewDate = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date())
-const scopes = ['none', 'all', 'routines', 'assessment', 'cardio', 'timing', 'timing-feedback', 'classification', 'classification-complete', 'taxonomy']
+const scopes = ['none', 'all', 'routines', 'assessment', 'cardio', 'timing', 'timing-feedback', 'classification', 'classification-complete', 'taxonomy', 'achievement']
 const validId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 
 async function readOptional(path) {
@@ -284,7 +284,7 @@ async function main() {
     const selected = values.scenarios.split(',')
     if (new Set(selected).size !== selected.length || selected.some(name => !scopes.includes(name)) ||
         selected.length > 1 && selected.some(name => name === 'all' || name === 'none')) {
-      throw new Error('Use all, none, or a comma-separated list of routines,assessment,cardio,timing,timing-feedback,classification,classification-complete,taxonomy.')
+      throw new Error('Use all, none, or a comma-separated list of routines,assessment,cardio,timing,timing-feedback,classification,classification-complete,taxonomy,achievement.')
     }
   }
   process.chdir(frontend)

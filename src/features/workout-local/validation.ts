@@ -25,14 +25,7 @@ function finish(value: unknown, owner: Record<string, unknown>) {
     && a.writerEpoch === owner.writerEpoch && a.acceptedLocalRevision === r.localRevision && a.status === 'FINISHED'
     && v.instant(a.endedAt) && Date.parse(a.endedAt) === Date.parse(value.endedAt) && v.instant(a.closedAt) && v.instant(a.snapshotSavedAt) && v.instant(a.lastWorkoutSyncedAt)
     && v.counter(a.version) && v.counter(a.currentVersion) && BigInt(a.currentVersion) >= BigInt(a.version) && typeof a.duplicate === 'boolean'
-    && v.nullable(a.deletedAt, v.instant) && v.approvalResults(a.approvalResults) && v.assessment(a.completionAssessment)
-}
-function replacementSlots(value: unknown, plan: unknown, snapshot: unknown) {
-  if (value === undefined) return true
-  if (!v.object(value) || !v.initialPlan(plan) || !v.snapshot(snapshot)) return false
-  return Object.entries(value).every(([target, source]) => v.uuid(target) && v.uuid(source)
-    && plan.weightExercises.some(p => p.sessionExerciseId === source)
-    && snapshot.sessionExercises.some(e => e.id === target && e.kind === 'WEIGHT'))
+    && v.nullable(a.deletedAt, v.instant) && v.approvalResults(a.approvalResults) && v.assessment(a.completionAssessment) && v.nullable(a.achievement, v.achievement)
 }
 export function localWorkout(value: unknown): value is LocalWorkout {
   return v.object(value) && value.schemaVersion === 2 && v.uuid(value.userId) && v.counter(value.dataGeneration) && v.uuid(value.sessionId)
@@ -63,7 +56,6 @@ export function localWorkout(value: unknown): value is LocalWorkout {
     && (value.startedWeights === undefined || dictionary(value.startedWeights, v.instant))
     && (value.preparationFrom === undefined || dictionary(value.preparationFrom, v.uuid))
     && (value.equipmentMemos === undefined || dictionary(value.equipmentMemos, v.text))
-    && replacementSlots(value.replacementSlots, value.initialPlan, value.snapshot)
     && (value.excludedSetOrdinals === undefined || dictionary(value.excludedSetOrdinals, x => v.array(x, v.count) && new Set(x as number[]).size === (x as number[]).length))
     && v.array(value.recordedContexts, x => v.object(x) && v.uuid(x.setId) && v.text(x.approvalStateAtRecording) && v.nullable(x.approvedWeightKgAtRecording, v.weightKg))
     && v.object(value.restPolicy) && v.restDuration(value.restPolicy.restLowSeconds) && v.restDuration(value.restPolicy.restMediumSeconds) && v.restDuration(value.restPolicy.restHighSeconds)

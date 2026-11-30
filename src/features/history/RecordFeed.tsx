@@ -3,6 +3,7 @@ import { clearClosedRecords, readClosedRecord } from '../workout-online/closed-r
 import { recordSummary } from '../workout-online/record-summary.ts'
 import { compactDuration } from '../../components/duration.ts'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
+import { achievementDisplay } from '../statistics/display-achievement.ts'
 import { achievementCount, achievementUncertainty } from '../home/achievement.ts'
 import {browseExercises,catalogGroups} from '../workout-online/catalog-browse.ts'
 import type {CatalogGroup} from '../workout-online/catalog-browse.ts'
@@ -42,11 +43,13 @@ function RecordCardPlaceholder() {
 }
 
 export function SessionRecordCard({row,session,pending=false,onOpen,timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone}:{row:RecordRow;session?:Session;pending?:boolean;timeZone?:string;onOpen:(id:string)=>void}) {
- const summary=session?recordSummary(session):null,status=summary?.status
+ const summary=session?recordSummary(session):null
+ const achievement = session?.achievement ?? row.achievement
+ const status = achievementDisplay(achievement?.displayStatus)
  const duration = compactDuration((session?.timing ?? row.timing).officialWorkoutMs)
  const stamp=recordTime(summary?.startedAt??row.startedAt,session?.startedTimeZone??timeZone,row.workoutDate)
  const date=stamp.replace(/^\d{4}-(\d{2})-(\d{2}) · ([월화수목금토일])요일 · /,'$1.$2 · $3 · ')
- const counts=summary?[summary.hasWeight?'웨이트 ' + achievementCount(summary.achievement.weight) + '종목':null,summary.hasCardio?'유산소 ' + achievementCount(summary.achievement.cardio) + (achievementUncertainty(summary.achievement.cardio) || '종목'):null].filter(Boolean).join(' · '):''
+ const counts=achievement?[achievement.weight.planned?'웨이트 ' + achievementCount(achievement.weight) + '종목':null,achievement.cardio.planned?'유산소 ' + achievementCount(achievement.cardio) + (achievementUncertainty(achievement.cardio) || '종목'):null].filter(Boolean).join(' · '):''
  const label=status?.kind==='complete'?'전체 완료':status?.kind==='partial'?'부분 완료':status?.label
   if (pending) return <RecordCardPlaceholder />
   return <button type="button" className={`session-record-card ${styles.recentCard}`} data-session-id={row.id} data-session-version={summary?.version} onClick={()=>onOpen(row.id)}>

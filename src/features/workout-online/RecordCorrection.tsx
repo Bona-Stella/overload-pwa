@@ -44,7 +44,7 @@ export function RecordCorrection({ draft, onChange, onDelete, onClose, disabled,
           </div>}
           {draft.corrected && <small className="muted">자동 기록 {exactActivityTime(result.timerMs)}</small>}
         </div>
-        <CardioActualFields original={result} draft={draft.measurements} bpm={draft.bpm} activeMs={activeMs}
+        <CardioActualFields autoEstimate={draft.autoEstimate} original={result} draft={draft.measurements} bpm={draft.bpm} activeMs={activeMs}
           motion={kind !== undefined && supportsCardioMotion(kind)} incline={kind === 'TREADMILL'}
           onChange={values => onChange({ measurements: { ...draft.measurements, ...values } })} onBpm={bpm => onChange({ bpm })}/>
       </>}

@@ -67,7 +67,7 @@ function CardioReview({ draft, activeMs, plan, previous, estimate, issue, onDraf
       <h2>완료 기록 확인</h2>
       <Icon icon={cardioReview} />
     </div>
-    <CardioActualFields draft={draft} activeMs={recordMs} bpm={draft.bpm} bpmConfirmed={draft.bpmConfirmed} initial={initial}
+    <CardioActualFields autoEstimate={estimate} draft={draft} activeMs={recordMs} bpm={draft.bpm} bpmConfirmed={draft.bpmConfirmed} initial={initial}
       motion={motion} incline={plan.kind === 'TREADMILL'} disabled={preview} onChange={onDraft} onBpm={bpm => onDraft({ bpm, bpmConfirmed: true })}
       time={<CardioTimeField label="실제 활동 시간" seconds={draft.correctedSeconds ?? measuredSeconds}
         displayMs={recordMs} modified={modified} disabled={preview} onChange={seconds => {

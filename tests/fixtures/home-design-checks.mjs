@@ -1,7 +1,7 @@
+import { achievementDisplay } from '../../src/features/statistics/display-achievement.ts'
 import assert from 'node:assert/strict'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { sessionAchievement } from '../../src/features/home/achievement.ts'
 import { addDays, weekDates } from '../../src/features/home/model.ts'
 import { chooserRows, chooserTrigger, openHomeChooser } from './home-chooser.mjs'
 
@@ -35,7 +35,7 @@ export async function runHomeDesign(d) {
   for (const item of recentOverview.statistics.recentSessions) recentIds.push(item.id)
   for (const item of displayed) {
     const detail=(await api('GET','/api/v1/workout-sessions/'+item.id)).body
-    assert.equal(item.state,sessionAchievement(detail).state)
+    assert.equal(item.state,achievementDisplay(detail.achievement?.displayStatus).kind)
   }
   await screenshot('react-home-393'); await screenshot('react-today-393','[aria-label="오늘의 루틴"]'); await screenshot('react-week-393','[aria-label="이번 주 일정"]')
   passed.push('Real InitialPlan achievement counts, compact single-line records, 36px header, 56px chooser and compact week verified at 393px')

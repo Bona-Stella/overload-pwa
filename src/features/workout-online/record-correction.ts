@@ -14,13 +14,14 @@ export type CorrectionDraft = {
   corrected: boolean
   measurements: CardioMeasurementDraft
   bpm: string
+  autoEstimate: boolean
 }
 
-export function newCorrection(initial: Session, record: CorrectionDraft['record']): CorrectionDraft {
+export function newCorrection(initial: Session, record: CorrectionDraft['record'], autoEstimate = false): CorrectionDraft {
   const set = 'ordinal' in record ? record : null
   const cardio = 'result' in record ? record.result : null
   return {
-    initial, record, weight: set ? actualSetWeight(set) : '', reps: set ? String(set.reps) : '',
+    initial, record, autoEstimate, weight: set ? actualSetWeight(set) : '', reps: set ? String(set.reps) : '',
     seconds: cardio ? String(cardio.activeMs / 1000) : '', corrected: cardio?.corrected ?? false,
     measurements: cardio ? cardioMeasurementDraft(cardio) : { distance: '', speed: '' },
     bpm: cardio?.averageBpm == null ? '' : String(cardio.averageBpm),
@@ -61,6 +62,13 @@ export function correctionRequest(draft: CorrectionDraft, remove = false) {
     const measurement: NonNullable<CardioCorrection['measurement']> = {}
     if (speed !== (result.measurement?.actualSpeedKmh ?? null)) measurement.actualSpeedKmh = speed
     if (incline !== (result.measurement?.actualInclinePercent ?? null)) measurement.actualInclinePercent = incline
+    if (measurements.distanceSource !== 'manual' && (edit.activeMs !== undefined || measurement.actualSpeedKmh !== undefined)) {
+      const canCalculate = result.distanceKm === null || result.measurement?.distanceSource === 'CALCULATED'
+      if (canCalculate && draft.autoEstimate && speed !== null) {
+        edit.distanceKm = null
+        measurement.distanceSource = 'CALCULATED'
+      }
+    }
     if (Object.keys(measurement).length) edit.measurement = measurement
     if (Object.keys(edit).length === 1) return null
     projectCardioCorrection(result, edit)

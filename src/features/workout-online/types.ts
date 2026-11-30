@@ -82,7 +82,7 @@ export type WeightAttempt = { sessionExerciseId: UUID; setOrdinal: number; attem
 export type WeightTiming = { schemaVersion: 1; complete: boolean; intervals: (WeightAttempt & { startedAt: Instant; endedAt: Instant })[] }
 export type WorkoutTiming = { officialWorkoutMs: Counter | null; knownWorkoutMs: Counter | null; timingStatus: 'COMPLETE' | 'PARTIAL' | 'UNAVAILABLE';
   observedWeightMs: Counter | null; cardioActiveMs: Counter; nonPerformingMs?: Counter | null }
-export type Snapshot = {originalCombinationChanged?: boolean; weightTiming?: WeightTiming; timeline?: WorkoutTimeline; sessionExercises: { id: UUID; kind: 'WEIGHT' | 'CARDIO'; standardExerciseId: UUID | null }[];
+export type Snapshot = {originalCombinationChanged?: boolean; weightTiming?: WeightTiming; timeline?: WorkoutTimeline; sessionExercises: { id: UUID; kind: 'WEIGHT' | 'CARDIO'; standardExerciseId: UUID | null; replacesInitialExerciseId?: UUID }[];
   appliedPlan: { schemaVersion: 2; weightExercises: (Equipment & { sessionExerciseId: UUID; setCount: number; minReps: number; maxReps: number })[]; cardioActivities: { sessionActivityId: UUID; plan: CardioPlan }[] };
   performedSets: PerformedSet[]; cardioResults: CardioResult[]; deletedPerformedSetIds: UUID[]; deletedCardioResultIds: UUID[]; approvalRequests: ApprovalRequest[] }
 export type Advice = 'INCREASE' | 'DECREASE' | 'MAINTAIN' | 'UNAVAILABLE'
@@ -96,11 +96,20 @@ export type PendingApproval = { sessionExerciseId: UUID; requestIds: UUID[]; sou
 export type CompletionAssessment = { schemaVersion: 2; ruleVersion: 'task009-completion-v1' | 'task009-completion-v2' | 'deload-record-only-v1'; pendingApprovals?: PendingApproval[]; sessionVersion: Counter; assessedAt: Instant;
   overallWeightPlanComplete: boolean | null; exercises: { sessionExerciseId: UUID; eligible: boolean; reasonCodes: string[]; comparisonContext: ComparisonContext | null;
     evaluatedPerformedSetIds: UUID[]; evaluatedReps: number[]; repsSum: Counter; benchmarkEvidence: BenchmarkEvidence | null; advice: Advice; adviceReason: string }[] }
+export type AchievementStatus = 'FULL' | 'PARTIAL' | 'BELOW' | 'UNVERIFIABLE'
+export type AchievementCounts = { planned: number; completed: number; unknown: number }
+export type Achievement = {
+  plannedExercises: Counter; completedExercises: Counter; unverifiableExercises: Counter; performedExercises: Counter
+  displayStatus: AchievementStatus; weight: AchievementCounts; cardio: AchievementCounts
+}
+export type AchievementDetail = {
+  sessionExerciseId: UUID; initialSlotId: UUID; kind: 'WEIGHT' | 'CARDIO'; status: AchievementStatus; reasonCodes: string[]
+}
 export type Session = Scope & { id: UUID; status: 'ACTIVE' | 'FINISHED' | 'AUTO_CLOSED'; version: Counter; startedAt: Instant; workoutDate: string; startedTimeZone: string;
   timingEditorStartedAt: Instant | null; timing: WorkoutTiming; recordCorrected?: boolean;
   editorDeviceId: UUID; writerEpoch: Counter; localRevision: Counter; lastWorkoutSyncedAt: Instant; initialPlan: InitialPlan; lastSnapshotSavedAt: Instant | null;
   snapshot: { state: Snapshot; approvalResults: ApprovalResult[]; recordedContexts: { setId: UUID; approvalStateAtRecording: string; approvedWeightKgAtRecording: Decimal | null }[] };
-  endedAt: Instant | null; closedAt: Instant | null; completionAssessment: CompletionAssessment | null; deletedAt: Instant | null }
+  endedAt: Instant | null; closedAt: Instant | null; completionAssessment: CompletionAssessment | null; achievement: Achievement | null; achievementDetails: AchievementDetail[]; deletedAt: Instant | null }
 export type ActivePerformedSet = Omit<PerformedSet, 'weightContext'> & { weightContext: ActiveWeightContext }
 export type SnapshotRequest = { dataGeneration: Counter; editorDeviceId: UUID; writerEpoch: Counter; localRevision: Counter;
   snapshot: Omit<Snapshot, 'performedSets'> & { performedSets: ActivePerformedSet[] } }
@@ -114,8 +123,8 @@ export type CardioCorrection = { id: UUID; activeMs?: number; corrected?: boolea
   averageBpm?: number | null; measurement?: Partial<CardioMeasurement> | null }
 export type RecordEdit = { dataGeneration: Counter; expectedVersion: Counter; setCorrections: { id: UUID; weightKg: Decimal; reps: number; bodyweightLoad?: BodyweightLoad }[];
   cardioCorrections: CardioCorrection[]; deletedPerformedSetIds: UUID[]; deletedCardioResultIds: UUID[] }
-export type RecordAck = Scope & { sessionId: UUID; status: Session['status']; version: Counter; changed: boolean; changeEventIds: UUID[]; deletedAt: Instant | null }
-export type FinishAck = SnapshotAck & { status: 'FINISHED'; currentVersion: Counter; deletedAt: Instant | null; endedAt: Instant; closedAt: Instant; completionAssessment: CompletionAssessment }
+export type RecordAck = Scope & { sessionId: UUID; status: Session['status']; version: Counter; changed: boolean; changeEventIds: UUID[]; achievement: Achievement | null; deletedAt: Instant | null }
+export type FinishAck = SnapshotAck & { status: 'FINISHED'; currentVersion: Counter; deletedAt: Instant | null; endedAt: Instant; closedAt: Instant; completionAssessment: CompletionAssessment; achievement: Achievement | null }
 export type ResolutionAck = Scope & { sessionId: UUID; writerEpoch: Counter; localRevision: Counter; version: Counter; lastWorkoutSyncedAt: Instant; approvalResults: ApprovalResult[] }
 export type ClosedResolutionAck = Scope & { sessionId: UUID; status: Session['status']; version: Counter; changed: boolean; approvalResults: ApprovalResult[] }
 export type WeightReview = { schemaVersion: 1; ruleVersion: 'workout-weight-review-v1'; sessionVersion: Counter; assessedAt: Instant;
@@ -128,4 +137,4 @@ export type ClosedCursor = { beforeClosedAt: Instant; beforeId: UUID }
 export type ProgressAssessment = Scope & { sessionId: UUID; status: 'ACTIVE'; version: Counter; writerEpoch: Counter; localRevision: Counter;
   kind: 'PROVISIONAL'; reasonCodes: string[]; evaluation: CompletionAssessment | null }
 export type ClosedPage = Scope & { sessions: { id: UUID; routineName: string; status: 'FINISHED' | 'AUTO_CLOSED'; version: Counter; workoutDate: string;
-  startedAt: Instant; endedAt: Instant | null; closedAt: Instant; deletedAt: Instant | null; timing: WorkoutTiming; recordCorrected: boolean }[]; next: ClosedCursor | null }
+  startedAt: Instant; endedAt: Instant | null; closedAt: Instant; deletedAt: Instant | null; timing: WorkoutTiming; recordCorrected: boolean; achievement: Achievement | null }[]; next: ClosedCursor | null }

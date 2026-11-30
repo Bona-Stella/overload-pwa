@@ -10,7 +10,7 @@ import React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {session,SESSION_EXERCISE as E,OTHER,missingTiming} from './fixtures/workout-online-data.mjs'
 import {recordSummary,recordKg} from '../src/features/workout-online/record-summary.ts'
-import {achievementReasons,sessionDisplayStatus} from '../src/features/statistics/display-achievement.ts'
+import {achievementReasons,achievementDisplay} from '../src/features/statistics/display-achievement.ts'
 import {summaryData} from '../src/features/workout-online/summary-data.ts'
 import { compactDuration } from '../src/components/duration.ts'
 import {recordRange} from '../src/components/record-time.ts'
@@ -38,6 +38,10 @@ export function mixedRecord(){
   {phase:'CARDIO',sessionExerciseId:OTHER,startedAt:'2026-10-31T12:50:00Z',endedAt:s.endedAt},
  ]}
  s.snapshot.state.cardioResults=[{id:'cardio',sessionActivityId:OTHER,status:'COMPLETED',startedAt:'2026-10-31T12:50:00Z',occurredAt:s.endedAt,result:{timerMs:1200000,activeMs:1200000,corrected:false,distanceKm:'2.5',averageBpm:null}}]
+ s.achievement = {
+   plannedExercises:'2',completedExercises:'2',unverifiableExercises:'0',performedExercises:'2',displayStatus:'FULL',
+   weight:{planned:1,completed:1,unknown:0},cardio:{planned:1,completed:1,unknown:0}
+ }
  return s
 }
 test('shared record cards show compact actual/planned counts without changing record facts',()=>{
@@ -64,32 +68,27 @@ test('partial timing keeps confirmed time apart from official time and nonperfor
  assert.equal(compactDuration('3599999'),'59:59');assert.equal(compactDuration('3600000'),'1:00:00')
  assert.equal(recordKg('99999999999999.999999'),'99,999,999,999,999.999999kg')
 })
-test('reasons explain the existing judgment and only highlight contributors to that threshold',()=>{
- const s=mixedRecord();s.snapshot.state.cardioResults[0].result.distanceKm='1.5'
- assert.equal(sessionDisplayStatus(s).kind,'partial');assert.deepEqual(achievementReasons(s),{[OTHER]:['거리 목표 미달']})
- s.snapshot.state.performedSets=[]
- assert.equal(sessionDisplayStatus(s).kind,'missed');assert.deepEqual(achievementReasons(s),{[E]:['계획 세트 미수행']})
- s.snapshot.state.cardioResults[0].result.distanceKm=null
- assert.equal(sessionDisplayStatus(s).kind,'unknown');assert.deepEqual(achievementReasons(s),{})
+test('server reasons keep missing distance and unverifiable evidence visible together',()=>{
+ const s=mixedRecord()
+ s.achievement.displayStatus='BELOW'
+ s.achievementDetails=[
+  {sessionExerciseId:E,initialSlotId:E,kind:'WEIGHT',status:'BELOW',reasonCodes:['SETS_NOT_PERFORMED']},
+  {sessionExerciseId:OTHER,initialSlotId:OTHER,kind:'CARDIO',status:'BELOW',reasonCodes:['DISTANCE_NOT_RECORDED','EVIDENCE_UNAVAILABLE']}
+ ]
+ assert.equal(achievementDisplay(s.achievement.displayStatus).kind,'missed')
+ assert.deepEqual(achievementReasons(s),{[E]:['계획 세트 미수행'],[OTHER]:['거리 미기록','달성 근거 확인 불가']})
 })
-test('recent cards retain existing completion counts and unknown judgments without detail metrics',()=>{
- const s=mixedRecord();s.initialPlan.weightExercises=[];s.snapshot.state.performedSets=[];s.snapshot.state.sessionExercises=s.snapshot.state.sessionExercises.filter(e=>e.kind==='CARDIO')
- let html=render(SessionRecordCard,{row:{...s,routineName:'러닝'},session:s,recent:true,onOpen:()=>{}})
- assert.match(html,/유산소 1\/1종목/);assert.match(html,/전체 완료/);assert.doesNotMatch(html,/웨이트|총중량|세트|2.5km/)
- s.snapshot.state.cardioResults[0].result.distanceKm=null
- html=render(SessionRecordCard,{row:{...s,routineName:'러닝'},session:s,recent:true,onOpen:()=>{}})
- assert.match(html,/확인 불가/);assert.match(html,/일부 미확인/);assert.doesNotMatch(html,/2.5km|기준 미달/)
- const partial=mixedRecord();partial.snapshot.state.cardioResults[0].result.distanceKm='1.5'
- html=render(SessionRecordCard,{row:{...partial,routineName:'혼합'},session:partial,recent:true,onOpen:()=>{}})
- assert.match(html,/부분 완료/);assert.equal(recordSummary(partial).status.kind,'partial')
- partial.snapshot.state.performedSets=[]
- html=render(SessionRecordCard,{row:{...partial,routineName:'혼합'},session:partial,recent:true,onOpen:()=>{}})
- assert.match(html,/기준 미달/);assert.equal(recordSummary(partial).status.kind,'missed')
- const unknown={...partial,endedAt:null,timing:missingTiming}
- html=render(SessionRecordCard,{row:{...unknown,routineName:'미확인'},session:unknown,recent:true,onOpen:()=>{}})
- assert.match(html,/총 —/)
+test('recent cards render the confirmed server verdict independently of inputs and detail availability',()=>{
+ const s=mixedRecord();s.achievement.weight={planned:0,completed:0,unknown:0}
+ const renderCard=()=>render(SessionRecordCard,{row:{...s,routineName:'러닝'},onOpen:()=>{}})
+ assert.match(renderCard(),/유산소 1\/1종목/)
+ assert.match(renderCard(),/전체 완료/)
+ s.achievement.displayStatus='UNVERIFIABLE';s.achievement.cardio={planned:1,completed:0,unknown:1}
+ assert.match(renderCard(),/확인 불가/);assert.match(renderCard(),/일부 미확인/)
+ s.achievement.displayStatus='PARTIAL';assert.match(renderCard(),/부분 완료/)
+ s.achievement.displayStatus='BELOW';assert.match(renderCard(),/기준 미달/)
+ assert.doesNotMatch(renderCard(),/강도 목표 미달/)
 })
-
 test('recent duration labels preserve whole seconds and unknown measurements',()=>{
  for(const [milliseconds,label] of [[2520000,'42:00'],[3600000,'1:00:00'],[4200000,'1:10:00'],[8100000,'2:15:00'],[3599999,'59:59'],[59999,'0:59'],[null,'—']]){
   const s=mixedRecord()
@@ -157,6 +156,11 @@ test('summary and detail distinguish two saved cardio workouts from two missed o
   ...performed,id:'actual-'+index,sessionActivityId,
   result:{...performed.result,activeMs:(index+1)*1000,timerMs:(index+1)*1000,distanceKm:'0.1'},
  }))
+ Object.assign(s.achievement,{displayStatus:'PARTIAL',plannedExercises:'4',completedExercises:'2',performedExercises:'4',
+  weight:{planned:2,completed:2,unknown:0},cardio:{planned:2,completed:0,unknown:0}})
+ s.achievementDetails=s.initialPlan.cardioActivities.map(({sessionActivityId})=>({
+  sessionExerciseId:sessionActivityId,initialSlotId:sessionActivityId,kind:'CARDIO',status:'BELOW',reasonCodes:['TIME_BELOW_GOAL']
+ }))
  const data=summaryData(s)
  assert.equal(data.whole,false)
  assert.deepEqual(data.cardio.map(item=>item.plan.targetSeconds),[60,60])
@@ -207,6 +211,8 @@ test('record metrics retain exact distance and display only actual values with g
  result.distanceKm='1.45'
  result.measurement={actualSpeedKmh:'8.123456',actualInclinePercent:'3.512345',distanceSource:'MANUAL'}
  s.recordCorrected=true
+ Object.assign(s.achievement,{displayStatus:'PARTIAL',completedExercises:'1',cardio:{planned:1,completed:0,unknown:0}})
+ s.achievementDetails=[{sessionExerciseId:OTHER,initialSlotId:OTHER,kind:'CARDIO',status:'PARTIAL',reasonCodes:['DISTANCE_BELOW_GOAL']}]
  const before=structuredClone(s)
  const data=summaryData(s),html=render(WorkoutSummary,{...data,manufacturers:[],onBack(){}})
  assert.match(html,/1\.5km/)
@@ -218,7 +224,8 @@ test('record metrics retain exact distance and display only actual values with g
  assert.doesNotMatch(html,/512345|123456/)
  assert.deepEqual(s,before)
  assert.match(html,/심박수 120–160.*BPM.*케이던스 180.*SPM 이하/)
- assert.match(html,/거리, 강도 목표 미달/)
+ assert.match(html,/거리 목표 미달/)
+ assert.doesNotMatch(html,/강도 목표 미달/)
  assert.match(html,/data-kind="corrected">수정됨/)
  assert.doesNotMatch(html,/십자|평균 심박수|전체 운동 시간 일부 확인/)
 })
@@ -256,6 +263,19 @@ test('durable audit highlights current changed fields and defers derived distanc
   assert.equal(correctedRecordFields(server,[]).size,0)
 })
 
+test('correction keeps explicit distance clearing independent of the automatic setting', () => {
+ const s=mixedRecord(), record=s.snapshot.state.cardioResults[0]
+ record.result.distanceKm=null
+ const draft=newCorrection(s,record,true)
+ draft.measurements={...draft.measurements,speed:'15'}
+ const withCalculation=correctionRequest(draft).cardioCorrections[0]
+ assert.equal(withCalculation.distanceKm,null)
+ assert.equal(withCalculation.measurement.distanceSource,'CALCULATED')
+ draft.measurements.distanceSource='manual'
+ const withClearing=correctionRequest(draft).cardioCorrections[0]
+ assert.equal(withClearing.distanceKm,null)
+ assert.equal(withClearing.measurement.distanceSource,undefined)
+})
 test('inline cardio uses known actual inputs to recalculate only distance and keeps original timer out of PATCH', () => {
   const server=mixedRecord(), record=server.snapshot.state.cardioResults[0]
   record.result={timerMs:1200125,activeMs:1200125,corrected:false,distanceKm:null,averageBpm:null}

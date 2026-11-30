@@ -410,10 +410,10 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
   else if (activity?.phase === 'review') actions = <Button variant="primary" data-click-action={id + ':confirm-cardio'}
     pending={savingCompletion} aria-busy={savingCompletion || undefined} onClick={event => {
     if (action.current || blocked) return
-    if (!validate(() => cardioCompletionInput(activity.draft, activity.plan.kind, activity.activeMs))) return
+    if (!validate(() => cardioCompletionInput(activity.draft, activity.plan.kind, activity.activeMs, estimateCardio))) return
     feedback.clearError()
     footerRepeatGuard.arm(event)
-    void completeExercise((w, at) => model.completeCardio(w, id, at, createSetId)).then(saved => {
+    void completeExercise((w, at) => model.completeCardio(w, id, at, createSetId, estimateCardio)).then(saved => {
       if (saved && controller.getSnapshot().workout?.currentExerciseId === id) window.scrollTo(0, 0)
     })
   }}>유산소 기록 확정</Button>
@@ -471,7 +471,7 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
         completionProtected={id === workout.currentExerciseId && restProtected} editing={!preview && editing}
         memoOpen={open} onMemoToggle={() => setMemoOpen(value => ({ ...value, [id]: !open }))}
         memoContent={<CombinationMemo preview={preview} hiddenLabel exerciseId={weight.standardId} equipment={weight} initialText={weight.memo} />}
-        progressNote={workout.replacementSlots?.[id] ? '대체 수행 ' + weight.sets.filter(s => s.result).length + '/' + weight.sets.length + '세트 · 원계획 슬롯 완료 인정은 서버 확인이 필요합니다.' : changedCombination ? '오늘만 조합 변경 · 공식 중량 검토 제외' : undefined}
+        progressNote={workout.snapshot.sessionExercises.some(e => e.id === id && e.replacesInitialExerciseId) ? '대체 수행 ' + weight.sets.filter(s => s.result).length + '/' + weight.sets.length + '세트 · 원계획 슬롯 완료 인정은 서버 확인이 필요합니다.' : changedCombination ? '오늘만 조합 변경 · 공식 중량 검토 제외' : undefined}
         approvalNote={workout.approvalResults.some(r => r.sessionExerciseId === id && r.status === 'PENDING') ? '승인 확인 필요' : '승인 요청 상태 확인'}
         onReps={(ordinal, reps) => {
           feedback.clearError()

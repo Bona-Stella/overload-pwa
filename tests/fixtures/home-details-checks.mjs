@@ -1,3 +1,4 @@
+import { achievementDisplay } from '../../src/features/statistics/display-achievement.ts'
 import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
@@ -5,7 +6,7 @@ import { resolve } from 'node:path'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { loadRecent } from '../../src/features/home/recent.ts'
-import { hasActualPerformance, sessionAchievement } from '../../src/features/home/achievement.ts'
+import { hasActualPerformance } from '../../src/features/home/achievement.ts'
 import { chooserRows, chooserTrigger, openHomeChooser } from './home-chooser.mjs'
 
 export async function runHomeDetails(d){
@@ -39,7 +40,7 @@ export async function runHomeDetails(d){
   const adapter={closed:async(_s,c)=>{const r=await api('GET','/api/v1/workout-sessions/closed?'+new URLSearchParams({limit:'20',...(c||{})}));assert.equal(r.status,200);return r.body},detail:async(_s,id)=>{const r=await api('GET','/api/v1/workout-sessions/'+id);assert.equal(r.status,200);observed.push(r.body);return r.body}}
   const recent=await loadRecent(adapter,scope,new AbortController().signal)
   const displayed=await evaluate(`[...document.querySelectorAll('[data-session-id]')].map(e=>({id:e.dataset.sessionId,title:e.title,state:e.querySelector('[data-state]').dataset.state,height:e.getBoundingClientRect().height}))`)
-  assert.deepEqual(displayed.map(r=>r.id),recent.rows.map(r=>r.id));displayed.forEach(r=>{assert(r.height<=46);assert.equal(r.state,sessionAchievement(recent.details.get(r.id)).state)})
+  assert.deepEqual(displayed.map(r=>r.id),recent.rows.map(r=>r.id));displayed.forEach(r=>{assert(r.height<=46);assert.equal(r.state,achievementDisplay(recent.details.get(r.id).achievement?.displayStatus).kind)})
   const excluded=observed.filter(s=>!hasActualPerformance(s)).map(s=>s.id);for(const id of excluded)assert(!displayed.some(r=>r.id===id))
   assert.equal(await evaluate('document.documentElement.scrollWidth<=393'),true)
   await screenshot('home-on-393');await screenshot('header-on-393','[aria-label="홈"] header');await screenshot('recent-achievements-393','[aria-label="최근 운동"]')

@@ -1,3 +1,4 @@
+import { achievementDisplay } from '../../src/features/statistics/display-achievement.ts'
 // Explicit --add-running opts into adding ONE retained synthetic review workout through real APIs.
 // An additional temporary partial workout is removed through its own logical-delete API only.
 import assert from 'node:assert/strict'
@@ -5,7 +6,6 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { resolve } from 'node:path'
-import { sessionAchievement } from '../../src/features/home/achievement.ts'
 import { dateInZone } from '../../src/features/home/model.ts'
 
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -62,8 +62,8 @@ export async function runHomeFinal(d){
   if(saved){assert.equal(saved.runId,evidence.runId);running=await checked('GET','/api/v1/workout-sessions/'+saved.sessionId)}
   else{assert(process.argv.includes('--add-running'),'Explicit --add-running required for retained review data');running=await create()}
   assert.equal(running.status,'FINISHED');assert.equal(running.deletedAt,null)
-  const achievement=sessionAchievement(running)
-  assert.equal(achievement.state,'complete');assert.deepEqual(achievement.weight,{planned:2,completed:2,unknown:0});assert.deepEqual(achievement.cardio,{planned:1,completed:1,unknown:0})
+  const achievement=running.achievement
+  assert.equal(achievement.displayStatus,'FULL');assert.deepEqual(achievement.weight,{planned:2,completed:2,unknown:0});assert.deepEqual(achievement.cardio,{planned:1,completed:1,unknown:0})
   const card=()=>evaluate(`(()=>{const e=document.querySelector('[data-session-id="${running.id}"]');return e&&{label:e.getAttribute('aria-label'),state:e.querySelector('[data-state]').dataset.state,height:e.getBoundingClientRect().height}})()`)
   await reload();assert.equal((await card()).state,'complete')
   const header=await evaluate(`(()=>{const h=document.querySelector('[aria-label="홈"] header'),b=h.firstElementChild,m=h.querySelector('[aria-label="디로딩"]'),s=getComputedStyle(b);return {font:s.fontSize,weight:s.fontWeight,spacing:s.letterSpacing,width:b.getBoundingClientRect().width,moonWidth:m.getBoundingClientRect().width,moonColor:getComputedStyle(m).backgroundColor}})()`)
@@ -82,11 +82,11 @@ export async function runHomeFinal(d){
   await screenshot('icon-after-393','[aria-label="최근 운동"]')
   let partial
   try{
-    partial=await create(true);assert.equal(sessionAchievement(partial).state,'incomplete');await reload()
+    partial=await create(true);assert.notEqual(partial.achievement.displayStatus,'FULL');await reload()
     for(const width of [393,320]){
       await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:true});assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true)
       const states=await evaluate(`[...document.querySelectorAll('[data-session-id]')].map(e=>({id:e.dataset.sessionId,state:e.querySelector('[data-state]').dataset.state}))`)
-      assert(states.some(r=>r.id===running.id&&r.state==='complete'));assert(states.some(r=>r.id===partial.id&&r.state==='incomplete'))
+      assert(states.some(r=>r.id===running.id&&r.state==='complete'));assert(states.some(r=>r.id===partial.id&&r.state===achievementDisplay(partial.achievement.displayStatus).kind))
       await screenshot('recent-three-cases-'+width,'[aria-label="최근 운동"]')
     }
   }finally{if(partial)await checked('DELETE','/api/v1/workout-sessions/'+partial.id,{dataGeneration:scope.dataGeneration,expectedVersion:partial.version})}

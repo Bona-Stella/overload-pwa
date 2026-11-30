@@ -37,8 +37,6 @@ export type LocalWorkout = LocalKey & {
   warmupCompletedAt?: string
   // The current server contract has no equipment memo field. Never send these as snapshots.
   equipmentMemos?: Record<string, string>
-  // Local UI link only; the current snapshot API cannot transmit replacement-slot evidence.
-  replacementSlots?: Record<string, string>
   excludedSetOrdinals?: Record<string, number[]>
   exerciseNames: Record<string, string>
   restPolicy: RestPolicy

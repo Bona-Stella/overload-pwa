@@ -7,7 +7,7 @@ import type { RecentRow } from './recent.ts'
 
 export type HomeRecent = { recent: Map<string, Session>; recentRows: RecentRow[]; recentLimited: boolean; recentFailed: boolean }
 export type HomePlan = { summaries: RoutineList['routines']; schedule: { version: string; assignments: Assignment[] }; routines: Map<string, Routine>; unavailable: string[] }
-export type HomeWeek = { overview: Overview; evidence: Map<string, Session> }
+export type HomeWeek = { overview: Overview }
 export type HomeData = HomePlan & Pick<HomeWeek, 'overview'> & HomeRecent
 /** Successful detail reads only, scoped by the owning HomePanel and routine version. */
 export function loadHome(scope: Scope, api: WorkoutApi, summaries: RoutineList['routines'], schedule: LiveSchedule,
@@ -22,15 +22,7 @@ export function loadHome(scope: Scope, api: WorkoutApi, summaries: RoutineList['
   const routines = new Map<string, Routine>(), unavailable: string[] = []
   // Bound parallel routine reads for accounts with many saved routines.
   let index = 0
-  const evidence = new Map<string, Session>()
-  const overviewRead = statistics.overview(scope, { fromDate: days[0], toDateExclusive: addDays(days[6], 1) }, signal).then(async overview => {
-    const ids = new Set(overview.plannedDays.filter(day => day.effectiveDay === '0' && day.selectedSessionId).map(day => day.selectedSessionId!))
-    await Promise.all([...ids].map(async id => {
-      try { evidence.set(id, await api.detail(scope, id, signal)) }
-      catch (error) { if (boundaryError(error) || signal.aborted) throw error }
-    }))
-    return { overview, evidence }
-  })
+  const overviewRead = statistics.overview(scope, { fromDate: days[0], toDateExclusive: addDays(days[6], 1) }, signal).then(overview => ({ overview }))
   async function readRoutine(summary: RoutineList['routines'][number]) {
     const key = summary.id + ':' + summary.version
     try {

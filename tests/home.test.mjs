@@ -29,47 +29,28 @@ test('Monday-Sunday date arithmetic survives DST and year boundaries', () => {
   assert.deepEqual(weekDates('2027-01-01'), ['2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03'])
   assert.deepEqual(weekDates('2026-11-01'), ['2026-10-26','2026-10-27','2026-10-28','2026-10-29','2026-10-30','2026-10-31','2026-11-01'])
 })
-test('past-day marks require server evidence and distinguish partial, missed, unknown and rest', () => {
-  const classify = fields => dayStatus({ status: 'PLANNED', effectiveDay: '0', selectedSessionId: null, reviewStatus: 'MISSED', ...fields }, '2026-11-02', '2026-11-05')
-  assert.equal(classify({ effectiveDay: '1' }).mark, '✓')
-  assert.equal(classify({}).label, '미수행')
-  assert.equal(classify({reviewStatus:null}).label, '검사 대기')
-  assert.equal(classify({selectedSessionId:OTHER,reviewStatus:'PENDING'}).label, '검사 대기')
-  assert.equal(classify({reviewStatus:'PERFORMED'}).label, '부분 달성 근거 확인 필요')
-  assert.match(classify({status:'PENDING'}).label, /진행 중/)
-  assert.equal(classify({ selectedSessionId: OTHER, reviewStatus:'PERFORMED' }).label, '부분 달성 근거 확인 필요')
-  assert.equal(classify({ effectiveDay: '0.5', reviewStatus:'PERFORMED' }).label, '부분 달성 근거 확인 필요')
-  for (const status of ['UNKNOWN','UNVERIFIABLE','PENDING']) {
-    assert.equal(classify({ status }).mark, '월')
-    assert.equal(classify({ status }).kind, 'unknown')
-  }
-  for (const fields of [{effectiveDay:null},{reviewStatus:null},{reviewStatus:'PENDING'}]) {
-    assert.equal(classify(fields).mark,'월')
-    assert.equal(classify(fields).kind,'unknown')
-  }
-  assert.equal(classify({ status: 'REST' }).label, '휴식')
-  assert.equal(classify({ status: 'REST' }).mark, '–')
-  assert.equal(classify({}).mark, '×')
-  assert.equal(classify({reviewStatus:'PERFORMED'}).mark,'월')
-  assert.equal(classify({effectiveDay:'0.5'}).mark,'×')
-  assert.equal(classify({status:'BEFORE_REGISTRATION'}).mark,'월')
-  assert.equal(classify({ status: 'BEFORE_REGISTRATION' }).label, '일정 등록 전')
-  assert.equal(dayStatus({ status: 'PLANNED', effectiveDay: '0' }, '2026-11-06', '2026-11-05').label, '예정')
+test('past-day marks distinguish server achievement from pending, missed and rest', () => {
+  const classify = (displayStatus, status = 'PLANNED') => dayStatus({ status, displayStatus }, '2026-11-02', '2026-11-05')
+  assert.equal(classify('FULL').mark, '✓')
+  assert.equal(classify('PARTIAL').mark, '△')
+  assert.equal(classify('BELOW').label, '기준 미달')
+  assert.equal(classify('MISSED').label, '미수행')
+  assert.equal(classify('PENDING').label, '운동 판정 대기')
+  assert.equal(classify('UNVERIFIABLE').mark, '월')
+  assert.equal(classify('REST', 'REST').mark, '–')
+  assert.equal(classify('REST', 'BEFORE_REGISTRATION').label, '일정 등록 전')
+  assert.equal(classify('SCHEDULED').label, '검사 대기')
 })
 test('weekday occupies the status slot until a server result replaces it, including same-day completion',()=>{
-  const planned={status:'PLANNED',effectiveDay:'0',reviewStatus:null}
-  const mark=(day,date,today)=>dayStatus(day,date,today).mark
-  assert.equal(mark(planned,'2026-11-02','2026-11-02'),'월')
-  assert.equal(mark({...planned,effectiveDay:'1',reviewStatus:'PERFORMED'},'2026-11-02','2026-11-02'),'✓')
-  assert.equal(mark({...planned,reviewStatus:'MISSED'},'2026-11-02','2026-11-03'),'×')
-  assert.equal(mark({...planned,status:'REST'},'2026-11-02','2026-11-02'),'–')
-  assert.equal(mark({...planned,status:'REST'},'2026-11-03','2026-11-02'),'화')
-  assert.equal(mark({...planned,effectiveDay:'0.5',reviewStatus:'PERFORMED'},'2026-11-02','2026-11-02'),'월')
-  assert.equal(mark(planned,'2026-11-03','2026-11-02'),'화')
-  assert.equal(mark(planned,'2026-11-04','2026-11-06'),'수')
-  for(const status of ['UNKNOWN','PENDING','UNVERIFIABLE'])assert.equal(mark({...planned,status},'2026-11-05','2026-11-06'),'목')
-  for(const reviewStatus of ['PENDING','PENDING_ACTIVE','UNKNOWN'])assert.equal(mark({...planned,effectiveDay:'1',reviewStatus},'2026-11-05','2026-11-06'),'목')
-  assert.equal(mark(undefined,'2026-11-05','2026-11-06'),'목')
+  const mark=(displayStatus,date,today)=>dayStatus({status:'PLANNED',displayStatus},date,today).mark
+  assert.equal(mark('SCHEDULED','2026-11-02','2026-11-02'),'월')
+  assert.equal(mark('FULL','2026-11-02','2026-11-02'),'✓')
+  assert.equal(mark('MISSED','2026-11-02','2026-11-03'),'×')
+  assert.equal(mark('REST','2026-11-02','2026-11-02'),'–')
+  assert.equal(mark('REST','2026-11-03','2026-11-02'),'화')
+  assert.equal(mark('PARTIAL','2026-11-02','2026-11-02'),'△')
+  assert.equal(mark('PENDING','2026-11-04','2026-11-06'),'수')
+  assert.equal(dayStatus(undefined,'2026-11-05','2026-11-06').mark,'목')
 })
 test('saved plan strings retain precision and WEIGHT/CARDIO have independent lists and totals', () => {
   const mixed = { ...routine, cardioPlacements: [{ id: OTHER, plan: cardio, deletedAt: null }] }
@@ -159,9 +140,9 @@ test('weekly data can render while the routine plan is still pending, without fa
   assert.doesNotMatch(view, /data-loading-skeleton="home-week"|0세트|0kg|표시할 운동 기록이 없습니다/)
 })
 test('individual detail failures do not fabricate plans or zero performed counts', async () => {
-  const f = fixture(); f.api.routine = async () => { throw Error('offline') }; f.api.detail = async () => { throw Error('offline') }
+  const f = fixture(); f.api.routine = async () => { throw Error('offline') }; let detailReads = 0; f.api.detail = async () => { detailReads++; throw Error('offline') }
   const data = await f.read()
-  assert.equal(data.routines.size, 0); assert.deepEqual(data.unavailable, [routine.id]); assert.equal(data.evidence.size, 0)
+  assert.equal(data.routines.size, 0); assert.deepEqual(data.unavailable, [routine.id]); assert.equal(detailReads, 0)
   assert.equal(f.cache.size, 0)
 })
 test('rest day, unavailable routine details and recovered home plans expose consistent start controls', async () => {
@@ -215,12 +196,13 @@ test('empty plan sections remain visible', () => {
   assert.match(html, /CARDIO/); assert.match(html, /총 0종목/); assert.match(html, /유산소 계획 없음/)
 })
 test('recent row renders exercise achievement, omits absent sections and uses neutral unknown state', () => {
-  const s=session({status:'FINISHED'});s.snapshot.state.performedSets=Array.from({length:3},(_,i)=>({id:String(i),sessionExerciseId:s.initialPlan.weightExercises[0].sessionExerciseId}))
+  const s=session({status:'FINISHED',achievement:{plannedExercises:'1',completedExercises:'1',unverifiableExercises:'0',performedExercises:'1',
+    weight:{planned:1,completed:1,unknown:0},cardio:{planned:0,completed:0,unknown:0},displayStatus:'FULL'}})
   const row={...s,routineName:s.initialPlan.routineName}
   const complete=renderToStaticMarkup(React.createElement(RecentWorkout,{row,detail:s,onOpen(){}}))
   assert.match(complete,/웨이트 1\/1종목 완료/);assert.match(complete,/data-state="complete"/);assert.doesNotMatch(complete,/0\/0|kg|유산소 0/)
-  s.snapshot.state.performedSets.pop();assert.match(renderToStaticMarkup(React.createElement(RecentWorkout,{row,detail:s,onOpen(){}})),/data-state="missed"/)
-  assert.match(renderToStaticMarkup(React.createElement(RecentWorkout,{row,onOpen(){}})),/data-state="unknown"/)
+  s.achievement={...s.achievement,displayStatus:'BELOW'};assert.match(renderToStaticMarkup(React.createElement(RecentWorkout,{row,detail:s,onOpen(){}})),/data-state="missed"/)
+  assert.match(renderToStaticMarkup(React.createElement(RecentWorkout,{row:{...row,achievement:null},onOpen(){}})),/data-state="unknown"/)
 })
 test('ON/OFF header reuses official moon mask with no visible sample badge and no week text when off', () => {
   const on=renderToStaticMarkup(React.createElement(ReviewHeader,{analysisOn:true})),off=renderToStaticMarkup(React.createElement(ReviewHeader,{analysisOn:false}))

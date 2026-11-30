@@ -15,7 +15,7 @@ import { cardioPlansMatch } from '../workout-online/cardio-draft.ts'
 import { compactDuration } from '../../components/duration.ts'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
 import { achievementCount, achievementUncertainty } from '../home/achievement.ts'
-import type { Achievement } from '../home/achievement.ts'
+import type { AchievementCounts } from '../workout-online/types.ts'
 import { groupedAchievementReasons } from '../statistics/display-achievement.ts'
 import { equipmentLabel } from '../workout-online/equipment.ts'
 import { CardioRecordGoals, CardioRecordedMetrics } from './CardioRecord.tsx'
@@ -81,7 +81,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
   const weightVolume = unknown && unknown === results.length ? '미확인' : formatKg(volume)
   const mark = (id: string | undefined, field: RecordField) => !!id && recordChanges?.corrected.get(id)?.has(field) === true
   const displayValue = (id: string | undefined, field: RecordField, value: string) => mark(id, field) ? <span className={detailStyles.changedValue}>{value}</span> : value
-  const count = (value: Achievement) => value.planned ? achievementCount(value) : '—'
+  const count = (value?: AchievementCounts) => value?.planned ? achievementCount(value) : '—'
   const warnings = (id: string) => {
     const reasons = groupedAchievementReasons(achievementReasons[id] ?? [])
     return reasons.length > 0 && <div className={styles.achievementReasons}>
@@ -107,8 +107,8 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
       </div>
       {recordFacts ? <div className={styles.recordColumns} aria-label="운동 기록 요약">
         <section><h3>전체</h3><strong>{compactDuration(recordFacts.totalMs)}</strong><small>전체 운동 시간</small><strong>{compactDuration(recordFacts.inactiveMs)}</strong><small>비수행 시간</small></section>
-        <section><h3>웨이트</h3><strong>{compactDuration(recordFacts.weightMs)}</strong><small>수행 시간</small><strong>{count(recordFacts.achievement.weight)}</strong><small>수행/계획 종목</small></section>
-        <section><h3>유산소</h3><strong>{compactDuration(recordFacts.cardioMs)}</strong><small>수행 시간</small><strong>{count(recordFacts.achievement.cardio)}</strong><small>목표 달성/계획 종목{achievementUncertainty(recordFacts.achievement.cardio)}</small></section>
+        <section><h3>웨이트</h3><strong>{compactDuration(recordFacts.weightMs)}</strong><small>수행 시간</small><strong>{count(recordFacts.achievement?.weight)}</strong><small>목표 달성/계획 종목{achievementUncertainty(recordFacts.achievement?.weight)}</small></section>
+        <section><h3>유산소</h3><strong>{compactDuration(recordFacts.cardioMs)}</strong><small>수행 시간</small><strong>{count(recordFacts.achievement?.cardio)}</strong><small>목표 달성/계획 종목{achievementUncertainty(recordFacts.achievement?.cardio)}</small></section>
       </div> : !detail ? <div className={styles.recordColumns} aria-label="운동 기록 요약">
         <section><h3>전체</h3><strong>{compactDuration(elapsed)}</strong><small>전체 운동 시간</small>
           <strong>–</strong><small>비수행 시간</small></section>
@@ -166,7 +166,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
       </section>}
       {cardio.length > 0 && <section aria-label="유산소 수행">
         <div className={styles.performanceHeading}><h3 className={styles.eyebrow}>CARDIO</h3><hr/>
-          <b>수행 기록 {completedCardio}종목{recordFacts?.achievement.cardio.planned ? ` · 목표 달성 ${count(recordFacts.achievement.cardio)}${achievementUncertainty(recordFacts.achievement.cardio)}` : ''}</b></div>
+          <b>수행 기록 {completedCardio}종목{recordFacts?.achievement?.cardio.planned ? ` · 목표 달성 ${count(recordFacts.achievement?.cardio)}${achievementUncertainty(recordFacts.achievement?.cardio)}` : ''}</b></div>
         {cardio.map((item,index) => {
           const controls = item.recordId && recordChanges?.controls(item.recordId, item.plan?.name ?? '유산소')
           const correctedFields = item.recordId ? recordChanges?.corrected.get(item.recordId) : undefined

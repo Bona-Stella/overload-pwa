@@ -1,3 +1,4 @@
+import { useCardioEstimate } from '../settings/useCardioEstimate.ts'
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import {SavedWeightReview} from './SavedWeightReview.tsx'
@@ -149,6 +150,7 @@ export function ClosedWorkoutView({ state, controller, accountReady = true, manu
   const correcting = baseline !== null
   const pending = state.pending?.status === 'PENDING'
   const disabled = state.busy || !state.writable || !!server?.deletedAt || !!state.changesIssue || pending
+  const [autoEstimate] = useCardioEstimate(state.server?.userId ?? null)
   const batch = baseline && batchCorrection(baseline, drafts, deleted)
   const stale = !!baseline && baseline.version !== server?.version
   const dirty = !!(batch?.changed || batch?.errors.size)
@@ -227,7 +229,7 @@ export function ClosedWorkoutView({ state, controller, accountReady = true, manu
     const open = openId === id
     const markedForDeletion = deleted.has(id)
     const skipped = 'status' in record && record.status === 'SKIPPED'
-    const draft = open ? drafts.get(id) ?? newCorrection(baseline, record) : null
+    const draft = open ? drafts.get(id) ?? newCorrection(baseline, record, autoEstimate) : null
     const changed = markedForDeletion || !!batch?.errors.has(id)
       || !!batch?.body.setCorrections.some(value => value.id === id)
       || !!batch?.body.cardioCorrections.some(value => value.id === id)
@@ -264,7 +266,7 @@ export function ClosedWorkoutView({ state, controller, accountReady = true, manu
     }}>정정 모드 종료</Button>
   </div>
   return <><WorkoutSummary reviewContent={renderReview ? renderReview(correcting) : reviewContent} {...data}
-    recordFacts={preview?.recordFacts ?? data.recordFacts} achievementReasons={preview?.achievementReasons ?? data.achievementReasons} manufacturers={manufacturers}
+    recordFacts={preview?.recordFacts ?? data.recordFacts} manufacturers={manufacturers}
     onBack={async () => { if (!correcting || await canDiscard()) { closeMode(); onBack() } }} backLabel={backLabel}
     detail={!summary} takeInitialScroll={takeInitialScroll} recordMenu={menu} recordFooter={footer}
     recordChanges={{ preview: dirty, deleted, corrected: correctedRecordFields(baseline ?? server, state.changes?.events ?? [], batch?.display ?? server), controls }}>

@@ -22,7 +22,7 @@ const envelope = (value: unknown, scope: Scope): value is Record<string, unknown
 const ack = (x: unknown) => v.object(x) && v.uuid(x.sessionId) && v.counter(x.writerEpoch) && v.counter(x.acceptedLocalRevision) && v.counter(x.version)
   && v.instant(x.snapshotSavedAt) && v.instant(x.lastWorkoutSyncedAt) && typeof x.duplicate === 'boolean' && v.approvalResults(x.approvalResults)
 const recordAck = (x: unknown) => v.object(x) && v.uuid(x.sessionId) && v.status(x.status) && v.counter(x.version) && typeof x.changed === 'boolean'
-  && v.array(x.changeEventIds, v.uuid) && v.nullable(x.deletedAt, v.instant)
+  && v.array(x.changeEventIds, v.uuid) && v.nullable(x.deletedAt, v.instant) && v.nullable(x.achievement, v.achievement)
 const validRestSettings = (x: unknown) => v.object(x) && v.restDuration(x.restLowSeconds) && v.restDuration(x.restMediumSeconds) && v.restDuration(x.restHighSeconds)
 
 const exerciseKind = (value: Record<string, unknown>) =>
@@ -134,14 +134,14 @@ export class WorkoutApi {
     const query = new URLSearchParams({ limit: '20', ...(cursor ?? {}) })
     return this.call<ClosedPage>(scope, root + '/closed?' + query, 'GET', undefined, signal, x => v.object(x)
       && v.array(x.sessions, s => v.object(s) && v.uuid(s.id) && v.text(s.routineName) && ['FINISHED', 'AUTO_CLOSED'].includes(String(s.status)) && v.counter(s.version)
-        && v.text(s.workoutDate) && v.instant(s.startedAt) && v.nullable(s.endedAt, v.instant) && v.instant(s.closedAt) && v.nullable(s.deletedAt, v.instant) && v.workoutTiming(s.timing) && typeof s.recordCorrected === 'boolean')
+        && v.text(s.workoutDate) && v.instant(s.startedAt) && v.nullable(s.endedAt, v.instant) && v.instant(s.closedAt) && v.nullable(s.deletedAt, v.instant) && v.workoutTiming(s.timing) && typeof s.recordCorrected === 'boolean' && v.nullable(s.achievement, v.achievement))
       && v.nullable(x.next, n => v.object(n) && v.instant(n.beforeClosedAt) && v.uuid(n.beforeId)))
   }
   // Later phases may call these typed contracts; 5A mounts no corresponding write controls.
   takeover(scope: Scope, id: string, body: { dataGeneration: string; editorDeviceId: string; expectedWriterEpoch: string }, signal: AbortSignal) { return this.call<Session>(scope, idPath(root, id) + '/takeover', 'POST', body, signal, v.session, id) }
   snapshot(scope: Scope, id: string, body: SnapshotRequest, signal: AbortSignal) { return this.call<SnapshotAck>(scope, idPath(root, id) + '/snapshot', 'PUT', body, signal, ack, id) }
   finish(scope: Scope, id: string, body: FinishRequest, signal: AbortSignal) { return this.call<FinishAck>(scope, idPath(root, id) + '/finish', 'POST', body, signal,
-    x => ack(x) && v.object(x) && x.status === 'FINISHED' && v.counter(x.currentVersion) && v.nullable(x.deletedAt, v.instant) && v.instant(x.endedAt) && v.instant(x.closedAt) && v.assessment(x.completionAssessment), id) }
+    x => ack(x) && v.object(x) && x.status === 'FINISHED' && v.counter(x.currentVersion) && v.nullable(x.deletedAt, v.instant) && v.instant(x.endedAt) && v.instant(x.closedAt) && v.assessment(x.completionAssessment) && v.nullable(x.achievement, v.achievement), id) }
   resolve(scope: Scope, id: string, body: ActiveResolution, signal: AbortSignal) { return this.call<ResolutionAck>(scope, idPath(root, id) + '/approval-resolutions', 'POST', body, signal,
     x => v.object(x) && v.uuid(x.sessionId) && v.counter(x.version) && v.counter(x.writerEpoch) && v.counter(x.localRevision) && v.instant(x.lastWorkoutSyncedAt) && v.approvalResults(x.approvalResults), id) }
   resolveClosed(scope: Scope, id: string, body: ClosedResolution, signal: AbortSignal) { return this.call<ClosedResolutionAck>(scope, idPath(root, id) + '/closed-approval-resolutions', 'POST', body, signal,

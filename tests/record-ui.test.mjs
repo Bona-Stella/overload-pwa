@@ -8,7 +8,6 @@ import ts from 'typescript'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { session, scope, OTHER, routine } from './fixtures/workout-online-data.mjs'
-import { partialAchievement } from '../src/features/statistics/display-achievement.ts'
 import { dayStatus } from '../src/features/home/model.ts'
 import { weeklyPlanDisplay, actualAnalysis } from '../src/features/statistics/muscle-analysis.ts'
 import { recordRows, recordWeek } from '../src/features/history/record-feed.ts'
@@ -25,47 +24,13 @@ const { WeightReview }=await import('../src/features/workout-flow/WeightReview.t
 const { StatisticsView }=await import('../src/features/statistics/StatisticsPanel.tsx')
 const html=(component,props)=>renderToStaticMarkup(React.createElement(component,props))
 
-function partialSession(counts,performed,cardio=[]){
-  const s=session({status:'FINISHED'})
-  s.initialPlan.weightExercises=counts.map((setCount,i)=>({...s.initialPlan.weightExercises[0],sessionExerciseId:'slot-'+i,setCount}))
-  s.initialPlan.cardioActivities=cardio.map((plan,i)=>({sessionActivityId:'cardio-'+i,plan}))
-  s.snapshot.state.appliedPlan.weightExercises=structuredClone(s.initialPlan.weightExercises)
-  s.snapshot.state.sessionExercises=s.initialPlan.weightExercises.map(p=>({id:p.sessionExerciseId,kind:'WEIGHT',standardExerciseId:p.standardExerciseId}))
-  s.snapshot.state.performedSets=performed.flatMap((count,i)=>Array.from({length:count},(_,n)=>({sessionExerciseId:'slot-'+i,ordinal:n+1})))
-  s.snapshot.state.cardioResults=[]
-  return s
-}
-test('UI partial requires both exact-half set ratio and recognized-exercise ratio, with per-slot caps',()=>{
-  assert.equal(partialAchievement(partialSession([3,3,3,3],[3,3,0,0])),'met')
-  assert.equal(partialAchievement(partialSession([3,3,3,3],[2,2,0,0])),'below')
-  assert.equal(partialAchievement(partialSession([1,2,3],[1,2,0])),'met')
-  assert.equal(partialAchievement(partialSession([1,2,3],[1,1,0])),'below')
-  assert.equal(partialAchievement(partialSession([1,10,10],[100,0,0])),'below')
-  const changed=partialSession([3],[3]);changed.snapshot.state.appliedPlan.weightExercises=[]
-  assert.equal(partialAchievement(changed),'unknown')
-})
-test('cardio evaluates only present targets, uses AND, and mixed denominator includes both types',()=>{
-  const goal={targetSeconds:1800,targetDistanceKm:'5'}
-  const s=partialSession([],[],[goal])
-  const actual={sessionActivityId:'cardio-0',status:'COMPLETED',result:{activeMs:900000,distanceKm:'2.5'}}
-  s.snapshot.state.cardioResults=[actual]
-  assert.equal(partialAchievement(s),'met')
-  actual.result.distanceKm='2';assert.equal(partialAchievement(s),'below')
-  actual.result.distanceKm=null;assert.equal(partialAchievement(s),'unknown')
-  s.initialPlan.cardioActivities[0].plan.targetDistanceKm=null;assert.equal(partialAchievement(s),'met')
-  s.initialPlan.cardioActivities[0].plan={targetSeconds:0,targetDistanceKm:'5'};actual.result.distanceKm='2.5';assert.equal(partialAchievement(s),'met')
-  const mixed=partialSession([3,3],[3,0],[goal,goal]);mixed.snapshot.state.cardioResults=[actual]
-  assert.equal(partialAchievement(mixed),'met')
-  mixed.snapshot.state.cardioResults=[];assert.equal(partialAchievement(mixed),'below')
-})
-test('home and records use one display classifier without treating official fractional effectiveDay as UI partial',()=>{
-  const day={status:'PLANNED',effectiveDay:'0.5',reviewStatus:'PERFORMED',selectedSessionId:OTHER}
+test('the day badge displays the server status independently of the official fraction',()=>{
+  const day={status:'PLANNED',effectiveDay:'0',officialFraction:{numerator:'0',denominator:'1'},displayStatus:'PARTIAL',reviewStatus:'PERFORMED',selectedSessionId:OTHER}
   const before=structuredClone(day)
-  assert.equal(dayStatus(day,'2026-11-13','2026-11-14').kind,'unknown')
-  assert.equal(dayStatus(day,'2026-11-13','2026-11-14','met').mark,'△')
-  assert.equal(dayStatus(day,'2026-11-13','2026-11-14','below').mark,'×')
-  assert.equal(dayStatus({...day,effectiveDay:'1'},'2026-11-13','2026-11-14','below').mark,'✓')
-  assert.equal(dayStatus(day,'2026-11-16','2026-11-14','below').mark,'월')
+  assert.equal(dayStatus(day,'2026-11-13','2026-11-14').mark,'△')
+  assert.equal(dayStatus({...day,displayStatus:'BELOW'},'2026-11-13','2026-11-14').mark,'×')
+  assert.equal(dayStatus({...day,displayStatus:'FULL'},'2026-11-13','2026-11-14').mark,'✓')
+  assert.equal(dayStatus(day,'2026-11-16','2026-11-14').mark,'월')
   assert.deepEqual(day,before)
 })
 test('weekly plan displays server buckets, zeroes and independent contribution subtotals',()=>{
@@ -127,7 +92,7 @@ test('approval UI presents drafts and disabled server action, without invoking a
   assert.match(result,/공식 승인 중량은 저장되지 않습니다/)
 })
 test('changed combination is excluded in the display while same-combination extra exercise preserves original eligibility',()=>{
-  const s=partialSession([3],[3]),before=structuredClone(s)
+  const s=session({status:'FINISHED'}),before=structuredClone(s)
   assert.equal(changedOriginalCombination(s.initialPlan,s.snapshot.state),false)
   s.snapshot.state.appliedPlan.weightExercises.push({...s.snapshot.state.appliedPlan.weightExercises[0],sessionExerciseId:'added'})
   assert.equal(changedOriginalCombination(s.initialPlan,s.snapshot.state),false)
