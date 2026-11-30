@@ -4,6 +4,8 @@ import type { AuthController } from '../auth/controller.ts'
 import type { ProgressAssessment, CardioActivity, CatalogExercise, WeeklyMusclePlanData, StandardExerciseDetail, WorkoutSettingsResponse, StandardExercise, Manufacturer, Scope, Start, RoutineList, Routine, CreateRoutine, UpdateRoutine, Session, SnapshotRequest, SnapshotAck, FinishRequest, FinishAck,
   ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, SessionBenchmarks, ChangeEvents, ClosedPage, ClosedCursor } from './types.ts'
 import * as v from './validation.ts'
+import type { CardioLookup, RecentCardio, RecentPerformance, WeightLookup } from './recent-performance.ts'
+import { recentCardioResponse, recentPerformanceResponse } from './recent-performance.ts'
 
 export class WorkoutApiError extends Error {
   readonly code: string
@@ -40,13 +42,24 @@ export class WorkoutApi {
   private readonly transport: WorkoutTransport
   constructor(transport: WorkoutTransport) { this.transport = transport }
   private async call<T>(scope: Scope, path: string, method: string, body: unknown, signal: AbortSignal, guard: (value: unknown) => boolean, id?: string, statuses = [200]): Promise<T> {
-    if (!v.uuid(scope.userId) || !v.counter(scope.dataGeneration)) throw new WorkoutApiError('INVALID_SCOPE')
     if (v.object(body) && body.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)
+    return this.scopedRequest(scope, path, method, body, signal, guard, id, statuses)
+  }
+  private async scopedRequest<T>(scope: Scope, path: string, method: string, body: unknown, signal: AbortSignal, guard: (value: unknown) => boolean, id?: string, statuses = [200]): Promise<T> {
+    if (!v.uuid(scope.userId) || !v.counter(scope.dataGeneration)) throw new WorkoutApiError('INVALID_SCOPE')
     const result = await this.transport.workoutRequest(scope.userId, path, method, body, signal)
     if (!statuses.includes(result.status)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
     if (!envelope(result.data, scope) || !guard(result.data)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
     if (id && result.data.id !== id && result.data.sessionId !== id) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
     return result.data as T
+  }
+  recentPerformance(scope: Scope, items: WeightLookup[], signal: AbortSignal) {
+    return this.scopedRequest<Scope & { items: RecentPerformance[] }>(scope, root + '/recent-performance/lookup', 'POST', { items }, signal,
+      data => recentPerformanceResponse(data, items))
+  }
+  recentCardio(scope: Scope, items: CardioLookup[], signal: AbortSignal) {
+    return this.scopedRequest<Scope & { items: RecentCardio[] }>(scope, root + '/recent-cardio/lookup', 'POST', { items }, signal,
+      data => recentCardioResponse(data, items))
   }
   weightReview(scope:Scope,id:string,signal:AbortSignal){return this.call<SavedReview>(scope,'/api/v1/workout-sessions/'+id+'/weight-review','GET',undefined,signal,savedReview,id)}
   approveReview(scope:Scope,id:string,body:ReviewApproval,signal:AbortSignal){return this.call<SavedReview>(scope,'/api/v1/workout-sessions/'+id+'/weight-review-approvals','POST',body,signal,savedReview,id)}

@@ -22,12 +22,14 @@ export function createLocalWorkout(server: Session, restPolicy: RestPolicy): Loc
   const state = structuredClone(server.snapshot.state)
   const weights: LocalWorkout['weights'] = {}
   for (const e of state.appliedPlan.weightExercises) {
-    const initial = server.initialPlan.weightExercises.find(x => x.sessionExerciseId === e.sessionExerciseId && x.loadType === e.loadType)
+    const origin = server.initialPlan.weightExercises.find(x => x.sessionExerciseId === e.sessionExerciseId)
+    const initial = origin?.loadType === e.loadType ? origin : undefined
     const last = state.performedSets.filter(x => x.sessionExerciseId === e.sessionExerciseId && x.loadType === e.loadType)
       .reduce<(typeof state.performedSets)[number] | undefined>((latest, set) =>
         !latest || Date.parse(set.completedAt) >= Date.parse(latest.completedAt) ? set : latest, undefined)
     // A prior request/record is historical context, never an implicit new approval.
     weights[e.sessionExerciseId] = { value: last ? actualSetWeight(last) : initial?.approvedWeightKg ?? '0',
+      ...(!origin && !last ? { initial: true } : {}),
       context: last?.weightContext.kind === 'UNVERIFIED' ? { kind: 'TODAY_ONLY', requestId: null }
         : last?.weightContext ?? { kind: initial ? 'INITIAL_APPROVED' : 'TODAY_ONLY', requestId: null } }
   }
@@ -236,7 +238,8 @@ export function updateTargets(workout: LocalWorkout, id: string, setCount: numbe
 export function changeEquipment(workout: LocalWorkout, id: string, settings: Equipment) {
   if (!equipment(settings)) throw new WorkoutActionError('장비 설정을 확인해 주세요.')
   const current = requireWeight(workout, id)
-  if (current.loadType !== settings.loadType && (current.loadType === 'BODYWEIGHT' || settings.loadType === 'BODYWEIGHT')) {
+  if (!workout.weights[id]?.initial && current.loadType !== settings.loadType &&
+    (current.loadType === 'BODYWEIGHT' || settings.loadType === 'BODYWEIGHT')) {
     setWorkingWeight(workout, id, '0', { kind: 'TODAY_ONLY', requestId: null })
   }
   if (workout.initialPlan.weightExercises.some(p => p.sessionExerciseId === id)

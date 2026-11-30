@@ -7,6 +7,7 @@ import { WorkoutOnlineController, startBody } from '../src/features/workout-onli
 import { LocalStoreError, WorkoutStore } from '../src/features/workout-online/storage.ts'
 import { searchExercises } from '../src/features/workout-online/catalog.ts'
 import { cardioPlan, draftCardio } from '../src/features/workout-online/cardio-draft.ts'
+import { suggestedWeight } from '../src/features/workout-online/recent-performance.ts'
 import * as validate from '../src/features/workout-online/validation.ts'
 import { USER, OTHER, DEVICE, ROUTINE, scope, start, session, routine, bootstrap } from './fixtures/workout-online-data.mjs'
 import { handoffTransport } from './fixtures/handoff-transport.mjs'
@@ -731,6 +732,45 @@ test('provisional assessment validates owner, generation, session, kind and matc
     data={...valid,...patch};await assert.rejects(()=>api.progressAssessment(scope,start.id,signal))
   }
   data={...valid,evaluation:null,reasonCodes:['DELOAD_SESSION']};assert.equal((await api.progressAssessment(scope,start.id,signal)).evaluation,null)
+})
+
+test('recent lookup sends the batch without scope fields and validates order, decimal precision and shared session', async () => {
+  const signal = new AbortController().signal
+  const keys = ['first', 'missing']
+  const request = keys.map(key => ({ key, standardExerciseId: OTHER, manufacturerId: null, loadType: null, sourcePlacementId: null }))
+  const ended = { sessionId: DEVICE, endedAt: '2026-11-30T01:00:00.123456Z' }
+  const response = { ...scope, items: [
+    { key: 'first', latestWeight: { ...ended, performedSetId: OTHER, weightKg: '37.125001' },
+      previousRepetitions: { ...ended, sessionExerciseId: ROUTINE, sourcePlacementId: null,
+        sets: [{ ordinal: 1, reps: 11 }, { ordinal: 3, reps: 6 }] } },
+    { key: 'missing', latestWeight: null, previousRepetitions: null },
+  ] }
+  let data = response
+  const api = new WorkoutApi({ workoutRequest: async (owner, path, method, body, received) => {
+    assert.equal(owner, scope.userId)
+    assert.equal(path, '/api/v1/workout-sessions/recent-performance/lookup')
+    assert.equal(method, 'POST')
+    assert.deepEqual(body, { items: request })
+    assert.equal(received, signal)
+    return { status: 200, data }
+  } })
+  const result = await api.recentPerformance(scope, request, signal)
+  assert.equal(suggestedWeight({ status: 'ready', value: result.items[0] }), '37.125001')
+  assert.equal(suggestedWeight({ status: 'ready', value: result.items[1] }), '0')
+  assert.equal(suggestedWeight({ status: 'pending' }), '')
+  assert.equal(suggestedWeight({ status: 'failed' }), '')
+  const changed = (change) => { const copy = structuredClone(response); change(copy); return copy }
+  for (const [invalid, code] of [
+    [changed(value => value.userId = OTHER), 'OWNER_MISMATCH'],
+    [changed(value => value.dataGeneration = '0'), 'DATA_GENERATION_MISMATCH'],
+    [changed(value => value.items.reverse()), 'RESPONSE_INVALID'],
+    [changed(value => value.items[0].latestWeight.weightKg = 37.125001), 'RESPONSE_INVALID'],
+    [changed(value => value.items[0].previousRepetitions.sessionId = OTHER), 'RESPONSE_INVALID'],
+    [changed(value => value.items[0].previousRepetitions.sets.reverse()), 'RESPONSE_INVALID'],
+  ]) {
+    data = invalid
+    await assert.rejects(api.recentPerformance(scope, request, signal), { code })
+  }
 })
 
 test('benchmarks reads scoped sealed evidence and rejects extraneous generation, session or invalid fact counts', async () => {

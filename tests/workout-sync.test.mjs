@@ -122,7 +122,7 @@ test('lost ACK reconciles by detail and identical replay without new revision or
 test('offline actual cardio measurements survive ACK loss with byte-identical replay and one remote record',async()=>{
   let lose=true;const e=await setup({afterSend:async()=>{if(lose){lose=false;throw Error('lost cardio ACK')}}})
   e.online(false)
-  await e.c.change(w=>{m.addCardio(w,{kind:'TREADMILL',name:'offline run',targetSeconds:1800,targetDistanceKm:null,intensity:{mode:'SPEED',value:'20'},inclinePercent:null,resistance:null});const id=w.currentExerciseId;m.timerAction(w,id,'start',time);w.timers[id].speed='8';m.completeCardio(w,id,time+1800000)})
+  await e.c.change(w=>{m.addCardio(w,{kind:'TREADMILL',name:'offline run',targetSeconds:1800,targetDistanceKm:null,intensity:{mode:'SPEED',value:'20'},inclinePercent:null,resistance:null});const id=w.currentExerciseId;m.timerAction(w,id,'start',time);w.timers[id].speed='8';w.timers[id].speedSource='manual';m.completeCardio(w,id,time+1800000,undefined,true)})
   assert.equal(e.writes.length,0);const before=e.read().snapshot.cardioResults[0];assert.equal(before.result.distanceKm,null);assert.equal(projectCardioResult(before.result).distanceKm,'4')
   e.online(true);await e.c.retrySync();await e.c.syncSettled()
   assert.equal(e.writes.length,2);assert.equal(e.writes[0],e.writes[1]);assert.equal(e.remote().snapshot.state.cardioResults.length,1)

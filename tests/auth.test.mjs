@@ -54,6 +54,16 @@ test('lost START, snapshot and FINISH responses leave a reachable account availa
   }
 })
 
+test('a timed-out CSRF-protected recent lookup leaves a reachable account available', async () => {
+  const { api, controller, setSession } = fake()
+  setSession({ userId: USER })
+  await controller.start()
+  api.workoutRequest = async () => { throw new AuthError('TIMEOUT') }
+  await assert.rejects(controller.workoutRequest(USER, '/api/v1/workout-sessions/recent-performance/lookup',
+    'POST', { items: [] }, new AbortController().signal), { code: 'TIMEOUT' })
+  assert.equal(controller.getSnapshot().status, 'authenticated')
+})
+
 test('session 401 is anonymous with credentialed uncached fetch, not a fabricated local login', async () => {
   let options
   const api = new AuthApi(async (path, init) => { assert.equal(path, '/api/v1/auth/session'); options = init; return json({ code: 'AUTHENTICATION_REQUIRED' }, 401) })

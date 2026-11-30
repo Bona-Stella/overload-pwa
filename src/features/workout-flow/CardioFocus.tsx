@@ -47,7 +47,7 @@ export function CardioActual({ result, correctedFields, timeModified = corrected
 function CardioReview({ draft, activeMs, plan, previous, estimate, issue, onDraft, onCancel, preview }: {
   draft: CardioDraft; activeMs: number; plan: CardioFocusData['plan']; estimate: boolean; issue: ReactNode
   onDraft: (value: Partial<CardioDraft>) => void; onCancel: () => void; preview: boolean
-  previous?: ActualCardio
+  previous?: CardioFocusData['previous']
 }) {
   const motion = supportsCardioMotion(plan.kind)
   const measuredSeconds = String(roundedDurationMs(activeMs))
@@ -57,7 +57,7 @@ function CardioReview({ draft, activeMs, plan, previous, estimate, issue, onDraf
   const pastDistance = previous?.distanceKm
   const initial = {
     distance: pastDistance && Number(pastDistance) >= .001 && Number(pastDistance) <= 500 ? pastDistance : estimated.distance,
-    speed: previous?.measurement?.actualSpeedKmh ?? (plan.intensity?.mode === 'SPEED' ? plan.intensity.value
+    speed: previous?.actualSpeedKmh ?? (plan.intensity?.mode === 'SPEED' ? plan.intensity.value
       : estimated.distance ? calculatedSpeed(estimated.distance, recordMs) : undefined),
     bpm: previous?.averageBpm == null || previous.averageBpm > 250 ? undefined : String(previous.averageBpm),
   }

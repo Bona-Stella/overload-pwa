@@ -1,12 +1,12 @@
-import type { CardioPlan, CardioResult, Session, PerformedSet, StandardExercise } from '../workout-online/types.ts'
+import type { CardioResult, PerformedSet, StandardExercise } from '../workout-online/types.ts'
 import type { CardioFocusData, SetResult, WeightFocusData } from '../workout-flow/types.ts'
 import type { EditorState } from './controller.ts'
 import type { CardioTimer, LocalWorkout, SetDraft } from './types.ts'
 import { slotKey } from './types.ts'
 import { elapsed, emptyTimer } from './model.ts'
 import { suggestedReps } from '../workout/reps.ts'
-import { latestActualWeight, previousWeightSets } from '../workout-online/workout-history.ts'
-import { actualSetWeight } from '../workout-online/bodyweight-load.ts'
+import type { RecentPerformance, Suggestions, WeightLookup } from '../workout-online/recent-performance.ts'
+import { suggestedWeight } from '../workout-online/recent-performance.ts'
 
 export function workoutExerciseName(id: string, snapshot: LocalWorkout['snapshot'], initialPlan: LocalWorkout['initialPlan'],
   definitions: StandardExercise[], names?: LocalWorkout['exerciseNames']) {
@@ -20,29 +20,27 @@ export function resultView(set: PerformedSet): SetResult {
     manufacturerId: set.manufacturerId, loadType: set.loadType, at: Date.parse(set.completedAt),
     mode: set.weightContext.kind === 'INITIAL_APPROVED' ? 'approved' : set.weightContext.kind === 'APPROVAL_REQUEST' ? 'progression' : 'today' }
 }
-export function previousRecords(history: Session[], workout: LocalWorkout, id: string) {
-  const current = workout.snapshot.appliedPlan.weightExercises.find(p => p.sessionExerciseId === id)!
-  const standard = workout.snapshot.sessionExercises.find(e => e.id === id)?.standardExerciseId
-  const placement = workout.initialPlan.weightExercises.find(plan => plan.sessionExerciseId === id)?.sourcePlacementId
-  const duplicate = workout.snapshot.appliedPlan.weightExercises.some(plan => plan.sessionExerciseId !== id &&
-    plan.manufacturerId === current.manufacturerId && plan.loadType === current.loadType &&
-    workout.snapshot.sessionExercises.some(exercise => exercise.id === plan.sessionExerciseId && exercise.standardExerciseId === standard))
-  const sets = standard ? previousWeightSets(history, standard, current, placement, duplicate) : []
-  return new Map(sets.map(s => [s.ordinal, { kg: actualSetWeight(s), reps: String(s.reps) }]))
+export function weightLookup(workout: LocalWorkout, id: string): WeightLookup | null {
+  const plan = workout.snapshot.appliedPlan.weightExercises.find(p => p.sessionExerciseId === id)
+  const standardExerciseId = workout.snapshot.sessionExercises.find(e => e.id === id)?.standardExerciseId
+  if (!plan || !standardExerciseId) return null
+  const { manufacturerId, loadType } = plan
+  const sourcePlacementId = workout.initialPlan.weightExercises.find(p => p.sessionExerciseId === id)?.sourcePlacementId ?? null
+  const key = JSON.stringify([id, standardExerciseId, manufacturerId, loadType, sourcePlacementId])
+  return { key, standardExerciseId, manufacturerId, loadType, sourcePlacementId }
 }
-function workingValue(workout: LocalWorkout, id: string, history: Session[] | null) {
+function recentPerformance(workout: LocalWorkout, id: string, suggestions?: Suggestions<RecentPerformance>) {
+  const lookup = weightLookup(workout, id)
+  return lookup ? suggestions?.get(lookup.key) : undefined
+}
+export function inputDraft(workout: LocalWorkout, id: string, ordinal: number, suggestions?: Suggestions<RecentPerformance>, pending?: Partial<SetDraft>): SetDraft {
+  const plan = workout.snapshot.appliedPlan.weightExercises.find(p => p.sessionExerciseId === id)!
   const working = workout.weights[id]
-  const plan = workout.snapshot.appliedPlan.weightExercises.find(p => p.sessionExerciseId === id)!
-  const standard = workout.snapshot.sessionExercises.find(e => e.id === id)?.standardExerciseId
-  const previous = working?.initial && standard && history ? latestActualWeight(history, standard, plan) : undefined
-  return { value: previous ?? working?.value ?? '', previous }
-}
-export function inputDraft(workout: LocalWorkout, id: string, ordinal: number, history: Session[] | null, pending?: Partial<SetDraft>): SetDraft {
-  const plan = workout.snapshot.appliedPlan.weightExercises.find(p => p.sessionExerciseId === id)!
-  const prior = history && previousRecords(history, workout, id).get(ordinal)
+  const suggestion = recentPerformance(workout, id, suggestions)
+  const prior = suggestion?.status === 'ready' ? suggestion.value.previousRepetitions?.sets.find(set => set.ordinal === ordinal) : undefined
   return {
-    weight: workingValue(workout, id, history).value || '0',
-    reps: prior ? prior.reps : suggestedReps(plan.minReps, plan.maxReps),
+    weight: working?.initial ? suggestedWeight(suggestion) : working?.value ?? '',
+    reps: prior ? String(prior.reps) : suggestedReps(plan.minReps, plan.maxReps),
     ...workout.drafts[slotKey(id, ordinal)],
     ...pending,
   }
@@ -56,21 +54,23 @@ export function plannedOrdinals(workout: LocalWorkout, id: string) {
   for (let ordinal = 1; ordinals.size < visible; ordinal++) if (!excluded.has(ordinal)) ordinals.add(ordinal)
   return [...ordinals].sort((a, b) => a - b)
 }
-export function flowWeights(state: EditorState, history: Session[] | null = [], definitions: StandardExercise[] = [], historyPending = history === null): WeightFocusData[] {
+export function flowWeights(state: EditorState, suggestions?: Suggestions<RecentPerformance>, definitions: StandardExercise[] = []): WeightFocusData[] {
   const w = state.workout!
   return w.snapshot.appliedPlan.weightExercises.map(plan => {
     const id = plan.sessionExerciseId, initial = w.initialPlan.weightExercises.find(p => p.sessionExerciseId === id)
     const working = w.weights[id]
-    const { value: workingKg, previous: previousKg } = workingValue(w, id, history)
+    const suggestion = recentPerformance(w, id, suggestions)
+    const workingKg = working?.initial ? suggestedWeight(suggestion) : working?.value ?? ''
     const requests = w.snapshot.approvalRequests.filter(r => r.sessionExerciseId === id)
     const applied = requests.filter(r => w.approvalResults.some(a => a.id === r.id && a.status === 'APPLIED')).at(-1)
-    const previous = previousRecords(history ?? [], w, id)
+    const previous = new Map(suggestion?.status === 'ready' ?
+      suggestion.value.previousRepetitions?.sets.map(set => [set.ordinal, { reps: String(set.reps) }]) : [])
     const performed = w.snapshot.performedSets.filter(s => s.sessionExerciseId === id)
     return { id, standardId: w.snapshot.sessionExercises.find(e => e.id === id)?.standardExerciseId ?? '',
       plannedCount: plan.setCount,
       name: workoutExerciseName(id, w.snapshot, w.initialPlan, definitions, w.exerciseNames), min: plan.minReps, max: plan.maxReps,
       manufacturerId: plan.manufacturerId, loadType: plan.loadType, working: workingKg, workingInitial: working?.initial || !workingKg,
-      workingFromHistory: typeof previousKg === 'string', workingAmbiguous: previousKg === null,
+      workingUnavailable: working?.initial && !workingKg ? suggestion?.status === 'pending' ? 'pending' : 'unavailable' : undefined,
       approved: applied?.nextApprovedWeightKg ?? initial?.approvedWeightKg ?? null,
       mode: working?.context.kind === 'INITIAL_APPROVED' ? 'approved' : working?.context.kind === 'APPROVAL_REQUEST' ? 'progression' : 'today',
       memo: state.memos?.[id] ?? w.equipmentMemos?.[id] ?? '',
@@ -79,9 +79,9 @@ export function flowWeights(state: EditorState, history: Session[] | null = [], 
         const existing = { ...w.drafts[key], ...state.drafts[key] }
         const prior = previous.get(ordinal)
         const result = performed.find(s => s.ordinal === ordinal)
-        return { id: ordinal, draft: { kg: existing.weight ?? (workingKg || '0'), reps: existing.reps ?? prior?.reps ?? suggestedReps(plan.minReps, plan.maxReps) },
+        return { id: ordinal, draft: { kg: existing.weight ?? workingKg, reps: existing.reps ?? prior?.reps ?? suggestedReps(plan.minReps, plan.maxReps) },
           repsInitial: existing.reps === undefined,
-          previous: prior, repsPending: historyPending && previous.size === 0 && existing.reps === undefined, ...(result ? { result: resultView(result) } : {}) }
+          previous: prior, repsPending: suggestion?.status === 'pending' && existing.reps === undefined, ...(result ? { result: resultView(result) } : {}) }
       }) }
   })
 }
@@ -98,18 +98,6 @@ export function flowCardio(state: EditorState, now: number): (CardioFocusData & 
       initialPlan: w.initialPlan.cardioActivities.find(activity => activity.sessionActivityId === id)?.plan,
       result: result?.result ?? undefined, activeMs: result?.result?.activeMs ?? elapsed(timer, Math.max(now, timer.runningSince ? Date.parse(timer.runningSince) : now)) }
   })
-}
-export function previousCardioResult(history: Session[] | null, plan: CardioPlan) {
-  if (!plan.standardExerciseId || !plan.activityId) return undefined
-  for (const record of history ?? []) {
-    if (record.status !== 'FINISHED' || record.deletedAt) continue
-    const matching = record.snapshot.state.appliedPlan.cardioActivities.filter(activity =>
-      activity.plan.standardExerciseId === plan.standardExerciseId && activity.plan.activityId === plan.activityId && activity.plan.kind === plan.kind)
-    const results = record.snapshot.state.cardioResults.filter(result => result.status === 'COMPLETED' &&
-      matching.some(activity => activity.sessionActivityId === result.sessionActivityId))
-    if (results.length) return results.length === 1 ? results[0].result ?? undefined : undefined
-  }
-  return undefined
 }
 export function cardioPhase(result: CardioResult | undefined, timer: CardioTimer | undefined): CardioFocusData['phase'] {
   return result ? result.status === 'SKIPPED' ? 'skipped' : 'completed'

@@ -22,13 +22,14 @@ import { formatDuration } from '../workout/model.ts'
 import { ExerciseList, WeightChange, ConfirmWorkoutAction, SessionExerciseSearch, SessionCardioPlan } from '../workout-flow/WorkoutDialogs.tsx'
 import { exerciseDescription } from '../workout-online/catalog-label.ts'
 import { equipmentLabel } from '../workout-online/equipment.ts'
-import type { CardioActivity, Manufacturer, ProgressAssessment, Session, StandardExercise } from '../workout-online/types.ts'
+import type { CardioActivity, Manufacturer, ProgressAssessment, StandardExercise } from '../workout-online/types.ts'
 import { decimalDraft } from '../workout-online/validation.ts'
 import type { EditorState, LocalWorkoutController } from './controller.ts'
 import type { LocalWorkout } from './types.ts'
 import { slotKey } from './types.ts'
 import * as model from './model.ts'
-import { flowCardio, flowWeights, inputDraft, isWeightDone, previousCardioResult } from './flow-data.ts'
+import { flowCardio, flowWeights, inputDraft, isWeightDone } from './flow-data.ts'
+import type { RecentCardio, RecentPerformance, Suggestions } from '../workout-online/recent-performance.ts'
 import { workoutSaveStatus } from './save-status.ts'
 import { WorkoutActionError } from './action-error.ts'
 import type { WorkoutActionFailure } from './action-error.ts'
@@ -43,9 +44,10 @@ type Modal = 'list' | 'weight' | 'end' | 'add' | 'replace' | 'cardio' | 'edit-ca
 const restKey = (rest: LocalWorkout['rest']) => rest ? [rest.sessionExerciseId, rest.ordinal, rest.startedAt].join(':') : null
 const REST_TRANSITION_GUARD_MS = 275
 const FINAL_SET_REVIEW_WINDOW_MS = 750
-export function LocalWorkoutView({ state, controller, definitions, manufacturers = [], activities = [], history = [], historyPending, historyFailed, visible = true, onHome = () => {}, backLabel, notices, progressAssessment, progressAssessmentPending = false, benchmarks, createSetId, preparingSummary = false, confirmingFinish = false, navigationIssue, recheckIssue, localOnly = false, onReconnect, onRecheckSession, onReopenLocal, retryFinish, reopeningLocal = false }: {
+export function LocalWorkoutView({ state, controller, definitions, manufacturers = [], activities = [], suggestions, cardioSuggestions, visible = true, onHome = () => {}, backLabel, notices, progressAssessment, progressAssessmentPending = false, benchmarks, createSetId, preparingSummary = false, confirmingFinish = false, navigationIssue, recheckIssue, localOnly = false, onReconnect, onRecheckSession, onReopenLocal, retryFinish, reopeningLocal = false }: {
   state: EditorState; controller: LocalWorkoutController; definitions: StandardExercise[]; manufacturers?: Manufacturer[]
-  activities?: CardioActivity[]; history?: Session[] | null; historyPending?: boolean; historyFailed?: boolean; visible?: boolean; onHome?: () => void; backLabel?: string; notices?: ReactNode
+  activities?: CardioActivity[]; suggestions?: Suggestions<RecentPerformance>; cardioSuggestions?: Suggestions<RecentCardio>
+  visible?: boolean; onHome?: () => void; backLabel?: string; notices?: ReactNode
   progressAssessment?: ProgressAssessment; progressAssessmentPending?: boolean; benchmarks?: SessionBenchmarks
   createSetId?: () => string; preparingSummary?: boolean; confirmingFinish?: boolean; navigationIssue?: string; recheckIssue?: string
   localOnly?: boolean; onReconnect?: () => void; onRecheckSession?: () => void; onReopenLocal?: () => void; reopeningLocal?: boolean
@@ -89,11 +91,7 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
   useEffect(() => {
     if (visible && recheckIssue) showFeedback(recheckIssue, 'error')
   }, [visible, recheckIssue, showFeedback])
-  const weights = useMemo(() => state.workout ? flowWeights(state, history, definitions, historyPending) : [],
-    [state, history, definitions, historyPending])
-  const cardioPlans = workout?.snapshot.appliedPlan.cardioActivities
-  const cardioHistory = useMemo(() => new Map(cardioPlans?.map(activity =>
-    [activity.sessionActivityId, previousCardioResult(history, activity.plan)])), [history, cardioPlans])
+  const weights = useMemo(() => state.workout ? flowWeights(state, suggestions, definitions) : [], [state, suggestions, definitions])
   const weight = weights.find(weight => weight.id === workout?.currentExerciseId)
   const nextSet = weight?.sets.find(set => !set.result)
   const completeWeight = !!weight && isWeightDone(weight)
@@ -319,11 +317,13 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
     if (nextSetScope && completionGuard.current === nextSetScope) return
     const current = controller.getSnapshot()
     if (!current.workout || current.workout.currentExerciseId !== id) return
-    if (weight.workingInitial && !weight.workingFromHistory && (historyFailed || weight.workingAmbiguous)) {
-      feedback.show('이전 중량을 확인하지 못했어요. 진행 중량을 확인해 주세요.', 'warning')
+    const draft = inputDraft(current.workout, id, ordinal, suggestions, current.drafts[slotKey(id, ordinal)])
+    if (weight.workingInitial && !draft.weight) {
+      feedback.show(weight.workingUnavailable === 'pending'
+        ? '이전 중량을 확인 중이에요. 잠시 기다리거나 진행 중량을 입력해 주세요.'
+        : '이전 중량을 확인하지 못했어요. 진행 중량을 입력해 주세요.', 'warning')
       return
     }
-    const draft = inputDraft(current.workout, id, ordinal, history, current.drafts[slotKey(id, ordinal)])
     if (!validate(() => setCompletionInput(draft, weight.loadType))) return
     feedback.clearError()
     if (event && weight.sets.filter(set => !set.result).length === 1) footerRepeatGuard.arm(event)
@@ -458,6 +458,7 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
     if (!exercise) return null
     const weight = 'sets' in exercise ? exercise : undefined
     const activity = 'plan' in exercise ? exercise : undefined
+    const cardioSuggestion = activity ? cardioSuggestions?.get(activity.id) : undefined
     const navigation = <ExerciseNavigation previous={items[at - 1]} next={items[at + 1]} onList={() => setModal('list')} onGo={go} preview={preview} />
     const id = exercise.id
     const started = model.weightStarted(workout, id)
@@ -497,7 +498,7 @@ export function LocalWorkoutView({ state, controller, definitions, manufacturers
             <Button disabled={weight.sets.some(s => !!s.result)} onClick={() => setModal('replace')}>현재 종목 교체</Button>
             <Button variant="danger" disabled={weight.sets.some(s => !!s.result) || items.length < 2} onClick={() => setModal('remove')}>현재 종목 제외</Button>
           </Card></>} />}
-      {activity && <CardioFocus preview={preview} cardio={{ ...activity, previous: cardioHistory.get(activity.id) }} activeMs={activity.activeMs} estimate={estimateCardio} navigation={navigation} editing={!preview && editing}
+      {activity && <CardioFocus preview={preview} cardio={{ ...activity, previous: cardioSuggestion?.status === 'ready' ? cardioSuggestion.value.previous ?? undefined : undefined }} activeMs={activity.activeMs} estimate={estimateCardio} navigation={navigation} editing={!preview && editing}
         onEdit={() => setEditing(v => !v)} onUndo={() => setModal('undo-cardio')}
         onDraft={patch => { feedback.clearError(); controller.cardioDraft(id, patch) }}
         onCancelReview={() => void act(w => { if (w.timers[id]) w.timers[id].reviewing = false })}

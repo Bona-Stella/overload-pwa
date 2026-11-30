@@ -2,7 +2,6 @@ import { usePageRead } from '../../app/usePageRead.ts'
 import { useDetailReturn } from '../history/useRecordDetailHistory.ts'
 import ui from '../../components/ui.module.css'
 import {SearchExerciseDetails} from '../../components/SearchExerciseDetails.tsx'
-import { loadWorkoutHistory } from './workout-history.ts'
 import { clearClosedRecords } from './closed-record-read.ts'
 import { CombinationMemoProvider } from './CombinationMemo.tsx'
 import type { LiveSchedule } from '../statistics/weekly-schedule.ts'
@@ -72,10 +71,9 @@ type ScheduleEditorState = { type: 'assign'; id: string; base: LiveSchedule; pri
 type RenameDraft = { id: string; version: string; base: LiveSchedule; value: string; issue?: string }
 const editorIdentity = (session: Session) => [session.userId, session.dataGeneration, session.id, session.editorDeviceId, session.writerEpoch].join(':')
 
-export function WorkspaceView({ state, controller, api, training, enabled, activities = [], routes, visible = true, history, historyStatus }: {
+export function WorkspaceView({ state, controller, api, training, enabled, activities = [], routes, visible = true }: {
   state: OnlineState; controller: WorkoutOnlineController; api: WorkoutApi; training: TrainingSchedule
   enabled: boolean; activities?: CardioActivity[]; routes: ReturnType<typeof useRoutineEditorRoutes>; visible?: boolean
-  history?: Session[]; historyStatus?: 'pending' | 'ready' | 'failed'
 }) {
   const { schedule, protection } = training
   const [requestedPlan, setRequestedPlan] = useState<string | null>(null)
@@ -361,7 +359,8 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
         retry={editorRefresh && (editorRefresh.failed || editorRefresh.retrying) &&
           <RefreshButton loading={!editorRefresh.failed} failure={editorRefresh.failed ? '최신 루틴을 불러오지 못했어요.' : null}
             onRefresh={() => controller.retryRoutineRefresh(editor.routine!.id)} />} />}
-      {editor && !editor.readOnly && <RoutineForm key={editor.routine?.id ?? 'new'} routine={editor.routine} activities={activities} history={history} historyStatus={historyStatus}
+      {editor && !editor.readOnly && <RoutineForm key={editor.routine?.id ?? 'new'} routine={editor.routine} activities={activities}
+        recentApi={enabled ? api : undefined} recentScope={state.scope} recordsRevision={state.recordsRevision}
         onSaved={(id, name) => {
           if (!editor.routine) setCreated({ id, name })
           feedback.show(editor.routine ? '루틴 변경사항을 저장했습니다.' : '루틴을 만들었습니다.')
@@ -578,41 +577,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       void controller.showDetail(detailId)
     }
   }, [detailId, accountReady, state.status, state.busy, state.detail?.id, controller])
-  const [repHistory, setRepHistory] = useState<{ key: string; attempt: number; sessions: Session[]; pending: boolean; complete: boolean } | null>(null)
   useEffect(() => () => clearClosedRecords(api), [api, state.scope?.userId, state.scope?.dataGeneration, auth.userId, accountReady])
-  if (!accountReady && repHistory) setRepHistory(null)
-  const editingRoutine = tab === 'routines' && routineRoutes.editorRoute?.readOnly === false
-  const historyScope = accountReady && (editingRoutine || session?.status === 'ACTIVE' || homeAction === 'start' || homeAction === 'retry' || entry && entry.scope === state.scope && entry.id === null) ? state.scope : null
-  const historyKey = historyScope && [historyScope.userId, historyScope.dataGeneration, state.recordsRevision].join(':')
-  const currentHistory = historyKey && repHistory?.key === historyKey ? repHistory : null
-  const [historyRetry, setHistoryRetry] = useState(0)
-  const historyReady = currentHistory?.complete === true && currentHistory.attempt === historyRetry
-  useEffect(() => {
-    const retry = () => setHistoryRetry(value => value + 1)
-    window.addEventListener('online', retry)
-    return () => window.removeEventListener('online', retry)
-  }, [])
-  useEffect(() => {
-    if (!historyScope || !historyKey || historyReady) return
-    const abort = new AbortController()
-    const publish = (sessions: Session[], pending: boolean, complete: boolean) => {
-      if (!abort.signal.aborted) setRepHistory({ key: historyKey, attempt: historyRetry, sessions, pending, complete })
-    }
-    const fail = (error: unknown) => {
-      if (abort.signal.aborted) return
-      if (boundaryError(error) || readAccessDenied(error)) {
-        clearClosedRecords(api)
-        publish([], false, false)
-        if (boundaryError(error)) controller.invalidateScope(error)
-      } else {
-        setRepHistory(previous => ({ key: historyKey, attempt: historyRetry,
-          sessions: previous?.key === historyKey && previous.attempt === historyRetry ? previous.sessions : [], pending: false, complete: false }))
-      }
-    }
-    void loadWorkoutHistory(api, historyScope, abort.signal, sessions => publish(sessions, true, false))
-      .then(sessions => publish(sessions, false, true), fail)
-    return () => abort.abort()
-  }, [api, controller, historyScope, historyKey, historyRetry, historyReady])
   const otherEditor = session?.status === 'ACTIVE' && !session.deletedAt && !!state.deviceId && session.editorDeviceId !== state.deviceId
   const requestedHandoff = !!handoffEntry && handoffEntry.scope === state.scope && handoffEntry.id === workoutRoute
   const inHandoff = visible && otherEditor && requestedHandoff && workoutRoute === session.id
@@ -821,7 +786,6 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       })} /> : state.issue ? <ContentError title="홈을 불러오지 못했어요." action={<RefreshButton loading={state.status === 'loading'} failure={state.issue} onRefresh={() => void controller.refresh()} />} /> : <HomeStartup />)}</div>
     {(!localOnly || preserveDrafts) && <div hidden={!visible || localOnly || focused || workoutLoading || recordFocused || tab !== 'routines'}>
       <WorkspaceView activities={activities} training={training} enabled={accountReady && visit.routines} api={api} key={state.userId + ':' + (state.scope?.dataGeneration ?? 'checking')} state={state} controller={controller} routes={routineRoutes}
-        history={currentHistory?.sessions} historyStatus={historyReady ? 'ready' : !currentHistory || currentHistory.pending || currentHistory.attempt !== historyRetry ? 'pending' : 'failed'}
         visible={visible && !localOnly && !focused && !workoutLoading && !recordFocused && tab === 'routines'} />
     </div>}
 
@@ -862,9 +826,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       accountIssue={localOnly ? auth.issue?.message : undefined} onReconnect={() => void authentication.restore()}
       onRecheckSession={() => { void recheckWorkoutSession(localSession.id) }}
       recheckBeforeOpen={() => recheckWorkoutSession(localSession.id)}
-      history={localOnly ? [] : currentHistory?.sessions ?? null} historyPending={!localOnly && !!historyKey && (currentHistory?.pending ?? true)}
-      historyFailed={!localOnly && !!currentHistory && !currentHistory.pending && !currentHistory.complete}
-      benchmarkRevision={state.recordsRevision}
+      recentApi={accountReady ? api : undefined} recordsRevision={state.recordsRevision}
       server={localSession} policy={state.data!.settings} definitions={localOnly ? [] : sessionDefinitions} manufacturers={localOnly ? [] : state.data!.manufacturers} activities={localOnly ? [] : activities} authorized={authorized} localOnly={localOnly} onExitGuard={registerExit} onReady={admitOffline} onWorkoutChange={setHomeWorkout} onOpened={onEditorOpened}
       sync={{ api, online: () => { const a = authentication.getSnapshot(), s = controller.getSnapshot(); return navigator.onLine && a.status === 'authenticated' && a.pending === null && a.userId === localSession.userId && s.status === 'ready' && !s.busy }, onServer: observeSyncedSession, onInvalid: controller.invalidateScope }} authenticated={!localOnly && auth.pending === null && state.status === 'ready' && !state.busy} />}
     <div hidden={!visible || focused || !recordFocused || summaryPending}>

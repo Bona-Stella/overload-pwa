@@ -29,11 +29,11 @@ function adjustReps(value: string, direction: -1 | 1) {
   const next = adjustRepsDraft(value, direction)
   return next !== null && Number(next) <= MAX_REPS ? next : null
 }
-export function KgWheel({ label, value, onChange, step = 2.5, compact = false, preview, disabled, required = false, valueState, stableValue, prominent, plainSteps }: {
-  label: string; value: string; onChange: (value: string) => void; step?: 1 | 2.5; compact?: boolean; preview?: boolean; disabled?: boolean; required?: boolean; valueState?: NumericValueState; stableValue?: boolean; prominent?: boolean; plainSteps?: boolean
+export function KgWheel({ label, value, onChange, step = 2.5, compact = false, preview, disabled, required = false, valueState, valueNote, stableValue, prominent, plainSteps }: {
+  label: string; value: string; onChange: (value: string) => void; step?: 1 | 2.5; compact?: boolean; preview?: boolean; disabled?: boolean; required?: boolean; valueState?: NumericValueState; valueNote?: string; stableValue?: boolean; prominent?: boolean; plainSteps?: boolean
 }) {
   return <NumberWheel preview={preview} disabled={disabled} label={label} value={value} onChange={onChange} unit="kg" start="0"
-    displayValue={!value && !required ? '—' : undefined} valueState={valueState ?? (!value && !required ? 'empty' : undefined)}
+    displayValue={!value && !required ? '—' : undefined} valueState={valueState ?? (!value && !required ? 'empty' : undefined)} valueNote={valueNote}
     adjust={(value, direction) => adjustKg(value, direction, step)} validate={value => required || value.trim() ? weightDraft(value) : ''}
     stepLabel={compact || plainSteps ? '' : String(step)} compactStepper={compact} plainSteps={plainSteps} stableValue={stableValue} prominent={prominent} />
 }
@@ -57,6 +57,7 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
   const manufacturer = manufacturers.find(m => m.id === weight.manufacturerId)
   const plateWeight = preparing && weight.loadType === 'PLATE' ? halfWeight(weight.working) : null
   const workingInitial = weight.workingInitial || !weight.working
+  const shownWeight = weight.working || (weight.workingUnavailable ? '—' : '0')
   const memoId = useId()
   const memo = memoContent ?? <><label>기구 세팅 메모<textarea data-workout-memo={preview ? undefined : ''} rows={2} value={weight.memo} readOnly={preview}
     onChange={preview ? undefined : event => onMemo(event.target.value)} placeholder="예: 의자 높이 3" /></label>
@@ -79,7 +80,8 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
       </div>
       <div className={styles.workingValues}>
         <strong><span data-numeric-value={workingInitial ? 'initial' : undefined}
-          aria-label={workingInitial ? `${weight.working || '0'} kg 초기값` : undefined}>{weight.working || '0'}</span><small>kg</small></strong>
+          aria-label={weight.workingUnavailable === 'pending' ? '이전 중량 확인 중' : weight.workingUnavailable
+            ? '진행 중량 미입력' : workingInitial ? `${shownWeight} kg 초기값` : undefined}>{shownWeight}</span><small>kg</small></strong>
         <p className="muted small">승인 중량 {weight.approved === null ? '없음' : weight.approved + ' kg'}
           {weight.mode === 'today' && weight.working && ' · 오늘만 적용'}
           {weight.mode === 'progression' && (' · ' + (approvalNote ?? '진행 중량 변경 시연'))}</p>

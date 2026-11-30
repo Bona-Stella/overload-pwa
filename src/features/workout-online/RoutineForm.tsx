@@ -23,7 +23,7 @@ import type { CardioDraft as PlanDraft } from './cardio-draft.ts'
 import type { RoutineTag } from '../home/tags.ts'
 import styles from './Routine.module.css'
 import editStyles from './RoutineEdit.module.css'
-import type { CardioActivity, CreateRoutine, Manufacturer, Session, StandardExercise, Routine, UpdateRoutine } from './types.ts'
+import type { CardioActivity, CreateRoutine, Manufacturer, Scope, StandardExercise, Routine, UpdateRoutine } from './types.ts'
 import { count, countDraft, MAX_REPS, MAX_SETS, weightDraft, name as validName } from './validation.ts'
 import type { WorkoutOnlineController } from './controller.ts'
 import { ExerciseSearch } from './ExerciseSearch.tsx'
@@ -35,7 +35,9 @@ import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 
 import { newWeights, updatedWeights } from './routine-weights.ts'
-import { latestActualWeight } from './workout-history.ts'
+import type { WorkoutApi } from './api.ts'
+import { suggestedWeight } from './recent-performance.ts'
+import { useRecentPerformance } from './useRecentPerformance.ts'
 import type { WeightDraft } from './routine-weights.ts'
 
 type Targets = Pick<WeightDraft, 'setCount' | 'minReps' | 'maxReps'>
@@ -71,8 +73,8 @@ function EmptyExerciseList({ weight = false }: { weight?: boolean }) {
   </Card>
 }
 
-export function RoutineForm({ routine, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', history = [], historyStatus = 'ready' }: {
-  history?: Session[]; historyStatus?: 'pending' | 'ready' | 'failed'
+export function RoutineForm({ routine, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', recentApi, recentScope = null, recordsRevision = 0 }: {
+  recentApi?: Pick<WorkoutApi, 'recentPerformance'>; recentScope?: Scope | null; recordsRevision?: number
   activities?:CardioActivity[]; onSaved?:(id: string, name: string)=>void; managementBlocked?:boolean; routine: Routine | null; generation: string; exercises: StandardExercise[]; manufacturers?: Manufacturer[]; busy: boolean; controller: Pick<WorkoutOnlineController, 'saveRoutine' | 'removedRoutine' | 'invalidateScope'> & Partial<Pick<WorkoutOnlineController, 'getSnapshot'>>; onClose: () => void; navigationKey?: string; backLabel?: string
 }) {
   const editing = routine !== null
@@ -130,6 +132,10 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
   const [name, setName] = useState(routine?.name ?? '')
   const [weights, setWeights] = useState<WeightDraft[]>(() => routine?.weightPlacements.map(p => ({ id: p.id, standardExerciseId: p.standardExerciseId, exerciseName: p.exerciseName, manufacturerId: p.manufacturerId, loadType: p.loadType,
     setCount: String(p.setCount), minReps: String(p.minReps), maxReps: String(p.maxReps), initialWeightKg: p.initialWeightKg, approvedWeightKg: p.approvedWeightKg, approve: false, nextWeightKg: p.approvedWeightKg })) ?? [])
+  const suggestions = useRecentPerformance(recentApi, recentScope, weights
+    .filter(weight => weight.approvedWeightKg === null && !weight.initialWeightKg && !weight.restore)
+    .map(({ id: key, standardExerciseId, manufacturerId, loadType }) => ({ key, standardExerciseId, manufacturerId, loadType, sourcePlacementId: null })),
+  recordsRevision, controller.invalidateScope)
   const [cardio, setCardio] = useState<CardioDraft[]>(() => routine?.cardioPlacements.map(p => ({id:p.id,existing:true,...draftCardio(p.plan)})) ?? [])
   const [removed, setRemoved] = useState<Routine | null>(null)
   const feedback = useSuccessToast(`routine:${generation}:${id}`)
@@ -150,10 +156,6 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
     else fallback()
   }
   const changeWeight = (id: string, patch: Partial<WeightDraft>) => setWeights(values => values.map(value => value.id === id ? { ...value, ...patch } : value))
-  function initialWeight(weight: WeightDraft) {
-    const recent = latestActualWeight(history, weight.standardExerciseId, weight)
-    return { value: recent ?? '0', available: typeof recent === 'string' || recent === undefined && historyStatus === 'ready' }
-  }
   const changeCardio = (id: string, patch: Partial<CardioDraft>) => setCardio(values => values.map(value => value.id === id ? { ...value, ...patch } : value))
   function openCardioPicker(id: string | null) {
     if (cardioPicker && cardioPicker !== id) {
@@ -206,10 +208,13 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
       if (!body) {
         if (!validName(name) || weights.length + cardio.length === 0) throw new Error('루틴 이름과 한 개 이상의 운동을 입력해 주세요.')
         const resolvedWeights = weights.map(weight => {
-          if (weight.approvedWeightKg !== null || weight.initialWeightKg) return weight
-          const initial = initialWeight(weight)
-          if (!initial.available) throw Error(`${weight.exerciseName}의 이전 중량을 확인하지 못했어요. 설정 중량을 입력해 주세요.`)
-          return { ...weight, initialWeightKg: initial.value }
+          if (weight.approvedWeightKg !== null || weight.initialWeightKg || weight.restore) return weight
+          const suggestion = suggestions.get(weight.id)
+          const initial = suggestedWeight(suggestion)
+          if (!initial) throw Error(suggestion?.status === 'pending'
+            ? `${weight.exerciseName}의 이전 중량을 확인 중이에요. 잠시 기다리거나 설정 중량을 입력해 주세요.`
+            : `${weight.exerciseName}의 이전 중량을 확인하지 못했어요. 설정 중량을 입력해 주세요.`)
+          return { ...weight, initialWeightKg: initial }
         })
         const weightPlacements = newWeights(resolvedWeights)
         if (cardio.some(c => !c.existing && !c.standardExerciseId)) throw new Error('추가할 유산소 종목을 카탈로그에서 선택해 주세요.')
@@ -263,7 +268,8 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         const description = definition ? exerciseDescription(definition) : '부위·근육 미분류'
         const step = w.loadType === 'PLATE' || w.loadType === 'STACK' ? 2.5 : 1
         const unconfirmed = w.approvedWeightKg === null && !w.initialWeightKg
-        const settingWeight = w.approvedWeightKg === null ? w.initialWeightKg || initialWeight(w).value : w.nextWeightKg
+        const suggestion = suggestions.get(w.id)
+        const settingWeight = w.approvedWeightKg === null ? w.initialWeightKg || suggestedWeight(suggestion) : w.nextWeightKg
         return <Card className={cardClass} key={w.id} aria-label={`웨이트 ${index + 1}`} ref={addedCardId === w.id ? addedCard : undefined}>
           <ExerciseEditHeading index={index} name={w.exerciseName} description={description} picking={picker === w.id} onChange={() => showPicker(w.id)} />
           <EquipmentFields value={w} manufacturers={manufacturers} onChange={value => {
@@ -274,7 +280,9 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
             onChange={changes => changeWeight(w.id, { ...changes, initialTargets: w.initialTargets?.filter(key => !(key in changes)) })} />
           <div className={editStyles.weight}>
             <div><span>설정 중량</span><small>{step}kg 단위</small></div>
-            <KgWheel label="설정 중량" step={step} compact required value={settingWeight} valueState={unconfirmed ? 'initial' : 'confirmed'} onChange={value => {
+            <KgWheel label="설정 중량" step={step} compact required value={settingWeight} valueState={unconfirmed ? 'initial' : 'confirmed'}
+              valueNote={unconfirmed && !settingWeight ? suggestion?.status === 'pending' ? '이전 중량 확인 중' : '이전 중량을 확인하지 못했어요' : undefined}
+              onChange={value => {
               if (w.approvedWeightKg === null) changeWeight(w.id, { initialWeightKg: value })
               else {
                 const approve = value !== weightDraft(w.approvedWeightKg)

@@ -15,15 +15,18 @@ import { ApprovalControls } from './ApprovalControls.tsx'
 import type { WorkoutApi } from '../workout-online/api.ts'
 import { useProgressAssessment } from './useProgressAssessment.ts'
 import { useWorkoutBenchmarks } from './useWorkoutBenchmarks.ts'
+import { weightLookup } from './flow-data.ts'
+import { useRecentCardio, useRecentPerformance } from '../workout-online/useRecentPerformance.ts'
 export { LocalWorkoutView } from './LocalWorkoutFlow.tsx'
 
-export function LocalWorkoutScreen({ server, policy, definitions, manufacturers = [], activities = [], authorized, localOnly = false, onExitGuard, sync, authenticated = false, onReady, onOpened, onWorkoutChange, offlineRestart = false, visible = true, preparingSummary = false, onHome, backLabel, history = [], historyPending, historyFailed, assessmentApi, benchmarkRevision = 0, navigationIssue, permissionIssue, accountIssue, onReconnect, onRecheckSession, recheckBeforeOpen, editor }: {
+export function LocalWorkoutScreen({ server, policy, definitions, manufacturers = [], activities = [], authorized, localOnly = false, onExitGuard, sync, authenticated = false, onReady, onOpened, onWorkoutChange, offlineRestart = false, visible = true, preparingSummary = false, onHome, backLabel, assessmentApi, recentApi, recordsRevision = 0, navigationIssue, permissionIssue, accountIssue, onReconnect, onRecheckSession, recheckBeforeOpen, editor }: {
   server: Session; policy: RestPolicy; definitions: StandardExercise[]; manufacturers?: Manufacturer[]; activities?: CardioActivity[]
   authorized: () => boolean; localOnly?: boolean; onExitGuard?: ExitGuardRegistration; sync?: SyncOptions; authenticated?: boolean
   onReady?: (workout: LocalWorkout) => void; onWorkoutChange?: (workout: LocalWorkout) => void
   onOpened?: (session: Session) => void; preparingSummary?: boolean
-  offlineRestart?: boolean; visible?: boolean; onHome?: () => void; backLabel?: string; history?: Session[] | null; historyPending?: boolean; historyFailed?: boolean
-  assessmentApi?: Pick<WorkoutApi, 'progressAssessment' | 'benchmarks'>; benchmarkRevision?: number
+  offlineRestart?: boolean; visible?: boolean; onHome?: () => void; backLabel?: string
+  assessmentApi?: Pick<WorkoutApi, 'progressAssessment' | 'benchmarks'>; recordsRevision?: number
+  recentApi?: Pick<WorkoutApi, 'recentPerformance' | 'recentCardio'>
   navigationIssue?: string; permissionIssue?: string; accountIssue?: string; onReconnect?: () => void; onRecheckSession?: () => void
   recheckBeforeOpen?: () => Promise<Session | null>
   editor?: LocalWorkoutController
@@ -42,7 +45,19 @@ export function LocalWorkoutScreen({ server, policy, definitions, manufacturers 
   })
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const progress = useProgressAssessment(state.workout, authenticated ? assessmentApi : undefined)
-  const benchmarks = useWorkoutBenchmarks(state.workout, authenticated ? assessmentApi : undefined, benchmarkRevision)
+  const benchmarks = useWorkoutBenchmarks(state.workout, authenticated ? assessmentApi : undefined, recordsRevision)
+  const workout = state.workout
+  const lookupApi = authenticated && !preparingSummary ? recentApi : undefined
+  const weightItems = workout?.snapshot.appliedPlan.weightExercises.flatMap(plan => {
+    const lookup = weightLookup(workout, plan.sessionExerciseId)
+    return lookup ? [lookup] : []
+  }) ?? []
+  const cardioItems = workout?.snapshot.appliedPlan.cardioActivities.flatMap(({ sessionActivityId: key, plan }) => {
+    const { standardExerciseId, activityId, kind } = plan
+    return standardExerciseId && activityId ? [{ key, standardExerciseId, activityId, kind }] : []
+  }) ?? []
+  const suggestions = useRecentPerformance(lookupApi, workout, weightItems, recordsRevision, sync?.onInvalid)
+  const cardioSuggestions = useRecentCardio(lookupApi, workout, cardioItems, recordsRevision, sync?.onInvalid)
   const opening = state.loading || checking
   const openFailure = checking ? retryFailure ?? state.openFailure : state.openFailure
   const showOpening = visible && !openFailure && !preparingSummary
@@ -156,7 +171,7 @@ export function LocalWorkoutScreen({ server, policy, definitions, manufacturers 
       && <ApprovalControls key="approval" state={state} controller={controller} />,
   ].filter(Boolean)
   return <LocalWorkoutView state={state} controller={controller} definitions={definitions} manufacturers={manufacturers} activities={activities}
-    benchmarks={benchmarks} history={history} historyPending={historyPending} historyFailed={historyFailed} visible={visible} onHome={onHome} backLabel={backLabel} notices={notices} progressAssessment={progress.value}
+    benchmarks={benchmarks} suggestions={suggestions} cardioSuggestions={cardioSuggestions} visible={visible} onHome={onHome} backLabel={backLabel} notices={notices} progressAssessment={progress.value}
     progressAssessmentPending={progress.pending}
     preparingSummary={preparingSummary} confirmingFinish={confirmingFinish} navigationIssue={navigationIssue}
     recheckIssue={checkFailure === 'read' ? '현재 운동 상태를 확인하지 못했습니다. 연결을 확인해 주세요.' : checkFailure === 'changed'

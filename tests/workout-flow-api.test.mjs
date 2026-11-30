@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { flowWeights, flowCardio, inputDraft, isWeightDone, plannedOrdinals } from '../src/features/workout-local/flow-data.ts'
+import { flowWeights, flowCardio, inputDraft, isWeightDone, plannedOrdinals, weightLookup } from '../src/features/workout-local/flow-data.ts'
 import { suggestedReps } from '../src/features/workout/reps.ts'
 import { createLocalWorkout, addWeight, applyLocalChange, changeEquipment, changeWeight, editDraft, completeSet, undoSet, addCardio, timerAction } from '../src/features/workout-local/model.ts'
 import { summaryData, setVolume } from '../src/features/workout-online/summary-data.ts'
@@ -11,6 +11,12 @@ import { session, bootstrap, SESSION_EXERCISE as E, EXERCISE, OTHER } from './fi
 const local=()=>createLocalWorkout(session(),bootstrap.settings)
 const state=w=>({workout:w,drafts:{},cardioDrafts:{},memos:{},writable:true})
 const at=Date.parse(session().startedAt)+1000
+const suggestion=(workout,id,sets,weightKg='42.123456')=>{
+  const {key,sourcePlacementId}=weightLookup(workout,id)
+  const closed={sessionId:session().id,endedAt:new Date(at).toISOString()}
+  return new Map([[key,{status:'ready',value:{key,latestWeight:{...closed,performedSetId:OTHER,weightKg},
+    previousRepetitions:{...closed,sessionExerciseId:E,sourcePlacementId,sets}}}]])
+}
 test('save status distinguishes durable drafts, unconfirmed requests and acknowledged finish',()=>{
   const workout=local(), editor={...state(workout),pending:0,unsavedDrafts:false}
   assert.equal(workoutSaveStatus({...editor,syncStatus:'WAITING'},false),'saved')
@@ -71,15 +77,14 @@ test('only newly started rest uses the 12-second override and the configured ban
     assert.ok(localWorkout(w))
   }
 })
-test('recent real records match equipment and preserve explicitly empty or pending input',()=>{
-  const w=local(), previous=session({status:'FINISHED',endedAt:new Date(at).toISOString()})
-  previous.snapshot.state.performedSets=[{id:OTHER,sessionExerciseId:E,ordinal:1,weightKg:'60',reps:9,completedAt:new Date(at).toISOString(),weightContext:{kind:'TODAY_ONLY',requestId:null},manufacturerId:null,loadType:null}]
-  assert.equal(inputDraft(w,E,1,[previous]).reps,'9')
-  editDraft(w,E,1,{reps:''});assert.equal(inputDraft(w,E,1,[previous]).reps,'')
-  const view=flowWeights({...state(w),drafts:{[E+':1']:{weight:'62.',reps:'0011'}}},[previous])[0]
+test('recent performance stays bound to equipment and preserves explicitly empty or pending input',()=>{
+  const w=local(), previous=suggestion(w,E,[{ordinal:1,reps:9}])
+  assert.equal(inputDraft(w,E,1,previous).reps,'9')
+  editDraft(w,E,1,{reps:''});assert.equal(inputDraft(w,E,1,previous).reps,'')
+  const view=flowWeights({...state(w),drafts:{[E+':1']:{weight:'62.',reps:'0011'}}},previous)[0]
   assert.equal(view.sets[0].draft.reps,'0011');assert.equal(view.sets[0].previous.reps,'9')
-  previous.snapshot.state.performedSets[0].loadType='BODYWEIGHT'
-  assert.equal(flowWeights(state(w),[previous])[0].sets[0].previous,undefined)
+  changeEquipment(w,E,{manufacturerId:null,loadType:'BODYWEIGHT'})
+  assert.equal(flowWeights(state(w),previous)[0].sets[0].previous,undefined)
 })
 test('repetition candidates round valid ranges and become facts only on completion',()=>{
   for (const [min,max,expected] of [[6,10,'8'],[6,9,'8'],[8,12,'10'],[10,15,'13'],[1,1,'1'],[2147483647,2147483647,'2147483647'],
@@ -92,45 +97,61 @@ test('repetition candidates round valid ranges and become facts only on completi
   assert.equal(view.sets[0].draft.reps,'8')
   assert.equal(view.sets[0].repsInitial,true)
   assert.deepEqual(w,before)
-  const value=inputDraft(w,E,1,[])
+  const value=inputDraft(w,E,1)
   editDraft(w,E,1,value)
   completeSet(w,E,1,at)
   assert.equal(w.snapshot.performedSets[0].reps,8)
   editDraft(w,E,2,{reps:'0'})
   assert.throws(()=>completeSet(w,E,2,at),/입력한 반복 횟수/)
 })
-test('existing drafts appear while history is pending and retain priority when history arrives',()=>{
-  const w=local(), historical=local()
-  editDraft(historical,E,1,{reps:'6'})
-  completeSet(historical,E,1,at)
-  editDraft(historical,E,2,{reps:'7'})
-  completeSet(historical,E,2,at+1000)
-  const record=session({status:'FINISHED',snapshot:{...session().snapshot,state:historical.snapshot}})
+test('restored and in-memory drafts retain priority when a pending lookup arrives',()=>{
+  const w=local()
+  const record=suggestion(w,E,[{ordinal:1,reps:6},{ordinal:2,reps:7}])
   editDraft(w,E,1,{reps:'9'})
-  const pending=flowWeights(state(w),null)[0].sets
+  const pending=flowWeights(state(w),new Map([[weightLookup(w,E).key,{status:'pending'}]]))[0].sets
   assert.deepEqual(pending.map(s=>[s.draft.reps,s.repsPending]),[['9',false],['8',true],['8',true]])
   const latest={...state(w),drafts:{[E+':1']:{weight:'60',reps:'11'}}}
-  const restored=flowWeights(latest,[record])[0].sets
+  const restored=flowWeights(latest,record)[0].sets
   assert.deepEqual(restored.map(s=>[s.draft.reps,s.repsPending]),[['11',false],['7',false],['8',false]])
   assert.equal(restored[0].previous.reps,'6')
-  assert.equal(flowWeights(state(w),[record])[0].sets[0].draft.reps,'9')
+  assert.equal(flowWeights(state(w),record)[0].sets[0].draft.reps,'9')
 })
-test('a weight edit does not freeze a pending repetition and missing ordinals never use older workouts',()=>{
+test('a weight edit leaves the same ordinal repetition eligible and missing ordinals use the plan',()=>{
   const w=local()
   editDraft(w,E,1,{weight:'0'})
-  const source=(ordinal,reps)=> {
-    const record=session({status:'FINISHED'})
-    record.snapshot.state.performedSets=[{id:OTHER,sessionExerciseId:E,ordinal,reps,weightKg:'42',
-      manufacturerId:null,loadType:null,completedAt:new Date(at).toISOString()}]
-    return record
-  }
-  const previous=[source(1,12),source(2,17)]
+  const previous=suggestion(w,E,[{ordinal:1,reps:12}])
   assert.equal(inputDraft(w,E,1,previous).weight,'0')
   assert.equal(inputDraft(w,E,1,previous).reps,'12')
   assert.equal(inputDraft(w,E,2,previous).reps,'8')
   const view=flowWeights(state(w),previous)[0]
   assert.equal(view.sets[0].repsInitial,true)
   assert.equal(view.sets[1].previous,undefined)
+})
+test('only an eligible new working weight accepts the lookup and requires a confirmed response before suggesting zero',()=>{
+  const w=local()
+  addWeight(w,EXERCISE,'추가',()=>OTHER)
+  const id=OTHER
+  const {key}=weightLookup(w,id)
+  assert.equal(inputDraft(w,id,1).weight,'')
+  assert.equal(inputDraft(w,id,1,new Map([[key,{status:'failed'}]])).weight,'')
+  const none=new Map([[key,{status:'ready',value:{key,latestWeight:null,previousRepetitions:null}}]])
+  assert.equal(inputDraft(w,id,1,none).weight,'0')
+  assert.equal(inputDraft(w,id,1,suggestion(w,id,[{ordinal:1,reps:12}])).weight,'42.123456')
+  assert.equal(w.snapshot.performedSets.length,0)
+  const server = session()
+  server.snapshot.state = structuredClone(w.snapshot)
+  const reopened = createLocalWorkout(server,bootstrap.settings)
+  assert.equal(reopened.weights[id].initial,true)
+  assert.equal(inputDraft(reopened,id,1).weight,'')
+  changeEquipment(reopened,id,{manufacturerId:null,loadType:'BODYWEIGHT'})
+  assert.equal(reopened.weights[id].initial,true)
+  assert.equal(inputDraft(reopened,id,1,suggestion(reopened,id,[{ordinal:1,reps:12}],'0')).weight,'0')
+  assert.equal(flowWeights(state(w),suggestion(w,E,[{ordinal:1,reps:8}]))[0].working,w.weights[E].value)
+  changeWeight(w,id,'39',false,at)
+  const restored=structuredClone(w)
+  assert.ok(localWorkout(restored))
+  assert.equal(inputDraft(restored,id,1,suggestion(w,id,[{ordinal:1,reps:12}])).weight,'39')
+  assert.equal(inputDraft(restored,id,1).weight,'39')
 })
 test('bodyweight uses the common working weight and preserves earlier sets across a progression change and restore',()=>{
   const server=session()
@@ -139,7 +160,7 @@ test('bodyweight uses the common working weight and preserves earlier sets acros
   const w=createLocalWorkout(server,bootstrap.settings)
   for(const [ordinal,weight] of [[1,'0'],[2,'7.123456']]){
     if(ordinal===2) changeWeight(w,E,weight,true,at)
-    const draft=inputDraft(w,E,ordinal,[])
+    const draft=inputDraft(w,E,ordinal)
     assert.equal(draft.weight,weight)
     editDraft(w,E,ordinal,draft)
     completeSet(w,E,ordinal,at+ordinal)
@@ -152,7 +173,7 @@ test('bodyweight uses the common working weight and preserves earlier sets acros
   const restored=createLocalWorkout(server,bootstrap.settings)
   assert.equal(restored.weights[E].value,'7.123456')
   changeEquipment(restored,E,{manufacturerId:null,loadType:'PLATE'})
-  assert.equal(inputDraft(restored,E,3,[]).weight,'0')
+  assert.equal(inputDraft(restored,E,3).weight,'0')
   assert.deepEqual(restored.snapshot.performedSets,w.snapshot.performedSets)
 })
 test('sparse exclusions never renumber completed ordinals and huge counts stay bounded',()=>{
