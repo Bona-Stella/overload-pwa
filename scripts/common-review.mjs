@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { parseArgs } from 'node:util'
+import { parseArgs, parseEnv } from 'node:util'
 import { verifyV22Ownership } from '../tests/fixtures/v22-environment.mjs'
 import { reviewAccess } from './home-review-access.mjs'
 
@@ -22,6 +22,7 @@ const currentPath = join(privateState, 'current')
 const localhost = '127.0.0.1'
 const windows = process.platform === 'win32'
 const accountEntry = '/scripts/review/account-entry.tsx'
+const exerciseDemoKeyFile = join(backend, '.env.exercise-demo.local')
 const reviewDate = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date())
 const scopes = ['none', 'all', 'routines', 'assessment', 'cardio', 'timing', 'timing-feedback', 'classification', 'classification-complete', 'taxonomy', 'achievement', 'recent-performance', 'closed-records', 'activity-statistics', 'overview', 'equipment-memos', 'rest-alerts']
 const validId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -37,6 +38,20 @@ async function writeState(path, value) {
   const temporary = path + '.' + randomUUID()
   await writeFile(temporary, value, { flag: 'wx', mode: 0o600 })
   await rename(temporary, path)
+}
+
+async function readExerciseDemo() {
+  const input = await readOptional(exerciseDemoKeyFile)
+  let key
+  try {
+    key = input === null ? undefined : parseEnv(input).OVERLOAD_EXERCISE_DEMO_RAPIDAPI_KEY
+  } catch {
+    throw new Error('Invalid dotenv format in the Backend exercise demo key file.')
+  }
+  if (!key || !/^[A-Za-z0-9_-]+$/.test(key)) {
+    throw new Error('Set OVERLOAD_EXERCISE_DEMO_RAPIDAPI_KEY in the Backend .env.exercise-demo.local file.')
+  }
+  return { rapidApiKey: key }
 }
 
 async function preflight(port, lanIp) {
@@ -143,6 +158,7 @@ async function manage(action) {
 
 async function serve(action, options) {
   const { port, date: requestedDate, lan: lanIp } = options
+  const exerciseDemo = options['exercise-demo'] ? await readExerciseDemo() : undefined
   const { java, lan, docker, openReviewDatabase } = await preflight(port, lanIp)
   const [vite, { default: react }, { reviewFixtureEntry }, { appShell }] = await Promise.all([
     import('vite'), import('@vitejs/plugin-react'), import('../tests/fixtures/review-server.mjs'), import('./pwa-build.ts'),
@@ -167,6 +183,9 @@ async function serve(action, options) {
     await lock.writeFile(String(process.pid))
     const current = await readOptional(currentPath)
     if (current && !validId.test(current)) throw new Error('Invalid local review dataset pointer.')
+    if (exerciseDemo && (!current || !await readOptional(join(privateState, current, 'initialized')))) {
+      throw new Error('Exercise demo requires the existing initialized common review dataset.')
+    }
     const fresh = !current || action === 'reset'
     const dataset = fresh ? randomUUID() : current
     const directory = join(privateState, dataset)
@@ -188,7 +207,7 @@ async function serve(action, options) {
     const runId = randomUUID()
     processState = await startBackend(java, {
       runId, date, scenarios: options.scenarios ?? (initialized ? 'none' : initialScope ?? 'all'), databasePort: database.port,
-      password: database.password, cluster: database.cluster, key,
+      password: database.password, cluster: database.cluster, key, exerciseDemo,
     }, directory, classpath)
     const evidence = await waitFor(Promise.race([
       processState.ready,
@@ -265,7 +284,7 @@ async function serve(action, options) {
 async function main() {
   const [action, ...args] = process.argv.slice(2)
   if (!['check', 'start', 'reset', 'status', 'stop'].includes(action)) {
-    throw new Error('Usage: npm run review:common -- <check|start|reset|status|stop> [--port 4173] [--lan PRIVATE_IP] [--scenarios all] [--date YYYY-MM-DD]')
+    throw new Error('Usage: npm run review:common -- <check|start|reset|status|stop> [--port 4173] [--lan PRIVATE_IP] [--scenarios all] [--date YYYY-MM-DD] [--exercise-demo]')
   }
   if (action === 'status' || action === 'stop') {
     if (args.length) throw new Error('status and stop take no options.')
@@ -273,10 +292,17 @@ async function main() {
   }
   const { values } = parseArgs({ args, options: {
     port: { type: 'string', default: '4173' }, lan: { type: 'string' },
-    scenarios: { type: 'string' }, date: { type: 'string' },
+    scenarios: { type: 'string' }, date: { type: 'string' }, 'exercise-demo': { type: 'boolean' },
   } })
   const port = Number(values.port)
   if (!/^\d+$/.test(values.port) || !Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Use a port from 1024 to 65535.')
+  // This opt-in is for a confirmed non-billable allowance in the existing review subscription.
+  if (values['exercise-demo'] && (action !== 'start' || port !== 4175)) {
+    throw new Error('Use --exercise-demo on start --port 4175.')
+  }
+  if (values['exercise-demo'] && values.scenarios !== undefined && values.scenarios !== 'none') {
+    throw new Error('Exercise demo review uses the existing dataset without applying scenarios.')
+  }
   if (values.date && (!/^\d{4}-\d{2}-\d{2}$/.test(values.date) || !Number.isFinite(Date.parse(values.date)) ||
       new Date(values.date).toISOString().slice(0, 10) !== values.date)) throw new Error('Use a valid date in YYYY-MM-DD format.')
   if (values.date && values.date > reviewDate()) throw new Error('The review date cannot be in the future (Asia/Seoul).')

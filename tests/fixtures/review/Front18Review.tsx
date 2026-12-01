@@ -79,6 +79,6 @@ export default function Front18Review() {
     {Object.hasOwn(records, section) && <Front18Record key={section} example={section as RecordExample} onBack={back} />}
     {section === 'account' && <Front18Account onBack={back} />}
     {section === 'pwa' && <Front18Pwa onBack={back} />}
-    {section === 'settings' && <><SettingsReview alerts={alerts} onAlerts={setAlerts} allowReviewMedia={false} /><Button onClick={back}>검수 분류로 돌아가기</Button></>}
+    {section === 'settings' && <><SettingsReview alerts={alerts} onAlerts={setAlerts} /><Button onClick={back}>검수 분류로 돌아가기</Button></>}
   </AppShell>
 }

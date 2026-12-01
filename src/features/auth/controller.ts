@@ -391,7 +391,8 @@ export class AuthController {
     } catch (error) {
       if (signal.aborted || this.generation !== generation) throw obsolete()
       let failure = error
-      if (current() && error instanceof AuthError && ['NETWORK', 'TIMEOUT'].includes(error.code)) {
+      if (current() && path !== '/api/v1/standard-exercises/demo-video'
+        && error instanceof AuthError && ['NETWORK', 'TIMEOUT'].includes(error.code)) {
         const readOnly = method === 'GET' || method === 'POST' &&
           /^\/api\/v1\/workout-sessions\/recent-(performance|cardio)\/lookup$/.test(path)
         const recoverableWorkoutWrite = method === 'POST' && /^\/api\/v1\/workout-sessions(?:\/[0-9a-f-]+\/(?:finish|takeover))?$/.test(path)

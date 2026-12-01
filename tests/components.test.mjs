@@ -30,7 +30,6 @@ const { SessionDetail } = await import('../src/features/history/SessionDetail.ts
 const { RoutineEditor } = await import('../src/features/routine/RoutineEditor.tsx')
 const { RoutineSelectionBadge } = await import('../src/features/routine/RoutineSelectionBadge.tsx')
 const { ResumeWorkoutCard } = await import('../src/features/workout/ResumeWorkoutCard.tsx')
-const { SettingsScreen } = await import('../src/features/settings/SettingsScreen.tsx')
 const { SettingsMain } = await import('../src/features/settings/SettingsMain.tsx')
 const { CurrentWeightReview, ProgressChangeHistory } = await import('../src/features/history/ProgressionHistory.tsx')
 const { WeightInput } = await import('../src/components/WeightInput.tsx')
@@ -335,14 +334,11 @@ test('routine badge follows selected and scheduled IDs, including return to defa
   assert.deepEqual(state.schedule, schedule)
 })
 
-test('settings menu exposes only implemented sections and waits to mount Health', t => {
+test('connected settings exposes the account and exercise catalog without requesting Health', t => {
   t.mock.method(globalThis, 'fetch', () => { throw new Error('Menu must not request Health') })
-  const markup = html(SettingsScreen, { settings: m.DEFAULT_REST_SETTINGS, onSave: noop })
-  assert.match(markup, /설정 메뉴/)
-  assert.match(markup, /휴식시간/)
-  assert.match(markup, /로컬 저장 안내/)
-  assert.match(markup, /서버 연결 진단/)
-  assert.doesNotMatch(markup, /로그아웃|디로딩|서버 연결 확인 중/)
+  const markup = html(SettingsMain, { onAccount: noop, onRest: noop, onCatalog: noop, onLogout: noop })
+  for (const label of ['내 계정', '로그인된 기기', '세트 사이 휴식', '운동 종목 보기', '로그아웃']) assert.ok(markup.includes(label))
+  assert.doesNotMatch(markup, /서버 연결 진단|로컬 저장 안내/)
   assert.equal(globalThis.fetch.mock.calls.length, 0)
 })
 

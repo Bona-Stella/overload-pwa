@@ -1,9 +1,8 @@
 import { usePageRead } from '../../app/usePageRead.ts'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { navigateBack, useScreenHistory } from '../../app/navigation.ts'
 import type { Ref } from 'react'
-import { ReviewExerciseMediaContext } from '../../app/review-context.ts'
 import { Card, Metadata } from '../../components/ui.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
@@ -18,13 +17,13 @@ import { catalogDetailView, primaryMuscles } from './catalog-browse.ts'
 import type { CatalogBrowseExercise, CatalogMuscle } from './catalog-browse.ts'
 import { groupNames } from './catalog-label.ts'
 import { ExerciseSearch } from './ExerciseSearch.tsx'
+import { ExerciseDemoVideo } from './ExerciseDemoVideo.tsx'
 import styles from './PublicCatalog.module.css'
 
 export function PublicCatalog({ api, userId, onInvalid, onBack, active = true, enabled = true, prefetched }: {
   api: WorkoutApi; userId: string | null; onInvalid: (error: unknown) => void; onBack: () => void
   active?: boolean; enabled?: boolean; prefetched?: CatalogExercise[]
 }) {
-  const mediaSources = useContext(ReviewExerciseMediaContext)
   const [details] = useState(() => new Map<string, CatalogBrowseExercise>())
   const [retry, setRetry] = useState(0)
   const usedPrefetch = useRef<CatalogExercise[] | undefined>(undefined)
@@ -57,17 +56,19 @@ export function PublicCatalog({ api, userId, onInvalid, onBack, active = true, e
     try { return catalogDetailView(await api.exerciseDetail(userId ?? '', id, signal)) }
     catch (error) { if (!signal.aborted) invalidate(error); throw error }
   }, [api, userId, invalidate])
+  const loadVideo = useCallback((signal: AbortSignal) => api.exerciseDemoVideo(userId ?? '', signal), [api, userId])
   const current = result?.userId === userId ? result : null
   if (!active) return null
   return <CatalogView key={userId} items={current ? current.items : prefetched ?? null} failed={current?.failed} message={current?.message} refreshing={!!current && current.request !== retry} loadDetail={loadDetail} detailCache={details}
-    onRetry={() => setRetry(value => value + 1)} mediaSources={mediaSources} onBack={onBack} historyScope={userId ?? 'unavailable'} />
+    onRetry={() => setRetry(value => value + 1)} loadVideo={enabled && userId ? loadVideo : undefined} onBack={onBack} historyScope={userId ?? 'unavailable'} />
 }
 
 type DetailLoader = (id: string, signal: AbortSignal) => Promise<CatalogBrowseExercise>
+type VideoLoader = (signal: AbortSignal) => Promise<string | null>
 
-export function CatalogView({ items, failed = false, message, refreshing = false, reviewNote, instructionNotes, mediaSources, loadDetail, detailCache, onRetry, onBack, historyScope = 'review' }: {
+export function CatalogView({ items, failed = false, message, refreshing = false, reviewNote, instructionNotes, loadVideo, loadDetail, detailCache, onRetry, onBack, historyScope = 'review' }: {
   items: CatalogBrowseExercise[] | null; failed?: boolean; message?: string; refreshing?: boolean; reviewNote?: string
-  instructionNotes?: Readonly<Record<string, string>>; mediaSources?: Readonly<Record<string, string>>; loadDetail?: DetailLoader; onBack: () => void; historyScope?: string
+  instructionNotes?: Readonly<Record<string, string>>; loadVideo?: VideoLoader; loadDetail?: DetailLoader; onBack: () => void; historyScope?: string
   detailCache?: Map<string, CatalogBrowseExercise>; onRetry?: () => void
 }) {
   const [selectedId, setSelected] = useScreenHistory<string | null>('exercise-detail:catalog:' + historyScope, null)
@@ -123,7 +124,7 @@ export function CatalogView({ items, failed = false, message, refreshing = false
       </Card>
     </div>
     <Toast toast={openFeedback.toast} onDismiss={openFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
-    {selected ? <CatalogDetail exercise={selected} onBack={back} headingRef={detailTitle} prepared={prepared?.id === selected.id ? prepared : undefined} loadDetail={loadDetail} detailCache={detailCache} instructionNote={instructionNotes?.[selected.id]} mediaSource={mediaSources?.[selected.id]} reviewNote={reviewNote}/>
+    {selected ? <CatalogDetail exercise={selected} onBack={back} headingRef={detailTitle} prepared={prepared?.id === selected.id ? prepared : undefined} loadDetail={loadDetail} detailCache={detailCache} instructionNote={instructionNotes?.[selected.id]} loadVideo={loadVideo} reviewNote={reviewNote}/>
       : selectedId && <div className={styles.screen}><RecordSubpageHeader title="운동 상세" backLabel="운동 목록으로 돌아가기" onBack={back} headingRef={detailTitle} />
         {items === null && !failed ? <LoadingSkeleton layout="detail" label="운동 정보를 불러오고 있어요." /> : <ContentError title="운동 정보를 찾을 수 없어요." action={failed ? retry : undefined} />}</div>}
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
@@ -131,16 +132,16 @@ export function CatalogView({ items, failed = false, message, refreshing = false
 }
 
 /** The existing standard catalog detail page, also used by search-result navigation. */
-export function CatalogDetail({exercise,onBack,headingRef,loadDetail,detailCache,instructionNote,mediaSource,reviewNote,prepared}:{exercise:CatalogBrowseExercise;onBack:()=>void;headingRef:Ref<HTMLHeadingElement>;loadDetail?:DetailLoader;detailCache?:Map<string,CatalogBrowseExercise>;instructionNote?:string;mediaSource?:string;reviewNote?:string;prepared?:CatalogBrowseExercise}){
+export function CatalogDetail({exercise,onBack,headingRef,loadDetail,detailCache,instructionNote,loadVideo,reviewNote,prepared}:{exercise:CatalogBrowseExercise;onBack:()=>void;headingRef:Ref<HTMLHeadingElement>;loadDetail?:DetailLoader;detailCache?:Map<string,CatalogBrowseExercise>;instructionNote?:string;loadVideo?:VideoLoader;reviewNote?:string;prepared?:CatalogBrowseExercise}){
   return <div className={`${styles.screen} catalog-detail-page`} data-catalog-detail>
     <RecordSubpageHeader title="운동 상세" backLabel="운동 목록으로 돌아가기" onBack={onBack} headingRef={headingRef} />
-    <SelectedExercise key={exercise.id} exercise={exercise} prepared={prepared} loadDetail={loadDetail} detailCache={detailCache} instructionNote={instructionNote} mediaSource={mediaSource} />
+    <SelectedExercise key={exercise.id} exercise={exercise} prepared={prepared} loadDetail={loadDetail} detailCache={detailCache} instructionNote={instructionNote} loadVideo={loadVideo} />
     {reviewNote && <p className={styles.description}>{reviewNote}</p>}
   </div>
 }
 
-export function SelectedExercise({ exercise, loadDetail, detailCache, instructionNote, mediaSource, prepared }: {
-  prepared?: CatalogBrowseExercise; exercise: CatalogBrowseExercise; loadDetail?: DetailLoader; instructionNote?: string; mediaSource?: string
+export function SelectedExercise({ exercise, loadDetail, detailCache, instructionNote, loadVideo, prepared }: {
+  prepared?: CatalogBrowseExercise; exercise: CatalogBrowseExercise; loadDetail?: DetailLoader; instructionNote?: string; loadVideo?: VideoLoader
   detailCache?: Map<string, CatalogBrowseExercise>
 }) {
   const [result, setResult] = useState<{ detail?: CatalogBrowseExercise; error?: unknown } | null>(() => {
@@ -168,16 +169,17 @@ export function SelectedExercise({ exercise, loadDetail, detailCache, instructio
     })
     return () => abort.abort()
   }, [exercise.id, loadDetail, attempt, detailCache, prepared])
-  if (!loadDetail) return <ExerciseDetail exercise={exercise} instructionNote={instructionNote} mediaSource={mediaSource} />
-  if (result?.detail && !result.error) return <ExerciseDetail exercise={result.detail} mediaSource={mediaSource} protectedMedia />
+  if (!loadDetail) return <ExerciseDetail exercise={exercise} instructionNote={instructionNote} loadVideo={loadVideo} />
   if (!result) return <LoadingSkeleton layout="detail" label="운동 정보를 불러오는 중입니다." />
   const retry = <RefreshButton loading={refreshing} failure={!result.detail ? message : null} onRefresh={() => setAttempt(value => value + 1)} />
-  return result.detail ? <><ExerciseDetail exercise={result.detail} mediaSource={mediaSource} protectedMedia />{retry}
-    <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" /></> : <ContentError title={message} action={retry} />
+  return result.detail ? <>
+    <ExerciseDetail exercise={result.detail} loadVideo={loadVideo} />
+    {result.error && <>{retry}<Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" /></>}
+  </> : <ContentError title={message} action={retry} />
 }
 
-function ExerciseDetail({ exercise, instructionNote, mediaSource, protectedMedia = false }: {
-  exercise: CatalogBrowseExercise; instructionNote?: string; mediaSource?: string; protectedMedia?: boolean
+function ExerciseDetail({ exercise, instructionNote, loadVideo }: {
+  exercise: CatalogBrowseExercise; instructionNote?: string; loadVideo?: VideoLoader
 }) {
   const { name, aliases, pplSplit, frontBackSplit, reviewedRegionCode, instructionsKo, equipmentDescription } = exercise
   const steps = exercise.instructionSteps ?? instructionsKo?.split(/\r\n|\r|\n/).map(step => step.trim()).filter(Boolean) ?? []
@@ -195,8 +197,7 @@ function ExerciseDetail({ exercise, instructionNote, mediaSource, protectedMedia
       {aliases.length > 0 && <p className={styles.aliases}>별칭 · {aliases.join(', ')}</p>}
     </Card>
     <Card>
-      <h2>동작 시연</h2>
-      <ExerciseGif key={exercise.id + ':' + mediaSource} source={mediaSource} name={name} protectedMedia={protectedMedia} />
+      <ExerciseDemoVideo load={loadVideo} />
     </Card>
     <Card className={styles.instructions}>
       <details>
@@ -211,19 +212,6 @@ function ExerciseDetail({ exercise, instructionNote, mediaSource, protectedMedia
     </Card>
     <MuscleCard title="주요 자극 근육" role="PRIMARY" muscles={primaryMuscles(exercise)} />
     <MuscleCard title="보조 자극 근육" role="SECONDARY" muscles={exercise.muscles?.filter(muscle => muscle.role === 'SECONDARY') ?? []} />
-  </>
-}
-
-function ExerciseGif({ source, name, protectedMedia }: { source?: string; name: string; protectedMedia: boolean }) {
-  const [loaded, setLoaded] = useState(false)
-  return <>
-    <div className={styles.gifPlaceholder}>
-      {source && <img className={styles.gifImage} src={source} width={180} height={180} alt={name + ' 운동 동작'}
-        hidden={!loaded} onLoad={() => setLoaded(true)} onError={() => setLoaded(false)} />}
-      {!loaded && <><span aria-hidden="true">▧</span><p>GIF를 제공하지 않습니다</p></>}
-    </div>
-    {source && (protectedMedia ? loaded && <p className={styles.description}>동작 시연 제공 · AscendAPI</p>
-      : <p className={styles.description}>개발용 미디어 시연</p>)}
   </>
 }
 

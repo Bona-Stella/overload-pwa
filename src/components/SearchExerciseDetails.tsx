@@ -39,6 +39,7 @@ export function SearchExerciseDetails({ children, api, userId, preview = [], ena
       throw error
     }
   }, [api, userId, onInvalid])
+  const loadVideo = useCallback((signal: AbortSignal) => api!.exerciseDemoVideo(userId!, signal), [api, userId])
   const sample = selected ? preview.find(item => item.id === selected.id || item.name === selected.name) : undefined
   const seed: CatalogBrowseExercise = sample ?? {
     id: selected?.id ?? '', name: selected?.name ?? '', aliases: [], exerciseType: 'WEIGHT',
@@ -64,8 +65,8 @@ export function SearchExerciseDetails({ children, api, userId, preview = [], ena
     }, error => feedback.show(readFailure(error, '운동 정보를 불러오지 못했어요.'), 'error'))
   }}>
     <div data-exercise-detail-source hidden={!!selected} style={selected ? undefined : { display: 'contents' }}>{children}</div>
-    {selected && <CatalogDetail exercise={seed} headingRef={heading} onBack={() => navigateBack(() => setSelected(null, true))}
-      loadDetail={api && userId ? loadDetail : undefined} detailCache={details} prepared={detail} />}
+    {selected && <CatalogDetail key={owner} exercise={seed} headingRef={heading} onBack={() => navigateBack(() => setSelected(null, true))}
+      loadDetail={api && userId ? loadDetail : undefined} loadVideo={api && userId ? loadVideo : undefined} detailCache={details} prepared={detail} />}
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </Context>
 }

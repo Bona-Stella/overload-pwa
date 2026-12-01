@@ -180,11 +180,6 @@ dialog .picker { margin: 0; padding: 0; border: 0; }
 .metrics span { color: var(--muted); font-size: .75rem; display: block; }
 .metrics strong { display: block; font-size: 1.6rem; margin-top: 5px; }
 .history-set { padding: 14px 0; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 10px; font-size: .78rem; }
-.health-page .page-header { margin-bottom: 20px; }
-.health-page p { font-size: .8rem; color: #b8c5d8; margin: 10px 0; }
-.health-card { margin: 20px 0; }
-.health-page h2 { margin: 12px 0; }
-.health-note { margin-top: 20px; }
 .connection-status.success, .connection-status.error { padding: 12px; border-radius: 10px; }
 .global-notice { position: relative; z-index: 9; }
 .in-workout .global-notice { margin: 10px 20px; }

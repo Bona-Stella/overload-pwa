@@ -12,14 +12,14 @@ const run = '11111111-1111-4111-8111-111111111111', now = Date.parse('2026-11-04
 const ready = () => ({ runId: run, containerRunId: run, backendOrigin: 'http://127.0.0.1:49152', backendPid: 123, containerId: 'a'.repeat(64), database: 'overload_v22_isolated', databasePort: 49153,
   instanceId: '33333333-3333-4333-8333-333333333333', browserControlOrigin: 'http://127.0.0.1:49154',
   jdbcUrl: 'jdbc:postgresql://127.0.0.1:49153/overload_v22_isolated', startedAt: '2026-11-03T23:59:00Z', readyAt: '2026-11-03T23:59:30Z',
-  initialUsers: 0, preparedUsers: 1, accountFlow: 'EMAIL_OTP', migrations: 51, migrationVersions: Array.from({ length: 51 }, (_, i) => String(i + 1)),
+  initialUsers: 0, preparedUsers: 1, accountFlow: 'EMAIL_OTP', migrations: 53, migrationVersions: Array.from({ length: 53 }, (_, i) => String(i + 1)),
   freshDatabase: true, loopbackDatabase: true, tmpfsOnly: true, schemaValidated: true, noDeveloperEnv: true, springSessionTables: true, fakeEmailSender: true, externalAuthDisabled: true, httpSmokePassed: true })
 
 test('ongoing approved catalog can reconnect without resetting its DB; default fixture age and identity checks remain strict', () => {
   const value = { ...ready(), startedAt: '2026-11-03T22:00:00Z', readyAt: '2026-11-03T22:00:30Z' }
   assert.throws(() => validateV22Ready(value, run, now))
   assert.throws(() => validateV22Ready(value, run, now, { existingApprovedCatalog: true }))
-  value.approvedCatalogReview = { approvedExercises: 30, gifAccessGranted: true }
+  value.approvedCatalogReview = { approvedExercises: 30 }
   assert.equal(validateV22Ready(value, run, now, { existingApprovedCatalog: true }), value)
   for (const patch of [{ containerRunId: 'other' }, { freshDatabase: false }, { migrations: 34 }, { databasePort: 5432 }, { readyAt: '2026-11-05T00:00:00Z' }]) {
     assert.throws(() => validateV22Ready({ ...value, ...patch }, run, now, { existingApprovedCatalog: true }))

@@ -15,8 +15,8 @@ export async function runRoutineReview({send,evaluate,click,api,screenshot,wait,
  for(const r of before.routines)originals.push(await get('/api/v1/routines/'+r.id))
  const history=await get('/api/v1/workout-sessions/closed?view=ALL&limit=20'),sessions=[]
  for(const r of history.sessions)sessions.push(await get('/api/v1/workout-sessions/'+r.id))
- const schedule=await get('/api/v1/weekly-schedule?timeZone=Asia%2FSeoul'),catalog=await get('/api/v1/standard-exercises/search-data'),cardio=await get('/api/v1/cardio-activities')
- assert.equal(cardio.activities.length,8);assert(catalog.exercises.every(e=>Array.isArray(e.muscles)))
+ const schedule=await get('/api/v1/weekly-schedule?timeZone=Asia%2FSeoul'),catalog=await get('/api/v1/standard-exercises/search-data'),cardio=await get('/api/v1/standard-exercises/cardio-choices')
+ assert(cardio.activities.some(activity=>activity.activityId==='ca000000-0000-4000-8000-000000000001'));assert(catalog.exercises.every(e=>Array.isArray(e.muscles)))
  await evaluate(`[...document.querySelectorAll('nav button')].find(b=>b.ariaLabel==='루틴').click()`);await wait(()=>evaluate(`[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='+ 새 루틴'&&!b.disabled)`),'routine schedule ready')
  for(const width of [393,320]){await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:true});assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth'),true);await screenshot('routine-list-before-'+width)}
  await send('Emulation.setDeviceMetricsOverride',{width:393,height:852,deviceScaleFactor:1,mobile:true})

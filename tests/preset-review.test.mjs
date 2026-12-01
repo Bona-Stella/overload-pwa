@@ -994,7 +994,7 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     }
     await evaluate(`document.querySelector('${list} button').focus()`)
     await press('Enter')
-    await wait(async () => (await body()).includes('GIF를 제공하지 않습니다'), 'exercise detail')
+    await wait(async () => (await body()).includes('동작 시연 영상을 제공하지 않습니다'), 'exercise detail')
     assert.equal(await evaluate('document.activeElement.textContent'), '운동 상세')
     assert.deepEqual(await evaluate(`(() => {
       const header = document.querySelector('[data-catalog-detail] > header');
@@ -1026,7 +1026,7 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     assert.match(await body(), /PULL.*후면.*조회 전용/s)
     assert.match(await body(), /능형근.*핵심.*중부승모근.*보조 자극 근육.*광배근.*후면삼각근.*상완이두근/s)
     assert.equal((await body()).match(/핵심/g).length, 1)
-    assert.match(await body(), /GIF를 제공하지 않습니다/)
+    assert.match(await body(), /동작 시연 영상을 제공하지 않습니다/)
     assert.doesNotMatch(await body(), /약 30~45도/)
     await click('운동 자세 및 방법', 'textContent', 'summary')
     assert.equal(await evaluate('document.querySelectorAll("details[open] ol li").length'), 4)

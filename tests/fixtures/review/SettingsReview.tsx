@@ -11,7 +11,6 @@ import { RestAlertSettings } from '../../../src/features/settings/RestAlertSetti
 import { CatalogView } from '../../../src/features/workout-online/PublicCatalog.tsx'
 import { SettingsMain } from '../../../src/features/settings/SettingsMain.tsx'
 import { catalogInstructionNotes, catalogSamples } from './catalog-samples.ts'
-import { useReviewMedia } from './useReviewMedia.ts'
 import type { RestAlerts } from '../../../src/features/workout-flow/rest-alerts.ts'
 import { reviewSettings } from './workout-model.ts'
 import { DevicesReview } from './DevicesReview.tsx'
@@ -32,13 +31,11 @@ function accountExample(example: keyof typeof accountProviders): AuthState {
   }
 }
 
-export function SettingsReview({ alerts, onAlerts, onRestExitGuard, takeRestSaveFailure, estimate, onEstimate, allowReviewMedia = true }: {
+export function SettingsReview({ alerts, onAlerts, onRestExitGuard, takeRestSaveFailure, estimate, onEstimate }: {
   alerts?: RestAlerts; onAlerts?: (value: RestAlerts) => void; onRestExitGuard?: (guard: RestExitGuard | null) => void
   takeRestSaveFailure?: () => boolean
   estimate?: boolean; onEstimate?: (value: boolean) => void
-  allowReviewMedia?: boolean
 }) {
-  const mediaSources = useReviewMedia(allowReviewMedia)
   const [view, setView] = useScreenHistory<View | null>('review-settings', null)
   const [accountMode, setAccountMode] = useState<keyof typeof accountProviders>('email')
   const [logoutOpen, setLogoutOpen] = useState(false)
@@ -72,7 +69,7 @@ export function SettingsReview({ alerts, onAlerts, onRestExitGuard, takeRestSave
       onRestAlerts={alerts && onAlerts ? event => open('alerts', event.currentTarget) : undefined}
       onCatalog={event => open('catalog', event.currentTarget)} onLogout={() => setLogoutOpen(true)} />
     {!view && <p className="muted small">{reviewNote}</p>}
-    {view === 'catalog' && <CatalogView items={catalogSamples} reviewNote={reviewNote} instructionNotes={catalogInstructionNotes} mediaSources={mediaSources} onBack={back} />}
+    {view === 'catalog' && <CatalogView items={catalogSamples} reviewNote={reviewNote} instructionNotes={catalogInstructionNotes} onBack={back} />}
     {view === 'account' && <AccountSettings state={accountExample(accountMode)} now={0} headingRef={heading} onBack={back} DevicesPage={DevicesReview}>
       <label>로그인 수단 예시<select value={accountMode} onChange={event => setAccountMode(event.target.value as keyof typeof accountProviders)}>
         <option value="email">이메일만 연결</option>

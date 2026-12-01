@@ -248,13 +248,14 @@ test('worker precaches only digest-verified public assets with credentials omitt
 test('wrong deployment/personalized bytes abort install BEFORE any cache write',async()=>{
   const w=worker({wrongBytes:true});await assert.rejects(w.install(),/differs/);assert.deepEqual(w.writes,[])
 })
-test('worker bypasses protected exercise GIFs even if included in the shell manifest',async()=>{
-  const path='/media/exercises/v1/E4PwJqI.gif'
-  const w=worker({extraPaths:[path]});await w.install()
-  assert.ok(w.net.every(request=>request.path!==path))
-  assert.ok(!w.writes.includes(path))
-  assert.equal(w.fetchPath(path),undefined)
-  assert.equal(w.fetchPath(path+'?fresh=true'),undefined)
+test('worker bypasses video API and CDN even if included in the shell manifest',async()=>{
+  const paths=['/api/v1/standard-exercises/demo-video','https://cdn.exercisedb.dev/videos/sample.mp4']
+  const w=worker({extraPaths:paths});await w.install()
+  for(const path of paths){
+    assert.ok(w.net.every(request=>request.path!==path))
+    assert.ok(!w.writes.includes(path))
+    assert.equal(w.fetchPath(path),undefined)
+  }
 })
 test('worker aborts absent DB creation, accepts v3 and rejects newer workout schema without writes',async()=>{
   await worker({version:0}).install();await worker({version:2}).install();await worker({version:3}).install();const w=worker({version:4});await assert.rejects(w.install(),/Newer workout storage/);assert.deepEqual(w.writes,[])

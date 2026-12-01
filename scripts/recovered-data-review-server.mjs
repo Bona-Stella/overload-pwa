@@ -10,7 +10,6 @@ import { reviewFixtureEntry } from '../tests/fixtures/review-server.mjs'
 import { verifyV22Ownership } from '../tests/fixtures/v22-environment.mjs'
 import { reviewAccess } from './home-review-access.mjs'
 import { restoredReviewOtp } from './restored-review-otp.mjs'
-import { approvedCatalogMedia, highRowGifPath } from './approved-catalog-media.mjs'
 
 const port = Number(process.argv[2])
 const action = process.argv[3]
@@ -42,7 +41,6 @@ if (action !== 'serve-built') await build({
   envDir: false,
   mode: 'ui-review',
   define: {
-    'import.meta.env.VITE_APPROVED_HIGH_ROW_GIF': JSON.stringify(port === 4173 ? 'true' : 'false'),
     'import.meta.env.VITE_HTTP_WORKOUT_REVIEW_ORIGIN': JSON.stringify(origins[2]),
   },
   build: { outDir, emptyOutDir: false },
@@ -66,7 +64,6 @@ if (action !== 'serve-built') await build({
 
 if (action !== 'build-only') {
   const access = reviewAccess(evidence, origins, lan, await restoredReviewOtp(evidence))
-  const media = approvedCatalogMedia('4181', origins, lan)
   const server = await preview({
     envDir: false,
     mode: 'ui-review',
@@ -76,8 +73,7 @@ if (action !== 'build-only') {
       name: 'overload-recovered-data-review',
       configurePreviewServer(vite) {
         vite.middlewares.use((req, res, next) => {
-          const handle = req.url === highRowGifPath ? media(req, res) : access(req, res, next)
-          void handle.catch(() => {
+          void access(req, res, next).catch(() => {
             if (!res.destroyed && !res.headersSent) res.writeHead(502, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
               .end('{"code":"REVIEW_BACKEND_UNAVAILABLE"}')
           })

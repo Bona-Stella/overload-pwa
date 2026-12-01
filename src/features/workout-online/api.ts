@@ -127,6 +127,20 @@ export class WorkoutApi {
     }
     return detail
   }
+  async exerciseDemoVideo(userId: string, signal: AbortSignal): Promise<string | null> {
+    const { status, data } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/demo-video', 'GET', undefined, signal)
+    if (status === 204) return null
+    if (status !== 200 || !v.object(data) || typeof data.videoUrl !== 'string' || !v.uuid(data.userId)) {
+      throw new WorkoutApiError('RESPONSE_INVALID', status)
+    }
+    if (data.userId !== userId) throw new WorkoutApiError('OWNER_MISMATCH')
+    if (!URL.canParse(data.videoUrl)) throw new WorkoutApiError('RESPONSE_INVALID', status)
+    const url = new URL(data.videoUrl)
+    if (url.origin !== 'https://cdn.exercisedb.dev' || url.username || url.password || url.hash || !url.pathname.endsWith('.mp4')) {
+      throw new WorkoutApiError('RESPONSE_INVALID', status)
+    }
+    return data.videoUrl
+  }
   async weeklyMusclePlan(scope: Scope, presetId: string, signal: AbortSignal): Promise<WeeklyMusclePlanData> {
     if (!v.uuid(presetId)) throw new WorkoutApiError('INVALID_REQUEST', 400)
     const plan = await this.call<WeeklyMusclePlanData>(scope, '/api/v1/statistics/weekly-muscle-plan?' + new URLSearchParams({ presetId }),

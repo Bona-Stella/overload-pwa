@@ -2,7 +2,7 @@
 const shell = __SHELL_CONFIG__
 const prefix = 'overload-static-shell-v1-'
 const cacheName = prefix + shell.id
-const publicAssets = shell.assets.filter(asset => !asset.path.startsWith('/media/exercises/'))
+const publicAssets = shell.assets.filter(asset => asset.path.startsWith('/') && !asset.path.startsWith('//') && !asset.path.startsWith('/api/'))
 const paths = new Set(publicAssets.map(asset => asset.path))
 async function compatibleDatabase() {
   // Read the version only. Abort creation when no database exists; never migrate/write workout data.

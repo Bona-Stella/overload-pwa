@@ -5,7 +5,7 @@ import { useAuth } from '../../src/features/auth/context.ts'
 import { authIssue, returnFlow } from '../../src/features/auth/controller.ts'
 import { offlineStore } from '../../src/features/workout-local/offline.ts'
 import { AuthApi, AuthError } from '../../src/features/auth/api.ts'
-import { HomeReviewContext, ReviewExerciseMediaContext } from '../../src/app/review-context.ts'
+import { HomeReviewContext } from '../../src/app/review-context.ts'
 import styles from './ReviewLogin.module.css'
 
 function ReviewLogin() {
@@ -69,11 +69,7 @@ function ReviewLogin() {
   return <aside className={styles.login} aria-label="검토용 로그인"><span>전용 검토 DB · 실제 OTP 인증</span><button type="button" disabled={busy || state.pending !== null || remaining > 0} onClick={() => void login()}>{busy ? '검토 계정 확인 중…' : remaining > 0 ? `${remaining}초 후 검토 로그인` : '검토 계정으로 로그인'}</button>{issue && !state.issue && <p role="alert">{issue}</p>}<small>인증코드 입력은 자동입니다. Safari와 홈 화면 앱은 각각 로그인해야 할 수 있습니다.</small>{typeof window !== 'undefined' && !window.isSecureContext && <small>현재 LAN HTTP 검토 환경입니다. 설치형 PWA의 Service Worker·보안 쿠키 검증은 신뢰된 HTTPS에서 별도로 진행합니다.</small>}</aside>
 }
 export default function ReviewApp() {
-  return <HomeReviewContext value={import.meta.env.MODE !== 'ui-review'}><ReviewExerciseMediaContext value={approvedMedia}>
+  return <HomeReviewContext value={import.meta.env.MODE !== 'ui-review'}>
     <AuthProvider flow={returnFlow(window.location.pathname)}><ReviewLogin /><AuthApp /></AuthProvider>
-  </ReviewExerciseMediaContext></HomeReviewContext>
+  </HomeReviewContext>
 }
-
-const approvedMedia = import.meta.env.VITE_APPROVED_HIGH_ROW_GIF === 'true' ? {
-  '2d04629b-b651-811b-8e66-3d56102988a8': '/media/exercises/v1/nZZZy9m.gif',
-} : undefined
