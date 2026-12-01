@@ -56,7 +56,7 @@ export function createWorkoutExample(example: WorkoutExample) {
       reps: example === 'reps-range' ? '0' : done ? '9' : ['reps', 'warmup', 'read-only', 'offline', 'open-error'].includes(example) ? '' : '8' })
     if (example === 'undo' || done) {
       completeSet(local, id, 1, example === 'future-finish' ? now + 60_000 : now - 60_000, newId)
-      if (local.rests) delete local.rests[id]
+      delete local.rests[id]
     }
     if (example === 'approval') {
       changeWeight(local, id, '32.5', true, now, newId)

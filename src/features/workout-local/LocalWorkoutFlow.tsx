@@ -41,7 +41,7 @@ import { defaultRestAlerts, restAlertPreferences, restAlertVisual } from '../wor
 import styles from '../workout-flow/WorkoutFlow.module.css'
 
 type Modal = 'list' | 'weight' | 'end' | 'add' | 'replace' | 'cardio' | 'edit-cardio' | 'remove' | 'undo-cardio' | { undo: number }
-const restKey = (rest: LocalWorkout['rest']) => rest ? [rest.sessionExerciseId, rest.ordinal, rest.startedAt].join(':') : null
+const restKey = (rest: LocalWorkout['rests'][string] | undefined) => rest ? [rest.sessionExerciseId, rest.ordinal, rest.startedAt].join(':') : null
 const REST_TRANSITION_GUARD_MS = 275
 const FINAL_SET_REVIEW_WINDOW_MS = 750
 export function LocalWorkoutView({ settings, state, controller, definitions, manufacturers = [], activities = [], suggestions, cardioSuggestions, visible = true, onHome = () => {}, backLabel, notices, progressAssessment, progressAssessmentPending = false, benchmarks, createSetId, preparingSummary = false, confirmingFinish = false, navigationIssue, recheckIssue, localOnly = false, onReconnect, onRecheckSession, onReopenLocal, retryFinish, reopeningLocal = false }: {
@@ -240,7 +240,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     const change = { key, kind: 'manual' as const }
     setRestChange(change)
     // Serialize behind an in-flight extension instead of dropping the manual end.
-    void controller.complete(w => { if (restKey(model.exerciseRest(w, id)) === key) delete model.migrateRest(w)[id] }, showFailure).finally(() => {
+    void controller.complete(w => { if (restKey(model.exerciseRest(w, id)) === key) delete w.rests[id] }, showFailure).finally(() => {
       manualEndPending.current = false
       setRestChange(current => current === change ? null : current)
     })

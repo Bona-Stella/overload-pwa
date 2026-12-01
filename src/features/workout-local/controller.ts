@@ -1,7 +1,7 @@
 import { checkpointSessionClock, transitionSessionClock } from './session-clock.ts'
 import { LocalStoreError, LocalWriteBlocked, WorkoutStore } from '../workout-online/storage.ts'
 import type { Session } from '../workout-online/types.ts'
-import { applyLocalChange, editDraft, emptyTimer, migrateRest } from './model.ts'
+import { applyLocalChange, editDraft, emptyTimer } from './model.ts'
 import { intendFinish } from './sync-state.ts'
 import { acquireEditor } from './lock.ts'
 import type { EditorLease } from './lock.ts'
@@ -77,9 +77,8 @@ export class LocalWorkoutController {
       }
       let workout = await this.store.openLocal(server, allowed)
       // FINISH was sealed with its last clock checkpoint. Recovery must replay that durable intent as-is.
-      if (!workout.finish && (workout.clock?.visible || workout.rest !== undefined)) {
+      if (!workout.finish && workout.clock?.visible) {
         const next = applyLocalChange(workout, w => {
-          migrateRest(w)
           checkpointSessionClock(w, Date.now(), false)
           if (w.clock) w.clock.visible = false
         }, true)

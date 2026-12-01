@@ -13,11 +13,14 @@ let root = createRoot(host)
 const weights = count => ({ plannedSets: '0', completedSets: String(count), reps: String(count * 2), volumeLoadKg: null, setsWithoutVolume: '0' })
 const held = []
 window.boundaryRequests = []
-window.boundaryOverview = (scope, period, signal) => {
+const overviewData = (scope, period) => {
   const count = scope.userId === USER && scope.dataGeneration === '0' ? 7 : 0
-  const value = { statistics: { ...scope, ...period, planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
+  return { statistics: { ...scope, ...period, planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
     summary: weights(count), cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs: null, sessionsWithoutCompleteTiming: '0', cardio: [] },
     effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() }
+}
+window.boundaryOverview = (scope, period, signal) => {
+  const value = overviewData(scope, period)
   const request = { scope, signal }; window.boundaryRequests.push(request)
   if (window.holdBoundaryRequest) { window.holdBoundaryRequest = false; request.held = true; return new Promise(resolve => held.push(() => resolve(value))) }
   return Promise.resolve(value)
@@ -42,6 +45,30 @@ window.boundaryWeightReview = (scope, id) => new Promise((resolve, reject) => {
   }
 })
 const authentication = { getSnapshot: () => window.boundaryAuth, invalidateLocalWorkoutAccess() {} }
+
+function OverviewProbe() {
+  const [tab, setTab] = React.useState('home')
+  window.overviewProbe.showRecords = () => setTab('history')
+  return <WorkoutWorkspace tab={tab} />
+}
+
+window.startOverviewProbe = independent => {
+  window.resetBoundary()
+  window.renderBoundary('A', '0', false, false, 'home')
+  const { scope } = window.boundaryState
+  const requests = []
+  window.overviewProbe = {
+    independent,
+    requests,
+    schedule: { activeId: ROUTINE, timeZone: 'Asia/Seoul', appliedVersion: '1', presets: [{ id: ROUTINE, version: '1', name: '검수 일정', assignments: [] }] },
+    request: (userId, path, method, body, signal) => new Promise(resolve => {
+      const url = new URL(path, location.origin)
+      requests.push({ userId, path, method, body, signal, resolve: () => resolve({status: 200,
+        data: overviewData({ ...scope, userId }, Object.fromEntries(url.searchParams))}) })
+    }),
+  }
+  root.render(<AuthContext value={{ state: window.boundaryAuth, controller: authentication }}><OverviewProbe /></AuthContext>)
+}
 
 function SettingsRouteHarness() {
   const [view, setView] = useScreenHistory('boundary-settings', null)

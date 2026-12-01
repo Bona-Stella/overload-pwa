@@ -37,8 +37,7 @@ export type LocalWorkout = LocalKey & {
   excludedSetOrdinals?: Record<string, number[]>
   exerciseNames: Record<string, string>
   restAudioSetId?: string
-  rests?: Record<string, ExerciseRest>
-  rest?: ExerciseRest | null
+  rests: Record<string, ExerciseRest>
   // At most one frozen snapshot, never a command queue.
   pendingSnapshot?: { request: SnapshotRequest; requestJson: string; localOnlyIds: string[]; rejected?: boolean } | null
   pendingResolution?: { request: ActiveResolution; requestJson: string; rejected?: boolean; workingBefore?: { value: string; context: ActiveWeightContext } } | null

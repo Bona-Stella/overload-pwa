@@ -231,7 +231,7 @@ test('saved provisional recommendations distinguish increase, decrease and no ad
   source.initialPlan.weightExercises[0].approvedWeightKg='60'
   let w=createLocalWorkout(source,bootstrap.settings)
   for(let n=1;n<=3;n++)w=applyLocalChange(w,x=>{editDraft(x,x.currentExerciseId,n,{weight:x.initialPlan.weightExercises[0].approvedWeightKg,reps:'10'});completeSet(x,x.currentExerciseId,n,Date.parse(x.startedAt)+n*1000)})
-  w.rest=null
+  delete w.rests[w.currentExerciseId]
   const result={eligible:true,sessionExerciseId:w.currentExerciseId,comparisonContext:{approvedWeightKg:w.initialPlan.weightExercises[0].approvedWeightKg}}
   const view=advice=>render(LocalWorkoutView,{state:editorState(w),controller:{},definitions:[],progressAssessment:{evaluation:{exercises:[{...result,advice}]}}})
   assert.match(view('INCREASE'),/증량 가능/);assert.match(view('DECREASE'),/감량 검토/)

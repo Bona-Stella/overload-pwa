@@ -180,11 +180,12 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
   </>
 }
 
-export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, onInvalid, workoutApi, schedule = null, scheduleLoading, scheduleIssue, onRetrySchedule, initialPreset, enabled=true, refreshRef }: { enabled?:boolean; refreshRef?: Ref<() => void>;
+export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, onInvalid, workoutApi, schedule = null, scheduleLoading, scheduleIssue, onRetrySchedule, initialPreset, enabled=true, refreshRef, sharedOverviewRevision }: { enabled?:boolean; refreshRef?: Ref<() => void>;
   api: StatisticsApi; scope: Scope; refreshKey: string; onOpen: (id: string) => void; onInvalid: (error: unknown) => void; workoutApi?: WorkoutApi; schedule?: LiveSchedule | null
   recentContent?: ReactNode
   initialPreset?: string
   dataRevision?: string
+  sharedOverviewRevision?: string
   scheduleLoading?: boolean
   scheduleIssue?: string
   onRetrySchedule?: () => void
@@ -277,6 +278,7 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   }, [enabled, requestedScreen, screenFailure, screenReady, setScreen])
   const shown = screen
   const flights = useRef<Partial<Record<Mode, AbortController>>>({})
+  const lastWeekRetry = useRef(0)
 
   const settleOverview = useEffectEvent((mode: Mode, key: string, request: string, result: { data: Overview } | { error: unknown }) => {
     if (mode === 'week' ? !readWeek || request !== weekRequest : !readMonth || request !== monthRequest) return
@@ -308,7 +310,9 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
     if (inActivity && overviews.some(item => item.key === key && item.request === request)) return
     const flight = new AbortController()
     flights.current[mode] = flight
-    void readWithDeadline(flight.signal, signal => api.overview({ userId, dataGeneration }, { fromDate, toDateExclusive }, signal)).then(data => {
+    const share = !inActivity && mode === 'week' && lastWeekRetry.current === retryCount.week ? sharedOverviewRevision : undefined
+    if (mode === 'week') lastWeekRetry.current = retryCount.week
+    void readWithDeadline(flight.signal, signal => api.overview({ userId, dataGeneration }, { fromDate, toDateExclusive }, signal, share)).then(data => {
       if (!flight.signal.aborted) settleOverview(mode, key, request, { data })
     }).catch(error => {
       if (!flight.signal.aborted) settleOverview(mode, key, request, { error })

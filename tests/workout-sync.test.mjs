@@ -140,7 +140,7 @@ test('completion auto-sends only after durable local write and leaves original d
   assert.equal(e.read().serverRevision,'1');assert.equal(e.read().localRevision,'1');e.c.stop()
 })
 test('draft edits, navigation and rest display never send snapshots',async()=>{
-  const e=await setup();e.c.draft(E,1,{weight:'00062.',reps:''});await e.c.settled();await e.c.change(w=>{w.currentExerciseId=E;w.rest=null});await tick()
+  const e=await setup();e.c.draft(E,1,{weight:'00062.',reps:''});await e.c.settled();await e.c.change(w=>{w.currentExerciseId=E;delete w.rests[E]});await tick()
   assert.equal(e.writes.length,0);assert.equal(e.read().localRevision,'0');e.c.stop()
 })
 test('additional completions and cancellation are coalesced behind an immutable in-flight snapshot',async()=>{

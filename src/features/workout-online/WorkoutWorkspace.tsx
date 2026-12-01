@@ -450,6 +450,9 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const dataRevision = [state.recordsRevision, state.data?.routines.map(r => r.id + ':' + r.version).join(',')].join('|')
   const overviewRevision = [dataRevision, state.overviewRevision].join(':')
   const training = useTrainingSchedule(authentication, cardioScope, overviewRevision, controller.invalidateScope, accountReady)
+  const overviewSchedule = training.schedule
+  const sharedOverviewRevision = overviewSchedule ? JSON.stringify([overviewRevision, overviewSchedule.activeId, overviewSchedule.appliedVersion,
+    overviewSchedule.presets.find(preset => preset.id === overviewSchedule.activeId)?.version]) : undefined
   const historyRefresh = useRef<(() => void) | null>(null)
   const [homeReadPending, setHomeReadPending] = useState(false)
   const [tabRefresh, setTabRefresh] = useState<{ scope: Scope | null; tab: 'home' | 'routines' } | null>(null)
@@ -799,7 +802,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     <div data-tab-overview hidden={!visible || focused || workoutLoading || recordFocused || tab !== 'home'}>{retainOnlineViews && !localOnly && (state.scope && state.data ? <HomePanel
       key={'home:' + state.scope.userId + ':' + state.scope.dataGeneration} scope={state.scope} routines={state.data.routines} api={api} training={training} statistics={statistics} visit={visit.home}
       enabled={accountReady} startupHome={visible && tab === 'home' && !focused && !workoutLoading && !recordFocused}
-      refreshKey={overviewRevision} active={starting ? null : state.active} progress={!starting && state.active ? activeWorkoutProgress(state.active, homeWorkout, state.data.exercises) : undefined}
+      refreshKey={overviewRevision} sharedOverviewRevision={sharedOverviewRevision} active={starting ? null : state.active} progress={!starting && state.active ? activeWorkoutProgress(state.active, homeWorkout, state.data.exercises) : undefined}
       onReadPending={setHomeReadPending} tabRefreshing={tabRefresh?.tab === 'home'} onRefreshRoutines={() => void controller.refresh(false, 'overview')}
       routineRefreshes={state.routineRefreshes} onRetryRoutineRefresh={controller.retryRoutineRefresh}
       attempt={starting ? opening.action === 'retry' : state.attempt !== null} busy={state.busy} localReady={state.localReady} localIssue={state.localIssue} action={opening?.action ?? homeAction}
@@ -829,7 +832,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       (session?.status === 'ACTIVE' ? <StatusNotice>진행 중인 운동을 마치면 기록을 확인할 수 있습니다.</StatusNotice>
         : state.scope ? <StatisticsPanel enabled={accountReady && visit.history} key={'statistics:' + state.scope.userId + ':' + state.scope.dataGeneration} api={statistics} scope={state.scope} refreshRef={historyRefresh}
           workoutApi={api} schedule={training.schedule} scheduleLoading={training.loading} scheduleIssue={training.issue} onRetrySchedule={training.refresh}
-          dataRevision={dataRevision} refreshKey={[dataRevision,training.schedule?.appliedVersion].join(':')} onInvalid={controller.invalidateScope} onOpen={id => void openRecord(id)} />
+          dataRevision={dataRevision} sharedOverviewRevision={sharedOverviewRevision} refreshKey={[dataRevision,training.schedule?.appliedVersion].join(':')} onInvalid={controller.invalidateScope} onOpen={id => void openRecord(id)} />
           : state.issue ? <ContentError title="운동 기록을 불러오지 못했어요."
             action={<RefreshButton loading={state.status === 'loading'} failure={state.issue} onRefresh={() => void controller.refresh()} />} />
             : <LoadingSkeleton layout="detail" label="운동 기록을 불러오고 있어요." />)}</div>

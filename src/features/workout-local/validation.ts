@@ -58,9 +58,9 @@ export function localWorkout(value: unknown): value is LocalWorkout {
     && (value.excludedSetOrdinals === undefined || dictionary(value.excludedSetOrdinals, x => v.array(x, v.count) && new Set(x as number[]).size === (x as number[]).length))
     && v.array(value.recordedContexts, x => v.object(x) && v.uuid(x.setId) && v.text(x.approvalStateAtRecording) && v.nullable(x.approvedWeightKgAtRecording, v.weightKg))
     && (value.restAudioSetId === undefined || v.uuid(value.restAudioSetId))
-    && (value.rests === undefined || dictionary(value.rests, exerciseRest))
-    && (value.rest === undefined || v.nullable(value.rest, exerciseRest))
+    && v.object(value.rests) && Object.entries(value.rests).every(([id, rest]) => exerciseRest(id, rest))
+    && !Object.hasOwn(value, 'rest')
 }
-const exerciseRest = (x: unknown) => v.object(x) && v.instant(x.startedAt) && v.instant(x.endsAt) && v.count(x.seconds) && v.uuid(x.sessionExerciseId) && v.count(x.ordinal)
+const exerciseRest = (id: string, x: unknown) => v.object(x) && x.sessionExerciseId === id && v.uuid(id) && v.instant(x.startedAt) && v.instant(x.endsAt) && v.count(x.seconds) && v.count(x.ordinal)
   && (x.audio === undefined || v.object(x.audio) && typeof x.audio.sound === 'boolean' && typeof x.audio.middle === 'boolean' && isRestVolume(x.audio.volume))
   && (x.middleAt === undefined || x.middleAt === REST_TEST_MIDDLE_SECONDS || isRestMiddleSeconds(x.middleAt))

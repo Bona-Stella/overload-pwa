@@ -53,6 +53,71 @@ test('overview reaches real authenticated transport with its date query and cred
   assert.equal(init.headers.Accept, 'application/json'); assert.equal(init.headers[csrf.headerName], undefined)
 })
 
+test('overlapping home and record Overview reads share one GET while either reader can cancel', async () => {
+  let respond
+  const f = await connected(() => new Promise(resolve => { respond = resolve }))
+  const home = new AbortController(), records = new AbortController()
+  const homeRead = f.statistics.overview(scope, period, home.signal, 'same-revision')
+  const recordRead = f.statistics.overview(scope, {toDateExclusive: period.toDateExclusive, fromDate: period.fromDate}, records.signal, 'same-revision')
+  const requests = () => f.calls.filter(call => call.path.includes('/overview?'))
+  assert.equal(requests().length, 1)
+  const cancelled = assert.rejects(homeRead, { name: 'AbortError' })
+  home.abort()
+  await cancelled
+  assert.equal(requests()[0].init.signal.aborted, false)
+  respond(json(overview()))
+  assert.deepEqual(await recordRead, overview())
+
+  const afterSettlement = f.statistics.overview(scope, period, signal(), 'same-revision')
+  assert.equal(requests().length, 2, 'settled data is fetched again')
+  respond(json(overview()))
+  await afterSettlement
+})
+
+test('the last Overview reader aborts its GET and a late completion cannot clear the replacement flight', async () => {
+  const requests = []
+  const api = new StatisticsApi({workoutRequest: (_owner, _path, _method, _body, signal) =>
+    new Promise(resolve => requests.push({signal, resolve}))})
+  const owner = new AbortController(), second = new AbortController()
+  const firstRead = api.overview(scope, period, owner.signal, 'same-revision')
+  const secondRead = api.overview(scope, period, second.signal, 'same-revision')
+  const cancelled = Promise.all([assert.rejects(firstRead, {name: 'AbortError'}), assert.rejects(secondRead, {name: 'AbortError'})])
+  owner.abort()
+  second.abort()
+  await cancelled
+  assert.equal(requests[0].signal.aborted, true)
+  const replacement = api.overview(scope, period, signal(), 'same-revision')
+  requests[0].resolve({status: 200, data: overview()})
+  await new Promise(resolve => setImmediate(resolve))
+  const joined = api.overview(scope, period, signal(), 'same-revision')
+  assert.equal(requests.length, 2)
+  requests[1].resolve({status: 200, data: overview()})
+  assert.deepEqual(await Promise.all([replacement, joined]), [overview(), overview()])
+})
+
+test('Overview keeps different owners, data generations, periods, revisions and manual refreshes independent', async () => {
+  const requests = []
+  const api = new StatisticsApi({workoutRequest: (owner, path) => new Promise(resolve => requests.push({owner, path, resolve}))})
+  const otherPeriod = {fromDate: '2026-11-02', toDateExclusive: '2026-11-09'}
+  const reads = [
+    [scope, period, 'shared'], [{...scope, userId: OTHER}, period, 'shared'],
+    [{...scope, dataGeneration: '99'}, period, 'shared'], [scope, otherPeriod, 'shared'],
+    [scope, period, 'refreshed'], [scope, period, undefined],
+  ]
+  const pending = reads.map(([owner, range, revision]) => api.overview(owner, range, signal(), revision))
+  assert.equal(requests.length, reads.length)
+  const expected = requests.map(({owner, path, resolve}, index) => {
+    const [expectedOwner, range] = reads[index]
+    assert.equal(owner, expectedOwner.userId)
+    assert.equal(path, '/api/v1/statistics/overview?' + new URLSearchParams(range))
+    const data = overview()
+    Object.assign(data.statistics, expectedOwner, range)
+    resolve({status: 200, data})
+    return data
+  })
+  assert.deepEqual(await Promise.all(pending), expected)
+})
+
 test('performed candidates and daily trend pass the authenticated contract with exact period and selection', async () => {
   const range = { fromDate: '2026-11-01', toDateExclusive: '2026-11-03' }
   const item = { key: 'a'.repeat(64), kind: 'WEIGHT', standardExerciseId: EXERCISE, name: '벤치 프레스', aliases: ['플랫 프레스'],

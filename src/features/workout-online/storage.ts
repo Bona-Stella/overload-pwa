@@ -75,20 +75,16 @@ export class WorkoutStore {
       if (!factory) { reject(new LocalStoreError(new DOMException('IndexedDB is unavailable', 'NotSupportedError'), 'open')); return }
       const opening = factory.open(this.databaseName, 3)
       let failed = false
-      opening.onupgradeneeded = event => {
+      opening.onupgradeneeded = () => {
         try {
           const db = opening.result
           if (failed) { opening.transaction!.abort(); return }
-          if (event.oldVersion < 1) {
-            db.createObjectStore('meta')
-            db.createObjectStore('startAttempts', { keyPath: ['userId', 'dataGeneration'] })
-            db.createObjectStore('sessionCopies', { keyPath: ['userId', 'dataGeneration', 'sessionId', 'editorDeviceId', 'writerEpoch'] }).createIndex('scope', ['userId', 'dataGeneration'])
-          }
-          if (event.oldVersion < 2) db.createObjectStore('localWorkouts', { keyPath: ['userId', 'dataGeneration', 'sessionId', 'editorDeviceId', 'writerEpoch'] })
-          // Reset pre-release schema1 data atomically, once. Fresh installs and DB3 never reset.
-          if (event.oldVersion > 0 && event.oldVersion < 3) {
-            for (const name of ['meta', 'startAttempts', 'sessionCopies', 'localWorkouts']) opening.transaction!.objectStore(name).clear()
-          }
+          // Opening the current version skips this transaction. Any earlier schema is disposable.
+          for (const name of Array.from(db.objectStoreNames)) db.deleteObjectStore(name)
+          db.createObjectStore('meta')
+          db.createObjectStore('startAttempts', { keyPath: ['userId', 'dataGeneration'] })
+          db.createObjectStore('sessionCopies', { keyPath: ['userId', 'dataGeneration', 'sessionId', 'editorDeviceId', 'writerEpoch'] }).createIndex('scope', ['userId', 'dataGeneration'])
+          db.createObjectStore('localWorkouts', { keyPath: ['userId', 'dataGeneration', 'sessionId', 'editorDeviceId', 'writerEpoch'] })
         } catch (error) {
           failed = true
           try { opening.transaction?.abort() } catch { /* transaction already aborted */ }
@@ -357,19 +353,24 @@ export class WorkoutStore {
   }
   openLocal(server: Session, canWrite: () => boolean) {
     const key = { userId: server.userId, dataGeneration: server.dataGeneration, sessionId: server.id, editorDeviceId: server.editorDeviceId, writerEpoch: server.writerEpoch }
-    return this.run(['localWorkouts', 'sessionCopies'], 'readwrite', async tx => {
+    return this.run(['localWorkouts', 'sessionCopies', 'meta'], 'readwrite', async tx => {
       if (!canWrite()) throw new LocalWriteBlocked()
-      const store = tx.objectStore('localWorkouts'), previous: unknown = await request(store.get(localKey(key)))
-      if (previous !== undefined) {
-        if (!localWorkout(previous)) throw new LocalStoreError()
+      const id = localKey(key), store = tx.objectStore('localWorkouts'), previous: unknown = await request(store.get(id))
+      if (localWorkout(previous)) {
         if (JSON.stringify(previous.initialPlan) !== JSON.stringify(server.initialPlan) || previous.startedAt !== server.startedAt) throw new LocalWriteBlocked()
         await this.checkWriter(tx, key, previous.finish?.request?.localRevision ?? (previous.pendingSnapshot && !previous.pendingSnapshot.rejected ? previous.pendingSnapshot.request.localRevision : previous.serverRevision))
         return previous
       }
       await this.checkWriter(tx, key, server.localRevision)
       const value = createLocalWorkout(server)
+      if (previous !== undefined) {
+        const meta = tx.objectStore('meta'), permit: unknown = await request(meta.get('offlineResume'))
+        if (offlinePermit(permit) && IDBKeyRange.only(id).includes(localKey(permit))) await request(meta.delete('offlineResume'))
+      }
       if (!canWrite() || !localWorkout(value)) throw new LocalWriteBlocked()
-      await request(store.add(value)); return value
+      await request(store.put(value))
+      if (!canWrite()) throw new LocalWriteBlocked()
+      return value
     })
   }
   saveLocal(value: LocalWorkout, expectedEditVersion: string, canWrite: () => boolean) {

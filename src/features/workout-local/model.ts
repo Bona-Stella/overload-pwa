@@ -68,7 +68,7 @@ export function restSeconds(policy: RestPolicy, maxReps: number) {
   return policy.reps13PlusSeconds
 }
 export function exerciseRest(workout: LocalWorkout, id = workout.currentExerciseId) {
-  return workout.rests?.[id] ?? (workout.rest?.sessionExerciseId === id ? workout.rest : undefined)
+  return workout.rests[id]
 }
 export function latestRestForAudio(workout: LocalWorkout) {
   // Other exercises can retain their own rest display after the latest set was completed.
@@ -82,11 +82,6 @@ export function latestRestForAudio(workout: LocalWorkout) {
   return rest?.ordinal === latest.ordinal && Date.parse(rest.startedAt) === Date.parse(latest.completedAt) ? rest : undefined
 }
 
-export function migrateRest(workout: LocalWorkout) {
-  workout.rests ??= workout.rest ? { [workout.rest.sessionExerciseId]: workout.rest } : {}
-  delete workout.rest
-  return workout.rests
-}
 export function restRemaining(workout: LocalWorkout, now: number, id = workout.currentExerciseId) {
   const rest = exerciseRest(workout, id)
   return rest ? Math.max(0, Math.ceil((Date.parse(rest.endsAt) - now) / 1000)) : 0
@@ -200,7 +195,7 @@ export function completeSet(workout: LocalWorkout, id: string, ordinal: number, 
   workout.restAudioSetId = performed.id
   // Preserve the original input text, including trailing decimal zeros.
   workout.drafts[slotKey(id, ordinal)] = draft
-  const rests = migrateRest(workout)
+  const { rests } = workout
   const seconds = alerts.testMode ? REST_TEST_SECONDS : restSeconds(policy, plan.maxReps)
   if (!seconds || weightDone(workout.snapshot, id)) delete rests[id]
   else {
@@ -226,7 +221,7 @@ export function undoSet(workout: LocalWorkout, recordId: string) {
   if (draft.weight === undefined || working !== undefined && actualSetWeight(record) !== working) {
     draft.weight = working ?? actualSetWeight(record)
   }
-  if (exerciseRest(workout, record.sessionExerciseId)?.ordinal === record.ordinal) delete migrateRest(workout)[record.sessionExerciseId]
+  if (exerciseRest(workout, record.sessionExerciseId)?.ordinal === record.ordinal) delete workout.rests[record.sessionExerciseId]
 }
 export function changeWeight(workout: LocalWorkout, id: string, value: string, approve: boolean, now: number, randomId = newId) {
   requireWeight(workout, id)
@@ -327,7 +322,7 @@ export function removeExercise(workout: LocalWorkout, id: string) {
   if (p.weightExercises.length + p.cardioActivities.length <= 1) throw new WorkoutActionError('현재 계획에는 한 종목 이상이 필요합니다.')
   if (workout.timers[id]?.runningSince) throw new WorkoutActionError('유산소 타이머를 먼저 정지해 주세요.')
   p.weightExercises = p.weightExercises.filter(x => x.sessionExerciseId !== id); p.cardioActivities = p.cardioActivities.filter(x => x.sessionActivityId !== id)
-  delete migrateRest(workout)[id]
+  delete workout.rests[id]
   if (workout.startedWeights) delete workout.startedWeights[id]
   if (workout.preparationFrom) delete workout.preparationFrom[id]
   workout.currentExerciseId = p.weightExercises[0]?.sessionExerciseId ?? p.cardioActivities[0]?.sessionActivityId ?? ''

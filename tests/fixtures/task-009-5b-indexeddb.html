@@ -24,13 +24,6 @@ for(const method of ['getItem','setItem','removeItem']){const original=Storage.p
 document.querySelector('#run').onclick=async()=>{
   let store,second,controller;const passed=[]
   try{
-    const upgradeName=database+'.upgrade.'+Date.now()
-    const old=await new Promise((resolve,reject)=>{const r=indexedDB.open(upgradeName,1);r.onupgradeneeded=()=>{r.result.createObjectStore('meta');r.result.createObjectStore('startAttempts',{keyPath:['userId','dataGeneration']});r.result.createObjectStore('sessionCopies',{keyPath:['userId','dataGeneration','sessionId','editorDeviceId','writerEpoch']}).createIndex('scope',['userId','dataGeneration'])};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})
-    const originalSession=session(), originalKey=keyOf(originalSession)
-    await new Promise((resolve,reject)=>{const tx=old.transaction(['meta','startAttempts','sessionCopies'],'readwrite');tx.objectStore('meta').put(start.editorDeviceId,'editorDeviceId');tx.objectStore('startAttempts').put({...scope,request:start,requestJson:JSON.stringify(start)});tx.objectStore('sessionCopies').put({...scope,sessionId:originalSession.id,editorDeviceId:originalSession.editorDeviceId,writerEpoch:originalSession.writerEpoch,server:originalSession});tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error)})
-    old.close();const upgraded=new WorkoutStore(indexedDB,()=>crypto.randomUUID(),upgradeName)
-    try{check(await upgraded.deviceId()!==start.editorDeviceId&&await upgraded.attempt(scope)===null&&(await upgraded.copies(scope)).length===0,'pre-release v1 reset on DB v3');await upgraded.saveSession(scope,originalSession);await upgraded.openLocal(originalSession,()=>true);check((await upgraded.readLocal(originalKey)).localRevision==='0','v3 local store')}finally{await upgraded.close()}
-    passed.push('격리 픽스처 DB v1→v3 전환: 현행 출시 전 초기화 정책과 새 로컬 저장소 확인')
     store=new WorkoutStore(indexedDB,()=>crypto.randomUUID(),database);second=new WorkoutStore(indexedDB,()=>crypto.randomUUID(),database)
     const s=session({dataGeneration:String(Date.now())}), key=keyOf(s)
     s.initialPlan.weightExercises[0].setCount=5

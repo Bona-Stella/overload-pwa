@@ -8,10 +8,12 @@ import { resolve, relative, isAbsolute } from 'node:path'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
 
-test('real React reconciliation respects workout, settings, account, generation and late-response boundaries', { timeout: 60000 }, async () => {
+test('real React reconciliation respects workout, settings, account, generation and late-response boundaries', { timeout: 60000 }, async t => {
   const directory = resolve('logs/workspace-boundary'), profile = resolve(directory, 'profile-' + crypto.randomUUID())
   await mkdir(profile, { recursive: true })
   const stub = `import {createElement, useEffect, useState} from 'react';
+    import {HomePanel as LiveHomePanel} from '/src/features/home/HomePanel.tsx';
+    import {StatisticsApi as LiveStatisticsApi} from '/src/features/statistics/api.ts';
     import {WorkoutSummary} from '/src/features/workout-flow/WorkoutSummary.tsx';
     import {SavedWeightReview} from '/src/features/workout-online/SavedWeightReview.tsx';
     import {summaryData} from '/src/features/workout-online/summary-data.ts';
@@ -44,13 +46,17 @@ test('real React reconciliation respects workout, settings, account, generation 
       });
     }
     export class StatisticsApi {
-      overview=(scope,period,signal)=>window.boundaryOverview(scope,period,signal);
+      live=new LiveStatisticsApi({workoutRequest:(...args)=>window.overviewProbe.request(...args)});
+      overview=(scope,period,signal,revision)=>window.overviewProbe
+        ? this.live.overview(scope,period,signal,window.overviewProbe.independent?undefined:revision)
+        : window.boundaryOverview(scope,period,signal);
       get growth(){return window.graphBoundary?.growth}
     }
-    export function useTrainingSchedule(){return {loading:false,canWrite:!!window.startScenario,schedule:window.graphBoundary?.schedule,refresh:()=>{}}};
+    export function useTrainingSchedule(){return {loading:false,canWrite:!!window.startScenario,schedule:window.overviewProbe?.schedule??window.graphBoundary?.schedule,refresh:()=>{}}};
     export const PresetAssignmentEditor=()=>null,WorkoutHistory=()=>null;
     export const HomeStartup=()=>createElement('section',{'aria-label':'홈'});
-    export const HomePanel=({active,onStart,onResume,onOpen,action})=>createElement('section',{'aria-label':'홈'},window.startScenario &&
+    export const HomePanel=props=>window.overviewProbe ? createElement(LiveHomePanel,props) : stubHome(props);
+    const stubHome=({active,onStart,onResume,onOpen,action})=>createElement('section',{'aria-label':'홈'},window.startScenario &&
       createElement('button',{disabled:!!action,onClick:()=>active?onResume():onStart(window.startScenario.routine)},active?'운동 이어가기':'운동 시작'),
       window.recordScenario && createElement('div',{style:{minHeight:'200vh'}},
         createElement('button',{id:'test-home-record',onClick:()=>onOpen(window.recordScenario.id)},'최근 운동')));
@@ -733,6 +739,50 @@ test('real React reconciliation respects workout, settings, account, generation 
     await wait(() => evaluate('!!window.cardioSurface.correction'))
     assert.deepEqual(await evaluate(`(({activeMs,distanceKm,averageBpm,measurement})=>({activeMs,distanceKm,averageBpm,measurement}))(window.cardioSurface.correction)`),
       {averageBpm:143}, 'a BPM correction preserves the untouched precise measurements by omission')
+    await t.test('home and record requests overlap on the same week and share only the in-flight GET', async () => {
+      await send('Page.navigate', { url: origin + '/boundary' })
+      await wait(() => evaluate('typeof window.startOverviewProbe === "function"'))
+      for (const independent of [true, false]) {
+        await evaluate(`window.startOverviewProbe(${independent})`)
+        await wait(() => evaluate('window.overviewProbe.requests.length === 1'))
+        await evaluate('window.overviewProbe.showRecords()')
+        await wait(() => evaluate(`!!document.querySelector('[aria-label="운동 기록·분석"]')?.getClientRects().length`))
+        if (independent) await wait(() => evaluate('window.overviewProbe.requests.length === 2'))
+        await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+        const requests = await evaluate('window.overviewProbe.requests.map(({path,userId,method,body,signal})=>({path,userId,method,body,aborted:signal.aborted}))')
+        assert.equal(requests.length, independent ? 2 : 1)
+        assert.match(requests[0].path, /^\/api\/v1\/statistics\/overview\?fromDate=.+&toDateExclusive=/)
+        assert.equal(requests[0].method, 'GET')
+        assert.equal(requests[0].aborted, false)
+        if (independent) assert.deepEqual(requests[0], requests[1])
+        await evaluate('window.overviewProbe.requests.forEach(request=>request.resolve())')
+        await wait(() => evaluate('document.querySelector(".statistics")?.innerText.includes("7세트")'))
+      }
+    })
+    await t.test('real IndexedDB preserves current scoped workouts and the catalog keeps distinct alias choices', async () => {
+      await send('Page.navigate', { url: origin + '/tests/fixtures/standard-catalog.html' })
+      const result = await wait(async () => {
+        const state = await evaluate('window.catalogResult')
+        return state && state.status !== 'RUNNING' ? state : null
+      })
+      assert.equal(result.status, 'UI_READY', result.error)
+      const search = '.exercise-search input[type=search]'
+      await wait(() => evaluate(`!!document.querySelector('${search}')`))
+      await evaluate(`(() => {
+        const input = document.querySelector('${search}');
+        input.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '공통 별칭');
+        input.dispatchEvent(new Event('input', {bubbles:true}));
+      })()`)
+      const items = 'ul[aria-label="표준 운동 목록"] li'
+      await wait(() => evaluate(`document.querySelectorAll('${items}').length === 2`))
+      await evaluate(`document.querySelector('${search}').dispatchEvent(new KeyboardEvent('keydown', {
+        key:'Enter', keyCode:229, isComposing:true, bubbles:true,
+      }))`)
+      assert.equal(await evaluate('document.querySelector("#selected").textContent'), '')
+      await evaluate(`[...document.querySelectorAll('${items} button:first-child')].find(button=>button.textContent.includes('덤벨 벤치프레스')).click()`)
+      await wait(() => evaluate(`document.querySelector('#selected').textContent === '40000000-1111-4222-8333-000000000002'`))
+    })
   } catch(error){if(ws?.readyState===1){try{console.error('Boundary DOM:',await evaluate('document.body.innerText'));console.error('Boundary requests:',await evaluate('window.boundaryRequests'))}catch{}}throw error} finally {
     if (ws?.readyState === 1) { try { await send('Browser.close') } catch { /* closed */ } }
     if (browser?.exitCode === null) await new Promise(r => browser.once('exit', r))

@@ -108,7 +108,10 @@ export function overview(x: unknown): x is Overview {
       && v.nullable(d.plan, v.routine) && dayAchievement(d.achievement)
       && v.nullable(d.reviewStatus, s => typeof s === 'string' && ['PENDING','PENDING_ACTIVE','UNKNOWN','MISSED','PERFORMED','EMPTY'].includes(s)) && v.nullable(d.reviewRevision, v.counter))
 }
+type OverviewFlight = { controller: AbortController; result: Promise<Overview>; readers: number }
+
 export class StatisticsApi {
+  private readonly overviewFlights = new Map<string, OverviewFlight>()
   private readonly transport: WorkoutTransport
   readonly growth: GrowthApi
   constructor(transport: WorkoutTransport) { this.transport = transport; this.growth = new GrowthApi(transport) }
@@ -143,9 +146,48 @@ export class StatisticsApi {
       || data.days.some((day, index) => Date.parse(day.date) !== start + index * dayMs)) throw new WorkoutApiError('RESPONSE_INVALID')
     return data as ActivityTrend
   }
-  async overview(scope: Scope, period: Period, signal: AbortSignal): Promise<Overview> {
+  async overview(scope: Scope, period: Period, signal: AbortSignal, sharedRevision?: string): Promise<Overview> {
     if (!v.uuid(scope.userId) || !v.counter(scope.dataGeneration) || !date(period.fromDate) || !date(period.toDateExclusive)) throw new WorkoutApiError('INVALID_REQUEST', 400)
-    const result = await this.transport.workoutRequest(scope.userId, '/api/v1/statistics/overview?' + new URLSearchParams(period), 'GET', undefined, signal)
+    signal.throwIfAborted()
+    const query = new URLSearchParams({ fromDate: period.fromDate, toDateExclusive: period.toDateExclusive }).toString()
+    if (sharedRevision === undefined) return this.readOverview(scope, period, query, signal)
+    const key = JSON.stringify([scope.userId, scope.dataGeneration, query, sharedRevision])
+    let flight = this.overviewFlights.get(key)
+    if (!flight) {
+      const controller = new AbortController()
+      const result = this.readOverview(scope, period, query, controller.signal).finally(() => {
+        if (this.overviewFlights.get(key)?.controller === controller) this.overviewFlights.delete(key)
+      })
+      flight = { controller, result, readers: 0 }
+      this.overviewFlights.set(key, flight)
+    }
+    const active = flight
+    active.readers++
+    return new Promise<Overview>((resolve, reject) => {
+      const release = () => {
+        signal.removeEventListener('abort', cancel)
+        active.readers--
+      }
+      const cancel = () => {
+        release()
+        if (active.readers === 0 && this.overviewFlights.get(key) === active) {
+          this.overviewFlights.delete(key)
+          active.controller.abort()
+        }
+        reject(signal.reason)
+      }
+      signal.addEventListener('abort', cancel, { once: true })
+      if (signal.aborted) cancel()
+      active.result.then(data => {
+        if (!signal.aborted) { release(); resolve(data) }
+      }, error => {
+        if (!signal.aborted) { release(); reject(error) }
+      })
+    })
+  }
+
+  private async readOverview(scope: Scope, period: Period, query: string, signal: AbortSignal): Promise<Overview> {
+    const result = await this.transport.workoutRequest(scope.userId, '/api/v1/statistics/overview?' + query, 'GET', undefined, signal)
     if (result.status !== 200 || !overview(result.data)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
     const data = result.data.statistics
     if (data.userId !== scope.userId) throw new WorkoutApiError('OWNER_MISMATCH')

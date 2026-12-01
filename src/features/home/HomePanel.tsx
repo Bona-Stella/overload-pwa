@@ -107,6 +107,7 @@ type Props = {
   routineRefreshes?: OnlineState['routineRefreshes']
   onRetryRoutineRefresh?: (routineId: string) => void
   onReadPending?: (pending: boolean) => void
+  sharedOverviewRevision?: string
   tabRefreshing?: boolean
 }
 type RoutineOverride = { date: string; routineId: string | null }
@@ -121,10 +122,11 @@ function selectedRoutineId(summaries: RoutineList['routines'], assignments: Home
 export function HomePanel(props: Props) {
   const review = useContext(HomeReviewContext)
   const editingSupported = supportsWorkoutEditing()
-  const { scope, routines, api, training, statistics, refreshKey } = props
+  const { scope, routines, api, training, statistics, refreshKey, sharedOverviewRevision } = props
   const { schedule, protection, analysis, refresh } = training
   const [clock, setClock] = useState(() => new Date())
   const [reload, setReload] = useState(0)
+  const lastWeekReload = useRef(0)
   const [override, setOverride] = useState<RoutineOverride | null>(null)
   const [weekly, setWeekly] = useState<{ key: string; context: string; data: HomeWeek } | null>(null)
   const [weekFailed, setWeekFailed] = useState<string | null>(null)
@@ -173,8 +175,10 @@ export function HomePanel(props: Props) {
 
   useEffect(() => {
     if (props.enabled === false || !hasSchedule) return
+    const share = lastWeekReload.current === reload ? sharedOverviewRevision : undefined
+    lastWeekReload.current = reload
     const abort = new AbortController()
-    void readWithDeadline(abort.signal, signal => statistics.overview(scope, { fromDate, toDateExclusive }, signal)).then(overview => {
+    void readWithDeadline(abort.signal, signal => statistics.overview(scope, { fromDate, toDateExclusive }, signal, share)).then(overview => {
       if (!abort.signal.aborted) setWeekly({ key: requestKey, context, data: { overview } })
     }).catch(error => {
       if (abort.signal.aborted) return
@@ -183,7 +187,7 @@ export function HomePanel(props: Props) {
       setWeekFailed(requestKey)
     })
     return () => abort.abort()
-  }, [scope, context, requestKey, props.enabled, hasSchedule, fromDate, toDateExclusive, statistics])
+  }, [scope, context, requestKey, props.enabled, hasSchedule, fromDate, toDateExclusive, statistics, reload, sharedOverviewRevision])
 
   useEffect(() => {
     if (props.enabled === false) return

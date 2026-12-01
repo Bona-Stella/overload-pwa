@@ -373,16 +373,17 @@ test('home uses current applied plan and local progress only for the active sess
   assert.equal(activeWorkoutProgress(server,{...w,writerEpoch:'9'},[]).weights.length,1)
   assert.equal(activeWorkoutProgress(server,{...w,dataGeneration:'9'},[]).status(at),'')
 })
-test('an existing local session retains its original rest deadline when opened with per-exercise rests',()=>{
+test('the persisted rest map retains the original deadline and rejects a mismatched slot or obsolete document',()=>{
   const workout=set(local())
+  const stored=JSON.parse(JSON.stringify(workout))
   const rest=m.exerciseRest(workout,E)
-  delete workout.rests
-  workout.rest=rest
-  assert.ok(localWorkout(workout))
-  const migrated=change(workout,w=>m.migrateRest(w))
-  assert.equal(migrated.rest,undefined)
-  assert.deepEqual(m.exerciseRest(migrated,E),rest)
-  assert.equal(migrated.localRevision,workout.localRevision)
+  assert.ok(localWorkout(stored))
+  assert.deepEqual(m.exerciseRest(stored,E),rest)
+  assert.equal(m.restRemaining(stored,at+1001,E),rest.seconds-1)
+  assert.equal(localWorkout({...stored,rests:{[OTHER]:rest}}),false)
+  assert.equal(localWorkout({...stored,rest:null}),false)
+  delete stored.rests
+  assert.equal(localWorkout(stored),false)
 })
 test('completion success waits for durable commit: no optimistic completion, rest or revision',async()=>{
   const e=await editor(), disk=gate();e.gate(disk)
