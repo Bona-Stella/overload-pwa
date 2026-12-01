@@ -2,6 +2,8 @@ import { readFile, access } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { Agent, request } from 'node:http'
 
+const requiredMigrationVersions = Array.from({ length: 55 }, (_, i) => String(i + 1))
+
 export const isRunId = value => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
 function loopbackOrigin(value) {
   try {
@@ -23,8 +25,12 @@ export function validateV22Ready(value, expectedRunId, now = Date.now(), { exist
   const ongoingCatalog = existingApprovedCatalog === true && value.approvedCatalogReview?.approvedExercises === 30
   if (!Number.isFinite(started) || !Number.isFinite(ready) || started > ready || ready > now
     || !ongoingCatalog && existingOtpReview !== true && now - started > 30 * 60000) reject()
-  if (value.initialUsers !== 0 || value.preparedUsers !== 1 || value.accountFlow !== 'EMAIL_OTP' || value.migrations !== 53
-    || JSON.stringify(value.migrationVersions) !== JSON.stringify(Array.from({ length: 53 }, (_, i) => String(i + 1)))) reject()
+  if (value.initialUsers !== 0 || value.preparedUsers !== 1 || value.accountFlow !== 'EMAIL_OTP') reject()
+  const { migrations, migrationVersions } = value
+  if (migrations !== requiredMigrationVersions.length || !Array.isArray(migrationVersions)
+    || migrationVersions.length !== migrations || !requiredMigrationVersions.every((version, i) => migrationVersions[i] === version)) {
+    throw Error('V1 through V55 must be applied in order in the isolated backend')
+  }
   for (const field of ['freshDatabase', 'loopbackDatabase', 'tmpfsOnly', 'schemaValidated', 'noDeveloperEnv', 'springSessionTables', 'fakeEmailSender', 'externalAuthDisabled', 'httpSmokePassed']) {
     if (value[field] !== true) reject()
   }

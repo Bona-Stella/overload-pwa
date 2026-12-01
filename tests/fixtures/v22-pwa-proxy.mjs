@@ -5,7 +5,7 @@ export function pwaWriteProxy(evidence) {
   const origin = evidence.backendOrigin
   const target = new URL(origin)
   if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || !target.port || target.username || target.password || target.pathname !== '/' || target.search || target.hash) throw Error('Verified loopback origin required')
-  const fault = { beforeReview: false, beforeSnapshot: false, dropSnapshot: false, dropFinish: false }, records = []
+  const fault = { beforeReview: false, beforeSnapshot: false, beforeFinish: null, dropSnapshot: false, dropFinish: false }, records = []
   let failed = false
   async function middleware(req, res, next) {
     const url = new URL(req.url, origin), path = url.pathname
@@ -23,6 +23,7 @@ export function pwaWriteProxy(evidence) {
     if(review&&fault.beforeReview){row.failure='BEFORE_UPSTREAM';res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({code:'VERIFICATION_UPSTREAM_UNAVAILABLE'}));return}
     if (snapshot && fault.beforeSnapshot) { row.failure = 'BEFORE_UPSTREAM'; res.destroy(); return }
     try {
+      if (finish) await fault.beforeFinish?.(path)
       await withV22Connection(evidence, 'control')
       await withV22Connection(evidence, 'backend', async send => {
         row.forwarded = true

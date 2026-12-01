@@ -143,13 +143,33 @@ async function logout() {
   assert.equal(await statsCount(), 0); assert.equal(await selector('[data-workout-frame], .workout-online'), false)
 }
 const docker = promisify(execFile)
-async function commitProof(id) {
-  assert.match(id, /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
+async function queryIsolatedDatabase(sql) {
   const label = await docker('docker', ['container', 'inspect', verified.containerId, '--format', '{{index .Config.Labels "com.overload.verification.run"}}'], { windowsHide: true })
   assert.equal(label.stdout.trim(), run)
-  const sql = `SELECT json_build_object('version',version::text,'revision',local_revision::text,'hash',last_snapshot_hash,'status',status,'endedAt',ended_at,'sets',(SELECT count(*) FROM performed_sets WHERE session_id=s.id),'cardio',(SELECT count(*) FROM cardio_results WHERE session_id=s.id),'changes',(SELECT count(*) FROM record_change_events WHERE session_id=s.id)) FROM workout_sessions s WHERE id='${id}'::uuid`
-  const result = await docker('docker', ['exec', verified.containerId, 'psql', '-U', 'overload_test', '-d', 'overload_v22_isolated', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', sql], { windowsHide: true })
+  const result = await docker('docker', ['exec', verified.containerId, 'psql', '-U', 'overload_test', '-d', verified.database, '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', `BEGIN READ ONLY; ${sql}; ROLLBACK;`], { windowsHide: true })
   return JSON.parse(result.stdout.trim())
+}
+async function verifyDatabaseSchema() {
+  const actual = await queryIsolatedDatabase(`
+    SELECT json_build_object(
+      'database', current_database(),
+      'versions', array_agg(version ORDER BY installed_rank),
+      'successful', bool_and(success),
+      'videoAccess', to_regclass('public.exercise_video_access') IS NOT NULL,
+      'gifAccess', to_regclass('public.exercise_gif_access') IS NOT NULL,
+      'videoUsage', to_regclass('public.exercise_video_usage') IS NOT NULL,
+      'calendarInitializer', to_regprocedure('public.initialize_workout_calendar(uuid,bigint)') IS NOT NULL
+    ) FROM flyway_schema_history`)
+  assert.deepEqual(actual, {
+    database: verified.database, versions: verified.migrationVersions, successful: true,
+    videoAccess: true, gifAccess: false, videoUsage: true, calendarInitializer: false,
+  })
+  note('Live isolated PostgreSQL matches the V55 readiness history and schema', { flyway: actual.versions.at(-1) })
+}
+async function commitProof(id) {
+  assert.match(id, /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
+  const sql = `SELECT json_build_object('version',version::text,'revision',local_revision::text,'hash',last_snapshot_hash,'status',status,'endedAt',ended_at,'sets',(SELECT count(*) FROM performed_sets WHERE session_id=s.id),'cardio',(SELECT count(*) FROM cardio_results WHERE session_id=s.id),'changes',(SELECT count(*) FROM record_change_events WHERE session_id=s.id)) FROM workout_sessions s WHERE id='${id}'::uuid`
+  return queryIsolatedDatabase(sql)
 }
 async function shellProof() {
   assert.equal(await d.evaluate('isSecureContext'), true)
@@ -180,6 +200,33 @@ async function recoverFinish(path, closing) {
       && local.serverRevision === recovered.ack.revision && local.syncState === 'CLEAN'
   }, 'local FINISH protection resolved after server confirmation')
   return recovered
+}
+
+async function reconnectWithLostFinish(path, server, intent) {
+  let release
+  const hold = new Promise(resolve => { release = resolve })
+  proxy.fault.beforeFinish = requestPath => requestPath === path ? hold : undefined
+  proxy.fault.dropFinish = true
+  let row, closing
+  try {
+    await online()
+    row = await waitFor(() => proxy.records.find(record => record.path === path && !record.forwarded),
+      'durable FINISH reaches proxy before sending')
+    closing = (await workout(server.id))?.finish
+    assert.ok(closing?.requestJson, 'the FINISH request must be durable before it can be sent')
+    assert.equal(closing.ack, undefined)
+    assert.equal(closing.endedAt, intent.endedAt)
+    assert.equal(closing.request.writerEpoch, server.writerEpoch)
+    assert.equal(sha(closing.requestJson), row.requestSha256)
+  } finally {
+    proxy.fault.beforeFinish = null
+    release()
+  }
+  await waitFor(() => row.failure === 'AFTER_BACKEND_200', 'FINISH committed before the browser lost its ACK')
+  assert.equal(row.ack.duplicate, false)
+  assert.equal(row.ack.revision, closing.request.localRevision)
+  proxy.fault.dropFinish = false
+  return { closing, lost: row }
 }
 
 async function synchronization() {
@@ -287,12 +334,11 @@ async function synchronization() {
   const intent = await waitFor(async () => (await workout(id)).finish, 'offline FINISH intent'); assert.equal(intent.requestJson, undefined)
   await d.restartBrowser()
   assert.deepEqual((await coldResume(server)).finish, intent)
-  proxy.fault.dropFinish = true; await online()
   const finishPath = '/api/v1/workout-sessions/' + id + '/finish'
-  await waitFor(() => proxy.records.some(r => r.path === finishPath && r.ack?.duplicate === false && r.failure === 'AFTER_BACKEND_200'), 'actual FINISH committed without browser ACK')
-  const closing = (await workout(id)).finish, closedProof = await commitProof(id)
-  assert.equal(closedProof.status, 'FINISHED'); assert.equal(closedProof.sets, 3); assert.equal(closedProof.cardio, 1); assert(!closing.ack); assert.equal(closing.endedAt, intent.endedAt)
-  const fixedFinish = sha(closing.requestJson); proxy.fault.dropFinish = false
+  const { closing, lost } = await reconnectWithLostFinish(finishPath, server, intent)
+  const closedProof = await commitProof(id)
+  assert.equal(closedProof.status, 'FINISHED'); assert.equal(closedProof.sets, 3); assert.equal(closedProof.cardio, 1)
+  const fixedFinish = lost.requestSha256
   await recoverFinish(finishPath, { sessionId: id, finish: closing })
   assert.deepEqual(await commitProof(id), closedProof)
   assert(proxy.records.filter(r => r.path === finishPath).every(r => r.requestSha256 === fixedFinish))
@@ -462,20 +508,11 @@ async function finishRecovery() {
   note('Offline set and FINISH intent survived a reload of the installed shell without a server completion')
 
   const path = '/api/v1/workout-sessions/' + id + '/finish'
-  proxy.fault.dropFinish = true
-  await online()
-  const lost = await waitFor(() => proxy.records.find(row => row.path === path && row.failure === 'AFTER_BACKEND_200'), 'FINISH committed before the browser lost its ACK')
-  assert.equal(lost.ack.duplicate, false)
+  const { closing, lost } = await reconnectWithLostFinish(path, server, intention)
   const committed = await commitProof(id)
   assert.equal(committed.status, 'FINISHED')
   assert.equal(committed.sets, 2)
-  const awaiting = await workout(id)
-  assert.equal(awaiting.finish.ack, undefined)
-  assert.equal(sha(awaiting.finish.requestJson), lost.requestSha256)
-  assert.equal(awaiting.finish.request.writerEpoch, server.writerEpoch)
-  assert.equal(awaiting.finish.endedAt, intention.endedAt)
-  proxy.fault.dropFinish = false
-  const recovered = await recoverFinish(path, awaiting)
+  const recovered = await recoverFinish(path, { sessionId: id, finish: closing })
   assert.equal(recovered.requestSha256, lost.requestSha256)
   assert.equal(recovered.ack.revision, lost.ack.revision)
   assert.deepEqual(await commitProof(id), committed)
@@ -500,6 +537,7 @@ async function finishRecovery() {
 }
 
 try {
+  await verifyDatabaseSchema()
   await waitFor(() => selector('#auth-email'), 'fresh anonymous profile')
   assert.equal((await saved()).workouts.length, 0); note('Independent Chrome profile has no previous workout data')
   await ({ sync: synchronization, boundaries, finish: finishRecovery }[mode])()
