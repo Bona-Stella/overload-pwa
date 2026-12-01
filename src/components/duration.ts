@@ -17,6 +17,12 @@ export function roundedDurationMs(milliseconds: number | string) {
   const ms=typeof milliseconds==='string'?BigInt(milliseconds):BigInt(Math.max(0,Math.round(milliseconds)))
   return (ms+500n)/1000n
 }
+
+export function formatDuration(milliseconds: number) {
+  const seconds = Number(roundedDurationMs(milliseconds))
+  return `${String(Math.floor(seconds / 3600)).padStart(2, '0')}:${String(Math.floor(seconds / 60) % 60).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+}
+
 export function durationLabel(milliseconds: number | string) {
   const seconds=roundedDurationMs(milliseconds),hours=seconds/3600n,minutes=seconds%3600n/60n,remainder=seconds%60n
   return [hours?hours+'시간':'',minutes?minutes+'분':'',remainder||!hours&&!minutes?remainder+'초':''].filter(Boolean).join(' ')

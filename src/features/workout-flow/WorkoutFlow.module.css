@@ -202,7 +202,6 @@
 .recordSet { padding: 4px 0; font-size: 12px; }
 .recordSet small { display: block; color: var(--text-muted); }
 .recordSet > span { color: var(--text-muted); text-align: right; }
-.doneText { color: var(--status-done); }
 
 .weightReviewHead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 3px 8px; }
 .weightReviewHead h3 { flex: 1 1 100px; }
@@ -219,18 +218,9 @@
 .recordTimes > div { display: flex; gap: 12px; justify-content: space-between; }
 .recordTimes dt { color: var(--text-muted); }
 .recordTimes dd { margin: 0; }
-.recordForm h3 { margin: 0; font-size: 14px; }
 .recordFacts { display: grid; gap: 2px; min-width: 0; }
 .recordFacts strong { font-size: 14px; color: var(--text-primary); }
 .recordFacts small { color: var(--text-muted); font-size: 11px; }
-.recordForm { display: grid; gap: 14px; min-width: 0; }
-.recordOriginal { --card-radius-override: var(--radius-card); --card-padding-override: var(--space-card); }
-.recordForm h4 { margin: 0; font-size: 14px; color: var(--text-primary); }
-.recordForm label { display: grid; gap: 6px; font-size: 13px; }
-.recordForm .actions { flex-wrap: wrap; }
-.recordForm .actions > button { flex-basis: 100px; }
-.recordForm label:has(> input[type='checkbox']) { display: flex; align-items: center; gap: 8px; }
-.recordForm input[type='checkbox'] { width: 20px; min-height: 24px; height: 24px; }
 
 /* Shared Onyx text hierarchy and compact weight-review controls. */
 .summary h1 {font-size:22px;line-height:1.3;}
@@ -270,12 +260,6 @@
 .summaryHeader .headingRow .recordDate {text-align:right;font-size:10px;white-space:nowrap;}
 .summaryHeader .headingRow > :last-child:not(.recordDate) {min-width:20px;min-height:30px;padding:2px;}
 
-.recordRoutineRow {display:flex;align-items:center;gap:8px;min-width:0;}
-.summary .recordRoutineRow .recordRoutine {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.achievementTag {flex:none;font-size:11px;white-space:nowrap;padding:3px 6px;border:1px solid currentColor;border-radius:var(--radius-control);color:var(--text-muted);}
-.achievementTag[data-state='complete'] {color:var(--status-done);}
-.achievementTag[data-state='partial'] {color:var(--status-warning);}
-.achievementTag[data-state='missed'] {color:var(--status-missed);}
 .recordColumns { composes: columns from '../../components/common-ui/MetricColumns.module.css'; }
 .performanceHeading {display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap;}
 .performanceHeading b {font-size:12px;text-align:right;margin-left:auto;}

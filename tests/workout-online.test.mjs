@@ -263,7 +263,7 @@ test('public and selectable catalogs are separate and normalized aliases keep in
   } })
   const signal = new AbortController().signal
   assert.deepEqual(await api.publicCatalog(USER, signal), [stretch])
-  const choices = await api.cardioActivities(USER, signal)
+  const choices = await api.cardioChoices(USER, signal)
   assert.equal(searchExercises(choices, 'ＴＲＥＡＤＭＩＬＬ\u00a0  RUN')[0].name, treadmill.name)
   assert.deepEqual(requests, ['/api/v1/standard-exercises/catalog', '/api/v1/standard-exercises/cardio-choices'])
   const base = { kind: 'TREADMILL', name: treadmill.name, targetSeconds: 600, targetDistanceKm: null,

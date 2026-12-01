@@ -439,7 +439,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   useEffect(() => {
     if (!accountReady || !cardioScope || !cardioKey) return
     const abort = new AbortController()
-    void api.cardioActivities(cardioScope.userId, abort.signal).then(values => {
+    void api.cardioChoices(cardioScope.userId, abort.signal).then(values => {
       if (!abort.signal.aborted) setCardioChoices({ key: cardioKey, values })
     }).catch(error => { if (!abort.signal.aborted) controller.invalidateScope(error) })
     return () => abort.abort()

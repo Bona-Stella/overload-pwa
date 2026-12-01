@@ -106,8 +106,6 @@
 .theme :global(.notice) { background: var(--surface-input); border-color: var(--border-subtle); color: var(--text-primary); }
 .theme :global(.notice.error) { background: var(--surface-danger); border-color: var(--status-missed); color: var(--status-danger-text); }
 .theme :global(.notice.warning) { background: var(--surface-warning); border-color: var(--status-warning); }
-.theme :global(.timer-bar) { background: var(--surface-card); border-color: var(--border-subtle); }
-.theme :global(.timer-bar span) { color: var(--text-muted); }
 .theme :global(.online-session-badge), .theme :global(.badge) { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .theme :global(.workout-online [aria-pressed='true']:where(:not([data-week-day]))) { border-color: var(--accent); }
 .theme :global(dialog) { background: var(--surface-card); color: var(--text-primary); border: var(--border-card); border-radius: var(--radius-card); }

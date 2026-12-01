@@ -20,7 +20,7 @@ test('real React reconciliation respects workout, settings, account, generation 
     export {offlineStore} from '/src/features/workout-local/offline.ts';
     const reviewApi = {weightReview: (...args) => window.boundaryWeightReview(...args)};
     export class WorkoutApi {
-      cardioActivities=async()=>[];closed=async (scope,query)=>{
+      cardioChoices=async()=>[];closed=async (scope,query)=>{
         const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
         return previewClosedPage(scope,new URLSearchParams(Object.entries(query).filter(([,value])=>value!==undefined)),
           dateInZone(new Date(),zone),zone,window.recordScenario?[window.recordScenario]:[],[]);
@@ -96,6 +96,8 @@ test('real React reconciliation respects workout, settings, account, generation 
   const wait = async fn => { const until = Date.now() + 12000; while (Date.now() < until) { const r = await fn(); if (r) return r; await new Promise(r => setTimeout(r, 30)) } throw Error('Component DOM transition timeout') }
   const send = (method, params = {}) => new Promise((resolve, reject) => { const id = ++next; pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })) })
   const evaluate = async expression => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description ?? 'Component error'); return r.result.value }
+  const accessible = async (role, name) => (await send('Accessibility.getFullAXTree')).nodes.some(node =>
+    !node.ignored && node.role?.value === role && node.name?.value === name)
   const count = () => evaluate('document.querySelectorAll(".statistics").length')
   const activity = async () => {
     await evaluate("[...document.querySelectorAll('[aria-label=\"운동 분석 메뉴\"] button')].find(b=>b.getAttribute('aria-label')==='운동 현황')?.click()")
@@ -270,6 +272,7 @@ test('real React reconciliation respects workout, settings, account, generation 
     await wait(() => evaluate(`document.body.innerText.includes('카탈로그 화면 열기')`))
     await openSettings('카탈로그 화면 열기')
     await wait(catalogVisible)
+    assert.ok(await accessible('heading', '운동 종목 보기'))
     for (let visit = 0; visit < 3; visit++) {
       await evaluate('history.back()')
       await wait(async () => !(await catalogVisible()))
@@ -345,6 +348,7 @@ test('real React reconciliation respects workout, settings, account, generation 
     })()`), true)
     await evaluate('window.workoutAccess.completeRead()')
     await wait(() => evaluate(`!!document.querySelector('[data-workout-frame]') && !document.querySelector('${dialog}')`))
+    assert.equal(await evaluate(`document.querySelector('[data-workout-frame] .timer-bar, [data-workout-frame] .rest-clock')`), null)
     assert.equal(await evaluate('window.workoutAccess.reads'),2)
     assert.deepEqual(await evaluate(`window.workoutAccess.read().then(w=>[w.serverRevision,w.snapshot.performedSets.length])`),['1',1])
 
@@ -621,6 +625,7 @@ test('real React reconciliation respects workout, settings, account, generation 
       await evaluate('window.workoutAccess.showSummary()')
       await wait(() => evaluate('document.querySelector("main h1")?.textContent==="운동 기록 요약" && !document.querySelector("[data-workout-frame]")'))
     }
+    assert.ok(await accessible('heading', '운동 기록 요약'))
 
     await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 565, deviceScaleFactor: 1, mobile: true })
     await send('Page.navigate', { url: origin + '/boundary?surface=cardio' })
@@ -717,6 +722,7 @@ test('real React reconciliation respects workout, settings, account, generation 
     await evaluate(`document.querySelector('[aria-label="유산소 수행"] button[aria-expanded="false"]').click()`)
     await evaluate(`document.querySelector('button[aria-label="실제 활동 시간 편집"]').click()`)
     await wait(() => evaluate('!!document.querySelector(".duration-wheels")'))
+    assert.ok(await accessible('button', '실제 활동 시간 편집'))
     assert.match(await evaluate('document.querySelector(".duration-wheels").textContent'), /30\.125/)
     await evaluate(`document.querySelector('button[aria-label="평균 심박수 (BPM)"]').click()`)
     await clickInDialog('직접 입력')

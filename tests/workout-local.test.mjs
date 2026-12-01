@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import * as m from '../src/features/workout-local/model.ts'
+import { adjustRepsDraft } from '../src/features/workout/reps.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
 import { LocalWorkoutController } from '../src/features/workout-local/controller.ts'
 import { activeWorkoutProgress } from '../src/features/home/active-workout.ts'
@@ -140,7 +141,10 @@ test('linked cardio survives local storage with both IDs while legacy payloads k
 test('cardio timer anchors and original segments survive cloning, refresh and pause/resume without revision ticks',()=>{
   let w=cardio(), c=w.currentExerciseId, revision=w.localRevision
   w=change(w,x=>m.timerAction(x,c,'start',at));w=structuredClone(w)
-  assert.equal(m.elapsed(w.timers[c],at+2300),2300);assert.equal(w.localRevision,revision)
+  const afterHour=at+3600230
+  assert.equal(m.elapsed(w.timers[c],afterHour),3600230)
+  assert.equal(w.snapshot.cardioResults.length,0)
+  assert.equal(w.localRevision,revision)
   w=change(w,x=>m.timerAction(x,c,'pause',at+3000));assert.equal(m.elapsed(w.timers[c],at+20000),3000)
   w=change(w,x=>m.timerAction(x,c,'start',at+21000));w=change(w,x=>m.timerAction(x,c,'pause',at+24000))
   assert.equal(w.timers[c].accumulatedMs,6000);assert.equal(w.timers[c].segments.length,2);assert.equal(w.localRevision,revision)
@@ -406,6 +410,39 @@ test('queued repetition drafts publish their save status and keep newer input th
   assert.equal(e.stored().drafts[E+':1'].reps,'10')
   assert.equal(e.stored().localRevision,'0')
   unsubscribe();e.c.stop()
+})
+test('stepping a local repetition draft leaves other slots, completed facts and rest untouched until explicit completion',async t=>{
+  t.mock.method(Date,'now',()=>at)
+  const e=await editor()
+  t.after(()=>e.c.stop())
+  e.c.draft(E,2,{weight:'61.3',reps:'7'})
+  await e.c.settled()
+  const before=e.stored()
+
+  let reps='10'
+  for(const step of [1,1,-1]){
+    reps=adjustRepsDraft(reps,step)
+    e.c.draft(E,1,{weight:'62.5',reps})
+  }
+  await e.c.settled()
+  const drafted=e.stored()
+  assert.equal(drafted.drafts[E+':1'].reps,'11')
+  assert.deepEqual(drafted.drafts[E+':2'],before.drafts[E+':2'])
+  assert.deepEqual(drafted.snapshot,before.snapshot)
+  assert.equal(drafted.localRevision,before.localRevision)
+  assert.equal(m.exerciseRest(drafted,E),undefined)
+
+  assert.ok(await e.c.complete(w=>m.completeSet(w,E,1,at)))
+  const completed=e.stored().snapshot.performedSets[0]
+  assert.equal(completed.reps,11)
+  assert.equal(m.exerciseRest(e.stored(),E)?.ordinal,1)
+  assert.ok(await e.c.complete(w=>m.undoSet(w,completed.id)))
+  e.c.draft(E,1,{reps:adjustRepsDraft(e.stored().drafts[E+':1'].reps,-1)})
+  await e.c.settled()
+  assert.equal(m.exerciseRest(e.stored(),E),undefined)
+  assert.ok(await e.c.complete(w=>m.completeSet(w,E,1,at+1)))
+  assert.equal(e.stored().snapshot.performedSets[0].reps,10)
+  assert.deepEqual(e.stored().drafts[E+':2'],before.drafts[E+':2'])
 })
 test('failed unsaved draft cannot complete older values; retry preserves multiple slot inputs',async()=>{
   const e=await editor();e.fail(true);e.c.draft(E,1,{weight:'65.',reps:'9'});await e.c.settled()

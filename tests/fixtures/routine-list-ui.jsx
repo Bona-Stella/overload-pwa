@@ -58,7 +58,7 @@ const summaries = plans.map(({ id, name, version, tag, createdAt, weightPlacemen
     plannedWeightSets: String(weightPlacements.reduce((total, placement) => total + placement.setCount, 0)),
     representativeExerciseNames: [...weightPlacements.map(placement => placement.exerciseName), ...cardioPlacements.map(placement => placement.plan.name)].slice(0, 2) },
 }))
-const api = { routine: async (_scope, id) => structuredClone(plans.find(p => p.id === id)), cardioActivities: async () => [], routines: async () => ({ ...scope, routines: summaries }), closed: async () => ({ ...scope, sessions: [], next: null }) }
+const api = { routine: async (_scope, id) => structuredClone(plans.find(p => p.id === id)), cardioChoices: async () => [], routines: async () => ({ ...scope, routines: summaries }), closed: async () => ({ ...scope, sessions: [], next: null }) }
 const statistics = { overview: async (_scope, period) => ({ plannedDays: Array.from({ length: 7 }, (_, i) => {
   const date = addDays(period.fromDate, i), assignment = calendar.assignments.find(a => a.dayOfWeek === dayOfWeek(date)), plan = plans.find(p => p.id === assignment?.routineId)
   const review = i === 0 ? ui.homeReview : null

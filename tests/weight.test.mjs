@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { adjustWeightDraft, formatWeightDelta, halfWeight } from '../src/features/workout/weight.ts'
+import { adjustWeightDraft, halfWeight } from '../src/features/workout/weight.ts'
 
 test('one-side plate weight halves the applied decimal without rounding or losing digits', () => {
   for (const [weight, expected] of [
@@ -38,12 +38,4 @@ test('invalid or negative drafts never acquire an automatic default; decrease ca
   assert.equal(adjustWeightDraft('0', -1), null)
   assert.equal(adjustWeightDraft('1', -1), null)
   assert.equal(adjustWeightDraft(String(Number.MAX_VALUE), 1), null)
-})
-
-test('event deltas format exact decimal differences and keep increase/decrease signs distinct', () => {
-  assert.equal(formatWeightDelta(60, 62.5), '+2.5')
-  assert.equal(formatWeightDelta(62.5, 57.5), '−5')
-  assert.equal(formatWeightDelta(61.3, 63.8), '+2.5')
-  assert.equal(formatWeightDelta(0.1, 0.3), '+0.2')
-  assert.equal(formatWeightDelta(60, 60), '0')
 })

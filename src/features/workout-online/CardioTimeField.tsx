@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react'
 import { DurationWheel } from '../../components/DurationWheel.tsx'
 import { Button } from '../../components/ui.tsx'
 import { numericStateDescription } from '../../components/wheel-options.ts'
-import { formatDuration } from '../workout/model.ts'
+import { formatDuration } from '../../components/duration.ts'
 import { CardioValueRow } from '../workout-flow/CardioValueRow.tsx'
 import styles from './CardioFields.module.css'
 

@@ -30,11 +30,3 @@ export function adjustWeightDraft(value: string, direction: -1 | 1): string | nu
   const next = Number(result)
   return Number.isFinite(next) && next !== weight ? result : null
 }
-
-export function formatWeightDelta(previous: number, next: number) {
-  const a = decimalParts(previous)
-  const b = decimalParts(next)
-  const scale = Math.max(a.scale, b.scale)
-  const difference = b.units * 10n ** BigInt(scale - b.scale) - a.units * 10n ** BigInt(scale - a.scale)
-  return `${difference > 0n ? '+' : difference < 0n ? '−' : ''}${decimalText(difference < 0n ? -difference : difference, scale)}`
-}

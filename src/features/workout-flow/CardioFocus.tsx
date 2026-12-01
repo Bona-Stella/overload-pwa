@@ -3,8 +3,7 @@ import { cardioReview, cardioStopwatch } from '../../components/icons/workout.ts
 
 import type { ReactNode } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
-import { compactDuration, exactActivityTime, roundedDurationMs } from '../../components/duration.ts'
-import { formatDuration } from '../workout/model.ts'
+import { compactDuration, exactActivityTime, formatDuration, roundedDurationMs } from '../../components/duration.ts'
 import { calculatedSpeed, cardioMotionValue, distanceSourceLabel, estimatedCardioDistance, projectCardioResult } from '../workout-online/cardio-measurement.ts'
 import { CardioTimeField } from '../workout-online/CardioTimeField.tsx'
 import { CardioValue } from './CardioValueRow.tsx'

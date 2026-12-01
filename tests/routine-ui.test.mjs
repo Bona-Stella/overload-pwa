@@ -670,6 +670,8 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.equal(await evaluate(`document.querySelector('article').getClientRects().length`),0,'detail uses a separate screen')
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${detail} > section[aria-label]')].map(e=>e.getAttribute('aria-label'))`),['WEIGHT','CARDIO','주간 일정 배정'])
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${detail} header button')].map(b=>b.ariaLabel||b.textContent)`),['루틴 목록으로','편집'])
+    const { nodes: detailAccessibility } = await send('Accessibility.getFullAXTree')
+    assert.ok(detailAccessibility.some(node => !node.ignored && node.role?.value === 'button' && node.name?.value === '루틴 목록으로'))
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${detail} dl')].map(e=>e.children.length)`),[3,4,4,4,1,1])
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${detail} [aria-label="CARDIO"] dt')].map(e=>e.textContent)`),['목표 시간','목표 시간'])
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${detail} .app-card')].map(e=>getComputedStyle(e).borderRadius)`),Array(7).fill(listRadius))
