@@ -699,7 +699,7 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     assert.match(await evaluate('document.querySelector("[aria-label=홈] h2").innerText'), /시연용 새 루틴/)
     await navTo('루틴'); await click(createdName + ' 상세', 'ariaLabel')
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('[aria-label="루틴 상세"] [aria-label="주간 일정 배정"] li')].map(row=>[...row.children].map(cell=>cell.textContent))`),[['01','기본 훈련 주간','수']])
-    assert.deepEqual(await evaluate(`[...document.querySelectorAll('[aria-label="루틴 상세"] [aria-label="유산소 1"] dd')].map(cell=>cell.textContent.trim())`),['20:00','2.5 km','8.0 km/h','0 %'])
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('[aria-label="루틴 상세"] [aria-label="유산소 1"] dd')].map(cell=>cell.textContent.trim())`),['20:00','2.5 km','8.0 km/h','0.0%'])
     await click('편집'); await set('input[placeholder="나의 루틴"]', '시연용 수정 루틴')
     await set(fault, 'network'); await click('변경 사항 저장')
     await wait(async () => (await body()).includes('연결이 끊겼습니다'), 'routine save failure')
@@ -809,7 +809,7 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     await click('로그인된 기기 관리', 'ariaLabel', accountPage + ' button')
     const devicesPage = 'section[aria-label="로그인된 기기"]'
     const devicesMode = devicesPage + ' select'
-    assert.match(await body(), /검토용 예시.*접속 현황.*3대.*2대.*1대.*iPhone 15 Pro.*iPad Pro.*MacBook Air/s)
+    assert.match(await body(), /검토용 예시.*로그인 현황.*3대.*2대.*iOS · 휴대전화.*iPadOS · 태블릿.*macOS · 컴퓨터/s)
     for (const width of [320, 375, 393, 430, 1280]) {
       await verifyWidth(width)
       assert.ok(await evaluate(`[...document.querySelectorAll('${devicesPage} .app-card')].every(card => card.scrollWidth <= card.clientWidth && getComputedStyle(card).borderRadius === '5px')`),
@@ -824,29 +824,28 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     await set(devicesMode, 'here')
     assert.match(await body(), /이 기기에서 운동 진행 중/)
     await set(devicesMode, 'elsewhere')
-    assert.match(await body(), /현재 운동은 읽기 전용.*iPad Pro.*운동 진행 중/s)
-    await click('iPad Pro · 이 기기 로그아웃', 'ariaLabel', devicesPage + ' button')
-    assert.match(await body(), /로그아웃 확인.*iPad Pro.*운동 진행 중인 기기가 포함되어 있어요/s)
+    assert.match(await body(), /현재 운동은 읽기 전용.*iPadOS · 태블릿.*운동 진행 중/s)
+    await click('iPadOS · 태블릿 · 이 기기 로그아웃', 'ariaLabel', devicesPage + ' button')
+    assert.match(await body(), /로그아웃 확인.*iPadOS · 태블릿.*운동 진행 중인 기기가 포함되어 있어요/s)
     await audit('지정 기기 로그아웃 시연', 'warning')
     await click('취소', 'textContent', 'dialog button')
     await click('모든 기기에서 로그아웃', 'textContent', devicesPage + ' button')
-    assert.match(await body(), /현재 기기도 로그아웃 대상에 포함됩니다/)
+    assert.match(await body(), /이 기기도 로그아웃 대상에 포함돼요/)
     await audit('모든 기기 로그아웃 시연', 'warning')
     await click('시안 확인', 'textContent', 'dialog button')
-    assert.match(await body(), /iPad Pro.*MacBook Air/s)
+    assert.match(await body(), /iPadOS · 태블릿.*macOS · 컴퓨터/s)
     await click('다른 기기 모두 로그아웃', 'textContent', devicesPage + ' button')
-    assert.match(await body(), /이 기기의 로그인 상태는 유지됩니다/)
+    assert.match(await body(), /이 기기의 로그인 상태는 유지돼요/)
     await audit('다른 기기 로그아웃 시연', 'warning')
     await click('취소', 'textContent', 'dialog button')
     await set(devicesMode, 'only')
     assert.match(await body(), /다른 기기에 로그인되어 있지 않아요/)
     assert.ok(await evaluate(`[...document.querySelectorAll('${devicesPage} button')].find(b=>b.textContent==='다른 기기 모두 로그아웃').disabled`))
     for (const [mode, message] of [
-      ['unknown', /현재 접속한 기기를 확인할 수 없습니다/],
+      ['unknown', /현재 기기를 확인할 수 없습니다/],
       ['empty', /로그인된 기기가 없어요/],
       ['loading', /로그인된 기기를 확인하고 있어요/],
       ['error', /로그인된 기기를 불러오지 못했어요/],
-      ['unsupported', /로그인된 기기 목록은 아직 제공되지 않아요/],
     ]) {
       await set(devicesMode, mode)
       assert.match(await body(), message)
@@ -890,11 +889,11 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
           return Math.abs((left+right)/2-centers[column]) < .5 && getComputedStyle(cell).textAlign === 'center';
         }));
         const geometry = cell => { const s = getComputedStyle(cell); return [s.height,s.border,s.borderRadius,s.fontSize,s.padding]; };
-        const lastBound = inputs[2].previousElementSibling, lastBoundStyle = getComputedStyle(lastBound);
-        const numericStyle = getComputedStyle(inputs[2]);
+        const lastBound = inputs.at(-1).previousElementSibling, lastBoundStyle = getComputedStyle(lastBound);
+        const numericStyle = getComputedStyle(inputs.at(-1));
         const remove = [...page.querySelectorAll('button[aria-label$="구간 삭제"]')];
         const save = page.querySelector('[type=submit]'), saveStyle = getComputedStyle(save);
-        return {centered, labels:headings.map(e=>e.textContent), inputGeometry:[geometry(lastBound),geometry(inputs[2])],
+        return {centered, labels:headings.map(e=>e.textContent), inputGeometry:[geometry(lastBound),geometry(inputs.at(-1))],
           lastBound:[lastBound.textContent,lastBound.tagName,lastBound.tabIndex,lastBound.isContentEditable,lastBoundStyle.cursor],
           mutedBound:lastBoundStyle.backgroundColor !== numericStyle.backgroundColor && lastBoundStyle.color !== numericStyle.color,
           readOnly:page.querySelectorAll('input[readonly]').length,
@@ -909,7 +908,7 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
       assert.deepEqual(layout.inputGeometry[0], layout.inputGeometry[1], `cell dimensions at ${width}`)
       assert.deepEqual(layout.lastBound, ['이상', 'SPAN', -1, false, 'default'])
       assert.ok(layout.mutedBound, `inactive surface at ${width}`)
-      assert.equal(layout.readOnly, 5)
+      assert.equal(layout.readOnly, 7)
       assert.equal(layout.saveHeight, 48)
       assert.deepEqual(layout.saveColors, ['rgb(240, 241, 244)', 'rgb(17, 18, 22)'])
       assert.ok(layout.labelGap <= 12)
@@ -1005,7 +1004,7 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     assert.deepEqual(await evaluate('[...document.querySelectorAll("main h2")].filter(e => e.getClientRects().length).map(e => e.textContent)'),
       ['랫 풀다운', '동작 시연', '주요 자극 근육', '보조 자극 근육'])
     assert.match(await body(), /PULL.*후면.*조회 전용/s)
-    assert.match(await body(), /광배근.*등.*핵심.*대원근.*보조 자극 근육.*상완이두근.*팔.*능형근/s)
+    assert.match(await body(), /광배근.*등.*핵심.*보조 자극 근육.*이두근.*팔.*능형근/s)
     assert.equal((await body()).match(/핵심/g).length, 1)
     assert.doesNotMatch(await body(), /기구에 앉아/)
     await press('Tab')
@@ -1024,7 +1023,7 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     await click('머신 하이 로우', 'textContent', list + ' strong')
     assert.equal(await evaluate('document.activeElement.textContent'), '운동 상세')
     assert.match(await body(), /PULL.*후면.*조회 전용/s)
-    assert.match(await body(), /능형근.*핵심.*중부승모근.*보조 자극 근육.*광배근.*후면삼각근.*상완이두근/s)
+    assert.match(await body(), /능형근.*핵심.*중부승모근.*보조 자극 근육.*광배근.*후면삼각근.*이두근/s)
     assert.equal((await body()).match(/핵심/g).length, 1)
     assert.match(await body(), /동작 시연 영상을 제공하지 않습니다/)
     assert.doesNotMatch(await body(), /약 30~45도/)
@@ -1040,7 +1039,7 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     assert.equal(await evaluate(`document.querySelector('${group} [aria-pressed=true]').textContent`),'등')
     await click('어깨','textContent',group+' button')
     await set(query, '와이드 로우')
-    assert.deepEqual(await names(), ['체스트 서포티드 와이드 그립 시티드 케이블 로우'])
+    assert.deepEqual(await names(), [], 'the approved region filter excludes secondary-muscle matches')
     await click('등','textContent',group+' button')
     assert.equal((await names()).length, 1)
     await click('체스트 서포티드 와이드 그립 시티드 케이블 로우', 'textContent', list + ' strong')
@@ -1092,7 +1091,7 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     await verifyWorkoutProcess({ origin, send, evaluate, wait, click, verifyWidth })
     assert.deepEqual(apiRequests, [])
     assert.deepEqual(errors, [])
-    assert.equal(await evaluate('indexedDB.databases().then(dbs => dbs.length)'), 0)
+    assert.equal(await evaluate(`indexedDB.databases().then(dbs => dbs.every(db => db.name === 'overload.review-combination-memos.v1'))`), true)
     assert.equal((await fetch(origin + '/api/v1/weekly-schedule')).status, 404)
   } catch (error) {
     if (socket?.readyState === 1) {

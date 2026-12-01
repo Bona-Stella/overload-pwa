@@ -17,6 +17,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
   }, react()], server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, watch: { ignored: ['**/logs/**'] } }, clearScreen: false })
   let browser, ws, next = 0
   const pending = new Map()
+  const browserErrors = []
   const wait = async fn => { const until = Date.now() + 12000; while (Date.now() < until) { const r = await fn(); if (r) return r; await new Promise(r => setTimeout(r, 30)) } throw Error('Component DOM transition timeout') }
   const send = (method, params = {}) => new Promise((resolve, reject) => { const id = ++next; pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })) })
   const evaluate = async expression => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description ?? 'Component error'); return r.result.value }
@@ -27,9 +28,11 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     const port = await wait(async () => { try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false } })
     const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page')
     ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
-    ws.onmessage = e => { const m = JSON.parse(e.data), p = pending.get(m.id); if (p) { pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result) } }
+    ws.onmessage = e => { const m = JSON.parse(e.data), p = pending.get(m.id); if (p) { pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result) }
+      if (m.method === 'Runtime.exceptionThrown') browserErrors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)
+    }
     ws.onclose = () => { for (const p of pending.values()) p.reject(Error('Browser closed')); pending.clear() }
-    await send('Page.enable'); await send('Page.navigate', { url: origin + '/boundary' })
+    await send('Runtime.enable'); await send('Page.enable'); await send('Page.navigate', { url: origin + '/boundary' })
 
     await wait(()=>evaluate('!!window.ui'),'fixture loaded')
     const click=async text=>{await evaluate(`[...(Array.from(document.querySelectorAll('dialog[open]')).at(-1)??document).querySelectorAll('button,summary')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&!b.disabled).click()`);await new Promise(r=>setTimeout(r,80))}
@@ -863,7 +866,9 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.equal(await evaluate('document.querySelector("nav button[aria-current=page]")?.dataset.tab'),'routines','the rapid second tap must not leave the routine list')
     await new Promise(resolve=>setTimeout(resolve,300))
     await touchAt(overlap)
-    await wait(()=>evaluate('document.querySelector("nav button[aria-current=page]")?.dataset.tab==="home"'),'deliberate tab tap works after guard')
+    await wait(()=>evaluate('document.querySelector("nav button[aria-current=page]")?.dataset.tab==="home"')).catch(async error => {
+      throw new Error('Deliberate tab tap after guard: ' + JSON.stringify({ error: browserErrors.at(-1), body: await evaluate('document.body.innerText.slice(0, 300)') }), { cause: error })
+    })
     await send('Emulation.setTouchEmulationEnabled',{enabled:false})
     await viewport(393)
     await evaluate('window.listUi.showRoutines()')

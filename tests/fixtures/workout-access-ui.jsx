@@ -121,6 +121,7 @@ const reply = () => ({ userId: remote.userId, dataGeneration: remote.dataGenerat
 const api = {
   detail: async () => remote,
   changes: async () => ({ ...reply(), events: [] }),
+  benchmarks: async () => ({ ...reply(), writerEpoch: remote.writerEpoch, items: [] }),
   progressAssessment: async () => ({ ...reply(), status: 'ACTIVE', writerEpoch: remote.writerEpoch, localRevision: remote.localRevision,
     kind: 'PROVISIONAL', reasonCodes: [], evaluation: null }),
   snapshot: async (_scope, _id, request) => {
@@ -147,7 +148,7 @@ const api = {
     if (fixture.dropFinishResponse) throw new TypeError('Response lost after saving')
     return { ...reply(), status: remote.status, writerEpoch: remote.writerEpoch, acceptedLocalRevision: remote.localRevision,
       currentVersion: remote.version, deletedAt: null, snapshotSavedAt: remote.closedAt, lastWorkoutSyncedAt: remote.closedAt,
-      endedAt: remote.endedAt, closedAt: remote.closedAt, completionAssessment: remote.completionAssessment, approvalResults: [], duplicate }
+    endedAt: remote.endedAt, closedAt: remote.closedAt, completionAssessment: remote.completionAssessment, achievement: null, approvalResults: [], duplicate }
   },
 }
 const acquire = key => acquireReviewEditor(storage, editorLockName(key))
@@ -198,7 +199,7 @@ function AccessFixture() {
   fixture.showSummary = () => setSummary(true)
   fixture.prepareSummary = () => setPreparingSummary(true)
   return <AppShell authenticated focused={entered} tab="home" onNavigate={() => {}}>
-    {entered ? summary ? <Summary onBack={() => setEntered(false)} /> : <LocalWorkoutScreen server={initial} policy={settings} definitions={exercises} authorized={() => true} authenticated={recoveringFinish}
+    {entered ? summary ? <Summary onBack={() => setEntered(false)} /> : <LocalWorkoutScreen server={initial} settings={settings} definitions={exercises} authorized={() => true} authenticated={recoveringFinish}
       assessmentApi={footerCompletion ? api : undefined}
       editor={controller} preparingSummary={preparingSummary} onHome={() => setEntered(false)} recheckBeforeOpen={async () => {
         fixture.reads++

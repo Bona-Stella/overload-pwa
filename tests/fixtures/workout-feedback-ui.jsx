@@ -23,6 +23,8 @@ import {AuthController} from '../../src/features/auth/controller.ts'
 import {WorkoutApi} from '../../src/features/workout-online/api.ts'
 import {WorkoutOnlineController} from '../../src/features/workout-online/controller.ts'
 import {WorkoutHandoff} from '../../src/features/workout-online/WorkoutHandoff.tsx'
+import {CombinationMemoProvider} from '../../src/features/workout-online/CombinationMemo.tsx'
+import {reviewCombinationMemos} from './review/workout-model.ts'
 import {LocalWorkoutScreen} from '../../src/features/workout-local/LocalWorkoutScreen.tsx'
 import {CardioFocus} from '../../src/features/workout-flow/CardioFocus.tsx'
 import {session,bootstrap,USER,OTHER} from './workout-online-data.mjs'
@@ -30,7 +32,9 @@ import {handoffTransport} from './handoff-transport.mjs'
 import '../../src/index.css'
 import '../../src/App.css'
 import '../../src/features/workout-online/online.css'
-let stored=createLocalWorkout(session(),bootstrap.settings),gate=null,release=null,failNextDraft=false
+const activeStartedAt = new Date(Date.now() - 60_000).toISOString()
+const activeSession = session({ startedAt: activeStartedAt, lastWorkoutSyncedAt: activeStartedAt })
+let stored=createLocalWorkout(activeSession,bootstrap.settings),gate=null,release=null,failNextDraft=false
 stored.warmupCompleted=true
 editDraft(stored,stored.currentExerciseId,1,{reps:'8'})
 const c=new LocalWorkoutController({readLocal:async()=>structuredClone(stored),openLocal:async()=>structuredClone(stored),saveLocal:async(next,expected,guard)=>{
@@ -40,19 +44,33 @@ const c=new LocalWorkoutController({readLocal:async()=>structuredClone(stored),o
  stored=structuredClone(next)
 }},()=>true,async()=>({held:()=>true,release(){}}))
 window.feedbackAudio={starts:0,stops:0,resumes:0}
-window.AudioContext=class{
- state='running';currentTime=0;destination={}
- constructor(){window.feedbackAudio.context=this}
- createGain(){return{gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){},disconnect(){}}}
- createOscillator(){return{frequency:{value:0},connect(g){return g},disconnect(){},start(){window.feedbackAudio.starts++},stop(at){if(at===undefined)window.feedbackAudio.stops++}}}
- async close(){} async resume(){window.feedbackAudio.resumes++;this.state='running'}
+window.AudioContext=class extends EventTarget{
+ state='running';destination={};started=performance.now()
+ constructor(){super();window.feedbackAudio.context=this}
+ get currentTime(){return (performance.now()-this.started)/1000}
+ createGain(){return{gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){},disconnect(){}}}
+ createOscillator(){
+  const context=this
+  let timer
+  return {frequency:{value:0},connect(g){return g},disconnect(){},start(){window.feedbackAudio.starts++},stop(at){
+   clearTimeout(timer)
+   if(at===undefined)window.feedbackAudio.stops++
+   else timer=setTimeout(()=>this.onended?.(),Math.max(0,(at-context.currentTime)*1000))
+  }}
+ }
+ async close(){this.state='closed'} async resume(){window.feedbackAudio.resumes++;this.state='running';this.dispatchEvent(new Event('statechange'))}
 }
 window.feedback={
  c,ready:false,
  currentRest:()=>exerciseRest(c.getSnapshot().workout)??null,
- rest:(seconds,middleAt)=>c.change((w,now)=>{w.rests[w.currentExerciseId]={sessionExerciseId:w.currentExerciseId,ordinal:1,startedAt:new Date(now).toISOString(),endsAt:new Date(now+seconds*1000).toISOString(),seconds,middleAt}}),
+ rest:(seconds,middleAt)=>c.change((w,now)=>{
+   const id=w.currentExerciseId, startedAt=new Date(now).toISOString(), last=w.snapshot.performedSets.find(set=>set.id===w.restAudioSetId)
+   if(last)last.completedAt=startedAt
+   w.rests[id]={sessionExerciseId:id,ordinal:last?.ordinal??1,startedAt,endsAt:new Date(now+seconds*1000).toISOString(),seconds,middleAt}
+ }),
  hold(){gate=new Promise(r=>release=r)},release(){gate=null;release?.()},failDraft(){failNextDraft=true},
  title:name=>c.change(w=>{w.exerciseNames[w.currentExerciseId]=name}),
+ draft:(ordinal, value)=>c.change(w=>editDraft(w,w.currentExerciseId,ordinal,value)),
  plateSetup:(loadType,value)=>c.change((w,now)=>{
    const id=w.currentExerciseId
    changeEquipment(w,id,{manufacturerId:null,loadType})
@@ -80,16 +98,30 @@ recordServer.initialPlan.cardioActivities=[{sourcePlacementId:crypto.randomUUID(
 recordServer.snapshot.state.appliedPlan.cardioActivities=[{sessionActivityId:cardioId,plan:cardioPlan}]
 recordServer.snapshot.state.cardioResults=[{id:crypto.randomUUID(),sessionActivityId:cardioId,status:'COMPLETED',occurredAt:recordServer.endedAt,startedAt:recordServer.startedAt,result:{activeMs:1230125,timerMs:1200000,corrected:true,distanceKm:'2.05',averageBpm:120,measurement:{actualSpeedKmh:null,distanceSource:'MANUAL'}}}]
 window.feedback.corrections=[]
+window.feedback.resolvedApprovals=[]
 window.feedback.trySummaryBack=()=>{
  changeScreenPath(location.pathname+'?approval-draft-check')
  navigateBack(()=>{})
 }
-const recordController={edit:async body=>{window.feedback.corrections.push(body);return true},}
+const recordController={
+ edit:async body=>{window.feedback.corrections.push(body);return true},
+ approvalContext:async (id, version)=>{
+  if(version!==recordServer.version)return null
+  const plan=recordServer.initialPlan.weightExercises.find(exercise=>exercise.sessionExerciseId===id)
+  return plan?{routineVersion:recordServer.initialPlan.routineVersion,weight:plan.approvedWeightKg,eventId:null}:null
+ },
+ resolve:async (...request)=>{window.feedback.resolvedApprovals.push(request);return true},
+}
 const recordState={server:recordServer,changes:{events:[]},pending:null,busy:false,writable:true,issue:null,notice:''}
 const derivedRecordState=structuredClone(recordState)
 const derivedRecord=derivedRecordState.server.snapshot.state.cardioResults[0]
 derivedRecord.result={activeMs:600000,timerMs:600000,corrected:false,distanceKm:'1',averageBpm:null,measurement:{actualSpeedKmh:'6',distanceSource:'CALCULATED'}}
-await c.open(session(),bootstrap.settings)
+const memos = reviewCombinationMemos()
+window.feedback.estimateCardio = enabled => {
+ localStorage.setItem('overload.cardio-estimate.v1:' + recordServer.userId, enabled ? 'on' : 'off')
+ window.dispatchEvent(new Event('overload:cardio-estimate'))
+}
+await c.open(activeSession,bootstrap.settings)
 const frozenRecordState=structuredClone(recordState),frozenServer=frozenRecordState.server,first=frozenServer.initialPlan.weightExercises[0]
 frozenServer.initialPlan.weightExercises=[first]
 frozenServer.snapshot.state.appliedPlan.weightExercises=frozenServer.snapshot.state.appliedPlan.weightExercises.slice(0,1)
@@ -170,7 +202,7 @@ window.feedback.growthRequests=growthRequests
 const growthApi={
  search:async (_scope, _period, _zone, query)=>{
   const name=await (query.startsWith('지연') ? new Promise(resolve=>{growthRequests.searchWaits[query]=resolve}) : '승인 이력 검증을 위한 매우 긴 운동명')
-  return {exercises:[{standardExerciseId:bootstrap.exercises[0].id,name,lastPerformedAt:recordServer.endedAt,lastApprovalAt:recordServer.endedAt}],nextOffset:null}
+  return {exercises:[{standardExerciseId:bootstrap.exercises[0].id,name,aliases:[],regionCode:'CHEST',hasMuscleInfo:false,lastPerformedAt:recordServer.endedAt,lastApprovalAt:recordServer.endedAt}],nextOffset:null}
  },
  options:async()=>({placements:[{placementId:'placement',routineId:'routine',routineName:'검토 루틴',deleted:false}]}),
  history:async()=>{
@@ -258,7 +290,7 @@ function RestSafetyFixture({ finalFooter = false, validation = false }) {
    progressAssessment={progress.value} progressAssessmentPending={progress.pending}/>
  </AppShell>
 }
-function Fixture(){const state=useSyncExternalStore(c.subscribe,c.getSnapshot),[advice,setAdvice]=useState(null),[record,setRecord]=useState(null),[history,setHistory]=useState([]);window.feedback.history=setHistory;window.feedback.advice=setAdvice;window.feedback.record=setRecord;return <AppShell authenticated focused tab="home" onNavigate={()=>{}}>{record?.startsWith('alerts')?<Preferences key={record} owner={record==='alerts' ? USER : OTHER} onBack={()=>setRecord(null)}/>:record==='growth'?<GrowthPanel api={growthApi} scope={recordServer} onInvalid={onGrowthInvalid} onOpen={()=>{}} refreshKey="fixture"/>:record==='chart'?<RecordChart data={[{id:'zero',label:'실제 0',value:'0'},{id:'missing',label:'미확인',value:null},{id:'value',label:'정확한 수치',value:'52.500001'}]} label="수치 검증" unit="kg"/>:record?.startsWith('saved-review:') ? <SavedReviewFixture key={record} mode={record.split(':')[1]}/> : record?.startsWith('approval-summary:') ? <ApprovalSummaryFixture key={record} empty={record==='approval-summary:empty'}/> : record==='cardio-completed' ? <CardioFocus cardio={{id:cardioId,plan:cardioPlan,phase:'completed',result:derivedRecord.result}} preview/> : record==='handoff' ? <HandoffFixture/> : record ? <ClosedWorkoutView key={record} state={recordViewStates[record] ?? recordState} controller={recordController} summary={record==='summary'||record==='derived-summary'} onBack={()=>setRecord(null)}/> : advice ? <WorkoutFrame routine="안내 높이 검증" elapsed={0} deload={false} position={1} count={2} onHome={()=>{}} onEnd={()=>{}} actions={<><WeightRecommendation direction={advice.direction} kg={advice.kg}/><Button variant="primary">다음 종목으로</Button></>}><p>두 줄 안내와 다음 종목 버튼</p></WorkoutFrame> : <LocalWorkoutView state={state} controller={c} definitions={bootstrap.exercises} history={history}/>} </AppShell>}
+function Fixture(){const state=useSyncExternalStore(c.subscribe,c.getSnapshot),[advice,setAdvice]=useState(null),[record,setRecord]=useState(null),[history,setHistory]=useState([]);window.feedback.history=setHistory;window.feedback.advice=setAdvice;window.feedback.record=setRecord;return <AppShell authenticated focused tab="home" onNavigate={()=>{}}>{record?.startsWith('alerts')?<Preferences key={record} owner={record==='alerts' ? USER : OTHER} onBack={()=>setRecord(null)}/>:record==='growth'?<GrowthPanel api={growthApi} scope={recordServer} onInvalid={onGrowthInvalid} onOpen={()=>{}} refreshKey="fixture"/>:record==='chart'?<RecordChart data={[{id:'zero',label:'실제 0',value:'0'},{id:'missing',label:'미확인',value:null},{id:'value',label:'정확한 수치',value:'52.500001'}]} label="수치 검증" unit="kg"/>:record?.startsWith('saved-review:') ? <SavedReviewFixture key={record} mode={record.split(':')[1]}/> : record?.startsWith('approval-summary:') ? <ApprovalSummaryFixture key={record} empty={record==='approval-summary:empty'}/> : record==='cardio-completed' ? <CardioFocus cardio={{id:cardioId,plan:cardioPlan,phase:'completed',result:derivedRecord.result}} preview/> : record==='handoff' ? <HandoffFixture/> : record ? <ClosedWorkoutView key={record} state={recordViewStates[record] ?? recordState} controller={recordController} summary={record==='summary'||record==='derived-summary'} onBack={()=>setRecord(null)}/> : advice ? <WorkoutFrame routine="안내 높이 검증" elapsed={0} deload={false} position={1} count={2} onHome={()=>{}} onEnd={()=>{}} actions={<><WeightRecommendation direction={advice.direction} kg={advice.kg}/><Button variant="primary">다음 종목으로</Button></>}><p>두 줄 안내와 다음 종목 버튼</p></WorkoutFrame> : <LocalWorkoutView state={state} settings={cachedWorkoutSettings(bootstrap.settings) ?? bootstrap.settings} controller={c} definitions={bootstrap.exercises} history={history}/>} </AppShell>}
 
 function HandoffFixture() {
  const [fixture]=useState(()=>{
@@ -337,7 +369,7 @@ else if(authInput==='failed-delete')root.render(<FailedDeleteFixture/>)
 else if(authInput) void import('../../src/features/auth/auth.css').then(()=>root.render(<AppShell authenticated={false} tab="home" onNavigate={()=>{}}>
   <LoginScreens state={{pending:null,challenge,resendAt:0,verifyAt:0,notice:'',updatedAt:now}} controller={{}} now={now} onLegal={()=>{}} />
 </AppShell>))
-else root.render(<Fixture/>)
+else root.render(<CombinationMemoProvider session={memos} online={false}><Fixture/></CombinationMemoProvider>)
 window.feedback.ready=true
 
 const queries=[]

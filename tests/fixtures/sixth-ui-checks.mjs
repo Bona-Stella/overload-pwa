@@ -15,7 +15,8 @@ export async function verifySixthUi({go,title,click,set,evaluate,send,wait,width
   const history = name === '전체 운동 이력'
   const hasResults = () => evaluate('!!document.querySelector(".record-search ul")')
   const waitResults = () => wait(hasResults,'search candidates for '+name)
-  await x();assert.equal(await input(),'');assert.equal(await state(),'EDITING');assert.equal(await hasResults(),!history)
+  const cleared = () => history ? wait(async () => !await hasResults(), 'history clears its name suggestions') : waitResults()
+  await x();await cleared();assert.equal(await input(),'');assert.equal(await state(),'EDITING')
   await set('.record-search input','벤치');await waitResults()
   const selected=await evaluate('document.querySelector(".record-search li > button:first-child strong").textContent')
   await evaluate('document.querySelector(".record-search li > button:first-child").click()');await settle()
@@ -24,7 +25,7 @@ export async function verifySixthUi({go,title,click,set,evaluate,send,wait,width
   await x();assert.equal(await state(),'IDLE');assert.equal(await input(),'');assert.equal(await evaluate('!!document.querySelector(".record-search ul")'),false)
   await open();await set('.record-search input','벤치');await waitResults();await evaluate('document.querySelector(".record-search li > button:first-child").click()');await settle()
   await open();await settle();assert.equal(await input(),selected)
-  await x();await settle();assert.equal(await state(),'EDITING');assert.equal(await input(),'');assert.equal(await hasResults(),!history)
+  await x();await cleared();assert.equal(await state(),'EDITING');assert.equal(await input(),'')
   await evaluate('document.querySelector(".record-search input").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');await settle()
   assert.equal(await input(),history?'':selected)
   await open();await settle()
@@ -32,6 +33,7 @@ export async function verifySixthUi({go,title,click,set,evaluate,send,wait,width
    await set('.record-search input','벤치');await waitResults()
    assert.equal(await evaluate('document.querySelectorAll(".record-search li button[aria-label]").length'),0,'name suggestions select the server search')
   } else {
+   await set('.record-search input','벤치');await waitResults()
    assert(await evaluate('document.querySelectorAll(".record-search li button[aria-label]").length>0'))
    await evaluate('document.querySelector(".record-search li button[aria-label]").click()');await wait(()=>evaluate('!!document.querySelector(".catalog-detail-page")'),'existing exercise detail dialog')
    assert.match(await body(),/운동 상세/);await evaluate('[...document.querySelectorAll(".catalog-detail-page button")].find(b=>b.getAttribute("aria-label")==="운동 목록으로 돌아가기").click()');await settle()

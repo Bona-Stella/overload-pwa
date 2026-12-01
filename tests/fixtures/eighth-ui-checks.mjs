@@ -21,7 +21,10 @@ export async function verifyEighthUi({go,title,click,set,evaluate,wait,width,cap
  for(const w of sizes){await width(w,'react');const d=await detail();assert.equal(d.nav.length,4);assert.ok(d.cards.length>=2);assert.ok(d.cards.every(c=>c.color!=='rgba(0, 0, 0, 0)'));reference.set(w,d);await capture('eighth-detail-settings','react',w)}
  await back();await title('운동 종목 보기')
  await tab('기록');await title('이번 주 요약');await click('운동 현황 ›');await title('운동 현황')
- await set('.record-search select','exercise');await set('.record-search input','벤치');await settle();await evaluate('document.querySelector(".record-search li button[aria-label$=\\"상세 보기\\"]").click()');await title('운동 상세')
+ await set('.record-search select','exercise');await set('.record-search input','벤치')
+ const searchDetail = '.record-search li button[aria-label$="상세 보기"]'
+ await wait(()=>evaluate(`!!document.querySelector(${JSON.stringify(searchDetail)})`),'activity exercise details')
+ await evaluate(`document.querySelector(${JSON.stringify(searchDetail)}).click()`);await title('운동 상세')
  for(const w of sizes){await width(w,'react');assert.deepEqual(await detail(),reference.get(w),'settings/search detail same data, cards, theme and navigation '+w);await capture('eighth-detail-search','react',w)}
  const disclosure=await evaluate('(()=>{const b=document.querySelector("[data-catalog-detail] details summary");if(!b)return false;b.click();return b.parentElement.open})()');assert.equal(typeof disclosure,'boolean')
  await back();await title('운동 현황');assert.equal(await evaluate('document.querySelector(".record-search input").value'),'벤치')

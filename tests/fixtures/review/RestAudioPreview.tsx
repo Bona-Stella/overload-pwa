@@ -1,4 +1,4 @@
-import { reviewSettings } from './workout-model.ts'
+import { reviewCombinationMemos, reviewSettings } from './workout-model.ts'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import { navigateBack, useScreenHistory } from '../../../src/app/navigation.ts'
@@ -78,7 +78,7 @@ function createReviewWorkout(swipe: boolean, matrix: boolean, process?: ProcessP
         sessionVersion: ack.version, assessedAt: ack.snapshotSavedAt, overallWeightPlanComplete: null, exercises: [] }
       remote = { ...remote, status: 'FINISHED', endedAt: request.endedAt, closedAt: ack.snapshotSavedAt, completionAssessment }
       return { ...ack, status: 'FINISHED', currentVersion: ack.version, deletedAt: null, endedAt: request.endedAt,
-        closedAt: ack.snapshotSavedAt, completionAssessment }
+        closedAt: ack.snapshotSavedAt, completionAssessment, achievement: null }
     },
     routine: async () => { throw new Error('이 검토 화면은 승인 변경을 지원하지 않습니다.') },
     resolve: async () => { throw new Error('이 검토 화면은 승인 변경을 지원하지 않습니다.') },
@@ -183,6 +183,7 @@ function ProcessSession({ editor, data, reset, screen, setScreen }: {
 }
 function WorkoutProcessPreview({ plan, withRecommendation }: { plan: ProcessPlan; withRecommendation: boolean }) {
   const [editor, setEditor] = useState<ReviewEditor | null>(null)
+  const [memos, setMemos] = useState(reviewCombinationMemos)
   const [data] = useState(() => processHomeData(plan))
   const [screen, setScreen] = useScreenHistory<ProcessScreen>('review-workout-process', 'home')
   const start = () => {
@@ -190,9 +191,10 @@ function WorkoutProcessPreview({ plan, withRecommendation }: { plan: ProcessPlan
     const next = createReviewWorkout(true, false, plan, withRecommendation)
     setScreen('workout')
     setEditor(next)
+    setMemos(reviewCombinationMemos)
     window.scrollTo(0, 0)
   }
-  return <CombinationMemoProvider key={editor?.server.id ?? 'start'}>
+  return <CombinationMemoProvider key={editor?.server.id ?? 'start'} session={memos} online={false}>
     {editor ? <ProcessSession key={editor.server.id} editor={editor} data={data} reset={start} screen={screen} setScreen={setScreen} /> : <AppShell authenticated tab="home" onNavigate={() => {}}>
       <ProcessHome data={data} onStart={start} />
     </AppShell>}
@@ -201,11 +203,13 @@ function WorkoutProcessPreview({ plan, withRecommendation }: { plan: ProcessPlan
 
 export default function RestAudioPreview() {
   const [attempt, setAttempt] = useState(0)
+  const [memos, setMemos] = useState(reviewCombinationMemos)
+  const reset = () => { setAttempt(value => value + 1); setMemos(reviewCombinationMemos) }
   const query = new URLSearchParams(location.search)
   const plan = query.get('plan')
   if (query.get('process') === '1') return <WorkoutProcessPreview plan={plan === 'weight' || plan === 'cardio' ? plan : 'mixed'} withRecommendation={query.get('review') === '1'} />
   const swipe = query.get('swipe') === '1'
   return <AppShell authenticated focused tab="home" onNavigate={() => {}}>
-    <CombinationMemoProvider key={attempt}><ReviewWorkout reset={() => setAttempt(value => value + 1)} swipe={swipe} matrix={swipe && query.get('matrix') === '1'} /></CombinationMemoProvider>
+    <CombinationMemoProvider key={attempt} session={memos} online={false}><ReviewWorkout reset={reset} swipe={swipe} matrix={swipe && query.get('matrix') === '1'} /></CombinationMemoProvider>
   </AppShell>
 }

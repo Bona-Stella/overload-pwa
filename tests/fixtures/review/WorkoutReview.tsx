@@ -151,7 +151,7 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
   const completeCardio = () => {
     if (!activity || activity.phase !== 'review') return
     try {
-      updateCardio({ ...activity, phase: 'completed', result: recordCardio(activity) })
+      updateCardio({ ...activity, phase: 'completed', result: recordCardio(activity, estimate) })
       setIssue(''); window.scrollTo(0, 0)
     } catch (error) { setIssue(error instanceof Error ? error.message : '실제 활동 값을 확인해 주세요.') }
   }

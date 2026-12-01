@@ -5,11 +5,11 @@ export async function verifySeventhUi({go,title,click,set,evaluate,send,wait,wid
  const names=()=>evaluate('[...document.querySelectorAll(".record-search li > button:first-child strong")].map(e=>e.textContent)')
  await go('/routine-preview?tab=history');await tab('기록');await title('이번 주 요약');await click('운동 현황 ›');await title('운동 현황')
  await set('.record-search select','exercise');await settle()
- assert.deepEqual(await evaluate('[...document.querySelectorAll(".record-search [role=group] button")].map(b=>b.textContent)'),['전체','가슴','등','어깨','팔'])
- await tag('가슴');assert.deepEqual(await names(),['벤치 프레스'])
+ assert.deepEqual(await evaluate('[...document.querySelectorAll(".record-search [role=group] button")].map(b=>b.textContent)'),['전체','가슴','등','어깨','팔','하체','코어'])
+ await tag('가슴');await wait(async()=> (await names()).includes('벤치 프레스'),'chest exercise search');assert.deepEqual(await names(),['벤치 프레스'])
  await evaluate('document.querySelector(".record-search li > button:first-child").click()');await settle()
  await set('.record-search select','muscle');await settle();assert.equal(await evaluate('document.querySelector(".record-search input").value'),'')
- await tag('등');assert.deepEqual((await names()).sort(),['광배근','중부승모근'].sort());assert.equal(await evaluate('document.querySelectorAll(".record-search li button[aria-label]").length'),0)
+ await tag('등');await wait(async()=> (await names()).includes('광배근'),'back muscle search');assert.deepEqual((await names()).sort(),['광배근','중부승모근'].sort());assert.equal(await evaluate('document.querySelectorAll(".record-search li button[aria-label]").length'),0)
  await set('.record-search select','group');await settle();assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group]").length'),0)
  await set('.record-search select','exercise');await settle()
  for(const w of [320,375,390,430]){
@@ -42,6 +42,7 @@ export async function verifySeventhUi({go,title,click,set,evaluate,send,wait,wid
  assert.equal(await evaluate('document.querySelectorAll(".exercise-search select").length'),0)
  await evaluate('document.querySelector(".exercise-search input").click()');await settle()
  for(const w of [320,375,390,430]){await width(w,'react');await capture('seventh-catalog-tags','react',w)}
+ await set('.exercise-search input','벤치 프레스');await wait(()=>evaluate('!!document.querySelector(".exercise-search li > button:first-child")'),'catalog search results')
  await evaluate('document.querySelector(".exercise-search li > button:first-child").click()');await title('운동 상세');assert.equal(await evaluate('!!document.querySelector("dialog[open]")'),false)
  report.interactions.push('seventh: 36px pill tags with at least 44px targets and real horizontal wheel scrolling, independent exercise/muscle scope filters, row/detail separation, completed/initial exercise counts, right-edge status, same-row compact header time, catalog search without selector; four widths')
 }

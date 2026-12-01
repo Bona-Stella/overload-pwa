@@ -52,9 +52,8 @@ export function createWorkoutExample(example: WorkoutExample) {
     }
     if (example === 'cardio-undo') completeCardio(local, id, now, newId)
   } else {
-    editDraft(local, id, 1, { weight: example === 'weight' ? '' : example === 'weight-range' ? '-1' : done ? first.approvedWeightKg! : '30',
-      reps: example === 'reps-range' ? '0' : done ? '9' : ['reps', 'warmup', 'read-only', 'offline', 'open-error'].includes(example) ? '' : '8',
-      ...(example === 'extra' ? { additionalWeight: '-1' } : {}) })
+    editDraft(local, id, 1, { weight: example === 'weight' ? '' : example === 'weight-range' || example === 'extra' ? '-1' : done ? first.approvedWeightKg! : '30',
+      reps: example === 'reps-range' ? '0' : done ? '9' : ['reps', 'warmup', 'read-only', 'offline', 'open-error'].includes(example) ? '' : '8' })
     if (example === 'undo' || done) {
       completeSet(local, id, 1, example === 'future-finish' ? now + 60_000 : now - 60_000, newId)
       if (local.rests) delete local.rests[id]

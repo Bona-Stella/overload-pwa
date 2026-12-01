@@ -2,6 +2,7 @@ import { chooseDropdown, dropdownOptions } from '../dropdown-driver.mjs'
 import assert from 'node:assert/strict'
 import { auditMessageDialog } from './modal-audit.mjs'
 import { auditRefreshMotion } from './refresh-audit.mjs'
+import { scope } from './routine-samples.ts'
 
 export async function checkFront18Preview({ click, evaluate, send, waitFor, modalClosed, capture, dialogs }) {
   const shown = text => waitFor(() => evaluate(`document.body.innerText.includes(${JSON.stringify(text)})`), text)
@@ -149,7 +150,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     ['중량 미입력', '1세트 완료', '중량을 입력해 주세요.'],
     ['반복 횟수 범위 오류', '1세트 완료', '입력한 반복 횟수를 확인해 주세요.'],
     ['중량 범위 오류', '1세트 완료', '입력한 중량을 확인해 주세요.'],
-    ['맨몸 추가 중량 범위 오류', '1세트 완료', '입력한 추가 중량을 확인해 주세요.'],
+    ['맨몸 추가 중량 범위 오류', '1세트 완료', '입력한 중량을 확인해 주세요.'],
     ['유산소 활동 시간 없음', '유산소 기록 확정', '운동 시간을 기록해 주세요.'],
     ['유산소 시간 정정 범위 오류', '유산소 기록 확정', '정정한 운동 시간을 확인해 주세요.'],
     ['유산소 거리 범위 오류', '유산소 기록 확정', '0.001~500 범위'],
@@ -161,12 +162,16 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     await click(label, 'footer button')
     await toast(message)
   }
-  for (const scenario of ['실측 속도만 입력', '예상 거리와 수정 속도', '계산 거리 불일치']) {
-    await tools(scenario)
-    await click('유산소 기록 확정', 'footer button')
-    await shown('실제 완료 기록')
-    await shown('계산 거리')
-  }
+  const estimateKey = JSON.stringify('overload.cardio-estimate.v1:' + scope.userId)
+  await evaluate(`localStorage.setItem(${estimateKey}, 'on')`)
+  try {
+    for (const scenario of ['실측 속도만 입력', '예상 거리와 수정 속도', '계산 거리 불일치']) {
+      await tools(scenario)
+      await click('유산소 기록 확정', 'footer button')
+      await shown('실제 완료 기록')
+      await shown('계산 거리')
+    }
+  } finally { await evaluate(`localStorage.removeItem(${estimateKey})`) }
   await tools('저장 완료 · 정상 상태 초기화')
   await click('운동 종료', '[data-workout-frame] button')
   await audit('미완료 운동 종료', 'warning')
@@ -254,8 +259,8 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   await menu()
   await click('기록 정정·저장 결과 미확인')
   await shown('계산 거리')
-  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('dl[aria-label="실제 완료 기록"] dd'), cell => cell.textContent)`),
-    ['00:10:00', '1.0km', '6.0km/h', '—'])
+  const recorded = await evaluate(`document.querySelector('[aria-label="실제 완료 기록"]').textContent`)
+  assert.match(recorded, /10:00.*1\.0\s?km.*계산 거리.*6\.0\s?km\/h/)
   await menu()
   await click('기록 삭제 결과 미확인')
   await waitFor(() => evaluate(`(() => {
@@ -357,9 +362,9 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   await fresh('데이터 없는 일정 조회 실패', '[aria-label="루틴 주간 일정"] [data-refresh]')
   await click('일정 조회 실패 · 쓰기 차단')
   await fresh('기존 일정이 있는 조회 실패', '[aria-label="루틴 주간 일정"] [data-refresh]')
-  await click('계획 분석 루틴 조회 실패')
-  await fresh('계획 분석 루틴 조회 실패', '[aria-label="루틴"] [data-refresh]')
-  await toast('연결할 수 없어요. 다시 시도해 주세요.', 'error')
+  await click('계획 분석 조회 실패')
+  await shown('연결할 수 없어요. 다시 시도해 주세요.')
+  await fresh('계획 분석 조회 복구', '[aria-label="루틴"] [data-refresh]')
   await click('루틴으로')
   await click('일정·계획 조회 복구')
   const scheduleForm = 'form[aria-label="주간 일정 편집"]'
@@ -574,7 +579,10 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   await shown('운동 이름과 별칭으로 검색')
   await click('휴식 타이머 알림')
   await shown('휴식 테스트')
-  assert.equal(await evaluate(`Object.keys(localStorage).length + Object.keys(sessionStorage).length`), 0)
+  const settingsCache = `overload.workout-settings.v1:${scope.userId}:${scope.dataGeneration}`
+  assert.deepEqual(await evaluate(`Object.keys(localStorage)`), [settingsCache])
+  assert.deepEqual(await evaluate(`Object.keys(sessionStorage)`), [])
+  assert.equal(await evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(settingsCache)})).rest.reps1To5Seconds`), 150)
   for (const layout of layouts) {
     if (layout.width === 393) layout.additionalRefreshScenarios = refreshCases
   }

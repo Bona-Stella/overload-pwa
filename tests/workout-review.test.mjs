@@ -30,7 +30,7 @@ test('review sessions independently preserve initial plan, actual equipment and 
 })
 
 test('review rest uses goal bands and final sets stop countdown while cancellation restores drafts', () => {
-  for (const [max, seconds] of [[10, 180], [12, 120], [15, 90]]) {
+  for (const [max, seconds] of [[5, 180], [6, 150], [10, 150], [11, 120], [12, 120], [13, 90]]) {
     const session = initial(), weight = { ...session.weights[0], max }
     const updated = model.finishSet(session, weight, weight.sets[0], 2000, false)
     assert.equal(model.restRemaining(updated.weights[0], 2000), seconds)
@@ -66,12 +66,13 @@ test('review cardio preserves paused time, corrected time and measurements with 
   assert.equal(model.cardioElapsed(cardio, 900000), 6000)
   assert.equal(model.cardioElapsed({ ...cardio, runningSince: 10000 }, 11000), 7000)
   const corrected = { ...cardio, draft: { speed: '8', distance: '', bpm: '120', correctedSeconds: '60' } }
-  const result = model.recordCardio(corrected)
+  const result = model.recordCardio(corrected, true)
   assert.equal(result.timerMs, 6000)
   assert.equal(result.activeMs, 60000)
   assert.equal(result.distanceKm, '0.133333')
   assert.equal(result.measurement.distanceSource, 'CALCULATED')
-  assert.throws(() => model.recordCardio({ ...corrected, draft: { ...corrected.draft, bpm: '301' } }), /심박수/)
+  assert.equal(model.recordCardio(corrected).distanceKm, null)
+  assert.throws(() => model.recordCardio({ ...corrected, draft: { ...corrected.draft, bpm: '251' } }), /심박수/)
   assert.throws(() => model.recordCardio({ ...corrected, draft: { ...corrected.draft, correctedSeconds: '0' } }))
 })
 

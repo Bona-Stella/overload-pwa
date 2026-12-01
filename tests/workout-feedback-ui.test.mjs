@@ -224,22 +224,31 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         assert.equal(result.owns,true)
       } finally { await evaluate(`window.feedback.record(null)`) }
     })
-    await t.test('cardio completion, summary and detail share the 2 by 2 actual grid at mobile and desktop widths', async () => {
+    await t.test('cardio completion, summary and detail preserve the actual measurements at mobile and desktop widths', async () => {
       try {
         for(const view of ['cardio-completed','derived-summary','derived-cardio']) {
           await evaluate(`window.feedback.record(${JSON.stringify(view)})`)
-          await wait(() => evaluate(`!!document.querySelector('dl[aria-label="실제 완료 기록"]')`))
+          await wait(() => evaluate(`!!document.querySelector('[aria-label="실제 완료 기록"]')`))
           for(const width of [320,393,430,1280]) {
             await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:width<500})
+            if (view !== 'cardio-completed') {
+              const recorded = await evaluate(`(() => { const item = document.querySelector('[aria-label="실제 완료 기록"]');
+                return { text: item.textContent, fits: item.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth };
+              })()`)
+              assert.match(recorded.text, /10:00.*1\.0\s?km.*계산 거리.*6\.0\s?km\/h/)
+              assert.equal(recorded.fits, true, `${view} at ${width}px`)
+              continue
+            }
             const grid=await evaluate(`(() => {
               const grid=document.querySelector('dl[aria-label="실제 완료 기록"]')
               const boxes=[...grid.children].map(cell=>cell.getBoundingClientRect())
               return {labels:[...grid.querySelectorAll('dt')].slice(0,4).map(dt=>dt.textContent),values:[...grid.querySelectorAll('dd')].slice(0,4).map(dd=>dd.textContent),
                 calculated:grid.textContent.includes('계산 거리'), missing:!!grid.querySelector('[aria-label="미입력"]'),
+                incline:grid.querySelector(':scope > div:last-child dt')?.textContent,
                 aligned:boxes[0].x===boxes[2].x&&boxes[1].x===boxes[3].x&&boxes[0].y===boxes[1].y&&boxes[2].y===boxes[3].y&&boxes[2].y>boxes[0].y,
                 fits:document.documentElement.scrollWidth<=innerWidth&&boxes.every(box=>box.left>=0&&box.right<=innerWidth)}
             })()`)
-            assert.deepEqual(grid,{labels:['실제 활동 시간','실제 거리','평균 속도','평균 심박수'],values:['00:10:00','1.0km','6.0km/h','—'],calculated:true,missing:true,aligned:true,fits:true},`${view} at ${width}px`)
+            assert.deepEqual(grid,{labels:['실제 활동 시간','실제 거리','평균 속도','평균 심박수'],values:['10:00','1.0km','6.0km/h','—'],calculated:true,missing:true,incline:'실제 경사도',aligned:true,fits:true},`${view} at ${width}px`)
           }
         }
       } finally {
@@ -271,10 +280,10 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       })()`)
       try {
         await viewport(393)
-        await evaluate(`window.feedback.record('derived-cardio')`)
+        await evaluate(`window.feedback.estimateCardio(true);window.feedback.record('derived-cardio')`)
         await openEditor()
         await edit('실제 평균 속도 (km/h)','12')
-        assert.deepEqual(await numeric(),{distance:['2.0','confirmed'],speed:['12.0','modified']})
+        assert.deepEqual(await numeric(),{distance:['2.0','initial'],speed:['12.0','modified']})
         await edit('실제 거리 수정','3')
         assert.deepEqual(await numeric(),{distance:['3.0','modified'],speed:['12.0','modified']})
         await edit('실제 평균 속도 (km/h)','6')
@@ -286,13 +295,13 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         await click('변경사항 저장')
         await wait(()=>evaluate('window.feedback.corrections.length===1'))
         assert.deepEqual(await evaluate(`(() => { const {distanceKm,measurement}=window.feedback.corrections[0].cardioCorrections[0]; return {distanceKm,measurement} })()`),
-          {measurement:{actualSpeedKmh:'12'}})
+          {distanceKm:null,measurement:{actualSpeedKmh:'12',distanceSource:'CALCULATED'}})
         await evaluate(`window.feedback.record('detail')`)
         await openEditor()
         await edit('실제 평균 속도 (km/h)','12')
         assert.deepEqual(await numeric(),{distance:['2.1','confirmed'],speed:['12.0','modified']})
       } finally {
-        await evaluate(`window.feedback.record(null);window.feedback.corrections.length=0`)
+        await evaluate(`window.feedback.estimateCardio(false);window.feedback.record(null);window.feedback.corrections.length=0`)
         await send('Emulation.clearDeviceMetricsOverride')
       }
     })
@@ -589,7 +598,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     assert.equal(await memoExpansion(),'true')
     assert.equal(await plate(),null,'reopening the memo cannot restore the plate weight')
     await click('기구 세팅 메모')
-    await evaluate("document.querySelector('[aria-label=\"1세트 완료\"]').click()")
+    assert.equal(await evaluate(`window.feedback.draft(1, {weight:'17.5', reps:'8'})`), true)
+    await click('1세트 완료')
     await wait(()=>evaluate('!!window.feedback.currentRest()'))
     assert.equal(await plate(),null,'the plate weight stays hidden during rest')
     await evaluate('window.feedback.rest(1)')
@@ -722,6 +732,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
 
     await click('+30초')
     await wait(() => showsRest(40))
+    await moveTo(10.75)
+    await wait(() => showsRest(11))
     await moveTo(9.75)
     await wait(async () => await tones() === beforeMiddle + 3)
     await click('+30초')
@@ -759,6 +771,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     assert.deepEqual(await evaluate('window.feedback.currentRest()'), testRest)
     await wait(() => showsRest(12))
     await unlock()
+    await moveTo(10.75)
+    await wait(() => showsRest(11))
     await moveTo(9.75)
     await wait(async () => await tones() === beforeMiddle + 7)
     const stopsBefore = await evaluate('window.feedbackAudio.stops')
@@ -769,7 +783,9 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await click('완료 취소 확인')
     await wait(() => evaluate('!!document.querySelector(\'[aria-label="1세트 완료"]\')'))
     await evaluate('window.feedbackNow+=50;document.querySelector(\'[aria-label="1세트 완료"]\').click()')
-    await wait(() => evaluate('window.feedback.currentRest()?.seconds===180'))
+    await wait(() => evaluate('window.feedback.currentRest()?.seconds===150'))
+    await moveTo(30.75)
+    await wait(() => showsRest(31))
     await moveTo(29.75)
     await wait(async () => await tones() === beforeMiddle + 10)
     await moveTo(4.75)
@@ -876,7 +892,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await wait(()=>evaluate('document.querySelector("#progress-probe").textContent==="NONE"'))
     for(const width of [320,375,393,430,1280]){
       await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:width<500})
-      for(const [direction,kg] of [['increase','85'],['decrease','85'],['increase','99999999999999.999999'],['decrease','99999999999999.999999']]){
+      for(const [direction,kg] of [['increase','85'],['decrease','85'],['increase','997.999999'],['decrease','1000']]){
         await evaluate(`window.feedback.advice(${JSON.stringify({direction,kg})})`)
         await new Promise(r=>setTimeout(r,80))
         const size=await evaluate(`(()=>{const [a,b]=document.querySelector('footer').children,r=a.getBoundingClientRect(),s=b.getBoundingClientRect();return{card:[r.width,r.height],button:[s.width,s.height],gap:s.top-r.bottom,clipped:a.scrollHeight>a.clientHeight||a.scrollWidth>a.clientWidth}})()`)
@@ -885,10 +901,13 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         assert(size.card[1]>=50);if(kg==='85')assert.equal(size.card[1],50)
         assert.equal(size.gap,6);assert.equal(size.clipped,false)
       }
+      await evaluate(`window.feedback.advice({direction:'increase',kg:'1000'})`)
+      await wait(()=>evaluate(`document.querySelector('footer')?.children.length === 1`))
+      assert.equal(await evaluate(`document.querySelector('footer button').textContent`), '다음 종목으로')
     }
 
     await evaluate("window.feedback.record('summary')")
-    await wait(()=>evaluate('!!document.querySelector("[data-weight-review]")'))
+    await wait(()=>evaluate('!!document.querySelector(\'[aria-label="웨이트 수행"]\')'))
     for(const width of [320,393,1280]){
       await send('Emulation.setDeviceMetricsOverride',{width,height:852,deviceScaleFactor:1,mobile:width<500})
       await new Promise(r=>setTimeout(r,80))
@@ -904,15 +923,15 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
           }),
           counts:[...document.querySelectorAll('[data-weight-review]')].map(r=>r.querySelectorAll('[data-direction]').length)}
       })()`)
-      assert.equal(values.overflow,false);assert.deepEqual(values.counts,[3,1,0])
+      assert.equal(values.overflow,false);assert.deepEqual(values.counts,[], 'a summary without a saved assessment shows no approval candidates')
       assert.deepEqual(values.headings.map(h=>h.number),['01','02','03'])
       assert(values.headings.every(h=>h.fits&&h.goalBelow&&/세트 · 총 .*kg/.test(h.totals)))
       if(captureEvidence)await writeFile(resolve(directory,'integrated-record-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'))
     }
     assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'WEIGHT/CARDIO summary fonts')
-    assert.equal(await evaluate(`document.querySelector('dl[aria-label="실제 완료 기록"] div:first-child dd [data-modified]').textContent`),'00:20:30',
+    assert.equal(await evaluate(`document.querySelector('[aria-label="실제 완료 기록"] strong [class*="changedValue"]').textContent`),'20:30',
       'summary highlights the corrected activity time and preserves rounded seconds')
-    assert.match(await evaluate('document.querySelector(\'[aria-label="유산소 수행"]\').textContent'),/자동 기록 00:20:00/)
+    assert.match(await evaluate('document.querySelector(\'[aria-label="유산소 수행"]\').textContent'),/자동 기록 20:00/)
     await evaluate("window.feedback.record('detail')")
     const recordMenu = 'button[aria-label="운동 기록 메뉴"]'
     const menuAction = expression => evaluate(`(menu=>{${expression}})(document.querySelector(${JSON.stringify(recordMenu)}))`)
@@ -1009,7 +1028,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     assert.equal(await evaluate('document.querySelectorAll("dialog[open]").length'),0)
     const correction=await evaluate('window.feedback.corrections[0]')
     assert.equal(correction.cardioCorrections[0].activeMs,1290125)
-    assert.equal(correction.cardioCorrections[0].distanceKm,'2.05')
+    assert.equal(correction.cardioCorrections[0].distanceKm,undefined,'changing time leaves the manually recorded distance out of the patch')
     assert.equal(correction.cardioCorrections[0].measurement,undefined)
     assert.deepEqual(correction.setCorrections,[]);assert.equal('approvalRequests' in correction,false)
     await evaluate("window.feedback.record('growth')")
@@ -1149,8 +1168,10 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     })()`)
     await click('확인')
     await click('종료 후 명시 재승인')
+    await wait(()=>evaluate(`document.querySelector('dialog[open] [data-dialog-heading]')?.textContent==='새 중량을 승인할까요?'`))
     await auditMessageDialog({ send, evaluate }, '종료 후 루틴 중량 재승인', 'info')
     await click('취소')
+    assert.deepEqual(await evaluate('window.feedback.resolvedApprovals'), [], 'canceling both dialogs leaves the pending approval untouched')
     const openSavedReview = async mode => {
       await evaluate(`window.feedback.record(${JSON.stringify('saved-review:'+mode)})`)
       await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
@@ -1231,6 +1252,9 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await expectCounts(0,0)
     await evaluate("window.feedback.record('approval-summary:active')")
     await expectCounts(3,0)
+    const contributions = await evaluate(`Array.from(document.querySelectorAll('${reviewCard} [data-weight-review]'),
+      row => row.querySelectorAll('[data-direction]').length)`)
+    assert.deepEqual(contributions,[3,1,0],'contribution highlights come from the saved recommendation evidence')
     assert.deepEqual(await approveButton(),['전체 승인',false])
     assert.equal(await checkedCount(),3)
     const approvalClose = 'dialog[open] button[aria-label="닫기"]'
@@ -1400,7 +1424,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       assert.equal(await evaluate(`document.querySelector(${JSON.stringify(selector)}).value`),typed)
     }
     const restSafetyGeometry = []
-    await t.test('rest controls keep the original hit areas and only intentional completion sends a snapshot', async () => {
+    await t.test('rest controls keep the original hit areas and guard all unintended set completions', async () => {
       const run = (fn, ...args) => evaluate('(' + fn + ')(...' + JSON.stringify(args) + ')')
       const action = label => run(label => {
         const button = [...document.querySelectorAll('[data-workout-frame] footer button')].find(element => element.textContent.trim() === label)
@@ -1583,6 +1607,16 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         await wait(() => evaluate('window.setShownAt'))
         const second = await action('2세트 완료')
         assert.deepEqual(checkAppearance(second),{...checkAppearance(first),disabled:true})
+        await evaluate('window.restSafety.controller.syncSettled()')
+        const afterRestEnd = await snap()
+        assert.deepEqual(afterRestEnd, { local:[1], remote:[1], requests:[[1],[1]] }, 'manual rest end saves a timing transition with the same set')
+        const timing = await evaluate(`(() => {
+          const [completed, resumed] = window.restSafety.requests;
+          return { newer: BigInt(resumed.localRevision) > BigInt(completed.localRevision),
+            checkpoint: Date.parse(resumed.snapshot.timeline.throughAt) > Date.parse(completed.snapshot.timeline.throughAt),
+            sameSets: JSON.stringify(resumed.snapshot.performedSets) === JSON.stringify(completed.snapshot.performedSets) };
+        })()`)
+        assert.deepEqual(timing, { newer:true, checkpoint:true, sameSets:true })
         assert.deepEqual(await run((...points)=>points.map(({x,y})=>document.elementFromPoint(x,y)?.closest('button')?.textContent??null),oldRest,oldExtension),['2세트 완료','2세트 완료'])
         await afterAppearance(35); await tap(oldRest)
         await afterAppearance(width === 1280 ? 124 : 145); await tap(oldRest)
@@ -1599,7 +1633,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         assert.deepEqual(checkAppearance(await ready('2세트 완료')),checkAppearance(first))
         await checkFrames('2세트 완료')
         await evaluate('window.restSafety.controller.syncSettled()')
-        assert.deepEqual(await snap(),firstSnapshot,'inputs during the guard are discarded, including a press lifted after enabling')
+        assert.deepEqual(await snap(),afterRestEnd,'inputs during the guard are discarded, including a press lifted after enabling')
         if (width === 1280) {
           await run(() => [...document.querySelectorAll('footer button')].find(button => button.textContent === '2세트 완료').focus())
           await key('Enter','Enter',13)
@@ -1607,7 +1641,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         await wait(async () => (await snap()).remote.length===2)
         await evaluate('window.restSafety.controller.syncSettled()')
         const secondSnapshot = await snap()
-        assert.deepEqual(secondSnapshot,{local:[1,2],remote:[1,2],requests:[[1],[1,2]]})
+        assert.deepEqual(secondSnapshot,{local:[1,2],remote:[1,2],requests:[[1],[1],[1,2]]})
         if (width===393) {
           const prior = await pick('휴식 종료')
           await watchTransition('3세트 완료')
@@ -1638,7 +1672,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
           await wait(async () => (await snap()).remote.length===3)
           await evaluate('window.restSafety.controller.syncSettled()')
           await wait(()=>evaluate(`document.querySelector('[data-workout-save-status]').dataset.workoutSaveStatus==='saved'`))
-          assert.deepEqual(await snap(),{local:[1,2,3],remote:[1,2,3],requests:[[1],[1,2],[1,2,3]]})
+          assert.deepEqual(await snap(),{local:[1,2,3],remote:[1,2,3],requests:[[1],[1],[1,2],[1,2,3]]})
         }
       }
     })

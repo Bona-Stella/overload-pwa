@@ -180,7 +180,7 @@ export async function checkControlFoundation({ click, evaluate, send, waitFor, m
     setter.call(input, '0'); input.dispatchEvent(new Event('input', { bubbles: true }));
   })()`)
   await click('확인', dialog)
-  assert.match(await evaluate('document.querySelector("dialog[open] [role=alert]").textContent'), /0\.001~1000/)
+  assert.match(await evaluate('document.querySelector("dialog[open] [role=alert]").textContent'), /0\.001~500/)
   await evaluate(`(() => {
     const input = document.querySelector('dialog[open] input');
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -411,7 +411,7 @@ export async function checkControlFoundation({ click, evaluate, send, waitFor, m
   await open('추가 중량'); await direct(''); await modalClosed()
   assert.equal(await valueOf('추가 중량'), '—')
   await open('실제 반복 횟수'); await direct('0')
-  assert.match(await evaluate(`document.querySelector('dialog[open] [role="alert"]').textContent`), /숫자/)
+  assert.match(await evaluate(`document.querySelector('dialog[open] [role="alert"]').textContent`), /1~999 범위의 정수/)
   await press('Escape', 27); await modalClosed()
   assert.equal(await valueOf('실제 반복 횟수'), '11 회')
   return { dimensions, geometry, pace: { forward, reverse, paceAfterScroll }, futureGoals: { running, cycling }, weightRollout: rollout }

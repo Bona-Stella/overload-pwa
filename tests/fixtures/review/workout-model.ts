@@ -3,7 +3,10 @@ import {suggestedApproval} from '../../../src/features/workout-online/approval-w
 import type { WeightSummary } from '../../../src/features/workout-flow/WorkoutSummary.tsx'
 import { activeCardio, activeWeights } from '../../../src/features/home/model.ts'
 import { actualSetWeight } from '../../../src/features/workout-online/bodyweight-load.ts'
-import { actualCardioMeasurement } from '../../../src/features/workout-online/cardio-measurement.ts'
+import { projectCardioResult } from '../../../src/features/workout-online/cardio-measurement.ts'
+import { cardioCompletionInput } from '../../../src/features/workout-local/completion-input.ts'
+import { CombinationMemoSession } from '../../../src/features/workout-online/combination-memo-session.ts'
+import { CombinationMemoStore } from '../../../src/features/workout-online/combination-memo-storage.ts'
 import type { CardioPlan, Equipment, InitialPlan, Routine, Session, StandardExercise } from '../../../src/features/workout-online/types.ts'
 import { countDraft, decimalDraft } from '../../../src/features/workout-online/validation.ts'
 import { restSeconds } from '../../../src/features/workout-local/model.ts'
@@ -20,6 +23,13 @@ export const reviewSettings: WorkoutSettingsResponse = {
   rest: defaultRestPolicy, alerts: accountAlertPreferences(defaultRestAlerts),
 }
 export const reviewClock = () => Date.now()
+
+export function reviewCombinationMemos() {
+  const unavailable = async () => { throw new Error('Review memos are device-local') }
+  return new CombinationMemoSession({ userId: newId(), dataGeneration: '0' },
+    { combinationMemo: unavailable, saveCombinationMemo: unavailable }, () => true, () => false, () => {},
+    new CombinationMemoStore('overload.review-combination-memos.v1'))
+}
 
 export type ReviewWeight = WeightFocusData & { memo: string } & {
   nextSlot: number; rest?: { ends: number; slot: number; middleAt: RestMiddleSeconds | typeof REST_TEST_MIDDLE_SECONDS }
@@ -140,14 +150,9 @@ export function nextPending(session: ReviewSession) {
     ?? orderedCardio.find(c => c.phase !== 'completed')?.id
 }
 
-export function recordCardio(cardio: ReviewCardio): ActualCardio {
-  const { draft, accumulated: timerMs } = cardio
-  const corrected = draft.correctedSeconds !== null
-  const activeMs = corrected ? countDraft(draft.correctedSeconds!) * 1000 : timerMs
-  if (activeMs < 1 || activeMs > 86400000) throw Error('실제 활동 시간은 0초 초과, 24시간 이하여야 합니다.')
-  const averageBpm = draft.bpm.trim() ? countDraft(draft.bpm) : null
-  if (averageBpm !== null && (averageBpm < 20 || averageBpm > 300)) throw Error('평균 심박수는 20~300 BPM을 입력해 주세요.')
-  return { timerMs, activeMs, corrected, averageBpm, ...actualCardioMeasurement(draft, activeMs) }
+export function recordCardio(cardio: ReviewCardio, estimate = false): ActualCardio {
+  const timerMs = cardio.accumulated
+  return projectCardioResult({ timerMs, ...cardioCompletionInput(cardio.draft, cardio.plan.kind, timerMs, estimate) })
 }
 
 export function sessionAdvice(session: ReviewSession, weight: ReviewWeight, final = false): WeightAdvice {

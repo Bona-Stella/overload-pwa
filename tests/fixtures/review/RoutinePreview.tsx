@@ -35,7 +35,7 @@ import { WorkoutRecordReview } from './WorkoutRecordReview.tsx'
 import { useWorkoutSummaryEntry } from '../../../src/features/workout-flow/useWorkoutSummaryEntry.ts'
 import { reviewResumeProgress } from './workout-resume-progress.ts'
 import { useRestAudio } from './useRestAudio.ts'
-import { captureReview, startReview } from './workout-model.ts'
+import { captureReview, reviewCombinationMemos, startReview } from './workout-model.ts'
 import type { ReviewRecord, ReviewSession } from './workout-model.ts'
 import { completedReview, editedSession, workoutSample, workoutScenarios } from './workout-samples.ts'
 import type { WorkoutScenario } from './workout-samples.ts'
@@ -63,7 +63,8 @@ export default function RoutinePreview({ defaultScenario = 'normal', defaultTab 
   })
   const [tab] = useScreenHistory<AppTab>('review-tab', initialTab)
   const [epoch, setEpoch] = useState(0)
-  return <CombinationMemoProvider key={epoch}><Review key={epoch} scenario={scenario} tab={tab} reset={next => { setScenario(next); setEpoch(value => value + 1) }} /></CombinationMemoProvider>
+  const [memos, setMemos] = useState(reviewCombinationMemos)
+  return <CombinationMemoProvider key={epoch} session={memos} online={false}><Review key={epoch} scenario={scenario} tab={tab} reset={next => { setScenario(next); setMemos(reviewCombinationMemos); setEpoch(value => value + 1) }} /></CombinationMemoProvider>
 }
 
 function ReviewShell({children,...props}:React.ComponentProps<typeof AppShell>){return <AppShell {...props}><SearchExerciseDetails preview={catalogSamples}>{children}</SearchExerciseDetails></AppShell>}

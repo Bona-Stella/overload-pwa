@@ -23,29 +23,68 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
     const top = Math.ceil(Math.max(panel.top, header.bottom))
     const contentPoint = (x, y) => {
       const el = document.elementFromPoint(x, y)
-      return el?.closest('${current}') && !el.closest('button,input,textarea,label,a,select,summary,[role=button]')
+      const pane = el?.closest('${current}')
+      if (!pane || el.closest('button,input,textarea,label,a,select,summary,[contenteditable],[draggable=true],[role=button],[role=slider],[role=listbox],[role=combobox],[role=spinbutton],[data-swipe-ignore]')) return false
+      for (let node = el; node && node !== pane; node = node.parentElement) {
+        if (node.scrollWidth > node.clientWidth && /^(auto|scroll)$/.test(getComputedStyle(node).overflowX)) return false
+      }
+      return true
     }
     const center = Math.round(panel.left + panel.width / 2)
     const titleY = Math.round(title.top + 10)
-    if (title.top >= top && titleY < innerHeight && contentPoint(center, titleY)) return { x: center, y: titleY, width: panel.width }
+    const inBounds = x => x >= 24 && x <= innerWidth - 24 && x + ${distance} >= 24 && x + ${distance} <= innerWidth - 24
+    if (title.top >= top && titleY < innerHeight && inBounds(center) && contentPoint(center, titleY)) return { x: center, y: titleY, width: panel.width }
     const fractions = ${distance} < 0 ? [0.42, 0.65, 0.8, 0.5, 0.93] : [0.35, 0.2, 0.5, 0.1]
     const footer = document.querySelector('[data-workout-frame] > footer')?.getBoundingClientRect()
-    for (let y = top + 22; y < Math.min(panel.bottom, footer?.top ?? innerHeight) - 18; y += 8) {
+    const bottom = Math.min(panel.bottom, footer?.top ?? innerHeight, innerHeight)
+    for (let y = top + 22; y < bottom - 18; y += 8) {
       for (const fraction of fractions) {
         const x = Math.round(panel.left + panel.width * fraction)
         const clear = [[0, 0], [-18, 0], [18, 0], [0, -18], [0, 18]].every(([dx, dy]) => contentPoint(x + dx, y + dy))
-        if (clear && x + ${distance} > 0 && x + ${distance} < innerWidth) return { x, y, width: panel.width }
+        if (clear && inBounds(x)) return { x, y, width: panel.width }
       }
     }
+    // Chrome can retarget a touch to a nearby control even when the point hits a row gap.
+    const controls = [...document.querySelectorAll('button, input, textarea, select, a, summary')]
+      .filter(node => node.getClientRects().length).map(node => node.getBoundingClientRect())
+    let best;
+    for (let y = top + 22; y < bottom - 18; y += 4) {
+      for (let x = Math.max(32, Math.ceil(panel.left + 5)); x < Math.min(innerWidth - 32, panel.right - 5); x += 8) {
+        if (!inBounds(x) || !contentPoint(x, y)) continue;
+        const clearance = Math.min(...controls.map(rect => Math.hypot(Math.max(rect.left - x, 0, x - rect.right), Math.max(rect.top - y, 0, y - rect.bottom))));
+        if (!best || clearance > best.clearance) best = { x, y, width: panel.width, clearance };
+      }
+    }
+    if (best) return best;
     throw Error('No visible exercise content for drag')
   })()`)
   const drag = async (distance, { from, yDistance = 0, end = 'touchEnd', pause = 130, during, landingOffset } = {}) => {
     if (!from) await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
     const { x, y } = from ?? await point(distance)
+    if (during) await evaluate(`(() => {
+      window.swipeEventTrace?.abort();
+      const controller = window.swipeEventTrace = new AbortController();
+      window.swipeEvents = [];
+      for (const type of ['touchstart','touchmove','touchend','touchcancel','pointercancel']) {
+        document.addEventListener(type, event => {
+          const touch = event.changedTouches?.[0];
+          window.swipeEvents.push([type, event.cancelable, touch?.clientX, touch?.clientY, event.target.tagName, event.target.getAttribute('aria-label')]);
+        }, {capture:true, passive:true, signal:controller.signal});
+      }
+    })()`)
     await move('touchStart', x, y)
     await move('touchMove', x + distance, y + yDistance)
     if (during) {
-      await wait(async () => await offset() === distance, 'page follows the finger at full width')
+      await wait(async () => Math.abs(await offset() - distance) < 1, 'page follows the finger at full width').catch(async error => {
+        const state = await evaluate(`(() => {
+          const hit = document.elementFromPoint(${x}, ${y});
+          return { target: hit?.tagName, label: hit?.getAttribute('aria-label'), classes: hit?.className,
+            active: document.activeElement?.tagName, viewport: [visualViewport.scale, visualViewport.offsetTop, visualViewport.offsetLeft],
+            events: window.swipeEvents, scrollY, innerWidth, innerHeight };
+        })()`)
+        throw new Error(`Swipe from (${x}, ${y}) by ${distance}, offset ${await offset()}: ${JSON.stringify(state)}`, { cause: error })
+      })
+      await evaluate('window.swipeEventTrace.abort()')
       await during()
     }
     if (pause) await delay(pause)
@@ -212,15 +251,15 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
     const before = await rest()
     await drag(-173)
     await show(2, '바벨 스쿼트')
-    assert.equal(await evaluate('document.querySelector("[data-keyboard-header] [aria-label=\'운동 시간\'] > div:last-child small").textContent'), '종목 준비')
-    assert.match(await rest(), /^\d{2}:\d{2}:\d{2}$/, 'the unstarted exercise displays preparation time independently of the former rest')
+    assert.equal(await evaluate('document.querySelector("[data-keyboard-header] [aria-label=\'운동 시간\'] > div:last-child small").textContent'), '이동 시간')
+    assert.match(await rest(), /^\d{2}:\d{2}:\d{2}$/, 'the unstarted exercise displays transition time independently of the former rest')
     await drag(173)
     await show(1, '벤치 프레스')
     assert.equal(await evaluate(`document.querySelector('${memo}').value`), '의자 높이 3')
     assert.equal(await evaluate(`!!document.querySelector('[aria-label="1세트 완료 취소"]')`), true)
     assert.ok(await rest() <= before)
     await click('휴식 종료')
-    await wait(() => evaluate('document.querySelector("[data-keyboard-header]").textContent.includes("WEIGHT 수행")'), 'existing end-rest action resumes weight time')
+    await wait(() => evaluate('document.querySelector("[data-keyboard-header]").textContent.includes("현재 세트 시간")'), 'existing end-rest action resumes weight time')
 
     // The signed-in workout uses this same frame without the diagnostic banner.
     await evaluate("document.querySelector('.demo-banner').style.display = 'none'")
@@ -255,7 +294,9 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
       assert.deepEqual(await signature(current), destination)
       assert.equal(await evaluate('document.querySelectorAll("[data-swipe-preview]").length'), 0)
     }
-    await evaluate('window.scrollTo(0, document.scrollingElement.scrollHeight)')
+    const wheel = await evaluate('({ x: innerWidth / 2, y: innerHeight / 2, deltaY: document.scrollingElement.scrollHeight })')
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...wheel, deltaX: 0 })
+    await wait(() => evaluate('Math.abs(scrollY - (document.scrollingElement.scrollHeight - document.scrollingElement.clientHeight)) <= 1'), 'long exercise scrolled to the bottom')
     const longExerciseBottom = await scroll()
     await transition(-1, 2, '바벨 스쿼트')
     assert.ok(await scroll() < longExerciseBottom, 'the shorter weight screen clamps to its own bottom')

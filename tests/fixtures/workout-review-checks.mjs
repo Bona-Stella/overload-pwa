@@ -342,8 +342,8 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
     window.reviewToneCancels = 0;
     window.reviewLiveTones = () => activeTones.size;
     window.reviewEndedWhilePlaying = [];
-    const gain = AudioParam.prototype.setValueAtTime;
-    AudioParam.prototype.setValueAtTime = function(value,...args) { window.reviewToneGain.push(value); return gain.call(this,value,...args); };
+    const gain = AudioParam.prototype.linearRampToValueAtTime;
+    AudioParam.prototype.linearRampToValueAtTime = function(value,...args) { if (value > 0) window.reviewToneGain.push(value); return gain.call(this,value,...args); };
     const tone = OscillatorNode.prototype.start, stopTone = OscillatorNode.prototype.stop;
     OscillatorNode.prototype.start = function(...args) {
       window.reviewTones++; window.reviewToneStarts.push(args[0]); activeTones.add(this);
@@ -900,7 +900,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await screenshot('cardio-review-393')
   await click('유산소 기록 확정')
   await has('실제 완료 기록')
-  assert.equal(await evaluate(`document.querySelector('[aria-label="실제 완료 기록"] dd [data-modified]').textContent`),'00:00:35')
+  assert.equal(await evaluate(`document.querySelector('[aria-label="실제 완료 기록"] dd [data-modified]').textContent`),'0:35')
   assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'dynamic corrected and completed activity fonts')
   await verifyFrameLayouts('cardio-completed')
   await click('유산소 완료 취소')
@@ -912,7 +912,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await click('종료')
   await dialogClick('운동 종료')
   await has('운동 기록 요약')
-  assert.match(await body(), /전체 경과 시간.*수행\/계획 종목.*총 \d+\/\d+세트 · 총 [\d,]+kg/s)
+  assert.match(await body(), /전체 운동 시간.*목표 달성\/계획 종목.*총 \d+\/\d+세트 · 총 [\d,]+kg/s)
   assert.match(await body(), /기록 보존 안내.*합성 수행/s)
   assert.equal(await evaluate('!!document.querySelector(\'article header button[aria-label="홈으로"]\')'),true)
   assert.doesNotMatch(await body(), /운동 수행\n|기록 정정·복구 및 서버 평가 상세/)
@@ -937,8 +937,12 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await evaluate('history.forward()');await has('운동 기록 요약')
   assert.equal(await evaluate('history.state.overloadNavigation.index'), resultEntry)
   await click('홈으로 돌아가기');await wait(()=>evaluate('!!document.querySelector("section[aria-label=홈]")'),'finished CTA home');await click('기록', 'ariaLabel', 'nav button')
-  await wait(()=>evaluate('!!document.querySelector(".recent-records .session-record-card")'),'recent record card')
-  await evaluate('document.querySelector(".recent-records .session-record-card").click()')
+  await wait(()=>evaluate(`(() => {
+    const card = [...document.querySelectorAll('.recent-records button.session-record-card[data-session-id]')]
+      .find(button => button.textContent.includes('웨이트 + 러닝') && button.getClientRects().length);
+    if (!card) return false;
+    card.click(); return true;
+  })()`),'saved workout appears in recent records')
   await has('운동 기록 상세')
   assert.equal(await evaluate('!!document.querySelector(\'[aria-label="중량 검토 카드"]\')'),false,'historical records never expose actionable weight approval')
 

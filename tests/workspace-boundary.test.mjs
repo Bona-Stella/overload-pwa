@@ -32,7 +32,7 @@ test('real React reconciliation respects workout, settings, account, generation 
     export class WorkoutOnlineController {
       getSnapshot=()=>window.boundaryState;
       subscribe=listener=>{ const scenario=window.startScenario; scenario?.listeners.add(listener); return ()=>scenario?.listeners.delete(listener); };
-      connect=()=>()=>{}; invalidateScope=()=>{}; select=async()=>{};
+      connect=()=>()=>{}; invalidateScope=()=>{}; select=async()=>{}; refreshWorkoutSettings=async()=>{};
       observeSession=()=>{}; showDetail=async()=>window.handoffRead ? window.handoffRead() : window.boundaryState.detail;
       start=()=>new Promise(resolve=>{
         const scenario=window.startScenario;
@@ -92,6 +92,7 @@ test('real React reconciliation respects workout, settings, account, generation 
   }, react()], server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, watch: { ignored: ['**/logs/**', '**/.local-backups/**'] } }, clearScreen: false })
   let browser, ws, next = 0
   const pending = new Map()
+  const browserErrors = []
   const wait = async fn => { const until = Date.now() + 12000; while (Date.now() < until) { const r = await fn(); if (r) return r; await new Promise(r => setTimeout(r, 30)) } throw Error('Component DOM transition timeout') }
   const send = (method, params = {}) => new Promise((resolve, reject) => { const id = ++next; pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })) })
   const evaluate = async expression => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description ?? 'Component error'); return r.result.value }
@@ -107,9 +108,11 @@ test('real React reconciliation respects workout, settings, account, generation 
     const port = await wait(async () => { try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false } })
     const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page')
     ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
-    ws.onmessage = e => { const m = JSON.parse(e.data), p = pending.get(m.id); if (p) { pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result) } }
+    ws.onmessage = e => { const m = JSON.parse(e.data), p = pending.get(m.id); if (p) { pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result) }
+      if (m.method === 'Runtime.exceptionThrown') browserErrors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)
+    }
     ws.onclose = () => { for (const p of pending.values()) p.reject(Error('Browser closed')); pending.clear() }
-    await send('Page.enable'); await send('Page.navigate', { url: origin + '/boundary' })
+    await send('Runtime.enable'); await send('Page.enable'); await send('Page.navigate', { url: origin + '/boundary' })
     await wait(() => evaluate(`typeof window.renderBoundary==="function"&&!!document.querySelector('[aria-label="운동 분석 메뉴"]')`))
     await evaluate(`window.loadedRecordCard=document.querySelector('.record-statistics-body');window.renderBoundary('A','0',false,false,'home')`)
     await wait(() => evaluate("!!document.querySelector('[aria-label=홈]')"))
@@ -480,7 +483,13 @@ test('real React reconciliation respects workout, settings, account, generation 
       const action = phase === 'complete-weight' ? '1세트 완료' : '유산소 기록 확정'
       const final = ['+ 유산소 추가', '운동 종료 및 요약']
       await wait(() => evaluate(`window.workoutAccess?.phase===${JSON.stringify(phase)} && window.workoutAccess.state().syncStatus==='SAVED'
-        && document.querySelector('[data-workout-frame] footer button:enabled')?.textContent===${JSON.stringify(action)}`))
+        && document.querySelector('[data-workout-frame] footer button:enabled')?.textContent===${JSON.stringify(action)}`)).catch(async error => {
+        const state = await evaluate(`(() => { const current = window.workoutAccess?.state();
+          return { syncStatus: current?.syncStatus, issue: current?.issue, syncIssue: current?.syncIssue,
+            footer: document.querySelector('[data-workout-frame] footer')?.innerText };
+        })()`)
+        throw new Error(phase + ': ' + JSON.stringify({ state, browserErrors }), {cause:error})
+      })
       const point = await evaluate(`(() => {
         const frame = document.querySelector('[data-workout-frame]')
         const footer = frame.querySelector('footer')
@@ -689,20 +698,19 @@ test('real React reconciliation respects workout, settings, account, generation 
       await evaluate(`window.cardioSurface.setView('${view}')`)
       await wait(() => evaluate(`!!document.querySelector('${actualGrid}')`))
       assert.equal(await evaluate(`(() => {const grid=document.querySelector('${actualGrid}');const values=grid.querySelectorAll('[data-modified]');
-        return values.length===1 && values[0].textContent==='00:20:30' && grid.textContent.includes('자동 기록 00:20:00') && !grid.textContent.includes('수정됨')})()`),true)
+        return values.length===1 && values[0].textContent==='20:30' && grid.textContent.includes('자동 기록 20:00') && !grid.textContent.includes('수정됨')})()`),true)
       assert.deepEqual(await evaluate(`(() => {const grid=document.querySelector('${actualGrid}'),[a,b,c,d]=grid.children;
         return [[...grid.querySelectorAll('dt')].map(el=>el.textContent),a.offsetWidth===b.offsetWidth,c.offsetWidth===d.offsetWidth,
           a.offsetTop===b.offsetTop,c.offsetTop===d.offsetTop,c.offsetTop>a.offsetTop,getComputedStyle(b).borderInlineStartWidth,
           getComputedStyle(c).borderBlockStartWidth,getComputedStyle(grid.parentElement).borderRadius,getComputedStyle(grid.parentElement).padding];})()`),
-        [['실제 활동 시간','실제 거리','평균 속도','평균 심박수'],true,true,true,true,true,'1px','1px','5px','12px'])
+        [['실제 활동 시간','실제 거리','평균 속도','평균 심박수','실제 경사도'],true,true,true,true,true,'1px','1px','5px','12px'])
     }
     for (const view of ['summary','detail']) {
       await evaluate(`window.cardioSurface.setView('${view}')`)
       const recordGrid = `[aria-label="유산소 수행"] ${actualGrid}`
       await wait(() => evaluate(`!!document.querySelector('${recordGrid}')`))
-      const measurements = await evaluate(`Array.from(document.querySelectorAll('${recordGrid} dd small'),
-        unit => [unit.previousSibling.textContent, unit.textContent])`)
-      assert.deepEqual(measurements, [['3.234567', 'km'], ['6.123456', 'km/h'], ['142', 'BPM']])
+      const measurements = await evaluate(`document.querySelector('${recordGrid}').textContent`)
+      assert.match(measurements, /20:30 · 3\.234567km.*평균 속도 6\.1km\/h.*평균 심박수 142 BPM.*자동 기록 20:00/)
     }
     await evaluate(`document.querySelector('button[aria-label="운동 기록 메뉴"]').click()`)
     await evaluate(`(${findButton('기록 정정')}).click()`)
@@ -717,8 +725,8 @@ test('real React reconciliation respects workout, settings, account, generation 
     assert.equal(await evaluate('!!window.cardioSurface.correction'),false)
     await evaluate(`(${findButton('변경사항 저장')}).click()`)
     await wait(() => evaluate('!!window.cardioSurface.correction'))
-    assert.deepEqual(await evaluate(`(({activeMs,distanceKm,measurement})=>[activeMs,distanceKm,measurement.actualSpeedKmh,measurement.distanceSource])(window.cardioSurface.correction)`),
-      [1230125,'3.234567','6.123456','MANUAL'])
+    assert.deepEqual(await evaluate(`(({activeMs,distanceKm,averageBpm,measurement})=>({activeMs,distanceKm,averageBpm,measurement}))(window.cardioSurface.correction)`),
+      {averageBpm:143}, 'a BPM correction preserves the untouched precise measurements by omission')
   } catch(error){if(ws?.readyState===1){try{console.error('Boundary DOM:',await evaluate('document.body.innerText'));console.error('Boundary requests:',await evaluate('window.boundaryRequests'))}catch{}}throw error} finally {
     if (ws?.readyState === 1) { try { await send('Browser.close') } catch { /* closed */ } }
     if (browser?.exitCode === null) await new Promise(r => browser.once('exit', r))

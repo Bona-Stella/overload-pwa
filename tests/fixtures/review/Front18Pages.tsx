@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { HomePanel } from '../../../src/features/home/HomePanel.tsx'
 import { RecordFeed } from '../../../src/features/history/RecordFeed.tsx'
+import type { RecordFeedPage } from '../../../src/features/history/RecordFeed.tsx'
 import { GrowthPanel } from '../../../src/features/statistics/GrowthPanel.tsx'
 import { RestSettings } from '../../../src/features/settings/RestSettings.tsx'
 import { WorkspaceView } from '../../../src/features/workout-online/WorkoutWorkspace.tsx'
@@ -44,6 +45,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
   const [, selectPlan] = useScreenHistory<string | null>('routine-plan:' + scope.userId + ':' + scope.dataGeneration, null)
   const [readsCleared, setReadsCleared] = useState(0)
   const [recent, setRecent] = useState(true)
+  const [recordPage, setRecordPage] = useState<RecordFeedPage | null>(null)
   const [catalogMode, setCatalogMode] = useState<'normal' | 'empty' | 'failed' | 'retained'>('normal')
   const catalogRead = useReviewRecovery()
   const showCatalog = (mode: typeof catalogMode) => { catalogRead.cancel(); setCatalogMode(mode) }
@@ -93,7 +95,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
       onRetry={() => catalogRead.recover(() => setCatalogMode('normal'))} onBack={onBack} />
   </>
   const updateRecords = (mode: ReadExample, initial = false) => {
-    if (initial) setReadsCleared(value => value + 1)
+    if (initial) { setRecordPage(null); setReadsCleared(value => value + 1) }
     read('records', mode)
   }
   return <>
@@ -132,9 +134,9 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
           <Button onClick={() => fixture.setWrite('schedule', 'conflict')}>다음 일정 저장 충돌</Button>
           <Button onClick={() => fixture.setWrite('schedule', 'failed')}>다음 일정 저장 실패</Button>
           <Button onClick={() => fixture.setWrite('schedule', 'unknown')}>다음 일정 저장 결과 미확인</Button>
-          <Button onClick={() => { fixture.setRead('details', 'failed'); selectPlan(fixture.presetId) }}>계획 분석 루틴 조회 실패</Button>
-          <Button onClick={() => { fixture.setRead('details', 'failed'); fixture.updateRoutineVersion(); void controller.refresh() }}>기존 계획 유지 · 조회 오류</Button>
-          <Button onClick={() => { fixture.setRead('details', 'normal'); read('schedule', 'normal') }}>일정·계획 조회 복구</Button>
+          <Button onClick={() => { fixture.setRead('plan', 'failed'); selectPlan(fixture.presetId) }}>계획 분석 조회 실패</Button>
+          <Button onClick={() => { fixture.setRead('plan', 'failed'); fixture.updateRoutineVersion(); void controller.refresh() }}>기존 계획 유지 · 조회 오류</Button>
+          <Button onClick={() => { fixture.setRead('plan', 'normal'); read('schedule', 'normal') }}>일정·계획 조회 복구</Button>
         </>}
         {page === 'records' && <>
           <Button onClick={() => { setRecent(true); updateRecords('normal') }}>정상 최근 기록</Button>
@@ -177,7 +179,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
       <WorkspaceView state={state} controller={controller} api={fixture.api} training={training} enabled activities={activities} routes={routes} />
     </SearchExerciseDetails>}
     {page === 'records' && <RecordFeed key={readsCleared} api={fixture.api} scope={scope} recent={recent} definitions={exercises}
-      refreshKey={String(revision)} onOpen={ignore} onInvalid={ignore} onViewAll={() => setRecent(false)} />}
+      refreshKey={String(revision)} cached={recordPage} onPage={setRecordPage} onOpen={ignore} onInvalid={ignore} onViewAll={() => setRecent(false)} />}
     {page === 'growth' && <GrowthPanel api={fixture.growth} scope={scope} onBack={onBack} onInvalid={ignore} onOpen={ignore} refreshKey={String(revision)} />}
     {page === 'rest' && <RestSettings settings={state.data?.settings} onBack={onBack} onRequest={controller.requestWorkoutSettings} busy={state.busy} review />}
   </>

@@ -43,7 +43,11 @@ export async function verifyWorkoutProcess({ origin, send, evaluate, wait, click
     assert.equal(!!await text(view), sets)
     const cardio = await text('[aria-label="유산소 수행"]')
     if (cardioCount === null) assert.equal(cardio, undefined)
-    else assert.match(cardio, new RegExp('총 ' + cardioCount + '종목'))
+    else {
+      const [performed, planned] = cardioCount.split('/').map(Number)
+      assert.match(cardio, new RegExp('수행 기록 ' + performed + '종목'))
+      assert.equal(await evaluate('document.querySelectorAll(\'[aria-label="유산소 수행"] [class*="cardioRecordHead"]\').length'), planned)
+    }
     assert.equal(await text(frame), undefined)
   }
   const homeStatus = async label => {
@@ -62,7 +66,7 @@ export async function verifyWorkoutProcess({ origin, send, evaluate, wait, click
   await homeStatus('준비운동 중')
   await action('준비운동 완료')
   await expectTitle('벤치 프레스')
-  assert.equal(await timerHeading(), '종목 준비')
+  assert.equal(await timerHeading(), '이동 시간')
   await wait(async () => /^00:00:0[1-9]$/.test(await timer()), 'warmup completion starts the first preparation clock')
   assert.equal(await evaluate(`document.querySelector('${memo}').ariaExpanded`), 'true')
   for (const width of [320, 375, 393, 430]) {
@@ -84,7 +88,7 @@ export async function verifyWorkoutProcess({ origin, send, evaluate, wait, click
     assert.deepEqual(layout.rounded, ['0px', '5px', '5px'])
   }
   await action('운동 시작하기')
-  await wait(async () => await timerHeading() === 'WEIGHT 수행', 'started weight')
+  await wait(async () => await timerHeading() === '현재 세트 시간', 'started weight')
   assert.equal(await evaluate(`document.querySelector('${memo}').ariaExpanded`), 'false')
   await homeStatus('벤치 프레스 · 0/3세트')
   await action('1세트 완료')
@@ -137,12 +141,12 @@ export async function verifyWorkoutProcess({ origin, send, evaluate, wait, click
   await wait(async () => (await timer()) >= '00:00:30', 'extended rest')
   // Let the existing wall-clock timer expire without waiting 40 seconds in this browser suite.
   await evaluate("Date.now = () => window.reviewOriginalNow() + 45000")
-  await wait(async () => await timerHeading() === 'WEIGHT 수행', 'natural end resumes weight')
+  await wait(async () => await timerHeading() === '현재 세트 시간', 'natural end resumes weight')
   await action('2세트 완료')
   await action('휴식 종료')
   await action('3세트 완료')
   await expectTitle('바벨 스쿼트')
-  assert.equal(await timerHeading(), '종목 준비')
+  assert.equal(await timerHeading(), '이동 시간')
   assert.equal(await evaluate(`document.querySelector('${memo}').ariaExpanded`), 'true')
   await homeStatus('바벨 스쿼트 · 시작 전')
   await click('운동·세트 편집')

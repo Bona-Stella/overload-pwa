@@ -27,11 +27,11 @@ test('routine weight payloads preserve fixed placement modes and reject oversize
     assert.throws(() => newWeights([{ ...replacement, ...patch }]))
   }
 })
-test('shared cardio draft preserves the existing plan and exact seconds without catalog inference',()=>{const p={kind:'TREADMILL',name:'과거 러닝',targetSeconds:61,targetDistanceKm:null,intensity:null,inclinePercent:null,resistance:null};assert.deepEqual(cardioPlan(draftCardio(p)),p);assert.equal(Object.hasOwn(cardioPlan(draftCardio(p)),'activityId'),false);const q=cardioPlan({...emptyCardio(),kind:'BIKE',name:'실내 자전거',activityId:'ca000000-0000-4000-8000-000000000007',minutes:'2.5',resistance:'1.5',incline:'9'});assert.equal(q.targetSeconds,150);assert.equal(q.inclinePercent,null);assert.equal(q.resistance,'1.5');assert.equal(typeof model.addCardio,'function')})
+test('shared cardio draft preserves the existing plan and exact seconds without catalog inference',()=>{const p={kind:'TREADMILL',name:'과거 러닝',targetSeconds:61,targetDistanceKm:null,intensity:null,inclinePercent:null,resistance:null};assert.deepEqual(cardioPlan(draftCardio(p)),p);assert.equal(Object.hasOwn(cardioPlan(draftCardio(p)),'activityId'),false);const q=cardioPlan({...emptyCardio(),kind:'BIKE',name:'실내 자전거',activityId:'ca000000-0000-4000-8000-000000000007',seconds:'150',resistance:'1.5',incline:'9'});assert.equal(q.targetSeconds,150);assert.equal(q.inclinePercent,null);assert.equal(q.resistance,'1.5');assert.equal(typeof model.addCardio,'function')})
 test('fixed creation confirmation rejects another composition with the same UUID',()=>{assert.equal(routineMatches(routine,{name:routine.name,weightPlacements:[],cardioPlacements:[]}),false)})
 
 test('newest creation ordering preserves microseconds, whole-second timestamps and stable ties',()=>{const r=(id,createdAt)=>({id,createdAt,name:'routine',version:'9'});assert.deepEqual(newestRoutines([r('a','2026-11-06T00:00:00Z'),r('b','2026-11-06T00:00:00.000001Z'),r('c','2026-11-06T00:00:00.000001Z')]).map(r=>r.id),['c','b','a'])})
-test('classified shared cardio input reuses session add/update interfaces without modifying the sealed plan or frozen request',()=>{const w=model.createLocalWorkout(session(),bootstrap.settings),initial=structuredClone(w.initialPlan);const fixed={request:{unchanged:true},requestJson:'fixed-byte-payload',localOnlyIds:[]};w.pendingSnapshot=structuredClone(fixed);const plan=cardioPlan({...emptyCardio(),kind:'BIKE',name:'실내 자전거',activityId:'ca000000-0000-4000-8000-000000000007',minutes:'2.5',resistance:'1.5'});const id='d0000000-0000-4000-8000-000000000001';model.addCardio(w,plan,()=>id);model.updateCardioPlan(w,id,{...plan,targetSeconds:180});assert.equal(w.snapshot.appliedPlan.cardioActivities[0].plan.activityId,plan.activityId);assert.equal(w.snapshot.appliedPlan.cardioActivities[0].plan.targetSeconds,180);assert.deepEqual(w.initialPlan,initial);assert.deepEqual(w.pendingSnapshot,fixed)})
+test('classified shared cardio input reuses session add/update interfaces without modifying the sealed plan or frozen request',()=>{const w=model.createLocalWorkout(session(),bootstrap.settings),initial=structuredClone(w.initialPlan);const fixed={request:{unchanged:true},requestJson:'fixed-byte-payload',localOnlyIds:[]};w.pendingSnapshot=structuredClone(fixed);const plan=cardioPlan({...emptyCardio(),kind:'BIKE',name:'실내 자전거',activityId:'ca000000-0000-4000-8000-000000000007',seconds:'150',resistance:'1.5'});const id='d0000000-0000-4000-8000-000000000001';model.addCardio(w,plan,()=>id);model.updateCardioPlan(w,id,{...plan,targetSeconds:180});assert.equal(w.snapshot.appliedPlan.cardioActivities[0].plan.activityId,plan.activityId);assert.equal(w.snapshot.appliedPlan.cardioActivities[0].plan.targetSeconds,180);assert.deepEqual(w.initialPlan,initial);assert.deepEqual(w.pendingSnapshot,fixed)})
 test('standard cardio filtering uses catalog metadata and composes with shared alias search', () => {
   const activities = [
     { id: 'runner', name: '야외 달리기', aliases: ['러닝'], kind: 'OUTDOOR', category: 'RUNNING' },
@@ -52,15 +52,18 @@ test('optional goals stay blank in drafts and the current write contract rejects
   assert.equal(parseCardioPlan({ ...empty, distance: '5' }).targetDistanceKm, '5')
   assert.equal(parseCardioPlan({ ...empty, intensity: '8' }).targetDistanceKm, null)
   assert.throws(() => cardioPlan(empty), /유산소 목표 시간을 입력해 주세요/)
-  assert.throws(() => parseCardioPlan({ ...empty, minutes: '0' }))
-  assert.throws(() => parseCardioPlan({ ...empty, minutes: '-3' }))
+  assert.throws(() => parseCardioPlan({ ...empty, seconds: '0' }))
+  assert.throws(() => parseCardioPlan({ ...empty, seconds: '-3' }))
+  assert.throws(() => parseCardioPlan({ ...empty, seconds: '1.5' }))
+  assert.throws(() => parseCardioPlan({ ...empty, seconds: '86401' }))
+  assert.equal(cardioPlan({ ...empty, seconds: '86400' }).targetSeconds, 86400)
   assert.throws(() => parseCardioPlan({ ...empty, distance: 'NaN' }))
-  assert.equal(cardioPlan({ ...empty, minutes: '1.016667' }).targetSeconds, 61)
-  assert.equal(cardioPlan({ ...empty, minutes: '40' }).targetDistanceKm, null)
-  assert.equal(parseCardioPlan({ ...draftCardio(cardioPlan({ ...empty, minutes: '1' })), minutes: '' }).targetSeconds, null)
-  const bike = selectCardio({ ...empty, minutes: '40', distance: '5', incline: '4', intensityMode: 'PACE', intensity: '6' },
+  assert.equal(cardioPlan({ ...empty, seconds: '61' }).targetSeconds, 61)
+  assert.equal(cardioPlan({ ...empty, seconds: '2400' }).targetDistanceKm, null)
+  assert.equal(parseCardioPlan({ ...draftCardio(cardioPlan({ ...empty, seconds: '60' })), seconds: '' }).targetSeconds, null)
+  const bike = selectCardio({ ...empty, seconds: '2400', distance: '5', incline: '4', intensityMode: 'PACE', intensity: '6' },
     { id: 'bike', activityId: 'bike-activity', kind: 'BIKE', name: '실내 사이클' })
-  assert.equal(bike.minutes, '40')
+  assert.equal(bike.seconds, '2400')
   assert.equal(bike.distance, '5')
   assert.equal(bike.incline, '')
   assert.equal(bike.intensity, '6')
@@ -70,7 +73,7 @@ test('optional goals stay blank in drafts and the current write contract rejects
 test('ACTIVE replacement gets a new registered ID in place and protects measured or original plans', () => {
   const workout = model.createLocalWorkout(session(), bootstrap.settings)
   const original = structuredClone(workout.initialPlan)
-  const run = { ...cardioPlan({ ...emptyCardio(), name: '달리기', kind: 'OUTDOOR', minutes: '40' }),
+  const run = { ...cardioPlan({ ...emptyCardio(), name: '달리기', kind: 'OUTDOOR', seconds: '2400' }),
     standardExerciseId: crypto.randomUUID(), activityId: crypto.randomUUID() }
   const bike = { ...run, name: '사이클', kind: 'BIKE', standardExerciseId: crypto.randomUUID(), activityId: crypto.randomUUID() }
   model.addCardio(workout, run)

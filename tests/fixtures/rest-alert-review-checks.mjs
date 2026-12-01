@@ -68,13 +68,16 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   assert.deepEqual(await icon('화면 어둡게'), dimOff)
   assert.deepEqual(await icon('화면 깜빡임'), flashOn)
   await set(`${page} input[type=range]`, '35')
+  await evaluate(`document.querySelector('${page} input[type=range]').dispatchEvent(new KeyboardEvent('keyup', {key: 'ArrowLeft', bubbles: true}))`)
   await left('35%')
   assert.deepEqual(await evaluate(`(()=>{const e=document.querySelector('${page} input[type=range]');return [e.getAttribute('aria-valuetext'),getComputedStyle(e).getPropertyValue('--volume').trim()]})()`), ['35%', '0.35'])
   await observeSampleStart('효과음'); await listen('효과음 미리듣기')
-  await wait(async () => await tones() === 1, 'single rest tone')
+  await wait(async () => await tones() === 1, 'single rest tone').catch(async error => {
+    throw new Error(`Rest tone did not play (${await tones()} tones, sound ${await heads('효과음')}): ${await evaluate(`document.querySelector(${JSON.stringify(page)})?.innerText`)}`, { cause: error })
+  })
   await wait(() => evaluate(`window.reviewSampleGlyph === 'M9 6v12m6-12v12'`), 'single tone shows stop glyph')
   await waitSample('효과음', false)
-  assert.ok(Math.abs(await evaluate('window.reviewToneGain[0]') - 0.065) < 0.001)
+  assert.ok(Math.abs(await evaluate('window.reviewToneGain[0]') - 0.14) < 0.001)
   const middleOff = await icon('중간 알림음')
   await press('중간 알림음')
   await click('20초 전')
@@ -177,13 +180,24 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   await clickPreview()
   await wait(() => evaluate('!document.querySelector("dialog[open]")'), 'dim preview closes')
   const trialTones = await tones()
-  await clickPreview()
-  await advance(2100)
-  await wait(async () => await tones() === trialTones + 3, 'full preview plays the three-beep middle alert at ten seconds')
-  await advance(5100)
-  await wait(async () => await tones() === trialTones + 4, 'full preview plays the countdown tone at five seconds')
-  await advance(5500)
-  await wait(() => evaluate('!document.querySelector("dialog[open]")'), 'dim preview ends automatically')
+  await evaluate('window.reviewLiveNow = Date.now; window.reviewPreviewNow = Date.now(); Date.now = () => window.reviewPreviewNow')
+  try {
+    const previewSecond = async (step, seconds) => {
+      await evaluate(`window.reviewPreviewNow += ${step * 1000}`)
+      await wait(() => evaluate(`document.querySelector('dialog[open] [data-rest-countdown] strong')?.textContent === '${seconds}초'`), `preview reaches ${seconds}s`)
+    }
+    await clickPreview()
+    await previewSecond(1, 11)
+    await previewSecond(1, 10)
+    await wait(async () => await tones() === trialTones + 3, 'full preview plays the three-beep middle alert at ten seconds')
+    await wait(() => evaluate('window.reviewLiveTones() === 0'), 'midpoint sample ends before the countdown')
+    await previewSecond(5, 5)
+    await wait(async () => await tones() === trialTones + 4, 'full preview plays the countdown tone at five seconds')
+    await evaluate('window.reviewPreviewNow += 5000')
+    await wait(() => evaluate('!document.querySelector("dialog[open]")'), 'dim preview ends automatically')
+  } finally {
+    await evaluate('Date.now = window.reviewLiveNow')
+  }
   assert.equal(await tones(), trialTones + 4)
   await left('시연 완료')
 
@@ -199,7 +213,7 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   await advance(2100)
   await wait(() => evaluate('!!document.querySelector("[data-workout-frame] [data-rest-countdown][data-warning]")'), 'workout countdown turns yellow')
   await wait(async () => await tones() === beforeWorkoutRest + 3, 'real rest plays its three-beep midpoint at 10 seconds')
-  assert.ok((await evaluate('window.reviewToneGain.slice(-3)')).every(gain => Math.abs(gain - 0.065) < 0.001))
+  assert.ok((await evaluate('window.reviewToneGain.slice(-3)')).every(gain => Math.abs(gain - 0.14) < 0.001))
   await wait(() => evaluate(`(() => {
     const frame=document.querySelector('[data-workout-frame]'), overlay=frame.querySelector('[data-rest-countdown]').parentElement, footer=frame.querySelector('footer');
     return !overlay.querySelector('button') && Math.abs(overlay.getBoundingClientRect().bottom-footer.getBoundingClientRect().top)<1
@@ -210,8 +224,11 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   await wait(() => evaluate('!document.querySelector("[data-workout-frame] [data-rest-countdown]")'), 'extension removes the dim layer')
   await advance(30000)
   await wait(() => evaluate('!!document.querySelector("[data-workout-frame] [data-rest-countdown]")'), 'dim reappears before natural end')
+  const beforeManualEnd = await tones()
   await click('휴식 종료')
   await wait(() => evaluate('!document.querySelector("[data-workout-frame] [data-rest-countdown]")'), 'manual end removes dim layer')
-  assert.equal(await tones(), beforeWorkoutRest + 3)
+  await advance(12000)
+  await evaluate('new Promise(resolve => setTimeout(resolve, 260))')
+  assert.equal(await tones(), beforeManualEnd, 'manual end does not trigger another rest tone')
   await send('Emulation.setEmulatedMedia', { features: [] })
 }

@@ -1,4 +1,4 @@
-// Component test only: no server data, API requests, auth or persistent storage.
+// Component test only: synthetic API data and a separate preview memo store.
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { RoutineForm } from '../../src/features/workout-online/RoutineForm.tsx'
@@ -9,6 +9,8 @@ import '../../src/App.css'
 import '../../src/features/workout-online/online.css'
 import { SearchExerciseDetails } from '../../src/components/SearchExerciseDetails.tsx'
 import { AppShell } from '../../src/app/AppShell.tsx'
+import { CombinationMemoProvider } from '../../src/features/workout-online/CombinationMemo.tsx'
+import { reviewCombinationMemos } from './review/workout-model.ts'
 const squatId = '40000000-1111-4222-8333-000000000002'
 const edited=structuredClone(routine)
 edited.weightPlacements[0]={...edited.weightPlacements[0],loadType:'PLATE',approvedWeightKg:'25'}
@@ -48,4 +50,4 @@ const api = new WorkoutApi({ async workoutRequest(userId, path, method, body) {
 } })
 const exercises = await api.catalog(scope.userId, new AbortController().signal)
 export const root=createRoot(document.getElementById('root'))
-root.render(<AppShell authenticated focused tab="routines" onNavigate={()=>{}}><SearchExerciseDetails api={api} userId={scope.userId}><RoutineForm routine={edited} recentApi={api} recentScope={scope} activities={activities} generation="0" exercises={exercises} busy={false} controller={{saveRoutine:async body=>{window.ui.saved.push(body);return true},invalidateScope:()=>{},removedRoutine:async()=>null}} onClose={()=>window.ui.closed++}/></SearchExerciseDetails></AppShell>)
+root.render(<AppShell authenticated focused tab="routines" onNavigate={()=>{}}><SearchExerciseDetails api={api} userId={scope.userId}><CombinationMemoProvider session={reviewCombinationMemos()} online={false}><RoutineForm routine={edited} recentApi={api} recentScope={scope} activities={activities} generation="0" exercises={exercises} busy={false} controller={{saveRoutine:async body=>{window.ui.saved.push(body);return true},invalidateScope:()=>{},removedRoutine:async()=>null}} onClose={()=>window.ui.closed++}/></CombinationMemoProvider></SearchExerciseDetails></AppShell>)

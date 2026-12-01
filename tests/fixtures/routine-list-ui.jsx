@@ -8,6 +8,8 @@ import { HomePanel } from '../../src/features/home/HomePanel.tsx'
 import { useTrainingSchedule } from '../../src/features/workout-online/useTrainingSchedule.ts'
 import { WorkoutApiError } from '../../src/features/workout-online/api.ts'
 import { AppShell } from '../../src/app/AppShell.tsx'
+import { CombinationMemoProvider } from '../../src/features/workout-online/CombinationMemo.tsx'
+import { reviewCombinationMemos } from './review/workout-model.ts'
 import { addDays, dateInZone, dayOfWeek } from '../../src/features/home/model.ts'
 
 const scope = { userId: routine.userId, dataGeneration: routine.dataGeneration }
@@ -51,20 +53,26 @@ const transport = { workoutRequest: async (owner, path, method, body) => {
   if (ui.holdRead && method === 'GET') { ui.holdRead = false; return new Promise(resolve => { ui.releaseRead = () => resolve({ status: 200, data: value }) }) }
   return { status: 200, data: value }
 } }
-const summaries = plans.map(({ id, name, version, tag, createdAt }) => ({ id, name, version, tag, createdAt }))
+const summaries = plans.map(({ id, name, version, tag, createdAt, weightPlacements, cardioPlacements }) => ({ id, name, version, tag, createdAt,
+  scheduleSummary: { weightExerciseCount: weightPlacements.length, cardioExerciseCount: cardioPlacements.length,
+    plannedWeightSets: String(weightPlacements.reduce((total, placement) => total + placement.setCount, 0)),
+    representativeExerciseNames: [...weightPlacements.map(placement => placement.exerciseName), ...cardioPlacements.map(placement => placement.plan.name)].slice(0, 2) },
+}))
 const api = { routine: async (_scope, id) => structuredClone(plans.find(p => p.id === id)), cardioActivities: async () => [], routines: async () => ({ ...scope, routines: summaries }), closed: async () => ({ ...scope, sessions: [], next: null }) }
 const statistics = { overview: async (_scope, period) => ({ plannedDays: Array.from({ length: 7 }, (_, i) => {
   const date = addDays(period.fromDate, i), assignment = calendar.assignments.find(a => a.dayOfWeek === dayOfWeek(date)), plan = plans.find(p => p.id === assignment?.routineId)
-  const result={ date, status: plan ? 'PLANNED' : 'REST', displayStatus: plan ? 'SCHEDULED' : 'REST', plan: plan ?? null, effectiveDay: '0', reviewStatus: null, selectedSessionId: null }
-  if (i === 0 && ui.homeReview) {
-    const displayStatus = { pending:'PENDING', completed:'FULL', partial:'PARTIAL', missed:'MISSED', rest:'REST' }[ui.homeReview]
-    return { ...result, displayStatus, status:ui.homeReview==='rest'?'REST':ui.homeReview==='pending'?'PENDING':'PLANNED',
-      plan:ui.homeReview==='rest'?null:result.plan,effectiveDay:ui.homeReview==='completed'?'1':ui.homeReview==='partial'?'0.5':'0',
-      reviewStatus:['completed','partial'].includes(ui.homeReview)?'PERFORMED':ui.homeReview==='missed'?'MISSED':null }
-  }
-  return result
+  const review = i === 0 ? ui.homeReview : null
+  const displayStatus = { pending: 'PENDING', completed: 'FULL', partial: 'PARTIAL', missed: 'MISSED', rest: 'REST' }[review]
+    ?? (plan ? 'SCHEDULED' : 'REST')
+  const performed = review === 'completed' || review === 'partial'
+  return { date, status: review === 'pending' ? 'PENDING' : displayStatus === 'REST' ? 'REST' : 'PLANNED',
+    scheduleVersion: calendar.version, plan: displayStatus === 'REST' ? null : plan ?? null,
+    reviewStatus: performed ? 'PERFORMED' : review === 'missed' ? 'MISSED' : null, reviewRevision: performed ? '1' : null,
+    achievement: { displayStatus, plannedExercises: null, completedExercises: null, selectedSessionId: null,
+      officialFraction: performed ? { numerator: '1', denominator: review === 'completed' ? '1' : '2' } : null } }
 }) }) }
 function ReviewWorkspace() {
+  const [memos] = useState(reviewCombinationMemos)
   const initial = { userId: scope.userId, scope, data: { ...bootstrap, manufacturers: [longManufacturer], scope, routines: summaries }, selected: null, active: null, detail: null, deviceId: null, attempt: null, status: 'ready', busy: false, localReady: true, copySaved: false, issue: null, notice: '' }
   const [state, setState] = useState(initial), [refresh, setRefresh] = useState(0), [tab, setTab] = useState('routines')
   const routes = useRoutineEditorRoutes(scope)
@@ -92,7 +100,7 @@ function ReviewWorkspace() {
   ui.hide = () => setVisible(false)
   ui.reveal = () => setVisible(true)
   return <AppShell authenticated tab={tab} focused={visible && tab === 'routines' && routes.focused} routineEditor={visible && tab === 'routines' && routes.focused} onNavigate={setTab}>
-    <div hidden={tab !== 'routines'}>{visible && <WorkspaceView state={state} controller={controller} api={api} activities={[treadmill]} training={training} enabled routes={routes}/>}</div>
+    <div hidden={tab !== 'routines'}>{visible && <CombinationMemoProvider session={memos} online={false}><WorkspaceView state={state} controller={controller} api={api} activities={[treadmill]} training={training} enabled routes={routes}/></CombinationMemoProvider>}</div>
     {tab === 'home' && <HomePanel scope={scope} routines={summaries} api={api} training={training} statistics={statistics} visit={refresh} refreshKey={String(refresh)} active={null} attempt={false} busy={false} localReady issue={null} onStart={async () => {}} onResume={() => {}} onRetry={() => {}} onNavigate={setTab} onOpen={() => {}} onInvalid={() => {}}/>}
   </AppShell>
 }

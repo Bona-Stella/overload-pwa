@@ -35,9 +35,9 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
   const recent = { ...historical, workoutDate: reviewToday,
     startedAt: reviewToday + 'T02:00:00Z', endedAt: reviewToday + 'T03:00:00Z', closedAt: reviewToday + 'T03:00:00Z' }
   const recordPage = (query: ClosedQuery, empty = false) => previewClosedPage(scope,
-    new URLSearchParams(Object.entries(query).map(([key, value]) => [key, String(value)])),
-    reviewToday, 'Asia/Seoul', empty ? [] : [recent], exercises)
-  const modes = { routines: 'normal', details: 'normal', schedule: initialSchedule, records: 'normal', growthSearch: 'normal', growthDetails: 'normal' } as Record<string, ReadExample>
+    new URLSearchParams(Object.entries(query).filter(([, value]) => value != null).map(([key, value]) => [key, String(value)])),
+    reviewToday, query.view === 'RECENT_7_DAYS' ? query.timeZone : 'Asia/Seoul', empty ? [] : [recent], exercises)
+  const modes = { routines: 'normal', details: 'normal', plan: 'normal', schedule: initialSchedule, records: 'normal', growthSearch: 'normal', growthDetails: 'normal' } as Record<string, ReadExample>
   const writes = { routines: 'normal', schedule: 'normal', rest: 'normal' } as Record<string, WriteExample>
   let nextRecordRefresh: RecordRefresh | null = null
   const read = <T,>(key: string, signal: AbortSignal | undefined, result: (mode: ReadExample) => T, keepFailure = false) => {
@@ -82,6 +82,11 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
         secondaryMuscles: muscles.filter(muscle => muscle.role === 'SECONDARY').map(({ id, groupCode, name }) => ({ id, groupCode, name })) }
     },
     routines: (_scope: unknown, signal: AbortSignal) => read('routines', signal, mode => ({ ...scope, routines: listed(mode) })),
+    weeklyMusclePlan: (_scope: unknown, presetId: string, signal: AbortSignal) => read('plan', signal, () => {
+      const preset = schedule.presets.find(value => value.id === presetId)!
+      return { ...scope, presetId, presetVersion: preset.version, scheduleVersion: schedule.version,
+        routineVersions: [], plannedSets: '0', plannedWorkoutDays: 0, ...emptyOverviewGroups().plannedGroups }
+    }),
     createRoutine: async (_scope: unknown, body: CreateRoutine) => update(body),
     updateRoutine: async (_scope: unknown, id: string, body: UpdateRoutine) => update(body, id),
     deleteRoutine: async (_scope: unknown, id: string) => {
@@ -153,7 +158,7 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
     effectiveWorkoutDays: null, unknownPlanDays: 0, unverifiableDays: 0, plannedDays: reviewHome({ ...sample, schedule, routines }).overview!.plannedDays, cardioByKind: [], plannedCardioMs: '0', ...emptyOverviewGroups(),
   }) })
   const placed = activeWeights(first)[0], lastApprovalAt = recent.endedAt!, leaf = { standardExerciseId: placed.standardExerciseId,
-    name: placed.exerciseName, lastPerformedAt: lastApprovalAt, lastApprovalAt }
+    name: placed.exerciseName, aliases: [], regionCode: 'CHEST' as const, hasMuscleInfo: true, lastPerformedAt: lastApprovalAt, lastApprovalAt }
   const placement = { routineId: first.id, placementId: placed.id, routineName: first.name, deleted: false, lastApprovalAt }
   const growthEnvelope = (period: GrowthPeriod, timeZone: string) => ({ ...scope, period, range: { fromDate: null, toDateExclusive: reviewToday, timeZone } })
   const growth = Object.assign(new GrowthApi(disconnected), {
