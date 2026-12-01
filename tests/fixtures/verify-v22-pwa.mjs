@@ -7,10 +7,12 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { launchV22Browser, waitFor } from './v22-browser.mjs'
 
-const run = process.argv[2], mode = process.argv[3] ?? 'sync', attempt = crypto.randomUUID()
+const [run, mode = 'sync', port = '3000'] = process.argv.slice(2)
+const attempt = crypto.randomUUID()
 assert(['sync', 'boundaries', 'finish'].includes(mode))
+assert(/^\d+$/.test(port) && Number(port) >= 1024 && Number(port) <= 65535)
 const captureEvidence = process.env.OVERLOAD_CAPTURE_V22_PWA === '1'
-const d = await launchV22Browser(run, '.', { workerDiagnostics: true, shortProfile: true, captureEvidence })
+const d = await launchV22Browser(run, '.', { frontendPort: Number(port), workerDiagnostics: true, shortProfile: true, captureEvidence })
 const { evidence: verified, proxy } = d
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const note = (name, evidence = {}) => { d.notes.push({ name, result: 'PASS', ...evidence }); console.log('PASS ' + name) }
@@ -74,34 +76,70 @@ async function start(routine) {
   await waitFor(async () => { const x = await saved(); return x.version === 3 && x.workouts.some(w => w.sessionId === server.id && w.schemaVersion === 2) && x.permit?.sessionId === server.id && x.fence?.allowed && x.permit.nonce === x.fence.nonce }, 'durable IDB3/schema2 offline permit')
   return server
 }
+async function enterNumber(label, value, scope = '[data-swipe-current]') {
+  await d.click(label, scope)
+  const picker = 'dialog[open]:not(:has(dialog[open]))'
+  await d.click('직접 입력', picker)
+  await d.input(picker + ' input', String(value))
+  await d.click('확인', picker)
+}
 async function setDraft(n, reps, extra) {
-  await d.input(`input[aria-label="${n}세트 이번 반복 횟수"]`, String(reps))
-  if (extra !== undefined) await d.input(`input[aria-label="${n}세트 추가 중량 kg"]`, extra)
+  if (extra !== undefined) {
+    await d.click('중량 변경', '[data-swipe-current]')
+    await enterNumber('변경 중량', extra, 'dialog[open]')
+    await d.click('확인', 'dialog[open]')
+    await waitFor(() => selector('dialog[open]').then(open => !open), 'working weight change saved')
+  }
+  await enterNumber(`${n}세트 이번 반복 횟수`, reps)
 }
 async function complete(n) {
   if (await textHas('휴식 종료')) await d.click('휴식 종료', '[data-workout-frame]')
-  await waitFor(() => d.evaluate(`(()=>{const b=document.querySelector(${JSON.stringify(`button[aria-label="${n}세트 완료"]`)});if(!b||b.disabled)return false;b.click();return true})()`), 'set completion')
+  await waitFor(() => d.evaluate(`(()=>{const b=document.querySelector(${JSON.stringify(`[data-swipe-current] button[aria-label="${n}세트 완료"]`)});if(!b||b.matches(':disabled')||!b.getClientRects().length)return false;b.click();return true})()`), 'set completion')
 }
 const reload = async () => { const before = await d.evaluate('performance.timeOrigin'); await d.send('Page.reload'); await waitFor(async () => { try { return (await d.evaluate('performance.timeOrigin')) !== before } catch { return false } }, 'new document') }
-async function coldResume(name) {
-  await waitFor(() => textHas('이 기기의 운동 이어가기'), 'offline consent')
-  assert.equal(await d.evaluate('navigator.onLine'), false); assert.equal(await textHas(name), false)
-  assert.equal(await textHas('로그인되었습니다.'), false); assert.equal(await selector('.statistics'), false)
-  await d.click('이 기기의 운동 이어가기'); await waitFor(() => selector('[data-workout-frame] input'), 'offline local editor')
+const offlineFrame = '[aria-label="오프라인 운동 이어가기"] [data-workout-frame]:not([hidden])'
+async function coldResume(server) {
+  assert.equal(await d.evaluate('navigator.onLine'), false)
+  await waitFor(() => selector(offlineFrame), 'offline workout reopened automatically')
+  const { workouts, permit, fence, version } = await saved()
+  assert.equal(version, 3)
+  assert.equal(permit.sessionId, server.id)
+  for (const key of ['userId', 'dataGeneration', 'editorDeviceId', 'writerEpoch']) {
+    assert.equal(permit[key], server[key], key)
+  }
+  assert.deepEqual(fence, { userId: permit.userId, dataGeneration: permit.dataGeneration, nonce: permit.nonce, allowed: true })
+  const local = workouts.find(w => w.sessionId === server.id && w.writerEpoch === server.writerEpoch)
+  assert.equal(local.schemaVersion, 2)
+  for (const key of ['userId', 'dataGeneration', 'editorDeviceId']) assert.equal(local[key], permit[key], key)
+  assert(await selector(offlineFrame + ' [aria-label=' + JSON.stringify(server.initialPlan.routineName) + ']'))
+  assert.equal(await textHas('로그인되었습니다.'), false)
+  assert.equal(await selector('.statistics, .workout-online'), false)
+  return local
 }
 async function online() {
   await d.setOffline(false)
   // The real online event may already have started reauthentication.
   await d.evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='로그인 상태 다시 확인'&&!b.disabled);b?.click()})()`)
 }
-const outage = label => waitFor(() => textHas('연결을 확인해 주세요'), label)
+const saveIssue = '[data-workout-frame]:not([hidden]) [data-workout-save-status]:is([data-workout-save-status="waiting"], [data-workout-save-status="failed"])'
+const outage = label => waitFor(() => selector('.auth-recovery, ' + saveIssue), label)
 async function retryWrite() {
-  if (await textHas('연결을 확인해 주세요')) await d.click('로그인 상태 다시 확인')
-  else await d.click('서버 저장 상태 다시 확인', '[data-workout-frame]')
+  if (await selector('.auth-recovery')) {
+    await d.click('로그인 상태 다시 확인', '.auth-recovery')
+  } else {
+    const dialog = 'dialog[open]'
+    if (!await selector(dialog)) {
+      const status = await d.evaluate(`document.querySelector(${JSON.stringify(saveIssue)})?.dataset.workoutSaveStatus`)
+      assert(['failed', 'waiting'].includes(status))
+      await d.click(`${status === 'failed' ? '저장 실패' : '전송 대기'} · 데이터 상태 확인`, '[data-workout-frame]:not([hidden])')
+    }
+    await d.click('저장 결과 확인', dialog)
+    if (await selector(dialog)) await d.click('닫기', dialog)
+  }
 }
 async function logout() {
   await d.click('설정', 'nav')
-  await d.click('로그아웃'); await d.click('로그아웃 확인'); await waitFor(() => selector('#auth-email'), 'logout UI')
+  await d.click('로그아웃'); await d.click('로그아웃', 'dialog[open]'); await waitFor(() => selector('#auth-email'), 'logout UI')
   assert.equal(await statsCount(), 0); assert.equal(await selector('[data-workout-frame], .workout-online'), false)
 }
 const docker = promisify(execFile)
@@ -127,15 +165,39 @@ async function shellProof() {
   note('Secure production SW active/controlling; Cache Storage exactly matches verified static asset hashes', { cacheEntries: cached.length, shell: expected.id, installabilityErrors: install.installabilityErrors.length })
 }
 
+async function recoverFinish(path, closing) {
+  const fixedHash = sha(closing.finish.requestJson)
+  await waitFor(() => textHas('운동 기록 요약'), 'workout summary after authenticated FINISHED detail')
+  const replay = await d.api('POST', path, JSON.parse(closing.finish.requestJson))
+  assert.equal(replay.status, 200)
+  assert.equal(replay.body.duplicate, true)
+  const recovered = await waitFor(() => proxy.records.find(row => row.path === path && row.ack?.duplicate && !row.failure), 'server duplicate FINISH ACK')
+  assert.equal(recovered.requestSha256, fixedHash)
+  assert.equal(recovered.ack.revision, closing.finish.request.localRevision)
+  await waitFor(async () => {
+    const local = await workout(closing.sessionId)
+    return !local || local.finish?.ack?.acceptedLocalRevision === recovered.ack.revision
+      && local.serverRevision === recovered.ack.revision && local.syncState === 'CLEAN'
+  }, 'local FINISH protection resolved after server confirmation')
+  return recovered
+}
+
 async function synchronization() {
-  const a = await login('a'), routine = await prepare('V22 offline A'), server = await start(routine), id = server.id
-  await shellProof(); await waitFor(() => selector('[data-workout-frame] input'), 'reloaded editor')
+  const a = await login('a')
+  await d.click('설정', 'nav')
+  await d.click('유산소 거리 자동 추정', 'main')
+  assert(await selector('[aria-label="유산소 거리 자동 추정"][aria-checked="true"]'))
+  await d.click('홈', 'nav')
+  const routine = await prepare('V22 offline A'), server = await start(routine), id = server.id
+  const repsButton = '[data-swipe-current] button[aria-label="1세트 이번 반복 횟수"]'
+  await shellProof(); await waitFor(() => selector(repsButton + ':enabled'), 'reloaded editor')
   const firstTab = await d.openSecondTab()
-  await waitFor(() => textHas('이 탭은 읽기 전용입니다'), 'same-profile second tab lock')
-  assert.equal(await d.evaluate('document.querySelector("[data-workout-frame] input[aria-label]").disabled'), true)
-  await d.closeTabAndSelect(firstTab); assert.equal(await d.evaluate('document.querySelector("[data-workout-frame] input[aria-label]").disabled'), false)
+  await d.click('운동 이어가기', '[aria-label="홈"]')
+  await waitFor(() => selector(repsButton + ':disabled'), 'same-profile second tab editor is disabled')
+  await d.closeTabAndSelect(firstTab); assert.equal(await selector(repsButton + ':enabled'), true)
   note('Second Chrome tab is read-only while first owns the editor lock')
   const baseline = await commitProof(id)
+  const firstAttempt = proxy.records.length
   proxy.fault.beforeSnapshot = true
   await setDraft(1, 2, '5.123456'); await complete(1)
   const fixed = await waitFor(async () => (await workout(id))?.pendingSnapshot, 'frozen snapshot')
@@ -155,7 +217,7 @@ async function synchronization() {
   await waitFor(() => proxy.records.slice(retryMark).some(r => r.path === snapPath && r.ack?.duplicate && r.failure === 'AFTER_BACKEND_200'), 'real duplicate ACK also discarded')
   await outage('uncertain request preserved')
   assert.deepEqual(await commitProof(id), accepted)
-  assert(proxy.records.filter(r => r.path === snapPath).every(r => r.requestSha256 === sha(fixed.requestJson)))
+  assert(proxy.records.slice(firstAttempt).filter(r => r.path === snapPath).every(r => r.requestSha256 === sha(fixed.requestJson)))
   note('Snapshot ACK lost after actual commit; same wire bytes and canonical DB hash, revision, version, and rows across retries', { committed: accepted, requestSha256: sha(fixed.requestJson) })
   await d.setOffline(true); assert.equal(await d.evaluate('navigator.onLine'), false)
   assert.equal(await d.evaluate('fetch("/api/v1/auth/session",{cache:"no-store"}).then(()=>false,()=>true)'), true)
@@ -165,27 +227,45 @@ async function synchronization() {
   await waitFor(async () => Object.values((await workout(id)).drafts).some(v => v.reps === '4'), 'offline draft committed')
   const beforeRestart = await workout(id), beforeWrites = proxy.records.length
   assert.equal(beforeRestart.pendingSnapshot.requestJson, fixed.requestJson); assert.deepEqual(await commitProof(id), accepted)
-  await reload(); await coldResume(routine.name)
-  assert.equal(await d.evaluate('document.querySelector(\'input[aria-label="3세트 이번 반복 횟수"]\').value'), '4')
-  await d.restartBrowser(); await coldResume(routine.name)
+  await reload(); await coldResume(server)
+  assert.equal((await d.text('[data-swipe-current] button[aria-label="3세트 이번 반복 횟수"]')).replace(/\s+/g, ''), '4회')
+  await d.restartBrowser(); await coldResume(server)
   assert.equal(new Set(d.browserPids).size, 2)
-  assert.equal(JSON.stringify(await workout(id)), JSON.stringify(beforeRestart))
+  const reopened = await workout(id)
+  // Foreground checkpoints may advance on reopen. The requests and exercise facts are immutable.
+  const withoutCheckpoints = value => ({
+    ...value, clock: undefined, editVersion: undefined,
+    snapshot: { ...value.snapshot, timeline: undefined, weightTiming: undefined },
+  })
+  assert.deepEqual(withoutCheckpoints(reopened), withoutCheckpoints(beforeRestart))
+  assert(BigInt(reopened.editVersion) >= BigInt(beforeRestart.editVersion))
   assert.equal(proxy.records.length, beforeWrites)
-  note('Offline cached shell, explicit consent, reload and full Chrome restart restore exact DB3/schema2 document', { revision: beforeRestart.localRevision, frozenSha256: sha(fixed.requestJson) })
+  note('Offline cached shell, reload and full Chrome restart automatically restore the DB3/schema2 workout', { revision: beforeRestart.localRevision, frozenSha256: sha(fixed.requestJson) })
   await complete(3); await waitFor(async () => (await workout(id)).snapshot.performedSets.length === 3, 'third set committed offline')
-  await d.click('종목 목록', '[data-workout-frame]'); await d.click('V22 PWA cardio · 유산소'); await d.click('유산소 시작', '[data-workout-frame]')
-  await d.labelInput('실제 속도 km/h', '7.2', '[data-workout-frame]')
-  const timer = await waitFor(async () => Object.values((await workout(id)).timers).find(t => t.runningSince && t.speed === '7.2'), 'durable offline timer')
-  await d.restartBrowser(); await coldResume(routine.name)
+  await d.click('다음 종목으로', '[data-workout-frame]')
+  await d.click('운동 시작하기', '[data-workout-frame]')
+  const timer = await waitFor(async () => Object.values((await workout(id)).timers).find(t => t.runningSince), 'durable offline timer')
+  await d.restartBrowser(); await coldResume(server)
   assert.deepEqual(Object.values((await workout(id)).timers).find(t => t.runningSince), timer)
-  await d.evaluate('document.querySelector("[data-workout-frame] input[type=checkbox]").click()')
-  await d.labelInput('정정 활동 시간 초', '60', '[data-workout-frame]'); await d.click('유산소 완료 기록 확인', '[data-workout-frame]'); await d.click('유산소 기록 완료', '[data-workout-frame]')
-  const local = await waitFor(async () => { const w = await workout(id); return w.snapshot.cardioResults.length === 1 && w })
+  await d.click('유산소 완료', '[data-workout-frame]')
+  await d.click('실제 활동 시간 수정', '[data-swipe-current]')
+  await enterNumber('실제 활동 분', '1')
+  await enterNumber('실제 활동 초', '0')
+  await d.click('시간 적용', '[data-swipe-current]')
+  await enterNumber('실제 평균 속도 (km/h)', '7.2')
+  await d.click('유산소 기록 확정', '[data-workout-frame]')
+  const local = await waitFor(async () => { const w = await workout(id); return w?.snapshot.cardioResults.length === 1 && w }, 'offline cardio result committed locally')
   const byOrdinal = local.snapshot.performedSets.slice().sort((x, y) => x.ordinal - y.ordinal)
-  assert.equal(byOrdinal[0].bodyweightLoad.additionalWeightKg, '5.123456'); assert.equal(byOrdinal[1].bodyweightLoad.additionalWeightKg, '0'); assert(!('bodyweightLoad' in byOrdinal[2]))
-  assert.equal(local.snapshot.cardioResults[0].result.distanceKm, '0.12'); assert.equal(local.snapshot.cardioResults[0].result.measurement.distanceSource, 'CALCULATED')
+  assert.equal(byOrdinal[0].bodyweightLoad.additionalWeightKg, '5.123456')
+  assert.equal(byOrdinal[1].bodyweightLoad.additionalWeightKg, '0')
+  assert.equal(byOrdinal[2].bodyweightLoad.additionalWeightKg, '0')
+  const localCardio = local.snapshot.cardioResults[0].result
+  assert.equal(localCardio.activeMs, 60000)
+  assert.equal(localCardio.distanceKm, null)
+  assert.equal(localCardio.measurement.actualSpeedKmh, '7.2')
+  assert.equal(localCardio.measurement.distanceSource, 'CALCULATED')
   assert.equal(local.pendingSnapshot.requestJson, fixed.requestJson); assert.equal(proxy.records.length, beforeWrites)
-  note('Offline set zero/omission/precision and cardio timer restart preserve original IDs and measurement')
+  note('Offline set zero and precision, cardio timer restart and calculated distance preserve the confirmed facts')
   proxy.fault.dropSnapshot = false; await online()
   await waitFor(async () => { const w = await workout(id); return w?.syncState === 'CLEAN' && !w.pendingSnapshot && w.serverRevision === local.localRevision }, 'all snapshot ACKs committed locally')
   const synced = await workout(id), stored = await detail(id)
@@ -193,55 +273,34 @@ async function synchronization() {
   assert(Object.values(synced.presence).every(p => p === 'SERVER_CONFIRMED'))
   assert.deepEqual(stored.initialPlan, server.initialPlan); assert.equal(stored.snapshot.state.performedSets.length, 3); assert.equal(stored.snapshot.state.cardioResults.length, 1)
   assert.deepEqual(stored.snapshot.state.performedSets.map(s => s.id).sort(), byOrdinal.map(s => s.id).sort())
+  assert.equal(stored.snapshot.state.cardioResults[0].id, local.snapshot.cardioResults[0].id)
+  assert.deepEqual(stored.snapshot.state.cardioResults[0].result, { ...localCardio, distanceKm: '0.12' })
   assert(proxy.records.some(r => r.path === snapPath && r.requestSha256 === sha(fixed.requestJson) && r.ack?.duplicate === true && !r.failure))
-  const snapshotCount = proxy.records.length; await d.click('서버 저장 상태 다시 확인', '[data-workout-frame]'); await waitFor(() => textHas('서버에 저장됨'), 'clean UI')
+  const snapshotCount = proxy.records.length
+  await waitFor(() => selector('[data-workout-save-status="saved"]'), 'clean UI')
   assert.equal(proxy.records.length, snapshotCount)
   note('Reconnect replays exact frozen snapshot, saves new revision once, clears pending state and stops writes', { committed: await commitProof(id) })
   const invalidCsrf = await d.api('PUT', snapPath, fixed.request, false); assert.equal(invalidCsrf.status, 403)
   const wrongGeneration = await d.api('PUT', snapPath, { ...fixed.request, dataGeneration: String(BigInt(server.dataGeneration) + 1n) }); assert.equal(wrongGeneration.status, 409); assert.equal(wrongGeneration.body.code, 'DATA_GENERATION_MISMATCH')
   note('Real authenticated API rejects missing CSRF and wrong generation')
-  await d.setOffline(true); await d.click('운동 종료', '[data-workout-frame]'); await d.click('이 시각으로 운동 종료 확인')
+  await d.setOffline(true); await d.click('운동 종료 및 요약', '[data-workout-frame]')
   const intent = await waitFor(async () => (await workout(id)).finish, 'offline FINISH intent'); assert.equal(intent.requestJson, undefined)
-  await d.restartBrowser(); await waitFor(() => textHas('이 기기의 운동 이어가기'), 'offline FINISH cold consent'); await d.click('이 기기의 운동 이어가기')
-  assert.equal((await workout(id)).finish.endedAt, intent.endedAt)
+  await d.restartBrowser()
+  assert.deepEqual((await coldResume(server)).finish, intent)
   proxy.fault.dropFinish = true; await online()
   const finishPath = '/api/v1/workout-sessions/' + id + '/finish'
   await waitFor(() => proxy.records.some(r => r.path === finishPath && r.ack?.duplicate === false && r.failure === 'AFTER_BACKEND_200'), 'actual FINISH committed without browser ACK')
-  await outage('FINISH ACK uncertainty')
   const closing = (await workout(id)).finish, closedProof = await commitProof(id)
   assert.equal(closedProof.status, 'FINISHED'); assert.equal(closedProof.sets, 3); assert.equal(closedProof.cardio, 1); assert(!closing.ack); assert.equal(closing.endedAt, intent.endedAt)
   const fixedFinish = sha(closing.requestJson); proxy.fault.dropFinish = false
-  await retryWrite()
-  await waitFor(() => selector('.workout-online'), 'authenticated after FINISH ACK loss')
-  let historyOpened = false
-  await waitFor(async () => {
-    if ((await workout(id)).finish?.ack) return true
-    const action = await d.evaluate(`(() => {
-      const visible = button => !button.disabled && button.getClientRects().length > 0
-      const confirm = [...document.querySelectorAll('.closed-workout button')].find(
-        button => visible(button) && button.textContent.trim() === '미확인 종료 요청 결과 확인')
-      if (confirm) { confirm.click(); return 'confirm' }
-      const historyTab = [...document.querySelectorAll('nav button')].find(
-        button => visible(button) && button.ariaLabel === '기록' && button.getAttribute('aria-current') !== 'page')
-      if (historyTab) { historyTab.click(); return 'navigate' }
-      if (!${historyOpened} && !document.querySelector('.closed-workout')) {
-        const record = [...document.querySelectorAll('section[aria-label="종료 운동 이력"] button')].find(
-          button => visible(button) && button.textContent.includes('V22 offline A'))
-        if (record) { record.click(); return 'history' }
-      }
-    })()`)
-    if (action === 'history') historyOpened = true
-    return action === 'confirm'
-  }, 'wait for automatic ACK or explicit closed-record recovery')
-  await waitFor(async () => (await workout(id)).finish?.ack?.duplicate === true, 'duplicate FINISH ACK durably accepted')
+  await recoverFinish(finishPath, { sessionId: id, finish: closing })
   assert.deepEqual(await commitProof(id), closedProof)
-  const final = await workout(id); assert.equal(final.syncState, 'CLEAN'); assert.equal(final.serverRevision, final.finish.ack.acceptedLocalRevision)
   assert(proxy.records.filter(r => r.path === finishPath).every(r => r.requestSha256 === fixedFinish))
-  await waitFor(() => selector('.closed-workout'), 'closed UI after confirmed FINISH'); assert.equal(await statsCount(), 1)
   const finalWrites = proxy.records.length
   await reload()
+  await d.click('홈으로', 'main')
   await d.click('기록', 'nav')
-  await waitFor(() => textHas('통계·추적'), 'visible statistics after FINISH reload')
+  await waitFor(() => textHas('이번 주 요약'), 'visible statistics after FINISH reload')
   assert.equal(proxy.records.length, finalWrites)
   note('Offline FINISH intent survives restart; real commit then lost ACK, exact duplicate replay, immutable DB and final local ACK', { committed: closedProof, requestSha256: fixedFinish })
   const fromDate = server.workoutDate
@@ -250,30 +309,44 @@ async function synchronization() {
   assert.equal(overview.status, 200)
   const stats = overview.body.statistics
   assert.equal(stats.summary.completedSets, '3')
-  assert.deepEqual(stats.groupActuals, [{ groupCode: 'ARMS', completedSets: '3' }, { groupCode: 'CHEST', completedSets: '3' }])
-  assert.equal(stats.muscles.find(muscle => muscle.role === 'SECONDARY').contributionSets, '1.5')
-  await d.click('근육별 통계', '.statistics')
-  await waitFor(() => textHas('부위별 실제 완료 세트'), 'muscle statistics')
-  await d.evaluate(`[...document.querySelectorAll('.statistics summary')].find(item => item.textContent.startsWith('보조근 참여')).click()`)
-  await waitFor(() => textHas('기여 1.5세트 · 실제 참여 3세트'), 'separate exact contribution and actual count')
+  const muscles = overview.body.actualGroups.byDimension.muscles.filter(muscle => muscle.participatingSets !== '0')
+  assert.deepEqual(muscles.map(muscle => [muscle.groupCode, muscle.participatingSets]).sort(), [['ARMS', '3'], ['CHEST', '3']])
+  assert.equal(muscles.find(muscle => muscle.groupCode === 'ARMS').contributionSets, '1.5')
+  await d.click('주간 근육 통계', '.statistics')
+  await d.click('근육별', '[aria-label="분석 기준"]')
+  await waitFor(() => d.evaluate(`[...document.querySelectorAll('.analysis-row')].some(row =>
+    row.querySelector('strong')?.textContent === 'V22 synthetic secondary' &&
+    row.querySelector('[title="참여 3세트"]')?.textContent.startsWith('1.5 /'))`), 'separate exact contribution and actual count')
   note('Real Backend and PWA show secondary 1.5 contribution and three actual completed sets separately')
-  assert.equal(a.userId, final.userId)
+  assert.equal(a.userId, stored.userId)
   // Explicit clearing is an online closed-record operation, never an offline edit.
   const sealed = await detail(id), cardio = sealed.snapshot.state.cardioResults[0], weight = sealed.snapshot.state.performedSets.find(s => s.ordinal === 1)
   const base = { dataGeneration: sealed.dataGeneration, expectedVersion: sealed.version, setCorrections: [], cardioCorrections: [], deletedPerformedSetIds: [], deletedCardioResultIds: [] }
-  const correction = { id: cardio.id, activeMs: cardio.result.activeMs, corrected: cardio.result.corrected, distanceKm: cardio.result.distanceKm, averageBpm: 120 }
-  const legacy = await d.api('PATCH', '/api/v1/workout-sessions/' + id + '/records', { ...base, cardioCorrections: [correction] })
-  assert.equal(legacy.status, 200)
-  const unchangedMeasurement = (await detail(id)).snapshot.state.cardioResults[0].result.measurement
-  assert.deepEqual(unchangedMeasurement, cardio.result.measurement)
-  const removed = await d.api('PATCH', '/api/v1/workout-sessions/' + id + '/records', { ...base, expectedVersion: legacy.body.version,
-    setCorrections: [{ id: weight.id, weightKg: weight.weightKg, reps: weight.reps, bodyweightLoad: { additionalWeightKg: null } }],
-    cardioCorrections: [{ ...correction, distanceKm: null, measurement: { actualSpeedKmh: null, distanceSource: null } }],
+  const correction = { id: cardio.id, averageBpm: 120 }
+  const partial = await d.api('PATCH', '/api/v1/workout-sessions/' + id + '/records', {
+    ...base, cardioCorrections: [correction], setCorrections: [{ id: weight.id, weightKg: weight.weightKg, reps: weight.reps + 1 }],
+  })
+  assert.equal(partial.status, 200)
+  const partiallyEdited = (await detail(id)).snapshot.state
+  assert.deepEqual(partiallyEdited.cardioResults[0].result.measurement, cardio.result.measurement)
+  assert.equal(partiallyEdited.cardioResults[0].result.distanceKm, cardio.result.distanceKm)
+  assert.equal(partiallyEdited.cardioResults[0].result.averageBpm, 120)
+  const partiallyEditedSet = partiallyEdited.performedSets.find(s => s.id === weight.id)
+  assert.equal(partiallyEditedSet.reps, weight.reps + 1)
+  assert.deepEqual(partiallyEditedSet.bodyweightLoad, weight.bodyweightLoad)
+  const removed = await d.api('PATCH', '/api/v1/workout-sessions/' + id + '/records', { ...base, expectedVersion: partial.body.version,
+    cardioCorrections: [{ id: cardio.id, distanceKm: null, measurement: { actualSpeedKmh: null, distanceSource: null } }],
   })
   assert.equal(removed.status, 200)
+  // Current BODYWEIGHT corrections require a numeric additional weight, including zero.
+  const invalidClear = await d.api('PATCH', '/api/v1/workout-sessions/' + id + '/records', { ...base, expectedVersion: removed.body.version,
+    setCorrections: [{ id: weight.id, weightKg: weight.weightKg, reps: weight.reps, bodyweightLoad: { additionalWeightKg: null } }],
+  })
+  assert.equal(invalidClear.status, 400)
   const edited = await detail(id)
-  assert.equal(edited.snapshot.state.performedSets.find(s => s.id === weight.id).bodyweightLoad.additionalWeightKg, null)
-  assert.deepEqual(edited.snapshot.state.cardioResults[0].result.measurement, { actualSpeedKmh: null, distanceSource: null })
+  assert.equal(edited.version, removed.body.version)
+  assert.deepEqual(edited.snapshot.state.performedSets.find(s => s.id === weight.id), partiallyEditedSet)
+  assert.deepEqual(edited.snapshot.state.cardioResults[0].result.measurement, { actualSpeedKmh: null, distanceSource: null, actualInclinePercent: null })
   assert.equal(edited.snapshot.state.cardioResults[0].result.distanceKm, null)
   assert.deepEqual(edited.initialPlan, sealed.initialPlan); assert.deepEqual(edited.completionAssessment, sealed.completionAssessment)
   assert.equal((await commitProof(id)).hash, closedProof.hash)
@@ -282,7 +355,8 @@ async function synchronization() {
 
 async function boundaries() {
   const a = await login('a'), routine = await prepare('V22 private offline A'), server = await start(routine), id = server.id
-  await shellProof(); await waitFor(() => selector('[data-workout-frame] input'), 'A editor')
+  await shellProof()
+  await waitFor(() => selector('[data-swipe-current] button[aria-label="1세트 이번 반복 횟수"]:enabled'), 'A editor')
   proxy.fault.beforeSnapshot = true
   await setDraft(1, 2, '0'); await complete(1)
   const frozen = await waitFor(async () => (await workout(id)).pendingSnapshot, 'A fixed request before send')
@@ -292,18 +366,21 @@ async function boundaries() {
   const original = await waitFor(async () => { const w = await workout(id); return w.snapshot.performedSets.length === 2 && w }, 'offline A record')
   assert.equal(original.syncState, 'UNKNOWN'); assert.equal(original.pendingSnapshot.requestJson, frozen.requestJson); assert.equal((await commitProof(id)).sets, 0)
   assert((await d.control('expire-session', { userId: a.userId })).expired > 0)
-  const boundaryMark = proxy.records.length; await online()
-  await waitFor(async () => !(await saved()).permit && await textHas('로그인'), 'revoked offline permit on real 401')
+  const boundaryMark = proxy.records.length; await online(); await reload()
+  await waitFor(async () => await selector('#auth-email') && !(await saved()).permit, 'revoked offline permit on real 401')
   assert.equal((await d.api('GET', '/api/v1/auth/session')).status, 401)
   assert.equal(proxy.records.length, boundaryMark); assert.equal((await commitProof(id)).sets, 0)
   await d.setOffline(true); await d.restartBrowser(); await waitFor(() => textHas('연결을 확인해 주세요'), 'expired offline cold start')
-  assert.equal(await textHas('이 기기의 운동 이어가기'), false); assert.equal(await textHas(routine.name), false); assert.equal(await statsCount(), 0)
+  assert.equal(await selector('[data-workout-frame], .workout-online'), false)
+  assert.equal(await textHas(routine.name), false); assert.equal(await statsCount(), 0)
+  assert.equal(proxy.records.length, boundaryMark)
   assert.equal(JSON.stringify(await workout(id)), JSON.stringify(original))
   assert.equal((await saved()).fence.allowed, false)
   note('Offline expiry then real 401 revokes cold access without sending or erasing A fixed request or newer offline facts')
   await online(); await waitFor(() => selector('#auth-email'), 'anonymous after reconnect')
   const b = await login('b'); assert.notEqual(b.userId, a.userId)
-  await waitFor(() => selector('#statistics-title'), 'B statistics'); assert.equal(await statsCount(), 1); assert.equal(await textHas(routine.name), false)
+  await d.click('기록', 'nav')
+  await waitFor(() => textHas('이번 주 요약'), 'B statistics'); assert.equal(await statsCount(), 1); assert.equal(await textHas(routine.name), false)
   assert.equal(await selector('[data-workout-frame]'), false); assert.equal((await d.api('GET', '/api/v1/workout-sessions/' + id)).status, 404)
   assert.equal(proxy.records.length, boundaryMark); assert.equal(JSON.stringify(await workout(id)), JSON.stringify(original))
   await logout(); assert.equal(await statsCount(), 0); assert(!(await saved()).permit)
@@ -312,13 +389,36 @@ async function boundaries() {
   assert.deepEqual((await detail(id)).snapshot.state.performedSets.map(s => s.id).sort(), original.snapshot.performedSets.map(s => s.id).sort())
   assert(proxy.records.slice(boundaryMark).some(r => r.status === 200 && r.requestSha256 === sha(frozen.requestJson)))
   note('Same-account reauthentication verifies namespace before replaying exact fixed A bytes and original UUIDs', { requestSha256: sha(frozen.requestJson) })
-  const takeover = await d.api('POST', '/api/v1/workout-sessions/' + id + '/takeover', { dataGeneration: server.dataGeneration, editorDeviceId: crypto.randomUUID(), expectedWriterEpoch: server.writerEpoch })
+  await d.click('운동 이어가기', '[aria-label="홈"]')
+  proxy.fault.beforeSnapshot = true
+  await setDraft(3, 4)
+  await complete(3)
+  const stale = await waitFor(async () => {
+    const local = await workout(id)
+    return local?.snapshot.performedSets.length === 3 && local.pendingSnapshot
+  }, 'third set and frozen request while A is still the editor')
+  await outage('third set preserved after blocked send')
+  assert.equal(stale.request.writerEpoch, server.writerEpoch)
+  assert.equal((await commitProof(id)).sets, 2)
+  const editorDeviceId = crypto.randomUUID()
+  const takeover = await d.api('POST', '/api/v1/workout-sessions/' + id + '/takeover', { dataGeneration: server.dataGeneration, editorDeviceId, expectedWriterEpoch: server.writerEpoch })
   assert.equal(takeover.status, 200)
-  await setDraft(3, 4); await complete(3)
-  await waitFor(() => proxy.records.some(r => r.path.endsWith('/snapshot') && r.status === 409), 'real old-epoch 409')
-  const blocked = await workout(id); assert.equal(blocked.snapshot.performedSets.length, 3); assert(blocked.pendingSnapshot?.requestJson)
+  const takeoverMark = proxy.records.length
+  const path = '/api/v1/workout-sessions/' + id + '/snapshot'
+  proxy.fault.beforeSnapshot = false
+  const rejected = await d.api('PUT', path, JSON.parse(stale.requestJson))
+  assert.equal(rejected.status, 409)
+  assert(proxy.records.slice(takeoverMark).some(r => r.path === path && r.status === 409 && r.requestSha256 === sha(stale.requestJson)))
+  await reload()
+  await waitFor(async () => !(await workout(id)), 'discard invalid local source after confirmed ownership loss')
+  assert.equal(await selector('[data-workout-frame]:not([hidden]) [data-swipe-current] button[aria-label="3세트 완료"]:enabled'), false)
+  assert(!proxy.records.slice(takeoverMark).some(r => r.path === path && r.ack))
+  const current = await detail(id)
+  assert.equal(current.editorDeviceId, editorDeviceId)
+  assert.equal(current.writerEpoch, String(BigInt(server.writerEpoch) + 1n))
+  assert.deepEqual(current.snapshot.state.performedSets.map(s => s.id).sort(), original.snapshot.performedSets.map(s => s.id).sort())
   const proof = await commitProof(id); assert.equal(proof.sets, 2); assert.equal(proof.revision, '0')
-  note('Actual server takeover rejects old writer 409 and retains unsent local source without merge', { committed: proof })
+  note('Actual server takeover rejects old writer 409 and discards invalid local authority without merging facts', { committed: proof })
 }
 
 async function finishRecovery() {
@@ -358,8 +458,7 @@ async function finishRecovery() {
   assert.equal(intention.ack, undefined)
   assert.equal((await commitProof(id)).status, 'ACTIVE')
   await reload()
-  await waitFor(() => selector('[aria-label="오프라인 운동 이어가기"] [data-workout-frame]:not([hidden])'), 'offline source reopened automatically after restart')
-  assert.equal((await workout(id)).finish.endedAt, intention.endedAt)
+  assert.deepEqual((await coldResume(server)).finish, intention)
   note('Offline set and FINISH intent survived a reload of the installed shell without a server completion')
 
   const path = '/api/v1/workout-sessions/' + id + '/finish'
@@ -376,21 +475,13 @@ async function finishRecovery() {
   assert.equal(awaiting.finish.request.writerEpoch, server.writerEpoch)
   assert.equal(awaiting.finish.endedAt, intention.endedAt)
   proxy.fault.dropFinish = false
-  await waitFor(() => textHas('운동 기록 요약'), 'workout summary after authenticated FINISHED detail')
-  const replay = await d.api('POST', path, JSON.parse(awaiting.finish.requestJson))
-  assert.equal(replay.status, 200)
-  assert.equal(replay.body.duplicate, true)
-  const recovered = await waitFor(() => proxy.records.find(row => row.path === path && row.ack?.duplicate && !row.failure), 'server duplicate FINISH ACK')
+  const recovered = await recoverFinish(path, awaiting)
   assert.equal(recovered.requestSha256, lost.requestSha256)
   assert.equal(recovered.ack.revision, lost.ack.revision)
-  assert.equal(recovered.ack.revision, awaiting.finish.request.localRevision)
-  await waitFor(async () => {
-    const local = await workout(id)
-    return !local || local.finish?.ack?.acceptedLocalRevision === recovered.ack.revision && local.syncState === 'CLEAN'
-  }, 'local FINISH protection resolved after ACK')
   assert.deepEqual(await commitProof(id), committed)
   const setFacts = sets => sets.map(({ id, ordinal, reps, weightKg }) => [id, ordinal, reps, weightKg]).sort()
   assert.deepEqual(setFacts((await detail(id)).snapshot.state.performedSets), setFacts(localSets))
+  assert(localSets.every(set => !('bodyweightLoad' in set)))
   note('Server FINISHED detail resolved local protection, and replay of the exact bytes received the same revision without another write')
   await reload()
   await d.click('홈으로', 'main')
@@ -414,6 +505,7 @@ try {
   await ({ sync: synchronization, boundaries, finish: finishRecovery }[mode])()
   console.log('V22_PWA_' + mode.toUpperCase() + '_PASS')
 } catch (error) {
+  console.error(mode + ' failed:', error.message)
   d.notes.push({ name: mode, result: 'FAIL', error: error.message }); throw error
 } finally {
   if (captureEvidence) await writeFile(resolve(d.directory, `pwa-${mode}-${attempt}.json`), JSON.stringify({ run, mode, browserPids: d.browserPids, notes: d.notes, writes: proxy.records }, null, 2))
