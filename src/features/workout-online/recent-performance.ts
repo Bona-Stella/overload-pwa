@@ -13,7 +13,7 @@ export type RecentPerformance = {
 }
 export type CardioSuggestion = { distanceKm: string | null; averageBpm: number | null; actualSpeedKmh: string | null }
 export type RecentCardio = { key: string; previous: CardioSuggestion | null }
-export type Suggestion<T> = { status: 'ready'; value: T } | { status: 'pending' | 'failed' }
+export type Suggestion<T> = { status: 'ready'; value: T } | { status: 'pending' | 'failed'; value?: T }
 export type Suggestions<T> = ReadonlyMap<string, Suggestion<T>>
 
 const ended = (value: Record<string, unknown>) => v.uuid(value.sessionId) && v.instant(value.endedAt)
@@ -42,5 +42,5 @@ export const recentCardioResponse = (value: unknown, requested: CardioLookup[]) 
     v.nullable(value.averageBpm, v.count) && v.nullable(value.actualSpeedKmh, v.decimal)))
 
 export function suggestedWeight(suggestion?: Suggestion<RecentPerformance>) {
-  return suggestion?.status === 'ready' ? suggestion.value.latestWeight?.weightKg ?? '0' : ''
+  return suggestion?.value ? suggestion.value.latestWeight?.weightKg ?? '0' : ''
 }

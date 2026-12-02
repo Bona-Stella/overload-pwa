@@ -9,6 +9,7 @@ import type { CardioActivity, Manufacturer, StandardExercise, Session, WorkoutSe
 import type { EditorState } from './controller.ts'
 import { LocalWorkoutController } from './controller.ts'
 import type { ExitGuardRegistration, LocalWorkout } from './types.ts'
+import { localKey } from './types.ts'
 import type { SyncOptions } from './sync.ts'
 import { LocalWorkoutView } from './LocalWorkoutFlow.tsx'
 import { ApprovalControls } from './ApprovalControls.tsx'
@@ -49,7 +50,8 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   const progress = useProgressAssessment(state.workout, authenticated ? assessmentApi : undefined)
   const benchmarks = useWorkoutBenchmarks(state.workout, authenticated ? assessmentApi : undefined, recordsRevision)
   const workout = state.workout
-  const lookupApi = authenticated && !preparingSummary ? recentApi : undefined
+  const lookupApi = authenticated && state.writable && authorized() && !preparingSummary ? recentApi : undefined
+  const editorKey = workout ? JSON.stringify(localKey(workout)) : undefined
   const weightItems = workout?.snapshot.appliedPlan.weightExercises.flatMap(plan => {
     const lookup = weightLookup(workout, plan.sessionExerciseId)
     return lookup ? [lookup] : []
@@ -58,8 +60,8 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     const { standardExerciseId, activityId, kind } = plan
     return standardExerciseId && activityId ? [{ key, standardExerciseId, activityId, kind }] : []
   }) ?? []
-  const suggestions = useRecentPerformance(lookupApi, workout, weightItems, recordsRevision, sync?.onInvalid)
-  const cardioSuggestions = useRecentCardio(lookupApi, workout, cardioItems, recordsRevision, sync?.onInvalid)
+  const suggestions = useRecentPerformance(lookupApi, workout, weightItems, recordsRevision, sync?.onInvalid, editorKey)
+  const cardioSuggestions = useRecentCardio(lookupApi, workout, cardioItems, recordsRevision, sync?.onInvalid, editorKey)
   const opening = state.loading || checking
   const openFailure = checking ? retryFailure ?? state.openFailure : state.openFailure
   const showOpening = visible && !openFailure && !preparingSummary

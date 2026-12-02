@@ -597,6 +597,15 @@ iPhone의 화면 구조를 고려합니다.
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
 
+**A-01 / F-16 진행 운동의 이전 수행 재조회 · 2026-12-02**
+
+FRONT `ba6f56a`의 작업 트리에서 진행 화면의 참고값과 세트 완료를 수정했다. BACKEND 기준은 `0b36f5c`다. [숫자 입력 동작](../product/ui-ux.md#312-공통-숫자-입력) · [조합별 최근 수행 조회 계약](../../../overload-server/docs/api/workout-sessions.md#조합별-최근-수행-조회)
+
+- 같은 계정·데이터 세대·세션·편집 기기·writerEpoch 안에서 각 항목의 조회 조건이 일치할 때만 마지막 유효 응답을 유지한다. Snapshot ACK에 따른 `recordsRevision` 증가와 재연결은 재조회 계기다. 일시적 실패는 확인한 값을 유지하고, 권한·소유권·세대 오류와 유효하지 않은 응답은 후보를 해제한다. 최초 조회의 미확인 중량, 정상적인 기록 없음에 따른 0kg, 실제 수행한 0kg은 구별한다.
+- 웨이트 화면과 완료가 같은 우선순위로 편집 중 초안, 보존한 초안, 현재 중량·같은 순번의 이전 반복수, 목표 반복 범위 중앙값을 적용한다. 완료 시 검증한 값을 저장 대기 중 유지한다. 그 사이 같은 세트의 명시적 초안이 달라지면 최신 초안을 보존하고 다시 확인하도록 한다. 유산소 시간·경사도는 이전 수행 조회의 대상 필드에 속하지 않는다.
+- 격리 Chromium의 실제 운동 화면·로컬 컨트롤러·전용 IndexedDB에서 변경 전 `6 → 8 → 6회`와 완료 기록·고정 Snapshot의 8회를 확인했다. 수정 후 세 시점의 표시, 완료 기록과 Snapshot이 모두 6회였고 직접 입력한 11회도 보존됐다. 신규 진행 중량과 맨몸 추가 부하는 2.500001kg 원시값을 보존했다. 유산소 거리·속도·심박 후보는 재조회 중 유지됐으며, 미확정 거리·속도는 완료 기록에서 NULL, 직접 확정한 심박과 경사도는 121 BPM과 0%였다. [재현·회귀 검사](../../tests/recent-workout-input.test.mjs)
+- 신규 Chromium 검사 51/51건(상위 검사 포함), 관련 기존 자동 검사 323/323건, TypeScript·프로덕션 빌드와 ESLint 통과. 기존 종합 Chromium 검사 2개는 시간 초과로 실패했다. `record-quality`는 첫 홈 문서의 로드 완료 대기, `workspace-boundary`는 초기 운동 분석 메뉴 준비 대기에서 중단됐다. 4175 health 접속은 연결 거부였다. 실제 Spring 저장, iPhone Safari 및 설치형 PWA 실기기 검증은 이번 결과에 포함하지 않는다.
+
 **FRONT 통합 완료 및 사용자 최종 승인(2026-11-29).** 통합 `main`의 후속 수정 `1d95881`과 최종 검증 범위는 [FRONT 통합 마감](#front-integration-closeout)을 따른다.
 
 [PWA 관리·인증 사용자 최종 승인 및 검증](#pwa-auth-final)에서 2-1·4-1·4-2의 범위와 후속 항목을 확인합니다.

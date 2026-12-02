@@ -332,7 +332,11 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     void unlock()
     void completeExercise((w, at) => {
       if (!model.weightStarted(w, id) || model.restRemaining(w, at, id) > 0) throw new WorkoutActionError('운동을 시작하고 휴식을 마친 뒤 완료해 주세요.')
-      model.editDraft(w, id, ordinal, { ...draft, ...w.drafts[slotKey(id, ordinal)] })
+      const saved = w.drafts[slotKey(id, ordinal)]
+      if ((saved?.reps !== undefined && saved.reps !== draft.reps) || (saved?.weight !== undefined && saved.weight !== draft.weight)) {
+        throw new WorkoutActionError('입력값이 변경됐어요. 현재 값을 확인한 뒤 완료해 주세요.')
+      }
+      model.editDraft(w, id, ordinal, draft)
       model.completeSet(w, id, ordinal, at, createSetId, alerts, preferences?.rest)
     }, ordinal).then(saved => {
       if (saved && controller.getSnapshot().workout?.currentExerciseId === id) setCompletedScroll({ exerciseId: id, top: completionTop })
@@ -505,7 +509,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
             <Button disabled={weight.sets.some(s => !!s.result)} onClick={() => setModal('replace')}>현재 종목 교체</Button>
             <Button variant="danger" disabled={weight.sets.some(s => !!s.result) || items.length < 2} onClick={() => setModal('remove')}>현재 종목 제외</Button>
           </Card></>} />}
-      {activity && <CardioFocus preview={preview} cardio={{ ...activity, previous: cardioSuggestion?.status === 'ready' ? cardioSuggestion.value.previous ?? undefined : undefined }} activeMs={activity.activeMs} estimate={estimateCardio} navigation={navigation} editing={!preview && editing}
+      {activity && <CardioFocus preview={preview} cardio={{ ...activity, previous: cardioSuggestion?.value?.previous ?? undefined }} activeMs={activity.activeMs} estimate={estimateCardio} navigation={navigation} editing={!preview && editing}
         onEdit={() => setEditing(v => !v)} onUndo={() => setModal('undo-cardio')}
         onDraft={patch => { feedback.clearError(); controller.cardioDraft(id, patch) }}
         onCancelReview={() => void act(w => { if (w.timers[id]) w.timers[id].reviewing = false })}

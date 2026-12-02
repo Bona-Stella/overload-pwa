@@ -33,17 +33,23 @@ function recentPerformance(workout: LocalWorkout, id: string, suggestions?: Sugg
   const lookup = weightLookup(workout, id)
   return lookup ? suggestions?.get(lookup.key) : undefined
 }
-export function inputDraft(workout: LocalWorkout, id: string, ordinal: number, suggestions?: Suggestions<RecentPerformance>, pending?: Partial<SetDraft>): SetDraft {
-  const plan = workout.snapshot.appliedPlan.weightExercises.find(p => p.sessionExerciseId === id)!
+function weightInputs(workout: LocalWorkout, plan: LocalWorkout['snapshot']['appliedPlan']['weightExercises'][number], suggestions?: Suggestions<RecentPerformance>) {
+  const id = plan.sessionExerciseId
   const working = workout.weights[id]
   const suggestion = recentPerformance(workout, id, suggestions)
-  const prior = suggestion?.status === 'ready' ? suggestion.value.previousRepetitions?.sets.find(set => set.ordinal === ordinal) : undefined
-  return {
-    weight: working?.initial ? suggestedWeight(suggestion) : working?.value ?? '',
-    reps: prior ? String(prior.reps) : suggestedReps(plan.minReps, plan.maxReps),
+  const previous = new Map(suggestion?.value?.previousRepetitions?.sets.map(set => [set.ordinal, { reps: String(set.reps) }]))
+  const workingKg = working?.initial ? suggestedWeight(suggestion) : working?.value ?? ''
+  const draftFor = (ordinal: number, pending?: Partial<SetDraft>): SetDraft => ({
+    weight: workingKg,
+    reps: previous.get(ordinal)?.reps ?? suggestedReps(plan.minReps, plan.maxReps),
     ...workout.drafts[slotKey(id, ordinal)],
     ...pending,
-  }
+  })
+  return { workingKg, previous, suggestion, draftFor }
+}
+export function inputDraft(workout: LocalWorkout, id: string, ordinal: number, suggestions?: Suggestions<RecentPerformance>, pending?: Partial<SetDraft>): SetDraft {
+  const plan = workout.snapshot.appliedPlan.weightExercises.find(p => p.sessionExerciseId === id)!
+  return weightInputs(workout, plan, suggestions).draftFor(ordinal, pending)
 }
 /** Keep the server's full count, but bound pending controls as in the existing real editor. */
 export function plannedOrdinals(workout: LocalWorkout, id: string) {
@@ -59,12 +65,9 @@ export function flowWeights(state: EditorState, suggestions?: Suggestions<Recent
   return w.snapshot.appliedPlan.weightExercises.map(plan => {
     const id = plan.sessionExerciseId, initial = w.initialPlan.weightExercises.find(p => p.sessionExerciseId === id)
     const working = w.weights[id]
-    const suggestion = recentPerformance(w, id, suggestions)
-    const workingKg = working?.initial ? suggestedWeight(suggestion) : working?.value ?? ''
+    const { workingKg, previous, suggestion, draftFor } = weightInputs(w, plan, suggestions)
     const requests = w.snapshot.approvalRequests.filter(r => r.sessionExerciseId === id)
     const applied = requests.filter(r => w.approvalResults.some(a => a.id === r.id && a.status === 'APPLIED')).at(-1)
-    const previous = new Map(suggestion?.status === 'ready' ?
-      suggestion.value.previousRepetitions?.sets.map(set => [set.ordinal, { reps: String(set.reps) }]) : [])
     const performed = w.snapshot.performedSets.filter(s => s.sessionExerciseId === id)
     return { id, standardId: w.snapshot.sessionExercises.find(e => e.id === id)?.standardExerciseId ?? '',
       plannedCount: plan.setCount,
@@ -75,12 +78,11 @@ export function flowWeights(state: EditorState, suggestions?: Suggestions<Recent
       mode: working?.context.kind === 'INITIAL_APPROVED' ? 'approved' : working?.context.kind === 'APPROVAL_REQUEST' ? 'progression' : 'today',
       sets: plannedOrdinals(w, id).map(ordinal => {
         const key = slotKey(id, ordinal)
-        const existing = { ...w.drafts[key], ...state.drafts[key] }
-        const prior = previous.get(ordinal)
+        const { weight: kg, reps } = draftFor(ordinal, state.drafts[key])
+        const repsInitial = state.drafts[key]?.reps === undefined && w.drafts[key]?.reps === undefined
         const result = performed.find(s => s.ordinal === ordinal)
-        return { id: ordinal, draft: { kg: existing.weight ?? workingKg, reps: existing.reps ?? prior?.reps ?? suggestedReps(plan.minReps, plan.maxReps) },
-          repsInitial: existing.reps === undefined,
-          previous: prior, repsPending: suggestion?.status === 'pending' && existing.reps === undefined, ...(result ? { result: resultView(result) } : {}) }
+        return { id: ordinal, draft: { kg, reps }, repsInitial, previous: previous.get(ordinal),
+          repsPending: suggestion?.status === 'pending' && !suggestion.value && repsInitial, ...(result ? { result: resultView(result) } : {}) }
       }) }
   })
 }
