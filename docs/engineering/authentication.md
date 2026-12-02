@@ -10,7 +10,11 @@ Task 007-1D-1/1D-2A의 초기 범위에는 Google/이메일 로그인 수단 연
 
 최종 UI 승인을 받은 `/terms`와 `/privacy`는 로그인 없이 열 수 있다. 실제 앱에는 준비 중 상태를 표시하고, 검토 환경은 긴 문서의 스크롤과 복귀를 확인하기 위한 예시 본문을 제공한다. 실제 문서와 동의 정책, 포트폴리오용 가입 제한과 테스트 계정 운영은 [배포 준비 검토](../product/Overload_UI_Decision_Log_v0.9.md#10475-포트폴리오-배포-검토)에 남아 있다.
 
-명시적 로그아웃은 종료 전 초안 저장을 기다리며 실패하면 화면을 유지한다. 로그아웃 뒤에는 같은 계정으로 재인증할 때까지 미전송 원본의 접근을 차단한다. [계정 정책](../product/auth-preview.md)에 정의된 선택 중 현재 확인창은 로컬 보존 확인과 취소를 제공한다. 동기화 후 로그아웃은 후속 연동 범위다.
+## 로그인 기기와 미전송 보호
+
+`설정 → 내 계정 → 로그인된 기기 관리`는 [V51 로그인 기기 API](../../../overload-server/docs/engineering/security-session.md#로그인-기기와-원격-종료)의 현재 기기와 같은 계정의 나머지 기기를 사용한다. 로그인 상태와 마지막 인증 활동은 표시할 수 있으며 실시간 접속 상태는 서버가 제공하지 않는다. 운동 편집 상태는 세션 계약에서 읽는다.
+
+현재 브라우저를 포함하는 로그아웃은 종료 전에 편집 초안을 보존하고 미전송 운동·관련 고정 쓰기를 확인한다. 미전송이 있으면 **동기화 후 로그아웃**, **로컬 유지 후 로그아웃** 또는 취소를 제공한다. 동기화·현재 편집권 확인 실패 시 로그아웃을 보류한다. 로컬 유지 선택은 다음 동일 계정·세대의 인증과 여전히 유효한 편집권 확인까지 접근을 막는다. 다른 기기만 종료하는 요청은 현재 기기를 로그아웃시키지 않는다. 원격 종료가 이 기기에 적용되면 이후 인증 조회의 401을 처리하며, 네트워크 장애만으로 서버 로그아웃으로 간주하지 않는다. [앱 분기](../../src/features/auth/AuthApp.tsx) · [운동 쓰기 보호](../../src/features/workout-online/logout-protection.ts)
 
 ## 구조와 상태
 
@@ -31,11 +35,11 @@ OTP 입력은 검증 제출·성공·취소·화면 종료 때 비우며 URL·�
 | GET `/api/v1/auth/session` | 200 `{userId}` / 401 비로그인 |
 | GET `/api/v1/auth/csrf` | 200 `{headerName,token}` |
 | POST `/api/v1/auth/email-otp/request` | `{email}` → 202 `{status:"ACCEPTED",challengeId}` |
-| POST `/api/v1/auth/email-otp/verify` | `{email,challengeId,code}` → 204, 새 세션 재조회 |
+| POST `/api/v1/auth/email-otp/verify` | `{email,challengeId,code,deviceId}` → 204, 새 세션 재조회 |
 | POST `/api/v1/auth/logout` | CSRF + `{}` → 204, session 401 확인 및 새 CSRF |
-| GET `/oauth2/authorization/google` | 버튼의 top-level navigation, fetch 사용 안 함 |
+| GET `/oauth2/authorization/google?deviceId=<UUID>` | 버튼의 top-level navigation, fetch 사용 안 함 |
 
-모든 POST는 서버가 준 CSRF 헤더를 사용한다. 204 검증/로그아웃 뒤에는 기존 토큰을 비우고 새로 조회한다.
+신규 로그인에 필요한 기기 UUID는 계정 인증 전에 같은 출처의 운동 IndexedDB에서 확인한다. 로그인 소유권은 인증 결과로 결정한다. 모든 POST는 서버가 준 CSRF 헤더를 사용한다. 204 검증/로그아웃 뒤에는 기존 토큰을 비우고 새로 조회한다.
 403 CSRF_INVALID에서도 토큰을 비우며 쓰기 재시도는 사용자가 명시적으로 요청할 때만 한다.
 요청 중 중복 클릭을 막고 5분·60초는 안내용 타이머로 표시한다. 429 Retry-After는 재요청 대기시간에 반영한다.
 주소 변경/취소로 현재 메모리의 대기시간을 우회하지 않는다. 새로고침 후에도 서버 제한은 그대로 적용된다.
@@ -63,28 +67,13 @@ Vite 프록시는 개발 전용이다. 운영은 동일 호스트 HTTPS에서 `/
 프론트 고정 `/auth/complete`·`/auth/failed`는 SPA로 라우팅해야 한다. 비로컬 복귀 설정은 명시적 HTTPS 고정 경로만 허용한다.
 임의의 다른 호스트 CORS·쿠키 Domain 공유·Secure/SameSite 완화는 추가하지 않았다. 운영은 별도 검증 대상이다.
 
-## 데모 데이터와 검증
+<a id="데모-데이터와-검증"></a>
 
-기존 `overload.core.v1` 데이터와 운동 소스는 수정/삭제하지 않는다. 기본 인증 화면은 운동 저장소를 import/마운트하지 않는다.
-운동 데모는 개발 빌드의 `/demo`에서 계정과 무관한 기기 데모임을 명시하며 별도 실행한다.
-인증된 UUID로 데모 키를 연결·자동 업로드하지 않는다. `/auth-preview`도 기존 개발용 가상 목업으로 보존한다.
-로그아웃 후 계정 메모리 상태를 비우지만 데모 저장 데이터는 유지한다. 생산 JS에는 데모 저장소/가상 인증 코드를 포함하지 않는다.
+## 인증 검증
 
-```powershell
-npm test
-npx tsc -b
-npm run lint
-npm run build
-```
+제품 경로는 현재 계정 인증과 워크스페이스를 사용한다. 구형 `/demo`와 `overload.core.v1`은 제품 경로에서 제거됐다. 합성 인증 fixture는 테스트 클래스패스 또는 격리된 검토 진입점에서만 사용한다.
 
-테스트는 기존 Node test·React SSR을 사용한다. `tests/fixtures/auth-server.mjs`는 브라우저 검증 전용 loopback HTTP 가짜 서버이며,
-메일·Google·DB에 접속하지 않고 생산 코드에서 import하지 않는다. 테스트 OTP는 이 fixture에만 존재한다.
-서명된 OIDC와 실제 PostgreSQL은 백엔드 Testcontainers 회귀에서 별도로 검증한다.
-Task 007과 5E의 앱 셸 및 오프라인 재실행 검증은 당시 기록입니다. 현재 진행 운동의 자동 복원과 로컬 접근 경계는 [로컬 보호 및 복원](frontend.md#12-진행-운동의-로컬-보호-및-복원)을 따릅니다. 실기기와 실서비스 Google/Resend 브라우저 검증은 각각의 검증 범위를 확인합니다. [5E 보고서](../tasks/task-009-frontend-5e-report.md)
-
-공식 참고: [React 외부 상태 구독](https://react.dev/reference/react/useSyncExternalStore),
-[Vite 프록시 설정](https://vite.dev/config/server-options.html#server-proxy),
-[쿠키 속성](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie).
+현행 npm·Gradle 명령과 격리 Chrome·PostgreSQL 결과는 [검수 환경](../../../overload-server/docs/engineering/test-environment.md)을 따른다. [5E 앱 셸 도입 보고서](../tasks/task-009-frontend-5e-report.md)는 당시 검증이다. 현재 오프라인 재실행은 [FRONT 로컬 보호](frontend.md#12-진행-운동의-로컬-보호-및-복원)를 따른다.
 
 ## Task 007-1D-2A: 계정·대표 이메일·재인증
 

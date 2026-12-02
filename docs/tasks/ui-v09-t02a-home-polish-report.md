@@ -1,5 +1,7 @@
 # T02-A 홈 최종 디테일 — 구분선·공식 웨이트 배지·간격
 
+이 보고서의 로컬 logs 경로는 당시 증빙의 파일 위치를 기록한 것이다. 현재 저장소에는 해당 산출물이 없다.
+
 2026-11-06. 기존 미커밋 작업과 검토 환경을 유지한 시각 수정이다. Backend/API/스키마·달성 판정·기록 필터·헤더는 변경하지 않았다. commit/push/스테이징은 하지 않았다.
 
 이후 사용자 iPhone 최종 승인과 [T02-A 마감·DB 보존·안전 종료](ui-v09-t02a-closeout.md)를 완료했다. 아래 미커밋/실행 중/실기기 검토 대기 표기는 이 수정 단계 당시의 이력이다.
@@ -32,8 +34,8 @@ Vite의 SVG URL 인라인 처리에서 공백/주석 직렬화가 달라질 수 
 
 | 폭 | 전체 홈 | 오늘 카드 | 최근 운동·두 아이콘과 수치 |
 |---|---|---|---|
-| 393px | [홈](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-polish-20261106/home-393.png) | [전체 카드](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-polish-20261106/today-card-393.png) | [확대](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-polish-20261106/recent-393.png) |
-| 320px | [홈](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-polish-20261106/home-320.png) | [전체 카드](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-polish-20261106/today-card-320.png) | [확대](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-polish-20261106/recent-320.png) |
+| 393px | 홈 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-polish-20261106/home-393.png`) | 전체 카드 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-polish-20261106/today-card-393.png`) | 확대 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-polish-20261106/recent-393.png`) |
+| 320px | 홈 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-polish-20261106/home-320.png`) | 전체 카드 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-polish-20261106/today-card-320.png`) | 확대 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-polish-20261106/recent-320.png`) |
 
 기존 실제 혼합 루틴을 ‘오늘만 선택’해서 캡처했다. 선택 후 자동 닫힘과 기존 기록 상세 이동을 확인했다. 일정·루틴은 저장하지 않았다. 기존 혼합 검토 세션 `41f8c4b6-cbfb-43d5-9e50-bbc78d70a7c1`의 웨이트2/2·유산소1/1·✓와 뒤의 웨이트 전용 기록을 사용한다. 이번에는 새 운동/fixture 기록을 만들거나 기존 수행을 정정·삭제하지 않았다. 문서와 최근 카드 모두 가로 overflow가 없고 완료 표시·화살표를 유지한다. 실제 iPhone은 사용자의 최종 검토 대상으로 남아 있고 캡처는 headless Chrome의 CSS viewport 검증이다.
 

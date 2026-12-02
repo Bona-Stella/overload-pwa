@@ -148,7 +148,7 @@ V24 source trigger는 실제 세트·유산소·상태/논리삭제 변화와 �
 
 신규 계정의 **기본ON·누적0·초기 epoch**는2026-11-07 사용자 추가 결정으로 확정됐다. 최초 ON은 OFF→ON이 아니며 HTML 초기ON/개발 시안과 실제 서버 상태는 구분한다. 기존 미설정 계정의 비소급 이행·API/DDL 후보는5절을 따른다. 후보 경로·DTO·오류는 구현 전 기술 계약이며 현재 존재하는 API로 선언하지 않는다. 기존 AuthApi/WorkoutTransport·쿠키/CSRF·code-only 오류·scope/version·no-store를 재사용할 수 있다. 새 API가 필요하다는 정책과 실제 breaking 변경/DB 적용 승인은 구분한다.
 
-PWA [HomePanel](../../src/features/home/HomePanel.tsx)은 일반 계정에서 분석 미연동 아이콘을 표시한다. [HomeReviewContext](../../src/review/context.ts)·[ReviewHeader](../../src/review/ReviewHeader.tsx)의5.2주는 개발 표시이며 서버 상태·권한·통계/IndexedDB에 저장되지 않는다. 실제 게이지·분석 토글·기간 UI는 G4/G5 API 이후 별도 G6 작업이다.
+PWA [HomePanel](../../src/features/home/HomePanel.tsx)은 일반 계정에서 분석 미연동 아이콘을 표시한다. [HomeReviewContext](https://github.com/Bona-Stella/overload-pwa/blob/00622559e9ee845b2d4d65643e0a88a5f719c267/src/review/context.ts)·[ReviewHeader](https://github.com/Bona-Stella/overload-pwa/blob/00622559e9ee845b2d4d65643e0a88a5f719c267/src/review/ReviewHeader.tsx)의5.2주는 개발 표시이며 서버 상태·권한·통계/IndexedDB에 저장되지 않는다. 실제 게이지·분석 토글·기간 UI는 G4/G5 API 이후 별도 G6 작업이다.
 
 ## 5. G4 개발 범위·의존성·검증 계획
 

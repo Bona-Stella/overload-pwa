@@ -36,7 +36,7 @@
 | `SettingsScreen`, 과거 `SessionDetail`, `ClosedWorkoutList` | 프로토타입/현재 진입점에서 미사용. 서비스에는 설정, `RecordFeed`, `ClosedWorkout`을 집계했다. |
 | 디로딩 홈 선택 시안, 목표 심박·케이던스 범위, 4개 휴식 구간, 기기 상태 select | Preview 조건 및 상태 전환 도구. 현재 홈 디로딩 헤더는 읽기 상태 표시이며, 기간 보호는 일반 선택 조건에 반영된다. |
 
-[운영 진입점](../../src/main.tsx) · [인증 앱](../../src/features/auth/AuthApp.tsx) · [운동 워크스페이스](../../src/features/workout-online/WorkoutWorkspace.tsx) · [공통 Preview](../../tests/fixtures/review/CommonUiPreview.tsx) · [태그 시안](../../tests/fixtures/review/TagPickerExamples.tsx) · [과거 데모](../../tests/fixtures/review/DemoApp.tsx)
+[운영 진입점](../../src/main.tsx) · [인증 앱](../../src/features/auth/AuthApp.tsx) · [운동 워크스페이스](../../src/features/workout-online/WorkoutWorkspace.tsx) · [공통 Preview](../../tests/fixtures/review/CommonUiPreview.tsx) · [태그 시안](../../tests/fixtures/review/TagPickerExamples.tsx) · [과거 데모](https://github.com/Bona-Stella/overload-pwa/blob/e932c5f14361c9c2b75192ed06a2125d6bbc50b2/tests/fixtures/review/DemoApp.tsx)
 
 요일 필터와 기존 배정값, 장비 변경과 이전 조합의 측정, 진행 세션 수정과 완료 기록 권한은 각각 보호해야 한다. 전체 과거 운동별 이력 검색과 선택 대상 일별 추이는 제품 결정과 구현의 차이가 남아 있다. 서버 조회 지원은 전체 UI·UX 확정 이후 검토할 과제다. [일정 계약](../../../overload-server/docs/api/weekly-schedule.md) · [카탈로그와 장비](../../../overload-server/docs/api/standard-exercise-catalog.md) · [ST-19와 통계 정책](../../../overload-server/docs/product/Overload_Statistics_and_Tracking_Design_Specification_v1.4.md) · [통계 현행 구현](../../../overload-server/docs/api/statistics.md)
 

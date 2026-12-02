@@ -1,5 +1,7 @@
 # UI v0.9 T02-B 루틴 관리 2차 구현·검증 보고서
 
+이 보고서의 로컬 logs 경로는 당시 증빙의 파일 위치를 기록한 것이다. 현재 저장소에는 해당 산출물이 없다.
+
 > **역사 보고서:** 아래는 2차 구현 당시의 예약 방식·미커밋 상태·검증 기록이다. 현재 T02-B는 `85ec10f50e59`, 일정은 G2~G3 immediate-v1이며 최신 공식 기준은 [Decision Log10.14절](../product/Overload_UI_Decision_Log_v0.9.md#1014--2026-11-07-t02-b-최신-ui-통합-기준)과 [Frontend8.7절](../engineering/frontend.md#87-v09-적용-범위와-구현-상태)이다. 당시 결과를 재실행·최종 실기기 승인으로 해석하지 않는다.
 
 작성: 2026-11-06. **React/API 통합 검증 완료, iPhone 최종 시각 승인 전. commit/push 없음.** T02-A 승인은 유지한다.
@@ -84,10 +86,10 @@ IndexedDB3/schema2, 고정 snapshot 요청과 hash, ACK, writerEpoch, 입력·�
 
 경로: logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/
 
-- [React 목록393](../../logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/routine-list-393.png), [목록320](../../logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/routine-list-320.png)
-- [React 편집393](../../logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/routine-editor-393.png), [편집320](../../logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/routine-editor-320.png)
-- [HTML 목록393](../../logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/html-routine-list-393.png), [HTML 목록320](../../logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/html-routine-list-320.png), [HTML 편집393](../../logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/html-routine-editor-393.png)
-- [충돌 확인](../../logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/routine-conflict-393.png), [실제 카탈로그 검색](../../logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/exercise-picker-393.png)
+- React 목록393 (`logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/routine-list-393.png`), 목록320 (`logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/routine-list-320.png`)
+- React 편집393 (`logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/routine-editor-393.png`), 편집320 (`logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/routine-editor-320.png`)
+- HTML 목록393 (`logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/html-routine-list-393.png`), HTML 목록320 (`logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/html-routine-list-320.png`), HTML 편집393 (`logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/html-routine-editor-393.png`)
+- 충돌 확인 (`logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/routine-conflict-393.png`), 실제 카탈로그 검색 (`logs/home-review/c3855ff8-972f-424f-b388-2a14df0ae601/routine-review-20261106/exercise-picker-393.png`)
 
 HTML/React 모두 hero→주간 배정→필터→저장 카드, 편집 기본정보/태그/요일→WEIGHT→CARDIO→저장 순서다. HTML은 무채색 합성, React는 실제 조회 카탈로그/Onyx다. 최종 편집 캡처는 실제 카탈로그로 작성한 저장 전 초안이며 추가 DB 쓰기를 하지 않았다. 실제 API 저장 결과는 routine-result.json에 별도 남겼다. iPhone Safari 실기기 승인은 사용자가 진행해야 한다.
 

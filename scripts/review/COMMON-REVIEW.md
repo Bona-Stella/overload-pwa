@@ -5,28 +5,26 @@
 공통 검수 명령은 모두 PWA 저장소 루트에서 실행한다.
 
 ```sh
-npm ci
-npm run review:common -- check
-npm run review:common -- start
+# 기존 실행을 먼저 확인한다.
 npm run review:common -- status
-npm run review:common -- stop
+
+# 실행이 없고 승인된 공통 환경을 시작할 때 사용한다.
+npm ci
+npm run review:common -- check --port 4175 --lan 192.168.0.9
+npm run review:common -- start --port 4175 --lan 192.168.0.9
 ```
 
-첫 `start`는 전용 named volume의 PostgreSQL에 최신 Flyway를 적용하고 모든 시나리오를 생성한다. 이후 `start`는 기존 검수 데이터와 표본 날짜를 재사용한다. 실행 터미널을 유지하고, 종료하려면 다른 터미널에서 `stop`을 사용한다. `stop`은 공통 검수 게이트웨이와 Spring, 이 실행이 소유한 PostgreSQL만 종료한다. 다음 실행에서는 동일 볼륨을 사용한다. 이미 실행 중인 다른 서비스의 포트가 충돌하면 `--port 4175`처럼 비어 있는 포트를 지정한다.
+공통 검수 포트는 **4175**로 명시한다. 스크립트에서 `--port`를 생략하면 4173을 사용한다. 현재 PC 주소는 `http://127.0.0.1:4175/`, LAN은 `http://192.168.0.9:4175/`다. 다른 호스트에서 시작하면 그 PC의 사설 IPv4를 `--lan`으로 지정한다. `check`는 시작 전에 빈 포트를 검사하므로 실행 중인 4175에는 `status`를 사용한다. 실제 Spring `/api/v1/health`를 확인하고 **검토 계정으로 로그인**으로 기존 전용 계정의 합성 OTP를 사용한다. LAN HTTP는 사설 Wi-Fi 검수용이며 신뢰된 HTTPS가 필요한 iPhone 설치형 PWA·보안 쿠키 검증과 구분한다.
 
-iPhone에서 검수하려면 같은 Wi-Fi의 PC IPv4 주소를 명시한다.
-
-```sh
-npm run review:common -- start --port 4175 --lan 192.168.0.20
-```
-
-예시 주소를 현재 PC의 Wi-Fi 주소로 바꾼다. OS 방화벽에서 필요한 TCP 포트를 사설 네트워크에 허용하고, Wi-Fi의 기기 간 접속이 가능한지 확인한다. 실행 출력의 PC·iPhone 주소를 열고 **검토 계정으로 로그인**을 누르면 `overload-review@example.invalid`의 합성 OTP로 실제 인증이 진행된다. iPhone 접속은 LAN HTTP 검수용이다. 설치형 PWA의 Service Worker 및 보안 쿠키 검수에는 신뢰된 HTTPS가 필요하다.
+기존 PostgreSQL 18.6 컨테이너와 named volume의 V55 공통 데이터를 재사용한다. 최초 실행만 새 전용 표본을 만든다. 게이트웨이 Node와 Spring Java는 호스트 프로세스이며 Spring·제어·DB 포트는 상태를 확인한다. 기존 실행 터미널을 유지한다. 소유 환경을 종료할 때는 다른 터미널에서 `npm run review:common -- stop`을 사용한다. 표준 스크립트는 게이트웨이와 Spring 및 자신이 시작한 DB 컨테이너만 중지하며 볼륨은 보존한다. 2026-12-02 V55 전환 당시의 4175 실행에는 기존 DB 중지 호출을 건너뛰는 실행별 보호가 적용됐다. [환경과 적용 이력](../../../overload-server/docs/engineering/test-environment.md#공통-4175)
 
 ## 시나리오 추가와 초기화
 
+기존 표본을 재사용하는 일반 검수에서는 이 절의 명령이 필요 없다. 다음은 시나리오 추가 또는 별도의 데이터 초기화가 승인된 경우에 사용한다.
+
 ```sh
 npm run review:common -- stop
-npm run review:common -- start --scenarios assessment,cardio
+npm run review:common -- start --port 4175 --lan 192.168.0.9 --scenarios assessment,cardio
 ```
 
 선택한 시나리오 중 이 DB에 아직 적용하지 않은 항목을 생성한다. 새 시나리오 적용 전에 계정의 운동을 종료한다. 이미 적용된 시나리오와 사용자 편집 상태는 유지된다. 시나리오를 더 추가할 때는 Backend의 `CommonReviewScenarios`에 정의하고, 선택 이름을 PWA 실행기의 목록과 이 안내에 추가한다.
@@ -35,7 +33,7 @@ npm run review:common -- start --scenarios assessment,cardio
 
 ```sh
 npm run review:common -- stop
-npm run review:common -- reset --scenarios all --date 2026-11-30
+npm run review:common -- reset --port 4175 --lan 192.168.0.9 --scenarios all --date 2026-11-30
 ```
 
 | 시나리오 | 검수 데이터 |

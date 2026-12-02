@@ -102,14 +102,14 @@ README에 작성된 예정 기능을
 | 숫자 입력·확정·정정 | [숫자 입력 정책](docs/product/Overload_UI_Decision_Log_v0.9.md#front18-stage7-decision), [공통 조작](docs/product/ui-ux.md#312-공통-숫자-입력), [시각 규격](docs/product/Overload_UI_Visual_Theme_Spec_v0.9.md#front18-value-state-visual)을 적용합니다. 화면 값·사용자 확정·서버 저장을 구별하고 실제 정밀도, 선택값 NULL 및 미조작 필드의 조회 갱신을 검증합니다. |
 | 타이포그래피·아이콘·레이아웃 | [FRONT 18 8단계 시각 규격](docs/product/Overload_UI_Visual_Theme_Spec_v0.9.md#front18-stage8-visual)과 [화면별 조작](docs/product/ui-ux.md#front18-stage8-ux)을 적용합니다. SVG 원본은 중앙 정의와 공통 렌더러를 사용합니다. 시각 규격을 공유해도 각 화면의 선택·조회·저장 상태는 독립적으로 보호하며 상태 전환 전후 조작 영역과 원본 정밀도를 검증합니다. |
 | 시각 디자인·자산 | [Visual Theme Spec](docs/product/Overload_UI_Visual_Theme_Spec_v0.9.md)이 실제 Onyx 색상과 토큰을 소유합니다. [HTML](docs/product/Overload_UI_Baseline_Wireframe_v0.9.html)은 무채색 시연입니다. 검색·선택은 [원본 6종](docs/product/assets/exercise-icons/README.md)을 32 CSS px로 표시합니다. |
-| 주간 일정·자동 순환 | [주간 일정 계약](../overload-server/docs/api/weekly-schedule.md)이 적용·순환·복구·G3 날짜 근거와 API의 기준입니다. 현행 V30·V31 계정 경로와 과거 PWA 단일 일정 기록을 구분합니다. |
-| 휴식 타이머 알림 | [결정 10.17절](docs/product/Overload_UI_Decision_Log_v0.9.md#1017--휴식-타이머-시각효과음-알림), [현행 미리보기 조작](docs/product/ui-ux.md#휴식-타이머-알림), [T03.5 구현 지침](docs/engineering/frontend.md#t035-휴식-타이머-시각효과음-알림)을 적용합니다. |
+| 주간 일정·자동 순환 | [주간 일정 계약](../overload-server/docs/api/weekly-schedule.md)이 적용·순환·복구·G3 날짜 근거와 API의 기준입니다. 현행 계정별 프리셋 API를 적용합니다. V30·V31과 이전 PWA 단일 일정은 도입 이력에서 확인합니다. |
+| 휴식 타이머·알림 | [결정 10.17절](docs/product/Overload_UI_Decision_Log_v0.9.md#1017--휴식-타이머-시각효과음-알림), [계정 설정 API](../overload-server/docs/api/workout-online-write.md#patch-apiv1workout-settings), [타이머와 오디오 복귀](docs/engineering/frontend.md#t035-휴식-타이머-시각효과음-알림)를 적용합니다. |
 | 종료 요약·운동 기록 상세 정정 | [최종 승인](docs/product/Overload_UI_Decision_Log_v0.9.md#workout-record-detail-final), [화면 조작](docs/product/ui-ux.md#workout-record-batch-ux), [현황과 서버 경계](docs/engineering/frontend.md#workout-record-detail-closeout)를 적용합니다. |
 | 일반 운동 통계·기록 | [통계·추적 v1.4](../overload-server/docs/product/Overload_Statistics_and_Tracking_Design_Specification_v1.4.md)와 [Overview](../overload-server/docs/api/statistics.md), [성장](../overload-server/docs/api/approved-weight-growth.md), [유산소 실제 측정](../overload-server/docs/api/cardio-actual-measurements.md), [맨몸 추가 부하](../overload-server/docs/api/bodyweight-additional-load.md) 중 관련 계약을 적용합니다. |
-| 표준 운동 사용자 UI | [표준 운동 인수인계](../overload-server/docs/engineering/standard-exercise-handoff.md)와 [카탈로그 API](../overload-server/docs/api/standard-exercise-catalog.md)를 확인합니다. 운동 정보 조회와 신규 선택 가능 여부를 구분합니다. GIF 권한은 별개이며 보호 미디어는 Service Worker 캐시에서 제외합니다. 관리자 계정·HTTP·UI는 현행 범위에서 제외합니다. |
+| 표준 운동·시연 영상 | [표준 운동 인수인계](../overload-server/docs/engineering/standard-exercise-handoff.md)와 [카탈로그 API](../overload-server/docs/api/standard-exercise-catalog.md), [시연 영상 API](../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video)를 확인합니다. 운동 정보 조회와 신규 선택 가능 여부를 구분합니다. 승인된 시연은 ExerciseDB V2 MP4 계약을 적용하며, 보호 미디어는 Service Worker 캐시에서 제외합니다. 관리자 계정·HTTP·UI는 현행 범위에서 제외합니다. |
 | G4/G5 디로딩·G6 PWA | 정책은 [v1.7](docs/product/Overload_Deloading_Design_Specification_v1.7.md), 서버 계약은 [분석](../overload-server/docs/api/deload-analysis.md)·[기간과 임시 계획](../overload-server/docs/api/deload-periods.md)·[디로딩 세션](../overload-server/docs/api/workout-sessions.md#g5-2-디로딩-세션), G6는 [PWA 연동 지침](docs/engineering/backend-ui-v0.9.md)을 적용합니다. 테마와 기간 상태·쓰기 권한을 구분하고 테마 변경으로 입력·타이머를 초기화하지 않습니다. |
-| 루틴·세션 쓰기·오프라인 보호 | [오프라인 운동 데이터 보호 정책](docs/product/Overload_UI_Decision_Log_v0.9.md#offline-workout-protection)을 먼저 적용합니다. [기기 인계 화면](docs/product/ui-ux.md#workout-session-handoff)과 [FRONT 적용 현황](docs/engineering/frontend.md#workout-handoff-front-status)을 함께 확인합니다. 그 외 [Task 009 v1.0](../overload-server/docs/tasks/task-009-redesign-v1.0.md)의 정책과 [루틴](../overload-server/docs/api/routine-management.md)·[세션](../overload-server/docs/api/workout-sessions.md)·[휴식 설정](../overload-server/docs/api/workout-online-write.md)·[표준 카탈로그](../overload-server/docs/api/standard-exercise-catalog.md) 계약을 적용합니다. 현재 카탈로그·세션·PWA 기술 계약이 과거 DTO와 스키마 설명을 대체합니다. 일반 관리는 온라인 API, 진행 운동 보호는 전체 확정 스냅샷과 IndexedDB를 기준으로 하며 범용 명령·Outbox·필드 병합·영수증/feed를 재도입하지 않습니다. |
-| 인증·계정 및 유지된 도메인 정책 | [Task 006 v0.3.1](../overload-server/docs/tasks/task-006-integrated-design-v0.3.1.md)의 확정 정책 중 Task 009와 후속 확정 계약에서 바꾸지 않은 범위에 적용합니다. 인증 작업은 [PWA 세션 연동](docs/engineering/authentication.md) 또는 [서버 세션·보안](../overload-server/docs/engineering/security-session.md)에서 해당 수단의 최신 계약으로 이동합니다. |
+| 루틴·세션 쓰기·오프라인 보호 | [오프라인 운동 데이터 보호 정책](docs/product/Overload_UI_Decision_Log_v0.9.md#offline-workout-protection)을 먼저 적용합니다. [기기 인계 화면](docs/product/ui-ux.md#workout-session-handoff)과 [FRONT 적용 현황](docs/engineering/frontend.md#workout-handoff-front-status)을 함께 확인합니다. 그 외 [Task 009 v1.0](../overload-server/docs/tasks/task-009-redesign-v1.0.md)의 정책과 [루틴](../overload-server/docs/api/routine-management.md)·[세션](../overload-server/docs/api/workout-sessions.md)·[휴식 설정](../overload-server/docs/api/workout-online-write.md)·[표준 카탈로그](../overload-server/docs/api/standard-exercise-catalog.md) 계약을 적용합니다. 현재 카탈로그·세션·PWA 기술 계약이 과거 DTO와 스키마 설명을 대체합니다. 일반 관리는 온라인 API, 진행 운동 보호는 전체 확정 스냅샷과 IndexedDB를 기준으로 하며 범용 명령·Outbox·필드 병합·영수증/feed를 재도입하지 않습니다. 루틴 조합 교체와 저장 전 원복은 [결정 10.21절](docs/product/Overload_UI_Decision_Log_v0.9.md#10212-최근-실제-중량과-루틴-저장)을 적용합니다. |
+| 인증·계정 및 유지된 도메인 정책 | [Task 006 v0.3.1](../overload-server/docs/tasks/task-006-integrated-design-v0.3.1.md)의 확정 정책 중 Task 009와 후속 확정 계약에서 바꾸지 않은 범위에 적용합니다. 인증 작업은 [PWA 세션 연동](docs/engineering/authentication.md) 또는 [서버 세션·보안](../overload-server/docs/engineering/security-session.md)에서 해당 수단의 최신 계약으로 이동합니다. [로그인 기기와 로그아웃](docs/engineering/authentication.md#로그인-기기와-미전송-보호)에서 현재 기기의 미전송 운동 보호와 원격 종료 경계를 확인합니다. |
 | PWA 설치·업데이트 및 공개 문서 열람 | [PWA·인증 제품 정책 10.47절](docs/product/Overload_UI_Decision_Log_v0.9.md#pwa-auth-policy)과 [PWA 개발 규칙](docs/engineering/frontend.md#11-pwa-개발-규칙)을 적용합니다. 사용자 선택형 업데이트의 정책 승인과 현재 Service Worker의 표준 대기를 구분합니다. |
 | API 통합·테스트 | [서버 API 계약](../overload-server/docs/api/)과 [PWA API 클라이언트 지침](docs/engineering/frontend.md#72-api-client)을 확인하고 [테스트 환경 안내](../overload-server/docs/engineering/test-environment.md)를 적용합니다. DB 구조 확인이 필요한 경우 Backend 진입점을 사용합니다. |
 
@@ -117,11 +117,11 @@ README에 작성된 예정 기능을
 
 ### 기본 UI 개발과 검토
 
-로컬 PWA 검수는 기존 4173의 실제 앱 루트와 전용 더미데이터를 재사용합니다. 홈에서 `운동 시작`을 누른 뒤 실제 Spring START 응답을 확인합니다. 실행 명령, LAN 편집 잠금, 더미데이터 사용과 검증 종료 절차는 [4173 PWA 검수](docs/engineering/frontend.md#review-4173)를 따릅니다.
+로컬 공통 검수는 **4175·Flyway V55**의 실제 앱 루트와 기존 전용 계정·표본을 사용합니다. `GET /api/v1/health`에서 Spring 응답을 확인하고, 운동 시작을 검증할 때는 승인된 검수 데이터로 START를 확인합니다. 실행기에서 `--port 4175`를 명시합니다. 4173은 독립 Vite `ui-review` 모드와 일부 실행기의 기본값이며, 4174는 별도 V37 복원 환경입니다. 실행·접속·편집 잠금·종료 절차는 [공통 4175 PWA 검수](docs/engineering/frontend.md#review-4175)와 [공통 실행 안내](scripts/review/COMMON-REVIEW.md)를 따릅니다.
 
 승인된 와이어프레임과 Visual Theme·T01 공통 컴포넌트로 React UI를 구현합니다. Codex에서는 기존 전체 페이지와 하단 내비게이션 안에서 PC·iPhone으로 시연하고 같은 검토 환경에서 피드백을 반영합니다. 명시적 최종 UI 승인 이후 필요한 API 연동·검증을 마치고 안전 종료와 로컬 커밋 순서로 마감합니다. 계약 조사는 먼저 할 수 있습니다. UI 구현·승인·API 연동·통합 검증을 각각 기록합니다. [Frontend 기본 UI 개발 절차](docs/engineering/frontend.md#181-기본-ui-개발-절차)
 
-승인 후에는 기존 격리 테스트 환경과 전용 테스트 데이터를 우선 확인합니다. T02-A 일반 홈의 2026-11-06 iPhone 승인과 보존 환경의 재개 승인은 별개입니다. 보존 환경은 T02-B 1차 UI 완료 및 사용자의 명시적 재개 승인 후에만 수동으로 시작합니다. 영구 백업·볼륨을 보존하고 재시드·초기화·구형 폐기 Stop을 피합니다. V30 연동은 호환 환경을 별도로 확인합니다. [테스트 환경 안내](../overload-server/docs/engineering/test-environment.md)
+승인 후에는 기존 격리 테스트 환경과 전용 테스트 데이터를 우선 확인합니다. T02-A 일반 홈의 2026-11-06 iPhone 승인과 보존 환경의 재개 승인은 별개입니다. 보존 환경은 T02-B 1차 UI 완료 및 사용자의 명시적 재개 승인 후에만 수동으로 시작합니다. 영구 백업·볼륨을 보존하고 재시드·초기화·구형 폐기 Stop을 피합니다. V24 보존 환경을 사용하기 전에 해당 환경과 호환되는 코드·계약을 별도로 확인합니다. [테스트 환경 안내](../overload-server/docs/engineering/test-environment.md)
 
 ---
 
@@ -581,15 +581,15 @@ PWA에서 오프라인 데이터를 다루는 경우:
 
 ### Backend Verification
 
-`overload-server`에서는
-Gradle Wrapper와 실제 프로젝트 설정을 확인합니다.
-
-예시:
+`overload-server` 루트에서 JDK 25와 Gradle Wrapper를 사용합니다. macOS에서는 실행 비트가 없는 Wrapper를 `sh gradlew`로 실행하고, Windows에서는 `.\gradlew.bat`를 사용합니다.
 
 ```bash
-./gradlew test
-./gradlew build
+sh gradlew test
+sh gradlew integrationTest
+sh gradlew build
 ```
+
+`integrationTest`는 로컬 Docker에서 Testcontainers PostgreSQL을 사용합니다. `build`에는 통합 테스트가 포함됩니다. 브라우저 통합 검증이 필요한 때는 [V55 일회용 브라우저 실행기](../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)를 사용합니다.
 
 ### Frontend Verification
 

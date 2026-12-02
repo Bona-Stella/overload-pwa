@@ -1,5 +1,7 @@
 # T02-A 홈 UI 세부 개선 및 최근 운동 종목 달성 표시
 
+이 보고서의 로컬 logs 경로는 당시 증빙의 파일 위치를 기록한 것이다. 현재 저장소에는 해당 산출물이 없다.
+
 2026-11-06. 기존 미커밋 T02-A 작업과 실행 중인 검토 환경을 이어서 수정했다. commit/push·스테이징은 하지 않았다. Backend API·스키마·다른 T02 화면은 변경하지 않았다.
 
 후속 [최종 시각 보완·달리기 검토 기록](ui-v09-t02a-home-final-visual-report.md)에서 브랜드는700/자간0.06em, 아령은 채움 표현으로 보완했고 실제 격리 DB에 혼합 완료 기록1건을 추가했다. 아래600/outline·당시 최근3건·로그인 bucket 정리 미실행 표기는 이 단계의 검증 이력이다.
@@ -66,11 +68,11 @@ HTML 캡처는 외부 toolbar/notes/frame만 숨기고 콘텐츠 폭을393px로 
 
 | 실제 API React | 공식 HTML / 별도 fixture |
 |---|---|
-| [ON 전체393px](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/home-on-393.png) | [HTML ON393px](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/official-home-on-393.png) |
-| [OFF 전체393px](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/home-off-393.png) | [HTML OFF393px](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/official-home-off-393.png) |
-| [320px](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/home-320.png) | [종류/상태별 컴포넌트 fixture393px](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/component-fixtures-393.png) |
-| [실제 부분 수행](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/actual-api-partial-393.png) | fixture는 별도 명시한 합성 props이며 실제 계정/DB에 저장하지 않음 |
-| [실제 명시 복구 후](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/actual-api-recovery-393.png) | 실제 기록과 fixture 캡처를 혼용하지 않음 |
+| ON 전체393px (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/home-on-393.png`) | HTML ON393px (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/official-home-on-393.png`) |
+| OFF 전체393px (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/home-off-393.png`) | HTML OFF393px (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/official-home-off-393.png`) |
+| 320px (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/home-320.png`) | 종류/상태별 컴포넌트 fixture393px (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/component-fixtures-393.png`) |
+| 실제 부분 수행 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/actual-api-partial-393.png`) | fixture는 별도 명시한 합성 props이며 실제 계정/DB에 저장하지 않음 |
+| 실제 명시 복구 후 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-details-20261106/actual-api-recovery-393.png`) | 실제 기록과 fixture 캡처를 혼용하지 않음 |
 
 393/320px 가로 overflow 없음, 최근 행46px(약44px), 루틴명 말줄임, 헤더18px/달24px/운동명14px/계획12px를 브라우저 측정과 이미지로 확인했다.
 

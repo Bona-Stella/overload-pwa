@@ -49,7 +49,7 @@ React와 TypeScript를 기반으로 개발하며, **PWA(Progressive Web App)** �
 
 ### PWA 빌드·배포
 
-현재 계정 화면은 공개 카탈로그 검색, 신규 웨이트·유산소 선택과 근육별 실제·기여 세트 통계를 사용합니다. Backend의 목표는 V35이며 기존 기록과 오프라인 고정 요청은 유지합니다. UUID 상세 화면과 GIF 표시 연결은 후속 사용자 UI 범위입니다. 개인 개발 DB의 마지막 적용 기록은 V17이고 이번 작업에서 실제 DB 버전을 조회하지 않았습니다. [표준 운동 인수인계](../overload-server/docs/engineering/standard-exercise-handoff.md)
+현재 계정 화면은 표준 운동 목록·UUID 상세, 신규 웨이트·유산소 선택, 통계·기구 메모·계정 운동 설정을 사용합니다. 공통 검수 DB는 V55입니다. 머신 하이 로우 시연은 계정별 접근을 확인하는 ExerciseDB V2 MP4 PoC입니다. [카탈로그와 시연](../overload-server/docs/api/standard-exercise-catalog.md) · [공통 검수](docs/engineering/frontend.md#review-4175)
 
 <details>
 <summary>초기 통계·PWA 연결 및 당시 DB 적용 기록</summary>
@@ -72,7 +72,7 @@ HOME·ROUTINE 계정 화면은 [V30·V31 주간 프리셋 API](../overload-serve
 
 앱 버전을 표시하는 배포 빌드는 `VITE_OVERLOAD_RELEASE_VERSION`에 확정된 출시 번호를 지정하고 산출물의 `/release.json`을 앱 파일과 함께 제공합니다. [버전 확인과 업데이트](docs/engineering/frontend.md#115-pwa-업데이트)
 
-새 버전은 기존 창을 강제로 새로고침하지 않습니다. 입력의 기기 저장을 확인하고 모든 Overload 창을 닫았다가 다시 열어 적용합니다. API·인증 응답 및 `/media/exercises/` 보호 미디어는 Service Worker 캐시에서 제외합니다.
+새 버전은 기존 창을 강제로 새로고침하지 않습니다. 입력의 기기 저장을 확인하고 모든 Overload 창을 닫았다가 다시 열어 적용합니다. API·인증 응답과 외부 MP4 시연은 Service Worker 캐시에서 제외합니다.
 
 ---
 
@@ -278,11 +278,11 @@ Overload는 **모바일 퍼스트(Mobile First)** 방식을 기반으로 설계�
 
 사용자 정보 및 앱 설정을 관리합니다.
 
-- `세트 사이 휴식`에서 목표 반복 횟수 기준으로 고정된 세 구간의 휴식 시간을 조회·편집하고 계정의 서버 설정에 저장합니다.
-- `휴식 타이머 알림`에서 화면 어둡게·깜빡임, 효과음·중간 알림음을 설정하고 미리 볼 수 있습니다. 계정별로 현재 브라우저에 저장되며 실제 운동에 적용됩니다. 기기 간 동기화는 지원하지 않습니다. [휴식 설정 화면](docs/product/ui-ux.md#세트-사이-휴식)
+- `세트 사이 휴식`에서 목표 반복 횟수 상한 기준으로 고정된 네 구간의 휴식 시간을 조회·편집하고 계정의 서버 설정에 저장합니다.
+- `휴식 타이머 알림`에서 화면 어둡게·깜빡임, 효과음·중간 알림음을 설정하고 미리 볼 수 있습니다. 계정별 서버 설정을 조회해 실제 운동에 적용합니다. 오디오 준비 상태는 현재 기기에서 관리합니다. [휴식 설정 화면](docs/product/ui-ux.md#세트-사이-휴식)
 - 설정 메인에서 표준 운동 정보를 조회하고 앱 설치·오프라인 준비 안내를 확인합니다.
 - `내 계정` 요약과 계정 상세에서 이메일 OTP·Google 로그인 수단, 대표 재인증 이메일을 확인하고 계정 정보를 갱신할 수 있습니다. [설정 화면](docs/product/ui-ux.md#설정-메인)
-- `로그인된 기기 관리`에 들어갈 수 있습니다. 기기 조회와 원격 로그아웃은 서버 미지원이며, 설정 메인의 현재 브라우저 로그아웃은 사용할 수 있습니다. [기기 관리 화면](docs/product/ui-ux.md#로그인된-기기-관리)
+- `로그인된 기기 관리`에 들어갈 수 있습니다. 실제 계정에서 기기를 조회하고 개별·다른 기기·모든 기기의 세션을 종료할 수 있습니다. 현재 기기 종료에는 미전송 운동 보호를 적용합니다. [기기 관리 화면](docs/product/ui-ux.md#로그인된-기기-관리)
 
 ---
 
@@ -417,7 +417,7 @@ overload-pwa/
 | Method | Endpoint | Description |
 |:---|:---|:---|
 | GET | `/api/v1/standard-exercises/search-data`, `/api/v1/manufacturers` | 표준 운동·제조사 조회 |
-| GET / PATCH | `/api/v1/workout-settings` | 현재 사용자 휴식 설정 |
+| GET / PATCH | `/api/v1/workout-settings` | 현재 계정의 휴식·알림 설정 |
 | POST | `/api/v1/workout-sessions` | 운동 시작 |
 | GET | `/api/v1/workout-sessions/active`, `/api/v1/workout-sessions/closed`, `/api/v1/workout-sessions/{id}` | 진행·종료 목록·상세 |
 | GET | `/api/v1/routines` | 운동 루틴 조회 |
@@ -492,24 +492,16 @@ http://localhost:3000
 
 개발 서버는 `host: true`로 LAN 접속을 허용하며, 같은 네트워크의 iPhone에서는 `http://<PC의 LAN IP>:3000`으로 접속합니다. 네트워크·방화벽에서 해당 접속을 허용해야 합니다. `port: 3000`, `strictPort: true`이므로 3000번 포트가 사용 중이면 실행에 실패합니다. iPhone에서도 API 요청은 같은 Origin의 `/api`를 사용하며, 기존 Vite 프록시가 PC의 `http://127.0.0.1:8080`으로 전달합니다.
 
-### 로컬 4173 PWA 검수
+<a id="로컬-4173-pwa-검수"></a>
 
-PC [루프백](http://127.0.0.1:4173/)과 같은 Wi-Fi의 [LAN](http://192.168.0.3:4173/)에서 기존 격리 Spring·PostgreSQL에 연결된 앱을 엽니다. **검토 계정으로 로그인**한 뒤 확인용 루틴을 선택해 홈에서 **운동 시작**까지 확인합니다. 실행 중인 4173에는 프런트엔드 빌드만 반영합니다. 실행 명령, 더미데이터와 세트 저장·이어하기 절차는 [4173 PWA 검수](docs/engineering/frontend.md#review-4173)를 따릅니다.
+### 공통 4175 PWA 검수
 
-### 일회용 격리 OTP 검토
-
-별도 일회용 4173 환경에서 실행 중인 fixture UUID와 해당 실행의 전용 계정을 지정할 때 사용합니다.
-
-```powershell
-node scripts/otp-review-server.mjs <실행 중인 검증 UUID> <전용 테스트 이메일>
-```
-
-[4173 검토 화면](http://127.0.0.1:4173/)에서 `검토 계정으로 로그인`을 누르면 기존 격리 Backend에서 실제 OTP 인증을 처리합니다. 실행 중인 검증 환경과 기존 테스트 계정을 지정합니다. iPhone에서 같은 사설망으로 접속하려면 실행 전에 `OVERLOAD_REVIEW_LAN_IP`에 PC의 사설 IPv4 주소를 지정합니다. 검증 환경을 다시 사용할 때는 같은 실행 UUID를 전달합니다.
+PC [루프백](http://127.0.0.1:4175/) 또는 같은 Wi-Fi의 [LAN](http://192.168.0.9:4175/)에서 기존 전용 계정과 V55 데이터를 사용합니다. 기동·종료와 상태 확인은 [공통 검수 실행 안내](scripts/review/COMMON-REVIEW.md)를 따릅니다. 별도 Chrome의 오프라인·권한·FINISH는 [격리 V55 환경](../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)에서 검증합니다.
 
 ### Production Build
 
 Google 인증은 위 localhost 주소와 [고정 PWA 복귀 설정](docs/engineering/authentication.md)을 사용합니다.
-사설 LAN에서 하는 실제 운동 검수는 [로컬 4173 PWA 검수](docs/engineering/frontend.md#review-4173)를 사용합니다. Google 인증과 운영 HTTPS 검증에는 위 인증 설정을 사용합니다.
+사설 LAN에서 하는 실제 운동 검수는 [공통 4175 PWA 검수](docs/engineering/frontend.md#review-4175)를 사용합니다. Google 인증과 운영 HTTPS 검증에는 위 인증 설정을 사용합니다.
 
 ```bash
 npm run build

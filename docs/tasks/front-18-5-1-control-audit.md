@@ -635,7 +635,7 @@
 
 [공통 UI 파일](../../src/components/ui.tsx) · [공통 조작 모듈](../../src/components/common-ui/ActionButton.tsx) · [검색](../../src/components/SearchList.tsx) · [홈 연결형 드롭다운](../../src/components/common-ui/ConnectedDropdown.tsx) · [전역 기본값](../../src/index.css) · [테마](../../src/app/theme.module.css)
 
-**소스 범위의 예외.** `RoutineEditor`, `CardioPlanEditor`, `WorkoutScreen`, `CardioScreen`, `SettingsScreen`의 숫자·선택 조작은 별도 데모나 프로그램 테스트에서 나타난다. `WeightInput`은 그 경로의 ±와 직접 소수 필드, `RepsInput`은 ±와 직접 정수 필드다. 운영 앱은 `RoutineForm`·`LocalWorkoutFlow`·`RestSettings`에서 해당 흐름을 제공한다. 두 경로의 버튼 수·입력 개수는 합산하지 않았다. [데모 진입점](../../tests/fixtures/review/DemoApp.tsx) · [운영 진입점](../../src/main.tsx)
+**소스 범위의 예외.** `RoutineEditor`, `CardioPlanEditor`, `WorkoutScreen`, `CardioScreen`, `SettingsScreen`의 숫자·선택 조작은 별도 데모나 프로그램 테스트에서 나타난다. `WeightInput`은 그 경로의 ±와 직접 소수 필드, `RepsInput`은 ±와 직접 정수 필드다. 운영 앱은 `RoutineForm`·`LocalWorkoutFlow`·`RestSettings`에서 해당 흐름을 제공한다. 두 경로의 버튼 수·입력 개수는 합산하지 않았다. [데모 진입점](https://github.com/Bona-Stella/overload-pwa/blob/e932c5f14361c9c2b75192ed06a2125d6bbc50b2/tests/fixtures/review/DemoApp.tsx) · [운영 진입점](../../src/main.tsx)
 
 **데이터 정책 근거.** 10.25의 정책 3-1 및 ST-19가 유산소 원계획·실제 측정·거리 미입력의 완료 판단을 별도로 규정한다. 화면에 계산 또는 예상 수치가 표시될 때의 확정 처리와 구별했다. 현행 구현과 정책의 차이는 기존 개발 현황에 기록되어 있어 입력 UI 조사에서 완료 판정 변경의 근거로 사용하지 않았다. [10.25 최신 정책](../product/Overload_UI_Decision_Log_v0.9.md#1025--2026-11-16-최신-정책-확정과-구현-경계) · [정책별 구현 점검](../engineering/frontend.md#2026-11-16-확정-정책별-구현-점검)
 

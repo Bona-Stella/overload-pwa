@@ -42,7 +42,7 @@
 | 이동·포커스 | [navigation](../../src/app/navigation.ts), [Dialog](../../src/components/Dialog.tsx), [AuthApp](../../src/features/auth/AuthApp.tsx), [Workspace](../../src/features/workout-online/WorkoutWorkspace.tsx) |
 | 승인 | [WeightReview](../../src/features/workout-flow/WeightReview.tsx), [WorkoutSummary](../../src/features/workout-flow/WorkoutSummary.tsx), [ClosedWorkout](../../src/features/workout-online/ClosedWorkout.tsx), [summary-data](../../src/features/workout-online/summary-data.ts) |
 | 조합·진행 | [RoutineForm](../../src/features/workout-online/RoutineForm.tsx), [CombinationMemo](../../src/features/workout-online/CombinationMemo.tsx), [LocalWorkoutFlow](../../src/features/workout-local/LocalWorkoutFlow.tsx), [로컬 모델](../../src/features/workout-local/model.ts)·[검증](../../src/features/workout-local/validation.ts) |
-| 시연·회귀 | [RecordPreview](../../src/review/RecordPreview.tsx), [신규 UI 테스트](../../tests/record-ui.test.mjs), 기존 통계·홈·로컬 운동·종료 UI·브라우저 회귀 |
+| 시연·회귀 | [RecordPreview](https://github.com/Bona-Stella/overload-pwa/blob/c68266ac3f39f537845b73dbcf51028286d64216/src/review/RecordPreview.tsx), [신규 UI 테스트](../../tests/record-ui.test.mjs), 기존 통계·홈·로컬 운동·종료 UI·브라우저 회귀 |
 
 ## 검토 환경과 검증
 

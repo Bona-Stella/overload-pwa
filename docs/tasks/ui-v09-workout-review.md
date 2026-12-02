@@ -40,7 +40,7 @@
 - 새 표시 컴포넌트는 [workout-flow](../../src/features/workout-flow/)의 `WorkoutFrame`, `WeightFocus`, `CardioFocus`, `WorkoutSummary`와 운동용 모달이다. 데이터와 콜백을 받으며 인증·저장소·API에 접근하지 않는다.
 - [NumberWheel](../../src/components/NumberWheel.tsx)은 초안용 공통 숫자 조작이다. ±, 세로 스냅, 선택 강조와 내부 직접 입력을 제공한다. 빈 값을 열기만 해서는 확정하지 않으며 소수 입력을 2.5kg 격자로 반올림하지 않는다.
 - `Dialog`는 중첩 휠을 지원하도록 제목 ID를 개별 생성하고, Escape 전파와 포커스 복귀를 보완했다.
-- [WorkoutReview](../../src/review/WorkoutReview.tsx)와 [workout-model](../../src/review/workout-model.ts)이 메모리 상태·조작을 소유한다. [WorkoutRecordReview](../../src/review/WorkoutRecordReview.tsx)가 같은 표시 컴포넌트에 종료 결과를 전달한다.
+- [WorkoutReview](https://github.com/Bona-Stella/overload-pwa/blob/c68266ac3f39f537845b73dbcf51028286d64216/src/review/WorkoutReview.tsx)와 [workout-model](https://github.com/Bona-Stella/overload-pwa/blob/c68266ac3f39f537845b73dbcf51028286d64216/src/review/workout-model.ts)이 메모리 상태·조작을 소유한다. [WorkoutRecordReview](https://github.com/Bona-Stella/overload-pwa/blob/c68266ac3f39f537845b73dbcf51028286d64216/src/review/WorkoutRecordReview.tsx)가 같은 표시 컴포넌트에 종료 결과를 전달한다.
 - 검토 알림 설정은 기존 전체 설정 메뉴에서 접근한다. 화면 깜빡임 ON·5초 전·효과음 ON이 기본이다. 화면 바 반전과 마지막 5초의 탭 내 효과음을 제공한다. reduced-motion에서는 반복 반전을 정적인 테두리로 대체한다.
 
 ## 검토 환경

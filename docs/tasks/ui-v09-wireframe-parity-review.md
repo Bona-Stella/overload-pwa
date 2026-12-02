@@ -1,5 +1,7 @@
 # v0.9 일반 운동 와이어프레임 실제 구현 대조
 
+이 보고서의 로컬 logs 경로는 당시 증빙의 파일 위치를 기록한 것이다. 현재 저장소에는 해당 산출물이 없다.
+
 상태: **HTML 수정·정적 검증 완료 / 사용자 재검수 대기**. 2026-11-13. 사용자 승인·최종 문서 마감·커밋은 하지 않았다.
 
 기준은 PWA 코드 `15a0f6bee4421f799cd691fa435bc8103c1e28e2`이며 현 HEAD는 문서 커밋 `725a9be8bf53e275a2a090c0e7e0afb85e4a7c85`다. 이전 문서의 전체 일치 표기는 이번 점검의 근거로 사용하지 않는다. Backend·DB·API 검토 서버는 실행하지 않으며 구현 코드는 변경하지 않는다.
@@ -85,10 +87,10 @@
 
 비교 캡처는 **36장**: 수정 전3장, 실제 컴포넌트/수정 HTML의16상태32장, 320px1장. 실제 비교 상태는 준비운동·웨이트·중량 모달·휠/직접 입력·순서·세트 편집·검색·유산소 추가/준비·요약·상세·정정·평가·복구·삭제다. 운영 보조 자료는 Git 제외된 `logs/wireframe-parity/`에만 남겼다.
 
-- [비교 갤러리](../../logs/wireframe-parity/comparison.html)
-- [기계 검증 결과](../../logs/wireframe-parity/verification.json)
-- [수정 전 웨이트](../../logs/wireframe-parity/before-weight.png) / [수정 후](../../logs/wireframe-parity/after-weight.png) / [실제 컴포넌트](../../logs/wireframe-parity/actual-weight.png)
-- [수정 전 요약](../../logs/wireframe-parity/before-result.png) / [수정 후](../../logs/wireframe-parity/after-result.png) / [실제 컴포넌트](../../logs/wireframe-parity/actual-result.png)
+- 비교 갤러리 (`logs/wireframe-parity/comparison.html`)
+- 기계 검증 결과 (`logs/wireframe-parity/verification.json`)
+- 수정 전 웨이트 (`logs/wireframe-parity/before-weight.png`) / 수정 후 (`logs/wireframe-parity/after-weight.png`) / 실제 컴포넌트 (`logs/wireframe-parity/actual-weight.png`)
+- 수정 전 요약 (`logs/wireframe-parity/before-result.png`) / 수정 후 (`logs/wireframe-parity/after-result.png`) / 실제 컴포넌트 (`logs/wireframe-parity/actual-result.png`)
 
 갤러리/캡처는 이 작업 환경의 로컬 검수 자료이며 저장소에 커밋되는 문서 자산은 아니다. Frontend/Backend 테스트·Lint·TypeScript·Production Build는 문서 전용 변경이므로 다시 실행하지 않았다. 독립 비교 컴포넌트 번들 생성은 제품 Production Build 검증과 구분한다. 다른36개 화면은 진입·자산·기존 렌더러 보존과 탭 이동 수준의 회귀 확인이며 모든 조합의 기능 검증을 뜻하지 않는다.
 

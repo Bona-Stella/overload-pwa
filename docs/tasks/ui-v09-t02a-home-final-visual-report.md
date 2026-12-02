@@ -1,5 +1,7 @@
 # T02-A 홈 최종 시각 보완 · 달리기 검토 기록
 
+이 보고서의 로컬 logs 경로는 당시 증빙의 파일 위치를 기록한 것이다. 현재 저장소에는 해당 산출물이 없다.
+
 2026-11-06. [직전 홈 세부 개선](ui-v09-t02a-home-details-report.md)에 이은 사용자 최종 검토용 수정이다. 전체 홈 구조·카드·색상·API 판정은 유지했다. commit/push·스테이징은 하지 않았다.
 
 이후 [최종 디테일 수정](ui-v09-t02a-home-polish-report.md)에서 Lucide 표현을 사용자 제공 공식 원형 웨이트 SVG로 교체하고 아이콘–수치 gap5px와 제목 아래 구분선을 적용했다. 아래 채움 Lucide/간격 설명과 캡처는 그 이전 단계의 검증 이력이다.
@@ -24,7 +26,7 @@
 
 | 이전 outline | 현재 채움 |
 |---|---|
-| [393px 전](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/icon-before-393.png) | [393px 후](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/icon-after-393.png) |
+| 393px 전 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/icon-before-393.png`) | 393px 후 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/icon-after-393.png`) |
 
 ## 4. 실제 API로 추가한 검토 기록
 
@@ -50,11 +52,11 @@
 
 | 폭 | 유지할 최종 홈/최근 운동 | 세 경우 동시 검증 |
 |---|---|---|
-| 393px | [전체 홈](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/home-running-393.png) · [최근 운동](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/recent-running-393.png) | [부분·혼합 완료·웨이트 전용](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/recent-three-cases-393.png) |
-| 320px | [전체 홈](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/home-running-320.png) · [최근 운동](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/recent-running-320.png) | [부분·혼합 완료·웨이트 전용](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/recent-three-cases-320.png) |
+| 393px | 전체 홈 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/home-running-393.png`) · 최근 운동 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/recent-running-393.png`) | 부분·혼합 완료·웨이트 전용 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/recent-three-cases-393.png`) |
+| 320px | 전체 홈 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/home-running-320.png`) · 최근 운동 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/recent-running-320.png`) | 부분·혼합 완료·웨이트 전용 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/recent-three-cases-320.png`) |
 
-- [ON 헤더](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/header-on-393.png) / [OFF 헤더](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/header-off-393.png)
-- [HTML 태그 전용 샘플](../../logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/html-tags-fixture-393.png)
+- ON 헤더 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/header-on-393.png`) / OFF 헤더 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/header-off-393.png`)
+- HTML 태그 전용 샘플 (`logs/home-review/b4972e78-a439-42c0-8a28-2f345d767eac/home-final-20261106/html-tags-fixture-393.png`)
 
 393/320px 모두 문서·최근 카드의 가로 overflow가 없고 한 줄/말줄임/아이콘18px·숫자·46px 행 높이를 유지한다. 실제 iPhone은 사용자 검토 단계이며 캡처는 headless Chrome viewport 에뮬레이션이다.
 
