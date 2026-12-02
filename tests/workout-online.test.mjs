@@ -138,6 +138,27 @@ test('opening a different closed record does not invalidate summary data; observ
     assert.equal(s.controller.getSnapshot().recordsRevision, before + 1)
   } finally { s.disconnect() }
 })
+test('confirmed record deletion invalidates visible rows once and is scoped to the account and generation', async t => {
+  const s = setup()
+  t.after(s.disconnect)
+  await settle()
+  const revision = s.controller.getSnapshot().recordsRevision
+  const deleted = session({ status: 'FINISHED', version: '2', deletedAt: '2026-10-31T13:00:00Z' })
+  s.controller.observeClosedRecord({ ...deleted, userId: OTHER }, true)
+  assert.equal(s.controller.getSnapshot().deletedRecords.size, 0)
+  s.controller.observeClosedRecord(deleted)
+  s.controller.observeClosedRecord(deleted)
+  assert.deepEqual([...s.controller.getSnapshot().deletedRecords], [deleted.id])
+  assert.equal(s.controller.getSnapshot().recordsRevision, revision + 1)
+
+  const nextScope = { ...scope, dataGeneration: (BigInt(scope.dataGeneration) + 1n).toString() }
+  s.api.bootstrap = async () => ({ ...structuredClone(bootstrap), scope: nextScope })
+  s.api.active = async () => ({ ...nextScope, session: null })
+  await s.controller.refresh()
+  s.controller.observeClosedRecord(deleted, true)
+  assert.deepEqual(s.controller.getSnapshot().scope, nextScope)
+  assert.equal(s.controller.getSnapshot().deletedRecords.size, 0)
+})
 test('session recheck never returns or persists an older response and does not duplicate the GET',async t=>{
   const s=setup({active:async()=>({...scope,session:session({version:'1'})})})
   t.after(s.disconnect)
@@ -378,6 +399,122 @@ test('settings reconcile a lost response by GET, preserve the submitted version 
   assert.deepEqual(await state.controller.requestWorkoutSettings(null), serverValues)
   assert.equal(state.controller.getSnapshot().data.settings.rest.reps1To5Seconds, 190)
 })
+test('background workout settings share only a pending read at the same version', async t => {
+  const reads = []
+  const s = setup({ getWorkoutSettings: async (_scope, signal) => {
+    const read = Promise.withResolvers()
+    reads.push({ ...read, signal })
+    return read.promise
+  } })
+  t.after(s.disconnect)
+  await settle()
+  const burst = Array.from({ length: 4 }, () => s.controller.refreshWorkoutSettings('background'))
+  const initialCount = reads.length
+  for (const read of reads) read.reject(new WorkoutApiError('WORKOUT_DATA_READ_FAILED', 500))
+  const issues = await Promise.all(burst)
+  assert.ok(issues.every(issue => issue?.message))
+  assert.deepEqual(s.controller.getSnapshot().data.settings, bootstrap.settings)
+  const retry = s.controller.refreshWorkoutSettings('background')
+  reads.at(-1).resolve(bootstrap.settings)
+  assert.equal(await retry, null)
+  const old = s.controller.refreshWorkoutSettings('background')
+  const stale = reads.at(-1)
+  const fresh = s.controller.refreshWorkoutSettings()
+  const updated = { ...bootstrap.settings, version: '2', alerts: { ...bootstrap.settings.alerts, volume: 40 } }
+  reads.at(-1).resolve(updated)
+  assert.equal(await fresh, null)
+  const current = s.controller.refreshWorkoutSettings('background')
+  const currentRead = reads.at(-1)
+  stale.resolve(bootstrap.settings)
+  await old
+  const joined = s.controller.refreshWorkoutSettings('background')
+  const total = reads.length
+  for (const read of reads) read.resolve(updated)
+  assert.deepEqual(await Promise.all([current, joined]), [null, null])
+  assert.deepEqual(s.controller.getSnapshot().data.settings, updated)
+  t.diagnostic(JSON.stringify({ backgroundBurst: initialCount, retry: 1, total }))
+  assert.deepEqual([initialCount, total, currentRead !== stale], [1, 5, true])
+})
+
+test('workout settings PATCH reconciliation does not join a pre-write background GET', async t => {
+  const delayed = gate()
+  const calls = []
+  const latest = { ...bootstrap.settings, version: '1', rest: { ...bootstrap.settings.rest, reps1To5Seconds: 195 } }
+  const s = setup({
+    getWorkoutSettings: async (_scope, signal) => {
+      calls.push('GET')
+      if (calls.length === 1) {
+        const value = await delayed.promise
+        signal.throwIfAborted()
+        return value
+      }
+      return latest
+    },
+    patchWorkoutSettings: async () => {
+      calls.push('PATCH')
+      throw new WorkoutApiError('WORKOUT_DATA_WRITE_FAILED', 503)
+    },
+  })
+  t.after(s.disconnect)
+  await settle()
+  const previous = s.controller.refreshWorkoutSettings('background')
+  assert.equal(await s.controller.requestWorkoutSettings({ dataGeneration: scope.dataGeneration,
+    expectedVersion: '0', rest: { reps1To5Seconds: 195 } }), null)
+  delayed.resolve(bootstrap.settings)
+  await previous
+  assert.deepEqual(s.controller.getSnapshot().data.settings, latest)
+  t.diagnostic(JSON.stringify(calls))
+  assert.deepEqual(calls, ['GET', 'PATCH', 'GET'])
+})
+
+test('background workout settings are isolated across account, data generation and auth recovery', async t => {
+  for (const boundary of ['account', 'generation', 'auth recovery']) await t.test(boundary, async t => {
+    const reads = []
+    let generation = scope.dataGeneration
+    let recovered = bootstrap.settings
+    const s = setup({
+      bootstrap: async userId => {
+        const current = { userId, dataGeneration: generation }
+        return { ...bootstrap, scope: current, settings: { ...recovered, ...current } }
+      },
+      getWorkoutSettings: async (requestScope, signal) => {
+        const read = Promise.withResolvers()
+        reads.push({ ...read, scope: requestScope, signal })
+        return read.promise
+      },
+    })
+    t.after(s.disconnect)
+    await settle()
+    const pending = s.controller.refreshWorkoutSettings('background')
+    let oldResult = bootstrap.settings
+    if (boundary === 'account') s.change({ userId: OTHER })
+    if (boundary === 'generation') {
+      generation = (BigInt(generation) + 1n).toString()
+      await s.controller.refresh()
+    }
+    if (boundary === 'auth recovery') {
+      s.change({ status: 'unavailable', offlineNetworkFailure: true, localWorkoutUserId: scope.userId })
+      assert.ok(await s.controller.refreshWorkoutSettings('background'))
+      recovered = { ...bootstrap.settings, version: '1' }
+      s.change({ status: 'authenticated', offlineNetworkFailure: false, localWorkoutUserId: null })
+      oldResult = { ...bootstrap.settings, version: '99' }
+    }
+    await settle()
+    const currentScope = s.controller.getSnapshot().scope
+    const next = s.controller.refreshWorkoutSettings('background')
+    const latest = { ...bootstrap.settings, ...currentScope, version: '2', alerts: { ...bootstrap.settings.alerts, volume: 25 } }
+    reads.at(-1).resolve(latest)
+    assert.equal(await next, null)
+    reads[0].resolve(oldResult)
+    const result = await pending
+    t.diagnostic(JSON.stringify(reads.map(read => read.scope)))
+    assert.equal(reads.length, 2)
+    assert.ok(reads[0].signal.aborted)
+    assert.ok(result?.message)
+    assert.deepEqual(s.controller.getSnapshot().data.settings, latest)
+  })
+})
+
 test('definitive START clock rejection retires only that attempt and permits a corrected start', async () => {
   const s = setup()
   await settle()

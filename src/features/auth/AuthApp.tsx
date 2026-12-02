@@ -219,9 +219,10 @@ export function AuthApp() {
       const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
       return <AppShell authenticated={authenticated} tab={tab} onNavigate={navigateFromTabs} onRetap={() => {
         if (tab === 'settings') {
-          workspaceActions.current?.refreshTab()
-          setSettingsAccountRetry(value => settingsSummary?.request === value ? value + 1 : value)
-        } else workspaceActions.current?.refreshTab()
+          if (settingsSummary?.request !== settingsAccountRetry) return
+          setSettingsAccountRetry(value => settingsSummary.request === value ? value + 1 : value)
+        }
+        workspaceActions.current?.refreshTab()
       }}
       focused={!!legal || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating}>
     {state.status === 'anonymous' && <LoginScreens hidden={!!legal} state={state} controller={controller} now={now}

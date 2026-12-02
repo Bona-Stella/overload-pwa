@@ -2,7 +2,7 @@ import { cardioRecordedValue } from '../workout-online/cardio-measurement.ts'
 import { compactDuration, formatDuration } from '../../components/duration.ts'
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import type { ReactNode } from 'react'
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
@@ -94,7 +94,9 @@ function ActiveRoutine({ routineName, progress, busy, loading, refreshing, onRes
 type Props = {
   readIssue?: string | null
   enabled?: boolean
+  visible?: boolean
   startupHome?: boolean
+  deletedRecords?: ReadonlySet<string>
   scope: Scope; routines: RoutineList['routines']; api: WorkoutApi; training: TrainingSchedule; statistics: StatisticsApi; visit: number;
   refreshKey: string; active: Session | null; attempt: boolean; busy: boolean; localReady: boolean; localIssue?: string; issue: string | null;
   progress?: ActiveWorkoutProgress
@@ -123,10 +125,12 @@ export function HomePanel(props: Props) {
   const review = useContext(HomeReviewContext)
   const editingSupported = supportsWorkoutEditing()
   const { scope, routines, api, training, statistics, refreshKey, sharedOverviewRevision } = props
+  const canRead = props.enabled !== false && props.visible !== false
   const { schedule, protection, analysis, refresh } = training
   const [clock, setClock] = useState(() => new Date())
   const [reload, setReload] = useState(0)
   const lastWeekReload = useRef(0)
+  const weekFlight = useRef<AbortController | null>(null)
   const [override, setOverride] = useState<RoutineOverride | null>(null)
   const [weekly, setWeekly] = useState<{ key: string; context: string; data: HomeWeek } | null>(null)
   const [weekFailed, setWeekFailed] = useState<string | null>(null)
@@ -157,10 +161,10 @@ export function HomePanel(props: Props) {
   const detailRequest = [detailKey, refreshKey, reload].join('|')
   const detailFailed = !!detailKey && detailFailure === detailRequest
   const wantsDetail = !!detailKey && !props.active && !props.attempt && !props.routineRefreshes?.has(chosenId!)
-  const detailPending = props.enabled !== false && wantsDetail && !detail && !detailFailed
+  const detailPending = canRead && wantsDetail && !detail && !detailFailed
   const hasSchedule = !!preset
   useEffect(() => {
-    if (props.enabled === false || !wantsDetail || !detailKey || !chosenId || chosenVersion === undefined || detail) return
+    if (!canRead || !wantsDetail || !detailKey || !chosenId || chosenVersion === undefined || detail || detailFailed) return
     const abort = new AbortController()
     void readWithDeadline(abort.signal, signal => readSelectedRoutine(scope, api, chosenId, chosenVersion, signal)).then(value => {
       if (!abort.signal.aborted) setDetails(previous => new Map(previous).set(detailKey, value))
@@ -171,13 +175,14 @@ export function HomePanel(props: Props) {
       setDetailFailure(detailRequest)
     })
     return () => abort.abort()
-  }, [scope, api, props.enabled, detailRequest, detailKey, chosenId, chosenVersion, detail, wantsDetail])
+  }, [scope, api, canRead, detailRequest, detailKey, chosenId, chosenVersion, detail, detailFailed, wantsDetail])
 
-  useEffect(() => {
-    if (props.enabled === false || !hasSchedule) return
+  const readWeek = useEffectEvent(() => {
+    if (weekFlight.current || weekly?.key === requestKey || weekFailed === requestKey) return
     const share = lastWeekReload.current === reload ? sharedOverviewRevision : undefined
     lastWeekReload.current = reload
     const abort = new AbortController()
+    weekFlight.current = abort
     void readWithDeadline(abort.signal, signal => statistics.overview(scope, { fromDate, toDateExclusive }, signal, share)).then(overview => {
       if (!abort.signal.aborted) setWeekly({ key: requestKey, context, data: { overview } })
     }).catch(error => {
@@ -185,12 +190,21 @@ export function HomePanel(props: Props) {
       if (boundaryError(error) || readAccessDenied(error)) { setWeekly(null); setDetails(new Map()) }
       if (boundaryError(error)) invalid.current(error)
       setWeekFailed(requestKey)
+    }).finally(() => {
+      if (weekFlight.current === abort) weekFlight.current = null
     })
-    return () => abort.abort()
-  }, [scope, context, requestKey, props.enabled, hasSchedule, fromDate, toDateExclusive, statistics, reload, sharedOverviewRevision])
-
+  })
+  // The record tab can join an Overview already started by Home.
+  useEffect(() => () => {
+    weekFlight.current?.abort()
+    weekFlight.current = null
+  }, [props.enabled, hasSchedule, requestKey, statistics, scope])
   useEffect(() => {
-    if (props.enabled === false) return
+    if (canRead && hasSchedule) readWeek()
+  }, [canRead, hasSchedule, requestKey, statistics, scope])
+
+  const readRecent = useEffectEvent(() => {
+    if (recent?.owner === owner && recent.request === recentRequest) return
     const abort = new AbortController()
     void readWithDeadline(abort.signal, signal => loadRecent(api, scope, signal)).then(data => {
       if (!abort.signal.aborted) setRecent({ owner, request: recentRequest, data })
@@ -200,13 +214,18 @@ export function HomePanel(props: Props) {
       setRecent(previous => ({ owner, request: recentRequest, failed: true, data: !readAccessDenied(error) && !boundaryError(error) && previous?.owner === owner ? previous.data : undefined }))
     })
     return () => abort.abort()
-  }, [api, scope, owner, recentRequest, props.enabled])
+  })
+  useEffect(() => {
+    if (canRead) return readRecent()
+  }, [api, scope, owner, recentRequest, canRead])
   const data = schedule && preset ? { summaries: routines, schedule: { version: schedule.appliedVersion ?? '0', assignments: preset.assignments },
     routines: new Map(detail ? [[detail.id, detail]] : []), unavailable: detailFailed && chosenId ? [chosenId] : [] } : null
   const loading = !data && training.loading
   const week = hasSchedule && weekly?.context === context ? weekly.data : null
   const weekUnavailable = weekly?.key !== requestKey && weekFailed === requestKey || !hasSchedule && !training.loading
   const recentResult = recent?.owner === owner ? recent : null
+  const recentRows = recentResult?.data?.filter(row => !props.deletedRecords?.has(row.id))
+  const displayRecentRows = recentResult?.data?.length && !recentRows?.length ? undefined : recentRows
   useStartupReveal(!!props.startupHome && props.enabled !== false && !props.busy && !training.loading &&
     !detailPending && (!!data || !loading) && (!!week || weekUnavailable))
   const protectedView = protection === 'ACTIVE' || protection === 'COMPLETED'
@@ -214,19 +233,19 @@ export function HomePanel(props: Props) {
     : protection === 'COMPLETED' ? '디로딩 완료 당일 · 일반 운동은 다음 날부터 시작할 수 있습니다.' : null
   const refreshIssue = props.readIssue ?? training.issue
     ?? (week && weekUnavailable ? '이번 주 일정을 새로 불러오지 못했어요.' : undefined)
-    ?? (recentResult?.data && recentResult.failed ? '최근 운동을 모두 불러오지 못했어요.' : undefined)
+    ?? (displayRecentRows && recentResult?.failed ? '최근 운동을 모두 불러오지 못했어요.' : undefined)
   const refreshing = props.busy || training.loading || detailPending || hasSchedule && !weekUnavailable && weekly?.key !== requestKey
     || recentResult?.request !== recentRequest
   const { onReadPending } = props
-  useLayoutEffect(() => { onReadPending?.(refreshing) }, [onReadPending, refreshing])
+  useLayoutEffect(() => { onReadPending?.(canRead && refreshing) }, [onReadPending, canRead, refreshing])
   return <HomeView {...props} localReady={props.localReady && editingSupported}
     localIssue={props.localIssue ?? (!editingSupported ? '이 환경에서 운동 편집 잠금을 사용할 수 없어요.' : undefined)}
     data={data} selection={{ override, setOverride }} detailPending={detailPending}
     startReadIssue={props.readIssue ?? training.issue}
     week={week ?? undefined} weekFailed={weekUnavailable} today={today} loading={loading}
     homeFailed={!!training.issue && !data} refreshing={refreshing}
-    recentRows={recentResult?.data} recentFailed={recentResult?.failed}
-    canStart={props.enabled !== false && editingSupported && props.localReady && !props.readIssue && training.canWrite}
+    recentRows={displayRecentRows} recentFailed={recentResult?.failed}
+    canStart={canRead && editingSupported && props.localReady && !props.readIssue && training.canWrite}
     protectedView={protectedView} completeRest={training.completeRest} protectionNotice={protectionNotice} refreshIssue={refreshIssue} feedbackVisible={props.startupHome !== false}
     header={<HomeTrainingHeader analysis={analysis} protection={protection} />}
     presetFilter={schedule ? { presets: schedule.presets, activeId: schedule.activeId, visit: props.visit } : undefined}

@@ -63,9 +63,10 @@ const scopes = [{ id: 'routine', name: '루틴별' }, { id: 'exercise', name: '�
 const readIssue = '운동 기록을 불러오지 못했어요.'
 
 export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent = false, timeZone, cached, onPage,
-  enabled = true, onViewAll, refreshRef }: {
+  enabled = true, deletedRecords, onViewAll, refreshRef }: {
   api: WorkoutApi; scope: Scope; refreshKey: string; onOpen: (id: string) => void; onInvalid: (error: unknown) => void
   recent?: boolean; timeZone?: string | null; enabled?: boolean; onViewAll?: () => void; refreshRef?: Ref<() => Promise<void>>
+  deletedRecords?: ReadonlySet<string>
   cached: RecordFeedPage | null; onPage: Dispatch<SetStateAction<RecordFeedPage | null>>
 }) {
   const preview = useRecordPreview()
@@ -137,8 +138,9 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
   const searching = request.view === 'SEARCH'
   const options = page?.suggestions?.map(({ name }) => ({ id: name, name,
     description: searchBy === 'ROUTINE' ? '루틴명' : '실제 수행 운동' })) ?? []
-  const rows = page?.sessions ?? []
-  const feedback = useReadErrorToast(enabled && page && !busy ? issue?.issue : undefined)
+  const rows = page?.sessions.filter(row => !deletedRecords?.has(row.id)) ?? []
+  const hasVerifiedPage = page && (rows.length > 0 || page.sessions.length === 0)
+  const feedback = useReadErrorToast(enabled && hasVerifiedPage && !busy ? issue?.issue : undefined)
   const retry = <RefreshButton disabled={!enabled} loading={busy} failure={issue?.issue} onRefresh={() => void load(issue?.cursor)} />
   const range = page?.range
   const clearSearch = () => {
@@ -166,8 +168,8 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
     </Card>}
     {searching && <p role="status" className="muted small">전체 과거 기간 검색 · 월 필터를 적용하지 않습니다.</p>}
     <div className="stack" aria-busy={busy || undefined}>
-      {!page && (issue ? <ContentError title={readIssue} action={retry} /> : <RecordCardPlaceholder />)}
-      {page && !rows.length && <EmptyState icon={<FeedbackIcon name={searching ? 'search' : 'record'} size={24} />}
+      {!hasVerifiedPage && (issue ? <ContentError title={readIssue} action={retry} /> : <RecordCardPlaceholder />)}
+      {hasVerifiedPage && !rows.length && <EmptyState icon={<FeedbackIcon name={searching ? 'search' : 'record'} size={24} />}
         title={searching ? '검색 결과가 없어요' : recent ? '최근 7일간 운동 기록이 없어요' : wholePeriod ? '아직 운동 기록이 없어요' : '선택한 기간에 운동 기록이 없어요'} />}
       {rows.map((row, index) => {
         const week = recordWeek(row.recordDate)
@@ -179,7 +181,7 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
     </div>
     {page?.nextCursor && <Button loading={loadingMore} disabled={!enabled || busy && !loadingMore || !!issue && !issue.cursor}
       onClick={() => void load(page.nextCursor!)}>이전 기록 더 불러오기</Button>}
-    {issue && page && retry}
+    {issue && hasVerifiedPage && retry}
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </section>
 }

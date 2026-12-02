@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { spawn } from 'node:child_process'
+import { createServer } from 'node:http'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { build } from 'vite'
+import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+
+test('active tab refresh in isolated Chromium', { timeout: 60_000 }, async t => {
+  const executable = chromeExecutable()
+  const bundle = await build({ configFile: false, envDir: false, logLevel: 'error', build: {
+    write: false, minify: false, lib: { entry: resolve('tests/fixtures/workout-tab-refresh.jsx'), formats: ['es'] },
+  }, define: { 'process.env.NODE_ENV': '"production"' }, esbuild: { jsx: 'automatic' } })
+  const files = bundle[0].output
+  const entry = files.find(file => file.isEntry)
+  const stylesheet = files.find(file => file.fileName.endsWith('.css'))
+  const result = Promise.withResolvers()
+  const server = createServer(async (req, res) => {
+    if (req.url === '/result' && req.method === 'POST') {
+      const chunks = []
+      for await (const chunk of req) chunks.push(chunk)
+      result.resolve(JSON.parse(Buffer.concat(chunks).toString()))
+      return res.writeHead(204).end()
+    }
+    if (req.url === '/') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
+      `<!doctype html><html lang="ko"><meta name="viewport" content="width=device-width,initial-scale=1">
+      <link rel="stylesheet" href="/${stylesheet.fileName}"><div id="root"></div>
+      <script type="module">import('/${entry.fileName}').catch(error => fetch('/result', {
+        method:'POST', body:JSON.stringify({checks:[{name:'fixture startup',error:error.stack}]})}))</script></html>`)
+    const file = files.find(file => req.url === '/' + file.fileName)
+    if (!file) return res.writeHead(404).end()
+    return res.writeHead(200, { 'Content-Type': file === stylesheet ? 'text/css' : 'text/javascript' }).end(file.source ?? file.code)
+  })
+  const profile = await mkdtemp(join(tmpdir(), 'overload-tab-refresh-'))
+  try {
+    await new Promise((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done))
+    const browser = spawn(executable, ['--headless', '--disable-gpu', '--disable-background-networking',
+      '--no-first-run', '--no-default-browser-check', '--window-size=660,640',
+      '--user-data-dir=' + profile, 'http://127.0.0.1:' + server.address().port], { windowsHide: true, stdio: 'ignore' })
+    const closed = new Promise(done => browser.once('close', done))
+    browser.once('error', result.reject)
+    browser.once('exit', code => result.reject(Error('Chromium exited: ' + code)))
+    const deadline = setTimeout(() => result.reject(Error('Chromium fixture timed out')), 50_000)
+    try {
+      const { checks, measurements } = await result.promise
+      t.diagnostic(JSON.stringify(measurements))
+      assert.ok(checks.length)
+      for (const { name, actual, expected, error } of checks) {
+        await t.test(name, () => { assert.ifError(error); assert.deepEqual(actual, expected) })
+      }
+    } finally {
+      clearTimeout(deadline)
+      browser.kill()
+      await closed
+    }
+  } finally {
+    server.closeAllConnections()
+    await new Promise(done => server.close(done))
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+})

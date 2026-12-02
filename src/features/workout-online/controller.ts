@@ -18,9 +18,9 @@ export type OnlineState = { userId: string | null; scope: Scope | null; data: Bo
   active: Session | null; detail: Session | null; deviceId: string | null; attempt: StartAttempt | null;
   routineRefreshes: ReadonlyMap<string, RoutineRefresh>;
   revalidatingScope?: boolean; readIssue?: boolean; issueCode?: string; startUnconfirmed?: boolean; routineSaveRejected?: boolean;
-  status: 'idle' | 'loading' | 'ready'; busy: boolean; localReady: boolean; localIssue?: string; copySaved: boolean; issue: string | null; notice: string; recordsRevision: number; overviewRevision?: number }
+  status: 'idle' | 'loading' | 'ready'; busy: boolean; localReady: boolean; localIssue?: string; copySaved: boolean; issue: string | null; notice: string; recordsRevision: number; overviewRevision?: number; deletedRecords: ReadonlySet<string> }
 const empty = (): OnlineState => ({ userId: null, scope: null, data: null, selected: null, active: null, detail: null, deviceId: null, attempt: null,
-  routineRefreshes: new Map(), status: 'idle', busy: false, localReady: false, localIssue: undefined, copySaved: false, issue: null, notice: '', recordsRevision: 0 })
+  routineRefreshes: new Map(), status: 'idle', busy: false, localReady: false, localIssue: undefined, copySaved: false, issue: null, notice: '', recordsRevision: 0, deletedRecords: new Set() })
 const eligible = (state: AuthState) => state.status === 'authenticated' && state.pending === null ? state.userId : null
 export function onlineIssue(error: unknown): string {
   if (error instanceof LocalStoreError) return error.message
@@ -58,6 +58,7 @@ export class WorkoutOnlineController {
   private sequence = 0
   private abort: AbortController | null = null
   private routineRead: AbortController | null = null
+  private settingsRead: { scope: Scope; version: string; abort: AbortController; result: Promise<WorkoutSettingsIssue | null> } | null = null
   private needsRevalidation = false
   private readonly onBoundary?: () => void
   constructor(api: WorkoutApi, store: Store = new WorkoutStore(), onBoundary?: () => void) { this.api = api; this.store = store; this.onBoundary = onBoundary }
@@ -71,10 +72,12 @@ export class WorkoutOnlineController {
   }
   private cancel() { this.sequence++; this.abort?.abort(); this.abort = null }
   private cancelRoutineRead() { this.routineRead?.abort(); this.routineRead = null }
+  private cancelSettingsRead() { this.settingsRead?.abort.abort(); this.settingsRead = null }
   connect(auth: AuthSource) {
     this.auth = auth
     const update = () => {
       const authState = auth.getSnapshot()
+      if (this.settingsRead && (eligible(authState) !== this.owner || authState.accountOpen)) this.cancelSettingsRead()
       // Keep only this already admitted workout when authentication expires in memory.
       if (authState.localWorkoutUserId === this.owner && this.owner && this.state.detail?.status === 'ACTIVE') {
         this.cancel(); this.cancelRoutineRead(); this.needsRevalidation = true; this.set({ busy: false, status: 'ready' }); return
@@ -95,7 +98,7 @@ export class WorkoutOnlineController {
       if (owner) void this.refresh()
     }
     const unsubscribe = auth.subscribe(update); update()
-    return () => { unsubscribe(); this.cancel(); this.cancelRoutineRead(); this.auth = null; this.owner = null; this.state = empty(); this.set({}) }
+    return () => { unsubscribe(); this.cancel(); this.cancelRoutineRead(); this.cancelSettingsRead(); this.auth = null; this.owner = null; this.state = empty(); this.set({}) }
   }
   private context() {
     const userId = this.owner
@@ -107,6 +110,7 @@ export class WorkoutOnlineController {
     const { code, status } = (error as { code?: string; status?: number } | null) ?? {}
     if (['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED', 'AUTHENTICATION_REQUIRED'].includes(code ?? '')) {
       this.cancelRoutineRead()
+      this.cancelSettingsRead()
       this.onBoundary?.()
       this.set({ ...empty(), userId: this.owner, issue: onlineIssue(error), issueCode: code, status: 'ready' }); return
     }
@@ -129,6 +133,7 @@ export class WorkoutOnlineController {
         }
         signal.throwIfAborted()
         if (context.current() && previous.scope && (previous.scope.userId !== data.scope.userId || previous.scope.dataGeneration !== data.scope.dataGeneration)) {
+          this.cancelSettingsRead()
           this.set({ ...empty(), userId: context.userId, status: 'loading', busy: true })
         }
         return { data, active: (await this.api.active(data.scope, signal)).session }
@@ -276,18 +281,33 @@ export class WorkoutOnlineController {
     this.set({ data: { ...data, settings } })
   }
 
-  refreshWorkoutSettings = async (): Promise<WorkoutSettingsIssue | null> => {
-    const scope = this.state.scope, auth = this.auth
+  // Only opportunistic tab and online reads can share a request. Editing and START need their own read.
+  refreshWorkoutSettings = async (purpose: 'fresh' | 'background' = 'fresh'): Promise<WorkoutSettingsIssue | null> => {
+    const { scope, data } = this.state, auth = this.auth
     const current = () => !!scope && this.state.scope === scope && auth === this.auth && !!auth
-      && eligible(auth.getSnapshot()) === scope.userId
-    if (!scope || !current()) return { message: '현재 계정의 휴식 설정을 확인할 수 없어요.' }
-    try {
-      const settings = await this.api.getWorkoutSettings(scope, AbortSignal.timeout(10_000))
-      if (current()) { this.acceptWorkoutSettings(scope, settings); return null }
-    } catch (error) {
-      if (current()) this.settingsBoundary(error)
+      && eligible(auth.getSnapshot()) === scope.userId && !this.needsRevalidation && !this.state.revalidatingScope
+    if (!scope || !data || !current()) return { message: '현재 계정의 휴식 설정을 확인할 수 없어요.' }
+    const share = purpose === 'background' && !auth?.getSnapshot().accountOpen
+    const version = data.settings.version, pending = this.settingsRead
+    if (share && pending?.scope === scope && pending.version === version) return pending.result
+    if (share) this.cancelSettingsRead()
+    const abort = new AbortController()
+    const read = async () => {
+      try {
+        const settings = await readWithDeadline(abort.signal, signal => this.api.getWorkoutSettings(scope, signal), 10_000)
+        if (current() && !abort.signal.aborted) { this.acceptWorkoutSettings(scope, settings); return null }
+      } catch (error) {
+        if (current() && !abort.signal.aborted) this.settingsBoundary(error)
+      }
+      return { message: '최신 휴식 설정을 불러오지 못했어요.' }
     }
-    return { message: '최신 휴식 설정을 불러오지 못했어요.' }
+    const result = read()
+    if (!share) return result
+    this.settingsRead = { scope, version, abort, result }
+    try { return await result }
+    finally {
+      if (this.settingsRead?.result === result) this.settingsRead = null
+    }
   }
 
   private settingsBoundary(error: unknown) {
@@ -304,6 +324,7 @@ export class WorkoutOnlineController {
     const { scope, data } = this.state
     const context = scope && data && this.context()
     if (!scope || !data || !context) return { message: '현재 휴식 설정을 확인할 수 없어요. 연결을 확인해 주세요.' }
+    this.cancelSettingsRead()
     this.set({ busy: true })
     const interrupted = { unconfirmed: true, tone: 'warning' as const, message: '휴식 설정 저장 결과를 확인하지 못했어요.' }
     const conflict = { conflict: true, message: '휴식 설정이 변경됐어요. 최신 설정을 확인해 주세요.' }
@@ -329,7 +350,11 @@ export class WorkoutOnlineController {
         return interrupted
       }
     } finally {
-      if (context.current()) this.set({ busy: false })
+      if (context.current()) {
+        // A read that began during the write cannot satisfy a post-write refresh.
+        this.cancelSettingsRead()
+        this.set({ busy: false })
+      }
     }
   }
   showDetail = async (id: string): Promise<Session | null> => {
@@ -371,7 +396,11 @@ export class WorkoutOnlineController {
     if (detail.status === 'ACTIVE' || detail.userId !== this.state.scope?.userId || detail.dataGeneration !== this.state.scope?.dataGeneration) return
     const revision = this.state.recordsRevision
     this.observeSession(detail)
-    if (changed && this.state.recordsRevision === revision) this.set({ recordsRevision: revision + 1 })
+    const deleted = !!detail.deletedAt && !this.state.deletedRecords.has(detail.id)
+    if (deleted || changed && this.state.recordsRevision === revision) {
+      this.set({ recordsRevision: this.state.recordsRevision + Number(this.state.recordsRevision === revision),
+        deletedRecords: deleted ? new Set(this.state.deletedRecords).add(detail.id) : this.state.deletedRecords })
+    }
   }
   invalidateScope = (error: unknown) => this.failure(error)
   takeover = async () => {

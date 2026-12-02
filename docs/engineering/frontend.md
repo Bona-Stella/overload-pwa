@@ -613,6 +613,43 @@ FRONT `ba6f56a`의 작업 트리에서 진행 화면의 참고값과 세트 완�
 - 격리 Chromium에서 지연 응답 전후를 비교했다. 수정 전에는 본문 DOM에 `60kg × 7회`가 있어도 `hidden`과 전체 스켈레톤이 적용됐다. 수정 후 같은 데이터에서 첫 표시와 완료 시 제목 상단은 모두 96.39 CSS px였다. 승인 이력이 있는 표본에서 스크롤 80px, 수행 행 상단 459.70px, 본문 높이 642.50px가 유지됐고 본문 교체·숨김은 0회였다. 상세·변경 이력·중량 검토는 각각 한 번 조회했다. [브라우저 회귀 검사](../../tests/record-detail-cache.test.mjs)
 - 최종 격리 자동 검사 469/469건(상위 검사 포함). A-02 전용 Chromium 50건, A-01 Chromium 51건, `record-quality`·`workspace-boundary`·`workout-feedback-ui` Chromium 21건(실제 Workspace 카드 재선택과 버전 변경 후 앞으로가기 추가 검사 포함), 기록·중량·정정·FINISH/ACK·계정·탐색 등 관련 기존 검사 347건이 통과했다. 오류 응답 뒤 고정 정정 요청을 중복 전송하지 않고 기존 이력으로 확인하는 회귀도 포함한다. TypeScript, ESLint, 프로덕션 빌드와 `git diff --check`를 검증했다. 실제 Spring·DB, iPhone Safari 및 설치형 PWA 실기기 검증은 수행하지 않았다.
 
+**A-03 / F-12 활성 탭 재터치 중복 GET · 2026-12-03**
+
+- FRONT `1a17f68`(A-02)와 BACKEND `0b36f5c`에서 시작했다. 기존 탭별 재조회 가드를 통과한 뒤 운동 설정을 갱신한다. 공유 조건과 쓰기 경계는 [탭 재조회와 앱 전체 재로드](#front18-refresh-protection)를 적용한다.
+- 실제 AppShell·Workspace·Controller를 실행한 격리 Chromium에서 지연 응답 중 홈 재터치 4회의 운동 설정 GET은 4건에서 1건으로 줄었고 루틴 목록 GET은 1건이었다. 설정 응답만 먼저 완료된 후 1회 더 눌렀을 때 설정 GET 누계는 5건에서 1건으로 줄었다. 루틴·기록·설정에서도 같은 5회 조작으로 설정 GET이 각각 5건에서 1건으로 줄었으며, 루틴 목록·진행 세션, Overview·최근 기록, 계정 요약은 각 탭에서 기존대로 1회 갱신됐다. [Chromium 회귀 검사](../../tests/workout-tab-refresh.test.mjs)
+- 완료 후 새 재조회 1건, 실패 후 재시도 1건, 온라인 이벤트와 재터치의 합계 2건에서 1건, START 직전 별도 GET 1건과 고정 START POST 1건을 확인했다. 스크롤·필터·임시 선택과 History가 유지됐고, 접힌 탭의 첫 조작은 펼치기였으며, 기록 하위 화면에서 루트 복귀 후 앞으로가기로 검색어가 복원됐다.
+- Controller 검사에서 설정 PATCH 결과를 확인하는 별도 GET 1건, 이전 응답의 반영 차단, 계정·세대·연결 복구 시 각각 이전 GET 1건과 새 GET 1건을 확인했다. 재조회 실패 뒤에도 마지막 유효 설정과 재시도 경로를 사용할 수 있었다. [Controller 회귀 검사](../../tests/workout-online.test.mjs)
+- 전체 자동 검사 820/820건(상위 검사 포함), A-03 Chromium 22건과 Controller 6건, A-01 Chromium 51건, A-02 Chromium 50건, 종합 Chromium 21건이 통과했다. TypeScript·ESLint·프로덕션 빌드와 `git diff --check`를 확인했다. 실제 Spring·일회용 PostgreSQL 통합 검사는 61/61건 통과했다. Flyway V55 격리 브라우저에서도 루틴 재터치 4회에 설정·루틴 목록 GET이 각각 1건, 완료 뒤 설정 GET이 1건이었다. PATCH 응답 유실을 주입하자 서버에 PATCH 1건과 확인 GET 1건이 도달했고, 증가한 버전의 새 휴식 시간이 화면에 표시됐다. iPhone Safari와 설치형 PWA 실기기 검증은 미실행이다. [격리 환경](../../../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)
+
+**A-04 / F-16 비활성 홈과 기록의 표시 조회 · 2026-12-03**
+
+- 기준선은 FRONT `1a17f68`에 미커밋 A-03을 포함한 작업 트리와 BACKEND `0b36f5c`였다. 활성 탭과 상위 화면의 가시성은 `WorkoutWorkspace`에서 계산한다. 홈은 해당 화면에서 사용하는 오늘의 루틴 상세, 주간 Overview, 최근 수행을 표시 시점에 읽는다. 기록 목록과 Overview도 화면이 표시될 때 해당 조회 조건으로 읽는다. 각 화면의 마운트와 탐색 상태는 유지한다.
+- 루틴 버전, 일정 적용 버전, 운동 기록 변경과 기존 탭 재조회는 기존 revision 및 요청 키를 계속 갱신한다. 숨겨진 동안의 요청 키가 달라지면 복귀 시 최신 키를 사용한다. 같은 계정·데이터 세대·기간에서 확인한 본문은 재검증 동안 유지하며, 같은 키의 완료 결과는 탭 왕복 시 재사용한다. 홈과 기록의 동일 조건 Overview는 이미 진행 중인 요청을 공유한다. 요청 키 교체·계정 경계·언마운트 시 이전 Overview를 취소하고, 홈 최근 운동 등의 화면 전용 요청은 이탈 시 취소한다. 삭제가 확인되면 서버 목록 응답을 기다리는 동안에도 현재 계정·세대의 표시 목록에서 해당 행을 제외한다.
+- 공유 루틴 목록, ACTIVE 확인, 주간 일정·디로딩, START 직전 설정, PATCH 결과 확인과 Snapshot·FINISH/ACK는 기존 보호 경로로 동작한다. 홈의 디로딩 추천 분석은 일정·보호를 확인하는 공유 훅의 읽기 주기에 남겨 뒀다. 설정 요약은 복귀 시 `GET /api/v1/auth/session` 2회로 계정 소유권을 검사하고 `GET /api/v1/auth/identities`, `GET /api/v1/auth/reauth/email/contact`, `GET /api/v1/auth/devices`를 각각 1회 실행한다. 별도 기기에서 달라질 수 있는 데이터에 현재 계약의 검증자나 변경 표지가 없어 이 재검증을 유지한다.
+
+| 실제 V55 Chromium 구간 | HTTP 요청 | 변경 전 | 변경 후 |
+|:--|:--|--:|--:|
+| 홈 → 루틴 단순 이동, 기록 → 홈 단순 복귀 | 화면 데이터 GET | 각 0 | 각 0 |
+| 루틴 활성 탭 재터치 | `GET /api/v1/statistics/overview`와 `GET /api/v1/workout-sessions/closed?view=RECENT_PERFORMED&limit=3` | 각 1 | 각 0 |
+| 같은 재터치 | 루틴 목록·운동 설정·ACTIVE·주간 일정·현재 디로딩 및 디로딩 분석 GET, 세션 확인 GET | 각 1, 세션 2 | 각 1, 세션 2 |
+| 재터치 후 홈 복귀 | 주간 Overview와 `RECENT_PERFORMED` GET | 각 0 | 각 1 |
+| 첫 기록 탭 진입 및 기록 재터치 | 주간 Overview와 `RECENT_7_DAYS` GET | 각 1 | 각 1 |
+| 루틴 생성 후 루틴 탭 재검증 | `POST /api/v1/routines` 및 숨겨진 홈·기록의 Overview, `RECENT_PERFORMED`, `RECENT_7_DAYS` GET | POST 1, GET 각 1 | POST 1, GET 각 0 |
+| 일정 배정 후 루틴 탭 재검증 | `PUT /api/v1/weekly-schedule/presets/{id}/assignments` 및 숨겨진 주간 Overview, 홈 최근 운동·기록 최근 7일 GET | PUT 1, GET 2·1·1 | PUT 1, GET 0·0·0 |
+| 일정 배정 뒤 홈 복귀 | 배정 루틴 상세, 주간 Overview, 홈 최근 운동 GET | 각 0 | 각 1 |
+| 루틴 수정·공식 중량 승인 후 루틴 탭 재검증 | `PUT /api/v1/routines/{id}` 및 숨겨진 Overview, 홈 최근 운동·기록 최근 7일 GET | PUT 1, GET 각 1 | PUT 1, GET 각 0 |
+| 루틴 삭제부터 홈 복귀까지 | `DELETE /api/v1/routines/{id}` 및 Overview, 홈 최근 운동·기록 최근 7일 GET | DELETE 1, GET 2·1·2 | DELETE 1, GET 1·1·0 |
+| FINISH와 종료 요약 표시 | `POST /api/v1/workout-sessions/{id}/finish` 및 숨겨진 Overview, 홈 최근 운동·기록 최근 7일 GET | POST 1, GET 2·2·1 | POST 1, GET 0·0·0 |
+| FINISH 후 홈 복귀 | 주간 Overview와 홈 최근 운동 GET | 각 0 | 각 1 |
+| 기록 정정 후 기록 탭 재조회 | `PATCH /api/v1/workout-sessions/{id}/records`, Overview, 기록 최근 7일 GET | 각 1 | 각 1 |
+| 기록 상세에서 전체 기록 삭제 확정 | `DELETE /api/v1/workout-sessions/{id}` 및 숨겨진 Overview, 홈 최근 운동·기록 최근 7일 GET | DELETE 1, GET 각 1 | DELETE 1, GET 각 0 |
+| 기록 삭제 뒤 각 목록으로 복귀 | 기록의 Overview와 최근 7일, 홈의 Overview와 최근 운동 GET | 각 0 | 각 1 |
+| 설정 첫 진입 및 카탈로그에서 복귀 | 세션·로그인 수단·연락처·기기 GET | 2·1·1·1 | 2·1·1·1 |
+| 휴식 설정 저장과 PATCH 응답 유실 복구 | `PATCH /api/v1/workout-settings`와 결과 확인 GET | 각 1 | 각 1 |
+
+- API 대역 Chromium에서 지연 중 캐시 표시, 실패 후 재시도, 거부된 응답의 표시 제거, 화면 이탈 뒤 늦은 응답 취소, 날짜·주차 경계 및 가시성 복귀, 설정의 연락처·수단·기기 변경 반영을 검증했다. 실제 Spring 및 일회용 PostgreSQL에서는 Flyway 55개, 합성 OTP와 표의 요청을 계측했다. 삭제 후 목록 응답을 지연했을 때 이전에는 삭제한 행이 표시됐으며 수정 후에는 복귀 즉시 제외됐다. 마지막 캐시 행을 삭제한 경우 서버 목록 응답을 받은 뒤 빈 상태를 표시한다. `sync`·`finish`·`boundaries` 실연동 검사와 Backend 통합 검사 915/915건이 통과했다. [Chromium 요청 및 회귀 검사](../../tests/workout-tab-refresh.test.mjs) · [격리 환경](../../../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)
+- 최종 FRONT 자동 검사 837/837건(상위 검사 포함), 탭 재조회 Chromium 38/38건(A-03·A-04), A-01·A-02와 종합 Chromium 21/21건, TypeScript·ESLint·프로덕션 빌드·`git diff --check`가 통과했다. 일정 순환 및 디로딩의 서버 경합은 Backend 통합 검사에서, PWA 복귀에서의 일자 변경과 운동 시작 제한은 API 대역에서 검증했다. iPhone Safari와 설치형 PWA 실기기 검증은 미실행이다.
+
 **FRONT 통합 완료 및 사용자 최종 승인(2026-11-29).** 통합 `main`의 후속 수정 `1d95881`과 최종 검증 범위는 [FRONT 통합 마감](#front-integration-closeout)을 따른다.
 
 [PWA 관리·인증 사용자 최종 승인 및 검증](#pwa-auth-final)에서 2-1·4-1·4-2의 범위와 후속 항목을 확인합니다.
@@ -1610,6 +1647,7 @@ Task 009 5E는 새 의존성 없이 Vite 빌드 플러그인과 네이티브 Ser
 #### 탭 재조회와 앱 전체 재로드
 
 - 활성 탭 재터치는 각 메인 화면의 읽기를 갱신합니다. 홈·루틴은 기존 운동 카탈로그와 버전이 일치하는 루틴 상세를 재사용합니다. 기록은 Overview와 최근 목록을, 설정은 계정 요약을 다시 읽습니다. 이전 계정·데이터 세대의 응답이나 캐시는 현재 화면에 노출하지 않습니다. [탭 조작](../product/ui-ux.md#공통-하단-내비게이션) · [작업 영역](../../src/features/workout-online/WorkoutWorkspace.tsx) · [기록 조회](../../src/features/statistics/StatisticsPanel.tsx)
+- 탭별 재조회 가드를 통과한 요청과 온라인 복귀의 일반 운동 설정 GET은 인증이 유효하고 같은 계정·데이터 세대·설정 버전의 요청이 진행 중일 때 이를 공유합니다. 성공·실패로 완료되면 이후 재조회가 가능합니다. 인증·세대 경계와 운동 설정 PATCH 시작·종료에서는 진행 중인 일반 설정 조회를 취소합니다. PATCH 결과 확인, START·운동 재개 전 확인, 휴식 설정 화면의 별도 확인은 독립된 읽기를 사용합니다. 설정 반영 시 계정·세대와 응답 버전을 검사합니다. [운동 설정 조회](../../src/features/workout-online/controller.ts)
 - 설정의 앱 새로고침은 현재 계정·화면과 저장 보호 조건을 확인한 뒤 페이지를 재로드합니다. 인증·이동·편집 보호, 진행 운동, 로컬 START 요청, 계정·세대별 IndexedDB의 미전송 운동과 미확정 기록 쓰기를 확인합니다. 안전을 확인하지 못하면 공통 Toast를 표시합니다. [설정 조작](../product/ui-ux.md#설정-메인) · [앱 진입점](../../src/features/auth/AuthApp.tsx) · [로컬 조회](../../src/features/workout-online/storage.ts)
 - 전체 재로드는 기존 로그인과 브라우저 저장소·캐시를 그대로 사용합니다. Service Worker의 새 버전 안내와 설치 흐름은 위 업데이트 정책을 따릅니다. [앱 설치·업데이트 상태](../../src/pwa/PwaStatus.tsx)
 

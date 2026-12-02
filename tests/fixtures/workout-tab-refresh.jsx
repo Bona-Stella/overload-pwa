@@ -1,0 +1,424 @@
+import React, { useSyncExternalStore } from 'react'
+import { createRoot } from 'react-dom/client'
+import { AuthApi } from '../../src/features/auth/api.ts'
+import { AuthApp } from '../../src/features/auth/AuthApp.tsx'
+import { AuthContext } from '../../src/features/auth/context.ts'
+import { AuthController } from '../../src/features/auth/controller.ts'
+import { WorkoutStore } from '../../src/features/workout-online/storage.ts'
+import { cachedWorkoutSettings } from '../../src/features/workout-online/workout-settings.ts'
+import { offlineAccess } from '../../src/features/workout-local/offline.ts'
+import { bootstrap, routine, scope, session, DEVICE, OTHER } from './workout-online-data.mjs'
+import { emptyOverviewGroups } from './review/overview-groups.ts'
+import '../../src/index.css'
+
+const settings = '/api/v1/workout-settings'
+const routines = '/api/v1/routines'
+const overview = '/api/v1/statistics/overview'
+const closed = '/api/v1/workout-sessions/closed'
+const activePath = '/api/v1/workout-sessions/active'
+const startPath = '/api/v1/workout-sessions'
+const devices = '/api/v1/auth/devices'
+const schedule = '/api/v1/weekly-schedule'
+const protection = '/api/v1/deload-periods/current'
+const contact = '/api/v1/auth/reauth/email/contact'
+const checks = [], measurements = {}, requests = [], holds = new Map()
+const check = (name, actual, expected) => checks.push({ name, actual, expected })
+const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
+const count = (path, method = 'GET', from = 0) => requests.slice(from).filter(r => r.path === path && r.method === method).length
+const hold = (path, method = 'GET') => { const pending = []; holds.set(method + path, pending); return pending }
+const release = (path, method = 'GET', reply) => {
+  const key = method + path
+  const pending = holds.get(key) ?? []
+  holds.delete(key)
+  for (const read of pending) read.resolve(reply ?? read.reply)
+}
+const store = new WorkoutStore()
+let serverSettings = structuredClone(bootstrap.settings), active = null
+let routineSummaries = bootstrap.routines, routineDetail = routine, maskedEmail
+let hasGoogle = false, hasDevice = false, deloadPeriod = null
+async function fetcher(input, options) {
+  const { pathname: path, searchParams } = new URL(input, location.origin)
+  const method = options.method
+  const body = options.body ? JSON.parse(options.body) : null
+  requests.push({ path, method, body, query: searchParams.toString(), tab: document.querySelector('nav button[aria-current="page"]')?.dataset.tab })
+  let reply
+  if (path === settings) reply = response(serverSettings)
+  else if (path === '/api/v1/auth/session') reply = response({ userId: scope.userId })
+  else if (path === '/api/v1/auth/csrf') reply = response({ headerName: 'X-CSRF-TOKEN', token: 'isolated-tab-fixture' })
+  else if (path === '/api/v1/auth/identities') reply = response({ identities: hasGoogle ? [{ id: OTHER, provider: 'google' }] : [] })
+  else if (path === contact) reply = response(maskedEmail ? { status: 'VERIFIED', maskedEmail } : { status: 'REQUIRED' })
+  else if (path === devices) reply = response({ userId: scope.userId, currentDeviceId: hasDevice ? DEVICE : null,
+    devices: hasDevice ? [{ deviceId: DEVICE, current: true, status: 'SIGNED_IN', os: 'macOS', browser: 'Chrome',
+      deviceType: 'DESKTOP', loginStartedAt: '2026-11-01T00:00:00Z', lastAuthenticatedAt: '2026-11-01T00:30:00Z' }] : [] })
+  else if (path === routines) reply = response({ ...scope, routines: routineSummaries })
+  else if (path === routines + '/' + routine.id) reply = response(routineDetail)
+  else if (path === '/api/v1/standard-exercises/search-data') reply = response({ schemaVersion: 1, exercises: bootstrap.exercises })
+  else if (path === '/api/v1/standard-exercises/catalog') reply = response({ exercises: [] })
+  else if (path === '/api/v1/standard-exercises/cardio-choices') reply = response({ activities: [] })
+  else if (path === '/api/v1/manufacturers') reply = response({ manufacturers: [] })
+  else if (path === schedule) reply = response({ dataGeneration: scope.dataGeneration, stateVersion: '0', activePresetId: OTHER,
+    timeZone: 'Asia/Seoul', appliedScheduleVersion: null, appliedAt: null, autoEnabled: false, nextRotationAt: null,
+    presets: [{ id: OTHER, name: '검수 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false,
+      assignments: Array.from({ length: 7 }, (_, day) => ({ dayOfWeek: day + 1, routineId: routine.id })) }] })
+  else if (path === protection) reply = response({ ...scope, period: deloadPeriod })
+  else if (path === '/api/v1/deload-analysis') reply = response({ ...scope, enabled: true, calculationStatus: 'INITIAL',
+    confirmedWeeks: null, recommendationThreshold: { numerator: '8', denominator: '1' } })
+  else if (path === overview) reply = response({ statistics: { ...scope, fromDate: searchParams.get('fromDate'),
+    toDateExclusive: searchParams.get('toDateExclusive'), planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null,
+    routineAchievementPercent: null, summary: { plannedSets: '0', completedSets: '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
+    officialWorkoutMs: '0', sessionsWithoutCompleteTiming: '0', cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], cardio: [] },
+  effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() })
+  else if (path === closed) reply = response({ ...scope, sessions: [], nextCursor: null,
+    range: { fromDate: null, toDateExclusive: null, timeZone: null, dateBasis: null },
+    ...(searchParams.get('view') === 'SEARCH' ? { suggestions: [] } : {}) })
+  else if (path === activePath) reply = response({ ...scope, session: active })
+  else if (path === startPath && method === 'POST') {
+    const { id, startedAt, workoutDate, startedTimeZone, editorDeviceId } = body
+    active = session({ id, startedAt, workoutDate, startedTimeZone, editorDeviceId, lastWorkoutSyncedAt: startedAt })
+    reply = response(active, 201)
+  } else if (active && path === startPath + '/' + active.id) reply = response(active)
+  else if (path.endsWith('/recent-performance/lookup')) reply = response({ ...scope, items: [] })
+  else throw new Error('Unexpected API request: ' + method + ' ' + path)
+  const pending = holds.get(method + path)
+  if (!pending) return reply
+  const gate = Promise.withResolvers()
+  pending.push({ ...gate, reply, signal: options.signal })
+  return gate.promise
+}
+
+const auth = new AuthController(new AuthApi(fetcher), undefined, undefined, undefined, offlineAccess)
+function App() {
+  const state = useSyncExternalStore(auth.subscribe, auth.getSnapshot, auth.getSnapshot)
+  return <AuthContext value={{ state, controller: auth }}><AuthApp /></AuthContext>
+}
+const root = createRoot(document.querySelector('#root'), { onUncaughtError: error => checks.push({ name: 'React render', error: error.stack }) })
+root.render(<App />)
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+const flush = async () => { await frame(); await frame(); await frame() }
+async function until(predicate, name) {
+  for (let i = 0; i < 180; i++) {
+    const value = await predicate()
+    if (value) return value
+    await frame()
+  }
+  throw new Error('Timed out: ' + name)
+}
+const visible = selector => [...document.querySelectorAll(selector)].find(node => node.checkVisibility())
+const button = label => [...document.querySelectorAll('button')].find(node =>
+  node.checkVisibility() && !node.disabled && (node.textContent.trim() === label || node.ariaLabel === label))
+const tab = name => visible(`nav button[data-tab="${name}"]:not([inert]):not(:disabled)`)
+async function tap(name, times = 1) {
+  for (let i = 0; i < times; i++) {
+    const target = await until(() => tab(name), name + ' tab')
+    target.click()
+    await frame()
+  }
+}
+const collapsed = () => visible('nav[aria-label="기본 탐색"]')?.dataset.collapsed === 'true'
+const position = () => [history.length, history.state, location.href, scrollY]
+const startButton = () => visible('[data-click-action="start"]:not(:disabled)')
+const routineFilter = () => visible('button[data-dropdown-label="저장된 루틴 필터"]')
+
+let measuredFrom = 0
+async function measure(name, action) {
+  await action?.()
+  await flush()
+  const rows = requests.slice(measuredFrom).map(({ method, path, query, tab }) => [tab ?? '-', method, path + (query ? '?' + query : '')].join(' '))
+  measuredFrom = requests.length
+  const counts = rows.reduce((counts, key) => ({ ...counts, [key]: (counts[key] ?? 0) + 1 }), {})
+  measurements[name] = counts
+  return counts
+}
+const homeReads = counts => Object.entries(counts).reduce(([recent, week], [request, n]) =>
+  [recent + (request.includes('view=RECENT_PERFORMED') ? n : 0), week + (request.includes(overview + '?') ? n : 0)], [0, 0])
+
+async function inactiveReads() {
+  await until(startButton, 'initial home ready')
+  await measure('initialHome')
+  await measure('homeToRoutines', () => tap('routines'))
+  const from = requests.length
+  const retap = await measure('routineRetap', async () => {
+    await tap('routines')
+    await until(() => count(protection, 'GET', from), 'routine protection refreshed')
+  })
+  check('A-04 inactive home sends neither recent nor weekly requests on routine retap', homeReads(retap), [0, 0])
+  check('A-04 routine retap keeps list, ACTIVE, settings, schedule and protection',
+    [routines, activePath, settings, schedule, protection].map(path => count(path, 'GET', from)), [1, 1, 1, 1, 1])
+  await measure('routinesToHome', () => tap('home'))
+  await measure('homeToHistory', () => tap('history'))
+  await measure('historyRetap', () => tap('history'))
+  await measure('historyToHome', () => tap('home'))
+  await measure('unchangedHomeRoundTrip', async () => { await tap('routines'); await tap('home') })
+  check('A-04 unchanged home round trip reuses its current data', homeReads(measurements.unchangedHomeRoundTrip), [0, 0])
+
+  await measure('homeToRoutinesForUpdate', () => tap('routines'))
+  routineDetail = { ...routine, name: '다른 기기에서 수정된 루틴', version: (BigInt(routine.version) + 1n).toString() }
+  routineSummaries = [{ ...bootstrap.routines[0], name: routineDetail.name, version: routineDetail.version }]
+  const changed = requests.length
+  await measure('routineVersionChange', async () => {
+    await tap('routines')
+    await until(() => count(protection, 'GET', changed) && document.body.innerText.includes(routineDetail.name), 'changed and revalidated routines')
+  })
+  check('A-04 changed server routine defers the home recent read', homeReads(measurements.routineVersionChange)[0], 0)
+  check('A-04 changed routine defers the inactive record feed',
+    Object.keys(measurements.routineVersionChange).some(request => request.includes('view=RECENT_7_DAYS')), false)
+  const recent = hold(closed), week = hold(overview)
+  await measure('homeReturnWithDelayedRead', () => tap('home'))
+  check('A-04 return requests the current home keys',
+    [recent.some(read => !read.signal.aborted), week.some(read => !read.signal.aborted)], [true, true])
+  check('A-04 valid recent and weekly body stays mounted while revalidating', [
+    !!visible('section[aria-label="홈"] [aria-label="이번 주 일정"] button[aria-current="date"]'),
+    visible('section[aria-label="홈"] [aria-label="최근 운동"]')?.innerText.includes('아직 운동 기록이 없어요'),
+    !!visible('[data-loading-skeleton="home-recent"],[data-loading-skeleton="home-week"]'),
+  ], [true, true, false])
+  release(closed)
+  release(overview)
+  await until(() => startButton() && document.body.innerText.includes(routineDetail.name), 'home displays the updated version')
+  routineDetail = { ...routine, version: (BigInt(routineDetail.version) + 1n).toString() }
+  routineSummaries = [{ ...bootstrap.routines[0], version: routineDetail.version }]
+  await measure('restoreFixtureRoutine', async () => { await tap('home'); await until(() => startButton() && document.body.innerText.includes(routine.name), 'fixture routine restored') })
+
+  const settingsMain = () => visible('section[aria-label="설정"]')
+  await measure('settingsFirstVisit', async () => { await tap('settings'); await until(() => settingsMain()?.innerText.includes('0대'), 'account summary') })
+  for (const [name, email] of [['settingsCatalogRoundTrip', undefined], ['settingsCatalogWithExternalChange', 'n***@***']]) {
+    await measure(name + 'Open', async () => {
+      ;(await until(() => [...(settingsMain()?.querySelectorAll('button') ?? [])].find(b => b.textContent.includes('운동 종목 보기')), 'catalog link')).click()
+      await until(() => button('설정으로 돌아가기'), 'settings catalog')
+    })
+    maskedEmail = email
+    hasGoogle = hasDevice = !!email
+    await measure(name + 'Return', async () => {
+      button('설정으로 돌아가기').click()
+      await until(() => {
+        const summary = settingsMain()?.innerText ?? ''
+        return email ? [email, 'Google', '1대'].every(value => summary.includes(value)) : summary.includes('0대')
+      }, 'updated contact, login method and device summary')
+    })
+    const counts = measurements[name + 'Return']
+    check('A-04 ' + name + ' revalidates account ownership and data', [
+      '/api/v1/auth/session', '/api/v1/auth/identities', contact, devices,
+    ].map(path => counts['settings GET ' + path] ?? 0), [2, 1, 1, 1])
+  }
+  await tap('home')
+}
+
+async function inactiveRecovery() {
+  const NativeDate = window.Date
+  const currentDay = () => visible('section[aria-label="홈"] [aria-current="date"]')?.ariaLabel?.slice(0, 10)
+  const firstDay = await until(currentDay, 'cached day before app return')
+  const returnToApp = () => {
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+  }
+  try {
+    await measure('hideHomeBeforeWeekChange', () => tap('routines'))
+    window.Date = class extends NativeDate {
+      constructor(...args) { super(...(args.length ? args : [NativeDate.now() + 7 * 86400000])) }
+    }
+    deloadPeriod = { status: 'COMPLETED', currentMethod: 'RECOVERY' }
+    const from = requests.length
+    await measure('weekBoundaryWithHiddenHome', async () => {
+      returnToApp()
+      await until(() => count(schedule, 'GET', from), 'schedule verified on app return')
+    })
+    check('A-04 app return checks schedule and deload once without hidden home reads',
+      [count(schedule, 'GET', from), count(protection, 'GET', from), homeReads(measurements.weekBoundaryWithHiddenHome)], [1, 1, [0, 0]])
+    await measure('homeReturnInNewWeek', async () => {
+      await tap('home')
+      await until(() => currentDay() && currentDay() !== firstDay, 'new week replaces old week')
+    })
+    check('A-04 new week has a new overview key and confirmed deload blocks START',
+      [homeReads(measurements.homeReturnInNewWeek), !!startButton(), document.body.innerText.includes('일반 운동은 다음 날부터 시작할 수 있습니다')], [[1, 1], false, true])
+  } finally {
+    window.Date = NativeDate
+    deloadPeriod = null
+    returnToApp()
+  }
+  await until(startButton, 'home returns to the fixture date')
+  await flush()
+
+  const cachedRecent = () => visible('section[aria-label="홈"] [aria-label="최근 운동"]')?.innerText.includes('아직 운동 기록이 없어요')
+  const late = hold(closed)
+  await tap('home')
+  await until(() => late.length, 'pending home recent read')
+  await tap('routines')
+  check('A-04 leaving home cancels an in-flight display read', late.every(read => read.signal.aborted), true)
+  release(closed, 'GET', response({ code: 'AUTHORIZATION_DENIED' }, 403))
+  await flush()
+  const pending = hold(closed)
+  await tap('home')
+  await until(() => pending.length, 'deferred home request on return')
+  check('A-04 declined response from hidden home did not clear its valid body', cachedRecent(), true)
+  release(closed, 'GET', response({ code: 'WORKOUT_DATA_READ_FAILED' }, 503))
+  await until(() => document.body.innerText.includes('최근 운동을 모두 불러오지 못했어요'), 'cache revalidation error')
+  check('A-04 ordinary read failure keeps the valid body', cachedRecent(), true)
+  const rejected = hold(closed)
+  await tap('home')
+  await until(() => rejected.length, 'retry after ordinary failure')
+  release(closed, 'GET', response({ code: 'AUTHORIZATION_DENIED' }, 403))
+  await until(() => document.body.innerText.includes('최근 운동을 불러오지 못했어요'), 'permission-denied empty cache')
+  check('A-04 a current denied response removes the cached body', cachedRecent(), false)
+  const withoutCache = hold(closed)
+  await tap('home')
+  await until(() => withoutCache.length, 'retry without a verified body')
+  release(closed, 'GET', response({ code: 'WORKOUT_DATA_READ_FAILED' }, 503))
+  await flush()
+  await until(() => document.body.innerText.includes('최근 운동을 불러오지 못했어요'), 'ordinary error without a verified body')
+  check('A-04 ordinary failure without a cache shows an error instead of an empty result', cachedRecent(), false)
+  await tap('home')
+  await until(cachedRecent, 'home recent recovered')
+}
+
+async function repeatedHome() {
+  await until(startButton, 'routinely scheduled START')
+  await flush()
+  const chooser = await until(() => button('오늘만 다른 루틴 선택'), 'home choice')
+  chooser.click()
+  ;(await until(() => button('휴식'), 'rest filter')).click()
+  await frame()
+  ;(await until(() => visible('[aria-label="선택할 루틴"] [data-dropdown-item]'), 'temporary rest')).click()
+  await until(() => document.body.innerText.includes('오늘은 쉬어가는 날'), 'temporary selection')
+  await flush()
+  scrollTo(0, 150)
+  await until(collapsed, 'collapsed navigation')
+  const from = requests.length, before = position()
+  await tap('home')
+  await until(() => !collapsed(), 'expanded navigation')
+  check('T08 collapsed first tap only expands', [count(settings, 'GET', from), count(routines, 'GET', from), position()], [0, 0, before])
+  hold(settings)
+  hold(routines)
+  await tap('home', 4)
+  measurements.homeBurst = { settings: count(settings, 'GET', from), routines: count(routines, 'GET', from) }
+  check('T01 four home retaps share the settings GET and routine list', measurements.homeBurst, { settings: 1, routines: 1 })
+  release(settings)
+  await flush()
+  await tap('home')
+  measurements.homeGuardAfterSettings = count(settings, 'GET', from)
+  check('T01 held routine refresh blocks another settings read after settings settles', measurements.homeGuardAfterSettings, 1)
+  release(routines)
+  await until(() => count(activePath, 'GET', from), 'home active session refresh')
+  await flush()
+  check('T08 home retap preserves History, scroll and temporary rest', [position(), !!startButton()], [before, false])
+  chooser.click()
+  check('T08 home filter remains selected', (await until(() => button('휴식'), 'rest filter retained')).getAttribute('aria-pressed'), 'true')
+  button('전체').click()
+  await frame()
+  ;(await until(() => visible('[aria-label="선택할 루틴"] [data-dropdown-item]'), 'restore routine choice')).click()
+  await until(startButton, 'rest selection cleared')
+  scrollTo(0, 0)
+  await flush()
+  const again = requests.length
+  hold(settings)
+  await tap('home')
+  await until(() => count(activePath, 'GET', again), 'completed home refresh can run again')
+  measurements.completed = { settings: count(settings, 'GET', again), routines: count(routines, 'GET', again) }
+  check('T02 new tap after settlement performs a fresh read', measurements.completed, { settings: 1, routines: 1 })
+  release(settings, 'GET', response({ code: 'WORKOUT_DATA_READ_FAILED' }, 500))
+  await until(startButton, 'ordinary failure retains valid home')
+  await flush()
+  check('T03 ordinary settings failure preserves the last valid settings', cachedWorkoutSettings(scope)?.version, '0')
+  const retry = requests.length
+  serverSettings = { ...serverSettings, version: '1' }
+  await tap('home')
+  await until(() => cachedWorkoutSettings(scope)?.version === '1', 'settings retry succeeds')
+  measurements.failedThenRetried = [count(settings, 'GET', again) - count(settings, 'GET', retry), count(settings, 'GET', retry)]
+  check('T03 failure clears the flight and permits retry', measurements.failedThenRetried, [1, 1])
+  await until(startButton, 'home refresh completes')
+}
+
+async function otherTabs() {
+  for (const [name, required] of [['routines', [routines, activePath]], ['history', [overview, closed]], ['settings', [devices]]]) {
+    await tap(name)
+    await until(() => tab(name)?.ariaCurrent === 'page', name + ' active')
+    await flush()
+    if (name === 'routines') {
+      ;(await until(routineFilter, 'routine filter')).click()
+      ;(await until(() => button('오래된순'), 'routine filter option')).click()
+      await flush()
+    }
+    const from = requests.length, before = position()
+    hold(settings)
+    for (const path of required) hold(path)
+    await tap(name, 4)
+    await until(() => count(required[0], 'GET', from), name + ' requests its main data')
+    release(settings)
+    await flush()
+    await tap(name)
+    for (const path of required) release(path)
+    await until(() => required.every(path => count(path, 'GET', from)), name + ' required refreshes')
+    await flush()
+    const counts = Object.fromEntries([settings, ...required].map(path => [path, count(path, 'GET', from)]))
+    measurements[name] = counts
+    check('T07 ' + name + ' preserves required reads with one settings GET', Object.values(counts), [1, ...required.map(() => 1)])
+    check('T08 ' + name + ' root retap preserves history and scroll', position(), before)
+    if (name === 'routines') {
+      check('T08 routine filter remains selected', routineFilter()?.textContent.trim(), '오래된순')
+    } else if (name === 'history') {
+      const all = [...document.querySelectorAll('button')].find(b => b.checkVisibility() && b.textContent.startsWith('전체 보기'))
+      all.click()
+      const input = await until(() => visible('.record-search input'), 'history search input')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '벤치')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await flush()
+      const subpage = requests.length
+      await tap(name)
+      await until(() => !visible('.record-search input'), 'history returns to root')
+      check('T08 history subpage retap follows navigation without settings GET', count(settings, 'GET', subpage), 0)
+      history.forward()
+      const reopened = await until(() => visible('.record-search input'), 'history Forward restores search')
+      check('T08 History Forward preserves the search term', reopened.value, '벤치')
+      await tap(name)
+      await until(() => !visible('.record-search input'), 'history root restored')
+    }
+  }
+}
+
+async function recoveryAndStart() {
+  await tap('home')
+  await until(startButton, 'home ready before recovery')
+  await flush()
+  const from = requests.length
+  const reading = hold(settings)
+  window.dispatchEvent(new Event('online'))
+  await until(() => reading.length, 'online settings refresh')
+  await tap('home')
+  window.dispatchEvent(new PageTransitionEvent('pageshow'))
+  await until(() => count(schedule, 'GET', from), 'browser return schedule refresh')
+  await until(startButton, 'home ready during pending background settings')
+  const start = requests.length
+  measurements.recovery = { settings: count(settings, 'GET', from), schedules: count(schedule, 'GET', from) }
+  check('T09 online and retap share one settings read while browser return still refreshes schedule', [measurements.recovery.settings, measurements.recovery.schedules > 0], [1, true])
+  serverSettings = { ...serverSettings, version: '2', rest: { ...serverSettings.rest, reps6To10Seconds: 177 } }
+  hold(startPath, 'POST')
+  startButton().click()
+  await until(() => count(settings, 'GET', start), 'START issues its own GET')
+  check('T05 START does not send before fresh settings settle', count(startPath, 'POST', start), 0)
+  for (const request of reading.slice(count(settings, 'GET', from) - 1)) request.resolve(response(serverSettings))
+  await until(() => count(startPath, 'POST', start), 'fixed START')
+  const pending = await store.attempt(scope)
+  const sent = requests.find(r => r.path === startPath && r.method === 'POST').body
+  measurements.start = { settings: count(settings, 'GET', start), posts: count(startPath, 'POST', start) }
+  check('T05 fresh settings precede one START and the sent body is already durable', [measurements.start, cachedWorkoutSettings(scope)?.rest.reps6To10Seconds, pending?.request],
+    [{ settings: 1, posts: 1 }, 177, sent])
+  release(settings)
+  release(startPath, 'POST')
+  await until(() => visible('[data-workout-frame]'), 'workout editor opened')
+  check('T05 saved session copy retires the fixed request and late GET keeps latest settings',
+    [(await store.copies(scope)).some(copy => copy.sessionId === sent.id), await store.attempt(scope), cachedWorkoutSettings(scope)?.version], [true, null, '2'])
+}
+
+try {
+  await auth.start()
+  for (const scenario of [inactiveReads, inactiveRecovery, repeatedHome, otherTabs, recoveryAndStart]) {
+    try { await scenario() }
+    catch (error) {
+      checks.push({ name: scenario.name, error: error.stack })
+      for (const pending of holds.values()) for (const read of pending) read.resolve(read.reply)
+      holds.clear()
+    }
+  }
+} finally {
+  root.unmount()
+  await fetch('/result', { method: 'POST', body: JSON.stringify({ checks, measurements }) })
+}
