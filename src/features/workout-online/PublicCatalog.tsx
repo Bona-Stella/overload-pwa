@@ -84,7 +84,6 @@ export function CatalogView({ items, failed = false, message, refreshing = false
     pageRead.cancel()
     openFeedback.clear()
     selectedRow.current = trigger
-    listScroll.current = window.scrollY
     const cached = detailCache?.get(item.id)
     if (!loadDetail || cached) { setPrepared(undefined); setSelected(item.id); return }
     void pageRead.read(signal => loadDetail(item.id, signal), detail => {
@@ -93,7 +92,6 @@ export function CatalogView({ items, failed = false, message, refreshing = false
       setSelected(item.id)
     }, error => openFeedback.show(readFailure(error, '운동 정보를 불러오지 못했어요.'), 'error'))
   }
-  const listScroll = useRef(0)
   const readIssue = '운동 목록을 불러오지 못했어요.'
   const feedback = useReadErrorToast(!selectedId && failed && items && !refreshing ? message ?? readIssue : null)
   const retry = onRetry && <RefreshButton onRefresh={onRetry} loading={refreshing} failure={!items && failed ? message ?? readIssue : null} />
@@ -101,13 +99,10 @@ export function CatalogView({ items, failed = false, message, refreshing = false
   useLayoutEffect(() => {
     if (selectedId) {
       detailTitle.current?.focus({ preventScroll: true })
-      window.scrollTo(0, 0)
     } else if (selectedRow.current?.isConnected) {
       selectedRow.current.focus({ preventScroll: true })
-      window.scrollTo(0, listScroll.current)
     } else {
       listTitle.current?.focus({ preventScroll: true })
-      window.scrollTo(0, 0)
     }
   }, [selectedId])
 

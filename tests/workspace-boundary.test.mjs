@@ -229,7 +229,7 @@ test('real React reconciliation respects workout, settings, account, generation 
       assert.match(await reviewText(), /중량 변경 승인 이력/)
       await evaluate('history.back()')
       await wait(() => visible(card))
-      assert.equal(await evaluate('scrollY'), sourceScroll, 'Back restores the originating scroll position')
+      assert.equal(await evaluate('scrollY'), 0, 'Back returns to the top of the originating screen')
       assert.equal(await evaluate('document.activeElement === window.recordTrigger'), true, 'Back restores the selected record')
     }
     await t.test('record row version gates real detail cache on selection and browser Forward', async () => {

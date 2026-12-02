@@ -109,7 +109,7 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false, lo
   const previewFlash = previewAlerts.visual === 'flash'
   useRestTimerAudio(audio, { id: run?.id ?? null, ends: run?.ends, remaining: seconds, now, countdown: previewAlerts.sound, middleAt: previewAlerts.middle ? 10 : undefined })
 
-  useLayoutEffect(() => { title.current?.focus({ preventScroll: true }); window.scrollTo(0, 0) }, [])
+  useLayoutEffect(() => { title.current?.focus({ preventScroll: true }) }, [])
   useEffect(() => () => { sampleRequest.current = null }, [])
   useEffect(() => {
     if (!run) return

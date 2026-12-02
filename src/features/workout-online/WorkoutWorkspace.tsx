@@ -399,7 +399,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
 export type WorkspaceActions = { refreshTab: () => void; canReload: () => Promise<boolean>; flushMemos: () => Promise<boolean>; hasPendingLogout: () => Promise<boolean>; protectLogout: (mode: LogoutMode, submit: () => Promise<boolean>) => Promise<boolean> }
 
 export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, catalogOpen = false, restOpen = false, restAlertsOpen = false, onSettingsBack, onRestExitGuard }: {
-  onExitGuard?: ExitGuardRegistration; tab?: AppTab; onNavigate?: (tab: AppTab, replace?: boolean, children?: Record<string, unknown>, resetScroll?: boolean) => Promise<boolean>
+  onExitGuard?: ExitGuardRegistration; tab?: AppTab; onNavigate?: (tab: AppTab, replace?: boolean, children?: Record<string, unknown>) => Promise<boolean>
   renderShell?: (content: ReactNode, focused: boolean, routineEditor: boolean, prepareCatalog: (open: () => void) => void, checkUpdateBlock: () => Promise<UpdateBlock | undefined>, activeEditor: string | null) => ReactNode
   actionsRef?: Ref<WorkspaceActions>
   catalogOpen?: boolean; restOpen?: boolean; restAlertsOpen?: boolean; onSettingsBack?: (canLeave?: RestExitGuard) => void
@@ -478,7 +478,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     controller.observeSession(server)
   }, [controller])
   const [settledSummary, setSettledSummary] = useState<string | null>(null)
-  const [recordOpening, setRecordOpening] = useState<{ key: string; id: string; origin: unknown; scroll: number; trigger?: HTMLElement } | null>(null)
+  const [recordOpening, setRecordOpening] = useState<{ key: string; id: string; origin: unknown; trigger?: HTMLElement } | null>(null)
   const latestRecordRequest = useRef<typeof recordOpening>(null)
   const recordFeedback = useSuccessToast(accountReady ? 'record-open:' + tab : null)
   useLayoutEffect(() => {
@@ -550,7 +550,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const findRecordRow = useCallback((id: string) => Array.from(recordList.current?.querySelectorAll<HTMLElement>('[data-session-id]') ?? [])
     .find(row => row.dataset.sessionId === id), [])
   const getListVersion = useCallback((id: string) => findRecordRow(id)?.dataset.sessionVersion, [findRecordRow])
-  const { route: recordRoute, open: openRecordRoute, back: backFromRecord } = useRecordDetailHistory(recordKey, tab, false)
+  const { route: recordRoute, open: openRecordRoute, back: backFromRecord } = useRecordDetailHistory(recordKey, tab)
 
   const pendingRecord = recordOpening?.key === recordKey && !workoutRoute ? recordOpening : null
   const recordId = handoff?.id ?? (!workoutRoute && (tab === 'home' || tab === 'history') ? recordRoute?.id ?? pendingRecord?.id : undefined)
@@ -563,11 +563,10 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const handoffEditor = handoff && state.data && retainedEditor && editorIdentity(handoff) === editorIdentity(retainedEditor) ? retainedEditor : null
   const localSession = editable ?? handoffEditor
   const recordFocused = !!recordId && !detailOpening
-  const visibleRecord = visible && !localOnly && recordFocused && !summaryPending ? summaryIdentity : null
-  // Reset scroll once, in the commit that replaces the visible source.
+  const visibleSummary = visible && !localOnly && recordFocused && summary && !summaryPending ? summaryIdentity : null
   useLayoutEffect(() => {
-    if (visibleRecord) window.scrollTo({ top: 0, behavior: 'instant' })
-  }, [visibleRecord])
+    if (visibleSummary) window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [visibleSummary])
   const detailId = workoutRoute
   const detailAttempt = useRef<string | null>(null)
   useEffect(() => {
@@ -700,7 +699,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     visible && (focused || workoutLoading || recordFocused) || state.userId === auth.userId && !!state.issue && !state.data
   ))
   useEffect(() => {
-    if (handoff && !summaryPending) void onNavigate?.('history', true, { [recordKey]: { id: handoff.id, summary: true, backLabel: tab === 'routines' ? '루틴으로' : '홈으로' } }, false)
+    if (handoff && !summaryPending) void onNavigate?.('history', true, { [recordKey]: { id: handoff.id, summary: true, backLabel: tab === 'routines' ? '루틴으로' : '홈으로' } })
   }, [handoff, summaryPending, onNavigate, recordKey, tab])
   const settingsVisible = accountReady && (restOpen || restAlertsOpen)
   useEffect(() => {
@@ -736,11 +735,10 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const navigate = async (next: AppTab) => onNavigate ? onNavigate(next) : flush()
   const openRecord = async (id: string) => {
     const entry = window.history.state?.overloadNavigation
-    const returnScroll = window.scrollY
     const active = document.activeElement
     const row = findRecordRow(id)
     const trigger = row ?? (active instanceof HTMLElement && active.matches('button, a[href]') ? active : undefined)
-    const request = { key: recordKey, id, origin: entry, scroll: returnScroll, trigger }
+    const request = { key: recordKey, id, origin: entry, trigger }
     latestRecordRequest.current = request
     recordFeedback.clear()
     if (!accountReady || !await flush()) return
@@ -749,7 +747,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       const cached = recordCache.entries.get(id)
       if (matchesRecordCache(cached, state.scope, id, version, controller.getSnapshot().detail)) {
         setRecordOpening(null)
-        openRecordRoute(id, returnScroll, trigger)
+        openRecordRoute(id, trigger)
       } else {
         recordCache.entries.delete(id)
         setRecordOpening(request)
@@ -811,7 +809,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const workoutNavigationIssue = navigationIssue ? workoutNavigationFailure : undefined
   const workoutPermissionIssue = permissionIssue ? workoutPermissionFailure : undefined
   return present(<CombinationMemoProvider session={memoSession} online={auth.status === 'authenticated' && auth.pending === null
-    && auth.userId === state.scope?.userId && !state.revalidatingScope}><SearchExerciseDetails api={api} userId={state.scope?.userId} enabled={accountReady} onInvalid={controller.invalidateScope}>
+    && auth.userId === state.scope?.userId && !state.revalidatingScope}><SearchExerciseDetails api={api} userId={state.scope?.userId} enabled={accountReady} onInvalid={controller.invalidateScope} workout={focused}>
     {state.revalidatingScope && state.issue && <ContentError title="운동 정보를 불러오지 못했어요." action={<RefreshButton loading={state.status === 'loading'} failure={state.issue} onRefresh={() => void controller.refresh(true)} />} />}
     {visible && !localSession && workoutNavigationIssue && <StatusNotice error>{workoutNavigationIssue}</StatusNotice>}
     <div ref={tab === 'home' ? recordList : undefined} data-tab-overview hidden={!homeVisible}>{retainOnlineViews && !localOnly && (state.scope && state.data ? <HomePanel
@@ -891,7 +889,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
         ? loaded => {
           if (latestRecordRequest.current !== detailOpening || window.history.state?.overloadNavigation !== detailOpening.origin) return
           setRecordOpening(null)
-          if (loaded) openRecordRoute(recordId, detailOpening.scroll, detailOpening.trigger)
+          if (loaded) openRecordRoute(recordId, detailOpening.trigger)
           else recordFeedback.show('운동 기록을 불러오지 못했어요.', 'error')
         } : undefined}
       onBack={backFromRecord} onServer={controller.observeClosedRecord} onRoutineApproved={controller.observeRoutineApproval} onInvalid={error => { if (boundaryError(error)) controller.invalidateScope(error) }} authorized={() => {

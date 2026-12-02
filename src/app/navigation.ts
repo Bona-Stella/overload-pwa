@@ -4,8 +4,10 @@ type Entry = { index: number; values: Record<string, unknown>; tabStart?: number
 type Guard = () => boolean | Promise<boolean>
 const listeners = new Set<() => void>()
 const guards = new Map<Guard, string | undefined>()
+const tabKeys = new Set<string>()
 let current: Entry | null = null
-let rollback: { index: number; dialog?: string } | null = null
+let currentPath = ''
+let rollback: { index: number; dialog?: string; scrollTop?: number } | null = null
 let checking = false
 let requested: Entry | null = null
 let backRequested = false
@@ -16,10 +18,52 @@ const layers: { id: string; close: () => void; canClose: () => boolean }[] = []
 let traversalDialog: { close: () => void } | null = null
 const read = (): Entry => window.history.state?.overloadNavigation ?? { index: 0, values: {} }
 const publish = () => listeners.forEach(listener => listener())
+const generalChild = /^(exercise-detail:|records:|record-detail:|routine-plan:|routine-editor:|routine-schedule:|account-devices:|review-settings$|review-record$)/
+
+function screenValue(key: string, value: unknown) {
+  if (key.startsWith('app:')) {
+    const selection = value as { tab: string; settingsView?: string } | null | undefined
+    return [selection?.tab ?? 'home', selection?.settingsView ?? 'main']
+  }
+  if (key.startsWith('records:')) return value ?? (key.includes(':preset:') ? 'plan' : 'summary')
+  if (key.startsWith('record-detail:') || key === 'review-record') {
+    const route = value as { id: string; summary?: boolean } | null | undefined
+    return route ? [route.id, route.summary === true] : null
+  }
+  if (key.startsWith('exercise-detail:') && value && typeof value === 'object' && 'id' in value) return value.id
+  return value || null
+}
+
+const isWorkoutView = (key: string) => key.startsWith('workout-view:')
+const isFinishSummary = (key: string, value: unknown) =>
+  key.startsWith('record-detail:') && (value as { summary?: boolean } | null)?.summary === true
+
+function keepsWorkoutScroll(entry: Entry) {
+  return Object.entries(entry.values).some(([key, value]) => isWorkoutView(key) && !!value || isFinishSummary(key, value))
+}
+
+function activate(next: Entry) {
+  const path = window.location.pathname
+  const previous = current!.values
+  const changed = path !== currentPath || [...new Set([...Object.keys(previous), ...Object.keys(next.values)])].some(key =>
+    (generalChild.test(key) || isWorkoutView(key) || key.startsWith('app:') || tabKeys.has(key)) &&
+    JSON.stringify(screenValue(key, previous[key])) !== JSON.stringify(screenValue(key, next.values[key])))
+  current = next
+  currentPath = path
+  if (changed && !keepsWorkoutScroll(next)) window.scrollTo({ top: 0, behavior: 'instant' })
+}
+
+function setScrollRestoration(entry: Entry) {
+  // The browser can restore a stored offset after popstate while an exit guard is still pending.
+  window.history.scrollRestoration = keepsWorkoutScroll(entry) ? 'auto' : 'manual'
+}
+
 function write(values: Entry['values'], replace: boolean, url?: string, tabRoot = false) {
   const index = current!.index + (replace ? 0 : 1)
-  current = { index, values, tabStart: tabRoot ? index : current!.tabStart }
-  window.history[replace ? 'replaceState' : 'pushState']({ ...window.history.state, overloadNavigation: current }, '', url)
+  const next = { index, values, tabStart: tabRoot ? index : current!.tabStart }
+  window.history[replace ? 'replaceState' : 'pushState']({ ...window.history.state, overloadNavigation: next }, '', url)
+  setScrollRestoration(next)
+  activate(next)
   publish()
 }
 
@@ -58,11 +102,12 @@ export function changeScreenPath(url: string, replace = false) {
 /** Reset the destination's children while preserving the entry the user is leaving. */
 export function navigateTabRoot(key: string, value: unknown, children: Record<string, unknown> = {}, url?: string, replace = false) {
   initialize()
+  tabKeys.add(key)
   afterDialogClose(() => {
     if (checking || rollback) return
     const values = { ...current!.values }
     for (const name of Object.keys(values)) {
-      if (/^(exercise-detail:|records:|record-detail:|routine-plan:|routine-editor:|routine-schedule:|workout-view:|account-devices:|review-settings$|review-record$|__dialog$)/.test(name)) delete values[name]
+      if (generalChild.test(name) || isWorkoutView(name) || name === '__dialog') delete values[name]
     }
     Object.assign(values, children)
     values[key] = value
@@ -73,6 +118,7 @@ export function navigateTabRoot(key: string, value: unknown, children: Record<st
 
 async function settleTraversal() {
   checking = true
+  const scrollTop = keepsWorkoutScroll(current!) ? undefined : window.scrollY
   try {
     let allowed = true
     const accepted = new Set<Guard>()
@@ -93,10 +139,10 @@ async function settleTraversal() {
     if (!next) return
     if (!allowed) {
       const delta = current!.index - next.index
-      if (delta) { rollback = { index: current!.index }; window.history.go(delta) }
+      if (delta) { rollback = { index: current!.index, scrollTop }; window.history.go(delta) }
       return
     }
-    current = next
+    activate(next)
     const layer = layers.at(-1)
     if (layer && next.values.__dialog !== layer.id) layer.close()
     checking = false
@@ -107,14 +153,18 @@ async function settleTraversal() {
 function initialize() {
   if (current || typeof window === 'undefined') return
   current = read()
+  currentPath = window.location.pathname
   window.history.replaceState({ ...window.history.state, overloadNavigation: current }, '')
+  setScrollRestoration(current)
   window.addEventListener('popstate', () => {
     const next = read(), previous = current!
     backRequested = false
+    setScrollRestoration(next)
     if (rollback) {
       if (next.index === rollback.index) {
-        const dialog = rollback.dialog
+        const { dialog, scrollTop } = rollback
         rollback = null
+        if (scrollTop !== undefined && window.scrollY !== scrollTop) window.scrollTo({ top: scrollTop, behavior: 'instant' })
         // A request can settle and close its dialog while Forward restores its entry.
         if (dialog && !layers.some(layer => layer.id === dialog)) {
           closeOnly = true
@@ -127,7 +177,7 @@ function initialize() {
     }
     if (closeOnly) {
       closeOnly = false
-      current = next
+      activate(next)
       for (const action of deferredNavigation.splice(0)) action()
       publish()
       return
@@ -143,7 +193,7 @@ function initialize() {
         rollback = { index: previous.index, dialog: layer.id }
         window.history.forward()
       } else {
-        current = next
+        activate(next)
         layer.close()
         publish()
       }

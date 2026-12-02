@@ -991,9 +991,17 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
       await send('Input.dispatchKeyEvent', key === 'Enter' ? { ...event, type: 'keyDown', text: '\r' } : { ...event, type: 'rawKeyDown' })
       await send('Input.dispatchKeyEvent', { ...event, type: 'keyUp' })
     }
-    await evaluate(`document.querySelector('${list} button').focus()`)
+    await evaluate(`(() => {
+      const spacer = document.createElement('div')
+      spacer.id = 'catalog-scroll-spacer'
+      spacer.style.height = '600px'
+      document.querySelector('main').append(spacer)
+      document.querySelector('${list} button').focus({ preventScroll:true })
+    })()`)
+    assert.equal(await scrollTo(120), 120)
     await press('Enter')
     await wait(async () => (await body()).includes('동작 시연 영상을 제공하지 않습니다'), 'exercise detail')
+    assert.equal(await evaluate('scrollY'), 0)
     assert.equal(await evaluate('document.activeElement.textContent'), '운동 상세')
     assert.deepEqual(await evaluate(`(() => {
       const header = document.querySelector('[data-catalog-detail] > header');
@@ -1016,8 +1024,10 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     await press('Enter')
     assert.doesNotMatch(await body(), /기구에 앉아/)
     await click('운동 목록으로 돌아가기', 'ariaLabel')
+    assert.equal(await evaluate('scrollY'), 0)
     assert.equal(await evaluate(`document.activeElement === document.querySelector('${list} button')`), true)
     assert.equal(await evaluate(`document.querySelector('${query}').value`), 'ＬＡＴ　PullDown')
+    await evaluate('document.querySelector("#catalog-scroll-spacer").remove()')
     await set(query, 'HIGH ROW')
     assert.deepEqual(await names(), ['머신 하이 로우'])
     await click('머신 하이 로우', 'textContent', list + ' strong')

@@ -128,9 +128,10 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   await send('Emulation.setDeviceMetricsOverride',{width:393,height:600,deviceScaleFactor:1,mobile:true})
   assert.equal(await evaluate('document.querySelector("dialog[open]") === null'), true)
   await click('홈으로')
-  const restoredHome = () => wait(() => evaluate(`document.querySelector(${JSON.stringify(homeCard)})?.getClientRects().length && Math.abs(scrollY - ${recent.scroll}) <= 1`), 'home scroll restored')
+  const restoredHome = () => wait(() => evaluate(`document.querySelector(${JSON.stringify(homeCard)})?.getClientRects().length && scrollY === 0`), 'home visible at the top')
   await restoredHome()
   await evaluate('history.forward()'); await title('운동 기록 상세')
+  assert.deepEqual(await evaluate('[scrollY, history.state.overloadNavigation.values["review-record"].id]'), [0, recent.id])
   await evaluate('history.back()'); await restoredHome()
   await evaluate('history.forward()'); await title('운동 기록 상세')
   const verifyRecordReturnButton = async label => {

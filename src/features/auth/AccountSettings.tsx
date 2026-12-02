@@ -40,14 +40,12 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
   }, [controller, devicesOpen, success])
   const devicesHeading = useRef<HTMLHeadingElement>(null)
   const devicesLink = useRef<HTMLButtonElement>(null)
-  const devicesScroll = useRef<number | null>(null)
+  const openedDevices = useRef(false)
   useLayoutEffect(() => {
     if (devicesOpen) {
       devicesHeading.current?.focus({ preventScroll: true })
-      window.scrollTo(0, 0)
-    } else if (devicesScroll.current !== null) {
+    } else if (openedDevices.current) {
       devicesLink.current?.focus({ preventScroll: true })
-      window.scrollTo(0, devicesScroll.current)
     }
   }, [devicesOpen])
   if (devicesOpen) {
@@ -110,7 +108,7 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
       <Card className={`${styles.card} ${styles.devices}`}>
         <button type="button" className={`quiet ${styles.deviceLink}`} ref={devicesLink} disabled={busy}
           aria-label="로그인된 기기 관리" onClick={() => {
-            devicesScroll.current = window.scrollY
+            openedDevices.current = true
             setDevicesOpen(true)
           }}>
           <AccountItem icon="devices" title="로그인된 기기 관리" description="로그인 확인 · 원격 로그아웃"

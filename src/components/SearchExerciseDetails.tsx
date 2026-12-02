@@ -14,9 +14,9 @@ import { Toast } from './common-ui/Toast.tsx'
 import { SearchDetailContext as Context } from './search-detail-context.ts'
 
 /** Prepare the existing catalog detail while keeping the underlying search visible. */
-export function SearchExerciseDetails({ children, api, userId, preview = [], enabled = true, onInvalid }: {
+export function SearchExerciseDetails({ children, api, userId, preview = [], enabled = true, onInvalid, workout = false }: {
   children: ReactNode; api?: WorkoutApi; userId?: string; preview?: CatalogBrowseExercise[]
-  enabled?: boolean; onInvalid?: (error: unknown) => void
+  enabled?: boolean; onInvalid?: (error: unknown) => void; workout?: boolean
 }) {
   const owner = userId ?? 'preview'
   const [stored, setSelected] = useScreenHistory<{ id: string; name: string } | null>('exercise-detail:' + owner, null)
@@ -26,7 +26,7 @@ export function SearchExerciseDetails({ children, api, userId, preview = [], ena
   const details = cache.details
   const [prepared, setPrepared] = useState<{ owner: string; detail: CatalogBrowseExercise }>()
   const heading = useRef<HTMLHeadingElement>(null)
-  const remember = useDetailReturn(selected?.id, owner)
+  const remember = useDetailReturn(selected?.id, owner, { workout })
   const pageRead = usePageRead(enabled && !selected)
   const feedback = useSuccessToast(enabled && !selected ? owner : null)
   useLayoutEffect(() => {

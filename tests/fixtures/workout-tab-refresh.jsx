@@ -163,6 +163,9 @@ async function inactiveReads() {
   check('A-04 changed routine defers the inactive record feed',
     Object.keys(measurements.routineVersionChange).some(request => request.includes('view=RECENT_7_DAYS')), false)
   const recent = hold(closed), week = hold(overview)
+  scrollTo(0, 100)
+  await flush()
+  if (collapsed()) await tap('routines')
   await measure('homeReturnWithDelayedRead', () => tap('home'))
   check('A-04 return requests the current home keys',
     [recent.some(read => !read.signal.aborted), week.some(read => !read.signal.aborted)], [true, true])
@@ -171,9 +174,17 @@ async function inactiveReads() {
     visible('section[aria-label="홈"] [aria-label="최근 운동"]')?.innerText.includes('아직 운동 기록이 없어요'),
     !!visible('[data-loading-skeleton="home-recent"],[data-loading-skeleton="home-week"]'),
   ], [true, true, false])
+  check('F-17 cached home is visible at the top before delayed reads settle', scrollY, 0)
+  scrollTo(0, 90)
+  await flush()
+  const homeScroll = scrollY
   release(closed)
   release(overview)
   await until(() => startButton() && document.body.innerText.includes(routineDetail.name), 'home displays the updated version')
+  await flush()
+  check('F-17 the response does not reset manual scroll', [homeScroll, scrollY], [90, 90])
+  scrollTo(0, 0)
+  await flush()
   routineDetail = { ...routine, version: (BigInt(routineDetail.version) + 1n).toString() }
   routineSummaries = [{ ...bootstrap.routines[0], version: routineDetail.version }]
   await measure('restoreFixtureRoutine', async () => { await tap('home'); await until(() => startButton() && document.body.innerText.includes(routine.name), 'fixture routine restored') })
@@ -362,16 +373,93 @@ async function otherTabs() {
       input.dispatchEvent(new Event('input', { bubbles: true }))
       await flush()
       const subpage = requests.length
+      const padding = document.createElement('div')
+      padding.style.height = '800px'
+      document.querySelector('main').append(padding)
+      scrollTo(0, 80)
+      await flush()
+      const beforeRoot = scrollY
+      if (collapsed()) await tap(name)
       await tap(name)
       await until(() => !visible('.record-search input'), 'history returns to root')
       check('T08 history subpage retap follows navigation without settings GET', count(settings, 'GET', subpage), 0)
+      check('F-17 history subpage retap reaches the root top', [beforeRoot > 0, scrollY], [true, 0])
       history.forward()
       const reopened = await until(() => visible('.record-search input'), 'history Forward restores search')
       check('T08 History Forward preserves the search term', reopened.value, '벤치')
+      check('F-17 History Forward enters the subpage at the top', scrollY, 0)
       await tap(name)
       await until(() => !visible('.record-search input'), 'history root restored')
+      padding.remove()
     }
   }
+}
+
+async function tabReentryScroll() {
+  const padding = document.createElement('div')
+  padding.style.height = '800px'
+  document.querySelector('main').append(padding)
+  const activate = async name => {
+    if (collapsed()) await tap(visible('nav [aria-current="page"]').dataset.tab)
+    await tap(name)
+    await until(() => tab(name)?.ariaCurrent === 'page', name + ' active')
+    await flush()
+  }
+  const offset = async top => { scrollTo(0, top); await flush(); return scrollY }
+  try {
+    for (const name of ['home', 'routines', 'history', 'settings']) {
+      await activate(name)
+      const before = await offset(150)
+      const departure = history.state.overloadNavigation.index
+      await activate(name === 'settings' ? 'home' : 'settings')
+      const first = scrollY
+      const away = await offset(170)
+      history.back()
+      await until(() => history.state.overloadNavigation.index === departure && tab(name)?.ariaCurrent === 'page', name + ' Back')
+      await flush()
+      const back = scrollY
+      await offset(190)
+      history.forward()
+      await until(() => history.state.overloadNavigation.index === departure + 1, name + ' Forward')
+      await flush()
+      const forward = scrollY
+      await offset(210)
+      await activate(name)
+      check('F-17 ' + name + ' tab reentry, Back and Forward', [before, away, first, back, forward, scrollY], [150, 170, 0, 0, 0, 0])
+    }
+    const before = await offset(150)
+    const index = history.state.overloadNavigation.index
+    button('로그아웃').click()
+    await until(() => document.querySelector('dialog[open]') && history.state.overloadNavigation.index === index + 1, 'logout dialog')
+    history.back()
+    await until(() => !document.querySelector('dialog[open]'), 'close logout with Back')
+    await flush()
+    check('F-17 modal Back preserves the settings offset and entry', [scrollY, history.state.overloadNavigation.index], [before, index])
+
+    const restLink = [...document.querySelectorAll('button')].find(item => item.checkVisibility() && item.textContent.includes('세트 사이 휴식'))
+    restLink.click()
+    await until(() => visible('section[aria-label="세트 사이 휴식"]'), 'rest settings opened')
+    check('F-17 settings subpage opens at the top', scrollY, 0)
+    button('편집').click()
+    const input = await until(() => visible('input[name="reps6To10Seconds"]'), 'rest draft input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '1234')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    const restScroll = await offset(180)
+    const restEntry = history.state.overloadNavigation
+    history.back()
+    await until(() => document.querySelector('dialog[open]'), 'discard rest draft prompt')
+    const cancel = [...document.querySelectorAll('dialog[open] button')].find(item => item.textContent.trim() === '취소')
+    cancel.click()
+    await until(() => history.state.overloadNavigation.index === restEntry.index && !document.querySelector('dialog[open]'), 'stay on rest settings')
+    await flush()
+    check('F-17 cancelled traversal preserves the draft, scroll and History',
+      [input.value, scrollY, history.state.overloadNavigation], ['1234', restScroll, restEntry])
+    visible('section[aria-label="세트 사이 휴식"] button[aria-label="설정으로"]').click()
+    ;(await until(() => button('버리기'), 'discard confirmation')).click()
+    await until(() => !visible('section[aria-label="세트 사이 휴식"]'), 'return to settings')
+    await flush()
+    check('F-17 accepted app Back returns to the top and restores focus', [scrollY, document.activeElement === restLink], [0, true])
+  } finally { padding.remove() }
 }
 
 async function recoveryAndStart() {
@@ -410,7 +498,7 @@ async function recoveryAndStart() {
 
 try {
   await auth.start()
-  for (const scenario of [inactiveReads, inactiveRecovery, repeatedHome, otherTabs, recoveryAndStart]) {
+  for (const scenario of [inactiveReads, inactiveRecovery, repeatedHome, otherTabs, tabReentryScroll, recoveryAndStart]) {
     try { await scenario() }
     catch (error) {
       checks.push({ name: scenario.name, error: error.stack })

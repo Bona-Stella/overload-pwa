@@ -41,7 +41,6 @@ export function SettingsReview({ alerts, onAlerts, onRestExitGuard, takeRestSave
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [rest, setRest] = useState(reviewSettings)
   const trigger = useRef<HTMLButtonElement>(null)
-  const menuScroll = useRef(0)
   const heading = useRef<HTMLHeadingElement>(null)
   const back = (canLeave?: RestExitGuard) => navigateBack(async () => {
     if (!canLeave || await canLeave()) setView(null, true)
@@ -50,16 +49,13 @@ export function SettingsReview({ alerts, onAlerts, onRestExitGuard, takeRestSave
   useLayoutEffect(() => {
     if (!view && trigger.current) {
       trigger.current.focus({ preventScroll: true })
-      window.scrollTo(0, menuScroll.current)
     } else if (view === 'account') {
       heading.current?.focus({ preventScroll: true })
-      window.scrollTo(0, 0)
     }
   }, [view])
 
   const open = (next: View, button: HTMLButtonElement) => {
     trigger.current = button
-    menuScroll.current = window.scrollY
     setView(next)
   }
 

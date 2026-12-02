@@ -56,7 +56,6 @@ export function AuthApp() {
   const localExitGuard = useRef<(() => Promise<boolean>) | null>(null)
   const restExitGuard = useRef<RestExitGuard | null>(null)
   const settingsTrigger = useRef<HTMLButtonElement | null>(null)
-  const settingsScroll = useRef(0)
   const registerExitGuard = useCallback<ExitGuardRegistration>(guard => { localExitGuard.current = guard }, [])
   const registerRestExit = useCallback((guard: RestExitGuard | null) => { restExitGuard.current = guard }, [])
   const tab = state.accountOpen ? 'settings' : selection?.userId === state.userId ? selection!.tab : 'home'
@@ -69,7 +68,7 @@ export function AuthApp() {
       if (next !== 'home' || selection) void navigate(next, true)
     })
   }
-  const navigate = useCallback(async (next: AppTab, replace = false, children: Record<string, unknown> = {}, resetScroll = true) => {
+  const navigate = useCallback(async (next: AppTab, replace = false, children: Record<string, unknown> = {}) => {
     if (next === tab && !replace) return false
     const before = controller.getSnapshot(), guard = localExitGuard.current, origin = window.history.state?.overloadNavigation
     const restGuard = restExitGuard.current
@@ -86,7 +85,6 @@ export function AuthApp() {
       if (!saved || latest.status !== 'authenticated' || latest.pending !== null || latest.userId !== before.userId || localExitGuard.current !== guard || !sameEntry) return false
       if (latest.accountOpen) controller.closeAccount(false)
       navigateTabRoot('app:' + before.userId, { userId: before.userId, tab: next }, children, latest.accountOpen ? '/' : undefined, replace)
-      if (resetScroll) window.scrollTo(0, 0)
       return true
     } finally { navigationPending.current = false; if (guard) setNavigating(false) }
   }, [controller, tab])
@@ -202,10 +200,10 @@ export function AuthApp() {
   const settingsSummary = settingsAccount?.userId === state.userId ? settingsAccount : null
   useLayoutEffect(() => {
     if (settingsMain && settingsTrigger.current?.isConnected) {
-      settingsTrigger.current.focus({ preventScroll: true }); window.scrollTo(0, settingsScroll.current)
+      settingsTrigger.current.focus({ preventScroll: true })
     }
   }, [settingsMain])
-  const rememberSettings = (button: HTMLButtonElement) => { settingsTrigger.current = button; settingsScroll.current = window.scrollY }
+  const rememberSettings = (button: HTMLButtonElement) => { settingsTrigger.current = button }
   const settingsBack = (canLeave?: RestExitGuard) => navigateBack(async () => {
     if (!canLeave || await canLeave()) setSelection(current => current && { ...current, settingsView: 'main' }, true)
   })

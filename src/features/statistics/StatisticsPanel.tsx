@@ -200,7 +200,7 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   const [requestedScreen, setRequestedScreen] = useState<RecordScreen | null>(null)
   const [openIssue, setOpenIssue] = useState<string | null>(null)
   const openFeedback = useReadErrorToast(enabled && screen === 'summary' ? openIssue : null)
-  const rememberAnalysisReturn = useDetailReturn(screen === 'summary' ? undefined : screen, identity, undefined, true, panel)
+  const rememberAnalysisReturn = useDetailReturn(screen === 'summary' ? undefined : screen, identity, { container: panel })
   useLayoutEffect(() => {
     if (typeof window === 'undefined') return
     const cancel = () => setRequestedScreen(null)

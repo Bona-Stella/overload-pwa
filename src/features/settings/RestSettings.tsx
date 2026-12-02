@@ -68,7 +68,7 @@ export function RestSettings({ settings: saved, onBack, onRequest, onExitGuard, 
   })), [confirm, dirty])
 
   useLayoutEffect(() => {
-    if (!hidden) { heading.current?.focus({ preventScroll: true }); window.scrollTo(0, 0) }
+    if (!hidden) heading.current?.focus({ preventScroll: true })
   }, [hidden])
   useEffect(() => {
     if (hidden || !draft || !onExitGuard) return

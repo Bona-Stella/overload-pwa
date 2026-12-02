@@ -650,6 +650,16 @@ FRONT `ba6f56a`의 작업 트리에서 진행 화면의 참고값과 세트 완�
 - API 대역 Chromium에서 지연 중 캐시 표시, 실패 후 재시도, 거부된 응답의 표시 제거, 화면 이탈 뒤 늦은 응답 취소, 날짜·주차 경계 및 가시성 복귀, 설정의 연락처·수단·기기 변경 반영을 검증했다. 실제 Spring 및 일회용 PostgreSQL에서는 Flyway 55개, 합성 OTP와 표의 요청을 계측했다. 삭제 후 목록 응답을 지연했을 때 이전에는 삭제한 행이 표시됐으며 수정 후에는 복귀 즉시 제외됐다. 마지막 캐시 행을 삭제한 경우 서버 목록 응답을 받은 뒤 빈 상태를 표시한다. `sync`·`finish`·`boundaries` 실연동 검사와 Backend 통합 검사 915/915건이 통과했다. [Chromium 요청 및 회귀 검사](../../tests/workout-tab-refresh.test.mjs) · [격리 환경](../../../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)
 - 최종 FRONT 자동 검사 837/837건(상위 검사 포함), 탭 재조회 Chromium 38/38건(A-03·A-04), A-01·A-02와 종합 Chromium 21/21건, TypeScript·ESLint·프로덕션 빌드·`git diff --check`가 통과했다. 일정 순환 및 디로딩의 서버 경합은 Backend 통합 검사에서, PWA 복귀에서의 일자 변경과 운동 시작 제한은 API 대역에서 검증했다. iPhone Safari와 설치형 PWA 실기기 검증은 미실행이다.
 
+<a id="general-navigation-scroll-status"></a>
+
+**A-05 / F-17 일반 화면 재진입 스크롤 · 2026-12-03**
+
+- FRONT `f26cce4`, BACKEND `0b36f5c`에서 시작했다. 공통 History가 기존 경로와 화면 키로 실제 일반 화면 전환을 구별한다. 이탈 보호가 탐색을 허용하면 목적지 상태를 구독자에게 알리기 전에 문서 스크롤을 최상단으로 이동한다. 일반 History 항목의 브라우저 좌표 복원은 수동 모드로 지정한다. [공통 탐색](../../src/app/navigation.ts) · [확정 정책](../product/Overload_UI_Decision_Log_v0.9.md#general-navigation-scroll)
+- 홈·기록 상세, 루틴, 통계, 카탈로그와 설정의 이전 좌표 저장과 지연 복원을 제거했다. 기존 진입 버튼의 초점은 `preventScroll`을 사용한다. 스크롤 초기화는 탐색 확정 시 한 번 수행하고 화면 높이와 조회 결과 변경을 트리거로 사용하지 않는다. 검색어·필터·임시 선택, 캐시, 재조회, 운동 진행과 FINISH 인계에는 기존 경로를 적용한다. [상세 복귀 초점](../../src/features/history/useRecordDetailHistory.ts) · [UI/UX](../product/ui-ux.md#front18-common-ux)
+- API 대역 Chromium에서 홈·루틴·기록·설정의 브라우저 뒤로가기와 앞으로가기는 수정 전 150px·170px에서 수정 후 모두 0px가 됐다. 홈 재조회 응답이 늦어져도 사용자 스크롤 90px를 유지했고, 휴식 설정에서 이탈을 취소하면 입력 초안·스크롤·History가 보존됐다. 기록 하위 화면에서 탭 루트로 돌아오고 앞으로가기로 재진입해 검색어를 확인했다. [회귀 검사](../../tests/workout-tab-refresh.test.mjs)
+- 프로덕션 빌드와 격리 Spring·Flyway V55에서 설정·홈의 브라우저 탐색, 카탈로그 복귀와 초점, `sync`의 운동 및 IndexedDB·Snapshot·FINISH를 확인했다. iPhone Safari와 설치형 PWA 실기기 검증은 미실행이다. [격리 실행 절차](../../../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)
+- 최종 전체 FRONT 자동 검사 849/849건과 종합 Chromium 21/21건, TypeScript·ESLint·프로덕션 빌드·`git diff --check`가 통과했다. Windows 장경로의 Chromium Cache Storage 오류는 기존 HEAD에서도 재현됐으며 짧은 임시 경로에서 전체 검사를 통과했다.
+
 **FRONT 통합 완료 및 사용자 최종 승인(2026-11-29).** 통합 `main`의 후속 수정 `1d95881`과 최종 검증 범위는 [FRONT 통합 마감](#front-integration-closeout)을 따른다.
 
 [PWA 관리·인증 사용자 최종 승인 및 검증](#pwa-auth-final)에서 2-1·4-1·4-2의 범위와 후속 항목을 확인합니다.
@@ -1542,6 +1552,7 @@ Loading
 - 화면 전환 시 입력 중인 데이터의 보존 여부를 확인합니다.
 - 저장되지 않은 기록이 있는 경우 이탈 동작을 신중하게 처리합니다.
 - 브라우저 History 동작을 고려합니다.
+- 실제 일반 화면 재진입은 목적지 최상단에서 시작합니다. 같은 화면의 상태 변경과 기존 운동 진행 경계는 [A-05 / F-17](#general-navigation-scroll-status)을 따릅니다.
 - 직접 URL로 접근해도 화면이 정상적으로 표시되도록 합니다.
 
 ---
