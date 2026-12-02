@@ -1,9 +1,43 @@
-import type { Equipment, UpdateRoutine, WeightNew } from './types.ts'
+import type { Equipment, UpdateRoutine, WeightNew, WeightPlacement } from './types.ts'
 import { countDraft, MAX_REPS, MAX_SETS, weightDraft } from './validation.ts'
 
-export type WeightDraft = Equipment & { restore?: boolean; id: string; standardExerciseId: string; exerciseName: string;
-  setCount: string; minReps: string; maxReps: string; initialWeightKg: string; approvedWeightKg: string | null; approve: boolean; nextWeightKg: string
+type WeightCombination = Equipment & Pick<WeightPlacement, 'standardExerciseId' | 'exerciseName'>
+type SavedWeight = WeightCombination & { id: string; restore?: boolean; initialWeightKg: string; approvedWeightKg: string;
+  approve: boolean; nextWeightKg: string }
+
+export type WeightDraft = Omit<SavedWeight, 'approvedWeightKg'> & {
+  setCount: string; minReps: string; maxReps: string; approvedWeightKg: string | null; original?: SavedWeight
   initialTargets?: ('setCount' | 'minReps' | 'maxReps')[] }
+
+export function savedWeightDraft(placement: WeightPlacement, restore = false): WeightDraft {
+  const { id, standardExerciseId, exerciseName, manufacturerId, loadType, initialWeightKg, approvedWeightKg } = placement
+  return { id, standardExerciseId, exerciseName, manufacturerId, loadType,
+    setCount: String(placement.setCount), minReps: String(placement.minReps), maxReps: String(placement.maxReps),
+    initialWeightKg, approvedWeightKg, approve: false, nextWeightKg: approvedWeightKg, ...(restore ? { restore } : {}) }
+}
+
+function sameCombination(a: WeightCombination, b: WeightCombination) {
+  return a.standardExerciseId === b.standardExerciseId && a.manufacturerId === b.manufacturerId && a.loadType === b.loadType
+}
+
+export function changeWeightCombination(current: WeightDraft, next: WeightCombination, newPlacementId: string): WeightDraft {
+  if (sameCombination(current, next)) return current
+
+  const { original, restore, ...draft } = current
+  if (original && sameCombination(original, next)) return { ...draft, ...original }
+
+  const combination = { standardExerciseId: next.standardExerciseId, exerciseName: next.exerciseName,
+    manufacturerId: next.manufacturerId, loadType: next.loadType }
+  const { id, standardExerciseId, exerciseName, manufacturerId, loadType, initialWeightKg, approvedWeightKg, approve, nextWeightKg } = draft
+  if (approvedWeightKg === null && standardExerciseId === next.standardExerciseId) return { ...current, ...combination }
+
+  // Only the saved placement for this row can be recovered before the edit is saved.
+  const saved = approvedWeightKg === null ? original : { id, standardExerciseId, exerciseName, manufacturerId, loadType,
+    initialWeightKg, approvedWeightKg, approve, nextWeightKg, ...(restore ? { restore } : {}) }
+  return { ...draft, ...combination, id: newPlacementId, initialWeightKg: '', approvedWeightKg: null, approve: false, nextWeightKg: '',
+    ...(saved ? { original: saved } : {}) }
+}
+
 export function newWeights(weights: WeightDraft[]): WeightNew[] {
   return weights.map(w => {
     const setCount = countDraft(w.setCount, MAX_SETS), minReps = countDraft(w.minReps, MAX_REPS), maxReps = countDraft(w.maxReps, MAX_REPS)

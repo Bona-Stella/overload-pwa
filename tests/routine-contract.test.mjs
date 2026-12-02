@@ -3,7 +3,7 @@ import {test} from 'node:test'
 import {cardioPlan,draftCardio,emptyCardio,parseCardioPlan,selectCardio} from '../src/features/workout-online/cardio-draft.ts'
 import { adjustApproval } from '../src/features/workout-online/approval-weight.ts'
 import { weightDraft } from '../src/features/workout-online/validation.ts'
-import { newWeights, updatedWeights } from '../src/features/workout-online/routine-weights.ts'
+import { changeWeightCombination, newWeights, savedWeightDraft, updatedWeights } from '../src/features/workout-online/routine-weights.ts'
 import { searchExercises } from '../src/features/workout-online/catalog.ts'
 import { cardioCategory } from '../src/features/workout-online/catalog-label.ts'
 import {routineMatches} from '../src/features/workout-online/routine-match.ts'
@@ -26,6 +26,44 @@ test('routine weight payloads preserve fixed placement modes and reject oversize
   for (const patch of [{ setCount: '101' }, { maxReps: '1000' }, { minReps: '0' }, { initialWeightKg: '1000.000001' }]) {
     assert.throws(() => newWeights([{ ...replacement, ...patch }]))
   }
+})
+
+test('a weight combination round trip restores only the original row and keeps target edits', () => {
+  const placement = { ...routine.weightPlacements[0], manufacturerId: null, loadType: null, approvedWeightKg: '85.125001' }
+  const original = savedWeightDraft(placement)
+  const temporary = changeWeightCombination(original, { ...original, loadType: 'STACK' }, 'new-1')
+  assert.equal(temporary.id, 'new-1')
+  assert.equal(temporary.approvedWeightKg, null)
+  assert.deepEqual(changeWeightCombination(temporary, original, 'unused'), original)
+
+  const edited = { ...temporary, setCount: '4', initialWeightKg: '35' }
+  const otherExercise = { ...original, standardExerciseId: 'other', exerciseName: 'Other', loadType: null }
+  const changedExercise = changeWeightCombination(edited, otherExercise, 'new-2')
+  assert.equal(changedExercise.id, 'new-2')
+  assert.equal(changedExercise.initialWeightKg, '')
+  const restored = changeWeightCombination(changedExercise, original, 'unused')
+  assert.deepEqual(restored, { ...original, setCount: '4' })
+  assert.deepEqual(updatedWeights([restored]), [{ mode: 'EXISTING', id: original.id, manufacturerId: null, loadType: null,
+    setCount: 4, minReps: placement.minReps, maxReps: placement.maxReps }])
+})
+
+test('weight replacement keeps explicit RESTORE intent but cannot revive a placement from a previous save', () => {
+  const placement = { ...routine.weightPlacements[0], manufacturerId: 'maker', loadType: 'PLATE', approvedWeightKg: '85.125001' }
+  const restored = { ...savedWeightDraft(placement, true), approve: true, nextWeightKg: '86.125001' }
+  const other = { ...restored, manufacturerId: null }
+  const draft = changeWeightCombination(restored, other, 'new-1')
+  assert.equal(draft.restore, undefined)
+  assert.equal(draft.approve, false)
+  const roundTrip = changeWeightCombination(draft, placement, 'unused')
+  assert.deepEqual(roundTrip, restored)
+  assert.equal(updatedWeights([roundTrip])[0].mode, 'RESTORE')
+
+  const savedReplacement = savedWeightDraft({ ...placement, id: draft.id, manufacturerId: null, initialWeightKg: '25', approvedWeightKg: '25' })
+  const reselected = changeWeightCombination(savedReplacement, placement, 'new-2')
+  const [payload] = updatedWeights([{ ...reselected, initialWeightKg: '30' }])
+  assert.equal(payload.mode, 'NEW')
+  assert.equal(payload.id, 'new-2')
+  assert.equal(payload.initialWeightKg, '30')
 })
 test('shared cardio draft preserves the existing plan and exact seconds without catalog inference',()=>{const p={kind:'TREADMILL',name:'과거 러닝',targetSeconds:61,targetDistanceKm:null,intensity:null,inclinePercent:null,resistance:null};assert.deepEqual(cardioPlan(draftCardio(p)),p);assert.equal(Object.hasOwn(cardioPlan(draftCardio(p)),'activityId'),false);const q=cardioPlan({...emptyCardio(),kind:'BIKE',name:'실내 자전거',activityId:'ca000000-0000-4000-8000-000000000007',seconds:'150',resistance:'1.5',incline:'9'});assert.equal(q.targetSeconds,150);assert.equal(q.inclinePercent,null);assert.equal(q.resistance,'1.5');assert.equal(typeof model.addCardio,'function')})
 test('fixed creation confirmation rejects another composition with the same UUID',()=>{assert.equal(routineMatches(routine,{name:routine.name,weightPlacements:[],cardioPlacements:[]}),false)})

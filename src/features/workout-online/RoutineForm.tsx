@@ -34,7 +34,7 @@ import { useConfirmation } from '../../components/useConfirmation.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 
-import { newWeights, updatedWeights } from './routine-weights.ts'
+import { changeWeightCombination, newWeights, savedWeightDraft, updatedWeights } from './routine-weights.ts'
 import type { WorkoutApi } from './api.ts'
 import { suggestedWeight } from './recent-performance.ts'
 import { useRecentPerformance } from './useRecentPerformance.ts'
@@ -130,8 +130,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
   const locked=busy||saving
   const move = <T,>(values: T[], index: number, delta: number) => { const next = [...values], target = index + delta; if(target<0 || target>=next.length)return values; [next[index],next[target]]=[next[target],next[index]];return next }
   const [name, setName] = useState(routine?.name ?? '')
-  const [weights, setWeights] = useState<WeightDraft[]>(() => routine?.weightPlacements.map(p => ({ id: p.id, standardExerciseId: p.standardExerciseId, exerciseName: p.exerciseName, manufacturerId: p.manufacturerId, loadType: p.loadType,
-    setCount: String(p.setCount), minReps: String(p.minReps), maxReps: String(p.maxReps), initialWeightKg: p.initialWeightKg, approvedWeightKg: p.approvedWeightKg, approve: false, nextWeightKg: p.approvedWeightKg })) ?? [])
+  const [weights, setWeights] = useState<WeightDraft[]>(() => routine?.weightPlacements.map(p => savedWeightDraft(p)) ?? [])
   const suggestions = useRecentPerformance(recentApi, recentScope, weights
     .filter(weight => weight.approvedWeightKg === null && !weight.initialWeightKg && !weight.restore)
     .map(({ id: key, standardExerciseId, manufacturerId, loadType }) => ({ key, standardExerciseId, manufacturerId, loadType, sourcePlacementId: null })),
@@ -276,8 +275,10 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
           <div className={editStyles.groupContents} inert={offlineMemoEditor}>
             <ExerciseEditHeading index={index} name={w.exerciseName} description={description} picking={picker === w.id} onChange={() => showPicker(w.id)} />
             <EquipmentFields value={w} manufacturers={manufacturers} onChange={value => {
-              if (value.manufacturerId === w.manufacturerId && value.loadType === w.loadType) return
-              changeWeight(w.id, { ...value, ...(w.approvedWeightKg !== null ? { id:newId(), approvedWeightKg:null, initialWeightKg:'', approve:false, nextWeightKg:'', restore:false } : {}) })
+              const replacementId = newId()
+              setWeights(values => values.map(current => current.id === w.id
+                ? changeWeightCombination(current, { ...value, standardExerciseId: current.standardExerciseId, exerciseName: current.exerciseName }, replacementId)
+                : current))
             }} />
             <RoutineTargetFields value={w} initial={w.initialTargets}
               onChange={changes => changeWeight(w.id, { ...changes, initialTargets: w.initialTargets?.filter(key => !(key in changes)) })} />
@@ -309,9 +310,9 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
           const fresh: WeightDraft = { id: newId(), standardExerciseId: exercise.id, exerciseName: exercise.name, manufacturerId: null, loadType: null,
             setCount: '3', minReps: '6', maxReps: '10', initialTargets: ['setCount', 'minReps', 'maxReps'],
             initialWeightKg: '', approvedWeightKg: null, approve: false, nextWeightKg: '' }
-          // A different exercise is a NEW placement; never retarget an immutable existing placement/approval.
-          setWeights(values => picker === 'add' ? [...values, fresh] : values.map(w => w.id !== picker || w.standardExerciseId === exercise.id ? w
-            : { ...fresh, setCount: w.setCount, minReps: w.minReps, maxReps: w.maxReps, initialTargets: w.initialTargets }))
+          setWeights(values => picker === 'add' ? [...values, fresh] : values.map(w => w.id === picker && w.standardExerciseId !== exercise.id
+            ? changeWeightCombination(w, { standardExerciseId: exercise.id, exerciseName: exercise.name, manufacturerId: null, loadType: null }, fresh.id)
+            : w))
           if (picker === 'add') setAddedCardId(fresh.id)
           setPicker(null)
         }} />{!editing && <button type="button" className="outline" data-close-text onClick={() => setPicker(null)}>종목 선택 닫기</button>}</section>}
@@ -342,7 +343,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
           <summary>제거한 종목 복원</summary>
           <div className="stack">
             <Button onClick={lookupRemoved}>복원 후보 조회</Button>
-            {removed?.weightPlacements.filter(p => !weights.some(w => w.id === p.id)).map(p => <Button key={p.id} onClick={() => setWeights(values => [...values, { ...p, restore: true, setCount: String(p.setCount), minReps: String(p.minReps), maxReps: String(p.maxReps), approve: false, nextWeightKg: p.approvedWeightKg }])}>{p.exerciseName} 배치 복원</Button>)}
+            {removed?.weightPlacements.filter(p => !weights.some(w => w.id === p.id || w.original?.id === p.id)).map(p => <Button key={p.id} onClick={() => setWeights(values => [...values, savedWeightDraft(p, true)])}>{p.exerciseName} 배치 복원</Button>)}
             {removed?.cardioPlacements.filter(p => !cardio.some(c => c.id === p.id)).map(p => <Button key={p.id} onClick={() => setCardio(values => [...values, {id:p.id,existing:true,restore:true,...draftCardio(p.plan)}])}>{p.plan.name} 배치 복원</Button>)}
           </div>
         </details>}
