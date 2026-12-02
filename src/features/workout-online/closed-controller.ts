@@ -1,12 +1,13 @@
 import { readWithDeadline } from '../../app/read-deadline.ts'
 import { AuthError } from '../auth/api.ts'
-import { WorkoutApi } from './api.ts'
+import { WorkoutApi, WorkoutApiError } from './api.ts'
 import { onlineIssue } from './controller.ts'
 import { WorkoutStore, LocalStoreError } from './storage.ts'
 import type { ChangeEvents, ClosedResolution, RecordEdit, Scope, Session } from './types.ts'
 import { acquireEditor } from '../workout-local/lock.ts'
 import type { EditorLease } from '../workout-local/lock.ts'
 import { closedPendingApprovals, closedWriteFact } from './closed-model.ts'
+import type { SavedReview } from './saved-weight-review.ts'
 import type { ClosedWrite } from './closed-model.ts'
 import { weightDraft } from './validation.ts'
 import { increment } from '../workout-local/model.ts'
@@ -14,12 +15,28 @@ import { newId } from '../../id.ts'
 
 type Store = Pick<WorkoutStore, 'closedWrite' | 'saveClosedWrite' | 'saveSession' | 'deviceId'>
 type Api = Pick<WorkoutApi, 'detail' | 'changes' | 'records' | 'deleteSession' | 'resolveClosed' | 'weightReview'>
-export type ClosedState = { server: Session | null; changes: ChangeEvents | null; pending: ClosedWrite | null; changesIssue?: string | null;
+export type ClosedState = { minimumVersion?: string; server: Session | null; changes: ChangeEvents | null; pending: ClosedWrite | null; changesIssue?: string | null;
   busy: boolean; writable: boolean; issue: string | null; notice: string; noticeTone?: 'info' | 'success' }
-export type ClosedDisplay = Pick<ClosedState, 'server' | 'changes'>
+export type ClosedDisplay = { server: Session; changes: ChangeEvents; review?: SavedReview }
+
+export function matchesRecordCache(cached: ClosedDisplay | undefined, scope: Scope | null, id: string, version?: string, known?: Session | null) {
+  if (!cached?.server || !cached.changes || !scope || !version) return false
+  if (known?.id === id && known.userId === scope.userId && known.dataGeneration === scope.dataGeneration
+    && (known.deletedAt || known.status === 'ACTIVE' || olderRecordVersion(version, known.version))) return false
+  const { server, changes } = cached
+  return server.id === id && changes.sessionId === id && server.version === version && changes.version === version
+    && server.userId === scope.userId && changes.userId === scope.userId
+    && server.dataGeneration === scope.dataGeneration && changes.dataGeneration === scope.dataGeneration
+    && server.status !== 'ACTIVE' && !server.deletedAt
+}
+
+export function olderRecordVersion(version: string, minimum?: string) {
+  return minimum !== undefined && BigInt(version) < BigInt(minimum)
+}
+
 function invalidClosedRead(error: unknown) {
   const { code, status } = (error ?? {}) as { code?: string; status?: number }
-  return ['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED', 'AUTHENTICATION_REQUIRED'].includes(code ?? '')
+  return ['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED', 'AUTHENTICATION_REQUIRED', 'RESPONSE_INVALID'].includes(code ?? '')
     || status === 401 || status === 403 || status === 404
 }
 
@@ -39,13 +56,12 @@ export class ClosedWorkoutController {
   private observe?: (server: Session) => void
   private acquire: typeof acquireEditor
   private invalid?: (error: unknown) => void
-  constructor(api: Api, store: Store, scope: Scope, id: string, authorized: () => boolean, observe?: (server: Session) => void, acquire = acquireEditor, invalid?: (error: unknown) => void, cached?: ClosedDisplay) {
+  constructor(api: Api, store: Store, scope: Scope, id: string, authorized: () => boolean, observe?: (server: Session) => void, acquire = acquireEditor, invalid?: (error: unknown) => void, cached?: ClosedDisplay, listVersion?: string) {
     this.api = api; this.store = store; this.scope = scope; this.id = id; this.authorized = authorized; this.observe = observe
     this.acquire = acquire
     this.invalid = invalid
-    if (cached?.server?.id === id && cached.server.userId === scope.userId && cached.server.dataGeneration === scope.dataGeneration) {
-      this.state = { ...this.state, ...cached }
-    }
+    this.state.minimumVersion = listVersion
+    if (cached && matchesRecordCache(cached, scope, id, listVersion)) this.state = { ...this.state, server: cached.server, changes: cached.changes }
   }
   getSnapshot = () => this.state
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => this.listeners.delete(fn) }
@@ -53,10 +69,17 @@ export class ClosedWorkoutController {
   private canWrite = () => this.current() && !!this.lease?.held()
   private set(patch: Partial<ClosedState>) { if (!this.current()) return; this.state = { ...this.state, ...patch }; this.listeners.forEach(f => f()) }
   private failure(error: unknown) {
+    if (!this.current()) return
     if (invalidClosedRead(error)) {
-      this.lease?.release(); this.set({ writable: false, server: null, changes: null, pending: null }); this.invalid?.(error)
+      this.lease?.release(); this.set({ busy: false, writable: false, server: null, changes: null, pending: null }); this.invalid?.(error)
     }
     this.set({ issue: error instanceof Error && (error instanceof LocalStoreError || error.name === 'ClosedConflict') ? error.message : onlineIssue(error) })
+  }
+  invalidateRead = (error: unknown) => {
+    if (!this.current() || !invalidClosedRead(error)) return false
+    this.failure(error)
+    this.abort.abort()
+    return true
   }
   private conflict(message: string): never { const error = new Error(message); error.name = 'ClosedConflict'; throw error }
   private async ensureLease() {
@@ -68,7 +91,7 @@ export class ClosedWorkoutController {
     if (!this.current()) { await lease?.release(); return false }
     this.lease = lease
     const writable = this.canWrite()
-    this.set({ writable, issue: writable ? null : lockedIssue })
+    this.set({ issue: writable ? null : lockedIssue })
     return writable
   }
   async open(initial?: Session) {
@@ -76,14 +99,24 @@ export class ClosedWorkoutController {
       await this.ensureLease()
       if (!this.current()) return
       await this.read(initial)
-    } catch (error) { this.failure(error) } finally { this.set({ busy: false }) }
+    } catch (error) { this.set({ writable: false }); this.failure(error) } finally { this.set({ busy: false }) }
+  }
+  private observeVersion(version: string) {
+    const minimum = this.state.minimumVersion
+    if (minimum === undefined || olderRecordVersion(minimum, version)) this.set({ minimumVersion: version })
   }
   private async read(initial?: Session) {
     const [{ server, changes, changesIssue }, pending] = await Promise.all([
       readWithDeadline(this.abort.signal, async signal => {
         const [candidate, history] = await Promise.all([
-          initial ?? this.api.detail(this.scope, this.id, signal),
-          this.api.changes(this.scope, this.id, signal).then(changes => ({ changes, issue: null })).catch(error => {
+          (initial ? Promise.resolve(initial) : this.api.detail(this.scope, this.id, signal)).then(server => {
+            if (!signal.aborted) this.observeVersion(server.version)
+            return server
+          }),
+          this.api.changes(this.scope, this.id, signal).then(changes => {
+            if (!signal.aborted) this.observeVersion(changes.version)
+            return { changes, issue: null }
+          }).catch(error => {
             if (invalidClosedRead(error)) throw error
             return { changes: null, issue: onlineIssue(error) }
           }),
@@ -94,26 +127,32 @@ export class ClosedWorkoutController {
           ? await this.api.detail(this.scope, this.id, signal) : candidate
         const consistent = !history.changes || server.version === history.changes.version
         const changed = '조회 중 기록이 바뀌었습니다. 최신 기록을 다시 확인해 주세요.'
-        if (server.status === 'ACTIVE')
-          this.conflict(changed)
+        if (server.status === 'ACTIVE'
+          || olderRecordVersion(server.version, this.state.minimumVersion))
+          throw new WorkoutApiError('RESPONSE_INVALID')
         return { server, changes: consistent ? history.changes : null, changesIssue: consistent ? history.issue : changed }
       }), this.store.closedWrite(this.scope, this.id),
     ])
     if (!this.current()) return
     await this.store.saveSession(this.scope, server)
     if (!this.current()) return
-    this.set({ server, changes, changesIssue, pending }); this.observe?.(server)
+    // A failed history read can retain the last verified events for this exact version.
+    const displayedChanges = changes ?? (this.state.changes?.version === server.version ? this.state.changes : null)
+    if (olderRecordVersion(server.version, this.state.minimumVersion)) throw new WorkoutApiError('RESPONSE_INVALID')
+    this.set({ minimumVersion: server.version, server, changes: displayedChanges, changesIssue, pending, writable: this.canWrite() }); this.observe?.(server)
     if (changes && pending?.status === 'PENDING' && this.canWrite() && (pending.ack || closedWriteFact(pending, server, changes))) {
       const confirmed: ClosedWrite = { ...pending, status: 'CONFIRMED' }
       await this.store.saveClosedWrite(confirmed, pending, this.canWrite)
       this.set({ pending: confirmed, notice: '저장 결과를 확인했어요.', noticeTone: 'info' })
     }
   }
-  refresh = async () => {
-    if (!this.current() || this.state.busy) return
+  refresh = async (observedVersion?: string) => {
+    if (!this.current()) return
+    if (observedVersion) this.observeVersion(observedVersion)
+    if (this.state.busy) return
     this.set({ busy: true, issue: null })
     try { await this.ensureLease(); if (this.current()) await this.read() }
-    catch (error) { this.failure(error) } finally { this.set({ busy: false }) }
+    catch (error) { this.set({ writable: false }); this.failure(error) } finally { this.set({ busy: false }) }
   }
   private async dispatch(write: ClosedWrite) {
     switch (write.kind) {
@@ -145,7 +184,7 @@ export class ClosedWorkoutController {
     this.set({ notice: write.kind === 'delete' ? '운동 기록을 삭제했어요.' : '운동 기록을 저장했어요.', noticeTone: 'success' }); return true
   }
   private async submit(input: { kind: 'records'; body: RecordEdit } | { kind: 'delete'; body: { dataGeneration: string; expectedVersion: string } } | { kind: 'approval'; body: ClosedResolution }) {
-    if (!this.canWrite() || this.state.busy || this.state.server?.deletedAt || !this.state.server) return false
+    if (!this.canWrite() || !this.state.writable || this.state.changesIssue || this.state.busy || this.state.server?.deletedAt || !this.state.server) return false
     if (this.state.pending?.status === 'PENDING') { this.set({ issue: '먼저 이전 변경의 저장 결과를 확인해 주세요.' }); return false }
     this.set({ busy: true, issue: null, notice: '' })
     try {
@@ -193,7 +232,7 @@ export class ClosedWorkoutController {
       const pending = this.state.pending
       if (!this.canWrite() || pending?.status !== 'PENDING') return
       const server = this.state.server
-      if (!this.state.changes) this.conflict('변경 이력을 먼저 다시 확인해 주세요.')
+      if (!this.state.changes || this.state.changesIssue) this.conflict('변경 이력을 먼저 다시 확인해 주세요.')
       if (!server || server.deletedAt || server.version !== pending.body.expectedVersion) {
         this.conflict('기록이 바뀌었습니다. 최신 기록과 변경 이력을 확인한 뒤 다시 선택해 주세요.')
       }
@@ -202,7 +241,7 @@ export class ClosedWorkoutController {
   }
   reviewed = async () => {
     const pending = this.state.pending
-    if (!pending || pending.status !== 'PENDING' || !this.state.changes || !this.canWrite() || this.state.busy) return
+    if (!pending || pending.status !== 'PENDING' || !this.state.changes || this.state.changesIssue || !this.canWrite() || this.state.busy) return
     const next: ClosedWrite = { ...pending, status: 'REVIEWED' }
     try { await this.store.saveClosedWrite(next, pending, this.canWrite); this.set({ pending: next, issue: null, notice: '현재 기록을 확인했어요.', noticeTone: 'info' }) } catch (error) { this.failure(error) }
   }

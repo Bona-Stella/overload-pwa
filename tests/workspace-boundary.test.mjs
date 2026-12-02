@@ -15,6 +15,7 @@ test('real React reconciliation respects workout, settings, account, generation 
     import {HomePanel as LiveHomePanel} from '/src/features/home/HomePanel.tsx';
     import {StatisticsApi as LiveStatisticsApi} from '/src/features/statistics/api.ts';
     import {WorkoutSummary} from '/src/features/workout-flow/WorkoutSummary.tsx';
+    import {ClosedWorkout as LiveClosedWorkout} from '/src/features/workout-online/ClosedWorkout.tsx';
     import {SavedWeightReview} from '/src/features/workout-online/SavedWeightReview.tsx';
     import {summaryData} from '/src/features/workout-online/summary-data.ts';
     import {previewClosedPage} from '/tests/fixtures/review/closed-records.ts';
@@ -73,7 +74,11 @@ test('real React reconciliation respects workout, settings, account, generation 
       return createElement('section',{hidden:!visible,'data-boundary-editor':true,style:{minHeight:'200vh'}},opened?createElement('button',null,'준비운동 완료'):
         createElement('div',{'data-loading-skeleton':'workout'}));
     }
-    export function ClosedWorkout({session = window.recordScenario, summary, onBack, onSettled}) {
+    export function ClosedWorkout(props) {
+      if (window.recordCacheProbe) return createElement(LiveClosedWorkout, {...props, ...window.recordCacheProbe});
+      return createElement(BoundarySummary, props);
+    }
+    function BoundarySummary({session = window.recordScenario, summary, onBack, onSettled}) {
       const [loaded, setLoaded] = useState(false);
       const [reviewAttempt, setReviewAttempt] = useState(0);
       return createElement('section', {'data-boundary-summary': String(summary), style: {minHeight: '200vh'}}, loaded
@@ -227,6 +232,56 @@ test('real React reconciliation respects workout, settings, account, generation 
       assert.equal(await evaluate('scrollY'), sourceScroll, 'Back restores the originating scroll position')
       assert.equal(await evaluate('document.activeElement === window.recordTrigger'), true, 'Back restores the selected record')
     }
+    await t.test('record row version gates real detail cache on selection and browser Forward', async () => {
+      await evaluate(`window.openRecordBoundary('history')
+        window.recordCacheProbe = {
+          api: {
+            detail: async () => structuredClone(window.recordScenario),
+            changes: (scope,id) => new Promise(resolve => {
+              window.releaseRecordChanges = () => {
+                window.releaseRecordChanges = null
+                resolve({...scope,sessionId:id,version:window.recordScenario.version,events:[]})
+              }
+            }),
+            weightReview: window.boundaryWeightReview
+          },
+          persistence: {
+            store: { deviceId:async () => window.recordScenario.editorDeviceId, closedWrite:async () => null, saveSession:async () => {} },
+            acquire:async () => ({held:() => true,release:() => {}})
+          },
+          onServer:() => {}, onRoutineApproved:() => {}
+        }`)
+      const row = 'button.session-record-card'
+      const shown = selector => evaluate(`!!document.querySelector(${JSON.stringify(selector)})?.getClientRects().length`)
+      const article = 'article:has(button[aria-label="운동 기록 메뉴"])'
+      await wait(() => shown(row))
+      await evaluate(`document.querySelector('${row}').click()`)
+      await wait(() => evaluate('!!window.releaseRecordChanges'))
+      assert.equal(await shown(row), true)
+      await evaluate('window.releaseRecordChanges()')
+      await finishReview('empty')
+      await wait(() => shown(article))
+      await evaluate('history.back()')
+      await wait(() => shown(row))
+      await evaluate(`document.querySelector('${row}').click()`)
+      await wait(() => evaluate('!!window.releaseRecordChanges'))
+      assert.equal(await shown(article), true)
+      assert.equal(await shown('[data-loading-skeleton="detail"]'), false)
+      await evaluate('history.back()')
+      await wait(() => shown(row))
+      await evaluate(`window.releaseRecordChanges = null
+        window.recordScenario.version='1'
+        document.querySelector('${row}').dataset.sessionVersion='1'
+        history.forward()`)
+      await wait(() => evaluate('!!window.releaseRecordChanges'))
+      assert.equal(await shown(article), false)
+      assert.equal(await shown('[data-loading-skeleton="detail"]'), true)
+      await evaluate('window.releaseRecordChanges()')
+      await wait(() => evaluate(`!!document.querySelector('${article}')`))
+      await finishReview('empty')
+      await wait(() => shown(article))
+      await evaluate('window.recordCacheProbe=null')
+    })
     await evaluate('window.openGraphBoundary()')
     const graphMenu = '[aria-label="운동 분석 메뉴"]'
     const plan = '[aria-label="계획 세트 분포"]'

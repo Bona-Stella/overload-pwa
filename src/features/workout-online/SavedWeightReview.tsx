@@ -20,8 +20,8 @@ function confirmsApproval(view: SavedReview, expected: ReviewApproval['approvals
   && event.nextWeightKg === request.nextWeightKg && event.source === 'WORKOUT_REVIEW'))
 }
 
-export function SavedWeightReview({api,session,readOnly,disabled,onChanged,onRoutineApproved,authorized,preview=false,onReadSettled}:{api:Pick<WorkoutApi,'weightReview'|'approveReview'>;session:Session;readOnly:boolean;disabled:boolean;onChanged:()=>Promise<void>;onRoutineApproved?:(scope:Scope,routineId:string,version:string)=>void;authorized:()=>boolean;preview?:boolean;onReadSettled?:(version:string)=>void}){
- const [view,setView]=useState<SavedReview|null>(null),[issue,setIssue]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0)
+export function SavedWeightReview({api,session,cached,readOnly,disabled,onChanged,onRoutineApproved,authorized,preview=false,onReadSettled,onInvalidRead}:{api:Pick<WorkoutApi,'weightReview'|'approveReview'>;session:Session;cached?:SavedReview;readOnly:boolean;disabled:boolean;onChanged:(observedVersion?:string)=>Promise<void>;onRoutineApproved?:(scope:Scope,routineId:string,version:string)=>void;authorized:()=>boolean;preview?:boolean;onReadSettled?:(version:string,verified:SavedReview|null)=>void;onInvalidRead?:(error:unknown)=>boolean}){
+ const [view,setView]=useState<SavedReview|null>(readOnly ? cached ?? null : null),[issue,setIssue]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0)
  const [settledReload,setSettledReload]=useState(0)
  const [readVersion,setReadVersion]=useState<string|null>(null)
  const access=useRef(authorized)
@@ -38,6 +38,12 @@ export function SavedWeightReview({api,session,readOnly,disabled,onChanged,onRou
    if (!authorizedRead()) return
    setSettledReload(reload)
    setReadVersion(session.version)
+   if (saved.version !== session.version && !awaitingHistory.current) {
+    setView(null)
+    setIssue('조회 중 기록이 바뀌었습니다. 최신 기록을 다시 확인해 주세요.')
+    if (BigInt(saved.version) > BigInt(session.version)) void onChanged(saved.version)
+    return
+   }
    const expected = awaitingHistory.current
    const confirmed = expected && confirmsApproval(saved, expected.requests)
    if (expected?.acknowledged && !confirmed) { setIssue(historyCheckIssue); return }
@@ -47,16 +53,16 @@ export function SavedWeightReview({api,session,readOnly,disabled,onChanged,onRou
    if (confirmed && saved.routineVersion !== null) onRoutineApproved?.(saved, session.initialPlan.routineId, saved.routineVersion)
    if (confirmed || (!readOnly && saved.version !== session.version)) void onChanged()
   }).catch(error => {
-   if (authorizedRead()) {
+   if (authorizedRead() && !onInvalidRead?.(error)) {
     setSettledReload(reload)
-   setReadVersion(session.version)
+    setReadVersion(session.version)
     setIssue(awaitingHistory.current?.acknowledged ? historyCheckIssue : readFailure(error, '승인 이력을 불러오지 못했어요.'))
    }
   })
   return () => abort.abort()
- }, [api,session.id,session.userId,session.dataGeneration,session.version,session.initialPlan.routineId,reload,onChanged,onRoutineApproved,readOnly])
- const current=view?.sessionId===session.id&&view.userId===session.userId&&view.dataGeneration===session.dataGeneration?view:null
- useLayoutEffect(()=>{if(readVersion===session.version)onReadSettled?.(readVersion)},[readVersion,session.version,onReadSettled])
+ }, [api,session.id,session.userId,session.dataGeneration,session.version,session.initialPlan.routineId,reload,onChanged,onRoutineApproved,readOnly,onInvalidRead])
+ const current=view?.version===session.version&&view.sessionId===session.id&&view.userId===session.userId&&view.dataGeneration===session.dataGeneration?view:null
+ useLayoutEffect(()=>{if(readVersion===session.version)onReadSettled?.(readVersion, issue ? null : current)},[readVersion,session.version,onReadSettled,current,issue])
  const frozen=current?.frozen
  const refreshing = reload !== settledReload
  const feedback=useReadErrorToast(readOnly && current && !refreshing ? issue : null)

@@ -37,7 +37,7 @@ import type { ExitGuardRegistration } from '../workout-local/types.ts'
 import type { UpdateBlock } from '../../pwa/PwaStatus.tsx'
 import './online.css'
 import { ClosedWorkout } from './ClosedWorkout.tsx'
-import type { ClosedDisplay } from './closed-controller.ts'
+import { matchesRecordCache, type ClosedDisplay } from './closed-controller.ts'
 import { navigateBack, observeNavigation, useScreenHistory } from '../../app/navigation.ts'
 import { useRecordDetailHistory } from '../history/useRecordDetailHistory.ts'
 import { WeeklyMusclePlan } from '../statistics/MuscleAnalysis.tsx'
@@ -546,6 +546,10 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const recordKey = 'record-detail:' + state.scope?.userId + ':' + state.scope?.dataGeneration
   const [recordCache, setRecordCache] = useState(() => ({ key: recordKey, entries: new Map<string, ClosedDisplay>() }))
   if (recordCache.key !== recordKey) setRecordCache({ key: recordKey, entries: new Map() })
+  const recordList = useRef<HTMLDivElement>(null)
+  const findRecordRow = useCallback((id: string) => Array.from(recordList.current?.querySelectorAll<HTMLElement>('[data-session-id]') ?? [])
+    .find(row => row.dataset.sessionId === id), [])
+  const getListVersion = useCallback((id: string) => findRecordRow(id)?.dataset.sessionVersion, [findRecordRow])
   const { route: recordRoute, open: openRecordRoute, back: backFromRecord } = useRecordDetailHistory(recordKey, tab, false)
 
   const pendingRecord = recordOpening?.key === recordKey && !workoutRoute ? recordOpening : null
@@ -728,20 +732,22 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     const entry = window.history.state?.overloadNavigation
     const returnScroll = window.scrollY
     const active = document.activeElement
-    const row = [...document.querySelectorAll<HTMLElement>('[data-session-id]')].find(row => row.dataset.sessionId === id && row.getClientRects().length)
+    const row = findRecordRow(id)
     const trigger = row ?? (active instanceof HTMLElement && active.matches('button, a[href]') ? active : undefined)
     const request = { key: recordKey, id, origin: entry, scroll: returnScroll, trigger }
     latestRecordRequest.current = request
     recordFeedback.clear()
     if (!accountReady || !await flush()) return
     if (window.history.state?.overloadNavigation === entry && latestRecordRequest.current === request) {
-      const version = row?.dataset.sessionVersion
+      const version = getListVersion(id)
       const cached = recordCache.entries.get(id)
-      if (cached && (!cached.server || version && cached.server.version !== version)) recordCache.entries.delete(id)
-      if (recordCache.entries.has(id)) {
+      if (matchesRecordCache(cached, state.scope, id, version, controller.getSnapshot().detail)) {
         setRecordOpening(null)
         openRecordRoute(id, returnScroll, trigger)
-      } else setRecordOpening(request)
+      } else {
+        recordCache.entries.delete(id)
+        setRecordOpening(request)
+      }
     }
   }
   const resume = async () => {
@@ -799,7 +805,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     && auth.userId === state.scope?.userId && !state.revalidatingScope}><SearchExerciseDetails api={api} userId={state.scope?.userId} enabled={accountReady} onInvalid={controller.invalidateScope}>
     {state.revalidatingScope && state.issue && <ContentError title="운동 정보를 불러오지 못했어요." action={<RefreshButton loading={state.status === 'loading'} failure={state.issue} onRefresh={() => void controller.refresh(true)} />} />}
     {visible && !localSession && workoutNavigationIssue && <StatusNotice error>{workoutNavigationIssue}</StatusNotice>}
-    <div data-tab-overview hidden={!visible || focused || workoutLoading || recordFocused || tab !== 'home'}>{retainOnlineViews && !localOnly && (state.scope && state.data ? <HomePanel
+    <div ref={tab === 'home' ? recordList : undefined} data-tab-overview hidden={!visible || focused || workoutLoading || recordFocused || tab !== 'home'}>{retainOnlineViews && !localOnly && (state.scope && state.data ? <HomePanel
       key={'home:' + state.scope.userId + ':' + state.scope.dataGeneration} scope={state.scope} routines={state.data.routines} api={api} training={training} statistics={statistics} visit={visit.home}
       enabled={accountReady} startupHome={visible && tab === 'home' && !focused && !workoutLoading && !recordFocused}
       refreshKey={overviewRevision} sharedOverviewRevision={sharedOverviewRevision} active={starting ? null : state.active} progress={!starting && state.active ? activeWorkoutProgress(state.active, homeWorkout, state.data.exercises) : undefined}
@@ -827,7 +833,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
         offlineMemoEditor={offlineMemoEditor} visible={offlineMemoEditor || visible && !localOnly && !focused && !workoutLoading && !recordFocused && tab === 'routines'} />
     </div>}
 
-    <div hidden={!visible || focused || workoutLoading || recordFocused || tab !== 'history'}
+    <div ref={tab === 'history' ? recordList : undefined} hidden={!visible || focused || workoutLoading || recordFocused || tab !== 'history'}
       data-tab-overview={(!state.scope || session?.status === 'ACTIVE') || undefined}>{retainOnlineViews && !localOnly &&
       (session?.status === 'ACTIVE' ? <StatusNotice>진행 중인 운동을 마치면 기록을 확인할 수 있습니다.</StatusNotice>
         : state.scope ? <StatisticsPanel enabled={accountReady && visit.history} key={'statistics:' + state.scope.userId + ':' + state.scope.dataGeneration} api={statistics} scope={state.scope} refreshRef={historyRefresh}
@@ -869,6 +875,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       sync={{ api, online: () => { const a = authentication.getSnapshot(), s = controller.getSnapshot(); return navigator.onLine && a.status === 'authenticated' && a.pending === null && a.userId === localSession.userId && s.status === 'ready' && !s.busy }, onServer: observeSyncedSession, onSaved: controller.observeWorkoutSave, onInvalid: controller.invalidateScope }} authenticated={!localOnly && auth.pending === null && state.status === 'ready' && !state.busy} />}
     <div hidden={!visible || focused || !recordFocused || summaryPending}>
       {((visible && !localOnly) || preserveDrafts) && recordId && state.scope && recordCache.key === recordKey && <ClosedWorkout key={[recordKey, recordId].join(':')} api={api} scope={state.scope} recordId={recordId} cache={recordCache.entries}
+      getListVersion={summary ? undefined : getListVersion}
       session={session?.id === recordId && session.status !== 'ACTIVE' ? session : null}
       accountReady={accountReady} summary={summary} manufacturers={state.data?.manufacturers} definitions={sessionDefinitions} backLabel={recordRoute?.backLabel ?? (tab === 'routines' ? '루틴으로' : tab === 'home' ? '홈으로' : '기록으로')}
       onSettled={handoff ? () => setSettledSummary(summaryIdentity) : detailOpening

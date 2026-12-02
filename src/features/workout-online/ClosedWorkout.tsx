@@ -1,9 +1,10 @@
 import { useCardioEstimate } from '../settings/useCardioEstimate.ts'
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
+import type { SavedReview } from './saved-weight-review.ts'
 import {SavedWeightReview} from './SavedWeightReview.tsx'
 import type {ReactNode} from 'react'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigationGuard } from '../../app/navigation.ts'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { useDelayedPending } from '../../components/useDelayedPending.ts'
@@ -24,7 +25,7 @@ import type { RepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
 import { WorkoutApi } from './api.ts'
 import { WorkoutStore } from './storage.ts'
 import { closedPendingApprovals } from './closed-model.ts'
-import { ClosedWorkoutController } from './closed-controller.ts'
+import { ClosedWorkoutController, olderRecordVersion } from './closed-controller.ts'
 import type { ClosedDisplay, ClosedState } from './closed-controller.ts'
 import type { Manufacturer, Scope, Session } from './types.ts'
 import { WorkoutSummary } from '../workout-flow/WorkoutSummary.tsx'
@@ -44,24 +45,47 @@ const recordName = (server: Session, id: string, definitions: StandardExercise[]
   ?? definitions.find(e=>e.id===server.snapshot.state.sessionExercises.find(e=>e.id===id)?.standardExerciseId)?.name ?? '추가된 운동'
 type ClosedPersistence = { store: ConstructorParameters<typeof ClosedWorkoutController>[1]; acquire: ConstructorParameters<typeof ClosedWorkoutController>[6] }
 
-export function ClosedWorkout({ api, scope, recordId, session, cache, authorized, onServer, onRoutineApproved, onInvalid, manufacturers = [], definitions = [], onBack, backLabel, accountReady, summary = false, onSettled, persistence }: { summary?: boolean; onSettled?: (loaded: boolean) => void; api: WorkoutApi; scope: Scope; recordId: string; session: Session | null; cache: Map<string, ClosedDisplay>; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string; accountReady: boolean; authorized: () => boolean; onServer: (server: Session, changed: boolean) => void; onRoutineApproved: (scope: Scope, routineId: string, version: string) => void; onInvalid?: (error: unknown) => void; persistence?: ClosedPersistence }) {
+export function ClosedWorkout({ api, scope, recordId, getListVersion, session, cache, authorized, onServer, onRoutineApproved, onInvalid, manufacturers = [], definitions = [], onBack, backLabel, accountReady, summary = false, onSettled, persistence }: { summary?: boolean; onSettled?: (loaded: boolean) => void; api: WorkoutApi; scope: Scope; recordId: string; getListVersion?: (id: string) => string | undefined; session: Session | null; cache: Map<string, ClosedDisplay>; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string; accountReady: boolean; authorized: () => boolean; onServer: (server: Session, changed: boolean) => void; onRoutineApproved: (scope: Scope, routineId: string, version: string) => void; onInvalid?: (error: unknown) => void; persistence?: ClosedPersistence }) {
   const latest = useRef({ session, authorized, onServer, onInvalid, accountReady, onSettled })
   useLayoutEffect(() => { latest.current = { session, authorized, onServer, onInvalid, accountReady, onSettled } }, [session, authorized, onServer, onInvalid, accountReady, onSettled])
   const [view, setView] = useState<{ controller: ClosedWorkoutController; state: ClosedState } | null>(null)
-  const [reviewVersion, setReviewVersion] = useState<string | null>(null)
-  const [presented, setPresented] = useState(false)
+  const [review, setReview] = useState<{ version: string; verified: SavedReview | null } | null>(null)
+  const onReviewSettled = useCallback((version: string, verified: SavedReview | null) => setReview({ version, verified }), [])
+  const [presentedVersion, setPresentedVersion] = useState<string | null>(null)
   const [retry, setRetry] = useState(0)
-  const ready = accountReady && view && !view.state.busy && (view.state.server ? reviewVersion === view.state.server.version : !!view.state.issue)
-  const showRecord = !!view?.state.server && (ready || presented)
+  const server = view?.state.server
+  const stale = !!server && olderRecordVersion(server.version, view?.state.minimumVersion)
+  const ready = accountReady && view && !view.state.busy && (server && !stale
+    ? !!server.deletedAt || review?.version === server.version : !!view.state.issue)
+  const showRecord = accountReady && !stale && !!server && (ready || presentedVersion === server.version || summary && presentedVersion !== null)
   const [lastIssue, setLastIssue] = useState<string | null>(null)
   const issue = view?.state.busy ? lastIssue : view?.state.issue ?? lastIssue
   const showSummaryWait = useDelayedPending(summary && !showRecord && !issue)
-  if (showRecord && !presented) setPresented(true)
-  useLayoutEffect(() => { if (ready && latest.current.authorized()) latest.current.onSettled?.(!!view?.state.server) }, [ready, view?.state.server])
+  if (showRecord && presentedVersion !== server.version) setPresentedVersion(server.version)
+  useLayoutEffect(() => { if (ready && latest.current.authorized()) latest.current.onSettled?.(!!server && !server.deletedAt && !stale) }, [ready, server, stale])
   useLayoutEffect(() => {
-    if (!accountReady) return
+    if (!accountReady || !view || !latest.current.authorized()) return
+    const { server, changes, busy, issue, changesIssue, minimumVersion } = view.state
+    const previous = cache.get(recordId)
+    if (previous && server && (server.deletedAt || previous.server.version !== server.version || olderRecordVersion(previous.server.version, minimumVersion))) {
+      cache.delete(recordId)
+    }
+    if (!server || server.deletedAt || olderRecordVersion(server.version, minimumVersion) || busy || issue || changesIssue || !changes) return
+    const savedReview = review?.version === server.version ? review.verified : null
+    const sameVersionReview = cache.get(recordId)?.review
+    cache.delete(recordId)
+    cache.set(recordId, { server, changes, review: savedReview ?? sameVersionReview })
+    if (cache.size > 12) cache.delete(cache.keys().next().value!)
+  }, [accountReady, cache, recordId, review, view])
+  useLayoutEffect(() => {
+    if (!accountReady || !latest.current.authorized()) return
     const store = persistence ? null : new WorkoutStore()
-    let lastServer = cache.get(recordId)?.server ?? latest.current.session
+    const listVersion = getListVersion?.(recordId)
+    const known = latest.current.session
+    const initial = known?.id === recordId && known.userId === scope.userId && known.dataGeneration === scope.dataGeneration ? known : null
+    const cached = !summary && !initial?.deletedAt && (!initial || !listVersion || !olderRecordVersion(listVersion, initial.version))
+      ? cache.get(recordId) : undefined
+    let lastServer = cache.get(recordId)?.server ?? initial
     const c = new ClosedWorkoutController(api, persistence?.store ?? store!, scope, recordId, () => latest.current.authorized(),
       server => {
         latest.current.onServer(server, !!lastServer && lastServer.version !== server.version)
@@ -69,42 +93,43 @@ export function ClosedWorkout({ api, scope, recordId, session, cache, authorized
       }, persistence?.acquire, error => {
         cache.delete(recordId)
         latest.current.onInvalid?.(error)
-      }, cache.get(recordId))
+      }, cached, listVersion)
     const update = () => {
       const state = c.getSnapshot()
       if (!state.busy) setLastIssue(state.issue)
       setView({ controller: c, state })
     }
-    const unsubscribe = c.subscribe(() => {
-      const state = c.getSnapshot()
-      if (!state.busy && !state.issue && state.server && state.changes) {
-        const { server, changes } = state
-        cache.delete(recordId)
-        cache.set(recordId, { server, changes })
-        if (cache.size > 12) cache.delete(cache.keys().next().value!)
-      }
-      update()
-    })
-    if (cache.has(recordId)) update()
+    const unsubscribe = c.subscribe(update)
+    setPresentedVersion(c.getSnapshot().server?.version ?? null)
+    setReview(null)
+    update()
     let cancelled = false
-    queueMicrotask(() => { if (latest.current.accountReady && !cancelled) { update(); void c.open(latest.current.session ?? undefined) } })
+    queueMicrotask(() => {
+      if (!latest.current.accountReady || cancelled) return
+      void c.open(initial && !olderRecordVersion(initial.version, listVersion) ? initial : undefined)
+    })
     return () => { cancelled = true; unsubscribe(); c.stop(); void store?.close() }
-  }, [api, accountReady, cache, scope, recordId, retry, persistence, summary])
+  }, [api, accountReady, cache, scope, recordId, getListVersion, retry, persistence, summary])
+  const writable = !!(accountReady && !stale && !view?.state.changesIssue && view?.state.writable && review?.verified && review.version === view.state.server?.version)
+  if (accountReady && server?.deletedAt) return <>
+    <RecordSubpageHeader title={summary ? '운동 기록 요약' : '운동 기록 상세'} onBack={onBack} backLabel={backLabel} />
+    <StatusNotice>삭제된 운동입니다. 기록을 변경할 수 없습니다.</StatusNotice>
+  </>
   return <>
     {!showRecord && <>
       <RecordSubpageHeader title={summary ? '운동 기록 요약' : '운동 기록 상세'} onBack={onBack} backLabel={backLabel} />
       {issue ? <ContentError title={summary ? '운동 요약을 불러오지 못했어요.' : '운동 기록을 불러오지 못했어요.'}
         description={summary && session?.status === 'FINISHED' ? '운동을 종료했고 기록은 저장됐어요.' : undefined}
-        action={<RefreshButton loading={!!view?.state.busy} failure={issue} onRefresh={() => setRetry(value => value + 1)} />} />
+        action={<RefreshButton loading={!!view?.state.busy} failure={issue} onRefresh={() => stale ? void view?.controller.refresh() : setRetry(value => value + 1)} />} />
         : summary ? showSummaryWait && <StatusNotice>운동 기록 요약을 불러오고 있습니다.</StatusNotice>
           : <LoadingSkeleton layout="detail" label="운동 기록을 확인하는 중입니다." />}
     </>}
     {view?.state.server && <div hidden={!showRecord}>
-      <ClosedWorkoutView {...view} state={accountReady ? view.state : { ...view.state, writable: false }} accountReady={accountReady} manufacturers={manufacturers} definitions={definitions} onBack={onBack} backLabel={backLabel} summary={summary} renderReview={correcting => <SavedWeightReview api={api} session={view.state.server!} readOnly={!summary} disabled={correcting||!accountReady||view.state.busy||!view.state.writable||!!view.state.pending&&view.state.pending.status==='PENDING'} authorized={authorized} onChanged={view.controller.refresh} onRoutineApproved={onRoutineApproved} onReadSettled={setReviewVersion}/>} />
+      <ClosedWorkoutView {...view} writesReady={writable} accountReady={accountReady} manufacturers={manufacturers} definitions={definitions} onBack={onBack} backLabel={backLabel} summary={summary} renderReview={correcting => <SavedWeightReview api={api} session={view.state.server!} cached={cache.get(recordId)?.review} readOnly={!summary} disabled={correcting||!writable||view.state.busy||!!view.state.pending&&view.state.pending.status==='PENDING'} authorized={authorized} onChanged={view.controller.refresh} onRoutineApproved={onRoutineApproved} onReadSettled={onReviewSettled} onInvalidRead={view.controller.invalidateRead}/>} />
     </div>}
   </>
 }
-export function ClosedWorkoutView({ state, controller, accountReady = true, manufacturers = [], definitions = [], onBack = () => {}, backLabel, summary = false, reviewContent, renderReview, takeInitialScroll }: { reviewContent?:ReactNode; renderReview?: (correcting: boolean) => ReactNode; summary?: boolean; takeInitialScroll?: () => boolean; state: ClosedState; controller: ClosedWorkoutController; accountReady?: boolean; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string }) {
+export function ClosedWorkoutView({ state, controller, writesReady = true, accountReady = true, manufacturers = [], definitions = [], onBack = () => {}, backLabel, summary = false, reviewContent, renderReview, takeInitialScroll }: { reviewContent?:ReactNode; renderReview?: (correcting: boolean) => ReactNode; summary?: boolean; takeInitialScroll?: () => boolean; state: ClosedState; controller: ClosedWorkoutController; writesReady?: boolean; accountReady?: boolean; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string }) {
   const [baseline, setBaseline] = useState<Session | null>(null)
   const [drafts, setDrafts] = useState(new Map<string, CorrectionDraft>())
   const [deleted, setDeleted] = useState(new Set<string>())
@@ -119,7 +144,8 @@ export function ClosedWorkoutView({ state, controller, accountReady = true, manu
   const server = state.server
   const correcting = baseline !== null
   const pending = state.pending?.status === 'PENDING'
-  const disabled = state.busy || !state.writable || !!server?.deletedAt || !!state.changesIssue || pending
+  const writable = state.writable && writesReady
+  const disabled = state.busy || !writable || !!server?.deletedAt || !!state.changesIssue || pending
   const [autoEstimate] = useCardioEstimate(state.server?.userId ?? null)
   const batch = baseline && batchCorrection(baseline, drafts, deleted)
   const stale = !!baseline && baseline.version !== server?.version
@@ -153,8 +179,8 @@ export function ClosedWorkoutView({ state, controller, accountReady = true, manu
   const records = new Map([...(baseline ?? server).snapshot.state.performedSets, ...(baseline ?? server).snapshot.state.cardioResults].map(record => [record.id, record]))
   const history = recordChangeGroups(state.changes?.events ?? [])
   const pendingActions = pending && !dialog && <Card className={detailStyles.recordPending}><StatusNotice>변경 결과를 아직 확인하지 못했어요.</StatusNotice>
-    <Button disabled={!state.writable || !!server.deletedAt} pending={state.busy} onClick={() => void controller.retry()}>저장 결과 확인</Button>
-    <Button variant="quiet" disabled={!state.writable || !state.changes} pending={state.busy} onClick={() => void confirm({
+    <Button disabled={!writable || !!server.deletedAt} pending={state.busy} onClick={() => void controller.retry()}>저장 결과 확인</Button>
+    <Button variant="quiet" disabled={!writable || !state.changes || !!state.changesIssue} pending={state.busy} onClick={() => void confirm({
       title: '현재 기록을 확인했나요?', description: <p>현재 기록과 변경 이력을 검토 완료로 표시해요.<br />추가 변경은 다시 선택해 주세요.</p>,
       confirmLabel: '검토 완료', onConfirm: () => controller.reviewed(),
     })}>현재 기록 확인 완료</Button>
@@ -162,8 +188,8 @@ export function ClosedWorkoutView({ state, controller, accountReady = true, manu
   const status = <>
     {server.status==='AUTO_CLOSED' && <StatusNotice>연결 종료로 기록이 자동 마감되었습니다. 실제 종료 시각은 기록되지 않았습니다.</StatusNotice>}
     {server.deletedAt && <StatusNotice>삭제된 운동입니다. 기록을 변경할 수 없습니다.</StatusNotice>}
-    {!state.writable && <StatusNotice>읽기 전용</StatusNotice>}
-    {!state.writable && !server.deletedAt && accountReady &&
+    {!state.busy && !state.writable && <StatusNotice>읽기 전용</StatusNotice>}
+    {!state.writable && !server.deletedAt && accountReady && (!state.busy || state.issue) &&
       <RefreshButton loading={state.busy} onRefresh={() => void controller.refresh()} />}
     {pendingActions}
   </>
@@ -173,7 +199,7 @@ export function ClosedWorkoutView({ state, controller, accountReady = true, manu
   ]} />
   const dialogs = <>
     {confirmation}
-    {dialog && <DeleteDialog server={server} controller={controller} busy={state.busy} issue={state.issue} resultPending={state.pending?.status === 'PENDING'} closePointerGuard={deleteCloseGuard} onClose={()=>setDialog(false)}/>}
+    {dialog && <DeleteDialog server={server} controller={controller} busy={state.busy} issue={state.issue} writable={writable} resultPending={state.pending?.status === 'PENDING'} closePointerGuard={deleteCloseGuard} onClose={()=>setDialog(false)}/>}
   </>
   const submit = async () => {
     if (!batch?.changed || batch.errors.size || disabled || stale || saving.current) return
@@ -248,7 +274,7 @@ export function ClosedWorkoutView({ state, controller, accountReady = true, manu
       <ClosedApproval key={sessionExerciseId} server={server} id={sessionExerciseId} controller={controller} disabled={disabled || correcting}/>)}
   </WorkoutSummary>{accountReady&&dialogs}{accountReady&&toast}</>
 }
-function DeleteDialog({ server, controller, busy, issue, resultPending, onClose, closePointerGuard }: { server: Session; controller: ClosedWorkoutController; busy: boolean; issue: string | null; resultPending: boolean; onClose: () => void; closePointerGuard: RepeatPointerGuard }) {
+function DeleteDialog({ server, controller, busy, issue, writable, resultPending, onClose, closePointerGuard }: { server: Session; controller: ClosedWorkoutController; busy: boolean; issue: string | null; writable: boolean; resultPending: boolean; onClose: () => void; closePointerGuard: RepeatPointerGuard }) {
   const [version] = useState(server.version)
   const [failed, setFailed] = useState(false)
   return <Dialog title="운동 기록을 삭제할까요?" tone="destructive" closePointerGuard={closePointerGuard} dismissBlocked={busy} onClose={onClose}>
@@ -260,7 +286,7 @@ function DeleteDialog({ server, controller, busy, issue, resultPending, onClose,
       <div className="row">
         <Button variant="neutral" disabled={busy} onPointerDown={closePointerGuard.pointerDown} onPointerCancel={closePointerGuard.pointerCancel}
           onClick={event => { if (!closePointerGuard.blocksClick(event)) onClose() }}>취소</Button>
-        <Button variant="destructive" loading={busy} disabled={resultPending && !busy} onClick={async () => { if (await controller.delete(version)) onClose(); else setFailed(true) }}>삭제</Button>
+        <Button variant="destructive" loading={busy} disabled={!writable || resultPending && !busy} onClick={async () => { if (await controller.delete(version)) onClose(); else setFailed(true) }}>삭제</Button>
       </div>
     </div>
   </Dialog>
