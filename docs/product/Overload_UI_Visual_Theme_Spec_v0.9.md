@@ -309,13 +309,19 @@ Onyx 셸의 탭바는 `#08090C` 바탕과 1px `#282C34` 테두리, 안쪽 4px �
 | 주의 행동 | 경고, `--status-warning` | `--status-warning` 채움 |
 | 삭제·폐기 | 위험 아이콘, `--status-danger-icon` | `--action-danger` 채움 |
 
-Onyx 기본값은 `--accent: #6C93C6`, `--status-done: #74A68A`, `--status-warning: #D6BC65`, `--status-danger-icon: #F06473`이다. 중립 액션의 흰색 테두리와 안전한 복구의 채움은 `--text-primary: #F0F1F4`를 쓰며, 안전한 복구 글자는 `--surface-page: #111216`이다. 삭제·폐기 채움은 기본 `#A83143`, 호버 `#B4374A`, 눌림 `#892637`이다. 강조색은 테마 역할을 따른다. 메시지형 스타일은 `data-message-tone` 범위에 적용한다. 숫자 휠·선택기·입력 편집처럼 조작이 주인 기능형 Dialog는 화면별 규격을 사용한다. [ActionDialog 의미별 적용](../../src/components/common-ui/ActionDialog.tsx) · [아이콘과 색상](../../src/components/common-ui/FeedbackIcon.module.css)
+Onyx 기본값은 `--accent: #6C93C6`, `--status-done: #74A68A`, `--status-warning: #D6BC65`, `--status-danger-icon: #F06473`이다. 중립 액션의 흰색 테두리와 안전한 복구의 채움은 `--text-primary: #F0F1F4`를 쓰며, 안전한 복구 글자는 `--surface-page: #111216`이다. 삭제·폐기 채움은 기본 `#A83143`, 호버 `#B4374A`, 눌림 `#892637`이다. 강조색은 테마 역할을 따른다. 메시지형 스타일은 `data-message-tone` 범위에 적용한다. 숫자 휠·선택기·입력 편집처럼 조작이 주인 기능형 Dialog는 화면별 규격을 사용한다. [ActionDialog 의미별 적용](../../src/components/common-ui/ActionDialog.tsx) · [아이콘 회전](../../src/components/common-ui/FeedbackIcon.css)
 
 ### 일반 액션·Toast·조회 복구
 
 - 일반 액션에는 `--radius-action: 999px` 캡슐을 쓴다. 기본 Primary는 Dusty Blue `--accent` 채움과 `--on-accent` 글자, 기본 보조는 `--border-subtle: #353941`의 카드와 같은 회색 테두리다. 초기 Preview의 `ActionButton`은 일반·모달·소형 최소 높이 48·44·36px을 사용했다. 서비스의 일반·소형 보조 `Button`과 운동 푸터는 [용도별 버튼 규격](#front18-controls-visual)을 적용한다. 토글·숫자 조절·전용 컨트롤의 기존 형태와 키보드 포커스를 유지한다. [버튼 CSS](../../src/components/common-ui/ActionButton.module.css) · [공통 테마 CSS](../../src/app/theme.module.css)
 - Toast는 페이지 흐름 밖의 캡슐형 알림이다. 정보는 강조색, 성공은 초록색, 주의는 노란색, 오류는 빨간 오류 아이콘으로 구분한다. 동기화는 두 회전 화살표, 전송은 구름과 위쪽 화살표 아이콘을 사용한다. [Toast CSS](../../src/components/common-ui/Toast.module.css) · [공통 아이콘](../../src/components/common-ui/FeedbackIcon.tsx)
 - 데이터 없는 조회 실패는 배경 배지 없는 오류 아이콘과 짧은 문구를 가운데 정렬한다. 공통 `RefreshButton`은 배경과 테두리 없이 왼쪽 18px 아이콘과 오른쪽 `새로고침`을 표시한다. 기본 최소 터치 높이는 44px이며 루틴 목록 제목의 기존 소형 배치는 36px이다. 조회 중 중복 입력을 막고 아이콘 대비와 버튼 외형을 유지한다. 아이콘은 중앙 관리한 Lucide `refresh-cw` 도형이며 viewBox의 중심에서 1.25초당 한 바퀴 시계방향으로 회전한다. 모션 감소 설정에서는 이 버튼에 정적인 점선 진행 표시를 제공한다. 설정의 앱 새로고침과 일정의 자동 순환은 같은 도형을 각 컨트롤의 기존 크기와 터치 영역에서 사용한다. [SVG 원본](../../src/components/icons/feedback.tsx) · [조회 피드백 CSS](../../src/components/common-ui/ContentFeedback.module.css) · [루틴 목록 CSS](../../src/features/workout-online/Routine.module.css) · [동작 기준](ui-ux.md#front18-feedback)
+
+<a id="settings-app-reload-visual"></a>
+
+### 설정 앱 새로고침
+
+뷰포트 중앙의 18px Lucide `refresh-cw`는 기존 1.8 스트로크, `--text-primary` 값 `#F0F1F4` 및 1.25초 시계방향 회전을 사용한다. 모션 감소에서는 아이콘을 정지 상태로 표시한다. 기존 문서의 설정 화면과 새 문서의 Onyx 페이지 바탕 `#111216` 위에 승인된 어둡게 오버레이 `rgb(8 9 12 / 91%)`를 적용한다. 두 문서는 같은 정적 마크업, 아이콘 정의와 회전 CSS를 사용한다. [HTML](../../index.html) · [SVG 원본](../../src/components/icons/refresh.ts) · [회전 CSS](../../src/components/common-ui/FeedbackIcon.css)
 
 <a id="front18-card-visual"></a>
 

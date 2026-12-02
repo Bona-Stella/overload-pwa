@@ -4,6 +4,16 @@ import { networkInterfaces } from 'node:os'
 import { defineConfig, loadEnv } from 'vite'
 import type { Plugin } from 'vite'
 import { appShell } from './scripts/pwa-build.ts'
+import { refreshIcon } from './src/components/icons/refresh.ts'
+
+function settingsReloadIcon(): Plugin {
+  const { path, width, strokeWidth, lineCap, lineJoin, viewBox = 24 } = refreshIcon
+  return {
+    name: 'overload-settings-reload-icon',
+    transformIndexHtml: html => html.replace('<!-- settings-reload-icon -->',
+      `<svg width="${width}" height="${width}" viewBox="0 0 ${viewBox} ${viewBox}" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="${lineCap}" stroke-linejoin="${lineJoin}" aria-hidden="true" data-feedback-icon="syncing" data-feedback-spinning><path d="${path}"/></svg>`),
+  }
+}
 
 function reviewAccess(lanIp: string | undefined, hasBackend: boolean): Plugin {
   const addresses = new BlockList()
@@ -47,7 +57,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
     '/oauth2/link/google': { target },
   } : undefined
   return {
-    plugins: [react(), appShell(), ...(review ? [reviewAccess(lanIp, !!target)] : [])],
+    plugins: [react(), settingsReloadIcon(), appShell(), ...(review ? [reviewAccess(lanIp, !!target)] : [])],
     ...(review ? { cacheDir: 'node_modules/.vite-ui-review' } : {}),
     server: {
       host: review ? (lanIp ? '0.0.0.0' : '127.0.0.1') : true,

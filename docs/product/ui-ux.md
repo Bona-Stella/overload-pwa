@@ -22,7 +22,7 @@
 |---|---|
 | 일반·디로딩 테마, 강조 카드·레이블 | [Visual Theme Spec 1~2절](Overload_UI_Visual_Theme_Spec_v0.9.md#1-공통-onyx와-강조색). 조회 테마와 실제 디로딩 상태·권한은 분리 |
 | 공통 UI와 독립 Preview | [3.14절](#314-공통-ui-preview)의 검토 조작과 [Decision Log 10.39절](Overload_UI_Decision_Log_v0.9.md#1039--공통-ui-컴포넌트와-독립-preview--2026-11-19)의 적용 범위 |
-| 탭 재조회·앱 재로드 및 추가 UI | [10.49절 승인](Overload_UI_Decision_Log_v0.9.md#front18-refresh-decision), [하단 내비게이션](#공통-하단-내비게이션)과 [설정 메인](#설정-메인)을 적용한다. |
+| 탭 재조회·앱 재로드 및 추가 UI | [10.49절 승인](Overload_UI_Decision_Log_v0.9.md#front18-refresh-decision), [10.52절 앱 새로고침](Overload_UI_Decision_Log_v0.9.md#settings-app-reload), [하단 내비게이션](#공통-하단-내비게이션)과 [설정 메인](#설정-메인)을 적용한다. |
 | 숫자 입력·확정·정정 | [3.12절](#312-공통-숫자-입력)의 조작과 [10.47절](Overload_UI_Decision_Log_v0.9.md#front18-stage7-decision)의 값 상태 정책 |
 | 주간 일정·운동 진행·기록 | [3.18절](#front18-stage8-ux)의 최신 조작과 [Visual Theme 22절](Overload_UI_Visual_Theme_Spec_v0.9.md#front18-stage8-visual)의 타이포그래피·아이콘·레이아웃 규격 |
 | 디로딩 추천 게이지 | [Decision Log](Overload_UI_Decision_Log_v0.9.md) 10.11.4절 및 [Visual Theme Spec 3절](Overload_UI_Visual_Theme_Spec_v0.9.md#3-상태색과-게이지) |
@@ -350,6 +350,7 @@ ROUTINE-06의 `주간 일정 편집`은 조회 중인 프리셋의 월~일 드�
 - 운동 카드는 `세트 사이 휴식`, `휴식 타이머 알림`, `운동 종목 보기`, `디로딩 설정` 순이다. 앞의 세 항목은 운영에서 열 수 있다. 디로딩 설정, 두 데이터 메뉴(`운동 데이터 상태 / 운동 데이터 내보내기`), 두 위험 작업(`전체 운동 데이터 초기화 / 회원 탈퇴`)은 비활성이다. 그룹 제목은 화면에 표시하지 않는다.
 - `유산소 거리 자동 추정`이 표시될 때도 같은 카드의 인접 행과 같은 구분선을 사용한다. 특히 바로 아래 `운동 종목 보기`와의 경계를 유지한다. [설정 목록과 설치 카드 시각 규칙](Overload_UI_Visual_Theme_Spec_v0.9.md#front18-card-visual-settings)
 - 데이터 및 앱 카드의 `앱 새로고침`은 기존 설정 행에서 페이지 전체를 다시 연다. 안전한 상태에서는 확인 모달 없이 실행한다. 진행 중인 운동이나 저장 중·전송 대기·미확정 기록 등으로 보호를 확인할 수 없으면 공통 안내를 표시하고 재로드를 막는다. 로그인·IndexedDB·로컬 운동 기록·캐시는 보존한다. [재로드 보호](../engineering/frontend.md#front18-refresh-protection)
+- 새로고침 중에는 현재 설정 화면을 어둡게 하고 중앙에 기존 회전 아이콘을 표시하며 화면 조작을 잠근다. 재로드가 차단되거나 취소되면 조작이 다시 가능하다. 새 문서는 초기 HTML부터 같은 새로고침 아이콘을 표시하고, 인증과 목적지 준비가 끝나면 기존 정책에 따른 화면이나 로그인·오류 화면을 공개한다. 최초 실행과 브라우저 자체 새로고침에는 기존 시작 화면을 표시한다. [시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#settings-app-reload-visual)
 - 앱 관리 카드는 일반 브라우저에서 설치 안내와 앱 버전을, Standalone에서는 앱 버전만 제공한다. 자동으로 준비되는 오프라인 상태는 설정과 로그인에서 상시 표시하지 않는다. [앱 관리와 인증 최종 조작](#pwa-auth-final-ux)
 - 하단의 독립 `로그아웃`은 현재 브라우저 세션을 종료한다. 미전송 운동이 있으면 동기화 또는 로컬 유지 후 종료를 선택한다. 확인 실패 시 종료를 보류한다. 카드·행·안전 영역은 [비주얼 명세](Overload_UI_Visual_Theme_Spec_v0.9.md#13-설정-메인과-계정-설정--2026-11-18)를 따른다. 하단 탭은 [공통 내비게이션](#공통-하단-내비게이션)을 따른다.
 

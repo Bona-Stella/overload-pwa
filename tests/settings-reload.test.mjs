@@ -1,0 +1,582 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { spawn } from 'node:child_process'
+import { createServer } from 'node:http'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { extname, join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { build } from 'vite'
+import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+import { bootstrap, DEVICE, OTHER, routine, scope, session, start } from './fixtures/workout-online-data.mjs'
+import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
+import { createLocalWorkout } from '../src/features/workout-local/model.ts'
+import { localWorkout } from '../src/features/workout-local/validation.ts'
+
+const marker = 'overload:settings-reload'
+const settingsTab = 'nav button[data-tab="settings"]'
+const splash = '#startup-splash'
+const overlay = '#settings-reload'
+const idb = 'overload.workout.v1'
+const key = [scope.userId, scope.dataGeneration]
+const api = '/api/v1/'
+const sessionPath = api + 'auth/session'
+const devicesPath = api + 'auth/devices'
+const routinesPath = api + 'routines'
+const warning = '진행 중인 운동이나 저장 상태를 확인한 뒤 앱을 새로고침해 주세요.'
+const reloadButton = `[...document.querySelectorAll('button')].find(b => b.textContent.startsWith('앱 새로고침'))`
+const stateExpression = `(() => {
+  const visible = selector => document.querySelector(selector)?.checkVisibility() ?? false
+  const icon = document.querySelector('${overlay} svg')
+  const rect = icon?.getBoundingClientRect()
+  return { startup: visible('${splash}'), reload: visible('${overlay}'), locked: document.getElementById('root')?.inert,
+    contentHidden: document.getElementById('root') && getComputedStyle(document.getElementById('root')).visibility === 'hidden',
+    ready: document.getElementById('root')?.childElementCount > 0, tab: document.querySelector('nav [aria-current=page]')?.dataset.tab,
+    icon: rect?.width > 0 ? { width: Number(icon.getAttribute('width')), x: rect.x + rect.width / 2, y: rect.y + rect.height / 2,
+      animation: getComputedStyle(icon).animationName, duration: getComputedStyle(icon).animationDuration,
+      background: getComputedStyle(icon.parentElement).backgroundColor, color: getComputedStyle(icon).color,
+      path: icon.querySelector('path').getAttribute('d') } : null,
+    navigation: performance.getEntriesByType('navigation')[0]?.type, origin: performance.timeOrigin }
+})()`
+
+test('A-06 settings reload on the production shell in isolated Chromium', { timeout: 100_000 }, async t => {
+  const temp = await mkdtemp(join(tmpdir(), 'a06-'))
+  const evidence = process.env.OVERLOAD_SETTINGS_RELOAD_EVIDENCE
+  const baseline = process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE
+  const directory = join(temp, 'dist')
+  let served = baseline || directory, documents = 0, sessionStatus = 200, active = null, workerRevision = 0
+  const gates = new Map()
+  const requests = []
+  const frames = []
+  const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript',
+    '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' }
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1')
+    const path = url.pathname
+    if (path.startsWith(api)) {
+      requests.push({ path, method: req.method, document: documents })
+      await gates.get(req.method + ' ' + path)?.promise
+      await gates.get(path)?.promise
+      const data = {
+        [api + 'auth/session']: sessionStatus === 200 ? { userId: scope.userId } : { code: 'AUTHENTICATION_REQUIRED' },
+        [api + 'auth/csrf']: { headerName: 'X-CSRF-TOKEN', token: 'isolated-a06' },
+        [api + 'auth/identities']: { identities: [] },
+        [api + 'auth/reauth/email/contact']: { status: 'VERIFIED', maskedEmail: 'f***@***' },
+        [devicesPath]: { userId: scope.userId, currentDeviceId: null, devices: [] },
+        [routinesPath]: { ...scope, routines: bootstrap.routines },
+        [routinesPath + '/' + routine.id]: routine,
+        [api + 'workout-settings']: bootstrap.settings,
+        [api + 'standard-exercises/search-data']: { schemaVersion: 1, exercises: bootstrap.exercises },
+        [api + 'standard-exercises/cardio-choices']: { activities: [] },
+        [api + 'manufacturers']: { manufacturers: [] },
+        [api + 'workout-sessions/active']: { ...scope, session: active },
+        [api + 'workout-sessions/' + session().id]: active,
+        [api + 'weekly-schedule']: { dataGeneration: scope.dataGeneration, stateVersion: '0', activePresetId: OTHER,
+          timeZone: 'Asia/Seoul', appliedScheduleVersion: null, appliedAt: null, autoEnabled: false, nextRotationAt: null,
+          presets: [{ id: OTHER, name: '검수 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false,
+            assignments: Array.from({ length: 7 }, (_, day) => ({ dayOfWeek: day + 1, routineId: null })) }] },
+        [api + 'deload-periods/current']: { ...scope, period: null },
+        [api + 'deload-analysis']: { ...scope, enabled: true, calculationStatus: 'INITIAL',
+          confirmedWeeks: null, recommendationThreshold: { numerator: '8', denominator: '1' } },
+        [api + 'statistics/overview']: { statistics: { ...scope, fromDate: url.searchParams.get('fromDate'),
+          toDateExclusive: url.searchParams.get('toDateExclusive'), planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null,
+          routineAchievementPercent: null, summary: { plannedSets: '0', completedSets: '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
+          officialWorkoutMs: '0', sessionsWithoutCompleteTiming: '0', cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], cardio: [] },
+          effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() },
+        [api + 'workout-sessions/closed']: { ...scope, sessions: [], nextCursor: null,
+          range: { fromDate: null, toDateExclusive: null, timeZone: null, dateBasis: null } },
+      }
+      const status = path === sessionPath ? sessionStatus : data[path] === undefined || req.method !== 'GET' ? 404 : 200
+      return res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+        .end(JSON.stringify(data[path] ?? { code: 'NOT_FOUND' }))
+    }
+    if (req.headers['sec-fetch-dest'] === 'document') documents++
+    if (path.endsWith('.js') && path.startsWith('/assets/')) await gates.get('app')?.promise
+    const file = path === '/' ? '/index.html' : path
+    try {
+      const bytes = await readFile(join(served, file))
+      res.writeHead(200, { 'content-type': mime[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' })
+        .end(path === '/sw.js' && workerRevision ? Buffer.concat([bytes, Buffer.from('\n// Fixture revision ' + workerRevision)]) : bytes)
+    } catch { res.writeHead(404).end() }
+  })
+  let browser, closed, socket
+  let next = 0, canceledDialogs = 0
+  const pending = new Map()
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    const id = ++next
+    pending.set(id, { resolve, reject })
+    socket.send(JSON.stringify({ id, method, params }))
+  })
+  const evaluate = async expression => {
+    const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+    if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text)
+    return result.result.value
+  }
+  const until = async (action, label) => {
+    const deadline = Date.now() + 12000
+    let last
+    while (Date.now() < deadline) {
+      try { if (last = await action()) return last }
+      catch (error) { last = String(error) }
+      await delay(30)
+    }
+    assert.fail(label + ' · ' + JSON.stringify(last))
+  }
+  const hold = path => {
+    const gate = Promise.withResolvers()
+    gates.set(path, gate)
+    return () => { gates.delete(path); gate.resolve() }
+  }
+  const snapshot = () => evaluate(stateExpression)
+  const capture = async name => {
+    if (!evidence) return
+    const image = await send('Page.captureScreenshot', { format: 'png' })
+    await writeFile(join(evidence, name + '.png'), Buffer.from(image.data, 'base64'))
+  }
+  const setMarker = value => evaluate(`sessionStorage.setItem('${marker}', ${value})`)
+  const readMarker = () => evaluate(`sessionStorage.getItem('${marker}')`)
+  const browserReload = () => send('Page.reload', { ignoreCache: true })
+  const ready = async () => until(() => evaluate('document.getElementById("root")?.inert === false'), 'application ready')
+  const openSettings = async () => {
+    await until(() => evaluate(`(() => { const button = document.querySelector('${settingsTab}'); if (!button || button.disabled) return false; if (button.getAttribute('aria-current') !== 'page') button.click(); return true })()`), 'settings tab')
+    await until(() => evaluate(`!!(${reloadButton}) && document.body.innerText.includes('f***@***')`), 'settings account data')
+  }
+  const clickReload = (times = 1) => evaluate(`(() => { const button = ${reloadButton}; button.focus(); for (let i = 0; i < ${times}; i++) button.click() })()`)
+  const idbRequest = (store, method, value, key) => evaluate(`(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('${idb}')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(${JSON.stringify(store)}, '${method === 'get' ? 'readonly' : 'readwrite'}')
+        const request = tx.objectStore(${JSON.stringify(store)})[${JSON.stringify(method)}](...${JSON.stringify(key === undefined ? [value] : [value, key])})
+        tx.oncomplete = () => resolve(request.result)
+        tx.onabort = () => reject(tx.error)
+      })
+    } finally { db.close() }
+  })()`)
+  const nav = () => send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/' })
+  const afterNavigation = before => until(async () => {
+    const current = await snapshot()
+    return current.origin !== before && current
+  }, 'new document')
+  const blocked = async () => {
+    const before = documents
+    // Keep tests independent of an already visible toast from the previous attempt.
+    await evaluate(`document.querySelector('[aria-label="알림 닫기"]')?.click()`)
+    await clickReload()
+    await until(() => evaluate(`!document.getElementById('root').inert && !(${reloadButton})?.disabled && document.body.innerText.includes(${JSON.stringify(warning)})`), 'reload protection notice')
+    assert.equal(documents, before)
+    const result = await snapshot()
+    assert.equal(result.reload, false)
+    assert.equal(await readMarker(), null)
+  }
+
+  try {
+    if (evidence) await mkdir(evidence, { recursive: true })
+    await build({ logLevel: 'error', build: { outDir: directory } })
+    await new Promise((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done))
+    const profile = join(temp, 'profile')
+    browser = spawn(chromeExecutable(), ['--headless', '--disable-gpu', '--disable-background-networking',
+      '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--window-size=700,810',
+      '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
+    closed = new Promise(done => browser.once('close', done))
+    const port = await until(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0], 'Chromium debugging port')
+    const [target] = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()
+    socket = new WebSocket(target.webSocketDebuggerUrl)
+    await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail })
+    socket.onmessage = ({ data }) => {
+      const event = JSON.parse(data)
+      if (event.method === 'Runtime.consoleAPICalled' && event.params.args[0]?.value === 'overload-a06-frame') {
+        frames.push(JSON.parse(event.params.args[1].value))
+      }
+      if (event.method === 'Page.javascriptDialogOpening' && event.params.type === 'beforeunload') {
+        void send('Page.handleJavaScriptDialog', { accept: false }).then(() => { canceledDialogs++ }, () => {})
+      }
+      const callback = pending.get(event.id)
+      if (!callback) return
+      pending.delete(event.id)
+      if (event.error) callback.reject(Error(event.error.message))
+      else callback.resolve(event.result)
+    }
+    await send('Page.enable')
+    await send('Runtime.enable')
+    await send('Network.enable')
+    await send('Network.setBypassServiceWorker', { bypass: true })
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+      let last
+      const frame = () => {
+        const value = ${stateExpression}
+        const mode = JSON.stringify([value.startup, value.reload, value.locked, value.ready, value.tab])
+        if (document.getElementById('root') && mode !== last) {
+          last = mode
+          console.debug('overload-a06-frame', JSON.stringify({ ...value, ms: performance.now() }))
+        }
+        requestAnimationFrame(frame)
+      }
+      requestAnimationFrame(frame)
+    }` })
+
+    if (baseline) {
+      await nav()
+      await until(async () => (await snapshot()).startup, 'baseline first splash')
+      await capture('before-first-launch')
+      await ready()
+      await openSettings()
+      const before = await snapshot()
+      const count = documents
+      await capture('before-settings')
+      const releaseAuth = hold(sessionPath)
+      await clickReload()
+      const reloaded = await afterNavigation(before.origin)
+      await until(async () => (await snapshot()).startup, 'baseline brand splash during reload')
+      assert.equal((await snapshot()).reload, false)
+      assert.equal(documents - count, 1)
+      await capture('before-settings-reload')
+      await until(() => requests.some(row => row.path === sessionPath && row.document === documents), 'baseline auth pending')
+      assert.equal((await snapshot()).locked, true)
+      await capture('before-auth-and-data-pending')
+      releaseAuth()
+      await ready()
+      await openSettings()
+      const pending = { ...scope, request: start, requestJson: JSON.stringify(start) }
+      await idbRequest('startAttempts', 'put', pending)
+      await blocked()
+      await capture('before-reload-blocked')
+      await idbRequest('startAttempts', 'delete', key)
+      await browserReload()
+      await afterNavigation(reloaded.origin)
+      await until(async () => (await snapshot()).startup, 'baseline browser splash')
+      await capture('before-browser-reload')
+      await ready()
+      await openSettings()
+      sessionStatus = 401
+      const authOrigin = (await snapshot()).origin
+      await clickReload()
+      await afterNavigation(authOrigin)
+      await ready()
+      assert.equal(await evaluate('!!document.getElementById("auth-email")'), true)
+      await capture('before-auth-expired')
+      sessionStatus = 200
+      served = directory
+      await nav()
+    } else await nav()
+
+    await t.test('T01 · initial launch keeps the brand splash and its two-second minimum', async () => {
+      const first = await until(async () => {
+        const current = await snapshot()
+        return current.startup && current.locked && current
+      }, 'first startup splash')
+      assert.equal(first.reload, false)
+      assert.equal(first.locked, true)
+      assert.equal(first.navigation, 'navigate')
+      await capture('after-first-launch')
+      await ready()
+      const elapsed = await evaluate(`performance.now() - (performance.getEntriesByName('first-contentful-paint')[0] ??
+        performance.getEntriesByName('startup-splash-frame')[0]).startTime`)
+      assert.ok(elapsed >= 2000)
+      await openSettings()
+      await capture('after-settings')
+    })
+
+    await t.test('T02–T04 · one navigation, matching frames, auth and data readiness, repeat clicks', async () => {
+      const before = await snapshot()
+      const count = documents
+      // Hold the final old-document guard long enough to capture its painted frame.
+      await evaluate(`{
+        const transaction = IDBDatabase.prototype.transaction
+        IDBDatabase.prototype.transaction = function(stores, ...args) {
+          const tx = transaction.call(this, stores, ...args)
+          if (stores.includes('localWorkouts') && stores.includes('meta')) {
+            const add = set => { const q = tx.objectStore('meta').get('a06'); q.onsuccess = () => { if (!window.a06Release) set(set) } }
+            add(add)
+          }
+          return tx
+        }
+      }`)
+      const releaseApp = hold('app')
+      const releaseAuth = hold(sessionPath)
+      const releaseDevices = hold(devicesPath)
+      const releaseWorkspace = hold(routinesPath)
+      await clickReload(5)
+      const old = await until(async () => {
+        const value = await snapshot()
+        return value.reload && value
+      }, 'old document reload overlay')
+      assert.equal(old.origin, before.origin)
+      assert.equal(old.locked, true)
+      assert.equal(old.contentHidden, false)
+      assert.equal(old.tab, 'settings')
+      assert.equal(old.icon.animation, 'sync-turn')
+      assert.equal(old.icon.duration, '1.25s')
+      assert.ok(Math.abs(old.icon.width - 18) < 0.01)
+      assert.equal(old.icon.background, 'rgba(8, 9, 12, 0.91)')
+      assert.equal(old.icon.color, 'rgb(240, 241, 244)')
+      await capture('after-old-document-overlay')
+      await evaluate('window.a06Release = true')
+      await afterNavigation(before.origin)
+      const early = await until(async () => {
+        const value = await snapshot()
+        return value.reload && value.locked && !value.ready && value
+      }, 'pre-React reload overlay')
+      assert.equal(early.startup, false)
+      assert.equal(early.contentHidden, true)
+      assert.equal(early.navigation, 'reload')
+      assert.equal(await readMarker(), null)
+      assert.equal(early.icon.animation, old.icon.animation)
+      assert.equal(early.icon.path, old.icon.path)
+      assert.ok(Math.abs(early.icon.x - old.icon.x) < 0.01)
+      assert.ok(Math.abs(early.icon.y - old.icon.y) < 0.01)
+      await capture('after-pre-react-overlay')
+      releaseApp()
+      await until(() => requests.some(row => row.document === documents && row.path === sessionPath), 'auth pending')
+      assert.equal((await snapshot()).locked, true)
+      releaseAuth()
+      await until(() => requests.some(row => row.document === documents && row.path === devicesPath), 'account data pending')
+      assert.equal((await snapshot()).reload, true)
+      await capture('after-auth-and-data-pending')
+      releaseDevices()
+      await until(() => evaluate("document.getElementById('root').textContent.includes('f***@***')"), 'account data returned')
+      const stillPreparing = await snapshot()
+      assert.equal(stillPreparing.locked, true)
+      assert.equal(stillPreparing.contentHidden, true)
+      const start = await evaluate('performance.now()')
+      releaseWorkspace()
+      await ready()
+      const revealDelay = await evaluate('performance.now()') - start
+      assert.ok(revealDelay < 1800, 'readiness adds no two-second minimum')
+      const done = await snapshot()
+      assert.equal(done.reload, false)
+      assert.equal(done.contentHidden, false)
+      assert.equal(done.tab, before.tab)
+      assert.equal(documents - count, 1)
+      assert.equal(frames.some(frame => frame.origin === done.origin && frame.startup), false)
+      assert.ok(frames.some(frame => frame.origin === old.origin && frame.reload && frame.locked))
+      await capture('after-settings-revealed')
+      t.diagnostic('document reloads: 1; readiness-to-visible: ' + Math.round(revealDelay) + ' ms')
+    })
+
+    await t.test('T05–T06 · existing IDB writes, START, failure and a write during paint block reload', async () => {
+      const startAttempt = { ...scope, request: start, requestJson: JSON.stringify(start) }
+      const local = createLocalWorkout(session())
+      const localKey = [...key, local.sessionId, local.editorDeviceId, local.writerEpoch]
+      const request = { dataGeneration: local.dataGeneration, editorDeviceId: local.editorDeviceId,
+        writerEpoch: local.writerEpoch, localRevision: '1', snapshot: local.snapshot }
+      const finishRequest = { ...request, endedAt: '2026-10-31T12:30:00.000Z' }
+      for (const [name, value] of [
+        ['unsent', { ...local, localRevision: '1', syncState: 'UNSENT' }],
+        ['snapshot', { ...local, pendingSnapshot: { request, requestJson: JSON.stringify(request), localOnlyIds: [] } }],
+        ['finish', { ...local, finish: { endedAt: finishRequest.endedAt, snapshot: local.snapshot,
+          request: finishRequest, requestJson: JSON.stringify(finishRequest) } }],
+      ]) {
+        assert.ok(localWorkout(value), name + ' fixture is valid')
+        await idbRequest('localWorkouts', 'put', value)
+        await blocked()
+        assert.deepEqual(await idbRequest('localWorkouts', 'get', localKey), value)
+        await idbRequest('localWorkouts', 'delete', localKey)
+      }
+      await idbRequest('startAttempts', 'put', startAttempt)
+      await blocked()
+      assert.deepEqual(await idbRequest('startAttempts', 'get', key), startAttempt)
+      await idbRequest('startAttempts', 'delete', key)
+      await evaluate(`{
+        window.a06Transaction = IDBDatabase.prototype.transaction
+        IDBDatabase.prototype.transaction = function(stores, ...args) {
+          if (stores.includes('startAttempts')) throw new DOMException('fixture unavailable', 'SecurityError')
+          return window.a06Transaction.call(this, stores, ...args)
+        }
+      }`)
+      await blocked()
+      await evaluate('IDBDatabase.prototype.transaction = window.a06Transaction')
+      // Start the IDB write from the first paint callback, before the final protection read.
+      await evaluate(`{
+        window.a06Frame = window.requestAnimationFrame
+        window.requestAnimationFrame = callback => window.a06Frame(time => {
+          if (!window.a06Inserting && document.querySelector('${overlay}[data-pending]')) {
+            window.a06Inserting = true
+            const request = indexedDB.open('${idb}')
+            request.onsuccess = () => {
+              const tx = request.result.transaction('startAttempts', 'readwrite')
+              tx.objectStore('startAttempts').put(${JSON.stringify(startAttempt)})
+              tx.oncomplete = () => { request.result.close(); callback(time) }
+            }
+          } else callback(time)
+        })
+      }`)
+      await blocked()
+      await evaluate('window.requestAnimationFrame = window.a06Frame')
+      assert.deepEqual(await idbRequest('startAttempts', 'get', key), startAttempt)
+      await idbRequest('startAttempts', 'delete', key)
+      await capture('after-reload-blocked')
+    })
+
+    await t.test('T05 · visible ACTIVE and an editing or saving rest draft preserve the document', async () => {
+      const textButton = value => `[...document.querySelectorAll('button')].find(b => b.checkVisibility() && b.textContent.trim() === '${value}')`
+      const rest = 'section[aria-label="세트 사이 휴식"]'
+      const settings = api + 'workout-settings'
+      await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.startsWith('세트 사이 휴식')).click()`)
+      await until(() => evaluate(`!!(${textButton('편집')}) && !(${textButton('편집')}).disabled`), 'rest editor')
+      await evaluate(`(${textButton('편집')}).click()`)
+      await until(() => evaluate('!!document.querySelector("input[name=reps6To10Seconds]")'), 'rest draft')
+      await evaluate(`{
+        const input = document.querySelector('input[name=reps6To10Seconds]')
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '123')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      }`)
+      // Fault injection invokes the mounted settings row while the rest editor owns the visible screen.
+      const before = documents
+      await clickReload()
+      assert.equal(await evaluate("document.querySelector('input[name=reps6To10Seconds]').value"), '123')
+      assert.equal((await snapshot()).locked, false)
+      const releaseSave = hold('PATCH ' + settings)
+      await evaluate(`document.querySelector('${rest} form').requestSubmit()`)
+      await until(() => requests.some(r => r.path === settings && r.method === 'PATCH'), 'in-flight settings save')
+      await clickReload()
+      assert.equal(documents, before)
+      assert.equal((await snapshot()).locked, false)
+      assert.equal(await readMarker(), null)
+      assert.equal(await evaluate("document.querySelector('input[name=reps6To10Seconds]').value"), '123')
+      releaseSave()
+      await until(() => evaluate(`document.querySelector('${rest} form')?.ariaBusy === 'false'`), 'saving settled')
+      await evaluate(`document.querySelector('${rest} button[aria-label="설정으로"]').click()`)
+      await until(() => evaluate(`!!(${textButton('버리기')})`), 'discard confirmation')
+      await evaluate(`(${textButton('버리기')}).click()`)
+      await openSettings()
+
+      active = session({ editorDeviceId: DEVICE })
+      const origin = (await snapshot()).origin
+      await browserReload()
+      await afterNavigation(origin)
+      await ready()
+      await openSettings()
+      const copyKey = [...key, active.id, active.editorDeviceId, active.writerEpoch]
+      await until(async () => !!await idbRequest('sessionCopies', 'get', copyKey), 'the ACTIVE copy was verified')
+      await blocked()
+      assert.deepEqual((await idbRequest('sessionCopies', 'get', copyKey)).server, active)
+      // Leave the disposable profile idle for subsequent navigation scenarios.
+      await idbRequest('sessionCopies', 'delete', copyKey)
+      active = null
+    })
+
+    await t.test('T07–T08 · expiry, invalid and unavailable storage, ordinary navigation and a canceled reload', async () => {
+      for (const value of ["'invalid'", 'String(Date.now() - 11000)', "'Infinity'", 'String(Date.now() + 60000)']) {
+        const before = await snapshot()
+        await setMarker(value)
+        await browserReload()
+        await afterNavigation(before.origin)
+        await until(async () => (await snapshot()).startup, 'ordinary reload shows brand splash')
+        assert.equal(await readMarker(), null)
+        await ready()
+      }
+      await setMarker('String(Date.now())')
+      await nav()
+      await until(async () => (await snapshot()).startup, 'ordinary navigation ignores marker')
+      assert.equal(await readMarker(), null)
+      await ready()
+      await openSettings()
+      const count = documents
+      const reject = await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        const a06GetItem = Storage.prototype.getItem
+        Storage.prototype.getItem = function(key) {
+          if (key === '${marker}') throw new DOMException('storage blocked', 'SecurityError')
+          return a06GetItem.call(this, key)
+        }
+      ` })
+      // Apply the same failure to the existing document, which issues the reload.
+      await evaluate(`Storage.prototype.setItem = new Proxy(Storage.prototype.setItem, {apply(fn, store, args) {
+        if (args[0] === '${marker}') throw new DOMException('storage blocked', 'SecurityError')
+        return Reflect.apply(fn, store, args)
+      }})`)
+      await clickReload()
+      await until(async () => documents > count && (await snapshot()).startup, 'storage failure falls back to startup')
+      assert.equal(documents - count, 1)
+      await ready()
+      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: reject.identifier })
+      await evaluate('Storage.prototype.getItem = a06GetItem')
+      await openSettings()
+      const canceled = documents
+      const previousDialogs = canceledDialogs
+      await evaluate(`window.a06Cancel = event => { event.preventDefault(); event.returnValue = ' '; };
+        window.addEventListener('beforeunload', window.a06Cancel)`)
+      // Get a real activation so Chromium presents the beforeunload dialog.
+      const box = await evaluate(`(() => { const b = ${reloadButton}; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] })()`)
+      const [x, y] = box
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 })
+      await until(() => canceledDialogs > previousDialogs, 'canceled native reload')
+      await until(async () => !(await snapshot()).locked && await evaluate(`!(${reloadButton}).disabled`), 'cancellation releases the app')
+      assert.equal(documents, canceled)
+      assert.equal(await readMarker(), null)
+      await evaluate("window.removeEventListener('beforeunload', window.a06Cancel)")
+      await browserReload()
+      await until(async () => documents > canceled && (await snapshot()).startup, 'next browser reload retains startup splash')
+      assert.equal((await snapshot()).reload, false)
+      await capture('after-browser-reload')
+      await ready()
+    })
+
+    await t.test('T09 · a waiting Service Worker keeps its existing update guard and never marks a settings reload', async () => {
+      const previous = (await snapshot()).origin
+      await send('Network.setBypassServiceWorker', { bypass: false })
+      // The query keeps the server's selected build while allowing the active worker to control the client.
+      await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/?a06-worker' })
+      await afterNavigation(previous)
+      await ready()
+      await openSettings()
+      await until(() => evaluate('!!navigator.serviceWorker.controller'), 'controlled document')
+      workerRevision++
+      await evaluate('navigator.serviceWorker.getRegistration().then(registration => registration.update()).then(() => true)')
+      await until(() => evaluate('navigator.serviceWorker.getRegistration().then(registration => !!registration?.waiting)'), 'waiting Service Worker')
+      const update = `[...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('업데이트') && b.checkVisibility())`
+      await until(() => evaluate(`!!(${update})`), 'update action')
+      const count = documents
+      const attempt = { ...scope, request: start, requestJson: JSON.stringify(start) }
+      await idbRequest('startAttempts', 'put', attempt)
+      await evaluate(`(${update}).click()`)
+      await until(() => evaluate("document.body.innerText.includes('운동 기록 저장 후 업데이트해 주세요.')"), 'update protected by unsent START')
+      await idbRequest('startAttempts', 'delete', key)
+      await evaluate(`(${update}).click()`)
+      await until(() => evaluate("!!document.querySelector('dialog[open]') && document.body.innerText.includes('Overload 창을 모두 닫고 다시 열어 주세요.')"), 'existing waiting update dialog')
+      await evaluate("[...document.querySelectorAll('dialog[open] button')].find(b => b.textContent.trim() === '확인').click()")
+      await until(() => evaluate("!document.querySelector('dialog[open]')"), 'waiting update dialog closed')
+      assert.equal(documents, count)
+      assert.equal((await snapshot()).reload, false)
+      assert.equal(await readMarker(), null)
+      await send('Network.setBypassServiceWorker', { bypass: true })
+    })
+
+    await t.test('T10–T11 · reduced motion and expired authentication reveal login safely', async () => {
+      await openSettings()
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+      const before = await snapshot()
+      const count = documents
+      sessionStatus = 401
+      const release = hold(sessionPath)
+      await clickReload()
+      await afterNavigation(before.origin)
+      const loading = await until(async () => {
+        const value = await snapshot()
+        return value.reload && value
+      }, 'reload under reduced motion')
+      assert.equal(loading.icon.animation, 'none')
+      assert.equal(loading.locked, true)
+      release()
+      await ready()
+      assert.equal(await evaluate('!!document.getElementById("auth-email")'), true)
+      assert.equal(await evaluate("document.getElementById('root').textContent.includes('f***@***')"), false)
+      assert.equal((await snapshot()).reload, false)
+      assert.equal(documents - count, 1)
+      await capture('after-auth-expired')
+    })
+  } finally {
+    for (const gate of gates.values()) gate.resolve()
+    if (evidence) await writeFile(join(evidence, 'frames.json'), JSON.stringify(frames, null, 2))
+    socket?.close()
+    if (browser) { browser.kill(); await closed }
+    server.closeAllConnections()
+    if (server.listening) await new Promise(done => server.close(done))
+    await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+})

@@ -123,7 +123,7 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
     }
   }
   return { schedule: current?.schedule, protection: current?.protection, completeRest: current?.completeRest, rotating: busy && saving?.type === 'rotate', analysis: analysis?.owner === owner ? analysis.value : undefined, loading, busy,
-    canWrite, issue: current?.issue, writeIssue: writeIssue?.owner === owner ? writeIssue.text : null,
+    canWrite, hasPendingWrite: () => writeFlight.current !== null, issue: current?.issue, writeIssue: writeIssue?.owner === owner ? writeIssue.text : null,
     writeIssueTone: writeIssue?.owner === owner ? writeIssue.tone : undefined,
     clearWriteIssue: () => setWriteIssue(null), refresh, write }
 }

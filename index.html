@@ -10,6 +10,18 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Overload" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <script>
+      try {
+        const startedAt = sessionStorage.getItem('overload:settings-reload')
+        sessionStorage.removeItem('overload:settings-reload')
+        const age = Date.now() - Number(startedAt)
+        if (startedAt && age >= 0 && age < 10000 &&
+            performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+          document.documentElement.setAttribute('data-settings-reload', '')
+        }
+      } catch { /* The ordinary startup splash is also used without session storage. */ }
+    </script>
+    <link rel="stylesheet" href="/src/components/common-ui/FeedbackIcon.css" />
     <!-- Match the app canvas while iOS loads the first web frame. -->
     <link rel="apple-touch-startup-image" href="/startup/onyx-640x1136.png" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
     <link rel="apple-touch-startup-image" href="/startup/onyx-750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
@@ -28,7 +40,23 @@
     <style>
       html, body, #root { margin: 0; background: #111216; }
       html:has(#startup-splash) { overflow: hidden; scrollbar-gutter: auto; }
-      #root[inert] { height: 100dvh; overflow: clip; }
+      html:has(#settings-reload[data-pending]) { overflow: hidden; }
+      html:has(#startup-splash) #root[inert] { height: 100dvh; overflow: clip; }
+      #settings-reload {
+        position: fixed;
+        inset: 0 auto 0 0;
+        width: 100vw;
+        z-index: 1000;
+        display: none;
+        place-items: center;
+        background: rgb(8 9 12 / 91%);
+        color: #F0F1F4;
+        touch-action: none;
+      }
+      html[data-settings-reload] #startup-splash { display: none; }
+      html[data-settings-reload] #root { visibility: hidden; }
+      html[data-settings-reload] #settings-reload,
+      #settings-reload[data-pending] { display: grid; }
       #startup-splash {
         position: fixed;
         inset: 0 auto 0 0;
@@ -92,6 +120,7 @@
       </span>
     </div>
     <script>requestAnimationFrame(() => performance.mark('startup-splash-frame'))</script>
+    <div id="settings-reload" role="status" aria-label="앱 새로고침 중"><!-- settings-reload-icon --></div>
     <div id="root" inert></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

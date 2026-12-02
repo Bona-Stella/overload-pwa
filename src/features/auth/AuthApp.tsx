@@ -24,6 +24,7 @@ import { SettingsMain } from '../settings/SettingsMain.tsx'
 import type { RestExitGuard } from '../settings/RestSettings.tsx'
 import { AppShell } from '../../app/AppShell.tsx'
 import { useStartupReveal } from '../../app/useStartupReveal.ts'
+import { reloadSettingsDocument, waitForReloadPaint } from '../../app/settingsReload.ts'
 import type { AppTab } from '../../app/types.ts'
 import type { AuthController } from './controller.ts'
 import '../../App.css'
@@ -156,12 +157,13 @@ export function AuthApp() {
   }, [controller])
   const busy = state.pending !== null
   const authenticated = state.status === 'authenticated'
-  useStartupReveal(state.status !== 'checking' && (!authenticated || tab !== 'home' || state.accountOpen))
   const settingsVisible = authenticated && tab === 'settings' && !state.accountOpen
   const catalogOpen = settingsVisible && selection?.settingsView === 'catalog'
   const restAlertsOpen = tab === 'settings' && !state.accountOpen && (authenticated || state.offlineNetworkFailure) && selection?.settingsView === 'alerts'
   const restOpen = tab === 'settings' && !state.accountOpen && (authenticated || state.offlineNetworkFailure) && selection?.settingsView === 'rest'
   const settingsMain = settingsVisible && !catalogOpen && !restOpen && !restAlertsOpen
+  const nonHomeReady = state.status !== 'checking' && (!authenticated || tab !== 'home' || state.accountOpen)
+  useStartupReveal(nonHomeReady, nonHomeReady && !settingsMain)
   const reloadFeedback = useSuccessToast(settingsMain ? 'reload:' + state.userId : null)
   const settingsFeedback = useReadErrorToast(settingsMain && !busy ? state.issue?.message : null)
   const settingsUser = settingsMain && !busy ? state.userId : null
@@ -180,17 +182,34 @@ export function AuthApp() {
   async function reloadApp() {
     if (reloading.current) return
     const before = controller.getSnapshot(), origin = window.history.state?.overloadNavigation
+    const root = document.getElementById('root')
+    const overlay = document.getElementById('settings-reload')
+    const focused = document.activeElement
     const canLeave = () => {
       const current = controller.getSnapshot()
       return current.status === 'authenticated' && current.userId === before.userId && current.pending === null
-        && !current.accountOpen && !navigationPending.current && !restExitGuard.current && !localExitGuard.current
+        && !current.accountOpen && !processingLogout.current && !navigationPending.current && !restExitGuard.current && !localExitGuard.current
         && window.history.state?.overloadNavigation === origin
+    }
+    const paint = async () => {
+      if (overlay && root) {
+        overlay.setAttribute('data-pending', '')
+        root.inert = true
+        if (!await waitForReloadPaint()) return false
+      }
+      return canLeave()
     }
     reloading.current = true
     setReloadPending(true)
     try {
-      if (canLeave() && await workspaceActions.current?.canReload() && canLeave()) { window.location.reload(); return }
+      if (canLeave() && await workspaceActions.current?.canReload(paint) && canLeave() && await reloadSettingsDocument()) return
     } catch { /* An unreadable local store cannot confirm that reloading is safe. */ }
+    if (overlay?.hasAttribute('data-pending')) {
+      overlay.removeAttribute('data-pending')
+      if (root) root.inert = false
+      // The pending row must be enabled again before it can receive focus.
+      requestAnimationFrame(() => { if (focused instanceof HTMLElement && focused.isConnected) focused.focus({ preventScroll: true }) })
+    }
     reloading.current = false
     setReloadPending(false)
     if (controller.getSnapshot().userId === before.userId && window.history.state?.overloadNavigation === origin) {
@@ -212,6 +231,7 @@ export function AuthApp() {
     navigateTabRoot('app:' + state.userId, { userId: state.userId, tab: 'settings' }, {}, '/', true)
   })
   return <WorkoutWorkspace actionsRef={workspaceActions} onExitGuard={registerExitGuard} tab={tab} onNavigate={navigate}
+    settingsReloadReady={settingsMain && !!settingsSummary && settingsSummary.request === settingsAccountRetry}
     catalogOpen={catalogOpen} restOpen={restOpen} restAlertsOpen={restAlertsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
     renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor) => {
       const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)

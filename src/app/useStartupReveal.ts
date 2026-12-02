@@ -2,12 +2,19 @@ import { useLayoutEffect } from "react";
 
 const STARTUP_SPLASH_MINIMUM_MS = 2000;
 
-export function useStartupReveal(ready: boolean) {
+export function useStartupReveal(ready: boolean, reloadReady = ready) {
   useLayoutEffect(() => {
-    if (!ready) return;
+    const settingsReload = document.documentElement.hasAttribute("data-settings-reload");
+    if (!(settingsReload ? reloadReady : ready)) return;
     const splash = document.getElementById("startup-splash");
     if (!splash || splash.hasAttribute("data-leaving")) return;
 
+    if (settingsReload) {
+      splash.remove();
+      document.documentElement.removeAttribute("data-settings-reload");
+      document.getElementById("root")?.removeAttribute("inert");
+      return;
+    }
     const reveal = () => {
       if (!splash.isConnected || splash.hasAttribute("data-leaving")) return;
       splash.setAttribute("data-leaving", "");
@@ -38,5 +45,5 @@ export function useStartupReveal(ready: boolean) {
     return () => {
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [ready]);
+  }, [ready, reloadReady]);
 }

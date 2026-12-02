@@ -660,6 +660,15 @@ FRONT `ba6f56a`의 작업 트리에서 진행 화면의 참고값과 세트 완�
 - 프로덕션 빌드와 격리 Spring·Flyway V55에서 설정·홈의 브라우저 탐색, 카탈로그 복귀와 초점, `sync`의 운동 및 IndexedDB·Snapshot·FINISH를 확인했다. iPhone Safari와 설치형 PWA 실기기 검증은 미실행이다. [격리 실행 절차](../../../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)
 - 최종 전체 FRONT 자동 검사 849/849건과 종합 Chromium 21/21건, TypeScript·ESLint·프로덕션 빌드·`git diff --check`가 통과했다. Windows 장경로의 Chromium Cache Storage 오류는 기존 HEAD에서도 재현됐으며 짧은 임시 경로에서 전체 검사를 통과했다.
 
+<a id="settings-app-reload-status"></a>
+
+**A-06 / F-11 설정 앱 새로고침 · 2026-12-03**
+
+- FRONT `6029b43`, BACKEND `0b36f5c`에서 시작했다. 설정 버튼의 기존 화면·계정 검사와 운동 저장 검사를 거쳐 전체 문서를 다시 연다. 새 문서는 React가 준비되기 전부터 같은 표시를 사용한다. [확정 정책](../product/Overload_UI_Decision_Log_v0.9.md#settings-app-reload) · [구현](#front18-refresh-protection)
+- 프로덕션 Chromium에서 전후 프레임을 기록했다. 반복 클릭 5회의 실제 문서 재로드는 1회였다. 수정 후 첫 관측 프레임부터 아이콘이 표시됐고 인증과 데이터 준비 중 본문을 가렸다. 마지막 응답 제공 후 공개까지는 해당 비교 실행에서 31ms였다. 최초 실행의 최소 2초와 브라우저 새로고침의 시작 화면도 확인했다. ACTIVE, START, 미전송 기록, Snapshot·FINISH, 저장소 확인 실패, 편집·저장 중 및 표시 직후 상태 변경 시 재로드는 0회였다. 취소 후 잠금 해제와 Service Worker의 기존 대기·업데이트 보호를 포함해 집중 회귀 8건이 통과했다. [집중 회귀 검사](../../tests/settings-reload.test.mjs)
+- 실제 Spring·일회용 PostgreSQL V55에서 합성 OTP, 설정 재로드와 기존 목적지, 일회성 표시 소비, 서비스 워커를 확인했다. 기존 `sync` 실행으로 오프라인 IndexedDB 복원과 Snapshot·FINISH의 고정 요청 재전송도 통과했다. 일회용 Spring과 DB를 종료했다. iPhone Safari 및 설치형 PWA 실기기 검증은 미실행이다. [격리 실행 절차](../../../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)
+- A-01~A-05와 A-06을 포함한 전체 FRONT 자동 검사 857건, 별도 종합 Chromium 검사 21건, TypeScript, ESLint, 프로덕션 빌드 및 `git diff --check`를 통과했다.
+
 **FRONT 통합 완료 및 사용자 최종 승인(2026-11-29).** 통합 `main`의 후속 수정 `1d95881`과 최종 검증 범위는 [FRONT 통합 마감](#front-integration-closeout)을 따른다.
 
 [PWA 관리·인증 사용자 최종 승인 및 검증](#pwa-auth-final)에서 2-1·4-1·4-2의 범위와 후속 항목을 확인합니다.
@@ -1660,6 +1669,8 @@ Task 009 5E는 새 의존성 없이 Vite 빌드 플러그인과 네이티브 Ser
 - 활성 탭 재터치는 각 메인 화면의 읽기를 갱신합니다. 홈·루틴은 기존 운동 카탈로그와 버전이 일치하는 루틴 상세를 재사용합니다. 기록은 Overview와 최근 목록을, 설정은 계정 요약을 다시 읽습니다. 이전 계정·데이터 세대의 응답이나 캐시는 현재 화면에 노출하지 않습니다. [탭 조작](../product/ui-ux.md#공통-하단-내비게이션) · [작업 영역](../../src/features/workout-online/WorkoutWorkspace.tsx) · [기록 조회](../../src/features/statistics/StatisticsPanel.tsx)
 - 탭별 재조회 가드를 통과한 요청과 온라인 복귀의 일반 운동 설정 GET은 인증이 유효하고 같은 계정·데이터 세대·설정 버전의 요청이 진행 중일 때 이를 공유합니다. 성공·실패로 완료되면 이후 재조회가 가능합니다. 인증·세대 경계와 운동 설정 PATCH 시작·종료에서는 진행 중인 일반 설정 조회를 취소합니다. PATCH 결과 확인, START·운동 재개 전 확인, 휴식 설정 화면의 별도 확인은 독립된 읽기를 사용합니다. 설정 반영 시 계정·세대와 응답 버전을 검사합니다. [운동 설정 조회](../../src/features/workout-online/controller.ts)
 - 설정의 앱 새로고침은 현재 계정·화면과 저장 보호 조건을 확인한 뒤 페이지를 재로드합니다. 인증·이동·편집 보호, 진행 운동, 로컬 START 요청, 계정·세대별 IndexedDB의 미전송 운동과 미확정 기록 쓰기를 확인합니다. 안전을 확인하지 못하면 공통 Toast를 표시합니다. [설정 조작](../product/ui-ux.md#설정-메인) · [앱 진입점](../../src/features/auth/AuthApp.tsx) · [로컬 조회](../../src/features/workout-online/storage.ts)
+- 시작 조건이 충족되면 재로드 오버레이를 열고 루트 조작을 잠급니다. 브라우저가 그릴 기회를 얻은 뒤 같은 계정·탐색·데이터 세대와 작업 상태를 확인하고 IndexedDB를 조회합니다. 차단 또는 취소되면 잠금을 풀고 기존 안내를 표시합니다. [화면·인증 검사](../../src/features/auth/AuthApp.tsx) · [작업 영역 검사](../../src/features/workout-online/WorkoutWorkspace.tsx)
+- 실제 문서 이탈 시 해당 탭의 `sessionStorage`에 시각 하나를 기록합니다. 새 문서의 헤드에서 표시를 한 번 소비하고 10초 미만의 유효한 시각과 Navigation Timing의 `reload` 유형을 모두 확인합니다. 저장소 사용 실패나 유효하지 않은 표시는 기존 시작 화면으로 처리합니다. 설정 메인으로 돌아오면 인증, 현재 계정의 운동 데이터·로컬 저장소 준비 및 계정 요약 조회의 정상 결과나 오류가 확정될 때 화면을 공개합니다. 홈·로그인·오류 화면은 각 기존 공개 조건을 사용합니다. 설정 앱 새로고침에는 최초 실행의 최소 2초를 적용하지 않습니다. [재로드 처리](../../src/app/settingsReload.ts) · [초기 HTML](../../index.html) · [화면 공개](../../src/app/useStartupReveal.ts)
 - 전체 재로드는 기존 로그인과 브라우저 저장소·캐시를 그대로 사용합니다. Service Worker의 새 버전 안내와 설치 흐름은 위 업데이트 정책을 따릅니다. [앱 설치·업데이트 상태](../../src/pwa/PwaStatus.tsx)
 
 ### 11.6 iPhone Safari 호환성

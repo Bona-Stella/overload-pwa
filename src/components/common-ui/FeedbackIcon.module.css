@@ -1,3 +1,0 @@
-.spinning { transform-box: view-box; transform-origin: center; animation: sync-turn 1.25s linear infinite; }
-@keyframes sync-turn { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) { .spinning { animation: none; } }
