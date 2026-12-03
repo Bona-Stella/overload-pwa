@@ -524,8 +524,8 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     <WorkoutFrame hidden={!visible} routine={workout.initialPlan.routineName} deload={false} exerciseScroll={exerciseScroll}
       feedback={<Toast toast={feedback.toast} onDismiss={feedback.dismiss} passThrough
         bottomClearance="max(0px, calc(var(--workout-footer-height, 0px) - env(safe-area-inset-bottom)))" />}
-      elapsed={performingWeight ? clocks.accumulatedWeightMs : clocks.workoutMs}
-      elapsedHeading={performingWeight ? '누적 웨이트 수행 시간' : '전체 운동 시간'} position={warmup ? 0 : index + 1} count={items.length}
+      workoutMs={clocks.workoutMs} weightTime={{ accumulatedMs: clocks.accumulatedWeightMs, emphasized: performingWeight }}
+      position={warmup ? 0 : index + 1} count={items.length}
       flash={visual.top} dim={visual.dim && !editing && !blocked && !modal ? remaining : undefined}
       timerHeading={timerHeading} timerLabel={timerLabel} timer={timer} clockRef={clock}
       navigation={weight && !warmup ? { previous: items[index - 1], next: items[index + 1], onGo: go } : undefined}

@@ -591,12 +591,21 @@ iPhone의 화면 구조를 고려합니다.
 | 기능 | 현행 구현 |
 | --- | --- |
 | 홈·루틴 | 홈은 루틴 `scheduleSummary`와 선택일 상세를 분리해 조회하고 START에서 최종 조건을 확인합니다. 루틴은 표준 운동·장비, 유산소 목표, 주간 프리셋, 조합별 최근 수행과 V49 메모를 사용합니다. [D-02 오늘 카드·최근 운동](#d02-home-status) · [D-01 정렬·주간 타일](#d01-routine-week-status) · [루틴 API](../../../overload-server/docs/api/routine-management.md) |
-| 진행·종료 | 세션 편집권과 로컬 보존, 최초 슬롯의 완료 근거, 실제 측정, 공식 시계 및 전체 FINISH를 연결합니다. 서버가 봉인한 최초 평가와 이후 수행 정정은 독립적입니다. [로컬 보호](#12-진행-운동의-로컬-보호-및-복원) · [세션 API](../../../overload-server/docs/api/workout-sessions.md) |
+| 진행·종료 | 세션 편집권과 로컬 보존, 최초 슬롯의 완료 근거, 실제 측정, 공식 시계 및 전체 FINISH를 연결합니다. 서버가 봉인한 최초 평가와 이후 수행 정정은 독립적입니다. [E-01 진행 시간 표시](#e01-workout-clock-status) · [로컬 보호](#12-진행-운동의-로컬-보호-및-복원) · [세션 API](../../../overload-server/docs/api/workout-sessions.md) |
 | 기록·통계 | 종료 기록은 월 조회와 루틴·운동 식별자 검색, 독립 커서, 공유 카드 및 일괄 정정을 사용합니다. [C-03](#c03-record-search-status) Overview, 실제 수행 후보·일별 추이, 성장 후보, 선택 프리셋의 근육 계획은 [통계 API](../../../overload-server/docs/api/statistics.md)를 사용합니다. 홈과 기록의 동일 범위 Overview는 진행 중인 요청만 공유합니다. |
 | 설정·계정 | 계정별 휴식·알림 V50, 로그인 기기·원격 로그아웃 V51, OAuth·이메일 OTP·신원 관리가 연동됐습니다. 기구 메모 V49는 계정·세대와 조합으로 격리합니다. [운동 설정과 메모](../../../overload-server/docs/api/workout-online-write.md) · [PWA 인증](authentication.md) |
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
 
+
+<a id="e01-workout-clock-status"></a>
+
+**E-01 / F-14 운동 진행 상단 시간 표시 · 2026-12-04**
+
+- `LocalWorkoutFlow`에서 `sessionTimers`의 `workoutMs`, `accumulatedWeightMs`와 기존 `performingWeight`를 `WorkoutFrame`에 전달한다. 왼쪽에서 두 수치를 동시에 표시하고 기존 강조 조건으로 위계를 바꾼다. 중앙과 오른쪽은 기존 구성과 규격을 사용한다. 고정 시간 바의 높이 예약은 기존 ResizeObserver와 Safe Area 처리가 담당한다. [제품 결정 10.59](../product/Overload_UI_Decision_Log_v0.9.md#e01-workout-clock-decision)
+- 계산, 완료 대기와 재개, 로컬 복원·Snapshot·FINISH, 효과음 동작은 각각 기존 계약을 따른다. 관측 웨이트 시간이 없는 별도 디자인 Preview는 해당 합성 모델이 제공하는 전체 시간만 표시한다.
+- 격리 Chromium에서 320·393·430 CSS px, 24px 상단 Safe Area, 워밍업·이동·세트 수행·자연 및 수동 휴식 종료·유산소·완료의 정확한 표시와 강조 전환 위치를 확인했다. 휴식 중 홈에서 복귀할 때의 두 시간과 320px에서 100시간을 넘긴 표시를 확인했다. 집중 Node 검사 86건과 기존 유산소 Preview 완료 구간이 통과했다. 검수 캡처는 `logs/preset-review/e01-weight-393.png`, `e01-rest-393.png`, `e01-long-320.png`에 있다. [Chromium 검사](../../tests/fixtures/workout-clock-display-checks.mjs)
+- 공통 4175의 Spring 헬스는 응답하지 않았다. 실제 계정의 iPhone Safari·설치형 PWA에서 상단 Safe Area, 세트·휴식 전환과 화면 복귀를 검수한다.
 
 <a id="d02-home-status"></a>
 

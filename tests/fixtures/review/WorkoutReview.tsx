@@ -262,7 +262,7 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
         disabled: !!modal || editing || visual.dim, onGo: go } : undefined}
       cardioFocus={!!activity && !warmup}
       reviewNote={<aside className="muted small" aria-label="검토용 세션">UI 검토 · 합성 데이터{shortRest ? ' · 휴식 12초 시연' : ''}</aside>}
-      elapsed={Math.max(0, now - session.startedAt)} position={warmup ? 0 : index + 1} count={items.length}
+      workoutMs={Math.max(0, now - session.startedAt)} position={warmup ? 0 : index + 1} count={items.length}
       timerHeading={timerHeading} timerLabel={timerLabel} timer={timer}
       flash={visual.top} dim={visual.dim && !editing && !modal ? remaining : undefined} actions={actions} onHome={onHome} onEnd={requestEnd}>
       {warmup ? <Warmup next={weight ? { name: weight.name,

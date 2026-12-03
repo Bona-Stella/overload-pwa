@@ -10,13 +10,15 @@ import { createReviewFixtureServer } from './fixtures/review-server.mjs'
 import { verifyCardioCompletion, verifyWorkoutReview } from './fixtures/workout-review-checks.mjs'
 import { verifyExerciseSwipe } from './fixtures/workout-swipe-checks.mjs'
 import { verifyWorkoutProcess } from './fixtures/workout-process-checks.mjs'
+import { verifyWorkoutClockDisplay } from './fixtures/workout-clock-display-checks.mjs'
 import { chooserPanel, chooserRows, chooserTrigger } from './fixtures/home-chooser.mjs'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 
 test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support their workflows', { timeout: 150000 }, () => runPresetReview())
-test('D-01 integrated Preview cardio completion segment', { timeout: 60000 }, () => runPresetReview(true))
+test('D-01 integrated Preview cardio completion segment', { timeout: 60000 }, () => runPresetReview('cardio'))
+test('E-01 workout clock displays both elapsed times across workout states', { timeout: 60000 }, () => runPresetReview('clock'))
 
-async function runPresetReview(cardioOnly = false) {
+async function runPresetReview(focus) {
   const root = resolve('logs/preset-review')
   await mkdir(root, { recursive: true })
   const profile = await mkdtemp(resolve(root, 'browser-'))
@@ -139,9 +141,15 @@ async function runPresetReview(cardioOnly = false) {
     }
     socket.onclose = () => { for (const request of pending.values()) request.reject(Error('Chrome closed')); pending.clear() }
     await send('Page.enable');await send('Page.addScriptToEvaluateOnNewDocument',{source:`{const BaseDate=Date,offset=Date.parse('2026-11-11T03:00:00Z')-BaseDate.now();window.Date=class extends BaseDate{constructor(...args){super(...(args.length?args:[BaseDate.now()+offset]))}static now(){return BaseDate.now()+offset}}}`}); await send('Network.enable'); await send('Runtime.enable')
+    if (focus === 'clock') {
+      await verifyWorkoutClockDisplay({ origin, send, evaluate, wait, click, directory: root })
+      assert.deepEqual(apiRequests, [])
+      assert.deepEqual(errors, [])
+      return
+    }
     await wait(async () => !(await send('Page.navigate', { url: origin + '/routine-preview?tab=home' })).errorText, 'page navigation')
     await wait(() => evaluate('!!document.querySelector("[data-session-id]")'), 'home')
-    if (cardioOnly) {
+    if (focus === 'cardio') {
       await verifyWidth(393)
       await set(scenario, 'workout-cardio')
       await click('운동 시작')

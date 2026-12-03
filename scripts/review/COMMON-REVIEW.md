@@ -16,7 +16,21 @@ npm run review:common -- start --port 4175 --lan 192.168.0.9
 
 공통 검수 포트는 **4175**로 명시한다. 스크립트에서 `--port`를 생략하면 4173을 사용한다. 현재 PC 주소는 `http://127.0.0.1:4175/`, LAN은 `http://192.168.0.9:4175/`다. 다른 호스트에서 시작하면 그 PC의 사설 IPv4를 `--lan`으로 지정한다. `check`는 시작 전에 빈 포트를 검사하므로 실행 중인 4175에는 `status`를 사용한다. 실제 Spring `/api/v1/health`를 확인하고 **검토 계정으로 로그인**으로 기존 전용 계정의 합성 OTP를 사용한다. LAN HTTP는 사설 Wi-Fi 검수용이며 신뢰된 HTTPS가 필요한 iPhone 설치형 PWA·보안 쿠키 검증과 구분한다.
 
-기존 PostgreSQL 18.6 컨테이너와 named volume의 V55 공통 데이터를 재사용한다. 최초 실행만 새 전용 표본을 만든다. 게이트웨이 Node와 Spring Java는 호스트 프로세스이며 Spring·제어·DB 포트는 상태를 확인한다. 기존 실행 터미널을 유지한다. 소유 환경을 종료할 때는 다른 터미널에서 `npm run review:common -- stop`을 사용한다. 표준 스크립트는 게이트웨이와 Spring 및 자신이 시작한 DB 컨테이너만 중지하며 볼륨은 보존한다. 2026-12-02 V55 전환 당시의 4175 실행에는 기존 DB 중지 호출을 건너뛰는 실행별 보호가 적용됐다. [환경과 적용 이력](../../../overload-server/docs/engineering/test-environment.md#공통-4175)
+PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사용한다. 최초 실행 또는 명시적인 초기화 때 최신 스키마와 새 전용 표본을 적용한다. 게이트웨이 Node와 Spring Java는 호스트 프로세스이며 Spring·제어·DB 포트는 상태를 확인한다. 기존 실행 터미널을 유지한다. 소유 환경을 종료할 때는 다른 터미널에서 `npm run review:common -- stop`을 사용한다. 표준 스크립트는 게이트웨이와 Spring 및 자신이 시작한 DB 컨테이너만 중지하며 볼륨은 보존한다. 2026-12-02 V55 전환 당시의 4175 실행에는 기존 DB 중지 호출을 건너뛰는 실행별 보호가 적용됐다. [환경과 적용 이력](../../../overload-server/docs/engineering/test-environment.md#공통-4175)
+
+## 2026-12-04 통합 검수 실행
+
+공통 4175는 최신 FRONT 작업 트리와 BACKEND의 Flyway V57을 사용한다. 이전 전용 V55 볼륨은 중지했으며 표준 `reset`으로 생성한 새 PostgreSQL 18.6 볼륨에 기준일 2026-12-04의 `all` 시나리오를 초기화했다. 기존 `overload-review@example.invalid` 계정은 화면의 **검토 계정으로 로그인**으로 접속한다. 동일 표본을 이어서 사용하려면 `start`를 사용한다.
+
+| 접속 | URL |
+|---|---|
+| PC | `http://127.0.0.1:4175/` |
+| 같은 Wi-Fi의 iPhone Safari | `http://192.168.0.9:4175/` |
+| 로컬 HTTPS 및 설치형 PWA | `https://192.168.0.9:4176/` |
+
+4176은 로컬 전용 TLS 리스너로 4175를 전달한다. 공개 인증서와 iPhone 설치 프로필은 각각 `logs/common-review/overload-4175-review-ca.cer`와 `logs/common-review/overload-4175-review-ca.mobileconfig`에 있다. iPhone에서 프로필을 설치한 뒤 인증서 신뢰를 켜고, Safari에서 HTTPS 주소를 열어 **홈 화면에 추가**한다. 서버 인증서는 한국 시각 2027-01-03 00:46에 만료되며 현재 Wi-Fi 주소에 발급됐다. [Apple 인증서 신뢰 안내](https://support.apple.com/en-ie/102390) · [홈 화면 웹 앱](https://support.apple.com/en-az/guide/iphone/iphea86e5236/26/ios/26)
+
+PC와 모바일 폭 Chromium에서 실제 OTP, 홈·루틴·기록·설정과 기본 API를 확인했다. HTTPS에서는 실제 운동 시작과 종료 요약, 활성 Service Worker와 설치 요건을 확인했다. iPhone 실기의 인증서 신뢰 및 설치·실행은 별도 검수 항목이다. [DB 적용 결과](../../../overload-server/docs/engineering/test-environment.md#common-review-v57)
 
 ## 시나리오 추가와 초기화
 

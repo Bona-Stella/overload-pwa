@@ -17,6 +17,9 @@ type Step = { id: string; name: string }
 type Navigation = { previous?: Step; next?: Step; onGo: (id: string) => void }
 export type ExerciseScrollPosition = { exerciseId: string; top: number }
 
+const workoutTimeLabel = '전체 운동 시간'
+const weightTimeLabel = '누적 웨이트 수행 시간'
+
 function measureWorkoutFrame(frame: HTMLElement, clock: HTMLElement | null, footer: HTMLElement | null) {
   const clockHeight = clock?.getBoundingClientRect().height
   const footerHeight = footer?.getBoundingClientRect().height
@@ -30,8 +33,8 @@ function measureWorkoutFrame(frame: HTMLElement, clock: HTMLElement | null, foot
   }
 }
 
-export function WorkoutFrame({ routine, deload, elapsed, elapsedHeading = '전체 운동 시간', position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, dim, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, dataStatus, syncing, onDataStatusDetails }: {
-  routine: string; deload: boolean; elapsed: number; elapsedHeading?: string; position: number; count: number
+export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, dim, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, dataStatus, syncing, onDataStatusDetails }: {
+  routine: string; deload: boolean; workoutMs: number; weightTime?: { accumulatedMs: number; emphasized: boolean }; position: number; count: number
   timerHeading?: string; timerLabel: string; timer?: number; flash?: boolean; dim?: number; children: ReactNode; actions?: ReactNode; actionsBlocked?: boolean
   footerGuard?: RepeatPointerGuard
   feedback?: ReactNode
@@ -56,7 +59,8 @@ export function WorkoutFrame({ routine, deload, elapsed, elapsedHeading = '전�
   }, [actions])
   const timeBar = clockRef ?? ownClock
   const currentExercise = swipe?.currentId
-  const elapsedText = formatDuration(elapsed)
+  const elapsedHeading = weightTime?.emphasized ? weightTimeLabel : workoutTimeLabel
+  const elapsedText = formatDuration(weightTime?.emphasized ? weightTime.accumulatedMs : workoutMs)
   const timerText = timer === undefined ? timerLabel : formatDuration(timer)
   useLayoutEffect(() => {
     const frame = root.current, dock = timeBar.current, actionBar = footer.current
@@ -86,7 +90,13 @@ export function WorkoutFrame({ routine, deload, elapsed, elapsedHeading = '전�
     data-weight-focus={!!navigation || undefined} data-cardio-focus={cardioFocus || undefined}>
     <div className={styles.clockDock} ref={timeBar} data-keyboard-header>
       <div className={`${styles.clock} ${styles.restFlash}`} data-flash={flash || undefined} aria-label="운동 시간">
-        <div><small>{elapsedHeading}</small><strong data-long-time={elapsedText.length > 8 || undefined}>{elapsedText}</strong></div>
+        <div>
+          {weightTime && <small className={styles.secondaryTime}>
+            <span className="sr-only">{weightTime.emphasized ? workoutTimeLabel : weightTimeLabel} </span>
+            {formatDuration(weightTime.emphasized ? workoutMs : weightTime.accumulatedMs)}
+          </small>}
+          <small>{elapsedHeading}</small><strong data-long-time={elapsedText.length > 8 || undefined}>{elapsedText}</strong>
+        </div>
         <div className={styles.clockProgress}>{dataStatus ? <WorkoutSaveLabel status={dataStatus} syncing={syncing} onDetails={onDataStatusDetails} /> : <small>운동 진행</small>}
           <strong>{position ? `현재 ${position} / ${count}종목` : '준비운동'}</strong>
           <div className={styles.segments} aria-hidden="true">{Array.from({ length: count }, (_, i) =>
