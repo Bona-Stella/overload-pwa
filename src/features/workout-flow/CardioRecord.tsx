@@ -1,4 +1,4 @@
-import { compactDuration } from '../../components/duration.ts'
+import { compactCardioDuration } from '../../components/duration.ts'
 import { cardioGoalText, cardioGoalValues, cardioRangeValues, supportsCardioMotion } from '../workout-online/cardio-draft.ts'
 import { cardioMotionValue, cardioRecordedValue, distanceSourceLabel } from '../workout-online/cardio-measurement.ts'
 import type { RecordField } from '../workout-online/record-changes.ts'
@@ -28,7 +28,7 @@ export function CardioRecordedMetrics({ result, plan, corrected, deleted }: {
   const changed = (field: RecordField) => corrected?.has(field) || field === 'time' && result.corrected ? detailStyles.changedValue : undefined
   return <div aria-label="실제 완료 기록" data-deletion={deleted || undefined}>
     <div className={styles.cardioRecordRow}>
-      <strong><span className={changed('time')}>{compactDuration(result.activeMs)}</span>
+      <strong><span className={changed('time')}>{compactCardioDuration(result.activeMs)}</span>
         {distance !== null && <span className={changed('distance')}> · {cardioRecordedValue(distance)}km</span>}
       </strong>
       {distance !== null && <small>{distanceSourceLabel(result.measurement?.distanceSource)}</small>}
@@ -40,6 +40,6 @@ export function CardioRecordedMetrics({ result, plan, corrected, deleted }: {
     {result.averageBpm !== null && <div className={styles.cardioRecordRow}>
       <span>평균 심박수 <b className={changed('bpm')}>{result.averageBpm} BPM</b></span>
     </div>}
-    {result.corrected && <p className={styles.recordGoal}>자동 기록 {compactDuration(result.timerMs)}</p>}
+    {result.corrected && <p className={styles.recordGoal}>자동 기록 {compactCardioDuration(result.timerMs)}</p>}
   </div>
 }

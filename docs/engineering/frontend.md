@@ -597,6 +597,14 @@ iPhone의 화면 구조를 고려합니다.
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
 
+**B-02 / F-06·F-07 유산소 실제 활동 시간 · 2026-12-03**
+
+완료 검토는 일시정지를 제외한 누적 밀리초를 표시 초로 반올림한다. 버튼을 누를 때 검증한 실제 시간·측정 입력을 저장 대기 중 유지하고, 타이머가 재개되면 다시 확인한다. 계산 거리는 같은 실제 시간을 사용한다. 기존 IndexedDB와 고정 요청은 종전 형식을 사용하며 변환 과정이 없다. 정정 초안은 원래 `activeMs`를 보관하고 휠은 반올림된 초에서 시작한다. [제품 결정 10.53](../product/Overload_UI_Decision_Log_v0.9.md#b02-cardio-time) · [V56 배포 순서와 구 PWA 편집 경계](../../../overload-server/docs/api/cardio-actual-measurements.md#b-02-시간-정밀도와-이행)
+
+격리 Chromium·Spring·PostgreSQL에서 완료, 정정, 원복, 고정 요청 재전송을 검증했다. FRONT 전체 회귀 861건이 통과했다. iPhone Safari와 설치형 PWA 실기기 검수는 남아 있다. [B-02 구현·검증 보고서](../tasks/b-02-cardio-time.md)
+
+기존 UI/UX 3.8의 심박 상한 300과 경사도 미지원 설명은 현재 유산소 실측 API의 평균 심박 20~250 BPM·트레드밀 실제 경사도 계약과 차이가 있다. 해당 문구의 정합성 정리는 별도 과제다.
+
 **A-01 / F-16 진행 운동의 이전 수행 재조회 · 2026-12-02**
 
 FRONT `ba6f56a`의 작업 트리에서 진행 화면의 참고값과 세트 완료를 수정했다. BACKEND 기준은 `0b36f5c`다. [숫자 입력 동작](../product/ui-ux.md#312-공통-숫자-입력) · [조합별 최근 수행 조회 계약](../../../overload-server/docs/api/workout-sessions.md#조합별-최근-수행-조회)

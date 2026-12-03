@@ -12,7 +12,7 @@ export function durationSeconds(parts:ReturnType<typeof durationParts>) {
   return decimalSeconds(ms)
 }
 
-/** Display only: round once before splitting units; never change stored measurements. */
+/** Nearest whole second, with ties rounded up. */
 export function roundedDurationMs(milliseconds: number | string) {
   const ms=typeof milliseconds==='string'?BigInt(milliseconds):BigInt(Math.max(0,Math.round(milliseconds)))
   return (ms+500n)/1000n
@@ -39,9 +39,6 @@ export function compactDuration(milliseconds: number | string | null | undefined
   return (hours ? hours + ':' + minutes.padStart(2, '0') : minutes) + ':' + remainder
 }
 
-export function exactActivityTime(value: number) {
-  const ms = value % 1000
-  const time = [Math.floor(value / 3600000), Math.floor(value / 60000) % 60, Math.floor(value / 1000) % 60]
-    .map(part => String(part).padStart(2, '0')).join(':')
-  return ms ? time + '.' + String(ms).padStart(3, '0').replace(/0+$/, '') : time
+export function compactCardioDuration(milliseconds: number | null) {
+  return milliseconds === null ? '—' : compactDuration(Number(roundedDurationMs(milliseconds)) * 1000)
 }

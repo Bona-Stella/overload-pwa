@@ -86,6 +86,7 @@ export function correctedRecordFields(server: Session, events: RecordChange[], p
     const original = history?.length ? recordValues(kind, history[0].before) : confirmed
     const latest = history?.length ? recordValues(kind, history[history.length - 1].after) : confirmed
     const corrected = new Set(fields.filter(field => {
+      if (field === 'time' && 'result' in record && !record.result?.corrected) return false
       if (field === 'distance' && 'result' in record && record.result?.measurement?.distanceSource === 'CALCULATED') return false
       return current[field] != null && original[field] !== undefined && original[field] !== current[field] && (latest[field] === confirmed[field] || confirmed[field] !== current[field])
     }))

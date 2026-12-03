@@ -6,9 +6,9 @@ import { formatDuration } from '../../components/duration.ts'
 import { CardioValueRow } from '../workout-flow/CardioValueRow.tsx'
 import styles from './CardioFields.module.css'
 
-export function CardioTimeField({ label, seconds, onChange, displayMs = Number(seconds) * 1000, wheelLabel, fractionalSeconds, disabled, modified, initial }: {
+export function CardioTimeField({ label, seconds, onChange, displayMs = Number(seconds) * 1000, wheelLabel, disabled, modified, initial }: {
   label: string; seconds: string; onChange: (seconds: string) => void; displayMs?: number
-  wheelLabel?: string; fractionalSeconds?: boolean; disabled?: boolean; modified?: boolean; initial?: boolean
+  wheelLabel?: string; disabled?: boolean; modified?: boolean; initial?: boolean
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -23,7 +23,7 @@ export function CardioTimeField({ label, seconds, onChange, displayMs = Number(s
       editLabel={label + ' 수정'} expanded={expanded} controls={expanded ? editor : undefined} buttonRef={button}
       disabled={disabled} onEdit={() => { if (expanded) close(); else setDraft(seconds || '0') }} />
     {expanded && <div id={editor} className={styles.goalTime}>
-      <DurationWheel label={wheelLabel} seconds={draft} fractionalSeconds={fractionalSeconds} onChange={setDraft}
+      <DurationWheel label={wheelLabel} seconds={draft} onChange={setDraft}
         valueState={initial && draft === '0' ? 'initial' : 'confirmed'} />
       <div className={styles.timeActions}>
         <Button onClick={close}>시간 수정 취소</Button>

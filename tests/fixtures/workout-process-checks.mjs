@@ -171,7 +171,7 @@ export async function verifyWorkoutProcess({ origin, send, evaluate, wait, click
   await homeStatus('러닝머신 · 준비 중')
   await action('운동 시작하기')
   await homeStatus('러닝머신 · 진행 중')
-  await delay(80)
+  await wait(async () => /[1-9]/.test(await timer() ?? ''), 'cardio timer reached a positive displayed second')
   await action('일시정지')
   await action('재개')
   await action('유산소 완료')
@@ -243,7 +243,7 @@ export async function verifyWorkoutProcess({ origin, send, evaluate, wait, click
   await expectTitle('러닝머신')
   const completeCardio = async () => {
     await action('운동 시작하기')
-    await delay(70)
+    await wait(async () => /[1-9]/.test(await timer() ?? ''), 'cardio timer reached a positive displayed second')
     await action('유산소 완료')
     await action('유산소 기록 확정')
   }

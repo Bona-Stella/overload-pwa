@@ -9,7 +9,7 @@ import { launchV22Browser, waitFor } from './v22-browser.mjs'
 
 const [run, mode = 'sync', port = '3000'] = process.argv.slice(2)
 const attempt = crypto.randomUUID()
-assert(['sync', 'boundaries', 'finish'].includes(mode))
+assert(['sync', 'boundaries', 'finish', 'cardio'].includes(mode))
 assert(/^\d+$/.test(port) && Number(port) >= 1024 && Number(port) <= 65535)
 const captureEvidence = process.env.OVERLOAD_CAPTURE_V22_PWA === '1'
 const d = await launchV22Browser(run, '.', { frontendPort: Number(port), workerDiagnostics: true, shortProfile: true, captureEvidence })
@@ -41,10 +41,10 @@ async function login(account) {
   await d.click('인증하기'); await waitFor(() => selector('.workout-online'), 'authenticated workspace')
   const session = await d.api('GET', '/api/v1/auth/session'); assert.equal(session.status, 200); return session.body
 }
-async function prepare(name, weightOnly = false) {
+async function prepare(name, weightOnly = false, cardioOnly = false) {
   const routines = (await d.api('GET', '/api/v1/routines')).body
   const routine = await d.api('POST', '/api/v1/routines', { id: crypto.randomUUID(), name, dataGeneration: routines.dataGeneration,
-    weightPlacements: [{ id: crypto.randomUUID(), standardExerciseId: weightOnly ? verified.catalog.weightExerciseId : verified.catalog.bodyweightExerciseId, manufacturerId: null, loadType: weightOnly ? 'PLATE' : 'BODYWEIGHT', setCount: 3, minReps: 2, maxReps: 4, initialWeightKg: '80' }],
+    weightPlacements: cardioOnly ? [] : [{ id: crypto.randomUUID(), standardExerciseId: weightOnly ? verified.catalog.weightExerciseId : verified.catalog.bodyweightExerciseId, manufacturerId: null, loadType: weightOnly ? 'PLATE' : 'BODYWEIGHT', setCount: 3, minReps: 2, maxReps: 4, initialWeightKg: '80' }],
     cardioPlacements: weightOnly ? [] : [{ id: crypto.randomUUID(), plan: { kind: 'OUTDOOR', name: 'V22 PWA cardio', standardExerciseId: verified.catalog.cardioExerciseId,
       activityId: verified.catalog.cardioActivityId, targetSeconds: 60, targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null } }],
   })
@@ -63,7 +63,7 @@ async function start(routine) {
     return true
   })()`), 'saved routine in home chooser')
   await d.click('운동 시작', '[aria-label="홈"]')
-  await d.click('준비운동 완료', '[data-workout-frame]')
+  if (routine.weightPlacements.length) await d.click('준비운동 완료', '[data-workout-frame]')
   await d.click('운동 시작하기', '[data-workout-frame]')
   const server = (await d.api('GET', '/api/v1/workout-sessions/active')).body.session
   const cardio = server.initialPlan.cardioActivities[0]
@@ -164,7 +164,7 @@ async function verifyDatabaseSchema() {
     database: verified.database, versions: verified.migrationVersions, successful: true,
     videoAccess: true, gifAccess: false, videoUsage: true, calendarInitializer: false,
   })
-  note('Live isolated PostgreSQL matches the V55 readiness history and schema', { flyway: actual.versions.at(-1) })
+  note('Live isolated PostgreSQL matches the V56 readiness history and schema', { flyway: actual.versions.at(-1) })
 }
 async function commitProof(id) {
   assert.match(id, /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
@@ -227,6 +227,82 @@ async function reconnectWithLostFinish(path, server, intent) {
   assert.equal(row.ack.revision, closing.request.localRevision)
   proxy.fault.dropFinish = false
   return { closing, lost: row }
+}
+
+async function roundedCardio() {
+  await login('cardio')
+  await d.click('설정', 'nav')
+  await d.click('유산소 거리 자동 추정', 'main')
+  await d.click('홈', 'nav')
+  const routine = await prepare('B-02 유산소', false, true)
+  const server = await start(routine), id = server.id
+  const frame = '[data-workout-frame]:not([hidden])'
+  const timer = await waitFor(async () => Object.values((await workout(id)).timers).find(t => t.runningSince), 'running cardio in IndexedDB')
+  // Stop the real controller at a reproducible elapsed time without editing the draft or IndexedDB.
+  const stopAt = Date.parse(timer.runningSince) + 1124
+  await waitFor(() => Date.now() >= stopAt, 'timer reaches sample')
+  await d.evaluate(`window.realNow = Date.now; Date.now = () => ${stopAt}`)
+  try {
+    await d.click('유산소 완료', frame)
+    await waitFor(async () => Object.values((await workout(id)).timers).some(t => t.reviewing && t.accumulatedMs === 1124), 'review paused at 1124 ms')
+  } finally {
+    await d.evaluate('Date.now = window.realNow; delete window.realNow')
+  }
+  assert.match(await d.text('[data-swipe-current]'), /00:00:01/)
+  await enterNumber('실제 평균 속도 (km/h)', '8')
+  const actual = { timerMs: 1124, activeMs: 1000, corrected: false, distanceKm: null, averageBpm: null,
+    measurement: { actualSpeedKmh: '8', distanceSource: 'CALCULATED', actualInclinePercent: null } }
+  note('Review shows 1 s for the paused 1124 ms timer')
+  proxy.fault.dropSnapshot = true
+  await d.click('유산소 기록 확정', frame)
+  const fixed = await waitFor(async () => {
+    const local = await workout(id)
+    return local?.pendingSnapshot?.request.snapshot.cardioResults.length && local
+  }, 'sealed cardio snapshot')
+  assert.deepEqual(fixed.snapshot.cardioResults[0].result, actual)
+  assert.deepEqual(JSON.parse(fixed.pendingSnapshot.requestJson).snapshot.cardioResults[0].result, actual)
+  note('IndexedDB and sealed snapshot agree on the automatic result')
+  await outage('snapshot ACK discarded')
+  proxy.fault.dropSnapshot = false
+  await retryWrite()
+  await waitFor(async () => (await workout(id))?.syncState === 'CLEAN', 'duplicate ACK protected by revision')
+  const savedActual = { ...actual, distanceKm: '0.002222' }
+  assert.deepEqual((await detail(id)).snapshot.state.cardioResults[0].result, savedActual)
+  assert.match(id, /^[a-f0-9-]{36}$/)
+  const db = () => queryIsolatedDatabase(`SELECT json_build_array(timer_ms,active_ms,corrected,distance) FROM cardio_results WHERE session_id='${id}'::uuid`)
+  assert.deepEqual(await db(), [1124, 1000, false, 0.002222])
+  note('Spring detail and PostgreSQL match after snapshot replay')
+  let finish
+  proxy.fault.beforeFinish = async () => { finish = (await workout(id)).finish.requestJson }
+  await d.click('운동 종료 및 요약', frame)
+  await waitFor(() => textHas('운동 기록 요약'), 'server finish summary')
+  proxy.fault.beforeFinish = null
+  assert.deepEqual(JSON.parse(finish).snapshot.cardioResults[0].result, fixed.snapshot.cardioResults[0].result)
+  assert.equal((await d.api('POST', '/api/v1/workout-sessions/' + id + '/finish', JSON.parse(finish))).body.duplicate, true)
+  note('Sealed and replayed FINISH retains the result')
+  await reload()
+  await d.click('홈으로', 'main')
+  await d.click('기록', 'nav')
+  await waitFor(() => d.evaluate(`(() => { const button = [...document.querySelectorAll('button[data-session-id="${id}"]')].find(b => b.getClientRects().length); if (button) button.click(); return !!button })()`), 'open finished cardio from History')
+  await waitFor(() => selector('[aria-label="실제 완료 기록"]'), 'history cardio record')
+  assert.match(await d.text('[aria-label="실제 완료 기록"]'), /0:01/)
+  async function openWheel() {
+    await d.click('운동 기록 메뉴')
+    await d.click('기록 정정')
+    await d.evaluate(`document.querySelector('[aria-label="유산소 수행"] button[aria-expanded="false"]').click()`)
+    await d.click('실제 활동 시간 편집')
+  }
+  await openWheel()
+  await enterNumber('실제 활동 초', '2', '[aria-label="수행 정정"]')
+  await d.click('변경사항 저장')
+  await waitFor(async () => (await detail(id)).snapshot.state.cardioResults[0].result.activeMs === 2000, 'manual time saved')
+  assert.deepEqual(await db(), [1124, 2000, true, 0.004444])
+  await openWheel()
+  await d.click('자동 기록으로 복원')
+  await d.click('변경사항 저장')
+  await waitFor(async () => !(await detail(id)).snapshot.state.cardioResults[0].result.corrected, 'rounded automatic time restored')
+  assert.deepEqual(await db(), [1124, 1000, false, 0.002222])
+  note('1124 ms timer, 1 s review, IndexedDB, fixed snapshot/FINISH replay, database, history, correction and restore')
 }
 
 async function synchronization() {
@@ -540,7 +616,7 @@ try {
   await verifyDatabaseSchema()
   await waitFor(() => selector('#auth-email'), 'fresh anonymous profile')
   assert.equal((await saved()).workouts.length, 0); note('Independent Chrome profile has no previous workout data')
-  await ({ sync: synchronization, boundaries, finish: finishRecovery }[mode])()
+  await ({ sync: synchronization, boundaries, finish: finishRecovery, cardio: roundedCardio }[mode])()
   console.log('V22_PWA_' + mode.toUpperCase() + '_PASS')
 } catch (error) {
   console.error(mode + ' failed:', error.message)

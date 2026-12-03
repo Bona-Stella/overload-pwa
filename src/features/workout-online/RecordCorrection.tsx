@@ -6,8 +6,8 @@ import { WeightWheelField, RecordedRepsField } from '../workout-flow/WeightWheel
 import styles from '../workout-flow/WorkoutRecordDetail.module.css'
 import { CardioActualFields } from './CardioActualFields.tsx'
 import { supportsCardioMotion } from './cardio-draft.ts'
-import { exactActivityTime } from '../../components/duration.ts'
-import type { CorrectionDraft } from './record-correction.ts'
+import { formatDuration, roundedDurationMs } from '../../components/duration.ts'
+import { automaticRestoreMs, selectCorrectionTime, type CorrectionDraft } from './record-correction.ts'
 import { actualSetWeight } from './bodyweight-load.ts'
 
 export function RecordCorrection({ draft, onChange, onDelete, onClose, disabled, deleted, changed, issue }: {
@@ -21,7 +21,9 @@ export function RecordCorrection({ draft, onChange, onDelete, onClose, disabled,
   const activityId = 'sessionActivityId' in record ? record.sessionActivityId : null
   const kind = initial.snapshot.state.appliedPlan.cardioActivities.find(activity => activity.sessionActivityId === activityId)?.plan.kind
     ?? initial.initialPlan.cardioActivities.find(activity => activity.sessionActivityId === activityId)?.plan.kind
-  const activeMs = result ? draft.corrected ? Math.round(Number(draft.seconds) * 1000) : result.timerMs : 0
+  const { activeMs } = draft
+  const seconds = String(roundedDurationMs(activeMs))
+  const restoreMs = result ? automaticRestoreMs(result.timerMs) : null
 
   return <div className={styles.correction} role="group" aria-label="수행 정정">
     <fieldset className={styles.correctionFields} disabled={disabled || deleted}>
@@ -34,15 +36,17 @@ export function RecordCorrection({ draft, onChange, onDelete, onClose, disabled,
         <div className={styles.correctionTime}>
           <span>실제 활동 시간</span>
           <Button variant="quiet" aria-label="실제 활동 시간 편집" aria-expanded={timeOpen} aria-controls={timeOpen ? timeId : undefined}
-            onClick={() => setTimeOpen(open => !open)}>{exactActivityTime(activeMs)} <FeedbackIcon name="edit" size={16}/></Button>
+            onClick={() => setTimeOpen(open => !open)}>{formatDuration(activeMs)} <FeedbackIcon name="edit" size={16}/></Button>
           {timeOpen && <div id={timeId}>
-            <DurationWheel seconds={draft.corrected ? draft.seconds : String(result.timerMs / 1000)} fractionalSeconds
-              onChange={seconds => onChange({ seconds, corrected: Math.round(Number(seconds) * 1000) !== result.timerMs })}/>
-            {draft.corrected && <Button variant="quiet" onClick={() => onChange({ seconds: String(result.timerMs / 1000), corrected: false })}>
+            <DurationWheel seconds={seconds} onChange={next => {
+              if (next !== seconds) onChange(selectCorrectionTime(result, next))
+            }}/>
+            {draft.corrected && <Button variant="quiet" disabled={restoreMs === null} onClick={() => restoreMs !== null && onChange({ activeMs: restoreMs, corrected: false })}>
               자동 기록으로 복원
             </Button>}
+            {draft.corrected && restoreMs === null && <small className="muted">원복할 활동 시간은 1초~24시간이어야 합니다.</small>}
           </div>}
-          {draft.corrected && <small className="muted">자동 기록 {exactActivityTime(result.timerMs)}</small>}
+          {draft.corrected && <small className="muted">자동 기록 {formatDuration(result.timerMs)}</small>}
         </div>
         <CardioActualFields autoEstimate={draft.autoEstimate} original={result} draft={draft.measurements} bpm={draft.bpm} activeMs={activeMs}
           motion={kind !== undefined && supportsCardioMotion(kind)} incline={kind === 'TREADMILL'}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { actualCardioMeasurement, calculatedDistance, calculatedSpeed, cardioMeasurementDraft, cardioMotionValue, editCardioSpeed, estimatedCardioDistance, projectCardioCorrection, projectCardioResult, distanceSourceLabel } from '../src/features/workout-online/cardio-measurement.ts'
+import { cardioCompletionInput } from '../src/features/workout-local/completion-input.ts'
 import * as m from '../src/features/workout-local/model.ts'
 import * as sync from '../src/features/workout-local/sync-state.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
@@ -13,6 +14,58 @@ const complete=(speed='',distance='')=>{
   w=m.applyLocalChange(w,x=>m.timerAction(x,id,'start',at))
   return m.applyLocalChange(w,x=>{x.timers[id].speed=speed;x.timers[id].distance=distance;m.completeCardio(x,id,at+1800000)})
 }
+test('automatic completion rounds the sum of raw intervals before distance calculation and sealing', () => {
+  for (const [timerMs, expected] of [[0, 0], [1, 0], [499, 0], [500, 1000], [999, 1000], [1000, 1000],
+    [1124, 1000], [1499, 1000], [1500, 2000], [2124, 2000], [29600, 30000], [59600, 60000],
+    [3599500, 3600000], [86399999, 86400000], [86400000, 86400000], [86400001, null]]) {
+    const workout = local(), id = workout.currentExerciseId
+    const first = Math.floor(timerMs / 2), end = at + 1000 + timerMs
+    m.timerAction(workout, id, 'start', at)
+    m.timerAction(workout, id, 'pause', at + first)
+    m.timerAction(workout, id, 'start', at + first + 1000)
+    m.reviewCardio(workout, id, end)
+    assert.equal(workout.timers[id].accumulatedMs, timerMs)
+    workout.timers[id].speed = '8'
+    if (!expected) {
+      assert.throws(() => m.completeCardio(workout, id, end), /운동 시간/)
+      assert.equal(workout.snapshot.cardioResults.length, 0)
+      if (expected === null) continue
+      workout.timers[id].correctedSeconds = '2'
+      m.completeCardio(workout, id, end)
+      const manual = workout.snapshot.cardioResults[0].result
+      assert.deepEqual([manual.timerMs, manual.activeMs, manual.corrected], [timerMs, 2000, true])
+      continue
+    }
+    m.completeCardio(workout, id, end, undefined, true)
+    const actual = workout.snapshot.cardioResults[0].result
+    assert.deepEqual([actual.timerMs, actual.activeMs, actual.corrected], [timerMs, expected, false])
+    assert.equal(projectCardioResult(actual).distanceKm, calculatedDistance('8', expected))
+    const closing = structuredClone(workout)
+    sync.sealSnapshot(workout)
+    sync.intendFinish(closing, end)
+    sync.sealFinish(closing)
+    for (const frozen of [workout.pendingSnapshot, closing.finish]) {
+      assert.deepEqual(JSON.parse(frozen.requestJson).snapshot.cardioResults[0].result, actual)
+    }
+  }
+})
+
+test('a confirmed review keeps its time and distance inputs across a delayed draft and rejects a resumed timer', () => {
+  const w = local(), id = w.currentExerciseId
+  m.timerAction(w, id, 'start', at)
+  m.reviewCardio(w, id, at + 1124)
+  Object.assign(w.timers[id], { speed: '8', correctedSeconds: '2' })
+  const input = cardioCompletionInput(w.timers[id], plan.kind, 1124, true)
+  const resumed = structuredClone(w)
+  m.timerAction(resumed, id, 'start', at + 1200)
+  assert.throws(() => m.completeCardio(resumed, id, at + 1400, undefined, true, input), /입력값이 변경/)
+  Object.assign(w.timers[id], { speed: '12', correctedSeconds: '5' })
+  m.completeCardio(w, id, at + 2000, undefined, true, input)
+  const result = projectCardioResult(w.snapshot.cardioResults[0].result)
+  assert.deepEqual([result.timerMs, result.activeMs, result.corrected, result.distanceKm, result.measurement.actualSpeedKmh],
+    [1124, 2000, true, '0.004444', '8'])
+})
+
 test('actual speed uses active milliseconds and rounds exact distance to six decimals',()=>{
   assert.equal(calculatedDistance('8',1800000),'4');assert.equal(calculatedDistance('1',1200000),'0.333333')
   assert.equal(calculatedDistance('1.8',1),'0.000001');assert.equal(calculatedDistance('0',1800000),'0')

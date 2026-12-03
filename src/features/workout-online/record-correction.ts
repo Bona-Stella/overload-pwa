@@ -1,3 +1,4 @@
+import { roundedDurationMs } from '../../components/duration.ts'
 import { actualSetWeight } from './bodyweight-load.ts'
 import { cardioWheelValue } from './cardio-draft.ts'
 import { actualAverageBpm, cardioMeasurementDraft, projectCardioCorrection } from './cardio-measurement.ts'
@@ -10,7 +11,7 @@ export type CorrectionDraft = {
   record: PerformedSet | CardioResult
   weight: string
   reps: string
-  seconds: string
+  activeMs: number
   corrected: boolean
   measurements: CardioMeasurementDraft
   bpm: string
@@ -22,10 +23,25 @@ export function newCorrection(initial: Session, record: CorrectionDraft['record'
   const cardio = 'result' in record ? record.result : null
   return {
     initial, record, autoEstimate, weight: set ? actualSetWeight(set) : '', reps: set ? String(set.reps) : '',
-    seconds: cardio ? String(cardio.activeMs / 1000) : '', corrected: cardio?.corrected ?? false,
+    activeMs: cardio?.activeMs ?? 0, corrected: cardio?.corrected ?? false,
     measurements: cardio ? cardioMeasurementDraft(cardio) : { distance: '', speed: '' },
     bpm: cardio?.averageBpm == null ? '' : String(cardio.averageBpm),
   }
+}
+
+type RecordedCardioTime = Extract<CardioResult, { status: 'COMPLETED' }>['result']
+
+export function automaticRestoreMs(timerMs: number) {
+  if (timerMs < 500 || timerMs > 86400000) return null
+  return Number(roundedDurationMs(timerMs)) * 1000
+}
+
+export function selectCorrectionTime(result: RecordedCardioTime, seconds: string) {
+  if (seconds === String(roundedDurationMs(result.activeMs))) {
+    return { activeMs: result.activeMs, corrected: result.corrected }
+  }
+  const activeMs = Number(seconds) * 1000
+  return { activeMs, corrected: activeMs !== automaticRestoreMs(result.timerMs) }
 }
 
 export function correctionRequest(draft: CorrectionDraft, remove = false) {
@@ -45,9 +61,10 @@ export function correctionRequest(draft: CorrectionDraft, remove = false) {
       ...(bodyweight && weightChanged ? { bodyweightLoad: { additionalWeightKg: weight } } : {}) })
   } else if (record.status === 'COMPLETED') {
     const result = record.result
-    const activeMs = draft.corrected ? Math.round(Number(draft.seconds) * 1000) : result.timerMs
-    if (!/^\d{1,5}(\.\d{1,3})?$/.test(draft.seconds) || !Number.isSafeInteger(activeMs) || activeMs < 1 || activeMs > 86400000)
-      throw Error('활동 시간은 0.001초~24시간이어야 합니다.')
+    const { activeMs } = draft
+    if (!Number.isSafeInteger(activeMs) || activeMs < 1 || activeMs > 86400000
+        || activeMs !== result.activeMs && activeMs % 1000 !== 0)
+      throw Error('활동 시간은 1초~24시간이어야 합니다.')
     const averageBpm = actualAverageBpm(draft.bpm)
     const speed = cardioWheelValue(measurements.speed, 'actualSpeed') || null
     const incline = cardioWheelValue(measurements.incline ?? '', 'incline') || null

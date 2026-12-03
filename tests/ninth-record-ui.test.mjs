@@ -1,5 +1,5 @@
 import { changedFields, correctedRecordFields, recordChangeGroups } from '../src/features/workout-online/record-changes.ts'
-import { batchCorrection, correctionRequest, newCorrection } from '../src/features/workout-online/record-correction.ts'
+import { automaticRestoreMs, selectCorrectionTime, batchCorrection, correctionRequest, newCorrection } from '../src/features/workout-online/record-correction.ts'
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {registerHooks} from 'node:module'
@@ -251,7 +251,7 @@ test('durable audit highlights current changed fields and defers derived distanc
   const restoredWeight={...edited,weightKg:'30'}
   server.snapshot.state.performedSets[0]=restoredWeight
   const initialCardio={...cardio,result:{...cardio.result,activeMs:1200000,distanceKm:'2',measurement:{actualSpeedKmh:'6',distanceSource:'CALCULATED'}}}
-  const correctedCardio={...cardio,result:{...initialCardio.result,activeMs:1500000,distanceKm:'2.5'}}
+  const correctedCardio={...cardio,result:{...initialCardio.result,corrected:true,activeMs:1500000,distanceKm:'2.5'}}
   server.snapshot.state.cardioResults[0]=correctedCardio
   const events=[
     {...createAudit('set-2','SET','CORRECTED',edited,restoredWeight,'3'),recordId:set.id},
@@ -262,6 +262,11 @@ test('durable audit highlights current changed fields and defers derived distanc
   assert.deepEqual([...fields.get(set.id)],['reps'])
   assert.deepEqual([...fields.get(cardio.id)],['time'])
   assert.equal(correctedRecordFields(server,[]).size,0)
+  const restored = {...correctedCardio, result:{...correctedCardio.result,timerMs:1200124,activeMs:1200000,corrected:false}}
+  const legacy = {...restored, result:{...restored.result,activeMs:1200124}}
+  server.snapshot.state.cardioResults[0] = restored
+  const restoreEvent = {...createAudit('restore','CARDIO','CORRECTED',legacy,restored,'5'),recordId:cardio.id}
+  assert.equal(correctedRecordFields(server,[restoreEvent]).has(cardio.id),false)
 })
 
 test('correction keeps explicit distance clearing independent of the automatic setting', () => {
@@ -277,6 +282,35 @@ test('correction keeps explicit distance clearing independent of the automatic s
  assert.equal(withClearing.distanceKm,null)
  assert.equal(withClearing.measurement.distanceSource,undefined)
 })
+test('legacy displayed seconds, manual edits and explicit automatic restore have distinct PATCH semantics', () => {
+  const server = mixedRecord(), record = server.snapshot.state.cardioResults[0]
+  for (const [timerMs, activeMs, corrected] of [[1124, 1124, false], [1124, 1000, false], [1124, 1125, true], [499, 400, true]]) {
+    record.result = { timerMs, activeMs, corrected, distanceKm: null, averageBpm: null }
+    const draft = newCorrection(server, record)
+    const same = selectCorrectionTime(record.result, String(Math.round(activeMs / 1000)))
+    assert.equal(correctionRequest({ ...draft, ...same }), null)
+    for (const fields of [{ bpm: '130' }, { measurements: { ...draft.measurements, speed: '8' } },
+      { measurements: { ...draft.measurements, incline: '1' } }, { measurements: { ...draft.measurements, distance: '2', distanceSource: 'manual' } }]) {
+      const [patch] = correctionRequest({ ...draft, ...fields }).cardioCorrections
+      assert.equal('activeMs' in patch || 'corrected' in patch || 'timerMs' in patch, false)
+    }
+    assert.deepEqual(selectCorrectionTime(record.result, '2'), { activeMs: 2000, corrected: true })
+    const restore = automaticRestoreMs(timerMs)
+    if (timerMs === 499) assert.equal(restore, null)
+    else {
+      const patch = correctionRequest({ ...draft, activeMs: restore, corrected: false })?.cardioCorrections[0]
+      assert.equal(restore, 1000)
+      assert.equal(patch?.activeMs, activeMs === 1000 ? undefined : 1000)
+      assert.equal(patch?.corrected, corrected ? false : undefined)
+    }
+  }
+  record.result = { timerMs: 1124, activeMs: 1000, corrected: true, distanceKm: null, averageBpm: null }
+  const draft = newCorrection(server, record)
+  assert.deepEqual(correctionRequest({ ...draft, activeMs: automaticRestoreMs(1124), corrected: false }).cardioCorrections,
+    [{ id: record.id, corrected: false }])
+  assert.equal(automaticRestoreMs(86400001), null)
+})
+
 test('inline cardio uses known actual inputs to recalculate only distance and keeps original timer out of PATCH', () => {
   const server=mixedRecord(), record=server.snapshot.state.cardioResults[0]
   record.result={timerMs:1200125,activeMs:1200125,corrected:false,distanceKm:null,averageBpm:null}

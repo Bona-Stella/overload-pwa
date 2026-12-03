@@ -204,6 +204,7 @@ test('A-06 settings reload on the production shell in isolated Chromium', { time
     await send('Page.enable')
     await send('Runtime.enable')
     await send('Network.enable')
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
     await send('Network.setBypassServiceWorker', { bypass: true })
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `{
       let last

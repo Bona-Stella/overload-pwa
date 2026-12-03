@@ -1,4 +1,4 @@
-import { exactActivityTime } from '../../components/duration.ts'
+import { formatDuration } from '../../components/duration.ts'
 import { compactRecordTime, recordTime } from '../../components/record-time.ts'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Card } from '../../components/ui.tsx'
@@ -16,7 +16,7 @@ const units: Record<RecordField, string> = { weight: 'kg', additional: 'kg', rep
 function formatValue(field: RecordField, value: string | number | null) {
   if (field === 'distanceSource') return distanceSourceLabel(value === 'MANUAL' || value === 'CALCULATED' ? value : null)
   if (value === null) return '미입력'
-  return field === 'time' ? exactActivityTime(Number(value)) : value + units[field]
+  return field === 'time' ? formatDuration(Number(value)) : value + units[field]
 }
 
 function ChangeDetails({ event, name }: { event: RecordChange; name: (id: string) => string }) {
