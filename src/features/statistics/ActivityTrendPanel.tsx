@@ -1,5 +1,4 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { useScreenHistory } from '../../app/navigation.ts'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { Button, Card } from '../../components/ui.tsx'
 import { SearchList } from '../../components/SearchList.tsx'
@@ -11,41 +10,37 @@ import { catalogGroups } from '../workout-online/catalog-browse.ts'
 import type { RegionCode, Scope } from '../workout-online/types.ts'
 import { regionCodes } from '../workout-online/validation.ts'
 import { ActivityTrendChart } from './ActivityTrendChart.tsx'
-import type { ActivityTrend, PerformedExercise, Statistics, StatisticsApi, TrendSelection } from './api.ts'
+import type { ActivityTrend, PerformedExercise, Statistics, StatisticsApi } from './api.ts'
 import { displayDecimal, sumDecimals } from './display-decimal.ts'
 import { muscleGroups } from './muscle-analysis.ts'
 import { SearchScopePopover } from './SearchScopePopover.tsx'
+import { initialActivitySearch } from './useActivityTrend.ts'
+import type { ActivitySearch } from './useActivityTrend.ts'
 import segmented from '../../components/common-ui/SegmentedControl.module.css'
 import styles from './Activity.module.css'
 
-export type ActivityReads = { api: StatisticsApi; scope: Scope; revision: string; onInvalid: (error: unknown) => void }
+export type ActivityReads = {
+  api: StatisticsApi; scope: Scope; revision: string; onInvalid: (error: unknown) => void
+  search: ActivitySearch; setSearch: (value: ActivitySearch, replace?: boolean) => void
+  trend?: ActivityTrend; trendPending: boolean; trendIssue?: string; retryTrend: () => void
+}
 export type TrendMetric = 'sets' | 'volume'
 const scopes = [{ id: 'all', name: '전체' }, { id: 'exercise', name: '운동별' }, { id: 'group', name: '분류별' }, { id: 'muscle', name: '근육별' }]
 const allTag = { id: 'ALL', name: '전체' }
 const regionTags = regionCodes.map(code => ({ id: code, name: muscleGroups[code] }))
-const selectionFor = (key: string): TrendSelection => {
-  const [kind, target] = key.split(':')
-  if (kind === 'exercise') return { dimension: 'EXERCISE', target }
-  if (kind === 'muscle') return { dimension: 'MUSCLE', target }
-  if (kind === 'group') return { dimension: 'REGION', target: target as RegionCode }
-  return { dimension: 'ALL' }
-}
 const inaccessible = (error: unknown) => readAccessDenied(error) || boundaryError(error)
 
-export function ActivityTrendPanel({ data, actualMuscles = [], reads, identity, overviewLoading, metric, onMetric }: {
-  data: Statistics | null; actualMuscles?: import('./api.ts').ActualMuscle[]; reads?: ActivityReads; identity?: string; overviewLoading: boolean; metric: TrendMetric; onMetric: (metric: TrendMetric) => void
+export function ActivityTrendPanel({ data, actualMuscles = [], reads, overviewLoading, metric, onMetric }: {
+  data: Statistics | null; actualMuscles?: import('./api.ts').ActualMuscle[]; reads?: ActivityReads; overviewLoading: boolean; metric: TrendMetric; onMetric: (metric: TrendMetric) => void
 }) {
-  const historyKey = identity ?? (data?.userId + ':' + data?.dataGeneration)
-  const [search, setSearch] = useScreenHistory('trend:' + historyKey,
-    { scope: 'exercise', query: '', selected: '', selectedName: '', tag: 'ALL' })
+  const [localSearch, setLocalSearch] = useState(initialActivitySearch)
+  const search = reads?.search ?? localSearch
+  const setSearch = reads?.setSearch ?? setLocalSearch
   const [open, setOpen] = useState(false)
   const [searchRetry, retrySearch] = useState(0)
-  const [trendRetry, retryTrend] = useState(0)
   const [page, setPage] = useState<{ key: string; rows: PerformedExercise[]; next: string | null }>()
   const [searchFailure, setSearchFailure] = useState<{ key: string; message: string }>()
   const [more, setMore] = useState(false)
-  const [series, setSeries] = useState<{ request: string; selection: string; trend: ActivityTrend }>()
-  const [trendFailure, setTrendFailure] = useState<{ request: string; message: string }>()
   const pageFlight = useRef<AbortController | null>(null)
   const { api, scope, revision } = reads ?? {}
   const fromDate = data?.fromDate, toDateExclusive = data?.toDateExclusive
@@ -55,8 +50,6 @@ export function ActivityTrendPanel({ data, actualMuscles = [], reads, identity, 
   const exerciseSearch = open && (search.scope === 'all' || search.scope === 'exercise')
   const term = search.query.trim()
   const searchKey = JSON.stringify([scopeKey, fromDate, toDateExclusive, term, regionCode, revision, searchRetry])
-  const selectionKey = JSON.stringify([scopeKey, fromDate, toDateExclusive, search.selected])
-  const request = JSON.stringify([selectionKey, revision, trendRetry])
   const invalid = useEffectEvent((error: unknown) => reads?.onInvalid(error))
 
   useEffect(() => {
@@ -81,23 +74,6 @@ export function ActivityTrendPanel({ data, actualMuscles = [], reads, identity, 
     }, term ? 160 : 0)
     return () => { window.clearTimeout(timer); abort.abort(); pageFlight.current?.abort() }
   }, [api, scope, fromDate, toDateExclusive, exerciseSearch, term, regionCode, searchKey])
-
-  useEffect(() => {
-    if (!api || !scope || !fromDate || !toDateExclusive) return
-    const abort = new AbortController()
-    void readWithDeadline(abort.signal, signal => api.trend(scope, { fromDate, toDateExclusive }, selectionFor(search.selected), signal))
-      .then(trend => {
-        if (abort.signal.aborted) return
-        setSeries({ request, selection: selectionKey, trend })
-        setTrendFailure(undefined)
-      }).catch(error => {
-        if (abort.signal.aborted) return
-        if (inaccessible(error)) setSeries(undefined)
-        setTrendFailure({ request, message: readFailure(error, '운동량 추이를 불러오지 못했어요.') })
-        invalid(error)
-      })
-    return () => abort.abort()
-  }, [api, scope, fromDate, toDateExclusive, search.selected, request, selectionKey])
 
   const current = exerciseSearch && page?.key === searchKey ? page : undefined
   const searchIssue = exerciseSearch && searchFailure?.key === searchKey ? searchFailure.message : undefined
@@ -142,9 +118,8 @@ export function ActivityTrendPanel({ data, actualMuscles = [], reads, identity, 
     })) : []),
   ]
   const selected = search.selected ? search.selectedName : ''
-  const trend = series?.selection === selectionKey ? series.trend : undefined
-  const trendIssue = trendFailure?.request === request ? trendFailure.message : undefined
-  const trendPending = !!reads && (overviewLoading || !!data && series?.request !== request && !trendIssue)
+  const { trend, trendIssue, retryTrend } = reads ?? {}
+  const trendPending = overviewLoading || !!reads?.trendPending
   const hasVolume = trend && trend.totals.volumeKg !== null
   const displayedMetric = metric === 'volume' && hasVolume !== false ? 'volume' : 'sets'
   const unit = displayedMetric === 'sets' ? '세트' : 'kg'
@@ -162,7 +137,7 @@ export function ActivityTrendPanel({ data, actualMuscles = [], reads, identity, 
     <div className={styles.sectionHeading}><h2>운동량 추이</h2><span>완료 기록 기준</span></div>
     <div className={segmented.segment} role="group" aria-label="운동량 지표">
       <Button aria-pressed={displayedMetric === 'sets'} onClick={() => onMetric('sets')}>세트</Button>
-      {hasVolume !== false && <Button disabled={!trend} aria-pressed={displayedMetric === 'volume'} onClick={() => onMetric('volume')}>총중량</Button>}
+      {hasVolume !== false && <Button disabled={!trend && !trendPending} pending={!trend && trendPending} aria-pressed={displayedMetric === 'volume'} onClick={() => onMetric('volume')}>총중량</Button>}
     </div>
     <SearchList scopes={scopes} scope={search.scope} renderScope={control => <SearchScopePopover {...control} />}
       onScope={scope => setSearch({ ...search, scope, query: '', selected: '', selectedName: '', tag: 'ALL' }, true)}
@@ -179,7 +154,7 @@ export function ActivityTrendPanel({ data, actualMuscles = [], reads, identity, 
     <div className={styles.chartContent} aria-busy={trendPending}>
       {trend && <ActivityTrendChart data={values.map((value, index) => ({ id: trend.days[monthly ? index * 7 : index].date, label: labels[index], value }))}
         unit={unit} label={(selected || '전체 운동') + ' ' + (displayedMetric === 'sets' ? '완료 세트' : '총중량') + ' 추이'} />}
-      {trendIssue && <ContentError embedded title={trendIssue} action={<RefreshButton failure={trendIssue} onRefresh={() => retryTrend(value => value + 1)} />} />}
+      {trendIssue && <ContentError embedded title={trendIssue} action={<RefreshButton failure={trendIssue} onRefresh={() => retryTrend?.()} />} />}
     </div>
     <p className="muted small">{displayedMetric === 'sets' ? '근육별 실제 참여 세트 · 전체·분류별 완료 세트' : '실제 중량 × 실제 반복 합계 · 기여 계수 미적용'}</p>
   </Card>

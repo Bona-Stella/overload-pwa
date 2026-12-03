@@ -24,37 +24,37 @@ function SwitchMark({ on }: { on: boolean }) {
   return <span className={styles.switchMark} data-on={on || undefined} aria-hidden="true"><span />{on ? 'ON' : 'OFF'}</span>
 }
 
-function AlertSection({ title, icon, checked, locked, onToggle, onPlay, playing, playDisabled, children }: {
-  title: string; icon?: AlertIcon; checked: boolean; locked: boolean; onToggle: () => void
+function AlertSection({ title, icon, checked, locked, pending, onToggle, onPlay, playing, playDisabled, children }: {
+  title: string; icon?: AlertIcon; checked: boolean; locked: boolean; pending: boolean; onToggle: () => void
   onPlay?: () => void; playing?: boolean; playDisabled?: boolean; children?: ReactNode
 }) {
   return <section className={styles.setting} aria-label={`${title} 설정`}>
     <div className={styles.settingHeading}>
       <h2 data-on={checked || undefined}>{icon && <RestAlertIcon name={checked ? icon : inactiveIcons[icon]} />}{title}</h2>
       {onPlay && <Button shape="control" variant="quiet" className={styles.sample} aria-label={`${title} 미리듣기${playing ? ' 중지' : ''}`}
-        disabled={locked || playDisabled} onClick={onPlay}><RestAlertIcon name={playing ? 'pause' : 'play'} /></Button>}
-      <Button className={styles.switch} role="switch" aria-label={title} aria-checked={checked} disabled={locked} onClick={onToggle}><SwitchMark on={checked} /></Button>
+        disabled={locked || playDisabled} pending={pending} onClick={onPlay}><RestAlertIcon name={playing ? 'pause' : 'play'} /></Button>}
+      <Button className={styles.switch} role="switch" aria-label={title} aria-checked={checked} disabled={locked} pending={pending} onClick={onToggle}><SwitchMark on={checked} /></Button>
     </div>
     {children}
   </section>
 }
 
-function Times<T extends number>({ label, options, selected, disabled, onSelect }: {
-  label: string; options: readonly T[]; selected: T; disabled: boolean; onSelect: (value: T) => void
+function Times<T extends number>({ label, options, selected, disabled, pending, onSelect }: {
+  label: string; options: readonly T[]; selected: T; disabled: boolean; pending: boolean; onSelect: (value: T) => void
 }) {
   return <div className={styles.field}>
     <span>{label}</span>
     <div className={styles.segments} role="group" aria-label={label}>
-      {options.map(value => <Button variant="quiet" key={value} aria-pressed={selected === value} disabled={disabled} onClick={() => onSelect(value)}>{value}초 전</Button>)}
+      {options.map(value => <Button variant="quiet" key={value} aria-pressed={selected === value} disabled={disabled} pending={pending} onClick={() => onSelect(value)}>{value}초 전</Button>)}
     </div>
   </div>
 }
 
-function LocationChoice({ location, selected, disabled, onToggle }: {
-  location: 'top' | 'bottom'; selected: boolean; disabled: boolean; onToggle: () => void
+function LocationChoice({ location, selected, disabled, pending, onToggle }: {
+  location: 'top' | 'bottom'; selected: boolean; disabled: boolean; pending: boolean; onToggle: () => void
 }) {
   const title = location === 'top' ? '상단 상태 영역' : '하단 휴식 영역'
-  return <Button className={styles.location} role="switch" aria-label={title} aria-checked={selected} disabled={disabled} onClick={onToggle}>
+  return <Button className={styles.location} role="switch" aria-label={title} aria-checked={selected} disabled={disabled} pending={pending} onClick={onToggle}>
     <span className={styles.locationHeading}>{title}<SwitchMark on={selected} /></span>
     <span className={styles.locationDiagram} data-location={location} aria-hidden="true"><i />{location === 'top' && <><i /><i /></>}</span>
   </Button>
@@ -101,7 +101,6 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false, lo
   const [playingSample, setPlayingSample] = useState<1 | 3 | null>(null)
   const sampleRequest = useRef<{ count: 1 | 3 } | null>(null)
   const running = run !== null
-  const controlsLocked = running || locked
   const displayedVolume = volumeDraft ?? alerts.volume
   const dim = alerts.visual === 'dim'
   const flash = alerts.visual === 'flash'
@@ -138,6 +137,7 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false, lo
     setPlayingSample(null)
   }
   const update = (patch: Partial<RestAlerts>) => {
+    if (locked || running) return
     stopSample()
     setCompleted(false)
     setPlayIssue(false)
@@ -177,29 +177,29 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false, lo
   return <section className={styles.page} aria-label="휴식 타이머 알림">
     <RecordSubpageHeader title="휴식 타이머 알림" onBack={onBack} backLabel="설정으로" headingRef={title} />
     <Card className={styles.card}>
-      <AlertSection title="화면 어둡게" icon="dim" checked={dim} locked={controlsLocked} onToggle={() => update({ visual: dim ? 'off' : 'dim' })}>
+      <AlertSection title="화면 어둡게" icon="dim" checked={dim} locked={running} pending={locked} onToggle={() => update({ visual: dim ? 'off' : 'dim' })}>
         {dim && <p>휴식 종료 12초 전부터 화면을 어둡게 하고 남은 시간을 크게 보여줘요.</p>}
       </AlertSection>
-      <AlertSection title="화면 깜빡임" icon="flash" checked={flash} locked={controlsLocked} onToggle={() => update({ visual: flash ? 'off' : 'flash' })}>
+      <AlertSection title="화면 깜빡임" icon="flash" checked={flash} locked={running} pending={locked} onToggle={() => update({ visual: flash ? 'off' : 'flash' })}>
         {flash && <>
           <p>휴식 종료 전, 선택한 운동 화면 영역을 깜빡여 알려줘요.</p>
           <div className={styles.field}>
             <span>알림 표시 위치</span>
             <div className={styles.locationPair} role="group" aria-label="알림 표시 위치">
-              <LocationChoice location="top" selected={alerts.top} disabled={controlsLocked} onToggle={() => update({ top: !alerts.top })} />
-              <LocationChoice location="bottom" selected={alerts.bottom} disabled={controlsLocked} onToggle={() => update({ bottom: !alerts.bottom })} />
+              <LocationChoice location="top" selected={alerts.top} disabled={running} pending={locked} onToggle={() => update({ top: !alerts.top })} />
+              <LocationChoice location="bottom" selected={alerts.bottom} disabled={running} pending={locked} onToggle={() => update({ bottom: !alerts.bottom })} />
             </div>
           </div>
-          <Times label="깜빡임 시작 시점" options={[3, 5, 10] as const} selected={alerts.threshold} disabled={controlsLocked} onSelect={threshold => update({ threshold })} />
+          <Times label="깜빡임 시작 시점" options={[3, 5, 10] as const} selected={alerts.threshold} disabled={running} pending={locked} onSelect={threshold => update({ threshold })} />
         </>}
       </AlertSection>
-      <AlertSection title="효과음" icon="sound" checked={alerts.sound} locked={controlsLocked} onToggle={() => update({ sound: !alerts.sound })}
+      <AlertSection title="효과음" icon="sound" checked={alerts.sound} locked={running} pending={locked} onToggle={() => update({ sound: !alerts.sound })}
         onPlay={() => void playSample(1)} playing={playingSample === 1} playDisabled={!alerts.sound || !alerts.volume}>
         {(alerts.sound || alerts.middle) &&
           <label className={styles.volume}>
             <span>효과음 볼륨 <strong aria-hidden="true">{displayedVolume}%</strong></span>
             <span><RestAlertIcon name="quiet" /><input type="range" aria-label="효과음 볼륨" aria-valuetext={`${displayedVolume}%`} min={0} max={100} step={5}
-              value={displayedVolume} disabled={controlsLocked} style={{ '--volume': displayedVolume / 100 } as CSSProperties}
+              value={displayedVolume} disabled={running || locked} style={{ '--volume': displayedVolume / 100 } as CSSProperties}
               onChange={event => { stopSample(); setVolumeDraft(event.currentTarget.valueAsNumber) }}
               onPointerUp={event => commitVolume(event.currentTarget.valueAsNumber)}
               onPointerCancel={event => commitVolume(event.currentTarget.valueAsNumber)}
@@ -208,12 +208,12 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false, lo
           </label>}
         {alerts.sound && <p>휴식 종료 전 마지막 5초에 효과음이 재생돼요.</p>}
       </AlertSection>
-      <AlertSection title="중간 알림음" icon="middle" checked={alerts.middle} locked={controlsLocked} onToggle={() => update({ middle: !alerts.middle })}
+      <AlertSection title="중간 알림음" icon="middle" checked={alerts.middle} locked={running} pending={locked} onToggle={() => update({ middle: !alerts.middle })}
         onPlay={() => void playSample(3)} playing={playingSample === 3} playDisabled={!(alerts.sound || alerts.middle) || !alerts.volume}>
-        {alerts.middle && <Times label="휴식 종료 몇 초 전에 알릴까요?" options={REST_MIDDLE_OPTIONS} selected={alerts.middleAt} disabled={controlsLocked}
+        {alerts.middle && <Times label="휴식 종료 몇 초 전에 알릴까요?" options={REST_MIDDLE_OPTIONS} selected={alerts.middleAt} disabled={running} pending={locked}
           onSelect={middleAt => update({ middleAt })} />}
       </AlertSection>
-      <AlertSection title="휴식 테스트" checked={alerts.testMode} locked={controlsLocked} onToggle={() => update({ testMode: !alerts.testMode })}>
+      <AlertSection title="휴식 테스트" checked={alerts.testMode} locked={running} pending={locked} onToggle={() => update({ testMode: !alerts.testMode })}>
         <p>켜면 실제 운동의 휴식 시간이 12초로 적용됩니다.</p>
       </AlertSection>
     </Card>

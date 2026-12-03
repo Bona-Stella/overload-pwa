@@ -74,6 +74,7 @@ export function AccountRestAlertSettings({ settings, hidden, locked, onRequest, 
     }
   }
   const change = (next: RestAlerts) => {
+    if (locked || pending.current) return
     if (next.testMode !== testMode) return saveTestMode(next.testMode)
     const proposed = accountAlertPreferences(next)
     const fields = (Object.keys(proposed) as (keyof AccountRestAlerts)[]).filter(key => proposed[key] !== alerts[key])
@@ -91,7 +92,7 @@ export function AccountRestAlertSettings({ settings, hidden, locked, onRequest, 
       {draft?.issue && <StatusNotice error={draft.issue.tone !== 'warning' && !draft.issue.conflict}>{draft.issue.message}</StatusNotice>}
       {draft?.reviewed && <StatusNotice>최신 저장값은 {(Object.keys(draft.patch) as (keyof AccountRestAlerts)[])
         .map(key => `${labels[key]} ${settingLabel(key, draft.reviewed!.alerts)}`).join(' · ')}예요. 변경할 값을 확인해 주세요.</StatusNotice>}
-      {draft && <Button disabled={locked || saving} loading={saving}
+      {draft && (draft.issue || draft.reviewed) && <Button pending={locked} loading={saving}
         onClick={() => void submit(draft, draft.issue?.conflict || draft.issue?.unconfirmed)}>
         {draft.issue?.conflict || draft.issue?.unconfirmed ? '최신 설정 확인' : '변경 사항 저장'}
       </Button>}

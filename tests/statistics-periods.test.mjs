@@ -13,7 +13,7 @@ const panelUrl = new URL('../src/features/statistics/StatisticsPanel.tsx', impor
 const growthUrl = new URL('../src/features/statistics/GrowthPanel.tsx', import.meta.url).href
 registerHooks({
   resolve(specifier, context, next) {
-    if (specifier.endsWith('/app/navigation.ts') || specifier === 'react' && ([panelUrl, growthUrl].includes(context.parentURL) || context.parentURL?.endsWith('/useReadErrorToast.ts') || context.parentURL?.endsWith('/useRecordDetailHistory.ts'))) return { url: new URL('./fixtures/statistics-panel-hooks.mjs', import.meta.url).href, shortCircuit: true }
+    if (specifier.endsWith('/app/navigation.ts') || specifier === 'react' && ([panelUrl, growthUrl].includes(context.parentURL) || context.parentURL?.endsWith('/useReadErrorToast.ts') || context.parentURL?.endsWith('/useRecordDetailHistory.ts') || context.parentURL?.endsWith('/useActivityTrend.ts'))) return { url: new URL('./fixtures/statistics-panel-hooks.mjs', import.meta.url).href, shortCircuit: true }
     return next(specifier, context)
   },
   load(url, context, next) {
@@ -55,6 +55,7 @@ function setup(t, owner = scope, freezeTime = true) {
       respond(count, responseOwner = owner) { this.settled=true; resolve({ status: 200, data: overview(responseOwner, Object.fromEntries(query), count) }) },
     }) })
   })
+  api.trend = async (_scope, range) => ({ range })
   const props = { api, scope: owner, refreshKey: 'home', onOpen() {}, onInvalid: error => invalid.push(error) }
   const panel = mountPanel(StatisticsPanel, props)
   t.after(() => panel.unmount())
@@ -89,7 +90,11 @@ function setup(t, owner = scope, freezeTime = true) {
       assert.ok(control(), 'activity period control'); control().onChange(value); tree = panel.render()
     },
     pressed(label) { return nodes(tree).find(node => node.type === 'button' && node.props.children === label)?.props['aria-pressed'] },
-    async respond(count) { requests.filter(r=>!r.settled&&!r.signal.aborted).forEach(r=>r.respond(count)); await flush(); tree = panel.render() },
+    async respond(count) {
+      requests.filter(r=>!r.settled&&!r.signal.aborted).forEach(r=>r.respond(count))
+      await flush(); tree = panel.render()
+      await flush(); tree = panel.render()
+    },
   }
 }
 const expected = (mode = 'week', offset = 0) => periodFor(now, mode, offset)
@@ -147,6 +152,7 @@ test('switching from a month to a new week shares the pending weekly achievement
   const f = setup(t)
   f.open('activity'); await f.respond(7)
   f.period({ ...f.control().value, mode: 'month' }); await f.respond(37)
+  const committed = f.control().value
   const month = { mode: 'month', anchor: '2026-11-20' }, week = { ...month, mode: 'week' }
   const before = f.requests.length
   f.period(month)
@@ -154,7 +160,7 @@ test('switching from a month to a new week shares the pending weekly achievement
   assert.equal(f.requests.length, before + 1)
   f.period(week)
   assert.equal(f.control().pendingMode, 'week')
-  assert.deepEqual(f.control().value, month)
+  assert.deepEqual(f.control().value, committed)
   assert.equal(f.view().props.data.summary.completedSets, '37')
   assert.equal(request.signal.aborted, false)
   assert.equal(f.requests.length, before + 1)
@@ -235,7 +241,9 @@ test('calendar period changes abort old reads and late responses cannot replace 
   assert.equal(earlier.signal.aborted,true)
   assert.deepEqual(f.control().value,committed,'dates and chart stay on the same confirmed period while asking for a new one')
   assert.equal(f.view().props.data.summary.completedSets,committedSets,'the prior chart remains present under its own date labels')
-  selected.respond(20);await flush();f.render();earlier.respond(99);await flush();f.render()
+  selected.respond(20);await flush();f.render()
+  assert.deepEqual(f.control().value, committed, 'monthly overview waits for the new weekly achievement data')
+  await f.respond(20);earlier.respond(99);await flush();f.render()
   assert.deepEqual(f.control().value,{mode:'month',anchor:'2026-09-20'})
   assert.equal(f.view().props.data.summary.completedSets,'20')
   assert.equal(f.view().props.activityState,undefined)

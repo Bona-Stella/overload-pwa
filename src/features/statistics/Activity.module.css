@@ -1,11 +1,6 @@
 .page:global(.stack), .page :global(.record-statistics-body) { gap: var(--card-gap-independent); }
 .page :global(.app-card) { padding: var(--card-padding-statistics); }
 .page :global(.record-period[data-layout='activity']) { display: grid; margin: 0; }
-.page :global(.record-period[data-layout='activity'] > .record-tabs > button[data-wait='true'])::after { content: ''; position: absolute; inset-inline-end: 14px; inset-block: 0; margin-block: auto; width: 10px; height: 10px; border: 1px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; pointer-events: none; animation: period-spin .8s linear infinite; }
-@keyframes period-spin { to { transform: rotate(1turn); } }
-@media (prefers-reduced-motion: reduce) {
-  .page :global(.record-period[data-layout='activity'] > .record-tabs > button[data-wait='true'])::after { animation: none; }
-}
 .page :global(.record-period-row) { grid-template-columns: 44px minmax(0,1fr) 44px 44px; gap: 4px; }
 .page :global(.record-period[data-layout='activity'] .record-period-row > button) { position: relative; min-width: 44px; min-height: 44px; height: auto; border: 0; border-radius: 5px; background: transparent; color: var(--text-primary); }
 .page :global(.record-period[data-layout='activity'] .record-period-row > button)::before { content: ''; position: absolute; inset: 0; margin: auto; width: 36px; height: 36px; box-sizing: border-box; border: 1px solid var(--border-subtle); border-radius: inherit; pointer-events: none; }

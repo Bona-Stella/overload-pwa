@@ -26,7 +26,7 @@
   font-size: 13px; overflow-wrap: anywhere;
 }
 .page .action[data-connect] { background: #2b3a51; }
-.page .action:disabled { background: var(--surface-input); border-color: var(--border-subtle); color: var(--text-muted); }
+.page .action:disabled:not([data-button-pending]) { background: var(--surface-input); border-color: var(--border-subtle); color: var(--text-muted); }
 .page .refresh { background: var(--surface-card); border-color: var(--border-subtle); }
 .page .devices { padding-block: 0; }
 .devices .deviceLink { min-height: 64px; padding: 0; border: 0; text-align: start; }

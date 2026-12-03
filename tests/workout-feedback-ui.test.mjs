@@ -1107,17 +1107,23 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await send('Input.dispatchMouseEvent',{type:'mouseMoved',...graphPoint})
     await wait(()=>evaluate('document.querySelector(\'[aria-label="선택한 승인 기록"]\')?.textContent.includes("55.000001kg")'))
     await send('Emulation.setDeviceMetricsOverride',{width:320,height:568,deviceScaleFactor:1,mobile:true})
-    await evaluate('window.feedback.growthRequests.fail=true')
+    await evaluate('window.feedback.growthRequests.fail=true;void (window.committedGrowthGraph=document.querySelector(".growth-graph"))')
+    const committedGrowth = () => evaluate(`[
+      document.querySelector('.growth-screen [aria-pressed="true"][data-action-shape]')?.textContent,
+      document.querySelectorAll('.growth-event').length,
+      document.querySelector('.growth-graph') === window.committedGrowthGraph
+    ]`)
     await click('6개월')
     await wait(()=>evaluate(`!!document.querySelector('.growth-screen [data-tone="error"]')`))
-    assert.equal(await evaluate('!!document.querySelector(".growth-event")'),false,'a failed period does not show approvals from the prior period')
+    assert.deepEqual(await committedGrowth(), ['3개월', 2, true], 'a failed period keeps the last confirmed period and its chart')
     await evaluate('Object.assign(window.feedback.growthRequests,{fail:false,hold:true})')
     await click('새로고침')
     await wait(()=>evaluate('!!window.feedback.growthRequests.release'))
-    assert.equal(await evaluate('!!document.querySelector(".growth-event")'),false,'a pending retry does not show approvals from the prior period')
+    assert.deepEqual(await committedGrowth(), ['3개월', 2, true], 'a pending retry keeps the previous approvals under their own period')
     assert.equal(await evaluate('document.querySelector(".growth-screen [aria-busy=true]").disabled'),true)
     await evaluate('window.feedback.growthRequests.release();window.feedback.growthRequests.hold=false')
-    await wait(()=>evaluate(`document.querySelectorAll('.growth-event').length===2 && !document.querySelector('.growth-screen [data-tone="error"]')`))
+    await wait(async () => (await committedGrowth())[0] === '6개월')
+    assert.deepEqual(await committedGrowth(), ['6개월', 2, true], 'successful retry commits the next period without recreating the chart')
     assert.equal(await evaluate('window.feedback.growthRequests.count'),3)
     await send('Emulation.setDeviceMetricsOverride',{width:430,height:852,deviceScaleFactor:1,mobile:true})
     await evaluate("window.feedback.record('chart')")

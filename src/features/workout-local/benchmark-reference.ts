@@ -4,7 +4,7 @@ import type { LocalWorkout } from './types.ts'
 
 export function benchmarkIncrease(workout: LocalWorkout, id: string, approved: string | null, reply?: SessionBenchmarks) {
   if (!reply || approved === null || reply.userId !== workout.userId || reply.dataGeneration !== workout.dataGeneration
-    || reply.sessionId !== workout.sessionId || reply.version !== workout.serverVersion || reply.writerEpoch !== workout.writerEpoch) return null
+    || reply.sessionId !== workout.sessionId || reply.writerEpoch !== workout.writerEpoch) return null
   const initial = workout.initialPlan.weightExercises.find(p => p.sessionExerciseId === id)
   const applied = workout.snapshot.appliedPlan.weightExercises.find(p => p.sessionExerciseId === id)
   const row = reply.items.find(item => item.sessionExerciseId === id)

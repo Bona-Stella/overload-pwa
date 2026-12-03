@@ -22,7 +22,8 @@ test('progress advice reads the server winner for the exact local plan and appro
   const reply={...scope,sessionId:active.id,version:active.version,writerEpoch:active.writerEpoch,items:[item]}
   const read=()=>benchmarkIncrease(workout,SESSION_EXERCISE,slot.approvedWeightKg,reply)
   assert.equal(read()?.kg,slot.approvedWeightKg)
-  for(const patch of [{version:'1'},{writerEpoch:'1'},{dataGeneration:'1'},{sessionId:OTHER}]) {
+  assert.equal(benchmarkIncrease({...workout, serverVersion:'2'},SESSION_EXERCISE,slot.approvedWeightKg,reply)?.kg,slot.approvedWeightKg)
+  for(const patch of [{writerEpoch:'1'},{dataGeneration:'1'},{sessionId:OTHER}]) {
     assert.equal(benchmarkIncrease(workout,SESSION_EXERCISE,slot.approvedWeightKg,{...reply,...patch}),null)
   }
   assert.equal(benchmarkIncrease(workout,SESSION_EXERCISE,'25',reply),null)

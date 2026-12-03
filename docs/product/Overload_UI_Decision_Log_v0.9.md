@@ -1473,3 +1473,9 @@ Overload는 온라인 중심의 운동 기록 서비스이다.
 
 - 상단 왼쪽은 전체 운동 시간과 누적 웨이트 수행 시간을 동시에 표시한다. 기존 전환 조건에 따라 웨이트 세트를 수행할 때는 누적 웨이트 수행 시간을 강조하고, 워밍업·이동과 준비·휴식·유산소·완료에서는 전체 운동 시간을 강조한다. 강조 시간은 기존 큰 숫자와 레이블, 다른 시간은 위쪽 작은 숫자로 표시한다.
 - `sessionTimers`의 기존 값과 시간 정지·재개, 저장 계약을 적용한다. 같은 폭의 세 열, 가운데 진행 표시, 오른쪽 시간과 상태, Safe Area 및 실측 높이 예약을 따른다. F-15 효과음 복귀는 별도 결정 범위다. [화면 조작](ui-ux.md#e01-workout-clock-ux) · [시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#e01-workout-clock-visual) · [구현과 검증](../engineering/frontend.md#e01-workout-clock-status)
+
+<a id="g01-screen-stability-decision"></a>
+
+## 10.60 · G-01 / 공통 화면 안정성 — 2026-12-04
+
+F-24 운동 현황·성장 추적, F-28 휴식 타이머 알림, F-39 증량 가능 안내, F-42 계정 설정에 [공통 처리 상태와 복구](ui-ux.md#front18-common-ux)를 적용한다. 기간 데이터는 함께 공개하고, 진행 운동에는 [유효 기준 기록의 재안내](ui-ux.md#중량-권고종료-후-승인과거-조회) 규칙을 적용한다. [구현과 검증](../engineering/frontend.md#g01-screen-stability-status)

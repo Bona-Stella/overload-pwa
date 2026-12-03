@@ -20,10 +20,14 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
   state: AuthState; controller?: AuthController; now: number; headingRef?: Ref<HTMLHeadingElement>; onBack?: () => void
   DevicesPage?: ComponentType<DevicesNavigation>; activeEditor?: string | null; onCurrentLogout?: (request: DeviceLogout) => void; children?: ReactNode
 }) {
-  const [code, setCode] = useState('')
   const account = state.account, busy = state.pending !== null
-  const locked = busy || !controller
+  const requestingProof = state.pending === 'proof-request'
   const contact = account.contact, challenge = account.challenge
+  const challengeId = challenge?.id
+  const [entry, setEntry] = useState({ challengeId, code: '' })
+  if (entry.challengeId !== challengeId) setEntry({ challengeId, code: '' })
+  const code = entry.challengeId === challengeId ? entry.code : ''
+  const setCode = (code: string) => setEntry({ challengeId, code })
   const clock = Math.max(now, state.updatedAt)
   const wait = Math.max(0, Math.ceil((account.resendAt - clock) / 1000))
   const verifyWait = Math.max(0, Math.ceil((account.verifyAt - clock) / 1000))
@@ -54,7 +58,7 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
     if (controller) return <AccountDevices {...navigation} state={state} controller={controller}
       activeEditor={activeEditor} onCurrentLogout={onCurrentLogout} />
   }
-  const refresh = <RefreshButton className={styles.refresh} disabled={locked} loading={state.pending === 'account'}
+  const refresh = <RefreshButton className={styles.refresh} disabled={!controller} locked={busy} loading={state.pending === 'account'}
     failure={!account.loaded ? state.issue?.message : null} onRefresh={() => { clear(); void controller?.openAccount() }} />
   return <><section className={styles.page} aria-label="계정 설정" aria-busy={busy}>
     <RecordSubpageHeader title="계정 설정" backLabel="설정으로" backDisabled={busy} headingRef={headingRef}
@@ -68,12 +72,12 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
         </div>
         {verified ? <>
           <AccountItem icon="email" title={contact.maskedEmail} description="계정 재인증에 사용하는 이메일" />
-          <div className={styles.divider}><Button className={styles.action} disabled={locked || wait > 0} onClick={() => { clear(); void controller?.requestEmailProof() }}><AccountIcon name="email" />{state.pending === 'proof-request' ? '인증코드를 보내는 중…' : wait > 0 ? `${wait}초 후 요청 가능` : '이메일로 재인증'}</Button></div>
+          <div className={styles.divider}><Button className={styles.action} disabled={!controller || wait > 0 && !requestingProof} pending={busy} loading={requestingProof} keepLabelDuringLoading onClick={() => { clear(); void controller?.requestEmailProof() }}><AccountIcon name="email" />{wait > 0 && !requestingProof ? `${wait}초 후 요청 가능` : '이메일로 재인증'}</Button></div>
           </>
           : contact ? <><p className="notice">대표 이메일 등록 필요</p><p className="muted small">재인증에 사용할 이메일을 확인해 주세요.</p>
             {contact.status === 'REQUIRED' && contact.candidate ? <><AccountItem icon="email" title={contact.candidate.maskedEmail} description="등록할 이메일" />
               <p className="muted small">이 이메일로 받은 인증코드를 입력하면 등록돼요.</p>
-              <Button variant="primary" className="full" disabled={locked || wait > 0} onClick={() => { clear(); void controller?.requestEmailProof() }}>{state.pending === 'proof-request' ? '인증코드를 보내는 중…' : wait > 0 ? `${wait}초 후 요청 가능` : '후보 이메일로 등록 코드 요청'}</Button></>
+              <Button variant="primary" className="full" disabled={!controller || wait > 0 && !requestingProof} pending={busy} loading={requestingProof} keepLabelDuringLoading onClick={() => { clear(); void controller?.requestEmailProof() }}>{wait > 0 && !requestingProof ? `${wait}초 후 요청 가능` : '후보 이메일로 등록 코드 요청'}</Button></>
               : account.identities.filter(value => value.provider === 'google').length > 1 ? <p className="muted small">연결된 Google 계정이 여러 개라 지금은 등록할 이메일을 확인할 수 없어요.</p>
               : account.identities.some(value => value.provider === 'google') ? <>
                 <p className="muted small">연결된 Google 계정에서 이메일을 확인한 뒤 인증코드를 받아요.</p>
@@ -81,11 +85,11 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
                   <input type="hidden" name="identityId" value={account.form.identityId} />
                   <input type="hidden" name="_csrf" value={account.form.csrf} />
                   <p className="muted small">연결된 Google 계정을 선택해 주세요.</p>
-                  <Button type="submit" variant="primary" className="full" disabled={busy}>Google에서 이메일 확인 계속</Button>
-                </form> : <Button variant="primary" className="full" disabled={locked} onClick={() => { clear(); void controller?.prepareGoogleContact() }}>Google로 등록 이메일 확인</Button>}
+                  <Button type="submit" variant="primary" className="full" pending={busy} loading={state.pending === 'contact-navigation'} keepLabelDuringLoading>Google에서 이메일 확인 계속</Button>
+                </form> : <Button variant="primary" className="full" disabled={!controller} pending={busy} loading={state.pending === 'contact'} keepLabelDuringLoading onClick={() => { clear(); void controller?.prepareGoogleContact() }}>Google로 등록 이메일 확인</Button>}
               </> : account.identities.some(value => value.provider === 'email') ? <p className="muted small">로그아웃한 뒤 같은 이메일로 다시 로그인해 주세요.</p>
                 : <p className="muted small">로그인 수단을 확인할 수 없어 등록을 시작할 수 없습니다. 계정 정보를 다시 조회해 주세요.</p>}
-            {(account.form || (contact.status === 'REQUIRED' && contact.candidate)) && <Button className="full" disabled={locked} onClick={() => { clear(); void controller?.cancelRegistration() }}>대표 이메일 등록 취소</Button>}
+            {(account.form || (contact.status === 'REQUIRED' && contact.candidate)) && <Button className="full" disabled={!controller} pending={busy} loading={state.pending === 'cancel-registration'} keepLabelDuringLoading onClick={() => { clear(); void controller?.cancelRegistration() }}>대표 이메일 등록 취소</Button>}
           </> : <AccountNote>대표 이메일 정보를 확인할 수 없습니다. 계정 정보를 새로 확인해 주세요.</AccountNote>}
         {challenge && controller && <form className={`stack ${styles.divider}`} onSubmit={event => { event.preventDefault(); const value = code; clear(); void controller.verifyEmailProof(value) }}>
           <h2>{challenge.candidateId ? '대표 이메일 등록 코드' : '이메일 재인증 코드'}</h2>
@@ -93,8 +97,8 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
           <p className="muted small" id="account-code-hint">{remaining ? `남은 시간 ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` : '코드가 만료됐어요'} · 최대 5회 입력 · 60초 후 재요청</p>
           {state.issue && <p className="notice error" id="auth-feedback" role="alert">{state.issue.message}</p>}
           {!state.issue && state.notice && <p className="muted small" id="auth-feedback" role="status">{state.notice}</p>}
-          <Button type="submit" variant="primary" className="full" disabled={busy || code.length !== 6 || !remaining || verifyWait > 0}>{state.pending === 'proof-verify' ? '코드를 확인하는 중…' : verifyWait > 0 ? `${verifyWait}초 후 코드 확인` : '코드 확인'}</Button>
-          <Button data-close-text type="button" variant="quiet" disabled={busy} onClick={() => { clear(); controller.clearAccountCode() }}>코드 입력 닫기</Button>
+          <Button type="submit" variant="primary" className="full" disabled={code.length !== 6 || !remaining || verifyWait > 0} pending={busy} loading={state.pending === 'proof-verify'} keepLabelDuringLoading>{verifyWait > 0 ? `${verifyWait}초 후 코드 확인` : '코드 확인'}</Button>
+          <Button data-close-text type="button" variant="quiet" pending={busy} onClick={() => { clear(); controller.clearAccountCode() }}>코드 입력 닫기</Button>
         </form>}
       </Card>
       <Card className={styles.card}>
@@ -106,14 +110,14 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
           description={recent ? '재인증은 최대 10분 동안 유효해요.' : '중요한 계정 변경 전에 재인증이 필요할 수 있어요.'} />
       </Card>
       <Card className={`${styles.card} ${styles.devices}`}>
-        <button type="button" className={`quiet ${styles.deviceLink}`} ref={devicesLink} disabled={busy}
+        <Button variant="quiet" className={styles.deviceLink} ref={devicesLink} pending={busy}
           aria-label="로그인된 기기 관리" onClick={() => {
             openedDevices.current = true
             setDevicesOpen(true)
           }}>
           <AccountItem icon="devices" title="로그인된 기기 관리" description="로그인 확인 · 원격 로그아웃"
             status={<AccountStatus><AccountIcon name="forward" /></AccountStatus>} />
-        </button>
+        </Button>
       </Card>
     </>}
     {account.loaded && refresh}

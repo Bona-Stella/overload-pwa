@@ -26,6 +26,7 @@ import { WeeklyMusclePlan, WeeklyMuscleStatistics } from './MuscleAnalysis.tsx'
 import { PeriodControls } from './PeriodControls.tsx'
 import { localToday, selectedPeriod } from './period-selection.ts'
 import type { PeriodSelection } from './period-selection.ts'
+import { initialActivitySearch, useActivityTrend } from './useActivityTrend.ts'
 import { addDays, dateInZone, dayOfWeek, weekdays, dayStatus } from '../home/model.ts'
 import { useRecordPreview } from './RecordDisplayContext.ts'
 import { ExerciseIcon } from '../../components/ExerciseIcon.tsx'
@@ -91,8 +92,8 @@ function RecordSummary({ data, planning, onScreen }: { data: Statistics | null; 
   </>
 }
 
-export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHistory, achievementPlanning, achievementAnchor, activityState, identity, activityReads, today: accountToday }: {
-  data: Statistics | null; planning: Overview | null; identity?: string; screen: string; onScreen: (screen: RecordScreen) => void; onOpen: (id: string) => void; onHistory: () => void; achievementPlanning?:Overview|null; achievementAnchor?:string; activityReads?: ActivityReads
+export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHistory, achievementPlanning, achievementAnchor, activityState, activityReads, today: accountToday }: {
+  data: Statistics | null; planning: Overview | null; screen: string; onScreen: (screen: RecordScreen) => void; onOpen: (id: string) => void; onHistory: () => void; achievementPlanning?:Overview|null; achievementAnchor?:string; activityReads?: ActivityReads
   activityState?: 'loading' | 'error'; today?: string
 }) {
   const preview = useRecordPreview()
@@ -130,7 +131,7 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
         <Card><span>총중량</span><strong>{data && <>{format(data.summary.volumeLoadKg)}<small>kg</small></>}</strong></Card>
       </div>
     </section>
-    <ActivityTrendPanel data={data} actualMuscles={planning?.actualGroups.byDimension.muscles} reads={activityReads} identity={identity} overviewLoading={periodLoading} metric={metric} onMetric={setMetric} />
+    <ActivityTrendPanel data={data} actualMuscles={planning?.actualGroups.byDimension.muscles} reads={activityReads} overviewLoading={periodLoading} metric={metric} onMetric={setMetric} />
     <Card className={activityStyles.achievement}>
       <div className={activityStyles.sectionHeading}><h2>주간 루틴 달성</h2><strong>{weeklyPlanning && (achievementRate===null?'—':format(achievementRate,0)+'%')}</strong></div>
       <div className={activityStyles.progress} role="progressbar" aria-label="주간 루틴 달성률" aria-valuemin={0} aria-valuemax={100} aria-valuenow={achievementRate===null?undefined:Number(achievementRate)} aria-valuetext={weeklyPlanning ? achievementRate===null?'확인 불가':format(achievementRate,0)+'%' : undefined}><span style={{width:(achievementRate??'0')+'%'}} /></div>
@@ -225,12 +226,15 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   const timeZone = schedule?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const today = preview?.today ?? dateInZone(clock, timeZone)
   const [activityPeriod, setActivityPeriod] = useScreenHistory<PeriodSelection>('activity-period:' + identity + (preview?.activity ? ':sample' : ''), { mode:'week', anchor:preview?.activity?.period.fromDate ?? today })
+  const [activitySearch, setActivitySearch] = useScreenHistory('trend:' + identity, initialActivitySearch)
   type Mode = PeriodSelection['mode']
   const inActivity = screen === 'activity' || requestedScreen === 'activity'
   const selectionKey = enabled && inActivity ? JSON.stringify([identity, activityPeriod]) : null
   const [queuedPeriod, setQueuedPeriod] = useState<{ origin: string; value: PeriodSelection } | null>(null)
   const pending = queuedPeriod && queuedPeriod.origin === selectionKey ? queuedPeriod.value : null
   if (queuedPeriod && !pending) setQueuedPeriod(null)
+  const activityTrend = useActivityTrend(api, scope, timeZone, selectedPeriod(activityPeriod), selectedPeriod(pending ?? activityPeriod),
+    activitySearch.selected, dataRevision ?? refreshKey, canRead && screen === 'activity', onInvalid)
 
   const [overviews, setOverviews] = useState<{ key: string; request: string; data: Overview }[]>([])
   const [failures, setFailures] = useState<Partial<Record<Mode, { request: string; message: string }>>>({})
@@ -239,7 +243,7 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   useEffect(() => { invalid.current = onInvalid }, [onInvalid])
   const { userId, dataGeneration } = scope
   const weekAnchor = inActivity ? activityPeriod.anchor : today
-  const { fromDate: weekFrom, toDateExclusive: weekTo } = selectedPeriod({ mode: 'week', anchor: pending?.mode === 'week' ? pending.anchor : weekAnchor })
+  const { fromDate: weekFrom, toDateExclusive: weekTo } = selectedPeriod({ mode: 'week', anchor: pending?.anchor ?? weekAnchor })
   const { fromDate: monthFrom, toDateExclusive: monthTo } = selectedPeriod({ mode: 'month', anchor: pending?.mode === 'month' ? pending.anchor : activityPeriod.anchor })
   const cachedPeriod = (value: PeriodSelection) => {
     const {fromDate, toDateExclusive} = selectedPeriod(value)
@@ -262,12 +266,20 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   const monthly = cachedPeriod({ mode: 'month', anchor: activityPeriod.anchor })
   const current = inActivity && activityPeriod.mode === 'month' ? monthly : weekly
   const summaryOverview = cachedPeriod({ mode: 'week', anchor: today })
-  const failedMode = inActivity ? pending?.mode ?? activityPeriod.mode : 'week'
+  const pendingWeek = pending && cachedPeriod({ mode: 'week', anchor: pending.anchor })
+  const pendingOverview = pending && cachedPeriod(pending)
+  const weekIssue = failures.week?.request === weekRequest
+  const failedMode = inActivity && pending?.mode === 'month' && weekIssue ? 'week' : inActivity ? pending?.mode ?? activityPeriod.mode : 'week'
   const failedRequest = failedMode === 'week' ? weekRequest : monthRequest
   const failure = failures[failedMode]
   const issue = failure?.request === failedRequest
   const refreshing = !!failure && !issue && failure.request.startsWith(failedRequest.slice(0, failedRequest.lastIndexOf(',') + 1))
   const activityState = inActivity && !current ? issue ? 'error' : 'loading' : undefined
+  const periodTrendIssue = pending ? activityTrend.issue : undefined
+  useLayoutEffect(() => {
+    if (!pending || !canRead || !pendingWeek || !pendingOverview || !activityTrend.ready || issue || periodTrendIssue) return
+    setActivityPeriod(pending, true)
+  }, [activityTrend.ready, canRead, issue, pending, pendingOverview, pendingWeek, periodTrendIssue, setActivityPeriod])
   const screenFailure = requestedScreen === 'plan' ? (!schedule ? scheduleIssue : undefined) ?? planReady.failure
     : requestedScreen && issue && !current ? failure.message : undefined
   const screenReady = requestedScreen === 'plan' ? !!schedule && planReady.ready : !!current
@@ -300,15 +312,12 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
       if (boundaryError(error)) onInvalid(error)
       return
     }
-    setOverviews(previous => [
-      { key, request, data: result.data },
-      ...previous.filter(item => item.key !== key && item.key.startsWith(identity + ':')),
-    ].slice(0, 4))
+    setOverviews(previous => {
+      const scoped = previous.filter(item => item.key !== key && item.key.startsWith(identity + ':'))
+      const committed = scoped.filter(item => item.data === current || item.data === weekly)
+      return [{ key, request, data: result.data }, ...committed, ...scoped.filter(item => !committed.includes(item))].slice(0, 4)
+    })
     setFailures(previous => previous[mode] ? { ...previous, [mode]: undefined } : previous)
-    if (visible && pending?.mode === mode) {
-      setQueuedPeriod(null)
-      setActivityPeriod(pending, true)
-    }
   })
   const requestOverview = useEffectEvent((mode: Mode, fromDate: string, toDateExclusive: string, key: string, request: string) => {
     if (inActivity && overviews.some(item => item.key === key && item.request === request)) return
@@ -357,11 +366,18 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   function changePeriod(value: PeriodSelection) {
     if (!selectionKey) return
     const samePeriod = value.mode === activityPeriod.mode && value.anchor === activityPeriod.anchor
-    if (!samePeriod && !cachedPeriod(value)) {
+    if (!samePeriod) {
+      if (pending?.mode === value.mode && pending.anchor === value.anchor) {
+        if (issue) retry(failedMode)
+        if (periodTrendIssue) activityTrend.retry()
+        return
+      }
       setQueuedPeriod({ origin: selectionKey, value })
-      const {fromDate, toDateExclusive} = selectedPeriod(value)
-      const failed = JSON.stringify([[identity, timeZone, fromDate, toDateExclusive].join(':'), overviewRevision, retryCount[value.mode]])
-      if (failures[value.mode]?.request === failed) retry(value.mode)
+      for (const mode of value.mode === 'week' ? ['week'] as const : ['week', 'month'] as const) {
+        const {fromDate, toDateExclusive} = selectedPeriod({ ...value, mode })
+        const failed = JSON.stringify([[identity, timeZone, fromDate, toDateExclusive].join(':'), overviewRevision, retryCount[mode]])
+        if (failures[mode]?.request === failed) retry(mode)
+      }
       return
     }
     setQueuedPeriod(null)
@@ -391,21 +407,28 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   }
   const displayed = shown === 'summary' ? summaryOverview : current
   const readIssue = '운동 통계를 불러오지 못했어요.'
-  const retryOverview = <RefreshButton loading={refreshing} failure={!displayed && issue ? failure.message : null} onRefresh={() => retry(failedMode)} />
-  const feedback = useReadErrorToast(enabled && displayed && issue && (shown === 'summary' || shown === 'activity' || shown === 'muscles') ? failure.message : null)
+  const requestIssue = issue ? failure.message : periodTrendIssue
+  const retryingOverview = refreshing || !!pending && activityTrend.retrying
+  const retryOverview = <RefreshButton loading={retryingOverview} failure={!displayed ? requestIssue : null} onRefresh={() => {
+    if (issue || !periodTrendIssue) retry(failedMode)
+    if (periodTrendIssue) activityTrend.retry()
+  }} />
+  const feedback = useReadErrorToast(enabled && displayed && (shown === 'summary' || shown === 'activity' || shown === 'muscles') ? requestIssue : null)
   return <section ref={panel} className={`stack statistics record-screen ${shown==='summary'?styles.main:''} ${shown==='activity'?activityStyles.page:''}`}
     aria-label="운동 기록·분석" data-tab-overview={shown === 'summary' || undefined}>
     {shown === 'activity' || shown === 'plan' || shown === 'muscles' || shown === 'history' ? <RecordSubpageHeader title={shown==='activity'?'운동 현황':shown==='plan'?'주간 근육 계획':shown==='muscles'?'주간 근육 통계':'전체 운동 이력'} onBack={back} backLabel={initialPreset?'루틴으로':'기록으로'} /> : null}
-    {shown === 'activity' && <PeriodControls variant="activity" today={today} days={current?.plannedDays} value={activityPeriod} pendingMode={issue ? undefined : pending?.mode} pendingValue={issue ? undefined : pending ?? undefined} onChange={changePeriod} />}
+    {shown === 'activity' && <PeriodControls variant="activity" today={today} days={current?.plannedDays} value={activityPeriod} pendingMode={requestIssue ? undefined : pending?.mode} pendingValue={requestIssue ? undefined : pending ?? undefined} onChange={changePeriod} />}
     {shown === 'growth' ? <GrowthPanel api={api.growth} scope={scope} refreshKey={refreshKey} onInvalid={onInvalid} onOpen={onOpen} onBack={back} backLabel={initialPreset?'루틴으로':'기록으로'} />
       : shown === 'plan' ? !workoutApi ? <p role="status">운동 계획 데이터 연결을 기다리고 있습니다.</p>
         : !schedule && scheduleIssue ? <ContentError title={scheduleIssue} action={onRetrySchedule && <RefreshButton loading={scheduleLoading} failure={scheduleIssue} onRefresh={onRetrySchedule} />} /> : null
       : shown === 'history' ? workoutApi ? <RecordFeed enabled={canRead} deletedRecords={deletedRecords} cached={historyPage} onPage={setHistoryPage} searchCache={{ page: historySearchPage, setPage: setHistorySearchPage }} api={workoutApi} statistics={api} scope={scope} refreshKey={refreshKey} onOpen={onOpen} onInvalid={onInvalid} /> : <p>운동 이력 연결 필요</p>
       : <>{(displayed || shown === 'summary' || shown === 'activity') ? <div className="stack record-statistics-body" data-activity-state={shown === 'activity' ? activityState : undefined}>
           {shown === 'activity' && activityState === 'loading' && <span role="status" className="sr-only">선택 기간의 운동 통계를 불러오는 중입니다.</span>}
-          <StatisticsView today={today} achievementPlanning={achievement} achievementAnchor={activityPeriod.anchor} data={displayed?.statistics ?? null} planning={displayed} identity={identity} screen={shown} onScreen={openScreen} onOpen={onOpen} onHistory={()=>setScreen('history')} activityReads={shown === 'activity' && enabled ? { api, scope, revision: dataRevision ?? refreshKey, onInvalid } : undefined} activityState={activityState}/>
+          <StatisticsView today={today} achievementPlanning={achievement} achievementAnchor={activityPeriod.anchor} data={displayed?.statistics ?? null} planning={displayed} screen={shown} onScreen={openScreen} onOpen={onOpen} onHistory={()=>setScreen('history')}
+            activityReads={shown === 'activity' && enabled ? { api, scope, revision: dataRevision ?? refreshKey, onInvalid, search: activitySearch, setSearch: setActivitySearch,
+              trend: activityTrend.data, trendPending: !pending && activityTrend.pending, trendIssue: pending ? undefined : activityTrend.issue, retryTrend: activityTrend.retry } : undefined} activityState={activityState}/>
         </div> : !issue && !refreshing && <StatisticsWait pending skeleton label="운동 통계를 불러오는 중입니다." />}
-        {(issue || refreshing) && (displayed ? retryOverview : <ContentError title={readIssue} action={retryOverview} />)}
+        {(requestIssue || retryingOverview) && (displayed ? retryOverview : <ContentError title={readIssue} action={retryOverview} />)}
         {shown === 'summary' && <section className={`recent-records ${styles.recent}`}>{workoutApi ? <RecordFeed enabled={canRead} deletedRecords={deletedRecords} cached={recentPage} onPage={setRecentPage} api={workoutApi} scope={scope} refreshKey={refreshKey} onOpen={openRecent} onInvalid={onInvalid} timeZone={schedule?.timeZone} onViewAll={()=>openScreen('history')} refreshRef={recentRefresh} recent /> : <><div className={styles.recentHeading}><h2>최근 운동</h2><Button compact variant="quiet" onClick={() => openScreen('history')}>전체 보기 {iconGlyphs.next}</Button></div><p>최근 7일 데이터 연결 필요</p></>}</section>}</>}
     {retainPlan && workoutApi && <div hidden={shown !== 'plan'} className="statistics-plan">
       <WeeklyMusclePlan initialPreset={initialPreset} api={workoutApi} scope={scope} schedule={schedule} refreshKey={refreshKey} onInvalid={onInvalid} active={enabled && (screen === 'plan' || requestedScreen === 'plan')} onReadSettled={settlePlan} />

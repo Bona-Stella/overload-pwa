@@ -32,6 +32,12 @@ PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사�
 
 PC와 모바일 폭 Chromium에서 실제 OTP, 홈·루틴·기록·설정과 기본 API를 확인했다. HTTPS에서는 실제 운동 시작과 종료 요약, 활성 Service Worker와 설치 요건을 확인했다. iPhone 실기의 인증서 신뢰 및 설치·실행은 별도 검수 항목이다. [DB 적용 결과](../../../overload-server/docs/engineering/test-environment.md#common-review-v57)
 
+### 4176 HTTPS 접속 제한 확인
+
+- 4175의 상태와 현재 Wi-Fi 주소를 확인한다. 4176 리스너가 해당 주소에 연결돼 있는지 대조하고, `.local-backups/common-review/lan-tls/ca.pem`을 지정한 HTTPS 요청으로 인증서의 IP와 신뢰 체인, `/api/v1/health` 응답을 확인한다.
+- 4175 HTTP에서 4176의 첫 화면으로 이동할 때 HTTPS 게이트웨이는 로컬 네트워크의 최상위 `GET /` 문서 탐색을 허용한다. 교차 출처 API·OTP·POST·프레임 요청과 관리 경로는 차단한다. 4176 설정을 적용할 때는 검수용 TLS 프록시만 재시작한다.
+- iPhone에서 인증서 경고가 나오면 `logs/common-review/overload-4175-review-ca.mobileconfig`를 iPhone으로 전송한다. **설정 → 프로파일이 다운로드됨 → 설치**를 선택하고, **설정 → 일반 → 정보 → 인증서 신뢰 설정**에서 **Overload 4175 Local Review CA**의 전체 신뢰를 켠다. Safari의 새 탭에서 HTTPS 주소를 열고, 설치형 검수는 Safari 공유 메뉴의 **홈 화면에 추가**를 사용한다. [프로파일 설치](https://support.apple.com/ko-kr/102400) · [인증서 신뢰](https://support.apple.com/ko-kr/102390) · [홈 화면 웹 앱](https://support.apple.com/ko-kr/guide/iphone/iphea86e5236/27/ios/27)
+
 ## 시나리오 추가와 초기화
 
 기존 표본을 재사용하는 일반 검수에서는 이 절의 명령이 필요 없다. 다음은 시나리오 추가 또는 별도의 데이터 초기화가 승인된 경우에 사용한다.

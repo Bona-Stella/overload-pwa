@@ -14,7 +14,7 @@ export type AuthState = {
   localWorkoutUserId?: string | null
   // A transient outage can admit the scoped local workout. A definite 401 cannot.
   offlineNetworkFailure?: boolean
-  pending: null | 'request' | 'verify' | 'logout' | 'remote-logout' | 'google' | 'restore' | 'account' | 'proof-request' | 'proof-verify' | 'contact' | 'contact-navigation' | 'cancel-registration' | 'identity-change' | 'link' | 'link-navigation'
+  pending: null | 'request' | 'verify' | 'logout' | 'remote-logout' | 'google' | 'restore' | 'account' | 'proof-request' | 'proof-verify' | 'contact' | 'contact-navigation' | 'cancel-registration' | 'identity-change' | 'identity-unlink' | 'link' | 'link-navigation'
   challenge: null | { id: string | null; email: string; expiresAt: number }
   resendAt: number
   verifyAt: number
@@ -343,7 +343,8 @@ export class AuthController {
   }
   private async readAccount(expected: string, generation: number) {
     const details = await this.accountDetails(expected, generation)
-    this.accountPatch({ ...details, loaded: true, form: null, linkForm: null, unlink: null })
+    this.accountPatch({ ...details, loaded: true, form: null, linkForm: null,
+      unlink: this.state.pending === 'identity-unlink' ? this.state.account.unlink : null })
   }
   async readSettingsAccount(expected: string, signal: AbortSignal) {
     if (signal.aborted || this.state.status !== 'authenticated' || this.state.pending !== null || this.state.userId !== expected) {
@@ -452,7 +453,8 @@ export class AuthController {
       this.set({ accountOpen: true })
       if (entering && updateRoute) this.route('/account')
     }
-    this.set({ account: { ...emptyAccount(), ...cached, loaded: !!cached, resendAt: this.state.account.resendAt }, issue: entering ? null : this.state.issue, notice: '', pending: 'account' })
+    const account = entering ? { ...emptyAccount(), ...cached, loaded: !!cached, resendAt: this.state.account.resendAt } : this.state.account
+    this.set({ account, issue: entering ? null : this.state.issue, notice: '', pending: 'account' })
     if (entering && cached) show()
     try {
       await this.readAccount(expected, generation)
@@ -460,7 +462,12 @@ export class AuthController {
       this.set({ issue: null })
     }
     catch (error) { this.accountFailure(error) }
-    finally { await this.finish() }
+    finally {
+      if (!entering && this.state.userId === expected && generation === this.generation) {
+        this.accountPatch({ challenge: null, form: null, linkForm: null, unlink: null, confirmedAt: null, verifyAt: 0 })
+      }
+      await this.finish()
+    }
   }
   closeAccount(updateRoute = true) {
     if (this.running) return
@@ -494,7 +501,7 @@ export class AuthController {
     if (account.contact.status === 'REQUIRED' && !candidateId) return
     const expected = this.state.userId, generation = this.generation, started = this.now()
     this.running = true; this.set({ pending: 'proof-request', issue: null, notice: '' })
-    this.accountPatch({ challenge: null, form: null, confirmedAt: null, linkForm: null, unlink: null, resendAt: started + 60_000 })
+    this.accountPatch({ resendAt: started + 60_000 })
     try {
       await this.prepareWrite(expected, generation)
       // Re-read the server-owned recipient/candidate. No address or login identity is sent in the OTP body.
@@ -508,7 +515,12 @@ export class AuthController {
     } catch (error) {
       this.accountPatch({ challenge: null, resendAt: Math.max(this.state.account.resendAt, this.now() + Math.max(60, error instanceof AuthError ? error.retryAfter : 0) * 1000) })
       this.accountFailure(error)
-    } finally { await this.finish() }
+    } finally {
+      if (this.state.userId === expected && generation === this.generation) {
+        this.accountPatch({ form: null, confirmedAt: null, linkForm: null, unlink: null })
+      }
+      await this.finish()
+    }
   }
   async verifyEmailProof(code: string) {
     const account = this.state.account, challenge = account.challenge
@@ -567,8 +579,8 @@ export class AuthController {
   private async changeIdentity(target?: Identity) {
     if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !this.state.account.loaded) return
     const expected = this.state.userId, generation = this.generation
-    this.running = true; this.set({ pending: 'identity-change', issue: null, notice: '' })
-    this.accountPatch({ unlink: null, linkForm: null, form: null, challenge: null })
+    this.running = true; this.set({ pending: target ? 'identity-unlink' : 'identity-change', issue: null, notice: '' })
+    this.accountPatch({ linkForm: null, form: null, challenge: null })
     let sent = false
     let linked: Awaited<ReturnType<AuthApi['linkEmail']>> | undefined
     const notifyLink = () => linked?.status === 'ALREADY_LINKED'
@@ -619,7 +631,10 @@ export class AuthController {
       this.accountFailure(e)
       if (!target && e.code === 'IDENTITY_ALREADY_OWNED') this.set({ issue: { code: e.code, message: '이 이메일은 다른 계정에 연결돼 있어요.' } })
       if (target && uncertain && this.state.status === 'authenticated') this.set({ issue: { code: e.code, tone: 'warning', message: '연결 해제 결과를 확인하지 못했어요. 계정 정보를 다시 확인해 주세요.' } })
-    } finally { await this.finish() }
+    } finally {
+      if (target && this.state.userId === expected && generation === this.generation) this.accountPatch({ unlink: null })
+      await this.finish()
+    }
   }
   async prepareGoogleLink() {
     if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !this.state.account.loaded) return

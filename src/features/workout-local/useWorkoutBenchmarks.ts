@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { WorkoutApi } from '../workout-online/api.ts'
 import type { SessionBenchmarks } from '../workout-online/types.ts'
+import { boundaryError, readAccessDenied } from '../home/load.ts'
 import type { LocalWorkout } from './types.ts'
 
 export function useWorkoutBenchmarks(workout: LocalWorkout | null, api: Pick<WorkoutApi, 'benchmarks'> | undefined, recordsRevision: number) {
@@ -8,7 +9,7 @@ export function useWorkoutBenchmarks(workout: LocalWorkout | null, api: Pick<Wor
   const [attempt, setAttempt] = useState(0)
   const { userId, dataGeneration, sessionId, writerEpoch, serverVersion } = workout ?? {}
   const key = api && workout && !workout.finish && workout.initialPlan.weightExercises.length
-    ? [userId, dataGeneration, sessionId, writerEpoch, serverVersion, recordsRevision, attempt].join(':') : null
+    ? [userId, dataGeneration, sessionId, writerEpoch].join(':') : null
   useEffect(() => {
     const retry = () => setAttempt(value => value + 1)
     window.addEventListener('online', retry)
@@ -22,8 +23,12 @@ export function useWorkoutBenchmarks(workout: LocalWorkout | null, api: Pick<Wor
         && value.sessionId === sessionId && value.version === serverVersion && value.writerEpoch === writerEpoch) {
         setResult({ key, value })
       }
-    }).catch(() => { if (!abort.signal.aborted) setResult(null) })
+    }).catch(error => {
+      if (abort.signal.aborted) return
+      const status = (error as { status?: number } | null)?.status
+      if (boundaryError(error) || readAccessDenied(error) || status === 404 || status === 409) setResult(null)
+    })
     return () => abort.abort()
-  }, [api, key, userId, dataGeneration, sessionId, writerEpoch, serverVersion])
+  }, [api, key, userId, dataGeneration, sessionId, writerEpoch, serverVersion, recordsRevision, attempt])
   return key && result?.key === key ? result.value : undefined
 }

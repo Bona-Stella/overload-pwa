@@ -29,11 +29,12 @@
   border-radius: var(--radius-action);
   white-space: nowrap;
 }
-.loadingButton { position: relative; }
+.loadingButton, .labelledProgress { position: relative; }
 .loadingButton { color: transparent !important; }
 .loadingButton:not([data-button-size='compact']) > :not([data-button-spinner]),
 .loadingButton .compactLabel { opacity: 0; }
 .buttonSpinner { position: absolute; inset: 0; margin: auto; width: 1em; height: 1em; border: 2px solid var(--text-muted); border-top-color: var(--text-primary); border-radius: 50%; animation: button-spin .75s linear infinite; }
+.buttonSpinner[data-with-label] { inset-inline: auto 7px; width: 10px; height: 10px; border-width: 1px; border-color: currentColor; border-inline-end-color: transparent; pointer-events: none; }
 .loadingContent { display: inline-flex; align-items: center; gap: 8px; }
 .loadingContent .buttonSpinner { position: static; margin: 0; border-color: currentColor; border-top-color: transparent; }
 @keyframes button-spin { to { transform: rotate(1turn); } }

@@ -4,13 +4,14 @@ import type { ComponentPropsWithRef, ReactNode } from 'react'
 import { useDelayedPending } from './useDelayedPending.ts'
 import styles from './ui.module.css'
 
-export function Button({ variant = 'secondary', shape = 'pill', compact = false, className = '', type = 'button', children, loading = false, loadingLabel, pending = false, disabled, ...props }: ComponentPropsWithRef<'button'> & {
+export function Button({ variant = 'secondary', shape = 'pill', compact = false, className = '', type = 'button', children, loading = false, loadingLabel, keepLabelDuringLoading = false, pending = false, disabled, ...props }: ComponentPropsWithRef<'button'> & {
   variant?: 'primary' | 'secondary' | 'quiet' | 'danger' | 'neutral' | 'warning' | 'destructive' | 'recovery'
   shape?: 'pill' | 'control'
   compact?: boolean
   /** This button initiated a task and may show delayed progress. */
   loading?: boolean
   loadingLabel?: string
+  keepLabelDuringLoading?: boolean
   /** Temporarily lock this button while leaving its normal appearance. */
   pending?: boolean
 }) {
@@ -23,13 +24,13 @@ export function Button({ variant = 'secondary', shape = 'pill', compact = false,
     data-action-shape={control ? 'control' : 'pill'} data-modal-neutral={variant === 'neutral' || undefined}
     data-button-size={compact ? 'compact' : undefined}
     data-button-pending={!disabled && (loading || pending) || undefined} data-close-text={typeof children==='string'&&children.includes('닫기')||undefined}
-    type={type} className={`${styles.button} ${showSpinner && !showLoadingLabel ? styles.loadingButton : ''} ${appearance} ${className}`}>
+    type={type} className={`${styles.button} ${showSpinner && !showLoadingLabel ? keepLabelDuringLoading ? styles.labelledProgress : styles.loadingButton : ''} ${appearance} ${className}`}>
     {showLoadingLabel ? <span className={styles.loadingContent}>
       <span className={styles.buttonSpinner} data-button-spinner aria-hidden="true" />{loadingLabel}
     </span> : compact ? <span className={styles.compactSurface} data-compact-surface>
       <span className={styles.compactLabel} data-compact-label>{children}</span>
     </span> : children}
-    {showSpinner && !showLoadingLabel && <span className={styles.buttonSpinner} data-button-spinner aria-hidden="true" />}
+    {showSpinner && !showLoadingLabel && <span className={styles.buttonSpinner} data-button-spinner data-with-label={keepLabelDuringLoading || undefined} aria-hidden="true" />}
   </button>
 }
 export function Card({ hero = false, className = '', ...props }: ComponentPropsWithRef<'section'> & { hero?: boolean }) {

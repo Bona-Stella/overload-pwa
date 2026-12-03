@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path'
 import { build } from 'vite'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 
-test('active tab refresh in isolated Chromium', { timeout: 60_000 }, async t => {
+async function runFixture(t, mobile = false) {
   const executable = chromeExecutable()
   const bundle = await build({ configFile: false, envDir: false, logLevel: 'error', build: {
     write: false, minify: false, lib: { entry: resolve('tests/fixtures/workout-tab-refresh.jsx'), formats: ['es'] },
@@ -24,7 +24,9 @@ test('active tab refresh in isolated Chromium', { timeout: 60_000 }, async t => 
       result.resolve(JSON.parse(Buffer.concat(chunks).toString()))
       return res.writeHead(204).end()
     }
-    if (req.url === '/') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
+    if (req.url === '/' && mobile) return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
+      '<!doctype html><iframe title="Overload 393px" src="/g01" width="393" height="852" style="border:0"></iframe>')
+    if (req.url === '/' || req.url === '/g01') return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
       `<!doctype html><html lang="ko"><meta name="viewport" content="width=device-width,initial-scale=1">
       <link rel="stylesheet" href="/${stylesheet.fileName}"><div id="root"></div>
       <script type="module">import('/${entry.fileName}').catch(error => fetch('/result', {
@@ -60,4 +62,7 @@ test('active tab refresh in isolated Chromium', { timeout: 60_000 }, async t => 
     await new Promise(done => server.close(done))
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
-})
+}
+
+test('active tab refresh in isolated Chromium', { timeout: 60_000 }, t => runFixture(t))
+test('G-01 screen stability in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, true))

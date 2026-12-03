@@ -7,13 +7,16 @@ import { AuthController } from '../../src/features/auth/controller.ts'
 import { WorkoutStore } from '../../src/features/workout-online/storage.ts'
 import { cachedWorkoutSettings } from '../../src/features/workout-online/workout-settings.ts'
 import { offlineAccess } from '../../src/features/workout-local/offline.ts'
-import { bootstrap, routine, scope, session, DEVICE, OTHER } from './workout-online-data.mjs'
+import { bootstrap, routine, scope, session, DEVICE, EXERCISE, OTHER } from './workout-online-data.mjs'
 import { emptyOverviewGroups } from './review/overview-groups.ts'
 import '../../src/index.css'
+import { screenStability } from './g01-screen-stability.mjs'
 
 const settings = '/api/v1/workout-settings'
 const routines = '/api/v1/routines'
 const overview = '/api/v1/statistics/overview'
+const trend = '/api/v1/statistics/trend'
+const growth = '/api/v1/statistics/growth/exercises'
 const closed = '/api/v1/workout-sessions/closed'
 const activePath = '/api/v1/workout-sessions/active'
 const startPath = '/api/v1/workout-sessions'
@@ -21,6 +24,10 @@ const devices = '/api/v1/auth/devices'
 const schedule = '/api/v1/weekly-schedule'
 const protection = '/api/v1/deload-periods/current'
 const contact = '/api/v1/auth/reauth/email/contact'
+const reauth = '/api/v1/auth/reauth/email'
+const emailLink = '/api/v1/auth/identities/email/link'
+const unlink = '/api/v1/auth/identities/google/unlink'
+const g01 = location.pathname === '/g01'
 const checks = [], measurements = {}, requests = [], holds = new Map()
 const check = (name, actual, expected) => checks.push({ name, actual, expected })
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
@@ -36,17 +43,24 @@ const store = new WorkoutStore()
 let serverSettings = structuredClone(bootstrap.settings), active = null
 let routineSummaries = bootstrap.routines, routineDetail = routine, maskedEmail
 let hasGoogle = false, hasDevice = false, deloadPeriod = null
+let benchmarkAvailable = true
 async function fetcher(input, options) {
   const { pathname: path, searchParams } = new URL(input, location.origin)
   const method = options.method
   const body = options.body ? JSON.parse(options.body) : null
   requests.push({ path, method, body, query: searchParams.toString(), tab: document.querySelector('nav button[aria-current="page"]')?.dataset.tab })
   let reply
-  if (path === settings) reply = response(serverSettings)
+  if (path === settings && method === 'PATCH' && g01) {
+    const version = (BigInt(serverSettings.version) + 1n).toString()
+    reply = response({ ...serverSettings, version, alerts: { ...serverSettings.alerts, ...body.alerts } })
+  } else if (path === settings) reply = response(serverSettings)
   else if (path === '/api/v1/auth/session') reply = response({ userId: scope.userId })
   else if (path === '/api/v1/auth/csrf') reply = response({ headerName: 'X-CSRF-TOKEN', token: 'isolated-tab-fixture' })
-  else if (path === '/api/v1/auth/identities') reply = response({ identities: hasGoogle ? [{ id: OTHER, provider: 'google' }] : [] })
+  else if (path === '/api/v1/auth/identities') reply = response({ identities: [...(g01 ? [{ id: EXERCISE, provider: 'email' }] : []), ...(hasGoogle ? [{ id: OTHER, provider: 'google' }] : [])] })
   else if (path === contact) reply = response(maskedEmail ? { status: 'VERIFIED', maskedEmail } : { status: 'REQUIRED' })
+  else if (path === emailLink) reply = response({ status: 'ALREADY_LINKED', identity: { id: EXERCISE, provider: 'email' } })
+  else if (path === reauth + '/request') reply = response({ status: 'ACCEPTED', challengeId: OTHER }, 202)
+  else if (path === reauth + '/verify' || path === unlink) reply = new Response(null, { status: 204 })
   else if (path === devices) reply = response({ userId: scope.userId, currentDeviceId: hasDevice ? DEVICE : null,
     devices: hasDevice ? [{ deviceId: DEVICE, current: true, status: 'SIGNED_IN', os: 'macOS', browser: 'Chrome',
       deviceType: 'DESKTOP', loginStartedAt: '2026-11-01T00:00:00Z', lastAuthenticatedAt: '2026-11-01T00:30:00Z' }] : [] })
@@ -65,9 +79,24 @@ async function fetcher(input, options) {
     confirmedWeeks: null, recommendationThreshold: { numerator: '8', denominator: '1' } })
   else if (path === overview) reply = response({ statistics: { ...scope, fromDate: searchParams.get('fromDate'),
     toDateExclusive: searchParams.get('toDateExclusive'), planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null,
-    routineAchievementPercent: null, summary: { plannedSets: '0', completedSets: '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
+    routineAchievementPercent: null, summary: { plannedSets: '0', completedSets: g01 ? String(rangeDays(searchParams).length) : '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
     officialWorkoutMs: '0', sessionsWithoutCompleteTiming: '0', cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], cardio: [] },
   effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() })
+  else if (path === trend) {
+    const dates = rangeDays(searchParams)
+    reply = response({ ...scope, dimension: searchParams.get('dimension'), target: searchParams.get('target'),
+      range: { fromDate: searchParams.get('fromDate'), toDateExclusive: searchParams.get('toDateExclusive') },
+      totals: { completedSets: String(dates.length), volumeKg: String(dates.length * 40) },
+      days: dates.map(date => ({ date, completedSets: '1', volumeKg: '40' })) })
+  } else if (path === growth || path === growth + '/' + EXERCISE) {
+    const period = searchParams.get('period'), date = '2026-11-01T00:00:00Z'
+    const result = { ...scope, period, range: { fromDate: period === 'all' ? null : '2026-10-01', toDateExclusive: '2026-12-01', timeZone: searchParams.get('timeZone') } }
+    const kg = { 1: '45', 3: '50', 6: '55', all: '60' }[period]
+    reply = response(path === growth ? { ...result, query: searchParams.get('q'), offset: 0, nextOffset: null,
+      exercises: [{ standardExerciseId: EXERCISE, name: '벤치프레스', aliases: [], regionCode: 'CHEST', lastApprovalAt: date }] }
+      : { ...result, standardExerciseId: EXERCISE, nextCursor: null, points: [{ id: OTHER, placementId: EXERCISE, routineName: '이전 루틴',
+        previousWeightKg: '40', approvedWeightKg: kg, occurredAt: date, recordedAt: date, source: 'ROUTINE_EDITOR', sessionId: null }] })
+  }
   else if (path === closed) reply = response({ ...scope, sessions: [], nextCursor: null,
     range: { fromDate: null, toDateExclusive: null, timeZone: null, dateBasis: null },
  })
@@ -75,15 +104,36 @@ async function fetcher(input, options) {
   else if (path === startPath && method === 'POST') {
     const { id, startedAt, workoutDate, startedTimeZone, editorDeviceId } = body
     active = session({ id, startedAt, workoutDate, startedTimeZone, editorDeviceId, lastWorkoutSyncedAt: startedAt })
+    if (g01) {
+      Object.assign(active.initialPlan.weightExercises[0], { approvedWeightKg: '40', loadType: 'PLATE' })
+      active.snapshot.state.appliedPlan.weightExercises[0].loadType = 'PLATE'
+    }
     reply = response(active, 201)
   } else if (active && path === startPath + '/' + active.id) reply = response(active)
-  else if (path.endsWith('/recent-performance/lookup')) reply = response({ ...scope, items: [] })
+  else if (active && path === startPath + '/' + active.id + '/benchmarks') {
+    const slot = active.initialPlan.weightExercises[0]
+    const context = { ...slot, routineId: active.initialPlan.routineId, plannedSetCount: slot.setCount, unit: 'KG' }
+    reply = response({ ...scope, sessionId: active.id, version: active.version, writerEpoch: active.writerEpoch,
+      items: [{ sessionExerciseId: slot.sessionExerciseId, context, reasonCode: benchmarkAvailable ? null : 'NO_BENCHMARK',
+        benchmark: benchmarkAvailable ? { sessionId: OTHER, sessionVersion: '1', endedAt: active.startedAt,
+          performedSetIds: [OTHER, EXERCISE, DEVICE], reps: [10, 10, 10], repsSum: '30', ruleVersion: 'task009-completion-v2' } : null }] })
+  } else if (active && path === startPath + '/' + active.id + '/snapshot' && method === 'PUT') {
+    const now = new Date().toISOString(), version = String(BigInt(active.version) + 1n)
+    active = { ...active, version, localRevision: body.localRevision, snapshot: { ...active.snapshot, state: body.snapshot }, lastWorkoutSyncedAt: now }
+    reply = response({ ...scope, sessionId: active.id, version, writerEpoch: active.writerEpoch, acceptedLocalRevision: body.localRevision,
+      snapshotSavedAt: now, lastWorkoutSyncedAt: now, approvalResults: [], duplicate: false })
+  } else if (path.endsWith('/recent-performance/lookup')) reply = response({ ...scope, items: [] })
   else throw new Error('Unexpected API request: ' + method + ' ' + path)
   const pending = holds.get(method + path)
   if (!pending) return reply
   const gate = Promise.withResolvers()
   pending.push({ ...gate, reply, signal: options.signal })
   return gate.promise
+}
+
+function rangeDays(params) {
+  const start = Date.parse(params.get('fromDate')), end = Date.parse(params.get('toDateExclusive'))
+  return Array.from({ length: (end - start) / 86400000 }, (_, index) => new Date(start + index * 86400000).toISOString().slice(0, 10))
 }
 
 const auth = new AuthController(new AuthApi(fetcher), undefined, undefined, undefined, offlineAccess)
@@ -497,8 +547,15 @@ async function recoveryAndStart() {
 }
 
 try {
+  if (g01) { hasGoogle = true; maskedEmail = 'n***@***' }
   await auth.start()
-  for (const scenario of [inactiveReads, inactiveRecovery, repeatedHome, otherTabs, tabReentryScroll, recoveryAndStart]) {
+  const scenarios = g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
+    startButton, settings, overview, trend, growth, exercise: EXERCISE, reauth, emailLink, unlink, auth,
+    removeGoogle: () => { hasGoogle = false }, saveSettings: body => { serverSettings = body },
+    benchmarkPath: () => startPath + '/' + active.id + '/benchmarks', setBenchmark: value => { benchmarkAvailable = value },
+    scope: () => ({ ...scope, active })
+  }) : [inactiveReads, inactiveRecovery, repeatedHome, otherTabs, tabReentryScroll, recoveryAndStart]
+  for (const scenario of scenarios) {
     try { await scenario() }
     catch (error) {
       checks.push({ name: scenario.name, error: error.stack })
