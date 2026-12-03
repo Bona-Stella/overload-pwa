@@ -69,10 +69,11 @@ function statisticsRequest(path: string, method: string, body: unknown) {
     if (!uuid(query.get('presetId'))) return false
     required = ['presetId']
   } else {
-    const growth = /^\/api\/v1\/statistics\/growth\/exercises(?:\/([^/]+)(?:\/placements\/([^/]+))?)?$/.exec(pathname)
-    if (!growth || growth[1] !== undefined && !uuid(growth[1]) || growth[2] !== undefined && !uuid(growth[2])) return false
+    const growth = /^\/api\/v1\/statistics\/growth\/exercises(?:\/([^/]+))?$/.exec(pathname)
+    if (!growth || growth[1] !== undefined && !uuid(growth[1])) return false
     required = ['period', 'timeZone']
-    optional = growth[1] === undefined ? ['q', 'offset', 'groupCode'] : growth[2] === undefined ? [] : ['offset']
+    optional = growth[1] === undefined ? ['q', 'offset', 'groupCode'] : ['cursor']
+    if (query.has('cursor') && !/^[A-Za-z0-9_-]{1,240}$/.test(query.get('cursor')!)) return false
   }
   const keys = [...query.keys()]
   return new Set(keys).size === keys.length && required.every(key => query.has(key))

@@ -17,7 +17,6 @@ const preset = { id: ROUTINE, displayOrder: 1, presetVersion: '0', rotationInclu
 const schedule = () => ({ dataGeneration: scope.dataGeneration, stateVersion: '0', activePresetId: ROUTINE, autoEnabled: false,
   timeZone: zone, appliedAt: null, appliedScheduleVersion: null, nextRotationAt: null, presets: [preset] })
 const envelope = () => ({ ...scope, period: '3', range: { fromDate: '2026-08-03', toDateExclusive: '2026-11-04', timeZone: zone } })
-const placement = { routineId: ROUTINE, placementId: PLACEMENT, routineName: '운동 루틴', deleted: false, lastApprovalAt: '2026-11-01T00:00:00Z' }
 const overview = () => ({ statistics: {
   ...scope, ...period, planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
   summary: { plannedSets: '0', completedSets: '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
@@ -171,21 +170,18 @@ test('weekly muscle plan uses the authenticated GET and rejects mismatched scope
     await assert.rejects(f.api.workoutRequest('/api/v1/statistics/weekly-muscle-plan' + query, 'GET', undefined, signal()), {code:'INVALID_REQUEST'})
   }
 })
-test('all growth routes traverse real transport without changing encoded search, timezone, IDs or pagination', async () => {
+test('growth uses the authenticated candidate and exercise history routes', async () => {
   const query = '벤치 + /?#% Ω', f = await connected(path => {
     const url = new URL(path, 'https://local.invalid')
     assert.equal(url.searchParams.get('period'), '3'); assert.equal(url.searchParams.get('timeZone'), zone)
-    if (url.pathname.endsWith('/placements/' + PLACEMENT)) return json({ ...envelope(), standardExerciseId: EXERCISE, placement, offset: 100, points: [], nextOffset: null })
-    if (url.pathname.endsWith('/' + EXERCISE)) return json({ ...envelope(), standardExerciseId: EXERCISE, name: '벤치프레스', placements: [placement] })
+    if (url.pathname.endsWith('/' + EXERCISE)) return json({ ...envelope(), standardExerciseId: EXERCISE, points: [], nextCursor: null })
     return json({ ...envelope(), query, offset: 50, exercises: [], nextOffset: null })
   })
   const growth = f.statistics.growth
   assert.equal((await growth.search(scope, '3', zone, query, 50, signal())).query, query)
   assert.equal(f.calls.at(-1).path, '/api/v1/statistics/growth/exercises?' + new URLSearchParams({ period: '3', timeZone: zone, q: query, offset: '50' }))
-  assert.deepEqual((await growth.options(scope, EXERCISE, '3', zone, signal())).placements, [placement])
-  assert.equal(f.calls.at(-1).path, `/api/v1/statistics/growth/exercises/${EXERCISE}?` + new URLSearchParams({ period: '3', timeZone: zone }))
-  assert.deepEqual((await growth.history(scope, EXERCISE, placement, '3', zone, 100, signal())).points, [])
-  assert.equal(f.calls.at(-1).path, `/api/v1/statistics/growth/exercises/${EXERCISE}/placements/${PLACEMENT}?` + new URLSearchParams({ period: '3', timeZone: zone, offset: '100' }))
+  assert.deepEqual((await growth.history(scope, EXERCISE, '3', zone, 'test_cursor', signal())).points, [])
+  assert.equal(f.calls.at(-1).path, '/api/v1/statistics/growth/exercises/' + EXERCISE + '?' + new URLSearchParams({ period: '3', timeZone: zone, cursor: 'test_cursor' }))
   for (const { init } of f.calls.slice(2)) { assert.equal(init.method, 'GET'); assert.equal(init.body, undefined); assert.equal(init.credentials, 'include') }
 })
 
@@ -204,7 +200,7 @@ test('growth body tags reach authenticated transport and reject unsupported or m
 
 test('growth preserves approval-only candidates and their reviewed search metadata', async () => {
   const exercise = { standardExerciseId: EXERCISE, name: '검수 로우', aliases: ['다른 이름'], regionCode: 'BACK',
-    hasMuscleInfo: false, lastPerformedAt: null, lastApprovalAt: placement.lastApprovalAt }
+    lastApprovalAt: '2026-11-01T00:00:00Z' }
   const f = await connected(() => json({ ...envelope(), query: '다른 이름', offset: 0, exercises: [exercise], nextOffset: 50 }))
   const result = await f.statistics.growth.search(scope, '3', zone, '   다른 이름  ', 0, signal(), 'BACK')
   assert.deepEqual(result.exercises, [exercise])
@@ -279,7 +275,7 @@ test('new transport allowlist rejects retired, unknown, malformed and wrong-meth
   await api.refreshCsrf(); calls.length = 0
   const overviewPath = '/api/v1/statistics/overview?fromDate=2026-10-26&toDateExclusive=2026-11-02'
   const growth = '/api/v1/statistics/growth/exercises', query = '?period=3&timeZone=Asia%2FSeoul'
-  const reads = [overviewPath, growth + query, `${growth}/${EXERCISE}${query}`, `${growth}/${EXERCISE}/placements/${PLACEMENT}${query}`,
+  const reads = [overviewPath, growth + query, `${growth}/${EXERCISE}${query}`, `${growth}/${EXERCISE}${query}&cursor=test_cursor`,
     '/api/v1/weekly-schedule', '/api/v1/deload-analysis', '/api/v1/deload-periods/current']
   const invalid = [
     ...['/api/v1/exercises', `/api/v1/exercises/${EXERCISE}`, '/api/v1/exercises?q=bench', '/api/v1/statistics', '/api/v1/statistics/other', '/api/v1/users', '/api/v1/weekly-schedule/other',

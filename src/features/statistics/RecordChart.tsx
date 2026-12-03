@@ -1,11 +1,12 @@
 import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceDot, Tooltip, XAxis, YAxis } from 'recharts'
 import { useLayoutEffect, useRef, useState } from 'react'
 
-export type RecordChartPoint = { id: string; label: string; value: string | null; connect?: boolean; timestamp?: number }
+export type RecordChartPoint = { id: string; label: string; value: string | null; series?: string; timestamp?: number }
 
 /** Shared rendering only. Original decimal strings remain the source for labels and tooltips. */
-export function RecordChart({ data, kind = 'bar', unit, label, maximum, guide, compact = false, timeZone }: {
+export function RecordChart({ data, kind = 'bar', unit, label, maximum, guide, compact = false, timeZone, selectedId, onPointSelect, onPointPreview }: {
   data: RecordChartPoint[]; kind?: 'bar' | 'line' | 'horizontal'; unit: string; label: string; maximum?: number; guide?: number; compact?: boolean; timeZone?: string
+  selectedId?: string; onPointSelect?: (id: string) => void; onPointPreview?: (id: string) => void
 }) {
   const [pointerFocus,setPointerFocus]=useState(false)
   const canvas = useRef<HTMLDivElement>(null)
@@ -25,16 +26,11 @@ export function RecordChart({ data, kind = 'bar', unit, label, maximum, guide, c
     return () => resize.disconnect()
   }, [gauge])
   const points = data.map(point => ({ ...point, raw:point.value, plot:point.value===null?null:maximum===undefined?Number(point.value):Math.min(maximum,Number(point.value)) }))
-  const segments: Record<string, number | null>[] = points.map(()=>({}))
-  let run = 0, active = false
-  for(let i=1;i<points.length;i++){
-    if(!points[i].connect||points[i].plot===null||points[i-1].plot===null){active=false;continue}
-    if(!active)run++
-    active=true
-    segments[i-1]['segment'+run]=points[i-1].plot
-    segments[i]['segment'+run]=points[i].plot
+  const seriesCounts = new Map<string | undefined, number>()
+  if (kind === 'line') {
+    for (const point of points) if (point.plot !== null) seriesCounts.set(point.series, (seriesCounts.get(point.series) ?? 0) + 1)
   }
-  const chartData=points.map((p,i)=>({...p,...segments[i]}))
+  const series = [...seriesCounts].filter(([, count]) => count > 1).map(([id]) => id)
   const tick=(value:number)=>value.toLocaleString('ko-KR',{notation:Math.abs(value)>=10000?'compact':'standard',maximumFractionDigits:1})
   const axis={stroke:'var(--text-muted)',tick:{fill:'var(--text-muted)',fontSize:10},tickLine:false,axisLine:{stroke:'var(--border-subtle)'}}
   // A single gauge needs a track even at exactly zero. Recharts omits zero rectangles,
@@ -48,14 +44,29 @@ export function RecordChart({ data, kind = 'bar', unit, label, maximum, guide, c
     </div>})}
     <ul className="sr-only" aria-label={label+' 수치'}>{data.map(p=><li key={p.id}>{p.label}: {p.value===null?'확인 불가':p.value+unit}{guide!==undefined?' · ▼ 권장 시작점 '+guide+unit:''}</li>)}</ul>
   </div>
-  return <div className={'record-chart'+(compact?' record-chart-compact':'')} role="img" aria-label={label} data-chart-kind={kind} data-pointer-focus={pointerFocus||undefined} onPointerDownCapture={()=>setPointerFocus(true)} onKeyDownCapture={()=>setPointerFocus(false)} onBlurCapture={event=>{if(!(event.relatedTarget instanceof Node)||!event.currentTarget.contains(event.relatedTarget))setPointerFocus(false)}}>
+  return <div className={'record-chart'+(compact?' record-chart-compact':'')} role={onPointSelect ? "group" : "img"} aria-label={label} data-chart-kind={kind} data-pointer-focus={pointerFocus||undefined} onPointerDownCapture={()=>setPointerFocus(true)} onKeyDownCapture={()=>setPointerFocus(false)} onBlurCapture={event=>{if(!(event.relatedTarget instanceof Node)||!event.currentTarget.contains(event.relatedTarget))setPointerFocus(false)}}>
     <div className="record-chart-canvas" ref={canvas} style={{height,minWidth:0}}>
-      {width > 0 && (kind==='line'?<LineChart width={width} height={height} data={chartData} margin={{top:14,right:18,bottom:4,left:0}}>
+      {width > 0 && (kind==='line'?<LineChart width={width} height={height} data={points} accessibilityLayer={!onPointSelect} margin={{top:14,right:18,bottom:4,left:0}}>
           <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false}/><XAxis {...axis} dataKey={points.some(p=>p.timestamp!==undefined)?"timestamp":"label"} type={points.some(p=>p.timestamp!==undefined)?"number":"category"} scale={points.some(p=>p.timestamp!==undefined)?"time":"auto"} domain={['dataMin','dataMax']} minTickGap={26} tickFormatter={points.some(p=>p.timestamp!==undefined)?value=>new Intl.DateTimeFormat('ko-KR',{month:'numeric',day:'numeric',timeZone}).format(new Date(value)):undefined}/><YAxis {...axis} width={44} tickFormatter={tick} domain={['auto','auto']}/>
-          <Tooltip content={({active,payload})=>active&&payload?.length?<div className="record-chart-tooltip">{payload[0].payload.label} · {payload[0].payload.raw}{unit}</div>:null}/>
-          {Array.from({length:run},(_,i)=><Line key={i} type="linear" dataKey={'segment'+(i+1)} stroke="var(--chart-primary)" strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} connectNulls={false}/>)}
-          <Line type="linear" dataKey="plot" stroke="none" dot={{r:4,fill:'var(--surface-card)',stroke:'var(--chart-primary)',strokeWidth:2}} activeDot={{r:5}} isAnimationActive={false} connectNulls={false}/>
-        </LineChart>:<BarChart width={width} height={height} data={chartData} layout={kind==='horizontal'?'vertical':'horizontal'} margin={compact?{top:guide===undefined?0:14,right:0,bottom:0,left:0}:{top:20,right:8,bottom:4,left:0}} barSize={kind==='horizontal'?8:22}>
+          {series.map(id => <Line key={id} type="linear" dataKey={(point: (typeof points)[number]) => point.series === id ? point.plot : null}
+            stroke="var(--chart-primary)" strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} connectNulls />)}
+          <Line type="linear" dataKey="plot" stroke="none" activeDot={false} isAnimationActive={false} dot={({ cx, cy, payload }) => {
+            if (cx === undefined || cy === undefined || !payload || payload.plot === null) return null
+            const point = payload as (typeof points)[number]
+            const selected = point.id === selectedId
+            return <g key={point.id} role="button" tabIndex={0} aria-pressed={selected} aria-label={point.label + ' · ' + point.raw + unit}
+              data-chart-point={point.id} cursor="pointer" onClick={() => onPointSelect?.(point.id)}
+              onPointerEnter={event => { if (event.pointerType === 'mouse') onPointPreview?.(point.id) }}
+              onKeyDown={event => {
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                event.preventDefault()
+                onPointSelect?.(point.id)
+              }}>
+              <circle cx={cx} cy={cy} r={11} fill="transparent" />
+              <circle cx={cx} cy={cy} r={selected ? 5 : 4} fill="var(--surface-card)" stroke="var(--chart-primary)" strokeWidth={2} />
+            </g>
+          }} />
+        </LineChart>:<BarChart width={width} height={height} data={points} layout={kind==='horizontal'?'vertical':'horizontal'} margin={compact?{top:guide===undefined?0:14,right:0,bottom:0,left:0}:{top:20,right:8,bottom:4,left:0}} barSize={kind==='horizontal'?8:22}>
           {!compact&&<CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false}/>}
           <XAxis {...axis} hide={compact} type={kind==='horizontal'?'number':'category'} dataKey={kind==='horizontal'?undefined:'label'} domain={kind==='horizontal'?[0,maximum??'auto']:undefined} allowDataOverflow tickFormatter={kind==='horizontal'?tick:undefined}/>
           <YAxis {...axis} hide={compact} type={kind==='horizontal'?'category':'number'} dataKey={kind==='horizontal'?'label':undefined} width={kind==='horizontal'?90:44} tickFormatter={kind==='horizontal'?undefined:tick}/>

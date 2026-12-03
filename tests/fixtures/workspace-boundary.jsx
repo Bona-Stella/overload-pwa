@@ -134,8 +134,7 @@ window.openRecordBoundary = tab => {
 window.openGraphBoundary = () => {
   window.openRecordBoundary('history')
   const scope = window.boundaryState.scope
-  const exercise = { standardExerciseId: EXERCISE, name: '벤치프레스', aliases: [], regionCode: 'CHEST', hasMuscleInfo: true, lastPerformedAt: '2026-11-01T09:00:00Z' }
-  const placement = { routineId: ROUTINE, placementId: PLACEMENT, routineName: routine.name, deleted: false }
+  const exercise = { standardExerciseId: EXERCISE, name: '벤치프레스', aliases: [], regionCode: 'CHEST', lastApprovalAt: '2026-11-01T09:00:00Z' }
   window.graphBoundary = {
     schedule: { activeId: ROUTINE, presets: [
       { id: ROUTINE, version: '1', name: '테스트 계획', assignments: [{ routineId: ROUTINE }] },
@@ -153,13 +152,12 @@ window.openGraphBoundary = () => {
     exerciseDetail: async () => ({ id: EXERCISE, primaryMuscles: [], secondaryMuscles: [], frontBackSplit: 'FRONT', pplSplit: 'PUSH' }),
     growth: {
       search: async () => ({ exercises: [exercise], nextOffset: null }),
-      options: async () => ({ placements: [placement] }),
-      history: (_owner, _id, _placement, period) => new Promise((resolve, reject) => {
+      history: (_owner, _id, period) => new Promise((resolve, reject) => {
         window.releaseGrowth = (failed = false) => {
           window.releaseGrowth = null
           if (failed) { reject(Error('unavailable')); return }
           resolve({ points: [{ id: PLACEMENT, approvedWeightKg: period === 'all' ? '30' : '25', previousWeightKg: '20',
-            occurredAt: '2026-10-31T12:00:00Z', sessionId: null, connectFromPrevious: false }], nextOffset: null })
+            occurredAt: '2026-10-31T12:00:00Z', placementId: PLACEMENT, routineName: routine.name, sessionId: null }], nextCursor: null })
         }
       }),
     },

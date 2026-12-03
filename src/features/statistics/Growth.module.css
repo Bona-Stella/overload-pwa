@@ -14,8 +14,6 @@
 .heading > span { flex: none; color: var(--text-muted); font-size: 11px; }
 
 
-.placement { min-width: 0; font-size: 12px; }
-.placement select { min-width: 0; width: 100%; }
 .summary { display: grid; gap: var(--card-gap-dense); min-width: 0; padding: var(--card-padding); border-radius: var(--radius-card-compact); background: var(--accent-soft); }
 .latestRow { --latest-label-font: 12px; --latest-label-line: 1.6; --latest-gap: var(--card-gap-title); display: flex; align-items: flex-start; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 .latest { display: grid; gap: var(--latest-gap); min-width: 0; }
@@ -40,11 +38,18 @@
 .screen .chart .plot { margin: 4px 0 0; padding: 4px 0; border: 0; border-radius: 5px; background: var(--surface-input); }
 .chart .plot > p:not(:global(.sr-only)) { padding: 8px; color: var(--text-muted); font-size: 12px; }
 
+.chartSelection { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-top: 8px; border-top: 1px solid var(--border-subtle); }
+.selectionFacts { flex: 1 1 200px; display: grid; gap: 4px; min-width: 0; font-size: 12px; }
+.selectionFacts time, .routineName { color: var(--text-muted); font-size: 11px; }
+.routineName { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.selectionFacts .eventValues { justify-content: flex-start; margin-inline-start: 0; }
+.overlapControls { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: 11px; margin-inline-start: auto; }
 .historyList { min-width: 0; margin: 0; padding: 0; list-style: none; }
 .historyList > li + li { border-top: 1px solid var(--border-subtle); }
 .screen .historyList .event { display: grid; grid-template-columns: minmax(0,1fr) 12px; align-items: center; gap: 6px; width: 100%; min-height: 52px; padding: 9px 0; border: 0; background: transparent; color: var(--text-primary); text-align: start; font-size: 12px; font-weight: 400; }
 .eventBody, .eventValues { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; min-width: 0; }
 .eventBody { justify-content: space-between; }
+.eventOrigin { display: grid; gap: 3px; flex: 1 1 120px; min-width: 0; }
 .eventValues { justify-content: flex-end; margin-inline-start: auto; }
 .event time { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
 .weights { color: var(--text-muted); overflow-wrap: anywhere; }

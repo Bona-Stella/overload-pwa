@@ -158,17 +158,15 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
     effectiveWorkoutDays: null, unknownPlanDays: 0, unverifiableDays: 0, plannedDays: reviewHome({ ...sample, schedule, routines }).overview!.plannedDays, cardioByKind: [], plannedCardioMs: '0', ...emptyOverviewGroups(),
   }) })
   const placed = activeWeights(first)[0], lastApprovalAt = recent.endedAt!, leaf = { standardExerciseId: placed.standardExerciseId,
-    name: placed.exerciseName, aliases: [], regionCode: 'CHEST' as const, hasMuscleInfo: true, lastPerformedAt: lastApprovalAt, lastApprovalAt }
-  const placement = { routineId: first.id, placementId: placed.id, routineName: first.name, deleted: false, lastApprovalAt }
+    name: placed.exerciseName, aliases: [], regionCode: 'CHEST' as const, lastApprovalAt }
   const growthEnvelope = (period: GrowthPeriod, timeZone: string) => ({ ...scope, period, range: { fromDate: null, toDateExclusive: reviewToday, timeZone } })
   const growth = Object.assign(new GrowthApi(disconnected), {
     search: (_scope: unknown, period: GrowthPeriod, zone: string, query: string, offset: number, signal: AbortSignal) =>
       read('growthSearch', signal, () => ({ ...growthEnvelope(period, zone), query, offset, exercises: leaf.name.includes(query) ? [leaf] : [], nextOffset: null })),
-    options: (_scope: unknown, _id: string, period: GrowthPeriod, zone: string, signal: AbortSignal) =>
-      read('growthDetails', signal, () => ({ ...growthEnvelope(period, zone), ...leaf, placements: [placement] })),
-    history: async (_scope: unknown, _id: string, _placement: unknown, period: GrowthPeriod, zone: string, offset: number) => ({ ...growthEnvelope(period, zone),
-      standardExerciseId: leaf.standardExerciseId, placement, offset, points: [{ id: placed.id, previousWeightKg: '25', approvedWeightKg: '27.5', occurredAt: lastApprovalAt,
-        recordedAt: lastApprovalAt, source: 'WORKOUT', sessionId: recent.id, connectFromPrevious: false, previousPointId: null }], nextOffset: null }),
+    history: (_scope: unknown, _id: string, period: GrowthPeriod, zone: string, _cursor: string | null, signal: AbortSignal) =>
+      read('growthDetails', signal, () => ({ ...growthEnvelope(period, zone), standardExerciseId: leaf.standardExerciseId,
+        points: [{ id: placed.id, placementId: placed.id, routineName: first.name, previousWeightKg: '25', approvedWeightKg: '27.5',
+          occurredAt: lastApprovalAt, recordedAt: lastApprovalAt, source: 'WORKOUT', sessionId: recent.id }], nextCursor: null })),
   })
   return { api: api as WorkoutApi, transport, statistics, growth: growth as GrowthApi,
     setRecordRefresh: (mode: RecordRefresh) => { nextRecordRefresh = mode },

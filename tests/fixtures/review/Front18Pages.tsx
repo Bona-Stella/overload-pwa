@@ -153,7 +153,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
         {page === 'growth' && <>
           <Button onClick={() => read('growthSearch', 'delayed')}>성장 추적 검색 지연</Button>
           <Button onClick={() => read('growthSearch', 'failed')}>검색 실패</Button>
-          <Button onClick={() => read('growthDetails', 'delayed')}>기간 갱신 지연 · 이전 그래프 유지</Button>
+          <Button onClick={() => read('growthDetails', 'delayed')}>기간 갱신 지연</Button>
           <Button onClick={() => read('growthDetails', 'failed')}>기간·배치 조회 실패</Button>
           <Button onClick={() => { fixture.setRead('growthSearch', 'normal'); read('growthDetails', 'normal') }}>검색·기간 갱신 복구</Button>
         </>}

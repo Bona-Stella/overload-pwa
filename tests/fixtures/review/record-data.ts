@@ -102,6 +102,12 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
  const inRange=(date:string,range:Period)=>date>=range.fromDate&&date<range.toDateExclusive
  const weightStats=(rows:typeof facts):WeightStats=>({plannedSets:String(rows.reduce((n,r)=>n+r.planned,0)),completedSets:String(rows.reduce((n,r)=>n+r.actual,0)),reps:String(rows.reduce((n,r)=>n+r.reps,0)),volumeLoadKg:String(rows.reduce((n,r)=>n+r.volume,0)),setsWithoutVolume:'0'})
  const week=weekDates(reviewToday), range={fromDate:week[0],toDateExclusive:addDays(week[6],1)}
+ const growth = definitions.slice(0,5).flatMap((e,i)=>{
+   if(i===2)return []
+   const records=sessions.filter(s=>s.initialPlan.weightExercises.some(w=>w.standardExerciseId===e.id)).toSorted((a,b)=>a.workoutDate.localeCompare(b.workoutDate))
+   let previous:string|null=null
+   return records.flatMap(s=>{const kg=s.initialPlan.weightExercises.find(w=>w.standardExerciseId===e.id)!.approvedWeightKg;const previousKg=previous;previous=kg;if(previousKg===null||previousKg===kg)return [];return [{exerciseId:e.id,sessionId:s.id,date:s.workoutDate,kg,previousKg}]})
+  })
  return {source:'synthetic-preview',today:reviewToday,sessions,evidence:seeds,definitions,
   overview:range=>{const rows=facts.filter(f=>inRange(f.date,range)), dates:string[]=[];for(let d=range.fromDate;d<range.toDateExclusive;d=addDays(d,1))dates.push(d)
    const knownDays=dates.map(date=>days.find(d=>d.date===date)),unknown=knownDays.filter(d=>!d||d.status==='UNKNOWN'||d.status==='UNVERIFIABLE').length
@@ -180,15 +186,11 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
    from.setUTCMonth(from.getUTCMonth()-Number(period === 'all' ? 0 : period))
    from.setUTCDate(Math.min(day,new Date(Date.UTC(from.getUTCFullYear(),from.getUTCMonth()+1,0)).getUTCDate()))
    const start=period === 'all' ? '' : from.toISOString().slice(0,10)
-   const performed=new Set(facts.filter(row=>row.actual && row.date>=start).map(row=>row.id))
-   return browseExercises(definitions,query,tag).filter(row=>performed.has(row.id))
+   const latest = new Map(growth.filter(row=>row.date>=start).map(row=>[row.exerciseId,row.date]))
+   return browseExercises(definitions,query,tag).filter(row=>latest.has(row.id))
+     .sort((a,b)=>latest.get(b.id)!.localeCompare(latest.get(a.id)!) || a.id.localeCompare(b.id))
   },
-  growth:definitions.slice(0,5).flatMap((e,i)=>{
-   if(i===2)return []
-   const records=sessions.filter(s=>s.initialPlan.weightExercises.some(w=>w.standardExerciseId===e.id)).toSorted((a,b)=>a.workoutDate.localeCompare(b.workoutDate))
-   let previous:string|null=null
-   return records.flatMap(s=>{const kg=s.initialPlan.weightExercises.find(w=>w.standardExerciseId===e.id)!.approvedWeightKg;const previousKg=previous;previous=kg;if(previousKg===null||previousKg===kg)return [];return [{exerciseId:e.id,sessionId:s.id,date:s.workoutDate,kg,previousKg}]})
-  })
+  growth
  }
 }
 

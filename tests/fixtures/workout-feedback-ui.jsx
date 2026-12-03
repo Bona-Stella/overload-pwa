@@ -202,14 +202,16 @@ window.feedback.growthRequests=growthRequests
 const growthApi={
  search:async (_scope, _period, _zone, query)=>{
   const name=await (query.startsWith('지연') ? new Promise(resolve=>{growthRequests.searchWaits[query]=resolve}) : '승인 이력 검증을 위한 매우 긴 운동명')
-  return {exercises:[{standardExerciseId:bootstrap.exercises[0].id,name,aliases:[],regionCode:'CHEST',hasMuscleInfo:false,lastPerformedAt:recordServer.endedAt,lastApprovalAt:recordServer.endedAt}],nextOffset:null}
+  return {exercises:[{standardExerciseId:bootstrap.exercises[0].id,name,aliases:[],regionCode:'CHEST',lastApprovalAt:recordServer.endedAt}],nextOffset:null}
  },
- options:async()=>({placements:[{placementId:'placement',routineId:'routine',routineName:'검토 루틴',deleted:false}]}),
  history:async()=>{
   growthRequests.count++
   if(growthRequests.fail)throw new Error('검수용 조회 실패')
   if(growthRequests.hold)await new Promise(resolve=>{growthRequests.release=resolve})
-  return {points:[{id:'second',previousWeightKg:'55.000001',approvedWeightKg:'52.500001',occurredAt:'2026-11-11T10:00:00Z',recordedAt:'2026-11-11T10:00:01Z',source:'ROUTINE_EDITOR',sessionId:null,connectFromPrevious:true,previousPointId:'first'},{id:'first',previousWeightKg:'50.000001',approvedWeightKg:'55.000001',occurredAt:'2026-11-01T10:00:00Z',recordedAt:'2026-11-01T10:00:01Z',source:'ROUTINE_EDITOR',sessionId:null,connectFromPrevious:false,previousPointId:null}],nextOffset:null}
+  return {points:[
+    {id:'second',placementId:'placement',routineName:'검토 루틴',previousWeightKg:'55.000001',approvedWeightKg:'52.500001',occurredAt:'2026-11-11T10:00:00Z',recordedAt:'2026-11-11T10:00:01Z',source:'ROUTINE_EDITOR',sessionId:null},
+    {id:'first',placementId:'placement',routineName:'검토 루틴',previousWeightKg:'50.000001',approvedWeightKg:'55.000001',occurredAt:'2026-11-01T10:00:00Z',recordedAt:'2026-11-01T10:00:01Z',source:'ROUTINE_EDITOR',sessionId:null},
+  ],nextCursor:null}
  }
 }
 const onGrowthInvalid=()=>{}

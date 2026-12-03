@@ -1019,6 +1019,13 @@ Frontend HEAD `5543e7f`의 작업 트리에서 기존 통계 화면과 기간 �
 - 앞선 UI 작업에서 린트·TypeScript·빌드와 관련 23건을 확인했다. 병렬 실행에서 휴식 타이머 1건이 실패한 뒤 단독 재실행에서 통과했다. 배지 보정 후 린트·TypeScript·성장 테스트 7건이 통과했고 Chrome 320/375/393/430px에서 배지 상단 정렬·글자 크기·겹침을 확인했다. 이 수치는 당시 검증 기록이며 이번 문서 작업에서 앱 검사를 재실행한 결과가 아니다. iPhone 성장 추적 실기기 확인은 별도다.
 - [UI/UX](../product/ui-ux.md#성장-추적)와 [결정 10.28](../product/Overload_UI_Decision_Log_v0.9.md#1028--성장-추적-최종-ui-승인--2026-11-18), 기존 밝은 무채색 [HTML](../product/Overload_UI_Baseline_Wireframe_v0.9.html)을 동기화한다. 이번 문서 갱신은 실제 앱 코드·API·시연 데이터 생성 코드를 변경하지 않는다.
 
+#### C-02 성장 추적 — 2026-12-03
+
+- 선택 기간에 공식 승인 사건이 있는 종목을 검색하고 종목 단위 이력을 직접 읽는다. 배치 선택 API와 UI를 제거했다. `GrowthPanel`은 종목·기간·시간대·계정 세대의 요청 경계를 사용하며, 이전 기간의 그래프를 새 기간의 응답으로 사용하지 않는다.
+- 차트는 기존 시각 규격으로 배치별 선과 모든 사건 점을 표시한다. 선택 정보는 그래프 아래에 한 번 표시되고 겹친 사건은 이전·다음으로 확인한다. [C-02 결정](../product/Overload_UI_Decision_Log_v0.9.md#c02-growth-decision) · [성장 API](../../../overload-server/docs/api/approved-weight-growth.md)
+- 프로덕션 빌드, 변경 범위 린트와 성장·전송 검사 28건을 통과했다. 전용 복사본에서 Chrome 화면 경계 테스트 6건도 통과했다. 일회용 V57의 Chrome에서 실제 승인 6건/배치 3개를 읽고 겹친 85kg 두 사건의 증감, 긴 루틴명, 320/375/393/430px 폭, 터치·키보드 선택과 늦은 기간 응답을 확인했다. 공통 환경과 iPhone 설치형 PWA는 사용자 검수 범위다.
+
+
 #### 주간 근육 계획·통계와 공통 헤더 최종 UI 승인 — 2026-11-18
 
 - 사용자가 UI 승인과 코드 커밋 완료를 확인했다. 기준 커밋은 `f2a6768`(`style(record): redesign weekly muscle views and unify subpage headers`)이다. [MuscleAnalysis](../../src/features/statistics/MuscleAnalysis.tsx), [StatisticsPanel](../../src/features/statistics/StatisticsPanel.tsx), [계획 CSS](../../src/features/statistics/WeeklyMusclePlan.module.css), [통계 CSS](../../src/features/statistics/WeeklyMuscleStatistics.module.css), [RecordSubpageHeader](../../src/components/RecordSubpageHeader.tsx)와 [헤더 CSS](../../src/components/RecordSubpageHeader.module.css)를 사용한다. 성장 추적의 연결은 [GrowthPanel](../../src/features/statistics/GrowthPanel.tsx)에 있다.
@@ -1346,7 +1353,7 @@ FRONT UI·UX 확정 이후 일괄 검토한다. 아래 항목은 기존 서버 �
 | 유산소 마지막 배치 삭제 | 6-5에서 유산소 배치 두 개 중 마지막 배치를 삭제하는 루틴 수정 요청은 Spring 직접 호출에서도 `409 WRITE_CONFLICT`였다. PostgreSQL 고유 제약 `routine_cardio_active_position`과 삭제 표시·임시 순번 변경을 같은 flush에서 처리하는 순서가 충돌한다. 기존 FRONT 오류 처리와 API를 유지하며 서버 삭제·재정렬 순서를 후속 검토한다. [루틴 수정과 배치 순번](../../../overload-server/src/main/java/com/overload/overload_server/routine/RoutineService.java#L144) · [제약](../../../overload-server/src/main/resources/db/migration/V11__create_routine_management.sql#L65) |
 | 실제 사용에 맞는 값의 상한 | 루틴 중량 최대 `99999999999999.999999 kg`과 세트/반복 최대 `2147483647`, 계정 휴식 최대 `2147483647초`는 저장 계약의 한계다. 현재 FRONT는 정상 시간 한 줄과 매우 긴 수치 안전 표시를 적용한다. 신규 입력의 현실적 상한·오류 표현과 과거 최대값 표시/정정은 각각 검토한다. [루틴](../../../overload-server/docs/api/routine-management.md) · [세션](../../../overload-server/docs/api/workout-sessions.md) · [휴식](../../../overload-server/docs/api/workout-online-write.md) |
 | 전체 운동 시간과 공식 요약 | 진행 화면은 같은 기기의 완료 대기를 제외한다. 실제 FINISH 시각은 바꾸지 않으며 공식 기록은 `endedAt − startedAt`이다. 대기를 공식 운동 시간에서도 제외하려면 서버가 수용할 활동·대기 근거와 요약/통계/복원 일관성을 확정해야 한다. 주간 총 운동 시간 집계도 아직 연결되지 않았다. [로컬 시계](../../src/features/workout-local/session-clock.ts) · [기록 시간](../../src/features/workout-online/record-summary.ts) |
-| 기록 기반 후보와 통계 성능 | 전체 이력에서 실제로 수행한 운동·조합을 안정적으로 검색할 수 있는 인덱스/페이지 계약과 선택 운동·분류·근육의 날짜별 조회가 필요하다. FRONT는 운동 현황에서 선택 기간 Overview의 양수 완료 웨이트 세트를 바탕으로 종목·관련 분류·근육 후보를 제공하고, 성장 추적에서 서버 검색의 `lastPerformedAt`이 있는 결과를 후보로 제공한다. BACKEND 보류 범위는 전체 이력 기반 수행 종목 검색과 종목별 일일 운동량 그래프다. 종료 목록은 시각·ID 커서와 루틴 메타만 반환하며 실제 수행 종목·조합 후보 및 검색 조건을 제공하지 않는다. 선택 종목의 일별 운동량은 Overview 기간 합계로 복원할 수 없다. 일부 이력만 보고 없음으로 판단하거나 검색어마다 전체 상세를 새로 읽지 않는다. 기존 계정·세대·시점 및 캐시 범위를 보존한다. [운영 통계 계약과 미연결](../../../overload-server/docs/api/statistics.md) · [이력](../../src/features/history/RecordFeed.tsx) |
+| 기록 기반 후보와 통계 성능 | 전체 이력에서 실제로 수행한 운동·조합을 안정적으로 검색할 수 있는 인덱스/페이지 계약과 선택 운동·분류·근육의 날짜별 조회가 필요하다. FRONT는 운동 현황에서 선택 기간 Overview의 양수 완료 웨이트 세트를 바탕으로 종목·관련 분류·근육 후보를 제공하고, 성장 추적에서 선택 기간의 공식 승인 사건이 있는 종목을 후보로 제공한다. BACKEND 보류 범위는 전체 이력 기반 수행 종목 검색과 종목별 일일 운동량 그래프다. 종료 목록은 시각·ID 커서와 루틴 메타만 반환하며 실제 수행 종목·조합 후보 및 검색 조건을 제공하지 않는다. 선택 종목의 일별 운동량은 Overview 기간 합계로 복원할 수 없다. 일부 이력만 보고 없음으로 판단하거나 검색어마다 전체 상세를 새로 읽지 않는다. 기존 계정·세대·시점 및 캐시 범위를 보존한다. [운영 통계 계약과 미연결](../../../overload-server/docs/api/statistics.md) · [이력](../../src/features/history/RecordFeed.tsx) |
 | 기구 세팅 메모와 기존 후속 과제 | 진행 운동의 기구 세팅 메모는 로컬에 보존한다. 10.25.6의 정확한 조합별 최신 서버 메모 연결, blur 저장과 LWW는 보류다. 정책별 점검에 남은 NEW 강제, 오늘만 대체의 원슬롯·공식 평가, 서버 과거 검색과 독립 집계를 계속 추적한다. [로컬 메모](../../src/features/workout-local/controller.ts#L194) · [정책별 구현 점검](#2026-11-16-확정-정책별-구현-점검) |
 
 <a id="workout-record-detail-closeout"></a>

@@ -4,24 +4,25 @@ import { WorkoutApiError } from '../workout-online/api.ts'
 import * as v from '../workout-online/validation.ts'
 
 export type GrowthPeriod = '1' | '3' | '6' | 'all'
-export type GrowthExercise = { standardExerciseId: string; name: string; aliases: string[]; regionCode: RegionCode | null;
-  hasMuscleInfo: boolean; lastPerformedAt: string | null; lastApprovalAt: string | null }
-export type GrowthPlacement = { routineId: string; placementId: string; routineName: string; deleted: boolean; lastApprovalAt: string }
-export type GrowthPoint = { id: string; previousWeightKg: string; approvedWeightKg: string; occurredAt: string; recordedAt: string; source: 'ROUTINE_EDITOR' | 'WORKOUT'; sessionId: string | null; connectFromPrevious: boolean; previousPointId: string | null }
+export type GrowthExercise = {
+  standardExerciseId: string; name: string; aliases: string[]; regionCode: RegionCode | null; lastApprovalAt: string
+}
+export type GrowthPoint = {
+  id: string; placementId: string; routineName: string; previousWeightKg: string; approvedWeightKg: string
+  occurredAt: string; recordedAt: string; source: 'ROUTINE_EDITOR' | 'WORKOUT'; sessionId: string | null
+}
 type Envelope = Scope & { period: GrowthPeriod; range: { fromDate: string | null; toDateExclusive: string; timeZone: string } }
 export type GrowthSearch = Envelope & { query: string; offset: number; exercises: GrowthExercise[]; nextOffset: number | null }
-export type GrowthOptions = Envelope & { standardExerciseId: string; name: string; placements: GrowthPlacement[] }
-export type GrowthHistory = Envelope & { standardExerciseId: string; placement: GrowthPlacement; offset: number; points: GrowthPoint[]; nextOffset: number | null }
+export type GrowthHistory = Envelope & { standardExerciseId: string; points: GrowthPoint[]; nextCursor: string | null }
 const date = (x: unknown): x is string => typeof x === 'string' && /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(x) && Number.isFinite(Date.parse(x)) && new Date(x).toISOString().slice(0, 10) === x
 const integer = (x: unknown): x is number => Number.isInteger(x) && Number(x) >= 0 && Number(x) <= 2147483647
 const kg = (x: unknown): x is string => typeof x === 'string' && /^(0|[1-9][0-9]{0,13})(\.[0-9]{0,5}[1-9])?$/.test(x)
 const growthExercise = (x: unknown) => v.object(x) && v.uuid(x.standardExerciseId) && v.name(x.name) && v.array(x.aliases, v.name)
-  && v.nullable(x.regionCode, v.regionCode) && typeof x.hasMuscleInfo === 'boolean'
-  && v.nullable(x.lastPerformedAt, v.instant) && v.nullable(x.lastApprovalAt, v.instant) && (x.lastPerformedAt !== null || x.lastApprovalAt !== null)
-const placement = (x: unknown): x is GrowthPlacement => v.object(x) && v.uuid(x.routineId) && v.uuid(x.placementId) && v.name(x.routineName) && typeof x.deleted === 'boolean' && v.instant(x.lastApprovalAt)
-export const growthPoint = (x: unknown): x is GrowthPoint => v.object(x) && v.uuid(x.id) && kg(x.previousWeightKg) && kg(x.approvedWeightKg) && v.instant(x.occurredAt) && v.instant(x.recordedAt)
-  && ['ROUTINE_EDITOR', 'WORKOUT'].includes(String(x.source)) && (x.source === 'WORKOUT' ? v.uuid(x.sessionId) : x.sessionId === null) && typeof x.connectFromPrevious === 'boolean' && v.nullable(x.previousPointId, v.uuid)
-  && (!x.connectFromPrevious || v.uuid(x.previousPointId)) && x.previousWeightKg !== x.approvedWeightKg
+  && v.nullable(x.regionCode, v.regionCode) && v.instant(x.lastApprovalAt)
+const bookmark = (x: unknown): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{1,240}$/.test(x)
+export const growthPoint = (x: unknown): x is GrowthPoint => v.object(x) && v.uuid(x.id) && v.uuid(x.placementId) && v.name(x.routineName)
+  && kg(x.previousWeightKg) && kg(x.approvedWeightKg) && x.previousWeightKg !== x.approvedWeightKg && v.instant(x.occurredAt) && v.instant(x.recordedAt)
+  && (x.source === 'WORKOUT' && v.nullable(x.sessionId, v.uuid) || x.source === 'ROUTINE_EDITOR' && x.sessionId === null)
 export class GrowthApi {
   private readonly transport: WorkoutTransport
   constructor(transport: WorkoutTransport) { this.transport = transport }
@@ -39,16 +40,13 @@ export class GrowthApi {
     if (x.query !== query || x.offset !== offset || !v.nullable(x.nextOffset, integer) || x.nextOffset !== null && x.nextOffset !== offset + 50 || !v.array(x.exercises, growthExercise) || x.exercises.length > 50) throw new WorkoutApiError('RESPONSE_INVALID')
     return x as GrowthSearch
   }
-  async options(scope: Scope, id: string, period: GrowthPeriod, zone: string, signal: AbortSignal): Promise<GrowthOptions> {
-    if (!v.uuid(id)) throw new WorkoutApiError('INVALID_REQUEST', 400)
-    const x = await this.read(scope, '/' + id, period, zone, signal)
-    if (x.standardExerciseId !== id || !v.name(x.name) || !v.array(x.placements, placement)) throw new WorkoutApiError('RESPONSE_INVALID')
-    return x as GrowthOptions
-  }
-  async history(scope: Scope, id: string, selected: GrowthPlacement, period: GrowthPeriod, zone: string, offset: number, signal: AbortSignal): Promise<GrowthHistory> {
-    if (!v.uuid(id) || !placement(selected)) throw new WorkoutApiError('INVALID_REQUEST', 400)
-    const x = await this.read(scope, '/' + id + '/placements/' + selected.placementId, period, zone, signal, { offset: String(offset) })
-    if (x.standardExerciseId !== id || !placement(x.placement) || x.placement.placementId !== selected.placementId || x.placement.routineId !== selected.routineId || x.offset !== offset || !v.nullable(x.nextOffset, integer) || x.nextOffset !== null && x.nextOffset !== offset + 100 || !v.array(x.points, growthPoint) || x.points.length > 100) throw new WorkoutApiError('RESPONSE_INVALID')
+  async history(scope: Scope, id: string, period: GrowthPeriod, zone: string, cursor: string | null, signal: AbortSignal): Promise<GrowthHistory> {
+    if (!v.uuid(id) || cursor !== null && !bookmark(cursor)) throw new WorkoutApiError('INVALID_REQUEST', 400)
+    const x = await this.read(scope, '/' + id, period, zone, signal, cursor === null ? {} : { cursor })
+    if (x.standardExerciseId !== id || !Array.isArray(x.points) || !x.points.every(growthPoint) || x.points.length > 100
+      || new Set(x.points.map(point => point.id)).size !== x.points.length
+      || !v.nullable(x.nextCursor, bookmark) || x.nextCursor !== null && (x.nextCursor === cursor || x.points.length !== 100))
+      throw new WorkoutApiError('RESPONSE_INVALID')
     return x as GrowthHistory
   }
 }
