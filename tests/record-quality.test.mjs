@@ -30,7 +30,8 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
    const trigger='.record-search button[aria-haspopup="listbox"]'
    if(!await evaluate(`!!document.querySelector(${JSON.stringify(trigger)})`))await evaluate('document.querySelector(".record-search input").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))')
    await evaluate(`document.querySelector(${JSON.stringify(trigger)}).click()`)
-   const option=`.record-search [role="option"][data-value="${value}"]`
+   const history = await evaluate(`!!document.querySelector('.record-feed[aria-label="전체 운동 이력"]')`)
+   const option=`.record-search [role="option"][data-value="${history ? value.toUpperCase() : value}"]`
    await wait(()=>evaluate(`!!document.querySelector(${JSON.stringify(option)})`),'scope option '+value)
    await evaluate(`document.querySelector(${JSON.stringify(option)}).click()`)
    return
@@ -285,8 +286,9 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   await evaluate('document.querySelector('+JSON.stringify('button[aria-label="이전 기간"]')+').click()');await wait(()=>evaluate('document.querySelector(".record-period-row b").textContent.includes("2026/10")'),'October')
   await set('.record-search select','exercise')
   await set('.record-search input','벤치')
-  await wait(()=>evaluate('!!document.querySelector(".record-search li button") && !!document.querySelector("button.session-record-card[data-session-id]")'),'past exercise results')
-  await evaluate('document.querySelector(".record-search input").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))')
+  await wait(()=>evaluate('!!document.querySelector(".record-search li button")'),'past exercise candidates')
+  await evaluate('document.querySelector(".record-search li button").click()')
+  await wait(()=>evaluate('!!document.querySelector("button.session-record-card[data-session-id]")'),'past exercise results')
   await click('선택 해제', '.record-search button')
   assert.match(await evaluate('document.querySelector(".record-period-row b").textContent'),/2026\/10/)
   await wait(()=>evaluate(`(()=>{const rows=[...document.querySelectorAll('button.session-record-card[data-session-id]')];return rows.length>0 && rows.every(e=>e.querySelector('time').textContent.startsWith('10.'))})()`),'restored October records')

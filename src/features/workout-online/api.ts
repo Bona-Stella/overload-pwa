@@ -4,7 +4,7 @@ import {savedReview} from './saved-weight-review.ts'
 import type {SavedReview,ReviewApproval} from './saved-weight-review.ts'
 import type { AuthController } from '../auth/controller.ts'
 import type { ProgressAssessment, CardioActivity, CatalogExercise, WeeklyMusclePlanData, StandardExerciseDetail, WorkoutSettingsResponse, WorkoutSettingsPatch, StandardExercise, Manufacturer, Scope, Start, RoutineList, Routine, CreateRoutine, UpdateRoutine, Session, SnapshotRequest, SnapshotAck, FinishRequest, FinishAck,
-  ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, SessionBenchmarks, ChangeEvents, ClosedPage, ClosedQuery } from './types.ts'
+  ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, SessionBenchmarks, ChangeEvents, ClosedPage, ClosedQuery, ClosedRoutineCandidates } from './types.ts'
 import * as v from './validation.ts'
 import { workoutSettings } from './workout-settings.ts'
 import type { CardioLookup, RecentCardio, RecentPerformance, WeightLookup } from './recent-performance.ts'
@@ -191,8 +191,17 @@ export class WorkoutApi {
         && ['FINISHED', 'AUTO_CLOSED'].includes(String(s.status)) && v.counter(s.version) && date(s.workoutDate) && date(s.recordDate)
         && v.text(s.displayTimeZone) && v.instant(s.startedAt) && (s.status === 'FINISHED' ? v.instant(s.endedAt) : s.endedAt === null)
         && v.instant(s.closedAt) && v.workoutTiming(s.timing) && typeof s.recordCorrected === 'boolean' && v.achievement(s.achievement))
-      && v.nullable(x.nextCursor, n => v.text(n) && /^[A-Za-z0-9_-]{1,240}$/.test(n))
-      && (request.view === 'SEARCH' ? v.array(x.suggestions, item => v.object(item) && v.text(item.name)) : x.suggestions === undefined))
+      && v.nullable(x.nextCursor, n => v.text(n) && /^[A-Za-z0-9_-]{1,240}$/.test(n) && n !== request.cursor))
+  }
+  closedRoutineCandidates(scope: Scope, request: { q: string; cursor?: string }, signal: AbortSignal) {
+    const query = new URLSearchParams({ q: request.q })
+    if (request.cursor) query.set('cursor', request.cursor)
+    return this.call<ClosedRoutineCandidates>(scope, root + '/closed/routine-candidates?' + query, 'GET', undefined, signal,
+      x => v.object(x) && v.array(x.items, item => v.object(item) && v.text(item.key)
+        && v.uuid(item.key.startsWith('deload:') ? item.key.slice(7) : item.key)
+        && v.text(item.name) && v.instant(item.lastClosedAt)) && x.items.length <= 20
+        && new Set(x.items.map(item => (item as { key: string }).key)).size === x.items.length
+        && v.nullable(x.nextCursor, n => v.text(n) && /^[A-Za-z0-9_-]{1,240}$/.test(n) && n !== request.cursor))
   }
   // Later phases may call these typed contracts; 5A mounts no corresponding write controls.
   takeover(scope: Scope, id: string, body: { dataGeneration: string; editorDeviceId: string; expectedWriterEpoch: string }, signal: AbortSignal) { return this.call<Session>(scope, idPath(root, id) + '/takeover', 'POST', body, signal, v.session, id) }

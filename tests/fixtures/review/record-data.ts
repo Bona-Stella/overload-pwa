@@ -63,7 +63,7 @@ function withPreviewAchievement(session: Session): Session {
 
 export function recordPreviewData(routines: Routine[], schedule: PresetSchedule, seeds: Session[], days: PlannedDay[], empty = false, extraSessions:Session[]=[]): RecordPreviewData & {
  trend: (range: Period, selection: TrendSelection) => ActivityTrend
- performed: (range: Period, query: string, region: RegionCode | 'ALL') => PerformedExercise[]
+ performed: (range: Period | undefined, query: string, region: RegionCode | 'ALL') => PerformedExercise[]
 } {
  const definitions: StandardExercise[] = specs.map(([name,reviewedRegionCode,frontBackSplit,pplSplit,primary,secondary],i) => ({
    id:i<3?routines.flatMap(r=>r.weightPlacements).find(p=>p.exerciseName===name)?.standardExerciseId??uid(i+1):uid(i+1),
@@ -157,7 +157,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
     [...r.weightPlacements,...r.cardioPlacements].some(placement=>!placement.deletedAt))).length
    return {...aggregate(rows,true),plannedWorkoutDays}},
   performed:(range, query, region)=>browseExercises(definitions, query, region).flatMap((definition):PerformedExercise[]=>{
-   const latest = facts.filter(row => row.id === definition.id && inRange(row.date, range)).flatMap(row => row.lastPerformedAt ?? []).sort().at(-1)
+   const latest = facts.filter(row => row.id === definition.id && (!range || inRange(row.date, range))).flatMap(row => row.lastPerformedAt ?? []).sort().at(-1)
    return latest ? [{key:definition.id.replaceAll('-', '').padStart(64, '0'),kind:'WEIGHT',standardExerciseId:definition.id,
     name:definition.name,aliases:definition.aliases,manufacturerId:null,loadType:null,cardioActivityId:null,
     regionCode:definition.reviewedRegionCode ?? null,hasMuscleInfo:!!definition.muscles?.length,lastPerformedAt:latest}] : []

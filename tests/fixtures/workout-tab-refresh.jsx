@@ -70,7 +70,7 @@ async function fetcher(input, options) {
   effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() })
   else if (path === closed) reply = response({ ...scope, sessions: [], nextCursor: null,
     range: { fromDate: null, toDateExclusive: null, timeZone: null, dateBasis: null },
-    ...(searchParams.get('view') === 'SEARCH' ? { suggestions: [] } : {}) })
+ })
   else if (path === activePath) reply = response({ ...scope, session: active })
   else if (path === startPath && method === 'POST') {
     const { id, startedAt, workoutDate, startedTimeZone, editorDeviceId } = body

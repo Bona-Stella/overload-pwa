@@ -12,7 +12,7 @@ import { summaryData } from '../../../src/features/workout-online/summary-data.t
 import { manufacturers, scope, reviewToday } from './routine-samples.ts'
 import { RecordDisplayContext } from '../../../src/features/statistics/RecordDisplayContext.ts'
 import { recordPreviewData, reviewRecordSession } from './record-data.ts'
-import { previewClosedPage } from './closed-records.ts'
+import { previewClosedPage, previewRoutineCandidates, previewExerciseKey } from './closed-records.ts'
 import { activitySample } from './activity-sample.ts'
 
 export function RecordPreview({ routines, schedule, sessions, days, records = [], selected, onOpen, onBack, backLabel, initialPreset, enabled = true }: { routines: Routine[]; schedule: PresetSchedule; sessions: Session[]; days: PlannedDay[]; records?: ReviewRecord[]; selected?: string; onOpen: (id: string) => void; onBack: () => void; backLabel?: string; initialPreset?: string; enabled?: boolean }) {
@@ -31,11 +31,30 @@ export function RecordPreview({ routines, schedule, sessions, days, records = []
    if(url.pathname==='/api/v1/statistics/overview')data=fixture.overview(range)
    else if(url.pathname==='/api/v1/statistics/trend')data=fixture.trend(range,{dimension:url.searchParams.get('dimension'),target:url.searchParams.get('target') ?? undefined} as TrendSelection)
    else if(url.pathname==='/api/v1/statistics/performed-exercises') {
-    const rows=fixture.performed(range,url.searchParams.get('q') ?? '',(url.searchParams.get('regionCode') ?? 'ALL') as RegionCode | 'ALL')
+    const term = url.searchParams.get('q') ?? '', region = (url.searchParams.get('regionCode') ?? 'ALL') as RegionCode | 'ALL'
+    const rows = fixture.performed(range.fromDate ? range : undefined, term, region)
+    if (url.searchParams.get('kind') === 'ALL' && region === 'ALL') {
+     for (const session of fixture.sessions.filter(session => session.status !== 'ACTIVE' && !session.deletedAt)) {
+      for (const result of session.snapshot.state.cardioResults.filter(result => result.status === 'COMPLETED')) {
+       const plan = session.snapshot.state.appliedPlan.cardioActivities.find(activity => activity.sessionActivityId === result.sessionActivityId)?.plan
+       if (!plan?.name.toLowerCase().includes(term.toLowerCase())) continue
+       const id = plan.standardExerciseId ?? plan.activityId
+       if (!id) continue
+       const key = previewExerciseKey(id)
+       const index = rows.findIndex(row => row.key === key)
+       const row = { key, name: plan.name, kind: 'CARDIO' as const, standardExerciseId: plan.standardExerciseId ?? null, aliases: [],
+        manufacturerId: null, loadType: null, cardioActivityId: plan.activityId ?? null, regionCode: null, hasMuscleInfo: false, lastPerformedAt: result.occurredAt }
+       if (index < 0) rows.push(row)
+       else if (rows[index].lastPerformedAt < result.occurredAt) rows[index] = row
+      }
+     }
+     rows.sort((a,b)=>b.lastPerformedAt.localeCompare(a.lastPerformedAt)||a.key.localeCompare(b.key))
+    }
     const start=Number(url.searchParams.get('cursor') ?? 0), limit=20
     data={...scope,range,items:rows.slice(start,start+limit),nextCursor:start+limit<rows.length?String(start+limit):null}
    }
-   else if(url.pathname.endsWith('/closed'))data=previewClosedPage(scope,url.searchParams,fixture.today,'Asia/Seoul',fixture.sessions,fixture.definitions)
+   else if(url.pathname.endsWith('/closed/routine-candidates'))data=previewRoutineCandidates(scope,url.searchParams,fixture.sessions)
+   else if(url.pathname.endsWith('/closed'))data=previewClosedPage(scope,url.searchParams,fixture.today,'Asia/Seoul',fixture.sessions)
    else data=routines.find(r=>r.id===url.pathname.split('/').at(-1))
    return {status:data?200:404,data,contentType:'application/json',requestId:null}
   }}

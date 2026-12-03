@@ -193,6 +193,7 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   const preview = useRecordPreview()
   const canRead = enabled && visible
   const [historyPage, setHistoryPage] = useState<RecordFeedPage | null>(null)
+  const [historySearchPage, setHistorySearchPage] = useState<RecordFeedPage | null>(null)
   const [recentPage, setRecentPage] = useState<RecordFeedPage | null>(null)
   const identity = scope.userId + ':' + scope.dataGeneration
   const [screen, setScreen] = useScreenHistory<RecordScreen>('records:' + identity + (initialPreset ? ':preset:' + initialPreset : ''), initialPreset ? 'plan' : 'summary')
@@ -399,7 +400,7 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
     {shown === 'growth' ? <GrowthPanel api={api.growth} scope={scope} refreshKey={refreshKey} onInvalid={onInvalid} onOpen={onOpen} onBack={back} backLabel={initialPreset?'루틴으로':'기록으로'} />
       : shown === 'plan' ? !workoutApi ? <p role="status">운동 계획 데이터 연결을 기다리고 있습니다.</p>
         : !schedule && scheduleIssue ? <ContentError title={scheduleIssue} action={onRetrySchedule && <RefreshButton loading={scheduleLoading} failure={scheduleIssue} onRefresh={onRetrySchedule} />} /> : null
-      : shown === 'history' ? workoutApi ? <RecordFeed enabled={canRead} deletedRecords={deletedRecords} cached={historyPage} onPage={setHistoryPage} api={workoutApi} scope={scope} refreshKey={refreshKey} onOpen={onOpen} onInvalid={onInvalid} /> : <p>운동 이력 연결 필요</p>
+      : shown === 'history' ? workoutApi ? <RecordFeed enabled={canRead} deletedRecords={deletedRecords} cached={historyPage} onPage={setHistoryPage} searchCache={{ page: historySearchPage, setPage: setHistorySearchPage }} api={workoutApi} statistics={api} scope={scope} refreshKey={refreshKey} onOpen={onOpen} onInvalid={onInvalid} /> : <p>운동 이력 연결 필요</p>
       : <>{(displayed || shown === 'summary' || shown === 'activity') ? <div className="stack record-statistics-body" data-activity-state={shown === 'activity' ? activityState : undefined}>
           {shown === 'activity' && activityState === 'loading' && <span role="status" className="sr-only">선택 기간의 운동 통계를 불러오는 중입니다.</span>}
           <StatisticsView today={today} achievementPlanning={achievement} achievementAnchor={activityPeriod.anchor} data={displayed?.statistics ?? null} planning={displayed} identity={identity} screen={shown} onScreen={openScreen} onOpen={onOpen} onHistory={()=>setScreen('history')} activityReads={shown === 'activity' && enabled ? { api, scope, revision: dataRevision ?? refreshKey, onInvalid } : undefined} activityState={activityState}/>

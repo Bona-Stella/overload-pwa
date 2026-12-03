@@ -426,6 +426,9 @@ Onyx 기본값은 `--accent: #6C93C6`, `--status-done: #74A68A`, `--status-warni
 
 일정 전환과 추가의 원형 44×44px, 날짜 선택, 기존 새로고침, 설정의 최소 64px 행, OTP, 휴식 설정 편집의 직접 숫자 입력, 볼륨 슬라이더·토글·네이티브 선택, 압축형 운동 세트 표와 ConnectedDropdown은 전용 규격을 따른다. 메시지형 Dialog의 전체 규격과 기능형 Dialog의 고유 표면은 해당 절을 적용한다. [일정·날짜·설정](#front18-card-visual-settings) · [공통 피드백](#front18-feedback-visual) · [기능성 표면](#front18-card-visual-exceptions)
 
+
+전체 운동 이력 C-03은 기존 `SearchList`와 범위 팝오버, 원형 X, 6개 부위 및 `전체` 필터의 Onyx 선택색을 사용한다. 좁은 화면에서는 기존 태그 줄 안에서 가로 스크롤하며, 후보와 세션 카드의 너비는 화면을 따른다. [이력 조작](ui-ux.md#전체-운동-이력)
+
 <a id="front18-number-visual"></a>
 
 ### 숫자 조작과 휠

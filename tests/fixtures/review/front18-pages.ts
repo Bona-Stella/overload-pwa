@@ -36,7 +36,7 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
     startedAt: reviewToday + 'T02:00:00Z', endedAt: reviewToday + 'T03:00:00Z', closedAt: reviewToday + 'T03:00:00Z' }
   const recordPage = (query: ClosedQuery, empty = false) => previewClosedPage(scope,
     new URLSearchParams(Object.entries(query).filter(([, value]) => value != null).map(([key, value]) => [key, String(value)])),
-    reviewToday, query.view === 'RECENT_7_DAYS' ? query.timeZone : 'Asia/Seoul', empty ? [] : [recent], exercises)
+    reviewToday, query.view === 'RECENT_7_DAYS' ? query.timeZone : 'Asia/Seoul', empty ? [] : [recent])
   const modes = { routines: 'normal', details: 'normal', plan: 'normal', schedule: initialSchedule, records: 'normal', growthSearch: 'normal', growthDetails: 'normal' } as Record<string, ReadExample>
   const writes = { routines: 'normal', schedule: 'normal', rest: 'normal' } as Record<string, WriteExample>
   let nextRecordRefresh: RecordRefresh | null = null

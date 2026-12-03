@@ -18,24 +18,29 @@ export class AuthError extends Error {
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value)
 function closedWorkoutPage(path: string, method: string, body: unknown) {
-  if (method !== 'GET' || body !== undefined || !path.startsWith('/api/v1/workout-sessions/closed?')) return false
+  if (method !== 'GET' || body !== undefined || !path.startsWith('/api/v1/workout-sessions/closed') || /[\s\\#]/.test(path)) return false
   const url = new URL(path, 'https://local.invalid'), keys = [...url.searchParams.keys()]
-  if (url.hash || new Set(keys).size !== keys.length) return false
+  if (new Set(keys).size !== keys.length) return false
   const params = url.searchParams
   const view = params.get('view'), limit = params.get('limit'), cursor = params.get('cursor')
-  const allowed = ['view', 'limit', 'cursor']
+  const allowed = ['limit', 'cursor']
   if (limit !== null && !/^(?:[1-9]|[1-4][0-9]|50)$/.test(limit)
     || cursor !== null && !/^[A-Za-z0-9_-]{1,240}$/.test(cursor)) return false
+  if (url.pathname === '/api/v1/workout-sessions/closed/routine-candidates') {
+    return keys.every(key => [...allowed, 'q'].includes(key))
+  }
+  if (url.pathname !== '/api/v1/workout-sessions/closed') return false
+  allowed.push('view')
   if (view === 'MONTH') {
     if (!/^(?!0000)\d{4}-(?:0[1-9]|1[0-2])$/.test(params.get('month') ?? '')) return false
     allowed.push('month')
   } else if (view === 'RECENT_7_DAYS') {
     allowed.push('timeZone')
   } else if (view === 'SEARCH') {
-    const by = params.get('searchBy'), match = params.get('match')
-    if ((by !== 'ROUTINE' && by !== 'EXERCISE') || !params.has('q')
-      || (match !== null && match !== 'EXACT' && match !== 'CONTAINS')) return false
-    allowed.push('searchBy', 'q', 'match')
+    const by = params.get('searchBy'), target = params.get('target') ?? ''
+    if (by === 'ROUTINE' ? !uuid(target.startsWith('deload:') ? target.slice(7) : target)
+      : by !== 'EXERCISE' || !/^[a-f0-9]{64}$/.test(target)) return false
+    allowed.push('searchBy', 'target')
   } else if (view !== 'ALL' && view !== 'RECENT_PERFORMED') return false
   return keys.every(key => allowed.includes(key))
 }
@@ -153,6 +158,8 @@ export class AuthApi {
   }
   /** Uses the existing in-memory CSRF token; the controller prepares writes and fences the account. */
   async workoutRequest(path: string, method: string, body: unknown, signal: AbortSignal) {
+    if ((path === '/api/v1/workout-sessions/closed' || path.split('?')[0] === '/api/v1/workout-sessions/closed/routine-candidates')
+      && !closedWorkoutPage(path, method, body)) throw new AuthError('INVALID_REQUEST', 400)
     if (!/^\/api\/v1\/(workout-settings|routines|workout-sessions)(\/[-a-zA-Z0-9]+)*$/.test(path) && !(method === 'GET' && body === undefined && ['/api/v1/standard-exercises/search-data', '/api/v1/standard-exercises/catalog', '/api/v1/standard-exercises/cardio-choices', '/api/v1/standard-exercises/demo-video', '/api/v1/manufacturers'].includes(path)) && !exerciseDetailRequest(path, method, body) && !closedWorkoutPage(path, method, body) && !statisticsRequest(path, method, body) && !trainingScheduleRequest(path, method, body) && !combinationMemoRequest(path, method, body)
       || !['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new AuthError('INVALID_REQUEST', 400)
     if (method !== 'GET' && !this.csrf) throw new AuthError('CSRF_INVALID', 403)

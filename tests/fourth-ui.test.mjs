@@ -32,7 +32,7 @@ test('recent records filter seven dates, keep multiple sessions and deduplicate 
    entry.endedAt = entry.workoutDate + 'T03:00:00Z'
    entry.closedAt = entry.endedAt
  }
- const rows=previewClosedPage(scope,new URLSearchParams('view=RECENT_7_DAYS'),reviewToday,'Asia/Seoul',preview.sessions,preview.definitions).sessions
+ const rows=previewClosedPage(scope,new URLSearchParams('view=RECENT_7_DAYS'),reviewToday,'Asia/Seoul',preview.sessions).sessions
  assert(rows.some(r=>r.id===today.id));assert(rows.some(r=>r.id===within.id));assert(!rows.some(r=>r.id===outside.id||r.id===future.id))
  assert(rows.every(r=>r.recordDate>=addDays(reviewToday,-6)&&r.recordDate<addDays(reviewToday,1)))
  assert.equal(new Set(rows.map(r=>r.id)).size,rows.length)

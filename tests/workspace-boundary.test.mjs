@@ -26,7 +26,7 @@ test('real React reconciliation respects workout, settings, account, generation 
       cardioChoices=async()=>[];closed=async (scope,query)=>{
         const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
         return previewClosedPage(scope,new URLSearchParams(Object.entries(query).filter(([,value])=>value!==undefined)),
-          dateInZone(new Date(),zone),zone,window.recordScenario?[window.recordScenario]:[],[]);
+          dateInZone(new Date(),zone),zone,window.recordScenario?[window.recordScenario]:[]);
       };detail=async()=>window.recordScenario;
       weeklyMusclePlan=(...args)=>window.graphBoundary.plan(...args);
       routine=(...args)=>window.graphBoundary.routine(...args);exerciseDetail=(...args)=>window.graphBoundary.exerciseDetail(...args);

@@ -592,10 +592,19 @@ iPhone의 화면 구조를 고려합니다.
 | --- | --- |
 | 홈·루틴 | 홈은 루틴 `scheduleSummary`와 선택일 상세를 분리해 조회하고 START에서 최종 조건을 확인합니다. 루틴은 표준 운동·장비, 유산소 목표, 주간 프리셋, 조합별 최근 수행과 V49 메모를 사용합니다. [루틴 API](../../../overload-server/docs/api/routine-management.md) |
 | 진행·종료 | 세션 편집권과 로컬 보존, 최초 슬롯의 완료 근거, 실제 측정, 공식 시계 및 전체 FINISH를 연결합니다. 서버가 봉인한 최초 평가와 이후 수행 정정은 독립적입니다. [로컬 보호](#12-진행-운동의-로컬-보호-및-복원) · [세션 API](../../../overload-server/docs/api/workout-sessions.md) |
-| 기록·통계 | 종료 기록은 날짜·루틴·운동명의 서버 검색과 커서, 공유 카드 및 일괄 정정을 사용합니다. Overview, 실제 수행 후보·일별 추이, 성장 후보, 선택 프리셋의 근육 계획은 [통계 API](../../../overload-server/docs/api/statistics.md)를 사용합니다. 홈과 기록의 동일 범위 Overview는 진행 중인 요청만 공유합니다. |
+| 기록·통계 | 종료 기록은 월 조회와 루틴·운동 식별자 검색, 독립 커서, 공유 카드 및 일괄 정정을 사용합니다. [C-03](#c03-record-search-status) Overview, 실제 수행 후보·일별 추이, 성장 후보, 선택 프리셋의 근육 계획은 [통계 API](../../../overload-server/docs/api/statistics.md)를 사용합니다. 홈과 기록의 동일 범위 Overview는 진행 중인 요청만 공유합니다. |
 | 설정·계정 | 계정별 휴식·알림 V50, 로그인 기기·원격 로그아웃 V51, OAuth·이메일 OTP·신원 관리가 연동됐습니다. 기구 메모 V49는 계정·세대와 조합으로 격리합니다. [운동 설정과 메모](../../../overload-server/docs/api/workout-online-write.md) · [PWA 인증](authentication.md) |
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
+
+
+<a id="c03-record-search-status"></a>
+
+**C-03 / F-10·F-18 전체 운동 이력 검색 · 2026-12-03**
+
+- 전체 운동 이력은 루틴 후보와 실제 수행 운동 후보를 날짜 제한 없이 조회한 뒤 선택한 키로 세션 결과를 읽는다. 후보와 기록은 독립 커서를 사용한다. 운동별에 기존 6개 부위 태그를 적용하고 선택한 월·범위·부위를 보존한다. 후보 변경과 종료 시 진행 중인 읽기를 취소한다. [제품 결정 10.56](../product/Overload_UI_Decision_Log_v0.9.md#c03-record-search-decision) · [서버 계약](../../../overload-server/docs/api/workout-sessions.md#종료-운동-목록)
+- FRONT 집중 검사 68건, ESLint, TypeScript와 프로덕션 빌드를 확인했다. 일회용 V57 PostgreSQL과 실제 Spring·Chrome에서 빈 루틴·운동 검색, 루틴 후보 22건의 두 페이지 연결, 선택 월 밖 루틴 2건과 웨이트·유산소 각 1건, 부위 태그·늦은 응답 무시·상세 복귀·X의 월 복귀를 확인했다. 320·393·430·1280 CSS px에서 가로 넘침이 없었다. 393px 빈 검색·부위 태그 캡처는 C-03 실행 로그에 저장했다. [실제 브라우저 실행기](../../tests/fixtures/verify-c03-record-search.mjs)
+- 공통 4175 게이트웨이는 상태 점검에서 응답하지 않았다. iPhone Safari·설치형 PWA와 최종 UI 검토는 대기 중이다. 두 저장소의 변경은 작업 트리에 있다.
 
 **B-02-R / F-06·F-07 유산소 실제 활동 시간 · 2026-12-03**
 

@@ -14,13 +14,15 @@ export async function verifyNinthUi({go,title,click,set,evaluate,send,wait,width
   else assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group]").length'),0)
   if(await evaluate('!!document.querySelector(".record-search :is(select,button[aria-haspopup=listbox])")'))await set('.record-search select','exercise')
   await pointer('.record-search input');await set('.record-search input','벤치');await settle()
+  const history = screen === '전체 운동 이력'
   await pointer('.search-disclosure')
   assert.equal(await evaluate('document.querySelector(".record-search input").value'),'')
-  assert.equal(await evaluate('document.querySelector(".record-search").dataset.searchState'),'EDITING')
-  assert.equal(await evaluate('document.activeElement===document.querySelector(".record-search input")'),true)
-  const history = screen === '전체 운동 이력'
-  assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group],.record-search ul").length'),history?0:2)
-  await pointer('.search-disclosure')
+  if (!history) {
+   assert.equal(await evaluate('document.querySelector(".record-search").dataset.searchState'),'EDITING')
+   assert.equal(await evaluate('document.activeElement===document.querySelector(".record-search input")'),true)
+   assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group],.record-search ul").length'),2)
+   await pointer('.search-disclosure')
+  }
   assert.equal(await evaluate('document.querySelector(".record-search").dataset.searchState'),'IDLE')
   assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group],.record-search ul").length'),0)
   assert.equal(await evaluate('document.activeElement===document.querySelector(".record-search input")'),false)
