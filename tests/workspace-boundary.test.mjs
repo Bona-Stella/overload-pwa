@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { spawn } from 'node:child_process'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
-import { mkdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve, relative, isAbsolute } from 'node:path'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -765,11 +765,8 @@ test('real React reconciliation respects workout, settings, account, generation 
       await wait(() => evaluate(`!!document.querySelector('${actualGrid}')`))
       assert.equal(await evaluate(`(() => {const grid=document.querySelector('${actualGrid}');const values=grid.querySelectorAll('[data-numeric-value="modified"]');
         return values.length===1 && values[0].textContent==='20:30' && !/자동 기록|자동 측정 원본|수정됨/.test(grid.textContent)})()`),true)
-      assert.deepEqual(await evaluate(`(() => {const grid=document.querySelector('${actualGrid}'),[a,b,c,d]=grid.children;
-        return [[...grid.querySelectorAll('dt')].map(el=>el.textContent),a.offsetWidth===b.offsetWidth,c.offsetWidth===d.offsetWidth,
-          a.offsetTop===b.offsetTop,c.offsetTop===d.offsetTop,c.offsetTop>a.offsetTop,getComputedStyle(b).borderInlineStartWidth,
-          getComputedStyle(c).borderBlockStartWidth,getComputedStyle(grid.parentElement).borderRadius,getComputedStyle(grid.parentElement).padding];})()`),
-        [['실제 활동 시간','실제 거리','평균 속도','평균 심박수','실제 경사도'],true,true,true,true,true,'1px','1px','5px','12px'])
+      assert.deepEqual(await evaluate(`(() => {const card = document.querySelector('${actualGrid}').parentElement;
+        return [getComputedStyle(card).borderRadius, getComputedStyle(card).padding];})()`), ['5px','12px'])
     }
     for (const view of ['summary','detail']) {
       await evaluate(`window.cardioSurface.setView('${view}')`)
@@ -799,10 +796,31 @@ test('real React reconciliation respects workout, settings, account, generation 
     await t.test('actual cardio fields fit all three record views and restore only inside the time editor', async () => {
       for (const width of [320, 393, 430]) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: true })
-        assert.equal(await evaluate(`window.cardioSurface.checkCardioRecord(${width})`), 18)
+        assert.equal(await evaluate(`window.cardioSurface.checkCardioRecord(${width})`), 21)
       }
       await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
       assert.equal(await evaluate('window.cardioSurface.checkCardioTimeEditing()'), true)
+      if (process.env.OVERLOAD_CAPTURE_CARDIO_GRID === '1') {
+        const evidence = resolve('logs/b04-cardio')
+        await mkdir(evidence, { recursive: true })
+        const capture = async (view, scenario, width) => {
+          await evaluate(`(async () => {
+            window.cardioSurface.setView('${view}'); window.cardioSurface.setScenario('${scenario}');
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            await document.fonts.ready;
+            document.querySelector('${actualGrid}').scrollIntoView({block:'nearest'});
+            await new Promise(requestAnimationFrame);
+          })()`)
+          const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
+          await writeFile(resolve(evidence, `${view}-${scenario}-${width}.png`), Buffer.from(shot.data, 'base64'))
+        }
+        for (const view of ['completed', 'summary', 'detail']) {
+          for (const scenario of ['default', 'bike', 'outdoor', 'stairs', 'other']) await capture(view, scenario, 393)
+        }
+        await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 852, deviceScaleFactor: 1, mobile: true })
+        for (const view of ['completed', 'summary', 'detail']) await capture(view, 'long', 320)
+        await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+      }
     })
     await t.test('fixed IndexedDB snapshot survives another completion and FINISH', async () => {
       const frozen = await evaluate(`import('/tests/fixtures/check-frozen-cardio.mjs').then(m => m.checkFrozenCardio())`)

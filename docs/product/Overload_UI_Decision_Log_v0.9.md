@@ -24,7 +24,7 @@
 | FRONT 18 숫자 초기값·확정·정정 | [10.47절](#front18-stage7-decision)의 값 상태, 완료 및 정정 정책을 따른다. |
 | FRONT 18 타이포그래피·아이콘·레이아웃 | [10.48절](#front18-stage8-decision)의 최종 UI와 적용 범위를 따른다. |
 | FRONT 18 추가 UI·PWA 새로고침 | [10.49절](#front18-refresh-decision)의 사용자 최종 승인과 앞선 결정의 대체 범위를 따른다. |
-| FRONT 통합과 유산소 공통 표시 | [10.50절](#front-integration-final)의 통합 최종 승인과 유산소 2×2 공통 규격을 적용한다. |
+| FRONT 통합과 유산소 공통 표시 | [10.50절](#front-integration-final)의 통합 승인, [10.54절](#b03-cardio-actual-ui)의 표시·원복 정책, [10.55절](#b04-cardio-grid-decision)의 가변 2열과 승인 상태를 따른다. |
 | 오프라인 운동 보호·기기 인계 | [10.46절](#offline-workout-protection)의 확정 정책을 적용한다. 이전 절의 선택 복구·정상/강제 인계 구분은 당시 결정이다. |
 | PWA 설치·오프라인·업데이트 및 인증·문서 열람 | [10.47절](#pwa-auth-policy)의 제품 정책과 [Frontend의 현행 업데이트 구현](../engineering/frontend.md#115-pwa-업데이트)을 구분한다. |
 | 일반 운동 실제 API·최종 검수 | [10.20절](#1020--일반-운동-실제-api와-최종-검수--2026-11-13)이 운동·기록 현행 UI/구현 경계의 기준이다. 이전 결정은 변경되지 않은 범위와 이력만 적용한다. |
@@ -1390,7 +1390,7 @@ Overload는 온라인 중심의 운동 기록 서비스이다.
 
 사용자는 `main` 공통 UI를 기준으로 통합된 실제 앱과 공통 UI Preview, 기기 인계와 유산소 표시의 후속 결함 수정 결과를 최종 승인했다. [구현 및 검증 기록](../engineering/frontend.md#front-integration-closeout)
 
-완료·종료 요약·기록 상세의 유산소 실측값에는 [공통 2×2 시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#front18-selection-dialog-visual)을 적용한다. 기록 정정에서는 원래 값과 다른 직접 입력값에만 강조를 적용한다. 속도·활동 시간으로 다시 계산된 거리는 기본색을 유지하며 기존 정밀도, 저장과 변경 이력 정책을 적용한다. [기록 정정 정책](#workout-record-detail-final) · [화면 조작](ui-ux.md#workout-record-batch-ux)
+당시 완료·종료 요약·기록 상세의 유산소 실측값은 공통 2×2로 표시했다. 현행 배치와 승인 상태는 [10.55절](#b04-cardio-grid-decision)을 따른다. 기록 정정에서는 원래 값과 다른 직접 입력값에만 강조를 적용한다. 속도·활동 시간으로 다시 계산된 거리는 기본색을 유지하며 기존 정밀도, 저장과 변경 이력 정책을 적용한다. [기록 정정 정책](#workout-record-detail-final) · [화면 조작](ui-ux.md#workout-record-batch-ux)
 
 <a id="general-navigation-scroll"></a>
 
@@ -1422,4 +1422,11 @@ Overload는 온라인 중심의 운동 기록 서비스이다.
 
 - 개별 완료·종료 요약·과거 기록 상세는 `실제 활동 시간`, `실제 거리`, `평균 속도`, `평균 심박수`, `실제 경사도` 중 해당 종목이 지원하는 필드와 단위를 공통으로 표시한다. 미입력은 `—`이며 확인한 0과 구분한다. 거리 출처는 보조 정보로 표시한다.
 - 읽기 상태는 현재 확정 활동 시간을 표시한다. 자동 측정 원본과 원복 조작은 활동 시간 편집을 열었을 때 표시한다. 원복 조건은 [10.53절](#b02-cardio-time)을 따른다. 시간 원복은 현재 시간의 정정 강조를 해제하며, 개별 운동 완료 취소는 진행 세션을 일시정지로 돌린다. 자동 계산 거리는 기본색을 사용한다.
-- F-19의 가변 2열에서 홀수 행과 구분선을 배치하는 작업은 B-04에서 진행한다. [시간 편집과 표시 항목](ui-ux.md#b03-cardio-actual-ux) · [시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#front18-selection-dialog-visual) · [구현과 검증 범위](../engineering/frontend.md#b03-cardio-actual-status)
+- [시간 편집과 표시 항목](ui-ux.md#b03-cardio-actual-ux) · [구현과 검증 범위](../engineering/frontend.md#b03-cardio-actual-status)
+
+<a id="b04-cardio-grid-decision"></a>
+
+## 10.55 · B-04 / F-19 유산소 실제값 가변 2열 — 2026-12-03
+
+- 세 읽기 전용 화면의 고정 2×2를 지원 항목 수에 맞춰 행이 늘어나는 2열로 변경했다. 트레드밀은 5개·3행, 자전거와 야외 운동은 4개·2행, 계단과 기타 운동은 2개·1행이다. 지원 항목만 렌더링한다.
+- 시연안은 전체 너비의 가로 구분선을 행 사이에, 세로 구분선을 두 항목이 있는 행에 둔다. 홀수 행의 마지막 항목은 왼쪽 반 폭에 놓고 오른쪽을 비운다. 최종 UI 승인과 실기기 검수는 대기 중이다. [시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#front18-selection-dialog-visual) · [구현과 검증 범위](../engineering/frontend.md#b04-cardio-grid-status)

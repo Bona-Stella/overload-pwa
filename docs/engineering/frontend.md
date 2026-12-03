@@ -610,7 +610,15 @@ B-02-R에서 FRONT 전체 회귀 862건과 ESLint·TypeScript·프로덕션 빌�
 - 개별 완료의 `CardioActual`과 종료 요약·기록 상세의 실제값 행을 `CardioRecordedMetrics`로 통합했다. 운동 종류에 따라 지원 필드만 표시하며, 원래 거리 정밀도와 출처, 미입력과 실제 0, 삭제 예정 표시를 보존한다. 기존 2열 안에서 라벨·수치·단위를 가능한 한 같은 줄에 배치한다. [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#front18-selection-dialog-visual)
 - 완료 확인과 종목별 기록 정정은 `CardioTimeField`를 공유한다. 시간 편집을 열 때 자동 측정 원본과 원복 조작이 표시된다. 완료 확인은 `시간 적용`, 기록 정정은 기존 인라인 초안과 `변경사항 저장`을 사용한다. B-02-R의 원복 조건과 PATCH 계약, 정정 감사 이력을 유지한다. [제품 결정 10.54](../product/Overload_UI_Decision_Log_v0.9.md#b03-cardio-actual-ui) · [실제값과 원복 조작](../product/ui-ux.md#b03-cardio-actual-ux)
 - 격리 Chromium에서 320·393·430px의 개별 완료·종료 요약·기록 상세를 54개 화면 조합으로 확인했다. 자동 원본 1124ms의 1초 → 직접 2초 → 자동 1초, 계산 거리와 시간 강조, 499ms·24시간 초과의 원복 제한, 정정·원복 PATCH를 합성 데이터로 검증했다. `workout-feedback-ui`와 `workspace-boundary`의 해당 회귀, IndexedDB 고정 Snapshot·FINISH, 관련 자동 검사 34건, TypeScript·ESLint·프로덕션 빌드가 통과했다. Windows의 종합 검사는 새 Vite 캐시와 짧은 전용 Chrome 프로필 경로의 복제본에서 확인했다.
-- 공통 4175 및 실기기 실행과 사용자 최종 화면 검토는 별도다. B-04에서 F-19의 가변 2열·홀수 행·구분선을 마감한다.
+- 공통 4175 및 실기기 실행과 사용자 최종 화면 검토는 별도다. F-19 배치는 아래 B-04를 따른다.
+
+<a id="b04-cardio-grid-status"></a>
+
+**B-04 / F-19 유산소 실제값 가변 2열 · 2026-12-03**
+
+- 개별 완료·종료 요약·과거 기록 상세의 `CardioRecordedMetrics`에서 지원 항목만 균등 2열에 배치한다. CSS Grid가 항목에 맞춰 행을 추가하고, 행을 시작하는 셀의 가로 구분선이 두 열을 잇는다. 세로 구분선은 오른쪽 셀이 있는 행에 생긴다. 마지막 홀수 항목은 왼쪽 반 폭에 남는다. 라벨·수치·단위와 거리 출처, 정정 강조, 숫자 입력과 B-02-R 저장 계약은 기존 규격을 따른다. [제품 결정 10.55](../product/Overload_UI_Decision_Log_v0.9.md#b04-cardio-grid-decision) · [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#front18-selection-dialog-visual)
+- B-03 격리 Chromium을 재사용해 320·393·430px, 세 화면, 일곱 표본의 63개 조합에서 행·구분선·라벨·0과 미입력·거리 출처·줄바꿈·가로 넘침을 확인했다. 24:00:00과 499.123456km 표본, 정정 강조·시간 원복·정정 PATCH·고정 IndexedDB Snapshot과 FINISH를 검증했다. Chromium 두 검사 22건, 관련 Node 테스트 82건, TypeScript·ESLint·프로덕션 빌드·`git diff --check`를 통과했다. Windows의 Chromium 검사는 짧은 전용 프로필과 격리 Vite 캐시의 복제본에서 실행했다. `OVERLOAD_CAPTURE_CARDIO_GRID=1`로 다섯 종목의 세 화면과 320px 긴 값 표본을 `logs/b04-cardio`에 캡처했다. [브라우저 검사](../../tests/workspace-boundary.test.mjs)
+- 단계 A를 적용했다. 단계 B의 홀수 행 시연안 최종 사용자 승인, 공통 4175 및 iPhone Safari·설치형 PWA 실기기 검수는 대기 중이다. 이 변경의 적용 범위는 기존 읽기 전용 표시다.
 
 **A-01 / F-16 진행 운동의 이전 수행 재조회 · 2026-12-02**
 

@@ -35,10 +35,11 @@ const scenarios = {
   short: recordScenario(plan, { ...rounded, activeMs: 2000, timerMs: 499, corrected: true, distanceKm: null, measurement: undefined }),
   over: recordScenario(plan, { ...rounded, activeMs: 86400000, timerMs: 86400001, corrected: true, distanceKm: null, measurement: undefined }),
   zero: recordScenario(plan, zero),
-  bike: recordScenario({ ...plan, kind: 'BIKE' }, { ...zero, measurement: { ...zero.measurement, actualInclinePercent: null } }),
-  outdoor: recordScenario({ ...plan, kind: 'OUTDOOR' }, { ...zero, measurement: { ...zero.measurement, actualInclinePercent: null } }),
-  stairs: recordScenario({ ...plan, kind: 'STAIRS', targetDistanceKm: null }, { ...zero, distanceKm: null, measurement: undefined }),
-  other: recordScenario({ ...plan, kind: 'OTHER', targetDistanceKm: null }, { ...zero, distanceKm: null, measurement: undefined }),
+  long: recordScenario(plan, { ...result, activeMs: 86400000, distanceKm: '499.123456' }),
+  bike: recordScenario({ ...plan, kind: 'BIKE', name: '실내 자전거' }, { ...zero, measurement: { ...zero.measurement, actualInclinePercent: null } }),
+  outdoor: recordScenario({ ...plan, kind: 'OUTDOOR', name: '야외 러닝' }, { ...zero, measurement: { ...zero.measurement, actualInclinePercent: null } }),
+  stairs: recordScenario({ ...plan, kind: 'STAIRS', name: '계단 오르기', targetDistanceKm: null }, { ...zero, distanceKm: null, measurement: undefined }),
+  other: recordScenario({ ...plan, kind: 'OTHER', name: '기타 유산소', targetDistanceKm: null }, { ...zero, distanceKm: null, measurement: undefined }),
 }
 for (const scenario of [scenarios.rounded, scenarios.manual]) {
   localStorage.setItem('overload.cardio-estimate.v1:' + scenario.state.server.userId, 'on')

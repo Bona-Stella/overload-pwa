@@ -14,11 +14,40 @@ const select = async (view, scenario) => {
   window.cardioSurface.setScenario(scenario)
   await render()
 }
+const near = (actual, expected) => Math.abs(actual - expected) < 0.1
+
+function checkGrid(record, fields, context) {
+  const grid = record.getBoundingClientRect()
+  const rowGap = parseFloat(getComputedStyle(record).rowGap)
+  const dividerColor = getComputedStyle(fields[1]).borderInlineStartColor
+  const cells = fields.map(cell => cell.getBoundingClientRect())
+  require(near(cells[0].top, grid.top) && near(cells.at(-1).bottom, grid.bottom), `${context} grid height`)
+  fields.forEach((field, index) => {
+    const cell = cells[index]
+    const secondColumn = index % 2 === 1
+    const expectedLeft = grid.left + (secondColumn ? grid.width / 2 : 0)
+    require(near(cell.left, expectedLeft) && near(cell.width, grid.width / 2), `${context} column ${index}`)
+    require(getComputedStyle(field).borderInlineStartWidth === (secondColumn ? '1px' : '0px'), `${context} vertical divider ${index}`)
+    if (secondColumn) {
+      require(near(cell.top, cells[index - 1].top) && near(cell.bottom, cells[index - 1].bottom), `${context} paired row ${index}`)
+    }
+    const divider = getComputedStyle(field, '::before')
+    if (!secondColumn && index > 0) {
+      require(near(cell.top, cells[index - 2].bottom + rowGap) && rowGap === 1, `${context} row gap ${index}`)
+      require(divider.borderBlockStartWidth === '1px' && divider.borderBlockStartColor === dividerColor &&
+        divider.insetInlineStart === '0px' && divider.insetBlockStart === '-1px' && near(parseFloat(divider.inlineSize), grid.width),
+      `${context} full-width horizontal divider ${index}`)
+    } else {
+      require(divider.content === 'none', `${context} unexpected horizontal divider ${index}`)
+    }
+  })
+}
 
 export async function checkCardioRecord(width) {
   const time = '실제 활동 시간', distance = '실제 거리', speed = '평균 속도', bpm = '평균 심박수', incline = '실제 경사도'
   const cases = {
     default: [[time, '20:30'], [distance, '3.234567 km'], [speed, '6.1 km/h'], [bpm, '142 BPM'], [incline, '—']],
+    long: [[time, '24:00:00'], [distance, '499.123456 km'], [speed, '6.1 km/h'], [bpm, '142 BPM'], [incline, '—']],
     zero: [[time, '20:30'], [distance, '0.0 km'], [speed, '0.0 km/h'], [bpm, '—'], [incline, '0.0 %']],
     bike: [[time, '20:30'], [distance, '0.0 km'], [speed, '0.0 km/h'], [bpm, '—']],
     outdoor: [[time, '20:30'], [distance, '0.0 km'], [speed, '0.0 km/h'], [bpm, '—']],
@@ -34,17 +63,32 @@ export async function checkCardioRecord(width) {
       const fields = [...record.children]
       const actual = fields.map(cell => [cell.querySelector('dt').textContent, cell.querySelector('dd').textContent])
       require(JSON.stringify(actual) === JSON.stringify(expected), `${context} ${JSON.stringify(actual)}`)
+      checkGrid(record, fields, context)
+      const distanceSource = record.querySelector('dd + dd')?.textContent
+      const expectedSource = ['default', 'long'].includes(scenario) ? '직접 입력 거리' : expected.length > 2 ? '계산 거리' : undefined
+      require(distanceSource === expectedSource, `${context} distance source`)
       require(record.querySelectorAll('[aria-label="미입력"]').length === expected.filter(([, value]) => value === '—').length, `${context} missing values`)
       require(!/자동 기록|자동 측정 원본/.test(record.textContent), `${context} automatic time outside editor`)
       require(innerWidth === width && document.documentElement.scrollWidth <= width, `${context} page overflow`)
       for (const cell of fields) {
-        const [label, value] = [cell.querySelector('dt'), cell.querySelector('dd')].map(node => node.getBoundingClientRect())
+        const valueNode = cell.querySelector('dd')
+        const labelNode = cell.querySelector('dt')
+        const label = labelNode.getBoundingClientRect()
+        const value = valueNode.getBoundingClientRect()
         const { left, right } = cell.getBoundingClientRect()
         const css = getComputedStyle(cell)
         const available = cell.clientWidth - parseFloat(css.paddingInlineStart) - parseFloat(css.paddingInlineEnd)
+        for (const content of [labelNode, ...cell.querySelectorAll('dd')]) {
+          require(content.scrollWidth <= content.clientWidth, `${context} text overflow`)
+        }
         require(right <= width && left >= 0 && label.right <= right && value.right <= right, `${context} cell overflow`)
-        if (label.width + value.width + parseFloat(css.columnGap) <= available - 1) {
-          require(label.left < value.left && label.top < value.bottom && value.top < label.bottom, `${context} unnecessary wrap`)
+        const sameLine = label.left < value.left && label.top < value.bottom && value.top < label.bottom
+        const valueWraps = value.height > parseFloat(getComputedStyle(valueNode).lineHeight) + 1
+        if (label.width + value.width + parseFloat(css.columnGap) <= available - 1 && !valueWraps) {
+          require(sameLine, `${context} unnecessary wrap`)
+        }
+        if (scenario === 'long' && width === 320 && cell === fields[1]) {
+          require(!sameLine || valueWraps, `${context} long distance should wrap inside the cell`)
         }
       }
       checked++
