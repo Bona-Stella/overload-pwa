@@ -1,0 +1,128 @@
+const recordSelector = '[aria-label="실제 완료 기록"]'
+const correctionSelector = '[aria-label="수행 정정"]'
+const render = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+const require = (condition, message) => { if (!condition) throw Error(message) }
+const element = selector => document.querySelector(selector)
+const button = label => [...document.querySelectorAll('button')].find(b => b.ariaLabel === label || b.textContent.trim() === label)
+const click = async target => {
+  require(target && !target.disabled, 'Enabled button expected')
+  target.click()
+  await render()
+}
+const select = async (view, scenario) => {
+  window.cardioSurface.setView(view)
+  window.cardioSurface.setScenario(scenario)
+  await render()
+}
+
+export async function checkCardioRecord(width) {
+  const time = '실제 활동 시간', distance = '실제 거리', speed = '평균 속도', bpm = '평균 심박수', incline = '실제 경사도'
+  const cases = {
+    default: [[time, '20:30'], [distance, '3.234567 km'], [speed, '6.1 km/h'], [bpm, '142 BPM'], [incline, '—']],
+    zero: [[time, '20:30'], [distance, '0.0 km'], [speed, '0.0 km/h'], [bpm, '—'], [incline, '0.0 %']],
+    bike: [[time, '20:30'], [distance, '0.0 km'], [speed, '0.0 km/h'], [bpm, '—']],
+    outdoor: [[time, '20:30'], [distance, '0.0 km'], [speed, '0.0 km/h'], [bpm, '—']],
+    stairs: [[time, '20:30'], [bpm, '—']],
+    other: [[time, '20:30'], [bpm, '—']],
+  }
+  let checked = 0
+  for (const view of ['completed', 'summary', 'detail']) {
+    for (const [scenario, expected] of Object.entries(cases)) {
+      await select(view, scenario)
+      const context = `${view} ${scenario} ${width}px`
+      const record = element(recordSelector)
+      const fields = [...record.children]
+      const actual = fields.map(cell => [cell.querySelector('dt').textContent, cell.querySelector('dd').textContent])
+      require(JSON.stringify(actual) === JSON.stringify(expected), `${context} ${JSON.stringify(actual)}`)
+      require(record.querySelectorAll('[aria-label="미입력"]').length === expected.filter(([, value]) => value === '—').length, `${context} missing values`)
+      require(!/자동 기록|자동 측정 원본/.test(record.textContent), `${context} automatic time outside editor`)
+      require(innerWidth === width && document.documentElement.scrollWidth <= width, `${context} page overflow`)
+      for (const cell of fields) {
+        const [label, value] = [cell.querySelector('dt'), cell.querySelector('dd')].map(node => node.getBoundingClientRect())
+        const { left, right } = cell.getBoundingClientRect()
+        const css = getComputedStyle(cell)
+        const available = cell.clientWidth - parseFloat(css.paddingInlineStart) - parseFloat(css.paddingInlineEnd)
+        require(right <= width && left >= 0 && label.right <= right && value.right <= right, `${context} cell overflow`)
+        if (label.width + value.width + parseFloat(css.columnGap) <= available - 1) {
+          require(label.left < value.left && label.top < value.bottom && value.top < label.bottom, `${context} unnecessary wrap`)
+        }
+      }
+      checked++
+    }
+  }
+  return checked
+}
+
+export async function checkCardioTimeEditing() {
+  const currentTime = () => element(`${recordSelector} dd span`)
+  const editTime = label => button('실제 활동 시간 ' + label)
+  const restore = () => button('자동 기록으로 복원')
+  const original = () => document.body.textContent.match(/자동 측정 원본 [\d:]+/)?.[0]
+  const warning = 'rgb(214, 188, 101)'
+  const checkTime = (value, corrected) => {
+    require(currentTime().textContent === value, 'Unexpected activity time')
+    require((getComputedStyle(currentTime()).color === warning) === corrected, 'Unexpected activity time color')
+    const distance = element(`${recordSelector} > div:nth-child(2) dd span`)
+    require(getComputedStyle(distance).color !== warning, 'Calculated distance must keep its normal color')
+  }
+  const openCorrection = async () => {
+    await click(button('운동 기록 메뉴'))
+    await click(button('기록 정정'))
+    await click(element('[aria-label="유산소 수행"] button[aria-expanded="false"]'))
+    require(!original() && !restore(), 'Automatic time visible before time editing')
+    await click(editTime('편집'))
+  }
+  const enterSeconds = async seconds => {
+    await click(button('실제 활동 초'))
+    await click(button('직접 입력'))
+    const input = element('dialog[open]:not(:has(dialog[open])) input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, seconds)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await click(button('확인'))
+  }
+
+  await select('review', 'rounded')
+  require(!original() && !restore(), 'Automatic time visible in completion review before time editing')
+  await click(editTime('수정'))
+  require(original() === '자동 측정 원본 00:00:01' && !restore(), 'Original 1124 ms must round to 1 second')
+  await enterSeconds('2')
+  await click(button('시간 적용'))
+  require(window.cardioSurface.draft.correctedSeconds === '2' && !original(), 'Completion review manual time')
+  const reviewClock = () => element('[class*="timerStatus"]').previousElementSibling.textContent
+  require(reviewClock() === '00:00:02', 'Completion review timer should show the applied time')
+  require(getComputedStyle(editTime('수정').previousElementSibling.firstElementChild).color === warning, 'Manual review time must be highlighted')
+  await click(editTime('수정'))
+  await click(restore())
+  require(window.cardioSurface.draft.correctedSeconds === null && !original(), 'Completion review restore must clear manual time')
+  require(reviewClock() === '00:00:01', 'Completion review timer should show the restored time')
+  require(getComputedStyle(editTime('수정').previousElementSibling.firstElementChild).color !== warning, 'Restored review time must keep its normal color')
+  require(button('완료 취소 · 일시정지로 돌아가기'), 'Completion cancellation must remain separate')
+
+  await select('detail', 'rounded')
+  checkTime('0:01', false)
+  await openCorrection()
+  await enterSeconds('2')
+  checkTime('0:02', true)
+  require(element(`${correctionSelector} button[aria-label="실제 거리 수정"]`).previousElementSibling.textContent.includes('0.0 km'), 'Calculated distance stays available in the editor')
+  require(element(`${recordSelector} > div:nth-child(2) dd`).textContent === '0.004444 km', 'Distance must reflect 2 confirmed seconds')
+  await click(restore())
+  checkTime('0:01', false)
+  require(!button('변경사항 저장') || button('변경사항 저장').disabled, 'Restoring current automatic time must clear the pending edit')
+
+  await select('detail', 'manual')
+  checkTime('0:02', true)
+  await openCorrection()
+  await click(restore())
+  checkTime('0:01', false)
+  await click(button('변경사항 저장'))
+  const patch = window.cardioSurface.correction
+  require(patch.activeMs === 1000 && patch.corrected === false && patch.timerMs === undefined && patch.measurement.distanceSource === 'CALCULATED', 'Explicit restore PATCH must preserve timer and apply the rounded automatic time')
+
+  for (const [scenario, originalTime] of [['short', '00:00:00'], ['over', '24:00:00']]) {
+    await select('detail', scenario)
+    await openCorrection()
+    require(original() === '자동 측정 원본 ' + originalTime && restore()?.disabled, `${scenario} must block restoration despite rounding`)
+  }
+  await select('detail', 'default')
+  return true
+}

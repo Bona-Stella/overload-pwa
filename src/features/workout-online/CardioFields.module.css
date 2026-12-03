@@ -14,6 +14,8 @@
 .intensity > button { white-space: nowrap; }
 .timeActions { display: flex; gap: 8px; }
 .timeActions > button { flex: 1 1 0; min-width: 0; font-size: 13px; }
+.automaticTime { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 8px; }
+.automaticTime small { font-size: var(--font-metadata); overflow-wrap: anywhere; }
 
 .extra, .note { grid-column: 1 / -1; min-width: 0; }
 .note { color: var(--text-muted); }

@@ -763,8 +763,8 @@ test('real React reconciliation respects workout, settings, account, generation 
       const view = 'completed'
       await evaluate(`window.cardioSurface.setView('${view}')`)
       await wait(() => evaluate(`!!document.querySelector('${actualGrid}')`))
-      assert.equal(await evaluate(`(() => {const grid=document.querySelector('${actualGrid}');const values=grid.querySelectorAll('[data-modified]');
-        return values.length===1 && values[0].textContent==='20:30' && grid.textContent.includes('자동 기록 20:00') && !grid.textContent.includes('수정됨')})()`),true)
+      assert.equal(await evaluate(`(() => {const grid=document.querySelector('${actualGrid}');const values=grid.querySelectorAll('[data-numeric-value="modified"]');
+        return values.length===1 && values[0].textContent==='20:30' && !/자동 기록|자동 측정 원본|수정됨/.test(grid.textContent)})()`),true)
       assert.deepEqual(await evaluate(`(() => {const grid=document.querySelector('${actualGrid}'),[a,b,c,d]=grid.children;
         return [[...grid.querySelectorAll('dt')].map(el=>el.textContent),a.offsetWidth===b.offsetWidth,c.offsetWidth===d.offsetWidth,
           a.offsetTop===b.offsetTop,c.offsetTop===d.offsetTop,c.offsetTop>a.offsetTop,getComputedStyle(b).borderInlineStartWidth,
@@ -776,7 +776,8 @@ test('real React reconciliation respects workout, settings, account, generation 
       const recordGrid = `[aria-label="유산소 수행"] ${actualGrid}`
       await wait(() => evaluate(`!!document.querySelector('${recordGrid}')`))
       const measurements = await evaluate(`document.querySelector('${recordGrid}').textContent`)
-      assert.match(measurements, /20:30 · 3\.234567km.*평균 속도 6\.1km\/h.*평균 심박수 142 BPM.*자동 기록 20:00/)
+      assert.match(measurements, /실제 활동 시간20:30실제 거리3\.234567 km.*평균 속도6\.1 km\/h평균 심박수142 BPM실제 경사도—/)
+      assert.doesNotMatch(measurements, /자동 기록|자동 측정 원본/)
     }
     await evaluate(`document.querySelector('button[aria-label="운동 기록 메뉴"]').click()`)
     await evaluate(`(${findButton('기록 정정')}).click()`)
@@ -784,6 +785,7 @@ test('real React reconciliation respects workout, settings, account, generation 
     await evaluate(`document.querySelector('button[aria-label="실제 활동 시간 편집"]').click()`)
     await wait(() => evaluate('!!document.querySelector(".duration-wheels")'))
     assert.ok(await accessible('button', '실제 활동 시간 편집'))
+    assert.match(await evaluate('document.querySelector(\'[aria-label="수행 정정"]\').textContent'), /자동 측정 원본 00:20:00.*자동 기록으로 복원/)
     assert.match(await evaluate('document.querySelector(".duration-wheels").textContent'), /30 초/)
     await evaluate(`document.querySelector('button[aria-label="평균 심박수 (BPM)"]').click()`)
     await clickInDialog('직접 입력')
@@ -794,6 +796,14 @@ test('real React reconciliation respects workout, settings, account, generation 
     await wait(() => evaluate('!!window.cardioSurface.correction'))
     assert.deepEqual(await evaluate(`(({activeMs,distanceKm,averageBpm,measurement})=>({activeMs,distanceKm,averageBpm,measurement}))(window.cardioSurface.correction)`),
       {averageBpm:143}, 'a BPM correction preserves the untouched precise measurements by omission')
+    await t.test('actual cardio fields fit all three record views and restore only inside the time editor', async () => {
+      for (const width of [320, 393, 430]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: true })
+        assert.equal(await evaluate(`window.cardioSurface.checkCardioRecord(${width})`), 18)
+      }
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+      assert.equal(await evaluate('window.cardioSurface.checkCardioTimeEditing()'), true)
+    })
     await t.test('fixed IndexedDB snapshot survives another completion and FINISH', async () => {
       const frozen = await evaluate(`import('/tests/fixtures/check-frozen-cardio.mjs').then(m => m.checkFrozenCardio())`)
       assert.deepEqual(frozen, { times: [[1124,1000,false], [1500,2000,false]], snapshotActiveMs: 1000, exactFinish: true, otherEpoch: null, otherGeneration: null })

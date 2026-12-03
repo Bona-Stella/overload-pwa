@@ -34,7 +34,7 @@ export function CardioActualFields({ time, draft, bpm, bpmConfirmed, initial, ac
   return <div className={`${styles.fields} ${styles.planFields}`}>
     {time}
     {motion && <CardioNumberField field="distance" label="실제 거리" value={distance} actual
-      valueState={distanceCandidate || provisionalDistance ? 'initial' : distanceModified && (distance || original) ? 'modified' : distance ? 'confirmed' : 'empty'}
+      valueState={distanceCandidate || provisionalDistance && !original ? 'initial' : distanceModified && (distance || original) ? 'modified' : distance ? 'confirmed' : 'empty'}
       onChange={!disabled && onChange ? next => {
         const canRestoreSource = original?.measurement?.distanceSource !== 'CALCULATED' ||
           displayedCardioDistance({ ...draft, distanceSource: 'derived' }, activeMs, true) === next

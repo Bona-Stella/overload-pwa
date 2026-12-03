@@ -38,7 +38,3 @@ export function compactDuration(milliseconds: number | string | null | undefined
   const remainder = String(seconds % 60n).padStart(2, '0')
   return (hours ? hours + ':' + minutes.padStart(2, '0') : minutes) + ':' + remainder
 }
-
-export function compactCardioDuration(milliseconds: number | null) {
-  return milliseconds === null ? '—' : compactDuration(Number(roundedDurationMs(milliseconds)) * 1000)
-}

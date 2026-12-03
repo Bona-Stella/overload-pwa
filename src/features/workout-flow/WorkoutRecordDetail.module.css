@@ -105,9 +105,6 @@
 .correctionNumbers > div { min-width: 0; }
 .correctionNumbers > div + div { border-inline-start: 1px solid var(--border-subtle); }
 .correctionNumbers :global([role='group']) > button { font-size: 14px; }
-.correctionTime { display: grid; justify-items: center; gap: 4px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 8px; }
-.correctionTime > span { color: var(--text-muted); font-size: 12px; }
-.correctionTime > div { width: 100%; text-align: center; }
 
 .editorActions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .correction .editorActions > button { min-height: 44px; padding-inline: 8px; font-size: 12px; white-space: nowrap; }
@@ -148,6 +145,6 @@
 .detail .saveBatch:enabled { background: var(--record-correction-cta); border-color: var(--record-correction-cta); color: var(--on-accent); }
 .deletionLabel, [data-deletion] strong { color: var(--status-danger-text); }
 [data-deletion] strong { text-decoration: line-through; }
-.detail .deletionLabel, [data-deletion] :is(.changedValue, [data-modified]) { color: var(--status-danger-text); }
+.detail .deletionLabel, [data-deletion] .changedValue { color: var(--status-danger-text); }
 .deletionLabel { text-decoration: none; }
 .changeDetails + .changeDetails { border-top: 1px solid var(--border-subtle); padding-top: 10px; }

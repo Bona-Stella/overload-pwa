@@ -242,13 +242,13 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
             const grid=await evaluate(`(() => {
               const grid=document.querySelector('dl[aria-label="실제 완료 기록"]')
               const boxes=[...grid.children].map(cell=>cell.getBoundingClientRect())
-              return {labels:[...grid.querySelectorAll('dt')].slice(0,4).map(dt=>dt.textContent),values:[...grid.querySelectorAll('dd')].slice(0,4).map(dd=>dd.textContent),
+              return {labels:[...grid.querySelectorAll('dt')].slice(0,4).map(dt=>dt.textContent),values:[...grid.children].slice(0,4).map(cell=>cell.querySelector('dd').textContent),
                 calculated:grid.textContent.includes('계산 거리'), missing:!!grid.querySelector('[aria-label="미입력"]'),
                 incline:grid.querySelector(':scope > div:last-child dt')?.textContent,
                 aligned:boxes[0].x===boxes[2].x&&boxes[1].x===boxes[3].x&&boxes[0].y===boxes[1].y&&boxes[2].y===boxes[3].y&&boxes[2].y>boxes[0].y,
                 fits:document.documentElement.scrollWidth<=innerWidth&&boxes.every(box=>box.left>=0&&box.right<=innerWidth)}
             })()`)
-            assert.deepEqual(grid,{labels:['실제 활동 시간','실제 거리','평균 속도','평균 심박수'],values:['10:00','1.0km','6.0km/h','—'],calculated:true,missing:true,incline:'실제 경사도',aligned:true,fits:true},`${view} at ${width}px`)
+            assert.deepEqual(grid,{labels:['실제 활동 시간','실제 거리','평균 속도','평균 심박수'],values:['10:00','1.0 km','6.0 km/h','—'],calculated:true,missing:true,incline:'실제 경사도',aligned:true,fits:true},`${view} at ${width}px`)
           }
         }
       } finally {
@@ -283,7 +283,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         await evaluate(`window.feedback.estimateCardio(true);window.feedback.record('derived-cardio')`)
         await openEditor()
         await edit('실제 평균 속도 (km/h)','12')
-        assert.deepEqual(await numeric(),{distance:['2.0','initial'],speed:['12.0','modified']})
+        assert.deepEqual(await numeric(),{distance:['2.0','confirmed'],speed:['12.0','modified']})
         await edit('실제 거리 수정','3')
         assert.deepEqual(await numeric(),{distance:['3.0','modified'],speed:['12.0','modified']})
         await edit('실제 평균 속도 (km/h)','6')
@@ -929,9 +929,9 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       if(captureEvidence)await writeFile(resolve(directory,'integrated-record-'+width+'.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true})).data,'base64'))
     }
     assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'WEIGHT/CARDIO summary fonts')
-    assert.equal(await evaluate(`document.querySelector('[aria-label="실제 완료 기록"] strong [class*="changedValue"]').textContent`),'20:30',
+    assert.equal(await evaluate(`document.querySelector('[aria-label="실제 완료 기록"] [data-numeric-value="modified"]').textContent`),'20:30',
       'summary highlights the corrected activity time and preserves rounded seconds')
-    assert.match(await evaluate('document.querySelector(\'[aria-label="유산소 수행"]\').textContent'),/자동 기록 20:00/)
+    assert.doesNotMatch(await evaluate('document.querySelector(\'[aria-label="유산소 수행"]\').textContent'),/자동 기록|자동 측정 원본/)
     await evaluate("window.feedback.record('detail')")
     const recordMenu = 'button[aria-label="운동 기록 메뉴"]'
     const menuAction = expression => evaluate(`(menu=>{${expression}})(document.querySelector(${JSON.stringify(recordMenu)}))`)

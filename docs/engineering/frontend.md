@@ -603,7 +603,14 @@ iPhone의 화면 구조를 고려합니다.
 
 B-02-R에서 FRONT 전체 회귀 862건과 ESLint·TypeScript·프로덕션 빌드가 통과했다. 격리 Chrome·Spring·PostgreSQL에서 원본 1124ms의 자동 1초 → 직접 2초 → 자동 1초, 계산 거리, IndexedDB 재시작 복원, 고정 Snapshot·FINISH 재전송, 계정·편집권 경계를 검증했다. iPhone Safari와 설치형 PWA 실기기 검수는 남아 있다. [이전 B-02 검증 이력](../tasks/b-02-cardio-time.md)
 
-기존 UI/UX 3.8의 심박 상한 300과 경사도 미지원 설명은 현재 유산소 실측 API의 평균 심박 20~250 BPM·트레드밀 실제 경사도 계약과 차이가 있다. 해당 문구의 정합성 정리는 별도 과제다.
+<a id="b03-cardio-actual-status"></a>
+
+**B-03 / F-05·F-08 유산소 실제값과 원복 UI · 2026-12-03**
+
+- 개별 완료의 `CardioActual`과 종료 요약·기록 상세의 실제값 행을 `CardioRecordedMetrics`로 통합했다. 운동 종류에 따라 지원 필드만 표시하며, 원래 거리 정밀도와 출처, 미입력과 실제 0, 삭제 예정 표시를 보존한다. 기존 2열 안에서 라벨·수치·단위를 가능한 한 같은 줄에 배치한다. [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#front18-selection-dialog-visual)
+- 완료 확인과 종목별 기록 정정은 `CardioTimeField`를 공유한다. 시간 편집을 열 때 자동 측정 원본과 원복 조작이 표시된다. 완료 확인은 `시간 적용`, 기록 정정은 기존 인라인 초안과 `변경사항 저장`을 사용한다. B-02-R의 원복 조건과 PATCH 계약, 정정 감사 이력을 유지한다. [제품 결정 10.54](../product/Overload_UI_Decision_Log_v0.9.md#b03-cardio-actual-ui) · [실제값과 원복 조작](../product/ui-ux.md#b03-cardio-actual-ux)
+- 격리 Chromium에서 320·393·430px의 개별 완료·종료 요약·기록 상세를 54개 화면 조합으로 확인했다. 자동 원본 1124ms의 1초 → 직접 2초 → 자동 1초, 계산 거리와 시간 강조, 499ms·24시간 초과의 원복 제한, 정정·원복 PATCH를 합성 데이터로 검증했다. `workout-feedback-ui`와 `workspace-boundary`의 해당 회귀, IndexedDB 고정 Snapshot·FINISH, 관련 자동 검사 34건, TypeScript·ESLint·프로덕션 빌드가 통과했다. Windows의 종합 검사는 새 Vite 캐시와 짧은 전용 Chrome 프로필 경로의 복제본에서 확인했다.
+- 공통 4175 및 실기기 실행과 사용자 최종 화면 검토는 별도다. B-04에서 F-19의 가변 2열·홀수 행·구분선을 마감한다.
 
 **A-01 / F-16 진행 운동의 이전 수행 재조회 · 2026-12-02**
 

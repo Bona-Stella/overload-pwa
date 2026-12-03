@@ -181,7 +181,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
             ? <><CardioRecordGoals plan={item.plan} prefix="시작 목표" /><CardioRecordGoals plan={item.appliedPlan} prefix="적용 목표" /></>
             : item.plan && <CardioRecordGoals plan={item.plan} />}
           {item.result
-            ? <CardioRecordedMetrics result={item.result} plan={item.appliedPlan ?? item.plan} corrected={correctedFields} deleted={isDeleted(item.recordId)} />
+            ? <CardioRecordedMetrics result={item.result} kind={(item.appliedPlan ?? item.plan)?.kind} corrected={correctedFields} deleted={isDeleted(item.recordId)} />
             : <p className={styles.recordGoal}>{item.phase === 'ready' ? '미수행' : '미완료 · 건너뜀'} · 수행 기록 없음</p>}
           {controls && controls.editor}
         </section>})}

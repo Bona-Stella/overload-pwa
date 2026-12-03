@@ -122,9 +122,9 @@ test('immediate summary uses the original set count and shows only saved cardio 
  assert.match(mixed,/10\.31 · 토 · 21:00–22:10/)
  assert.match(mixed,/총 3\/3세트 · 총 750kg/)
  assert.match(mixed,/수행 기록 1종목 · 목표 달성 1\/1/)
- assert.match(mixed,/20:00.*2\.5km.*직접 입력 거리/)
- assert.match(mixed,/평균 속도 <b>7\.5km\/h<\/b>/)
- assert.doesNotMatch(mixed,/평균 심박수/)
+ assert.match(mixed,/20:00.*2\.5<\/span><small> km<\/small>.*직접 입력 거리/)
+ assert.match(mixed,/<dt>평균 속도<\/dt><dd><span>7\.5<\/span><small> km\/h<\/small>/)
+ assert.match(mixed,/<dt>평균 심박수<\/dt><dd><span data-numeric-value="empty" aria-label="미입력">—/)
  assert.doesNotMatch(mixed,/경사도|운동 기록 메뉴|운동 기록 상세|<h2>중량 검토<\/h2>|중량 검토 결과를 확인하지 못했습니다/)
 
  s.initialPlan.weightExercises=[]
@@ -191,16 +191,17 @@ test('detail keeps one common title, distinguishes unknown timing from zero, and
  assert.match(html,/중량 변경 승인 이력/);assert.doesNotMatch(html,/기록 보존 안내/);assert.match(html,/기록으로 돌아가기/)
 })
 
-test('detail shows cardio values and original time without a per-value correction badge',()=>{
+test('detail labels cardio values and shows only the confirmed time with its correction color',()=>{
  for(const corrected of [false,true]){
   const s=mixedRecord(),result=s.snapshot.state.cardioResults[0].result
   result.corrected=corrected;result.measurement={actualSpeedKmh:'7.5',distanceSource:'MANUAL'};result.averageBpm=125
   const before=structuredClone(s),data=summaryData(s),html=render(WorkoutSummary,{...data,detail:true,manufacturers:[],onBack(){}})
   assert.doesNotMatch(html,/class="corrected"/)
-  assert.match(html,/2\.5km.*직접 입력 거리/)
-  assert.match(html,/평균 속도 <b>7\.5km\/h<\/b>/)
-  assert.match(html,/평균 심박수 <b>125 BPM<\/b>/)
-  assert.doesNotMatch(html,/\(수정\)/);if(corrected)assert.match(html,/자동 기록/)
+  assert.match(html,/<dt>실제 거리<\/dt><dd><span>2\.5<\/span><small> km<\/small>.*직접 입력 거리/)
+  assert.match(html,/<dt>평균 속도<\/dt><dd><span>7\.5<\/span><small> km\/h<\/small>/)
+  assert.match(html,/<dt>평균 심박수<\/dt><dd><span>125<\/span><small> BPM<\/small>/)
+  assert.match(html, corrected ? /<dt>실제 활동 시간<\/dt><dd><span data-numeric-value="modified">20:00/ : /<dt>실제 활동 시간<\/dt><dd><span>20:00/)
+  assert.doesNotMatch(html,/\(수정\)|자동 기록|자동 측정 원본/)
   assert.deepEqual(s,before)
  }
 })
@@ -218,18 +219,19 @@ test('record metrics retain exact distance and display only actual values with g
  const before=structuredClone(s)
  const data=summaryData(s),html=render(WorkoutSummary,{...data,manufacturers:[],onBack(){}})
  assert.match(html,/1\.5km/)
- assert.match(html,/1\.45km.*직접 입력 거리/)
+ assert.match(html,/1\.45<\/span><small> km<\/small>.*직접 입력 거리/)
  assert.match(html,/2\.5%/)
- assert.match(html,/실제 경사도 <b>3\.5%<\/b>/)
+ assert.match(html,/<dt>실제 경사도<\/dt><dd><span>3\.5<\/span><small> %<\/small>/)
  assert.match(html,/9\.1km\/h/)
- assert.match(html,/평균 속도 <b>8\.1km\/h<\/b>/)
+ assert.match(html,/<dt>평균 속도<\/dt><dd><span>8\.1<\/span><small> km\/h<\/small>/)
  assert.doesNotMatch(html,/512345|123456/)
  assert.deepEqual(s,before)
  assert.match(html,/심박수 120–160.*BPM.*케이던스 180.*SPM 이하/)
  assert.match(html,/거리 목표 미달/)
  assert.doesNotMatch(html,/강도 목표 미달/)
  assert.match(html,/data-kind="corrected">수정됨/)
- assert.doesNotMatch(html,/십자|평균 심박수|전체 운동 시간 일부 확인/)
+ assert.match(html,/<dt>평균 심박수<\/dt><dd><span data-numeric-value="empty" aria-label="미입력">—/)
+ assert.doesNotMatch(html,/십자|전체 운동 시간 일부 확인/)
 })
 
 test('record history groups only server transaction versions, retaining distinct simultaneous entries', () => {

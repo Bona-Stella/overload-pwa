@@ -3,45 +3,18 @@ import { cardioReview, cardioStopwatch } from '../../components/icons/workout.ts
 
 import type { ReactNode } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
-import { compactCardioDuration, compactDuration, formatDuration, roundedDurationMs } from '../../components/duration.ts'
-import { calculatedSpeed, cardioMotionValue, distanceSourceLabel, estimatedCardioDistance, projectCardioResult } from '../workout-online/cardio-measurement.ts'
+import { compactDuration, formatDuration, roundedDurationMs } from '../../components/duration.ts'
+import { calculatedSpeed, estimatedCardioDistance, projectCardioResult } from '../workout-online/cardio-measurement.ts'
 import { CardioTimeField } from '../workout-online/CardioTimeField.tsx'
-import { CardioValue } from './CardioValueRow.tsx'
+import { CardioRecordedMetrics } from './CardioRecord.tsx'
 import { CardioActualFields } from '../workout-online/CardioActualFields.tsx'
 import { cardioPlanLabel, cardioPlansMatch, supportsCardioMotion } from '../workout-online/cardio-draft.ts'
 import { CardioGoalRows } from '../workout-online/CardioGoalRows.tsx'
-import type { RecordField } from '../workout-online/record-changes.ts'
+import { automaticCardioMs } from '../workout-online/validation.ts'
 import { cardioPhaseLabel } from './types.ts'
-import type { ActualCardio, CardioDraft, CardioFocusData } from './types.ts'
+import type { CardioDraft, CardioFocusData } from './types.ts'
 import styles from './WorkoutFlow.module.css'
 import cardioStyles from './CardioFocus.module.css'
-
-export function CardioActual({ result, correctedFields, timeModified = correctedFields?.has('time'), showIncline = false }: {
-  result: ActualCardio; correctedFields?: ReadonlySet<RecordField>; timeModified?: boolean; showIncline?: boolean
-}) {
-  const speed = result.measurement?.actualSpeedKmh ?? null
-  const incline = result.measurement?.actualInclinePercent ?? null
-  const empty = <span data-numeric-value="empty" aria-label="미입력">—</span>
-  return <dl className={cardioStyles.actualGrid} aria-label="실제 완료 기록">
-    <div><dt>실제 활동 시간</dt>
-      <dd><CardioValue modified={timeModified}>{compactDuration(result.activeMs)}</CardioValue></dd>
-      {result.corrected && <small>자동 기록 {compactCardioDuration(result.timerMs)}</small>}
-    </div>
-    <div><dt>실제 거리</dt>
-      <dd>{result.distanceKm === null ? empty : <><CardioValue modified={correctedFields?.has('distance')}>{cardioMotionValue(result.distanceKm)}</CardioValue><small>km</small></>}</dd>
-      {result.distanceKm !== null && <small>{distanceSourceLabel(result.measurement?.distanceSource)}</small>}
-    </div>
-    <div><dt>평균 속도</dt>
-      <dd>{speed === null ? empty : <><CardioValue modified={correctedFields?.has('speed')}>{cardioMotionValue(speed)}</CardioValue><small>km/h</small></>}</dd>
-    </div>
-    <div><dt>평균 심박수</dt>
-      <dd>{result.averageBpm === null ? empty : <><CardioValue modified={correctedFields?.has('bpm')}>{result.averageBpm}</CardioValue><small>BPM</small></>}</dd>
-    </div>
-    {(showIncline || incline !== null) && <div><dt>실제 경사도</dt>
-      <dd>{incline === null ? empty : <><CardioValue modified={correctedFields?.has('incline')}>{cardioMotionValue(incline)}</CardioValue><small>%</small></>}</dd>
-    </div>}
-  </dl>
-}
 
 function CardioReview({ draft, activeMs, plan, previous, estimate, issue, onDraft, onCancel, preview }: {
   draft: CardioDraft; activeMs: number; plan: CardioFocusData['plan']; estimate: boolean; issue: ReactNode
@@ -52,6 +25,9 @@ function CardioReview({ draft, activeMs, plan, previous, estimate, issue, onDraf
   const measuredSeconds = String(roundedDurationMs(activeMs))
   const recordMs = Number(draft.correctedSeconds ?? measuredSeconds) * 1000
   const modified = draft.correctedSeconds !== null
+  const applyTime = (correctedSeconds: string | null, activeMs: number) => {
+    onDraft({ correctedSeconds, ...(motion ? estimatedCardioDistance(draft, plan.targetDistanceKm, activeMs, estimate) : {}) })
+  }
   const estimated = estimatedCardioDistance(draft, plan.targetDistanceKm, recordMs, estimate)
   const pastDistance = previous?.distanceKm
   const initial = {
@@ -69,10 +45,9 @@ function CardioReview({ draft, activeMs, plan, previous, estimate, issue, onDraf
     <CardioActualFields autoEstimate={estimate} draft={draft} activeMs={recordMs} bpm={draft.bpm} bpmConfirmed={draft.bpmConfirmed} initial={initial}
       motion={motion} incline={plan.kind === 'TREADMILL'} disabled={preview} onChange={onDraft} onBpm={bpm => onDraft({ bpm, bpmConfirmed: true })}
       time={<CardioTimeField label="실제 활동 시간" seconds={draft.correctedSeconds ?? measuredSeconds}
-        displayMs={recordMs} modified={modified} disabled={preview} onChange={seconds => {
-          const correctedSeconds = seconds === measuredSeconds && activeMs <= 86400000 ? null : seconds
+        modified={modified} disabled={preview} automatic={{ timerMs: activeMs, onRestore: restoreMs => applyTime(null, restoreMs) }} onChange={seconds => {
           const correctedMs = Number(seconds) * 1000
-          onDraft({ correctedSeconds, ...(motion ? estimatedCardioDistance(draft, plan.targetDistanceKm, correctedMs, estimate) : {}) })
+          applyTime(correctedMs === automaticCardioMs(activeMs) ? null : seconds, correctedMs)
         }} />} />
     {issue}
     <div className={cardioStyles.reviewActions}>
@@ -88,7 +63,8 @@ export function CardioFocus({ cardio, activeMs, estimate = false, navigation, is
 }) {
   const { plan, initialPlan, phase, draft, result } = cardio
   const changedPlan = initialPlan && !cardioPlansMatch(initialPlan, plan)
-  const activityTime = phase === 'skipped' ? '—' : result ? compactDuration(result.activeMs) : formatDuration(activeMs)
+  const reviewMs = phase === 'review' && draft.correctedSeconds !== null ? Number(draft.correctedSeconds) * 1000 : activeMs
+  const activityTime = phase === 'skipped' ? '—' : result ? compactDuration(result.activeMs) : formatDuration(reviewMs)
   const measurementStatus = {
     ready: '시작하면 측정이 진행돼요', running: '측정 중', paused: '측정 일시정지',
     review: '측정 종료', completed: '측정 종료', skipped: '미수행 · 명시적으로 건너뜀',
@@ -119,7 +95,7 @@ export function CardioFocus({ cardio, activeMs, estimate = false, navigation, is
       issue={issue} onDraft={onDraft} onCancel={onCancelReview} preview={preview} />}
     {result && <Card className={cardioStyles.card}>
       <h2>실제 완료 기록</h2>
-      <CardioActual result={projectCardioResult(result)} showIncline={plan.kind === 'TREADMILL'} timeModified={result.corrected} />
+      <CardioRecordedMetrics result={projectCardioResult(result)} kind={plan.kind} />
       <Button onClick={preview ? undefined : onUndo}>유산소 완료 취소</Button>
     </Card>}
     <Button className={styles.editClose} aria-expanded={editing} onClick={preview ? undefined : onEdit}>
