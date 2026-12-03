@@ -590,12 +590,22 @@ iPhone의 화면 구조를 고려합니다.
 
 | 기능 | 현행 구현 |
 | --- | --- |
-| 홈·루틴 | 홈은 루틴 `scheduleSummary`와 선택일 상세를 분리해 조회하고 START에서 최종 조건을 확인합니다. 루틴은 표준 운동·장비, 유산소 목표, 주간 프리셋, 조합별 최근 수행과 V49 메모를 사용합니다. [J-01 홈 운동 조작](#j01-home-actions-status) · [D-02 오늘 카드·최근 운동](#d02-home-status) · [D-01 정렬·주간 타일](#d01-routine-week-status) · [루틴 API](../../../overload-server/docs/api/routine-management.md) |
+| 홈·루틴 | 홈은 루틴 `scheduleSummary`와 선택일 상세를 분리해 조회하고 START에서 최종 조건을 확인합니다. 루틴은 표준 운동·장비, 유산소 목표, 주간 프리셋, 조합별 최근 수행과 V49 메모를 사용합니다. [H-01 주간 일정·달성 표시](#h01-week-appearance-status) · [J-01 홈 운동 조작](#j01-home-actions-status) · [D-02 오늘 카드·최근 운동](#d02-home-status) · [D-01 배정 정렬](#d01-routine-week-status) · [루틴 API](../../../overload-server/docs/api/routine-management.md) |
 | 진행·종료 | 세션 편집권과 로컬 보존, 최초 슬롯의 완료 근거, 실제 측정, 공식 시계 및 전체 FINISH를 연결합니다. 서버가 봉인한 최초 평가와 이후 수행 정정은 독립적입니다. [J-02 진행 화면](#j02-workout-progress-status) · [E-01 시간 근거](#e01-workout-clock-status) · [로컬 보호](#12-진행-운동의-로컬-보호-및-복원) · [세션 API](../../../overload-server/docs/api/workout-sessions.md) |
-| 기록·통계 | 종료 기록은 월 조회와 루틴·운동 식별자 검색, 독립 커서, 공유 카드 및 일괄 정정을 사용합니다. [C-03](#c03-record-search-status) Overview, 실제 수행 후보·일별 추이, 성장 후보, 선택 프리셋의 근육 계획은 [통계 API](../../../overload-server/docs/api/statistics.md)를 사용합니다. 홈과 기록의 동일 범위 Overview는 진행 중인 요청만 공유합니다. |
+| 기록·통계 | 종료 기록은 월 조회와 루틴·운동 식별자 검색, 독립 커서, 공유 카드 및 일괄 정정을 사용합니다. [C-03](#c03-record-search-status) Overview, 실제 수행 후보·일별 추이, 성장 후보, 선택 프리셋의 근육 계획은 [통계 API](../../../overload-server/docs/api/statistics.md)를 사용합니다. 홈과 기록의 동일 범위 Overview는 진행 중인 요청만 공유합니다. [H-01 주간 달성 표시](#h01-week-appearance-status) |
 | 설정·계정 | 계정별 휴식·알림 V50, 로그인 기기·원격 로그아웃 V51, OAuth·이메일 OTP·신원 관리가 연동됐습니다. 기구 메모 V49는 계정·세대와 조합으로 격리합니다. [운동 설정과 메모](../../../overload-server/docs/api/workout-online-write.md) · [PWA 인증](authentication.md) |
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
+
+<a id="h01-week-appearance-status"></a>
+
+**H-01 / F-25·F-34 주간 일정과 달성 표시 · 2026-12-04**
+
+- 홈 일정은 `aria-pressed`로 파란 선택 윤곽을, `aria-current`인 비선택 오늘에 회색 윤곽을 그린다. 윤곽은 캡슐 위에 그려 치수에 영향을 주지 않는다. 공통 가로 일정의 중립 윤곽은 루틴 타일에 적용한다. 홈의 과거 글자색과 키보드 포커스 표시는 기존 규칙을 따른다.
+- 루틴의 가로·세로 타일은 월~일에 동일한 기본 글자색을 사용한다. 운동 현황은 전용 CSS에서 날짜 아래 기존 기호를 8px에서 17px로 확대한다. 달성 판정·집계·기간 조회와 범례는 기존 계약을 사용한다. [제품 결정 10.63](../product/Overload_UI_Decision_Log_v0.9.md#h01-week-appearance-decision) · [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#front18-stage8-visual)
+- 320·393·430 CSS px 격리 Chromium에서 같은 합성 날짜·표본으로 전후 캡처와 치수를 비교했다. 홈의 터치·키보드 선택과 테두리·내부 위치·말줄임, 루틴 가로·세로 글자색과 요일 필터·배정 정렬, 운동 현황의 여섯 기호·상태색·범례 위치를 확인했다. 로컬 비교 캡처와 실측은 `logs/h01/`에 있다.
+- 집중 Node 검사 72건, 루틴 Chromium 회귀, G-01 Chromium 검사 26건, TypeScript·ESLint·프로덕션 빌드와 diff 공백 검사가 통과했다. G-01의 기간 대기 중 달성 영역과 범례의 위치·크기·DOM을 확인했다. [루틴·홈 검사](../../tests/routine-ui.test.mjs) · [G-01·F-34 검사](../../tests/fixtures/g01-screen-stability.mjs)
+- 공통 4175의 Spring 헬스는 응답하지 않았다. iPhone Safari·설치형 PWA에서 세 화면의 실제 표시와 홈·루틴 터치 조작을 확인하는 실기기 검수 및 최종 UI 승인이 남아 있다.
 
 <a id="j02-workout-progress-status"></a>
 
@@ -650,7 +660,7 @@ iPhone의 화면 구조를 고려합니다.
 
 **D-01 / F-02·F-03 루틴 정렬과 주간 캘린더 · 2026-12-03**
 
-- FRONT `3c1d7a1` 기준 작업 트리에서 `RoutineCards`의 `전체`를 조회 프리셋의 배정 우선·그룹별 생성 최신순으로 정렬한다. 명시 정렬·배정 필터·요일 잠금을 유지한다. 홈과 루틴은 가로 타일의 윤곽·텍스트 레이아웃을 공유한다. 홈 주간 일정·최근 운동과 운동 현황은 공통 달성 상태색을 사용한다. [제품 결정 10.57](../product/Overload_UI_Decision_Log_v0.9.md#d01-routine-week-decision) · [화면 조작](../product/ui-ux.md#front18-stage8-ux)
+- FRONT `3c1d7a1` 기준 작업 트리에서 `RoutineCards`의 `전체`를 조회 프리셋의 배정 우선·그룹별 생성 최신순으로 정렬한다. 명시 정렬·배정 필터·요일 잠금을 유지한다. 홈과 루틴은 가로 타일의 텍스트 레이아웃을 공유하고, 홈 주간 일정·최근 운동과 운동 현황은 공통 달성 상태색을 사용한다. 당시 공통 윤곽의 홈 적용은 [H-01](#h01-week-appearance-status)에서 갱신했다. [제품 결정 10.57](../product/Overload_UI_Decision_Log_v0.9.md#d01-routine-week-decision) · [화면 조작](../product/ui-ux.md#front18-stage8-ux)
 - 격리 Chromium에서 01~04 전환, 명시 정렬·배정 필터·요일 잠금과 해제, 쓰기 요청 0건, 상태색·오늘과 선택·말줄임·홈 상세 유지 및 320·393·430px을 확인했다. 집중 검사 58건, 루틴 UI 회귀, 프리셋·홈 캘린더 구간, TypeScript, ESLint, 프로덕션 빌드와 diff 공백 검사를 통과했다. 통합 Preview 실행은 프리셋·홈 캘린더 확인 이후 운동 진행 검증에서 요소를 찾지 못해 종료됐다. 로컬 변경 전후 PNG와 계산 스타일 기록은 `logs/d01/`에 있다.
 - 공통 4175의 Spring 헬스는 응답하지 않았다. 실제 계정 연동, iPhone Safari와 설치형 PWA의 확인, 최종 UI 승인은 대기 중이다.
 
@@ -794,7 +804,7 @@ FRONT `ba6f56a`의 작업 트리에서 진행 화면의 참고값과 세트 완�
 |---|---|---|
 | 검색 | SearchList의 IDLE/EDITING/SELECTED, ExerciseSearch·SearchExerciseDetails, GrowthPanel·RecordFeed | 호출부별 초기화 다름. 전체 이력의 실제 운동명 검색 미연결 |
 | 포커스 테두리(UI-25) | 버튼·링크·목록의 키보드 `:focus-visible` 표시를 유지한다. 이미 포커스된 요소를 터치·클릭해 브라우저가 윤곽선을 유지하는 경우에는 공통 셸에서 표시만 해제한다. 메뉴 `summary`를 포함한 클릭 요소의 기본 탭 하이라이트를 정리했다. 편집 중 강조와 오류색, 포커스 이동·복원은 유지한다. | 4173 후속 사용자 검수 대기. iPhone Safari·설치형 PWA 실기기 미검증 |
-| 홈 일정 날짜 테두리(UI-21·UI-25 후속) | 오늘은 배경 채움 없이 파란색 2px 캡슐과 파란 날짜 숫자, 흰색 내용을 표시한다. 포인터로 다른 날짜를 선택하면 해당 날짜에 2px 강조와 파란 날짜 숫자를 표시하고 오늘은 회색 1px 캡슐, 흐린 파란 날짜 숫자와 회색 내용으로 바뀐다. 날짜 영역 밖에서는 오늘의 강조를 복귀시키고 선택한 날짜 상세를 유지한다. | 4173 캡슐 디자인 검수 대기. iPhone Safari·설치형 PWA 실기기 미검증 |
+| 홈 일정 날짜 테두리(UI-21·UI-25 후속) | 당시 오늘은 배경 채움 없이 파란색 2px 캡슐과 파란 날짜 숫자, 흰색 내용을 표시했다. 포인터로 다른 날짜를 선택하면 해당 날짜에 2px 강조와 파란 날짜 숫자를 표시하고 오늘은 회색 1px 캡슐, 흐린 파란 날짜 숫자와 회색 내용으로 바뀌었다. 날짜 영역 밖에서는 오늘의 강조를 복귀시키고 선택한 날짜 상세를 유지했다. 현행 테두리는 [H-01](#h01-week-appearance-status)의 선택 날짜를 따른다. | 당시 4173 캡슐 디자인 검수 대기. iPhone Safari·설치형 PWA 실기기 미검증 |
 | 운동 종목 보기(UI-26) | 목록 화면에 기존 공통 헤더를 재사용한다. 결과 목록은 화면의 남은 공간을 사용하며 높이 600px 이하에서는 페이지가 세로 스크롤을 맡는다. | 2차 4173 사용자 검수 대기. 휴식 설정과 재진입용 카탈로그의 React 키 충돌을 수정했다. Chrome에서 `세트 사이 휴식 → 뒤로 → 운동 종목 보기`를 12회 반복해 휴식 화면 DOM 잔존 0건을 확인했다. iPhone Safari·설치형 PWA 실기기 미검증 |
 | 루틴 | RoutineForm → 온라인 루틴 API. 명시 weightApprovals, 조합 변경 NEW, 초안·고정 요청 보호. NEW 중량은 현행 종료 상세에서 조회한 후보를 사용 | 조합별 최신 실제값·메모 전용 서버 조회 미구현 |
 | 운동·시간 | LocalWorkoutController·LocalWorkoutFlow → IndexedDB/snapshot/FINISH, weight-timing·record-summary | 미관찰 시간/과거 구간 미확인, 기기 간 로컬 초안 복원 보장 아님 |
@@ -1284,7 +1294,7 @@ Frontend HEAD `5543e7f`의 작업 트리에서 기존 통계 화면과 기간 �
 
 **표면과 간격의 구현.** [`Card`와 `Button`](../../src/components/ui.tsx), [공통 CSS Module](../../src/components/ui.module.css), [Onyx 토큰](../../src/app/theme.module.css)을 기준으로 한다. `Card`는 `cardSurface`와 `card`를 적용하고 `hero`가 강조 표면을 선택한다. 입력·목록·통계의 압축과 패딩은 기존 역할 토큰과 호출부의 배치에서 지정한다. 루틴 검색·압축 목록과 설치 카드처럼 별도 마크업이 필요한 표면도 `cardSurface`를 합성해 공통 외곽을 사용한다. 외부 간격은 가능한 한 부모의 `gap`이 담당한다. 기존 margin과 공통 간격이 겹치거나 전역 `.card`의 18px 반경·레거시 패딩이 기능별 CSS에 섞이면 해당 호출부의 스타일을 정리한다. `--card-padding-override`와 `--card-radius-override`를 사용하는 기능형 표면은 적용 범위와 좁은 폭을 따로 확인한다. [루틴 표면](../../src/features/workout-online/Routine.module.css) · [설치 카드 표면](../../src/pwa/PwaStatus.module.css) · [승인 예외](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#front18-card-visual-exceptions)
 
-**커스텀 조작.** 일반 `Button`의 캡슐형과 `compact` 보조 액션의 시각 영역·실제 조작 영역을 구분한다. 운동은 [`WorkoutFrame`](../../src/features/workout-flow/WorkoutFrame.tsx)의 [전용 푸터 CSS](../../src/features/workout-flow/WorkoutFlow.module.css)에서 크기·위치와 현재 마우스가 가리키는 액션을 관리한다. [`Dialog`](../../src/components/Dialog.tsx)의 [메시지형 CSS](../../src/components/Dialog.module.css)는 두 버튼이 있는 가로 액션에 균등 열을 적용한다. 기능형 Dialog는 각 화면의 입력·포커스·저장 보호 규칙을 따른다. 설정은 [페이지 CSS](../../src/features/settings/SettingsMain.module.css)가 인접 행과 설치 카드 묶음의 간격을 관리한다. 홈과 루틴의 날짜 외형은 [홈 날짜 선택 스타일](../../src/features/home/Home.module.css)을 [루틴 목록](../../src/features/workout-online/RoutineCards.tsx)에서 재사용하며 [일정 번호·추가 버튼](../../src/features/workout-online/Presets.module.css)은 별도 프리셋 조작이다.
+**커스텀 조작.** 일반 `Button`의 캡슐형과 `compact` 보조 액션의 시각 영역·실제 조작 영역을 구분한다. 운동은 [`WorkoutFrame`](../../src/features/workout-flow/WorkoutFrame.tsx)의 [전용 푸터 CSS](../../src/features/workout-flow/WorkoutFlow.module.css)에서 크기·위치와 현재 마우스가 가리키는 액션을 관리한다. [`Dialog`](../../src/components/Dialog.tsx)의 [메시지형 CSS](../../src/components/Dialog.module.css)는 두 버튼이 있는 가로 액션에 균등 열을 적용한다. 기능형 Dialog는 각 화면의 입력·포커스·저장 보호 규칙을 따른다. 설정은 [페이지 CSS](../../src/features/settings/SettingsMain.module.css)가 인접 행과 설치 카드 묶음의 간격을 관리한다. 홈과 루틴은 [공통 날짜 레이아웃](../../src/components/common-ui/WeekDateGrid.module.css)을 사용하며 테두리와 글자색은 [H-01](#h01-week-appearance-status)의 화면별 규격을 적용한다. [일정 번호·추가 버튼](../../src/features/workout-online/Presets.module.css)은 프리셋 조작이다.
 
 **적용과 검증 범위.** 최초 78개에 새로 찾은 2개를 더해 80개를 관리하고 기존 승인 예외 22개를 추적했다. 4-4의 실측 63개를 재사용하고 미계측 15개와 추가 2개를 Chrome 320·375·393·430·1280px에서 직접 계측했다. 기존 4173 실제 앱의 대표 화면은 검수 계정의 읽기 경로를 확인했고, 상태 전환·수정·오류의 표본은 4173 Preview, 격리 Vite 또는 운동 fixture에서 검증했다. 전체 운동 이력의 필터와 항목 증가는 확인했으며 서버 커서 페이지 추가는 카드 계측에서 미실행이다. iPhone Safari와 설치형 PWA는 실기기 미검증이다. [실측 및 환경별 증거](../tasks/front-18-4-5-card-final-review.md#검수-결과)
 

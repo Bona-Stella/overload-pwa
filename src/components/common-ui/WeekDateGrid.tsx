@@ -30,7 +30,7 @@ export function WeekDateGrid({ days, today, selected = null, onSelect, label, di
     {days.map(({ date, weekday, label, mark, markStatus, info, infoLabel, infoTitle, infoStatus, counts }) => {
       const isSelected = selected === date
       const isToday = date === today
-      const isPast = date < today
+      const isPast = !onSelect && date < today
       const item = {
         'aria-current': isToday ? 'date' as const : undefined,
         'data-week-day': date, className: styles.day,

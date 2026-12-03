@@ -56,11 +56,14 @@ export function screenStability(env) {
     await click('운동 현황')
     const chart = await until(() => visible('.activity-trend-canvas'), 'week chart')
     const summary = visible('[aria-label="운동량 요약"]')
+    const achievement = visible('[aria-label="주간 루틴 달성 날짜"]')
+    const markSizes = [...achievement.querySelectorAll('[data-week-info]')].map(node => getComputedStyle(node).fontSize)
+    check('F-34 activity displays seven full-size achievement marks', markSizes, Array(7).fill('17px'))
     const volume = named('총중량')
     await click('총중량')
     await until(() => volume.getAttribute('aria-pressed') === 'true', 'volume metric')
     await pause(220)
-    const watched = track([chart, summary, volume])
+    const watched = track([chart, summary, volume, achievement, achievement.nextElementSibling])
     try {
       const week = named('주간'), month = named('월간')
       const dates = summary.innerText

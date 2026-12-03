@@ -56,12 +56,12 @@
 .days:not([data-pointer-input]) > .day:focus-visible > .dayDate { color: var(--accent); }
 /* A click can retain the keyboard outline on an already focused date. */
 .days[data-pointer-input] button:focus-visible { outline: none; }
-.days > .day:is([aria-current='date'], [data-pointer-highlight])::after {
+.days > .day[aria-pressed='true']::after {
   border: 2px solid var(--accent);
 }
+.days > .day[aria-current='date'][aria-pressed='false']::after { border: var(--border-card); }
 .days:is(:has(> [data-pointer-highlight]), :not([data-pointer-input]):has(> .day:not([aria-current='date']):focus-visible)) > .day[aria-current='date'] {
   color: var(--text-muted);
-  &::after { border: var(--border-card); }
   > .dayDate { opacity: .9; }
 }
 .dayDetail { composes: detail from '../../components/common-ui/WeekDateGrid.module.css'; margin: var(--card-gap-dense) 0 0; }

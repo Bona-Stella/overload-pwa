@@ -456,6 +456,12 @@ test('routine UI preserves individual edits and supports weekly views, compact c
       return { date: day.firstElementChild.textContent, dot: slot.content !== 'none', dotColor: slot.backgroundColor,
         border: cap.borderTopColor, weekday: getComputedStyle(day.children[1]).color, info: getComputedStyle(day.children[2]).color }
     })()`)
+    const assertPlanTextColors = async label => {
+      const colors = await evaluate(`[...document.querySelectorAll('[aria-label="${label}"] > button')].map(day =>
+        [getComputedStyle(day.children[1]).color, getComputedStyle(day.children[2]).color])`)
+      assert.deepEqual(colors, Array.from({ length: 7 }, () => ['rgb(240, 241, 244)', 'rgb(240, 241, 244)']))
+    }
+    await assertPlanTextColors('가로 주간 일정')
     const todayBase = await dateDisplay(todayTile)
     const otherBase = await dateDisplay(otherTile)
     assert.equal(todayBase.date, '')
@@ -502,6 +508,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await verifyLayout('list-horizontal-393',393);await verifyLayout('list-horizontal-320',320)
     await tap('[aria-label="세로 일정 보기"]')
     assert.equal(await evaluate(`document.querySelectorAll('[aria-label="세로 주간 일정"] button').length`),7)
+    await assertPlanTextColors('세로 주간 일정')
     assert.equal(await evaluate(`document.querySelector('[aria-label="세로 주간 일정"] button:nth-of-type(2)').getBoundingClientRect().top>document.querySelector('[aria-label="세로 주간 일정"] button').getBoundingClientRect().top`),true)
     assert.match(await evaluate(`document.querySelector('[aria-label="세로 주간 일정"] button').getAttribute('aria-label')`),/PUSH.*웨이트 3종목.*유산소 2종목/)
     assert.doesNotMatch(await evaluate(`document.querySelector('[aria-label="세로 주간 일정"]').textContent`),/WEIGHT|벤치프레스|러닝머신|외 \d|\d+\/\d+/)
@@ -967,17 +974,30 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.match(await evaluate(`document.querySelectorAll('[aria-label="홈"] [aria-label="이번 주 일정"] button')[1].getAttribute('aria-label')`),/태그 없는/)
     const homeWeek = '[aria-label="홈"] [aria-label="이번 주 일정"]'
     const homeDate = homeWeek + ' button:nth-child(2)'
-    const assertHorizontalTiles = async (group, longTile) => {
+    const homeTileLayout = () => evaluate(`(() => {
+      const tiles = [...document.querySelectorAll(${JSON.stringify(homeWeek + ' button[aria-pressed]')})]
+      return tiles.map(tile => {
+        const {left, top, width, height} = tile.getBoundingClientRect()
+        return [left, top - tiles[0].getBoundingClientRect().top, width, height, ...[...tile.children].map(child => {
+          const box = child.getBoundingClientRect()
+          return [box.left - left, box.top - top, box.width, box.height]
+        })]
+      })
+    })()`)
+    const assertHomeBorders = async () => {
       assert.ok(await evaluate(`(() => {
-        const tiles = [...document.querySelectorAll(${JSON.stringify(group + ' button[aria-pressed]')})];
+        const tiles = [...document.querySelectorAll(${JSON.stringify(homeWeek + ' button[aria-pressed]')})];
         return tiles.length === 7 && tiles.every(tile => {
-          const border = getComputedStyle(tile, '::after'), bounds = tile.getBoundingClientRect();
-          return bounds.top === tiles[0].getBoundingClientRect().top && bounds.height === 78 &&
-            (tile.ariaCurrent === 'date' || [border.borderTopWidth, border.borderTopColor].join() === '1px,rgb(53, 57, 65)');
+          const {borderTopWidth, borderTopColor} = getComputedStyle(tile, '::after');
+          if (tile.ariaPressed === 'true') return borderTopWidth === '2px' && borderTopColor === 'rgb(108, 147, 198)';
+          if (tile.ariaCurrent === 'date') return borderTopWidth === '1px' && borderTopColor === 'rgb(53, 57, 65)';
+          return borderTopColor === 'rgba(0, 0, 0, 0)';
         });
       })()`))
+    }
+    const assertHomeTruncation = async () => {
       assert.ok(await evaluate(`(() => {
-        const tile = document.querySelector(${JSON.stringify(longTile)}), name = tile.children[2];
+        const tile = document.querySelector(${JSON.stringify(homeDate)}), name = tile.children[2];
         const t = tile.getBoundingClientRect(), n = name.getBoundingClientRect();
         return name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis' &&
           n.left - t.left >= 5 && t.right - n.right >= 5;
@@ -995,7 +1015,14 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.doesNotMatch(await evaluate(`Array.from(document.querySelectorAll('[aria-label="홈"] [aria-label="이번 주 일정"] button > strong')).map(e=>e.textContent).join('')`),/[?·△×]/)
     for (const width of [320, 393, 430]) {
       await verifyLayout('home-week-' + width, width)
-      await assertHorizontalTiles(homeWeek, homeDate)
+      await tap(homeWeek + ' button[aria-current="date"]')
+      const layout = await homeTileLayout()
+      assert.ok(layout.every(([, top, , height]) => top === 0 && height === 78))
+      await assertHomeBorders()
+      await tap(homeWeek + ' button[aria-pressed="false"]:not([aria-current])')
+      await assertHomeBorders()
+      assert.deepEqual(await homeTileLayout(), layout)
+      await assertHomeTruncation()
     }
     const markSelector = homeWeek + ' button > strong'
     const firstMark=()=>evaluate(`document.querySelector(${JSON.stringify(markSelector)})?.textContent`)
