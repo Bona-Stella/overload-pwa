@@ -590,12 +590,21 @@ iPhone의 화면 구조를 고려합니다.
 
 | 기능 | 현행 구현 |
 | --- | --- |
-| 홈·루틴 | 홈은 루틴 `scheduleSummary`와 선택일 상세를 분리해 조회하고 START에서 최종 조건을 확인합니다. 루틴은 표준 운동·장비, 유산소 목표, 주간 프리셋, 조합별 최근 수행과 V49 메모를 사용합니다. [D-02 오늘 카드·최근 운동](#d02-home-status) · [D-01 정렬·주간 타일](#d01-routine-week-status) · [루틴 API](../../../overload-server/docs/api/routine-management.md) |
+| 홈·루틴 | 홈은 루틴 `scheduleSummary`와 선택일 상세를 분리해 조회하고 START에서 최종 조건을 확인합니다. 루틴은 표준 운동·장비, 유산소 목표, 주간 프리셋, 조합별 최근 수행과 V49 메모를 사용합니다. [J-01 홈 운동 조작](#j01-home-actions-status) · [D-02 오늘 카드·최근 운동](#d02-home-status) · [D-01 정렬·주간 타일](#d01-routine-week-status) · [루틴 API](../../../overload-server/docs/api/routine-management.md) |
 | 진행·종료 | 세션 편집권과 로컬 보존, 최초 슬롯의 완료 근거, 실제 측정, 공식 시계 및 전체 FINISH를 연결합니다. 서버가 봉인한 최초 평가와 이후 수행 정정은 독립적입니다. [E-01 진행 시간 표시](#e01-workout-clock-status) · [로컬 보호](#12-진행-운동의-로컬-보호-및-복원) · [세션 API](../../../overload-server/docs/api/workout-sessions.md) |
 | 기록·통계 | 종료 기록은 월 조회와 루틴·운동 식별자 검색, 독립 커서, 공유 카드 및 일괄 정정을 사용합니다. [C-03](#c03-record-search-status) Overview, 실제 수행 후보·일별 추이, 성장 후보, 선택 프리셋의 근육 계획은 [통계 API](../../../overload-server/docs/api/statistics.md)를 사용합니다. 홈과 기록의 동일 범위 Overview는 진행 중인 요청만 공유합니다. |
 | 설정·계정 | 계정별 휴식·알림 V50, 로그인 기기·원격 로그아웃 V51, OAuth·이메일 OTP·신원 관리가 연동됐습니다. 기구 메모 V49는 계정·세대와 조합으로 격리합니다. [운동 설정과 메모](../../../overload-server/docs/api/workout-online-write.md) · [PWA 인증](authentication.md) |
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
+
+<a id="j01-home-actions-status"></a>
+
+**J-01 / F-30·F-38 홈 운동 카드와 시작 조작 · 2026-12-04**
+
+- `HomeView`는 진행 중 카드 바로 아래에 공통 `Button`의 primary 스타일과 일반 START 배치를 사용해 `운동 이어가기`를 표시한다. 요청 중에는 클릭을 잠그고 버튼 크기와 색을 유지한다. 기존 `onResume`에서 저장 확인, 같은 기기 복귀 및 다른 기기의 편집 권한 인계를 처리한다.
+- 완료 안내와 FINISH 뒤 판정 대기는 유효한 당일 임시 루틴과 임시 휴식이 없는 기본 일정에 적용한다. 기본 루틴과 같은 ID를 명시적으로 선택하면 기존 상세 캐시와 START 보호를 사용하는 루틴 정보 카드가 열린다. 원래 일정으로 복귀하거나 전체 재로드하면 기본 판정이 적용된다. 활성 홈 탭 재조회는 당일 선택을 유지한다. [제품 결정 10.61](../product/Overload_UI_Decision_Log_v0.9.md#j01-home-actions-decision)
+- 393 CSS px Chromium의 프로덕션 앱을 일회용 Spring·Flyway V57에 연결해 Health, ✓·△, 다른 루틴 및 동일 루틴 명시적 선택, 원래 일정 복귀, 탭 재조회와 전체 재로드를 확인했다. 동일 루틴으로 실제 START 1회, 같은 세션 복귀 및 기기 인계 후 writer epoch 증가를 확인했다. 주간 일정과 두 루틴의 API 응답은 조작 전후 일치했다. 변경 전후 캡처는 `logs/j01/`에 저장했다. iPhone Safari와 설치형 PWA는 실기기 검수 범위다.
+- 홈 집중 브라우저 검사에서 시작·이어가기의 실제 치수·시각 스타일, 일시적 잠금과 쓰기 불가 상태, 같은 카드 DOM 유지, 임시 휴식과 디로딩 보호를 확인했다. 개발 서버 시작 지연으로 홈 fixture를 빌드해 검사했다. G-01의 F-24 월간 통계 대기 중 페이지 폭 검사 1건은 J-01 적용 전과 적용 후에 동일하게 실패했다. [홈 집중 브라우저 검사](../../tests/fixtures/review/check-home-completion.mjs)
 
 <a id="g01-screen-stability-status"></a>
 
@@ -620,7 +629,7 @@ iPhone의 화면 구조를 고려합니다.
 
 **D-02 / F-04·F-13 홈 운동 완료 안내와 최근 운동 · 2026-12-04**
 
-- `HomePanel`은 주간 Overview의 오늘 날짜·기본 루틴 ID와 주간 타일에서 사용하는 UI 판정을 재사용한다. 공식 분수의 미확인 여부는 UI의 △·✓ 판정과 독립적이다. 완료·휴식 안내는 카드 표면과 내용 높이를 공유한다. 다른 루틴을 선택하면 기존 상세 조회와 START 보호를 적용한다. [제품 결정 10.58](../product/Overload_UI_Decision_Log_v0.9.md#d02-home-decision) · [홈 조작](../product/ui-ux.md#d02-home-ux)
+- `HomePanel`은 주간 Overview의 오늘 날짜·기본 루틴 ID와 주간 타일에서 사용하는 UI 판정을 재사용한다. 공식 분수의 미확인 여부는 UI의 △·✓ 판정과 독립적이다. 완료·휴식 안내는 카드 표면과 내용 높이를 공유한다. 명시적인 루틴 선택의 상세 조회와 START 보호는 [J-01](#j01-home-actions-status)을 적용한다. [제품 결정 10.58](../product/Overload_UI_Decision_Log_v0.9.md#d02-home-decision) · [홈 조작](../product/ui-ux.md#d02-home-ux)
 - `WorkoutWorkspace`는 기기에서 확정된 FINISH를 홈에 전달한다. 오늘 기본 루틴의 FINISH ACK와 세션 상세 응답 사이에 홈으로 복귀해도 기존 주간 요청으로 판정을 읽는다. 완료 안내가 이미 확인됐으면 유지하며, 확인된 완료 안내가 없으면 기존 로딩 표시로 응답을 기다린다. 정정·삭제는 기존 기록 revision과 재조회로 반영한다. 활성 일정·루틴을 저장하는 경로와 통계 산식은 기존 계약을 사용한다.
 - 홈 `RecentWorkout`은 시각을 두 자리로 표시하며, 운동 시간과 정정 태그의 마크업과 전용 스타일을 정리했다. `RECENT_PERFORMED`의 최신순 최대 3건과 기록 탭의 `SessionRecordCard`는 기존 계약을 사용한다.
 - 격리 Chromium의 320·393·430 CSS px에서 기본 상태, ACTIVE 우선, 다른 루틴 START 대상과 쓰기 보호, 임시 휴식·원래 일정·전체 재로드, 주간 판정 보존, FINISH 복귀 지연, 정정·삭제 응답 반영, 홈·기록 카드 차이를 확인했다. A-04를 포함한 활성 탭 검사, 관련 Node 검사 72건, TypeScript·ESLint·프로덕션 빌드와 diff 공백 검사를 통과했다. 합성 데이터 캡처는 `logs/common-ui-preview/d02-recent-before.png`, `d02-recent-after.png`, `d02-completion.png`에 저장했다. [홈 Chromium 검사](../../tests/fixtures/review/check-home-completion.mjs)

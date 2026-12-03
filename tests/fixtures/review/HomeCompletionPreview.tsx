@@ -26,7 +26,7 @@ type Result = PlannedDay['achievement']['displayStatus']
 type FixtureState = { result: Result; revision: number; resting?: boolean; visible?: boolean; active?: boolean;
   acknowledged?: boolean;
   finish?: 'default' | 'alternate'; fail?: boolean; denyStart?: boolean; deleted?: boolean; mismatch?: boolean;
-  officialUnknown?: boolean; protectedView?: boolean; visit?: number }
+  officialUnknown?: boolean; protectedView?: boolean; visit?: number; busy?: boolean; tabRefreshing?: boolean }
 const initial: FixtureState = { result: 'FULL', revision: 0 }
 const held: { resolve: (overview: Overview) => void; overview: Overview }[] = []
 let overviewReads = 0
@@ -63,7 +63,7 @@ export default function HomeCompletionPreview() {
       pending: () => held.length,
       overviewReads: () => overviewReads,
       schedule: () => JSON.stringify(scheduled),
-      requests, rows, alternateId: alternate.id,
+      requests, rows, alternateId: alternate.id, originalId: original.id,
     } })
   }, [])
   const closed = state.finish === 'default' ? finished : state.finish === 'alternate' ? alternateFinish : undefined
@@ -79,8 +79,8 @@ export default function HomeCompletionPreview() {
         active={activeSession} progress={progress}
         recentFinish={closed ? { id: closed.id, workoutDate: closed.workoutDate, routineId: closed.initialPlan.routineId } : undefined}
         deletedRecords={state.deleted ? new Set([rows[0].id]) : undefined}
-        attempt={false} busy={false} localReady issue={null}
-        onStart={async routine => { requests.push('start:' + routine.id) }} onResume={() => {}} onRetry={() => {}}
+        attempt={false} busy={!!state.busy} tabRefreshing={state.tabRefreshing} localReady issue={null}
+        onStart={async routine => { requests.push('start:' + routine.id) }} onResume={() => { requests.push('resume') }} onRetry={() => {}}
         onNavigate={() => {}} onOpen={setOpened} onInvalid={() => {}} />
     </div>
     {tab === 'history' && <section aria-label="기록 카드 비교"><SessionRecordCard row={rows[0]} onOpen={setOpened} /></section>}

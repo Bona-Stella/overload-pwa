@@ -66,8 +66,8 @@ function PlanList({ weights, cardio }: { weights: PlanWeight[]; cardio: PlanCard
     <div className={styles.planSection}><h3>CARDIO <span>총 {cardio.length}종목</span></h3><ol>{cardio.map(p => <li className={styles.cardioPlan} key={p.id}><span title={p.plan.name}>{p.plan.name}</span><strong>{compactDuration(p.plan.targetSeconds * 1000)}{p.plan.targetDistanceKm !== null && ' · ' + cardioRecordedValue(p.plan.targetDistanceKm) + 'km'}</strong></li>)}</ol>{!cardio.length && <p className={styles.emptyPlan}>유산소 계획 없음</p>}</div>
   </>
 }
-function ActiveRoutine({ routineName, progress, busy, loading, refreshing, onResume }: {
-  routineName: string; progress: ActiveWorkoutProgress; busy: boolean; loading?: boolean; refreshing?: boolean; onResume: () => void
+function ActiveRoutine({ routineName, progress }: {
+  routineName: string; progress: ActiveWorkoutProgress
 }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -88,7 +88,6 @@ function ActiveRoutine({ routineName, progress, busy, loading, refreshing, onRes
     <div className={styles.activeSummary}><span>전체 경과시간 <strong>{formatDuration(Math.max(0, now - progress.startedAt))}</strong></span>
       <span>웨이트 <strong>{progress.completedSets}/{plannedSets}세트</strong></span></div>
     <PlanList weights={progress.weights} cardio={progress.cardio} />
-    <Button className={styles.resume} variant="primary" disabled={busy && !loading && !refreshing} pending={busy && !loading && refreshing} loading={loading} onClick={onResume}>운동 이어가기</Button>
   </Card>
 }
 type Props = {
@@ -331,7 +330,7 @@ export function HomeView(props: HomeViewProps) {
   const restDay = restSelected || !chosenId && !!data && data.schedule.version !== '0'
   const overview = props.week?.overview ?? data?.overview
   const todayPlan = overview?.plannedDays.find(day => day.date === today)
-  const showDefaultResult = !!defaultId && chosenId === defaultId && !props.todayNotice && !props.attempt && props.action !== 'start'
+  const showDefaultResult = !!defaultId && !overrideId && !restSelected && !props.todayNotice && !props.attempt && props.action !== 'start'
   const todayStatus = dayStatus(todayPlan, today, today).kind
   const completed = showDefaultResult && todayPlan?.plan?.id === defaultId
     && (todayStatus === 'complete' || todayStatus === 'partial')
@@ -348,6 +347,7 @@ export function HomeView(props: HomeViewProps) {
   const canStart = props.canStart && !chooserLocked && !routineRefresh && !props.detailPending && startable(chosen)
   const startDisabled = !props.action && (props.busy || (props.attempt ? !props.localReady : !canStart))
   const startPending = !!props.tabRefreshing && startDisabled && !props.attempt && !props.protectedView && props.localReady && startable(chosen)
+  const resumeLoading = props.action === 'resume'
   const hasExercises = ({ scheduleSummary }: RoutineList['routines'][number]) => scheduleSummary.weightExerciseCount + scheduleSummary.cardioExerciseCount > 0
   const noUsableRoutine = !!data && !data.summaries.some(hasExercises)
   const routineReadIssue = data && !completed && !checkingToday && !props.attempt && !props.protectedView && !!data.unavailable?.length &&
@@ -383,7 +383,7 @@ export function HomeView(props: HomeViewProps) {
   return <section className={styles.home} aria-label="홈">
     <HomeHeader>{props.header}</HomeHeader>
     {props.headerActions}
-    {active && props.progress && <ActiveRoutine routineName={active.initialPlan.routineName} progress={props.progress} busy={props.busy} loading={props.action === 'resume'} refreshing={props.tabRefreshing} onResume={props.onResume} />}
+    {active && props.progress && <ActiveRoutine routineName={active.initialPlan.routineName} progress={props.progress} />}
       {!active && <Card hero className={!data || todayMessage ? styles.today : `${styles.today} ${styles.planCard}`} aria-label="오늘의 루틴" aria-busy={checkingToday || showPlan && !!props.detailPending || !data && !!loading}>
         {!data ? homeError ? <ContentError embedded title="홈을 불러오지 못했어요." action={refresh} /> : <HomePlaceholder area="today" /> : <>
         <div className={styles.kicker}><span>TODAY'S ROUTINE</span><time dateTime={today}>{today.slice(5).replace('-', '.')} {weekdays[dayOfWeek(today) - 1]}</time></div>
@@ -398,7 +398,9 @@ export function HomeView(props: HomeViewProps) {
         </>}
       </Card>}
       {!active && routineReadIssue && <ContentError embedded title={routineReadIssue} action={refresh} />}
-      {chosenId && routineRefresh ? <RefreshButton className={styles.start} loading={!routineRefresh.failed}
+      {active && props.progress ? <Button className={styles.start} variant="primary" loading={resumeLoading}
+        pending={props.busy && !resumeLoading} onClick={props.onResume}>운동 이어가기</Button>
+      : chosenId && routineRefresh ? <RefreshButton className={styles.start} loading={!routineRefresh.failed}
         onRefresh={() => props.onRetryRoutineRefresh?.(chosenId)} />
       : !props.active && showStart && <Button className={styles.start} variant="primary" loading={!!props.action}
         data-click-action={props.attempt ? 'retry-start' : 'start'}

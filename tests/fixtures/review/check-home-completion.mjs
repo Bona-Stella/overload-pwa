@@ -4,6 +4,7 @@ import { chooserRows, openHomeChooser } from '../home-chooser.mjs'
 export async function checkHomeCompletion({ evaluate, waitFor, click, send, capture }) {
   const home = '[aria-label="홈"]'
   const today = '[aria-label="오늘의 루틴"]'
+  const active = '[aria-label="진행 중인 운동"]'
   const recent = '[aria-label="최근 운동"]'
   const start = '[data-click-action="start"]'
   const chooser = '오늘만 다른 루틴 선택'
@@ -32,15 +33,27 @@ export async function checkHomeCompletion({ evaluate, waitFor, click, send, capt
     await waitFor(() => visible(today + ' ol'), 'routine plan')
     assert.equal(await visible(start + (canStart ? ':enabled' : ':disabled')), true)
   }
-  const pickAlternate = async () => {
+  const pickRoutine = async (name = choice) => {
     await openHomeChooser({ evaluate, wait: waitFor })
     await waitFor(() => evaluate(`(() => {
-      const option = [...document.querySelectorAll(${JSON.stringify(chooserRows)})].find(row => row.querySelector('strong')?.textContent === ${JSON.stringify(choice)});
+      const option = [...document.querySelectorAll(${JSON.stringify(chooserRows)})].find(row => row.querySelector('strong')?.textContent === ${JSON.stringify(name)});
       if (!option?.getClientRects().length || option.disabled) return false;
       option.click();
       return true;
-    })()`), 'alternate routine option')
+    })()`), name + ' option')
   }
+  const actionLayout = card => evaluate(`(() => {
+    const card = document.querySelector(${JSON.stringify(card)})
+    const button = card.nextElementSibling
+    if (!button?.matches('button') || card.querySelector('button')) return null
+    const bounds = button.getBoundingClientRect(), cardBounds = card.getBoundingClientRect()
+    const css = getComputedStyle(button)
+    return [bounds.left, bounds.width, bounds.height, bounds.top - cardBounds.bottom,
+      css.borderRadius, css.borderWidth, css.borderColor, css.backgroundColor, css.color, css.fontSize, css.fontWeight, css.opacity]
+  })()`)
+  const openChooser = () => openHomeChooser({ evaluate, wait: waitFor })
+  const restore = async () => { await openChooser(); await click('오늘의 원래 일정으로') }
+  const startRequests = () => evaluate('window.homeCompletion.requests.filter(request => request.startsWith("start:"))')
   const compactSurface = () => evaluate(`(() => {
     const card = document.querySelector(${JSON.stringify(today)});
     const css = getComputedStyle(card);
@@ -54,6 +67,9 @@ export async function checkHomeCompletion({ evaluate, waitFor, click, send, capt
   }
 
   await expectRoutine(routine)
+  const startLayout = await actionLayout(today)
+  assert.ok(startLayout)
+  await capture('j01-start', today)
   assert.equal(await visible('[data-loading-skeleton="home-week"]'), true)
   await release()
   await expectDone()
@@ -82,21 +98,35 @@ export async function checkHomeCompletion({ evaluate, waitFor, click, send, capt
   assert.match(await text('[aria-label="기록 카드 비교"]'), /10:05.*수정됨.*총 0:10/s)
   await click('홈', 'nav[aria-label="기본 탐색"] button')
 
-  await pickAlternate()
+  await pickRoutine()
   await expectRoutine(choice)
   await click('운동 시작', start)
-  assert.equal(await evaluate('window.homeCompletion.requests.filter(request => request.startsWith("start:")).length'), 1)
-  assert.equal(await evaluate('window.homeCompletion.requests.find(request => request.startsWith("start:"))'),
-    'start:' + await evaluate('window.homeCompletion.alternateId'))
+  const alternateStart = 'start:' + await evaluate('window.homeCompletion.alternateId')
+  const originalStart = 'start:' + await evaluate('window.homeCompletion.originalId')
+  assert.deepEqual(await startRequests(), [alternateStart])
   await update({ denyStart: true })
-  await waitFor(() => visible(start + ':disabled'), 'existing START write protection')
+  await waitFor(() => visible(start + ':disabled:not([data-button-pending])'), 'existing START write protection')
   await update({ denyStart: false })
   await refresh('PARTIAL', { visit: 1, officialUnknown: true })
   await release()
   await expectRoutine(choice)
   assert.match(await dayLabel(), /부분 달성/)
-  const openChooser = () => openHomeChooser({ evaluate, wait: waitFor })
-  const restore = async () => { await openChooser(); await click('오늘의 원래 일정으로') }
+  await restore()
+  await expectDone()
+  await evaluate(`void (window.j01TodayCard = document.querySelector(${JSON.stringify(today)}))`)
+  await pickRoutine(routine)
+  await expectRoutine(routine)
+  assert.equal(await visible(today + ' [data-loading-skeleton]'), false)
+  assert.equal(await evaluate(`window.j01TodayCard === document.querySelector(${JSON.stringify(today)})`), true)
+  assert.deepEqual(await startRequests(), [alternateStart])
+  await capture('j01-same-routine-after', today)
+  await refresh('FULL', { visit: 2 })
+  await expectRoutine(routine)
+  await release()
+  await waitFor(async () => (await dayLabel()).includes('전체 달성'), 'refreshed default Overview')
+  await expectRoutine(routine)
+  await click('운동 시작', start)
+  assert.deepEqual(await startRequests(), [alternateStart, originalStart])
   await restore()
   await expectDone()
   await openChooser()
@@ -114,9 +144,18 @@ export async function checkHomeCompletion({ evaluate, waitFor, click, send, capt
   await update({ protectedView: false })
 
   await update({ active: true })
-  await waitFor(() => visible('[aria-label="진행 중인 운동"]'), 'ACTIVE priority')
+  await waitFor(() => visible(active), 'ACTIVE priority')
+  const resume = active + ' + button'
+  assert.deepEqual(await actionLayout(active), startLayout)
+  await capture('j01-resume', active)
   assert.equal(await visible(today), false)
   assert.equal(await visible(start), false)
+  await update({ busy: true, tabRefreshing: true })
+  await waitFor(() => visible(resume + ':disabled[data-button-pending]'), 'resume temporarily locked during tab refresh')
+  assert.deepEqual(await actionLayout(active), startLayout)
+  await update({ busy: false, tabRefreshing: false })
+  await click('운동 이어가기', resume)
+  assert.equal(await evaluate('window.homeCompletion.requests.filter(request => request === "resume").length'), 1)
   await update({ active: false })
   await expectDone()
 
@@ -174,11 +213,20 @@ export async function checkHomeCompletion({ evaluate, waitFor, click, send, capt
   await release()
   assert.equal(await evaluate('window.homeCompletion.schedule()'), schedule)
   assert.ok((await evaluate('window.homeCompletion.requests')).every(request =>
-    request.startsWith('start:') || request === '{"view":"RECENT_PERFORMED","limit":3}'))
+    request.startsWith('start:') || request === 'resume' || request === '{"view":"RECENT_PERFORMED","limit":3}'))
 
-  await pickAlternate()
-  await expectRoutine(choice)
+  await refresh('FULL', { finish: null })
+  await release()
+  await expectDone()
+  await pickRoutine(routine)
+  await expectRoutine(routine)
+  await restore()
+  await expectDone()
+  await pickRoutine(routine)
+  await expectRoutine(routine)
+  const documentStarted = await evaluate('performance.timeOrigin')
   await send('Page.reload')
+  await waitFor(async () => (await evaluate('performance.timeOrigin')) !== documentStarted, 'new Home document')
   await release()
   await expectDone()
 }
