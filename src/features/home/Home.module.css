@@ -45,42 +45,26 @@
 .home .week .sectionTitle { gap: 9px; }
 .sectionTitle > span { font-size: 11px; color: var(--text-muted); }
 .sectionTitle > button { font-size: 11px; }
-.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-top: var(--card-gap); }
-.home .days button { display: flex; flex-direction: column; align-items: center; min-height: 78px; min-width: 0; padding: 8px 1px; border: 1px solid transparent; border-radius: 0; background: transparent; color: var(--text-primary); }
-.days small { font-size: 11px; font-weight: var(--type-week-date-weight); color: var(--text-muted); line-height: 14px; }
-.days strong { display: block; min-height: 17px; line-height: 17px; margin-top: 5px; font-size: 13px; font-weight: 700; }
-.days strong[data-status='complete'] { color: var(--status-done); font-size: 17px; }
-.days strong[data-status='missed'] { color: var(--status-missed); font-size: 17px; }
-.days [data-past='true'] { color: #858A94; }
-.days span { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 7px; font-size: 8px; text-align: center; }
-/* Keep today's existing content inset at either visible stroke width. */
-.home .days button[aria-current='date'] { border-width: 2px; }
-.days button[aria-current='date'] > small,
-.days button[data-pointer-highlight] > small,
-.days:not([data-pointer-input]) button:not([aria-current='date']):focus-visible > small { color: var(--accent); }
-.days button[aria-current='date'] > :is(strong, span) { color: var(--text-primary); }
+.days { composes: grid from '../../components/common-ui/WeekDateGrid.module.css'; margin-top: var(--card-gap); }
+.day { composes: day from '../../components/common-ui/WeekDateGrid.module.css'; }
+.home .days > .day { border-radius: 0; }
+.dayDate { composes: date from '../../components/common-ui/WeekDateGrid.module.css'; }
+.dayMark {
+  composes: mark from '../../components/common-ui/WeekDateGrid.module.css';
+  composes: mark from '../../components/common-ui/AchievementMark.module.css';
+}
+.dayInfo { composes: info from '../../components/common-ui/WeekDateGrid.module.css'; }
+.days > .day:is([aria-current='date'], [data-pointer-highlight]) > .dayDate,
+.days:not([data-pointer-input]) > .day:focus-visible > .dayDate { color: var(--accent); }
 /* A click can retain the keyboard outline on an already focused date. */
 .days[data-pointer-input] button:focus-visible { outline: none; }
-.dateSelection > button:is([aria-current='date'], [data-pointer-highlight], [data-selected-day]) { position: relative; }
-/* Round the visible border while keeping the button's corners clickable. */
-.dateSelection > button:is([aria-current='date'], [data-pointer-highlight], [data-selected-day])::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
+.days > .day:is([aria-current='date'], [data-pointer-highlight])::after {
   border: 2px solid var(--accent);
-  border-radius: 999px;
-  pointer-events: none;
 }
-.days button[aria-current='date']::after { inset: -2px; }
-.days:is(:has(> button[data-pointer-highlight]), :not([data-pointer-input]):has(> button:not([aria-current='date']):focus-visible)) button[aria-current='date']::after {
-  border-width: 1px;
-  border-color: var(--border-subtle);
-}
-.days:is(:has(> button[data-pointer-highlight]), :not([data-pointer-input]):has(> button:not([aria-current='date']):focus-visible)) button[aria-current='date'] > small {
-  opacity: .9;
-}
-.days:is(:has(> button[data-pointer-highlight]), :not([data-pointer-input]):has(> button:not([aria-current='date']):focus-visible)) button[aria-current='date'] > :is(strong, span) {
+.days:is(:has(> [data-pointer-highlight]), :not([data-pointer-input]):has(> .day:not([aria-current='date']):focus-visible)) > .day[aria-current='date'] {
   color: var(--text-muted);
+  &::after { border: var(--border-card); }
+  > .dayDate { opacity: .9; }
 }
 .dayDetail { composes: detail from '../../components/common-ui/WeekDateGrid.module.css'; margin: var(--card-gap-dense) 0 0; }
 .recent { display: grid; gap: var(--card-gap-dense); }
@@ -90,9 +74,7 @@
 .recordFacts { display: flex; flex: none; gap: 8px; color: var(--text-primary); font-size: 13px; line-height: 18px; }
 .recordFacts > span { display:grid; grid-template-columns:18px minmax(0,1fr); gap:5px; align-items:center; white-space:nowrap; min-width:48px; }
 .recordFacts svg, .recordFacts img { flex: none; width: 18px; height: 18px; object-fit: contain; }
-.recordState { flex:0 0 18px; width:18px; height:18px; font-size:16px; color:var(--text-muted); }
-.recordState[data-state='complete'] { color: var(--status-done); }
-.recordState[data-state='incomplete'] { color: var(--status-missed); }
+.recordState { composes: mark from '../../components/common-ui/AchievementMark.module.css'; display:grid; place-items:center; flex:0 0 18px; width:18px; height:18px; font-size:16px; line-height:18px; color:var(--text-muted); }
 .home .week .sectionTitle h2 { font-size: 14px; }
 .home .recent .sectionTitle h2 { font-size: var(--type-heading-size); font-weight: var(--type-heading-weight); line-height: var(--type-heading-line); }
 .httpNote { margin: 0; font-size: 11px; line-height: 1.5; color: var(--text-muted); }
@@ -102,11 +84,6 @@
 .trainingGauge b { white-space:nowrap; }
 .trainingGauge > span:last-child { flex:1; min-width:20px; height:5px; border-radius:20px; background:var(--border-subtle); overflow:hidden; }
 .trainingGauge i { display:block; height:100%; border-radius:20px; background:var(--accent); }
-
-.recordState {display:grid;place-items:center;line-height:18px;}
-.recordState small {font-size:9px;white-space:nowrap;}
-.recordState[data-state='partial'] {color:var(--status-warning);}
-.recordState[data-state='missed'] {color:var(--status-missed);}
 
 .home .record {grid-template-columns:minmax(0,1fr) 18px 6px;}
 .recordDate {grid-column:1;grid-row:1;}

@@ -8,13 +8,14 @@ import { mkdir, readFile, rm } from 'node:fs/promises'
 import { resolve, relative, isAbsolute } from 'node:path'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
+import { reviewFixtureEntry } from './fixtures/review-server.mjs'
 
 test('routine UI preserves individual edits and supports weekly views, compact cards, independent filters and atomic schedule editing', { timeout: 90000 }, async () => {
   const directory = resolve('logs/routine-ui'), profile = resolve(directory, 'profile-' + crypto.randomUUID())
   await mkdir(profile, { recursive: true })
-  const server = await createServer({ configFile: false, envDir: false, cacheDir: resolve(directory,'vite-cache'), plugins: [{ name: 'routine-component-only', enforce: 'pre',
-    configureServer(vite) { vite.middlewares.use('/boundary', async (_req, res) => { res.setHeader('Content-Type', 'text/html'); res.end(await vite.transformIndexHtml('/boundary', '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/tests/fixtures/routine-ui.jsx"></script></body></html>')) }) },
-  }, react()], server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, watch: { ignored: ['**/logs/**'] } }, clearScreen: false })
+  const server = await createServer({ configFile: false, envDir: false, cacheDir: resolve(directory,'vite-cache'),
+    plugins: [react(), reviewFixtureEntry('/tests/fixtures/routine-ui.jsx')],
+    server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, watch: { ignored: ['**/logs/**'] } }, clearScreen: false })
   let browser, ws, next = 0
   const pending = new Map()
   const browserErrors = []
@@ -32,7 +33,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
       if (m.method === 'Runtime.exceptionThrown') browserErrors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)
     }
     ws.onclose = () => { for (const p of pending.values()) p.reject(Error('Browser closed')); pending.clear() }
-    await send('Runtime.enable'); await send('Page.enable'); await send('Page.navigate', { url: origin + '/boundary' })
+    await send('Runtime.enable'); await send('Page.enable'); await send('Page.navigate', { url: origin })
 
     await wait(()=>evaluate('!!window.ui'),'fixture loaded')
     const click=async text=>{await evaluate(`[...(Array.from(document.querySelectorAll('dialog[open]')).at(-1)??document).querySelectorAll('button,summary')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&!b.disabled).click()`);await new Promise(r=>setTimeout(r,80))}
@@ -430,6 +431,18 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     const cardNames=()=>evaluate(`Array.from(document.querySelectorAll('article[aria-label$="루틴 카드"]')).map(e=>e.getAttribute('aria-label'))`)
 
     const original=await evaluate('JSON.stringify(window.listUi.calendar())')
+    const presetButton = number => `[aria-label="${number}번 프리셋 보기"]`
+    await evaluate('window.listUi.presetSamples = true; window.listUi.refresh()')
+    await wait(() => evaluate(`!!document.querySelector(${JSON.stringify(presetButton(4))})`))
+    for (const [index, order] of [[1, ['달리기', '상체', '태그']], [2, ['태그', '상체', '달리기']],
+      [3, ['상체', '달리기', '태그']], [4, ['달리기', '태그', '상체']]]) {
+      await tap(presetButton(index))
+      assert.deepEqual((await cardNames()).map(name => name.split(' ')[0]), order)
+    }
+    assert.equal(await evaluate('JSON.stringify(window.listUi.calendar())'), original)
+    assert.deepEqual(await evaluate('window.listUi.requests.filter(request => request.method !== "GET")'), [])
+    await evaluate('window.listUi.presetSamples = false; window.listUi.refresh()')
+    await wait(() => evaluate(`!document.querySelector(${JSON.stringify(presetButton(4))})`))
     assert.equal(await evaluate(`document.querySelectorAll('[aria-label="가로 주간 일정"] button').length`),7)
     assert.equal(await evaluate(`getComputedStyle(document.querySelector('[aria-label="가로 주간 일정"]')).gridTemplateColumns.split(' ').length`),7)
 
@@ -483,7 +496,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.equal(await evaluate(`getComputedStyle(document.querySelector('article[aria-label^="상체 PUSH"]')).borderColor`),await evaluate(`getComputedStyle(document.querySelector('article[aria-label^="태그 없는"]')).borderColor`))
     assert.notEqual(await evaluate(`getComputedStyle(document.querySelector('article[aria-label^="상체 PUSH"]')).backgroundImage`),await evaluate(`getComputedStyle(document.querySelector('article[aria-label^="태그 없는"]')).backgroundImage`))
     assert.notEqual(await evaluate(`getComputedStyle(document.querySelector('article[aria-label^="상체 PUSH"] > div > span')).color`),await evaluate(`getComputedStyle(document.querySelector('article[aria-label^="태그 없는"] > div > span')).color`))
-    assert.match((await cardNames())[0],/달리기/)
+    assert.deepEqual((await cardNames()).map(name => name.split(' ')[0]), ['달리기', '상체', '태그'])
     assert.match(await evaluate(`document.querySelector('article[aria-label^="상체 PUSH"]').textContent`),/벤치프레스 외 2/)
     assert.doesNotMatch(await evaluate(`document.querySelector('article[aria-label^="상체 PUSH"]').textContent`),/데드리프트/,'cards must not expand the entire exercise list')
     await verifyLayout('list-horizontal-393',393);await verifyLayout('list-horizontal-320',320)
@@ -954,6 +967,22 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.match(await evaluate(`document.querySelectorAll('[aria-label="홈"] [aria-label="이번 주 일정"] button')[1].getAttribute('aria-label')`),/태그 없는/)
     const homeWeek = '[aria-label="홈"] [aria-label="이번 주 일정"]'
     const homeDate = homeWeek + ' button:nth-child(2)'
+    const assertHorizontalTiles = async (group, longTile) => {
+      assert.ok(await evaluate(`(() => {
+        const tiles = [...document.querySelectorAll(${JSON.stringify(group + ' button[aria-pressed]')})];
+        return tiles.length === 7 && tiles.every(tile => {
+          const border = getComputedStyle(tile, '::after'), bounds = tile.getBoundingClientRect();
+          return bounds.top === tiles[0].getBoundingClientRect().top && bounds.height === 78 &&
+            (tile.ariaCurrent === 'date' || [border.borderTopWidth, border.borderTopColor].join() === '1px,rgb(53, 57, 65)');
+        });
+      })()`))
+      assert.ok(await evaluate(`(() => {
+        const tile = document.querySelector(${JSON.stringify(longTile)}), name = tile.children[2];
+        const t = tile.getBoundingClientRect(), n = name.getBoundingClientRect();
+        return name.scrollWidth > name.clientWidth && getComputedStyle(name).textOverflow === 'ellipsis' &&
+          n.left - t.left >= 5 && t.right - n.right >= 5;
+      })()`))
+    }
     const homeDayDetail = () => evaluate(`document.querySelector('${homeWeek} > p').textContent`)
     await tap(homeDate)
     const selectedHomeDetail = await homeDayDetail()
@@ -964,10 +993,16 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.equal(await homeDayDetail(), selectedHomeDetail, 'the Home date keeps its detail when tapped again')
     assert.doesNotMatch(await evaluate(`document.querySelector('[aria-label="홈"] [aria-label="이번 주 일정"]').textContent`),/\?/)
     assert.doesNotMatch(await evaluate(`Array.from(document.querySelectorAll('[aria-label="홈"] [aria-label="이번 주 일정"] button > strong')).map(e=>e.textContent).join('')`),/[?·△×]/)
-    await verifyLayout('home-week-393',393);await verifyLayout('home-week-320',320)
-    const firstMark=()=>evaluate(`document.querySelector('[aria-label="홈"] [aria-label="이번 주 일정"] button > strong')?.textContent`)
-    for(const [state,mark]of [['pending','월'],['completed','✓'],['partial','△'],['missed','×'],['rest','–']]){
+    for (const width of [320, 393, 430]) {
+      await verifyLayout('home-week-' + width, width)
+      await assertHorizontalTiles(homeWeek, homeDate)
+    }
+    const markSelector = homeWeek + ' button > strong'
+    const firstMark=()=>evaluate(`document.querySelector(${JSON.stringify(markSelector)})?.textContent`)
+    for(const [state,mark,color]of [['pending','월'],['completed','✓','rgb(116, 166, 138)'],['partial','△','rgb(214, 188, 101)'],
+      ['below','×','rgb(177, 123, 131)'],['missed','×','rgb(177, 123, 131)'],['rest','–'],['unknown','월']]){
       await evaluate(`window.listUi.setHomeReview(${JSON.stringify(state)})`);await wait(async()=>await firstMark()===mark)
+      if (color) assert.equal(await evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(markSelector)})).color`), color)
       await verifyLayout('home-week-'+state+'-393',393);await verifyLayout('home-week-'+state+'-320',320)
     }
     const homeStart = '[aria-label="홈"] button[data-click-action="start"]'

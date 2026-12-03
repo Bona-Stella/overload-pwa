@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import achievementStyles from './AchievementMark.module.css'
 import styles from './WeekDateGrid.module.css'
 
 type DateItem = {
@@ -38,8 +39,8 @@ export function WeekDateGrid({ days, today, selected = null, onSelect, label, di
         {dateDot
           ? <span className={styles.dateSlot} aria-hidden="true" data-week-dot={isSelected || isToday || undefined} />
           : <time className={styles.date} dateTime={date} data-past={isPast}>{date.slice(8)}</time>}
-        <strong className={styles.mark} data-status={markStatus}>{mark ?? weekday}</strong>
-        <span className={styles.info} role={infoLabel ? "img" : undefined} aria-label={infoLabel} data-week-info data-status={infoStatus} data-past={isPast} title={infoTitle}>{info}</span>
+        <strong className={`${styles.mark} ${achievementStyles.mark}`} data-state={markStatus}>{mark ?? weekday}</strong>
+        <span className={`${styles.info} ${achievementStyles.mark}`} role={infoLabel ? "img" : undefined} aria-label={infoLabel} data-week-info data-state={infoStatus} data-past={isPast} title={infoTitle}>{info}</span>
         {counts}
       </>
       return onSelect

@@ -32,6 +32,11 @@ const plans = [
 let calendar = { ...scope, version: '1', timeZone: 'Asia/Seoul', appliedAt: '2026-11-06T00:00:00Z', assignments: [{ dayOfWeek: 1, routineId: ids[0] }, { dayOfWeek: 3, routineId: ids[1] }, { dayOfWeek: 5, routineId: ids[0] }] }
 const ui = window.listUi = { ids, requests: [], selected: [], edited: [], deleted: [], started: [], routineWrites:[], invalid: [], activeError: false, versionConflict: false, loseAck: false }
 const presetId = '90000000-0000-4000-8000-000000000011'
+const additionalPresets = [
+  { id: '90000000-0000-4000-8000-000000000012', assignments: [{ dayOfWeek: 1, routineId: ids[2] }, { dayOfWeek: 2, routineId: ids[0] }] },
+  { id: '90000000-0000-4000-8000-000000000013', assignments: [{ dayOfWeek: 1, routineId: ids[0] }] },
+  { id: '90000000-0000-4000-8000-000000000014', assignments: [] },
+]
 const transport = { workoutRequest: async (owner, path, method, body) => {
   if (owner !== scope.userId) throw Error('Fixture owner mismatch')
   if (path === '/api/v1/deload-periods/current') return { status: 200, data: { ...scope, period: ui.deloadPeriod ?? null } }
@@ -49,7 +54,8 @@ const transport = { workoutRequest: async (owner, path, method, body) => {
   const value = { dataGeneration: scope.dataGeneration, stateVersion: calendar.appliedAt ? '1' : '0',
     activePresetId: presetId, autoEnabled: false, timeZone: calendar.timeZone, appliedAt: calendar.appliedAt,
     appliedScheduleVersion: calendar.appliedAt ? calendar.version : null, nextRotationAt: null,
-    presets: [{ id: presetId, displayOrder: 1, presetVersion: calendar.version, rotationIncluded: false, assignments: structuredClone(calendar.assignments) }] }
+    presets: [{ id: presetId, displayOrder: 1, presetVersion: calendar.version, rotationIncluded: false, assignments: structuredClone(calendar.assignments) },
+      ...(ui.presetSamples ? additionalPresets.map((preset, i) => ({ ...preset, displayOrder: i + 2, presetVersion: '1', rotationIncluded: false })) : [])] }
   if (ui.holdRead && method === 'GET') { ui.holdRead = false; return new Promise(resolve => { ui.releaseRead = () => resolve({ status: 200, data: value }) }) }
   return { status: 200, data: value }
 } }
@@ -61,10 +67,10 @@ const summaries = plans.map(({ id, name, version, tag, createdAt, weightPlacemen
 const api = { routine: async (_scope, id) => structuredClone(plans.find(p => p.id === id)), cardioChoices: async () => [], routines: async () => ({ ...scope, routines: summaries }), closed: async () => ({ ...scope, sessions: [], next: null }) }
 const statistics = { overview: async (_scope, period) => ({ plannedDays: Array.from({ length: 7 }, (_, i) => {
   const date = addDays(period.fromDate, i), assignment = calendar.assignments.find(a => a.dayOfWeek === dayOfWeek(date)), plan = plans.find(p => p.id === assignment?.routineId)
-  const review = i === 0 ? ui.homeReview : null
-  const displayStatus = { pending: 'PENDING', completed: 'FULL', partial: 'PARTIAL', missed: 'MISSED', rest: 'REST' }[review]
+  const review = ui.homeReviews?.[i] ?? (i === 0 ? ui.homeReview : null)
+  const displayStatus = { pending: 'PENDING', completed: 'FULL', partial: 'PARTIAL', below: 'BELOW', missed: 'MISSED', rest: 'REST', unknown: 'UNVERIFIABLE' }[review]
     ?? (plan ? 'SCHEDULED' : 'REST')
-  const performed = review === 'completed' || review === 'partial'
+  const performed = ['completed', 'partial', 'below'].includes(review)
   return { date, status: review === 'pending' ? 'PENDING' : displayStatus === 'REST' ? 'REST' : 'PLANNED',
     scheduleVersion: calendar.version, plan: displayStatus === 'REST' ? null : plan ?? null,
     reviewStatus: performed ? 'PERFORMED' : review === 'missed' ? 'MISSED' : null, reviewRevision: performed ? '1' : null,

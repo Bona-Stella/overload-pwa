@@ -1522,8 +1522,9 @@ function routineCreatedNotice(){
 }
 function routineListHtml(){
   initRoutine();const filter=state.routineFilter||'all',day=state.routineDay,days=viewedPreset().days;
-  let rows=state.routines.filter(r=>day!=null?days[day]===r.id:filter==='assigned'?days.includes(r.id):filter==='unassigned'?!days.includes(r.id):true);
-  if(filter==='oldest'&&day==null)rows=[...rows].reverse();
+  const rows=state.routines.filter(r=>day!=null?days[day]===r.id:filter==='assigned'?days.includes(r.id):filter==='unassigned'?!days.includes(r.id):true);
+  if(day==null&&filter==='all')rows.sort((a,b)=>Number(days.includes(b.id))-Number(days.includes(a.id)));
+  if(day==null&&filter==='oldest')rows.reverse();
   return `<section class="hero"><div class="headerrow"><div><div class="label">YOUR TRAINING PLAN</div><div class="headline">나의 루틴</div></div>${bsm('+ 새 루틴','routine-new')}</div><p class="tiny muted">다음 운동을 위한 준비. 나에게 맞는 순서로.</p></section>${routineScheduleHtml()}${routineCreatedNotice()}<div class="t14-heading"><strong>저장된 루틴 ${state.routines.length}개</strong><select id="routineFilter" class="select" aria-label="저장된 루틴 필터" ${day!=null?'disabled':''}>${day!=null?`<option>${weekdayNames[day]}요일</option>`:['전체','최신순','오래된순','이 일정 배정','이 일정 미배정'].map((n,i)=>{const key=['all','newest','oldest','assigned','unassigned'][i];return `<option value="${key}" ${key===filter?'selected':''}>${n}</option>`}).join('')}</select></div>${rows.map(r=>routineCard(r,state.routines.indexOf(r))).join('')}${!rows.length?'<p class="tiny muted">표시할 루틴이 없습니다. 새 루틴을 만들거나 필터를 해제하세요.</p>':''}`;
 }
 function routineMetrics(items){

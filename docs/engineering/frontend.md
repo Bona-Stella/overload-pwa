@@ -590,13 +590,21 @@ iPhone의 화면 구조를 고려합니다.
 
 | 기능 | 현행 구현 |
 | --- | --- |
-| 홈·루틴 | 홈은 루틴 `scheduleSummary`와 선택일 상세를 분리해 조회하고 START에서 최종 조건을 확인합니다. 루틴은 표준 운동·장비, 유산소 목표, 주간 프리셋, 조합별 최근 수행과 V49 메모를 사용합니다. [루틴 API](../../../overload-server/docs/api/routine-management.md) |
+| 홈·루틴 | 홈은 루틴 `scheduleSummary`와 선택일 상세를 분리해 조회하고 START에서 최종 조건을 확인합니다. 루틴은 표준 운동·장비, 유산소 목표, 주간 프리셋, 조합별 최근 수행과 V49 메모를 사용합니다. [D-01 정렬·주간 타일](#d01-routine-week-status) · [루틴 API](../../../overload-server/docs/api/routine-management.md) |
 | 진행·종료 | 세션 편집권과 로컬 보존, 최초 슬롯의 완료 근거, 실제 측정, 공식 시계 및 전체 FINISH를 연결합니다. 서버가 봉인한 최초 평가와 이후 수행 정정은 독립적입니다. [로컬 보호](#12-진행-운동의-로컬-보호-및-복원) · [세션 API](../../../overload-server/docs/api/workout-sessions.md) |
 | 기록·통계 | 종료 기록은 월 조회와 루틴·운동 식별자 검색, 독립 커서, 공유 카드 및 일괄 정정을 사용합니다. [C-03](#c03-record-search-status) Overview, 실제 수행 후보·일별 추이, 성장 후보, 선택 프리셋의 근육 계획은 [통계 API](../../../overload-server/docs/api/statistics.md)를 사용합니다. 홈과 기록의 동일 범위 Overview는 진행 중인 요청만 공유합니다. |
 | 설정·계정 | 계정별 휴식·알림 V50, 로그인 기기·원격 로그아웃 V51, OAuth·이메일 OTP·신원 관리가 연동됐습니다. 기구 메모 V49는 계정·세대와 조합으로 격리합니다. [운동 설정과 메모](../../../overload-server/docs/api/workout-online-write.md) · [PWA 인증](authentication.md) |
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
 
+
+<a id="d01-routine-week-status"></a>
+
+**D-01 / F-02·F-03 루틴 정렬과 주간 캘린더 · 2026-12-03**
+
+- FRONT `3c1d7a1` 기준 작업 트리에서 `RoutineCards`의 `전체`를 조회 프리셋의 배정 우선·그룹별 생성 최신순으로 정렬한다. 명시 정렬·배정 필터·요일 잠금을 유지한다. 홈과 루틴은 가로 타일의 윤곽·텍스트 레이아웃을 공유한다. 홈 주간 일정·최근 운동과 운동 현황은 공통 달성 상태색을 사용한다. [제품 결정 10.57](../product/Overload_UI_Decision_Log_v0.9.md#d01-routine-week-decision) · [화면 조작](../product/ui-ux.md#front18-stage8-ux)
+- 격리 Chromium에서 01~04 전환, 명시 정렬·배정 필터·요일 잠금과 해제, 쓰기 요청 0건, 상태색·오늘과 선택·말줄임·홈 상세 유지 및 320·393·430px을 확인했다. 집중 검사 58건, 루틴 UI 회귀, 프리셋·홈 캘린더 구간, TypeScript, ESLint, 프로덕션 빌드와 diff 공백 검사를 통과했다. 통합 Preview 실행은 프리셋·홈 캘린더 확인 이후 운동 진행 검증에서 요소를 찾지 못해 종료됐다. 로컬 변경 전후 PNG와 계산 스타일 기록은 `logs/d01/`에 있다.
+- 공통 4175의 Spring 헬스는 응답하지 않았다. 실제 계정 연동, iPhone Safari와 설치형 PWA의 확인, 최종 UI 승인은 대기 중이다.
 
 <a id="c03-record-search-status"></a>
 

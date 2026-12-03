@@ -362,7 +362,9 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     const blueDate = 'rgb(108, 147, 198)'
     const activeTodayInk = [blueDate, 'rgb(240, 241, 244)', 'rgb(240, 241, 244)']
     const inactiveTodayInk = [blueDate, 'rgb(169, 173, 183)', 'rgb(169, 173, 183)']
-    const todayActive = [[true, '2px', 'rgb(108, 147, 198)', '999px']]
+    const mutedCapsule = [false, '1px', 'rgb(53, 57, 65)', '999px']
+    const todayIndex = await evaluate(`Array.from(document.querySelectorAll('${weekCard} button[aria-pressed]')).findIndex(button => button.ariaCurrent === 'date')`)
+    const todayActive = Array.from({ length: 7 }, (_, i) => i === todayIndex ? [true, '2px', blueDate, '999px'] : mutedCapsule)
     const pressWeekDate = async selector => {
       const point = await evaluate(`(() => {
         const target = document.querySelector(${JSON.stringify(selector)})
@@ -380,10 +382,8 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     assert.equal(await dateNumberOpacity(todayDate), '1')
     assert.deepEqual(await todayFill(), ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'])
     await pressWeekDate(otherDate)
-    assert.deepEqual(await dateCapsules(), [
-      [false, '2px', 'rgb(108, 147, 198)', '999px'],
-      [true, '1px', 'rgb(53, 57, 65)', '999px'],
-    ])
+    assert.deepEqual(await dateCapsules(), todayActive.map((capsule, i) => i === (todayIndex === 0 ? 1 : 0)
+      ? [false, '2px', blueDate, '999px'] : capsule[0] ? [true, ...mutedCapsule.slice(1)] : capsule))
     assert.deepEqual(await dateInk(todayDate), inactiveTodayInk)
     assert.equal(await dateNumberOpacity(todayDate), '0.9')
     assert.equal((await dateInk(otherDate))[0], blueDate)

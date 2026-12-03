@@ -46,9 +46,17 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
   }
   const assigned = week?.assignments ?? []
   const assignedIds = new Set(assigned.map(a => a.routineId))
-  const newest = newestRoutines(summaries), sorted = filter === 'oldest' ? [...newest].reverse() : newest
-  const filtered = sorted.filter(r => day !== null ? assigned.some(a => a.dayOfWeek === day && a.routineId === r.id)
-    : filter !== 'assigned' && filter !== 'unassigned' || (filter === 'assigned' ? assignedIds.has(r.id) : !assignedIds.has(r.id)))
+  const newest = newestRoutines(summaries)
+  const selectedRoutineId = assigned.find(a => a.dayOfWeek === day)?.routineId
+  const filtered = newest.filter(r => {
+    if (day !== null) return r.id === selectedRoutineId
+    if (filter === 'assigned') return assignedIds.has(r.id)
+    if (filter === 'unassigned') return !assignedIds.has(r.id)
+    return true
+  })
+  if (filter === 'all' && day === null) {
+    filtered.sort((a, b) => Number(assignedIds.has(b.id)) - Number(assignedIds.has(a.id)))
+  } else if (filter === 'oldest') filtered.reverse()
   const today = dateInZone(new Date(), timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
   const dates = weekDates(today)
   const chooseDate = (date: string | null) => {

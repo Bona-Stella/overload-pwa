@@ -412,17 +412,19 @@ export function HomeView(props: HomeViewProps) {
       <Card aria-label="이번 주 일정" className={styles.week} aria-busy={!overview && !props.weekFailed}>
         {!overview ? weekError ? <ContentError embedded title="이번 주 일정을 불러오지 못했어요." action={!homeError && refresh} /> : <HomePlaceholder area="week" /> : <>
         <div className={styles.sectionTitle}><h2>이번 주 일정</h2><span>{dates[0].slice(5).replace('-', '.')} – {dates[6].slice(5).replace('-', '.')}</span></div>
-        <div className={`${styles.days} ${styles.dateSelection}`} ref={dayGrid} data-pointer-input={datePointer !== null || undefined} onFocus={event => {
+        <div className={styles.days} ref={dayGrid} data-pointer-input={datePointer !== null || undefined} onFocus={event => {
           if (event.target.matches(':focus-visible')) setDatePointer(null)
         }} onKeyDown={() => setDatePointer(null)}>{dates.map((date, index) => {
           const planned = overview.plannedDays.find(d => d.date === date)
           const state = dayStatus(planned, date, today)
-          return <button type="button" key={date} aria-pressed={selected === date} aria-label={`${date} ${weekdays[index]} ${planned?.plan?.name ?? ''} ${state.label}`} aria-current={date === today ? 'date' : undefined}
+          return <button type="button" className={styles.day} key={date} aria-pressed={selected === date} aria-label={`${date} ${weekdays[index]} ${planned?.plan?.name ?? ''} ${state.label}`} aria-current={date === today ? 'date' : undefined}
             data-pointer-highlight={pointerDateSelected && selected === date && date !== today ? true : undefined} onClick={event => {
               setSelectedDay(date)
               setDatePointer(event.detail > 0 ? { date } : null)
             }}>
-            <small data-past={date < today}>{date.slice(8)}</small><strong data-status={state.mark === 'X' ? 'missed' : state.kind}>{state.mark}</strong><span data-past={date < today}>{planned?.plan ? scheduleRoutineLabel(planned.plan.name, planned.plan.tag??undefined) : planned?.status === 'REST' ? '휴식' : '미확인'}</span>
+            <small className={styles.dayDate} data-past={date < today}>{date.slice(8)}</small>
+            <strong className={styles.dayMark} data-state={state.kind}>{state.mark}</strong>
+            <span className={styles.dayInfo} data-past={date < today}>{planned?.plan ? scheduleRoutineLabel(planned.plan.name, planned.plan.tag??undefined) : planned?.status === 'REST' ? '휴식' : '미확인'}</span>
           </button>
         })}</div>
         <p className={styles.dayDetail}>{[
