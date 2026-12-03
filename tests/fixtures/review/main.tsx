@@ -5,6 +5,7 @@ import '../../../src/index.css'
 import '../../../src/App.css'
 
 const pages = {
+  '/home-completion-preview': lazy(() => import('./HomeCompletionPreview.tsx')),
   '/rest-audio-preview': lazy(() => import('./RestAudioPreview.tsx')),
   '/common-ui-preview': lazy(() => import('./CommonUiPreview.tsx')),
   '/common-ui-preview.html': lazy(() => import('./CommonUiPreview.tsx')),

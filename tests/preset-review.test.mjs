@@ -7,13 +7,16 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
-import { verifyWorkoutReview } from './fixtures/workout-review-checks.mjs'
+import { verifyCardioCompletion, verifyWorkoutReview } from './fixtures/workout-review-checks.mjs'
 import { verifyExerciseSwipe } from './fixtures/workout-swipe-checks.mjs'
 import { verifyWorkoutProcess } from './fixtures/workout-process-checks.mjs'
 import { chooserPanel, chooserRows, chooserTrigger } from './fixtures/home-chooser.mjs'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 
-test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support their workflows', { timeout: 150000 }, async () => {
+test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support their workflows', { timeout: 150000 }, () => runPresetReview())
+test('D-01 integrated Preview cardio completion segment', { timeout: 60000 }, () => runPresetReview(true))
+
+async function runPresetReview(cardioOnly = false) {
   const root = resolve('logs/preset-review')
   await mkdir(root, { recursive: true })
   const profile = await mkdtemp(resolve(root, 'browser-'))
@@ -138,6 +141,15 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     await send('Page.enable');await send('Page.addScriptToEvaluateOnNewDocument',{source:`{const BaseDate=Date,offset=Date.parse('2026-11-11T03:00:00Z')-BaseDate.now();window.Date=class extends BaseDate{constructor(...args){super(...(args.length?args:[BaseDate.now()+offset]))}static now(){return BaseDate.now()+offset}}}`}); await send('Network.enable'); await send('Runtime.enable')
     await wait(async () => !(await send('Page.navigate', { url: origin + '/routine-preview?tab=home' })).errorText, 'page navigation')
     await wait(() => evaluate('!!document.querySelector("[data-session-id]")'), 'home')
+    if (cardioOnly) {
+      await verifyWidth(393)
+      await set(scenario, 'workout-cardio')
+      await click('운동 시작')
+      await verifyCardioCompletion({ click, set, evaluate, wait, body, verifyFrameLayouts: () => verifyWidth(393) })
+      assert.deepEqual(apiRequests, [])
+      assert.deepEqual(errors, [])
+      return
+    }
     assert.match(await body(), /상체 푸시 \+ 러닝/)
     assert.match(await body(), /11\.11 수요일 - PUSH - 상체 푸시 \+ 러닝/)
     assert.equal(await evaluate('document.querySelectorAll("[aria-label=홈] [data-session-id]").length'), 3)
@@ -1118,4 +1130,4 @@ test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support the
     assert.match(basename(profile), /^browser-/)
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
-})
+}

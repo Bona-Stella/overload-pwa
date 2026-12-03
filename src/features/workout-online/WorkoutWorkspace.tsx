@@ -473,9 +473,12 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const [openedEditor, setOpenedEditor] = useState<string | null>(null)
   const onEditorOpened = useCallback((session: Session) => setOpenedEditor(editorIdentity(session)), [])
   const [retainedEditor, setRetainedEditor] = useState<Session | null>(null)
-  const [finishedHere, setFinishedHere] = useState<string | null>(null)
+  const [finishedHere, setFinishedHere] = useState<(Scope & {
+    identity: string; id: string; workoutDate: string; routineId: string | null
+  }) | null>(null)
   const observeSyncedSession = useCallback((server: Session, localFinish?: boolean) => {
-    if (localFinish) setFinishedHere(editorIdentity(server))
+    if (localFinish) setFinishedHere({ identity: editorIdentity(server), id: server.id, userId: server.userId,
+      dataGeneration: server.dataGeneration, workoutDate: server.workoutDate, routineId: server.initialPlan.routineId })
     controller.observeSession(server)
   }, [controller])
   const [settledSummary, setSettledSummary] = useState<string | null>(null)
@@ -524,7 +527,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const opening = entry && entry.scope === state.scope && entry.tab === tab &&
     (entry.id === null || entry.id === workoutRoute && editableKey && openedEditor !== editableKey) ? entry : null
   const closedWorkoutRoute = visible && session && (session.status !== 'ACTIVE' || !!session.deletedAt) && workoutRoute === session.id ? session : null
-  const handoff = closedWorkoutRoute && finishedHere === editorIdentity(closedWorkoutRoute) && !closedWorkoutRoute.deletedAt ? closedWorkoutRoute : null
+  const recentFinish = finishedHere?.userId === state.scope?.userId && finishedHere?.dataGeneration === state.scope?.dataGeneration ? finishedHere : null
+  const handoff = closedWorkoutRoute && recentFinish?.identity === editorIdentity(closedWorkoutRoute) && !closedWorkoutRoute.deletedAt ? closedWorkoutRoute : null
   const [homeWorkout, setHomeWorkout] = useState<LocalWorkout | null>(null)
   if (homeWorkout && (!editable || homeWorkout.sessionId !== editable.id || homeWorkout.writerEpoch !== editable.writerEpoch
     || homeWorkout.editorDeviceId !== editable.editorDeviceId || homeWorkout.userId !== editable.userId || homeWorkout.dataGeneration !== editable.dataGeneration)) setHomeWorkout(null)
@@ -818,7 +822,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     {visible && !localSession && workoutNavigationIssue && <StatusNotice error>{workoutNavigationIssue}</StatusNotice>}
     <div ref={tab === 'home' ? recordList : undefined} data-tab-overview hidden={!homeVisible}>{retainOnlineViews && !localOnly && (state.scope && state.data ? <HomePanel
       key={'home:' + state.scope.userId + ':' + state.scope.dataGeneration} scope={state.scope} routines={state.data.routines} api={api} training={training} statistics={statistics} visit={visit.home}
-      enabled={accountReady} visible={homeVisible} startupHome={homeVisible} deletedRecords={state.deletedRecords}
+      enabled={accountReady} visible={homeVisible} startupHome={homeVisible} deletedRecords={state.deletedRecords} recentFinish={recentFinish ?? undefined}
       refreshKey={overviewRevision} sharedOverviewRevision={sharedOverviewRevision} active={starting ? null : state.active} progress={!starting && state.active ? activeWorkoutProgress(state.active, homeWorkout, state.data.exercises) : undefined}
       onReadPending={setHomeReadPending} tabRefreshing={tabRefresh?.tab === 'home'} onRefreshRoutines={() => void controller.refresh(false, 'overview')}
       routineRefreshes={state.routineRefreshes} onRetryRoutineRefresh={controller.retryRoutineRefresh}

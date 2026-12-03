@@ -8,7 +8,7 @@ export function recordTime(startedAt:string|null|undefined,timeZone:string,date:
 
 export function compactRecordTime(value:string){return value.replace(/^\d{4}-(\d{2})-(\d{2}) · ([월화수목금토일])요일 · /,'$1/$2 · $3 · ')}
 
-export function homeRecordTime(startedAt:string|null|undefined,timeZone:string,date:string){return recordTime(startedAt,timeZone,date).replace(/^\d{4}-(\d{2})-(\d{2}) · ([월화수목금토일])요일 · (\d{2}):\d{2}$/,(_,month,day,weekday,hour)=>month+'.'+day+' '+weekday+' '+Number(hour)+'시')}
+export function homeRecordTime(startedAt:string|null|undefined,timeZone:string,date:string){return recordTime(startedAt,timeZone,date).replace(/^\d{4}-(\d{2})-(\d{2}) · ([월화수목금토일])요일 · (\d{2}):\d{2}$/, '$1.$2 $3 $4시')}
 
 export function recordRange(startedAt:string,endedAt:string|null,timeZone:string,date:string){
  const start=compactRecordTime(recordTime(startedAt,timeZone,date))

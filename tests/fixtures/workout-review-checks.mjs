@@ -870,44 +870,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await click('러닝머신', 'textContent', dialog + ' strong')
   await verifyFrameLayouts('cardio-ready')
   await verifyWidth(393)
-  await click('유산소 시작')
-  await verifyFrameLayouts('cardio-running')
-  await delay(1200)
-  await click('일시정지')
-  await verifyFrameLayouts('cardio-paused')
-  const paused = await timer()
-  await delay(1100)
-  assert.equal(await timer(), paused)
-  assert.notEqual(paused, '00:00:00')
-  await click('재개')
-  await click('유산소 완료')
-  await verifyFrameLayouts('cardio-review')
-  assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'cardio plan, goals, timer, pause and completion review fonts')
-  await press('평균 심박수 (BPM)')
-  await dialogClick('직접 입력'); await set('dialog[open] input', '301'); await dialogClick('확인')
-  await has('평균 심박수는 20~250 BPM')
-  await set('dialog[open] input', '120'); await dialogClick('확인'); await notOpen()
-  await press('실제 거리 수정');await dialogClick('직접 입력');await set('dialog[open] input','0.012');await dialogClick('확인');await notOpen()
-  await click('완료 취소 · 일시정지로 돌아가기')
-  await click('유산소 완료')
-  assert.equal(await evaluate(`document.querySelector('button[aria-label="평균 심박수 (BPM)"]').textContent.trim()`), '120 BPM')
-  await press('실제 활동 시간 수정')
-  assert.equal(await evaluate(`!!document.querySelector('button[aria-label="실제 활동 시간 수정"]').parentElement.querySelector('strong [data-numeric-value="modified"]')`), false)
-  await press('실제 활동 초');await dialogClick('직접 입력');await set('dialog[open] input','35');await dialogClick('확인')
-  assert.equal(await evaluate(`!!document.querySelector('button[aria-label="실제 활동 시간 수정"]').parentElement.querySelector('strong [data-numeric-value="modified"]')`), false)
-  await click('시간 적용')
-  assert.equal(await evaluate(`document.querySelector('button[aria-label="실제 활동 시간 수정"]').parentElement.querySelector('strong [data-numeric-value="modified"]').textContent`),'00:00:35')
-  await screenshot('cardio-review-393')
-  await click('유산소 기록 확정')
-  await has('실제 완료 기록')
-  assert.equal(await evaluate(`document.querySelector('[aria-label="실제 완료 기록"] dd [data-modified]').textContent`),'0:35')
-  assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'dynamic corrected and completed activity fonts')
-  await verifyFrameLayouts('cardio-completed')
-  await click('유산소 완료 취소')
-  await dialogClick('유산소 완료 취소 확인')
-  await has('측정 일시정지')
-  await click('유산소 완료')
-  await click('유산소 기록 확정')
+  await verifyCardioCompletion({ click, set, evaluate, wait, body, verifyFrameLayouts, screenshot })
 
   await click('종료')
   await dialogClick('운동 종료')
@@ -1083,4 +1046,70 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
 
   assert.deepEqual(await evaluate('window.reviewStorage'), [])
   if (process.env.OVERLOAD_WORKOUT_SCREENSHOTS) await writeFile('logs/workout-review/final-layout-metrics.json', JSON.stringify(layoutMeasurements, null, 2))
+}
+
+
+export async function verifyCardioCompletion({ click, set, evaluate, wait, body,
+  verifyFrameLayouts = async () => {}, screenshot = async () => {} }) {
+  const dialogClick = label => click(label, 'textContent', 'dialog[open]:not(:has(dialog[open])) button')
+  const press = label => click(label, 'ariaLabel')
+  const timer = () => evaluate(`document.querySelector('[aria-label="운동 시간"]').children[1].querySelector('strong').textContent`)
+  const has = text => wait(async () => (await body()).includes(text), text)
+  const notOpen = () => wait(() => evaluate('!document.querySelector("dialog[open]")'), 'dialog dismissed')
+  await click('유산소 시작')
+  await verifyFrameLayouts('cardio-running')
+  await delay(1200)
+  await click('일시정지')
+  await verifyFrameLayouts('cardio-paused')
+  const paused = await timer()
+  await delay(1100)
+  assert.equal(await timer(), paused)
+  assert.notEqual(paused, '00:00:00')
+  await click('재개')
+  await click('유산소 완료')
+  await verifyFrameLayouts('cardio-review')
+  assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'cardio plan, goals, timer, pause and completion review fonts')
+  await press('평균 심박수 (BPM)')
+  await dialogClick('직접 입력'); await set('dialog[open] input', '301'); await dialogClick('확인')
+  await has('평균 심박수는 20~250 BPM')
+  await set('dialog[open] input', '120'); await dialogClick('확인'); await notOpen()
+  await press('실제 거리 수정');await dialogClick('직접 입력');await set('dialog[open] input','0.012');await dialogClick('확인');await notOpen()
+  await click('완료 취소 · 일시정지로 돌아가기')
+  await click('유산소 완료')
+  assert.equal(await evaluate(`document.querySelector('button[aria-label="평균 심박수 (BPM)"]').textContent.trim()`), '120 BPM')
+  await press('실제 활동 시간 수정')
+  assert.equal(await evaluate(`!!document.querySelector('button[aria-label="실제 활동 시간 수정"]').parentElement.querySelector('strong [data-numeric-value="modified"]')`), false)
+  await press('실제 활동 초');await dialogClick('직접 입력');await set('dialog[open] input','35');await dialogClick('확인')
+  assert.equal(await evaluate(`!!document.querySelector('button[aria-label="실제 활동 시간 수정"]').parentElement.querySelector('strong [data-numeric-value="modified"]')`), false)
+  await click('시간 적용')
+  assert.equal(await evaluate(`document.querySelector('button[aria-label="실제 활동 시간 수정"]').parentElement.querySelector('strong [data-numeric-value="modified"]').textContent`),'00:00:35')
+  await screenshot('cardio-review-393')
+  await click('유산소 기록 확정')
+  const grid = 'dl[aria-label="실제 완료 기록"]'
+  await wait(() => evaluate(`!!document.querySelector('${grid}')?.getClientRects().length`), 'completed cardio metrics')
+  assert.deepEqual(await evaluate(`(() => {
+    const grid = document.querySelector('${grid}');
+    const fields = [...grid.children].map(cell => [cell.querySelector('dt').textContent,
+      [...cell.querySelectorAll('dd')].map(value => value.textContent),
+      cell.querySelector('[data-numeric-value="modified"]')?.textContent ?? null]);
+    const [first, second, third, , last] = [...grid.children].map(cell => cell.getBoundingClientRect());
+    return {
+      fields, twoColumns: first.y === second.y && first.width === second.width && first.x < second.x && first.y < third.y,
+      lastHalfWidth: last.x === first.x && last.width === first.width && last.y > third.y,
+      editOnly: !/자동 측정 원본|자동 기록으로 복원/.test(grid.parentElement.textContent)
+    };
+  })()`), { fields: [
+    ['실제 활동 시간', ['0:35'], '0:35'],
+    ['실제 거리', ['0.012 km', '직접 입력 거리'], null],
+    ['평균 속도', ['—'], null],
+    ['평균 심박수', ['120 BPM'], null],
+    ['실제 경사도', ['—'], null],
+  ], twoColumns: true, lastHalfWidth: true, editOnly: true })
+  assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'dynamic corrected and completed activity fonts')
+  await verifyFrameLayouts('cardio-completed')
+  await click('유산소 완료 취소')
+  await dialogClick('유산소 완료 취소 확인')
+  await has('측정 일시정지')
+  await click('유산소 완료')
+  await click('유산소 기록 확정')
 }

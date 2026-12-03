@@ -6,6 +6,7 @@ import { basename, dirname, resolve } from 'node:path'
 import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
+import { checkHomeCompletion } from './fixtures/review/check-home-completion.mjs'
 import { checkFront18Preview } from './fixtures/review/check-front18-preview.mjs'
 import { checkControlFoundation } from './fixtures/review/check-control-foundation.mjs'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
@@ -21,7 +22,10 @@ async function waitFor(check, label, timeout = 12000) {
   assert.fail('Timed out: ' + label)
 }
 
-test('independent common UI preview renders reusable controls and handles interaction', { timeout: 280000 }, async () => {
+test('independent common UI preview renders reusable controls and handles interaction', { timeout: 280000 }, () => runPreview())
+test('D-02 Home completion and recent records', { timeout: 60000 }, () => runPreview('home'))
+
+async function runPreview(focus) {
   const directory = resolve('logs/common-ui-preview')
   await mkdir(directory, { recursive: true })
   const profile = await mkdtemp(resolve(directory, 'browser-'))
@@ -107,7 +111,7 @@ test('independent common UI preview renders reusable controls and handles intera
   try {
     const published = process.env.OVERLOAD_COMMON_UI_REVIEW_URL
     if (!published) { vite = await createReviewFixtureServer(); await vite.listen() }
-    const url = published ?? ('http://127.0.0.1:' + vite.httpServer.address().port + '/common-ui-preview')
+    const url = published ?? ('http://127.0.0.1:' + vite.httpServer.address().port + (focus === 'home' ? '/home-completion-preview' : '/common-ui-preview'))
     chrome = spawn(chromeExecutable(), [
       '--headless', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0',
       '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
@@ -136,6 +140,16 @@ test('independent common UI preview renders reusable controls and handles intera
     }
     await send('Runtime.enable')
     await send('Network.enable')
+    if (focus === 'home') {
+      await send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Seoul' })
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+      await send('Page.navigate', { url })
+      await waitFor(() => evaluate('window.homeCompletion?.pending()'), 'Home Overview request')
+      await checkHomeCompletion({ evaluate, waitFor, click, send, capture })
+      assert.deepEqual(requests, [])
+      assert.deepEqual(exceptions, [])
+      return
+    }
     await send('Page.navigate', { url })
     await waitFor(() => evaluate("document.querySelector('h1')?.textContent === '공통 UI Preview'"), 'preview mounted')
 
@@ -582,4 +596,4 @@ test('independent common UI preview renders reusable controls and handles intera
     assert.match(basename(profile), /^browser-/)
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
-})
+}
