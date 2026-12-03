@@ -13,7 +13,7 @@ import '../../src/features/workout-online/online.css'
 const activity = { id: crypto.randomUUID(), activityId: crypto.randomUUID(), name: '실내 러닝', kind: 'TREADMILL', category: 'RUNNING', aliases: [] }
 const plan = { ...activity, standardExerciseId: activity.id, targetSeconds: 1200, targetDistanceKm: '3.234567', intensity: null, inclinePercent: null, resistance: null }
 const id = crypto.randomUUID()
-const result = { activeMs: 1230125, timerMs: 1200000, corrected: true, distanceKm: '3.234567', averageBpm: 142,
+const result = { activeMs: 1230000, timerMs: 1200000, corrected: true, distanceKm: '3.234567', averageBpm: 142,
   measurement: { actualSpeedKmh: '6.123456', distanceSource: 'MANUAL' } }
 const server = session({ status: 'FINISHED', endedAt: '2026-10-31T12:21:00Z', closedAt: '2026-10-31T12:21:00Z' })
 server.snapshot.state.appliedPlan.cardioActivities.push({ sessionActivityId: id, plan })

@@ -1,6 +1,6 @@
 import type { CardioCorrection, CardioMeasurement, CardioResult } from './types.ts'
 import { cardioWheelValue } from './cardio-draft.ts'
-import { decimalDraft, decimal as validDecimal } from './validation.ts'
+import { decimalDraft, decimal as validDecimal, validActiveMs } from './validation.ts'
 
 const scaled = (value: string) => { const [whole, fraction = ''] = value.split('.'); return BigInt(whole) * 1000000n + BigInt(fraction.padEnd(6, '0')) }
 const decimal = (value: bigint) => { const whole = value / 1000000n, fraction = (value % 1000000n).toString().padStart(6, '0').replace(/0+$/, ''); return whole.toString() + (fraction ? '.' + fraction : '') }
@@ -11,17 +11,16 @@ export type CardioMeasurementDraft = {
 }
 type ActualCardio = Extract<CardioResult, { status: 'COMPLETED' }>['result']
 
-const validTime = (activeMs: number) => Number.isSafeInteger(activeMs) && activeMs >= 1 && activeMs <= 86400000
 export function estimatedCardioDistance(draft: CardioMeasurementDraft, goal: string | null, activeMs: number, enabled: boolean): Partial<CardioMeasurementDraft> {
   const canSeed = draft.distanceSource === undefined && !draft.distance.trim() && !draft.speed.trim()
-  if (!enabled || !validTime(activeMs) || (!canSeed && draft.distanceSource !== 'estimated')) return {}
+  if (!enabled || !validActiveMs(activeMs) || (!canSeed && draft.distanceSource !== 'estimated')) return {}
   if (validDecimal(goal) && Number(goal) >= .001 && Number(goal) <= 500) return { distance: goal, distanceSource: 'estimated' }
   if (draft.distanceSource === 'estimated') return { distance: '', distanceSource: undefined }
   return {}
 }
 
 export function calculatedSpeed(distance: string, activeMs: number): string {
-  if (!distance.trim() || !validTime(activeMs)) return ''
+  if (!distance.trim() || !validActiveMs(activeMs)) return ''
   try {
     const time = BigInt(activeMs)
     const speed = (scaled(decimalDraft(distance)) * 3600000n + time / 2n) / time
@@ -61,7 +60,7 @@ export function displayedCardioDistance(draft: CardioMeasurementDraft, activeMs:
 }
 
 export function calculatedDistance(speed: string | null, activeMs: number): string | null {
-  if (speed === null || !validTime(activeMs)) return null
+  if (speed === null || !validActiveMs(activeMs)) return null
   const numerator = scaled(decimalDraft(speed)) * BigInt(activeMs), distance = (numerator + 1800000n) / 3600000n
   if (distance > 500000000n) throw new Error('계산 거리가 500 km를 초과했습니다.')
   return decimal(distance)

@@ -6,8 +6,8 @@ import { createLocalWorkout } from '../src/features/workout-local/model.ts'
 import { reviewIncreaseReminder, startReview, sessionAdvice } from './fixtures/review/workout-model.ts'
 import { routine, session, scope, SESSION_EXERCISE, OTHER } from './fixtures/workout-online-data.mjs'
 
-test('duration wheels round-trip milliseconds, zero, minutes, hours and the existing 24-hour limit',()=>{
-  for(const value of ['0','0.001','59.999','1230','1230.125','3600','86399.999','86400'])assert.equal(durationSeconds(durationParts(value)),value)
+test('duration wheels round-trip seconds, zero, minutes, hours and the existing 24-hour limit',()=>{
+  for(const value of ['0','1','59','1230','3600','86399','86400'])assert.equal(durationSeconds(durationParts(value)),value)
   assert.deepEqual(durationParts('1230'),{hours:'0',minutes:'20',seconds:'30'})
   for(const parts of [{hours:'0',minutes:'60',seconds:'0'},{hours:'0',minutes:'0',seconds:'60'},{hours:'24',minutes:'0',seconds:'0.001'},{hours:'1.5',minutes:'0',seconds:'0'}])assert.throws(()=>durationSeconds(parts))
 })

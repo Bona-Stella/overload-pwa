@@ -12,10 +12,11 @@ test('time displays round once and normalize minute/hour boundaries without deci
  }
  assert.equal(durationLabel('9007199254740993'),'2501999792시간 59분 1초')
 })
-test('duration parts have no leading zeros and keep raw precision until an explicit edit',()=>{
+test('duration wheels use whole seconds without leading zeros',()=>{
+ for (const value of ['0.001', '59.999']) assert.throws(() => durationParts(value))
  assert.deepEqual(durationParts('0'),{hours:'0',minutes:'0',seconds:'0'})
  assert.deepEqual(durationParts('3601'),{hours:'1',minutes:'0',seconds:'1'})
- for(const s of ['0.001','59.999','1230.125','86400'])assert.equal(durationSeconds(durationParts(s)),s)
+ for(const s of ['1','59','1230','86400'])assert.equal(durationSeconds(durationParts(s)),s)
 })
 test('a newly completed preview exercise without catalog classification cannot crash group or muscle searches',()=>{
  const data=workoutSample('workout-complete'),record=reviewRecordSession(completedReview(data))

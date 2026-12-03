@@ -1,3 +1,4 @@
+import { roundedDurationMs } from '../../components/duration.ts'
 import { routineTags } from '../home/tags.ts'
 import type { CardioPlan, CompletionAssessment, InitialPlan, Routine, RoutineList, Session, Snapshot, ApprovalResult } from './types.ts'
 
@@ -136,6 +137,20 @@ export function workoutTiming(value: unknown, closed = true) {
   return value.officialWorkoutMs === null && (value.timingStatus === 'PARTIAL' && value.knownWorkoutMs !== null
     || value.timingStatus === 'UNAVAILABLE' && value.knownWorkoutMs === null)
 }
+export function validActiveMs(activeMs: unknown): activeMs is number {
+  return typeof activeMs === 'number' && activeMs >= 1000 && activeMs <= 86400000 && activeMs % 1000 === 0
+}
+
+export function automaticCardioMs(timerMs: number) {
+  if (!Number.isSafeInteger(timerMs) || timerMs < 500 || timerMs > 86400000) return null
+  return Number(roundedDurationMs(timerMs)) * 1000
+}
+
+export function validCardioTime(timerMs: unknown, activeMs: unknown, corrected: unknown) {
+  return typeof timerMs === 'number' && Number.isSafeInteger(timerMs) && timerMs >= 0
+    && validActiveMs(activeMs) && typeof corrected === 'boolean' && (corrected || activeMs === automaticCardioMs(timerMs))
+}
+
 export function snapshot(v: unknown): v is Snapshot {
   return object(v) && (v.originalCombinationChanged === undefined || v.originalCombinationChanged === true) && (v.weightTiming === undefined || weightTiming(v.weightTiming)) && (v.timeline === undefined || timeline(v.timeline)) && array(v.sessionExercises, x => object(x) && uuid(x.id) && (x.kind === 'WEIGHT' ? uuid(x.standardExerciseId) && (x.replacesInitialExerciseId === undefined || uuid(x.replacesInitialExerciseId) && x.replacesInitialExerciseId !== x.id) : x.kind === 'CARDIO' && nullable(x.standardExerciseId, uuid) && x.replacesInitialExerciseId === undefined))
     && object(v.appliedPlan) && v.appliedPlan.schemaVersion === 2
@@ -147,8 +162,7 @@ export function snapshot(v: unknown): v is Snapshot {
         : x.bodyweightLoad === undefined))
     && array(v.cardioResults, x => object(x) && uuid(x.id) && uuid(x.sessionActivityId) && instant(x.occurredAt)
       && (x.status === 'SKIPPED' ? nullable(x.startedAt, instant) && x.result === null : x.status === 'COMPLETED' && instant(x.startedAt) && object(x.result)
-        && Number.isSafeInteger(x.result.timerMs) && (x.result.timerMs as number) >= 0 && count(x.result.activeMs) && x.result.activeMs <= 86400000
-        && typeof x.result.corrected === 'boolean' && nullable(x.result.distanceKm, decimal) && nullable(x.result.averageBpm, count) && (x.result.measurement === undefined || cardioMeasurement(x.result.measurement))))
+        && validCardioTime(x.result.timerMs, x.result.activeMs, x.result.corrected) && nullable(x.result.distanceKm, decimal) && nullable(x.result.averageBpm, count) && (x.result.measurement === undefined || cardioMeasurement(x.result.measurement))))
     && array(v.deletedPerformedSetIds, uuid) && array(v.deletedCardioResultIds, uuid)
     && array(v.approvalRequests, x => object(x) && uuid(x.id) && uuid(x.sessionExerciseId) && counter(x.sequence) && nullable(x.previousRequestId, uuid)
       && counter(x.expectedRoutineVersion) && weightKg(x.previousApprovedWeightKg) && weightKg(x.nextApprovedWeightKg) && instant(x.occurredAt))

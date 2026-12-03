@@ -1,3 +1,4 @@
+import { correctionRequest, newCorrection } from '../src/features/workout-online/record-correction.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { actualCardioMeasurement, calculatedDistance, calculatedSpeed, cardioMeasurementDraft, cardioMotionValue, editCardioSpeed, estimatedCardioDistance, projectCardioCorrection, projectCardioResult, distanceSourceLabel } from '../src/features/workout-online/cardio-measurement.ts'
@@ -29,7 +30,6 @@ test('automatic completion rounds the sum of raw intervals before distance calcu
     if (!expected) {
       assert.throws(() => m.completeCardio(workout, id, end), /운동 시간/)
       assert.equal(workout.snapshot.cardioResults.length, 0)
-      if (expected === null) continue
       workout.timers[id].correctedSeconds = '2'
       m.completeCardio(workout, id, end)
       const manual = workout.snapshot.cardioResults[0].result
@@ -47,6 +47,24 @@ test('automatic completion rounds the sum of raw intervals before distance calcu
     for (const frozen of [workout.pendingSnapshot, closing.finish]) {
       assert.deepEqual(JSON.parse(frozen.requestJson).snapshot.cardioResults[0].result, actual)
     }
+  }
+})
+
+test('restored snapshots and corrections require the same whole-second time contract', () => {
+  const workout = complete()
+  const record = workout.snapshot.cardioResults[0]
+  const initial = session()
+  for (const [timerMs, activeMs, corrected, valid] of [
+    [1124,1000,false,true], [1124,1124,false,false], [1500,2000,false,true], [1500,1500,false,false],
+    [1500,3000,true,true], [1500,3124,true,false], [499,0,false,false], [499,499,false,false],
+    [59600,60000,false,true], [499,1000,true,true], [1500,3000,false,false],
+    [86400001,86400000,false,false], [86400001,86400000,true,true], [-1,1000,true,false],
+  ]) {
+    Object.assign(record.result, {timerMs, activeMs, corrected})
+    assert.equal(localWorkout(workout), valid)
+    const patch = () => correctionRequest({...newCorrection(initial, record), bpm: '130'})
+    if (valid) assert.equal(patch().cardioCorrections[0].averageBpm, 130)
+    else assert.throws(patch, /활동 시간/)
   }
 })
 
@@ -68,8 +86,8 @@ test('a confirmed review keeps its time and distance inputs across a delayed dra
 
 test('actual speed uses active milliseconds and rounds exact distance to six decimals',()=>{
   assert.equal(calculatedDistance('8',1800000),'4');assert.equal(calculatedDistance('1',1200000),'0.333333')
-  assert.equal(calculatedDistance('1.8',1),'0.000001');assert.equal(calculatedDistance('0',1800000),'0')
-  assert.equal(calculatedDistance('100',18000000),'500');assert.throws(()=>calculatedDistance('100',18000001),/500 km/)
+  assert.equal(calculatedDistance('0.0018',1000),'0.000001');assert.equal(calculatedDistance('0',1800000),'0')
+  assert.equal(calculatedDistance('100',18000000),'500');assert.throws(()=>calculatedDistance('100',18001000),/500 km/)
 })
 function measuredCardio(speed, distance, activeMs, incline = '', autoEstimate = true) {
   return { activeMs, ...actualCardioMeasurement({ speed, distance, incline }, activeMs, autoEstimate) }
@@ -95,15 +113,14 @@ test('pause intervals and midnight do not become active time or change the sessi
   const r=w.snapshot.cardioResults[0];assert.equal(r.result.activeMs,1800000);assert.equal(r.result.distanceKm,null);assert.equal(projectCardioResult(r.result).distanceKm,'4');assert.equal(projectCardioResult(r.result).measurement.distanceSource,'CALCULATED')
   assert.equal(r.startedAt,new Date(at).toISOString());assert.equal(r.occurredAt,new Date(at+3000000).toISOString());assert.deepEqual(w.initialPlan,initial);assert.equal(w.startedAt,session().startedAt)
 })
-test('legacy and extended frozen snapshot bytes survive reload and subsequent input changes',()=>{
-  for(const legacy of [true,false]){
-    let w=complete('8')
-    if(legacy){delete w.snapshot.cardioResults[0].result.measurement;for(const timer of Object.values(w.timers))delete timer.speed}
+test('frozen snapshots with and without optional measurements survive reload and later input',()=>{
+  for(const speed of ['', '8']){
+    let w=complete(speed)
     w=m.applyLocalChange(w,sync.sealSnapshot);const frozen=w.pendingSnapshot.requestJson,copy=structuredClone(w)
     assert.ok(localWorkout(copy));assert.equal(copy.pendingSnapshot.requestJson,frozen);assert.equal(JSON.stringify(copy.pendingSnapshot.request),frozen)
     const next=m.applyLocalChange(copy,x=>{x.timers[x.currentExerciseId].speed='10'})
     assert.equal(next.pendingSnapshot.requestJson,frozen);assert.equal(next.pendingSnapshot.request.snapshot.cardioResults[0].result.distanceKm,null)
-    if(legacy)assert.doesNotMatch(frozen,/measurement|actualSpeed/);else assert.match(frozen,/"actualSpeedKmh":"8"/)
+    if(!speed)assert.doesNotMatch(frozen,/measurement|actualSpeed/);else assert.match(frozen,/"actualSpeedKmh":"8"/)
   }
 })
 test('extended finish is sealed once with the original measurements',()=>{
@@ -117,11 +134,11 @@ test('record labels distinguish manual, calculated and unknown distance sources'
   assert.equal(distanceSourceLabel(null), '거리 · 출처 미확인')
 })
 test('display rounds to one decimal without replacing the stored measurement', () => {
-  const result = measuredCardio('8.123456', '3.249999', 1800125)
+  const result = measuredCardio('8.123456', '3.249999', 1800000)
   assert.equal(cardioMotionValue('1.15'), '1.2')
   assert.equal(cardioMotionValue(result.measurement.actualSpeedKmh), '8.1')
   assert.equal(cardioMotionValue(result.distanceKm), '3.2')
-  assert.deepEqual(result, { activeMs: 1800125, distanceKm: '3.249999', measurement: { actualSpeedKmh: '8.123456', distanceSource: 'MANUAL', actualInclinePercent: null } })
+  assert.deepEqual(result, { activeMs: 1800000, distanceKm: '3.249999', measurement: { actualSpeedKmh: '8.123456', distanceSource: 'MANUAL', actualInclinePercent: null } })
 })
 
 test('goal distance estimates use elapsed time only and stay inside the resumable draft', () => {

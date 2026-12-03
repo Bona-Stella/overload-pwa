@@ -96,7 +96,7 @@ for(const [i,name]of ['슈퍼 버티컬 체스트 프레스','케이블 오버�
 const cardioId=crypto.randomUUID(),cardioPlan={kind:'TREADMILL',name:'시간 정정 러닝',targetSeconds:1200,targetDistanceKm:'2',targetSpeedKmh:null}
 recordServer.initialPlan.cardioActivities=[{sourcePlacementId:crypto.randomUUID(),sessionActivityId:cardioId,plan:cardioPlan}]
 recordServer.snapshot.state.appliedPlan.cardioActivities=[{sessionActivityId:cardioId,plan:cardioPlan}]
-recordServer.snapshot.state.cardioResults=[{id:crypto.randomUUID(),sessionActivityId:cardioId,status:'COMPLETED',occurredAt:recordServer.endedAt,startedAt:recordServer.startedAt,result:{activeMs:1230125,timerMs:1200000,corrected:true,distanceKm:'2.05',averageBpm:120,measurement:{actualSpeedKmh:null,distanceSource:'MANUAL'}}}]
+recordServer.snapshot.state.cardioResults=[{id:crypto.randomUUID(),sessionActivityId:cardioId,status:'COMPLETED',occurredAt:recordServer.endedAt,startedAt:recordServer.startedAt,result:{activeMs:1230000,timerMs:1200000,corrected:true,distanceKm:'2.05',averageBpm:120,measurement:{actualSpeedKmh:null,distanceSource:'MANUAL'}}}]
 window.feedback.corrections=[]
 window.feedback.resolvedApprovals=[]
 window.feedback.trySummaryBack=()=>{

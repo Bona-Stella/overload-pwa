@@ -1,4 +1,4 @@
-import { compactCardioDuration } from '../../components/duration.ts'
+import { compactCardioDuration, compactDuration } from '../../components/duration.ts'
 import { cardioGoalText, cardioGoalValues, cardioRangeValues, supportsCardioMotion } from '../workout-online/cardio-draft.ts'
 import { cardioMotionValue, cardioRecordedValue, distanceSourceLabel } from '../workout-online/cardio-measurement.ts'
 import type { RecordField } from '../workout-online/record-changes.ts'
@@ -28,7 +28,7 @@ export function CardioRecordedMetrics({ result, plan, corrected, deleted }: {
   const changed = (field: RecordField) => corrected?.has(field) || field === 'time' && result.corrected ? detailStyles.changedValue : undefined
   return <div aria-label="실제 완료 기록" data-deletion={deleted || undefined}>
     <div className={styles.cardioRecordRow}>
-      <strong><span className={changed('time')}>{compactCardioDuration(result.activeMs)}</span>
+      <strong><span className={changed('time')}>{compactDuration(result.activeMs)}</span>
         {distance !== null && <span className={changed('distance')}> · {cardioRecordedValue(distance)}km</span>}
       </strong>
       {distance !== null && <small>{distanceSourceLabel(result.measurement?.distanceSource)}</small>}

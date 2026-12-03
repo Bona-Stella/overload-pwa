@@ -1,10 +1,9 @@
-import { roundedDurationMs } from '../../components/duration.ts'
 import { actualSetWeight } from './bodyweight-load.ts'
 import { cardioWheelValue } from './cardio-draft.ts'
 import { actualAverageBpm, cardioMeasurementDraft, projectCardioCorrection } from './cardio-measurement.ts'
 import type { CardioMeasurementDraft } from './cardio-measurement.ts'
 import type { CardioCorrection, CardioResult, PerformedSet, RecordEdit, Session } from './types.ts'
-import { countDraft, MAX_REPS, weightDraft } from './validation.ts'
+import { countDraft, validCardioTime, MAX_REPS, weightDraft } from './validation.ts'
 
 export type CorrectionDraft = {
   initial: Session
@@ -29,21 +28,6 @@ export function newCorrection(initial: Session, record: CorrectionDraft['record'
   }
 }
 
-type RecordedCardioTime = Extract<CardioResult, { status: 'COMPLETED' }>['result']
-
-export function automaticRestoreMs(timerMs: number) {
-  if (timerMs < 500 || timerMs > 86400000) return null
-  return Number(roundedDurationMs(timerMs)) * 1000
-}
-
-export function selectCorrectionTime(result: RecordedCardioTime, seconds: string) {
-  if (seconds === String(roundedDurationMs(result.activeMs))) {
-    return { activeMs: result.activeMs, corrected: result.corrected }
-  }
-  const activeMs = Number(seconds) * 1000
-  return { activeMs, corrected: activeMs !== automaticRestoreMs(result.timerMs) }
-}
-
 export function correctionRequest(draft: CorrectionDraft, remove = false) {
   const { initial, record, measurements } = draft
   const body: RecordEdit = { dataGeneration: initial.dataGeneration, expectedVersion: initial.version,
@@ -62,8 +46,7 @@ export function correctionRequest(draft: CorrectionDraft, remove = false) {
   } else if (record.status === 'COMPLETED') {
     const result = record.result
     const { activeMs } = draft
-    if (!Number.isSafeInteger(activeMs) || activeMs < 1 || activeMs > 86400000
-        || activeMs !== result.activeMs && activeMs % 1000 !== 0)
+    if (!validCardioTime(result.timerMs, activeMs, draft.corrected))
       throw Error('활동 시간은 1초~24시간이어야 합니다.')
     const averageBpm = actualAverageBpm(draft.bpm)
     const speed = cardioWheelValue(measurements.speed, 'actualSpeed') || null

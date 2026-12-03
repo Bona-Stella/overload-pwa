@@ -1,15 +1,15 @@
 export function durationParts(seconds: string) {
-  if(!/^\d+(\.\d{1,3})?$/.test(seconds))throw Error('유효한 수행 시간을 확인해 주세요.')
-  const [whole,fraction='']=seconds.split('.'),ms=BigInt(whole)*1000n+BigInt(fraction.padEnd(3,'0'))
-  return {hours:String(ms/3600000n),minutes:String(ms%3600000n/60000n),seconds:decimalSeconds(ms%60000n)}
+  if (!/^\d+$/.test(seconds)) throw Error('유효한 수행 시간을 확인해 주세요.')
+  const total = Number(seconds)
+  return { hours: String(Math.floor(total / 3600)), minutes: String(Math.floor(total / 60) % 60), seconds: String(total % 60) }
 }
-const decimalSeconds=(ms:bigint)=>String(ms/1000n)+(ms%1000n?'.'+String(ms%1000n).padStart(3,'0').replace(/0+$/,''):'')
-export function durationSeconds(parts:ReturnType<typeof durationParts>) {
-  if(!/^\d+$/.test(parts.hours)||!/^\d+$/.test(parts.minutes)||!/^\d+(\.\d{1,3})?$/.test(parts.seconds))throw Error('시간·분·초를 확인해 주세요.')
-  const [whole,fraction='']=parts.seconds.split('.')
-  const ms=(BigInt(parts.hours)*3600n+BigInt(parts.minutes)*60n+BigInt(whole))*1000n+BigInt(fraction.padEnd(3,'0'))
-  if(Number(parts.hours)>24||Number(parts.minutes)>59||Number(parts.seconds)>=60||ms>86400000n)throw Error('시간은 0~24, 분·초는 0~59 범위이며 전체 시간은 24시간 이하여야 합니다.')
-  return decimalSeconds(ms)
+
+export function durationSeconds(parts: ReturnType<typeof durationParts>) {
+  if (!Object.values(parts).every(part => /^\d+$/.test(part))) throw Error('시간·분·초를 확인해 주세요.')
+  const total = Number(parts.hours) * 3600 + Number(parts.minutes) * 60 + Number(parts.seconds)
+  if (Number(parts.minutes) > 59 || Number(parts.seconds) > 59 || total > 86400)
+    throw Error('시간은 0~24, 분·초는 0~59 범위이며 전체 시간은 24시간 이하여야 합니다.')
+  return String(total)
 }
 
 /** Nearest whole second, with ties rounded up. */

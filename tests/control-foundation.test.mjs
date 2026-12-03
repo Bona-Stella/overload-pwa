@@ -41,12 +41,12 @@ test('cardio wheel uses exact tenths from zero while direct input retains off-gr
   assert.throws(() => cardioWheelValue('0', 'distance'), /0\.001~500/)
 })
 
-test('goal duration retains both existing draft paths and record correction retains untouched fractional seconds', () => {
+test('goal and record time wheels retain whole seconds when changing minutes', () => {
   const cardio = { ...emptyCardio(), kind: 'TREADMILL', name: '러닝머신', distance: '5.123', intensity: '8.125' }
   assert.equal(cardioPlan({ ...cardio, seconds: '86400' }).targetSeconds, 86400)
   assert.throws(() => cardioPlan({ ...cardio, seconds: '86401' }))
-  assert.equal(durationSeconds({ ...durationParts('62.125'), minutes: '2' }), '122.125')
-  assert.throws(() => durationSeconds({ ...durationParts('62.125'), hours: '24' }))
+  assert.equal(durationSeconds({ ...durationParts('62'), minutes: '2' }), '122')
+  assert.throws(() => durationSeconds({ ...durationParts('62'), hours: '24' }))
 })
 
 test('pace wheel rolls across minutes and retains the decimal-minute API contract', () => {

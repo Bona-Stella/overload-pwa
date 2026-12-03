@@ -12,7 +12,7 @@ import { useLayoutEffect } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { cardioPlansMatch } from '../workout-online/cardio-draft.ts'
-import { compactCardioDuration, compactDuration } from '../../components/duration.ts'
+import { compactDuration } from '../../components/duration.ts'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
 import { achievementCount, achievementUncertainty } from '../home/achievement.ts'
 import type { AchievementCounts } from '../workout-online/types.ts'
@@ -108,7 +108,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
       {recordFacts ? <div className={styles.recordColumns} aria-label="운동 기록 요약">
         <section><h3>전체</h3><strong>{compactDuration(recordFacts.totalMs)}</strong><small>전체 운동 시간</small><strong>{compactDuration(recordFacts.inactiveMs)}</strong><small>비수행 시간</small></section>
         <section><h3>웨이트</h3><strong>{compactDuration(recordFacts.weightMs)}</strong><small>수행 시간</small><strong>{count(recordFacts.achievement?.weight)}</strong><small>목표 달성/계획 종목{achievementUncertainty(recordFacts.achievement?.weight)}</small></section>
-        <section><h3>유산소</h3><strong>{compactCardioDuration(recordFacts.cardioMs)}</strong><small>수행 시간</small><strong>{count(recordFacts.achievement?.cardio)}</strong><small>목표 달성/계획 종목{achievementUncertainty(recordFacts.achievement?.cardio)}</small></section>
+        <section><h3>유산소</h3><strong>{compactDuration(recordFacts.cardioMs)}</strong><small>수행 시간</small><strong>{count(recordFacts.achievement?.cardio)}</strong><small>목표 달성/계획 종목{achievementUncertainty(recordFacts.achievement?.cardio)}</small></section>
       </div> : !detail ? <div className={styles.recordColumns} aria-label="운동 기록 요약">
         <section><h3>전체</h3><strong>{compactDuration(elapsed)}</strong><small>전체 운동 시간</small>
           <strong>–</strong><small>비수행 시간</small></section>

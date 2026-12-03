@@ -6,8 +6,9 @@ import { WeightWheelField, RecordedRepsField } from '../workout-flow/WeightWheel
 import styles from '../workout-flow/WorkoutRecordDetail.module.css'
 import { CardioActualFields } from './CardioActualFields.tsx'
 import { supportsCardioMotion } from './cardio-draft.ts'
-import { formatDuration, roundedDurationMs } from '../../components/duration.ts'
-import { automaticRestoreMs, selectCorrectionTime, type CorrectionDraft } from './record-correction.ts'
+import { formatDuration } from '../../components/duration.ts'
+import { automaticCardioMs } from './validation.ts'
+import type { CorrectionDraft } from './record-correction.ts'
 import { actualSetWeight } from './bodyweight-load.ts'
 
 export function RecordCorrection({ draft, onChange, onDelete, onClose, disabled, deleted, changed, issue }: {
@@ -22,8 +23,8 @@ export function RecordCorrection({ draft, onChange, onDelete, onClose, disabled,
   const kind = initial.snapshot.state.appliedPlan.cardioActivities.find(activity => activity.sessionActivityId === activityId)?.plan.kind
     ?? initial.initialPlan.cardioActivities.find(activity => activity.sessionActivityId === activityId)?.plan.kind
   const { activeMs } = draft
-  const seconds = String(roundedDurationMs(activeMs))
-  const restoreMs = result ? automaticRestoreMs(result.timerMs) : null
+  const seconds = String(activeMs / 1000)
+  const restoreMs = result ? automaticCardioMs(result.timerMs) : null
 
   return <div className={styles.correction} role="group" aria-label="수행 정정">
     <fieldset className={styles.correctionFields} disabled={disabled || deleted}>
@@ -39,7 +40,8 @@ export function RecordCorrection({ draft, onChange, onDelete, onClose, disabled,
             onClick={() => setTimeOpen(open => !open)}>{formatDuration(activeMs)} <FeedbackIcon name="edit" size={16}/></Button>
           {timeOpen && <div id={timeId}>
             <DurationWheel seconds={seconds} onChange={next => {
-              if (next !== seconds) onChange(selectCorrectionTime(result, next))
+              const nextMs = Number(next) * 1000
+              if (nextMs !== activeMs) onChange({ activeMs: nextMs, corrected: nextMs === result.activeMs ? result.corrected : true })
             }}/>
             {draft.corrected && <Button variant="quiet" disabled={restoreMs === null} onClick={() => restoreMs !== null && onChange({ activeMs: restoreMs, corrected: false })}>
               자동 기록으로 복원

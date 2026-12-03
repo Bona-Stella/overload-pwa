@@ -12,7 +12,7 @@ const run = '11111111-1111-4111-8111-111111111111', now = Date.parse('2026-11-04
 const ready = () => ({ runId: run, containerRunId: run, backendOrigin: 'http://127.0.0.1:49152', backendPid: 123, containerId: 'a'.repeat(64), database: 'overload_v22_isolated', databasePort: 49153,
   instanceId: '33333333-3333-4333-8333-333333333333', browserControlOrigin: 'http://127.0.0.1:49154',
   jdbcUrl: 'jdbc:postgresql://127.0.0.1:49153/overload_v22_isolated', startedAt: '2026-11-03T23:59:00Z', readyAt: '2026-11-03T23:59:30Z',
-  initialUsers: 0, preparedUsers: 1, accountFlow: 'EMAIL_OTP', migrations: 56, migrationVersions: Array.from({ length: 56 }, (_, i) => String(i + 1)),
+  initialUsers: 0, preparedUsers: 1, accountFlow: 'EMAIL_OTP', migrations: 57, migrationVersions: Array.from({ length: 57 }, (_, i) => String(i + 1)),
   freshDatabase: true, loopbackDatabase: true, tmpfsOnly: true, schemaValidated: true, noDeveloperEnv: true, springSessionTables: true, fakeEmailSender: true, externalAuthDisabled: true, httpSmokePassed: true })
 
 test('ongoing approved catalog can reconnect without resetting its DB; default fixture age and identity checks remain strict', () => {
@@ -37,18 +37,18 @@ test('explicit local OTP review can reuse an older run only with complete isolat
 test('V22 harness accepts current, complete evidence bound to this explicit run', () => {
   const value = ready(); assert.equal(validateV22Ready(value, run, now), value)
 })
-test('V22 harness requires the exact V56 history even for an approved catalog', () => {
+test('V22 harness requires the exact V57 history even for an approved catalog', () => {
   const value = { ...ready(), approvedCatalogReview: { approvedExercises: 30 } }
   const versions = value.migrationVersions
   for (const [migrations, migrationVersions] of [
     [53, versions.slice(0, 53)],
-    [55, versions.slice(0, 55)],
-    [57, [...versions, '57']],
-    [56, [...versions.slice(0, 54), '56', '55']],
-    [56, [...versions.slice(0, 54), '54', '56']],
+    [56, versions.slice(0, 56)],
+    [58, [...versions, '58']],
+    [57, [...versions.slice(0, 55), '57', '56']],
+    [57, [...versions.slice(0, 55), '55', '57']],
   ]) {
     assert.throws(() => validateV22Ready({ ...value, migrations, migrationVersions }, run, now, { existingApprovedCatalog: true }),
-      /V1 through V56 must be applied in order/)
+      /V1 through V57 must be applied in order/)
   }
 })
 test('V22 harness rejects old migration-only guards, stale runs and unverified isolation', () => {

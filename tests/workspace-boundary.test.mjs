@@ -794,9 +794,9 @@ test('real React reconciliation respects workout, settings, account, generation 
     await wait(() => evaluate('!!window.cardioSurface.correction'))
     assert.deepEqual(await evaluate(`(({activeMs,distanceKm,averageBpm,measurement})=>({activeMs,distanceKm,averageBpm,measurement}))(window.cardioSurface.correction)`),
       {averageBpm:143}, 'a BPM correction preserves the untouched precise measurements by omission')
-    await t.test('pre-upgrade IndexedDB snapshot survives a new rounded completion and a mixed FINISH', async () => {
-      const mixed = await evaluate(`import('/tests/fixtures/check-mixed-cardio.mjs').then(m => m.checkMixedCardio())`)
-      assert.deepEqual(mixed, { times: [[1124,1124,false], [1500,2000,false]], legacy: 1124, exactFinish: true, otherEpoch: null, otherGeneration: null })
+    await t.test('fixed IndexedDB snapshot survives another completion and FINISH', async () => {
+      const frozen = await evaluate(`import('/tests/fixtures/check-frozen-cardio.mjs').then(m => m.checkFrozenCardio())`)
+      assert.deepEqual(frozen, { times: [[1124,1000,false], [1500,2000,false]], snapshotActiveMs: 1000, exactFinish: true, otherEpoch: null, otherGeneration: null })
     })
     await t.test('home and record requests overlap on the same week and share only the in-flight GET', async () => {
       await send('Page.navigate', { url: origin + '/boundary' })

@@ -3,7 +3,7 @@ import { addCardio, timerAction, completeCardio, applyLocalChange } from '../../
 import { acceptSnapshot, sealSnapshot, intendFinish, sealFinish } from '../../src/features/workout-local/sync-state.ts'
 import { session } from './workout-online-data.mjs'
 
-export async function checkMixedCardio() {
+export async function checkFrozenCardio() {
   const database = 'overload.test.b02.' + crypto.randomUUID()
   const store = new WorkoutStore(indexedDB, crypto.randomUUID.bind(crypto), database)
   const reader = new WorkoutStore(indexedDB, crypto.randomUUID.bind(crypto), database)
@@ -24,8 +24,6 @@ export async function checkMixedCardio() {
       const id = w.currentExerciseId
       timerAction(w, id, 'start', at)
       completeCardio(w, id, at + 1124)
-      // Seed the representation written by the pre-B-02 app before its first seal.
-      w.snapshot.cardioResults[0].result.activeMs = 1124
     })
     await save(sealSnapshot, true)
     const frozen = local.pendingSnapshot.requestJson
@@ -36,8 +34,8 @@ export async function checkMixedCardio() {
       timerAction(w, id, 'start', at + 2000)
       completeCardio(w, id, at + 3500)
     })
-    const mixed = await reader.readLocal(key)
-    if (mixed.pendingSnapshot.requestJson !== frozen) throw Error('Old pending snapshot changed')
+    const restored = await reader.readLocal(key)
+    if (restored.pendingSnapshot.requestJson !== frozen) throw Error('Pending snapshot changed')
     await save(w => acceptSnapshot(w, { userId: s.userId, dataGeneration: s.dataGeneration, sessionId: s.id,
       writerEpoch: s.writerEpoch, acceptedLocalRevision: w.pendingSnapshot.request.localRevision, version: '1',
       snapshotSavedAt: s.startedAt, lastWorkoutSyncedAt: s.startedAt, duplicate: true, approvalResults: [] }), true)
@@ -45,7 +43,7 @@ export async function checkMixedCardio() {
     await save(sealFinish, true)
     const closing = await reader.openLocal(s, allowed)
     const times = JSON.parse(closing.finish.requestJson).snapshot.cardioResults.map(r => [r.result.timerMs, r.result.activeMs, r.result.corrected])
-    return { times, legacy: JSON.parse(frozen).snapshot.cardioResults[0].result.activeMs,
+    return { times, snapshotActiveMs: JSON.parse(frozen).snapshot.cardioResults[0].result.activeMs,
       exactFinish: closing.finish.requestJson === local.finish.requestJson,
       otherEpoch: await reader.readLocal({ ...key, writerEpoch: '1' }),
       otherGeneration: await reader.readLocal({ ...key, dataGeneration: '0' }) }
