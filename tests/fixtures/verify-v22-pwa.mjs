@@ -43,10 +43,13 @@ async function login(account) {
 }
 async function prepare(name, weightOnly = false, cardioOnly = false) {
   const routines = (await d.api('GET', '/api/v1/routines')).body
+  const plan = cardioOnly
+    ? { kind: 'TREADMILL', name: 'V22 PWA treadmill', standardExerciseId: verified.catalog.treadmillExerciseId, activityId: verified.catalog.treadmillActivityId }
+    : { kind: 'OUTDOOR', name: 'V22 PWA cardio', standardExerciseId: verified.catalog.cardioExerciseId, activityId: verified.catalog.cardioActivityId }
   const routine = await d.api('POST', '/api/v1/routines', { id: crypto.randomUUID(), name, dataGeneration: routines.dataGeneration,
     weightPlacements: cardioOnly ? [] : [{ id: crypto.randomUUID(), standardExerciseId: weightOnly ? verified.catalog.weightExerciseId : verified.catalog.bodyweightExerciseId, manufacturerId: null, loadType: weightOnly ? 'PLATE' : 'BODYWEIGHT', setCount: 3, minReps: 2, maxReps: 4, initialWeightKg: '80' }],
-    cardioPlacements: weightOnly ? [] : [{ id: crypto.randomUUID(), plan: { kind: 'OUTDOOR', name: 'V22 PWA cardio', standardExerciseId: verified.catalog.cardioExerciseId,
-      activityId: verified.catalog.cardioActivityId, targetSeconds: 60, targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null } }],
+    cardioPlacements: weightOnly ? [] : [{ id: crypto.randomUUID(), plan: { ...plan,
+      targetSeconds: 60, targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null } }],
   })
   assert.equal(routine.status, 201); return routine.body
 }
@@ -68,10 +71,11 @@ async function start(routine) {
   const server = (await d.api('GET', '/api/v1/workout-sessions/active')).body.session
   const cardio = server.initialPlan.cardioActivities[0]
   if (routine.cardioPlacements.length) {
-    assert.equal(cardio.plan.standardExerciseId, verified.catalog.cardioExerciseId)
-    assert.equal(cardio.plan.activityId, verified.catalog.cardioActivityId)
+    const expected = routine.cardioPlacements[0].plan
+    assert.equal(cardio.plan.standardExerciseId, expected.standardExerciseId)
+    assert.equal(cardio.plan.activityId, expected.activityId)
     assert.equal(server.snapshot.state.sessionExercises.find(item => item.id === cardio.sessionActivityId).standardExerciseId,
-      verified.catalog.cardioExerciseId)
+      expected.standardExerciseId)
   }
   await waitFor(async () => { const x = await saved(); return x.version === 3 && x.workouts.some(w => w.sessionId === server.id && w.schemaVersion === 2) && x.permit?.sessionId === server.id && x.fence?.allowed && x.permit.nonce === x.fence.nonce }, 'durable IDB3/schema2 offline permit')
   return server
@@ -231,10 +235,11 @@ async function reconnectWithLostFinish(path, server, intent) {
 
 async function roundedCardio() {
   await login('cardio')
+  await d.send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
   await d.click('설정', 'nav')
   await d.click('유산소 거리 자동 추정', 'main')
   await d.click('홈', 'nav')
-  const routine = await prepare('B-02 유산소', false, true)
+  const routine = await prepare('B-05 유산소', false, true)
   const server = await start(routine), id = server.id
   const frame = '[data-workout-frame]:not([hidden])'
   const timer = await waitFor(async () => Object.values((await workout(id)).timers).find(t => t.runningSince), 'running cardio in IndexedDB')
@@ -249,9 +254,15 @@ async function roundedCardio() {
     await d.evaluate('Date.now = window.realNow; delete window.realNow')
   }
   assert.match(await d.text('[data-swipe-current]'), /00:00:01/)
+  const hasAutomaticTime = () => d.evaluate('/자동 측정 원본|자동 기록으로 복원/.test(document.body.innerText)')
+  assert.equal(await hasAutomaticTime(), false)
+  await d.click('실제 활동 시간 수정', frame)
+  assert(await textHas('자동 측정 원본 00:00:01'))
+  await d.click('시간 적용', frame)
   await enterNumber('실제 평균 속도 (km/h)', '8')
+  await enterNumber('실제 경사도 (%)', '2.5')
   const actual = { timerMs: 1124, activeMs: 1000, corrected: false, distanceKm: null, averageBpm: null,
-    measurement: { actualSpeedKmh: '8', distanceSource: 'CALCULATED', actualInclinePercent: null } }
+    measurement: { actualSpeedKmh: '8', distanceSource: 'CALCULATED', actualInclinePercent: '2.5' } }
   note('Review shows 1 s for the paused 1124 ms timer')
   proxy.fault.dropSnapshot = true
   await d.click('유산소 기록 확정', frame)
@@ -269,9 +280,37 @@ async function roundedCardio() {
   const savedActual = { ...actual, distanceKm: '0.002222' }
   assert.deepEqual((await detail(id)).snapshot.state.cardioResults[0].result, savedActual)
   assert.match(id, /^[a-f0-9-]{36}$/)
-  const db = () => queryIsolatedDatabase(`SELECT json_build_array(timer_ms,active_ms,corrected,distance) FROM cardio_results WHERE session_id='${id}'::uuid`)
-  assert.deepEqual(await db(), [1124, 1000, false, 0.002222])
+  const db = () => queryIsolatedDatabase(`SELECT json_build_array(timer_ms,active_ms,corrected,distance,measurement->>'actualInclinePercent') FROM cardio_results WHERE session_id='${id}'::uuid`)
+  assert.deepEqual(await db(), [1124, 1000, false, 0.002222, '2.5'])
   note('Spring detail and PostgreSQL match after snapshot replay')
+  async function checkRecordedMetrics(surface, time = '0:01', distance = '0.002222', corrected = false) {
+    const recorded = await waitFor(() => d.evaluate(`(() => {
+      const grid = [...document.querySelectorAll('[aria-label="실제 완료 기록"]')].find(item => item.getClientRects().length)
+      if (!grid) return false
+      const bounds = grid.getBoundingClientRect()
+      return [...grid.children].map(cell => {
+        const value = cell.querySelector('dd')
+        const rect = cell.getBoundingClientRect()
+        return { label: cell.querySelector('dt').textContent, value: value.textContent,
+          source: cell.querySelector('dd + dd')?.textContent ?? null,
+          modified: value.firstElementChild.dataset.numericValue === 'modified',
+          column: Math.round(2 * (rect.left - bounds.left) / bounds.width),
+          halfWidth: Math.abs(rect.width * 2 - bounds.width) < 1,
+          vertical: parseFloat(getComputedStyle(cell).borderInlineStartWidth),
+          horizontal: Math.abs(parseFloat(getComputedStyle(cell, '::before').inlineSize) - bounds.width) < 1 }
+      })
+    })()`), surface)
+    assert.deepEqual(recorded.map(cell => [cell.label, cell.value, cell.source, cell.modified]), [
+      ['실제 활동 시간', time, null, corrected], ['실제 거리', `${distance} km`, '계산 거리', false],
+      ['평균 속도', '8.0 km/h', null, false], ['평균 심박수', '—', null, false], ['실제 경사도', '2.5 %', null, false],
+    ], surface)
+    assert.deepEqual(recorded.map(cell => [cell.column, cell.halfWidth, cell.vertical, cell.horizontal]), [
+      [0, true, 0, false], [1, true, 1, false], [0, true, 0, true], [1, true, 1, false], [0, true, 0, true],
+    ], surface)
+    assert.equal(await hasAutomaticTime(), false, surface)
+    note(`${surface}: displayed metrics, calculated distance, correction state and dividers match`)
+  }
+  await checkRecordedMetrics('Individual completion')
   let finish
   proxy.fault.beforeFinish = async () => { finish = (await workout(id)).finish.requestJson }
   await d.click('운동 종료 및 요약', frame)
@@ -280,28 +319,32 @@ async function roundedCardio() {
   assert.deepEqual(JSON.parse(finish).snapshot.cardioResults[0].result, fixed.snapshot.cardioResults[0].result)
   assert.equal((await d.api('POST', '/api/v1/workout-sessions/' + id + '/finish', JSON.parse(finish))).body.duplicate, true)
   note('Sealed and replayed FINISH retains the result')
+  await checkRecordedMetrics('Finish summary')
   await reload()
   await d.click('홈으로', 'main')
   await d.click('기록', 'nav')
   await waitFor(() => d.evaluate(`(() => { const button = [...document.querySelectorAll('button[data-session-id="${id}"]')].find(b => b.getClientRects().length); if (button) button.click(); return !!button })()`), 'open finished cardio from History')
-  await waitFor(() => selector('[aria-label="실제 완료 기록"]'), 'history cardio record')
-  assert.match(await d.text('[aria-label="실제 완료 기록"]'), /0:01/)
+  await checkRecordedMetrics('History detail')
   async function openWheel() {
     await d.click('운동 기록 메뉴')
     await d.click('기록 정정')
     await d.evaluate(`document.querySelector('[aria-label="유산소 수행"] button[aria-expanded="false"]').click()`)
+    assert.equal(await hasAutomaticTime(), false)
     await d.click('실제 활동 시간 편집')
+    assert(await textHas('자동 측정 원본 00:00:01'))
   }
   await openWheel()
   await enterNumber('실제 활동 초', '2', '[aria-label="수행 정정"]')
   await d.click('변경사항 저장')
   await waitFor(async () => (await detail(id)).snapshot.state.cardioResults[0].result.activeMs === 2000, 'manual time saved')
-  assert.deepEqual(await db(), [1124, 2000, true, 0.004444])
+  assert.deepEqual(await db(), [1124, 2000, true, 0.004444, '2.5'])
+  await checkRecordedMetrics('History detail after correction', '0:02', '0.004444', true)
   await openWheel()
   await d.click('자동 기록으로 복원')
   await d.click('변경사항 저장')
   await waitFor(async () => !(await detail(id)).snapshot.state.cardioResults[0].result.corrected, 'rounded automatic time restored')
-  assert.deepEqual(await db(), [1124, 1000, false, 0.002222])
+  assert.deepEqual(await db(), [1124, 1000, false, 0.002222, '2.5'])
+  await checkRecordedMetrics('History detail after automatic restore')
   note('1124 ms timer, 1 s review, IndexedDB, fixed snapshot/FINISH replay, database, history, correction and restore')
 }
 

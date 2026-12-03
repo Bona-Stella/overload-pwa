@@ -620,6 +620,15 @@ B-02-R에서 FRONT 전체 회귀 862건과 ESLint·TypeScript·프로덕션 빌�
 - B-03 격리 Chromium을 재사용해 320·393·430px, 세 화면, 일곱 표본의 63개 조합에서 행·구분선·라벨·0과 미입력·거리 출처·줄바꿈·가로 넘침을 확인했다. 24:00:00과 499.123456km 표본, 정정 강조·시간 원복·정정 PATCH·고정 IndexedDB Snapshot과 FINISH를 검증했다. Chromium 두 검사 22건, 관련 Node 테스트 82건, TypeScript·ESLint·프로덕션 빌드·`git diff --check`를 통과했다. Windows의 Chromium 검사는 짧은 전용 프로필과 격리 Vite 캐시의 복제본에서 실행했다. `OVERLOAD_CAPTURE_CARDIO_GRID=1`로 다섯 종목의 세 화면과 320px 긴 값 표본을 `logs/b04-cardio`에 캡처했다. [브라우저 검사](../../tests/workspace-boundary.test.mjs)
 - 단계 A를 적용했다. 단계 B의 홀수 행 시연안 최종 사용자 승인, 공통 4175 및 iPhone Safari·설치형 PWA 실기기 검수는 대기 중이다. 이 변경의 적용 범위는 기존 읽기 전용 표시다.
 
+<a id="b05-cardio-integration-status"></a>
+
+**B-05 / 그룹 B 대표 통합 검증 · 2026-12-03**
+
+- FRONT `9a5de9b` 프로덕션 빌드, BACKEND `c15c458`, Flyway V1~V57을 적용한 일회용 PostgreSQL 18.6에서 기존 `cardio` 실행기로 트레드밀 한 건을 검증했다. Chrome 393 CSS px에서 실제 측정과 완료 확인, IndexedDB와 고정 Snapshot·FINISH, 개별 완료, 종료 요약, 기록 탭에서 상세 조회, 시간 정정과 자동 원복이 이어졌다. 테스트 전용 실행기에 트레드밀 표본과 화면 회귀 검사를 추가했다. 제품 변경과 추가 제품 결함은 없었다. FRONT 빌드와 BACKEND 검증 클래스패스 컴파일이 성공했고, 전체 회귀 수치는 위 각 단계의 기존 기록을 적용한다. [대표 실행기](../../tests/fixtures/verify-v22-pwa.mjs)
+- 타이머 원본은 `1124 ms`로 유지됐다. 실제 시간의 DB 값은 `1000 → 2000 → 1000 ms`, 화면은 `0:01 → 0:02 → 0:01`, 계산 거리는 `0.002222 → 0.004444 → 0.002222 km`로 일치했다. 세 화면 모두 지원 항목 다섯 개, 마지막 `실제 경사도 2.5 %`의 왼쪽 반 폭, 행 전체 가로 구분선과 짝이 있는 행의 세로 구분선을 확인했다. 시간 편집에서 자동 측정 원본을 확인했고, 읽기 상태에서 원본과 원복 문구가 숨겨졌다. 정정한 시간만 강조됐으며 원복 뒤 강조가 해제됐다. 격리 Chrome·Spring·PostgreSQL은 종료했다.
+- B-01은 기존 유산소 동작 확인을 마쳤고 B-02의 초기 시간 검증은 B-02-R의 정수 초 단일 계약으로 이어졌다. B-03 공통 실제값·시간 편집과 B-04 가변 2열 구현은 위 격리 결과 및 이번 대표 통합으로 확인했다. iPhone Safari·설치형 PWA 실기기와 B-04 홀수 행 시연안의 최종 사용성·화면 승인은 대기 중이다. [이전 검증 이력](../tasks/b-02-cardio-time.md) · [홀수 행 시연안](../product/Overload_UI_Decision_Log_v0.9.md#b04-cardio-grid-decision)
+- 이 PC의 공통 4175는 중지 상태다. `check --port 4175 --lan 192.168.0.3`은 통과했으나 현재 포인터의 DB는 V40이며 이전 문서의 V55 환경은 이 PC에서 식별하지 못했다. 공통 V57 앱 기동과 기존 계정 검수는 대상 확인 및 필요한 마이그레이션 승인 이후에 진행한다. [현재 공통 환경과 확인 절차](../../../overload-server/docs/engineering/test-environment.md#b05-common-review)
+
 **A-01 / F-16 진행 운동의 이전 수행 재조회 · 2026-12-02**
 
 FRONT `ba6f56a`의 작업 트리에서 진행 화면의 참고값과 세트 완료를 수정했다. BACKEND 기준은 `0b36f5c`다. [숫자 입력 동작](../product/ui-ux.md#312-공통-숫자-입력) · [조합별 최근 수행 조회 계약](../../../overload-server/docs/api/workout-sessions.md#조합별-최근-수행-조회)
@@ -2161,7 +2170,7 @@ Mock은 검토 환경임을 화면에 표시하고 현실적인 합성 데이터
 
 기본 공유 주소는 PC `http://127.0.0.1:4175/`, 현 검수 호스트의 사설 LAN `http://192.168.0.9:4175/`입니다. 이미 실행 중이면 `npm run review:common -- status`와 `GET /api/v1/health`를 확인해 기존 계정과 데이터를 재사용합니다. 기존 공통 검수를 시작할 때는 명시적으로 `start --port 4175 --lan 192.168.0.9`를 사용합니다. 실행 옵션·볼륨·안전 종료는 [공통 검수 실행 안내](../../scripts/review/COMMON-REVIEW.md)를 적용합니다. 과거 4173 V37 기록은 [검수 환경 이력](../../../overload-server/docs/engineering/test-environment.md#review-4173-backend)에 남겨 둡니다.
 
-공통 게이트웨이는 프로덕션 셸과 실제 Spring을 제공하며 검수 계정의 합성 메일을 사용합니다. 변경을 허용한 시험에서는 실제 START와 snapshot ACK를 확인하고 만든 시험 데이터만 정리합니다. 새 운동이나 FINISH의 오류·중복 검증은 [격리 V55 실행기](../../../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)를 권장합니다. 보안 출처는 Web Locks를, 검수 주소로 구성한 LAN HTTP는 필요한 경우 [IndexedDB 편집 잠금](../../src/features/workout-local/review-lock.ts)을 사용합니다. LAN HTTP 검수와 iPhone 설치형 PWA 검수는 별도입니다.
+공통 게이트웨이는 프로덕션 셸과 실제 Spring을 제공하며 검수 계정의 합성 메일을 사용합니다. 변경을 허용한 시험에서는 실제 START와 snapshot ACK를 확인하고 만든 시험 데이터만 정리합니다. 새 운동이나 FINISH의 오류·중복 검증은 [격리 V57 실행기](../../../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)를 권장합니다. 보안 출처는 Web Locks를, 검수 주소로 구성한 LAN HTTP는 필요한 경우 [IndexedDB 편집 잠금](../../src/features/workout-local/review-lock.ts)을 사용합니다. LAN HTTP 검수와 iPhone 설치형 PWA 검수는 별도입니다. B-05에서 확인한 이 PC의 주소·DB·실행 상태는 [공통 4175 확인 결과](../../../overload-server/docs/engineering/test-environment.md#b05-common-review)를 따릅니다.
 
 <a id="review-4174-mac"></a>
 
