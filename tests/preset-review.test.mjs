@@ -16,7 +16,7 @@ import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 
 test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support their workflows', { timeout: 150000 }, () => runPresetReview())
 test('D-01 integrated Preview cardio completion segment', { timeout: 60000 }, () => runPresetReview('cardio'))
-test('E-01 workout clock displays both elapsed times across workout states', { timeout: 60000 }, () => runPresetReview('clock'))
+test('E-01 workout clock and J-02 workout prep, edit footer, and plate layout', { timeout: 60000 }, () => runPresetReview('clock'))
 
 async function runPresetReview(focus) {
   const root = resolve('logs/preset-review')

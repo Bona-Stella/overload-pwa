@@ -37,7 +37,8 @@ export function screenStability(env) {
     node.checkVisibility() && !node.disabled && node.innerText.includes(text)), text)).click()
   const failure = (code, status) => response({ code }, status)
   const spinner = node => !!node.querySelector('[data-button-spinner]')
-  const overlayFree = () => document.documentElement.scrollWidth === innerWidth
+  // The layout viewport may include a classic vertical scrollbar that the content area excludes.
+  const pageFits = () => document.documentElement.scrollWidth === document.documentElement.clientWidth
   const openTab = async name => {
     const selected = () => visible('nav button[data-tab="' + name + '"][aria-current="page"]')
     if (selected()) return
@@ -72,7 +73,7 @@ export function screenStability(env) {
       release(overview)
       await pause(380)
       check('F-24 monthly overview cannot publish before the trend, while CSS and nodes stay stable', [
-        innerWidth, overlayFree(), early, watched.stable(), week.getAttribute('aria-pressed'), dates === summary.innerText,
+        innerWidth, pageFits(), early, watched.stable(), week.getAttribute('aria-pressed'), dates === summary.innerText,
         spinner(month), visuals(month), series.length, reads.length,
       ], [393, true, [false, true, style], true, 'true', true, true, style, 1, 1])
       release(trend)

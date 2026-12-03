@@ -399,8 +399,8 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     void unlock()
     void act(model.completeWarmup).then(saved => { if (saved) window.scrollTo(0, 0) })
   }}>준비운동 완료</Button>
-  else if (weight && editing) actions = <Button className={styles.editClose} onClick={() => { feedback.clear(); setEditing(false) }}>편집 닫기</Button>
-  else if (preparing) actions = <Button variant="primary" data-click-action={id + ':start'} onClick={startExercise}>운동 시작하기</Button>
+  else if (weight && editing) actions = <Button variant="primary" className={styles.editClose} onClick={() => { feedback.clear(); setEditing(false) }}>편집 닫기</Button>
+  else if (preparing) actions = <Button variant="primary" className={styles.startExercise} data-click-action={id + ':start'} onClick={startExercise}>운동 시작하기</Button>
   else if (weight && showingRest) actions = <RestActions remaining={remaining} flash={visual.bottom} disabled={endingRest}
     onEnd={endRest}
     onExtend={() => {

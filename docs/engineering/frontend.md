@@ -591,11 +591,21 @@ iPhone의 화면 구조를 고려합니다.
 | 기능 | 현행 구현 |
 | --- | --- |
 | 홈·루틴 | 홈은 루틴 `scheduleSummary`와 선택일 상세를 분리해 조회하고 START에서 최종 조건을 확인합니다. 루틴은 표준 운동·장비, 유산소 목표, 주간 프리셋, 조합별 최근 수행과 V49 메모를 사용합니다. [J-01 홈 운동 조작](#j01-home-actions-status) · [D-02 오늘 카드·최근 운동](#d02-home-status) · [D-01 정렬·주간 타일](#d01-routine-week-status) · [루틴 API](../../../overload-server/docs/api/routine-management.md) |
-| 진행·종료 | 세션 편집권과 로컬 보존, 최초 슬롯의 완료 근거, 실제 측정, 공식 시계 및 전체 FINISH를 연결합니다. 서버가 봉인한 최초 평가와 이후 수행 정정은 독립적입니다. [E-01 진행 시간 표시](#e01-workout-clock-status) · [로컬 보호](#12-진행-운동의-로컬-보호-및-복원) · [세션 API](../../../overload-server/docs/api/workout-sessions.md) |
+| 진행·종료 | 세션 편집권과 로컬 보존, 최초 슬롯의 완료 근거, 실제 측정, 공식 시계 및 전체 FINISH를 연결합니다. 서버가 봉인한 최초 평가와 이후 수행 정정은 독립적입니다. [J-02 진행 화면](#j02-workout-progress-status) · [E-01 시간 근거](#e01-workout-clock-status) · [로컬 보호](#12-진행-운동의-로컬-보호-및-복원) · [세션 API](../../../overload-server/docs/api/workout-sessions.md) |
 | 기록·통계 | 종료 기록은 월 조회와 루틴·운동 식별자 검색, 독립 커서, 공유 카드 및 일괄 정정을 사용합니다. [C-03](#c03-record-search-status) Overview, 실제 수행 후보·일별 추이, 성장 후보, 선택 프리셋의 근육 계획은 [통계 API](../../../overload-server/docs/api/statistics.md)를 사용합니다. 홈과 기록의 동일 범위 Overview는 진행 중인 요청만 공유합니다. |
 | 설정·계정 | 계정별 휴식·알림 V50, 로그인 기기·원격 로그아웃 V51, OAuth·이메일 OTP·신원 관리가 연동됐습니다. 기구 메모 V49는 계정·세대와 조합으로 격리합니다. [운동 설정과 메모](../../../overload-server/docs/api/workout-online-write.md) · [PWA 인증](authentication.md) |
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
+
+<a id="j02-workout-progress-status"></a>
+
+**J-02 / F-22·F-26·F-31·F-32 운동 진행 UI · 2026-12-04**
+
+- `LocalWorkoutFlow`의 웨이트·유산소 공통 준비 액션은 2.5초 주기로 테두리 밝기만 바꾼다. 움직임 줄이기에서는 고정 테두리를 사용한다. 웨이트 시작 이후에는 기존 세트 완료 버튼을 표시한다. 웨이트 `편집 닫기`는 동일한 채워진 버튼 규격을 사용한다.
+- `WorkoutFrame` 상단 왼쪽에 두 시간 숫자를 각각 한 줄에 표시하고 보조 기술에 이름을 제공한다. 강조 조건, 시계 계산과 복원·저장은 E-01을 따른다. 원판 안내가 있는 카드에만 균등 3열을 적용하고 기존 진행 중량의 절반을 가운데에 표시한다. [제품 결정 10.62](../product/Overload_UI_Decision_Log_v0.9.md#j02-workout-progress-decision)
+- 격리 Chromium에서 테두리 애니메이션과 움직임 줄이기, CTA 스타일·치수·전환, 시간 숫자·강조 전환·휴식 복귀를 확인했다. 320·393·430 CSS px에서 세 열의 폭과 카드 중심을 실측했다. 가운데 위치 오차와 열 간 폭 편차는 각각 0.02 CSS px 미만이었으며 긴 장비명과 999.999999 kg 표본에서도 가로 넘침이 없었다. 비교 캡처와 실측은 `logs/j02/`에 있다. [운동 화면 집중 검사](../../tests/fixtures/workout-clock-display-checks.mjs)
+- F-24의 기존 월간 대기 검사는 세로 스크롤바 여백이 있는 환경에서 `scrollWidth`를 `innerWidth`와 비교해 실패했다. 393px 뷰포트에서 스크롤바 15px를 제외한 `clientWidth`와 `scrollWidth`는 모두 378px이었다. 가로 넘침을 콘텐츠 폭 기준으로 확인하도록 검사만 수정했다. 393px 너비 요소를 삽입하면 새 검사가 15px 넘침을 감지하는 것도 확인했다. 기간·데이터·DOM 안정성 검사는 기존 조건을 적용했다. [G-01 검사](../../tests/fixtures/g01-screen-stability.mjs)
+- G-01 운동 권고의 응답 지연·오류·재조회·닫기와 기존 운동 피드백 검사 16건, 시간·휴식·원판 집중 검사 14건, TypeScript·ESLint·프로덕션 빌드·`git diff --check`가 통과했다. 공통 4175 헬스에 연결되지 않아 iPhone Safari·설치형 PWA의 Safe Area, 움직임 줄이기, VoiceOver, 긴 값과 푸터 전환 검수는 남아 있다.
 
 <a id="j01-home-actions-status"></a>
 

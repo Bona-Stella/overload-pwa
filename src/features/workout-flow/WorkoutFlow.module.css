@@ -97,12 +97,14 @@
 .exerciseNav button:last-child { text-align: right; }
 .exerciseNav small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-muted); margin-top: 3px; font-size: 10px; }
 .flow .working { grid-template-columns: minmax(0, 1fr) minmax(64px, .48fr); gap: 4px 10px; padding-block: 12px; }
-.working:has(.plateSide) { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(74px, .7fr); }
+.working:has(.plateSide) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .working:has(.plateSide) .workingHead { display: grid; grid-template-columns: subgrid; column-gap: normal; }
 .working:has(.plateSide) .weightChange { justify-self: end; }
 .working:has(.plateSide) .workingValues { display: contents; }
 .working:has(.plateSide) .workingValues > strong { grid-row: 2; align-self: baseline; overflow-wrap: anywhere; }
-.working:has(.plateSide) .workingValues > p { grid-area: 3 / 1 / 4 / 3; }
+.working:has(.plateSide) .workingValues > p { grid-area: 3 / 1; }
+.working:has(.plateSide) .workingValues:not(.plateSide) > strong { grid-column: 1; }
+.working:has(.plateSide) .plateSide > strong { grid-column: 2; }
 .working:has(.plateSide) .equipment { grid-area: 2 / 3 / 4; overflow-wrap: anywhere; }
 .workingValues { min-width: 0; display: grid; gap: 4px; }
 .workingValues > strong { display: flex; align-items: baseline; gap: 4px; min-width: 0; font-size: var(--type-metric-size); font-weight: var(--type-heading-weight); line-height: var(--type-control-line); }
@@ -135,7 +137,6 @@
 .setValues { display: grid; gap: 3px; min-width: 0; }
 .prior { font-size: 12px; color: var(--text-muted); }
 .checkCell { align-self: center; }
-.flow button.editClose[data-close-text] { color: var(--text-primary); }
 .memoSection { display: grid; gap: 4px; min-width: 0; }
 .memoSection :global(.stack) { gap: 6px; }
 .flow .memoToggle { display: flex; align-items: center; justify-content: space-between; width: 100%; min-width: 0; min-height: 0; padding: 10px 0; line-height: 24px; color: var(--text-primary); text-align: start; }
@@ -155,6 +156,15 @@
 .flow[data-workout-frame] footer.footer button { border-radius: var(--radius-control); }
 .flow[data-workout-frame] .footer :global(button.primary),
 .flow[data-workout-frame] .footer button[data-click-action$=':finish'] { font-weight: var(--type-primary-action-weight); }
+.flow .footer > button.editClose { color: var(--on-accent); }
+.flow .footer > button.startExercise { background: var(--surface-page); color: var(--accent); border-color: var(--accent); }
+.flow .footer > button.startExercise:hover { filter: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .footer > .startExercise { animation: start-exercise-border 2.5s ease-in-out infinite; }
+}
+@keyframes start-exercise-border {
+  50% { border-color: color-mix(in srgb, var(--accent) 70%, var(--surface-page)); }
+}
 .footer > * { width: 100%; min-width: 0; margin: 0; }
 :global([data-keyboard-open]) .flow .footer,
 .flow:has([data-workout-memo]:focus) :is(.footer, .restDimmer) { display: none; }

@@ -95,7 +95,9 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
             <span className="sr-only">{weightTime.emphasized ? workoutTimeLabel : weightTimeLabel} </span>
             {formatDuration(weightTime.emphasized ? workoutMs : weightTime.accumulatedMs)}
           </small>}
-          <small>{elapsedHeading}</small><strong data-long-time={elapsedText.length > 8 || undefined}>{elapsedText}</strong>
+          <strong data-long-time={elapsedText.length > 8 || undefined}>
+            <span className="sr-only">{elapsedHeading} </span>{elapsedText}
+          </strong>
         </div>
         <div className={styles.clockProgress}>{dataStatus ? <WorkoutSaveLabel status={dataStatus} syncing={syncing} onDetails={onDataStatusDetails} /> : <small>운동 진행</small>}
           <strong>{position ? `현재 ${position} / ${count}종목` : '준비운동'}</strong>
