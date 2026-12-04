@@ -597,13 +597,19 @@ iPhone의 화면 구조를 고려합니다.
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
 
+<a id="n05b-account-withdrawal-handoff"></a>
+
+**N-05A 서버 구현 및 N-05B 인계 · 2026-12-04.** 서버의 `DELETE /api/v1/account`에 최종 확인한 `expectedUserId`, `expectedDataGeneration` 문자열과 현재 세션 CSRF를 보낸다. 해당 요청의 `204`가 확정 성공이며 서버에서 계정과 모든 세션을 삭제한다. N-05B에서 해당 UUID의 모든 세대에 걸쳐 운동·메모 IndexedDB, 전송 대기, 접근·복원 정보와 캐시를 정리하고 뒤늦은 쓰기를 막는다. 일반 로그아웃과 기기 인계는 기존 보호를 적용한다.
+
+계정·세대·증명·CSRF 오류로 거부되면 로컬 원본을 보존한다. 응답 유실·`503`·`401`은 기존 인증 상태 조회에서 동일 UUID를 확인한다. 다른 계정의 인증이나 세션 만료는 삭제 성공의 증거가 아니다. 새 계정이나 세대로 자동 재제출하지 않는다. 다른 기기의 오프라인 사본은 해당 기기의 저장소에 남을 수 있다. 공통 4175는 N-05B의 통합 검증 뒤 FRONT와 BACKEND를 함께 적용한다. N-05A-R에서 미귀속 가입의 재시작에는 기존 이메일 `401 OTP_INVALID` 및 Google 로그인 실패 복귀를 사용한다. 해당 경우 새 인증을 시작하고 기존 이메일 발급 제한을 적용한다. 탈퇴 API의 성공·실패·결과 미확인 처리는 같은 계약을 적용한다. [전체 요청·오류 계약](../../../overload-server/docs/api/account-withdrawal.md)
+
 <a id="n04b-workout-reset-handoff"></a>
 
 **N-04B 전체 초기화 · 2026-12-04.** 설정의 기존 위험 행과 루틴 내보내기, 대표 이메일 인증 화면, 공통 위험 조작 확인창을 연결했다. 최종 확인이 서버 초기화를 실행한다. [화면과 조작](../product/ui-ux.md#n04b-workout-reset-ux)
 
 - `POST /api/v1/account/workout-reset`에 현재 계정의 `{"expectedDataGeneration":"…"}`, 기존 쿠키·CSRF를 보낸다. `200 {"dataGeneration":"…"}`은 서버 전환 확정이다. 서버 응답이 불확실하거나 `409 DATA_GENERATION_MISMATCH`면 `GET /api/v1/workout-settings`의 계정 UUID와 세대를 재확인한다. 동일 계정의 세대 전환 자체와 개별 요청의 완료는 분리해서 표시한다. 새 세대를 사용한 자동 재제출을 막는다.
 - 확인된 세대 전환을 기준으로 이전 세대의 운동·메모 IndexedDB, 대기 중인 전송, 이전 운동 캐시와 접근 허가를 정리하고 현재 계정의 세대와 데이터를 다시 읽는다. 실패 또는 확인 불가 시 로컬 원본을 보존한다. 같은 출처 탭에 계정별 확인 세대를 전달한다. 다른 기기는 로그인 세션을 유지한 채 다음 운동 설정 재조회에서 새 세대로 전환한다. [API와 오류](../../../overload-server/docs/api/workout-reset.md)
-- `WorkoutStore.discardEarlierGenerations`는 소유자의 이전 세대 START·세션 사본·운동 원본 및 인계·정정 메타와 복원 허가를 정리한다. `CombinationMemoStore.discardEarlierGenerations`는 같은 범위의 메모와 대기 쓰기를 정리한다. 두 저장소는 현재 세대를 함께 기록해 뒤늦은 이전 세대 쓰기를 차단한다. 현재 세대의 기준을 확인한 뒤 운동 설정 캐시와 이전 휴식 알림 제출 기록을 정리한다. 계정과 세대 변경으로 기존 화면·조회 응답·루틴 가져오기 초안의 수명을 종료한다. N-05A는 같은 저장소의 **계정 키 범위**를 참고한다. 전체 계정 삭제와 세대 전환은 각 동작의 승인 조건을 적용한다. [운동 저장소](../../src/features/workout-online/storage.ts) · [메모 저장소](../../src/features/workout-online/combination-memo-storage.ts)
+- `WorkoutStore.discardEarlierGenerations`는 소유자의 이전 세대 START·세션 사본·운동 원본 및 인계·정정 메타와 복원 허가를 정리한다. `CombinationMemoStore.discardEarlierGenerations`는 같은 범위의 메모와 대기 쓰기를 정리한다. 두 저장소는 현재 세대를 함께 기록해 뒤늦은 이전 세대 쓰기를 차단한다. 현재 세대의 기준을 확인한 뒤 운동 설정 캐시와 이전 휴식 알림 제출 기록을 정리한다. 계정과 세대 변경으로 기존 화면·조회 응답·루틴 가져오기 초안의 수명을 종료한다. N-05B는 같은 저장소의 **계정 키 범위**를 참고한다. 전체 계정 삭제와 세대 전환은 각 동작의 승인 조건을 적용한다. [운동 저장소](../../src/features/workout-online/storage.ts) · [메모 저장소](../../src/features/workout-online/combination-memo-storage.ts)
 
 - 격리 V61(Spring·PostgreSQL 18.6)과 Chromium 320·393·430px에서 선택적 내보내기 복귀, 이메일 증명 유효·만료·취소·오류, 최종 확인 취소, 요청 중 버튼 치수와 중복 차단을 확인했다. ACTIVE와 이전 세대의 대기 Snapshot·FINISH·메모·인계·정정 자료를 검증했다. 확정 실패의 보존, 브라우저 저장소 오류와 정리 재시도, 응답 유실과 세대 재확인 실패 후 복구, 실제 다른 탭의 편집 화면 종료, 다른 로그인 세션 유지와 계정 교체 차단을 확인했다. 빈 프리셋과 새 휴식·알림·디로딩, 같은 계정의 루틴·메모 가져오기, 새 세대 운동 시작을 확인했다.
 - 단위·집중 검사 182건, BACKEND 단위 4건·격리 통합 8건, TypeScript, ESLint, 프로덕션 빌드와 양쪽 diff 검사를 확인했다. 기존 A-06 새로고침 검사는 통과했다. G-01 묶음의 F-42 기존 계정 버튼 색상 비교 실패는 변경 전 HEAD에서도 같은 값으로 재현됐다. 공통 V61 적용과 Safari·홈 화면 앱의 실기기 검수 범위는 별도 기록한다. [격리 Chromium 실행기](../../tests/fixtures/verify-n04-workout-reset.mjs) · [공통 검수 환경](../../scripts/review/COMMON-REVIEW.md#n04b-common-v61)
