@@ -26,7 +26,7 @@ function accountExample(example: keyof typeof accountProviders): AuthState {
     account: {
       ...emptyAccount(), loaded: true,
       identities: accountProviders[example].map(provider => ({ provider, id: provider })),
-      contact: { status: 'VERIFIED', maskedEmail: 'r***@***' },
+      contact: { status: 'VERIFIED', maskedEmail: 'r***@***', emailLoginLinked: example !== 'google', emailProof: null },
     },
   }
 }

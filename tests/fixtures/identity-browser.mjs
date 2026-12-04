@@ -48,7 +48,7 @@ const backend=http.createServer(async(req,res)=>{
     }
     json({identities});return
   }
-  if(path==='/api/v1/auth/reauth/email/contact'){json(verified?{status:'VERIFIED',maskedEmail:'a***@***'}:{status:'REQUIRED'});return}
+  if(path==='/api/v1/auth/reauth/email/contact'){json(verified?{status:'VERIFIED',maskedEmail:'a***@***',emailLoginLinked: identities.some(item=>item.provider==='email')}:{status:'REQUIRED'});return}
   if(path==='/api/v1/auth/reauth/email/request'){mails++;json({status:'ACCEPTED',challengeId:CHALLENGE},202);return}
   if(path==='/api/v1/auth/reauth/email/verify'){proof=true;token='fixture-rotated';json(null,204);return}
   if(path==='/api/v1/auth/logout'){loggedIn=false;json(null,204);return}

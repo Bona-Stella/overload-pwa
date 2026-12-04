@@ -64,10 +64,10 @@
 
 | 동작 | 운영에서 사용하는 범위 |
 | --- | --- |
-| 계정 상세·새로 확인 | 컨트롤러가 `GET /api/v1/auth/session`의 소유권을 확인하며 `GET /api/v1/auth/identities`(연결된 ID·제공자) 및 `GET /api/v1/auth/reauth/email/contact`(`VERIFIED/REQUIRED`, 마스킹 주소 또는 후보)를 다시 읽는다. |
+| 계정 상세·연결 상태 확인 | 컨트롤러가 `GET /api/v1/auth/session`의 소유권을 확인하며 `GET /api/v1/auth/identities`(연결된 ID·제공자) 및 `GET /api/v1/auth/reauth/email/contact`(`VERIFIED/REQUIRED`, 마스킹 주소 또는 후보, 대표 이메일 연결 여부와 현재 세션 증명)를 다시 읽는다. |
 | Email OTP와 Google | 이메일 로그인은 6자리 OTP 요청·확인이다. 대표 이메일의 로그인 연결은 `POST /api/v1/auth/identities/email/link`, Google 추가 연결은 CSRF를 포함한 `POST /oauth2/link/google` 폼과 복귀 후 재조회다. |
 | 연결 해제 | 대상 확인과 최근 이메일 소유 증명 뒤 `POST /api/v1/auth/identities/{email,google}/unlink`로 대상 ID를 보낸다. 서버는 실제로 사용 가능한 마지막 수단의 해제를 차단하며, 성공 뒤 연결 목록을 읽어 확인한다. |
-| 이메일 재인증 | `/api/v1/auth/reauth/email`의 요청·검증을 사용하며 후보 등록 흐름은 별도다. 화면에서 확인된 OTP 피드백에 해당하는 서버 이력 조회 API는 없다. |
+| 이메일 재인증 | `/api/v1/auth/reauth/email`의 요청·검증을 사용하며 후보 등록 흐름은 별도다. 현재 세션 증명은 기존 연락처 조회 응답으로 받는다. 검증·만료 시각과 서버 유효성만 표시한다. |
 | 설정의 로그아웃 | 운동 초안 보호와 사용자 확인을 거쳐 `POST /api/v1/auth/logout`으로 현재 브라우저 세션을 종료한다. 기기 조회와 원격 종료는 다음 절을 따른다. |
 
 앱 설치·오프라인 상태는 브라우저와 Service Worker의 기존 상태를 표시한다. [UI 구성](../product/ui-ux.md#설정-메인)
@@ -78,7 +78,7 @@
 
 ## 로그인된 기기 관리 연동 경계
 
-계정·기기 목록과 원격 종료는 [V51 세션 보안](../../../overload-server/docs/engineering/security-session.md#로그인-기기와-원격-종료)을 따릅니다. 앱은 인증 활동과 현재/다른 기기를 사용하며 실시간 접속 상태는 수집하지 않습니다. 현재 기기가 포함되는 종료에는 [로컬 운동 보호](authentication.md#로그인-기기와-미전송-보호)를 적용합니다. 운동 편집 여부는 유효한 운동의 편집 식별자와 기기 목록을 대조합니다.
+계정·기기 목록과 원격 종료는 [V51·V59 세션 보안](../../../overload-server/docs/engineering/security-session.md#로그인-기기와-원격-종료)을 따릅니다. 앱은 인증 활동과 현재/다른 기기를 사용하며 실시간 접속 상태는 수집하지 않습니다. 현재 기기가 포함되는 종료에는 [로컬 운동 보호](authentication.md#로그인-기기와-미전송-보호)를 적용합니다. 운동 편집 여부는 유효한 운동의 편집 식별자와 기기 목록을 대조합니다. 인계는 해당 기기 정보 조회 성공 여부와 독립적으로 실행됩니다. V59 실행 환경은 현재 기기에서만 보고하고 원격 기기에는 마지막 관찰값을 표시합니다.
 
 ## 디로딩 구현 요구사항
 

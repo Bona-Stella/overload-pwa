@@ -8,6 +8,7 @@ import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { Button, Card } from '../../components/ui.tsx'
 import { readWithDeadline } from '../../app/read-deadline.ts'
 import { AccountIcon, AccountNote } from './AccountDetailUi.tsx'
+import { deviceKinds, executionEnvironmentLabel } from './device-environment.ts'
 import type { DeviceLogout, LoginDevice, LoginDevices } from './api.ts'
 import type { AuthController, AuthState } from './controller.ts'
 import styles from './LoggedInDevices.module.css'
@@ -19,8 +20,7 @@ export type DevicesState =
 export type DevicesNavigation = { onBack: () => void; headingRef?: Ref<HTMLHeadingElement> }
 type Target = { request: DeviceLogout; label: string; current: boolean }
 const countLabel = (count: number | null) => count === null ? '—' : count + '대'
-const kinds = { DESKTOP: { label: '컴퓨터', icon: 'computer' }, MOBILE: { label: '휴대전화', icon: 'phone' }, TABLET: { label: '태블릿', icon: 'tablet' } } as const
-const deviceName = (device: LoginDevice) => [device.os, device.deviceType && kinds[device.deviceType].label].filter(Boolean).join(' · ') || '알 수 없는 기기'
+const deviceName = (device: LoginDevice) => [device.os ?? 'OS 미확인', device.deviceType && deviceKinds[device.deviceType].label].filter(Boolean).join(' · ')
 
 function DeviceTime({ value, observedAt, relative = false }: { value: string; observedAt: number; relative?: boolean }) {
   const time = Date.parse(value)
@@ -45,8 +45,10 @@ function DeviceCard({ device, observedAt, editor, enabled, onLogout }: {
   const readOnly = current && editor !== null && !isEditor
   return <Card aria-label={current ? '현재 로그인한 기기' : deviceName(device)}>
     <div className={styles.deviceHeading}>
-      <span className={styles.deviceIcon}><AccountIcon name={device.deviceType ? kinds[device.deviceType].icon : 'devices'} /></span>
-      <div className={styles.deviceName}><h3>{deviceName(device)}</h3><p>{device.browser || '브라우저 확인 불가'}</p></div>
+      <span className={styles.deviceIcon}><AccountIcon name={device.deviceType ? deviceKinds[device.deviceType].icon : 'devices'} /></span>
+      <div className={styles.deviceName}><h3>{deviceName(device)}</h3>
+        <p>{device.browser ?? '브라우저 미확인'} · {executionEnvironmentLabel(device.executionEnvironment)}</p>
+      </div>
       {current && <span className={styles.thisDevice}>이 기기</span>}
     </div>
     {!current && isEditor && <p className={styles.workout}><AccountIcon name="workout" />운동 진행 중</p>}
@@ -86,7 +88,6 @@ export function LoggedInDevices({ onBack, headingRef, state, editorDeviceId, pre
   }
   const card = (device: LoginDevice) => <DeviceCard key={device.deviceId} device={device} observedAt={observedAt}
     enabled={enabled} editor={editor} onLogout={() => choose({ request: { scope: 'DEVICE', deviceId: device.deviceId }, label: deviceName(device), current: device.current })} />
-  const refresh = <RefreshButton onRefresh={onRetry} loading={refreshing} disabled={busy} />
   return <section className={styles.page} aria-label="로그인된 기기" aria-busy={busy || refreshing}>
     <RecordSubpageHeader title="로그인된 기기" backLabel="계정 설정으로" headingRef={headingRef} backDisabled={busy} onBack={onBack} />
     {previewControls && <><p className={styles.preview}>검토용 예시 · 실제 로그인 세션과 별개입니다.</p>{previewControls}</>}
@@ -99,22 +100,23 @@ export function LoggedInDevices({ onBack, headingRef, state, editorDeviceId, pre
     </Card>
     {issue && <p className="notice error" role="alert">{issue}</p>}
     {state.status === 'loading' ? <LoadingSkeleton layout="settings" label="로그인된 기기를 확인하고 있어요." />
-      : state.status === 'error' ? <ContentError title="로그인된 기기를 불러오지 못했어요." action={refresh} />
+      : state.status === 'error' ? <ContentError title="로그인된 기기를 불러오지 못했어요."
+        action={<RefreshButton onRefresh={onRetry} loading={refreshing} disabled={busy} />} />
       : snapshot && <>
         {current && card(current)}
         {devices.length > 0 && !current && <AccountNote>현재 기기를 확인할 수 없습니다.</AccountNote>}
         <div className={styles.row}><h2>{current ? '다른 기기' : '로그인 기기 목록'}</h2>{current && <span>{countLabel(others.length)}</span>}</div>
         {others.length ? <div className={styles.deviceList}>{others.map(card)}</div>
           : <EmptyState icon={<AccountIcon name="devices" />} title={current ? '다른 기기에 로그인되어 있지 않아요' : '로그인된 기기가 없어요'} />}
-        {refresh}
       </>}
     <div className={styles.footer}>
-      <Button className={styles.action} disabled={!enabled || !others.length} onClick={() => choose({ request: { scope: 'OTHERS' }, label: '다른 기기 모두', current: false })}>
+      <Button className={`${styles.action} ${styles.warningAction}`} disabled={!enabled || !others.length} onClick={() => choose({ request: { scope: 'OTHERS' }, label: '다른 기기 모두', current: false })}>
         <AccountIcon name="screenOff" />다른 기기 모두 로그아웃
       </Button>
       <Button className={`${styles.action} ${styles.danger}`} disabled={!enabled} onClick={() => choose({ request: { scope: 'ALL' }, label: '모든 기기', current: true })}>
         <AccountIcon name="logout" />모든 기기에서 로그아웃
       </Button>
+      <AccountNote>다른 기기의 실행 환경은 마지막으로 확인한 정보예요.</AccountNote>
       <AccountNote>다른 기기를 로그아웃해도 이 기기의 로그인 상태는 유지돼요. 모든 기기 로그아웃에는 이 기기도 포함돼요.</AccountNote>
     </div>
     {target && <Dialog title="로그아웃 확인" tone="warning" dismissBlocked={busy} onClose={() => setTarget(null)}>

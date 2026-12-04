@@ -16,7 +16,7 @@ type OtpExample = 'success' | 'invalid' | 'limited' | 'expired' | 'failed'
 const code = '123456'
 const email: Identity = { provider: 'email', id: 'review-email' }
 const google: Identity = { provider: 'google', id: 'review-google' }
-const verified: Contact = { status: 'VERIFIED', maskedEmail: 'r***@example.test' }
+const verified = { status: 'VERIFIED', maskedEmail: 'r***@example.test', emailLoginLinked: false, emailProof: null } as const
 const required: Contact = { status: 'REQUIRED', candidate: { id: 'review-candidate', maskedEmail: 'r***@example.test' } }
 
 export function Front18Account({ onBack }: { onBack: () => void }) {
@@ -26,7 +26,7 @@ export function Front18Account({ onBack }: { onBack: () => void }) {
     let lifetime: AbortController | undefined
     const api = Object.assign(new AuthApi(async () => { throw new AuthError('NETWORK') }), {
       session: async () => ({ userId: scope.userId }), refreshCsrf: async () => {}, clearCsrf: ignore,
-      contact: async () => contact,
+      contact: async () => contact.status === 'VERIFIED' ? { ...contact, emailLoginLinked: identities.includes(email) } : contact,
       identities: (signal?: AbortSignal) => {
         const failed = readUnavailable > 0
         if (failed) readUnavailable--
@@ -43,7 +43,9 @@ export function Front18Account({ onBack }: { onBack: () => void }) {
         if (otp === 'limited') throw new AuthError('OTP_RATE_LIMITED', 429, 60)
         if (otp === 'failed') throw new AuthError('NETWORK')
         if (otp === 'invalid' || value !== code) throw new AuthError('OTP_INVALID', 400)
-        if (candidate) contact = verified
+        if (candidate || contact.status === 'VERIFIED') {
+          contact = { ...verified, emailProof: { verifiedAt: new Date(now()).toISOString(), validUntil: now() + 600_000 } }
+        }
       },
       cancelRegistration: async () => { contact = { status: 'REQUIRED' } },
       unlinkIdentity: async (identity: Identity) => {

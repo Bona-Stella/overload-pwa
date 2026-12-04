@@ -34,7 +34,8 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - clock) / 1000)) : 0
   const clear = () => setCode('')
   const verified = contact?.status === 'VERIFIED'
-  const recent = account.confirmedAt !== null && clock - account.confirmedAt <= 600_000
+  const proof = contact?.status === 'VERIFIED' && state.pending !== 'restore' ? contact.emailProof : null
+  const recent = proof?.validUntil != null && clock <= proof.validUntil
   const [devicesOpen, setDevicesOpen] = useScreenHistory('account-devices:' + (state.userId ?? 'review'), false)
   const success = state.accountSuccess
   const issueTone = state.issue?.code === 'EMAIL_LINK_STATUS_UNCONFIRMED' ? 'warning' : state.issue?.tone ?? 'error'
@@ -58,13 +59,13 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
     if (controller) return <AccountDevices {...navigation} state={state} controller={controller}
       activeEditor={activeEditor} onCurrentLogout={onCurrentLogout} />
   }
-  const refresh = <RefreshButton className={styles.refresh} disabled={!controller} locked={busy} loading={state.pending === 'account'}
-    failure={!account.loaded ? state.issue?.message : null} onRefresh={() => { clear(); void controller?.openAccount() }} />
   return <><section className={styles.page} aria-label="계정 설정" aria-busy={busy}>
     <RecordSubpageHeader title="계정 설정" backLabel="설정으로" backDisabled={busy} headingRef={headingRef}
       onBack={() => { clear(); if (onBack) onBack(); else controller?.closeAccount() }} />
     {!account.loaded ? busy && !state.issue ? <LoadingSkeleton layout="settings" label="계정 정보를 확인하고 있어요." /> : <ContentError
-      title={state.issue?.code === 'EMAIL_LINK_STATUS_UNCONFIRMED' ? '이메일 연결 상태를 불러오지 못했어요.' : '계정 정보를 불러오지 못했어요.'} action={refresh} /> : <>
+      title={state.issue?.code === 'EMAIL_LINK_STATUS_UNCONFIRMED' ? '이메일 연결 상태를 불러오지 못했어요.' : '계정 정보를 불러오지 못했어요.'}
+      action={<RefreshButton disabled={!controller} locked={busy} loading={state.pending === 'account'}
+        failure={state.issue?.message} onRefresh={() => { clear(); void controller?.openAccount() }} />} /> : <>
       <IdentityManagement state={state} controller={controller} />
       <Card className={styles.card} id="account-email-proof">
         <div className={styles.heading}><h2>대표 재인증 이메일</h2>
@@ -106,8 +107,10 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
           <AccountStatus positive={recent}>{recent ? '최근 확인됨' : '확인 필요'}</AccountStatus>
         </div>
         <AccountItem icon="shield"
-          title={recent ? '이메일 재인증을 완료했어요.' : '이 화면에서 확인한 재인증 기록이 없어요.'}
-          description={recent ? '재인증은 최대 10분 동안 유효해요.' : '중요한 계정 변경 전에 재인증이 필요할 수 있어요.'} />
+          title={recent ? '이메일 재인증을 완료했어요.' : proof ? '이메일 재인증이 만료됐어요.' : '현재 세션에서 확인된 이메일 재인증이 없어요.'}
+          description={proof
+            ? new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(proof.verifiedAt))
+            : '중요한 계정 변경 전에 재인증이 필요할 수 있어요.'} />
       </Card>
       <Card className={`${styles.card} ${styles.devices}`}>
         <Button variant="quiet" className={styles.deviceLink} ref={devicesLink} pending={busy}
@@ -120,7 +123,6 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
         </Button>
       </Card>
     </>}
-    {account.loaded && refresh}
   </section>{controller && <Toast toast={feedback.toast ?? (success ? { ...success, tone: success.tone ?? 'success' } : null)}
     onDismiss={feedback.toast ? feedback.dismiss : controller.dismissAccountSuccess} bottomClearance="var(--tabs-height, 56px)" />}{children}</>
 }

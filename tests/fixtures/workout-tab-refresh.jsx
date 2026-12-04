@@ -43,7 +43,7 @@ const store = new WorkoutStore()
 let serverSettings = structuredClone(bootstrap.settings), active = null
 let routineSummaries = bootstrap.routines, routineDetail = routine, maskedEmail
 let hasGoogle = false, hasDevice = false, deloadPeriod = null
-let benchmarkAvailable = true
+let benchmarkAvailable = true, emailLoginLinked = false, verifiedAt
 async function fetcher(input, options) {
   const { pathname: path, searchParams } = new URL(input, location.origin)
   const method = options.method
@@ -57,13 +57,16 @@ async function fetcher(input, options) {
   else if (path === '/api/v1/auth/session') reply = response({ userId: scope.userId })
   else if (path === '/api/v1/auth/csrf') reply = response({ headerName: 'X-CSRF-TOKEN', token: 'isolated-tab-fixture' })
   else if (path === '/api/v1/auth/identities') reply = response({ identities: [...(g01 ? [{ id: EXERCISE, provider: 'email' }] : []), ...(hasGoogle ? [{ id: OTHER, provider: 'google' }] : [])] })
-  else if (path === contact) reply = response(maskedEmail ? { status: 'VERIFIED', maskedEmail } : { status: 'REQUIRED' })
+  else if (path === contact) reply = response(maskedEmail ? { status: 'VERIFIED', maskedEmail, emailLoginLinked, ...(verifiedAt && { emailProof: { verifiedAt: new Date(verifiedAt).toISOString(), checkedAt: new Date().toISOString(), expiresAt: new Date(verifiedAt + 600_000).toISOString(), valid: true } }) } : { status: 'REQUIRED' })
   else if (path === emailLink) reply = response({ status: 'ALREADY_LINKED', identity: { id: EXERCISE, provider: 'email' } })
   else if (path === reauth + '/request') reply = response({ status: 'ACCEPTED', challengeId: OTHER }, 202)
-  else if (path === reauth + '/verify' || path === unlink) reply = new Response(null, { status: 204 })
+  else if (path === reauth + '/verify' || path === unlink) {
+    if (path.endsWith('/verify')) verifiedAt = Date.now()
+    reply = new Response(null, { status: 204 })
+  }
   else if (path === devices) reply = response({ userId: scope.userId, currentDeviceId: hasDevice ? DEVICE : null,
     devices: hasDevice ? [{ deviceId: DEVICE, current: true, status: 'SIGNED_IN', os: 'macOS', browser: 'Chrome',
-      deviceType: 'DESKTOP', loginStartedAt: '2026-11-01T00:00:00Z', lastAuthenticatedAt: '2026-11-01T00:30:00Z' }] : [] })
+      deviceType: 'DESKTOP', executionEnvironment: 'BROWSER', loginStartedAt: '2026-11-01T00:00:00Z', lastAuthenticatedAt: '2026-11-01T00:30:00Z' }] : [] })
   else if (path === routines) reply = response({ ...scope, routines: routineSummaries })
   else if (path === routines + '/' + routine.id) reply = response(routineDetail)
   else if (path === '/api/v1/standard-exercises/search-data') reply = response({ schemaVersion: 1, exercises: bootstrap.exercises })
@@ -556,7 +559,7 @@ try {
   await auth.start()
   const scenarios = g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
     startButton, settings, overview, trend, growth, exercise: EXERCISE, reauth, emailLink, unlink, auth,
-    removeGoogle: () => { hasGoogle = false }, saveSettings: body => { serverSettings = body },
+    removeGoogle: () => { hasGoogle = false }, setEmailLinked: value => { emailLoginLinked = value }, saveSettings: body => { serverSettings = body },
     benchmarkPath: () => startPath + '/' + active.id + '/benchmarks', setBenchmark: value => { benchmarkAvailable = value },
     scope: () => ({ ...scope, active })
   }) : [inactiveReads, inactiveRecovery, repeatedHome, otherTabs, tabReentryScroll, recoveryAndStart]

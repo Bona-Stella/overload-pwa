@@ -9,9 +9,7 @@ export type AccountState = {
   form: ContactForm | null
   resendAt: number
   verifyAt: number
-  // UI feedback only: never a server authorization source, and never inferred from LOGIN or VERIFIED contact.
-  confirmedAt: number | null
   unlink: { userId: string; identity: Identity } | null
   linkForm: LinkForm | null
 }
-export const emptyAccount = (): AccountState => ({ identities: [], contact: null, loaded: false, challenge: null, form: null, resendAt: 0, verifyAt: 0, confirmedAt: null, unlink: null, linkForm: null })
+export const emptyAccount = (): AccountState => ({ identities: [], contact: null, loaded: false, challenge: null, form: null, resendAt: 0, verifyAt: 0, unlink: null, linkForm: null })

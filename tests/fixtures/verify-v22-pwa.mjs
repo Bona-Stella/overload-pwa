@@ -168,7 +168,7 @@ async function verifyDatabaseSchema() {
     database: verified.database, versions: verified.migrationVersions, successful: true,
     videoAccess: true, gifAccess: false, videoUsage: true, calendarInitializer: false,
   })
-  note('Live isolated PostgreSQL matches the V57 readiness history and schema', { flyway: actual.versions.at(-1) })
+  note('Live isolated PostgreSQL matches the V59 readiness history and schema', { flyway: actual.versions.at(-1) })
 }
 async function commitProof(id) {
   assert.match(id, /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)

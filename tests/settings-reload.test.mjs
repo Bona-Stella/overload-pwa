@@ -61,7 +61,7 @@ test('A-06 settings reload on the production shell in isolated Chromium', { time
         [api + 'auth/session']: sessionStatus === 200 ? { userId: scope.userId } : { code: 'AUTHENTICATION_REQUIRED' },
         [api + 'auth/csrf']: { headerName: 'X-CSRF-TOKEN', token: 'isolated-a06' },
         [api + 'auth/identities']: { identities: [] },
-        [api + 'auth/reauth/email/contact']: { status: 'VERIFIED', maskedEmail: 'f***@***' },
+        [api + 'auth/reauth/email/contact']: { status: 'VERIFIED', maskedEmail: 'f***@***', emailLoginLinked: false },
         [devicesPath]: { userId: scope.userId, currentDeviceId: null, devices: [] },
         [routinesPath]: { ...scope, routines: bootstrap.routines },
         [routinesPath + '/' + routine.id]: routine,

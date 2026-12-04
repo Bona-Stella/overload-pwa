@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
 import { durationLabel, durationMinutesLabel } from '../../components/duration.ts'
-import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Button, Card } from '../../components/ui.tsx'
 import { AccountIcon } from '../auth/AccountDetailUi.tsx'
+import type { LoginDevice, LoginDevices } from '../auth/api.ts'
+import { currentExecutionEnvironment, deviceKinds, executionEnvironmentLabel } from '../auth/device-environment.ts'
 import { workoutExerciseName } from '../workout-local/flow-data.ts'
 import { cardioMotionValue } from './cardio-measurement.ts'
 import type { Session, StandardExercise } from './types.ts'
@@ -12,19 +13,20 @@ import { exerciseOrder } from '../workout-local/model.ts'
 import styles from './WorkoutHandoff.module.css'
 import detailStyles from './RoutineDetail.module.css'
 
-function currentDevice() {
-  const { userAgent = '', maxTouchPoints = 0, standalone } = (globalThis.navigator ?? {}) as Navigator & { standalone?: boolean }
+type DeviceInfo = Pick<LoginDevice, 'os' | 'browser' | 'deviceType' | 'executionEnvironment'>
+
+function currentDevice(): DeviceInfo {
+  const { userAgent = '', maxTouchPoints = 0 } = globalThis.navigator ?? {}
   const ios = /iPhone|iPad|iPod/.test(userAgent) || /Macintosh/.test(userAgent) && maxTouchPoints > 1
   const android = /Android/.test(userAgent)
   const os = ios ? 'iOS' : android ? 'Android' : /Windows/.test(userAgent) ? 'Windows'
-    : /Macintosh/.test(userAgent) ? 'macOS' : /CrOS/.test(userAgent) ? 'ChromeOS' : /Linux/.test(userAgent) ? 'Linux' : '기기 정보 미확인'
-  const browser = standalone || globalThis.matchMedia?.('(display-mode: standalone)').matches ? '설치형 PWA'
-    : /Edg[A-Za-z]*\//.test(userAgent) ? 'Edge' : /Firefox\/|FxiOS\//.test(userAgent) ? 'Firefox'
+    : /Macintosh/.test(userAgent) ? 'macOS' : /CrOS/.test(userAgent) ? 'ChromeOS' : /Linux/.test(userAgent) ? 'Linux' : null
+  const browser = /Edg[A-Za-z]*\//.test(userAgent) ? 'Edge' : /Firefox\/|FxiOS\//.test(userAgent) ? 'Firefox'
       : /SamsungBrowser\//.test(userAgent) ? 'Samsung Internet' : /Chrome\/|CriOS\//.test(userAgent) ? 'Chrome'
-        : /Version\/.*Safari\//.test(userAgent) ? 'Safari' : '실행 환경 미확인'
-  const kind = /iPad/.test(userAgent) || ios && /Macintosh/.test(userAgent) || android && !/Mobile/.test(userAgent) ? 'tablet'
-    : ios || android ? 'phone' : os === '기기 정보 미확인' ? 'devices' : 'computer'
-  return { os, browser, kind } as const
+        : /Version\/.*Safari\//.test(userAgent) ? 'Safari' : null
+  const deviceType = /iPad/.test(userAgent) || ios && /Macintosh/.test(userAgent) || android && !/Mobile/.test(userAgent) ? 'TABLET'
+    : ios || android ? 'MOBILE' : os ? 'DESKTOP' : null
+  return { os, browser, deviceType, executionEnvironment: currentExecutionEnvironment() }
 }
 
 function Progress({ title, done, total }: { title: string; done: number; total: number }) {
@@ -35,13 +37,14 @@ function Progress({ title, done, total }: { title: string; done: number; total: 
   </div>
 }
 
-function Device({ other = false, children }: { other?: boolean; children?: ReactNode }) {
-  const local = other ? null : currentDevice()
-  return <div className={styles.device} data-owner={other || undefined}>
+function Device({ other = false, info, children }: { other?: boolean; info?: DeviceInfo; children?: ReactNode }) {
+  const kind = info?.deviceType ? deviceKinds[info.deviceType] : null
+  return <div className={styles.device} data-current={!other || undefined}>
     <div className={styles.deviceHeading}>
-      <span className={styles.deviceIcon}><AccountIcon name={local?.kind ?? 'devices'} /></span>
-      <div className={styles.deviceName}><strong>{local?.os ?? '기기 정보 미확인'}</strong>
-        <small>{local?.browser ?? '연결 미확인'}</small></div>
+      <span className={styles.deviceIcon}><AccountIcon name={kind?.icon ?? 'devices'} /></span>
+      <div className={styles.deviceName}><strong>{info?.os ?? 'OS 미확인'}</strong>
+        <small>{kind?.label ?? '기기 유형 미확인'} · {info?.browser ?? '브라우저 미확인'}</small>
+        <small>{executionEnvironmentLabel(info?.executionEnvironment)}{other && info?.executionEnvironment && ' · 마지막 확인'}</small></div>
       <div className={styles.deviceRole}>
         <span>{other ? '다른 기기' : '이 기기'}</span>
         <small data-active={other || undefined}>{other ? '편집 권한 보유' : '읽기 전용'}</small>
@@ -51,14 +54,40 @@ function Device({ other = false, children }: { other?: boolean; children?: React
   </div>
 }
 
-export function WorkoutHandoff({ session, saved, busy, definitions = [], onRefresh, onTakeover, onRoutine }: {
+export function WorkoutHandoff({ session, saved, busy, definitions = [], readDevices, onRefresh, onTakeover, onRoutine }: {
   session: Session; saved: boolean; busy: boolean; definitions?: StandardExercise[]
+  readDevices?: (signal: AbortSignal) => Promise<LoginDevices>
   onRefresh: () => void; onTakeover: () => Promise<string | undefined>; onRoutine?: () => void
 }) {
   const [now, setNow] = useState(Date.now)
   const [issue, setIssue] = useState<string>()
   const [pending, setPending] = useState(false)
   const running = useRef(false)
+  const [editorInfo, setEditorInfo] = useState<{ editorId: string; info?: LoginDevice }>()
+  const editorId = session.editorDeviceId
+  useEffect(() => {
+    if (!readDevices) return
+    let pendingRead: AbortController | undefined
+    const load = () => {
+      if (document.visibilityState !== 'visible') return
+      pendingRead?.abort()
+      const abort = new AbortController()
+      pendingRead = abort
+      void readDevices(abort.signal).then(list => {
+        if (!abort.signal.aborted) setEditorInfo({ editorId, info: list.devices.find(device => device.deviceId === editorId && !device.current) })
+      }).catch(() => {
+        if (!abort.signal.aborted) setEditorInfo({ editorId })
+      })
+    }
+    load()
+    document.addEventListener('visibilitychange', load)
+    window.addEventListener('online', load)
+    return () => {
+      pendingRead?.abort()
+      document.removeEventListener('visibilitychange', load)
+      window.removeEventListener('online', load)
+    }
+  }, [editorId, readDevices])
   useEffect(() => {
     const update = () => setNow(Date.now())
     const timer = window.setInterval(update, 1000 * 60)
@@ -127,20 +156,20 @@ export function WorkoutHandoff({ session, saved, busy, definitions = [], onRefre
     </Card>
     <h2 className={styles.permissionTitle}>운동 편집 권한</h2>
     <Card className={styles.permission}>
-      <Device other>
+      <Device other info={readDevices && editorInfo?.editorId === editorId ? editorInfo.info : undefined}>
         <dl className={styles.times}><div><dt>운동 시작 후</dt>
           <dd>{Number.isFinite(elapsed) && elapsed >= 0 ? durationMinutesLabel(elapsed) : '확인 불가'}</dd></div>
         <div><dt>마지막 서버 저장</dt><dd><time dateTime={session.lastWorkoutSyncedAt}>{savedAt}</time></dd></div></dl>
       </Device>
       <div className={styles.arrow} aria-hidden="true">↓</div>
-      <Device />
+      <Device info={currentDevice()} />
       <p className={styles.help}>기기를 변경하면 이전 기기의 미동기화 기록은 삭제됩니다.</p>
       {saved ? <Button variant="primary" shape="control" loading={pending} disabled={busy && !pending}
         onClick={() => void requestTakeover()}>이 기기로 운동 가져오기</Button>
         : <Button loading={busy} onClick={onRefresh}>세션 상세 다시 확인</Button>}
     </Card>
     {onRoutine && <Card className={styles.routine}>
-      <Button variant="quiet" className={styles.routineRow} onClick={onRoutine}><FeedbackIcon name="record" size={16} />루틴 상세 보기<AccountIcon name="forward" /></Button>
+      <Button variant="quiet" shape="control" className={styles.routineRow} onClick={onRoutine}><span>루틴 상세 보기</span><AccountIcon name="forward" /></Button>
     </Card>}
     <ActionDialog kind="confirm" tone="error" open={!!issue} title="기기 변경 실패" description={<p>{issue}</p>}
       cancelLabel="취소" confirmLabel="다시 시도" pending={pending || busy}

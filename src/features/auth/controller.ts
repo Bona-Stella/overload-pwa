@@ -267,6 +267,11 @@ export class AuthController {
     }
   }
 
+  observeDeviceEnvironment(expected: string, environment: import('./api.ts').ExecutionEnvironment, signal: AbortSignal) {
+    if (this.state.status !== 'authenticated' || this.state.userId !== expected) return Promise.reject(new AuthError('SESSION_CHANGED', 409))
+    return this.api.observeDeviceEnvironment(environment, signal)
+  }
+
   async logoutOtherDevices(request: DeviceLogout, currentDeviceId: string) {
     const expected = this.state.userId
     if (this.running || this.state.status !== 'authenticated' || !expected || request.scope === 'ALL'
@@ -449,11 +454,12 @@ export class AuthController {
     this.running = true
     const expected = this.state.userId, generation = ++this.generation
     const cached = this.accountDetailsCache
+    const cachedContact = cached?.contact?.status === 'VERIFIED' ? { ...cached.contact, emailProof: null } : cached?.contact ?? null
     const show = () => {
       this.set({ accountOpen: true })
       if (entering && updateRoute) this.route('/account')
     }
-    const account = entering ? { ...emptyAccount(), ...cached, loaded: !!cached, resendAt: this.state.account.resendAt } : this.state.account
+    const account = entering ? { ...emptyAccount(), ...cached, contact: cachedContact, loaded: !!cached, resendAt: this.state.account.resendAt } : this.state.account
     this.set({ account, issue: entering ? null : this.state.issue, notice: '', pending: 'account' })
     if (entering && cached) show()
     try {
@@ -461,10 +467,13 @@ export class AuthController {
       if (entering && !cached && this.state.userId === expected && this.state.status === 'authenticated') show()
       this.set({ issue: null })
     }
-    catch (error) { this.accountFailure(error) }
+    catch (error) {
+      this.accountPatch({ loaded: false, identities: [], contact: null })
+      this.accountFailure(error)
+    }
     finally {
       if (!entering && this.state.userId === expected && generation === this.generation) {
-        this.accountPatch({ challenge: null, form: null, linkForm: null, unlink: null, confirmedAt: null, verifyAt: 0 })
+        this.accountPatch({ challenge: null, form: null, linkForm: null, unlink: null, verifyAt: 0 })
       }
       await this.finish()
     }
@@ -480,7 +489,7 @@ export class AuthController {
     const google = account.identities.filter(value => value.provider === 'google')
     const identity = google.length === 1 ? google[0] : undefined
     if (!identity) return
-    this.running = true; this.set({ pending: 'contact', issue: null, notice: '' }); this.accountPatch({ challenge: null, form: null, confirmedAt: null, linkForm: null, unlink: null })
+    this.running = true; this.set({ pending: 'contact', issue: null, notice: '' }); this.accountPatch({ challenge: null, form: null, linkForm: null, unlink: null })
     const expected = this.state.userId, generation = this.generation
     try {
       await this.owner(expected, generation)
@@ -517,7 +526,7 @@ export class AuthController {
       this.accountFailure(error)
     } finally {
       if (this.state.userId === expected && generation === this.generation) {
-        this.accountPatch({ form: null, confirmedAt: null, linkForm: null, unlink: null })
+        this.accountPatch({ form: null, linkForm: null, unlink: null })
       }
       await this.finish()
     }
@@ -536,8 +545,8 @@ export class AuthController {
       await this.owner(expected, generation)
       await this.api.refreshCsrf()
       await this.readAccount(expected, generation)
-      if (this.state.account.contact?.status !== 'VERIFIED') throw new AuthError('RESPONSE_INVALID')
-      this.accountPatch({ confirmedAt: this.now() })
+      const contact = this.state.account.contact
+      if (contact?.status !== 'VERIFIED' || contact.emailProof?.validUntil == null) throw new AuthError('RESPONSE_INVALID')
       this.accountSucceeded(challenge.candidateId ? '대표 이메일을 등록하고 이메일 재인증을 완료했습니다.' : '이메일 재인증을 완료했습니다.')
     } catch (error) {
       const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
@@ -608,7 +617,7 @@ export class AuthController {
     } catch (error) {
       const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
       const uncertain = sent && (['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(e.code) || e.status >= 500)
-      this.accountPatch({ unlink: null, linkForm: null, ...(e.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED' ? { confirmedAt: null } : {}) })
+      this.accountPatch({ unlink: null, linkForm: null })
       if (!target && (e.code === 'SESSION_CHANGED' || e.status === 401)) { this.accountFailure(e); return }
       if (sent) {
         // Read only: a failed/uncertain mutation is never retried, including after CSRF refresh.

@@ -7,6 +7,7 @@ import styles from './AccountSettings.module.css'
 export function IdentityManagement({ state, controller }: { state: AuthState; controller?: AuthController }) {
   const { account } = state, busy = state.pending !== null
   const verified = account.contact?.status === 'VERIFIED'
+  const emailLinked = account.contact?.status === 'VERIFIED' && account.contact.emailLoginLinked
   const unavailable = !verified || !controller || !account.identities.length
   const selection = account.unlink
   return <Card className={styles.card}><h2>로그인 수단</h2>
@@ -18,9 +19,11 @@ export function IdentityManagement({ state, controller }: { state: AuthState; co
       const unlink = identities.length === 1 && <Button className={styles.action}
         disabled={unavailable || account.identities.length <= 1} pending={busy}
         onClick={() => controller?.selectUnlink(identities[0])}>{email ? '연결 해제' : 'Google 계정 연결 해제'}</Button>
-      const emailAction = email && <Button className={styles.action} data-connect={!identities.length || undefined}
-        aria-label={identities.length ? '대표 이메일 로그인 연결 확인' : undefined}
-        disabled={unavailable} pending={busy} loading={state.pending === 'identity-change'} keepLabelDuringLoading onClick={() => void controller?.linkEmail()}>{identities.length ? '연결 확인' : '이메일 로그인 연결'}</Button>
+      const emailAction = email && <Button className={styles.action} data-connect={!emailLinked || undefined}
+        disabled={unavailable} pending={busy} loading={state.pending === (emailLinked ? 'account' : 'identity-change')} keepLabelDuringLoading
+        onClick={() => void (emailLinked ? controller?.openAccount() : controller?.linkEmail())}>
+        {emailLinked ? '연결 상태 확인' : '대표 이메일 로그인 연결'}
+      </Button>
       return <div className={styles.provider} key={provider}>
         <AccountItem icon={provider} title={name + ' 로그인'}
           description={email ? '6자리 이메일 인증 코드' : 'Google 계정으로 인증'}
@@ -39,7 +42,6 @@ export function IdentityManagement({ state, controller }: { state: AuthState; co
     })}
     {!verified && <p className="notice">로그인 수단을 변경하려면 대표 이메일을 먼저 등록해 주세요.</p>}
     <AccountNote>연결하거나 해제하려면 10분 이내에 이메일로 재인증해야 해요. 로그인 수단은 하나 이상 남겨 주세요.</AccountNote>
-    {state.issue?.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED' && <a className="auth-proof-link" href="#account-email-proof">아래 대표 이메일 재인증으로 이동</a>}
     {selection && controller && <Dialog tone="warning" title={`${selection.identity.provider === 'email' ? '이메일' : 'Google'} 로그인 수단을 해제할까요?`} dismissBlocked={busy} onClose={() => controller.cancelIdentityChange()}>
       <div className="stack">
         <p>이 수단으로 다시 로그인하면 새 계정이 생성될 수 있어요.<br />새 계정에서는 기존 운동 기록을 볼 수 없어요.</p>

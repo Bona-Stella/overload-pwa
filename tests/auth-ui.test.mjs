@@ -109,7 +109,7 @@ for (const providers of [['email'], ['google'], ['email','google'], []]) test(`a
   const html=accountHtml({ identities: providers.map(provider => ({ id: ID, provider })), contact: { status: 'VERIFIED', maskedEmail: 'a***@***' } })
   assert.match(html,/계정 설정|로그인 수단/);assert.match(html,/a\*\*\*@\*\*\*/);assert.doesNotMatch(html,new RegExp(ID))
   assert.doesNotMatch(html,/로그인 수단 연결|Google 연결|이메일 연결|해제 버튼|issuer|sub=/)
-  assert.match(html,/이 화면에서 확인한 재인증 기록이 없어요/)
+  assert.match(html,/현재 세션에서 확인된 이메일 재인증이 없어요/)
   if(!providers.length)assert.match(html,/연결된 로그인 수단을 확인할 수 없습니다/)
 })
 test('REQUIRED with EMAIL-only explains normal OTP login instead of inventing an address-registration form',()=>{
@@ -133,9 +133,12 @@ test('proof OTP field, local expiration, resend wait and verification budget are
   assert.match(accountHtml({...account,verifyAt:NOW+120_000}),/120초 후 코드 확인/)
   assert.match(accountHtml({...account,challenge:{id:ID,expiresAt:NOW}}),/코드가 만료됐어요/)
 })
-test('recent OTP feedback lasts through the ten-minute boundary but never claims server authorization',()=>{
-  assert.match(accountHtml({confirmedAt:NOW-600_000}),/이메일 재인증을 완료했어요/)
-  assert.match(accountHtml({confirmedAt:NOW-600_001}),/이 화면에서 확인한 재인증 기록이 없어요/)
+test('recent email proof displays the current session timestamp and becomes invalid at expiry',()=>{
+  const proof = { verifiedAt: new Date(NOW - 600_000).toISOString(), validUntil: NOW }
+  const contact = { status: 'VERIFIED', maskedEmail: 'a***@***', emailLoginLinked: true, emailProof: proof }
+  assert.match(accountHtml({contact}),/이메일 재인증을 완료했어요/)
+  assert.match(accountHtml({contact}, {updatedAt: NOW + 1}),/이메일 재인증이 만료됐어요/)
+  assert.match(accountHtml({contact: {...contact, emailProof: null}}),/현재 세션에서 확인된 이메일 재인증이 없어요/)
 })
 test('account loading and retryable lookup failure are distinct and contain no private identifiers',()=>{
   assert.match(accountHtml({loaded:false},{pending:'account'}),/계정 정보를 확인하고 있어요/)
@@ -170,8 +173,8 @@ test('account settings disables the last identity and exposes both unlink action
     const unlink = buttons.filter(button => />(?:Google 계정 )?연결 해제<\/button>/.test(button))
     assert.equal(unlink.length, identities.length)
     assert.ok(unlink.every(button => /\bdisabled\b/.test(button) === (identities.length === 1)))
-    assert.match(markup, /이 화면에서 확인한 재인증 기록이 없어요.*aria-label="로그인된 기기 관리".*새로고침/s)
-    assert.doesNotMatch(markup, /\d대/)
+    assert.match(markup, /현재 세션에서 확인된 이메일 재인증이 없어요.*aria-label="로그인된 기기 관리"/s)
+    assert.doesNotMatch(markup, /\d대|새로고침/)
   }
 })
 test('a failed device read leaves counts unset and remote actions disabled', () => {
@@ -181,7 +184,7 @@ test('a failed device read leaves counts unset and remote actions disabled', () 
   const buttons = markup.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)
   assert.equal(buttons.filter(button => /로그아웃.*<\/button>/.test(button) && /\bdisabled\b/.test(button)).length, 2)
 })
-test('server proof refusal links to the existing email reauthentication section without adding a second OTP form',()=>{
+test('server proof refusal keeps the existing email reauthentication section without a jump link',()=>{
   const html=accountHtml({identities:[{id:ID,provider:'google'}],contact:{status:'VERIFIED',maskedEmail:'g***@***'}},{issue:{code:'EMAIL_OWNERSHIP_PROOF_REQUIRED',message:'재인증 필요'}})
-  assert.match(html,/href="#account-email-proof"/);assert.match(html,/id="account-email-proof"/);assert.equal((html.match(/>이메일로 재인증</g)||[]).length,1)
+  assert.doesNotMatch(html,/href="#account-email-proof"/);assert.match(html,/id="account-email-proof"/);assert.equal((html.match(/>이메일로 재인증</g)||[]).length,1)
 })

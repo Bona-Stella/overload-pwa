@@ -417,6 +417,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const registerExit = useCallback<ExitGuardRegistration>(guard => { exitGuard.current = guard; onExitGuard?.(guard) }, [onExitGuard])
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const accountReady = auth.status === 'authenticated' && auth.pending === null && state.scope?.userId === auth.userId && !state.revalidatingScope && !auth.accountOpen
+  const deviceOwner = accountReady ? auth.userId : null
+  const readHandoffDevices = useCallback((signal: AbortSignal) => authentication.readDevices(deviceOwner!, signal), [authentication, deviceOwner])
   const memoSession = useMemo(() => {
     const scope = state.scope
     if (!scope) return null
@@ -873,6 +875,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
           onBack={() => navigateBack(() => setHandoffRoutine(null, true))} />
       : <><RecordSubpageHeader title="운동 진행" onBack={leaveWorkout} backLabel="이전 화면으로" />
         <WorkoutHandoff key={session.id} session={session} saved={state.copySaved} busy={state.busy}
+          readDevices={deviceOwner ? readHandoffDevices : undefined}
           definitions={sessionDefinitions} onRefresh={() => void recheckWorkoutSession(session.id)}
           onTakeover={controller.takeover} onRoutine={() => setHandoffRoutine(session.id)} /></>)}
     {visible && !localSession && workoutPermissionIssue && <StatusNotice>{workoutPermissionIssue}</StatusNotice>}

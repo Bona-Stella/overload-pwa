@@ -37,6 +37,7 @@
   display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 10px; min-height: 44px;
   width: 100%; border: 1px solid var(--border-subtle); border-radius: 999px; font-size: 13px;
 }
-.page .danger { color: var(--status-danger-text); border-color: var(--status-missed); }
+.page .action.warningAction { color: var(--status-warning); border-color: var(--status-warning); background: var(--surface-warning); }
+.page .action.danger { color: var(--status-danger-text); border-color: var(--status-missed); background: var(--surface-danger); }
 .preview { color: var(--text-muted); font-size: 12px; }
 .warning { color: #e3b7a0; }

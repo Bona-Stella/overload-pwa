@@ -7,14 +7,14 @@ const USER='10000000-1111-4222-8333-000000000001', OTHER='20000000-1111-4222-833
 const ID='30000000-1111-4222-8333-000000000003', CANDIDATE='40000000-1111-4222-8333-000000000004', CHALLENGE='50000000-1111-4222-8333-000000000005'
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json',...headers}})
 const gate=()=>{let resolve;return {promise:new Promise(r=>resolve=r),resolve}}
-function fake(providers=['google'], initialContact={status:'VERIFIED',maskedEmail:'a***@***'}) {
+function fake(providers=['google'], initialContact={status:'VERIFIED',maskedEmail:'a***@***',emailLoginLinked:false,emailProof:null}) {
   let now=1_800_000_000_000, session={userId:USER}, contact=initialContact
   const calls=[],routes=[]
   const api={
     session:async()=>{calls.push('session');return session}, refreshCsrf:async()=>{calls.push('csrf')},clearCsrf:()=>{calls.push('clear-csrf')},
     identities:async()=>{calls.push('identities');return providers.map((provider,i)=>({provider,id:i?CANDIDATE:ID}))},contact:async()=>{calls.push('contact');return contact},
     requestEmailProof:async candidate=>{calls.push(['request',candidate]);return CHALLENGE},
-    verifyEmailProof:async(...args)=>{calls.push(['verify',...args]);contact={status:'VERIFIED',maskedEmail:'a***@***'}},
+    verifyEmailProof:async(...args)=>{calls.push(['verify',...args]);contact={status:'VERIFIED',maskedEmail:'a***@***',emailLoginLinked:providers.includes('email'),emailProof:{verifiedAt:new Date(now).toISOString(),validUntil:now+600_000}}},
     cancelRegistration:async()=>{calls.push('cancel');contact={status:'REQUIRED'}},
     contactForm:async identity=>{calls.push(['form',identity]);return {identityId:identity,csrf:'fixture-csrf'}},
     logout:async()=>{calls.push('logout');session=null},
@@ -31,8 +31,8 @@ test('API projects only identity kinds and rejects malformed/duplicate identitie
     await assert.rejects(new AuthApi(async()=>json({identities})).identities(),e=>e.code==='RESPONSE_INVALID')
 })
 test('contact API accepts only the masked server contract, stripping raw extra claims',async()=>{
-  for(const contact of [{status:'VERIFIED',maskedEmail:'a***@***'},{status:'REQUIRED'},{status:'REQUIRED',candidate:{id:CANDIDATE,maskedEmail:'g***@***'}}])
-    assert.deepEqual(await new AuthApi(async()=>json({...contact,email:'private@example.test',sub:'hidden'})).contact(),contact)
+  for(const contact of [{status:'VERIFIED',maskedEmail:'a***@***',emailLoginLinked:false,emailProof:null},{status:'REQUIRED'},{status:'REQUIRED',candidate:{id:CANDIDATE,maskedEmail:'g***@***'}}])
+    assert.deepEqual(await new AuthApi(async()=>json({...contact,emailProof:undefined,email:'private@example.test',sub:'hidden'})).contact(),contact)
   for(const contact of [{status:'VERIFIED',maskedEmail:'private@example.test'},{status:'UNVERIFIED'},{status:'REQUIRED',candidate:{id:'invalid',maskedEmail:'g***@***'}}])
     await assert.rejects(new AuthApi(async()=>json(contact)).contact(),e=>e.code==='RESPONSE_INVALID')
 })
@@ -51,7 +51,7 @@ test('Google-contact prepares only fixed form fields using a fresh CSRF without 
 })
 for(const providers of [['email'],['google'],['email','google'],[]])test(`authenticated account lookup supports ${providers.join('+')||'empty'} identities without inferring recent proof`,async()=>{
   const f=fake(providers);await open(f);const s=f.controller.getSnapshot()
-  assert.equal(s.accountOpen,true);assert.deepEqual(s.account.identities.map(x=>x.provider),providers);assert.equal(s.account.contact.status,'VERIFIED');assert.equal(s.account.confirmedAt,null)
+  assert.equal(s.accountOpen,true);assert.deepEqual(s.account.identities.map(x=>x.provider),providers);assert.equal(s.account.contact.status,'VERIFIED');assert.equal(s.account.contact?.emailProof ?? null,null)
   assert.deepEqual(f.routes,['/account']);assert.equal(f.calls.filter(x=>Array.isArray(x)&&x[0]==='request').length,0)
 })
 test('anonymous account access cannot read data or send a proof email',async()=>{
@@ -72,7 +72,7 @@ test('Google-only REQUIRED first confirms its existing identity; navigation is e
 test('contact callback path never grants registration/recent proof and failures remain explicit',async()=>{
   assert.equal(returnFlow('/account/contact/complete'),'contact-complete');assert.equal(returnFlow('/account/contact/failed'),'contact-failed')
   const f=fake(['google'],{status:'REQUIRED',candidate:{id:CANDIDATE,maskedEmail:'g***@***'}});await f.controller.start('contact-complete')
-  assert.equal(f.controller.getSnapshot().account.contact.status,'REQUIRED');assert.equal(f.controller.getSnapshot().account.confirmedAt,null)
+  assert.equal(f.controller.getSnapshot().account.contact.status,'REQUIRED');assert.equal(f.controller.getSnapshot().account.contact?.emailProof ?? null,null)
   const failed=fake(['google'],{status:'REQUIRED'});await failed.controller.start('contact-failed');assert.equal(failed.controller.getSnapshot().issue.code,'GOOGLE_CONTACT_FAILED')
   const anonymous=fake();anonymous.setSession(null);await anonymous.controller.start('contact-complete');assert.equal(anonymous.controller.getSnapshot().status,'anonymous')
 })
@@ -80,7 +80,7 @@ for(const enrollment of [false,true])test(`${enrollment?'CONTACT_ENROLL':'REAUTH
   const f=fake(['google'],enrollment?{status:'REQUIRED',candidate:{id:CANDIDATE,maskedEmail:'g***@***'}}:undefined);await open(f)
   await f.controller.requestEmailProof();assert.equal(f.controller.getSnapshot().account.challenge.candidateId,enrollment?CANDIDATE:undefined)
   await f.controller.verifyEmailProof('012345');const s=f.controller.getSnapshot()
-  assert.equal(s.status,'authenticated');assert.equal(s.userId,USER);assert.equal(s.account.challenge,null);assert.equal(s.account.contact.status,'VERIFIED');assert.notEqual(s.account.confirmedAt,null)
+  assert.equal(s.status,'authenticated');assert.equal(s.userId,USER);assert.equal(s.account.challenge,null);assert.equal(s.account.contact.status,'VERIFIED');assert.notEqual(s.account.contact?.emailProof ?? null,null)
   const call=f.calls.find(x=>Array.isArray(x)&&x[0]==='verify');assert.deepEqual(call,['verify',CHALLENGE,'012345',enrollment?CANDIDATE:undefined])
   assert.equal(f.calls.slice(f.calls.indexOf(call)+1).includes('csrf'),true)
 })
@@ -99,7 +99,7 @@ for(const error of [new AuthError('OTP_RATE_LIMITED',429,120),new AuthError('OTP
 test('wrong OTP is not logout; 5-minute expiration and 429 block verification and resend',async()=>{
   const f=fake();await open(f);await f.controller.requestEmailProof();let verifies=0
   f.api.verifyEmailProof=async()=>{verifies++;throw new AuthError('OTP_INVALID',401)}
-  await f.controller.verifyEmailProof('000000');assert.equal(f.controller.getSnapshot().status,'authenticated');assert.equal(f.controller.getSnapshot().account.confirmedAt,null)
+  await f.controller.verifyEmailProof('000000');assert.equal(f.controller.getSnapshot().status,'authenticated');assert.equal(f.controller.getSnapshot().account.contact?.emailProof ?? null,null)
   f.api.verifyEmailProof=async()=>{verifies++;throw new AuthError('OTP_RATE_LIMITED',429,120)}
   await f.controller.verifyEmailProof('000000');await f.controller.verifyEmailProof('000000');assert.equal(verifies,2)
   f.advance(120_000);f.api.verifyEmailProof=async()=>{verifies++};f.advance(180_000);await f.controller.verifyEmailProof('000000');assert.equal(verifies,2);assert.equal(f.controller.getSnapshot().issue.code,'CODE_EXPIRED')
@@ -108,11 +108,11 @@ for(const error of [new AuthError('NETWORK'),new AuthError('TIMEOUT'),new AuthEr
   const f=fake();await open(f);await f.controller.requestEmailProof();let verifies=0
   f.api.verifyEmailProof=async()=>{verifies++;throw error};await f.controller.verifyEmailProof('000000');await f.controller.verifyEmailProof('000000')
   assert.equal(verifies,1);assert.equal(f.controller.getSnapshot().status,'unavailable');assert.equal(f.controller.getSnapshot().account.challenge,null)
-  await f.controller.restore('account');assert.equal(f.controller.getSnapshot().status,'authenticated');assert.equal(f.controller.getSnapshot().account.confirmedAt,null)
+  await f.controller.restore('account');assert.equal(f.controller.getSnapshot().status,'authenticated');assert.equal(f.controller.getSnapshot().account.contact?.emailProof ?? null,null)
 })
 test('rotated session returning a different UUID never reports OTP success or mixes account data',async()=>{
   const f=fake();await open(f);await f.controller.requestEmailProof();f.api.verifyEmailProof=async()=>f.setSession({userId:OTHER})
-  await f.controller.verifyEmailProof('000000');assert.equal(f.controller.getSnapshot().status,'unavailable');assert.equal(f.controller.getSnapshot().account.loaded,false);assert.equal(f.controller.getSnapshot().account.confirmedAt,null);assert.equal(f.controller.getSnapshot().issue.code,'SESSION_CHANGED')
+  await f.controller.verifyEmailProof('000000');assert.equal(f.controller.getSnapshot().status,'unavailable');assert.equal(f.controller.getSnapshot().account.loaded,false);assert.equal(f.controller.getSnapshot().account.contact?.emailProof ?? null,null);assert.equal(f.controller.getSnapshot().issue.code,'SESSION_CHANGED')
 })
 test('session changes before a write or during account reads reject stale account state',async()=>{
   const f=fake();await open(f);f.setSession({userId:OTHER});await f.controller.requestEmailProof();assert.equal(f.calls.filter(Array.isArray).length,0);assert.equal(f.controller.getSnapshot().status,'unavailable')
@@ -129,11 +129,12 @@ test('back/bfcache invalidates in-flight account results, then restores without 
   f.api.requestEmailProof=async()=>{sends++;await hold.promise;return CHALLENGE}
   const request=f.controller.requestEmailProof();for(let i=0;i<12;i++)await Promise.resolve()
   await f.controller.resume('account');hold.resolve();await request
-  assert.equal(sends,1);assert.equal(f.controller.getSnapshot().account.challenge,null);assert.equal(f.controller.getSnapshot().account.confirmedAt,null);assert.equal(f.controller.getSnapshot().status,'authenticated')
+  assert.equal(sends,1);assert.equal(f.controller.getSnapshot().account.challenge,null);assert.equal(f.controller.getSnapshot().account.contact?.emailProof ?? null,null);assert.equal(f.controller.getSnapshot().status,'authenticated')
 })
-test('logout and fresh restoration clear account and recent OTP feedback without browser storage',async()=>{
+test('logout clears account and fresh restoration uses the current session proof without browser storage',async()=>{
   const f=fake();await open(f);await f.controller.requestEmailProof();await f.controller.verifyEmailProof('012345')
-  await f.controller.restore('account');assert.equal(f.controller.getSnapshot().account.confirmedAt,null)
+  const proof=f.controller.getSnapshot().account.contact.emailProof
+  await f.controller.restore('account');assert.deepEqual(f.controller.getSnapshot().account.contact.emailProof,proof)
   await f.controller.requestEmailProof();await f.controller.logout();const s=f.controller.getSnapshot();assert.equal(s.account.loaded,false);assert.equal(s.account.challenge,null);assert.equal(s.account.form,null);assert.equal(s.accountOpen,false)
 })
 test('refreshing account data does not add duplicate navigation entries',async()=>{

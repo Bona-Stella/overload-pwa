@@ -299,7 +299,7 @@ test('a lost ALL response confirms the current session once without resending re
 
 test('device response rejects duplicate or inconsistent memberships', async () => {
   const device = { deviceId: DEVICE, current: true, status: 'SIGNED_IN', os: 'macOS', browser: 'Chrome',
-    deviceType: 'DESKTOP', loginStartedAt: '2026-11-01T00:00:00Z', lastAuthenticatedAt: '2026-11-01T00:30:00Z' }
+    deviceType: 'DESKTOP', executionEnvironment: 'BROWSER', loginStartedAt: '2026-11-01T00:00:00Z', lastAuthenticatedAt: '2026-11-01T00:30:00Z' }
   const list = devices => new AuthApi(async () => json({ userId: USER, currentDeviceId: DEVICE, devices }))
   assert.deepEqual((await list([device]).devices()).devices, [device])
   await assert.rejects(list([device, device]).devices(), { code: 'RESPONSE_INVALID' })

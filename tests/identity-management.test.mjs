@@ -16,7 +16,8 @@ function fake(identities=[GOOGLE],contact={status:'VERIFIED',maskedEmail:'a***@*
     linkEmail:async()=>{calls.push('link');const exists=list.some(x=>x.id===EMAIL.id);if(!exists)list.push(EMAIL);return {status:exists?'ALREADY_LINKED':'LINKED',identity:EMAIL}},
     unlinkIdentity:async identity=>{calls.push(['unlink',identity]);list=list.filter(x=>x.id!==identity.id)},
     googleLinkForm:async()=>{calls.push('link-form');return {csrf:'test-csrf'}},
-    requestEmailProof:async()=>{calls.push('mail');return CHALLENGE},verifyEmailProof:async()=>{calls.push('otp')},
+    requestEmailProof:async()=>{calls.push('mail');return CHALLENGE},
+    verifyEmailProof:async()=>{calls.push('otp');contact={...contact,emailProof:{verifiedAt:new Date(now).toISOString(),validUntil:now+600_000}}},
     logout:async()=>{session=null;calls.push('logout')},
   }
   const controller=new AuthController(api,()=>now,()=>{throw Error('OAuth must use form')},()=>{})
@@ -53,7 +54,7 @@ for(const providers of [[EMAIL],[GOOGLE],[EMAIL,GOOGLE]])test(`EMAIL link readba
   assert.match(s.accountSuccess?.message,providers.includes(EMAIL)?/이미 연결된 이메일이에요/:/이메일 로그인을 연결했어요/);assert.equal(s.accountSuccess?.tone,providers.includes(EMAIL)?'info':undefined);assert.ok(!f.calls.includes('mail'))
 })
 test('VERIFIED alone never creates EMAIL identity and REQUIRED blocks mutation without sending mail',async()=>{
-  const f=fake();await open(f);assert.deepEqual(f.controller.getSnapshot().account.identities,[GOOGLE]);assert.equal(f.controller.getSnapshot().account.confirmedAt,null)
+  const f=fake();await open(f);assert.deepEqual(f.controller.getSnapshot().account.identities,[GOOGLE]);assert.equal(f.controller.getSnapshot().account.contact?.emailProof ?? null,null)
   const missing=fake([GOOGLE],{status:'REQUIRED'});await open(missing);await missing.controller.linkEmail();await missing.controller.prepareGoogleLink()
   assert.equal(missing.controller.getSnapshot().issue.code,'REAUTH_EMAIL_REQUIRED');assert.ok(!missing.calls.includes('link'));assert.ok(!missing.calls.includes('mail'))
 })

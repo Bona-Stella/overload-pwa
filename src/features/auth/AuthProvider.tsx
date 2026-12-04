@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { AuthController } from './controller.ts'
 import { returnFlow } from './controller.ts'
@@ -6,10 +6,14 @@ import type { ReturnFlow } from './controller.ts'
 import { AuthContext } from './context.ts'
 import { offlineAccess } from '../workout-local/offline.ts'
 import { changeScreenPath, observeNavigation } from '../../app/navigation.ts'
+import { currentExecutionEnvironment } from './device-environment.ts'
+import type { ExecutionEnvironment } from './api.ts'
 
 export function AuthProvider({ children, flow = 'none' }: { children: ReactNode; flow?: ReturnFlow }) {
   const [controller] = useState(() => new AuthController(undefined, undefined, undefined, changeScreenPath, offlineAccess))
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
+  const environmentOwner = state.status === 'authenticated' ? state.userId : null
+  const observed = useRef<{ userId: string; environment: ExecutionEnvironment } | null>(null)
   useEffect(() => {
     void controller.start(flow)
     if (flow !== 'none' && flow !== 'account') changeScreenPath(flow.startsWith('contact-') || flow.startsWith('link-') ? '/account' : '/', true)
@@ -23,6 +27,40 @@ export function AuthProvider({ children, flow = 'none' }: { children: ReactNode;
     window.addEventListener('pageshow', restore)
     return () => { window.removeEventListener('pageshow', restore); stop() }
   }, [controller, flow])
+  useEffect(() => {
+    if (!environmentOwner) { observed.current = null; return }
+    const abort = new AbortController()
+    const standalone = window.matchMedia('(display-mode: standalone)')
+    let allowBrowser = flow === 'none' || flow === 'account'
+    let inFlight = false
+    const report = () => {
+      if (abort.signal.aborted || document.visibilityState !== 'visible' || !navigator.onLine) return
+      const environment = currentExecutionEnvironment(standalone)
+      // A browser opened for an OAuth return must not replace the installed app's observation.
+      if (environment === 'STANDALONE') allowBrowser = true
+      if (!environment || !allowBrowser || inFlight ||
+          observed.current?.userId === environmentOwner && observed.current.environment === environment) return
+      inFlight = true
+      void controller.observeDeviceEnvironment(environmentOwner, environment, abort.signal).then(() => {
+        if (!abort.signal.aborted) observed.current = { userId: environmentOwner, environment }
+      }).catch(() => {
+        // Display metadata can be observed again on an actual return or network recovery.
+      }).finally(() => {
+        inFlight = false
+        if (currentExecutionEnvironment(standalone) !== environment) report()
+      })
+    }
+    report()
+    standalone.addEventListener('change', report)
+    document.addEventListener('visibilitychange', report)
+    window.addEventListener('online', report)
+    return () => {
+      abort.abort()
+      standalone.removeEventListener('change', report)
+      document.removeEventListener('visibilitychange', report)
+      window.removeEventListener('online', report)
+    }
+  }, [controller, environmentOwner, flow])
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return
     const channel = new BroadcastChannel('overload.auth.boundary')

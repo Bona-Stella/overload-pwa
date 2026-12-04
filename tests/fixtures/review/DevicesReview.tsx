@@ -8,11 +8,11 @@ const userId = '60000000-0000-4000-8000-000000000000'
 const observedAt = Date.parse('2026-11-17T10:22:20+09:00')
 const sampleDevices: LoginDevice[] = [
   { deviceId: '60000000-0000-4000-8000-000000000001', current: true, status: 'SIGNED_IN', deviceType: 'MOBILE',
-    os: 'iOS', browser: 'Safari', loginStartedAt: '2026-11-17T10:21:00+09:00', lastAuthenticatedAt: '2026-11-17T10:22:00+09:00' },
+    os: 'iOS', browser: 'Safari', executionEnvironment: 'STANDALONE', loginStartedAt: '2026-11-17T10:21:00+09:00', lastAuthenticatedAt: '2026-11-17T10:22:00+09:00' },
   { deviceId: '60000000-0000-4000-8000-000000000002', current: false, status: 'SIGNED_IN', deviceType: 'TABLET',
-    os: 'iPadOS', browser: 'Safari', loginStartedAt: '2026-11-17T09:34:00+09:00', lastAuthenticatedAt: '2026-11-17T10:20:00+09:00' },
+    os: 'iPadOS', browser: 'Safari', executionEnvironment: null, loginStartedAt: '2026-11-17T09:34:00+09:00', lastAuthenticatedAt: '2026-11-17T10:20:00+09:00' },
   { deviceId: '60000000-0000-4000-8000-000000000003', current: false, status: 'SIGNED_IN', deviceType: 'DESKTOP',
-    os: 'macOS', browser: 'Chrome', loginStartedAt: '2026-11-15T21:10:00+09:00', lastAuthenticatedAt: '2026-11-16T22:30:00+09:00' },
+    os: 'macOS', browser: 'Chrome', executionEnvironment: 'BROWSER', loginStartedAt: '2026-11-15T21:10:00+09:00', lastAuthenticatedAt: '2026-11-16T22:30:00+09:00' },
 ]
 const scenarios = {
   idle: '운동 없음',

@@ -28,7 +28,7 @@ function track(nodes) {
 
 export function screenStability(env) {
   const { button, check, count, flush, hold, release, response, tap, until, visible, requests,
-    startButton, settings, overview, trend, growth, exercise, reauth, emailLink, unlink, auth,
+    startButton, settings, overview, trend, growth, exercise, reauth, emailLink, unlink, auth, setEmailLinked,
     removeGoogle, saveSettings, benchmarkPath, setBenchmark } = env
   const named = (label, root = document) => [...root.querySelectorAll('button')].find(node =>
     node.checkVisibility() && (node.getAttribute('aria-label') === label || node.textContent.trim() === label))
@@ -199,7 +199,7 @@ export function screenStability(env) {
     await openTab('settings')
     await click('내 계정')
     const page = await until(() => visible('[aria-label="계정 설정"]'), 'account page')
-    const proof = named('이메일로 재인증', page), link = named('대표 이메일 로그인 연결 확인', page),
+    const proof = named('이메일로 재인증', page), addEmail = named('대표 이메일 로그인 연결', page),
       google = named('Google 로그인 추가 연결', page), device = named('로그인된 기기 관리', page)
     const proofCard = page.querySelector('#account-email-proof')
     const pauseRequest = async (trigger, path, method, peers) => {
@@ -220,9 +220,16 @@ export function screenStability(env) {
     }
     try {
       const identityList = '/api/v1/auth/identities'
-      await pauseRequest(link, emailLink, 'POST', [proof, google, device])
+      await pauseRequest(addEmail, emailLink, 'POST', [proof, google, device])
+      setEmailLinked(true)
       release(emailLink, 'POST')
-      await until(() => !link.disabled, 'email link check finished')
+      const link = await until(() => named('연결 상태 확인', page), 'email link check finished')
+      await until(() => !link.disabled, 'read-only email action available')
+      const writes = count(emailLink, 'POST')
+      await pauseRequest(link, identityList, 'GET', [proof, google, device])
+      release(identityList)
+      await until(() => !link.disabled, 'read-only email action finished')
+      check('F-41 checking an existing representative email link never writes', count(emailLink, 'POST'), writes)
       await pauseRequest(google, identityList, 'GET', [proof, link, device])
       release(identityList)
       await click('Google 연결 준비 취소')
@@ -245,17 +252,20 @@ export function screenStability(env) {
       check('F-42 real last-login protection stays disabled after confirmed unlink', [
         last?.disabled, !dialog.isConnected, page.contains(device), auth.getSnapshot().account.identities.length, auth.getSnapshot().issue?.code ?? null,
       ], [true, true, true, 1, null])
+      setEmailLinked(false)
+      await click('연결 상태 확인')
       const retryLink = await until(() => {
-        const target = page.querySelector('[aria-label="대표 이메일 로그인 연결 확인"]')
+        const target = named('대표 이메일 로그인 연결', page)
         return target && !target.disabled && target
       }, 'email link for rejection check')
       const rejected = hold(emailLink, 'POST')
       retryLink.click()
       await until(() => rejected.length, 'email change pending before reauth rejection')
       release(emailLink, 'POST', failure('EMAIL_OWNERSHIP_PROOF_REQUIRED', 409))
-      await until(() => auth.getSnapshot().pending === null && page.querySelector('.auth-proof-link'), 'email proof error recovery')
-      check('F-42 server reauth rejection unlocks the existing controls and exposes the recovery link',
-        [page.contains(retryLink), !retryLink.disabled, page.contains(device), auth.getSnapshot().issue?.code], [true, true, true, 'EMAIL_OWNERSHIP_PROOF_REQUIRED'])
+      await until(() => auth.getSnapshot().pending === null && page.querySelector('#account-email-proof'), 'email proof error recovery')
+      check('F-42 server reauth rejection unlocks the existing controls and leaves the proof card available',
+        [page.contains(retryLink), !retryLink.disabled, page.contains(proofCard), page.contains(device), auth.getSnapshot().issue?.code,
+          !!page.querySelector('a[href="#account-email-proof"]')], [true, true, true, true, 'EMAIL_OWNERSHIP_PROOF_REQUIRED', false])
       await click('설정으로')
     } finally { release(unlink, 'POST') }
   }

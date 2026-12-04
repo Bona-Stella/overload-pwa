@@ -47,7 +47,7 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
       for (const row of sessions.values()) {
         if (row.userId !== session.userId || devices.has(row.deviceId)) continue
         devices.set(row.deviceId, { deviceId: row.deviceId, current: row.deviceId === session.deviceId, status: 'SIGNED_IN',
-          os: null, browser: null, deviceType: null, loginStartedAt: row.loginStartedAt, lastAuthenticatedAt: row.loginStartedAt })
+          os: null, browser: null, deviceType: null, executionEnvironment: null, loginStartedAt: row.loginStartedAt, lastAuthenticatedAt: row.loginStartedAt })
       }
       return send(200, { userId: session.userId, currentDeviceId: session.deviceId,
         devices: [...devices.values()].sort((a, b) => Number(b.current) - Number(a.current)) })
@@ -66,7 +66,7 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
     if(['/api/v1/auth/identities','/api/v1/auth/reauth/email/contact'].includes(path)&&req.method==='GET'){
       if(!session?.userId)return send(401,{code:'AUTHENTICATION_REQUIRED'})
       if(mode==='account-down')return send(503,{code:'OTP_UNAVAILABLE'})
-      return send(200,path.endsWith('/identities')?{identities:account().identities}:account().contact)
+      return send(200,path.endsWith('/identities')?{identities:account().identities}:account().contact.status==='VERIFIED'?{...account().contact,emailLoginLinked:account().identities.some(identity=>identity.provider==='email'),emailProof:session.emailProof}:account().contact)
     }
     if (path === '/oauth2/authorization/google') {
       if (mode === 'google-failed') return send(302, undefined, { Location: frontend + '/auth/failed' })
@@ -116,7 +116,7 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
         if(mode==='verify-limited')return send(429,{code:'OTP_RATE_LIMITED'},{'Retry-After':'120'})
         const challenge=challenges.get(body.challengeId)
         if(!challenge||challenge.sid!==sid||challenge.userId!==session.userId||challenge.enrollment!==enrollment||challenge.candidateId!==body.candidateId||body.code!=='246810'||mode==='otp-invalid')return send(401,{code:'OTP_INVALID'})
-        challenges.delete(body.challengeId);account().contact={status:'VERIFIED',maskedEmail:enrollment?'g***@***':account().contact.maskedEmail}
+        challenges.delete(body.challengeId);const checkedAt=Date.now();session.emailProof={valid:true,verifiedAt:new Date(checkedAt).toISOString(),checkedAt:new Date(checkedAt).toISOString(),expiresAt:new Date(checkedAt+600_000).toISOString()};account().contact={status:'VERIFIED',maskedEmail:enrollment?'g***@***':account().contact.maskedEmail}
         return send(204,undefined,establish(session.userId))
       }
     }

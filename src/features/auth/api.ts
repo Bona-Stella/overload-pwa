@@ -2,7 +2,9 @@ import { combinationMemoRoot, memoLoadTypes } from '../workout-online/combinatio
 
 export type ServerSession = { userId: string }
 export type Identity = { id: string; provider: 'email' | 'google' }
-export type Contact = { status: 'VERIFIED'; maskedEmail: string } | { status: 'REQUIRED'; candidate?: { id: string; maskedEmail: string } }
+export type Contact = { status: 'VERIFIED'; maskedEmail: string; emailLoginLinked: boolean;
+  emailProof: { verifiedAt: string; validUntil: number | null } | null }
+  | { status: 'REQUIRED'; candidate?: { id: string; maskedEmail: string } }
 export type ContactForm = { identityId: string; csrf: string }
 export type LinkForm = { csrf: string }
 type Csrf = { headerName: string; token: string }
@@ -106,8 +108,10 @@ function combinationMemoRequest(path: string, method: string, body: unknown) {
 export type LoginDevice = {
   deviceId: string; current: boolean; status: 'SIGNED_IN'
   os: string | null; browser: string | null; deviceType: 'DESKTOP' | 'MOBILE' | 'TABLET' | null
+  executionEnvironment: ExecutionEnvironment | null
   loginStartedAt: string; lastAuthenticatedAt: string
 }
+export type ExecutionEnvironment = 'BROWSER' | 'STANDALONE'
 export type LoginDevices = { userId: string; currentDeviceId: string | null; devices: LoginDevice[] }
 export type DeviceLogout = { scope: 'DEVICE'; deviceId: string } | { scope: 'OTHERS' | 'ALL' }
 type DeviceRevocation = { userId: string; revokedDeviceCount: number; revokedSessionCount: number; currentSessionRevoked: boolean }
@@ -117,6 +121,7 @@ function loginDevice(value: unknown): value is LoginDevice {
   const instant = (item: unknown) => typeof item === 'string' && Number.isFinite(Date.parse(item))
   return object(value) && uuid(value.deviceId) && typeof value.current === 'boolean' && value.status === 'SIGNED_IN'
     && label(value.os) && label(value.browser) && (value.deviceType === null || value.deviceType === 'DESKTOP' || value.deviceType === 'MOBILE' || value.deviceType === 'TABLET')
+    && (value.executionEnvironment === null || value.executionEnvironment === 'BROWSER' || value.executionEnvironment === 'STANDALONE')
     && instant(value.loginStartedAt) && instant(value.lastAuthenticatedAt)
 }
 
@@ -213,6 +218,12 @@ export class AuthApi {
       || data.devices.some(device => device.current !== (device.deviceId === data.currentDeviceId))) throw new AuthError('RESPONSE_INVALID')
     return { userId: data.userId, currentDeviceId: data.currentDeviceId, devices: data.devices }
   }
+  async observeDeviceEnvironment(executionEnvironment: ExecutionEnvironment, signal: AbortSignal) {
+    // Use the token from the current authenticated app session. A changed cookie must not accept it.
+    if (!this.csrf) throw new AuthError('CSRF_INVALID', 403)
+    const { status } = await this.call('/api/v1/auth/devices/current', 'PATCH', { executionEnvironment }, this.csrf, signal)
+    if (status !== 204) throw new AuthError('RESPONSE_INVALID')
+  }
   async logoutDevices(request: DeviceLogout): Promise<DeviceRevocation> {
     const { status, data } = await this.post('/api/v1/auth/devices/logout', request)
     if (status !== 200 || !object(data) || !uuid(data.userId) || typeof data.currentSessionRevoked !== 'boolean'
@@ -234,11 +245,25 @@ export class AuthApi {
     return identities
   }
   async contact(signal?: AbortSignal): Promise<Contact> {
+    const beganAt = Date.now()
     const { status, data } = await this.call('/api/v1/auth/reauth/email/contact', 'GET', undefined, undefined, signal)
     // The current server returns first-character + ***@*** only. Never accept a raw address as a display label.
     const masked = (v: unknown): v is string => typeof v === 'string' && /^[^\s@<>]\*{3}@\*{3}$/.test(v)
     if (status !== 200 || !object(data)) throw new AuthError('RESPONSE_INVALID')
-    if (data.status === 'VERIFIED' && masked(data.maskedEmail)) return { status: 'VERIFIED', maskedEmail: data.maskedEmail }
+    if (data.status === 'VERIFIED' && masked(data.maskedEmail) && typeof data.emailLoginLinked === 'boolean') {
+      const contact = { status: 'VERIFIED' as const, maskedEmail: data.maskedEmail, emailLoginLinked: data.emailLoginLinked }
+      const proof = data.emailProof
+      if (proof === undefined) return { ...contact, emailProof: null }
+      if (object(proof) && typeof proof.valid === 'boolean' && typeof proof.verifiedAt === 'string'
+          && typeof proof.checkedAt === 'string' && typeof proof.expiresAt === 'string') {
+        const verifiedAt = Date.parse(proof.verifiedAt), checkedAt = Date.parse(proof.checkedAt), expiresAt = Date.parse(proof.expiresAt)
+        if (verifiedAt <= checkedAt && verifiedAt <= expiresAt && (proof.valid ? checkedAt <= expiresAt : checkedAt >= expiresAt)) {
+          // Use the server's remaining interval, conservatively including the read's transit time.
+          return { ...contact, emailProof: { verifiedAt: proof.verifiedAt, validUntil: proof.valid ? beganAt + expiresAt - checkedAt : null } }
+        }
+      }
+      throw new AuthError('RESPONSE_INVALID')
+    }
     if (data.status === 'REQUIRED') {
       if (data.candidate === undefined) return { status: 'REQUIRED' }
       if (object(data.candidate) && uuid(data.candidate.id) && masked(data.candidate.maskedEmail)) return { status: 'REQUIRED', candidate: { id: data.candidate.id, maskedEmail: data.candidate.maskedEmail } }

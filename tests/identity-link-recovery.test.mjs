@@ -21,7 +21,7 @@ function fixture({post='ok',read='ok',failures=Infinity,readPath='identities'}={
       return user?respond({userId:user}):respond({code:'AUTHENTICATION_REQUIRED'},401)
     }
     if(path.endsWith('/csrf'))return respond({headerName:'X-CSRF-TOKEN',token:'fixture-only'})
-    if(path.endsWith('/contact'))return respond({status:'VERIFIED',maskedEmail:'a***@***'})
+    if(path.endsWith('/contact'))return respond({status:'VERIFIED',maskedEmail:'a***@***',emailLoginLinked: true})
     if(path.endsWith('/identities')){
       return respond({identities:linked&&post!=='ghost'?[GOOGLE,EMAIL]:[GOOGLE]})
     }

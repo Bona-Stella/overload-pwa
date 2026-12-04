@@ -597,6 +597,15 @@ iPhone의 화면 구조를 고려합니다.
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
 
+<a id="m02-m03-status"></a>
+
+**M-02·M-03 / F-37·F-40·F-41·F-43 · 2026-12-04**
+
+- FRONT `45e8075`·BACKEND `b1861fe` 기준 작업 트리에서 운동 인계와 기기 목록을 V59의 마지막 실행 환경 관찰값에 연결했다. 최근 재인증은 서버 현재 세션의 이메일 증명으로 표시한다. 두 상세 화면의 하단 새로고침, 재인증 이동 링크를 제거하고 오류 재시도와 변경 후 재조회를 유지했다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#m02-m03-account-devices) · [인증 계약](authentication.md#로그인-기기와-미전송-보호)
+- 393px Chromium 두 프로필의 운영 빌드와 격리 PostgreSQL V59에서 실제 합성 OTP, 증명 재조회·만료 표시, OAuth 복귀의 실행 환경 보존, 기기 조회 오류 중 인계, 로그인 기기와 편집 기기의 연결을 검증했다. 현행 `boundaries`에서 다른 계정 차단, 동일 계정 복구, 이전 편집권 쓰기 거부를 확인했다. G-01에서 읽기 전용 연결 확인과 버튼·모달 유지가 통과했다. [두 기기 검사](../../tests/fixtures/verify-m02-account-devices.mjs)
+- 계정·인증 집중 검사 148건, G-01을 포함한 탭·화면 검사 78건, TypeScript·ESLint·프로덕션 빌드와 diff 공백 검사가 통과했다. A-06 시작 화면 검사에서는 새로고침 로고 위치의 첫 비교부터 실패했고 기준 HEAD에서도 같은 결과를 재현했다.
+- 이 PC 공통 검수 전용 볼륨의 V40 백업을 별도 DB에 복원해 전환을 검증했다. 같은 볼륨에 V59를 적용하고 최신 FRONT·BACKEND로 연결했다. Safari와 설치형 PWA, 실제 Google·메일은 다음 검수에서 확인한다. [공통 환경](../../../overload-server/docs/engineering/test-environment.md#m02-m03-common)
+
 <a id="k01-defer-approval-status"></a>
 
 **K-01 / F-23 중량 변경 승인 보류 · 2026-12-04**
@@ -2142,7 +2151,7 @@ View Workout History
 - 오류 복구
 - 네트워크 재연결
 
-현행 격리 E2E 실행기는 `tests/fixtures/verify-v22-pwa.mjs`의 `sync`, `boundaries`, `finish`, `cardio`입니다. 실행 이름의 V22는 디렉터리·진입점 이름이고 DB 조건은 V1~V58입니다. 가변 휴식은 같은 환경에서 `tests/fixtures/verify-l02-rest.mjs`를 실행합니다. 승인된 공통 환경의 탐색 검수와 별도로 실행합니다. [재현 명령과 통과 이력](../../../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)
+현행 격리 E2E 실행기는 `tests/fixtures/verify-v22-pwa.mjs`의 `sync`, `boundaries`, `finish`, `cardio`입니다. 실행 이름의 V22는 디렉터리·진입점 이름이고 DB 조건은 V1~V59입니다. 가변 휴식은 `tests/fixtures/verify-l02-rest.mjs`, 계정과 두 기기의 정보·인계는 `tests/fixtures/verify-m02-account-devices.mjs`에서 검증합니다. 승인된 공통 환경의 탐색 검수와 별도로 실행합니다. [재현 명령과 통과 이력](../../../overload-server/docs/engineering/test-environment.md#v59-자동-테스트와-일회용-브라우저-fixture)
 
 ### 16.6 PWA Test
 

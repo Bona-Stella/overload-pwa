@@ -46,6 +46,13 @@ PC와 모바일 폭 Chromium에서 실제 OTP, 홈·루틴·기록·설정과 �
 - 4175 HTTP에서 4176의 첫 화면으로 이동할 때 HTTPS 게이트웨이는 로컬 네트워크의 최상위 `GET /` 문서 탐색을 허용한다. 교차 출처 API·OTP·POST·프레임 요청과 관리 경로는 차단한다. 4176 설정을 적용할 때는 검수용 TLS 프록시만 재시작한다.
 - iPhone에서 인증서 경고가 나오면 `logs/common-review/overload-4175-review-ca.mobileconfig`를 iPhone으로 전송한다. **설정 → 프로파일이 다운로드됨 → 설치**를 선택하고, **설정 → 일반 → 정보 → 인증서 신뢰 설정**에서 **Overload 4175 Local Review CA**의 전체 신뢰를 켠다. Safari의 새 탭에서 HTTPS 주소를 열고, 설치형 검수는 Safari 공유 메뉴의 **홈 화면에 추가**를 사용한다. [프로파일 설치](https://support.apple.com/ko-kr/102400) · [인증서 신뢰](https://support.apple.com/ko-kr/102390) · [홈 화면 웹 앱](https://support.apple.com/ko-kr/guide/iphone/iphea86e5236/27/ios/27)
 
+<a id="m02-m03-common-v59"></a>
+
+### 2026-12-04 M-02·M-03 V59 전환
+
+- 이 PC의 기존 검수 볼륨은 V40이었다. 전환 전 백업을 복원한 별도 PostgreSQL에서 V41~V59 적용과 운동·세트 보존을 확인한 뒤 같은 전용 볼륨을 `--scenarios none`으로 시작했다. 전환 후 사용자·로그인 신원·대표 연락처·루틴·프리셋 및 운동 9건·세트 19건을 대조했다.
+- PC HTTP는 `http://127.0.0.1:4175/`, LAN HTTP는 `http://192.168.0.3:4175/`, LAN HTTPS는 `https://192.168.0.3:4176/`이다. 이 PC의 공개 로컬 CA 프로파일은 위 경로에서 사용한다. 격리 Chromium은 종료하고 공통 검수 앱은 시연용으로 유지한다. [BACKEND 전환 결과](../../../overload-server/docs/engineering/test-environment.md#m02-m03-common)
+
 ## 시나리오 추가와 초기화
 
 기존 표본을 재사용하는 일반 검수에서는 이 절의 명령이 필요 없다. 다음은 시나리오 추가 또는 별도의 데이터 초기화가 승인된 경우에 사용한다.

@@ -20,13 +20,12 @@
 .provider { display: grid; gap: 10px; min-width: 0; }
 .provider + .provider, .divider { padding-top: 12px; border-top: 1px solid var(--border-subtle); }
 .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.page .action, .page .refresh {
+.page .action {
   display: inline-flex; justify-content: center; align-items: center; gap: 7px; width: 100%; min-width: 0;
   min-height: 44px; padding: 6px 8px; border: var(--border-card);
   font-size: 13px; overflow-wrap: anywhere;
 }
 .page .action[data-connect] { background: #2b3a51; }
 .page .action:disabled:not([data-button-pending]) { background: var(--surface-input); border-color: var(--border-subtle); color: var(--text-muted); }
-.page .refresh { background: var(--surface-card); border-color: var(--border-subtle); }
 .page .devices { padding-block: 0; }
 .devices .deviceLink { min-height: 64px; padding: 0; border: 0; text-align: start; }
