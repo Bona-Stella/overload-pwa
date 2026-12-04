@@ -18,7 +18,7 @@ import { achievementCount, achievementUncertainty } from '../home/achievement.ts
 import type { AchievementCounts } from '../workout-online/types.ts'
 import { groupedAchievementReasons } from '../statistics/display-achievement.ts'
 import { equipmentLabel } from '../workout-online/equipment.ts'
-import { CardioRecordGoals, CardioRecordedMetrics } from './CardioRecord.tsx'
+import { CardioRecordDetails, CardioRecordGoals } from './CardioRecord.tsx'
 import { WeightReview } from './WeightReview.tsx'
 import type { LoadType, Manufacturer } from '../workout-online/types.ts'
 import type { CardioFocusData, SetResult } from './types.ts'
@@ -181,7 +181,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
             ? <><CardioRecordGoals plan={item.plan} prefix="시작 목표" /><CardioRecordGoals plan={item.appliedPlan} prefix="적용 목표" /></>
             : item.plan && <CardioRecordGoals plan={item.plan} />}
           {item.result
-            ? <CardioRecordedMetrics result={item.result} kind={(item.appliedPlan ?? item.plan)?.kind} corrected={correctedFields} deleted={isDeleted(item.recordId)} />
+            ? <CardioRecordDetails result={item.result} kind={(item.appliedPlan ?? item.plan)?.kind} corrected={correctedFields} deleted={isDeleted(item.recordId)} />
             : <p className={styles.recordGoal}>{item.phase === 'ready' ? '미수행' : '미완료 · 건너뜀'} · 수행 기록 없음</p>}
           {controls && controls.editor}
         </section>})}

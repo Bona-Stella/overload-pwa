@@ -43,6 +43,32 @@ function checkGrid(record, fields, context) {
   })
 }
 
+function checkRecordText(record, fields, context) {
+  const bounds = record.getBoundingClientRect()
+  const gap = parseFloat(getComputedStyle(record).columnGap)
+  let previous
+  let countInRow = 0
+  require(getComputedStyle(record).flexWrap === 'wrap' && gap >= 24, `${context} record text flow`)
+  const checkRowEnd = () => {
+    if (countInRow > 1) require(near(previous.right, bounds.right), `${context} text uses the full card width`)
+  }
+  for (const field of fields) {
+    const cell = field.getBoundingClientRect()
+    require(getComputedStyle(field).borderInlineStartWidth === '0px' && getComputedStyle(field, '::before').content === 'none', `${context} text divider`)
+    if (previous && near(cell.top, previous.top)) {
+      require(cell.left - previous.right >= gap - 0.1, `${context} text spacing`)
+      countInRow++
+    } else {
+      checkRowEnd()
+      require(near(cell.left, bounds.left), `${context} row starts at the card's left edge`)
+      if (previous) require(previous.right + gap + cell.width > bounds.right - 0.1, `${context} unnecessary wrap`)
+      countInRow = 1
+    }
+    previous = cell
+  }
+  checkRowEnd()
+}
+
 export async function checkCardioRecord(width) {
   const time = '실제 활동 시간', distance = '실제 거리', speed = '평균 속도', bpm = '평균 심박수', incline = '실제 경사도'
   const cases = {
@@ -53,6 +79,7 @@ export async function checkCardioRecord(width) {
     outdoor: [[time, '20:30'], [distance, '0.0 km'], [speed, '0.0 km/h'], [bpm, '—']],
     stairs: [[time, '20:30'], [bpm, '—']],
     other: [[time, '20:30'], [bpm, '—']],
+    rounded: [[time, '0:01'], [distance, '0.002222 km'], [speed, '8.0 km/h'], [bpm, '—'], [incline, '0.0 %']],
   }
   let checked = 0
   for (const view of ['completed', 'summary', 'detail']) {
@@ -61,35 +88,43 @@ export async function checkCardioRecord(width) {
       const context = `${view} ${scenario} ${width}px`
       const record = element(recordSelector)
       const fields = [...record.children]
-      const actual = fields.map(cell => [cell.querySelector('dt').textContent, cell.querySelector('dd').textContent])
+      const actual = fields.map(cell => [cell.querySelector('dt').firstChild.textContent, cell.querySelector('dd').textContent])
       require(JSON.stringify(actual) === JSON.stringify(expected), `${context} ${JSON.stringify(actual)}`)
-      checkGrid(record, fields, context)
-      const distanceSource = record.querySelector('dd + dd')?.textContent
-      const expectedSource = ['default', 'long'].includes(scenario) ? '직접 입력 거리' : expected.length > 2 ? '계산 거리' : undefined
-      require(distanceSource === expectedSource, `${context} distance source`)
+      const completed = view === 'completed'
+      if (completed) checkGrid(record, fields, context)
+      else checkRecordText(record, fields, context)
+      require(!record.querySelector('dd + dd'), `${context} distance source`)
       require(record.querySelectorAll('[aria-label="미입력"]').length === expected.filter(([, value]) => value === '—').length, `${context} missing values`)
       require(!/자동 기록|자동 측정 원본/.test(record.textContent), `${context} automatic time outside editor`)
-      require(innerWidth === width && document.documentElement.scrollWidth <= width, `${context} page overflow`)
+      require(innerWidth === width && document.documentElement.scrollWidth === document.documentElement.clientWidth, `${context} page overflow`)
+      const corrected = scenario !== 'rounded'
+      const timeValue = fields[0].querySelector('dd span')
+      require((getComputedStyle(timeValue).color === 'rgb(214, 188, 101)') === corrected, `${context} time highlight`)
+      const tag = fields[0].querySelector('dt [data-kind="corrected"]')
+      require((tag?.textContent ?? null) === (completed && corrected ? '(수정됨)' : null), `${context} time tag`)
+      const goalValue = completed && record.parentElement.parentElement.querySelector('dl dd')
       for (const cell of fields) {
         const valueNode = cell.querySelector('dd')
         const labelNode = cell.querySelector('dt')
         const label = labelNode.getBoundingClientRect()
         const value = valueNode.getBoundingClientRect()
         const { left, right } = cell.getBoundingClientRect()
-        const css = getComputedStyle(cell)
-        const available = cell.clientWidth - parseFloat(css.paddingInlineStart) - parseFloat(css.paddingInlineEnd)
         for (const content of [labelNode, ...cell.querySelectorAll('dd')]) {
           require(content.scrollWidth <= content.clientWidth, `${context} text overflow`)
         }
         require(right <= width && left >= 0 && label.right <= right && value.right <= right, `${context} cell overflow`)
         const sameLine = label.left < value.left && label.top < value.bottom && value.top < label.bottom
-        const valueWraps = value.height > parseFloat(getComputedStyle(valueNode).lineHeight) + 1
-        if (label.width + value.width + parseFloat(css.columnGap) <= available - 1 && !valueWraps) {
-          require(sameLine, `${context} unnecessary wrap`)
+        if (completed) {
+          require(value.top > label.bottom && getComputedStyle(labelNode).textAlign === 'center' && getComputedStyle(valueNode).textAlign === 'center', `${context} stacked metrics`)
+          for (const property of ['fontSize', 'fontWeight', 'marginBlockStart']) {
+            require(getComputedStyle(valueNode)[property] === getComputedStyle(goalValue)[property], `${context} goal metric ${property}`)
+          }
+        } else {
+          require(sameLine && getComputedStyle(valueNode).fontSize === '13px', `${context} inline record text`)
         }
-        if (scenario === 'long' && width === 320 && cell === fields[1]) {
-          require(!sameLine || valueWraps, `${context} long distance should wrap inside the cell`)
-        }
+      }
+      if (!completed && scenario === 'long' && width === 320) {
+        require(fields[1].getBoundingClientRect().top > fields[0].getBoundingClientRect().top, `${context} long distance should move as a pair`)
       }
       checked++
     }

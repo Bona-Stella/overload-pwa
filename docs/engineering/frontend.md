@@ -591,11 +591,21 @@ iPhone의 화면 구조를 고려합니다.
 | 기능 | 현행 구현 |
 | --- | --- |
 | 홈·루틴 | 홈은 루틴 `scheduleSummary`와 선택일 상세를 분리해 조회하고 START에서 최종 조건을 확인합니다. 루틴은 표준 운동·장비, 유산소 목표, 주간 프리셋, 조합별 최근 수행과 V49 메모를 사용합니다. [H-01 주간 일정·달성 표시](#h01-week-appearance-status) · [J-01 홈 운동 조작](#j01-home-actions-status) · [D-02 오늘 카드·최근 운동](#d02-home-status) · [D-01 배정 정렬](#d01-routine-week-status) · [루틴 API](../../../overload-server/docs/api/routine-management.md) |
-| 진행·종료 | 세션 편집권과 로컬 보존, 최초 슬롯의 완료 근거, 실제 측정, 공식 시계 및 전체 FINISH를 연결합니다. 서버가 봉인한 최초 평가와 이후 수행 정정은 독립적입니다. [J-02 진행 화면](#j02-workout-progress-status) · [E-01 시간 근거](#e01-workout-clock-status) · [로컬 보호](#12-진행-운동의-로컬-보호-및-복원) · [세션 API](../../../overload-server/docs/api/workout-sessions.md) |
-| 기록·통계 | 종료 기록은 월 조회와 루틴·운동 식별자 검색, 독립 커서, 공유 카드 및 일괄 정정을 사용합니다. [C-03](#c03-record-search-status) Overview, 실제 수행 후보·일별 추이, 성장 후보, 선택 프리셋의 근육 계획은 [통계 API](../../../overload-server/docs/api/statistics.md)를 사용합니다. 홈과 기록의 동일 범위 Overview는 진행 중인 요청만 공유합니다. [H-01 주간 달성 표시](#h01-week-appearance-status) |
+| 진행·종료 | 세션 편집권과 로컬 보존, 최초 슬롯의 완료 근거, 실제 측정, 공식 시계 및 전체 FINISH를 연결합니다. 서버가 봉인한 최초 평가와 이후 수행 정정은 독립적입니다. [I-01 유산소 표시](#i01-cardio-display-status) · [J-02 진행 화면](#j02-workout-progress-status) · [E-01 시간 근거](#e01-workout-clock-status) · [로컬 보호](#12-진행-운동의-로컬-보호-및-복원) · [세션 API](../../../overload-server/docs/api/workout-sessions.md) |
+| 기록·통계 | 종료 기록은 월 조회와 루틴·운동 식별자 검색, 독립 커서, 공유 카드 및 일괄 정정을 사용합니다. [C-03](#c03-record-search-status) Overview, 실제 수행 후보·일별 추이, 성장 후보, 선택 프리셋의 근육 계획은 [통계 API](../../../overload-server/docs/api/statistics.md)를 사용합니다. 홈과 기록의 동일 범위 Overview는 진행 중인 요청만 공유합니다. [I-01 유산소 누적 정렬](#i01-cardio-display-status) · [H-01 주간 달성 표시](#h01-week-appearance-status) |
 | 설정·계정 | 계정별 휴식·알림 V50, 로그인 기기·원격 로그아웃 V51, OAuth·이메일 OTP·신원 관리가 연동됐습니다. 기구 메모 V49는 계정·세대와 조합으로 격리합니다. [운동 설정과 메모](../../../overload-server/docs/api/workout-online-write.md) · [PWA 인증](authentication.md) |
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
+
+<a id="i01-cardio-display-status"></a>
+
+**I-01 / F-29·F-35·F-36 유산소 정보 표현 · 2026-12-04**
+
+- F-29는 종료 요약과 기록 상세의 `CardioRecordDetails`에서 라벨·수치 묶음을 전체 폭에 배치한다. 웨이트 기록의 글자 규격과 행간을 사용하고 공간에 따라 항목 단위로 줄을 바꾼다. 정정과 삭제 예정 강조를 적용한다.
+- F-35는 `Activity.module.css`의 누적 두 열에서 아이콘·라벨 묶음과 수치를 가운데 정렬한다. F-36은 `CardioFocus`에 `적용 계획`의 글자와 간격을 공유하는 2열을 배치한다. 홀수 항목은 왼쪽 반 폭을 사용하고, 기존 경계선 규칙과 정정 시간의 `(수정됨)` 태그를 적용한다.
+- `cardioRecordMetrics`가 지원 항목 선별, 포맷·단위 및 정정 상태를 공유한다. 진행 중 완료·종료 요약·기록 상세는 거리 출처 안내를 생략한다. 출처 데이터, 정정 입력·이력, 시간 계산, 저장·종료 계약과 통계 집계는 기존 동작을 적용한다. [제품 결정 10.64](../product/Overload_UI_Decision_Log_v0.9.md#i01-cardio-display-decision) · [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#front18-selection-dialog-visual)
+- 320·393·430 CSS px 격리 Chromium에서 세 읽기 화면·8개 표본의 72개 조합과 정정·원복을 확인했다. 합성 데이터 전후 캡처 48장과 실측은 `logs/i01/`에 저장했다. 표시 수치·정정 색상, 미입력과 0, 긴 값 줄바꿈, 구분선과 홀수 행, 누적 각 열의 중앙 및 카드 치수·하단 유형별 값의 일치를 확인했다. [집중 Chromium 검사](../../tests/fixtures/check-cardio-record.mjs)
+- 집중 Node 검사 65건, G-01 Chromium 검사 26건, 운동 피드백 Chromium 검사 16건, TypeScript·ESLint·프로덕션 빌드와 `git diff --check`가 통과했다. 공통 4175의 Spring 헬스는 응답하지 않았다. iPhone Safari·설치형 PWA에서 실제 계정의 줄바꿈·열 정렬·태그와 화면 전환을 확인하는 실기기 검수가 남아 있다.
 
 <a id="h01-week-appearance-status"></a>
 
@@ -653,7 +663,7 @@ iPhone의 화면 구조를 고려합니다.
 - `WorkoutWorkspace`는 기기에서 확정된 FINISH를 홈에 전달한다. 오늘 기본 루틴의 FINISH ACK와 세션 상세 응답 사이에 홈으로 복귀해도 기존 주간 요청으로 판정을 읽는다. 완료 안내가 이미 확인됐으면 유지하며, 확인된 완료 안내가 없으면 기존 로딩 표시로 응답을 기다린다. 정정·삭제는 기존 기록 revision과 재조회로 반영한다. 활성 일정·루틴을 저장하는 경로와 통계 산식은 기존 계약을 사용한다.
 - 홈 `RecentWorkout`은 시각을 두 자리로 표시하며, 운동 시간과 정정 태그의 마크업과 전용 스타일을 정리했다. `RECENT_PERFORMED`의 최신순 최대 3건과 기록 탭의 `SessionRecordCard`는 기존 계약을 사용한다.
 - 격리 Chromium의 320·393·430 CSS px에서 기본 상태, ACTIVE 우선, 다른 루틴 START 대상과 쓰기 보호, 임시 휴식·원래 일정·전체 재로드, 주간 판정 보존, FINISH 복귀 지연, 정정·삭제 응답 반영, 홈·기록 카드 차이를 확인했다. A-04를 포함한 활성 탭 검사, 관련 Node 검사 72건, TypeScript·ESLint·프로덕션 빌드와 diff 공백 검사를 통과했다. 합성 데이터 캡처는 `logs/common-ui-preview/d02-recent-before.png`, `d02-recent-after.png`, `d02-completion.png`에 저장했다. [홈 Chromium 검사](../../tests/fixtures/review/check-home-completion.mjs)
-- D-01 통합 Preview의 개별 유산소 완료 검사에서 폐기된 `[data-modified]` 탐색 실패를 재현했다. B-03·B-04의 `dl`과 `data-numeric-value="modified"`를 사용해 정정 시간, 다섯 레이블과 값, 거리 출처, 두 열과 마지막 반 폭을 확인한다. 같은 검사를 통합 흐름과 집중 실행에서 공유한다. [Preview 검사](../../tests/fixtures/workout-review-checks.mjs)
+- D-01 통합 Preview의 개별 유산소 완료 검사에서 폐기된 `[data-modified]` 탐색 실패를 재현했다. 당시 B-03·B-04의 `dl`과 `data-numeric-value="modified"`를 사용해 정정 시간, 다섯 레이블과 값, 거리 출처, 두 열과 마지막 반 폭을 확인했다. 현재 확인 기준은 [I-01](#i01-cardio-display-status)을 적용한다. [Preview 검사](../../tests/fixtures/workout-review-checks.mjs)
 - 공통 4175의 Spring 헬스는 응답하지 않았다. 실제 계정 연동, iPhone Safari·설치형 PWA와 최종 UI 확인은 남아 있다.
 
 <a id="d01-routine-week-status"></a>
@@ -682,18 +692,18 @@ B-02-R에서 FRONT 전체 회귀 862건과 ESLint·TypeScript·프로덕션 빌�
 
 **B-03 / F-05·F-08 유산소 실제값과 원복 UI · 2026-12-03**
 
-- 개별 완료의 `CardioActual`과 종료 요약·기록 상세의 실제값 행을 `CardioRecordedMetrics`로 통합했다. 운동 종류에 따라 지원 필드만 표시하며, 원래 거리 정밀도와 출처, 미입력과 실제 0, 삭제 예정 표시를 보존한다. 기존 2열 안에서 라벨·수치·단위를 가능한 한 같은 줄에 배치한다. [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#front18-selection-dialog-visual)
+- 당시 개별 완료와 종료 요약·기록 상세의 실제값 행을 `CardioRecordedMetrics`로 통합했다. 지원 필드, 거리 정밀도, 미입력과 실제 0, 삭제 예정 표시를 보존했다. 현행 배치와 거리 출처 표시 범위는 [I-01](#i01-cardio-display-status)을 따른다.
 - 완료 확인과 종목별 기록 정정은 `CardioTimeField`를 공유한다. 시간 편집을 열 때 자동 측정 원본과 원복 조작이 표시된다. 완료 확인은 `시간 적용`, 기록 정정은 기존 인라인 초안과 `변경사항 저장`을 사용한다. B-02-R의 원복 조건과 PATCH 계약, 정정 감사 이력을 유지한다. [제품 결정 10.54](../product/Overload_UI_Decision_Log_v0.9.md#b03-cardio-actual-ui) · [실제값과 원복 조작](../product/ui-ux.md#b03-cardio-actual-ux)
 - 격리 Chromium에서 320·393·430px의 개별 완료·종료 요약·기록 상세를 54개 화면 조합으로 확인했다. 자동 원본 1124ms의 1초 → 직접 2초 → 자동 1초, 계산 거리와 시간 강조, 499ms·24시간 초과의 원복 제한, 정정·원복 PATCH를 합성 데이터로 검증했다. `workout-feedback-ui`와 `workspace-boundary`의 해당 회귀, IndexedDB 고정 Snapshot·FINISH, 관련 자동 검사 34건, TypeScript·ESLint·프로덕션 빌드가 통과했다. Windows의 종합 검사는 새 Vite 캐시와 짧은 전용 Chrome 프로필 경로의 복제본에서 확인했다.
-- 공통 4175 및 실기기 실행과 사용자 최종 화면 검토는 별도다. F-19 배치는 아래 B-04를 따른다.
+- 당시 공통 4175 및 실기기 실행과 사용자 최종 화면 검토는 별도 범위였다. [B-04](#b04-cardio-grid-status)는 이후 시연 이력이다.
 
 <a id="b04-cardio-grid-status"></a>
 
 **B-04 / F-19 유산소 실제값 가변 2열 · 2026-12-03**
 
-- 개별 완료·종료 요약·과거 기록 상세의 `CardioRecordedMetrics`에서 지원 항목만 균등 2열에 배치한다. CSS Grid가 항목에 맞춰 행을 추가하고, 행을 시작하는 셀의 가로 구분선이 두 열을 잇는다. 세로 구분선은 오른쪽 셀이 있는 행에 생긴다. 마지막 홀수 항목은 왼쪽 반 폭에 남는다. 라벨·수치·단위와 거리 출처, 정정 강조, 숫자 입력과 B-02-R 저장 계약은 기존 규격을 따른다. [제품 결정 10.55](../product/Overload_UI_Decision_Log_v0.9.md#b04-cardio-grid-decision) · [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#front18-selection-dialog-visual)
+- 당시 개별 완료·종료 요약·과거 기록 상세에 공통 2열을 적용했다. 가로 구분선은 행을 이었으며, 세로 구분선은 오른쪽 셀이 있는 행에 생겼다. 마지막 홀수 항목은 왼쪽 반 폭에 배치했다. [당시 제품 결정 10.55](../product/Overload_UI_Decision_Log_v0.9.md#b04-cardio-grid-decision) · [현행 화면별 표현](#i01-cardio-display-status)
 - B-03 격리 Chromium을 재사용해 320·393·430px, 세 화면, 일곱 표본의 63개 조합에서 행·구분선·라벨·0과 미입력·거리 출처·줄바꿈·가로 넘침을 확인했다. 24:00:00과 499.123456km 표본, 정정 강조·시간 원복·정정 PATCH·고정 IndexedDB Snapshot과 FINISH를 검증했다. Chromium 두 검사 22건, 관련 Node 테스트 82건, TypeScript·ESLint·프로덕션 빌드·`git diff --check`를 통과했다. Windows의 Chromium 검사는 짧은 전용 프로필과 격리 Vite 캐시의 복제본에서 실행했다. `OVERLOAD_CAPTURE_CARDIO_GRID=1`로 다섯 종목의 세 화면과 320px 긴 값 표본을 `logs/b04-cardio`에 캡처했다. [브라우저 검사](../../tests/workspace-boundary.test.mjs)
-- 단계 A를 적용했다. 단계 B의 홀수 행 시연안 최종 사용자 승인, 공통 4175 및 iPhone Safari·설치형 PWA 실기기 검수는 대기 중이다. 이 변경의 적용 범위는 기존 읽기 전용 표시다.
+- 당시 단계 A를 적용했다. 단계 B의 홀수 행 시연안은 이후 [I-01 결정](../product/Overload_UI_Decision_Log_v0.9.md#i01-cardio-display-decision)에서 진행 중 완료의 표시 규칙으로 확정했다. 공통 4175 및 실기기 검수의 현재 상태는 [I-01 현황](#i01-cardio-display-status)을 따른다.
 
 <a id="b05-cardio-integration-status"></a>
 
@@ -701,7 +711,7 @@ B-02-R에서 FRONT 전체 회귀 862건과 ESLint·TypeScript·프로덕션 빌�
 
 - FRONT `9a5de9b` 프로덕션 빌드, BACKEND `c15c458`, Flyway V1~V57을 적용한 일회용 PostgreSQL 18.6에서 기존 `cardio` 실행기로 트레드밀 한 건을 검증했다. Chrome 393 CSS px에서 실제 측정과 완료 확인, IndexedDB와 고정 Snapshot·FINISH, 개별 완료, 종료 요약, 기록 탭에서 상세 조회, 시간 정정과 자동 원복이 이어졌다. 테스트 전용 실행기에 트레드밀 표본과 화면 회귀 검사를 추가했다. 제품 변경과 추가 제품 결함은 없었다. FRONT 빌드와 BACKEND 검증 클래스패스 컴파일이 성공했고, 전체 회귀 수치는 위 각 단계의 기존 기록을 적용한다. [대표 실행기](../../tests/fixtures/verify-v22-pwa.mjs)
 - 타이머 원본은 `1124 ms`로 유지됐다. 실제 시간의 DB 값은 `1000 → 2000 → 1000 ms`, 화면은 `0:01 → 0:02 → 0:01`, 계산 거리는 `0.002222 → 0.004444 → 0.002222 km`로 일치했다. 세 화면 모두 지원 항목 다섯 개, 마지막 `실제 경사도 2.5 %`의 왼쪽 반 폭, 행 전체 가로 구분선과 짝이 있는 행의 세로 구분선을 확인했다. 시간 편집에서 자동 측정 원본을 확인했고, 읽기 상태에서 원본과 원복 문구가 숨겨졌다. 정정한 시간만 강조됐으며 원복 뒤 강조가 해제됐다. 격리 Chrome·Spring·PostgreSQL은 종료했다.
-- B-01은 기존 유산소 동작 확인을 마쳤고 B-02의 초기 시간 검증은 B-02-R의 정수 초 단일 계약으로 이어졌다. B-03 공통 실제값·시간 편집과 B-04 가변 2열 구현은 위 격리 결과 및 이번 대표 통합으로 확인했다. iPhone Safari·설치형 PWA 실기기와 B-04 홀수 행 시연안의 최종 사용성·화면 승인은 대기 중이다. [이전 검증 이력](../tasks/b-02-cardio-time.md) · [홀수 행 시연안](../product/Overload_UI_Decision_Log_v0.9.md#b04-cardio-grid-decision)
+- B-01은 기존 유산소 동작 확인을 마쳤고 B-02의 초기 시간 검증은 B-02-R의 정수 초 단일 계약으로 이어졌다. B-03 공통 실제값·시간 편집과 당시 B-04 가변 2열을 대표 통합으로 확인했다. 현행 배치와 iPhone Safari·설치형 PWA 검수 상태는 [I-01 현황](#i01-cardio-display-status)을 따른다. [이전 검증 이력](../tasks/b-02-cardio-time.md)
 - 이 PC의 공통 4175는 중지 상태다. `check --port 4175 --lan 192.168.0.3`은 통과했으나 현재 포인터의 DB는 V40이며 이전 문서의 V55 환경은 이 PC에서 식별하지 못했다. 공통 V57 앱 기동과 기존 계정 검수는 대상 확인 및 필요한 마이그레이션 승인 이후에 진행한다. [현재 공통 환경과 확인 절차](../../../overload-server/docs/engineering/test-environment.md#b05-common-review)
 
 **A-01 / F-16 진행 운동의 이전 수행 재조회 · 2026-12-02**

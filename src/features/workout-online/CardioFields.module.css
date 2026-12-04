@@ -55,30 +55,33 @@
 }
 .rangeFields button, .measurementValue { white-space: nowrap; }
 
-.goalMetrics {
+.stackedMetrics {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
   margin: 0;
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+.goalMetrics {
+  composes: stackedMetrics;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
 }
 .goalMetrics + .goalMetrics {
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--border-subtle);
 }
-.goalMetrics > div {
+.stackedMetrics > div {
   min-width: 0;
   padding-inline: 2px;
 }
 .goalMetrics > div + div { border-inline-start: 1px solid var(--hero-border); }
-.goalMetrics dt { color: var(--text-muted); font-size: 10px; }
-.goalMetrics dd {
+.stackedMetrics dt { color: var(--text-muted); font-size: 10px; }
+.stackedMetrics dd {
   margin: 4px 0 0;
   font-size: clamp(13px, 4vw, 18px);
   font-weight: 700;
   line-height: 1.3;
   white-space: nowrap;
 }
-.goalMetrics small { color: var(--text-muted); font-size: 10px; font-weight: 400; }
+.stackedMetrics small { color: var(--text-muted); font-size: 10px; font-weight: 400; }

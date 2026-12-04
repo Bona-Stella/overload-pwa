@@ -235,7 +235,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
               const recorded = await evaluate(`(() => { const item = document.querySelector('[aria-label="실제 완료 기록"]');
                 return { text: item.textContent, fits: item.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth };
               })()`)
-              assert.match(recorded.text, /10:00.*1\.0\s?km.*계산 거리.*6\.0\s?km\/h/)
+              assert.match(recorded.text, /10:00.*1\.0\s?km.*6\.0\s?km\/h/)
+              assert.doesNotMatch(recorded.text, /계산 거리/)
               assert.equal(recorded.fits, true, `${view} at ${width}px`)
               continue
             }
@@ -248,7 +249,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
                 aligned:boxes[0].x===boxes[2].x&&boxes[1].x===boxes[3].x&&boxes[0].y===boxes[1].y&&boxes[2].y===boxes[3].y&&boxes[2].y>boxes[0].y,
                 fits:document.documentElement.scrollWidth<=innerWidth&&boxes.every(box=>box.left>=0&&box.right<=innerWidth)}
             })()`)
-            assert.deepEqual(grid,{labels:['실제 활동 시간','실제 거리','평균 속도','평균 심박수'],values:['10:00','1.0 km','6.0 km/h','—'],calculated:true,missing:true,incline:'실제 경사도',aligned:true,fits:true},`${view} at ${width}px`)
+            assert.deepEqual(grid,{labels:['실제 활동 시간','실제 거리','평균 속도','평균 심박수'],values:['10:00','1.0 km','6.0 km/h','—'],calculated:false,missing:true,incline:'실제 경사도',aligned:true,fits:true},`${view} at ${width}px`)
           }
         }
       } finally {

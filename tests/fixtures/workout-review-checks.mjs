@@ -1099,8 +1099,8 @@ export async function verifyCardioCompletion({ click, set, evaluate, wait, body,
       editOnly: !/자동 측정 원본|자동 기록으로 복원/.test(grid.parentElement.textContent)
     };
   })()`), { fields: [
-    ['실제 활동 시간', ['0:35'], '0:35'],
-    ['실제 거리', ['0.012 km', '직접 입력 거리'], null],
+    ['실제 활동 시간 (수정됨)', ['0:35'], '0:35'],
+    ['실제 거리', ['0.012 km'], null],
     ['평균 속도', ['—'], null],
     ['평균 심박수', ['120 BPM'], null],
     ['실제 경사도', ['—'], null],

@@ -284,6 +284,7 @@ async function roundedCardio() {
   assert.deepEqual(await db(), [1124, 1000, false, 0.002222, '2.5'])
   note('Spring detail and PostgreSQL match after snapshot replay')
   async function checkRecordedMetrics(surface, time = '0:01', distance = '0.002222', corrected = false) {
+    const individual = surface === 'Individual completion'
     const recorded = await waitFor(() => d.evaluate(`(() => {
       const grid = [...document.querySelectorAll('[aria-label="실제 완료 기록"]')].find(item => item.getClientRects().length)
       if (!grid) return false
@@ -291,7 +292,7 @@ async function roundedCardio() {
       return [...grid.children].map(cell => {
         const value = cell.querySelector('dd')
         const rect = cell.getBoundingClientRect()
-        return { label: cell.querySelector('dt').textContent, value: value.textContent,
+        return { label: cell.querySelector('dt').firstChild.textContent, value: value.textContent,
           source: cell.querySelector('dd + dd')?.textContent ?? null,
           modified: value.firstElementChild.dataset.numericValue === 'modified',
           column: Math.round(2 * (rect.left - bounds.left) / bounds.width),
@@ -301,14 +302,18 @@ async function roundedCardio() {
       })
     })()`), surface)
     assert.deepEqual(recorded.map(cell => [cell.label, cell.value, cell.source, cell.modified]), [
-      ['실제 활동 시간', time, null, corrected], ['실제 거리', `${distance} km`, '계산 거리', false],
+      ['실제 활동 시간', time, null, corrected], ['실제 거리', `${distance} km`, null, false],
       ['평균 속도', '8.0 km/h', null, false], ['평균 심박수', '—', null, false], ['실제 경사도', '2.5 %', null, false],
     ], surface)
-    assert.deepEqual(recorded.map(cell => [cell.column, cell.halfWidth, cell.vertical, cell.horizontal]), [
-      [0, true, 0, false], [1, true, 1, false], [0, true, 0, true], [1, true, 1, false], [0, true, 0, true],
-    ], surface)
+    if (individual) {
+      assert.deepEqual(recorded.map(cell => [cell.column, cell.halfWidth, cell.vertical, cell.horizontal]), [
+        [0, true, 0, false], [1, true, 1, false], [0, true, 0, true], [1, true, 1, false], [0, true, 0, true],
+      ], surface)
+    } else {
+      assert.ok(recorded.every(cell => cell.vertical === 0 && !cell.horizontal), surface)
+    }
     assert.equal(await hasAutomaticTime(), false, surface)
-    note(`${surface}: displayed metrics, calculated distance, correction state and dividers match`)
+    note(`${surface}: displayed metrics, calculated distance, correction state and layout match`)
   }
   await checkRecordedMetrics('Individual completion')
   let finish
