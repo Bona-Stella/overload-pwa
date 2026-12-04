@@ -1608,3 +1608,9 @@ F-24 운동 현황·성장 추적, F-28 휴식 타이머 알림, F-39 증량 가
 웨이트 카드의 제조사·부하 방식 변경에는 [G-01 화면 안정성](#g01-screen-stability-decision)을 적용한다. 최근 중량을 확인하는 동안 직전 장비·설정 중량·조절 단위를 함께 표시한다. 최신 선택의 결과가 준비되면 관련 값을 한 번에 표시한다. 기록이 없다는 응답에는 0kg, 조회 실패에는 기존 직접 입력 상태를 표시한다. 미확정 중량은 저장할 수 없다.
 
 최근 중량과 NEW 배치, 원래 조합 복귀, 승인 중량, 조합별 메모는 [기존 결정](#10212-최근-실제-중량과-루틴-저장)을 적용한다. [화면 조작](ui-ux.md#o03-routine-equipment-ux) · [구현과 검증](../engineering/frontend.md#o03-routine-equipment-status)
+
+<a id="p02b-routine-exercise-change"></a>
+
+## 10.75 · P-02B / 루틴 웨이트 종목 변경 — 2026-12-05
+
+웨이트 카드의 종목 변경에 기존 기능형 검색 모달을 적용한다. 종목 추가는 기존 하단 검색을 사용한다. 변경의 조회·잠금은 [G-01](#g01-screen-stability-decision), 최근 중량과 실패 후 직접 입력은 [O-03](#o03-routine-equipment)의 기준을 적용한다. 기존 편집 위치를 유지하면서 중량과 조합별 메모가 준비된 새 카드를 표시하고 모달을 닫는다. 취소는 기존 카드와 초안을 보존한다. [화면 조작](ui-ux.md#o03-routine-equipment-ux) · [구현과 검증](../engineering/frontend.md#p02b-routine-exercise-change-status)

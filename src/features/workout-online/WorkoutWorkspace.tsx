@@ -401,7 +401,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
           training.refresh()
         }}
         generation={state.scope.dataGeneration} exercises={state.data.exercises} manufacturers={state.data.manufacturers}
-        busy={busy} controller={controller} memoActive={visible} offlineMemoEditor={offlineMemoEditor} onClose={() => setEditor(null)} navigationKey={editorKey} backLabel={editorRoute?.fromDetail ? '루틴 상세로' : undefined} managementBlocked={managementBlocked} />}
+        busy={busy} controller={controller} memoActive={visible} memoSession={memoSession} offlineMemoEditor={offlineMemoEditor} onClose={() => setEditor(null)} navigationKey={editorKey} backLabel={editorRoute?.fromDetail ? '루틴 상세로' : undefined} managementBlocked={managementBlocked} />}
     </>}
     {editor && retryEditor}
     {!state.data && editorRoute && <><RecordSubpageHeader title="루틴" onBack={backFromEditor} />

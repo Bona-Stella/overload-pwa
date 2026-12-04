@@ -63,6 +63,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     const tap=async selector=>{await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});e.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,pointerType:'touch'}));e.click()})()`);await new Promise(r=>setTimeout(r,80))}
     const searchVisible=async()=>{
       await tap('input[type="search"]')
+      await evaluate(`document.querySelector('dialog[open] input[type="search"]')?.focus({preventScroll:true})`)
       assert.equal(await evaluate(`document.activeElement===document.querySelector('input[type="search"]')`),true,'search receives focus')
       assert.equal(await evaluate(`(()=>{const search=document.querySelector('input[type="search"]'),header=search.form.querySelector('header'),r=search.getBoundingClientRect();return r.top>=(header?.getBoundingClientRect().bottom??0)&&r.bottom<innerHeight})()`),true,'search input is visible below the edit header')
       assert.equal(await evaluate(`(()=>{const search=document.querySelector('input[type="search"]'),footer=search.form.querySelector('footer');return !footer||search.getBoundingClientRect().bottom<=(getComputedStyle(footer).visibility==='hidden'?innerHeight:footer.getBoundingClientRect().top)})()`),true,'save button cannot overlay search')
@@ -307,7 +308,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await searchVisible()
     await verifyScrollBoundary('[aria-label="표준 운동 목록"]')
     await verifyLayout('exercise-change-list-393',393);await verifyLayout('exercise-change-list-320',320)
-    await click('종목 선택 닫기');assert.equal(await evaluate(`document.querySelector('[aria-label="웨이트 1"]').textContent`),oldFirst)
+    await click('취소');assert.equal(await evaluate(`document.querySelector('[aria-label="웨이트 1"]').textContent`),oldFirst)
     await evaluate(`document.querySelector('[aria-label="웨이트 1"] button').click()`);await new Promise(r=>setTimeout(r,80))
     await searchVisible();await evaluate(`document.querySelector('[aria-label="표준 운동 목록"] li > button:first-child').click()`);await new Promise(r=>setTimeout(r,80))
     assert.equal(await evaluate(`document.querySelector('[aria-label="웨이트 1"]').textContent`),oldFirst,'reselecting the same exercise preserves original approvals and inputs')
@@ -624,7 +625,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.equal(await evaluate(`getComputedStyle(document.querySelector('${weightCard} h3')).fontSize`),'17px')
     assert.equal(await evaluate(`[...document.querySelectorAll('${weightCard} > div:last-child button')].slice(0,2).every(b=>b.disabled)`),true)
     const createDraft=await evaluate(`document.querySelector('[aria-label="웨이트 1"]').textContent`)
-    await tap('[aria-label="웨이트 1"] button');await searchVisible();await click('종목 선택 닫기')
+    await tap('[aria-label="웨이트 1"] button');await searchVisible();await click('취소')
     assert.equal(await evaluate(`document.querySelector('[aria-label="웨이트 1"]').textContent`),createDraft,'creation change/cancel preserves its draft')
     await verifyLayout('weight-card-actions-393',393);await verifyLayout('weight-card-actions-320',320)
     await input(weightCard+' button[data-dropdown-label="부하 방식 · 선택"]','PLATE')
@@ -1138,6 +1139,141 @@ test('routine UI preserves individual edits and supports weekly views, compact c
 
 
   }))
+
+test('P-02B preserves the editor position and commits the replacement card after weight and memo resolution', { timeout: 60000 }, () =>
+  withRoutineBrowser(async ({ send, evaluate, wait, browserErrors }) => {
+    await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 2, mobile: true })
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+    const modal = 'dialog[open]'
+    const row = '[aria-label="웨이트 1"]'
+    const change = row + ' [aria-haspopup="dialog"]'
+    const weight = row + ' button[aria-label="설정 중량"]'
+    const search = modal + ' input[type="search"]'
+    const cancel = modal + ' button[aria-label="닫기"]'
+    const candidate = modal + ' li > button:first-child'
+    const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`)
+    const clickText = (selector, label) => evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(node => node.textContent.trim() === ${JSON.stringify(label)}).click()`)
+    const closed = () => wait(() => evaluate(`!document.querySelector('dialog[open]') && !history.state?.overloadNavigation?.values.__dialog`))
+    const open = async () => {
+      const point = await evaluate(`(() => {
+        const box = document.querySelector('${change}').getBoundingClientRect();
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      })()`)
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      await wait(() => evaluate(`document.querySelector('${modal} h2')?.textContent === '웨이트 종목 변경'`))
+    }
+    const select = label => evaluate(`[...document.querySelectorAll('${candidate}')].find(button => button.querySelector('strong').textContent === ${JSON.stringify(label)}).click()`)
+    const start = (index, label) => select(label).then(() => wait(() => evaluate(`!!window.equipmentReads[${index}] && !!window.replacementMemoReads[${index}]`)))
+    const settle = (index, result) => evaluate(`window.equipmentReads[${index}].resolve(${JSON.stringify(result)}); window.replacementMemoReads[${index}].resolve()`)
+    const assertScroll = async () => assert.equal(await evaluate('scrollY'), position)
+    await wait(() => evaluate(`!!document.querySelector('${change}')`))
+    const position = await evaluate(`(() => {
+      const row = document.querySelector('${row}'), another = document.querySelector('[aria-label="웨이트 2"] textarea');
+      window.originalCard = row;
+      window.originalOtherMemo = another;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(another,'다른 카드 메모');
+      another.dispatchEvent(new Event('input',{bubbles:true}));
+      window.scrollTo(0,scrollY+row.getBoundingClientRect().top-170);
+      return scrollY;
+    })()`)
+    assert.ok(position > 0)
+    await open()
+    await assertScroll()
+    assert.equal(await evaluate(`!!document.querySelector('[aria-label="웨이트 종목 변경 선택"]')`), false)
+    assert.equal(await evaluate(`getComputedStyle(document.documentElement).overflowY`), 'hidden')
+    await evaluate(`document.querySelector('${search}').focus({preventScroll:true});
+      Object.defineProperty(visualViewport,'height',{configurable:true,value:390});
+      visualViewport.dispatchEvent(new Event('resize'))`)
+    await wait(() => evaluate(`document.querySelector('${modal}').hasAttribute('data-edit-keyboard')`))
+    const searchBounds = await evaluate(`document.querySelector('${search}').getBoundingClientRect().bottom`)
+    assert.ok(searchBounds <= 390)
+    await send('Input.insertText', { text: 'squat' })
+    await wait(() => evaluate(`document.querySelectorAll('${candidate}').length === 1`))
+    await assertScroll()
+    await evaluate(`document.querySelector('${search}').blur(); delete visualViewport.height;
+      visualViewport.dispatchEvent(new Event('resize'))`)
+    await start(0, '바벨 스쿼트')
+    assert.deepEqual(await evaluate(`(() => { const button = document.querySelector('${candidate}'); return [button.disabled, button.hasAttribute('data-button-pending'), getComputedStyle(button).opacity] })()`), [true, true, '1'])
+    await select('바벨 스쿼트')
+    assert.equal(await evaluate('window.equipmentReads.length'), 1)
+    await clickText(modal + ' [aria-label="운동 부위 필터"] button', '하체')
+    assert.equal(await evaluate(`document.querySelector('${modal} [aria-pressed="true"]').textContent.trim()`), '하체')
+    assert.equal(await evaluate(`document.querySelector('${candidate}').querySelector('strong').textContent`), '바벨 스쿼트')
+    await click(cancel)
+    await closed()
+    await assertScroll()
+    assert.equal(await evaluate(`document.activeElement === document.querySelector('${change}')`), true)
+
+    await open()
+    await evaluate('history.back()')
+    await closed()
+    await assertScroll()
+    await open()
+    await evaluate(`(() => {
+      const samples = [], row = document.querySelector('${row}');
+      const sample = () => {
+        const state = [row.querySelector('h3').textContent, row.querySelector('[data-dropdown-label="제조사 · 선택"]').dataset.value,
+          row.querySelector('[data-dropdown-label="부하 방식 · 선택"]').dataset.value, row.querySelector('${weight}').textContent.trim(),
+          row.querySelector('textarea').value, row === document.querySelector('${row}')];
+        if (JSON.stringify(state) !== JSON.stringify(samples.at(-1))) samples.push(state);
+      };
+      const observer = new MutationObserver(sample);
+      observer.observe(row,{subtree:true,childList:true,attributes:true,characterData:true});
+      let frame;
+      const tick = () => { sample(); frame = requestAnimationFrame(tick) };
+      tick();
+      window.replacementTrace = () => { observer.disconnect(); cancelAnimationFrame(frame); sample(); return samples };
+    })()`)
+    await start(1, '바벨 스쿼트')
+    const lookup = await evaluate('window.equipmentReads[1].items[0]')
+    assert.deepEqual(lookup, { key: lookup.key, standardExerciseId: '40000000-1111-4222-8333-000000000002',
+      manufacturerId: null, loadType: null, sourcePlacementId: null })
+    await settle(0, '99')
+    await evaluate(`window.equipmentReads[1].resolve('32.123456')`)
+    await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+    assert.equal(await evaluate(`document.querySelector('${weight}').textContent.trim()`), '55 kg')
+    assert.equal(await evaluate(`!!document.querySelector('${modal} [aria-label="표준 운동 목록"]')`), true)
+    await evaluate('window.replacementMemoReads[1].resolve()')
+    await closed()
+    assert.deepEqual(await evaluate('window.replacementTrace()'), [
+      ['벤치프레스', 'd3200000-0000-4000-8000-000000000100', 'PLATE', '55 kg', '', true],
+      ['바벨 스쿼트', '', '', '32.123456 kg', '스쿼트 랙 높이 4', true],
+    ])
+    await assertScroll()
+    assert.equal(await evaluate(`window.originalOtherMemo === document.querySelector('[aria-label="웨이트 2"] textarea') && originalOtherMemo.value === '다른 카드 메모'`), true)
+    assert.equal(await evaluate(`document.activeElement === document.querySelector('${change}')`), true)
+
+    await open()
+    await start(2, '벤치프레스')
+    await settle(2, null)
+    await closed()
+    assert.equal(await evaluate(`document.querySelector('${weight}').textContent.trim()`), '0 kg')
+    await open()
+    await start(3, '바벨 스쿼트')
+    await settle(3, 'failed')
+    await closed()
+    assert.equal(await evaluate(`document.querySelector('${weight}').textContent.trim()`), '입력')
+    await click('form button[type=submit]')
+    await wait(() => evaluate('document.body.innerText.includes("이전 중량을 확인하지 못했어요. 설정 중량을 입력해 주세요.")'))
+    assert.equal(await evaluate('window.ui.saved.length'), 0)
+    await click(weight)
+    await clickText(modal + ' button', '직접 입력')
+    await wait(() => evaluate(`!!document.querySelector('${modal} input')`))
+    await send('Input.insertText', { text: '12.75' })
+    await clickText(modal + ' button', '확인')
+    await closed()
+    await click('form button[type=submit]')
+    const update = await wait(() => evaluate('window.ui.saved[0]'))
+    assert.notEqual(update.weightPlacements[0].id, lookup.key)
+    assert.deepEqual({ ...update.weightPlacements[0], id: undefined }, {
+      id: undefined, mode: 'NEW', standardExerciseId: lookup.standardExerciseId, manufacturerId: null, loadType: null,
+      setCount: 3, minReps: 6, maxReps: 10, initialWeightKg: '12.75',
+    })
+    assert.deepEqual(update.weightApprovals, [])
+    assert.equal(update.weightPlacements[1].mode, 'EXISTING')
+    assert.deepEqual(browserErrors, [])
+  }, '?equipment=replacement'))
 
 test('F-52 publishes the selected equipment and resolved weight together', { timeout: 60000 }, () =>
   withRoutineBrowser(async ({ send, evaluate, wait, origin, browserErrors }) => {

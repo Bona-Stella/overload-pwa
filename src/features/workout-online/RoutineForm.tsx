@@ -4,11 +4,12 @@ import { routineDelete } from '../../components/icons/common.tsx'
 import { recordIcons } from '../../components/icons/record.tsx'
 import { emptyWeight } from '../../components/icons/routine.tsx'
 import { KgWheel } from '../workout-flow/WeightFocus.tsx'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { EditorViewportOccluded } from '../../components/useEditorKeyboard.ts'
 import { editorViewport } from '../../components/editorViewport.ts'
 import { Button, Card } from '../../components/ui.tsx'
+import { Dialog } from '../../components/Dialog.tsx'
 import { NumberWheel } from '../../components/NumberWheel.tsx'
 import numeric from '../../components/NumberWheel.module.css'
 import ui from '../../components/ui.module.css'
@@ -30,7 +31,9 @@ import type { WorkoutOnlineController } from './controller.ts'
 import { ExerciseSearch } from './ExerciseSearch.tsx'
 import { EquipmentFields } from './EquipmentFields.tsx'
 import { CombinationMemo } from './CombinationMemo.tsx'
+import type { CombinationMemoSession } from './combination-memo-session.ts'
 import { navigateBack, useNavigationGuard } from '../../app/navigation.ts'
+import { readWithDeadline } from '../../app/read-deadline.ts'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
@@ -44,7 +47,13 @@ import type { WeightDraft } from './routine-weights.ts'
 
 type Targets = Pick<WeightDraft, 'setCount' | 'minReps' | 'maxReps'>
 type WeightSetting = Equipment & { weight: string; unconfirmed: boolean; note?: string }
-type RoutineWeight = WeightDraft & { settingBeforeLookup?: WeightSetting }
+type RoutineWeight = WeightDraft & {
+  rowId?: string
+  settingBeforeLookup?: WeightSetting
+  replacementLookup?: { revision: number; reconnect: number; suggestion: Suggestion<RecentPerformance> }
+  memoPrepared?: boolean
+}
+type WeightReplacement = { rowId: string; next?: RoutineWeight }
 
 function weightSetting(w: WeightDraft, suggestion?: Suggestion<RecentPerformance>): WeightSetting {
   const unconfirmed = w.approvedWeightKg === null && !w.initialWeightKg
@@ -54,7 +63,9 @@ function weightSetting(w: WeightDraft, suggestion?: Suggestion<RecentPerformance
 }
 
 const needsRecentWeight = (w: WeightDraft) => w.approvedWeightKg === null && !w.initialWeightKg && !w.restore
-const weightRowId = (w: WeightDraft) => w.original?.id ?? w.id
+const weightRowId = (w: RoutineWeight) => w.rowId ?? w.original?.id ?? w.id
+const recentWeightItem = ({ id: key, standardExerciseId, manufacturerId, loadType }: WeightDraft) =>
+  ({ key, standardExerciseId, manufacturerId, loadType, sourcePlacementId: null })
 
 export function RoutineTargetFields({ value, initial, onChange }: { value: Targets; initial?: (keyof Targets)[]; onChange: (changes: Partial<Targets>) => void }) {
   return <div className={styles.targets}>
@@ -87,14 +98,28 @@ function EmptyExerciseList({ weight = false }: { weight?: boolean }) {
   </Card>
 }
 
-export function RoutineForm({ routine, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', recentApi, recentScope = null, recordsRevision = 0, memoActive = true, offlineMemoEditor = false }: {
-  recentApi?: Pick<WorkoutApi, 'recentPerformance'>; recentScope?: Scope | null; recordsRevision?: number; memoActive?: boolean; offlineMemoEditor?: boolean
+export function RoutineForm({ routine, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', recentApi, recentScope = null, recordsRevision = 0, memoSession, memoActive = true, offlineMemoEditor = false }: {
+  recentApi?: Pick<WorkoutApi, 'recentPerformance'>; recentScope?: Scope | null; recordsRevision?: number; memoSession?: CombinationMemoSession | null; memoActive?: boolean; offlineMemoEditor?: boolean
   activities?:CardioActivity[]; onSaved?:(id: string, name: string)=>void; managementBlocked?:boolean; routine: Routine | null; generation: string; exercises: StandardExercise[]; manufacturers?: Manufacturer[]; busy: boolean; controller: Pick<WorkoutOnlineController, 'saveRoutine' | 'removedRoutine' | 'invalidateScope'> & Partial<Pick<WorkoutOnlineController, 'getSnapshot'>>; onClose: () => void; navigationKey?: string; backLabel?: string
 }) {
   const editing = routine !== null
   const [id] = useState(() => routine?.id ?? newId())
   const [tag, setTag] = useState<RoutineTag | ''>(routine?.tag??'')
-  const [picker, setPicker] = useState<string | null>(null)
+  const [picker, setPicker] = useState(false)
+  const [replacement, setReplacement] = useState<WeightReplacement | null>(null)
+  const replacementAbort = useRef<AbortController | null>(null)
+  const replacementTrigger = useRef<HTMLButtonElement | null>(null)
+  const detailAfterDismiss = useRef<(() => void) | null>(null)
+  const closeReplacement = () => {
+    replacementAbort.current?.abort()
+    setReplacement(null)
+  }
+  const afterReplacementDismissed = useCallback(() => {
+    const open = detailAfterDismiss.current
+    detailAfterDismiss.current = null
+    // The detail read starts after navigation listeners have processed the modal's popstate.
+    if (open) queueMicrotask(open)
+  }, [])
   const [cardioPicker, setCardioPicker] = useState<string | null>(null)
   const [addedCardId, setAddedCardId] = useState<string | null>(null)
   const form = useRef<HTMLFormElement>(null)
@@ -104,8 +129,8 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
   const cardioSearchRegion = useRef<HTMLElement>(null)
   const pickerFrame = useRef(0)
   useEffect(() => () => cancelAnimationFrame(pickerFrame.current), [])
-  const showPicker = (target: string) => {
-    setPicker(target)
+  const showPicker = () => {
+    setPicker(true)
     cancelAnimationFrame(pickerFrame.current)
     pickerFrame.current = requestAnimationFrame(() => {
       const region = searchRegion.current
@@ -145,11 +170,68 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
   const move = <T,>(values: T[], index: number, delta: number) => { const next = [...values], target = index + delta; if(target<0 || target>=next.length)return values; [next[index],next[target]]=[next[target],next[index]];return next }
   const [name, setName] = useState(routine?.name ?? '')
   const [weights, setWeights] = useState<RoutineWeight[]>(() => routine?.weightPlacements.map(p => savedWeightDraft(p)) ?? [])
+  const [reconnect, setReconnect] = useState(0)
+  useEffect(() => {
+    const online = () => setReconnect(value => value + 1)
+    window.addEventListener('online', online)
+    return () => window.removeEventListener('online', online)
+  }, [])
+  const preparedSuggestion = ({ replacementLookup }: RoutineWeight) => replacementLookup?.revision === recordsRevision
+    && replacementLookup.reconnect === reconnect ? replacementLookup.suggestion : undefined
   const suggestions = useRecentPerformance(recentApi, recentScope, weights
-    .filter(needsRecentWeight)
-    .map(({ id: key, standardExerciseId, manufacturerId, loadType }) => ({ key, standardExerciseId, manufacturerId, loadType, sourcePlacementId: null })),
+    .filter(w => needsRecentWeight(w) && !preparedSuggestion(w))
+    .map(recentWeightItem),
   recordsRevision, controller.invalidateScope, id, { keepOnTransientFailure: false })
+  const suggestionFor = (w: RoutineWeight) => preparedSuggestion(w) ?? suggestions.get(w.id)
   const canLookup = !!recentApi && !!recentScope
+  const invalidateScope = controller.invalidateScope
+  useEffect(() => {
+    if (!replacement?.next || !memoActive || locked || managementBlocked) return
+    const { rowId, next } = replacement
+    const abort = new AbortController()
+    replacementAbort.current = abort
+    const { signal } = abort
+
+    const lookupWeight = async (): Promise<Suggestion<RecentPerformance> | undefined> => {
+      if (!recentApi || !recentScope || !needsRecentWeight(next)) return
+      try {
+        const { items: [value] } = await readWithDeadline(signal, readSignal =>
+          recentApi.recentPerformance(recentScope, [recentWeightItem(next)], readSignal))
+        return { status: 'ready', value }
+      } catch (error) {
+        if (!signal.aborted && boundaryError(error)) {
+          abort.abort()
+          invalidateScope(error)
+          setReplacement(null)
+        }
+        return { status: 'failed' }
+      }
+    }
+    const combination = { exerciseId: next.standardExerciseId, manufacturerId: next.manufacturerId, loadType: next.loadType }
+    const prepareMemo = memoSession
+      ? readWithDeadline(signal, readSignal => memoSession.prepareRead(combination, readSignal)).then(() => true, () => false)
+      : Promise.resolve(false)
+    void Promise.all([lookupWeight(), prepareMemo]).then(([suggestion, memoPrepared]) => {
+      if (signal.aborted) return
+      const resolved = { ...next, memoPrepared,
+        replacementLookup: suggestion && { revision: recordsRevision, reconnect, suggestion } }
+      setWeights(current => current.map(w => weightRowId(w) === rowId ? resolved : w))
+      setReplacement(null)
+    })
+    return () => abort.abort()
+  }, [replacement, recentApi, recentScope, recordsRevision, reconnect, memoSession, memoActive, locked, managementBlocked, invalidateScope])
+
+  function selectReplacement(exercise: StandardExercise) {
+    if (!replacement || replacement.next) return
+    const current = weights.find(w => weightRowId(w) === replacement.rowId)
+    if (!current || current.standardExerciseId === exercise.id) { closeReplacement(); return }
+    const next = changeWeightCombination(current, {
+      standardExerciseId: exercise.id, exerciseName: exercise.name, manufacturerId: null, loadType: null,
+    }, newId())
+    setReplacement(value => value && !value.next ? {
+      rowId: replacement.rowId, next: { ...next, rowId: replacement.rowId, settingBeforeLookup: undefined },
+    } : value)
+  }
   const lookupSettled = (w: RoutineWeight) => {
     const status = suggestions.get(w.id)?.status
     return w.settingBeforeLookup && (!canLookup || status === 'ready' || status === 'failed')
@@ -207,7 +289,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
     })
   }
   async function save() {
-    if(locked||managementBlocked||guard.current)return
+    if(locked||managementBlocked||replacement||guard.current)return
     guard.current = true
     let validating = submitted === null
     let confirmed = false
@@ -231,7 +313,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         if (!validName(name) || weights.length + cardio.length === 0) throw new Error('루틴 이름과 한 개 이상의 운동을 입력해 주세요.')
         const resolvedWeights = weights.map(weight => {
           if (!needsRecentWeight(weight)) return weight
-          const suggestion = suggestions.get(weight.id)
+          const suggestion = suggestionFor(weight)
           const initial = suggestion?.status === 'ready' ? suggestedWeight(suggestion) : ''
           if (!initial) throw Error(suggestion?.status === 'pending'
             ? `${weight.exerciseName}의 이전 중량을 확인 중이에요. 잠시 기다리거나 설정 중량을 입력해 주세요.`
@@ -275,7 +357,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
   const saveLabel = saveAttempt === 'retry' || !saving && submitted ? '저장 결과 확인' : editing ? '변경 사항 저장' : '루틴 생성'
   const title = editing ? '루틴 편집' : '루틴 생성'
   const cardClass = `stack ${editStyles.exercise}`
-  return <form ref={form} className={`${styles.editor} stack online-routine ${editStyles.form}${editing ? '' : ' ' + editStyles.create}`} data-keyboard-editor data-picking={picker !== null} aria-label={title} noValidate onSubmit={event => { event.preventDefault(); void save() }}>
+  return <form ref={form} className={`${styles.editor} stack online-routine ${editStyles.form}${editing ? '' : ' ' + editStyles.create}`} data-keyboard-editor data-picking={picker} aria-label={title} noValidate onSubmit={event => { event.preventDefault(); void save() }}>
     <RecordSubpageHeader title={title} onBack={close} backLabel={backLabel} backDisabled={locked} />
     <fieldset disabled={(locked || managementBlocked || submitted !== null) && !offlineMemoEditor} className="stack online-fieldset">
       <div className={editStyles.groupContents} inert={offlineMemoEditor}>
@@ -291,19 +373,25 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         const rowId = weightRowId(w)
         const definition = exercises.find(e => e.id === w.standardExerciseId)
         const description = definition ? exerciseDescription(definition) : '부위·근육 미분류'
-        const setting = w.settingBeforeLookup ?? weightSetting(w, suggestions.get(w.id))
+        const setting = w.settingBeforeLookup ?? weightSetting(w, suggestionFor(w))
         const equipmentPending = w.settingBeforeLookup !== undefined
         const step = setting.loadType === 'PLATE' || setting.loadType === 'STACK' ? 2.5 : 1
-        return <Card className={cardClass} key={`${rowId}:${w.standardExerciseId}`} aria-label={`웨이트 ${index + 1}`} ref={addedCardId === w.id ? addedCard : undefined}>
+        return <Card className={cardClass} key={rowId} aria-label={`웨이트 ${index + 1}`} ref={addedCardId === w.id ? addedCard : undefined}>
           <div className={editStyles.groupContents} inert={offlineMemoEditor}>
-            <ExerciseEditHeading index={index} name={w.exerciseName} description={description} picking={picker === rowId} onChange={() => showPicker(rowId)} />
+            <ExerciseEditHeading index={index} name={w.exerciseName} description={description} picking={replacement?.rowId === rowId} dialog
+              onChange={event => {
+                replacementTrigger.current = event.currentTarget
+                event.currentTarget.focus({ preventScroll: true })
+                setReplacement({ rowId })
+              }} />
             <EquipmentFields value={setting} manufacturers={manufacturers} allowReselect={equipmentPending} onChange={(value, field) => {
               const replacementId = newId()
               setWeights(values => values.map(current => {
                 if (weightRowId(current) !== rowId) return current
                 const next = changeWeightCombination(current, { ...current, [field]: value[field] }, replacementId)
                 if (next === current) return current
-                return { ...next, settingBeforeLookup: canLookup && needsRecentWeight(next) ? setting : undefined }
+                return { ...next, replacementLookup: undefined, memoPrepared: false,
+                  settingBeforeLookup: canLookup && needsRecentWeight(next) ? setting : undefined }
               }))
             }} />
             <RoutineTargetFields value={w} initial={w.initialTargets}
@@ -321,27 +409,25 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
                 }} />
             </div>
           </div>
-          <CombinationMemo exerciseId={w.standardExerciseId} equipment={setting} active={memoActive} disabled={locked || submitted !== null || equipmentPending} />
+          <CombinationMemo exerciseId={w.standardExerciseId} equipment={setting} prepared={w.memoPrepared} active={memoActive}
+            disabled={locked || submitted !== null || equipmentPending} />
           <div className={editStyles.groupContents} inert={offlineMemoEditor}>
             <ExerciseActions index={index} count={weights.length} onMove={delta => setWeights(v => move(v, index, delta))} onRemove={() => {
               setWeights(values => values.filter(x => x.id !== w.id))
-              if (picker === rowId) setPicker(null)
             }} />
           </div>
         </Card>
       })}
       <div className={editStyles.groupContents} inert={offlineMemoEditor}>
-        <button data-close-text={editing && picker !== null || undefined} type="button" className="outline" aria-expanded={editing ? picker !== null : picker === 'add'} onClick={()=>{ if (!editing || picker === null) showPicker('add'); else setPicker(null) }}>{editing && picker !== null ? '종목 선택 닫기' : '+ 웨이트 종목 추가'}</button>
-        {picker !== null && <section ref={searchRegion} data-edit-picker className={`${styles.formbox} ${styles.searchRegion} stack`} aria-label={picker === 'add' ? '웨이트 종목 추가 선택' : '웨이트 종목 변경 선택'}><ExerciseSearch key={picker} exercises={exercises} defaultOpen onCancel={() => setPicker(null)} onSelect={exercise => {
+        <button data-close-text={editing && picker || undefined} type="button" className="outline" aria-expanded={picker} onClick={()=>{ if (!editing || !picker) showPicker(); else setPicker(false) }}>{editing && picker ? '종목 선택 닫기' : '+ 웨이트 종목 추가'}</button>
+        {picker && <section ref={searchRegion} data-edit-picker className={`${styles.formbox} ${styles.searchRegion} stack`} aria-label="웨이트 종목 추가 선택"><ExerciseSearch exercises={exercises} defaultOpen onCancel={() => setPicker(false)} onSelect={exercise => {
           const fresh: WeightDraft = { id: newId(), standardExerciseId: exercise.id, exerciseName: exercise.name, manufacturerId: null, loadType: null,
             setCount: '3', minReps: '6', maxReps: '10', initialTargets: ['setCount', 'minReps', 'maxReps'],
             initialWeightKg: '', approvedWeightKg: null, approve: false, nextWeightKg: '' }
-          setWeights(values => picker === 'add' ? [...values, fresh] : values.map(w => weightRowId(w) === picker && w.standardExerciseId !== exercise.id
-            ? { ...changeWeightCombination(w, { standardExerciseId: exercise.id, exerciseName: exercise.name, manufacturerId: null, loadType: null }, fresh.id), settingBeforeLookup: undefined }
-            : w))
-          if (picker === 'add') setAddedCardId(fresh.id)
-          setPicker(null)
-        }} />{!editing && <button type="button" className="outline" data-close-text onClick={() => setPicker(null)}>종목 선택 닫기</button>}</section>}
+          setWeights(values => [...values, fresh])
+          setAddedCardId(fresh.id)
+          setPicker(false)
+        }} />{!editing && <button type="button" className="outline" data-close-text onClick={() => setPicker(false)}>종목 선택 닫기</button>}</section>}
         <h3 className={editStyles.group}>CARDIO <small>총 {chosenCardio.length}종목</small></h3>
         {!editing && !chosenCardio.length && <EmptyExerciseList />}
         {cardio.map((c, index) => {
@@ -379,6 +465,17 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
       <Button disabled={locked && !saving} pending={saving} onClick={close}>취소</Button>
       <Button type="submit" variant="primary" className="full" disabled={!saving && (locked || managementBlocked)} loading={saving}>{saveLabel}</Button>
     </footer>
+    {replacement && <Dialog title="웨이트 종목 변경" onClose={closeReplacement} onDismissed={afterReplacementDismissed}>
+      <div className="stack">
+        <ExerciseSearch exercises={exercises} defaultOpen selectionPending={!!replacement.next} onSelect={selectReplacement}
+          onCancel={closeReplacement} openDetailAfterClose={open => {
+            const trigger = replacementTrigger.current
+            if (trigger) detailAfterDismiss.current = () => { if (trigger.isConnected) open(trigger) }
+            closeReplacement()
+          }} />
+        <Button variant="neutral" onClick={closeReplacement}>취소</Button>
+      </div>
+    </Dialog>}
     {confirmation}
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="calc(var(--save-height) + 2 * var(--save-padding))" />
   </form>

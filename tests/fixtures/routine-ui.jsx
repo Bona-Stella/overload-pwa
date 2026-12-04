@@ -62,13 +62,24 @@ const api = new WorkoutApi({ async workoutRequest(userId, path, method, body) {
 const exercises = await api.catalog(scope.userId, new AbortController().signal)
 const controller = { saveRoutine: async body => { window.ui.saved.push(body); return true }, invalidateScope: () => {}, removedRoutine: async () => null }
 const memos = reviewCombinationMemos()
+if (equipmentTest === 'replacement') {
+  window.replacementMemoReads = []
+  const prepareRead = memos.prepareRead.bind(memos)
+  memos.prepareRead = async (combination, signal) => {
+    await new Promise(resolve => window.replacementMemoReads.push({ combination, resolve }))
+    await prepareRead(combination, signal)
+  }
+  const memo = { exerciseId: squatId, manufacturerId: null, loadType: null }
+  memos.change(memo, '스쿼트 랙 높이 4')
+  await memos.stage(memo)
+}
 function Fixture() {
   const [revision, setRevision] = React.useState(0)
   window.ui.refreshRecords = () => setRevision(current => current + 1)
   return <AppShell authenticated focused tab="routines" onNavigate={() => {}}><SearchExerciseDetails api={api} userId={scope.userId}>
     <CombinationMemoProvider session={memos} online={false}>
       <RoutineForm routine={equipmentTest === 'create' ? null : edited} manufacturers={equipmentTest ? manufacturers : []}
-        recentApi={api} recentScope={scope} recordsRevision={revision} activities={activities} generation="0" exercises={exercises}
+        recentApi={api} recentScope={scope} recordsRevision={revision} memoSession={memos} activities={activities} generation="0" exercises={exercises}
         busy={false} controller={controller} onClose={() => window.ui.closed++} />
     </CombinationMemoProvider>
   </SearchExerciseDetails></AppShell>
