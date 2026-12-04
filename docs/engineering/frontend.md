@@ -623,6 +623,13 @@ iPhone의 화면 구조를 고려합니다.
 - 격리 V62 Spring·PostgreSQL과 393px Chromium에서도 실제 응답을 보류했다. `준비운동 → 기존 — / 이번 3회`와 `유산소 측정 화면 → 완료 기록 확인`만 표시됐다. 유산소가 대기 전 측정한 1,146ms와 확정한 121 BPM이 저장값에 일치했다. 기존 `cardio`와 `sync` 검증도 통과했다. 집중 Node 검사는 218건 중 217건이 통과했고, 기존 휴식 구간의 210초/180초 기대값 불일치 1건이 재현됐다. TypeScript·ESLint·프로덕션 빌드와 `git diff --check`가 통과했다.
 - 공통 4175·4176은 기존 V62 서버와 검수 데이터에서 FRONT 정적 파일만 갱신했다. 두 주소에서 HTML·JS·CSS·서비스 워커와 Spring Health `UP`을 확인했다. 공통 계정의 운동 START와 저장은 수행하지 않았다. iPhone Safari·설치형 PWA 실기기 확인과 최종 UI 승인은 별도다.
 
+<a id="q01-rest-screen-status"></a>
+
+**Q-01 / F-56 휴식 화면 · 2026-12-05.** [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#q01-rest-screen)을 구현했다. `restAlertVisual`은 `화면 어둡게`가 선택된 양수 휴식에 즉시 적용한다. [WorkoutFrame](../../src/features/workout-flow/WorkoutFrame.tsx)은 종목별 휴식 시작 식별자로 최소화 상태를 메모리에 유지한다. 같은 검은 표면에 원형 클립을 적용하고, 고정 시간 바 아래의 X·+와 함께 240ms 동안 전환한다. 중앙 숫자는 10초 이하에서 `--status-warning`을 사용한다. 종료 시 화면과 버튼을 제거하고, 기존 종료 예정 시각과 복구 경로를 사용한다. 설정에는 실제 휴식 시작 즉시 표시된다고 안내한다.
+
+- 격리 V62 Spring·PostgreSQL과 393px Chromium에서 180초·0초, X·+의 실제 터치와 전환 프레임 좌표, 반복 조작 전후 종료 예정 시각·스크롤·메모 초안, 12초·10초 최소화 유지, 11→10초 색상 전환, 중간음 3회·종료음 5회, 펼침·최소화·전환 중 만료, 수동 종료와 다음 세트, 움직임 줄이기, 새로고침 복구와 서버 스냅샷을 확인했다. 집중 Node 검사 13건, 격리 Preview 휴식·오디오 회귀 1건, TypeScript·ESLint·프로덕션 빌드와 diff 검사도 통과했다. [집중 검사](../../tests/fixtures/rest-alert-review-checks.mjs)
+- 공통 4175·4176에는 FRONT 정적 파일만 적용했다. 양쪽의 HTML·JS·CSS·서비스 워커와 Spring Health `UP`을 확인했다. 공통 계정에서 운동 쓰기를 실행하지 않았다. iPhone Safari·홈 화면 설치형 PWA에서 safe area, 터치·키보드, 움직임 줄이기, 화면 잠금·복귀 시 오디오와 최종 UI를 확인해야 한다.
+
 <a id="o01-ui-feedback-status"></a>
 
 **O-01 / 3차 실사용 피드백 · 2026-12-04.** 운동 현황은 홈과 동일한 상태별 달성 기호 크기(17px·13px)를 표시한다. 설정의 운동 종목 상세는 전면·후면, PPL, 대근육 순서로 표시하며 조회 전용 태그는 목록에 둔다. 주간 일정 세로 행은 요일부터 시작하고 전체 편집의 추가·제외는 공통 태그 버튼을 사용한다. 루틴 생성 CARDIO 빈 상태는 기록 주간 요약의 발자국을 재사용한다. 운동 진행의 2.5초 시작 펄스는 중간 프레임의 강조색 비율을 70%에서 50%로 낮췄다. [화면 조작](../product/ui-ux.md) · [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md)
@@ -1641,7 +1648,7 @@ T02-A 일반 홈은 2026-11-06 iPhone 실기기에서 최종 승인됐다. 보�
 #### T03.5 휴식 타이머 시각·효과음 알림
 
 - 웨이트 세트를 완료할 때 현재 계획의 목표 반복 상한이 들어가는 계정의 가변 구간을 적용합니다. 마지막 세트 완료와 0초 구간은 새 휴식을 시작하지 않습니다. `LocalWorkout.rests`는 종목별 휴식 앵커와 종료 시각과 당시 중간 기준·사운드 설정을 유지합니다. 시간 표시, 종목 전환, `+30초`와 수동 종료는 해당 앵커 기준으로 동작합니다. 이후 정책 변경으로 이미 시작한 휴식의 끝 시각을 다시 계산하지 않습니다. [로컬 운동](../../src/features/workout-local/model.ts) · [공식 시간](../../src/features/workout-local/session-clock.ts)
-- `restAlertVisual`과 운동 화면이 OFF·DIM·FLASH, 상·하단과 설정된 시작 기준을 적용합니다. 종료음과 중간음·음량은 계정 설정으로, 브라우저/PWA 실행 모드와 오디오 준비 상태는 현재 기기로 표시합니다. [시각 계산](../../src/features/workout-flow/rest-alerts.ts)
+- `restAlertVisual`과 운동 화면이 OFF·DIM·FLASH를 적용합니다. DIM은 휴식 시작 즉시 표시하고, FLASH는 설정한 시작 기준과 상·하단 위치에 적용합니다. 종료음과 중간음·음량은 계정 설정으로, 브라우저/PWA 실행 모드와 오디오 준비 상태는 현재 기기로 표시합니다. [시각 계산](../../src/features/workout-flow/rest-alerts.ts) · [F-56 구현·검증](#q01-rest-screen-status)
 - `RestAudio`는 Web Audio의 합성음을 예약하며 사용자 제스처로 `AudioContext`를 준비합니다. 숨김·`pagehide`에서 예약을 해제하고 복귀·`pageshow`·focus에서 준비를 시도합니다. 명시적 제스처가 필요한 브라우저 상태는 재활성화 경로로 복구합니다. 끝 시각으로 남은 초를 다시 계산하고, 숨김 동안 지난 중간음은 소급 재생하지 않습니다. 중간음은 휴식 ID, 종료음은 휴식 ID·마감 시각·남은 초로 예약 중복을 막습니다. 최근 예약 사실은 계정과 운동별 localStorage에 남깁니다. 휴식 취소·종료, 컴포넌트 종료에서 예약을 해제합니다. [오디오 수명주기](../../src/features/workout-flow/rest-audio.ts) · [타이머와 브라우저 이벤트](../../src/features/workout-flow/useRestAudio.ts)
 
 설정 미리보기와 실제 운동 타이머는 사용자 흐름을 구분합니다. CD 검증은 자동 테스트와 Chrome 결과입니다. 잠금·홈 화면 앱에서 알림의 장기 신뢰성을 확인하는 실기기 검수는 남아 있습니다. [화면 조작](../product/ui-ux.md#휴식-타이머-알림)

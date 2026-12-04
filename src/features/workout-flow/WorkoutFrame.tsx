@@ -2,7 +2,7 @@ import { iconGlyphs } from '../../components/icons/glyphs.ts'
 
 import { suggestedApproval } from '../workout-online/approval-weight.ts'
 import type { LoadType } from '../workout-online/types.ts'
-import { useLayoutEffect, useRef } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import type { RepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
@@ -15,6 +15,7 @@ import styles from './WorkoutFlow.module.css'
 
 type Step = { id: string; name: string }
 type Navigation = { previous?: Step; next?: Step; onGo: (id: string) => void; pending?: boolean }
+type RestScreen = { exerciseId: string; intervalId: string; seconds: number }
 export type ExerciseScrollPosition = { exerciseId: string; top: number }
 
 const workoutTimeLabel = '전체 운동 시간'
@@ -33,9 +34,9 @@ function measureWorkoutFrame(frame: HTMLElement, clock: HTMLElement | null, foot
   }
 }
 
-export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, dim, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, dataStatus, syncing, onDataStatusDetails }: {
+export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, restScreen, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, dataStatus, syncing, onDataStatusDetails }: {
   routine: string; deload: boolean; workoutMs: number; weightTime?: { accumulatedMs: number; emphasized: boolean }; position: number; count: number
-  timerHeading?: string; timerLabel: string; timer?: number; flash?: boolean; dim?: number; children: ReactNode; actions?: ReactNode; actionsBlocked?: boolean
+  timerHeading?: string; timerLabel: string; timer?: number; flash?: boolean; restScreen?: RestScreen; children: ReactNode; actions?: ReactNode; actionsBlocked?: boolean
   footerGuard?: RepeatPointerGuard
   feedback?: ReactNode
   onHome: () => void; backLabel?: string; onEnd: () => void; onRestInteraction?: () => void
@@ -49,7 +50,24 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
   const footer = useRef<HTMLElement>(null)
   const mouseHover = useRef<{ button: Element; action: string } | null>(null)
   const appliedScroll = useRef<ExerciseScrollPosition | null>(null)
+  const restSurface = useRef<HTMLDivElement>(null)
+  const restToggle = useRef<HTMLButtonElement>(null)
+  const restSurfaceId = useId()
+  const [minimizedRests, setMinimizedRests] = useState<Record<string, string | null>>({})
+  const [collapsingRest, setCollapsingRest] = useState<string | null>(null)
+  const restMinimized = !!restScreen && minimizedRests[restScreen.exerciseId] === restScreen.intervalId
+  const restCollapsing = restMinimized && collapsingRest === restScreen.intervalId
+  const restInputBlocked = !hidden && !!restScreen && (!restMinimized || restCollapsing)
   const hasActions = !!actions
+  useLayoutEffect(() => {
+    if (!restCollapsing) return
+    // Keep the hit area locked until the visual collapse finishes, even outside the shrinking circle.
+    const animation = restSurface.current?.getAnimations()[0]
+    let active = true
+    const unlockInput = () => { if (active) setCollapsingRest(null) }
+    void (animation?.finished ?? Promise.resolve()).then(unlockInput, unlockInput)
+    return () => { active = false }
+  }, [restCollapsing])
   useLayoutEffect(() => {
     const hovered = mouseHover.current
     if (hovered && (!footer.current?.contains(hovered.button) || hovered.button.textContent !== hovered.action)) {
@@ -86,9 +104,18 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
     if (Math.abs(page.scrollTop - target) >= 1) page.scrollTo({ top: target, behavior: 'instant' })
   }, [currentExercise, exerciseScroll])
 
-  return <div className={styles.flow} ref={root} hidden={hidden} onClickCapture={onRestInteraction} data-workout-frame data-fixed-actions={hasActions || undefined}
+  return <div className={styles.flow} ref={root} hidden={hidden} data-workout-frame data-fixed-actions={hasActions || undefined}
+    data-rest-input-blocked={restInputBlocked || undefined} onClickCapture={event => {
+      const target = event.target instanceof Node ? event.target : null
+      if (restInputBlocked && !restToggle.current?.contains(target) && !footer.current?.contains(target)) {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
+      onRestInteraction?.()
+    }}
     data-weight-focus={!!navigation || undefined} data-cardio-focus={cardioFocus || undefined}>
-    <div className={styles.clockDock} ref={timeBar} data-keyboard-header>
+    <div className={styles.clockDock} ref={timeBar} data-keyboard-header inert={restInputBlocked}>
       <div className={`${styles.clock} ${styles.restFlash}`} data-flash={flash || undefined} aria-label="운동 시간">
         <div>
           {weightTime && <small className={styles.secondaryTime}>
@@ -108,7 +135,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
           data-long-time={timer !== undefined && timerText.length > 8 || undefined}>{timerText}</strong></div>
       </div>
     </div>
-    <header className={styles.topNav} data-exercise-navigation={!!navigation || undefined} aria-label={navigation ? '운동 종목 이동' : undefined}>
+    <header className={styles.topNav} data-exercise-navigation={!!navigation || undefined} aria-label={navigation ? '운동 종목 이동' : undefined} inert={restInputBlocked}>
       {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.previous ? '이전 운동 · ' + navigation.previous.name : '이전 운동'} disabled={!navigation.previous} pending={navigation.pending} onClick={() => navigation.previous && navigation.onGo(navigation.previous.id)}>
         {iconGlyphs.previous} 이전<small title={navigation.previous?.name}>{navigation.previous?.name ?? '첫 종목'}</small>
       </Button> : <Button shape="control" variant="quiet" onClick={onHome}>{iconGlyphs.previous} {backLabel}</Button>}
@@ -117,9 +144,27 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
         다음 {iconGlyphs.next}<small title={navigation.next?.name}>{navigation.next?.name ?? '마지막 종목'}</small>
       </Button> : <Button shape="control" variant="quiet" onClick={onEnd}>종료</Button>}
     </header>
-    {reviewNote}
-    {swipe ? <ExerciseSwipe options={swipe} cardio={cardioFocus}>{children}</ExerciseSwipe> : children}
-    {dim !== undefined && <div className={styles.restDimmer}><RestCountdown seconds={dim} /></div>}
+    <div className={styles.controls} inert={restInputBlocked}>
+      {reviewNote}
+      {swipe ? <ExerciseSwipe options={{ ...swipe, disabled: swipe.disabled || restInputBlocked }} cardio={cardioFocus}>{children}</ExerciseSwipe> : children}
+    </div>
+    {restScreen && <div className={styles.restDimmer} key={restScreen.intervalId} data-rest-screen data-minimized={restMinimized || undefined}>
+      <div id={restSurfaceId} ref={restSurface} className={styles.restSurface} aria-hidden={restMinimized}>
+        <RestCountdown seconds={restScreen.seconds} />
+      </div>
+      <button type="button" ref={restToggle} className={styles.restToggle} aria-controls={restSurfaceId} aria-expanded={!restMinimized}
+        aria-label={restMinimized ? '휴식 화면 확장' : '휴식 화면 최소화'} onClick={event => {
+          // Safari can leave the workout memo focused after tapping the button.
+          event.currentTarget.focus({ preventScroll: true })
+          setCollapsingRest(restMinimized ? null : restScreen.intervalId)
+          setMinimizedRests(current => ({
+            ...current,
+            [restScreen.exerciseId]: current[restScreen.exerciseId] === restScreen.intervalId ? null : restScreen.intervalId,
+          }))
+        }}>
+        <span aria-hidden="true" />
+      </button>
+    </div>}
     {hasActions && <footer className={styles.footer} ref={footer} inert={actionsBlocked}
       onPointerMove={event => {
         if (event.pointerType !== 'mouse' || !(event.target instanceof Element)) return
@@ -138,7 +183,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
       }}
       onPointerDownCapture={footerGuard?.pointerDown} onPointerCancelCapture={footerGuard?.pointerCancel}
       onClickCapture={footerGuard?.blocksClick}>{actions}</footer>}
-    {feedback}
+    {feedback && <div className={styles.controls} inert={restInputBlocked}>{feedback}</div>}
   </div>
 }
 

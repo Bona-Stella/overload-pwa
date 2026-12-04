@@ -216,14 +216,18 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   assert.ok((await evaluate('window.reviewToneGain.slice(-3)')).every(gain => Math.abs(gain - 0.14) < 0.001))
   await wait(() => evaluate(`(() => {
     const frame=document.querySelector('[data-workout-frame]'), overlay=frame.querySelector('[data-rest-countdown]').parentElement, footer=frame.querySelector('footer');
-    return !overlay.querySelector('button') && Math.abs(overlay.getBoundingClientRect().bottom-footer.getBoundingClientRect().top)<1
+    return Math.abs(overlay.getBoundingClientRect().bottom-footer.getBoundingClientRect().top)<1
       && [...footer.querySelectorAll('button')].every(b=>{const r=b.getBoundingClientRect();return b.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))});
   })()`), 'dim layer clears both real footer controls after the footer is measured')
   await screenshot('rest-alert-dim-workout-393')
+  await press('휴식 화면 최소화')
+  await wait(() => evaluate('!!document.querySelector("[data-rest-screen][data-minimized]")'), 'rest screen minimizes')
   await click('+30초')
-  await wait(() => evaluate('!document.querySelector("[data-workout-frame] [data-rest-countdown]")'), 'extension removes the dim layer')
+  await wait(() => evaluate('!!document.querySelector("[data-rest-screen][data-minimized] [data-rest-countdown]:not([data-warning])")'), 'extension keeps the same minimized rest and clears the warning')
   await advance(30000)
-  await wait(() => evaluate('!!document.querySelector("[data-workout-frame] [data-rest-countdown]")'), 'dim reappears before natural end')
+  await wait(() => evaluate('!!document.querySelector("[data-rest-screen][data-minimized] [data-rest-countdown][data-warning]")'), 'warning does not expand a minimized rest')
+  await press('휴식 화면 확장')
+  await wait(() => evaluate('!!document.querySelector("[data-rest-screen]:not([data-minimized]) [data-rest-countdown][data-warning]")'), 'expanded rest shows the warning')
   const beforeManualEnd = await tones()
   await click('휴식 종료')
   await wait(() => evaluate('!document.querySelector("[data-workout-frame] [data-rest-countdown]")'), 'manual end removes dim layer')

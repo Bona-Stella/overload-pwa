@@ -178,7 +178,7 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false, lo
     <RecordSubpageHeader title="휴식 타이머 알림" onBack={onBack} backLabel="설정으로" headingRef={title} />
     <Card className={styles.card}>
       <AlertSection title="화면 어둡게" icon="dim" checked={dim} locked={running} pending={locked} onToggle={() => update({ visual: dim ? 'off' : 'dim' })}>
-        {dim && <p>휴식 종료 12초 전부터 화면을 어둡게 하고 남은 시간을 크게 보여줘요.</p>}
+        {dim && <p>휴식이 시작되면 바로 화면을 어둡게 하고 남은 시간을 크게 보여줘요.</p>}
       </AlertSection>
       <AlertSection title="화면 깜빡임" icon="flash" checked={flash} locked={running} pending={locked} onToggle={() => update({ visual: flash ? 'off' : 'flash' })}>
         {flash && <>

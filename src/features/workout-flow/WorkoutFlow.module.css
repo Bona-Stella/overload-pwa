@@ -21,6 +21,7 @@
 .flow:not([data-fixed-actions]) { padding-bottom: calc(var(--workout-input-space) + env(safe-area-inset-bottom) + 8px); }
 .flow:has([data-workout-memo]) { --workout-input-space: max(var(--memo-keyboard-space, 0px), var(--editor-keyboard-space, 0px)); }
 :global(html):has([data-workout-frame]:not([hidden]) [data-exercise-swipe]) { overflow-anchor: none; }
+:global(html):has([data-rest-input-blocked]) { overflow: hidden; overscroll-behavior: none; }
 .flow:is([data-weight-focus], [data-cardio-focus]) { display: flex; flex-direction: column; min-block-size: 100dvh; }
 .flow h1, .summary h1 { font-size: clamp(22px, 6.5vw, 29px); line-height: 1.2; }
 .flow h2, .summary h2 { font-size: 16px; }
@@ -62,9 +63,46 @@
   .clock[data-flash] small, .clock[data-flash] .segments span[data-filled] { animation: none; }
 }
 .restDimmer {
+  --rest-toggle-radius: 22px;
+  --rest-toggle-right: calc(env(safe-area-inset-right) + 12px);
+  --rest-toggle-top: calc(var(--workout-clock-height, 80px) + 10px);
+  --rest-toggle-x: calc(100% - var(--rest-toggle-right) - var(--rest-toggle-radius));
+  --rest-toggle-y: calc(var(--rest-toggle-top) + var(--rest-toggle-radius));
+  --rest-screen-transition: 240ms cubic-bezier(.25, .65, .3, 1);
   position: fixed; z-index: 16; inset: 0 0 var(--workout-footer-height, 0px);
-  width: min(100%, 520px); margin-inline: auto; display: grid; place-items: center;
-  background: rgb(8 9 12 / 91%); pointer-events: none;
+  width: min(100%, 520px); margin-inline: auto; pointer-events: none;
+}
+.flow[data-rest-input-blocked] .restDimmer { pointer-events: auto; touch-action: none; }
+.restSurface {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: rgb(8 9 12 / 91%);
+  /* A percentage radius is relative to the normalized diagonal of the surface. */
+  clip-path: circle(142% at var(--rest-toggle-x) var(--rest-toggle-y));
+  transition: clip-path var(--rest-screen-transition);
+}
+.restDimmer[data-minimized] .restSurface { clip-path: circle(var(--rest-toggle-radius) at var(--rest-toggle-x) var(--rest-toggle-y)); }
+.restSurface .restCountdown { transition: opacity 120ms ease-out; }
+.restDimmer[data-minimized] .restCountdown { opacity: 0; }
+.restDimmer > .restToggle {
+  position: absolute; top: var(--rest-toggle-top); right: var(--rest-toggle-right);
+  width: calc(2 * var(--rest-toggle-radius)); height: calc(2 * var(--rest-toggle-radius)); min-height: 0;
+  display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: var(--text-primary); pointer-events: auto;
+  touch-action: manipulation;
+}
+.restDimmer > .restToggle:hover { filter: none; }
+.restToggle > span {
+  position: relative; width: 18px; height: 18px;
+  transform: rotate(45deg); transition: transform var(--rest-screen-transition);
+}
+.restToggle > span::before, .restToggle > span::after {
+  content: ''; position: absolute; inset: 0; margin: auto; width: 100%; height: 2px;
+  border-radius: 1px; background: currentColor;
+}
+.restToggle > span::after { transform: rotate(90deg); }
+.restDimmer[data-minimized] .restToggle > span { transform: rotate(0deg); }
+@media (prefers-reduced-motion: reduce) {
+  .restSurface, .restSurface .restCountdown, .restToggle > span { transition: none; }
 }
 .restCountdown { min-width: 0; max-width: 100%; display: grid; justify-items: center; gap: 4px; color: var(--text-primary); text-align: center; }
 .restCountdown > span { font-size: 15px; }
@@ -167,7 +205,7 @@
 }
 .footer > * { width: 100%; min-width: 0; margin: 0; }
 :global([data-keyboard-open]) .flow .footer,
-.flow:has([data-workout-memo]:focus) :is(.footer, .restDimmer) { display: none; }
+.flow:has([data-workout-memo]:focus) :is(.footer, .restDimmer:not([data-minimized])) { display: none; }
 .actions { display: flex; gap: 8px; width: 100%; margin: 0; }
 .actions > button { flex: 1 1 0; min-width: 0; min-height: 46px; padding-inline: 7px; }
 .prepare { display: flex; justify-content: space-between; align-items: center; min-height: var(--workout-action-height); padding: 0 12px; color: var(--status-warning); border: 1px solid var(--status-warning); background: var(--surface-warning); border-radius: var(--radius-control); }

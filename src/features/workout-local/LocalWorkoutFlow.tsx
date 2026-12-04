@@ -217,6 +217,9 @@ export function LocalWorkoutView({ settings, state, liveState = state, controlle
   const warmup = workout.warmupCompleted === false && weights.length > 0
   const blocked = !liveState.writable || !!liveWorkout?.finish || finishInFlight
   const visual = restAlertVisual(alerts, alertsActive && weight && !warmup ? remaining : 0)
+  const intervalId = restKey(rest)
+  const restScreen = visual.dim && intervalId && !editing && !blocked && !modal
+    ? { exerciseId: id, intervalId, seconds: remaining } : undefined
   const preparingWeight = !!weight && !completeWeight && !model.weightStarted(workout, id)
   const preparing = !warmup && (preparingWeight || activity?.phase === 'ready')
   const allWeights = weights.every(isWeightDone)
@@ -547,7 +550,7 @@ export function LocalWorkoutView({ settings, state, liveState = state, controlle
         bottomClearance="max(0px, calc(var(--workout-footer-height, 0px) - env(safe-area-inset-bottom)))" />}
       workoutMs={totals.workoutMs} weightTime={{ accumulatedMs: totals.accumulatedWeightMs, emphasized: performingWeight }}
       position={warmup ? 0 : index + 1} count={items.length}
-      flash={visual.top} dim={visual.dim && !editing && !blocked && !modal ? remaining : undefined}
+      flash={visual.top} restScreen={restScreen}
       timerHeading={timerHeading} timerLabel={timerLabel} timer={timer} clockRef={clock}
       navigation={weight && !warmup ? { previous: items[index - 1], next: items[index + 1], onGo: go, pending: inputPending } : undefined}
       swipe={!warmup && index >= 0 ? { currentId: id, previous: items[index - 1], next: items[index + 1],

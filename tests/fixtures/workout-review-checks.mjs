@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { verifyRestAlerts } from './rest-alert-review-checks.mjs'
 
-export async function verifyWorkoutReview({ origin, send, evaluate, wait, click, set, body, verifyWidth, drag }) {
+export async function verifyWorkoutReview({ origin, send, evaluate, wait, click, set, body, verifyWidth, drag, restOnly = false }) {
   const scenario = 'aside[aria-label="Mock 검토 설정"] label:nth-of-type(1) select'
   const dialog = 'dialog[open]:not(:has(dialog[open]))'
   const dialogClick = label => click(label, 'textContent', dialog + ' button')
@@ -365,6 +365,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await click('설정', 'ariaLabel', 'nav button')
   await click('휴식 타이머 알림', 'textContent', 'button strong')
   await verifyRestAlerts({ send, evaluate, wait, click, set, body, verifyWidth, screenshot })
+  if (restOnly) return
   await send('Page.navigate', { url: origin + '/routine-preview?tab=home&review=workout' })
   await has('웨이트 + 러닝')
   await click('운동 시작')

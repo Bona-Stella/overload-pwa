@@ -1201,7 +1201,7 @@ muscles:{title:'STATS-04 · 근육별 통계',items:[['두 단계','가슴·등�
 ,settingsmain:{title:'SETTING-01 · 설정 메인',items:[['배치','별도 제목 없이 내 계정, 운동·데이터, 접이식 앱 설치, 위험 작업, 독립 로그아웃 순이다.'],['합성 요약','이메일 이니셜과 2열 요약은 예시다. 운영에서는 세션에서 제공되지 않는 요약 정보를 미확인으로 표시한다.'],['조작','운동 메뉴의 활성·미연결과 현재 브라우저 로그아웃 확인을 시연한다. 실제 계정 상태를 변경하지 않는다.']]}
 ,accountsettings:{title:'SETTING-02 · 계정 설정',items:[['연결 상태','이메일 OTP와 Google의 세 연결 조합, 단일 수단 해제 비활성 및 복수 연결의 확인을 시연한다.'],['재인증','마스킹된 대표 이메일과 화면의 OTP 결과를 표시한다. 서버 이력 조회는 미지원이며 시연의 코드 확인은 실제 인증이 아니다.'],['이동','기기 관리 진입 및 설정 복귀. 새로 확인은 등록 상태를 검증하는 운영 조회에 해당하며 이 시연에는 서버 요청이 없다.']]}
 ,loggedindevices:{title:'SETTING-11 · 로그인된 기기',items:[['현행 범위','계정 설정에서 들어오며 운영은 기기 조회 및 원격 종료 미지원. 설정의 현재 브라우저 로그아웃은 기존 기능.'],['합성 예시','3열 접속 현황, 현재·다른 기기, 운동 상태, 조회 상태와 확인창 시연. 확인은 창만 닫는다.']]}
-,restalertsettings:{title:'SETTING-10 · 휴식 타이머 알림',items:[['화면과 시점','어둡게와 위치별 깜빡임을 상호 배타로 선택합니다. 운동 시안은 12초 이하 어둡게와 3·5·10초 깜빡임을 표현합니다.'],['시연 경계','전체 미리보기는 종료 효과음 시점만 표시합니다. 개별 1회/3회 미리듣기는 재생 상태만 시연하며 문서에서 실제 소리는 나지 않습니다.']]}
+,restalertsettings:{title:'SETTING-10 · 휴식 타이머 알림',items:[['화면과 시점','어둡게와 위치별 깜빡임을 상호 배타로 선택합니다. 실제 운동에서는 양수 휴식 시작 즉시 어둡게 표시하고 X와 +로 화면을 접고 펼칩니다. 깜빡임의 시작 시점은 3·5·10초 전입니다.'],['시연 경계','전체 미리보기는 종료 효과음 시점만 표시합니다. 개별 1회/3회 미리듣기는 재생 상태만 시연하며 문서에서 실제 소리는 나지 않습니다.']]}
 ,restsettings:{title:'SETTING-03 · 세트 사이 휴식',items:[['구간','목표 반복 횟수 상한 1~10·11~12·13 이상. 시작 세트·끝 세트는 화면 문구입니다. 경계값·추가·삭제는 비활성입니다.'],['저장','운영에서는 양의 정수 초 세 값을 계정 서버에 저장합니다. 이 시안은 메모리에서만 변경·취소를 시연합니다.']]}
 ,exerciselist:{title:'CATALOG-01 · 표준 운동 목록',items:[['확정 정책','관리자가 표준 종목 전체를 관리. 사용자는 이름·별칭 검색, 목록/상세 읽기만 가능. 사용자별 추가·이름 변경·삭제 없음.'],['실제 API','설정 목록은 /api/v1/standard-exercises/catalog에서 이름·별칭·근육·운동 유형·기록 방식·운동 방법·기구 설명을 조회합니다. 웨이트 신규 선택은 /search-data의 ID·이름·별칭·근육을 사용합니다. 유산소 신규 선택은 /cardio-choices에서 표준 운동 UUID와 기록 설정 UUID를 구분합니다.'],['연동 상태','현재 PWA에 일반 목록과 웨이트·유산소 신규 선택이 연결돼 있습니다. 이 시안의 공통 검색 배치와 UUID 상세 진입은 후속 구현입니다.']]}
 ,exercisedetail:{title:'CATALOG-02 · 운동 상세',items:[['조회 전용','표준명·별칭·PRIMARY/SECONDARY 세부 근육(대분류 병기), 자세 설명 구획과 GIF 구획 확보.'],['API·연동 상태','Backend UUID 상세 API는 별칭, 순서 있는 PRIMARY(primaryOrder), SECONDARY, 미지정 가능한 분할값, instructionSteps와 selectableForRoutine을 제공합니다. 첫 PRIMARY에만 핵심 태그를 표시합니다. PWA 상세 화면은 후속 연결입니다. 실제 GIF는 보호 경로 전달 계약과 파일 제공 조건을 충족한 뒤 연결합니다.'],['문맥','표준 운동의 기구 설명과 개인 장비 설정을 구분합니다. 제조사·부하 방식 선택은 루틴 배치와 진행 세션에서 제공합니다.']]}
@@ -2301,7 +2301,7 @@ function restAlertSettings(){
     '<div class="rest-slot" data-muted="'+!d.bottom+'"><small>하단</small><div class="rest-mini"><div class="rest-mini-bar" data-rest-flash="bottom"><b>다음 세트 준비</b><strong data-rest-preview-seconds="seconds">'+seconds+'초</strong></div></div></div></div>':'')+
     (locked&&!dim?'<p class="tiny muted" id="restPreviewSound">무음 시연</p>'+button('end','미리보기 종료'):'')+'</div>'):'';
   return '<section class="rest-wire-settings">'+recordSubpageHeader('휴식 타이머 알림','settingsmain')+box(
-    '<section class="rest-setting">'+heading('dim','화면 어둡게',dim)+(dim?'<p class="tiny muted">휴식 종료 12초 전부터 화면을 어둡게 표시해요.</p>':'')+'</section>'+
+    '<section class="rest-setting">'+heading('dim','화면 어둡게',dim)+(dim?'<p class="tiny muted">휴식이 시작되면 바로 화면을 어둡게 하고 남은 시간을 크게 보여줘요.</p>':'')+'</section>'+
     '<section class="rest-setting">'+heading('flash','화면 깜빡임',flash)+flashes+'</section>'+
     '<section class="rest-setting">'+heading('sound','효과음',d.sound,1)+volume+'</section>'+
     (d.sound?'<section class="rest-setting">'+heading('middle','중간 알림음',d.middle,3)+(d.middle?times('middleAt','휴식 종료 몇 초 전에 알릴까요?',[20,30,60]):'')+'</section>':''))+

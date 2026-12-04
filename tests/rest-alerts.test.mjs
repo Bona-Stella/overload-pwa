@@ -21,7 +21,7 @@ test('rest alert visuals use the current time, do not overlap and exclude unsele
   }
   const dim = { ...defaultRestAlerts, visual: 'dim' }
   assert.equal(REST_PREVIEW_SECONDS, 12)
-  assert.deepEqual(restAlertVisual(dim, 12), { dim: true, top: false, bottom: false })
-  for (const seconds of [0, 13, 38]) assert.deepEqual(restAlertVisual(dim, seconds), { dim: false, top: false, bottom: false })
+  for (const seconds of [180, 38, 13, 12, 10, 1]) assert.deepEqual(restAlertVisual(dim, seconds), { dim: true, top: false, bottom: false })
+  assert.deepEqual(restAlertVisual(dim, 0), { dim: false, top: false, bottom: false })
   assert.deepEqual(restAlertVisual({ ...dim, visual: 'off' }, 5), { dim: false, top: false, bottom: false })
 })

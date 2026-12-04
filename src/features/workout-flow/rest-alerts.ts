@@ -50,5 +50,5 @@ export function accountAlertPreferences(alerts: RestAlerts): AccountRestAlerts {
 
 export function restAlertVisual(alerts: RestAlerts, seconds: number) {
   const flashing = alerts.visual === 'flash' && seconds > 0 && seconds <= alerts.threshold
-  return { dim: alerts.visual === 'dim' && seconds > 0 && seconds <= 12, top: flashing && alerts.top, bottom: flashing && alerts.bottom }
+  return { dim: alerts.visual === 'dim' && seconds > 0, top: flashing && alerts.top, bottom: flashing && alerts.bottom }
 }

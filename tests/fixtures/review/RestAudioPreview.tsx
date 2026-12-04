@@ -108,7 +108,7 @@ function useReviewEditor({ controller, server }: ReviewEditor) {
   }, [controller, server])
   return state
 }
-function ReviewWorkout({ reset, swipe, matrix }: { reset: () => void; swipe: boolean; matrix: boolean }) {
+function ReviewWorkout({ reset, swipe, matrix, dimRest }: { reset: () => void; swipe: boolean; matrix: boolean; dimRest: boolean }) {
   const [editor] = useState(() => createReviewWorkout(swipe, matrix))
   const { controller } = editor
   const state = useReviewEditor(editor)
@@ -117,7 +117,8 @@ function ReviewWorkout({ reset, swipe, matrix }: { reset: () => void; swipe: boo
     <Button onClick={reset}>10초 검토 다시 시작</Button>
   </aside>
     {state.workout?.finish ? <p role="status">검토 운동을 종료했습니다.</p> :
-      state.workout ? <LocalWorkoutView settings={{ ...reviewSettings, userId: editor.server.userId, dataGeneration: editor.server.dataGeneration, rest }} state={state} controller={controller} definitions={exercises} createSetId={newId} onHome={reset} /> :
+      state.workout ? <LocalWorkoutView settings={{ ...reviewSettings, userId: editor.server.userId, dataGeneration: editor.server.dataGeneration,
+        rest, alerts: dimRest ? { ...reviewSettings.alerts, visual: 'DIM' } : reviewSettings.alerts }} state={state} controller={controller} definitions={exercises} createSetId={newId} onHome={reset} /> :
         <p role="alert">{state.issue ?? '검토 운동을 열지 못했습니다.'}</p>}
   </>
 }
@@ -210,6 +211,8 @@ export default function RestAudioPreview() {
   if (query.get('process') === '1') return <WorkoutProcessPreview plan={plan === 'weight' || plan === 'cardio' ? plan : 'mixed'} withRecommendation={query.get('review') === '1'} />
   const swipe = query.get('swipe') === '1'
   return <AppShell authenticated focused tab="home" onNavigate={() => {}}>
-    <CombinationMemoProvider key={attempt} session={memos} online={false}><ReviewWorkout reset={reset} swipe={swipe} matrix={swipe && query.get('matrix') === '1'} /></CombinationMemoProvider>
+    <CombinationMemoProvider key={attempt} session={memos} online={false}>
+      <ReviewWorkout reset={reset} swipe={swipe} matrix={swipe && query.get('matrix') === '1'} dimRest={query.get('visual') === 'dim'} />
+    </CombinationMemoProvider>
   </AppShell>
 }
