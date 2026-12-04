@@ -29,10 +29,10 @@ function adjustReps(value: string, direction: -1 | 1) {
   const next = adjustRepsDraft(value, direction)
   return next !== null && Number(next) <= MAX_REPS ? next : null
 }
-export function KgWheel({ label, value, onChange, step = 2.5, compact = false, preview, disabled, required = false, valueState, valueNote, stableValue, prominent, plainSteps }: {
-  label: string; value: string; onChange: (value: string) => void; step?: 1 | 2.5; compact?: boolean; preview?: boolean; disabled?: boolean; required?: boolean; valueState?: NumericValueState; valueNote?: string; stableValue?: boolean; prominent?: boolean; plainSteps?: boolean
+export function KgWheel({ label, value, onChange, step = 2.5, compact = false, preview, disabled, pending, required = false, valueState, valueNote, stableValue, prominent, plainSteps }: {
+  label: string; value: string; onChange: (value: string) => void; step?: 1 | 2.5; compact?: boolean; preview?: boolean; disabled?: boolean; pending?: boolean; required?: boolean; valueState?: NumericValueState; valueNote?: string; stableValue?: boolean; prominent?: boolean; plainSteps?: boolean
 }) {
-  return <NumberWheel preview={preview} disabled={disabled} label={label} value={value} onChange={onChange} unit="kg" start="0"
+  return <NumberWheel preview={preview} disabled={disabled} pending={pending} label={label} value={value} onChange={onChange} unit="kg" start="0"
     displayValue={!value && !required ? '—' : undefined} valueState={valueState ?? (!value && !required ? 'empty' : undefined)} valueNote={valueNote}
     adjust={(value, direction) => adjustKg(value, direction, step)} validate={value => required || value.trim() ? weightDraft(value) : ''}
     stepLabel={compact || plainSteps ? '' : String(step)} compactStepper={compact} plainSteps={plainSteps} stableValue={stableValue} prominent={prominent} />

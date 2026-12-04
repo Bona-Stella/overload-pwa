@@ -13,6 +13,7 @@ import ui from './ui.module.css'
 const rowHeight = 52
 type Props = {
   label: string; value: string; onChange: (value: string) => void; disabled?: boolean; unit: string
+  pending?: boolean
   adjust: WheelAdjust
   validate: (value: string) => string; start: string; stepLabel?: string; plainSteps?: boolean; hideSteps?: boolean
   compactStepper?: boolean; preview?: boolean; inputMode?: 'numeric' | 'decimal' | 'text'
@@ -52,7 +53,7 @@ export function NumberWheelReadout({ value, unit, plainSteps, label }: { value: 
   </div>
 }
 
-function NumberWheelControls({ label, value, onChange, disabled, unit, adjust, stepLabel = '', plainSteps, hideSteps, compactStepper, displayValue, describeBlank, showEmptyUnit, valueState, valueNote, stableValue, prominent, renderTrigger, open, children }:
+function NumberWheelControls({ label, value, onChange, disabled, pending, unit, adjust, stepLabel = '', plainSteps, hideSteps, compactStepper, displayValue, describeBlank, showEmptyUnit, valueState, valueNote, stableValue, prominent, renderTrigger, open, children }:
   Omit<Props, 'onChange' | 'validate' | 'start'> & { onChange?: Props['onChange']; open?: () => void; children?: React.ReactNode }) {
   const change = (direction: -1 | 1) => {
     const next = adjust(value, direction)
@@ -63,14 +64,14 @@ function NumberWheelControls({ label, value, onChange, disabled, unit, adjust, s
   const showUnit = (showEmptyUnit || (value || displayValue !== undefined && displayValue !== '—') && (state !== 'empty' || !valueState)) && unit
   const description = state === 'empty' ? numericStateDescription.empty
     : [shownValue === '—' ? numericStateDescription.empty : shownValue, showUnit, numericStateDescription[state], valueNote].filter(Boolean).join(' ')
-  if (renderTrigger) return <>{renderTrigger(open, disabled)}{children}</>
-  return <div className={`${styles.control} ${stepLabel ? styles.weightControl : ''} ${plainSteps ? styles.plainSteps : ''} ${hideSteps ? styles.hideSteps : ''} ${compactStepper ? styles.compactStepper : ''} ${stableValue || prominent ? styles.stable : ''} ${prominent ? styles.prominent : ''}`} role="group" aria-label={label}>
-    {!hideSteps&&<Button shape="control" aria-label={label + ' 감소'} disabled={disabled || adjust(value, -1) === null} onClick={onChange && (() => change(-1))}>{iconGlyphs.subtract}{stepLabel}</Button>}
+  if (renderTrigger) return <>{renderTrigger(open, disabled || pending)}{children}</>
+  return <div className={`${styles.control} ${stepLabel ? styles.weightControl : ''} ${plainSteps ? styles.plainSteps : ''} ${hideSteps ? styles.hideSteps : ''} ${compactStepper ? styles.compactStepper : ''} ${stableValue || prominent ? styles.stable : ''} ${prominent ? styles.prominent : ''}`} role="group" aria-label={label} aria-busy={pending || undefined}>
+    {!hideSteps&&<Button shape="control" aria-label={label + ' 감소'} pending={pending} disabled={disabled || adjust(value, -1) === null} onClick={onChange && (() => change(-1))}>{iconGlyphs.subtract}{stepLabel}</Button>}
     <Button shape="control" className={compactStepper ? styles.valueButton : undefined} aria-label={label} aria-description={description}
-      data-wheel-value data-wheel-empty={state === 'empty' || undefined} disabled={disabled} onClick={open}>
+      data-wheel-value data-wheel-empty={state === 'empty' || undefined} pending={pending} disabled={disabled} onClick={open}>
       <WheelValue stable={stableValue || prominent} value={shownValue} unit={showUnit || undefined} state={valueState} />
     </Button>
-    {!hideSteps&&<Button shape="control" aria-label={label + ' 증가'} disabled={disabled || adjust(value, 1) === null} onClick={onChange && (() => change(1))}>{iconGlyphs.add}{stepLabel}</Button>}
+    {!hideSteps&&<Button shape="control" aria-label={label + ' 증가'} pending={pending} disabled={disabled || adjust(value, 1) === null} onClick={onChange && (() => change(1))}>{iconGlyphs.add}{stepLabel}</Button>}
     {children}
   </div>
 }

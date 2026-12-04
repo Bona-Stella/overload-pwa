@@ -15,7 +15,7 @@ function transientLookupError(error: unknown) {
 
 function useSuggestions<Api, T extends { key: string }, Result extends { key: string }>(
   api: Api | undefined, scope: Scope | null, items: T[], revision: number,
-  read: Read<Api, T, Result>, onInvalid?: (error: unknown) => void, editorKey?: string,
+  read: Read<Api, T, Result>, onInvalid?: (error: unknown) => void, editorKey?: string, keepOnTransientFailure = true,
 ): Suggestions<Result> {
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -56,7 +56,7 @@ function useSuggestions<Api, T extends { key: string }, Result extends { key: st
       if (abort.signal.aborted) return
       const invalid = boundaryError(error)
       if (invalid) onInvalid?.(error)
-      const keep = request.owner.editorKey && !invalid && transientLookupError(error)
+      const keep = keepOnTransientFailure && request.owner.editorKey && !invalid && transientLookupError(error)
       setState(current => current?.request === request ? {
         request, values: new Map(items.map(({ key }) => [key, { status: 'failed', value: keep ? current.values.get(key)?.value : undefined }])),
       } : current)
@@ -69,7 +69,7 @@ function useSuggestions<Api, T extends { key: string }, Result extends { key: st
         setState(current => current?.request === request ? { request, values } : current)
       })
     return () => abort.abort()
-  }, [request, read, onInvalid])
+  }, [request, read, onInvalid, keepOnTransientFailure])
 
   return state?.request === request ? state.values : new Map()
 }
@@ -80,8 +80,8 @@ const readWeights: Read<WeightApi, WeightLookup, RecentPerformance> = (api, scop
 const readCardio: Read<CardioApi, CardioLookup, RecentCardio> = (api, scope, items, signal) => api.recentCardio(scope, items, signal)
 
 export function useRecentPerformance(api: WeightApi | undefined, scope: Scope | null, items: WeightLookup[],
-  revision: number, onInvalid?: (error: unknown) => void, editorKey?: string) {
-  return useSuggestions(api, scope, items, revision, readWeights, onInvalid, editorKey)
+  revision: number, onInvalid?: (error: unknown) => void, editorKey?: string, { keepOnTransientFailure }: { keepOnTransientFailure?: boolean } = {}) {
+  return useSuggestions(api, scope, items, revision, readWeights, onInvalid, editorKey, keepOnTransientFailure)
 }
 
 export function useRecentCardio(api: CardioApi | undefined, scope: Scope | null, items: CardioLookup[],

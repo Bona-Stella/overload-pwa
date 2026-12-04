@@ -2,6 +2,13 @@
 .search .controls[data-expanded] { grid-template-columns:minmax(0,1fr) 42px; }
 .search .controls > label[hidden] { display:none; }
 .search .controls input { height:44px; min-height:44px; padding:8px 12px; border-radius:999px; }
+.search .controls .queryWithClear input { padding-inline-end:44px; }
+.search .queryClear {
+  position:absolute; inset-block:0; inset-inline-end:0;
+  display:grid; place-items:center; width:44px; min-height:44px; padding:0;
+  border:0; border-radius:50%;
+}
+.search .queryClear:focus-visible { outline-offset:-3px; }
 .search .controls select { height:42px; min-height:42px; padding:8px; }
 .search .controls > .disclosure { position:static; display:grid; place-items:center; width:42px; height:42px; min-height:42px; padding:0; border:1px solid var(--border-focus); border-radius:50%; background:var(--accent-soft); color:var(--accent); line-height:1; }
 .disclosure > svg { display:block; }

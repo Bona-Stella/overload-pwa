@@ -10,7 +10,7 @@ import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { reviewFixtureEntry } from './fixtures/review-server.mjs'
 
-test('routine UI preserves individual edits and supports weekly views, compact cards, independent filters and atomic schedule editing', { timeout: 90000 }, async () => {
+async function withRoutineBrowser(run, query = '') {
   const directory = resolve('logs/routine-ui'), profile = resolve(directory, 'profile-' + crypto.randomUUID())
   await mkdir(profile, { recursive: true })
   const server = await createServer({ configFile: false, envDir: false, cacheDir: resolve(directory,'vite-cache'),
@@ -33,8 +33,20 @@ test('routine UI preserves individual edits and supports weekly views, compact c
       if (m.method === 'Runtime.exceptionThrown') browserErrors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)
     }
     ws.onclose = () => { for (const p of pending.values()) p.reject(Error('Browser closed')); pending.clear() }
-    await send('Runtime.enable'); await send('Page.enable'); await send('Page.navigate', { url: origin })
+    await send('Runtime.enable'); await send('Page.enable'); await send('Page.navigate', { url: origin + '/' + query })
+    await run({ send, evaluate, wait, origin, browserErrors })
+  } finally {
+    if (ws?.readyState === 1) { try { await send('Browser.close') } catch { /* closed */ } }
+    if (browser?.exitCode === null) await new Promise(r => browser.once('exit', r))
+    ws?.close(); await server.close()
+    const own = relative(directory, profile)
+    assert(!isAbsolute(own) && /^profile-[a-f0-9-]+$/.test(own))
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  }
+}
 
+test('routine UI preserves individual edits and supports weekly views, compact cards, independent filters and atomic schedule editing', { timeout: 90000 }, () =>
+  withRoutineBrowser(async ({ send, evaluate, wait, origin, browserErrors }) => {
     await wait(()=>evaluate('!!window.ui'),'fixture loaded')
     const click=async text=>{await evaluate(`[...(Array.from(document.querySelectorAll('dialog[open]')).at(-1)??document).querySelectorAll('button,summary')].find(b=>b.textContent.trim()===${JSON.stringify(text)}&&!b.disabled).click()`);await new Promise(r=>setTimeout(r,80))}
     const dialogText = () => evaluate('document.querySelector("dialog[open]")?.textContent')
@@ -454,7 +466,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
       const cap = getComputedStyle(day, '::after')
       const slot = getComputedStyle(day.firstElementChild, '::before')
       return { date: day.firstElementChild.textContent, dot: slot.content !== 'none', dotColor: slot.backgroundColor,
-        border: cap.borderTopColor, weekday: getComputedStyle(day.children[1]).color, info: getComputedStyle(day.children[2]).color }
+        border: cap.borderTopColor, borderWidth: cap.borderTopWidth, weekday: getComputedStyle(day.children[1]).color, info: getComputedStyle(day.children[2]).color }
     })()`)
     const assertPlanTextColors = async label => {
       const colors = await evaluate(`[...document.querySelectorAll('[aria-label="${label}"] [data-week-info]')].map(info =>
@@ -468,9 +480,11 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.equal(otherBase.date, '')
     assert.equal(todayBase.dot, true)
     assert.equal(otherBase.dot, false)
-    assert.notEqual(todayBase.dotColor, todayBase.border)
+    assert.equal(todayBase.border, 'rgb(53, 57, 65)')
+    assert.equal(todayBase.borderWidth, '1px')
+    assert.equal(otherBase.border, 'rgba(0, 0, 0, 0)')
     await tap(todayTile)
-    assert.deepEqual(await dateDisplay(todayTile), { ...todayBase, border: todayBase.dotColor, weekday: todayBase.dotColor })
+    assert.deepEqual(await dateDisplay(todayTile), { ...todayBase, border: todayBase.dotColor, borderWidth: '2px', weekday: todayBase.dotColor })
     const detailStyle = selector => evaluate(`(() => {
       const detail = document.querySelector(${JSON.stringify(selector)})
       const style = getComputedStyle(detail)
@@ -479,7 +493,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     const routineDetailStyle = await detailStyle('p:has(> button[aria-label="요일 필터 해제"])')
     await tap(otherTile)
     assert.deepEqual(await dateDisplay(otherTile), {
-      ...otherBase, dot: true, dotColor: todayBase.dotColor, border: todayBase.dotColor, weekday: todayBase.dotColor,
+      ...otherBase, dot: true, dotColor: todayBase.dotColor, border: todayBase.dotColor, borderWidth: '2px', weekday: todayBase.dotColor,
     })
     assert.deepEqual(await dateDisplay(todayTile), { ...todayBase, dotColor: 'rgb(169, 173, 183)' })
     await tap(otherTile)
@@ -1123,12 +1137,199 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await wait(()=>evaluate(`document.querySelector('[aria-label="가로 주간 일정"]').textContent.includes('휴식')`))
 
 
-  } finally {
-    if (ws?.readyState === 1) { try { await send('Browser.close') } catch { /* closed */ } }
-    if (browser?.exitCode === null) await new Promise(r => browser.once('exit', r))
-    ws?.close(); await server.close()
-    const own = relative(directory, profile)
-    assert(!isAbsolute(own) && /^profile-[a-f0-9-]+$/.test(own))
-    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-  }
-})
+  }))
+
+test('F-52 publishes the selected equipment and resolved weight together', { timeout: 60000 }, () =>
+  withRoutineBrowser(async ({ send, evaluate, wait, origin, browserErrors }) => {
+    await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 2, mobile: true })
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+    const card = '[aria-label="웨이트 1"]'
+    const manufacturer = `${card} [data-dropdown-label="제조사 · 선택"]`
+    const load = `${card} [data-dropdown-label="부하 방식 · 선택"]`
+    const wheel = `${card} button[aria-label="설정 중량"]`
+    const memo = `${card} textarea`
+    const brand = number => `d3200000-0000-4000-8000-00000000010${number}`
+    const frames = () => evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+    const read = async (index, manufacturerId, loadType) => {
+      const items = await wait(() => evaluate(`window.equipmentReads[${index}]?.items`))
+      assert.deepEqual(items.map(item => [item.manufacturerId, item.loadType]), [[manufacturerId, loadType]])
+    }
+    const respond = (index, value) => evaluate(`window.equipmentReads[${index}].resolve(${JSON.stringify(value)})`)
+    const tap = async selector => {
+      const { x, y } = await evaluate(`(() => {
+        const node = document.querySelector(${JSON.stringify(selector)})
+        node.scrollIntoView({ block: 'center' })
+        const box = node.getBoundingClientRect()
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+      })()`)
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`)
+    const clickText = (selector, label) => evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(node => node.textContent.trim() === ${JSON.stringify(label)}).click()`)
+    const change = async (selector, value) => {
+      await tap(selector)
+      const panel = await wait(() => evaluate(`document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-controls')`))
+      await tap(`[id="${panel}"] [role="option"][data-value="${value}"]`)
+    }
+    const field = selector => evaluate(`document.querySelector(${JSON.stringify(selector)})?.value`)
+    const enter = (selector, value, kind = 'HTMLInputElement') => evaluate(`(() => {
+      const field = document.querySelector(${JSON.stringify(selector)})
+      field.focus()
+      Object.getOwnPropertyDescriptor(${kind}.prototype, 'value').set.call(field, ${JSON.stringify(value)})
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+      field.blur()
+    })()`)
+    const startTrace = () => evaluate(`(() => {
+      const snapshots = [], original = document.querySelector(${JSON.stringify(card)})
+      const sample = () => {
+        const node = document.querySelector(${JSON.stringify(card)})
+        const value = node?.querySelector('[aria-label="설정 중량"] button[data-wheel-value]')
+        const state = [node?.querySelector(${JSON.stringify(manufacturer)})?.dataset.value,
+          node?.querySelector(${JSON.stringify(load)})?.dataset.value,
+          value?.textContent.trim(), value?.parentElement.parentElement.querySelector('div > small')?.textContent,
+          node === original]
+        if (JSON.stringify(snapshots.at(-1)) !== JSON.stringify(state)) snapshots.push(state)
+      }
+      const observer = new MutationObserver(sample)
+      observer.observe(document.querySelector('form[aria-label^="루틴"]'), { subtree: true, attributes: true, childList: true, characterData: true })
+      let frame
+      const tick = () => { sample(); frame = requestAnimationFrame(tick) }
+      tick()
+      window.endEquipmentTrace = () => { observer.disconnect(); cancelAnimationFrame(frame); sample(); return snapshots }
+    })()`)
+    const capture = () => evaluate('window.endEquipmentTrace()')
+    const expectWeight = value => wait(() => evaluate(`document.querySelector(${JSON.stringify(wheel)})?.textContent.trim() === ${JSON.stringify(value)}`))
+    const displayed = (manufacturerId, loadType, weight, step) => [manufacturerId, loadType, weight, `${step}kg 단위`, true]
+    await expectWeight('55 kg')
+    await enter(memo, 'A 원판 메모', 'HTMLTextAreaElement')
+    await startTrace()
+    await change(manufacturer, brand(1))
+    await read(0, brand(1), 'PLATE')
+    await frames()
+    assert.deepEqual(await evaluate(`(() => { const button = document.querySelector(${JSON.stringify(wheel)}); return [button.disabled, getComputedStyle(button).opacity] })()`), [true, '1'])
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(memo)}).readOnly`), true)
+    assert.equal(await field(memo), 'A 원판 메모')
+    await click('form[aria-label="루틴 편집"] button[type=submit]')
+    await wait(() => evaluate('document.body.innerText.includes("이전 중량을 확인 중이에요")'))
+    assert.equal(await evaluate('window.ui.saved.length'), 0)
+    await respond(0, null)
+    await expectWeight('0 kg')
+    const manufacturerTrace = await capture()
+    await enter(memo, 'B 원판 메모', 'HTMLTextAreaElement')
+    await change(manufacturer, brand(0))
+    await expectWeight('55 kg')
+    assert.equal(await field(memo), 'A 원판 메모')
+
+    await startTrace()
+    await change(load, 'DUMBBELL')
+    await read(1, brand(0), 'DUMBBELL')
+    await frames()
+    await respond(1, '32.123456')
+    await expectWeight('32.123456 kg')
+    const loadTrace = await capture()
+    const original = displayed(brand(0), 'PLATE', '55 kg', 2.5)
+    assert.deepEqual({ manufacturerTrace, loadTrace }, {
+      manufacturerTrace: [original, displayed(brand(1), 'PLATE', '0 kg', 2.5)],
+      loadTrace: [original, displayed(brand(0), 'DUMBBELL', '32.123456 kg', 1)],
+    })
+
+    await change(load, 'PLATE')
+    await expectWeight('55 kg')
+    await startTrace()
+    await change(manufacturer, brand(1))
+    await read(2, brand(1), 'PLATE')
+    await change(load, 'STACK')
+    await read(3, brand(1), 'STACK')
+    await change(manufacturer, brand(2))
+    await read(4, brand(2), 'STACK')
+    await respond(4, '42.5')
+    await expectWeight('42.5 kg')
+    await respond(3, '80')
+    await respond(2, '95')
+    await frames()
+    assert.deepEqual(await capture(), [original, displayed(brand(2), 'STACK', '42.5 kg', 2.5)])
+
+    await startTrace()
+    await change(load, 'DUMBBELL')
+    await read(5, brand(2), 'DUMBBELL')
+    await change(load, 'STACK')
+    await read(6, brand(2), 'STACK')
+    await respond(5, '80')
+    await respond(6, '42.5')
+    await frames()
+    assert.deepEqual(await capture(), [displayed(brand(2), 'STACK', '42.5 kg', 2.5)])
+
+    await startTrace()
+    await change(manufacturer, brand(1))
+    await read(7, brand(1), 'STACK')
+    await frames()
+    await respond(7, 'failed')
+    await expectWeight('입력')
+    const failed = await capture()
+    assert.deepEqual(failed, [displayed(brand(2), 'STACK', '42.5 kg', 2.5), displayed(brand(1), 'STACK', '입력', 2.5)])
+    await click('form[aria-label="루틴 편집"] button[type=submit]')
+    await wait(() => evaluate('document.body.innerText.includes("이전 중량을 확인하지 못했어요. 설정 중량을 입력해 주세요.")'))
+    assert.equal(await evaluate('window.ui.saved.length'), 0)
+    await tap(wheel)
+    await wait(() => evaluate('!!document.querySelector("dialog[open]")'))
+    await clickText('dialog[open] button', '직접 입력')
+    await wait(() => evaluate('!!document.querySelector("dialog[open] input")'))
+    await clickText('dialog[open] button', '취소')
+
+    await change(load, 'PLATE')
+    await read(8, brand(1), 'PLATE')
+    await respond(8, null)
+    await expectWeight('0 kg')
+    assert.equal(await field(memo), 'B 원판 메모')
+    await click(`${card} button[aria-label="설정 중량 증가"]`)
+    await expectWeight('2.5 kg')
+    await click(`${card} button[aria-label="설정 중량 감소"]`)
+    await expectWeight('0 kg')
+    await click('form[aria-label="루틴 편집"] button[type=submit]')
+    const update = await wait(() => evaluate('window.ui.saved[0]'))
+    const { id, standardExerciseId, ...placement } = update.weightPlacements[0]
+    assert.deepEqual(placement, { mode: 'NEW', manufacturerId: brand(1), loadType: 'PLATE', setCount: 3, minReps: 6, maxReps: 10, initialWeightKg: '0' })
+    assert.notEqual(id, '50000000-1111-4222-8333-000000000001')
+    assert.equal(standardExerciseId, '40000000-1111-4222-8333-000000000001')
+    assert.deepEqual(update.weightApprovals, [])
+    assert.equal(update.weightPlacements[1].mode, 'EXISTING')
+
+    await send('Page.navigate', { url: origin + '/?equipment=create' })
+    await wait(() => evaluate(`!!document.querySelector('form[aria-label="루틴 생성"]')`))
+    await enter('input[placeholder="나의 루틴"]', 'F-52 생성 검사')
+    await clickText('form[aria-label="루틴 생성"] button', '+ 웨이트 종목 추가')
+    const search = '[aria-label="표준 운동 목록"] li > button:first-child'
+    await wait(() => evaluate(`!!document.querySelector(${JSON.stringify(search)})`))
+    await click(search)
+    await read(0, null, null)
+    await respond(0, '25')
+    await expectWeight('25 kg')
+    await startTrace()
+    await change(load, 'DUMBBELL')
+    await read(1, null, 'DUMBBELL')
+    await frames()
+    await respond(1, '17.25')
+    await expectWeight('17.25 kg')
+    assert.deepEqual(await capture(), [displayed('', '', '25 kg', 1), displayed('', 'DUMBBELL', '17.25 kg', 1)])
+    await evaluate('window.ui.refreshRecords()')
+    await read(2, null, 'DUMBBELL')
+    await expectWeight('17.25 kg')
+    await click('form[aria-label="루틴 생성"] button[type=submit]')
+    await wait(() => evaluate('document.body.innerText.includes("이전 중량을 확인 중이에요")'))
+    assert.equal(await evaluate('window.ui.saved.length'), 0)
+    await respond(2, 'failed')
+    await expectWeight('입력')
+    await click('form[aria-label="루틴 생성"] button[type=submit]')
+    await wait(() => evaluate('document.body.innerText.includes("이전 중량을 확인하지 못했어요. 설정 중량을 입력해 주세요.")'))
+    assert.equal(await evaluate('window.ui.saved.length'), 0)
+    await evaluate('window.ui.refreshRecords()')
+    await read(3, null, 'DUMBBELL')
+    await respond(3, '17.25')
+    await expectWeight('17.25 kg')
+    await click('form[aria-label="루틴 생성"] button[type=submit]')
+    const created = await wait(() => evaluate('window.ui.saved[0]'))
+    assert.equal(created.weightPlacements[0].initialWeightKg, '17.25')
+    assert.equal(created.weightPlacements[0].loadType, 'DUMBBELL')
+    assert.deepEqual(browserErrors, [])
+  }, '?equipment=edit'))

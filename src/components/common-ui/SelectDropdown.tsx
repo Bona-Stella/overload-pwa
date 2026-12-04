@@ -10,7 +10,7 @@ export type DropdownOption = {
   disabled?: boolean
 }
 
-export function SelectDropdown({ label, options, value, onChange, disabled, variant = 'value', className, onOpen, placeholder, selected }: {
+export function SelectDropdown({ label, options, value, onChange, disabled, variant = 'value', className, onOpen, placeholder, selected, allowReselect }: {
   label: string
   options: DropdownOption[]
   value?: string
@@ -21,6 +21,7 @@ export function SelectDropdown({ label, options, value, onChange, disabled, vari
   onOpen?: () => void
   placeholder?: string
   selected?: boolean
+  allowReselect?: boolean
 }) {
   const current = options.find(option => option.id === value)?.name
   return <ConnectedDropdown label={label} value={current ?? placeholder ?? label} disabled={disabled}
@@ -28,7 +29,7 @@ export function SelectDropdown({ label, options, value, onChange, disabled, vari
     {close => <div className={styles.scroll} data-dropdown-scroll role="listbox" aria-label={label}>
       {options.map(option => <button key={option.id} type="button" role="option" className={styles.item} data-dropdown-item
         data-value={option.id} aria-selected={value === option.id} data-description={!!option.description || undefined} disabled={option.disabled}
-        onClick={() => { close(); if (option.id !== value) onChange(option.id) }}>
+        onClick={() => { close(); if (option.id !== value || allowReselect) onChange(option.id) }}>
         {option.description ? <><strong className={optionText.title}>{option.name}</strong><small className={optionText.description}>{option.description}</small></> : option.name}
       </button>)}
       {!options.length && <p className={styles.empty} role="status">선택할 항목이 없어요.</p>}

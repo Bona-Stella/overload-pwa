@@ -112,7 +112,7 @@ export function CatalogView({ items, failed = false, message, refreshing = false
       <Card className={styles.catalogCard}>
         <div className={styles.sectionHeader}><h2>표준 운동</h2><span className={styles.tag}>조회 전용</span></div>
         {items === null ? failed ? <ContentError embedded title={readIssue} action={retry} /> : <LoadingSkeleton layout="row" label="운동 목록을 불러오고 있어요." /> :
-          <ExerciseSearch exercises={items} resetOnSelect={false} defaultOpen
+          <ExerciseSearch exercises={items} resetOnSelect={false} defaultOpen showQueryClear
             onSelect={(item, event) => openDetail(item, event.currentTarget)} />}
         {failed && items && retry}
         {reviewNote && <p className={styles.description}>{reviewNote}</p>}

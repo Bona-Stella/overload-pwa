@@ -22,6 +22,7 @@ registerHooks({load(url,context,next){
 }})
 const {previewClosedSummary}=await import('./fixtures/review/closed-records.ts')
 const {SessionRecordCard}=await import('../src/features/history/RecordFeed.tsx')
+const {RecentWorkout}=await import('../src/features/home/RecentWorkout.tsx')
 const {WorkoutSummary}=await import('../src/features/workout-flow/WorkoutSummary.tsx')
 const {WeightReview}=await import('../src/features/workout-flow/WeightReview.tsx')
 const {SearchList}=await import('../src/components/SearchList.tsx')
@@ -69,6 +70,18 @@ test('partial timing keeps confirmed time apart from official time and nonperfor
  assert.equal(compactDuration(-1),'—');assert.equal(compactDuration('14999'),'0:14')
  assert.equal(compactDuration('3599999'),'59:59');assert.equal(compactDuration('3600000'),'1:00:00')
  assert.equal(recordKg('99999999999999.999999'),'99,999,999,999,999.999999kg')
+})
+
+test('record cards show one server-confirmed correction tag next to the date, while Home omits it', () => {
+ const row = previewClosedSummary(mixedRecord())
+ const tag = /data-kind="corrected">수정됨/g
+ for (const recordCorrected of [false, true]) {
+  const props = { row: { ...row, version: '9', recordCorrected }, onOpen() {} }
+  const record = render(SessionRecordCard, props)
+  assert.equal([...record.matchAll(tag)].length, Number(recordCorrected))
+  if (recordCorrected) assert.match(record, /<\/time><span[^>]* data-kind="corrected">수정됨<\/span>/)
+  assert.doesNotMatch(render(RecentWorkout, props), /수정됨/)
+ }
 })
 test('server reasons keep missing distance and unverifiable evidence visible together',()=>{
  const s=mixedRecord()
@@ -179,6 +192,16 @@ test('only the catalog opts into initially open results and tags',()=>{
  const props={query:'',onQuery:()=>{},options:[],onSelect:()=>{},onClear:()=>{},tags:{label:'운동 부위',selected:'ALL',options:[{id:'ALL',name:'전체'}],onSelect:()=>{}}}
  assert.doesNotMatch(render(SearchList,props),/운동 부위 필터/)
  assert.match(render(SearchList,{...props,defaultOpen:true}),/운동 부위 필터/)
+})
+
+test('the inner query clear control requires an open search with text and explicit opt-in', () => {
+ const props = { query: '벤치', onQuery() {}, options: [], onSelect() {}, onClear() {} }
+ for (const overrides of [{ defaultOpen: true }, { showQueryClear: true }, { defaultOpen: true, showQueryClear: true, query: '' }]) {
+  assert.doesNotMatch(render(SearchList, { ...props, ...overrides }), /aria-label="검색어 삭제"/)
+ }
+ const html = render(SearchList, { ...props, defaultOpen: true, showQueryClear: true })
+ assert.match(html, /aria-label="검색어 삭제"/)
+ assert.match(html, /aria-label="검색어 지우기"/)
 })
 
 test('detail keeps one common title, distinguishes unknown timing from zero, and retains historical review states',()=>{

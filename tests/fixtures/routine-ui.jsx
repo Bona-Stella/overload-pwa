@@ -3,7 +3,7 @@ import React from 'react'
 import { createRoot } from 'react-dom/client'
 import { RoutineForm } from '../../src/features/workout-online/RoutineForm.tsx'
 import { WorkoutApi } from '../../src/features/workout-online/api.ts'
-import { routine, scope } from './workout-online-data.mjs'
+import { PLACEMENT, SESSION, SESSION_EXERCISE, routine, scope } from './workout-online-data.mjs'
 import '../../src/index.css'
 import '../../src/App.css'
 import '../../src/features/workout-online/online.css'
@@ -12,10 +12,14 @@ import { AppShell } from '../../src/app/AppShell.tsx'
 import { CombinationMemoProvider } from '../../src/features/workout-online/CombinationMemo.tsx'
 import { reviewCombinationMemos } from './review/workout-model.ts'
 const squatId = '40000000-1111-4222-8333-000000000002'
+const equipmentTest = new URLSearchParams(location.search).get('equipment')
+const manufacturers = ['A', 'B', 'C'].map((name, index) => ({ id: `d3200000-0000-4000-8000-00000000010${index}`, name }))
 const edited=structuredClone(routine)
 edited.weightPlacements[0]={...edited.weightPlacements[0],loadType:'PLATE',approvedWeightKg:'25'}
 edited.weightPlacements.push({...edited.weightPlacements[0],id:'20000000-0000-4000-8000-000000000001',exerciseName:'스쿼트',loadType:'STACK',approvedWeightKg:'30'})
+if (equipmentTest) Object.assign(edited.weightPlacements[0], { manufacturerId: manufacturers[0].id, approvedWeightKg: '55' })
 window.ui={saved:[],closed:0,scheduleCalls:0,routineId:edited.id,secondId:edited.weightPlacements[1].id}
+window.equipmentReads = []
 const activities=[{id:'ca000000-0000-4000-8000-000000000011',activityId:'ca000000-0000-4000-8000-000000000001',aliases:['treadmill run'],category:'RUNNING',name:'러닝머신',kind:'TREADMILL'}]
 const muscle = (number, groupCode, name, role) => ({
   id: 'd3200000-0000-4000-8000-' + String(number).padStart(12, '0'), groupCode, name, role,
@@ -32,8 +36,15 @@ const searchData = { schemaVersion: 1, exercises: [
 ] }
 const api = new WorkoutApi({ async workoutRequest(userId, path, method, body) {
   if (userId !== scope.userId) throw Error('Unexpected account in routine editor fixture')
-  if (path === '/api/v1/workout-sessions/recent-performance/lookup' && method === 'POST')
-    return { status: 200, data: { ...scope, items: body.items.map(({ key }) => ({ key, latestWeight: null, previousRepetitions: null })) } }
+  if (path === '/api/v1/workout-sessions/recent-performance/lookup' && method === 'POST') {
+    const weight = equipmentTest ? await new Promise(resolve => window.equipmentReads.push({ items: body.items, resolve })) : null
+    if (weight === 'failed') return { status: 503, data: null }
+    const ended = { sessionId: SESSION, endedAt: '2026-12-03T12:00:00Z' }
+    return { status: 200, data: { ...scope, items: body.items.map(({ key }) => ({ key,
+      latestWeight: weight === null ? null : { ...ended, performedSetId: PLACEMENT, weightKg: weight },
+      previousRepetitions: weight === null ? null : { ...ended, sessionExerciseId: SESSION_EXERCISE, sourcePlacementId: null, sets: [{ ordinal: 1, reps: 8 }] },
+    })) } }
+  }
   if (method !== 'GET' || body !== undefined) throw Error('Unexpected catalog request in routine editor fixture')
   const root = '/api/v1/standard-exercises/'
   if (path === root + 'search-data') return { status: 200, data: searchData }
@@ -49,5 +60,18 @@ const api = new WorkoutApi({ async workoutRequest(userId, path, method, body) {
   } }
 } })
 const exercises = await api.catalog(scope.userId, new AbortController().signal)
+const controller = { saveRoutine: async body => { window.ui.saved.push(body); return true }, invalidateScope: () => {}, removedRoutine: async () => null }
+const memos = reviewCombinationMemos()
+function Fixture() {
+  const [revision, setRevision] = React.useState(0)
+  window.ui.refreshRecords = () => setRevision(current => current + 1)
+  return <AppShell authenticated focused tab="routines" onNavigate={() => {}}><SearchExerciseDetails api={api} userId={scope.userId}>
+    <CombinationMemoProvider session={memos} online={false}>
+      <RoutineForm routine={equipmentTest === 'create' ? null : edited} manufacturers={equipmentTest ? manufacturers : []}
+        recentApi={api} recentScope={scope} recordsRevision={revision} activities={activities} generation="0" exercises={exercises}
+        busy={false} controller={controller} onClose={() => window.ui.closed++} />
+    </CombinationMemoProvider>
+  </SearchExerciseDetails></AppShell>
+}
 export const root=createRoot(document.getElementById('root'))
-root.render(<AppShell authenticated focused tab="routines" onNavigate={()=>{}}><SearchExerciseDetails api={api} userId={scope.userId}><CombinationMemoProvider session={reviewCombinationMemos()} online={false}><RoutineForm routine={edited} recentApi={api} recentScope={scope} activities={activities} generation="0" exercises={exercises} busy={false} controller={{saveRoutine:async body=>{window.ui.saved.push(body);return true},invalidateScope:()=>{},removedRoutine:async()=>null}} onClose={()=>window.ui.closed++}/></CombinationMemoProvider></SearchExerciseDetails></AppShell>)
+root.render(<Fixture />)
