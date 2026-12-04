@@ -597,6 +597,15 @@ iPhone의 화면 구조를 고려합니다.
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
 
+<a id="n03a-routine-file-handoff"></a>
+
+**N-03A / N-02·N-03B 인계 · 2026-12-04.** FRONT `25fd2bb` 기준 작업 트리의 변경은 제품·인계 문서와 격리 실행기의 V60 확인 범위다. 설정의 기존 데이터 상태 행은 루틴 가져오기, 기존 내보내기 행은 루틴 내보내기로 바꾸는 정책이 확정됐다. 두 메뉴의 화면 구현과 연동은 후속 FRONT 작업이다. [확정 배치](../product/Overload_UI_Decision_Log_v0.9.md#n03a-routine-sharing)
+
+- 내보내기는 `POST /api/v1/routines/export`에 현재 `dataGeneration`, 선택된 `routineIds`, 선택값 `includeEquipmentMemos`를 보낸다. 초기 선택값은 false다. 인증 쿠키와 CSRF를 사용하고, 200 응답 본문 JSON을 `Content-Disposition`의 파일명으로 다운로드한다.
+- 가져오기는 선택한 파일을 클라이언트에서 읽고 루틴명을 보여줄 수 있다. 저장 시 `POST /api/v1/routines/import`에 현재 `dataGeneration`, 새 요청의 UUID `requestId`, 원본 JSON 객체 `file`을 보낸다. 루틴 파일의 숫자 표기와 중복 키가 보존되도록 원본 JSON 객체 텍스트를 본문에 포함한다. 서버가 최종 유효성 검증과 저장을 담당한다.
+- 같은 저장의 네트워크 재시도에서는 UUID와 파일 내용을 유지한다. 새로 가져오기에는 새 UUID를 발급한다. 201 응답의 신규 루틴 ID와 `memoStatus`, 복원·보존 개수로 결과를 표시하고 현재 계정의 루틴 목록을 재조회한다. `SKIPPED_UNVERIFIED`는 루틴 저장 성공이다. 이전 계정이나 세대에서 요청한 파일을 자동으로 현재 계정에 제출하지 않는다.
+- 격리 백엔드 V60에서 통합한 뒤 공통 4175에는 FRONT와 BACKEND를 함께 적용한다. 메모 포함 내보내기를 검수할 때 서버에 영속 `ROUTINE_SHARE_HMAC_KEY` 설정이 필요하다. [요청·응답, 바이트 상한과 오류](../../../overload-server/docs/api/routine-management.md#n03a-routine-file) · [BACKEND 현황](../../../overload-server/docs/engineering/backend.md#n03a-routine-file-status)
+
 <a id="m02-m03-status"></a>
 
 **M-02·M-03 / F-37·F-40·F-41·F-43 · 2026-12-04**
