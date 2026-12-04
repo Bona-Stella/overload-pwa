@@ -234,7 +234,7 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   const pending = queuedPeriod && queuedPeriod.origin === selectionKey ? queuedPeriod.value : null
   if (queuedPeriod && !pending) setQueuedPeriod(null)
   const activityTrend = useActivityTrend(api, scope, timeZone, selectedPeriod(activityPeriod), selectedPeriod(pending ?? activityPeriod),
-    activitySearch.selected, dataRevision ?? refreshKey, canRead && screen === 'activity', onInvalid)
+    activitySearch, dataRevision ?? refreshKey, canRead && screen === 'activity', onInvalid)
 
   const [overviews, setOverviews] = useState<{ key: string; request: string; data: Overview }[]>([])
   const [failures, setFailures] = useState<Partial<Record<Mode, { request: string; message: string }>>>({})
@@ -426,7 +426,7 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
           {shown === 'activity' && activityState === 'loading' && <span role="status" className="sr-only">선택 기간의 운동 통계를 불러오는 중입니다.</span>}
           <StatisticsView today={today} achievementPlanning={achievement} achievementAnchor={activityPeriod.anchor} data={displayed?.statistics ?? null} planning={displayed} screen={shown} onScreen={openScreen} onOpen={onOpen} onHistory={()=>setScreen('history')}
             activityReads={shown === 'activity' && enabled ? { api, scope, revision: dataRevision ?? refreshKey, onInvalid, search: activitySearch, setSearch: setActivitySearch,
-              trend: activityTrend.data, trendPending: !pending && activityTrend.pending, trendIssue: pending ? undefined : activityTrend.issue, retryTrend: activityTrend.retry } : undefined} activityState={activityState}/>
+              trend: activityTrend.data, trendLabel: activityTrend.label, trendPending: !pending && activityTrend.pending, trendIssue: pending ? undefined : activityTrend.issue, retryTrend: activityTrend.retry } : undefined} activityState={activityState}/>
         </div> : !issue && !refreshing && <StatisticsWait pending skeleton label="운동 통계를 불러오는 중입니다." />}
         {(requestIssue || retryingOverview) && (displayed ? retryOverview : <ContentError title={readIssue} action={retryOverview} />)}
         {shown === 'summary' && <section className={`recent-records ${styles.recent}`}>{workoutApi ? <RecordFeed enabled={canRead} deletedRecords={deletedRecords} cached={recentPage} onPage={setRecentPage} api={workoutApi} scope={scope} refreshKey={refreshKey} onOpen={openRecent} onInvalid={onInvalid} timeZone={schedule?.timeZone} onViewAll={()=>openScreen('history')} refreshRef={recentRefresh} recent /> : <><div className={styles.recentHeading}><h2>최근 운동</h2><Button compact variant="quiet" onClick={() => openScreen('history')}>전체 보기 {iconGlyphs.next}</Button></div><p>최근 7일 데이터 연결 필요</p></>}</section>}</>}

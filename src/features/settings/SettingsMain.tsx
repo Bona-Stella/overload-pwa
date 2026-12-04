@@ -39,7 +39,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, acc
   const devices = account?.deviceCount === undefined ? '—' : account.deviceCount + '대'
   return <section aria-label="설정" className={styles.page} hidden={hidden} data-tab-overview>
     <Card hero aria-busy={accountLoading}>
-      <button type="button" className={styles.accountLink} onClick={onAccount} disabled={busy} aria-label="내 계정" aria-describedby={emailId}>
+      <button type="button" className={styles.accountLink} onClick={onAccount} disabled={busy} data-button-pending={busy || undefined} aria-label="내 계정" aria-describedby={emailId}>
         <span className={styles.avatar} aria-hidden="true">{initial?.toUpperCase()}</span>
         <span className={styles.text}>
           <strong>내 계정</strong>
@@ -57,7 +57,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, acc
       <SettingsRow icon="timer" title="세트 사이 휴식" description="반복 구간별 휴식 시간 설정" onClick={onRest} busy={busy} />
       <SettingsRow icon="bell" title="휴식 타이머 알림" description="화면 깜빡임 · 효과음" onClick={onRestAlerts} busy={busy} />
       {(userId || reviewEstimate) && <button type="button" className={styles.row} role="switch" aria-checked={estimate} aria-label="유산소 거리 자동 추정"
-        disabled={busy} onClick={() => {
+        disabled={busy} data-button-pending={busy || undefined} onClick={() => {
           if (reviewEstimate) reviewEstimate.onChange(!estimate)
           else if (saveEstimate(!estimate)) feedback.clear()
           else feedback.show('자동 추정 설정을 저장하지 못했어요.', 'error')
@@ -80,7 +80,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, acc
       <SettingsRow icon="reset" title="전체 운동 데이터 초기화" description="가입 초기 운동 상태로 복원" onClick={onWorkoutReset} busy={busy} danger />
       <SettingsRow icon="withdraw" title="회원 탈퇴" description="계정과 운동 데이터 삭제" onClick={onWithdraw} busy={busy} danger />
     </Card>
-    <Button className={styles.logout} disabled={busy} onClick={onLogout}><SettingsIcon name="logout" />로그아웃</Button>
+    <Button className={styles.logout} pending={busy} onClick={onLogout}><SettingsIcon name="logout" />로그아웃</Button>
     <Toast toast={feedback.toast ?? accountFeedback.toast} onDismiss={feedback.toast ? feedback.dismiss : accountFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </section>
 }
@@ -90,7 +90,7 @@ function SettingsRow({ icon, title, description, onClick, busy = false, pending 
 }) {
   const titleId = useId(), descriptionId = useId()
   return <button type="button" className={styles.row} aria-labelledby={titleId} aria-describedby={descriptionId}
-    data-unavailable={!onClick || undefined} data-danger={danger || undefined} onClick={onClick} disabled={busy || pending || !onClick} data-button-pending={pending || undefined}>
+    data-unavailable={!onClick || undefined} data-danger={danger || undefined} onClick={onClick} disabled={busy || pending || !onClick} data-button-pending={!!onClick && (busy || pending) || undefined}>
     <RowContent icon={icon} title={title} description={description} titleId={titleId} descriptionId={descriptionId}
       status={!onClick && <span className="sr-only"> · 미구현</span>} />
     {onClick ? <SettingsIcon name="forward" /> : <span className={styles.status} aria-hidden="true">미구현</span>}

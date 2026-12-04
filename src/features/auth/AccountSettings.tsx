@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentType, ReactNode, Ref } from 'react'
 import { navigateBack, useScreenHistory } from '../../app/navigation.ts'
+import { usePageRead } from '../../app/usePageRead.ts'
+import { readFailure } from '../../app/read-deadline.ts'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { Button, Card } from '../../components/ui.tsx'
@@ -8,6 +10,7 @@ import { Toast } from '../../components/common-ui/Toast.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
+import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { AccountIcon, AccountItem, AccountNote, AccountStatus } from './AccountDetailUi.tsx'
 import type { DeviceLogout } from './api.ts'
 import type { AuthController, AuthState } from './controller.ts'
@@ -37,6 +40,12 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
   const proof = contact?.status === 'VERIFIED' && state.pending !== 'restore' ? contact.emailProof : null
   const recent = proof?.validUntil != null && clock <= proof.validUntil
   const [devicesOpen, setDevicesOpen] = useScreenHistory('account-devices:' + (state.userId ?? 'review'), false)
+  const [openingDevices, setOpeningDevices] = useState(false)
+  const [preparedDevices, setPreparedDevices] = useState(false)
+  const canPrepareDevices = !!controller && !devicesOpen && !proofOnly && !busy && state.status === 'authenticated'
+  const devicesRead = usePageRead(canPrepareDevices)
+  if (openingDevices && !canPrepareDevices) setOpeningDevices(false)
+  const deviceFeedback = useSuccessToast(!devicesOpen && !proofOnly ? state.userId : null)
   const success = state.accountSuccess
   const issueTone = state.issue?.code === 'EMAIL_LINK_STATUS_UNCONFIRMED' ? 'warning' : state.issue?.tone ?? 'error'
   const feedback = useReadErrorToast(account.loaded && !busy && !challenge && !devicesOpen ? state.issue?.message : null, issueTone)
@@ -56,7 +65,7 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
   if (devicesOpen && !proofOnly) {
     const navigation = { headingRef: devicesHeading, onBack: () => navigateBack(() => setDevicesOpen(false, true)) }
     if (DevicesPage) return <DevicesPage {...navigation} />
-    if (controller) return <AccountDevices {...navigation} state={state} controller={controller}
+    if (controller) return <AccountDevices {...navigation} state={state} controller={controller} prepared={preparedDevices}
       activeEditor={activeEditor} onCurrentLogout={onCurrentLogout} />
   }
   return <><section className={styles.page} aria-label="계정 설정" aria-busy={busy}>
@@ -113,16 +122,30 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
             : '중요한 계정 변경 전에 재인증이 필요할 수 있어요.'} />
       </Card>
       <Card className={`${styles.card} ${styles.devices}`}>
-        <Button variant="quiet" className={styles.deviceLink} ref={devicesLink} pending={busy}
+        <Button variant="quiet" className={styles.deviceLink} ref={devicesLink} pending={busy || openingDevices}
           aria-label="로그인된 기기 관리" onClick={() => {
-            openedDevices.current = true
-            setDevicesOpen(true)
+            const open = (prepared: boolean) => {
+              openedDevices.current = true
+              setPreparedDevices(prepared)
+              setOpeningDevices(false)
+              setDevicesOpen(true)
+            }
+            if (!controller || !state.userId || controller.cachedDevices(state.userId)) {
+              open(false)
+              return
+            }
+            const owner = state.userId
+            setOpeningDevices(true)
+            void devicesRead.read(signal => controller.readDevices(owner, signal), () => open(true), error => {
+              setOpeningDevices(false)
+              deviceFeedback.show(readFailure(error, '로그인된 기기를 불러오지 못했어요.'), 'error')
+            })
           }}>
           <AccountItem icon="devices" title="로그인된 기기 관리" description="로그인 확인 · 원격 로그아웃"
             status={<AccountStatus><AccountIcon name="forward" /></AccountStatus>} />
         </Button>
       </Card></>}
     </>}
-  </section>{controller && <Toast toast={feedback.toast ?? (success ? { ...success, tone: success.tone ?? 'success' } : null)}
-    onDismiss={feedback.toast ? feedback.dismiss : controller.dismissAccountSuccess} bottomClearance="var(--tabs-height, 56px)" />}{children}</>
+  </section>{controller && <Toast toast={deviceFeedback.toast ?? feedback.toast ?? (success ? { ...success, tone: success.tone ?? 'success' } : null)}
+    onDismiss={deviceFeedback.toast ? deviceFeedback.dismiss : feedback.toast ? feedback.dismiss : controller.dismissAccountSuccess} bottomClearance="var(--tabs-height, 56px)" />}{children}</>
 }

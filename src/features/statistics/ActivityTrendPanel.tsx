@@ -22,7 +22,7 @@ import styles from './Activity.module.css'
 export type ActivityReads = {
   api: StatisticsApi; scope: Scope; revision: string; onInvalid: (error: unknown) => void
   search: ActivitySearch; setSearch: (value: ActivitySearch, replace?: boolean) => void
-  trend?: ActivityTrend; trendPending: boolean; trendIssue?: string; retryTrend: () => void
+  trend?: ActivityTrend; trendLabel?: string; trendPending: boolean; trendIssue?: string; retryTrend: () => void
 }
 export type TrendMetric = 'sets' | 'volume'
 const scopes = [{ id: 'all', name: '전체' }, { id: 'exercise', name: '운동별' }, { id: 'group', name: '분류별' }, { id: 'muscle', name: '근육별' }]
@@ -38,7 +38,7 @@ export function ActivityTrendPanel({ data, actualMuscles = [], reads, overviewLo
   const setSearch = reads?.setSearch ?? setLocalSearch
   const [open, setOpen] = useState(false)
   const [searchRetry, retrySearch] = useState(0)
-  const [page, setPage] = useState<{ key: string; rows: PerformedExercise[]; next: string | null }>()
+  const [page, setPage] = useState<{ key: string; context: string; tag: string; rows: PerformedExercise[]; next: string | null }>()
   const [searchFailure, setSearchFailure] = useState<{ key: string; message: string }>()
   const [more, setMore] = useState(false)
   const pageFlight = useRef<AbortController | null>(null)
@@ -49,7 +49,8 @@ export function ActivityTrendPanel({ data, actualMuscles = [], reads, overviewLo
   const regionCode = search.scope === 'exercise' ? regionCodes.find(code => code === tag) : undefined
   const exerciseSearch = open && (search.scope === 'all' || search.scope === 'exercise')
   const term = search.query.trim()
-  const searchKey = JSON.stringify([scopeKey, fromDate, toDateExclusive, term, regionCode, revision, searchRetry])
+  const context = JSON.stringify([scopeKey, fromDate, toDateExclusive, search.scope])
+  const searchKey = JSON.stringify([context, term, regionCode, revision, searchRetry])
   const invalid = useEffectEvent((error: unknown) => reads?.onInvalid(error))
 
   useEffect(() => {
@@ -61,7 +62,7 @@ export function ActivityTrendPanel({ data, actualMuscles = [], reads, overviewLo
         period: { fromDate, toDateExclusive }, kind: 'WEIGHT', groupBy: 'EXERCISE', q: term, regionCode,
       }, signal)).then(result => {
         if (abort.signal.aborted) return
-        setPage({ key: searchKey, rows: result.items, next: result.nextCursor })
+        setPage({ key: searchKey, context, tag, rows: result.items, next: result.nextCursor })
         setMore(false)
         setSearchFailure(undefined)
       }).catch(error => {
@@ -73,9 +74,10 @@ export function ActivityTrendPanel({ data, actualMuscles = [], reads, overviewLo
       })
     }, term ? 160 : 0)
     return () => { window.clearTimeout(timer); abort.abort(); pageFlight.current?.abort() }
-  }, [api, scope, fromDate, toDateExclusive, exerciseSearch, term, regionCode, searchKey])
+  }, [api, scope, fromDate, toDateExclusive, exerciseSearch, term, regionCode, context, tag, searchKey])
 
   const current = exerciseSearch && page?.key === searchKey ? page : undefined
+  const retained = exerciseSearch && page?.context === context ? page : undefined
   const searchIssue = exerciseSearch && searchFailure?.key === searchKey ? searchFailure.message : undefined
   async function nextPage() {
     if (!current?.next || more || !api || !scope || !fromDate || !toDateExclusive) return
@@ -89,7 +91,7 @@ export function ActivityTrendPanel({ data, actualMuscles = [], reads, overviewLo
       }, signal))
       if (abort.signal.aborted) return
       const rows = [...new Map([...current.rows, ...result.items].map(row => [row.key, row])).values()]
-      setPage({ key: searchKey, rows, next: result.nextCursor })
+      setPage({ ...current, rows, next: result.nextCursor })
       setSearchFailure(undefined)
     } catch (error) {
       if (abort.signal.aborted) return
@@ -105,7 +107,7 @@ export function ActivityTrendPanel({ data, actualMuscles = [], reads, overviewLo
   const muscleTags = regionCodes.filter(code => muscles.some(row => row.groupCode === code)).map(code => ({ id: code, name: muscleGroups[code] }))
   const matches = (name: string) => name.toLocaleLowerCase().includes(term.toLocaleLowerCase())
   const options = [
-    ...(current?.rows.flatMap(row => row.standardExerciseId ? [{
+    ...(retained?.rows.flatMap(row => row.standardExerciseId ? [{
       id: 'exercise:' + row.standardExerciseId, exerciseId: row.standardExerciseId, name: row.name,
       description: row.aliases.join(' · ') || '완료 웨이트 수행 기록', icon: <ExerciseIcon kind={catalogGroups[row.regionCode ?? 'OTHER'].icon} />,
     }] : []) ?? []),
@@ -117,8 +119,8 @@ export function ActivityTrendPanel({ data, actualMuscles = [], reads, overviewLo
       icon: <ExerciseIcon kind={catalogGroups[row.groupCode as RegionCode].icon} />,
     })) : []),
   ]
-  const selected = search.selected ? search.selectedName : ''
   const { trend, trendIssue, retryTrend } = reads ?? {}
+  const selected = reads ? reads.trendLabel ?? '' : search.selectedName
   const trendPending = overviewLoading || !!reads?.trendPending
   const hasVolume = trend && trend.totals.volumeKg !== null
   const displayedMetric = metric === 'volume' && hasVolume !== false ? 'volume' : 'sets'
@@ -142,12 +144,12 @@ export function ActivityTrendPanel({ data, actualMuscles = [], reads, overviewLo
     <SearchList scopes={scopes} scope={search.scope} renderScope={control => <SearchScopePopover {...control} />}
       onScope={scope => setSearch({ ...search, scope, query: '', selected: '', selectedName: '', tag: 'ALL' }, true)}
       query={search.query} onQuery={query => setSearch({ ...search, query }, true)} onSearchOpenChange={setOpen}
-      tags={tagOptions && { label: search.scope === 'muscle' ? '근육 분류' : '운동 부위', options: [allTag, ...tagOptions], selected: tag,
+      tags={tagOptions && { label: search.scope === 'muscle' ? '근육 분류' : '운동 부위', options: [allTag, ...tagOptions], selected: retained?.tag ?? tag,
         onSelect: tag => setSearch({ ...search, tag, query: '' }, true) }}
       options={options} onSelect={id => setSearch({ ...search, selected: id, selectedName: options.find(option => option.id === id)?.name ?? '', query: '' }, true)}
-      selected={selected || undefined} loading={searchPending} issue={searchIssue}
+      selected={search.selected ? selected || undefined : undefined} loading={searchPending} resultsPending={!!retained && !current && options.length > 0} issue={searchIssue}
       resultsFooter={searchIssue ? <RefreshButton loading={more} failure={searchIssue} onRefresh={() => current ? void nextPage() : retrySearch(value => value + 1)} />
-        : current?.next && <Button disabled={more} onClick={() => void nextPage()}>운동 더 보기</Button>}
+        : retained?.next && <Button pending={more || !current} onClick={() => void nextPage()}>운동 더 보기</Button>}
       emptyTitle="선택 기간에 일치하는 수행 기록이 없어요" resultsLabel="선택 기간의 수행 기록 검색 결과"
       onClear={() => setSearch({ ...search, tag: 'ALL', query: '', selected: '', selectedName: '' }, true)} label="운동·분류·근육 검색" />
     <div className={`record-pair ${styles.chartHeading}`}><span>{selected || '전체 운동'} · 선택한 기간</span><b>{total != null && displayDecimal(total) + unit}</b></div>

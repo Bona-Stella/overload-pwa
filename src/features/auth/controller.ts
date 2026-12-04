@@ -4,7 +4,7 @@ import { combinationMemoRoot } from '../workout-online/combination-memo-contract
 import { AuthApi, AuthError } from './api.ts'
 import { emptyAccount } from './account.ts'
 import type { AccountState } from './account.ts'
-import type { DeviceLogout, Identity, ServerSession } from './api.ts'
+import type { DeviceLogout, Identity, LoginDevices, ServerSession } from './api.ts'
 import type { AuthBoundary } from '../workout-local/offline-access.ts'
 import { offlineStore } from '../workout-local/offline.ts'
 import { rememberAccountWithdrawal, withdrawnWorkoutAccount } from '../workout-online/workout-generation.ts'
@@ -88,7 +88,7 @@ export class AuthController {
   private localWorkoutLocked = false
   private sessionRejected = false
   private readSessionCheck: { generation: number; result: Promise<ServerSession | null> } | null = null
-  private accountDetailsCache: Pick<AccountState, 'identities' | 'contact'> | null = null
+  private devicesCache: { snapshot: LoginDevices; observedAt: number } | null = null
   private readonly boundary?: AuthBoundary
   private readonly deviceId: () => Promise<string>
   constructor(api = new AuthApi(), now = () => Date.now(), navigate = (path: string) => window.location.assign(path), route: (path: string) => void = () => {}, boundary?: AuthBoundary, deviceId = () => offlineStore.deviceId()) { this.api = api; this.now = now; this.navigate = navigate; this.route = route; this.boundary = boundary; this.deviceId = deviceId }
@@ -104,11 +104,11 @@ export class AuthController {
   private set(patch: Partial<AuthState>) {
     const previous = this.state
     this.state = { ...previous, ...patch, updatedAt: this.now() }
-    const { status, userId, pending, account } = this.state
+    const { status, userId, pending } = this.state
     if (this.state.accountSuccess && (status !== 'authenticated' || !this.state.accountOpen || userId !== previous.userId ||
       patch.pending && patch.pending !== previous.pending)) this.state = { ...this.state, accountSuccess: undefined }
-    if (status !== 'authenticated' || pending === 'logout' || previous.userId !== userId) this.accountDetailsCache = null
-    else if (account.loaded && account.contact) this.accountDetailsCache = { identities: account.identities, contact: account.contact }
+    if (status !== 'authenticated' || pending === 'logout' || pending === 'withdrawal' || pending === 'restore' ||
+      previous.userId !== userId) this.devicesCache = null
     this.listeners.forEach(listener => listener())
   }
   start(flow: ReturnFlow = 'none') {
@@ -117,6 +117,7 @@ export class AuthController {
     return this.restore(flow)
   }
   resume(flow: ReturnFlow = 'none') {
+    this.devicesCache = null
     this.generation++
     this.set({ account: this.accountDuringRestore(flow), challenge: null, notice: '', issue: null })
     this.api.clearCsrf?.()
@@ -341,12 +342,20 @@ export class AuthController {
       if (signal?.aborted || this.generation !== generation || this.state.status !== 'authenticated'
         || this.state.userId !== expected) throw new AuthError('REQUEST_SUPERSEDED')
       if (devices.userId !== expected) throw new AuthError('SESSION_CHANGED', 409)
+      this.devicesCache = { snapshot: devices, observedAt: this.now() }
       return devices
     } catch (error) {
-      if (!signal?.aborted && this.generation === generation && error instanceof AuthError
-        && (error.status === 401 || error.code === 'SESSION_CHANGED')) this.accountFailure(error)
+      if (!signal?.aborted && this.generation === generation && error instanceof AuthError) {
+        if (error.status === 401 || error.status === 403 || error.code === 'SESSION_CHANGED') this.devicesCache = null
+        if (error.status === 401 || error.code === 'SESSION_CHANGED') this.accountFailure(error)
+      }
       throw error
     }
+  }
+
+  cachedDevices(expected: string) {
+    return this.state.status === 'authenticated' && this.state.userId === expected &&
+      this.devicesCache?.snapshot.userId === expected ? this.devicesCache : null
   }
 
   observeDeviceEnvironment(expected: string, environment: import('./api.ts').ExecutionEnvironment, signal: AbortSignal) {
@@ -545,23 +554,23 @@ export class AuthController {
     const entering = !this.state.accountOpen
     this.running = true
     const expected = this.state.userId, generation = ++this.generation
-    const cached = this.accountDetailsCache
-    const cachedContact = cached?.contact?.status === 'VERIFIED' ? { ...cached.contact, emailProof: null } : cached?.contact ?? null
     const show = () => {
       this.set({ accountOpen: true })
       if (entering && updateRoute) this.route('/account')
     }
-    const account = entering ? { ...emptyAccount(), ...cached, contact: cachedContact, loaded: !!cached, resendAt: this.state.account.resendAt } : this.state.account
+    const account = entering ? { ...emptyAccount(), resendAt: this.state.account.resendAt } : this.state.account
     this.set({ account, issue: entering ? null : this.state.issue, notice: '', pending: 'account' })
-    if (entering && cached) show()
     try {
       await this.readAccount(expected, generation)
-      if (entering && !cached && this.state.userId === expected && this.state.status === 'authenticated') show()
+      if (entering && this.generation === generation && this.state.userId === expected && this.state.status === 'authenticated') show()
       this.set({ issue: null })
     }
     catch (error) {
-      this.accountPatch({ loaded: false, identities: [], contact: null })
+      if (entering || error instanceof AuthError && (error.status === 401 || error.status === 403 || error.code === 'SESSION_CHANGED')) {
+        this.accountPatch({ loaded: false, identities: [], contact: null })
+      }
       this.accountFailure(error)
+      if (entering && !updateRoute && this.generation === generation && this.state.status === 'authenticated') show()
     }
     finally {
       if (!entering && this.state.userId === expected && generation === this.generation) {

@@ -126,6 +126,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
   const { api, scope, period, zone, onInvalid, refreshKey } = context
   const [tag,setTag]=useState('ALL')
   const [searchOpen,setSearchOpen]=useState(false)
+  const [shownTag, setShownTag] = useState('ALL')
   const [retry, retrySearch] = useState(0)
   const queryKey = JSON.stringify([period, zone, refreshKey, query, tag, retry])
   const [loadedQuery,setLoadedQuery]=useState<string|null>(null)
@@ -134,7 +135,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
   useEffect(() => {
     if(!searchOpen)return
     const abort = new AbortController(); flight.current = abort
-    void Promise.resolve().then(()=>{if(abort.signal.aborted)return null;setBusy(true);return readWithDeadline(abort.signal, signal => api.search(scope, period, zone, query, 0, signal,tag))}).then(page => { if (page&&!abort.signal.aborted) { setIssue(''); setRows(page.exercises); setNext(page.nextOffset);setLoadedQuery(queryKey) } })
+    void Promise.resolve().then(()=>{if(abort.signal.aborted)return null;setBusy(true);setIssue('');return readWithDeadline(abort.signal, signal => api.search(scope, period, zone, query, 0, signal,tag))}).then(page => { if (page&&!abort.signal.aborted) { setRows(page.exercises); setNext(page.nextOffset);setLoadedQuery(queryKey);setShownTag(tag) } })
       .catch((error: unknown) => {
         if (abort.signal.aborted) return
         if (readAccessDenied(error) || boundaryError(error)) { setRows([]); setLoadedQuery(null); setNext(null) }
@@ -151,7 +152,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
   }
   const pending = loadedQuery !== queryKey
   const feedback = useReadErrorToast(searchOpen && !pending && rows.length && !busy ? issue : null)
-  return <div className="stack"><SearchList tags={{label:'운동 부위',options:[{id:'ALL',name:'전체'},...Object.entries(catalogGroups).map(([id,g])=>({id,name:g.label}))],selected:tag,onSelect:setTag}}
+  return <div className="stack"><SearchList tags={{label:'운동 부위',options:[{id:'ALL',name:'전체'},...Object.entries(catalogGroups).map(([id,g])=>({id,name:g.label}))],selected:shownTag,onSelect:setTag}}
     onSearchOpenChange={setSearchOpen} query={query} onQuery={onQuery} selected={selected} onClear={onClear} label="과거 운동 검색" issue={issue}
     loading={pending} resultsPending={pending && rows.length > 0}
     options={rows.map(e=>({id:e.standardExerciseId,exerciseId:e.standardExerciseId,name:e.name,
@@ -161,7 +162,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
     onSelect={id=>{const row=rows.find(e=>e.standardExerciseId===id);if(row&&!pending)onSelect(row)}}
     resultsFooter={issue
       ? <RefreshButton loading={busy} failure={!rows.length ? issue : null} onRefresh={() => { if (pending || next === null) retrySearch(value => value + 1); else void more() }} />
-      : next !== null && <Button disabled={busy || pending} onClick={() => void more()}>운동 더 보기</Button>} />
+      : next !== null && <Button pending={busy || pending} onClick={() => void more()}>운동 더 보기</Button>} />
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </div>
 }

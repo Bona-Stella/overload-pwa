@@ -12,11 +12,11 @@ import {useExerciseDetails} from './search-detail-context.ts'
 export type SearchTags={label:string;hideLabel?:boolean;options:{id:string;name:string}[];selected:string;onSelect:(id:string)=>void}
 export type SearchOption={id:string;name:string;description:string;icon?:ReactNode;exerciseId?:string}
 export type SearchScopeControl={options:{id:string;name:string}[];value:string;disabled?:boolean;onOpen:()=>void;onChange:(id:string)=>void}
-export function SearchResults({options,onSelect,onDetail,disabled=false,label='검색 결과'}:{onDetail?:(id:string,event:MouseEvent<HTMLButtonElement>)=>void;options:SearchOption[];onSelect:(id:string,event:MouseEvent<HTMLButtonElement>)=>void;disabled?:boolean;label?:string}){
+export function SearchResults({options,onSelect,onDetail,disabled=false,pending=false,label='검색 결과'}:{onDetail?:(id:string,event:MouseEvent<HTMLButtonElement>)=>void;options:SearchOption[];onSelect:(id:string,event:MouseEvent<HTMLButtonElement>)=>void;disabled?:boolean;pending?:boolean;label?:string}){
  const detail=useExerciseDetails()
  return <ul role="list" aria-label={label} className={styles.results+' '+searchStyles.results}>{options.map(o=><li key={o.id}>
-  <button type="button" className={styles.result} disabled={disabled} onClick={e=>onSelect(o.id,e)}>{o.icon}<span className={styles.resultText}><strong>{o.name}</strong><small className="muted">{o.description}</small></span></button>
-  {o.exerciseId&&<button type="button" className={searchStyles.detail} aria-label={o.name+' 상세 보기'} disabled={disabled||!detail&&!onDetail} onClick={e=>onDetail?onDetail(o.id,e):detail?.(o,e.currentTarget)}><span aria-hidden="true">›</span></button>}
+  <button type="button" className={styles.result} disabled={disabled||pending} data-button-pending={!disabled&&pending||undefined} onClick={e=>onSelect(o.id,e)}>{o.icon}<span className={styles.resultText}><strong>{o.name}</strong><small className="muted">{o.description}</small></span></button>
+  {o.exerciseId&&<button type="button" className={searchStyles.detail} aria-label={o.name+' 상세 보기'} disabled={disabled||pending||!detail&&!onDetail} data-button-pending={!disabled&&pending&&!!(detail||onDetail)||undefined} onClick={e=>onDetail?onDetail(o.id,e):detail?.(o,e.currentTarget)}><span aria-hidden="true">›</span></button>}
  </li>)}</ul>
 }
 export function SearchList({scopes=[],scope='exercise',onScope,renderScope,tags,onDetail,query,onQuery,options,onSelect,selected,onClear,disabled,issue,emptyTitle='검색 결과가 없어요',loading=false,resultsPending=false,resultsFooter,onCloseSearch,clearClosesSearch=false,showQueryClear=false,onSearchOpenChange,autoFocus=false,defaultOpen=false,closeOnSelect=true,resultsLabel='검색 결과',label='이름 검색'}:{
@@ -64,7 +64,7 @@ export function SearchList({scopes=[],scope='exercise',onScope,renderScope,tags,
    </button>
   </div>
   {tags&&open&&<div className={styles.filters}>{!tags.hideLabel&&<p className={styles.filterLabel}>{tags.label}</p>}<div className={`${filterStyles.strip} ${styles.filterStrip}`} role="group" aria-label={tags.label+' 필터'}>{tags.options.map(tag=><button type="button" key={tag.id} disabled={disabled} aria-pressed={tags.selected===tag.id} onClick={()=>{tags.onSelect(tag.id);setState({mode:'EDITING',hideScope:false})}}><span>{tag.name}</span></button>)}</div></div>}
-  {open&&<>{options.length>0 && <SearchResults onDetail={onDetail} options={options} label={resultsLabel} disabled={disabled || resultsPending} onSelect={(id,event)=>{
+  {open&&<>{options.length>0 && <SearchResults onDetail={onDetail} options={options} label={resultsLabel} disabled={disabled} pending={resultsPending} onSelect={(id,event)=>{
     if(closeOnSelect)region.current?.querySelector('input')?.blur()
     onSelect(id,event)
     if(closeOnSelect)setState({mode:'SELECTED',hideScope:false})

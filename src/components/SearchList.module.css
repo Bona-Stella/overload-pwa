@@ -31,6 +31,6 @@
   border-radius: 5px;
   background: transparent;
 }
-.search .results > li > button:first-child:hover:not(:disabled) { background: var(--accent-soft); }
+.search .results > li > button:first-child:hover:is(:not(:disabled), [data-button-pending]) { background: var(--accent-soft); }
 .search .results > li > button:first-child > span:last-child { gap: 4px; }
 .search .results > li > button:focus-visible { outline-offset: -2px; }

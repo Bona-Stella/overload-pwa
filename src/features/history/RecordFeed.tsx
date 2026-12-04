@@ -14,6 +14,7 @@ import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
 import { useScreenHistory } from '../../app/navigation.ts'
+import { usePageRead } from '../../app/usePageRead.ts'
 import type { WorkoutApi } from '../workout-online/api.ts'
 import type { ClosedPage, ClosedQuery, ClosedSummary, Scope } from '../workout-online/types.ts'
 import { boundaryError, readAccessDenied } from '../home/load.ts'
@@ -30,9 +31,9 @@ import type { HistorySearch } from './RecordSearch.tsx'
 
 function RecordCardPlaceholder() {
   return <article className={`session-record-card ${styles.recentCard}`} aria-busy="true" aria-label="운동 기록을 확인하는 중입니다.">
-   <div className={styles.recentCardHeading} aria-hidden="true"><time className={styles.recordPlaceholder}>00.00 · 월 · 00:00</time><span className={styles.recentStatus}><span className={styles.recordPlaceholder}>전체 완료</span></span><span>{iconGlyphs.next}</span></div>
-   <h4 aria-hidden="true"><span className={styles.recordPlaceholder}>운동 루틴</span></h4>
-   <div className={styles.recentFacts} aria-hidden="true"><span className={styles.recordPlaceholder}>웨이트 0/0종목 · 총 0:00</span></div>
+   <div className={styles.recentCardHeading} aria-hidden="true"><span className={styles.recordPlaceholder} style={{width:'9em'}} /><span className={styles.recentStatus}><span className={styles.recordPlaceholder} style={{width:'3em'}} /></span><span>{iconGlyphs.next}</span></div>
+   <h4 aria-hidden="true"><span className={styles.recordPlaceholder} style={{width:'4em'}} /></h4>
+   <div className={styles.recentFacts} aria-hidden="true"><span className={styles.recordPlaceholder} style={{width:'10em'}} /></div>
   </article>
 }
 
@@ -79,6 +80,8 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
     { scope: 'ROUTINE', query: '', selected: null, region: 'ALL' })
   const [open, setOpen] = useState(false)
   const editing = !recent && open
+  const [monthTransition, setMonthTransition] = useState<{ period: PeriodSelection; origin: PeriodSelection } | null>(null)
+  const [monthIssue, setMonthIssue] = useState<string | null>(null)
   const target = !recent ? search.selected?.id : undefined
   const month = period.anchor.slice(0, 7)
   const request = useMemo<ClosedQuery>(() => {
@@ -92,6 +95,9 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
   const canRead = enabled && !editing
   const key = JSON.stringify([identity, request, recent ? today : null])
   const revision = refreshKey
+  const monthRead = usePageRead(canRead && !recent && !searching)
+  const queuedMonth = canRead && !searching && monthTransition?.origin === period ? monthTransition.period : undefined
+  if (monthTransition && !queuedMonth) setMonthTransition(null)
   const matching = pageCache?.key === key ? pageCache : null
   const page = matching?.page
   const [failure, setFailure] = useState<{ key: string; revision: string; issue: string; cursor?: string } | null>(null)
@@ -138,9 +144,32 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
   }, [canRead, load, loadedRevision, revision])
   useImperativeHandle(refreshRef, () => () => load(), [load])
 
+  function changeMonth(next: PeriodSelection) {
+    setMonthIssue(null)
+    if (next.anchor.slice(0, 7) === month) {
+      monthRead.cancel()
+      setMonthTransition(null)
+      setPeriod(next, true)
+      return
+    }
+    setMonthTransition({ period: next, origin: period })
+    const target: ClosedQuery = { view: 'MONTH', month: next.anchor.slice(0, 7) }
+    void monthRead.read(signal => api.closed(scope, target, signal), result => {
+      flight.current?.abort()
+      setPage({ key: JSON.stringify([identity, target, null]), revision, page: result })
+      setMonthTransition(null)
+      setPeriod(next, true)
+    }, error => {
+      setMonthTransition(null)
+      if (boundaryError(error) || readAccessDenied(error)) setPage(null)
+      if (boundaryError(error)) invalid.current(error)
+      setMonthIssue(readFailure(error, readIssue))
+    })
+  }
+
   const rows = page?.sessions.filter(row => !deletedRecords?.has(row.id)) ?? []
   const hasVerifiedPage = page && (rows.length > 0 || page.sessions.length === 0)
-  const feedback = useReadErrorToast(enabled && hasVerifiedPage && !busy ? issue?.issue : undefined)
+  const feedback = useReadErrorToast(enabled ? monthIssue ?? (hasVerifiedPage && !busy ? issue?.issue : undefined) : undefined)
   const retry = <RefreshButton disabled={!enabled} loading={busy} failure={issue?.issue} onRefresh={() => void load(issue?.cursor)} />
   const range = page?.range
   return <section className={`stack record-feed ${recent ? '' : activityStyles.page}`} aria-label={recent ? '최근 7일 운동 기록' : '전체 운동 이력'}>
@@ -149,13 +178,13 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
       {onViewAll && <Button compact variant="quiet" onClick={onViewAll}>전체 보기 {iconGlyphs.next}</Button>}
     </div>}
     {!recent && <Card className={activityStyles.trend}>
-      {!editing && !searching && <PeriodControls variant="activity" value={period} onChange={value => setPeriod(value, true)} monthOnly compact />}
+      {!editing && !searching && <PeriodControls variant="activity" value={period} pendingValue={queuedMonth} onChange={changeMonth} monthOnly compact />}
       {statistics && <RecordSearch api={api} statistics={statistics} scope={scope} timeZone={timeZone ?? browserZone}
         revision={revision} enabled={enabled} open={open} onOpen={setOpen} search={search}
         onChange={value => setSearch(value, true)} onInvalid={onInvalid} />}
     </Card>}
     {!editing && <>
-      <div className="stack" aria-busy={busy || undefined}>
+      <div className="stack" aria-busy={busy || !!queuedMonth || undefined}>
         {!hasVerifiedPage && (issue ? <ContentError title={readIssue} action={retry} /> : <RecordCardPlaceholder />)}
         {hasVerifiedPage && !rows.length && <EmptyState icon={<FeedbackIcon name={searching ? 'search' : 'record'} size={24} />}
           title={searching ? '검색 결과가 없어요' : recent ? '최근 7일간 운동 기록이 없어요' : '선택한 기간에 운동 기록이 없어요'} />}
@@ -167,7 +196,7 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
           </Fragment>
         })}
       </div>
-      {page?.nextCursor && <Button loading={loadingMore} disabled={!enabled || busy && !loadingMore || !!issue && !issue.cursor}
+      {page?.nextCursor && <Button loading={loadingMore} pending={!!queuedMonth || busy && !loadingMore} disabled={!enabled || !!issue && !issue.cursor}
         onClick={() => void load(page.nextCursor!)}>이전 기록 더 불러오기</Button>}
       {issue && hasVerifiedPage && retry}
     </>}

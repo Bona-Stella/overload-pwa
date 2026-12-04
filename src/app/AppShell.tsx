@@ -144,6 +144,7 @@ export function AppShell({ children, tab, onNavigate, onRetap, authenticated, fo
               data-click-action={expandsMenu ? 'expand-tabs' : item.id}
               aria-label={expandsMenu ? '하단 메뉴 펼치기' : item.label} aria-current={active ? 'page' : undefined}
               aria-expanded={expandsMenu ? false : undefined} inert={hidden} aria-hidden={hidden || undefined} disabled={busy && !expandsMenu}
+              data-button-pending={busy && !expandsMenu && !hidden || undefined}
               onPointerDown={expandedTabGuard.pointerDown} onPointerCancel={expandedTabGuard.pointerCancel}
               onClick={event => {
                 if (expandsMenu) {

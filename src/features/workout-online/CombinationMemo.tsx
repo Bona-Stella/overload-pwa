@@ -41,9 +41,9 @@ export function MemoEditor({ text, status, hiddenLabel, readOnly, onChange, onBl
 }
 
 export function CombinationMemo({ exerciseId, equipment: { manufacturerId, loadType }, readOnly = false,
-  className, hiddenLabel, preview = false, active = true, disabled = false }: {
+  className, hiddenLabel, preview = false, active = true, disabled = false, prepared = false }: {
     exerciseId: string; equipment: Equipment; readOnly?: boolean; className?: string
-    hiddenLabel?: boolean; preview?: boolean; active?: boolean; disabled?: boolean
+  hiddenLabel?: boolean; preview?: boolean; active?: boolean; disabled?: boolean; prepared?: boolean
   }) {
   const context = useContext(Context)
   const session = exerciseId ? context?.session : null
@@ -56,7 +56,7 @@ export function CombinationMemo({ exerciseId, equipment: { manufacturerId, loadT
     if (!session || !active || preview) return
     const visit = () => session.visit(combination)
     const visible = () => { if (document.visibilityState === 'visible') visit() }
-    visit()
+    if (!prepared) visit()
     window.addEventListener('focus', visit)
     document.addEventListener('visibilitychange', visible)
     return () => {
@@ -64,8 +64,8 @@ export function CombinationMemo({ exerciseId, equipment: { manufacturerId, loadT
       document.removeEventListener('visibilitychange', visible)
       if (!readOnly) void session.stage(combination)
     }
-  }, [active, combination, preview, readOnly, session])
-  useEffect(() => { if (online && active && !preview) session?.visit(combination) }, [active, combination, online, preview, session])
+  }, [active, combination, prepared, preview, readOnly, session])
+  useEffect(() => { if (online && active && !preview && !prepared) session?.visit(combination) }, [active, combination, online, prepared, preview, session])
   const status = !session ? '메모를 확인할 수 없어요.'
     : memo.issue === 'input' ? '메모는 500자까지 입력할 수 있어요.'
       : memo.issue === 'storage' ? '이 기기에 메모를 저장하지 못했어요.'
@@ -77,7 +77,7 @@ export function CombinationMemo({ exerciseId, equipment: { manufacturerId, loadT
   if (readOnly) return memo.text ? <p className={className} aria-label="기구 세팅 메모">
     <Icon icon={equipmentMemoEdit} />
     <span>{memo.text}</span><small>{status}</small>
-  </p> : null
+  </p> : memo.issue === 'read' || memo.issue === 'storage' ? <p className={className} role="status">{status}</p> : null
   const editable = !!session && !preview && !disabled
   const save = () => { void session?.stage(combination) }
   const retry = memo.issue === 'read' ? () => session?.visit(combination) : save

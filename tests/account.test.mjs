@@ -141,6 +141,49 @@ test('refreshing account data does not add duplicate navigation entries',async()
   const f=fake();await open(f);await f.controller.openAccount();assert.deepEqual(f.routes,['/account'])
   f.controller.closeAccount();await f.controller.openAccount();assert.deepEqual(f.routes,['/account','/','/account'])
 })
+test('account reentry waits for the verified details and ignores a duplicate activation', async () => {
+  const f = fake()
+  await open(f)
+  f.controller.closeAccount()
+  const held = gate()
+  const entered = gate()
+  let reads = 0
+  f.api.contact = async () => {
+    reads++
+    entered.resolve()
+    return held.promise
+  }
+  const reentry = f.controller.openAccount()
+  await entered.promise
+  await f.controller.openAccount()
+  assert.equal(reads, 1)
+  assert.equal(f.controller.getSnapshot().accountOpen, false)
+  assert.deepEqual(f.routes, ['/account', '/'])
+  held.resolve({ status: 'VERIFIED', maskedEmail: 'a***@***', emailProof: null })
+  await reentry
+  assert.equal(f.controller.getSnapshot().account.loaded, true)
+  assert.deepEqual(f.routes, ['/account', '/', '/account'])
+})
+
+test('read device cache survives transient failure and is cleared on denial or same-account restoration', async () => {
+  const f = fake()
+  await open(f)
+  const snapshot = { userId: USER, devices: [], currentDeviceId: null }
+  f.api.devices = async () => snapshot
+  await f.controller.readDevices(USER)
+  assert.equal(f.controller.cachedDevices(USER)?.snapshot, snapshot)
+  assert.equal(f.controller.cachedDevices(OTHER), null)
+  f.api.devices = async () => { throw new AuthError('REQUEST_FAILED', 503) }
+  await assert.rejects(f.controller.readDevices(USER))
+  assert.equal(f.controller.cachedDevices(USER)?.snapshot, snapshot)
+  f.api.devices = async () => { throw new AuthError('REQUEST_FAILED', 403) }
+  await assert.rejects(f.controller.readDevices(USER))
+  assert.equal(f.controller.cachedDevices(USER), null)
+  f.api.devices = async () => snapshot
+  await f.controller.readDevices(USER)
+  await f.controller.restore()
+  assert.equal(f.controller.cachedDevices(USER), null)
+})
 test('bodyless session 401 clears cached CSRF before a later explicit write',async()=>{
   let gets=0
   const api=new AuthApi(async(path)=>{

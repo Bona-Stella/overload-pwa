@@ -1,4 +1,5 @@
 import { newId } from '../../id.ts'
+import { readWithDeadline } from '../../app/read-deadline.ts'
 import type { WorkoutApi } from './api.ts'
 import { normalizeMemoText, validMemoText } from './combination-memo-contract.ts'
 import type { ConfirmedMemo, MemoCombination } from './combination-memo-contract.ts'
@@ -86,6 +87,14 @@ export class CombinationMemoSession {
     void this.reload(entry)
     void this.refresh(entry)
     void this.send(entry)
+  }
+
+  async prepareRead(combination: MemoCombination, signal: AbortSignal) {
+    const entry = this.entry(combination)
+    if (!entry.loaded && !entry.snapshot.pending) await this.reload(entry)
+    signal.throwIfAborted()
+    const refreshed = this.refresh(entry)
+    if (!entry.document?.confirmed && !entry.snapshot.pending) await refreshed
   }
 
   change(combination: MemoCombination, text: string) {
@@ -208,9 +217,9 @@ export class CombinationMemoSession {
   }
 
   private refresh(entry: Entry) {
-    if (!this.canSend() || entry.reading) return
+    if (!this.canSend() || entry.reading) return entry.reading
     const signal = this.network.signal
-    entry.reading = this.api.combinationMemo(this.scope, entry.combination, signal).then(async value => {
+    entry.reading = readWithDeadline(signal, readSignal => this.api.combinationMemo(this.scope, entry.combination, readSignal)).then(async value => {
       if (signal.aborted || !this.canSend()) return
       try {
         await this.update(entry, doc => {
@@ -230,6 +239,7 @@ export class CombinationMemoSession {
       entry.reading = undefined
       if (signal !== this.network.signal) this.refresh(entry)
     })
+    return entry.reading
   }
 
   private send(entry: Entry) {

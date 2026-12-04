@@ -53,4 +53,4 @@
   .recentCardHeading .recentStatus { font-size: 10px; }
 }
 
-.recordPlaceholder { display: inline-block; border-radius: var(--radius-control); background: var(--surface-input); color: transparent; }
+.recordPlaceholder { display: inline-block; height: 1lh; border-radius: var(--radius-control); background: var(--surface-input); }

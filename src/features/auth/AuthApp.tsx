@@ -88,6 +88,8 @@ export function AuthApp() {
     finally { cleanupCheck.current = false; setCheckingCleanup(false) }
   }
   const [navigating, setNavigating] = useState(false)
+  const [enteringAccount, setEnteringAccount] = useState(false)
+  const accountEntry = useRef(false)
   const [reloadPending, setReloadPending] = useState(false)
   const reloading = useRef(false)
   const workspaceActions = useRef<WorkspaceActions>(null)
@@ -337,7 +339,7 @@ export function AuthApp() {
         }
         workspaceActions.current?.refreshTab()
       }}
-      focused={!!legal || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating}>
+      focused={!!legal || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating || enteringAccount}>
     {state.status === 'anonymous' && <LoginScreens hidden={!!legal} state={state} controller={controller} now={now}
       onLegal={document => changeScreenPath(legalPaths[document])} />}
     {!legal && cleanupPending && <div className="stack">
@@ -351,9 +353,22 @@ export function AuthApp() {
       : state.status === 'unavailable' ? !showingOfflineEditor && <Card className="auth-panel auth-recovery stack"><p className="eyebrow">CONNECTION</p><h1>연결을 확인해 주세요</h1><p className="muted">현재 로그인 상태를 확인하지 못했습니다. 연결 문제만으로 로그아웃 처리하지 않습니다.</p><Button variant="primary" className="full" disabled={busy} onClick={async () => { if (await flushLocal()) void controller.restore() }}>{busy ? '확인 중…' : '로그인 상태 다시 확인'}</Button></Card>
       : authenticated && state.accountOpen ? <AccountSettings key={state.userId} state={state} controller={controller} now={now} proofOnly={riskProofOpen} proofBackLabel={riskProofFor?.view === 'account-withdrawal' ? '회원 탈퇴 화면으로' : undefined} onBack={riskProofOpen ? () => returnFromRiskProof(false) : accountBack}
         activeEditor={activeEditor} onCurrentLogout={openLogout} /> : null}
-    {authenticated && tab === 'settings' && <SettingsMain userId={state.userId} hidden={!settingsMain || focused} busy={busy} checkUpdateBlock={checkUpdateBlock} account={settingsSummary?.data ?? undefined} accountLoading={!settingsSummary || settingsSummary.request !== settingsAccountRetry} accountIssue={settingsSummary?.message}
+    {authenticated && tab === 'settings' && <SettingsMain userId={state.userId} hidden={!settingsMain || focused} busy={busy || enteringAccount} checkUpdateBlock={checkUpdateBlock} account={settingsSummary?.data ?? undefined} accountLoading={!settingsSummary || settingsSummary.request !== settingsAccountRetry} accountIssue={settingsSummary?.message}
       onRetryAccount={settingsSummary?.failed ? () => setSettingsAccountRetry(value => value + 1) : undefined}
-      onAccount={async event => { rememberSettings(event.currentTarget); if (await flushLocal()) void controller.openAccount() }}
+      onAccount={async event => {
+        if (accountEntry.current) return
+        accountEntry.current = true
+        setEnteringAccount(true)
+        rememberSettings(event.currentTarget)
+        const origin = window.history.state?.overloadNavigation
+        try {
+          if (await flushLocal() && window.history.state?.overloadNavigation === origin &&
+            controller.getSnapshot().userId === state.userId) await controller.openAccount()
+        } finally {
+          accountEntry.current = false
+          setEnteringAccount(false)
+        }
+      }}
       onRest={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'rest' }) }}
       onRestAlerts={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'alerts' }) }}
       onCatalog={event => { rememberSettings(event.currentTarget); prepareCatalog(() => setSelection(current => current && { ...current, settingsView: 'catalog' })) }}

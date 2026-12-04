@@ -32,9 +32,9 @@ function ExerciseHeading({ index, name }: { index: number; name: string }) {
   </h3>
 }
 
-export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleLoading, timeZone, managementBlocked, deleting, memoActive = true, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retry }: {
+export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleLoading, timeZone, managementBlocked, managementPending = false, deleting, memoActive = true, memosPrepared = false, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retry }: {
   routine: Routine; exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; presets?: SchedulePreset[]
-  scheduleLoading?: boolean; timeZone?: string; managementBlocked: boolean; memoActive?: boolean
+  scheduleLoading?: boolean; timeZone?: string; managementBlocked: boolean; managementPending?: boolean; memoActive?: boolean; memosPrepared?: boolean
   onBack: () => void; backLabel?: string; onEdit?: () => void; onDelete?: () => void; deleting?: boolean; retry?: ReactNode
 }) {
   const weights = activeWeights(routine)
@@ -43,7 +43,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
   const created = routine.createdAt ? new Date(routine.createdAt) : null
   return <section className={styles.detail} aria-label="루틴 상세">
     <RecordSubpageHeader title="루틴 상세" onBack={onBack} backLabel={backLabel}
-      action={onEdit && <Button compact className={styles.edit} disabled={managementBlocked} onClick={onEdit}>편집</Button>} />
+      action={onEdit && <Button compact className={styles.edit} disabled={managementBlocked && !managementPending} pending={managementPending} onClick={onEdit}>편집</Button>} />
     <Card hero className={styles.summary}>
       <div className={styles.identity}>
         <div className={styles.routineTitle}>
@@ -80,7 +80,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
             { label: '최소 반복', value: placement.minReps },
             { label: '최대 반복', value: placement.maxReps },
           ]} />
-          <CombinationMemo exerciseId={placement.standardExerciseId} equipment={placement} active={memoActive} readOnly className={styles.memo} />
+          <CombinationMemo exerciseId={placement.standardExerciseId} equipment={placement} active={memoActive} prepared={memosPrepared} readOnly className={styles.memo} />
         </Card>
       })}
     </section>
@@ -110,7 +110,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
     </section>
     {(retry || onDelete) && <div className={styles.actions}>
       {retry}
-      {onDelete && <Button variant="danger" className={styles.delete} disabled={managementBlocked && !deleting} loading={deleting} onClick={onDelete}>
+      {onDelete && <Button variant="danger" className={styles.delete} disabled={managementBlocked && !deleting && !managementPending} pending={managementPending} loading={deleting} onClick={onDelete}>
         <Icon icon={routineDelete} size={16} />
         루틴 삭제
       </Button>}
