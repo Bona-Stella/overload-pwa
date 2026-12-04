@@ -119,7 +119,7 @@ export function CatalogView({ items, failed = false, message, refreshing = false
       </Card>
     </div>
     <Toast toast={openFeedback.toast} onDismiss={openFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
-    {selected ? <CatalogDetail exercise={selected} onBack={back} headingRef={detailTitle} prepared={prepared?.id === selected.id ? prepared : undefined} loadDetail={loadDetail} detailCache={detailCache} instructionNote={instructionNotes?.[selected.id]} loadVideo={loadVideo} reviewNote={reviewNote}/>
+    {selected ? <CatalogDetail fromCatalog exercise={selected} onBack={back} headingRef={detailTitle} prepared={prepared?.id === selected.id ? prepared : undefined} loadDetail={loadDetail} detailCache={detailCache} instructionNote={instructionNotes?.[selected.id]} loadVideo={loadVideo} reviewNote={reviewNote}/>
       : selectedId && <div className={styles.screen}><RecordSubpageHeader title="운동 상세" backLabel="운동 목록으로 돌아가기" onBack={back} headingRef={detailTitle} />
         {items === null && !failed ? <LoadingSkeleton layout="detail" label="운동 정보를 불러오고 있어요." /> : <ContentError title="운동 정보를 찾을 수 없어요." action={failed ? retry : undefined} />}</div>}
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
@@ -127,17 +127,17 @@ export function CatalogView({ items, failed = false, message, refreshing = false
 }
 
 /** The existing standard catalog detail page, also used by search-result navigation. */
-export function CatalogDetail({exercise,onBack,headingRef,loadDetail,detailCache,instructionNote,loadVideo,reviewNote,prepared}:{exercise:CatalogBrowseExercise;onBack:()=>void;headingRef:Ref<HTMLHeadingElement>;loadDetail?:DetailLoader;detailCache?:Map<string,CatalogBrowseExercise>;instructionNote?:string;loadVideo?:VideoLoader;reviewNote?:string;prepared?:CatalogBrowseExercise}){
+export function CatalogDetail({exercise,onBack,headingRef,loadDetail,detailCache,instructionNote,loadVideo,reviewNote,prepared,fromCatalog}:{exercise:CatalogBrowseExercise;onBack:()=>void;headingRef:Ref<HTMLHeadingElement>;loadDetail?:DetailLoader;detailCache?:Map<string,CatalogBrowseExercise>;instructionNote?:string;loadVideo?:VideoLoader;reviewNote?:string;prepared?:CatalogBrowseExercise;fromCatalog?:boolean}){
   return <div className={`${styles.screen} catalog-detail-page`} data-catalog-detail>
     <RecordSubpageHeader title="운동 상세" backLabel="운동 목록으로 돌아가기" onBack={onBack} headingRef={headingRef} />
-    <SelectedExercise key={exercise.id} exercise={exercise} prepared={prepared} loadDetail={loadDetail} detailCache={detailCache} instructionNote={instructionNote} loadVideo={loadVideo} />
+    <SelectedExercise key={exercise.id} exercise={exercise} prepared={prepared} loadDetail={loadDetail} detailCache={detailCache} instructionNote={instructionNote} loadVideo={loadVideo} fromCatalog={fromCatalog} />
     {reviewNote && <p className={styles.description}>{reviewNote}</p>}
   </div>
 }
 
-export function SelectedExercise({ exercise, loadDetail, detailCache, instructionNote, loadVideo, prepared }: {
+export function SelectedExercise({ exercise, loadDetail, detailCache, instructionNote, loadVideo, prepared, fromCatalog }: {
   prepared?: CatalogBrowseExercise; exercise: CatalogBrowseExercise; loadDetail?: DetailLoader; instructionNote?: string; loadVideo?: VideoLoader
-  detailCache?: Map<string, CatalogBrowseExercise>
+  detailCache?: Map<string, CatalogBrowseExercise>; fromCatalog?: boolean
 }) {
   const [result, setResult] = useState<{ detail?: CatalogBrowseExercise; error?: unknown } | null>(() => {
     const detail = prepared ?? detailCache?.get(exercise.id)
@@ -164,29 +164,30 @@ export function SelectedExercise({ exercise, loadDetail, detailCache, instructio
     })
     return () => abort.abort()
   }, [exercise.id, loadDetail, attempt, detailCache, prepared])
-  if (!loadDetail) return <ExerciseDetail exercise={exercise} instructionNote={instructionNote} loadVideo={loadVideo} />
+  if (!loadDetail) return <ExerciseDetail exercise={exercise} instructionNote={instructionNote} loadVideo={loadVideo} fromCatalog={fromCatalog} />
   if (!result) return <LoadingSkeleton layout="detail" label="운동 정보를 불러오는 중입니다." />
   const retry = <RefreshButton loading={refreshing} failure={!result.detail ? message : null} onRefresh={() => setAttempt(value => value + 1)} />
   return result.detail ? <>
-    <ExerciseDetail exercise={result.detail} loadVideo={loadVideo} />
+    <ExerciseDetail exercise={result.detail} loadVideo={loadVideo} fromCatalog={fromCatalog} />
     {result.error && <>{retry}<Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" /></>}
   </> : <ContentError title={message} action={retry} />
 }
 
-function ExerciseDetail({ exercise, instructionNote, loadVideo }: {
-  exercise: CatalogBrowseExercise; instructionNote?: string; loadVideo?: VideoLoader
+function ExerciseDetail({ exercise, instructionNote, loadVideo, fromCatalog }: {
+  exercise: CatalogBrowseExercise; instructionNote?: string; loadVideo?: VideoLoader; fromCatalog?: boolean
 }) {
   const { name, aliases, pplSplit, frontBackSplit, reviewedRegionCode, instructionsKo, equipmentDescription } = exercise
   const steps = exercise.instructionSteps ?? instructionsKo?.split(/\r\n|\r|\n/).map(step => step.trim()).filter(Boolean) ?? []
+  const frontBack = frontBackSplit && <span className={styles.tag}>{frontBackSplit === 'FRONT' ? '전면' : '후면'}</span>
+  const ppl = pplSplit && <span className={styles.tag}>{pplSplit}</span>
   return <>
     <Card>
       <div className={styles.detailHeader}>
         <div><p className={styles.eyebrow}>STANDARD EXERCISE</p><h2>{name}</h2></div>
         <div className={styles.tags}>
-          {pplSplit && <span className={styles.tag}>{pplSplit}</span>}
-          {frontBackSplit && <span className={styles.tag}>{frontBackSplit === 'FRONT' ? '전면' : '후면'}</span>}
+          {fromCatalog ? <>{frontBack}{ppl}</> : <>{ppl}{frontBack}</>}
           {reviewedRegionCode && <span className={styles.tag}>{groupNames[reviewedRegionCode]}</span>}
-          <span className={styles.tag}>조회 전용</span>
+          {!fromCatalog && <span className={styles.tag}>조회 전용</span>}
         </div>
       </div>
       {aliases.length > 0 && <p className={styles.aliases}>별칭 · {aliases.join(', ')}</p>}

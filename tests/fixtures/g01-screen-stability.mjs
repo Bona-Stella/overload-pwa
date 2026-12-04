@@ -57,8 +57,9 @@ export function screenStability(env) {
     const chart = await until(() => visible('.activity-trend-canvas'), 'week chart')
     const summary = visible('[aria-label="운동량 요약"]')
     const achievement = visible('[aria-label="주간 루틴 달성 날짜"]')
-    const markSizes = [...achievement.querySelectorAll('[data-week-info]')].map(node => getComputedStyle(node).fontSize)
-    check('F-34 activity displays seven full-size achievement marks', markSizes, Array(7).fill('17px'))
+    const marks = [...achievement.querySelectorAll('[data-week-info]')]
+    check('F-44 activity uses the Home achievement sizes', marks.map(node => getComputedStyle(node).fontSize),
+      marks.map(node => ['complete', 'missed'].includes(node.dataset.state) ? '17px' : '13px'))
     const volume = named('총중량')
     await click('총중량')
     await until(() => volume.getAttribute('aria-pressed') === 'true', 'volume metric')

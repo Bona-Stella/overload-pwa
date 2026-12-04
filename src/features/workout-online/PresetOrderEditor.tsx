@@ -8,7 +8,7 @@ import { dayNames } from './routine-schedule.ts'
 import { presetLimit, presetNumber } from './preset-schedule.ts'
 import type { PresetSchedule, SchedulePreset } from './preset-schedule.ts'
 import styles from './Presets.module.css'
-import routineStyles from './Routine.module.css'
+import filterTags from '../../components/common-ui/FilterTags.module.css'
 
 type Entry = Pick<SchedulePreset, 'id' | 'included'>
 export function PresetOrderEditor({ schedule, busy, readOnly, locked = readOnly, readRetry, stale, routineName, onSave, onClose, onReload, navigationKey }: {
@@ -68,7 +68,7 @@ export function PresetOrderEditor({ schedule, busy, readOnly, locked = readOnly,
             style={sortingState.rowStyle(included, index)} key={entry.id}>
             <span className={styles.number}>{number}</span><span className={styles.orderInfo}><strong title={preset.name}>{preset.name}</strong><small title={summary}>{summary}</small></span>
             {!readOnly && <div className={styles.orderActions}>
-              <button type="button" className={`${routineStyles.chip} ${styles.membershipPill}`} disabled={busy || locked || !!drag} aria-label={preset.name + (included ? ' 제외' : ' 추가')} onClick={() => changeGroup(entry)}>{included ? '제외' : '추가'}</button>
+              <button type="button" className={filterTags.chip} disabled={busy || locked || !!drag} aria-label={preset.name + (included ? ' 제외' : ' 추가')} onClick={() => changeGroup(entry)}><span>{included ? '제외' : '추가'}</span></button>
               <button type="button" className={styles.dragHandle} disabled={busy || locked || entries.length < 2}
                 aria-label={preset.name + ' 순서 이동'} aria-describedby="preset-order-help"
                 {...sortingState.handleProps(included, entry.id, entries.map(p => p.id), index)}><span aria-hidden="true">⠿</span></button>

@@ -597,6 +597,14 @@ iPhone의 화면 구조를 고려합니다.
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
 
+<a id="o01-ui-feedback-status"></a>
+
+**O-01 / 3차 실사용 피드백 · 2026-12-04.** 운동 현황은 홈과 동일한 상태별 달성 기호 크기(17px·13px)를 표시한다. 설정의 운동 종목 상세는 전면·후면, PPL, 대근육 순서로 표시하며 조회 전용 태그는 목록에 둔다. 주간 일정 세로 행은 요일부터 시작하고 전체 편집의 추가·제외는 공통 태그 버튼을 사용한다. 루틴 생성 CARDIO 빈 상태는 기록 주간 요약의 발자국을 재사용한다. 운동 진행의 2.5초 시작 펄스는 중간 프레임의 강조색 비율을 70%에서 50%로 낮췄다. [화면 조작](../product/ui-ux.md) · [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md)
+
+- FRONT `9fb2613`과 O-01 작업 트리를 393px 격리 Chromium에서 비교했다. 달성 기호와 날짜 배치, 분류 태그와 검색 필터, 세로 선택 행, 순환 그룹 이동·터치 및 키보드 정렬·저장, 빈 상태의 SVG 경로와 크기, 펄스 두 극점과 움직임 줄이기를 확인했다. 집중 Node 검사 104건, Chromium 검사 2건, TypeScript·ESLint·프로덕션 빌드·diff 검사를 통과했다. 공통 V62의 4175·4176이 새 HTML·JS·CSS·서비스 워커를 제공하고 Spring Health가 UP인 것을 확인했다.
+
+- 실제 공통 4175의 393px 검수 계정에서 운동 현황, 설정 운동 상세, 세로 일정, 전체 편집, 루틴 생성 빈 상태를 확인했다. 운동 데이터 쓰기 요청은 0건이었다. 운동 준비 푸터는 격리 시나리오에서 검증했다.
+
 <a id="n05b-account-withdrawal-handoff"></a>
 
 **N-05B 회원 탈퇴 · 2026-12-04.** 설정의 기존 위험 행, 루틴 내보내기 복귀, 현재 세션의 대표 이메일 증명 및 최종 확인을 연결했다. 서버에 최종 확인한 UUID와 운동 세대를 보낸다. 이 요청의 204로 탈퇴를 확정하면 기존 인증 종료 경로를 통해 로그인 화면을 표시한다. 401·503·응답 유실에서는 기존 인증 조회를 사용하며, 서버의 형식·CSRF·증명·계정·세대 오류는 거부로 처리한다. 결과를 확정할 수 없으면 로컬 원본을 보존한다. [요청·오류](../../../overload-server/docs/api/account-withdrawal.md) · [화면과 조작](../product/ui-ux.md#n05b-account-withdrawal-ux)

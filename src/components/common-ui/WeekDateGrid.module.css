@@ -46,7 +46,7 @@
 .grid[data-vertical] { grid-template-columns: minmax(0, 1fr); gap: 5px; }
 .grid[data-vertical] > .day {
   display: grid;
-  grid-template-columns: 22px 24px minmax(0, 1fr) max-content;
+  grid-template-columns: 24px minmax(0, 1fr) max-content;
   gap: 6px;
   min-height: 44px;
   padding: 6px 9px;

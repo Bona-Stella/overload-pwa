@@ -163,7 +163,7 @@
   .footer > .startExercise { animation: start-exercise-border 2.5s ease-in-out infinite; }
 }
 @keyframes start-exercise-border {
-  50% { border-color: color-mix(in srgb, var(--accent) 70%, var(--surface-page)); }
+  50% { border-color: color-mix(in srgb, var(--accent) 50%, var(--surface-page)); }
 }
 .footer > * { width: 100%; min-width: 0; margin: 0; }
 :global([data-keyboard-open]) .flow .footer,

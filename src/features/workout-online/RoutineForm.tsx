@@ -1,7 +1,8 @@
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { routineDelete } from '../../components/icons/common.tsx'
-import { emptyWeight, emptyCardio as emptyCardioIcon } from '../../components/icons/routine.tsx'
+import { recordIcons } from '../../components/icons/record.tsx'
+import { emptyWeight } from '../../components/icons/routine.tsx'
 import { KgWheel } from '../workout-flow/WeightFocus.tsx'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
@@ -68,7 +69,7 @@ function ExerciseActions({ index, count, onMove, onRemove }: {
 
 function EmptyExerciseList({ weight = false }: { weight?: boolean }) {
   return <Card className={editStyles.emptyList}>
-    <Icon icon={weight ? emptyWeight : emptyCardioIcon} />
+    {weight ? <Icon icon={emptyWeight} /> : <Icon icon={recordIcons.footprints} width={28} height={24} />}
     <p>등록된 {weight ? '웨이트' : '유산소'} 운동이 없어요</p>
   </Card>
 }

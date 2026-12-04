@@ -45,7 +45,8 @@
 .achievement .sectionHeading > strong { min-block-size: 1lh; }
 .achievementSummarySlot { display: grid; align-content: start; gap: 12px; min-block-size: 46px; }
 .achievementSummary > span:last-child { flex: none; white-space: nowrap; }
-.achievement :global([data-week-info]) { font-size: 17px; line-height: 17px; }
+.achievement :global([data-week-info]) { font-size: 13px; line-height: 17px; }
+.achievement :global([data-week-info]:is([data-state='complete'], [data-state='missed'])) { font-size: 17px; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .page .sectionHeading > button { flex: none; color: var(--accent); font-size: 12px; }
 .cardioMetrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }

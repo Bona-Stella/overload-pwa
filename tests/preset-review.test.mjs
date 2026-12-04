@@ -347,11 +347,13 @@ async function runPresetReview(focus) {
     for (const width of [320, 393]) {
       await verifyWidth(width)
       assert.ok(await evaluate(`(() => {
-        const rows = [...document.querySelectorAll('[aria-label="세로 주간 일정"] button')].filter(row => row.children.length === 4)
+        const rows = [...document.querySelectorAll('[aria-label="세로 주간 일정"] button')].filter(row => row.querySelector('img'))
         return rows.length > 0 && rows.every(row => {
-          const [marker, day, info, counts] = row.children
-          const gap = parseFloat(getComputedStyle(row).columnGap)
-          return marker.textContent === '' && Math.abs(info.getBoundingClientRect().left - day.getBoundingClientRect().right - gap) < .5 &&
+          const [day, info, counts] = row.children
+          const { columnGap, paddingLeft, borderLeftWidth } = getComputedStyle(row)
+          return row.children.length === 3 &&
+            Math.abs(day.getBoundingClientRect().left - row.getBoundingClientRect().left - parseFloat(paddingLeft) - parseFloat(borderLeftWidth)) < .5 &&
+            Math.abs(info.getBoundingClientRect().left - day.getBoundingClientRect().right - parseFloat(columnGap)) < .5 &&
             info.getBoundingClientRect().right <= counts.getBoundingClientRect().left &&
             getComputedStyle(info).textOverflow === 'ellipsis' && row.getBoundingClientRect().height === 44
         })
@@ -1041,7 +1043,9 @@ async function runPresetReview(focus) {
     })()`), [44, 44, '22px', true])
     assert.deepEqual(await evaluate('[...document.querySelectorAll("main h2")].filter(e => e.getClientRects().length).map(e => e.textContent)'),
       ['랫 풀다운', '동작 시연', '주요 자극 근육', '보조 자극 근육'])
-    assert.match(await body(), /PULL.*후면.*조회 전용/s)
+    assert.match(await body(), /후면.*PULL.*등/s)
+    assert.match(await body(), /후면.*PULL.*등/s)
+    assert.doesNotMatch(await evaluate('document.querySelector("[data-catalog-detail]").innerText'), /조회 전용/)
     assert.match(await body(), /광배근.*등.*핵심.*보조 자극 근육.*이두근.*팔.*능형근/s)
     assert.equal((await body()).match(/핵심/g).length, 1)
     assert.doesNotMatch(await body(), /기구에 앉아/)
@@ -1062,7 +1066,8 @@ async function runPresetReview(focus) {
     assert.deepEqual(await names(), ['머신 하이 로우'])
     await click('머신 하이 로우', 'textContent', list + ' strong')
     assert.equal(await evaluate('document.activeElement.textContent'), '운동 상세')
-    assert.match(await body(), /PULL.*후면.*조회 전용/s)
+    assert.match(await body(), /후면.*PULL.*등/s)
+    assert.doesNotMatch(await evaluate('document.querySelector("[data-catalog-detail]").innerText'), /조회 전용/)
     assert.match(await body(), /능형근.*핵심.*중부승모근.*보조 자극 근육.*광배근.*후면삼각근.*이두근/s)
     assert.equal((await body()).match(/핵심/g).length, 1)
     assert.match(await body(), /동작 시연 영상을 제공하지 않습니다/)

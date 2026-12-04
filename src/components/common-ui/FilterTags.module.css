@@ -8,7 +8,7 @@
   overscroll-behavior-x: contain;
 }
 
-.strip > button[aria-pressed], .chip.chip[aria-pressed] {
+.strip > button[aria-pressed], .chip.chip {
   display: grid;
   align-items: center;
   flex: 0 0 auto;

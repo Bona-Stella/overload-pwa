@@ -29,7 +29,6 @@
 .orderInfo { display:grid; min-width:0; font-size:13px; }
 .orderInfo small { color:var(--text-muted); }
 .orderActions { display:flex; align-items:center; gap:3px; }
-.orderActions .membershipPill { min-height:34px; min-width:44px; padding:4px 7px; }
 .orderActions .dragHandle { width:44px; min-height:44px; padding:0; border:0; background:transparent; color:var(--text-muted); touch-action:none; user-select:none; cursor:grab; font-size:17px; }
 .dragHandle:active { cursor:grabbing; }
 [data-sorting='true'] .orderRow { transition:transform 140ms ease-out; user-select:none; }

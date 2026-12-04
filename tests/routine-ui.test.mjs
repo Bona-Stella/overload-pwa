@@ -457,8 +457,8 @@ test('routine UI preserves individual edits and supports weekly views, compact c
         border: cap.borderTopColor, weekday: getComputedStyle(day.children[1]).color, info: getComputedStyle(day.children[2]).color }
     })()`)
     const assertPlanTextColors = async label => {
-      const colors = await evaluate(`[...document.querySelectorAll('[aria-label="${label}"] > button')].map(day =>
-        [getComputedStyle(day.children[1]).color, getComputedStyle(day.children[2]).color])`)
+      const colors = await evaluate(`[...document.querySelectorAll('[aria-label="${label}"] [data-week-info]')].map(info =>
+        [getComputedStyle(info.previousElementSibling).color, getComputedStyle(info).color])`)
       assert.deepEqual(colors, Array.from({ length: 7 }, () => ['rgb(240, 241, 244)', 'rgb(240, 241, 244)']))
     }
     await assertPlanTextColors('가로 주간 일정')
