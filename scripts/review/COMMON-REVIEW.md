@@ -20,7 +20,9 @@ PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사�
 
 ## 2026-12-04 통합 검수 실행
 
-공통 4175는 최신 FRONT 작업 트리와 BACKEND의 Flyway V57을 사용한다. 이전 전용 V55 볼륨은 중지했으며 표준 `reset`으로 생성한 새 PostgreSQL 18.6 볼륨에 기준일 2026-12-04의 `all` 시나리오를 초기화했다. 기존 `overload-review@example.invalid` 계정은 화면의 **검토 계정으로 로그인**으로 접속한다. 동일 표본을 이어서 사용하려면 `start`를 사용한다.
+아래 실행 기록의 FRONT와 BACKEND는 V57 설정 계약을 사용한다. L-01은 BACKEND에 V58을 추가하므로 L-02 연결이 완료될 때까지 V58 작업 트리로 공통 4175를 시작하거나 재시작하지 않는다. [L-02 인계](../../docs/engineering/frontend.md#l02-variable-rest-handoff)
+
+이전 전용 V55 볼륨은 중지했으며 표준 `reset`으로 생성한 새 PostgreSQL 18.6 볼륨에 기준일 2026-12-04의 `all` 시나리오를 초기화했다. 기존 `overload-review@example.invalid` 계정은 화면의 **검토 계정으로 로그인**으로 접속한다. V57과 호환되는 소스로 동일 표본을 이어서 사용하려면 `start`를 사용한다.
 
 | 접속 | URL |
 |---|---|

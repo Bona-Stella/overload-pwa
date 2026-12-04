@@ -597,6 +597,15 @@ iPhone의 화면 구조를 고려합니다.
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
 
+<a id="l02-variable-rest-handoff"></a>
+
+**L-01 / F-33 가변 휴식 구간과 L-02 인계 · 2026-12-04**
+
+- FRONT 기준 HEAD는 `750f2e7`이다. BACKEND V58의 `GET·PATCH /api/v1/workout-settings`는 `rest: [{minReps, maxReps, seconds}, …]`를 사용한다. PATCH에 `rest`가 있으면 전체를 교체하고 `alerts`만 보내면 배열을 유지한다. 마지막 `maxReps`는 명시적 `null`이다. 공통 4175에는 L-02를 연결한 뒤 V58과 함께 적용한다. [실제 JSON 계약](../../../overload-server/docs/api/workout-online-write.md#patch-apiv1workout-settings)
+- [응답·PATCH 타입](../../src/features/workout-online/types.ts)의 `RestPolicy`와 `WorkoutSettingsChanges.rest`를 전체 배열로 전환한다. [설정 검증·캐시](../../src/features/workout-online/workout-settings.ts)의 기본 목록과 검증기, `matchesWorkoutSettings`의 순서·필드 비교를 함께 갱신한다. 계정·세대별 캐시에서 기존 고정 형식을 검증으로 걸러내고 [오프라인 복귀](../../src/features/workout-local/OfflineResume.tsx)의 설정 경로와 기존 로컬 운동 데이터 복원을 확인한다.
+- [API 호출](../../src/features/workout-online/api.ts)의 URL, CSRF, 계정·세대 범위를 유지한다. [컨트롤러](../../src/features/workout-online/controller.ts)의 GET 재조회·PATCH·응답 유실 확인에서는 배열의 순서와 모든 값을 비교한다. [설정 초안](../../src/features/settings/RestSettings.tsx)은 행별 경계·휴식 초와 추가·삭제·dirty 상태를 관리하고 한 번의 PATCH로 제출한다. 충돌 시 초안을 유지하고 최신 목록과 비교한 뒤 사용자가 다시 저장한다. [화면 진입과 운동 설정 전달](../../src/features/workout-online/WorkoutWorkspace.tsx) · [편집 정책](../product/Overload_UI_Decision_Log_v0.9.md#l01-variable-rest-decision)
+- 실제 운동은 `WorkoutWorkspace → LocalWorkoutScreen → LocalWorkoutView → completeSet → restSeconds`에서 시간을 고른다. `completeSet`이 넘기는 `plan.maxReps`로 포함 경계를 조회한다. 0초 처리와 마지막 세트의 자동 휴식 생략, 기존 `rests[exerciseId].endsAt`·수동 조작·알림 앵커를 보존한다. 현재 고정 경계 1·5·6·10·11·12·13회와 복원 시 원래 종료 시각을 집중 검사했다. 가변 경계의 실제 운동 연결과 계정·기기 검수는 L-02에 포함한다. [세트 완료 진입](../../src/features/workout-local/LocalWorkoutFlow.tsx) · [시간 선택·앵커](../../src/features/workout-local/model.ts) · [기존 경계 검사](../../tests/workout-local.test.mjs)
+
 <a id="h01-week-appearance-status"></a>
 
 **H-01 / F-25·F-34 주간 일정과 달성 표시 · 2026-12-04**
