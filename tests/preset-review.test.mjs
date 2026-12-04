@@ -883,7 +883,16 @@ async function runPresetReview(focus) {
     await click('세트 사이 휴식', 'textContent', settingsItem + ' strong')
     assert.match(await body(), /검토용 예시 휴식 시간입니다/)
     const restPage = 'section[aria-label="세트 사이 휴식"]'
-    const restSeconds = restPage + ' [name="reps1To5Seconds"]'
+    const restSeconds = restPage + ' button[aria-label="1~5회 휴식 (초)"]'
+    const openRestInput = async () => {
+      await click('1~5회 휴식 (초)', 'ariaLabel', restSeconds)
+      await click('직접 입력', 'textContent', 'dialog[open] button')
+    }
+    const setRest = async value => {
+      await openRestInput()
+      await set('dialog[open] input', value)
+      await click('확인', 'textContent', 'dialog[open] button')
+    }
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${restPage} dt, ${restPage} dd strong')].map(e => e.textContent)`),
       ['1~5회', '03:00', '6~10회', '02:30', '11~12회', '02:00', '13회 이상', '01:30'])
     const cardAction = restPage + ' form .app-card > div:first-child > button'
@@ -934,14 +943,14 @@ async function runPresetReview(focus) {
       assert.ok(layout.labelGap <= 12)
     }
     await verifyWidth(393)
-    const boundSelector = `${restPage} [aria-label="13회 이상 시작 세트"] + span`
+    const boundSelector = `${restPage} [aria-label="13회 이상 시작 반복"] + span`
     const boundCenter = await evaluate(`(() => { const r = document.querySelector(${JSON.stringify(boundSelector)}).getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2} })()`)
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...boundCenter, button: 'left', clickCount: 1 })
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...boundCenter, button: 'left', clickCount: 1 })
     assert.equal(await evaluate(`document.activeElement.matches('input, [contenteditable="true"]') || document.activeElement === document.querySelector(${JSON.stringify(boundSelector)})`), false)
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(boundSelector)}).textContent`), '이상')
+    await openRestInput()
     await evaluate(`(() => {
-      document.querySelector(${JSON.stringify(restSeconds)}).focus();
       const viewport = window.visualViewport;
       Object.defineProperty(viewport, 'height', {configurable:true, value:innerHeight-280});
       viewport.dispatchEvent(new Event('resize'));
@@ -950,25 +959,26 @@ async function runPresetReview(focus) {
     await evaluate(`delete window.visualViewport.height; window.visualViewport.dispatchEvent(new Event('resize'))`)
     await activeTab('설정')
     for (const invalid of ['', '-1', '2.5', '2147483648']) {
-      await set(restSeconds, invalid); await click('변경 사항 저장', 'textContent', restPage + ' button')
-      assert.equal(await evaluate(`document.querySelector(${JSON.stringify(restSeconds)}).getAttribute('aria-invalid')`), 'true')
-      assert.match(await evaluate(`document.querySelector('[data-tone="warning"]')?.textContent`), /1~5회 휴식 시간을/)
+      await set('dialog[open] input', invalid)
+      await click('확인', 'textContent', 'dialog[open] button')
+      assert.match(await evaluate(`document.querySelector('dialog[open] [role="alert"]')?.textContent`), /0~3600초/)
     }
-    await set(restSeconds, '185')
+    await set('dialog[open] input', '185')
+    await click('확인', 'textContent', 'dialog[open] button')
     await click('취소', 'textContent', cardAction)
     await click('취소', 'textContent', 'dialog[open] button')
-    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(restSeconds)}).value`), '185')
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(restSeconds)}).textContent`), '185')
     await navTo('홈')
     await click('취소', 'textContent', 'dialog[open] button')
-    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(restSeconds)}).value`), '185')
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(restSeconds)}).textContent`), '185')
     await click('취소', 'textContent', cardAction)
     await click('버리기', 'textContent', 'dialog[open] button')
     await wait(async () => (await body()).includes('03:00'), 'discarded rest time draft')
     assert.match(await body(), /03:00/)
-    await click('편집', 'textContent', cardAction); await set(restSeconds, '185')
+    await click('편집', 'textContent', cardAction); await setRest('185')
     await click('변경 사항 저장', 'textContent', restPage + ' button')
     assert.match(await body(), /연결을 확인하지 못했습니다. 입력을 유지/)
-    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(restSeconds)}).value`), '185')
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(restSeconds)}).textContent`), '185')
     await click('변경 사항 저장', 'textContent', restPage + ' button')
     assert.match(await body(), /03:05/)
     await click('설정으로', 'ariaLabel', restPage + ' button')

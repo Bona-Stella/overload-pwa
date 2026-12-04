@@ -76,7 +76,7 @@ export function SettingsReview({ alerts, onAlerts, onRestExitGuard, takeRestSave
     </AccountSettings>}
     {view === 'rest' && <RestSettings settings={rest} onBack={back} onExitGuard={onRestExitGuard} review onRequest={async values => {
       if (takeRestSaveFailure?.()) return { message: '연결을 확인하지 못했습니다. 입력을 유지하고 다시 시도해 주세요.' }
-      if (values?.rest) setRest(current => ({ ...current, rest: { ...current.rest, ...values.rest } }))
+      if (values?.rest) setRest(current => ({ ...current, rest: values.rest ?? current.rest }))
       return null
     }} />}
     {view === 'alerts' && alerts && onAlerts && <RestAlertSettings alerts={alerts} onChange={onAlerts} onBack={back} review />}

@@ -1,6 +1,6 @@
 # OVERLOAD — 통합 UI 설계 기준·결정 기록 v0.9
 
-> **CD-08~CD-10 적용 현황 · 2026-12-02.** 아래 날짜별 승인·시연 기록을 보존한다. 현행 휴식·알림은 V50 통합 계정 설정과 네 반복 구간을 적용한다. V51은 로그인 기기·원격 종료를 연결하며 운동 편집 기기 및 실시간 접속 여부와는 별도다. 하이 로우 영상 시연은 과거 V35 GIF에서 권한 있는 계정의 ExerciseDB V2 MP4 PoC로 전환했다. 현행 조작과 저장 경계는 [UI/UX](ui-ux.md#세트-사이-휴식), [계정·기기](../engineering/authentication.md#로그인-기기와-미전송-보호), [영상 계약](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video)을 적용한다. 실기기·장기 실사용 검증은 [통합 검수 현황](../../../overload-server/docs/engineering/test-environment.md#확인한-이전-실행-결과)을 따른다.
+> **CD-08~CD-10 적용 현황 · 2026-12-02.** 아래 날짜별 승인·시연 기록을 보존한다. 휴식·알림의 계정 통합은 V50에서 시작했으며 가변 구간은 [L-02](#l01-variable-rest-decision)가 V58로 연결한다. V51은 로그인 기기·원격 종료를 연결하며 운동 편집 기기 및 실시간 접속 여부와는 별도다. 하이 로우 영상 시연은 과거 V35 GIF에서 권한 있는 계정의 ExerciseDB V2 MP4 PoC로 전환했다. 현행 조작과 저장 경계는 [UI/UX](ui-ux.md#세트-사이-휴식), [계정·기기](../engineering/authentication.md#로그인-기기와-미전송-보호), [영상 계약](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video)을 적용한다. 실기기·장기 실사용 검증은 [통합 검수 현황](../../../overload-server/docs/engineering/test-environment.md#확인한-이전-실행-결과)을 따른다.
 
 > 운동 기록 상세의 현행 정정·이력·중량 평가 정책은 [최종 승인](#workout-record-detail-final)을 적용한다.
 
@@ -1515,6 +1515,6 @@ F-24 운동 현황·성장 추적, F-28 휴식 타이머 알림, F-39 증량 가
 ## 10.64 · L-01·L-02 / F-33 가변 휴식 구간 — 2026-12-04
 
 - 계정별 휴식시간은 1회부터 이어지는 가변 구간 목록으로 설정한다. 유한 구간의 시작과 끝은 포함되며, 마지막은 상한이 없다. 최소 한 구간을 유지한다. 1~5회 180초, 6~10회 150초, 11~12회 120초, 13회 이상 90초는 초기값이다. 각 구간의 휴식은 0~3600 정수 초이며 0초는 자동 휴식을 끈다.
-- 편집 중에는 앞 구간의 끝을 바꾸면 다음 구간의 시작을 연결한다. 첫 구간을 지우면 다음 시작을 1회로 바꾸고, 중간 구간을 지우면 앞 구간이 범위를 흡수한다. 마지막 구간을 지우면 이전 구간의 상한이 없어진다. 추가는 마지막 상한 없는 구간을 둘로 나눈다. 전체 초안을 한 번에 저장하고 충돌 시 최신 설정을 확인한다.
+- 편집 중에는 앞 구간의 끝을 바꾸면 다음 구간의 시작을 연결한다. 첫 구간을 지우면 다음 시작을 1회로 바꾸고, 중간 구간을 지우면 앞 구간이 범위를 흡수한다. 마지막 구간을 지우면 이전 구간의 상한이 없어진다. 추가는 마지막 상한 없는 구간의 첫 세 반복을 분리한다. 두 구간의 초기 휴식 초는 기존 마지막 구간과 같다. `시작 반복`·`끝 반복`·`휴식 (초)`의 편집에서 유한 끝과 휴식 초는 공통 숫자 휠로 조정한다. 조회에서 저장 구간은 한 행에 최대 네 개씩 표시한다. 전체 초안을 한 번에 저장하고 충돌 시 최신 목록과 초안을 비교한 뒤 명시적으로 다시 저장한다.
 - 자동 휴식은 세트 완료 시 계획의 목표 반복 상한이 속하는 구간을 적용한다. 휴식이 이미 시작됐으면 저장된 종료 시각으로 이어간다. 수동 휴식, 건너뛰기, 복귀, 알림과 운동 저장 보호는 기존 동작을 따른다.
-- L-01은 BACKEND·DB·API 계약을 변경한다. L-02에서 편집과 실제 타이머를 연결한 뒤 공통 검수에 함께 적용한다. [설정 API](../../../overload-server/docs/api/workout-online-write.md#patch-apiv1workout-settings) · [FRONT 인계](../engineering/frontend.md#l02-variable-rest-handoff)
+- L-01은 BACKEND·DB·API 계약을 변경했다. L-02는 기존 설정 카드, 공통 숫자 휠과 실제 운동을 V58에 연결한다. 공통 환경 적용과 실기기 확인은 [구현 현황](../engineering/frontend.md#l02-variable-rest-handoff)을 따른다. [설정 API](../../../overload-server/docs/api/workout-online-write.md#patch-apiv1workout-settings) · [FRONT 인계](../engineering/frontend.md#l02-variable-rest-handoff)

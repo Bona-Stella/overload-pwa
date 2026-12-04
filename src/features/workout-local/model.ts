@@ -63,10 +63,8 @@ function freshId(workout: LocalWorkout, randomId: () => string) {
   return id
 }
 export function restSeconds(policy: RestPolicy, maxReps: number) {
-  if (maxReps <= 5) return policy.reps1To5Seconds
-  if (maxReps <= 10) return policy.reps6To10Seconds
-  if (maxReps <= 12) return policy.reps11To12Seconds
-  return policy.reps13PlusSeconds
+  return policy.find(interval => maxReps >= interval.minReps
+    && (interval.maxReps === null || maxReps <= interval.maxReps))?.seconds ?? 0
 }
 export function exerciseRest(workout: LocalWorkout, id = workout.currentExerciseId) {
   return workout.rests[id]

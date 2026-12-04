@@ -21,11 +21,6 @@ import '../../../src/features/statistics/statistics.css'
 
 const exercises = [{ id: 'bench', name: '벤치 프레스', description: '가슴' }, { id: 'squat', name: '스쿼트', description: '하체' }]
 const tags = [{ id: 'all', name: '전체' }, { id: 'bench', name: '가슴' }, { id: 'squat', name: '하체' }]
-const fourRestBands = [
-  { label: '1~5회', seconds: 180 }, { label: '6~10회', seconds: 150 },
-  { label: '11~12회', seconds: 120 }, { label: '13회 이상', seconds: 90 },
-]
-
 function GoalRangesPreview() {
   const [bike, setBike] = useState(false)
   const [running, setRunning] = useState({ ...emptyCardio(), kind: 'TREADMILL' as const, name: '러닝머신', seconds: '150', intensity: '8', incline: '3.5', heartRateBpm: { min: '130', max: '150' }, cadence: { min: '160', max: '180' } })
@@ -118,10 +113,10 @@ export default function ControlFoundationPreview() {
           {future && <GoalRangesPreview />}
         </details>
       </Card>
-      <RestSettings settings={rest} review onBack={back} onRequest={async next => { if (next?.rest) setRest(current => ({ ...current, rest: { ...current.rest, ...next.rest } })); return null }} />
+      <RestSettings settings={rest} review onBack={back} onRequest={async next => { if (next?.rest) setRest(current => ({ ...current, rest: next.rest ?? current.rest })); return null }} />
       <Card data-control-example="rest-four">
         <h2>휴식 설정 · 4열 표시 예시</h2>
-        <RestTimeColumns entries={fourRestBands} />
+        <RestTimeColumns rest={rest.rest} />
       </Card>
     </div>
     {message && <Dialog title="변경 사항을 확인할까요?" tone="info" onClose={() => setMessage(false)}>

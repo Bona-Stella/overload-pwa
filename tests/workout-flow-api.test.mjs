@@ -83,7 +83,7 @@ test('a settings update applies to the next rest and finishing a newer set retir
   editDraft(w, E, 1, { reps: '8' })
   completeSet(w, E, 1, at, undefined, { sound: true, middle: true, middleAt: 30, volume: 70 }, bootstrap.settings.rest)
   const original = structuredClone(w.rests[E])
-  const changed = { ...bootstrap.settings.rest, reps6To10Seconds: 0 }
+  const changed = [{ minReps: 1, maxReps: null, seconds: 0 }]
   assert.deepEqual(w.rests[E], original)
   addWeight(w, bootstrap.exercises[0].id, '다음 종목')
   const next = w.currentExerciseId

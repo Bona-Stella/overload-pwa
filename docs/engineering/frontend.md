@@ -599,12 +599,13 @@ iPhone의 화면 구조를 고려합니다.
 
 <a id="l02-variable-rest-handoff"></a>
 
-**L-01 / F-33 가변 휴식 구간과 L-02 인계 · 2026-12-04**
+**L-02 / F-33 가변 휴식 구간 · 2026-12-04**
 
-- FRONT 기준 HEAD는 `750f2e7`이다. BACKEND V58의 `GET·PATCH /api/v1/workout-settings`는 `rest: [{minReps, maxReps, seconds}, …]`를 사용한다. PATCH에 `rest`가 있으면 전체를 교체하고 `alerts`만 보내면 배열을 유지한다. 마지막 `maxReps`는 명시적 `null`이다. 공통 4175에는 L-02를 연결한 뒤 V58과 함께 적용한다. [실제 JSON 계약](../../../overload-server/docs/api/workout-online-write.md#patch-apiv1workout-settings)
-- [응답·PATCH 타입](../../src/features/workout-online/types.ts)의 `RestPolicy`와 `WorkoutSettingsChanges.rest`를 전체 배열로 전환한다. [설정 검증·캐시](../../src/features/workout-online/workout-settings.ts)의 기본 목록과 검증기, `matchesWorkoutSettings`의 순서·필드 비교를 함께 갱신한다. 계정·세대별 캐시에서 기존 고정 형식을 검증으로 걸러내고 [오프라인 복귀](../../src/features/workout-local/OfflineResume.tsx)의 설정 경로와 기존 로컬 운동 데이터 복원을 확인한다.
-- [API 호출](../../src/features/workout-online/api.ts)의 URL, CSRF, 계정·세대 범위를 유지한다. [컨트롤러](../../src/features/workout-online/controller.ts)의 GET 재조회·PATCH·응답 유실 확인에서는 배열의 순서와 모든 값을 비교한다. [설정 초안](../../src/features/settings/RestSettings.tsx)은 행별 경계·휴식 초와 추가·삭제·dirty 상태를 관리하고 한 번의 PATCH로 제출한다. 충돌 시 초안을 유지하고 최신 목록과 비교한 뒤 사용자가 다시 저장한다. [화면 진입과 운동 설정 전달](../../src/features/workout-online/WorkoutWorkspace.tsx) · [편집 정책](../product/Overload_UI_Decision_Log_v0.9.md#l01-variable-rest-decision)
-- 실제 운동은 `WorkoutWorkspace → LocalWorkoutScreen → LocalWorkoutView → completeSet → restSeconds`에서 시간을 고른다. `completeSet`이 넘기는 `plan.maxReps`로 포함 경계를 조회한다. 0초 처리와 마지막 세트의 자동 휴식 생략, 기존 `rests[exerciseId].endsAt`·수동 조작·알림 앵커를 보존한다. 현재 고정 경계 1·5·6·10·11·12·13회와 복원 시 원래 종료 시각을 집중 검사했다. 가변 경계의 실제 운동 연결과 계정·기기 검수는 L-02에 포함한다. [세트 완료 진입](../../src/features/workout-local/LocalWorkoutFlow.tsx) · [시간 선택·앵커](../../src/features/workout-local/model.ts) · [기존 경계 검사](../../tests/workout-local.test.mjs)
+- FRONT `03480b9`, BACKEND `41a358a` 기준 작업 트리에서 V58 GET·PATCH의 `rest` 전체 배열을 연결했다. 고정 객체는 응답·캐시 검증에서 제외한다. 계정·세대 키와 버전 역행 방지를 유지하고, 확정 응답 및 ACK 유실 후 조회는 배열 길이·순서·모든 필드를 비교한다. [타입](../../src/features/workout-online/types.ts) · [검증과 캐시](../../src/features/workout-online/workout-settings.ts) · [API 계약](../../../overload-server/docs/api/workout-online-write.md#patch-apiv1workout-settings)
+- 세트 사이 휴식 화면은 모든 구간을 한 행 최대 네 개로 표시한다. 편집에서 끝 반복과 휴식 초를 공통 숫자 휠로 확정한다. 다음 시작은 이전 끝 + 1이며, 추가·삭제·경계 변경은 초안에 적용하고 한 번의 PATCH를 전송한다. 충돌 시 최신 목록 아래에 사용자 편집을 남겨 비교하고 재저장은 사용자 조작으로 시작한다. [설정 화면](../../src/features/settings/RestSettings.tsx) · [화면 정책](../product/Overload_UI_Decision_Log_v0.9.md#l01-variable-rest-decision)
+- 실제 운동은 `LocalWorkoutFlow → completeSet → restSeconds`에서 `plan.maxReps`의 포함 구간을 사용한다. 0초·마지막 세트 조작, 수동 휴식과 건너뛰기, 저장된 종료 예정 시각과 기존 운동 저장 보호를 유지한다. [세트 완료 진입](../../src/features/workout-local/LocalWorkoutFlow.tsx) · [시간 선택과 앵커](../../src/features/workout-local/model.ts)
+- 격리 PostgreSQL·Spring V58과 Chromium 320·393·430px에서 구간 편집, 저장 잠금, 400·409 처리, 계정과 기기 분리, 실제 세트 완료와 기존 타이머 복귀를 확인했다. 목표 8회·실제 4회에 3600초를 적용한 뒤 설정을 0초로 변경했고, 복귀한 타이머가 원래 종료 시각으로 이어지고 다음 세트에 새 설정이 적용됐다. 공통 환경과 iPhone 실기기 상태는 [4175·4176 환경 안내](../../scripts/review/COMMON-REVIEW.md#2026-12-04-l-02-v58-전환)를 따른다. [격리 실행기](../../tests/fixtures/verify-l02-rest.mjs)
+- 집중 검사 256건에 G-01과 A-06 미전송 보호를 포함했다. V58 격리 실행기 통합 2건, TypeScript·ESLint·프로덕션 빌드와 양쪽 diff 검사를 통과했다. 별도의 전체 공통 Preview는 첫 새로고침 회전 표본에서 실패했으며 변경 전 HEAD에서도 같은 실패를 재현했다.
 
 <a id="h01-week-appearance-status"></a>
 
@@ -1534,7 +1535,7 @@ T02-A 일반 홈은 2026-11-06 iPhone 실기기에서 최종 승인됐다. 보�
 
 #### T03.5 휴식 타이머 시각·효과음 알림
 
-- 웨이트 세트를 완료할 때 현재 계획의 목표 반복 상한에 해당하는 네 구간 중 하나를 적용합니다. 마지막 세트 완료와 0초 구간은 새 휴식을 시작하지 않습니다. `LocalWorkout.rests`는 종목별 휴식 앵커와 종료 시각과 당시 중간 기준·사운드 설정을 유지합니다. 시간 표시, 종목 전환, `+30초`와 수동 종료는 해당 앵커 기준으로 동작합니다. 이후 정책 변경으로 이미 시작한 휴식의 끝 시각을 다시 계산하지 않습니다. [로컬 운동](../../src/features/workout-local/model.ts) · [공식 시간](../../src/features/workout-local/session-clock.ts)
+- 웨이트 세트를 완료할 때 현재 계획의 목표 반복 상한이 들어가는 계정의 가변 구간을 적용합니다. 마지막 세트 완료와 0초 구간은 새 휴식을 시작하지 않습니다. `LocalWorkout.rests`는 종목별 휴식 앵커와 종료 시각과 당시 중간 기준·사운드 설정을 유지합니다. 시간 표시, 종목 전환, `+30초`와 수동 종료는 해당 앵커 기준으로 동작합니다. 이후 정책 변경으로 이미 시작한 휴식의 끝 시각을 다시 계산하지 않습니다. [로컬 운동](../../src/features/workout-local/model.ts) · [공식 시간](../../src/features/workout-local/session-clock.ts)
 - `restAlertVisual`과 운동 화면이 OFF·DIM·FLASH, 상·하단과 설정된 시작 기준을 적용합니다. 종료음과 중간음·음량은 계정 설정으로, 브라우저/PWA 실행 모드와 오디오 준비 상태는 현재 기기로 표시합니다. [시각 계산](../../src/features/workout-flow/rest-alerts.ts)
 - `RestAudio`는 Web Audio의 합성음을 예약하며 사용자 제스처로 `AudioContext`를 준비합니다. 숨김·`pagehide`에서 예약을 해제하고 복귀·`pageshow`·focus에서 준비를 시도합니다. 명시적 제스처가 필요한 브라우저 상태는 재활성화 경로로 복구합니다. 끝 시각으로 남은 초를 다시 계산하고, 숨김 동안 지난 중간음은 소급 재생하지 않습니다. 중간음은 휴식 ID, 종료음은 휴식 ID·마감 시각·남은 초로 예약 중복을 막습니다. 최근 예약 사실은 계정과 운동별 localStorage에 남깁니다. 휴식 취소·종료, 컴포넌트 종료에서 예약을 해제합니다. [오디오 수명주기](../../src/features/workout-flow/rest-audio.ts) · [타이머와 브라우저 이벤트](../../src/features/workout-flow/useRestAudio.ts)
 
@@ -2133,7 +2134,7 @@ View Workout History
 - 오류 복구
 - 네트워크 재연결
 
-현행 격리 E2E 실행기는 `tests/fixtures/verify-v22-pwa.mjs`의 `sync`, `boundaries`, `finish`, `cardio`입니다. 실행 이름의 V22는 디렉터리·진입점 이름이고 DB 조건은 V1~V57입니다. 승인된 공통 환경의 탐색 검수와 별도로 실행합니다. [재현 명령과 통과 이력](../../../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)
+현행 격리 E2E 실행기는 `tests/fixtures/verify-v22-pwa.mjs`의 `sync`, `boundaries`, `finish`, `cardio`입니다. 실행 이름의 V22는 디렉터리·진입점 이름이고 DB 조건은 V1~V58입니다. 가변 휴식은 같은 환경에서 `tests/fixtures/verify-l02-rest.mjs`를 실행합니다. 승인된 공통 환경의 탐색 검수와 별도로 실행합니다. [재현 명령과 통과 이력](../../../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)
 
 ### 16.6 PWA Test
 
@@ -2261,7 +2262,7 @@ Mock은 검토 환경임을 화면에 표시하고 현실적인 합성 데이터
 
 기본 공유 주소는 PC `http://127.0.0.1:4175/`, 현 검수 호스트의 사설 LAN `http://192.168.0.9:4175/`입니다. 이미 실행 중이면 `npm run review:common -- status`와 `GET /api/v1/health`를 확인해 기존 계정과 데이터를 재사용합니다. 기존 공통 검수를 시작할 때는 명시적으로 `start --port 4175 --lan 192.168.0.9`를 사용합니다. 실행 옵션·볼륨·안전 종료는 [공통 검수 실행 안내](../../scripts/review/COMMON-REVIEW.md)를 적용합니다. 과거 4173 V37 기록은 [검수 환경 이력](../../../overload-server/docs/engineering/test-environment.md#review-4173-backend)에 남겨 둡니다.
 
-공통 게이트웨이는 프로덕션 셸과 실제 Spring을 제공하며 검수 계정의 합성 메일을 사용합니다. 변경을 허용한 시험에서는 실제 START와 snapshot ACK를 확인하고 만든 시험 데이터만 정리합니다. 새 운동이나 FINISH의 오류·중복 검증은 [격리 V57 실행기](../../../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)를 권장합니다. 보안 출처는 Web Locks를, 검수 주소로 구성한 LAN HTTP는 필요한 경우 [IndexedDB 편집 잠금](../../src/features/workout-local/review-lock.ts)을 사용합니다. LAN HTTP 검수와 iPhone 설치형 PWA 검수는 별도입니다. B-05에서 확인한 이 PC의 주소·DB·실행 상태는 [공통 4175 확인 결과](../../../overload-server/docs/engineering/test-environment.md#b05-common-review)를 따릅니다.
+공통 게이트웨이는 프로덕션 셸과 실제 Spring을 제공하며 검수 계정의 합성 메일을 사용합니다. 변경을 허용한 시험에서는 실제 START와 snapshot ACK를 확인하고 만든 시험 데이터만 정리합니다. 새 운동이나 FINISH의 오류·중복 검증은 [격리 V58 실행기](../../../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)를 권장합니다. 보안 출처는 Web Locks를, 검수 주소로 구성한 LAN HTTP는 필요한 경우 [IndexedDB 편집 잠금](../../src/features/workout-local/review-lock.ts)을 사용합니다. LAN HTTP 검수와 iPhone 설치형 PWA 검수는 별도입니다. B-05에서 확인한 이 PC의 주소·DB·실행 상태는 [공통 4175 확인 결과](../../../overload-server/docs/engineering/test-environment.md#b05-common-review)를 따릅니다.
 
 <a id="review-4174-mac"></a>
 

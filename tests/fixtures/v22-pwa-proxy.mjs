@@ -5,7 +5,8 @@ export function pwaWriteProxy(evidence) {
   const origin = evidence.backendOrigin
   const target = new URL(origin)
   if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || !target.port || target.username || target.password || target.pathname !== '/' || target.search || target.hash) throw Error('Verified loopback origin required')
-  const fault = { beforeReview: false, beforeSnapshot: false, beforeFinish: null, dropSnapshot: false, dropFinish: false }, records = []
+  const fault = { beforeReview: false, beforeSnapshot: false, beforeFinish: null, dropSnapshot: false, dropFinish: false, beforeSettings: null }
+  const records = [], settingsWrites = []
   let failed = false
   async function middleware(req, res, next) {
     const url = new URL(req.url, origin), path = url.pathname
@@ -14,15 +15,23 @@ export function pwaWriteProxy(evidence) {
     const snapshot = req.method === 'PUT' && /^\/api\/v1\/workout-sessions\/[a-f0-9-]+\/snapshot$/.test(path)
     const review=req.method==='POST'&&/^\/api\/v1\/workout-sessions\/[a-f0-9-]+\/weight-review-approvals$/.test(path)
     const finish = req.method === 'POST' && /^\/api\/v1\/workout-sessions\/[a-f0-9-]+\/finish$/.test(path)
+    const settings = req.method === 'PATCH' && path === '/api/v1/workout-settings'
     const chunks = []; for await (const chunk of req) chunks.push(chunk)
     const body = Buffer.concat(chunks)
     let revision
     try { revision = JSON.parse(body.toString()).localRevision } catch { /* The real Backend validates the input. */ }
     const row = { method: req.method, path, revision, requestSha256: createHash('sha256').update(body).digest('hex'), bytes: body.length, forwarded: false }
     if (snapshot || finish || review) records.push(row)
+    if (settings) settingsWrites.push({ body: JSON.parse(body.toString()), result: row })
     if(review&&fault.beforeReview){row.failure='BEFORE_UPSTREAM';res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({code:'VERIFICATION_UPSTREAM_UNAVAILABLE'}));return}
     if (snapshot && fault.beforeSnapshot) { row.failure = 'BEFORE_UPSTREAM'; res.destroy(); return }
     try {
+      if (settings && await fault.beforeSettings?.() === 'reject') {
+        row.status = 400
+        res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+        res.end(JSON.stringify({ code: 'INVALID_REQUEST' }))
+        return
+      }
       if (finish) await fault.beforeFinish?.(path)
       await withV22Connection(evidence, 'control')
       await withV22Connection(evidence, 'backend', async send => {
@@ -50,5 +59,5 @@ export function pwaWriteProxy(evidence) {
   const plugin = { name: 'isolated-v22-proxy', configurePreviewServer(vite) {
     vite.middlewares.use((req, res, next) => { void middleware(req, res, next).catch(() => { failed = true; res.destroy() }) })
   } }
-  return { fault, records, middleware, plugin, assertConnected() { if (failed) throw Error('V22 upstream verification or connection failed') } }
+  return { fault, records, settingsWrites, middleware, plugin, assertConnected() { if (failed) throw Error('V22 upstream verification or connection failed') } }
 }

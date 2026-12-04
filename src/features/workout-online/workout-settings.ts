@@ -2,13 +2,32 @@ import type { Scope, WorkoutSettingsResponse, WorkoutSettingsChanges, RestPolicy
 import * as v from './validation.ts'
 import { isRestMiddleSeconds, isRestVolume } from '../workout-flow/rest-alerts.ts'
 
-export const defaultRestPolicy: RestPolicy = {
-  reps1To5Seconds: 180, reps6To10Seconds: 150, reps11To12Seconds: 120, reps13PlusSeconds: 90,
+export const defaultRestPolicy: RestPolicy = [
+  { minReps: 1, maxReps: 5, seconds: 180 },
+  { minReps: 6, maxReps: 10, seconds: 150 },
+  { minReps: 11, maxReps: 12, seconds: 120 },
+  { minReps: 13, maxReps: null, seconds: 90 },
+]
+
+export function restPolicy(value: unknown): value is RestPolicy {
+  if (!Array.isArray(value) || !value.length) return false
+  let start = 1
+  for (const [index, interval] of value.entries()) {
+    if (!v.object(interval) || Object.keys(interval).length !== 3 || !v.count(interval.minReps)
+      || interval.minReps !== start || !v.restDuration(interval.seconds)) return false
+    if (index === value.length - 1) return interval.maxReps === null
+    if (!v.count(interval.maxReps) || interval.maxReps < start) return false
+    start = interval.maxReps + 1
+  }
+  return false
 }
 
-export const restPolicy = (value: unknown): value is RestPolicy => v.object(value)
-  && v.restDuration(value.reps1To5Seconds) && v.restDuration(value.reps6To10Seconds)
-  && v.restDuration(value.reps11To12Seconds) && v.restDuration(value.reps13PlusSeconds)
+export function sameRestPolicy(first: RestPolicy, second: RestPolicy) {
+  return first.length === second.length && first.every(({ minReps, maxReps, seconds }, index) => {
+    const other = second[index]
+    return minReps === other.minReps && maxReps === other.maxReps && seconds === other.seconds
+  })
+}
 
 export function workoutSettings(value: unknown): value is WorkoutSettingsResponse {
   if (!v.object(value) || !v.uuid(value.userId) || !v.counter(value.dataGeneration) || !v.counter(value.version)
@@ -43,5 +62,5 @@ function unchanged<T extends object>(current: T, patch?: Partial<T>) {
 }
 
 export function matchesWorkoutSettings(value: WorkoutSettingsResponse, changes: WorkoutSettingsChanges) {
-  return unchanged(value.rest, changes.rest) && unchanged(value.alerts, changes.alerts)
+  return (!changes.rest || sameRestPolicy(value.rest, changes.rest)) && unchanged(value.alerts, changes.alerts)
 }

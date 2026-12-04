@@ -54,7 +54,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, acc
       {onRetryAccount && (account ? accountRetry : <ContentError embedded title="계정 정보를 불러오지 못했어요." action={accountRetry} />)}
     </Card>
     <Card className={styles.rows} aria-label="운동 설정">
-      <SettingsRow icon="timer" title="세트 사이 휴식" description="반복 상한별 3개 구간 · 휴식 시간 설정" onClick={onRest} busy={busy} />
+      <SettingsRow icon="timer" title="세트 사이 휴식" description="반복 구간별 휴식 시간 설정" onClick={onRest} busy={busy} />
       <SettingsRow icon="bell" title="휴식 타이머 알림" description="화면 깜빡임 · 효과음" onClick={onRestAlerts} busy={busy} />
       {(userId || reviewEstimate) && <button type="button" className={styles.row} role="switch" aria-checked={estimate} aria-label="유산소 거리 자동 추정"
         disabled={busy} onClick={() => {

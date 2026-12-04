@@ -6,7 +6,8 @@ export const object = (v: unknown): v is Record<string, unknown> => v !== null &
 export const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v)
 export const counter = (v: unknown): v is string => typeof v === 'string' && /^(0|[1-9][0-9]{0,18})$/.test(v) && (v.length < 19 || v <= '9223372036854775807')
 export const decimal = (v: unknown): v is string => typeof v === 'string' && /^(0|[1-9][0-9]{0,13})(\.[0-9]{0,5}[1-9])?$/.test(v)
-export const count = (v: unknown): v is number => Number.isInteger(v) && typeof v === 'number' && v >= 1 && v <= 2147483647
+export const MAX_COUNT = 2_147_483_647
+export const count = (v: unknown): v is number => Number.isInteger(v) && typeof v === 'number' && v >= 1 && v <= MAX_COUNT
 export const MAX_WEIGHT_KG = 1000
 export const MAX_REPS = 999
 export const MAX_SETS = 100

@@ -96,10 +96,28 @@ test('consecutive completed sets have independent UUIDs, ordinals and monotonic 
   assert.equal(w.localRevision,'9007199254740999');assert.equal(new Set(w.snapshot.performedSets.map(x=>x.id)).size,6)
   assert.deepEqual(w.snapshot.performedSets.map(x=>x.ordinal),[1,2,3,4,5,6]);assert.throws(()=>m.increment('9223372036854775807'))
 })
-test('rest uses the four upper-repetition bands and absolute deadlines',()=>{
+test('rest uses the default upper-repetition intervals and absolute deadlines',()=>{
   for(const [max,seconds] of [[1,180],[5,180],[6,150],[10,150],[11,120],[12,120],[13,90]]){
     let w=change(local(),x=>m.updateTargets(x,E,3,1,max));w=set(w)
     assert.equal(m.exerciseRest(w).seconds,seconds);assert.equal(m.restRemaining(w,at+1001),seconds-1);assert.equal(m.restRemaining(w,at+seconds*1000+1),0)
+  }
+})
+test('variable rest intervals include both boundaries and use the plan rather than performed repetitions', () => {
+  const policy = [
+    { minReps: 1, maxReps: 3, seconds: 36 },
+    { minReps: 4, maxReps: 7, seconds: 0 },
+    { minReps: 8, maxReps: 9, seconds: 48 },
+    { minReps: 10, maxReps: 15, seconds: 62 },
+    { minReps: 16, maxReps: null, seconds: 3600 },
+  ]
+  for (const [maxReps, seconds] of [[1, 36], [3, 36], [4, 0], [7, 0], [8, 48], [9, 48],
+    [10, 62], [15, 62], [16, 3600], [999, 3600]]) {
+    const workout = change(local(), current => {
+      m.updateTargets(current, E, 3, 1, maxReps)
+      m.editDraft(current, E, 1, { reps: '3' })
+      m.completeSet(current, E, 1, at, undefined, undefined, policy)
+    })
+    assert.equal(m.exerciseRest(workout)?.seconds ?? 0, seconds, `target ${maxReps}`)
   }
 })
 test('explicit approval intent chains preserve UUID, sequence, prior weight and immutable completed context',()=>{

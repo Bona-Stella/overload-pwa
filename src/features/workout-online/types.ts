@@ -5,11 +5,12 @@ export type Counter = string
 export type Decimal = string
 export type Instant = string
 export type Scope = { userId: UUID; dataGeneration: Counter }
-export type RestPolicy = { reps1To5Seconds: number; reps6To10Seconds: number; reps11To12Seconds: number; reps13PlusSeconds: number }
+export type RestInterval = Readonly<{ minReps: number; maxReps: number | null; seconds: number }>
+export type RestPolicy = readonly RestInterval[]
 export type AccountRestAlerts = { visual: 'OFF' | 'DIM' | 'FLASH'; top: boolean; bottom: boolean; thresholdSeconds: 3 | 5 | 10
   endSound: boolean; middleSound: boolean; middleAtSeconds: 20 | 30 | 60; volume: number }
 export type WorkoutSettingsResponse = Scope & { version: Counter; rest: RestPolicy; alerts: AccountRestAlerts }
-export type WorkoutSettingsChanges = { rest?: Partial<RestPolicy>; alerts?: Partial<AccountRestAlerts> }
+export type WorkoutSettingsChanges = { rest?: RestPolicy; alerts?: Partial<AccountRestAlerts> }
 export type WorkoutSettingsPatch = WorkoutSettingsChanges & { dataGeneration: Counter; expectedVersion: Counter }
 export type FrontBackSplit = 'FRONT' | 'BACK'
 export type PplSplit = 'PUSH' | 'PULL' | 'LEGS'

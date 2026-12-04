@@ -21,7 +21,7 @@ import { processWeightReview } from './process-weight-review.ts'
 import '../../../src/features/workout-online/online.css'
 
 const restSeconds = 10
-const rest = { reps1To5Seconds: restSeconds, reps6To10Seconds: restSeconds, reps11To12Seconds: restSeconds, reps13PlusSeconds: restSeconds }
+const rest = [{ minReps: 1, maxReps: null, seconds: restSeconds }]
 
 type ProcessPlan = 'mixed' | 'weight' | 'cardio'
 function createReviewWorkout(swipe: boolean, matrix: boolean, process?: ProcessPlan, withRecommendation = false) {

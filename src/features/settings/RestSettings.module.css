@@ -5,31 +5,33 @@
 .cardHeading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--card-gap-dense); padding-bottom: var(--card-gap); border-bottom: 1px solid var(--border-subtle); }
 .cardTitle { display: grid; gap: var(--card-gap-title); }
 .cardHeading h2, .cardHeading p, .readRow dd, .page > p { margin: 0; }
-.times { margin-block: 12px 0; }
+.page .times { display: flex; flex-wrap: wrap; margin-block: 12px 0; }
+.times .readRow { flex: 1 0 calc(100% / var(--record-columns)); }
+.times > :nth-child(4n + 1) { border-inline-start: 0; }
+.times > :nth-child(n + 5) { border-block-start: 1px solid var(--border-subtle); }
 .cardHeading h2 { font-size: var(--type-card-title-size); font-weight: var(--type-control-weight); line-height: var(--type-heading-line); }
 .cardHeading p, .labels, .hint { color: var(--text-muted); font-size: 12px; }
 .editRow + .editRow { border-top: 1px solid var(--border-subtle); }
 .readRow { justify-content: center; min-height: 52px; font-size: 12px; text-align: center; }
 .times .readRow strong { color: var(--accent); font-variant-numeric: tabular-nums; white-space: normal; overflow-wrap: anywhere; }
-.readRow dd { max-width: 100%; }
+.readRow :is(dt, dd) { max-width: 100%; overflow-wrap: anywhere; }
 .columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 32px; align-items: center; gap: 8px; }
 .labels { padding-top: 10px; text-align: center; }
 .editRow { padding-block: 10px; }
-.page .editRow input, .page .unbounded {
-  appearance: none; min-height: 36px; height: 36px; margin: 0; padding: 0 4px;
+.page .editRow :is(.number, .unbounded) {
+  display: grid; place-items: center; min-width: 0; min-height: 36px; margin: 0; padding: 1px 2px;
   border: 1px solid transparent; border-radius: 5px; background: var(--surface-card);
-  text-align: center; font-size: 16px; font-variant-numeric: tabular-nums; scroll-margin: 24px;
+  color: var(--text-primary); text-align: center; font-size: 16px; font-weight: var(--type-heading-weight);
+  font-variant-numeric: tabular-nums; line-height: 1.2; overflow-wrap: anywhere;
 }
-.page .unbounded {
-  display: grid; place-items: center; background: var(--surface-input); color: var(--text-muted);
-  cursor: default; user-select: none;
-}
-.page .editRow input[aria-invalid='true'] { border-color: var(--status-missed); }
+.page .editRow button.number:not(:disabled):active { background: var(--accent-soft); }
+.page .editRow .unbounded { background: var(--surface-input); color: var(--text-muted); user-select: none; }
 .page .remove { display: grid; place-items: center; justify-self: start; width: 44px; min-height: 44px; margin: -4px 0 -4px -8px; padding: 0; }
 .page .add { width: 100%; min-height: 36px; margin-top: 6px; padding: 4px 8px; border-radius: 999px; font-size: 13px; }
 .hint { display: flex; align-items: flex-start; gap: 6px; margin: 10px 0 0; line-height: 1.5; }
 .hint svg { flex: none; margin-top: 2px; }
-.page .save:global(.outline) {
-  min-height: 48px; padding-block: 8px; border: 1px solid var(--text-primary); border-radius: 999px;
-  background: var(--text-primary); color: var(--surface-page); font-size: 14px;
+.latest { padding: 10px 0; border-bottom: 1px solid var(--border-subtle); font-size: 13px; }
+.page .save {
+  min-height: 48px; padding-block: 8px; border-radius: 999px; font-size: 14px;
 }
+.page .save:global(.outline) { border: 1px solid var(--text-primary); background: var(--text-primary); color: var(--surface-page); }

@@ -9,7 +9,7 @@ import { homeRecordTime } from '../src/components/record-time.ts'
 
 const start = Date.parse('2026-10-31T12:00:00Z')
 const stamp = offset => new Date(start + offset).toISOString()
-const policy = { ...defaultRestPolicy, reps6To10Seconds: 180 }
+const policy = defaultRestPolicy.map(interval => interval.minReps === 6 ? { ...interval, seconds: 180 } : interval)
 const make = () => createLocalWorkout(session())
 const change = (workout, offset, mutate) => {
   const previous = structuredClone(workout)

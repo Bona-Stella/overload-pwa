@@ -20,9 +20,9 @@ PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사�
 
 ## 2026-12-04 통합 검수 실행
 
-아래 실행 기록의 FRONT와 BACKEND는 V57 설정 계약을 사용한다. L-01은 BACKEND에 V58을 추가하므로 L-02 연결이 완료될 때까지 V58 작업 트리로 공통 4175를 시작하거나 재시작하지 않는다. [L-02 인계](../../docs/engineering/frontend.md#l02-variable-rest-handoff)
+V57 실행 이력이다. 현행 접속과 V58 전환 결과는 [L-02 전환](#2026-12-04-l-02-v58-전환)을 따른다.
 
-이전 전용 V55 볼륨은 중지했으며 표준 `reset`으로 생성한 새 PostgreSQL 18.6 볼륨에 기준일 2026-12-04의 `all` 시나리오를 초기화했다. 기존 `overload-review@example.invalid` 계정은 화면의 **검토 계정으로 로그인**으로 접속한다. V57과 호환되는 소스로 동일 표본을 이어서 사용하려면 `start`를 사용한다.
+이전 전용 V55 볼륨은 중지했으며 표준 `reset`으로 생성한 새 PostgreSQL 18.6 볼륨에 기준일 2026-12-04의 `all` 시나리오를 초기화했다. 기존 `overload-review@example.invalid` 계정은 화면의 **검토 계정으로 로그인**으로 접속한다. 이 표본은 L-02에서 같은 볼륨으로 V58에 올렸다.
 
 | 접속 | URL |
 |---|---|
@@ -33,6 +33,12 @@ PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사�
 4176은 로컬 전용 TLS 리스너로 4175를 전달한다. 공개 인증서와 iPhone 설치 프로필은 각각 `logs/common-review/overload-4175-review-ca.cer`와 `logs/common-review/overload-4175-review-ca.mobileconfig`에 있다. iPhone에서 프로필을 설치한 뒤 인증서 신뢰를 켜고, Safari에서 HTTPS 주소를 열어 **홈 화면에 추가**한다. 서버 인증서는 한국 시각 2027-01-03 00:46에 만료되며 현재 Wi-Fi 주소에 발급됐다. [Apple 인증서 신뢰 안내](https://support.apple.com/en-ie/102390) · [홈 화면 웹 앱](https://support.apple.com/en-az/guide/iphone/iphea86e5236/26/ios/26)
 
 PC와 모바일 폭 Chromium에서 실제 OTP, 홈·루틴·기록·설정과 기본 API를 확인했다. HTTPS에서는 실제 운동 시작과 종료 요약, 활성 Service Worker와 설치 요건을 확인했다. iPhone 실기의 인증서 신뢰 및 설치·실행은 별도 검수 항목이다. [DB 적용 결과](../../../overload-server/docs/engineering/test-environment.md#common-review-v57)
+
+## 2026-12-04 L-02 V58 전환
+
+- 실행 중인 V57 전용 볼륨과 로컬 실행 포인터를 대조하고 V57 백업을 일회용 DB에 복원했다. 기존 볼륨을 재사용해 V58과 최신 PWA를 같은 실행으로 전환했다. 진행 중인 서버 운동은 0건이었다. 운동 50건·웨이트 세트 111건, 계정 설정, 루틴·일정·기록·메모가 전환 직후 백업의 값과 일치했다.
+- 이전 로컬 포인터가 현재 실행을 가리키지 않아 전용 볼륨의 메타데이터를 복구했다. 초기화 완료 파일의 값은 `ready`다. 빈 파일로 시작했을 때 기존 검수 시나리오 일부가 다시 실행돼 주요 데이터의 동일성을 백업과 확인했다. 이후 표본을 재사용할 때 새 시나리오가 필요 없으면 `start --port 4175 --lan 192.168.0.9 --scenarios none`을 사용한다.
+- PC HTTP `http://127.0.0.1:4175/`, 같은 Wi-Fi HTTP `http://192.168.0.9:4175/`, 설치용 HTTPS `https://192.168.0.9:4176/`을 사용한다. HTTPS는 기존 로컬 CA를 신뢰한 기기에서 열린다. Spring Health와 인증서의 주소·체인을 확인했다. 4176 Chromium의 검토 계정으로 로그인해 가변 목록을 저장·재조회하고, 목표 8회·실제 4회인 시험 세트에 23초를 적용했다. 전용 검수 운동을 종료해 기록을 확인하고 기존 휴식 목록과 알림 값을 복원했다. iPhone Safari와 홈 화면 앱에서의 실제 키보드·휠·휴식 복귀 검수는 남아 있다. [FRONT 구현](../../docs/engineering/frontend.md#l02-variable-rest-handoff)
 
 ### 4176 HTTPS 접속 제한 확인
 

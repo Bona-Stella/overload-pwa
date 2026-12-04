@@ -331,9 +331,9 @@ test('API rejects wrong outer/nested owner, generation, IDs, nullable omissions 
   data={...scope,session:session({userId:OTHER})};await assert.rejects(()=>api.active(scope,signal),{code:'OWNER_MISMATCH'})
 })
 test('workout settings use a scope and version with strict nested response validation', async () => {
-  const changes = { rest: { reps1To5Seconds: 0, reps13PlusSeconds: 3600 }, alerts: { volume: 0, visual: 'OFF' } }
+  const changes = { rest: [{ minReps: 1, maxReps: 7, seconds: 0 }, { minReps: 8, maxReps: null, seconds: 3600 }], alerts: { volume: 0, visual: 'OFF' } }
   const requests = []
-  let response = { ...bootstrap.settings, version: '1', rest: { ...bootstrap.settings.rest, ...changes.rest },
+  let response = { ...bootstrap.settings, version: '1', rest: structuredClone(changes.rest),
     alerts: { ...bootstrap.settings.alerts, ...changes.alerts } }
   const api = new WorkoutApi({ workoutRequest: async (user, path, method, body) => {
     requests.push([user, path, method, body]); return { status: 200, data: response }
@@ -344,7 +344,11 @@ test('workout settings use a scope and version with strict nested response valid
   assert.deepEqual(await api.getWorkoutSettings(scope, signal), response)
   assert.deepEqual(requests, [[USER, '/api/v1/workout-settings', 'PATCH', body], [USER, '/api/v1/workout-settings', 'GET', undefined]])
   const valid = response
-  for (const rest of [{ ...valid.rest, reps13PlusSeconds: 3601 }, { ...valid.rest, reps1To5Seconds: null }]) {
+  for (const rest of [[], {}, [...valid.rest].reverse(),
+    [valid.rest[0], { ...valid.rest[1], seconds: 3601 }],
+    [valid.rest[0], { ...valid.rest[1], minReps: 9 }],
+    [valid.rest[0], { ...valid.rest[1], maxReps: 10 }],
+    [{ ...valid.rest[0], seconds: 5 }, valid.rest[1]]]) {
     response = { ...valid, rest }
     await assert.rejects(api.patchWorkoutSettings(scope, body, signal), { code: 'RESPONSE_INVALID' })
   }
@@ -374,7 +378,7 @@ test('offline settings restore only the latest validated response in the same ac
   assert.equal(cachedWorkoutSettings(scope), null)
 })
 test('settings reconcile a lost response by GET, preserve the submitted version on conflict and never replay PATCH', async t => {
-  const body = { dataGeneration: scope.dataGeneration, expectedVersion: '0', rest: { reps1To5Seconds: 185 } }
+  const body = { dataGeneration: scope.dataGeneration, expectedVersion: '0', rest: [{ minReps: 1, maxReps: null, seconds: 185 }] }
   const delayed = gate()
   let serverValues = bootstrap.settings
   const calls = []
@@ -385,19 +389,19 @@ test('settings reconcile a lost response by GET, preserve the submitted version 
   t.after(state.disconnect)
   await settle()
   const save = state.controller.requestWorkoutSettings(body)
-  assert.equal(state.controller.getSnapshot().data.settings.rest.reps1To5Seconds, 180)
+  assert.equal(state.controller.getSnapshot().data.settings.rest[0].seconds, 180)
   assert.ok(await state.controller.requestWorkoutSettings(body))
-  serverValues = { ...serverValues, version: '1', rest: { ...serverValues.rest, reps1To5Seconds: 185 } }
+  serverValues = { ...serverValues, version: '1', rest: structuredClone(body.rest) }
   delayed.resolve()
   assert.equal(await save, null)
   assert.deepEqual(calls, [[scope, body]])
-  assert.equal(state.controller.getSnapshot().data.settings.rest.reps1To5Seconds, 185)
+  assert.equal(state.controller.getSnapshot().data.settings.rest[0].seconds, 185)
   state.api.patchWorkoutSettings = async () => { throw new WorkoutApiError('WRITE_CONFLICT', 409) }
-  serverValues = { ...serverValues, version: '2', rest: { ...serverValues.rest, reps1To5Seconds: 190 } }
+  serverValues = { ...serverValues, version: '2', rest: [{ minReps: 1, maxReps: null, seconds: 190 }] }
   assert.equal((await state.controller.requestWorkoutSettings(body)).conflict, true)
   assert.equal(state.controller.getSnapshot().data.settings.version, '1')
   assert.deepEqual(await state.controller.requestWorkoutSettings(null), serverValues)
-  assert.equal(state.controller.getSnapshot().data.settings.rest.reps1To5Seconds, 190)
+  assert.equal(state.controller.getSnapshot().data.settings.rest[0].seconds, 190)
 })
 test('background workout settings share only a pending read at the same version', async t => {
   const reads = []
@@ -439,7 +443,7 @@ test('background workout settings share only a pending read at the same version'
 test('workout settings PATCH reconciliation does not join a pre-write background GET', async t => {
   const delayed = gate()
   const calls = []
-  const latest = { ...bootstrap.settings, version: '1', rest: { ...bootstrap.settings.rest, reps1To5Seconds: 195 } }
+  const latest = { ...bootstrap.settings, version: '1', rest: [{ minReps: 1, maxReps: null, seconds: 195 }] }
   const s = setup({
     getWorkoutSettings: async (_scope, signal) => {
       calls.push('GET')
@@ -459,7 +463,7 @@ test('workout settings PATCH reconciliation does not join a pre-write background
   await settle()
   const previous = s.controller.refreshWorkoutSettings('background')
   assert.equal(await s.controller.requestWorkoutSettings({ dataGeneration: scope.dataGeneration,
-    expectedVersion: '0', rest: { reps1To5Seconds: 195 } }), null)
+    expectedVersion: '0', rest: structuredClone(latest.rest) }), null)
   delayed.resolve(bootstrap.settings)
   await previous
   assert.deepEqual(s.controller.getSnapshot().data.settings, latest)

@@ -491,9 +491,14 @@ async function tabReentryScroll() {
     await until(() => visible('section[aria-label="세트 사이 휴식"]'), 'rest settings opened')
     check('F-17 settings subpage opens at the top', scrollY, 0)
     button('편집').click()
-    const input = await until(() => visible('input[name="reps6To10Seconds"]'), 'rest draft input')
+    const field = await until(() => visible('button[aria-label="6~10회 휴식 (초)"]'), 'rest draft wheel')
+    field.click()
+    ;(await until(() => button('직접 입력'), 'rest direct entry')).click()
+    const input = await until(() => visible('dialog[open] input'), 'rest input')
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '1234')
     input.dispatchEvent(new Event('input', { bubbles: true }))
+    button('확인').click()
+    await until(() => field.textContent === '1234', 'confirmed rest draft')
     const restScroll = await offset(180)
     const restEntry = history.state.overloadNavigation
     history.back()
@@ -503,7 +508,7 @@ async function tabReentryScroll() {
     await until(() => history.state.overloadNavigation.index === restEntry.index && !document.querySelector('dialog[open]'), 'stay on rest settings')
     await flush()
     check('F-17 cancelled traversal preserves the draft, scroll and History',
-      [input.value, scrollY, history.state.overloadNavigation], ['1234', restScroll, restEntry])
+      [field.textContent, scrollY, history.state.overloadNavigation], ['1234', restScroll, restEntry])
     visible('section[aria-label="세트 사이 휴식"] button[aria-label="설정으로"]').click()
     ;(await until(() => button('버리기'), 'discard confirmation')).click()
     await until(() => !visible('section[aria-label="세트 사이 휴식"]'), 'return to settings')
@@ -527,7 +532,7 @@ async function recoveryAndStart() {
   const start = requests.length
   measurements.recovery = { settings: count(settings, 'GET', from), schedules: count(schedule, 'GET', from) }
   check('T09 online and retap share one settings read while browser return still refreshes schedule', [measurements.recovery.settings, measurements.recovery.schedules > 0], [1, true])
-  serverSettings = { ...serverSettings, version: '2', rest: { ...serverSettings.rest, reps6To10Seconds: 177 } }
+  serverSettings = { ...serverSettings, version: '2', rest: serverSettings.rest.map(interval => interval.minReps === 6 ? { ...interval, seconds: 177 } : interval) }
   hold(startPath, 'POST')
   startButton().click()
   await until(() => count(settings, 'GET', start), 'START issues its own GET')
@@ -537,7 +542,7 @@ async function recoveryAndStart() {
   const pending = await store.attempt(scope)
   const sent = requests.find(r => r.path === startPath && r.method === 'POST').body
   measurements.start = { settings: count(settings, 'GET', start), posts: count(startPath, 'POST', start) }
-  check('T05 fresh settings precede one START and the sent body is already durable', [measurements.start, cachedWorkoutSettings(scope)?.rest.reps6To10Seconds, pending?.request],
+  check('T05 fresh settings precede one START and the sent body is already durable', [measurements.start, cachedWorkoutSettings(scope)?.rest.find(interval => interval.minReps === 6)?.seconds, pending?.request],
     [{ settings: 1, posts: 1 }, 177, sent])
   release(settings)
   release(startPath, 'POST')

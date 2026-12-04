@@ -6,7 +6,7 @@ import type { AuthController } from '../auth/controller.ts'
 import type { ProgressAssessment, CardioActivity, CatalogExercise, WeeklyMusclePlanData, StandardExerciseDetail, WorkoutSettingsResponse, WorkoutSettingsPatch, StandardExercise, Manufacturer, Scope, Start, RoutineList, Routine, CreateRoutine, UpdateRoutine, Session, SnapshotRequest, SnapshotAck, FinishRequest, FinishAck,
   ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, SessionBenchmarks, ChangeEvents, ClosedPage, ClosedQuery, ClosedRoutineCandidates } from './types.ts'
 import * as v from './validation.ts'
-import { workoutSettings } from './workout-settings.ts'
+import { matchesWorkoutSettings, workoutSettings } from './workout-settings.ts'
 import type { CardioLookup, RecentCardio, RecentPerformance, WeightLookup } from './recent-performance.ts'
 import { recentCardioResponse, recentPerformanceResponse } from './recent-performance.ts'
 
@@ -171,7 +171,8 @@ export class WorkoutApi {
     if (result.status !== 204) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
   }
   patchWorkoutSettings(scope: Scope, body: WorkoutSettingsPatch, signal: AbortSignal) {
-    return this.call<WorkoutSettingsResponse>(scope, '/api/v1/workout-settings', 'PATCH', body, signal, workoutSettings)
+    return this.call<WorkoutSettingsResponse>(scope, '/api/v1/workout-settings', 'PATCH', body, signal,
+      data => workoutSettings(data) && matchesWorkoutSettings(data, body))
   }
   getWorkoutSettings(scope: Scope, signal: AbortSignal) {
     return this.call<WorkoutSettingsResponse>(scope, '/api/v1/workout-settings', 'GET', undefined, signal, workoutSettings)

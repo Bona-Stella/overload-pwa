@@ -18,7 +18,7 @@
 | 세션·기록 | `WorkoutSessionController`의 START, ACTIVE/상세/종료 목록, snapshot, FINISH, takeover, 종료 후 정정·논리 삭제·평가·변경 이력. 복구 전용 경로의 폐기 상태는 세션 API에 기록한다. `InitialPlan`과 `AppliedPlan`, 완료 세트 장비·부하 방식, 유산소 실제값을 제공한다. | 디로딩 START와 세션 소속은 서버 계약을 따른다. G6에서 기간별 조회와 혼재 세션 검증기를 연결한다. |
 | 볼륨·카탈로그 | V17 표준 운동 ID와 장비 원본, V18 `joint_type` 및 PRIMARY/SECONDARY 링크, V21 유산소 실제 측정과 V22 `bodyweightLoad`. 기존 세션 상세의 실제 수행값과 계획으로 일반 운동 요약·상세 볼륨 UI를 구성한다. | 공식 볼륨과 동일한 산식으로 파생한다. 일반 운동은 summary-data의 BigInt 소수 표시 계산을 사용하며, 별도 저장 볼륨 컬럼을 전제로 삼지 않는다. 6종 대표 아이콘 매핑과 운영 카탈로그 분류를 확인한다. |
 | 통계·성장 | `StatisticsController`의 `/api/v1/statistics/overview`와 `/api/v1/statistics/growth/exercises` 및 배치별 조회. 전체·종목·대분류·세부 근육과 역할별 집계, 기간별 실제 수행 및 계획 근거, 승인 사건을 재사용한다. | 선택 날짜별 운동·분류·근육은 trend를 사용한다. 제조사만의 독립 추이 계약은 별도다. 디로딩 연결 뒤 전체 실적 집계와 해당 기간만 조회하는 화면을 구분하고, 일반 계획 달성·유효 주수 및 승인 경로에는 일반 실적만 적용한다. |
-| 설정 | `GET/PATCH /api/v1/workout-settings`로 네 휴식 구간과 알림을 계정에서 조회하고 변경 필드만 버전과 함께 저장한다. 로그인 세션과 CSRF 계약을 유지한다. | 분석 설정과 추천 누적은 기존 휴식 API와 분리한다. 홈의 분석 조회는 연결했다. 분석 설정 쓰기와 별도 기간 자격 조회는 G6에서 연결한다. |
+| 설정 | `GET/PATCH /api/v1/workout-settings`로 가변 휴식 구간과 알림을 계정에서 조회한다. 휴식 설정은 전체 배열, 알림은 변경 필드를 버전과 함께 저장한다. 로그인 세션과 CSRF 계약을 유지한다. | 분석 설정과 추천 누적은 기존 휴식 API와 분리한다. 홈의 분석 조회는 연결했다. 분석 설정 쓰기와 별도 기간 자격 조회는 G6에서 연결한다. |
 
 나머지 계약은 [세션](../../../overload-server/docs/api/workout-sessions.md)·[카탈로그](../../../overload-server/docs/api/standard-exercise-catalog.md)·[통계](../../../overload-server/docs/api/statistics.md)·[성장](../../../overload-server/docs/api/approved-weight-growth.md)·[휴식 설정](../../../overload-server/docs/api/workout-online-write.md)을 확인한다. 구현·DB 적용·실기기 경계는 [Frontend 8.7절](frontend.md#87-v09-적용-범위와-구현-상태)과 [Backend 12.4~12.5절](../../../overload-server/docs/engineering/backend.md#124-ui-v09와-디로딩-v17-연동)에 있다.
 
@@ -74,7 +74,7 @@
 
 ### 두 휴식 설정의 저장 경계
 
-세트 사이 휴식과 시각·오디오 설정은 하나의 [버전이 있는 계정 설정 API](../../../overload-server/docs/api/workout-online-write.md#patch-apiv1workout-settings)를 사용합니다. 목표 반복 상한의 네 구간과 기본값, 미지정 보존, 충돌 및 계정·세대별 캐시는 [현행 FRONT 구현](frontend.md#t035-휴식-타이머-시각효과음-알림)을 확인합니다. 활성 오디오와 가상 미리보기는 현재 기기 및 화면 상태입니다.
+세트 사이 휴식과 시각·오디오 설정은 하나의 [버전이 있는 계정 설정 API](../../../overload-server/docs/api/workout-online-write.md#patch-apiv1workout-settings)를 사용합니다. 목표 반복 상한의 가변 구간 목록을 조회하며, 편집 저장은 순서가 있는 전체 배열을 교체합니다. 기존 네 구간은 기본값입니다. 생략한 알림 보존, 충돌 후 재조회, 계정·세대별 캐시 및 실제 타이머 선택은 [L-02 구현](frontend.md#l02-variable-rest-handoff)을 확인합니다. 활성 오디오와 가상 미리보기는 현재 기기 및 화면 상태입니다.
 
 ## 로그인된 기기 관리 연동 경계
 

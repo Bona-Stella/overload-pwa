@@ -495,12 +495,15 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   assert.deepEqual(await compactButton('[aria-label="세트 사이 휴식"] button[data-button-size=compact]'), compactDimensions)
   await click('편집')
   await cardSurface('[aria-label="세트 사이 휴식"] .app-card', '12px')
-  await input('input[name="reps1To5Seconds"]', '135')
+  await click('1~5회 휴식 (초)')
+  await click('직접 입력', 'dialog[open] button')
+  await input('dialog[open] input', '135')
+  await click('확인', 'dialog[open] button')
   await click('다음 휴식 설정 충돌')
   await click('변경 사항 저장')
   await toast('휴식 설정이 변경됐어요.', 'warning')
   await click('최신 설정 확인')
-  await shown('최신 저장값은 150초')
+  await shown('최신 저장값')
   await click('설정으로')
   await shown('휴식 시간 변경을 버릴까요?')
   await audit('휴식 시간 변경 폐기', 'destructive')
@@ -584,7 +587,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   const settingsCache = `overload.workout-settings.v1:${scope.userId}:${scope.dataGeneration}`
   assert.deepEqual(await evaluate(`Object.keys(localStorage)`), [settingsCache])
   assert.deepEqual(await evaluate(`Object.keys(sessionStorage)`), [])
-  assert.equal(await evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(settingsCache)})).rest.reps1To5Seconds`), 150)
+  assert.equal(await evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(settingsCache)})).rest[0].seconds`), 150)
   for (const layout of layouts) {
     if (layout.width === 393) layout.additionalRefreshScenarios = refreshCases
   }

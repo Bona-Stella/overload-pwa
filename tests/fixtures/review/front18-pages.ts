@@ -110,12 +110,12 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
       const fault = writes.rest
       writes.rest = 'normal'
       if (fault === 'conflict') {
-        settings = { ...settings, version: String(BigInt(settings.version) + 1n), rest: { ...settings.rest, reps1To5Seconds: 150 } }
+        settings = { ...settings, version: String(BigInt(settings.version) + 1n), rest: settings.rest.map(interval => interval.minReps === 1 ? { ...interval, seconds: 150 } : interval) }
       }
       if (settings.version !== values.expectedVersion) throw new WorkoutApiError('WRITE_CONFLICT', 409)
       if (fault === 'failed') throw netError()
       settings = { ...settings, version: String(BigInt(settings.version) + 1n),
-        rest: { ...settings.rest, ...values.rest }, alerts: { ...settings.alerts, ...values.alerts } }
+        rest: values.rest ?? settings.rest, alerts: { ...settings.alerts, ...values.alerts } }
       return settings
     },
     getWorkoutSettings: async () => settings,
