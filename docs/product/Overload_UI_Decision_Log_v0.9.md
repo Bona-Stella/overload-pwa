@@ -1614,3 +1614,9 @@ F-24 운동 현황·성장 추적, F-28 휴식 타이머 알림, F-39 증량 가
 ## 10.75 · P-02B / 루틴 웨이트 종목 변경 — 2026-12-05
 
 웨이트 카드의 종목 변경에 기존 기능형 검색 모달을 적용한다. 종목 추가는 기존 하단 검색을 사용한다. 변경의 조회·잠금은 [G-01](#g01-screen-stability-decision), 최근 중량과 실패 후 직접 입력은 [O-03](#o03-routine-equipment)의 기준을 적용한다. 기존 편집 위치를 유지하면서 중량과 조합별 메모가 준비된 새 카드를 표시하고 모달을 닫는다. 취소는 기존 카드와 초안을 보존한다. [화면 조작](ui-ux.md#o03-routine-equipment-ux) · [구현과 검증](../engineering/frontend.md#p02b-routine-exercise-change-status)
+
+<a id="p02c-workout-input-decision"></a>
+
+## 10.76 · P-02C / 운동 진행 초기 입력값 — 2026-12-05
+
+[G-01](#g01-screen-stability-decision)을 웨이트 종목의 첫 입력 화면과 유산소 완료 확인에 적용한다. 이전 수행 조회값이 필요한 경우 준비운동이나 현재 운동을 유지하고 관련 입력 후보가 준비되면 한 번에 표시한다. 유효한 값이 준비된 경우 바로 전환한다. 운동 및 세트의 시작·종료 시각, 유산소 타이머 정지 시각, 후보와 확정 기록의 구분은 현재 계약을 유지한다. [화면 조작](ui-ux.md#front18-common-ux) · [구현과 검증](../engineering/frontend.md#p02c-workout-input-stability)

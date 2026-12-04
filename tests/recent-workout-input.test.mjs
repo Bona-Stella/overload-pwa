@@ -14,6 +14,7 @@ test('recent workout input in isolated Chromium', async t => {
     write: false, minify: false, lib: { entry: resolve('tests/fixtures/recent-workout-input.jsx'), formats: ['es'] },
   }, define: { 'process.env.NODE_ENV': '"production"' }, esbuild: { jsx: 'automatic' } })
   const chunks = bundle[0].output.filter(file => file.type === 'chunk')
+  const css = bundle[0].output.find(file => file.type === 'asset' && file.fileName.endsWith('.css'))
   const entry = chunks.find(file => file.isEntry)
   const result = Promise.withResolvers()
   const http = createServer(async (req, res) => {
@@ -23,9 +24,13 @@ test('recent workout input in isolated Chromium', async t => {
       res.writeHead(204).end()
       result.resolve(JSON.parse(Buffer.concat(chunks).toString()))
     } else if (req.url === '/') res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
-      `<main id="root"></main><script type="module">import('./${entry.fileName}').catch(e =>
+      `<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/${css.fileName}"><main id="root"></main><script type="module">import('./${entry.fileName}').catch(e =>
         fetch('/result', {method:'POST', body:JSON.stringify([{name:'fixture startup',error:e.stack}])}))</script>`)
     else {
+      if (req.url === '/' + css.fileName) {
+        res.writeHead(200, { 'Content-Type': 'text/css' }).end(css.source)
+        return
+      }
       const file = chunks.find(file => req.url === '/' + file.fileName)
       if (file) res.writeHead(200, { 'Content-Type': 'text/javascript' }).end(file.code)
       else res.writeHead(404).end()
@@ -33,7 +38,7 @@ test('recent workout input in isolated Chromium', async t => {
   })
   const profile = await mkdtemp(join(tmpdir(), 'overload-input-'))
   await new Promise((done, fail) => http.once('error', fail).listen(0, '127.0.0.1', done))
-  const browser = spawn(executable, ['--headless', '--disable-gpu', '--disable-background-networking',
+  const browser = spawn(executable, ['--headless', '--disable-gpu', '--disable-background-networking', '--window-size=393,852',
     '--no-first-run', '--no-default-browser-check', '--user-data-dir=' + profile, 'http://127.0.0.1:' + http.address().port],
   { windowsHide: true, stdio: 'ignore' })
   const closed = new Promise(done => browser.once('close', done))

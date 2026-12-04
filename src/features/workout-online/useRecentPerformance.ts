@@ -15,7 +15,7 @@ function transientLookupError(error: unknown) {
 
 function useSuggestions<Api, T extends { key: string }, Result extends { key: string }>(
   api: Api | undefined, scope: Scope | null, items: T[], revision: number,
-  read: Read<Api, T, Result>, onInvalid?: (error: unknown) => void, editorKey?: string, keepOnTransientFailure = true,
+  read: Read<Api, T, Result>, onInvalid?: (error: unknown) => void, editorKey?: string, keepOnTransientFailure = true, independentBatches = false,
 ): Suggestions<Result> {
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -33,17 +33,20 @@ function useSuggestions<Api, T extends { key: string }, Result extends { key: st
     return { items, conditions: new Map(items.map(item => [item.key, JSON.stringify(item)])) }
   }, [payload])
   const request = useMemo(() => ({ owner, lookup, revision, attempt }), [owner, lookup, revision, attempt])
-  const [state, setState] = useState<{ request: typeof request; values: Suggestions<Result> }>()
+  const [stored, setState] = useState<{ request: typeof request; values: Suggestions<Result> }>()
+  let state = stored
   if (state?.request !== request) {
     // Drop obsolete rows before rendering, including a selection changed away and back.
     const values = new Map<string, { status: 'pending'; value?: Result }>()
+    const previous = editorKey && stored?.request.owner === owner ? stored : undefined
     if (api && userId && dataGeneration !== undefined) {
       for (const [key, condition] of lookup.conditions) {
-        const keep = editorKey && state?.request.owner === owner && state.request.lookup.conditions.get(key) === condition
-        values.set(key, { status: 'pending', value: keep ? state.values.get(key)?.value : undefined })
+        const value = previous?.request.lookup.conditions.get(key) === condition ? previous?.values.get(key)?.value : undefined
+        values.set(key, { status: 'pending', value })
       }
     }
-    setState({ request, values })
+    state = { request, values }
+    setState(state)
   }
 
   useEffect(() => {
@@ -52,26 +55,47 @@ function useSuggestions<Api, T extends { key: string }, Result extends { key: st
     if (!api || !userId || dataGeneration === undefined || !items.length) return
     const abort = new AbortController()
     const batches = Array.from({ length: Math.ceil(items.length / 50) }, (_, index) => items.slice(index * 50, (index + 1) * 50))
-    function failed(error: unknown) {
+    const replace = (update: (current: Suggestions<Result>) => Suggestions<Result>) =>
+      setState(current => current?.request === request ? { request, values: update(current.values) } : current)
+    let denied = false
+    function failed(error: unknown, batch = items) {
       if (abort.signal.aborted) return
       const invalid = boundaryError(error)
       if (invalid) onInvalid?.(error)
-      const keep = keepOnTransientFailure && request.owner.editorKey && !invalid && transientLookupError(error)
-      setState(current => current?.request === request ? {
-        request, values: new Map(items.map(({ key }) => [key, { status: 'failed', value: keep ? current.values.get(key)?.value : undefined }])),
-      } : current)
+      const transient = !invalid && transientLookupError(error)
+      denied ||= !transient
+      const keep = keepOnTransientFailure && request.owner.editorKey && transient
+      replace(current => {
+        const values = new Map(current)
+        for (const { key } of denied ? items : batch) {
+          values.set(key, { status: 'failed', value: keep && !denied ? current.get(key)?.value : undefined })
+        }
+        return values
+      })
+    }
+    const fetchBatch = (batch: T[]) => readWithDeadline(abort.signal, signal => read(api, { userId, dataGeneration }, batch, signal))
+    if (independentBatches) {
+      for (const batch of batches) void fetchBatch(batch).then(({ items }) => {
+        if (abort.signal.aborted || denied) return
+        replace(current => {
+          const values = new Map(current)
+          for (const value of items) values.set(value.key, { status: 'ready', value })
+          return values
+        })
+      }, error => failed(error, batch))
+      return () => abort.abort()
     }
     // A transient failure in one batch must not hide a later permission failure in another.
-    void Promise.all(batches.map(batch => readWithDeadline(abort.signal, signal => read(api, { userId, dataGeneration }, batch, signal)).catch(failed)))
+    void Promise.all(batches.map(batch => fetchBatch(batch).catch(error => failed(error))))
       .then(results => {
         if (abort.signal.aborted || !results.every(result => result !== undefined)) return
         const values: Suggestions<Result> = new Map(results.flatMap(result => result.items).map(value => [value.key, { status: 'ready', value }]))
         setState(current => current?.request === request ? { request, values } : current)
       })
     return () => abort.abort()
-  }, [request, read, onInvalid, keepOnTransientFailure])
+  }, [request, read, onInvalid, keepOnTransientFailure, independentBatches])
 
-  return state?.request === request ? state.values : new Map()
+  return state.values
 }
 
 type WeightApi = Pick<WorkoutApi, 'recentPerformance'>
@@ -80,11 +104,13 @@ const readWeights: Read<WeightApi, WeightLookup, RecentPerformance> = (api, scop
 const readCardio: Read<CardioApi, CardioLookup, RecentCardio> = (api, scope, items, signal) => api.recentCardio(scope, items, signal)
 
 export function useRecentPerformance(api: WeightApi | undefined, scope: Scope | null, items: WeightLookup[],
-  revision: number, onInvalid?: (error: unknown) => void, editorKey?: string, { keepOnTransientFailure }: { keepOnTransientFailure?: boolean } = {}) {
-  return useSuggestions(api, scope, items, revision, readWeights, onInvalid, editorKey, keepOnTransientFailure)
+  revision: number, onInvalid?: (error: unknown) => void, editorKey?: string, { keepOnTransientFailure, independentBatches }: {
+    keepOnTransientFailure?: boolean; independentBatches?: boolean
+  } = {}) {
+  return useSuggestions(api, scope, items, revision, readWeights, onInvalid, editorKey, keepOnTransientFailure, independentBatches)
 }
 
 export function useRecentCardio(api: CardioApi | undefined, scope: Scope | null, items: CardioLookup[],
   revision: number, onInvalid?: (error: unknown) => void, editorKey?: string) {
-  return useSuggestions(api, scope, items, revision, readCardio, onInvalid, editorKey)
+  return useSuggestions(api, scope, items, revision, readCardio, onInvalid, editorKey, true, true)
 }

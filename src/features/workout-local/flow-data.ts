@@ -5,7 +5,7 @@ import type { CardioTimer, LocalWorkout, SetDraft } from './types.ts'
 import { slotKey } from './types.ts'
 import { elapsed, emptyTimer } from './model.ts'
 import { suggestedReps } from '../workout/reps.ts'
-import type { RecentPerformance, Suggestions, WeightLookup } from '../workout-online/recent-performance.ts'
+import type { CardioLookup, RecentPerformance, Suggestions, WeightLookup } from '../workout-online/recent-performance.ts'
 import { suggestedWeight } from '../workout-online/recent-performance.ts'
 
 export function workoutExerciseName(id: string, snapshot: LocalWorkout['snapshot'], initialPlan: LocalWorkout['initialPlan'],
@@ -28,6 +28,10 @@ export function weightLookup(workout: LocalWorkout, id: string): WeightLookup | 
   const sourcePlacementId = workout.initialPlan.weightExercises.find(p => p.sessionExerciseId === id)?.sourcePlacementId ?? null
   const key = JSON.stringify([id, standardExerciseId, manufacturerId, loadType, sourcePlacementId])
   return { key, standardExerciseId, manufacturerId, loadType, sourcePlacementId }
+}
+export function cardioLookup({ sessionActivityId: key, plan }: LocalWorkout['snapshot']['appliedPlan']['cardioActivities'][number]): CardioLookup | null {
+  const { standardExerciseId, activityId, kind } = plan
+  return standardExerciseId && activityId ? { key, standardExerciseId, activityId, kind } : null
 }
 function recentPerformance(workout: LocalWorkout, id: string, suggestions?: Suggestions<RecentPerformance>) {
   const lookup = weightLookup(workout, id)

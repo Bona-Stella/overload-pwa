@@ -9,6 +9,7 @@ export type ExerciseSwipeOptions = {
   previous?: { id: string; cardio: boolean }
   next?: { id: string; cardio: boolean }
   renderPreview: (id: string) => ReactNode
+  canPreview?: (id: string) => boolean
   disabled: boolean
   canMove?: () => boolean
   onGo: (id: string) => boolean | Promise<boolean>
@@ -56,6 +57,10 @@ export function ExerciseSwipe({ options, cardio, children }: { options: Exercise
     const canMove = () => latest.current.canMove?.() !== false &&
       (window.visualViewport?.scale ?? 1) <= 1.01 && !document.querySelector(keyboardOrOverlay) &&
       !document.activeElement?.matches('input, textarea, select, [contenteditable]')
+    const canPreview = (direction: Direction) => {
+      const target = latest.current[direction]
+      return !!target && latest.current.canPreview?.(target.id) !== false
+    }
     const paint = (offset: number, direction: Direction) => {
       viewport.dataset.swiping = direction
       track.style.setProperty('--exercise-swipe-offset', offset + 'px')
@@ -72,7 +77,7 @@ export function ExerciseSwipe({ options, cardio, children }: { options: Exercise
       pane.style.setProperty('--exercise-swipe-clamp', Math.max(0, page.scrollTop - maximum) + 'px')
     }
     const showPreview = (direction: Direction) => {
-      const next = latest.current[direction] ? direction : undefined
+      const next = canPreview(direction) ? direction : undefined
       if (next === previewDirection) return
       previewDirection = next
       viewport.dataset.swiping = direction
@@ -115,7 +120,7 @@ export function ExerciseSwipe({ options, cardio, children }: { options: Exercise
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) { void finish(); return }
       // The drag threshold uses the page width. Only the landing offset includes the gap.
       const gap = Number.parseFloat(getComputedStyle(viewport).getPropertyValue('--exercise-swipe-gap'))
-      const landingOffset = commit ? Math.sign(gesture.distance) * (gesture.width + gap) : 0
+      const landingOffset = commit && previewDirection === direction ? Math.sign(gesture.distance) * (gesture.width + gap) : 0
       paint(gesture.offset, direction)
       frame = requestAnimationFrame(() => {
         viewport.dataset.swipeSettling = ''
@@ -154,7 +159,7 @@ export function ExerciseSwipe({ options, cardio, children }: { options: Exercise
       gesture.velocity = (distance - gesture.distance) / Math.max(1, event.timeStamp - gesture.lastAt)
       gesture.lastAt = event.timeStamp
       gesture.distance = distance
-      gesture.offset = latest.current[direction] ? Math.sign(distance) * Math.min(gesture.width, Math.abs(distance))
+      gesture.offset = canPreview(direction) ? Math.sign(distance) * Math.min(gesture.width, Math.abs(distance))
         : Math.sign(distance) * Math.min(28, Math.abs(distance) / 4)
       if (!frame) frame = requestAnimationFrame(() => {
         frame = 0
@@ -176,7 +181,8 @@ export function ExerciseSwipe({ options, cardio, children }: { options: Exercise
     return () => { listeners.abort(); reset(false) }
   }, [currentId, disabled])
 
-  const adjacent = preview?.from === currentId && !disabled ? options[preview.direction] : undefined
+  const target = preview?.from === currentId && !disabled ? options[preview.direction] : undefined
+  const adjacent = target && options.canPreview?.(target.id) !== false ? target : undefined
   return <div ref={viewportRef} className={styles.swipeViewport} data-exercise-swipe>
     <div ref={trackRef} className={styles.swipeTrack} data-swipe-track>
       <div className={styles.swipePage} data-swipe-current data-cardio-page={cardio || undefined}>{children}</div>

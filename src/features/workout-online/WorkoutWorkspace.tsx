@@ -1003,7 +1003,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     {showSummaryWait && !handoffEditor && <StatusNotice>운동 기록 요약을 불러오고 있습니다.</StatusNotice>}
     {localSession && <LocalWorkoutScreen key={editorIdentity(localSession)}
       assessmentApi={localOnly ? undefined : api}
-      visible={focused || summaryPending} onController={registerEditor} preparingSummary={summaryPending} onHome={leaveWorkout} backLabel={tab === 'routines' ? '루틴' : undefined}
+      visible={focused || summaryPending} timingVisible={focused || !!opening?.id && visible && opening.id === localSession.id}
+      onController={registerEditor} preparingSummary={summaryPending} onHome={leaveWorkout} backLabel={tab === 'routines' ? '루틴' : undefined}
       navigationIssue={workoutNavigationIssue} permissionIssue={workoutPermissionIssue}
       accountIssue={localOnly ? auth.issue?.message : undefined} onReconnect={() => void authentication.restore()}
       onRecheckSession={() => { void recheckWorkoutSession(localSession.id) }}

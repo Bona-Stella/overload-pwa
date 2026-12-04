@@ -14,7 +14,7 @@ import type { WorkoutSaveStatus } from '../workout-local/save-status.ts'
 import styles from './WorkoutFlow.module.css'
 
 type Step = { id: string; name: string }
-type Navigation = { previous?: Step; next?: Step; onGo: (id: string) => void }
+type Navigation = { previous?: Step; next?: Step; onGo: (id: string) => void; pending?: boolean }
 export type ExerciseScrollPosition = { exerciseId: string; top: number }
 
 const workoutTimeLabel = '전체 운동 시간'
@@ -109,11 +109,11 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
       </div>
     </div>
     <header className={styles.topNav} data-exercise-navigation={!!navigation || undefined} aria-label={navigation ? '운동 종목 이동' : undefined}>
-      {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.previous ? '이전 운동 · ' + navigation.previous.name : '이전 운동'} disabled={!navigation.previous} onClick={() => navigation.previous && navigation.onGo(navigation.previous.id)}>
+      {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.previous ? '이전 운동 · ' + navigation.previous.name : '이전 운동'} disabled={!navigation.previous} pending={navigation.pending} onClick={() => navigation.previous && navigation.onGo(navigation.previous.id)}>
         {iconGlyphs.previous} 이전<small title={navigation.previous?.name}>{navigation.previous?.name ?? '첫 종목'}</small>
       </Button> : <Button shape="control" variant="quiet" onClick={onHome}>{iconGlyphs.previous} {backLabel}</Button>}
       <strong title={routine} aria-label={routine}>{deload && <small className={styles.eyebrow}>DELOAD</small>}<span>{routine}</span></strong>
-      {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.next ? '다음 운동 · ' + navigation.next.name : '다음 운동'} disabled={!navigation.next} onClick={() => navigation.next && navigation.onGo(navigation.next.id)}>
+      {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.next ? '다음 운동 · ' + navigation.next.name : '다음 운동'} disabled={!navigation.next} pending={navigation.pending} onClick={() => navigation.next && navigation.onGo(navigation.next.id)}>
         다음 {iconGlyphs.next}<small title={navigation.next?.name}>{navigation.next?.name ?? '마지막 종목'}</small>
       </Button> : <Button shape="control" variant="quiet" onClick={onEnd}>종료</Button>}
     </header>
