@@ -597,6 +597,13 @@ iPhone의 화면 구조를 고려합니다.
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
 
+<a id="n04b-workout-reset-handoff"></a>
+
+**N-04B 전체 초기화 연동 인계 · 2026-12-04.** N-04A는 격리 V61의 BACKEND 계약을 제공한다. 제품 화면과 실제 브라우저 로컬 초기화는 N-04B에서 연동한다. 초기화 화면은 선택적 루틴 내보내기, 현재 세션의 대표 이메일 증명, 진행·미전송 데이터 폐기를 포함한 최종 확인을 거친다.
+
+- `POST /api/v1/account/workout-reset`에 현재 계정의 `{"expectedDataGeneration":"…"}`, 기존 쿠키·CSRF를 보낸다. `200 {"dataGeneration":"…"}`은 서버 전환 확정이다. 서버 응답이 불확실하거나 `409 DATA_GENERATION_MISMATCH`면 `GET /api/v1/workout-settings`의 계정 UUID와 세대를 재확인한다. 동일 계정의 세대 전환 자체와 개별 요청의 완료는 분리해서 표시한다. 새 세대를 사용한 자동 재제출을 막는다.
+- 확인된 세대 전환을 기준으로 이전 세대의 운동·메모 IndexedDB, 대기 중인 전송, 이전 운동 캐시와 접근 허가를 정리하고 현재 계정의 세대와 데이터를 다시 읽는다. 실패 또는 확인 불가 시 로컬 원본을 보존한다. 다른 로그인 세션도 인증을 유지하며 다음 조회에서 현재 세대를 받는다. 공통 4175에는 FRONT 연동과 통합 검증 이후 V61과 함께 적용한다. [API와 오류](../../../overload-server/docs/api/workout-reset.md)
+
 <a id="n03a-routine-file-handoff"></a>
 
 **N-03A / N-02·N-03B 인계 · 2026-12-04.** FRONT `25fd2bb` 기준 작업 트리의 변경은 제품·인계 문서와 격리 실행기의 V60 확인 범위다. 설정의 기존 데이터 상태 행은 루틴 가져오기, 기존 내보내기 행은 루틴 내보내기로 바꾸는 정책이 확정됐다. 두 메뉴의 화면 구현과 연동은 후속 FRONT 작업이다. [확정 배치](../product/Overload_UI_Decision_Log_v0.9.md#n03a-routine-sharing)
