@@ -7,6 +7,7 @@ import { WorkoutStore, LocalStoreError } from './storage.ts'
 import type { StartAttempt, SessionCopyReference } from './storage.ts'
 import type { Scope, Session, Routine, RoutineList, CreateRoutine, UpdateRoutine, WorkoutSettingsResponse, WorkoutSettingsPatch } from './types.ts'
 import { acquireEditor, supportsWorkoutEditing, usesReviewEditorLock } from '../workout-local/lock.ts'
+import { retiredWorkoutScope } from './workout-generation.ts'
 import { cacheWorkoutSettings, matchesWorkoutSettings } from './workout-settings.ts'
 
 export type WorkoutSettingsIssue = { message: string; conflict?: boolean; unconfirmed?: boolean; tone?: 'warning' | 'error' }
@@ -61,7 +62,22 @@ export class WorkoutOnlineController {
   private settingsRead: { scope: Scope; version: string; abort: AbortController; result: Promise<WorkoutSettingsIssue | null> } | null = null
   private needsRevalidation = false
   private readonly onBoundary?: () => void
-  constructor(api: WorkoutApi, store: Store = new WorkoutStore(), onBoundary?: () => void) { this.api = api; this.store = store; this.onBoundary = onBoundary }
+  private readonly prepareGeneration?: (scope: Scope) => Promise<boolean>
+  constructor(api: WorkoutApi, store: Store = new WorkoutStore(), onBoundary?: () => void, prepareGeneration?: (scope: Scope) => Promise<boolean>) {
+    this.api = api; this.store = store; this.onBoundary = onBoundary; this.prepareGeneration = prepareGeneration
+  }
+  switchGeneration = async (scope: Scope) => {
+    if (this.owner !== scope.userId) return false
+    const cleanup = this.prepareGeneration?.(scope)
+    this.cancel()
+    this.cancelRoutineRead()
+    this.cancelSettingsRead()
+    this.needsRevalidation = false
+    this.set({ ...empty(), userId: this.owner })
+    const cleaned = await cleanup
+    if (this.owner === scope.userId) await this.refresh()
+    return cleaned !== false
+  }
   getSnapshot = () => this.state
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => this.listeners.delete(listener) }
   private set(patch: Partial<OnlineState>) {
@@ -108,6 +124,16 @@ export class WorkoutOnlineController {
   }
   private failure(error: unknown, readIssue = false, outcome?: Pick<OnlineState, 'startUnconfirmed' | 'routineSaveRejected'>) {
     const { code, status } = (error as { code?: string; status?: number } | null) ?? {}
+    if (code === 'REQUEST_SUPERSEDED') return
+    if (code === 'DATA_GENERATION_MISMATCH' && this.prepareGeneration) {
+      const previousScope = this.state.scope
+      this.cancel()
+      this.cancelRoutineRead()
+      this.cancelSettingsRead()
+      this.set({ ...empty(), userId: this.owner, issue: onlineIssue(error), issueCode: code, status: 'ready' })
+      if (previousScope) void this.refresh()
+      return
+    }
     if (['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED', 'AUTHENTICATION_REQUIRED'].includes(code ?? '')) {
       this.cancelRoutineRead()
       this.cancelSettingsRead()
@@ -136,6 +162,9 @@ export class WorkoutOnlineController {
           this.cancelSettingsRead()
           this.set({ ...empty(), userId: context.userId, status: 'loading', busy: true })
         }
+        if (!overviewOnly && context.current()) await this.prepareGeneration?.(data.scope)
+        if (retiredWorkoutScope(data.scope)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
+        signal.throwIfAborted()
         return { data, active: (await this.api.active(data.scope, signal)).session }
       })
       if (!context.current()) return
@@ -200,7 +229,7 @@ export class WorkoutOnlineController {
     }
   }
   private currentScope(scope: Scope) {
-    return this.state.scope?.userId === scope.userId && this.state.scope.dataGeneration === scope.dataGeneration
+    return !retiredWorkoutScope(scope) && this.state.scope?.userId === scope.userId && this.state.scope.dataGeneration === scope.dataGeneration
       && !!this.auth && eligible(this.auth.getSnapshot()) === scope.userId && !this.needsRevalidation
   }
   private remainingRoutineRefreshes(routines: RoutineList['routines']) {

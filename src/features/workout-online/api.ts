@@ -1,3 +1,5 @@
+import { workoutResetPath } from '../auth/api.ts'
+import { retiredWorkoutScope } from './workout-generation.ts'
 import { routineExportPath, routineFileAttachment, routineImportPath, routineImportResult } from './routine-file.ts'
 import type { RoutineFileExport, RoutineFileImport } from './routine-file.ts'
 import { combinationMemoRoot, normalizeMemoText, validMemoText } from './combination-memo-contract.ts'
@@ -64,7 +66,9 @@ export class WorkoutApi {
   }
   private async scopedRequest<T>(scope: Scope, path: string, method: string, body: unknown, signal: AbortSignal, guard: (value: unknown) => boolean, id?: string, statuses = [200]): Promise<T> {
     if (!v.uuid(scope.userId) || !v.counter(scope.dataGeneration)) throw new WorkoutApiError('INVALID_SCOPE')
+    if (retiredWorkoutScope(scope)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
     const result = await this.transport.workoutRequest(scope.userId, path, method, body, signal)
+    if (retiredWorkoutScope(scope)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
     if (!statuses.includes(result.status)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
     if (!envelope(result.data, scope) || !guard(result.data)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
     if (id && result.data.id !== id && result.data.sessionId !== id) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
@@ -185,6 +189,20 @@ export class WorkoutApi {
   async deleteRoutine(scope: Scope, id: string, expectedVersion: string, signal: AbortSignal) {
     const result = await this.transport.workoutRequest(scope.userId, idPath('/api/v1/routines', id), 'DELETE', { dataGeneration: scope.dataGeneration, expectedVersion }, signal)
     if (result.status !== 204) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
+  }
+  async readCurrentWorkoutSettings(userId: string, signal: AbortSignal) {
+    const { status, data } = await this.transport.workoutRequest(userId, '/api/v1/workout-settings', 'GET', undefined, signal, true)
+    if (status !== 200 || !workoutSettings(data)) throw new WorkoutApiError('RESPONSE_INVALID', status)
+    if (data.userId !== userId) throw new WorkoutApiError('OWNER_MISMATCH')
+    if (retiredWorkoutScope(data)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
+    return data
+  }
+  async resetWorkout(scope: Scope, signal: AbortSignal) {
+    const { status, data } = await this.transport.workoutRequest(scope.userId, workoutResetPath, 'POST',
+      { expectedDataGeneration: scope.dataGeneration }, signal, true)
+    if (status !== 200 || !v.object(data) || !v.counter(data.dataGeneration)
+      || BigInt(data.dataGeneration) !== BigInt(scope.dataGeneration) + 1n) throw new WorkoutApiError('RESPONSE_INVALID', status)
+    return { userId: scope.userId, dataGeneration: data.dataGeneration }
   }
   patchWorkoutSettings(scope: Scope, body: WorkoutSettingsPatch, signal: AbortSignal) {
     return this.call<WorkoutSettingsResponse>(scope, '/api/v1/workout-settings', 'PATCH', body, signal,

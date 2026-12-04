@@ -168,7 +168,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     id: alertsActive ? restKey(audioRest) : null, ends: restEnd, now: restNow,
     remaining: restEnd === undefined ? 0 : Math.max(0, Math.ceil((restEnd - restNow) / 1000)),
     countdown: audioAlerts.sound, middleAt: audioAlerts.middle ? audioRest?.middleAt ?? defaultRestAlerts.middleAt : undefined,
-    userId: workout?.userId, workoutId: workout ? `${workout.dataGeneration}:${workout.sessionId}` : undefined,
+    userId: workout?.userId, dataGeneration: workout?.dataGeneration, workoutId: workout ? `${workout.dataGeneration}:${workout.sessionId}` : undefined,
   })
   useEffect(() => {
     const tick = () => setNow(Date.now())

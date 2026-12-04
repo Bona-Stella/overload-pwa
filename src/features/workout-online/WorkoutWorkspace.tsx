@@ -1,3 +1,6 @@
+import type { WorkoutSettingsResponse } from './types.ts'
+import { retiredWorkoutScope, workoutGenerationEvent } from './workout-generation.ts'
+import { workoutGenerationCleanup } from './workout-generation-cleanup.ts'
 import { RoutineExportSettings, RoutineImportSettings } from '../settings/RoutineFileSettings.tsx'
 import type { RoutineFileMode } from '../settings/RoutineFileSettings.tsx'
 import { usePageRead } from '../../app/usePageRead.ts'
@@ -398,7 +401,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
       onDismiss={openFeedback.toast ? openFeedback.dismiss : readFeedback.toast ? readFeedback.dismiss : feedback.dismiss} bottomClearance={focused ? '0px' : 'var(--tabs-height, 56px)'} />
   </section>
 }
-export type WorkspaceActions = { refreshTab: () => void; canReload: (paint: () => Promise<boolean>) => Promise<boolean>; flushMemos: () => Promise<boolean>; hasPendingLogout: () => Promise<boolean>; protectLogout: (mode: LogoutMode, submit: () => Promise<boolean>) => Promise<boolean> }
+export type WorkspaceActions = { switchWorkoutGeneration: (scope: Scope) => Promise<{ cleaned: boolean; settings?: WorkoutSettingsResponse }>; refreshTab: () => void; canReload: (paint: () => Promise<boolean>) => Promise<boolean>; flushMemos: () => Promise<boolean>; hasPendingLogout: () => Promise<boolean>; protectLogout: (mode: LogoutMode, submit: () => Promise<boolean>) => Promise<boolean> }
 
 export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, settingsReloadReady = false, catalogOpen = false, routineFileMode, restOpen = false, restAlertsOpen = false, onSettingsBack, onRestExitGuard }: {
   onExitGuard?: ExitGuardRegistration; tab?: AppTab; onNavigate?: (tab: AppTab, replace?: boolean, children?: Record<string, unknown>) => Promise<boolean>
@@ -412,7 +415,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const [api] = useState(() => new WorkoutApi(authentication))
   const [statistics] = useState(() => new StatisticsApi(authentication))
   const [store] = useState(() => new WorkoutStore())
-  const [controller] = useState(() => new WorkoutOnlineController(api, store, () => authentication.invalidateLocalWorkoutAccess()))
+  const [controller] = useState(() => new WorkoutOnlineController(api, store, () => authentication.invalidateLocalWorkoutAccess(), workoutGenerationCleanup(store)))
   const editor = useRef<LocalWorkoutController | null>(null)
   const registerEditor = useCallback((value: LocalWorkoutController | null) => { editor.current = value }, [])
   const exitGuard = useRef<(() => Promise<boolean>) | null>(null)
@@ -427,7 +430,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     const authForMemo = () => {
       const current = controller.getSnapshot()
       const account = authentication.getSnapshot()
-      if (current.scope !== scope || current.revalidatingScope || account.pending === 'logout') return null
+      if (retiredWorkoutScope(scope) || current.scope !== scope || current.revalidatingScope || account.pending === 'logout') return null
       if (account.status === 'authenticated' && account.userId === scope.userId) return 'authenticated'
       if (account.offlineNetworkFailure && account.localWorkoutUserId === scope.userId) return 'offline'
       return null
@@ -513,6 +516,27 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     void offlineAccess.grant(workout, allowed).catch(() => setPermissionIssue(true))
   }, [authentication, controller])
   useEffect(() => controller.connect(authentication), [controller, authentication])
+  useEffect(() => {
+    const changed = (event: StorageEvent) => {
+      const owner = authentication.getSnapshot().userId ?? authentication.getSnapshot().localWorkoutUserId
+      const before = controller.getSnapshot().scope
+      const scope = owner && workoutGenerationEvent(event, owner)
+      if (scope && before?.userId === owner && BigInt(scope.dataGeneration) > BigInt(before.dataGeneration)) {
+        void controller.switchGeneration(scope)
+      }
+    }
+    const visible = () => {
+      if (document.visibilityState === 'visible' && authentication.getSnapshot().status === 'authenticated') {
+        void controller.refreshWorkoutSettings('background')
+      }
+    }
+    window.addEventListener('storage', changed)
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      window.removeEventListener('storage', changed)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [authentication, controller])
   useEffect(() => {
     if (auth.status !== 'authenticated' || auth.pending !== null || state.scope?.userId !== auth.userId) return
     void Promise.resolve().then(() => offlineAccess.scope(state.scope!)).catch(() => setPermissionIssue(true))
@@ -686,6 +710,12 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     return current() && protectWorkoutLogout({ api, store, scope, mounted: editor.current, mode, current, submit })
   }
   useImperativeHandle(actionsRef, () => ({ refreshTab, canReload, hasPendingLogout, protectLogout,
+    switchWorkoutGeneration: async scope => {
+      const cleaned = await controller.switchGeneration(scope)
+      const settings = controller.getSnapshot().data?.settings
+      return { cleaned, settings: settings?.userId === scope.userId && BigInt(settings.dataGeneration) >= BigInt(scope.dataGeneration)
+        ? settings : undefined }
+    },
     flushMemos: () => memoSession?.flushLocal() ?? Promise.resolve(true) }))
   const checkUpdateBlock = async (): Promise<UpdateBlock | undefined> => {
     const { scope } = controller.getSnapshot()
@@ -734,7 +764,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const fileReady = accountReady && !state.busy
   const fileCurrent = () => {
     const current = authentication.getSnapshot(), workspace = controller.getSnapshot()
-    return !!fileScope && workspace.scope === fileScope && !workspace.revalidatingScope
+    return !!fileScope && !retiredWorkoutScope(fileScope) && workspace.scope === fileScope && !workspace.revalidatingScope
       && current.status === 'authenticated' && current.userId === fileScope.userId && current.pending === null && !current.accountOpen
   }
   const settingsDetail = onSettingsBack && <>
@@ -843,7 +873,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   }
   const authorized = () => {
     const a = authentication.getSnapshot(), s = controller.getSnapshot()
-    return a.pending !== 'logout' && !!session && s.scope?.dataGeneration === session.dataGeneration && s.detail?.id === session.id
+    return a.pending !== 'logout' && !!session && !retiredWorkoutScope(session) && s.scope?.dataGeneration === session.dataGeneration && s.detail?.id === session.id
       && s.detail.writerEpoch === session.writerEpoch && s.detail.editorDeviceId === session.editorDeviceId && s.detail.status === 'ACTIVE'
       && (a.status === 'authenticated' && a.userId === session.userId || a.localWorkoutUserId === session.userId)
   }
@@ -925,7 +955,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       recheckBeforeOpen={() => recheckWorkoutSession(localSession.id)}
       recentApi={accountReady ? api : undefined} recordsRevision={state.recordsRevision}
       server={localSession} settings={state.data!.settings} definitions={localOnly ? [] : sessionDefinitions} manufacturers={localOnly ? [] : state.data!.manufacturers} activities={localOnly ? [] : activities} authorized={authorized} localOnly={localOnly} onExitGuard={registerExit} onReady={admitOffline} onWorkoutChange={setHomeWorkout} onOpened={onEditorOpened}
-      sync={{ api, online: () => { const a = authentication.getSnapshot(), s = controller.getSnapshot(); return navigator.onLine && a.status === 'authenticated' && a.pending === null && a.userId === localSession.userId && s.status === 'ready' && !s.busy }, onServer: observeSyncedSession, onSaved: controller.observeWorkoutSave, onInvalid: controller.invalidateScope }} authenticated={!localOnly && auth.pending === null && state.status === 'ready' && !state.busy} />}
+      sync={{ api, online: () => { const a = authentication.getSnapshot(), s = controller.getSnapshot(); return navigator.onLine && !retiredWorkoutScope(localSession) && s.scope?.dataGeneration === localSession.dataGeneration && a.status === 'authenticated' && a.pending === null && a.userId === localSession.userId && s.status === 'ready' && !s.busy }, onServer: observeSyncedSession, onSaved: controller.observeWorkoutSave, onInvalid: controller.invalidateScope }} authenticated={!localOnly && auth.pending === null && state.status === 'ready' && !state.busy} />}
     <div hidden={!visible || focused || !recordFocused || summaryPending}>
       {((visible && !localOnly) || preserveDrafts) && recordId && state.scope && recordCache.key === recordKey && <ClosedWorkout key={[recordKey, recordId].join(':')} api={api} scope={state.scope} recordId={recordId} cache={recordCache.entries}
       getListVersion={summary ? undefined : getListVersion}

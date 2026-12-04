@@ -1,3 +1,5 @@
+import { WorkoutResetSettings } from '../settings/WorkoutResetSettings.tsx'
+import type { Scope } from '../workout-online/types.ts'
 import type { RoutineFileMode } from '../settings/RoutineFileSettings.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
@@ -31,6 +33,17 @@ import type { AuthController } from './controller.ts'
 import '../../App.css'
 import './auth.css'
 
+const resetProofReturnKey = 'overload.workout-reset-proof-return.v1'
+function resetProofOwner() {
+  try { return sessionStorage.getItem(resetProofReturnKey) } catch { return null }
+}
+function storeResetProofOwner(owner: string | null) {
+  try {
+    if (owner) sessionStorage.setItem(resetProofReturnKey, owner)
+    else sessionStorage.removeItem(resetProofReturnKey)
+  } catch { /* The current document still holds the return route. */ }
+}
+
 function legalDocument() {
   const path = window.location.pathname
   return path === legalPaths.terms ? 'terms' : path === legalPaths.privacy ? 'privacy' : null
@@ -46,7 +59,9 @@ export function AuthApp() {
   const legal = useSyncExternalStore(observeNavigation, legalDocument, () => null)
   const [localExitIssue, setLocalExitIssue] = useState(false)
   const [offlineWorkoutOpen, setOfflineWorkoutOpen] = useState(false)
-  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'alerts' | RoutineFileMode } | null>('app:' + state.userId, null)
+  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'alerts' | 'workout-reset' | RoutineFileMode; exportFromReset?: boolean } | null>('app:' + state.userId, null)
+  const [resetProofFor, setResetProofFor] = useState(resetProofOwner)
+  const [proofReturn, setProofReturn] = useState(0)
   const [navigating, setNavigating] = useState(false)
   const [reloadPending, setReloadPending] = useState(false)
   const reloading = useRef(false)
@@ -164,7 +179,11 @@ export function AuthApp() {
   const restOpen = tab === 'settings' && !state.accountOpen && (authenticated || state.offlineNetworkFailure) && selection?.settingsView === 'rest'
   const routineFileMode = settingsVisible && (selection?.settingsView === 'routine-import' || selection?.settingsView === 'routine-export')
     ? selection.settingsView : undefined
-  const settingsMain = settingsVisible && !catalogOpen && !restOpen && !restAlertsOpen && !routineFileMode
+  const resetSelected = tab === 'settings' && selection?.userId === state.userId && selection?.settingsView === 'workout-reset'
+  const resetProofOpen = authenticated && state.accountOpen && !!state.userId && resetProofFor === state.userId
+  const resetVisible = settingsVisible && resetSelected
+  const resetInFlow = resetSelected || resetProofOpen || routineFileMode === 'routine-export' && !!selection?.exportFromReset
+  const settingsMain = settingsVisible && !catalogOpen && !restOpen && !restAlertsOpen && !routineFileMode && !resetVisible
   const nonHomeReady = state.status !== 'checking' && (!authenticated || tab !== 'home' || state.accountOpen)
   useStartupReveal(nonHomeReady, nonHomeReady && !settingsMain)
   const reloadFeedback = useSuccessToast(settingsMain ? 'reload:' + state.userId : null)
@@ -227,8 +246,48 @@ export function AuthApp() {
   }, [settingsMain])
   const rememberSettings = (button: HTMLButtonElement) => { settingsTrigger.current = button }
   const settingsBack = (canLeave?: RestExitGuard) => navigateBack(async () => {
-    if (!canLeave || await canLeave()) setSelection(current => current && { ...current, settingsView: 'main' }, true)
+    if (!canLeave || await canLeave()) setSelection(current => current && { ...current,
+      settingsView: current.exportFromReset ? 'workout-reset' : 'main', exportFromReset: undefined }, true)
   })
+  const resetProof = useCallback(() => {
+    const account = controller.getSnapshot()
+    if (account.status !== 'authenticated' || !account.userId || account.accountOpen || account.pending) return
+    storeResetProofOwner(account.userId)
+    setResetProofFor(account.userId)
+    void controller.openAccount().then(() => {
+      if (!controller.getSnapshot().accountOpen) {
+        storeResetProofOwner(null)
+        setResetProofFor(null)
+      }
+    })
+  }, [controller])
+  const returnFromResetProof = useCallback((verified: boolean) => {
+    const account = controller.getSnapshot()
+    if (!account.userId || account.userId !== resetProofFor || account.pending) return
+    storeResetProofOwner(null)
+    setResetProofFor(null)
+    controller.closeAccount(false)
+    navigateTabRoot('app:' + account.userId, { userId: account.userId, tab: 'settings', settingsView: 'workout-reset' }, {}, '/', true)
+    if (verified) setProofReturn(value => value + 1)
+  }, [controller, resetProofFor])
+  useEffect(() => {
+    const contact = state.account.contact
+    if (resetProofOpen && !state.pending && state.accountSuccess
+      && contact?.status === 'VERIFIED' && contact.emailProof?.validUntil != null) {
+      void Promise.resolve().then(() => returnFromResetProof(true))
+    }
+  }, [resetProofOpen, returnFromResetProof, state.account.contact, state.accountSuccess, state.pending])
+  useEffect(() => {
+    if (!resetProofFor || state.pending || state.status !== 'authenticated' || state.accountOpen && state.userId === resetProofFor) return
+    void Promise.resolve().then(() => {
+      if (!controller.getSnapshot().accountOpen || controller.getSnapshot().userId !== resetProofFor) {
+        storeResetProofOwner(null)
+        setResetProofFor(null)
+      }
+    })
+  }, [controller, resetProofFor, state.accountOpen, state.pending, state.status, state.userId])
+  const switchWorkoutGeneration = useCallback((scope: Scope) => workspaceActions.current?.switchWorkoutGeneration(scope)
+    ?? Promise.resolve({ cleaned: false }), [])
   const accountBack = () => navigateBack(() => {
     controller.closeAccount(false)
     navigateTabRoot('app:' + state.userId, { userId: state.userId, tab: 'settings' }, {}, '/', true)
@@ -253,7 +312,7 @@ export function AuthApp() {
     {state.status === 'checking' ? checkingHome
       ? <HomeStartup label="로그인 상태를 확인하고 있어요." /> : <LoadingSkeleton layout="auth" label="로그인 상태를 확인하고 있어요." />
       : state.status === 'unavailable' ? !showingOfflineEditor && <Card className="auth-panel auth-recovery stack"><p className="eyebrow">CONNECTION</p><h1>연결을 확인해 주세요</h1><p className="muted">현재 로그인 상태를 확인하지 못했습니다. 연결 문제만으로 로그아웃 처리하지 않습니다.</p><Button variant="primary" className="full" disabled={busy} onClick={async () => { if (await flushLocal()) void controller.restore() }}>{busy ? '확인 중…' : '로그인 상태 다시 확인'}</Button></Card>
-      : authenticated && state.accountOpen ? <AccountSettings key={state.userId} state={state} controller={controller} now={now} onBack={accountBack}
+      : authenticated && state.accountOpen ? <AccountSettings key={state.userId} state={state} controller={controller} now={now} proofOnly={resetProofOpen} onBack={resetProofOpen ? () => returnFromResetProof(false) : accountBack}
         activeEditor={activeEditor} onCurrentLogout={openLogout} /> : null}
     {authenticated && tab === 'settings' && <SettingsMain userId={state.userId} hidden={!settingsMain || focused} busy={busy} checkUpdateBlock={checkUpdateBlock} account={settingsSummary?.data ?? undefined} accountLoading={!settingsSummary || settingsSummary.request !== settingsAccountRetry} accountIssue={settingsSummary?.message}
       onRetryAccount={settingsSummary?.failed ? () => setSettingsAccountRetry(value => value + 1) : undefined}
@@ -263,8 +322,21 @@ export function AuthApp() {
       onCatalog={event => { rememberSettings(event.currentTarget); prepareCatalog(() => setSelection(current => current && { ...current, settingsView: 'catalog' })) }}
       onRoutineImport={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'routine-import' }) }}
       onRoutineExport={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'routine-export' }) }}
+      onWorkoutReset={event => {
+        rememberSettings(event.currentTarget)
+        setProofReturn(0)
+        setSelection(current => current && { ...current, settingsView: 'workout-reset' })
+      }}
       onReload={() => void reloadApp()} reloadPending={reloadPending} onLogout={() => openLogout()} />}
     {workspace}
+    {resetInFlow && state.userId && <WorkoutResetSettings key={state.userId} userId={state.userId} active={resetVisible && !focused}
+      controller={controller} proofReturn={proofReturn} onBack={settingsBack} onExitGuard={registerRestExit}
+      onDone={() => {
+        setProofReturn(0)
+        navigateTabRoot('app:' + state.userId, { userId: state.userId, tab: 'settings', settingsView: 'main' }, {}, '/', true)
+      }}
+      onExport={() => setSelection(current => current && { ...current, settingsView: 'routine-export', exportFromReset: true })}
+      onReauthenticate={resetProof} switchGeneration={switchWorkoutGeneration} />}
     <Toast toast={reloadFeedback.toast ?? settingsFeedback.toast} onDismiss={reloadFeedback.toast ? reloadFeedback.dismiss : settingsFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     {state.status === 'unavailable' && state.offlineNetworkFailure && !state.localWorkoutUserId && <OfflineResume onExitGuard={registerExitGuard}
       onActiveChange={setOfflineWorkoutOpen} onReconnect={async () => { if (await flushLocal()) void controller.restore() }} />}

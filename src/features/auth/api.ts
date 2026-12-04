@@ -1,3 +1,4 @@
+import { counter } from '../workout-online/validation.ts'
 import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
 import { combinationMemoRoot, memoLoadTypes } from '../workout-online/combination-memo-contract.ts'
 
@@ -126,6 +127,8 @@ function loginDevice(value: unknown): value is LoginDevice {
     && instant(value.loginStartedAt) && instant(value.lastAuthenticatedAt)
 }
 
+export const workoutResetPath = '/api/v1/account/workout-reset'
+
 export class AuthApi {
   private csrf: Csrf | null = null
   private readonly fetcher: typeof fetch
@@ -167,7 +170,9 @@ export class AuthApi {
   async workoutRequest(path: string, method: string, body: unknown, signal: AbortSignal) {
     if ((path === '/api/v1/workout-sessions/closed' || path.split('?')[0] === '/api/v1/workout-sessions/closed/routine-candidates')
       && !closedWorkoutPage(path, method, body)) throw new AuthError('INVALID_REQUEST', 400)
-    if (!/^\/api\/v1\/(workout-settings|routines|workout-sessions)(\/[-a-zA-Z0-9]+)*$/.test(path) && !(method === 'GET' && body === undefined && ['/api/v1/standard-exercises/search-data', '/api/v1/standard-exercises/catalog', '/api/v1/standard-exercises/cardio-choices', '/api/v1/standard-exercises/demo-video', '/api/v1/manufacturers'].includes(path)) && !exerciseDetailRequest(path, method, body) && !closedWorkoutPage(path, method, body) && !statisticsRequest(path, method, body) && !trainingScheduleRequest(path, method, body) && !combinationMemoRequest(path, method, body)
+    const reset = path === workoutResetPath && method === 'POST' && object(body)
+      && Object.keys(body).length === 1 && counter(body.expectedDataGeneration)
+    if (!reset && !/^\/api\/v1\/(workout-settings|routines|workout-sessions)(\/[-a-zA-Z0-9]+)*$/.test(path) && !(method === 'GET' && body === undefined && ['/api/v1/standard-exercises/search-data', '/api/v1/standard-exercises/catalog', '/api/v1/standard-exercises/cardio-choices', '/api/v1/standard-exercises/demo-video', '/api/v1/manufacturers'].includes(path)) && !exerciseDetailRequest(path, method, body) && !closedWorkoutPage(path, method, body) && !statisticsRequest(path, method, body) && !trainingScheduleRequest(path, method, body) && !combinationMemoRequest(path, method, body)
       || !['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new AuthError('INVALID_REQUEST', 400)
     if ((path === routineImportPath || path === routineExportPath) && (method !== 'POST'
       || (path === routineImportPath ? typeof body !== 'string' : !object(body)))) throw new AuthError('INVALID_REQUEST', 400)

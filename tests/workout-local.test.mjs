@@ -97,7 +97,7 @@ test('consecutive completed sets have independent UUIDs, ordinals and monotonic 
   assert.deepEqual(w.snapshot.performedSets.map(x=>x.ordinal),[1,2,3,4,5,6]);assert.throws(()=>m.increment('9223372036854775807'))
 })
 test('rest uses the default upper-repetition intervals and absolute deadlines',()=>{
-  for(const [max,seconds] of [[1,180],[5,180],[6,150],[10,150],[11,120],[12,120],[13,90]]){
+  for(const [max,seconds] of [[1,210],[5,210],[6,180],[10,180],[11,120],[15,120],[16,90]]){
     let w=change(local(),x=>m.updateTargets(x,E,3,1,max));w=set(w)
     assert.equal(m.exerciseRest(w).seconds,seconds);assert.equal(m.restRemaining(w,at+1001),seconds-1);assert.equal(m.restRemaining(w,at+seconds*1000+1),0)
   }

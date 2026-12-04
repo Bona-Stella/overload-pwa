@@ -16,9 +16,9 @@ import { AccountDevices } from './LoggedInDevices.tsx'
 import type { DevicesNavigation } from './LoggedInDevices.tsx'
 import styles from './AccountSettings.module.css'
 
-export function AccountSettings({ state, controller, now, headingRef, onBack, DevicesPage, activeEditor, onCurrentLogout, children }: {
+export function AccountSettings({ state, controller, now, headingRef, onBack, DevicesPage, activeEditor, onCurrentLogout, proofOnly = false, children }: {
   state: AuthState; controller?: AuthController; now: number; headingRef?: Ref<HTMLHeadingElement>; onBack?: () => void
-  DevicesPage?: ComponentType<DevicesNavigation>; activeEditor?: string | null; onCurrentLogout?: (request: DeviceLogout) => void; children?: ReactNode
+  DevicesPage?: ComponentType<DevicesNavigation>; activeEditor?: string | null; proofOnly?: boolean; onCurrentLogout?: (request: DeviceLogout) => void; children?: ReactNode
 }) {
   const account = state.account, busy = state.pending !== null
   const requestingProof = state.pending === 'proof-request'
@@ -53,20 +53,20 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
       devicesLink.current?.focus({ preventScroll: true })
     }
   }, [devicesOpen])
-  if (devicesOpen) {
+  if (devicesOpen && !proofOnly) {
     const navigation = { headingRef: devicesHeading, onBack: () => navigateBack(() => setDevicesOpen(false, true)) }
     if (DevicesPage) return <DevicesPage {...navigation} />
     if (controller) return <AccountDevices {...navigation} state={state} controller={controller}
       activeEditor={activeEditor} onCurrentLogout={onCurrentLogout} />
   }
   return <><section className={styles.page} aria-label="계정 설정" aria-busy={busy}>
-    <RecordSubpageHeader title="계정 설정" backLabel="설정으로" backDisabled={busy} headingRef={headingRef}
+    <RecordSubpageHeader title={proofOnly ? '이메일 재인증' : '계정 설정'} backLabel={proofOnly ? '초기화 화면으로' : '설정으로'} backDisabled={busy} headingRef={headingRef}
       onBack={() => { clear(); if (onBack) onBack(); else controller?.closeAccount() }} />
     {!account.loaded ? busy && !state.issue ? <LoadingSkeleton layout="settings" label="계정 정보를 확인하고 있어요." /> : <ContentError
       title={state.issue?.code === 'EMAIL_LINK_STATUS_UNCONFIRMED' ? '이메일 연결 상태를 불러오지 못했어요.' : '계정 정보를 불러오지 못했어요.'}
       action={<RefreshButton disabled={!controller} locked={busy} loading={state.pending === 'account'}
         failure={state.issue?.message} onRefresh={() => { clear(); void controller?.openAccount() }} />} /> : <>
-      <IdentityManagement state={state} controller={controller} />
+      {!proofOnly && <IdentityManagement state={state} controller={controller} />}
       <Card className={styles.card} id="account-email-proof">
         <div className={styles.heading}><h2>대표 재인증 이메일</h2>
           <AccountStatus positive={verified}>{verified ? '등록됨' : contact ? '미등록' : '확인 불가'}</AccountStatus>
@@ -99,10 +99,10 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
           {state.issue && <p className="notice error" id="auth-feedback" role="alert">{state.issue.message}</p>}
           {!state.issue && state.notice && <p className="muted small" id="auth-feedback" role="status">{state.notice}</p>}
           <Button type="submit" variant="primary" className="full" disabled={code.length !== 6 || !remaining || verifyWait > 0} pending={busy} loading={state.pending === 'proof-verify'} keepLabelDuringLoading>{verifyWait > 0 ? `${verifyWait}초 후 코드 확인` : '코드 확인'}</Button>
-          <Button data-close-text type="button" variant="quiet" pending={busy} onClick={() => { clear(); controller.clearAccountCode() }}>코드 입력 닫기</Button>
+          <Button data-close-text type="button" variant="quiet" pending={busy} onClick={() => { clear(); if (proofOnly && onBack) onBack(); else controller.clearAccountCode() }}>코드 입력 닫기</Button>
         </form>}
       </Card>
-      <Card className={styles.card}>
+      {!proofOnly && <><Card className={styles.card}>
         <div className={styles.heading}><h2>최근 이메일 재인증</h2>
           <AccountStatus positive={recent}>{recent ? '최근 확인됨' : '확인 필요'}</AccountStatus>
         </div>
@@ -121,7 +121,7 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
           <AccountItem icon="devices" title="로그인된 기기 관리" description="로그인 확인 · 원격 로그아웃"
             status={<AccountStatus><AccountIcon name="forward" /></AccountStatus>} />
         </Button>
-      </Card>
+      </Card></>}
     </>}
   </section>{controller && <Toast toast={feedback.toast ?? (success ? { ...success, tone: success.tone ?? 'success' } : null)}
     onDismiss={feedback.toast ? feedback.dismiss : controller.dismissAccountSuccess} bottomClearance="var(--tabs-height, 56px)" />}{children}</>

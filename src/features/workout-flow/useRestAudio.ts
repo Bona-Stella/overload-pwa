@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { Scope } from '../workout-online/types.ts'
+import { retiredWorkoutScope } from '../workout-online/workout-generation.ts'
+import { counter } from '../workout-online/validation.ts'
 import { RestAudio } from './rest-audio.ts'
 
 type SampleResult = 'finished' | 'cancelled' | 'unavailable'
@@ -55,7 +58,18 @@ type RestTimerAudioOptions = {
   countdown: boolean
   middleAt?: number
   userId?: string
+  dataGeneration?: string
   workoutId?: string
+}
+
+const submissionKey = (userId: string) => `overload.rest-alert-submissions.v1:${userId}`
+export function discardEarlierRestAudio(scope: Scope) {
+  const key = submissionKey(scope.userId)
+  const raw = localStorage.getItem(key)
+  if (raw === null) return
+  let generation: unknown
+  try { generation = JSON.parse(raw)?.dataGeneration } catch { /* Clear an unreadable submission history. */ }
+  if (!counter(generation) || BigInt(generation) < BigInt(scope.dataGeneration)) localStorage.removeItem(key)
 }
 
 function submittedAlerts(key: string, workoutId: string): string[] {
@@ -67,7 +81,7 @@ function submittedAlerts(key: string, workoutId: string): string[] {
 }
 
 export function useRestTimerAudio(audio: ReturnType<typeof useRestAudio>, {
-  id, ends, remaining, now, countdown, middleAt, userId, workoutId,
+  id, ends, remaining, now, countdown, middleAt, userId, dataGeneration, workoutId,
 }: RestTimerAudioOptions) {
   const { play, stop } = audio
   const previous = useRef<{ id: string; ends: number; seconds: number; middleDue: boolean } | null>(null)
@@ -88,7 +102,8 @@ export function useRestTimerAudio(audio: ReturnType<typeof useRestAudio>, {
     }
   }, [])
   useEffect(() => {
-    if (document.hidden || !id || ends === undefined) return
+    if (document.hidden || !id || ends === undefined
+      || userId && dataGeneration && retiredWorkoutScope({ userId, dataGeneration })) return
     // The React render may be delayed by the browser. Check the real deadline again at playback.
     const seconds = Math.ceil((ends - Date.now()) / 1000)
     if (seconds <= 0) { stop(); return }
@@ -102,16 +117,16 @@ export function useRestTimerAudio(audio: ReturnType<typeof useRestAudio>, {
 
     const event = count === 3 ? `middle:${id}` : `countdown:${id}:${ends}:${seconds}`
     if (submitted.current.has(event)) return
-    const storageKey = userId && `overload.rest-alert-submissions.v1:${userId}`
+    const storageKey = userId && submissionKey(userId)
     const history = storageKey && workoutId ? submittedAlerts(storageKey, workoutId) : []
     if (history.includes(event) || !play(count)) return
 
     // Record submission once. Web Audio cannot confirm the device emitted sound.
     submitted.current.add(event)
     if (storageKey && workoutId) {
-      try { localStorage.setItem(storageKey, JSON.stringify({ workoutId, events: [...history, event] })) }
+      try { localStorage.setItem(storageKey, JSON.stringify({ workoutId, dataGeneration, events: [...history, event] })) }
       catch { /* The current view already remembers the submission. */ }
     }
 
-  }, [id, ends, remaining, now, countdown, middleAt, userId, workoutId, play, stop])
+  }, [id, ends, remaining, now, countdown, middleAt, userId, dataGeneration, workoutId, play, stop])
 }

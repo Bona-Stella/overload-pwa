@@ -18,9 +18,9 @@ type Click = MouseEventHandler<HTMLButtonElement>
 type LoginMethod = 'email' | 'google'
 type AccountSummary = { email?: string; loginMethod?: LoginMethod; loginMethods?: LoginMethod[]; deviceCount?: number }
 
-export function SettingsMain({ hidden = false, busy = false, review = false, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onRoutineImport, onRoutineExport, onReload, reloadPending = false, onLogout, userId, reviewEstimate, reviewPwa, checkUpdateBlock }: {
+export function SettingsMain({ hidden = false, busy = false, review = false, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onRoutineImport, onRoutineExport, onWorkoutReset, onReload, reloadPending = false, onLogout, userId, reviewEstimate, reviewPwa, checkUpdateBlock }: {
   hidden?: boolean; busy?: boolean; review?: boolean; account?: AccountSummary; accountLoading?: boolean; accountIssue?: string; onRetryAccount?: () => void
-  onAccount: Click; onRest: Click; onRestAlerts?: Click; onCatalog: Click; onRoutineImport?: Click; onRoutineExport?: Click; onReload?: Click; reloadPending?: boolean; onLogout: () => void
+  onAccount: Click; onRest: Click; onRestAlerts?: Click; onCatalog: Click; onRoutineImport?: Click; onRoutineExport?: Click; onWorkoutReset?: Click; onReload?: Click; reloadPending?: boolean; onLogout: () => void
   userId?: string | null
   reviewEstimate?: { value: boolean; onChange: (value: boolean) => void }
   reviewPwa?: ReactNode
@@ -77,7 +77,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, acc
       {reviewPwa ?? <PwaStatus review={review} hidden={hidden} checkUpdateBlock={checkUpdateBlock} />}
     </div>
     <Card className={styles.rows} aria-label="계정 및 데이터 삭제">
-      <SettingsRow icon="reset" title="전체 운동 데이터 초기화" description="가입 초기 운동 상태로 복원" danger />
+      <SettingsRow icon="reset" title="전체 운동 데이터 초기화" description="가입 초기 운동 상태로 복원" onClick={onWorkoutReset} busy={busy} danger />
       <SettingsRow icon="withdraw" title="회원 탈퇴" description="계정과 운동 데이터 삭제" danger />
     </Card>
     <Button className={styles.logout} disabled={busy} onClick={onLogout}><SettingsIcon name="logout" />로그아웃</Button>

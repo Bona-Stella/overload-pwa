@@ -1,6 +1,7 @@
 import type { Session, Scope } from '../workout-online/types.ts'
 import { newId } from '../../id.ts'
 import { counter, instant, object, uuid } from '../workout-online/validation.ts'
+import { retiredWorkoutScope } from '../workout-online/workout-generation.ts'
 import type { LocalKey, LocalWorkout } from './types.ts'
 
 // A local UI permission, NOT an authenticated session, credential, or encryption key.
@@ -44,13 +45,14 @@ export class OfflineAccess implements AuthBoundary {
     }
   }
   scope(scope: Scope) {
+    if (retiredWorkoutScope(scope)) return
     const current = this.fence()
     if (current?.userId === scope.userId && current.dataGeneration === scope.dataGeneration) return
     this.write({ nonce: this.random(), ...scope, allowed: false })
   }
   matches(permit: OfflinePermit) {
     const f = this.fence()
-    return !!f?.allowed && f.nonce === permit.nonce && f.userId === permit.userId && f.dataGeneration === permit.dataGeneration
+    return !retiredWorkoutScope(permit) && !!f?.allowed && f.nonce === permit.nonce && f.userId === permit.userId && f.dataGeneration === permit.dataGeneration
   }
   grant(key: LocalKey, authorized: () => boolean): Promise<void> {
     // IDB commits after its final guard. Publish the paired fence before another grant starts.
@@ -59,7 +61,7 @@ export class OfflineAccess implements AuthBoundary {
     return next
   }
   private async grantCurrent(key: LocalKey, authorized: () => boolean) {
-    if (!authorized()) return
+    if (!authorized() || retiredWorkoutScope(key)) return
     const baseline = this.raw(), fence = this.fence()
     if (!fence || fence.userId !== key.userId || fence.dataGeneration !== key.dataGeneration) return
     const { userId, dataGeneration, sessionId, editorDeviceId, writerEpoch } = key

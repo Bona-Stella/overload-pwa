@@ -1,12 +1,13 @@
 import type { Scope, WorkoutSettingsResponse, WorkoutSettingsChanges, RestPolicy } from './types.ts'
+import { retiredWorkoutScope } from './workout-generation.ts'
 import * as v from './validation.ts'
 import { isRestMiddleSeconds, isRestVolume } from '../workout-flow/rest-alerts.ts'
 
 export const defaultRestPolicy: RestPolicy = [
-  { minReps: 1, maxReps: 5, seconds: 180 },
-  { minReps: 6, maxReps: 10, seconds: 150 },
-  { minReps: 11, maxReps: 12, seconds: 120 },
-  { minReps: 13, maxReps: null, seconds: 90 },
+  { minReps: 1, maxReps: 5, seconds: 210 },
+  { minReps: 6, maxReps: 10, seconds: 180 },
+  { minReps: 11, maxReps: 15, seconds: 120 },
+  { minReps: 16, maxReps: null, seconds: 90 },
 ]
 
 export function restPolicy(value: unknown): value is RestPolicy {
@@ -41,7 +42,17 @@ export function workoutSettings(value: unknown): value is WorkoutSettingsRespons
 
 const cacheKey = (scope: Scope) => `overload.workout-settings.v1:${scope.userId}:${scope.dataGeneration}`
 
+export function discardEarlierWorkoutSettings(scope: Scope) {
+  const prefix = cacheKey({ ...scope, dataGeneration: '' })
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith(prefix)) continue
+    const generation = key.slice(prefix.length)
+    if (v.counter(generation) && BigInt(generation) < BigInt(scope.dataGeneration)) localStorage.removeItem(key)
+  }
+}
+
 export function cachedWorkoutSettings(scope: Scope): WorkoutSettingsResponse | null {
+  if (retiredWorkoutScope(scope)) return null
   try {
     const data: unknown = JSON.parse(localStorage.getItem(cacheKey(scope)) ?? 'null')
     return workoutSettings(data) && data.userId === scope.userId && data.dataGeneration === scope.dataGeneration ? data : null
@@ -49,6 +60,7 @@ export function cachedWorkoutSettings(scope: Scope): WorkoutSettingsResponse | n
 }
 
 export function cacheWorkoutSettings(value: WorkoutSettingsResponse) {
+  if (retiredWorkoutScope(value)) return
   try {
     const previous = cachedWorkoutSettings(value)
     if (!previous || BigInt(previous.version) <= BigInt(value.version)) {

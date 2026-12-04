@@ -1,3 +1,4 @@
+import { workoutResetPath } from './api.ts'
 import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
 import { combinationMemoRoot } from '../workout-online/combination-memo-contract.ts'
 import { AuthApi, AuthError } from './api.ts'
@@ -362,6 +363,16 @@ export class AuthController {
     return { deviceCount: devices.devices.length, email: contact.status === 'VERIFIED' ? contact.maskedEmail : undefined,
       loginMethods: [...new Set(identities.map(identity => identity.provider))] }
   }
+  async readEmailOwnership(expected: string, signal: AbortSignal) {
+    const generation = this.generation
+    if (this.state.status !== 'authenticated' || this.state.userId !== expected || this.state.pending) {
+      throw new AuthError('SESSION_CHANGED', 409)
+    }
+    await this.owner(expected, generation, signal)
+    const contact = await this.api.contact(signal)
+    await this.owner(expected, generation, signal)
+    return contact
+  }
   private async prepareWrite(expected: string, generation: number) {
     await this.owner(expected, generation)
     await this.api.refreshCsrf()
@@ -378,7 +389,7 @@ export class AuthController {
     if (!session) throw new AuthError('AUTHENTICATION_REQUIRED', 401)
     if (session.userId !== expected) throw new AuthError('SESSION_CHANGED', 409)
   }
-  async workoutRequest(expected: string, path: string, method: string, body: unknown, signal: AbortSignal) {
+  async workoutRequest(expected: string, path: string, method: string, body: unknown, signal: AbortSignal, reconcileReset = false) {
     const generation = this.generation
     const current = () => !signal.aborted && this.generation === generation && this.state.status === 'authenticated'
       && this.state.pending === null && this.state.userId === expected
@@ -392,13 +403,13 @@ export class AuthController {
       else if (schedule) await this.owner(expected, generation, signal)
       if (!current()) throw obsolete()
       const result = await this.api.workoutRequest(path, method, body, signal)
-      if ((schedule || path === routineExportPath || path === routineImportPath) && current()) await this.owner(expected, generation, signal)
+      if ((schedule || path === routineExportPath || path === routineImportPath || path === workoutResetPath) && current()) await this.owner(expected, generation, signal)
       if (!current()) throw obsolete()
       return result
     } catch (error) {
       if (signal.aborted || this.generation !== generation) throw obsolete()
       let failure = error
-      if (current() && path !== '/api/v1/standard-exercises/demo-video'
+      if (current() && !reconcileReset && path !== '/api/v1/standard-exercises/demo-video'
         && error instanceof AuthError && ['NETWORK', 'TIMEOUT'].includes(error.code)) {
         const readOnly = path === routineExportPath || method === 'GET' || method === 'POST' &&
           /^\/api\/v1\/workout-sessions\/recent-(performance|cardio)\/lookup$/.test(path)

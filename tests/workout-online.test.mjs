@@ -1,3 +1,4 @@
+import { rememberWorkoutGeneration } from '../src/features/workout-online/workout-generation.ts'
 import { cacheWorkoutSettings, cachedWorkoutSettings } from '../src/features/workout-online/workout-settings.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -389,7 +390,7 @@ test('settings reconcile a lost response by GET, preserve the submitted version 
   t.after(state.disconnect)
   await settle()
   const save = state.controller.requestWorkoutSettings(body)
-  assert.equal(state.controller.getSnapshot().data.settings.rest[0].seconds, 180)
+  assert.equal(state.controller.getSnapshot().data.settings.rest[0].seconds, 210)
   assert.ok(await state.controller.requestWorkoutSettings(body))
   serverValues = { ...serverValues, version: '1', rest: structuredClone(body.rest) }
   delayed.resolve()
@@ -961,4 +962,28 @@ test('benchmarks reads scoped sealed evidence and rejects extraneous generation,
     data={...valid,...patch}
     await assert.rejects(()=>api.benchmarks(scope,start.id,signal))
   }
+})
+
+
+test('a settings response from the previous generation cannot return to the current workspace', async t => {
+  const owner = crypto.randomUUID()
+  const previous = { userId: owner, dataGeneration: '0' }
+  const next = { userId: owner, dataGeneration: '1' }
+  const local = new Map()
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => local.get(key) ?? null,
+    setItem: (key, value) => local.set(key, value),
+  } })
+  t.after(() => { if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor); else Reflect.deleteProperty(globalThis, 'localStorage') })
+  const response = gate()
+  const api = new WorkoutApi({ workoutRequest: () => response.promise })
+  const settings = api.getWorkoutSettings(previous, new AbortController().signal)
+  rememberWorkoutGeneration(next)
+  response.resolve({ status: 200, data: { ...bootstrap.settings, ...previous } })
+  await assert.rejects(settings, { code: 'REQUEST_SUPERSEDED' })
+  cacheWorkoutSettings({ ...bootstrap.settings, ...previous })
+  assert.equal(cachedWorkoutSettings(previous), null)
+  cacheWorkoutSettings({ ...bootstrap.settings, ...next })
+  assert.equal(cachedWorkoutSettings(next).dataGeneration, '1')
 })

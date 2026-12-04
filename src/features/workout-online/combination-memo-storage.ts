@@ -1,5 +1,7 @@
 import { newId } from '../../id.ts'
 import type { ConfirmedMemo, MemoCombination, MemoEdit } from './combination-memo-contract.ts'
+import { counter } from './validation.ts'
+import { retiredWorkoutScope } from './workout-generation.ts'
 import type { Scope } from './types.ts'
 
 type Draft = { id: string; text: string }
@@ -49,13 +51,35 @@ export class CombinationMemoStore {
     return connection
   }
 
+  async discardEarlierGenerations(scope: Scope) {
+    const db = await this.open()
+    return new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(storeName, 'readwrite')
+      const store = tx.objectStore(storeName)
+      const mark = ['workoutGeneration', scope.userId]
+      const previous = store.get(mark)
+      tx.oncomplete = () => resolve()
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'))
+      previous.onsuccess = () => {
+        if (counter(previous.result) && BigInt(previous.result) > BigInt(scope.dataGeneration)) return
+        store.put(scope.dataGeneration, mark)
+        const keys = store.getAllKeys(IDBKeyRange.bound([scope.userId], [scope.userId, []]))
+        keys.onsuccess = () => {
+          for (const key of keys.result) {
+            if (Array.isArray(key) && counter(key[1]) && BigInt(key[1]) < BigInt(scope.dataGeneration)) store.delete(key)
+          }
+        }
+      }
+    })
+  }
+
   async list(scope: Scope, allowed: () => boolean): Promise<MemoDocument[]> {
     const db = await this.open()
-    if (!allowed()) return []
+    if (!allowed() || retiredWorkoutScope(scope)) return []
     return new Promise((resolve, reject) => {
       const tx = db.transaction(storeName, 'readonly')
       const request = tx.objectStore(storeName).index('scope').getAll(scopeKey(scope))
-      tx.oncomplete = () => resolve(allowed() ? request.result : [])
+      tx.oncomplete = () => resolve(allowed() && !retiredWorkoutScope(scope) ? request.result : [])
       tx.onabort = () => reject(tx.error)
     })
   }
@@ -63,17 +87,19 @@ export class CombinationMemoStore {
   async document(scope: Scope, combination: MemoCombination, allowed: () => boolean,
     change?: (current: MemoDocument) => MemoDocument): Promise<MemoDocument | null> {
     const db = await this.open()
-    if (!allowed()) return null
+    if (!allowed() || retiredWorkoutScope(scope)) return null
     return new Promise((resolve, reject) => {
       const tx = db.transaction(storeName, change ? 'readwrite' : 'readonly')
       const store = tx.objectStore(storeName)
       const key = [...scopeKey(scope), ...combinationKey(combination)]
+      const generation = store.get(['workoutGeneration', scope.userId])
       const request = store.get(key)
       let result: MemoDocument | null = null
-      tx.oncomplete = () => resolve(allowed() ? result : null)
+      tx.oncomplete = () => resolve(allowed() && !retiredWorkoutScope(scope) ? result : null)
       tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'))
       request.onsuccess = () => {
-        if (!allowed()) return
+        if (!allowed() || retiredWorkoutScope(scope)
+          || counter(generation.result) && BigInt(scope.dataGeneration) < BigInt(generation.result)) return
         try {
           const current: MemoDocument | undefined = request.result
           if (!change) { result = current ?? null; return }
