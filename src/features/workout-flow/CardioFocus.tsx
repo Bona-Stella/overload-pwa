@@ -2,11 +2,13 @@ import { Icon } from '../../components/icons/Icon.tsx'
 import { cardioReview, cardioStopwatch } from '../../components/icons/workout.tsx'
 
 import type { ReactNode } from 'react'
+import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
 import { Button, Card } from '../../components/ui.tsx'
 import { compactDuration, formatDuration, roundedDurationMs } from '../../components/duration.ts'
 import { calculatedSpeed, estimatedCardioDistance, projectCardioResult } from '../workout-online/cardio-measurement.ts'
 import { CardioTimeField } from '../workout-online/CardioTimeField.tsx'
-import { CardioRecordedMetrics } from './CardioRecord.tsx'
+import { CardioRecordedValue } from './CardioRecord.tsx'
+import { cardioRecordMetrics } from './cardio-record-metrics.ts'
 import { CardioActualFields } from '../workout-online/CardioActualFields.tsx'
 import { cardioPlanLabel, cardioPlansMatch, supportsCardioMotion } from '../workout-online/cardio-draft.ts'
 import { CardioGoalRows } from '../workout-online/CardioGoalRows.tsx'
@@ -95,7 +97,12 @@ export function CardioFocus({ cardio, activeMs, estimate = false, navigation, is
       issue={issue} onDraft={onDraft} onCancel={onCancelReview} preview={preview} />}
     {result && <Card className={cardioStyles.card}>
       <h2>실제 완료 기록</h2>
-      <CardioRecordedMetrics result={projectCardioResult(result)} kind={plan.kind} />
+      <dl className={cardioStyles.completedMetrics} aria-label="실제 완료 기록">
+        {cardioRecordMetrics(projectCardioResult(result), plan.kind).map(metric => <div key={metric.label}>
+          <dt>{metric.label}{metric.modified && <>{' '}<StatusTag kind="corrected" label="(수정됨)" /></>}</dt>
+          <dd><CardioRecordedValue {...metric} /></dd>
+        </div>)}
+      </dl>
       <Button onClick={preview ? undefined : onUndo}>유산소 완료 취소</Button>
     </Card>}
     <Button className={styles.editClose} aria-expanded={editing} onClick={preview ? undefined : onEdit}>

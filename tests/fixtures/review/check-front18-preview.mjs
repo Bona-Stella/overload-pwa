@@ -169,7 +169,8 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
       await tools(scenario)
       await click('유산소 기록 확정', 'footer button')
       await shown('실제 완료 기록')
-      await shown('계산 거리')
+      await shown('실제 거리')
+      assert.doesNotMatch(await evaluate(`document.querySelector('[aria-label="실제 완료 기록"]').textContent`), /계산 거리/)
     }
   } finally { await evaluate(`localStorage.removeItem(${estimateKey})`) }
   await tools('저장 완료 · 정상 상태 초기화')
@@ -258,9 +259,10 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   await shown('운동 기록 요약')
   await menu()
   await click('기록 정정·저장 결과 미확인')
-  await shown('계산 거리')
+  await shown('실제 거리')
   const recorded = await evaluate(`document.querySelector('[aria-label="실제 완료 기록"]').textContent`)
-  assert.match(recorded, /10:00.*1\.0\s?km.*계산 거리.*6\.0\s?km\/h/)
+  assert.match(recorded, /10:00.*1\.0\s?km.*6\.0\s?km\/h/)
+  assert.doesNotMatch(recorded, /계산 거리/)
   await menu()
   await click('기록 삭제 결과 미확인')
   await waitFor(() => evaluate(`(() => {

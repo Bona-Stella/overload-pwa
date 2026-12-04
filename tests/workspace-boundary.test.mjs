@@ -764,7 +764,7 @@ test('real React reconciliation respects workout, settings, account, generation 
       await evaluate(`window.cardioSurface.setView('${view}')`)
       await wait(() => evaluate(`!!document.querySelector('${actualGrid}')`))
       assert.equal(await evaluate(`(() => {const grid=document.querySelector('${actualGrid}');const values=grid.querySelectorAll('[data-numeric-value="modified"]');
-        return values.length===1 && values[0].textContent==='20:30' && !/자동 기록|자동 측정 원본|수정됨/.test(grid.textContent)})()`),true)
+        return values.length===1 && values[0].textContent==='20:30' && grid.querySelector('dt [data-kind="corrected"]').textContent==='(수정됨)' && !/자동 기록|자동 측정 원본/.test(grid.textContent)})()`),true)
       assert.deepEqual(await evaluate(`(() => {const card = document.querySelector('${actualGrid}').parentElement;
         return [getComputedStyle(card).borderRadius, getComputedStyle(card).padding];})()`), ['5px','12px'])
     }
@@ -774,7 +774,7 @@ test('real React reconciliation respects workout, settings, account, generation 
       await wait(() => evaluate(`!!document.querySelector('${recordGrid}')`))
       const measurements = await evaluate(`document.querySelector('${recordGrid}').textContent`)
       assert.match(measurements, /실제 활동 시간20:30실제 거리3\.234567 km.*평균 속도6\.1 km\/h평균 심박수142 BPM실제 경사도—/)
-      assert.doesNotMatch(measurements, /자동 기록|자동 측정 원본/)
+      assert.doesNotMatch(measurements, /자동 기록|자동 측정 원본|직접 입력 거리|수정됨/)
     }
     await evaluate(`document.querySelector('button[aria-label="운동 기록 메뉴"]').click()`)
     await evaluate(`(${findButton('기록 정정')}).click()`)
@@ -796,7 +796,7 @@ test('real React reconciliation respects workout, settings, account, generation 
     await t.test('actual cardio fields fit all three record views and restore only inside the time editor', async () => {
       for (const width of [320, 393, 430]) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: true })
-        assert.equal(await evaluate(`window.cardioSurface.checkCardioRecord(${width})`), 21)
+        assert.equal(await evaluate(`window.cardioSurface.checkCardioRecord(${width})`), 24)
       }
       await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
       assert.equal(await evaluate('window.cardioSurface.checkCardioTimeEditing()'), true)

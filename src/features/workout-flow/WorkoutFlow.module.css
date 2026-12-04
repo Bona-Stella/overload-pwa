@@ -238,8 +238,8 @@
 .summary h2 {font-size:14px;line-height:1.4;}
 .summary > :global(.app-card):where(:not(.approvalConfirmation)) > p {font-size:12px;line-height:1.5;}
 .summary .recordItem h3,.summary .recordItem h4,.summary .recordHead > b {font-size:14px;font-weight:650;}
-.summary .recordSet strong {font-size:13px;font-weight:650;}
-.summary .recordSet small,.summary .recordGoal,.summary .recordTimes {font-size:var(--font-metadata);font-weight:400;color:var(--text-muted);}
+.summary .recordSet strong,.cardioRecordMetrics dd {font-size:13px;font-weight:650;}
+.summary .recordSet small,.summary .recordGoal,.summary .recordTimes,.cardioRecordMetrics :is(dt, small) {font-size:var(--font-metadata);font-weight:400;color:var(--text-muted);}
 .summary :global(.approval-toolbar) {flex-wrap:nowrap;gap:8px;}
 .summary :global(.approval-toolbar) h2 {flex:1 1 auto;min-width:0;white-space:normal;word-break:keep-all;}
 .summary .approveButton {flex:none;min-width:72px;height:36px;min-height:36px;padding:4px 6px;white-space:nowrap;font-size:12px;}
@@ -298,36 +298,20 @@
 .cardioRecordGoals .recordGoal { display: flex; flex-wrap: wrap; column-gap: 3px; }
 .cardioRecordGoals .recordGoal span { white-space: nowrap; }
 .cardioRecordMetrics {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  row-gap: 1px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 24px;
   margin: 0;
-  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 .cardioRecordMetrics > div {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-content: flex-start;
   align-items: baseline;
-  gap: 3px 4px;
-  min-width: 0;
-  padding: 8px 5px;
+  gap: 6px;
+  padding-block: 4px;
 }
-.cardioRecordMetrics > div:nth-child(even) { border-inline-start: 1px solid var(--hero-border); }
-.cardioRecordMetrics > div:nth-child(odd):not(:first-child) { position: relative; }
-.cardioRecordMetrics > div:nth-child(odd):not(:first-child)::before {
-  content: '';
-  position: absolute;
-  inset-block-start: -1px;
-  inset-inline-start: 0;
-  inline-size: 200%;
-  border-block-start: 1px solid var(--hero-border);
-}
-.cardioRecordMetrics dt, .cardioRecordMetrics small, .cardioRecordMetrics .cardioDistanceSource { color: var(--text-muted); font-size: 11px; font-weight: 400; }
-.cardioRecordMetrics dd { margin: 0; min-width: 0; font-size: 13px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
-.cardioRecordMetrics .cardioDistanceSource { flex-basis: 100%; }
+.cardioRecordMetrics dd { margin: 0; white-space: nowrap; }
 .cardioRecordMetrics[data-deletion], .cardioRecordMetrics[data-deletion] :is(dt, small, dd, [data-numeric-value]) {
   color: var(--status-danger-text);
   text-decoration: line-through;
