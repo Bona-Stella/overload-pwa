@@ -9,6 +9,7 @@ import { resolve, relative, isAbsolute } from 'node:path'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { reviewFixtureEntry } from './fixtures/review-server.mjs'
+import { verifyRoutineEquipmentAppearance, verifyRoutineWeekDates } from './fixtures/routine-q02-checks.mjs'
 
 async function withRoutineBrowser(run, query = '') {
   const directory = resolve('logs/routine-ui'), profile = resolve(directory, 'profile-' + crypto.randomUUID())
@@ -44,6 +45,12 @@ async function withRoutineBrowser(run, query = '') {
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 }
+
+test('Q-02 F-57 centers the closed routine equipment selectors', { timeout: 45000 }, () =>
+  withRoutineBrowser(verifyRoutineEquipmentAppearance, '?equipment=edit&longManufacturer=1'))
+
+test('Q-02 F-58 displays the dates around the selected routine day', { timeout: 45000 }, () =>
+  withRoutineBrowser(verifyRoutineWeekDates))
 
 test('routine UI preserves individual edits and supports weekly views, compact cards, independent filters and atomic schedule editing', { timeout: 90000 }, () =>
   withRoutineBrowser(async ({ send, evaluate, wait, origin, browserErrors }) => {
@@ -477,8 +484,9 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await assertPlanTextColors('가로 주간 일정')
     const todayBase = await dateDisplay(todayTile)
     const otherBase = await dateDisplay(otherTile)
+    const tileDate = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).dataset.weekDay.slice(8)`)
     assert.equal(todayBase.date, '')
-    assert.equal(otherBase.date, '')
+    assert.equal(otherBase.date, await tileDate(otherTile))
     assert.equal(todayBase.dot, true)
     assert.equal(otherBase.dot, false)
     assert.equal(todayBase.border, 'rgb(53, 57, 65)')
@@ -494,9 +502,9 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     const routineDetailStyle = await detailStyle('p:has(> button[aria-label="요일 필터 해제"])')
     await tap(otherTile)
     assert.deepEqual(await dateDisplay(otherTile), {
-      ...otherBase, dot: true, dotColor: todayBase.dotColor, border: todayBase.dotColor, borderWidth: '2px', weekday: todayBase.dotColor,
+      ...otherBase, date: '', dot: true, dotColor: todayBase.dotColor, border: todayBase.dotColor, borderWidth: '2px', weekday: todayBase.dotColor,
     })
-    assert.deepEqual(await dateDisplay(todayTile), { ...todayBase, dotColor: 'rgb(169, 173, 183)' })
+    assert.deepEqual(await dateDisplay(todayTile), { ...todayBase, date: await tileDate(todayTile), dot: false, dotColor: otherBase.dotColor })
     await tap(otherTile)
     assert.deepEqual(await dateDisplay(todayTile), todayBase)
     assert.deepEqual(await dateDisplay(otherTile), otherBase)
@@ -1132,7 +1140,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await evaluate('window.listUi.holdRead=true;window.listUi.refresh()');await wait(()=>evaluate('typeof window.listUi.releaseRead==="function"'))
     await evaluate('window.listUi.useUnregistered()');await wait(()=>evaluate(`document.querySelector('[aria-label="가로 주간 일정"]').textContent.includes('휴식')`))
     await evaluate('window.listUi.releaseRead()');await new Promise(r=>setTimeout(r,100))
-    assert.match(await evaluate(`document.querySelector('[aria-label="가로 주간 일정"]').textContent`),/월휴식화휴식수휴식목휴식금휴식토휴식일휴식/,'late reads cannot restore an older schedule')
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('[aria-label="가로 주간 일정"] [data-week-info]')].map(node => node.textContent)`), Array(7).fill('휴식'), 'late reads cannot restore an older schedule')
     await click('주간 일정 편집');await click('일정 저장');await click('저장','dialog[open] button');await wait(()=>evaluate(`!document.querySelector('form[aria-label="주간 일정 편집"]')`))
     assert.equal(await evaluate('window.listUi.calendar().version'),'1')
     await wait(()=>evaluate(`document.querySelector('[aria-label="가로 주간 일정"]').textContent.includes('휴식')`))

@@ -12,8 +12,10 @@ import { AppShell } from '../../src/app/AppShell.tsx'
 import { CombinationMemoProvider } from '../../src/features/workout-online/CombinationMemo.tsx'
 import { reviewCombinationMemos } from './review/workout-model.ts'
 const squatId = '40000000-1111-4222-8333-000000000002'
-const equipmentTest = new URLSearchParams(location.search).get('equipment')
-const manufacturers = ['A', 'B', 'C'].map((name, index) => ({ id: `d3200000-0000-4000-8000-00000000010${index}`, name }))
+const query = new URLSearchParams(location.search)
+const equipmentTest = query.get('equipment')
+const firstManufacturer = query.has('longManufacturer') ? '대한민국 프리미엄 근력 운동 기구 제조사 인터내셔널' : 'A'
+const manufacturers = [firstManufacturer, 'B', 'C'].map((name, index) => ({ id: `d3200000-0000-4000-8000-00000000010${index}`, name }))
 const edited=structuredClone(routine)
 edited.weightPlacements[0]={...edited.weightPlacements[0],loadType:'PLATE',approvedWeightKg:'25'}
 edited.weightPlacements.push({...edited.weightPlacements[0],id:'20000000-0000-4000-8000-000000000001',exerciseName:'스쿼트',loadType:'STACK',approvedWeightKg:'30'})

@@ -384,7 +384,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
                 event.currentTarget.focus({ preventScroll: true })
                 setReplacement({ rowId })
               }} />
-            <EquipmentFields value={setting} manufacturers={manufacturers} allowReselect={equipmentPending} onChange={(value, field) => {
+            <EquipmentFields className={editStyles.equipmentFields} value={setting} manufacturers={manufacturers} allowReselect={equipmentPending} onChange={(value, field) => {
               const replacementId = newId()
               setWeights(values => values.map(current => {
                 if (weightRowId(current) !== rowId) return current

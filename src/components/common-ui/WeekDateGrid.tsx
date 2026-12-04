@@ -31,13 +31,16 @@ export function WeekDateGrid({ days, today, selected = null, onSelect, label, di
       const isSelected = selected === date
       const isToday = date === today
       const isPast = !onSelect && date < today
+      const showDot = (selected ?? today) === date
       const item = {
         'aria-current': isToday ? 'date' as const : undefined,
         'data-week-day': date, className: styles.day,
       }
       const content = <>
         {dateDot
-          ? !vertical && <span className={styles.dateSlot} aria-hidden="true" data-week-dot={isSelected || isToday || undefined} />
+          ? !vertical && <span className={styles.dateSlot} aria-hidden="true" data-week-dot={showDot || undefined}>
+            {!showDot && <span className={styles.date}>{date.slice(8)}</span>}
+          </span>
           : <time className={styles.date} dateTime={date} data-past={isPast}>{date.slice(8)}</time>}
         <strong className={`${styles.mark} ${achievementStyles.mark}`} data-state={markStatus}>{mark ?? weekday}</strong>
         <span className={`${styles.info} ${achievementStyles.mark}`} role={infoLabel ? "img" : undefined} aria-label={infoLabel} data-week-info data-state={infoStatus} data-past={isPast} title={infoTitle}>{info}</span>
