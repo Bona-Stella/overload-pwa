@@ -18,9 +18,9 @@ type Click = MouseEventHandler<HTMLButtonElement>
 type LoginMethod = 'email' | 'google'
 type AccountSummary = { email?: string; loginMethod?: LoginMethod; loginMethods?: LoginMethod[]; deviceCount?: number }
 
-export function SettingsMain({ hidden = false, busy = false, review = false, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onReload, reloadPending = false, onLogout, userId, reviewEstimate, reviewPwa, checkUpdateBlock }: {
+export function SettingsMain({ hidden = false, busy = false, review = false, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onRoutineImport, onRoutineExport, onReload, reloadPending = false, onLogout, userId, reviewEstimate, reviewPwa, checkUpdateBlock }: {
   hidden?: boolean; busy?: boolean; review?: boolean; account?: AccountSummary; accountLoading?: boolean; accountIssue?: string; onRetryAccount?: () => void
-  onAccount: Click; onRest: Click; onRestAlerts?: Click; onCatalog: Click; onReload?: Click; reloadPending?: boolean; onLogout: () => void
+  onAccount: Click; onRest: Click; onRestAlerts?: Click; onCatalog: Click; onRoutineImport?: Click; onRoutineExport?: Click; onReload?: Click; reloadPending?: boolean; onLogout: () => void
   userId?: string | null
   reviewEstimate?: { value: boolean; onChange: (value: boolean) => void }
   reviewPwa?: ReactNode
@@ -70,8 +70,8 @@ export function SettingsMain({ hidden = false, busy = false, review = false, acc
     </Card>
     <div className={styles.dataCards}>
       <Card className={styles.rows} aria-label="데이터 및 앱">
-        <SettingsRow icon="database" title="운동 데이터 상태" description="서버 저장 · 이 기기의 미전송 기록" />
-        <SettingsRow icon="download" title="운동 데이터 내보내기" description="운동 기록 다운로드" />
+        <SettingsRow icon="upload" title="루틴 가져오기" description="JSON 파일을 새 루틴으로 추가" onClick={onRoutineImport} busy={busy} />
+        <SettingsRow icon="download" title="루틴 내보내기" description="선택한 루틴을 JSON 파일로 저장" onClick={onRoutineExport} busy={busy} />
         {onReload && <SettingsRow icon="refresh" title="앱 새로고침" description="현재 페이지 다시 열기" onClick={onReload} busy={busy} pending={reloadPending} />}
       </Card>
       {reviewPwa ?? <PwaStatus review={review} hidden={hidden} checkUpdateBlock={checkUpdateBlock} />}

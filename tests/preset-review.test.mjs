@@ -779,10 +779,10 @@ async function runPresetReview(focus) {
     await wait(() => evaluate(`!!document.querySelector('${settingsPage}')`), 'full settings')
     assert.equal(await evaluate(`document.querySelectorAll('${settingsPage} h1, ${settingsPage} h2').length`), 0)
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${settingsPage} button strong, ${settingsPage} summary strong')].map(e => e.textContent)`),
-      ['내 계정', '세트 사이 휴식', '휴식 타이머 알림', '유산소 거리 자동 추정', '운동 종목 보기', '디로딩 설정', '운동 데이터 상태',
-        '운동 데이터 내보내기', '앱 설치', '전체 운동 데이터 초기화', '회원 탈퇴'])
+      ['내 계정', '세트 사이 휴식', '휴식 타이머 알림', '유산소 거리 자동 추정', '운동 종목 보기', '디로딩 설정', '루틴 가져오기',
+        '루틴 내보내기', '앱 설치', '전체 운동 데이터 초기화', '회원 탈퇴'])
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${settingsPage} button:disabled strong')].map(e => e.textContent)`),
-      ['디로딩 설정', '운동 데이터 상태', '운동 데이터 내보내기', '전체 운동 데이터 초기화', '회원 탈퇴'])
+      ['디로딩 설정', '루틴 가져오기', '루틴 내보내기', '전체 운동 데이터 초기화', '회원 탈퇴'])
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('nav[aria-label="기본 탐색"] button')].map(e => e.ariaLabel)`),
       ['홈', '루틴', '기록', '설정'])
     for (const width of [320, 393]) {

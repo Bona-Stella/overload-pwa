@@ -1,0 +1,321 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
+import { Button, Card, StatusNotice } from '../../components/ui.tsx'
+import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
+import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
+import { newId } from '../../id.ts'
+import { onlineIssue } from '../workout-online/controller.ts'
+import { readRoutineFile, routineImportBody } from '../workout-online/routine-file.ts'
+import type { RoutineFileDraft, RoutineFileExport, RoutineFileImport } from '../workout-online/routine-file.ts'
+import type { RoutineList } from '../workout-online/types.ts'
+import type { RestExitGuard } from './RestSettings.tsx'
+import styles from './RoutineFileSettings.module.css'
+
+export type RoutineFileMode = 'routine-import' | 'routine-export'
+type Screen = {
+  active: boolean
+  ready: boolean
+  loadIssue?: string | null
+  retryLoad: () => void
+  current: () => boolean
+  onBack: () => void
+  onExitGuard?: (guard: RestExitGuard | null) => void
+}
+
+function useFileAction(active: boolean, onExitGuard?: Screen['onExitGuard']) {
+  const request = useRef<AbortController | null>(null)
+  const [pending, setPending] = useState(false)
+  useEffect(() => () => request.current?.abort(), [])
+  useEffect(() => {
+    if (!active || !onExitGuard) return
+    onExitGuard(() => !request.current)
+    return () => onExitGuard(null)
+  }, [active, onExitGuard])
+  return {
+    pending,
+    start() {
+      if (request.current) return null
+      const controller = new AbortController()
+      request.current = controller
+      setPending(true)
+      return controller.signal
+    },
+    finish(signal: AbortSignal) {
+      if (request.current?.signal !== signal || signal.aborted) return
+      request.current = null
+      setPending(false)
+    },
+  }
+}
+
+function FileScreen({ active, title, pending, onBack, children }: {
+  active: boolean; title: string; pending: boolean; onBack: () => void; children: ReactNode
+}) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => {
+    if (active) heading.current?.focus({ preventScroll: true })
+  }, [active])
+  return <section className={styles.page} hidden={!active} aria-label={title}>
+    <RecordSubpageHeader title={title} backLabel="설정으로" onBack={onBack} backDisabled={pending} headingRef={heading} />
+    {children}
+  </section>
+}
+
+function requestIssue(error: unknown, fallback: string) {
+  const code = (error as { code?: string } | null)?.code
+  switch (code) {
+    case 'ROUTINE_FILE_TOO_LARGE': return '파일이 너무 커요. 루틴을 나눠 내보내거나 가져와 주세요.'
+    case 'UNSUPPORTED_ROUTINE_FILE': return '지원하는 Overload 루틴 파일을 선택해 주세요.'
+    case 'ROUTINE_NOT_FOUND': return '선택한 루틴 중 현재 내보낼 수 없는 루틴이 있어요. 목록을 다시 확인해 주세요.'
+    case 'EXERCISE_NOT_FOUND': return '파일에 현재 선택할 수 없는 운동 종목이 있어요.'
+    case 'INVALID_REQUEST': return '파일이나 선택한 루틴의 운동 설정을 확인해 주세요.'
+    case 'ROUTINE_IMPORT_REQUEST_CONFLICT': return '같은 요청 번호가 다른 파일에 사용됐어요. 파일을 다시 선택해 주세요.'
+    case 'DELOAD_ACTIVE_PERIOD': return '디로딩 기간이 끝난 뒤 루틴을 가져올 수 있어요.'
+    case 'ROUTINE_MEMO_PROOF_UNAVAILABLE': return '지금은 메모를 포함할 수 없어요. 메모 포함을 해제하거나 나중에 다시 시도해 주세요.'
+    case 'NETWORK':
+    case 'TIMEOUT':
+    case 'RESPONSE_INVALID': return fallback
+    default: return onlineIssue(error)
+  }
+}
+
+function download(url: string, filename: string) {
+  const link = document.createElement('a')
+  if (!('download' in link)) return false
+  link.href = url
+  link.download = filename
+  document.body.append(link)
+  link.click()
+  link.remove()
+  return true
+}
+
+function shareableFile(data: RoutineFileExport) {
+  const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone
+  if (!standalone || typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return null
+  const file = new File([data.blob], data.filename, { type: data.blob.type })
+  return navigator.canShare({ files: [file] }) ? file : null
+}
+
+export function RoutineExportSettings({ routines, exportFile, ...screen }: Screen & {
+  routines?: RoutineList['routines']
+  exportFile: (ids: string[], include: boolean, signal: AbortSignal) => Promise<RoutineFileExport>
+}) {
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
+  const [include, setInclude] = useState(false)
+  const [issue, setIssue] = useState<string>()
+  const [exported, setExported] = useState<{ filename: string; url: string; shareFile: File | null; downloadRequested: boolean }>()
+  const [sharing, setSharing] = useState(false)
+  const action = useFileAction(screen.active, screen.onExitGuard)
+  const ids = routines?.filter(routine => selected.has(routine.id)).map(routine => routine.id) ?? []
+  const allSelected = !!routines?.length && ids.length === routines.length
+
+  useEffect(() => {
+    const url = exported?.url
+    return () => { if (url) URL.revokeObjectURL(url) }
+  }, [exported?.url])
+
+  const submit = async () => {
+    if (!ids.length || !screen.ready || !screen.current()) return
+    const signal = action.start()
+    if (!signal) return
+    setIssue(undefined)
+    setExported(undefined)
+    try {
+      const data = await exportFile(ids, include, signal)
+      if (signal.aborted || !screen.current()) return
+      const shareFile = shareableFile(data)
+      const url = URL.createObjectURL(data.blob)
+      const downloadRequested = !shareFile && download(url, data.filename)
+      setExported({ filename: data.filename, url, shareFile, downloadRequested })
+    } catch (error) {
+      if (!signal.aborted && screen.current()) setIssue(requestIssue(error, '파일을 받지 못했어요. 다시 시도해 주세요.'))
+    } finally { action.finish(signal) }
+  }
+
+  return <FileScreen active={screen.active} title="루틴 내보내기" pending={action.pending || sharing} onBack={screen.onBack}>
+    <Card>
+      <div className={styles.cardHeading}>
+        <h2>루틴 선택</h2>
+        <Button shape="control" variant="quiet" disabled={!screen.ready || !routines?.length} pending={action.pending} onClick={() => {
+          setSelected(new Set(allSelected ? [] : routines?.map(routine => routine.id)))
+        }}>{allSelected ? '전체 해제' : '전체 선택'}</Button>
+      </div>
+      {!routines ? screen.loadIssue
+        ? <ContentError embedded title="루틴 목록을 불러오지 못했어요." action={<Button onClick={screen.retryLoad}>다시 확인</Button>} />
+        : <LoadingSkeleton layout="list" label="루틴 목록을 불러오는 중" />
+        : routines.length === 0 ? <p className={styles.hint}>내보낼 루틴이 없어요.</p>
+        : <ul className={styles.list}>
+          {routines.map(routine => <li key={routine.id}>
+            <label className={styles.choice}>
+              <input type="checkbox" checked={selected.has(routine.id)} disabled={!screen.ready || action.pending}
+                onChange={event => {
+                  const checked = event.currentTarget.checked
+                  setSelected(previous => {
+                    const next = new Set(previous)
+                    if (checked) next.add(routine.id)
+                    else next.delete(routine.id)
+                    return next
+                  })
+                }} />
+              <span><strong>{routine.name}</strong><small>종목 {routine.scheduleSummary.weightExerciseCount + routine.scheduleSummary.cardioExerciseCount}개</small></span>
+            </label>
+          </li>)}
+        </ul>}
+    </Card>
+    <Card>
+      <label className={styles.choice}>
+        <input type="checkbox" checked={include} disabled={!screen.ready || action.pending} onChange={event => setInclude(event.currentTarget.checked)} />
+        <span><strong>기구 세팅 메모 포함</strong><small>JSON 파일에 메모 내용이 담겨요. 메모는 같은 계정에서만 가져올 수 있어요.</small></span>
+      </label>
+    </Card>
+    <Button variant="primary" disabled={!ids.length || !screen.ready} loading={action.pending} keepLabelDuringLoading
+      onClick={() => void submit()}>루틴 {ids.length}개 내보내기</Button>
+    {issue && <StatusNotice error>{issue}</StatusNotice>}
+    {exported && <Card>
+      <p role="status">{exported.downloadRequested ? '다운로드를 요청했어요. 브라우저의 다운로드에서 확인해 주세요.' : '루틴 파일을 준비했어요.'}</p>
+      {exported.shareFile && <Button variant="primary" pending={sharing} onClick={async () => {
+        if (!exported.shareFile || !screen.current()) return
+        setSharing(true)
+        try { await navigator.share({ files: [exported.shareFile] }) }
+        catch (error) {
+          if (screen.current() && !(error instanceof DOMException && error.name === 'AbortError')) {
+            setIssue('공유 창을 열지 못했어요. 파일 다운로드를 이용할 수 있어요.')
+          }
+        } finally { setSharing(false) }
+      }}>파일 저장 또는 공유</Button>}
+      <a className={styles.download} href={exported.url} download={exported.filename} target="_blank" rel="noopener">파일 다운로드</a>
+    </Card>}
+  </FileScreen>
+}
+
+export function RoutineImportSettings({ generation, importFile, refreshRoutines, onGenerationChange, ...screen }: Screen & {
+  generation?: string
+  importFile: (body: string, count: number, signal: AbortSignal) => Promise<RoutineFileImport>
+  refreshRoutines: (signal: AbortSignal) => Promise<void>
+  onGenerationChange: () => void
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const [draft, setDraft] = useState<RoutineFileDraft>()
+  const requestId = useRef<string | undefined>(undefined)
+  const [issue, setIssue] = useState<string>()
+  const [collision, setCollision] = useState(false)
+  const [result, setResult] = useState<RoutineFileImport>()
+  const [listIssue, setListIssue] = useState(false)
+  const [actionType, setActionType] = useState<'select' | 'import' | 'refresh'>('select')
+  const action = useFileAction(screen.active, screen.onExitGuard)
+
+  const clear = () => {
+    requestId.current = undefined
+    setDraft(undefined)
+    setResult(undefined)
+    setCollision(false)
+    setListIssue(false)
+    setIssue(undefined)
+  }
+
+  const select = async (file: File) => {
+    if (!generation || !screen.ready || !screen.current()) return
+    const signal = action.start()
+    if (!signal) return
+    setActionType('select')
+    setIssue(undefined)
+    try {
+      const selected = await readRoutineFile(file)
+      if (signal.aborted || !screen.current()) return
+      routineImportBody(generation, requestId.current ?? newId(), selected.raw)
+      if (collision || draft?.raw !== selected.raw) requestId.current = undefined
+      setDraft(selected)
+      setCollision(false)
+    } catch (error) {
+      if (!signal.aborted && screen.current()) setIssue(error instanceof Error ? error.message : '파일을 읽지 못했어요.')
+    } finally { action.finish(signal) }
+  }
+
+  const refresh = async (signal: AbortSignal) => {
+    try {
+      await refreshRoutines(signal)
+      if (!signal.aborted && screen.current()) setListIssue(false)
+    } catch {
+      if (!signal.aborted && screen.current()) setListIssue(true)
+    }
+  }
+
+  const submit = async () => {
+    if (!draft || !generation || !screen.ready || !screen.current() || result || collision) return
+    const signal = action.start()
+    if (!signal) return
+    setActionType('import')
+    setIssue(undefined)
+    try {
+      requestId.current ??= newId()
+      const body = routineImportBody(generation, requestId.current, draft.raw)
+      const confirmed = await importFile(body, draft.routines.length, signal)
+      if (signal.aborted || !screen.current()) return
+      setResult(confirmed)
+      await refresh(signal)
+    } catch (error) {
+      if (signal.aborted || !screen.current()) return
+      const code = (error as { code?: string } | null)?.code
+      setCollision(code === 'ROUTINE_IMPORT_REQUEST_CONFLICT')
+      setIssue(requestIssue(error, '가져오기 결과를 확인하지 못했어요. 같은 파일로 다시 시도해 주세요.'))
+      if (code === 'DATA_GENERATION_MISMATCH') onGenerationChange()
+    } finally { action.finish(signal) }
+  }
+
+  const finish = () => {
+    if (action.pending) return
+    if (result) clear()
+    screen.onBack()
+  }
+
+  return <FileScreen active={screen.active} title="루틴 가져오기" pending={action.pending} onBack={finish}>
+    {result ? <>
+      <Card>
+        <h2 role="status">루틴 {result.routineIds.length}개를 가져왔어요.</h2>
+        {result.memoStatus === 'VERIFIED' && <p>메모 {result.restoredMemoCount}개 복원 · 기존 메모 {result.preservedMemoCount}개 유지</p>}
+        {result.memoStatus === 'SKIPPED_UNVERIFIED' && <p>이 계정에서 메모를 복원할 수 없어 루틴만 가져왔어요.</p>}
+      </Card>
+      {listIssue && <ContentError title="루틴 목록을 갱신하지 못했어요." action={<Button loading={action.pending && actionType === 'refresh'}
+        onClick={async () => {
+          const signal = action.start()
+          if (!signal) return
+          setActionType('refresh')
+          try { await refresh(signal) } finally { action.finish(signal) }
+        }}>목록 다시 불러오기</Button>} />}
+      <Button variant="primary" pending={action.pending} onClick={finish}>확인</Button>
+    </> : <>
+      <Card>
+        <h2>{draft ? draft.filename : 'Overload 루틴 파일'}</h2>
+        {draft && <p role="status">루틴 {draft.routines.length}개</p>}
+        <input type="file" accept=".json,application/json" aria-label="Overload 루틴 파일" ref={input} hidden
+          onChange={event => {
+            const file = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            if (file) void select(file)
+          }} />
+        <div className={styles.actions}>
+          <Button variant="secondary" disabled={!screen.ready} pending={action.pending}
+            onClick={() => input.current?.click()}>{draft ? '다른 파일 선택' : '파일 선택'}</Button>
+          {draft && <Button variant="quiet" pending={action.pending} onClick={clear}>선택 해제</Button>}
+        </div>
+      </Card>
+      {draft && <Card>
+        <h2>가져올 루틴</h2>
+        <ul className={styles.list}>
+          {draft.routines.map((routine, position) => <li key={position} className={styles.previewRow}>
+            <strong>{routine.name}</strong><small>종목 {routine.exerciseCount}개</small>
+          </li>)}
+        </ul>
+        <p className={styles.hint}>파일의 루틴을 모두 새 루틴으로 추가해요. 기존 루틴은 그대로 유지돼요.</p>
+      </Card>}
+      {screen.loadIssue && !screen.ready && <ContentError title="계정의 운동 정보를 확인하지 못했어요." action={<Button onClick={screen.retryLoad}>다시 확인</Button>} />}
+      <Button variant="primary" disabled={!draft || !screen.ready || collision} pending={action.pending && actionType !== 'import'}
+        loading={action.pending && actionType === 'import'} keepLabelDuringLoading onClick={() => void submit()}>
+        {draft ? `루틴 ${draft.routines.length}개 가져오기` : '루틴 가져오기'}
+      </Button>
+      {issue && <StatusNotice error>{issue}</StatusNotice>}
+    </>}
+  </FileScreen>
+}

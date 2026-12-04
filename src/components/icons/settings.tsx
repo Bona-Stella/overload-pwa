@@ -15,7 +15,7 @@ export const settingsIcons = lineIcons({
   bell: "M10 21h4M6 9a6 6 0 0 1 12 0v4l2 4H4l2-4V9ZM2 9a10 10 0 0 1 3-6m17 6a10 10 0 0 0-3-6",
   weight: equipmentWeightPath,
   sliders: "M4 6h7m4 0h5m-9-2v4m-7 4h3m4 0h9m-9-2v4m-7 4h11m4 0h1m-5-2v4",
-  database: "M5 6c0-2 3-3 7-3s7 1 7 3-3 3-7 3-7-1-7-3Zm0 0v12c0 2 3 3 7 3s7-1 7-3V6M5 12c0 2 3 3 7 3s7-1 7-3",
+  upload: "M12 15V3m-4 4 4-4 4 4M5 16v4h14v-4",
   download: "M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4",
   phone: phonePath,
   reset: "M4 11a8 8 0 1 1 2 7M4 5v6h6",

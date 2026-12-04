@@ -1,0 +1,15 @@
+.page { display: grid; gap: 14px; min-width: 0; }
+.page[hidden] { display: none; }
+.page :is(h2, p, strong, small, a) { overflow-wrap: anywhere; }
+.page h2 { margin: 0; font-size: var(--type-card-title-size); line-height: var(--type-heading-line); font-weight: var(--type-control-weight); }
+.page p { margin: 0; }
+.cardHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--card-gap-dense); }
+.list { display: grid; margin: 0; padding: 0; list-style: none; }
+.list > li + li { border-top: 1px solid var(--border-subtle); }
+.choice { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 10px; min-height: 52px; padding-block: 5px; cursor: pointer; }
+.choice input { inline-size: 19px; block-size: 19px; min-height: 0; margin: 0; accent-color: var(--accent); }
+.choice > span, .previewRow { display: grid; gap: var(--card-gap-title); min-width: 0; }
+.previewRow { min-height: 48px; padding-block: 8px; align-content: center; }
+.hint, .list small, .choice small { color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.download { display: grid; place-items: center; min-height: 44px; color: var(--text-primary); text-decoration: underline; }

@@ -23,8 +23,14 @@ export function reviewAccess(evidence, origins, lan, prepareOtpRequest) {
       return
     }
     if (path !== '/__review/otp' && !/^\/(api|oauth2)(\/|$)/.test(path)) { next(); return }
+    const routineFile = req.method === 'POST' && ['/api/v1/routines/import', '/api/v1/routines/export'].includes(path)
+    const sizeLimit = routineFile ? 6_000_000 : 2_097_152
     const chunks = []; let size = 0
-    for await (const chunk of req) { size += chunk.length; if (size > 2097152) { json(res, 413, { code: 'REVIEW_REQUEST_TOO_LARGE' }); return } chunks.push(chunk) }
+    for await (const chunk of req) {
+      size += chunk.length
+      if (size > sizeLimit) { json(res, 413, { code: routineFile ? 'ROUTINE_FILE_TOO_LARGE' : 'REVIEW_REQUEST_TOO_LARGE' }); return }
+      chunks.push(chunk)
+    }
     if (req.aborted) return
     const body = Buffer.concat(chunks)
     if (path === '/__review/otp') {

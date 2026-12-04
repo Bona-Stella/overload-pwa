@@ -523,3 +523,11 @@ Onyx 기본값은 `--accent: #6C93C6`, `--status-done: #74A68A`, `--status-warni
 - 화면 하단의 공통 캡슐형 변경사항 저장은 `--record-correction-cta`(`#E19150`)를 적용한다. 정정 모드 종료는 기존 외곽선 형태다. 변경 이력은 행 구분선·날짜/시간·chevron을 사용하고, 펼침 내용의 저장 후 수치는 정정 강조색을 사용한다.
 
 [적용 CSS](../../src/features/workout-flow/WorkoutRecordDetail.module.css) · [Onyx 토큰](../../src/app/theme.module.css) · [화면 조작](ui-ux.md#workout-record-batch-ux)
+
+
+<a id="n02-n03b-routine-file-visual"></a>
+
+## 루틴 파일 설정 상세 · N-02·N-03B
+
+- 설정 메인의 가져오기·내보내기 행은 기존 데이터 및 앱 카드, 아이콘·구분선·이동 화살표 규격을 사용한다. 상세는 기록·설정 공통 서브페이지 헤더와 기존 카드 표면, 선택 행 및 기본/보조 버튼 규격을 사용한다.
+- 루틴명·파일명은 좁은 화면에서 줄 바꿈하고 종목 수 및 메모 설명에는 기존 보조 텍스트 위계를 사용한다. 처리 스피너는 조작한 버튼의 기존 G-01 표시로 제공하고 목록과 선택 컨트롤의 위치를 유지한다. 완료 카드의 첫 줄은 실제 가져온 루틴 수다. [화면 조작](ui-ux.md#n02-n03b-routine-file-ux)

@@ -606,6 +606,13 @@ iPhone의 화면 구조를 고려합니다.
 - 같은 저장의 네트워크 재시도에서는 UUID와 파일 내용을 유지한다. 새로 가져오기에는 새 UUID를 발급한다. 201 응답의 신규 루틴 ID와 `memoStatus`, 복원·보존 개수로 결과를 표시하고 현재 계정의 루틴 목록을 재조회한다. `SKIPPED_UNVERIFIED`는 루틴 저장 성공이다. 이전 계정이나 세대에서 요청한 파일을 자동으로 현재 계정에 제출하지 않는다.
 - 격리 백엔드 V60에서 통합한 뒤 공통 4175에는 FRONT와 BACKEND를 함께 적용한다. 메모 포함 내보내기를 검수할 때 서버에 영속 `ROUTINE_SHARE_HMAC_KEY` 설정이 필요하다. [요청·응답, 바이트 상한과 오류](../../../overload-server/docs/api/routine-management.md#n03a-routine-file) · [BACKEND 현황](../../../overload-server/docs/engineering/backend.md#n03a-routine-file-status)
 
+<a id="n02-n03b-routine-file-status"></a>
+
+**N-02·N-03B 루틴 파일 UI · 2026-12-04.** FRONT `6525779`·BACKEND `749a0fa` 기준 작업 트리에서 설정 메뉴와 V60 루틴 파일을 연동했다. 내보내기는 현재 세대의 루틴 목록을 읽고 서버 첨부 본문과 이름을 그대로 전달한다. 가져오기는 원본 UTF-8 JSON을 유지하면서 요청 전체의 6,000,000바이트 한계를 확인하고 서버 결과를 표시한다. 목록 갱신만 실패하면 저장을 반복하지 않고 목록 읽기를 재시도한다. [UI 규칙](../product/ui-ux.md#n02-n03b-routine-file-ux) · [V60 계약](../../../overload-server/docs/api/routine-management.md#n03a-routine-file)
+
+- 집중 자동 검사 84건(A-06 새로고침·IndexedDB·업데이트 가드 포함), TypeScript, ESLint, 프로덕션 빌드와 양쪽 diff 검사를 통과했다. 격리 V60 실제 Spring·Chromium에서 320·393·430px 표시, 데스크톱 파일 다운로드, 미리보기·변경·취소·형식·바이트 제한, 승인 중량과 유산소 목표 왕복을 확인했다. 같은 계정 메모 복원·기존 메모 보존, 다른 계정 메모 제외, 응답 일부 유실 후 동일 본문 재시도, 중복 클릭, 계정·세대 거부와 실제 루틴 목록 갱신을 확인했다. 공유 취소는 설치형 표시 모사에서 확인했다. [격리 Chromium 실행기](../../tests/fixtures/verify-n03-routine-files.mjs)
+- 공통 전용 볼륨은 V58 백업을 격리 복원해 V60 전환을 검증한 뒤 기존 볼륨을 재사용했다. V60 Spring·최신 FRONT의 4175 HTTP와 신뢰 CA 기준 4176 HTTPS Health가 UP이다. 공통 4175 모바일 폭 Chromium에서 전용 계정으로 실제 다운로드·가져오기 후 루틴 목록을 확인했다. Safari와 홈 화면 앱의 실기기 파일 선택·저장·공유는 검수 대기다. [공통 전환과 접속](../../scripts/review/COMMON-REVIEW.md#n03-common-v60)
+
 <a id="m02-m03-status"></a>
 
 **M-02·M-03 / F-37·F-40·F-41·F-43 · 2026-12-04**

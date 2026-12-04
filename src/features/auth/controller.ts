@@ -1,3 +1,4 @@
+import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
 import { combinationMemoRoot } from '../workout-online/combination-memo-contract.ts'
 import { AuthApi, AuthError } from './api.ts'
 import { emptyAccount } from './account.ts'
@@ -391,7 +392,7 @@ export class AuthController {
       else if (schedule) await this.owner(expected, generation, signal)
       if (!current()) throw obsolete()
       const result = await this.api.workoutRequest(path, method, body, signal)
-      if (schedule && current()) await this.owner(expected, generation, method === 'GET' ? signal : undefined)
+      if ((schedule || path === routineExportPath || path === routineImportPath) && current()) await this.owner(expected, generation, signal)
       if (!current()) throw obsolete()
       return result
     } catch (error) {
@@ -399,9 +400,9 @@ export class AuthController {
       let failure = error
       if (current() && path !== '/api/v1/standard-exercises/demo-video'
         && error instanceof AuthError && ['NETWORK', 'TIMEOUT'].includes(error.code)) {
-        const readOnly = method === 'GET' || method === 'POST' &&
+        const readOnly = path === routineExportPath || method === 'GET' || method === 'POST' &&
           /^\/api\/v1\/workout-sessions\/recent-(performance|cardio)\/lookup$/.test(path)
-        const recoverableWorkoutWrite = method === 'POST' && /^\/api\/v1\/workout-sessions(?:\/[0-9a-f-]+\/(?:finish|takeover))?$/.test(path)
+        const recoverableWorkoutWrite = path === routineImportPath || method === 'POST' && /^\/api\/v1\/workout-sessions(?:\/[0-9a-f-]+\/(?:finish|takeover))?$/.test(path)
           || method === 'PUT' && (/^\/api\/v1\/workout-sessions\/[0-9a-f-]+\/snapshot$/.test(path)
             || path.startsWith(combinationMemoRoot))
           || method === 'PATCH' && path === '/api/v1/workout-settings'

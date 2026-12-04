@@ -1,3 +1,4 @@
+import type { RoutineFileMode } from '../settings/RoutineFileSettings.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
 import { Toast } from '../../components/common-ui/Toast.tsx'
@@ -45,7 +46,7 @@ export function AuthApp() {
   const legal = useSyncExternalStore(observeNavigation, legalDocument, () => null)
   const [localExitIssue, setLocalExitIssue] = useState(false)
   const [offlineWorkoutOpen, setOfflineWorkoutOpen] = useState(false)
-  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'alerts' } | null>('app:' + state.userId, null)
+  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'alerts' | RoutineFileMode } | null>('app:' + state.userId, null)
   const [navigating, setNavigating] = useState(false)
   const [reloadPending, setReloadPending] = useState(false)
   const reloading = useRef(false)
@@ -161,7 +162,9 @@ export function AuthApp() {
   const catalogOpen = settingsVisible && selection?.settingsView === 'catalog'
   const restAlertsOpen = tab === 'settings' && !state.accountOpen && (authenticated || state.offlineNetworkFailure) && selection?.settingsView === 'alerts'
   const restOpen = tab === 'settings' && !state.accountOpen && (authenticated || state.offlineNetworkFailure) && selection?.settingsView === 'rest'
-  const settingsMain = settingsVisible && !catalogOpen && !restOpen && !restAlertsOpen
+  const routineFileMode = settingsVisible && (selection?.settingsView === 'routine-import' || selection?.settingsView === 'routine-export')
+    ? selection.settingsView : undefined
+  const settingsMain = settingsVisible && !catalogOpen && !restOpen && !restAlertsOpen && !routineFileMode
   const nonHomeReady = state.status !== 'checking' && (!authenticated || tab !== 'home' || state.accountOpen)
   useStartupReveal(nonHomeReady, nonHomeReady && !settingsMain)
   const reloadFeedback = useSuccessToast(settingsMain ? 'reload:' + state.userId : null)
@@ -232,7 +235,7 @@ export function AuthApp() {
   })
   return <WorkoutWorkspace actionsRef={workspaceActions} onExitGuard={registerExitGuard} tab={tab} onNavigate={navigate}
     settingsReloadReady={settingsMain && !!settingsSummary && settingsSummary.request === settingsAccountRetry}
-    catalogOpen={catalogOpen} restOpen={restOpen} restAlertsOpen={restAlertsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
+    catalogOpen={catalogOpen} routineFileMode={routineFileMode} restOpen={restOpen} restAlertsOpen={restAlertsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
     renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor) => {
       const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
       return <AppShell authenticated={authenticated} tab={tab} onNavigate={navigateFromTabs} onRetap={() => {
@@ -258,6 +261,8 @@ export function AuthApp() {
       onRest={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'rest' }) }}
       onRestAlerts={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'alerts' }) }}
       onCatalog={event => { rememberSettings(event.currentTarget); prepareCatalog(() => setSelection(current => current && { ...current, settingsView: 'catalog' })) }}
+      onRoutineImport={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'routine-import' }) }}
+      onRoutineExport={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'routine-export' }) }}
       onReload={() => void reloadApp()} reloadPending={reloadPending} onLogout={() => openLogout()} />}
     {workspace}
     <Toast toast={reloadFeedback.toast ?? settingsFeedback.toast} onDismiss={reloadFeedback.toast ? reloadFeedback.dismiss : settingsFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />

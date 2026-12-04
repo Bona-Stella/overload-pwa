@@ -1,3 +1,4 @@
+import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
 import { combinationMemoRoot, memoLoadTypes } from '../workout-online/combination-memo-contract.ts'
 
 export type ServerSession = { userId: string }
@@ -140,12 +141,12 @@ export class AuthApi {
     try {
       const response = await this.fetcher(path, { method, credentials: 'include', cache: 'no-store', redirect: 'error', signal: controller.signal,
         headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(csrf ? { [csrf.headerName]: csrf.token } : {}) },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+        ...(body === undefined ? {} : { body: path === routineImportPath && typeof body === 'string' ? body : JSON.stringify(body) }) })
       if (method === 'GET') controller.signal.throwIfAborted()
       if (response.status === 401) this.clearCsrf()
       let data: unknown = null
       if (response.status !== 204) {
-        try { data = await response.json() } catch { throw new AuthError(controller.signal.aborted ? 'TIMEOUT' : 'RESPONSE_INVALID', response.status) }
+        try { data = path === routineExportPath && response.ok ? await response.blob() : await response.json() } catch { throw new AuthError(controller.signal.aborted ? 'TIMEOUT' : 'RESPONSE_INVALID', response.status) }
       }
       if (method === 'GET') controller.signal.throwIfAborted()
       if (!response.ok) {
@@ -155,7 +156,8 @@ export class AuthApi {
         if (code === 'CSRF_INVALID' || response.status === 401) this.clearCsrf()
         throw new AuthError(code, response.status, retryAfter)
       }
-      return { status: response.status, data, contentType: response.headers.get('Content-Type'), requestId: response.headers.get('X-Request-ID') }
+      return { status: response.status, data, contentType: response.headers.get('Content-Type'), requestId: response.headers.get('X-Request-ID'),
+        ...(path === routineExportPath ? { attachment: response.headers.get('Content-Disposition') } : {}) }
     } catch (error) {
       if (error instanceof AuthError) throw error
       throw new AuthError(controller.signal.aborted ? 'TIMEOUT' : 'NETWORK')
@@ -167,6 +169,8 @@ export class AuthApi {
       && !closedWorkoutPage(path, method, body)) throw new AuthError('INVALID_REQUEST', 400)
     if (!/^\/api\/v1\/(workout-settings|routines|workout-sessions)(\/[-a-zA-Z0-9]+)*$/.test(path) && !(method === 'GET' && body === undefined && ['/api/v1/standard-exercises/search-data', '/api/v1/standard-exercises/catalog', '/api/v1/standard-exercises/cardio-choices', '/api/v1/standard-exercises/demo-video', '/api/v1/manufacturers'].includes(path)) && !exerciseDetailRequest(path, method, body) && !closedWorkoutPage(path, method, body) && !statisticsRequest(path, method, body) && !trainingScheduleRequest(path, method, body) && !combinationMemoRequest(path, method, body)
       || !['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new AuthError('INVALID_REQUEST', 400)
+    if ((path === routineImportPath || path === routineExportPath) && (method !== 'POST'
+      || (path === routineImportPath ? typeof body !== 'string' : !object(body)))) throw new AuthError('INVALID_REQUEST', 400)
     if (method !== 'GET' && !this.csrf) throw new AuthError('CSRF_INVALID', 403)
     const result = await this.call(path, method, body, method === 'GET' ? undefined : this.csrf!, signal)
     if (result.status !== 204 && !/^application\/json(?:\s*;|$)/i.test(result.contentType ?? '')) throw new AuthError('RESPONSE_INVALID', result.status)

@@ -37,7 +37,7 @@ test('settings main starts with the account summary and keeps unsupported action
   assert.doesNotMatch(markup, /이메일 확인 불가|조회 미지원|data-skeleton/)
   assert.doesNotMatch(markup, /<h[1-6]>/)
   const buttons = markup.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)
-  for (const title of ['휴식 타이머 알림', '디로딩 설정', '운동 데이터 상태', '운동 데이터 내보내기', '전체 운동 데이터 초기화', '회원 탈퇴']) {
+  for (const title of ['휴식 타이머 알림', '디로딩 설정', '루틴 가져오기', '루틴 내보내기', '전체 운동 데이터 초기화', '회원 탈퇴']) {
     const button = buttons.find(b => b.includes(title))
     assert.match(button, /disabled/); assert.match(button, /미구현/)
   }

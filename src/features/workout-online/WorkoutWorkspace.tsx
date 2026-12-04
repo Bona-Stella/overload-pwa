@@ -1,3 +1,5 @@
+import { RoutineExportSettings, RoutineImportSettings } from '../settings/RoutineFileSettings.tsx'
+import type { RoutineFileMode } from '../settings/RoutineFileSettings.tsx'
 import { usePageRead } from '../../app/usePageRead.ts'
 import { useDetailReturn } from '../history/useRecordDetailHistory.ts'
 import ui from '../../components/ui.module.css'
@@ -398,12 +400,12 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
 }
 export type WorkspaceActions = { refreshTab: () => void; canReload: (paint: () => Promise<boolean>) => Promise<boolean>; flushMemos: () => Promise<boolean>; hasPendingLogout: () => Promise<boolean>; protectLogout: (mode: LogoutMode, submit: () => Promise<boolean>) => Promise<boolean> }
 
-export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, settingsReloadReady = false, catalogOpen = false, restOpen = false, restAlertsOpen = false, onSettingsBack, onRestExitGuard }: {
+export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, settingsReloadReady = false, catalogOpen = false, routineFileMode, restOpen = false, restAlertsOpen = false, onSettingsBack, onRestExitGuard }: {
   onExitGuard?: ExitGuardRegistration; tab?: AppTab; onNavigate?: (tab: AppTab, replace?: boolean, children?: Record<string, unknown>) => Promise<boolean>
   renderShell?: (content: ReactNode, focused: boolean, routineEditor: boolean, prepareCatalog: (open: () => void) => void, checkUpdateBlock: () => Promise<UpdateBlock | undefined>, activeEditor: string | null) => ReactNode
   actionsRef?: Ref<WorkspaceActions>
   settingsReloadReady?: boolean
-  catalogOpen?: boolean; restOpen?: boolean; restAlertsOpen?: boolean; onSettingsBack?: (canLeave?: RestExitGuard) => void
+  catalogOpen?: boolean; routineFileMode?: RoutineFileMode; restOpen?: boolean; restAlertsOpen?: boolean; onSettingsBack?: (canLeave?: RestExitGuard) => void
   onRestExitGuard?: (guard: RestExitGuard | null) => void
 } = {}) {
   const { state: auth, controller: authentication } = useAuth()
@@ -720,7 +722,40 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     window.addEventListener('online', online)
     return () => window.removeEventListener('online', online)
   }, [controller])
-  const settingsDetail = onSettingsBack && <>{restOpen && !shellFocused && <RestSettings key={'rest-settings:' + state.userId + ':' + state.scope?.dataGeneration}
+  const fileScope = state.scope
+  useEffect(() => {
+    if (routineFileMode !== 'routine-export' || !accountReady || !fileScope || shellFocused) return
+    const abort = new AbortController()
+    void controller.refreshRoutineList(fileScope, abort.signal).catch(error => {
+      if (!abort.signal.aborted && boundaryError(error)) void controller.refresh(true)
+    })
+    return () => abort.abort()
+  }, [accountReady, controller, fileScope, routineFileMode, shellFocused])
+  const fileReady = accountReady && !state.busy
+  const fileCurrent = () => {
+    const current = authentication.getSnapshot(), workspace = controller.getSnapshot()
+    return !!fileScope && workspace.scope === fileScope && !workspace.revalidatingScope
+      && current.status === 'authenticated' && current.userId === fileScope.userId && current.pending === null && !current.accountOpen
+  }
+  const settingsDetail = onSettingsBack && <>
+    {routineFileMode === 'routine-export' && !shellFocused &&
+      <RoutineExportSettings key={fileScope?.dataGeneration} active ready={fileReady} current={fileCurrent} loadIssue={state.issue}
+        retryLoad={() => void controller.refresh()} onBack={onSettingsBack} onExitGuard={onRestExitGuard} routines={state.data?.routines}
+        exportFile={async (ids, include, signal) => {
+          try { return await api.exportRoutines(fileScope!, ids, include, signal) }
+          catch (error) {
+            if (fileCurrent() && boundaryError(error)) void controller.refresh(true)
+            if (fileCurrent() && (error as { code?: string })?.code === 'ROUTINE_NOT_FOUND') void controller.refreshRoutineList(fileScope!, signal).catch(() => {})
+            throw error
+          }
+        }} />}
+    {(fileScope || routineFileMode === 'routine-import') &&
+      <RoutineImportSettings key={'routine-file:' + fileScope?.userId + ':' + fileScope?.dataGeneration}
+        active={routineFileMode === 'routine-import' && !shellFocused} ready={fileReady} current={fileCurrent} loadIssue={state.issue}
+        retryLoad={() => void controller.refresh()} generation={fileScope?.dataGeneration} onBack={onSettingsBack} onExitGuard={onRestExitGuard}
+        importFile={(body, count, signal) => api.importRoutines(fileScope!, body, count, signal)}
+        refreshRoutines={signal => controller.refreshRoutineList(fileScope!, signal)} onGenerationChange={() => void controller.refresh(true)} />}
+    {restOpen && !shellFocused && <RestSettings key={'rest-settings:' + state.userId + ':' + state.scope?.dataGeneration}
     settings={state.userId === auth.userId && !state.revalidatingScope ? state.data?.settings : undefined} hidden={auth.status !== 'authenticated'} busy={!accountReady || state.busy} loadIssue={state.issue}
     onBack={onSettingsBack} onRequest={controller.requestWorkoutSettings} onRetry={() => void controller.refresh()} onExitGuard={onRestExitGuard} />}
     {restAlertsOpen && !shellFocused && state.data && state.userId === auth.userId &&

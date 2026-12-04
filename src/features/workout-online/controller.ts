@@ -237,6 +237,19 @@ export class WorkoutOnlineController {
     this.set({ routineRefreshes: new Map(this.state.routineRefreshes).set(routineId, { ...refresh, failed: false, retrying: true }) })
     void this.refreshApprovedRoutines()
   }
+  refreshRoutineList = async (scope: Scope, signal: AbortSignal) => {
+    const context = this.currentScope(scope) ? this.context() : null
+    if (!context) throw new WorkoutApiError('WRITE_CONFLICT', 409)
+    this.cancelRoutineRead()
+    this.set({ busy: true })
+    try {
+      const list = await this.api.routines(scope, AbortSignal.any([context.signal, signal]))
+      if (!context.current() || !this.currentScope(scope) || signal.aborted) return
+      this.set(this.routineListPatch(list.routines))
+    } finally {
+      if (context.current()) this.set({ busy: false })
+    }
+  }
   private async refreshApprovedRoutines() {
     const { scope, data } = this.state
     if (!scope || !data || !this.currentScope(scope) || this.state.busy || this.routineRead) return

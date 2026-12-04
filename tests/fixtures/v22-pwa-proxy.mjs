@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 // Opt-in local fault injection. Successful responses originate at the verified real Backend.
 import { createHash } from 'node:crypto'
 import { withV22Connection } from './v22-environment.mjs'
@@ -5,8 +6,8 @@ export function pwaWriteProxy(evidence) {
   const origin = evidence.backendOrigin
   const target = new URL(origin)
   if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || !target.port || target.username || target.password || target.pathname !== '/' || target.search || target.hash) throw Error('Verified loopback origin required')
-  const fault = { beforeReview: false, beforeSnapshot: false, beforeFinish: null, dropSnapshot: false, dropFinish: false, beforeSettings: null }
-  const records = [], settingsWrites = []
+  const fault = { beforeReview: false, beforeSnapshot: false, beforeFinish: null, dropSnapshot: false, dropFinish: false, beforeSettings: null, beforeRoutineImport: null, dropRoutineImport: false }
+  const records = [], settingsWrites = [], routineFiles = []
   let failed = false
   async function middleware(req, res, next) {
     const url = new URL(req.url, origin), path = url.pathname
@@ -16,11 +17,14 @@ export function pwaWriteProxy(evidence) {
     const review=req.method==='POST'&&/^\/api\/v1\/workout-sessions\/[a-f0-9-]+\/weight-review-approvals$/.test(path)
     const finish = req.method === 'POST' && /^\/api\/v1\/workout-sessions\/[a-f0-9-]+\/finish$/.test(path)
     const settings = req.method === 'PATCH' && path === '/api/v1/workout-settings'
+    const routineImport = req.method === 'POST' && path === '/api/v1/routines/import'
+    const routineExport = req.method === 'POST' && path === '/api/v1/routines/export'
     const chunks = []; for await (const chunk of req) chunks.push(chunk)
     const body = Buffer.concat(chunks)
     let revision
     try { revision = JSON.parse(body.toString()).localRevision } catch { /* The real Backend validates the input. */ }
     const row = { method: req.method, path, revision, requestSha256: createHash('sha256').update(body).digest('hex'), bytes: body.length, forwarded: false }
+    if (routineImport || routineExport) routineFiles.push(row)
     if (snapshot || finish || review) records.push(row)
     if (settings) settingsWrites.push({ body: JSON.parse(body.toString()), result: row })
     if(review&&fault.beforeReview){row.failure='BEFORE_UPSTREAM';res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({code:'VERIFICATION_UPSTREAM_UNAVAILABLE'}));return}
@@ -33,6 +37,7 @@ export function pwaWriteProxy(evidence) {
         return
       }
       if (finish) await fault.beforeFinish?.(path)
+      if (routineImport) await fault.beforeRoutineImport?.()
       await withV22Connection(evidence, 'control')
       await withV22Connection(evidence, 'backend', async send => {
         row.forwarded = true
@@ -40,6 +45,19 @@ export function pwaWriteProxy(evidence) {
         const output = []
         for await (const chunk of response) output.push(chunk)
         const bytes = Buffer.concat(output); row.status = response.statusCode
+        if ((routineImport || routineExport) && response.statusCode >= 400) {
+          try { row.code = JSON.parse(bytes.toString()).code } catch { /* Upstream did not return a JSON error. */ }
+        }
+        if (routineImport && response.statusCode === 201 && fault.dropRoutineImport) {
+          fault.dropRoutineImport = false
+          row.failure = 'AFTER_BACKEND_201'
+          // A partial body models loss after response headers and avoids Chromium retrying a reused HTTP socket.
+          res.writeHead(201, { 'Content-Type': 'application/json', 'Content-Length': bytes.length, 'Cache-Control': 'no-store' })
+          res.write(bytes.subarray(0, 1))
+          await delay(100)
+          res.destroy()
+          return
+        }
         if (response.statusCode === 200) {
           let ack
           try { ack = JSON.parse(bytes.toString()) } catch { /* Do not hide invalid Backend responses. */ }
@@ -59,5 +77,5 @@ export function pwaWriteProxy(evidence) {
   const plugin = { name: 'isolated-v22-proxy', configurePreviewServer(vite) {
     vite.middlewares.use((req, res, next) => { void middleware(req, res, next).catch(() => { failed = true; res.destroy() }) })
   } }
-  return { fault, records, settingsWrites, middleware, plugin, assertConnected() { if (failed) throw Error('V22 upstream verification or connection failed') } }
+  return { fault, records, settingsWrites, routineFiles, middleware, plugin, assertConnected() { if (failed) throw Error('V22 upstream verification or connection failed') } }
 }

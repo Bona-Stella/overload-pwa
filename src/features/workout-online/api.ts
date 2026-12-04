@@ -1,3 +1,5 @@
+import { routineExportPath, routineFileAttachment, routineImportPath, routineImportResult } from './routine-file.ts'
+import type { RoutineFileExport, RoutineFileImport } from './routine-file.ts'
 import { combinationMemoRoot, normalizeMemoText, validMemoText } from './combination-memo-contract.ts'
 import type { MemoCombination, MemoEdit, MemoResult, MemoView } from './combination-memo-contract.ts'
 import {savedReview} from './saved-weight-review.ts'
@@ -162,6 +164,20 @@ export class WorkoutApi {
     return data.manufacturers as Manufacturer[]
   }
   routines(scope: Scope, signal: AbortSignal) { return this.call<RoutineList>(scope, '/api/v1/routines', 'GET', undefined, signal, v.routineList) }
+  async exportRoutines(scope: Scope, routineIds: string[], includeEquipmentMemos: boolean, signal: AbortSignal): Promise<RoutineFileExport> {
+    const result = await this.transport.workoutRequest(scope.userId, routineExportPath, 'POST',
+      { dataGeneration: scope.dataGeneration, routineIds, includeEquipmentMemos }, signal)
+    const filename = routineFileAttachment(result.attachment)
+    if (result.status !== 200 || !filename || !(result.data instanceof Blob) || !result.data.size) {
+      throw new WorkoutApiError('RESPONSE_INVALID', result.status)
+    }
+    return { filename, blob: result.data }
+  }
+  async importRoutines(scope: Scope, body: string, routineCount: number, signal: AbortSignal): Promise<RoutineFileImport> {
+    const result = await this.transport.workoutRequest(scope.userId, routineImportPath, 'POST', body, signal)
+    if (result.status !== 201 || !routineImportResult(result.data, routineCount)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
+    return result.data
+  }
   routine(scope: Scope, id: string, signal: AbortSignal) { return this.call<Routine>(scope, idPath('/api/v1/routines', id), 'GET', undefined, signal, v.routine, id) }
   createRoutine(scope: Scope, body: CreateRoutine, signal: AbortSignal) { return this.call<Routine>(scope, '/api/v1/routines', 'POST', body, signal, v.routine, body.id, [201]) }
   updateRoutine(scope: Scope, id: string, body: UpdateRoutine, signal: AbortSignal) { return this.call<Routine>(scope, idPath('/api/v1/routines', id), 'PUT', body, signal, v.routine, id) }

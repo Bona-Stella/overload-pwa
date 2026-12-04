@@ -53,6 +53,14 @@ PC와 모바일 폭 Chromium에서 실제 OTP, 홈·루틴·기록·설정과 �
 - 이 PC의 기존 검수 볼륨은 V40이었다. 전환 전 백업을 복원한 별도 PostgreSQL에서 V41~V59 적용과 운동·세트 보존을 확인한 뒤 같은 전용 볼륨을 `--scenarios none`으로 시작했다. 전환 후 사용자·로그인 신원·대표 연락처·루틴·프리셋 및 운동 9건·세트 19건을 대조했다.
 - PC HTTP는 `http://127.0.0.1:4175/`, LAN HTTP는 `http://192.168.0.3:4175/`, LAN HTTPS는 `https://192.168.0.3:4176/`이다. 이 PC의 공개 로컬 CA 프로파일은 위 경로에서 사용한다. 격리 Chromium은 종료하고 공통 검수 앱은 시연용으로 유지한다. [BACKEND 전환 결과](../../../overload-server/docs/engineering/test-environment.md#m02-m03-common)
 
+<a id="n03-common-v60"></a>
+
+### 2026-12-04 N-02·N-03B V60 전환
+
+- 이 실행 호스트의 기존 V58 볼륨은 PostgreSQL 18.6이며 사용자 1명, 루틴 25개, 운동 51건, 수행 세트 112개였다. 전환 전 백업을 일회용 PostgreSQL에 복원해 V59·V60을 적용하고 20개 관련 테이블의 행 수와 지문을 대조했다. 기존 볼륨을 `--scenarios none`으로 재사용했으며 전환 직후 기존 지문이 일치했다.
+- 4175의 최신 UI에서 전용 검수 계정으로 파일을 다운로드하고 새 루틴을 가져와 조회했다. 시험으로 추가한 루틴만 정상 API로 논리 삭제하고 기존 활성 목록과 일치함을 확인했다.
+- PC의 `http://127.0.0.1:4175/`, 같은 Wi-Fi의 `http://192.168.0.9:4175/`, 신뢰된 CA로 연결하는 `https://192.168.0.9:4176/`을 확인했다. HTTP 및 HTTPS의 Spring Health는 UP이다. 공통 앱은 검수용으로 실행 중이며 Safari와 홈 화면 앱의 실기기 파일 조작은 검수 대기다.
+
 ## 시나리오 추가와 초기화
 
 기존 표본을 재사용하는 일반 검수에서는 이 절의 명령이 필요 없다. 다음은 시나리오 추가 또는 별도의 데이터 초기화가 승인된 경우에 사용한다.
@@ -81,4 +89,7 @@ npm run review:common -- reset --port 4175 --lan 192.168.0.9 --scenarios all --d
 
 Git으로 공유하는 것은 실행 스크립트와 합성 시나리오 정의다. DB는 Docker named volume에, 난수 자격 증명·시나리오 적용 상태는 PWA의 `.local-backups/common-review/`에, 검수 빌드는 `logs/common-review/`에 둔다. 이 파일들과 Docker 볼륨, 브라우저 프로필·IndexedDB는 PC에서만 사용한다. PC 간 이동 시 두 저장소를 Pull하고 먼저 `npm ci`를 실행한 뒤 위 명령을 사용하면 된다. 같은 표본 날짜가 필요하면 첫 실행 또는 초기화 때 같은 `--date`를 지정한다.
 
-공통 실행기는 개인 `.env` 없이 실행한다. 상속된 `SPRING_*`, `OTP_*`, `RESEND_*`, `GOOGLE_*`, `AUTH_*`, `OVERLOAD_*`, `VITE_*` 값과 원격 Docker 설정은 별도 셸에서 해제한다. OTP 전달과 Seed는 격리 DB를 확인하는 Spring 테스트 클래스패스에 있으며, 검수용 프런트 빌드는 `logs` 아래에서만 제공된다. 예기치 않게 종료된 뒤 잠금이 남으면 `.local-backups/common-review/launcher.lock`에 기록된 PID가 종료된 것을 확인하고 그 잠금과 `active.private.json`만 제거한 뒤 재실행한다.
+공통 실행기는 개인 `.env` 없이 실행한다. 상속된 `SPRING_*`, `OTP_*`, `RESEND_*`, `GOOGLE_*`, `AUTH_*`, `OVERLOAD_*`, `ROUTINE_SHARE_*`, `VITE_*` 값과 원격 Docker 설정은 별도 셸에서 해제한다. OTP 전달과 Seed는 격리 DB를 확인하는 Spring 테스트 클래스패스에 있으며, 검수용 프런트 빌드는 `logs` 아래에서만 제공된다. 예기치 않게 종료된 뒤 잠금이 남으면 `.local-backups/common-review/launcher.lock`에 기록된 PID가 종료된 것을 확인하고 그 잠금과 `active.private.json`만 제거한 뒤 재실행한다.
+
+
+공통 실행기는 검수 데이터셋별 서명 키를 기존 비공개 상태 디렉터리에 생성해 재시작에 재사용한다. 백엔드는 기존 실행 구성과 함께 키를 표준 입력으로 전달받는다. 검수 게이트웨이는 루틴 파일 요청에 V60 API의 6,000,000바이트 상한을 적용한다. [루틴 파일 검증 및 상태](../../docs/engineering/frontend.md#n02-n03b-routine-file-status)

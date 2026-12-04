@@ -57,7 +57,7 @@ async function readExerciseDemo() {
 async function preflight(port, lanIp) {
   if (Number(process.versions.node.split('.')[0]) < 24) throw new Error('Node.js 24 or newer is required.')
   const overrides = Object.keys(process.env).filter(key =>
-    /^(SPRING_|OTP_|RESEND_|GOOGLE_|AUTH_|OVERLOAD_|VITE_|JAVA_TOOL_OPTIONS$|_JAVA_OPTIONS$|JDK_JAVA_OPTIONS$)/i.test(key))
+    /^(SPRING_|OTP_|RESEND_|GOOGLE_|AUTH_|OVERLOAD_|ROUTINE_SHARE_|VITE_|JAVA_TOOL_OPTIONS$|_JAVA_OPTIONS$|JDK_JAVA_OPTIONS$)/i.test(key))
   if (overrides.length) throw new Error('Use a clean review shell. Unset: ' + overrides.sort().join(', '))
   if (!process.env.JAVA_HOME) throw new Error('Set JAVA_HOME to an installed JDK 25.')
   const java = resolve(process.env.JAVA_HOME, 'bin', windows ? 'java.exe' : 'java')
@@ -201,13 +201,18 @@ async function serve(action, options) {
     if (!initialScope) await writeState(initialScopePath, options.scenarios ?? 'all')
     const initialized = await readOptional(initializedPath)
     if (!current) await writeState(currentPath, dataset)
+    const routineKeyPath = join(directory, 'routine-share-hmac.private')
+    const storedRoutineKey = await readOptional(routineKeyPath)
+    const routineShareHmacKey = storedRoutineKey ?? randomBytes(32).toString('base64')
+    if (!/^[A-Za-z0-9+/]{43}=$/.test(routineShareHmacKey)) throw new Error('Invalid local routine-file signing key.')
+    if (!storedRoutineKey) await writeState(routineKeyPath, routineShareHmacKey)
     const classpath = await gradleClasspath()
     database = await openReviewDatabase(docker, directory)
     const key = randomBytes(32).toString('hex')
     const runId = randomUUID()
     processState = await startBackend(java, {
       runId, date, scenarios: options.scenarios ?? (initialized ? 'none' : initialScope ?? 'all'), databasePort: database.port,
-      password: database.password, cluster: database.cluster, key, exerciseDemo,
+      password: database.password, cluster: database.cluster, key, routineShareHmacKey, exerciseDemo,
     }, directory, classpath)
     const evidence = await waitFor(Promise.race([
       processState.ready,
