@@ -128,29 +128,36 @@ export class WorkoutStore {
   }
   private async checkGeneration(tx: IDBTransaction, scope: Scope) {
     const latest: unknown = await request(tx.objectStore('meta').get(['workoutGeneration', scope.userId]))
-    if (retiredWorkoutScope(scope) || counter(latest) && BigInt(scope.dataGeneration) < BigInt(latest)) throw new LocalWriteBlocked()
+    if (latest === 'withdrawn' || retiredWorkoutScope(scope) || counter(latest) && BigInt(scope.dataGeneration) < BigInt(latest)) throw new LocalWriteBlocked()
   }
   discardEarlierGenerations(scope: Scope) {
+    return this.discardAccountGenerations(scope.userId, scope.dataGeneration)
+  }
+  discardWithdrawnAccount(userId: string) {
+    return this.discardAccountGenerations(userId)
+  }
+  private discardAccountGenerations(userId: string, generation?: string) {
     return this.run(['meta', 'startAttempts', 'sessionCopies', 'localWorkouts'], 'readwrite', async tx => {
-      const meta = tx.objectStore('meta'), mark = ['workoutGeneration', scope.userId]
+      const meta = tx.objectStore('meta'), mark = ['workoutGeneration', userId]
       const previous: unknown = await request(meta.get(mark))
-      if (counter(previous) && BigInt(previous) > BigInt(scope.dataGeneration)) return
-      const older = (generation: unknown) => counter(generation) && BigInt(generation) < BigInt(scope.dataGeneration)
+      if (generation !== undefined && (previous === 'withdrawn' || retiredWorkoutScope({ userId, dataGeneration: generation })
+        || counter(previous) && BigInt(previous) > BigInt(generation))) return
+      const discard = (value: unknown) => generation === undefined || counter(value) && BigInt(value) < BigInt(generation)
       const range = (prefix: string[]) => IDBKeyRange.bound(prefix, [...prefix, []])
-      await request(meta.put(scope.dataGeneration, mark))
+      await request(meta.put(generation ?? 'withdrawn', mark))
       for (const name of ['startAttempts', 'sessionCopies', 'localWorkouts']) {
         const store = tx.objectStore(name)
-        for (const key of await request(store.getAllKeys(range([scope.userId])))) {
-          if (Array.isArray(key) && older(key[1])) await request(store.delete(key))
+        for (const key of await request(store.getAllKeys(range([userId])))) {
+          if (Array.isArray(key) && discard(key[1])) await request(store.delete(key))
         }
       }
       for (const kind of ['takeover', 'closedWrite']) {
-        for (const key of await request(meta.getAllKeys(range([kind, scope.userId])))) {
-          if (Array.isArray(key) && older(key[2])) await request(meta.delete(key))
+        for (const key of await request(meta.getAllKeys(range([kind, userId])))) {
+          if (Array.isArray(key) && discard(key[2])) await request(meta.delete(key))
         }
       }
       const permit: unknown = await request(meta.get('offlineResume'))
-      if (offlinePermit(permit) && permit.userId === scope.userId && older(permit.dataGeneration)) {
+      if (offlinePermit(permit) && permit.userId === userId && discard(permit.dataGeneration)) {
         await request(meta.delete('offlineResume'))
       }
     })
@@ -164,8 +171,15 @@ export class WorkoutStore {
       return id
     })
   }
-  clearOfflinePermit() {
-    return this.run(['meta'], 'readwrite', async tx => { await request(tx.objectStore('meta').delete('offlineResume')) })
+  clearOfflinePermit(userId?: string) {
+    return this.run(['meta'], 'readwrite', async tx => {
+      const meta = tx.objectStore('meta')
+      if (userId !== undefined) {
+        const permit: unknown = await request(meta.get('offlineResume'))
+        if (!offlinePermit(permit) || permit.userId !== userId) return
+      }
+      await request(meta.delete('offlineResume'))
+    })
   }
   private async offlineDocument(tx: IDBTransaction, permit: OfflinePermit) {
     const device: unknown = await request(tx.objectStore('meta').get('editorDeviceId'))
@@ -180,7 +194,7 @@ export class WorkoutStore {
   offlineSource() {
     return this.run(['meta', 'localWorkouts', 'sessionCopies'], 'readonly', async tx => {
       const permit: unknown = await request(tx.objectStore('meta').get('offlineResume'))
-      return offlinePermit(permit) ? this.offlineDocument(tx, permit) : null
+      return offlinePermit(permit) && !retiredWorkoutScope(permit) ? this.offlineDocument(tx, permit) : null
     })
   }
   saveOfflinePermit(permit: OfflinePermit, allowed: () => boolean) {
@@ -272,6 +286,7 @@ export class WorkoutStore {
   }
   rejectTakeover(scope: Scope, sessionId: string, editorDeviceId: string, requestJson: string, current: Session) {
     return this.run(['meta'], 'readwrite', async tx => {
+      await this.checkGeneration(tx, scope)
       const store = tx.objectStore('meta'), key = ['takeover', ...scopeKey(scope), sessionId, editorDeviceId]
       const previous: unknown = await request(store.get(key))
       if (!object(previous) || !object(previous.request) || previous.requestJson !== requestJson || !counter(previous.request.expectedWriterEpoch)
@@ -383,6 +398,7 @@ export class WorkoutStore {
       !latest || BigInt(copy.server.version) > BigInt(latest.version) ? copy.server : latest, undefined)
   }
   private async checkWriter(tx: IDBTransaction, key: LocalKey, revision: string) {
+    await this.checkGeneration(tx, key)
     const latest = await this.latestSession(tx, key, key.sessionId)
     if (!latest || latest.status !== 'ACTIVE' || latest.deletedAt || latest.editorDeviceId !== key.editorDeviceId || latest.writerEpoch !== key.writerEpoch || BigInt(latest.localRevision) > BigInt(revision)) throw new LocalWriteBlocked()
   }
@@ -416,7 +432,7 @@ export class WorkoutStore {
   }
   private persistLocal(value: LocalWorkout, expectedEditVersion: string, canWrite: () => boolean, sync: boolean) {
     if (!localWorkout(value)) return Promise.reject(new LocalStoreError())
-    return this.run(['localWorkouts', 'sessionCopies'], 'readwrite', async tx => {
+    return this.run(['localWorkouts', 'sessionCopies', 'meta'], 'readwrite', async tx => {
       if (!canWrite()) throw new LocalWriteBlocked()
       const store = tx.objectStore('localWorkouts'), previous: unknown = await request(store.get(localKey(value)))
       if (!localWorkout(previous) || previous.editVersion !== expectedEditVersion || BigInt(value.editVersion) !== BigInt(expectedEditVersion) + 1n

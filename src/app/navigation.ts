@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { withdrawnWorkoutAccount } from '../features/workout-online/workout-generation.ts'
+import { uuid } from '../features/workout-online/validation.ts'
 
 type Entry = { index: number; values: Record<string, unknown>; tabStart?: number }
 type Guard = () => boolean | Promise<boolean>
@@ -16,7 +18,17 @@ const deferredNavigation: (() => void)[] = []
 const afterDialogClose = (action: () => void) => { if (closeOnly) deferredNavigation.push(action); else action() }
 const layers: { id: string; close: () => void; canClose: () => boolean }[] = []
 let traversalDialog: { close: () => void } | null = null
-const read = (): Entry => window.history.state?.overloadNavigation ?? { index: 0, values: {} }
+function stripRetiredAccount(entry: Entry): Entry {
+  const keys = Object.keys(entry.values).filter(key => {
+    const owner = key.split(':').find(uuid)
+    return owner && withdrawnWorkoutAccount(owner)
+  })
+  if (!keys.length) return entry
+  const values = { ...entry.values }
+  for (const key of keys) delete values[key]
+  return { ...entry, values }
+}
+const read = (): Entry => stripRetiredAccount(window.history.state?.overloadNavigation ?? { index: 0, values: {} })
 const publish = () => listeners.forEach(listener => listener())
 const generalChild = /^(exercise-detail:|records:|record-detail:|routine-plan:|routine-editor:|routine-schedule:|account-devices:|review-settings$|review-record$)/
 
@@ -65,6 +77,16 @@ function write(values: Entry['values'], replace: boolean, url?: string, tabRoot 
   setScrollRestoration(next)
   activate(next)
   publish()
+}
+
+export function discardRetiredAccountNavigation() {
+  initialize()
+  afterDialogClose(() => {
+    if (!checking && !rollback && current) {
+      const entry = stripRetiredAccount(current)
+      if (entry !== current) write(entry.values, true)
+    }
+  })
 }
 
 export function navigateBack(fallback: () => void) {
@@ -158,6 +180,9 @@ function initialize() {
   setScrollRestoration(current)
   window.addEventListener('popstate', () => {
     const next = read(), previous = current!
+    if (window.history.state?.overloadNavigation && next !== window.history.state.overloadNavigation) {
+      window.history.replaceState({ ...window.history.state, overloadNavigation: next }, '')
+    }
     backRequested = false
     setScrollRestoration(next)
     if (rollback) {

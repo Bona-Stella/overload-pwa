@@ -51,22 +51,31 @@ export class CombinationMemoStore {
     return connection
   }
 
-  async discardEarlierGenerations(scope: Scope) {
+  discardEarlierGenerations(scope: Scope) {
+    return this.discardAccountGenerations(scope.userId, scope.dataGeneration)
+  }
+
+  discardWithdrawnAccount(userId: string) {
+    return this.discardAccountGenerations(userId)
+  }
+
+  private async discardAccountGenerations(userId: string, generation?: string) {
     const db = await this.open()
     return new Promise<void>((resolve, reject) => {
       const tx = db.transaction(storeName, 'readwrite')
       const store = tx.objectStore(storeName)
-      const mark = ['workoutGeneration', scope.userId]
+      const mark = ['workoutGeneration', userId]
       const previous = store.get(mark)
       tx.oncomplete = () => resolve()
       tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'))
       previous.onsuccess = () => {
-        if (counter(previous.result) && BigInt(previous.result) > BigInt(scope.dataGeneration)) return
-        store.put(scope.dataGeneration, mark)
-        const keys = store.getAllKeys(IDBKeyRange.bound([scope.userId], [scope.userId, []]))
+        if (generation !== undefined && (previous.result === 'withdrawn' || retiredWorkoutScope({ userId, dataGeneration: generation })
+          || counter(previous.result) && BigInt(previous.result) > BigInt(generation))) return
+        store.put(generation ?? 'withdrawn', mark)
+        const keys = store.getAllKeys(IDBKeyRange.bound([userId], [userId, []]))
         keys.onsuccess = () => {
           for (const key of keys.result) {
-            if (Array.isArray(key) && counter(key[1]) && BigInt(key[1]) < BigInt(scope.dataGeneration)) store.delete(key)
+            if (Array.isArray(key) && (generation === undefined || counter(key[1]) && BigInt(key[1]) < BigInt(generation))) store.delete(key)
           }
         }
       }
@@ -98,7 +107,7 @@ export class CombinationMemoStore {
       tx.oncomplete = () => resolve(allowed() && !retiredWorkoutScope(scope) ? result : null)
       tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'))
       request.onsuccess = () => {
-        if (!allowed() || retiredWorkoutScope(scope)
+        if (!allowed() || retiredWorkoutScope(scope) || generation.result === 'withdrawn'
           || counter(generation.result) && BigInt(scope.dataGeneration) < BigInt(generation.result)) return
         try {
           const current: MemoDocument | undefined = request.result

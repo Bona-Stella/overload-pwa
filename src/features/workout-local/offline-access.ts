@@ -9,8 +9,8 @@ export const OFFLINE_FENCE = 'overload.offline.access.v1'
 export type OfflinePermit = LocalKey & { nonce: string; confirmedAt: string }
 export type OfflineSource = { permit: OfflinePermit; workout: LocalWorkout; server: Session }
 type Fence = { nonce: string; userId: string | null; dataGeneration: string | null; allowed: boolean }
-type Port = { offlineSource: () => Promise<OfflineSource | null>; saveOfflinePermit: (permit: OfflinePermit, allowed: () => boolean) => Promise<void>; clearOfflinePermit: () => Promise<void> }
-export type AuthBoundary = { identity: (userId: string | null) => Promise<void>; deny: () => Promise<void> }
+type Port = { offlineSource: () => Promise<OfflineSource | null>; saveOfflinePermit: (permit: OfflinePermit, allowed: () => boolean) => Promise<void>; clearOfflinePermit: (userId?: string) => Promise<void> }
+export type AuthBoundary = { identity: (userId: string | null) => Promise<void>; deny: () => Promise<void>; denyOwner?: (userId: string) => Promise<void> }
 export function offlinePermit(value: unknown): value is OfflinePermit {
   return object(value) && uuid(value.userId) && counter(value.dataGeneration) && uuid(value.sessionId) && uuid(value.editorDeviceId)
     && counter(value.writerEpoch) && uuid(value.nonce) && instant(value.confirmedAt)
@@ -37,6 +37,17 @@ export class OfflineAccess implements AuthBoundary {
     let fenced = false
     try { this.write({ nonce: this.random(), userId: null, dataGeneration: null, allowed: false }); fenced = true } catch { /* try the independent IDB barrier */ }
     try { await this.store.clearOfflinePermit() } catch { if (!fenced) throw new Error('로컬 접근 차단을 저장하지 못했습니다. 저장소 설정을 확인해 주세요.') }
+  }
+  async denyOwner(userId: string) {
+    const current = this.fence()
+    const owned = current?.userId === userId
+    let fenced = false
+    if (owned) {
+      try { this.write({ nonce: this.random(), userId: null, dataGeneration: null, allowed: false }); fenced = true }
+      catch { /* The permit can still be removed independently. */ }
+    }
+    try { await this.store.clearOfflinePermit(userId) }
+    catch (error) { if (!fenced) throw error }
   }
   async identity(userId: string | null) {
     if (!userId || this.fence()?.userId !== userId) {

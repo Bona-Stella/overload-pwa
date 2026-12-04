@@ -2,7 +2,7 @@ import { readFile, access } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { Agent, request } from 'node:http'
 
-const requiredMigrationVersions = Array.from({ length: 61 }, (_, i) => String(i + 1))
+const requiredMigrationVersions = Array.from({ length: 62 }, (_, i) => String(i + 1))
 
 export const isRunId = value => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value)
 function loopbackOrigin(value) {
@@ -29,7 +29,7 @@ export function validateV22Ready(value, expectedRunId, now = Date.now(), { exist
   const { migrations, migrationVersions } = value
   if (migrations !== requiredMigrationVersions.length || !Array.isArray(migrationVersions)
     || migrationVersions.length !== migrations || !requiredMigrationVersions.every((version, i) => migrationVersions[i] === version)) {
-    throw Error('V1 through V61 must be applied in order in the isolated backend')
+    throw Error('V1 through V62 must be applied in order in the isolated backend')
   }
   for (const field of ['freshDatabase', 'loopbackDatabase', 'tmpfsOnly', 'schemaValidated', 'noDeveloperEnv', 'springSessionTables', 'fakeEmailSender', 'externalAuthDisabled', 'httpSmokePassed']) {
     if (value[field] !== true) reject()

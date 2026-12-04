@@ -7,6 +7,9 @@ import type { AccountState } from './account.ts'
 import type { DeviceLogout, Identity, ServerSession } from './api.ts'
 import type { AuthBoundary } from '../workout-local/offline-access.ts'
 import { offlineStore } from '../workout-local/offline.ts'
+import { rememberAccountWithdrawal, withdrawnWorkoutAccount } from '../workout-online/workout-generation.ts'
+import { accountWithdrawalConfirmed, retryAccountWorkoutCleanup } from '../workout-online/account-workout-cleanup.ts'
+import type { Scope } from '../workout-online/types.ts'
 
 export type AuthIssue = { code: string; message: string; tone?: 'warning' }
 export type AuthState = {
@@ -16,7 +19,7 @@ export type AuthState = {
   localWorkoutUserId?: string | null
   // A transient outage can admit the scoped local workout. A definite 401 cannot.
   offlineNetworkFailure?: boolean
-  pending: null | 'request' | 'verify' | 'logout' | 'remote-logout' | 'google' | 'restore' | 'account' | 'proof-request' | 'proof-verify' | 'contact' | 'contact-navigation' | 'cancel-registration' | 'identity-change' | 'identity-unlink' | 'link' | 'link-navigation'
+  pending: null | 'request' | 'verify' | 'logout' | 'withdrawal' | 'remote-logout' | 'google' | 'restore' | 'account' | 'proof-request' | 'proof-verify' | 'contact' | 'contact-navigation' | 'cancel-registration' | 'identity-change' | 'identity-unlink' | 'link' | 'link-navigation'
   challenge: null | { id: string | null; email: string; expiresAt: number }
   resendAt: number
   verifyAt: number
@@ -27,6 +30,13 @@ export type AuthState = {
   accountOpen: boolean
   account: AccountState
 }
+export type WithdrawalResult = { kind: 'confirmed' } | { kind: 'rejected'; code: string }
+  | { kind: 'unconfirmed'; sameAccount: boolean }
+const withdrawalUnconfirmed = '회원 탈퇴 요청의 결과를 확인하지 못했어요.'
+const withdrawalConfirmed = '회원 탈퇴를 완료했어요.'
+const withdrawalRejections = ['INVALID_REQUEST', 'CSRF_INVALID', 'ACCESS_DENIED', 'EMAIL_OWNERSHIP_PROOF_REQUIRED',
+  'REAUTH_EMAIL_REQUIRED', 'ACCOUNT_MISMATCH', 'DATA_GENERATION_MISMATCH']
+
 export type ReturnFlow = 'none' | 'complete' | 'failed' | 'account' | 'contact-complete' | 'contact-failed' | 'link-complete' | 'link-failed'
 export const isLoginEmail = (address: string) => address.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)
 export const returnFlow = (path: string): ReturnFlow => path === '/auth/complete' ? 'complete' : path === '/auth/failed' ? 'failed'
@@ -122,7 +132,9 @@ export class AuthController {
   }
   private async loadSession(flow: ReturnFlow = 'none', notice = '') {
     const generation = this.generation
-    const session = await this.api.session()
+    const checked = await this.api.session()
+    if (generation !== this.generation) throw new AuthError('SESSION_CHANGED', 409)
+    const session = checked && !withdrawnWorkoutAccount(checked.userId) ? checked : null
     if (!session) this.sessionRejected = true
     await this.boundary?.identity(session?.userId ?? null)
     await this.api.refreshCsrf()
@@ -142,7 +154,8 @@ export class AuthController {
     this.sessionRejected = false
     // Keep the chosen local screen mounted during a connection check; pending still fences sending.
     this.running = true; this.set({ pending: 'restore', issue: null })
-    this.generation++; this.set({ account: this.accountDuringRestore(flow) })
+    const generation = ++this.generation
+    this.set({ account: this.accountDuringRestore(flow) })
     try {
       await this.loadSession(flow)
       if (this.state.accountOpen && this.state.userId) {
@@ -157,6 +170,7 @@ export class AuthController {
       }
     }
     catch (error) {
+      if (generation !== this.generation) return
       if (error instanceof AuthError && error.status === 401 && error.code !== 'OTP_INVALID') this.accountFailure(error)
       else this.set({ status: 'unavailable', offlineNetworkFailure: !this.sessionRejected && error instanceof AuthError && (['NETWORK', 'TIMEOUT'].includes(error.code) || (error.status ?? 0) >= 500), issue: authIssue(error), challenge: null, account: emptyAccount() })
     }
@@ -195,8 +209,8 @@ export class AuthController {
       // A consumed OTP is never retried if session restoration or CSRF retrieval fails.
       this.set({ challenge: null })
       const session = await this.api.session()
-      await this.boundary?.identity(session?.userId ?? null)
-      if (!session) throw new AuthError('RESPONSE_INVALID')
+      if (!session || withdrawnWorkoutAccount(session.userId)) throw new AuthError('RESPONSE_INVALID')
+      await this.boundary?.identity(session.userId)
       await this.api.refreshCsrf()
       if (generation !== this.generation) throw new AuthError('SESSION_CHANGED', 409)
       this.localWorkoutLocked = false
@@ -251,6 +265,72 @@ export class AuthController {
       this.set({ status: 'unavailable', localWorkoutUserId: null, account: emptyAccount(), accountOpen: false, issue: authIssue(error), challenge: null })
       return false
     } finally { await this.finish() }
+  }
+
+  async withdrawAccount(expected: Scope): Promise<WithdrawalResult> {
+    const owner = expected.userId
+    if (this.running || this.state.status !== 'authenticated' || this.state.accountOpen ||
+      this.state.userId !== owner || withdrawnWorkoutAccount(owner)) return { kind: 'rejected', code: 'SESSION_CHANGED' }
+
+    this.running = true
+    const generation = ++this.generation
+    this.set({ pending: 'withdrawal', issue: null, notice: '' })
+    try {
+      try {
+        await this.prepareWrite(owner, generation)
+        await this.api.withdrawAccount(owner, expected.dataGeneration)
+      } catch (error) {
+        const code = error instanceof AuthError ? error.code : 'REQUEST_FAILED'
+        if (withdrawalRejections.includes(code) && code !== 'ACCOUNT_MISMATCH') return { kind: 'rejected', code }
+        if (generation !== this.generation || withdrawnWorkoutAccount(owner)) return { kind: 'rejected', code: 'SESSION_CHANGED' }
+        const sameAccount = await this.reconcileWithdrawal(owner, generation, code === 'ACCOUNT_MISMATCH' || code === 'SESSION_CHANGED'
+          ? '로그인 계정 상태가 바뀌어 탈퇴 요청을 실행하지 않았어요.' : withdrawalUnconfirmed)
+        return code === 'ACCOUNT_MISMATCH' || code === 'SESSION_CHANGED' ? { kind: 'rejected', code } : { kind: 'unconfirmed', sameAccount }
+      }
+      // Retire the UUID in the submitted request even if another tab changed the current account.
+      this.receiveAccountWithdrawal(owner)
+      globalThis.dispatchEvent?.(new CustomEvent(accountWithdrawalConfirmed, { detail: owner }))
+      void retryAccountWorkoutCleanup()
+      return { kind: 'confirmed' }
+    } finally {
+      await this.finish()
+    }
+  }
+
+  receiveAccountWithdrawal(userId: string) {
+    rememberAccountWithdrawal(userId)
+    if (this.state.userId !== userId && this.state.localWorkoutUserId !== userId) return false
+    this.generation++
+    this.localWorkoutLocked = true
+    this.sessionRejected = true
+    this.api.clearCsrf()
+    this.set({ status: 'anonymous', userId: null, localWorkoutUserId: null, offlineNetworkFailure: false,
+      account: emptyAccount(), accountOpen: false, challenge: null, issue: null, notice: withdrawalConfirmed, resendAt: 0, verifyAt: 0 })
+    this.route('/')
+    // The normal CSRF preparation runs on the next login. Never use the retired session's token.
+    return true
+  }
+
+  private async reconcileWithdrawal(userId: string, generation: number, notice: string) {
+    const session = await this.api.session().catch(() => undefined)
+    if (generation !== this.generation) return false
+    if (session?.userId === userId) return true
+
+    this.localWorkoutLocked = true
+    this.api.clearCsrf()
+    await this.boundary?.denyOwner?.(userId).catch(() => {})
+    if (generation !== this.generation) return false
+    const nextUser = session && !withdrawnWorkoutAccount(session.userId) ? session.userId : null
+    if (nextUser) {
+      await this.boundary?.identity(nextUser).catch(() => {})
+      if (generation !== this.generation) return false
+      this.localWorkoutLocked = false
+    }
+    this.set({ status: nextUser ? 'authenticated' : session === undefined ? 'unavailable' : 'anonymous',
+      userId: nextUser, localWorkoutUserId: null, offlineNetworkFailure: false, account: emptyAccount(),
+      accountOpen: false, challenge: null, issue: null, notice, resendAt: 0, verifyAt: 0 })
+    this.route('/')
+    return false
   }
 
   async readDevices(expected: string, signal?: AbortSignal) {
@@ -338,7 +418,7 @@ export class AuthController {
   }
   private async owner(expected: string, generation: number, signal?: AbortSignal) {
     const session = await this.api.session(signal)
-    if (generation !== this.generation || signal?.aborted) throw new AuthError('SESSION_CHANGED', 409)
+    if (generation !== this.generation || signal?.aborted || withdrawnWorkoutAccount(expected)) throw new AuthError('SESSION_CHANGED', 409)
     if (!session) throw new AuthError('AUTHENTICATION_REQUIRED', 401)
     if (session.userId !== expected) throw new AuthError('SESSION_CHANGED', 409)
   }
@@ -392,7 +472,7 @@ export class AuthController {
   async workoutRequest(expected: string, path: string, method: string, body: unknown, signal: AbortSignal, reconcileReset = false) {
     const generation = this.generation
     const current = () => !signal.aborted && this.generation === generation && this.state.status === 'authenticated'
-      && this.state.pending === null && this.state.userId === expected
+      && this.state.pending === null && this.state.userId === expected && !withdrawnWorkoutAccount(expected)
     const obsolete = () => this.generation === generation && this.state.offlineNetworkFailure && this.state.localWorkoutUserId === expected
       ? new AuthError('NETWORK') : new AuthError('REQUEST_SUPERSEDED')
     if (!current()) throw obsolete()

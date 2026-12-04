@@ -1,3 +1,7 @@
+import { AccountWithdrawalSettings } from '../settings/AccountWithdrawalSettings.tsx'
+import { accountCleanupChanged, accountProofReturnKey, retryAccountWorkoutCleanup } from '../workout-online/account-workout-cleanup.ts'
+import { pendingAccountCleanups } from '../workout-online/workout-generation.ts'
+import { counter, uuid } from '../workout-online/validation.ts'
 import { WorkoutResetSettings } from '../settings/WorkoutResetSettings.tsx'
 import type { Scope } from '../workout-online/types.ts'
 import type { RoutineFileMode } from '../settings/RoutineFileSettings.tsx'
@@ -7,7 +11,7 @@ import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { changeScreenPath, observeNavigation, useScreenHistory, useNavigationGuard, navigateBack, navigateTabRoot, navigateToCurrentTabRoot } from '../../app/navigation.ts'
 import { Dialog } from '../../components/Dialog'
-import { Button, Card } from '../../components/ui.tsx'
+import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import type { DeviceLogout } from './api.ts'
 import type { LogoutMode } from '../workout-online/logout-protection.ts'
 import { useAuth } from './context.ts'
@@ -33,15 +37,25 @@ import type { AuthController } from './controller.ts'
 import '../../App.css'
 import './auth.css'
 
-const resetProofReturnKey = 'overload.workout-reset-proof-return.v1'
-function resetProofOwner() {
-  try { return sessionStorage.getItem(resetProofReturnKey) } catch { return null }
-}
-function storeResetProofOwner(owner: string | null) {
+type RiskView = 'workout-reset' | 'account-withdrawal'
+type ProofReturn = { userId: string; view: 'workout-reset' } | (Scope & { view: 'account-withdrawal' })
+function readProofReturn(): ProofReturn | null {
   try {
-    if (owner) sessionStorage.setItem(resetProofReturnKey, owner)
-    else sessionStorage.removeItem(resetProofReturnKey)
+    const proof = JSON.parse(sessionStorage.getItem(accountProofReturnKey) ?? 'null')
+    if (uuid(proof?.userId) && (proof.view === 'workout-reset' ||
+      proof.view === 'account-withdrawal' && counter(proof.dataGeneration))) return proof
+  } catch { /* The current document can still use the in-memory return route. */ }
+  return null
+}
+function storeProofReturn(proof: ProofReturn | null) {
+  try {
+    if (proof) sessionStorage.setItem(accountProofReturnKey, JSON.stringify(proof))
+    else sessionStorage.removeItem(accountProofReturnKey)
   } catch { /* The current document still holds the return route. */ }
+}
+function subscribeAccountCleanup(listener: () => void) {
+  window.addEventListener(accountCleanupChanged, listener)
+  return () => window.removeEventListener(accountCleanupChanged, listener)
 }
 
 function legalDocument() {
@@ -59,9 +73,20 @@ export function AuthApp() {
   const legal = useSyncExternalStore(observeNavigation, legalDocument, () => null)
   const [localExitIssue, setLocalExitIssue] = useState(false)
   const [offlineWorkoutOpen, setOfflineWorkoutOpen] = useState(false)
-  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'alerts' | 'workout-reset' | RoutineFileMode; exportFromReset?: boolean } | null>('app:' + state.userId, null)
-  const [resetProofFor, setResetProofFor] = useState(resetProofOwner)
+  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'alerts' | RiskView | RoutineFileMode; exportFrom?: RiskView } | null>('app:' + state.userId, null)
+  const [riskProofFor, setRiskProofFor] = useState(readProofReturn)
   const [proofReturn, setProofReturn] = useState(0)
+  const [withdrawalProofReturn, setWithdrawalProofReturn] = useState<Scope | null>(null)
+  const cleanupPending = useSyncExternalStore(subscribeAccountCleanup, () => pendingAccountCleanups().size > 0, () => false)
+  const [checkingCleanup, setCheckingCleanup] = useState(false)
+  const cleanupCheck = useRef(false)
+  const retryCleanup = async () => {
+    if (cleanupCheck.current) return
+    cleanupCheck.current = true
+    setCheckingCleanup(true)
+    try { await retryAccountWorkoutCleanup() }
+    finally { cleanupCheck.current = false; setCheckingCleanup(false) }
+  }
   const [navigating, setNavigating] = useState(false)
   const [reloadPending, setReloadPending] = useState(false)
   const reloading = useRef(false)
@@ -179,11 +204,13 @@ export function AuthApp() {
   const restOpen = tab === 'settings' && !state.accountOpen && (authenticated || state.offlineNetworkFailure) && selection?.settingsView === 'rest'
   const routineFileMode = settingsVisible && (selection?.settingsView === 'routine-import' || selection?.settingsView === 'routine-export')
     ? selection.settingsView : undefined
-  const resetSelected = tab === 'settings' && selection?.userId === state.userId && selection?.settingsView === 'workout-reset'
-  const resetProofOpen = authenticated && state.accountOpen && !!state.userId && resetProofFor === state.userId
-  const resetVisible = settingsVisible && resetSelected
-  const resetInFlow = resetSelected || resetProofOpen || routineFileMode === 'routine-export' && !!selection?.exportFromReset
-  const settingsMain = settingsVisible && !catalogOpen && !restOpen && !restAlertsOpen && !routineFileMode && !resetVisible
+  const selectedRisk = tab === 'settings' && selection?.userId === state.userId &&
+    (selection?.settingsView === 'workout-reset' || selection?.settingsView === 'account-withdrawal') ? selection.settingsView : undefined
+  const riskProofOpen = authenticated && state.accountOpen && !!state.userId && riskProofFor?.userId === state.userId
+  const visibleRisk = settingsVisible ? selectedRisk : undefined
+  const riskInFlow = selectedRisk || (riskProofOpen && riskProofFor?.view) ||
+    (routineFileMode === 'routine-export' && selection?.exportFrom)
+  const settingsMain = settingsVisible && !catalogOpen && !restOpen && !restAlertsOpen && !routineFileMode && !visibleRisk
   const nonHomeReady = state.status !== 'checking' && (!authenticated || tab !== 'home' || state.accountOpen)
   useStartupReveal(nonHomeReady, nonHomeReady && !settingsMain)
   const reloadFeedback = useSuccessToast(settingsMain ? 'reload:' + state.userId : null)
@@ -247,45 +274,51 @@ export function AuthApp() {
   const rememberSettings = (button: HTMLButtonElement) => { settingsTrigger.current = button }
   const settingsBack = (canLeave?: RestExitGuard) => navigateBack(async () => {
     if (!canLeave || await canLeave()) setSelection(current => current && { ...current,
-      settingsView: current.exportFromReset ? 'workout-reset' : 'main', exportFromReset: undefined }, true)
+      settingsView: current.exportFrom ?? 'main', exportFrom: undefined }, true)
   })
-  const resetProof = useCallback(() => {
+  const openRiskProof = useCallback((proof: ProofReturn) => {
     const account = controller.getSnapshot()
-    if (account.status !== 'authenticated' || !account.userId || account.accountOpen || account.pending) return
-    storeResetProofOwner(account.userId)
-    setResetProofFor(account.userId)
+    if (account.status !== 'authenticated' || account.userId !== proof.userId || account.accountOpen || account.pending) return
+    storeProofReturn(proof)
+    setRiskProofFor(proof)
     void controller.openAccount().then(() => {
       if (!controller.getSnapshot().accountOpen) {
-        storeResetProofOwner(null)
-        setResetProofFor(null)
+        storeProofReturn(null)
+        setRiskProofFor(null)
       }
     })
   }, [controller])
-  const returnFromResetProof = useCallback((verified: boolean) => {
+  const resetProof = useCallback(() => {
+    const userId = controller.getSnapshot().userId
+    if (userId) openRiskProof({ userId, view: 'workout-reset' })
+  }, [controller, openRiskProof])
+  const withdrawalProof = useCallback((scope: Scope) => openRiskProof({ ...scope, view: 'account-withdrawal' }), [openRiskProof])
+  const returnFromRiskProof = useCallback((verified: boolean) => {
     const account = controller.getSnapshot()
-    if (!account.userId || account.userId !== resetProofFor || account.pending) return
-    storeResetProofOwner(null)
-    setResetProofFor(null)
+    if (!riskProofFor || account.userId !== riskProofFor.userId || account.pending) return
+    storeProofReturn(null)
+    setRiskProofFor(null)
     controller.closeAccount(false)
-    navigateTabRoot('app:' + account.userId, { userId: account.userId, tab: 'settings', settingsView: 'workout-reset' }, {}, '/', true)
-    if (verified) setProofReturn(value => value + 1)
-  }, [controller, resetProofFor])
+    navigateTabRoot('app:' + riskProofFor.userId, { userId: riskProofFor.userId, tab: 'settings', settingsView: riskProofFor.view }, {}, '/', true)
+    if (riskProofFor.view === 'account-withdrawal') setWithdrawalProofReturn(verified ? riskProofFor : null)
+    else if (verified) setProofReturn(value => value + 1)
+  }, [controller, riskProofFor])
   useEffect(() => {
     const contact = state.account.contact
-    if (resetProofOpen && !state.pending && state.accountSuccess
+    if (riskProofOpen && !state.pending && state.accountSuccess
       && contact?.status === 'VERIFIED' && contact.emailProof?.validUntil != null) {
-      void Promise.resolve().then(() => returnFromResetProof(true))
+      void Promise.resolve().then(() => returnFromRiskProof(true))
     }
-  }, [resetProofOpen, returnFromResetProof, state.account.contact, state.accountSuccess, state.pending])
+  }, [riskProofOpen, returnFromRiskProof, state.account.contact, state.accountSuccess, state.pending])
   useEffect(() => {
-    if (!resetProofFor || state.pending || state.status !== 'authenticated' || state.accountOpen && state.userId === resetProofFor) return
+    if (!riskProofFor || state.pending || state.status === 'checking' || state.accountOpen && state.userId === riskProofFor.userId) return
     void Promise.resolve().then(() => {
-      if (!controller.getSnapshot().accountOpen || controller.getSnapshot().userId !== resetProofFor) {
-        storeResetProofOwner(null)
-        setResetProofFor(null)
+      if (!controller.getSnapshot().accountOpen || controller.getSnapshot().userId !== riskProofFor.userId) {
+        storeProofReturn(null)
+        setRiskProofFor(null)
       }
     })
-  }, [controller, resetProofFor, state.accountOpen, state.pending, state.status, state.userId])
+  }, [controller, riskProofFor, state.accountOpen, state.pending, state.status, state.userId])
   const switchWorkoutGeneration = useCallback((scope: Scope) => workspaceActions.current?.switchWorkoutGeneration(scope)
     ?? Promise.resolve({ cleaned: false }), [])
   const accountBack = () => navigateBack(() => {
@@ -307,12 +340,16 @@ export function AuthApp() {
       focused={!!legal || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating}>
     {state.status === 'anonymous' && <LoginScreens hidden={!!legal} state={state} controller={controller} now={now}
       onLegal={document => changeScreenPath(legalPaths[document])} />}
+    {!legal && cleanupPending && <div className="stack">
+      <StatusNotice error={!(busy && state.pending === 'withdrawal')}>이 기기의 탈퇴 계정 데이터 정리가 남아 있어요.</StatusNotice>
+      <Button shape="control" loading={checkingCleanup} keepLabelDuringLoading onClick={() => void retryCleanup()}>이 기기 데이터 다시 정리</Button>
+    </div>}
     {legal ? <LegalScreen document={legal} onBack={() => navigateBack(() => changeScreenPath('/', true))} /> : <>
     {state.status !== 'anonymous' && !showingOfflineEditor && !state.accountOpen && <AuthFeedback state={settingsMain ? { ...state, issue: null } : state} />}
     {state.status === 'checking' ? checkingHome
       ? <HomeStartup label="로그인 상태를 확인하고 있어요." /> : <LoadingSkeleton layout="auth" label="로그인 상태를 확인하고 있어요." />
       : state.status === 'unavailable' ? !showingOfflineEditor && <Card className="auth-panel auth-recovery stack"><p className="eyebrow">CONNECTION</p><h1>연결을 확인해 주세요</h1><p className="muted">현재 로그인 상태를 확인하지 못했습니다. 연결 문제만으로 로그아웃 처리하지 않습니다.</p><Button variant="primary" className="full" disabled={busy} onClick={async () => { if (await flushLocal()) void controller.restore() }}>{busy ? '확인 중…' : '로그인 상태 다시 확인'}</Button></Card>
-      : authenticated && state.accountOpen ? <AccountSettings key={state.userId} state={state} controller={controller} now={now} proofOnly={resetProofOpen} onBack={resetProofOpen ? () => returnFromResetProof(false) : accountBack}
+      : authenticated && state.accountOpen ? <AccountSettings key={state.userId} state={state} controller={controller} now={now} proofOnly={riskProofOpen} proofBackLabel={riskProofFor?.view === 'account-withdrawal' ? '회원 탈퇴 화면으로' : undefined} onBack={riskProofOpen ? () => returnFromRiskProof(false) : accountBack}
         activeEditor={activeEditor} onCurrentLogout={openLogout} /> : null}
     {authenticated && tab === 'settings' && <SettingsMain userId={state.userId} hidden={!settingsMain || focused} busy={busy} checkUpdateBlock={checkUpdateBlock} account={settingsSummary?.data ?? undefined} accountLoading={!settingsSummary || settingsSummary.request !== settingsAccountRetry} accountIssue={settingsSummary?.message}
       onRetryAccount={settingsSummary?.failed ? () => setSettingsAccountRetry(value => value + 1) : undefined}
@@ -327,16 +364,26 @@ export function AuthApp() {
         setProofReturn(0)
         setSelection(current => current && { ...current, settingsView: 'workout-reset' })
       }}
+      onWithdraw={event => {
+        rememberSettings(event.currentTarget)
+        setWithdrawalProofReturn(null)
+        setSelection(current => current && { ...current, settingsView: 'account-withdrawal' })
+      }}
       onReload={() => void reloadApp()} reloadPending={reloadPending} onLogout={() => openLogout()} />}
     {workspace}
-    {resetInFlow && state.userId && <WorkoutResetSettings key={state.userId} userId={state.userId} active={resetVisible && !focused}
+    {riskInFlow === 'workout-reset' && state.userId && <WorkoutResetSettings key={state.userId} userId={state.userId} active={visibleRisk === 'workout-reset' && !focused}
       controller={controller} proofReturn={proofReturn} onBack={settingsBack} onExitGuard={registerRestExit}
       onDone={() => {
         setProofReturn(0)
         navigateTabRoot('app:' + state.userId, { userId: state.userId, tab: 'settings', settingsView: 'main' }, {}, '/', true)
       }}
-      onExport={() => setSelection(current => current && { ...current, settingsView: 'routine-export', exportFromReset: true })}
+      onExport={() => setSelection(current => current && { ...current, settingsView: 'routine-export', exportFrom: 'workout-reset' })}
       onReauthenticate={resetProof} switchGeneration={switchWorkoutGeneration} />}
+    {riskInFlow === 'account-withdrawal' && state.userId && <AccountWithdrawalSettings key={state.userId}
+      userId={state.userId} active={visibleRisk === 'account-withdrawal' && !focused} controller={controller}
+      proofReturn={withdrawalProofReturn} onBack={settingsBack} onExitGuard={registerRestExit}
+      onExport={() => setSelection(current => current && { ...current, settingsView: 'routine-export', exportFrom: 'account-withdrawal' })}
+      onReauthenticate={withdrawalProof} />}
     <Toast toast={reloadFeedback.toast ?? settingsFeedback.toast} onDismiss={reloadFeedback.toast ? reloadFeedback.dismiss : settingsFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     {state.status === 'unavailable' && state.offlineNetworkFailure && !state.localWorkoutUserId && <OfflineResume onExitGuard={registerExitGuard}
       onActiveChange={setOfflineWorkoutOpen} onReconnect={async () => { if (await flushLocal()) void controller.restore() }} />}

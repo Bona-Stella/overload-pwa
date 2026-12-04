@@ -214,6 +214,13 @@ export class AuthApi {
     if (status !== 204) throw new AuthError('RESPONSE_INVALID')
     this.clearCsrf()
   }
+  async withdrawAccount(expectedUserId: string, expectedDataGeneration: string) {
+    if (!uuid(expectedUserId) || !counter(expectedDataGeneration)) throw new AuthError('INVALID_REQUEST', 400)
+    if (!this.csrf) throw new AuthError('CSRF_INVALID', 403)
+    const { status } = await this.call('/api/v1/account', 'DELETE', { expectedUserId, expectedDataGeneration }, this.csrf)
+    if (status !== 204) throw new AuthError('RESPONSE_INVALID', status)
+    this.clearCsrf()
+  }
   async logout() {
     const { status } = await this.post('/api/v1/auth/logout', {})
     if (status !== 204) throw new AuthError('RESPONSE_INVALID')

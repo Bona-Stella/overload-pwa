@@ -55,6 +55,7 @@ export async function launchV22Browser(runId, frontendRoot = '.', options = {}) 
       await attach(target.targetId); await network(); await driver.send('Page.navigate', { url: frontendOrigin+'/' })
       return previous
     },
+    async selectTab(id) { await attach(id); await network() },
     async closeTabAndSelect(previous) { try { await driver.send('Target.closeTarget', { targetId }) } catch { /* target detached */ } await attach(previous); await network() },
     async close() {
       try { await stopBrowser() } finally { await stopPreview() }

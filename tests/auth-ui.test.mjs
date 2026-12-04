@@ -31,7 +31,7 @@ const { LoggedInDevices } = await import('../src/features/auth/LoggedInDevices.t
 const { emptyAccount } = await import('../src/features/auth/account.ts')
 const NOW = 1_800_000_000_000
 const controller = new AuthController()
-const initial = { status: 'anonymous', userId: null, pending: null, challenge: null, resendAt: 0, issue: null, notice: '' }
+const initial = { status: 'anonymous', userId: null, account: emptyAccount(), updatedAt: 0, pending: null, challenge: null, resendAt: 0, issue: null, notice: '' }
 const render = state => renderToStaticMarkup(React.createElement(AuthContext, { value: { state, controller } }, React.createElement(AuthApp)))
 const login = state => renderToStaticMarkup(React.createElement(LoginScreens, { state, controller, now: NOW, onLegal: () => {} }))
 

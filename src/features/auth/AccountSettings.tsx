@@ -16,9 +16,9 @@ import { AccountDevices } from './LoggedInDevices.tsx'
 import type { DevicesNavigation } from './LoggedInDevices.tsx'
 import styles from './AccountSettings.module.css'
 
-export function AccountSettings({ state, controller, now, headingRef, onBack, DevicesPage, activeEditor, onCurrentLogout, proofOnly = false, children }: {
+export function AccountSettings({ state, controller, now, headingRef, onBack, DevicesPage, activeEditor, onCurrentLogout, proofOnly = false, proofBackLabel = '초기화 화면으로', children }: {
   state: AuthState; controller?: AuthController; now: number; headingRef?: Ref<HTMLHeadingElement>; onBack?: () => void
-  DevicesPage?: ComponentType<DevicesNavigation>; activeEditor?: string | null; proofOnly?: boolean; onCurrentLogout?: (request: DeviceLogout) => void; children?: ReactNode
+  DevicesPage?: ComponentType<DevicesNavigation>; activeEditor?: string | null; proofOnly?: boolean; proofBackLabel?: string; onCurrentLogout?: (request: DeviceLogout) => void; children?: ReactNode
 }) {
   const account = state.account, busy = state.pending !== null
   const requestingProof = state.pending === 'proof-request'
@@ -60,7 +60,7 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
       activeEditor={activeEditor} onCurrentLogout={onCurrentLogout} />
   }
   return <><section className={styles.page} aria-label="계정 설정" aria-busy={busy}>
-    <RecordSubpageHeader title={proofOnly ? '이메일 재인증' : '계정 설정'} backLabel={proofOnly ? '초기화 화면으로' : '설정으로'} backDisabled={busy} headingRef={headingRef}
+    <RecordSubpageHeader title={proofOnly ? '이메일 재인증' : '계정 설정'} backLabel={proofOnly ? proofBackLabel : '설정으로'} backDisabled={busy} headingRef={headingRef}
       onBack={() => { clear(); if (onBack) onBack(); else controller?.closeAccount() }} />
     {!account.loaded ? busy && !state.issue ? <LoadingSkeleton layout="settings" label="계정 정보를 확인하고 있어요." /> : <ContentError
       title={state.issue?.code === 'EMAIL_LINK_STATUS_UNCONFIRMED' ? '이메일 연결 상태를 불러오지 못했어요.' : '계정 정보를 불러오지 못했어요.'}
