@@ -7,7 +7,8 @@ export async function verifyFourthUi({go,title,click,set,evaluate,send,wait,widt
  for(const w of [320,375,390,430]){
   await width(w,'react')
   const buttons=await evaluate('[...document.querySelectorAll(".approval-toolbar button")].map(b=>({text:b.textContent,w:b.getBoundingClientRect().width,h:b.getBoundingClientRect().height}))')
-  assert.deepEqual(buttons.map(b=>b.text),['전체 승인']);assert(buttons[0].h<=40)
+  assert.deepEqual(buttons.map(b=>b.text),['승인 보류','전체 승인'])
+  assert.deepEqual([buttons[0].w,buttons[0].h],[buttons[1].w,buttons[1].h]);assert(buttons[0].h<=40)
  }
  await click('무게 수정')
  await wait(()=>evaluate('!!document.querySelector(".approval-draft-value")'),'approval modal')

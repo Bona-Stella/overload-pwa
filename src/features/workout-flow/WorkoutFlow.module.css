@@ -242,9 +242,9 @@
 .summary .recordSet small,.summary .recordGoal,.summary .recordTimes,.cardioRecordMetrics :is(dt, small) {font-size:var(--font-metadata);font-weight:400;color:var(--text-muted);}
 .summary :global(.approval-toolbar) {flex-wrap:nowrap;gap:8px;}
 .summary :global(.approval-toolbar) h2 {flex:1 1 auto;min-width:0;white-space:normal;word-break:keep-all;}
-.summary .approveButton {flex:none;min-width:72px;height:36px;min-height:36px;padding:4px 6px;white-space:nowrap;font-size:12px;}
+.summary :is(.approveButton, .deferButton) {flex:none;min-width:72px;height:36px;min-height:36px;padding:4px 6px;white-space:nowrap;font-size:12px;}
 .summary .approveButton:enabled {background:var(--status-done);color:var(--on-accent);border-color:var(--status-done);}
-.summary :is(.approveButton, .reviewButton) {border-radius:var(--radius-action);}
+.summary :is(.approveButton, .deferButton, .reviewButton) {border-radius:var(--radius-action);}
 .approvalRow { --circle-check-size: 17px; --circle-check-glyph-size: 11px; display: grid; grid-template-columns: var(--circle-check-size) minmax(0, 1fr) max-content; gap: 4px 6px; align-items: center; }
 /* Reserve the visible circle column. The full hit area extends over the noninteractive name. */
 .summary .approvalRow > label { justify-self: start; justify-items: start; z-index: 1; }

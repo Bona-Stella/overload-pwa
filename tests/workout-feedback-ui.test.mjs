@@ -1242,7 +1242,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       await wait(()=>evaluate(`!!document.querySelector('${reviewCard} input:not(:disabled)')`))
       await evaluate(`[...document.querySelectorAll('${reviewCard} input')].forEach((input,index)=>{if(input.checked!==(index===0))input.click()})`)
     }
-    const approveButton = () => evaluate(`(()=>{const b=document.querySelector('${reviewCard} .approval-toolbar button');return [b.textContent,b.disabled]})()`)
+    const approveButton = () => evaluate(`(()=>{const b=document.querySelector('${reviewCard} .approval-toolbar button:last-child');return [b.textContent,b.disabled]})()`)
     const checkedCount = () => evaluate(`document.querySelectorAll('${reviewCard} input:checked').length`)
     await evaluate("window.feedback.record('approval-summary:empty')")
     await wait(()=>evaluate('window.feedback.approvalNetwork?.reads>0'))
@@ -1268,7 +1268,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       const close = await evaluate(`document.querySelector('${approvalClose}').getBoundingClientRect().toJSON()`)
       await click('취소')
       const point = await evaluate(`(()=>{
-        const opener = document.querySelector('${reviewCard} .approval-toolbar button'), close=${JSON.stringify(close)}
+        const opener = document.querySelector('${reviewCard} .approval-toolbar button:last-child'), close=${JSON.stringify(close)}
         const before = opener.getBoundingClientRect()
         window.scrollBy({top:before.top+before.height/2-close.top-close.height/2,behavior:'instant'})
         const r=opener.getBoundingClientRect(), x=Math.round((Math.max(r.left,close.left)+Math.min(r.right,close.right))/2)
@@ -1291,7 +1291,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     }
     await viewport(393)
     await send('Emulation.setTouchEmulationEnabled',{enabled:false})
-    assert.equal(await evaluate(`document.querySelectorAll('${reviewCard} .approval-toolbar button').length`),1)
+    assert.equal(await evaluate(`document.querySelectorAll('${reviewCard} .approval-toolbar button').length`),2)
     for(const direction of ['increase','decrease']) {
       const colors=await evaluate(`(()=>{
         const row=document.querySelector('${reviewCard} .approval-values [data-approval-direction="${direction}"]')
@@ -1333,8 +1333,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       const button = document.querySelector('dialog[open] button[aria-busy="true"]')
       return [button.textContent,button.disabled,getComputedStyle(button).opacity,!!button.querySelector('[data-button-spinner]')]
     })()`), ['승인 확인',true,'1',false])
-    await evaluate(`Promise.all(document.querySelector('${reviewCard} .approval-toolbar button').getAnimations().map(animation => animation.finished)).then(() => true)`)
-    assert.equal(await evaluate(`getComputedStyle(document.querySelector('${reviewCard} .approval-toolbar button')).backgroundColor`),'rgba(0, 0, 0, 0)')
+    await evaluate(`Promise.all(document.querySelector('${reviewCard} .approval-toolbar button:last-child').getAnimations().map(animation => animation.finished)).then(() => true)`)
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('${reviewCard} .approval-toolbar button:last-child')).backgroundColor`),'rgba(0, 0, 0, 0)')
     await evaluate('document.querySelector(\'dialog[open] button[aria-busy="true"]\').click()')
     await wait(()=>evaluate('!!document.querySelector("dialog[open] [data-button-spinner]")'))
     const lockedLayer = await evaluate(`(() => {
@@ -1400,9 +1400,10 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
             const box=e=>e.getBoundingClientRect(), styles=e=>getComputedStyle(e)
             return {stylesMatch:['fontSize','fontWeight','lineHeight','color'].every(key=>styles(heading)[key]===styles(historyHeading)[key]),
               touching:box(heading).right>box(control).left+.5, overflow:document.documentElement.scrollWidth>innerWidth,
-              spacing:[styles(card).paddingTop,styles(card).paddingBottom,box(header).height,box(row).top-box(header).bottom,styles(row).paddingTop,box(card).bottom-box(row).bottom]}
+              headerFits:box(header).height===Math.max(44,box(heading).height),
+              spacing:[styles(card).paddingTop,styles(card).paddingBottom,box(row).top-box(header).bottom,styles(row).paddingTop,box(card).bottom-box(row).bottom]}
           })()`)
-          assert.deepEqual(compact,{stylesMatch:true,touching:false,overflow:false,spacing:['8px','8px',44,6,'4px',9]},'single review row at '+width)
+          assert.deepEqual(compact,{stylesMatch:true,touching:false,overflow:false,headerFits:true,spacing:['8px','8px',6,'4px',9]},'single review row at '+width)
         }
         await viewport(393)
       }

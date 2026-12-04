@@ -591,11 +591,19 @@ iPhone의 화면 구조를 고려합니다.
 | 기능 | 현행 구현 |
 | --- | --- |
 | 홈·루틴 | 홈은 루틴 `scheduleSummary`와 선택일 상세를 분리해 조회하고 START에서 최종 조건을 확인합니다. 루틴은 표준 운동·장비, 유산소 목표, 주간 프리셋, 조합별 최근 수행과 V49 메모를 사용합니다. [H-01 주간 일정·달성 표시](#h01-week-appearance-status) · [J-01 홈 운동 조작](#j01-home-actions-status) · [D-02 오늘 카드·최근 운동](#d02-home-status) · [D-01 배정 정렬](#d01-routine-week-status) · [루틴 API](../../../overload-server/docs/api/routine-management.md) |
-| 진행·종료 | 세션 편집권과 로컬 보존, 최초 슬롯의 완료 근거, 실제 측정, 공식 시계 및 전체 FINISH를 연결합니다. 서버가 봉인한 최초 평가와 이후 수행 정정은 독립적입니다. [I-01 유산소 표시](#i01-cardio-display-status) · [J-02 진행 화면](#j02-workout-progress-status) · [E-01 시간 근거](#e01-workout-clock-status) · [로컬 보호](#12-진행-운동의-로컬-보호-및-복원) · [세션 API](../../../overload-server/docs/api/workout-sessions.md) |
+| 진행·종료 | 세션 편집권과 로컬 보존, 최초 슬롯의 완료 근거, 실제 측정, 공식 시계 및 전체 FINISH를 연결합니다. 서버가 봉인한 최초 평가와 이후 수행 정정은 독립적입니다. [K-01 중량 승인 보류](#k01-defer-approval-status) · [I-01 유산소 표시](#i01-cardio-display-status) · [J-02 진행 화면](#j02-workout-progress-status) · [E-01 시간 근거](#e01-workout-clock-status) · [로컬 보호](#12-진행-운동의-로컬-보호-및-복원) · [세션 API](../../../overload-server/docs/api/workout-sessions.md) |
 | 기록·통계 | 종료 기록은 월 조회와 루틴·운동 식별자 검색, 독립 커서, 공유 카드 및 일괄 정정을 사용합니다. [C-03](#c03-record-search-status) Overview, 실제 수행 후보·일별 추이, 성장 후보, 선택 프리셋의 근육 계획은 [통계 API](../../../overload-server/docs/api/statistics.md)를 사용합니다. 홈과 기록의 동일 범위 Overview는 진행 중인 요청만 공유합니다. [I-01 유산소 누적 정렬](#i01-cardio-display-status) · [H-01 주간 달성 표시](#h01-week-appearance-status) |
 | 설정·계정 | 계정별 휴식·알림 V50, 로그인 기기·원격 로그아웃 V51, OAuth·이메일 OTP·신원 관리가 연동됐습니다. 기구 메모 V49는 계정·세대와 조합으로 격리합니다. [운동 설정과 메모](../../../overload-server/docs/api/workout-online-write.md) · [PWA 인증](authentication.md) |
 | 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
 | 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
+
+<a id="k01-defer-approval-status"></a>
+
+**K-01 / F-23 중량 변경 승인 보류 · 2026-12-04**
+
+- 종료 요약의 `SavedWeightReview`는 보류를 화면 상태로 적용한다. 기존 `WeightApprovalHistory`와 읽기 전용 `WeightReview`에 조회한 봉인 권고와 승인 사건을 전달한다. 보류 시 이력 헤더로 초점을 옮기고 스크롤 위치를 유지한다. 기존 승인 API와 버전 확인은 명시 승인에 적용한다. [구현](../../src/features/workout-online/SavedWeightReview.tsx) · [결정](../product/Overload_UI_Decision_Log_v0.9.md#k01-defer-approval-decision)
+- 일회용 V58과 모바일 Chromium 320·393·430px에서 두 버튼의 72×36px 치수를 확인했다. 보류 클릭의 API 요청은 0건이었다. 보류와 승인 전 이탈은 루틴 25/30kg과 사건 0건을 보존했다. 30kg 권고를 27.5kg으로 선택 승인한 뒤 남은 권고를 보류해도 27.5/30kg과 기존 사건 1건이 유지됐다. 전체 승인과 과거 상세 조회를 확인했고 루틴·세션·승인 이력의 실제 응답을 비교했다. [격리 실행기](../../tests/fixtures/verify-k01-weight-review.mjs)
+- 중량·종료 집중 검사 43건, G-01 모바일 Chromium 검사 26건, TypeScript·ESLint·프로덕션 빌드·diff 공백 검사가 통과했다. ESLint는 로컬 백업 번들을 범위에서 제외했다. 별도로 실행한 기록 Preview와 계정 경계 브라우저 검사는 승인 화면에 도달하기 전에 초기 로딩에서 시간 초과가 발생했다. iPhone Safari 및 설치형 PWA에서 터치, 접기·펼치기, VoiceOver 초점과 스크롤 확인이 남아 있다.
 
 <a id="l02-variable-rest-handoff"></a>
 

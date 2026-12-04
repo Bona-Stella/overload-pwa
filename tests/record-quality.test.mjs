@@ -313,7 +313,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   assert.deepEqual(api,[]);assert.equal(await evaluate('indexedDB.databases().then(x=>x.length)'),0);assert.deepEqual(errors,[])
 
   await go('/routine-preview?tab=history&review=approval');await title('운동 기록 요약')
-  await reactCapture('approval-normal');assert.ok(await evaluate('document.querySelectorAll(".approval-toolbar button").length===1&&[...document.querySelectorAll(".approval-toolbar button")].some(e=>e.textContent==="전체 승인"&&!e.disabled)'))
+  await reactCapture('approval-normal');assert.deepEqual(await evaluate('[...document.querySelectorAll(".approval-toolbar button")].map(e=>[e.textContent,e.disabled])'),[['승인 보류',false],['전체 승인',false]])
   assert.equal(await evaluate('document.querySelectorAll(".approval-item input:checked").length'),3)
   assert.equal(await evaluate('document.querySelector(".approval-toolbar h2").textContent'),'중량 변경 검토 사항')
   const normal = await evaluate(`[...document.querySelectorAll('[data-weight-review] .approval-values')].map(e=>{
@@ -330,13 +330,14 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
     const center=e=>(e.top+e.bottom)/2
     const h=document.querySelector('.approval-toolbar'),titleElement=h.querySelector('h2'),title=rect(titleElement)
     const card=h.parentElement, titleStyle=getComputedStyle(titleElement), cardStyle=getComputedStyle(card)
-    const control=getComputedStyle(h.querySelector('button'))
+    const control=getComputedStyle(h.querySelector('button:last-child'))
     const rows=[...document.querySelectorAll('.approval-item')]
     const sections=rows.map(row=>row.parentElement), first=rect(sections[0]), last=rect(sections.at(-1))
     return { aligned:[...h.querySelectorAll('button')].every(b=>rect(b).left>=title.right&&rect(b).right<=rect(h).right+.5&&rect(b).height===36&&Math.abs(center(rect(b))-center(title))<.5),
       approval:[control.backgroundColor,control.color,control.borderTopColor,control.borderRadius,control.padding],
       typography:[titleStyle.fontSize,titleStyle.fontWeight,titleStyle.lineHeight,titleStyle.color],
-      spacing:[cardStyle.paddingTop,cardStyle.paddingBottom,cardStyle.rowGap,rect(h).height,first.top-rect(h).bottom,rect(card).bottom-last.bottom],
+      spacing:[cardStyle.paddingTop,cardStyle.paddingBottom,cardStyle.rowGap,first.top-rect(h).bottom,rect(card).bottom-last.bottom],
+      headerFits:rect(h).height===Math.max(44,title.height),
       firstInset:rect(rows[0]).top-first.top-parseFloat(getComputedStyle(sections[0]).borderTopWidth),
       separated:sections.slice(1).every((section,i)=>Math.abs(rect(section).top-rect(sections[i]).bottom-6)<.5&&getComputedStyle(section).paddingTop==='8px'),
       truncated:rows.some(e=>{const name=e.querySelector('h3');return name.scrollWidth>name.clientWidth}),
@@ -369,10 +370,10 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
       })
     }
    })()`)
-   assert.ok(layout.aligned&&layout.rows&&layout.separated,'approval layout '+w)
+   assert.ok(layout.aligned&&layout.rows&&layout.separated&&layout.headerFits,'approval layout '+w)
    assert.deepEqual(layout.approval,['rgb(116, 166, 138)','rgb(17, 24, 32)','rgb(116, 166, 138)','999px','4px 6px'])
    assert.deepEqual(layout.typography,['16px','700','22.4px','rgb(240, 241, 244)'])
-   assert.deepEqual(layout.spacing,['8px','8px','6px',44,6,9])
+   assert.deepEqual(layout.spacing,['8px','8px','6px',6,9])
    assert.equal(layout.firstInset,4)
    assert.ok(await compactSummary(false),'compact completion summary at '+w)
    if(w===320)truncatedAtNarrowWidth=layout.truncated||await evaluate(`(()=>{
@@ -400,8 +401,8 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
     const [off,on]=document.querySelectorAll('.approval-item input')
     return [off,on].map(input=>getComputedStyle(input.nextElementSibling).borderTopColor)
   })()`),['rgb(169, 173, 183)','rgb(116, 166, 138)'])
-  assert.equal(await evaluate('document.querySelector(".approval-toolbar button").textContent'),'선택 승인')
-  assert.equal(await evaluate('getComputedStyle(document.querySelector(".approval-toolbar button")).backgroundColor'),'rgb(116, 166, 138)')
+  assert.equal(await evaluate('document.querySelector(".approval-toolbar button:last-child").textContent'),'선택 승인')
+  assert.equal(await evaluate('getComputedStyle(document.querySelector(".approval-toolbar button:last-child")).backgroundColor'),'rgb(116, 166, 138)')
   const before=await evaluate('document.querySelector(".approval-values").textContent')
   await click('무게 수정');await wait(()=>evaluate('!!document.querySelector("dialog[open]")'),'weight modal')
   await click('+2.5');await click('취소');assert.equal(await evaluate('document.querySelector(".approval-values").textContent'),before)
@@ -411,14 +412,14 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   report.dialogs.push(await auditMessageDialog({send,evaluate}, '운동 요약 중량 승인 시연', 'info'))
   await click('시연 확인');assert.doesNotMatch(await body(),/실제 승인/)
   await evaluate('[...document.querySelectorAll(".approval-item input:checked")].forEach(e=>e.click())')
-  await evaluate(`Promise.all(document.querySelector('.approval-toolbar button').getAnimations().map(animation => animation.finished)).then(() => true)`)
+  await evaluate(`Promise.all(document.querySelector('.approval-toolbar button:last-child').getAnimations().map(animation => animation.finished)).then(() => true)`)
   assert.deepEqual(await evaluate(`(() => {
-    const button = document.querySelector('.approval-toolbar button')
+    const button = document.querySelector('.approval-toolbar button:last-child')
     const style = getComputedStyle(button)
     return { label: button.textContent, disabled: button.disabled, background: style.backgroundColor, opacity: style.opacity }
   })()`), { label: '선택 승인', disabled: true, background: 'rgba(0, 0, 0, 0)', opacity: '0.42' })
   await evaluate('[...document.querySelectorAll(".approval-item input:not(:checked)")].forEach(e=>e.click())')
-  assert.equal(await evaluate('document.querySelector(".approval-toolbar button").textContent'),'전체 승인')
+  assert.equal(await evaluate('document.querySelector(".approval-toolbar button:last-child").textContent'),'전체 승인')
   await evaluate('window.__beforeSeventhReload=true');await send('Page.reload');await wait(()=>evaluate('!window.__beforeSeventhReload'),'new document');await title('운동 기록 요약');assert.ok(await evaluate('[...document.querySelectorAll(".approval-toolbar button")].some(e=>e.textContent==="전체 승인"&&!e.disabled)'));assert.equal(await evaluate('!!document.querySelector(\'[aria-label="중량 검토 카드"]\')'),true);assert.match(await body(),/WEIGHT/)
   assert.equal(await evaluate('document.querySelectorAll("[data-weight-review]").length'),3)
   assert.deepEqual(api,[]);assert.equal(await evaluate('indexedDB.databases().then(x=>x.length)'),0)

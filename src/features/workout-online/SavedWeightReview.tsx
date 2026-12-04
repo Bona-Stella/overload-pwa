@@ -24,6 +24,15 @@ export function SavedWeightReview({api,session,cached,readOnly,disabled,onChange
  const [view,setView]=useState<SavedReview|null>(readOnly ? cached ?? null : null),[issue,setIssue]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0)
  const [settledReload,setSettledReload]=useState(0)
  const [readVersion,setReadVersion]=useState<string|null>(null)
+ const [deferred,setDeferred]=useState(false)
+ const deferredScroll=useRef<number|null>(null)
+ const historyTrigger=useRef<HTMLElement>(null)
+ useLayoutEffect(()=>{
+  if(!deferred||deferredScroll.current===null)return
+  historyTrigger.current?.focus({preventScroll:true})
+  document.scrollingElement?.scrollTo({top:deferredScroll.current,behavior:'instant'})
+  deferredScroll.current=null
+ },[deferred])
  const access=useRef(authorized)
  useEffect(()=>{access.current=authorized},[authorized])
  const flight=useRef<AbortController|null>(null),mounted=useRef(false)
@@ -74,9 +83,9 @@ export function SavedWeightReview({api,session,cached,readOnly,disabled,onChange
   if(item.recommendedWeightKg===null||g.referenceWeightKg===null||(g.advice!=='INCREASE'&&g.advice!=='DECREASE'))return []
   return [{id:item.sessionExerciseId,name:item.name,loadType:item.loadType as WeightSummary['loadType'],results:[],review:{direction:g.advice==='INCREASE'?'increase':'decrease',referenceKg:g.referenceWeightKg,recommendedKg:item.recommendedWeightKg,planned:g.plannedSetCount,completed:g.completedSetCount,incomplete:g.incomplete,sets:g.sets.map(s=>({id:s.performedSetId,reps:s.reps,contributes:s.contributes})),approval:approvals.find(a=>a.sessionExerciseId===item.sessionExerciseId)}}]
  })
- const historyWeights=readOnly?weights:weights.filter(w=>w.review?.approval)
+ const historyWeights=readOnly||deferred?weights:weights.filter(w=>w.review?.approval)
  const otherApprovals=current.approvals.filter(a=>a.source!=='WORKOUT_REVIEW'||!historyWeights.some(w=>w.id===a.sessionExerciseId))
- const history=(historyWeights.length>0||otherApprovals.length>0)?<WeightApprovalHistory>
+ const history=(historyWeights.length>0||otherApprovals.length>0)?<WeightApprovalHistory summaryRef={historyTrigger}>
     <WeightReview weights={historyWeights} readOnly preview={preview}/>
     {otherApprovals.map(a=>{
       const name=frozen?.exercises.find(i=>i.sessionExerciseId===a.sessionExerciseId)?.name
@@ -115,8 +124,9 @@ export function SavedWeightReview({api,session,cached,readOnly,disabled,onChange
    return false
   }finally{if(mounted.current)setBusy(false)}
  }
- return <>{blocked&&<p className="notice">루틴이나 중량이 변경됐어요. 이전 추천 중량은 적용할 수 없어요.</p>}
-  <WeightReview key={session.id+':'+frozen.sessionVersion} weights={reviewable} preview={preview} disabled={disabled||busy||!!issue||!latest} onApprove={approve} approvalIssue={issue}/>
+ return <>{!deferred&&blocked&&<p className="notice">루틴이나 중량이 변경됐어요. 이전 추천 중량은 적용할 수 없어요.</p>}
+  {!deferred&&<WeightReview key={session.id+':'+frozen.sessionVersion} weights={reviewable} preview={preview} disabled={disabled||busy||!!issue||!latest} onApprove={approve} approvalIssue={issue}
+    onDefer={()=>{deferredScroll.current=document.scrollingElement?.scrollTop??0;setDeferred(true)}}/>}
   {history}
   {retry}
  </>

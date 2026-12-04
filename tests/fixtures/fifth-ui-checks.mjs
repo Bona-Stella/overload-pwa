@@ -5,7 +5,7 @@ export async function verifyFifthUi({go,title,click,set,evaluate,send,wait,width
  await go('/routine-preview?tab=history&review=approval');await title('운동 기록 요약')
  for(const w of [320,375,390,430]){
   await width(w,'react')
-  const sizes=await evaluate('[...document.querySelectorAll(".approval-toolbar button,.approval-item > button")].map(b=>{const c=getComputedStyle(b);return [b.getBoundingClientRect().height,c.padding,c.fontSize,c.fontWeight,c.borderTopWidth,c.borderRadius]})')
+  const sizes=await evaluate('[...document.querySelectorAll(".approval-toolbar button:last-child,.approval-item > button")].map(b=>{const c=getComputedStyle(b);return [b.getBoundingClientRect().height,c.padding,c.fontSize,c.fontWeight,c.borderTopWidth,c.borderRadius]})')
   assert(sizes.length>1);for(const size of sizes)assert.deepEqual(size,sizes[0])
  }
  await click('홈으로 돌아가기');assert(await evaluate('!!document.querySelector("section[aria-label=홈]")'))

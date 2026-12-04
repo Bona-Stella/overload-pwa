@@ -37,7 +37,7 @@ export function WeightApprovalStatus({ previous, next }: WeightChange) {
   </span>
 }
 
-export function WeightReview({ weights, preview = false, readOnly = false, onApprove, disabled = false, approvalIssue }: { weights: WeightSummary[]; preview?: boolean; readOnly?: boolean; onApprove?:(choices:{id:string;nextKg:string}[])=>Promise<boolean>;disabled?:boolean;approvalIssue?:string }) {
+export function WeightReview({ weights, preview = false, readOnly = false, onApprove, onDefer, disabled = false, approvalIssue }: { weights: WeightSummary[]; preview?: boolean; readOnly?: boolean; onApprove?:(choices:{id:string;nextKg:string}[])=>Promise<boolean>;onDefer?:()=>void;disabled?:boolean;approvalIssue?:string }) {
   const [excluded, setExcluded] = useState<string[]>([])
   const [drafts, setDrafts] = useState<Record<string,string>>({})
   const [modal, setModal] = useState<string | null>(null)
@@ -67,6 +67,7 @@ export function WeightReview({ weights, preview = false, readOnly = false, onApp
   return <Card className={readOnly ? styles.reviewCard : `${styles.reviewCard} ${detailStyles.pendingReview}`} aria-label={readOnly?"당시 중량 검토":"중량 검토 카드"}>
     <div className="section-heading approval-toolbar">
       <h2 className={detailStyles.reviewTitle}>{readOnly?'당시 중량 검토':'중량 변경 검토 사항'}</h2>
+      {!readOnly && onDefer && <Button variant="secondary" shape="control" className={styles.deferButton} pending={saving} onClick={onDefer}>승인 보류</Button>}
       {!readOnly && <Button shape="control" className={styles.approveButton} disabled={!targets.length||!onApprove&&!preview||disabled&&!saving} pending={saving}
         title={preview?'서버에 저장하지 않는 합성 승인 시연':undefined}
         onClick={event => { closePointerGuard.arm(event); setConfirmationIssue(''); setConfirming(targets.map(w => w.id)) }}>

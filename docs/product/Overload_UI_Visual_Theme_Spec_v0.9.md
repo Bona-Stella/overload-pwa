@@ -383,6 +383,10 @@ Onyx 기본값은 `--accent: #6C93C6`, `--status-done: #74A68A`, `--status-warni
 
 320px에서도 전체 운동 이력 필터, 운동 현황 기간 선택과 운동량 추이는 상하 14px·좌우 12px, 승인 대기 검토는 상하 8px·좌우 12px이다. 운동량 추이 차트 최소 높이는 220px이다. 다른 통계 카드의 좁은 폭 압축과 운동 준비·세트 표·유산소 타이머·미디어 비율의 기존 기능 규격은 각 적용 지점에서 유지한다. [기록 상세 CSS](../../src/features/workout-flow/WorkoutRecordDetail.module.css) · [통계 CSS](../../src/features/statistics/Activity.module.css) · [80개 적용표와 승인 예외 22개](../tasks/front-18-4-5-card-final-review.md#최종-사용처-적용표)
 
+<a id="k01-defer-approval-visual"></a>
+
+**K-01 / F-23 승인 보류.** `중량 변경 검토 사항` 제목과 두 액션을 같은 헤더에 둔다. 오른쪽 액션은 `승인 보류`, `전체 승인` 또는 `선택 승인` 순서다. 두 버튼 모두 최소 너비 72px·높이 36px·글자 12px와 기존 `--radius-action`을 적용한다. `승인 보류`는 공통 중립색 비채움 버튼을 사용하고 승인 버튼은 기존 승인색을 사용한다. 좁은 화면에서는 제목이 줄바꿈할 수 있다. 보류 후 표시하는 이력은 기록 상세 카드의 기본 펼침, 제목, chevron과 간격을 공유한다. [화면 조작](ui-ux.md#39-운동-완료-요약--workoutsummary)
+
 <a id="front18-card-visual-actions"></a>
 
 ### 일반 액션·운동 푸터·소형 보조 버튼

@@ -6,7 +6,7 @@ import {recordKg} from '../workout-online/record-summary.ts'
 import type {RecordSummary} from '../workout-online/record-summary.ts'
 
 import { Fragment } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import type { RecordField } from '../workout-online/record-changes.ts'
 import { useLayoutEffect } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
@@ -43,9 +43,9 @@ const formatKg = (value: bigint) => {
   return (value / 1000000n).toLocaleString('ko-KR') + (fraction ? '.' + fraction : '') + 'kg'
 }
 
-export function WeightApprovalHistory({ children }: { children: ReactNode }) {
+export function WeightApprovalHistory({ children, summaryRef }: { children: ReactNode; summaryRef?: Ref<HTMLElement> }) {
   return <Card className={detailStyles.review}>
-    <details open><summary><h2 className={detailStyles.reviewTitle}>중량 변경 승인 이력</h2><Icon icon={approvalChevron} /></summary>
+    <details open><summary ref={summaryRef}><h2 className={detailStyles.reviewTitle}>중량 변경 승인 이력</h2><Icon icon={approvalChevron} /></summary>
       <div>{children}</div>
     </details>
   </Card>
