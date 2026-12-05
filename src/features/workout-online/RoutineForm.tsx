@@ -68,7 +68,7 @@ const recentWeightItem = ({ id: key, standardExerciseId, manufacturerId, loadTyp
   ({ key, standardExerciseId, manufacturerId, loadType, sourcePlacementId: null })
 
 export function RoutineTargetFields({ value, initial, onChange }: { value: Targets; initial?: (keyof Targets)[]; onChange: (changes: Partial<Targets>) => void }) {
-  return <div className={styles.targets}>
+  return <div className={`${styles.targets} ${editStyles.targets}`}>
     {([['setCount', '본세트', '세트'], ['minReps', '최소 반복', '회'], ['maxReps', '최대 반복', '회']] as const).map(([key, label, unit]) =>
       <div className={numeric.field} key={key}><span>{label}</span><NumberWheel label={label} value={value[key]} unit={unit} start="1" hideSteps
         valueState={initial?.includes(key) ? 'initial' : 'confirmed'}

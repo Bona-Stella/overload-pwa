@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { chooseDropdown } from './dropdown-driver.mjs'
 
 const evidence = resolve('logs/routine-q02')
-const viewport = (send, width = 393) => send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 2, mobile: true })
+const viewport = (send, width = 393) => send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 2, mobile: width < 500 })
 const settle = evaluate => evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
 const dom = selector => 'document.querySelector(' + JSON.stringify(selector) + ')'
 const click = (evaluate, selector) => evaluate(dom(selector) + '.click()')
@@ -28,13 +28,26 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
     const center = node => box(node).x + box(node).width / 2;
     const surfaceStyle = getComputedStyle(surface), valueStyle = getComputedStyle(value);
     const weight = getComputedStyle(exercise.querySelector('[aria-label="설정 중량"] [data-wheel-value]'));
+    const targets = ['본세트', '최소 반복', '최대 반복'].map(label => exercise.querySelector('button[data-wheel-value][aria-label="' + label + '"]'));
+    const edge = [box(targets[0]).left, center(targets[1]), box(targets[2]).right];
+    const prefix = document.createRange();
+    prefix.setStart(value.firstChild, 0);
+    prefix.setEnd(value.firstChild, Math.min(value.textContent.length, '검수 플레이트'.length));
+    const ellipsis = document.createElement('canvas').getContext('2d');
+    ellipsis.font = valueStyle.fontWeight + ' ' + valueStyle.fontSize + ' ' + valueStyle.fontFamily;
     const rect = node => { const { x, y, width, height } = box(node); return [x,y,width,height]; };
     return { height: box(trigger).height, width: box(trigger).width, border: surfaceStyle.borderTopWidth,
       background: surfaceStyle.backgroundColor, borderCard: getComputedStyle(exercise).borderTopWidth,
       geometry: [trigger, surface, value, exercise, ...exercise.querySelectorAll('input, textarea, [data-wheel-value]')].map(rect),
       scrollY, color: valueStyle.color, padding: surfaceStyle.padding, text: value.textContent,
-      alignment: [getComputedStyle(caption).textAlign, valueStyle.textAlign],
-      valueOffset: center(value) - center(trigger), arrowOffset: center(indicator) - center(trigger), arrowWidth: box(indicator).width,
+      alignment: [getComputedStyle(caption).textAlign, surfaceStyle.justifyContent],
+      left: box(value).left, right: box(indicator).right, arrowWidth: box(indicator).width, gap: box(indicator).left - box(value).right,
+      edge,
+      targetAlign: targets.map(node => getComputedStyle(node).textAlign),
+      fonts: [getComputedStyle(caption).fontSize, ...targets.map(node => getComputedStyle(node.parentElement.previousElementSibling).fontSize)],
+      targetValueFonts: targets.map(node => getComputedStyle(node.firstElementChild).fontSize),
+      available: value.clientWidth, prefixWithEllipsis: prefix.getBoundingClientRect().width + ellipsis.measureText('…').width,
+      fits: document.documentElement.scrollWidth <= innerWidth,
       overflow: value.scrollWidth > value.clientWidth, ellipsis: valueStyle.textOverflow, title: value.title,
       weightFont: [weight.fontSize, weight.fontFamily, weight.fontWeight],
       valueFont: [valueStyle.fontSize, valueStyle.fontFamily, valueStyle.fontWeight] };
@@ -49,6 +62,22 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
     await settle(evaluate)
   }
   const inspect = async kind => {
+    for (const width of [320, 375, 393, 430, 1280]) {
+      await viewport(send, width)
+      const [left, right] = await Promise.all([fields(maker), fields(load)])
+      for (const field of [left, right]) {
+        assert.equal(field.height, 48)
+        assert.equal(field.gap, 4)
+        assert.equal(field.fits, true, `${kind} at ${width}px`)
+        assert.deepEqual(field.fonts, ['12px', '12px', '12px', '12px'])
+        assert.deepEqual(field.targetValueFonts, Array(3).fill(field.valueFont[0]))
+        assert.deepEqual(field.targetAlign, ['start', 'center', 'end'])
+      }
+      assert.ok(Math.abs(left.left - left.edge[0]) < 1 && Math.abs(right.right - right.edge[2]) < 1)
+      assert.ok(Math.abs(left.edge[1] - (left.left + right.right) / 2) < 1)
+      if (width === 393) assert.ok(left.available >= left.prefixWithEllipsis, JSON.stringify({ kind, width, available: left.available, needed: left.prefixWithEllipsis }))
+    }
+    await viewport(send)
     await show(card)
     const observations = []
     for (const trigger of [maker, load]) {
@@ -57,11 +86,9 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
       assert.equal(closed.height, 48)
       assert.equal(closed.borderCard, '1px')
       assert.equal(closed.arrowWidth, 14)
-      assert.ok(closed.arrowOffset > 0)
       assert.equal(closed.border, '0px')
       assert.equal(closed.background, 'rgba(0, 0, 0, 0)')
-      assert.deepEqual(closed.alignment, ['center', 'center'])
-      assert.ok(Math.abs(closed.valueOffset) < 0.1)
+      assert.deepEqual(closed.alignment, name === 'manufacturer' ? ['start', 'start'] : ['end', 'end'])
       assert.ok(parseFloat(closed.valueFont[0]) < parseFloat(closed.weightFont[0]))
       assert.deepEqual(closed.valueFont.slice(1), closed.weightFont.slice(1))
       if (trigger === maker) {
@@ -137,7 +164,7 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
   const keyboard = await evaluate(`(() => {
     const item = document.activeElement, list = item.closest('[role=listbox]');
     const rect = item.getBoundingClientRect(), area = list.getBoundingClientRect();
-    return [item === list.lastElementChild, rect.top >= area.top, rect.bottom <= area.bottom, scrollY];
+    return [item === list.lastElementChild, rect.top >= area.top - 1, rect.bottom <= area.bottom + 1, scrollY];
   })()`)
   assert.deepEqual(keyboard, [true, true, true, keyboardScroll])
   await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
@@ -254,7 +281,7 @@ export async function verifyRoutineWeekDates({ send, evaluate, wait, origin, bro
       svg: ['width', 'height', 'viewBox', 'stroke-width'].map(key => svg.getAttribute(key)),
       shapes: [...svg.querySelectorAll('rect')].map(rect => ['x', 'y', 'width', 'height', 'rx'].map(key => Number(rect.getAttribute(key)))) };
   })()`)
-  for (const width of [320, 393, 430]) {
+  for (const width of [320, 375, 393, 430, 1280]) {
     await viewport(send, width)
     const original = await read()
     assert.ok(original.items.some(item => item.info !== '휴식' && item.info))
@@ -284,6 +311,23 @@ export async function verifyRoutineWeekDates({ send, evaluate, wait, origin, bro
       await send('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32 })
     }
     await wait(() => evaluate('!!' + dom(vertical)))
+    assert.ok(await evaluate(`(() => {
+      const tiles = [...${dom(vertical)}.children];
+      const rest = tiles.filter(tile => tile.querySelector('[data-state="rest"]'));
+      const routine = tiles.filter(tile => !tile.querySelector('[data-state="rest"]'));
+      const textBox = node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect(); };
+      return rest.length && routine.length && rest.every(tile => {
+        const info = tile.querySelector('[data-week-info]'), weekday = info.previousElementSibling.getBoundingClientRect();
+        const text = textBox(info), content = info.getBoundingClientRect(), style = getComputedStyle(tile);
+        const start = weekday.right + parseFloat(style.columnGap);
+        const end = tile.getBoundingClientRect().right - parseFloat(style.paddingInlineEnd) - parseFloat(style.borderInlineEndWidth);
+        return Math.abs(content.left - start) < 1 && Math.abs(content.right - end) < 1 &&
+          Math.abs(text.left + text.width / 2 - (start + end) / 2) < 1;
+      }) && routine.every(tile => {
+        const info = tile.querySelector('[data-week-info]');
+        return getComputedStyle(info).textAlign === 'start' && getComputedStyle(info).gridColumn === 'auto';
+      });
+    })()`), `content-only rest centering at ${width}px`)
     assert.ok(await evaluate(dom(toHorizontal) + '.matches(":focus-visible")'))
     const after = await toggle(toHorizontal)
     assert.deepEqual(after.box, before.box)

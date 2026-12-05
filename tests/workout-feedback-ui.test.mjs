@@ -71,9 +71,37 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         assert.equal(await evaluate(`document.querySelector(${JSON.stringify(manufacturer)}).ariaExpanded`), 'false')
         await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' })
         assert.equal(await evaluate(`document.querySelector(${JSON.stringify(load)}).ariaExpanded`), 'false')
+        const makerId = 'd3200000-0000-4000-8000-000000000100'
+        const applyBox = () => evaluate(`(() => {
+          const card = document.querySelector(${JSON.stringify(manufacturer)}).closest('.app-card');
+          const { x, y, width, height } = card.lastElementChild.getBoundingClientRect();
+          return [x, y - card.getBoundingClientRect().top, width, height];
+        })()`)
+        await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+        const beforeSelection = await applyBox()
+        await chooseDropdown(evaluate, manufacturer, makerId)
         await chooseDropdown(evaluate, load, 'STACK')
+        assert.deepEqual(await applyBox(), beforeSelection)
+        for (const width of [320, 375, 393, 430, 1280]) {
+          await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 })
+          const layout = await evaluate(`(() => {
+            const fields = [${JSON.stringify(manufacturer)}, ${JSON.stringify(load)}].map(selector => document.querySelector(selector));
+            const rect = node => node.getBoundingClientRect();
+            return { fits: document.documentElement.scrollWidth <= innerWidth, fields: fields.map((button, index) => {
+              const surface = button.firstElementChild, [value, arrow] = surface.children;
+              const caption = button.parentElement.previousElementSibling;
+              const aligned = index === 0 ? rect(value).left === rect(button).left : rect(arrow).right === rect(button).right;
+              return [rect(button).height, getComputedStyle(caption).fontSize, getComputedStyle(value).fontSize,
+                rect(arrow).left - rect(value).right, aligned, value.scrollWidth <= value.clientWidth];
+            }) };
+          })()`)
+          assert.ok(layout.fits, `current session at ${width}px`)
+          for (const field of layout.fields) assert.deepEqual(field.slice(0, 5), [48, '12px', '14px', 4, true])
+          if (width === 393) assert.equal(layout.fields[0][5], true, 'the complete manufacturer name fits the iPhone 15 CSS width')
+        }
         await press('오늘만 장비 변경 적용')
         await wait(() => evaluate(`document.querySelector('[aria-label="현재 장비"]').textContent.includes('핀·스택식')`))
+        assert.match(await evaluate(`document.querySelector('[aria-label="현재 장비"]').textContent`), /검수 플레이트 장비/)
         assert.equal(await evaluate('window.feedback.stored().snapshot.performedSets[0].loadType'), null)
         await press('1세트 완료 취소')
         await press('완료 취소 확인')

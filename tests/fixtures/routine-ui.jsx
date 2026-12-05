@@ -14,7 +14,7 @@ import { reviewCombinationMemos } from './review/workout-model.ts'
 const squatId = '40000000-1111-4222-8333-000000000002'
 const query = new URLSearchParams(location.search)
 const equipmentTest = query.get('equipment')
-const firstManufacturer = query.has('longManufacturer') ? '대한민국 프리미엄 근력 운동 기구 제조사 인터내셔널' : 'A'
+const firstManufacturer = query.has('longManufacturer') ? '검수 플레이트 장비 대한민국 프리미엄 근력 운동 기구 제조사 인터내셔널' : 'A'
 const manufacturers = [firstManufacturer, 'B', 'C'].map((name, index) => ({ id: `d3200000-0000-4000-8000-00000000010${index}`, name }))
 if (query.has('popoverStress')) {
   manufacturers.push({ id: 'd3200000-0000-4000-8000-000000000104', name: firstManufacturer.repeat(3) })

@@ -60,18 +60,22 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
 
   assert.equal(await heads('화면 깜빡임'), 'true')
   const dimOff = await icon('화면 어둡게'), flashOn = await icon('화면 깜빡임')
-  const notices = () => evaluate(`['화면 어둡게', '화면 깜빡임'].map(title => document.querySelector('section[aria-label="' + title + ' 설정"] > p').textContent)`)
   const commonNote = '화면 어둡게와 화면 깜빡임은 동시에 사용할 수 없어요. 필요할 때 하나만 선택해 주세요.'
+  const notices = () => evaluate(`['화면 어둡게', '화면 깜빡임'].map(title =>
+    [...document.querySelectorAll('section[aria-label="' + title + ' 설정"] > p')]
+      .filter(p => p.textContent === ${JSON.stringify(commonNote)}).length)`)
+  assert.deepEqual(await notices(), [1, 0])
   await press('화면 깜빡임')
   assert.deepEqual(await Promise.all(['화면 어둡게', '화면 깜빡임'].map(heads)), ['false', 'false'])
-  assert.deepEqual(await notices(), [commonNote, commonNote])
+  assert.deepEqual(await notices(), [0, 0])
   await press('화면 깜빡임')
   await press('화면 어둡게')
   assert.equal(await heads('화면 깜빡임'), 'false')
-  assert.deepEqual(await notices(), [commonNote, commonNote])
+  assert.deepEqual(await notices(), [0, 1])
   await changedIcon('화면 어둡게', dimOff); await changedIcon('화면 깜빡임', flashOn)
   await press('화면 깜빡임')
   assert.equal(await heads('화면 어둡게'), 'false')
+  assert.deepEqual(await notices(), [1, 0])
   assert.deepEqual(await icon('화면 어둡게'), dimOff)
   assert.deepEqual(await icon('화면 깜빡임'), flashOn)
   await set(`${page} input[type=range]`, '35')

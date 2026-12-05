@@ -53,5 +53,6 @@
 }
 .grid[data-vertical] .mark, .grid[data-vertical] .info { margin-top: 0; }
 .grid[data-vertical] .info { font-size: 13px; text-align: start; }
+.grid[data-vertical] > .day > .info[data-state='rest'] { grid-column: 2 / -1; text-align: center; }
 
 .detail { padding: 10px; border-radius: var(--radius-card-compact); background: var(--surface-input); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
