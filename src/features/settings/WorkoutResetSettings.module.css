@@ -4,8 +4,32 @@
 .card :is(h2, p, ul, dl, dd) { margin: 0; }
 .card h2 { font-size: 1rem; }
 .card :is(p, li, dd) { line-height: 1.5; }
-.card ul { padding-inline-start: 1.25em; }
-.warning { color: var(--status-danger-text); }
+.card .dataList { padding: 0; list-style: none; }
+.dataList li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  min-height: 42px;
+  padding-block: 10px;
+  font-size: 14px;
+  font-weight: var(--type-control-weight);
+}
+.dataList li + li { border-top: 1px solid var(--border-subtle); }
+.dataList svg { color: var(--text-muted); margin-top: 2px; }
+.dataList span { overflow-wrap: anywhere; }
+.card .warning {
+  padding: 10px 12px;
+  border-inline-start: 2px solid var(--status-missed);
+  border-radius: var(--radius-control);
+  background: var(--surface-danger);
+  color: var(--status-danger-text);
+  font-weight: var(--type-control-weight);
+}
+.card.backup { gap: 10px; }
+.backup p { color: var(--text-muted); font-size: 14px; }
+.backup .exportButton { display: flex; justify-content: center; gap: 6px; }
+.exportButton svg { flex: none; }
 .rest { display: grid; gap: 4px; }
 .rest dt { font-weight: 600; }
 .rest dd { display: flex; justify-content: space-between; gap: 8px; }

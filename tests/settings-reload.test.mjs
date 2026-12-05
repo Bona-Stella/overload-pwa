@@ -40,12 +40,13 @@ const stateExpression = `(() => {
 })()`
 
 test('A-06 settings reload on the production shell in isolated Chromium', { timeout: 100_000 }, t => runSettingsBrowser(t))
-test('F-74 routine file settings preserve preview navigation and original import requests', { timeout: 60_000 }, t => runSettingsBrowser(t, true))
+test('F-74 routine file settings preserve preview navigation and original import requests', { timeout: 60_000 }, t => runSettingsBrowser(t, 'routine-files'))
+test('F-75 deletion settings share a layout and keep independent export and confirmation flows', { timeout: 60_000 }, t => runSettingsBrowser(t, 'data-removal'))
 
-async function runSettingsBrowser(t, fileTest = false) {
+async function runSettingsBrowser(t, mode = 'reload') {
   const temp = await mkdtemp(join(tmpdir(), 'a06-'))
-  const evidence = fileTest ? undefined : process.env.OVERLOAD_SETTINGS_RELOAD_EVIDENCE
-  const baseline = fileTest ? undefined : process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE
+  const evidence = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_EVIDENCE : undefined
+  const baseline = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE : undefined
   const directory = join(temp, 'dist')
   let served = baseline || directory, documents = 0, sessionStatus = 200, active = null, workerRevision = 0
   const gates = new Map()
@@ -77,11 +78,14 @@ async function runSettingsBrowser(t, fileTest = false) {
           routineIds: [routineFiles.copyId], memoStatus: 'SKIPPED_UNVERIFIED', restoredMemoCount: 0, preservedMemoCount: 0,
         }))
       }
+      const now = Date.now()
       const data = {
         [api + 'auth/session']: sessionStatus === 200 ? { userId: scope.userId } : { code: 'AUTHENTICATION_REQUIRED' },
         [api + 'auth/csrf']: { headerName: 'X-CSRF-TOKEN', token: 'isolated-a06' },
         [api + 'auth/identities']: { identities: [] },
-        [api + 'auth/reauth/email/contact']: { status: 'VERIFIED', maskedEmail: 'f***@***', emailLoginLinked: false },
+        [api + 'auth/reauth/email/contact']: { status: 'VERIFIED', maskedEmail: 'f***@***', emailLoginLinked: false,
+          emailProof: mode === 'data-removal' ? { valid: true, verifiedAt: new Date(now - 30_000).toISOString(),
+            checkedAt: new Date(now).toISOString(), expiresAt: new Date(now + 570_000).toISOString() } : undefined },
         [devicesPath]: { userId: scope.userId, currentDeviceId: null, devices: [] },
         [routinesPath]: { ...scope, routines: routineFiles?.routines ?? bootstrap.routines },
         [routinesPath + '/' + routine.id]: routine,
@@ -240,7 +244,83 @@ async function runSettingsBrowser(t, fileTest = false) {
       requestAnimationFrame(frame)
     }` })
 
-    if (fileTest) {
+    if (mode === 'data-removal') {
+      const cases = [
+        { title: '전체 운동 데이터 초기화', question: '전체 운동 데이터를 초기화할까요?',
+          items: ['루틴 및 주간 일정', '전체 운동 기록과 진행 중인 운동', '승인 중량과 성장 기록', '기구 세팅 메모', '미전송 운동 데이터와 기타 개인 운동 데이터'],
+          warning: '삭제된 운동 기록은 복구할 수 없어요.' },
+        { title: '회원 탈퇴', question: '회원 탈퇴할까요?',
+          items: ['Overload 계정과 로그인 정보', '전체 루틴과 주간 일정', '전체 운동 기록과 진행 중인 운동', '승인 중량과 성장 기록', '기구 세팅 메모와 개인 운동 설정', '미전송 운동 데이터'],
+          warning: '모든 기기에서 로그아웃돼요.삭제된 계정과 운동 기록은 복구할 수 없어요.' },
+      ]
+      const click = (label, root = 'main') => until(() => evaluate(`(() => {
+        const b = [...document.querySelectorAll(${JSON.stringify(root + ' button')})].find(el => el.checkVisibility() && !el.disabled &&
+          [el.textContent.trim(), el.ariaLabel, el.querySelector('strong')?.textContent].includes(${JSON.stringify(label)}))
+        if (!b) return false
+        b.click()
+        return true
+      })()`), label)
+      const backupStyles = new Map()
+      await nav()
+      await ready()
+      await openSettings()
+      for (const { title, items, warning, question } of cases) {
+        await click(title)
+        const page = `section[aria-label="${title}"]:not([hidden])`
+        await until(() => evaluate(`!!document.querySelector('${page}')`), title)
+        for (const width of [320, 375, 393, 430]) {
+          await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: true })
+          const layout = await evaluate(`(() => {
+            const page = document.querySelector('${page}'), list = page.querySelector('ul[aria-label="삭제되는 데이터"]');
+            const rows = [...list.children], icons = rows.map(row => row.querySelector('svg'));
+            const warning = list.nextElementSibling, backup = page.querySelector('[aria-label="루틴 보관"]');
+            const link = backup.querySelector('button'), action = page.querySelector(':scope > button.destructive-action');
+            const css = (node, names) => names.map(name => getComputedStyle(node)[name]);
+            const style = getComputedStyle(warning), bounds = action.getBoundingClientRect();
+            return { items: rows.map(row => row.textContent), warning: warning.textContent,
+              icons: icons.map(svg => [svg.getBoundingClientRect().width, svg.getBoundingClientRect().height, svg.ariaHidden]),
+              distinctIcons: new Set(icons.map(svg => svg.innerHTML)).size, aligned: icons.every(svg => svg.getBoundingClientRect().x === icons[0].getBoundingClientRect().x),
+              notice: style.color === style.getPropertyValue('--status-danger-text').trim() || style.color === 'rgb(240, 183, 191)',
+              tinted: style.backgroundColor !== getComputedStyle(list.parentElement).backgroundColor,
+              headings: [...page.querySelectorAll('h2')].map(node => node.textContent), copy: backup.innerText,
+              backup: [css(backup, ['backgroundColor', 'borderColor', 'borderRadius', 'padding', 'rowGap']),
+                css(backup.querySelector('h2'), ['fontSize', 'fontWeight', 'textAlign']), css(backup.querySelector('p'), ['fontSize', 'lineHeight']),
+                css(link, ['height', 'backgroundColor', 'borderRadius', 'color'])],
+              action: [action.textContent, getComputedStyle(action).position, bounds.top >= backup.getBoundingClientRect().bottom, bounds.height],
+              fits: document.documentElement.scrollWidth <= innerWidth && [...rows, ...backup.querySelectorAll('p')].every(el => el.scrollWidth <= el.clientWidth),
+            }
+          })()`)
+          assert.deepEqual(layout.items, items)
+          assert.equal(layout.warning, warning)
+          assert.equal(layout.distinctIcons, items.length)
+          assert.ok(layout.icons.every(icon => icon.join(',') === '18,18,true') && layout.aligned && layout.notice && layout.tinted && layout.fits, `${title} at ${width}px`)
+          assert.deepEqual(layout.action, [title, 'static', true, 48])
+          if (title === cases[0].title) {
+            assert.deepEqual(layout.headings, ['삭제되는 데이터', '기본값으로 돌아가는 설정', '유지되는 정보', '루틴 보관'])
+            assert.match(layout.copy, /선택한 기구 세팅 메모/)
+            backupStyles.set(width, layout.backup)
+          } else {
+            assert.deepEqual(layout.headings, ['삭제되는 데이터', '루틴 보관'])
+            assert.match(layout.copy, /Google로 다시 가입하면 새 계정[\s\S]*파일의 루틴만[\s\S]*내보낸 계정에서만 복원/)
+            assert.deepEqual(layout.backup, backupStyles.get(width))
+          }
+        }
+        await click('루틴 내보내기', page)
+        await until(() => evaluate(`!!document.querySelector('section[aria-label="루틴 내보내기"]:not([hidden]) footer')`), 'F-74 export screen')
+        await click('설정으로', 'section[aria-label="루틴 내보내기"]:not([hidden])')
+        await until(() => evaluate(`!!document.querySelector('${page}')`), 'return to the original details')
+        await click(title, page)
+        await until(() => evaluate(`document.querySelector('dialog[open]')?.textContent.includes(${JSON.stringify(question)})`), question)
+        await click('취소', 'dialog[open]')
+        await until(() => evaluate(`!document.querySelector('dialog[open]') && !!document.querySelector('${page}')`), 'cancel leaves the details open')
+        assert.equal(requests.some(r => r.method !== 'GET' && [api + 'account/workout-reset', api + 'account'].includes(r.path)), false)
+        await click('설정으로', page)
+        await openSettings()
+      }
+      return
+    }
+
+    if (mode === 'routine-files') {
       const mixedName = '가져올 혼합 루틴'
       const file = '\n' + JSON.stringify({ format: 'overload-routines', version: 1, routines: [{
         name: mixedName, tag: 'MIXED', weightPlacements: [{

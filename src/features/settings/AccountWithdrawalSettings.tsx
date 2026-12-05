@@ -1,15 +1,24 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
-import { Button, Card, StatusNotice } from '../../components/ui.tsx'
+import { Button, StatusNotice } from '../../components/ui.tsx'
 import type { AuthController } from '../auth/controller.ts'
 import { WorkoutApi } from '../workout-online/api.ts'
 import type { Scope } from '../workout-online/types.ts'
 import { retiredWorkoutScope } from '../workout-online/workout-generation.ts'
 import type { RestExitGuard } from './RestSettings.tsx'
+import { DeletedDataCard, RoutineBackupCard } from './DataRemovalCards.tsx'
 import styles from './WorkoutResetSettings.module.css'
 
 const title = '회원 탈퇴'
+const deletedData = [
+  { icon: 'account', label: 'Overload 계정과 로그인 정보' },
+  { icon: 'routine', label: '전체 루틴과 주간 일정' },
+  { icon: 'history', label: '전체 운동 기록과 진행 중인 운동' },
+  { icon: 'growth', label: '승인 중량과 성장 기록' },
+  { icon: 'memo', label: '기구 세팅 메모와 개인 운동 설정' },
+  { icon: 'pending', label: '미전송 운동 데이터' },
+] as const
 const changed = '계정이나 운동 데이터가 바뀌었어요. 현재 상태에서 회원 탈퇴를 다시 시작해 주세요.'
 const unconfirmed = '회원 탈퇴 요청의 결과를 확인하지 못했어요. 조회 시점에 같은 계정의 로그인이 확인됐어요.'
 
@@ -118,20 +127,12 @@ export function AccountWithdrawalSettings({ userId, active, controller, proofRet
 
   return <section className={styles.page} hidden={!active} aria-label={title}>
     <RecordSubpageHeader title={title} backLabel="설정으로" headingRef={heading} backDisabled={!!pending} onBack={onBack} />
-    <Card className={styles.card}>
-      <h2>삭제되는 데이터</h2>
-      <ul>
-        <li>Overload 계정과 로그인 정보</li><li>전체 루틴과 주간 일정</li>
-        <li>전체 운동 기록과 진행 중인 운동</li><li>승인 중량과 성장 기록</li>
-        <li>기구 세팅 메모와 개인 운동 설정</li><li>미전송 운동 데이터</li>
-      </ul>
-      <p className={styles.warning}>모든 기기에서 로그아웃되며 삭제된 계정과 운동 기록은 복구할 수 없어요.</p>
-    </Card>
-    <Card className={styles.card}>
-      <h2>루틴 보관</h2>
-      <p>원하면 탈퇴 전에 루틴을 파일로 내보낼 수 있어요. 같은 이메일이나 Google로 다시 가입하면 새 계정이 만들어져요. 새 계정에서는 파일의 루틴만 가져올 수 있어요. 기구 세팅 메모의 가져오기 권한은 파일을 내보낸 계정에만 있어요.</p>
-      <Button disabled={!!pending} onClick={onExport}>루틴 내보내기</Button>
-    </Card>
+    <DeletedDataCard items={deletedData} warning={<>모든 기기에서 로그아웃돼요.<br />삭제된 계정과 운동 기록은 복구할 수 없어요.</>} />
+    <RoutineBackupCard disabled={!!pending} onExport={onExport}>
+      <p>원하면 탈퇴 전에 루틴을 파일로 내보낼 수 있어요.</p>
+      <p>같은 이메일이나 Google로 다시 가입하면 새 계정이 만들어져요. 새 계정에서는 파일의 루틴만 가져올 수 있어요.</p>
+      <p>기구 세팅 메모는 파일을 내보낸 계정에서만 복원할 수 있어요.</p>
+    </RoutineBackupCard>
     {issue && <StatusNotice error>{issue}</StatusNotice>}
     <Button variant="destructive" disabled={!!confirmation || pending === 'submit'} loading={pending === 'prepare'}
       keepLabelDuringLoading onClick={() => void prepare()}>{title}</Button>

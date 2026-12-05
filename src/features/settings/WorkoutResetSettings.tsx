@@ -6,9 +6,17 @@ import { WorkoutApi } from '../workout-online/api.ts'
 import type { AuthController } from '../auth/controller.ts'
 import type { Scope, WorkoutSettingsResponse } from '../workout-online/types.ts'
 import type { RestExitGuard } from './RestSettings.tsx'
+import { DeletedDataCard, RoutineBackupCard } from './DataRemovalCards.tsx'
 import styles from './WorkoutResetSettings.module.css'
 
 const title = '전체 운동 데이터 초기화'
+const deletedData = [
+  { icon: 'routine', label: '루틴 및 주간 일정' },
+  { icon: 'history', label: '전체 운동 기록과 진행 중인 운동' },
+  { icon: 'growth', label: '승인 중량과 성장 기록' },
+  { icon: 'memo', label: '기구 세팅 메모' },
+  { icon: 'pending', label: '미전송 운동 데이터와 기타 개인 운동 데이터' },
+] as const
 const requestCode = (error: unknown) => (error as { code?: string } | null)?.code
 const needsProof = (code?: string) => code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED' || code === 'REAUTH_EMAIL_REQUIRED'
 const uncertain = (code?: string) => !code || ['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID', 'REQUEST_SUPERSEDED',
@@ -149,19 +157,12 @@ export function WorkoutResetSettings({ userId, active, controller, proofReturn, 
         onClick={() => void run('check', signal => finish(outcome.scope, outcome.acknowledged, signal))}>정리 및 최신 상태 다시 확인</Button>}
       <Button variant="primary" disabled={!!pending} onClick={onDone}>설정으로 돌아가기</Button>
     </> : <>
-      <Card className={styles.card}>
-        <h2>삭제되는 데이터</h2>
-        <ul><li>루틴 및 주간 일정</li><li>전체 운동 기록과 진행 중인 운동</li><li>승인 중량과 성장 기록</li>
-          <li>기구 세팅 메모</li><li>미전송 운동 데이터와 기타 개인 운동 데이터</li></ul>
-        <p className={styles.warning}>삭제된 운동 기록은 복구할 수 없어요.</p>
-      </Card>
+      <DeletedDataCard items={deletedData} warning="삭제된 운동 기록은 복구할 수 없어요." />
       <Card className={styles.card}><h2>기본값으로 돌아가는 설정</h2><p>세트 사이 휴식, 휴식 타이머 알림, 디로딩 설정</p></Card>
       <Card className={styles.card}><h2>유지되는 정보</h2><p>계정, 로그인 수단, 대표 재인증 이메일, 로그인된 기기 및 세션</p></Card>
-      <Card className={styles.card}>
-        <h2>루틴 보관</h2>
+      <RoutineBackupCard disabled={!!pending} onExport={onExport}>
         <p>원하면 초기화 전에 루틴과 선택한 기구 세팅 메모를 파일로 보관할 수 있어요.</p>
-        <Button disabled={!!pending} onClick={onExport}>루틴 내보내기</Button>
-      </Card>
+      </RoutineBackupCard>
       {issue && <StatusNotice error>{issue}</StatusNotice>}
       {unconfirmed ? <Button variant="primary" loading={pending === 'check'} keepLabelDuringLoading
         onClick={() => void run('check', signal => reconcile(unconfirmed, signal))}>현재 운동 데이터 다시 확인</Button>
