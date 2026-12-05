@@ -396,12 +396,14 @@ async function runSettingsBrowser(t, mode = 'reload') {
 
     if (mode === 'data-removal') {
       const cases = [
-        { title: '전체 운동 데이터 초기화', question: '전체 운동 데이터를 초기화할까요?',
-          items: ['루틴 및 주간 일정', '전체 운동 기록과 진행 중인 운동', '승인 중량과 성장 기록', '기구 세팅 메모', '미전송 운동 데이터와 기타 개인 운동 데이터'],
+        { title: '전체 운동 데이터 초기화', intro: '운동 데이터 초기화', description: '가입 초기 운동 상태로 돌아가요.',
+          question: '전체 운동 데이터를 초기화할까요?', proofPath: api + 'auth/reauth/email/contact',
+          items: ['루틴 및 주간 일정', '전체 운동 기록과 진행 중인 운동', '승인 중량과 성장 기록', '기구 세팅 메모', '미전송 및 기타 개인 운동 데이터'],
           warning: '삭제된 운동 기록은 복구할 수 없어요.' },
-        { title: '회원 탈퇴', question: '회원 탈퇴할까요?',
+        { title: '회원 탈퇴', intro: 'Overload 회원 탈퇴', description: '계정과 운동 데이터가 모두 삭제돼요.',
+          question: '회원 탈퇴할까요?', proofPath: api + 'workout-settings',
           items: ['Overload 계정과 로그인 정보', '전체 루틴과 주간 일정', '전체 운동 기록과 진행 중인 운동', '승인 중량과 성장 기록', '기구 세팅 메모와 개인 운동 설정', '미전송 운동 데이터'],
-          warning: '모든 기기에서 로그아웃돼요.삭제된 계정과 운동 기록은 복구할 수 없어요.' },
+          warning: '모든 기기에서 로그아웃되며 삭제된 계정과 운동 기록은 복구할 수 없어요.' },
       ]
       const click = (label, root = 'main') => until(() => evaluate(`(() => {
         const b = [...document.querySelectorAll(${JSON.stringify(root + ' button')})].find(el => el.checkVisibility() && !el.disabled &&
@@ -414,44 +416,79 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await nav()
       await ready()
       await openSettings()
-      for (const { title, items, warning, question } of cases) {
+      for (const { title, intro, description, items, warning, question, proofPath } of cases) {
         await click(title)
         const page = `section[aria-label="${title}"]:not([hidden])`
         await until(() => evaluate(`!!document.querySelector('${page}')`), title)
-        for (const width of [320, 375, 393, 430]) {
-          await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: true })
+        for (const width of [320, 375, 393, 430, 1280]) {
+          await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 500 })
           const layout = await evaluate(`(() => {
             const page = document.querySelector('${page}'), list = page.querySelector('ul[aria-label="삭제되는 데이터"]');
             const rows = [...list.children], icons = rows.map(row => row.querySelector('svg'));
-            const warning = list.nextElementSibling, backup = page.querySelector('[aria-label="루틴 보관"]');
+            const scope = list.closest('.app-card'), warning = scope.lastElementChild, backup = page.querySelector('[aria-label="루틴 보관"]');
+            const listHeading = list.previousElementSibling, warningIcon = warning.querySelector('svg');
+            const cards = [...page.querySelectorAll(':scope > .app-card')];
             const link = backup.querySelector('button'), action = page.querySelector(':scope > button.destructive-action');
             const css = (node, names) => names.map(name => getComputedStyle(node)[name]);
             const style = getComputedStyle(warning), bounds = action.getBoundingClientRect();
+            const copy = cards.flatMap(card => [...card.querySelectorAll('h2, h3, p, li')]);
+            const splitWords = copy.flatMap(el => {
+              const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT), broken = [];
+              for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                for (const word of node.textContent.matchAll(/\\S+/gu)) {
+                  if (!/[가-힣]/u.test(word[0])) continue;
+                  const range = document.createRange();
+                  range.setStart(node, word.index);
+                  range.setEnd(node, word.index + word[0].length);
+                  if (new Set([...range.getClientRects()].map(rect => rect.top)).size > 1) broken.push(word[0]);
+                }
+              }
+              return broken;
+            });
             return { items: rows.map(row => row.textContent), warning: warning.textContent,
+              intro: scope.querySelector('h2').textContent, description: scope.querySelector('p').textContent,
+              dividers: [getComputedStyle(list.parentElement).borderTopWidth, style.borderTopWidth],
+              dangerColors: [listHeading, listHeading.querySelector('svg'), warningIcon].map(node => getComputedStyle(node).color),
+              itemColors: rows.map(row => getComputedStyle(row.querySelector('span')).color),
+              warningIcon: warningIcon.querySelector('path').getAttribute('d'),
+              cards: cards.map(card => [...card.querySelectorAll('h2')].map(node => node.textContent)),
+              padding: cards.every(card => getComputedStyle(card).paddingTop === getComputedStyle(card).paddingBottom),
+              rowsUndivided: rows.every(row => getComputedStyle(row).borderTopWidth === '0px'),
+              tab: document.querySelector('nav[aria-label="기본 탐색"] [aria-current="page"]')?.dataset.tab,
               icons: icons.map(svg => [svg.getBoundingClientRect().width, svg.getBoundingClientRect().height, svg.ariaHidden]),
               distinctIcons: new Set(icons.map(svg => svg.innerHTML)).size, aligned: icons.every(svg => svg.getBoundingClientRect().x === icons[0].getBoundingClientRect().x),
               notice: style.color === style.getPropertyValue('--status-danger-text').trim() || style.color === 'rgb(240, 183, 191)',
-              tinted: style.backgroundColor !== getComputedStyle(list.parentElement).backgroundColor,
-              headings: [...page.querySelectorAll('h2')].map(node => node.textContent), copy: backup.innerText,
+              transparent: style.backgroundColor === 'rgba(0, 0, 0, 0)',
+              copy: backup.innerText,
+              exportIcons: [backup.querySelector('h2 path'), link.querySelector('path')].map(path => path.getAttribute('d')),
+              splitWords, wrapStyles: copy.every(el => getComputedStyle(el).wordBreak === 'keep-all' && getComputedStyle(el).overflowWrap === 'break-word'),
               backup: [css(backup, ['backgroundColor', 'borderColor', 'borderRadius', 'padding', 'rowGap']),
                 css(backup.querySelector('h2'), ['fontSize', 'fontWeight', 'textAlign']), css(backup.querySelector('p'), ['fontSize', 'lineHeight']),
                 css(link, ['height', 'backgroundColor', 'borderRadius', 'color'])],
               action: [action.textContent, getComputedStyle(action).position, bounds.top >= backup.getBoundingClientRect().bottom, bounds.height],
-              fits: document.documentElement.scrollWidth <= innerWidth && [...rows, ...backup.querySelectorAll('p')].every(el => el.scrollWidth <= el.clientWidth),
+              fits: document.documentElement.scrollWidth <= innerWidth && copy.every(el => el.scrollWidth <= el.clientWidth),
             }
           })()`)
           assert.deepEqual(layout.items, items)
           assert.equal(layout.warning, warning)
+          assert.deepEqual([layout.intro, layout.description, layout.tab], [intro, description, 'settings'])
+          assert.deepEqual(layout.dividers, ['1px', '1px'])
           assert.equal(layout.distinctIcons, items.length)
-          assert.ok(layout.icons.every(icon => icon.join(',') === '18,18,true') && layout.aligned && layout.notice && layout.tinted && layout.fits, `${title} at ${width}px`)
+          assert.ok(layout.dangerColors.every(color => color === 'rgb(240, 100, 115)'))
+          assert.ok(layout.itemColors.every(color => color === 'rgb(240, 241, 244)'))
+          assert.match(layout.warningIcon, /^M22 12a10/)
+          for (const icon of layout.exportIcons) assert.match(icon, /^M12 15V3/)
+          assert.deepEqual(layout.splitWords, [], `${title} Korean word breaks at ${width}px`)
+          assert.ok(layout.icons.every(icon => icon.join(',') === '16,16,true') && layout.aligned && layout.notice && layout.transparent
+            && layout.wrapStyles && layout.rowsUndivided && layout.padding && layout.fits, `${title} at ${width}px`)
           assert.deepEqual(layout.action, [title, 'static', true, 48])
           if (title === cases[0].title) {
-            assert.deepEqual(layout.headings, ['삭제되는 데이터', '기본값으로 돌아가는 설정', '유지되는 정보', '루틴 보관'])
+            assert.deepEqual(layout.cards, [[intro], ['기본값으로 돌아가는 설정', '유지되는 정보'], ['루틴 보관']])
             assert.match(layout.copy, /선택한 기구 세팅 메모/)
             backupStyles.set(width, layout.backup)
           } else {
-            assert.deepEqual(layout.headings, ['삭제되는 데이터', '루틴 보관'])
-            assert.match(layout.copy, /Google로 다시 가입하면 새 계정[\s\S]*파일의 루틴만[\s\S]*내보낸 계정에서만 복원/)
+            assert.deepEqual(layout.cards, [[intro], ['루틴 보관']])
+            assert.match(layout.copy, /Google로 다시 가입해도 새 계정[\s\S]*루틴만 가져올 수 있으며[\s\S]*기구 세팅 메모는 가져올 수 없어요/)
             assert.deepEqual(layout.backup, backupStyles.get(width))
           }
         }
@@ -459,7 +496,39 @@ async function runSettingsBrowser(t, mode = 'reload') {
         await until(() => evaluate(`!!document.querySelector('section[aria-label="루틴 내보내기"]:not([hidden]) footer')`), 'F-74 export screen')
         await click('설정으로', 'section[aria-label="루틴 내보내기"]:not([hidden])')
         await until(() => evaluate(`!!document.querySelector('${page}')`), 'return to the original details')
-        await click(title, page)
+        const shell = `document.querySelector('${page}')`
+        const action = `${shell}.querySelector(':scope > button.destructive-action')`
+        const point = await evaluate(`(() => {
+          const button = ${action};
+          button.scrollIntoView({ block: 'center', behavior: 'instant' });
+          const {x, y, width, height} = button.getBoundingClientRect();
+          return {x: x + width / 2, y: y + height / 2};
+        })()`)
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point })
+        await until(() => evaluate(`${action}.matches(':hover') && getComputedStyle(${action}).backgroundColor === 'rgb(180, 55, 74)'`), 'hovered danger action')
+        const controls = () => evaluate(`[${action}, ${shell}.querySelector('[aria-label="루틴 보관"] button'), ${shell}.querySelector('header button')].map(button => {
+          const {color, backgroundColor, borderColor, opacity, filter} = getComputedStyle(button);
+          const {x, y, width, height} = button.getBoundingClientRect();
+          return {value:[color, backgroundColor, borderColor, opacity, filter, x, y, width, height], locked:button.disabled, spinner:!!button.querySelector('[data-button-spinner]')};
+        })`)
+        const before = (await controls()).map(button => button.value)
+        const requestsBefore = requests.filter(request => request.path === proofPath).length
+        const releaseProof = hold('GET ' + proofPath)
+        try {
+          await evaluate(`(() => { const b = ${action}; b.click(); b.click() })()`)
+          await until(() => requests.filter(request => request.path === proofPath).length === requestsBefore + 1, 'one preparation read')
+          const early = await controls()
+          assert.ok(early.every(button => button.locked && !button.spinner))
+          await until(async () => (await controls())[0].spinner, 'delayed progress on the originating action')
+          const waiting = await controls()
+          assert.deepEqual(waiting.map(button => button.value), before)
+          assert.deepEqual(waiting.map(button => button.spinner), [true, false, false])
+          assert.equal(await evaluate("!!document.querySelector('dialog[open]')"), false)
+          assert.equal(requests.filter(request => request.path === proofPath).length, requestsBefore + 1)
+        } finally {
+          await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 })
+          releaseProof()
+        }
         await until(() => evaluate(`document.querySelector('dialog[open]')?.textContent.includes(${JSON.stringify(question)})`), question)
         await click('취소', 'dialog[open]')
         await until(() => evaluate(`!document.querySelector('dialog[open]') && !!document.querySelector('${page}')`), 'cancel leaves the details open')

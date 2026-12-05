@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
+import { settingsIcons } from '../../components/icons/settings.tsx'
 import { Button, StatusNotice } from '../../components/ui.tsx'
 import type { AuthController } from '../auth/controller.ts'
 import { WorkoutApi } from '../workout-online/api.ts'
@@ -127,14 +128,13 @@ export function AccountWithdrawalSettings({ userId, active, controller, proofRet
 
   return <section className={styles.page} hidden={!active} aria-label={title}>
     <RecordSubpageHeader title={title} backLabel="설정으로" headingRef={heading} backDisabled={!!pending} onBack={onBack} />
-    <DeletedDataCard items={deletedData} warning={<>모든 기기에서 로그아웃돼요.<br />삭제된 계정과 운동 기록은 복구할 수 없어요.</>} />
-    <RoutineBackupCard disabled={!!pending} onExport={onExport}>
-      <p>원하면 탈퇴 전에 루틴을 파일로 내보낼 수 있어요.</p>
-      <p>같은 이메일이나 Google로 다시 가입하면 새 계정이 만들어져요. 새 계정에서는 파일의 루틴만 가져올 수 있어요.</p>
-      <p>기구 세팅 메모는 파일을 내보낸 계정에서만 복원할 수 있어요.</p>
-    </RoutineBackupCard>
+    <DeletedDataCard icon={settingsIcons.withdraw} title="Overload 회원 탈퇴" description="계정과 운동 데이터가 모두 삭제돼요."
+      items={deletedData} warning="모든 기기에서 로그아웃되며 삭제된 계정과 운동 기록은 복구할 수 없어요." />
+    <RoutineBackupCard pending={!!pending} onExport={onExport} description="탈퇴 전에 루틴을 파일로 보관할 수 있어요."
+      note={<><p>같은 이메일이나 Google로 다시 가입해도 새 계정이 만들어져요.</p>
+        <p>새 계정에서는 루틴만 가져올 수 있으며, 기구 세팅 메모는 가져올 수 없어요.</p></>} />
     {issue && <StatusNotice error>{issue}</StatusNotice>}
-    <Button variant="destructive" disabled={!!confirmation || pending === 'submit'} loading={pending === 'prepare'}
+    <Button variant="destructive" pending={!!confirmation || pending === 'submit'} loading={pending === 'prepare'}
       keepLabelDuringLoading onClick={() => void prepare()}>{title}</Button>
     <ActionDialog kind="destructive" open={active && !!confirmation} title="회원 탈퇴할까요?"
       description={<><p>계정과 모든 개인 운동 데이터가 삭제돼요. 진행 중인 운동과 미전송 데이터도 모두 폐기돼요.</p>

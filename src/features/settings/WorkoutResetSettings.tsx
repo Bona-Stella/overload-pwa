@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
+import { settingsIcons } from '../../components/icons/settings.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { WorkoutApi } from '../workout-online/api.ts'
 import type { AuthController } from '../auth/controller.ts'
 import type { Scope, WorkoutSettingsResponse } from '../workout-online/types.ts'
 import type { RestExitGuard } from './RestSettings.tsx'
-import { DeletedDataCard, RoutineBackupCard } from './DataRemovalCards.tsx'
+import { DataRemovalHeading, DeletedDataCard, RoutineBackupCard } from './DataRemovalCards.tsx'
 import styles from './WorkoutResetSettings.module.css'
 
 const title = '전체 운동 데이터 초기화'
@@ -15,7 +16,7 @@ const deletedData = [
   { icon: 'history', label: '전체 운동 기록과 진행 중인 운동' },
   { icon: 'growth', label: '승인 중량과 성장 기록' },
   { icon: 'memo', label: '기구 세팅 메모' },
-  { icon: 'pending', label: '미전송 운동 데이터와 기타 개인 운동 데이터' },
+  { icon: 'pending', label: '미전송 및 기타 개인 운동 데이터' },
 ] as const
 const requestCode = (error: unknown) => (error as { code?: string } | null)?.code
 const needsProof = (code?: string) => code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED' || code === 'REAUTH_EMAIL_REQUIRED'
@@ -155,18 +156,26 @@ export function WorkoutResetSettings({ userId, active, controller, proofReturn, 
       {!outcome.settings && <StatusNotice error>새 운동 설정을 불러오지 못했어요.</StatusNotice>}
       {(!outcome.cleaned || !outcome.settings) && <Button loading={pending === 'check'} keepLabelDuringLoading
         onClick={() => void run('check', signal => finish(outcome.scope, outcome.acknowledged, signal))}>정리 및 최신 상태 다시 확인</Button>}
-      <Button variant="primary" disabled={!!pending} onClick={onDone}>설정으로 돌아가기</Button>
+      <Button variant="primary" pending={!!pending} onClick={onDone}>설정으로 돌아가기</Button>
     </> : <>
-      <DeletedDataCard items={deletedData} warning="삭제된 운동 기록은 복구할 수 없어요." />
-      <Card className={styles.card}><h2>기본값으로 돌아가는 설정</h2><p>세트 사이 휴식, 휴식 타이머 알림, 디로딩 설정</p></Card>
-      <Card className={styles.card}><h2>유지되는 정보</h2><p>계정, 로그인 수단, 대표 재인증 이메일, 로그인된 기기 및 세션</p></Card>
-      <RoutineBackupCard disabled={!!pending} onExport={onExport}>
-        <p>원하면 초기화 전에 루틴과 선택한 기구 세팅 메모를 파일로 보관할 수 있어요.</p>
-      </RoutineBackupCard>
+      <DeletedDataCard icon={settingsIcons.reset} title="운동 데이터 초기화" description="가입 초기 운동 상태로 돌아가요."
+        items={deletedData} warning="삭제된 운동 기록은 복구할 수 없어요." />
+      <Card className={styles.card}>
+        <div className={styles.detailGroup}>
+          <DataRemovalHeading icon={settingsIcons.sliders}>기본값으로 돌아가는 설정</DataRemovalHeading>
+          <p className={styles.description}>세트 사이 휴식 · 휴식 타이머 알림 · 디로딩 설정</p>
+        </div>
+        <div className={`${styles.divided} ${styles.detailGroup}`}>
+          <DataRemovalHeading icon={settingsIcons.shield} tone="protected">유지되는 정보</DataRemovalHeading>
+          <p className={styles.description}>계정 · 로그인 수단 · 대표 재인증 이메일 · 로그인된 기기 및 세션</p>
+        </div>
+      </Card>
+      <RoutineBackupCard pending={!!pending} onExport={onExport}
+        description="초기화 전에 루틴과 선택한 기구 세팅 메모를 파일로 보관할 수 있어요." />
       {issue && <StatusNotice error>{issue}</StatusNotice>}
       {unconfirmed ? <Button variant="primary" loading={pending === 'check'} keepLabelDuringLoading
         onClick={() => void run('check', signal => reconcile(unconfirmed, signal))}>현재 운동 데이터 다시 확인</Button>
-        : <Button variant="destructive" disabled={!!confirmation || pending === 'submit'} loading={pending === 'prepare'}
+        : <Button variant="destructive" pending={!!confirmation || pending === 'submit'} loading={pending === 'prepare'}
           keepLabelDuringLoading onClick={() => void prepare()}>{title}</Button>}
     </>}
     <ActionDialog kind="destructive" open={active && !!confirmation} title="전체 운동 데이터를 초기화할까요?"
