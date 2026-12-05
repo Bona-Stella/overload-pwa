@@ -181,7 +181,7 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
   </>
 }
 
-export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, onInvalid, workoutApi, schedule = null, scheduleLoading, scheduleIssue, onRetrySchedule, initialPreset, enabled=true, visible=true, deletedRecords, refreshRef, sharedOverviewRevision }: { enabled?:boolean; visible?: boolean; deletedRecords?: ReadonlySet<string>; refreshRef?: Ref<() => boolean>;
+export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, onInvalid, workoutApi, schedule = null, scheduleLoading, scheduleIssue, onRetrySchedule, initialPreset, enabled=true, visible=true, deletedRecords, refreshRef, sharedOverviewRevision, onNavigationReady }: { enabled?:boolean; visible?: boolean; deletedRecords?: ReadonlySet<string>; refreshRef?: Ref<() => boolean>;
   api: StatisticsApi; scope: Scope; refreshKey: string; onOpen: (id: string) => void; onInvalid: (error: unknown) => void; workoutApi?: WorkoutApi; schedule?: LiveSchedule | null
   recentContent?: ReactNode
   initialPreset?: string
@@ -190,6 +190,7 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   scheduleLoading?: boolean
   scheduleIssue?: string
   onRetrySchedule?: () => void
+  onNavigationReady?: (ready: boolean) => void
 }) {
   const preview = useRecordPreview()
   const canRead = enabled && visible
@@ -353,6 +354,9 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   const recentRefresh = useRef<(() => Promise<void>) | null>(null)
   const recentRefreshPending = useRef(false)
   const weekSettled = !!overviews.find(item => item.request === weekRequest) || failures.week?.request === weekRequest
+  const settleRecent = useCallback((settled: boolean) => {
+    onNavigationReady?.(canRead && screen === 'summary' && weekSettled && settled)
+  }, [onNavigationReady, canRead, screen, weekSettled])
   useImperativeHandle(refreshRef, () => () => {
     if (!canRead || screen !== 'summary' || !weekSettled || recentRefreshPending.current) return false
     retry('week')
@@ -429,7 +433,7 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
               trend: activityTrend.data, trendLabel: activityTrend.label, trendPending: !pending && activityTrend.pending, trendIssue: pending ? undefined : activityTrend.issue, retryTrend: activityTrend.retry } : undefined} activityState={activityState}/>
         </div> : !issue && !refreshing && <StatisticsWait pending skeleton label="운동 통계를 불러오는 중입니다." />}
         {(requestIssue || retryingOverview) && (displayed ? retryOverview : <ContentError title={readIssue} action={retryOverview} />)}
-        {shown === 'summary' && <section className={`recent-records ${styles.recent}`}>{workoutApi ? <RecordFeed enabled={canRead} deletedRecords={deletedRecords} cached={recentPage} onPage={setRecentPage} api={workoutApi} scope={scope} refreshKey={refreshKey} onOpen={openRecent} onInvalid={onInvalid} timeZone={schedule?.timeZone} onViewAll={()=>openScreen('history')} refreshRef={recentRefresh} recent /> : <><div className={styles.recentHeading}><h2>최근 운동</h2><Button compact variant="quiet" onClick={() => openScreen('history')}>전체 보기 {iconGlyphs.next}</Button></div><p>최근 7일 데이터 연결 필요</p></>}</section>}</>}
+        {shown === 'summary' && <section className={`recent-records ${styles.recent}`}>{workoutApi ? <RecordFeed enabled={canRead} deletedRecords={deletedRecords} cached={recentPage} onPage={setRecentPage} api={workoutApi} scope={scope} refreshKey={refreshKey} onOpen={openRecent} onInvalid={onInvalid} timeZone={schedule?.timeZone} onViewAll={()=>openScreen('history')} refreshRef={recentRefresh} onReadSettled={onNavigationReady && settleRecent} recent /> : <><div className={styles.recentHeading}><h2>최근 운동</h2><Button compact variant="quiet" onClick={() => openScreen('history')}>전체 보기 {iconGlyphs.next}</Button></div><p>최근 7일 데이터 연결 필요</p></>}</section>}</>}
     {retainPlan && workoutApi && <div hidden={shown !== 'plan'} className="statistics-plan">
       <WeeklyMusclePlan initialPreset={initialPreset} api={workoutApi} scope={scope} schedule={schedule} refreshKey={refreshKey} onInvalid={onInvalid} active={enabled && (screen === 'plan' || requestedScreen === 'plan')} onReadSettled={settlePlan} />
     </div>}

@@ -28,6 +28,7 @@ const reauth = '/api/v1/auth/reauth/email'
 const emailLink = '/api/v1/auth/identities/email/link'
 const unlink = '/api/v1/auth/identities/google/unlink'
 const g01 = location.pathname === '/g01'
+const f59 = location.pathname === '/f59'
 const checks = [], measurements = {}, requests = [], holds = new Map()
 const check = (name, actual, expected) => checks.push({ name, actual, expected })
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
@@ -168,6 +169,7 @@ async function tap(name, times = 1) {
   }
 }
 const collapsed = () => visible('nav[aria-label="기본 탐색"]')?.dataset.collapsed === 'true'
+const selectedTab = () => visible('nav [aria-current="page"]')?.dataset.tab
 const position = () => [history.length, history.state, location.href, scrollY]
 const startButton = () => visible('[data-click-action="start"]:not(:disabled)')
 const routineFilter = () => visible('button[data-dropdown-label="저장된 루틴 필터"]')
@@ -222,20 +224,18 @@ async function inactiveReads() {
   await measure('homeReturnWithDelayedRead', () => tap('home'))
   check('A-04 return requests the current home keys',
     [recent.some(read => !read.signal.aborted), week.some(read => !read.signal.aborted)], [true, true])
-  check('A-04 valid recent and weekly body stays mounted while revalidating', [
+  check('F-59 the routine screen and its scroll stay visible before Home is ready', [
+    selectedTab(), scrollY, !!visible('[data-loading-skeleton]'),
+  ], ['routines', 100, false])
+  release(closed)
+  release(overview)
+  await until(() => startButton() && document.body.innerText.includes(routineDetail.name), 'home displays the updated version')
+  check('A-04 valid recent and weekly body is present on the first Home frame', [
     !!visible('section[aria-label="홈"] [aria-label="이번 주 일정"] button[aria-current="date"]'),
     visible('section[aria-label="홈"] [aria-label="최근 운동"]')?.innerText.includes('아직 운동 기록이 없어요'),
     !!visible('[data-loading-skeleton="home-recent"],[data-loading-skeleton="home-week"]'),
   ], [true, true, false])
-  check('F-17 cached home is visible at the top before delayed reads settle', scrollY, 0)
-  scrollTo(0, 90)
-  await flush()
-  const homeScroll = scrollY
-  release(closed)
-  release(overview)
-  await until(() => startButton() && document.body.innerText.includes(routineDetail.name), 'home displays the updated version')
-  await flush()
-  check('F-17 the response does not reset manual scroll', [homeScroll, scrollY], [90, 90])
+  check('F-17 the destination opens at the top when it is ready', scrollY, 0)
   scrollTo(0, 0)
   await flush()
   routineDetail = { ...routine, version: (BigInt(routineDetail.version) + 1n).toString() }
@@ -313,7 +313,7 @@ async function inactiveRecovery() {
   const pending = hold(closed)
   await tap('home')
   await until(() => pending.length, 'deferred home request on return')
-  check('A-04 declined response from hidden home did not clear its valid body', cachedRecent(), true)
+  check('F-59 Home is still hidden while the current recent read is unsettled', selectedTab(), 'routines')
   release(closed, 'GET', response({ code: 'WORKOUT_DATA_READ_FAILED' }, 503))
   await until(() => document.body.innerText.includes('최근 운동을 모두 불러오지 못했어요'), 'cache revalidation error')
   check('A-04 ordinary read failure keeps the valid body', cachedRecent(), true)
@@ -490,18 +490,21 @@ async function tabReentryScroll() {
     check('F-17 modal Back preserves the settings offset and entry', [scrollY, history.state.overloadNavigation.index], [before, index])
 
     const restLink = [...document.querySelectorAll('button')].find(item => item.checkVisibility() && item.textContent.includes('세트 사이 휴식'))
-    restLink.click()
-    await until(() => visible('section[aria-label="세트 사이 휴식"]'), 'rest settings opened')
-    check('F-17 settings subpage opens at the top', scrollY, 0)
-    button('편집').click()
-    const field = await until(() => visible('button[aria-label="6~10회 휴식 (초)"]'), 'rest draft wheel')
-    field.click()
-    ;(await until(() => button('직접 입력'), 'rest direct entry')).click()
-    const input = await until(() => visible('dialog[open] input'), 'rest input')
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '1234')
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    button('확인').click()
-    await until(() => field.textContent === '1234', 'confirmed rest draft')
+    const editRest = async value => {
+      restLink.click()
+      await until(() => visible('section[aria-label="세트 사이 휴식"]'), 'rest settings opened')
+      check('F-17 settings subpage opens at the top', scrollY, 0)
+      button('편집').click()
+      const field = await until(() => visible('button[aria-label="6~10회 휴식 (초)"]'), 'rest draft wheel')
+      field.click()
+      ;(await until(() => button('직접 입력'), 'rest direct entry')).click()
+      const input = await until(() => visible('dialog[open] input'), 'rest input')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      button('확인').click()
+      return until(() => field.textContent === value && field, 'confirmed rest draft')
+    }
+    const field = await editRest('1234')
     const restScroll = await offset(180)
     const restEntry = history.state.overloadNavigation
     history.back()
@@ -517,6 +520,11 @@ async function tabReentryScroll() {
     await until(() => !visible('section[aria-label="세트 사이 휴식"]'), 'return to settings')
     await flush()
     check('F-17 accepted app Back returns to the top and restores focus', [scrollY, document.activeElement === restLink], [0, true])
+    await editRest('1235')
+    await tap('home')
+    ;(await until(() => button('버리기'), 'tab navigation protects the rest draft')).click()
+    await until(() => selectedTab() === 'home' && startButton(), 'Home after draft discard')
+    check('F-59 the draft confirmation completes the waiting tab navigation', scrollY, 0)
   } finally { padding.remove() }
 }
 
@@ -554,6 +562,115 @@ async function recoveryAndStart() {
     [(await store.copies(scope)).some(copy => copy.sessionId === sent.id), await store.attempt(scope), cachedWorkoutSettings(scope)?.version], [true, null, '2'])
 }
 
+async function tabPublication() {
+  const selectors = { home: '홈', routines: '루틴', history: '운동 기록·분석', settings: '설정' }
+  const section = tab => visible(`main section[aria-label="${selectors[tab]}"]`)
+  const sample = () => {
+    const tab = selectedTab()
+    const content = section(tab)
+    return {
+      tab, sections: Object.keys(selectors).filter(section),
+      placeholder: !!visible('main [data-loading-skeleton], main article[aria-busy="true"]'),
+      content: content?.innerText, size: content?.offsetHeight,
+      grayLock: [...document.querySelectorAll('nav button[data-button-pending]')].some(button => getComputedStyle(button).opacity !== '1'),
+    }
+  }
+  async function transition(name, from, to, arrive, select = tap) {
+    await until(() => selectedTab() === from && section(from) && !sample().placeholder, from + ' ready')
+    const frames = [sample()]
+    let frameId = requestAnimationFrame(function record() {
+      frames.push(sample())
+      frameId = requestAnimationFrame(record)
+    })
+    try {
+      await select(to)
+      await arrive()
+      await until(() => selectedTab() === to, to + ' published')
+      await flush()
+      check(name + ' paints only the source and the complete destination', [
+        [...new Set(frames.map(frame => frame.tab))],
+        frames.every(frame => frame.sections.join() === frame.tab && !frame.placeholder && !frame.grayLock),
+        frames.every(frame => {
+          const first = frames.find(previous => previous.tab === frame.tab)
+          return frame.content === first?.content && frame.size === first?.size
+        }),
+      ], [[from, to], true, true])
+    } finally { cancelAnimationFrame(frameId) }
+  }
+  await until(startButton, 'initial Home')
+  await transition('F-59 initial routines', 'home', 'routines', flush)
+  const week = hold(overview), recent = hold(closed)
+  await transition('F-59 cold history with independent reads', 'routines', 'history', async () => {
+    await until(() => week.length && recent.length, 'both history requests')
+    check('F-59 destination control blocks duplicates without changing selection', [
+      document.querySelector('nav [data-tab="history"]').disabled, selectedTab(), week.length, recent.length,
+    ], [true, 'routines', 1, 1])
+    release(overview)
+    await flush()
+    check('F-59 Overview alone cannot publish history', selectedTab(), 'routines')
+    release(closed)
+  })
+  const account = hold(devices)
+  await transition('F-59 cold settings', 'history', 'settings', async () => {
+    await until(() => account.length, 'account summary requested')
+    await flush()
+    release(devices)
+  })
+  const unchangedFrom = requests.length
+  await transition('F-59 warm Home', 'settings', 'home', flush)
+  check('F-59 warm Home uses its existing cache', [count(overview, 'GET', unchangedFrom), count(closed, 'GET', unchangedFrom)], [0, 0])
+
+  const first = hold(devices)
+  await transition('F-59 latest selection during a slow request', 'home', 'routines', async () => {
+    await until(() => first.length, 'superseded settings read')
+    await tap('routines')
+    await until(() => first[0].signal.aborted, 'settings canceled')
+    release(devices)
+  }, () => tap('settings'))
+
+  routineDetail = { ...routine, version: (BigInt(routine.version) + 1n).toString(), name: '새로 확인된 루틴' }
+  routineSummaries = [{ ...bootstrap.routines[0], version: routineDetail.version, name: routineDetail.name }]
+  await tap('routines')
+  await until(() => section('routines')?.innerText.includes(routineDetail.name) && !visible('[data-button-pending]'), 'routine revision updated')
+  const homeDetail = hold(routines + '/' + routine.id)
+  await transition('F-59 invalidated Home', 'routines', 'home', async () => {
+    await until(() => homeDetail.length, 'new routine detail requested')
+    await flush()
+    release(routines + '/' + routine.id)
+  })
+  check('F-59 first Home display uses the changed routine', section('home').innerText.includes(routineDetail.name), true)
+  const previous = sample()
+  routineDetail = { ...routineDetail, version: (BigInt(routineDetail.version) + 1n).toString(), name: '다시 갱신한 루틴' }
+  routineSummaries = [{ ...routineSummaries[0], version: routineDetail.version, name: routineDetail.name }]
+  const updatedDetail = hold(routines + '/' + routine.id)
+  await tap('home')
+  await until(() => updatedDetail.length, 'Home re-read for the newer version')
+  await flush()
+  check('F-59 a visible Home keeps the plan and action while a replacement is pending',
+    [sample().content, sample().size, sample().placeholder, getComputedStyle(visible('[data-click-action="start"]')).opacity],
+    [previous.content, previous.size, false, '1'])
+  release(routines + '/' + routine.id)
+  await until(() => startButton() && section('home').innerText.includes(routineDetail.name), 'updated Home retap')
+  const result = hold(devices)
+  await transition('F-59 failed settings read', 'home', 'settings', async () => {
+    await until(() => result.length, 'pending failing settings read')
+    release(devices, 'GET', response({ code: 'WORKOUT_DATA_READ_FAILED' }, 503))
+  })
+  await until(() => visible('main [data-refresh]'), 'settings retry available')
+  check('F-59 the failed read clears the navigation lock', !!tab('settings'), true)
+
+  await tap('home')
+  await until(() => selectedTab() === 'home', 'back on Home')
+  const oldAccount = hold(devices)
+  await tap('settings')
+  await until(() => oldAccount.length, 'previous session summary')
+  auth.invalidateLocalWorkoutAccess()
+  await until(() => !selectedTab() && !section('home'), 'account fence hides the source')
+  release(devices)
+  await flush()
+  check('F-59 a late settings response cannot restore an invalidated account', [oldAccount[0].signal.aborted, selectedTab(), !!section('settings')], [true, undefined, false])
+}
+
 try {
   if (g01) { hasGoogle = true; maskedEmail = 'n***@***' }
   await auth.start()
@@ -562,7 +679,7 @@ try {
     removeGoogle: () => { hasGoogle = false }, setEmailLinked: value => { emailLoginLinked = value }, saveSettings: body => { serverSettings = body },
     benchmarkPath: () => startPath + '/' + active.id + '/benchmarks', setBenchmark: value => { benchmarkAvailable = value },
     scope: () => ({ ...scope, active })
-  }) : [inactiveReads, inactiveRecovery, repeatedHome, otherTabs, tabReentryScroll, recoveryAndStart]
+  }) : f59 ? [tabPublication] : [inactiveReads, inactiveRecovery, repeatedHome, otherTabs, tabReentryScroll, recoveryAndStart]
   for (const scenario of scenarios) {
     try { await scenario() }
     catch (error) {

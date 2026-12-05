@@ -42,8 +42,9 @@ export function screenStability(env) {
   const openTab = async name => {
     const selected = () => visible('nav button[data-tab="' + name + '"][aria-current="page"]')
     if (selected()) return
+    const collapsed = visible('nav[data-collapsed="true"] [aria-current="page"]')
+    if (collapsed) await tap(collapsed.dataset.tab)
     await tap(name)
-    if (!selected()) await tap(name)
     await until(selected, name + ' tab selected')
   }
   const type = (input, text) => {
@@ -152,6 +153,7 @@ export function screenStability(env) {
       await until(() => three.getAttribute('aria-pressed') === 'true', 'fast growth switch')
       check('F-24 fast growth switch keeps cards and skips the spinner', [watched.mounted(), spinner(three)], [true, false])
       await click('기록으로')
+      await until(() => visible('.record-screen[data-tab-overview]'), 'record root before another tab')
     } finally { watched.stop() }
   }
 
@@ -268,6 +270,7 @@ export function screenStability(env) {
         [page.contains(retryLink), !retryLink.disabled, page.contains(proofCard), page.contains(device), auth.getSnapshot().issue?.code,
           !!page.querySelector('a[href="#account-email-proof"]')], [true, true, true, true, 'EMAIL_OWNERSHIP_PROOF_REQUIRED', false])
       await click('설정으로')
+      await flush()
     } finally { release(unlink, 'POST') }
   }
 

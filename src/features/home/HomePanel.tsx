@@ -2,7 +2,7 @@ import { cardioRecordedValue } from '../workout-online/cardio-measurement.ts'
 import { compactDuration, formatDuration } from '../../components/duration.ts'
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import type { ReactNode } from 'react'
-import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
@@ -110,6 +110,7 @@ type Props = {
   routineRefreshes?: OnlineState['routineRefreshes']
   onRetryRoutineRefresh?: (routineId: string) => void
   onReadPending?: (pending: boolean) => void
+  onNavigationReady?: (ready: boolean) => void
   sharedOverviewRevision?: string
   tabRefreshing?: boolean
 }
@@ -187,7 +188,7 @@ export function HomePanel(props: Props) {
   useLayoutEffect(() => cancelRoutineRead, [cancelRoutineRead, selectionContext])
 
   function chooseRoutine(next: RoutineOverride | null) {
-    if (!canChooseRoutine) return
+    if (!canChooseRoutine || holdingPlan) return
     routineRead.cancel()
     setSelectionIssue(null)
     const { chosenId: id } = routineSelection(routines, preset?.assignments ?? [], today, next)
@@ -264,8 +265,9 @@ export function HomePanel(props: Props) {
   useEffect(() => {
     if (canRead) return readRecent()
   }, [api, scope, owner, recentRequest, canRead])
-  const data = schedule && preset ? { summaries: routines, schedule: { version: schedule.appliedVersion ?? '0', assignments: preset.assignments },
-    routines: new Map(detail ? [[detail.id, detail]] : []), unavailable: detailFailed && chosenId ? [chosenId] : [] } : null
+  const data = useMemo(() => schedule && preset ? { summaries: routines, schedule: { version: schedule.appliedVersion ?? '0', assignments: preset.assignments },
+    routines: new Map(detail ? [[detail.id, detail]] : []), unavailable: detailFailed && chosenId ? [chosenId] : [] } : null,
+  [schedule, preset, routines, detail, detailFailed, chosenId])
   const loading = !data && training.loading
   const week = hasSchedule && weekly?.context === context ? weekly.data : null
   const weekUnavailable = weekly?.key !== requestKey && weekFailed === requestKey || !hasSchedule && !training.loading
@@ -283,19 +285,33 @@ export function HomePanel(props: Props) {
     ?? (displayRecentRows && recentResult?.failed ? '최근 운동을 모두 불러오지 못했어요.' : undefined)
   const refreshing = props.busy || training.loading || detailPending || hasSchedule && !weekUnavailable && weekly?.key !== requestKey
     || recentResult?.request !== recentRequest
+  const settledPlan = !!data && !training.loading && !detailPending && (weekly?.key === requestKey || weekUnavailable)
+  const plan = useMemo(() => ({ data, week, today, override, schedule }), [data, week, today, override, schedule])
+  const [lastPlan, setLastPlan] = useState<typeof plan | null>(null)
+  if (canRead && settledPlan && week && !detailFailed && lastPlan !== plan) setLastPlan(plan)
+  else if ((!data || detailFailed || weekUnavailable && !week) && lastPlan) setLastPlan(null)
+  // A visible Home can learn about a new schedule or routine version before its detail and Overview arrive.
+  const holdingPlan = props.startupHome === true && !!data && !!lastPlan && !settledPlan && !detailFailed
+    && (!weekUnavailable || !!week) && !finishPending && !props.active && !props.attempt
+  const shown = holdingPlan ? lastPlan : plan
   const { onReadPending } = props
   useLayoutEffect(() => { onReadPending?.(canRead && refreshing) }, [onReadPending, canRead, refreshing])
+  const navigationReady = canRead && !refreshing && !training.busy
+    && (!!protection || !training.analysisPending)
+  const { onNavigationReady } = props
+  useLayoutEffect(() => { onNavigationReady?.(navigationReady) }, [onNavigationReady, navigationReady])
   return <HomeView {...props} localReady={props.localReady && editingSupported}
     localIssue={props.localIssue ?? (!editingSupported ? '이 환경에서 운동 편집 잠금을 사용할 수 없어요.' : undefined)}
-    data={data} selection={{ override, setOverride: chooseRoutine }} detailPending={detailPending} changingRoutine={changingRoutine}
+    data={shown.data} selection={{ override: shown.override, setOverride: chooseRoutine }} detailPending={!holdingPlan && detailPending}
+    changingRoutine={changingRoutine} updatingPlan={holdingPlan}
     startReadIssue={props.readIssue ?? training.issue}
-    week={week ?? undefined} weekFailed={weekUnavailable} finishPending={finishPending} today={today} loading={loading}
+    week={shown.week ?? undefined} weekFailed={weekUnavailable} finishPending={finishPending} today={shown.today} loading={loading}
     homeFailed={!!training.issue && !data} refreshing={refreshing}
     recentRows={displayRecentRows} recentFailed={recentResult?.failed}
-    canStart={canRead && editingSupported && props.localReady && !props.readIssue && training.canWrite}
+    canStart={canRead && editingSupported && props.localReady && !props.readIssue && training.canWrite && !holdingPlan}
     protectedView={protectedView} completeRest={training.completeRest} protectionNotice={protectionNotice} refreshIssue={selectionIssue ?? refreshIssue} feedbackVisible={props.startupHome !== false}
     header={<HomeTrainingHeader analysis={analysis} protection={protection} />}
-    presetFilter={schedule ? { presets: schedule.presets, activeId: schedule.activeId, visit: props.visit } : undefined}
+    presetFilter={shown.schedule ? { presets: shown.schedule.presets, activeId: shown.schedule.activeId, visit: props.visit } : undefined}
     showHttpNote={!!review && !editingSupported} onRefresh={() => {
       if (props.onRefreshRoutines) props.onRefreshRoutines()
       else { refresh(); setReload(n => n + 1) }
@@ -322,6 +338,7 @@ type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'localReady' | 
   homeFailed?: boolean
   refreshing?: boolean
   tabRefreshing?: boolean
+  updatingPlan?: boolean
   detailPending?: boolean
   changingRoutine?: boolean
   selection?: { override: RoutineOverride | null; setOverride: (value: RoutineOverride | null) => void }
@@ -380,12 +397,12 @@ export function HomeView(props: HomeViewProps) {
   const showStart = props.attempt || props.action === 'start'
     || !hideStartForRest && !completed && !checkingToday && (!!chosenId || !!data && !props.hideChooser)
   const startLabel = hideStartForRest && props.attempt ? '기존 시작 요청 다시 확인' : '운동 시작'
-  const chooserLocked = props.busy && !props.tabRefreshing || !!props.action || !!props.active || props.attempt || props.protectedView
+  const chooserLocked = props.updatingPlan || props.busy && !props.tabRefreshing || !!props.action || !!props.active || props.attempt || props.protectedView
   const routineRefresh = chosenId && !completed && !checkingToday && !props.active && !props.attempt ? props.routineRefreshes?.get(chosenId) : undefined
   const startable = (detail: Routine | null | undefined) => !!detail && (activeWeights(detail).length > 0 || activeCardio(detail).length > 0)
   const canStart = props.canStart && !chooserLocked && !routineRefresh && !props.detailPending && startable(chosen)
   const startDisabled = !props.action && (props.busy || (props.attempt ? !props.localReady : !canStart))
-  const startPending = (props.changingRoutine || !!props.tabRefreshing && startDisabled) && !props.attempt && !props.protectedView && props.localReady && startable(chosen)
+  const startPending = (props.changingRoutine || (props.tabRefreshing || props.updatingPlan) && startDisabled) && !props.attempt && !props.protectedView && props.localReady && startable(chosen)
   const resumeLoading = props.action === 'resume'
   const hasExercises = ({ scheduleSummary }: RoutineList['routines'][number]) => scheduleSummary.weightExerciseCount + scheduleSummary.cardioExerciseCount > 0
   const noUsableRoutine = !!data && !data.summaries.some(hasExercises)
@@ -455,6 +472,7 @@ export function HomeView(props: HomeViewProps) {
         </div>}
         {restFilter ? <div className={dropdown.scroll} data-dropdown-scroll role="group" aria-label="선택할 루틴">
           <button className={dropdown.item} data-dropdown-item data-description type="button" aria-pressed={restSelected} disabled={chooserLocked}
+            data-button-pending={props.updatingPlan || undefined}
             onClick={() => { setOverride({ date: today, routineId: null }); close() }}>
             <span className={styles.choiceTitle}><strong className={optionText.title}>휴식</strong></span><small className={optionText.description}>오늘은 운동하지 않고 쉬어갑니다.</small>
           </button>
@@ -466,6 +484,7 @@ export function HomeView(props: HomeViewProps) {
           const days = (filteredPreset ?? data.schedule).assignments.filter(a => a.routineId === r.id).map(a => weekdays[a.dayOfWeek - 1]).join('·')
           const assignmentLabel = days || (presetFilter ? assignedIds.has(r.id) ? '다른 일정 배정' : '미배정' : '요일 미지정')
           return <button className={dropdown.item} data-dropdown-item data-description type="button" key={r.id} aria-pressed={chosenId === r.id} disabled={!hasExercises(r) || chooserLocked || props.routineRefreshes?.has(r.id)}
+            data-button-pending={props.updatingPlan && hasExercises(r) && !props.routineRefreshes?.has(r.id) || undefined}
             onClick={() => { setOverride({ date: today, routineId: r.id }); close() }}>
             <span className={styles.choiceTitle}><strong className={optionText.title} title={r.name}>{r.name}</strong><span className={optionText.description}>{assignmentLabel}</span></span><small className={optionText.description} title={names}>{names}</small>
           </button>

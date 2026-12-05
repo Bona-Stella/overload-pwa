@@ -38,6 +38,11 @@ import '../../App.css'
 import './auth.css'
 
 type RiskView = 'workout-reset' | 'account-withdrawal'
+type TabRequest = { tab: AppTab; userId: string; origin: unknown; guarded: boolean; accountOpen: boolean }
+function sameTabOrigin(request: TabRequest) {
+  const entry = window.history.state?.overloadNavigation
+  return request.guarded ? JSON.stringify(entry) === JSON.stringify(request.origin) : entry === request.origin
+}
 type ProofReturn = { userId: string; view: 'workout-reset' } | (Scope & { view: 'account-withdrawal' })
 function readProofReturn(): ProofReturn | null {
   try {
@@ -96,23 +101,57 @@ export function AuthApp() {
   const [settingsAccount, setSettingsAccount] = useState<{ userId: string; data: Awaited<ReturnType<AuthController['readSettingsAccount']>> | null; failed?: boolean; request: number; message?: string } | null>(null)
   if (settingsAccount && (state.status !== 'authenticated' || state.userId !== settingsAccount.userId || state.pending === 'logout')) setSettingsAccount(null)
   const [settingsAccountRetry, setSettingsAccountRetry] = useState(0)
+  const [tabRequest, setTabRequest] = useState<TabRequest | null>(null)
+  const latestTabRequest = useRef<TabRequest | null>(null)
+  const tabReadiness = useRef<{ request: TabRequest; verify: () => boolean } | null>(null)
+  const publishingTab = useRef<Promise<void> | null>(null)
   const navigationPending = useRef(false)
   const localExitGuard = useRef<(() => Promise<boolean>) | null>(null)
   const restExitGuard = useRef<RestExitGuard | null>(null)
+  const cancelTabRequest = useCallback(() => {
+    if (!latestTabRequest.current) return
+    latestTabRequest.current = null
+    tabReadiness.current = null
+    setTabRequest(null)
+  }, [])
+  useLayoutEffect(() => {
+    const cancelOnNavigation = () => {
+      // A rest draft confirmation owns a temporary dialog History entry. The exit guard still verifies the origin.
+      if (navigationPending.current && latestTabRequest.current?.guarded) return
+      cancelTabRequest()
+    }
+    const unsubscribe = observeNavigation(cancelOnNavigation)
+    window.addEventListener('popstate', cancelOnNavigation)
+    return () => { unsubscribe(); window.removeEventListener('popstate', cancelOnNavigation) }
+  }, [cancelTabRequest])
   const settingsTrigger = useRef<HTMLButtonElement | null>(null)
   const registerExitGuard = useCallback<ExitGuardRegistration>(guard => { localExitGuard.current = guard }, [])
   const registerRestExit = useCallback((guard: RestExitGuard | null) => { restExitGuard.current = guard }, [])
   const tab = state.accountOpen ? 'settings' : selection?.userId === state.userId ? selection!.tab : 'home'
+  const preparingTab = state.status === 'authenticated' && state.pending === null && !legal
+    && tabRequest?.userId === state.userId && tabRequest.accountOpen === state.accountOpen ? tabRequest : null
+  useLayoutEffect(() => {
+    if (tabRequest && !preparingTab) cancelTabRequest()
+  }, [tabRequest, preparingTab, cancelTabRequest])
   const checkingHome = state.status === 'checking' && tab === 'home' && typeof window !== 'undefined' && window.location.pathname === '/' &&
     !Object.entries(window.history.state?.overloadNavigation?.values ?? {}).some(([key, value]) =>
       key.startsWith('app:') && value && typeof value === 'object' && 'tab' in value && value.tab !== 'home')
   const navigateFromTabs = (next: AppTab) => {
-    if (next !== tab) { void navigate(next); return }
+    if (next !== tab) {
+      if (!state.userId || latestTabRequest.current?.tab === next) return
+      const request = { tab: next, userId: state.userId, origin: window.history.state?.overloadNavigation,
+        guarded: !!restExitGuard.current, accountOpen: state.accountOpen }
+      latestTabRequest.current = request
+      setTabRequest(request)
+      if (next === 'settings') setSettingsAccountRetry(value => value + 1)
+      return
+    }
+    cancelTabRequest()
     navigateToCurrentTabRoot(() => {
       if (next !== 'home' || selection) void navigate(next, true)
     })
   }
-  const navigate = useCallback(async (next: AppTab, replace = false, children: Record<string, unknown> = {}) => {
+  const navigate = useCallback(async (next: AppTab, replace = false, children: Record<string, unknown> = {}, canPublish?: () => boolean) => {
     if (next === tab && !replace) return false
     const before = controller.getSnapshot(), guard = localExitGuard.current, origin = window.history.state?.overloadNavigation
     const restGuard = restExitGuard.current
@@ -126,12 +165,29 @@ export function AuthApp() {
       const latest = controller.getSnapshot()
       const entry = window.history.state?.overloadNavigation
       const sameEntry = restGuard ? JSON.stringify(entry) === JSON.stringify(origin) : entry === origin
-      if (!saved || latest.status !== 'authenticated' || latest.pending !== null || latest.userId !== before.userId || localExitGuard.current !== guard || !sameEntry) return false
+      if (!saved || latest.status !== 'authenticated' || latest.pending !== null || latest.userId !== before.userId || localExitGuard.current !== guard || !sameEntry || canPublish && !canPublish()) return false
       if (latest.accountOpen) controller.closeAccount(false)
       navigateTabRoot('app:' + before.userId, { userId: before.userId, tab: next }, children, latest.accountOpen ? '/' : undefined, replace)
       return true
     } finally { navigationPending.current = false; if (guard) setNavigating(false) }
   }, [controller, tab])
+  const publishTab = useCallback((ready: boolean, verify: () => boolean) => {
+    if (!preparingTab || latestTabRequest.current !== preparingTab) return
+    tabReadiness.current = ready ? { request: preparingTab, verify } : null
+    if (!ready) return
+    const requested = () => latestTabRequest.current === preparingTab
+    const current = () => requested() && sameTabOrigin(preparingTab) && controller.getSnapshot().accountOpen === preparingTab.accountOpen
+    const isReady = () => tabReadiness.current?.request === preparingTab && tabReadiness.current.verify()
+    const publish = async () => {
+      if (!current() || !isReady()) return
+      try { await navigate(preparingTab.tab, false, {}, () => current() && isReady()) }
+      catch { if (current()) setLocalExitIssue(true) }
+      finally { if (requested() && (!sameTabOrigin(preparingTab) || isReady())) cancelTabRequest() }
+    }
+    const commit = (publishingTab.current ?? Promise.resolve()).then(publish)
+    publishingTab.current = commit
+    void commit.finally(() => { if (publishingTab.current === commit) publishingTab.current = null })
+  }, [preparingTab, controller, navigate, cancelTabRequest])
   useNavigationGuard(useCallback(async () => {
     const before = controller.getSnapshot(), guard = localExitGuard.current
     if (before.pending !== null || navigationPending.current || processingLogout.current || (await restExitGuard.current?.(true)) === false) return false
@@ -217,7 +273,7 @@ export function AuthApp() {
   useStartupReveal(nonHomeReady, nonHomeReady && !settingsMain)
   const reloadFeedback = useSuccessToast(settingsMain ? 'reload:' + state.userId : null)
   const settingsFeedback = useReadErrorToast(settingsMain && !busy ? state.issue?.message : null)
-  const settingsUser = settingsMain && !busy ? state.userId : null
+  const settingsUser = (settingsMain && !busy || preparingTab?.tab === 'settings') ? state.userId : null
   useEffect(() => {
     if (!settingsUser) return
     const abort = new AbortController()
@@ -268,6 +324,11 @@ export function AuthApp() {
     }
   }
   const settingsSummary = settingsAccount?.userId === state.userId ? settingsAccount : null
+  useLayoutEffect(() => {
+    if (preparingTab?.tab === 'settings' && settingsSummary?.request === settingsAccountRetry) {
+      publishTab(true, () => true)
+    }
+  }, [preparingTab, settingsSummary, settingsAccountRetry, publishTab])
   useLayoutEffect(() => {
     if (settingsMain && settingsTrigger.current?.isConnected) {
       settingsTrigger.current.focus({ preventScroll: true })
@@ -328,11 +389,13 @@ export function AuthApp() {
     navigateTabRoot('app:' + state.userId, { userId: state.userId, tab: 'settings' }, {}, '/', true)
   })
   return <WorkoutWorkspace actionsRef={workspaceActions} onExitGuard={registerExitGuard} tab={tab} onNavigate={navigate}
+    preparingTab={preparingTab?.tab} onTabPrepared={publishTab}
     settingsReloadReady={settingsMain && !!settingsSummary && settingsSummary.request === settingsAccountRetry}
     catalogOpen={catalogOpen} routineFileMode={routineFileMode} restOpen={restOpen} restAlertsOpen={restAlertsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
     renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor) => {
       const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
-      return <AppShell authenticated={authenticated} tab={tab} onNavigate={navigateFromTabs} onRetap={() => {
+      return <AppShell authenticated={authenticated} tab={tab} pendingTab={preparingTab?.tab} onNavigate={navigateFromTabs} onRetap={() => {
+        cancelTabRequest()
         if (tab === 'settings') {
           if (settingsSummary?.request !== settingsAccountRetry) return
           setSettingsAccountRetry(value => settingsSummary.request === value ? value + 1 : value)

@@ -12,16 +12,17 @@ type Snapshot = {
   owner: string
   request: string
   schedule?: LiveSchedule
+  scheduleRequest?: string
   protection?: HomeProtection
   completeRest?: boolean
   issue?: string
   scheduleVerified: boolean
 }
 
-export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | null, revision: string, onInvalid: (error: unknown) => void, enabled = true) {
+export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | null, revision: string, onInvalid: (error: unknown) => void, enabled = true, accountOpen = false) {
   const [api] = useState(() => new WeeklyScheduleApi(transport))
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
-  const [analysis, setAnalysis] = useState<{ owner: string; value: HomeAnalysis } | null>(null)
+  const [analysis, setAnalysis] = useState<{ owner: string; request: string; value?: HomeAnalysis } | null>(null)
   const [reload, setReload] = useState(0)
   const [saving, setSaving] = useState<{ owner: string; abort: AbortController; type: ScheduleCommand['type'] } | null>(null)
   const [writeIssue, setWriteIssue] = useState<{ owner: string; text: string; tone: 'error' | 'warning' } | null>(null)
@@ -33,6 +34,8 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
   const request = [owner, revision, reload].join('|')
   const current = owner && snapshot?.owner === owner ? snapshot : null
   const loading = !!owner && current?.request !== request
+  const schedulePending = loading && current?.scheduleRequest !== request
+  const analysisPending = !!owner && analysis?.request !== request
   const busy = !!owner && saving?.owner === owner && !saving.abort.signal.aborted
 
   useEffect(() => () => {
@@ -47,19 +50,22 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
     const scheduleRead = readWithDeadline(abort.signal, signal => api.read(scope, signal))
     void scheduleRead.then(schedule => {
       if (abort.signal.aborted) return
-      setSnapshot(previous => previous?.owner === owner ? { ...previous, schedule } : { owner, request: '', schedule, scheduleVerified: false })
+      setSnapshot(previous => previous?.owner === owner ? { ...previous, schedule, scheduleRequest: request }
+        : { owner, request: '', schedule, scheduleRequest: request, scheduleVerified: false })
     }, () => {})
     void readWithDeadline(abort.signal, signal => readHomeAnalysis(transport, scope, signal)).then(value => {
-      if (!abort.signal.aborted) setAnalysis({ owner, value })
+      if (!abort.signal.aborted) setAnalysis({ owner, request, value })
     }).catch(error => {
-      if (abort.signal.aborted) return
+      if (abort.signal.aborted || error?.code === 'REQUEST_SUPERSEDED') return
       if (boundaryError(error)) onInvalid(error)
-      if (readAccessDenied(error)) setAnalysis(null)
+      setAnalysis(previous => ({ owner, request, value: !readAccessDenied(error) && previous?.owner === owner ? previous.value : undefined }))
     })
     void Promise.allSettled([scheduleRead, readWithDeadline(abort.signal, signal => readHomeProtection(transport, scope, signal))]).then(([schedule, protection]) => {
       if (abort.signal.aborted) return
       for (const result of [schedule, protection]) {
-        if (result.status === 'rejected' && boundaryError(result.reason)) { onInvalid(result.reason); return }
+        if (result.status !== 'rejected') continue
+        if (result.reason?.code === 'REQUEST_SUPERSEDED') return
+        if (boundaryError(result.reason)) { onInvalid(result.reason); return }
       }
       const issue = schedule.status === 'rejected' ? '일정을 불러오지 못했어요.'
         : protection.status === 'rejected' ? '디로딩 상태를 확인하지 못했어요. 다시 조회해 주세요.' : undefined
@@ -72,7 +78,8 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
       }))
     })
     return () => abort.abort()
-  }, [owner, userId, dataGeneration, request, api, transport, onInvalid, busy, enabled])
+  // Account exit rotates the auth controller's read generation, even when the workout scope is unchanged.
+  }, [owner, userId, dataGeneration, request, api, transport, onInvalid, busy, enabled, accountOpen])
 
   // Returning to the app can cross a server-side rotation or deload boundary.
   useEffect(() => {
@@ -122,7 +129,7 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
       }
     }
   }
-  return { schedule: current?.schedule, protection: current?.protection, completeRest: current?.completeRest, rotating: busy && saving?.type === 'rotate', analysis: analysis?.owner === owner ? analysis.value : undefined, loading, busy,
+  return { schedule: current?.schedule, protection: current?.protection, completeRest: current?.completeRest, rotating: busy && saving?.type === 'rotate', analysis: analysis?.owner === owner ? analysis.value : undefined, loading, schedulePending, analysisPending, busy,
     canWrite, hasPendingWrite: () => writeFlight.current !== null, issue: current?.issue, writeIssue: writeIssue?.owner === owner ? writeIssue.text : null,
     writeIssueTone: writeIssue?.owner === owner ? writeIssue.tone : undefined,
     clearWriteIssue: () => setWriteIssue(null), refresh, write }

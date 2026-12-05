@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Dispatch, Ref, SetStateAction } from 'react'
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { compactDuration } from '../../components/duration.ts'
@@ -63,12 +63,13 @@ export type RecordFeedPage = { key: string; revision: string; page: ClosedPage }
 const readIssue = '운동 기록을 불러오지 못했어요.'
 
 export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent = false, timeZone, cached, onPage,
-  enabled = true, deletedRecords, onViewAll, refreshRef, statistics, searchCache }: {
+  enabled = true, deletedRecords, onViewAll, refreshRef, statistics, searchCache, onReadSettled }: {
   api: WorkoutApi; scope: Scope; refreshKey: string; onOpen: (id: string) => void; onInvalid: (error: unknown) => void
   recent?: boolean; timeZone?: string | null; enabled?: boolean; onViewAll?: () => void; refreshRef?: Ref<() => Promise<void>>
   deletedRecords?: ReadonlySet<string>; statistics?: StatisticsApi
   searchCache?: { page: RecordFeedPage | null; setPage: Dispatch<SetStateAction<RecordFeedPage | null>> }
   cached: RecordFeedPage | null; onPage: Dispatch<SetStateAction<RecordFeedPage | null>>
+  onReadSettled?: (settled: boolean) => void
 }) {
   const preview = useRecordPreview()
   const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -169,6 +170,8 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
 
   const rows = page?.sessions.filter(row => !deletedRecords?.has(row.id)) ?? []
   const hasVerifiedPage = page && (rows.length > 0 || page.sessions.length === 0)
+  const settled = canRead && !busy && (!!hasVerifiedPage || !!issue)
+  useLayoutEffect(() => { onReadSettled?.(settled) }, [onReadSettled, settled])
   const feedback = useReadErrorToast(enabled ? monthIssue ?? (hasVerifiedPage && !busy ? issue?.issue : undefined) : undefined)
   const retry = <RefreshButton disabled={!enabled} loading={busy} failure={issue?.issue} onRefresh={() => void load(issue?.cursor)} />
   const range = page?.range
