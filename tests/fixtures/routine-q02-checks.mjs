@@ -244,6 +244,58 @@ export async function verifyRoutineWeekDates({ send, evaluate, wait, origin, bro
   await goToWeek('2026-12-04T16:00:00Z')
   const dates = ['30', '01', '02', '03', '04', '05', '06']
   const baseline = await read()
+  const toVertical = 'button[aria-label="세로 일정 보기"]'
+  const toHorizontal = 'button[aria-label="가로 일정 보기"]'
+  const toggle = selector => evaluate(`(() => {
+    const button = ${dom(selector)}, svg = button.querySelector('svg');
+    const { x, y, width, height } = button.getBoundingClientRect();
+    const style = getComputedStyle(button);
+    return { box: [x, y, width, height], focus: [style.outlineStyle, style.outlineWidth],
+      svg: ['width', 'height', 'viewBox', 'stroke-width'].map(key => svg.getAttribute(key)),
+      shapes: [...svg.querySelectorAll('rect')].map(rect => ['x', 'y', 'width', 'height', 'rx'].map(key => Number(rect.getAttribute(key)))) };
+  })()`)
+  for (const width of [320, 393, 430]) {
+    await viewport(send, width)
+    const original = await read()
+    assert.ok(original.items.some(item => item.info !== '휴식' && item.info))
+    assert.ok(original.items.every(item => item.box[2] > 0 && item.box[0] + item.box[2] <= width))
+    assert.ok(await evaluate(`[...${dom(horizontal)}.querySelectorAll('[data-state="rest"]')].every(info => {
+      const tile = info.parentElement, box = tile.getBoundingClientRect();
+      const weekday = info.previousElementSibling.getBoundingClientRect();
+      const range = document.createRange(); range.selectNodeContents(info);
+      const text = range.getBoundingClientRect(), padding = parseFloat(getComputedStyle(tile).paddingBottom);
+      return Math.abs(text.left + text.width / 2 - (box.left + box.width / 2)) < 1 &&
+        Math.abs(text.top + text.height / 2 - (weekday.bottom + box.bottom - padding - 1) / 2) < 1 &&
+        text.left >= box.left && text.right <= box.right && info.clientWidth >= info.scrollWidth;
+    }) && !!${dom(horizontal)}.querySelector('[data-state="rest"]')`), `rest label at ${width}px`)
+    await tap(day(4))
+    await wait(() => evaluate(dom(day(4)) + '.ariaPressed === "true"'))
+    assert.deepEqual(metrics(await read()), metrics(original))
+    await tap(day(2))
+    await wait(() => evaluate(dom(day(2)) + '.ariaPressed === "true"'))
+    assert.deepEqual(glyphs(await read()), ['30', 'dot', '02', '03', '04', '05', '06'])
+    await tap(day(2))
+    await wait(() => evaluate(dom(day(2)) + '.ariaPressed === "false"'))
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
+    await evaluate(dom(toVertical) + '.focus()')
+    assert.ok(await evaluate(dom(toVertical) + '.matches(":focus-visible")'))
+    const before = await toggle(toVertical)
+    for (const type of ['rawKeyDown', 'keyUp']) {
+      await send('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32 })
+    }
+    await wait(() => evaluate('!!' + dom(vertical)))
+    assert.ok(await evaluate(dom(toHorizontal) + '.matches(":focus-visible")'))
+    const after = await toggle(toHorizontal)
+    assert.deepEqual(after.box, before.box)
+    assert.deepEqual(after.focus, before.focus)
+    assert.deepEqual(after.svg, ['20', '20', '0 0 24 24', '1.7'])
+    assert.deepEqual(after.shapes, [[3, 4, 4, 16, 1], [10, 4, 4, 16, 1], [17, 4, 4, 16, 1]])
+    await tap(toHorizontal)
+    await wait(() => evaluate('!!' + dom(horizontal)))
+    assert.deepEqual(metrics(await read()), metrics(original))
+  }
+  await viewport(send)
+  await settle(evaluate)
   assert.deepEqual(glyphs(baseline), dateGlyph(dates))
   assert.deepEqual(baseline.items.map(item => item.label), ['월', '화', '수', '목', '금', '토', '일'])
   assert.equal(baseline.items[5].date, '2026-12-05')
