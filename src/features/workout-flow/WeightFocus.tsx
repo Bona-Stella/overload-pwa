@@ -97,9 +97,10 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
         <div role="row" className={styles.setHead}>
           <span role="columnheader">세트</span><span role="columnheader">기존 기록</span><span role="columnheader">이번 기록</span><span role="columnheader">상태</span>
         </div>
-        {weight.sets.map(set => {
+        {weight.sets.map((set, index) => {
           const ordinal = set.id
           const result = set.result
+          const canAddHere = index === weight.sets.length - 1
           return <div key={set.id} role="row" className={styles.setRow} data-done={!!result || undefined}>
             <b role="cell">{String(ordinal).padStart(2, '0')}</b>
             <span role="cell" className={styles.prior}>{set.previous ? set.previous.reps + '회' : '—'}</span>
@@ -114,10 +115,9 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
               <CircleCheck label={`${ordinal}세트 ${result ? '완료 취소' : '완료'}`} checked={!!result}
                 disabled={!result && (resting || completionProtected)} onClick={preview ? undefined : () => result ? onUndo(set.id) : onComplete(set.id)} />
             </div>
-            {editing && <div className={styles.setActions}>
-              {set === weight.sets.at(-1) && <Button onClick={onAddSet} disabled={count >= MAX_SETS}>+ 세트 추가</Button>}
-              <Button disabled={!!result || count === 1} title={result ? '완료를 취소한 뒤 제외할 수 있습니다.' : undefined}
-                onClick={() => onExcludeSet(set.id)}>{ordinal}세트 제외</Button>
+            {editing && (canAddHere || !result) && <div className={styles.setActions}>
+              {canAddHere && <Button onClick={onAddSet} disabled={count >= MAX_SETS}>+ 세트 추가</Button>}
+              {!result && <Button disabled={count === 1} onClick={() => onExcludeSet(set.id)}>{ordinal}세트 제외</Button>}
             </div>}
           </div>
         })}
@@ -146,7 +146,7 @@ export function EquipmentEditor({ equipment, manufacturers, onApply }: {
   return <Card>
     <div className={styles.headingRow}><h2>현재 세션의 장비 설정</h2>
       <Help label="장비 변경 범위">이후 세트에 적용됩니다. 완료 당시 장비와 원본 루틴은 보존합니다.</Help></div>
-    <EquipmentFields value={draft} onChange={setDraft} manufacturers={manufacturers} />
+    <EquipmentFields popover value={draft} onChange={setDraft} manufacturers={manufacturers} />
     <Button onClick={() => void onApply(draft)}>오늘만 장비 변경 적용</Button>
   </Card>
 }

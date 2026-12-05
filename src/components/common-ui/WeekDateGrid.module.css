@@ -21,6 +21,7 @@
 .dateSlot[data-week-dot]::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .mark { display: block; min-height: 17px; line-height: 17px; margin-top: 5px; font-size: 13px; font-weight: 700; }
 .info { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 7px; font-size: 8px; }
+.grid:not([data-vertical]) > .day > .info[data-state='rest'] { margin-block: auto; text-align: center; }
 .day > :where([data-past='true']) { color: #858A94; }
 .mark:is([data-state='complete'], [data-state='missed']) { font-size: 17px; }
 

@@ -35,9 +35,7 @@ export function summaryData(server: Session, definitions: StandardExercise[] = [
   })
   return { recordFacts,achievementReasons:achievementReasons(server),recordRange:recordRange(server.startedAt,server.endedAt,server.startedTimeZone,server.workoutDate), historicalWeights: historicalReviews(server), reviewExcluded: changedOriginalCombination(initial, snapshot), routine: initial.routineName, recordTime:formatRecordTime(server.startedAt,server.startedTimeZone,server.workoutDate), date: server.workoutDate, deload: false,
     plannedSets: recordFacts.plannedSets, weights, cardio,
-    whole: recordFacts.status.kind === 'complete',
-    dataNote: server.deletedAt ? '삭제된 운동 · 원본 및 변경 이력은 보존됩니다.' : server.status === 'AUTO_CLOSED'
-      ? '서버 자동 종료 · 실제 종료 시각과 최초 종료 평가는 없습니다.' : '서버에 저장된 수행 기록 · 중량 검토는 서버 평가 결과입니다.' }
+    whole: recordFacts.status.kind === 'complete' }
 }
 
 /** Frozen FINISH evidence only. Corrections and current evaluations never manufacture a past judgment. */

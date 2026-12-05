@@ -29,6 +29,7 @@ const {useRoutineEditorRoutes}=await import('../src/features/workout-online/useR
 const {RoutineForm}=await import('../src/features/workout-online/RoutineForm.tsx')
 const {RoutineDetail}=await import('../src/features/workout-online/RoutineDetail.tsx')
 const {RoutineCards}=await import('../src/features/workout-online/RoutineCards.tsx')
+const {CombinationMemo,CombinationMemoProvider}=await import('../src/features/workout-online/CombinationMemo.tsx')
 const {LocalWorkoutView}=await import('../src/features/workout-local/LocalWorkoutScreen.tsx')
 const {ClosedWorkoutView}=await import('../src/features/workout-online/ClosedWorkout.tsx')
 const {summaryData}=await import('../src/features/workout-online/summary-data.ts')
@@ -66,6 +67,21 @@ test('real completed set is shown only from persisted facts, and read-only tabs 
   const w=applyLocalChange(createLocalWorkout(session(),bootstrap.settings),x=>{editDraft(x,x.currentExerciseId,1,{weight:'0.000001',reps:'8'});completeSet(x,x.currentExerciseId,1,Date.parse(x.startedAt)+1000)})
   const html=render(LocalWorkoutView,{state:{...editorState(w),writable:false},controller:{},definitions:[]})
   assert.match(html,/<fieldset disabled=""/);assert.doesNotMatch(html,/revision|epoch|hash/);assert.match(html,/>8<\/span><small>회<\/small>/);assert.match(html,/aria-label="1세트 완료 취소"/)
+})
+
+test('the workout memo hides saved and clear controls while retaining the text and retry states',()=>{
+  const text = '시트 높이 3'
+  const renderMemo = (compact, state) => render(CombinationMemoProvider, {
+    online: true,
+    session: { snapshot: () => ({ text, ...state }) },
+    children: React.createElement(CombinationMemo, { exerciseId: OTHER, equipment: routine.weightPlacements[0], compact }),
+  })
+  const saved = renderMemo(true, { saved: true })
+  assert.match(saved, /<textarea[^>]*>시트 높이 3<\/textarea>/)
+  assert.doesNotMatch(saved, /저장됨|메모 지우기|role="status"/)
+  assert.match(renderMemo(false, { saved: true }), /저장됨.*메모 지우기/)
+  assert.match(renderMemo(true, { pending: true }), /저장 대기 중/)
+  assert.match(renderMemo(true, { pending: true, issue: 'write' }), /메모를 저장하지 못했어요.*메모 다시 시도/)
 })
 
 test('BODYWEIGHT and ordinary exercise share the working weight and set controls',()=>{
@@ -260,7 +276,7 @@ const endView=pair=>{
       }}]}) : null
   return render(ClosedWorkoutView,{state:closedState({server:pair.server}),controller:{},summary:true,onBack(){},reviewContent})
 }
-test('summary restores WEIGHT and CARDIO below the weight review, removes only the redundant heading and keeps actual values',()=>{
+test('summary keeps weight review and actual WEIGHT and CARDIO results without a preservation card',()=>{
   const pair=reviewedSession(), server=pair.server
   const plan = {kind:'BIKE',name:'실내 사이클',targetSeconds:600,targetDistanceKm:'2.5',intensity:null,inclinePercent:null,resistance:null}
   server.initialPlan.cardioActivities = [{sessionActivityId:OTHER,sourcePlacementId:OTHER,plan}]
@@ -272,7 +288,7 @@ test('summary restores WEIGHT and CARDIO below the weight review, removes only t
     displayStatus:'FULL', weight:{planned:1,completed:1,unknown:0},cardio:{planned:1,completed:1,unknown:0} }
   const before=structuredClone(server),html=endView(pair)
   assert.match(html,/<h1[^>]*>운동 기록 요약<\/h1>/);assert.match(html,/10\.31 · 토 · 21:00–21:30/);assert.match(html,/전체 완료/)
-  assert.match(html,/aria-label="홈으로"/);assert.match(html,/<h2>기록 보존 안내<\/h2>/)
+  assert.match(html,/aria-label="홈으로"/);assert.doesNotMatch(html,/기록 보존 안내/)
   assert.match(html,/3\/3세트/);assert.match(html,/>45kg<\/span>.*>→</);assert.match(html,/기준 40kg · 6–10회 × 3세트/)
   assert.match(html,/45kg × 12회/);assert.match(html,/1,665kg/)
   assert.doesNotMatch(html,/운동 수행<|이번 수행|유지 검토|기록 정정·복구 및 서버 평가 상세/);assert.match(html,/운동 기록 메뉴/)

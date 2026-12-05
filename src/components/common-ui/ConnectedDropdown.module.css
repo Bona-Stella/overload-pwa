@@ -77,6 +77,20 @@
 }
 .root[data-dropdown='action'] > .trigger > .surface { border: 0; background: transparent; padding: 0; min-height: 0; }
 
+.popoverFields > .field > span { text-align: center; }
+.popoverFields .trigger > .surface {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) 14px;
+  padding-inline: 13px;
+  border: 0;
+  background: transparent;
+  font-size: 15px;
+  font-weight: var(--type-button-weight);
+  text-align: center;
+}
+.popoverFields .value { grid-column: 2; }
+.popoverFields .indicator { grid-column: 3; justify-self: end; }
+
 .panel {
   position: absolute;
   inset-block-start: calc(100% + var(--dropdown-gap));
@@ -114,7 +128,7 @@
   .root[data-dropdown-popover][data-open='true'] > .panel { opacity: 0; transform: translateY(var(--dropdown-slide)); }
 }
 /* Switching fields removes the outgoing panel while its replacement opens. */
-:global(form):has(.root[data-dropdown-popover][data-open='true']) .root[data-dropdown-popover][data-open='false'] > .panel { transition: none; }
+:is(:global(form), .popoverFields):has(.root[data-dropdown-popover][data-open='true']) .root[data-dropdown-popover][data-open='false'] > .panel { transition: none; }
 .popoverOptions { display: contents; }
 .root[data-dropdown-popover] .item { text-align: center; }
 .root[data-dropdown-popover] .indicator { transition: transform 150ms ease-out; }

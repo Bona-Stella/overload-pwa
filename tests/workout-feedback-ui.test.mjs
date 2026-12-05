@@ -7,6 +7,7 @@ import { resolve, relative, isAbsolute } from 'node:path'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
+import { chooseDropdown, dropdownOptions } from './fixtures/dropdown-driver.mjs'
 
 test('workout feedback keeps manual rest silent through queued writes and fits actual title widths', { timeout: 120000 }, async t => {
   const captureEvidence = process.env.OVERLOAD_CAPTURE_WORKOUT_FEEDBACK === '1'
@@ -33,6 +34,77 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
 
 
     await wait(()=>evaluate('!!window.feedback?.ready'))
+    await t.test('S-01 removes completed row controls and reuses equipment popovers while keeping workout memos', async () => {
+      const press = label => wait(() => evaluate(`(() => {
+        const button = [...document.querySelectorAll('button')].find(b => !b.disabled && b.getClientRects().length &&
+          (b.ariaLabel === ${JSON.stringify(label)} || b.textContent.trim() === ${JSON.stringify(label)}))
+        if (!button) return false
+        button.click()
+        return true
+      })()`))
+      const actions = ordinal => evaluate(`(() => {
+        const row = document.querySelector('[data-swipe-current] [data-set-input="${ordinal}"]').closest('[role=row]')
+        return { buttons: [...row.querySelectorAll('button')].map(b => b.textContent.trim()), rows: getComputedStyle(row).gridTemplateRows.split(' ').length }
+      })()`)
+      const check = label => wait(() => evaluate(`!!document.querySelector('[data-swipe-current] button[aria-label="${label}"]:enabled')`))
+      const manufacturer = '[data-swipe-current] [data-dropdown-label="제조사 · 선택"]'
+      const load = '[data-swipe-current] [data-dropdown-label="부하 방식 · 선택"]'
+      const memo = '[data-swipe-current] [data-workout-memo]'
+      try {
+        await evaluate(`document.querySelector('button[data-click-action$=":start"]')?.click()`)
+        await check('1세트 완료')
+        await press('1세트 완료')
+        await check('1세트 완료 취소')
+        await press('휴식 종료')
+        await press('운동·세트 편집')
+        for (const width of [320, 1280]) {
+          await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 })
+          const completed = await actions(1), incomplete = await actions(2)
+          assert.equal(completed.rows, 1)
+          assert.ok(!completed.buttons.includes('1세트 제외'))
+          assert.equal(incomplete.rows, 2)
+          assert.ok(incomplete.buttons.includes('2세트 제외'))
+        }
+        assert.deepEqual(await evaluate(`[${JSON.stringify(manufacturer)}, ${JSON.stringify(load)}].map(selector => !!document.querySelector(selector).closest('[data-dropdown-popover]'))`), [true, true])
+        assert.equal((await dropdownOptions(evaluate, manufacturer, { keepOpen: true })).find(option => option.selected).id, '')
+        assert.equal((await dropdownOptions(evaluate, load, { keepOpen: true })).find(option => option.selected).id, '')
+        assert.equal(await evaluate(`document.querySelector(${JSON.stringify(manufacturer)}).ariaExpanded`), 'false')
+        await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' })
+        assert.equal(await evaluate(`document.querySelector(${JSON.stringify(load)}).ariaExpanded`), 'false')
+        await chooseDropdown(evaluate, load, 'STACK')
+        await press('오늘만 장비 변경 적용')
+        await wait(() => evaluate(`document.querySelector('[aria-label="현재 장비"]').textContent.includes('핀·스택식')`))
+        assert.equal(await evaluate('window.feedback.stored().snapshot.performedSets[0].loadType'), null)
+        await press('1세트 완료 취소')
+        await press('완료 취소 확인')
+        await check('1세트 완료')
+        assert.ok((await actions(1)).buttons.includes('1세트 제외'))
+        await press('편집 닫기')
+        await press('1세트 완료')
+        await check('1세트 완료 취소')
+        await press('휴식 종료')
+
+        await press('기구 세팅 메모')
+        await evaluate(`(() => {
+          const field = document.querySelector(${JSON.stringify(memo)})
+          field.focus()
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, '시트 높이 3')
+          field.dispatchEvent(new Event('input', { bubbles: true }))
+          field.blur()
+        })()`)
+        await wait(() => evaluate(`document.querySelector(${JSON.stringify(memo)}).closest('[data-workout-memo-card]').textContent.includes('연결되면 저장해요')`))
+        await evaluate(`window.feedback.record('chart')`)
+        await wait(() => evaluate('!document.querySelector("[data-workout-frame]")'))
+        await evaluate('window.feedback.record(null)')
+        await wait(() => evaluate(`!!document.querySelector(${JSON.stringify(memo)})`))
+        assert.equal(await evaluate(`document.querySelector(${JSON.stringify(memo)}).value`), '시트 높이 3')
+        assert.doesNotMatch(await evaluate(`document.querySelector(${JSON.stringify(memo)}).closest('[data-workout-memo-card]').textContent`), /메모 지우기|저장됨/)
+      } finally {
+        await send('Emulation.clearDeviceMetricsOverride')
+        await send('Page.reload')
+        await wait(() => evaluate('!!document.querySelector("[data-swipe-current] [data-set-input]") && !!window.feedback?.ready'))
+      }
+    })
     await t.test('repeat stepping keeps the viewport stable while a healthy draft is queued and committed', async () => {
       await send('Emulation.setDeviceMetricsOverride',{width:320,height:480,deviceScaleFactor:1,mobile:true})
       await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1})
@@ -238,6 +310,13 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
               assert.match(recorded.text, /10:00.*1\.0\s?km.*6\.0\s?km\/h/)
               assert.doesNotMatch(recorded.text, /계산 거리/)
               assert.equal(recorded.fits, true, `${view} at ${width}px`)
+              if (view === 'derived-summary') {
+                assert.equal(await evaluate(`(() => {
+                  const article = document.querySelector('[aria-label="유산소 수행"]').closest('article')
+                  return !article.textContent.includes('기록 보존 안내') &&
+                    article.lastElementChild.matches('button') && article.lastElementChild.textContent.endsWith('돌아가기')
+                })()`), true)
+              }
               continue
             }
             const grid=await evaluate(`(() => {

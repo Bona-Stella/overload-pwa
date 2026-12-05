@@ -61,7 +61,7 @@ export function RecordPreview({ routines, schedule, sessions, days, records = []
   return {statistics:new StatisticsApi(transport),workout:new WorkoutApi(transport)}
  },[fixture,routines,fault])
  const record=fixture.sessions.find(s=>s.id===selected) ?? fixture.evidence.find(s=>s.id===selected)
- return <RecordDisplayContext value={preview}>{record?<WorkoutSummary {...summaryData(record,fixture.definitions)} detail dataNote="UI 검토 · 합성 수행 기록. 실제 저장·정정·승인 요청 없음." manufacturers={manufacturers} onBack={onBack} backLabel={backLabel} />:<>
+ return <RecordDisplayContext value={preview}>{record?<WorkoutSummary {...summaryData(record,fixture.definitions)} detail manufacturers={manufacturers} onBack={onBack} backLabel={backLabel} />:<>
   <details className="record-preview-controls"><summary>합성 데이터 시연 설정</summary><label>기록 조회 시연<select value={fault} onChange={e=>setFault(e.target.value)}><option value="normal">정상</option><option value="empty">빈 기록</option><option value="loading">느린 조회</option><option value="error">조회 오류</option></select></label></details>
   <StatisticsPanel enabled={enabled} initialPreset={initialPreset} api={statistics} workoutApi={workout} scope={scope} schedule={{...schedule,timeZone:'Asia/Seoul',appliedVersion:'1',appliedAt:reviewToday+'T00:00:00Z',nextRotationAt:null,renameSupported:true}} refreshKey={fault} onOpen={onOpen} onInvalid={()=>{}} />
  </>}</RecordDisplayContext>

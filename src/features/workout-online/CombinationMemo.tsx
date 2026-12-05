@@ -24,7 +24,7 @@ export function CombinationMemoProvider({ children, session, online }: {
 }
 
 export function MemoEditor({ text, status, hiddenLabel, readOnly, onChange, onBlur, onClear, onRetry }: {
-  text: string; status: string; hiddenLabel?: boolean; readOnly?: boolean
+  text: string; status?: string; hiddenLabel?: boolean; readOnly?: boolean
   onChange?: (text: string) => void; onBlur?: () => void; onClear?: () => void; onRetry?: () => void
 }) {
   return <div className="stack">
@@ -34,16 +34,16 @@ export function MemoEditor({ text, status, hiddenLabel, readOnly, onChange, onBl
         value={text} readOnly={readOnly} placeholder="예: 의자 높이 3"
         onChange={onChange && (event => onChange(event.target.value))} onBlur={onBlur} />
     </label>
-    <small className="muted" role="status">{status}</small>
-    {!!text && <button type="button" className="quiet" onClick={onClear}>메모 지우기</button>}
+    {status && <small className="muted" role="status">{status}</small>}
+    {!!text && onClear && <button type="button" className="quiet" onClick={onClear}>메모 지우기</button>}
     {onRetry && <button type="button" className="quiet" onClick={onRetry}>메모 다시 시도</button>}
   </div>
 }
 
 export function CombinationMemo({ exerciseId, equipment: { manufacturerId, loadType }, readOnly = false,
-  className, hiddenLabel, preview = false, active = true, disabled = false, prepared = false }: {
+  className, hiddenLabel, compact = false, preview = false, active = true, disabled = false, prepared = false }: {
     exerciseId: string; equipment: Equipment; readOnly?: boolean; className?: string
-  hiddenLabel?: boolean; preview?: boolean; active?: boolean; disabled?: boolean; prepared?: boolean
+  hiddenLabel?: boolean; compact?: boolean; preview?: boolean; active?: boolean; disabled?: boolean; prepared?: boolean
   }) {
   const context = useContext(Context)
   const session = exerciseId ? context?.session : null
@@ -73,7 +73,7 @@ export function CombinationMemo({ exerciseId, equipment: { manufacturerId, loadT
           : memo.issue === 'write' ? '메모를 저장하지 못했어요. 입력은 이 기기에 남아 있어요.'
             : memo.pending ? '저장 대기 중'
               : memo.issue === 'read' ? '최신 메모를 확인하지 못했어요.'
-                : memo.saved ? '저장됨' : '같은 운동·장비 조합에서 공유하는 메모예요.'
+                : memo.saved ? compact ? undefined : '저장됨' : '같은 운동·장비 조합에서 공유하는 메모예요.'
   if (readOnly) return memo.text ? <p className={className} aria-label="기구 세팅 메모">
     <Icon icon={equipmentMemoEdit} />
     <span>{memo.text}</span><small>{status}</small>
@@ -84,6 +84,6 @@ export function CombinationMemo({ exerciseId, equipment: { manufacturerId, loadT
   return <MemoEditor hiddenLabel={hiddenLabel} text={memo.text} status={status} readOnly={!editable}
     onChange={editable ? text => session.change(combination, text) : undefined}
     onBlur={editable ? save : undefined}
-    onClear={editable ? () => { session.change(combination, ''); save() } : undefined}
+    onClear={editable && !compact ? () => { session.change(combination, ''); save() } : undefined}
     onRetry={editable && !preview && (memo.issue === 'storage' || memo.issue === 'write' || memo.issue === 'read') ? retry : undefined} />
 }

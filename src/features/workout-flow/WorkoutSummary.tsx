@@ -51,9 +51,9 @@ export function WeightApprovalHistory({ children, summaryRef }: { children: Reac
   </Card>
 }
 
-export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, weights, cardio, manufacturers, plannedSets, whole, onBack, backLabel, dataNote, detail = false, recordMenu, children, timing, reviewExcluded = false, previewApproval = false, historicalWeights = [], onPreviewApprove, reviewContent, recordFacts, recordRange, achievementReasons = {}, takeInitialScroll, recordChanges, recordFooter }: {
+export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, weights, cardio, manufacturers, plannedSets, whole, onBack, backLabel, detail = false, recordMenu, children, timing, reviewExcluded = false, previewApproval = false, historicalWeights = [], onPreviewApprove, reviewContent, recordFacts, recordRange, achievementReasons = {}, takeInitialScroll, recordChanges, recordFooter }: {
   recordFacts?:RecordSummary;recordRange?:string;achievementReasons?:Record<string,string[]>
-  routine: string; date: string; recordTime?:string; elapsed?: number; deload: boolean; weights: WeightSummary[]; dataNote?: string
+  routine: string; date: string; recordTime?:string; elapsed?: number; deload: boolean; weights: WeightSummary[]
   onPreviewApprove?:(choices:{id:string;nextKg:string}[])=>Promise<boolean>;reviewContent?:ReactNode; historicalWeights?: WeightSummary[]; previewApproval?: boolean; reviewExcluded?: boolean; timing?: { start: string; end: string }; detail?: boolean; recordMenu?: ReactNode; children?: ReactNode
   cardio: CardioSummary[]; manufacturers: Manufacturer[]; plannedSets: number; whole: boolean; onBack: () => void; backLabel?: string
   takeInitialScroll?: () => boolean
@@ -188,7 +188,6 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
       </section>}
     </Card>}
     {children}
-    {!detail && <Card className={detailStyles.preservation}><h2>기록 보존 안내</h2><p className="muted small">{dataNote??'합성 데이터 · 이 탭에서만 확인할 수 있는 시연 결과입니다.'}</p></Card>}
     {recordFooter || <Button onClick={onBack}>{returnLabel} 돌아가기</Button>}
   </article>
 }

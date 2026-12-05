@@ -877,7 +877,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await dialogClick('운동 종료')
   await has('운동 기록 요약')
   assert.match(await body(), /전체 운동 시간.*목표 달성\/계획 종목.*총 \d+\/\d+세트 · 총 [\d,]+kg/s)
-  assert.match(await body(), /기록 보존 안내.*합성 수행/s)
+  assert.doesNotMatch(await body(), /기록 보존 안내/)
   assert.equal(await evaluate('!!document.querySelector(\'article header button[aria-label="홈으로"]\')'),true)
   assert.doesNotMatch(await body(), /운동 수행\n|기록 정정·복구 및 서버 평가 상세/)
   assert.equal(await evaluate('!!document.querySelector(\'[aria-label="웨이트 수행"]\')'),true)

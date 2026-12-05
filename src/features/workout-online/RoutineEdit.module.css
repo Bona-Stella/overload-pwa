@@ -36,19 +36,6 @@
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
   padding-top: 12px; border-top: 1px solid var(--border-subtle);
 }
-.equipmentFields > div > span { text-align: center; }
-.equipmentFields :global([data-dropdown-label]) > span {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr) 14px;
-  padding-inline: 13px;
-  border: 0;
-  background: transparent;
-  font-size: 15px;
-  font-weight: var(--type-button-weight);
-  text-align: center;
-}
-.equipmentFields :global([data-dropdown-label]) > span > span { grid-column: 2; }
-.equipmentFields :global([data-dropdown-label]) > span > svg { grid-column: 3; justify-self: end; }
 .form [data-edit-wide] { grid-column: 1 / -1; }
 .form .exercise label { display: grid; gap: 4px; min-width: 0; margin: 0; }
 .form .exercise select { min-width: 0; width: 100%; padding: 8px; border-radius: 8px; }

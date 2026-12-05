@@ -91,6 +91,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
           return {
             date, weekday, infoTitle: dayLabel(value),
             info: routine ? scheduleRoutineLabel(routine.name, routine.tag ?? undefined) : dayLabel(value),
+            infoStatus: dayLabel(value) === '휴식' && !routine ? 'rest' : undefined,
             label: [date, `${weekday}요일`, routine?.tag, dayLabel(value),
               weight ? `웨이트 ${weight}종목` : '', cardio ? `유산소 ${cardio}종목` : ''].filter(Boolean).join(' · '),
             counts: detail && <span className={styles.planCounts}>

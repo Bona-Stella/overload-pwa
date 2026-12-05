@@ -692,6 +692,13 @@ iPhone의 화면 구조를 고려합니다.
 - 격리 Chromium 393px·320px에서 버튼과 카드 좌표 고정, 6px 간격, 긴 이름 줄바꿈, 내부 스크롤, 하단 저장 영역 위 열림, 항목 선택, 외부 닫기, 전환, 빠른 개폐와 포커스를 확인했다. O-03 조합·중량·메모 집중 검사를 포함한 4건과 TypeScript·ESLint·프로덕션 빌드·diff 검사를 통과했다. [집중 검사](../../tests/routine-ui.test.mjs)
 - 기존 V62 공통 검수 4175·4176에 FRONT만 적용하고 양쪽의 HTML·JS·CSS·서비스 워커와 Spring Health `UP`을 확인했다. 공통 검수 데이터 변경 없이 합성 데이터로 화면을 검증했다. iPhone 실기기 검수는 별도다.
 
+<a id="s01-workout-ui-status"></a>
+
+**S-01 / F-64~F-67 운동 진행·종료 UI · 2026-12-05.** FRONT `9085be8` 기반 미커밋 작업 트리에서 UI를 구현했다. 완료 행의 제외 조작과 여백을 제거하고 오늘만 장비 변경에 R-04 팝오버를 적용했다. 진행 메모의 저장 성공 표시·지우기 버튼, 종료 요약의 기록 보존 안내 카드를 정리했다. [진행 화면](../product/ui-ux.md#36-운동-진행--workoutframe--localworkoutflow) · [종료 요약](../product/ui-ux.md#39-운동-완료-요약--workoutsummary)
+
+- 격리 Chromium 320·1280px에서 완료 행과 취소·재완료, 장비 팝오버와 적용, 메모 재진입을 확인했다. 요약의 카드 제거와 실측 표시 검사 및 R-04 루틴 회귀가 통과했다. 관련 Node 검사 192건 중 190건, TypeScript·ESLint·프로덕션 빌드가 통과했다. 휴식 기본값 비교 2건, 통합 Preview의 일정 스타일 비교, 운동 피드백의 휴식 연장 대기 시간 초과는 기준 HEAD에서도 재현됐다. [브라우저 검사](../../tests/workout-feedback-ui.test.mjs) · [렌더링 검사](../../tests/workout-online-ui.test.mjs)
+- 실제 계정과 서버·DB는 검증에 사용하지 않았다. iPhone Safari·설치형 PWA 실기기 검수와 최종 UI 승인은 대기 상태다.
+
 <a id="n05b-account-withdrawal-handoff"></a>
 
 **N-05B 회원 탈퇴 · 2026-12-04.** 설정의 기존 위험 행, 루틴 내보내기 복귀, 현재 세션의 대표 이메일 증명 및 최종 확인을 연결했다. 서버에 최종 확인한 UUID와 운동 세대를 보낸다. 이 요청의 204로 탈퇴를 확정하면 기존 인증 종료 경로를 통해 로그인 화면을 표시한다. 401·503·응답 유실에서는 기존 인증 조회를 사용하며, 서버의 형식·CSRF·증명·계정·세대 오류는 거부로 처리한다. 결과를 확정할 수 없으면 로컬 원본을 보존한다. [요청·오류](../../../overload-server/docs/api/account-withdrawal.md) · [화면과 조작](../product/ui-ux.md#n05b-account-withdrawal-ux)

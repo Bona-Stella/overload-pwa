@@ -177,7 +177,7 @@ function ProcessSession({ editor, data, reset, screen, setScreen }: {
       takeInitialScroll={takeInitialScroll} manufacturers={[]} onBack={back}
       reviewContent={<SavedWeightReview api={weightReview} session={finished} readOnly={false} disabled={false} preview
         authorized={() => true} onChanged={async () => {}} />}
-      dataNote="검토용 세션의 저장 결과입니다. 운영 계정 기록과 서버 중량 평가는 사용하지 않습니다." />}
+    />}
     {!finished && (state.workout ? <LocalWorkoutView settings={{ ...reviewSettings, userId: editor.server.userId, dataGeneration: editor.server.dataGeneration, rest }} state={state} controller={editor.controller} definitions={exercises}
       visible={focused} createSetId={newId} onHome={back} /> : <p role="status">{state.issue ?? '운동 검토 준비 중…'}</p>)}
   </AppShell>
