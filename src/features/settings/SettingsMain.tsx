@@ -70,8 +70,8 @@ export function SettingsMain({ hidden = false, busy = false, review = false, acc
     </Card>
     <div className={styles.dataCards}>
       <Card className={styles.rows} aria-label="데이터 및 앱">
-        <SettingsRow icon="upload" title="루틴 가져오기" description="JSON 파일을 새 루틴으로 추가" onClick={onRoutineImport} busy={busy} />
-        <SettingsRow icon="download" title="루틴 내보내기" description="선택한 루틴을 JSON 파일로 저장" onClick={onRoutineExport} busy={busy} />
+        <SettingsRow icon="download" title="루틴 가져오기" description="JSON 파일을 새 루틴으로 추가" onClick={onRoutineImport} busy={busy} />
+        <SettingsRow icon="upload" title="루틴 내보내기" description="선택한 루틴을 JSON 파일로 저장" onClick={onRoutineExport} busy={busy} />
         {onReload && <SettingsRow icon="refresh" title="앱 새로고침" description="현재 페이지 다시 열기" onClick={onReload} busy={busy} pending={reloadPending} />}
       </Card>
       {reviewPwa ?? <PwaStatus review={review} hidden={hidden} checkUpdateBlock={checkUpdateBlock} />}

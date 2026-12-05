@@ -17,7 +17,7 @@ const file = {
 test('keeps the original file syntax and precision through preview and import framing', async () => {
   const raw = '\n' + JSON.stringify(file, null, 2).replace('"setCount": 3', '"setCount": 3, "setCount": 3') + '\n'
   const draft = await readRoutineFile(jsonFile(raw))
-  assert.deepEqual(draft.routines, [{ name: '  웨이트 Ω  ', weightExerciseCount: 1, cardioExerciseCount: 0 }])
+  assert.deepEqual(draft.routines, [{ name: '  웨이트 Ω  ', tag: 'PUSH', weightExerciseCount: 1, cardioExerciseCount: 0 }])
   assert.equal(draft.memoCount, 1)
   assert.equal(draft.raw, raw)
   assert.equal(routineImportBody('0', request, draft.raw), `{"dataGeneration":"0","requestId":"${request}","file":${raw}}`)
@@ -35,6 +35,7 @@ test('checks UTF-8 bytes of both the file and complete HTTP envelope', async () 
 
 test('rejects an unsupported file, incorrect plan value and invalid UTF-8 locally', async () => {
   await assert.rejects(() => readRoutineFile(jsonFile(JSON.stringify({ ...file, version: 2 }))), /지원하는/)
+  await assert.rejects(() => readRoutineFile(jsonFile(JSON.stringify(file).replace('"PUSH"', '"push"'))), /내용을 확인/)
   const wrong = JSON.stringify(file).replace('62.123456', '62.1234567')
   await assert.rejects(() => readRoutineFile(jsonFile(wrong)), /내용을 확인/)
   await assert.rejects(() => readRoutineFile(jsonFile(new Uint8Array([0xed, 0xa0, 0x80]))), /내용을 확인/)

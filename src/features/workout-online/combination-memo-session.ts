@@ -1,11 +1,12 @@
 import { newId } from '../../id.ts'
 import { readWithDeadline } from '../../app/read-deadline.ts'
+import { activeWeights } from '../home/model.ts'
 import type { WorkoutApi } from './api.ts'
 import { normalizeMemoText, validMemoText } from './combination-memo-contract.ts'
 import type { ConfirmedMemo, MemoCombination } from './combination-memo-contract.ts'
 import { CombinationMemoStore, memoKey } from './combination-memo-storage.ts'
 import type { MemoDocument } from './combination-memo-storage.ts'
-import type { Scope } from './types.ts'
+import type { Routine, Scope } from './types.ts'
 
 type MemoApi = Pick<WorkoutApi, 'combinationMemo' | 'saveCombinationMemo'>
 type Issue = 'input' | 'storage' | 'read' | 'write'
@@ -95,6 +96,12 @@ export class CombinationMemoSession {
     signal.throwIfAborted()
     const refreshed = this.refresh(entry)
     if (!entry.document?.confirmed && !entry.snapshot.pending) await refreshed
+  }
+
+  async prepareRoutine(routine: Routine, signal: AbortSignal) {
+    await Promise.all(activeWeights(routine).map(placement => this.prepareRead({
+      exerciseId: placement.standardExerciseId, manufacturerId: placement.manufacturerId, loadType: placement.loadType,
+    }, signal)))
   }
 
   change(combination: MemoCombination, text: string) {

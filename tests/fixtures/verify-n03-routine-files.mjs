@@ -100,15 +100,15 @@ try {
   assert.deepEqual(await a.evaluate(`[...document.querySelectorAll('${settings.replace(':not([hidden])', '')} [aria-label="데이터 및 앱"] strong')].map(x=>x.textContent)`),
     ['루틴 가져오기', '루틴 내보내기', '앱 새로고침'])
   assert.equal(await button(a, exp, '루틴 0개 내보내기'), true)
-  const memoToggle = `${exp} [role="switch"][aria-label="메모 포함"]`
+  const memoToggle = `${exp} [role="switch"]`
   assert.equal(await a.evaluate(`document.querySelector('${memoToggle}').ariaChecked`), 'false')
   await a.evaluate(`[...document.querySelectorAll('${exp} li label')].find(x=>x.innerText.includes('N03 웨이트·러닝')).querySelector('input').click()`)
   assert.equal(await button(a, exp, '루틴 1개 내보내기'), false)
-  await a.click('전체 선택·해제', exp)
+  await a.click('전체 선택', exp)
   assert.equal(await button(a, exp, '루틴 2개 내보내기'), false)
-  await a.click('전체 선택·해제', exp)
+  await a.click('전체 해제', exp)
   assert.equal(await button(a, exp, '루틴 0개 내보내기'), true)
-  await a.click('전체 선택·해제', exp)
+  await a.click('전체 선택', exp)
   await a.evaluate(`document.querySelector('${memoToggle}').click()`)
   await fit(a, 'export')
   await a.send('Emulation.clearDeviceMetricsOverride')
@@ -258,7 +258,7 @@ try {
   const shared = await a.evaluate('window.__n03Shared')
   assert.equal(shared.name, 'overload-routines.json')
   assert(shared.size > 0)
-  assert.equal(await a.evaluate(`!!document.querySelector('${exp} [role=alert]')`), false)
+  assert.equal(await a.evaluate(`[...document.querySelectorAll('${exp} [role=alert]')].some(alert => alert.textContent.trim())`), false)
   assert(await contains(a, '파일 다운로드', exp))
 
   const report = { download: true, simulatedStandaloneShareCancel: true, viewportWidths: [320, 393, 430], retainedExistingWorkout: true,

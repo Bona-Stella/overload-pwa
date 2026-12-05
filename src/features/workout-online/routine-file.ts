@@ -1,4 +1,5 @@
 import { routineTags } from '../home/tags.ts'
+import type { RoutineTag } from '../home/tags.ts'
 import { array, cardioPlan, counter, equipment, name, object, targets, uuid, weightKg } from './validation.ts'
 
 export const routineExportPath = '/api/v1/routines/export'
@@ -8,7 +9,7 @@ export const maxRoutineRequestBytes = 6_000_000
 export type RoutineFileDraft = {
   filename: string
   raw: string
-  routines: { name: string; weightExerciseCount: number; cardioExerciseCount: number }[]
+  routines: { name: string; tag?: RoutineTag; weightExerciseCount: number; cardioExerciseCount: number }[]
   memoCount: number
 }
 export type RoutineFileImport = {
@@ -40,8 +41,10 @@ export async function readRoutineFile(file: File): Promise<RoutineFileDraft> {
   }
   if (!Array.isArray(content.routines) || !content.routines.length) throw invalidFile()
   const routines = content.routines.map((entry: unknown) => {
-    if (!object(entry) || !name(entry.name)
-      || entry.tag != null && !routineTags.some(tag => tag === entry.tag)
+    if (!object(entry)) throw invalidFile()
+    const tag = routineTags.find(tag => tag === entry.tag)
+    if (!name(entry.name)
+      || entry.tag != null && !tag
       || !array(entry.weightPlacements, row => object(row) && reference(row) && targets(row) && weightKg(row.startingWeightKg))
       || !array(entry.cardioPlacements, row => object(row) && object(row.plan) && cardioPlan({
         ...row.plan,
@@ -52,7 +55,7 @@ export async function readRoutineFile(file: File): Promise<RoutineFileDraft> {
     const weightExerciseCount = entry.weightPlacements.length
     const cardioExerciseCount = entry.cardioPlacements.length
     if (!weightExerciseCount && !cardioExerciseCount) throw invalidFile()
-    return { name: entry.name, weightExerciseCount, cardioExerciseCount }
+    return { name: entry.name, ...(tag ? { tag } : {}), weightExerciseCount, cardioExerciseCount }
   })
   if (content.equipmentMemos !== undefined && !array(content.equipmentMemos,
     item => object(item) && reference(item) && typeof item.text === 'string')) throw invalidFile()

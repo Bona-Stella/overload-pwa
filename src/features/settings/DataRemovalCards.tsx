@@ -37,7 +37,7 @@ export function RoutineBackupCard({ children, disabled, onExport }: {
     <h2>루틴 보관</h2>
     {children}
     <Button className={styles.exportButton} disabled={disabled} onClick={onExport}>
-      <Icon icon={settingsIcons.download} />루틴 내보내기
+      <Icon icon={settingsIcons.upload} />루틴 내보내기
     </Button>
   </Card>
 }

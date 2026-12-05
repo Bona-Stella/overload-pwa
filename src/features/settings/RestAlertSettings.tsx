@@ -22,7 +22,7 @@ function RestAlertIcon({ name }: { name: IconName }) {
   return <Icon icon={restAlertIcons[name]} />
 }
 
-function SwitchMark({ on }: { on: boolean }) {
+export function SwitchMark({ on }: { on: boolean }) {
   return <span className={styles.switchMark} data-on={on || undefined} aria-hidden="true"><span />{on ? 'ON' : 'OFF'}</span>
 }
 

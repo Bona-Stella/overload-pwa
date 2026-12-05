@@ -9,7 +9,7 @@ import ui from '../../components/ui.module.css'
 import {SearchExerciseDetails} from '../../components/SearchExerciseDetails.tsx'
 import { CombinationMemoProvider } from './CombinationMemo.tsx'
 import { CombinationMemoSession } from './combination-memo-session.ts'
-import { activeCardio, activeWeights } from '../home/model.ts'
+import { activeCardio } from '../home/model.ts'
 import type { LiveSchedule } from '../statistics/weekly-schedule.ts'
 import { PresetAssignmentEditor } from '../statistics/WeeklySchedulePanel.tsx'
 import { PresetHeader, PresetLoadingHeader, PresetLoadingNavigation, PresetMembership, PresetNavigation, RoutineCreatedNotice } from './PresetControls.tsx'
@@ -153,10 +153,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
   const scope = state.scope
   const preparedEditor = useRef<{ id: string; version: string; readOnly: boolean } | null>(null)
   const prepareRoutineMemos = useCallback(async (routine: Routine, signal: AbortSignal) => {
-    if (!memoSession) return
-    await Promise.all(activeWeights(routine).map(placement => memoSession.prepareRead({
-      exerciseId: placement.standardExerciseId, manufacturerId: placement.manufacturerId, loadType: placement.loadType,
-    }, signal)))
+    await memoSession?.prepareRoutine(routine, signal)
   }, [memoSession])
   useEffect(() => {
     if (!enabled || !scope || !editorId || editorId === 'new' || editingDraft) return
@@ -838,7 +835,6 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     })
     return () => abort.abort()
   }, [accountReady, controller, fileScope, routineFileMode, shellFocused])
-  const fileReady = accountReady && !state.busy
   const fileCurrent = () => {
     const current = authentication.getSnapshot(), workspace = controller.getSnapshot()
     return !!fileScope && !retiredWorkoutScope(fileScope) && workspace.scope === fileScope && !workspace.revalidatingScope
@@ -846,9 +842,12 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   }
   const settingsDetail = onSettingsBack && <>
     {routineFileMode === 'routine-export' && !shellFocused &&
-      <RoutineExportSettings key={fileScope?.userId + ':' + fileScope?.dataGeneration} active ready={fileReady} current={fileCurrent} loadIssue={state.issue}
+      <RoutineExportSettings key={fileScope?.userId + ':' + fileScope?.dataGeneration} active ready={accountReady} busy={state.busy} current={fileCurrent} loadIssue={state.issue}
         retryLoad={() => void controller.refresh()} onBack={onSettingsBack} onExitGuard={onRestExitGuard} routines={state.data?.routines}
         preview={fileScope && state.data ? { api, scope: fileScope, definitions: state.data.exercises, activities, manufacturers: state.data.manufacturers } : undefined}
+        memoSession={memoSession} activitiesPending={!!cardioKey && cardioChoices?.key !== cardioKey}
+        getRoutineVersion={id => controller.getSnapshot().data?.routines.find(routine => routine.id === id)?.version}
+        onPreviewInvalid={controller.invalidateScope}
         exportFile={async (ids, include, signal) => {
           try { return await api.exportRoutines(fileScope!, ids, include, signal) }
           catch (error) {
@@ -859,7 +858,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
         }} />}
     {(fileScope || routineFileMode === 'routine-import') &&
       <RoutineImportSettings key={'routine-file:' + fileScope?.userId + ':' + fileScope?.dataGeneration}
-        active={routineFileMode === 'routine-import' && !shellFocused} ready={fileReady} current={fileCurrent} loadIssue={state.issue}
+        active={routineFileMode === 'routine-import' && !shellFocused} ready={accountReady} busy={state.busy} current={fileCurrent} loadIssue={state.issue}
         retryLoad={() => void controller.refresh()} generation={fileScope?.dataGeneration} onBack={onSettingsBack} onExitGuard={onRestExitGuard}
         importFile={(body, count, signal) => api.importRoutines(fileScope!, body, count, signal)}
         refreshRoutines={signal => controller.refreshRoutineList(fileScope!, signal)} onGenerationChange={() => void controller.refresh(true)} />}

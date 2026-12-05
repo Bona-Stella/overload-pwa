@@ -17,6 +17,8 @@ export const settingsIcons = lineIcons({
   sliders: "M4 6h7m4 0h5m-9-2v4m-7 4h3m4 0h9m-9-2v4m-7 4h11m4 0h1m-5-2v4",
   upload: "M12 15V3m-4 4 4-4 4 4M5 16v4h14v-4",
   download: "M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4",
+  folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
+  jsonFile: "M6 3h8l4 4v14H6zM14 3v5h4M11 11c-1 0-1 1-1 2s-1 1-1 1 1 0 1 1 0 2 1 2m2-6c1 0 1 1 1 2s1 1 1 1-1 0-1 1 0 2-1 2",
   phone: phonePath,
   reset: "M4 11a8 8 0 1 1 2 7M4 5v6h6",
   withdraw: "M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM3 21v-2a4 4 0 0 1 4-4h6m4 1 4 4m0-4-4 4",

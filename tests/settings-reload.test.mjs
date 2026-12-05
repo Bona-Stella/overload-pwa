@@ -23,6 +23,7 @@ const api = '/api/v1/'
 const sessionPath = api + 'auth/session'
 const devicesPath = api + 'auth/devices'
 const routinesPath = api + 'routines'
+const memoPath = api + 'exercise-combination-memos/' + bootstrap.exercises[0].id
 const warning = '진행 중인 운동이나 저장 상태를 확인한 뒤 앱을 새로고침해 주세요.'
 const reloadButton = `[...document.querySelectorAll('button')].find(b => b.textContent.startsWith('앱 새로고침'))`
 const stateExpression = `(() => {
@@ -90,6 +91,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         [devicesPath]: { userId: scope.userId, currentDeviceId: null, devices: [] },
         [routinesPath]: { ...scope, routines: routineFiles?.routines ?? bootstrap.routines },
         [routinesPath + '/' + routine.id]: routine,
+        [memoPath]: { ...scope, version: '1', text: '첫 화면 메모', updatedAt: new Date(now).toISOString() },
         [api + 'workout-settings']: bootstrap.settings,
         [api + 'standard-exercises/search-data']: { schemaVersion: 1, exercises: bootstrap.exercises },
         [api + 'standard-exercises/cardio-choices']: { activities: [] },
@@ -476,9 +478,16 @@ async function runSettingsBrowser(t, mode = 'reload') {
           setCount: 3, minReps: 6, maxReps: 10, startingWeightKg: '62.123456',
         }], cardioPlacements: [{ plan: { kind: 'BIKE', name: '실내 사이클', targetSeconds: 600, targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null } }],
       }], equipmentMemos: [{ standardExerciseId: bootstrap.exercises[0].id, manufacturerId: null, loadType: null, text: '시트 3' }] }, null, 2) + '\n'
+      const summary = bootstrap.routines[0].scheduleSummary
       routineFiles = { file, copyId: crypto.randomUUID(), exports: [], imports: [], routines: [
-        ...Array.from({ length: 14 }, (_, n) => ({ ...bootstrap.routines[0], id: crypto.randomUUID(), name: `긴 루틴 이름과 표시 범위를 확인하는 운동 계획 ${n + 1}`, tag: 'PUSH' })),
-        { ...bootstrap.routines[0], tag: 'MIXED' },
+        ...Array.from({ length: 14 }, (_, n) => ({
+          ...bootstrap.routines[0], id: crypto.randomUUID(), name: `긴 루틴 이름과 표시 범위를 확인하는 운동 계획 ${n + 1}`,
+          tag: n < 3 ? null : 'PUSH', firstCardioExerciseName: n === 1 ? '실내 사이클' : null,
+          scheduleSummary: n === 1 ? { ...summary, weightExerciseCount: 0, cardioExerciseCount: 1, plannedWeightSets: '0', representativeExerciseNames: ['실내 사이클'] }
+            : n === 2 ? { ...summary, weightExerciseCount: 0, plannedWeightSets: '0', representativeExerciseNames: [] } : summary,
+        })),
+        { ...bootstrap.routines[0], tag: 'MIXED', firstCardioExerciseName: '실내 사이클',
+          scheduleSummary: { ...summary, cardioExerciseCount: 1, representativeExerciseNames: ['벤치프레스', '실내 사이클'] } },
       ] }
       const exp = 'section[aria-label="루틴 내보내기"]:not([hidden])'
       const imp = 'section[aria-label="루틴 가져오기"]:not([hidden])'
@@ -486,7 +495,28 @@ async function runSettingsBrowser(t, mode = 'reload') {
         [b.textContent.trim(), b.ariaLabel, b.querySelector('strong')?.textContent].includes(${JSON.stringify(text)}))`
       const click = text => until(() => evaluate(`(() => { const b = ${button(text)}; if (!b || b.disabled) return false; b.click(); return true })()`), text)
       const selected = () => evaluate(`document.querySelectorAll('${exp} input:checked').length`)
-      const viewport = width => send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: true })
+      const memo = `document.querySelector('${exp} [role=switch]')`
+      const icon = expression => evaluate(`(${expression}).querySelector('svg path')?.getAttribute('d')`)
+      const visuals = expression => evaluate(`(() => {
+        const e = ${expression}, css = getComputedStyle(e), { x, y, width, height } = e.getBoundingClientRect();
+        return [css.color, css.backgroundColor, css.borderColor, css.opacity, x, y, width, height];
+      })()`)
+      const spinner = expression => evaluate(`!!(${expression})?.querySelector('[data-button-spinner]')`)
+      const lockFileRead = () => evaluate(`(() => {
+        const read = File.prototype.arrayBuffer;
+        File.prototype.arrayBuffer = function() {
+          File.prototype.arrayBuffer = read;
+          return new Promise(done => { window.releaseFile = () => done(read.call(this)) });
+        };
+      })()`)
+      const download = /^M12 3v12/
+      const upload = /^M12 15V3/
+      const rowInfo = section => evaluate(`[...document.querySelectorAll('${section} li')].map(row => ({
+        tag: row.querySelector('strong').previousElementSibling?.textContent ?? null,
+        counts: [...row.querySelectorAll('.sr-only')].map(value => value.textContent),
+        icons: row.querySelectorAll('img').length,
+      }))`)
+      const viewport = width => send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: width <= 430 })
       const pick = async path => {
         const { root } = await send('DOM.getDocument')
         const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: `${imp} input[type=file]` })
@@ -500,33 +530,58 @@ async function runSettingsBrowser(t, mode = 'reload') {
         await openSettings()
         assert.deepEqual(await evaluate(`[...document.querySelectorAll('[aria-label="데이터 및 앱"] button strong')].map(e => e.textContent)`),
           ['루틴 가져오기', '루틴 내보내기', '앱 새로고침'])
+        assert.match(await icon(button('루틴 가져오기')), download)
+        assert.match(await icon(button('루틴 내보내기')), upload)
         await click('루틴 내보내기')
         await until(() => evaluate(`document.querySelectorAll('${exp} li').length === 15`), 'export list')
         assert.equal(await evaluate(`${button('루틴 0개 내보내기')}.disabled`), true)
-        assert.equal(await evaluate(`${button('메모 포함')}.ariaChecked`), 'false')
-        for (const width of [320, 375, 393, 430]) {
+        assert.match(await icon(button('루틴 0개 내보내기')), upload)
+        assert.equal(await evaluate(`getComputedStyle(${button('전체 선택')}).color`), 'rgb(108, 147, 198)')
+        assert.equal(await evaluate(`${memo}.ariaChecked`), 'false')
+        const rows = await rowInfo(exp)
+        assert.deepEqual([rows[0], rows[1], rows[2], rows.at(-1)], [
+          { tag: null, counts: ['웨이트 1종목'], icons: 1 },
+          { tag: null, counts: ['유산소 1종목'], icons: 1 },
+          { tag: null, counts: [], icons: 0 },
+          { tag: 'MIXED', counts: ['웨이트 1종목', '유산소 1종목'], icons: 2 },
+        ])
+        for (const width of [320, 375, 393, 430, 1280]) {
           await viewport(width)
           assert.equal(await evaluate(`(() => {
-            const page = document.querySelector('${exp}'), bar = page.querySelector('footer'), card = page.querySelector('li section');
-            const choice = card.querySelector('label'), detail = card.querySelector('button');
+            const page = document.querySelector('${exp}'), bar = page.querySelector('footer'), list = page.querySelector('ul');
+            const row = list.firstElementChild, choice = row.querySelector('label'), detail = row.querySelector('button');
+            const title = row.querySelector('strong'), count = row.querySelector('img');
+            const groups = [...list.lastElementChild.querySelectorAll('img')].map(icon => icon.parentElement.getBoundingClientRect());
+            const memoCard = getComputedStyle(page.querySelector('[role=switch]').closest('section.app-card'));
             return !document.querySelector('nav[aria-label="기본 탐색"]') && document.documentElement.scrollWidth <= innerWidth &&
               getComputedStyle(bar).position === 'fixed' && Math.abs(bar.getBoundingClientRect().bottom - innerHeight) < 1 &&
-              choice.getBoundingClientRect().right <= detail.getBoundingClientRect().left && detail.getBoundingClientRect().width >= 44;
+              choice.getBoundingClientRect().right <= detail.getBoundingClientRect().left && detail.getBoundingClientRect().width >= 44 &&
+              title.getBoundingClientRect().right <= count.getBoundingClientRect().left &&
+              getComputedStyle(list).borderTopWidth === '1px' && !list.querySelector('li section') &&
+              getComputedStyle(row.nextElementSibling).borderTopWidth === '1px' &&
+              groups[1].left - groups[0].right === 12 && memoCard.paddingTop === memoCard.paddingBottom &&
+              page.querySelector('[role=switch]').getBoundingClientRect().bottom <= list.getBoundingClientRect().top;
           })()`), true, `export at ${width}px`)
         }
         await viewport(393)
         await evaluate(`document.querySelector('${exp} li label').click()`)
         assert.equal(await selected(), 1)
-        assert.equal(await evaluate(`${button('전체 선택·해제')}.ariaPressed`), 'mixed')
+        assert.equal(await evaluate(`${button('전체 선택')}.ariaPressed`), 'mixed')
         await evaluate(`document.querySelectorAll('${exp} li label')[1].click()`)
         assert.equal(await selected(), 2)
         assert.equal(await evaluate(`${button('루틴 2개 내보내기')}.disabled`), false)
-        await click('전체 선택·해제')
+        assert.equal(await evaluate(`document.querySelector('${exp} [role=status]').textContent`), '2 / 15개 선택')
+        await evaluate(`document.querySelectorAll('${exp} li label')[1].click()`)
+        assert.equal(await selected(), 1)
+        await click('전체 선택')
         assert.equal(await selected(), 15)
-        await click('전체 선택·해제')
+        await click('전체 해제')
         assert.equal(await selected(), 0)
         await evaluate(`document.querySelector('${exp} li label').click()`)
-        await click('메모 포함')
+        for (const checked of ['true', 'false', 'true']) {
+          await evaluate(`${memo}.click()`)
+          assert.equal(await evaluate(`${memo}.ariaChecked`), checked)
+        }
         assert.equal(await selected(), 1)
         const detail = routine.name + ' 상세 미리보기'
         await evaluate('scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })')
@@ -534,44 +589,130 @@ async function runSettingsBrowser(t, mode = 'reload') {
           document.querySelector('${exp} footer').getBoundingClientRect().top`))
         const scroll = await evaluate(`(() => { const b = ${button(detail)}; b.scrollIntoView({ block: 'center', behavior: 'instant' }); return scrollY })()`)
         assert.ok(scroll > 0)
-        await click(detail)
+        const detailPath = routinesPath + '/' + routine.id
+        const detailRequests = () => requests.filter(request => request.path === detailPath).length
+        const releaseDetail = hold(detailPath), releaseMemo = hold(memoPath)
+        const detailBefore = await visuals(button(detail))
+        await evaluate(`(() => {
+          window.routineFrames = [];
+          window.routineNodes = new Set();
+          const track = () => {
+            const list = document.querySelector('${exp}');
+            const detail = document.querySelector('section[aria-label="루틴 상세"]');
+            if (detail) window.routineNodes.add(detail);
+            const visible = detail?.checkVisibility() && detail.querySelector('[aria-label="WEIGHT"]');
+            window.routineFrames.push(list?.checkVisibility() ? 'list' : visible
+              && detail.textContent.includes('첫 화면 메모') ? 'prepared' : 'intermediate');
+            window.routineFrame = requestAnimationFrame(track);
+          };
+          window.routineFrame = requestAnimationFrame(track);
+        })()`)
+        await evaluate(`(() => { const trigger = ${button(detail)}; trigger.click(); trigger.click() })()`)
+        await until(() => detailRequests() === 1, 'detail GET held')
+        await delay(420)
+        assert.equal(await visuals(button(detail)).then(v => JSON.stringify(v)), JSON.stringify(detailBefore))
+        assert.equal(await evaluate(`${button(detail)}.disabled`), true)
+        assert.equal(await evaluate(`document.querySelector('${exp} li input').disabled`), true)
+        assert.equal(await evaluate(`getComputedStyle(document.querySelector('${exp} li label')).opacity`), '1')
+        assert.deepEqual(await evaluate('[...new Set(window.routineFrames)]'), ['list'])
+        releaseDetail()
+        await until(() => requests.some(request => request.path === memoPath), 'memo GET held')
+        assert.deepEqual(await evaluate('[...new Set(window.routineFrames)]'), ['list'])
+        releaseMemo()
         await until(() => evaluate(`document.querySelector('[aria-label="루틴 상세"] [aria-label="WEIGHT"]')?.textContent.includes('벤치프레스')`), 'read-only routine detail')
+        await until(() => evaluate(`window.routineFrames.includes('prepared')`), 'prepared detail paint')
+        assert.deepEqual(await evaluate(`(() => { cancelAnimationFrame(window.routineFrame);
+          return { frames: [...new Set(window.routineFrames)], mounted: window.routineNodes.size };
+        })()`), { frames: ['list', 'prepared'], mounted: 1 })
         assert.equal(await evaluate(`document.querySelector('[aria-label="루틴 상세"]').querySelectorAll('button').length`), 1)
         assert.equal(await evaluate('scrollY'), 0)
         await click('내보내기 목록으로')
         await until(() => evaluate(`!!document.querySelector('${exp}') && Math.abs(scrollY - ${scroll}) <= 1`), 'export scroll restored')
         assert.equal(await selected(), 1)
-        assert.equal(await evaluate(`${button('메모 포함')}.ariaChecked`), 'true')
+        assert.equal(await evaluate(`${memo}.ariaChecked`), 'true')
         await click(detail)
         await until(() => evaluate(`!!document.querySelector('[aria-label="루틴 상세"]')`), 'routine detail before browser back')
+        assert.equal(detailRequests(), 1, 'valid detail cache skips another GET')
         await evaluate('history.back()')
         await until(() => evaluate(`!!document.querySelector('${exp}') && Math.abs(scrollY - ${scroll}) <= 1`), 'browser back restores list')
-        await click('루틴 1개 내보내기')
+        const missing = routineFiles.routines[0].name + ' 상세 미리보기'
+        await click(missing)
+        await until(() => evaluate(`document.querySelector('${exp} [role="alert"]')?.textContent === '루틴을 불러오지 못했어요.'`), 'failed detail leaves the list open')
+        assert.equal(await selected(), 1)
+        const exportButton = button('루틴 1개 내보내기')
+        const exportBefore = await visuals(exportButton), memoBefore = await visuals(memo)
+        const releaseExport = hold('POST ' + routinesPath + '/export')
+        await evaluate(`(() => { const b = ${exportButton}; b.click(); b.click() })()`)
+        await until(() => evaluate(`${exportButton}.disabled && ${memo}.disabled`), 'export actions locked')
+        assert.equal(await spinner(exportButton), false)
+        await until(() => spinner(exportButton), 'delayed export spinner')
+        assert.deepEqual(await visuals(exportButton), exportBefore)
+        assert.deepEqual(await visuals(memo), memoBefore)
+        assert.equal(await spinner(memo), false)
+        releaseExport()
         await until(async () => await readFile(join(temp, 'overload-routines.json'), 'utf8').catch(() => false), 'native download')
         assert.equal(await readFile(join(temp, 'overload-routines.json'), 'utf8'), file)
         assert.deepEqual(routineFiles.exports, [{ dataGeneration: scope.dataGeneration, routineIds: [routineFiles.routines[0].id], includeEquipmentMemos: true }])
         await click('설정으로')
         await click('루틴 가져오기')
         assert.equal(await evaluate(`${button('루틴 가져오기')}.disabled`), true)
-        const valid = join(temp, 'mixed.json'), invalid = join(temp, 'invalid.json')
+        assert.equal(await evaluate(`document.querySelector('${imp} h2').textContent`), '루틴 파일 선택')
+        assert.match(await icon(button('루틴 가져오기')), download)
+        assert.match(await icon(button('파일 선택')), /^M3 7/)
+        const valid = join(temp, 'mixed.json'), invalid = join(temp, 'invalid.json'), alternate = join(temp, 'single-kind.json')
         await writeFile(valid, file)
         await writeFile(invalid, '[]')
+        const original = JSON.parse(file)
+        const mix = original.routines[0]
+        await writeFile(alternate, JSON.stringify({ ...original, routines: [
+          { ...mix, name: '웨이트만', tag: null, cardioPlacements: [] },
+          { ...mix, name: '유산소만', tag: 'CARDIO', weightPlacements: [] },
+        ] }))
         await pick(invalid)
         await until(() => evaluate(`!!document.querySelector('${imp} [role="alert"]')`), 'invalid file')
         await pick(valid)
         await until(() => evaluate(`document.querySelector('${imp}').innerText.includes('기구 세팅 메모 1개')`), 'file preview')
-        for (const width of [320, 375, 393, 430]) {
+        assert.deepEqual(await rowInfo(imp), [{ tag: 'MIXED', counts: ['웨이트 1종목', '유산소 1종목'], icons: 2 }])
+        assert.match(await icon(button('다른 파일 선택')), /^M3 7/)
+        const changeFile = button('다른 파일 선택'), fileBefore = await visuals(changeFile)
+        await lockFileRead()
+        await pick(alternate)
+        await until(() => evaluate('!!window.releaseFile'), 'file read blocked')
+        assert.equal(await spinner(changeFile), false)
+        await until(() => spinner(changeFile), 'delayed file chooser spinner')
+        assert.deepEqual(await visuals(changeFile), fileBefore)
+        assert.equal(await spinner(button('루틴 1개 가져오기')), false)
+        await evaluate('window.releaseFile()')
+        await until(() => evaluate(`document.querySelector('${imp}').innerText.includes('single-kind.json')`), 'changed file preview')
+        assert.deepEqual(await rowInfo(imp), [
+          { tag: null, counts: ['웨이트 1종목'], icons: 1 },
+          { tag: 'CARDIO', counts: ['유산소 1종목'], icons: 1 },
+        ])
+        await click('선택 해제')
+        assert.equal(await evaluate(`${button('루틴 가져오기')}.disabled`), true)
+        await pick(valid)
+        await until(() => evaluate(`document.querySelector('${imp}').innerText.includes('mixed.json')`), 'restored file preview')
+        for (const width of [320, 375, 393, 430, 1280]) {
           await viewport(width)
-          assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `import at ${width}px`)
+          assert.equal(await evaluate(`(() => {
+            const footer = document.querySelector('${imp} footer');
+            return document.documentElement.scrollWidth <= innerWidth && getComputedStyle(footer).position === 'fixed'
+              && Math.abs(footer.getBoundingClientRect().bottom - innerHeight) < 1 && !document.querySelector('nav[aria-label="기본 탐색"]');
+          })()`), true, `import at ${width}px`)
         }
         const beforeCancel = await evaluate(`document.querySelector('${imp}').innerText`)
         await evaluate(`void document.querySelector('${imp} input[type=file]').dispatchEvent(new Event('cancel'))`)
         assert.equal(await evaluate(`document.querySelector('${imp}').innerText`), beforeCancel)
-        assert.match(beforeCancel, /mixed\.json[\s\S]*웨이트 1종목[\s\S]*유산소 1종목/)
+        assert.match(beforeCancel, /mixed\.json[\s\S]*가져올 수 있는 파일[\s\S]*총 1개/)
         assert.equal(routineFiles.imports.length, 0)
         const release = hold('POST ' + routinesPath + '/import')
+        const importButton = button('루틴 1개 가져오기')
+        const importBefore = await visuals(importButton)
         await evaluate(`(() => { const b = ${button('루틴 1개 가져오기')}; b.click(); b.click() })()`)
         await until(() => evaluate(`${button('루틴 1개 가져오기')}?.disabled`), 'import is locked while pending')
+        assert.equal(await spinner(importButton), false)
+        await until(() => spinner(importButton), 'delayed import spinner')
+        assert.deepEqual(await visuals(importButton), importBefore)
         release()
         await until(() => evaluate(`!!document.querySelector('${imp} [role="alert"]')`), 'import failure')
         assert.equal(routineFiles.imports.length, 1)
@@ -582,6 +723,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         await click('확인')
         await click('루틴 내보내기')
         await until(() => evaluate(`document.querySelector('${exp}')?.innerText.includes('가져온 루틴')`), 'refreshed list contains the imported routine')
+        assert.equal(await evaluate(`document.querySelectorAll('${exp} li').length`), 16)
       } finally {
         routineFiles = undefined
         await send('Emulation.clearDeviceMetricsOverride')

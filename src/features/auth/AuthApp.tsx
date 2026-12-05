@@ -417,7 +417,7 @@ export function AuthApp() {
         }
         workspaceActions.current?.refreshTab()
       }}
-      focused={!!legal || routineFileMode === 'routine-export' || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating || enteringAccount}>
+      focused={!!legal || !!routineFileMode || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating || enteringAccount}>
     {state.status === 'anonymous' && <LoginScreens hidden={!!legal} state={state} controller={controller} now={now}
       onLegal={document => changeScreenPath(legalPaths[document])} />}
     {!legal && cleanupPending && <div className="stack">
