@@ -635,6 +635,8 @@ ROUTINE-06의 `주간 일정 편집`은 조회 중인 프리셋의 월~일 드�
 
 [조작 치수와 기능별 예외](Overload_UI_Visual_Theme_Spec_v0.9.md#front18-selection-dialog-visual) · [최종 결정과 보류](Overload_UI_Decision_Log_v0.9.md#front18-stage6-decision)
 
+- **F-76 모달 최초 표시.** 현재 기기에 영향을 주는 로그아웃은 로컬 운동 저장 상태를 확인한 뒤 해당 선택지를 갖춘 확인창을 연다. 확인 전에 다른 화면으로 이동하면 이전 조회의 응답으로 확인창을 열지 않는다. 숫자 휠은 첫 표시에서 현재 값이 선택 띠 가운데에 온다. 확인 후의 요청 진행·오류 표시, 브라우저 뒤로가기, Escape, 포커스 복귀와 기존 스크롤 조작은 각 화면의 규칙을 따른다. [사용처 조사와 검증](../engineering/frontend.md#f76-modal-stability)
+
 <a id="front18-stage8-ux"></a>
 
 ### 3.18 FRONT 18 주간 일정·운동 진행·기록의 최종 조작

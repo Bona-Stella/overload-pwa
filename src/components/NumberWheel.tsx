@@ -1,6 +1,6 @@
 import { iconGlyphs } from './icons/glyphs.ts'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import { Button } from './ui.tsx'
@@ -90,12 +90,6 @@ function WheelDialog({ label, seed, value, unit, adjust, validate, validateSelec
   const engaged = useRef(false)
   const touched = useRef(false)
   const initialIndex = useRef(choices.indexOf(seed))
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      if (list.current && !engaged.current) list.current.scrollTop = initialIndex.current * rowHeight
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [])
   useLayoutEffect(() => {
     const position = reposition.current
     if (!position || !list.current) return
@@ -141,7 +135,8 @@ function WheelDialog({ label, seed, value, unit, adjust, validate, validateSelec
     if (apply(draft)) onClose()
   }
 
-  return <Dialog title={label} surface="wheel" className={styles.dialog} onClose={onClose} dismissOnBackdrop>
+  return <Dialog title={label} surface="wheel" className={styles.dialog} onClose={onClose} dismissOnBackdrop
+    onOpened={() => { if (list.current && !engaged.current) list.current.scrollTop = initialIndex.current * rowHeight }}>
     {direct ? <div className={styles.body} onKeyDown={event => {
       if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
       event.preventDefault()

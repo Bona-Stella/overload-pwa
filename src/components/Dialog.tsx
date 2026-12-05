@@ -1,5 +1,5 @@
 import { iconGlyphs } from './icons/glyphs.ts'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from 'react'
 import { useDialogHistory } from '../app/navigation.ts'
 import type { ReactNode, RefObject } from 'react'
 import type { RepeatPointerGuard } from './repeatPointerGuard.ts'
@@ -14,10 +14,10 @@ function isBackdrop(dialog: HTMLDialogElement, event: Pick<MouseEvent, 'target' 
   return event.target === dialog && (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom)
 }
 
-export function Dialog({ title, tone, surface, onClose, children, initialFocus, className, descriptionId, closePointerGuard, dismissBlocked = false, dismissOnBackdrop = false, duringTraversal, onDismissed }: {
+export function Dialog({ title, tone, surface, onClose, children, initialFocus, className, descriptionId, closePointerGuard, dismissBlocked = false, dismissOnBackdrop = false, duringTraversal, onOpened, onDismissed }: {
   title: string; onClose: () => void; children: ReactNode; initialFocus?: RefObject<HTMLElement | null>
   className?: string; descriptionId?: string; closePointerGuard?: RepeatPointerGuard; dismissBlocked?: boolean; dismissOnBackdrop?: boolean
-  duringTraversal?: boolean; onDismissed?: () => void
+  duringTraversal?: boolean; onOpened?: () => void; onDismissed?: () => void
   tone?: DialogTone; surface?: 'wheel' | 'fullscreen'
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -27,11 +27,13 @@ export function Dialog({ title, tone, surface, onClose, children, initialFocus, 
   useLayoutEffect(() => { dismissal.current = { onClose, dismissBlocked } }, [onClose, dismissBlocked])
   const canClose = useCallback(() => !dismissal.current.dismissBlocked, [])
   const requestClose = useCallback(() => { if (canClose()) dismissal.current.onClose() }, [canClose])
+  const prepareOpenedDialog = useEffectEvent(() => onOpened?.())
   useDialogHistory(titleId, requestClose, canClose, duringTraversal, onDismissed)
   useEffect(() => {
     const dialog = ref.current
     const previous = document.activeElement
     dialog?.showModal()
+    prepareOpenedDialog()
     ;(initialFocus?.current ?? titleRef.current)?.focus({ preventScroll: true })
     return () => { dialog?.close(); if (previous instanceof HTMLElement) previous.focus({ preventScroll: true }) }
   }, [initialFocus])

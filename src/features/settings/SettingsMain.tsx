@@ -18,9 +18,9 @@ type Click = MouseEventHandler<HTMLButtonElement>
 type LoginMethod = 'email' | 'google'
 type AccountSummary = { email?: string; loginMethod?: LoginMethod; loginMethods?: LoginMethod[]; deviceCount?: number }
 
-export function SettingsMain({ hidden = false, busy = false, review = false, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onRoutineImport, onRoutineExport, onWorkoutReset, onWithdraw, onReload, reloadPending = false, onLogout, userId, reviewEstimate, reviewPwa, checkUpdateBlock }: {
+export function SettingsMain({ hidden = false, busy = false, review = false, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onRoutineImport, onRoutineExport, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa, checkUpdateBlock }: {
   hidden?: boolean; busy?: boolean; review?: boolean; account?: AccountSummary; accountLoading?: boolean; accountIssue?: string; onRetryAccount?: () => void
-  onAccount: Click; onRest: Click; onRestAlerts?: Click; onCatalog: Click; onRoutineImport?: Click; onRoutineExport?: Click; onWorkoutReset?: Click; onWithdraw?: Click; onReload?: Click; reloadPending?: boolean; onLogout: () => void
+  onAccount: Click; onRest: Click; onRestAlerts?: Click; onCatalog: Click; onRoutineImport?: Click; onRoutineExport?: Click; onWorkoutReset?: Click; onWithdraw?: Click; onReload?: Click; reloadPending?: boolean; logoutChecking?: boolean; onLogout: () => void
   userId?: string | null
   reviewEstimate?: { value: boolean; onChange: (value: boolean) => void }
   reviewPwa?: ReactNode
@@ -80,7 +80,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, acc
       <SettingsRow icon="reset" title="전체 운동 데이터 초기화" description="가입 초기 운동 상태로 복원" onClick={onWorkoutReset} busy={busy} danger />
       <SettingsRow icon="withdraw" title="회원 탈퇴" description="계정과 운동 데이터 삭제" onClick={onWithdraw} busy={busy} danger />
     </Card>
-    <Button className={styles.logout} pending={busy} onClick={onLogout}><SettingsIcon name="logout" />로그아웃</Button>
+    <Button className={styles.logout} pending={busy} aria-busy={logoutChecking || undefined} onClick={onLogout}><SettingsIcon name="logout" />로그아웃</Button>
     <Toast toast={feedback.toast ?? accountFeedback.toast} onDismiss={feedback.toast ? feedback.dismiss : accountFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </section>
 }

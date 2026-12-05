@@ -42,6 +42,7 @@ const stateExpression = `(() => {
 test('A-06 settings reload on the production shell in isolated Chromium', { timeout: 100_000 }, t => runSettingsBrowser(t))
 test('F-74 routine file settings preserve preview navigation and original import requests', { timeout: 60_000 }, t => runSettingsBrowser(t, 'routine-files'))
 test('F-75 deletion settings share a layout and keep independent export and confirmation flows', { timeout: 60_000 }, t => runSettingsBrowser(t, 'data-removal'))
+test('F-76 modal opening frames preserve ready content, scroll and focus', { timeout: 60_000 }, t => runSettingsBrowser(t, 'modal-frames'))
 
 async function runSettingsBrowser(t, mode = 'reload') {
   const temp = await mkdtemp(join(tmpdir(), 'a06-'))
@@ -84,7 +85,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         [api + 'auth/csrf']: { headerName: 'X-CSRF-TOKEN', token: 'isolated-a06' },
         [api + 'auth/identities']: { identities: [] },
         [api + 'auth/reauth/email/contact']: { status: 'VERIFIED', maskedEmail: 'f***@***', emailLoginLinked: false,
-          emailProof: mode === 'data-removal' ? { valid: true, verifiedAt: new Date(now - 30_000).toISOString(),
+          emailProof: mode === 'data-removal' || mode === 'modal-frames' ? { valid: true, verifiedAt: new Date(now - 30_000).toISOString(),
             checkedAt: new Date(now).toISOString(), expiresAt: new Date(now + 570_000).toISOString() } : undefined },
         [devicesPath]: { userId: scope.userId, currentDeviceId: null, devices: [] },
         [routinesPath]: { ...scope, routines: routineFiles?.routines ?? bootstrap.routines },
@@ -243,6 +244,153 @@ async function runSettingsBrowser(t, mode = 'reload') {
       }
       requestAnimationFrame(frame)
     }` })
+
+    if (mode === 'modal-frames') {
+      const click = label => until(() => evaluate(`(() => {
+        const trigger = [...document.querySelectorAll('button')].find(b => b.checkVisibility() && !b.disabled &&
+          [b.textContent.trim(), b.ariaLabel, b.querySelector('strong')?.textContent].includes(${JSON.stringify(label)}));
+        if (!trigger) return false;
+        trigger.focus();
+        window.f76Trigger = trigger;
+        window.f76Scroll = scrollY;
+        trigger.click();
+        return true;
+      })()`), label)
+      const close = async useBack => {
+        await until(() => evaluate('!!history.state.overloadNavigation.values.__dialog'), 'modal history')
+        if (useBack) await evaluate('history.back()')
+        else {
+          await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+          await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+        }
+        await until(() => evaluate(`!document.querySelector('dialog[open]') && !history.state.overloadNavigation.values.__dialog &&
+          document.activeElement === window.f76Trigger && Math.abs(scrollY - window.f76Scroll) <= 1`), 'modal closed and trigger restored')
+      }
+      const samples = () => until(() => evaluate('window.f76Frames?.length >= 5 && window.f76Frames'), 'five opening samples')
+      const sampleSource = `(() => {
+        const show = HTMLDialogElement.prototype.showModal;
+        window.f76Opens = 0;
+        HTMLDialogElement.prototype.showModal = function() {
+          const result = show.call(this);
+          window.f76Opens++;
+          const frames = window.f76Frames = [];
+          const box = el => { if (!el) return null; const { x, y, width, height } = el.getBoundingClientRect(); return [x,y,width,height] };
+          const capture = phase => {
+            const list = this.querySelector('[role=group]'), selection = this.querySelector('[data-wheel-selection]');
+            const option = list?.querySelector('[aria-pressed=true]');
+            const backdrop = getComputedStyle(this, '::backdrop');
+            const middle = el => el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2;
+            frames.push({ phase, visible: this.open, active: this.contains(document.activeElement), y: scrollY,
+              outer: box(this), title: box(this.querySelector('h2')), buttons: [...this.querySelectorAll('button')].filter(b => !list?.contains(b)).map(box),
+              description: [...this.querySelectorAll('p')].map(p => [p.textContent, box(p)]), backdrop: [backdrop.backgroundColor, backdrop.backdropFilter],
+              opacity: getComputedStyle(this).opacity, animation: getComputedStyle(this).animationName,
+              wheelOffset: option && selection ? Math.round(middle(option) - middle(selection)) : null });
+          };
+          capture('open');
+          const frame = () => {
+            capture('frame');
+            if (frames.length < 5) requestAnimationFrame(frame);
+          };
+          requestAnimationFrame(frame);
+          return result;
+        };
+      })()`
+      const readGate = `(() => {
+        const get = IDBObjectStore.prototype.get;
+        window.f76Release = null;
+        IDBObjectStore.prototype.get = function(...args) {
+          const req = get.apply(this, args);
+          if (this.name === 'startAttempts') req.addEventListener('success', event => {
+            event.stopImmediatePropagation();
+            window.f76Release = () => {
+              IDBObjectStore.prototype.get = get;
+              req.dispatchEvent(new Event('success'));
+            };
+          }, { capture: true, once: true });
+          return req;
+        };
+      })()`
+      await nav()
+      await ready()
+      await openSettings()
+      await evaluate(sampleSource)
+      const observations = []
+      for (const width of [320, 375, 393, 430, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: width < 500 })
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: width === 375 ? 'reduce' : 'no-preference' }] })
+        await evaluate(readGate)
+        const beforeLogout = await evaluate('window.f76Opens')
+        await evaluate('window.f76Frames = []')
+        await click('로그아웃')
+        await until(() => evaluate('!!window.f76Release'), 'logout storage check in progress')
+        const openedDuringRead = await evaluate('window.f76Opens !== ' + beforeLogout)
+        if (openedDuringRead) await samples()
+        await evaluate('window.f76Release()')
+        await until(() => evaluate(`!![...document.querySelectorAll('dialog[open] button')].find(b => b.textContent.trim() === '로그아웃')`), 'ready logout confirmation')
+        const logout = await samples()
+        observations.push({ width, type: 'logout', openedDuringRead, opens: await evaluate('window.f76Opens') - beforeLogout, frames: logout })
+        await close(width === 375)
+        await click('세트 사이 휴식')
+        await click('편집')
+        const beforeWheel = await evaluate('window.f76Opens')
+        await evaluate('window.f76Frames = []')
+        await click('1~5회 휴식 (초)')
+        const wheel = await samples()
+        observations.push({ width, type: 'wheel', opens: await evaluate('window.f76Opens') - beforeWheel, frames: wheel })
+        await close(false)
+        await click('설정으로')
+        await openSettings()
+      }
+      await click('전체 운동 데이터 초기화')
+      await until(() => evaluate(`!!document.querySelector('section[aria-label="전체 운동 데이터 초기화"]:not([hidden])')`), 'reset detail')
+      const beforeConfirm = await evaluate('window.f76Opens')
+      await evaluate('window.f76Frames = []')
+      await click('전체 운동 데이터 초기화')
+      const confirmation = await samples()
+      observations.push({ width: 1280, type: 'action-confirm', opens: await evaluate('window.f76Opens') - beforeConfirm, frames: confirmation })
+      await close(true)
+      await click('설정으로')
+      await openSettings()
+
+      await evaluate(readGate)
+      await click('로그아웃')
+      await until(() => evaluate('!!window.f76Release'), 'logout storage gate before changing screens')
+      const beforeLeaving = await evaluate('window.f76Opens')
+      await click('세트 사이 휴식')
+      await until(() => evaluate(`!!document.querySelector('section[aria-label="세트 사이 휴식"]:not([hidden])')`), 'left logout origin')
+      await evaluate('window.f76Release()')
+      await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
+      assert.equal(await evaluate('window.f76Opens'), beforeLeaving, 'a late storage response cannot open a modal on the next screen')
+      await click('설정으로')
+      await openSettings()
+
+      await idbRequest('startAttempts', 'put', { ...scope, request: start, requestJson: JSON.stringify(start) })
+      const beforeProtected = await evaluate('window.f76Opens')
+      await evaluate('window.f76Frames = []')
+      await click('로그아웃')
+      const protectedLogout = await samples()
+      assert.equal(protectedLogout[1].buttons.length, 4, 'pending workout options are ready at the first frame')
+      observations.push({ width: 1280, type: 'protected-logout', opens: await evaluate('window.f76Opens') - beforeProtected, frames: protectedLogout })
+      await close(false)
+      await idbRequest('startAttempts', 'delete', key)
+      for (const { width, type, openedDuringRead, frames, opens } of observations) {
+        t.diagnostic(JSON.stringify({ width, type, opens, openedDuringRead,
+          outer: frames.map(f => f.outer), wheel: frames.map(f => f.wheelOffset), buttons: frames.map(f => f.buttons.length) }))
+      }
+      for (const { width, type, openedDuringRead, frames, opens } of observations) {
+        assert.ok(!openedDuringRead, `logout content is ready before showing at ${width}px`)
+        assert.equal(opens, 1, `${type} opens once at ${width}px`)
+        const first = frames[1]
+        assert.equal(first.opacity, '1')
+        assert.equal(first.animation, 'none')
+        for (const frame of frames.slice(2)) {
+          assert.deepEqual({ ...frame, phase: first.phase }, first, `${type} initial geometry at ${width}px`)
+        }
+        if (type === 'wheel') assert.ok(Math.abs(first.wheelOffset) <= 1, `seed centered before the first wheel frame at ${width}px`)
+      }
+      assert.ok(requests.every(r => r.method !== 'POST' || !r.path.includes('logout')))
+      return
+    }
 
     if (mode === 'data-removal') {
       const cases = [
