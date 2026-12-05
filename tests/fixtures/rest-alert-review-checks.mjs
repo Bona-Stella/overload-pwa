@@ -60,8 +60,15 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
 
   assert.equal(await heads('화면 깜빡임'), 'true')
   const dimOff = await icon('화면 어둡게'), flashOn = await icon('화면 깜빡임')
+  const notices = () => evaluate(`['화면 어둡게', '화면 깜빡임'].map(title => document.querySelector('section[aria-label="' + title + ' 설정"] > p').textContent)`)
+  const commonNote = '화면 어둡게와 화면 깜빡임은 동시에 사용할 수 없어요. 필요할 때 하나만 선택해 주세요.'
+  await press('화면 깜빡임')
+  assert.deepEqual(await Promise.all(['화면 어둡게', '화면 깜빡임'].map(heads)), ['false', 'false'])
+  assert.deepEqual(await notices(), [commonNote, commonNote])
+  await press('화면 깜빡임')
   await press('화면 어둡게')
   assert.equal(await heads('화면 깜빡임'), 'false')
+  assert.deepEqual(await notices(), [commonNote, commonNote])
   await changedIcon('화면 어둡게', dimOff); await changedIcon('화면 깜빡임', flashOn)
   await press('화면 깜빡임')
   assert.equal(await heads('화면 어둡게'), 'false')
@@ -80,7 +87,16 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   assert.ok(Math.abs(await evaluate('window.reviewToneGain[0]') - 0.14) < 0.001)
   const middleOff = await icon('중간 알림음')
   await press('중간 알림음')
+  const slider = `${page} input[type=range]`
+  await evaluate(`void (window.reviewVolume = document.querySelector('${slider}'))`)
+  const volume = () => evaluate(`(() => {
+    const input = document.querySelector('${slider}'), style = getComputedStyle(input);
+    return [input === window.reviewVolume, input.value, style.opacity, style.getPropertyValue('--track'),
+      getComputedStyle(input, '::-webkit-slider-thumb').backgroundColor];
+  })()`)
+  const previousVolume = await volume()
   await click('20초 전')
+  assert.deepEqual(await volume(), previousVolume)
   await changedIcon('중간 알림음', middleOff)
   await listen('중간 알림음 미리듣기')
   await wait(async () => await tones() === 4, 'three-beep midpoint sample')
@@ -133,13 +149,29 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
       const paired = boxes => boxes.length === 2 && Math.abs(boxes[0].top-boxes[1].top)<1 && Math.abs(boxes[0].height-boxes[1].height)<1 && boxes[0].right<boxes[1].left;
       return paired(cards) && paired(slots);
     })()`), `side-by-side locations and preview at ${width}px`)
+    if (width === 320 || width === 393) {
+      assert.ok(await evaluate(`(() => {
+        const note = document.querySelector('${page} > p:has(> svg)');
+        const [icon, text] = note.children;
+        const i = icon.getBoundingClientRect(), t = text.getBoundingClientRect();
+        return note.textContent.startsWith('효과음 크기는') && !note.parentElement.textContent.includes('계정에 저장돼요.') &&
+          i.width === 14 && i.right < t.left && Math.abs(i.top - t.top) <= 2 && t.right <= innerWidth &&
+          text.clientWidth >= text.scrollWidth;
+      })()`), `audio note at ${width}px`)
+    }
   }
   await verifyWidth(393)
   await flashed([[false, false], [false, false]])
   await evaluate('window.scrollTo(0, 0)')
   await screenshot('rest-alert-settings-393')
   await press('하단 휴식 영역')
-  await click('3초 전'); await clickPreview(); await left('종료까지 12초')
+  await evaluate(`void (window.reviewVolume = document.querySelector('${slider}'))`)
+  const beforeFlashChange = await volume()
+  await click('3초 전')
+  assert.deepEqual(await volume(), beforeFlashChange)
+  await clickPreview(); await left('종료까지 12초')
+  assert.equal(await evaluate(`document.querySelector('${slider}').disabled`), true)
+  assert.deepEqual(await volume(), beforeFlashChange)
   await flashed([[false, false], [true, false]])
   await wait(() => evaluate(`document.querySelector('${mock}').getBoundingClientRect().bottom <= document.querySelector('nav[aria-label="기본 탐색"]').getBoundingClientRect().top`), 'inline preview clears fixed navigation')
   await advance(9100); await flashed([[false, true], [true, false]])

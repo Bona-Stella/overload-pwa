@@ -363,6 +363,34 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await has('웨이트 + 러닝')
   await verifyWidth(393)
   await click('설정', 'ariaLabel', 'nav button')
+  if (restOnly) {
+    const estimate = 'button[aria-label="유산소 거리 자동 추정"]'
+    const estimateState = () => evaluate(`document.querySelector('${estimate}').ariaChecked`)
+    assert.equal(await evaluate(`document.querySelector('${estimate} small').textContent`), '실제 평균 속도와 활동 시간으로 계산')
+    const initial = await estimateState()
+    await click('유산소 거리 자동 추정', 'ariaLabel', estimate)
+    assert.notEqual(await estimateState(), initial)
+    await click('유산소 거리 자동 추정', 'ariaLabel', estimate)
+    assert.equal(await estimateState(), initial)
+    await click('세트 사이 휴식', 'textContent', 'button strong')
+    await click('편집')
+    const rows = () => evaluate('document.querySelectorAll("[data-rest-row]").length')
+    const initialRows = await rows()
+    assert.deepEqual(await evaluate(`(() => {
+      const button = document.querySelector('[data-rest-row] button[aria-label$="구간 삭제"]');
+      const { width, height } = button.getBoundingClientRect(), icon = button.querySelector('svg');
+      const line = document.getElementById(button.getAttribute('aria-describedby')).querySelector('br');
+      return [getComputedStyle(button).backgroundColor, width, height, icon.getAttribute('width'), line.nextSibling.textContent];
+    })()`), ['rgba(0, 0, 0, 0)', 44, 44, '16', '해당 구간에서 자동으로 쉬지 않아요.'])
+    await click('1~5회 구간 삭제', 'ariaLabel')
+    assert.equal(await rows(), initialRows - 1)
+    await click('변경 사항 저장')
+    await wait(async () => await rows() === 0, 'rest policy saved')
+    await click('편집')
+    assert.equal(await rows(), initialRows - 1)
+    await click('취소')
+    await click('설정으로', 'ariaLabel')
+  }
   await click('휴식 타이머 알림', 'textContent', 'button strong')
   await verifyRestAlerts({ send, evaluate, wait, click, set, body, verifyWidth, screenshot })
   if (restOnly) return

@@ -1,5 +1,6 @@
 import { Icon } from '../../components/icons/Icon.tsx'
 import { restAlertIcons } from '../../components/icons/rest-alert.tsx'
+import { restBandInfo } from '../../components/icons/settings.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { Dialog } from '../../components/Dialog.tsx'
@@ -13,6 +14,7 @@ import flow from '../workout-flow/WorkoutFlow.module.css'
 import styles from './RestAlertSettings.module.css'
 
 const inactiveIcons = { dim: 'dimOff', flash: 'flashOff', sound: 'soundOff', middle: 'middleOff' } as const
+const visualChoiceNote = '화면 어둡게와 화면 깜빡임은 동시에 사용할 수 없어요. 필요할 때 하나만 선택해 주세요.'
 type AlertIcon = keyof typeof inactiveIcons
 type IconName = AlertIcon | typeof inactiveIcons[AlertIcon] | 'quiet' | 'play' | 'pause'
 
@@ -178,9 +180,11 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false, lo
     <RecordSubpageHeader title="휴식 타이머 알림" onBack={onBack} backLabel="설정으로" headingRef={title} />
     <Card className={styles.card}>
       <AlertSection title="화면 어둡게" icon="dim" checked={dim} locked={running} pending={locked} onToggle={() => update({ visual: dim ? 'off' : 'dim' })}>
+        <p>{visualChoiceNote}</p>
         {dim && <p>휴식이 시작되면 바로 화면을 어둡게 하고 남은 시간을 크게 보여줘요.</p>}
       </AlertSection>
       <AlertSection title="화면 깜빡임" icon="flash" checked={flash} locked={running} pending={locked} onToggle={() => update({ visual: flash ? 'off' : 'flash' })}>
+        <p>{visualChoiceNote}</p>
         {flash && <>
           <p>휴식 종료 전, 선택한 운동 화면 영역을 깜빡여 알려줘요.</p>
           <div className={styles.field}>
@@ -225,8 +229,8 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false, lo
       <div className={styles.previewHeading}><h2>미리보기</h2><span>{text}</span></div>
       {previewFlash && <FlashPreview alerts={previewAlerts} seconds={running || completed ? seconds : previewAlerts.threshold} running={running} />}
     </Card>}
-    <p className={styles.note}>실제 효과음 크기는 기기 음량과 브라우저 환경의 영향을 받을 수 있어요.</p>
-    <p className={styles.note}>{review ? 'UI 검토용 설정입니다.' : '알림 설정은 계정에 저장돼요.'}</p>
+    <p className={styles.note}><Icon icon={restBandInfo} /><span>효과음 크기는 기기 음량과 브라우저 환경의 영향을 받을 수 있어요.</span></p>
+    {review && <p className={styles.note}>UI 검토용 설정입니다.</p>}
     {running && previewDim && <div className={styles.dimPreview}>
       <Dialog title="화면 어둡게 미리보기" surface="fullscreen" onClose={close} initialFocus={dimPreviewButton} onDismissed={restorePreviewFocus}>
         {previewButton}<RestCountdown seconds={seconds} />
