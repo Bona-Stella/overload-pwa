@@ -119,7 +119,7 @@ export function LoggedInDevices({ onBack, headingRef, state, editorDeviceId, pre
         <AccountIcon name="logout" />모든 기기에서 로그아웃
       </Button>
       <AccountNote>다른 기기의 실행 환경은 마지막으로 확인한 정보예요.</AccountNote>
-      <AccountNote>다른 기기를 로그아웃해도 이 기기의 로그인 상태는 유지돼요. 모든 기기 로그아웃에는 이 기기도 포함돼요.</AccountNote>
+      <AccountNote>다른 기기를 로그아웃해도 이 기기의 로그인 상태는 유지돼요.<br />모든 기기 로그아웃에는 이 기기도 포함돼요.</AccountNote>
     </div>
     {target && <Dialog title="로그아웃 확인" tone="warning" dismissBlocked={busy} onClose={() => setTarget(null)}>
       <div className="stack">

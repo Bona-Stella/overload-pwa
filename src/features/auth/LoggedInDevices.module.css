@@ -32,7 +32,7 @@
 .workout > svg { margin-top: 2px; }
 .workout[data-read-only] { background: var(--surface-input); color: #d7dce5; }
 .workout p { margin-top: 4px; font-size: 12px; color: var(--text-muted); }
-.footer { display: grid; gap: 8px; min-width: 0; }
+.footer { display: grid; gap: var(--card-gap); min-width: 0; }
 .page .action {
   display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 10px; min-height: 44px;
   width: 100%; border: 1px solid var(--border-subtle); border-radius: 999px; font-size: 13px;

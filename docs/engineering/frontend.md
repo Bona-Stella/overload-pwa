@@ -623,6 +623,13 @@ iPhone의 화면 구조를 고려합니다.
 - 공통 HTTP 393px Chromium에서 최초·재진입·태그·검색어/X·연속 선택·늦은 응답·503의 16개 구간을 계측했다. 기준 변경·첫 열기는 각각 후보 GET 1건이며 캐시 재진입은 1건에서 0건으로 줄었다. 수정본에서 검색 스켈레톤을 관찰하지 않았다. 격리 V62에서 실제 운동 종료·공식 승인·기록 삭제 후 두 화면의 자격 차이를 확인했다. 집중 Node 검사 43건과 Chromium 검사 29건을 통과했다. [화면 조작](../product/ui-ux.md#record-candidate-publication) · [프레임 검사](../../tests/fixtures/record-candidate-stability.mjs)
 - 공통 4175 HTTP·4176 HTTPS는 같은 V62 Spring과 검수 데이터를 사용했다. 두 주소에서 HTML·JS·CSS·서비스 워커의 최신 빌드 일치와 Spring Health `UP`을 확인했다. 공통 운동·루틴·설정·계정 데이터 쓰기 0건이었다. iPhone Safari와 설치형 PWA의 터치·키보드·초점은 실기기 확인 범위다.
 
+<a id="f62-device-ui"></a>
+
+**R-03 / F-62 로그인된 기기 관리 UI · 2026-12-05.** 진입 메뉴의 제목은 `quiet`의 보조색을 상속했고 공통 캡슐 버튼의 가운데 정렬과 좌우 16px 패딩이 적용됐다. 메뉴에서 기본 제목색과 좌측 정렬을 지정하고 계정 카드의 12px 패딩과 36×36px 아이콘 영역을 공유한다. 기기 화면의 하단 네 간격은 기존 마지막 카드 간격인 12px을 사용한다. 마지막 안내의 두 번째 문장은 같은 텍스트 영역의 새 줄에서 시작한다. [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#12-로그인된-기기-관리--2026-11-18) · [화면 조작](../product/ui-ux.md#로그인된-기기-관리)
+
+- 합성 계정의 393px Chromium에서 메뉴의 글꼴·굵기·색·좌측 위치, 터치 영역과 카드 외곽을 전후 비교했다. 기기 응답 보류 중 메뉴 불투명도는 1이며 연속 터치로 발생한 조회는 한 건이다. 재진입에서 목록을 유지하며 현재 기기를 다시 확인했다. 393px·320px에서 하단 네 간격은 12px이고 두 번째 문장의 시작 위치는 첫 문장의 왼쪽과 일치했다. 두 일괄 버튼의 높이 48px과 색상·테두리·아이콘·글꼴을 대조했다.
+- 공통 V62의 HTTP 4175와 HTTPS 4176에서 최신 FRONT의 HTML·JS·CSS·서비스 워커와 Spring Health `UP`을 확인했다. 공통 계정의 화면 검사는 합성 계정으로 대체했고, 공통 환경에는 정적 FRONT만 적용했다.
+
 <a id="p02b-routine-exercise-change-status"></a>
 
 **P-02B / P-01-08 루틴 웨이트 종목 변경 · 2026-12-05.** 이전에는 카드의 `변경`도 목록 하단 인라인 검색을 열며, 선택 즉시 새 배치 ID와 빈 최초 중량이 반영됐다. 변경은 공통 `Dialog`와 `ExerciseSearch`를 사용하고 기존 카드에서 스크롤과 포커스를 유지한다. 기존 카드를 유지한 채 중량과 조합별 메모를 준비하고, 카드의 React 키는 유지하면서 확정된 새 조합을 한 번에 표시한다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#p02b-routine-exercise-change) · [구현](../../src/features/workout-online/RoutineForm.tsx)
