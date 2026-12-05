@@ -1,11 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
+import { navigateBack, useScreenHistory } from '../../app/navigation.ts'
+import { AchievementIcon } from '../../components/AchievementIcon.tsx'
+import { CircleCheck } from '../../components/common-ui/CircleCheck.tsx'
+import { Icon } from '../../components/icons/Icon.tsx'
+import { chevronRight } from '../../components/icons/common.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { newId } from '../../id.ts'
 import { onlineIssue } from '../workout-online/controller.ts'
+import { HandoffRoutine } from '../workout-online/HandoffRoutine.tsx'
+import { useDetailReturn } from '../history/useRecordDetailHistory.ts'
 import { readRoutineFile, routineImportBody } from '../workout-online/routine-file.ts'
 import type { RoutineFileDraft, RoutineFileExport, RoutineFileImport } from '../workout-online/routine-file.ts'
 import type { RoutineList } from '../workout-online/types.ts'
@@ -98,8 +105,18 @@ function shareableFile(data: RoutineFileExport) {
   return navigator.canShare({ files: [file] }) ? file : null
 }
 
-export function RoutineExportSettings({ routines, exportFile, ...screen }: Screen & {
+function RoutineCounts({ weightExerciseCount, cardioExerciseCount }: {
+  weightExerciseCount: number; cardioExerciseCount: number
+}) {
+  return <span className={styles.counts}>
+    <span><AchievementIcon kind="weight" />웨이트 {weightExerciseCount}종목</span>
+    <span><AchievementIcon kind="cardio" />유산소 {cardioExerciseCount}종목</span>
+  </span>
+}
+
+export function RoutineExportSettings({ routines, preview, exportFile, ...screen }: Screen & {
   routines?: RoutineList['routines']
+  preview?: Omit<ComponentProps<typeof HandoffRoutine>, 'routineId' | 'onBack' | 'backLabel' | 'showSchedule'>
   exportFile: (ids: string[], include: boolean, signal: AbortSignal) => Promise<RoutineFileExport>
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -110,6 +127,9 @@ export function RoutineExportSettings({ routines, exportFile, ...screen }: Scree
   const action = useFileAction(screen.active, screen.onExitGuard)
   const ids = routines?.filter(routine => selected.has(routine.id)).map(routine => routine.id) ?? []
   const allSelected = !!routines?.length && ids.length === routines.length
+  const historyKey = 'routine-export-preview:' + preview?.scope.userId + ':' + preview?.scope.dataGeneration
+  const [previewId, setPreviewId] = useScreenHistory<string | null>(historyKey, null)
+  const rememberList = useDetailReturn(previewId ?? undefined, historyKey, { workout: true })
 
   useEffect(() => {
     const url = exported?.url
@@ -134,60 +154,77 @@ export function RoutineExportSettings({ routines, exportFile, ...screen }: Scree
     } finally { action.finish(signal) }
   }
 
-  return <FileScreen active={screen.active} title="루틴 내보내기" pending={action.pending || sharing} onBack={screen.onBack}>
-    <Card>
-      <div className={styles.cardHeading}>
-        <h2>루틴 선택</h2>
-        <Button shape="control" variant="quiet" disabled={!screen.ready || !routines?.length} pending={action.pending} onClick={() => {
-          setSelected(new Set(allSelected ? [] : routines?.map(routine => routine.id)))
-        }}>{allSelected ? '전체 해제' : '전체 선택'}</Button>
+  return <>
+    <FileScreen active={screen.active && !previewId} title="루틴 내보내기" pending={action.pending || sharing} onBack={screen.onBack}>
+      <div className={styles.exportList}>
+        <div className={styles.cardHeading}>
+          <h2>루틴 선택</h2>
+          <Button shape="control" variant="quiet" className={styles.selectAll} aria-pressed={allSelected || (ids.length ? 'mixed' : false)}
+            disabled={!screen.ready || !routines?.length} pending={action.pending} onClick={() => {
+              setSelected(new Set(allSelected ? [] : routines?.map(routine => routine.id)))
+            }}>전체 선택·해제</Button>
+        </div>
+        {!routines ? screen.loadIssue
+          ? <ContentError embedded title="루틴 목록을 불러오지 못했어요." action={<Button onClick={screen.retryLoad}>다시 확인</Button>} />
+          : <LoadingSkeleton layout="list" label="루틴 목록을 불러오는 중" />
+          : routines.length === 0 ? <p className={styles.hint}>내보낼 루틴이 없어요.</p>
+          : <ul className={styles.list}>
+            {routines.map(routine => <li key={routine.id}>
+              <Card aria-label={`${routine.name} 루틴 카드`} className={styles.routineCard}>
+                <CircleCheck label={`${routine.name} 선택`} className={styles.routineChoice} checked={selected.has(routine.id)}
+                  disabled={!screen.ready || action.pending} onCheckedChange={checked => {
+                    setSelected(previous => {
+                      const next = new Set(previous)
+                      if (checked) next.add(routine.id)
+                      else next.delete(routine.id)
+                      return next
+                    })
+                  }}>
+                  <span className={styles.routineText}>
+                    <span className={styles.routineHeading}><strong>{routine.name}</strong>{routine.tag && <small className={styles.tag}>{routine.tag}</small>}</span>
+                    <RoutineCounts {...routine.scheduleSummary} />
+                  </span>
+                </CircleCheck>
+                <Button shape="control" variant="quiet" className={styles.previewLink} aria-label={`${routine.name} 상세 미리보기`}
+                  disabled={!screen.ready || !preview} pending={action.pending || sharing} onClick={event => {
+                    if (!screen.current()) return
+                    rememberList(event.currentTarget)
+                    setPreviewId(routine.id)
+                  }}><Icon icon={chevronRight} /></Button>
+              </Card>
+            </li>)}
+          </ul>}
       </div>
-      {!routines ? screen.loadIssue
-        ? <ContentError embedded title="루틴 목록을 불러오지 못했어요." action={<Button onClick={screen.retryLoad}>다시 확인</Button>} />
-        : <LoadingSkeleton layout="list" label="루틴 목록을 불러오는 중" />
-        : routines.length === 0 ? <p className={styles.hint}>내보낼 루틴이 없어요.</p>
-        : <ul className={styles.list}>
-          {routines.map(routine => <li key={routine.id}>
-            <label className={styles.choice}>
-              <input type="checkbox" checked={selected.has(routine.id)} disabled={!screen.ready || action.pending}
-                onChange={event => {
-                  const checked = event.currentTarget.checked
-                  setSelected(previous => {
-                    const next = new Set(previous)
-                    if (checked) next.add(routine.id)
-                    else next.delete(routine.id)
-                    return next
-                  })
-                }} />
-              <span><strong>{routine.name}</strong><small>종목 {routine.scheduleSummary.weightExerciseCount + routine.scheduleSummary.cardioExerciseCount}개</small></span>
-            </label>
-          </li>)}
-        </ul>}
-    </Card>
-    <Card>
-      <label className={styles.choice}>
-        <input type="checkbox" checked={include} disabled={!screen.ready || action.pending} onChange={event => setInclude(event.currentTarget.checked)} />
-        <span><strong>기구 세팅 메모 포함</strong><small>JSON 파일에 메모 내용이 담겨요. 메모는 같은 계정에서만 가져올 수 있어요.</small></span>
-      </label>
-    </Card>
-    <Button variant="primary" disabled={!ids.length || !screen.ready} loading={action.pending} keepLabelDuringLoading
-      onClick={() => void submit()}>루틴 {ids.length}개 내보내기</Button>
-    {issue && <StatusNotice error>{issue}</StatusNotice>}
-    {exported && <Card>
-      <p role="status">{exported.downloadRequested ? '다운로드를 요청했어요. 브라우저의 다운로드에서 확인해 주세요.' : '루틴 파일을 준비했어요.'}</p>
-      {exported.shareFile && <Button variant="primary" pending={sharing} onClick={async () => {
-        if (!exported.shareFile || !screen.current()) return
-        setSharing(true)
-        try { await navigator.share({ files: [exported.shareFile] }) }
-        catch (error) {
-          if (screen.current() && !(error instanceof DOMException && error.name === 'AbortError')) {
-            setIssue('공유 창을 열지 못했어요. 파일 다운로드를 이용할 수 있어요.')
-          }
-        } finally { setSharing(false) }
-      }}>파일 저장 또는 공유</Button>}
-      <a className={styles.download} href={exported.url} download={exported.filename} target="_blank" rel="noopener">파일 다운로드</a>
-    </Card>}
-  </FileScreen>
+      <Card>
+        <Button shape="control" variant="quiet" className={styles.memoToggle} role="switch" aria-checked={include} aria-label="메모 포함"
+          disabled={!screen.ready} pending={action.pending} onClick={() => setInclude(value => !value)}>
+          <strong>메모 포함</strong><span aria-hidden="true">{include ? 'ON' : 'OFF'}</span>
+        </Button>
+        <p className={styles.hint}>선택한 루틴의 기구 세팅 메모가 파일에 담겨요. 같은 계정에서만 메모를 복원할 수 있어요.</p>
+      </Card>
+      {issue && <StatusNotice error>{issue}</StatusNotice>}
+      {exported && <Card>
+        <p role="status">{exported.downloadRequested ? '다운로드를 요청했어요. 브라우저의 다운로드에서 확인해 주세요.' : '루틴 파일을 준비했어요.'}</p>
+        {exported.shareFile && <Button variant="primary" pending={sharing} onClick={async () => {
+          if (!exported.shareFile || !screen.current()) return
+          setSharing(true)
+          try { await navigator.share({ files: [exported.shareFile] }) }
+          catch (error) {
+            if (screen.current() && !(error instanceof DOMException && error.name === 'AbortError')) {
+              setIssue('공유 창을 열지 못했어요. 파일 다운로드를 이용할 수 있어요.')
+            }
+          } finally { setSharing(false) }
+        }}>파일 저장 또는 공유</Button>}
+        <a className={styles.download} href={exported.url} download={exported.filename} target="_blank" rel="noopener">파일 다운로드</a>
+      </Card>}
+      <footer className={styles.exportFooter} aria-label="내보내기 실행">
+        <Button variant="primary" disabled={!ids.length || !screen.ready || sharing} loading={action.pending} keepLabelDuringLoading
+          onClick={() => void submit()}>루틴 {ids.length}개 내보내기</Button>
+      </footer>
+    </FileScreen>
+    {screen.active && previewId && preview && <HandoffRoutine key={previewId} {...preview} routineId={previewId} showSchedule={false}
+      backLabel="내보내기 목록으로" onBack={() => navigateBack(() => setPreviewId(null, true))} />}
+  </>
 }
 
 export function RoutineImportSettings({ generation, importFile, refreshRoutines, onGenerationChange, ...screen }: Screen & {
@@ -287,8 +324,9 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
       <Button variant="primary" pending={action.pending} onClick={finish}>확인</Button>
     </> : <>
       <Card>
-        <h2>{draft ? draft.filename : 'Overload 루틴 파일'}</h2>
-        {draft && <p role="status">루틴 {draft.routines.length}개</p>}
+        <h2>Overload 루틴 파일</h2>
+        <p className={styles.hint} role="status">{action.pending && actionType === 'select' ? '파일을 읽는 중이에요.'
+          : draft?.filename ?? '가져올 JSON 파일을 선택해 주세요.'}</p>
         <input type="file" accept=".json,application/json" aria-label="Overload 루틴 파일" ref={input} hidden
           onChange={event => {
             const file = event.currentTarget.files?.[0]
@@ -300,14 +338,19 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
             onClick={() => input.current?.click()}>{draft ? '다른 파일 선택' : '파일 선택'}</Button>
           {draft && <Button variant="quiet" pending={action.pending} onClick={clear}>선택 해제</Button>}
         </div>
+        {issue && actionType === 'select' && <StatusNotice error>{issue}</StatusNotice>}
       </Card>
       {draft && <Card>
-        <h2>가져올 루틴</h2>
+        <h2>가져올 루틴 {draft.routines.length}개</h2>
+        <p className={styles.hint}>{draft.filename}</p>
         <ul className={styles.list}>
           {draft.routines.map((routine, position) => <li key={position} className={styles.previewRow}>
-            <strong>{routine.name}</strong><small>종목 {routine.exerciseCount}개</small>
+            <strong>{routine.name}</strong><RoutineCounts {...routine} />
           </li>)}
         </ul>
+        <p className={styles.hint}>{draft.memoCount
+          ? `기구 세팅 메모 ${draft.memoCount}개 · 복원 가능 여부는 가져올 때 확인해요.`
+          : '파일에 기구 세팅 메모가 없어요.'}</p>
         <p className={styles.hint}>파일의 루틴을 모두 새 루틴으로 추가해요. 기존 루틴은 그대로 유지돼요.</p>
       </Card>}
       {screen.loadIssue && !screen.ready && <ContentError title="계정의 운동 정보를 확인하지 못했어요." action={<Button onClick={screen.retryLoad}>다시 확인</Button>} />}
@@ -315,7 +358,7 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
         loading={action.pending && actionType === 'import'} keepLabelDuringLoading onClick={() => void submit()}>
         {draft ? `루틴 ${draft.routines.length}개 가져오기` : '루틴 가져오기'}
       </Button>
-      {issue && <StatusNotice error>{issue}</StatusNotice>}
+      {issue && actionType !== 'select' && <StatusNotice error>{issue}</StatusNotice>}
     </>}
   </FileScreen>
 }

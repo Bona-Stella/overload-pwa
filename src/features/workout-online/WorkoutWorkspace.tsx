@@ -846,8 +846,9 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   }
   const settingsDetail = onSettingsBack && <>
     {routineFileMode === 'routine-export' && !shellFocused &&
-      <RoutineExportSettings key={fileScope?.dataGeneration} active ready={fileReady} current={fileCurrent} loadIssue={state.issue}
+      <RoutineExportSettings key={fileScope?.userId + ':' + fileScope?.dataGeneration} active ready={fileReady} current={fileCurrent} loadIssue={state.issue}
         retryLoad={() => void controller.refresh()} onBack={onSettingsBack} onExitGuard={onRestExitGuard} routines={state.data?.routines}
+        preview={fileScope && state.data ? { api, scope: fileScope, definitions: state.data.exercises, activities, manufacturers: state.data.manufacturers } : undefined}
         exportFile={async (ids, include, signal) => {
           try { return await api.exportRoutines(fileScope!, ids, include, signal) }
           catch (error) {

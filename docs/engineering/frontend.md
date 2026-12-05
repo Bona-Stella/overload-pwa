@@ -741,6 +741,10 @@ iPhone의 화면 구조를 고려합니다.
 - 집중 자동 검사 84건(A-06 새로고침·IndexedDB·업데이트 가드 포함), TypeScript, ESLint, 프로덕션 빌드와 양쪽 diff 검사를 통과했다. 격리 V60 실제 Spring·Chromium에서 320·393·430px 표시, 데스크톱 파일 다운로드, 미리보기·변경·취소·형식·바이트 제한, 승인 중량과 유산소 목표 왕복을 확인했다. 같은 계정 메모 복원·기존 메모 보존, 다른 계정 메모 제외, 응답 일부 유실 후 동일 본문 재시도, 중복 클릭, 계정·세대 거부와 실제 루틴 목록 갱신을 확인했다. 공유 취소는 설치형 표시 모사에서 확인했다. [격리 Chromium 실행기](../../tests/fixtures/verify-n03-routine-files.mjs)
 - 공통 전용 볼륨은 V58 백업을 격리 복원해 V60 전환을 검증한 뒤 기존 볼륨을 재사용했다. V60 Spring·최신 FRONT의 4175 HTTP와 신뢰 CA 기준 4176 HTTPS Health가 UP이다. 공통 4175 모바일 폭 Chromium에서 전용 계정으로 실제 다운로드·가져오기 후 루틴 목록을 확인했다. Safari와 홈 화면 앱의 실기기 파일 선택·저장·공유는 검수 대기다. [공통 전환과 접속](../../scripts/review/COMMON-REVIEW.md#n03-common-v60)
 
+**S-04 / F-74 루틴 파일 UI · 2026-12-05.** FRONT `45b38d8` 기반 작업 트리에서 설정의 독립 진입과 N-03 요청을 재사용했다. 내보내기는 공통 원형 체크, 읽기 전용 루틴 상세와 Safe Area 고정 실행 영역을 적용했다. 가져오기 미리보기는 루틴별 종류별 종목 수와 파일의 메모 개수를 읽고 원본 JSON은 기존 요청으로 보낸다. [화면 조작](../product/ui-ux.md#n02-n03b-routine-file-ux) · [파일 계약](../../../overload-server/docs/api/routine-management.md#n03a-routine-file)
+
+- 합성 응답을 사용하는 프로덕션 셸 Chromium의 320·375·393·430px에서 독립 진입, 선택과 취소, 미선택 상세 복귀와 스크롤 복원, 다운로드, 원본 JSON과 동일 요청 재시도, `SKIPPED_UNVERIFIED` 성공 및 목록 갱신을 확인했다. 실제 계정·서버 서명·iPhone Safari·설치형 PWA 검수는 별도다. [브라우저 검사](../../tests/settings-reload.test.mjs)
+
 <a id="m02-m03-status"></a>
 
 **M-02·M-03 / F-37·F-40·F-41·F-43 · 2026-12-04**

@@ -5,7 +5,12 @@ export const routineExportPath = '/api/v1/routines/export'
 export const routineImportPath = '/api/v1/routines/import'
 export const maxRoutineRequestBytes = 6_000_000
 
-export type RoutineFileDraft = { filename: string; raw: string; routines: { name: string; exerciseCount: number }[] }
+export type RoutineFileDraft = {
+  filename: string
+  raw: string
+  routines: { name: string; weightExerciseCount: number; cardioExerciseCount: number }[]
+  memoCount: number
+}
 export type RoutineFileImport = {
   routineIds: string[]
   memoStatus: 'NOT_INCLUDED' | 'VERIFIED' | 'SKIPPED_UNVERIFIED'
@@ -44,13 +49,14 @@ export async function readRoutineFile(file: File): Promise<RoutineFileDraft> {
         ...(typeof row.plan.activityId === 'string' ? { activityId: row.plan.activityId.toLowerCase() } : {}),
         heartRateBpm: row.plan.heartRateBpm ?? undefined, cadence: row.plan.cadence ?? undefined,
       }))) throw invalidFile()
-    const exerciseCount = entry.weightPlacements.length + entry.cardioPlacements.length
-    if (!exerciseCount) throw invalidFile()
-    return { name: entry.name, exerciseCount }
+    const weightExerciseCount = entry.weightPlacements.length
+    const cardioExerciseCount = entry.cardioPlacements.length
+    if (!weightExerciseCount && !cardioExerciseCount) throw invalidFile()
+    return { name: entry.name, weightExerciseCount, cardioExerciseCount }
   })
   if (content.equipmentMemos !== undefined && !array(content.equipmentMemos,
     item => object(item) && reference(item) && typeof item.text === 'string')) throw invalidFile()
-  return { filename: file.name, raw, routines }
+  return { filename: file.name, raw, routines, memoCount: content.equipmentMemos?.length ?? 0 }
 }
 
 export function routineImportBody(dataGeneration: string, requestId: string, raw: string) {

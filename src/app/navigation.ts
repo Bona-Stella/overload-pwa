@@ -30,7 +30,7 @@ function stripRetiredAccount(entry: Entry): Entry {
 }
 const read = (): Entry => stripRetiredAccount(window.history.state?.overloadNavigation ?? { index: 0, values: {} })
 const publish = () => listeners.forEach(listener => listener())
-const generalChild = /^(exercise-detail:|records:|record-detail:|routine-plan:|routine-editor:|routine-schedule:|account-devices:|review-settings$|review-record$)/
+const generalChild = /^(exercise-detail:|records:|record-detail:|routine-plan:|routine-editor:|routine-schedule:|routine-export-preview:|account-devices:|review-settings$|review-record$)/
 
 function screenValue(key: string, value: unknown) {
   if (key.startsWith('app:')) {

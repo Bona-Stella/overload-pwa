@@ -17,7 +17,8 @@ const file = {
 test('keeps the original file syntax and precision through preview and import framing', async () => {
   const raw = '\n' + JSON.stringify(file, null, 2).replace('"setCount": 3', '"setCount": 3, "setCount": 3') + '\n'
   const draft = await readRoutineFile(jsonFile(raw))
-  assert.deepEqual(draft.routines, [{ name: '  웨이트 Ω  ', exerciseCount: 1 }])
+  assert.deepEqual(draft.routines, [{ name: '  웨이트 Ω  ', weightExerciseCount: 1, cardioExerciseCount: 0 }])
+  assert.equal(draft.memoCount, 1)
   assert.equal(draft.raw, raw)
   assert.equal(routineImportBody('0', request, draft.raw), `{"dataGeneration":"0","requestId":"${request}","file":${raw}}`)
 })

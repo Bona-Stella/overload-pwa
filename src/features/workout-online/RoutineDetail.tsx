@@ -32,10 +32,10 @@ function ExerciseHeading({ index, name }: { index: number; name: string }) {
   </h3>
 }
 
-export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleLoading, timeZone, managementBlocked, managementPending = false, deleting, memoActive = true, memosPrepared = false, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retry }: {
+export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleLoading, timeZone, managementBlocked, managementPending = false, deleting, memoActive = true, memosPrepared = false, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retry, showSchedule = true }: {
   routine: Routine; exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; presets?: SchedulePreset[]
   scheduleLoading?: boolean; timeZone?: string; managementBlocked: boolean; managementPending?: boolean; memoActive?: boolean; memosPrepared?: boolean
-  onBack: () => void; backLabel?: string; onEdit?: () => void; onDelete?: () => void; deleting?: boolean; retry?: ReactNode
+  onBack: () => void; backLabel?: string; onEdit?: () => void; onDelete?: () => void; deleting?: boolean; retry?: ReactNode; showSchedule?: boolean
 }) {
   const weights = activeWeights(routine)
   const cardio = activeCardio(routine)
@@ -96,7 +96,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
         </Card>
       })}
     </section>
-    <section className={styles.group} aria-label="주간 일정 배정">
+    {showSchedule && <section className={styles.group} aria-label="주간 일정 배정">
       <div className={styles.groupHeading}><h2>WEEKLY SCHEDULE</h2>{entries && <span>총 {entries.length}개 일정</span>}</div>
       {entries?.length ? <Card className={styles.schedule}>
         <ol>{entries.map(({ preset, number, days }) => <li key={preset.id}>
@@ -107,7 +107,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
           </span>
         </li>)}</ol>
       </Card> : <p className={styles.empty} aria-busy={!entries && scheduleLoading}>{entries ? '배정된 주간 일정 없음' : scheduleLoading ? '' : '주간 일정을 확인하지 못했습니다.'}</p>}
-    </section>
+    </section>}
     {(retry || onDelete) && <div className={styles.actions}>
       {retry}
       {onDelete && <Button variant="danger" className={styles.delete} disabled={managementBlocked && !deleting && !managementPending} pending={managementPending} loading={deleting} onClick={onDelete}>

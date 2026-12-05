@@ -39,14 +39,18 @@ const stateExpression = `(() => {
     navigation: performance.getEntriesByType('navigation')[0]?.type, origin: performance.timeOrigin }
 })()`
 
-test('A-06 settings reload on the production shell in isolated Chromium', { timeout: 100_000 }, async t => {
+test('A-06 settings reload on the production shell in isolated Chromium', { timeout: 100_000 }, t => runSettingsBrowser(t))
+test('F-74 routine file settings preserve preview navigation and original import requests', { timeout: 60_000 }, t => runSettingsBrowser(t, true))
+
+async function runSettingsBrowser(t, fileTest = false) {
   const temp = await mkdtemp(join(tmpdir(), 'a06-'))
-  const evidence = process.env.OVERLOAD_SETTINGS_RELOAD_EVIDENCE
-  const baseline = process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE
+  const evidence = fileTest ? undefined : process.env.OVERLOAD_SETTINGS_RELOAD_EVIDENCE
+  const baseline = fileTest ? undefined : process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE
   const directory = join(temp, 'dist')
   let served = baseline || directory, documents = 0, sessionStatus = 200, active = null, workerRevision = 0
   const gates = new Map()
   const requests = []
+  let routineFiles
   const frames = []
   const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript',
     '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' }
@@ -57,13 +61,29 @@ test('A-06 settings reload on the production shell in isolated Chromium', { time
       requests.push({ path, method: req.method, document: documents })
       await gates.get(req.method + ' ' + path)?.promise
       await gates.get(path)?.promise
+      if (routineFiles && req.method === 'POST' && [routinesPath + '/export', routinesPath + '/import'].includes(path)) {
+        const chunks = []
+        for await (const chunk of req) chunks.push(chunk)
+        const raw = Buffer.concat(chunks).toString('utf8')
+        if (path.endsWith('/export')) {
+          routineFiles.exports.push(JSON.parse(raw))
+          return res.writeHead(200, { 'content-type': 'application/json', 'content-disposition': 'attachment; filename="overload-routines.json"' })
+            .end(routineFiles.file)
+        }
+        routineFiles.imports.push(raw)
+        if (routineFiles.imports.length === 1) return res.writeHead(503, { 'content-type': 'application/json' }).end('{}')
+        routineFiles.routines.push({ ...routineFiles.routines[0], id: routineFiles.copyId, name: '가져온 루틴' })
+        return res.writeHead(201, { 'content-type': 'application/json' }).end(JSON.stringify({
+          routineIds: [routineFiles.copyId], memoStatus: 'SKIPPED_UNVERIFIED', restoredMemoCount: 0, preservedMemoCount: 0,
+        }))
+      }
       const data = {
         [api + 'auth/session']: sessionStatus === 200 ? { userId: scope.userId } : { code: 'AUTHENTICATION_REQUIRED' },
         [api + 'auth/csrf']: { headerName: 'X-CSRF-TOKEN', token: 'isolated-a06' },
         [api + 'auth/identities']: { identities: [] },
         [api + 'auth/reauth/email/contact']: { status: 'VERIFIED', maskedEmail: 'f***@***', emailLoginLinked: false },
         [devicesPath]: { userId: scope.userId, currentDeviceId: null, devices: [] },
-        [routinesPath]: { ...scope, routines: bootstrap.routines },
+        [routinesPath]: { ...scope, routines: routineFiles?.routines ?? bootstrap.routines },
         [routinesPath + '/' + routine.id]: routine,
         [api + 'workout-settings']: bootstrap.settings,
         [api + 'standard-exercises/search-data']: { schemaVersion: 1, exercises: bootstrap.exercises },
@@ -219,6 +239,127 @@ test('A-06 settings reload on the production shell in isolated Chromium', { time
       }
       requestAnimationFrame(frame)
     }` })
+
+    if (fileTest) {
+      const mixedName = '가져올 혼합 루틴'
+      const file = '\n' + JSON.stringify({ format: 'overload-routines', version: 1, routines: [{
+        name: mixedName, tag: 'MIXED', weightPlacements: [{
+          standardExerciseId: bootstrap.exercises[0].id, manufacturerId: null, loadType: null,
+          setCount: 3, minReps: 6, maxReps: 10, startingWeightKg: '62.123456',
+        }], cardioPlacements: [{ plan: { kind: 'BIKE', name: '실내 사이클', targetSeconds: 600, targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null } }],
+      }], equipmentMemos: [{ standardExerciseId: bootstrap.exercises[0].id, manufacturerId: null, loadType: null, text: '시트 3' }] }, null, 2) + '\n'
+      routineFiles = { file, copyId: crypto.randomUUID(), exports: [], imports: [], routines: [
+        ...Array.from({ length: 14 }, (_, n) => ({ ...bootstrap.routines[0], id: crypto.randomUUID(), name: `긴 루틴 이름과 표시 범위를 확인하는 운동 계획 ${n + 1}`, tag: 'PUSH' })),
+        { ...bootstrap.routines[0], tag: 'MIXED' },
+      ] }
+      const exp = 'section[aria-label="루틴 내보내기"]:not([hidden])'
+      const imp = 'section[aria-label="루틴 가져오기"]:not([hidden])'
+      const button = text => `[...document.querySelectorAll('button')].find(b => b.checkVisibility() &&
+        [b.textContent.trim(), b.ariaLabel, b.querySelector('strong')?.textContent].includes(${JSON.stringify(text)}))`
+      const click = text => until(() => evaluate(`(() => { const b = ${button(text)}; if (!b || b.disabled) return false; b.click(); return true })()`), text)
+      const selected = () => evaluate(`document.querySelectorAll('${exp} input:checked').length`)
+      const viewport = width => send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: true })
+      const pick = async path => {
+        const { root } = await send('DOM.getDocument')
+        const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: `${imp} input[type=file]` })
+        await send('DOM.setFileInputFiles', { nodeId, files: [path] })
+      }
+      try {
+        await viewport(393)
+        await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: temp })
+        await nav()
+        await ready()
+        await openSettings()
+        assert.deepEqual(await evaluate(`[...document.querySelectorAll('[aria-label="데이터 및 앱"] button strong')].map(e => e.textContent)`),
+          ['루틴 가져오기', '루틴 내보내기', '앱 새로고침'])
+        await click('루틴 내보내기')
+        await until(() => evaluate(`document.querySelectorAll('${exp} li').length === 15`), 'export list')
+        assert.equal(await evaluate(`${button('루틴 0개 내보내기')}.disabled`), true)
+        assert.equal(await evaluate(`${button('메모 포함')}.ariaChecked`), 'false')
+        for (const width of [320, 375, 393, 430]) {
+          await viewport(width)
+          assert.equal(await evaluate(`(() => {
+            const page = document.querySelector('${exp}'), bar = page.querySelector('footer'), card = page.querySelector('li section');
+            const choice = card.querySelector('label'), detail = card.querySelector('button');
+            return !document.querySelector('nav[aria-label="기본 탐색"]') && document.documentElement.scrollWidth <= innerWidth &&
+              getComputedStyle(bar).position === 'fixed' && Math.abs(bar.getBoundingClientRect().bottom - innerHeight) < 1 &&
+              choice.getBoundingClientRect().right <= detail.getBoundingClientRect().left && detail.getBoundingClientRect().width >= 44;
+          })()`), true, `export at ${width}px`)
+        }
+        await viewport(393)
+        await evaluate(`document.querySelector('${exp} li label').click()`)
+        assert.equal(await selected(), 1)
+        assert.equal(await evaluate(`${button('전체 선택·해제')}.ariaPressed`), 'mixed')
+        await evaluate(`document.querySelectorAll('${exp} li label')[1].click()`)
+        assert.equal(await selected(), 2)
+        assert.equal(await evaluate(`${button('루틴 2개 내보내기')}.disabled`), false)
+        await click('전체 선택·해제')
+        assert.equal(await selected(), 15)
+        await click('전체 선택·해제')
+        assert.equal(await selected(), 0)
+        await evaluate(`document.querySelector('${exp} li label').click()`)
+        await click('메모 포함')
+        assert.equal(await selected(), 1)
+        const detail = routine.name + ' 상세 미리보기'
+        await evaluate('scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })')
+        assert.ok(await evaluate(`document.querySelector('${exp} [role=switch]').getBoundingClientRect().bottom <
+          document.querySelector('${exp} footer').getBoundingClientRect().top`))
+        const scroll = await evaluate(`(() => { const b = ${button(detail)}; b.scrollIntoView({ block: 'center', behavior: 'instant' }); return scrollY })()`)
+        assert.ok(scroll > 0)
+        await click(detail)
+        await until(() => evaluate(`document.querySelector('[aria-label="루틴 상세"] [aria-label="WEIGHT"]')?.textContent.includes('벤치프레스')`), 'read-only routine detail')
+        assert.equal(await evaluate(`document.querySelector('[aria-label="루틴 상세"]').querySelectorAll('button').length`), 1)
+        assert.equal(await evaluate('scrollY'), 0)
+        await click('내보내기 목록으로')
+        await until(() => evaluate(`!!document.querySelector('${exp}') && Math.abs(scrollY - ${scroll}) <= 1`), 'export scroll restored')
+        assert.equal(await selected(), 1)
+        assert.equal(await evaluate(`${button('메모 포함')}.ariaChecked`), 'true')
+        await click(detail)
+        await until(() => evaluate(`!!document.querySelector('[aria-label="루틴 상세"]')`), 'routine detail before browser back')
+        await evaluate('history.back()')
+        await until(() => evaluate(`!!document.querySelector('${exp}') && Math.abs(scrollY - ${scroll}) <= 1`), 'browser back restores list')
+        await click('루틴 1개 내보내기')
+        await until(async () => await readFile(join(temp, 'overload-routines.json'), 'utf8').catch(() => false), 'native download')
+        assert.equal(await readFile(join(temp, 'overload-routines.json'), 'utf8'), file)
+        assert.deepEqual(routineFiles.exports, [{ dataGeneration: scope.dataGeneration, routineIds: [routineFiles.routines[0].id], includeEquipmentMemos: true }])
+        await click('설정으로')
+        await click('루틴 가져오기')
+        assert.equal(await evaluate(`${button('루틴 가져오기')}.disabled`), true)
+        const valid = join(temp, 'mixed.json'), invalid = join(temp, 'invalid.json')
+        await writeFile(valid, file)
+        await writeFile(invalid, '[]')
+        await pick(invalid)
+        await until(() => evaluate(`!!document.querySelector('${imp} [role="alert"]')`), 'invalid file')
+        await pick(valid)
+        await until(() => evaluate(`document.querySelector('${imp}').innerText.includes('기구 세팅 메모 1개')`), 'file preview')
+        for (const width of [320, 375, 393, 430]) {
+          await viewport(width)
+          assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `import at ${width}px`)
+        }
+        const beforeCancel = await evaluate(`document.querySelector('${imp}').innerText`)
+        await evaluate(`void document.querySelector('${imp} input[type=file]').dispatchEvent(new Event('cancel'))`)
+        assert.equal(await evaluate(`document.querySelector('${imp}').innerText`), beforeCancel)
+        assert.match(beforeCancel, /mixed\.json[\s\S]*웨이트 1종목[\s\S]*유산소 1종목/)
+        assert.equal(routineFiles.imports.length, 0)
+        const release = hold('POST ' + routinesPath + '/import')
+        await evaluate(`(() => { const b = ${button('루틴 1개 가져오기')}; b.click(); b.click() })()`)
+        await until(() => evaluate(`${button('루틴 1개 가져오기')}?.disabled`), 'import is locked while pending')
+        release()
+        await until(() => evaluate(`!!document.querySelector('${imp} [role="alert"]')`), 'import failure')
+        assert.equal(routineFiles.imports.length, 1)
+        await click('루틴 1개 가져오기')
+        await until(() => evaluate(`document.querySelector('${imp}')?.innerText.includes('메모를 복원할 수 없어 루틴만 가져왔어요')`), 'successful import with unverified memo')
+        assert.deepEqual(routineFiles.imports, [routineFiles.imports[0], routineFiles.imports[0]])
+        assert.ok(routineFiles.imports[0].endsWith('"file":' + file + '}'))
+        await click('확인')
+        await click('루틴 내보내기')
+        await until(() => evaluate(`document.querySelector('${exp}')?.innerText.includes('가져온 루틴')`), 'refreshed list contains the imported routine')
+      } finally {
+        routineFiles = undefined
+        await send('Emulation.clearDeviceMetricsOverride')
+      }
+      return
+    }
 
     if (baseline) {
       await nav()
@@ -587,4 +728,4 @@ test('A-06 settings reload on the production shell in isolated Chromium', { time
     if (server.listening) await new Promise(done => server.close(done))
     await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
-})
+}
