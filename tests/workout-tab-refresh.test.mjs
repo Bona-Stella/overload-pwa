@@ -67,3 +67,4 @@ async function runFixture(t, mobilePath = '') {
 test('active tab refresh in isolated Chromium', { timeout: 60_000 }, t => runFixture(t))
 test('G-01 screen stability in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/g01'))
 test('F-59 tab publication in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/f59'))
+test('F-60 and F-61 candidate publication in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/r02'))

@@ -1488,6 +1488,8 @@ F-24 운동 현황·성장 추적, F-28 휴식 타이머 알림, F-39 증량 가
 
 2026-12-05 R-01 / F-59는 하단 탭 루트 전환에 기존 화면 유지 규칙을 적용했다. 목적지의 최초 표시가 준비되면 탭 선택 표시와 본문을 함께 전환하고 목적지 최상단으로 이동한다. [구현과 검증](../engineering/frontend.md#f59-tab-publication)
 
+2026-12-05 R-02 / F-60·F-61은 운동량 추이와 성장 추적에서 확인된 0건도 이전 검색 결과로 유지한다. 최초 후보 응답이 확인되면 결과를 표시하고, 조건 변경 시에는 새 태그와 결과를 함께 반영한다. [화면 조작](ui-ux.md#record-candidate-publication) · [구현과 검증](../engineering/frontend.md#r02-candidate-publication)
+
 <a id="j01-home-actions-decision"></a>
 
 ## 10.61 · J-01 / F-30·F-38 홈 운동 카드와 시작 조작 — 2026-12-04

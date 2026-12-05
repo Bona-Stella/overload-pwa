@@ -1,4 +1,4 @@
-import React, { useSyncExternalStore } from 'react'
+import React, { useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { AuthApi } from '../../src/features/auth/api.ts'
 import { AuthApp } from '../../src/features/auth/AuthApp.tsx'
@@ -11,12 +11,18 @@ import { bootstrap, routine, scope, session, DEVICE, EXERCISE, OTHER } from './w
 import { emptyOverviewGroups } from './review/overview-groups.ts'
 import '../../src/index.css'
 import { screenStability } from './g01-screen-stability.mjs'
+import { ActivityTrendPanel } from '../../src/features/statistics/ActivityTrendPanel.tsx'
+import { GrowthPanel } from '../../src/features/statistics/GrowthPanel.tsx'
+import { StatisticsApi } from '../../src/features/statistics/api.ts'
+import { initialActivitySearch } from '../../src/features/statistics/useActivityTrend.ts'
+import { candidateStability } from './record-candidate-stability.mjs'
 
 const settings = '/api/v1/workout-settings'
 const routines = '/api/v1/routines'
 const overview = '/api/v1/statistics/overview'
 const trend = '/api/v1/statistics/trend'
 const growth = '/api/v1/statistics/growth/exercises'
+const performed = '/api/v1/statistics/performed-exercises'
 const closed = '/api/v1/workout-sessions/closed'
 const activePath = '/api/v1/workout-sessions/active'
 const startPath = '/api/v1/workout-sessions'
@@ -29,6 +35,7 @@ const emailLink = '/api/v1/auth/identities/email/link'
 const unlink = '/api/v1/auth/identities/google/unlink'
 const g01 = location.pathname === '/g01'
 const f59 = location.pathname === '/f59'
+const r02 = location.pathname === '/r02'
 const checks = [], measurements = {}, requests = [], holds = new Map()
 const check = (name, actual, expected) => checks.push({ name, actual, expected })
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } })
@@ -45,6 +52,16 @@ let serverSettings = structuredClone(bootstrap.settings), active = null
 let routineSummaries = bootstrap.routines, routineDetail = routine, maskedEmail
 let hasGoogle = false, hasDevice = false, deloadPeriod = null
 let benchmarkAvailable = true, emailLoginLinked = false, verifiedAt
+let candidateRevision = 0
+const candidateDate = '2026-12-04T02:00:00Z'
+function candidateRows(query, region) {
+  return [
+    { standardExerciseId: EXERCISE, name: candidateRevision ? candidateRevision + '차 벤치프레스' : '벤치프레스', aliases: ['프레스'], regionCode: 'CHEST' },
+    { standardExerciseId: OTHER, name: '랫풀다운', aliases: [], regionCode: 'BACK' },
+    { standardExerciseId: DEVICE, name: '시티드로우', aliases: ['로우'], regionCode: 'BACK' },
+  ].filter(row => (!region || row.regionCode === region) &&
+    [row.name, ...row.aliases].some(name => name.includes(query ?? '')))
+}
 async function fetcher(input, options) {
   const { pathname: path, searchParams } = new URL(input, location.origin)
   const method = options.method
@@ -92,6 +109,22 @@ async function fetcher(input, options) {
       range: { fromDate: searchParams.get('fromDate'), toDateExclusive: searchParams.get('toDateExclusive') },
       totals: { completedSets: String(dates.length), volumeKg: String(dates.length * 40) },
       days: dates.map(date => ({ date, completedSets: '1', volumeKg: '40' })) })
+  } else if (path === performed && r02) {
+    const rows = candidateRows(searchParams.get('q'), searchParams.get('regionCode'))
+    const cursor = searchParams.get('cursor')
+    const paged = searchParams.get('regionCode') === 'BACK' && rows.length === 2
+    reply = response({ ...scope, range: { fromDate: searchParams.get('fromDate'), toDateExclusive: searchParams.get('toDateExclusive') },
+      items: (paged ? rows.slice(cursor ? 1 : 0, cursor ? 2 : 1) : rows).map(row => ({
+        ...row, key: row.standardExerciseId.replaceAll('-', '').padStart(64, '0'), kind: 'WEIGHT',
+        manufacturerId: null, loadType: null, cardioActivityId: null, lastPerformedAt: candidateDate, hasMuscleInfo: true,
+      })), nextCursor: paged && !cursor ? 'next_page' : null })
+  } else if (path === growth && r02) {
+    const rows = candidateRows(searchParams.get('q'), searchParams.get('groupCode'))
+    const offset = Number(searchParams.get('offset'))
+    const paged = searchParams.get('groupCode') === 'BACK' && rows.length === 2
+    reply = response({ ...scope, period: searchParams.get('period'), range: { fromDate: '2026-09-05', toDateExclusive: '2026-12-06', timeZone: searchParams.get('timeZone') },
+      query: searchParams.get('q'), offset, nextOffset: paged && !offset ? 50 : null,
+      exercises: (paged ? rows.slice(offset ? 1 : 0, offset ? 2 : 1) : rows).map(row => ({ ...row, lastApprovalAt: candidateDate })) })
   } else if (path === growth || path === growth + '/' + EXERCISE) {
     const period = searchParams.get('period'), date = '2026-11-01T00:00:00Z'
     const result = { ...scope, period, range: { fromDate: period === 'all' ? null : '2026-10-01', toDateExclusive: '2026-12-01', timeZone: searchParams.get('timeZone') } }
@@ -146,7 +179,22 @@ function App() {
   return <AuthContext value={{ state, controller: auth }}><AuthApp /></AuthContext>
 }
 const root = createRoot(document.querySelector('#root'), { onUncaughtError: error => checks.push({ name: 'React render', error: error.stack }) })
-root.render(<App />)
+const statistics = new StatisticsApi(auth)
+const noAction = () => {}
+const testPeriod = { fromDate: '2026-11-30', toDateExclusive: '2026-12-07' }
+function CandidateFixture() {
+  const [panel, setPanel] = useState('activity')
+  const [revision, invalidate] = useState(0)
+  const [search, setSearch] = useState(initialActivitySearch)
+  return <>
+    <button onClick={() => setPanel('growth')}>성장 후보 검증</button>
+    <button onClick={() => { candidateRevision++; invalidate(value => value + 1) }}>기록 변경 표본 적용</button>
+    {panel === 'activity' ? <ActivityTrendPanel data={testPeriod} overviewLoading={false} metric="sets" onMetric={noAction}
+      reads={{ api: statistics, scope, revision: String(revision), onInvalid: noAction, search, setSearch, trendPending: false, retryTrend: noAction }} />
+      : <GrowthPanel api={statistics.growth} scope={scope} refreshKey={String(revision)} onInvalid={noAction} onOpen={noAction} />}
+  </>
+}
+root.render(r02 ? <CandidateFixture /> : <App />)
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
 const flush = async () => { await frame(); await frame(); await frame() }
 async function until(predicate, name) {
@@ -679,7 +727,8 @@ try {
     removeGoogle: () => { hasGoogle = false }, setEmailLinked: value => { emailLoginLinked = value }, saveSettings: body => { serverSettings = body },
     benchmarkPath: () => startPath + '/' + active.id + '/benchmarks', setBenchmark: value => { benchmarkAvailable = value },
     scope: () => ({ ...scope, active })
-  }) : f59 ? [tabPublication] : [inactiveReads, inactiveRecovery, repeatedHome, otherTabs, tabReentryScroll, recoveryAndStart]
+  }) : f59 ? [tabPublication] : r02 ? candidateStability({ performed, growth, hold, release, response, check, until, visible, button, flush, requests })
+    : [inactiveReads, inactiveRecovery, repeatedHome, otherTabs, tabReentryScroll, recoveryAndStart]
   for (const scenario of scenarios) {
     try { await scenario() }
     catch (error) {
