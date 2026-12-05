@@ -49,7 +49,7 @@ React와 TypeScript를 기반으로 개발하며, **PWA(Progressive Web App)** �
 
 ### PWA 빌드·배포
 
-현재 계정 화면은 표준 운동 목록·UUID 상세, 신규 웨이트·유산소 선택, 통계·기구 메모·계정 운동 설정을 사용합니다. 공통 검수 DB는 V55입니다. 머신 하이 로우 시연은 계정별 접근을 확인하는 ExerciseDB V2 MP4 PoC입니다. [카탈로그와 시연](../overload-server/docs/api/standard-exercise-catalog.md) · [공통 검수](docs/engineering/frontend.md#review-4175)
+현재 계정 화면은 표준 운동 목록·UUID 상세, 신규 웨이트·유산소 선택, 통계·기구 메모·계정 운동 설정을 사용합니다. 공통 검수의 마지막 문서화된 DB 적용은 V62입니다. 머신 하이 로우 시연은 계정별 접근을 확인하는 ExerciseDB V2 MP4 PoC입니다. [카탈로그와 시연](../overload-server/docs/api/standard-exercise-catalog.md) · [공통 검수](docs/engineering/frontend.md#review-4175)
 
 <details>
 <summary>초기 통계·PWA 연결 및 당시 DB 적용 기록</summary>
@@ -496,7 +496,7 @@ http://localhost:3000
 
 ### 공통 4175 PWA 검수
 
-PC [루프백](http://127.0.0.1:4175/) 또는 같은 Wi-Fi의 [LAN](http://192.168.0.9:4175/)에서 기존 전용 계정과 V55 데이터를 사용합니다. 기동·종료와 상태 확인은 [공통 검수 실행 안내](scripts/review/COMMON-REVIEW.md)를 따릅니다. 별도 Chrome의 오프라인·권한·FINISH는 [격리 V55 환경](../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)에서 검증합니다.
+PC [루프백](http://127.0.0.1:4175/) 또는 같은 Wi-Fi의 [LAN](http://192.168.0.9:4175/)에서 기존 전용 계정과 공통 V62 데이터를 사용합니다. 기동·종료와 상태 확인은 [공통 검수 실행 안내](scripts/review/COMMON-REVIEW.md)를 따릅니다. 별도 Chrome의 오프라인·권한·FINISH는 [일회용 검증 환경](../overload-server/docs/engineering/test-environment.md#v62-자동-테스트와-일회용-브라우저-fixture)에서 검증합니다.
 
 ### Production Build
 
@@ -527,7 +527,7 @@ Chrome 브라우저 검사는 macOS와 Windows의 기본 설치 경로에서 Chr
 npm run preview
 ```
 
-실제 PWA 설치·홈 화면 실행, Service Worker 버전 교체, iPhone Safari·Android Chrome 실기기, Firefox는 아직 검증하지 않았습니다. IndexedDB 1/2 → 3의 실제 브라우저 업그레이드와 운영 환경의 장기 데이터 보존 검증도 남아 있습니다.
+설치 요건과 Service Worker 버전 교체는 이전 Chromium 검수 기록에서 확인할 수 있습니다. 최신 iPhone Safari와 설치형 PWA의 실기기 및 장기 사용 결과는 [Frontend 검증 범위](docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)를 확인합니다. Android·Firefox 실기기와 운영 데이터의 장기 보존은 이 검증에 포함되지 않았습니다.
 
 ---
 
@@ -621,7 +621,7 @@ Local Development
 
 ### Phase 6. 안정화 및 개선
 
-**디로딩(Deloading)은 V1 출시 필수 기능입니다.** 현재 제품에 연결되지 않았으며, Backend·Frontend 구현과 통합 검증을 모두 완료한 뒤 V1을 출시합니다. 그때까지 출시 준비는 미완료입니다.
+**디로딩(Deloading)은 V1 출시 필수 기능입니다.** 서버 G4/G5와 PWA의 분석·기간 조회 및 일반 쓰기 보호가 연결되어 있습니다. 디로딩 설정과 기간·임시 계획 편집, 디로딩 운동 시작 및 혼재 기록의 [G6 PWA 통합 검증](docs/engineering/backend-ui-v0.9.md#g6-실제-연동-선행조건)은 후속입니다.
 
 - [ ] 단위 및 컴포넌트 테스트
 - [ ] 모바일 UI/UX 개선

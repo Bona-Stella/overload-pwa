@@ -66,9 +66,9 @@ Task 007의 확정 정책과 구현 단계는 [Task 006 최종 설계 v0.3.1](..
 
 | Category | Technology |
 |:---|:---|
-| Language | TypeScript |
-| UI Library | React 19.x |
-| Build Tool | Vite |
+| Language | TypeScript 6.0.3 |
+| UI Library | React 19.3.1 |
+| Build Tool | Vite 8.3.5 |
 | PWA | 자체 Manifest, Vite 빌드 플러그인, Service Worker |
 | Styling | 계정 셸·공통 표현은 CSS Custom Properties + CSS Modules (T01), 기존 기능 패널은 일반 CSS |
 | UI Components | 기존 자체 컴포넌트 우선. 복잡한 조작에는 필요한 primitive만 별도 검토 |
@@ -164,7 +164,7 @@ src/
 │   ├── workout/          반복·중량 공용 계산
 │   ├── history/          종료 기록 목록과 상세 이력 이동
 │   ├── statistics/       Overview, 운동 현황·성장, 주간 근육·일정
-│   └── settings/         세트 휴식, 알림, 기기별 유산소 추정 설정
+│   └── settings/         휴식·알림·거리 추정, 루틴 파일, 운동 초기화·탈퇴 화면
 └── pwa/                  등록, 상태 및 서비스 워커
 ```
 
@@ -337,14 +337,13 @@ WorkoutCard
 | Server State | 전용 라이브러리 미도입; TanStack Query 채택 시 아래 지침 적용 |
 | Shared Client State | 현재 React 상태; Zustand 채택 시 아래 지침 적용 |
 | Form State | Local State / Form Library |
-| Offline Data | 이미 열린 운동의 입력·IndexedDB 복원(5B); 완전 오프라인 재실행은 후속; 범용 Outbox 없음 |
+| Offline Data | 이미 시작한 운동의 IndexedDB 저장·오프라인 재실행 복원([12절](#12-진행-운동의-로컬-보호-및-복원)) |
 
 모든 상태를 하나의 전역 Store에서 관리하지 않습니다.
 
 ### 6.2 Server State
 
-TanStack Query는 현재 미도입입니다.
-채택하는 경우 서버 데이터 관리에 아래 지침을 적용합니다.
+서버 상태는 각 기능의 기존 조회 훅·컨트롤러가 관리합니다. 현재 TanStack Query는 미도입입니다. [화면 전환과 조회 계약](screen-transitions.md#조회캐시복귀)을 적용합니다.
 
 대표적인 데이터:
 
@@ -358,7 +357,7 @@ TanStack Query는 현재 미도입입니다.
 
 - Query Key는 일관된 규칙으로 정의합니다.
 - 인증 사용자에 따라 Query Key를 분리합니다.
-- 필요한 경우 `staleTime`을 설정합니다.
+- 캐시 재사용 조건과 만료·무효화 기준을 해당 기능의 조회 계약에서 확인합니다.
 - Mutation 성공 후 관련 Query를 갱신합니다.
 - 불필요한 전체 Query 무효화를 피합니다.
 - 로딩, 오류, 빈 데이터 상태를 구분합니다.
@@ -491,7 +490,7 @@ TypeScript `number`로 변환할 때
 
 ### 7.6 Query Cache 갱신
 
-Mutation 이후에는 관련 데이터를 갱신합니다.
+Mutation이 확정되면 관련 데이터의 버전과 캐시 범위를 갱신합니다. 전환 대기 중인 조회에도 최신 조건이 적용되는지 확인합니다. [조회·캐시·복귀](screen-transitions.md#조회캐시복귀)
 
 예시:
 
@@ -586,16 +585,36 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
-**CD 통합 안정화 3D · 2026-12-02.** FRONT `e1a26cb`, BACKEND `81e3237`, 공통 4175 Flyway V55를 기준으로 확인했습니다. 다음 표를 현재 구현의 진입점으로 사용합니다. 그 아래의 11월 날짜별 승인·검수 표는 당시 이력입니다.
+**2026-12-06 소스 대조.** PWA `6d15ad2`와 Backend `1f2265d`의 일반 운동·계정 기능을 현행 진입점에서 확인했습니다. 아래의 코드와 회귀 검사는 소스 근거입니다. 아래쪽 날짜별 승인, 자동 검사, 격리 DB, 실제 공통 검수 및 실기기 검증은 각 기록의 리비전과 실행 범위에서 읽습니다.
 
-| 기능 | 현행 구현 |
-| --- | --- |
-| 홈·루틴 | 홈은 루틴 `scheduleSummary`와 선택일 상세를 분리해 조회하고 START에서 최종 조건을 확인합니다. 루틴은 표준 운동·장비, 유산소 목표, 주간 프리셋, 조합별 최근 수행과 V49 메모를 사용합니다. [H-01 주간 일정·달성 표시](#h01-week-appearance-status) · [J-01 홈 운동 조작](#j01-home-actions-status) · [D-02 오늘 카드·최근 운동](#d02-home-status) · [D-01 배정 정렬](#d01-routine-week-status) · [루틴 API](../../../overload-server/docs/api/routine-management.md) |
-| 진행·종료 | 세션 편집권과 로컬 보존, 최초 슬롯의 완료 근거, 실제 측정, 공식 시계 및 전체 FINISH를 연결합니다. 서버가 봉인한 최초 평가와 이후 수행 정정은 독립적입니다. [K-01 중량 승인 보류](#k01-defer-approval-status) · [I-01 유산소 표시](#i01-cardio-display-status) · [J-02 진행 화면](#j02-workout-progress-status) · [E-01 시간 근거](#e01-workout-clock-status) · [로컬 보호](#12-진행-운동의-로컬-보호-및-복원) · [세션 API](../../../overload-server/docs/api/workout-sessions.md) |
-| 기록·통계 | 종료 기록은 월 조회와 루틴·운동 식별자 검색, 독립 커서, 공유 카드 및 일괄 정정을 사용합니다. [C-03](#c03-record-search-status) Overview, 실제 수행 후보·일별 추이, 성장 후보, 선택 프리셋의 근육 계획은 [통계 API](../../../overload-server/docs/api/statistics.md)를 사용합니다. 홈과 기록의 동일 범위 Overview는 진행 중인 요청만 공유합니다. [I-01 유산소 누적 정렬](#i01-cardio-display-status) · [H-01 주간 달성 표시](#h01-week-appearance-status) |
-| 설정·계정 | 계정별 휴식·알림 V50, 로그인 기기·원격 로그아웃 V51, OAuth·이메일 OTP·신원 관리가 연동됐습니다. 기구 메모 V49는 계정·세대와 조합으로 격리합니다. [운동 설정과 메모](../../../overload-server/docs/api/workout-online-write.md) · [PWA 인증](authentication.md) |
-| 카탈로그 | 조회와 신규 선택을 구분합니다. 머신 하이 로우에서 계정 권한과 제한을 확인해 ExerciseDB V2 MP4를 제공하는 PoC가 연결됐습니다. [영상 API](../../../overload-server/docs/api/standard-exercise-catalog.md#get-apiv1standard-exercisesdemo-video) |
-| 검증 | 전체 688건, 실행기 집중 9건, lint·TypeScript·프로덕션 빌드와 격리 V55 Chrome 세 모드 통과는 3C-Final 기록입니다. 공통 4175 사용 이력, 실기기 및 F01~F03의 남은 범위는 [공통 검수와 통합 테스트](../../../overload-server/docs/engineering/test-environment.md)를 참고합니다. |
+| 영역 | 현행 구현과 코드 근거 |
+|---|---|
+| 루틴 생성·수정 및 장비 | 표준 웨이트·유산소, 장비 조합, 목표·순서·삭제/복원을 지원합니다. 저장 전 원래 조합을 선택하면 기존 배치를 유지하며 다른 조합을 저장하면 NEW 배치를 사용합니다. 정확한 조합의 최근 수행·메모를 준비하고 같은 카드에서 함께 갱신합니다. [루틴 폼](../../src/features/workout-online/RoutineForm.tsx) · [루틴 API](../../../overload-server/docs/api/routine-management.md) · [루틴 UI 검사](../../tests/routine-ui.test.mjs) |
+| 루틴 관리·주간 일정 | 목록 정렬과 프리셋별 배정, 활성화·순환을 지원합니다. 현재 계획과 과거 적용 근거의 소비는 구분합니다. 홈은 루틴 요약과 선택일 상세를 따로 읽고 START에서 최종 조건을 확인합니다. [프리셋 UI](../../src/features/workout-online/PresetControls.tsx) · [일정 API](../../../overload-server/docs/api/weekly-schedule.md) · [프리셋 검사](../../tests/preset-review.test.mjs) |
+| 루틴 가져오기·내보내기 | 설정에서 선택 루틴을 JSON으로 내보내고 파일을 미리 본 뒤 신규 루틴으로 가져옵니다. 계정이 서명으로 확인된 파일의 메모만 기존 메모를 덮어쓰지 않는 조건으로 복원합니다. 같은 가져오기 시도의 재확인과 다운로드·공유의 상태를 구분합니다. [V60 파일 계약](../../../overload-server/docs/api/routine-management.md#n03a-routine-file) · [구현](../../src/features/settings/RoutineFileSettings.tsx) · [파일 검사](../../tests/routine-file.test.mjs) |
+| 운동 시작·진행·현재 세션 편집 | 홈에서 START 또는 기존 ACTIVE 복귀·기기 인계로 연결합니다. 로컬 세트·실측 입력, 종목 및 장비의 오늘만 변경, 확정 수행과 휴식 상태를 유지합니다. 최초 계획과 실제 적용 계획을 구분하고 대체 슬롯의 완료 인정과 공식 중량 평가 제외는 서버 근거를 사용합니다. [진행 화면](../../src/features/workout-local/LocalWorkoutScreen.tsx) · [세션 계약](../../../overload-server/docs/api/workout-sessions.md) · [초기 입력 검사](../../tests/recent-workout-input.test.mjs) |
+| 운동 저장·종료 기록 수정 | FINISH는 최종 스냅샷을 전송합니다. 종료 요약의 승인 보류, 종료 기록의 사후 일괄 정정·삭제·변경 이력과 미확정 결과 확인을 지원합니다. 정정은 현재 수행·달성·통계를 반영하며 최초 공식 평가와 승인 사건은 보존합니다. [기록 상세](../../src/features/workout-online/ClosedWorkout.tsx) · [세션 계약](../../../overload-server/docs/api/workout-sessions.md#종료-후-정정삭제) · [종료 검사](../../tests/workout-finish.test.mjs) |
+| 온라인 쓰기·오프라인 보호·복원 | 일반 관리와 종료 정정은 온라인 계약을 사용합니다. 이미 시작된 운동은 계정·세대·세션·편집권에 맞는 IndexedDB로 복원하고 Snapshot·FINISH를 고정해 응답 유실과 재연결을 처리합니다. 인계와 24시간 자동 종료는 서버에 확정된 기록을 기준으로 합니다. 종료 기록의 누락 수행을 선택 복구하던 경로는 폐기됐습니다. [로컬 보호](#12-진행-운동의-로컬-보호-및-복원) · [오프라인 검사](../../tests/pwa-offline.test.mjs) · [동기화 검사](../../tests/workout-sync.test.mjs) |
+| 이력·통계·성장 | 월·최근 기간과 전체 이력의 식별자 검색, 독립 커서, 서버 Overview와 선택 대상의 실제 일별 추이·독립 분류·선택 프리셋 계획을 사용합니다. 승인 성장 후보는 공식 승인 사건이 있는 표준 종목을 선택하고 배치 전반의 공식 사건을 표시합니다. [통계](../../../overload-server/docs/api/statistics.md) · [성장](../../../overload-server/docs/api/approved-weight-growth.md) · [이력 검사](../../tests/fixtures/verify-c03-record-search.mjs) · [성장 검사](../../tests/growth.test.mjs) |
+| 설정·휴식·알림 | V58 가변 휴식 구간과 계정 알림은 계정 API에 저장합니다. 자동 휴식은 완료 세트 당시 계획의 목표 반복 상한으로 구간을 고릅니다. 시각·오디오 예약과 휴식 테스트 모드, 유산소 거리 자동 추정 선택은 해당 브라우저 범위를 따릅니다. [설정 API](../../../overload-server/docs/api/workout-online-write.md) · [가변 휴식 검사](../../tests/fixtures/verify-l02-rest.mjs) · [오디오 검사](../../tests/rest-audio.test.mjs) |
+| 카탈로그·시연 | 공개 열람과 신규 선택의 적격성을 구분하며 신규 장비 선택은 활성 제조사를 사용합니다. 하이 로우는 계정 권한과 사용량 제한의 ExerciseDB V2 MP4 PoC에 연결돼 있습니다. [카탈로그 계약](../../../overload-server/docs/api/standard-exercise-catalog.md) · [카탈로그 검사](../../tests/catalog-detail.test.mjs) |
+| 인증·계정·기기 | 이메일 OTP·Google OAuth, 신원 연결·해제, 대표 이메일 증명, 로그인 기기 조회와 원격 종료가 연결됐습니다. 현재 기기가 종료 대상이면 미전송 운동 보호를 확인합니다. [인증 연동](authentication.md) · [계정 검사](../../tests/account.test.mjs) |
+| 전체 운동 데이터 초기화·회원 탈퇴 | 각 상세에서 선택적으로 루틴을 내보낼 수 있고 현재 세션의 대표 이메일 증명 뒤 최종 확인합니다. 초기화는 계정·로그인과 세션을 유지하며 운동 세대를 바꿉니다. 탈퇴는 계정·신원·세션을 삭제하고 브라우저에서 해당 계정 접근과 저장 데이터를 정리합니다. [초기화](#n04b-workout-reset-handoff) · [탈퇴](#n05b-account-withdrawal-handoff) · [설정 화면 검사](../../tests/settings-reload.test.mjs) · [탈퇴 검사](../../tests/account-withdrawal.test.mjs) |
+| PC·모바일·PWA | 공통 검수의 마지막 문서화된 기준은 4175 HTTP·신뢰 CA의 4176 HTTPS 및 Flyway V62입니다. 정적 앱 셸, 설치 안내, 설정 앱 재로드 및 활성 탭 재조회 경계를 적용합니다. 기존 데스크톱·모바일 Chromium 기록과 최신 iPhone Safari·설치형 PWA 및 장기 실사용 확인은 각각의 실행 근거로 판단합니다. [검수 환경](../../../overload-server/docs/engineering/test-environment.md#공통-4175) · [PWA 규칙](#11-pwa-개발-규칙) |
+
+**현행 범위의 경계.** 디로딩 분석·기간 조회와 일반 쓰기 보호는 연결돼 있습니다. PWA 디로딩 설정 및 G6의 기간·임시 계획 편집, 디로딩 START와 혼재 세션 검증은 후속 범위입니다. 공통 서버 실행 상태·운영 DB·iPhone 실기기는 이번 소스 대조에서 새로 확인하지 않았습니다. [G6 연동](backend-ui-v0.9.md#g6-실제-연동-선행조건)
+
+**이전 검증 기준.** 2026-12-02 CD 통합 안정화는 FRONT `e1a26cb`·BACKEND `81e3237`, 공통 4175 V55를 확인했습니다. 전체 688건, 실행기 집중 9건, lint·TypeScript·빌드와 격리 V55 Chrome 세 모드는 당시 3C-Final 결과입니다. [실행 결과](../../../overload-server/docs/engineering/test-environment.md#확인한-이전-실행-결과)
+
+<a id="i01-cardio-display-status"></a>
+
+**I-01 / F-29·F-35·F-36 유산소 정보 표현 · 2026-12-04**
+
+- F-29는 종료 요약과 기록 상세의 `CardioRecordDetails`에서 라벨·수치 묶음을 전체 폭에 배치한다. 웨이트 기록의 글자 규격과 행간을 사용하고 공간에 따라 항목 단위로 줄을 바꾼다. 정정과 삭제 예정 강조를 적용한다.
+- F-35는 `Activity.module.css`의 누적 두 열에서 아이콘·라벨 묶음과 수치를 가운데 정렬한다. F-36은 `CardioFocus`에 `적용 계획`의 글자와 간격을 공유하는 2열을 배치한다. 홀수 항목은 왼쪽 반 폭을 사용하고, 기존 경계선 규칙과 정정 시간의 `(수정됨)` 태그를 적용한다.
+- `cardioRecordMetrics`가 지원 항목 선별, 포맷·단위 및 정정 상태를 공유한다. 진행 중 완료·종료 요약·기록 상세는 거리 출처 안내를 생략한다. 출처 데이터, 정정 입력·이력, 시간 계산, 저장·종료 계약과 통계 집계는 기존 동작을 적용한다. [I-01 결정](../product/Overload_UI_Decision_Log_v0.9.md#i01-cardio-display-decision) · [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#front18-selection-dialog-visual)
+- 320·393·430 CSS px 격리 Chromium에서 세 읽기 화면·8개 표본의 72개 조합과 정정·원복을 확인했다. 합성 데이터 전후 캡처 48장과 실측은 `logs/i01/`에 저장했다. 표시 수치·정정 색상, 미입력과 0, 긴 값 줄바꿈, 구분선과 홀수 행, 누적 각 열의 중앙 및 카드 치수·하단 유형별 값의 일치를 확인했다. [집중 Chromium 검사](../../tests/fixtures/check-cardio-record.mjs)
+- 집중 Node 검사 65건, G-01 Chromium 검사 26건, 운동 피드백 Chromium 검사 16건, TypeScript·ESLint·프로덕션 빌드와 `git diff --check`가 통과했다. 공통 4175의 Spring 헬스는 응답하지 않았다. iPhone Safari·설치형 PWA에서 실제 계정의 줄바꿈·열 정렬·태그와 화면 전환을 확인하는 실기기 검수가 남아 있다.
 
 <a id="p02a-read-stability"></a>
 
@@ -696,6 +715,8 @@ iPhone의 화면 구조를 고려합니다.
 - 격리 Chromium 393px·320px에서 버튼과 카드 좌표 고정, 6px 간격, 긴 이름 줄바꿈, 내부 스크롤, 하단 저장 영역 위 열림, 항목 선택, 외부 닫기, 전환, 빠른 개폐와 포커스를 확인했다. O-03 조합·중량·메모 집중 검사를 포함한 4건과 TypeScript·ESLint·프로덕션 빌드·diff 검사를 통과했다. [집중 검사](../../tests/routine-ui.test.mjs)
 - 기존 V62 공통 검수 4175·4176에 FRONT만 적용하고 양쪽의 HTML·JS·CSS·서비스 워커와 Spring Health `UP`을 확인했다. 공통 검수 데이터 변경 없이 합성 데이터로 화면을 검증했다. iPhone 실기기 검수는 별도다.
 
+<a id="equipment-fields-followup-status"></a>
+
 **iPhone 사용 피드백 3건 · 2026-12-05.** 휴식 타이머의 상호 배타 안내는 다른 화면 효과가 활성화된 경우에만 꺼진 옵션 아래에 표시한다. 루틴의 세로 주간 일정은 요일 칸 오른쪽 영역에서 `휴식`을 가운데 정렬한다. 공통 장비 선택 필드의 라벨과 값은 각각 12px·14px이며 48px 조작 높이를 유지한다. 제조사는 왼쪽, 부하 방식은 오른쪽에 배치한다. 루틴의 본세트·최소 반복·최대 반복은 같은 너비 안에 왼쪽·가운데·오른쪽으로 정렬한다.
 
 - 격리 Chromium 320·375·393·430·1280px에서 주간 일정, 루틴 생성·수정, 운동·세트 편집의 현재 세션 장비 설정을 확인했다. 393px에서 `검수 플레이트`가 보이고, 현재 세션의 `검수 플레이트 장비` 전체가 표시됐다. 휴식 설정 안내의 세 상태, 장비 팝오버와 선택·적용, 루틴 장비 저장의 집중 검사가 통과했다. 전체 루틴 검사 중 숨겨진 목록 역할 개수 비교와 운동 피드백 검사 중 휴식 연장 뒤 오버레이 대기 실패는 변경 전 HEAD에서도 재현됐다. 4175 공통 검수에는 FRONT만 반영했다. iPhone 실기기 검수와 사용자 최종 승인은 대기 중이다.
@@ -706,6 +727,8 @@ iPhone의 화면 구조를 고려합니다.
 
 - 격리 Chromium 320·1280px에서 완료 행과 취소·재완료, 장비 팝오버와 적용, 메모 재진입을 확인했다. 요약의 카드 제거와 실측 표시 검사 및 R-04 루틴 회귀가 통과했다. 관련 Node 검사 192건 중 190건, TypeScript·ESLint·프로덕션 빌드가 통과했다. 휴식 기본값 비교 2건, 통합 Preview의 일정 스타일 비교, 운동 피드백의 휴식 연장 대기 시간 초과는 기준 HEAD에서도 재현됐다. [브라우저 검사](../../tests/workout-feedback-ui.test.mjs) · [렌더링 검사](../../tests/workout-online-ui.test.mjs)
 - 실제 계정과 서버·DB는 검증에 사용하지 않았다. iPhone Safari·설치형 PWA 실기기 검수와 최종 UI 승인은 대기 상태다.
+
+<a id="s05-data-removal-status"></a>
 
 **S-05 / F-75 전체 초기화·회원 탈퇴 UI · 2026-12-05.** FRONT `f2b4e53` 기반 작업 트리에서 각 화면의 삭제 목록에 기존 아이콘과 공통 행 규격을 적용했다. 복구 불가 안내에 위험색을 적용하고, 초기화의 기본값 복원 및 유지 항목은 별도 카드에 표시한다. 두 화면의 루틴 보관 카드와 본문 하단 실행 버튼은 같은 규격을 사용하고, 기존 F-74 내보내기 및 독립적인 재인증·최종 확인 경로를 사용한다. [초기화 화면](../product/ui-ux.md#n04b-workout-reset-ux) · [탈퇴 화면](../product/ui-ux.md#n05b-account-withdrawal-ux)
 
@@ -1046,6 +1069,8 @@ FRONT `ba6f56a`의 작업 트리에서 진행 화면의 참고값과 세트 완�
 
 이 절과 다음 작업 순서는 2026-11-16의 조사 기록입니다. CD 적용 이후 상태는 [8.7절 상단](#87-v09-적용-범위와-구현-상태)을 확인합니다.
 
+현재 소스 기준으로 3-1의 거리 미입력 판정, 3-2 Benchmark, 3-3 관찰 구간, 3-4 조합 원복·NEW, 3-5 공식 평가 제외·대체 슬롯, 3-6 정확한 최근 수행·조합 메모, 3-7 전체 이력 검색 및 3-8 독립 집계·선택 추이를 현행 API와 PWA에서 확인할 수 있습니다. 기구 메모의 오프라인 보호는 V49 후속 계약을 적용하며 장기 실사용·실기기 검증은 각 기록의 범위입니다. 아래 표와 우선순위는 11월 당시의 차이와 계획입니다.
+
 [사용자 확정 3-1~3-8](../product/Overload_UI_Decision_Log_v0.9.md#1025--2026-11-16-최신-정책-확정과-구현-경계)과 현행 코드를 대조한 상태다. ‘구현 확인’은 소스·테스트 assertion 확인이며 이번 문서 작업의 실행 검증·실제 DB 적용/실기기 승인이 아니다.
 
 | 정책 | Frontend | Backend |
@@ -1091,7 +1116,7 @@ FRONT `ba6f56a`의 작업 트리에서 진행 화면의 참고값과 세트 완�
 | 일반 운동 UI 및 실제 API (2026-11-13 기록) | **구현·사용자 검수 피드백·로컬 코드 커밋 완료.** UI 승인 `e2965d8` 이후 일반 계정 경로를 실제 API에 연결했다. 메모는 기기·세션 범위이며 서버 저장은 미구현이다. 2026-11-13 문서 동기화, 검토 서버 종료. 실기기·운영 경계와 당시 검증은 [마감 기록](../tasks/ui-v09-workout-api-integration.md#최종-마감--2026-11-13)을 따른다. |
 | 운동 세션 기기 인계 3-1·3-2 및 오프라인 운동 보호 | **FRONT 구현·사용자 최종 승인.** 1-3 누락 수행 복구 경로는 FRONT에서 제거했습니다. [구현·검증 범위와 BACKEND 후속](#workout-handoff-front-status) |
 | T03·T04 및 G6 | **후속.** 홈의 디로딩 분석·기간 조회와 일반 쓰기 보호는 연결했다. 기간·임시 계획의 편집, 디로딩 START 및 혼재 세션의 검증·로컬 저장·동기화는 G6 범위다. [G6 선행조건](backend-ui-v0.9.md#g6-실제-연동-선행조건) |
-| T03.5 휴식 타이머 알림 | **운영 설정과 실제 운동 연결 구현.** 화면 어둡게·위치별 깜빡임, 종료 카운트음, 20·30·60초 전 중간 알림음, 별도 미리보기와 계정별 브라우저 저장을 지원한다. UI-02·UI-20에서 실제 운동 복귀·알림 해제와 미리보기의 종료음 판정을 보완했다. 서버 동기화는 미지원이며 iPhone 검증은 남아 있다. [구현 지침](#t035-휴식-타이머-시각효과음-알림) |
+| T03.5 휴식 타이머 알림 | **2026-11 당시 운영 설정과 실제 운동 연결 구현.** 화면 어둡게·위치별 깜빡임, 종료 카운트음, 20·30·60초 전 중간 알림음, 별도 미리보기와 계정별 브라우저 저장을 지원한다. UI-02·UI-20에서 실제 운동 복귀·알림 해제와 미리보기의 종료음 판정을 보완했다. 서버 동기화는 미지원이며 iPhone 검증은 남아 있다. [구현 지침](#t035-휴식-타이머-시각효과음-알림) |
 | 실기기·후속 통합 | **검증 대기.** 최신 HOME·ROUTINE의 iPhone Safari, 설치형 PWA 및 신뢰된 로컬 HTTPS START는 이번 PC 검증에 포함되지 않았다. [실기기 검증 규칙](#167-실제-iphone-테스트) |
 
 #### 일반 운동 실제 API 연결 — 2026-11-13
@@ -1656,7 +1681,7 @@ F-77 조사 당시 설정 로그아웃은 화면별 로즈색 규칙보다 공�
 
 이 절은 FRONT 18 마감 당시 이관 범위입니다. CD-01~CD-10 적용 뒤의 현황은 [8.7절](#87-v09-적용-범위와-구현-상태)을 사용합니다.
 
-FRONT UI·UX 확정 이후 일괄 검토한다. 아래 항목은 기존 서버 계약의 미구현 또는 서버 개선 범위다.
+아래 항목은 FRONT UI·UX 확정 당시 서버로 이관한 과제다. 후속 소스 근거는 위 현황을 따른다. 유산소 마지막 배치 삭제의 경우 Backend `d8f9913f`에서 삭제를 반영한 뒤 임시 순번을 적용하도록 분리했다. 첫·중간·마지막 배치의 삭제와 복원·버전 충돌을 [루틴 통합 검사](../../../overload-server/src/test/java/com/overload/overload_server/workout/RoutineIntegrationTests.java) 소스에서 확인할 수 있다.
 
 | 항목 | 현행 근거와 후속 범위 |
 | --- | --- |
@@ -1910,11 +1935,12 @@ Loading
 
 ### 10.3 화면 전환
 
-- 화면 전환 시 입력 중인 데이터의 보존 여부를 확인합니다.
-- 저장되지 않은 기록이 있는 경우 이탈 동작을 신중하게 처리합니다.
-- 브라우저 History 동작을 고려합니다.
-- 실제 일반 화면 재진입은 목적지 최상단에서 시작합니다. 같은 화면의 상태 변경과 기존 운동 진행 경계는 [A-05 / F-17](#general-navigation-scroll-status)을 따릅니다.
-- 직접 URL로 접근해도 화면이 정상적으로 표시되도록 합니다.
+탭·상세 전환, 조회·캐시, 상태·복귀를 변경하기 전에 [화면 전환과 렌더링 안정성](screen-transitions.md)을 확인합니다. 상세 문서의 Git 사례와 회귀 항목을 수정 범위에 적용합니다.
+
+- 목적지 첫 화면이 준비될 때까지 현재 화면과 입력을 유지합니다. 유효한 캐시를 쓰고, 준비된 데이터·탭 선택·History를 같은 전환에서 반영합니다. A → A′ → B의 중간 화면과 중복 조회·재마운트 원인을 제거합니다.
+- 조회 조건·계정·세대·버전과 현재 탐색의 유효성을 확인합니다. 초기 실행과 직접 접근, 화면 내 재조회, 확정 오류는 해당 화면의 로딩·복구 규격을 따릅니다.
+- 일반 화면 재진입은 목적지 최상단을 기본으로 합니다. 같은 화면의 데이터 변경, 모달 닫기, 운동 진행 및 선택·스크롤을 복원하는 화면별 흐름은 [공통 조작](../product/ui-ux.md#front18-common-ux)을 적용합니다.
+- 처리 중에도 컨트롤의 기존 시각 속성과 조작 영역을 유지합니다. 기능적 입력 잠금·중복 실행 방지와 기존 처리 피드백을 보존합니다.
 
 ---
 
@@ -2362,7 +2388,7 @@ View Workout History
 - 오류 복구
 - 네트워크 재연결
 
-현행 격리 E2E 실행기는 `tests/fixtures/verify-v22-pwa.mjs`의 `sync`, `boundaries`, `finish`, `cardio`입니다. 실행 이름의 V22는 디렉터리·진입점 이름이고 DB 조건은 V1~V59입니다. 가변 휴식은 `tests/fixtures/verify-l02-rest.mjs`, 계정과 두 기기의 정보·인계는 `tests/fixtures/verify-m02-account-devices.mjs`에서 검증합니다. 승인된 공통 환경의 탐색 검수와 별도로 실행합니다. [재현 명령과 통과 이력](../../../overload-server/docs/engineering/test-environment.md#v59-자동-테스트와-일회용-브라우저-fixture)
+현행 격리 E2E 실행기는 `tests/fixtures/verify-v22-pwa.mjs`의 `sync`, `boundaries`, `finish`, `cardio`입니다. 실행 이름의 V22는 디렉터리·진입점 이름이고 DB 조건은 V1~V59입니다. 가변 휴식은 `tests/fixtures/verify-l02-rest.mjs`, 계정과 두 기기의 정보·인계는 `tests/fixtures/verify-m02-account-devices.mjs`에서 검증합니다. 승인된 공통 환경의 탐색 검수와 별도로 실행합니다. [재현 명령과 통과 이력](../../../overload-server/docs/engineering/test-environment.md#v62-자동-테스트와-일회용-브라우저-fixture)
 
 ### 16.6 PWA Test
 
@@ -2490,13 +2516,13 @@ Mock은 검토 환경임을 화면에 표시하고 현실적인 합성 데이터
 
 기본 공유 주소는 PC `http://127.0.0.1:4175/`, 현 검수 호스트의 사설 LAN `http://192.168.0.9:4175/`입니다. 이미 실행 중이면 `npm run review:common -- status`와 `GET /api/v1/health`를 확인해 기존 계정과 데이터를 재사용합니다. 기존 공통 검수를 시작할 때는 명시적으로 `start --port 4175 --lan 192.168.0.9`를 사용합니다. 실행 옵션·볼륨·안전 종료는 [공통 검수 실행 안내](../../scripts/review/COMMON-REVIEW.md)를 적용합니다. 과거 4173 V37 기록은 [검수 환경 이력](../../../overload-server/docs/engineering/test-environment.md#review-4173-backend)에 남겨 둡니다.
 
-공통 게이트웨이는 프로덕션 셸과 실제 Spring을 제공하며 검수 계정의 합성 메일을 사용합니다. 변경을 허용한 시험에서는 실제 START와 snapshot ACK를 확인하고 만든 시험 데이터만 정리합니다. 새 운동이나 FINISH의 오류·중복 검증은 [격리 V58 실행기](../../../overload-server/docs/engineering/test-environment.md#v55-자동-테스트와-일회용-브라우저-fixture)를 권장합니다. 보안 출처는 Web Locks를, 검수 주소로 구성한 LAN HTTP는 필요한 경우 [IndexedDB 편집 잠금](../../src/features/workout-local/review-lock.ts)을 사용합니다. LAN HTTP 검수와 iPhone 설치형 PWA 검수는 별도입니다. B-05에서 확인한 이 PC의 주소·DB·실행 상태는 [공통 4175 확인 결과](../../../overload-server/docs/engineering/test-environment.md#b05-common-review)를 따릅니다.
+공통 게이트웨이는 프로덕션 셸과 실제 Spring을 제공하며 검수 계정의 합성 메일을 사용합니다. 변경을 허용한 시험에서는 실제 START와 snapshot ACK를 확인하고 만든 시험 데이터만 정리합니다. 새 운동이나 FINISH의 오류·중복 검증은 [격리 실행기](../../../overload-server/docs/engineering/test-environment.md#v62-자동-테스트와-일회용-브라우저-fixture)를 권장합니다. 보안 출처는 Web Locks를, 검수 주소로 구성한 LAN HTTP는 필요한 경우 [IndexedDB 편집 잠금](../../src/features/workout-local/review-lock.ts)을 사용합니다. LAN HTTP 검수와 iPhone 설치형 PWA 검수는 별도입니다. 실행 전 대상 호스트와 상태를 확인합니다. 마지막 문서화된 [공통 4175 V62 전환](../../../overload-server/docs/engineering/test-environment.md#공통-4175)과 과거 [B-05 기록](../../../overload-server/docs/engineering/test-environment.md#b05-common-review)의 시점을 구분합니다.
 
 <a id="review-4174-mac"></a>
 
 #### Mac 4174 PWA 검수
 
-4174는 별도 V37 복원 검수입니다. 공통 V55의 검수 명령과 데이터를 이 실행에 적용하지 않습니다.
+4174는 별도 V37 복원 검수입니다. 공통 4175의 검수 명령과 데이터를 이 실행에 적용하지 않습니다.
 
 FRONT 18 5단계의 Mac 검수에는 기존 4174 게이트웨이와 전용 Spring 환경을 사용했습니다. Mac에서는 `http://127.0.0.1:4174/`, 같은 Wi-Fi의 iPhone에서는 Mac의 현재 사설 IPv4와 4174 포트로 실제 앱에 접근합니다. `/common-ui-preview.html?controls=1`은 같은 게이트웨이의 합성 UI 경로입니다. 기기별 START·저장과 Safari·설치형 PWA 검증은 직접 실행한 결과를 각각 기록합니다. [Mac 검수 기록](../tasks/front-18-5-3-final-refinement.md#mac-4174-재검수)
 
