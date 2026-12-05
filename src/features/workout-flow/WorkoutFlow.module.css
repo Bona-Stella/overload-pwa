@@ -115,6 +115,7 @@
 .topNav button { padding-inline: 0; width: 100%; }
 .topNav button:first-child { text-align: left; }
 .topNav button:last-child { text-align: right; }
+.topNav :global(button.quiet).endNavigation { color: var(--status-warning); }
 .topNav strong { min-width: 0; display: grid; font-size: 15px; }
 .topNav strong > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .topNav[data-exercise-navigation] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); }
@@ -183,7 +184,7 @@
 @media (prefers-reduced-motion: reduce) {
   .memoToggle svg { transition: none; }
 }
-.flow :global(button.outline).endWorkout { color: var(--status-danger-text); border-color: var(--status-danger-text); border-width: 2px; padding-block: 8px; }
+.flow :global(button.outline).endWorkout { color: var(--status-warning); border-color: var(--status-warning); border-width: 2px; padding-block: 8px; }
 .setActions { grid-column: 1 / -1; display: flex; gap: 8px; padding-block: 3px; }
 .setActions > button { flex: 1; min-width: 0; min-height: 44px; padding: 7px 6px; font-size: 12px; }
 .footer { --workout-action-height: 50px; position: fixed; z-index: 8; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 520px); display: grid; gap: 6px; padding: 9px var(--space-page) calc(9px + env(safe-area-inset-bottom)); background: var(--surface-page); border-top: 1px solid var(--line); }
@@ -231,7 +232,6 @@
 .flow[data-cardio-focus] .segments { width: min(75%, 76px); }
 .flow[data-cardio-focus] .segments span { height: 3px; }
 .flow[data-cardio-focus] .topNav { padding-bottom: 12px; }
-.flow[data-cardio-focus] .topNav > button:last-child { color: var(--status-danger-text); }
 .swipePage[data-cardio-page] .exerciseNav { align-items: center; }
 .flow[data-cardio-focus] .footer { background: var(--surface-card); }
 .flow[data-cardio-focus] .footer button { font-size: 14px; }

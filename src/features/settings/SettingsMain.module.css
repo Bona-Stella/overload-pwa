@@ -1,8 +1,10 @@
 .page { display: grid; gap: var(--card-gap-independent); min-width: 0; }
 .page .logout {
-  min-width: 0; margin: 0; border: var(--border-card);
-  border-radius: var(--radius-card-compact); background: var(--surface-card);
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  min-width: 0; min-height: 48px; margin: 0; padding: 8px 16px;
+  border-radius: var(--radius-card-compact);
 }
+.page :global(button.outline).logout { color: var(--status-warning); border-color: var(--status-warning); }
 .dataCards { display: grid; gap: var(--card-gap-dense); min-width: 0; }
 .page .accountLink, .rows .row {
   display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px;
@@ -50,8 +52,4 @@
 .estimateStatus { color: var(--text-muted); font-size: 12px; }
 .row[aria-checked='true'] .estimateStatus { color: var(--accent); }
 .row[role='switch'] .text small { white-space: normal; }
-.page .logout {
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-  min-height: 48px; padding: 8px 16px; color: #d4a0ab;
-}
 .logout svg { width: 16px; height: 16px; }

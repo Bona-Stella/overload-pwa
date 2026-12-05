@@ -395,7 +395,7 @@ export function LocalWorkoutView({ settings, state, liveState = state, controlle
     : localOnly ? '운동 기록은 보존되어 있습니다. 같은 계정의 로그인 상태를 확인해 주세요.'
       : '운동 기록은 보존되어 있습니다. 다시 시도해 주세요.'
   // Completion controls and final controls must not share a button's visual state.
-  const finishAction = <Button key={id + ':finish'} variant={pending ? 'quiet' : 'primary'} data-click-action={id + ':finish'} pending={finishInFlight}
+  const finishAction = <Button key={id + ':finish'} variant={pending ? 'warning' : 'primary'} data-click-action={id + ':finish'} pending={finishInFlight}
     loading={finishInFlight && modal !== 'end'} loadingLabel="운동 종료 중"
     onClick={finishRecovery ? () => setFinishDialogDismissed(false) : () => void end()}>
     {pending ? '남은 유산소 건너뛰고 종료' : '운동 종료 및 요약'}
