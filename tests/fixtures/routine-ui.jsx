@@ -16,6 +16,12 @@ const query = new URLSearchParams(location.search)
 const equipmentTest = query.get('equipment')
 const firstManufacturer = query.has('longManufacturer') ? '대한민국 프리미엄 근력 운동 기구 제조사 인터내셔널' : 'A'
 const manufacturers = [firstManufacturer, 'B', 'C'].map((name, index) => ({ id: `d3200000-0000-4000-8000-00000000010${index}`, name }))
+if (query.has('popoverStress')) {
+  manufacturers.push({ id: 'd3200000-0000-4000-8000-000000000104', name: firstManufacturer.repeat(3) })
+  for (let index = 5; index <= 15; index++) manufacturers.push({
+    id: 'd3200000-0000-4000-8000-' + String(index).padStart(12, '0'), name: '검수 제조사 ' + index,
+  })
+}
 const edited=structuredClone(routine)
 edited.weightPlacements[0]={...edited.weightPlacements[0],loadType:'PLATE',approvedWeightKg:'25'}
 edited.weightPlacements.push({...edited.weightPlacements[0],id:'20000000-0000-4000-8000-000000000001',exerciseName:'스쿼트',loadType:'STACK',approvedWeightKg:'30'})

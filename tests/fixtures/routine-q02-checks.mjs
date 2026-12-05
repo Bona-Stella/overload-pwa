@@ -16,20 +16,23 @@ const capture = async (send, name) => {
 }
 
 export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, origin, browserErrors }) {
-  const before = process.env.OVERLOAD_Q02_EVIDENCE === 'before'
   const card = '[aria-label="웨이트 1"]'
   const maker = card + ' [data-dropdown-label="제조사 · 선택"]'
   const load = card + ' [data-dropdown-label="부하 방식 · 선택"]'
   const brand = 'd3200000-0000-4000-8000-000000000100'
   const fields = selector => evaluate(`(() => {
     const trigger = ${dom(selector)}, surface = trigger.firstElementChild, value = surface.firstElementChild;
+    const exercise = trigger.closest('section[aria-label]');
     const indicator = surface.lastElementChild, caption = trigger.parentElement.previousElementSibling;
     const box = node => node.getBoundingClientRect();
     const center = node => box(node).x + box(node).width / 2;
     const surfaceStyle = getComputedStyle(surface), valueStyle = getComputedStyle(value);
-    const weight = getComputedStyle(${dom(card + ' [aria-label="설정 중량"] [data-wheel-value]')});
+    const weight = getComputedStyle(exercise.querySelector('[aria-label="설정 중량"] [data-wheel-value]'));
+    const rect = node => { const { x, y, width, height } = box(node); return [x,y,width,height]; };
     return { height: box(trigger).height, width: box(trigger).width, border: surfaceStyle.borderTopWidth,
-      background: surfaceStyle.backgroundColor, borderCard: getComputedStyle(${dom(card)}).borderTopWidth,
+      background: surfaceStyle.backgroundColor, borderCard: getComputedStyle(exercise).borderTopWidth,
+      geometry: [trigger, surface, value, exercise, ...exercise.querySelectorAll('input, textarea, [data-wheel-value]')].map(rect),
+      scrollY, color: valueStyle.color, padding: surfaceStyle.padding, text: value.textContent,
       alignment: [getComputedStyle(caption).textAlign, valueStyle.textAlign],
       valueOffset: center(value) - center(trigger), arrowOffset: center(indicator) - center(trigger), arrowWidth: box(indicator).width,
       overflow: value.scrollWidth > value.clientWidth, ellipsis: valueStyle.textOverflow, title: value.title,
@@ -47,49 +50,63 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
   }
   const inspect = async kind => {
     await show(card)
-    await capture(send, `f57-${kind}-${before ? 'before' : 'after'}`)
     const observations = []
     for (const trigger of [maker, load]) {
+      const name = trigger === maker ? 'manufacturer' : 'load'
       const closed = await fields(trigger)
       assert.equal(closed.height, 48)
       assert.equal(closed.borderCard, '1px')
       assert.equal(closed.arrowWidth, 14)
       assert.ok(closed.arrowOffset > 0)
-      if (before) {
-        assert.equal(closed.border, '1px')
-        assert.notEqual(closed.background, 'rgba(0, 0, 0, 0)')
-      } else {
-        assert.equal(closed.border, '0px')
-        assert.equal(closed.background, 'rgba(0, 0, 0, 0)')
-        assert.deepEqual(closed.alignment, ['center', 'center'])
-        assert.ok(Math.abs(closed.valueOffset) < 0.1)
-        assert.ok(parseFloat(closed.valueFont[0]) < parseFloat(closed.weightFont[0]))
-        assert.deepEqual(closed.valueFont.slice(1), closed.weightFont.slice(1))
-      }
+      assert.equal(closed.border, '0px')
+      assert.equal(closed.background, 'rgba(0, 0, 0, 0)')
+      assert.deepEqual(closed.alignment, ['center', 'center'])
+      assert.ok(Math.abs(closed.valueOffset) < 0.1)
+      assert.ok(parseFloat(closed.valueFont[0]) < parseFloat(closed.weightFont[0]))
+      assert.deepEqual(closed.valueFont.slice(1), closed.weightFont.slice(1))
       if (trigger === maker) {
         assert.equal(closed.overflow, true)
         assert.equal(closed.ellipsis, 'ellipsis')
         assert.match(closed.title, /대한민국 프리미엄/)
       }
+      await capture(send, `f63-${kind}-${name}-closed`)
       await touch(trigger)
+      await wait(() => evaluate(`parseFloat(getComputedStyle(document.getElementById(${dom(trigger)}.getAttribute('aria-controls'))).opacity)===1`).catch(() => false))
       const open = await wait(() => evaluate(`(() => {
         const trigger = ${dom(trigger)}, panel = document.getElementById(trigger.getAttribute('aria-controls'));
         if (!panel || !panel.dataset.placement) return null;
         const style = getComputedStyle(panel), list = panel.querySelector('[role=listbox]');
         const option = list.querySelector('[aria-selected=true]');
-        return { width: panel.getBoundingClientRect().width, height: panel.getBoundingClientRect().height, placement: panel.dataset.placement,
+        const bounds = panel.getBoundingClientRect(), control = trigger.getBoundingClientRect();
+        return { width: bounds.width, height: bounds.height, placement: panel.dataset.placement, left: bounds.left, right: bounds.right,
+          gap: panel.dataset.placement==='above' ? control.top-bounds.bottom : bounds.top-control.bottom,
+          footerClearance: document.querySelector('form footer').getBoundingClientRect().top-bounds.bottom,
           background: style.backgroundColor, borders: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth],
           scroll: getComputedStyle(list).overflowY, selected: option?.textContent, optionBackground: getComputedStyle(option).backgroundColor,
-          options: [...list.children].map(item => [item.textContent, item.getBoundingClientRect().height]) };
+          options: [...list.children].map(item => [item.textContent, item.getBoundingClientRect().height, getComputedStyle(item).textAlign]) };
       })()`))
-      assert.equal(open.width, closed.width)
+      assert.deepEqual(await fields(trigger), closed, 'trigger, card, fields and scroll remain unchanged')
+      assert.equal(open.gap, 6)
+      assert.ok(open.left >= 8 && open.right <= 385 && open.footerClearance >= 8)
+      if (trigger === maker) assert.ok(open.width > closed.width)
+      else assert.ok(Math.abs((open.left + open.right) / 2 - (closed.geometry[0][0] + closed.width / 2)) < 0.1)
       assert.notEqual(open.background, 'rgba(0, 0, 0, 0)')
       assert.notEqual(open.optionBackground, 'rgba(0, 0, 0, 0)')
-      assert.ok(open.borders.includes('1px'))
+      assert.deepEqual(open.borders, ['1px', '1px', '1px', '1px'])
+      assert.ok(open.options.every(([,height, alignment]) => height >= 48 && alignment === 'center'))
       assert.equal(open.scroll, 'auto')
       observations.push({ closed, open })
+      await capture(send, `f63-${kind}-${name}-open`)
+      const transition = await evaluate(`(() => {
+        const panel = document.getElementById(${dom(trigger)}.getAttribute('aria-controls'));
+        const style = getComputedStyle(panel);
+        return [style.transitionProperty, style.transitionDuration, style.transitionTimingFunction];
+      })()`)
+      assert.deepEqual(transition, ['opacity, transform, display', '0.15s, 0.15s, 0.15s', 'ease-out, ease-out, ease'])
       await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
       await wait(() => evaluate(dom(trigger) + '.ariaExpanded === "false"'))
+      assert.equal(await evaluate('document.activeElement === ' + dom(trigger)), true)
+      await wait(() => evaluate('!Array.from(document.querySelectorAll("[data-dropdown-popover] [data-dropdown-panel]")).some(p=>p.checkVisibility())'))
     }
     return observations
   }
@@ -97,6 +114,66 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
   await wait(() => evaluate('!!' + dom(maker)))
   const edit = await inspect('edit')
+  assert.equal(await evaluate('window.equipmentReads.length'), 0, 'opening and closing does not change equipment')
+  await show(card)
+  await touch(maker)
+  await wait(() => evaluate(dom(maker) + '.ariaExpanded === "true"'))
+  await touch(load)
+  assert.equal(await evaluate('document.querySelectorAll("[data-dropdown-popover][data-open=true]").length'), 1)
+  assert.equal(await evaluate(dom(load) + '.ariaExpanded === "true"'), true)
+  assert.equal(await evaluate('Array.from(document.querySelectorAll("[data-dropdown-popover] [data-dropdown-panel]")).filter(p=>p.checkVisibility()).length'), 1)
+  await touch(load)
+  await touch(load)
+  await touch(load)
+  await wait(() => evaluate(dom(load) + '.ariaExpanded === "false"'))
+  await touch(maker)
+  await touch(card + ' h3')
+  await wait(() => evaluate(dom(maker) + '.ariaExpanded === "false"'))
+  const keyboardScroll = await evaluate('scrollY')
+  await evaluate(dom(maker) + '.focus({preventScroll:true})')
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 })
+  await wait(() => evaluate('document.activeElement.matches("[data-dropdown-item]")'))
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'End', code: 'End', windowsVirtualKeyCode: 35 })
+  const keyboard = await evaluate(`(() => {
+    const item = document.activeElement, list = item.closest('[role=listbox]');
+    const rect = item.getBoundingClientRect(), area = list.getBoundingClientRect();
+    return [item === list.lastElementChild, rect.top >= area.top, rect.bottom <= area.bottom, scrollY];
+  })()`)
+  assert.deepEqual(keyboard, [true, true, true, keyboardScroll])
+  await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+  await viewport(send, 320)
+  await send('Page.navigate', { url: origin + '/?equipment=edit&longManufacturer=1&popoverStress=1&narrow=1' })
+  const lower = maker.replace('웨이트 1', '웨이트 2')
+  await wait(() => evaluate('!!' + dom(lower)))
+  await settle(evaluate)
+  await evaluate(`window.scrollBy({top: ${dom(lower)}.getBoundingClientRect().bottom-document.querySelector('form footer').getBoundingClientRect().top+18, behavior: 'instant'})`)
+  await settle(evaluate)
+  const anchor = await evaluate(`(() => {
+    const { top, bottom } = ${dom(lower)}.getBoundingClientRect();
+    return { top, bottom, footerTop: document.querySelector('form footer').getBoundingClientRect().top,
+      scrollY, height: document.scrollingElement.scrollHeight, viewport: innerHeight };
+  })()`)
+  assert.ok(anchor.bottom <= anchor.footerTop && anchor.bottom > anchor.footerTop - 48, JSON.stringify(anchor))
+  const lowerBefore = await fields(lower)
+  await touch(lower)
+  await wait(() => evaluate(`getComputedStyle(document.getElementById(${dom(lower)}.getAttribute('aria-controls'))).opacity==='1'`).catch(() => false))
+  assert.deepEqual(await fields(lower), lowerBefore)
+  const narrow = await evaluate(`(() => {
+    const panel = document.getElementById(${dom(lower)}.getAttribute('aria-controls')), rect = panel.getBoundingClientRect();
+    const list = panel.querySelector('[role=listbox]'), option = list.children[4];
+    const footerTop = document.querySelector('form footer').getBoundingClientRect().top;
+    return { checks: [panel.dataset.placement, rect.left >= 8, rect.right <= 312, rect.bottom <= footerTop,
+      list.scrollHeight > list.clientHeight, option.getBoundingClientRect().height > 48, document.documentElement.scrollWidth <= 320],
+      footerTop, panelBottom: rect.bottom, triggerTop: ${dom(lower)}.getBoundingClientRect().top,
+      scroll: scrollY, scale: visualViewport.scale, height: document.scrollingElement.scrollHeight };
+  })()`)
+  assert.deepEqual(narrow.checks, ['above', true, true, true, true, true, true], JSON.stringify(narrow))
+  await capture(send, 'f63-narrow-above')
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+  await touch(lower)
+  assert.equal(await evaluate('!Array.from(document.querySelectorAll("[data-dropdown-popover] [data-dropdown-panel]")).some(p=>p.checkVisibility())'), true)
+  await send('Emulation.setEmulatedMedia', { features: [] })
+  await viewport(send)
   await send('Page.navigate', { url: origin + '/?equipment=create&longManufacturer=1' })
   await wait(() => evaluate('!!' + dom('form[aria-label="루틴 생성"]')))
   await evaluate('[...document.querySelectorAll("form button")].find(button => button.textContent.trim() === "+ 웨이트 종목 추가").click()')
@@ -117,7 +194,7 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
   const create = await inspect('create')
   assert.deepEqual(browserErrors, [])
   if (process.env.OVERLOAD_Q02_EVIDENCE) {
-    await writeFile(resolve(evidence, `f57-${before ? 'before' : 'after'}.json`), JSON.stringify({ edit, create }, null, 2))
+    await writeFile(resolve(evidence, 'f63.json'), JSON.stringify({ edit, create, narrow }, null, 2))
   }
 }
 

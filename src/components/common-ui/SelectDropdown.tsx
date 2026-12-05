@@ -10,7 +10,7 @@ export type DropdownOption = {
   disabled?: boolean
 }
 
-export function SelectDropdown({ label, options, value, onChange, disabled, variant = 'value', className, onOpen, placeholder, selected, allowReselect }: {
+export function SelectDropdown({ label, options, value, onChange, disabled, variant = 'value', className, onOpen, placeholder, selected, allowReselect, popover }: {
   label: string
   options: DropdownOption[]
   value?: string
@@ -22,10 +22,11 @@ export function SelectDropdown({ label, options, value, onChange, disabled, vari
   placeholder?: string
   selected?: boolean
   allowReselect?: boolean
+  popover?: boolean
 }) {
   const current = options.find(option => option.id === value)?.name
   return <ConnectedDropdown label={label} value={current ?? placeholder ?? label} disabled={disabled}
-    variant={variant} selectedValue={value} className={className} onOpen={onOpen} selected={selected}>
+    variant={variant} selectedValue={value} className={className} onOpen={onOpen} selected={selected} popover={popover}>
     {close => <div className={styles.scroll} data-dropdown-scroll role="listbox" aria-label={label}>
       {options.map(option => <button key={option.id} type="button" role="option" className={styles.item} data-dropdown-item
         data-value={option.id} aria-selected={value === option.id} data-description={!!option.description || undefined} disabled={option.disabled}

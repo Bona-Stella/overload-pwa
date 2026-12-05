@@ -46,8 +46,8 @@ async function withRoutineBrowser(run, query = '') {
   }
 }
 
-test('Q-02 F-57 centers the closed routine equipment selectors', { timeout: 45000 }, () =>
-  withRoutineBrowser(verifyRoutineEquipmentAppearance, '?equipment=edit&longManufacturer=1'))
+test('F-63 keeps the Q-02 equipment selectors fixed while opening independent popovers', { timeout: 45000 }, () =>
+  withRoutineBrowser(verifyRoutineEquipmentAppearance, '?equipment=edit&longManufacturer=1&popoverStress=1'))
 
 test('Q-02 F-58 displays the dates around the selected routine day', { timeout: 45000 }, () =>
   withRoutineBrowser(verifyRoutineWeekDates))

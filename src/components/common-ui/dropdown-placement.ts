@@ -10,7 +10,13 @@ export function dropdownSide({ above, below }: Space, desired: number, previous?
   return below >= above ? 'below' : 'above'
 }
 
-export function placeDropdown(root: HTMLElement, trigger: HTMLElement, panel: HTMLElement, connected: boolean, preferBelow: boolean, alignEnd: boolean) {
+export function revealDropdownItem(list: HTMLElement, item: HTMLElement) {
+  const area = list.getBoundingClientRect(), rect = item.getBoundingClientRect()
+  if (rect.bottom > area.bottom) list.scrollTop += rect.bottom - area.bottom
+  else if (rect.top < area.top) list.scrollTop += rect.top - area.top
+}
+
+export function placeDropdown(root: HTMLElement, trigger: HTMLElement, panel: HTMLElement, connected: boolean, preferBelow: boolean, alignEnd: boolean, popover = false) {
   const dialog = root.closest('dialog[open]')
   const shell = root.closest('.app-shell')
   const chrome = dialog ? [] : [...(shell?.querySelectorAll<HTMLElement>('main ~ nav, main footer, main [data-keyboard-header], main header') ?? [])]
@@ -22,7 +28,7 @@ export function placeDropdown(root: HTMLElement, trigger: HTMLElement, panel: HT
     if (!scroller && /auto|scroll/.test(overflowY) && element.scrollHeight > element.clientHeight) scroller = element
     if (element === dialog) break
   }
-  const gap = connected ? 0 : 4
+  const gap = popover ? 6 : connected ? 0 : 4
   let previous: 'above' | 'below' | undefined
   function bounds() {
     const viewport = editorViewport()
@@ -78,20 +84,16 @@ export function placeDropdown(root: HTMLElement, trigger: HTMLElement, panel: HT
     panel.dataset.placement = side
     panel.style.setProperty('--dropdown-available', `${Math.max(0, Math.floor(space[side]))}px`)
     const width = panel.getBoundingClientRect().width
-    const start = alignEnd ? rect.right - width : rect.left
+    const start = popover ? rect.left + (rect.width - width) / 2 : alignEnd ? rect.right - width : rect.left
     panel.style.setProperty('--dropdown-inline-offset', `${Math.max(left, Math.min(start, right - width)) - rect.left}px`)
     return true
   }
   const update = () => { measure() }
-  measure(true)
+  measure(!popover)
   const list = panel.querySelector<HTMLElement>('[data-dropdown-scroll][role="listbox"]')
   const current = list?.querySelector<HTMLElement>('[aria-selected="true"]')
-  if (list && current) {
-    const area = list.getBoundingClientRect(), item = current.getBoundingClientRect()
-    if (item.bottom > area.bottom) list.scrollTop += item.bottom - area.bottom
-    else if (item.top < area.top) list.scrollTop += item.top - area.top
-  }
-  const resize = () => { measure(true) }
+  if (list && current) revealDropdownItem(list, current)
+  const resize = () => { measure(!popover) }
   const observer = new ResizeObserver(update)
   for (const element of [trigger, root.parentElement, panel, ...chrome, ...clipped]) if (element) observer.observe(element)
   const viewport = window.visualViewport

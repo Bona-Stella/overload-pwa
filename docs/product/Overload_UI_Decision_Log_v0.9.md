@@ -1639,3 +1639,9 @@ F-24 운동 현황·성장 추적, F-28 휴식 타이머 알림, F-39 증량 가
 
 - **F-57.** 루틴 생성·편집 웨이트 카드의 닫힌 제조사·부하 방식 선택기는 별도 배경과 테두리를 걷고 라벨과 선택값을 가운데 정렬한다. 48px 조작 영역과 오른쪽 화살표, 펼친 목록을 재사용한다. 장비·중량·조절 단위·메모의 갱신 및 입력 보호는 [F-52 결정](#o03-routine-equipment)을 적용한다. [화면 조작](ui-ux.md#o03-routine-equipment-ux)
 - **F-58.** 루틴 메인의 가로 주간 일정은 기존 주의 날짜를 두 자리로 표시한다. 선택한 요일이나 미선택 상태의 오늘만 날짜 자리에 점을 표시한다. 오늘과 선택 요일의 테두리는 [F-54](#o02-ui-feedback)를 따른다. [화면 조작](ui-ux.md#front18-stage8-ux) · [구현과 검증](../engineering/frontend.md#q02-routine-ui-status)
+
+<a id="r04-equipment-popover"></a>
+
+## 10.79 · R-04 / F-63 루틴 장비 선택 팝오버 — 2026-12-05
+
+루틴 생성·편집의 제조사와 부하 방식은 Q-02의 선택 버튼을 개폐 전후 동일하게 표시하고 선택 목록을 독립 팝오버로 연다. 두 버튼 중 하나만 열리며 목록은 화면 경계와 고정 저장 영역 안에서 크기와 방향을 조정한다. 선택 후 장비·중량·메모는 [O-03](#o03-routine-equipment)의 처리 경로를 따른다. [화면 조작](ui-ux.md#o03-routine-equipment-ux) · [시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#front18-selection-dialog-visual) · [구현과 검증](../engineering/frontend.md#r04-equipment-popover-status)

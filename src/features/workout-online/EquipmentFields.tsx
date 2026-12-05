@@ -6,17 +6,17 @@ import { DropdownField } from '../../components/common-ui/SelectDropdown.tsx'
 const unspecified = { id: '', name: '미지정' }
 const loadOptions = [unspecified, ...Object.entries(LOAD_LABELS).map(([id, name]) => ({ id, name }))]
 
-export function EquipmentFields({ value, manufacturers, onChange, disabled = false, allowReselect, className }: {
-  value: Equipment; manufacturers: Manufacturer[]; onChange: (value: Equipment, field: keyof Equipment) => void; disabled?: boolean; allowReselect?: boolean; className?: string
+export function EquipmentFields({ value, manufacturers, onChange, disabled = false, allowReselect, className, popover }: {
+  value: Equipment; manufacturers: Manufacturer[]; onChange: (value: Equipment, field: keyof Equipment) => void; disabled?: boolean; allowReselect?: boolean; className?: string; popover?: boolean
 }) {
   const manufacturerOptions = [unspecified, ...manufacturers]
   if (value.manufacturerId && !manufacturers.some(item => item.id === value.manufacturerId)) {
     manufacturerOptions.splice(1, 0, { id: value.manufacturerId, name: '현재 목록에 없는 제조사' })
   }
   return <div className={className ? `form-grid ${className}` : 'form-grid'}>
-    <DropdownField label="제조사 · 선택" disabled={disabled} value={value.manufacturerId ?? ''} allowReselect={allowReselect}
+    <DropdownField label="제조사 · 선택" disabled={disabled} value={value.manufacturerId ?? ''} allowReselect={allowReselect} popover={popover}
       options={manufacturerOptions} onChange={id => onChange({ ...value, manufacturerId: id || null }, 'manufacturerId')} />
-    <DropdownField label="부하 방식 · 선택" disabled={disabled} value={value.loadType ?? ''} allowReselect={allowReselect}
+    <DropdownField label="부하 방식 · 선택" disabled={disabled} value={value.loadType ?? ''} allowReselect={allowReselect} popover={popover}
       options={loadOptions} onChange={code => onChange({ ...value, loadType: loadType(code) ? code : null }, 'loadType')} />
   </div>
 }

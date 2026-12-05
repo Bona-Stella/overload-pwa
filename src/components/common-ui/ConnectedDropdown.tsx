@@ -3,7 +3,7 @@ import { Icon } from '../icons/Icon.tsx'
 import { dropdownChevron } from '../icons/controls.tsx'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { placeDropdown } from './dropdown-placement.ts'
+import { placeDropdown, revealDropdownItem } from './dropdown-placement.ts'
 import styles from './ConnectedDropdown.module.css'
 
 type Props = {
@@ -14,13 +14,14 @@ type Props = {
   className?: string
   disabled?: boolean
   selected?: boolean
+  popover?: boolean
   onOpen?: () => void
   children: (close: () => void) => ReactNode
 }
 
 const openedEvent = 'overload-dropdown-open'
 
-export function ConnectedDropdown({ label, value, selectedValue, variant = 'content', className, disabled, selected, onOpen, children }: Props) {
+export function ConnectedDropdown({ label, value, selectedValue, variant = 'content', className, disabled, selected, popover = false, onOpen, children }: Props) {
   const id = useId()
   const triggerId = `${id}-trigger`
   const root = useRef<HTMLDivElement>(null)
@@ -31,13 +32,19 @@ export function ConnectedDropdown({ label, value, selectedValue, variant = 'cont
   if (disabled && requested) setOpen(false)
   const open = requested && !disabled
   const role = variant === 'action' ? 'menu' : variant === 'content' ? undefined : 'listbox'
-  const connected = variant === 'value' || variant === 'content'
+  const connected = !popover && (variant === 'value' || variant === 'content')
   const close = () => {
     setOpen(false)
     document.getElementById(triggerId)?.focus({ preventScroll: true })
   }
   const options = () => [...(panel.current?.querySelectorAll<HTMLButtonElement>('[data-dropdown-item]:not(:disabled)') ?? [])]
-    .filter(item => item.closest('[data-dropdown-panel]') === panel.current)
+    .filter(item => item.closest('[data-dropdown-panel]') === panel.current && (!popover || trigger.current?.ariaExpanded === 'true'))
+  const focusOption = (item?: HTMLButtonElement) => {
+    if (!item) return
+    item.focus({ preventScroll: popover })
+    const list = popover && item.closest<HTMLElement>('[data-dropdown-scroll]')
+    if (list) revealDropdownItem(list, item)
+  }
   const show = () => {
     trigger.current?.focus({ preventScroll: true })
     root.current?.dispatchEvent(new Event(openedEvent, { bubbles: true }))
@@ -48,7 +55,7 @@ export function ConnectedDropdown({ label, value, selectedValue, variant = 'cont
   useLayoutEffect(() => {
     const region = root.current, button = trigger.current, content = panel.current
     if (!open || !region || !button || !content) return
-    const stop = placeDropdown(region, button, content, connected, variant === 'content', variant === 'action')
+    const stop = placeDropdown(region, button, content, connected, variant === 'content', variant === 'action', popover)
     const dismiss = (event: Event) => {
       const inside = event.target instanceof Node && region.contains(event.target)
       if (event.type === 'pointerdown') pressingInside.current = inside
@@ -74,9 +81,9 @@ export function ConnectedDropdown({ label, value, selectedValue, variant = 'cont
       window.removeEventListener('popstate', navigate)
       delete region.dataset.placement
     }
-  }, [open, connected, variant])
+  }, [open, connected, variant, popover])
 
-  return <div ref={root} className={[styles.root, className].filter(Boolean).join(' ')} data-dropdown={variant} data-open={open}
+  return <div ref={root} className={[styles.root, className].filter(Boolean).join(' ')} data-dropdown={variant} data-open={open} data-dropdown-popover={popover || undefined}
     onBlur={event => {
       // A touch can move focus before its click reaches the option. Outside pointerdown already dismisses.
       if (!pressingInside.current && event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
@@ -100,12 +107,12 @@ export function ConnectedDropdown({ label, value, selectedValue, variant = 'cont
       const last = event.key === 'End' || event.key === 'ArrowUp'
       if (!open) {
         show()
-        requestAnimationFrame(() => { const items = options(); items[last ? items.length - 1 : 0]?.focus() })
+        requestAnimationFrame(() => { const items = options(); focusOption(items[last ? items.length - 1 : 0]) })
         return
       }
       const index = event.key === 'Home' ? 0 : event.key === 'End' || active < 0 && last ? items.length - 1
         : (active + (last ? -1 : 1) + items.length) % items.length
-      items[index]?.focus()
+      focusOption(items[index])
     }}>
     <button id={triggerId} ref={trigger} type="button" className={styles.trigger} disabled={disabled} aria-expanded={open}
       aria-label={variant === 'action' || value === undefined || value === label ? label : `${label}: ${value}`}
@@ -118,9 +125,10 @@ export function ConnectedDropdown({ label, value, selectedValue, variant = 'cont
         </>}
       </span>
     </button>
-    {(open || variant === 'action') && <div id={id} ref={panel} className={styles.panel} data-dropdown-panel hidden={!open} inert={!open}
+    {(open || popover || variant === 'action') && <div id={id} ref={panel} className={styles.panel} data-dropdown-panel hidden={!open && !popover} inert={!open && !popover}
+      aria-hidden={popover && !open || undefined}
       role={variant === 'action' ? 'menu' : variant === 'content' ? 'region' : undefined} aria-labelledby={triggerId}>
-      {children(close)}
+      {popover ? <div className={styles.popoverOptions} inert={!open}>{children(close)}</div> : children(close)}
     </div>}
   </div>
 }
