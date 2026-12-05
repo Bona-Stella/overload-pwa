@@ -2,9 +2,9 @@
 
 > **초기 계정 UX와 목업 기록.** 제품 흐름의 형성 배경을 보존한다. 실제 인증·계정 API 및 세션 동작은 [현행 작업별 기준](../../AGENTS.md#3-required-engineering-documents)과 [PWA 인증 지침](../engineering/authentication.md)을 사용한다.
 
-정책 정리일: 2026-10-27 (Asia/Seoul). **제품 정책 정리 완료 · 인터랙티브 목업 사용자 1차 검토 통과**. 실제 인증·동기화·계정 관리 기능은 미구현이다. 이번 정리는 문서만 변경하며 목업 UI나 기존 운동 로직을 바꾸지 않는다.
+2026-10-27의 합성 목업은 사용자 1차 검토를 통과했습니다. 이 문서는 유지되는 제품 정책과 개발 프리뷰의 범위를 설명합니다.
 
-이 문서는 인증·계정 제품 정책의 기준과 기존 개발 프리뷰 사용법을 구분한다. 운동 저장·다중 기기·충돌·완료 기록 수정/삭제 정책은 [제품 요구사항](requirements.md)의 R-07 및 10절을 따른다. Task 006은 [설계 인계 문서](../handoff/Overload-Task006-Design-Handoff.md)에서 시작한다. Task 001–005 인수인계와 Task 005.5 구현 보고서는 각 작업 당시의 기록으로 유지한다.
+이 문서는 인증·계정 제품 정책의 기준과 기존 개발 프리뷰 사용법을 구분한다. 운동 저장·다중 기기·충돌·완료 기록 수정/삭제 정책은 [제품 요구사항](requirements.md)의 R-07 및 10절을 따른다. 현행 구현·검증은 [PWA 인증 연동](../engineering/authentication.md)과 [서버 세션·보안](../../../overload-server/docs/engineering/security-session.md)을 확인한다.
 
 ## 확정된 인증·계정 제품 정책
 
@@ -85,9 +85,9 @@
 
 상태 전환은 네트워크 재시도나 실제 충돌 해결 알고리즘이 아니다. 동기화 중 결과는 ‘가상 서버 저장 성공/실패’로 수동 선택한다. 오프라인은 패널의 ‘가상 인터넷 연결 복원’ 후 재시도한다. 실패/충돌 화면은 원본을 유지하며 충돌 알고리즘은 구현하지 않는다.
 
-## Task 006 인계 요구사항 (구현 전 설계 필요)
+## 현행 인증·운동 보호 계약
 
-설계 착수 기준은 [Task 006 설계 인계 문서](../handoff/Overload-Task006-Design-Handoff.md)에 모았다. PostgreSQL 소유권, Google OpenID Connect/Spring Security, OTP, 세션·쿠키·CSRF, 운동 모델, 동기화 계약, 멱등성·변경 버전, 수정 제어권 이전, 수정/삭제 이력·기준 재평가, 충돌 비교/복구·재전송 차단, 탈퇴/내보내기/파기, 개발 데이터에서 실사용 데이터로의 전환을 다룬다. 실제 테이블·컬럼·API 경로·DTO·세션 구현은 이번 문서에서 확정하지 않는다.
+인증 계정 정책은 [Task 006 v0.3.1](../../../overload-server/docs/tasks/task-006-integrated-design-v0.3.1.md)과 후속 [PWA 인증 연동](../engineering/authentication.md)·[서버 세션·보안](../../../overload-server/docs/engineering/security-session.md)을 적용합니다. 운동 편집권·복원·저장 경계는 [진행 운동 보호](../engineering/frontend.md#12-진행-운동의-로컬-보호-및-복원)에서 확인합니다.
 
 ## iPhone 수동 확인
 

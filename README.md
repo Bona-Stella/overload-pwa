@@ -45,28 +45,11 @@ React와 TypeScript를 기반으로 개발하며, **PWA(Progressive Web App)** �
 - iPhone 및 Android 홈 화면 설치 지원
 - 네트워크가 불안정한 환경에서도 운동 기록 유지
 
-> Task 009 5E에서 설치형 Manifest와 정적 오프라인 앱 셸을 연결했습니다. 현재 지원 범위와 검증 결과는 [오프라인 기록 관리](#오프라인-기록-관리)를 참고하세요. 단계별 기록은 [5A](docs/tasks/task-009-frontend-5a-report.md), [5B](docs/tasks/task-009-frontend-5b-report.md), [5C](docs/tasks/task-009-frontend-5c-report.md), [5D](docs/tasks/task-009-frontend-5d-report.md), [5E 구현·검증 보고서](docs/tasks/task-009-frontend-5e-report.md), [인증 연동 및 로컬 실행](docs/engineering/authentication.md)에 있습니다.
+> 설치와 오프라인 지원 범위는 [오프라인 기록 관리](#오프라인-기록-관리), 로그인과 로컬 연동은 [인증 연동](docs/engineering/authentication.md)을 참고하세요.
 
 ### PWA 빌드·배포
 
 현재 계정 화면은 표준 운동 목록·UUID 상세, 신규 웨이트·유산소 선택, 통계·기구 메모·계정 운동 설정을 사용합니다. 공통 검수의 마지막 문서화된 DB 적용은 V62입니다. 머신 하이 로우 시연은 계정별 접근을 확인하는 ExerciseDB V2 MP4 PoC입니다. [카탈로그와 시연](../overload-server/docs/api/standard-exercise-catalog.md) · [공통 검수](docs/engineering/frontend.md#review-4175)
-
-<details>
-<summary>초기 통계·PWA 연결 및 당시 DB 적용 기록</summary>
-
-[통계·추적 2E](../overload-server/docs/tasks/statistics-tracking-phase-2e-report.md)에서 맨몸 운동의 명시적 추가 중량 기록·정정·오프라인 보존과 실제 반복 기반 총중량 계산을 연결했습니다. 기존 숫자 중량이나 체중을 추가 부하로 해석하지 않고, 근거가 없으면 세트·반복만 표시합니다. 승인 평가와 근육 다중 매핑/대분류 중복 제거를 유지합니다. [실제 DB/API 계약](../overload-server/docs/api/bodyweight-additional-load.md)을 따르며 개인 DB V18~V22는 미적용입니다. 운영 분류·디로딩3단계·실기기 검증은 남아 있습니다.
-
-[통계·추적 2D](../overload-server/docs/tasks/statistics-tracking-phase-2d-report.md)에서 실제 유산소 속도·활동 시간, 직접 입력 우선/계산 거리와 출처, 정정·오프라인 기록 및 종류별 누적 거리를 연결했습니다. 목표 속도로 실제값을 만들지 않으며 기존 기록·고정 요청을 보존합니다. V21과 개인 DB V18~V20은 미적용입니다. 실제 계약은 [유산소 측정](../overload-server/docs/api/cardio-actual-measurements.md)을 따르며 디로딩 구분·혼재 연결은3단계입니다.
-
-[통계·추적 2C](../overload-server/docs/tasks/statistics-tracking-phase-2c-report.md)에서 기존 승인 사건의 기간별(1/3/6개월·전체) 검색·루틴 배치 선택·승인 중량 변화 그래프를 연결했습니다. 다른 배치를 하나의 성장선으로 합치지 않으며 기록 없는 기간의 값을 만들지 않습니다. 실제 API·보존/디로딩 한계는 [조회 계약](../overload-server/docs/api/approved-weight-growth.md)을 따릅니다. 개인 DB V18~V20 적용·운영 카탈로그 검증·디로딩3단계 연결은 이번 완료 범위가 아닙니다.
-
-HOME·ROUTINE 계정 화면은 [V30·V31 주간 프리셋 API](../overload-server/docs/api/weekly-schedule.md)를 사용합니다. 과거 계획·최초 START·최초 MISS는 서버 내부 이력과 overview에 보존합니다. [연동 범위](docs/engineering/backend-ui-v0.9.md#t02-b-현재-api-소비)
-
-[통계·추적 2A](../overload-server/docs/tasks/statistics-tracking-phase-2a-report.md)에서 실제 계정의 이번 주 요약 → 주/월 운동 현황·근육별 상세·최근3건/기존 이력 연결을 추가했습니다. 서버가 확인한 종료 기록을 사용하며 미전송 로컬 실적은 포함하지 않습니다. 2A 당시 미완료였던 주간 전체 계획/달성률은 위 2B에서 구현했습니다. 성장선은2C에서 구현했고 유산소 계산 거리 저장은2D에서 구현했고 디로딩 연결은 후속입니다. 개인 DB V18 미적용·운영 카탈로그 분류 검토 미완료 상태를 유지합니다.
-
-현재 계정 화면은 Backend V17의 표준 운동명·별칭 검색과 선택형 제조사/부하를 사용합니다. 완료 세트에는 완료 당시 장비를 보존합니다. 계획·평가·로컬 운동 문서는 schema2, IndexedDB는 DB3입니다. 이전 DB1/2의 출시 전 테스트 데이터는 이번 전환에서 한 번만 정리하며, 이미 DB3인 기록은 앱 업데이트마다 초기화하지 않습니다. [Frontend 3단계](docs/tasks/standard-exercise-catalog-frontend-phase-3-report.md) 이후 [4단계 실제 개발 DB V17 적용·앱 검증](../overload-server/docs/tasks/standard-exercise-catalog-dev-phase-4-report.md)도 완료했습니다. 이 과정에서 접근 허용의 nonce 갱신 경쟁·강제 종료 내구성을 보강했고 로그아웃·계정/세대 차단은 유지합니다.
-
-</details>
 
 `npm run build`가 `dist/manifest.webmanifest`, 아이콘, 빌드 파일 목록·SHA-256을 포함한 `dist/sw.js`를 생성합니다. 개발 서버에는 Service Worker를 등록하지 않습니다. 루트 경로(`/`)의 HTTPS 정적 배포가 필요합니다(검증용 loopback HTTP는 브라우저가 secure context로 취급). `/`, `/account`, `/terms`, `/privacy`를 앱 진입 HTML로 연결하고 `/api`·OAuth/인증 복귀 경로는 실제 Backend/인증 라우팅을 유지하세요. Service Worker의 오프라인 탐색 지원은 `/`와 `/account`에 적용됩니다. `/sw.js`는 JavaScript MIME·재검증 가능한 캐시 정책으로 제공해야 합니다. 해시가 있는 자산과 index를 같은 릴리스로 배포하고, 열려 있는 이전 앱을 위해 이전 자산도 유지하세요. 사용자별 HTML 주입이나 파일 변환으로 원래 빌드 바이트가 바뀌면 오프라인 준비가 실패하도록 설계했습니다.
 
@@ -78,60 +61,13 @@ HOME·ROUTINE 계정 화면은 [V30·V31 주간 프리셋 API](../overload-serve
 
 ## ✨ 주요 기능
 
-아래 체크리스트는 초기 로드맵입니다. 기능별 구현과 후속 작업은 [프론트엔드 현황](docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)에서 확인합니다. 기존 검토 환경의 보존 및 재개는 [AGENTS.md 3절](AGENTS.md#3-required-engineering-documents)을 따릅니다.
+- 홈의 오늘 루틴·주간 일정·최근 운동, 루틴 편집·프리셋·JSON 가져오기와 내보내기
+- 웨이트·유산소 진행과 기록 정정, 계정·세대별 진행 운동 로컬 저장과 서버 동기화
+- 월간 이력·전체 기간 검색, 운동 현황·승인 중량 성장·주간 근육 계획과 통계
+- 이메일 OTP·Google 로그인, 기기 관리, 계정 휴식·알림, 운동 데이터 초기화와 회원 탈퇴
+- 설치형 앱 셸과 오프라인 복원, 업데이트 대기 및 설정 앱 새로고침
 
-### 🏠 홈 대시보드
-
-- [ ] 사용자별 운동 현황 표시
-- [ ] 최근 운동 기록 조회
-- [ ] 주간 운동 횟수 표시
-- [ ] 빠른 운동 시작 기능
-- [ ] 운동 루틴 바로가기
-
-### 🏋️ 운동 기록 관리
-
-- [ ] 운동 세션 생성 및 종료
-- [ ] 운동 종목 검색 및 선택
-- [ ] 세트별 중량(kg) 입력
-- [ ] 세트별 반복 횟수(Reps) 입력
-- [ ] 세트 추가 및 삭제
-- [ ] 이전 운동 기록 참고
-- [ ] 운동 시간 및 메모 기록
-- [ ] 운동 완료 후 결과 확인
-
-### 📋 운동 루틴 관리
-
-- [ ] 사용자별 운동 루틴 생성
-- [ ] 루틴에 운동 종목 추가
-- [ ] 운동 순서 및 목표 세트 설정
-- [ ] 저장된 루틴 조회 및 수정
-- [ ] 루틴을 활용한 운동 시작
-
-### 📅 운동 이력 관리
-
-- [ ] 캘린더 기반 운동 기록 조회
-- [ ] 날짜별 운동 내역 확인
-- [ ] 운동 종목별 기록 검색
-- [ ] 이전 운동 기록 상세 조회
-- [ ] 운동 이력 수정 및 삭제
-
-### 📊 운동 통계 및 성장 분석
-
-- [ ] 주간 및 월간 운동 빈도 조회
-- [ ] 운동 종목별 중량 변화 그래프
-- [ ] 운동 볼륨(Volume) 분석
-- [ ] 개인 최고 기록(PR) 표시
-- [ ] 기간별 운동 데이터 비교
-- [ ] 점진적 과부하 추적
-
-### 📱 PWA 지원
-
-- [x] 앱 아이콘과 독립 실행형(Standalone) Manifest 설정
-- [x] Service Worker 기반 정적 앱 셸 캐싱
-- [x] 진행 중 운동의 오프라인 저장·복원
-- [x] 네트워크 복구 후 서버 동기화
-- [x] 새 버전 대기 상태 안내
-- [ ] 실제 모바일 홈 화면 설치·실행 및 Service Worker 버전 교체 검증
+기능별 구현과 장치 검증 범위는 [Frontend 개발 현황](docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)을 확인합니다.
 
 ---
 
@@ -213,7 +149,7 @@ Overload는 **모바일 퍼스트(Mobile First)** 방식을 기반으로 설계�
 
 ### 오프라인 기록 관리
 
-실제 계정의 운동은 `overload.workout.v1` IndexedDB 버전 3에 로컬 운동 문서 schema 2로 저장합니다. 사용자·세대별로 데이터를 격리하며, 명시적 로그아웃 후에는 같은 계정으로 재인증하기 전까지 해당 로컬 운동을 표시하지 않습니다. 개발 전용 `/demo` 기록은 별도의 `localStorage`에 저장하며 실제 계정으로 이전하거나 전송하지 않습니다.
+실제 계정의 운동은 `overload.workout.v1` IndexedDB 버전 3에 로컬 운동 문서 schema 2로 저장합니다. 사용자·세대별로 데이터를 격리하며, 명시적 로그아웃 후에는 같은 계정으로 재인증하기 전까지 해당 로컬 운동을 표시하지 않습니다.
 
 최초 접속과 앱 셸 준비는 온라인에서 이루어집니다. 새 운동 시작, 종료 기록 정정·삭제, 종목/루틴/설정 관리와 로그아웃도 온라인 기능입니다. 이미 시작한 운동의 보호와 자동 복원은 [오프라인 운동 데이터 보호 정책](docs/product/Overload_UI_Decision_Log_v0.9.md#offline-workout-protection)을 따릅니다.
 한 사용자당 진행 운동 하나, 명시적 편집 권한 이전, epoch/revision 검사를 적용하며 자동 병합은 하지 않습니다.
@@ -338,69 +274,26 @@ Git 저장소 루트가 npm·Vite 프로젝트 루트입니다. 주요 구조는
 ```text
 overload-pwa/
 ├── AGENTS.md
-├── docs/
-│   ├── engineering/frontend.md
-│   └── reference/bootstrap/
-│       ├── frontend.gitignore.txt
-│       └── vite-template.md
-├── public/
-│   ├── favicon.svg
-│   ├── manifest.webmanifest
-│   └── icons/
+├── docs/                       # 개발 규칙·제품 정책·검수 자산
+├── public/                     # PWA 아이콘·시작 이미지
+├── scripts/                    # 공통 및 격리 검수 실행기
 ├── src/
-│   ├── app/                     # 계정 4탭 셸, 테마·개발 검증 화면
-│   ├── assets/
-│   ├── components/              # 기존 입력·Dialog, 공통 UI·운동 아이콘
-│   ├── features/auth/           # 실제 인증·계정 관리
-│   ├── features/auth-preview/   # 개발 전용 인증 Mock
-│   ├── features/health/          # 기존 API 및 진단 패널
-│   ├── features/routine/        # 데모 루틴 편집
-│   ├── features/workout/        # 개발 데모 운동
-│   ├── features/history/        # 데모 완료 기록 상세
-│   ├── features/workout-online/ # 계정 API·루틴·기록·IndexedDB
-│   ├── features/workout-local/  # 진행 운동 입력·타이머·동기화
-│   ├── features/statistics/     # 실제 통계·성장·일정
-│   ├── pwa/                    # 정적 앱 셸·설치·업데이트
-│   ├── App.css
-│   ├── App.tsx
-│   ├── index.css
-│   └── main.tsx
-├── eslint.config.js
-├── tests/                      # 도메인·인증·SSR·브라우저 검증
-├── index.html
+│   ├── app/                    # 앱 셸·History·화면 조회
+│   ├── components/             # 공통 UI·운동 아이콘·입력
+│   ├── features/               # 인증·홈·루틴·기록·통계·설정과 로컬 운동
+│   └── pwa/                    # 설치·캐싱·업데이트
+├── tests/                      # Node·SSR·Chromium 검사 및 fixture
 ├── package.json
-├── package-lock.json
-├── tsconfig.json
-├── tsconfig.app.json
-├── tsconfig.node.json
-├── vite.config.ts
-├── .gitignore
-└── README.md
+└── vite.config.ts
 ```
 
-실행·빌드는 저장소 루트에서 수행하며 npm 패키지명 `overload-app`은 유지합니다.
-
-### 향후 디렉터리 역할
-
-| Directory | Description |
-|:---|:---|
-| `app` | 현재 계정 셸·테마·개발 검증 화면. React Router 미도입 |
-| `assets` | 이미지 및 정적 리소스 |
-| `components` | 공통 UI 컴포넌트 |
-| `features` | 도메인별 화면과 기능 |
-| `hooks` | 재사용 가능한 React Hooks |
-| `services` | 백엔드 API 통신 |
-| `stores` | 클라이언트 상태 관리 |
-| `types` | TypeScript 타입 정의 |
-| `utils` | 공통 유틸리티 함수 |
-
-> 역할 표의 미생성 디렉터리는 향후 참고안이며, 사용하지 않는 계층을 미리 추가하지 않습니다. 실제 계정 API·상태·저장은 기능별 모듈에 있고, `routine`, `workout`, `history`는 개발 데모와 구분합니다. T01에서 새 프레임워크를 설치하지 않았습니다.
+저장소 루트에서 실행하고 빌드합니다. npm 패키지명은 `overload-app`입니다. [실제 기능 디렉터리](docs/engineering/frontend.md#32-현행-디렉터리-구조)
 
 ---
 
 ## 🔗 Backend API 연동
 
-개발 전용 `/demo`의 설정 → 서버 연결 진단은 `fetch`로 기존 `overload-server`의 `GET /api/v1/health`를 호출합니다. HTTP 200과 JSON의 `status: "UP"`를 확인한 경우에만 연결 성공으로 표시합니다. HTTP 오류, 네트워크 오류, 잘못된 응답 및 5초 시간 초과는 연결 실패로 표시하며, **다시 확인** 버튼으로 재시도할 수 있습니다. 확인 중에는 버튼을 비활성화하고, 화면이 해제되면 진행 중인 요청을 취소합니다. 응답은 캐시하지 않습니다.
+로컬에서 연결을 확인할 때는 `GET /api/v1/health`의 Spring 응답을 확인합니다. [로컬 통합 검수](#공통-4175-pwa-검수)
 
 이 검사는 애플리케이션의 HTTP 응답 여부만 확인하며 데이터베이스와 외부 서비스 상태를 보장하지 않습니다.
 
@@ -573,61 +466,9 @@ Local Development
 
 ---
 
-## 🗺 개발 로드맵
+## V1 출시 범위
 
-초기 단계 구분을 보존한 로드맵입니다. 현재 기능별 구현 상태는 위 현황 문서와 T01 보고서를 따르며, 미체크를 현재 기능 부재로 해석하지 않습니다.
-
-### Phase 1. 프로젝트 기반 구축
-
-- [x] React + TypeScript + Vite 프로젝트 생성
-- [x] 계정 4탭 기본 레이아웃 및 Onyx 테마 구성 (T01)
-- [ ] React Router 채택 검토 (현재 상태 기반 전환)
-- [x] 공통 컴포넌트 기반 구성 (T01)
-- [x] Spring Boot API 통신 환경 구성
-
-### Phase 2. 운동 기록 MVP
-
-- [x] 일반 모드 홈 화면 및 실제 API 연동 (T02-A, 디로딩 제외)
-- [ ] 운동 종목 조회 화면
-- [ ] 운동 세션 생성
-- [ ] 중량 및 반복 횟수 입력 UI
-- [ ] 세트 추가 및 삭제
-- [ ] 운동 기록 저장
-- [ ] 운동 이력 조회
-
-### Phase 3. 사용자 및 루틴 관리
-
-- [ ] 로그인 및 회원가입 화면
-- [ ] 인증 상태 관리
-- [ ] 운동 루틴 생성 및 수정
-- [ ] 저장된 루틴으로 운동 시작
-- [ ] 사용자 프로필 화면
-
-### Phase 4. 운동 통계 및 분석
-
-- [ ] 캘린더 기반 운동 이력
-- [ ] 운동 볼륨 그래프
-- [ ] 종목별 중량 변화
-- [ ] 개인 최고 기록 시각화
-- [ ] 기간별 운동 데이터 비교
-
-### Phase 5. PWA 및 배포
-
-- [x] Web App Manifest 및 PWA 아이콘 구성
-- [x] Service Worker 정적 앱 셸 적용
-- [x] 진행 중 운동의 오프라인 저장 및 서버 동기화
-- [ ] iPhone Safari 사용성 테스트
-- [ ] Cloudflare Pages 배포
-
-### Phase 6. 안정화 및 개선
-
-**디로딩(Deloading)은 V1 출시 필수 기능입니다.** 서버 G4/G5와 PWA의 분석·기간 조회 및 일반 쓰기 보호가 연결되어 있습니다. 디로딩 설정과 기간·임시 계획 편집, 디로딩 운동 시작 및 혼재 기록의 [G6 PWA 통합 검증](docs/engineering/backend-ui-v0.9.md#g6-실제-연동-선행조건)은 후속입니다.
-
-- [ ] 단위 및 컴포넌트 테스트
-- [ ] 모바일 UI/UX 개선
-- [ ] 접근성 개선
-- [ ] 성능 최적화
-- [ ] 오류 처리 및 사용자 피드백 개선
+**디로딩은 V1 출시 필수 기능입니다.** 서버 G4/G5와 PWA의 분석·기간 조회 및 일반 쓰기 보호가 연결되어 있습니다. 디로딩 설정, 기간·임시 계획 편집, 디로딩 운동 시작과 혼재 기록 검증은 [G6 PWA 연동 범위](docs/engineering/backend-ui-v0.9.md#g6-실제-연동-선행조건)를 확인합니다. 최신 iPhone Safari·설치형 PWA 검증과 배포 준비는 [Frontend 현황](docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)을 따릅니다.
 
 ---
 
@@ -637,7 +478,7 @@ Local Development
 
 - 화면·조작은 [UI/UX 적용 지점](docs/product/ui-ux.md), 실제 색상·토큰은 [Visual Theme Spec](docs/product/Overload_UI_Visual_Theme_Spec_v0.9.md)을 참조합니다. [HTML 베이스라인](docs/product/Overload_UI_Baseline_Wireframe_v0.9.html)은 밝은 무채색의 저충실도 검토 자료입니다. 화면 선택, 버튼 이동, 모달, 간단한 상태 비교에 JavaScript를 사용합니다. 실제 기능과 애니메이션은 앱에서 검증합니다.
 - 현재 구현·후속 단계·마지막 검증은 [Frontend 개발 현황](docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)을 확인합니다.
-- 변경 이유나 당시 검증이 필요하면 [문서 감사 기록](docs/tasks/documentation-audit-2026-11-09.md)에서 이전 버전·핸드오프·보고서를 찾습니다.
+- 작업별 변경 이유는 [Decision Log](docs/product/Overload_UI_Decision_Log_v0.9.md), 화면 전환의 수정 이력은 [전환 개발 규칙](docs/engineering/screen-transitions.md)에서 확인합니다.
 
 - [React 공식 문서](https://react.dev/)
 - [TypeScript 공식 문서](https://www.typescriptlang.org/)

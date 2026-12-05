@@ -115,7 +115,7 @@ README에 작성된 예정 기능을
 | PWA 설치·업데이트 및 공개 문서 열람 | [PWA·인증 제품 정책 10.47절](docs/product/Overload_UI_Decision_Log_v0.9.md#pwa-auth-policy)과 [PWA 개발 규칙](docs/engineering/frontend.md#11-pwa-개발-규칙)을 적용합니다. 사용자 선택형 업데이트의 정책 승인과 현재 Service Worker의 표준 대기를 구분합니다. |
 | API 통합·테스트 | [서버 API 계약](../overload-server/docs/api/)과 [PWA API 클라이언트 지침](docs/engineering/frontend.md#72-api-client)을 확인하고 [테스트 환경 안내](../overload-server/docs/engineering/test-environment.md)를 적용합니다. DB 구조 확인이 필요한 경우 Backend 진입점을 사용합니다. |
 
-진행 세션과 복구 작업은 [IndexedDB·동기화 보호](docs/engineering/frontend.md#12-진행-운동의-로컬-보호-및-복원)를 함께 확인합니다. 정책 승인, 소스 구현, 격리 테스트, 실제 DB 적용, 실기기 승인은 별도로 확인합니다. 버전 번호와 함께 최신 확정 결정의 승인·적용 범위를 확인합니다. 이전 버전·핸드오프·단계별 계획과 보고서는 당시 결정이나 검증 근거가 필요할 때 읽으며, 4.1절로 해소되지 않는 실질적 충돌은 보고합니다. 기능·단계 마감 및 API·스키마·환경·선행조건 변경 시 작업 담당자가 [Frontend 현황 갱신 규칙](docs/engineering/frontend.md#현황-갱신)을 적용합니다.
+진행 세션과 복구 작업은 [IndexedDB·동기화 보호](docs/engineering/frontend.md#12-진행-운동의-로컬-보호-및-복원)를 함께 확인합니다. 정책 승인, 소스 구현, 격리 테스트, 실제 DB 적용, 실기기 승인은 별도로 확인합니다. 버전 번호와 함께 최신 확정 결정의 승인·적용 범위를 확인합니다. 이전 단계의 상세 기록은 근거가 필요한 경우 Git 이력에서 확인합니다. 4.1절로 해소되지 않는 실질적 충돌은 보고합니다. 기능·단계 마감 및 API·스키마·환경·선행조건 변경 시 작업 담당자가 [Frontend 현황 갱신 규칙](docs/engineering/frontend.md#현황-갱신)을 적용합니다.
 
 ### 기본 UI 개발과 검토
 
@@ -666,7 +666,7 @@ npm run test
 - 불필요한 문서를 대량 생성하지 않습니다.
 - 공통 V1 원칙은 양쪽 루트 `AGENTS.md`에서 일관되게 관리하고, 기술별 문서는 이를 참조합니다.
 - 제품 정책·기술 구현 지침·과거 검증 기록을 구분하며, 같은 규칙을 여러 문서에 불필요하게 복제하지 않습니다.
-- 과거 결정·검증 이력은 보존하며, 최신 정책이 대체한 범위·날짜·근거를 명시합니다.
+- 현행 규칙을 설명하는 제품 결정과 검증 근거는 공식 문서에 유지합니다. 완료된 단계의 상세 보고·비교 자료는 Git 이력에서 확인합니다.
 
 ### Engineering Decision
 

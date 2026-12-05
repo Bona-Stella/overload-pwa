@@ -79,7 +79,7 @@ Vite 프록시는 개발 전용이다. 운영은 동일 호스트 HTTPS에서 `/
 
 제품 경로는 현재 계정 인증과 워크스페이스를 사용한다. 구형 `/demo`와 `overload.core.v1`은 제품 경로에서 제거됐다. 합성 인증 fixture는 테스트 클래스패스 또는 격리된 검토 진입점에서만 사용한다.
 
-현행 npm·Gradle 명령과 격리 Chrome·PostgreSQL 결과는 [검수 환경](../../../overload-server/docs/engineering/test-environment.md)을 따른다. [5E 앱 셸 도입 보고서](../tasks/task-009-frontend-5e-report.md)는 당시 검증이다. 현재 오프라인 재실행은 [FRONT 로컬 보호](frontend.md#12-진행-운동의-로컬-보호-및-복원)를 따른다.
+현행 npm·Gradle 명령과 격리 Chrome·PostgreSQL 검증은 [테스트 환경](../../../overload-server/docs/engineering/test-environment.md)을 따릅니다. 오프라인 재실행은 [진행 운동의 로컬 보호](frontend.md#12-진행-운동의-로컬-보호-및-복원)를 적용합니다.
 
 ## Task 007-1D-2A: 계정·대표 이메일·재인증
 
@@ -124,7 +124,6 @@ CONTACT 시작 자체가 CSRF/신원 오류로 거절되면 서버 JSON이 브�
 CSRF 우회나 일반 LOGIN 실패 처리로 기존 인증 세션을 폐기하는 대안은 사용하지 않는다.
 
 실제 Google/Resend/개발 DB는 이번 구현 테스트에서 사용하지 않는다.
-결과·비식별 화면·후속 LIVE 범위는 [1D-2A 보고서](../tasks/task-007-1d-2a-validation-report.md)를 따른다.
 
 ## Task 007-1D-2B: 로그인 수단 관리
 
@@ -162,4 +161,3 @@ UUID는 내부 선택값이며 URL/표시용으로 쓰지 않는다. OTP·CSRF·
 
 격리 브라우저 재현은 node tests/fixtures/identity-browser.mjs로 실행하고 localhost:18081에서 시나리오를 선택한다.
 이는 테스트 전용 loopback fake API이며 DB·Google·메일에 연결하지 않는다. Ctrl+C로 종료한다.
-결과와 제한은 [1D-2B 검증 보고서](../tasks/task-007-1d-2b-validation-report.md)에 기록한다.

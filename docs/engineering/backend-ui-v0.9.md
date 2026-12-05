@@ -82,7 +82,7 @@
 
 ## 디로딩 구현 요구사항
 
-2026-11-07 정책 통합: [v1.7](../product/Overload_Deloading_Design_Specification_v1.7.md)과 [실제 Backend 현황 분석](../tasks/deload-v17-backend-readiness-analysis.md)을 따른다. G0~G5-3 Backend와 G6 PWA 작업, 실제 DB 적용을 구분한다.
+도메인 정책은 [v1.7](../product/Overload_Deloading_Design_Specification_v1.7.md), 구현과 검증 범위는 [G4/G5 서버 현황](../../../overload-server/docs/engineering/backend.md#124-ui-v09와-디로딩-v17-연동)을 따른다. G0~G5-3 Backend와 G6 PWA 작업, 실제 DB 적용을 구분한다.
 
 ### 시작 자격과 누적 분석
 
@@ -135,4 +135,4 @@
 
 이 절은 당시 연동 기록이다. 종료 후 누락 수행 복구의 현행 범위는 [복구 폐기와 FRONT 구현](frontend.md#workout-handoff-front-status)을 따른다.
 
-일반 START/ACTIVE/상세/snapshot/FINISH와 종료 기록 정정·복구·평가 UI는 실제 계정 경로에 연결됐다. ACTIVE progress-assessment는 잠정 안내, 종료 assessment의 weightReview는 화면 권고이며 공식 기준 자격을 바꾸지 않는다. [Frontend 구현 구조](frontend.md#일반-운동-실제-api-연결--2026-11-13), [마감·검증 기록](../tasks/ui-v09-workout-api-integration.md#최종-마감--2026-11-13)을 따른다. 메모 서버 저장과 G6 혼재 세션·디로딩 전용 연동은 완료 범위 밖이다. 초기 설계 표의 가능/예정 표현을 현재 일반 운동 미구현으로 해석하지 않는다.
+일반 START·ACTIVE·Snapshot·FINISH와 종료 기록 일괄 정정·승인이 실제 계정 경로에 연결돼 있습니다. ACTIVE `progress-assessment`는 잠정 안내, `weight-review`는 봉인된 권고와 현재 승인 상태를 제공합니다. 과거 종료 단계의 선택 복구는 폐기됐습니다. 현재 조합 메모는 V49 서버 저장과 로컬 보호에 연결되어 있고, 디로딩 혼재 세션과 기간 쓰기는 G6 범위입니다. [현행 구현](frontend.md#87-v09-적용-범위와-구현-상태) · [세션 계약](../../../overload-server/docs/api/workout-sessions.md)

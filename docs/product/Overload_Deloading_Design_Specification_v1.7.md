@@ -10,7 +10,7 @@
 > **요약**
 > Overload의 디로딩은 피로도를 진단하거나 강제하는 기능이 아니다. 기존 **저장된 루틴**을 기준으로 적절한 시점에 짧은 회복 기간을 제안하고, 사용자가 선택한 방식에 따라 운동량을 줄여 준다. 원본 루틴 및 승인 중량은 유지하고, 디로딩 임시 루틴·이력은 독립적으로 관리한다. 권장 7일이며 10일차 종료에 자동 완료 대상이 된다. 실제 종료와 복귀는 ACTIVE 보호를 포함한 DL-22와 §10.5를 따른다.
 
-**현행 기준:** 디로딩 도메인은 이 명세, 일반 통계는 [통계·추적 v1.4](../../../overload-server/docs/product/Overload_Statistics_and_Tracking_Design_Specification_v1.4.md), HTTP는 [분석](../../../overload-server/docs/api/deload-analysis.md)과 [기간](../../../overload-server/docs/api/deload-periods.md) 계약을 적용한다. 구현과 검증 범위는 [Backend 12.4~12.5절](../../../overload-server/docs/engineering/backend.md#124-ui-v09와-디로딩-v17-연동)에서 구분한다. [v1.6](Overload_Deloading_Design_Specification_v1.6.md)은 역사 원본이다.
+**현행 기준:** 디로딩 도메인은 이 명세, 일반 통계는 [통계·추적 v1.4](../../../overload-server/docs/product/Overload_Statistics_and_Tracking_Design_Specification_v1.4.md), HTTP는 [분석](../../../overload-server/docs/api/deload-analysis.md)과 [기간](../../../overload-server/docs/api/deload-periods.md) 계약을 적용한다. 구현과 검증 범위는 [Backend 12.4~12.5절](../../../overload-server/docs/engineering/backend.md#124-ui-v09와-디로딩-v17-연동)에서 구분한다.
 
 ## 0. 문서 관리 방법
 
@@ -297,7 +297,7 @@ jointType은 Backend V18/StandardExercise에 존재한다. G5-1 자동 편성은
 
 ## 11. 제품 정책 합의 완료 및 구현 검증 항목
 
-**v1.7 기록 기반 정책과2.1절의 신규 계정 기본ON·누적0·초기 epoch를 확정 반영했다.** Backend G0~G5-3의 격리 검증 범위와 운영 카탈로그·G6·실제 DB 적용 범위는 [현행 분석](../tasks/deload-v17-backend-readiness-analysis.md#0-2026-11-08-1차-개발-최종-현황)에 정리한다. 다음 항목은 확정 정책의 기술 검증 기준이다.
+**v1.7 기록 기반 정책과2.1절의 신규 계정 기본ON·누적0·초기 epoch를 확정 반영했다.** Backend G0~G5-3의 격리 검증 범위와 운영 카탈로그·G6·실제 DB 적용 범위는 [G4/G5 구현·검증 범위](../../../overload-server/docs/engineering/backend.md#124-ui-v09와-디로딩-v17-연동)에 정리한다. 다음 항목은 확정 정책의 기술 검증 기준이다.
 
 | ID | 구분 | 검증 내용 | 기준/주의점 |
 |---|---|---|---|

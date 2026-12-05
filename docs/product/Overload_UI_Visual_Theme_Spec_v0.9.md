@@ -386,7 +386,7 @@ Onyx 기본값은 `--accent: #6C93C6`, `--status-done: #74A68A`, `--status-warni
 | 설정 목록 카드 | 상하 0px·좌우 12px, 행 자체 패딩 |
 | 초기 로딩 Skeleton | 슬롯별 기존 높이와 배치 유지 |
 
-320px에서도 전체 운동 이력 필터, 운동 현황 기간 선택과 운동량 추이는 상하 14px·좌우 12px, 승인 대기 검토는 상하 8px·좌우 12px이다. 운동량 추이 차트 최소 높이는 220px이다. 다른 통계 카드의 좁은 폭 압축과 운동 준비·세트 표·유산소 타이머·미디어 비율의 기존 기능 규격은 각 적용 지점에서 유지한다. [기록 상세 CSS](../../src/features/workout-flow/WorkoutRecordDetail.module.css) · [통계 CSS](../../src/features/statistics/Activity.module.css) · [80개 적용표와 승인 예외 22개](../tasks/front-18-4-5-card-final-review.md#최종-사용처-적용표)
+320px에서도 전체 운동 이력 필터, 운동 현황 기간 선택과 운동량 추이는 상하 14px·좌우 12px, 승인 대기 검토는 상하 8px·좌우 12px이다. 운동량 추이 차트 최소 높이는 220px이다. 다른 통계 카드의 좁은 폭 압축과 운동 준비·세트 표·유산소 타이머·미디어 비율의 기존 기능 규격은 각 적용 지점에서 유지한다. [기록 상세 CSS](../../src/features/workout-flow/WorkoutRecordDetail.module.css) · [통계 CSS](../../src/features/statistics/Activity.module.css) · [공통 카드의 기능별 예외](#front18-card-visual-exceptions)
 
 <a id="k01-defer-approval-visual"></a>
 

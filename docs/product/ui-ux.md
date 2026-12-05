@@ -564,7 +564,7 @@ ROUTINE-06의 `주간 일정 편집`은 조회 중인 프리셋의 월~일 드�
 
 ### 3.14 공통 UI Preview
 
-공통 UI Preview와 FRONT 18 안내·오류·복구 Preview는 실제 서비스 React 부품을 격리된 예시 데이터로 렌더링한다. Mac 4174의 `/common-ui-preview.html?controls=1`에서 버튼·숫자 입력·4열 휴식·목표 심박수 및 케이던스 표본을 확인한다. 기존 4173과 4174의 `/common-ui-preview.html?front18=1`은 안내·오류·복구 예시를 제공한다. 브라우저 자동 검사에서 사용하는 격리 Vite 경로는 `/common-ui-preview`다. [검수 시나리오와 배포 경계](../tasks/front-18-3-6-preview-review.md)
+공통 UI Preview와 FRONT 18 안내·오류·복구 Preview는 실제 서비스 React 부품을 격리된 예시 데이터로 렌더링한다. Mac 4174의 `/common-ui-preview.html?controls=1`에서 버튼·숫자 입력·4열 휴식·목표 심박수 및 케이던스 표본을 확인한다. 기존 4173과 4174의 `/common-ui-preview.html?front18=1`은 안내·오류·복구 예시를 제공한다. 브라우저 자동 검사에서 사용하는 격리 Vite 경로는 `/common-ui-preview`다. [공통 UI Preview 검수](../engineering/frontend.md#front18-stage3)
 
 | 예시 | 검토할 동작 |
 |---|---|
@@ -754,7 +754,7 @@ ROUTINE-06의 `주간 일정 편집`은 조회 중인 프리셋의 월~일 드�
 
 이 절과 2026-11-16 기능 흐름은 당시 연결·검증 기록이다. 현재 기능 상태는 [Frontend 8.7절](../engineering/frontend.md#87-v09-적용-범위와-구현-상태)을 확인한다.
 
-[Decision Log 10.20절](Overload_UI_Decision_Log_v0.9.md#1020--일반-운동-실제-api와-최종-검수--2026-11-13)은 당시 일반 운동의 구현 기록이며 후속 제품·최종 UI는 10.21~10.23절이 우선한다. 이전 Task 002~005의 로컬 Demo 설명은 당시 이력이다. 실제 계정은 루틴·세션·snapshot·종료·기록·평가 API를 사용하고, HTML에는 정적 표본을, routine-preview에는 합성 데이터로 조작을 확인하는 검토 화면을 둔다. 구현 코드 커밋과 검증 경계는 [API 연동 마감](../tasks/ui-v09-workout-api-integration.md#최종-마감--2026-11-13)을 따른다.
+[Decision Log 10.20절](Overload_UI_Decision_Log_v0.9.md#1020--일반-운동-실제-api와-최종-검수--2026-11-13)은 당시 일반 운동의 구현 기록이며 후속 제품·최종 UI는 10.21~10.23절이 우선한다. 이전 Task 002~005의 로컬 Demo 설명은 당시 이력이다. 실제 계정은 루틴·세션·snapshot·종료·기록·평가 API를 사용하고, HTML에는 정적 표본을, routine-preview에는 합성 데이터로 조작을 확인하는 검토 화면을 둔다. 구현 코드 커밋과 검증 경계는 [Frontend 현행 구현](../engineering/frontend.md#87-v09-적용-범위와-구현-상태)을 따른다.
 
 - WORKOUT-01~06: 고정 3열 시간, 이전/강조 루틴명/다음 및 하위 운동명, 번호+긴 제목 축소, 잠금 중량 카드, 세트 휠/±/완료·취소, 편집과 드래그 초안/확정, 설정과 공유하는 검색을 제공한다. 완료 세트가 남은 종목은 교체/제외를 막는다.
 - CARDIO-01~02: 추가 → 준비 → 시작 → 일시정지/재개 → 유산소 완료 → 실제 기록 확인 → 확정. 문구 `유산소 완료 확인`은 확인 단계의 상태명이 될 수 있지만 수행 버튼은 `유산소 완료`다.
