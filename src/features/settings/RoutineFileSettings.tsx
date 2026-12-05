@@ -248,8 +248,8 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
 
   return <>
     <FileScreen active={listVisible} title="루틴 내보내기" pending={action.pending || sharing || screen.busy} onBack={screen.onBack}>
-      <Card className={styles.memoCard}>
-        <div className={styles.cardHeading}>
+      <Card>
+        <div className={styles.memoHeading}>
           <h2 id="routine-export-memos" className={styles.iconTitle}><Icon icon={equipmentMemoEdit} />기구 세팅 메모 포함</h2>
           <Button shape="control" variant="quiet" className={styles.memoToggle} role="switch" aria-checked={include}
             aria-labelledby="routine-export-memos" aria-describedby="routine-export-memo-hint"
@@ -260,11 +260,9 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
         <p id="routine-export-memo-hint" className={styles.hint}>파일에 메모 내용이 담겨요.<br />메모는 같은 계정에서만 가져올 수 있어요.</p>
       </Card>
       <div className={styles.exportList}>
-        <div className={styles.cardHeading}>
-          <div className={styles.selectionHeading}>
-            <h2 id="routine-export-selection">루틴 선택</h2>
-            <p className={styles.hint} role="status">{ids.length} / {routines?.length ?? 0}개 선택</p>
-          </div>
+        <div className={styles.selectionHeading}>
+          <h2 id="routine-export-selection">루틴 선택</h2>
+          <p className={styles.hint} role="status">{ids.length} / {routines?.length ?? 0}개 선택</p>
           <Button shape="control" variant="quiet" className={styles.selectAll} aria-pressed={allSelected || (ids.length ? 'mixed' : false)}
             disabled={!screen.ready || !routines?.length} pending={locked} onClick={() => {
               setSelected(new Set(allSelected ? [] : routines?.map(routine => routine.id)))

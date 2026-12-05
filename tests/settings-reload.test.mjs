@@ -547,26 +547,63 @@ async function runSettingsBrowser(t, mode = 'reload') {
         ])
         for (const width of [320, 375, 393, 430, 1280]) {
           await viewport(width)
-          assert.equal(await evaluate(`(() => {
+          const layout = await evaluate(`(() => {
             const page = document.querySelector('${exp}'), bar = page.querySelector('footer'), list = page.querySelector('ul');
-            const row = list.firstElementChild, choice = row.querySelector('label'), detail = row.querySelector('button');
-            const title = row.querySelector('strong'), count = row.querySelector('img');
-            const groups = [...list.lastElementChild.querySelectorAll('img')].map(icon => icon.parentElement.getBoundingClientRect());
-            const memoCard = getComputedStyle(page.querySelector('[role=switch]').closest('section.app-card'));
-            return !document.querySelector('nav[aria-label="기본 탐색"]') && document.documentElement.scrollWidth <= innerWidth &&
-              getComputedStyle(bar).position === 'fixed' && Math.abs(bar.getBoundingClientRect().bottom - innerHeight) < 1 &&
-              choice.getBoundingClientRect().right <= detail.getBoundingClientRect().left && detail.getBoundingClientRect().width >= 44 &&
-              title.getBoundingClientRect().right <= count.getBoundingClientRect().left &&
-              getComputedStyle(list).borderTopWidth === '1px' && !list.querySelector('li section') &&
-              getComputedStyle(row.nextElementSibling).borderTopWidth === '1px' &&
-              groups[1].left - groups[0].right === 12 && memoCard.paddingTop === memoCard.paddingBottom &&
-              page.querySelector('[role=switch]').getBoundingClientRect().bottom <= list.getBoundingClientRect().top;
-          })()`), true, `export at ${width}px`)
+            const rect = element => element.getBoundingClientRect();
+            const center = box => (box.top + box.bottom) / 2;
+            const [heading, count, selectAll] = page.querySelector('#routine-export-selection').parentElement.children;
+            const toggle = page.querySelector('[role=switch]'), memoCard = toggle.closest('section.app-card');
+            const memoTitle = rect(page.querySelector('#routine-export-memos'));
+            const hint = rect(page.querySelector('#routine-export-memo-hint'));
+            const memo = rect(memoCard), memoStyle = getComputedStyle(memoCard);
+            const rows = [...list.children];
+            const dividers = rows.map(row => getComputedStyle(row, '::before'));
+            const groups = row => [...row.querySelectorAll('img')].map(icon => rect(icon.parentElement));
+            const cardioGaps = [rows[1], rows.at(-1)].map(row => {
+              const path = row.querySelector('button svg path');
+              const left = new DOMPoint(path.getBBox().x, 0).matrixTransform(path.getScreenCTM()).x;
+              return left - groups(row).at(-1).right;
+            });
+            return {
+              memoInsets: [memoTitle.top - memo.top - memoCard.clientTop, memo.bottom - hint.bottom - memoCard.clientTop],
+              memoPadding: [memoStyle.paddingTop, memoStyle.paddingBottom],
+              memoFits: rect(toggle).height >= 44 && rect(toggle).top >= memo.top && rect(toggle).right <= memo.right &&
+                Math.abs(center(memoTitle) - center(rect(toggle.firstElementChild))) < 1 && hint.bottom < rect(list).top,
+              headingFits: getComputedStyle(heading.parentElement).alignItems === 'baseline' &&
+                rect(heading).right <= rect(count).left && rect(count).right <= rect(selectAll).left &&
+                rect(count).top >= rect(selectAll).top && rect(count).bottom <= rect(selectAll).bottom,
+              rowsFit: rows.every(row => {
+                const choice = row.querySelector('label'), detail = rect(row.querySelector('button')), title = rect(row.querySelector('strong'));
+                const tag = row.querySelector('strong').previousElementSibling, check = rect(choice.querySelector('span'));
+                return rect(choice).right <= detail.left && detail.width >= 44 && detail.height >= 44 &&
+                  title.right <= (groups(row)[0]?.left ?? detail.left) &&
+                  Math.abs(center(check) - center(title)) < 1 &&
+                  title.top - rect(row).top >= 16 && rect(row).bottom - title.bottom >= 16 &&
+                  (tag ? rect(tag).right < title.left && getComputedStyle(tag.parentElement).alignItems === 'baseline' &&
+                      rect(tag).bottom <= title.top + parseFloat(getComputedStyle(row.querySelector('strong')).lineHeight) + 1
+                    : title.left - check.right < 12);
+              }),
+              groupsFit: groups(rows.at(-1))[1].left - groups(rows.at(-1))[0].right === 12,
+              cardioGaps,
+              dividersFit: dividers[0].content === 'none' && dividers.slice(1).every(style => style.content === '""' &&
+                style.left === '12px' && style.right === '12px' && style.borderTop === getComputedStyle(list).borderTop) &&
+                rows.every(row => getComputedStyle(row).borderTopWidth === '0px') && !list.querySelector('li section'),
+              chromeFits: !document.querySelector('nav[aria-label="기본 탐색"]') && document.documentElement.scrollWidth <= innerWidth &&
+                getComputedStyle(bar).position === 'fixed' && Math.abs(rect(bar).bottom - innerHeight) < 1,
+            };
+          })()`)
+          assert.deepEqual(layout.memoInsets, [12, 12], `memo content at ${width}px`)
+          assert.deepEqual(layout.memoPadding, ['12px', '12px'], `memo padding at ${width}px`)
+          for (const check of ['memoFits', 'headingFits', 'rowsFit', 'groupsFit', 'dividersFit', 'chromeFits']) {
+            assert.equal(layout[check], true, `${check} at ${width}px`)
+          }
+          assert.ok(layout.cardioGaps.every(gap => gap >= 8 && gap <= 10), `cardio gap at ${width}px: ${layout.cardioGaps}`)
         }
         await viewport(393)
         await evaluate(`document.querySelector('${exp} li label').click()`)
         assert.equal(await selected(), 1)
         assert.equal(await evaluate(`${button('전체 선택')}.ariaPressed`), 'mixed')
+        assert.equal(await evaluate(`getComputedStyle(${button('전체 선택')}).color`), 'rgb(108, 147, 198)')
         await evaluate(`document.querySelectorAll('${exp} li label')[1].click()`)
         assert.equal(await selected(), 2)
         assert.equal(await evaluate(`${button('루틴 2개 내보내기')}.disabled`), false)
@@ -575,8 +612,13 @@ async function runSettingsBrowser(t, mode = 'reload') {
         assert.equal(await selected(), 1)
         await click('전체 선택')
         assert.equal(await selected(), 15)
+        assert.deepEqual(await evaluate(`(() => {
+          const button = ${button('전체 해제')}, style = getComputedStyle(button);
+          return [style.color, style.opacity, button.disabled];
+        })()`), ['rgb(169, 173, 183)', '1', false])
         await click('전체 해제')
         assert.equal(await selected(), 0)
+        assert.equal(await evaluate(`getComputedStyle(${button('전체 선택')}).color`), 'rgb(108, 147, 198)')
         await evaluate(`document.querySelector('${exp} li label').click()`)
         for (const checked of ['true', 'false', 'true']) {
           await evaluate(`${memo}.click()`)

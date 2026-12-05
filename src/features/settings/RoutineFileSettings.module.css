@@ -4,15 +4,22 @@
 .page h2 { margin: 0; font-size: var(--type-card-title-size); line-height: var(--type-heading-line); font-weight: var(--type-control-weight); }
 .page p { margin: 0; }
 .cardHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--card-gap-dense); }
-.selectionHeading, .fileDetails { display: grid; gap: var(--card-gap-title); min-width: 0; }
-.exportList { display: grid; gap: var(--card-gap-dense); }
-.page .selectAll:global(.quiet) { min-height: 44px; padding: 0 4px; font-size: 13px; color: var(--accent); }
+.fileDetails { display: grid; gap: var(--card-gap-title); min-width: 0; }
+.selectionHeading { display: flex; align-items: baseline; gap: var(--card-gap-dense); white-space: nowrap; }
+.selectionHeading > .hint { margin-inline-start: auto; }
+.exportList { display: grid; gap: var(--card-gap-title); }
+.page .selectAll:global(.quiet) { min-height: 44px; padding: 0 4px; font-size: 13px; }
+.page .selectAll:global(.quiet):not([aria-pressed='true']) { color: var(--accent); }
 .list { display: grid; margin: 0; padding: 0; list-style: none; }
 .exportRows { background: var(--surface-card); border: var(--border-card); border-radius: var(--radius-card-compact); }
-.routineRow { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; }
+.routineRow { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; }
+.routineRow + .routineRow::before {
+  content: ''; position: absolute; inset: 0 var(--card-padding) auto;
+  border-top: var(--border-card); pointer-events: none;
+}
 .page .routineChoice.routineChoice {
   grid-template-columns: 44px minmax(0, 1fr) auto; justify-items: stretch; gap: 0; width: 100%; height: auto;
-  padding: 10px 4px 10px 0; text-align: start;
+  padding: var(--card-gap-independent) 0; text-align: start;
 }
 .page .routineChoice > span:first-of-type { justify-self: center; }
 .routineHeading { display: flex; align-items: baseline; min-width: 0; gap: 6px; }
@@ -20,10 +27,14 @@
 .tag { composes: tag from '../workout-online/Routine.module.css'; }
 .counts { composes: recordFacts from '../home/Home.module.css'; margin-inline-start: var(--card-gap-dense); }
 .page .counts { gap: var(--card-gap); }
-.page .previewLink { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; }
-.page .memoCard { gap: var(--card-gap-title); padding: var(--card-padding); border-radius: var(--radius-card-compact); }
-.page .memoToggle { display: grid; place-items: center; min-width: 56px; min-height: 44px; padding: 2px; }
-.routineRow + .routineRow, .previewRow + .previewRow { border-top: 1px solid var(--border-subtle); }
+.page .previewLink { display: grid; place-items: center start; width: 44px; min-height: 44px; padding: 0 2px; }
+.memoHeading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--card-gap-dense); }
+.page .memoToggle {
+  display: grid; place-items: center; min-width: 56px; min-height: 44px; padding: 2px;
+  /* The 44px hit area extends past the visible heading without expanding its grid row. */
+  margin-block: calc(-1 * var(--card-padding));
+}
+.previewRow + .previewRow { border-top: 1px solid var(--border-subtle); }
 .previewRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 48px; padding-block: 8px; align-items: center; }
 .hint { color: var(--text-muted); font-size: 12px; line-height: 1.5; }
 .iconTitle, .page .iconAction { display: flex; align-items: center; gap: 8px; }
