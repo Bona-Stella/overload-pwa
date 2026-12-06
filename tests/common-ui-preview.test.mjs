@@ -180,7 +180,7 @@ async function runPreview(focus) {
     await click('설정',tabBar+' button')
     await evaluate('scrollTo({top:0,behavior:"instant"})')
     await send('Emulation.setTouchEmulationEnabled',{enabled:false})
-    await send('Emulation.setEmulatedMedia', { features: [] })
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
 
     for (const width of [320, 375, 393, 430, 1280]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 })

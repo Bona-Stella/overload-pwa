@@ -67,21 +67,32 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
       const frame = document.querySelector('[data-workout-frame]'), footer = frame.querySelector('footer')
       return Math.abs(parseFloat(getComputedStyle(frame).paddingBottom) - footer.getBoundingClientRect().height - 8) < 1
     })()`), 'all workout screens reserve actual footer height')
-    await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => { window.scrollTo(0, document.documentElement.scrollHeight); resolve() })))')
+    await evaluate(`new Promise(resolve => requestAnimationFrame(() => {
+      window.scrollTo({ top: document.scrollingElement.scrollHeight, behavior: 'instant' })
+      requestAnimationFrame(resolve)
+    }))`)
     const metrics = await evaluate(`(() => {
       const frame = document.querySelector('[data-workout-frame]'), footer = frame.querySelector('footer')
       const page = document.scrollingElement, rect = footer.getBoundingClientRect()
+      const flowBoxes = element => {
+        const style = getComputedStyle(element)
+        if (style.display === 'contents') return [...element.children].flatMap(flowBoxes)
+        return element.checkVisibility() && !['fixed', 'absolute'].includes(style.position)
+          ? [element.getBoundingClientRect()] : []
+      }
+      const contentBottom = Math.max(...[...frame.children].flatMap(flowBoxes).map(box => box.bottom))
       return { width: innerWidth, footer: rect.height, reserved: parseFloat(getComputedStyle(frame).paddingBottom),
         parentPadding: getComputedStyle(frame.parentElement).paddingBottom, margin: getComputedStyle(frame).marginBottom,
-        gap: rect.top - footer.previousElementSibling.getBoundingClientRect().bottom,
-        maxScroll: page.scrollHeight - page.clientHeight, windowScrollOwner: page === document.documentElement,
+        gap: rect.top - contentBottom,
+        maxScroll: page.scrollHeight - page.clientHeight, scroll: page.scrollTop, windowScrollOwner: page === document.documentElement,
         footerBottom: rect.bottom, viewportBottom: innerHeight }
     })()`)
     assert.equal(metrics.windowScrollOwner, true)
     assert.equal(metrics.parentPadding, '0px')
     assert.equal(metrics.margin, '0px')
-    assert.ok(metrics.gap >= 7, label + ' last content clears footer')
-    if (metrics.maxScroll > 0) assert.ok(Math.abs(metrics.gap - 8) < 1, label + ' no extra scroll tail')
+    assert.ok(Math.abs(metrics.scroll - metrics.maxScroll) <= 1, label + ' reached page bottom: ' + JSON.stringify(metrics))
+    assert.ok(Number.isFinite(metrics.gap) && metrics.gap >= 7, label + ' last content clears footer')
+    if (metrics.maxScroll > 0) assert.ok(Math.abs(metrics.gap - 8) < 1, label + ' no extra scroll tail: ' + JSON.stringify(metrics))
     assert.ok(Math.abs(metrics.footerBottom - metrics.viewportBottom) < 1, 'fixed buttons retain viewport position')
     layoutMeasurements.push({ label, ...metrics })
     await screenshot('final-bottom-' + label + '-' + metrics.width)
@@ -443,7 +454,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
     return [endStyle.color, endStyle.backgroundColor === editStyle.backgroundColor,
       endStyle.borderColor === endStyle.color, end.getBoundingClientRect().height === edit.getBoundingClientRect().height,
       end.getBoundingClientRect().width === edit.getBoundingClientRect().width, endStyle.borderTopWidth]
-  })()`), ['rgb(240, 183, 191)', true, true, true, true, '2px'])
+  })()`), ['rgb(214, 188, 101)', true, true, true, true, '2px'])
   assert.deepEqual(await evaluate(`(() => {
     const card = document.querySelector('[aria-label="진행 중량"]')
     const heading = document.querySelector('[role=table]').parentElement.firstElementChild
@@ -996,14 +1007,17 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await click('운동 종료');await dialogClick('운동 종료');await has('운동 기록 요약');await click('홈', 'ariaLabel', 'nav button')
   await set(scenario, 'workout-edited')
   await has('진행 중인 운동')
-  assert(await evaluate(`(() => {
+  assert.ok(await evaluate(`(() => {
     const card = document.querySelector('[aria-label="진행 중인 운동"]')
-    const { top, bottom } = card.getBoundingClientRect()
-    const resume = card.lastElementChild
-    return resume.textContent === '운동 이어가기' &&
-      Math.abs(card.firstElementChild.getBoundingClientRect().top - top - 17) <= 1 &&
-      Math.abs(bottom - resume.getBoundingClientRect().bottom - 17) <= 1
-  })()`))
+    const resume = card.nextElementSibling
+    const surface = card.getBoundingClientRect(), action = resume.getBoundingClientRect()
+    const paddingTop = parseFloat(getComputedStyle(card).paddingTop)
+    const borderTop = parseFloat(getComputedStyle(card).borderTopWidth)
+    const gap = parseFloat(getComputedStyle(card.parentElement).rowGap)
+    return resume.matches('button') && resume.textContent === '운동 이어가기' &&
+      Math.abs(card.firstElementChild.getBoundingClientRect().top - surface.top - paddingTop - borderTop) <= 1 &&
+      Math.abs(action.top - surface.bottom - gap) <= 1 && action.width === surface.width && action.height >= 48
+  })()`), 'resume keeps the full-width Home action immediately below the active workout card')
   await click('운동 이어가기')
   await has('승인 중량 25 kg · 오늘만 적용')
   assert.equal(await rowContains(1, '원판식'), false)

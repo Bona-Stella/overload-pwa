@@ -258,15 +258,19 @@ async function runSettingsBrowser(t, mode = 'reload') {
         trigger.click();
         return true;
       })()`), label)
-      const close = async useBack => {
+      const closedWithFocus = async (target = 'window.f76Trigger') => {
+        await until(() => evaluate("!document.querySelector('dialog[open]') && !history.state.overloadNavigation.values.__dialog"), 'modal closed and dialog history cleared')
+        assert.ok(await evaluate('Math.abs(scrollY - window.f76Scroll) <= 1'), 'closing the dialog preserves scroll')
+        await until(() => evaluate(`document.activeElement === ${target}`), 'modal trigger focus restored')
+      }
+      const close = async (useBack, target) => {
         await until(() => evaluate('!!history.state.overloadNavigation.values.__dialog'), 'modal history')
         if (useBack) await evaluate('history.back()')
         else {
           await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
           await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
         }
-        await until(() => evaluate(`!document.querySelector('dialog[open]') && !history.state.overloadNavigation.values.__dialog &&
-          document.activeElement === window.f76Trigger && Math.abs(scrollY - window.f76Scroll) <= 1`), 'modal closed and trigger restored')
+        await closedWithFocus(target)
       }
       const samples = () => until(() => evaluate('window.f76Frames?.length >= 5 && window.f76Frames'), 'five opening samples')
       const sampleSource = `(() => {
@@ -343,17 +347,6 @@ async function runSettingsBrowser(t, mode = 'reload') {
         await click('설정으로')
         await openSettings()
       }
-      await click('전체 운동 데이터 초기화')
-      await until(() => evaluate(`!!document.querySelector('section[aria-label="전체 운동 데이터 초기화"]:not([hidden])')`), 'reset detail')
-      const beforeConfirm = await evaluate('window.f76Opens')
-      await evaluate('window.f76Frames = []')
-      await click('전체 운동 데이터 초기화')
-      const confirmation = await samples()
-      observations.push({ width: 1280, type: 'action-confirm', opens: await evaluate('window.f76Opens') - beforeConfirm, frames: confirmation })
-      await close(true)
-      await click('설정으로')
-      await openSettings()
-
       await evaluate(readGate)
       await click('로그아웃')
       await until(() => evaluate('!!window.f76Release'), 'logout storage gate before changing screens')
@@ -375,6 +368,34 @@ async function runSettingsBrowser(t, mode = 'reload') {
       observations.push({ width: 1280, type: 'protected-logout', opens: await evaluate('window.f76Opens') - beforeProtected, frames: protectedLogout })
       await close(false)
       await idbRequest('startAttempts', 'delete', key)
+      await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 530, deviceScaleFactor: 1, mobile: false })
+      await click('전체 운동 데이터 초기화')
+      const resetPage = 'section[aria-label="전체 운동 데이터 초기화"]:not([hidden])'
+      await until(() => evaluate(`!!document.querySelector('${resetPage}')`), 'reset detail')
+      await evaluate("window.scrollTo({top: document.scrollingElement.scrollHeight, behavior: 'instant'})")
+      await until(() => evaluate('scrollY > 0'), 'reset page scrolled to its action')
+      const settingsRead = api + 'workout-settings'
+      const openResetConfirmation = async (focusElsewhere = false) => {
+        await evaluate('window.f76Frames = []')
+        const from = requests.length
+        const releaseRead = hold('GET ' + settingsRead)
+        try {
+          await click('전체 운동 데이터 초기화')
+          await until(() => requests.slice(from).some(r => r.path === settingsRead && r.method === 'GET'), 'reset settings request')
+          await until(() => evaluate('window.f76Trigger.disabled && !document.querySelector("dialog[open]")'), 'reset trigger locked while settings are read')
+          if (focusElsewhere) assert.ok(await evaluate(`(() => {
+            const heading = document.querySelector('${resetPage} h1');
+            heading.focus({ preventScroll: true });
+            return document.activeElement === heading;
+          })()`), 'focus can move elsewhere before confirmation is shown')
+        } finally { releaseRead() }
+        const frames = await samples()
+        assert.ok(await evaluate('window.f76Trigger.isConnected && window.f76Trigger.disabled'), 'confirmation keeps its original trigger locked')
+        return frames
+      }
+      const beforeConfirm = await evaluate('window.f76Opens')
+      observations.push({ width: 1280, type: 'action-confirm', frames: await openResetConfirmation(), opens: await evaluate('window.f76Opens') - beforeConfirm })
+      assert.ok(await evaluate('window.f76Scroll > 0'), 'restoration is tested away from the top')
       for (const { width, type, openedDuringRead, frames, opens } of observations) {
         t.diagnostic(JSON.stringify({ width, type, opens, openedDuringRead,
           outer: frames.map(f => f.outer), wheel: frames.map(f => f.wheelOffset), buttons: frames.map(f => f.buttons.length) }))
@@ -390,7 +411,20 @@ async function runSettingsBrowser(t, mode = 'reload') {
         }
         if (type === 'wheel') assert.ok(Math.abs(first.wheelOffset) <= 1, `seed centered before the first wheel frame at ${width}px`)
       }
-      assert.ok(requests.every(r => r.method !== 'POST' || !r.path.includes('logout')))
+      try {
+        await close(true)
+        assert.ok(await evaluate('!window.f76Trigger.disabled'), 'restored trigger is actionable')
+        await openResetConfirmation()
+        await until(() => evaluate('!!history.state.overloadNavigation.values.__dialog'), 'reset dialog history')
+        await evaluate(`Array.from(document.querySelectorAll('dialog[open] button')).find(button => button.textContent === '취소').click()`)
+        await closedWithFocus()
+        await openResetConfirmation(true)
+        await close(false, `document.querySelector('${resetPage} h1')`)
+      }
+      finally {
+        const actions = [api + 'account/workout-reset', api + 'auth/logout']
+        assert.deepEqual(requests.filter(r => r.method === 'POST' && actions.includes(r.path)), [], 'closing confirmations submits neither action')
+      }
       return
     }
 

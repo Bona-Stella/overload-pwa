@@ -84,15 +84,17 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         assert.deepEqual(await applyBox(), beforeSelection)
         for (const width of [320, 375, 393, 430, 1280]) {
           await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 })
-          const layout = await evaluate(`(() => {
+          const layout = await evaluate(`(async () => {
             const fields = [${JSON.stringify(manufacturer)}, ${JSON.stringify(load)}].map(selector => document.querySelector(selector));
+            await new Promise(requestAnimationFrame);
+            await Promise.all(fields.flatMap(button => button.getAnimations({ subtree: true })).map(animation => animation.finished.catch(() => {})));
             const rect = node => node.getBoundingClientRect();
             return { fits: document.documentElement.scrollWidth <= innerWidth, fields: fields.map((button, index) => {
               const surface = button.firstElementChild, [value, arrow] = surface.children;
               const caption = button.parentElement.previousElementSibling;
-              const aligned = index === 0 ? rect(value).left === rect(button).left : rect(arrow).right === rect(button).right;
+              const edgeDifference = index === 0 ? rect(value).left - rect(button).left : rect(arrow).right - rect(button).right;
               return [rect(button).height, getComputedStyle(caption).fontSize, getComputedStyle(value).fontSize,
-                rect(arrow).left - rect(value).right, aligned, value.scrollWidth <= value.clientWidth];
+                Math.round((rect(arrow).left - rect(value).right) * 1000) / 1000, Math.abs(edgeDifference) < 0.001, value.scrollWidth <= value.clientWidth];
             }) };
           })()`)
           assert.ok(layout.fits, `current session at ${width}px`)
@@ -784,9 +786,11 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       const frame=document.querySelector('[data-workout-frame]'), footer=frame.querySelector('footer'), overlay=frame.querySelector('[data-rest-countdown]').parentElement;
       return !overlay.querySelector('button') && Math.abs(overlay.getBoundingClientRect().bottom-footer.getBoundingClientRect().top)<1;
     })()`))
+    const restDeadline = () => evaluate('Date.parse(window.feedback.currentRest()?.endsAt)')
+    const beforeExtension = await restDeadline()
     await click('+30초')
-    await wait(async () => !await dimmed())
-    assert.ok(await evaluate('Date.parse(window.feedback.currentRest().endsAt) - Date.now() > 36000'))
+    await wait(async () => await restDeadline() === beforeExtension + 30_000)
+    await wait(() => evaluate('!!document.querySelector("[data-rest-screen]:not([data-minimized]) [data-rest-countdown]:not([data-warning])")'))
     await evaluate('window.feedback.rest(8)'); await wait(dimmed)
     await click('휴식 종료'); await wait(async () => !await dimmed())
 
@@ -881,17 +885,35 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await unlock()
     await moveTo(10.75)
     await wait(() => showsRest(11))
-    await moveTo(9.75)
-    await wait(async () => await tones() === beforeMiddle + 7)
-    const stopsBefore = await evaluate('window.feedbackAudio.stops')
-    await click('휴식 종료')
+    const stopsBefore = await evaluate(`new Promise((resolve, reject) => {
+      const audio = window.feedbackAudio;
+      const timeout = setTimeout(() => {
+        delete audio.onStart;
+        reject(Error('The three midpoint tones were not scheduled'));
+      }, 12000);
+      audio.onStart = () => {
+        if (audio.starts !== ${beforeMiddle + 7}) return;
+        clearTimeout(timeout);
+        delete audio.onStart;
+        // Once the last tone is scheduled, click before any oscillator's natural end can run.
+        queueMicrotask(() => {
+          const end = [...document.querySelectorAll('[data-workout-frame] footer button')]
+            .find(button => button.textContent === '휴식 종료' && !button.disabled);
+          if (!end) { reject(Error('Manual rest end is unavailable')); return; }
+          const before = audio.stops;
+          end.click();
+          resolve(before);
+        });
+      };
+      window.feedbackNow = Date.parse(window.feedback.currentRest().endsAt) - 9750;
+    })`)
     await wait(() => evaluate('window.feedback.currentRest()===null'))
     assert.equal(await evaluate('window.feedbackAudio.stops'), stopsBefore + 3, 'manual end cancels the three scheduled tones')
     await evaluate('document.querySelector(\'[aria-label="1세트 완료 취소"]\').click()')
     await click('완료 취소 확인')
     await wait(() => evaluate('!!document.querySelector(\'[aria-label="1세트 완료"]\')'))
     await evaluate('window.feedbackNow+=50;document.querySelector(\'[aria-label="1세트 완료"]\').click()')
-    await wait(() => evaluate('window.feedback.currentRest()?.seconds===150'))
+    await wait(() => evaluate('window.feedback.currentRest()?.seconds===180'))
     await moveTo(30.75)
     await wait(() => showsRest(31))
     await moveTo(29.75)
@@ -1545,9 +1567,10 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       const ready = async label => wait(async () => { const button = await action(label); return button && !button.disabled && button })
       const point = ({ x, y, width, height }) => ({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) })
       const pick = async label => point(await ready(label))
-      const watchTransition = label => run(label => {
+      const watchTransition = (label, exerciseInline = false) => run((label, exerciseInline) => {
         window.setShownAt = undefined
         window.restTransitionFrames = []
+        window.restInlineBlocked = null
         const findButton = () => [...document.querySelectorAll('footer button')].find(button => button.textContent.trim() === label)
         const finishFrame = () => {
           const button = findButton()
@@ -1568,10 +1591,18 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
           if (!findButton()?.disabled) return
           window.setShownAt = performance.now()
           observer.disconnect()
+          if (exerciseInline) {
+            const inline = document.querySelector(`button[aria-label="${label}"]`)
+            if (inline) {
+              inline.focus()
+              inline.click()
+              window.restInlineBlocked = inline.disabled && document.activeElement !== inline
+            }
+          }
           finishFrame()
         })
         observer.observe(document.body, { childList: true, attributes: true, subtree: true })
-      }, label)
+      }, label, exerciseInline)
       const afterAppearance = ms => run(ms => new Promise(resolve => setTimeout(resolve, Math.max(0, window.setShownAt + ms - performance.now()))), ms)
       const checkAppearance = ({hovered,hoverCapable,mouseHover,filter,cursor,...appearance}) => {
         assert.equal(filter,hovered && hoverCapable && mouseHover ? 'brightness(1.13)' : 'none')
@@ -1682,7 +1713,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         assert.deepEqual(firstSnapshot,{local:[1],remote:[1],requests:[[1]]})
         const oldRest = point(rest), oldExtension = point(extension)
         if (!mobile) await send('Input.dispatchMouseEvent',{type:'mouseMoved',...oldRest})
-        await watchTransition('2세트 완료')
+        await watchTransition('2세트 완료', width === 393)
         if (width===393) {
           await evaluate('window.restSafety.hold(true)')
           await tap(oldRest)
@@ -1726,11 +1757,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         await afterAppearance(35); await tap(oldRest)
         await afterAppearance(width === 1280 ? 124 : 145); await tap(oldRest)
         if (width === 393) {
-          assert.equal(await evaluate(`(() => {
-            const inline = document.querySelector('button[aria-label="2세트 완료"]')
-            inline.focus(); inline.click()
-            return inline.disabled && document.activeElement !== inline
-          })()`), true)
+          assert.equal(await evaluate('window.restInlineBlocked'), true)
           await key(' ', 'Space', 32)
           await afterAppearance(210); await press(oldExtension,true)
           await ready('2세트 완료'); await press(oldExtension,false)

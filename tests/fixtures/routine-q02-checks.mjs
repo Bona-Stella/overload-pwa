@@ -36,12 +36,14 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
     const ellipsis = document.createElement('canvas').getContext('2d');
     ellipsis.font = valueStyle.fontWeight + ' ' + valueStyle.fontSize + ' ' + valueStyle.fontFamily;
     const rect = node => { const { x, y, width, height } = box(node); return [x,y,width,height]; };
+    const stablePixel = value => Math.round(value * 1000) / 1000;
     return { height: box(trigger).height, width: box(trigger).width, border: surfaceStyle.borderTopWidth,
       background: surfaceStyle.backgroundColor, borderCard: getComputedStyle(exercise).borderTopWidth,
       geometry: [trigger, surface, value, exercise, ...exercise.querySelectorAll('input, textarea, [data-wheel-value]')].map(rect),
       scrollY, color: valueStyle.color, padding: surfaceStyle.padding, text: value.textContent,
       alignment: [getComputedStyle(caption).textAlign, surfaceStyle.justifyContent],
-      left: box(value).left, right: box(indicator).right, arrowWidth: box(indicator).width, gap: box(indicator).left - box(value).right,
+      left: box(value).left, right: stablePixel(box(indicator).right), arrowWidth: stablePixel(box(indicator).width),
+      gap: stablePixel(box(indicator).left - box(value).right),
       edge,
       targetAlign: targets.map(node => getComputedStyle(node).textAlign),
       fonts: [getComputedStyle(caption).fontSize, ...targets.map(node => getComputedStyle(node.parentElement.previousElementSibling).fontSize)],
@@ -64,6 +66,9 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
   const inspect = async kind => {
     for (const width of [320, 375, 393, 430, 1280]) {
       await viewport(send, width)
+      await settle(evaluate)
+      await evaluate(`Promise.all([${dom(maker)}, ${dom(load)}]
+        .flatMap(trigger => trigger.getAnimations({ subtree: true })).map(animation => animation.finished.catch(() => {})))`)
       const [left, right] = await Promise.all([fields(maker), fields(load)])
       for (const field of [left, right]) {
         assert.equal(field.height, 48)

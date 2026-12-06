@@ -129,6 +129,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
   const [tag, setTag] = useState('ALL')
   const [searchOpen, setSearchOpen] = useState(false)
   const [retry, retrySearch] = useState(0)
+  const [retrying, setRetrying] = useState<{ key: string; attempt: number }>()
   const term = query.trim()
   const searchContext = JSON.stringify([userId, dataGeneration, period, zone, dateInZone(new Date(), zone)])
   const queryKey = JSON.stringify([searchContext, refreshKey, term, tag])
@@ -140,6 +141,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
   const current = retained?.key === queryKey ? retained : undefined
   const currentKey = current?.key
   const issue = failure?.key === queryKey ? failure : undefined
+  const retryBusy = retrying?.key === queryKey
   const moreBusy = paging?.key === queryKey && !paging.abort.signal.aborted
   const reportInvalid = useEffectEvent(onInvalid)
   useLayoutEffect(() => {
@@ -157,7 +159,10 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
         if (readAccessDenied(error) || boundaryError(error)) setPage(undefined)
         reportInvalid(error)
         setFailure({ key: queryKey, message: readFailure(error, '과거 운동을 불러오지 못했어요.') })
-      }).finally(() => { if (flight.current === abort) flight.current = null })
+      }).finally(() => {
+        if (flight.current === abort) flight.current = null
+        setRetrying(value => value?.key === queryKey && value.attempt === retry ? undefined : value)
+      })
     return () => { abort.abort(); flight.current?.abort() }
   }, [api, userId, dataGeneration, period, zone, term, searchOpen, tag, searchContext, queryKey, currentKey, retry])
 
@@ -187,7 +192,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
     }
   }
   const rows = retained?.rows ?? []
-  const feedback = useReadErrorToast(searchOpen && rows.length && !moreBusy ? issue?.message : null)
+  const feedback = useReadErrorToast(searchOpen && rows.length && !retryBusy && !moreBusy ? issue?.message : null)
   return <div className="stack"><SearchList tags={{label:'운동 부위',options:[{id:'ALL',name:'전체'},...Object.entries(catalogGroups).map(([id,g])=>({id,name:g.label}))],selected:retained?.tag ?? 'ALL',onSelect:setTag}}
     onSearchOpenChange={setSearchOpen} onCloseSearch={closeSearch} query={query} onQuery={onQuery} selected={selected}
     onClear={() => { closeSearch(); onClear() }} label="과거 운동 검색" issue={issue?.message}
@@ -198,9 +203,12 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
     emptyTitle="선택 기간에 승인 이력이 있는 운동이 없어요"
     onSelect={id=>{const row=current?.rows.find(e=>e.standardExerciseId===id);if(row){closeSearch();onSelect(row)}}}
     resultsFooter={issue
-      ? <RefreshButton loading={moreBusy} failure={!rows.length ? issue.message : null} onRefresh={() => {
+      ? <RefreshButton loading={retryBusy || moreBusy} failure={!rows.length ? issue.message : null} onRefresh={() => {
         if (issue.offset !== undefined && current) void more()
-        else { setFailure(undefined); retrySearch(value => value + 1) }
+        else {
+          setRetrying({ key: queryKey, attempt: retry + 1 })
+          retrySearch(retry + 1)
+        }
       }} />
       : retained?.next != null && <Button pending={moreBusy || !current} onClick={() => void more()}>운동 더 보기</Button>} />
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />

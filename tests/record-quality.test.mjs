@@ -15,7 +15,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 
-test('record wireframe quality: navigation, complete isolated preview, responsive layout', {timeout:180000}, async()=>{
+test('record wireframe quality: navigation, complete isolated preview, responsive layout', {timeout:180000}, async t=>{
  const captureEvidence=process.env.OVERLOAD_CAPTURE_RECORD_QUALITY === '1'
  const root=resolve('logs/record-quality');await mkdir(root,{recursive:true})
  const profile=await mkdtemp(resolve(root,'browser-'))
@@ -192,11 +192,20 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   })()`)
   assert.equal(desktopTabBar.scrollable && desktopTabBar.short, true, JSON.stringify(desktopTabBar))
   assert.deepEqual(desktopTabBar.waiting, desktopTabBar.filled, 'desktop tab bar and active hit area keep their position across document overflow changes')
+  const selectableResult = '.record-search:not([aria-busy="true"]) li > button:first-child:not(:disabled)'
   for(const scope of ['all','exercise','group','muscle']){
    await set('.record-search select',scope);await evaluate('document.querySelector(".record-search input").focus()');await set('.record-search input',scope==='all'?'프레스':'')
-   await wait(()=>evaluate('document.querySelectorAll(".record-search li button").length>0'),'search candidates '+scope)
+   await wait(()=>evaluate(`!!document.querySelector(${JSON.stringify(selectableResult)})`),'ready search candidates '+scope)
    await reactCapture('search-'+scope)
-   await evaluate('document.querySelector(".record-search li button").click()');await wait(()=>evaluate('!!document.querySelector(".record-chart[data-chart-kind=bar]")'),'selected graph '+scope)
+   const targetName=await wait(()=>evaluate(`(() => {
+     const option = document.querySelector(${JSON.stringify(selectableResult)})
+     const name = option?.querySelector('strong')?.textContent
+     if (!name) return false
+     option.click()
+     return name
+   })()`),'selectable graph candidate '+scope)
+   await wait(()=>evaluate(`document.querySelector(".record-pair span")?.textContent === ${JSON.stringify(targetName + ' · 선택한 기간')}
+     && !!document.querySelector(".record-chart[data-chart-kind=bar]")`),'selected graph '+scope)
    assert.doesNotMatch(await body(),/이 항목의 날짜별 운동량은 준비 중/)
    const selectedText=await evaluate('document.querySelector(".record-pair").textContent')
    await evaluate('document.querySelector(".record-search input").click();document.querySelector(".record-search input").focus()')
@@ -273,14 +282,30 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   await wait(async () => await switchState('0세트 포함') === 'false' && await zeroRows() === 0, 'zero rows hidden again')
   report.interactions.push('plan zero rows and growth guides stay independent across modes, presets, reentry and reload')
   await tab('기록');await click('주간 근육 통계 ›');await title('주간 근육 통계');await reactCapture('stats-groups');await click('근육별');await reactCapture('stats-muscles');await click('총중량')
-  await tab('기록');await click('성장 추적 ›');await title('성장 추적');await reactCapture('growth');await click('1개월');assert.ok(await evaluate('!!document.querySelector(".growth-graph circle")'));await click('6개월');await evaluate('document.querySelector(".record-search input").focus()');await set('.record-search input','랫');await wait(()=>evaluate('document.querySelectorAll(".record-search li button").length>0'),'growth candidates');await evaluate('document.querySelector(".record-search li button").click()');assert.match(await body(),/승인 중량 변경 기록이 없어요/);report.interactions.push('weekly actuals sets/volume; growth period, search, empty approval history')
+  await tab('기록');await click('성장 추적 ›');await title('성장 추적');await reactCapture('growth')
+  await click('1개월');assert.ok(await evaluate('!!document.querySelector(".growth-graph circle")'))
+  await click('6개월')
+  await evaluate('document.querySelector(".record-search input").focus()')
+  await set('.record-search input','랫')
+  await wait(async () => (await body()).includes('검색 결과가 없어요'), 'exercise without approvals is excluded')
+  assert.equal(await evaluate('document.querySelectorAll(".record-search li button").length'), 0)
+  await set('.record-search input','벤치')
+  await wait(() => evaluate('document.querySelector(".record-search li strong")?.textContent.includes("벤치")'), 'approved growth candidate')
+  await evaluate('document.querySelector(".record-search li button").click()')
+  await wait(() => evaluate('!!document.querySelector(".growth-graph circle")'), 'approved growth chart')
+  await click('선택 해제', '.record-search button')
+  await wait(async () => (await body()).includes('승인 중량 변경 기록이 없어요'), 'empty approval history after clearing')
+  report.interactions.push('weekly actuals sets/volume; growth period, approved-only search, empty approval history')
   await tab('기록');await click('운동 현황 ›');await title('운동 현황')
   await click('주간');await evaluate('document.querySelector('+JSON.stringify('button[aria-label="달력 열기"]')+').click()');await evaluate('document.querySelector('+JSON.stringify('button[aria-label="2026-11-11"]')+').click()')
   await wait(()=>evaluate('document.querySelectorAll("[data-week-day] [data-week-info]").length===7'),'activity day evidence')
   await wait(()=>evaluate('!!document.querySelector(".record-statistics-body")'),'current weekly achievement loaded')
   const activityMarks=await evaluate('[...document.querySelectorAll("[data-week-day] [data-week-info]")].map(e=>e.textContent)')
   await tab('홈')
-  assert.deepEqual(await evaluate('[...document.querySelectorAll("strong[data-status]")].map(e=>/^[월화수목금토일]$/.test(e.textContent)?"·":e.textContent)'),activityMarks)
+  const homeWeekMarks = '[aria-label="이번 주 일정"] button strong[data-state]'
+  await wait(() => evaluate(`document.querySelectorAll('${homeWeekMarks}').length === 7`), 'Home publishes its weekly marks')
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('${homeWeekMarks}')]
+    .map(mark => /^[월화수목금토일]$/.test(mark.textContent) ? '·' : mark.textContent)`), activityMarks)
   report.interactions.push('home and activity share identical date status glyphs')
   await tab('기록');await click('전체 보기 ›');await title('전체 운동 이력');await reactCapture('history')
   await evaluate('document.querySelector('+JSON.stringify('button[aria-label="이전 기간"]')+').click()');await wait(()=>evaluate('document.querySelector(".record-period-row b").textContent.includes("2026/10")'),'October')
@@ -422,15 +447,20 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   assert.equal(await evaluate('document.querySelector(".approval-toolbar button:last-child").textContent'),'전체 승인')
   await evaluate('window.__beforeSeventhReload=true');await send('Page.reload');await wait(()=>evaluate('!window.__beforeSeventhReload'),'new document');await title('운동 기록 요약');assert.ok(await evaluate('[...document.querySelectorAll(".approval-toolbar button")].some(e=>e.textContent==="전체 승인"&&!e.disabled)'));assert.equal(await evaluate('!!document.querySelector(\'[aria-label="중량 검토 카드"]\')'),true);assert.match(await body(),/WEIGHT/)
   assert.equal(await evaluate('document.querySelectorAll("[data-weight-review]").length'),3)
+  await click('승인 보류', '.approval-toolbar button')
+  await wait(() => evaluate(`!document.querySelector('[aria-label="중량 검토 카드"]')
+    && [...document.querySelectorAll('summary h2')].some(heading => heading.textContent === '중량 변경 승인 이력')`), 'defer to read-only approval history')
+  assert.match(await body(), /미승인/)
   assert.deepEqual(api,[]);assert.equal(await evaluate('indexedDB.databases().then(x=>x.length)'),0)
   report.interactions.push('full approval simulation, reload reset, no writes')
   report.interactions.push('finish-only weight review; selected/zero approval; weight modal cancel/confirm; memory-only approval')
-  await verifyFourthUi({go,title,click,set,evaluate,send,wait,width,capture,tab,body,report})
-  await verifyFifthUi({go,title,click,set,evaluate,send,wait,width,capture,tab,body,report})
-  await verifySixthUi({go,title,click,set,evaluate,send,wait,width,capture,tab,body,report})
-  await verifySeventhUi({go,title,click,set,evaluate,send,wait,width,capture,tab,body,report})
-  await verifyEighthUi({go,title,click,set,evaluate,send,wait,width,capture,tab,body,report})
-  await verifyNinthUi({go,title,click,set,evaluate,send,wait,width,capture,tab,body,report})
+  const recordChecks = {go,title,click,set,evaluate,send,wait,width,capture,tab,body,report}
+  await t.test('record navigation and period publication', () => verifyFourthUi(recordChecks))
+  await t.test('weight approval and history interactions', () => verifyFifthUi(recordChecks))
+  await t.test('search selection and cached records', () => verifySixthUi(recordChecks))
+  await t.test('search tags and filtering', () => verifySeventhUi(recordChecks))
+  await t.test('recent records and exercise details', () => verifyEighthUi(recordChecks))
+  await t.test('pointer search interactions', () => verifyNinthUi(recordChecks))
   // The reference authoring shell is removed only inside this isolated test page.
   // The original HTML, its phone contents, styles and data remain unchanged on disk.
   await go('/docs/product/Overload_UI_Baseline_Wireframe_v0.9.html')

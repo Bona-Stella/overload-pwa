@@ -44,7 +44,15 @@ window.boundaryWeightReview = (scope, id) => new Promise((resolve, reject) => {
             sets: [1, 2, 3].map(ordinal => ({ performedSetId: crypto.randomUUID(), ordinal, reps: 10, contributes: candidate })) } }] } })
   }
 })
-const authentication = { getSnapshot: () => window.boundaryAuth, invalidateLocalWorkoutAccess() {} }
+const authentication = {
+  getSnapshot: () => window.boundaryAuth,
+  invalidateLocalWorkoutAccess() {},
+  async readDevices(userId, signal) {
+    signal.throwIfAborted()
+    if (userId !== window.boundaryAuth.userId) throw Error('Device fixture account changed')
+    return { userId, currentDeviceId: null, devices: [] }
+  },
+}
 
 function OverviewProbe() {
   const [tab, setTab] = React.useState('home')

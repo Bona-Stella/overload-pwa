@@ -314,16 +314,25 @@ test('real React reconciliation respects workout, settings, account, generation 
     await wait(() => evaluate('typeof window.releaseGrowth === "function"'))
     assert.equal(await visible(plot), false, 'the first chart waits for its approved history')
     await evaluate('window.releaseGrowth()')
+    const selectedGrowthPeriod = () => evaluate(`document.querySelector('[aria-label="성장 추적 기간"] [aria-pressed="true"]').textContent`)
+    const latestGrowthWeight = () => evaluate(`document.querySelector('.growth-latest')?.textContent`)
     await wait(() => visible(plot))
+    assert.equal(await latestGrowthWeight(), '25kg')
+    assert.equal(await selectedGrowthPeriod(), '3개월')
     await evaluate(`[...document.querySelectorAll('[aria-label="성장 추적 기간"] button')].find(b=>b.textContent==='전체').click()`)
     await wait(() => evaluate('typeof window.releaseGrowth === "function"'))
-    assert.equal(await visible(plot), false, 'a different period does not reuse the prior chart')
+    assert.equal(await visible(plot), true, 'the published chart stays visible while another period loads')
+    assert.equal(await latestGrowthWeight(), '25kg')
+    assert.equal(await selectedGrowthPeriod(), '3개월')
     await evaluate('window.releaseGrowth(true)')
     await wait(() => visible('.growth-screen [role="alert"]'))
+    assert.equal(await latestGrowthWeight(), '25kg')
+    assert.equal(await selectedGrowthPeriod(), '3개월')
     await evaluate("[...document.querySelectorAll('.growth-screen button')].find(b=>b.textContent==='새로고침').click()")
     await wait(() => evaluate('typeof window.releaseGrowth === "function"'))
     await evaluate('window.releaseGrowth()')
-    await wait(() => evaluate(`document.querySelector('${plot}') && document.querySelector('.growth-latest').textContent==='30kg'`))
+    await wait(async () => await visible(plot) && await latestGrowthWeight() === '30kg')
+    assert.equal(await selectedGrowthPeriod(), '전체')
     await evaluate('window.graphBoundary=null')
     await send('Emulation.clearDeviceMetricsOverride')
     await evaluate("window.renderBoundary('A','0',false,false,'settings')")
@@ -471,15 +480,23 @@ test('real React reconciliation respects workout, settings, account, generation 
           return detail;
         };
         publish(remote);
-        window.handoffRead = async () => window.handoffOffline ? null : publish(window.handoffClosed ?? remote);
+        window.handoffReads = [];
+        window.handoffRead = async () => {
+          window.handoffReads.push(window.handoffOffline ? 'unavailable' : window.handoffClosed?.status ?? 'ACTIVE');
+          return window.handoffOffline ? null : publish(window.handoffClosed ?? remote);
+        };
       `)
       await wait(() => evaluate('!!(' + continueButton + ')'))
       assert.equal(await evaluate('!!(' + handoff + ')'), false)
       await evaluate('(' + continueButton + ').click()')
       await wait(() => evaluate('!!(' + handoff + ')'))
       await evaluate(`window.handoffOffline = true; window.dispatchEvent(new Event('online'))`)
+      await wait(() => evaluate('window.handoffReads.includes("unavailable")'))
       await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
-      assert.equal(await evaluate('!!(' + handoff + ')'), true)
+      assert.equal(await evaluate('!!(' + handoff + ')'), true, await evaluate(`JSON.stringify({
+        session: window.boundaryState.detail?.status, reads: window.handoffReads, route: history.state?.overloadNavigation?.values,
+        headings: [...document.querySelectorAll('main h1')].map(heading => heading.textContent)
+      })`))
       await evaluate(`window.handoffOffline = false; window.handoffClosed = { ...window.boundaryState.detail, status: ${JSON.stringify(closedStatus)},
         version: '1', closedAt: new Date().toISOString() }; window.dispatchEvent(new Event('online'))`)
       const startButton = findButton('운동 시작')

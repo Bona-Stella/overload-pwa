@@ -151,15 +151,18 @@ export async function verifyWorkoutProcess({ origin, send, evaluate, wait, click
   await homeStatus('바벨 스쿼트 · 시작 전')
   await click('운동·세트 편집')
   await wait(async () => (await text(frame + ' footer')) === '편집 닫기', 'editing label')
-  const colors = await evaluate(`(() => {
-    const close = document.querySelector('${footer}')
-    return [getComputedStyle(close).color, getComputedStyle(close).getPropertyValue('--text-primary').trim(),
-      getComputedStyle(close).getPropertyValue('--status-danger-text').trim()]
+  const actionStyle = () => evaluate(`(async () => {
+    const button = document.querySelector('${footer}')
+    await new Promise(requestAnimationFrame)
+    await Promise.all(button.getAnimations().map(animation => animation.finished.catch(() => {})))
+    const style = getComputedStyle(button)
+    return [style.color, style.backgroundColor, style.fontSize, style.fontWeight, style.borderRadius, button.getBoundingClientRect().height]
   })()`)
-  assert.equal(colors[0], rgb(colors[1]))
-  assert.notEqual(colors[0], rgb(colors[2]))
+  const editStyle = await actionStyle()
   await action('편집 닫기')
   await action('운동 시작하기')
+  await wait(async () => (await text(frame + ' footer')) === '1세트 완료', 'set completion is ready')
+  assert.deepEqual(await actionStyle(), editStyle, 'closing the editor shares the set completion style')
   await action('1세트 완료')
   await wait(async () => (await text(frame + ' footer'))?.includes('남은 유산소 건너뛰고 종료'), 'weight/cardio choice')
   await expectTitle('바벨 스쿼트')

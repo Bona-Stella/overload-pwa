@@ -20,6 +20,7 @@ test('D-01 integrated Preview cardio completion segment', { timeout: 60000 }, ()
 test('E-01 workout clock and J-02 workout prep, edit footer, and plate layout', { timeout: 60000 }, () => runPresetReview('clock'))
 test('F-56 rest display, settings preview and alert playback', { timeout: 90000 }, () => runPresetReview('rest'))
 test('Q-01-R blocks workout input through rest screen transitions', { timeout: 45000 }, () => runPresetReview('rest-input'))
+test('workout preview retains session transitions from START through summary', { timeout: 90000 }, () => runPresetReview('process'))
 
 async function runPresetReview(focus) {
   const root = resolve('logs/preset-review')
@@ -123,7 +124,7 @@ async function runPresetReview(focus) {
     const origin = 'http://127.0.0.1:' + vite.httpServer.address().port
     browser = spawn(chromeExecutable(),
       ['--headless', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--no-first-run',
-        '--disable-background-networking', '--no-proxy-server', '--disable-extensions', '--no-default-browser-check', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
+        '--disable-background-networking', '--no-proxy-server', '--disable-extensions', '--mute-audio', '--no-default-browser-check', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
     const port = await wait(async () => {
       try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false }
     }, 'Chrome')
@@ -160,6 +161,13 @@ async function runPresetReview(focus) {
       await verifyRestInputShield({ origin, send, evaluate, wait, click })
       assert.deepEqual(apiRequests, [])
       assert.deepEqual(errors, [])
+      return
+    }
+    if (focus === 'process') {
+      await verifyWorkoutProcess({ origin, send, evaluate, wait, click, verifyWidth })
+      assert.deepEqual(apiRequests, [])
+      assert.deepEqual(errors, [])
+      assert.equal(await evaluate(`indexedDB.databases().then(dbs => dbs.every(db => db.name === 'overload.review-combination-memos.v1'))`), true)
       return
     }
     await wait(async () => !(await send('Page.navigate', { url: origin + '/routine-preview?tab=home' })).errorText, 'page navigation')
@@ -399,9 +407,16 @@ async function runPresetReview(focus) {
     const blueDate = 'rgb(108, 147, 198)'
     const activeTodayInk = [blueDate, 'rgb(240, 241, 244)', 'rgb(240, 241, 244)']
     const inactiveTodayInk = [blueDate, 'rgb(169, 173, 183)', 'rgb(169, 173, 183)']
-    const mutedCapsule = [false, '1px', 'rgb(53, 57, 65)', '999px']
+    const selectedCapsule = ['2px', blueDate, '999px']
+    const mutedCapsule = ['1px', 'rgb(53, 57, 65)', '999px']
+    const unselectedCapsule = ['1px', 'rgba(0, 0, 0, 0)', '999px']
     const todayIndex = await evaluate(`Array.from(document.querySelectorAll('${weekCard} button[aria-pressed]')).findIndex(button => button.ariaCurrent === 'date')`)
-    const todayActive = Array.from({ length: 7 }, (_, i) => i === todayIndex ? [true, '2px', blueDate, '999px'] : mutedCapsule)
+    const otherIndex = todayIndex === 0 ? 1 : 0
+    const expectedCapsules = selected => Array.from({ length: 7 }, (_, i) => [
+      i === todayIndex, ...(i === selected ? selectedCapsule : i === todayIndex ? mutedCapsule : unselectedCapsule),
+    ])
+    const waitForDate = selector => wait(() => evaluate(
+      `document.querySelector(${JSON.stringify(selector)})?.ariaPressed === 'true'`), 'selected home date')
     const pressWeekDate = async selector => {
       const point = await evaluate(`(() => {
         const target = document.querySelector(${JSON.stringify(selector)})
@@ -412,15 +427,19 @@ async function runPresetReview(focus) {
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', buttons: 1, clickCount: 1 })
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 })
     }
-    assert.deepEqual(await dateCapsules(), todayActive)
+    const savedDateIndex = await evaluate(`[...document.querySelectorAll('${weekCard} button[aria-pressed]')].findIndex(button => button.ariaPressed === 'true')`)
+    assert.ok(savedDateIndex >= 0)
+    assert.deepEqual(await dateCapsules(), expectedCapsules(savedDateIndex))
     await pressWeekDate(todayDate)
+    await waitForDate(todayDate)
+    assert.deepEqual(await dateCapsules(), expectedCapsules(todayIndex))
     const todayDetail = await dateDetail()
     assert.deepEqual(await dateInk(todayDate), activeTodayInk)
     assert.equal(await dateNumberOpacity(todayDate), '1')
     assert.deepEqual(await todayFill(), ['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)'])
     await pressWeekDate(otherDate)
-    assert.deepEqual(await dateCapsules(), todayActive.map((capsule, i) => i === (todayIndex === 0 ? 1 : 0)
-      ? [false, '2px', blueDate, '999px'] : capsule[0] ? [true, ...mutedCapsule.slice(1)] : capsule))
+    await waitForDate(otherDate)
+    assert.deepEqual(await dateCapsules(), expectedCapsules(otherIndex))
     assert.deepEqual(await dateInk(todayDate), inactiveTodayInk)
     assert.equal(await dateNumberOpacity(todayDate), '0.9')
     assert.equal((await dateInk(otherDate))[0], blueDate)
@@ -428,13 +447,14 @@ async function runPresetReview(focus) {
     const otherDetail = await dateDetail()
     assert.notEqual(otherDetail, todayDetail)
     await pressWeekDate(weekCard + ' h2')
-    assert.deepEqual(await dateCapsules(), todayActive)
+    assert.deepEqual(await dateCapsules(), expectedCapsules(otherIndex))
     assert.deepEqual(await dateInk(todayDate), activeTodayInk)
     assert.equal(await dateNumberOpacity(todayDate), '1')
-    assert.equal(await dateDetail(), otherDetail, 'leaving the date grid clears the highlight only')
+    assert.equal(await dateDetail(), otherDetail, 'leaving the date grid retains the selected date and its content')
     assert.equal(await evaluate(`document.querySelector('${otherDate}').ariaPressed`), 'true')
     await pressWeekDate(todayDate)
-    assert.deepEqual(await dateCapsules(), todayActive)
+    await waitForDate(todayDate)
+    assert.deepEqual(await dateCapsules(), expectedCapsules(todayIndex))
     assert.equal(await dateDetail(), todayDetail)
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
@@ -911,7 +931,7 @@ async function runPresetReview(focus) {
       await click('확인', 'textContent', 'dialog[open] button')
     }
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${restPage} dt, ${restPage} dd strong')].map(e => e.textContent)`),
-      ['1~5회', '03:00', '6~10회', '02:30', '11~12회', '02:00', '13회 이상', '01:30'])
+      ['1~5회', '03:30', '6~10회', '03:00', '11~15회', '02:00', '16회 이상', '01:30'])
     const cardAction = restPage + ' form .app-card > div:first-child > button'
     assert.equal(await evaluate(`document.querySelectorAll('${restPage} header img[alt="OVERLOAD"]').length`), 0)
     assert.equal(await evaluate(`document.querySelectorAll('${restPage} header button').length`), 1)
@@ -927,40 +947,43 @@ async function runPresetReview(focus) {
     for (const width of [320, 375, 393, 430, 1280]) {
       await verifyWidth(width)
       const layout = await evaluate(`(() => {
-        const page = document.querySelector('${restPage}'), inputs = [...page.querySelectorAll('input[inputmode="numeric"]')];
-        const firstRow = inputs[0].parentElement, headings = [...firstRow.previousElementSibling.children];
+        const page = document.querySelector('${restPage}'), rows = [...page.querySelectorAll('[data-rest-row]')];
+        const firstRow = rows[0], headings = [...firstRow.previousElementSibling.children];
         const centers = headings.map(e => (e.getBoundingClientRect().left + e.getBoundingClientRect().right) / 2);
-        const centered = inputs.every(input => [...input.parentElement.children].slice(0, 3).every((cell, column) => {
+        const centered = rows.every(row => [...row.querySelectorAll('[data-rest-field]')].every((cell, column) => {
           const {left,right} = cell.getBoundingClientRect();
           return Math.abs((left+right)/2-centers[column]) < .5 && getComputedStyle(cell).textAlign === 'center';
         }));
         const geometry = cell => { const s = getComputedStyle(cell); return [s.height,s.border,s.borderRadius,s.fontSize,s.padding]; };
-        const lastBound = inputs.at(-1).previousElementSibling, lastBoundStyle = getComputedStyle(lastBound);
-        const numericStyle = getComputedStyle(inputs.at(-1));
+        const lastRow = rows.at(-1), lastBound = lastRow.querySelector('[data-rest-field="end"]'), lastBoundStyle = getComputedStyle(lastBound);
+        const seconds = lastRow.querySelector('button[data-rest-field="seconds"]'), numericStyle = getComputedStyle(seconds);
         const remove = [...page.querySelectorAll('button[aria-label$="구간 삭제"]')];
         const save = page.querySelector('[type=submit]'), saveStyle = getComputedStyle(save);
-        return {centered, labels:headings.map(e=>e.textContent), inputGeometry:[geometry(lastBound),geometry(inputs.at(-1))],
-          lastBound:[lastBound.textContent,lastBound.tagName,lastBound.tabIndex,lastBound.isContentEditable,lastBoundStyle.cursor],
+        return {centered, labels:headings.map(e=>e.textContent), inputGeometry:[geometry(lastBound),geometry(seconds)],
+          lastBound:[lastBound.textContent,lastBound.tagName,lastBound.tabIndex,lastBound.isContentEditable],
+          passiveCursor:!['text', 'pointer'].includes(lastBoundStyle.cursor),
           mutedBound:lastBoundStyle.backgroundColor !== numericStyle.backgroundColor && lastBoundStyle.color !== numericStyle.color,
-          readOnly:page.querySelectorAll('input[readonly]').length,
-          deleteColumn:remove.every((e,i)=>e.disabled && e.getBoundingClientRect().left >= inputs[i].getBoundingClientRect().right
+          startValues:rows.map(row=>{const cell=row.querySelector('[data-rest-field="start"]');return [cell.tagName,cell.textContent]}),
+          wheelCount:page.querySelectorAll('[data-rest-row] button[aria-haspopup="dialog"]').length,
+          deleteColumn:remove.every((e,i)=>!e.disabled && e.getBoundingClientRect().left >= rows[i].querySelector('[data-rest-field="seconds"]').getBoundingClientRect().right
             && Math.abs(e.getBoundingClientRect().left-remove[0].getBoundingClientRect().left)<.5),
-          addDisabled:[...page.querySelectorAll('button')].find(e=>e.textContent==='+ 구간 추가').disabled,
+          addEnabled:![...page.querySelectorAll('button')].find(e=>e.textContent==='+ 구간 추가').disabled,
           saveHeight:save.getBoundingClientRect().height, saveColors:[saveStyle.backgroundColor,saveStyle.color],
           labelGap:firstRow.firstElementChild.getBoundingClientRect().top-firstRow.previousElementSibling.getBoundingClientRect().bottom};
       })()`)
-      assert.ok(layout.centered && layout.deleteColumn && layout.addDisabled, `column alignment at ${width}`)
-      assert.deepEqual(layout.labels, ['시작 세트', '끝 세트', '휴식 (초)'])
+      assert.ok(layout.centered && layout.deleteColumn && layout.addEnabled, `column alignment at ${width}`)
+      assert.deepEqual(layout.labels, ['시작 반복', '끝 반복', '휴식 (초)'])
       assert.deepEqual(layout.inputGeometry[0], layout.inputGeometry[1], `cell dimensions at ${width}`)
-      assert.deepEqual(layout.lastBound, ['이상', 'SPAN', -1, false, 'default'])
-      assert.ok(layout.mutedBound, `inactive surface at ${width}`)
-      assert.equal(layout.readOnly, 7)
+      assert.deepEqual(layout.lastBound, ['이상', 'SPAN', -1, false])
+      assert.ok(layout.mutedBound && layout.passiveCursor, `inactive surface at ${width}`)
+      assert.deepEqual(layout.startValues, [['SPAN','1'],['SPAN','6'],['SPAN','11'],['SPAN','16']])
+      assert.equal(layout.wheelCount, 7)
       assert.equal(layout.saveHeight, 48)
       assert.deepEqual(layout.saveColors, ['rgb(240, 241, 244)', 'rgb(17, 18, 22)'])
       assert.ok(layout.labelGap <= 12)
     }
     await verifyWidth(393)
-    const boundSelector = `${restPage} [aria-label="13회 이상 시작 반복"] + span`
+    const boundSelector = `${restPage} [data-rest-row]:last-of-type [data-rest-field="end"]`
     const boundCenter = await evaluate(`(() => { const r = document.querySelector(${JSON.stringify(boundSelector)}).getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2} })()`)
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...boundCenter, button: 'left', clickCount: 1 })
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...boundCenter, button: 'left', clickCount: 1 })
@@ -990,8 +1013,7 @@ async function runPresetReview(focus) {
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(restSeconds)}).textContent`), '185')
     await click('취소', 'textContent', cardAction)
     await click('버리기', 'textContent', 'dialog[open] button')
-    await wait(async () => (await body()).includes('03:00'), 'discarded rest time draft')
-    assert.match(await body(), /03:00/)
+    await wait(() => evaluate(`document.querySelector('${restPage} dt')?.nextElementSibling.textContent.trim() === '03:30'`), 'discarded rest time draft')
     await click('편집', 'textContent', cardAction); await setRest('185')
     await click('변경 사항 저장', 'textContent', restPage + ' button')
     assert.match(await body(), /연결을 확인하지 못했습니다. 입력을 유지/)
@@ -1148,7 +1170,6 @@ async function runPresetReview(focus) {
     await wait(() => evaluate(`document.activeElement.ariaLabel === ${JSON.stringify(detailLabel)}`), 'focus returns to the result that opened the detail')
     await verifyWorkoutReview({ origin, send, evaluate, wait, click, set, body, verifyWidth, drag })
     await verifyExerciseSwipe({ origin, send, evaluate, wait, click, set, verifyWidth })
-    await verifyWorkoutProcess({ origin, send, evaluate, wait, click, verifyWidth })
     assert.deepEqual(apiRequests, [])
     assert.deepEqual(errors, [])
     assert.equal(await evaluate(`indexedDB.databases().then(dbs => dbs.every(db => db.name === 'overload.review-combination-memos.v1'))`), true)

@@ -27,10 +27,11 @@ export async function verifyNinthUi({go,title,click,set,evaluate,send,wait,width
   assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group],.record-search ul").length'),0)
   assert.equal(await evaluate('document.activeElement===document.querySelector(".record-search input")'),false)
   await pointer('.record-search input');await set('.record-search input','벤치');await settle()
-  await wait(()=>evaluate('!!document.querySelector(".record-search li strong")'), 'search suggestions for '+screen)
-  const name=await evaluate('document.querySelector(".record-search li strong").textContent')
+  const candidate = '.record-search li > button:first-child:not(:disabled)'
+  const name=await wait(()=>evaluate(`document.querySelector(${JSON.stringify(candidate + ' strong')})?.textContent`), 'actionable search suggestions for '+screen)
   if(screen!=='운동 종목 보기'){
-   await pointer('.record-search li > button:first-child')
+   await pointer(candidate)
+   await wait(()=>evaluate(`document.querySelector('.record-search input').value === ${JSON.stringify(name)}`), 'published selection for '+screen)
    assert.equal(await evaluate('document.querySelector(".record-search input").value'),name)
    assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group],.record-search ul").length'),0)
    await pointer('.search-disclosure')

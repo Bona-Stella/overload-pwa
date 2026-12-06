@@ -53,7 +53,10 @@ window.AudioContext=class extends EventTarget{
  createOscillator(){
   const context=this
   let timer
-  return {frequency:{value:0},connect(g){return g},disconnect(){},start(){window.feedbackAudio.starts++},stop(at){
+  return {frequency:{value:0},connect(g){return g},disconnect(){},start(){
+   window.feedbackAudio.starts++
+   window.feedbackAudio.onStart?.()
+  },stop(at){
    clearTimeout(timer)
    if(at===undefined)window.feedbackAudio.stops++
    else timer=setTimeout(()=>this.onended?.(),Math.max(0,(at-context.currentTime)*1000))

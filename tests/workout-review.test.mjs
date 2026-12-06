@@ -30,7 +30,7 @@ test('review sessions independently preserve initial plan, actual equipment and 
 })
 
 test('review rest uses goal bands and final sets stop countdown while cancellation restores drafts', () => {
-  for (const [max, seconds] of [[5, 180], [6, 150], [10, 150], [11, 120], [12, 120], [13, 90]]) {
+  for (const [max, seconds] of [[5, 210], [6, 180], [10, 180], [11, 120], [15, 120], [16, 90]]) {
     const session = initial(), weight = { ...session.weights[0], max }
     const updated = model.finishSet(session, weight, weight.sets[0], 2000, false)
     assert.equal(model.restRemaining(updated.weights[0], 2000), seconds)
@@ -38,11 +38,11 @@ test('review rest uses goal bands and final sets stop countdown while cancellati
   let session = initial()
   for (let index = 0; index < 3; index++) {
     const weight = session.weights[0]
-    session = model.finishSet(session, weight, weight.sets[index], 2000 + index * 200000, false)
+    session = model.finishSet(session, weight, weight.sets[index], 2000 + index * 240000, false)
   }
   assert.equal(model.weightDone(session.weights[0]), true)
   assert.equal(model.restRemaining(session.weights[0], 500000), 0)
-  assert.deepEqual(session.transition, { exerciseId: session.weights[0].id, at: 402000 })
+  assert.deepEqual(session.transition, { exerciseId: session.weights[0].id, at: 482000 })
   const undone = model.cancelSet(session.weights[0], 3)
   assert.equal(undone.sets[2].result, undefined)
   assert.equal(undone.sets[2].draft.reps, '8')

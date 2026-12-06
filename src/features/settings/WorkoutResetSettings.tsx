@@ -54,9 +54,21 @@ export function WorkoutResetSettings({ userId, active, controller, proofReturn, 
   const [issue, setIssue] = useState<string>()
   const flight = useRef<AbortController | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const resetTrigger = useRef<HTMLButtonElement>(null)
+  const restoreFocusOnDismiss = useRef(false)
 
   const showingOutcome = !!outcome
   useLayoutEffect(() => { if (active) heading.current?.focus({ preventScroll: true }) }, [active, showingOutcome])
+  useEffect(() => {
+    if (!active) { restoreFocusOnDismiss.current = false; return }
+    if (confirmation || pending || !restoreFocusOnDismiss.current) return
+    restoreFocusOnDismiss.current = false
+    // The trigger is disabled before Dialog opens. Restore it once React has unlocked it.
+    if (document.activeElement !== document.body) return
+    const trigger = resetTrigger.current
+    if (trigger?.isConnected && !trigger.disabled) trigger.focus({ preventScroll: true })
+    if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true })
+  }, [active, confirmation, pending])
   useEffect(() => {
     if (!active) return
     onExitGuard(() => !flight.current)
@@ -175,12 +187,18 @@ export function WorkoutResetSettings({ userId, active, controller, proofReturn, 
       {issue && <StatusNotice error>{issue}</StatusNotice>}
       {unconfirmed ? <Button variant="primary" loading={pending === 'check'} keepLabelDuringLoading
         onClick={() => void run('check', signal => reconcile(unconfirmed, signal))}>현재 운동 데이터 다시 확인</Button>
-        : <Button variant="destructive" pending={!!confirmation || pending === 'submit'} loading={pending === 'prepare'}
-          keepLabelDuringLoading onClick={() => void prepare()}>{title}</Button>}
+        : <Button ref={resetTrigger} variant="destructive" pending={!!confirmation || pending === 'submit'} loading={pending === 'prepare'}
+          keepLabelDuringLoading onClick={event => {
+            event.currentTarget.focus({ preventScroll: true })
+            void prepare()
+          }}>{title}</Button>}
     </>}
     <ActionDialog kind="destructive" open={active && !!confirmation} title="전체 운동 데이터를 초기화할까요?"
       description={<><p>모든 개인 운동 데이터, 진행 중인 운동과 미전송 데이터가 삭제되고 운동 설정이 기본값으로 돌아가요.</p>
         <p>계정과 로그인 상태는 유지돼요. 삭제된 운동 기록은 복구할 수 없어요.</p></>}
-      cancelLabel="취소" confirmLabel="초기화" pending={pending === 'submit'} onConfirm={submit} onDismiss={() => setConfirmation(undefined)} />
+      cancelLabel="취소" confirmLabel="초기화" pending={pending === 'submit'} onConfirm={submit} onDismiss={() => {
+        restoreFocusOnDismiss.current = true
+        setConfirmation(undefined)
+      }} />
   </section>
 }

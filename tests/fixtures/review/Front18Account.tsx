@@ -26,6 +26,7 @@ export function Front18Account({ onBack }: { onBack: () => void }) {
     let lifetime: AbortController | undefined
     const api = Object.assign(new AuthApi(async () => { throw new AuthError('NETWORK') }), {
       session: async () => ({ userId: scope.userId }), refreshCsrf: async () => {}, clearCsrf: ignore,
+      devices: async () => ({ userId: scope.userId, currentDeviceId: null, devices: [] }),
       contact: async () => contact.status === 'VERIFIED' ? { ...contact, emailLoginLinked: identities.includes(email) } : contact,
       identities: (signal?: AbortSignal) => {
         const failed = readUnavailable > 0

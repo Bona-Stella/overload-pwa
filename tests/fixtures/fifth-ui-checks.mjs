@@ -30,9 +30,15 @@ export async function verifyFifthUi({go,title,click,set,evaluate,send,wait,width
   await byLabel('검색 목록 닫기')
  }
  for(const scope of ['all','exercise','group','muscle']){
-  await set('.record-search select',scope);await evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');await wait(()=>evaluate('document.querySelectorAll(".record-search li button").length>0'),'scope opens '+scope)
-  await evaluate('document.querySelector(".record-search li button").click()')
-  const selected=await wait(()=>evaluate('document.querySelector(".record-search input")?.value'),'selected filter '+scope)
+  await set('.record-search select',scope)
+  const selected=await wait(()=>evaluate(`(() => {
+    const option = document.querySelector('.record-search:not([aria-busy="true"]) li > button:first-child:not(:disabled)')
+    const name = option?.querySelector('strong')?.textContent
+    if (!name) return false
+    option.click()
+    return name
+  })()`),'actionable scope candidate '+scope)
+  await wait(()=>evaluate(`document.querySelector('.record-search[data-search-state="SELECTED"] input')?.value === ${JSON.stringify(selected)}`),'selected filter '+scope)
   await byLabel('검색 목록 열기');await byLabel('검색 목록 닫기')
   assert.equal(await evaluate('document.querySelector(".record-search input").value'),selected)
   await byLabel('선택 해제')

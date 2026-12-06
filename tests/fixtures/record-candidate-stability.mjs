@@ -121,8 +121,25 @@ export function candidateStability({ performed, growth, hold, release, response,
     release(path, 'GET', response({ code: 'WORKOUT_DATA_READ_FAILED' }, 503))
     await until(() => visible(root + ' [data-refresh]'), 'candidate retry')
     check(name + ' failure keeps the previous confirmed rows', [readFrame().tag, readFrame().rows.length, readFrame().locked, readFrame().busy], ['전체', 3, true, false])
+    if (path === growth) {
+      const retrySelector = root + ' [data-refresh]'
+      const retryButton = visible(retrySelector)
+      const previous = display(readFrame())
+      const repeatedFailure = hold(path)
+      retryButton.click()
+      retryButton.click()
+      await until(() => repeatedFailure.length && retryButton.ariaBusy === 'true', 'growth retry is pending')
+      await flush()
+      check(name + ' a retry locks the same button and preserves the confirmed results', [
+        visible(retrySelector) === retryButton, retryButton.disabled, display(readFrame()), repeatedFailure.length,
+      ], [true, true, previous, 1])
+      release(path, 'GET', response({ code: 'WORKOUT_DATA_READ_FAILED' }, 503))
+      await until(() => visible(retrySelector) === retryButton && !retryButton.disabled, 'failed growth retry is actionable again')
+      check(name + ' retry failure leaves the same results and ends progress', [display(readFrame()), retryButton.ariaBusy], [previous, null])
+    }
     await tap('새로고침')
     await confirmed('가슴', 1)
+    check(name + ' successful retry removes the error action', !!visible(root + ' [data-refresh]'), false)
 
     const invalidated = hold(path)
     const original = readFrame()

@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 export async function verifySeventhUi({go,title,click,set,evaluate,send,wait,width,capture,tab,body,report}){
  const settle=()=>evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
  const tag=async name=>{await evaluate('(()=>{const g=document.querySelector("[aria-label=\\"운동 부위 필터\\"]")??document.querySelector("[aria-label=\\"근육 분류 필터\\"]");[...g.querySelectorAll("button")].find(b=>b.textContent==='+JSON.stringify(name)+').click()})()');await settle()}
- const names=()=>evaluate('[...document.querySelectorAll(".record-search li > button:first-child strong")].map(e=>e.textContent)')
+ const names=()=>evaluate('[...document.querySelectorAll(".record-search li > button:first-child:not(:disabled) strong")].map(e=>e.textContent)')
  await go('/routine-preview?tab=history');await tab('기록');await title('이번 주 요약');await click('운동 현황 ›');await title('운동 현황')
  await set('.record-search select','exercise');await settle()
  assert.deepEqual(await evaluate('[...document.querySelectorAll(".record-search [role=group] button")].map(b=>b.textContent)'),['전체','가슴','등','어깨','팔','하체','코어'])
- await tag('가슴');await wait(async()=> (await names()).includes('벤치 프레스'),'chest exercise search');assert.deepEqual(await names(),['벤치 프레스'])
- await evaluate('document.querySelector(".record-search li > button:first-child").click()');await settle()
+ await tag('가슴');await wait(async()=> (await names()).join(',')==='벤치 프레스','published chest exercise results');assert.deepEqual(await names(),['벤치 프레스'])
+ await evaluate('document.querySelector(".record-search li > button:first-child:not(:disabled)").click()');await settle()
  await set('.record-search select','muscle');await settle();assert.equal(await evaluate('document.querySelector(".record-search input").value'),'')
  await tag('등');await wait(async()=> (await names()).includes('광배근'),'back muscle search');assert.deepEqual((await names()).sort(),['광배근','중부승모근'].sort());assert.equal(await evaluate('document.querySelectorAll(".record-search li button[aria-label]").length'),0)
  await set('.record-search select','group');await settle();assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group]").length'),0)

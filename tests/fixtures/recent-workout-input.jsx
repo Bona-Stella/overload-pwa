@@ -17,7 +17,9 @@ const results = []
 const tick = () => new Promise(resolve => setTimeout(resolve, 10))
 async function until(check, label) {
   const end = performance.now() + 3000
-  while (!check()) {
+  for (;;) {
+    const result = check()
+    if (result) return result
     if (performance.now() > end) throw Error('Timed out waiting for ' + label)
     await tick()
   }
@@ -188,9 +190,13 @@ async function workoutCases() {
     w.currentExerciseId = id
   })
   await until(() => weights.requests.length === 6, 'new exercise')
+  const next = await until(() => {
+    const control = document.querySelector('[aria-label="운동 종목 이동"] button[aria-label="다음 운동 · 추가 부하"]')
+    return control?.checkVisibility() && !control.disabled && !control.closest('[inert]') && control
+  }, 'next exercise is actionable after the save queue settles')
   const beforeMove = weightFields()
   const moveTrace = trace(() => [document.querySelector('[data-swipe-current] h1')?.textContent, ...weightFields()])
-  document.querySelector('button[aria-label="다음 운동 · 추가 부하"]').click()
+  next.click()
   await until(() => local.currentExerciseId !== id, 'durable move')
   check('a pending new combination keeps the source exercise in place', weightFields(), beforeMove)
   weights.requests.at(-1).answer(weightResponse(7, '2.500001'))

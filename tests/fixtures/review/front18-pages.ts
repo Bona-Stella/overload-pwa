@@ -40,7 +40,9 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
   const modes = { routines: 'normal', details: 'normal', plan: 'normal', schedule: initialSchedule, records: 'normal', growthSearch: 'normal', growthDetails: 'normal' } as Record<string, ReadExample>
   const writes = { routines: 'normal', schedule: 'normal', rest: 'normal' } as Record<string, WriteExample>
   let nextRecordRefresh: RecordRefresh | null = null
+  let routineReads = 0
   const read = <T,>(key: string, signal: AbortSignal | undefined, result: (mode: ReadExample) => T, keepFailure = false) => {
+    if (key === 'routines') routineReads++
     const mode = modes[key]
     return reviewRead(signal, () => {
       if (mode === 'failed') {
@@ -169,6 +171,7 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
           occurredAt: lastApprovalAt, recordedAt: lastApprovalAt, source: 'WORKOUT', sessionId: recent.id }], nextCursor: null })),
   })
   return { api: api as WorkoutApi, transport, statistics, growth: growth as GrowthApi,
+    routineReadCount: () => routineReads,
     setRecordRefresh: (mode: RecordRefresh) => { nextRecordRefresh = mode },
     setRead: (key: string, mode: ReadExample) => { modes[key] = mode }, setWrite: (key: string, mode: WriteExample) => { writes[key] = mode },
     routines: listed, first, presetId: schedule.activeId,

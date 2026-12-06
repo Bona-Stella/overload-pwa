@@ -20,11 +20,21 @@ export async function verifySixthUi({go,title,click,set,evaluate,send,wait,width
   if(history)await open()
   await set('.record-search input','벤치');await waitResults()
   const selected=await evaluate('document.querySelector(".record-search li > button:first-child strong").textContent')
-  await evaluate('document.querySelector(".record-search li > button:first-child").click()');await settle()
+  const selectFirst = async () => {
+   await wait(() => evaluate(`(() => {
+    const option = [...document.querySelectorAll('.record-search li > button:first-child:not(:disabled)')]
+      .find(button => button.querySelector('strong')?.textContent === ${JSON.stringify(selected)})
+    if (!option) return false
+    option.click()
+    return true
+   })()`), 'actionable search candidate for '+name)
+   await wait(async () => await state() === 'SELECTED' && await input() === selected, 'published search selection for '+name)
+  }
+  await selectFirst()
   assert.equal(await state(),'SELECTED');assert.equal(await input(),selected)
   assert.equal(await evaluate('!!document.querySelector(".record-search ul,.search-selected")'),false)
   await x();assert.equal(await state(),'IDLE');assert.equal(await input(),'');assert.equal(await evaluate('!!document.querySelector(".record-search ul")'),false)
-  await open();await set('.record-search input','벤치');await waitResults();await evaluate('document.querySelector(".record-search li > button:first-child").click()');await settle()
+  await open();await set('.record-search input','벤치');await waitResults();await selectFirst()
   await open();await settle();assert.equal(await input(),selected)
   await x();await cleared();assert.equal(await state(),history?'IDLE':'EDITING');assert.equal(await input(),'')
   await evaluate('document.querySelector(".record-search input").dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))');await settle()
@@ -35,8 +45,15 @@ export async function verifySixthUi({go,title,click,set,evaluate,send,wait,width
    assert.equal(await evaluate('document.querySelectorAll(".record-search li button[aria-label]").length'),0,'candidate rows select the record search')
   } else {
    await set('.record-search input','벤치');await waitResults()
-   assert(await evaluate('document.querySelectorAll(".record-search li button[aria-label]").length>0'))
-   await evaluate('document.querySelector(".record-search li button[aria-label]").click()');await wait(()=>evaluate('!!document.querySelector(".catalog-detail-page")'),'existing exercise detail dialog')
+   const detailLabel = selected + ' 상세 보기'
+   await wait(() => evaluate(`(() => {
+    const detail = [...document.querySelectorAll('.record-search:not([aria-busy="true"]) li button[aria-label]:not(:disabled)')]
+     .find(button => button.ariaLabel === ${JSON.stringify(detailLabel)})
+    if (!detail) return false
+    detail.click()
+    return true
+   })()`),'actionable exercise detail for '+name)
+   await wait(()=>evaluate('!!document.querySelector(".catalog-detail-page")'),'existing exercise detail dialog')
    assert.match(await body(),/운동 상세/);await evaluate('[...document.querySelectorAll(".catalog-detail-page button")].find(b=>b.getAttribute("aria-label")==="운동 목록으로 돌아가기").click()');await settle()
    await open();await settle()
   }

@@ -49,19 +49,42 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   const beginSet = () => click('1세트 완료', 'footer button')
   const menu = () => click('검수 분류로 돌아가기')
   const refreshCases = {}
-  const fresh = async (name, selector = 'main [data-refresh]') => {
+  const fresh = async (name, selector = 'main [data-refresh]', checkDelay = false) => {
     const visibleRetry = `[...document.querySelectorAll(${JSON.stringify(selector)})].find(b => b.getClientRects().length)`
     await waitFor(() => evaluate(`!!(${visibleRetry}) && !(${visibleRetry}).disabled`), name + ' ready')
     const idle = await evaluate(`(() => {
       const b = ${visibleRetry};
       b.scrollIntoView({block:'center'});
       const {width, height} = b.getBoundingClientRect();
+      const style = getComputedStyle(b);
+      const appearance = [style.color, style.backgroundColor, style.border, style.opacity];
+      if (${checkDelay}) {
+        const icon = b.querySelector('svg');
+        const progress = window.routineRefreshProgress = { requestedAt: performance.now() };
+        const observer = new MutationObserver(() => {
+          if (b.ariaBusy === 'true' && progress.earlyAnimation === undefined) {
+            progress.earlyAnimation = getComputedStyle(icon).animationName;
+          }
+          if (icon.hasAttribute('data-feedback-spinning') && progress.earlyAnimation !== undefined) {
+            progress.delay = performance.now() - progress.requestedAt;
+            observer.disconnect();
+          }
+        });
+        observer.observe(b, {attributes: true, subtree: true, attributeFilter: ['aria-busy', 'data-feedback-spinning']});
+      }
       b.click(); b.click();
-      return [width, height];
+      return {size: [width, height], appearance};
     })()`)
     await waitFor(() => evaluate(`(${visibleRetry})?.disabled`), name + ' pending')
-    refreshCases[name] = await auditRefreshMotion(evaluate, selector, false, idle[1])
-    assert.deepEqual(refreshCases[name][0].button.slice(2), idle, name + ' retains its existing size')
+    refreshCases[name] = await auditRefreshMotion(evaluate, selector, false, idle.size[1])
+    assert.deepEqual(refreshCases[name][0].button.slice(2), idle.size, name + ' retains its existing size')
+    if (checkDelay) {
+      const { earlyAnimation, delay } = await evaluate('window.routineRefreshProgress')
+      assert.equal(earlyAnimation, 'none', name + ' stays still when the request starts')
+      assert.ok(delay >= 299, name + ' waits for the 300ms settling period before rotating: ' + delay)
+      assert.ok(refreshCases[name].every(frame => frame.appearance.every((value, index) => value === idle.appearance[index])),
+        name + ' retains text color, background, border and opacity throughout the request')
+    }
     await waitFor(() => evaluate(`!(${visibleRetry})?.disabled`), name + ' settled')
     if (process.env.OVERLOAD_CAPTURE_COMMON_UI) console.log('Preview refresh:', name)
   }
@@ -320,7 +343,19 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   await cardSurface('.app-card[aria-label="루틴 주간 일정"]', '12px')
   await click('기존 루틴 데이터 조회 실패')
   await toast('루틴을 불러오지 못했어요.', 'error')
-  await fresh('기존 루틴 데이터 조회 실패', '[aria-label="루틴"] [data-refresh]')
+  const routineRetry = '[aria-label="루틴"] [data-refresh]'
+  const routineReads = () => evaluate('Number(document.querySelector("[data-routine-reads]").dataset.routineReads)')
+  await click('다음 루틴 재조회 실패 예약')
+  const beforeRetry = await routineReads()
+  await fresh('기존 루틴 데이터 재조회 실패', routineRetry, true)
+  assert.deepEqual(await evaluate(`(() => {
+    const button = document.querySelector('${routineRetry}');
+    return [button.disabled, button.ariaBusy, getComputedStyle(button.querySelector('svg')).animationName];
+  })()`), [false, null, 'none'])
+  assert.equal(await routineReads(), beforeRetry + 1, 'two clicks start only one routine request')
+  await fresh('기존 루틴 데이터 재조회 복구', routineRetry, true)
+  assert.equal(await evaluate(`!!document.querySelector('${routineRetry}')`), false, 'successful routine reads remove the retry control')
+  assert.equal(await routineReads(), beforeRetry + 2, 'retry starts one new routine request')
   await click('빈 루틴 목록')
   await shown('등록된 루틴이 없어요')
   assert.equal(await evaluate(`document.querySelector('[data-content-state=empty] h2').textContent`), '등록된 루틴이 없어요')

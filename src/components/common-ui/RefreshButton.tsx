@@ -14,12 +14,12 @@ export function RefreshButton({ onRefresh, loading = false, disabled = false, lo
   if (loading && attempt === 'requested') setAttempt('loading')
   if (!loading && attempt === 'loading') setAttempt('settled')
   const pending = loading || attempt === 'requested'
-  const showProgress = useDelayedPending(pending && !disabled)
+  const showProgress = useDelayedPending(pending)
   const feedback = useReadErrorToast(!pending && attempt === 'settled' ? failure : null)
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
   return <>
     <button type="button" className={`${styles.refresh} quiet ${className ?? ''}`} data-refresh
-      disabled={pending || disabled || locked} data-button-pending={(pending || locked) && !disabled || undefined} aria-busy={pending || undefined} onClick={() => {
+      disabled={pending || disabled || locked} data-button-pending={pending || (locked && !disabled) || undefined} aria-busy={pending || undefined} onClick={() => {
         if (pending || disabled || locked || guard.current) return
         guard.current = true
         setAttempt('requested')

@@ -56,14 +56,14 @@ test('applied order and stable exercise IDs survive mapping, completion and navi
 })
 test('only newly started rest uses the 12-second override and the configured bands stay intact', () => {
   const policy = bootstrap.settings.rest
-  for (const [maxReps, duration, middleAt] of [[5, 180, 60], [6, 150, 20], [10, 150, 30], [11, 120, 20], [12, 120, 30], [13, 90, 20]]) {
+  for (const [maxReps, duration, middleAt] of [[5, 210, 60], [6, 180, 20], [10, 180, 30], [11, 120, 20], [15, 120, 30], [16, 90, 20]]) {
     const w = createLocalWorkout(session())
     const plan = w.snapshot.appliedPlan.weightExercises[0]
     plan.minReps = Math.min(plan.minReps, maxReps)
     plan.maxReps = maxReps
     plan.setCount = 4
     for (const [ordinal, testMode, seconds] of [[1, false, duration], [2, true, 12], [3, false, duration], [4, true, 0]]) {
-      const now = at + 180000 * ordinal
+      const now = at + 240000 * ordinal
       editDraft(w, E, ordinal, {reps: '8'})
       completeSet(w, E, ordinal, now, undefined, { testMode, middleAt }, policy)
       const rest = w.rests[E]

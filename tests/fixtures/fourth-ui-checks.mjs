@@ -66,8 +66,15 @@ export async function verifyFourthUi({go,title,click,set,evaluate,send,wait,widt
  await tab('기록')
  await click('운동 현황 ›');await title('운동 현황')
  await set('.record-search select','exercise');await set('.record-search input','벤치')
- await wait(()=>evaluate('!!document.querySelector(".record-search li button")'),'trend candidate');await evaluate('document.querySelector(".record-search li button").click()')
- const filter=await evaluate('document.querySelector(".record-search input").value')
+ await wait(()=>evaluate('!!document.querySelector(".record-search li button")'),'trend candidate')
+ const filter=await evaluate(`(() => {
+  const option = document.querySelector('.record-search li button')
+  const name = option.querySelector('strong').textContent
+  option.click()
+  return name
+ })()`)
+ await wait(()=>evaluate(`document.querySelector('.record-search input').value === ${JSON.stringify(filter)}
+  && document.querySelector('.record-pair span').textContent === ${JSON.stringify(filter + ' · 선택한 기간')}`),'published trend filter')
  await byLabel('검색 목록 열기');const searchButton=await evaluate('(()=>{const b=document.querySelector(".search-disclosure"),r=b.getBoundingClientRect(),c=getComputedStyle(b);return{w:r.width,h:r.height,radius:c.borderRadius,border:c.borderTopWidth,color:c.color}})()');assert.equal(searchButton.w,searchButton.h);assert.equal(searchButton.radius,'50%');assert.equal(searchButton.border,'1px');assert.equal(searchButton.color,'rgb(108, 147, 198)');await byLabel('검색 목록 닫기');assert.equal(await evaluate('document.querySelector(".record-search input").value'),filter)
  await set('.record-preview-controls select','loading');await evaluate('document.querySelector(".record-statistics-body .app-card").setAttribute("data-fourth-stable","yes")')
  assert.equal(await evaluate('!!document.querySelector("[data-fourth-stable]") && !document.querySelector("[data-loading-skeleton=activity]")'),true,'same-period revalidation retains its cards')

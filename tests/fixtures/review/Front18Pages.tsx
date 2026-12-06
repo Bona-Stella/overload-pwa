@@ -99,7 +99,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
     read('records', mode)
   }
   return <>
-    <details open className="card" data-front18-tools><summary>상태 전환 · {page === 'home' ? '홈' : page === 'routine' ? '루틴' : page === 'rest' ? '휴식 설정' : page === 'growth' ? '성장 추적' : page === 'records' ? '기록' : '주간 일정·계획 분석'}</summary>
+    <details open className="card" data-front18-tools data-routine-reads={page === 'routine' ? fixture.routineReadCount() : undefined}><summary>상태 전환 · {page === 'home' ? '홈' : page === 'routine' ? '루틴' : page === 'rest' ? '휴식 설정' : page === 'growth' ? '성장 추적' : page === 'records' ? '기록' : '주간 일정·계획 분석'}</summary>
       <div className={styles.controls}>
     {page === 'home' && <>
           <Button onClick={() => read('schedule', 'normal')}>정상 데이터 · 재조회</Button>
@@ -116,6 +116,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
           <Button onClick={() => read('details', 'delayed')}>종목 요약 조회 지연</Button>
           <Button onClick={() => read('routines', 'empty')}>빈 루틴 목록</Button>
           <Button onClick={() => read('routines', 'failed')}>기존 루틴 데이터 조회 실패</Button>
+          <Button onClick={() => fixture.setRead('routines', 'failed')}>다음 루틴 재조회 실패 예약</Button>
           <Button onClick={() => read('routines', 'failed', true)}>데이터 없는 루틴 조회 실패</Button>
           <Button onClick={() => { fixture.setRead('details', 'normal'); void controller.refresh() }}>루틴 조회 복구</Button>
           <Button onClick={() => routes.setEditorRoute({ id: 'new', readOnly: false })}>루틴 생성 · 저장·폐기</Button>

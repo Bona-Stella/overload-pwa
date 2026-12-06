@@ -300,7 +300,8 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.match(catalogRows[1], /바벨 스쿼트.*하체 · 대퇴사두근$/)
     assert.doesNotMatch(catalogRows.join(' '), /삼두근|대둔근|부위 미분류/)
     assert.equal(await evaluate(`document.querySelector('[aria-label="표준 운동 목록"] img').width`),32)
-    assert.equal(await evaluate(`document.querySelectorAll('[role="combobox"],[role="listbox"],[role="option"]').length`),0,'no autocomplete popup is rendered')
+    assert.equal(await evaluate(`[...document.querySelectorAll('[role="combobox"],[role="listbox"],[role="option"]')]
+      .filter(node => node.checkVisibility() && !node.closest('[inert], [aria-hidden="true"]')).length`),0,'no autocomplete popup is exposed while the catalog picker is open')
     await evaluate(`document.querySelector('[aria-label="벤치프레스 상세 보기"]').click()`)
     await wait(()=>evaluate(`[...document.querySelectorAll('h2')].some(e=>e.textContent==='주요 자극 근육'&&e.getClientRects().length)`))
     const classifications = await evaluate(`(()=>{const title=[...document.querySelectorAll('h2')].find(e=>e.textContent==='벤치프레스'&&e.getClientRects().length);return title.closest('section').textContent})()`)
@@ -620,7 +621,9 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await assertAligned('웨이트 1','벤치프레스','smooth')
     assert.equal(await empty('웨이트'),null)
     const weightCard = '[aria-label="웨이트 1"]'
-    assert.equal(await evaluate(`document.querySelectorAll('${weightCard} button:not([data-dropdown-label])').length`),10,'one change, three targets, three weight controls and three bottom actions')
+    assert.equal(await evaluate(`[...document.querySelectorAll('${weightCard} button:not([data-dropdown-label])')]
+      .filter(button => button.checkVisibility() && !button.closest('[inert], [aria-hidden="true"]')).length`),10,
+      'one change, three targets, three weight controls and three bottom actions are exposed')
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${weightCard} [data-dropdown-label]')].map(el=>el.dataset.dropdownLabel)`),['제조사 · 선택','부하 방식 · 선택'])
     for (const label of ['제조사 · 선택','부하 방식 · 선택']) {
       const control = `${weightCard} [data-dropdown-label="${label}"]`

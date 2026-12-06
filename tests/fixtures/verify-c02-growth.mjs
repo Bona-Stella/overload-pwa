@@ -102,6 +102,12 @@ try {
   await browser.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter' })
   assert.equal(await browser.evaluate('document.querySelector(' + JSON.stringify(dot) + ').getAttribute("aria-pressed")'), 'true')
 
+  const oldestDot = chart + ' [data-chart-point="' + points.at(-1).id + '"]'
+  await browser.evaluate('document.querySelector(' + JSON.stringify(oldestDot) + ').focus()')
+  await browser.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter' })
+  await browser.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter' })
+  assert.equal(await browser.evaluate('document.querySelector(' + JSON.stringify(oldestDot) + ').getAttribute("aria-pressed")'), 'true')
+
   await browser.evaluate(`(() => {
     const original = window.fetch
     window.fetch = async (request, options) => {
@@ -112,15 +118,21 @@ try {
       return response
     }
   })()`)
+  const activePeriod = () => browser.evaluate(`document.querySelector('[aria-label="성장 추적 기간"] [aria-pressed="true"]').textContent`)
+  const publishedPeriod = await activePeriod()
   await browser.click('6개월', '.growth-screen')
   await waitFor(() => browser.evaluate('typeof window.releaseGrowthResponse === "function"'), 'hold a genuine prior-period response')
-  assert.equal(await find(chart), false)
+  assert.equal(await count(chart + ' [data-chart-point]'), 6, 'the published chart remains while the next period loads')
+  assert.equal(await activePeriod(), publishedPeriod)
+  assert.equal(await find(detail), true)
   await browser.click('1개월', '.growth-screen')
   await pointCount(5)
   await browser.evaluate('window.releaseGrowthResponse()')
   await browser.evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
   assert.equal(await count(chart + ' [data-chart-point]'), 5)
-  assert.equal(await find(detail), false)
+  assert.equal(await activePeriod(), '1개월', 'the late six-month response cannot replace the published period')
+  assert.equal(await find(oldestDot), false)
+  assert.equal(await find(detail), false, 'the selected event is outside the published one-month period')
   await browser.click('선택 해제', '.growth-screen')
   assert.equal(await find(chart), false)
   await browser.click('검색 목록 열기', '.growth-screen')
