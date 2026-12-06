@@ -25,7 +25,7 @@ export type ExerciseClassification = {
 export type CatalogExercise = StandardExercise & {
   exerciseType: 'WEIGHT' | 'CARDIO' | 'STATIC_HOLD' | 'STRETCH' | 'OTHER';
   recordMethod: 'SETS_REPS' | 'CARDIO' | 'HOLD_DURATION' | 'UNSPECIFIED';
-  instructionsKo: string | null; equipmentDescription: string | null;
+  instructionsKo: string | null; equipmentDescription: string | null; cardioKind?: CardioPlan['kind'] | null;
 }
 export type StandardExerciseDetail = Pick<CatalogExercise, 'id' | 'name' | 'aliases' | 'exerciseType' | 'recordMethod' | 'equipmentDescription' | 'loadSemantics'> & {
   jointType: 'COMPOUND' | 'ISOLATION' | 'OTHER' | null;

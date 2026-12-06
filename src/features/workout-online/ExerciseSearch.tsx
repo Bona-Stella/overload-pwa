@@ -8,7 +8,7 @@ import {useExerciseDetails} from '../../components/search-detail-context.ts'
 import { SearchList } from '../../components/SearchList.tsx'
 import '../statistics/statistics.css'
 
-type SearchExercise = StandardExercise & { exerciseType?: CatalogExercise['exerciseType'] }
+type SearchExercise = StandardExercise & Partial<Pick<CatalogExercise, 'exerciseType' | 'cardioKind'>>
 
 /** Catalog matching and icons stay domain-specific; all search controls and rows are shared. */
 export function ExerciseSearch<T extends SearchExercise>({ exercises, onSelect, disabled = false, autoFocus = false, onCancel, loading = false, failed = false, resetOnSelect = true, defaultOpen = false, showQueryClear = false, selectionPending = false, openDetailAfterClose }: {
@@ -33,7 +33,7 @@ export function ExerciseSearch<T extends SearchExercise>({ exercises, onSelect, 
       resultsPending={selectionPending} query={query} onQuery={setQuery} onClear={()=>{setQuery('');setFilter('ALL')}} disabled={disabled} autoFocus={autoFocus}
       label="표준 운동 검색 · 이름 또는 별칭" loading={loading} issue={failed?'운동 목록을 불러오지 못했어요.':undefined}
       emptyTitle={exercises.length ? '검색 결과가 없어요' : '등록된 표준 운동이 없어요'}
-      options={results.map(exercise=>{const first=exercise.muscles?.find(muscle=>muscle.id===exercise.firstPrimaryMuscleId),code=catalogRowGroup(exercise),group=catalogGroups[code];return{id:exercise.id,exerciseId:exercise.id,name:exercise.name,description:(code==='OTHER'?'부위 미분류':group.label)+' · '+(first?.name??'등록 정보 없음'),icon:<ExerciseIcon kind={group.icon}/>}})}
+      options={results.map(exercise=>{const first=exercise.muscles?.find(muscle=>muscle.id===exercise.firstPrimaryMuscleId),code=catalogRowGroup(exercise),group=catalogGroups[code];return{id:exercise.id,exerciseId:exercise.id,name:exercise.name,description:(code==='OTHER'?'부위 미분류':group.label)+' · '+(first?.name??'등록 정보 없음'),icon:<ExerciseIcon kind={exercise.cardioKind === 'STAIRS' ? 'stairs' : group.icon}/>}})}
       onSelect={(id,event)=>{const exercise=results.find(e=>e.id===id);if(exercise)onSelect(exercise,event);if(resetOnSelect&&!openDetailAfterClose)setQuery('')}} />
   </div>
 }

@@ -10,6 +10,7 @@ const icons = {
   running: new URL('../../docs/product/assets/exercise-icons/running.png', import.meta.url).href,
   walking: new URL('../../docs/product/assets/exercise-icons/walking.png', import.meta.url).href,
   cycling: new URL('../../docs/product/assets/exercise-icons/cycling.png', import.meta.url).href,
+  stairs: new URL('../../docs/product/assets/exercise-icons/stairs.png', import.meta.url).href,
 }
 export function ExerciseIcon({ kind, label }: { kind?: keyof typeof icons | 'other'; label?: string }) {
   return kind && kind !== 'other' ? <img className={styles.icon} src={icons[kind]} width={32} height={32} alt={label ?? ''} />

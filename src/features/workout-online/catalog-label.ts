@@ -1,7 +1,7 @@
 import type { CardioActivity, CardioPlan, StandardExercise } from './types.ts';
 export const cardioCategoryLabels = { WALKING: '걷기', RUNNING: '달리기', CYCLING: '사이클', OTHER: '기타' } as const
 export const cardioCategory = (activity: CardioActivity): CardioActivity['category'] =>
-  activity.kind === 'STAIRS' || activity.kind === 'OTHER' ? 'OTHER' : activity.category
+  activity.kind === 'OTHER' ? 'OTHER' : activity.category
 export function cardioDescription(plan: Pick<CardioPlan, 'standardExerciseId' | 'activityId'>, activities: CardioActivity[]) {
   if (plan.standardExerciseId) {
     const choice = activities.find(a => a.id === plan.standardExerciseId && (!plan.activityId || a.activityId === plan.activityId))

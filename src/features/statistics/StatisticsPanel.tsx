@@ -159,7 +159,7 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
         <div><span><RecordMainIcon kind="plan" />누적 일수</span><strong>{data && (sampleCardio?.days ?? data.cardioWorkoutDays) + '일'}</strong></div>
       </div>
       <section className={activityStyles.cardioKinds}><h3>종류별 누적 거리</h3>
-        {cardioTotals.map(c=><div className={activityStyles.cardioKind} key={c.kind}><span><ExerciseIcon kind={c.kind==='BIKE'?'cycling':c.kind==='TREADMILL'||c.kind==='OUTDOOR'?'running':'other'} />{cardioKinds[c.kind]??c.kind}</span>
+        {cardioTotals.map(c=><div className={activityStyles.cardioKind} key={c.kind}><span><ExerciseIcon kind={c.kind==='STAIRS'?'stairs':c.kind==='BIKE'?'cycling':c.kind==='TREADMILL'||c.kind==='OUTDOOR'?'running':'other'} />{cardioKinds[c.kind]??c.kind}</span>
           <strong>{sampleCardio&&<small>{sampleCardio.weekdays.get(c.kind)??'요일 미확인'}</small>}{c.distanceKm!==null?format(c.distanceKm)+' km':'거리 미입력'}</strong></div>)}
         {data&&!cardioTotals.length&&<EmptyState embedded icon={<FeedbackIcon name="record" size={24} />} title="선택한 기간에 유산소 기록이 없어요" />}
       </section>

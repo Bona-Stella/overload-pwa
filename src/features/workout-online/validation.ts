@@ -62,6 +62,8 @@ export function weeklyMusclePlan(value: unknown) {
 }
 export const status = (v: unknown) => v === 'ACTIVE' || v === 'FINISHED' || v === 'AUTO_CLOSED'
 export const loadType = (v: unknown): v is import('./types.ts').LoadType => typeof v === 'string' && ['PLATE', 'STACK', 'DUMBBELL', 'BODYWEIGHT'].includes(v)
+export const cardioKind = (v: unknown): v is import('./types.ts').CardioPlan['kind'] =>
+  v === 'TREADMILL' || v === 'BIKE' || v === 'OUTDOOR' || v === 'STAIRS' || v === 'OTHER'
 export const loadSemantics = (v: unknown): v is import('./types.ts').LoadSemantics => v === 'RESISTANCE' || v === 'ASSISTANCE'
 export const loadSemanticsByExercise = (v: unknown): v is Record<string, import('./types.ts').LoadSemantics> =>
   object(v) && Object.entries(v).every(([id, semantics]) => uuid(id) && loadSemantics(semantics))
@@ -72,7 +74,7 @@ export const cardioMeasurement = (v: unknown): v is import('./types.ts').CardioM
 export const targets = (v: Record<string, unknown>) => setCount(v.setCount) && repetitions(v.minReps) && repetitions(v.maxReps) && v.minReps <= v.maxReps
 export const unique = (values: { id: string }[]) => new Set(values.map(v => v.id)).size === values.length
 export function cardioPlan(v: unknown): v is CardioPlan {
-  return object(v) && (v.activityId===undefined || uuid(v.activityId)) && (v.standardExerciseId === undefined || (uuid(v.standardExerciseId) && uuid(v.activityId))) && ['TREADMILL', 'BIKE', 'OUTDOOR', 'STAIRS', 'OTHER'].includes(String(v.kind)) && name(v.name) && count(v.targetSeconds) && v.targetSeconds <= 86400
+  return object(v) && (v.activityId===undefined || uuid(v.activityId)) && (v.standardExerciseId === undefined || (uuid(v.standardExerciseId) && uuid(v.activityId))) && cardioKind(v.kind) && name(v.name) && count(v.targetSeconds) && v.targetSeconds <= 86400
     && (v.heartRateBpm === undefined || cardioGoalRange(v.heartRateBpm))
     && (v.cadence === undefined || cardioGoalRange(v.cadence))
     && nullable(v.targetDistanceKm, decimal) && nullable(v.inclinePercent, decimal) && nullable(v.resistance, decimal)

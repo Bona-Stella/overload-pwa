@@ -74,11 +74,22 @@ test('standard cardio filtering uses catalog metadata and composes with shared a
   const activities = [
     { id: 'runner', name: '야외 달리기', aliases: ['러닝'], kind: 'OUTDOOR', category: 'RUNNING' },
     { id: 'walker', name: '실내 걷기', aliases: ['러닝머신 걷기'], kind: 'TREADMILL', category: 'WALKING' },
-    { id: 'stairs', name: '천국의 계단', aliases: [], kind: 'STAIRS', category: 'WALKING' },
+    { id: 'stairs', name: '계단 오르기', aliases: ['stairs'], kind: 'STAIRS', category: 'WALKING' },
+    { id: 'stepmill', name: '스텝밀', aliases: ['stair mill'], kind: 'STAIRS', category: 'WALKING' },
+    { id: 'other', name: '기타 유산소', aliases: [], kind: 'OTHER', category: 'WALKING' },
   ]
   assert.deepEqual(searchExercises(activities, '러 닝').map(a => a.id), ['runner', 'walker'])
   assert.deepEqual(searchExercises(activities.filter(a => cardioCategory(a) === 'RUNNING'), '러닝').map(a => a.id), ['runner'])
-  assert.deepEqual(activities.filter(a => cardioCategory(a) === 'OTHER').map(a => a.id), ['stairs'])
+  assert.deepEqual(activities.filter(a => cardioCategory(a) === 'WALKING').map(a => a.id), ['walker', 'stairs', 'stepmill'])
+  assert.deepEqual(activities.filter(a => cardioCategory(a) === 'OTHER').map(a => a.id), ['other'])
+  const activityId = 'ca000000-0000-4000-8000-000000000009'
+  for (const a of activities.filter(a => a.kind === 'STAIRS')) {
+    const selected = selectCardio(emptyCardio(), { ...a, activityId })
+    const plan = cardioPlan({ ...selected, seconds: '60', distance: '1', intensity: '3', incline: '7', resistance: '2',
+      heartRateBpm: { min: '120', max: '' }, cadence: { min: '90', max: '' } })
+    assert.deepEqual(plan, { kind: 'STAIRS', name: a.name, activityId, standardExerciseId: a.id, targetSeconds: 60,
+      targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null, heartRateBpm: { min: 120, max: null } })
+  }
 })
 
 test('optional goals stay blank in drafts and the current write contract rejects missing time', () => {

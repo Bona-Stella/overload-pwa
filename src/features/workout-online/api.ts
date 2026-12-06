@@ -115,7 +115,8 @@ export class WorkoutApi {
   async publicCatalog(userId: string, signal: AbortSignal): Promise<CatalogExercise[]> {
     const { status, data } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/catalog', 'GET', undefined, signal)
     if (status !== 200 || !v.object(data) || !v.array(data.exercises, e => exerciseMetadata(e) && v.object(e)
-      && exerciseKind(e) && v.nullable(e.instructionsKo, v.name) && v.nullable(e.equipmentDescription, v.name))) throw new WorkoutApiError('RESPONSE_INVALID', status)
+      && exerciseKind(e) && (e.cardioKind == null || (e.recordMethod === 'CARDIO' && v.cardioKind(e.cardioKind)))
+      && v.nullable(e.instructionsKo, v.name) && v.nullable(e.equipmentDescription, v.name))) throw new WorkoutApiError('RESPONSE_INVALID', status)
     return data.exercises as CatalogExercise[]
   }
   async exerciseDetail(userId: string, exerciseId: string, signal: AbortSignal): Promise<StandardExerciseDetail> {
@@ -160,7 +161,7 @@ export class WorkoutApi {
     const { status, data } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/cardio-choices', 'GET', undefined, signal)
     if (status !== 200 || !v.object(data) || !v.array(data.activities, a => v.object(a) && v.uuid(a.id) && v.uuid(a.activityId)
       && v.array(a.aliases, v.name) && ['RUNNING', 'WALKING', 'CYCLING', 'OTHER'].includes(String(a.category)) && v.name(a.name)
-      && ['TREADMILL', 'BIKE', 'OUTDOOR', 'STAIRS', 'OTHER'].includes(String(a.kind)))) throw new WorkoutApiError('RESPONSE_INVALID')
+      && v.cardioKind(a.kind))) throw new WorkoutApiError('RESPONSE_INVALID')
     return data.activities as CardioActivity[]
   }
   async manufacturers(userId: string, signal: AbortSignal): Promise<Manufacturer[]> {

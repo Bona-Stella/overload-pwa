@@ -11,3 +11,5 @@
 - 색상·배경·표시 기준은 [Visual Theme Spec](../../Overload_UI_Visual_Theme_Spec_v0.9.md)을 따릅니다.
 
 2026-11-13 일반 운동 API/UI 마감에서도 설정·루틴·세션 검색은 공통 `ExerciseSearch`와 위 원본32px 자산을 재사용한다. 표준 운동 이름/별칭·대분류/PRIMARY가 목록 메타데이터이며 제조사나 모델을 운동 아이콘/중복 표준 운동의 식별자로 사용하지 않는다. [현행 UI 결정](../../Overload_UI_Decision_Log_v0.9.md#1020--일반-운동-실제-api와-최종-검수--2026-11-13)
+
+계단 오르기와 스텝밀은 사용자가 제공한 원본의 실루엣을 편집한 [stairs.png](stairs.png)를 공유한다. 기존 자산의 중립 회색·원형 알파 여백에 맞춘 128×128 PNG를 공통 ExerciseIcon에서 32 CSS px로 표시한다. 루틴·세션 유산소 선택, 설정 카탈로그 행 및 유산소 종류별 요약에 적용했다. [판본과 검증](../../../../../overload-server/docs/engineering/standard-exercise-handoff.md#catalog-source-phase-1-03-a)

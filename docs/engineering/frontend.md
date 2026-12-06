@@ -585,6 +585,8 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+PHASE 1-03-A에서 계단 오르기·스텝밀이 걷기 검색과 설정 카탈로그에 연결됐다. 공통 STAIRS 설정은 기존 목표 시간과 심박수 필드, 실제 활동 시간과 평균 심박수 입력·정정을 사용한다. 선택·카탈로그·유산소 요약은 서버 기록 유형으로 계단 아이콘을 표시한다. [아이콘](../product/assets/exercise-icons/README.md) · [판본과 검증](../../../overload-server/docs/engineering/standard-exercise-handoff.md#catalog-source-phase-1-03-a)
+
 PHASE 1-03-B-02에서 카탈로그·루틴·세션·성장의 부하 의미를 소비한다. 세션 종목별 의미는 IndexedDB의 로컬 세션에 보관하여 오프라인 복원과 기기 인계에 사용하고, 기존 SNAPSHOT·FINISH 본문에는 포함하지 않는다. 진행 권고와 성장 표현은 표준 운동의 부하 의미를 확인하며 종료 검토는 서버가 봉인한 권고값을 사용한다. [제품 정책](../product/Overload_UI_Decision_Log_v0.9.md#assisted-weight-policy) · [검증 및 적용 상태](../../../overload-server/docs/engineering/standard-exercise-handoff.md#catalog-source-phase-1-03-b-02)
 
 **2026-12-06 소스 대조.** PWA `6d15ad2`와 Backend `1f2265d`의 일반 운동·계정 기능을 현행 진입점에서 확인했습니다. 아래의 코드와 회귀 검사는 소스 근거입니다. 아래쪽 날짜별 승인, 자동 검사, 격리 DB, 실제 공통 검수 및 실기기 검증은 각 기록의 리비전과 실행 범위에서 읽습니다.

@@ -245,6 +245,12 @@
 - 어시스트 화면에는 보조 중량을 표기한다. 성장은 원시 승인 kg, 축, 차이의 부호를 유지하고 보조량 감소를 향상으로 표시한다. 총중량은 보조량과 관계없이 0kg을 기여하며 세트·반복·근육 기여와 달성 계산은 유지한다.
 - 대체의 네 분류 조건과 조합 변경의 공식 평가 제외를 유지한다. 디로딩은 기존 승인 또는 최초 보조량을 유지하고 기존 세트·반복 감량을 적용한다. [카탈로그 계약](../../../overload-server/docs/api/standard-exercise-catalog.md) · [중량 검토](../../../overload-server/docs/api/workout-sessions.md)
 
+<a id="stairs-cardio-choice"></a>
+
+### 8.8 PHASE 1-03-A 계단 오르기와 스텝밀
+
+두 운동은 걷기(WALKING) 분류에서 신규 선택할 수 있고 공통 STAIRS 기록 설정과 계단 아이콘을 사용한다. 목표 시간과 선택 목표 심박수, 실제 시간과 선택 평균 심박수를 기존 유산소 입력 화면에서 처리한다. 운동 이름과 표준 UUID는 각각 유지한다. 플랭크와 사이드 플랭크는 조회 전용이다. [원본과 기록 계약](../../../overload-server/docs/engineering/standard-exercise-handoff.md#catalog-source-phase-1-03-a)
+
 ## 10. v0.7 — 디로딩 UI 통합 결정 (기존 v1.3 정책에 대한 최신 UX 변경 포함)
 
 ### 10.1 디로딩 진입 전 — 홈 원형 버튼

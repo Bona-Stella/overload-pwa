@@ -24,7 +24,7 @@ export function CardioSearch({ activities, onSelect, onCancel }: {
       issue={!activities.length ? '선택 가능한 표준 유산소 종목이 없습니다.' : undefined}
       options={results.map(activity => {
         const category = cardioCategory(activity)
-        return { id: activity.id, name: activity.name, description: cardioCategoryLabels[category], icon: <ExerciseIcon kind={icons[category]} /> }
+        return { id: activity.id, name: activity.name, description: cardioCategoryLabels[category], icon: <ExerciseIcon kind={activity.kind === 'STAIRS' ? 'stairs' : icons[category]} /> }
       })}
       onSelect={id => {
         const activity = results.find(a => a.id === id)

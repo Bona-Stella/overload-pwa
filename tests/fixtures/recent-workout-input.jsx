@@ -10,6 +10,12 @@ import { roundedDurationMs } from '../../src/components/duration.ts'
 import { useRecentPerformance } from '../../src/features/workout-online/useRecentPerformance.ts'
 import { suggestedWeight } from '../../src/features/workout-online/recent-performance.ts'
 import { EquipmentFields } from '../../src/features/workout-online/EquipmentFields.tsx'
+import { CardioSearch } from '../../src/features/workout-online/CardioSearch.tsx'
+import { ExerciseSearch } from '../../src/features/workout-online/ExerciseSearch.tsx'
+import { CardioPlanFields } from '../../src/features/workout-online/CardioPlanFields.tsx'
+import { CardioFocus } from '../../src/features/workout-flow/CardioFocus.tsx'
+import { emptyCardio, selectCardio } from '../../src/features/workout-online/cardio-draft.ts'
+import { cardioMeasurementDraft } from '../../src/features/workout-online/cardio-measurement.ts'
 import { bootstrap, EXERCISE, OTHER, scope, session, SESSION_EXERCISE as id } from './workout-online-data.mjs'
 import '../../src/index.css'
 import '../../src/App.css'
@@ -457,10 +463,55 @@ async function assistanceCases() {
   check('resistance keeps the full original load options', (await options()).map(([key]) => key).sort(),
     ['', 'BODYWEIGHT', 'DUMBBELL', 'PLATE', 'STACK'])
 }
+async function stairsCases() {
+  const badge = new URL('../../docs/product/assets/exercise-icons/stairs.png', import.meta.url).href
+  const activityId = 'ca000000-0000-4000-8000-000000000009'
+  const activities = ['계단 오르기', '스텝밀'].map(name =>
+    ({ id: crypto.randomUUID(), activityId, name, kind: 'STAIRS', category: 'WALKING', aliases: [] }))
+  activities.unshift({ id: crypto.randomUUID(), activityId: OTHER, name: '실내 달리기', kind: 'TREADMILL', category: 'RUNNING', aliases: [] })
+  let selected
+  flushSync(() => root.render(<CardioSearch activities={activities} onSelect={value => { selected = value }} />))
+  const walk = await until(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === '걷기'), 'walking filter')
+  walk.click()
+  const selector = '[aria-label="표준 유산소 목록"] li'
+  const stairsRows = await until(() => {
+    const rows = [...document.querySelectorAll(selector)]
+    return rows.length === 2 && rows.every(row => row.querySelector('img')?.naturalWidth === 128) && rows
+  }, 'both stairs icons')
+  check('both walking choices share the same 32px stair badge',
+    [stairsRows.some(row => row.textContent.includes('계단 오르기')), stairsRows.some(row => row.textContent.includes('스텝밀')),
+      stairsRows.every(row => row.querySelector('img').src === badge && row.querySelector('img').width === 32)],
+    [true, true, true])
+  stairsRows.find(row => row.textContent.includes('스텝밀')).querySelector('button').click()
+  check('selecting stepmill preserves the dedicated standard identity and shared stairs activity',
+    [selected.name, selected.activityId, selected.kind], ['스텝밀', activityId, 'STAIRS'])
+  const catalog = activities.slice(1).map(row => ({ ...row, exerciseType: 'CARDIO', cardioKind: row.kind }))
+  flushSync(() => root.render(<ExerciseSearch exercises={catalog} defaultOpen onSelect={() => {}} />))
+  const catalogBadges = await until(() => {
+    const images = [...document.querySelectorAll('[aria-label="표준 운동 목록"] li img')]
+    return images.length === 2 && images.every(img => img.naturalWidth === 128) && images
+  }, 'both catalog icons')
+  check('the settings catalog uses the stair badge without changing the cardio group',
+    catalogBadges.every(img => img.src === badge && img.width === 32), true)
+  const draft = { ...selectCardio(emptyCardio(), selected), seconds: '60', heartRateBpm: { min: '120', max: '' } }
+  flushSync(() => root.render(<CardioPlanFields value={draft} onChange={() => {}} />))
+  check('stairs goals show time and optional heart rate only',
+    ['목표 시간', '심박수', '목표 거리', '목표 경사도', '목표 케이던스'].map(label => document.querySelector('#root').textContent.includes(label)),
+    [true, true, false, false, false])
+  const plan = { kind: 'STAIRS', name: selected.name, targetSeconds: 60, targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null }
+  const result = { activeMs: 60000, timerMs: 60000, corrected: false, distanceKm: null, averageBpm: 141 }
+  flushSync(() => root.render(<CardioFocus activeMs={60000} navigation={null} editing={false} editTools={null}
+    onEdit={() => {}} onDraft={() => {}} onCancelReview={() => {}} onUndo={() => {}}
+    cardio={{ id, plan, draft: { ...cardioMeasurementDraft(result), correctedSeconds: null }, phase: 'completed', result }} />))
+  const metrics = document.querySelector('[aria-label="실제 완료 기록"]')
+  check('stairs record displays actual time and average heart rate',
+    [...metrics.querySelectorAll('dt')].map(field => field.textContent), ['실제 활동 시간', '평균 심박수'])
+}
 try {
   await workoutCases()
   await lookupCases()
   await assistanceCases()
+  await stairsCases()
 } catch (error) {
   results.push({ name: 'fixture execution', error: error.stack + '\n' + document.body.innerText.slice(-400) })
 }
