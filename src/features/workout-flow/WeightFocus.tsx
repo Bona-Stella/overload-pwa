@@ -69,17 +69,17 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
       <p className="muted small">{description}</p>
       {progressNote && <p className="muted small">{progressNote}</p>}
     </section>
-    <Card hero className={styles.working} aria-label="진행 중량">
+    <Card hero className={styles.working} aria-label={weight.loadSemantics === 'ASSISTANCE' ? '진행 보조 중량' : '진행 중량'}>
       <div className={styles.workingHead}>
-        <span className={styles.workingLabel}>{weight.loadType === 'BODYWEIGHT' ? '진행 중량 (추가 중량)' : '진행 중량'} · 잠금</span>
+        <span className={styles.workingLabel}>{weight.loadSemantics === 'ASSISTANCE' ? '진행 보조 중량' : weight.loadType === 'BODYWEIGHT' ? '진행 중량 (추가 중량)' : '진행 중량'} · 잠금</span>
         {plateWeight !== null && <span className={`${styles.workingLabel} ${styles.plateLabel}`}>한쪽 원판</span>}
-        <Button compact variant="quiet" className={styles.weightChange} onClick={preview ? undefined : onWeight}>중량 변경</Button>
+        <Button compact variant="quiet" className={styles.weightChange} onClick={preview ? undefined : onWeight}>{weight.loadSemantics === 'ASSISTANCE' ? '보조 중량 변경' : '중량 변경'}</Button>
       </div>
       <div className={styles.workingValues}>
         <strong><span data-numeric-value={workingInitial ? 'initial' : undefined}
           aria-label={weight.workingUnavailable === 'pending' ? '이전 중량 확인 중' : weight.workingUnavailable
             ? '진행 중량 미입력' : workingInitial ? `${shownWeight} kg 초기값` : undefined}>{shownWeight}</span><small>kg</small></strong>
-        <p className="muted small">승인 중량 {weight.approved === null ? '없음' : weight.approved + ' kg'}
+        <p className="muted small">{weight.loadSemantics === 'ASSISTANCE' ? '승인 보조 중량' : '승인 중량'} {weight.approved === null ? '없음' : weight.approved + ' kg'}
           {weight.mode === 'today' && weight.working && ' · 오늘만 적용'}
           {weight.mode === 'progression' && (' · ' + (approvalNote ?? '진행 중량 변경 시연'))}</p>
       </div>
@@ -138,7 +138,7 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
 }
 
 export function EquipmentEditor({ equipment, manufacturers, onApply }: {
-  equipment: Equipment; manufacturers: Manufacturer[]; onApply: (value: Equipment) => void | Promise<boolean>
+  equipment: Equipment & Pick<WeightFocusData, 'loadSemantics'>; manufacturers: Manufacturer[]; onApply: (value: Equipment) => void | Promise<boolean>
 }) {
   const [draft, setDraft] = useState<Equipment>(() => ({
     manufacturerId: equipment.manufacturerId, loadType: equipment.loadType,
@@ -146,7 +146,7 @@ export function EquipmentEditor({ equipment, manufacturers, onApply }: {
   return <Card>
     <div className={styles.headingRow}><h2>현재 세션의 장비 설정</h2>
       <Help label="장비 변경 범위">이후 세트에 적용됩니다. 완료 당시 장비와 원본 루틴은 보존합니다.</Help></div>
-    <EquipmentFields popover value={draft} onChange={setDraft} manufacturers={manufacturers} />
+    <EquipmentFields popover loadSemantics={equipment.loadSemantics} value={draft} onChange={setDraft} manufacturers={manufacturers} />
     <Button onClick={() => void onApply(draft)}>오늘만 장비 변경 적용</Button>
   </Card>
 }

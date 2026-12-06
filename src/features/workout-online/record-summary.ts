@@ -1,15 +1,16 @@
-import type {PerformedSet, Session} from './types.ts'
+import type {LoadSemantics, PerformedSet, Session} from './types.ts'
 import {achievementDisplay} from '../statistics/display-achievement.ts'
 import {actualSetWeight} from './bodyweight-load.ts'
 
 const scaled = (value:string) => {const [a,b='']=value.split('.');return BigInt(a)*1000000n+BigInt(b.padEnd(6,'0'))}
 const decimal = (value:bigint) => {const fraction=String(value%1000000n).padStart(6,'0').replace(/0+$/,'');return String(value/1000000n)+(fraction?'.'+fraction:'')}
-export function setVolume(set:PerformedSet):string {
+export function setVolume(set: PerformedSet, loadSemantics?: LoadSemantics): string {
+ if (loadSemantics === 'ASSISTANCE') return '0'
  return decimal(scaled(actualSetWeight(set))*BigInt(set.reps))
 }
 export function recordSummary(session:Session) {
  const facts=session.snapshot.state, plan=session.initialPlan, achievement=session.achievement
- const volumes=facts.performedSets.map(setVolume)
+ const volumes=facts.performedSets.map(set => setVolume(set, session.loadSemanticsByExercise?.[set.sessionExerciseId]))
  const cardio=facts.cardioResults.filter(c=>c.status==='COMPLETED')
  const distances=cardio.flatMap(c=>c.result.distanceKm===null?[]:[c.result.distanceKm])
  const { officialWorkoutMs, observedWeightMs, cardioActiveMs, nonPerformingMs } = session.timing

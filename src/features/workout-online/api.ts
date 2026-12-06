@@ -51,7 +51,8 @@ const exerciseKind = (value: Record<string, unknown>) =>
     && ['SETS_REPS', 'CARDIO', 'HOLD_DURATION', 'UNSPECIFIED'].includes(String(value.recordMethod))
 function exerciseMetadata(value: unknown) {
   if (!v.object(value) || !v.uuid(value.id) || !v.name(value.name) || !v.array(value.aliases, v.name)
-    || !v.classification(value) || !v.array(value.muscles, v.catalogMuscle)) return false
+    || !v.classification(value) || !v.array(value.muscles, v.catalogMuscle)
+    || value.loadSemantics != null && !v.loadSemantics(value.loadSemantics)) return false
   const first = value.muscles.find(m => v.object(m) && m.role === 'PRIMARY')
   return value.firstPrimaryMuscleId === (v.object(first) ? first.id : null)
 }
@@ -124,6 +125,7 @@ export class WorkoutApi {
       || !v.nullable(data.jointType, x => x === 'COMPOUND' || x === 'ISOLATION' || x === 'OTHER')
       || !v.array(data.primaryMuscles, m => v.muscleDefinition(m) && v.object(m) && v.count(m.primaryOrder))
       || !v.array(data.secondaryMuscles, v.muscleDefinition) || !v.classification(data)
+      || data.loadSemantics != null && !v.loadSemantics(data.loadSemantics)
       || !v.array(data.instructionSteps, v.name) || typeof data.selectableForRoutine !== 'boolean') throw new WorkoutApiError('RESPONSE_INVALID', status)
     const detail = data as StandardExerciseDetail
     if (!v.unique([...detail.primaryMuscles, ...detail.secondaryMuscles])

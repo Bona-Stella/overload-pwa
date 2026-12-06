@@ -36,6 +36,7 @@ export type LocalWorkout = LocalKey & {
   warmupCompletedAt?: string
   excludedSetOrdinals?: Record<string, number[]>
   exerciseNames: Record<string, string>
+  loadSemanticsByExercise?: Session['loadSemanticsByExercise']
   restAudioSetId?: string
   rests: Record<string, ExerciseRest>
   // At most one frozen snapshot, never a command queue.

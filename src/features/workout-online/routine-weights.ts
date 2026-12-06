@@ -1,7 +1,7 @@
 import type { Equipment, UpdateRoutine, WeightNew, WeightPlacement } from './types.ts'
 import { countDraft, MAX_REPS, MAX_SETS, weightDraft } from './validation.ts'
 
-type WeightCombination = Equipment & Pick<WeightPlacement, 'standardExerciseId' | 'exerciseName'>
+type WeightCombination = Equipment & Pick<WeightPlacement, 'standardExerciseId' | 'exerciseName' | 'loadSemantics'>
 type SavedWeight = WeightCombination & { id: string; restore?: boolean; initialWeightKg: string; approvedWeightKg: string;
   approve: boolean; nextWeightKg: string }
 
@@ -10,8 +10,8 @@ export type WeightDraft = Omit<SavedWeight, 'approvedWeightKg'> & {
   initialTargets?: ('setCount' | 'minReps' | 'maxReps')[] }
 
 export function savedWeightDraft(placement: WeightPlacement, restore = false): WeightDraft {
-  const { id, standardExerciseId, exerciseName, manufacturerId, loadType, initialWeightKg, approvedWeightKg } = placement
-  return { id, standardExerciseId, exerciseName, manufacturerId, loadType,
+  const { id, standardExerciseId, exerciseName, manufacturerId, loadType, loadSemantics, initialWeightKg, approvedWeightKg } = placement
+  return { id, standardExerciseId, exerciseName, manufacturerId, loadType, loadSemantics,
     setCount: String(placement.setCount), minReps: String(placement.minReps), maxReps: String(placement.maxReps),
     initialWeightKg, approvedWeightKg, approve: false, nextWeightKg: approvedWeightKg, ...(restore ? { restore } : {}) }
 }
@@ -27,12 +27,12 @@ export function changeWeightCombination(current: WeightDraft, next: WeightCombin
   if (original && sameCombination(original, next)) return { ...draft, ...original }
 
   const combination = { standardExerciseId: next.standardExerciseId, exerciseName: next.exerciseName,
-    manufacturerId: next.manufacturerId, loadType: next.loadType }
-  const { id, standardExerciseId, exerciseName, manufacturerId, loadType, initialWeightKg, approvedWeightKg, approve, nextWeightKg } = draft
+    manufacturerId: next.manufacturerId, loadType: next.loadType, loadSemantics: next.loadSemantics }
+  const { id, standardExerciseId, exerciseName, manufacturerId, loadType, loadSemantics, initialWeightKg, approvedWeightKg, approve, nextWeightKg } = draft
   if (approvedWeightKg === null && standardExerciseId === next.standardExerciseId) return { ...current, ...combination }
 
   // Only the saved placement for this row can be recovered before the edit is saved.
-  const saved = approvedWeightKg === null ? original : { id, standardExerciseId, exerciseName, manufacturerId, loadType,
+  const saved = approvedWeightKg === null ? original : { id, standardExerciseId, exerciseName, manufacturerId, loadType, loadSemantics,
     initialWeightKg, approvedWeightKg, approve, nextWeightKg, ...(restore ? { restore } : {}) }
   return { ...draft, ...combination, id: newPlacementId, initialWeightKg: '', approvedWeightKg: null, approve: false, nextWeightKg: '',
     ...(saved ? { original: saved } : {}) }

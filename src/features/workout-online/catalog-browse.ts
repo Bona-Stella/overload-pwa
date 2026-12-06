@@ -21,7 +21,7 @@ export type CatalogBrowseExercise = CatalogExercise & {
 
 export function catalogDetailView(detail: StandardExerciseDetail): CatalogBrowseExercise {
   return {
-    id: detail.id, name: detail.name, aliases: detail.aliases, exerciseType: detail.exerciseType, recordMethod: detail.recordMethod,
+    id: detail.id, name: detail.name, aliases: detail.aliases, exerciseType: detail.exerciseType, recordMethod: detail.recordMethod, loadSemantics: detail.loadSemantics,
     equipmentDescription: detail.equipmentDescription, instructionsKo: null, instructionSteps: detail.instructionSteps,
     pplSplit: detail.pplSplit, frontBackSplit: detail.frontBackSplit,
     reviewedRegionCode: detail.reviewedRegionCode, firstPrimaryMuscleId: detail.firstPrimaryMuscleId,

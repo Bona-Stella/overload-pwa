@@ -1,7 +1,7 @@
 import { roundedDurationMs } from '../../components/duration.ts'
 import { defaultRestPolicy } from '../workout-online/workout-settings.ts'
 import type { RestPolicy } from '../workout-online/types.ts'
-import type { ActiveWeightContext, CardioPlan, Equipment, Session } from '../workout-online/types.ts'
+import type { ActiveWeightContext, CardioPlan, Equipment, LoadSemantics, Session } from '../workout-online/types.ts'
 import { newId } from '../../id.ts'
 import { count, counter, MAX_SETS, weightDraft, snapshot, targets, cardioPlan, uuid, equipment } from '../workout-online/validation.ts'
 import type { CardioTimer, LocalWorkout, SetDraft } from './types.ts'
@@ -41,6 +41,7 @@ export function createLocalWorkout(server: Session): LocalWorkout {
     editVersion: '0', localRevision: server.localRevision, serverRevision: server.localRevision, serverVersion: server.version, syncState: 'CLEAN',
     recordedContexts: structuredClone(server.snapshot.recordedContexts), approvalResults: structuredClone(server.snapshot.approvalResults),
     presence: Object.fromEntries([...state.performedSets, ...state.cardioResults].map(x => [x.id, 'SERVER_CONFIRMED'])), cancelled: { sets: [], cardio: [] },
+    loadSemanticsByExercise: { ...server.loadSemanticsByExercise },
     drafts: {}, weights, timers: {}, exerciseNames: Object.fromEntries(server.initialPlan.weightExercises.map(x => [x.sessionExerciseId, x.exerciseName])),
     currentExerciseId: state.appliedPlan.weightExercises.find(e => !weightDone(state, e.sessionExerciseId))?.sessionExerciseId
       ?? state.appliedPlan.cardioActivities.find(a => !state.cardioResults.some(r => r.sessionActivityId === a.sessionActivityId))?.sessionActivityId
@@ -252,7 +253,9 @@ export function updateTargets(workout: LocalWorkout, id: string, setCount: numbe
   Object.assign(requireWeight(workout, id), { setCount, minReps, maxReps })
 }
 export function changeEquipment(workout: LocalWorkout, id: string, settings: Equipment) {
-  if (!equipment(settings)) throw new WorkoutActionError('장비 설정을 확인해 주세요.')
+  if (!equipment(settings) || workout.loadSemanticsByExercise?.[id] === 'ASSISTANCE' && settings.loadType !== 'STACK') {
+    throw new WorkoutActionError('장비 설정을 확인해 주세요.')
+  }
   const current = requireWeight(workout, id)
   if (!workout.weights[id]?.initial && current.loadType !== settings.loadType &&
     (current.loadType === 'BODYWEIGHT' || settings.loadType === 'BODYWEIGHT')) {
@@ -262,19 +265,22 @@ export function changeEquipment(workout: LocalWorkout, id: string, settings: Equ
     && (current.manufacturerId !== settings.manufacturerId || current.loadType !== settings.loadType)) workout.snapshot.originalCombinationChanged = true
   Object.assign(current, settings)
 }
-export function addWeight(workout: LocalWorkout, standardExerciseId: string, name: string, randomId = newId, settings: Equipment = { manufacturerId: null, loadType: null }) {
+export function addWeight(workout: LocalWorkout, standardExerciseId: string, name: string, randomId = newId, settings: Equipment = { manufacturerId: null, loadType: null },
+  loadSemantics?: LoadSemantics | null) {
   if (!uuid(standardExerciseId) || !equipment(settings)) throw new WorkoutActionError('표준 운동과 장비 설정을 확인해 주세요.')
   const id = freshId(workout, randomId)
+  if (loadSemantics) (workout.loadSemanticsByExercise ??= {})[id] = loadSemantics
+  const loadType = loadSemantics === 'ASSISTANCE' ? 'STACK' : settings.loadType
   workout.snapshot.sessionExercises.push({ id, kind: 'WEIGHT', standardExerciseId })
-  workout.snapshot.appliedPlan.weightExercises.push({ sessionExerciseId: id, setCount: 3, minReps: 6, maxReps: 10, ...settings })
+  workout.snapshot.appliedPlan.weightExercises.push({ sessionExerciseId: id, setCount: 3, minReps: 6, maxReps: 10, ...settings, loadType })
   workout.weights[id] = { value: '0', initial: true, context: { kind: 'TODAY_ONLY', requestId: null } }; workout.exerciseNames[id] = name; workout.currentExerciseId = id
 }
-export function replaceWeight(workout: LocalWorkout, id: string, standardExerciseId: string, name: string, randomId = newId) {
+export function replaceWeight(workout: LocalWorkout, id: string, standardExerciseId: string, name: string, randomId = newId, loadSemantics?: LoadSemantics | null) {
   const target = requireWeight(workout, id)
   if (workout.snapshot.performedSets.some(s => s.sessionExerciseId === id)) throw new WorkoutActionError('완료 기록을 먼저 취소해 주세요.')
   const index = workout.snapshot.appliedPlan.weightExercises.findIndex(e => e.sessionExerciseId === id)
   const source = workout.snapshot.sessionExercises.find(e => e.id === id)?.replacesInitialExerciseId ?? workout.initialPlan.weightExercises.find(p => p.sessionExerciseId === id)?.sessionExerciseId
-  addWeight(workout, standardExerciseId, name, randomId)
+  addWeight(workout, standardExerciseId, name, randomId, undefined, loadSemantics)
   const added = workout.currentExerciseId
   if (source) {
     workout.snapshot.sessionExercises.find(e => e.id === added)!.replacesInitialExerciseId = source

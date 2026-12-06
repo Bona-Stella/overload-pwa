@@ -27,7 +27,7 @@ import detailStyles from './WorkoutRecordDetail.module.css'
 
 export type CardioSummary = Omit<CardioFocusData, 'plan'> & { plan?: CardioFocusData['plan']; appliedPlan?: CardioFocusData['plan']; added: boolean; recordId?: string }
 export type WeightSummary = {
-  id: string; name: string; loadType?: LoadType | null; planned?: number; goal?: string; referenceKg?: string | null
+  id: string; name: string; loadSemantics?: import('../workout-online/types.ts').LoadSemantics; loadType?: LoadType | null; planned?: number; goal?: string; referenceKg?: string | null
   results: { id: number; recordId?: string; result: SetResult; volume: number | string | null }[]
   review?: { direction: 'increase' | 'decrease'; referenceKg: string; planned: number; completed: number; incomplete: boolean; recommendedKg?:string; previewApproval?:{nextWeightKg:string;occurredAt:string}; approval?:{previousWeightKg:string;nextWeightKg:string;occurredAt:string;source:string};
     sets: { id: string; reps: number; contributes: boolean }[] }
@@ -152,7 +152,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
                 <div className={`${styles.recordSet} ${detail ? detailStyles.weightSet : ''}`} data-editable={!!(controls && controls.trigger) || undefined} data-deletion={isDeleted(recordId) || undefined}>
                   <div>{isDeleted(recordId) && <small className={detailStyles.deletionLabel}>삭제 예정</small>}<strong>{result.loadType === 'BODYWEIGHT' ? result.additionalKg === null ? '맨몸' :
                     <>추가 {displayValue(recordId, 'additional', result.additionalKg + 'kg')}</> :
-                    displayValue(recordId, 'weight', result.kg + 'kg')} × {displayValue(recordId, 'reps', result.reps + '회')}</strong></div>
+                    <>{weight.loadSemantics === 'ASSISTANCE' && '보조 중량 '}{displayValue(recordId, 'weight', result.kg + 'kg')}</>} × {displayValue(recordId, 'reps', result.reps + '회')}</strong></div>
                   <small>{equipmentLabel(result, manufacturers)}</small>
                   <span>{volume === null ? '미확인' : formatKg(micros(volume))}</span>
                   {controls && controls.trigger}

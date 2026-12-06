@@ -142,7 +142,7 @@ export function WorkoutHandoff({ session, saved, busy, definitions = [], readDev
             <strong>{lastWeight ? workoutExerciseName(lastWeight.sessionExerciseId, facts, session.initialPlan, definitions) : cardioPlan?.name ?? '유산소 운동'}</strong>
             {lastWeight && <p>{lastWeight.loadType === 'BODYWEIGHT'
               ? `추가 ${lastWeight.bodyweightLoad!.additionalWeightKg} kg · `
-              : `${lastWeight.weightKg} kg · `}{lastWeight.reps}회</p>}
+              : `${session.loadSemanticsByExercise?.[lastWeight.sessionExerciseId] === 'ASSISTANCE' ? '보조 중량 ' : ''}${lastWeight.weightKg} kg · `}{lastWeight.reps}회</p>}
             {lastCardio && <p>{[durationLabel(lastCardio.result.activeMs),
               lastCardio.result.distanceKm !== null && cardioMotionValue(lastCardio.result.distanceKm) + '\u00a0km',
               lastCardio.result.measurement?.actualSpeedKmh != null && cardioMotionValue(lastCardio.result.measurement.actualSpeedKmh) + '\u00a0km/h',

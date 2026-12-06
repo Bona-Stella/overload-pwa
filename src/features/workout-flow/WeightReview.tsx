@@ -1,3 +1,4 @@
+import type { LoadSemantics } from '../workout-online/types.ts'
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigationGuard } from '../../app/navigation.ts'
@@ -14,15 +15,17 @@ import type { WeightSummary } from './WorkoutSummary.tsx'
 import styles from './WorkoutFlow.module.css'
 import detailStyles from './WorkoutRecordDetail.module.css'
 
-type WeightChange = { previous: string; next: string }
+type WeightChange = { previous: string; next: string; loadSemantics?: LoadSemantics }
 
-export function ReviewWeightChange({ previous, next, confirmed = false }: { previous: string; next?: string; confirmed?: boolean }) {
+export function ReviewWeightChange({ previous, next, loadSemantics, confirmed = false }: Omit<WeightChange, 'next'> & { next?: string; confirmed?: boolean }) {
   const direction = next === undefined ? 'same' : compareWeight(next, previous)
-  const directionLabel = (direction === 'increase' ? '증량' : '감량') + (confirmed ? '' : ' 검토')
+  const assisted = loadSemantics === 'ASSISTANCE'
+  const tone = assisted && direction !== 'same' ? direction === 'increase' ? 'decrease' : 'increase' : direction
+  const directionLabel = (assisted ? (direction === 'increase' ? '보조 중량 증가' : '보조 중량 감소') : direction === 'increase' ? '증량' : '감량') + (confirmed ? '' : ' 검토')
   return <span className={`${styles.reviewChange} approval-values`}>
-    <span>{previous}kg</span>
+    <span>{assisted && '보조 중량 '}{previous}kg</span>
     {next !== undefined && <>{' '}<span>{iconGlyphs.forward}</span>{' '}
-      <span className={styles.reviewResult} data-approval-direction={direction}>
+      <span className={styles.reviewResult} data-approval-direction={tone}>
         <strong>{next}kg</strong>
         {direction !== 'same' && <>{' '}<b role="img" aria-label={directionLabel}>{direction === 'increase' ? iconGlyphs.up : iconGlyphs.down}</b></>}
       </span>
@@ -30,10 +33,13 @@ export function ReviewWeightChange({ previous, next, confirmed = false }: { prev
   </span>
 }
 
-export function WeightApprovalStatus({ previous, next }: WeightChange) {
+export function WeightApprovalStatus({ previous, next, loadSemantics }: WeightChange) {
   const direction = compareWeight(next, previous)
-  return <span className={styles.reviewApprovalState} data-approval-direction={direction}>
-    {direction === 'increase' ? '증량 완료' : direction === 'decrease' ? '감량 완료' : '변경 없음'}
+  const assisted = loadSemantics === 'ASSISTANCE'
+  const tone = assisted && direction !== 'same' ? direction === 'increase' ? 'decrease' : 'increase' : direction
+  return <span className={styles.reviewApprovalState} data-approval-direction={tone}>
+    {direction === 'same' ? '변경 없음' : assisted ? (direction === 'increase' ? '보조 중량 증가 완료' : '보조 중량 감소 완료')
+      : direction === 'increase' ? '증량 완료' : '감량 완료'}
   </span>
 }
 
@@ -44,7 +50,7 @@ export function WeightReview({ weights, preview = false, readOnly = false, onApp
   const [confirming, setConfirming] = useState<string[]>([]), [approved, setApproved] = useState<string[]>([])
   const [closePointerGuard] = useState(createRepeatPointerGuard)
   const submitting=useRef(false),[saving,setSaving]=useState(false),[confirmationIssue,setConfirmationIssue]=useState('')
-  const defaultWeight = (weight: WeightSummary) => weight.review!.recommendedKg ?? suggestedApproval(weight.review!.referenceKg, weight.review!.direction, weight.loadType ?? null)
+  const defaultWeight = (weight: WeightSummary) => weight.review!.recommendedKg ?? (preview ? suggestedApproval(weight.review!.referenceKg, weight.review!.direction, weight.loadType ?? null, weight.loadSemantics) : null)
   const pendingReviews = weights.filter(w => w.review && (readOnly || !approved.includes(w.id) && defaultWeight(w) !== null))
   const targets = pendingReviews.filter(w => !excluded.includes(w.id))
   const confirmedTargets = targets.filter(w => confirming.includes(w.id))
@@ -80,7 +86,7 @@ export function WeightReview({ weights, preview = false, readOnly = false, onApp
       const review = weight.review!
       const previous = (readOnly ? review.approval?.previousWeightKg : undefined) ?? review.referenceKg
       const next = readOnly ? review.approval?.nextWeightKg ?? review.previewApproval?.nextWeightKg ?? review.recommendedKg : nextWeight(weight)
-      const change = <ReviewWeightChange previous={previous} next={next} confirmed={readOnly && !!review.approval} />
+      const change = <ReviewWeightChange previous={previous} next={next} loadSemantics={weight.loadSemantics} confirmed={readOnly && !!review.approval} />
       const sets = <span data-incomplete={!readOnly && review.incomplete || undefined}>{review.completed}/{review.planned}세트</span>
       const reps = review.sets.length ? review.sets.map((set,i) => <span key={set.id}>{i > 0 && ' / '}<span data-direction={set.contributes ? review.direction : undefined}>{set.reps}회</span></span>) : '완료한 세트 없음'
       return <section className={styles.recordItem + " approval-review-row"} key={weight.id} data-weight-review={review.direction}>
@@ -89,7 +95,7 @@ export function WeightReview({ weights, preview = false, readOnly = false, onApp
           <div className={styles.reviewHistoryValues}>
             {sets}<span className={styles.reviewHistoryReps}>{reps}</span>
             {review.approval
-              ? <WeightApprovalStatus previous={review.approval.previousWeightKg} next={review.approval.nextWeightKg} />
+              ? <WeightApprovalStatus previous={review.approval.previousWeightKg} next={review.approval.nextWeightKg} loadSemantics={weight.loadSemantics} />
               : <span className={styles.reviewApprovalState} title={review.previewApproval ? '합성 승인 시연 · 서버·DB 미저장' : undefined}>
                 {review.previewApproval ? '시연 승인 · DB 미저장' : preview ? '미승인 · 합성 표본' : '미승인'}
               </span>}
@@ -124,8 +130,9 @@ export function WeightReview({ weights, preview = false, readOnly = false, onApp
 function ApprovalWeightDialog({ weight, value, onConfirm, onClose, closePointerGuard }: { weight: WeightSummary; value: string; onConfirm: (value: string) => void; onClose: () => void; closePointerGuard: RepeatPointerGuard }) {
   const [draft, setDraft] = useState(value), [issue, setIssue] = useState('')
   const step = approvalStep(weight.loadType ?? null)
-  return <Dialog title="승인 예정 중량" onClose={onClose} closePointerGuard={closePointerGuard}><div className="stack"><p className="approval-draft-value">현재 승인 중량 {weight.review!.referenceKg}kg → <strong data-approval-direction={compareWeight(draft,weight.review!.referenceKg)}>{draft||'—'}kg</strong></p>
-    <NumberWheel label="승인 예정 중량" value={draft} onChange={setDraft} unit="kg" start="0" stepLabel={step} adjust={(s,d) => { try { const next = weightDraft(adjustApproval(s,d,step)); return next === s ? null : next } catch { return null } }} validate={weightDraft} />
+  const title = weight.loadSemantics === 'ASSISTANCE' ? '승인 예정 보조 중량' : '승인 예정 중량'
+  return <Dialog title={title} onClose={onClose} closePointerGuard={closePointerGuard}><div className="stack"><p className="approval-draft-value">현재 승인 {weight.loadSemantics === 'ASSISTANCE' ? '보조 중량' : '중량'} {weight.review!.referenceKg}kg → <strong data-approval-direction={compareWeight(draft,weight.review!.referenceKg)}>{draft||'—'}kg</strong></p>
+    <NumberWheel label={title} value={draft} onChange={setDraft} unit="kg" start="0" stepLabel={step} adjust={(s,d) => { try { const next = weightDraft(adjustApproval(s,d,step)); return next === s ? null : next } catch { return null } }} validate={weightDraft} />
     {issue && <p role="alert">{issue}</p>}<div className={styles.actions} data-dialog-actions><Button variant="neutral" onClick={onClose}>취소</Button><Button variant="primary" onClick={() => { try { onConfirm(weightDraft(draft)) } catch { setIssue('0~1,000kg 범위로 입력해 주세요.') } }}>확인</Button></div></div></Dialog>
 }
 

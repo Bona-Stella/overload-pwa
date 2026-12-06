@@ -1,14 +1,15 @@
-import type { Equipment, Manufacturer } from './types.ts'
+import type { Equipment, LoadSemantics, Manufacturer } from './types.ts'
 import { loadType } from './validation.ts'
 import { LOAD_LABELS } from './equipment.ts'
 import { DropdownField } from '../../components/common-ui/SelectDropdown.tsx'
 import styles from '../../components/common-ui/ConnectedDropdown.module.css'
 
 const unspecified = { id: '', name: '미지정' }
+const stackOption = [{ id: 'STACK', name: LOAD_LABELS.STACK }]
 const loadOptions = [unspecified, ...Object.entries(LOAD_LABELS).map(([id, name]) => ({ id, name }))]
 
-export function EquipmentFields({ value, manufacturers, onChange, disabled = false, allowReselect, popover }: {
-  value: Equipment; manufacturers: Manufacturer[]; onChange: (value: Equipment, field: keyof Equipment) => void; disabled?: boolean; allowReselect?: boolean; popover?: boolean
+export function EquipmentFields({ value, manufacturers, onChange, disabled = false, allowReselect, popover, loadSemantics }: {
+  value: Equipment; manufacturers: Manufacturer[]; onChange: (value: Equipment, field: keyof Equipment) => void; disabled?: boolean; allowReselect?: boolean; popover?: boolean; loadSemantics?: LoadSemantics | null
 }) {
   const manufacturerOptions = [unspecified, ...manufacturers]
   if (value.manufacturerId && !manufacturers.some(item => item.id === value.manufacturerId)) {
@@ -18,6 +19,6 @@ export function EquipmentFields({ value, manufacturers, onChange, disabled = fal
     <DropdownField label="제조사 · 선택" disabled={disabled} value={value.manufacturerId ?? ''} allowReselect={allowReselect} popover={popover}
       options={manufacturerOptions} onChange={id => onChange({ ...value, manufacturerId: id || null }, 'manufacturerId')} />
     <DropdownField label="부하 방식 · 선택" disabled={disabled} value={value.loadType ?? ''} allowReselect={allowReselect} popover={popover}
-      options={loadOptions} onChange={code => onChange({ ...value, loadType: loadType(code) ? code : null }, 'loadType')} />
+      options={loadSemantics === 'ASSISTANCE' ? stackOption : loadOptions} onChange={code => onChange({ ...value, loadType: loadType(code) ? code : null }, 'loadType')} />
   </div>
 }

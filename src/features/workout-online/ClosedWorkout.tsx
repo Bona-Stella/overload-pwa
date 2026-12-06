@@ -266,7 +266,7 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
     onBack={async () => { if (!correcting || await canDiscard()) { closeMode(); onBack() } }} backLabel={backLabel}
     detail={!summary} takeInitialScroll={takeInitialScroll} recordMenu={menu} recordFooter={footer}
     recordChanges={{ preview: dirty, deleted, corrected: correctedRecordFields(baseline ?? server, state.changes?.events ?? [], batch?.display ?? server), controls }}>
-    {(!summary || correcting) && <RecordChangeHistory groups={history} timeZone={server.startedTimeZone} name={name}/>}
+    {(!summary || correcting) && <RecordChangeHistory groups={history} timeZone={server.startedTimeZone} name={name} semantics={server.loadSemanticsByExercise}/>}
     {state.changesIssue && <ContentError title="기록 변경 이력을 불러오지 못했어요."
       action={<RefreshButton loading={state.busy} failure={state.changesIssue} onRefresh={() => void controller.refresh()}/>}/>}
     {status}
@@ -293,21 +293,22 @@ function DeleteDialog({ server, controller, busy, issue, writable, resultPending
 }
 function ClosedApproval({ server, id, controller, disabled }: { server: Session; id: string; controller: ClosedWorkoutController; disabled: boolean }) {
   const [weight, setWeight] = useState('')
+  const weightLabel = server.loadSemanticsByExercise?.[id] === 'ASSISTANCE' ? '보조 중량' : '중량'
   const loadType = server.initialPlan.weightExercises.find(exercise => exercise.sessionExerciseId === id)?.loadType ?? null
   const [confirm, confirmation] = useConfirmation()
   const decide = async (keep: boolean) => {
     const current = keep ? null : await controller.approvalContext(id, server.version)
     if (!keep && !current) return
     await confirm({
-      title: keep ? '현재 루틴 중량을 유지할까요?' : '새 중량을 승인할까요?',
+      title: keep ? '현재 루틴 ' + weightLabel + '을 유지할까요?' : '새 ' + weightLabel + '을 승인할까요?',
       description: <p>{current ? <>{current.weight} kg에서 {weight} kg으로 변경해요.<br />과거 수행은 유지돼요.</> : '남은 승인 요청은 적용하지 않아요.'}</p>,
-      confirmLabel: keep ? '현재 중량 유지' : '중량 승인',
+      confirmLabel: keep ? '현재 ' + weightLabel + ' 유지' : weightLabel + ' 승인',
       onConfirm: async () => { await controller.resolve(id, server.version, current ? { ...current, nextWeight: weight } : undefined) },
     })
   }
   return <Card className={`${styles.approvalConfirmation} stack`}><h3>승인 확인 필요</h3><p>수행은 보존되었습니다. 지금 해결해도 과거 수행의 승인 문맥과 최초 평가는 바뀌지 않습니다.</p>
-    <Button disabled={disabled} onClick={() => decide(true)}>종료 후 현재 중량 유지</Button>
-    <WeightWheelField label="지금 재승인할 중량" value={weight} disabled={disabled} onChange={setWeight} loadType={loadType} />
+    <Button disabled={disabled} onClick={() => decide(true)}>종료 후 현재 {weightLabel} 유지</Button>
+    <WeightWheelField label={'지금 재승인할 ' + weightLabel} value={weight} disabled={disabled} onChange={setWeight} loadType={loadType} />
     <Button disabled={disabled} onClick={() => decide(false)}>종료 후 명시 재승인</Button>{confirmation}
   </Card>
 }

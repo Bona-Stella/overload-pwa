@@ -75,7 +75,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
             {equipment && <span title={equipment}>{equipment}</span>}
           </div>
           <Metrics values={[
-            { label: '승인 중량', value: placement.approvedWeightKg, unit: 'kg' },
+            { label: placement.loadSemantics === 'ASSISTANCE' ? '승인 보조 중량' : '승인 중량', value: placement.approvedWeightKg, unit: 'kg' },
             { label: '본세트', value: placement.setCount },
             { label: '최소 반복', value: placement.minReps },
             { label: '최대 반복', value: placement.maxReps },

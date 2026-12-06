@@ -27,7 +27,7 @@ export type CatalogExercise = StandardExercise & {
   recordMethod: 'SETS_REPS' | 'CARDIO' | 'HOLD_DURATION' | 'UNSPECIFIED';
   instructionsKo: string | null; equipmentDescription: string | null;
 }
-export type StandardExerciseDetail = Pick<CatalogExercise, 'id' | 'name' | 'aliases' | 'exerciseType' | 'recordMethod' | 'equipmentDescription'> & {
+export type StandardExerciseDetail = Pick<CatalogExercise, 'id' | 'name' | 'aliases' | 'exerciseType' | 'recordMethod' | 'equipmentDescription' | 'loadSemantics'> & {
   jointType: 'COMPOUND' | 'ISOLATION' | 'OTHER' | null;
   primaryMuscles: { id: UUID; groupCode: string; name: string; primaryOrder: number }[];
   secondaryMuscles: { id: UUID; groupCode: string; name: string }[];
@@ -51,11 +51,12 @@ export type CardioPlan = { activityId?:UUID; standardExerciseId?:UUID; kind: 'TR
   targetDistanceKm: Decimal | null; intensity: { mode: 'SPEED' | 'PACE'; value: Decimal } | null; inclinePercent: Decimal | null; resistance: Decimal | null;
   heartRateBpm?: CardioGoalRange; cadence?: CardioGoalRange }
 export type LoadType = 'PLATE' | 'STACK' | 'DUMBBELL' | 'BODYWEIGHT'
+export type LoadSemantics = 'RESISTANCE' | 'ASSISTANCE'
 export type Equipment = { manufacturerId: UUID | null; loadType: LoadType | null }
-export type StandardExercise = { id: UUID; name: string; aliases: string[]; muscles?: {id:UUID;groupCode:string;name:string;role:'PRIMARY'|'SECONDARY'}[] } & Partial<ExerciseClassification>
+export type StandardExercise = { id: UUID; name: string; aliases: string[]; loadSemantics?: LoadSemantics | null; muscles?: {id:UUID;groupCode:string;name:string;role:'PRIMARY'|'SECONDARY'}[] } & Partial<ExerciseClassification>
 export type Manufacturer = { id: UUID; name: string }
 export type WeightNew = Equipment & { id: UUID; standardExerciseId: UUID; setCount: number; minReps: number; maxReps: number; initialWeightKg: Decimal }
-export type WeightPlacement = WeightNew & { exerciseName: string; approvedWeightKg: Decimal; deletedAt: Instant | null }
+export type WeightPlacement = WeightNew & { exerciseName: string; approvedWeightKg: Decimal; deletedAt: Instant | null; loadSemantics?: LoadSemantics }
 export type CardioPlacement = { id: UUID; plan: CardioPlan; deletedAt: Instant | null }
 export type RoutineMeta = { tag?: RoutineTag | null; createdAt?: Instant | null }
 export type Routine = Scope & RoutineMeta & { id: UUID; version: Counter; name: string; weightPlacements: WeightPlacement[]; cardioPlacements: CardioPlacement[] }
@@ -116,6 +117,7 @@ export type AchievementDetail = {
 export type Session = Scope & { id: UUID; status: 'ACTIVE' | 'FINISHED' | 'AUTO_CLOSED'; version: Counter; startedAt: Instant; workoutDate: string; startedTimeZone: string;
   timingEditorStartedAt: Instant | null; timing: WorkoutTiming; recordCorrected?: boolean;
   editorDeviceId: UUID; writerEpoch: Counter; localRevision: Counter; lastWorkoutSyncedAt: Instant; initialPlan: InitialPlan; lastSnapshotSavedAt: Instant | null;
+  loadSemanticsByExercise?: Record<UUID, LoadSemantics>;
   snapshot: { state: Snapshot; approvalResults: ApprovalResult[]; recordedContexts: { setId: UUID; approvalStateAtRecording: string; approvedWeightKgAtRecording: Decimal | null }[] };
   endedAt: Instant | null; closedAt: Instant | null; completionAssessment: CompletionAssessment | null; achievement: Achievement | null; achievementDetails: AchievementDetail[]; deletedAt: Instant | null }
 export type ActivePerformedSet = Omit<PerformedSet, 'weightContext'> & { weightContext: ActiveWeightContext }

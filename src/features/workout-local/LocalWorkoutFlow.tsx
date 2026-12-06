@@ -408,7 +408,7 @@ export function LocalWorkoutView({ settings, state, liveState = state, controlle
     && decimalDraft(weight.working) === candidate.comparisonContext.approvedWeightKg ? candidate : null
   const direction=advice?.advice==='INCREASE'?'increase':advice?.advice==='DECREASE'?'decrease':prior?'increase':null
   const referenceKg=advice?.comparisonContext?.approvedWeightKg??prior?.kg
-  const recommendation=weight&&!changedCombination&&direction&&!hiddenRecommendations.has(workout.sessionId+':'+id)?<WeightRecommendation provisional={!prior} source={advice?.advice==='INCREASE'||advice?.advice==='DECREASE'?'current':'benchmark'} direction={direction} kg={referenceKg} loadType={weight.loadType} onDismiss={()=>setHiddenRecommendations(ids=>new Set(ids).add(workout.sessionId+':'+id))}/>:null
+  const recommendation=weight&&!changedCombination&&direction&&!hiddenRecommendations.has(workout.sessionId+':'+id)?<WeightRecommendation provisional={!prior} source={advice?.advice==='INCREASE'||advice?.advice==='DECREASE'?'current':'benchmark'} direction={direction} kg={referenceKg} loadType={weight.loadType} loadSemantics={weight.loadSemantics} onDismiss={()=>setHiddenRecommendations(ids=>new Set(ids).add(workout.sessionId+':'+id))}/>:null
 
   let actions: ReactNode
   if (keepFinalActions) actions = finalActions
@@ -620,9 +620,9 @@ export function LocalWorkoutView({ settings, state, liveState = state, controlle
     {(modal === 'add' || modal === 'replace') && <SessionExerciseSearch saveIssue={issue} replace={modal === 'replace'} exercises={definitions}
       onClose={() => setModal(null)} onSelect={exercise => void act(w => {
         const index = w.snapshot.appliedPlan.weightExercises.findIndex(e => e.sessionExerciseId === id)
-        if (modal === 'replace') model.replaceWeight(w, id, exercise.id, exercise.name)
+        if (modal === 'replace') model.replaceWeight(w, id, exercise.id, exercise.name, undefined, exercise.loadSemantics)
         else {
-          model.addWeight(w, exercise.id, exercise.name)
+          model.addWeight(w, exercise.id, exercise.name, undefined, undefined, exercise.loadSemantics)
           if (index >= 0) {
             const plan = w.snapshot.appliedPlan.weightExercises
             const addition = plan.pop()!

@@ -77,11 +77,12 @@ export function SavedWeightReview({api,session,cached,readOnly,disabled,onChange
  const feedback=useReadErrorToast(readOnly && current && !refreshing ? issue : null)
  const retry=issue && <RefreshButton loading={refreshing} failure={!current ? issue : null} onRefresh={()=>setReload(n=>n+1)} />
  if(!current)return issue ? <ContentError title={issue} action={retry} /> : <div role="status" className="sr-only">당시 중량 검토 확인 중…</div>
+ const loadSemantics = current.loadSemanticsByExercise ?? session.loadSemanticsByExercise
  const approvals=current.approvals.filter(a=>a.source==='WORKOUT_REVIEW')
  const weights:WeightSummary[]=(frozen?.exercises??[]).flatMap(item=>{
   const g=item.guidance
   if(item.recommendedWeightKg===null||g.referenceWeightKg===null||(g.advice!=='INCREASE'&&g.advice!=='DECREASE'))return []
-  return [{id:item.sessionExerciseId,name:item.name,loadType:item.loadType as WeightSummary['loadType'],results:[],review:{direction:g.advice==='INCREASE'?'increase':'decrease',referenceKg:g.referenceWeightKg,recommendedKg:item.recommendedWeightKg,planned:g.plannedSetCount,completed:g.completedSetCount,incomplete:g.incomplete,sets:g.sets.map(s=>({id:s.performedSetId,reps:s.reps,contributes:s.contributes})),approval:approvals.find(a=>a.sessionExerciseId===item.sessionExerciseId)}}]
+  return [{id:item.sessionExerciseId,name:item.name,loadType:item.loadType as WeightSummary['loadType'],loadSemantics:loadSemantics?.[item.sessionExerciseId],results:[],review:{direction:g.advice==='INCREASE'?'increase':'decrease',referenceKg:g.referenceWeightKg,recommendedKg:item.recommendedWeightKg,planned:g.plannedSetCount,completed:g.completedSetCount,incomplete:g.incomplete,sets:g.sets.map(s=>({id:s.performedSetId,reps:s.reps,contributes:s.contributes})),approval:approvals.find(a=>a.sessionExerciseId===item.sessionExerciseId)}}]
  })
  const historyWeights=readOnly||deferred?weights:weights.filter(w=>w.review?.approval)
  const otherApprovals=current.approvals.filter(a=>a.source!=='WORKOUT_REVIEW'||!historyWeights.some(w=>w.id===a.sessionExerciseId))
@@ -92,8 +93,8 @@ export function SavedWeightReview({api,session,cached,readOnly,disabled,onChange
         ??session.initialPlan.weightExercises.find(i=>i.sessionExerciseId===a.sessionExerciseId)?.exerciseName??'운동'
       const source=a.source==='WORKOUT'?'운동 중 승인':a.source==='WORKOUT_REVIEW'?'종료 후 승인':'종료 후 PENDING 해결'
       return <section className={styles.reviewEvent} key={a.id}>
-        <div className={styles.weightReviewHead}><h3>{name}</h3><ReviewWeightChange previous={a.previousWeightKg} next={a.nextWeightKg} confirmed/></div>
-        <div className={styles.reviewHistoryValues}><span className="muted">{source}</span><WeightApprovalStatus previous={a.previousWeightKg} next={a.nextWeightKg}/></div>
+        <div className={styles.weightReviewHead}><h3>{name}</h3><ReviewWeightChange previous={a.previousWeightKg} next={a.nextWeightKg} loadSemantics={loadSemantics?.[a.sessionExerciseId]} confirmed/></div>
+        <div className={styles.reviewHistoryValues}><span className="muted">{source}</span><WeightApprovalStatus previous={a.previousWeightKg} next={a.nextWeightKg} loadSemantics={loadSemantics?.[a.sessionExerciseId]}/></div>
       </section>
     })}
   </WeightApprovalHistory>:null

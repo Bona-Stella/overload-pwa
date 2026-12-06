@@ -585,6 +585,8 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+PHASE 1-03-B-02에서 카탈로그·루틴·세션·성장의 부하 의미를 소비한다. 세션 종목별 의미는 IndexedDB의 로컬 세션에 보관하여 오프라인 복원과 기기 인계에 사용하고, 기존 SNAPSHOT·FINISH 본문에는 포함하지 않는다. 진행 권고와 성장 표현은 표준 운동의 부하 의미를 확인하며 종료 검토는 서버가 봉인한 권고값을 사용한다. [제품 정책](../product/Overload_UI_Decision_Log_v0.9.md#assisted-weight-policy) · [검증 및 적용 상태](../../../overload-server/docs/engineering/standard-exercise-handoff.md#catalog-source-phase-1-03-b-02)
+
 **2026-12-06 소스 대조.** PWA `6d15ad2`와 Backend `1f2265d`의 일반 운동·계정 기능을 현행 진입점에서 확인했습니다. 아래의 코드와 회귀 검사는 소스 근거입니다. 아래쪽 날짜별 승인, 자동 검사, 격리 DB, 실제 공통 검수 및 실기기 검증은 각 기록의 리비전과 실행 범위에서 읽습니다.
 
 | 영역 | 현행 구현과 코드 근거 |
@@ -597,7 +599,7 @@ iPhone의 화면 구조를 고려합니다.
 | 온라인 쓰기·오프라인 보호·복원 | 일반 관리와 종료 정정은 온라인 계약을 사용합니다. 이미 시작된 운동은 계정·세대·세션·편집권에 맞는 IndexedDB로 복원하고 Snapshot·FINISH를 고정해 응답 유실과 재연결을 처리합니다. 인계와 24시간 자동 종료는 서버에 확정된 기록을 기준으로 합니다. 종료 기록의 누락 수행을 선택 복구하던 경로는 폐기됐습니다. [로컬 보호](#12-진행-운동의-로컬-보호-및-복원) · [오프라인 검사](../../tests/pwa-offline.test.mjs) · [동기화 검사](../../tests/workout-sync.test.mjs) |
 | 이력·통계·성장 | 월·최근 기간과 전체 이력의 식별자 검색, 독립 커서, 서버 Overview와 선택 대상의 실제 일별 추이·독립 분류·선택 프리셋 계획을 사용합니다. 승인 성장 후보는 공식 승인 사건이 있는 표준 종목을 선택하고 배치 전반의 공식 사건을 표시합니다. [통계](../../../overload-server/docs/api/statistics.md) · [성장](../../../overload-server/docs/api/approved-weight-growth.md) · [이력 검사](../../tests/fixtures/verify-c03-record-search.mjs) · [성장 검사](../../tests/growth.test.mjs) |
 | 설정·휴식·알림 | V58 가변 휴식 구간과 계정 알림은 계정 API에 저장합니다. 자동 휴식은 완료 세트 당시 계획의 목표 반복 상한으로 구간을 고릅니다. 시각·오디오 예약과 휴식 테스트 모드, 유산소 거리 자동 추정 선택은 해당 브라우저 범위를 따릅니다. [설정 API](../../../overload-server/docs/api/workout-online-write.md) · [가변 휴식 검사](../../tests/fixtures/verify-l02-rest.mjs) · [오디오 검사](../../tests/rest-audio.test.mjs) |
-| 카탈로그·시연 | 공개 열람과 신규 선택의 적격성을 구분하며 신규 장비 선택은 활성 제조사를 사용합니다. 하이 로우는 계정 권한과 사용량 제한의 ExerciseDB V2 MP4 PoC에 연결돼 있습니다. [카탈로그 계약](../../../overload-server/docs/api/standard-exercise-catalog.md) · [카탈로그 검사](../../tests/catalog-detail.test.mjs) |
+| 카탈로그·시연 | 공개 열람과 신규 선택의 적격성을 구분하며 신규 장비 선택은 활성 제조사를 사용합니다. 하이 로우는 계정 권한과 사용량 제한의 ExerciseDB V2 MP4 PoC에 연결돼 있습니다. PPL 대표·대체 영상은 PHASE 1-02에서 시험 정책을 확정했으며 연동은 후속입니다. [카탈로그 계약](../../../overload-server/docs/api/standard-exercise-catalog.md) · [시험 영상 정책](../product/Overload_UI_Decision_Log_v0.9.md#phase-1-02-catalog-policy) · [카탈로그 검사](../../tests/catalog-detail.test.mjs) |
 | 인증·계정·기기 | 이메일 OTP·Google OAuth, 신원 연결·해제, 대표 이메일 증명, 로그인 기기 조회와 원격 종료가 연결됐습니다. 현재 기기가 종료 대상이면 미전송 운동 보호를 확인합니다. [인증 연동](authentication.md) · [계정 검사](../../tests/account.test.mjs) |
 | 전체 운동 데이터 초기화·회원 탈퇴 | 각 상세에서 선택적으로 루틴을 내보낼 수 있고 현재 세션의 대표 이메일 증명 뒤 최종 확인합니다. 초기화는 계정·로그인과 세션을 유지하며 운동 세대를 바꿉니다. 탈퇴는 계정·신원·세션을 삭제하고 브라우저에서 해당 계정 접근과 저장 데이터를 정리합니다. [초기화](#n04b-workout-reset-handoff) · [탈퇴](#n05b-account-withdrawal-handoff) · [설정 화면 검사](../../tests/settings-reload.test.mjs) · [탈퇴 검사](../../tests/account-withdrawal.test.mjs) |
 | PC·모바일·PWA | 공통 검수의 마지막 문서화된 기준은 4175 HTTP·신뢰 CA의 4176 HTTPS 및 Flyway V62입니다. 정적 앱 셸, 설치 안내, 설정 앱 재로드 및 활성 탭 재조회 경계를 적용합니다. 기존 데스크톱·모바일 Chromium 기록과 최신 iPhone Safari·설치형 PWA 및 장기 실사용 확인은 각각의 실행 근거로 판단합니다. [검수 환경](../../../overload-server/docs/engineering/test-environment.md#공통-4175) · [PWA 규칙](#11-pwa-개발-규칙) |

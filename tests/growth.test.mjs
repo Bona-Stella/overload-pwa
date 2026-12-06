@@ -65,3 +65,15 @@ test('growth rejects repeated cursors and duplicate event IDs within a page', as
     await assert.rejects(api.history(scope, OTHER, '3', 'UTC', 'cursor1', new AbortController().signal), {code:'RESPONSE_INVALID'})
   }
 })
+
+test('assistance growth keeps the stored kg and labels the graph with its load meaning', async () => {
+  const data = { ...envelope(), standardExerciseId: OTHER, loadSemantics: 'ASSISTANCE',
+    points: [{ ...point(), previousWeightKg: '50', approvedWeightKg: '45' }], nextCursor: null }
+  const api = new GrowthApi({ workoutRequest: async () => ({ status: 200, data }) })
+  const history = await api.history(scope, OTHER, '3', 'UTC', null, new AbortController().signal)
+  assert.equal(history.points[0].loadSemantics, 'ASSISTANCE')
+  assert.equal(history.points[0].approvedWeightKg, '45')
+  const html = renderToStaticMarkup(React.createElement(GrowthGraph, { points: history.points, zone: 'UTC' }))
+  assert.match(html, /aria-label="승인 보조 중량 변화"/)
+  assert.match(html, /45kg/)
+})

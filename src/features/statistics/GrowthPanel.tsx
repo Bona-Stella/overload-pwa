@@ -41,11 +41,13 @@ function GrowthDelta({ point, comparison = false }: { point: GrowthPoint; compar
   const delta = amount(point.approvedWeightKg) - amount(point.previousWeightKg)
   if (delta === 0n) return null
   const increase = delta > 0n
+  const assisted = point.loadSemantics === 'ASSISTANCE'
+  const improved = increase !== assisted
   const magnitude = increase ? delta : -delta
   const part = (magnitude % 1000000n).toString().padStart(6, '0').replace(/0+$/, '')
   const label = `${increase?'+':'−'}${magnitude/1000000n}${part?'.'+part:''}kg`
-  return <span className={`${styles.delta} ${comparison?styles.comparison:''}`} data-direction={increase?'increase':'decrease'}>
-    <strong>{label}</strong>{comparison&&<small>직전 대비</small>}
+  return <span className={`${styles.delta} ${comparison?styles.comparison:''}`} data-direction={improved?'increase':'decrease'}>
+    <strong>{label}</strong>{(comparison || assisted) && <small>{assisted ? (improved ? '난이도 향상' : '난이도 완화') : '직전 대비'}</small>}
   </span>
 }
 
@@ -62,7 +64,7 @@ function GrowthAnalysis({ controls, latest, count, partial, zone, children }: {
     <div className={styles.summary}>
       <div className={styles.latestRow}>
         <div className={styles.latest}>
-          <span>최신 공식 승인 중량</span>
+          <span>{latest?.loadSemantics === 'ASSISTANCE' ? '최신 공식 승인 보조 중량' : '최신 공식 승인 중량'}</span>
           <strong className="growth-latest">{latest?<>{latest.approvedWeightKg}<small>kg</small></>:count !== undefined && '미확인'}</strong>
           {latest&&<time dateTime={latest.occurredAt}>최근 승인 · {new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric',timeZone:zone}).format(new Date(latest.occurredAt))}</time>}
         </div>
@@ -79,8 +81,9 @@ function GrowthAnalysis({ controls, latest, count, partial, zone, children }: {
 }
 
 function GrowthChartSection({ points, zone }: { points: GrowthPoint[]; zone: string }) {
-  return <section className={styles.chart} aria-label="중량 변화 그래프">
-    <div className={styles.heading}><h3>중량 변화 그래프</h3>{points.length>0&&<span className={styles.legend}>승인 중량</span>}</div>
+  const weightLabel = points[0]?.loadSemantics === 'ASSISTANCE' ? '보조 중량' : '중량'
+  return <section className={styles.chart} aria-label={weightLabel + ' 변화 그래프'}>
+    <div className={styles.heading}><h3>{weightLabel} 변화 그래프</h3>{points.length>0&&<span className={styles.legend}>승인 {weightLabel}</span>}</div>
     <p className="muted small">공식 승인 기록 기준 · kg</p>
     <GrowthGraph points={points} zone={zone} />
   </section>
@@ -104,7 +107,7 @@ export function GrowthGraph({ points, zone }: { points: GrowthPoint[]; zone: str
   const index = group && selected ? group.indexOf(selected.id) : 0
   return <>
     <div className={`growth-graph ${styles.plot}`}>
-      {points.length ? <RecordChart data={data} kind="line" unit="kg" label="승인 중량 변화" timeZone={zone}
+      {points.length ? <RecordChart data={data} kind="line" unit="kg" label={points[0]?.loadSemantics === 'ASSISTANCE' ? '승인 보조 중량 변화' : '승인 중량 변화'} timeZone={zone}
         selectedId={selected?.id} onPointSelect={select} onPointPreview={id => {
           if (!selection || !groups.get(id)?.includes(selection)) select(id)
         }} /> : <EmptyState embedded icon={<FeedbackIcon name="record" size={24} />} title="선택한 기간에 승인 중량 변경 기록이 없어요" />}
@@ -387,7 +390,7 @@ function eventTime(occurredAt: string, zone: string, hoursOnly = false) {
 }
 
 function GrowthWeights({ point }: { point: GrowthPoint }) {
-  return <span className={styles.weights}>{point.previousWeightKg}kg {iconGlyphs.forward} <b>{point.approvedWeightKg}kg</b></span>
+  return <span className={styles.weights}>{point.loadSemantics === 'ASSISTANCE' && '보조 중량 '}{point.previousWeightKg}kg {iconGlyphs.forward} <b>{point.approvedWeightKg}kg</b></span>
 }
 
 function GrowthEvent({ point, name, zone, onOpen }: { point: GrowthPoint; name: string; zone: string; onOpen: (id: string) => void }) {

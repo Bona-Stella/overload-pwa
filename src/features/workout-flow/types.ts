@@ -1,5 +1,5 @@
 
-import type { CardioPlan, CardioResult, Equipment } from '../workout-online/types.ts'
+import type { CardioPlan, CardioResult, Equipment, LoadSemantics } from '../workout-online/types.ts'
 import type { CardioMeasurementDraft } from '../workout-online/cardio-measurement.ts'
 import type { CardioSuggestion } from '../workout-online/recent-performance.ts'
 
@@ -9,6 +9,7 @@ export type SetResult = Equipment & { kg: string; reps: number; additionalKg: st
 export type SetRow = { id: number; draft: SetDraft; previous?: Pick<SetDraft, 'reps'>; result?: SetResult; repsPending?: boolean; repsInitial?: boolean }
 export type WeightFocusData = Equipment & {
   id: string; standardId: string; name: string; min: number; max: number
+  loadSemantics?: LoadSemantics
   working: string; workingInitial?: boolean; workingUnavailable?: 'pending' | 'unavailable'
   approved: string | null; mode: WeightMode; sets: SetRow[]
   plannedCount?: number

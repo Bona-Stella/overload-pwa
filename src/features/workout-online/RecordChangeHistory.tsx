@@ -1,3 +1,4 @@
+import type { Session } from './types.ts'
 import { formatDuration } from '../../components/duration.ts'
 import { compactRecordTime, recordTime } from '../../components/record-time.ts'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
@@ -19,15 +20,16 @@ function formatValue(field: RecordField, value: string | number | null) {
   return field === 'time' ? formatDuration(Number(value)) : value + units[field]
 }
 
-function ChangeDetails({ event, name }: { event: RecordChange; name: (id: string) => string }) {
+function ChangeDetails({ event, name, semantics }: { event: RecordChange; name: (id: string) => string; semantics: Session['loadSemanticsByExercise'] }) {
   const source = event.changeKind === 'DELETED' ? event.before : event.after
   const record = source ?? event.before
   const exercise = record?.sessionExerciseId ?? record?.sessionActivityId
+  const assisted = typeof exercise === 'string' && semantics?.[exercise] === 'ASSISTANCE'
   const values = recordValues(event.recordKind, source)
   const changed = changedFields(event)
   const ordinal = typeof record?.ordinal === 'number' ? ' · ' + String(record.ordinal).padStart(2, '0') + '세트' : ''
   const deleted = event.changeKind === 'DELETED'
-  const weight = values.weight != null ? formatValue('weight', values.weight)
+  const weight = values.weight != null ? (assisted ? '보조 중량 ' : '') + formatValue('weight', values.weight)
     : values.additional != null ? '추가 ' + formatValue('additional', values.additional) : record?.loadType === 'BODYWEIGHT' ? '맨몸' : null
   const performance = event.recordKind === 'SET'
     ? [weight, values.reps != null ? formatValue('reps', values.reps) : null].filter(Boolean).join(' × ')
@@ -37,7 +39,7 @@ function ChangeDetails({ event, name }: { event: RecordChange; name: (id: string
     {typeof exercise === 'string' && <h4>{name(exercise)}{ordinal}</h4>}
     {event.changeKind === 'CORRECTED'
       ? changed.length > 0 && <dl>{changed.map(({ field, previous, current }) => <div key={field}>
-        <dt>{captions[field]}</dt>
+        <dt>{assisted && field === 'weight' ? '실제 보조 중량' : captions[field]}</dt>
         <dd><span className="muted">{formatValue(field, previous)}</span> <span aria-hidden="true">→</span> <strong className={styles.changedValue}>{formatValue(field, current)}</strong></dd>
       </div>)}</dl>
       : <div className={styles.changeAction}>
@@ -47,7 +49,7 @@ function ChangeDetails({ event, name }: { event: RecordChange; name: (id: string
   </div>
 }
 
-export function RecordChangeHistory({ groups, timeZone, name }: { groups: ReturnType<typeof recordChangeGroups>; timeZone: string; name: (id: string) => string }) {
+export function RecordChangeHistory({ groups, timeZone, name, semantics }: { groups: ReturnType<typeof recordChangeGroups>; timeZone: string; name: (id: string) => string; semantics?: Session['loadSemanticsByExercise'] }) {
   if (!groups.length) return null
   return <Card className={styles.history}>
     <div className={styles.historyHeading}><h2>기록 변경 이력</h2><span>{groups.length}건</span></div>
@@ -56,7 +58,7 @@ export function RecordChangeHistory({ groups, timeZone, name }: { groups: Return
         <time dateTime={recordedAt}>{compactRecordTime(recordTime(recordedAt, timeZone, '')).replaceAll('/', '.')}</time>
         <FeedbackIcon name="chevron" size={16}/>
       </summary>
-      {entries.map(event => <ChangeDetails key={event.id} event={event} name={name}/>)}
+      {entries.map(event => <ChangeDetails key={event.id} event={event} name={name} semantics={semantics}/>)}
     </details>)}
   </Card>
 }

@@ -1,4 +1,4 @@
-import type { RegionCode, Scope } from '../workout-online/types.ts'
+import type { LoadSemantics, RegionCode, Scope } from '../workout-online/types.ts'
 import type { WorkoutTransport } from '../workout-online/api.ts'
 import { WorkoutApiError } from '../workout-online/api.ts'
 import * as v from '../workout-online/validation.ts'
@@ -9,11 +9,11 @@ export type GrowthExercise = {
 }
 export type GrowthPoint = {
   id: string; placementId: string; routineName: string; previousWeightKg: string; approvedWeightKg: string
-  occurredAt: string; recordedAt: string; source: 'ROUTINE_EDITOR' | 'WORKOUT'; sessionId: string | null
+  occurredAt: string; recordedAt: string; loadSemantics?: LoadSemantics; source: 'ROUTINE_EDITOR' | 'WORKOUT'; sessionId: string | null
 }
 type Envelope = Scope & { period: GrowthPeriod; range: { fromDate: string | null; toDateExclusive: string; timeZone: string } }
 export type GrowthSearch = Envelope & { query: string; offset: number; exercises: GrowthExercise[]; nextOffset: number | null }
-export type GrowthHistory = Envelope & { standardExerciseId: string; points: GrowthPoint[]; nextCursor: string | null }
+export type GrowthHistory = Envelope & { standardExerciseId: string; loadSemantics?: LoadSemantics; points: GrowthPoint[]; nextCursor: string | null }
 const date = (x: unknown): x is string => typeof x === 'string' && /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(x) && Number.isFinite(Date.parse(x)) && new Date(x).toISOString().slice(0, 10) === x
 const integer = (x: unknown): x is number => Number.isInteger(x) && Number(x) >= 0 && Number(x) <= 2147483647
 const kg = (x: unknown): x is string => typeof x === 'string' && /^(0|[1-9][0-9]{0,13})(\.[0-9]{0,5}[1-9])?$/.test(x)
@@ -43,10 +43,12 @@ export class GrowthApi {
   async history(scope: Scope, id: string, period: GrowthPeriod, zone: string, cursor: string | null, signal: AbortSignal): Promise<GrowthHistory> {
     if (!v.uuid(id) || cursor !== null && !bookmark(cursor)) throw new WorkoutApiError('INVALID_REQUEST', 400)
     const x = await this.read(scope, '/' + id, period, zone, signal, cursor === null ? {} : { cursor })
-    if (x.standardExerciseId !== id || !Array.isArray(x.points) || !x.points.every(growthPoint) || x.points.length > 100
+    if (x.standardExerciseId !== id || x.loadSemantics !== undefined && !v.loadSemantics(x.loadSemantics) || !Array.isArray(x.points) || !x.points.every(growthPoint) || x.points.length > 100
       || new Set(x.points.map(point => point.id)).size !== x.points.length
       || !v.nullable(x.nextCursor, bookmark) || x.nextCursor !== null && (x.nextCursor === cursor || x.points.length !== 100))
       throw new WorkoutApiError('RESPONSE_INVALID')
-    return x as GrowthHistory
+    const history = x as GrowthHistory
+    if (history.loadSemantics === undefined) return history
+    return { ...history, points: history.points.map(point => ({ ...point, loadSemantics: history.loadSemantics })) }
   }
 }

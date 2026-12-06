@@ -19,10 +19,11 @@ export function summaryData(server: Session, definitions: StandardExercise[] = [
     const target = planned ?? applied
     const registry = snapshot.sessionExercises.find(e => e.id === id)
     const actual = snapshot.performedSets.filter(s => s.sessionExerciseId === id)
-    return { id, loadType: applied?.loadType ?? planned?.loadType ?? null, name: planned?.exerciseName ?? definitions.find(e => e.id === registry?.standardExerciseId)?.name ?? '세션에서 추가한 운동',
+    const loadSemantics = server.loadSemanticsByExercise?.[id]
+    return { id, loadSemantics, loadType: applied?.loadType ?? planned?.loadType ?? null, name: planned?.exerciseName ?? definitions.find(e => e.id === registry?.standardExerciseId)?.name ?? '세션에서 추가한 운동',
       referenceKg: planned?.approvedWeightKg ?? null, planned: target?.setCount, goal: target ? `${target.minReps}–${target.maxReps}회 × ${target.setCount}세트` : undefined,
       results: actual.sort((a, b) => a.ordinal - b.ordinal)
-        .map(s => ({ id: s.ordinal, recordId: s.id, result: resultView(s), volume: setVolume(s) })) }
+        .map(s => ({ id: s.ordinal, recordId: s.id, result: resultView(s), volume: setVolume(s, loadSemantics) })) }
   })
   const cardioIds = [...new Set([...initial.cardioActivities.map(e=>e.sessionActivityId), ...snapshot.appliedPlan.cardioActivities.map(e => e.sessionActivityId), ...snapshot.cardioResults.map(e => e.sessionActivityId)])]
   const cardio: CardioSummary[] = cardioIds.flatMap(id => {
@@ -45,6 +46,6 @@ export function historicalReviews(server:Session):WeightSummary[]{
   return evaluation.exercises.flatMap(e=>{
     const p=server.initialPlan.weightExercises.find(p=>p.sessionExerciseId===e.sessionExerciseId),context=e.comparisonContext
     if(!e.eligible||!p||!context||!['INCREASE','DECREASE'].includes(e.advice)||context.routineId!==server.initialPlan.routineId||context.sourcePlacementId!==p.sourcePlacementId||context.standardExerciseId!==p.standardExerciseId||e.evaluatedReps.length!==context.plannedSetCount||e.evaluatedPerformedSetIds.length!==context.plannedSetCount)return []
-    return [{id:e.sessionExerciseId,name:p.exerciseName,loadType:p.loadType,results:[],review:{direction:e.advice==='INCREASE'?'increase' as const:'decrease' as const,referenceKg:context.approvedWeightKg,planned:context.plannedSetCount,completed:e.evaluatedReps.length,incomplete:false,sets:e.evaluatedReps.map((reps,i)=>({id:e.evaluatedPerformedSetIds[i],reps,contributes:e.advice==='INCREASE'||reps<context.minReps}))}}]
+    return [{id:e.sessionExerciseId,name:p.exerciseName,loadType:p.loadType,loadSemantics:server.loadSemanticsByExercise?.[e.sessionExerciseId],results:[],review:{direction:e.advice==='INCREASE'?'increase' as const:'decrease' as const,referenceKg:context.approvedWeightKg,planned:context.plannedSetCount,completed:e.evaluatedReps.length,incomplete:false,sets:e.evaluatedReps.map((reps,i)=>({id:e.evaluatedPerformedSetIds[i],reps,contributes:e.advice==='INCREASE'||reps<context.minReps}))}}]
   })
 }

@@ -39,11 +39,12 @@ export function WeightChange({ weight, progressionAllowed, onSave, onClose, prog
   const [value, setValue] = useState(weight.workingUnavailable ? '' : weight.working || '0'), [mode, setMode] = useState<'today' | 'progression'>('today')
   const [confirmed, setConfirmed] = useState(!weight.workingInitial && !!weight.working)
   const [issue, setIssue] = useState('')
-  return <Dialog title="중량 변경" onClose={onClose}>
+  const label = weight.loadSemantics === 'ASSISTANCE' ? '보조 중량' : '중량'
+  return <Dialog title={label + ' 변경'} onClose={onClose}>
     <div className="stack">
       {saveIssue}
-      <p>현재 승인 중량 {weight.approved === null ? '없음' : weight.approved + ' kg'}</p>
-      <KgWheel label="변경 중량" required prominent valueState={confirmed ? 'confirmed' : 'initial'}
+      <p>현재 승인 {label} {weight.approved === null ? '없음' : weight.approved + ' kg'}</p>
+      <KgWheel label={'변경 ' + label} required prominent valueState={confirmed ? 'confirmed' : 'initial'}
         step={approvalStep(weight.loadType) === '2.5' ? 2.5 : 1} value={value}
         onChange={next => { setValue(next); setConfirmed(true); setIssue('') }} />
       <fieldset className="stack online-fieldset">
@@ -52,7 +53,7 @@ export function WeightChange({ weight, progressionAllowed, onSave, onClose, prog
           <span><b>오늘만 변경</b><small>이번 운동에 적용하며 기준 기록에서 제외합니다.</small></span></label>
         <label className="radio-option"><input type="radio" name="weight-mode" disabled={!progressionAllowed}
           checked={mode === 'progression'} onChange={() => setMode('progression')} />
-          <span><b>진행 중량 변경</b><small>{progressionAllowed ? progressionNote ?? '다음 정상 운동에 적용하는 승인 흐름을 시연합니다.' : '일반 운동의 원본 루틴 종목에서 사용할 수 있습니다.'}</small></span></label>
+          <span><b>진행 {label} 변경</b><small>{progressionAllowed ? progressionNote ?? '다음 정상 운동에 적용하는 승인 흐름을 시연합니다.' : '일반 운동의 원본 루틴 종목에서 사용할 수 있습니다.'}</small></span></label>
       </fieldset>
       <p className="muted small">완료한 세트는 보존됩니다.</p>
       {issue && <p role="alert" className="notice error">{issue}</p>}

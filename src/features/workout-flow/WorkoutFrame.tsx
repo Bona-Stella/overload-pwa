@@ -1,7 +1,7 @@
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 
 import { suggestedApproval } from '../workout-online/approval-weight.ts'
-import type { LoadType } from '../workout-online/types.ts'
+import type { LoadSemantics, LoadType } from '../workout-online/types.ts'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
@@ -213,15 +213,18 @@ export function ExerciseNavigation({ previous, next, onList, onGo, preview = fal
   </nav>
 }
 
-export function WeightRecommendation({ direction, kg, provisional = false, loadType = null, source = 'current', onDismiss }: {
-  direction: 'increase' | 'decrease'; kg?: string; provisional?: boolean; loadType?: LoadType | null; source?: 'current' | 'benchmark'; onDismiss?: () => void
+export function WeightRecommendation({ direction, kg, provisional = false, loadType = null, loadSemantics, source = 'current', onDismiss }: {
+  direction: 'increase' | 'decrease'; kg?: string; provisional?: boolean; loadType?: LoadType | null; loadSemantics?: LoadSemantics; source?: 'current' | 'benchmark'; onDismiss?: () => void
 }) {
-  const proposal = kg ? suggestedApproval(kg, direction, loadType) : null
+  const proposal = kg ? suggestedApproval(kg, direction, loadType, loadSemantics) : null
   if (kg && proposal === null) return null
+  const assisted = loadSemantics === 'ASSISTANCE'
+  const label = assisted ? (direction === 'increase' ? '보조 중량 감소' : '보조 중량 증가')
+    : direction === 'increase' ? '증량 가능' : '감량 검토'
   return <div className={styles.recommendation} data-direction={direction} role="status" aria-label={provisional ? '진행 중 잠정 중량 검토' : undefined}
     title={provisional ? '현재 종목의 서버 저장 수행 기준 잠정 안내입니다. 공식 평가는 운동 종료 후 전체 계획을 기준으로 다시 계산합니다.' : undefined}>
-    <div><b>{direction === 'increase' ? '증량 가능' : '감량 검토'}{kg && ` · ${kg}kg → ${proposal}kg`}</b>
-    <small>{source === 'benchmark' ? '이전 유효 기준 기록' : direction === 'increase' ? '중량 증가를 고려해 보세요.' : '중량 감소를 고려해 보세요.'}</small></div>
+    <div><b>{label}{kg && ` · ${kg}kg → ${proposal}kg`}</b>
+    <small>{source === 'benchmark' ? '이전 유효 기준 기록' : assisted ? '운동 난이도에 맞춰 보조량을 조절해 보세요.' : direction === 'increase' ? '중량 증가를 고려해 보세요.' : '중량 감소를 고려해 보세요.'}</small></div>
     {onDismiss && <Button shape="control" variant="quiet" aria-label="중량 안내 숨기기" onClick={onDismiss}>{iconGlyphs.close}</Button>}
   </div>
 }

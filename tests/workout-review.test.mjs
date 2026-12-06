@@ -1,6 +1,8 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { suggestedApproval } from '../src/features/workout-online/approval-weight.ts'
+import { suggestedWeight } from '../src/features/workout-online/recent-performance.ts'
 import * as model from './fixtures/review/workout-model.ts'
 import { exercises, reviewSample } from './fixtures/review/routine-samples.ts'
 import { exerciseEquipment, workoutSample } from './fixtures/review/workout-samples.ts'
@@ -93,4 +95,22 @@ test('review summaries follow lower-rep, temporary-weight and bodyweight volume 
   assert.equal(model.sessionAdvice({ ...session, deload: true }, session.weights[0]).advice, undefined)
   session.weights[0].sets[0].result.mode = 'today'
   assert.equal(model.sessionAdvice(session, session.weights[0], true).advice, undefined)
+})
+
+test('assistance proposals distinguish first use, an actual zero, and an unresolved lookup', () => {
+  const empty = { value: { latestWeight: null, previousRepetitions: null } }
+  const zero = { value: { latestWeight: { weightKg: '0' } } }
+  assert.equal(suggestedWeight(undefined, 'ASSISTANCE'), '')
+  assert.equal(suggestedWeight(empty, 'ASSISTANCE'), '100')
+  assert.equal(suggestedWeight(zero, 'ASSISTANCE'), '0')
+  assert.equal(suggestedWeight(empty, 'RESISTANCE'), '0')
+})
+
+test('assistance recommendation reverses kg and suppresses unchanged and out-of-range proposals', () => {
+  for (const [kg, direction, expected] of [
+    ['50', 'increase', '45'], ['50', 'decrease', '55'], ['3', 'increase', '0'],
+    ['0', 'increase', null], ['0', 'decrease', '5'], ['995', 'decrease', '1000'],
+    ['998', 'decrease', null], ['1000', 'decrease', null],
+  ]) assert.equal(suggestedApproval(kg, direction, 'STACK', 'ASSISTANCE'), expected)
+  assert.equal(suggestedApproval('50', 'increase', 'STACK', 'RESISTANCE'), '55')
 })

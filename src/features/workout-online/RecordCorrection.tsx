@@ -22,7 +22,7 @@ export function RecordCorrection({ draft, onChange, onDelete, onClose, disabled,
   return <div className={styles.correction} role="group" aria-label="수행 정정">
     <fieldset className={styles.correctionFields} disabled={disabled || deleted}>
       {'ordinal' in record ? <div className={styles.correctionNumbers}>
-          <WeightWheelField label={record.loadType === 'BODYWEIGHT' ? '실제 추가 중량' : '실제 중량'} value={draft.weight} valueState={draft.weight !== actualSetWeight(record) ? 'modified' : 'confirmed'} loadType={record.loadType}
+          <WeightWheelField label={initial.loadSemanticsByExercise?.[record.sessionExerciseId] === 'ASSISTANCE' ? '실제 보조 중량' : record.loadType === 'BODYWEIGHT' ? '실제 추가 중량' : '실제 중량'} value={draft.weight} valueState={draft.weight !== actualSetWeight(record) ? 'modified' : 'confirmed'} loadType={record.loadType}
             onChange={weight => onChange({ weight })} plainSteps/>
           <RecordedRepsField value={draft.reps} modified={draft.reps !== String(record.reps)} onChange={reps => onChange({ reps })} plainSteps/>
         </div>

@@ -57,7 +57,7 @@ type WeightReplacement = { rowId: string; next?: RoutineWeight }
 
 function weightSetting(w: WeightDraft, suggestion?: Suggestion<RecentPerformance>): WeightSetting {
   const unconfirmed = w.approvedWeightKg === null && !w.initialWeightKg
-  const weight = w.approvedWeightKg === null ? w.initialWeightKg || suggestedWeight(suggestion) : w.nextWeightKg
+  const weight = w.approvedWeightKg === null ? w.initialWeightKg || suggestedWeight(suggestion, w.loadSemantics) : w.nextWeightKg
   return { manufacturerId: w.manufacturerId, loadType: w.loadType, weight, unconfirmed,
     note: unconfirmed && !weight ? suggestion?.status === 'pending' ? '이전 중량 확인 중' : '이전 중량을 확인하지 못했어요' : undefined }
 }
@@ -226,7 +226,8 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
     const current = weights.find(w => weightRowId(w) === replacement.rowId)
     if (!current || current.standardExerciseId === exercise.id) { closeReplacement(); return }
     const next = changeWeightCombination(current, {
-      standardExerciseId: exercise.id, exerciseName: exercise.name, manufacturerId: null, loadType: null,
+      standardExerciseId: exercise.id, exerciseName: exercise.name, manufacturerId: null,
+            loadSemantics: exercise.loadSemantics ?? undefined, loadType: exercise.loadSemantics === 'ASSISTANCE' ? 'STACK' : null,
     }, newId())
     setReplacement(value => value && !value.next ? {
       rowId: replacement.rowId, next: { ...next, rowId: replacement.rowId, settingBeforeLookup: undefined },
@@ -314,7 +315,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         const resolvedWeights = weights.map(weight => {
           if (!needsRecentWeight(weight)) return weight
           const suggestion = suggestionFor(weight)
-          const initial = suggestion?.status === 'ready' ? suggestedWeight(suggestion) : ''
+          const initial = suggestion?.status === 'ready' ? suggestedWeight(suggestion, weight.loadSemantics) : ''
           if (!initial) throw Error(suggestion?.status === 'pending'
             ? `${weight.exerciseName}의 이전 중량을 확인 중이에요. 잠시 기다리거나 설정 중량을 입력해 주세요.`
             : `${weight.exerciseName}의 이전 중량을 확인하지 못했어요. 설정 중량을 입력해 주세요.`)
@@ -331,7 +332,8 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         if ('weightApprovals' in body && body.weightApprovals.length) {
           const changes = body.weightApprovals.map(approval => {
             const weight = weights.find(w => w.id === approval.placementId)
-            return `${weight?.exerciseName ?? '웨이트 종목'} · ${approval.nextApprovedWeightKg} kg`
+            const label = weight?.loadSemantics === 'ASSISTANCE' ? '보조 중량 ' : ''
+            return `${weight?.exerciseName ?? '웨이트 종목'} · ${label}${approval.nextApprovedWeightKg} kg`
           })
           const request = body
           await confirm({ title: '새 중량을 승인할까요?',
@@ -384,7 +386,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
                 event.currentTarget.focus({ preventScroll: true })
                 setReplacement({ rowId })
               }} />
-            <EquipmentFields popover value={setting} manufacturers={manufacturers} allowReselect={equipmentPending} onChange={(value, field) => {
+            <EquipmentFields popover loadSemantics={w.loadSemantics} value={setting} manufacturers={manufacturers} allowReselect={equipmentPending} onChange={(value, field) => {
               const replacementId = newId()
               setWeights(values => values.map(current => {
                 if (weightRowId(current) !== rowId) return current
@@ -397,8 +399,8 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
             <RoutineTargetFields value={w} initial={w.initialTargets}
               onChange={changes => changeWeight(w.id, { ...changes, initialTargets: w.initialTargets?.filter(key => !(key in changes)) })} />
             <div className={editStyles.weight}>
-              <div><span>설정 중량</span><small>{step}kg 단위</small></div>
-              <KgWheel label="설정 중량" step={step} compact required value={setting.weight} valueState={setting.unconfirmed ? 'initial' : 'confirmed'}
+              <div><span>{w.loadSemantics === 'ASSISTANCE' ? '설정 보조 중량' : '설정 중량'}</span><small>{step}kg 단위</small></div>
+              <KgWheel label={w.loadSemantics === 'ASSISTANCE' ? '설정 보조 중량' : '설정 중량'} step={step} compact required value={setting.weight} valueState={setting.unconfirmed ? 'initial' : 'confirmed'}
                 pending={equipmentPending} valueNote={setting.note}
                 onChange={value => {
                   if (w.approvedWeightKg === null) changeWeight(w.id, { initialWeightKg: value })
@@ -421,7 +423,8 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
       <div className={editStyles.groupContents} inert={offlineMemoEditor}>
         <button data-close-text={editing && picker || undefined} type="button" className="outline" aria-expanded={picker} onClick={()=>{ if (!editing || !picker) showPicker(); else setPicker(false) }}>{editing && picker ? '종목 선택 닫기' : '+ 웨이트 종목 추가'}</button>
         {picker && <section ref={searchRegion} data-edit-picker className={`${styles.formbox} ${styles.searchRegion} stack`} aria-label="웨이트 종목 추가 선택"><ExerciseSearch exercises={exercises} defaultOpen onCancel={() => setPicker(false)} onSelect={exercise => {
-          const fresh: WeightDraft = { id: newId(), standardExerciseId: exercise.id, exerciseName: exercise.name, manufacturerId: null, loadType: null,
+          const fresh: WeightDraft = { id: newId(), standardExerciseId: exercise.id, exerciseName: exercise.name, manufacturerId: null,
+            loadSemantics: exercise.loadSemantics ?? undefined, loadType: exercise.loadSemantics === 'ASSISTANCE' ? 'STACK' : null,
             setCount: '3', minReps: '6', maxReps: '10', initialTargets: ['setCount', 'minReps', 'maxReps'],
             initialWeightKg: '', approvedWeightKg: null, approve: false, nextWeightKg: '' }
           setWeights(values => [...values, fresh])

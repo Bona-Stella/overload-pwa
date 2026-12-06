@@ -9,6 +9,7 @@ import { sealSnapshot } from '../../src/features/workout-local/sync-state.ts'
 import { roundedDurationMs } from '../../src/components/duration.ts'
 import { useRecentPerformance } from '../../src/features/workout-online/useRecentPerformance.ts'
 import { suggestedWeight } from '../../src/features/workout-online/recent-performance.ts'
+import { EquipmentFields } from '../../src/features/workout-online/EquipmentFields.tsx'
 import { bootstrap, EXERCISE, OTHER, scope, session, SESSION_EXERCISE as id } from './workout-online-data.mjs'
 import '../../src/index.css'
 import '../../src/App.css'
@@ -429,9 +430,37 @@ async function lookupCases() {
   await until(() => view()[0] === 'failed', 'invalidates all batches')
   check('a later permission failure clears an already published batch', view(), ['failed', ''])
 }
+async function assistanceCases() {
+  const server = session({ loadSemanticsByExercise: { [id]: 'ASSISTANCE' } })
+  server.initialPlan.weightExercises[0].loadType = 'STACK'
+  server.snapshot.state.appliedPlan.weightExercises[0].loadType = 'STACK'
+  const store = new WorkoutStore(indexedDB, () => crypto.randomUUID(), 'assistance-workout-fixture')
+  await store.saveSession(scope, server)
+  const local = await store.openLocal(server, authorized)
+  check('assistance can be restored from IndexedDB without catalog data',
+    [(await store.readLocal(local)).loadSemanticsByExercise[id], local.weights[id].value], ['ASSISTANCE', '999.999999'])
+  const label = '부하 방식 · 선택'
+  const show = (loadSemantics, loadType) => flushSync(() => root.render(<EquipmentFields
+    value={{ loadType, manufacturerId: null }} manufacturers={[]} loadSemantics={loadSemantics} onChange={() => {}} />))
+  const options = async () => {
+    const trigger = await until(() => [...document.querySelectorAll('button')].find(b =>
+      b.getAttribute('aria-label')?.includes(label) || b.getAttribute('aria-labelledby')?.split(' ').some(id =>
+        document.getElementById(id)?.textContent?.includes(label))), 'load dropdown')
+    trigger.click()
+    const list = await until(() => document.querySelector('[role=listbox][aria-label="' + label + '"]'), 'load options')
+    return [...list.querySelectorAll('[role=option]')].map(o => [o.dataset.value, o.getAttribute('aria-selected')])
+  }
+  show('ASSISTANCE', 'STACK')
+  check('assistance uses the existing dropdown with only stack selected', await options(), [['STACK', 'true']])
+  flushSync(() => root.render(null))
+  show('RESISTANCE', null)
+  check('resistance keeps the full original load options', (await options()).map(([key]) => key).sort(),
+    ['', 'BODYWEIGHT', 'DUMBBELL', 'PLATE', 'STACK'])
+}
 try {
   await workoutCases()
   await lookupCases()
+  await assistanceCases()
 } catch (error) {
   results.push({ name: 'fixture execution', error: error.stack + '\n' + document.body.innerText.slice(-400) })
 }

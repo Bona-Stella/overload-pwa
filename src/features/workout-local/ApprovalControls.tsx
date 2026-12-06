@@ -12,7 +12,7 @@ export function ApprovalControls({ state, controller }: { state: EditorState; co
   const groups = [...new Set(workout.approvalResults.filter(r => r.status === 'PENDING').map(r => r.sessionExerciseId))]
   return <section className="stack" aria-label="중량 승인 상태">
     {workout.snapshot.approvalRequests.map(request => { const result = workout.approvalResults.find(r => r.id === request.id)
-      return <p className="muted small" key={request.id}>{workout.exerciseNames[request.sessionExerciseId] ?? '운동 종목'} · 요청 {request.nextApprovedWeightKg} kg · {result?.status === 'APPLIED' ? '적용됨' : result?.status === 'NOT_APPLIED' ? '적용하지 않음' : result?.status === 'PENDING' ? '승인 확인 필요' : '연결되면 전송'}</p>
+      return <p className="muted small" key={request.id}>{workout.exerciseNames[request.sessionExerciseId] ?? '운동 종목'} · {workout.loadSemanticsByExercise?.[request.sessionExerciseId] === 'ASSISTANCE' ? '보조 중량 요청' : '요청'} {request.nextApprovedWeightKg} kg · {result?.status === 'APPLIED' ? '적용됨' : result?.status === 'NOT_APPLIED' ? '적용하지 않음' : result?.status === 'PENDING' ? '승인 확인 필요' : '연결되면 전송'}</p>
     })}
     {groups.map(id => <ApprovalChoice key={id + ':' + workout.approvalResults.filter(r => r.sessionExerciseId === id && r.status === 'PENDING').map(r => r.id).join(':')} state={state} controller={controller} id={id} />)}
   </section>
@@ -46,7 +46,7 @@ function ApprovalChoice({ state, controller, id }: { state: EditorState; control
     <p>{approvalReason[pending[0]?.reason ?? ''] ?? '현재 루틴의 승인 중량을 확인해 주세요.'} 실제 수행 기록은 보존되었습니다. 아래 선택은 과거 수행의 승인 문맥을 바꾸지 않습니다.</p>
     <Button disabled={busy} onClick={() => decide(true)}>현재 루틴 중량 유지</Button>
     {canApprove && <>
-      <WeightWheelField label="지금 다시 승인할 중량" value={value} disabled={busy} loadType={source.loadType}
+      <WeightWheelField label={w.loadSemanticsByExercise?.[id] === 'ASSISTANCE' ? '지금 다시 승인할 보조 중량' : '지금 다시 승인할 중량'} value={value} disabled={busy} loadType={source.loadType}
         onChange={next => { setValue(next); setIssue('') }} />
       <Button variant="primary" disabled={busy} onClick={() => decide(false)}>이 중량으로 지금 재승인</Button>
     </>}

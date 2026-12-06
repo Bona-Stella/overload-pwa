@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { setVolume } from '../src/features/workout-online/record-summary.ts'
 import { readFileSync } from 'node:fs'
 import * as m from '../src/features/workout-local/model.ts'
 import { adjustRepsDraft } from '../src/features/workout/reps.ts'
@@ -577,4 +578,24 @@ test('operational local editor imports neither demo model/storage nor a snapshot
 test('last planned set removes rest without manufacturing another completed set',()=>{
   let w=change(local(),x=>m.updateTargets(x,E,1,6,10));w=set(w)
   assert.equal(m.exerciseRest(w),undefined);assert.equal(w.snapshot.performedSets.length,1)
+})
+
+test('assistance metadata survives restoration and stays outside the snapshot write contract', () => {
+  const server = session()
+  server.initialPlan.weightExercises[0].loadType = 'STACK'
+  server.snapshot.state.appliedPlan.weightExercises[0].loadType = 'STACK'
+  server.loadSemanticsByExercise = { [E]: 'ASSISTANCE' }
+  const w = set(m.createLocalWorkout(server, policy), 1, '8', '50')
+  const restored = JSON.parse(JSON.stringify(w))
+  assert.ok(localWorkout(restored))
+  assert.equal(restored.loadSemanticsByExercise[E], 'ASSISTANCE')
+  const request = JSON.parse(syncRequest(restored))
+  assert.equal(request.loadSemanticsByExercise, undefined)
+  assert.equal(request.performedSets[0].weightKg, '50')
+  assert.equal(setVolume(request.performedSets[0], 'ASSISTANCE'), '0')
+  assert.equal(setVolume(request.performedSets[0], 'RESISTANCE'), '400')
+  const replaced = change(local(), x => m.replaceWeight(x, E, OTHER, '어시스트 풀업', id, 'ASSISTANCE'))
+  assert.equal(replaced.loadSemanticsByExercise[replaced.currentExerciseId], 'ASSISTANCE')
+  assert.equal(replaced.snapshot.appliedPlan.weightExercises[0].loadType, 'STACK')
+  assert.throws(() => change(replaced, x => m.changeEquipment(x, replaced.currentExerciseId, { manufacturerId: null, loadType: 'PLATE' })))
 })

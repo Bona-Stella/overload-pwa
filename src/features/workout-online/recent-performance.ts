@@ -1,4 +1,4 @@
-import type { CardioPlan, Equipment } from './types.ts'
+import type { CardioPlan, Equipment, LoadSemantics } from './types.ts'
 import * as v from './validation.ts'
 
 export type WeightLookup = Equipment & { key: string; standardExerciseId: string; sourcePlacementId: string | null }
@@ -41,6 +41,6 @@ export const recentCardioResponse = (value: unknown, requested: CardioLookup[]) 
   v.nullable(item.previous, value => v.object(value) && v.nullable(value.distanceKm, v.decimal) &&
     v.nullable(value.averageBpm, v.count) && v.nullable(value.actualSpeedKmh, v.decimal)))
 
-export function suggestedWeight(suggestion?: Suggestion<RecentPerformance>) {
-  return suggestion?.value ? suggestion.value.latestWeight?.weightKg ?? '0' : ''
+export function suggestedWeight(suggestion?: Suggestion<RecentPerformance>, loadSemantics?: LoadSemantics | null) {
+  return suggestion?.value ? suggestion.value.latestWeight?.weightKg ?? (loadSemantics === 'ASSISTANCE' ? '100' : '0') : ''
 }

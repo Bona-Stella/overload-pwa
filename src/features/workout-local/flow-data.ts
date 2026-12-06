@@ -42,7 +42,7 @@ function weightInputs(workout: LocalWorkout, plan: LocalWorkout['snapshot']['app
   const working = workout.weights[id]
   const suggestion = recentPerformance(workout, id, suggestions)
   const previous = new Map(suggestion?.value?.previousRepetitions?.sets.map(set => [set.ordinal, { reps: String(set.reps) }]))
-  const workingKg = working?.initial ? suggestedWeight(suggestion) : working?.value ?? ''
+  const workingKg = working?.initial ? suggestedWeight(suggestion, workout.loadSemanticsByExercise?.[id]) : working?.value ?? ''
   const draftFor = (ordinal: number, pending?: Partial<SetDraft>): SetDraft => ({
     weight: workingKg,
     reps: previous.get(ordinal)?.reps ?? suggestedReps(plan.minReps, plan.maxReps),
@@ -76,7 +76,7 @@ export function flowWeights(state: EditorState, suggestions?: Suggestions<Recent
     return { id, standardId: w.snapshot.sessionExercises.find(e => e.id === id)?.standardExerciseId ?? '',
       plannedCount: plan.setCount,
       name: workoutExerciseName(id, w.snapshot, w.initialPlan, definitions, w.exerciseNames), min: plan.minReps, max: plan.maxReps,
-      manufacturerId: plan.manufacturerId, loadType: plan.loadType, working: workingKg, workingInitial: working?.initial || !workingKg,
+      manufacturerId: plan.manufacturerId, loadType: plan.loadType, loadSemantics: w.loadSemanticsByExercise?.[id], working: workingKg, workingInitial: working?.initial || !workingKg,
       workingUnavailable: working?.initial && !workingKg ? suggestion?.status === 'pending' ? 'pending' : 'unavailable' : undefined,
       approved: applied?.nextApprovedWeightKg ?? initial?.approvedWeightKg ?? null,
       mode: working?.context.kind === 'INITIAL_APPROVED' ? 'approved' : working?.context.kind === 'APPROVAL_REQUEST' ? 'progression' : 'today',

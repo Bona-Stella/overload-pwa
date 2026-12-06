@@ -62,6 +62,9 @@ export function weeklyMusclePlan(value: unknown) {
 }
 export const status = (v: unknown) => v === 'ACTIVE' || v === 'FINISHED' || v === 'AUTO_CLOSED'
 export const loadType = (v: unknown): v is import('./types.ts').LoadType => typeof v === 'string' && ['PLATE', 'STACK', 'DUMBBELL', 'BODYWEIGHT'].includes(v)
+export const loadSemantics = (v: unknown): v is import('./types.ts').LoadSemantics => v === 'RESISTANCE' || v === 'ASSISTANCE'
+export const loadSemanticsByExercise = (v: unknown): v is Record<string, import('./types.ts').LoadSemantics> =>
+  object(v) && Object.entries(v).every(([id, semantics]) => uuid(id) && loadSemantics(semantics))
 export const equipment = (v: Record<string, unknown>) => nullable(v.manufacturerId, uuid) && nullable(v.loadType, loadType)
 const cardioGoalRange = (v: unknown) => object(v) && nullable(v.min, count) && nullable(v.max, count)
 export const cardioMeasurement = (v: unknown): v is import('./types.ts').CardioMeasurement => object(v) && nullable(v.actualSpeedKmh, decimal) && nullable(v.distanceSource, x => x === 'MANUAL' || x === 'CALCULATED')
@@ -93,6 +96,8 @@ const meta=(v:Record<string,unknown>)=>(v.tag===undefined||v.tag===null||routine
 export function routine(v: unknown): v is Routine {
   return object(v) && uuid(v.userId) && counter(v.dataGeneration) && uuid(v.id) && counter(v.version) && name(v.name) && meta(v)
     && array(v.weightPlacements, x => object(x) && uuid(x.id) && uuid(x.standardExerciseId) && name(x.exerciseName) && targets(x) && equipment(x)
+      && (x.loadSemantics === undefined || loadSemantics(x.loadSemantics))
+      && (x.loadSemantics !== 'ASSISTANCE' || x.loadType === 'STACK')
       && weightKg(x.initialWeightKg) && weightKg(x.approvedWeightKg) && nullable(x.deletedAt, instant))
     && array(v.cardioPlacements, x => object(x) && uuid(x.id) && cardioPlan(x.plan) && nullable(x.deletedAt, instant))
     && unique([...(v.weightPlacements as Routine['weightPlacements']), ...(v.cardioPlacements as Routine['cardioPlacements'])])
@@ -212,6 +217,7 @@ export function session(v: unknown): v is Session {
     && (v.status === 'ACTIVE' && v.recordCorrected === undefined || typeof v.recordCorrected === 'boolean') && text(v.workoutDate) && /^\d{4}-\d{2}-\d{2}$/.test(v.workoutDate) && text(v.startedTimeZone)
     && uuid(v.editorDeviceId) && counter(v.writerEpoch) && counter(v.localRevision) && instant(v.lastWorkoutSyncedAt)
     && initialPlan(v.initialPlan) && nullable(v.lastSnapshotSavedAt, instant) && object(v.snapshot) && snapshot(v.snapshot.state)
+    && (v.loadSemanticsByExercise === undefined || loadSemanticsByExercise(v.loadSemanticsByExercise))
     && approvalResults(v.snapshot.approvalResults) && array(v.snapshot.recordedContexts, x => object(x) && uuid(x.setId) && text(x.approvalStateAtRecording) && nullable(x.approvedWeightKgAtRecording, weightKg))
     && nullable(v.endedAt, instant) && nullable(v.closedAt, instant) && nullable(v.deletedAt, instant) && nullable(v.completionAssessment, assessment) && nullable(v.achievement, achievement) && array(v.achievementDetails, achievementDetail)
 }
