@@ -24,6 +24,7 @@
 .page .routineChoice > span:first-of-type { justify-self: center; }
 .routineHeading { display: flex; align-items: baseline; min-width: 0; gap: 6px; }
 .routineHeading strong { min-width: 0; font-size: 13px; font-weight: var(--type-button-weight); color: var(--text-primary); }
+.truncatedName { composes: truncate from '../workout-online/RoutineDetail.module.css'; }
 .tag { composes: tag from '../workout-online/Routine.module.css'; }
 .counts { composes: recordFacts from '../home/Home.module.css'; margin-inline-start: var(--card-gap-dense); }
 .page .counts { gap: var(--card-gap); }
@@ -40,6 +41,7 @@
 .iconTitle, .page .iconAction { display: flex; align-items: center; gap: 8px; }
 .iconTitle svg, .iconAction svg { flex: none; }
 .iconTitle svg { color: var(--accent); }
+.completionIcon { display: flex; flex: none; color: var(--status-done); }
 .filePrompt { display: grid; justify-items: center; gap: var(--card-gap); padding-block: var(--card-gap-dense); text-align: center; }
 .selectedFile { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--card-gap-dense); }
 .fileIcon {
@@ -59,4 +61,3 @@
   display: grid; padding: 9px var(--space-page) calc(9px + env(safe-area-inset-bottom));
   background: var(--surface-page); border-top: 1px solid var(--border-subtle);
 }
-.download { display: grid; place-items: center; min-height: 44px; color: var(--text-primary); text-decoration: underline; }

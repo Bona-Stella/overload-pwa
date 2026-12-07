@@ -14,6 +14,7 @@ import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
+import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { newId } from '../../id.ts'
@@ -99,15 +100,20 @@ function requestIssue(error: unknown, fallback: string) {
   }
 }
 
-function download(url: string, filename: string) {
+function download(url: string, filename: string, manual = false) {
   const link = document.createElement('a')
-  if (!('download' in link)) return false
+  const supported = 'download' in link
+  if (!supported && !manual) return false
   link.href = url
   link.download = filename
+  if (manual) {
+    link.target = '_blank'
+    link.rel = 'noopener'
+  }
   document.body.append(link)
   link.click()
   link.remove()
-  return true
+  return supported
 }
 
 function shareableFile(data: RoutineFileExport) {
@@ -129,9 +135,10 @@ function RoutineCounts({ weightExerciseCount, cardioExerciseCount }: {
   </span>
 }
 
-function RoutineName({ name, tag }: Pick<RoutineFileDraft['routines'][number], 'name' | 'tag'>) {
+function RoutineName({ name, tag, truncate = false }: Pick<RoutineFileDraft['routines'][number], 'name' | 'tag'> & { truncate?: boolean }) {
   return <span className={styles.routineHeading}>
-    {tag && <span className={styles.tag}>{tag}</span>}<strong>{name}</strong>
+    {tag && <span className={styles.tag}>{tag}</span>}
+    <strong className={truncate ? styles.truncatedName : undefined} title={truncate ? name : undefined}>{name}</strong>
   </span>
 }
 
@@ -283,7 +290,7 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
                     return next
                   })
                 }}>
-                <RoutineName name={routine.name} tag={routine.tag ?? undefined} />
+                <RoutineName name={routine.name} tag={routine.tag ?? undefined} truncate />
                 <RoutineCounts {...routine.scheduleSummary} />
               </CircleCheck>
               <Button shape="control" variant="quiet" className={styles.previewLink} aria-label={`${routine.name} 상세 미리보기`}
@@ -294,7 +301,12 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
       </div>
       {issue && <StatusNotice error>{issue}</StatusNotice>}
       {exported && <Card>
-        <p role="status">{exported.downloadRequested ? '다운로드를 요청했어요. 브라우저의 다운로드에서 확인해 주세요.' : '루틴 파일을 준비했어요.'}</p>
+        <div className={styles.fileDetails} role="status">
+          {exported.downloadRequested ? <>
+            <h2 className={styles.iconAction}><span className={styles.completionIcon}><FeedbackIcon name="check" /></span>다운로드 요청 완료</h2>
+            <p className={styles.hint}>브라우저의 다운로드 목록에서 확인해 주세요.</p>
+          </> : <h2 className={styles.iconAction}><Icon icon={settingsIcons.jsonFile} />루틴 파일을 준비했어요.</h2>}
+        </div>
         {exported.shareFile && <Button variant="primary" pending={locked && !sharing} loading={sharing} keepLabelDuringLoading onClick={async () => {
           if (!exported.shareFile || !screen.current()) return
           setSharing(true)
@@ -305,7 +317,9 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
             }
           } finally { setSharing(false) }
         }}>파일 저장 또는 공유</Button>}
-        <a className={styles.download} href={exported.url} download={exported.filename} target="_blank" rel="noopener">파일 다운로드</a>
+        <Button variant="secondary" className={styles.iconAction} pending={locked} onClick={() => {
+          if (download(exported.url, exported.filename, true)) setExported({ ...exported, downloadRequested: true })
+        }}><Icon icon={settingsIcons.download} />파일 다운로드</Button>
       </Card>}
       <footer className={styles.fileFooter} aria-label="내보내기 실행">
         <Button variant="primary" disabled={!ids.length || !screen.ready} pending={locked && !action.pending} loading={action.pending} keepLabelDuringLoading
