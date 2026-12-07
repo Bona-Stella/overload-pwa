@@ -1,4 +1,4 @@
-import { workoutResetPath } from './api.ts'
+import { exerciseDemoRequest, workoutResetPath } from './api.ts'
 import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
 import { combinationMemoRoot } from '../workout-online/combination-memo-contract.ts'
 import { AuthApi, AuthError } from './api.ts'
@@ -20,7 +20,7 @@ export type AuthState = {
   // A transient outage can admit the scoped local workout. A definite 401 cannot.
   offlineNetworkFailure?: boolean
   pending: null | 'request' | 'verify' | 'logout' | 'withdrawal' | 'remote-logout' | 'google' | 'restore' | 'account' | 'proof-request' | 'proof-verify' | 'contact' | 'contact-navigation' | 'cancel-registration' | 'identity-change' | 'identity-unlink' | 'link' | 'link-navigation'
-  challenge: null | { id: string | null; email: string; expiresAt: number }
+  challenge: null | { id: string | null; email: string; expiresAt: number; localCode?: boolean }
   resendAt: number
   verifyAt: number
   issue: AuthIssue | null
@@ -187,14 +187,19 @@ export class AuthController {
     }
     this.running = true
     const issuedAt = this.now()
-    this.set({ pending: 'request', issue: null, notice: '', challenge: { id: null, email: address, expiresAt: issuedAt + 300_000 }, resendAt: issuedAt + 60_000 })
+    const localCode = this.state.challenge?.email === address && this.state.challenge.localCode === true
+    this.set({ pending: 'request', issue: null, notice: '', challenge: { id: null, email: address, expiresAt: issuedAt + 300_000, localCode },
+      resendAt: localCode ? 0 : issuedAt + 60_000 })
     try {
-      const id = await this.api.requestOtp(address)
-      this.set({ challenge: { id, email: address, expiresAt: issuedAt + 300_000 }, resendAt: this.now() + 60_000, notice: '인증코드를 보냈습니다. 메일함을 확인해 주세요.' })
+      const result = await this.api.requestOtp(address)
+      this.set({ challenge: { id: result.challengeId, email: address, expiresAt: issuedAt + 300_000, localCode: result.localCode },
+        resendAt: result.localCode ? 0 : this.now() + 60_000,
+        notice: result.localCode ? '' : '인증코드를 보냈습니다. 메일함을 확인해 주세요.' })
     } catch (error) {
       const retry = error instanceof AuthError ? error.retryAfter : 0
       const uncertain = error instanceof AuthError && (['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(error.code) || error.status === 503)
-      this.set({ issue: authIssue(error), notice: uncertain ? '메일 요청 결과를 확인하지 못했습니다. 메일함을 확인하고 기다려 주세요. 자동으로 재발송하지 않습니다.' : '발송 요청이 완료되지 않았습니다.', resendAt: Math.max(this.state.resendAt, this.now() + Math.max(60, retry) * 1000) })
+      this.set({ issue: authIssue(error), notice: localCode ? '' : uncertain ? '메일 요청 결과를 확인하지 못했습니다. 메일함을 확인하고 기다려 주세요. 자동으로 재발송하지 않습니다.' : '발송 요청이 완료되지 않았습니다.',
+        resendAt: localCode ? 0 : Math.max(this.state.resendAt, this.now() + Math.max(60, retry) * 1000) })
       if (error instanceof AuthError && error.code === 'LOGOUT_REQUIRED') await this.recoverSession()
     } finally { await this.finish() }
   }
@@ -219,7 +224,8 @@ export class AuthController {
     } catch (error) {
       const limited = error instanceof AuthError && error.status === 429
       const wait = limited ? Math.max(60, error.retryAfter) * 1000 : 0
-      this.set({ issue: authIssue(error), resendAt: Math.max(this.state.resendAt, this.now() + wait), verifyAt: limited ? this.now() + wait : this.state.verifyAt })
+      this.set({ issue: authIssue(error), resendAt: challenge.localCode ? 0 : Math.max(this.state.resendAt, this.now() + wait),
+        verifyAt: limited ? this.now() + wait : this.state.verifyAt })
       const uncertain = error instanceof AuthError && (['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(error.code) || error.status >= 500)
       if (!this.state.challenge || uncertain) this.set({ status: 'unavailable', challenge: null })
     } finally { await this.finish() }
@@ -498,7 +504,7 @@ export class AuthController {
     } catch (error) {
       if (signal.aborted || this.generation !== generation) throw obsolete()
       let failure = error
-      if (current() && !reconcileReset && path !== '/api/v1/standard-exercises/demo-video'
+      if (current() && !reconcileReset && !exerciseDemoRequest(path)
         && error instanceof AuthError && ['NETWORK', 'TIMEOUT'].includes(error.code)) {
         const readOnly = path === routineExportPath || method === 'GET' || method === 'POST' &&
           /^\/api\/v1\/workout-sessions\/recent-(performance|cardio)\/lookup$/.test(path)

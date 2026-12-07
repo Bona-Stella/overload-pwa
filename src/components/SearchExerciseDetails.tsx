@@ -39,7 +39,7 @@ export function SearchExerciseDetails({ children, api, userId, preview = [], ena
       throw error
     }
   }, [api, userId, onInvalid])
-  const loadVideo = useCallback((signal: AbortSignal) => api!.exerciseDemoVideo(userId!, signal), [api, userId])
+  const loadVideo = useCallback((id: string, signal: AbortSignal) => api!.exerciseDemoVideo(userId!, id, signal), [api, userId])
   const sample = selected ? preview.find(item => item.id === selected.id || item.name === selected.name) : undefined
   const seed: CatalogBrowseExercise = sample ?? {
     id: selected?.id ?? '', name: selected?.name ?? '', aliases: [], exerciseType: 'WEIGHT',

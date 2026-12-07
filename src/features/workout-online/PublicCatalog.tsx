@@ -18,6 +18,7 @@ import type { CatalogBrowseExercise, CatalogMuscle } from './catalog-browse.ts'
 import { groupNames } from './catalog-label.ts'
 import { ExerciseSearch } from './ExerciseSearch.tsx'
 import { ExerciseDemoVideo } from './ExerciseDemoVideo.tsx'
+import type { ExerciseDemoLoader as VideoLoader } from './api.ts'
 import styles from './PublicCatalog.module.css'
 
 export function PublicCatalog({ api, userId, onInvalid, onBack, active = true, enabled = true, prefetched }: {
@@ -56,7 +57,7 @@ export function PublicCatalog({ api, userId, onInvalid, onBack, active = true, e
     try { return catalogDetailView(await api.exerciseDetail(userId ?? '', id, signal)) }
     catch (error) { if (!signal.aborted) invalidate(error); throw error }
   }, [api, userId, invalidate])
-  const loadVideo = useCallback((signal: AbortSignal) => api.exerciseDemoVideo(userId ?? '', signal), [api, userId])
+  const loadVideo = useCallback((id: string, signal: AbortSignal) => api.exerciseDemoVideo(userId ?? '', id, signal), [api, userId])
   const current = result?.userId === userId ? result : null
   if (!active) return null
   return <CatalogView key={userId} items={current ? current.items : prefetched ?? null} failed={current?.failed} message={current?.message} refreshing={!!current && current.request !== retry} loadDetail={loadDetail} detailCache={details}
@@ -64,7 +65,6 @@ export function PublicCatalog({ api, userId, onInvalid, onBack, active = true, e
 }
 
 type DetailLoader = (id: string, signal: AbortSignal) => Promise<CatalogBrowseExercise>
-type VideoLoader = (signal: AbortSignal) => Promise<string | null>
 
 export function CatalogView({ items, failed = false, message, refreshing = false, reviewNote, instructionNotes, loadVideo, loadDetail, detailCache, onRetry, onBack, historyScope = 'review' }: {
   items: CatalogBrowseExercise[] | null; failed?: boolean; message?: string; refreshing?: boolean; reviewNote?: string
@@ -193,7 +193,7 @@ function ExerciseDetail({ exercise, instructionNote, loadVideo, fromCatalog }: {
       {aliases.length > 0 && <p className={styles.aliases}>별칭 · {aliases.join(', ')}</p>}
     </Card>
     <Card>
-      <ExerciseDemoVideo load={loadVideo} />
+      <ExerciseDemoVideo exerciseId={exercise.id} load={loadVideo} />
     </Card>
     <Card className={styles.instructions}>
       <details>

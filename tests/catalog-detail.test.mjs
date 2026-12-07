@@ -13,28 +13,35 @@ const detail = () => ({ id, name: '머신 하이 로우', aliases: ['high row'],
   instructionSteps: ['1. 첫 단계. 문장 안의 점은 유지합니다.', '두 번째 단계\n같은 단계의 설명입니다.'] })
 const signal = new AbortController().signal
 
-test('catalog video has a separate non-cached account-fenced GET without any exercise UUID', async () => {
-  const requests = [], demoPath = '/api/v1/standard-exercises/demo-video'
+test('catalog video is an account- and exercise-fenced non-cached GET', async () => {
+  const requests = [], demoPath = '/api/v1/standard-exercises/' + id + '/demo-video'
   const videoUrl = 'https://cdn.exercisedb.dev/videos/synthetic.mp4?rotation=current'
-  let response = { videoUrl, userId: user }
+  const demo = { videoUrl, demoExerciseName: '머신 하이 로우', fallback: true }
+  const wire = { ...demo, userId: user, standardExerciseId: id }
+  let response = wire
   const auth = new AuthApi(async (path, init) => {
     requests.push({ path, init })
     return response ? new Response(JSON.stringify(response), { headers: { 'Content-Type': 'application/json' } })
       : new Response(null, { status: 204 })
   })
   const api = new WorkoutApi({ workoutRequest: (owner, ...args) => { assert.equal(owner, user); return auth.workoutRequest(...args) } })
-  assert.equal(await api.exerciseDemoVideo(user, signal), videoUrl)
+  assert.deepEqual(await api.exerciseDemoVideo(user, id, signal), demo)
   assert.equal(requests[0].path, demoPath)
   assert.equal(requests[0].init.cache, 'no-store')
   assert.equal(requests[0].init.credentials, 'include')
-  response = { videoUrl, userId: id }
-  await assert.rejects(api.exerciseDemoVideo(user, signal), { code: 'OWNER_MISMATCH' })
+  response = { ...wire, userId: id }
+  await assert.rejects(api.exerciseDemoVideo(user, id, signal), { code: 'OWNER_MISMATCH' })
+  for (const invalid of [{ standardExerciseId: user }, { demoExerciseName: '' }, { fallback: 'true' }]) {
+    response = { ...wire, ...invalid }
+    await assert.rejects(api.exerciseDemoVideo(user, id, signal), { code: 'RESPONSE_INVALID' })
+  }
   for (const invalid of ['http://cdn.exercisedb.dev/videos/sample.mp4', 'https://other.invalid/sample.mp4', 'https://cdn.exercisedb.dev/image.gif']) {
-    response = { videoUrl: invalid, userId: user }
-    await assert.rejects(api.exerciseDemoVideo(user, signal), { code: 'RESPONSE_INVALID' })
+    response = { ...wire, videoUrl: invalid }
+    await assert.rejects(api.exerciseDemoVideo(user, id, signal), { code: 'RESPONSE_INVALID' })
   }
   response = null
-  assert.equal(await api.exerciseDemoVideo(user, signal), null)
+  assert.equal(await api.exerciseDemoVideo(user, id, signal), null)
+  await assert.rejects(api.exerciseDemoVideo(user, '../demo', signal), { code: 'INVALID_REQUEST' })
   await assert.rejects(auth.workoutRequest(demoPath + '?exerciseId=' + id, 'GET', undefined, signal), { code: 'INVALID_REQUEST' })
   await assert.rejects(auth.workoutRequest(demoPath, 'GET', {}, signal), { code: 'INVALID_REQUEST' })
 })
@@ -45,9 +52,9 @@ test('only the account video limit is surfaced as EXERCISE_VIDEO_LIMIT', async (
     status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '60' },
   }))
   const api = new WorkoutApi({ workoutRequest: (_user, ...args) => auth.workoutRequest(...args) })
-  await assert.rejects(api.exerciseDemoVideo(user, signal), { code, status: 429 })
+  await assert.rejects(api.exerciseDemoVideo(user, id, signal), { code, status: 429 })
   code = 'EXERCISE_VIDEO_PROVIDER_LIMIT'
-  await assert.rejects(api.exerciseDemoVideo(user, signal), { code, status: 429 })
+  await assert.rejects(api.exerciseDemoVideo(user, id, signal), { code, status: 429 })
 })
 
 test('UUID detail uses only an authenticated exact GET, cookies, no-store and the cancellation signal', async () => {

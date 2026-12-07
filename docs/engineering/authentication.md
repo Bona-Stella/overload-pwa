@@ -32,6 +32,8 @@ Task 007-1D-1/1D-2A의 초기 범위에는 Google/이메일 로그인 수단 연
 session 401만 정상 비로그인으로 해석한다. OTP verify 401 OTP_INVALID는 코드 오류/만료로 표시한다.
 네트워크·5xx·응답 파싱 오류는 unavailable로 구분해 로그인하지 않았다고 추정하지 않는다.
 인증·CSRF·이메일/challenge는 메모리에만 두고 쿠키·OAuth token은 읽거나 저장하지 않는다.
+
+카탈로그 전용 개발 계정은 기존 이메일과 6자리 코드 화면을 사용한다. 서버가 승인한 발급의 `localCode: true`를 받으면 고정 코드 안내와 즉시 재발급을 표시한다. 일반 메일 요청의 재발급 대기와 검증 제한 표시는 유지한다. 환경과 대상 계정 확인은 Backend에서 처리한다. [전용 개발 계정 설정](../../../overload-server/docs/engineering/local-postgresql.md#phase-1-05-local-account)
 OTP 입력은 검증 제출·성공·취소·화면 종료 때 비우며 URL·로그·분석 도구에 넣지 않는다.
 
 ## 연결 API

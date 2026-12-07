@@ -81,7 +81,7 @@
   align-content: center;
   justify-items: center;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 1;
   min-height: 0;
   padding: 0;
   overflow: hidden;
@@ -95,6 +95,8 @@
 }
 .videoFrame > span { font-size: 20px; }
 .demoVideo { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+.videoCaption { min-block-size: 3em; }
+.videoCaption p { margin: 0; }
 
 .instructions { padding-block: 0; }
 .instructions summary {

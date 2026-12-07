@@ -95,6 +95,11 @@ function exerciseDetailRequest(path: string, method: string, body: unknown) {
   return method === 'GET' && body === undefined && !!match && uuid(match[1])
 }
 
+export function exerciseDemoRequest(path: string) {
+  const match = /^\/api\/v1\/standard-exercises\/([^/]+)\/demo-video$/.exec(path)
+  return !!match && uuid(match[1])
+}
+
 function combinationMemoRequest(path: string, method: string, body: unknown) {
   if (!path.startsWith(combinationMemoRoot) || /[\s\\#]/.test(path)) return false
   if (!(method === 'GET' && body === undefined || method === 'PUT' && object(body))) return false
@@ -172,7 +177,7 @@ export class AuthApi {
       && !closedWorkoutPage(path, method, body)) throw new AuthError('INVALID_REQUEST', 400)
     const reset = path === workoutResetPath && method === 'POST' && object(body)
       && Object.keys(body).length === 1 && counter(body.expectedDataGeneration)
-    if (!reset && !/^\/api\/v1\/(workout-settings|routines|workout-sessions)(\/[-a-zA-Z0-9]+)*$/.test(path) && !(method === 'GET' && body === undefined && ['/api/v1/standard-exercises/search-data', '/api/v1/standard-exercises/catalog', '/api/v1/standard-exercises/cardio-choices', '/api/v1/standard-exercises/demo-video', '/api/v1/manufacturers'].includes(path)) && !exerciseDetailRequest(path, method, body) && !closedWorkoutPage(path, method, body) && !statisticsRequest(path, method, body) && !trainingScheduleRequest(path, method, body) && !combinationMemoRequest(path, method, body)
+    if (!reset && !/^\/api\/v1\/(workout-settings|routines|workout-sessions)(\/[-a-zA-Z0-9]+)*$/.test(path) && !(method === 'GET' && body === undefined && (exerciseDemoRequest(path) || ['/api/v1/standard-exercises/search-data', '/api/v1/standard-exercises/catalog', '/api/v1/standard-exercises/cardio-choices', '/api/v1/manufacturers'].includes(path))) && !exerciseDetailRequest(path, method, body) && !closedWorkoutPage(path, method, body) && !statisticsRequest(path, method, body) && !trainingScheduleRequest(path, method, body) && !combinationMemoRequest(path, method, body)
       || !['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new AuthError('INVALID_REQUEST', 400)
     if ((path === routineImportPath || path === routineExportPath) && (method !== 'POST'
       || (path === routineImportPath ? typeof body !== 'string' : !object(body)))) throw new AuthError('INVALID_REQUEST', 400)
@@ -206,8 +211,9 @@ export class AuthApi {
   }
   async requestOtp(email: string) {
     const { status, data } = await this.post('/api/v1/auth/email-otp/request', { email })
-    if (status !== 202 || !object(data) || data.status !== 'ACCEPTED' || !uuid(data.challengeId)) throw new AuthError('RESPONSE_INVALID')
-    return data.challengeId
+    if (status !== 202 || !object(data) || data.status !== 'ACCEPTED' || !uuid(data.challengeId)
+      || (data.localCode !== undefined && data.localCode !== true)) throw new AuthError('RESPONSE_INVALID')
+    return { challengeId: data.challengeId, localCode: data.localCode === true }
   }
   async verifyOtp(email: string, challengeId: string, code: string, deviceId: string) {
     const { status } = await this.post('/api/v1/auth/email-otp/verify', { email, challengeId, code, deviceId })

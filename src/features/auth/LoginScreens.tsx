@@ -63,8 +63,10 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
     <div className={styles.intro}>
       {challenge ? <div className={styles.otpIntro}>
         <h1 tabIndex={-1} ref={otpTitle}>이메일 인증</h1>
-        <p>{state.pending === 'request' ? '인증코드를 보내는 중…' : challenge.id
-          ? '이메일로 전송된 6자리 코드를 입력해 주세요.' : '인증코드 발송 상태를 확인해 주세요.'}</p>
+        <p>{challenge.localCode
+          ? '서버에 설정한 6자리 테스트 코드를 입력해 주세요.'
+          : state.pending === 'request' ? '인증코드를 보내는 중…' : challenge.id
+            ? '이메일로 전송된 6자리 코드를 입력해 주세요.' : '인증코드 발송 상태를 확인해 주세요.'}</p>
         <p className={styles.address}>{challenge.email}</p>
       </div> : <>
         <Button shape="control" className={`${styles.control} ${styles.google}`} disabled={busy} onClick={() => controller.googleLogin()}>
@@ -108,10 +110,10 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
         <span>최대 5회 입력</span>
       </p>
       <div className={styles.resend}>
-        <span>코드를 받지 못하셨나요?</span>
+        {!challenge.localCode && <span>코드를 받지 못하셨나요?</span>}
         <Button variant="quiet" shape="control" disabled={busy || resend > 0}
           onClick={() => { setCode(''); void controller.requestOtp(challenge.email) }}>
-          {resend > 0 ? `${resend}초 후 재전송` : '재전송'}
+          {challenge.localCode ? '코드 다시 요청' : resend > 0 ? `${resend}초 후 재전송` : '재전송'}
         </Button>
       </div>
       <p>새 코드를 요청하면 기존 코드는 사용할 수 없습니다.</p>

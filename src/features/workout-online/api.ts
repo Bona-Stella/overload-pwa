@@ -20,6 +20,8 @@ export class WorkoutApiError extends Error {
   constructor(code: string, status = 0) { super('운동 요청을 완료하지 못했습니다.'); this.code = code; this.status = status }
 }
 export type WorkoutTransport = Pick<AuthController, 'workoutRequest'>
+export type ExerciseDemo = { videoUrl: string; demoExerciseName: string; fallback: boolean }
+export type ExerciseDemoLoader = (id: string, signal: AbortSignal) => Promise<ExerciseDemo | null>
 const root = '/api/v1/workout-sessions'
 const idPath = (root: string, id: string) => { if (!v.uuid(id)) throw new WorkoutApiError('INVALID_REQUEST', 400); return root + '/' + id }
 const envelope = (value: unknown, scope: Scope): value is Record<string, unknown> & Scope => {
@@ -136,10 +138,12 @@ export class WorkoutApi {
     }
     return detail
   }
-  async exerciseDemoVideo(userId: string, signal: AbortSignal): Promise<string | null> {
-    const { status, data } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/demo-video', 'GET', undefined, signal)
+  async exerciseDemoVideo(userId: string, id: string, signal: AbortSignal): Promise<ExerciseDemo | null> {
+    const path = idPath('/api/v1/standard-exercises', id) + '/demo-video'
+    const { status, data } = await this.transport.workoutRequest(userId, path, 'GET', undefined, signal)
     if (status === 204) return null
-    if (status !== 200 || !v.object(data) || typeof data.videoUrl !== 'string' || !v.uuid(data.userId)) {
+    if (status !== 200 || !v.object(data) || typeof data.videoUrl !== 'string' || !v.uuid(data.userId)
+      || data.standardExerciseId !== id || !v.name(data.demoExerciseName) || typeof data.fallback !== 'boolean') {
       throw new WorkoutApiError('RESPONSE_INVALID', status)
     }
     if (data.userId !== userId) throw new WorkoutApiError('OWNER_MISMATCH')
@@ -148,7 +152,7 @@ export class WorkoutApi {
     if (url.origin !== 'https://cdn.exercisedb.dev' || url.username || url.password || url.hash || !url.pathname.endsWith('.mp4')) {
       throw new WorkoutApiError('RESPONSE_INVALID', status)
     }
-    return data.videoUrl
+    return { videoUrl: data.videoUrl, demoExerciseName: data.demoExerciseName, fallback: data.fallback }
   }
   async weeklyMusclePlan(scope: Scope, presetId: string, signal: AbortSignal): Promise<WeeklyMusclePlanData> {
     if (!v.uuid(presetId)) throw new WorkoutApiError('INVALID_REQUEST', 400)

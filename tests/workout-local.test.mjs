@@ -561,7 +561,7 @@ test('cross-tab logout revokes access immediately; a later null session does not
 test('OTP reauthentication clears expired local access for both the same account and a different account',async()=>{
   for(const nextOwner of [USER,OTHER]){
     let owner=USER
-    const api={session:async()=>owner?{userId:owner}:null,refreshCsrf:async()=>{},workoutRequest:async()=>{throw new AuthError('AUTHENTICATION_REQUIRED',401)},requestOtp:async()=>OTHER,verifyOtp:async()=>{owner=nextOwner}}
+    const api={session:async()=>owner?{userId:owner}:null,refreshCsrf:async()=>{},workoutRequest:async()=>{throw new AuthError('AUTHENTICATION_REQUIRED',401)},requestOtp:async()=>({challengeId:OTHER,localCode:false}),verifyOtp:async()=>{owner=nextOwner}}
     const auth=new AuthController(api,()=>at,()=>{},undefined,undefined,async()=>OTHER);await auth.start();await assert.rejects(()=>auth.workoutRequest(USER,'/api/v1/workout-sessions/active','GET',undefined,new AbortController().signal))
     owner=null;await auth.restore();assert.equal(auth.getSnapshot().localWorkoutUserId,USER)
     await auth.requestOtp('fixture@example.test');await auth.verifyOtp('123456')

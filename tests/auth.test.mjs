@@ -17,7 +17,7 @@ function fake() {
   const api = {
     session: async () => { calls.push('session'); return session },
     refreshCsrf: async () => { calls.push('csrf') },
-    requestOtp: async email => { calls.push(['request', email]); return CHALLENGE },
+    requestOtp: async email => { calls.push(['request', email]); return { challengeId: CHALLENGE, localCode: false } },
     verifyOtp: async (...args) => { calls.push(['verify', ...args]); session = { userId: USER } },
     logout: async () => { calls.push('logout'); session = null },
   }
@@ -113,7 +113,7 @@ test('OTP calls use the server header name and clear old CSRF on 204 session rot
     if (path.endsWith('/request')) return json({ status: 'ACCEPTED', challengeId: CHALLENGE }, 202)
     return new Response(null, { status: 204 })
   })
-  assert.equal(await api.requestOtp(EMAIL), CHALLENGE)
+  assert.deepEqual(await api.requestOtp(EMAIL), { challengeId: CHALLENGE, localCode: false })
   await api.verifyOtp(EMAIL, CHALLENGE, '123456', DEVICE)
   await api.logout()
   assert.equal(generation, 2)
@@ -179,7 +179,7 @@ test('weekly schedule never publishes a response across a shared-cookie account 
 })
 test('rapid duplicate send clicks produce one request and no timer-based resend', async () => {
   const f = fake(); await f.controller.start(); const wait = gate(); let sends = 0
-  f.api.requestOtp = async () => { sends++; await wait.promise; return CHALLENGE }
+  f.api.requestOtp = async () => { sends++; await wait.promise; return { challengeId: CHALLENGE, localCode: false } }
   const first = f.controller.requestOtp(EMAIL); await f.controller.requestOtp(EMAIL)
   assert.equal(sends, 1); wait.resolve(); await first
   assert.equal(f.controller.getSnapshot().challenge.id, CHALLENGE)
@@ -197,6 +197,26 @@ test('rate limits remain across cancel/address changes and honor the server retr
   f.api.requestOtp = async () => { sends++; throw new AuthError('OTP_RATE_LIMITED', 429, 120) }
   await f.controller.requestOtp(EMAIL); f.advance(60_001); f.controller.cancelOtp(); await f.controller.requestOtp(EMAIL); assert.equal(sends, 1)
   f.advance(60_000); await f.controller.requestOtp(EMAIL); assert.equal(sends, 2)
+})
+test('approved local code can be reissued and used again right after logout', async () => {
+  const transport = new AuthApi(async path => path.endsWith('/csrf') ? json(csrf)
+    : json({ status: 'ACCEPTED', challengeId: CHALLENGE, localCode: true }, 202))
+  const result = await transport.requestOtp(EMAIL)
+  assert.deepEqual(result, { challengeId: CHALLENGE, localCode: true })
+  const f = fake()
+  let issued = 0
+  f.api.requestOtp = async () => { issued++; return result }
+  await f.controller.start()
+  await f.controller.requestOtp(EMAIL)
+  assert.equal(f.controller.getSnapshot().resendAt, 0)
+  assert.equal(f.controller.getSnapshot().notice, '')
+  await f.controller.requestOtp(EMAIL)
+  await f.controller.verifyOtp('123456')
+  assert.equal(await f.controller.logout(), true)
+  await f.controller.requestOtp(EMAIL)
+  await f.controller.verifyOtp('123456')
+  assert.equal(f.controller.getSnapshot().userId, USER)
+  assert.equal(issued, 3)
 })
 test('normalizes address, handles wrong OTP without logout, and blocks locally expired codes', async () => {
   const f = fake(); await f.controller.start(); await f.controller.requestOtp(' ATHLETE@EXAMPLE.TEST ')
