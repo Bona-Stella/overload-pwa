@@ -278,7 +278,7 @@ export function AuthApp() {
   const restOpen = tab === 'settings' && !state.accountOpen && (authenticated || state.offlineNetworkFailure) && selection?.settingsView === 'rest'
   const routineFileMode = settingsVisible && (selection?.settingsView === 'routine-import' || selection?.settingsView === 'routine-export')
     ? selection.settingsView : undefined
-  const selectedRisk = tab === 'settings' && selection?.userId === state.userId &&
+  const selectedRisk = !state.publicDemoDeviceId && tab === 'settings' && selection?.userId === state.userId &&
     (selection?.settingsView === 'workout-reset' || selection?.settingsView === 'account-withdrawal') ? selection.settingsView : undefined
   const riskProofOpen = authenticated && state.accountOpen && !!state.userId && riskProofFor?.userId === state.userId
   const visibleRisk = settingsVisible ? selectedRisk : undefined
@@ -432,10 +432,10 @@ export function AuthApp() {
       : state.status === 'unavailable' ? !showingOfflineEditor && <Card className="auth-panel auth-recovery stack"><p className="eyebrow">CONNECTION</p><h1>연결을 확인해 주세요</h1><p className="muted">현재 로그인 상태를 확인하지 못했습니다. 연결 문제만으로 로그아웃 처리하지 않습니다.</p><Button variant="primary" className="full" disabled={busy} onClick={async () => { if (await flushLocal()) void controller.restore() }}>{busy ? '확인 중…' : '로그인 상태 다시 확인'}</Button></Card>
       : authenticated && state.accountOpen ? <AccountSettings key={'account:' + state.userId} state={state} controller={controller} now={now} proofOnly={riskProofOpen} proofBackLabel={riskProofFor?.view === 'account-withdrawal' ? '회원 탈퇴 화면으로' : undefined} onBack={riskProofOpen ? () => returnFromRiskProof(false) : accountBack}
         activeEditor={activeEditor} onCurrentLogout={openLogout} /> : null}
-    {authenticated && tab === 'settings' && <SettingsMain userId={state.userId} hidden={!settingsMain || focused} busy={busy || enteringAccount} checkUpdateBlock={checkUpdateBlock} account={settingsSummary?.data ?? undefined} accountLoading={!settingsSummary || settingsSummary.request !== settingsAccountRetry} accountIssue={settingsSummary?.message}
+    {authenticated && tab === 'settings' && <SettingsMain userId={state.userId} publicDemo={!!state.publicDemoDeviceId} hidden={!settingsMain || focused} busy={busy || enteringAccount} checkUpdateBlock={checkUpdateBlock} account={settingsSummary?.data ?? undefined} accountLoading={!settingsSummary || settingsSummary.request !== settingsAccountRetry} accountIssue={settingsSummary?.message}
       onRetryAccount={settingsSummary?.failed ? () => setSettingsAccountRetry(value => value + 1) : undefined}
       onAccount={async event => {
-        if (accountEntry.current) return
+        if (accountEntry.current || state.publicDemoDeviceId) return
         accountEntry.current = true
         setEnteringAccount(true)
         rememberSettings(event.currentTarget)

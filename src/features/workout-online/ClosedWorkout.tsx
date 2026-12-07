@@ -1,4 +1,5 @@
 import { useCardioEstimate } from '../settings/useCardioEstimate.ts'
+import { usePublicDemo } from '../auth/context.ts'
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import type { SavedReview } from './saved-weight-review.ts'
@@ -130,6 +131,7 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
   </>
 }
 export function ClosedWorkoutView({ state, controller, writesReady = true, accountReady = true, manufacturers = [], definitions = [], onBack = () => {}, backLabel, summary = false, reviewContent, renderReview, takeInitialScroll }: { reviewContent?:ReactNode; renderReview?: (correcting: boolean) => ReactNode; summary?: boolean; takeInitialScroll?: () => boolean; state: ClosedState; controller: ClosedWorkoutController; writesReady?: boolean; accountReady?: boolean; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string }) {
+  const publicDemo = usePublicDemo()
   const [baseline, setBaseline] = useState<Session | null>(null)
   const [drafts, setDrafts] = useState(new Map<string, CorrectionDraft>())
   const [deleted, setDeleted] = useState(new Set<string>())
@@ -195,7 +197,7 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
   </>
   const menu = <ActionMenu label="운동 기록 메뉴" className={styles.recordMenu} icon={iconGlyphs.moreVertical} actions={[
     { label: '기록 정정', disabled: disabled || correcting, run: () => setBaseline(server) },
-    ...(!summary ? [{ label: '기록 전체 삭제', danger: true, disabled: disabled || correcting, run: (event: Parameters<typeof deleteCloseGuard.arm>[0]) => { deleteCloseGuard.arm(event); setDialog(true) } }] : []),
+    ...(!summary && !publicDemo ? [{ label: '기록 전체 삭제', danger: true, disabled: disabled || correcting, run: (event: Parameters<typeof deleteCloseGuard.arm>[0]) => { deleteCloseGuard.arm(event); setDialog(true) } }] : []),
   ]} />
   const dialogs = <>
     {confirmation}

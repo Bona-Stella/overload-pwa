@@ -12,7 +12,7 @@ import styles from './Presets.module.css'
 
 export function PresetHeader({ schedule, viewed, busy, readOnly, rotating = false, viewToggle, onActivate, onToggle, onRename, onOrganize, onDelete, onPlan }: {
   schedule: PresetSchedule; viewed: SchedulePreset; busy: boolean; readOnly: boolean; rotating?: boolean; viewToggle: ReactNode
-  onActivate: () => void; onToggle: () => void; onRename?: () => void; onOrganize: () => void; onDelete: () => void
+  onActivate: () => void; onToggle: () => void; onRename?: () => void; onOrganize: () => void; onDelete?: () => void
   onPlan?: () => void
 }) {
   const active = schedule.activeId === viewed.id
@@ -37,7 +37,7 @@ export function PresetHeader({ schedule, viewed, busy, readOnly, rotating = fals
           ...(onPlan ? [{ label: '주간 근육 계획', disabled: busy, run: onPlan }] : []),
           onRename ? { label: '주간 일정 이름 변경', disabled: busy || readOnly, run: onRename } : { label: '주간 일정 이름 변경 · 서버 미지원', disabled: true },
           { label: '주간 일정 전체 편집', disabled: busy, run: onOrganize },
-          { label: '현재 일정 삭제', danger: true, disabled: busy || readOnly || !canDeletePreset(schedule, viewed), run: onDelete },
+          ...(onDelete ? [{ label: '현재 일정 삭제', danger: true, disabled: busy || readOnly || !canDeletePreset(schedule, viewed), run: onDelete }] : []),
         ]} />
       </div>
     </div>

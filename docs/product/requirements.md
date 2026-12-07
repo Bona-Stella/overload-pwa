@@ -11,6 +11,7 @@
 - 상태: **기초 제품 요구사항**. 초기 Task 범위와 정책 형성의 근거를 보존한다. 현행 작업별 정책·API와 구현 상태는 [AGENTS.md 3절](../../AGENTS.md#3-required-engineering-documents)에서 찾는다.
 - 대상: iPhone 홈 화면 설치를 목표로 하는 모바일 퍼스트 웨이트 트레이닝 PWA
 - 구현 관련 주의: 제품 요구사항과 아래 확인된 구현 범위를 구분한다. 기존 요구사항을 완료 선언으로 해석하지 않으며, 새 작업은 실제 저장소·AGENTS.md·현행 계약을 다시 확인한다.
+- PHASE 1의 내부 개발과 공유 공개 계정은 독립 인증·권한 및 세션 정책을 적용한다. [공개 체험 운영](../../../overload-server/docs/engineering/local-postgresql.md#phase-1-09-c-공개-체험-계정) · [운동 세션 계약](../../../overload-server/docs/api/workout-sessions.md#공개-체험-계정의-운동-세션) · [PHASE 1 완료와 후속 단계](../../../overload-server/docs/engineering/local-postgresql.md#phase-1-최종-상태)
 
 ## 2026-11-16 확정 정책 적용
 

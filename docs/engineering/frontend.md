@@ -585,6 +585,10 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+[PHASE 1 최종 상태](../../../overload-server/docs/engineering/local-postgresql.md#phase-1-최종-상태)는 현재 전용 검수 V67·카탈로그 6판, 내부·공개 계정의 검증 범위와 남은 실기기 항목을 기록합니다. 아래 이전 공통 검수와 격리 결과는 해당 시점의 기록입니다.
+
+PHASE 1-09-C에서 공개 세션의 서버 발급 기기 식별자로 운동 편집 권한을 구분한다. 실제 검수 PWA에서 동일 로그인 세션의 이어가기와 다른 로그인 세션의 안내, 기록 및 설정 조회를 확인했다. 삭제·신원 관리·기기 관련 호출과 영상 요청은 공개 UI에서 제외한다. [공개 화면 정책](../product/ui-ux.md) · [적용·운영](../../../overload-server/docs/engineering/local-postgresql.md#phase-1-09-c-공개-체험-계정)
+
 PHASE 1-04 Windows 개인 개발에서는 전용 DB의 Backend `127.0.0.1:18184`를 가리키도록 `OVERLOAD_DEV_API_TARGET`을 지정하고 PWA를 `127.0.0.1:15184`에서 실행한다. 격리 Chromium에서 인증된 설정 카탈로그, 스텝밀의 별칭 검색과 상세·계단 아이콘을 확인했다. 로컬 설정·실측 결과는 [카탈로그 전용 개발 DB](../../../overload-server/docs/engineering/local-postgresql.md#phase-1-04-카탈로그-전용-개발-db)를 따른다.
 
 PHASE 1-03-A에서 계단 오르기·스텝밀이 걷기 검색과 설정 카탈로그에 연결됐다. 공통 STAIRS 설정은 기존 목표 시간과 심박수 필드, 실제 활동 시간과 평균 심박수 입력·정정을 사용한다. 선택·카탈로그·유산소 요약은 서버 기록 유형으로 계단 아이콘을 표시한다. [아이콘](../product/assets/exercise-icons/README.md) · [판본과 검증](../../../overload-server/docs/engineering/standard-exercise-handoff.md#catalog-source-phase-1-03-a)
@@ -2257,8 +2261,9 @@ Vite 환경변수는 다음 원칙을 따릅니다.
 ### 16.1 기본 원칙
 
 - 공통 테스트 기준은 `AGENTS.md` 13절을 따르며, 현재 확정된 제품 동작을 검증합니다.
-- 새로운 주요 기능에는 적절한 테스트를 작성합니다.
-- 버그 수정 시 가능한 경우 회귀 테스트를 추가합니다.
+- 정상 동작하는 테스트와 fixture를 우선 재사용합니다. 일정·기록·통계·성장처럼 여러 날짜가 필요한 실제 앱 검증에서는 [정식 기준 이력의 격리 재생](../../../overload-server/docs/engineering/local-postgresql.md#phase-1-09-b-기준-운동-이력-생성-및-격리-적용)을 활용합니다.
+- 기존 자산이 다루지 않는 신규 동작·경계값·중요 보호 조건과 재발 방지에 필요한 최소 검사를 추가합니다. 단일 화면·단위 입력 검사는 필요한 작은 표본을 사용합니다.
+- 출시 전에는 폐기된 API·내부 인터페이스·개발 자료만을 위한 호환 분기를 추가하지 않습니다. 현재 지원되는 입력 초안·세대·저장 및 인증 보호는 공통 개발 규칙을 적용합니다. [V1 호환성과 보호](../../AGENTS.md#42-v1-출시-전-설계와-호환성)
 - 사용자 행동을 중심으로 검증합니다.
 - 구현 세부사항에 과도하게 의존하는 테스트를 피합니다.
 - 네트워크 및 저장소 의존성은 적절하게 제어합니다.
@@ -2350,7 +2355,7 @@ View Workout History
 - 오류 복구
 - 네트워크 재연결
 
-현행 격리 E2E 실행기는 `tests/fixtures/verify-v22-pwa.mjs`의 `sync`, `boundaries`, `finish`, `cardio`입니다. 실행 이름의 V22는 디렉터리·진입점 이름이고 DB 조건은 V1~V59입니다. 가변 휴식은 `tests/fixtures/verify-l02-rest.mjs`, 계정과 두 기기의 정보·인계는 `tests/fixtures/verify-m02-account-devices.mjs`에서 검증합니다. 승인된 공통 환경의 탐색 검수와 별도로 실행합니다. [재현 명령과 통과 이력](../../../overload-server/docs/engineering/test-environment.md#v62-자동-테스트와-일회용-브라우저-fixture)
+현행 격리 E2E 실행기는 `tests/fixtures/verify-v22-pwa.mjs`의 `sync`, `boundaries`, `finish`, `cardio`입니다. V22는 디렉터리·진입점 이름이고 현재 DB 조건은 V1~V67입니다. 가변 휴식은 `tests/fixtures/verify-l02-rest.mjs`, 계정과 두 기기의 정보·인계는 `tests/fixtures/verify-m02-account-devices.mjs`에서 검증합니다. 실제 사용자 검수와는 별도의 격리 실행입니다. [재현 명령과 통과 이력](../../../overload-server/docs/engineering/test-environment.md#v62-자동-테스트와-일회용-브라우저-fixture)
 
 ### 16.6 PWA Test
 

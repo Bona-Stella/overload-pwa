@@ -15,6 +15,7 @@ export type AuthIssue = { code: string; message: string; tone?: 'warning' }
 export type AuthState = {
   status: 'checking' | 'anonymous' | 'authenticated' | 'unavailable'
   userId: string | null
+  publicDemoDeviceId?: string
   // Memory-only access for an already open workout after expiry. Never admits a cold restart.
   localWorkoutUserId?: string | null
   // A transient outage can admit the scoped local workout. A definite 401 cannot.
@@ -145,7 +146,7 @@ export class AuthController {
       : flow === 'link-failed' ? authIssue(new AuthError('GOOGLE_LINK_FAILED'))
       : flow === 'link-complete' && !session ? authIssue(new AuthError('AUTHENTICATION_REQUIRED', 401))
       : flow === 'complete' && !session ? authIssue(new AuthError('GOOGLE_NOT_CONFIRMED')) : null
-    this.set({ status: session ? 'authenticated' : 'anonymous', userId: session?.userId ?? null, offlineNetworkFailure: false,
+    this.set({ status: session ? 'authenticated' : 'anonymous', userId: session?.userId ?? null, publicDemoDeviceId: session?.publicDemoDeviceId, offlineNetworkFailure: false,
       localWorkoutUserId: session || this.localWorkoutLocked ? null : this.state.localWorkoutUserId ?? this.state.userId, challenge: null,
       account: session?.userId === this.state.userId ? this.accountDuringRestore(flow) : emptyAccount(),
       accountOpen: Boolean(session && ['account', 'contact-complete', 'contact-failed', 'link-complete', 'link-failed'].includes(flow)), issue, notice })
@@ -220,7 +221,7 @@ export class AuthController {
       await this.api.refreshCsrf()
       if (generation !== this.generation) throw new AuthError('SESSION_CHANGED', 409)
       this.localWorkoutLocked = false
-      this.set({ status: 'authenticated', userId: session.userId, localWorkoutUserId: null, offlineNetworkFailure: false, challenge: null, issue: null })
+      this.set({ status: 'authenticated', userId: session.userId, publicDemoDeviceId: session.publicDemoDeviceId, localWorkoutUserId: null, offlineNetworkFailure: false, challenge: null, issue: null })
     } catch (error) {
       const limited = error instanceof AuthError && error.status === 429
       const wait = limited ? Math.max(60, error.retryAfter) * 1000 : 0
@@ -265,7 +266,7 @@ export class AuthController {
         return false
       }
       this.api.clearCsrf?.()
-      this.set({ status: 'anonymous', userId: null, account: emptyAccount(), accountOpen: false, challenge: null, issue: null, notice: '로그아웃했습니다.' })
+      this.set({ status: 'anonymous', userId: null, publicDemoDeviceId: undefined, account: emptyAccount(), accountOpen: false, challenge: null, issue: null, notice: '로그아웃했습니다.' })
       await this.api.refreshCsrf().catch(() => {})
       return true
     } catch (error) {
@@ -334,7 +335,7 @@ export class AuthController {
       this.localWorkoutLocked = false
     }
     this.set({ status: nextUser ? 'authenticated' : session === undefined ? 'unavailable' : 'anonymous',
-      userId: nextUser, localWorkoutUserId: null, offlineNetworkFailure: false, account: emptyAccount(),
+      userId: nextUser, publicDemoDeviceId: session?.publicDemoDeviceId, localWorkoutUserId: null, offlineNetworkFailure: false, account: emptyAccount(),
       accountOpen: false, challenge: null, issue: null, notice, resendAt: 0, verifyAt: 0 })
     this.route('/')
     return false
@@ -452,6 +453,7 @@ export class AuthController {
     if (signal.aborted || this.state.status !== 'authenticated' || this.state.pending !== null || this.state.userId !== expected) {
       throw new AuthError('SESSION_CHANGED', 409)
     }
+    if (this.state.publicDemoDeviceId) return { email: 'demo@overload.test', loginMethods: ['email' as const] }
     const [{ identities, contact }, devices] = await Promise.all([
       this.accountDetails(expected, this.generation, signal), this.readDevices(expected, signal),
     ])

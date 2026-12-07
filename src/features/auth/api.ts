@@ -2,7 +2,7 @@ import { counter } from '../workout-online/validation.ts'
 import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
 import { combinationMemoRoot, memoLoadTypes } from '../workout-online/combination-memo-contract.ts'
 
-export type ServerSession = { userId: string }
+export type ServerSession = { userId: string; publicDemoDeviceId?: string }
 export type Identity = { id: string; provider: 'email' | 'google' }
 export type Contact = { status: 'VERIFIED'; maskedEmail: string; emailLoginLinked: boolean;
   emailProof: { verifiedAt: string; validUntil: number | null } | null }
@@ -203,6 +203,10 @@ export class AuthApi {
     try {
       const { status, data } = await this.call('/api/v1/auth/session', 'GET', undefined, undefined, signal)
       if (status !== 200 || !object(data) || !uuid(data.userId)) throw new AuthError('RESPONSE_INVALID')
+      if (data.publicDemo === true) {
+        if (!uuid(data.deviceId)) throw new AuthError('RESPONSE_INVALID')
+        return { userId: data.userId, publicDemoDeviceId: data.deviceId }
+      }
       return { userId: data.userId }
     } catch (error) {
       if (error instanceof AuthError && error.status === 401) return null

@@ -12,13 +12,13 @@ const sameWriter = (workout: LocalWorkout, server: Session) => workout.sessionId
   && workout.userId === server.userId && workout.dataGeneration === server.dataGeneration
   && workout.editorDeviceId === server.editorDeviceId && workout.writerEpoch === server.writerEpoch
 
-export async function protectWorkoutLogout({ api, store, scope, mounted, mode, current, submit }: {
+export async function protectWorkoutLogout({ api, store, scope, mounted, mode, current, submit, publicDemoDeviceId }: {
   api: WorkoutApi; store: WorkoutStore; scope: Scope; mounted: LocalWorkoutController | null; mode: LogoutMode
-  current: () => boolean; submit: () => Promise<boolean>
+  current: () => boolean; submit: () => Promise<boolean>; publicDemoDeviceId?: string
 }) {
   const signal = AbortSignal.timeout(10_000)
   const [deviceId, pending, active, attempt] = await Promise.all([
-    store.deviceId(), store.pendingLocalWorkouts(scope), api.active(scope, signal), store.attempt(scope),
+    publicDemoDeviceId ?? store.deviceId(), store.pendingLocalWorkouts(scope), api.active(scope, signal), store.attempt(scope),
   ])
   if (!current()) return false
   const own = active.session?.editorDeviceId === deviceId ? active.session : null

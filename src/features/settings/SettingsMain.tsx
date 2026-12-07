@@ -18,8 +18,8 @@ type Click = MouseEventHandler<HTMLButtonElement>
 type LoginMethod = 'email' | 'google'
 type AccountSummary = { email?: string; loginMethod?: LoginMethod; loginMethods?: LoginMethod[]; deviceCount?: number }
 
-export function SettingsMain({ hidden = false, busy = false, review = false, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onManufacturers, onRoutineImport, onRoutineExport, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa, checkUpdateBlock }: {
-  hidden?: boolean; busy?: boolean; review?: boolean; account?: AccountSummary; accountLoading?: boolean; accountIssue?: string; onRetryAccount?: () => void
+export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onManufacturers, onRoutineImport, onRoutineExport, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa, checkUpdateBlock }: {
+  hidden?: boolean; busy?: boolean; review?: boolean; publicDemo?: boolean; account?: AccountSummary; accountLoading?: boolean; accountIssue?: string; onRetryAccount?: () => void
   onAccount: Click; onRest: Click; onRestAlerts?: Click; onCatalog: Click; onManufacturers?: Click; onRoutineImport?: Click; onRoutineExport?: Click; onWorkoutReset?: Click; onWithdraw?: Click; onReload?: Click; reloadPending?: boolean; logoutChecking?: boolean; onLogout: () => void
   userId?: string | null
   reviewEstimate?: { value: boolean; onChange: (value: boolean) => void }
@@ -39,17 +39,17 @@ export function SettingsMain({ hidden = false, busy = false, review = false, acc
   const devices = account?.deviceCount === undefined ? '—' : account.deviceCount + '대'
   return <section aria-label="설정" className={styles.page} hidden={hidden} data-tab-overview>
     <Card hero aria-busy={accountLoading}>
-      <button type="button" className={styles.accountLink} onClick={onAccount} disabled={busy} data-button-pending={busy || undefined} aria-label="내 계정" aria-describedby={emailId}>
+      <button type="button" className={styles.accountLink} onClick={onAccount} disabled={busy || publicDemo} data-button-pending={busy || undefined} aria-label={publicDemo ? '공개 체험 계정' : '내 계정'} aria-describedby={emailId}>
         <span className={styles.avatar} aria-hidden="true">{initial?.toUpperCase()}</span>
         <span className={styles.text}>
-          <strong>내 계정</strong>
+          <strong>{publicDemo ? '공개 체험 계정' : '내 계정'}</strong>
           <small id={emailId} title={email || undefined}>{account && (email || '이메일 확인 불가')}</small>
         </span>
-        <SettingsIcon name="forward" />
+        {!publicDemo && <SettingsIcon name="forward" />}
       </button>
       <dl className={styles.accountStats}>
         <div><dt>로그인 방식</dt><dd><SettingsIcon name="shield" />{account && loginMethod}</dd></div>
-        <div><dt>로그인된 기기</dt><dd><SettingsIcon name="devices" />{account && devices}</dd></div>
+        {!publicDemo && <div><dt>로그인된 기기</dt><dd><SettingsIcon name="devices" />{account && devices}</dd></div>}
       </dl>
       {onRetryAccount && (account ? accountRetry : <ContentError embedded title="계정 정보를 불러오지 못했어요." action={accountRetry} />)}
     </Card>
@@ -77,10 +77,10 @@ export function SettingsMain({ hidden = false, busy = false, review = false, acc
       </Card>
       {reviewPwa ?? <PwaStatus review={review} hidden={hidden} checkUpdateBlock={checkUpdateBlock} />}
     </div>
-    <Card className={styles.rows} aria-label="계정 및 데이터 삭제">
+    {!publicDemo && <Card className={styles.rows} aria-label="계정 및 데이터 삭제">
       <SettingsRow icon="reset" title="전체 운동 데이터 초기화" description="가입 초기 운동 상태로 복원" onClick={onWorkoutReset} busy={busy} danger />
       <SettingsRow icon="withdraw" title="회원 탈퇴" description="계정과 운동 데이터 삭제" onClick={onWithdraw} busy={busy} danger />
-    </Card>
+    </Card>}
     <Button className={styles.logout} pending={busy} aria-busy={logoutChecking || undefined} onClick={onLogout}><SettingsIcon name="logout" />로그아웃</Button>
     <Toast toast={feedback.toast ?? accountFeedback.toast} onDismiss={feedback.toast ? feedback.dismiss : accountFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </section>

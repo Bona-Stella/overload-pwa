@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AuthError } from '../auth/api.ts'
+import { usePublicDemo } from '../auth/context.ts'
 import type { ExerciseDemo, ExerciseDemoLoader } from './api.ts'
 import styles from './PublicCatalog.module.css'
 
@@ -7,7 +8,8 @@ type VideoResult = {
   load: ExerciseDemoLoader; exerciseId: string; video?: ExerciseDemo | null; failure?: 'limit' | 'unavailable'
 }
 
-export function ExerciseDemoVideo({ exerciseId, load }: { exerciseId: string; load?: ExerciseDemoLoader }) {
+export function ExerciseDemoVideo({ exerciseId, load: requestedLoad }: { exerciseId: string; load?: ExerciseDemoLoader }) {
+  const load = usePublicDemo() ? undefined : requestedLoad
   const [result, setResult] = useState<VideoResult>()
   const current = result?.load === load && result?.exerciseId === exerciseId ? result : undefined
   useEffect(() => {

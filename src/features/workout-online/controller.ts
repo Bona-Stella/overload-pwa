@@ -189,8 +189,11 @@ export class WorkoutOnlineController {
         overviewRevision: sameScope ? (previous.overviewRevision ?? 0) + Number(overviewOnly) : 0 })
       let deviceId: string | null = null, attempt: StartAttempt | null = null, copies: SessionCopyReference[] = []
       try {
-        deviceId = await this.store.deviceId(true)
+        const localDeviceId = await this.store.deviceId(true)
+        deviceId = this.auth?.getSnapshot().publicDemoDeviceId ?? localDeviceId
         attempt = await this.store.attempt(data.scope)
+        if (attempt && this.auth?.getSnapshot().publicDemoDeviceId && attempt.request.editorDeviceId !== deviceId
+          && await this.store.rejectStart?.(data.scope, attempt.requestJson)) attempt = null
         copies = await this.store.copies(data.scope)
         if (!context.current()) return
         await this.store.discardArchived?.(data.scope, copies)
@@ -571,9 +574,12 @@ export class WorkoutOnlineController {
         if (status >= 400 && status < 500 || ['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED', 'AUTHENTICATION_REQUIRED'].includes(code ?? '')) {
           canHaveStarted = false
           // START rejects the clock context before entering the service. Retire only the exact rejected payload.
-          if (status === 422 && code === 'CLOCK_CONTEXT_INVALID' && await this.store.rejectStart?.(scope, pending.requestJson)) {
+          const demoConflict = !!this.auth?.getSnapshot().publicDemoDeviceId && code === 'ACTIVE_SESSION_EXISTS'
+          if ((status === 422 && code === 'CLOCK_CONTEXT_INVALID' || demoConflict)
+            && await this.store.rejectStart?.(scope, pending.requestJson)) {
             if (context.current()) this.set({ attempt: null })
           }
+          if (demoConflict) await readStarted()
           throw error
         }
         detail = await readStarted()

@@ -15,7 +15,7 @@ import { accountCleanupChanged, accountWithdrawalConfirmed, retryAccountWorkoutC
 export function AuthProvider({ children, flow = 'none' }: { children: ReactNode; flow?: ReturnFlow }) {
   const [controller] = useState(() => new AuthController(undefined, undefined, undefined, changeScreenPath, offlineAccess))
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
-  const environmentOwner = state.status === 'authenticated' ? state.userId : null
+  const environmentOwner = state.status === 'authenticated' && !state.publicDemoDeviceId ? state.userId : null
   const observed = useRef<{ userId: string; environment: ExecutionEnvironment } | null>(null)
   useEffect(() => {
     void controller.start(flow)

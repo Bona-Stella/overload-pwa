@@ -3,7 +3,7 @@ import { compactDuration, formatDuration } from '../../components/duration.ts'
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import type { ReactNode } from 'react'
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Button, Card } from '../../components/ui.tsx'
+import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
@@ -99,7 +99,7 @@ type Props = {
   deletedRecords?: ReadonlySet<string>
   recentFinish?: { id: string; workoutDate: string; routineId: string | null }
   scope: Scope; routines: RoutineList['routines']; api: WorkoutApi; training: TrainingSchedule; statistics: StatisticsApi; visit: number;
-  refreshKey: string; active: Session | null; attempt: boolean; busy: boolean; localReady: boolean; localIssue?: string; issue: string | null;
+  refreshKey: string; active: Session | null; sharedWorkoutBusy?: boolean; attempt: boolean; busy: boolean; localReady: boolean; localIssue?: string; issue: string | null;
   progress?: ActiveWorkoutProgress
   action?: 'start' | 'retry' | 'resume' | null
   startUnconfirmed?: boolean
@@ -324,7 +324,7 @@ type HomeViewData = Pick<HomeData, 'summaries' | 'routines'> & Partial<Pick<Home
   unavailable?: string[]
 }
 
-type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'localReady' | 'localIssue' | 'issue' | 'startUnconfirmed' | 'startIssueTone' | 'onStart' | 'onResume' | 'onRetry' | 'onNavigate' | 'onHistory' | 'onOpen' | 'routineRefreshes' | 'onRetryRoutineRefresh'> & {
+type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutBusy' | 'localReady' | 'localIssue' | 'issue' | 'startUnconfirmed' | 'startIssueTone' | 'onStart' | 'onResume' | 'onRetry' | 'onNavigate' | 'onHistory' | 'onOpen' | 'routineRefreshes' | 'onRetryRoutineRefresh'> & {
   refreshIssue?: string
   protectionNotice?: string | null
   feedbackVisible?: boolean
@@ -455,7 +455,10 @@ export function HomeView(props: HomeViewProps) {
         </>}
       </Card>}
       {!active && routineReadIssue && <ContentError embedded title={routineReadIssue} action={refresh} />}
-      {active && props.progress ? <Button className={styles.start} variant="primary" loading={resumeLoading}
+      {props.sharedWorkoutBusy ? <StatusNotice>다른 사용자가 운동 체험 중이에요. 현재 운동이 종료된 후 새로운 운동을 시작할 수 있어요.
+        <RefreshButton loading={props.busy || props.tabRefreshing} onRefresh={props.onRefresh} />
+      </StatusNotice>
+      : active && props.progress ? <Button className={styles.start} variant="primary" loading={resumeLoading}
         pending={props.busy && !resumeLoading} onClick={props.onResume}>운동 이어가기</Button>
       : chosenId && routineRefresh ? <RefreshButton className={styles.start} loading={!routineRefresh.failed}
         onRefresh={() => props.onRetryRoutineRefresh?.(chosenId)} />

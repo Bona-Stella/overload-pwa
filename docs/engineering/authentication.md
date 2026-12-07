@@ -42,16 +42,16 @@ OTP 입력은 검증 제출·성공·취소·화면 종료 때 비우며 URL·�
 
 | 요청 | 계약 |
 |---|---|
-| GET `/api/v1/auth/session` | 200 `{userId}` / 401 비로그인 |
+| GET `/api/v1/auth/session` | 일반·내부 계정은 200 `{userId}`, 공개 계정은 200 `{userId,publicDemo:true,deviceId}`, 비로그인은 401 |
 | GET `/api/v1/auth/csrf` | 200 `{headerName,token}` |
-| POST `/api/v1/auth/email-otp/request` | `{email}` → 202 `{status:"ACCEPTED",challengeId}` |
+| POST `/api/v1/auth/email-otp/request` | `{email}` → 202 `{status:"ACCEPTED",challengeId}`. 지정 고정 OTP이면 `localCode:true`를 함께 반환 |
 | POST `/api/v1/auth/email-otp/verify` | `{email,challengeId,code,deviceId}` → 204, 새 세션 재조회 |
 | POST `/api/v1/auth/logout` | CSRF + `{}` → 204, session 401 확인 및 새 CSRF |
 | GET `/oauth2/authorization/google?deviceId=<UUID>` | 버튼의 top-level navigation, fetch 사용 안 함 |
 
-신규 로그인에 필요한 기기 UUID는 계정 인증 전에 같은 출처의 운동 IndexedDB에서 확인한다. 로그인 소유권은 인증 결과로 결정한다. 모든 POST는 서버가 준 CSRF 헤더를 사용한다. 204 검증/로그아웃 뒤에는 기존 토큰을 비우고 새로 조회한다.
+신규 로그인 요청의 기기 UUID는 계정 인증 전에 같은 출처의 운동 IndexedDB에서 확인한다. 공개 계정에서는 서버가 로그인 세션에 발급하고 세션 조회가 반환한 기기 UUID를 운동 편집에 사용한다. 로그인 소유권은 인증 결과로 결정한다. 모든 POST는 서버가 준 CSRF 헤더를 사용한다. 204 검증/로그아웃 뒤에는 기존 토큰을 비우고 새로 조회한다.
 403 CSRF_INVALID에서도 토큰을 비우며 쓰기 재시도는 사용자가 명시적으로 요청할 때만 한다.
-요청 중 중복 클릭을 막고 5분·60초는 안내용 타이머로 표시한다. 429 Retry-After는 재요청 대기시간에 반영한다.
+요청 중 중복 클릭을 막고 일반 OTP의 5분·60초는 안내용 타이머로 표시한다. 지정 고정 OTP는 발급·재발급 대기 없이 챌린지 만료와 검증 시도 보호를 적용한다. 429 Retry-After는 해당 재요청 또는 검증 대기시간에 반영한다. [지정 OTP 정책](../../../overload-server/docs/engineering/email-otp.md#지정-카탈로그-개발-계정의-공통-이메일-otp)
 주소 변경/취소로 현재 메모리의 대기시간을 우회하지 않는다. 새로고침 후에도 서버 제한은 그대로 적용된다.
 요청 실패·타임아웃·응답 불확실 시 자동 재발송하지 않는다. 새 challenge가 수락되지 않았으면 코드 검증을 허용하지 않는다.
 코드 검증의 429는 검증 버튼과 발송 모두 Retry-After까지 막는다. 검증 결과가 네트워크/5xx 등으로 불확실하면
