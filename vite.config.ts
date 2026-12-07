@@ -1,9 +1,10 @@
 import react from '@vitejs/plugin-react'
 import { BlockList } from 'node:net'
 import { networkInterfaces } from 'node:os'
-import { defineConfig, loadEnv } from 'vite'
-import type { Plugin } from 'vite'
+import { createLogger, defineConfig, loadEnv } from 'vite'
+import type { Plugin, ProxyOptions } from 'vite'
 import { appShell } from './scripts/pwa-build.ts'
+import { reviewTrace } from './scripts/catalog-review-trace.ts'
 import { refreshIcon } from './src/components/icons/refresh.ts'
 
 function settingsReloadIcon(): Plugin {
@@ -50,14 +51,34 @@ export default defineConfig(({ command, mode, isPreview }) => {
   const target = process.env.OVERLOAD_DEV_API_TARGET
     ?? (review ? undefined : loadEnv(mode, process.cwd(), 'OVERLOAD_').OVERLOAD_DEV_API_TARGET ?? 'http://127.0.0.1:8080')
   if (target && !/^http:\/\/(127\.0\.0\.1|localhost):\d{1,5}$/.test(target)) throw new Error('Development proxy requires an explicit loopback HTTP target')
+  const traceFile = isPreview && process.env.OVERLOAD_CATALOG_REVIEW_LOG
+  const trace = traceFile ? reviewTrace(traceFile, 'pwa-proxy') : undefined
+  const logger = trace ? createLogger() : undefined
+  if (logger) {
+    const logError = logger.error.bind(logger)
+    logger.error = (message, options) => {
+      if (!message.includes('http proxy error:')) logError(message, options)
+    }
+  }
+  const options: ProxyOptions = { target, configure: trace && (proxy => {
+    proxy.on('error', (error, req) => trace.failure('spring_connect_error', error, req))
+    proxy.on('proxyRes', (upstream, req) => upstream.on('error', error => trace.failure('spring_response_error', error, req)))
+  }) }
+  const previewTrace: Plugin = { name: 'overload-catalog-review-trace', configurePreviewServer(server) {
+    server.middlewares.use((req, res, next) => { trace?.observe(req, res, server.config.preview.port === 4175); next() })
+    server.httpServer.once('listening', () => trace?.write('listening', { port: server.config.preview.port }))
+    server.httpServer.once('close', () => trace?.write('closed'))
+    process.once('exit', code => trace?.write('process_exit', { code }))
+  } }
   const proxy = target ? {
-    '/api': { target },
-    '/oauth2/authorization/google': { target },
-    '/oauth2/contact/google': { target },
-    '/oauth2/link/google': { target },
+    '/api': options,
+    '/oauth2/authorization/google': options,
+    '/oauth2/contact/google': options,
+    '/oauth2/link/google': options,
   } : undefined
   return {
-    plugins: [react(), settingsReloadIcon(), appShell(), ...(review ? [reviewAccess(lanIp, !!target)] : [])],
+    customLogger: logger,
+    plugins: [react(), settingsReloadIcon(), appShell(), ...(review ? [reviewAccess(lanIp, !!target)] : []), ...(trace ? [previewTrace] : [])],
     ...(review ? { cacheDir: 'node_modules/.vite-ui-review' } : {}),
     server: {
       host: review ? (lanIp ? '0.0.0.0' : '127.0.0.1') : true,

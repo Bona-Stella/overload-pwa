@@ -3,6 +3,17 @@ import { test } from 'node:test'
 import { scope } from './fixtures/workout-online-data.mjs'
 import { loadRecent } from '../src/features/home/recent.ts'
 import { routineTags, scheduleRoutineLabel } from '../src/features/home/tags.ts'
+import { dayStatus } from '../src/features/home/model.ts'
+
+test('home shows confirmed rest even for future dates and an empty initial preset only with a week response', () => {
+  const today = '2026-12-07', date = '2026-12-08'
+  const unknown = { status: 'UNKNOWN', scheduleVersion: null }
+  assert.equal(dayStatus({ status: 'REST' }, date, today).kind, 'rest')
+  assert.equal(dayStatus(unknown, date, today, true).kind, 'rest')
+  assert.equal(dayStatus(unknown, date, today).kind, 'unknown')
+  assert.equal(dayStatus({ ...unknown, scheduleVersion: '1' }, date, today, true).kind, 'unknown')
+  assert.equal(dayStatus(undefined, date, today, true).kind, 'unknown')
+})
 
 test('home requests three performed summaries in one call, with no detail or additional page reads', async () => {
   const sessions = [{id:'partial'}, {id:'full'}, {id:'auto-closed'}]

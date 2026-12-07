@@ -430,7 +430,7 @@ export function AuthApp() {
     {state.status === 'checking' ? checkingHome
       ? <HomeStartup label="로그인 상태를 확인하고 있어요." /> : <LoadingSkeleton layout="auth" label="로그인 상태를 확인하고 있어요." />
       : state.status === 'unavailable' ? !showingOfflineEditor && <Card className="auth-panel auth-recovery stack"><p className="eyebrow">CONNECTION</p><h1>연결을 확인해 주세요</h1><p className="muted">현재 로그인 상태를 확인하지 못했습니다. 연결 문제만으로 로그아웃 처리하지 않습니다.</p><Button variant="primary" className="full" disabled={busy} onClick={async () => { if (await flushLocal()) void controller.restore() }}>{busy ? '확인 중…' : '로그인 상태 다시 확인'}</Button></Card>
-      : authenticated && state.accountOpen ? <AccountSettings key={state.userId} state={state} controller={controller} now={now} proofOnly={riskProofOpen} proofBackLabel={riskProofFor?.view === 'account-withdrawal' ? '회원 탈퇴 화면으로' : undefined} onBack={riskProofOpen ? () => returnFromRiskProof(false) : accountBack}
+      : authenticated && state.accountOpen ? <AccountSettings key={'account:' + state.userId} state={state} controller={controller} now={now} proofOnly={riskProofOpen} proofBackLabel={riskProofFor?.view === 'account-withdrawal' ? '회원 탈퇴 화면으로' : undefined} onBack={riskProofOpen ? () => returnFromRiskProof(false) : accountBack}
         activeEditor={activeEditor} onCurrentLogout={openLogout} /> : null}
     {authenticated && tab === 'settings' && <SettingsMain userId={state.userId} hidden={!settingsMain || focused} busy={busy || enteringAccount} checkUpdateBlock={checkUpdateBlock} account={settingsSummary?.data ?? undefined} accountLoading={!settingsSummary || settingsSummary.request !== settingsAccountRetry} accountIssue={settingsSummary?.message}
       onRetryAccount={settingsSummary?.failed ? () => setSettingsAccountRetry(value => value + 1) : undefined}
@@ -466,7 +466,7 @@ export function AuthApp() {
       }}
       onReload={() => void reloadApp()} reloadPending={reloadPending} logoutChecking={logout?.pendingData === null} onLogout={() => openLogout()} />}
     {workspace}
-    {riskInFlow === 'workout-reset' && state.userId && <WorkoutResetSettings key={state.userId} userId={state.userId} active={visibleRisk === 'workout-reset' && !focused}
+    {riskInFlow === 'workout-reset' && state.userId && <WorkoutResetSettings key={'workout-reset:' + state.userId} userId={state.userId} active={visibleRisk === 'workout-reset' && !focused}
       controller={controller} proofReturn={proofReturn} onBack={settingsBack} onExitGuard={registerRestExit}
       onDone={() => {
         setProofReturn(0)
@@ -474,7 +474,7 @@ export function AuthApp() {
       }}
       onExport={() => setSelection(current => current && { ...current, settingsView: 'routine-export', exportFrom: 'workout-reset' })}
       onReauthenticate={resetProof} switchGeneration={switchWorkoutGeneration} />}
-    {riskInFlow === 'account-withdrawal' && state.userId && <AccountWithdrawalSettings key={state.userId}
+    {riskInFlow === 'account-withdrawal' && state.userId && <AccountWithdrawalSettings key={'account-withdrawal:' + state.userId}
       userId={state.userId} active={visibleRisk === 'account-withdrawal' && !focused} controller={controller}
       proofReturn={withdrawalProofReturn} onBack={settingsBack} onExitGuard={registerRestExit}
       onExport={() => setSelection(current => current && { ...current, settingsView: 'routine-export', exportFrom: 'account-withdrawal' })}

@@ -14,14 +14,18 @@ export function addDays(date: string, days: number) {
 }
 export const dayOfWeek = (date: string) => (new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7 + 1
 export const weekDates = (date: string) => Array.from({ length: 7 }, (_, i) => addDays(date, i + 1 - dayOfWeek(date)))
-export function dayStatus(day: PlannedDay | undefined, date: string, today: string) {
+export function dayStatus(day: PlannedDay | undefined, date: string, today: string, emptyInitialPreset = false) {
   const weekday = weekdays[dayOfWeek(date) - 1]
+  const rest = { mark: '–', label: '휴식', kind: 'rest' }
+  if (day?.status === 'REST' || emptyInitialPreset && day?.status === 'UNKNOWN' && day.scheduleVersion === null) {
+    return rest
+  }
   if (!day || day.status === 'UNKNOWN') return { mark: weekday, label: '확인 불가', kind: 'unknown' }
   if (day.status === 'BEFORE_REGISTRATION') return { mark: weekday, label: '일정 등록 전', kind: 'unknown' }
   if (date > today) return { mark: weekday, label: '예정', kind: 'planned' }
   switch (day.achievement.displayStatus) {
     case 'PENDING': return { mark: weekday, label: '운동 판정 대기', kind: 'unknown' }
-    case 'REST': return { mark: '–', label: '휴식', kind: 'rest' }
+    case 'REST': return rest
     case 'SCHEDULED': return { mark: weekday, label: date === today ? '오늘 예정' : '검사 대기', kind: 'planned' }
     case 'MISSED': return { mark: iconGlyphs.close, label: '미수행', kind: 'missed' }
     case 'UNVERIFIABLE': return { mark: weekday, label: '달성 확인 불가', kind: 'unknown' }
