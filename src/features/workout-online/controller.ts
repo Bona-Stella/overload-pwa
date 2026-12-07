@@ -1,3 +1,4 @@
+import type { ManufacturerPreferences } from './manufacturer-preferences.ts'
 import { routineMatches } from './routine-match.ts'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { newId } from '../../id.ts'
@@ -177,6 +178,10 @@ export class WorkoutOnlineController {
       if (sameScope && currentSettings && BigInt(currentSettings.version) > BigInt(data.settings.version)) {
         data.settings = currentSettings
       }
+      const currentPreferences = this.state.data?.manufacturerPreferences
+      if (sameScope && currentPreferences && BigInt(currentPreferences.version) > BigInt(data.manufacturerPreferences.version)) {
+        data.manufacturerPreferences = currentPreferences
+      }
       cacheWorkoutSettings(data.settings)
       this.set({ scope: sameScope ? previous.scope : data.scope, data, active, detail, copySaved: copySaved && !!active, selected, issue: null,
         routineRefreshes: this.remainingRoutineRefreshes(data.routines),
@@ -315,6 +320,26 @@ export class WorkoutOnlineController {
     try { const value = await this.api.routine(scope, id, context.signal); if (context.current()) this.set({ selected: value }) }
     catch (error) { if (context.current()) this.failure(error) }
     finally { if (context.current()) this.set({ busy: false }) }
+  }
+  private acceptManufacturerPreferences(scope: Scope, value: ManufacturerPreferences) {
+    const data = this.state.data
+    if (this.state.scope !== scope || !data || data.manufacturerPreferences && BigInt(data.manufacturerPreferences.version) > BigInt(value.version)) return
+    this.set({ data: { ...data, manufacturerPreferences: value } })
+  }
+  readManufacturerPreferences = async (scope: Scope, signal: AbortSignal) => {
+    const value = await this.api.manufacturerPreferences(scope, signal)
+    if (!signal.aborted) this.acceptManufacturerPreferences(scope, value)
+    return this.state.scope === scope ? this.state.data?.manufacturerPreferences ?? value : value
+  }
+  saveManufacturerPreferences = async (scope: Scope, expectedVersion: string, useAll: boolean, selectedIds: string[], signal: AbortSignal) => {
+    try {
+      const value = await this.api.saveManufacturerPreferences(scope, expectedVersion, useAll, selectedIds, signal)
+      if (!signal.aborted) this.acceptManufacturerPreferences(scope, value)
+      return value
+    } catch (error) {
+      if (!signal.aborted && this.state.scope === scope) this.settingsBoundary(error)
+      throw error
+    }
   }
   private acceptWorkoutSettings(scope: Scope, settings: WorkoutSettingsResponse) {
     const data = this.state.data
@@ -634,6 +659,10 @@ export class WorkoutOnlineController {
       const list: RoutineList = await this.api.routines(scope, context.signal)
       if (!context.current()) return false
       this.set({ ...this.routineListPatch(list.routines), selected: value })
+      const preferences = this.state.data?.manufacturerPreferences
+      if (preferences && !preferences.useAll && value.weightPlacements.some(p => p.manufacturerId && !preferences.selectedIds.includes(p.manufacturerId))) {
+        await this.readManufacturerPreferences(scope, context.signal).catch(error => this.settingsBoundary(error))
+      }
       return true
     } catch (error) {
       if (context.current()) this.failure(error, false, { routineSaveRejected: rejected })

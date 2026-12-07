@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { ManufacturerPreferencesContext } from './manufacturer-preferences.ts'
 import type { Equipment, LoadSemantics, Manufacturer } from './types.ts'
 import { loadType } from './validation.ts'
 import { LOAD_LABELS } from './equipment.ts'
@@ -11,13 +13,15 @@ const loadOptions = [unspecified, ...Object.entries(LOAD_LABELS).map(([id, name]
 export function EquipmentFields({ value, manufacturers, onChange, disabled = false, allowReselect, popover, loadSemantics }: {
   value: Equipment; manufacturers: Manufacturer[]; onChange: (value: Equipment, field: keyof Equipment) => void; disabled?: boolean; allowReselect?: boolean; popover?: boolean; loadSemantics?: LoadSemantics | null
 }) {
-  const manufacturerOptions = [unspecified, ...manufacturers]
-  if (value.manufacturerId && !manufacturers.some(item => item.id === value.manufacturerId)) {
-    manufacturerOptions.splice(1, 0, { id: value.manufacturerId, name: '현재 목록에 없는 제조사' })
-  }
+  const preferences = useContext(ManufacturerPreferencesContext)
+  const candidates = preferences && !preferences.useAll
+    ? manufacturers.filter(item => preferences.selectedIds.includes(item.id)) : manufacturers
+  const manufacturerOptions = [unspecified, ...candidates]
+  const currentLabel = value.manufacturerId
+    ? manufacturers.find(item => item.id === value.manufacturerId)?.name ?? '현재 목록에 없는 제조사' : undefined
   return <div className={popover ? `form-grid ${styles.popoverFields}` : 'form-grid'}>
     <DropdownField label="제조사 · 선택" disabled={disabled} value={value.manufacturerId ?? ''} allowReselect={allowReselect} popover={popover}
-      options={manufacturerOptions} onChange={id => onChange({ ...value, manufacturerId: id || null }, 'manufacturerId')} />
+      options={manufacturerOptions} currentLabel={currentLabel} onChange={id => onChange({ ...value, manufacturerId: id || null }, 'manufacturerId')} />
     <DropdownField label="부하 방식 · 선택" disabled={disabled} value={value.loadType ?? ''} allowReselect={allowReselect} popover={popover}
       options={loadSemantics === 'ASSISTANCE' ? stackOption : loadOptions} onChange={code => onChange({ ...value, loadType: loadType(code) ? code : null }, 'loadType')} />
   </div>

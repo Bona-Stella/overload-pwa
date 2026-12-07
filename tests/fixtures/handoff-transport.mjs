@@ -24,6 +24,7 @@ export function handoffTransport({ post = [], detail = [] } = {}) {
         case 'GET /api/v1/auth/csrf': return json({ token: 'handoff-fixture-csrf', headerName: 'X-CSRF-TOKEN' })
         case 'GET /api/v1/routines': return json({ ...scope, routines: bootstrap.routines })
         case 'GET /api/v1/standard-exercises/search-data': return json({ schemaVersion: 1, exercises: bootstrap.exercises })
+        case 'GET /api/v1/workout-settings/manufacturers': return json({ ...bootstrap.scope, version: '0', useAll: true, selectedIds: [], lockedIds: [], routineCounts: {} })
         case 'GET /api/v1/manufacturers': return json({ manufacturers: [] })
         case 'GET /api/v1/workout-settings': return json(bootstrap.settings)
         case `GET ${root}/active`: return json({ ...scope, session: remote })

@@ -1,3 +1,4 @@
+import type { ManufacturerPreferences } from './manufacturer-preferences.ts'
 import { workoutResetPath } from '../auth/api.ts'
 import { retiredWorkoutScope } from './workout-generation.ts'
 import { routineExportPath, routineFileAttachment, routineImportPath, routineImportResult } from './routine-file.ts'
@@ -29,6 +30,18 @@ const envelope = (value: unknown, scope: Scope): value is Record<string, unknown
   if (value.userId !== scope.userId) throw new WorkoutApiError('OWNER_MISMATCH')
   if (value.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)
   return true
+}
+function manufacturerPreferences(value: unknown) {
+  if (!v.object(value) || !v.counter(value.version) || typeof value.useAll !== 'boolean') return false
+  const { selectedIds, lockedIds, routineCounts } = value
+  if (!v.array(selectedIds, v.uuid) || !v.array(lockedIds, v.uuid) || !v.object(routineCounts)) return false
+  const selected = new Set(selectedIds)
+  const locked = new Set(lockedIds)
+  const counts = Object.entries(routineCounts)
+  return selected.size === selectedIds.length && locked.size === lockedIds.length
+    && counts.length === locked.size
+    && counts.every(([id, count]) => locked.has(id) && typeof count === 'number' && Number.isSafeInteger(count) && count > 0)
+    && (value.useAll ? !selected.size : lockedIds.every(id => selected.has(id)))
 }
 const ack = (x: unknown) => v.object(x) && v.uuid(x.sessionId) && v.counter(x.writerEpoch) && v.counter(x.acceptedLocalRevision) && v.counter(x.version)
   && v.instant(x.snapshotSavedAt) && v.instant(x.lastWorkoutSyncedAt) && typeof x.duplicate === 'boolean' && v.approvalResults(x.approvalResults)
@@ -95,17 +108,18 @@ export class WorkoutApi {
   }
   weightReview(scope:Scope,id:string,signal:AbortSignal){return this.call<SavedReview>(scope,'/api/v1/workout-sessions/'+id+'/weight-review','GET',undefined,signal,savedReview,id)}
   approveReview(scope:Scope,id:string,body:ReviewApproval,signal:AbortSignal){return this.call<SavedReview>(scope,'/api/v1/workout-sessions/'+id+'/weight-review-approvals','POST',body,signal,savedReview,id)}
-  async bootstrap(userId: string, signal: AbortSignal): Promise<{ scope: Scope; exercises: StandardExercise[]; manufacturers: Manufacturer[]; settings: WorkoutSettingsResponse; routines: RoutineList['routines'] }> {
+  async bootstrap(userId: string, signal: AbortSignal): Promise<{ scope: Scope; exercises: StandardExercise[]; manufacturers: Manufacturer[]; settings: WorkoutSettingsResponse; manufacturerPreferences: ManufacturerPreferences; routines: RoutineList['routines'] }> {
     const result = await this.transport.workoutRequest(userId, '/api/v1/routines', 'GET', undefined, signal)
     if (!v.routineList(result.data)) throw new WorkoutApiError('RESPONSE_INVALID')
     const scope = { userId, dataGeneration: result.data.dataGeneration }
     envelope(result.data, scope)
-    const [catalog, manufacturers, settings] = await Promise.all([
+    const [catalog, manufacturers, settings, preferences] = await Promise.all([
       this.catalog(userId, signal),
       this.manufacturers(userId, signal),
       this.getWorkoutSettings(scope, signal),
+      this.manufacturerPreferences(scope, signal),
     ])
-    return { scope, exercises: catalog, manufacturers, settings, routines: result.data.routines }
+    return { scope, exercises: catalog, manufacturers, settings, manufacturerPreferences: preferences, routines: result.data.routines }
   }
   async catalog(userId: string, signal: AbortSignal): Promise<StandardExercise[]> {
     const { status, data } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/search-data', 'GET', undefined, signal)
@@ -171,8 +185,17 @@ export class WorkoutApi {
   async manufacturers(userId: string, signal: AbortSignal): Promise<Manufacturer[]> {
     const result = await this.transport.workoutRequest(userId, '/api/v1/manufacturers', 'GET', undefined, signal)
     const data = result.data
-    if (result.status !== 200 || !v.object(data) || !v.array(data.manufacturers, e => v.object(e) && v.uuid(e.id) && v.name(e.name)) || !v.unique(data.manufacturers as Manufacturer[])) throw new WorkoutApiError('RESPONSE_INVALID')
+    if (result.status !== 200 || !v.object(data) || !v.array(data.manufacturers, e => v.object(e) && v.uuid(e.id) && v.name(e.name)
+      && (e.originRegion == null || e.originRegion === 'DOMESTIC' || e.originRegion === 'FOREIGN')
+      && (e.englishName == null || v.name(e.englishName))) || !v.unique(data.manufacturers as Manufacturer[])) throw new WorkoutApiError('RESPONSE_INVALID')
     return data.manufacturers as Manufacturer[]
+  }
+  manufacturerPreferences(scope: Scope, signal: AbortSignal) {
+    return this.call<ManufacturerPreferences>(scope, '/api/v1/workout-settings/manufacturers', 'GET', undefined, signal, manufacturerPreferences)
+  }
+  saveManufacturerPreferences(scope: Scope, version: string, useAll: boolean, selectedIds: string[], signal: AbortSignal) {
+    return this.call<ManufacturerPreferences>(scope, '/api/v1/workout-settings/manufacturers', 'PUT',
+      { dataGeneration: scope.dataGeneration, expectedVersion: version, useAll, selectedIds }, signal, manufacturerPreferences)
   }
   routines(scope: Scope, signal: AbortSignal) { return this.call<RoutineList>(scope, '/api/v1/routines', 'GET', undefined, signal, v.routineList) }
   async exportRoutines(scope: Scope, routineIds: string[], includeEquipmentMemos: boolean, signal: AbortSignal): Promise<RoutineFileExport> {

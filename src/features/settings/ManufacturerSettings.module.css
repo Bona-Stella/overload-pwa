@@ -1,0 +1,21 @@
+.editing {
+  --save-height: 48px;
+  --save-padding: 12px;
+  --page-bottom-inset: calc(var(--save-height) + 2 * var(--save-padding) + 1px + env(safe-area-inset-bottom));
+}
+.footer button { min-width: 0; min-height: var(--save-height); }
+.bulk { inline-size: 78px; }
+.bulk > span { padding-inline: 4px; }
+ul.results.results > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 66px 72px;
+  min-block-size: 60px;
+  gap: 8px;
+  padding-inline: 10px;
+}
+.usage { text-align: center; white-space: nowrap; }
+.usage, .results > li > :last-child { font-size: var(--font-metadata); }
+.results > li > :last-child { justify-self: end; white-space: nowrap; }
+@media (max-width: 350px) {
+  .bulk { inline-size: 66px; }
+}

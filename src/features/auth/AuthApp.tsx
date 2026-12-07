@@ -79,7 +79,7 @@ export function AuthApp() {
   const legal = useSyncExternalStore(observeNavigation, legalDocument, () => null)
   const [localExitIssue, setLocalExitIssue] = useState(false)
   const [offlineWorkoutOpen, setOfflineWorkoutOpen] = useState(false)
-  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'alerts' | RiskView | RoutineFileMode; exportFrom?: RiskView } | null>('app:' + state.userId, null)
+  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'manufacturers' | 'alerts' | RiskView | RoutineFileMode; exportFrom?: RiskView } | null>('app:' + state.userId, null)
   const [riskProofFor, setRiskProofFor] = useState(readProofReturn)
   const [proofReturn, setProofReturn] = useState(0)
   const [withdrawalProofReturn, setWithdrawalProofReturn] = useState<Scope | null>(null)
@@ -272,6 +272,7 @@ export function AuthApp() {
   const busy = state.pending !== null
   const authenticated = state.status === 'authenticated'
   const settingsVisible = authenticated && tab === 'settings' && !state.accountOpen
+  const manufacturerOpen = settingsVisible && selection?.settingsView === 'manufacturers'
   const catalogOpen = settingsVisible && selection?.settingsView === 'catalog'
   const restAlertsOpen = tab === 'settings' && !state.accountOpen && (authenticated || state.offlineNetworkFailure) && selection?.settingsView === 'alerts'
   const restOpen = tab === 'settings' && !state.accountOpen && (authenticated || state.offlineNetworkFailure) && selection?.settingsView === 'rest'
@@ -283,7 +284,7 @@ export function AuthApp() {
   const visibleRisk = settingsVisible ? selectedRisk : undefined
   const riskInFlow = selectedRisk || (riskProofOpen && riskProofFor?.view) ||
     (routineFileMode === 'routine-export' && selection?.exportFrom)
-  const settingsMain = settingsVisible && !catalogOpen && !restOpen && !restAlertsOpen && !routineFileMode && !visibleRisk
+  const settingsMain = settingsVisible && !catalogOpen && !manufacturerOpen && !restOpen && !restAlertsOpen && !routineFileMode && !visibleRisk
   const nonHomeReady = state.status !== 'checking' && (!authenticated || tab !== 'home' || state.accountOpen)
   useStartupReveal(nonHomeReady, nonHomeReady && !settingsMain)
   const reloadFeedback = useSuccessToast(settingsMain ? 'reload:' + state.userId : null)
@@ -406,8 +407,8 @@ export function AuthApp() {
   return <WorkoutWorkspace actionsRef={workspaceActions} onExitGuard={registerExitGuard} tab={tab} onNavigate={navigate}
     preparingTab={preparingTab?.tab} onTabPrepared={publishTab}
     settingsReloadReady={settingsMain && !!settingsSummary && settingsSummary.request === settingsAccountRetry}
-    catalogOpen={catalogOpen} routineFileMode={routineFileMode} restOpen={restOpen} restAlertsOpen={restAlertsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
-    renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor) => {
+    catalogOpen={catalogOpen} manufacturerOpen={manufacturerOpen} routineFileMode={routineFileMode} restOpen={restOpen} restAlertsOpen={restAlertsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
+    renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor, prepareManufacturers) => {
       const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
       return <AppShell authenticated={authenticated} tab={tab} pendingTab={preparingTab?.tab} onNavigate={navigateFromTabs} onRetap={() => {
         cancelTabRequest()
@@ -450,6 +451,7 @@ export function AuthApp() {
       onRest={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'rest' }) }}
       onRestAlerts={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'alerts' }) }}
       onCatalog={event => { rememberSettings(event.currentTarget); prepareCatalog(() => setSelection(current => current && { ...current, settingsView: 'catalog' })) }}
+      onManufacturers={event => { rememberSettings(event.currentTarget); prepareManufacturers(() => setSelection(current => current && { ...current, settingsView: 'manufacturers' })) }}
       onRoutineImport={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'routine-import' }) }}
       onRoutineExport={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'routine-export' }) }}
       onWorkoutReset={event => {

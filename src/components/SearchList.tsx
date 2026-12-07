@@ -19,11 +19,11 @@ export function SearchResults({options,onSelect,onDetail,disabled=false,pending=
   {o.exerciseId&&<button type="button" className={searchStyles.detail} aria-label={o.name+' 상세 보기'} disabled={disabled||pending||!detail&&!onDetail} data-button-pending={!disabled&&pending&&!!(detail||onDetail)||undefined} onClick={e=>onDetail?onDetail(o.id,e):detail?.(o,e.currentTarget)}><span aria-hidden="true">›</span></button>}
  </li>)}</ul>
 }
-export function SearchList({scopes=[],scope='exercise',onScope,renderScope,tags,onDetail,query,onQuery,options,onSelect,selected,onClear,disabled,issue,emptyTitle='검색 결과가 없어요',emptyConfirmed=true,loading=false,resultsPending=false,resultsFooter,onCloseSearch,clearClosesSearch=false,showQueryClear=false,onSearchOpenChange,autoFocus=false,defaultOpen=false,closeOnSelect=true,closeOnOutside=true,resultsLabel='검색 결과',label='이름 검색'}:{
- scopes?:{id:string;name:string}[];scope?:string;onScope?:(value:string)=>void;renderScope?:(control:SearchScopeControl)=>ReactNode;tags?:SearchTags;onDetail?:(id:string,event:MouseEvent<HTMLButtonElement>)=>void;query:string;onQuery:(value:string)=>void;options:SearchOption[];onSelect:(id:string,event:MouseEvent<HTMLButtonElement>)=>void;selected?:string;onClear:()=>void;disabled?:boolean;issue?:string;emptyTitle?:string;emptyConfirmed?:boolean;loading?:boolean;resultsPending?:boolean;resultsFooter?:ReactNode;onCloseSearch?:()=>void;clearClosesSearch?:boolean;showQueryClear?:boolean;onSearchOpenChange?:(open:boolean)=>void;autoFocus?:boolean;defaultOpen?:boolean;closeOnSelect?:boolean;closeOnOutside?:boolean;resultsLabel?:string;label?:string
+export function SearchList({scopes=[],scope='exercise',onScope,renderScope,tags,onDetail,query,onQuery,options,onSelect,selected,onClear,disabled,issue,emptyTitle='검색 결과가 없어요',emptyConfirmed=true,loading=false,resultsPending=false,resultsFooter,onCloseSearch,clearClosesSearch=false,showQueryClear=false,onSearchOpenChange,autoFocus=false,defaultOpen=false,closeOnSelect=true,closeOnOutside=true,resultsLabel='검색 결과',persistent=false,filterAction,renderResults,label='이름 검색'}:{
+ scopes?:{id:string;name:string}[];scope?:string;onScope?:(value:string)=>void;renderScope?:(control:SearchScopeControl)=>ReactNode;tags?:SearchTags;onDetail?:(id:string,event:MouseEvent<HTMLButtonElement>)=>void;query:string;onQuery:(value:string)=>void;options:SearchOption[];onSelect:(id:string,event:MouseEvent<HTMLButtonElement>)=>void;selected?:string;onClear:()=>void;disabled?:boolean;issue?:string;emptyTitle?:string;emptyConfirmed?:boolean;loading?:boolean;resultsPending?:boolean;resultsFooter?:ReactNode;onCloseSearch?:()=>void;clearClosesSearch?:boolean;showQueryClear?:boolean;onSearchOpenChange?:(open:boolean)=>void;autoFocus?:boolean;defaultOpen?:boolean;closeOnSelect?:boolean;closeOnOutside?:boolean;resultsLabel?:string;persistent?:boolean;filterAction?:ReactNode;renderResults?:()=>ReactNode;label?:string
 }){
  const [state,setState]=useState<{mode:'IDLE'|'EDITING'|'SELECTED';hideScope:boolean}>(()=>({mode:autoFocus||defaultOpen?'EDITING':selected?'SELECTED':'IDLE',hideScope:autoFocus}))
- const mode=state.mode==='SELECTED'&&!selected?'IDLE':state.mode,open=mode==='EDITING',id=useId(),region=useRef<HTMLDivElement>(null)
+ const mode=state.mode==='SELECTED'&&!selected?'IDLE':state.mode,open=persistent||mode==='EDITING',id=useId(),region=useRef<HTMLDivElement>(null)
  const canClearQuery=showQueryClear&&open&&!!query
  const changeQuery=(value:string)=>{setState({mode:'EDITING',hideScope:true});onQuery(value)}
  useEffect(()=>{onSearchOpenChange?.(open)},[open,onSearchOpenChange])
@@ -31,7 +31,7 @@ export function SearchList({scopes=[],scope='exercise',onScope,renderScope,tags,
  const close=()=>{setState({mode:selected?'SELECTED':'IDLE',hideScope:false});onCloseSearch?.()}
  const openScope=()=>setState({mode:'EDITING',hideScope:false})
  const changeScope=(value:string)=>{onScope?.(value);openScope()}
- useEffect(()=>{if(!open||!closeOnOutside)return;const outside=(e:PointerEvent)=>{if(!region.current?.getClientRects().length)return;if(e.target instanceof Node&&!region.current?.contains(e.target)){setState({mode:selected?'SELECTED':'IDLE',hideScope:false});onCloseSearch?.()}};document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside)},[open,closeOnOutside,selected,onCloseSearch])
+ useEffect(()=>{if(persistent||!open||!closeOnOutside)return;const outside=(e:PointerEvent)=>{if(!region.current?.getClientRects().length)return;if(e.target instanceof Node&&!region.current?.contains(e.target)){setState({mode:selected?'SELECTED':'IDLE',hideScope:false});onCloseSearch?.()}};document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside)},[persistent,open,closeOnOutside,selected,onCloseSearch])
  const retainedQuery=clearClosesSearch&&mode==='IDLE'&&!!query
  const action=()=>{
   if(mode==='SELECTED'||retainedQuery||mode==='EDITING'&&(!query||clearClosesSearch)){onClear();setState({mode:'IDLE',hideScope:false});region.current?.querySelector('input')?.blur();return}
@@ -39,9 +39,9 @@ export function SearchList({scopes=[],scope='exercise',onScope,renderScope,tags,
   edit();region.current?.querySelector('input')?.focus()
  }
  const actionLabel=mode==='SELECTED'||retainedQuery?'선택 해제':mode==='EDITING'?query&&!clearClosesSearch?'검색어 지우기':'검색 닫기':'검색 목록 열기'
- return <div className={'record-search '+searchStyles.search} data-search-state={mode} aria-busy={open && resultsPending && !issue || undefined} ref={region} onKeyDown={e=>{
+ return <div className={'record-search '+searchStyles.search} data-search-state={mode} aria-busy={open && resultsPending && !issue || undefined} data-persistent={persistent||undefined} ref={region} onKeyDown={e=>{
   if(e.nativeEvent.isComposing)return
-  if(e.key==='Escape'){e.preventDefault();close();region.current?.querySelector<HTMLButtonElement>('.search-disclosure')?.focus()}
+  if(e.key==='Escape'&&!persistent){e.preventDefault();close();region.current?.querySelector<HTMLButtonElement>('.search-disclosure')?.focus()}
   if(e.key==='Enter'&&e.target instanceof HTMLInputElement)e.preventDefault()
   if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
    const buttons=[...(region.current?.querySelectorAll<HTMLButtonElement>('li button:not(:disabled)')??[])],at=buttons.indexOf(document.activeElement as HTMLButtonElement)
@@ -59,15 +59,15 @@ export function SearchList({scopes=[],scope='exercise',onScope,renderScope,tags,
       <Icon icon={searchClear} />
     </button>}
    </div>
-   <button type="button" className={'quiet search-disclosure '+searchStyles.disclosure} disabled={disabled} aria-label={actionLabel} aria-expanded={open} onPointerDown={e=>{e.preventDefault();e.currentTarget.blur()}} onClick={action}>
+   {!persistent&&<button type="button" className={'quiet search-disclosure '+searchStyles.disclosure} disabled={disabled} aria-label={actionLabel} aria-expanded={open} onPointerDown={e=>{e.preventDefault();e.currentTarget.blur()}} onClick={action}>
     <Icon icon={mode==='IDLE'&&!retainedQuery ? searchOpen : searchClear} />
-   </button>
+   </button>}
   </div>
-  {tags&&open&&<div className={styles.filters}>{!tags.hideLabel&&<p className={styles.filterLabel}>{tags.label}</p>}<div className={`${filterStyles.strip} ${styles.filterStrip}`} role="group" aria-label={tags.label+' 필터'}>{tags.options.map(tag=><button type="button" key={tag.id} disabled={disabled} aria-pressed={tags.selected===tag.id} onClick={()=>{tags.onSelect(tag.id);setState({mode:'EDITING',hideScope:false})}}><span>{tag.name}</span></button>)}</div></div>}
-  {open&&<>{options.length>0 && <SearchResults onDetail={onDetail} options={options} label={resultsLabel} disabled={disabled} pending={resultsPending} onSelect={(id,event)=>{
+  {tags&&open&&<div className={styles.filters}>{!tags.hideLabel&&<p className={styles.filterLabel}>{tags.label}</p>}<div className={filterAction ? searchStyles.filterBar : undefined}><div className={`${filterStyles.strip} ${styles.filterStrip}`} role="group" aria-label={tags.label+' 필터'}>{tags.options.map(tag=><button type="button" key={tag.id} disabled={disabled} aria-pressed={tags.selected===tag.id} onClick={()=>{tags.onSelect(tag.id);setState({mode:'EDITING',hideScope:false})}}><span>{tag.name}</span></button>)}</div>{filterAction}</div></div>}
+  {open&&<>{options.length>0 && (renderResults ? renderResults() : <SearchResults onDetail={onDetail} options={options} label={resultsLabel} disabled={disabled} pending={resultsPending} onSelect={(id,event)=>{
     if(closeOnSelect)region.current?.querySelector('input')?.blur()
     onSelect(id,event)
     if(closeOnSelect)setState({mode:'SELECTED',hideScope:false})
-  }}/>} {!options.length && (issue ? <ContentError embedded title={issue} /> : loading ? !resultsPending && <LoadingSkeleton layout="row" label="검색 목록을 불러오고 있어요." /> : emptyConfirmed && <EmptyState embedded icon={<FeedbackIcon name="search" size={24} />} title={emptyTitle} />)}{resultsFooter}</>}
+  }}/>)} {!options.length && (issue ? <ContentError embedded title={issue} /> : loading ? !resultsPending && <LoadingSkeleton layout="row" label="검색 목록을 불러오고 있어요." /> : emptyConfirmed && <EmptyState embedded icon={<FeedbackIcon name="search" size={24} />} title={emptyTitle} />)}{resultsFooter}</>}
  </div>
 }

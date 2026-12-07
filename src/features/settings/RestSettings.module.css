@@ -1,5 +1,4 @@
 .page { display: grid; gap: 14px; min-width: 0; }
-.cardAction { font-size: 13px; }
 .form { display: grid; gap: var(--card-gap); }
 .page .card { gap: 0; }
 .cardHeading { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--card-gap-dense); padding-bottom: var(--card-gap); border-bottom: 1px solid var(--border-subtle); }

@@ -16,6 +16,7 @@ import type { WorkoutSettingsIssue } from '../workout-online/controller.ts'
 import { matchesWorkoutSettings, restPolicy, sameRestPolicy } from '../workout-online/workout-settings.ts'
 import { MAX_COUNT, MAX_REST_SECONDS } from '../workout-online/validation.ts'
 import styles from './RestSettings.module.css'
+import buttonStyles from '../../components/ui.module.css'
 import workoutStyles from '../workout-flow/WorkoutFlow.module.css'
 
 export type RestExitGuard = (duringTraversal?: boolean) => boolean | Promise<boolean>
@@ -166,7 +167,7 @@ export function RestSettings({ settings: saved, onBack, onRequest, onExitGuard, 
             <h2>반복 구간별 휴식 시간</h2>
             <p>{draft ? '구간별 휴식 시간을 수정할 수 있어요.' : '목표 반복 횟수에 따른 휴식 기준'}</p>
           </div>
-          <Button compact className={styles.cardAction} disabled={busy && !saving} pending={saving} onClick={toggleEdit}>{draft ? '취소' : '편집'}</Button>
+          <Button compact className={buttonStyles.cardAction} disabled={busy && !saving} pending={saving} onClick={toggleEdit}>{draft ? '취소' : '편집'}</Button>
         </div>
         {draft ? <>
           {refreshed && <div className={styles.latest}>

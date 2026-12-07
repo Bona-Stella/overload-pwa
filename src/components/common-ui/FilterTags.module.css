@@ -41,5 +41,17 @@
 
 .chip > span { display: flex; justify-content: center; gap: 4px; background: var(--surface-card); }
 
+.chip[data-chip-tone='done'] > span {
+  background: var(--status-done);
+  border-color: var(--status-done);
+  color: var(--on-accent);
+}
+
+.chip[data-chip-tone='recovery'] > span {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+  color: var(--surface-page);
+}
+
 .strip::-webkit-scrollbar { display: none; }
 .strip > button:focus-visible { outline-offset: -3px; }

@@ -1,4 +1,5 @@
 .button { font-weight: var(--type-button-weight); line-height: var(--type-control-line); min-height: 44px; padding: 11px 16px; transition: background-color .15s, border-color .15s; }
+.cardAction { font-size: 13px; }
 .button[data-modal-neutral] { border-width: 2px; padding: 10px 15px; }
 .button[data-action-shape='pill']:where(:not([data-button-size])) {
   min-height: 48px;

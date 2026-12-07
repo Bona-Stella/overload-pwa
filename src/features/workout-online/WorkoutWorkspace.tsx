@@ -1,3 +1,5 @@
+import { ManufacturerSettings } from '../settings/ManufacturerSettings.tsx'
+import { ManufacturerPreferencesContext } from './manufacturer-preferences.ts'
 import type { WorkoutSettingsResponse } from './types.ts'
 import { retiredWorkoutScope, workoutGenerationEvent } from './workout-generation.ts'
 import { workoutGenerationCleanup } from './workout-generation-cleanup.ts'
@@ -451,13 +453,13 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
 }
 export type WorkspaceActions = { switchWorkoutGeneration: (scope: Scope) => Promise<{ cleaned: boolean; settings?: WorkoutSettingsResponse }>; refreshTab: () => void; canReload: (paint: () => Promise<boolean>) => Promise<boolean>; flushMemos: () => Promise<boolean>; hasPendingLogout: () => Promise<boolean>; protectLogout: (mode: LogoutMode, submit: () => Promise<boolean>) => Promise<boolean> }
 
-export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, preparingTab, onTabPrepared, settingsReloadReady = false, catalogOpen = false, routineFileMode, restOpen = false, restAlertsOpen = false, onSettingsBack, onRestExitGuard }: {
+export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, preparingTab, onTabPrepared, settingsReloadReady = false, catalogOpen = false, manufacturerOpen = false, routineFileMode, restOpen = false, restAlertsOpen = false, onSettingsBack, onRestExitGuard }: {
   onExitGuard?: ExitGuardRegistration; tab?: AppTab; onNavigate?: (tab: AppTab, replace?: boolean, children?: Record<string, unknown>) => Promise<boolean>
-  renderShell?: (content: ReactNode, focused: boolean, routineEditor: boolean, prepareCatalog: (open: () => void) => void, checkUpdateBlock: () => Promise<UpdateBlock | undefined>, activeEditor: string | null) => ReactNode
+  renderShell?: (content: ReactNode, focused: boolean, routineEditor: boolean, prepareCatalog: (open: () => void) => void, checkUpdateBlock: () => Promise<UpdateBlock | undefined>, activeEditor: string | null, prepareManufacturers: (open: () => void) => void) => ReactNode
   actionsRef?: Ref<WorkspaceActions>
   preparingTab?: AppTab; onTabPrepared?: (ready: boolean, verify: () => boolean) => void
   settingsReloadReady?: boolean
-  catalogOpen?: boolean; routineFileMode?: RoutineFileMode; restOpen?: boolean; restAlertsOpen?: boolean; onSettingsBack?: (canLeave?: RestExitGuard) => void
+  catalogOpen?: boolean; manufacturerOpen?: boolean; routineFileMode?: RoutineFileMode; restOpen?: boolean; restAlertsOpen?: boolean; onSettingsBack?: (canLeave?: RestExitGuard) => void
   onRestExitGuard?: (guard: RestExitGuard | null) => void
 } = {}) {
   const { state: auth, controller: authentication } = useAuth()
@@ -741,6 +743,19 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       else catalogFeedback.show(readFailure(error, '운동 목록을 불러오지 못했어요.'), 'error')
     })
   }
+  const [manufacturerEditing, setManufacturerEditing] = useState(false)
+  const manufacturerRead = usePageRead(accountReady && tab === 'settings' && !manufacturerOpen)
+  const prepareManufacturers = (open: () => void) => {
+    const scope = state.scope
+    if (!scope || !accountReady) return
+    catalogFeedback.clear()
+    void manufacturerRead.read(signal => controller.readManufacturerPreferences(scope, signal), () => {
+      if (controller.getSnapshot().scope === scope) open()
+    }, error => {
+      if (boundaryError(error)) controller.invalidateScope(error)
+      else catalogFeedback.show(readFailure(error, '제조사 설정을 불러오지 못했어요.'), 'error')
+    })
+  }
   const refreshTab = () => {
     if (tab === 'settings') {
       void controller.refreshWorkoutSettings('background')
@@ -806,9 +821,11 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     const [attempt, pending] = await Promise.all([store.attempt(scope), store.hasPendingWorkoutWrites(scope)])
     return readBlock() ?? (attempt || pending ? 'unsaved' : undefined)
   }
-  const present = (content: ReactNode) => renderShell ? renderShell(content, shellFocused, routineEditor, prepareCatalog, checkUpdateBlock,
+  const present = (content: ReactNode) => <ManufacturerPreferencesContext.Provider value={state.data?.manufacturerPreferences}>
+    {renderShell ? renderShell(content, shellFocused || manufacturerOpen && manufacturerEditing, routineEditor, prepareCatalog, checkUpdateBlock,
     state.status === 'ready' && !state.revalidatingScope && state.active?.status === 'ACTIVE'
-      && !state.active.deletedAt && state.scope?.userId === auth.userId ? state.active.editorDeviceId : null) : content
+      && !state.active.deletedAt && state.scope?.userId === auth.userId ? state.active.editorDeviceId : null, prepareManufacturers) : content}
+    </ManufacturerPreferencesContext.Provider>
   const homeReady = auth.status === 'authenticated' && tab === 'home' && (
     visible && (focused || workoutLoading || recordFocused) || state.userId === auth.userId && !!state.issue && !state.data
   )
@@ -841,6 +858,11 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       && current.status === 'authenticated' && current.userId === fileScope.userId && current.pending === null && !current.accountOpen
   }
   const settingsDetail = onSettingsBack && <>
+    {manufacturerOpen && accountReady && !shellFocused && fileScope && state.data?.manufacturerPreferences &&
+      <ManufacturerSettings key={fileScope.userId + ':' + fileScope.dataGeneration} manufacturers={state.data.manufacturers}
+        preferences={state.data.manufacturerPreferences} onBack={onSettingsBack} onExitGuard={onRestExitGuard}
+        onEditingChange={setManufacturerEditing} onRead={signal => controller.readManufacturerPreferences(fileScope, signal)}
+        onSave={(base, all, ids, signal) => controller.saveManufacturerPreferences(fileScope, base.version, all, ids, signal)} />}
     {routineFileMode === 'routine-export' && !shellFocused &&
       <RoutineExportSettings key={fileScope?.userId + ':' + fileScope?.dataGeneration} active ready={accountReady} busy={state.busy} current={fileCurrent} loadIssue={state.issue}
         retryLoad={() => void controller.refresh()} onBack={onSettingsBack} onExitGuard={onRestExitGuard} routines={state.data?.routines}
@@ -861,7 +883,10 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
         active={routineFileMode === 'routine-import' && !shellFocused} ready={accountReady} busy={state.busy} current={fileCurrent} loadIssue={state.issue}
         retryLoad={() => void controller.refresh()} generation={fileScope?.dataGeneration} onBack={onSettingsBack} onExitGuard={onRestExitGuard}
         importFile={(body, count, signal) => api.importRoutines(fileScope!, body, count, signal)}
-        refreshRoutines={signal => controller.refreshRoutineList(fileScope!, signal)} onGenerationChange={() => void controller.refresh(true)} />}
+        refreshRoutines={async signal => {
+          await controller.refreshRoutineList(fileScope!, signal)
+          if (fileCurrent()) await controller.readManufacturerPreferences(fileScope!, signal)
+        }} onGenerationChange={() => void controller.refresh(true)} />}
     {restOpen && !shellFocused && <RestSettings key={'rest-settings:' + state.userId + ':' + state.scope?.dataGeneration}
     settings={state.userId === auth.userId && !state.revalidatingScope ? state.data?.settings : undefined} hidden={auth.status !== 'authenticated'} busy={!accountReady || state.busy} loadIssue={state.issue}
     onBack={onSettingsBack} onRequest={controller.requestWorkoutSettings} onRetry={() => void controller.refresh()} onExitGuard={onRestExitGuard} />}

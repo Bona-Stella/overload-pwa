@@ -93,6 +93,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         [routinesPath + '/' + routine.id]: routine,
         [memoPath]: { ...scope, version: '1', text: '첫 화면 메모', updatedAt: new Date(now).toISOString() },
         [api + 'workout-settings']: bootstrap.settings,
+        [api + 'workout-settings/manufacturers']: { ...bootstrap.scope, version: '0', useAll: true, selectedIds: [], lockedIds: [], routineCounts: {} },
         [api + 'standard-exercises/search-data']: { schemaVersion: 1, exercises: bootstrap.exercises },
         [api + 'standard-exercises/cardio-choices']: { activities: [] },
         [api + 'manufacturers']: { manufacturers: [] },
