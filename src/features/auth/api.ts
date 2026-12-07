@@ -295,8 +295,9 @@ export class AuthApi {
   async requestEmailProof(candidateId?: string) {
     if (candidateId !== undefined && !uuid(candidateId)) throw new AuthError('INVALID_REQUEST', 400)
     const { status, data } = await this.post(candidateId ? '/api/v1/auth/reauth/email/registration/request' : '/api/v1/auth/reauth/email/request', candidateId ? { candidateId } : {})
-    if (status !== 202 || !object(data) || data.status !== 'ACCEPTED' || !uuid(data.challengeId)) throw new AuthError('RESPONSE_INVALID')
-    return data.challengeId
+    if (status !== 202 || !object(data) || data.status !== 'ACCEPTED' || !uuid(data.challengeId)
+      || (data.localCode !== undefined && data.localCode !== true)) throw new AuthError('RESPONSE_INVALID')
+    return { challengeId: data.challengeId, localCode: data.localCode === true }
   }
   async verifyEmailProof(challengeId: string, code: string, candidateId?: string) {
     if (!uuid(challengeId) || !/^\d{6}$/.test(code) || (candidateId !== undefined && !uuid(candidateId))) throw new AuthError('INVALID_REQUEST', 400)

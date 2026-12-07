@@ -104,7 +104,7 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
         {challenge && controller && <form className={`stack ${styles.divider}`} onSubmit={event => { event.preventDefault(); const value = code; clear(); void controller.verifyEmailProof(value) }}>
           <h2>{challenge.candidateId ? '대표 이메일 등록 코드' : '이메일 재인증 코드'}</h2>
           <label htmlFor="account-code">6자리 인증코드<input id="account-code" className="auth-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} disabled={busy || !remaining || verifyWait > 0} aria-describedby="account-code-hint auth-feedback" onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
-          <p className="muted small" id="account-code-hint">{remaining ? `남은 시간 ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` : '코드가 만료됐어요'} · 최대 5회 입력 · 60초 후 재요청</p>
+          <p className="muted small" id="account-code-hint">{remaining ? `남은 시간 ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` : '코드가 만료됐어요'} · 최대 5회 입력 · {challenge.localCode ? '즉시 재요청 가능' : '60초 후 재요청'}</p>
           {state.issue && <p className="notice error" id="auth-feedback" role="alert">{state.issue.message}</p>}
           {!state.issue && state.notice && <p className="muted small" id="auth-feedback" role="status">{state.notice}</p>}
           <Button type="submit" variant="primary" className="full" disabled={code.length !== 6 || !remaining || verifyWait > 0} pending={busy} loading={state.pending === 'proof-verify'} keepLabelDuringLoading>{verifyWait > 0 ? `${verifyWait}초 후 코드 확인` : '코드 확인'}</Button>

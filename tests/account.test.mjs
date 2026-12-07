@@ -13,7 +13,7 @@ function fake(providers=['google'], initialContact={status:'VERIFIED',maskedEmai
   const api={
     session:async()=>{calls.push('session');return session}, refreshCsrf:async()=>{calls.push('csrf')},clearCsrf:()=>{calls.push('clear-csrf')},
     identities:async()=>{calls.push('identities');return providers.map((provider,i)=>({provider,id:i?CANDIDATE:ID}))},contact:async()=>{calls.push('contact');return contact},
-    requestEmailProof:async candidate=>{calls.push(['request',candidate]);return CHALLENGE},
+    requestEmailProof:async candidate=>{calls.push(['request',candidate]);return {challengeId:CHALLENGE,localCode:false}},
     verifyEmailProof:async(...args)=>{calls.push(['verify',...args]);contact={status:'VERIFIED',maskedEmail:'a***@***',emailLoginLinked:providers.includes('email'),emailProof:{verifiedAt:new Date(now).toISOString(),validUntil:now+600_000}}},
     cancelRegistration:async()=>{calls.push('cancel');contact={status:'REQUIRED'}},
     contactForm:async identity=>{calls.push(['form',identity]);return {identityId:identity,csrf:'fixture-csrf'}},
@@ -86,7 +86,7 @@ for(const enrollment of [false,true])test(`${enrollment?'CONTACT_ENROLL':'REAUTH
 })
 test('duplicate request, cancel and route re-entry preserve resend delay; no automatic send',async()=>{
   const f=fake();await open(f);const hold=gate();let sends=0
-  f.api.requestEmailProof=async()=>{sends++;await hold.promise;return CHALLENGE}
+  f.api.requestEmailProof=async()=>{sends++;await hold.promise;return {challengeId:CHALLENGE,localCode:false}}
   const task=f.controller.requestEmailProof();await Promise.resolve();await f.controller.requestEmailProof();hold.resolve();await task
   f.controller.clearAccountCode();f.controller.closeAccount();await f.controller.openAccount();await f.controller.requestEmailProof();assert.equal(sends,1)
   f.advance(60_001);assert.equal(sends,1);await f.controller.requestEmailProof();assert.equal(sends,2)
@@ -126,7 +126,7 @@ test('account query network failures are distinct from anonymous; 401 expires th
 })
 test('back/bfcache invalidates in-flight account results, then restores without replaying a write',async()=>{
   const f=fake();await open(f);const hold=gate();let sends=0
-  f.api.requestEmailProof=async()=>{sends++;await hold.promise;return CHALLENGE}
+  f.api.requestEmailProof=async()=>{sends++;await hold.promise;return {challengeId:CHALLENGE,localCode:false}}
   const request=f.controller.requestEmailProof();for(let i=0;i<12;i++)await Promise.resolve()
   await f.controller.resume('account');hold.resolve();await request
   assert.equal(sends,1);assert.equal(f.controller.getSnapshot().account.challenge,null);assert.equal(f.controller.getSnapshot().account.contact?.emailProof ?? null,null);assert.equal(f.controller.getSnapshot().status,'authenticated')

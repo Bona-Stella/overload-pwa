@@ -1,6 +1,6 @@
 import type { Contact, ContactForm, Identity, LinkForm } from './api.ts'
 
-export type AccountChallenge = { id: string; candidateId?: string; expiresAt: number }
+export type AccountChallenge = { id: string; candidateId?: string; expiresAt: number; localCode?: boolean }
 export type AccountState = {
   identities: Identity[]
   contact: Contact | null

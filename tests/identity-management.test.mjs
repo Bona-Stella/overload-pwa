@@ -16,7 +16,7 @@ function fake(identities=[GOOGLE],contact={status:'VERIFIED',maskedEmail:'a***@*
     linkEmail:async()=>{calls.push('link');const exists=list.some(x=>x.id===EMAIL.id);if(!exists)list.push(EMAIL);return {status:exists?'ALREADY_LINKED':'LINKED',identity:EMAIL}},
     unlinkIdentity:async identity=>{calls.push(['unlink',identity]);list=list.filter(x=>x.id!==identity.id)},
     googleLinkForm:async()=>{calls.push('link-form');return {csrf:'test-csrf'}},
-    requestEmailProof:async()=>{calls.push('mail');return CHALLENGE},
+    requestEmailProof:async()=>{calls.push('mail');return {challengeId:CHALLENGE,localCode:false}},
     verifyEmailProof:async()=>{calls.push('otp');contact={...contact,emailProof:{verifiedAt:new Date(now).toISOString(),validUntil:now+600_000}}},
     logout:async()=>{session=null;calls.push('logout')},
   }

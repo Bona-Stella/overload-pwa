@@ -757,6 +757,8 @@ PHASE 1-03-B-02에서 카탈로그·루틴·세션·성장의 부하 의미를 �
 
 <a id="n04b-workout-reset-handoff"></a>
 
+**PHASE 1-06 · 2026-12-07.** Windows 전용 PWA와 PostgreSQL V65에서 고정 코드 로그인과 즉시 재요청 가능한 대표 이메일 재인증을 확인했다. 기존 가져오기 → 루틴 편집·운동 수행 → v1 파일 다운로드 → 공식 운동 데이터 초기화 최종 확인 → 파일 재가져오기를 실제 앱에서 검증했다. 운동 데이터 세대 1에서 루틴 1개와 운동 10종을 확인했고 이전 세대 가져오기 요청은 409로 거절됐다. 초기화 당시 일정·수행·승인 사건은 복원 대상에서 제외되며 승인 중량 값은 복원된다. [공통 OTP](authentication.md) · [전용 DB 상태와 파일](../../../overload-server/docs/engineering/local-postgresql.md#phase-1-06-전용-db-루틴-파일운동-데이터-초기화)
+
 **N-04B 전체 초기화 · 2026-12-04.** 설정의 기존 위험 행과 루틴 내보내기, 대표 이메일 인증 화면, 공통 위험 조작 확인창을 연결했다. 최종 확인이 서버 초기화를 실행한다. [화면과 조작](../product/ui-ux.md#n04b-workout-reset-ux)
 
 - `POST /api/v1/account/workout-reset`에 현재 계정의 `{"expectedDataGeneration":"…"}`, 기존 쿠키·CSRF를 보낸다. `200 {"dataGeneration":"…"}`은 서버 전환 확정이다. 서버 응답이 불확실하거나 `409 DATA_GENERATION_MISMATCH`면 `GET /api/v1/workout-settings`의 계정 UUID와 세대를 재확인한다. 동일 계정의 세대 전환 자체와 개별 요청의 완료는 분리해서 표시한다. 새 세대를 사용한 자동 재제출을 막는다.

@@ -617,19 +617,22 @@ export class AuthController {
     if (account.contact.status === 'REQUIRED' && !candidateId) return
     const expected = this.state.userId, generation = this.generation, started = this.now()
     this.running = true; this.set({ pending: 'proof-request', issue: null, notice: '' })
-    this.accountPatch({ resendAt: started + 60_000 })
+    const localCode = account.challenge?.localCode === true
+    this.accountPatch({ resendAt: localCode ? 0 : started + 60_000 })
     try {
       await this.prepareWrite(expected, generation)
       // Re-read the server-owned recipient/candidate. No address or login identity is sent in the OTP body.
       const contact = await this.api.contact()
       if (candidateId ? contact.status !== 'REQUIRED' || contact.candidate?.id !== candidateId : contact.status !== 'VERIFIED') throw new AuthError('CONTACT_NOT_CONFIRMED', 409)
       await this.owner(expected, generation)
-      const id = await this.api.requestEmailProof(candidateId)
+      const result = await this.api.requestEmailProof(candidateId)
       await this.owner(expected, generation)
-      this.accountPatch({ contact, challenge: { id, ...(candidateId ? { candidateId } : {}), expiresAt: started + 300_000 }, resendAt: this.now() + 60_000 })
-      this.set({ notice: '인증코드를 보냈습니다. 메일함을 확인해 주세요.' })
+      this.accountPatch({ contact, challenge: { id: result.challengeId, ...(candidateId ? { candidateId } : {}),
+        expiresAt: started + 300_000, localCode: result.localCode }, resendAt: result.localCode ? 0 : this.now() + 60_000 })
+      this.set({ notice: result.localCode ? '서버에 설정한 6자리 테스트 코드를 입력해 주세요.' : '인증코드를 보냈습니다. 메일함을 확인해 주세요.' })
     } catch (error) {
-      this.accountPatch({ challenge: null, resendAt: Math.max(this.state.account.resendAt, this.now() + Math.max(60, error instanceof AuthError ? error.retryAfter : 0) * 1000) })
+      this.accountPatch({ challenge: null, resendAt: localCode ? 0 :
+        Math.max(this.state.account.resendAt, this.now() + Math.max(60, error instanceof AuthError ? error.retryAfter : 0) * 1000) })
       this.accountFailure(error)
     } finally {
       if (this.state.userId === expected && generation === this.generation) {
@@ -657,7 +660,10 @@ export class AuthController {
       this.accountSucceeded(challenge.candidateId ? '대표 이메일을 등록하고 이메일 재인증을 완료했습니다.' : '이메일 재인증을 완료했습니다.')
     } catch (error) {
       const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
-      if (e.status === 429) this.accountPatch({ verifyAt: this.now() + Math.max(60, e.retryAfter) * 1000, resendAt: Math.max(this.state.account.resendAt, this.now() + Math.max(60, e.retryAfter) * 1000) })
+      if (e.status === 429) {
+        const waitUntil = this.now() + Math.max(60, e.retryAfter) * 1000
+        this.accountPatch({ verifyAt: waitUntil, resendAt: challenge.localCode ? 0 : Math.max(this.state.account.resendAt, waitUntil) })
+      }
       const uncertain = consumed || ['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(e.code) || e.status >= 500
       if (uncertain) { this.set({ status: 'unavailable', account: emptyAccount() }); this.api.clearCsrf() }
       this.accountFailure(error)

@@ -33,7 +33,7 @@ session 401만 정상 비로그인으로 해석한다. OTP verify 401 OTP_INVALI
 네트워크·5xx·응답 파싱 오류는 unavailable로 구분해 로그인하지 않았다고 추정하지 않는다.
 인증·CSRF·이메일/challenge는 메모리에만 두고 쿠키·OAuth token은 읽거나 저장하지 않는다.
 
-카탈로그 전용 개발 계정은 기존 이메일과 6자리 코드 화면을 사용한다. 서버가 승인한 발급의 `localCode: true`를 받으면 고정 코드 안내와 즉시 재발급을 표시한다. 일반 메일 요청의 재발급 대기와 검증 제한 표시는 유지한다. 환경과 대상 계정 확인은 Backend에서 처리한다. [전용 개발 계정 설정](../../../overload-server/docs/engineering/local-postgresql.md#phase-1-05-local-account)
+카탈로그 전용 개발 계정은 로그인과 대표 이메일 재인증에서 같은 6자리 테스트 코드를 사용한다. 서버가 발급 응답의 localCode 값을 true로 보내면 고정 코드 안내와 즉시 재요청을 표시한다. 일반 이메일의 재발급 대기, 챌린지 만료와 검증 제한은 기존 계약을 따른다. 민감 작업은 기존 재인증 화면과 최종 확인을 거친다. 지정 환경과 계정, 검증용 이메일 소유 증명은 Backend에서 관리한다. [전용 개발 계정 설정](../../../overload-server/docs/engineering/local-postgresql.md#phase-1-05-local-account)
 OTP 입력은 검증 제출·성공·취소·화면 종료 때 비우며 URL·로그·분석 도구에 넣지 않는다.
 
 ## 연결 API
