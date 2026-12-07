@@ -16,7 +16,7 @@
 
 ## 1. 목적 및 적용 범위
 
-UI를 변경할 때는 [Visual Theme Spec](../product/Overload_UI_Visual_Theme_Spec_v0.9.md)의 실제 컬러·시각 위계와 [추출 아이콘 원본](../product/assets/exercise-icons/README.md)을 먼저 확인하고 [UI/UX 명세](../product/ui-ux.md)와 [v0.9 적용 범위](#87-v09-적용-범위와-구현-상태)를 확인합니다. 디로딩 도메인·데이터 경계는 [제품 v1.7](../product/Overload_Deloading_Design_Specification_v1.7.md)과 [백엔드 연동 설계](backend-ui-v0.9.md)를 따릅니다.
+UI를 변경할 때는 [Visual Theme Spec](../product/Overload_UI_Visual_Theme_Spec_v0.9.md)의 실제 컬러·시각 위계와 [추출 아이콘 원본](../product/assets/exercise-icons/README.md)을 먼저 확인하고 [UI/UX 명세](../product/ui-ux.md)와 [v0.9 적용 범위](#87-v09-적용-범위와-구현-상태)를 확인합니다. 디로딩 도메인·데이터 경계는 [제품 v1.8](../product/Overload_Deloading_Design_Specification_v1.8.md)과 [백엔드 연동 설계](backend-ui-v0.9.md)를 따릅니다.
 
 이 문서는 Overload 프론트엔드의 기술별 개발 규칙을 정의합니다.
 
@@ -613,6 +613,8 @@ PHASE 1-03-B-02에서 카탈로그·루틴·세션·성장의 부하 의미를 �
 | PC·모바일·PWA | 공통 검수의 마지막 문서화된 기준은 4175 HTTP·신뢰 CA의 4176 HTTPS 및 Flyway V62입니다. 정적 앱 셸, 설치 안내, 설정 앱 재로드 및 활성 탭 재조회 경계를 적용합니다. 기존 데스크톱·모바일 Chromium 기록과 최신 iPhone Safari·설치형 PWA 및 장기 실사용 확인은 각각의 실행 근거로 판단합니다. [검수 환경](../../../overload-server/docs/engineering/test-environment.md#공통-4175) · [PWA 규칙](#11-pwa-개발-규칙) |
 
 **현행 범위의 경계.** 디로딩 분석·기간 조회와 일반 쓰기 보호는 연결돼 있습니다. PWA 디로딩 설정 및 G6의 기간·임시 계획 편집, 디로딩 START와 혼재 세션 검증은 후속 범위입니다. 공통 서버 실행 상태·운영 DB·iPhone 실기기는 이번 소스 대조에서 새로 확인하지 않았습니다. [G6 연동](backend-ui-v0.9.md#g6-실제-연동-선행조건)
+
+**2026-12-08 · PHASE 2-02.** PWA `44d6643`와 서버 `68161fd2` 소스를 기준으로 [v1.8](../product/Overload_Deloading_Design_Specification_v1.8.md)과 [후속 개발 계획](../../../overload-server/docs/plans/phase-2-deloading.md)을 갱신했다. G6는 혼재 응답·로컬 보호를 먼저 연결한 뒤 홈·설정·기간·운동·이력 순으로 진행한다. 이번 검증은 문서 diff·링크·정책 일관성에 한정했으며 PC·iPhone 실행 검증은 2-05 범위다.
 
 **이전 검증 기준.** 2026-12-02 CD 통합 안정화는 FRONT `e1a26cb`·BACKEND `81e3237`, 공통 4175 V55를 확인했습니다. 전체 688건, 실행기 집중 9건, lint·TypeScript·빌드와 격리 V55 Chrome 세 모드는 당시 3C-Final 결과입니다. [실행 결과](../../../overload-server/docs/engineering/test-environment.md#확인한-이전-실행-결과)
 
@@ -2759,7 +2761,7 @@ IndexedDB/ACK/writerEpoch/dataGeneration/타 기기 읽기 전용과 개발용 �
 
 ### 2026-11-07 디로딩 정책 표현 정정
 
-시작 자격·분석·epoch는 [제품 v1.7](../product/Overload_Deloading_Design_Specification_v1.7.md)을 따릅니다. API와 미연동 범위는 [G6 연동 지침](backend-ui-v0.9.md) 및 [8.7절](#87-v09-적용-범위와-구현-상태)을 확인합니다.
+시작 자격·분석·epoch는 [제품 v1.8](../product/Overload_Deloading_Design_Specification_v1.8.md)을 따릅니다. API와 미연동 범위는 [G6 연동 지침](backend-ui-v0.9.md) 및 [8.7절](#87-v09-적용-범위와-구현-상태)을 확인합니다.
 
 ### 다중 주간 루틴 일정
 

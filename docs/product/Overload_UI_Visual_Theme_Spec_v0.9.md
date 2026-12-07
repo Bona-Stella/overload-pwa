@@ -109,7 +109,7 @@ linear-gradient(142deg, #28312C 0%, #222B26 50%, #1A231E 100%);
 ```
 
 - WCAG 대비 검토, iPhone 15 Safari 및 홈화면 PWA 실제 렌더링, 재마운트/타이머 리셋 방지, 아이콘 이미지 자산 경로와 캐시 검증은 React 통합 단계에서 수행.
-- HTML은 **밝은 무채색 화면과 기본 조작**을 제공하고 위 시각 테마는 CSS Modules 실제 구현에 적용한다. 화면·조작은 [UI/UX](ui-ux.md), 디로딩 제품 정책은 [v1.7](Overload_Deloading_Design_Specification_v1.7.md)을 따른다.
+- HTML은 **밝은 무채색 화면과 기본 조작**을 제공하고 위 시각 테마는 CSS Modules 실제 구현에 적용한다. 화면·조작은 [UI/UX](ui-ux.md), 디로딩 제품 정책은 [v1.8](Overload_Deloading_Design_Specification_v1.8.md)을 따른다.
 
 ## 7. T02-B 공통 표현 — 2026-11-07 개정
 
