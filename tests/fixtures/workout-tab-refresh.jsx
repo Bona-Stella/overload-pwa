@@ -7,6 +7,7 @@ import { AuthController } from '../../src/features/auth/controller.ts'
 import { WorkoutStore } from '../../src/features/workout-online/storage.ts'
 import { cachedWorkoutSettings } from '../../src/features/workout-online/workout-settings.ts'
 import { offlineAccess } from '../../src/features/workout-local/offline.ts'
+import { OfflineAccess } from '../../src/features/workout-local/offline-access.ts'
 import { bootstrap, routine, scope, session, start, DEVICE, EXERCISE, OTHER } from './workout-online-data.mjs'
 import { emptyOverviewGroups } from './review/overview-groups.ts'
 import '../../src/index.css'
@@ -179,6 +180,10 @@ async function fetcher(input, options) {
     }
     if (lostEnd) { lostEnd = false; return response({ code: 'SERVICE_UNAVAILABLE' }, 503) }
     reply = response({ ...scope, period: terminalDeload })
+  }
+  else if (deloadPerform && method === 'PUT' && path === deloadRoot + '/' + deloadPeriod?.id + '/return-to-general') {
+    deloadPeriod = { ...deloadPeriod, returnedToGeneral: true }
+    reply = response({ ...scope, period: deloadPeriod })
   }
   else if (deload && deloadPeriod && path.startsWith(deloadRoot + '/' + deloadPeriod.id + '/')) {
     if (body.expectedVersion !== deloadPeriod.version) return response({ code: 'DELOAD_PERIOD_VERSION_CONFLICT' }, 409)
@@ -471,7 +476,7 @@ async function inactiveRecovery() {
       await until(() => currentDay() && currentDay() !== firstDay, 'new week replaces old week')
     })
     check('A-04 new week has a new overview key and confirmed deload blocks START',
-      [homeReads(measurements.homeReturnInNewWeek), !!startButton(), document.body.innerText.includes('일반 운동은 다음 날부터 시작할 수 있습니다')], [[1, 1], false, true])
+      [homeReads(measurements.homeReturnInNewWeek), !!startButton(), document.body.innerText.includes('디로딩 완료 당일에는 일반 운동을 시작할 수 없어요.')], [[1, 1], false, true])
   } finally {
     window.Date = NativeDate
     deloadPeriod = null
@@ -906,7 +911,7 @@ async function deloadScreens() {
   await until(() => button('디로딩 복귀'), 'general view ready')
   check('general view keeps the original plan and blocks START', [!!visible('section[aria-label="홈"]'), !!startButton()], [true, false])
   await tap('routines')
-  await until(() => visible('button') && document.body.innerText.includes('일반 루틴과 주간 일정은 조회 전용'), 'read-only original routines')
+  await until(() => visible('button') && document.body.innerText.includes('디로딩 진행 중에는 일반 운동과 루틴을 조회만 할 수 있어요.'), 'read-only original routines')
   check('ordinary routine and schedule writes are disabled', ['+ 새 루틴', '주간 일정 편집'].map(label =>
     [...document.querySelectorAll('button')].find(node => node.checkVisibility() && node.textContent.trim() === label)?.disabled), [true, true])
   await tap('home')
@@ -1036,7 +1041,17 @@ async function deloadPerformances() {
     await choose('종료')
     await choose('운동 종료')
     await until(() => has('운동 기록 요약') && has('DELOAD'), 'common deload finish summary')
+    check('deload summary renders neutral facts in the common card', [
+      !!visible('[data-state="deload"]'), has('기준 미달'), has('세트 목표 미달'), has('계획 세트 미수행'), has('오프라인 재실행 허용을 저장하지 못했습니다'),
+    ], [true, false, false, false, false])
     const finish = requests.find(row => row.path.endsWith('/finish'))
+    const ended = [...finishedDeloadSessions.values()].at(-1)
+    let storage = null
+    const late = new OfflineAccess(store, { getItem: () => storage, setItem: (_key, value) => { storage = value } })
+    late.scope(scope)
+    await late.grant({ ...scope, sessionId: ended.id, editorDeviceId: ended.editorDeviceId, writerEpoch: ended.writerEpoch }, () => true)
+    check('the real IndexedDB cancels a late admission after FINISH without opening a fence',
+      [JSON.parse(storage).allowed, await late.source()], [false, null])
     check('partial mixed FINISH retains actual sets and excludes approval and benchmarks', [
       finish.body.snapshot.performedSets[0]?.weightKg, finish.body.snapshot.performedSets[0]?.weightContext.kind,
       finish.body.snapshot.cardioResults[0]?.result?.activeMs > 0, finish.body.snapshot.approvalRequests.length,
@@ -1062,6 +1077,13 @@ async function deloadPerformances() {
     const record = await until(() => visible('[aria-label="디로딩 기간 이력"] [data-session-id]'), 'saved period session card')
     check('period history reuses the mixed session card', ['디로딩', '웨이트 1종목', '유산소 1종목'].map(text => record.textContent.includes(text)), [true, true, true])
     await navigateTab('home')
+    await openDetail()
+    await choose('일반 모드로 복귀')
+    await until(() => !visible('section[aria-label="디로딩 상세"]') && has('오늘은 쉬어가는 날'), 'same-day normal rest')
+    check('manual return restores the general theme and keeps START and override out of the rest day', [
+      document.querySelector('.app-shell')?.dataset.theme, !!startButton(), !!button('오늘만 다른 루틴 선택'),
+      requests.filter(row => row.path.endsWith('/return-to-general')).map(row => row.body.dataGeneration),
+    ], ['normal', false, false, [scope.dataGeneration]])
     deloadPeriod = null
     window.dispatchEvent(new PageTransitionEvent('pageshow'))
     await until(startButton, 'server returned to ordinary training')

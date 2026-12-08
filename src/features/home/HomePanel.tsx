@@ -30,6 +30,7 @@ import { supportsWorkoutEditing } from '../workout-local/lock.ts'
 import { RecentWorkout } from './RecentWorkout.tsx'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
 import { scheduleRoutineLabel } from './tags.ts'
+import { DeloadReadOnlyNotice } from '../deload/DeloadReadOnlyNotice.tsx'
 import { presetNumber } from '../workout-online/preset-schedule.ts'
 import type { SchedulePreset } from '../workout-online/preset-schedule.ts'
 import type { ActiveWorkoutProgress, PlanWeight, PlanCardio } from './active-workout.ts'
@@ -280,10 +281,8 @@ export function HomePanel(props: Props) {
   const displayRecentRows = !props.generalRecordsOnly && recentResult?.data?.length && !recentRows?.length ? undefined : recentRows
   useStartupReveal(!!props.startupHome && props.enabled !== false && !props.busy && !training.loading &&
     !detailPending && (!!data || !loading) && (!!week || weekUnavailable))
-  const effectiveProtection = protection ?? training.period?.status
+  const effectiveProtection = protection === undefined ? training.period?.status : protection
   const protectedView = effectiveProtection === 'ACTIVE' || effectiveProtection === 'COMPLETED'
-  const protectionNotice = effectiveProtection === 'ACTIVE' ? '일반 보기 · 디로딩 진행 중에는 일반 운동과 루틴을 변경할 수 없습니다.'
-    : effectiveProtection === 'COMPLETED' ? '디로딩 완료 당일 · 일반 운동은 다음 날부터 시작할 수 있습니다.' : null
   const refreshIssue = props.readIssue ?? training.issue
     ?? (week && weekUnavailable ? '이번 주 일정을 새로 불러오지 못했어요.' : undefined)
     ?? (displayRecentRows && recentResult?.failed ? '최근 운동을 모두 불러오지 못했어요.' : undefined)
@@ -312,8 +311,12 @@ export function HomePanel(props: Props) {
     week={shown.week ?? undefined} weekFailed={weekUnavailable} finishPending={finishPending} today={shown.today} loading={loading}
     homeFailed={!!training.issue && !data} refreshing={refreshing}
     recentRows={displayRecentRows} recentFailed={recentResult?.failed}
-    canStart={canRead && editingSupported && props.localReady && !props.readIssue && training.canWrite && !holdingPlan && !props.deloadBlocked}
-    protectedView={protectedView} completeRest={training.completeRest} protectionNotice={protectionNotice} refreshIssue={selectionIssue ?? refreshIssue} feedbackVisible={props.startupHome !== false}
+    canStart={canRead && editingSupported && props.localReady && !props.readIssue && training.canWrite && !training.completionRestDay && !holdingPlan && !props.deloadBlocked}
+    protectedView={protectedView} completeRest={training.completeRest} completionRestDay={training.completionRestDay}
+    hideChooser={training.completionRestDay}
+    headerActions={effectiveProtection === 'ACTIVE' ? <DeloadReadOnlyNotice /> : effectiveProtection === 'COMPLETED'
+      ? <StatusNotice>디로딩 완료 당일에는 일반 운동을 시작할 수 없어요.</StatusNotice> : undefined}
+    refreshIssue={selectionIssue ?? refreshIssue} feedbackVisible={props.startupHome !== false}
     header={props.deloadHeader ?? <HomeTrainingHeader analysis={analysis} protection={protection} />}
     presetFilter={shown.schedule ? { presets: shown.schedule.presets, activeId: shown.schedule.activeId, visit: props.visit } : undefined}
     showHttpNote={!!review && !editingSupported} onRefresh={() => {
@@ -330,7 +333,6 @@ type HomeViewData = Pick<HomeData, 'summaries' | 'routines'> & Partial<Pick<Home
 
 type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutBusy' | 'localReady' | 'localIssue' | 'issue' | 'startUnconfirmed' | 'startIssueTone' | 'onStart' | 'onResume' | 'onRetry' | 'onNavigate' | 'onHistory' | 'onOpen' | 'routineRefreshes' | 'onRetryRoutineRefresh'> & {
   refreshIssue?: string
-  protectionNotice?: string | null
   feedbackVisible?: boolean
   active: Pick<Session, 'initialPlan'> | null
   progress?: ActiveWorkoutProgress
@@ -360,9 +362,10 @@ type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutB
   presetFilter?: { presets: SchedulePreset[]; activeId: string; visit: number }
   protectedView?: boolean
   completeRest?: boolean
+  completionRestDay?: boolean
   temporary?: {
     choices: ReadonlySet<string>
-    calendar: (date: string) => { name?: string; state: ReturnType<typeof dayStatus> }
+    calendar: (date: string) => { name?: string; tag?: Routine['tag']; state: ReturnType<typeof dayStatus> }
     openDay: (date: string) => void
     showStart: boolean
     restDescription: string
@@ -394,7 +397,7 @@ export function HomeView(props: HomeViewProps) {
   const { defaultId, overrideId, restSelected, chosenId } = routineSelection(data?.summaries ?? [], data?.schedule.assignments ?? [], today, override)
   const chosenSummary = data?.summaries.find(routine => routine.id === chosenId)
   const chosen = chosenId ? data?.routines.get(chosenId) : null
-  const restDay = restSelected || !chosenId && !!data && (!!props.temporary || data.schedule.version !== '0')
+  const restDay = props.completionRestDay || restSelected || !chosenId && !!data && (!!props.temporary || data.schedule.version !== '0')
   const overview = props.week?.overview ?? data?.overview
   const emptyInitialPreset = data?.schedule.version === '0' && data.schedule.assignments.length === 0
   const todayPlan = overview?.plannedDays.find(day => day.date === today)
@@ -406,8 +409,8 @@ export function HomeView(props: HomeViewProps) {
   const checkingToday = showDefaultResult && !completed && !!props.finishPending
   const showPlan = !props.todayNotice && !restDay && !completed && !checkingToday
   const hideStartForRest = restDay || props.completeRest
-  const showStart = props.attempt || props.action === 'start'
-    || (props.temporary ? props.temporary.showStart : !hideStartForRest && !completed && !checkingToday && (!!chosenId || !!data && !props.hideChooser))
+  const showStart = !props.completionRestDay && (props.attempt || props.action === 'start'
+    || (props.temporary ? props.temporary.showStart : !hideStartForRest && !completed && !checkingToday && (!!chosenId || !!data && !props.hideChooser)))
   const startLabel = props.attempt && props.temporary ? '운동 시작 결과 확인'
     : hideStartForRest && props.attempt ? '기존 시작 요청 다시 확인' : '운동 시작'
   const chooserLocked = props.updatingPlan || props.busy && !props.tabRefreshing || !!props.action || !!props.active || props.attempt || props.protectedView
@@ -421,7 +424,7 @@ export function HomeView(props: HomeViewProps) {
   const noUsableRoutine = !!data && !data.summaries.some(hasExercises)
   const routineReadIssue = data && !completed && !checkingToday && !props.attempt && !props.protectedView && !!data.unavailable?.length &&
     (chosenId ? !chosen : noUsableRoutine) ? '루틴 구성을 불러오지 못했어요.' : null
-  const startNotice = !data || completed || checkingToday || props.attempt || props.protectedView || props.startReadIssue || routineReadIssue || props.temporary && restDay ? null
+  const startNotice = !data || completed || checkingToday || props.attempt || props.protectedView || props.startReadIssue || routineReadIssue || props.completionRestDay || props.temporary && restDay ? null
     : chosen && !startable(chosen) ? '이 루틴에 등록된 운동이 없어요.'
     : noUsableRoutine ? '시작할 수 있는 루틴이 없어요. 루틴 탭에서 운동을 등록해 주세요.'
     : !props.localReady && !props.busy ? props.localIssue ?? null : null
@@ -441,8 +444,9 @@ export function HomeView(props: HomeViewProps) {
   const selectedPlan = props.temporary?.calendar(selected)
   const dayDetail = [
     `${selected.slice(5).replace('-', '.')} ${weekdays[dayOfWeek(selected) - 1]}요일`,
-    day?.plan?.tag,
-    selectedPlan ? selectedPlan.name ?? selectedPlan.state.label : dayStatus(day, selected, today, emptyInitialPreset).kind === 'rest' ? '휴식' : day?.plan?.name ?? '일정 미확인',
+    selected === today && props.completionRestDay ? '휴식'
+      : selectedPlan ? selectedPlan.tag ?? selectedPlan.name ?? selectedPlan.state.label
+      : dayStatus(day, selected, today, emptyInitialPreset).kind === 'rest' ? '휴식' : day?.plan?.tag ?? day?.plan?.name ?? '일정 미확인',
   ].filter(Boolean).join(' - ')
   const unconfirmed = !!props.issue && (props.startUnconfirmed ?? props.attempt)
   const feedback = useReadErrorToast(props.feedbackVisible !== false
@@ -453,7 +457,8 @@ export function HomeView(props: HomeViewProps) {
   const recentError = props.recentFailed && !(props.recentRows ?? data?.recentRows)
   const refresh = <RefreshButton loading={props.refreshing ?? loading} onRefresh={() => props.onRefresh?.()}
     failure={homeError ? '홈을 불러오지 못했어요.' : weekError && !active ? '이번 주 일정을 불러오지 못했어요.' : recentError ? '최근 운동을 불러오지 못했어요.' : undefined} />
-  const todayMessage = completed ? { title: '오늘의 운동을 완료했어요', description: '오늘 예정된 운동을 마쳤습니다.' }
+  const todayMessage = props.completionRestDay ? { title: '오늘은 쉬어가는 날', description: '일반 운동은 내일부터 시작할 수 있어요.' }
+    : completed ? { title: '오늘의 운동을 완료했어요', description: '오늘 예정된 운동을 마쳤습니다.' }
     : restDay && !props.todayNotice ? { title: '오늘은 쉬어가는 날', description: props.temporary?.restDescription ?? '정해진 휴식일입니다. 다른 루틴을 선택할 수 있습니다.' }
     : null
   return <section className={styles.home} aria-label={props.temporary ? '디로딩 홈' : '홈'}>
@@ -463,14 +468,13 @@ export function HomeView(props: HomeViewProps) {
       {!active && <Card hero className={!data || todayMessage ? styles.today : `${styles.today} ${styles.planCard}`} aria-label="오늘의 루틴" aria-busy={checkingToday || showPlan && !!props.detailPending || !data && !!loading}>
         {!data ? homeError ? <ContentError embedded title="홈을 불러오지 못했어요." action={refresh} /> : <HomePlaceholder area="today" /> : <>
         <div className={styles.kicker}><span>TODAY'S ROUTINE</span><time dateTime={today}>{today.slice(5).replace('-', '.')} {weekdays[dayOfWeek(today) - 1]}</time></div>
-        {checkingToday ? <HomePlaceholder area="today" /> : <>
+        {checkingToday && !props.completionRestDay ? <HomePlaceholder area="today" /> : <>
           <h2>{props.todayNotice ?? todayMessage?.title ?? chosen?.name ?? chosenSummary?.name ?? (chosenId ? '루틴 확인 필요' : '첫 루틴을 준비해 보세요')}</h2>
           {todayMessage && <p className="muted small">{todayMessage.description}</p>}
           {showPlan && (chosen?.tag ?? chosenSummary?.tag) && <span className={styles.routineTag}>{chosen?.tag ?? chosenSummary?.tag}</span>}
           {showPlan && (chosen ? <RoutinePlan routine={chosen} /> : props.detailPending ? <HomePlaceholder area="today" /> : <p className="muted small">{chosenId ? '이 루틴의 최신 구성을 확인하지 못했습니다. 새로고침하거나 다른 루틴을 선택하세요.' : '루틴 탭에서 운동과 주간 일정을 등록할 수 있습니다.'}</p>)}
         </>}
         {startNotice && <p className="muted small" role="status">{startNotice}</p>}
-        {props.protectionNotice && <p className="muted small">{props.protectionNotice}</p>}
         </>}
       </Card>}
       {!active && routineReadIssue && <ContentError embedded title={routineReadIssue} action={refresh} />}
@@ -479,7 +483,7 @@ export function HomeView(props: HomeViewProps) {
       </StatusNotice>
       : active && props.progress ? <Button className={styles.start} variant="primary" loading={resumeLoading}
         pending={props.busy && !resumeLoading} onClick={props.onResume}>운동 이어가기</Button>
-      : chosenId && routineRefresh ? <RefreshButton className={styles.start} loading={!routineRefresh.failed}
+      : !props.completionRestDay && chosenId && routineRefresh ? <RefreshButton className={styles.start} loading={!routineRefresh.failed}
         onRefresh={() => props.onRetryRoutineRefresh?.(chosenId)} />
       : !props.active && showStart && <Button className={styles.start} variant="primary" loading={!!props.action}
         data-click-action={props.attempt ? 'retry-start' : 'start'}
@@ -523,15 +527,19 @@ export function HomeView(props: HomeViewProps) {
         }} onKeyDown={() => setDatePointer(null)}>{dates.map((date, index) => {
           const planned = overview?.plannedDays.find(d => d.date === date)
           const temporary = props.temporary?.calendar(date)
-          const state = temporary?.state ?? dayStatus(planned, date, today, emptyInitialPreset)
-          return <button type="button" className={styles.day} key={date} aria-pressed={selected === date} aria-label={`${date} ${weekdays[index]} ${temporary?.name ?? planned?.plan?.name ?? ''} ${state.label}`} aria-current={date === today ? 'date' : undefined}
+          const restToday = date === today && props.completionRestDay
+          const state = restToday ? { mark: '–', label: '휴식', kind: 'rest' }
+            : temporary?.state ?? dayStatus(planned, date, today, emptyInitialPreset)
+          const routineLabel = restToday ? '휴식' : temporary ? temporary.tag ?? temporary.name ?? state.label
+            : planned?.plan ? scheduleRoutineLabel(planned.plan.name, planned.plan.tag ?? undefined) : state.kind === 'rest' ? '휴식' : '미확인'
+          return <button type="button" className={styles.day} key={date} aria-pressed={selected === date} aria-label={`${date} ${weekdays[index]} ${routineLabel} ${state.label}`} aria-current={date === today ? 'date' : undefined}
             data-pointer-highlight={pointerDateSelected && selected === date && date !== today ? true : undefined} onClick={event => {
               setSelectedDay(date)
               setDatePointer(event.detail > 0 ? { date } : null)
             }}>
             <small className={styles.dayDate} data-past={date < today}>{date.slice(8)}</small>
             <strong className={styles.dayMark} data-state={state.kind}>{state.mark}</strong>
-            <span className={styles.dayInfo} data-past={date < today}>{temporary ? temporary.name ?? state.label : planned?.plan ? scheduleRoutineLabel(planned.plan.name, planned.plan.tag??undefined) : state.kind === 'rest' ? '휴식' : '미확인'}</span>
+            <span className={styles.dayInfo} data-past={date < today}>{routineLabel}</span>
           </button>
         })}</div>
         {selectedPlan?.name

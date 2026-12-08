@@ -27,11 +27,11 @@ export type GeneratedPlan = { label: string; date: string;
   cardio: (Origin & { original: CardioPlacement; target: CardioPlan })[] }
 type Source = Scope & { timeZone: string; today: string; presetId: string; presetVersion: string; days: { weekday: number; routine: Routine }[] }
 export type Preview = Scope & { eligibility: Eligibility; source: Source; choice: Choice; generated: { plans: GeneratedPlan[]; issues: Issue[] }; previewToken: string }
-export type SavedPlan = { id: string; position: number; version: string; plannedDate: string; deletedAt: string | null;
+export type SavedPlan = { id: string; position: number; version: string; plannedDate: string; deletedAt: string | null; plan?: GeneratedPlan;
   current: { label: string; weights: PlanWeight[]; cardio: CardioPlacement[] } }
 type PeriodStatus = NonNullable<HomeProtection> | 'CANCELLED'
 export type Period = Scope & { id: string; version: string; status: PeriodStatus; startDate: string; timeZone: string;
-  closedDate?: string | null; closedAt?: string | null; endReason?: string | null; processedAt?: string | null;
+  closedDate?: string | null; closedAt?: string | null; endReason?: string | null; processedAt?: string | null; returnedToGeneral?: boolean;
   currentMethod: Method; currentSplit: Split; recommendedEndDate: string; maximumEndDate: string; hasActivity: boolean; plans: SavedPlan[]; source: Source }
 export type Current = Scope & { period: (Period & { status: NonNullable<HomeProtection> }) | null }
 export type HistoryPeriod = { id: string; status: Exclude<PeriodStatus, 'ACTIVE'>; startDate: string; timeZone: string;
@@ -72,11 +72,14 @@ const generatedPlan = (x: unknown) => v.object(x) && v.name(x.label) && date(x.d
   && v.array(x.cardio, row => v.object(row) && origin(row) && planCardio(row.original) && v.cardioPlan(row.target))
 const savedPlan = (x: unknown) => v.object(x) && v.uuid(x.id) && Number.isSafeInteger(x.position) && v.counter(x.version)
   && date(x.plannedDate) && v.nullable(x.deletedAt, v.instant) && v.object(x.current) && v.name(x.current.label)
+  && (x.plan === undefined || generatedPlan(x.plan))
   && v.array(x.current.weights, planWeight) && v.array(x.current.cardio, planCardio)
 const period = (x: unknown, scope: Scope) => v.object(x) && ownerMatches(x, scope) && v.uuid(x.id) && v.counter(x.version)
   && member(['ACTIVE', 'COMPLETED', 'CANCELLED'], x.status) && date(x.startDate) && zone(x.timeZone) && date(x.recommendedEndDate) && date(x.maximumEndDate)
   && (x.closedDate === undefined || v.nullable(x.closedDate, date)) && (x.closedAt === undefined || v.nullable(x.closedAt, v.instant))
   && (x.endReason === undefined || v.nullable(x.endReason, v.name)) && (x.processedAt === undefined || v.nullable(x.processedAt, v.instant))
+  && (x.returnedToGeneral === undefined || x.returnedToGeneral === false || x.returnedToGeneral === true
+    && x.status === 'COMPLETED' && x.endReason === 'MANUAL_COMPLETION' && date(x.closedDate))
   && member(methods, x.currentMethod) && member(splits, x.currentSplit) && typeof x.hasActivity === 'boolean'
   && source(x.source, scope) && v.array(x.plans, savedPlan)
 const analysis = (x: Record<string, unknown>) => typeof x.enabled === 'boolean' && v.counter(x.version) && v.nullable(x.timeZone, zone)
@@ -129,6 +132,10 @@ export class DeloadApi {
   current(scope: Scope, signal: AbortSignal) {
     return this.request<Current>(scope, root + '/current', 'GET', undefined, signal,
       data => data.period === null || period(data.period, scope) && v.object(data.period) && data.period.status !== 'CANCELLED')
+  }
+  returnToGeneral(scope: Scope, id: string, signal: AbortSignal) {
+    return this.request<{ period: Period }>(scope, periodPath(id) + '/return-to-general', 'PUT', { dataGeneration: scope.dataGeneration }, signal,
+      data => period(data.period, scope) && v.object(data.period) && data.period.id === id && data.period.returnedToGeneral === true)
   }
   detail(scope: Scope, id: string, signal: AbortSignal) {
     return this.request<Scope & { period: Period }>(scope, periodPath(id), 'GET', undefined, signal,

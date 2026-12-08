@@ -31,6 +31,7 @@
 .menu > :global([data-dropdown='action']) > button[aria-haspopup]:is(:hover, :focus-visible, [aria-expanded='true']) { color: var(--text-primary); }
 .status { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: 11px; white-space: nowrap; }
 .status b { display: inline-grid; place-items: center; width: 14px; font-size: 14px; font-weight: 400; }
+.status[data-state='deload'] { color: var(--deload-accent); font-weight: 700; }
 .status[data-state='complete'] { color: var(--status-done); }
 .status[data-state='partial'] { color: var(--status-warning); }
 .status[data-state='missed'] { color: var(--status-missed); }

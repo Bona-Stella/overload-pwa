@@ -87,7 +87,7 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
   const today = preview?.today ?? new Intl.DateTimeFormat('sv-SE', { timeZone: timeZone ?? browserZone }).format(new Date())
   const { userId, dataGeneration } = scope
   const identity = userId + ':' + dataGeneration
-  const [period, setPeriod] = useScreenHistory<PeriodSelection>('history-month:' + identity, { mode: 'month', anchor: today })
+  const [period, setPeriod] = useScreenHistory<PeriodSelection>('history-month:' + identity + (scoped ? ':period:' + scoped.id : ''), { mode: 'month', anchor: scoped?.through ?? today })
   const [search, setSearch] = useScreenHistory<HistorySearch>('history-candidates:' + identity + (scoped ? ':period:' + scoped.id : generalOnly ? ':general' : ''),
     { scope: 'ROUTINE', query: '', selected: null, region: 'ALL' })
   const [open, setOpen] = useState(false)
@@ -95,7 +95,9 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
   const [monthTransition, setMonthTransition] = useState<{ period: PeriodSelection; origin: PeriodSelection } | null>(null)
   const [monthIssue, setMonthIssue] = useState<string | null>(null)
   const target = !recent ? search.selected?.id : undefined
-  const month = period.anchor.slice(0, 7)
+  const visiblePeriod = scoped && (period.anchor.slice(0, 7) < scoped.from.slice(0, 7) || period.anchor.slice(0, 7) > scoped.through.slice(0, 7))
+    ? { ...period, anchor: scoped.through } : period
+  const month = visiblePeriod.anchor.slice(0, 7)
   const request = useMemo<ClosedQuery>(() => {
     if (recent) return { view: 'RECENT_7_DAYS', timeZone: browserZone }
     if (target) return { view: 'SEARCH', searchBy: search.scope, target }
@@ -159,6 +161,10 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
 
   function changeMonth(next: PeriodSelection) {
     setMonthIssue(null)
+    if (scoped) {
+      if (next.anchor.slice(0, 7) >= scoped.from.slice(0, 7) && next.anchor.slice(0, 7) <= scoped.through.slice(0, 7)) setPeriod(next, true)
+      return
+    }
     if (next.anchor.slice(0, 7) === month) {
       monthRead.cancel()
       setMonthTransition(null)
@@ -184,6 +190,7 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
   const firstRecentDate = scoped && scoped.from > addDays(scoped.through, -6) ? scoped.from : scoped && addDays(scoped.through, -6)
   const rows = (scoped ? scoped.rows : page?.sessions)?.filter(row => !deletedRecords?.has(row.id)
     && (!generalOnly || row.routineId !== null) && (!matchedIds || matchedIds.includes(row.id))
+    && (!scoped || recent || searching || row.recordDate.slice(0, 7) === month)
     && (!recent || !firstRecentDate || row.recordDate >= firstRecentDate)) ?? []
   const hasVerifiedPage = scoped ? !!scoped.rows : page && (generalOnly || rows.length > 0 || page.sessions.length === 0)
   const settled = enabled && !editing && !busy && (!!hasVerifiedPage || !!issue || !!scoped?.failed)
@@ -197,9 +204,8 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
       {onViewAll && <Button compact variant="quiet" onClick={onViewAll}>전체 보기 {iconGlyphs.next}</Button>}
     </div>}
     {!recent && <Card className={activityStyles.trend}>
-      {!editing && !searching && (scoped
-        ? <p className="muted small">{scoped.from} ~ {scoped.through}</p>
-        : <PeriodControls variant="activity" value={period} pendingValue={queuedMonth} onChange={changeMonth} monthOnly compact />)}
+      {!editing && !searching && <PeriodControls variant="activity" value={visiblePeriod} pendingValue={queuedMonth} onChange={changeMonth}
+        monthBounds={scoped} monthOnly compact />}
       {statistics && <RecordSearch api={api} statistics={statistics} scope={scope} timeZone={timeZone ?? browserZone}
         revision={revision} enabled={enabled && (!scoped || !!scoped.rows)} open={open} onOpen={setOpen} search={search} generalOnly={generalOnly} scopedCandidates={scoped?.candidates}
         onChange={value => setSearch(value, true)} onInvalid={onInvalid} />}

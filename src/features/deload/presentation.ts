@@ -65,13 +65,16 @@ export function localPeriodDay(period: Period, now: Date) {
   return { today, day: Math.min(10, Math.max(1, datesBetween(period.startDate, today).length)) }
 }
 export function temporaryRoutine(period: Period, plan: SavedPlan): Routine {
+  const sourceId = plan.plan?.weights[0]?.sourceRoutineId ?? plan.plan?.cardio[0]?.sourceRoutineId
+  const tag = period.currentMethod === 'KEEP' && sourceId
+    ? period.source.days.find(({ routine }) => routine.id === sourceId)?.routine.tag : undefined
   return { userId: period.userId, dataGeneration: period.dataGeneration, id: plan.id, version: plan.version, name: plan.current.label,
-    cardioPlacements: plan.current.cardio, weightPlacements: plan.current.weights.map(weight => ({ ...weight, approvedWeightKg: weight.initialWeightKg })) }
+    tag, cardioPlacements: plan.current.cardio, weightPlacements: plan.current.weights.map(weight => ({ ...weight, approvedWeightKg: weight.initialWeightKg })) }
 }
 
 export function temporaryRoutineSummary(routine: Routine): RoutineSummary {
   const weights = activeWeights(routine), cardio = activeCardio(routine)
-  return { id: routine.id, version: routine.version, name: routine.name, firstCardioExerciseName: cardio[0]?.plan.name ?? null,
+  return { id: routine.id, version: routine.version, name: routine.name, tag: routine.tag, firstCardioExerciseName: cardio[0]?.plan.name ?? null,
     scheduleSummary: { weightExerciseCount: weights.length, cardioExerciseCount: cardio.length,
       plannedWeightSets: String(weights.reduce((total, weight) => total + weight.setCount, 0)),
       representativeExerciseNames: [...weights.map(weight => weight.exerciseName), ...cardio.map(item => item.plan.name)].slice(0, 3) } }

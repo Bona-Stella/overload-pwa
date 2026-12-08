@@ -69,6 +69,7 @@ import { HomePanel, HomeStartup } from '../home/HomePanel.tsx'
 import { HomeTrainingHeader } from '../home/HomeTrainingHeader.tsx'
 import { useDeloadControls, usePeriodDay } from '../deload/useDeloadControls.ts'
 import { DeloadAnalysisSettings, DeloadDetail } from '../deload/DeloadDetail.tsx'
+import { DeloadReadOnlyNotice } from '../deload/DeloadReadOnlyNotice.tsx'
 import { DeloadPeriodPane } from '../deload/DeloadPeriodPane.tsx'
 import type { DeloadPlanRoute } from '../deload/DeloadPeriodPane.tsx'
 import { DeloadEndRetry, DeloadReminder } from '../deload/DeloadLifecycle.tsx'
@@ -335,7 +336,8 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
   return <section className={`stack workout-online ${editor ? detailStyles.workspace : ''}`}
     aria-label="루틴"
     data-tab-overview={!focused && !planPreset || undefined}>
-    {protection && <p className="notice" role="status">{protection === 'ACTIVE' ? '디로딩 진행 중' : '디로딩 완료 당일'} · 일반 루틴과 주간 일정은 조회 전용입니다.</p>}
+    {protection === 'ACTIVE' && <DeloadReadOnlyNotice />}
+    {protection === 'COMPLETED' && <StatusNotice>디로딩 완료 당일에는 일반 운동을 시작할 수 없어요.</StatusNotice>}
       <div hidden={focused || !!planPreset}>
         {created && <RoutineCreatedNotice name={created.name} onLater={() => setCreated(null)} onAssign={() => openSchedule(created.id)} blocked={scheduleBlocked} />}
         <RoutineCards week={viewed} timeZone={schedule?.timeZone ?? undefined} summaries={state.data?.routines ?? []} busy={busy} managementBlocked={managementBlocked} managementPending={managementPending} openingRoutineId={openingRoutineId}
@@ -535,7 +537,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const [deloadPlanRoute, setDeloadPlanRoute] = useScreenHistory<DeloadPlanRoute>('deload-plan:' + periodKey, null)
   const [generalPeriod, setGeneralPeriod] = useState<string | null>(null)
   const [preparingGeneral, setPreparingGeneral] = useState<string | null>(null)
-  const generalView = !!periodKey && generalPeriod === periodKey
+  const generalView = training.completionRestDay || !!periodKey && generalPeriod === periodKey
   const deloadView = period?.status === 'ACTIVE' && !generalView
   const deloadControls = useDeloadControls({ transport: authentication, scope: state.scope, training, revision: dataRevision,
     enabled: accountReady, onInvalid: controller.invalidateScope, current: deloadScopeCurrent, prepareTransition: prepareDeloadTransition,
@@ -561,15 +563,17 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     return () => window.clearInterval(timer)
   }, [accountReady, afterDeadline, controller, refreshTraining])
   const overviewSchedule = training.schedule
-  const sharedOverviewRevision = overviewSchedule ? JSON.stringify([overviewRevision, overviewSchedule.activeId, overviewSchedule.appliedVersion,
+  const planningRevision = training.completionRestDay ? periodKey : null
+  const sharedOverviewRevision = overviewSchedule ? JSON.stringify([overviewRevision, planningRevision, overviewSchedule.activeId, overviewSchedule.appliedVersion,
     overviewSchedule.presets.find(preset => preset.id === overviewSchedule.activeId)?.version]) : undefined
   const historyRefresh = useRef<(() => boolean) | null>(null)
   const [homeReadPending, setHomeReadPending] = useState(false)
   const [tabRefresh, setTabRefresh] = useState<{ scope: Scope | null; tab: 'home' | 'routines' } | null>(null)
   if (tabRefresh && (!accountReady || tabRefresh.scope !== state.scope ||
     !state.busy && !training.loading && (tabRefresh.tab !== 'home' || !state.data || !homeReadPending))) setTabRefresh(null)
-  const canStartFromHome = useRef(training.canWrite && !deloadLocked)
-  useLayoutEffect(() => { canStartFromHome.current = training.canWrite && !deloadLocked }, [training.canWrite, deloadLocked])
+  const allowNormalStart = training.canWrite && !training.completionRestDay && !deloadLocked
+  const canStartFromHome = useRef(allowNormalStart)
+  useLayoutEffect(() => { canStartFromHome.current = allowNormalStart }, [allowNormalStart])
   const reportTabReady = useCallback((ready: boolean) => {
     onTabPrepared?.(ready, () => {
       const current = controller.getSnapshot()
@@ -967,7 +971,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
         active={routineFileMode === 'routine-import' && !shellFocused} ready={accountReady} busy={state.busy} current={fileCurrent} loadIssue={state.issue}
         retryLoad={() => void controller.refresh()} generation={fileScope?.dataGeneration} onBack={onSettingsBack} onExitGuard={onRestExitGuard}
         importFile={(body, count, signal) => {
-          if (period || deloadLocked) throw new WorkoutApiError('DELOAD_ACTIVE_PERIOD', 409)
+          if (training.protection || deloadLocked) throw new WorkoutApiError('DELOAD_ACTIVE_PERIOD', 409)
           return api.importRoutines(fileScope!, body, count, signal)
         }}
         refreshRoutines={async signal => {
@@ -1121,7 +1125,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const deloadDetailVisible = homeVisible && deloadControls.detailOpen && !!state.scope
   const activeDeloadHome = deloadView
   const prepareGeneral = activeDeloadHome && preparingGeneral === periodKey
-  const deloadHeader = <HomeTrainingHeader analysis={training.analysis} protection={period?.status ?? training.protection}
+  const deloadHeader = <HomeTrainingHeader analysis={training.analysis} protection={training.completionRestDay ? null : period?.status ?? training.protection}
     day={periodDay?.day} generalView={generalView} onOpen={accountReady && (!state.active || !!period && state.active.deloadPeriodId === period.id) ? deloadControls.open : undefined}
     opening={deloadControls.opening} pending={prepareGeneral || deloadLocked}
     onToggle={period?.status === 'ACTIVE' && periodKey && !state.active ? () => {
@@ -1140,7 +1144,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       enabled={accountReady || preparingHome && tabReadsEnabled} visible={(!activeDeloadHome || prepareGeneral) && (homeVisible || preparingHome)}
       startupHome={homeVisible && !activeDeloadHome && !deloadDetailVisible} deletedRecords={state.deletedRecords} recentFinish={recentFinish ?? undefined}
       deloadHeader={deloadHeader} deloadBlocked={deloadLocked || deloadAttempt} generalRecordsOnly={!!period}
-      refreshKey={overviewRevision} sharedOverviewRevision={sharedOverviewRevision} active={starting ? null : state.active} progress={!starting && state.active ? activeWorkoutProgress(state.active, homeWorkout, state.data.exercises) : undefined} sharedWorkoutBusy={sharedWorkoutBusy}
+      refreshKey={[overviewRevision, planningRevision].join('|')} sharedOverviewRevision={sharedOverviewRevision} active={starting ? null : state.active} progress={!starting && state.active ? activeWorkoutProgress(state.active, homeWorkout, state.data.exercises) : undefined} sharedWorkoutBusy={sharedWorkoutBusy}
       onReadPending={setHomeReadPending} onNavigationReady={prepareGeneral ? generalReady : preparingHome && !deloadView ? reportTabReady : undefined} tabRefreshing={tabRefresh?.tab === 'home'} onRefreshRoutines={() => void controller.refresh(false, 'overview')}
       routineRefreshes={state.routineRefreshes} onRetryRoutineRefresh={controller.retryRoutineRefresh}
       attempt={!deloadAttempt && (starting ? opening.action === 'retry' : state.attempt !== null)} busy={state.busy} localReady={state.localReady} localIssue={state.localIssue} action={opening?.action ?? homeAction}
@@ -1202,11 +1206,11 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
         : state.scope ? <StatisticsPanel enabled={accountReady && visit.history || tabReadsEnabled && preparingHistory} visible={historyVisible || preparingHistory} deletedRecords={state.deletedRecords} key={'statistics:' + state.scope.userId + ':' + state.scope.dataGeneration} api={statistics} scope={state.scope} refreshRef={historyRefresh}
           onNavigationReady={preparingHistory ? reportTabReady : undefined}
           generalRecordsOnly={!!period && generalView} scopedRecords={scopedRecords}
-          periodHistory={(!period || scopedRecords) && <DeloadPeriodHistory api={deloadControls.api} scope={state.scope}
+          periodHistory={(!period || training.completionRestDay || scopedRecords) && <DeloadPeriodHistory api={deloadControls.api} scope={state.scope}
             data={periodRecords} revision={dataRevision} onOpen={id => void openRecord(id)} onInvalid={controller.invalidateScope} />}
           deloadBands={deloadBands(periodRecords.history ?? [], period, periodDay?.today)} coverDeloadHistory={periodRecords.coverHistory}
           workoutApi={api} schedule={training.schedule} scheduleLoading={training.loading} scheduleIssue={training.issue} onRetrySchedule={training.refresh}
-          dataRevision={dataRevision} sharedOverviewRevision={sharedOverviewRevision} refreshKey={[dataRevision,training.schedule?.appliedVersion].join(':')} onInvalid={controller.invalidateScope} onOpen={id => void openRecord(id)} />
+          dataRevision={dataRevision} sharedOverviewRevision={sharedOverviewRevision} refreshKey={[dataRevision,training.schedule?.appliedVersion,planningRevision].join(':')} onInvalid={controller.invalidateScope} onOpen={id => void openRecord(id)} />
           : state.issue ? <ContentError title="운동 기록을 불러오지 못했어요."
             action={<RefreshButton loading={state.status === 'loading'} failure={state.issue} onRefresh={() => void controller.refresh()} />} />
             : <LoadingSkeleton layout="detail" label="운동 기록을 불러오고 있어요." />)}</div>
@@ -1246,7 +1250,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     <div hidden={!visible || focused || !recordFocused || summaryPending}>
       {((visible && !localOnly) || preserveDrafts) && recordId && state.scope && recordCache.key === recordKey && <ClosedWorkout key={[recordKey, recordId].join(':')} api={api} scope={state.scope} recordId={recordId} cache={recordCache.entries}
       getListVersion={summary ? undefined : getListVersion}
-      generalReadOnly={!!period || deloadLocked}
+      generalReadOnly={!!period && !training.completionRestDay || deloadLocked}
       session={session?.id === recordId && session.status !== 'ACTIVE' ? session : null}
       accountReady={accountReady} summary={summary} manufacturers={state.data?.manufacturers} definitions={sessionDefinitions} backLabel={recordRoute?.backLabel ?? (tab === 'routines' ? '루틴으로' : tab === 'home' ? '홈으로' : '기록으로')}
       onSettled={handoff ? () => setSettledSummary(summaryIdentity) : detailOpening

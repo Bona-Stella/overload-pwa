@@ -15,6 +15,6 @@ export const feedbackIcons = { ...lineIcons({
   offline: "M2 2l20 20M8.5 8.5A14 14 0 0 1 22 9M2 9c.7-.6 1.5-1.1 2.4-1.6M5 12.5a10 10 0 0 1 3.6-1.9m5.7-.4c1.7.4 3.3 1.2 4.7 2.3M8.5 16a5.6 5.6 0 0 1 7 0M12 20h.01",
   upload: "M7 19a5 5 0 1 1 .2-10A6.7 6.7 0 0 1 20 10.6a4.3 4.3 0 0 1-1.7 8.3H16m-4 2v-9m-3 3 3-3 3 3",
   routine: "M4 4h16v16H4zM9 4v16m4-12h4m-4 4h4m-4 4h3",
-  record: "M3 12a9 9 0 1 0 3-6.7M3 5v7h7m2-5v5l3 2",
+  record: "M9 5H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M9 11h6m-6 4h6m-6 4h4M9 3h6v4H9z",
   search: "M16 16l4 4M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
 }, { width: 18, strokeWidth: 1.8, lineCap: 'round', lineJoin: 'round' }), syncing: refreshIcon }

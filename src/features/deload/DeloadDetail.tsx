@@ -126,6 +126,7 @@ export function DeloadDetail({ scope, controls, training, onInvalid, active = nu
             {latestEligibility?.eligible ? '디로딩 시작 계획' : '계획 미리보기'}</Button>}
         </div>
       </Card>}
+      <ReturnToGeneral training={training} controls={controls} />
     </>}
     {flow && !flow.preview && <Card className="stack">
       <Field label="원본 주간 프리셋">
@@ -174,7 +175,18 @@ export function DeloadAnalysisSettings({ training, controls, onBack }: { trainin
     <RecordSubpageHeader title="디로딩 설정" onBack={onBack} backLabel="설정으로" backDisabled={!!controls.busy} />
     {controls.issue?.action === 'setting' && <StatusNotice error>{controls.issue.text}</StatusNotice>}
     <DeloadAnalysisCard training={training} controls={controls} />
+    <ReturnToGeneral training={training} controls={controls} />
   </section>
+}
+
+function ReturnToGeneral({ training, controls }: { training: TrainingSchedule; controls: DeloadControls }) {
+  const period = training.period
+  if (period?.status !== 'COMPLETED' || period.endReason !== 'MANUAL_COMPLETION' || period.returnedToGeneral) return null
+  return <>
+    {controls.issue?.action === 'return' && <StatusNotice error>{controls.issue.text}</StatusNotice>}
+    <Button variant="primary" loading={controls.busy === 'return'} pending={training.loading || !!controls.busy && controls.busy !== 'return'}
+      disabled={!!controls.changeUncertain} onClick={() => void controls.returnToGeneral(period)}>일반 모드로 복귀</Button>
+  </>
 }
 
 function PreviewPlan({ preview }: { preview: Preview }) {

@@ -52,12 +52,12 @@ function AnalysisRows({ rows, plan, metric, showAll, recommendation }: {
   })}{!visible.length && <p className="muted">표시할 항목이 없습니다.</p>}</>
 }
 
-export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelect, stateKey = 'isolated', period, loading = false, userId }: { data: AnalysisData | null; plan: boolean; presets?: { id: string; name: string }[]; selected?: string; onSelect?: (id: string) => void; stateKey?: string; period?: { fromDate: string; toDateExclusive: string }; loading?: boolean; userId?: string }) {
+export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelect, stateKey = 'isolated', period, loading = false, userId, deload = false }: { data: AnalysisData | null; plan: boolean; presets?: { id: string; name: string }[]; selected?: string; onSelect?: (id: string) => void; stateKey?: string; period?: { fromDate: string; toDateExclusive: string }; loading?: boolean; userId?: string; deload?: boolean }) {
   const [view, setView] = useScreenHistory('muscle-view:' + stateKey, { tab:'groups', metric:'sets' })
   const { tab, metric } = view
   const [showAll, setShowAll] = useIncludeZeroSets(plan ? userId : undefined)
   const { enabled, mode, save } = useGrowthGuide(userId)
-  const showRecommendations = tab === 'muscles' && enabled
+  const showRecommendations = !deload && tab === 'muscles' && enabled
   if (plan) return <section className={`stack muscle-analysis ${planStyles.page}`} aria-label="주간 근육 계획">
     <Card className={planStyles.controls}>
       <DropdownField label="분석 대상 프리셋" value={selected} options={presets} onChange={id => onSelect?.(id)} />
@@ -70,7 +70,7 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
       <div><span>계획 세트</span><strong>{data && (data.total==='—'?'미확인':<>{displayDecimal(data.total)}<small>세트</small></>)}</strong></div>
       <div><span>운동 예정일</span><strong>{data?.plannedWorkoutDays !== undefined && <>{data.plannedWorkoutDays}<small>일</small></>}</strong></div>
     </Card>
-    {tab === 'muscles' && <Card className={planStyles.recommendation}>
+    {!deload && tab === 'muscles' && <Card className={planStyles.recommendation}>
       <label className={`analysis-toggle ${planStyles.toggle}`}>근성장 추천
         <button type="button" role="switch" aria-label="근성장 추천" aria-checked={enabled} onClick={() => save(!enabled, mode)}><i /></button>
       </label>
@@ -137,7 +137,7 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
 type SchedulePreset = LiveSchedule['presets'][number]
 type PlanSource = { key: string; identity: string; presetId: string; data: AnalysisData }
 
-export function WeeklyMusclePlan({ api, scope, schedule, initialPreset, refreshKey, onInvalid, active = true, onReadSettled }: { api: WorkoutApi; scope: Scope; schedule: LiveSchedule | null | undefined; initialPreset?: string; refreshKey: string; onInvalid: (error: unknown) => void; active?: boolean; onReadSettled?: (ready: boolean, failure?: string) => void }) {
+export function WeeklyMusclePlan({ api, scope, schedule, initialPreset, refreshKey, onInvalid, active = true, onReadSettled, deload = false }: { api: WorkoutApi; scope: Scope; schedule: LiveSchedule | null | undefined; initialPreset?: string; refreshKey: string; onInvalid: (error: unknown) => void; active?: boolean; onReadSettled?: (ready: boolean, failure?: string) => void; deload?: boolean }) {
   const preview = useRecordPreview()
   const { userId, dataGeneration } = scope
   const stateKey = userId + ':' + dataGeneration + ':plan:' + (initialPreset ?? 'records')
@@ -187,7 +187,7 @@ export function WeeklyMusclePlan({ api, scope, schedule, initialPreset, refreshK
   if (!displayed) return <EmptyState icon={<FeedbackIcon name="routine" size={24} />} title="분석할 주간 일정이 없어요" />
   const retry = <RefreshButton loading={hasFailure && !failed} failure={!data && hasFailure ? issue.message : null} onRefresh={() => setReload(n => n + 1)} />
   return <>
-    {(data || hasFailure) && <MuscleAnalysisView userId={userId} stateKey={stateKey} data={data} plan presets={presets} selected={displayed.id} loading={!ready && !hasFailure} onSelect={id => setSelected(id,true)} />}
+    {(data || hasFailure) && <MuscleAnalysisView userId={userId} stateKey={stateKey} data={data} plan presets={presets} selected={displayed.id} loading={!ready && !hasFailure} onSelect={id => setSelected(id,true)} deload={deload} />}
     {hasFailure && (data ? retry : <ContentError title={issue.message || readIssue} action={retry} />)}
     {active && !ready && !data && !hasFailure && <LoadingSkeleton layout="detail" label="주간 근육 계획을 불러오는 중입니다." />}
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />

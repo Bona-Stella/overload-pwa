@@ -45,6 +45,7 @@ const messages: Record<string, string> = {
   DELOAD_INSUFFICIENT_DATES: '남은 첫 7일 안에 선택한 운동 날짜가 들어와야 해요.',
   DELOAD_GENERATION_WINDOW_CLOSED: '첫 7일이 지나 새 계획을 편성할 수 없어요.',
   DELOAD_PERIOD_NOT_ACTIVE: '이 기간은 현재 편집할 수 없어요.',
+  DELOAD_RETURN_UNAVAILABLE: '직접 완료한 날에만 일반 모드로 복귀할 수 있어요.',
   DELOAD_PERIOD_WINDOW_CLOSED: '임시 계획을 편집할 수 있는 기간이 지났어요.',
   DELOAD_PLAN_REQUIRES_POLICY: '선택한 방식으로 편성할 수 없어요. 다른 분할 또는 방식을 선택해 주세요.',
   DELOAD_EXERCISE_UNAVAILABLE: '선택한 종목 또는 장비를 이 계획에 저장할 수 없어요.',
@@ -212,6 +213,10 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
     busy: busy?.owner === owner ? busy.action : null, issue: issue?.owner === owner ? issue : null,
     startUncertain: startUncertain && !!fixedStart.current, changeUncertain: fixedChange.current ? changeUncertain : null,
     setting, start, retryStart: () => retryStart.current?.(), rememberEligibility: (value: EligibilityView) => setDetails({ owner, key, value }),
+    returnToGeneral: (period: Period) => run('return', async (scope, signal) => {
+      if (!await prepareTransition(scope) || signal.aborted || !current(scope)) throw { code: 'KNOWN_UNSAVED' }
+      return api.returnToGeneral(scope, period.id, signal)
+    }, ({ period }) => { training.publishPeriod(period); setDetail(false, true) }, () => training.refresh()),
     retryChange: () => retryChange.current?.(),
     end: (period: Period, action: 'complete' | 'cancel') => planChange(action, period, {},
       (scope, change, signal) => api.end(scope, period.id, action, change, signal), async (scope, signal) => {

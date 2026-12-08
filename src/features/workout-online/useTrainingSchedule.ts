@@ -102,11 +102,12 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
   }, [refresh])
 
   const canWrite = enabled && !!current?.schedule && current.scheduleVerified && !loading && current.protection === null && !busy
+  const completionRestDay = current?.period?.returnedToGeneral === true
   function publishPeriod(period: Period) {
     if (period.userId + ':' + period.dataGeneration !== owner) return
     readFlight.current?.abort()
     const returned = period.status === 'CANCELLED' ? null : { ...period, status: period.status }
-    setSnapshot(previous => previous?.owner === owner ? { ...previous, period: returned, protection: period.status === 'CANCELLED' ? null : period.status,
+    setSnapshot(previous => previous?.owner === owner ? { ...previous, period: returned, protection: period.status === 'CANCELLED' || period.returnedToGeneral ? null : period.status,
       completeRest: returned?.currentMethod === 'REST' } : previous)
     refresh()
   }
@@ -148,7 +149,7 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
   }
   return { schedule: current?.schedule, protection: current?.protection, completeRest: current?.completeRest, period: current?.period,
     publishPeriod, publishAnalysis, rotating: busy && saving?.type === 'rotate', analysis: analysis?.owner === owner ? analysis.value : undefined, loading, schedulePending, analysisPending, busy,
-    canWrite, hasPendingWrite: () => writeFlight.current !== null, issue: current?.issue, writeIssue: writeIssue?.owner === owner ? writeIssue.text : null,
+    canWrite, completionRestDay, hasPendingWrite: () => writeFlight.current !== null, issue: current?.issue, writeIssue: writeIssue?.owner === owner ? writeIssue.text : null,
     writeIssueTone: writeIssue?.owner === owner ? writeIssue.tone : undefined,
     clearWriteIssue: () => setWriteIssue(null), refresh, write }
 }

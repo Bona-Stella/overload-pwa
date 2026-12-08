@@ -83,6 +83,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
   const displayValue = (id: string | undefined, field: RecordField, value: string) => mark(id, field) ? <span className={detailStyles.changedValue}>{value}</span> : value
   const count = (value?: AchievementCounts) => value?.planned ? achievementCount(value) : '—'
   const warnings = (id: string) => {
+    if (deload) return null
     const reasons = groupedAchievementReasons(achievementReasons[id] ?? [])
     return reasons.length > 0 && <div className={styles.achievementReasons}>
       {reasons.map(reason => <span key={reason}><span aria-hidden="true">{recordFacts?.status.mark}</span> {reason}</span>)}
@@ -92,23 +93,27 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
   return <article className={`${styles.summary} ${detailStyles.detail}`}>
     <RecordSubpageHeader title={detail ? '운동 기록 상세' : '운동 기록 요약'} onBack={onBack} backLabel={returnLabel} />
     <Card hero className={`${styles.summaryHeader} ${detailStyles.summaryCard}`}>
-      {deload && <p className={styles.eyebrow}>DELOAD</p>}
       <div className={detailStyles.summaryInfo}>
         <div className={detailStyles.summaryTop}>
           <div className={detailStyles.recordDateGroup}>
             <p className={`${styles.recordDate} ${detailStyles.date}`}>{dateLabel}</p>
             {recordFacts?.recordCorrected && <StatusTag kind="corrected" label="수정됨" />}
           </div>
-          {recordFacts && <span className={detailStyles.status} data-state={recordFacts.status.kind}><b aria-hidden="true">{recordFacts.status.mark}</b>{recordFacts.status.kind==='complete'?'전체 완료':recordFacts.status.kind==='partial'?'부분 완료':recordFacts.status.label}</span>}
-          {!recordFacts && !detail && whole && <span className={detailStyles.status} data-state="complete"><b aria-hidden="true">{iconGlyphs.check}</b>전체 루틴 완료</span>}
+          {deload ? <span className={detailStyles.status} data-state="deload">DELOAD</span>
+            : recordFacts && <span className={detailStyles.status} data-state={recordFacts.status.kind}><b aria-hidden="true">{recordFacts.status.mark}</b>{recordFacts.status.kind==='complete'?'전체 완료':recordFacts.status.kind==='partial'?'부분 완료':recordFacts.status.label}</span>}
+          {!deload && !recordFacts && !detail && whole && <span className={detailStyles.status} data-state="complete"><b aria-hidden="true">{iconGlyphs.check}</b>전체 루틴 완료</span>}
           {recordMenu && <div className={detailStyles.menu}>{recordMenu}</div>}
         </div>
         <h2 className={`${styles.recordRoutine} ${detailStyles.routine}`} title={routine}>{routine}</h2>
       </div>
       {recordFacts ? <div className={styles.recordColumns} aria-label="운동 기록 요약">
         <section><h3>전체</h3><strong>{compactDuration(recordFacts.totalMs)}</strong><small>전체 운동 시간</small><strong>{compactDuration(recordFacts.inactiveMs)}</strong><small>비수행 시간</small></section>
-        <section><h3>웨이트</h3><strong>{compactDuration(recordFacts.weightMs)}</strong><small>수행 시간</small><strong>{count(recordFacts.achievement?.weight)}</strong><small>목표 달성/계획 종목{achievementUncertainty(recordFacts.achievement?.weight)}</small></section>
-        <section><h3>유산소</h3><strong>{compactDuration(recordFacts.cardioMs)}</strong><small>수행 시간</small><strong>{count(recordFacts.achievement?.cardio)}</strong><small>목표 달성/계획 종목{achievementUncertainty(recordFacts.achievement?.cardio)}</small></section>
+        <section><h3>웨이트</h3><strong>{compactDuration(recordFacts.weightMs)}</strong><small>수행 시간</small>
+          <strong>{deload ? `${recordFacts.completedSets}/${recordFacts.plannedSets}` : count(recordFacts.achievement?.weight)}</strong>
+          <small>{deload ? '수행/계획 세트' : <>목표 달성/계획 종목{achievementUncertainty(recordFacts.achievement?.weight)}</>}</small></section>
+        <section><h3>유산소</h3><strong>{compactDuration(recordFacts.cardioMs)}</strong><small>수행 시간</small>
+          <strong>{deload ? cardio.length ? cardioCount : '—' : count(recordFacts.achievement?.cardio)}</strong>
+          <small>{deload ? '수행/계획 종목' : <>목표 달성/계획 종목{achievementUncertainty(recordFacts.achievement?.cardio)}</>}</small></section>
       </div> : !detail ? <div className={styles.recordColumns} aria-label="운동 기록 요약">
         <section><h3>전체</h3><strong>{compactDuration(elapsed)}</strong><small>전체 운동 시간</small>
           <strong>–</strong><small>비수행 시간</small></section>
@@ -125,7 +130,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
       {recordChanges?.preview && <small className="muted">미저장 변경 미리보기</small>}
       {unknown > 0 && <small>볼륨 미확인 {unknown}세트</small>}
     </Card>
-    {reviewContent === undefined && detail && historicalWeights.some(w => w.review)
+    {reviewContent === undefined && !deload && detail && historicalWeights.some(w => w.review)
       ? <WeightApprovalHistory><WeightReview weights={historicalWeights} readOnly preview={previewApproval}/></WeightApprovalHistory>
       : reviewContent}
     {reviewContent===undefined && !detail && !deload && !reviewExcluded && reviews.length > 0
@@ -138,7 +143,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
         {weights.map((weight,index) => {
           const active = weight.results.filter(set => !isDeleted(set.recordId))
           const known = active.filter(set => set.volume !== null)
-          return <section className={styles.recordItem} data-achievement={achievementReasons[weight.id]?.length?recordFacts?.status.kind:undefined} key={weight.id}>
+          return <section className={styles.recordItem} data-achievement={!deload && achievementReasons[weight.id]?.length?recordFacts?.status.kind:undefined} key={weight.id}>
             <div className={styles.recordHead}><h4><span className={detailStyles.number}>{String(index+1).padStart(2,'0')}</span>{weight.name}</h4>
               <b>{weight.planned === undefined ? `${active.length}세트` : `${active.length}/${weight.planned}세트`}
                 {' · '}{known.length || !active.length ? '총 ' + formatKg(sumVolume(known)) : '볼륨 미확인'}</b></div>
@@ -166,11 +171,11 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
       </section>}
       {cardio.length > 0 && <section aria-label="유산소 수행">
         <div className={styles.performanceHeading}><h3 className={styles.eyebrow}>CARDIO</h3><hr/>
-          <b>수행 기록 {completedCardio}종목{recordFacts?.achievement?.cardio.planned ? ` · 목표 달성 ${count(recordFacts.achievement?.cardio)}${achievementUncertainty(recordFacts.achievement?.cardio)}` : ''}</b></div>
+          <b>수행 기록 {completedCardio}종목{!deload && recordFacts?.achievement?.cardio.planned ? ` · 목표 달성 ${count(recordFacts.achievement?.cardio)}${achievementUncertainty(recordFacts.achievement?.cardio)}` : ''}</b></div>
         {cardio.map((item,index) => {
           const controls = item.recordId && recordChanges?.controls(item.recordId, item.plan?.name ?? '유산소')
           const correctedFields = item.recordId ? recordChanges?.corrected.get(item.recordId) : undefined
-          return <section className={styles.recordItem} data-achievement={achievementReasons[item.id]?.length?recordFacts?.status.kind:undefined} key={item.id}>
+          return <section className={styles.recordItem} data-achievement={!deload && achievementReasons[item.id]?.length?recordFacts?.status.kind:undefined} key={item.id}>
           <div className={`${styles.recordHead} ${styles.cardioRecordHead}`} data-deletion={isDeleted(item.recordId) || undefined}>
             <h4><span className={detailStyles.number}>{String(index+1).padStart(2,'0')}</span>{item.plan?.name ?? '운동 정보 확인 필요'}{item.added && <small className="muted"> · 세션에서 추가</small>}</h4>
             {warnings(item.id)}
@@ -182,7 +187,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
             : item.plan && <CardioRecordGoals plan={item.plan} />}
           {item.result
             ? <CardioRecordDetails result={item.result} kind={(item.appliedPlan ?? item.plan)?.kind} corrected={correctedFields} deleted={isDeleted(item.recordId)} />
-            : <p className={styles.recordGoal}>{item.phase === 'ready' ? '미수행' : '미완료 · 건너뜀'} · 수행 기록 없음</p>}
+            : <p className={styles.recordGoal}>{!deload && (item.phase === 'ready' ? '미수행 · ' : '미완료 · 건너뜀 · ')}수행 기록 없음</p>}
           {controls && controls.editor}
         </section>})}
       </section>}

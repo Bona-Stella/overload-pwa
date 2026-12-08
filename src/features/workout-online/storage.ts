@@ -201,10 +201,21 @@ export class WorkoutStore {
   }
   saveOfflinePermit(permit: OfflinePermit, allowed: () => boolean) {
     return this.run(['meta', 'localWorkouts', 'sessionCopies'], 'readwrite', async tx => {
+      if (!allowed()) return false
       await this.checkGeneration(tx, permit)
-      if (!offlinePermit(permit) || !allowed() || !await this.offlineDocument(tx, permit) || !allowed()) throw new LocalWriteBlocked()
+      if (!offlinePermit(permit)) throw new LocalWriteBlocked()
+      if (!await this.offlineDocument(tx, permit)) {
+        const latest = await this.latestSession(tx, permit, permit.sessionId)
+        const workout: unknown = await request(tx.objectStore('localWorkouts').get(localKey(permit)))
+        // FINISH can commit before a queued admission sees the new workspace state.
+        if (!allowed() || session(latest) && (latest.status !== 'ACTIVE' || latest.deletedAt)
+          || localWorkout(workout) && workout.finish?.ack) return false
+        throw new LocalWriteBlocked()
+      }
+      if (!allowed()) return false
       await request(tx.objectStore('meta').put(permit, 'offlineResume'))
       if (!allowed()) throw new LocalWriteBlocked()
+      return true
     })
   }
   attempt(scope: Scope) {

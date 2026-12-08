@@ -135,7 +135,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
         const mark = weekdays[dayOfWeek(date) - 1]
         if (!plan) return { state: date < period.startDate || date > period.maximumEndDate
           ? { mark, label: '기간 외', kind: 'unknown' } : { mark: '–', label: '휴식', kind: 'rest' } }
-        return { name: plan.current.label, state: { mark,
+        return { name: plan.current.label, tag: routines.get(plan.id)?.tag, state: { mark,
           label: frozen.has(plan.id) ? '회차 연결됨' : date < today ? '경과' : '예정', kind: 'planned' } }
       },
     }} />{dialog}</>

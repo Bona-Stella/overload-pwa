@@ -9,7 +9,7 @@ export const OFFLINE_FENCE = 'overload.offline.access.v1'
 export type OfflinePermit = LocalKey & { nonce: string; confirmedAt: string }
 export type OfflineSource = { permit: OfflinePermit; workout: LocalWorkout; server: Session }
 type Fence = { nonce: string; userId: string | null; dataGeneration: string | null; allowed: boolean }
-type Port = { offlineSource: () => Promise<OfflineSource | null>; saveOfflinePermit: (permit: OfflinePermit, allowed: () => boolean) => Promise<void>; clearOfflinePermit: (userId?: string) => Promise<void> }
+type Port = { offlineSource: () => Promise<OfflineSource | null>; saveOfflinePermit: (permit: OfflinePermit, allowed: () => boolean) => Promise<boolean>; clearOfflinePermit: (userId?: string) => Promise<void> }
 export type AuthBoundary = { identity: (userId: string | null) => Promise<void>; deny: () => Promise<void>; denyOwner?: (userId: string) => Promise<void> }
 export function offlinePermit(value: unknown): value is OfflinePermit {
   return object(value) && uuid(value.userId) && counter(value.dataGeneration) && uuid(value.sessionId) && uuid(value.editorDeviceId)
@@ -80,8 +80,12 @@ export class OfflineAccess implements AuthBoundary {
     // an already durable fence while IDB commits independently of localStorage flushing.
     const permit = { userId, dataGeneration, sessionId, editorDeviceId, writerEpoch, nonce: fence.nonce, confirmedAt: new Date().toISOString() }
     const allowed = () => authorized() && this.raw() === baseline
-    await this.store.saveOfflinePermit(permit, allowed)
-    if (!allowed()) return
+    try {
+      if (!await this.store.saveOfflinePermit(permit, allowed) || !allowed()) return
+    } catch (error) {
+      if (allowed()) throw error
+      return
+    }
     if (!fence.allowed) this.write({ nonce: permit.nonce, userId: key.userId, dataGeneration: key.dataGeneration, allowed: true })
   }
   async source() {

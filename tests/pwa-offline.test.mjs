@@ -90,7 +90,7 @@ const deferred=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{p
 function permission(){
   let value=null,permit=null,blocked=false
   const storage={getItem:()=>value,setItem:(_key,next)=>{if(blocked)throw Error('storage blocked');value=next}}
-  const port={clearOfflinePermit:async()=>{permit=null},saveOfflinePermit:async(next,allowed)=>{assert.ok(allowed());permit=structuredClone(next)},offlineSource:async()=>permit?{permit,workout:createLocalWorkout(session()),server:session()}:null}
+  const port={clearOfflinePermit:async()=>{permit=null},saveOfflinePermit:async(next,allowed)=>{assert.ok(allowed());permit=structuredClone(next);return true},offlineSource:async()=>permit?{permit,workout:createLocalWorkout(session()),server:session()}:null}
   const access=new OfflineAccess(port,storage)
   return{access,storage,port,block:()=>{blocked=true}}
 }
@@ -113,7 +113,7 @@ test('account change, explicit logout, and absent/corrupt fences never expose th
 test('a grant committed across logout cannot reopen the synchronous revocation fence',async()=>{
   const f=permission();await f.access.identity(USER);f.access.scope(scope)
   const gate=deferred(),original=f.port.saveOfflinePermit
-  f.port.saveOfflinePermit=async(p,allowed)=>{await original(p,allowed);await gate.promise}
+  f.port.saveOfflinePermit=async(p,allowed)=>{await original(p,allowed);await gate.promise;return true}
   const granting=f.access.grant(key,()=>true);await Promise.resolve();await f.access.deny();gate.resolve();await granting
   assert.equal(await f.access.source(),null)
 })
@@ -123,13 +123,24 @@ test('permit write failure or revoked live authorization never enables cold acce
   f.port.saveOfflinePermit=async()=>{throw Error('IDB aborted')}
   await assert.rejects(f.access.grant(key,()=>true));assert.equal(await f.access.source(),null)
 })
+test('an admission queued across FINISH cannot publish a permit or raise a storage failure',async()=>{
+  const f=permission();await f.access.identity(USER);f.access.scope(scope)
+  f.port.saveOfflinePermit=async()=>false
+  await f.access.grant(key,()=>true)
+  assert.equal(JSON.parse(f.storage.getItem(OFFLINE_FENCE)).allowed,false)
+  assert.equal(await f.access.source(),null)
+  let active=true
+  f.port.saveOfflinePermit=async()=>{active=false;throw Error('stale admission')}
+  await f.access.grant(key,()=>active)
+  assert.equal(await f.access.source(),null)
+})
 test('concurrent permit commits cannot leave the IDB pointer paired with a different fence nonce',async()=>{
   const f=permission();await f.access.identity(USER);f.access.scope(scope)
   const commits=[];let persisted=null
   f.port.saveOfflinePermit=async(next,allowed)=>{
     assert.ok(allowed())
     // Model IDB's last guard passing before its asynchronous commit notification.
-    const commit=deferred();commits.push(commit);await commit.promise;persisted=structuredClone(next)
+    const commit=deferred();commits.push(commit);await commit.promise;persisted=structuredClone(next);return true
   }
   f.port.offlineSource=async()=>persisted?{permit:persisted,server:session(),workout:createLocalWorkout(session())}:null
   const first=f.access.grant(key,()=>true),second=f.access.grant(key,()=>true)
