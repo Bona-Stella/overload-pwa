@@ -8,17 +8,18 @@ type DateItem = {
   label: string
   mark?: string
   markStatus?: string
-  info: ReactNode
+  info?: ReactNode
   infoLabel?: string
   infoTitle?: string
   infoStatus?: string
   counts?: ReactNode
 }
 
-export function WeekDateGrid({ days, today, selected = null, onSelect, label, disabled, vertical, dateDot = false }: {
+export function WeekDateGrid({ days, today, selected = null, selectedDates, onSelect, label, disabled, vertical, dateDot = false }: {
   days: DateItem[]
   today: string
   selected?: string | null
+  selectedDates?: readonly string[]
   onSelect?: (date: string) => void
   label: string
   disabled?: boolean
@@ -26,9 +27,9 @@ export function WeekDateGrid({ days, today, selected = null, onSelect, label, di
   dateDot?: boolean
 }) {
   return <div role="group" aria-label={label} className={styles.grid}
-    data-week-grid data-vertical={vertical || undefined}>
+    data-week-grid data-vertical={vertical || undefined} data-date-choice={!!selectedDates || undefined}>
     {days.map(({ date, weekday, label, mark, markStatus, info, infoLabel, infoTitle, infoStatus, counts }) => {
-      const isSelected = selected === date
+      const isSelected = selectedDates ? selectedDates.includes(date) : selected === date
       const isToday = date === today
       const isPast = !onSelect && date < today
       const showDot = (selected ?? today) === date
@@ -43,7 +44,7 @@ export function WeekDateGrid({ days, today, selected = null, onSelect, label, di
           </span>
           : <time className={styles.date} dateTime={date} data-past={isPast}>{date.slice(8)}</time>}
         <strong className={`${styles.mark} ${achievementStyles.mark}`} data-state={markStatus}>{mark ?? weekday}</strong>
-        <span className={`${styles.info} ${achievementStyles.mark}`} role={infoLabel ? "img" : undefined} aria-label={infoLabel} data-week-info data-state={infoStatus} data-past={isPast} title={infoTitle}>{info}</span>
+        {info !== undefined && <span className={`${styles.info} ${achievementStyles.mark}`} role={infoLabel ? "img" : undefined} aria-label={infoLabel} data-week-info data-state={infoStatus} data-past={isPast} title={infoTitle}>{info}</span>}
         {counts}
       </>
       return onSelect

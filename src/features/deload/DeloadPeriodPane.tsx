@@ -5,7 +5,7 @@ import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import { HomeView } from '../home/HomePanel.tsx'
 import type { ActiveWorkoutProgress } from '../home/active-workout.ts'
-import { dayOfWeek, weekdays, weekDates } from '../home/model.ts'
+import { addDays, dayOfWeek, weekdays, weekDates } from '../home/model.ts'
 import { RoutineDetail } from '../workout-online/RoutineDetail.tsx'
 import { RoutineForm } from '../workout-online/RoutineForm.tsx'
 import { RoutineCards } from '../workout-online/RoutineCards.tsx'
@@ -13,7 +13,8 @@ import type { WorkoutOnlineController } from '../workout-online/controller.ts'
 import type { CardioActivity, ClosedSummary, Manufacturer, Session, StandardExercise } from '../workout-online/types.ts'
 import type { Choice, Period, SavedPlan } from './api.ts'
 import { DeloadChoices } from './DeloadDetail.tsx'
-import { datesBetween, methodChoices, methodLabel, shortDate, temporaryRoutine, temporaryRoutineSummary } from './presentation.ts'
+import { DeloadOverdueNotice } from './DeloadLifecycle.tsx'
+import { choiceReady, datesBetween, methodChoices, methodLabel, shortDate, temporaryRoutine, temporaryRoutineSummary } from './presentation.ts'
 import type { DeloadControls } from './useDeloadControls.ts'
 import type { DeloadRecordsState } from './useDeloadRecords.ts'
 import styles from './Deload.module.css'
@@ -112,7 +113,9 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
     {dialog}
   </section>
 
-  return <><HomeView today={today} header={header} headerActions={message} active={serverActive} progress={progress}
+  return <><HomeView today={today} header={header}
+    headerActions={<>{message}{active && !serverActive && today >= addDays(period.recommendedEndDate, 2) && <DeloadOverdueNotice />}</>}
+    active={serverActive} progress={progress}
     sharedWorkoutBusy={sharedWorkoutBusy} onResume={onResume} onRefresh={onRefresh} onOpen={onOpen} onHistory={onHistory}
     onNavigate={onRoutines} onStart={async () => { if (todayPlan) onStart?.(todayPlan) }} onRetry={() => onRetryStart?.()}
     recentRows={recentRecords} recentFailed={records.sessionFailed}
@@ -175,13 +178,12 @@ function ChangeMethod({ period, today, writable, busy, saving, save }: {
       ?? options.find(x => x.available)!
     return { method: current.method, split: current.split, dates: current.suggestedDates }
   })
-  const ready = options.some(x => x.available && x.method === choice.method && x.split === choice.split)
   const dates = datesBetween(today, period.recommendedEndDate)
   return <Card className="stack">
     <p>현재 · {methodLabel[period.currentMethod]}</p>
     <DeloadChoices options={options} choice={choice} dates={dates} disabled={!writable} pending={busy} setChoice={setChoice} />
     <Button variant="primary" loading={saving} pending={busy && !saving}
-      disabled={!saving && (!writable || !ready || !choice.dates.every(date => dates.includes(date)))}
+      disabled={!saving && (!writable || !choiceReady(options, choice, dates))}
       onClick={() => void save(choice)}>방식 변경</Button>
   </Card>
 }

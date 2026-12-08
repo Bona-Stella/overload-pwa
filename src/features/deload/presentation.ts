@@ -4,7 +4,7 @@ import type { DeloadRecordsState } from './useDeloadRecords.ts'
 import { workoutExerciseName } from '../workout-local/flow-data.ts'
 import { activeCardio, activeWeights, addDays, dateInZone, dayOfWeek } from '../home/model.ts'
 import type { ClosedSummary, Routine, RoutineSummary, Session, StandardExercise } from '../workout-online/types.ts'
-import type { Fraction, HistoryPeriod, HomeAnalysis, Method, Option, Period, SavedPlan, Split } from './api.ts'
+import type { Choice, Fraction, HistoryPeriod, HomeAnalysis, Method, Option, Period, SavedPlan, Split } from './api.ts'
 
 export type DeloadBand = { id: string; from: string; through: string; ongoing?: boolean }
 
@@ -69,6 +69,11 @@ export const reasonLabel: Record<string, string> = {
 }
 export const issueLabel = (code: string) => reasonLabel[code] ?? '현재 조건에서는 이 선택을 사용할 수 없어요.'
 export const shortDate = (value: string) => value.slice(5).replace('-', '.')
+export function choiceReady(options: Option[], choice: Choice, dates: string[]) {
+  return options.some(option => option.available && option.method === choice.method && option.split === choice.split
+    && option.suggestedDates.length === choice.dates.length && new Set(choice.dates).size === choice.dates.length
+    && choice.dates.every(date => dates.includes(date)))
+}
 export function datesBetween(first: string, last: string) {
   const result: string[] = []
   for (let day = first; day <= last && result.length < 10; day = addDays(day, 1)) result.push(day)

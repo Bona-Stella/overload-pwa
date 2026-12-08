@@ -5,13 +5,21 @@ import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import type { Session } from '../workout-online/types.ts'
-import { boundaryError } from '../home/load.ts'
 import type { Period } from './api.ts'
-import { methodLabel, shortDate } from './presentation.ts'
+import { boundaryError } from '../home/load.ts'
+import { dayOfWeek, weekdays } from '../home/model.ts'
+import { datesBetween, deloadRecordRow, methodLabel, shortDate, splitLabel } from './presentation.ts'
+import { DeloadSessionRecords } from './DeloadRecords.tsx'
+import type { DeloadRecordsState } from './useDeloadRecords.ts'
 import type { DeloadControls } from './useDeloadControls.ts'
+import styles from './Deload.module.css'
 
 const completionText = '운동 기록을 보존하고 임시 계획을 비활성화해요. 일반 운동은 서버가 복귀를 확인한 뒤 다시 시작할 수 있어요. 분석이 켜져 있으면 새 누적이 시작돼요.'
 const cancellationText = '실제 수행이 없는 기간을 취소하면 일반 운동으로 돌아가고 기존 분석 누적이 유지돼요.'
+
+export function DeloadOverdueNotice() {
+  return <StatusNotice>권장 7일이 지났어요. 최대 기간이 끝나면 자동으로 완료돼요.</StatusNotice>
+}
 
 export function DeloadEndRetry({ controls }: { controls: DeloadControls }) {
   const action = controls.changeUncertain
@@ -21,8 +29,9 @@ export function DeloadEndRetry({ controls }: { controls: DeloadControls }) {
   </StatusNotice>
 }
 
-export function DeloadLifecycle({ period, active, writable, canAbandon, controls, abandon }: {
+export function DeloadLifecycle({ period, active, writable, canAbandon, controls, abandon, periodDay, records, onOpenRecord }: {
   period: Period; active: Session | null; writable: boolean; canAbandon: boolean; controls: DeloadControls; abandon: () => Promise<boolean>
+  periodDay?: { today: string; day: number }; records: DeloadRecordsState; onOpenRecord: (id: string) => void
 }) {
   const [confirm, dialog] = useConfirmation()
   const busy = !!controls.busy
@@ -37,11 +46,19 @@ export function DeloadLifecycle({ period, active, writable, canAbandon, controls
       onConfirm: async () => { await controls.end(period, action) },
     })
   }
-  return <Card className="stack">
+  const plans = new Map(period.plans.filter(plan => plan.deletedAt === null).map(plan => [plan.plannedDate, plan]))
+  const performed = new Set(records.sessions?.filter(session => deloadRecordRow(session)).map(session => session.deloadPlanId))
+  const schedule = datesBetween(period.startDate, period.closedDate ?? (periodDay && periodDay.day >= 8 ? period.maximumEndDate : period.recommendedEndDate))
+  return <><Card className="stack">
     <h2>{period.status === 'COMPLETED' ? '디로딩 완료' : '디로딩 기간'}</h2>
-    <p>{methodLabel[period.currentMethod]} · 시작 {shortDate(period.startDate)}
-      {period.closedDate ? ' · 종료 ' + shortDate(period.closedDate) : ' · 권장 종료 ' + shortDate(period.recommendedEndDate)}</p>
-    {period.endReason === 'AUTOMATIC_COMPLETION' && <p>자동 완료</p>}
+    <dl className={styles.periodDates}>
+      <div><dt>기간</dt><dd>시작 {shortDate(period.startDate)}
+        {period.closedDate ? ' · 종료 ' + shortDate(period.closedDate) : ' · 권장 종료 ' + shortDate(period.recommendedEndDate)}</dd></div>
+      <div><dt>운동 방식과 분할</dt><dd>{methodLabel[period.currentMethod]} · {splitLabel[period.currentSplit]}</dd></div>
+      {period.status === 'ACTIVE' && periodDay && <div><dt>진행일</dt><dd>{periodDay.day}일차 · 최대 {shortDate(period.maximumEndDate)}</dd></div>}
+      {period.status === 'COMPLETED' && <div><dt>완료 유형</dt><dd>{period.endReason === 'AUTOMATIC_COMPLETION' ? '자동 완료' : '직접 완료'}</dd></div>}
+    </dl>
+    {period.status === 'ACTIVE' && periodDay && periodDay.day >= 9 && <DeloadOverdueNotice />}
     {period.status === 'COMPLETED' && <p>완료 당일에는 일반 운동을 시작할 수 없어요.</p>}
     {issue && <StatusNotice error>{issue}</StatusNotice>}
     <DeloadEndRetry controls={controls} />
@@ -56,6 +73,17 @@ export function DeloadLifecycle({ period, active, writable, canAbandon, controls
     {active && <p className="muted small">진행 중인 운동을 정리한 뒤 기간을 종료할 수 있어요.</p>}
     {dialog}
   </Card>
+  <Card className="stack"><h2>전체 일정</h2><ul className={styles.planDays}>
+    {schedule.map(date => {
+      const plan = plans.get(date)
+      return <li key={date} aria-current={date === periodDay?.today ? 'date' : undefined}>
+        <time dateTime={date}>{shortDate(date)} {weekdays[dayOfWeek(date) - 1]}</time>
+        <span>{plan ? plan.current.label + (performed.has(plan.id) ? ' · 수행 기록 있음' : '') : '휴식'}</span>
+      </li>
+    })}
+  </ul></Card>
+  <Card className="stack"><DeloadSessionRecords records={records.sessions} failed={records.sessionFailed}
+    retry={records.retrySessions} onOpen={onOpenRecord} /></Card></>
 }
 
 export function DeloadReminder({ period, controls, onInvalid }: { period: Period; controls: DeloadControls; onInvalid: (error: unknown) => void }) {

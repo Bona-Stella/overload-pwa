@@ -534,7 +534,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const period = training.period
   const periodDay = usePeriodDay(period)
   const periodKey = period ? [period.userId, period.dataGeneration, period.id].join(':') : null
-  const [deloadPlanRoute, setDeloadPlanRoute] = useScreenHistory<DeloadPlanRoute>('deload-plan:' + periodKey, null)
+  const [deloadPlanRoute, setDeloadPlanRoute] = useScreenHistory<DeloadPlanRoute>('deload-plan:' + periodKey + ':' + tab, null)
   const [generalPeriod, setGeneralPeriod] = useState<string | null>(null)
   const [preparingGeneral, setPreparingGeneral] = useState<string | null>(null)
   const generalView = training.completionRestDay || !!periodKey && generalPeriod === periodKey
@@ -913,8 +913,13 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     state.status === 'ready' && !state.revalidatingScope && state.active?.status === 'ACTIVE'
       && !state.active.deletedAt && state.scope?.userId === auth.userId ? state.active.editorDeviceId : null, prepareManufacturers, displayTheme, training.analysisPending) : content}
     </ManufacturerPreferencesContext.Provider>
+  const overviewVisible = visible && !focused && !workoutLoading && !recordFocused
+  const homeVisible = overviewVisible && tab === 'home'
+  const deloadDetailVisible = homeVisible && deloadControls.detailOpen && !!state.scope
   const homeReady = auth.status === 'authenticated' && tab === 'home' && (
-    visible && (focused || workoutLoading || recordFocused || deloadView && !!period && !!state.data) || state.userId === auth.userId && !!state.issue && !state.data
+    visible && (focused || workoutLoading || recordFocused || deloadView && !!period && !!state.data)
+    || deloadDetailVisible && !training.loading
+    || state.userId === auth.userId && !!state.issue && !state.data
   )
   useStartupReveal(homeReady, homeReady || settingsReloadReady &&
     state.userId === auth.userId && state.status === 'ready' && !state.revalidatingScope)
@@ -1120,9 +1125,6 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       && (a.status === 'authenticated' && a.userId === session.userId || a.localWorkoutUserId === session.userId)
   }
   const starting = opening !== null && opening.action !== 'resume'
-  const overviewVisible = visible && !focused && !workoutLoading && !recordFocused
-  const homeVisible = overviewVisible && tab === 'home'
-  const deloadDetailVisible = homeVisible && deloadControls.detailOpen && !!state.scope
   const activeDeloadHome = deloadView
   const prepareGeneral = activeDeloadHome && preparingGeneral === periodKey
   const deloadHeader = <HomeTrainingHeader analysis={training.analysis} protection={training.completionRestDay ? null : period?.status ?? training.protection}
@@ -1176,7 +1178,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       controls={deloadControls} training={training} onInvalid={controller.invalidateScope} active={state.active}
       canAbandon={!!state.active && !!period && state.active.deloadPeriodId === period.id && state.active.editorDeviceId === state.deviceId
         && !state.active.snapshot.state.performedSets.length && !state.active.snapshot.state.cardioResults.some(row => row.status === 'COMPLETED' && row.result.activeMs > 0)}
-      abandon={abandonDeload} />}
+      abandon={abandonDeload} periodDay={periodDay ?? undefined} records={periodRecords} onOpenRecord={id => void openRecord(id)} />}
     {homeVisible && !deloadDetailVisible && !state.active && !state.attempt && period?.status === 'ACTIVE'
       && training.protection === 'ACTIVE' && periodDay && periodDay.day >= 8 && !afterDeadline &&
       <DeloadReminder key={periodKey} period={period} controls={deloadControls} onInvalid={controller.invalidateScope} />}
@@ -1205,7 +1207,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       (activeBlocksHistory ? <StatusNotice>진행 중인 운동을 마치면 기록을 확인할 수 있습니다.</StatusNotice>
         : state.scope ? <StatisticsPanel enabled={accountReady && visit.history || tabReadsEnabled && preparingHistory} visible={historyVisible || preparingHistory} deletedRecords={state.deletedRecords} key={'statistics:' + state.scope.userId + ':' + state.scope.dataGeneration} api={statistics} scope={state.scope} refreshRef={historyRefresh}
           onNavigationReady={preparingHistory ? reportTabReady : undefined}
-          generalRecordsOnly={!!period && generalView} scopedRecords={scopedRecords}
+          generalRecordsOnly={!!period && generalView} generalViewReadOnly={period?.status === 'ACTIVE' && generalView} scopedRecords={scopedRecords}
           periodHistory={(!period || training.completionRestDay || scopedRecords) && <DeloadPeriodHistory api={deloadControls.api} scope={state.scope}
             data={periodRecords} revision={dataRevision} onOpen={id => void openRecord(id)} onInvalid={controller.invalidateScope} />}
           deloadBands={deloadBands(periodRecords.history ?? [], period, periodDay?.today)} coverDeloadHistory={periodRecords.coverHistory}

@@ -9,13 +9,38 @@
 .reasons { margin:0; padding-inline-start:1.4rem; }
 .fields { margin:0; padding:0; border:0; min-width:0; display:grid; gap:var(--card-gap-dense); }
 .fields legend { margin-block-end:var(--card-gap-dense); }
-.choices, .dateChoices { display:flex; align-items:center; flex-wrap:wrap; gap:var(--card-gap-dense); }
+.methodCard { display:grid; min-width:0; gap:var(--card-gap-dense); }
+.methodCard[data-selected] { border-color:var(--accent); }
+.methodCard .methodButton, .previewCard .previewButton {
+  width:100%; min-width:0; min-height:44px; padding:0;
+  color:var(--text-primary); text-align:start;
+}
+.methodCard .methodButton { display:flex; align-items:center; justify-content:space-between; font-weight:700; }
+.methodButton[aria-expanded='true'] svg, .previewButton[aria-expanded='true'] svg { transform:rotate(180deg); }
+.splitChoices { display:grid; gap:var(--card-gap-dense); }
+.splitChoices button { width:100%; }
 .page select { max-width:100%; min-height:44px; padding-inline:8px; }
+.previewCard { min-width:0; }
+.previewCard .previewButton {
+  display:grid; grid-template-columns:max-content minmax(0,1fr) auto; align-items:center;
+  gap:var(--card-gap-dense);
+}
+.previewButton time { color:var(--text-muted); font-size:var(--type-week-date-size, 12px); }
+.previewButton strong, .target strong { overflow-wrap:anywhere; }
 .comparison, .target { display:grid; min-width:0; gap:5px; }
-.comparison { padding-block:10px; border-block-start:1px solid var(--border-subtle); }
-.target { padding-block:6px; }
-.target small { color:var(--text-muted); }
-.target span { font-size:13px; }
-.goalPair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.comparison { padding-block-start:var(--card-gap-dense); }
+.target { padding-block:6px; border-block-start:1px solid var(--border-subtle); }
+.goalPair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--card-gap-dense); font-size:13px; }
+.goalPair > :first-child { color:var(--text-muted); }
+.goalPair > :nth-child(2) { padding-inline-start:var(--card-gap-dense); border-inline-start:1px solid var(--border-subtle); }
+.goalPair span { overflow-wrap:anywhere; }
+.periodDates { display:grid; gap:var(--card-gap-dense); }
+.periodDates dt { color:var(--text-muted); font-size:12px; }
+.periodDates dd { margin:0; overflow-wrap:anywhere; }
+.periodDates, .planDays { margin:0; }
+.planDays { list-style:none; padding:0; }
+.planDays li { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:var(--card-gap-dense); padding-block:4px; }
+.planDays time { color:var(--text-muted); }
+.planDays span { overflow-wrap:anywhere; }
 .gaugeTrack { display:block; flex:1; min-width:14px; height:5px; border-radius:20px; background:var(--border-subtle); overflow:hidden; }
 .gaugeTrack i { display:block; height:100%; border-radius:20px; }

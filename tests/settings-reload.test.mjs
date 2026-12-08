@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { build } from 'vite'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { bootstrap, DEVICE, OTHER, routine, scope, session, start } from './fixtures/workout-online-data.mjs'
+import { eligibilityFixture } from './fixtures/deload-ui-data.mjs'
 import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
 import { createLocalWorkout } from '../src/features/workout-local/model.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
@@ -44,6 +45,7 @@ test('A-06 settings reload on the production shell in isolated Chromium', { time
 test('F-74 routine file settings preserve preview navigation and original import requests', { timeout: 60_000 }, t => runSettingsBrowser(t, 'routine-files'))
 test('F-75 deletion settings share a layout and keep independent export and confirmation flows', { timeout: 60_000 }, t => runSettingsBrowser(t, 'data-removal'))
 test('F-76 modal opening frames preserve ready content, scroll and focus', { timeout: 60_000 }, t => runSettingsBrowser(t, 'modal-frames'))
+test('Reloading an open deload detail reveals it and restores eligibility', { timeout: 60_000 }, t => runSettingsBrowser(t, 'deload-startup'))
 
 async function runSettingsBrowser(t, mode = 'reload') {
   const temp = await mkdtemp(join(tmpdir(), 'a06-'))
@@ -104,6 +106,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
           presets: [{ id: OTHER, name: '검수 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false,
             assignments: Array.from({ length: 7 }, (_, day) => ({ dayOfWeek: day + 1, routineId: null })) }] },
         [api + 'deload-periods/current']: { ...scope, period: null },
+        [api + 'deload-periods/eligibility']: { ...scope, activePeriod: false, eligibility: eligibilityFixture(new Date(now).toISOString().slice(0, 10)) },
         [api + 'deload-analysis']: { ...scope, enabled: true, version: '0', timeZone: null, calculationStatus: 'INITIAL',
           epochInitialWeeks: { numerator: '0', denominator: '1' }, confirmedWeeks: null,
           recommendationThreshold: { numerator: '8', denominator: '1' }, recommendationReady: false },
@@ -248,6 +251,30 @@ async function runSettingsBrowser(t, mode = 'reload') {
       }
       requestAnimationFrame(frame)
     }` })
+
+    if (mode === 'deload-startup') {
+      await nav()
+      await ready()
+      await until(() => evaluate(`(() => {
+        const trigger = document.querySelector('button[aria-label^="디로딩 상세"]')
+        if (!trigger || trigger.disabled) return false
+        trigger.click()
+        return true
+      })()`), 'open deload detail')
+      const detailReady = () => evaluate(`!![...document.querySelectorAll('section[aria-label="디로딩 상세"] button')]
+        .find(button => button.textContent.trim() === '디로딩 시작 계획' && !button.disabled)`)
+      await until(detailReady, 'initial eligibility')
+      const before = (await snapshot()).origin
+      await browserReload()
+      await afterNavigation(before)
+      await ready()
+      assert.equal((await snapshot()).startup, false)
+      await until(detailReady, 'restored eligibility')
+      assert.equal(requests.filter(row => row.document === documents && row.path.endsWith('/deload-periods/eligibility')).length, 1)
+      await evaluate(`document.querySelector('section[aria-label="디로딩 상세"] button[aria-label="홈으로"]').click()`)
+      await until(() => evaluate(`document.querySelector('section[aria-label="홈"]')?.checkVisibility()`), 'return to home')
+      return
+    }
 
     if (mode === 'modal-frames') {
       const click = label => until(() => evaluate(`(() => {

@@ -1,20 +1,24 @@
-import { useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { usePageRead } from '../../app/usePageRead.ts'
-import { Button, Card, Field, StatusNotice } from '../../components/ui.tsx'
+import { Button, Card, StatusNotice } from '../../components/ui.tsx'
+import { DropdownField } from '../../components/common-ui/SelectDropdown.tsx'
+import { WeekDateGrid } from '../../components/common-ui/WeekDateGrid.tsx'
+import { Icon } from '../../components/icons/Icon.tsx'
+import { approvalChevron } from '../../components/icons/workout.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
 import { CardioGoalRows } from '../workout-online/CardioGoalRows.tsx'
-import { RoutinePlan } from '../home/HomePanel.tsx'
 import { addDays, dayOfWeek, weekdays } from '../home/model.ts'
 import { boundaryError } from '../home/load.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import type { Scope, Session } from '../workout-online/types.ts'
 import { DeloadEndRetry, DeloadLifecycle } from './DeloadLifecycle.tsx'
-import type { Choice, Method, Option, Options, Preview } from './api.ts'
-import { datesBetween, deloadProgress, issueLabel, methodLabel, shortDate, splitLabel } from './presentation.ts'
+import type { Choice, EligibilityView, Method, Option, Options, Preview, Split } from './api.ts'
+import { choiceReady, datesBetween, deloadProgress, issueLabel, shortDate, splitLabel } from './presentation.ts'
 import { DeloadGauge } from './DeloadGauge.tsx'
 import type { DeloadControls } from './useDeloadControls.ts'
 import { deloadIssue } from './useDeloadControls.ts'
+import type { DeloadRecordsState } from './useDeloadRecords.ts'
 import styles from './Deload.module.css'
 
 const statusLabel = {
@@ -23,39 +27,64 @@ const statusLabel = {
   PENDING: '누적 미확정', RECALCULATING: '다시 계산 중',
 }
 
+const methodTitle: Record<Method, string> = { KEEP: '기존 운동일 유지', THREE: '주 3일 운동', TWO: '주 2일 운동', REST: '완전 휴식' }
+const methodDescription = { KEEP: '원본의 운동 요일과 분할을 유지해요.', REST: '7일간 운동 계획 없이 쉬어요.' }
+const splitTitle: Partial<Record<Split, string>> = { PPL: 'PPL 방식', FRONT_BACK: '전면·후면 방식' }
+const dateLabel = (date: string) => `${shortDate(date)} ${weekdays[dayOfWeek(date) - 1]}`
+
 export function DeloadChoices({ options, choice, setChoice, dates, disabled, pending }: {
   options: Option[]; choice: Choice; setChoice: (choice: Choice) => void; dates: string[]; disabled?: boolean; pending?: boolean
 }) {
-  const alternative = (method: Method) => options.find(x => x.method === method && x.available) ?? options.find(x => x.method === method)
-  const selected = options.filter(x => x.method === choice.method)
-  const choose = (option: Option) => setChoice({ method: option.method, split: option.split, dates: [...option.suggestedDates] })
-  return <fieldset className={styles.fields} disabled={disabled || pending}>
-    <legend>디로딩 방식</legend>
-    <div className={styles.choices}>{([...new Set(options.map(x => x.method))]).map(method => {
-      const option = alternative(method)!
-      return <Button key={method} pending={pending} aria-pressed={method === choice.method} onClick={() => choose(option)}>{methodLabel[method]}</Button>
-    })}</div>
-    {selected.length > 1 && <div className={styles.choices} role="group" aria-label="분할 방식">
-      {selected.map(option => <Button key={option.split} disabled={!option.available} pending={pending}
-        title={option.issues.map(x => issueLabel(x.code)).join(' ')} aria-pressed={option.split === choice.split}
-        onClick={() => choose(option)}>{splitLabel[option.split]}</Button>)}
-    </div>}
-    {selected.flatMap(option => option.issues.map(entry => <p className="muted small" key={option.split + ':' + entry.code + ':' + entry.sourceId}>{splitLabel[option.split]} · {issueLabel(entry.code)}</p>))}
-    {choice.dates.length > 0 && <div className={styles.dateChoices}>
-      {choice.dates.map((date, index) => <Field key={index} label={`운동일 ${index + 1}`}>
-        <select value={date} onChange={event => setChoice({ ...choice, dates: choice.dates.map((value, slot) => slot === index ? event.target.value : value) })}>
-          {!dates.includes(date) && <option value={date} disabled>{shortDate(date)}</option>}
-          {dates.map(value => <option key={value} value={value} disabled={value !== date && choice.dates.includes(value)}>{shortDate(value)} {weekdays[dayOfWeek(value) - 1]}</option>)}
-        </select>
-      </Field>)}
-    </div>}
+  const [collapsed, setCollapsed] = useState(false)
+  const choose = (option: Option) => {
+    setCollapsed(false)
+    setChoice({ method: option.method, split: option.split, dates: option.method === choice.method ? choice.dates : option.suggestedDates })
+  }
+  return <fieldset className={styles.fields} disabled={disabled} data-button-pending={pending || undefined}>
+    <legend>운동 횟수와 분할</legend>
+    {[...new Set(options.map(option => option.method))].map(method => {
+      const alternatives = options.filter(option => option.method === method)
+      const available = alternatives.find(option => option.available)
+      const selected = method === choice.method
+      const adjustable = method === 'THREE' || method === 'TWO'
+      const expanded = selected && adjustable && !collapsed
+      const limit = available?.suggestedDates.length ?? 0
+      return <Card key={method} className={styles.methodCard} data-selected={selected || undefined}>
+        <Button variant="quiet" shape="control" className={styles.methodButton} pending={pending} disabled={!available}
+          aria-pressed={selected} aria-expanded={adjustable ? expanded : undefined}
+          onClick={() => { if (selected) setCollapsed(!collapsed); else if (available) choose(available) }}>
+          {methodTitle[method]}{adjustable && <Icon icon={approvalChevron} />}
+        </Button>
+        {!adjustable && <p className="muted small">{methodDescription[method]}</p>}
+        {!available && <p className="muted small">{alternatives[0]?.issues.map(entry => issueLabel(entry.code)).join(' ') || '남은 기간에 배치할 수 없어요.'}</p>}
+        {expanded && <>
+          <div className={styles.splitChoices} role="group" aria-label="운동 분할 방식">
+            {alternatives.map(option => <div key={option.split} className="stack">
+              <Button pending={pending} disabled={!option.available} aria-pressed={option.split === choice.split}
+                onClick={() => choose(option)}>{splitTitle[option.split] ?? splitLabel[option.split]}</Button>
+              {!!option.issues.length && <p className="muted small">{[...new Set(option.issues.map(entry => issueLabel(entry.code)))].join(' ')}</p>}
+            </div>)}
+          </div>
+          <div className={styles.heading}><h3>운동 요일 선택</h3><span className="muted small">{choice.dates.length}/{limit}일</span></div>
+          <WeekDateGrid label="운동 요일 선택" today={dates[0]} selectedDates={choice.dates} disabled={disabled || pending}
+            days={dates.map(date => ({ date, label: dateLabel(date), weekday: weekdays[dayOfWeek(date) - 1] }))}
+            onSelect={date => {
+              if (choice.dates.includes(date)) setChoice({ ...choice, dates: choice.dates.filter(value => value !== date) })
+              else if (choice.dates.length < limit) setChoice({ ...choice, dates: [...choice.dates, date].sort() })
+            }} />
+          <p className="muted small">{choice.dates.length === limit
+            ? '요일을 바꾸려면 선택한 날짜를 먼저 해제해 주세요.' : `운동할 날짜를 ${limit - choice.dates.length}개 더 선택해 주세요.`}</p>
+        </>}
+      </Card>
+    })}
   </fieldset>
 }
 
 type Flow = { options: Options; choice: Choice; preview?: Preview }
-export function DeloadDetail({ scope, controls, training, onInvalid, active = null, canAbandon = false, abandon }: {
+export function DeloadDetail({ scope, controls, training, onInvalid, active = null, canAbandon = false, abandon, periodDay, records, onOpenRecord }: {
   scope: Scope; controls: DeloadControls; training: TrainingSchedule; onInvalid: (error: unknown) => void
   active?: Session | null; canAbandon?: boolean; abandon: () => Promise<boolean>
+  periodDay?: { today: string; day: number }; records: DeloadRecordsState; onOpenRecord: (id: string) => void
 }) {
   const [flow, setFlow] = useState<Flow | null>(null)
   const [eligibility, setEligibility] = useState(controls.present)
@@ -67,14 +96,15 @@ export function DeloadDetail({ scope, controls, training, onInvalid, active = nu
   const period = training.period
   const activePeriod = !!period || (controls.present ?? eligibility)?.activePeriod
   const latestEligibility = (controls.present ?? eligibility)?.eligibility
+  const failRead = (error: unknown) => {
+    if (boundaryError(error)) onInvalid(error)
+    setReadIssue(deloadIssue(error, '디로딩 정보를 불러오지 못했어요.'))
+  }
   const navigateRead = <T,>(action: NonNullable<typeof request>, load: (signal: AbortSignal) => Promise<T>, ready: (data: T) => void) => {
     if (request || write) return
     setReadIssue(null)
     setRequest(action)
-    void read.read(load, ready, error => {
-      if (boundaryError(error)) onInvalid(error)
-      setReadIssue(deloadIssue(error, '디로딩 정보를 불러오지 못했어요.'))
-    }).finally(() => setRequest(null))
+    void read.read(load, ready, failRead).finally(() => setRequest(null))
   }
   const openOptions = (id?: string, preferred?: Choice) => {
     const schedule = training.schedule
@@ -97,17 +127,28 @@ export function DeloadDetail({ scope, controls, training, onInvalid, active = nu
       setFlow({ ...flow, choice: preview.choice, preview })
     })
   }
-  const refreshEligibility = () => navigateRead('eligibility', signal => controls.api.eligibility(scope, signal), value => {
+  const loadEligibility = (signal: AbortSignal) => controls.api.eligibility(scope, signal)
+  const rememberEligibility = (value: EligibilityView) => {
     setEligibility(value)
     controls.rememberEligibility(value)
+  }
+  const restoreEligibility = useEffectEvent(() => {
+    void read.read(loadEligibility, rememberEligibility, failRead)
   })
+  const needsEligibility = !latestEligibility && !period && !training.loading
+  const eligibilityPending = request === 'eligibility' || needsEligibility && !readIssue
+  useEffect(() => {
+    if (needsEligibility) restoreEligibility()
+  }, [needsEligibility])
   const issue = readIssue ?? (controls.issue && ['setting', 'start'].includes(controls.issue.action) ? controls.issue.text : null)
   const dateOptions = latestEligibility?.today ? datesBetween(latestEligibility.today, addDays(latestEligibility.today, 6)) : []
-  const ready = flow?.options.options.some(option => option.available && option.method === flow.choice.method && option.split === flow.choice.split)
+  const ready = flow && choiceReady(flow.options.options, flow.choice, dateOptions)
   const startInvalid = controls.issue?.action === 'start' && ['DELOAD_PREVIEW_STALE', 'DELOAD_NOT_ELIGIBLE', 'DELOAD_SOURCE_CHANGED', 'DELOAD_SOURCE_PRESET_NOT_FOUND', 'DELOAD_ACTIVE_PERIOD'].includes(controls.issue.code)
   return <section className={styles.page} aria-label="디로딩 상세">
-    <RecordSubpageHeader title={flow?.preview ? '디로딩 미리보기' : flow ? '디로딩 시작 계획' : '디로딩'}
-      onBack={controls.close} backLabel="홈으로" backDisabled={!!write || controls.startUncertain} />
+    <RecordSubpageHeader title={flow?.preview ? '디로딩 일정 미리보기' : flow ? '디로딩 방식 선택' : '디로딩'}
+      onBack={flow?.preview ? () => setFlow({ ...flow, preview: undefined }) : flow ? () => setFlow(null) : controls.close}
+      backLabel={flow?.preview ? '방식·요일 선택으로' : flow ? '디로딩 상세로' : '홈으로'}
+      backDisabled={!!request || !!write || controls.startUncertain} />
     {issue && <StatusNotice error>{issue}</StatusNotice>}
     {controls.startUncertain && !flow?.preview && <StatusNotice>디로딩 시작 결과를 확인하지 못했어요.
       <Button loading={write === 'start'} onClick={() => void controls.retryStart()}>시작 결과 확인</Button>
@@ -116,12 +157,15 @@ export function DeloadDetail({ scope, controls, training, onInvalid, active = nu
     {!flow && <>
       <DeloadAnalysisCard training={training} controls={controls} />
       {period ? <DeloadLifecycle period={period} active={active} writable={!training.loading && training.protection === 'ACTIVE'}
-        canAbandon={canAbandon} controls={controls} abandon={abandon} /> : <Card className="stack">
+        canAbandon={canAbandon} controls={controls} abandon={abandon} periodDay={periodDay} records={records} onOpenRecord={onOpenRecord} /> : <Card className="stack">
         <h2>디로딩 시작 자격</h2>
-        <p>{activePeriod ? '현재 디로딩 기간이 적용되어 있어요.' : latestEligibility?.eligible ? '오늘 디로딩을 시작할 수 있어요.' : '현재 시작 조건을 충족하지 않았어요.'}</p>
+        <p>{activePeriod ? '현재 디로딩 기간이 적용되어 있어요.'
+          : !latestEligibility ? eligibilityPending ? '시작 자격을 확인하고 있어요.' : '시작 자격을 확인해 주세요.'
+            : latestEligibility.eligible ? '오늘 디로딩을 시작할 수 있어요.' : '현재 시작 조건을 충족하지 않았어요.'}</p>
         {!!latestEligibility?.reasons.length && <ul className={styles.reasons}>{latestEligibility.reasons.map(code => <li key={code}>{issueLabel(code)}</li>)}</ul>}
         <div className="row">
-          <Button loading={request === 'eligibility'} pending={!!write || !!request && request !== 'eligibility'} onClick={refreshEligibility}>자격 다시 확인</Button>
+          <Button loading={eligibilityPending} pending={!!write || !!request && request !== 'eligibility'}
+            onClick={() => navigateRead('eligibility', loadEligibility, rememberEligibility)}>자격 다시 확인</Button>
           {!activePeriod && <Button variant={latestEligibility?.eligible ? 'primary' : 'secondary'} disabled={!latestEligibility?.today || controls.startUncertain}
             pending={!!write || !!request && request !== 'options'} loading={request === 'options'} onClick={() => openOptions()}>
             {latestEligibility?.eligible ? '디로딩 시작 계획' : '계획 미리보기'}</Button>}
@@ -129,30 +173,36 @@ export function DeloadDetail({ scope, controls, training, onInvalid, active = nu
       </Card>}
       <ReturnToGeneral training={training} controls={controls} />
     </>}
-    {flow && !flow.preview && <Card className="stack">
-      <Field label="원본 주간 프리셋">
-        <select value={flow.options.sourcePresetId} disabled={!!request || !!write}
-          onChange={event => openOptions(event.target.value)}>
-          {!training.schedule?.presets.some(preset => preset.id === flow.options.sourcePresetId) && <option value={flow.options.sourcePresetId}>현재 원본</option>}
-          {training.schedule?.presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}{preset.id === training.schedule?.activeId ? ' · 활성' : ''}</option>)}
-        </select>
-      </Field>
+    {flow && !flow.preview && <>
+      <Card className="stack">
+        <DropdownField label="원본 주간 프리셋" value={flow.options.sourcePresetId} currentLabel="현재 원본"
+          disabled={!!request || !!write} onChange={openOptions}
+          options={training.schedule?.presets.map(preset => ({
+            id: preset.id, name: preset.name, description: preset.id === training.schedule?.activeId ? '활성 프리셋' : undefined,
+          })) ?? []} />
+      </Card>
       <DeloadChoices options={flow.options.options} choice={flow.choice} dates={dateOptions} pending={!!request || !!write}
         setChoice={choice => setFlow({ ...flow, choice })} />
-      <Button variant="primary" disabled={!ready || !flow.choice.dates.every(date => dateOptions.includes(date))}
-        loading={request === 'preview'} pending={request === 'options' || !!write} onClick={showPreview}>미리보기</Button>
-      <Button pending={!!request || !!write} onClick={() => setFlow(null)}>시작 자격으로</Button>
-    </Card>}
+      <Card className="stack"><h2>선택한 방식</h2><p className="muted small">
+        {methodTitle[flow.choice.method]} · {flow.choice.dates.length ? [...flow.choice.dates].sort().map(dateLabel).join(' · ') : splitLabel[flow.choice.split]}
+      </p></Card>
+      <Button variant="primary" disabled={!ready} loading={request === 'preview'} pending={request === 'options' || !!write}
+        onClick={showPreview}>이 일정으로 미리보기</Button>
+    </>}
     {flow?.preview && <>
-      <PreviewPlan preview={flow.preview} />
-      <p className="muted small">원본 루틴과 공식 승인 중량은 그대로 유지됩니다.</p>
+      <PreviewPlan key={flow.preview.previewToken} preview={flow.preview}
+        sourceName={training.schedule?.presets.find(preset => preset.id === flow.preview?.source.presetId)?.name} />
+      {!flow.preview.eligibility.eligible && !!flow.preview.eligibility.reasons.length && <Card className="stack">
+        <h2>디로딩 시작 자격</h2><ul className={styles.reasons}>{flow.preview.eligibility.reasons.map(code => <li key={code}>{issueLabel(code)}</li>)}</ul>
+      </Card>}
+      <Card className="stack"><h2>시작 전 확인</h2><p className="muted small">원본 루틴과 공식 승인 중량은 그대로 유지돼요. 시작 후에는 미수행 임시 루틴을 편집하거나 이동·삭제할 수 있어요.</p></Card>
       <Button variant="primary" disabled={!controls.startUncertain && (activePeriod || !flow.preview.eligibility.eligible || startInvalid || !!flow.preview.generated.issues.length)}
-        loading={write === 'start'} pending={!!write && write !== 'start'} onClick={() => void controls.start(flow.preview!)}>
-        {controls.startUncertain ? '시작 결과 확인' : '디로딩 시작'}</Button>
-      <Button pending={!!write || !!request} disabled={controls.startUncertain} onClick={() => {
-        if (startInvalid) { cache.current.clear(); openOptions(flow.options.sourcePresetId, flow.choice) }
-        else setFlow({ ...flow, preview: undefined })
-      }}>계획 다시 선택</Button>
+        loading={write === 'start'} pending={!!request || !!write && write !== 'start'} onClick={() => void controls.start(flow.preview!)}>
+        {controls.startUncertain ? '시작 결과 확인' : '이 일정으로 디로딩 시작'}</Button>
+      {startInvalid && <Button pending={!!write || !!request} disabled={controls.startUncertain} onClick={() => {
+        cache.current.clear()
+        openOptions(flow.options.sourcePresetId, flow.choice)
+      }}>최신 계획 다시 선택</Button>}
     </>}
   </section>
 }
@@ -191,30 +241,37 @@ function ReturnToGeneral({ training, controls }: { training: TrainingSchedule; c
   </>
 }
 
-function PreviewPlan({ preview }: { preview: Preview }) {
+function PreviewPlan({ preview, sourceName }: { preview: Preview; sourceName?: string }) {
+  const plans = preview.generated.plans.filter(plan => plan.weights.length || plan.cardio.length).sort((a, b) => a.date.localeCompare(b.date))
+  const [expanded, setExpanded] = useState<string | undefined>(plans[0]?.date)
   return <>
-    <Card className="stack"><h2>원본 주간 계획</h2>
-      {!preview.source.days.length && <p>배정된 운동일이 없어요.</p>}
-      {preview.source.days.map(({ weekday, routine }) => <details key={weekday}>
-        <summary>{weekdays[weekday - 1]} · {routine.name}</summary><RoutinePlan routine={routine} />
-      </details>)}
+    <Card className="stack"><h2>{methodTitle[preview.choice.method]} · {splitLabel[preview.choice.split]}</h2>
+      {sourceName && <p className="muted small">원본 프리셋 · {sourceName}</p>}
+      <p className="muted small">{dateLabel(preview.source.today)} ~ {dateLabel(addDays(preview.source.today, 6))} · 권장 7일</p>
+      {!!preview.generated.issues.length && <ul className={styles.reasons}>{[...new Set(preview.generated.issues.map(entry => issueLabel(entry.code)))].map(issue => <li key={issue}>{issue}</li>)}</ul>}
+      {!plans.length && !preview.generated.issues.length && <p>{preview.choice.method === 'REST'
+        ? '7일간 완전 휴식해요. 운동 없이 디로딩을 완료할 수 있어요.' : '편성된 운동이 없어요.'}</p>}
     </Card>
-    <Card className="stack"><h2>{methodLabel[preview.choice.method]} · {splitLabel[preview.choice.split]}</h2>
-      {!preview.generated.plans.length && !preview.generated.issues.length && <p>편성된 운동이 없어요.</p>}
-      {!!preview.generated.issues.length && <ul className={styles.reasons}>{preview.generated.issues.map(x => <li key={x.code + ':' + x.sourceId}>{issueLabel(x.code)}</li>)}</ul>}
-      {preview.generated.plans.map(plan => <section key={plan.date} className={styles.comparison}>
-        <h3>{shortDate(plan.date)} {weekdays[dayOfWeek(plan.date) - 1]} · {plan.label}</h3>
+    {plans.map(plan => <Card key={plan.date} className={styles.previewCard}>
+      <h3><Button variant="quiet" shape="control" className={styles.previewButton} aria-expanded={expanded === plan.date}
+        onClick={() => setExpanded(expanded === plan.date ? undefined : plan.date)}>
+        <time dateTime={plan.date}>{dateLabel(plan.date)}</time><strong>{plan.label}</strong><Icon icon={approvalChevron} />
+      </Button></h3>
+      {expanded === plan.date && <div className={styles.comparison}>
+        <div className={styles.goalPair}><b>원본 루틴</b><b>디로딩 추천</b></div>
         {plan.weights.map((weight, index) => <div key={weight.original.id + ':' + index} className={styles.target}>
-          <strong>{weight.original.exerciseName}</strong>
-          <small>원본 · {weight.original.approvedWeightKg ?? weight.original.initialWeightKg}kg · {weight.original.setCount}세트 · {reps(weight.original)}회</small>
-          <span>디로딩 · {weight.weightKg}kg · {weight.setCount}세트 · {reps(weight)}회</span>
+          <strong>{weight.original.exerciseName}{weight.original.loadSemantics === 'ASSISTANCE' && <small className="muted"> · 보조 중량</small>}</strong>
+          <div className={styles.goalPair}>
+            <span>{weight.original.approvedWeightKg ?? weight.original.initialWeightKg}kg · {weight.original.setCount}세트 × {reps(weight.original)}회</span>
+            <b>{weight.weightKg}kg · {weight.setCount}세트 × {reps(weight)}회</b>
+          </div>
         </div>)}
-        {plan.cardio.map((cardio, index) => <div key={cardio.original.id + ':' + index} className={styles.target}><strong>{cardio.target.name}</strong>
-          <div className={styles.goalPair}><div><small>원본</small><CardioGoalRows plan={cardio.original.plan} /></div>
-            <div><small>디로딩</small><CardioGoalRows plan={cardio.target} /></div></div>
+        {plan.cardio.map((cardio, index) => <div key={cardio.original.id + ':' + index} className={styles.target}>
+          <strong>{cardio.target.name}</strong>
+          <div className={styles.goalPair}><CardioGoalRows plan={cardio.original.plan} stacked /><CardioGoalRows plan={cardio.target} stacked /></div>
         </div>)}
-      </section>)}
-    </Card>
+      </div>}
+    </Card>)}
   </>
 }
 const reps = ({ minReps, maxReps }: { minReps: number; maxReps: number }) => minReps === maxReps ? minReps : `${minReps}~${maxReps}`

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AuthApi } from '../src/features/auth/api.ts'
 import { DeloadApi } from '../src/features/deload/api.ts'
-import { analysisWeeks, deloadBands, deloadProgress, deloadRecordRow, localPeriodDay, methodChoices, temporaryRoutine, weeksLabel } from '../src/features/deload/presentation.ts'
+import { analysisWeeks, choiceReady, deloadBands, deloadProgress, deloadRecordRow, localPeriodDay, methodChoices, temporaryRoutine, weeksLabel } from '../src/features/deload/presentation.ts'
 import { isAttempt } from '../src/features/workout-online/storage.ts'
 import { WorkoutApi } from '../src/features/workout-online/api.ts'
 import { scope, OTHER } from './fixtures/workout-online-data.mjs'
@@ -10,6 +10,22 @@ import { analysisFixture, datesFrom, eligibilityFixture, exerciseFixture, period
 
 const today = '2026-12-08'
 const root = '/api/v1/deload-periods'
+
+test('preview requires a complete and distinct set of in-range dates for an available method', () => {
+  const dates = datesFrom('2026-12-09')
+  const options = [
+    { method: 'THREE', split: 'PPL', available: false, suggestedDates: [dates[0], dates[2], dates[4]] },
+    { method: 'THREE', split: 'EQUAL', available: true, suggestedDates: [dates[0], dates[2], dates[4]] },
+    { method: 'REST', split: 'REST', available: true, suggestedDates: [] },
+  ]
+  const choice = { method: 'THREE', split: 'EQUAL', dates: dates.slice(0, 3) }
+  assert.equal(choiceReady(options, choice, dates), true)
+  assert.equal(choiceReady(options, { ...choice, dates: dates.slice(0, 2) }, dates), false)
+  assert.equal(choiceReady(options, { ...choice, dates: [dates[0], dates[0], dates[1]] }, dates), false)
+  assert.equal(choiceReady(options, { ...choice, dates: ['2026-12-08', dates[0], dates[1]] }, dates), false)
+  assert.equal(choiceReady(options, { ...choice, split: 'PPL' }, dates), false)
+  assert.equal(choiceReady(options, { method: 'REST', split: 'REST', dates: [] }, dates), true)
+})
 const saved = periodFixture(today)
 const signal = new AbortController().signal
 const requestId = '81000000-1111-4222-8333-000000000011'
