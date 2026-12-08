@@ -11,7 +11,8 @@ import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import type { Scope, Session } from '../workout-online/types.ts'
 import { DeloadEndRetry, DeloadLifecycle } from './DeloadLifecycle.tsx'
 import type { Choice, Method, Option, Options, Preview } from './api.ts'
-import { analysisWeeks, datesBetween, issueLabel, methodLabel, shortDate, splitLabel, weeksLabel } from './presentation.ts'
+import { datesBetween, deloadProgress, issueLabel, methodLabel, shortDate, splitLabel } from './presentation.ts'
+import { DeloadGauge } from './DeloadGauge.tsx'
 import type { DeloadControls } from './useDeloadControls.ts'
 import { deloadIssue } from './useDeloadControls.ts'
 import styles from './Deload.module.css'
@@ -158,11 +159,12 @@ export function DeloadDetail({ scope, controls, training, onInvalid, active = nu
 
 function DeloadAnalysisCard({ training, controls }: { training: TrainingSchedule; controls: DeloadControls }) {
   const analysis = training.analysis
-  const weeks = analysisWeeks(analysis)
+  const gauge = deloadProgress(analysis)
   return <Card hero className="stack">
     <div className={styles.heading}><DeloadMoon /><h2>디로딩 분석</h2></div>
     <p>{analysis ? statusLabel[analysis.calculationStatus] : '분석 상태 확인 필요'}
-      {analysis?.enabled && (weeks ? ' · ' + weeksLabel(weeks) + '/' + weeksLabel(analysis.recommendationThreshold) + '주' : ' · 확정 누적 없음')}</p>
+      {gauge && (' · ' + (gauge.label ?? '확정 누적 없음'))}</p>
+    {gauge && <DeloadGauge {...gauge} />}
     {analysis?.recommendationReady && <p className={styles.recommended}>디로딩을 추천해요.</p>}
     {analysis ? <Button role="switch" aria-checked={analysis.enabled} aria-label="디로딩 분석" loading={controls.busy === 'setting'}
       pending={!!controls.busy && controls.busy !== 'setting'} onClick={() => void controls.setting(analysis, !analysis.enabled)}>{analysis.enabled ? '분석 ON' : '분석 OFF'}</Button>

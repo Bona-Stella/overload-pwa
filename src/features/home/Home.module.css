@@ -85,9 +85,10 @@
 .homeHeader .trainingButton { display:flex; justify-content:flex-start; align-items:center; gap:4px; min-width:0; padding-inline:2px; color:var(--text-primary); }
 .trainingGauge .trainingButton { flex:1; padding-inline-end:0; }
 .trainingButton b { line-height:1.15; }
+.trainingPeriod { flex:1; min-width:0; display:grid; gap:3px; text-align:start; }
+.trainingPeriodGauge { display:flex; align-items:center; gap:4px; }
+.trainingPeriodGauge b { white-space:nowrap; }
 .trainingRecommended { color:var(--status-warning); white-space:nowrap; }
 .trainingButton > span:first-child { display:flex; }
-.gaugeTrack { flex:1; min-width:14px; height:5px; border-radius:20px; background:var(--border-subtle); overflow:hidden; }
-.gaugeTrack i { display:block; height:100%; border-radius:20px; }
 .activeMoon > span { background:var(--deload-accent); }
 .homeHeader:has(.activeMoon) .brand { width:clamp(86px, 26vw, 148px); }

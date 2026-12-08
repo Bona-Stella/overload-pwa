@@ -17,3 +17,5 @@
 .target small { color:var(--text-muted); }
 .target span { font-size:13px; }
 .goalPair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.gaugeTrack { display:block; flex:1; min-width:14px; height:5px; border-radius:20px; background:var(--border-subtle); overflow:hidden; }
+.gaugeTrack i { display:block; height:100%; border-radius:20px; }

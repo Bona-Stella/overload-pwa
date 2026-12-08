@@ -7,7 +7,7 @@ import * as v from '../workout-online/validation.ts'
 export type Fraction = { numerator: string; denominator: string }
 const analysisStatuses = ['DISABLED', 'AWAITING_TIME_ZONE', 'INITIAL', 'PAUSED', 'CONFIRMED', 'AWAITING_REVIEW', 'PENDING', 'RECALCULATING'] as const
 export type HomeAnalysis = Scope & { enabled: boolean; version: string; timeZone: string | null;
-  calculationStatus: typeof analysisStatuses[number]; epochInitialWeeks: Fraction; confirmedWeeks: Fraction | null;
+  calculationStatus: typeof analysisStatuses[number]; epochInitialWeeks: Fraction; confirmedWeeks: Fraction | null; displayWeeks?: Fraction | null;
   recommendationThreshold: Fraction; recommendationReady: boolean }
 export type HomeProtection = 'ACTIVE' | 'COMPLETED' | null
 export const methods = ['KEEP', 'THREE', 'TWO', 'REST'] as const
@@ -84,6 +84,7 @@ const period = (x: unknown, scope: Scope) => v.object(x) && ownerMatches(x, scop
   && source(x.source, scope) && v.array(x.plans, savedPlan)
 const analysis = (x: Record<string, unknown>) => typeof x.enabled === 'boolean' && v.counter(x.version) && v.nullable(x.timeZone, zone)
   && member(analysisStatuses, x.calculationStatus) && fraction(x.epochInitialWeeks) && v.nullable(x.confirmedWeeks, fraction)
+  && (x.displayWeeks === undefined || v.nullable(x.displayWeeks, fraction))
   && fraction(x.recommendationThreshold) && BigInt(x.recommendationThreshold.numerator) > 0n && typeof x.recommendationReady === 'boolean'
 const historyPeriod = (x: unknown) => v.object(x) && v.uuid(x.id) && member(['COMPLETED', 'CANCELLED'], x.status)
   && date(x.startDate) && v.nullable(x.closedDate, date) && v.instant(x.closedAt) && zone(x.timeZone)

@@ -552,6 +552,8 @@ Overload는 세련되고 깔끔한 모던 다크 모드를 사용하며, iPhone 
 
 직접 완료 당일에는 서버 `returnedToGeneral`을 기준으로 테마·일반 관리 권한과 START 보호를 분리합니다. 수동 복귀 후 해당일만 홈에서 휴식으로 표시하고 다음 날짜에는 기존 일정으로 돌아갑니다. 종료 ACK나 저장된 종료 세션이 앞선 경우 대기 중인 오프라인 재실행 허용은 발급하지 않습니다. 아직 권한이 유효한 상태에서 실제 저장이 실패하면 안내합니다. [기간 계약](../../../overload-server/docs/api/deload-periods.md#완료취소자동-종료--g5-3)
 
+홈과 분석 카드의 게이지는 동일한 `DeloadGauge`와 `deloadProgress`를 사용합니다. 일반 계정은 서버의 확정 분수와 `INITIAL`의 초기값을 사용하고, 미확정과 분석 OFF를 구분합니다. 8주를 초과하면 수치를 유지하며 채움만 100%로 제한합니다. 서버 `displayWeeks`가 있으면 분석 OFF나 기간 진행·완료 화면에서도 이 값으로 6/8주·75%를 표시합니다. 추천은 `recommendationReady`, 자격은 `eligible`과 사유를 사용합니다. [분석 API](../../../overload-server/docs/api/deload-analysis.md) · [기간 자격](../../../overload-server/docs/api/deload-periods.md#자격)
+
 ### 8.4 터치 UI
 
 - 버튼과 입력 영역은 충분한 터치 크기를 확보합니다.

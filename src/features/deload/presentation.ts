@@ -39,6 +39,20 @@ export function analysisWeeks(analysis?: HomeAnalysis) {
   return analysis?.confirmedWeeks ?? (analysis?.calculationStatus === 'INITIAL' ? analysis.epochInitialWeeks : null)
 }
 
+export function deloadProgress(analysis?: HomeAnalysis) {
+  if (!analysis || !analysis.enabled && !analysis.displayWeeks) return null
+  const weeks = analysis.displayWeeks ?? analysisWeeks(analysis)
+  if (!weeks) return { label: null, fill: 0 }
+  const n = BigInt(weeks.numerator), d = BigInt(weeks.denominator)
+  const threshold = analysis.recommendationThreshold
+  const numerator = n * BigInt(threshold.denominator)
+  const denominator = d * BigInt(threshold.numerator)
+  const atThreshold = numerator >= denominator
+  const fill = atThreshold ? 100 : Number(numerator * 10_000n / denominator) / 100
+  const color = atThreshold ? '#C96763' : n > 6n * d ? '#D98D55' : n > 4n * d ? '#D6BC65' : 'var(--normal-accent)'
+  return { label: weeksLabel(weeks) + '/' + weeksLabel(threshold) + '주', fill, color }
+}
+
 export const methodLabel: Record<Method, string> = { KEEP: '원본 유지형', THREE: '3일형', TWO: '2일형', REST: '완전 휴식' }
 export const splitLabel: Record<Split, string> = { ORIGINAL: '원본 요일·분할', PPL: '밀기·당기기·하체', FRONT_BACK: '전면·후면', EQUAL: '균등 분배', REST: '휴식' }
 export const reasonLabel: Record<string, string> = {

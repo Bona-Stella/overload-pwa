@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AuthApi } from '../src/features/auth/api.ts'
 import { DeloadApi } from '../src/features/deload/api.ts'
-import { analysisWeeks, deloadBands, deloadRecordRow, localPeriodDay, methodChoices, temporaryRoutine, weeksLabel } from '../src/features/deload/presentation.ts'
+import { analysisWeeks, deloadBands, deloadProgress, deloadRecordRow, localPeriodDay, methodChoices, temporaryRoutine, weeksLabel } from '../src/features/deload/presentation.ts'
 import { isAttempt } from '../src/features/workout-online/storage.ts'
 import { WorkoutApi } from '../src/features/workout-online/api.ts'
 import { scope, OTHER } from './fixtures/workout-online-data.mjs'
@@ -23,6 +23,21 @@ test('deload analysis distinguishes INITIAL, OFF, uncertainty and confirmed serv
   assert.equal(analysisWeeks(await make(off).analysis(scope, signal)), null)
   const confirmed = analysisFixture({ calculationStatus: 'CONFIRMED', confirmedWeeks: { numerator: '34', denominator: '4' }, recommendationReady: true })
   assert.equal(weeksLabel(analysisWeeks(await make(confirmed).analysis(scope, signal))), '8.5')
+  assert.equal(deloadProgress(initial).fill, 0)
+  assert.equal(deloadProgress(pending).label, null)
+  assert.equal(deloadProgress(off), null)
+  assert.deepEqual(deloadProgress({ ...confirmed, confirmedWeeks: { numerator: '2141', denominator: '180' } }),
+    { label: '11.8/8주', fill: 100, color: '#C96763' })
+  assert.deepEqual(deloadProgress({ ...confirmed, confirmedWeeks: { numerator: '5', denominator: '3' } }),
+    { label: '1.6/8주', fill: 20.83, color: 'var(--normal-accent)' })
+  const displayWeeks = { numerator: '6', denominator: '1' }
+  for (const actual of [initial, pending, off, confirmed, { ...initial, calculationStatus: 'PAUSED' }]) {
+    const reserved = await make({ ...actual, displayWeeks }).analysis(scope, signal)
+    assert.deepEqual(deloadProgress(reserved), { label: '6/8주', fill: 75, color: '#D6BC65' })
+    assert.deepEqual(analysisWeeks(reserved), analysisWeeks(actual))
+    assert.equal(reserved.recommendationReady, actual.recommendationReady)
+  }
+  await assert.rejects(make({ ...initial, displayWeeks: { numerator: '6', denominator: '0' } }).analysis(scope, signal), { code: 'RESPONSE_INVALID' })
   await assert.rejects(make({ ...initial, dataGeneration: '0' }).analysis(scope, signal), { code: 'DATA_GENERATION_MISMATCH' })
 })
 test('the existing authenticated transport admits scoped deload routes and keeps exact write bodies', async () => {
