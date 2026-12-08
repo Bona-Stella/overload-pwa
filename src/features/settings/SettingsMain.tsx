@@ -18,10 +18,11 @@ type Click = MouseEventHandler<HTMLButtonElement>
 type LoginMethod = 'email' | 'google'
 type AccountSummary = { email?: string; loginMethod?: LoginMethod; loginMethods?: LoginMethod[]; deviceCount?: number }
 
-export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onManufacturers, onRoutineImport, onRoutineExport, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa, checkUpdateBlock }: {
+export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onManufacturers, onDeload, deloadPending, onRoutineImport, onRoutineExport, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa, checkUpdateBlock }: {
   hidden?: boolean; busy?: boolean; review?: boolean; publicDemo?: boolean; account?: AccountSummary; accountLoading?: boolean; accountIssue?: string; onRetryAccount?: () => void
   onAccount: Click; onRest: Click; onRestAlerts?: Click; onCatalog: Click; onManufacturers?: Click; onRoutineImport?: Click; onRoutineExport?: Click; onWorkoutReset?: Click; onWithdraw?: Click; onReload?: Click; reloadPending?: boolean; logoutChecking?: boolean; onLogout: () => void
   userId?: string | null
+  onDeload?: Click; deloadPending?: boolean
   reviewEstimate?: { value: boolean; onChange: (value: boolean) => void }
   reviewPwa?: ReactNode
   checkUpdateBlock?: () => Promise<UpdateBlock | undefined>
@@ -67,7 +68,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
       </button>}
       <SettingsRow icon="weight" title="운동 종목 보기" description="운동 이름과 별칭으로 검색" onClick={onCatalog} busy={busy} />
       {onManufacturers && <SettingsRow icon="manufacturer" title="사용 제조사 설정" description="장비 선택 목록에 표시할 제조사" onClick={onManufacturers} busy={busy} />}
-      <SettingsRow icon="sliders" title="디로딩 설정" description="추천 분석 설정 · 적용률 안내" />
+      <SettingsRow icon="sliders" title="디로딩 설정" description="추천 분석 설정 · 적용률 안내" onClick={onDeload} busy={busy} pending={deloadPending} />
     </Card>
     <div className={styles.dataCards}>
       <Card className={styles.rows} aria-label="데이터 및 앱">

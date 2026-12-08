@@ -65,6 +65,8 @@
   > .dayDate { opacity: .9; }
 }
 .dayDetail { composes: detail from '../../components/common-ui/WeekDateGrid.module.css'; margin: var(--card-gap-dense) 0 0; }
+.home button.dayDetail { display: flex; justify-content: space-between; align-items: center; gap: 6px; width: 100%; min-height: 36px; text-align: left; }
+.dayDetail span { color: var(--text-muted); }
 .recent { display: grid; gap: var(--card-gap-dense); }
 .home .record { display:flex; align-items:center; gap: 6px; width: 100%; min-width: 0; min-height: 44px; text-align: left; padding: var(--card-padding-compact); background: var(--surface-card); color: var(--text-primary); border: var(--border-card); border-radius: var(--radius-card-compact); }
 .recordDate { flex:none; font-size:10px; white-space:nowrap; color: var(--accent); }
@@ -87,5 +89,5 @@
 .trainingButton > span:first-child { display:flex; }
 .gaugeTrack { flex:1; min-width:14px; max-width:88px; height:5px; border-radius:20px; background:var(--border-subtle); overflow:hidden; }
 .gaugeTrack i { display:block; height:100%; border-radius:20px; }
-.activeMoon > span { background:#78B89A; }
+.activeMoon > span { background:var(--deload-accent); }
 .homeHeader:has(.activeMoon) .brand { width:clamp(86px, 26vw, 148px); }

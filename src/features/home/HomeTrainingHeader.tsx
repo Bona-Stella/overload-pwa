@@ -9,7 +9,7 @@ function gaugeColor(weeks: Fraction, threshold: Fraction) {
   if (n * BigInt(threshold.denominator) >= BigInt(threshold.numerator) * d) return '#C96763'
   if (n > 6n * d) return '#D98D55'
   if (n > 4n * d) return '#D6BC65'
-  return '#6C93C6'
+  return 'var(--normal-accent)'
 }
 export function HomeTrainingHeader({ analysis, protection, day, generalView = false, onOpen, onToggle, opening, pending }: {
   analysis?: HomeAnalysis; protection?: HomeProtection; day?: number; generalView?: boolean

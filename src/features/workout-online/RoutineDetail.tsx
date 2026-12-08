@@ -32,10 +32,11 @@ function ExerciseHeading({ index, name }: { index: number; name: string }) {
   </h3>
 }
 
-export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleLoading, timeZone, managementBlocked, managementPending = false, deleting, memoActive = true, memosPrepared = false, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retry, showSchedule = true }: {
+export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleLoading, timeZone, managementBlocked, managementPending = false, deleting, memoActive = true, memosPrepared = false, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retry, showSchedule = true, temporaryPlan }: {
   routine: Routine; exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; presets?: SchedulePreset[]
   scheduleLoading?: boolean; timeZone?: string; managementBlocked: boolean; managementPending?: boolean; memoActive?: boolean; memosPrepared?: boolean
   onBack: () => void; backLabel?: string; onEdit?: () => void; onDelete?: () => void; deleting?: boolean; retry?: ReactNode; showSchedule?: boolean
+  temporaryPlan?: { date: string; onMove?: () => void }
 }) {
   const weights = activeWeights(routine)
   const cardio = activeCardio(routine)
@@ -75,7 +76,8 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
             {equipment && <span title={equipment}>{equipment}</span>}
           </div>
           <Metrics values={[
-            { label: placement.loadSemantics === 'ASSISTANCE' ? '승인 보조 중량' : '승인 중량', value: placement.approvedWeightKg, unit: 'kg' },
+            { label: (temporaryPlan ? '목표' : '승인') + (placement.loadSemantics === 'ASSISTANCE' ? ' 보조 중량' : ' 중량'),
+              value: temporaryPlan ? placement.initialWeightKg : placement.approvedWeightKg, unit: 'kg' },
             { label: '본세트', value: placement.setCount },
             { label: '최소 반복', value: placement.minReps },
             { label: '최대 반복', value: placement.maxReps },
@@ -98,7 +100,10 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
     </section>
     {showSchedule && <section className={styles.group} aria-label="주간 일정 배정">
       <div className={styles.groupHeading}><h2>WEEKLY SCHEDULE</h2>{entries && <span>총 {entries.length}개 일정</span>}</div>
-      {entries?.length ? <Card className={styles.schedule}>
+      {temporaryPlan ? <Card className={styles.schedule}><div className="row">
+        <time dateTime={temporaryPlan.date}>{temporaryPlan.date.replaceAll('-', '.')}</time>
+        {temporaryPlan.onMove && <Button compact pending={managementPending} disabled={managementBlocked && !managementPending} onClick={temporaryPlan.onMove}>날짜 변경</Button>}
+      </div></Card> : entries?.length ? <Card className={styles.schedule}>
         <ol>{entries.map(({ preset, number, days }) => <li key={preset.id}>
           <span className={styles.number}>{number}</span>
           <span className={styles.truncate} title={preset.name}>{preset.name}</span>

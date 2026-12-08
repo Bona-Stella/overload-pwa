@@ -5,9 +5,9 @@
 .settingHeading { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px; min-height: 44px; }
 .settingHeading h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; }
 .settingHeading svg { width: 18px; height: 18px; flex: none; color: var(--text-muted); }
-.settingHeading h2[data-on] svg { color: #9fbce3; }
+.settingHeading h2[data-on] svg { color: var(--accent-icon); }
 .page .settingHeading .sample { justify-self: start; display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; }
-.page .settingHeading .sample svg { width: 16px; height: 16px; color: #9fbce3; }
+.page .settingHeading .sample svg { width: 16px; height: 16px; color: var(--accent-icon); }
 .page .settingHeading .switch { grid-column: 3; display: grid; place-items: center; min-width: 56px; min-height: 44px; padding: 2px; border: 0; background: transparent; }
 .switchMark {
   display: inline-flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 48px;
@@ -40,7 +40,7 @@
 .page .segments button[aria-pressed='true'] { color: var(--text-primary); border-color: var(--accent); background: var(--accent-soft); }
 .volume { display: grid; gap: 4px; font-size: 12px; }
 .volume > span { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.volume strong { color: #b9d3fa; font-variant-numeric: tabular-nums; }
+.volume strong { color: var(--accent-value); font-variant-numeric: tabular-nums; }
 .volume svg { width: 15px; height: 15px; flex: none; }
 .page .volume input {
   --fill: calc(10px + (100% - 20px) * var(--volume));

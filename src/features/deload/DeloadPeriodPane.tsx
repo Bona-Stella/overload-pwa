@@ -1,40 +1,39 @@
 import { useState } from 'react'
-import { useScreenHistory, navigateBack } from '../../app/navigation.ts'
+import { navigateBack } from '../../app/navigation.ts'
 import { Button, Card, Field, StatusNotice } from '../../components/ui.tsx'
-import { ConnectedDropdown } from '../../components/common-ui/ConnectedDropdown.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
-import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
-import { HomeHeader, RoutinePlan } from '../home/HomePanel.tsx'
+import { HomeView } from '../home/HomePanel.tsx'
+import type { ActiveWorkoutProgress } from '../home/active-workout.ts'
 import { dayOfWeek, weekdays, weekDates } from '../home/model.ts'
 import { RoutineDetail } from '../workout-online/RoutineDetail.tsx'
 import { RoutineForm } from '../workout-online/RoutineForm.tsx'
+import { RoutineCards } from '../workout-online/RoutineCards.tsx'
 import type { WorkoutOnlineController } from '../workout-online/controller.ts'
-import type { CardioActivity, Manufacturer, Session, StandardExercise } from '../workout-online/types.ts'
+import type { CardioActivity, ClosedSummary, Manufacturer, Session, StandardExercise } from '../workout-online/types.ts'
 import type { Choice, Period, SavedPlan } from './api.ts'
 import { DeloadChoices } from './DeloadDetail.tsx'
-import { datesBetween, methodChoices, methodLabel, shortDate, temporaryRoutine } from './presentation.ts'
+import { datesBetween, methodChoices, methodLabel, shortDate, temporaryRoutine, temporaryRoutineSummary } from './presentation.ts'
 import type { DeloadControls } from './useDeloadControls.ts'
 import type { DeloadRecordsState } from './useDeloadRecords.ts'
 import styles from './Deload.module.css'
-import home from '../home/Home.module.css'
 import type { ReactNode } from 'react'
 
 type PaneProps = {
   period: Period; today: string; tab: 'home' | 'routines'; header: ReactNode; serverActive: Session | null;
   records: DeloadRecordsState; writable: boolean; controls: DeloadControls; inheritedLock: boolean
   exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; controller: WorkoutOnlineController;
-  onRoutines: () => void; onStart?: (plan: SavedPlan) => void; onRetryStart?: () => void; starting?: boolean; startIssue?: string | null
-  recentRecords?: ReactNode
+  onRoutines: () => void; onStart?: (plan: SavedPlan) => void; onRetryStart?: () => void; action?: 'start' | 'retry' | 'resume' | null
+  startIssue?: string | null; recentRecords?: ClosedSummary[]; onOpen: (id: string) => void; onHistory: () => void
+  progress?: ActiveWorkoutProgress; sharedWorkoutBusy: boolean; onResume: () => void; onRefresh: () => void
+  route: DeloadPlanRoute; setRoute: (route: DeloadPlanRoute, replace?: boolean) => void
 }
-type Route = { page: 'detail'; plan: string } | { page: 'edit' | 'move'; plan: string; version: string }
+export type DeloadPlanRoute = { page: 'detail'; plan: string } | { page: 'edit' | 'move'; plan: string; version: string }
   | { page: 'method'; version: string } | null
 export function DeloadPeriodPane({ period, today, tab, header, serverActive, records, writable, inheritedLock,
-  controls, exercises, activities, manufacturers, controller, onRoutines, onStart, onRetryStart, starting = false, startIssue, recentRecords }: PaneProps) {
-  const [route, setRoute] = useScreenHistory<Route>('deload-plan:' + period.userId + ':' + period.dataGeneration + ':' + period.id, null)
+  controls, exercises, activities, manufacturers, controller, onRoutines, onStart, onRetryStart, action, startIssue, recentRecords,
+  onOpen, onHistory, progress, sharedWorkoutBusy, onResume, onRefresh, route, setRoute }: PaneProps) {
   const [confirmation, dialog] = useConfirmation()
-  const [chosenDay, selectDay] = useState<string | null>(null)
   const active = period.status === 'ACTIVE'
   const { sessions } = records
   const frozen = new Set(sessions?.flatMap(session => session.deloadPlanId ? [session.deloadPlanId] : []))
@@ -46,6 +45,10 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
   const plans = period.plans.filter(plan => plan.deletedAt === null).sort((a, b) => a.plannedDate.localeCompare(b.plannedDate))
   const todayPlan = plans.find(plan => plan.plannedDate === today)
   const todayOptions = plans.filter(plan => plan.id !== todayPlan?.id && editable(plan))
+  const week = new Set(weekDates(today))
+  const assignments = plans.filter(plan => week.has(plan.plannedDate)).map(plan => ({ dayOfWeek: dayOfWeek(plan.plannedDate), routineId: plan.id }))
+  const routines = new Map(plans.map(plan => [plan.id, temporaryRoutine(period, plan)]))
+  const summaries = Array.from(routines.values(), temporaryRoutineSummary)
   const target = route && 'plan' in route ? plans.find(plan => plan.id === route.plan) : undefined
   const stale = !!route && 'version' in route && route.version !== period.version
   const canChangeMethod = periodWritable && !serverActive && !period.hasActivity && !sessions?.length
@@ -53,6 +56,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
   const root = () => setRoute(null, true)
   const back = () => navigateBack(root)
   const open = (plan: SavedPlan) => setRoute({ page: 'detail', plan: plan.id })
+  const move = (id: string) => setRoute({ page: 'move', plan: id, version: period.version })
   const deletePlan = async (plan: SavedPlan) => {
     if (!editable(plan) || busy) return
     await confirmation({ title: '임시 루틴을 삭제할까요?', confirmLabel: '삭제', destructive: true,
@@ -90,70 +94,53 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
   if (route?.page === 'detail' && target) return <section className={styles.page}>
     {message}<RoutineDetail routine={temporaryRoutine(period, target)} exercises={exercises} activities={activities} manufacturers={manufacturers}
       onBack={back} backLabel="이전으로" onEdit={editable(target) ? () => { if (!busy) setRoute({ page: 'edit', plan: target.id, version: period.version }) } : undefined}
-      managementBlocked={!editable(target)} managementPending={busy} showSchedule={false} memoActive={false} />
-    {editable(target) && <div className="row">
-      <Button pending={busy} onClick={() => setRoute({ page: 'move', plan: target.id, version: period.version })}>날짜 변경</Button>
-      <ActionMenu label="임시 루틴 메뉴" icon={iconGlyphs.moreVertical}
-        actions={[{ label: '삭제', danger: true, disabled: busy, run: () => void deletePlan(target) }]} />
-    </div>}
+      managementBlocked={!editable(target)} managementPending={busy} memoActive={false}
+      onDelete={editable(target) ? () => void deletePlan(target) : undefined}
+      temporaryPlan={{ date: target.plannedDate, onMove: editable(target) ? () => move(target.id) : undefined }} />
     {dialog}
   </section>
 
-  if (tab === 'routines') return <section className={styles.page} aria-label="디로딩 임시 루틴">
-    <h1>디로딩 임시 루틴</h1>
+  if (tab === 'routines') return <section aria-label="디로딩 임시 루틴">
     {message}
-    {!plans.length && <Card><p>편성된 임시 루틴이 없어요.</p></Card>}
-    {plans.map(plan => <Card key={plan.id} className={styles.listCard}>
-      <div><h2>{plan.current.label}</h2><p className="muted small">{shortDate(plan.plannedDate)} · 웨이트 {plan.current.weights.length} · 유산소 {plan.current.cardio.length}{frozen.has(plan.id) ? ' · 수행 회차 연결됨' : ''}</p></div>
-      <Button compact pending={busy} onClick={() => open(plan)}>상세</Button>
-    </Card>)}
-    {canChangeMethod && <Button pending={busy} onClick={() => setRoute({ page: 'method', version: period.version })}>방식 변경</Button>}
-  </section>
-
-  const selected = chosenDay && weekDates(today).includes(chosenDay) ? chosenDay : today
-  const selectedPlan = plans.find(plan => plan.plannedDate === selected)
-  return <section className={home.home} aria-label="디로딩 홈">
-    <HomeHeader>{header}</HomeHeader>
-    {message}
-    <Card hero className={home.today} aria-label="오늘의 임시 루틴">
-      <div className={home.kicker}><span>TODAY'S ROUTINE</span><time dateTime={today}>{shortDate(today)} {weekdays[dayOfWeek(today) - 1]}</time></div>
-      <h2>{todayPlan?.current.label ?? '오늘은 쉬어가는 날'}</h2>
-      {todayPlan && <RoutinePlan routine={temporaryRoutine(period, todayPlan)} />}
-      {!todayPlan && <p className="muted small">{period.currentMethod === 'REST' ? '완전 휴식 기간입니다.' : '오늘 배정된 임시 루틴이 없어요.'}</p>}
-    </Card>
-    {startIssue && <StatusNotice error>{startIssue}</StatusNotice>}
-    {onRetryStart ? <Button variant="primary" loading={starting} pending={busy && !starting} onClick={onRetryStart}>운동 시작 결과 확인</Button>
-      : todayPlan && !frozen.has(todayPlan.id) && onStart && <Button variant="primary" loading={starting} pending={busy && !starting}
-        disabled={!starting && !periodWritable} onClick={() => onStart(todayPlan)}>운동 시작</Button>}
-    {todayPlan && todayOptions.length > 0 && editable(todayPlan) && period.currentMethod !== 'REST' &&
-      <ConnectedDropdown label="오늘만 다른 임시 루틴 선택" disabled={busy}>{close =>
-      <div className={styles.choices}>
-        {todayOptions.map(plan => <Button key={plan.id} pending={busy} onClick={() => {
-          if (busy) return
-          close()
-          void confirmation({ title: '두 일정의 날짜를 맞바꿀까요?', confirmLabel: '맞교환',
-            description: <p>{plan.current.label} · {shortDate(plan.plannedDate)} → {shortDate(today)}</p>,
-            onConfirm: async () => { await controls.move(period, plan.id, today, todayPlan.id) } })
-        }}>{plan.current.label} · {shortDate(plan.plannedDate)}</Button>)}
-      </div>}
-    </ConnectedDropdown>}
-    <Card className={home.week} aria-label="이번 주 디로딩 일정">
-      <h2>이번 주 일정</h2>
-      <div className={styles.week}>{weekDates(today).map((date, index) => {
-        const plan = plans.find(x => x.plannedDate === date)
-        const label = plan?.current.label ?? (date < period.startDate || date > period.maximumEndDate ? '기간 외' : date < today ? '경과' : '휴식')
-        return <Button key={date} shape="control" className={styles.day} aria-current={date === today ? 'date' : undefined}
-          aria-label={`${date} ${weekdays[index]} ${label}`} aria-pressed={selected === date} onClick={() => selectDay(date)}>
-          <span>{weekdays[index]}</span><time dateTime={date}>{shortDate(date)}</time><small title={label}>{label}</small>
-        </Button>
-      })}</div>
-      {selectedPlan && <Button compact pending={busy} onClick={() => open(selectedPlan)}>{selectedPlan.current.label} 상세</Button>}
-    </Card>
-    <Button onClick={onRoutines} pending={busy}>임시 루틴 목록</Button>
-    {recentRecords}
+    <RoutineCards temporary summaries={summaries} week={{ assignments, version: period.version }} date={today} busy={busy}
+      onSelect={id => { const plan = plans.find(value => value.id === id); if (plan) open(plan) }}
+      onEdit={id => setRoute({ page: 'edit', plan: id, version: period.version })} onMove={move}
+      onDelete={id => { const plan = plans.find(value => value.id === id); if (plan) void deletePlan(plan) }}
+      canManage={id => plans.some(plan => plan.id === id && editable(plan))}
+      schedule={canChangeMethod && <button type="button" className="outline full action-pill" disabled={busy} data-button-pending={busy || undefined}
+        onClick={() => setRoute({ page: 'method', version: period.version })}>방식 변경</button>} />
     {dialog}
   </section>
+
+  return <><HomeView today={today} header={header} headerActions={message} active={serverActive} progress={progress}
+    sharedWorkoutBusy={sharedWorkoutBusy} onResume={onResume} onRefresh={onRefresh} onOpen={onOpen} onHistory={onHistory}
+    onNavigate={onRoutines} onStart={async () => { if (todayPlan) onStart?.(todayPlan) }} onRetry={() => onRetryStart?.()}
+    recentRows={recentRecords} recentFailed={records.sessionFailed}
+    issue={startIssue ?? null} action={action} attempt={!!onRetryStart} busy={busy}
+    localReady={!!onStart || !!onRetryStart} canStart={periodWritable && !!onStart}
+    data={{ summaries, routines, schedule: { assignments, version: period.version } }}
+    hideChooser={!todayPlan || !editable(todayPlan) || !todayOptions.length || period.currentMethod === 'REST'}
+    selection={{ override: null, setOverride: selection => {
+      const plan = todayOptions.find(option => option.id === selection?.routineId)
+      if (busy || !todayPlan || !editable(todayPlan) || !plan) return
+      void confirmation({ title: '두 일정의 날짜를 맞바꿀까요?', confirmLabel: '맞교환',
+        description: <p>{plan.current.label} · {shortDate(plan.plannedDate)} → {shortDate(today)}</p>,
+        onConfirm: async () => { await controls.move(period, plan.id, today, todayPlan.id) } })
+    } }}
+    temporary={{ choices: new Set(todayOptions.map(plan => plan.id)), showStart: !!todayPlan && !frozen.has(todayPlan.id) && !!onStart,
+      restDescription: period.currentMethod === 'REST' ? '완전 휴식 기간입니다.' : '오늘 배정된 임시 루틴이 없어요.',
+      openDay: date => { const plan = plans.find(value => value.plannedDate === date); if (plan) open(plan) },
+      calendar: date => {
+        const plan = plans.find(value => value.plannedDate === date)
+        const mark = weekdays[dayOfWeek(date) - 1]
+        if (!plan) return { state: date < period.startDate || date > period.maximumEndDate
+          ? { mark, label: '기간 외', kind: 'unknown' } : { mark: '–', label: '휴식', kind: 'rest' } }
+        return { name: plan.current.label, state: { mark,
+          label: frozen.has(plan.id) ? '회차 연결됨' : date < today ? '경과' : '예정', kind: 'planned' } }
+      },
+    }} />{dialog}</>
 }
+
 
 function MovePlan({ plan, plans, allowed, editable, busy, saving, save }: {
   plan: SavedPlan; plans: SavedPlan[]; allowed: string[]; editable: (plan: SavedPlan) => boolean; busy: boolean; saving: boolean

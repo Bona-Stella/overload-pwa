@@ -93,12 +93,12 @@
   width: 100%;
   transform: translateX(-50%);
   border-radius: 999px;
-  background: #6c93c6;
+  background: var(--accent);
   transition: width var(--fold-motion), background-color var(--fold-motion);
 }
 .tabs[data-collapsed='true'] .tabIndicator::before {
   width: var(--tab-height);
-  background: #5e82b1;
+  background: var(--accent-collapsed);
 }
 .shell .tabs button {
   position: absolute;

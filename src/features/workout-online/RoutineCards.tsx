@@ -23,14 +23,16 @@ function exerciseSummary(first: string | null, count: number) {
   return (first ?? '없음') + (count > 1 ? ` 외 ${count - 1}` : '')
 }
 
-export function RoutineCards({ summaries, busy, managementBlocked = false, managementPending = false, openingRoutineId, onSelect, onNew, onEdit, onDelete, schedule, scheduleEditing = false, week, presetHeader, presetNavigation, presetAssignments, scheduleState, scheduleLoading = false, listState, listRetry, timeZone }: {
+export function RoutineCards({ summaries, busy, managementBlocked = false, managementPending = false, openingRoutineId, onSelect, onNew, onEdit, onDelete, onMove, canManage, schedule, scheduleEditing = false, week, presetHeader, presetNavigation, presetAssignments, scheduleState, scheduleLoading = false, listState, listRetry, timeZone, date, temporary }: {
   timeZone?: string;
+  date?: string; temporary?: boolean;
   week?: Pick<SchedulePreset, 'assignments' | 'version'>;
   presetHeader?: (viewToggle: ReactNode) => ReactNode; presetNavigation?: ReactNode; presetAssignments?: (id: string) => ReactNode; schedule?: ReactNode; scheduleEditing?: boolean;
   scheduleState?: ReactNode; scheduleLoading?: boolean; listState?: ReactNode; listRetry?: ReactNode;
   onEdit?: (id: string) => void; onDelete?: (id: string) => void;
+  onMove?: (id: string) => void; canManage?: (id: string) => boolean;
   summaries: RoutineList['routines']; busy: boolean; managementBlocked?: boolean; managementPending?: boolean; openingRoutineId?: string | null;
-  onSelect: (id: string, trigger: HTMLButtonElement) => void; onNew: (trigger: HTMLButtonElement) => void;
+  onSelect: (id: string, trigger: HTMLButtonElement) => void; onNew?: (trigger: HTMLButtonElement) => void;
 }) {
   const [day, setDay] = useState<number | null>(null)
   const [vertical, setVertical] = useState(false)
@@ -57,7 +59,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
   if (filter === 'all' && day === null) {
     filtered.sort((a, b) => Number(assignedIds.has(b.id)) - Number(assignedIds.has(a.id)))
   } else if (filter === 'oldest') filtered.reverse()
-  const today = dateInZone(new Date(), timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
+  const today = date ?? dateInZone(new Date(), timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
   const dates = weekDates(today)
   const chooseDate = (date: string | null) => {
     const next = date ? dayOfWeek(date) : null
@@ -65,7 +67,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
     setFilter('all')
   }
   const dayRoutine = (value: number) => summaries.find(r => r.id === assigned.find(a => a.dayOfWeek === value)?.routineId)
-  const emptyDay = week ? week.version === '0' && !presetHeader ? '미등록' : '휴식' : ''
+  const emptyDay = week ? !temporary && week.version === '0' && !presetHeader ? '미등록' : '휴식' : ''
   const dayLabel = (value: number) => dayRoutine(value)?.name ?? (assigned.some(a => a.dayOfWeek === value) ? '루틴 확인 필요' : emptyDay)
   const viewToggle = <button type="button" className={styles.viewToggle} aria-label={vertical ? '가로 일정 보기' : '세로 일정 보기'} aria-pressed={vertical} onClick={() => setVertical(v => !v)}>
           <Icon icon={vertical ? weekColumns : weekRows} />
@@ -74,8 +76,8 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
     <header hidden={scheduleEditing} className={styles.hero}>
       <div className={styles.eyebrow}>YOUR TRAINING PLAN</div>
       <div className={styles.title}>
-        <div><h2>나의 루틴</h2><p className="muted small">다음 운동을 위한 준비. 나에게 맞는 순서로.</p></div>
-        <Button type="button" disabled={(busy || managementBlocked) && !managementPending} pending={managementPending} onClick={event => onNew(event.currentTarget)}>+ 새 루틴</Button>
+        <div><h2>{temporary ? '디로딩 임시 루틴' : '나의 루틴'}</h2>{!temporary && <p className="muted small">다음 운동을 위한 준비. 나에게 맞는 순서로.</p>}</div>
+        {onNew && <Button type="button" disabled={(busy || managementBlocked) && !managementPending} pending={managementPending} onClick={event => onNew(event.currentTarget)}>+ 새 루틴</Button>}
       </div>
     </header>
     <Card className={styles.weekSection} aria-label="루틴 주간 일정" aria-busy={scheduleLoading || undefined}>
@@ -107,7 +109,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
     </Card>
     {presetNavigation}
     {listState ?? <div hidden={scheduleEditing}>
-      <div className={styles.listHeading} data-preset={!!presetHeader}><strong>저장된 루틴 {summaries.length}개</strong><SelectDropdown label="저장된 루틴 필터" className={styles.listFilter}
+      <div className={styles.listHeading} data-preset={!!presetHeader}><strong>{temporary ? '임시 루틴' : '저장된 루틴'} {summaries.length}개</strong><SelectDropdown label="저장된 루틴 필터" className={styles.listFilter}
         variant="filter" disabled={day !== null} value={day !== null ? `day:${day}` : filter} onChange={setFilter}
         options={[
           ...(day !== null ? [{ id: `day:${day}`, name: dayNames[day - 1] + '요일' }] : []),
@@ -115,7 +117,8 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
           { id: 'assigned', name: presetHeader ? '이 일정 배정' : '배정된 루틴', disabled: !week },
           { id: 'unassigned', name: presetHeader ? '이 일정 미배정' : '미배정된 루틴', disabled: !week },
         ]} />{listRetry}</div>
-      {!summaries.length && <Card><EmptyState embedded icon={<FeedbackIcon name="routine" size={24} />} title="등록된 루틴이 없어요" description="첫 번째 루틴을 만들어 보세요." /></Card>}
+      {!summaries.length && <Card><EmptyState embedded icon={<FeedbackIcon name="routine" size={24} />}
+        title={temporary ? '편성된 임시 루틴이 없어요.' : '등록된 루틴이 없어요'} description={temporary ? undefined : '첫 번째 루틴을 만들어 보세요.'} /></Card>}
       {!!summaries.length && !filtered.length && <EmptyState icon={<FeedbackIcon name="search" size={24} />} title={day !== null ? `${dayNames[day-1]}요일에 배정된 루틴이 없어요` : '조건에 맞는 루틴이 없어요'} />}
       <div className={styles.cardList}>{filtered.map(r => {
         const { weightExerciseCount, cardioExerciseCount, representativeExerciseNames } = r.scheduleSummary
@@ -124,8 +127,9 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
         const days = assigned.filter(a => a.routineId === r.id).sort((a,b) => a.dayOfWeek-b.dayOfWeek).map(a => dayNames[a.dayOfWeek - 1]).join('·') || (week ? '미배정' : '')
         return <article className={`${styles.compactCard} ${assignedIds.has(r.id) ? styles.assignedCard : ''}`} key={r.id} aria-label={`${r.name} 루틴 카드`}>
           <div className={styles.cardTop}><span className={styles.eyebrow}>ROUTINE {String(newest.findIndex(x => x.id === r.id) + 1).padStart(2, '0')}</span>{r.tag && <span className={styles.tag}>{r.tag}</span>}{!presetAssignments && <span className={styles.cardDays} title={days}>{days}</span>}
-            {(onEdit || onDelete) && <ActionMenu label={`${r.name} 메뉴`} className={styles.cardMenu} actions={[
+            {(onEdit || onDelete || onMove) && (canManage?.(r.id) ?? true) && <ActionMenu label={`${r.name} 메뉴`} className={styles.cardMenu} actions={[
               ...(onEdit ? [{ label: '수정', disabled: busy || managementBlocked, run: () => onEdit(r.id) }] : []),
+              ...(onMove ? [{ label: '날짜 변경', disabled: busy || managementBlocked, run: () => onMove(r.id) }] : []),
               ...(onDelete ? [{ label: '삭제', danger: true, disabled: busy || managementBlocked, run: (event: MouseEvent<HTMLButtonElement>) => deleteFromMenu(event, r.id) }] : []),
             ]} />}
           </div>

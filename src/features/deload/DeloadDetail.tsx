@@ -63,8 +63,6 @@ export function DeloadDetail({ scope, controls, training, onInvalid, active = nu
   const cache = useRef(new Map<string, Options>())
   const read = usePageRead(true)
   const write = controls.busy
-  const analysis = training.analysis
-  const weeks = analysisWeeks(analysis)
   const period = training.period
   const activePeriod = !!period || (controls.present ?? eligibility)?.activePeriod
   const latestEligibility = (controls.present ?? eligibility)?.eligibility
@@ -115,15 +113,7 @@ export function DeloadDetail({ scope, controls, training, onInvalid, active = nu
     </StatusNotice>}
     {!period && <DeloadEndRetry controls={controls} />}
     {!flow && <>
-      <Card hero className="stack">
-        <div className={styles.heading}><DeloadMoon /><h2>디로딩 분석</h2></div>
-        <p>{analysis ? statusLabel[analysis.calculationStatus] : '분석 상태 확인 필요'}
-          {analysis?.enabled && (weeks ? ' · ' + weeksLabel(weeks) + '/' + weeksLabel(analysis.recommendationThreshold) + '주' : ' · 확정 누적 없음')}</p>
-        {analysis?.recommendationReady && <p className={styles.recommended}>디로딩을 추천해요.</p>}
-        {analysis ? <Button role="switch" aria-checked={analysis.enabled} aria-label="디로딩 분석" loading={write === 'setting'}
-          pending={!!write && write !== 'setting'} onClick={() => void controls.setting(analysis, !analysis.enabled)}>{analysis.enabled ? '분석 ON' : '분석 OFF'}</Button>
-          : <Button loading={training.analysisPending} onClick={training.refresh}>분석 다시 확인</Button>}
-      </Card>
+      <DeloadAnalysisCard training={training} controls={controls} />
       {period ? <DeloadLifecycle period={period} active={active} writable={!training.loading && training.protection === 'ACTIVE'}
         canAbandon={canAbandon} controls={controls} abandon={abandon} /> : <Card className="stack">
         <h2>디로딩 시작 자격</h2>
@@ -162,6 +152,28 @@ export function DeloadDetail({ scope, controls, training, onInvalid, active = nu
         else setFlow({ ...flow, preview: undefined })
       }}>계획 다시 선택</Button>
     </>}
+  </section>
+}
+
+function DeloadAnalysisCard({ training, controls }: { training: TrainingSchedule; controls: DeloadControls }) {
+  const analysis = training.analysis
+  const weeks = analysisWeeks(analysis)
+  return <Card hero className="stack">
+    <div className={styles.heading}><DeloadMoon /><h2>디로딩 분석</h2></div>
+    <p>{analysis ? statusLabel[analysis.calculationStatus] : '분석 상태 확인 필요'}
+      {analysis?.enabled && (weeks ? ' · ' + weeksLabel(weeks) + '/' + weeksLabel(analysis.recommendationThreshold) + '주' : ' · 확정 누적 없음')}</p>
+    {analysis?.recommendationReady && <p className={styles.recommended}>디로딩을 추천해요.</p>}
+    {analysis ? <Button role="switch" aria-checked={analysis.enabled} aria-label="디로딩 분석" loading={controls.busy === 'setting'}
+      pending={!!controls.busy && controls.busy !== 'setting'} onClick={() => void controls.setting(analysis, !analysis.enabled)}>{analysis.enabled ? '분석 ON' : '분석 OFF'}</Button>
+      : <Button loading={training.analysisPending} onClick={training.refresh}>분석 다시 확인</Button>}
+  </Card>
+}
+
+export function DeloadAnalysisSettings({ training, controls, onBack }: { training: TrainingSchedule; controls: DeloadControls; onBack: () => void }) {
+  return <section className={styles.page} aria-label="디로딩 설정">
+    <RecordSubpageHeader title="디로딩 설정" onBack={onBack} backLabel="설정으로" backDisabled={!!controls.busy} />
+    {controls.issue?.action === 'setting' && <StatusNotice error>{controls.issue.text}</StatusNotice>}
+    <DeloadAnalysisCard training={training} controls={controls} />
   </section>
 }
 

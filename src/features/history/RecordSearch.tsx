@@ -21,15 +21,21 @@ export type HistorySearch = {
   region: string
 }
 
+export type ScopedRecordCandidate = {
+  id: string; name: string; scope: HistorySearch['scope']; records: string[]
+  kind?: 'WEIGHT' | 'CARDIO'; aliases?: string[]; region?: string
+}
+
 const scopes = [{ id: 'ROUTINE', name: '루틴별' }, { id: 'EXERCISE', name: '운동별' }]
 const regions = [{ id: 'ALL', name: '전체' }, ...regionCodes.map(id => ({ id, name: catalogGroups[id].label }))]
 const loadIssue = '검색 목록을 불러오지 못했어요.'
 type CandidatePage = { key: string; options: SearchOption[]; nextCursor: string | null }
 
-export function RecordSearch({ api, statistics, scope, revision, timeZone, enabled, open, onOpen, search, onChange, onInvalid, generalOnly = false }: {
+export function RecordSearch({ api, statistics, scope, revision, timeZone, enabled, open, onOpen, search, onChange, onInvalid, generalOnly = false, scopedCandidates }: {
   api: WorkoutApi; statistics: StatisticsApi; scope: Scope; revision: string; timeZone: string; enabled: boolean; open: boolean
   onOpen: (value: boolean) => void; search: HistorySearch; onChange: (value: HistorySearch) => void; onInvalid: (error: unknown) => void
   generalOnly?: boolean
+  scopedCandidates?: ScopedRecordCandidate[]
 }) {
   const { userId, dataGeneration } = scope
   const exercise = search.scope === 'EXERCISE'
@@ -55,6 +61,15 @@ export function RecordSearch({ api, statistics, scope, revision, timeZone, enabl
     setPending(attempt)
     try {
       const next = await readWithDeadline(abort.signal, async signal => {
+        if (scopedCandidates) {
+          const needle = term.normalize('NFC').toLocaleLowerCase()
+          const matches = scopedCandidates.filter(item => item.scope === search.scope && (!regionCode || item.region === regionCode)
+            && [item.name, ...(item.aliases ?? [])].some(name => name.normalize('NFC').toLocaleLowerCase().includes(needle)))
+          return { nextCursor: null, options: matches.map(item => ({
+            id: item.id, name: item.name, description: item.aliases?.join(' · ') ?? '',
+            icon: item.kind && <ExerciseIcon kind={catalogGroups[regionCodes.find(code => code === item.region) ?? (item.kind === 'CARDIO' ? 'CARDIO' : 'OTHER')].icon} />,
+          })) }
+        }
         if (exercise) {
           const result = await statistics.performedExercises({ userId, dataGeneration },
             { kind: 'ALL', groupBy: 'EXERCISE', q: term, regionCode, cursor, sessionScope: generalOnly ? 'GENERAL' : undefined }, signal)
@@ -88,7 +103,7 @@ export function RecordSearch({ api, statistics, scope, revision, timeZone, enabl
       if (flight.current === abort) flight.current = null
       setPending(value => value === attempt ? undefined : value)
     }
-  }, [active, api, dataGeneration, exercise, key, regionCode, statistics, term, timeZone, userId, generalOnly])
+  }, [active, api, dataGeneration, exercise, key, regionCode, statistics, term, timeZone, userId, generalOnly, scopedCandidates, search.scope])
 
   useEffect(() => {
     if (!active) return

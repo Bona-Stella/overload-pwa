@@ -77,7 +77,7 @@ export function ActivityTrendChart({ data, label, unit, deloadBands = [] }: {
           const days = Date.parse(through) - Date.parse(point.id) + 86400000
           return [<rect key={band.id + ':' + point.id} data-deload-band={band.id} x={left + column * (index + (Date.parse(from) - Date.parse(point.id)) / days)}
             y={top} height={bottom - top} width={column * (Date.parse(end) - Date.parse(from) + 86400000) / days}
-            fill="#78B89A" fillOpacity="0.18" aria-hidden="true" />]
+            fill="var(--deload-accent)" fillOpacity="0.18" aria-hidden="true" />]
         }))}
         <path d={`M${left} ${top}V${bottom}H${width - right}`} stroke="var(--border-subtle)" fill="none" aria-hidden="true" />
         {data.map((point, index) => {

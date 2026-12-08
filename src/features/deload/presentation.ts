@@ -1,5 +1,9 @@
-import { addDays, dateInZone, dayOfWeek } from '../home/model.ts'
-import type { ClosedSummary, Routine, Session } from '../workout-online/types.ts'
+import type { ScopedRecordFeed } from '../history/RecordFeed.tsx'
+import type { ScopedRecordCandidate } from '../history/RecordSearch.tsx'
+import type { DeloadRecordsState } from './useDeloadRecords.ts'
+import { workoutExerciseName } from '../workout-local/flow-data.ts'
+import { activeCardio, activeWeights, addDays, dateInZone, dayOfWeek } from '../home/model.ts'
+import type { ClosedSummary, Routine, RoutineSummary, Session, StandardExercise } from '../workout-online/types.ts'
 import type { Fraction, HistoryPeriod, HomeAnalysis, Method, Option, Period, SavedPlan, Split } from './api.ts'
 
 export type DeloadBand = { id: string; from: string; through: string; ongoing?: boolean }
@@ -65,6 +69,14 @@ export function temporaryRoutine(period: Period, plan: SavedPlan): Routine {
     cardioPlacements: plan.current.cardio, weightPlacements: plan.current.weights.map(weight => ({ ...weight, approvedWeightKg: weight.initialWeightKg })) }
 }
 
+export function temporaryRoutineSummary(routine: Routine): RoutineSummary {
+  const weights = activeWeights(routine), cardio = activeCardio(routine)
+  return { id: routine.id, version: routine.version, name: routine.name, firstCardioExerciseName: cardio[0]?.plan.name ?? null,
+    scheduleSummary: { weightExerciseCount: weights.length, cardioExerciseCount: cardio.length,
+      plannedWeightSets: String(weights.reduce((total, weight) => total + weight.setCount, 0)),
+      representativeExerciseNames: [...weights.map(weight => weight.exerciseName), ...cardio.map(item => item.plan.name)].slice(0, 3) } }
+}
+
 // The change endpoint uses the sealed source and returns the authoritative new plans.
 export function methodChoices(period: Period, today: string): Option[] {
   const count = period.source.days.length
@@ -80,4 +92,45 @@ export function methodChoices(period: Period, today: string): Option[] {
     ...(count >= 3 ? [suggestion('TWO', 'FRONT_BACK', [0, 3]), suggestion('TWO', 'EQUAL', [0, 3])] : []),
     suggestion('REST', 'REST', []),
   ]
+}
+
+export type DeloadRecordView = ScopedRecordFeed & {
+  metrics?: { sets: string; officialWorkoutMs: string; cardioActiveMs: string; timingUnknown: number }
+}
+
+export function periodRecordView(period: Period, today: string, data: Pick<DeloadRecordsState, 'sessions' | 'sessionFailed' | 'retrySessions'>,
+  definitions: StandardExercise[], deleted?: ReadonlySet<string>): DeloadRecordView {
+  const candidates = new Map<string, ScopedRecordCandidate>()
+  let sets = 0, cardio = 0n, official = 0n, timingUnknown = 0
+  const rows = data.sessions?.slice().reverse().flatMap(session => {
+    const row = deloadRecordRow(session)
+    if (!row || deleted?.has(row.id)) return []
+    function add(candidate: Omit<ScopedRecordCandidate, 'records'>) {
+      const existing = candidates.get(candidate.id)
+      if (!existing) candidates.set(candidate.id, { ...candidate, records: [session.id] })
+      else if (!existing.records.includes(session.id)) existing.records.push(session.id)
+    }
+    add({ id: 'routine:' + row.routineName, name: row.routineName, scope: 'ROUTINE' })
+    const snapshot = session.snapshot.state
+    sets += snapshot.performedSets.length
+    cardio += BigInt(row.timing.cardioActiveMs)
+    if (row.timing.officialWorkoutMs === null) timingUnknown++
+    else official += BigInt(row.timing.officialWorkoutMs)
+    const actual = new Set([
+      ...snapshot.performedSets.map(set => set.sessionExerciseId),
+      ...snapshot.cardioResults.flatMap(result => result.status === 'COMPLETED' && result.result.activeMs > 0 ? [result.sessionActivityId] : []),
+    ])
+    for (const exercise of snapshot.sessionExercises) {
+      if (!actual.has(exercise.id)) continue
+      const catalog = definitions.find(entry => entry.id === exercise.standardExerciseId)
+      const name = exercise.kind === 'WEIGHT' ? workoutExerciseName(exercise.id, snapshot, session.initialPlan, definitions)
+        : snapshot.appliedPlan.cardioActivities.find(activity => activity.sessionActivityId === exercise.id)?.plan.name ?? catalog?.name
+      if (name) add({ id: exercise.kind + ':' + (exercise.standardExerciseId ?? name), name, scope: 'EXERCISE',
+        kind: exercise.kind, aliases: catalog?.aliases, region: catalog?.reviewedRegionCode ?? undefined })
+    }
+    return [row]
+  })
+  return { id: period.id, from: period.startDate, through: period.closedDate ?? today, rows,
+    candidates: [...candidates.values()], failed: data.sessionFailed, retry: data.retrySessions,
+    metrics: rows ? { sets: String(sets), officialWorkoutMs: String(official), cardioActiveMs: String(cardio), timingUnknown } : undefined }
 }
