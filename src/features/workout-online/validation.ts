@@ -1,6 +1,7 @@
 import { roundedDurationMs } from '../../components/duration.ts'
+import { dateInZone } from '../home/model.ts'
 import { routineTags } from '../home/tags.ts'
-import type { CardioPlan, CompletionAssessment, InitialPlan, Routine, RoutineList, Session, Snapshot, ApprovalResult } from './types.ts'
+import type { CardioPlan, CompletionAssessment, DeloadOrigin, InitialPlan, Routine, RoutineList, Session, Snapshot, ApprovalResult } from './types.ts'
 
 export const object = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 export const uuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v)
@@ -104,11 +105,85 @@ export function routine(v: unknown): v is Routine {
     && array(v.cardioPlacements, x => object(x) && uuid(x.id) && cardioPlan(x.plan) && nullable(x.deletedAt, instant))
     && unique([...(v.weightPlacements as Routine['weightPlacements']), ...(v.cardioPlacements as Routine['cardioPlacements'])])
 }
+function calendarDate(value: unknown) {
+  if (!text(value) || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(value + 'T00:00:00Z')
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+}
+function validZone(value: unknown) {
+  if (!text(value) || !value || /^[+-]/.test(value)) return false
+  try { new Intl.DateTimeFormat('en', { timeZone: value }); return true } catch { return false }
+}
+function plannedWeight(x: Record<string, unknown>) {
+  return uuid(x.standardExerciseId) && name(x.exerciseName) && targets(x) && equipment(x) && weightKg(x.initialWeightKg)
+}
+const originWeight = (x: unknown) => object(x) && uuid(x.id) && plannedWeight(x)
+  && nullable(x.approvedWeightKg, weightKg) && nullable(x.deletedAt, instant)
+  && (x.loadSemantics === undefined || loadSemantics(x.loadSemantics))
+  && (x.loadSemantics !== 'ASSISTANCE' || x.loadType === 'STACK')
+const originCardio = (x: unknown) => object(x) && uuid(x.id) && cardioPlan(x.plan) && nullable(x.deletedAt, instant)
+const sourcePlacement = (x: Record<string, unknown>) => count(x.sourceWeekday) && x.sourceWeekday <= 7
+  && uuid(x.sourceRoutineId) && counter(x.sourceVersion)
+
+function deloadOrigin(x: unknown): x is DeloadOrigin {
+  if (!object(x) || !uuid(x.periodId) || !uuid(x.planId) || !counter(x.version) || !calendarDate(x.date) || !validZone(x.timeZone)) return false
+  const { content, initialSource } = x
+  return object(content) && name(content.label) && array(content.weights, originWeight) && array(content.cardio, originCardio)
+    && object(initialSource) && name(initialSource.label) && calendarDate(initialSource.date)
+    && array(initialSource.weights, w => object(w) && sourcePlacement(w) && originWeight(w.original) && weightKg(w.weightKg) && targets(w))
+    && array(initialSource.cardio, c => object(c) && sourcePlacement(c) && originCardio(c.original) && cardioPlan(c.target))
+}
+
+function sealedJson(value: unknown) {
+  return JSON.stringify(value, (_key, entry: unknown) => object(entry)
+    ? Object.fromEntries(Object.entries(entry).sort(([a], [b]) => a.localeCompare(b))) : entry)
+}
+export function sameSealedWorkout(a: Pick<Session, 'startedAt' | 'initialPlan'>, b: Pick<Session, 'startedAt' | 'initialPlan'>) {
+  return a.startedAt === b.startedAt && (a.initialPlan.routineId === null || b.initialPlan.routineId === null
+    ? sealedJson(a.initialPlan) === sealedJson(b.initialPlan) : JSON.stringify(a.initialPlan) === JSON.stringify(b.initialPlan))
+}
+
+export function sessionSourceChanged(known: Session | null | undefined, next: Session) {
+  return known?.id === next.id && (known.initialPlan.routineId === null || next.initialPlan.routineId === null)
+    && !sameSealedWorkout(known, next)
+}
+
 export function initialPlan(v: unknown): v is InitialPlan {
-  return object(v) && v.schemaVersion === 2 && uuid(v.routineId) && name(v.routineName) && counter(v.routineVersion)
-    && array(v.weightExercises, x => object(x) && uuid(x.sessionExerciseId) && uuid(x.sourcePlacementId) && uuid(x.standardExerciseId) && name(x.exerciseName)
-      && targets(x) && equipment(x) && weightKg(x.initialWeightKg) && weightKg(x.approvedWeightKg))
-    && array(v.cardioActivities, x => object(x) && uuid(x.sessionActivityId) && uuid(x.sourcePlacementId) && cardioPlan(x.plan))
+  if (!object(v) || v.schemaVersion !== 2 || !name(v.routineName) || !counter(v.routineVersion)) return false
+  const deload = v.routineId === null
+  if (!array(v.weightExercises, x => object(x) && uuid(x.sessionExerciseId) && uuid(x.sourcePlacementId) && plannedWeight(x)
+    && (deload ? x.approvedWeightKg === null : weightKg(x.approvedWeightKg)))
+    || !array(v.cardioActivities, x => object(x) && uuid(x.sessionActivityId) && uuid(x.sourcePlacementId) && cardioPlan(x.plan))) return false
+  if (!deload) return uuid(v.routineId) && v.deloadOrigin === undefined
+  const origin = v.deloadOrigin
+  if (!deloadOrigin(origin) || origin.version !== v.routineVersion || origin.content.label !== v.routineName
+    || origin.content.weights.length !== v.weightExercises.length || origin.content.cardio.length !== v.cardioActivities.length) return false
+  const weights = v.weightExercises as InitialPlan['weightExercises']
+  const cardio = v.cardioActivities as InitialPlan['cardioActivities']
+  return new Set([...weights.map(w => w.sessionExerciseId), ...cardio.map(c => c.sessionActivityId)]).size === weights.length + cardio.length
+    && unique([...origin.content.weights, ...origin.content.cardio])
+    && weights.every((w, i) => {
+      const original = origin.content.weights[i]
+      return w.sourcePlacementId === original.id && original.deletedAt === null
+        && w.standardExerciseId === original.standardExerciseId && w.exerciseName === original.exerciseName
+        && w.manufacturerId === original.manufacturerId && w.loadType === original.loadType
+        && w.setCount === original.setCount && w.minReps === original.minReps && w.maxReps === original.maxReps
+        && w.initialWeightKg === original.initialWeightKg
+    })
+    && cardio.every((c, i) => c.sourcePlacementId === origin.content.cardio[i].id && origin.content.cardio[i].deletedAt === null
+      && sealedJson(c.plan) === sealedJson(origin.content.cardio[i].plan))
+}
+
+export function deloadSnapshot(value: Snapshot) {
+  return value.approvalRequests.length === 0 && value.performedSets.every(s => s.weightContext.kind === 'TODAY_ONLY')
+}
+
+export function assessmentMatchesPlan(plan: InitialPlan, result: CompletionAssessment | null) {
+  if (result === null) return true
+  const recordOnly = result.ruleVersion === 'deload-record-only-v1'
+  return plan.routineId !== null ? !recordOnly : recordOnly && result.overallWeightPlanComplete === null
+    && !result.pendingApprovals?.length
+    && result.exercises.every(e => !e.eligible && e.advice === 'UNAVAILABLE' && e.comparisonContext === null && e.benchmarkEvidence === null)
 }
 export function approvalResults(v: unknown): v is ApprovalResult[] {
   return array(v, x => object(x) && uuid(x.id) && uuid(x.sessionExerciseId) && counter(x.sequence) && ['APPLIED', 'PENDING', 'NOT_APPLIED'].includes(String(x.status))
@@ -214,14 +289,23 @@ export const achievement = (v: unknown) => object(v) && counter(v.plannedExercis
 const achievementDetail = (v: unknown) => object(v) && uuid(v.sessionExerciseId) && uuid(v.initialSlotId)
   && (v.kind === 'WEIGHT' || v.kind === 'CARDIO') && achievementStatus(v.status) && array(v.reasonCodes, text)
 export function session(v: unknown): v is Session {
-  return object(v) && uuid(v.userId) && counter(v.dataGeneration) && uuid(v.id) && status(v.status) && counter(v.version)
+  if (!(object(v) && uuid(v.userId) && counter(v.dataGeneration) && uuid(v.id) && status(v.status) && counter(v.version)
     && instant(v.startedAt) && nullable(v.timingEditorStartedAt, instant) && workoutTiming(v.timing, v.status !== 'ACTIVE')
     && (v.status === 'ACTIVE' && v.recordCorrected === undefined || typeof v.recordCorrected === 'boolean') && text(v.workoutDate) && /^\d{4}-\d{2}-\d{2}$/.test(v.workoutDate) && text(v.startedTimeZone)
     && uuid(v.editorDeviceId) && counter(v.writerEpoch) && counter(v.localRevision) && instant(v.lastWorkoutSyncedAt)
     && initialPlan(v.initialPlan) && nullable(v.lastSnapshotSavedAt, instant) && object(v.snapshot) && snapshot(v.snapshot.state)
     && (v.loadSemanticsByExercise === undefined || loadSemanticsByExercise(v.loadSemanticsByExercise))
     && approvalResults(v.snapshot.approvalResults) && array(v.snapshot.recordedContexts, x => object(x) && uuid(x.setId) && text(x.approvalStateAtRecording) && nullable(x.approvedWeightKgAtRecording, weightKg))
-    && nullable(v.endedAt, instant) && nullable(v.closedAt, instant) && nullable(v.deletedAt, instant) && nullable(v.completionAssessment, assessment) && nullable(v.achievement, achievement) && array(v.achievementDetails, achievementDetail)
+    && nullable(v.endedAt, instant) && nullable(v.closedAt, instant) && nullable(v.deletedAt, instant) && nullable(v.completionAssessment, assessment) && nullable(v.achievement, achievement) && array(v.achievementDetails, achievementDetail))) return false
+  const { initialPlan: plan, snapshot: saved, completionAssessment, startedAt } = v as unknown as Session
+  if (!assessmentMatchesPlan(plan, completionAssessment)) return false
+  if (plan.routineId !== null) return v.deloadPeriodId === undefined && v.deloadPlanId === undefined
+  return v.deloadPeriodId === plan.deloadOrigin.periodId && v.deloadPlanId === plan.deloadOrigin.planId
+    && v.workoutDate === plan.deloadOrigin.date && v.startedTimeZone === plan.deloadOrigin.timeZone
+    && dateInZone(new Date(startedAt), plan.deloadOrigin.timeZone).padStart(10, '0') === plan.deloadOrigin.date
+    && (v.status === 'FINISHED') === (completionAssessment !== null)
+    && deloadSnapshot(saved.state) && saved.approvalResults.length === 0
+    && saved.recordedContexts.every(c => c.approvalStateAtRecording === 'TODAY_ONLY' && c.approvedWeightKgAtRecording === null)
 }
 /** Normalize user drafts without rounding or binary floating-point conversion. */
 export function decimalDraft(value: string): string {

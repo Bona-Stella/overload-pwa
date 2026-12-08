@@ -56,16 +56,17 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   })
   useLayoutEffect(() => { onController?.(controller); return () => onController?.(null) }, [controller, onController])
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
-  const progress = useProgressAssessment(state.workout, authenticated ? assessmentApi : undefined)
-  const benchmarks = useWorkoutBenchmarks(state.workout, authenticated ? assessmentApi : undefined, recordsRevision)
   const workout = state.workout
-  const lookupApi = authenticated && state.writable && authorized() && !preparingSummary && !workout?.finish ? recentApi : undefined
+  const deload = workout?.initialPlan.routineId === null
+  const progress = useProgressAssessment(workout, authenticated && !deload ? assessmentApi : undefined)
+  const benchmarks = useWorkoutBenchmarks(workout, authenticated && !deload ? assessmentApi : undefined, recordsRevision)
+  const lookupApi = authenticated && !deload && state.writable && authorized() && !preparingSummary && !workout?.finish ? recentApi : undefined
   const editorKey = workout ? JSON.stringify(localKey(workout)) : undefined
   const weightItems = workout?.snapshot.appliedPlan.weightExercises.flatMap(plan => {
     const lookup = weightLookup(workout, plan.sessionExerciseId)
     return lookup ? [lookup] : []
   }) ?? []
-  const cardioItems = workout?.snapshot.appliedPlan.cardioActivities.flatMap(plan => {
+  const cardioItems = deload ? [] : workout?.snapshot.appliedPlan.cardioActivities.flatMap(plan => {
     const lookup = cardioLookup(plan)
     return lookup ? [lookup] : []
   }) ?? []

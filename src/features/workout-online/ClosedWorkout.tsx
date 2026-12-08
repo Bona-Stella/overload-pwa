@@ -55,9 +55,10 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
   const [presentedVersion, setPresentedVersion] = useState<string | null>(null)
   const [retry, setRetry] = useState(0)
   const server = view?.state.server
+  const deload = server?.initialPlan.routineId === null
   const stale = !!server && olderRecordVersion(server.version, view?.state.minimumVersion)
   const ready = accountReady && view && !view.state.busy && (server && !stale
-    ? !!server.deletedAt || review?.version === server.version : !!view.state.issue)
+    ? !!server.deletedAt || deload || review?.version === server.version : !!view.state.issue)
   const showRecord = accountReady && !stale && !!server && (ready || presentedVersion === server.version || summary && presentedVersion !== null)
   const [lastIssue, setLastIssue] = useState<string | null>(null)
   const issue = view?.state.busy ? lastIssue : view?.state.issue ?? lastIssue
@@ -111,7 +112,8 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
     })
     return () => { cancelled = true; unsubscribe(); c.stop(); void store?.close() }
   }, [api, accountReady, cache, scope, recordId, getListVersion, retry, persistence, summary])
-  const writable = !!(accountReady && !stale && !view?.state.changesIssue && view?.state.writable && review?.verified && review.version === view.state.server?.version)
+  const writable = !!(accountReady && !stale && !view?.state.changesIssue && view?.state.writable
+    && (deload || review?.verified && review.version === view.state.server?.version))
   if (accountReady && server?.deletedAt) return <>
     <RecordSubpageHeader title={summary ? '운동 기록 요약' : '운동 기록 상세'} onBack={onBack} backLabel={backLabel} />
     <StatusNotice>삭제된 운동입니다. 기록을 변경할 수 없습니다.</StatusNotice>
@@ -126,7 +128,8 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
           : <LoadingSkeleton layout="detail" label="운동 기록을 확인하는 중입니다." />}
     </>}
     {view?.state.server && <div hidden={!showRecord}>
-      <ClosedWorkoutView {...view} writesReady={writable} accountReady={accountReady} manufacturers={manufacturers} definitions={definitions} onBack={onBack} backLabel={backLabel} summary={summary} renderReview={correcting => <SavedWeightReview api={api} session={view.state.server!} cached={cache.get(recordId)?.review} readOnly={!summary} disabled={correcting||!writable||view.state.busy||!!view.state.pending&&view.state.pending.status==='PENDING'} authorized={authorized} onChanged={view.controller.refresh} onRoutineApproved={onRoutineApproved} onReadSettled={onReviewSettled} onInvalidRead={view.controller.invalidateRead}/>} />
+      <ClosedWorkoutView {...view} writesReady={writable} accountReady={accountReady} manufacturers={manufacturers} definitions={definitions} onBack={onBack} backLabel={backLabel} summary={summary}
+        renderReview={deload ? undefined : correcting => <SavedWeightReview api={api} session={view.state.server!} cached={cache.get(recordId)?.review} readOnly={!summary} disabled={correcting||!writable||view.state.busy||!!view.state.pending&&view.state.pending.status==='PENDING'} authorized={authorized} onChanged={view.controller.refresh} onRoutineApproved={onRoutineApproved} onReadSettled={onReviewSettled} onInvalidRead={view.controller.invalidateRead}/>} />
     </div>}
   </>
 }

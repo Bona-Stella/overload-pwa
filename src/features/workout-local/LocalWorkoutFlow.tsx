@@ -545,7 +545,7 @@ export function LocalWorkoutView({ settings, state, liveState = state, controlle
     </>
   }
   return <>
-    <WorkoutFrame hidden={!visible} routine={workout.initialPlan.routineName} deload={false} exerciseScroll={exerciseScroll}
+    <WorkoutFrame hidden={!visible} routine={workout.initialPlan.routineName} deload={workout.initialPlan.routineId === null} exerciseScroll={exerciseScroll}
       feedback={<Toast toast={feedback.toast} onDismiss={feedback.dismiss} passThrough
         bottomClearance="max(0px, calc(var(--workout-footer-height, 0px) - env(safe-area-inset-bottom)))" />}
       workoutMs={totals.workoutMs} weightTime={{ accumulatedMs: totals.accumulatedWeightMs, emphasized: performingWeight }}
@@ -610,7 +610,7 @@ export function LocalWorkoutView({ settings, state, liveState = state, controlle
         plan.weightExercises = order.weights.map(next => plan.weightExercises.find(e => e.sessionExerciseId === next)!)
         plan.cardioActivities = order.cardio.map(next => plan.cardioActivities.find(e => e.sessionActivityId === next)!)
       }, true)} />}
-    {modal === 'weight' && weight && <WeightChange saveIssue={issue} weight={weight} progressionAllowed={matchesOriginalCombination(workout.initialPlan, workout.snapshot, id)}
+    {modal === 'weight' && weight && <WeightChange saveIssue={issue} weight={weight} progressionAllowed={workout.initialPlan.routineId !== null && matchesOriginalCombination(workout.initialPlan, workout.snapshot, id)}
       progressionNote="승인 요청을 서버에 저장하며, 적용 여부를 별도로 확인합니다." onClose={() => setModal(null)}
       onSave={async (value, mode) => {
         feedback.clear()

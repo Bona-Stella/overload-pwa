@@ -158,7 +158,9 @@ export class ClosedWorkoutController {
     switch (write.kind) {
       case 'records': return this.api.records(this.scope, this.id, write.body, this.abort.signal)
       case 'delete': return this.api.deleteSession(this.scope, this.id, write.body.expectedVersion, this.abort.signal)
-      case 'approval': return this.api.resolveClosed(this.scope, this.id, write.body, this.abort.signal)
+      case 'approval':
+        if (this.state.server?.initialPlan.routineId === null) this.conflict('디로딩 기록에는 공식 중량을 승인할 수 없습니다.')
+        return this.api.resolveClosed(this.scope, this.id, write.body, this.abort.signal)
     }
   }
   private async send(write: ClosedWrite) {
@@ -198,7 +200,7 @@ export class ClosedWorkoutController {
   edit = (body: RecordEdit) => this.submit({ kind: 'records', body })
   delete = (expectedVersion = this.state.server!.version) => this.submit({ kind: 'delete', body: { dataGeneration: this.scope.dataGeneration, expectedVersion } })
   approvalContext = async (exerciseId: string, expectedVersion: string) => {
-    if (!this.canWrite() || this.state.busy || this.state.server?.version !== expectedVersion) return null
+    if (!this.canWrite() || this.state.busy || this.state.server?.version !== expectedVersion || this.state.server.initialPlan.routineId === null) return null
     try {
       const review = await this.api.weightReview(this.scope, this.id, this.abort.signal)
       if (!this.canWrite()) return null
@@ -209,7 +211,7 @@ export class ClosedWorkoutController {
     } catch (error) { this.failure(error); return null }
   }
   resolve = async (exerciseId: string, expectedVersion: string, reapproval?: { routineVersion: string; weight: string; eventId: string | null; nextWeight: string }) => {
-    if (this.state.busy || !this.canWrite() || !this.state.server) return false
+    if (this.state.busy || !this.canWrite() || !this.state.server || this.state.server.initialPlan.routineId === null) return false
     const server = this.state.server
     try {
       if (server.version !== expectedVersion) this.conflict('화면의 기록이 바뀌었습니다. 최신 기록을 확인하고 다시 선택해 주세요.')

@@ -59,7 +59,7 @@ export function SavedWeightReview({api,session,cached,readOnly,disabled,onChange
    awaitingHistory.current = null
    setView(saved)
    setIssue('')
-   if (confirmed && saved.routineVersion !== null) onRoutineApproved?.(saved, session.initialPlan.routineId, saved.routineVersion)
+   if (confirmed && saved.routineVersion !== null && session.initialPlan.routineId !== null) onRoutineApproved?.(saved, session.initialPlan.routineId, saved.routineVersion)
    if (confirmed || (!readOnly && saved.version !== session.version)) void onChanged()
   }).catch(error => {
    if (authorizedRead() && !onInvalidRead?.(error)) {
@@ -118,7 +118,7 @@ export function SavedWeightReview({api,session,cached,readOnly,disabled,onChange
    if(!mounted.current||!access.current()||abort.signal.aborted)return false
    if(!confirmsApproval(saved,body.approvals))throw Error('unconfirmed')
    awaitingHistory.current=null
-   if(saved.routineVersion!==null)onRoutineApproved?.(saved,session.initialPlan.routineId,saved.routineVersion)
+   if(saved.routineVersion!==null&&session.initialPlan.routineId!==null)onRoutineApproved?.(saved,session.initialPlan.routineId,saved.routineVersion)
    setView(saved);await onChanged();return true
   }catch{
    if(mounted.current&&access.current()&&!abort.signal.aborted){setIssue(submitted.acknowledged ? historyCheckIssue : '중량 승인 결과를 확인하지 못했어요. 승인 이력을 다시 확인해 주세요.');setReload(n=>n+1)}

@@ -8,7 +8,11 @@ import { resolve, relative, isAbsolute } from 'node:path'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
 
-test('real React reconciliation respects workout, settings, account, generation and late-response boundaries', { timeout: 60000 }, async t => {
+test('real React reconciliation respects workout, settings, account, generation and late-response boundaries', { timeout: 60000 }, t => workspaceBoundary(t))
+
+test('IndexedDB restores a sealed deload without accepting different session ownership', { timeout: 60000 }, t => workspaceBoundary(t, true))
+
+async function workspaceBoundary(t, indexedDBOnly = false) {
   const directory = resolve('logs/workspace-boundary'), profile = resolve(directory, 'profile-' + crypto.randomUUID())
   await mkdir(profile, { recursive: true })
   const stub = `import {createElement, useEffect, useState} from 'react';
@@ -97,6 +101,7 @@ test('real React reconciliation respects workout, settings, account, generation 
       const fixture = req.originalUrl?.includes('?access=') ? 'workout-access-ui'
         : req.originalUrl?.includes('?surface=cardio') ? 'cardio-surface-ui' : 'workspace-boundary'
       res.setHeader('Content-Type', 'text/html')
+      if (indexedDBOnly) { res.end('<!doctype html><title>IndexedDB test</title>'); return }
       const viewport = fixture !== 'workspace-boundary' ? '<meta name="viewport" content="width=device-width,initial-scale=1">' : ''
       res.end(await vite.transformIndexHtml('/boundary', `<!doctype html><html><head>${viewport}</head><body><div id="root"></div><script type="module" src="/tests/fixtures/${fixture}.jsx"></script></body></html>`))
     }) },
@@ -126,6 +131,52 @@ test('real React reconciliation respects workout, settings, account, generation 
     }
     ws.onclose = () => { for (const p of pending.values()) p.reject(Error('Browser closed')); pending.clear() }
     await send('Runtime.enable'); await send('Page.enable'); await send('Page.navigate', { url: origin + '/boundary' })
+    if (indexedDBOnly) {
+      await wait(() => evaluate("document.title === 'IndexedDB test'"))
+      const result = await evaluate(`(async () => {
+        const { WorkoutStore } = await import('/src/features/workout-online/storage.ts')
+        const { OfflineAccess } = await import('/src/features/workout-local/offline-access.ts')
+        const { applyLocalChange, editDraft, completeSet } = await import('/src/features/workout-local/model.ts')
+        const { rememberWorkoutGeneration } = await import('/src/features/workout-online/workout-generation.ts')
+        const { deloadSession, session, SESSION_EXERCISE } = await import('/tests/fixtures/workout-online-data.mjs')
+        const writer = new WorkoutStore()
+        const device = await writer.deviceId(true)
+        const scope = { userId: crypto.randomUUID(), dataGeneration: '1' }
+        const server = deloadSession({ ...scope, editorDeviceId: device })
+        await writer.saveSession(scope, server)
+        const local = await writer.openLocal(server, () => true)
+        const edited = applyLocalChange(local, draft => {
+          editDraft(draft, SESSION_EXERCISE, 1, { reps: '8' })
+          completeSet(draft, SESSION_EXERCISE, 1, Date.parse(server.startedAt) + 1000)
+        })
+        await writer.saveLocal(edited, local.editVersion, () => true)
+        const access = new OfflineAccess(writer)
+        await access.identity(scope.userId)
+        access.scope(scope)
+        await access.grant(edited, () => true)
+        await writer.close()
+        const reader = new WorkoutStore()
+        const restored = await new OfflineAccess(reader).source()
+        const sameIdGeneral = session({ ...scope, id: server.id, editorDeviceId: device, version: '2' })
+        const conflictingSaved = await reader.saveSession(scope, sameIdGeneral)
+        const stillLocal = await reader.readLocal(edited)
+        rememberWorkoutGeneration({ ...scope, dataGeneration: '2' })
+        const retired = await new OfflineAccess(reader).source()
+        const retiredWriteBlocked = await reader.saveSession(scope, server).then(() => false, error => error.name === 'LocalWriteBlocked')
+        await reader.close()
+        return {
+          routineId: restored?.server.initialPlan.routineId,
+          periodId: restored?.workout.initialPlan.deloadOrigin.periodId === server.deloadPeriodId,
+          weight: restored?.workout.snapshot.performedSets[0].weightKg,
+          revision: stillLocal?.localRevision,
+          conflictingSaved,
+          retired: retired === null,
+          retiredWriteBlocked,
+        }
+      })()`)
+      assert.deepEqual(result, { routineId: null, periodId: true, weight: '50', revision: '1', conflictingSaved: false, retired: true, retiredWriteBlocked: true })
+      return
+    }
     await wait(() => evaluate(`typeof window.renderBoundary==="function"&&!!document.querySelector('[aria-label="운동 분석 메뉴"]')`))
     await evaluate(`window.loadedRecordCard=document.querySelector('.record-statistics-body');window.renderBoundary('A','0',false,false,'home')`)
     await wait(() => evaluate("!!document.querySelector('[aria-label=홈]')"))
@@ -895,4 +946,4 @@ test('real React reconciliation respects workout, settings, account, generation 
     assert(!isAbsolute(own) && /^profile-[a-f0-9-]+$/.test(own))
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
-})
+}

@@ -612,9 +612,11 @@ PHASE 1-03-B-02에서 카탈로그·루틴·세션·성장의 부하 의미를 �
 | 전체 운동 데이터 초기화·회원 탈퇴 | 각 상세에서 선택적으로 루틴을 내보낼 수 있고 현재 세션의 대표 이메일 증명 뒤 최종 확인합니다. 초기화는 계정·로그인과 세션을 유지하며 운동 세대를 바꿉니다. 탈퇴는 계정·신원·세션을 삭제하고 브라우저에서 해당 계정 접근과 저장 데이터를 정리합니다. [초기화](#n04b-workout-reset-handoff) · [탈퇴](#n05b-account-withdrawal-handoff) · [설정 화면 검사](../../tests/settings-reload.test.mjs) · [탈퇴 검사](../../tests/account-withdrawal.test.mjs) |
 | PC·모바일·PWA | 공통 검수의 마지막 문서화된 기준은 4175 HTTP·신뢰 CA의 4176 HTTPS 및 Flyway V62입니다. 정적 앱 셸, 설치 안내, 설정 앱 재로드 및 활성 탭 재조회 경계를 적용합니다. 기존 데스크톱·모바일 Chromium 기록과 최신 iPhone Safari·설치형 PWA 및 장기 실사용 확인은 각각의 실행 근거로 판단합니다. [검수 환경](../../../overload-server/docs/engineering/test-environment.md#공통-4175) · [PWA 규칙](#11-pwa-개발-규칙) |
 
-**현행 범위의 경계.** 디로딩 분석·기간 조회와 일반 쓰기 보호는 연결돼 있습니다. PWA 디로딩 설정 및 G6의 기간·임시 계획 편집, 디로딩 START와 혼재 세션 검증은 후속 범위입니다. 공통 서버 실행 상태·운영 DB·iPhone 실기기는 이번 소스 대조에서 새로 확인하지 않았습니다. [G6 연동](backend-ui-v0.9.md#g6-실제-연동-선행조건)
+**현행 범위의 경계.** 디로딩 분석·기간 조회, 일반 쓰기 보호, 일반·디로딩 세션의 공통 파싱·로컬 저장·복원·동기화가 연결돼 있습니다. 디로딩 설정·시작, 임시 계획 관리, 기간 전이와 기간별 기록·통계 화면은 후속 범위입니다. [G6 연동](backend-ui-v0.9.md#g6-실제-연동-선행조건)
 
 **2026-12-08 · PHASE 2-02.** PWA `44d6643`와 서버 `68161fd2` 소스를 기준으로 [v1.8](../product/Overload_Deloading_Design_Specification_v1.8.md)과 [후속 개발 계획](../../../overload-server/docs/plans/phase-2-deloading.md)을 갱신했다. G6는 혼재 응답·로컬 보호를 먼저 연결한 뒤 홈·설정·기간·운동·이력 순으로 진행한다. 이번 검증은 문서 diff·링크·정책 일관성에 한정했으며 PC·iPhone 실행 검증은 2-05 범위다.
+
+**2026-12-08 · PHASE 2-04-A.** PWA `ab4de812`와 서버 `d538468`을 기준으로 디로딩 소속을 공통 세션 및 IndexedDB DB3/schema2, 고정 요청·ACK와 기존 편집권·세대 보호에 연결했다. [집중 검증과 후속 연동 조건](../../../overload-server/docs/plans/phase-2-deloading.md#2-04-a-프런트엔드-인수인계)
 
 **이전 검증 기준.** 2026-12-02 CD 통합 안정화는 FRONT `e1a26cb`·BACKEND `81e3237`, 공통 4175 V55를 확인했습니다. 전체 688건, 실행기 집중 9건, lint·TypeScript·빌드와 격리 V55 Chrome 세 모드는 당시 3C-Final 결과입니다. [실행 결과](../../../overload-server/docs/engineering/test-environment.md#확인한-이전-실행-결과)
 

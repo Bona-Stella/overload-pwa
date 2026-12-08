@@ -21,6 +21,7 @@ export function resultView(set: PerformedSet): SetResult {
     mode: set.weightContext.kind === 'INITIAL_APPROVED' ? 'approved' : set.weightContext.kind === 'APPROVAL_REQUEST' ? 'progression' : 'today' }
 }
 export function weightLookup(workout: LocalWorkout, id: string): WeightLookup | null {
+  if (workout.initialPlan.routineId === null) return null
   const plan = workout.snapshot.appliedPlan.weightExercises.find(p => p.sessionExerciseId === id)
   const standardExerciseId = workout.snapshot.sessionExercises.find(e => e.id === id)?.standardExerciseId
   if (!plan || !standardExerciseId) return null
@@ -42,7 +43,8 @@ function weightInputs(workout: LocalWorkout, plan: LocalWorkout['snapshot']['app
   const working = workout.weights[id]
   const suggestion = recentPerformance(workout, id, suggestions)
   const previous = new Map(suggestion?.value?.previousRepetitions?.sets.map(set => [set.ordinal, { reps: String(set.reps) }]))
-  const workingKg = working?.initial ? suggestedWeight(suggestion, workout.loadSemanticsByExercise?.[id]) : working?.value ?? ''
+  const workingKg = working?.initial && workout.initialPlan.routineId !== null
+    ? suggestedWeight(suggestion, workout.loadSemanticsByExercise?.[id]) : working?.value ?? ''
   const draftFor = (ordinal: number, pending?: Partial<SetDraft>): SetDraft => ({
     weight: workingKg,
     reps: previous.get(ordinal)?.reps ?? suggestedReps(plan.minReps, plan.maxReps),

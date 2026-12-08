@@ -69,9 +69,20 @@ export type UpdateRoutine = { tag?:RoutineTag|null; dataGeneration: Counter; exp
   cardioPlacements: { mode: 'NEW' | 'EXISTING' | 'RESTORE'; id: UUID; plan: CardioPlan }[];
   weightApprovals: { placementId: UUID; nextApprovedWeightKg: Decimal; occurredAt: Instant }[] }
 export type Start = { id: UUID; dataGeneration: Counter; routineId: UUID; editorDeviceId: UUID; startedAt: Instant; workoutDate: string; startedTimeZone: string }
-export type InitialPlan = { schemaVersion: 2; routineId: UUID; routineName: string; routineVersion: Counter;
-  weightExercises: (Equipment & { sessionExerciseId: UUID; sourcePlacementId: UUID; standardExerciseId: UUID; exerciseName: string; setCount: number; minReps: number; maxReps: number; initialWeightKg: Decimal; approvedWeightKg: Decimal })[];
-  cardioActivities: { sessionActivityId: UUID; sourcePlacementId: UUID; plan: CardioPlan }[] }
+type PlannedWeight = Equipment & { standardExerciseId: UUID; exerciseName: string; setCount: number; minReps: number; maxReps: number; initialWeightKg: Decimal }
+type InitialWeight<Approved> = PlannedWeight & { sessionExerciseId: UUID; sourcePlacementId: UUID; approvedWeightKg: Approved }
+type OriginWeight = PlannedWeight & { id: UUID; approvedWeightKg: Decimal | null; deletedAt: Instant | null; loadSemantics?: LoadSemantics }
+type OriginCardio = { id: UUID; plan: CardioPlan; deletedAt: Instant | null }
+type SourcePlacement = { sourceWeekday: number; sourceRoutineId: UUID; sourceVersion: Counter }
+export type DeloadOrigin = { periodId: UUID; planId: UUID; version: Counter; date: string; timeZone: string;
+  content: { label: string; weights: OriginWeight[]; cardio: OriginCardio[] };
+  initialSource: { label: string; date: string;
+    weights: (SourcePlacement & { original: OriginWeight; weightKg: Decimal; setCount: number; minReps: number; maxReps: number })[];
+    cardio: (SourcePlacement & { original: OriginCardio; target: CardioPlan })[] } }
+export type InitialPlan = { schemaVersion: 2; routineName: string; routineVersion: Counter;
+  cardioActivities: { sessionActivityId: UUID; sourcePlacementId: UUID; plan: CardioPlan }[] } & (
+  { routineId: UUID; deloadOrigin?: never; weightExercises: InitialWeight<Decimal>[] }
+  | { routineId: null; deloadOrigin: DeloadOrigin; weightExercises: InitialWeight<null>[] })
 export type ActiveWeightContext = { kind: 'INITIAL_APPROVED' | 'TODAY_ONLY'; requestId: null } | { kind: 'APPROVAL_REQUEST'; requestId: UUID }
 export type WeightContext = ActiveWeightContext | { kind: 'UNVERIFIED'; requestId: null }
 export type BodyweightLoad = { additionalWeightKg: Decimal }
@@ -115,6 +126,7 @@ export type AchievementDetail = {
   sessionExerciseId: UUID; initialSlotId: UUID; kind: 'WEIGHT' | 'CARDIO'; status: AchievementStatus; reasonCodes: string[]
 }
 export type Session = Scope & { id: UUID; status: 'ACTIVE' | 'FINISHED' | 'AUTO_CLOSED'; version: Counter; startedAt: Instant; workoutDate: string; startedTimeZone: string;
+  deloadPeriodId?: UUID; deloadPlanId?: UUID;
   timingEditorStartedAt: Instant | null; timing: WorkoutTiming; recordCorrected?: boolean;
   editorDeviceId: UUID; writerEpoch: Counter; localRevision: Counter; lastWorkoutSyncedAt: Instant; initialPlan: InitialPlan; lastSnapshotSavedAt: Instant | null;
   loadSemanticsByExercise?: Record<UUID, LoadSemantics>;

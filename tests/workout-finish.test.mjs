@@ -9,7 +9,7 @@ import * as m from '../src/features/workout-local/model.ts'
 import * as s from '../src/features/workout-local/sync-state.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
 import { closedWriteFact } from '../src/features/workout-online/closed-model.ts'
-import { session, scope, bootstrap, SESSION_EXERCISE as E, OTHER, DEVICE, routine } from './fixtures/workout-online-data.mjs'
+import { session, deloadSession, scope, bootstrap, SESSION_EXERCISE as E, OTHER, DEVICE, routine } from './fixtures/workout-online-data.mjs'
 
 const at=Date.parse('2026-11-01T01:00:00Z'),clone=structuredClone
 beforeEach(context => { context.mock.method(Date, 'now', () => at) })
@@ -34,6 +34,27 @@ test('auth transport permits only the bounded closed-list GET query and retains 
   await assert.rejects(()=>api.workoutRequest('/api/v1/routines?limit=20','GET',undefined,signal),{code:'INVALID_REQUEST'});assert.equal(calls.length,4)
 })
 function finishAck(w,version='1'){return{...scope,sessionId:w.sessionId,status:'FINISHED',writerEpoch:w.writerEpoch,acceptedLocalRevision:w.finish.request.localRevision,version,currentVersion:version,deletedAt:null,snapshotSavedAt:new Date(at).toISOString(),lastWorkoutSyncedAt:new Date(at).toISOString(),endedAt:w.finish.endedAt,closedAt:new Date(at+50).toISOString(),completionAssessment:assessment(version),achievement:null,approvalResults:[],duplicate:false}}
+test('a fixed deload FINISH restores verbatim and only accepts its record-only assessment', () => {
+  const server = deloadSession()
+  const w = change(m.createLocalWorkout(server), workout => complete(workout, 1))
+  s.intendFinish(w, at + 10)
+  s.sealFinish(w)
+  const restored = JSON.parse(JSON.stringify(w))
+  assert.ok(localWorkout(restored))
+  assert.equal(restored.finish.requestJson, w.finish.requestJson)
+  assert.equal(JSON.parse(restored.finish.requestJson).snapshot.performedSets[0].weightContext.kind, 'TODAY_ONLY')
+  const wrong = finishAck(restored)
+  assert.throws(() => s.acceptFinish(restored, wrong), s.SyncStateConflict)
+  const accepted = { ...wrong, completionAssessment: { ...wrong.completionAssessment,
+    ruleVersion: 'deload-record-only-v1', overallWeightPlanComplete: null } }
+  s.acceptFinish(restored, accepted)
+  assert.ok(localWorkout(restored))
+  const closed = { ...server, status: 'FINISHED', endedAt: accepted.endedAt,
+    localRevision: restored.localRevision, completionAssessment: accepted.completionAssessment }
+  assert.ok(s.matchesFinish(restored, closed))
+  const other = deloadSession({ deloadPeriodId: OTHER })
+  assert.equal(s.matchesFinish(restored, { ...closed, initialPlan: other.initialPlan, deloadPeriodId: OTHER }), false)
+})
 async function editor(options={}){
   let stored=options.stored??local(),server=options.server??session(),online=true,authorized=true,held=true,fail=()=>false,fixedFinish
   const calls=[],seen=[],store={openLocal:async()=>clone(stored),readLocal:async()=>clone(stored),saveSession:async(_scope,value)=>{seen.push(clone(value))},saveLocal:async(value,expected,guard)=>{if(!guard()||fail(value,stored))throw new LocalStoreError();assert.equal(expected,stored.editVersion);stored=clone(value)}}

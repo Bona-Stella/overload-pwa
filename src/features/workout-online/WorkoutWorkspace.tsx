@@ -1041,7 +1041,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
           void controller.showDetail(workoutRoute).finally(() => setRecheckingWorkoutLoad(false))
         }} />
       {!state.issue && !recheckingWorkoutLoad && <LoadingSkeleton layout="workout" label="운동 정보를 확인하는 중입니다." />}</>}
-    {inHandoff && session && (showHandoffRoutine && state.scope && state.data
+    {inHandoff && session && (showHandoffRoutine && session.initialPlan.routineId !== null && state.scope && state.data
       ? <HandoffRoutine key={session.id} api={api} scope={state.scope} routineId={session.initialPlan.routineId}
           definitions={sessionDefinitions} activities={activities} manufacturers={state.data.manufacturers}
           onBack={() => navigateBack(() => setHandoffRoutine(null, true))} />
@@ -1049,7 +1049,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
         <WorkoutHandoff key={session.id} session={session} saved={state.copySaved} busy={state.busy}
           readDevices={deviceOwner ? readHandoffDevices : undefined}
           definitions={sessionDefinitions} onRefresh={() => void recheckWorkoutSession(session.id)}
-          onTakeover={controller.takeover} onRoutine={() => setHandoffRoutine(session.id)} /></>)}
+          onTakeover={controller.takeover} onRoutine={session.initialPlan.routineId === null ? undefined : () => setHandoffRoutine(session.id)} /></>)}
     {visible && !localSession && workoutPermissionIssue && <StatusNotice>{workoutPermissionIssue}</StatusNotice>}
     {summaryPending && !handoffEditor && <RecordSubpageHeader title="운동 기록 요약" onBack={leaveWorkout} />}
     {showSummaryWait && !handoffEditor && <StatusNotice>운동 기록 요약을 불러오고 있습니다.</StatusNotice>}

@@ -15,7 +15,7 @@
 | 영역 | 기존 구조 그대로 사용 가능 | 수정 또는 추가 검토 |
 |---|---|---|
 | 루틴·주간 일정 | [루틴 관리](../../../overload-server/docs/api/routine-management.md)와 [다중 프리셋 API](../../../overload-server/docs/api/weekly-schedule.md)가 현재 서버 계약이다. 과거 적용 근거는 내부 이력과 overview에서 읽는다. | T02의 계정 경로는 V30·V31 프리셋 계약을 사용한다. 디로딩 임시 일정·원본과 일반 일정은 분리한다. |
-| 세션·기록 | `WorkoutSessionController`의 START, ACTIVE/상세/종료 목록, snapshot, FINISH, takeover, 종료 후 정정·논리 삭제·평가·변경 이력. 복구 전용 경로의 폐기 상태는 세션 API에 기록한다. `InitialPlan`과 `AppliedPlan`, 완료 세트 장비·부하 방식, 유산소 실제값을 제공한다. | 디로딩 START와 세션 소속은 서버 계약을 따른다. G6에서 기간별 조회와 혼재 세션 검증기를 연결한다. |
+| 세션·기록 | `WorkoutSessionController`의 START, ACTIVE/상세/종료 목록, snapshot, FINISH, takeover, 종료 후 정정·논리 삭제·평가·변경 이력. 복구 전용 경로의 폐기 상태는 세션 API에 기록한다. `InitialPlan`과 `AppliedPlan`, 완료 세트 장비·부하 방식, 유산소 실제값을 제공한다. | 04-A에서 혼재 세션 검증과 공통 로컬 처리를 연결했다. 디로딩 운동 START와 기간별 조회 화면은 후속 G6에서 연결한다. |
 | 볼륨·카탈로그 | V17 표준 운동 ID와 장비 원본, V18 `joint_type` 및 PRIMARY/SECONDARY 링크, V21 유산소 실제 측정과 V22 `bodyweightLoad`. 기존 세션 상세의 실제 수행값과 계획으로 일반 운동 요약·상세 볼륨 UI를 구성한다. | 공식 볼륨과 동일한 산식으로 파생한다. 일반 운동은 summary-data의 BigInt 소수 표시 계산을 사용하며, 별도 저장 볼륨 컬럼을 전제로 삼지 않는다. 6종 대표 아이콘 매핑과 운영 카탈로그 분류를 확인한다. |
 | 통계·성장 | `StatisticsController`의 `/api/v1/statistics/overview`와 `/api/v1/statistics/growth/exercises` 및 표준 종목별 상세 조회. 전체·종목·대분류·세부 근육과 역할별 집계, 기간별 실제 수행 및 계획 근거, 승인 사건을 재사용한다. | 선택 날짜별 운동·분류·근육은 trend를 사용한다. 제조사만의 독립 추이 계약은 별도다. 디로딩 연결 뒤 전체 실적 집계와 해당 기간만 조회하는 화면을 구분하고, 일반 계획 달성·유효 주수 및 승인 경로에는 일반 실적만 적용한다. |
 | 설정 | `GET/PATCH /api/v1/workout-settings`로 가변 휴식 구간과 알림을 계정에서 조회한다. 휴식 설정은 전체 배열, 알림은 변경 필드를 버전과 함께 저장한다. 로그인 세션과 CSRF 계약을 유지한다. | 분석 설정과 추천 누적은 기존 휴식 API와 분리한다. 홈의 분석 조회는 연결했다. 분석 설정 쓰기와 별도 기간 자격 조회는 G6에서 연결한다. |
@@ -112,13 +112,11 @@
 
 ### G6 실제 연동 선행조건
 
-현재 PWA는 `InitialPlan.routineId`를 UUID로 검증하므로 혼재 세션 응답을 연결하기 전에 다음을 구현·검증한다. [세션 소속과 InitialPlan 계약](../../../overload-server/docs/api/workout-sessions.md#g5-2-디로딩-세션)
+**04-A 구현.** 상세·ACTIVE 응답에서 일반 루틴 UUID를 확인하거나, schemaVersion 2의 `routineId=null`과 `deloadOrigin`을 함께 검증한다. 디로딩은 응답의 기간·계획 ID, 계획 버전·날짜·시간대와 봉인 목표가 일치해야 한다. 종료 목록은 nullable `routineId`를 소비하며 전체 출처는 상세에서 확인한다. 일반 START 응답은 요청한 일반 루틴에 속해야 한다. [세션 소속과 InitialPlan 계약](../../../overload-server/docs/api/workout-sessions.md#g5-2-디로딩-세션)
 
-- 일반 세션은 원본 루틴 UUID를 유지한다. 디로딩 세션에서만 schemaVersion 2의 `routineId=null`을 허용하며, `deloadOrigin`의 기간·계획·버전·날짜·시간대·봉인 출처를 서버 계약대로 검증한다. 임시 계획은 디로딩 계획 API에서 다룬다.
-
-2-04는 위 혼재 세션 검증과 로컬 복원·편집권·동기화부터 연결한다. 이후 기간 화면·임시 계획·운동·종료·기록을 순차 연동한다. 공개 체험은 같은 UI를 사용하고 임시 계획 삭제·무수행 정리는 [공개 세션 계약](../../../overload-server/docs/api/workout-sessions.md#공개-체험-계정의-운동-세션)의 현재 편집 로그인 및 서버 기간 보호를 적용한다.
-- 공통 ACTIVE·상세·종료 목록에서 두 소속을 처리하고, 이어하기·기간별 조회·기록 정정 경로에서 원래 소속과 소유권을 유지한다. ACTIVE 운동의 종료·무수행 정리는 기간 전이와 분리하며 서버 상태와 ACK를 확인한다.
-- 기존 DB3/schema2의 로컬 원본, 계정·세대·편집 권한, 고정 START/snapshot/FINISH 요청과 재전송 규칙을 보호한다. 미동기화 완료 수행이 남아 있으면 기간 시작·취소·종료 경합에서 그 원본을 먼저 확인한다. 혼재 응답의 검증이나 전송 실패 시에도 원본을 유지한다.
+- 두 종류의 세션이 기존 IndexedDB DB3/schema2, 계정·운동 세대, 편집 기기·`writerEpoch`, 오프라인 허용, 고정 SNAPSHOT/FINISH와 ACK를 공유한다. 세션 소속이 바뀐 응답은 원본을 덮어쓰거나 ACK를 확정할 수 없다.
+- 디로딩 입력은 임시 계획의 목표와 같은 회차의 수행값을 사용한다. 일반 최근값·증감 평가·공식 중량 승인 경로는 일반 세션에만 적용한다. 디로딩 FINISH의 `deload-record-only-v1`은 공통 요약에 사용한다.
+- 후속 화면은 서버가 확정한 세션과 기간 상태를 사용한다. 기간 시작·완료·취소 전에 알려진 미전송 수행과 고정 요청을 확인한다. ACTIVE 세션 종료·무수행 정리와 기간 전이는 각각 서버 상태와 ACK를 확인한다. 공개 계정은 같은 흐름에서 현재 편집 로그인 제한을 따른다. [공개 세션 계약](../../../overload-server/docs/api/workout-sessions.md#공개-체험-계정의-운동-세션)
 
 ## 추가 결정과 검증
 

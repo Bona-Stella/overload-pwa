@@ -1,6 +1,6 @@
 import type { Scope, Session, Start } from './types.ts'
 import { newId } from '../../id.ts'
-import { counter, object, session, uuid, instant } from './validation.ts'
+import { counter, object, sameSealedWorkout, session, sessionSourceChanged, uuid, instant } from './validation.ts'
 import type { LocalKey, LocalWorkout } from '../workout-local/types.ts'
 import { localKey } from '../workout-local/types.ts'
 import { advancesLocalRevision, createLocalWorkout } from '../workout-local/model.ts'
@@ -188,7 +188,7 @@ export class WorkoutStore {
     const latest = await this.latestSession(tx, permit, permit.sessionId)
     if (!session(latest) || latest.status !== 'ACTIVE' || latest.deletedAt || latest.userId !== permit.userId || latest.dataGeneration !== permit.dataGeneration
       || latest.editorDeviceId !== permit.editorDeviceId || latest.writerEpoch !== permit.writerEpoch || JSON.stringify(localKey(workout)) !== JSON.stringify(localKey(permit))
-      || JSON.stringify(latest.initialPlan) !== JSON.stringify(workout.initialPlan) || latest.startedAt !== workout.startedAt) return null
+      || !sameSealedWorkout(latest, workout)) return null
     return { permit, workout, server: latest }
   }
   offlineSource() {
@@ -239,6 +239,7 @@ export class WorkoutStore {
       const store = tx.objectStore('sessionCopies')
       const range = sessionKeys(scope, value.id), latest = await this.latestSession(tx, scope, value.id)
       if (latest && BigInt(latest.version) > BigInt(value.version)) return false
+      if (sessionSourceChanged(latest, value)) return false
       const active = value.status === 'ACTIVE' && !value.deletedAt
       const valid = (candidate: IDBValidKey) => Array.isArray(candidate) && candidate[3] === value.editorDeviceId && candidate[4] === value.writerEpoch
       // Publish the new writer and remove superseded documents in the same transaction.
@@ -408,10 +409,11 @@ export class WorkoutStore {
       if (!canWrite()) throw new LocalWriteBlocked()
       const id = localKey(key), store = tx.objectStore('localWorkouts'), previous: unknown = await request(store.get(id))
       if (localWorkout(previous)) {
-        if (JSON.stringify(previous.initialPlan) !== JSON.stringify(server.initialPlan) || previous.startedAt !== server.startedAt) throw new LocalWriteBlocked()
+        if (!sameSealedWorkout(previous, server)) throw new LocalWriteBlocked()
         await this.checkWriter(tx, key, previous.finish?.request?.localRevision ?? (previous.pendingSnapshot && !previous.pendingSnapshot.rejected ? previous.pendingSnapshot.request.localRevision : previous.serverRevision))
         return previous
       }
+      if (previous !== undefined && server.initialPlan.routineId === null) throw new LocalWriteBlocked()
       await this.checkWriter(tx, key, server.localRevision)
       const value = createLocalWorkout(server)
       if (previous !== undefined) {
@@ -436,7 +438,7 @@ export class WorkoutStore {
       if (!canWrite()) throw new LocalWriteBlocked()
       const store = tx.objectStore('localWorkouts'), previous: unknown = await request(store.get(localKey(value)))
       if (!localWorkout(previous) || previous.editVersion !== expectedEditVersion || BigInt(value.editVersion) !== BigInt(expectedEditVersion) + 1n
-        || JSON.stringify(previous.initialPlan) !== JSON.stringify(value.initialPlan) || value.startedAt !== previous.startedAt
+        || !sameSealedWorkout(previous, value)
         || !sync && !!previous.finish
         || previous.finish && (value.finish?.endedAt !== previous.finish.endedAt || JSON.stringify(value.finish?.snapshot) !== JSON.stringify(previous.finish.snapshot)
           || previous.finish.requestJson && value.finish?.requestJson !== previous.finish.requestJson)

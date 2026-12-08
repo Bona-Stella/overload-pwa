@@ -11,12 +11,49 @@ import { searchExercises } from '../src/features/workout-online/catalog.ts'
 import { cardioPlan, draftCardio } from '../src/features/workout-online/cardio-draft.ts'
 import { suggestedWeight } from '../src/features/workout-online/recent-performance.ts'
 import * as validate from '../src/features/workout-online/validation.ts'
-import { USER, OTHER, DEVICE, ROUTINE, scope, start, session, routine, bootstrap } from './fixtures/workout-online-data.mjs'
+import { USER, OTHER, DEVICE, ROUTINE, scope, start, session, deloadSession, routine, bootstrap } from './fixtures/workout-online-data.mjs'
 import { handoffTransport } from './fixtures/handoff-transport.mjs'
 
 const gate=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}}
 const settle=async()=>{for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r))}
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}})
+test('session validation requires the server-confirmed deload origin and matching sealed plan', () => {
+  assert.ok(validate.session(session()))
+  assert.ok(validate.session(deloadSession()))
+  const missingOrigin = deloadSession()
+  delete missingOrigin.initialPlan.deloadOrigin
+  assert.equal(validate.session(missingOrigin), false)
+  const missingMembership = deloadSession()
+  delete missingMembership.deloadPlanId
+  assert.equal(validate.session(missingMembership), false)
+  assert.equal(validate.session({ ...deloadSession(), deloadPeriodId: OTHER }), false)
+  assert.equal(validate.session({ ...session(), deloadPlanId: OTHER }), false)
+  const wrongWeight = deloadSession()
+  wrongWeight.initialPlan.weightExercises[0].initialWeightKg = '51'
+  assert.equal(validate.session(wrongWeight), false)
+  const wrongDate = deloadSession()
+  wrongDate.workoutDate = '2026-10-30'
+  assert.equal(validate.session(wrongDate), false)
+  assert.equal(validate.session(deloadSession({ startedAt: '2026-10-31T15:00:00Z' })), false)
+  const wrongSource = deloadSession()
+  wrongSource.initialPlan.deloadOrigin.initialSource.weights[0].sourceRoutineId = null
+  assert.equal(validate.session(wrongSource), false)
+  const wrongVersion = deloadSession()
+  wrongVersion.initialPlan.deloadOrigin.version = '1'
+  assert.equal(validate.session(wrongVersion), false)
+})
+
+test('common detail and active endpoints accept deload but the general START cannot confirm it', async () => {
+  const active = deloadSession({ id: start.id })
+  const api = new WorkoutApi({ workoutRequest: async (_user, path) => ({
+    status: path === '/api/v1/workout-sessions' ? 201 : 200,
+    data: path.endsWith('/active') ? { ...scope, session: active } : active,
+  }) })
+  const signal = new AbortController().signal
+  assert.deepEqual(await api.detail(scope, active.id, signal), active)
+  assert.deepEqual((await api.active(scope, signal)).session, active)
+  await assert.rejects(api.start(scope, start, signal), { code: 'RESPONSE_INVALID' })
+})
 function setup(options={}) {
   let authState={status:'authenticated',userId:USER,pending:null},listeners=new Set(),attempt=null,copies=[],starts=[],failSave=false,failPrepare=false
   const auth={getSnapshot:()=>authState,subscribe:fn=>{listeners.add(fn);return()=>listeners.delete(fn)}}
@@ -42,6 +79,25 @@ test('IndexedDB initialization preserves the actual exception and distinguishes 
   const full = new LocalStoreError(new DOMException('write capacity exceeded', 'QuotaExceededError'), 'request')
   assert.equal(full.errorName, 'QuotaExceededError')
   assert.match(full.message, /저장 공간이 부족/)
+})
+
+test('ACTIVE, detail and observed responses cannot replace a known deload with a general session', async () => {
+  const deload = deloadSession()
+  const general = session({ id: deload.id, version: '1' })
+  let active = deload
+  const s = setup({ active: async () => ({ ...scope, session: active }), detail: async () => general })
+  try {
+    await settle()
+    assert.equal(s.controller.getSnapshot().detail.initialPlan.routineId, null)
+    active = general
+    await s.controller.refresh()
+    assert.equal(s.controller.getSnapshot().detail.initialPlan.routineId, null)
+    assert.equal(s.controller.getSnapshot().issueCode, 'RESPONSE_INVALID')
+    assert.equal(await s.controller.showDetail(deload.id), null)
+    s.controller.observeSession(general)
+    assert.equal(s.controller.getSnapshot().detail.initialPlan.routineId, null)
+    assert.equal(s.getCopies()[0].server.initialPlan.routineId, null)
+  } finally { s.disconnect() }
 })
 
 test('storage verification distinguishes pending work from an actual START blocker', async () => {

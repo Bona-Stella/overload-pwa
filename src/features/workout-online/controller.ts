@@ -10,6 +10,7 @@ import type { Scope, Session, Routine, RoutineList, CreateRoutine, UpdateRoutine
 import { acquireEditor, supportsWorkoutEditing, usesReviewEditorLock } from '../workout-local/lock.ts'
 import { retiredWorkoutScope } from './workout-generation.ts'
 import { cacheWorkoutSettings, matchesWorkoutSettings } from './workout-settings.ts'
+import { sessionSourceChanged } from './validation.ts'
 
 export type WorkoutSettingsIssue = { message: string; conflict?: boolean; unconfirmed?: boolean; tone?: 'warning' | 'error' }
 type Bootstrap = Awaited<ReturnType<WorkoutApi['bootstrap']>>
@@ -170,6 +171,9 @@ export class WorkoutOnlineController {
       })
       if (!context.current()) return
       const sameScope = previous.scope?.userId === data.scope.userId && previous.scope.dataGeneration === data.scope.dataGeneration
+      if (sameScope && active && [previous.active, previous.detail].some(known => sessionSourceChanged(known, active))) {
+        throw new WorkoutApiError('RESPONSE_INVALID')
+      }
       const detail = active ?? (sameScope ? previous.detail : null)
       const copySaved = sameScope && previous.copySaved && previous.detail?.id === detail?.id
         && previous.detail?.writerEpoch === detail?.writerEpoch && previous.detail?.editorDeviceId === detail?.editorDeviceId
@@ -200,7 +204,10 @@ export class WorkoutOnlineController {
         if (!context.current()) return
         this.set({ deviceId, attempt, localReady: true })
         if (active) {
-          if (await this.store.saveSession(data.scope, active) === false) throw new WorkoutApiError('RESPONSE_INVALID')
+          if (await this.store.saveSession(data.scope, active) === false) {
+            if (context.current()) this.set({ active: sameScope ? previous.active : null, detail: sameScope ? previous.detail : null, copySaved: false })
+            throw new WorkoutApiError('RESPONSE_INVALID')
+          }
           if (context.current()) this.set({ copySaved: true })
         }
         // An empty ACTIVE lookup does not identify the terminal session. Check the exact
@@ -434,7 +441,8 @@ export class WorkoutOnlineController {
       const detail = await readWithDeadline(context.signal, signal => this.api.detail(scope, id, signal))
       if (!context.current()) return null
       const known = this.state.detail
-      if ([known, this.state.active].some(value => value?.id === id && BigInt(value.version) > BigInt(detail.version))) {
+      if ([known, this.state.active].some(value => value?.id === id
+        && (BigInt(value.version) > BigInt(detail.version) || sessionSourceChanged(value, detail)))) {
         throw new WorkoutApiError('RESPONSE_INVALID')
       }
       if (await this.store.saveSession(scope, detail) === false) throw new WorkoutApiError('RESPONSE_INVALID')
@@ -457,13 +465,14 @@ export class WorkoutOnlineController {
   observeSession = (detail: Session) => {
     const current = this.state.detail
     if (!current || !this.owner || detail.userId !== this.owner || detail.dataGeneration !== this.state.scope?.dataGeneration || detail.id !== current.id
-      || BigInt(detail.version) < BigInt(current.version)) return
+      || BigInt(detail.version) < BigInt(current.version) || sessionSourceChanged(current, detail)) return
     const recordsChanged = detail.status !== 'ACTIVE' && (current.version !== detail.version || current.status !== detail.status || current.deletedAt !== detail.deletedAt)
     this.set({ detail, active: detail.status === 'ACTIVE' ? detail : this.state.active?.id === detail.id ? null : this.state.active,
       recordsRevision: this.state.recordsRevision + Number(recordsChanged) })
   }
   observeClosedRecord = (detail: Session, changed = false) => {
-    if (detail.status === 'ACTIVE' || detail.userId !== this.state.scope?.userId || detail.dataGeneration !== this.state.scope?.dataGeneration) return
+    if (detail.status === 'ACTIVE' || detail.userId !== this.state.scope?.userId || detail.dataGeneration !== this.state.scope?.dataGeneration
+      || sessionSourceChanged(this.state.detail, detail) || sessionSourceChanged(this.state.active, detail)) return
     const revision = this.state.recordsRevision
     this.observeSession(detail)
     const deleted = !!detail.deletedAt && !this.state.deletedRecords.has(detail.id)
@@ -478,9 +487,9 @@ export class WorkoutOnlineController {
     if (!context || !scope || !detail || !deviceId || detail.editorDeviceId === deviceId || detail.status !== 'ACTIVE' || detail.deletedAt || !this.store.prepareTakeover) return
     const current = () => context.current() && this.state.scope === scope && this.state.detail?.id === detail.id && this.state.deviceId === deviceId
     const latest = (server: Session) => [this.state.detail, this.state.active].every(known =>
-      known?.id !== server.id || BigInt(known.version) < BigInt(server.version)
+      known?.id !== server.id || !sessionSourceChanged(known, server) && (BigInt(known.version) < BigInt(server.version)
       || known.version === server.version && known.writerEpoch === server.writerEpoch
-      && known.editorDeviceId === server.editorDeviceId && known.status === server.status && known.deletedAt === server.deletedAt)
+      && known.editorDeviceId === server.editorDeviceId && known.status === server.status && known.deletedAt === server.deletedAt))
     const unconfirmed = '기기 변경 결과를 확인하지 못했습니다. 다시 시도해 주세요.'
     this.set({ busy: true, issue: null })
     let lease: Awaited<ReturnType<typeof acquireEditor>> = null
@@ -587,7 +596,7 @@ export class WorkoutOnlineController {
       }
       if (!context.current()) return
       // The attempt remains durable until the server copy commits in the same local transaction.
-      await this.store.saveSession(scope, detail, pending.request.id)
+      if (await this.store.saveSession(scope, detail, pending.request.id) === false) throw new WorkoutApiError('RESPONSE_INVALID')
       if (!context.current()) return
       await lease?.release(); lease = null
       if (!context.current()) return

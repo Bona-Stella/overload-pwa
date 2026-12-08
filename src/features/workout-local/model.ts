@@ -23,6 +23,7 @@ export function increment(value: string) {
 }
 export function createLocalWorkout(server: Session): LocalWorkout {
   const state = structuredClone(server.snapshot.state)
+  const deload = server.initialPlan.routineId === null
   const weights: LocalWorkout['weights'] = {}
   for (const e of state.appliedPlan.weightExercises) {
     const origin = server.initialPlan.weightExercises.find(x => x.sessionExerciseId === e.sessionExerciseId)
@@ -31,9 +32,9 @@ export function createLocalWorkout(server: Session): LocalWorkout {
       .reduce<(typeof state.performedSets)[number] | undefined>((latest, set) =>
         !latest || Date.parse(set.completedAt) >= Date.parse(latest.completedAt) ? set : latest, undefined)
     // A prior request/record is historical context, never an implicit new approval.
-    weights[e.sessionExerciseId] = { value: last ? actualSetWeight(last) : initial?.approvedWeightKg ?? '0',
-      ...(!origin && !last ? { initial: true } : {}),
-      context: last?.weightContext.kind === 'UNVERIFIED' ? { kind: 'TODAY_ONLY', requestId: null }
+    weights[e.sessionExerciseId] = { value: last ? actualSetWeight(last) : (deload ? initial?.initialWeightKg : initial?.approvedWeightKg) ?? '0',
+      ...(!origin && !last && !deload ? { initial: true } : {}),
+      context: deload || last?.weightContext.kind === 'UNVERIFIED' ? { kind: 'TODAY_ONLY', requestId: null }
         : last?.weightContext ?? { kind: initial ? 'INITIAL_APPROVED' : 'TODAY_ONLY', requestId: null } }
   }
   const workout: LocalWorkout = { schemaVersion: 2, userId: server.userId, dataGeneration: server.dataGeneration, sessionId: server.id, editorDeviceId: server.editorDeviceId,
@@ -228,6 +229,7 @@ export function changeWeight(workout: LocalWorkout, id: string, value: string, a
   const weight = weightDraft(value)
   let context: ActiveWeightContext = { kind: 'TODAY_ONLY', requestId: null }
   if (approve) {
+    if (workout.initialPlan.routineId === null) throw new WorkoutActionError('디로딩 중량은 이번 운동에만 적용할 수 있습니다.')
     const resolving = workout.pendingResolution
     if (resolving && !resolving.rejected && resolving.request.sessionExerciseId === id) throw new WorkoutActionError('이 종목의 승인 해결 결과를 먼저 확인해 주세요. 오늘만 중량 변경은 계속할 수 있습니다.')
     const initial = workout.initialPlan.weightExercises.find(x => x.sessionExerciseId === id)

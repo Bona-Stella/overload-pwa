@@ -8,7 +8,7 @@ import * as sync from '../src/features/workout-local/sync-state.ts'
 import * as v from '../src/features/workout-online/validation.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
 import { workoutSaveStatus } from '../src/features/workout-local/save-status.ts'
-import { session, scope, bootstrap, SESSION_EXERCISE as E, OTHER, routine } from './fixtures/workout-online-data.mjs'
+import { session, deloadSession, scope, bootstrap, SESSION_EXERCISE as E, OTHER, routine } from './fixtures/workout-online-data.mjs'
 const time=Date.parse('2026-11-01T00:00:00Z')
 const gate=()=>{let resolve;const promise=new Promise(r=>resolve=r);return{promise,resolve}}
 const tick=async()=>{for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r))}
@@ -16,6 +16,48 @@ const complete=(w,n=1)=>{m.editDraft(w,E,n,{weight:'62.500000',reps:'8'});m.comp
 const local=()=>m.createLocalWorkout(session(),bootstrap.settings)
 const change=(w,fn)=>m.applyLocalChange(w,fn)
 const ack=(w,version='1')=>({...scope,sessionId:w.sessionId,writerEpoch:w.writerEpoch,acceptedLocalRevision:w.pendingSnapshot.request.localRevision,version,snapshotSavedAt:new Date(time).toISOString(),lastWorkoutSyncedAt:new Date(time).toISOString(),duplicate:false,approvalResults:[]})
+
+test('deload uses the existing offline draft and snapshot sender with temporary targets and no approval context', async () => {
+  const server = deloadSession()
+  const original = m.createLocalWorkout(server)
+  const e = await setup({ stored: original, server })
+  try {
+    e.online(false)
+    assert.equal(e.read().weights[E].value, '50')
+    assert.throws(() => m.changeWeight(original, E, '52', true, time), /이번 운동/)
+    assert.equal(await e.c.change(w => {
+      m.editDraft(w, E, 1, { reps: '8' })
+      m.completeSet(w, E, 1, time)
+    }), true)
+    const restored = JSON.parse(JSON.stringify(e.read()))
+    assert.ok(localWorkout(restored))
+    assert.equal(restored.snapshot.performedSets[0].weightKg, '50')
+    assert.equal(e.writes.length, 0)
+    e.online(true)
+    await e.c.retrySync()
+    assert.equal(e.writes.length, 1)
+    const sent = JSON.parse(e.writes[0])
+    assert.deepEqual(sent.snapshot.approvalRequests, [])
+    assert.deepEqual(sent.snapshot.performedSets[0].weightContext, { kind: 'TODAY_ONLY', requestId: null })
+    assert.equal(e.read().syncState, 'CLEAN')
+  } finally { e.c.stop() }
+})
+
+test('a deload draft rejects a different sealed period and an approval-bearing acknowledgement', () => {
+  const a = deloadSession()
+  const local = change(m.createLocalWorkout(a), w => complete(w))
+  const other = deloadSession({ deloadPeriodId: OTHER })
+  assert.throws(() => sync.assertWriter(local, other), sync.SyncStateConflict)
+  assert.throws(() => sync.assertWriter(local, session({ id: a.id })), sync.SyncStateConflict)
+  sync.sealSnapshot(local)
+  const ackWithApproval = { ...ack(local), approvalResults: [{}] }
+  assert.throws(() => sync.acceptSnapshot(local, ackWithApproval), sync.SyncStateConflict)
+  const forged = structuredClone(local)
+  forged.pendingSnapshot.request.snapshot.performedSets[0].weightContext.kind = 'INITIAL_APPROVED'
+  forged.pendingSnapshot.requestJson = JSON.stringify(forged.pendingSnapshot.request)
+  assert.equal(localWorkout(forged), false)
+  assert.equal(local.pendingSnapshot.request.snapshot.performedSets[0].weightContext.kind, 'TODAY_ONLY')
+})
 
 async function setup(options={}){
   let stored=options.stored??local(), server=options.server??session(), payload=null, authorized=true, online=true, held=true, fail=()=>false

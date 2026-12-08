@@ -2,7 +2,7 @@ import type { ActiveResolution, ApprovalRequest, FinishAck, Resolution, Session,
 import { newId } from '../../id.ts'
 import type { LocalWorkout } from './types.ts'
 import { projectCardioResult } from '../workout-online/cardio-measurement.ts'
-import { weightDraft } from '../workout-online/validation.ts'
+import { assessmentMatchesPlan, deloadSnapshot, sameSealedWorkout, weightDraft } from '../workout-online/validation.ts'
 import { increment } from './model.ts'
 import { WorkoutActionError } from './action-error.ts'
 
@@ -14,12 +14,17 @@ export class SyncStateConflict extends Error {
 }
 export function assertWriter(w: LocalWorkout, server: Session) {
   if (server.userId !== w.userId || server.dataGeneration !== w.dataGeneration || server.id !== w.sessionId) throw new SyncStateConflict('계정 또는 운동 데이터가 변경되었습니다. 이전 기록은 보존했습니다.')
+  if (!matchesSealedSource(w, server)) throw new SyncStateConflict('서버 세션의 출처가 달라 이 기기의 기록을 보존했습니다.')
   if (server.status !== 'ACTIVE' || server.deletedAt) throw new SyncStateConflict('종료된 운동은 다시 이어갈 수 없습니다.')
   if (server.writerEpoch !== w.writerEpoch || server.editorDeviceId !== w.editorDeviceId) throw new SyncStateConflict('다른 기기가 운동 편집 권한을 보유하고 있습니다.', true)
 }
+export function matchesSealedSource(w: LocalWorkout, server: Session) {
+  return w.initialPlan.routineId !== null && server.initialPlan.routineId !== null || sameSealedWorkout(w, server)
+}
 export function matchesFinish(w: LocalWorkout, server: Session) {
   const request = w.finish?.request
-  return !!request && server.status === 'FINISHED' && !server.deletedAt && server.editorDeviceId === w.editorDeviceId
+  return !!request && server.id === w.sessionId && server.userId === w.userId && server.dataGeneration === w.dataGeneration
+    && matchesSealedSource(w, server) && server.status === 'FINISHED' && !server.deletedAt && server.editorDeviceId === w.editorDeviceId
     && server.writerEpoch === w.writerEpoch && server.localRevision === request.localRevision
     && Date.parse(server.endedAt ?? '') === Date.parse(request.endedAt)
     && (!request.snapshot.originalCombinationChanged || server.snapshot.state.originalCombinationChanged === true)
@@ -28,6 +33,7 @@ export function matchesFinish(w: LocalWorkout, server: Session) {
 export function sealSnapshot(w: LocalWorkout) {
   if (w.pendingSnapshot && !w.pendingSnapshot.rejected || w.pendingResolution && !w.pendingResolution.rejected) throw new SyncStateConflict()
   if (BigInt(w.localRevision) <= BigInt(w.serverRevision)) return
+  if (w.initialPlan.routineId === null && !deloadSnapshot(w.snapshot)) throw new SyncStateConflict()
   if (Object.values(w.presence).some(x => x === 'UNKNOWN')) throw new SyncStateConflict('이전 수행의 서버 반영 여부를 먼저 확인해 주세요. 원본을 유지합니다.')
   const performedSets = w.snapshot.performedSets.map(s => {
     if (s.weightContext.kind === 'UNVERIFIED') throw new SyncStateConflict('확인되지 않은 수행 문맥은 자동으로 전송하지 않습니다.')
@@ -53,6 +59,7 @@ export function sealFinish(w: LocalWorkout) {
   if (w.pendingSnapshot?.rejected && BigInt(w.localRevision) <= BigInt(w.pendingSnapshot.request.localRevision)) throw new SyncStateConflict()
   // Reuse V13 validation/normalization without issuing an intermediate PUT or inventing a revision.
   const copy = structuredClone(w)
+  if (w.initialPlan.routineId === null && !deloadSnapshot(copy.snapshot)) throw new SyncStateConflict()
   if (Object.values(copy.presence).some(x => x === 'UNKNOWN') || copy.snapshot.performedSets.some(s => s.weightContext.kind === 'UNVERIFIED')) throw new SyncStateConflict()
   const request = { dataGeneration: w.dataGeneration, editorDeviceId: w.editorDeviceId, writerEpoch: w.writerEpoch, localRevision: w.localRevision,
     snapshot: copy.snapshot as SnapshotRequest['snapshot'], endedAt: w.finish.endedAt }
@@ -63,7 +70,9 @@ export function acceptFinish(w: LocalWorkout, ack: FinishAck) {
   const request = w.finish?.request
   if (!request || ack.userId !== w.userId || ack.dataGeneration !== w.dataGeneration || ack.sessionId !== w.sessionId || ack.writerEpoch !== w.writerEpoch
     || ack.acceptedLocalRevision !== request.localRevision || Date.parse(ack.endedAt) !== Date.parse(request.endedAt) || ack.status !== 'FINISHED'
-    || BigInt(ack.currentVersion) < BigInt(ack.version) || request.localRevision !== w.localRevision) throw new SyncStateConflict()
+    || BigInt(ack.currentVersion) < BigInt(ack.version) || request.localRevision !== w.localRevision
+    || !assessmentMatchesPlan(w.initialPlan, ack.completionAssessment)
+    || w.initialPlan.routineId === null && ack.approvalResults.length > 0) throw new SyncStateConflict()
   for (const r of [...request.snapshot.performedSets, ...request.snapshot.cardioResults]) w.presence[r.id] = 'SERVER_CONFIRMED'
   w.confirmedDeletedSetIds = [...new Set([...(w.confirmedDeletedSetIds ?? []), ...request.snapshot.deletedPerformedSetIds])]
   w.confirmedDeletedCardioIds = [...new Set([...(w.confirmedDeletedCardioIds ?? []), ...request.snapshot.deletedCardioResultIds])]
@@ -103,7 +112,8 @@ function comparableSnapshot(snapshot: Snapshot, expected = false) {
 export function acceptSnapshot(w: LocalWorkout, ack: SnapshotAck) {
   const pending = w.pendingSnapshot
   if (!pending || ack.userId !== w.userId || ack.dataGeneration !== w.dataGeneration || ack.sessionId !== w.sessionId
-    || ack.writerEpoch !== w.writerEpoch || ack.acceptedLocalRevision !== pending.request.localRevision || BigInt(ack.version) < BigInt(w.serverVersion)) throw new SyncStateConflict()
+    || ack.writerEpoch !== w.writerEpoch || ack.acceptedLocalRevision !== pending.request.localRevision || BigInt(ack.version) < BigInt(w.serverVersion)
+    || w.initialPlan.routineId === null && ack.approvalResults.length > 0) throw new SyncStateConflict()
   for (const r of [...pending.request.snapshot.performedSets, ...pending.request.snapshot.cardioResults]) w.presence[r.id] = 'SERVER_CONFIRMED'
   w.confirmedDeletedSetIds = [...new Set([...(w.confirmedDeletedSetIds ?? []), ...pending.request.snapshot.deletedPerformedSetIds])]
   w.confirmedDeletedCardioIds = [...new Set([...(w.confirmedDeletedCardioIds ?? []), ...pending.request.snapshot.deletedCardioResultIds])]
@@ -136,6 +146,7 @@ export function rejectSnapshot(w: LocalWorkout) {
 export function makeResolution(w: LocalWorkout, server: Session, exerciseId: string, pendingIds: string[], decision: 'KEEP_CURRENT' | 'REAPPROVE',
   nextWeight: string, routine: { version: string; approvedWeight: string } | null, now: number, randomId = newId): ActiveResolution {
   assertWriter(w, server)
+  if (w.initialPlan.routineId === null) throw new SyncStateConflict()
   if (w.pendingSnapshot && !w.pendingSnapshot.rejected || w.localRevision !== server.localRevision) throw new SyncStateConflict('먼저 현재 운동 기록을 서버에 저장해 주세요.')
   const actual = server.snapshot.approvalResults.filter(r => r.sessionExerciseId === exerciseId && r.status === 'PENDING').map(r => r.id).sort()
   if (!actual.length || JSON.stringify(actual) !== JSON.stringify([...pendingIds].sort())) throw new SyncStateConflict('승인 상태가 바뀌었습니다. 다시 확인한 뒤 선택해 주세요.')

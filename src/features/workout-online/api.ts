@@ -241,7 +241,8 @@ export class WorkoutApi {
   getWorkoutSettings(scope: Scope, signal: AbortSignal) {
     return this.call<WorkoutSettingsResponse>(scope, '/api/v1/workout-settings', 'GET', undefined, signal, workoutSettings)
   }
-  start(scope: Scope, request: Start, signal: AbortSignal) { return this.call<Session>(scope, root, 'POST', request, signal, v.session, request.id, [200, 201]) }
+  start(scope: Scope, request: Start, signal: AbortSignal) { return this.call<Session>(scope, root, 'POST', request, signal,
+    value => v.session(value) && value.initialPlan.routineId === request.routineId, request.id, [200, 201]) }
   active(scope: Scope, signal: AbortSignal) { return this.call<Scope & { session: Session | null }>(scope, root + '/active', 'GET', undefined, signal,
     x => v.object(x) && (x.session === null || v.session(x.session) && envelope(x.session, scope))) }
   detail(scope: Scope, id: string, signal: AbortSignal) { return this.call<Session>(scope, idPath(root, id), 'GET', undefined, signal, v.session, id) }

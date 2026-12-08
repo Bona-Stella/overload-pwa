@@ -54,7 +54,7 @@ export class WorkoutSynchronizer {
     const w = this.document(), server = await this.readSession(w)
     if (!this.current()) throw new state.SyncStateConflict()
     if (server.userId !== w.userId || server.dataGeneration !== w.dataGeneration || server.id !== w.sessionId
-      || BigInt(server.version) < BigInt(w.serverVersion)) throw new SessionReadError(new state.SyncStateConflict())
+      || BigInt(server.version) < BigInt(w.serverVersion) || !state.matchesSealedSource(w, server)) throw new SessionReadError(new state.SyncStateConflict())
     if (this.confirmingLogout) {
       if (state.matchesFinish(w, server)) return server
       state.assertWriter(w, server)
@@ -242,16 +242,19 @@ export class WorkoutSynchronizer {
     try { return await this.resolveChoice(exerciseId, pendingIds, decision, nextWeight) } finally { this.resolving = false }
   }
   private async resolveChoice(exerciseId: string, pendingIds: string[], decision: 'KEEP_CURRENT' | 'REAPPROVE', nextWeight: string) {
-    if (this.access.read()?.finish) return false
+    const initial = this.access.read()
+    if (initial?.finish || initial?.initialPlan.routineId === null) return false
     await this.retry()
     if (!this.current() || this.suspended) return false
     const work = async () => {
       const w = this.document(), server = await this.detail()
+      const routineId = w.initialPlan.routineId
+      if (routineId === null) throw new state.SyncStateConflict()
       let routine: { version: string; approvedWeight: string } | null = null
       if (decision === 'REAPPROVE') {
         const original = w.initialPlan.weightExercises.find(x => x.sessionExerciseId === exerciseId)
         try {
-          const r = await this.options.api.routine(w, w.initialPlan.routineId, this.abort.signal)
+          const r = await this.options.api.routine(w, routineId, this.abort.signal)
           const placement = r.weightPlacements.find(x => x.id === original?.sourcePlacementId && !x.deletedAt)
           if (placement) routine = { version: r.version, approvedWeight: placement.approvedWeightKg }
         } catch (error) { if ((error as { status?: number }).status !== 404) throw error }
