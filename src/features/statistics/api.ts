@@ -19,6 +19,7 @@ export type PerformedExercise = Equipment & {
 export type PerformedQuery = {
   period?: Period; kind?: 'ALL' | PerformedExercise['kind']; groupBy?: 'EXERCISE' | 'COMBINATION';
   q?: string; regionCode?: RegionCode; limit?: number; cursor?: string
+  sessionScope?: 'GENERAL'
 }
 type PerformedPage = Scope & { range: { fromDate: string | null; toDateExclusive: string | null }; items: PerformedExercise[]; nextCursor: string | null }
 export type TrendSelection = { dimension: 'ALL'; target?: never }

@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
+import { readWithDeadline } from '../../app/read-deadline.ts'
+import { newId } from '../../id.ts'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import type { Session } from '../workout-online/types.ts'
+import { boundaryError } from '../home/load.ts'
 import type { Period } from './api.ts'
 import { methodLabel, shortDate } from './presentation.ts'
 import type { DeloadControls } from './useDeloadControls.ts'
@@ -55,15 +58,27 @@ export function DeloadLifecycle({ period, active, writable, canAbandon, controls
   </Card>
 }
 
-export function DeloadReminder({ period, controls }: { period: Period; controls: DeloadControls }) {
-  const key = 'overload.deload-reminder:' + [period.userId, period.dataGeneration, period.id].join(':')
-  const [open, setOpen] = useState(() => {
-    try { return localStorage.getItem(key) !== 'seen' } catch { return true }
-  })
+export function DeloadReminder({ period, controls, onInvalid }: { period: Period; controls: DeloadControls; onInvalid: (error: unknown) => void }) {
+  const [requestId] = useState(newId)
+  const [open, setOpen] = useState(false)
+  const { id, userId, dataGeneration } = period
+  const { api } = controls
   useEffect(() => {
-    if (!open) return
-    try { localStorage.setItem(key, 'seen') } catch { /* Keep the current view stable if storage is unavailable. */ }
-  }, [key, open])
+    const abort = new AbortController()
+    let retry: number | undefined
+    const claim = (canRetry: boolean) => {
+      void readWithDeadline(abort.signal, signal => api.completionNotice({ userId, dataGeneration }, id, requestId, signal))
+        .then(reply => {
+          if (!abort.signal.aborted && reply.show) setOpen(true)
+        }, error => {
+          if (abort.signal.aborted) return
+          if (boundaryError(error)) onInvalid(error)
+          else if (canRetry) retry = window.setTimeout(() => claim(false), 1500)
+        })
+    }
+    claim(true)
+    return () => { abort.abort(); window.clearTimeout(retry) }
+  }, [api, userId, dataGeneration, id, requestId, onInvalid])
   return <ActionDialog kind="confirm" open={open} title="권장 디로딩 기간이 지났어요"
     description={<p>{completionText}</p>} confirmLabel="완료하기" cancelLabel="계속하기"
     pending={controls.busy === 'complete'} onDismiss={() => setOpen(false)}

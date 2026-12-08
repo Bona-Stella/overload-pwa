@@ -62,6 +62,7 @@ let deloadAnalysis = analysisFixture(), deloadEligible = false, staleStart = tru
 const deloadToday = () => dateInZone(new Date(), 'Asia/Seoul')
 const finishedDeloadSessions = new Map()
 let terminalDeload = null, fixedEnd = null, lostEnd = true
+let completionNoticeId = null
 if (deloadPerform) {
   deloadPeriod = periodFixture(publicDeload ? addDays(deloadToday(), -7) : deloadToday())
   if (publicDeload) {
@@ -159,6 +160,10 @@ async function fetcher(input, options) {
     const periodId = path.split('/').at(-1)
     reply = response({ ...scope, periodId, sessions: [...finishedDeloadSessions.values(), ...(active ? [active] : [])]
       .filter(value => value.deloadPeriodId === periodId && !value.abandoned) })
+  }
+  else if (deloadPerform && method === 'POST' && deloadPeriod && path === deloadRoot + '/' + deloadPeriod.id + '/completion-notice') {
+    completionNoticeId ??= body.requestId
+    reply = response({ ...scope, periodId: deloadPeriod.id, show: completionNoticeId === body.requestId })
   }
   else if (deloadPerform && method === 'POST' && path.startsWith(deloadRoot + '/') && /\/(complete|cancel)$/.test(path)) {
     if (fixedEnd && JSON.stringify(fixedEnd) !== JSON.stringify(body)) return response({ code: 'DELOAD_REQUEST_CONFLICT' }, 409)

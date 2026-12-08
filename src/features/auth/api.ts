@@ -64,7 +64,9 @@ export function deloadWriteRequest(path: string, method: string, body: unknown) 
   if (!object(body) || !counter(body.dataGeneration)) return false
   if (method === 'POST') {
     const end = /^\/api\/v1\/deload-periods\/([^/]+)\/(complete|cancel)$/.exec(path)
-    return uuid(body.requestId) && (path === deloadRoot || !!end && uuid(end[1]) && counter(body.expectedVersion))
+    const notice = path.endsWith('/completion-notice') && path.startsWith(deloadRoot + '/')
+      && uuid(path.slice(deloadRoot.length + 1, -'/completion-notice'.length))
+    return uuid(body.requestId) && (path === deloadRoot || notice || !!end && uuid(end[1]) && counter(body.expectedVersion))
   }
   if (method === 'PUT' && path === '/api/v1/deload-analysis/settings') return counter(body.expectedVersion)
   const route = /^\/api\/v1\/deload-periods\/([^/]+)\/(method|plans\/([^/]+)(\/date)?)$/.exec(path)
@@ -96,7 +98,7 @@ function statisticsRequest(path: string, method: string, body: unknown) {
   } else if (pathname === '/api/v1/statistics/performed-exercises') {
     if (query.has('fromDate') !== query.has('toDateExclusive')) return false
     required = []
-    optional = ['fromDate', 'toDateExclusive', 'kind', 'groupBy', 'q', 'regionCode', 'limit', 'cursor']
+    optional = ['fromDate', 'toDateExclusive', 'kind', 'groupBy', 'q', 'regionCode', 'limit', 'cursor', 'sessionScope']
   }
   else if (pathname === '/api/v1/statistics/weekly-muscle-plan') {
     if (!uuid(query.get('presetId'))) return false

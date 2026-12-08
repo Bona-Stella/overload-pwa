@@ -138,6 +138,11 @@ export class DeloadApi {
     return this.request<PeriodHistory>(scope, root + '/history?offset=' + offset, 'GET', undefined, signal, data =>
       v.array(data.periods, historyPeriod) && data.periods.length <= 50 && (data.nextOffset === null || data.nextOffset === offset + 50))
   }
+  completionNotice(scope: Scope, id: string, requestId: string, signal: AbortSignal) {
+    return this.request<Scope & { periodId: string; show: boolean }>(scope, periodPath(id) + '/completion-notice',
+      'POST', { dataGeneration: scope.dataGeneration, requestId }, signal,
+      data => data.periodId === id && typeof data.show === 'boolean')
+  }
   end(scope: Scope, id: string, action: 'complete' | 'cancel', body: Change, signal: AbortSignal) {
     if (body.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)
     return this.request<Scope & { period: Period }>(scope, periodPath(id) + '/' + action, 'POST', body, signal,

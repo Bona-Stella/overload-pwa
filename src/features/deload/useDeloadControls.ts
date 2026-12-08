@@ -69,7 +69,7 @@ type Props = {
   onInvalid: (error: unknown) => void; current: (scope: Scope) => boolean; prepareTransition: (scope: Scope) => Promise<boolean>
   readActive: (scope: Scope, signal: AbortSignal) => Promise<Session | null>
 }
-type Detail = { key: string; value: EligibilityView }
+type Detail = { owner: string; key: string; value: EligibilityView }
 type FixedChange = { key: string; body: Change }
 type FixedStart = { key: string; body: StartInput }
 export function useDeloadControls({ transport, scope, enabled, training, revision, onInvalid, current, prepareTransition, readActive }: Props) {
@@ -100,14 +100,14 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
     fixedChange.current = null
     retryChange.current = null
   }, [owner])
-  const present = details?.key === key ? details.value : undefined
+  const present = details?.owner === owner ? details.value : undefined
   function open() {
     if (!enabled || !scope || opening) return
-    if (present) { setDetail(true); return }
+    if (present && details?.key === key) { setDetail(true); return }
     setDestination({ key, open: true })
     setReadIssue(null)
     void read.read(signal => api.eligibility(scope, signal), value => {
-      setDetails({ key, value })
+      setDetails({ owner, key, value })
       setDetail(true)
       setDestination(null)
     }, error => {
@@ -160,7 +160,7 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
       if (!await prepareTransition(scope) || signal.aborted || !current(scope)) throw { code: 'KNOWN_UNSAVED' }
       if (!fixedStart.current) {
         const latest = await api.eligibility(scope, signal)
-        setDetails({ key, value: latest })
+        setDetails({ owner, key, value: latest })
         if (latest.activePeriod) throw { code: 'DELOAD_ACTIVE_PERIOD' }
         if (!latest.eligibility.eligible) throw { code: 'DELOAD_NOT_ELIGIBLE' }
         if (latest.eligibility.revision !== preview.eligibility.revision || latest.eligibility.today !== preview.eligibility.today) throw { code: 'DELOAD_PREVIEW_STALE' }
@@ -211,7 +211,7 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
   return { api, open, close, detailOpen, opening, present, readIssue: readIssue?.owner === owner ? readIssue.message : undefined,
     busy: busy?.owner === owner ? busy.action : null, issue: issue?.owner === owner ? issue : null,
     startUncertain: startUncertain && !!fixedStart.current, changeUncertain: fixedChange.current ? changeUncertain : null,
-    setting, start, retryStart: () => retryStart.current?.(), rememberEligibility: (value: EligibilityView) => setDetails({ key, value }),
+    setting, start, retryStart: () => retryStart.current?.(), rememberEligibility: (value: EligibilityView) => setDetails({ owner, key, value }),
     retryChange: () => retryChange.current?.(),
     end: (period: Period, action: 'complete' | 'cancel') => planChange(action, period, {},
       (scope, change, signal) => api.end(scope, period.id, action, change, signal), async (scope, signal) => {

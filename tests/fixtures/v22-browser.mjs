@@ -70,7 +70,7 @@ export async function launchV22Browser(runId, frontendRoot = '.', options = {}) 
   async function startPreview() {
     if (server) return
     await verifyV22Ownership(evidence)
-    server = await preview({ root: frontendRoot, configFile: false, envDir: false, plugins: [proxy.plugin], preview: { host: '127.0.0.1', port: frontendPort, strictPort: true }, clearScreen: false })
+    server = await preview({ root: frontendRoot, configFile: false, envDir: false, plugins: [proxy.plugin], build: { outDir: options.outDir ?? 'dist' }, preview: { host: '127.0.0.1', port: frontendPort, strictPort: true }, clearScreen: false })
   }
   async function stopPreview() {
     if (!server) return

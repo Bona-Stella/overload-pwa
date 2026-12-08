@@ -1166,7 +1166,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       abandon={abandonDeload} />}
     {homeVisible && !deloadDetailVisible && !state.active && !state.attempt && period?.status === 'ACTIVE'
       && training.protection === 'ACTIVE' && periodDay && periodDay.day >= 8 && !afterDeadline &&
-      <DeloadReminder key={periodKey} period={period} controls={deloadControls} />}
+      <DeloadReminder key={periodKey} period={period} controls={deloadControls} onInvalid={controller.invalidateScope} />}
     {period?.status === 'ACTIVE' && periodDay && state.data && <div className={deloadStyles.tint}
       ref={tab === 'home' && activeDeloadHome ? recordList : undefined} data-tab-overview hidden={!deloadView || !overviewVisible || deloadDetailVisible || tab !== 'routines' && (tab !== 'home' || !activeDeloadHome)}>
       <DeloadPeriodPane key={periodKey} period={period} today={periodDay.today} tab={tab === 'routines' ? 'routines' : 'home'} header={deloadHeader} records={periodRecords}

@@ -57,7 +57,7 @@ export function RecordSearch({ api, statistics, scope, revision, timeZone, enabl
       const next = await readWithDeadline(abort.signal, async signal => {
         if (exercise) {
           const result = await statistics.performedExercises({ userId, dataGeneration },
-            { kind: 'ALL', groupBy: 'EXERCISE', q: term, regionCode, cursor }, signal)
+            { kind: 'ALL', groupBy: 'EXERCISE', q: term, regionCode, cursor, sessionScope: generalOnly ? 'GENERAL' : undefined }, signal)
           return { nextCursor: result.nextCursor, options: result.items.map(item => {
             const group = catalogGroups[item.regionCode ?? (item.kind === 'CARDIO' ? 'CARDIO' : 'OTHER')]
             return { id: item.key, name: item.name, description: item.aliases.join(' · ') || group.label,
