@@ -1,22 +1,41 @@
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
-import type { HomeAnalysis, HomeProtection } from '../statistics/deload-home.ts'
+import { Button } from '../../components/ui.tsx'
+import type { Fraction, HomeAnalysis, HomeProtection } from '../deload/api.ts'
+import { analysisWeeks, weeksLabel } from '../deload/presentation.ts'
 import styles from './Home.module.css'
 
-export function HomeTrainingHeader({ analysis, protection }: { analysis?: HomeAnalysis; protection?: HomeProtection }) {
-  if (protection) return <span className={styles.headerIcon}><DeloadMoon /><span>{protection === 'ACTIVE' ? '디로딩 진행 중' : '디로딩 완료 당일'}</span></span>
-  if (!analysis?.enabled) return <span className={styles.headerIcon} title={analysis && '디로딩 분석 꺼짐'}><DeloadMoon /></span>
-  const weeks = analysis.confirmedWeeks
-  if (!weeks) return <span className={styles.headerIcon}><DeloadMoon /><span>누적 미확정</span></span>
-  const threshold = analysis.recommendationThreshold
-  const tenths = (f: typeof weeks) => BigInt(f.numerator) * 10n / BigInt(f.denominator)
-  const asWeeks = (f: typeof weeks) => {
-    const value = tenths(f)
-    return value % 10n ? (value / 10n) + '.' + (value % 10n) : String(value / 10n)
-  }
-  const fill = BigInt(weeks.numerator) * BigInt(threshold.denominator) * 100n /
-    (BigInt(weeks.denominator) * BigInt(threshold.numerator))
-  return <span className={styles.trainingGauge} title={analysis.calculationStatus === 'CONFIRMED' ? '확정 누적' : '마지막 확인 누적'}>
-    <DeloadMoon /><b>{asWeeks(weeks)}/{asWeeks(threshold)}주</b>
-    <span aria-hidden="true"><i style={{ width: Math.min(100, Number(fill)) + '%' }} /></span>
-  </span>
+function gaugeColor(weeks: Fraction, threshold: Fraction) {
+  const n = BigInt(weeks.numerator), d = BigInt(weeks.denominator)
+  if (n * BigInt(threshold.denominator) >= BigInt(threshold.numerator) * d) return '#C96763'
+  if (n > 6n * d) return '#D98D55'
+  if (n > 4n * d) return '#D6BC65'
+  return '#6C93C6'
+}
+export function HomeTrainingHeader({ analysis, protection, day, generalView = false, onOpen, onToggle, opening, pending }: {
+  analysis?: HomeAnalysis; protection?: HomeProtection; day?: number; generalView?: boolean
+  onOpen?: () => void; onToggle?: () => void; opening?: boolean; pending?: boolean
+}) {
+  const weeks = analysisWeeks(analysis)
+  const threshold = analysis?.recommendationThreshold
+  const gauge = analysis?.enabled && threshold && !protection
+  const fill = weeks && threshold ? BigInt(weeks.numerator) * BigInt(threshold.denominator) * 100n /
+    (BigInt(weeks.denominator) * BigInt(threshold.numerator)) : 0n
+  const label = protection ? protection === 'COMPLETED' ? '디로딩 완료 당일'
+    : '디로딩 진행 중' + (day ? ' · ' + day + '일차' : '')
+    : gauge ? weeks ? weeksLabel(weeks) + '/' + weeksLabel(threshold) + '주' : '누적 미확정' : null
+  const recommended = gauge && analysis.recommendationReady
+  const content = <>
+    <span className={protection ? styles.activeMoon : undefined}><DeloadMoon /></span>
+    {label && <b>{label}</b>}
+    {recommended && <small className={styles.trainingRecommended}>추천</small>}
+    {gauge && <span className={styles.gaugeTrack} aria-hidden="true">
+      <i style={{ width: Math.min(100, Number(fill)) + '%', backgroundColor: weeks ? gaugeColor(weeks, threshold) : undefined }} />
+    </span>}
+  </>
+  return <div className={gauge ? styles.trainingGauge : styles.trainingEntry}>
+    {onOpen ? <Button variant="quiet" className={styles.trainingButton} loading={opening} pending={pending}
+      aria-label={'디로딩 상세' + (label ? ' · ' + label : analysis?.enabled === false ? ' · 분석 꺼짐' : '') + (recommended ? ' · 추천' : '')}
+      onClick={onOpen}>{content}</Button> : <span className={styles.trainingButton}>{content}</span>}
+    {onToggle && <Button compact pending={pending || opening} onClick={onToggle}>{generalView ? '디로딩 복귀' : '일반 보기'}</Button>}
+  </div>
 }

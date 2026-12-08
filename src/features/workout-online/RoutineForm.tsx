@@ -44,6 +44,7 @@ import { suggestedWeight } from './recent-performance.ts'
 import type { RecentPerformance, Suggestion } from './recent-performance.ts'
 import { useRecentPerformance } from './useRecentPerformance.ts'
 import type { WeightDraft } from './routine-weights.ts'
+import type { PlanContent } from '../deload/api.ts'
 
 type Targets = Pick<WeightDraft, 'setCount' | 'minReps' | 'maxReps'>
 type WeightSetting = Equipment & { weight: string; unconfirmed: boolean; note?: string }
@@ -98,7 +99,8 @@ function EmptyExerciseList({ weight = false }: { weight?: boolean }) {
   </Card>
 }
 
-export function RoutineForm({ routine, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', recentApi, recentScope = null, recordsRevision = 0, memoSession, memoActive = true, offlineMemoEditor = false }: {
+export function RoutineForm({ routine, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', recentApi, recentScope = null, recordsRevision = 0, memoSession, memoActive = true, offlineMemoEditor = false, temporarySave }: {
+  temporarySave?: (content: PlanContent) => Promise<boolean>
   recentApi?: Pick<WorkoutApi, 'recentPerformance'>; recentScope?: Scope | null; recordsRevision?: number; memoSession?: CombinationMemoSession | null; memoActive?: boolean; offlineMemoEditor?: boolean
   activities?:CardioActivity[]; onSaved?:(id: string, name: string)=>void; managementBlocked?:boolean; routine: Routine | null; generation: string; exercises: StandardExercise[]; manufacturers?: Manufacturer[]; busy: boolean; controller: Pick<WorkoutOnlineController, 'saveRoutine' | 'removedRoutine' | 'invalidateScope'> & Partial<Pick<WorkoutOnlineController, 'getSnapshot'>>; onClose: () => void; navigationKey?: string; backLabel?: string
 }) {
@@ -169,7 +171,10 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
   const locked=busy||saving
   const move = <T,>(values: T[], index: number, delta: number) => { const next = [...values], target = index + delta; if(target<0 || target>=next.length)return values; [next[index],next[target]]=[next[target],next[index]];return next }
   const [name, setName] = useState(routine?.name ?? '')
-  const [weights, setWeights] = useState<RoutineWeight[]>(() => routine?.weightPlacements.map(p => savedWeightDraft(p)) ?? [])
+  const [weights, setWeights] = useState<RoutineWeight[]>(() => routine?.weightPlacements.map(p => {
+    const draft = savedWeightDraft(p)
+    return temporarySave ? { ...draft, approvedWeightKg: null, nextWeightKg: '' } : draft
+  }) ?? [])
   const [reconnect, setReconnect] = useState(0)
   useEffect(() => {
     const online = () => setReconnect(value => value + 1)
@@ -324,6 +329,15 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         const weightPlacements = newWeights(resolvedWeights)
         if (cardio.some(c => !c.existing && !c.standardExerciseId)) throw new Error('추가할 유산소 종목을 카탈로그에서 선택해 주세요.')
         const cardioPlacements = cardio.map(c => ({ id: c.id, plan: cardioPlan(c) }))
+        if (temporarySave) {
+          setSaveAttempt('submit')
+          validating = false
+          if (await temporarySave({ name, weightPlacements, cardioPlacements }) && !abort.current.signal.aborted) {
+            saved.current = true
+            onClose()
+          }
+          return
+        }
         body = routine ? { dataGeneration: generation, expectedVersion: routine.version, name, tag:tag||null,
           weightPlacements: updatedWeights(resolvedWeights),
           cardioPlacements: cardioPlacements.map(c => ({ ...c, mode: cardio.find(x => x.id === c.id)!.restore ? 'RESTORE' as const : cardio.find(x => x.id === c.id)!.existing ? 'EXISTING' as const : 'NEW' as const })),
@@ -357,7 +371,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
     finally{guard.current=false;if(!abort.current.signal.aborted && !saved.current)setSaveAttempt(null)}
   }
   const saveLabel = saveAttempt === 'retry' || !saving && submitted ? '저장 결과 확인' : editing ? '변경 사항 저장' : '루틴 생성'
-  const title = editing ? '루틴 편집' : '루틴 생성'
+  const title = temporarySave ? '임시 루틴 편집' : editing ? '루틴 편집' : '루틴 생성'
   const cardClass = `stack ${editStyles.exercise}`
   return <form ref={form} className={`${styles.editor} stack online-routine ${editStyles.form}${editing ? '' : ' ' + editStyles.create}`} data-keyboard-editor data-picking={picker} aria-label={title} noValidate onSubmit={event => { event.preventDefault(); void save() }}>
     <RecordSubpageHeader title={title} onBack={close} backLabel={backLabel} backDisabled={locked} />
@@ -366,7 +380,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         <h2 className={editStyles.group}>기본 정보</h2>
         <section className={styles.formbox}>
           <label className={styles.identityField}>루틴 이름<input className={ui.input} placeholder="나의 루틴" value={name} onChange={e => setName(e.target.value)} /></label>
-          <TagPicker value={tag} onChange={setTag} />
+          {!temporarySave && <TagPicker value={tag} onChange={setTag} />}
         </section>
         <h3 className={editStyles.group}>WEIGHT <small>총 {weights.length}종목</small></h3>
         {!editing && !weights.length && <EmptyExerciseList weight />}
@@ -411,8 +425,8 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
                 }} />
             </div>
           </div>
-          <CombinationMemo exerciseId={w.standardExerciseId} equipment={setting} prepared={w.memoPrepared} active={memoActive}
-            disabled={locked || submitted !== null || equipmentPending} />
+          {!temporarySave && <CombinationMemo exerciseId={w.standardExerciseId} equipment={setting} prepared={w.memoPrepared} active={memoActive}
+            disabled={locked || submitted !== null || equipmentPending} />}
           <div className={editStyles.groupContents} inert={offlineMemoEditor}>
             <ExerciseActions index={index} count={weights.length} onMove={delta => setWeights(v => move(v, index, delta))} onRemove={() => {
               setWeights(values => values.filter(x => x.id !== w.id))
@@ -454,7 +468,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
           </Card>
         })}
         <button type="button" className="outline action-pill" onClick={addCardio}>+ 유산소 종목 추가</button>
-        {editing && <details className={editStyles.restore}>
+        {editing && !temporarySave && <details className={editStyles.restore}>
           <summary>제거한 종목 복원</summary>
           <div className="stack">
             <Button onClick={lookupRemoved}>복원 후보 조회</Button>

@@ -78,7 +78,14 @@
 .httpNote { margin: 0; font-size: 11px; line-height: 1.5; color: var(--text-muted); }
 .choiceFilters { flex: none; margin: 0 0 1px; }
 .routineTag { display:inline-block; margin-bottom:8px; color:var(--accent); font-size:11px; }
-.trainingGauge { display:flex; align-items:center; gap:6px; flex:1; min-width:0; font-size:12px; }
-.trainingGauge b { white-space:nowrap; }
-.trainingGauge > span:last-child { flex:1; min-width:20px; height:5px; border-radius:20px; background:var(--border-subtle); overflow:hidden; }
-.trainingGauge i { display:block; height:100%; border-radius:20px; background:var(--accent); }
+.trainingGauge, .trainingEntry { display:flex; align-items:center; gap:4px; min-width:0; font-size:12px; margin-inline-start:auto; }
+.trainingGauge { flex:1; }
+.trainingGauge button { flex:1; }
+.homeHeader .trainingButton { display:flex; justify-content:flex-start; align-items:center; gap:4px; min-width:0; padding-inline:2px; color:var(--text-primary); }
+.trainingButton b { line-height:1.15; }
+.trainingRecommended { color:var(--status-warning); white-space:nowrap; }
+.trainingButton > span:first-child { display:flex; }
+.gaugeTrack { flex:1; min-width:14px; max-width:88px; height:5px; border-radius:20px; background:var(--border-subtle); overflow:hidden; }
+.gaugeTrack i { display:block; height:100%; border-radius:20px; }
+.activeMoon > span { background:#78B89A; }
+.homeHeader:has(.activeMoon) .brand { width:clamp(86px, 26vw, 148px); }

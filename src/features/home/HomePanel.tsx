@@ -39,7 +39,7 @@ import styles from './Home.module.css'
 
 const wordmark = new URL('../../assets/OVERLOAD_white_transparent_4x.png', import.meta.url).href
 
-function HomeHeader({ children }: { children?: ReactNode }) {
+export function HomeHeader({ children }: { children?: ReactNode }) {
   return <header className={styles.homeHeader}><img className={styles.brand} src={wordmark} alt="OVERLOAD" width={3624} height={428} />{children ?? <span className={styles.headerIcon}><DeloadMoon /></span>}</header>
 }
 
@@ -113,6 +113,8 @@ type Props = {
   onNavigationReady?: (ready: boolean) => void
   sharedOverviewRevision?: string
   tabRefreshing?: boolean
+  deloadHeader?: ReactNode
+  deloadBlocked?: boolean
 }
 type RoutineOverride = { date: string; routineId: string | null }
 
@@ -277,9 +279,10 @@ export function HomePanel(props: Props) {
   const displayRecentRows = recentResult?.data?.length && !recentRows?.length ? undefined : recentRows
   useStartupReveal(!!props.startupHome && props.enabled !== false && !props.busy && !training.loading &&
     !detailPending && (!!data || !loading) && (!!week || weekUnavailable))
-  const protectedView = protection === 'ACTIVE' || protection === 'COMPLETED'
-  const protectionNotice = protection === 'ACTIVE' ? '일반 보기 · 디로딩 진행 중에는 일반 운동과 루틴을 변경할 수 없습니다.'
-    : protection === 'COMPLETED' ? '디로딩 완료 당일 · 일반 운동은 다음 날부터 시작할 수 있습니다.' : null
+  const effectiveProtection = protection ?? training.period?.status
+  const protectedView = effectiveProtection === 'ACTIVE' || effectiveProtection === 'COMPLETED'
+  const protectionNotice = effectiveProtection === 'ACTIVE' ? '일반 보기 · 디로딩 진행 중에는 일반 운동과 루틴을 변경할 수 없습니다.'
+    : effectiveProtection === 'COMPLETED' ? '디로딩 완료 당일 · 일반 운동은 다음 날부터 시작할 수 있습니다.' : null
   const refreshIssue = props.readIssue ?? training.issue
     ?? (week && weekUnavailable ? '이번 주 일정을 새로 불러오지 못했어요.' : undefined)
     ?? (displayRecentRows && recentResult?.failed ? '최근 운동을 모두 불러오지 못했어요.' : undefined)
@@ -308,9 +311,9 @@ export function HomePanel(props: Props) {
     week={shown.week ?? undefined} weekFailed={weekUnavailable} finishPending={finishPending} today={shown.today} loading={loading}
     homeFailed={!!training.issue && !data} refreshing={refreshing}
     recentRows={displayRecentRows} recentFailed={recentResult?.failed}
-    canStart={canRead && editingSupported && props.localReady && !props.readIssue && training.canWrite && !holdingPlan}
+    canStart={canRead && editingSupported && props.localReady && !props.readIssue && training.canWrite && !holdingPlan && !props.deloadBlocked}
     protectedView={protectedView} completeRest={training.completeRest} protectionNotice={protectionNotice} refreshIssue={selectionIssue ?? refreshIssue} feedbackVisible={props.startupHome !== false}
-    header={<HomeTrainingHeader analysis={analysis} protection={protection} />}
+    header={props.deloadHeader ?? <HomeTrainingHeader analysis={analysis} protection={protection} />}
     presetFilter={shown.schedule ? { presets: shown.schedule.presets, activeId: shown.schedule.activeId, visit: props.visit } : undefined}
     showHttpNote={!!review && !editingSupported} onRefresh={() => {
       if (props.onRefreshRoutines) props.onRefreshRoutines()

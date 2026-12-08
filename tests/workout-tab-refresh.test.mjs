@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path'
 import { build } from 'vite'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 
-async function runFixture(t, mobilePath = '') {
+async function runFixture(t, mobilePath = '', desktop = false) {
   const executable = chromeExecutable()
   const bundle = await build({ configFile: false, envDir: false, logLevel: 'error', build: {
     write: false, minify: false, lib: { entry: resolve('tests/fixtures/workout-tab-refresh.jsx'), formats: ['es'] },
@@ -24,7 +24,7 @@ async function runFixture(t, mobilePath = '') {
       result.resolve(JSON.parse(Buffer.concat(chunks).toString()))
       return res.writeHead(204).end()
     }
-    if (req.url === '/' && mobilePath) return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
+    if (req.url === '/' && mobilePath && !desktop) return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
       `<!doctype html><iframe title="Overload 393px" src="${mobilePath}" width="393" height="852" style="border:0"></iframe>`)
     if (req.url === '/' || req.url === mobilePath) return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
       `<!doctype html><html lang="ko"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -39,8 +39,8 @@ async function runFixture(t, mobilePath = '') {
   try {
     await new Promise((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done))
     const browser = spawn(executable, ['--headless', '--disable-gpu', '--disable-background-networking',
-      '--no-first-run', '--no-default-browser-check', '--window-size=660,640',
-      '--user-data-dir=' + profile, 'http://127.0.0.1:' + server.address().port], { windowsHide: true, stdio: 'ignore' })
+      '--no-first-run', '--no-default-browser-check', desktop ? '--window-size=1280,900' : '--window-size=660,640',
+      '--user-data-dir=' + profile, 'http://127.0.0.1:' + server.address().port + (desktop ? mobilePath : '')], { windowsHide: true, stdio: 'ignore' })
     const closed = new Promise(done => browser.once('close', done))
     browser.once('error', result.reject)
     browser.once('exit', code => result.reject(Error('Chromium exited: ' + code)))
@@ -68,3 +68,5 @@ test('active tab refresh in isolated Chromium', { timeout: 60_000 }, t => runFix
 test('G-01 screen stability in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/g01'))
 test('F-59 tab publication in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/f59'))
 test('F-60 and F-61 candidate publication in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/r02'))
+test('PHASE 2-04-B deload screens in desktop Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-desktop', true))
+test('PHASE 2-04-B deload screens in 393px Chromium with public login', { timeout: 60_000 }, t => runFixture(t, '/deload-mobile'))

@@ -1,4 +1,4 @@
-import { exerciseDemoRequest, workoutResetPath } from './api.ts'
+import { deloadWriteRequest, exerciseDemoRequest, workoutResetPath } from './api.ts'
 import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
 import { combinationMemoRoot } from '../workout-online/combination-memo-contract.ts'
 import { AuthApi, AuthError } from './api.ts'
@@ -509,11 +509,11 @@ export class AuthController {
       if (current() && !reconcileReset && !exerciseDemoRequest(path)
         && error instanceof AuthError && ['NETWORK', 'TIMEOUT'].includes(error.code)) {
         const readOnly = path === routineExportPath || method === 'GET' || method === 'POST' &&
-          /^\/api\/v1\/workout-sessions\/recent-(performance|cardio)\/lookup$/.test(path)
+          (path === '/api/v1/deload-periods/preview' || /^\/api\/v1\/workout-sessions\/recent-(performance|cardio)\/lookup$/.test(path))
         const recoverableWorkoutWrite = path === routineImportPath || method === 'POST' && /^\/api\/v1\/workout-sessions(?:\/[0-9a-f-]+\/(?:finish|takeover))?$/.test(path)
           || method === 'PUT' && (/^\/api\/v1\/workout-sessions\/[0-9a-f-]+\/snapshot$/.test(path)
             || path.startsWith(combinationMemoRoot))
-          || method === 'PATCH' && path === '/api/v1/workout-settings'
+          || method === 'PATCH' && path === '/api/v1/workout-settings' || deloadWriteRequest(path, method, body)
         // These writes can reconcile a lost response while the account is still reachable.
         if (globalThis.navigator?.onLine === false || !readOnly && !recoverableWorkoutWrite) this.networkUnavailable()
         else {

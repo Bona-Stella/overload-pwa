@@ -46,7 +46,7 @@ const recordName = (server: Session, id: string, definitions: StandardExercise[]
   ?? definitions.find(e=>e.id===server.snapshot.state.sessionExercises.find(e=>e.id===id)?.standardExerciseId)?.name ?? '추가된 운동'
 type ClosedPersistence = { store: ConstructorParameters<typeof ClosedWorkoutController>[1]; acquire: ConstructorParameters<typeof ClosedWorkoutController>[6] }
 
-export function ClosedWorkout({ api, scope, recordId, getListVersion, session, cache, authorized, onServer, onRoutineApproved, onInvalid, manufacturers = [], definitions = [], onBack, backLabel, accountReady, summary = false, onSettled, persistence }: { summary?: boolean; onSettled?: (loaded: boolean) => void; api: WorkoutApi; scope: Scope; recordId: string; getListVersion?: (id: string) => string | undefined; session: Session | null; cache: Map<string, ClosedDisplay>; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string; accountReady: boolean; authorized: () => boolean; onServer: (server: Session, changed: boolean) => void; onRoutineApproved: (scope: Scope, routineId: string, version: string) => void; onInvalid?: (error: unknown) => void; persistence?: ClosedPersistence }) {
+export function ClosedWorkout({ api, scope, recordId, getListVersion, session, cache, authorized, onServer, onRoutineApproved, onInvalid, manufacturers = [], definitions = [], onBack, backLabel, accountReady, summary = false, onSettled, persistence, generalReadOnly = false }: { summary?: boolean; onSettled?: (loaded: boolean) => void; api: WorkoutApi; scope: Scope; recordId: string; getListVersion?: (id: string) => string | undefined; session: Session | null; cache: Map<string, ClosedDisplay>; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string; accountReady: boolean; authorized: () => boolean; onServer: (server: Session, changed: boolean) => void; onRoutineApproved: (scope: Scope, routineId: string, version: string) => void; onInvalid?: (error: unknown) => void; persistence?: ClosedPersistence; generalReadOnly?: boolean }) {
   const latest = useRef({ session, authorized, onServer, onInvalid, accountReady, onSettled })
   useLayoutEffect(() => { latest.current = { session, authorized, onServer, onInvalid, accountReady, onSettled } }, [session, authorized, onServer, onInvalid, accountReady, onSettled])
   const [view, setView] = useState<{ controller: ClosedWorkoutController; state: ClosedState } | null>(null)
@@ -113,7 +113,7 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
     return () => { cancelled = true; unsubscribe(); c.stop(); void store?.close() }
   }, [api, accountReady, cache, scope, recordId, getListVersion, retry, persistence, summary])
   const writable = !!(accountReady && !stale && !view?.state.changesIssue && view?.state.writable
-    && (deload || review?.verified && review.version === view.state.server?.version))
+    && (deload || !generalReadOnly && review?.verified && review.version === view.state.server?.version))
   if (accountReady && server?.deletedAt) return <>
     <RecordSubpageHeader title={summary ? '운동 기록 요약' : '운동 기록 상세'} onBack={onBack} backLabel={backLabel} />
     <StatusNotice>삭제된 운동입니다. 기록을 변경할 수 없습니다.</StatusNotice>

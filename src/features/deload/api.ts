@@ -1,0 +1,146 @@
+import type { WorkoutTransport } from '../workout-online/api.ts'
+import { WorkoutApiError } from '../workout-online/api.ts'
+import type { CardioPlacement, CardioPlan, CreateRoutine, Routine, Scope, Session, WeightPlacement } from '../workout-online/types.ts'
+import { retiredWorkoutScope } from '../workout-online/workout-generation.ts'
+import * as v from '../workout-online/validation.ts'
+
+export type Fraction = { numerator: string; denominator: string }
+const analysisStatuses = ['DISABLED', 'AWAITING_TIME_ZONE', 'INITIAL', 'PAUSED', 'CONFIRMED', 'AWAITING_REVIEW', 'PENDING', 'RECALCULATING'] as const
+export type HomeAnalysis = Scope & { enabled: boolean; version: string; timeZone: string | null;
+  calculationStatus: typeof analysisStatuses[number]; epochInitialWeeks: Fraction; confirmedWeeks: Fraction | null;
+  recommendationThreshold: Fraction; recommendationReady: boolean }
+export type HomeProtection = 'ACTIVE' | 'COMPLETED' | null
+export const methods = ['KEEP', 'THREE', 'TWO', 'REST'] as const
+export const splits = ['ORIGINAL', 'PPL', 'FRONT_BACK', 'EQUAL', 'REST'] as const
+export type Method = typeof methods[number]
+export type Split = typeof splits[number]
+export type Choice = { method: Method; split: Split; dates: string[] }
+export type Issue = { code: string; sourceId: string | null }
+export type Option = Omit<Choice, 'dates'> & { suggestedDates: string[]; available: boolean; issues: Issue[] }
+export type Eligibility = { eligible: boolean; today: string | null; timeZone: string | null; reasons: string[]; revision: string }
+export type EligibilityView = Scope & { eligibility: Eligibility; activePeriod: boolean }
+export type Options = Scope & { sourcePresetId: string; sourcePresetVersion: string; options: Option[] }
+type PlanWeight = Omit<WeightPlacement, 'approvedWeightKg'> & { approvedWeightKg: string | null }
+type Origin = { sourceWeekday: number; sourceRoutineId: string; sourceVersion: string }
+export type GeneratedPlan = { label: string; date: string;
+  weights: (Origin & { original: PlanWeight; weightKg: string; setCount: number; minReps: number; maxReps: number })[]
+  cardio: (Origin & { original: CardioPlacement; target: CardioPlan })[] }
+type Source = Scope & { timeZone: string; today: string; presetId: string; presetVersion: string; days: { weekday: number; routine: Routine }[] }
+export type Preview = Scope & { eligibility: Eligibility; source: Source; choice: Choice; generated: { plans: GeneratedPlan[]; issues: Issue[] }; previewToken: string }
+export type SavedPlan = { id: string; position: number; version: string; plannedDate: string; deletedAt: string | null;
+  current: { label: string; weights: PlanWeight[]; cardio: CardioPlacement[] } }
+export type Period = Scope & { id: string; version: string; status: NonNullable<HomeProtection>; startDate: string; timeZone: string;
+  currentMethod: Method; currentSplit: Split; recommendedEndDate: string; maximumEndDate: string; hasActivity: boolean; plans: SavedPlan[]; source: Source }
+export type Current = Scope & { period: Period | null }
+export type PreviewInput = Choice & { dataGeneration: string; presetId?: string }
+export type StartInput = PreviewInput & { requestId: string; previewToken: string }
+export type PlanContent = Pick<CreateRoutine, 'name' | 'weightPlacements' | 'cardioPlacements'>
+export type Change = { dataGeneration: string; expectedVersion: string; requestId: string }
+
+const fraction = (x: unknown): x is Fraction => v.object(x) && v.text(x.numerator) && /^\d+$/.test(x.numerator)
+  && v.text(x.denominator) && /^[1-9]\d*$/.test(x.denominator)
+export const date = (x: unknown): x is string => v.text(x) && /^(?!0000)\d{4}-\d{2}-\d{2}$/.test(x)
+  && Number.isFinite(Date.parse(x)) && new Date(x + 'T00:00:00Z').toISOString().slice(0, 10) === x
+function zone(x: unknown): x is string {
+  if (!v.text(x) || /^[+-]/.test(x)) return false
+  try { new Intl.DateTimeFormat('en', { timeZone: x }); return true } catch { return false }
+}
+const member = (values: readonly string[], value: unknown) => v.text(value) && values.includes(value)
+const weekday = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 7
+const dayList = (value: unknown) => v.array(value, date) && value.length <= 7 && new Set(value).size === value.length
+const methodSplit = (value: Record<string, unknown>) => member(methods, value.method) && member(splits, value.split)
+const issue = (x: unknown) => v.object(x) && v.name(x.code) && v.nullable(x.sourceId, v.uuid)
+const available = (x: unknown) => v.object(x) && methodSplit(x) && dayList(x.suggestedDates) && typeof x.available === 'boolean' && v.array(x.issues, issue)
+const eligibility = (x: unknown) => v.object(x) && typeof x.eligible === 'boolean' && v.nullable(x.today, date)
+  && v.nullable(x.timeZone, zone) && v.array(x.reasons, v.name) && v.name(x.revision)
+const ownerMatches = (x: Record<string, unknown>, scope: Scope) => x.userId === scope.userId && x.dataGeneration === scope.dataGeneration
+const source = (x: unknown, scope: Scope) => v.object(x) && ownerMatches(x, scope) && date(x.today) && zone(x.timeZone)
+  && v.uuid(x.presetId) && v.counter(x.presetVersion) && v.array(x.days, row =>
+    v.object(row) && weekday(row.weekday) && v.routine(row.routine) && ownerMatches(row.routine, scope))
+const planWeight = (x: unknown) => v.object(x) && v.uuid(x.id) && v.uuid(x.standardExerciseId) && v.name(x.exerciseName) && v.equipment(x)
+  && v.targets(x) && v.weightKg(x.initialWeightKg) && v.nullable(x.approvedWeightKg, v.weightKg) && v.nullable(x.deletedAt, v.instant)
+  && (x.loadSemantics === undefined || v.loadSemantics(x.loadSemantics))
+const planCardio = (x: unknown) => v.object(x) && v.uuid(x.id) && v.cardioPlan(x.plan) && v.nullable(x.deletedAt, v.instant)
+const origin = (x: Record<string, unknown>) => weekday(x.sourceWeekday) && v.uuid(x.sourceRoutineId) && v.counter(x.sourceVersion)
+const generatedPlan = (x: unknown) => v.object(x) && v.name(x.label) && date(x.date)
+  && v.array(x.weights, row => v.object(row) && origin(row) && planWeight(row.original) && v.weightKg(row.weightKg) && v.targets(row))
+  && v.array(x.cardio, row => v.object(row) && origin(row) && planCardio(row.original) && v.cardioPlan(row.target))
+const savedPlan = (x: unknown) => v.object(x) && v.uuid(x.id) && Number.isSafeInteger(x.position) && v.counter(x.version)
+  && date(x.plannedDate) && v.nullable(x.deletedAt, v.instant) && v.object(x.current) && v.name(x.current.label)
+  && v.array(x.current.weights, planWeight) && v.array(x.current.cardio, planCardio)
+const period = (x: unknown, scope: Scope) => v.object(x) && ownerMatches(x, scope) && v.uuid(x.id) && v.counter(x.version)
+  && (x.status === 'ACTIVE' || x.status === 'COMPLETED') && date(x.startDate) && zone(x.timeZone) && date(x.recommendedEndDate) && date(x.maximumEndDate)
+  && member(methods, x.currentMethod) && member(splits, x.currentSplit) && typeof x.hasActivity === 'boolean'
+  && source(x.source, scope) && v.array(x.plans, savedPlan)
+const analysis = (x: Record<string, unknown>) => typeof x.enabled === 'boolean' && v.counter(x.version) && v.nullable(x.timeZone, zone)
+  && member(analysisStatuses, x.calculationStatus) && fraction(x.epochInitialWeeks) && v.nullable(x.confirmedWeeks, fraction)
+  && fraction(x.recommendationThreshold) && BigInt(x.recommendationThreshold.numerator) > 0n && typeof x.recommendationReady === 'boolean'
+const root = '/api/v1/deload-periods'
+const periodPath = (id: string) => root + '/' + encodeURIComponent(id)
+const planPath = (id: string, plan: string) => periodPath(id) + '/plans/' + encodeURIComponent(plan)
+
+export class DeloadApi {
+  private readonly transport: WorkoutTransport
+  constructor(transport: WorkoutTransport) { this.transport = transport }
+  private async request<T>(scope: Scope, path: string, method: string, body: unknown, signal: AbortSignal,
+    validate: (value: Record<string, unknown>) => boolean): Promise<T> {
+    if (retiredWorkoutScope(scope)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
+    const { status, data } = await this.transport.workoutRequest(scope.userId, path, method, body, signal)
+    if (signal.aborted || retiredWorkoutScope(scope)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
+    if (status !== 200 || !v.object(data) || !v.uuid(data.userId) || !v.counter(data.dataGeneration)) throw new WorkoutApiError('RESPONSE_INVALID', status)
+    if (data.userId !== scope.userId) throw new WorkoutApiError('OWNER_MISMATCH')
+    if (data.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)
+    if (!validate(data)) throw new WorkoutApiError('RESPONSE_INVALID', status)
+    return data as T
+  }
+  analysis(scope: Scope, signal: AbortSignal) {
+    return this.request<HomeAnalysis>(scope, '/api/v1/deload-analysis', 'GET', undefined, signal, analysis)
+  }
+  setting(scope: Scope, current: HomeAnalysis, enabled: boolean, timeZone: string, signal: AbortSignal) {
+    return this.request<HomeAnalysis>(scope, '/api/v1/deload-analysis/settings', 'PUT',
+      { dataGeneration: scope.dataGeneration, expectedVersion: current.version, enabled, timeZone }, signal, analysis)
+  }
+  eligibility(scope: Scope, signal: AbortSignal) {
+    return this.request<EligibilityView>(scope, root + '/eligibility', 'GET', undefined, signal,
+      data => eligibility(data.eligibility) && typeof data.activePeriod === 'boolean')
+  }
+  options(scope: Scope, presetId: string | undefined, signal: AbortSignal) {
+    return this.request<Options>(scope, root + '/options' + (presetId ? '?presetId=' + encodeURIComponent(presetId) : ''), 'GET', undefined, signal,
+      data => v.uuid(data.sourcePresetId) && (!presetId || data.sourcePresetId === presetId) && v.counter(data.sourcePresetVersion) && v.array(data.options, available))
+  }
+  preview(scope: Scope, body: PreviewInput, signal: AbortSignal) {
+    return this.request<Preview>(scope, root + '/preview', 'POST', body, signal, data =>
+      eligibility(data.eligibility) && source(data.source, scope) && v.object(data.source)
+      && (!body.presetId || data.source.presetId === body.presetId) && v.object(data.choice)
+      && data.choice.method === body.method && data.choice.split === body.split && dayList(data.choice.dates)
+      && v.object(data.generated) && v.array(data.generated.plans, generatedPlan) && v.array(data.generated.issues, issue)
+      && v.text(data.previewToken) && /^[0-9a-f]{64}$/.test(data.previewToken))
+  }
+  current(scope: Scope, signal: AbortSignal) {
+    return this.request<Current>(scope, root + '/current', 'GET', undefined, signal, data => data.period === null || period(data.period, scope))
+  }
+  start(scope: Scope, body: StartInput, signal: AbortSignal) {
+    return this.writePeriod(scope, root, 'POST', body, signal)
+  }
+  edit(scope: Scope, id: string, plan: string, body: Change & PlanContent, signal: AbortSignal) {
+    return this.writePeriod(scope, planPath(id, plan), 'PUT', body, signal, id)
+  }
+  move(scope: Scope, id: string, plan: string, body: Change & { date: string; swapPlanId: string | null }, signal: AbortSignal) {
+    return this.writePeriod(scope, planPath(id, plan) + '/date', 'PUT', body, signal, id)
+  }
+  remove(scope: Scope, id: string, plan: string, body: Change, signal: AbortSignal) {
+    return this.writePeriod(scope, planPath(id, plan), 'DELETE', body, signal, id)
+  }
+  change(scope: Scope, id: string, body: Change & Choice, signal: AbortSignal) {
+    return this.writePeriod(scope, periodPath(id) + '/method', 'PUT', body, signal, id)
+  }
+  sessions(scope: Scope, id: string, signal: AbortSignal) {
+    return this.request<Scope & { periodId: string; sessions: Session[] }>(scope, '/api/v1/workout-sessions/deload/' + encodeURIComponent(id), 'GET', undefined,
+      signal, data => data.periodId === id && v.array(data.sessions, x => v.session(x) && x.deloadPeriodId === id && ownerMatches(x, scope)))
+  }
+  private writePeriod(scope: Scope, path: string, method: string, body: { dataGeneration: string }, signal: AbortSignal, id?: string) {
+    if (body.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)
+    return this.request<Scope & { period: Period }>(scope, path, method, body, signal,
+      data => period(data.period, scope) && v.object(data.period) && (!id || data.period.id === id))
+  }
+}

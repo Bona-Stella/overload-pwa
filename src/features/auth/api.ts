@@ -51,12 +51,31 @@ function closedWorkoutPage(path: string, method: string, body: unknown) {
 
 function trainingScheduleRequest(path: string, method: string, body: unknown) {
   const root = '/api/v1/weekly-schedule'
-  if (method === 'GET') return body === undefined && [root, '/api/v1/deload-analysis', '/api/v1/deload-periods/current'].includes(path)
+  if (method === 'GET') return body === undefined && path === root
   if (!object(body)) return false
   if (method === 'POST') return path === root + '/presets'
   if (method === 'PUT' && (path === root + '/active' || path === root + '/rotation')) return true
   const preset = /^\/api\/v1\/weekly-schedule\/presets\/([^/]+)(\/(?:assignments|name))?$/.exec(path)
   return !!preset && uuid(preset[1]) && (preset[2] ? method === 'PUT' : method === 'DELETE')
+}
+
+const deloadRoot = '/api/v1/deload-periods'
+export function deloadWriteRequest(path: string, method: string, body: unknown) {
+  if (!object(body) || !counter(body.dataGeneration)) return false
+  if (method === 'POST') return path === deloadRoot && uuid(body.requestId)
+  if (method === 'PUT' && path === '/api/v1/deload-analysis/settings') return counter(body.expectedVersion)
+  const route = /^\/api\/v1\/deload-periods\/([^/]+)\/(method|plans\/([^/]+)(\/date)?)$/.exec(path)
+  return !!route && uuid(route[1]) && (!route[3] || uuid(route[3])) && counter(body.expectedVersion) && uuid(body.requestId)
+    && (method === 'PUT' || method === 'DELETE' && !!route[3] && !route[4])
+}
+
+function deloadRequest(path: string, method: string, body: unknown) {
+  if (method !== 'GET') return deloadWriteRequest(path, method, body) || path === deloadRoot + '/preview'
+    && method === 'POST' && object(body) && counter(body.dataGeneration)
+  if (body !== undefined) return false
+  if (['/api/v1/deload-analysis', deloadRoot + '/current', deloadRoot + '/eligibility', deloadRoot + '/options'].includes(path)) return true
+  const preset = /^\/api\/v1\/deload-periods\/options\?presetId=([^&]+)$/.exec(path)
+  return !!preset && uuid(preset[1])
 }
 
 function statisticsRequest(path: string, method: string, body: unknown) {
@@ -177,7 +196,9 @@ export class AuthApi {
       && !closedWorkoutPage(path, method, body)) throw new AuthError('INVALID_REQUEST', 400)
     const reset = path === workoutResetPath && method === 'POST' && object(body)
       && Object.keys(body).length === 1 && counter(body.expectedDataGeneration)
-    if (!reset && !/^\/api\/v1\/(workout-settings|routines|workout-sessions)(\/[-a-zA-Z0-9]+)*$/.test(path) && !(method === 'GET' && body === undefined && (exerciseDemoRequest(path) || ['/api/v1/standard-exercises/search-data', '/api/v1/standard-exercises/catalog', '/api/v1/standard-exercises/cardio-choices', '/api/v1/manufacturers'].includes(path))) && !exerciseDetailRequest(path, method, body) && !closedWorkoutPage(path, method, body) && !statisticsRequest(path, method, body) && !trainingScheduleRequest(path, method, body) && !combinationMemoRequest(path, method, body)
+    if (path.startsWith('/api/v1/workout-sessions/deload/') && (method !== 'GET' || body !== undefined
+      || !uuid(path.slice('/api/v1/workout-sessions/deload/'.length)))) throw new AuthError('INVALID_REQUEST', 400)
+    if (!reset && !/^\/api\/v1\/(workout-settings|routines|workout-sessions)(\/[-a-zA-Z0-9]+)*$/.test(path) && !(method === 'GET' && body === undefined && (exerciseDemoRequest(path) || ['/api/v1/standard-exercises/search-data', '/api/v1/standard-exercises/catalog', '/api/v1/standard-exercises/cardio-choices', '/api/v1/manufacturers'].includes(path))) && !exerciseDetailRequest(path, method, body) && !closedWorkoutPage(path, method, body) && !statisticsRequest(path, method, body) && !trainingScheduleRequest(path, method, body) && !deloadRequest(path, method, body) && !combinationMemoRequest(path, method, body)
       || !['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new AuthError('INVALID_REQUEST', 400)
     if ((path === routineImportPath || path === routineExportPath) && (method !== 'POST'
       || (path === routineImportPath ? typeof body !== 'string' : !object(body)))) throw new AuthError('INVALID_REQUEST', 400)

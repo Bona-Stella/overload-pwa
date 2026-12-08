@@ -7,6 +7,7 @@ import type { LiveSchedule } from '../statistics/weekly-schedule.ts'
 import { WeeklyScheduleApi, scheduleIssue } from '../statistics/weekly-schedule.ts'
 import { readHomeAnalysis, readHomeProtection } from '../statistics/deload-home.ts'
 import type { HomeAnalysis, HomeProtection } from '../statistics/deload-home.ts'
+import type { Period } from '../deload/api.ts'
 import { boundaryError, readAccessDenied } from '../home/load.ts'
 type Snapshot = {
   owner: string
@@ -15,6 +16,7 @@ type Snapshot = {
   scheduleRequest?: string
   protection?: HomeProtection
   completeRest?: boolean
+  period?: Period | null
   issue?: string
   scheduleVerified: boolean
 }
@@ -75,6 +77,7 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
         schedule: schedule.status === 'fulfilled' ? schedule.value : !readAccessDenied(schedule.reason) && previous?.owner === owner ? previous.schedule : undefined,
         protection: protection.status === 'fulfilled' ? protection.value.status : undefined,
         completeRest: protection.status === 'fulfilled' && protection.value.completeRest,
+        period: protection.status === 'fulfilled' ? protection.value.period : !readAccessDenied(protection.reason) && previous?.owner === owner ? previous.period : undefined,
       }))
     })
     return () => abort.abort()
@@ -99,6 +102,19 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
   }, [refresh])
 
   const canWrite = enabled && !!current?.schedule && current.scheduleVerified && !loading && current.protection === null && !busy
+  function publishPeriod(period: Period) {
+    if (period.userId + ':' + period.dataGeneration !== owner) return
+    readFlight.current?.abort()
+    setSnapshot(previous => previous?.owner === owner ? { ...previous, period, protection: period.status,
+      completeRest: period.currentMethod === 'REST' } : previous)
+    refresh()
+  }
+  function publishAnalysis(value: HomeAnalysis) {
+    if (value.userId + ':' + value.dataGeneration !== owner) return
+    readFlight.current?.abort()
+    setAnalysis({ owner, request, value })
+    refresh()
+  }
   async function write(command: ScheduleCommand, base = current?.schedule) {
     if (!scope || !owner || !canWrite || !base || writeFlight.current) return null
     const abort = new AbortController()
@@ -129,7 +145,8 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
       }
     }
   }
-  return { schedule: current?.schedule, protection: current?.protection, completeRest: current?.completeRest, rotating: busy && saving?.type === 'rotate', analysis: analysis?.owner === owner ? analysis.value : undefined, loading, schedulePending, analysisPending, busy,
+  return { schedule: current?.schedule, protection: current?.protection, completeRest: current?.completeRest, period: current?.period,
+    publishPeriod, publishAnalysis, rotating: busy && saving?.type === 'rotate', analysis: analysis?.owner === owner ? analysis.value : undefined, loading, schedulePending, analysisPending, busy,
     canWrite, hasPendingWrite: () => writeFlight.current !== null, issue: current?.issue, writeIssue: writeIssue?.owner === owner ? writeIssue.text : null,
     writeIssueTone: writeIssue?.owner === owner ? writeIssue.tone : undefined,
     clearWriteIssue: () => setWriteIssue(null), refresh, write }

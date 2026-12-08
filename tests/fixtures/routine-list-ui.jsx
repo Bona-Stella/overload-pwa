@@ -11,6 +11,7 @@ import { AppShell } from '../../src/app/AppShell.tsx'
 import { CombinationMemoProvider } from '../../src/features/workout-online/CombinationMemo.tsx'
 import { reviewCombinationMemos } from './review/workout-model.ts'
 import { addDays, dateInZone, dayOfWeek } from '../../src/features/home/model.ts'
+import { analysisFixture, periodFixture } from './deload-ui-data.mjs'
 
 const scope = { userId: routine.userId, dataGeneration: routine.dataGeneration }
 const ids = [routine.id, '30000000-1111-4222-8333-000000000002', '30000000-1111-4222-8333-000000000003']
@@ -39,8 +40,8 @@ const additionalPresets = [
 ]
 const transport = { workoutRequest: async (owner, path, method, body) => {
   if (owner !== scope.userId) throw Error('Fixture owner mismatch')
-  if (path === '/api/v1/deload-periods/current') return { status: 200, data: { ...scope, period: ui.deloadPeriod ?? null } }
-  if (path === '/api/v1/deload-analysis') return { status: 200, data: { ...scope, enabled: true, calculationStatus: 'INITIAL', confirmedWeeks: null, recommendationThreshold: { numerator: '8', denominator: '1' } } }
+  if (path === '/api/v1/deload-periods/current') return { status: 200, data: { ...scope, period: ui.deloadPeriod ? periodFixture(dateInZone(new Date(), calendar.timeZone), ui.deloadPeriod) : null } }
+  if (path === '/api/v1/deload-analysis') return { status: 200, data: analysisFixture() }
   ui.requests.push({ path, method, body: structuredClone(body) })
   if (method === 'GET' && path === '/api/v1/weekly-schedule' && ui.scheduleReadError) throw Error('Schedule is temporarily unavailable')
   if (method === 'PUT') {
