@@ -40,6 +40,7 @@ import { boundaryError, readAccessDenied } from '../home/load.ts'
 import { StatisticsWait } from './StatisticsWait.tsx'
 import { ActivityTrendPanel } from './ActivityTrendPanel.tsx'
 import type { ActivityReads, TrendMetric } from './ActivityTrendPanel.tsx'
+import type { DeloadBand } from '../deload/presentation.ts'
 
 const wordmark = new URL('../../assets/OVERLOAD_white_transparent_4x.png', import.meta.url).href
 
@@ -181,7 +182,7 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
   </>
 }
 
-export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, onInvalid, workoutApi, schedule = null, scheduleLoading, scheduleIssue, onRetrySchedule, initialPreset, enabled=true, visible=true, deletedRecords, refreshRef, sharedOverviewRevision, onNavigationReady }: { enabled?:boolean; visible?: boolean; deletedRecords?: ReadonlySet<string>; refreshRef?: Ref<() => boolean>;
+export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, onInvalid, workoutApi, schedule = null, scheduleLoading, scheduleIssue, onRetrySchedule, initialPreset, enabled=true, visible=true, deletedRecords, refreshRef, sharedOverviewRevision, onNavigationReady, scopedRecords, periodHistory, generalRecordsOnly, deloadBands, coverDeloadHistory }: { enabled?:boolean; visible?: boolean; deletedRecords?: ReadonlySet<string>; refreshRef?: Ref<() => boolean>;
   api: StatisticsApi; scope: Scope; refreshKey: string; onOpen: (id: string) => void; onInvalid: (error: unknown) => void; workoutApi?: WorkoutApi; schedule?: LiveSchedule | null
   recentContent?: ReactNode
   initialPreset?: string
@@ -191,6 +192,11 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   scheduleIssue?: string
   onRetrySchedule?: () => void
   onNavigationReady?: (ready: boolean) => void
+  scopedRecords?: { body: ReactNode; ready: boolean }
+  periodHistory?: ReactNode
+  generalRecordsOnly?: boolean
+  deloadBands?: DeloadBand[]
+  coverDeloadHistory?: (fromDate: string) => void
 }) {
   const preview = useRecordPreview()
   const canRead = enabled && visible
@@ -230,6 +236,10 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   const [activitySearch, setActivitySearch] = useScreenHistory('trend:' + identity, initialActivitySearch)
   type Mode = PeriodSelection['mode']
   const inActivity = screen === 'activity' || requestedScreen === 'activity'
+  const deloadRangeStart = inActivity ? selectedPeriod(activityPeriod).fromDate : undefined
+  useEffect(() => {
+    if (canRead && deloadRangeStart) coverDeloadHistory?.(deloadRangeStart)
+  }, [canRead, coverDeloadHistory, deloadRangeStart])
   const selectionKey = enabled && inActivity ? JSON.stringify([identity, activityPeriod]) : null
   const [queuedPeriod, setQueuedPeriod] = useState<{ origin: string; value: PeriodSelection } | null>(null)
   const pending = queuedPeriod && queuedPeriod.origin === selectionKey ? queuedPeriod.value : null
@@ -357,6 +367,10 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   const settleRecent = useCallback((settled: boolean) => {
     onNavigationReady?.(canRead && screen === 'summary' && weekSettled && settled)
   }, [onNavigationReady, canRead, screen, weekSettled])
+  const scopedReady = scopedRecords?.ready
+  useLayoutEffect(() => {
+    if (scopedReady !== undefined) settleRecent(scopedReady)
+  }, [scopedReady, settleRecent])
   useImperativeHandle(refreshRef, () => () => {
     if (!canRead || screen !== 'summary' || !weekSettled || recentRefreshPending.current) return false
     retry('week')
@@ -425,15 +439,20 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
     {shown === 'growth' ? <GrowthPanel api={api.growth} scope={scope} refreshKey={refreshKey} onInvalid={onInvalid} onOpen={onOpen} onBack={back} backLabel={initialPreset?'루틴으로':'기록으로'} />
       : shown === 'plan' ? !workoutApi ? <p role="status">운동 계획 데이터 연결을 기다리고 있습니다.</p>
         : !schedule && scheduleIssue ? <ContentError title={scheduleIssue} action={onRetrySchedule && <RefreshButton loading={scheduleLoading} failure={scheduleIssue} onRefresh={onRetrySchedule} />} /> : null
-      : shown === 'history' ? workoutApi ? <RecordFeed enabled={canRead} deletedRecords={deletedRecords} cached={historyPage} onPage={setHistoryPage} searchCache={{ page: historySearchPage, setPage: setHistorySearchPage }} api={workoutApi} statistics={api} scope={scope} refreshKey={refreshKey} onOpen={onOpen} onInvalid={onInvalid} /> : <p>운동 이력 연결 필요</p>
+      : shown === 'history' ? <>{periodHistory}{scopedRecords?.body ?? (workoutApi
+        ? <RecordFeed enabled={canRead} generalOnly={generalRecordsOnly} deletedRecords={deletedRecords} cached={historyPage} onPage={setHistoryPage} searchCache={{ page: historySearchPage, setPage: setHistorySearchPage }} api={workoutApi} statistics={api} scope={scope} refreshKey={refreshKey} onOpen={onOpen} onInvalid={onInvalid} />
+        : <p>운동 이력 연결 필요</p>)}</>
       : <>{(displayed || shown === 'summary' || shown === 'activity') ? <div className="stack record-statistics-body" data-activity-state={shown === 'activity' ? activityState : undefined}>
           {shown === 'activity' && activityState === 'loading' && <span role="status" className="sr-only">선택 기간의 운동 통계를 불러오는 중입니다.</span>}
           <StatisticsView today={today} achievementPlanning={achievement} achievementAnchor={activityPeriod.anchor} data={displayed?.statistics ?? null} planning={displayed} screen={shown} onScreen={openScreen} onOpen={onOpen} onHistory={()=>setScreen('history')}
             activityReads={shown === 'activity' && enabled ? { api, scope, revision: dataRevision ?? refreshKey, onInvalid, search: activitySearch, setSearch: setActivitySearch,
-              trend: activityTrend.data, trendLabel: activityTrend.label, trendPending: !pending && activityTrend.pending, trendIssue: pending ? undefined : activityTrend.issue, retryTrend: activityTrend.retry } : undefined} activityState={activityState}/>
+              trend: activityTrend.data, trendLabel: activityTrend.label, trendPending: !pending && activityTrend.pending, trendIssue: pending ? undefined : activityTrend.issue, retryTrend: activityTrend.retry, deloadBands } : undefined} activityState={activityState}/>
         </div> : !issue && !refreshing && <StatisticsWait pending skeleton label="운동 통계를 불러오는 중입니다." />}
         {(requestIssue || retryingOverview) && (displayed ? retryOverview : <ContentError title={readIssue} action={retryOverview} />)}
-        {shown === 'summary' && <section className={`recent-records ${styles.recent}`}>{workoutApi ? <RecordFeed enabled={canRead} deletedRecords={deletedRecords} cached={recentPage} onPage={setRecentPage} api={workoutApi} scope={scope} refreshKey={refreshKey} onOpen={openRecent} onInvalid={onInvalid} timeZone={schedule?.timeZone} onViewAll={()=>openScreen('history')} refreshRef={recentRefresh} onReadSettled={onNavigationReady && settleRecent} recent /> : <><div className={styles.recentHeading}><h2>최근 운동</h2><Button compact variant="quiet" onClick={() => openScreen('history')}>전체 보기 {iconGlyphs.next}</Button></div><p>최근 7일 데이터 연결 필요</p></>}</section>}</>}
+        {shown === 'summary' && <section className={`recent-records ${styles.recent}`}>{scopedRecords
+          ? <>{scopedRecords.body}<Button compact variant="quiet" onClick={() => openScreen('history')}>기간 이력 {iconGlyphs.next}</Button></>
+          : workoutApi ? <RecordFeed enabled={canRead} generalOnly={generalRecordsOnly} deletedRecords={deletedRecords} cached={recentPage} onPage={setRecentPage} api={workoutApi} scope={scope} refreshKey={refreshKey} onOpen={openRecent} onInvalid={onInvalid} timeZone={schedule?.timeZone} onViewAll={()=>openScreen('history')} refreshRef={recentRefresh} onReadSettled={onNavigationReady && settleRecent} recent />
+            : <><div className={styles.recentHeading}><h2>최근 운동</h2><Button compact variant="quiet" onClick={() => openScreen('history')}>전체 보기 {iconGlyphs.next}</Button></div><p>최근 7일 데이터 연결 필요</p></>}</section>}</>}
     {retainPlan && workoutApi && <div hidden={shown !== 'plan'} className="statistics-plan">
       <WeeklyMusclePlan initialPreset={initialPreset} api={workoutApi} scope={scope} schedule={schedule} refreshKey={refreshKey} onInvalid={onInvalid} active={enabled && (screen === 'plan' || requestedScreen === 'plan')} onReadSettled={settlePlan} />
     </div>}

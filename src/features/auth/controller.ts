@@ -510,7 +510,7 @@ export class AuthController {
         && error instanceof AuthError && ['NETWORK', 'TIMEOUT'].includes(error.code)) {
         const readOnly = path === routineExportPath || method === 'GET' || method === 'POST' &&
           (path === '/api/v1/deload-periods/preview' || /^\/api\/v1\/workout-sessions\/recent-(performance|cardio)\/lookup$/.test(path))
-        const recoverableWorkoutWrite = path === routineImportPath || method === 'POST' && /^\/api\/v1\/workout-sessions(?:\/[0-9a-f-]+\/(?:finish|takeover))?$/.test(path)
+        const recoverableWorkoutWrite = path === routineImportPath || method === 'POST' && /^\/api\/v1\/workout-sessions(?:\/deload|\/[0-9a-f-]+\/(?:finish|takeover|abandon))?$/.test(path)
           || method === 'PUT' && (/^\/api\/v1\/workout-sessions\/[0-9a-f-]+\/snapshot$/.test(path)
             || path.startsWith(combinationMemoRoot))
           || method === 'PATCH' && path === '/api/v1/workout-settings' || deloadWriteRequest(path, method, body)

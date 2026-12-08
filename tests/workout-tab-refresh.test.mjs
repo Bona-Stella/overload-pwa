@@ -70,3 +70,5 @@ test('F-59 tab publication in 393px Chromium', { timeout: 60_000 }, t => runFixt
 test('F-60 and F-61 candidate publication in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/r02'))
 test('PHASE 2-04-B deload screens in desktop Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-desktop', true))
 test('PHASE 2-04-B deload screens in 393px Chromium with public login', { timeout: 60_000 }, t => runFixture(t, '/deload-mobile'))
+test('PHASE 2-04-C workout, period completion and records in desktop Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-desktop', true))
+test('PHASE 2-04-C public editor and empty cancellation in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-mobile'))

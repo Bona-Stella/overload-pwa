@@ -10,6 +10,7 @@ import { catalogGroups } from '../workout-online/catalog-browse.ts'
 import type { RegionCode, Scope } from '../workout-online/types.ts'
 import { regionCodes } from '../workout-online/validation.ts'
 import { ActivityTrendChart } from './ActivityTrendChart.tsx'
+import type { DeloadBand } from '../deload/presentation.ts'
 import type { ActivityTrend, PerformedExercise, Statistics, StatisticsApi } from './api.ts'
 import { displayDecimal, sumDecimals } from './display-decimal.ts'
 import { muscleGroups } from './muscle-analysis.ts'
@@ -23,6 +24,7 @@ export type ActivityReads = {
   api: StatisticsApi; scope: Scope; revision: string; onInvalid: (error: unknown) => void
   search: ActivitySearch; setSearch: (value: ActivitySearch, replace?: boolean) => void
   trend?: ActivityTrend; trendLabel?: string; trendPending: boolean; trendIssue?: string; retryTrend: () => void
+  deloadBands?: DeloadBand[]
 }
 export type TrendMetric = 'sets' | 'volume'
 const scopes = [{ id: 'all', name: '전체' }, { id: 'exercise', name: '운동별' }, { id: 'group', name: '분류별' }, { id: 'muscle', name: '근육별' }]
@@ -165,7 +167,9 @@ export function ActivityTrendPanel({ data, actualMuscles = [], reads, overviewLo
       onClear={() => { closeSearch(); setSearch({ ...search, tag: 'ALL', query: '', selected: '', selectedName: '' }, true) }} label="운동·분류·근육 검색" />
     <div className={`record-pair ${styles.chartHeading}`}><span>{selected || '전체 운동'} · 선택한 기간</span><b>{total != null && displayDecimal(total) + unit}</b></div>
     <div className={styles.chartContent} aria-busy={trendPending}>
-      {trend && <ActivityTrendChart data={values.map((value, index) => ({ id: trend.days[monthly ? index * 7 : index].date, label: labels[index], value }))}
+      {trend && <ActivityTrendChart data={values.map((value, index) => ({ id: trend.days[monthly ? index * 7 : index].date, label: labels[index], value,
+        through: trend.days[monthly ? Math.min(index * 7 + 6, trend.days.length - 1) : index].date }))}
+        deloadBands={reads?.deloadBands}
         unit={unit} label={(selected || '전체 운동') + ' ' + (displayedMetric === 'sets' ? '완료 세트' : '총중량') + ' 추이'} />}
       {trendIssue && <ContentError embedded title={trendIssue} action={<RefreshButton failure={trendIssue} onRefresh={() => retryTrend?.()} />} />}
     </div>

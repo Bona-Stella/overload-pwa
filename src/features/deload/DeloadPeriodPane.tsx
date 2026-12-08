@@ -1,5 +1,4 @@
-import { useEffect, useState } from 'react'
-import { readWithDeadline } from '../../app/read-deadline.ts'
+import { useState } from 'react'
 import { useScreenHistory, navigateBack } from '../../app/navigation.ts'
 import { Button, Card, Field, StatusNotice } from '../../components/ui.tsx'
 import { ConnectedDropdown } from '../../components/common-ui/ConnectedDropdown.tsx'
@@ -9,7 +8,6 @@ import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { HomeHeader, RoutinePlan } from '../home/HomePanel.tsx'
 import { dayOfWeek, weekdays, weekDates } from '../home/model.ts'
-import { boundaryError } from '../home/load.ts'
 import { RoutineDetail } from '../workout-online/RoutineDetail.tsx'
 import { RoutineForm } from '../workout-online/RoutineForm.tsx'
 import type { WorkoutOnlineController } from '../workout-online/controller.ts'
@@ -18,45 +16,30 @@ import type { Choice, Period, SavedPlan } from './api.ts'
 import { DeloadChoices } from './DeloadDetail.tsx'
 import { datesBetween, methodChoices, methodLabel, shortDate, temporaryRoutine } from './presentation.ts'
 import type { DeloadControls } from './useDeloadControls.ts'
+import type { DeloadRecordsState } from './useDeloadRecords.ts'
 import styles from './Deload.module.css'
 import home from '../home/Home.module.css'
 import type { ReactNode } from 'react'
 
 type PaneProps = {
   period: Period; today: string; tab: 'home' | 'routines'; header: ReactNode; serverActive: Session | null;
-  revision: string; writable: boolean; controls: DeloadControls; inheritedLock: boolean
+  records: DeloadRecordsState; writable: boolean; controls: DeloadControls; inheritedLock: boolean
   exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; controller: WorkoutOnlineController;
-  onRoutines: () => void
+  onRoutines: () => void; onStart?: (plan: SavedPlan) => void; onRetryStart?: () => void; starting?: boolean; startIssue?: string | null
+  recentRecords?: ReactNode
 }
 type Route = { page: 'detail'; plan: string } | { page: 'edit' | 'move'; plan: string; version: string }
   | { page: 'method'; version: string } | null
-export function DeloadPeriodPane({ period, today, tab, header, serverActive, revision, writable, inheritedLock,
-  controls, exercises, activities, manufacturers, controller, onRoutines }: PaneProps) {
+export function DeloadPeriodPane({ period, today, tab, header, serverActive, records, writable, inheritedLock,
+  controls, exercises, activities, manufacturers, controller, onRoutines, onStart, onRetryStart, starting = false, startIssue, recentRecords }: PaneProps) {
   const [route, setRoute] = useScreenHistory<Route>('deload-plan:' + period.userId + ':' + period.dataGeneration + ':' + period.id, null)
-  const [sessionRead, setSessionRead] = useState<{ key: string; sessions?: Session[] } | null>(null)
-  const [retry, setRetry] = useState(0)
   const [confirmation, dialog] = useConfirmation()
   const [chosenDay, selectDay] = useState<string | null>(null)
-  const serverKey = [period.id, period.version, revision, serverActive?.id, serverActive?.status, retry].join(':')
   const active = period.status === 'ACTIVE'
-  const api = controls.api
-  const { id, userId, dataGeneration } = period
-  useEffect(() => {
-    if (!active) return
-    const abort = new AbortController()
-    void readWithDeadline(abort.signal, signal => api.sessions({ userId, dataGeneration }, id, signal)).then(result => {
-      if (!abort.signal.aborted) setSessionRead({ key: serverKey, sessions: result.sessions })
-    }, error => {
-      if (abort.signal.aborted) return
-      if (boundaryError(error)) controller.invalidateScope(error)
-      setSessionRead({ key: serverKey })
-    })
-    return () => abort.abort()
-  }, [active, api, userId, dataGeneration, id, serverKey, controller])
-  const sessions = sessionRead?.key === serverKey ? sessionRead.sessions : undefined
+  const { sessions } = records
   const frozen = new Set(sessions?.flatMap(session => session.deloadPlanId ? [session.deloadPlanId] : []))
   if (serverActive?.deloadPlanId) frozen.add(serverActive.deloadPlanId)
-  const periodWritable = active && writable && today >= period.startDate && today <= period.maximumEndDate && !!sessions
+  const periodWritable = active && writable && today >= period.startDate && today <= period.maximumEndDate && records.sessionsVerified
     && !controls.changeUncertain
   const busy = !!controls.busy || inheritedLock
   const editable = (plan: SavedPlan) => periodWritable && !frozen.has(plan.id)
@@ -79,11 +62,11 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rev
   const message = <>
     {issue && <StatusNotice error>{issue}</StatusNotice>}
     {stale && <StatusNotice error>기간이 변경됐어요. 이전 화면으로 돌아가 최신 계획을 다시 열어 주세요.</StatusNotice>}
-    {controls.changeUncertain && <StatusNotice>임시 계획 저장 결과를 확인하지 못했어요.
+    {controls.changeUncertain && !['complete', 'cancel'].includes(controls.changeUncertain) && <StatusNotice>임시 계획 저장 결과를 확인하지 못했어요.
       <Button loading={controls.busy === controls.changeUncertain} onClick={() => void controls.retryChange()}>저장 결과 확인</Button>
     </StatusNotice>}
-    {active && sessionRead?.key === serverKey && !sessions && <StatusNotice>임시 루틴의 수행 상태를 확인하지 못했어요.
-      <Button onClick={() => setRetry(value => value + 1)}>다시 확인</Button></StatusNotice>}
+    {active && records.sessionFailed && <StatusNotice>임시 루틴의 수행 상태를 확인하지 못했어요.
+      <Button onClick={records.retrySessions}>다시 확인</Button></StatusNotice>}
   </>
   if (route && !target && route.page !== 'method') return <section className={styles.page}>
     <RecordSubpageHeader title="임시 루틴" onBack={back} backLabel="임시 루틴 목록으로" />
@@ -138,6 +121,10 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rev
       {todayPlan && <RoutinePlan routine={temporaryRoutine(period, todayPlan)} />}
       {!todayPlan && <p className="muted small">{period.currentMethod === 'REST' ? '완전 휴식 기간입니다.' : '오늘 배정된 임시 루틴이 없어요.'}</p>}
     </Card>
+    {startIssue && <StatusNotice error>{startIssue}</StatusNotice>}
+    {onRetryStart ? <Button variant="primary" loading={starting} pending={busy && !starting} onClick={onRetryStart}>운동 시작 결과 확인</Button>
+      : todayPlan && !frozen.has(todayPlan.id) && onStart && <Button variant="primary" loading={starting} pending={busy && !starting}
+        disabled={!starting && !periodWritable} onClick={() => onStart(todayPlan)}>운동 시작</Button>}
     {todayPlan && todayOptions.length > 0 && editable(todayPlan) && period.currentMethod !== 'REST' &&
       <ConnectedDropdown label="오늘만 다른 임시 루틴 선택" disabled={busy}>{close =>
       <div className={styles.choices}>
@@ -163,6 +150,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rev
       {selectedPlan && <Button compact pending={busy} onClick={() => open(selectedPlan)}>{selectedPlan.current.label} 상세</Button>}
     </Card>
     <Button onClick={onRoutines} pending={busy}>임시 루틴 목록</Button>
+    {recentRecords}
     {dialog}
   </section>
 }

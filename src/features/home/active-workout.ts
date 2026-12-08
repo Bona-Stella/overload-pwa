@@ -23,9 +23,10 @@ export function activeWorkoutProgress(session: Session, candidate: LocalWorkout 
   const initial = session.initialPlan
   const weights = snapshot.appliedPlan.weightExercises.map(plan => {
     const id = plan.sessionExerciseId
+    const target = initial.weightExercises.find(e => e.sessionExerciseId === id)
     return { id, exerciseName: workoutExerciseName(id, snapshot, initial, definitions, local?.exerciseNames),
       weightKg: local?.weights[id]?.value || snapshot.performedSets.findLast(s => s.sessionExerciseId === id)?.weightKg
-        || initial.weightExercises.find(e => e.sessionExerciseId === id)?.approvedWeightKg || null,
+        || (initial.routineId === null ? target?.initialWeightKg : target?.approvedWeightKg) || null,
       setCount: plan.setCount, minReps: plan.minReps, maxReps: plan.maxReps }
   })
   const cardio = snapshot.appliedPlan.cardioActivities.map(c => ({ id: c.sessionActivityId, plan: c.plan }))

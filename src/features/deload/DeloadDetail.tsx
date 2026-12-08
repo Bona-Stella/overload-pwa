@@ -8,7 +8,8 @@ import { RoutinePlan } from '../home/HomePanel.tsx'
 import { addDays, dayOfWeek, weekdays } from '../home/model.ts'
 import { boundaryError } from '../home/load.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
-import type { Scope } from '../workout-online/types.ts'
+import type { Scope, Session } from '../workout-online/types.ts'
+import { DeloadEndRetry, DeloadLifecycle } from './DeloadLifecycle.tsx'
 import type { Choice, Method, Option, Options, Preview } from './api.ts'
 import { analysisWeeks, datesBetween, issueLabel, methodLabel, shortDate, splitLabel, weeksLabel } from './presentation.ts'
 import type { DeloadControls } from './useDeloadControls.ts'
@@ -51,8 +52,9 @@ export function DeloadChoices({ options, choice, setChoice, dates, disabled, pen
 }
 
 type Flow = { options: Options; choice: Choice; preview?: Preview }
-export function DeloadDetail({ scope, controls, training, onInvalid }: {
+export function DeloadDetail({ scope, controls, training, onInvalid, active = null, canAbandon = false, abandon }: {
   scope: Scope; controls: DeloadControls; training: TrainingSchedule; onInvalid: (error: unknown) => void
+  active?: Session | null; canAbandon?: boolean; abandon: () => Promise<boolean>
 }) {
   const [flow, setFlow] = useState<Flow | null>(null)
   const [eligibility, setEligibility] = useState(controls.present)
@@ -111,6 +113,7 @@ export function DeloadDetail({ scope, controls, training, onInvalid }: {
     {controls.startUncertain && !flow?.preview && <StatusNotice>디로딩 시작 결과를 확인하지 못했어요.
       <Button loading={write === 'start'} onClick={() => void controls.retryStart()}>시작 결과 확인</Button>
     </StatusNotice>}
+    {!period && <DeloadEndRetry controls={controls} />}
     {!flow && <>
       <Card hero className="stack">
         <div className={styles.heading}><DeloadMoon /><h2>디로딩 분석</h2></div>
@@ -121,7 +124,8 @@ export function DeloadDetail({ scope, controls, training, onInvalid }: {
           pending={!!write && write !== 'setting'} onClick={() => void controls.setting(analysis, !analysis.enabled)}>{analysis.enabled ? '분석 ON' : '분석 OFF'}</Button>
           : <Button loading={training.analysisPending} onClick={training.refresh}>분석 다시 확인</Button>}
       </Card>
-      <Card className="stack">
+      {period ? <DeloadLifecycle period={period} active={active} writable={!training.loading && training.protection === 'ACTIVE'}
+        canAbandon={canAbandon} controls={controls} abandon={abandon} /> : <Card className="stack">
         <h2>디로딩 시작 자격</h2>
         <p>{activePeriod ? '현재 디로딩 기간이 적용되어 있어요.' : latestEligibility?.eligible ? '오늘 디로딩을 시작할 수 있어요.' : '현재 시작 조건을 충족하지 않았어요.'}</p>
         {!!latestEligibility?.reasons.length && <ul className={styles.reasons}>{latestEligibility.reasons.map(code => <li key={code}>{issueLabel(code)}</li>)}</ul>}
@@ -131,7 +135,7 @@ export function DeloadDetail({ scope, controls, training, onInvalid }: {
             pending={!!write || !!request && request !== 'options'} loading={request === 'options'} onClick={() => openOptions()}>
             {latestEligibility?.eligible ? '디로딩 시작 계획' : '계획 미리보기'}</Button>}
         </div>
-      </Card>
+      </Card>}
     </>}
     {flow && !flow.preview && <Card className="stack">
       <Field label="원본 주간 프리셋">

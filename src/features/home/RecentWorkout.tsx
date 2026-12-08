@@ -14,7 +14,7 @@ export function RecentWorkout({ row, onOpen }: { row: ClosedSummary; onOpen: (id
   const time = homeRecordTime(row.startedAt, row.displayTimeZone, row.workoutDate)
   const title = [row.workoutDate,row.routineName,[result.weight.planned && explanation('웨이트',result.weight),result.cardio.planned && explanation('유산소',result.cardio)].filter(Boolean).join(' · ') || '최초 계획 없음',status.label,row.status === 'AUTO_CLOSED' ? '자동 종료' : ''].filter(Boolean).join(' · ')
   return <button type="button" className={styles.record} data-session-id={row.id} data-session-version={row.version} title={title} aria-label={title} onClick={() => onOpen(row.id)}>
-    <time className={styles.recordDate} dateTime={row.startedAt ?? undefined}>{time}</time><strong className={styles.recordName}>{row.routineName}</strong>
+    <time className={styles.recordDate} dateTime={row.startedAt ?? undefined}>{time}</time><strong className={styles.recordName}>{row.routineId === null && '디로딩 · '}{row.routineName}</strong>
     <span className={styles.recordFacts}>{!!result.weight.planned && <span aria-label={explanation('웨이트',result.weight)}><AchievementIcon kind="weight" />{achievementCount(result.weight) + achievementUncertainty(result.weight)}</span>}{!!result.cardio.planned && <span aria-label={explanation('유산소',result.cardio)}><AchievementIcon kind="cardio" />{achievementCount(result.cardio) + achievementUncertainty(result.cardio)}</span>}</span>
     <span className={styles.recordState} data-state={state} aria-label={status.label}><span aria-hidden="true">{mark}</span></span><span aria-hidden="true">{iconGlyphs.next}</span>
   </button>

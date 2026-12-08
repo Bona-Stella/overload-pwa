@@ -1,0 +1,71 @@
+import { useEffect, useState } from 'react'
+import { Button, Card, StatusNotice } from '../../components/ui.tsx'
+import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
+import { useConfirmation } from '../../components/useConfirmation.tsx'
+import type { Session } from '../workout-online/types.ts'
+import type { Period } from './api.ts'
+import { methodLabel, shortDate } from './presentation.ts'
+import type { DeloadControls } from './useDeloadControls.ts'
+
+const completionText = '운동 기록을 보존하고 임시 계획을 비활성화해요. 일반 운동은 서버가 복귀를 확인한 뒤 다시 시작할 수 있어요. 분석이 켜져 있으면 새 누적이 시작돼요.'
+const cancellationText = '실제 수행이 없는 기간을 취소하면 일반 운동으로 돌아가고 기존 분석 누적이 유지돼요.'
+
+export function DeloadEndRetry({ controls }: { controls: DeloadControls }) {
+  const action = controls.changeUncertain
+  if (action !== 'complete' && action !== 'cancel') return null
+  return <StatusNotice>디로딩 기간 종료 결과를 확인하지 못했어요.
+    <Button loading={controls.busy === action} onClick={() => void controls.retryChange()}>기간 종료 결과 확인</Button>
+  </StatusNotice>
+}
+
+export function DeloadLifecycle({ period, active, writable, canAbandon, controls, abandon }: {
+  period: Period; active: Session | null; writable: boolean; canAbandon: boolean; controls: DeloadControls; abandon: () => Promise<boolean>
+}) {
+  const [confirm, dialog] = useConfirmation()
+  const busy = !!controls.busy
+  const uncertain = controls.changeUncertain
+  const issue = controls.issue && ['complete', 'cancel', 'abandon'].includes(controls.issue.action) ? controls.issue.text : null
+  const end = (action: 'complete' | 'cancel') => {
+    if (active || busy || !writable || uncertain || action === 'cancel' && period.hasActivity) return
+    const complete = action === 'complete'
+    void confirm({ title: complete ? '디로딩을 완료할까요?' : '디로딩을 취소할까요?',
+      description: <p>{complete ? completionText : cancellationText}</p>,
+      confirmLabel: complete ? '완료하기' : '디로딩 취소', destructive: !complete,
+      onConfirm: async () => { await controls.end(period, action) },
+    })
+  }
+  return <Card className="stack">
+    <h2>{period.status === 'COMPLETED' ? '디로딩 완료' : '디로딩 기간'}</h2>
+    <p>{methodLabel[period.currentMethod]} · 시작 {shortDate(period.startDate)}
+      {period.closedDate ? ' · 종료 ' + shortDate(period.closedDate) : ' · 권장 종료 ' + shortDate(period.recommendedEndDate)}</p>
+    {period.endReason === 'AUTOMATIC_COMPLETION' && <p>자동 완료</p>}
+    {period.status === 'COMPLETED' && <p>완료 당일에는 일반 운동을 시작할 수 없어요.</p>}
+    {issue && <StatusNotice error>{issue}</StatusNotice>}
+    <DeloadEndRetry controls={controls} />
+    {period.status === 'ACTIVE' && <div className="row">
+      <Button variant="primary" disabled={!!active || !writable || !!uncertain} pending={busy} onClick={() => end('complete')}>디로딩 완료</Button>
+      {!period.hasActivity && <Button disabled={!!active || !writable || !!uncertain} pending={busy} onClick={() => end('cancel')}>디로딩 취소</Button>}
+      {canAbandon && <Button pending={busy} onClick={() => void confirm({
+        title: '수행하지 않은 운동을 정리할까요?', description: <p>이 운동 회차만 정리해요. 디로딩 기간은 계속 유지됩니다.</p>,
+        confirmLabel: '무수행 회차 정리', onConfirm: async () => { await abandon() },
+      })}>무수행 회차 정리</Button>}
+    </div>}
+    {active && <p className="muted small">진행 중인 운동을 정리한 뒤 기간을 종료할 수 있어요.</p>}
+    {dialog}
+  </Card>
+}
+
+export function DeloadReminder({ period, controls }: { period: Period; controls: DeloadControls }) {
+  const key = 'overload.deload-reminder:' + [period.userId, period.dataGeneration, period.id].join(':')
+  const [open, setOpen] = useState(() => {
+    try { return localStorage.getItem(key) !== 'seen' } catch { return true }
+  })
+  useEffect(() => {
+    if (!open) return
+    try { localStorage.setItem(key, 'seen') } catch { /* Keep the current view stable if storage is unavailable. */ }
+  }, [key, open])
+  return <ActionDialog kind="confirm" open={open} title="권장 디로딩 기간이 지났어요"
+    description={<p>{completionText}</p>} confirmLabel="완료하기" cancelLabel="계속하기"
+    pending={controls.busy === 'complete'} onDismiss={() => setOpen(false)}
+    onConfirm={() => { void controls.end(period, 'complete').then(() => setOpen(false)) }} />
+}

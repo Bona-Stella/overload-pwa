@@ -15,10 +15,10 @@
 | 영역 | 기존 구조 그대로 사용 가능 | 수정 또는 추가 검토 |
 |---|---|---|
 | 루틴·주간 일정 | [루틴 관리](../../../overload-server/docs/api/routine-management.md)와 [다중 프리셋 API](../../../overload-server/docs/api/weekly-schedule.md)가 현재 서버 계약이다. 과거 적용 근거는 내부 이력과 overview에서 읽는다. | T02의 계정 경로는 V30·V31 프리셋 계약을 사용한다. 디로딩 임시 일정·원본과 일반 일정은 분리한다. |
-| 세션·기록 | `WorkoutSessionController`의 START, ACTIVE/상세/종료 목록, snapshot, FINISH, takeover, 종료 후 정정·논리 삭제·평가·변경 이력. 복구 전용 경로의 폐기 상태는 세션 API에 기록한다. `InitialPlan`과 `AppliedPlan`, 완료 세트 장비·부하 방식, 유산소 실제값을 제공한다. | 04-A에서 혼재 세션 검증과 공통 로컬 처리를 연결했다. 디로딩 운동 START와 기간별 조회 화면은 후속 G6에서 연결한다. |
+| 세션·기록 | `WorkoutSessionController`의 START, ACTIVE/상세/종료 목록, snapshot, FINISH, takeover, 종료 후 정정·논리 삭제·평가·변경 이력. 복구 전용 경로의 폐기 상태는 세션 API에 기록한다. `InitialPlan`과 `AppliedPlan`, 완료 세트 장비·부하 방식, 유산소 실제값을 제공한다. | 04-A에서 혼재 세션 검증 및 공통 로컬 처리, 04-C에서 디로딩 운동 START 및 기간별 기록을 연결했다. START는 서버 영수증과 봉인 계획의 기간·임시 계획·버전·시간대를 대조한다. |
 | 볼륨·카탈로그 | V17 표준 운동 ID와 장비 원본, V18 `joint_type` 및 PRIMARY/SECONDARY 링크, V21 유산소 실제 측정과 V22 `bodyweightLoad`. 기존 세션 상세의 실제 수행값과 계획으로 일반 운동 요약·상세 볼륨 UI를 구성한다. | 공식 볼륨과 동일한 산식으로 파생한다. 일반 운동은 summary-data의 BigInt 소수 표시 계산을 사용하며, 별도 저장 볼륨 컬럼을 전제로 삼지 않는다. 6종 대표 아이콘 매핑과 운영 카탈로그 분류를 확인한다. |
-| 통계·성장 | `StatisticsController`의 `/api/v1/statistics/overview`와 `/api/v1/statistics/growth/exercises` 및 표준 종목별 상세 조회. 전체·종목·대분류·세부 근육과 역할별 집계, 기간별 실제 수행 및 계획 근거, 승인 사건을 재사용한다. | 선택 날짜별 운동·분류·근육은 trend를 사용한다. 제조사만의 독립 추이 계약은 별도다. 디로딩 연결 뒤 전체 실적 집계와 해당 기간만 조회하는 화면을 구분하고, 일반 계획 달성·유효 주수 및 승인 경로에는 일반 실적만 적용한다. |
-| 설정 | `GET/PATCH /api/v1/workout-settings`로 가변 휴식 구간과 알림을 계정에서 조회한다. 휴식 설정은 전체 배열, 알림은 변경 필드를 버전과 함께 저장한다. 로그인 세션과 CSRF 계약을 유지한다. | 분석 설정과 추천 누적은 기존 휴식 API와 분리한다. 홈의 분석 조회는 연결했다. 분석 설정 쓰기와 별도 기간 자격 조회는 G6에서 연결한다. |
+| 통계·성장 | `StatisticsController`의 `/api/v1/statistics/overview`와 `/api/v1/statistics/growth/exercises` 및 표준 종목별 상세 조회. 전체·종목·대분류·세부 근육과 역할별 집계, 기간별 실제 수행 및 계획 근거, 승인 사건을 재사용한다. | 선택 날짜별 운동·분류·근육은 trend를 사용한다. 04-C에서 집계값을 유지한 채 해당 날짜의 디로딩 기간을 표시하고 기간별 기록을 분리했다. 일반 계획 달성·유효 주수 및 승인 경로는 기존 일반 근거를 사용한다. 제조사만의 독립 추이 계약은 별도다. |
+| 설정 | `GET/PATCH /api/v1/workout-settings`로 가변 휴식 구간과 알림을 계정에서 조회한다. 휴식 설정은 전체 배열, 알림은 변경 필드를 버전과 함께 저장한다. 로그인 세션과 CSRF 계약을 유지한다. | 분석 설정과 추천 누적은 별도 API를 사용한다. 04-B에서 홈의 분석 조회, 디로딩 상세의 분석 설정 쓰기 및 기간 자격 조회를 연결했다. |
 
 나머지 계약은 [세션](../../../overload-server/docs/api/workout-sessions.md)·[카탈로그](../../../overload-server/docs/api/standard-exercise-catalog.md)·[통계](../../../overload-server/docs/api/statistics.md)·[성장](../../../overload-server/docs/api/approved-weight-growth.md)·[휴식 설정](../../../overload-server/docs/api/workout-online-write.md)을 확인한다. 구현·DB 적용·실기기 경계는 [Frontend 8.7절](frontend.md#87-v09-적용-범위와-구현-상태)과 [Backend 12.4~12.5절](../../../overload-server/docs/engineering/backend.md#124-ui-v09와-디로딩-v17-연동)에 있다.
 
@@ -41,7 +41,7 @@
 
 - [WeeklyScheduleApi](../../src/features/statistics/weekly-schedule.ts)는 `POST /presets`, `DELETE /presets/{id}`, `PUT /active`, `PUT /rotation`, `PUT /presets/{id}/assignments`, V31 `PUT /presets/{id}/name`을 공통 접두어 아래 호출한다. 순환 쓰기에 포함 여부와 전체 순서를 전달한다. 루틴 CRUD와 요일 배정은 독립 요청이다.
 - 기존 인증 transport와 CSRF를 사용한다. 세대와 `expectedStateVersion`, 대상별 쓰기의 `expectedPresetVersion`을 확인한다. [useTrainingSchedule](../../src/features/workout-online/useTrainingSchedule.ts)은 서버가 확인한 스냅샷을 HOME·ROUTINE에 공유한다. 번호 조회와 편집 초안은 로컬 UI 상태다. 충돌이나 저장 결과 불확실 시 재조회하고, 편집 입력은 유지한다. 충돌한 쓰기를 자동 재전송하거나 병합하지 않는다.
-- 현재 디로딩 기간과 분석은 읽기 연결을 적용했다. 디로딩 ACTIVE·완료 당일에는 일반 일정·루틴 변경과 새 일반 START를 차단하며, 보호 상태를 확인하지 못하면 쓰기를 열지 않는다. 디로딩 상세·기간 변경·세션·혼재 기록과 동기화는 G6 범위다.
+- 디로딩 ACTIVE·완료 당일에는 일반 일정·루틴 변경과 새 일반 START를 차단하며, 보호 상태를 확인하지 못하면 쓰기를 열지 않는다. 기간 전이 전에 현재 ACTIVE와 미전송 수행·고정 ACK를 확인한다. 완료·취소와 자동 종료 이후에도 최신 기간·분석·일반 일정은 서버에서 다시 읽는다.
 - 계정 앱은 인증된 서버 응답을 사용한다. 개발용 `/routine-preview`는 합성 데이터만 사용하고, 격리 실제 OTP 검토 경로와 분리한다. [검토·종료 기록](../../../overload-server/docs/engineering/test-environment.md#home-routine-검토-종료-기록)
 
 ### 루틴 관리 연동 — 2026-11-18

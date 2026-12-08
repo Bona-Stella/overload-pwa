@@ -6,7 +6,7 @@ import type { AuthController, AuthState } from '../auth/controller.ts'
 import { WorkoutApi, WorkoutApiError } from './api.ts'
 import { WorkoutStore, LocalStoreError } from './storage.ts'
 import type { StartAttempt, SessionCopyReference } from './storage.ts'
-import type { Scope, Session, Routine, RoutineList, CreateRoutine, UpdateRoutine, WorkoutSettingsResponse, WorkoutSettingsPatch } from './types.ts'
+import type { Scope, Session, Routine, RoutineList, CreateRoutine, UpdateRoutine, WorkoutSettingsResponse, WorkoutSettingsPatch, StartRequest } from './types.ts'
 import { acquireEditor, supportsWorkoutEditing, usesReviewEditorLock } from '../workout-local/lock.ts'
 import { retiredWorkoutScope } from './workout-generation.ts'
 import { cacheWorkoutSettings, matchesWorkoutSettings } from './workout-settings.ts'
@@ -48,6 +48,19 @@ export function startBody(scope: Scope, routineId: string, deviceId: string, id:
   const part = (type: string) => parts.find(x => x.type === type)!.value
   return { id, dataGeneration: scope.dataGeneration, routineId, editorDeviceId: deviceId, startedAt: now.toISOString(),
     workoutDate: `${part('year')}-${part('month')}-${part('day')}`, startedTimeZone: zone }
+}
+export type DeloadStartPlan = { periodId: string; planId: string; version: string; date: string; timeZone: string }
+function matchesStartSource(session: Session, pending: StartAttempt) {
+  const request = pending.request
+  if ('routineId' in request) return session.initialPlan.routineId === request.routineId
+  return session.initialPlan.routineId === null && session.deloadPeriodId === pending.deloadPeriodId
+    && session.deloadPlanId === request.planId && session.initialPlan.routineVersion === request.expectedPlanVersion
+}
+function matchesStartFacts(session: Session, pending: StartAttempt) {
+  const { request } = pending
+  return session.id === request.id && !session.deletedAt && matchesStartSource(session, pending)
+    && session.editorDeviceId === request.editorDeviceId && Date.parse(session.startedAt) === Date.parse(request.startedAt)
+    && session.workoutDate === request.workoutDate && session.startedTimeZone === request.startedTimeZone
 }
 
 /** Account-bound online management and explicit editor takeover. */
@@ -204,11 +217,12 @@ export class WorkoutOnlineController {
         if (!context.current()) return
         this.set({ deviceId, attempt, localReady: true })
         if (active) {
-          if (await this.store.saveSession(data.scope, active) === false) {
+          const confirmedAttempt = attempt?.deloadPeriodId && matchesStartFacts(active, attempt) ? attempt : null
+          if (await this.store.saveSession(data.scope, active, confirmedAttempt?.request.id) === false) {
             if (context.current()) this.set({ active: sameScope ? previous.active : null, detail: sameScope ? previous.detail : null, copySaved: false })
             throw new WorkoutApiError('RESPONSE_INVALID')
           }
-          if (context.current()) this.set({ copySaved: true })
+          if (context.current()) this.set({ copySaved: true, ...(confirmedAttempt ? { attempt: null } : {}) })
         }
         // An empty ACTIVE lookup does not identify the terminal session. Check the exact
         // previous session even if another device has already started a different one.
@@ -544,18 +558,30 @@ export class WorkoutOnlineController {
     }
     finally { await lease?.release(); if (context.current()) this.set({ busy: false }) }
   }
-  start = async () => {
+  start = async (deload?: DeloadStartPlan | 'retry') => {
     if (!supportsWorkoutEditing()) return
     const { scope, selected, deviceId, attempt, localReady, active } = this.state
-    if (!attempt && selected && this.state.routineRefreshes.has(selected.id)) return
-    const context = this.context(); if (!scope || !deviceId || !localReady || !context || (!attempt && (!selected || active))) return
+    if (attempt && ('planId' in attempt.request) !== !!deload || deload === 'retry' && !attempt) return
+    if (!deload && !attempt && selected && this.state.routineRefreshes.has(selected.id)) return
+    const context = this.context(); if (!scope || !deviceId || !localReady || !context || (!attempt && ((!selected && !deload) || active))) return
     this.set({ busy: true, issue: null, notice: '', copySaved: false })
     let lease: Awaited<ReturnType<typeof acquireEditor>> = null
     let canHaveStarted = !!attempt
     try {
-      const pending = attempt ?? await this.store.prepareStart(scope, startBody(scope, selected!.id, deviceId, newId(), new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone))
+      let pending = attempt
+      if (!pending) {
+        const plan = deload && deload !== 'retry' ? deload : null
+        const { routineId, ...facts } = startBody(scope, selected?.id ?? '', deviceId, newId(), new Date(),
+          plan?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
+        if (plan && facts.workoutDate !== plan.date) throw new WorkoutApiError('DELOAD_DATE_CONFLICT', 409)
+        const body: StartRequest = plan ? { ...facts, planId: plan.planId, expectedPlanVersion: plan.version } : { ...facts, routineId }
+        pending = await this.store.prepareStart(scope, body, plan?.periodId)
+      }
       if (!context.current()) return
       this.set({ attempt: pending })
+      if (('planId' in pending.request) !== !!deload || pending.request.editorDeviceId !== deviceId) throw new WorkoutApiError('ACTIVE_SESSION_EXISTS', 409)
+      if (deload && deload !== 'retry' && (!('planId' in pending.request) || pending.deloadPeriodId !== deload.periodId
+        || pending.request.planId !== deload.planId || pending.request.expectedPlanVersion !== deload.version)) throw new WorkoutApiError('RESPONSE_INVALID')
       if (usesReviewEditorLock()) {
         lease = await acquireEditor({ ...scope, sessionId: pending.request.id, editorDeviceId: deviceId, writerEpoch: '0' })
         if (!context.current()) return
@@ -569,14 +595,25 @@ export class WorkoutOnlineController {
           this.set({ active: session })
           throw new WorkoutApiError('ACTIVE_SESSION_EXISTS', 409)
         }
-        if (session.deletedAt || session.status !== 'ACTIVE' || session.initialPlan.routineId !== request.routineId
-          || session.editorDeviceId !== request.editorDeviceId || Date.parse(session.startedAt) !== Date.parse(request.startedAt)
-          || session.workoutDate !== request.workoutDate || session.startedTimeZone !== request.startedTimeZone) throw new WorkoutApiError('RESPONSE_INVALID')
+        if (session.status !== 'ACTIVE' || !matchesStartFacts(session, pending)) throw new WorkoutApiError('RESPONSE_INVALID')
         return session
       }
-      let detail = attempt ? await readStarted() : null
+      let detail: Session | null = null
+      if (attempt?.deloadPeriodId) {
+        try {
+          detail = await this.api.detail(scope, pending.request.id, context.signal)
+          if (!matchesStartFacts(detail, pending)) throw new WorkoutApiError('RESPONSE_INVALID')
+        } catch (error) {
+          if ((error as { status?: number }).status !== 404) throw error
+        }
+      }
+      if (!detail && attempt) detail = await readStarted()
       if (!context.current()) return
-      if (!detail) try { canHaveStarted = true; detail = await this.api.start(scope, pending.request, context.signal) }
+      if (!detail) try {
+        canHaveStarted = true
+        detail = 'planId' in pending.request ? await this.api.startDeload(scope, pending.request, pending.deloadPeriodId!, context.signal)
+          : await this.api.start(scope, pending.request, context.signal)
+      }
       catch (error) {
         if (!context.current()) return
         const { status = 0, code } = (error ?? {}) as { status?: number; code?: string }
@@ -584,7 +621,10 @@ export class WorkoutOnlineController {
           canHaveStarted = false
           // START rejects the clock context before entering the service. Retire only the exact rejected payload.
           const demoConflict = !!this.auth?.getSnapshot().publicDemoDeviceId && code === 'ACTIVE_SESSION_EXISTS'
-          if ((status === 422 && code === 'CLOCK_CONTEXT_INVALID' || demoConflict)
+          const deloadRejected = 'planId' in pending.request && ['DELOAD_DATE_CONFLICT', 'DELOAD_PLAN_VERSION_CONFLICT', 'DELOAD_PLAN_FROZEN',
+            'DELOAD_PLAN_NOT_FOUND', 'DELOAD_PLAN_DELETED', 'DELOAD_PERIOD_NOT_ACTIVE', 'DELOAD_PERIOD_WINDOW_CLOSED', 'DELOAD_EXERCISE_UNAVAILABLE',
+            'SESSION_ID_CONFLICT', 'ACTIVE_SESSION_EXISTS'].includes(code ?? '')
+          if ((status === 422 && code === 'CLOCK_CONTEXT_INVALID' || demoConflict || deloadRejected)
             && await this.store.rejectStart?.(scope, pending.requestJson)) {
             if (context.current()) this.set({ attempt: null })
           }
@@ -595,6 +635,7 @@ export class WorkoutOnlineController {
         if (!detail) throw error
       }
       if (!context.current()) return
+      if (!matchesStartSource(detail, pending)) throw new WorkoutApiError('RESPONSE_INVALID')
       // The attempt remains durable until the server copy commits in the same local transaction.
       if (await this.store.saveSession(scope, detail, pending.request.id) === false) throw new WorkoutApiError('RESPONSE_INVALID')
       if (!context.current()) return
@@ -608,6 +649,17 @@ export class WorkoutOnlineController {
       }
     }
     finally { await lease?.release(); if (context.current()) this.set({ busy: false }) }
+  }
+  acceptAbandoned = async (before: Session, result: Session) => {
+    const scope = this.state.scope
+    if (!scope || !this.currentScope(scope) || this.state.active?.id !== before.id
+      || result.id !== before.id || result.status === 'ACTIVE' || sessionSourceChanged(before, result)) return false
+    if (await this.store.saveSession(scope, result) === false || !this.currentScope(scope)) return false
+    const latest = this.state.active
+    if (latest?.id !== before.id || latest.writerEpoch !== before.writerEpoch || latest.editorDeviceId !== before.editorDeviceId) return false
+    this.set({ active: null, detail: this.state.detail?.id === before.id ? null : this.state.detail,
+      copySaved: false, recordsRevision: this.state.recordsRevision + 1 })
+    return true
   }
   removedRoutine = async (id: string) => {
     const scope = this.state.scope, context = this.context()

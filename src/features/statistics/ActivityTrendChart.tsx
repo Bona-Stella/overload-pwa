@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { getNiceTickValues } from 'recharts'
 import type { RecordChartPoint } from './RecordChart.tsx'
+import type { DeloadBand } from '../deload/presentation.ts'
 import styles from './Activity.module.css'
 
 const height = 220, top = 20, bottom = 186, left = 44, right = 8
@@ -15,7 +16,9 @@ function formatExact(value: string) {
 }
 
 /** Activity draws the axis and marks from the same snapshot as its period labels and totals. */
-export function ActivityTrendChart({ data, label, unit }: { data: RecordChartPoint[]; label: string; unit: string }) {
+export function ActivityTrendChart({ data, label, unit, deloadBands = [] }: {
+  data: (RecordChartPoint & { through?: string })[]; label: string; unit: string; deloadBands?: DeloadBand[]
+}) {
   const canvas = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(300)
   const [hovered, setHovered] = useState<string | null>(null)
@@ -42,6 +45,8 @@ export function ActivityTrendChart({ data, label, unit }: { data: RecordChartPoi
   const barWidth = Math.min(22, column * 0.75)
   const description = (point: RecordChartPoint) => point.value === null ? '확인 불가' : formatExact(point.value) + unit
   const active = data.findIndex(point => point.id === (focused ?? hovered ?? selected))
+  const last = data.at(-1)
+  const visibleBands = last ? deloadBands.filter(band => band.from <= (last.through ?? last.id) && band.through >= data[0].id) : []
 
   return <div className="record-chart" data-chart-kind="bar" role="group" aria-label={label}>
     <div ref={canvas} className={`record-chart-canvas activity-trend-canvas ${styles.activityTrendCanvas}`}>
@@ -64,6 +69,16 @@ export function ActivityTrendChart({ data, label, unit }: { data: RecordChartPoi
           <line x1={left} x2={width - right} y1={y(tick)} y2={y(tick)} stroke="var(--border-subtle)" strokeDasharray="3 3" />
           <text x={left - 7} y={y(tick)} dy=".34em" textAnchor="end">{formatTick(tick)}</text>
         </g>)}
+        {visibleBands.flatMap(band => data.flatMap((point, index) => {
+          const through = point.through ?? point.id
+          const from = band.from > point.id ? band.from : point.id
+          const end = band.through < through ? band.through : through
+          if (end < from) return []
+          const days = Date.parse(through) - Date.parse(point.id) + 86400000
+          return [<rect key={band.id + ':' + point.id} data-deload-band={band.id} x={left + column * (index + (Date.parse(from) - Date.parse(point.id)) / days)}
+            y={top} height={bottom - top} width={column * (Date.parse(end) - Date.parse(from) + 86400000) / days}
+            fill="#78B89A" fillOpacity="0.18" aria-hidden="true" />]
+        }))}
         <path d={`M${left} ${top}V${bottom}H${width - right}`} stroke="var(--border-subtle)" fill="none" aria-hidden="true" />
         {data.map((point, index) => {
           const x = left + index * column
@@ -85,6 +100,9 @@ export function ActivityTrendChart({ data, label, unit }: { data: RecordChartPoi
         {data[active].label}{data[active].label.length === 1 ? "요일" : ""} · {unit === "kg" ? "총중량 " : "완료 세트 "}{description(data[active])}
       </div>}
     </div>
+    {!!visibleBands.length && <ul className="muted small" aria-label="운동량 추이의 디로딩 기간">
+      {visibleBands.map(band => <li key={band.id}>디로딩 · {band.from}{band.ongoing ? '부터 진행 중' : ' ~ ' + band.through}</li>)}
+    </ul>}
     {data.some(point => point.value === null) && <p className="muted small">{data.filter(point => point.value === null).map(point => point.label).join(' · ')} · 확인 불가</p>}
     <ul className="sr-only" aria-label={label + ' 수치'}>{data.map(point => <li key={point.id}>{point.label}: {description(point)}</li>)}</ul>
   </div>

@@ -1,4 +1,4 @@
-import { routine, scope, OTHER } from './workout-online-data.mjs'
+import { routine, scope, OTHER, deloadSession } from './workout-online-data.mjs'
 
 const add = (date, amount) => new Date(Date.parse(date) + 86400000 * amount).toISOString().slice(0, 10)
 export const analysisFixture = (overrides = {}) => ({ ...scope, enabled: true, version: '0', timeZone: 'Asia/Seoul',
@@ -28,3 +28,29 @@ export const previewFixture = (today, choice, overrides = {}) => ({ ...scope, el
     cardio: [{ sourceWeekday: i + 1, sourceRoutineId: routine.id, sourceVersion: routine.version,
       original: cardio, target: { ...cardio.plan, targetSeconds: 1200 } }],
   })) }, ...overrides })
+
+export function exerciseFixture(period, body) {
+  const { planId, expectedPlanVersion, id, startedAt, workoutDate, startedTimeZone, editorDeviceId } = body
+  const plan = period.plans.find(row => row.id === planId)
+  const result = deloadSession({ deloadPeriodId: period.id, deloadPlanId: planId, id, startedAt, workoutDate, startedTimeZone, editorDeviceId,
+    lastWorkoutSyncedAt: startedAt })
+  const initial = result.initialPlan
+  initial.routineName = plan.current.label
+  initial.routineVersion = expectedPlanVersion
+  initial.deloadOrigin.version = expectedPlanVersion
+  initial.deloadOrigin.content = plan.current
+  const weight = initial.weightExercises[0]
+  weight.setCount = plan.current.weights[0].setCount
+  result.snapshot.state.appliedPlan.weightExercises[0].setCount = weight.setCount
+  const cardio = plan.current.cardio[0]
+  if (cardio) {
+    const sessionActivityId = '81000000-1111-4222-8333-000000000041'
+    const value = { sessionActivityId, sourcePlacementId: cardio.id, plan: cardio.plan }
+    initial.cardioActivities = [value]
+    result.snapshot.state.appliedPlan.cardioActivities = [value]
+    result.snapshot.state.sessionExercises.push({ id: sessionActivityId, kind: 'CARDIO', standardExerciseId: null })
+    initial.deloadOrigin.initialSource.cardio = [{ sourceWeekday: 5, sourceRoutineId: routine.id, sourceVersion: routine.version,
+      original: period.source.days[0].routine.cardioPlacements[0], target: cardio.plan }]
+  }
+  return result
+}

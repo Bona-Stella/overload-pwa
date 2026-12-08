@@ -7,7 +7,7 @@ import type { LiveSchedule } from '../statistics/weekly-schedule.ts'
 import { WeeklyScheduleApi, scheduleIssue } from '../statistics/weekly-schedule.ts'
 import { readHomeAnalysis, readHomeProtection } from '../statistics/deload-home.ts'
 import type { HomeAnalysis, HomeProtection } from '../statistics/deload-home.ts'
-import type { Period } from '../deload/api.ts'
+import type { Current, Period } from '../deload/api.ts'
 import { boundaryError, readAccessDenied } from '../home/load.ts'
 type Snapshot = {
   owner: string
@@ -16,7 +16,7 @@ type Snapshot = {
   scheduleRequest?: string
   protection?: HomeProtection
   completeRest?: boolean
-  period?: Period | null
+  period?: Current['period']
   issue?: string
   scheduleVerified: boolean
 }
@@ -105,8 +105,9 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
   function publishPeriod(period: Period) {
     if (period.userId + ':' + period.dataGeneration !== owner) return
     readFlight.current?.abort()
-    setSnapshot(previous => previous?.owner === owner ? { ...previous, period, protection: period.status,
-      completeRest: period.currentMethod === 'REST' } : previous)
+    const returned = period.status === 'CANCELLED' ? null : { ...period, status: period.status }
+    setSnapshot(previous => previous?.owner === owner ? { ...previous, period: returned, protection: period.status === 'CANCELLED' ? null : period.status,
+      completeRest: returned?.currentMethod === 'REST' } : previous)
     refresh()
   }
   function publishAnalysis(value: HomeAnalysis) {

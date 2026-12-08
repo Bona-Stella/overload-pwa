@@ -1,4 +1,4 @@
-import type { Scope, Session, Start } from './types.ts'
+import type { Scope, Session, StartRequest } from './types.ts'
 import { newId } from '../../id.ts'
 import { counter, object, sameSealedWorkout, session, sessionSourceChanged, uuid, instant } from './validation.ts'
 import type { LocalKey, LocalWorkout } from '../workout-local/types.ts'
@@ -12,7 +12,7 @@ import { offlinePermit } from '../workout-local/offline-access.ts'
 import type { OfflinePermit } from '../workout-local/offline-access.ts'
 
 export const DATABASE_NAME = 'overload.workout.v1'
-export type StartAttempt = Scope & { request: Start; requestJson: string }
+export type StartAttempt = Scope & { request: StartRequest; requestJson: string; deloadPeriodId?: string }
 export type SessionCopy = Scope & { editorDeviceId: string; writerEpoch: string; sessionId: string; server: Session }
 type SessionReference = Pick<Session, 'id' | 'userId' | 'dataGeneration' | 'status' | 'version' | 'editorDeviceId' | 'writerEpoch' | 'deletedAt'>
 export type SessionCopyReference = Omit<SessionCopy, 'server'> & { server: SessionReference }
@@ -44,7 +44,9 @@ const request = <T>(value: IDBRequest<T>) => new Promise<T>((resolve, reject) =>
 export function isAttempt(value: unknown, scope: Scope): value is StartAttempt {
   if (!object(value) || value.userId !== scope.userId || value.dataGeneration !== scope.dataGeneration || !object(value.request)) return false
   const r = value.request
-  return uuid(r.id) && uuid(r.routineId) && uuid(r.editorDeviceId) && r.dataGeneration === scope.dataGeneration && instant(r.startedAt)
+  const source = r.routineId === undefined ? uuid(value.deloadPeriodId) && uuid(r.planId) && counter(r.expectedPlanVersion)
+    : uuid(r.routineId) && value.deloadPeriodId === undefined && r.planId === undefined && r.expectedPlanVersion === undefined
+  return uuid(r.id) && source && uuid(r.editorDeviceId) && r.dataGeneration === scope.dataGeneration && instant(r.startedAt)
     && typeof r.workoutDate === 'string' && typeof r.startedTimeZone === 'string' && value.requestJson === JSON.stringify(r)
 }
 
@@ -213,12 +215,12 @@ export class WorkoutStore {
       return value
     })
   }
-  prepareStart(scope: Scope, body: Start) {
+  prepareStart(scope: Scope, body: StartRequest, deloadPeriodId?: string) {
     return this.run(['startAttempts', 'meta'], 'readwrite', async tx => {
       await this.checkGeneration(tx, scope)
       const store = tx.objectStore('startAttempts'), existing: unknown = await request(store.get(scopeKey(scope)))
       if (existing !== undefined) { if (!isAttempt(existing, scope)) throw new LocalStoreError(); return existing }
-      const value = { ...scope, request: body, requestJson: JSON.stringify(body) }
+      const value = { ...scope, request: body, requestJson: JSON.stringify(body), ...(deloadPeriodId ? { deloadPeriodId } : {}) }
       if (!uuid(scope.userId) || !counter(scope.dataGeneration) || !isAttempt(value, scope)) throw new LocalStoreError()
       await request(store.add(value)); return value
     })

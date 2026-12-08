@@ -1,6 +1,31 @@
 import { addDays, dateInZone, dayOfWeek } from '../home/model.ts'
-import type { Routine } from '../workout-online/types.ts'
-import type { Fraction, HomeAnalysis, Method, Option, Period, SavedPlan, Split } from './api.ts'
+import type { ClosedSummary, Routine, Session } from '../workout-online/types.ts'
+import type { Fraction, HistoryPeriod, HomeAnalysis, Method, Option, Period, SavedPlan, Split } from './api.ts'
+
+export type DeloadBand = { id: string; from: string; through: string; ongoing?: boolean }
+
+export function deloadBands(history: readonly HistoryPeriod[], period?: Period | null, today?: string): DeloadBand[] {
+  const bands: DeloadBand[] = history.flatMap(row => row.status === 'COMPLETED' && row.closedDate
+    ? [{ id: row.id, from: row.startDate, through: row.closedDate }] : [])
+  if (!period || bands.some(row => row.id === period.id)) return bands
+  if (period.status === 'COMPLETED' && period.closedDate) bands.push({ id: period.id, from: period.startDate, through: period.closedDate })
+  if (period.status === 'ACTIVE' && today && today >= period.startDate) bands.push({ id: period.id,
+    from: period.startDate, through: today < period.maximumEndDate ? today : period.maximumEndDate, ongoing: true })
+  return bands
+}
+
+export function deloadRecordRow(session: Session): ClosedSummary | null {
+  if (session.initialPlan.routineId !== null || session.status === 'ACTIVE' || !session.closedAt || session.deletedAt) return null
+  const snapshot = session.snapshot.state
+  const weights = new Set(snapshot.performedSets.map(row => row.sessionExerciseId)).size
+  const cardio = new Set(snapshot.cardioResults.filter(row => row.status === 'COMPLETED' && row.result.activeMs > 0).map(row => row.sessionActivityId)).size
+  const { id, version, status, startedAt, endedAt, closedAt, workoutDate, timing } = session
+  return { id, version, routineId: null, routineName: session.initialPlan.routineName, status, startedAt, endedAt, closedAt, workoutDate,
+    recordDate: workoutDate, displayTimeZone: session.startedTimeZone, timing, recordCorrected: !!session.recordCorrected,
+    achievement: { plannedExercises: '0', completedExercises: String(weights + cardio), unverifiableExercises: '0',
+      performedExercises: String(weights + cardio), displayStatus: 'UNVERIFIABLE', weight: { planned: weights, completed: weights, unknown: 0 },
+      cardio: { planned: cardio, completed: cardio, unknown: 0 } } }
+}
 
 export function weeksLabel(fraction: Fraction) {
   const value = BigInt(fraction.numerator) * 10n / BigInt(fraction.denominator)

@@ -2,7 +2,7 @@
 
 **버전:** v1.8
 **기준일:** 2026-12-08
-**상태:** 최신 확정 정책 · PHASE 2-03 서버 보완, 2-04-A PWA 공통 세션, 2-04-B 홈·시작·임시 계획 연동 완료 · 운동 수행 진입·기간 종료·기록·통합 검수 예정
+**상태:** 최신 확정 정책 · PHASE 2-03 서버 보완과 2-04-A~C PWA 연동 완료 · 2-05 통합 검수 예정
 
 **직전 판본과 후속 단계:** [v1.7](Overload_Deloading_Design_Specification_v1.7.md)은 당시 정책과 검증 이력을 보존한다. v1.8은 PHASE 2-02의 유산소 목표, 맨몸 추가 부하, 최근 실적 분리, 7일 편성, 공개 체험 정책을 확정한다. [PHASE 2 개발 계획](../../../overload-server/docs/plans/phase-2-deloading.md)
 **문서 원칙:** 이 문서를 합의사항의 단일 기준으로 사용한다. 명시된 확정 정책과 미확정 제품 결정을 구분하고, 실제 구현은 별도이며 변경 시 규칙 ID와 변경 이력을 유지한다.
@@ -287,7 +287,7 @@ jointType은 Backend V18/StandardExercise에 존재한다. G5-1 자동 편성은
 
 ## 10.5 주간 일정 프리셋 연동
 
-화면 조작은 [UI 결정 10.16절](Overload_UI_Decision_Log_v0.9.md#1016--다중-주간-루틴-일정과-자동-순환), 일반 순환은 [주간 일정 계약](../../../overload-server/docs/api/weekly-schedule.md), 원본·정지·복귀 API는 [기간 계약](../../../overload-server/docs/api/deload-periods.md#주간-일정-프리셋과-순환-복귀)을 따른다. 서버 연동은 구현됐으며 PWA 연결은 G6에서 진행한다. 기존 G5 기간, 네 시작 자격, 감량·편성, 기록 소속, 완료·취소 조건을 유지한다.
+화면 조작은 [UI 결정 10.16절](Overload_UI_Decision_Log_v0.9.md#1016--다중-주간-루틴-일정과-자동-순환), 일반 순환은 [주간 일정 계약](../../../overload-server/docs/api/weekly-schedule.md), 원본·정지·복귀 API는 [기간 계약](../../../overload-server/docs/api/deload-periods.md#주간-일정-프리셋과-순환-복귀)을 따른다. G6 PWA는 종료 후 서버가 적용한 원본 일정·순환 상태를 다시 읽는다.
 
 - 디로딩 시작 시 일반 활성 프리셋과 순환 위치를 보존하고 순환을 일시 정지한다. 실제 운동에는 디로딩 임시 계획을 사용한다. 달력의 월~일 주차와 G3/G4의 기존 보호 및 분석 경계는 유지한다.
 - 정상 완료 당일은 기존 보호일이며 다음 날 A의 해당 요일 배정으로 복귀한다. 그날이 월요일이어도 A로 시작한다. 무수행 취소는 즉시 A로 복귀하고 기존 분석 누적은 보존한다. 10일차 자동 완료가 지연되면 기존 ACTIVE 보호를 적용한 뒤 실제 완료 처리로 일반 접근이 가능해지는 시점에 A로 복귀한다. 종료 보호 날짜와 실제 처리 시각은 구별한다.
@@ -451,7 +451,7 @@ v1.7에서 확정한 기록 기반 분석·시작 자격·7~10일 종료를 유�
 | CHECK-01~09 | 보존 | 기존 기술검증이며 구현완료로 승격하지 않음 |
 | CHECK-10~13 | 추가 | 정확주간계산·epoch/재평가·목적별후보·미확정 기술상세 |
 
-**UI/Backend 책임:** 서버는 실제 설정/epoch·일별 사실·주별 확정·누적·자격·기간/임시계획·소속·쓰기권한을 관리한다. PWA는 그 결과/미확정 상태를 표시하고 알려진 로컬 원본/고정 요청을 보호한다. 테마·HTML 시안5.2주·뷰 전환은 실제 상태가 아니다. 경로·DTO·오류 코드·DDL은 [분석 API](../../../overload-server/docs/api/deload-analysis.md)와 [기간 API](../../../overload-server/docs/api/deload-periods.md)를 따른다. 실제 PWA 연동은 G6 범위다.
+**UI/Backend 책임:** 서버는 실제 설정/epoch·일별 사실·주별 확정·누적·자격·기간/임시계획·소속·쓰기권한을 관리한다. PWA는 그 결과/미확정 상태를 표시하고 알려진 로컬 원본/고정 요청을 보호한다. 테마·HTML 시안5.2주·뷰 전환은 실제 상태가 아니다. 경로·DTO·오류 코드·DDL은 [분석 API](../../../overload-server/docs/api/deload-analysis.md)와 [기간 API](../../../overload-server/docs/api/deload-periods.md)를 따른다. G6 구현·검수 범위는 [PHASE 2 개발 계획](../../../overload-server/docs/plans/phase-2-deloading.md#phase-2-04--frontend-연동)에 기록한다.
 
 ### 2026-11-07 v1.7 정정 이력
 

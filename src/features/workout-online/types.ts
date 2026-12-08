@@ -69,6 +69,10 @@ export type UpdateRoutine = { tag?:RoutineTag|null; dataGeneration: Counter; exp
   cardioPlacements: { mode: 'NEW' | 'EXISTING' | 'RESTORE'; id: UUID; plan: CardioPlan }[];
   weightApprovals: { placementId: UUID; nextApprovedWeightKg: Decimal; occurredAt: Instant }[] }
 export type Start = { id: UUID; dataGeneration: Counter; routineId: UUID; editorDeviceId: UUID; startedAt: Instant; workoutDate: string; startedTimeZone: string }
+export type DeloadStart = Omit<Start, 'routineId'> & { planId: UUID; expectedPlanVersion: Counter }
+export type StartRequest = Start | DeloadStart
+export type DeloadAbandon = { dataGeneration: Counter; expectedVersion: Counter; editorDeviceId: UUID;
+  writerEpoch: Counter; localRevision: Counter; confirm: true }
 type PlannedWeight = Equipment & { standardExerciseId: UUID; exerciseName: string; setCount: number; minReps: number; maxReps: number; initialWeightKg: Decimal }
 type InitialWeight<Approved> = PlannedWeight & { sessionExerciseId: UUID; sourcePlacementId: UUID; approvedWeightKg: Approved }
 type OriginWeight = PlannedWeight & { id: UUID; approvedWeightKg: Decimal | null; deletedAt: Instant | null; loadSemantics?: LoadSemantics }

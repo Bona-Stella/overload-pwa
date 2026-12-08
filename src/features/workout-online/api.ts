@@ -9,7 +9,7 @@ import {savedReview} from './saved-weight-review.ts'
 import type {SavedReview,ReviewApproval} from './saved-weight-review.ts'
 import type { AuthController } from '../auth/controller.ts'
 import type { ProgressAssessment, CardioActivity, CatalogExercise, WeeklyMusclePlanData, StandardExerciseDetail, WorkoutSettingsResponse, WorkoutSettingsPatch, StandardExercise, Manufacturer, Scope, Start, RoutineList, Routine, CreateRoutine, UpdateRoutine, Session, SnapshotRequest, SnapshotAck, FinishRequest, FinishAck,
-  ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, SessionBenchmarks, ChangeEvents, ClosedPage, ClosedQuery, ClosedRoutineCandidates } from './types.ts'
+  ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, SessionBenchmarks, ChangeEvents, ClosedPage, ClosedQuery, ClosedRoutineCandidates, DeloadStart, DeloadAbandon } from './types.ts'
 import * as v from './validation.ts'
 import { matchesWorkoutSettings, workoutSettings } from './workout-settings.ts'
 import type { CardioLookup, RecentCardio, RecentPerformance, WeightLookup } from './recent-performance.ts'
@@ -243,6 +243,19 @@ export class WorkoutApi {
   }
   start(scope: Scope, request: Start, signal: AbortSignal) { return this.call<Session>(scope, root, 'POST', request, signal,
     value => v.session(value) && value.initialPlan.routineId === request.routineId, request.id, [200, 201]) }
+  startDeload(scope: Scope, request: DeloadStart, periodId: string, signal: AbortSignal) {
+    return this.call<Session>(scope, root + '/deload', 'POST', request, signal, value => v.session(value)
+      && value.initialPlan.routineId === null && value.deloadPeriodId === periodId && value.deloadPlanId === request.planId
+      && value.initialPlan.routineVersion === request.expectedPlanVersion && value.editorDeviceId === request.editorDeviceId
+      && value.workoutDate === request.workoutDate && value.startedTimeZone === request.startedTimeZone
+      && Date.parse(value.startedAt) === Date.parse(request.startedAt), request.id, [200, 201])
+  }
+  abandonDeload(scope: Scope, session: Session, body: DeloadAbandon, signal: AbortSignal) {
+    return this.call<Session>(scope, idPath(root, session.id) + '/abandon', 'POST', body, signal, value => v.session(value)
+      && value.status !== 'ACTIVE' && value.initialPlan.routineId === null && !v.sessionSourceChanged(session, value)
+      && value.editorDeviceId === body.editorDeviceId && value.writerEpoch === body.writerEpoch
+      && value.localRevision === body.localRevision && BigInt(value.version) === BigInt(body.expectedVersion) + 1n, session.id)
+  }
   active(scope: Scope, signal: AbortSignal) { return this.call<Scope & { session: Session | null }>(scope, root + '/active', 'GET', undefined, signal,
     x => v.object(x) && (x.session === null || v.session(x.session) && envelope(x.session, scope))) }
   detail(scope: Scope, id: string, signal: AbortSignal) { return this.call<Session>(scope, idPath(root, id), 'GET', undefined, signal, v.session, id) }

@@ -62,7 +62,10 @@ function trainingScheduleRequest(path: string, method: string, body: unknown) {
 const deloadRoot = '/api/v1/deload-periods'
 export function deloadWriteRequest(path: string, method: string, body: unknown) {
   if (!object(body) || !counter(body.dataGeneration)) return false
-  if (method === 'POST') return path === deloadRoot && uuid(body.requestId)
+  if (method === 'POST') {
+    const end = /^\/api\/v1\/deload-periods\/([^/]+)\/(complete|cancel)$/.exec(path)
+    return uuid(body.requestId) && (path === deloadRoot || !!end && uuid(end[1]) && counter(body.expectedVersion))
+  }
   if (method === 'PUT' && path === '/api/v1/deload-analysis/settings') return counter(body.expectedVersion)
   const route = /^\/api\/v1\/deload-periods\/([^/]+)\/(method|plans\/([^/]+)(\/date)?)$/.exec(path)
   return !!route && uuid(route[1]) && (!route[3] || uuid(route[3])) && counter(body.expectedVersion) && uuid(body.requestId)
@@ -74,6 +77,8 @@ function deloadRequest(path: string, method: string, body: unknown) {
     && method === 'POST' && object(body) && counter(body.dataGeneration)
   if (body !== undefined) return false
   if (['/api/v1/deload-analysis', deloadRoot + '/current', deloadRoot + '/eligibility', deloadRoot + '/options'].includes(path)) return true
+  if (path === deloadRoot + '/history' || /^\/api\/v1\/deload-periods\/history\?offset=(0|[1-9]\d{0,9})$/.test(path)) return true
+  if (path.startsWith(deloadRoot + '/') && uuid(path.slice(deloadRoot.length + 1))) return true
   const preset = /^\/api\/v1\/deload-periods\/options\?presetId=([^&]+)$/.exec(path)
   return !!preset && uuid(preset[1])
 }
@@ -198,6 +203,8 @@ export class AuthApi {
       && Object.keys(body).length === 1 && counter(body.expectedDataGeneration)
     if (path.startsWith('/api/v1/workout-sessions/deload/') && (method !== 'GET' || body !== undefined
       || !uuid(path.slice('/api/v1/workout-sessions/deload/'.length)))) throw new AuthError('INVALID_REQUEST', 400)
+    if (path === '/api/v1/workout-sessions/deload' && (method !== 'POST' || !object(body)
+      || !uuid(body.planId) || !counter(body.expectedPlanVersion) || Object.hasOwn(body, 'routineId') || Object.hasOwn(body, 'periodId'))) throw new AuthError('INVALID_REQUEST', 400)
     if (!reset && !/^\/api\/v1\/(workout-settings|routines|workout-sessions)(\/[-a-zA-Z0-9]+)*$/.test(path) && !(method === 'GET' && body === undefined && (exerciseDemoRequest(path) || ['/api/v1/standard-exercises/search-data', '/api/v1/standard-exercises/catalog', '/api/v1/standard-exercises/cardio-choices', '/api/v1/manufacturers'].includes(path))) && !exerciseDetailRequest(path, method, body) && !closedWorkoutPage(path, method, body) && !statisticsRequest(path, method, body) && !trainingScheduleRequest(path, method, body) && !deloadRequest(path, method, body) && !combinationMemoRequest(path, method, body)
       || !['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new AuthError('INVALID_REQUEST', 400)
     if ((path === routineImportPath || path === routineExportPath) && (method !== 'POST'

@@ -5,6 +5,7 @@ import { newId } from '../../id.ts'
 import { boundaryError } from '../home/load.ts'
 import type { WorkoutTransport } from '../workout-online/api.ts'
 import type { Scope } from '../workout-online/types.ts'
+import type { Session } from '../workout-online/types.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import { DeloadApi } from './api.ts'
 import type { Change, Choice, EligibilityView, HomeAnalysis, Period, PlanContent, Preview, StartInput } from './api.ts'
@@ -49,6 +50,10 @@ const messages: Record<string, string> = {
   DELOAD_EXERCISE_UNAVAILABLE: '선택한 종목 또는 장비를 이 계획에 저장할 수 없어요.',
   AWAITING_TIME_ZONE: '시간대가 확정된 뒤 계획을 확인할 수 있어요.',
   KNOWN_UNSAVED: '이 기기의 미전송 운동과 저장 결과를 먼저 확인해 주세요.',
+  ACTIVE_SESSION_EXISTS: '진행 중인 운동을 먼저 종료하거나 무수행 회차를 정리해 주세요.',
+  DELOAD_ACTIVITY_RECORDED: '실제 운동을 한 기간은 취소할 수 없어요. 디로딩 완료를 선택해 주세요.',
+  DELOAD_AUTO_COMPLETION_DUE: '자동 완료 시점에 도달했어요. 서버의 종료 상태를 다시 확인해 주세요.',
+  EDITOR_OWNERSHIP_LOST: '현재 편집 기기에서만 무수행 회차를 정리할 수 있어요.',
 }
 export const errorCode = (error: unknown) => (error as { code?: string } | null)?.code ?? ''
 export function deloadIssue(error: unknown, fallback = '디로딩을 처리하지 못했어요. 다시 확인해 주세요.') {
@@ -62,11 +67,12 @@ function uncertain(error: unknown) {
 type Props = {
   transport: WorkoutTransport; scope: Scope | null; enabled: boolean; training: TrainingSchedule; revision: string
   onInvalid: (error: unknown) => void; current: (scope: Scope) => boolean; prepareTransition: (scope: Scope) => Promise<boolean>
+  readActive: (scope: Scope, signal: AbortSignal) => Promise<Session | null>
 }
 type Detail = { key: string; value: EligibilityView }
 type FixedChange = { key: string; body: Change }
 type FixedStart = { key: string; body: StartInput }
-export function useDeloadControls({ transport, scope, enabled, training, revision, onInvalid, current, prepareTransition }: Props) {
+export function useDeloadControls({ transport, scope, enabled, training, revision, onInvalid, current, prepareTransition, readActive }: Props) {
   const [api] = useState(() => new DeloadApi(transport))
   const owner = scope ? scope.userId + ':' + scope.dataGeneration : ''
   const [detailOpen, setDetail] = useScreenHistory('deload-detail:' + owner, false)
@@ -176,19 +182,25 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
       if (!unconfirmed && !['KNOWN_UNSAVED'].includes(errorCode(error))) training.refresh()
     })
   }
-  function planChange(action: string, period: Period, fields: object, task: (scope: Scope, body: Change, signal: AbortSignal) => Promise<{ period: Period }>) {
+  function planChange(action: string, period: Period, fields: object, task: (scope: Scope, body: Change, signal: AbortSignal) => Promise<{ period: Period }>,
+    before?: (scope: Scope, signal: AbortSignal) => Promise<void>) {
     const key = JSON.stringify([period.id, action, fields])
     return run(action, async (scope, signal) => {
       if (fixedChange.current && fixedChange.current.key !== key) throw { code: 'KNOWN_UNSAVED' }
       if (!await prepareTransition(scope) || signal.aborted || !current(scope)) throw { code: 'KNOWN_UNSAVED' }
+      if (!fixedChange.current && before) {
+        await before(scope, signal)
+        if (!await prepareTransition(scope) || signal.aborted || !current(scope)) throw { code: 'KNOWN_UNSAVED' }
+      }
       fixedChange.current ??= { key, body: { dataGeneration: scope.dataGeneration, expectedVersion: period.version, requestId: newId() } }
-      retryChange.current = () => planChange(action, period, fields, task)
+      retryChange.current = () => planChange(action, period, fields, task, before)
       return task(scope, fixedChange.current.body, signal)
     }, result => {
       fixedChange.current = null
       retryChange.current = null
       setChangeUncertain(null)
       training.publishPeriod(result.period)
+      if (action === 'cancel') setDetail(false, true)
     }, error => {
       const unconfirmed = !!fixedChange.current && (uncertain(error) || errorCode(error) === 'KNOWN_UNSAVED')
       if (!unconfirmed) { fixedChange.current = null; retryChange.current = null }
@@ -201,6 +213,13 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
     startUncertain: startUncertain && !!fixedStart.current, changeUncertain: fixedChange.current ? changeUncertain : null,
     setting, start, retryStart: () => retryStart.current?.(), rememberEligibility: (value: EligibilityView) => setDetails({ key, value }),
     retryChange: () => retryChange.current?.(),
+    end: (period: Period, action: 'complete' | 'cancel') => planChange(action, period, {},
+      (scope, change, signal) => api.end(scope, period.id, action, change, signal), async (scope, signal) => {
+        if (await readActive(scope, signal)) throw { code: 'ACTIVE_SESSION_EXISTS' }
+      }),
+    abandon: (execute: (signal: AbortSignal) => Promise<boolean>) => run('abandon', async (_scope, signal) => {
+      if (!await execute(signal)) throw { code: 'KNOWN_UNSAVED' }
+    }, () => training.refresh()),
     clearStartIssue: () => setIssue(previous => previous?.owner === owner && previous.action === 'start' ? null : previous),
     edit: (period: Period, plan: string, content: PlanContent) => planChange('edit:' + plan, period, content,
       (scope, change, signal) => api.edit(scope, period.id, plan, { ...change, ...content }, signal)),

@@ -26,15 +26,16 @@ const regions = [{ id: 'ALL', name: '전체' }, ...regionCodes.map(id => ({ id, 
 const loadIssue = '검색 목록을 불러오지 못했어요.'
 type CandidatePage = { key: string; options: SearchOption[]; nextCursor: string | null }
 
-export function RecordSearch({ api, statistics, scope, revision, timeZone, enabled, open, onOpen, search, onChange, onInvalid }: {
+export function RecordSearch({ api, statistics, scope, revision, timeZone, enabled, open, onOpen, search, onChange, onInvalid, generalOnly = false }: {
   api: WorkoutApi; statistics: StatisticsApi; scope: Scope; revision: string; timeZone: string; enabled: boolean; open: boolean
   onOpen: (value: boolean) => void; search: HistorySearch; onChange: (value: HistorySearch) => void; onInvalid: (error: unknown) => void
+  generalOnly?: boolean
 }) {
   const { userId, dataGeneration } = scope
   const exercise = search.scope === 'EXERCISE'
   const term = search.query.trim()
   const regionCode = exercise ? regionCodes.find(code => code === search.region) : undefined
-  const key = JSON.stringify([userId, dataGeneration, revision, search.scope, term, regionCode, timeZone])
+  const key = JSON.stringify([userId, dataGeneration, revision, search.scope, term, regionCode, timeZone, generalOnly])
   const active = enabled && open
   const [page, setPage] = useState<CandidatePage>()
   const [error, setError] = useState<{ key: string; issue: string; cursor?: string }>()
@@ -64,7 +65,7 @@ export function RecordSearch({ api, statistics, scope, revision, timeZone, enabl
           }) }
         }
         const result = await api.closedRoutineCandidates({ userId, dataGeneration }, { q: term, cursor }, signal)
-        return { nextCursor: result.nextCursor, options: result.items.map(item => ({
+        return { nextCursor: result.nextCursor, options: result.items.filter(item => !generalOnly || !item.key.startsWith('deload:')).map(item => ({
           id: item.key, name: item.name,
           description: (item.key.startsWith('deload:') ? '디로딩 · ' : '') + dateInZone(new Date(item.lastClosedAt), timeZone),
         })) }
@@ -87,7 +88,7 @@ export function RecordSearch({ api, statistics, scope, revision, timeZone, enabl
       if (flight.current === abort) flight.current = null
       setPending(value => value === attempt ? undefined : value)
     }
-  }, [active, api, dataGeneration, exercise, key, regionCode, statistics, term, timeZone, userId])
+  }, [active, api, dataGeneration, exercise, key, regionCode, statistics, term, timeZone, userId, generalOnly])
 
   useEffect(() => {
     if (!active) return

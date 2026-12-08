@@ -39,11 +39,15 @@ function RecordCardPlaceholder() {
 
 export function SessionRecordCard({ row, onOpen }: { row: ClosedSummary; onOpen: (id: string) => void }) {
   const achievement = row.achievement
+  const deload = row.routineId === null
   const status = achievementDisplay(achievement.displayStatus)
   const duration = compactDuration(row.timing.officialWorkoutMs)
   const stamp = recordTime(row.startedAt, row.displayTimeZone, row.workoutDate)
   const date = stamp.replace(/^\d{4}-(\d{2})-(\d{2}) · ([월화수목금토일])요일 · /, '$1.$2 · $3 · ')
-  const counts = [
+  const counts = deload ? [
+    achievement.weight.completed ? '웨이트 ' + achievement.weight.completed + '종목' : null,
+    achievement.cardio.completed ? '유산소 ' + achievement.cardio.completed + '종목' : null,
+  ].filter(Boolean).join(' · ') : [
     achievement.weight.planned ? '웨이트 ' + achievementCount(achievement.weight) + '종목' : null,
     achievement.cardio.planned ? '유산소 ' + achievementCount(achievement.cardio) + '종목' + achievementUncertainty(achievement.cardio) : null,
   ].filter(Boolean).join(' · ')
@@ -51,7 +55,8 @@ export function SessionRecordCard({ row, onOpen }: { row: ClosedSummary; onOpen:
   return <button type="button" className={`session-record-card ${styles.recentCard}`} data-session-id={row.id} data-session-version={row.version} onClick={() => onOpen(row.id)}>
     <div className={styles.recentCardHeading}>
       <div className={styles.recordDateGroup}><time dateTime={row.startedAt}>{date}</time>{row.recordCorrected && <StatusTag kind="corrected" label="수정됨" />}</div>
-      <span className={`record-card-status ${styles.recentStatus}`} data-state={status.kind}><b aria-hidden="true">{status.mark}</b>{label}</span>
+      <span className={`record-card-status ${styles.recentStatus}`} data-state={deload ? undefined : status.kind}>
+        {!deload && <b aria-hidden="true">{status.mark}</b>}{deload ? '디로딩' : label}</span>
       <span aria-hidden="true">{iconGlyphs.next}</span>
     </div>
     <h4>{row.routineName}</h4>
@@ -63,13 +68,14 @@ export type RecordFeedPage = { key: string; revision: string; page: ClosedPage }
 const readIssue = '운동 기록을 불러오지 못했어요.'
 
 export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent = false, timeZone, cached, onPage,
-  enabled = true, deletedRecords, onViewAll, refreshRef, statistics, searchCache, onReadSettled }: {
+  enabled = true, deletedRecords, onViewAll, refreshRef, statistics, searchCache, onReadSettled, generalOnly = false }: {
   api: WorkoutApi; scope: Scope; refreshKey: string; onOpen: (id: string) => void; onInvalid: (error: unknown) => void
   recent?: boolean; timeZone?: string | null; enabled?: boolean; onViewAll?: () => void; refreshRef?: Ref<() => Promise<void>>
   deletedRecords?: ReadonlySet<string>; statistics?: StatisticsApi
   searchCache?: { page: RecordFeedPage | null; setPage: Dispatch<SetStateAction<RecordFeedPage | null>> }
   cached: RecordFeedPage | null; onPage: Dispatch<SetStateAction<RecordFeedPage | null>>
   onReadSettled?: (settled: boolean) => void
+  generalOnly?: boolean
 }) {
   const preview = useRecordPreview()
   const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -77,7 +83,7 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
   const { userId, dataGeneration } = scope
   const identity = userId + ':' + dataGeneration
   const [period, setPeriod] = useScreenHistory<PeriodSelection>('history-month:' + identity, { mode: 'month', anchor: today })
-  const [search, setSearch] = useScreenHistory<HistorySearch>('history-candidates:' + identity,
+  const [search, setSearch] = useScreenHistory<HistorySearch>('history-candidates:' + identity + (generalOnly ? ':general' : ''),
     { scope: 'ROUTINE', query: '', selected: null, region: 'ALL' })
   const [open, setOpen] = useState(false)
   const editing = !recent && open
@@ -168,8 +174,8 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
     })
   }
 
-  const rows = page?.sessions.filter(row => !deletedRecords?.has(row.id)) ?? []
-  const hasVerifiedPage = page && (rows.length > 0 || page.sessions.length === 0)
+  const rows = page?.sessions.filter(row => !deletedRecords?.has(row.id) && (!generalOnly || row.routineId !== null)) ?? []
+  const hasVerifiedPage = page && (generalOnly || rows.length > 0 || page.sessions.length === 0)
   const settled = canRead && !busy && (!!hasVerifiedPage || !!issue)
   useLayoutEffect(() => { onReadSettled?.(settled) }, [onReadSettled, settled])
   const feedback = useReadErrorToast(enabled ? monthIssue ?? (hasVerifiedPage && !busy ? issue?.issue : undefined) : undefined)
@@ -183,14 +189,14 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
     {!recent && <Card className={activityStyles.trend}>
       {!editing && !searching && <PeriodControls variant="activity" value={period} pendingValue={queuedMonth} onChange={changeMonth} monthOnly compact />}
       {statistics && <RecordSearch api={api} statistics={statistics} scope={scope} timeZone={timeZone ?? browserZone}
-        revision={revision} enabled={enabled} open={open} onOpen={setOpen} search={search}
+        revision={revision} enabled={enabled} open={open} onOpen={setOpen} search={search} generalOnly={generalOnly}
         onChange={value => setSearch(value, true)} onInvalid={onInvalid} />}
     </Card>}
     {!editing && <>
       <div className="stack" aria-busy={busy || !!queuedMonth || undefined}>
         {!hasVerifiedPage && (issue ? <ContentError title={readIssue} action={retry} /> : <RecordCardPlaceholder />)}
         {hasVerifiedPage && !rows.length && <EmptyState icon={<FeedbackIcon name={searching ? 'search' : 'record'} size={24} />}
-          title={searching ? '검색 결과가 없어요' : recent ? '최근 7일간 운동 기록이 없어요' : '선택한 기간에 운동 기록이 없어요'} />}
+          title={generalOnly && page?.nextCursor ? '이 페이지에 일반 운동 기록이 없어요' : searching ? '검색 결과가 없어요' : recent ? '최근 7일간 운동 기록이 없어요' : '선택한 기간에 운동 기록이 없어요'} />}
         {rows.map((row, index) => {
           const week = recordWeek(row.recordDate)
           const header = !recent && (index === 0 || week.key !== recordWeek(rows[index - 1].recordDate).key)

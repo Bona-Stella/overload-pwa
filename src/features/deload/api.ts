@@ -29,9 +29,14 @@ type Source = Scope & { timeZone: string; today: string; presetId: string; prese
 export type Preview = Scope & { eligibility: Eligibility; source: Source; choice: Choice; generated: { plans: GeneratedPlan[]; issues: Issue[] }; previewToken: string }
 export type SavedPlan = { id: string; position: number; version: string; plannedDate: string; deletedAt: string | null;
   current: { label: string; weights: PlanWeight[]; cardio: CardioPlacement[] } }
-export type Period = Scope & { id: string; version: string; status: NonNullable<HomeProtection>; startDate: string; timeZone: string;
+type PeriodStatus = NonNullable<HomeProtection> | 'CANCELLED'
+export type Period = Scope & { id: string; version: string; status: PeriodStatus; startDate: string; timeZone: string;
+  closedDate?: string | null; closedAt?: string | null; endReason?: string | null; processedAt?: string | null;
   currentMethod: Method; currentSplit: Split; recommendedEndDate: string; maximumEndDate: string; hasActivity: boolean; plans: SavedPlan[]; source: Source }
-export type Current = Scope & { period: Period | null }
+export type Current = Scope & { period: (Period & { status: NonNullable<HomeProtection> }) | null }
+export type HistoryPeriod = { id: string; status: Exclude<PeriodStatus, 'ACTIVE'>; startDate: string; timeZone: string;
+  closedDate: string | null; closedAt: string; endReason: string | null; method: Method; split: Split }
+export type PeriodHistory = Scope & { periods: HistoryPeriod[]; nextOffset: number | null }
 export type PreviewInput = Choice & { dataGeneration: string; presetId?: string }
 export type StartInput = PreviewInput & { requestId: string; previewToken: string }
 export type PlanContent = Pick<CreateRoutine, 'name' | 'weightPlacements' | 'cardioPlacements'>
@@ -69,12 +74,17 @@ const savedPlan = (x: unknown) => v.object(x) && v.uuid(x.id) && Number.isSafeIn
   && date(x.plannedDate) && v.nullable(x.deletedAt, v.instant) && v.object(x.current) && v.name(x.current.label)
   && v.array(x.current.weights, planWeight) && v.array(x.current.cardio, planCardio)
 const period = (x: unknown, scope: Scope) => v.object(x) && ownerMatches(x, scope) && v.uuid(x.id) && v.counter(x.version)
-  && (x.status === 'ACTIVE' || x.status === 'COMPLETED') && date(x.startDate) && zone(x.timeZone) && date(x.recommendedEndDate) && date(x.maximumEndDate)
+  && member(['ACTIVE', 'COMPLETED', 'CANCELLED'], x.status) && date(x.startDate) && zone(x.timeZone) && date(x.recommendedEndDate) && date(x.maximumEndDate)
+  && (x.closedDate === undefined || v.nullable(x.closedDate, date)) && (x.closedAt === undefined || v.nullable(x.closedAt, v.instant))
+  && (x.endReason === undefined || v.nullable(x.endReason, v.name)) && (x.processedAt === undefined || v.nullable(x.processedAt, v.instant))
   && member(methods, x.currentMethod) && member(splits, x.currentSplit) && typeof x.hasActivity === 'boolean'
   && source(x.source, scope) && v.array(x.plans, savedPlan)
 const analysis = (x: Record<string, unknown>) => typeof x.enabled === 'boolean' && v.counter(x.version) && v.nullable(x.timeZone, zone)
   && member(analysisStatuses, x.calculationStatus) && fraction(x.epochInitialWeeks) && v.nullable(x.confirmedWeeks, fraction)
   && fraction(x.recommendationThreshold) && BigInt(x.recommendationThreshold.numerator) > 0n && typeof x.recommendationReady === 'boolean'
+const historyPeriod = (x: unknown) => v.object(x) && v.uuid(x.id) && member(['COMPLETED', 'CANCELLED'], x.status)
+  && date(x.startDate) && v.nullable(x.closedDate, date) && v.instant(x.closedAt) && zone(x.timeZone)
+  && v.nullable(x.endReason, v.name) && methodSplit(x)
 const root = '/api/v1/deload-periods'
 const periodPath = (id: string) => root + '/' + encodeURIComponent(id)
 const planPath = (id: string, plan: string) => periodPath(id) + '/plans/' + encodeURIComponent(plan)
@@ -117,7 +127,22 @@ export class DeloadApi {
       && v.text(data.previewToken) && /^[0-9a-f]{64}$/.test(data.previewToken))
   }
   current(scope: Scope, signal: AbortSignal) {
-    return this.request<Current>(scope, root + '/current', 'GET', undefined, signal, data => data.period === null || period(data.period, scope))
+    return this.request<Current>(scope, root + '/current', 'GET', undefined, signal,
+      data => data.period === null || period(data.period, scope) && v.object(data.period) && data.period.status !== 'CANCELLED')
+  }
+  detail(scope: Scope, id: string, signal: AbortSignal) {
+    return this.request<Scope & { period: Period }>(scope, periodPath(id), 'GET', undefined, signal,
+      data => period(data.period, scope) && v.object(data.period) && data.period.id === id)
+  }
+  history(scope: Scope, offset: number, signal: AbortSignal) {
+    return this.request<PeriodHistory>(scope, root + '/history?offset=' + offset, 'GET', undefined, signal, data =>
+      v.array(data.periods, historyPeriod) && data.periods.length <= 50 && (data.nextOffset === null || data.nextOffset === offset + 50))
+  }
+  end(scope: Scope, id: string, action: 'complete' | 'cancel', body: Change, signal: AbortSignal) {
+    if (body.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)
+    return this.request<Scope & { period: Period }>(scope, periodPath(id) + '/' + action, 'POST', body, signal,
+      data => period(data.period, scope) && v.object(data.period) && data.period.id === id
+        && data.period.status === (action === 'complete' ? 'COMPLETED' : 'CANCELLED') && date(data.period.closedDate))
   }
   start(scope: Scope, body: StartInput, signal: AbortSignal) {
     return this.writePeriod(scope, root, 'POST', body, signal)

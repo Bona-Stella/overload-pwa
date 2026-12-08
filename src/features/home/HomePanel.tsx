@@ -115,6 +115,7 @@ type Props = {
   tabRefreshing?: boolean
   deloadHeader?: ReactNode
   deloadBlocked?: boolean
+  generalRecordsOnly?: boolean
 }
 type RoutineOverride = { date: string; routineId: string | null }
 
@@ -275,8 +276,8 @@ export function HomePanel(props: Props) {
   const weekUnavailable = weekly?.key !== requestKey && weekFailed === requestKey || !hasSchedule && !training.loading
   const finishPending = !!finishId && (!week || weekly?.finishId !== finishId) && !weekUnavailable
   const recentResult = recent?.owner === owner ? recent : null
-  const recentRows = recentResult?.data?.filter(row => !props.deletedRecords?.has(row.id))
-  const displayRecentRows = recentResult?.data?.length && !recentRows?.length ? undefined : recentRows
+  const recentRows = recentResult?.data?.filter(row => !props.deletedRecords?.has(row.id) && (!props.generalRecordsOnly || row.routineId !== null))
+  const displayRecentRows = !props.generalRecordsOnly && recentResult?.data?.length && !recentRows?.length ? undefined : recentRows
   useStartupReveal(!!props.startupHome && props.enabled !== false && !props.busy && !training.loading &&
     !detailPending && (!!data || !loading) && (!!week || weekUnavailable))
   const effectiveProtection = protection ?? training.period?.status
