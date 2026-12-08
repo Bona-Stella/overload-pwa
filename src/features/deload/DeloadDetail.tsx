@@ -1,13 +1,16 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { usePageRead } from '../../app/usePageRead.ts'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
-import { DropdownField } from '../../components/common-ui/SelectDropdown.tsx'
 import { WeekDateGrid } from '../../components/common-ui/WeekDateGrid.tsx'
+import segmented from '../../components/common-ui/SegmentedControl.module.css'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { approvalChevron } from '../../components/icons/workout.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
 import { CardioGoalRows } from '../workout-online/CardioGoalRows.tsx'
+import { ExerciseHeading } from '../workout-online/RoutineDetail.tsx'
+import routineStyles from '../workout-online/Routine.module.css'
+import { SwitchMark } from '../settings/RestAlertSettings.tsx'
 import { addDays, dayOfWeek, weekdays } from '../home/model.ts'
 import { boundaryError } from '../home/load.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
@@ -28,21 +31,74 @@ const statusLabel = {
 }
 
 const methodTitle: Record<Method, string> = { KEEP: '기존 운동일 유지', THREE: '주 3일 운동', TWO: '주 2일 운동', REST: '완전 휴식' }
-const methodDescription = { KEEP: '원본의 운동 요일과 분할을 유지해요.', REST: '7일간 운동 계획 없이 쉬어요.' }
+const methodDescription: Partial<Record<Method, string>> = { KEEP: '원본의 운동 요일과 분할을 유지해요.', REST: '7일간 운동 계획 없이 쉬어요.' }
 const splitTitle: Partial<Record<Split, string>> = { PPL: 'PPL 방식', FRONT_BACK: '전면·후면 방식' }
+const planSplitTitle: Partial<Record<Split, string>> = { PPL: 'PPL 분배', FRONT_BACK: '전면·후면' }
 const dateLabel = (date: string) => `${shortDate(date)} ${weekdays[dayOfWeek(date) - 1]}`
 
-export function DeloadChoices({ options, choice, setChoice, dates, disabled, pending }: {
+export function DeloadChoices({ options, choice, setChoice, dates, disabled, pending, startPlanning = false }: {
   options: Option[]; choice: Choice; setChoice: (choice: Choice) => void; dates: string[]; disabled?: boolean; pending?: boolean
+  startPlanning?: boolean
 }) {
   const [collapsed, setCollapsed] = useState(false)
+  const methods = [...new Set(options.map(option => option.method))]
   const choose = (option: Option) => {
     setCollapsed(false)
     setChoice({ method: option.method, split: option.split, dates: option.method === choice.method ? choice.dates : option.suggestedDates })
   }
+  const reason = (option: Option) => [...new Set(option.issues.map(entry => issueLabel(entry.code)))].join(' ')
+  const methodReason = (alternatives: Option[]) => [...new Set(alternatives.map(reason).filter(Boolean))].join(' ') || '남은 기간에 배치할 수 없어요.'
+  const dayPicker = (limit: number) => <>
+    <div className={styles.heading}><h3>운동 요일 선택</h3><span className="muted small">{choice.dates.length}/{limit}일</span></div>
+    <WeekDateGrid label="운동 요일 선택" today={dates[0]} selectedDates={choice.dates} disabled={disabled || pending} checkSelection={startPlanning}
+      days={dates.map(date => ({ date, label: dateLabel(date), weekday: weekdays[dayOfWeek(date) - 1] }))}
+      onSelect={date => {
+        if (choice.dates.includes(date)) setChoice({ ...choice, dates: choice.dates.filter(value => value !== date) })
+        else if (choice.dates.length < limit) setChoice({ ...choice, dates: [...choice.dates, date].sort() })
+      }} />
+    <p className="muted small">{choice.dates.length === limit
+      ? '요일을 바꾸려면 선택한 날짜를 먼저 해제해 주세요.' : `운동할 날짜를 ${limit - choice.dates.length}개 더 선택해 주세요.`}</p>
+  </>
+  if (startPlanning) {
+    const selectedOptions = options.filter(option => option.method === choice.method)
+    const selected = selectedOptions.find(option => option.split === choice.split)
+    const splitChoices = choice.method === 'THREE' || choice.method === 'TWO'
+    const splitButton = (split: Split) => {
+      const option = selectedOptions.find(option => option.split === split)
+      return <Button key={split} variant="quiet" pending={pending} disabled={!option?.available} aria-pressed={choice.split === split}
+        onClick={() => { if (option?.available) choose(option) }}>{planSplitTitle[split] ?? splitLabel[split]}</Button>
+    }
+    return <Card className="stack">
+      <h2>운동 횟수와 분할</h2>
+      <fieldset className={styles.fields} disabled={disabled} aria-label="운동 횟수와 분할">
+        <div className={segmented.segment} data-options={methods.length === 4 ? 'four' : methods.length === 3 ? 'three' : methods.length === 1 ? 'one' : undefined}
+          role="group" aria-label="운동 횟수">
+          {methods.map(method => {
+            const option = options.find(option => option.method === method && option.available)
+            return <Button key={method} variant="quiet" pending={pending} disabled={!option} aria-pressed={choice.method === method}
+              onClick={() => { if (option && choice.method !== method) choose(option) }}>{methodTitle[method]}</Button>
+          })}
+        </div>
+        {methods.filter(method => method !== choice.method && !options.some(option => option.method === method && option.available)).map(method =>
+          <p key={method} className="muted small">{methodTitle[method]} · {methodReason(options.filter(option => option.method === method))}</p>)}
+        {splitChoices && <div className={segmented.segment} data-options={choice.method === 'TWO' ? 'three' : undefined} role="group" aria-label="운동 분할 방식">
+          {choice.method === 'THREE' ? splitButton('PPL') : <>
+            {splitButton('FRONT_BACK')}
+            <Button variant="quiet" aria-pressed={false} disabled>상체·하체</Button>
+          </>}
+          {splitButton('EQUAL')}
+        </div>}
+        {selectedOptions.filter(option => !option.available && option !== selected && !!option.issues.length).map(option =>
+          <p className="muted small" key={option.split}>{planSplitTitle[option.split] ?? splitLabel[option.split]} · {reason(option)}</p>)}
+        {!selected?.available ? <StatusNotice>{methodReason(selected ? [selected] : selectedOptions)}</StatusNotice>
+          : splitChoices ? dayPicker(selected.suggestedDates.length)
+            : <p className="muted small">{methodDescription[choice.method]}</p>}
+      </fieldset>
+    </Card>
+  }
   return <fieldset className={styles.fields} disabled={disabled} data-button-pending={pending || undefined}>
     <legend>운동 횟수와 분할</legend>
-    {[...new Set(options.map(option => option.method))].map(method => {
+    {methods.map(method => {
       const alternatives = options.filter(option => option.method === method)
       const available = alternatives.find(option => option.available)
       const selected = method === choice.method
@@ -65,15 +121,7 @@ export function DeloadChoices({ options, choice, setChoice, dates, disabled, pen
               {!!option.issues.length && <p className="muted small">{[...new Set(option.issues.map(entry => issueLabel(entry.code)))].join(' ')}</p>}
             </div>)}
           </div>
-          <div className={styles.heading}><h3>운동 요일 선택</h3><span className="muted small">{choice.dates.length}/{limit}일</span></div>
-          <WeekDateGrid label="운동 요일 선택" today={dates[0]} selectedDates={choice.dates} disabled={disabled || pending}
-            days={dates.map(date => ({ date, label: dateLabel(date), weekday: weekdays[dayOfWeek(date) - 1] }))}
-            onSelect={date => {
-              if (choice.dates.includes(date)) setChoice({ ...choice, dates: choice.dates.filter(value => value !== date) })
-              else if (choice.dates.length < limit) setChoice({ ...choice, dates: [...choice.dates, date].sort() })
-            }} />
-          <p className="muted small">{choice.dates.length === limit
-            ? '요일을 바꾸려면 선택한 날짜를 먼저 해제해 주세요.' : `운동할 날짜를 ${limit - choice.dates.length}개 더 선택해 주세요.`}</p>
+          {dayPicker(limit)}
         </>}
       </Card>
     })}
@@ -145,7 +193,7 @@ export function DeloadDetail({ scope, controls, training, onInvalid, active = nu
   const ready = flow && choiceReady(flow.options.options, flow.choice, dateOptions)
   const startInvalid = controls.issue?.action === 'start' && ['DELOAD_PREVIEW_STALE', 'DELOAD_NOT_ELIGIBLE', 'DELOAD_SOURCE_CHANGED', 'DELOAD_SOURCE_PRESET_NOT_FOUND', 'DELOAD_ACTIVE_PERIOD'].includes(controls.issue.code)
   return <section className={styles.page} aria-label="디로딩 상세">
-    <RecordSubpageHeader title={flow?.preview ? '디로딩 일정 미리보기' : flow ? '디로딩 방식 선택' : '디로딩'}
+    <RecordSubpageHeader title={flow?.preview ? '디로딩 일정 미리보기' : flow ? '디로딩 방식 선택' : period ? '디로딩' : '디로딩 분석 및 시작 자격'}
       onBack={flow?.preview ? () => setFlow({ ...flow, preview: undefined }) : flow ? () => setFlow(null) : controls.close}
       backLabel={flow?.preview ? '방식·요일 선택으로' : flow ? '디로딩 상세로' : '홈으로'}
       backDisabled={!!request || !!write || controls.startUncertain} />
@@ -174,18 +222,24 @@ export function DeloadDetail({ scope, controls, training, onInvalid, active = nu
       <ReturnToGeneral training={training} controls={controls} />
     </>}
     {flow && !flow.preview && <>
-      <Card className="stack">
-        <DropdownField label="원본 주간 프리셋" value={flow.options.sourcePresetId} currentLabel="현재 원본"
-          disabled={!!request || !!write} onChange={openOptions}
-          options={training.schedule?.presets.map(preset => ({
-            id: preset.id, name: preset.name, description: preset.id === training.schedule?.activeId ? '활성 프리셋' : undefined,
-          })) ?? []} />
-      </Card>
-      <DeloadChoices options={flow.options.options} choice={flow.choice} dates={dateOptions} pending={!!request || !!write}
+      <section className="stack" aria-label="원본 주간 프리셋">
+        <h2>원본 주간 프리셋</h2>
+        <div className={routineStyles.cardList}>
+          {(training.schedule?.presets ?? [{ id: flow.options.sourcePresetId, name: '현재 원본', assignments: [] }]).map(preset => {
+            const selected = preset.id === flow.options.sourcePresetId
+            const assignedDays = preset.assignments.filter(day => day.routineId).map(day => weekdays[day.dayOfWeek - 1])
+            return <article key={preset.id} className={`${routineStyles.compactCard} ${selected ? routineStyles.assignedCard : ''}`}>
+              <Button variant="quiet" shape="control" className={routineStyles.cardBody} aria-pressed={selected}
+                pending={!!request || !!write} onClick={() => { if (!selected) openOptions(preset.id) }}>
+                <span className={routineStyles.cardName}>{preset.name}</span>
+                {!!assignedDays.length && <span className={routineStyles.cardDays}>{assignedDays.join(' · ')}</span>}
+              </Button>
+            </article>
+          })}
+        </div>
+      </section>
+      <DeloadChoices startPlanning options={flow.options.options} choice={flow.choice} dates={dateOptions} pending={!!request || !!write}
         setChoice={choice => setFlow({ ...flow, choice })} />
-      <Card className="stack"><h2>선택한 방식</h2><p className="muted small">
-        {methodTitle[flow.choice.method]} · {flow.choice.dates.length ? [...flow.choice.dates].sort().map(dateLabel).join(' · ') : splitLabel[flow.choice.split]}
-      </p></Card>
       <Button variant="primary" disabled={!ready} loading={request === 'preview'} pending={request === 'options' || !!write}
         onClick={showPreview}>이 일정으로 미리보기</Button>
     </>}
@@ -209,16 +263,20 @@ export function DeloadDetail({ scope, controls, training, onInvalid, active = nu
 
 function DeloadAnalysisCard({ training, controls }: { training: TrainingSchedule; controls: DeloadControls }) {
   const analysis = training.analysis
-  const gauge = deloadProgress(analysis)
+  const gauge = analysis?.enabled ? deloadProgress(analysis) : null
   return <Card hero className="stack">
-    <div className={styles.heading}><DeloadMoon /><h2>디로딩 분석</h2></div>
-    <p>{analysis ? statusLabel[analysis.calculationStatus] : '분석 상태 확인 필요'}
-      {gauge && (' · ' + (gauge.label ?? '확정 누적 없음'))}</p>
-    {gauge && <DeloadGauge {...gauge} />}
-    {analysis?.recommendationReady && <p className={styles.recommended}>디로딩을 추천해요.</p>}
-    {analysis ? <Button role="switch" aria-checked={analysis.enabled} aria-label="디로딩 분석" loading={controls.busy === 'setting'}
-      pending={!!controls.busy && controls.busy !== 'setting'} onClick={() => void controls.setting(analysis, !analysis.enabled)}>{analysis.enabled ? '분석 ON' : '분석 OFF'}</Button>
-      : <Button loading={training.analysisPending} onClick={training.refresh}>분석 다시 확인</Button>}
+    <div className={styles.analysisHeading}><DeloadMoon /><h2>디로딩 분석</h2>
+      {analysis && <Button variant="quiet" className={styles.analysisToggle} role="switch" aria-checked={analysis.enabled}
+        aria-label="디로딩 분석" pending={!!controls.busy} onClick={() => void controls.setting(analysis, !analysis.enabled)}>
+        <SwitchMark on={analysis.enabled} />
+      </Button>}
+    </div>
+    {analysis && gauge && <>
+      <p>{statusLabel[analysis.calculationStatus]} · {gauge.label ?? '확정 누적 없음'}</p>
+      <DeloadGauge {...gauge} />
+      {analysis?.recommendationReady && <p className={styles.recommended}>디로딩을 추천해요.</p>}
+    </>}
+    {!analysis && <Button loading={training.analysisPending} onClick={training.refresh}>분석 다시 확인</Button>}
   </Card>
 }
 
@@ -260,14 +318,18 @@ function PreviewPlan({ preview, sourceName }: { preview: Preview; sourceName?: s
       {expanded === plan.date && <div className={styles.comparison}>
         <div className={styles.goalPair}><b>원본 루틴</b><b>디로딩 추천</b></div>
         {plan.weights.map((weight, index) => <div key={weight.original.id + ':' + index} className={styles.target}>
-          <strong>{weight.original.exerciseName}{weight.original.loadSemantics === 'ASSISTANCE' && <small className="muted"> · 보조 중량</small>}</strong>
+          <ExerciseHeading as="h4" index={index} name={weight.original.exerciseName} />
+          {weight.original.loadSemantics === 'ASSISTANCE' ? <small className="muted">보조 중량</small>
+            : weight.original.loadType === 'BODYWEIGHT' && <small className="muted">추가 중량</small>}
           <div className={styles.goalPair}>
-            <span>{weight.original.approvedWeightKg ?? weight.original.initialWeightKg}kg · {weight.original.setCount}세트 × {reps(weight.original)}회</span>
-            <b>{weight.weightKg}kg · {weight.setCount}세트 × {reps(weight)}회</b>
+            <div className={styles.weightValue}><strong>{weight.original.approvedWeightKg ?? weight.original.initialWeightKg} <small>kg</small></strong>
+              <span>{weight.original.setCount}세트 · {reps(weight.original)}회</span></div>
+            <div className={styles.weightValue}><strong>{weight.weightKg} <small>kg</small></strong>
+              <span>{weight.setCount}세트 · {reps(weight)}회</span></div>
           </div>
         </div>)}
         {plan.cardio.map((cardio, index) => <div key={cardio.original.id + ':' + index} className={styles.target}>
-          <strong>{cardio.target.name}</strong>
+          <ExerciseHeading as="h4" index={plan.weights.length + index} name={cardio.target.name} />
           <div className={styles.goalPair}><CardioGoalRows plan={cardio.original.plan} stacked /><CardioGoalRows plan={cardio.target} stacked /></div>
         </div>)}
       </div>}

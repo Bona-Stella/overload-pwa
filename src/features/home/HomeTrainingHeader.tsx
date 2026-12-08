@@ -9,7 +9,8 @@ export function HomeTrainingHeader({ analysis, protection, day, generalView = fa
   analysis?: HomeAnalysis; protection?: HomeProtection; day?: number; generalView?: boolean
   onOpen?: () => void; onToggle?: () => void; opening?: boolean; pending?: boolean
 }) {
-  const gauge = !protection || analysis?.displayWeeks ? deloadProgress(analysis) : null
+  const gauge = analysis?.enabled && protection !== 'ACTIVE' && (!protection || analysis.displayWeeks)
+    ? deloadProgress(analysis) : null
   const statusLabel = protection ? protection === 'COMPLETED' ? '디로딩 완료 당일'
     : '디로딩 진행 중' + (day ? ' · ' + day + '일차' : '')
     : null

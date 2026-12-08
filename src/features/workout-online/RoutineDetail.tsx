@@ -25,11 +25,11 @@ function Metrics({ values }: { values: Metric[] }) {
   </dl>
 }
 
-function ExerciseHeading({ index, name }: { index: number; name: string }) {
-  return <h3 className={styles.exerciseHeading}>
+export function ExerciseHeading({ index, name, as: Heading = 'h3' }: { index: number; name: string; as?: 'h3' | 'h4' }) {
+  return <Heading className={styles.exerciseHeading}>
     <span className={styles.number}>{String(index + 1).padStart(2, '0')}</span>
     <span className={styles.truncate} title={name}>{name}</span>
-  </h3>
+  </Heading>
 }
 
 export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleLoading, timeZone, managementBlocked, managementPending = false, deleting, memoActive = true, memosPrepared = false, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retry, showSchedule = true, temporaryPlan }: {

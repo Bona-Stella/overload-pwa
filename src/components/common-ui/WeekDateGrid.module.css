@@ -44,6 +44,10 @@
 .grid > button.day:focus-visible { outline-offset: 2px; }
 .grid[data-date-choice] > button.day { min-height: 44px; padding-block: 4px; }
 .grid[data-date-choice] .mark { margin-top: 2px; }
+.grid[data-check-selection] > button.day { border: 0; }
+.grid[data-check-selection] > button.day::after { display: none; }
+.grid[data-check-selection] > button.day[aria-pressed='true'] > .date { color: var(--text-primary); }
+.grid[data-check-selection] > button.day[aria-pressed='true'] > .mark { color: var(--status-done); }
 
 .grid[data-vertical] { grid-template-columns: minmax(0, 1fr); gap: 5px; }
 .grid[data-vertical] > .day {

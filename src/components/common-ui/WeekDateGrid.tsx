@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { iconGlyphs } from '../icons/glyphs.ts'
 import achievementStyles from './AchievementMark.module.css'
 import styles from './WeekDateGrid.module.css'
 
@@ -15,7 +16,7 @@ type DateItem = {
   counts?: ReactNode
 }
 
-export function WeekDateGrid({ days, today, selected = null, selectedDates, onSelect, label, disabled, vertical, dateDot = false }: {
+export function WeekDateGrid({ days, today, selected = null, selectedDates, onSelect, label, disabled, vertical, dateDot = false, checkSelection = false }: {
   days: DateItem[]
   today: string
   selected?: string | null
@@ -25,9 +26,11 @@ export function WeekDateGrid({ days, today, selected = null, selectedDates, onSe
   disabled?: boolean
   vertical?: boolean
   dateDot?: boolean
+  checkSelection?: boolean
 }) {
   return <div role="group" aria-label={label} className={styles.grid}
-    data-week-grid data-vertical={vertical || undefined} data-date-choice={!!selectedDates || undefined}>
+    data-week-grid data-vertical={vertical || undefined} data-date-choice={!!selectedDates || undefined}
+    data-check-selection={checkSelection || undefined}>
     {days.map(({ date, weekday, label, mark, markStatus, info, infoLabel, infoTitle, infoStatus, counts }) => {
       const isSelected = selectedDates ? selectedDates.includes(date) : selected === date
       const isToday = date === today
@@ -43,7 +46,9 @@ export function WeekDateGrid({ days, today, selected = null, selectedDates, onSe
             {!showDot && <span className={styles.date}>{date.slice(8)}</span>}
           </span>
           : <time className={styles.date} dateTime={date} data-past={isPast}>{date.slice(8)}</time>}
-        <strong className={`${styles.mark} ${achievementStyles.mark}`} data-state={markStatus}>{mark ?? weekday}</strong>
+        <strong className={`${styles.mark} ${achievementStyles.mark}`} data-state={markStatus} aria-hidden={checkSelection || undefined}>
+          {checkSelection && isSelected ? iconGlyphs.check : mark ?? weekday}
+        </strong>
         {info !== undefined && <span className={`${styles.info} ${achievementStyles.mark}`} role={infoLabel ? "img" : undefined} aria-label={infoLabel} data-week-info data-state={infoStatus} data-past={isPast} title={infoTitle}>{info}</span>}
         {counts}
       </>

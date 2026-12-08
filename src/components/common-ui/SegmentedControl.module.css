@@ -4,6 +4,8 @@
   position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(var(--segment-count), minmax(0, 1fr));
   gap: 4px; padding-inline: 4px; border-radius: 999px; background: var(--surface-page);
 }
+.segment[data-options="one"] { --segment-count: 1; }
+.segment[data-options="three"] { --segment-count: 3; }
 .segment[data-options="four"] { --segment-count: 4; }
 .segment:has(> button:nth-child(2)[aria-pressed="true"]) { --segment-index: 1; }
 .segment:has(> button:nth-child(3)[aria-pressed="true"]) { --segment-index: 2; }
