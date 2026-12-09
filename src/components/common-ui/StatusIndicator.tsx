@@ -3,7 +3,7 @@ import styles from './StatusIndicator.module.css'
 
 type StatusTagProps = { label: string } & (
   | { kind: 'recommendation'; onOpenDetails?: () => void }
-  | { kind: 'activity' | 'quantity' | 'corrected' }
+  | { kind: 'activity' | 'quantity' | 'corrected' | 'success' | 'error' | 'neutral' }
 )
 
 export function StatusTag(props: StatusTagProps) {

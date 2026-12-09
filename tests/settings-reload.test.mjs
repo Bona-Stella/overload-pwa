@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { build } from 'vite'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { bootstrap, DEVICE, OTHER, routine, scope, session, start } from './fixtures/workout-online-data.mjs'
-import { eligibilityFixture } from './fixtures/deload-ui-data.mjs'
+import { analysisFixture, eligibilityFixture } from './fixtures/deload-ui-data.mjs'
 import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
 import { createLocalWorkout } from '../src/features/workout-local/model.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
@@ -45,17 +45,24 @@ test('A-06 settings reload on the production shell in isolated Chromium', { time
 test('F-74 routine file settings preserve preview navigation and original import requests', { timeout: 60_000 }, t => runSettingsBrowser(t, 'routine-files'))
 test('F-75 deletion settings share a layout and keep independent export and confirmation flows', { timeout: 60_000 }, t => runSettingsBrowser(t, 'data-removal'))
 test('F-76 modal opening frames preserve ready content, scroll and focus', { timeout: 60_000 }, t => runSettingsBrowser(t, 'modal-frames'))
-test('Reloading an open deload detail reveals it and restores eligibility', { timeout: 60_000 }, t => runSettingsBrowser(t, 'deload-startup'))
+test('Deload detail restores history and renders the server decisions at desktop and mobile widths', { timeout: 100_000 }, t => runSettingsBrowser(t, 'deload-detail'))
 
 async function runSettingsBrowser(t, mode = 'reload') {
   const temp = await mkdtemp(join(tmpdir(), 'a06-'))
-  const evidence = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_EVIDENCE : undefined
+  const evidence = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_EVIDENCE
+    : mode === 'deload-detail' ? process.env.OVERLOAD_DELOAD_DETAIL_EVIDENCE : undefined
   const baseline = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE : undefined
   const directory = join(temp, 'dist')
   let served = baseline || directory, documents = 0, sessionStatus = 200, active = null, workerRevision = 0
   const gates = new Map()
   const requests = []
   let routineFiles
+  const deloadToday = '2026-12-09'
+  let deloadAnalysis = analysisFixture({ timeZone: null })
+  let deloadEligibility = { ...scope, activePeriod: false, eligibility: eligibilityFixture(deloadToday) }
+  const deloadSettings = []
+  const deloadPath = api + 'deload-periods'
+  const analysisPath = api + 'deload-analysis'
   const frames = []
   const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript',
     '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' }
@@ -66,6 +73,15 @@ async function runSettingsBrowser(t, mode = 'reload') {
       requests.push({ path, method: req.method, document: documents })
       await gates.get(req.method + ' ' + path)?.promise
       await gates.get(path)?.promise
+      if (path === analysisPath + '/settings' && req.method === 'PUT') {
+        const chunks = []
+        for await (const chunk of req) chunks.push(chunk)
+        const settings = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        deloadSettings.push(settings)
+        deloadAnalysis = analysisFixture({ enabled: settings.enabled, timeZone: settings.timeZone,
+          version: String(Number(deloadAnalysis.version) + 1), calculationStatus: settings.enabled ? 'INITIAL' : 'DISABLED' })
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(deloadAnalysis))
+      }
       if (routineFiles && req.method === 'POST' && [routinesPath + '/export', routinesPath + '/import'].includes(path)) {
         const chunks = []
         for await (const chunk of req) chunks.push(chunk)
@@ -105,11 +121,11 @@ async function runSettingsBrowser(t, mode = 'reload') {
           timeZone: 'Asia/Seoul', appliedScheduleVersion: null, appliedAt: null, autoEnabled: false, nextRotationAt: null,
           presets: [{ id: OTHER, name: '검수 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false,
             assignments: Array.from({ length: 7 }, (_, day) => ({ dayOfWeek: day + 1, routineId: null })) }] },
-        [api + 'deload-periods/current']: { ...scope, period: null },
-        [api + 'deload-periods/eligibility']: { ...scope, activePeriod: false, eligibility: eligibilityFixture(new Date(now).toISOString().slice(0, 10)) },
-        [api + 'deload-analysis']: { ...scope, enabled: true, version: '0', timeZone: null, calculationStatus: 'INITIAL',
-          epochInitialWeeks: { numerator: '0', denominator: '1' }, confirmedWeeks: null,
-          recommendationThreshold: { numerator: '8', denominator: '1' }, recommendationReady: false },
+        [deloadPath + '/current']: { ...scope, period: null },
+        [deloadPath + '/eligibility']: deloadEligibility,
+        [deloadPath + '/options']: { ...scope, sourcePresetId: OTHER, sourcePresetVersion: '0',
+          options: [{ method: 'REST', split: 'REST', available: true, suggestedDates: [], issues: [] }] },
+        [analysisPath]: deloadAnalysis,
         [api + 'statistics/overview']: { statistics: { ...scope, fromDate: url.searchParams.get('fromDate'),
           toDateExclusive: url.searchParams.get('toDateExclusive'), planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null,
           routineAchievementPercent: null, summary: { plannedSets: '0', completedSets: '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
@@ -252,27 +268,250 @@ async function runSettingsBrowser(t, mode = 'reload') {
       requestAnimationFrame(frame)
     }` })
 
-    if (mode === 'deload-startup') {
+    if (mode === 'deload-detail') {
       await nav()
       await ready()
-      await until(() => evaluate(`(() => {
+      const openFromHome = () => until(() => evaluate(`(() => {
         const trigger = document.querySelector('button[aria-label^="디로딩 상세"]')
-        if (!trigger || trigger.disabled) return false
+        const gauge = trigger?.querySelector('[data-deload-gauge] i')
+        if (!gauge || trigger.disabled || !trigger.checkVisibility()) return false
+        const color = getComputedStyle(gauge).backgroundColor
         trigger.click()
-        return true
-      })()`), 'open deload detail')
-      const detailReady = () => evaluate(`!![...document.querySelectorAll('section[aria-label="디로딩 상세"] button')]
-        .find(button => button.textContent.trim() === '디로딩 시작 계획' && !button.disabled)`)
-      await until(detailReady, 'initial eligibility')
-      const before = (await snapshot()).origin
-      await browserReload()
-      await afterNavigation(before)
-      await ready()
+        return color
+      })()`), 'open deload detail from the home gauge')
+      const entry = `document.querySelector('[data-deload-entry]')`
+      const navBar = `document.querySelector('nav[aria-label="기본 탐색"]')`
+      const plan = `[...${entry}.querySelectorAll('button')].find(button => button.textContent.trim() === '디로딩 시작 계획')`
+      const backHome = async () => {
+        await evaluate(`${entry}.querySelector('button[aria-label="홈으로"]').click()`)
+        await until(() => evaluate(`document.querySelector('section[aria-label="홈"]')?.checkVisibility()`), 'return to home')
+      }
+      const entryRead = () => evaluate(`(() => {
+        const page = ${entry};
+        if (!page) return null;
+        const gauge = page.querySelector('[data-deload-gauge] i');
+        const value = gauge?.parentElement.previousElementSibling;
+        const badge = page.querySelector('[role=status] [data-kind]');
+        const tokenColor = token => {
+          const swatch = document.createElement('span');
+          swatch.style.color = 'var(' + token + ')';
+          page.append(swatch);
+          const color = getComputedStyle(swatch).color;
+          swatch.remove();
+          return color;
+        };
+        return { badge: badge?.textContent, badgeColor: badge && getComputedStyle(badge).color, text: page.innerText, disabled: (${plan}).disabled,
+          checked: page.querySelector('[role=switch]')?.getAttribute('aria-checked'), fill: gauge?.style.width ?? null,
+          gaugeColor: gauge && getComputedStyle(gauge).backgroundColor, accumulatedColor: value && getComputedStyle(value.firstElementChild).color,
+          tokenColors: ['--status-done', '--status-danger-text', '--text-muted'].map(tokenColor),
+          iconColors: [...page.querySelectorAll('[data-check-state] svg')].map(icon => getComputedStyle(icon).color),
+          checks: [...page.querySelectorAll('[data-check-state]')].map(item => item.dataset.checkState) };
+      })()`)
+      const loaded = badge => until(async () => {
+        const current = await entryRead()
+        return current?.badge === badge && current
+      }, badge)
+      const captureDetail = async (name, width) => {
+        if (!evidence) return
+        const { cssContentSize } = await send('Page.getLayoutMetrics')
+        const image = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true,
+          clip: { x: 0, y: 0, width, height: cssContentSize.height, scale: 1 } })
+        await writeFile(join(evidence, `${name}.png`), Buffer.from(image.data, 'base64'))
+      }
+      const reloadDetail = async () => {
+        const previous = (await snapshot()).origin
+        await browserReload()
+        await afterNavigation(previous)
+        await ready()
+      }
+      const initialHomeColor = await openFromHome()
+      let result = await loaded('시작 가능')
+      // The API also returns afterPreviousCompletion=true for an account with no previous completion.
+      const eligibleChecks = ['met', 'neutral', 'met', 'met']
+      assert.deepEqual(result.checks, eligibleChecks)
+      assert.match(result.text, /이전 디로딩 완료 이력이 없다면 적용되지 않아요\./)
+      assert.equal(requests.some(row => row.path === deloadPath + '/history'), false)
+      assert.equal(result.disabled, false)
+      assert.equal(result.checked, 'true')
+      assert.equal(result.fill, '0%')
+      assert.equal(result.gaugeColor, initialHomeColor)
+      assert.equal(result.accumulatedColor, initialHomeColor)
+      assert.equal(result.badgeColor, result.tokenColors[0])
+      assert.deepEqual(result.iconColors, eligibleChecks.map(state => result.tokenColors[state === 'met' ? 0 : 2]))
+      assert.match(result.text, /0 \/ 8주/)
+      assert.doesNotMatch(result.text, /초기 누적|자격 다시 확인|계획 미리보기/)
+
+      deloadAnalysis = analysisFixture({ calculationStatus: 'CONFIRMED', confirmedWeeks: { numerator: '41', denominator: '8' } })
+      const release = hold(deloadPath + '/eligibility')
+      try {
+        await reloadDetail()
+        assert.equal((await loaded('확인 중')).disabled, true)
+      } finally { release() }
       assert.equal((await snapshot()).startup, false)
-      await until(detailReady, 'restored eligibility')
-      assert.equal(requests.filter(row => row.document === documents && row.path.endsWith('/deload-periods/eligibility')).length, 1)
-      await evaluate(`document.querySelector('section[aria-label="디로딩 상세"] button[aria-label="홈으로"]').click()`)
-      await until(() => evaluate(`document.querySelector('section[aria-label="홈"]')?.checkVisibility()`), 'return to home')
+      result = await loaded('시작 가능')
+      assert.equal(result.fill, '64.06%')
+      assert.match(result.text, /5\.1 \/ 8주/)
+      assert.doesNotMatch(result.text, /누적 확정/)
+      assert.equal(requests.filter(row => row.document === documents && row.path === deloadPath + '/eligibility').length, 1)
+      await backHome()
+      const confirmedHomeColor = await openFromHome()
+      result = await loaded('시작 가능')
+      assert.equal(result.gaugeColor, confirmedHomeColor)
+      assert.equal(result.accumulatedColor, confirmedHomeColor)
+
+      for (const width of [320, 375, 393, 430, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 640, deviceScaleFactor: 1, mobile: width <= 430 })
+        await evaluate('window.scrollTo(0, 0)')
+        const layout = await evaluate(`(() => {
+          const page = ${entry};
+          const box = node => node.getBoundingClientRect();
+          const header = page.querySelector('header');
+          const badge = page.querySelector('[role=status]');
+          const heading = badge.previousElementSibling;
+          const button = ${plan};
+          const cards = [...page.querySelectorAll(':scope > section')];
+          const [analysis, recovery] = cards;
+          const toggle = analysis.querySelector('[role=switch]');
+          const metrics = [...recovery.querySelector('dl').children].map(box);
+          const descriptions = [...recovery.querySelectorAll('li')];
+          const sameRow = (left, right) => Math.abs((box(left).top + box(left).bottom) / 2 - (box(right).top + box(right).bottom) / 2) <= 1;
+          return { viewport: innerWidth, documentWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth,
+            header: header.innerText.trim(), headerAligned: sameRow(header.querySelector('button'), header.querySelector('h1')),
+            headerDivider: getComputedStyle(header).borderBottomWidth,
+            badgeAligned: sameRow(heading, badge) && box(heading).right <= box(badge).left,
+            iconsCentered: [...page.querySelectorAll('[data-check-state]')].every(row => sameRow(row.firstElementChild, row.lastElementChild)
+              && box(row.firstElementChild).width === 16 && box(row.firstElementChild).height === 16),
+            paddingTop: box(analysis.firstElementChild).top - box(analysis).top,
+            paddingBottom: box(analysis).bottom - box(analysis.lastElementChild).bottom,
+            toggleHeight: box(toggle).height,
+            equalMetrics: metrics.length === 2 && metrics[0].top === metrics[1].top
+              && metrics[0].width === metrics[1].width && metrics[0].height === metrics[1].height,
+            descriptions: descriptions.filter(item => item.querySelector('svg')).map(item => item.innerText),
+            tabsVisible: ${navBar}?.checkVisibility() ?? false,
+            gap: box(cards[1]).top - box(cards[0]).bottom, padding: box(cards[0].querySelector('h2')).left - box(cards[0]).left,
+            buttonHeight: box(button).height, buttonWidth: box(button).width, pageWidth: box(page).width,
+            scrollHeight: document.scrollingElement.scrollHeight, viewportHeight: document.documentElement.clientHeight };
+        })()`)
+        assert.equal(layout.viewport, width)
+        assert.equal(layout.documentWidth, layout.clientWidth)
+        assert.equal(layout.header, '디로딩 상세')
+        assert.equal(layout.headerAligned, true)
+        assert.equal(layout.headerDivider, '0px')
+        assert.equal(layout.badgeAligned, true)
+        assert.equal(layout.iconsCentered, true)
+        assert.equal(layout.paddingTop, layout.paddingBottom)
+        assert.ok(layout.toggleHeight >= 44)
+        assert.equal(layout.equalMetrics, true)
+        assert.deepEqual(layout.descriptions, ['운동량을 줄이거나 완전히 쉴 수 있어요.', '계획된 운동을 반드시 완료할 필요는 없어요.'])
+        assert.equal(layout.tabsVisible, false)
+        assert.ok(layout.gap >= 8 && layout.padding >= 12)
+        assert.ok(layout.buttonHeight >= 48)
+        assert.equal(layout.buttonWidth, layout.pageWidth)
+        assert.ok(layout.scrollHeight > layout.viewportHeight)
+        await evaluate(`(${plan}).scrollIntoView({ block: 'end', behavior: 'instant' })`)
+        assert.ok(await evaluate(`scrollY > 0 && (${plan}).getBoundingClientRect().bottom <= innerHeight + 1`))
+        await captureDetail(`deload-on-${width}`, width)
+      }
+
+      const homeColors = new Set([initialHomeColor, confirmedHomeColor])
+      for (const weeks of ['7', '8']) {
+        deloadAnalysis = analysisFixture({ calculationStatus: 'CONFIRMED', confirmedWeeks: { numerator: weeks, denominator: '1' } })
+        await reloadDetail()
+        await loaded('시작 가능')
+        await backHome()
+        const homeColor = await openFromHome()
+        result = await loaded('시작 가능')
+        assert.equal(result.gaugeColor, homeColor)
+        assert.equal(result.accumulatedColor, homeColor)
+        assert.match(result.text, new RegExp(weeks + ' / 8주'))
+        homeColors.add(homeColor)
+      }
+      assert.equal(homeColors.size, 4)
+
+      const blocked = [
+        ['recentActual', 'RECENT_GENERAL_ACTIVITY_REQUIRED', '최근 7일에 실제 일반 운동 기록이 필요해요.'],
+        ['afterPreviousCompletion', 'POST_COMPLETION_ACTIVITY_REQUIRED', '완료된 뒤 새 일반 운동을 수행해야 해요.'],
+        ['todayClear', 'TODAY_GENERAL_ACTIVITY', '오늘은 이미 일반 운동을 수행했어요.'],
+        ['activeSessionClear', 'ACTIVE_GENERAL_SESSION', '진행 중인 일반 운동을 먼저 종료해 주세요.'],
+      ]
+      for (const [index, [field, reason, copy]] of blocked.entries()) {
+        deloadEligibility.eligibility = eligibilityFixture(deloadToday, { eligible: false, [field]: false, reasons: [reason] })
+        await reloadDetail()
+        result = await loaded('시작 불가')
+        assert.equal(result.disabled, true)
+        assert.equal(result.badgeColor, result.tokenColors[1])
+        assert.deepEqual(result.checks, eligibleChecks.map((state, i) => i === index ? 'unmet' : state))
+        assert.ok(result.text.includes(copy))
+      }
+      deloadEligibility = { ...deloadEligibility, activePeriod: true, eligibility: eligibilityFixture(deloadToday) }
+      await reloadDetail()
+      result = await loaded('시작 불가')
+      assert.equal(result.disabled, true)
+      assert.deepEqual(result.checks, eligibleChecks)
+      assert.match(result.text, /현재 디로딩 기간이 적용되어 있어요/)
+
+      deloadEligibility = { ...deloadEligibility, activePeriod: false, eligibility: eligibilityFixture(deloadToday) }
+      deloadAnalysis = analysisFixture({ calculationStatus: 'PENDING' })
+      await reloadDetail()
+      result = await loaded('시작 가능')
+      assert.equal(result.fill, null)
+      assert.doesNotMatch(result.text, /\d+ \/ 8주/)
+      assert.match(result.text, /누적 미확정/)
+
+      deloadEligibility.eligibility = eligibilityFixture(deloadToday, { recentActual: false, afterPreviousCompletion: false })
+      deloadAnalysis = analysisFixture({ displayWeeks: { numerator: '6', denominator: '1' }, calculationStatus: 'PAUSED' })
+      await reloadDetail()
+      result = await loaded('시작 가능')
+      assert.equal(result.fill, '75%')
+      assert.match(result.text, /6 \/ 8주/)
+      assert.doesNotMatch(result.text, /누적 일시 정지/)
+      assert.deepEqual(result.checks, ['neutral', 'neutral', 'met', 'met'])
+      assert.equal(result.disabled, false)
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 900, deviceScaleFactor: 1, mobile: true })
+      await captureDetail('deload-6-weeks-393', 393)
+
+      deloadEligibility.eligibility = eligibilityFixture(null, {
+        eligible: false, timeZone: null, recentActual: false, afterPreviousCompletion: false, todayClear: false,
+        activeSessionClear: false, reasons: ['AWAITING_TIME_ZONE'], revision: 'UNAVAILABLE',
+      })
+      deloadAnalysis = analysisFixture({ timeZone: null, calculationStatus: 'AWAITING_TIME_ZONE' })
+      await reloadDetail()
+      result = await loaded('시간대 미확정')
+      assert.equal(result.disabled, true)
+      assert.deepEqual(result.checks, ['neutral', 'neutral', 'neutral', 'neutral'])
+      assert.match(result.text, /시간대가 확정된 뒤 시작할 수 있어요/)
+
+      deloadEligibility.eligibility = eligibilityFixture(deloadToday)
+      await evaluate(`${entry}.querySelector('[role=switch]').click()`)
+      result = await loaded('시작 가능')
+      assert.equal(result.checked, 'false')
+      assert.equal(requests.filter(row => row.document === documents && row.path === deloadPath + '/eligibility').length, 2)
+      assert.deepEqual(deloadSettings, [{ dataGeneration: scope.dataGeneration, expectedVersion: '0', enabled: false, timeZone: 'Asia/Seoul' }])
+      assert.equal(result.fill, null)
+      assert.doesNotMatch(result.text, /훈련 주기 현황|유효 주/)
+      assert.match(result.text, /분석이 꺼져 있습니다/)
+      assert.equal(result.badge, '시작 가능')
+      assert.equal(result.disabled, false)
+      await captureDetail('deload-off-393', 393)
+      await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 640, deviceScaleFactor: 1, mobile: true })
+      await evaluate(`(${plan}).scrollIntoView({ block: 'end', behavior: 'instant' })`)
+      assert.ok(await evaluate('scrollY > 0'))
+      await evaluate(`(${plan}).click()`)
+      await until(() => evaluate(`!![...document.querySelectorAll('main h1')]
+        .find(h => h.textContent === '디로딩 방식 선택' && h.checkVisibility())`), 'OFF proceeds to method selection')
+      assert.equal(await evaluate('scrollY'), 0)
+      assert.equal(await evaluate(`${navBar}?.checkVisibility()`), true)
+      assert.equal(requests.filter(row => row.path === deloadPath + '/options').length, 1)
+      assert.equal(requests.some(row => row.method === 'POST' && row.path === deloadPath), false)
+      await evaluate(`document.querySelector('button[aria-label="디로딩 상세로"]').click()`)
+      await loaded('시작 가능')
+      assert.equal(await evaluate(`${navBar}?.checkVisibility() ?? false`), false)
+
+      await backHome()
+      assert.equal(await evaluate(`${navBar}?.checkVisibility()`), true)
+      await evaluate('history.forward()')
+      await loaded('시작 가능')
+      assert.equal(await evaluate(`${navBar}?.checkVisibility() ?? false`), false)
       return
     }
 

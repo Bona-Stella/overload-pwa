@@ -26,6 +26,14 @@
   background: color-mix(in srgb, var(--accent) 22%, var(--surface-card));
   color: color-mix(in srgb, var(--accent) 65%, var(--text-primary));
 }
+.tag[data-kind='success'] {
+  background: color-mix(in srgb, var(--status-done) 16%, var(--surface-card));
+  color: var(--status-done);
+}
+.tag[data-kind='error'] {
+  background: var(--surface-danger);
+  color: var(--status-danger-text);
+}
 .tag[data-kind='corrected'] {
   flex: none;
   min-height: 0;

@@ -5,7 +5,8 @@ export const analysisFixture = (overrides = {}) => ({ ...scope, enabled: true, v
   calculationStatus: 'INITIAL', epochInitialWeeks: { numerator: '0', denominator: '1' }, confirmedWeeks: null,
   recommendationThreshold: { numerator: '8', denominator: '1' }, recommendationReady: false, ...overrides })
 export const datesFrom = today => Array.from({ length: 7 }, (_, i) => add(today, i))
-export const eligibilityFixture = (today, overrides = {}) => ({ eligible: true, timeZone: 'Asia/Seoul', today, reasons: [], revision: 'fixture-revision', ...overrides })
+export const eligibilityFixture = (today, overrides = {}) => ({ eligible: true, timeZone: 'Asia/Seoul', today, reasons: [], revision: 'fixture-revision',
+  recentActual: true, afterPreviousCompletion: true, todayClear: true, activeSessionClear: true, ...overrides })
 const original = { ...routine.weightPlacements[0], initialWeightKg: '60', approvedWeightKg: '60' }
 const cardio = { id: '80000000-1111-4222-8333-000000000010', deletedAt: null, plan: { kind: 'TREADMILL', name: '러닝머신', targetSeconds: 2400,
   targetDistanceKm: null, intensity: null, inclinePercent: '0', resistance: null,

@@ -17,7 +17,8 @@ export type Split = typeof splits[number]
 export type Choice = { method: Method; split: Split; dates: string[] }
 export type Issue = { code: string; sourceId: string | null }
 export type Option = Omit<Choice, 'dates'> & { suggestedDates: string[]; available: boolean; issues: Issue[] }
-export type Eligibility = { eligible: boolean; today: string | null; timeZone: string | null; reasons: string[]; revision: string }
+export type Eligibility = { eligible: boolean; today: string | null; timeZone: string | null; reasons: string[]; revision: string;
+  recentActual: boolean; afterPreviousCompletion: boolean; todayClear: boolean; activeSessionClear: boolean }
 export type EligibilityView = Scope & { eligibility: Eligibility; activePeriod: boolean }
 export type Options = Scope & { sourcePresetId: string; sourcePresetVersion: string; options: Option[] }
 type PlanWeight = Omit<WeightPlacement, 'approvedWeightKg'> & { approvedWeightKg: string | null }
@@ -58,6 +59,8 @@ const issue = (x: unknown) => v.object(x) && v.name(x.code) && v.nullable(x.sour
 const available = (x: unknown) => v.object(x) && methodSplit(x) && dayList(x.suggestedDates) && typeof x.available === 'boolean' && v.array(x.issues, issue)
 const eligibility = (x: unknown) => v.object(x) && typeof x.eligible === 'boolean' && v.nullable(x.today, date)
   && v.nullable(x.timeZone, zone) && v.array(x.reasons, v.name) && v.name(x.revision)
+  && typeof x.recentActual === 'boolean' && typeof x.afterPreviousCompletion === 'boolean'
+  && typeof x.todayClear === 'boolean' && typeof x.activeSessionClear === 'boolean'
 const ownerMatches = (x: Record<string, unknown>, scope: Scope) => x.userId === scope.userId && x.dataGeneration === scope.dataGeneration
 const source = (x: unknown, scope: Scope) => v.object(x) && ownerMatches(x, scope) && date(x.today) && zone(x.timeZone)
   && v.uuid(x.presetId) && v.counter(x.presetVersion) && v.array(x.days, row =>
