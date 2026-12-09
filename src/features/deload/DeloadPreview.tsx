@@ -2,7 +2,6 @@ import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import { WeekDateGrid } from '../../components/common-ui/WeekDateGrid.tsx'
-import { CircleCheckMark } from '../../components/common-ui/CircleCheck.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
@@ -12,6 +11,7 @@ import { moveOrderItem, useDragOrder } from '../../components/useDragOrder.ts'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { accountIcons } from '../../components/icons/account.tsx'
 import { arrowRight } from '../../components/icons/common.tsx'
+import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { approvalChevron } from '../../components/icons/workout.tsx'
 import { addDays, dayOfWeek, weekdays } from '../home/model.ts'
 import { routineTags } from '../home/tags.ts'
@@ -31,11 +31,6 @@ export function DeloadPreview({ preview, sourceName, locked, reordering, onReord
   const rest = choice.method === 'REST'
   const compressed = choice.method === 'TWO' || choice.method === 'THREE'
   const end = addDays(source.today, 6)
-  const periodHeading = <div className={styles.periodHeading}>
-    <h2>디로딩 예정 기간</h2>
-    <p className={`${styles.dateRange}${rest ? '' : ' muted small'}`}><time dateTime={source.today}>{deloadDateLabel(source.today)}</time> {rest ? '—' : '~'} <time dateTime={end}>{deloadDateLabel(end)}</time></p>
-    <StatusTag kind={rest ? 'neutral' : 'success'} label="권장 7일" />
-  </div>
   return <>
     <Card className={styles.summary} aria-label="선택한 디로딩 방식">
       <div className={styles.summaryTitle}><h2>{methodTitle[choice.method]}</h2>
@@ -46,16 +41,20 @@ export function DeloadPreview({ preview, sourceName, locked, reordering, onReord
         <p className="muted small">원본 루틴을 기준으로 디로딩 운동 구성을 비교합니다.</p>
       </>}
     </Card>
-    {rest ? <section className={styles.period} aria-label="디로딩 예정 기간">{periodHeading}</section>
-      : <Card className={`${styles.period} ${styles.schedule}`} aria-label="디로딩 예정 기간">
-        {periodHeading}
-        <WeekDateGrid label="디로딩 예정 운동 요일" today={source.today} days={datesBetween(source.today, end).map(date => {
+    <Card className={styles.period} aria-label="디로딩 예정 기간">
+      <div className={styles.periodHeading}>
+        <h2>디로딩 예정 기간</h2>
+        <p className={`${styles.dateRange} muted small`}><time dateTime={source.today}>{deloadDateLabel(source.today)}</time> ~ <time dateTime={end}>{deloadDateLabel(end)}</time></p>
+        <StatusTag kind="success" label="권장 7일" />
+      </div>
+      {!rest && <WeekDateGrid label="디로딩 예정 운동 요일" today={source.today} days={datesBetween(source.today, end).map(date => {
           const weekday = weekdays[dayOfWeek(date) - 1]
           const workout = choice.dates.includes(date)
           return { date, weekday, label: `${deloadDateLabel(date)}요일 · ${workout ? '운동' : '휴식'}`,
-            info: workout ? <CircleCheckMark checked /> : '휴식', infoLabel: workout ? '운동' : undefined }
-        })} />
-      </Card>}
+            info: workout ? iconGlyphs.check : '휴식', infoLabel: workout ? '운동' : undefined,
+            infoStatus: workout ? 'complete' : undefined }
+      })} />}
+    </Card>
     {!!generated.issues.length && <ul className={styles.issues} role="alert">
       {[...new Set(generated.issues.map(entry => issueLabel(entry.code)))].map(issue => <li key={issue}>{issue}</li>)}
     </ul>}
@@ -174,9 +173,8 @@ function weightSummary(kg: string, { setCount, minReps, maxReps }: { setCount: n
   return <span className={styles.weight} title={value}>{value}</span>
 }
 
-export function DeloadStartNotes({ rest }: { rest: boolean }) {
+export function DeloadStartNotes() {
   return <Card className={styles.notes} aria-label="시작 전 확인">
-    {rest && <h2>시작 전 확인</h2>}
     <div className={styles.note}>
       <Icon icon={accountIcons.shield} size={20} />
       <div><h3>원본 루틴 보존</h3><p className="muted small">원본 루틴과 공식 승인 중량은 그대로 유지됩니다.</p></div>

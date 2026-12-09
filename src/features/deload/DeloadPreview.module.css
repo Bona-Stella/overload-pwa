@@ -10,17 +10,17 @@
 .period, .routines { display: grid; gap: var(--card-gap-dense); min-width: 0; }
 .period, .routineSection, .rest, .notes { margin-block-start: var(--card-gap-title); }
 .period .periodHeading { gap: clamp(4px, 1.6vw, var(--card-gap-dense)); white-space: nowrap; }
-.period .periodHeading h2, .period:not(.schedule) .dateRange { font-size: clamp(12px, 3.7vw, var(--type-card-title-size)); }
+.period .periodHeading h2 { font-size: clamp(12px, 3.7vw, var(--type-card-title-size)); }
 .periodHeading .dateRange { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
-.period:not(.schedule) .dateRange { font-weight: var(--type-heading-weight); }
 .period :global([data-week-grid] [data-week-day][aria-current='date'])::after { border-color: transparent; }
-.schedule :global([data-week-info]) {
+.period :global([data-week-info]) {
   display: grid;
   place-items: center;
-  min-height: var(--circle-check-size, 21px);
+  min-height: 21px;
   font-size: var(--font-metadata);
   color: var(--text-muted);
 }
+.period :global([data-week-info][data-state='complete']) { color: var(--status-done); font-size: 14px; }
 .issues { margin: 0; padding-inline-start: 1.4rem; color: var(--status-danger-text); }
 
 .routine { min-width: 0; gap: 0; padding-block: var(--card-gap-title); }

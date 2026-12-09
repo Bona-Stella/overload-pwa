@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { usePageRead } from '../../app/usePageRead.ts'
-import { useScreenHistory } from '../../app/navigation.ts'
+import { navigateBack, useNavigationGuard, useScreenHistory } from '../../app/navigation.ts'
+import { newId } from '../../id.ts'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
@@ -89,19 +90,18 @@ export function DeloadChoices({ options, choice, setChoice, dates, disabled, pen
   </fieldset>
 }
 
-type Flow = { options: Options; choice: PlanningChoice; preview?: Preview }
+type PlanningRoute = { id: string; step: 'choice' | 'preview' }
+type Flow = { id: string; options: Options; choice: PlanningChoice; preview?: Preview }
 export function DeloadDetail({ scope, controls, training, routineSource, onInvalid, active = null, canAbandon = false, abandon, periodDay, records, onOpenRecord }: {
   scope: Scope; controls: DeloadControls; training: TrainingSchedule; onInvalid: (error: unknown) => void
   routineSource?: DeloadRoutineSource
   active?: Session | null; canAbandon?: boolean; abandon: () => Promise<boolean>
   periodDay?: { today: string; day: number }; records: DeloadRecordsState; onOpenRecord: (id: string) => void
 }) {
-  const [flow, setFlow] = useState<Flow | null>(null)
+  const planningKey = `deload-planning:${scope.userId}:${scope.dataGeneration}`
+  const [planningRoute, setPlanningRoute] = useScreenHistory<PlanningRoute | null>(planningKey, null)
+  const [draft, setDraft] = useState<Flow | null>(null)
   const [browse, setBrowse] = useScreenHistory<DeloadBrowseRoute | null>(`deload-routine-browse:${scope.userId}:${scope.dataGeneration}`, null)
-  const step = flow?.preview ? 'preview' : flow ? 'choice' : null
-  useLayoutEffect(() => {
-    if (step) window.scrollTo({ top: 0, behavior: 'instant' })
-  }, [step])
   const [eligibility, setEligibility] = useState(controls.present)
   const [request, setRequest] = useState<'options' | 'preview' | 'reorder' | null>(null)
   const [readIssue, setReadIssue] = useState<string | null>(null)
@@ -111,6 +111,13 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   const period = training.period
   const eligibilityView = controls.present ?? eligibility
   const activePeriod = !!period || !!eligibilityView?.activePeriod
+  const flow = !activePeriod && draft && draft.id === planningRoute?.id ? draft : null
+  const preview = planningRoute?.step === 'preview' ? flow?.preview : undefined
+  const step = preview ? 'preview' : flow ? 'choice' : null
+  useLayoutEffect(() => {
+    if (step) window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [step])
+  useNavigationGuard(() => !write && !controls.startUncertain, planningKey)
   const latestEligibility = eligibilityView?.eligibility
   const awaitingTimeZone = latestEligibility?.reasons.includes('AWAITING_TIME_ZONE') ?? false
   const canPlan = latestEligibility?.eligible === true && !awaitingTimeZone && !activePeriod && !controls.startUncertain
@@ -124,20 +131,35 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
     setRequest(action)
     void read.read(load, ready, failRead).finally(() => setRequest(null))
   }
+  const backToChoice = () => {
+    if (!flow) return
+    setReadIssue(null)
+    navigateBack(() => setPlanningRoute({ id: flow.id, step: 'choice' }, true))
+  }
+  const backToDetail = () => {
+    setReadIssue(null)
+    navigateBack(() => setPlanningRoute(null, true))
+  }
   const openOptions = (id?: string, preferred?: PlanningChoice) => {
     if (request || write) return
     const schedule = training.schedule
     const preset = schedule?.presets.find(x => x.id === (id ?? schedule.activeId))
     const key = [preset?.id, preset?.version, latestEligibility?.today, latestEligibility?.revision].join(':')
     const ready = (options: Options) => {
+      const select = (choice: PlanningChoice) => {
+        const id = flow?.id ?? newId()
+        setDraft({ id, options, choice, preview: flow?.preview })
+        if (!flow) setPlanningRoute({ id, step: 'choice' })
+        else if (preview) backToChoice()
+      }
       if (preferred && options.options.some(option => option.method === preferred.method)) {
         const option = options.options.find(item => item.method === preferred.method && item.split === preferred.split)
-        setFlow({ options, choice: { ...preferred, dates: option?.available ? option.suggestedDates : [] } })
+        select({ ...preferred, dates: option?.available ? option.suggestedDates : [] })
         return
       }
       const option = options.options.find(x => x.available && x.method !== 'REST') ?? options.options.find(x => x.available)
       if (!option) { setReadIssue('편성할 수 있는 방식이 없어요.'); return }
-      setFlow({ options, choice: { method: option.method, split: option.split, dates: option.suggestedDates } })
+      select({ method: option.method, split: option.split, dates: option.suggestedDates })
     }
     const previous = cache.current.get(key)
     if (previous) { setReadIssue(null); ready(previous); return }
@@ -148,21 +170,19 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
     ? flow.choice : null
   const readPreview = (action: 'preview' | 'reorder', choice: Choice, onReady?: () => void) => {
     if (!flow) return
-    const input = { ...choice, dataGeneration: scope.dataGeneration, presetId: flow.options.sourcePresetId }
-    navigateRead(action, signal => controls.api.preview(scope, input, signal), preview => {
+    const presetId = action === 'reorder' ? preview?.source.presetId : flow.options.sourcePresetId
+    const input = { ...choice, dataGeneration: scope.dataGeneration, presetId }
+    navigateRead(action, signal => controls.api.preview(scope, input, signal), result => {
       controls.clearStartIssue()
-      setFlow({ ...flow, choice: preview.choice, preview })
+      const choice = action === 'preview' || flow.choice === preview?.choice ? result.choice : flow.choice
+      setDraft({ ...flow, choice, preview: result })
+      if (action === 'preview') setPlanningRoute({ id: flow.id, step: 'preview' })
       onReady?.()
     })
   }
   const reorderPreview = (dates: string[], onReady: () => void) => {
-    if (!flow?.preview || controls.startUncertain) return
-    readPreview('reorder', { ...flow.preview.choice, dates }, onReady)
-  }
-  const backToChoice = () => {
-    if (!flow) return
-    setReadIssue(null)
-    setFlow({ ...flow, preview: undefined })
+    if (!preview || controls.startUncertain) return
+    readPreview('reorder', { ...preview.choice, dates }, onReady)
   }
   const loadEligibility = (signal: AbortSignal) => controls.api.eligibility(scope, signal)
   const rememberEligibility = (value: EligibilityView) => {
@@ -181,17 +201,17 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   const issue = readIssue ?? (controls.issue && ['setting', 'start'].includes(controls.issue.action) ? controls.issue.text : null)
   const startInvalid = controls.issue?.action === 'start' && ['DELOAD_PREVIEW_STALE', 'DELOAD_NOT_ELIGIBLE', 'DELOAD_SOURCE_CHANGED', 'DELOAD_SOURCE_PRESET_NOT_FOUND', 'DELOAD_ACTIVE_PERIOD'].includes(controls.issue.code)
   const presets = training.schedule?.presets
-  const sourceIndex = presets?.findIndex(preset => preset.id === flow?.preview?.source.presetId) ?? -1
+  const sourceIndex = presets?.findIndex(preset => preset.id === preview?.source.presetId) ?? -1
   const sourceName = presets && sourceIndex >= 0 ? `${presetNumber(sourceIndex)}. ${presets[sourceIndex].name}` : undefined
   if (browse) return <DeloadRoutineBrowse scope={scope} training={training} source={routineSource} route={browse}
     setRoute={setBrowse} onInvalid={onInvalid} />
   return <section className={styles.page} aria-label="디로딩 상세" data-deload-entry={!flow && !period || undefined}>
-    <RecordSubpageHeader title={flow?.preview ? '디로딩 일정 미리보기' : flow ? '디로딩 방식 선택' : period ? '디로딩' : '디로딩 상세'}
-      onBack={flow?.preview ? backToChoice : flow ? () => setFlow(null) : controls.close}
-      backLabel={flow?.preview ? '방식·요일 선택으로' : flow ? '디로딩 상세로' : '홈으로'}
+    <RecordSubpageHeader title={preview ? '디로딩 일정 미리보기' : flow ? '디로딩 방식 선택' : period ? '디로딩' : '디로딩 상세'}
+      onBack={preview ? backToChoice : flow ? backToDetail : controls.close}
+      backLabel={preview ? '방식·요일 선택으로' : flow ? '디로딩 상세로' : '홈으로'}
       backDisabled={!!request || !!write || controls.startUncertain} />
     {issue && <StatusNotice error>{issue}</StatusNotice>}
-    {controls.startUncertain && !flow?.preview && <StatusNotice>디로딩 시작 결과를 확인하지 못했어요.
+    {controls.startUncertain && !preview && <StatusNotice>디로딩 시작 결과를 확인하지 못했어요.
       <Button loading={write === 'start'} onClick={() => void controls.retryStart()}>시작 결과 확인</Button>
     </StatusNotice>}
     {!period && <DeloadEndRetry controls={controls} />}
@@ -221,31 +241,31 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
       </>}
       <ReturnToGeneral training={training} controls={controls} />
     </>}
-    {flow && !flow.preview && <>
+    {flow && !preview && <>
       <DeloadPlanPresets presets={training.schedule?.presets} selected={flow.options.sourcePresetId}
         pending={!!request || !!write} onSelect={id => openOptions(id, flow.choice)}
         onDetails={() => setBrowse({ presetId: flow.options.sourcePresetId })} />
       <DeloadPlanMethods key={flow.options.sourcePresetId} options={flow.options.options} choice={flow.choice} dates={dateOptions} pending={!!request || !!write}
-        setChoice={choice => setFlow({ ...flow, choice })} />
+        setChoice={choice => setDraft({ ...flow, choice })} />
       <Button variant="primary" disabled={!previewChoice} loading={request === 'preview'} pending={request === 'options' || !!write}
         onClick={() => { if (previewChoice) readPreview('preview', previewChoice) }}>이 일정으로 미리보기</Button>
     </>}
-    {flow?.preview && <>
-      <DeloadPreview preview={flow.preview} sourceName={sourceName} locked={!!request || !!write || controls.startUncertain || startInvalid}
+    {preview && <>
+      <DeloadPreview preview={preview} sourceName={sourceName} locked={!!request || !!write || controls.startUncertain || startInvalid}
         reordering={request === 'reorder'} onReorder={reorderPreview} />
-      {!flow.preview.eligibility.eligible && !!flow.preview.eligibility.reasons.length && <Card className="stack">
-        <h2>디로딩 시작 자격</h2><ul className={styles.reasons}>{flow.preview.eligibility.reasons.map(code => <li key={code}>{issueLabel(code)}</li>)}</ul>
+      {!preview.eligibility.eligible && !!preview.eligibility.reasons.length && <Card className="stack">
+        <h2>디로딩 시작 자격</h2><ul className={styles.reasons}>{preview.eligibility.reasons.map(code => <li key={code}>{issueLabel(code)}</li>)}</ul>
       </Card>}
-      <DeloadStartNotes rest={flow.preview.choice.method === 'REST'} />
+      <DeloadStartNotes />
       <div className={previewStyles.actions}>
         <Button pending={!!request || !!write || controls.startUncertain} onClick={backToChoice}>뒤로 가기</Button>
-        <Button variant="primary" disabled={!controls.startUncertain && (activePeriod || !flow.preview.eligibility.eligible || startInvalid || !!flow.preview.generated.issues.length)}
-          loading={write === 'start'} pending={!!request || !!write && write !== 'start'} keepLabelDuringLoading onClick={() => void controls.start(flow.preview!)}>
+        <Button variant="primary" disabled={!controls.startUncertain && (!preview.eligibility.eligible || startInvalid || !!preview.generated.issues.length)}
+          loading={write === 'start'} pending={!!request || !!write && write !== 'start'} keepLabelDuringLoading onClick={() => void controls.start(preview)}>
           {controls.startUncertain ? '시작 결과 확인' : '디로딩 시작'}</Button>
       </div>
       {startInvalid && <Button pending={!!write || !!request} disabled={controls.startUncertain} onClick={() => {
         cache.current.clear()
-        openOptions(flow.options.sourcePresetId, flow.choice)
+        openOptions(preview.source.presetId, preview.choice)
       }}>최신 계획 다시 선택</Button>}
     </>}
   </section>

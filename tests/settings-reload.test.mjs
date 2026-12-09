@@ -83,6 +83,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       requests.push({ path, method: req.method, document: documents })
       await gates.get(req.method + ' ' + path)?.promise
       await gates.get(path)?.promise
+      if (req.aborted) return
       if ((previewMode || mode === 'deload-detail') && path === deloadPath + '/preview' && req.method === 'POST') {
         const { method, split, dates, presetId } = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
         const preview = previewFixture(deloadToday, { method, split, dates })
@@ -377,8 +378,26 @@ async function runSettingsBrowser(t, mode = 'reload') {
       assert.deepEqual(await evaluate(`[...document.querySelectorAll('${dates}')].filter(day => day.querySelector('[aria-label="운동"]')).map(day => day.dataset.weekDay)`),
         [0, 2, 3, 5].map(index => deloadDates[index]))
 
+      const selectedDateChecks = () => evaluate(`(() => {
+        const buttons = [...document.querySelectorAll('${detail} [data-check-selection] button[aria-pressed="true"]')];
+        return buttons.length && buttons.every(button => {
+          const mark = button.querySelector('strong');
+          return mark.textContent === '${iconGlyphs.check}' && getComputedStyle(mark).borderTopWidth === '0px' &&
+            getComputedStyle(button).borderTopWidth === '0px' && getComputedStyle(button, '::after').display === 'none';
+        }) ? buttons.length : 0;
+      })()`)
+      await evaluate('history.back()')
+      const headingIs = title => evaluate(`document.querySelector('${detail} h1')?.textContent === ${JSON.stringify(title)}`)
+      await until(() => headingIs('디로딩 방식 선택'), 'browser back returns from preview to method choice')
+      const selectedMethod = () => evaluate(`document.querySelector('${detail} input[type=radio]:checked')?.parentElement.textContent.trim()`)
+      assert.equal(await selectedMethod(), '기존 운동일 유지')
+      await evaluate('history.forward()')
+      await until(() => headingIs('디로딩 일정 미리보기'), 'browser forward restores the confirmed preview')
+      assert.equal(previews.length, beforeKeep)
       await click('방식·요일 선택으로')
+      await until(() => headingIs('디로딩 방식 선택'), 'header back uses the same method choice')
       await select('주 3일 운동')
+      await until(async () => await selectedDateChecks() === 3, 'three-day date picker shows three plain checks')
       await showPlan()
       assert.deepEqual((await headers()).map(([, tag]) => tag), ['PULL', 'PUSH', 'LEGS'])
       await click('뒤로 가기')
@@ -388,6 +407,18 @@ async function runSettingsBrowser(t, mode = 'reload') {
 
       await click('뒤로 가기')
       await select('주 2일 운동')
+      await until(async () => await selectedDateChecks() === 2, 'two-day date picker shows two plain checks')
+      const releasePreview = hold('POST ' + deloadPath + '/preview')
+      try {
+        const readsBefore = requests.filter(row => row.path === deloadPath + '/preview').length
+        await click('이 일정으로 미리보기')
+        await until(() => requests.filter(row => row.path === deloadPath + '/preview').length > readsBefore, 'preview request in flight')
+        await evaluate('history.back()')
+        await until(() => headingIs('디로딩 상세'), 'browser back while loading returns from choice to detail')
+      } finally { releasePreview() }
+      await evaluate('history.forward()')
+      await until(() => headingIs('디로딩 방식 선택'), 'late response does not open a preview after navigating away')
+      assert.equal(await selectedMethod(), '주 2일 운동')
       await showPlan()
       assert.deepEqual(await headers(), [['12.09 수요일', 'FRONT', '1일차 루틴'], ['12.12 토요일', 'BACK', '2일차 루틴']])
       assert.deepEqual(await evaluate(`[...document.querySelectorAll('${dates}')].map(day => [day.dataset.weekDay, day.querySelector('strong').textContent, day.querySelector('[data-week-info]').textContent])`),
@@ -419,7 +450,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
           const period = page.querySelector('[aria-label="디로딩 예정 기간"]');
           const [heading, range, recommendation] = period.firstElementChild.children;
           const dateGrid = period.querySelector('[data-week-grid]');
-          const checks = [...period.querySelectorAll('[data-week-info][aria-label="운동"] > span')];
+          const checks = [...period.querySelectorAll('[data-week-info][aria-label="운동"]')];
           const routines = [...page.querySelectorAll('[data-order-row]')];
           const [handle, collapse] = routines[0].querySelectorAll('button');
           const centerX = node => { const box = rect(node); return box.left + box.width / 2; };
@@ -443,8 +474,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
                 getComputedStyle(day).borderTopColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(day, '::after').borderTopColor === 'rgba(0, 0, 0, 0)') &&
               getComputedStyle(dateGrid).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(dateGrid).borderTopWidth === '0px' &&
               rect(recommendation).right <= rect(period).right && dateGrid.children.length === 7,
-            circles: checks.length === 2 && checks.every(check => getComputedStyle(check).borderRadius === '50%' &&
-              getComputedStyle(check).borderTopColor === color(theme.getPropertyValue('--status-done')) && rect(check).width === 21),
+            checks: checks.length === 2 && checks.every(check => check.textContent === '${iconGlyphs.check}' && !check.children.length &&
+              getComputedStyle(check).borderTopWidth === '0px' && getComputedStyle(check).color === color(theme.getPropertyValue('--status-done'))),
             routine: routines.every(row => getComputedStyle(row).borderTopWidth === '1px' &&
               getComputedStyle(row).backgroundColor === color(theme.getPropertyValue('--surface-card'))) &&
               getComputedStyle(routines[0]).borderTopColor === color(theme.getPropertyValue('--accent')) &&
@@ -464,7 +495,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
               return groups.map(group => [group.querySelector('dt').textContent, group.querySelector('dd').textContent]);
             })),
           };
-        })()`), { summary: true, period: true, circles: true, routine: true, controls: true, icons: true, sameList: true,
+        })()`), { summary: true, period: true, checks: true, routine: true, controls: true, icons: true, sameList: true,
           goals: [[[['목표 시간', '10:00'], ['목표 거리', '1.5 km']], [['목표 시간', '5:00'], ['목표 거리', '0.7 km']]],
             [[['목표 시간', '10:00']], [['목표 시간', '5:00']]],
             [[['목표 시간', '10:00'], ['목표 거리', '1.5 km']], [['목표 시간', '10:00'], ['목표 거리', '0.8 km']]]] },
@@ -513,9 +544,25 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await send('Emulation.setTouchEmulationEnabled', { enabled: false })
       await until(async () => (await headers())[0][1] === 'BACK', 'confirmed server order displayed')
       assert.deepEqual(previews.at(-1).choice.dates, [deloadDates[3], deloadDates[0]])
+      await evaluate('history.back()')
+      await until(() => headingIs('디로딩 방식 선택'), 'reordering does not add a separate history entry')
+      assert.equal(await selectedMethod(), '주 2일 운동')
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('${detail} [data-week-day][aria-pressed="true"]')].map(day => day.dataset.weekDay)`),
+        [deloadDates[0], deloadDates[3]])
+      await evaluate('history.forward()')
+      await until(async () => (await headers())[0]?.[1] === 'BACK', 'browser forward restores the reordered preview')
+      if ((await weightNames()).length) await click('1일차 루틴 접기')
       await click('2일차 루틴 펼치기')
       assert.deepEqual(await weightNames(), originalOrder)
-      await click('디로딩 시작')
+      const releaseStart = hold('POST ' + deloadPath)
+      try {
+        await click('디로딩 시작')
+        await until(() => requests.some(row => row.path === deloadPath && row.method === 'POST'), 'start is in flight')
+        const startEntry = await evaluate('history.state.overloadNavigation.index')
+        await evaluate(`window.deloadBackMoves = []; window.addEventListener('popstate', () => window.deloadBackMoves.push(history.state.overloadNavigation.index)); history.back()`)
+        await until(() => evaluate(`window.deloadBackMoves.length === 2 && history.state.overloadNavigation.index === ${startEntry}`), 'native back is rolled back during a pending start')
+        assert.equal(await headingIs('디로딩 일정 미리보기'), true)
+      } finally { releaseStart() }
       await until(() => evaluate(`document.querySelector('section[aria-label="디로딩 홈"]')?.checkVisibility()`), 'reordered workout period started')
       assert.deepEqual(deloadStarts.at(-1).dates, [deloadDates[3], deloadDates[0]])
 
@@ -529,7 +576,17 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await showPlan()
       assert.equal(await evaluate(`!!document.querySelector('${rows}, ${dates}')`), false)
       assert.equal(await evaluate(`document.querySelector('${detail} [role="img"][aria-label="디로딩"]')?.checkVisibility()`), true)
-      assert.match(await evaluate(`document.querySelector('${detail}').innerText`), /완전 휴식.*12\.09 수 — 12\.15 화.*이번 기간은 완전 휴식.*예정된 운동 루틴 없이 7일간 휴식하는 일정입니다\..*시작 전 확인.*원본 루틴 보존.*시작 후 변경 가능.*디로딩 시작 후 루틴을 생성하거나 편집, 이동, 삭제할 수 있습니다\./s)
+      const restPreview = await evaluate(`document.querySelector('${detail}').innerText`)
+      assert.match(restPreview, /완전 휴식.*12\.09 수 ~ 12\.15 화.*이번 기간은 완전 휴식.*예정된 운동 루틴 없이 7일간 휴식하는 일정입니다\..*원본 루틴 보존.*시작 후 변경 가능.*디로딩 시작 후 루틴을 생성하거나 편집, 이동, 삭제할 수 있습니다\./s)
+      assert.doesNotMatch(restPreview, /시작 전 확인/)
+      assert.equal(await evaluate(`(() => {
+        const period = document.querySelector('${detail} [aria-label="디로딩 예정 기간"]');
+        const range = period.querySelector('p');
+        const summary = document.querySelector('${detail} [aria-label="선택한 디로딩 방식"] p');
+        return period.classList.contains('app-card') && period.querySelector('[data-kind="success"]').textContent === '권장 7일' &&
+          getComputedStyle(range).color === getComputedStyle(summary).color &&
+          getComputedStyle(range).fontSize === getComputedStyle(summary).fontSize;
+      })()`), true, 'rest uses the same period card, date typography and recommendation tag')
       for (const width of [320, 393, 1280]) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width <= 430 })
         assert.equal(await evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true)
