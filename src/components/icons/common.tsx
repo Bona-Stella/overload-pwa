@@ -11,4 +11,6 @@ export const chevronLeft = { path: "m15 6-6 6 6 6", width: 18, strokeWidth: 1.8 
 
 export const chevronRight = { path: chevronRightPath, width: 18, strokeWidth: 1.8 } satisfies IconDefinition
 
+export const arrowRight = { path: "M5 12h14m-7-7 7 7-7 7", width: 16, strokeWidth: 2, lineCap: "round", lineJoin: "round" } satisfies IconDefinition
+
 export const routineDelete = { path: "M5 7h14m-9 0V4h4v3m-7 0 1 13h8l1-13m-6 3v7m3-7v7", width: 14, strokeWidth: 1.7, lineCap: "round", lineJoin: "round" } satisfies IconDefinition

@@ -29,17 +29,6 @@
 .orderInfo { display:grid; min-width:0; font-size:13px; }
 .orderInfo small { color:var(--text-muted); }
 .orderActions { display:flex; align-items:center; gap:3px; }
-.orderActions .dragHandle { width:44px; min-height:44px; padding:0; border:0; background:transparent; color:var(--text-muted); touch-action:none; user-select:none; cursor:grab; font-size:17px; }
-.dragHandle:active { cursor:grabbing; }
-[data-sorting='true'] .orderRow { transition:transform 140ms ease-out; user-select:none; }
-[data-sorting='true'] .orderRow[data-dragging='true'] {
-  position:relative;
-  z-index:1;
-  transition:none;
-  background:var(--surface-card);
-  outline:1px solid var(--accent);
-  border-radius:var(--radius-control);
-}
 
 .createdMessage { margin:0; min-width:0; overflow-wrap:anywhere; }
 .createdActions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }

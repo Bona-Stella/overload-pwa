@@ -18,7 +18,7 @@
   line-height: 1;
 }
 
-.control[data-done] .mark { color: var(--status-done); border-color: var(--status-done); }
+.mark[data-checked] { color: var(--status-done); border-color: var(--status-done); }
 .choice { position: relative; }
 .choice > input {
   position: absolute;

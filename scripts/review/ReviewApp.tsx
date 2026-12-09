@@ -53,7 +53,7 @@ function ReviewLogin() {
       })
       if (!await api.session()) {
         const deviceId = await offlineStore.deviceId()
-        const challengeId = await api.requestOtp(email)
+        const { challengeId } = await api.requestOtp(email)
         const delivery = await fetch('/__review/otp', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ challengeId }), cache: 'no-store' })
         if (!delivery.ok) throw Error('Review delivery unavailable')
         const { code } = await delivery.json()

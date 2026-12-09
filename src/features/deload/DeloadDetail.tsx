@@ -10,25 +10,26 @@ import { restAlertIcons } from '../../components/icons/rest-alert.tsx'
 import { approvalChevron } from '../../components/icons/workout.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
-import { CardioGoalRows } from '../workout-online/CardioGoalRows.tsx'
-import { ExerciseHeading } from '../workout-online/RoutineDetail.tsx'
 import { SwitchMark } from '../settings/RestAlertSettings.tsx'
 import { addDays } from '../home/model.ts'
 import { boundaryError } from '../home/load.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import type { Scope, Session } from '../workout-online/types.ts'
+import { presetNumber } from '../workout-online/preset-schedule.ts'
 import { DeloadEndRetry, DeloadLifecycle } from './DeloadLifecycle.tsx'
 import type { Choice, Eligibility, EligibilityView, Method, Option, Options, Preview, Split } from './api.ts'
-import { choiceReady, datesBetween, deloadDateLabel, deloadProgress, issueLabel, methodTitle, splitLabel, weeksLabel } from './presentation.ts'
+import { choiceReady, datesBetween, deloadProgress, issueLabel, methodTitle, splitLabel, weeksLabel } from './presentation.ts'
 import { DeloadGauge } from './DeloadGauge.tsx'
 import { DeloadDatePicker, DeloadPlanMethods, DeloadPlanPresets } from './DeloadPlanning.tsx'
 import type { PlanningChoice } from './DeloadPlanning.tsx'
+import { DeloadPreview, DeloadStartNotes } from './DeloadPreview.tsx'
 import { DeloadRoutineBrowse } from './DeloadRoutineBrowse.tsx'
 import type { DeloadBrowseRoute, DeloadRoutineSource } from './DeloadRoutineBrowse.tsx'
 import type { DeloadControls } from './useDeloadControls.ts'
 import { deloadIssue } from './useDeloadControls.ts'
 import type { DeloadRecordsState } from './useDeloadRecords.ts'
 import styles from './Deload.module.css'
+import previewStyles from './DeloadPreview.module.css'
 
 const statusLabel = {
   DISABLED: '분석 꺼짐', AWAITING_TIME_ZONE: '시간대 미확정', INITIAL: '초기 누적',
@@ -97,12 +98,12 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
 }) {
   const [flow, setFlow] = useState<Flow | null>(null)
   const [browse, setBrowse] = useScreenHistory<DeloadBrowseRoute | null>(`deload-routine-browse:${scope.userId}:${scope.dataGeneration}`, null)
-  const planning = !!flow
+  const step = flow?.preview ? 'preview' : flow ? 'choice' : null
   useLayoutEffect(() => {
-    if (planning) window.scrollTo({ top: 0, behavior: 'instant' })
-  }, [planning])
+    if (step) window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [step])
   const [eligibility, setEligibility] = useState(controls.present)
-  const [request, setRequest] = useState<'options' | 'preview' | null>(null)
+  const [request, setRequest] = useState<'options' | 'preview' | 'reorder' | null>(null)
   const [readIssue, setReadIssue] = useState<string | null>(null)
   const cache = useRef(new Map<string, Options>())
   const read = usePageRead(true)
@@ -145,12 +146,23 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   const dateOptions = latestEligibility?.today ? datesBetween(latestEligibility.today, addDays(latestEligibility.today, 6)) : []
   const previewChoice = flow && flow.choice.split !== 'UPPER_LOWER' && choiceReady(flow.options.options, flow.choice, dateOptions)
     ? flow.choice : null
-  const showPreview = () => {
-    if (!flow || !previewChoice) return
-    navigateRead('preview', signal => controls.api.preview(scope, { ...previewChoice, dataGeneration: scope.dataGeneration, presetId: flow.options.sourcePresetId }, signal), preview => {
+  const readPreview = (action: 'preview' | 'reorder', choice: Choice, onReady?: () => void) => {
+    if (!flow) return
+    const input = { ...choice, dataGeneration: scope.dataGeneration, presetId: flow.options.sourcePresetId }
+    navigateRead(action, signal => controls.api.preview(scope, input, signal), preview => {
       controls.clearStartIssue()
       setFlow({ ...flow, choice: preview.choice, preview })
+      onReady?.()
     })
+  }
+  const reorderPreview = (dates: string[], onReady: () => void) => {
+    if (!flow?.preview || controls.startUncertain) return
+    readPreview('reorder', { ...flow.preview.choice, dates }, onReady)
+  }
+  const backToChoice = () => {
+    if (!flow) return
+    setReadIssue(null)
+    setFlow({ ...flow, preview: undefined })
   }
   const loadEligibility = (signal: AbortSignal) => controls.api.eligibility(scope, signal)
   const rememberEligibility = (value: EligibilityView) => {
@@ -168,11 +180,14 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   }, [needsEligibility])
   const issue = readIssue ?? (controls.issue && ['setting', 'start'].includes(controls.issue.action) ? controls.issue.text : null)
   const startInvalid = controls.issue?.action === 'start' && ['DELOAD_PREVIEW_STALE', 'DELOAD_NOT_ELIGIBLE', 'DELOAD_SOURCE_CHANGED', 'DELOAD_SOURCE_PRESET_NOT_FOUND', 'DELOAD_ACTIVE_PERIOD'].includes(controls.issue.code)
+  const presets = training.schedule?.presets
+  const sourceIndex = presets?.findIndex(preset => preset.id === flow?.preview?.source.presetId) ?? -1
+  const sourceName = presets && sourceIndex >= 0 ? `${presetNumber(sourceIndex)}. ${presets[sourceIndex].name}` : undefined
   if (browse) return <DeloadRoutineBrowse scope={scope} training={training} source={routineSource} route={browse}
     setRoute={setBrowse} onInvalid={onInvalid} />
   return <section className={styles.page} aria-label="디로딩 상세" data-deload-entry={!flow && !period || undefined}>
     <RecordSubpageHeader title={flow?.preview ? '디로딩 일정 미리보기' : flow ? '디로딩 방식 선택' : period ? '디로딩' : '디로딩 상세'}
-      onBack={flow?.preview ? () => setFlow({ ...flow, preview: undefined }) : flow ? () => setFlow(null) : controls.close}
+      onBack={flow?.preview ? backToChoice : flow ? () => setFlow(null) : controls.close}
       backLabel={flow?.preview ? '방식·요일 선택으로' : flow ? '디로딩 상세로' : '홈으로'}
       backDisabled={!!request || !!write || controls.startUncertain} />
     {issue && <StatusNotice error>{issue}</StatusNotice>}
@@ -213,18 +228,21 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
       <DeloadPlanMethods key={flow.options.sourcePresetId} options={flow.options.options} choice={flow.choice} dates={dateOptions} pending={!!request || !!write}
         setChoice={choice => setFlow({ ...flow, choice })} />
       <Button variant="primary" disabled={!previewChoice} loading={request === 'preview'} pending={request === 'options' || !!write}
-        onClick={showPreview}>이 일정으로 미리보기</Button>
+        onClick={() => { if (previewChoice) readPreview('preview', previewChoice) }}>이 일정으로 미리보기</Button>
     </>}
     {flow?.preview && <>
-      <PreviewPlan key={flow.preview.previewToken} preview={flow.preview}
-        sourceName={training.schedule?.presets.find(preset => preset.id === flow.preview?.source.presetId)?.name} />
+      <DeloadPreview preview={flow.preview} sourceName={sourceName} locked={!!request || !!write || controls.startUncertain || startInvalid}
+        reordering={request === 'reorder'} onReorder={reorderPreview} />
       {!flow.preview.eligibility.eligible && !!flow.preview.eligibility.reasons.length && <Card className="stack">
         <h2>디로딩 시작 자격</h2><ul className={styles.reasons}>{flow.preview.eligibility.reasons.map(code => <li key={code}>{issueLabel(code)}</li>)}</ul>
       </Card>}
-      <Card className="stack"><h2>시작 전 확인</h2><p className="muted small">원본 루틴과 공식 승인 중량은 그대로 유지돼요. 시작 후에는 미수행 임시 루틴을 편집하거나 이동·삭제할 수 있어요.</p></Card>
-      <Button variant="primary" disabled={!controls.startUncertain && (activePeriod || !flow.preview.eligibility.eligible || startInvalid || !!flow.preview.generated.issues.length)}
-        loading={write === 'start'} pending={!!request || !!write && write !== 'start'} onClick={() => void controls.start(flow.preview!)}>
-        {controls.startUncertain ? '시작 결과 확인' : '이 일정으로 디로딩 시작'}</Button>
+      <DeloadStartNotes rest={flow.preview.choice.method === 'REST'} />
+      <div className={previewStyles.actions}>
+        <Button pending={!!request || !!write || controls.startUncertain} onClick={backToChoice}>뒤로 가기</Button>
+        <Button variant="primary" disabled={!controls.startUncertain && (activePeriod || !flow.preview.eligibility.eligible || startInvalid || !!flow.preview.generated.issues.length)}
+          loading={write === 'start'} pending={!!request || !!write && write !== 'start'} keepLabelDuringLoading onClick={() => void controls.start(flow.preview!)}>
+          {controls.startUncertain ? '시작 결과 확인' : '디로딩 시작'}</Button>
+      </div>
       {startInvalid && <Button pending={!!write || !!request} disabled={controls.startUncertain} onClick={() => {
         cache.current.clear()
         openOptions(flow.options.sourcePresetId, flow.choice)
@@ -326,42 +344,3 @@ function ReturnToGeneral({ training, controls }: { training: TrainingSchedule; c
       disabled={!!controls.changeUncertain} onClick={() => void controls.returnToGeneral(period)}>일반 모드로 복귀</Button>
   </>
 }
-
-function PreviewPlan({ preview, sourceName }: { preview: Preview; sourceName?: string }) {
-  const plans = preview.generated.plans.filter(plan => plan.weights.length || plan.cardio.length).sort((a, b) => a.date.localeCompare(b.date))
-  const [expanded, setExpanded] = useState<string | undefined>(plans[0]?.date)
-  return <>
-    <Card className="stack"><h2>{methodTitle[preview.choice.method]} · {splitLabel[preview.choice.split]}</h2>
-      {sourceName && <p className="muted small">원본 프리셋 · {sourceName}</p>}
-      <p className="muted small">{deloadDateLabel(preview.source.today)} ~ {deloadDateLabel(addDays(preview.source.today, 6))} · 권장 7일</p>
-      {!!preview.generated.issues.length && <ul className={styles.reasons}>{[...new Set(preview.generated.issues.map(entry => issueLabel(entry.code)))].map(issue => <li key={issue}>{issue}</li>)}</ul>}
-      {!plans.length && !preview.generated.issues.length && <p>{preview.choice.method === 'REST'
-        ? '7일간 완전 휴식해요. 운동 없이 디로딩을 완료할 수 있어요.' : '편성된 운동이 없어요.'}</p>}
-    </Card>
-    {plans.map(plan => <Card key={plan.date} className={styles.previewCard}>
-      <h3><Button variant="quiet" shape="control" className={styles.previewButton} aria-expanded={expanded === plan.date}
-        onClick={() => setExpanded(expanded === plan.date ? undefined : plan.date)}>
-        <time dateTime={plan.date}>{deloadDateLabel(plan.date)}</time><strong>{plan.label}</strong><Icon icon={approvalChevron} />
-      </Button></h3>
-      {expanded === plan.date && <div className={styles.comparison}>
-        <div className={styles.goalPair}><b>원본 루틴</b><b>디로딩 추천</b></div>
-        {plan.weights.map((weight, index) => <div key={weight.original.id + ':' + index} className={styles.target}>
-          <ExerciseHeading as="h4" index={index} name={weight.original.exerciseName} />
-          {weight.original.loadSemantics === 'ASSISTANCE' ? <small className="muted">보조 중량</small>
-            : weight.original.loadType === 'BODYWEIGHT' && <small className="muted">추가 중량</small>}
-          <div className={styles.goalPair}>
-            <div className={styles.weightValue}><strong>{weight.original.approvedWeightKg ?? weight.original.initialWeightKg} <small>kg</small></strong>
-              <span>{weight.original.setCount}세트 · {reps(weight.original)}회</span></div>
-            <div className={styles.weightValue}><strong>{weight.weightKg} <small>kg</small></strong>
-              <span>{weight.setCount}세트 · {reps(weight)}회</span></div>
-          </div>
-        </div>)}
-        {plan.cardio.map((cardio, index) => <div key={cardio.original.id + ':' + index} className={styles.target}>
-          <ExerciseHeading as="h4" index={plan.weights.length + index} name={cardio.target.name} />
-          <div className={styles.goalPair}><CardioGoalRows plan={cardio.original.plan} stacked /><CardioGoalRows plan={cardio.target} stacked /></div>
-        </div>)}
-      </div>}
-    </Card>)}
-  </>
-}
-const reps = ({ minReps, maxReps }: { minReps: number; maxReps: number }) => minReps === maxReps ? minReps : `${minReps}~${maxReps}`

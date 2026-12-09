@@ -8,6 +8,13 @@ type Drag<Group> = {
   from: number; to: number; startY: number; offset: number
 }
 
+export function moveOrderItem<Item>(items: readonly Item[], from: number, to: number) {
+  const next = [...items]
+  const [moved] = next.splice(from, 1)
+  next.splice(to, 0, moved)
+  return next
+}
+
 function dragPosition<Group>(drag: Drag<Group>, pageY: number) {
   const origin = drag.slots[drag.from], last = drag.slots[drag.slots.length - 1]
   const delta = pageY - drag.startY

@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { navigateBack, useNavigationGuard } from '../../app/navigation.ts'
-import { useDragOrder } from '../../components/useDragOrder.ts'
+import { moveOrderItem, useDragOrder } from '../../components/useDragOrder.ts'
+import { DragOrderHandle } from '../../components/DragOrderHandle.tsx'
+import dragOrder from '../../components/DragOrder.module.css'
 import { Button, Card } from '../../components/ui.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import { dayNames } from './routine-schedule.ts'
@@ -38,10 +40,7 @@ export function PresetOrderEditor({ schedule, busy, readOnly, locked = readOnly,
   function move(group: boolean, id: string, targetId: string, handle: HTMLButtonElement) {
     const from = ordered.findIndex(entry => entry.id === id), to = ordered.findIndex(entry => entry.id === targetId)
     if (busy || locked || from < 0 || to < 0 || from === to || ordered[from].included !== group || ordered[to].included !== group) return
-    const next = [...ordered]
-    const [entry] = next.splice(from, 1)
-    next.splice(to, 0, entry)
-    setDraft(next)
+    setDraft(moveOrderItem(ordered, from, to))
     setMoveNotice(presetNumber(from) + '번 일정이 ' + presetNumber(to) + '번으로 이동했습니다.')
     requestAnimationFrame(() => handle.focus({ preventScroll: true }))
   }
@@ -64,14 +63,14 @@ export function PresetOrderEditor({ schedule, busy, readOnly, locked = readOnly,
           const preset = schedule.presets.find(p => p.id === entry.id)!
           const number = presetNumber(ordered.indexOf(entry))
           const summary = preset.assignments.map(a => dayNames[a.dayOfWeek - 1] + ' ' + routineName(a.routineId)).join(' · ') || '배정 없음'
-          return <div className={styles.orderRow} data-preset-row={entry.id} data-order-row={entry.id} data-dragging={sorting?.from === index}
+          return <div className={`${styles.orderRow} ${dragOrder.row}`} data-preset-row={entry.id} data-order-row={entry.id} data-dragging={sorting?.from === index}
             style={sortingState.rowStyle(included, index)} key={entry.id}>
             <span className={styles.number}>{number}</span><span className={styles.orderInfo}><strong title={preset.name}>{preset.name}</strong><small title={summary}>{summary}</small></span>
             {!readOnly && <div className={styles.orderActions}>
               <button type="button" className={filterTags.chip} disabled={busy || locked || !!drag} aria-label={preset.name + (included ? ' 제외' : ' 추가')} onClick={() => changeGroup(entry)}><span>{included ? '제외' : '추가'}</span></button>
-              <button type="button" className={styles.dragHandle} disabled={busy || locked || entries.length < 2}
+              <DragOrderHandle disabled={busy || locked || entries.length < 2}
                 aria-label={preset.name + ' 순서 이동'} aria-describedby="preset-order-help"
-                {...sortingState.handleProps(included, entry.id, entries.map(p => p.id), index)}><span aria-hidden="true">⠿</span></button>
+                {...sortingState.handleProps(included, entry.id, entries.map(p => p.id), index)} />
             </div>}
           </div>
         })}

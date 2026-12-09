@@ -1,0 +1,92 @@
+.summary .summaryTitle, .periodHeading {
+  display: flex;
+  align-items: center;
+  gap: var(--card-gap-dense);
+}
+.summaryTitle { justify-content: space-between; }
+.summary .summaryTitle h2 { font-size: var(--type-heading-size); }
+.source { display: grid; gap: var(--card-gap-title); overflow-wrap: anywhere; padding-block-start: var(--card-gap); border-block-start: 1px solid var(--border-subtle); }
+.source strong { font-size: 14px; }
+.period, .routines { display: grid; gap: var(--card-gap-dense); min-width: 0; }
+.period, .routineSection, .rest, .notes { margin-block-start: var(--card-gap-title); }
+.period .periodHeading { gap: clamp(4px, 1.6vw, var(--card-gap-dense)); white-space: nowrap; }
+.period .periodHeading h2, .period:not(.schedule) .dateRange { font-size: clamp(12px, 3.7vw, var(--type-card-title-size)); }
+.periodHeading .dateRange { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.period:not(.schedule) .dateRange { font-weight: var(--type-heading-weight); }
+.period :global([data-week-grid] [data-week-day][aria-current='date'])::after { border-color: transparent; }
+.schedule :global([data-week-info]) {
+  display: grid;
+  place-items: center;
+  min-height: var(--circle-check-size, 21px);
+  font-size: var(--font-metadata);
+  color: var(--text-muted);
+}
+.issues { margin: 0; padding-inline-start: 1.4rem; color: var(--status-danger-text); }
+
+.routine { min-width: 0; gap: 0; padding-block: var(--card-gap-title); }
+.routine[data-expanded] { border-color: var(--accent); }
+.routineHeader { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; align-items: center; }
+.routine .routineHeader h3 {
+  grid-area: 1 / 1;
+  z-index: 1;
+  pointer-events: none;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: clamp(4px, 1.5vw, 8px);
+  font-size: clamp(12px, 3.5vw, 14px);
+  font-weight: var(--type-heading-weight);
+  white-space: nowrap;
+}
+.routineHeader h3 > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.routineHeader time { color: var(--text-muted); font-size: clamp(11px, 3.2vw, 12px); }
+.routine[data-expanded] .routineHeader time { color: var(--normal-accent); }
+.routineHeader > button:first-of-type { grid-area: 1 / 2; z-index: 1; text-align: end; }
+.routineHeader > button:first-of-type > span { margin-inline-end: var(--card-gap-dense); }
+.routineHeader .collapse {
+  grid-area: 1 / 1 / 2 / -1;
+  display: grid;
+  min-height: 44px;
+  place-items: center end;
+  border: 0;
+  padding: 0 13px 0 0;
+}
+.collapse[aria-expanded='true'] svg { transform: rotate(180deg); }
+.comparison { border-block-start: 1px solid var(--border-subtle); }
+.labels, .values {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
+  gap: clamp(4px, 1.5vw, 8px);
+  align-items: start;
+}
+.labels { padding-block: var(--card-gap-dense); font-size: 12px; }
+.labels > :last-child { grid-column: 3; justify-self: end; }
+.labels > :last-child, .values > :last-child { color: var(--accent-value); }
+.values > svg { align-self: center; color: var(--normal-accent); }
+.weightValues > svg { transform: translateX(-3px); }
+.exercise { display: grid; min-width: 0; gap: var(--card-gap-title); padding-block: var(--card-gap-dense); border-block-start: 1px solid var(--border-subtle); }
+.exercise:last-child { padding-block-end: var(--card-gap-title); }
+.exerciseHeading { display: flex; align-items: baseline; gap: var(--card-gap-dense); min-width: 0; }
+.exerciseHeading > h4 { min-width: 0; font-size: 14px; }
+.exerciseHeading > small { flex: none; }
+.weight {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(11px, 3.5vw, 13px);
+  font-variant-numeric: tabular-nums;
+}
+.values .cardioMetrics { text-align: start; gap: var(--card-gap-title); }
+.values .cardioMetrics > div { padding: 0; border: 0; }
+.values .cardioMetrics dd { margin-block-start: var(--card-gap-title); font-size: clamp(12px, 3.4vw, 14px); white-space: normal; overflow-wrap: anywhere; }
+
+.rest { justify-items: center; text-align: center; padding-block: var(--space-card); }
+.note { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: var(--card-gap); }
+.rest > div, .note > div { display: grid; gap: var(--card-gap-title); word-break: keep-all; overflow-wrap: anywhere; }
+.notes { gap: var(--card-gap-dense); }
+.note + .note { padding-block-start: var(--card-gap-dense); border-block-start: 1px solid var(--border-subtle); }
+.note > svg { justify-self: center; color: var(--status-done); }
+.note + .note > svg { color: var(--status-warning); }
+.actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--card-gap-dense); }
+.actions > button { min-width: 0; padding-inline: var(--card-gap-dense); }

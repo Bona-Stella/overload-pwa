@@ -1,0 +1,22 @@
+:global([data-order-group]) button.handle {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  font-size: 17px;
+}
+:global([data-order-group]) button.handle:active { cursor: grabbing; }
+:global([data-sorting='true']) .row { transition: transform 140ms ease-out; user-select: none; }
+:global([data-sorting='true']) .row[data-dragging='true'] {
+  position: relative;
+  z-index: 1;
+  transition: none;
+  background: var(--surface-card);
+  outline: 1px solid var(--accent);
+  border-radius: var(--radius-control);
+}

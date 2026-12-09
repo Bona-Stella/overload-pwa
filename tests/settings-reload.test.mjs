@@ -47,11 +47,13 @@ test('F-74 routine file settings preserve preview navigation and original import
 test('F-75 deletion settings share a layout and keep independent export and confirmation flows', { timeout: 60_000 }, t => runSettingsBrowser(t, 'data-removal'))
 test('F-76 modal opening frames preserve ready content, scroll and focus', { timeout: 60_000 }, t => runSettingsBrowser(t, 'modal-frames'))
 test('Deload detail restores history and renders the server decisions at desktop and mobile widths', { timeout: 100_000 }, t => runSettingsBrowser(t, 'deload-detail'))
+test('Deload preview confirms routine reorder and starts workout and rest plans in Chromium', { timeout: 100_000 }, t => runSettingsBrowser(t, 'deload-preview'))
 
 async function runSettingsBrowser(t, mode = 'reload') {
   const temp = await mkdtemp(join(tmpdir(), 'a06-'))
   const evidence = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_EVIDENCE
-    : mode === 'deload-detail' ? process.env.OVERLOAD_DELOAD_DETAIL_EVIDENCE : undefined
+    : mode === 'deload-detail' ? process.env.OVERLOAD_DELOAD_DETAIL_EVIDENCE
+      : mode === 'deload-preview' ? process.env.OVERLOAD_DELOAD_PREVIEW_EVIDENCE : undefined
   const baseline = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE : undefined
   const directory = join(temp, 'dist')
   let served = baseline || directory, documents = 0, sessionStatus = 200, active = null, workerRevision = 0
@@ -60,9 +62,12 @@ async function runSettingsBrowser(t, mode = 'reload') {
   let routineFiles
   const deloadToday = '2026-12-09'
   const deloadDates = datesFrom(deloadToday)
+  const previewMode = mode === 'deload-preview'
+  const previews = [], deloadStarts = []
+  const originalDays = [1, 3, 5, 6]
   const planningPreset = '81000000-1111-4222-8333-000000000040'
   const extraRoutine = { ...bootstrap.routines[0], id: '81000000-1111-4222-8333-000000000041', name: '미배정 루틴' }
-  let deloadAnalysis = analysisFixture({ timeZone: null })
+  let deloadAnalysis = analysisFixture(previewMode ? undefined : { timeZone: null })
   let deloadEligibility = { ...scope, activePeriod: false, eligibility: eligibilityFixture(deloadToday) }
   let deloadPeriod = null
   const deloadSettings = []
@@ -78,10 +83,49 @@ async function runSettingsBrowser(t, mode = 'reload') {
       requests.push({ path, method: req.method, document: documents })
       await gates.get(req.method + ' ' + path)?.promise
       await gates.get(path)?.promise
-      if (mode === 'deload-detail' && path === deloadPath + '/preview' && req.method === 'POST') {
+      if ((previewMode || mode === 'deload-detail') && path === deloadPath + '/preview' && req.method === 'POST') {
         const { method, split, dates, presetId } = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
         const preview = previewFixture(deloadToday, { method, split, dates })
-        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...preview, source: { ...preview.source, presetId } }))
+        preview.source.presetId = presetId
+        if (previewMode) {
+          const labels = { PPL: ['PULL', 'PUSH', 'LEGS'], FRONT_BACK: ['FRONT', 'BACK'], EQUAL: ['A', 'B', 'C'], ORIGINAL: ['상체 루틴', '하체 루틴'], REST: [] }[split]
+          const tags = ['UPPER', 'LOWER']
+          preview.source.days = preview.source.days.filter(day => originalDays.includes(day.weekday)).map((day, index) => ({ ...day,
+            routine: { ...day.routine, tag: tags[index % tags.length] } }))
+          const [sample] = preview.generated.plans
+          const cardioComparisons = (sample?.cardio ?? []).flatMap(cardio => [
+            { name: '러닝머신', original: [600, '1.5'], target: [300, '0.654321'] },
+            { name: '시간만 지정', original: [600, null], target: [300, null] },
+            { name: '거리만 변경', original: [600, '1.5'], target: [600, '0.75'] },
+          ].map(({ name, original, target }, index) => ({ ...cardio,
+            original: { ...cardio.original, id: `81000000-1111-4222-8333-00000000002${index}`,
+              plan: { ...cardio.original.plan, name, targetSeconds: original[0], targetDistanceKm: original[1] } },
+            target: { ...cardio.target, name, targetSeconds: target[0], targetDistanceKm: target[1],
+              inclinePercent: '3', intensity: { mode: 'SPEED', value: '7.5' } } })))
+          preview.generated.plans = dates.map((date, index) => ({ date, label: labels[index % labels.length],
+            weights: ['인클라인 체스트 프레스', '체스트 프레스'].map((exerciseName, slot) => ({ ...sample.weights[0],
+              original: { ...sample.weights[0].original, id: `81000000-1111-4222-8333-00000000001${slot}`, exerciseName,
+                approvedWeightKg: slot ? '45' : '80', setCount: 3, minReps: 6, maxReps: 10 },
+              weightKg: slot ? '35' : '65', minReps: 5, maxReps: 8 })),
+            cardio: index === 0 ? cardioComparisons : [] }))
+          preview.previewToken = String(previews.length + 1).padStart(64, '0')
+          previews.push(preview)
+        }
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(preview))
+      }
+      if (previewMode && path === deloadPath && req.method === 'POST') {
+        const body = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
+        const latest = previews.at(-1)
+        if (body.previewToken !== latest.previewToken || body.method !== latest.choice.method || body.split !== latest.choice.split
+          || body.presetId !== latest.source.presetId || JSON.stringify(body.dates) !== JSON.stringify(latest.choice.dates)) {
+          return res.writeHead(409, { 'content-type': 'application/json' }).end(JSON.stringify({ code: 'DELOAD_PREVIEW_STALE' }))
+        }
+        deloadStarts.push(body)
+        const sample = periodFixture(deloadToday)
+        deloadPeriod = { ...sample, source: latest.source, currentMethod: body.method, currentSplit: body.split,
+          plans: latest.generated.plans.map((plan, index) => ({ ...sample.plans[index], plannedDate: plan.date, position: index,
+            plan, current: { ...sample.plans[index].current, label: plan.label } })) }
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...scope, period: deloadPeriod }))
       }
       if (path === analysisPath + '/settings' && req.method === 'PUT') {
         const chunks = []
@@ -129,7 +173,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
         [api + 'workout-sessions/' + session().id]: active,
         [api + 'weekly-schedule']: { dataGeneration: scope.dataGeneration, stateVersion: '0', activePresetId: OTHER,
           timeZone: 'Asia/Seoul', appliedScheduleVersion: null, appliedAt: null, autoEnabled: false, nextRotationAt: null,
-          presets: [{ id: OTHER, name: '검수 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false, assignments: [] },
+          presets: [{ id: OTHER, name: '검수 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false,
+            assignments: previewMode ? originalDays.map(dayOfWeek => ({ dayOfWeek, routineId: routine.id })) : [] },
             ...(mode === 'deload-detail' ? [{ id: planningPreset, name: '운동 배정 일정', displayOrder: 2, presetVersion: '0', rotationIncluded: false,
               assignments: [1, 3, 5, 6].map(dayOfWeek => ({ dayOfWeek, routineId: routine.id })) }] : [])] },
         [deloadPath + '/current']: { ...scope, period: deloadPeriod },
@@ -138,10 +183,11 @@ async function runSettingsBrowser(t, mode = 'reload') {
         [deloadPath + '/eligibility']: deloadEligibility,
         [deloadPath + '/options']: { ...scope, sourcePresetId: url.searchParams.get('presetId') === planningPreset ? planningPreset : OTHER, sourcePresetVersion: '0',
           options: [{ method: 'REST', split: 'REST', available: true, suggestedDates: [], issues: [] },
-            ...(url.searchParams.get('presetId') === planningPreset ? [
+            ...(previewMode ? [{ method: 'KEEP', split: 'ORIGINAL', available: true, suggestedDates: [deloadDates[5], deloadDates[0], deloadDates[2], deloadDates[3]], issues: [] }] : []),
+            ...(previewMode || url.searchParams.get('presetId') === planningPreset ? [
               { method: 'THREE', split: 'PPL', available: true, suggestedDates: [deloadDates[0], deloadDates[2], deloadDates[4]], issues: [] },
               { method: 'THREE', split: 'EQUAL', available: true, suggestedDates: [deloadDates[0], deloadDates[2], deloadDates[4]], issues: [] },
-              { method: 'TWO', split: 'FRONT_BACK', available: false, suggestedDates: [deloadDates[0], deloadDates[3]], issues: [{ code: 'SPLIT_UNAVAILABLE', sourceId: null }] },
+              { method: 'TWO', split: 'FRONT_BACK', available: previewMode, suggestedDates: [deloadDates[0], deloadDates[3]], issues: previewMode ? [] : [{ code: 'SPLIT_UNAVAILABLE', sourceId: null }] },
               { method: 'TWO', split: 'EQUAL', available: true, suggestedDates: [deloadDates[0], deloadDates[3]], issues: [] },
             ] : [])] },
         [analysisPath]: deloadAnalysis,
@@ -286,6 +332,216 @@ async function runSettingsBrowser(t, mode = 'reload') {
       }
       requestAnimationFrame(frame)
     }` })
+
+    if (previewMode) {
+      const detail = 'section[aria-label="디로딩 상세"]'
+      const rows = `${detail} [data-order-row]`
+      const dates = `${detail} [data-week-day]`
+      const button = label => `[...document.querySelectorAll('${detail} button')].find(node => node.textContent.trim() === ${JSON.stringify(label)} || node.ariaLabel === ${JSON.stringify(label)})`
+      const click = label => until(() => evaluate(`(() => { const node = ${button(label)}; if (!node || node.disabled) return false; node.click(); return true })()`), label)
+      const select = method => until(() => evaluate(`(() => {
+        const input = [...document.querySelectorAll('${detail} input[type=radio]')].find(node => node.parentElement.textContent.trim() === ${JSON.stringify(method)});
+        if (!input || input.disabled) return false;
+        input.click();
+        return true;
+      })()`), method)
+      const showPlan = async () => {
+        await click('이 일정으로 미리보기')
+        await until(() => evaluate(`document.querySelector('${detail} h1')?.textContent === '디로딩 일정 미리보기'`), 'preview ready')
+        assert.equal(await evaluate('scrollY'), 0)
+        assert.equal(await evaluate(`!!document.querySelector('nav[aria-label="기본 탐색"]')`), false)
+      }
+      const openChoices = async () => {
+        await until(() => evaluate(`(() => { const node = document.querySelector('button[aria-label^="디로딩 상세"]:not(:disabled)'); if (!node) return false; node.click(); return true })()`), 'home deload entry')
+        await click('디로딩 시작 계획')
+      }
+      const headers = () => evaluate(`[...document.querySelectorAll('${rows}')].map(row => [...row.querySelector('h3').children].map(node => node.textContent))`)
+      const weightNames = () => evaluate(`[...document.querySelectorAll('${rows} h4')].map(node => node.innerText)`)
+      const capturePreview = async (name, width) => {
+        if (!evidence) return
+        const { cssContentSize } = await send('Page.getLayoutMetrics')
+        const image = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true,
+          clip: { x: 0, y: 0, width, height: cssContentSize.height, scale: 1 } })
+        await writeFile(join(evidence, `${name}.png`), Buffer.from(image.data, 'base64'))
+      }
+      await nav()
+      await ready()
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+      await openChoices()
+      await showPlan()
+      assert.deepEqual((await headers()).map(([, tag]) => tag), ['LOWER', 'UPPER', 'LOWER', 'UPPER'])
+      const beforeKeep = previews.length
+      await evaluate(`(${button('1일차 루틴 순서 이동')}).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`)
+      await until(async () => (await headers())[0][0] === '12.11 금요일', 'KEEP cards move without changing their dates')
+      assert.equal(previews.length, beforeKeep)
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('${dates}')].filter(day => day.querySelector('[aria-label="운동"]')).map(day => day.dataset.weekDay)`),
+        [0, 2, 3, 5].map(index => deloadDates[index]))
+
+      await click('방식·요일 선택으로')
+      await select('주 3일 운동')
+      await showPlan()
+      assert.deepEqual((await headers()).map(([, tag]) => tag), ['PULL', 'PUSH', 'LEGS'])
+      await click('뒤로 가기')
+      await click('균등 분배')
+      await showPlan()
+      assert.deepEqual((await headers()).map(row => row.slice(1)), [['1일차 루틴'], ['2일차 루틴'], ['3일차 루틴']])
+
+      await click('뒤로 가기')
+      await select('주 2일 운동')
+      await showPlan()
+      assert.deepEqual(await headers(), [['12.09 수요일', 'FRONT', '1일차 루틴'], ['12.12 토요일', 'BACK', '2일차 루틴']])
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('${dates}')].map(day => [day.dataset.weekDay, day.querySelector('strong').textContent, day.querySelector('[data-week-info]').textContent])`),
+        deloadDates.map((date, index) => [date, ['수', '목', '금', '토', '일', '월', '화'][index], [0, 3].includes(index) ? iconGlyphs.check : '휴식']))
+      const visiblePreview = await evaluate(`document.querySelector('${detail}').innerText`)
+      assert.match(visiblePreview, /01\. 검수 일정.*12\.09 수 ~ 12\.15 화/s)
+      assert.doesNotMatch(visiblePreview, /날짜별 운동 루틴|카드 표시 순서|핸들을 끌거나|시작 전 확인/)
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width <= 430 })
+        assert.equal(await evaluate(`(() => {
+          const original = document.querySelector('[title="80kg · 3세트 · 6~10회"]');
+          const target = document.querySelector('[title="65kg · 2세트 · 5~8회"]');
+          const bounds = node => node.getBoundingClientRect();
+          const pair = original.parentElement.parentElement, arrow = bounds(pair.querySelector('svg'));
+          const back = (${button('뒤로 가기')}), start = (${button('디로딩 시작')});
+          const center = box => (box.left + box.right) / 2;
+          return document.documentElement.scrollWidth <= document.documentElement.clientWidth &&
+            [original, target].every(el => el.scrollWidth <= el.clientWidth && getComputedStyle(el).whiteSpace === 'nowrap') &&
+            Math.abs(center(arrow) - center(bounds(pair)) + 3) < 1 &&
+            bounds(back).width === bounds(start).width && bounds(back).height === bounds(start).height;
+        })()`), true, `comparison and actions fit at ${width}px`)
+        assert.deepEqual(await evaluate(`(() => {
+          const page = document.querySelector('${detail}');
+          const rect = node => node.getBoundingClientRect();
+          const centerY = node => { const box = rect(node); return box.top + box.height / 2; };
+          const sameLine = (a, b) => Math.abs(centerY(a) - centerY(b)) < 2;
+          const summary = page.querySelector('[aria-label="선택한 디로딩 방식"]');
+          const [title, tag] = summary.firstElementChild.children;
+          const period = page.querySelector('[aria-label="디로딩 예정 기간"]');
+          const [heading, range, recommendation] = period.firstElementChild.children;
+          const dateGrid = period.querySelector('[data-week-grid]');
+          const checks = [...period.querySelectorAll('[data-week-info][aria-label="운동"] > span')];
+          const routines = [...page.querySelectorAll('[data-order-row]')];
+          const [handle, collapse] = routines[0].querySelectorAll('button');
+          const centerX = node => { const box = rect(node); return box.left + box.width / 2; };
+          const [shield, edit] = [...page.querySelectorAll('h3')].filter(node => ['원본 루틴 보존', '시작 후 변경 가능'].includes(node.textContent))
+            .map(node => getComputedStyle(node.parentElement.previousElementSibling).color);
+          const theme = getComputedStyle(page);
+          const color = token => { const swatch = document.createElement('span'); swatch.style.color = token; page.append(swatch);
+            const value = getComputedStyle(swatch).color; swatch.remove(); return value; };
+          const exerciseHeadings = [...routines[0].querySelectorAll('h4')];
+          const exerciseRows = exerciseHeadings.map(item => item.parentElement.parentElement);
+          return {
+            summary: sameLine(title, tag) && tag.dataset.kind === 'activity' && rect(tag).right > rect(summary).right - 20 &&
+              getComputedStyle(summary).borderTopWidth === '1px' && getComputedStyle(summary.children[1]).borderTopWidth === '1px',
+            period: sameLine(heading, range) && sameLine(range, recommendation) && recommendation.dataset.kind === 'success' &&
+              getComputedStyle(recommendation).color === color(theme.getPropertyValue('--status-done')) &&
+              getComputedStyle(range).color === getComputedStyle(summary.lastElementChild).color &&
+              getComputedStyle(range).fontSize === getComputedStyle(summary.lastElementChild).fontSize &&
+              period.classList.contains('app-card') && getComputedStyle(period).borderTopWidth === '1px' &&
+              getComputedStyle(period).backgroundColor === color(theme.getPropertyValue('--surface-card')) &&
+              [...dateGrid.children].every(day => getComputedStyle(day).backgroundColor === 'rgba(0, 0, 0, 0)' &&
+                getComputedStyle(day).borderTopColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(day, '::after').borderTopColor === 'rgba(0, 0, 0, 0)') &&
+              getComputedStyle(dateGrid).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(dateGrid).borderTopWidth === '0px' &&
+              rect(recommendation).right <= rect(period).right && dateGrid.children.length === 7,
+            circles: checks.length === 2 && checks.every(check => getComputedStyle(check).borderRadius === '50%' &&
+              getComputedStyle(check).borderTopColor === color(theme.getPropertyValue('--status-done')) && rect(check).width === 21),
+            routine: routines.every(row => getComputedStyle(row).borderTopWidth === '1px' &&
+              getComputedStyle(row).backgroundColor === color(theme.getPropertyValue('--surface-card'))) &&
+              getComputedStyle(routines[0]).borderTopColor === color(theme.getPropertyValue('--accent')) &&
+              getComputedStyle(routines[0].querySelector('time')).color === color(theme.getPropertyValue('--normal-accent')) &&
+              getComputedStyle(routines[1].querySelector('time')).color === color(theme.getPropertyValue('--text-muted')) &&
+              getComputedStyle(routines[1]).borderTopColor === color(theme.getPropertyValue('--border-subtle')) && rect(routines[1]).height <= 54,
+            controls: [handle, collapse].every(control => rect(control).width >= 44 && rect(control).height >= 44) &&
+              centerX(collapse.querySelector('svg')) - centerX(handle.querySelector('span')) < 40,
+            icons: shield === color(theme.getPropertyValue('--status-done')) && edit === color(theme.getPropertyValue('--status-warning')),
+            sameList: exerciseRows.length === 5 && exerciseRows.every(row => row.parentElement === exerciseRows[0].parentElement &&
+              !row.classList.contains('app-card') && getComputedStyle(row).borderTopColor === color(theme.getPropertyValue('--border-subtle')) &&
+              getComputedStyle(row.querySelector('svg')).color === color(theme.getPropertyValue('--normal-accent'))),
+            goals: exerciseRows.filter(row => row.querySelector('dl')).map(row => [...row.querySelectorAll('dl')].map(side => {
+              const groups = [...side.children];
+              if (groups.some(group => rect(group).right > rect(side).right + 1) ||
+                (groups.length === 2 && (rect(groups[0]).right > rect(groups[1]).left || rect(groups[0]).top !== rect(groups[1]).top))) return null;
+              return groups.map(group => [group.querySelector('dt').textContent, group.querySelector('dd').textContent]);
+            })),
+          };
+        })()`), { summary: true, period: true, circles: true, routine: true, controls: true, icons: true, sameList: true,
+          goals: [[[['목표 시간', '10:00'], ['목표 거리', '1.5 km']], [['목표 시간', '5:00'], ['목표 거리', '0.7 km']]],
+            [[['목표 시간', '10:00']], [['목표 시간', '5:00']]],
+            [[['목표 시간', '10:00'], ['목표 거리', '1.5 km']], [['목표 시간', '10:00'], ['목표 거리', '0.8 km']]]] },
+        `preview cards and cardio metrics at ${width}px`)
+        if (width !== 320) await capturePreview(`deload-workout-${width}`, width)
+      }
+      const originalOrder = await weightNames()
+      const clickDate = index => evaluate(`(() => {
+        const date = document.querySelectorAll('${rows} h3 time')[${index}];
+        date.scrollIntoView({ block: 'center' });
+        const { x, y, width, height } = date.getBoundingClientRect();
+        const target = document.elementFromPoint(x + width / 2, y + height / 2);
+        target?.closest('button[aria-expanded]')?.click();
+        return target?.closest('button[aria-expanded]') !== null;
+      })()`)
+      assert.equal(await clickDate(0), true, 'routine date activates the accordion')
+      assert.deepEqual(await weightNames(), [])
+      assert.equal(await clickDate(1), true)
+      await until(() => evaluate(`(${button('2일차 루틴 접기')})?.getAttribute('aria-expanded') === 'true'`), 'second routine opens from the date')
+      assert.equal(await evaluate(`(() => {
+        const [first, second] = [...document.querySelectorAll('${rows} h3 time')];
+        const arrow = second.closest('[data-order-row]').querySelector('h4').parentElement.nextElementSibling.querySelector('svg');
+        return getComputedStyle(second).color === getComputedStyle(arrow).color && getComputedStyle(first).color !== getComputedStyle(second).color;
+      })()`), true, 'only the expanded date takes the blue theme color')
+      await click('2일차 루틴 접기')
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+      const points = await evaluate(`(() => {
+        const grip = (${button('1일차 루틴 순서 이동')});
+        grip.scrollIntoView({ block: 'center' });
+        const box = grip.getBoundingClientRect();
+        const [from, to] = document.querySelectorAll('${rows}');
+        const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        return { start, end: { x: start.x, y: start.y + to.getBoundingClientRect().top - from.getBoundingClientRect().top + 4 } };
+      })()`)
+      const releaseReorder = hold('POST ' + deloadPath + '/preview')
+      try {
+        await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [points.start] })
+        await until(() => evaluate(`!!document.querySelector('${rows}[data-dragging="true"]')`), 'drag starts via touch')
+        await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [points.end] })
+        await until(() => evaluate(`[...document.querySelectorAll('${rows}')].every(row => getComputedStyle(row).transform !== 'none')`), 'shared drag animation moves both rows')
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await until(() => evaluate(`(${button('디로딩 시작')}).disabled`), 'START locked until reordered preview arrives')
+        assert.equal((await headers())[0][1], 'FRONT')
+      } finally { releaseReorder() }
+      await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+      await until(async () => (await headers())[0][1] === 'BACK', 'confirmed server order displayed')
+      assert.deepEqual(previews.at(-1).choice.dates, [deloadDates[3], deloadDates[0]])
+      await click('2일차 루틴 펼치기')
+      assert.deepEqual(await weightNames(), originalOrder)
+      await click('디로딩 시작')
+      await until(() => evaluate(`document.querySelector('section[aria-label="디로딩 홈"]')?.checkVisibility()`), 'reordered workout period started')
+      assert.deepEqual(deloadStarts.at(-1).dates, [deloadDates[3], deloadDates[0]])
+
+      deloadPeriod = null
+      const before = (await snapshot()).origin
+      await browserReload()
+      await afterNavigation(before)
+      await ready()
+      await openChoices()
+      await select('완전 휴식')
+      await showPlan()
+      assert.equal(await evaluate(`!!document.querySelector('${rows}, ${dates}')`), false)
+      assert.equal(await evaluate(`document.querySelector('${detail} [role="img"][aria-label="디로딩"]')?.checkVisibility()`), true)
+      assert.match(await evaluate(`document.querySelector('${detail}').innerText`), /완전 휴식.*12\.09 수 — 12\.15 화.*이번 기간은 완전 휴식.*예정된 운동 루틴 없이 7일간 휴식하는 일정입니다\..*시작 전 확인.*원본 루틴 보존.*시작 후 변경 가능.*디로딩 시작 후 루틴을 생성하거나 편집, 이동, 삭제할 수 있습니다\./s)
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width <= 430 })
+        assert.equal(await evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true)
+        if (width !== 320) await capturePreview(`deload-rest-${width}`, width)
+      }
+      await click('디로딩 시작')
+      await until(() => evaluate(`document.querySelector('section[aria-label="디로딩 홈"]')?.innerText.includes('완전 휴식')`), 'complete rest period started')
+      assert.deepEqual(deloadStarts.at(-1).dates, [])
+      assert.deepEqual(deloadPeriod.plans, [])
+      assert.equal(requests.some(row => row.method !== 'GET' && (row.path.startsWith(routinesPath) || row.path.startsWith(api + 'weekly-schedule'))), false)
+      return
+    }
 
     if (mode === 'deload-detail') {
       await nav()

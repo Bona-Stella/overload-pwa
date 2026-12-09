@@ -32,6 +32,10 @@ export function ExerciseHeading({ index, name, as: Heading = 'h3' }: { index: nu
   </Heading>
 }
 
+export function RoutineDetailTag({ tag }: { tag: NonNullable<Routine['tag']> }) {
+  return <span className={styles.tag}>{tag}</span>
+}
+
 export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleLoading, timeZone, managementBlocked, managementPending = false, deleting, memoActive = true, memosPrepared = false, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retry, showSchedule = true, temporaryPlan }: {
   routine: Routine; exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; presets?: SchedulePreset[]
   scheduleLoading?: boolean; timeZone?: string; managementBlocked: boolean; managementPending?: boolean; memoActive?: boolean; memosPrepared?: boolean
@@ -48,7 +52,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
     <Card hero className={styles.summary}>
       <div className={styles.identity}>
         <div className={styles.routineTitle}>
-          {routine.tag && <span className={styles.tag}>{routine.tag}</span>}
+          {routine.tag && <RoutineDetailTag tag={routine.tag} />}
           <h2 title={routine.name}>{routine.name}</h2>
         </div>
         {created && Number.isFinite(created.getTime()) && <p className={styles.date}>

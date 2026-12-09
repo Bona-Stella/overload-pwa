@@ -85,32 +85,15 @@
 .planMethodBody { display:grid; gap:var(--card-gap); padding:var(--card-padding); border-block-start:1px solid var(--border-subtle); word-break:keep-all; }
 .methodCard { display:grid; min-width:0; gap:var(--card-gap-dense); }
 .methodCard[data-selected] { border-color:var(--accent); }
-.methodCard .methodButton, .previewCard .previewButton {
+.methodCard .methodButton {
   width:100%; min-width:0; min-height:44px; padding:0;
   color:var(--text-primary); text-align:start;
 }
 .methodCard .methodButton { display:flex; align-items:center; justify-content:space-between; font-weight:700; }
-.methodButton[aria-expanded='true'] svg, .previewButton[aria-expanded='true'] svg { transform:rotate(180deg); }
+.methodButton[aria-expanded='true'] svg { transform:rotate(180deg); }
 .splitChoices { display:grid; gap:var(--card-gap-dense); }
 .splitChoices button { width:100%; }
 .page select { max-width:100%; min-height:44px; padding-inline:8px; }
-.previewCard { min-width:0; }
-.previewCard .previewButton {
-  display:grid; grid-template-columns:max-content minmax(0,1fr) auto; align-items:center;
-  gap:var(--card-gap-dense);
-}
-.previewButton time { color:var(--text-muted); font-size:var(--type-week-date-size, 12px); }
-.previewButton strong { overflow-wrap:anywhere; }
-.comparison, .target { display:grid; min-width:0; gap:5px; }
-.comparison { padding-block-start:var(--card-gap-dense); }
-.target { padding-block:9px; border-block-start:1px solid var(--border-subtle); }
-.goalPair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--card-gap-dense); font-size:13px; }
-.goalPair > :first-child { color:var(--text-muted); }
-.goalPair > :nth-child(2) { padding-inline-start:var(--card-gap-dense); border-inline-start:1px solid var(--border-subtle); }
-.goalPair span { overflow-wrap:anywhere; }
-.weightValue { display:grid; gap:4px; font-variant-numeric:tabular-nums; }
-.weightValue > strong { color:var(--text-primary); font-size:var(--type-heading-size); }
-.weightValue > small, .weightValue > span, .weightValue > strong > small { color:var(--text-muted); font-size:var(--font-metadata); }
 .periodDates { display:grid; gap:var(--card-gap-dense); }
 .periodDates dt { color:var(--text-muted); font-size:12px; }
 .periodDates dd { margin:0; overflow-wrap:anywhere; }

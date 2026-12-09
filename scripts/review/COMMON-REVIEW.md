@@ -18,6 +18,10 @@ npm run review:common -- start --port 4175 --lan 192.168.0.9
 
 PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사용한다. 최초 실행 또는 명시적인 초기화 때 최신 스키마와 새 전용 표본을 적용한다. 게이트웨이 Node와 Spring Java는 호스트 프로세스이며 Spring·제어·DB 포트는 상태를 확인한다. 기존 실행 터미널을 유지한다. 소유 환경을 종료할 때는 다른 터미널에서 `npm run review:common -- stop`을 사용한다. 표준 스크립트는 게이트웨이와 Spring 및 자신이 시작한 DB 컨테이너만 중지하며 볼륨은 보존한다. 2026-12-02 V55 전환 당시의 4175 실행에는 기존 DB 중지 호출을 건너뛰는 실행별 보호가 적용됐다. [환경과 적용 이력](../../../overload-server/docs/engineering/test-environment.md#공통-4175)
 
+## 2026-12-09 디로딩 미리보기 검수
+
+Mac의 기존 공통 검수 볼륨을 백업하고 `--scenarios none`으로 재사용했다. PostgreSQL 18.6에서 Flyway V1~V69 성공 69건을 확인했다. PC 4175와 기존 LAN HTTPS 4176이 최신 앱과 Spring Health `UP`을 제공한다. 양쪽 Chromium에서 검토 계정 OTP 로그인 후 디로딩 일정 미리보기까지 확인했다. iPhone Safari와 설치형 PWA의 실기기 검수는 별도다.
+
 ## 2026-12-04 통합 검수 실행
 
 V57 실행 이력이다. 현행 접속과 V58 전환 결과는 [L-02 전환](#2026-12-04-l-02-v58-전환)을 따른다.
