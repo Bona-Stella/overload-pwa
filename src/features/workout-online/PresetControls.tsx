@@ -10,9 +10,9 @@ import { canDeletePreset, presetLimit, presetNumber, routinePresetEntries } from
 import type { PresetSchedule, SchedulePreset } from './preset-schedule.ts'
 import styles from './Presets.module.css'
 
-export function PresetHeader({ schedule, viewed, busy, readOnly, rotating = false, viewToggle, onActivate, onToggle, onRename, onOrganize, onDelete, onPlan }: {
+export function PresetHeader({ schedule, viewed, busy, readOnly, viewOnly = false, rotating = false, viewToggle, onActivate, onToggle, onRename, onOrganize, onDelete, onPlan }: {
   schedule: PresetSchedule; viewed: SchedulePreset; busy: boolean; readOnly: boolean; rotating?: boolean; viewToggle: ReactNode
-  onActivate: () => void; onToggle: () => void; onRename?: () => void; onOrganize: () => void; onDelete?: () => void
+  viewOnly?: boolean; onActivate?: () => void; onToggle?: () => void; onRename?: () => void; onOrganize?: () => void; onDelete?: () => void
   onPlan?: () => void
 }) {
   const active = schedule.activeId === viewed.id
@@ -20,8 +20,8 @@ export function PresetHeader({ schedule, viewed, busy, readOnly, rotating = fals
   return <>
     <div className={styles.titleRow}>
       <span className={styles.kicker}>주간 루틴 일정</span>
-      {active ? <span className={styles.status} data-mode="active" title="현재 적용된 주간 일정"><span aria-hidden="true">{iconGlyphs.check}</span>진행중</span>
-        : schedule.autoEnabled ? <span className={styles.status} data-mode="preview" role="status" aria-label="보기 · 조회 전용" title="자동 순환 중 · 조회 전용">
+      {active && !viewOnly ? <span className={styles.status} data-mode="active" title="현재 적용된 주간 일정"><span aria-hidden="true">{iconGlyphs.check}</span>진행중</span>
+        : viewOnly || schedule.autoEnabled ? <span className={styles.status} data-mode="preview" role="status" aria-label="보기 · 조회 전용" title={viewOnly ? '조회 전용' : '자동 순환 중 · 조회 전용'}>
           <Icon icon={scheduleView} />보기</span>
           : <button type="button" className={styles.status} disabled={busy || readOnly} data-button-pending={busy && !readOnly || undefined} onClick={onActivate} aria-label={number + '번 주간 일정으로 즉시 전환'}>
             <Icon icon={scheduleSwitch} size={11} />전환</button>}
@@ -29,16 +29,16 @@ export function PresetHeader({ schedule, viewed, busy, readOnly, rotating = fals
     <div className={styles.header}>
       <div className={styles.presetIdentity}><span className={styles.number} aria-label={number + '번 일정'}>{number}</span><strong title={viewed.name}>{viewed.name}</strong></div>
       <div className={styles.tools}>
-        <button type="button" className={styles.icon} aria-label="자동 순환" title={schedule.autoEnabled ? '자동 순환 ON' : '자동 순환 OFF'} aria-pressed={schedule.autoEnabled} aria-busy={rotating || undefined} disabled={busy || readOnly} data-button-pending={busy && !readOnly || undefined} onClick={onToggle}>
+        {!viewOnly && <button type="button" className={styles.icon} aria-label="자동 순환" title={schedule.autoEnabled ? '자동 순환 ON' : '자동 순환 OFF'} aria-pressed={schedule.autoEnabled} aria-busy={rotating || undefined} disabled={busy || readOnly} data-button-pending={busy && !readOnly || undefined} onClick={onToggle}>
           <FeedbackIcon name="syncing" size={15} spinning={rotating} />
-        </button>
+        </button>}
         {viewToggle}
-        <ActionMenu label="주간 루틴 일정 메뉴" actions={[
+        {!viewOnly && <ActionMenu label="주간 루틴 일정 메뉴" actions={[
           ...(onPlan ? [{ label: '주간 근육 계획', disabled: busy, run: onPlan }] : []),
           onRename ? { label: '주간 일정 이름 변경', disabled: busy || readOnly, run: onRename } : { label: '주간 일정 이름 변경 · 서버 미지원', disabled: true },
-          { label: '주간 일정 전체 편집', disabled: busy, run: onOrganize },
+          ...(onOrganize ? [{ label: '주간 일정 전체 편집', disabled: busy, run: onOrganize }] : []),
           ...(onDelete ? [{ label: '현재 일정 삭제', danger: true, disabled: busy || readOnly || !canDeletePreset(schedule, viewed), run: onDelete }] : []),
-        ]} />
+        ]} />}
       </div>
     </div>
   </>

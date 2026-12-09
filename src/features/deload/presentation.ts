@@ -2,7 +2,7 @@ import type { ScopedRecordFeed } from '../history/RecordFeed.tsx'
 import type { ScopedRecordCandidate } from '../history/RecordSearch.tsx'
 import type { DeloadRecordsState } from './useDeloadRecords.ts'
 import { workoutExerciseName } from '../workout-local/flow-data.ts'
-import { activeCardio, activeWeights, addDays, dateInZone, dayOfWeek } from '../home/model.ts'
+import { activeCardio, activeWeights, addDays, dateInZone, dayOfWeek, weekdays } from '../home/model.ts'
 import type { ClosedSummary, Routine, RoutineSummary, Session, StandardExercise } from '../workout-online/types.ts'
 import type { Choice, Fraction, HistoryPeriod, HomeAnalysis, Method, Option, Period, SavedPlan, Split } from './api.ts'
 
@@ -54,6 +54,7 @@ export function deloadProgress(analysis?: HomeAnalysis) {
 }
 
 export const methodLabel: Record<Method, string> = { KEEP: '원본 유지형', THREE: '3일형', TWO: '2일형', REST: '완전 휴식' }
+export const methodTitle: Record<Method, string> = { KEEP: '기존 운동일 유지', THREE: '주 3일 운동', TWO: '주 2일 운동', REST: '완전 휴식' }
 export const splitLabel: Record<Split, string> = { ORIGINAL: '원본 요일·분할', PPL: '밀기·당기기·하체', FRONT_BACK: '전면·후면', EQUAL: '균등 분배', REST: '휴식' }
 export const reasonLabel: Record<string, string> = {
   RECENT_GENERAL_ACTIVITY_REQUIRED: '오늘을 제외한 최근 7일에 실제 일반 운동 기록이 필요해요.',
@@ -69,6 +70,7 @@ export const reasonLabel: Record<string, string> = {
 }
 export const issueLabel = (code: string) => reasonLabel[code] ?? '현재 조건에서는 이 선택을 사용할 수 없어요.'
 export const shortDate = (value: string) => value.slice(5).replace('-', '.')
+export const deloadDateLabel = (date: string) => `${shortDate(date)} ${weekdays[dayOfWeek(date) - 1]}`
 export function choiceReady(options: Option[], choice: Choice, dates: string[]) {
   return options.some(option => option.available && option.method === choice.method && option.split === choice.split
     && option.suggestedDates.length === choice.dates.length && new Set(choice.dates).size === choice.dates.length

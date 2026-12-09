@@ -9,7 +9,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { build } from 'vite'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { bootstrap, DEVICE, OTHER, routine, scope, session, start } from './fixtures/workout-online-data.mjs'
-import { analysisFixture, eligibilityFixture } from './fixtures/deload-ui-data.mjs'
+import { analysisFixture, datesFrom, eligibilityFixture, periodFixture, previewFixture } from './fixtures/deload-ui-data.mjs'
+import { iconGlyphs } from '../src/components/icons/glyphs.ts'
 import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
 import { createLocalWorkout } from '../src/features/workout-local/model.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
@@ -58,8 +59,12 @@ async function runSettingsBrowser(t, mode = 'reload') {
   const requests = []
   let routineFiles
   const deloadToday = '2026-12-09'
+  const deloadDates = datesFrom(deloadToday)
+  const planningPreset = '81000000-1111-4222-8333-000000000040'
+  const extraRoutine = { ...bootstrap.routines[0], id: '81000000-1111-4222-8333-000000000041', name: '미배정 루틴' }
   let deloadAnalysis = analysisFixture({ timeZone: null })
   let deloadEligibility = { ...scope, activePeriod: false, eligibility: eligibilityFixture(deloadToday) }
+  let deloadPeriod = null
   const deloadSettings = []
   const deloadPath = api + 'deload-periods'
   const analysisPath = api + 'deload-analysis'
@@ -73,6 +78,11 @@ async function runSettingsBrowser(t, mode = 'reload') {
       requests.push({ path, method: req.method, document: documents })
       await gates.get(req.method + ' ' + path)?.promise
       await gates.get(path)?.promise
+      if (mode === 'deload-detail' && path === deloadPath + '/preview' && req.method === 'POST') {
+        const { method, split, dates, presetId } = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
+        const preview = previewFixture(deloadToday, { method, split, dates })
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...preview, source: { ...preview.source, presetId } }))
+      }
       if (path === analysisPath + '/settings' && req.method === 'PUT') {
         const chunks = []
         for await (const chunk of req) chunks.push(chunk)
@@ -107,7 +117,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
           emailProof: mode === 'data-removal' || mode === 'modal-frames' ? { valid: true, verifiedAt: new Date(now - 30_000).toISOString(),
             checkedAt: new Date(now).toISOString(), expiresAt: new Date(now + 570_000).toISOString() } : undefined },
         [devicesPath]: { userId: scope.userId, currentDeviceId: null, devices: [] },
-        [routinesPath]: { ...scope, routines: routineFiles?.routines ?? bootstrap.routines },
+        [routinesPath]: { ...scope, routines: routineFiles?.routines ?? (mode === 'deload-detail' ? [...bootstrap.routines, extraRoutine] : bootstrap.routines) },
         [routinesPath + '/' + routine.id]: routine,
         [memoPath]: { ...scope, version: '1', text: '첫 화면 메모', updatedAt: new Date(now).toISOString() },
         [api + 'workout-settings']: bootstrap.settings,
@@ -119,12 +129,21 @@ async function runSettingsBrowser(t, mode = 'reload') {
         [api + 'workout-sessions/' + session().id]: active,
         [api + 'weekly-schedule']: { dataGeneration: scope.dataGeneration, stateVersion: '0', activePresetId: OTHER,
           timeZone: 'Asia/Seoul', appliedScheduleVersion: null, appliedAt: null, autoEnabled: false, nextRotationAt: null,
-          presets: [{ id: OTHER, name: '검수 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false,
-            assignments: Array.from({ length: 7 }, (_, day) => ({ dayOfWeek: day + 1, routineId: null })) }] },
-        [deloadPath + '/current']: { ...scope, period: null },
+          presets: [{ id: OTHER, name: '검수 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false, assignments: [] },
+            ...(mode === 'deload-detail' ? [{ id: planningPreset, name: '운동 배정 일정', displayOrder: 2, presetVersion: '0', rotationIncluded: false,
+              assignments: [1, 3, 5, 6].map(dayOfWeek => ({ dayOfWeek, routineId: routine.id })) }] : [])] },
+        [deloadPath + '/current']: { ...scope, period: deloadPeriod },
+        [deloadPath + '/history']: { ...scope, periods: [], nextOffset: null },
+        [deloadPath + '/' + periodFixture(deloadToday).id + '/sessions']: { ...scope, sessions: [] },
         [deloadPath + '/eligibility']: deloadEligibility,
-        [deloadPath + '/options']: { ...scope, sourcePresetId: OTHER, sourcePresetVersion: '0',
-          options: [{ method: 'REST', split: 'REST', available: true, suggestedDates: [], issues: [] }] },
+        [deloadPath + '/options']: { ...scope, sourcePresetId: url.searchParams.get('presetId') === planningPreset ? planningPreset : OTHER, sourcePresetVersion: '0',
+          options: [{ method: 'REST', split: 'REST', available: true, suggestedDates: [], issues: [] },
+            ...(url.searchParams.get('presetId') === planningPreset ? [
+              { method: 'THREE', split: 'PPL', available: true, suggestedDates: [deloadDates[0], deloadDates[2], deloadDates[4]], issues: [] },
+              { method: 'THREE', split: 'EQUAL', available: true, suggestedDates: [deloadDates[0], deloadDates[2], deloadDates[4]], issues: [] },
+              { method: 'TWO', split: 'FRONT_BACK', available: false, suggestedDates: [deloadDates[0], deloadDates[3]], issues: [{ code: 'SPLIT_UNAVAILABLE', sourceId: null }] },
+              { method: 'TWO', split: 'EQUAL', available: true, suggestedDates: [deloadDates[0], deloadDates[3]], issues: [] },
+            ] : [])] },
         [analysisPath]: deloadAnalysis,
         [api + 'statistics/overview']: { statistics: { ...scope, fromDate: url.searchParams.get('fromDate'),
           toDateExclusive: url.searchParams.get('toDateExclusive'), planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null,
@@ -500,9 +519,163 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await until(() => evaluate(`!![...document.querySelectorAll('main h1')]
         .find(h => h.textContent === '디로딩 방식 선택' && h.checkVisibility())`), 'OFF proceeds to method selection')
       assert.equal(await evaluate('scrollY'), 0)
-      assert.equal(await evaluate(`${navBar}?.checkVisibility()`), true)
+      assert.equal(await evaluate(`!!${navBar}`), false)
+      assert.deepEqual(await evaluate(`(() => {
+        const presets = document.querySelector('[aria-label="주간 루틴 일정 선택"]');
+        const methods = document.querySelector('fieldset[aria-label="디로딩 운동 방식"]');
+        return { presets: [...presets.querySelectorAll('button[data-dropdown-label]')].map(button => button.textContent.trim()),
+          methods: [...methods.querySelectorAll('input[type=radio]')].map(input => ({
+            label: input.parentElement.textContent.trim(), checked: input.checked, disabled: input.disabled,
+          })), grid: !!methods.querySelector('[data-week-grid]') };
+      })()`), {
+        presets: ['01. 검수 일정'],
+        methods: [
+          { label: '기존 운동일 유지', checked: false, disabled: true },
+          { label: '주 3일 운동', checked: false, disabled: true },
+          { label: '주 2일 운동', checked: false, disabled: true },
+          { label: '완전 휴식', checked: true, disabled: false },
+        ], grid: false,
+      })
       assert.equal(requests.filter(row => row.path === deloadPath + '/options').length, 1)
       assert.equal(requests.some(row => row.method === 'POST' && row.path === deloadPath), false)
+      const dropdown = `document.querySelector('button[data-dropdown-label="주간 루틴 일정 선택"]')`
+      const methods = `document.querySelector('fieldset[aria-label="디로딩 운동 방식"]')`
+      const segments = `${methods}.querySelector('[role=group][aria-label="운동 분할 방식"]')`
+      const cta = `[...document.querySelectorAll('button')].find(button => button.textContent.trim() === '이 일정으로 미리보기')`
+      const select = label => evaluate(`(() => {
+        const radio = [...${methods}.querySelectorAll('input[type=radio]')].find(input => input.parentElement.textContent.trim() === ${JSON.stringify(label)});
+        radio.click(); return radio.checked;
+      })()`)
+      const split = label => evaluate(`[...${segments}.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(label)}).click()`)
+      const grid = `${methods}.querySelector('[data-week-grid]')`
+      const showWeekly = `[...document.querySelectorAll('button')].find(button => button.textContent.trim() === '상세보기')`
+      const browse = `document.querySelector('[data-deload-routine-browse]')`
+      const tabsAbsent = () => evaluate(`!${navBar}`)
+      const clickBack = label => evaluate(`document.querySelector('button[aria-label="${label}"]').click()`)
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+      assert.equal(await evaluate(`(() => {
+        const selectedDescription = ${methods}.querySelector('[data-selected] p');
+        const unselectedDescription = ${methods}.querySelector('section:not([data-selected]) p');
+        return getComputedStyle(selectedDescription).color !== getComputedStyle(unselectedDescription).color;
+      })()`), true)
+      const actionStyle = button => evaluate(`(() => {
+        const control = ${button};
+        const surface = control.querySelector('[data-compact-surface]');
+        const label = surface.querySelector('[data-compact-label]');
+        const measure = (element, properties) => properties.map(property => getComputedStyle(element).getPropertyValue(property));
+        return {
+          control: measure(control, ['height', 'background-color', 'border-top-width']),
+          surface: measure(surface, ['height', 'padding-inline-start', 'padding-inline-end', 'border-top-width', 'border-top-color', 'border-top-left-radius', 'background-color']),
+          label: measure(label, ['font-family', 'font-size', 'font-weight', 'line-height', 'color']),
+        };
+      })()`)
+      const detailsStyle = await actionStyle(showWeekly)
+      assert.equal(await evaluate(`(() => {
+        const button = ${showWeekly};
+        const title = button.previousElementSibling.getBoundingClientRect();
+        const box = button.getBoundingClientRect();
+        const surface = button.querySelector('[data-compact-surface]');
+        const label = surface.querySelector('[data-compact-label]');
+        return box.left >= title.right && box.bottom > title.top && box.top < title.bottom
+          && Math.abs(surface.getBoundingClientRect().width - label.getBoundingClientRect().width - 26) < 1;
+      })()`), true)
+
+      await evaluate(`(${showWeekly}).click()`)
+      await until(() => evaluate(`!!${browse}`), 'empty selected schedule detail')
+      assert.equal(await tabsAbsent(), true)
+      assert.match(await evaluate(`${browse}.innerText`), /이 일정에 배정된 루틴이 없어요/)
+      assert.equal(await evaluate(`${browse}.querySelectorAll('[data-routine-detail]').length`), 0)
+      await clickBack('디로딩 방식 선택으로')
+      await until(() => evaluate(`!!${dropdown}`), 'back to first weekly plan')
+      await evaluate(`${dropdown}.click()`)
+      assert.equal(await evaluate(`${dropdown}.getAttribute('aria-expanded')`), 'true')
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('[role=listbox][aria-label="주간 루틴 일정 선택"] [role=option]')]
+        .map(option => [option.innerText.trim(), option.getAttribute('aria-selected')])`), [['01. 검수 일정', 'true'], ['02. 운동 배정 일정', 'false']])
+      const releaseOptions = hold(deloadPath + '/options')
+      try {
+        await evaluate(`document.querySelector('[role=option][data-value="${planningPreset}"]').click()`)
+        await until(() => evaluate(`${dropdown}.disabled`), 'weekly plan selection pending')
+        assert.equal(await evaluate(`${dropdown}.textContent.trim()`), '01. 검수 일정')
+        assert.equal(await evaluate(`(${showWeekly}).disabled`), true)
+      } finally { releaseOptions() }
+      await until(() => evaluate(`${dropdown}.dataset.value === '${planningPreset}' && !${dropdown}.disabled`), 'selected weekly plan applied')
+      assert.equal(await evaluate(`document.querySelector('section[aria-label="주간 루틴 일정 선택"] p') === null`), true)
+      await evaluate(`(${showWeekly}).click()`)
+      await until(() => evaluate(`!!${browse}`), 'second selected schedule detail')
+      assert.equal(await tabsAbsent(), true)
+      assert.match(await evaluate(`${browse}.innerText`), /상세보기.*주간 루틴 일정.*보기.*운동 배정 일정/s)
+      assert.doesNotMatch(await evaluate(`${browse}.innerText`), /나의 루틴|진행중|검수 일정|미배정 루틴|주간 일정 편집|자동 순환/)
+      assert.deepEqual(await evaluate(`[...${browse}.querySelectorAll('[data-routine-detail]')].map(button => button.ariaLabel)`), ['실제 계정 루틴 Ω 상세'])
+      await captureDetail('deload-weekly-browse-320', 320)
+      const routineReads = requests.filter(row => row.path === routinesPath + '/' + routine.id).length
+      const releaseRoutine = hold(routinesPath + '/' + routine.id)
+      try {
+        await evaluate(`${browse}.querySelector('[data-routine-detail]').click()`)
+        await until(() => evaluate(`${browse}.querySelector('[data-routine-detail]').disabled`), 'assigned routine is being fetched')
+        assert.equal(await evaluate(`!!${browse}.querySelector('section[aria-label="루틴 상세"]')`), false)
+      } finally { releaseRoutine() }
+      await until(() => evaluate(`!!${browse}?.querySelector('section[aria-label="루틴 상세"]')`), 'read-only routine detail')
+      assert.equal(requests.filter(row => row.path === routinesPath + '/' + routine.id).length, routineReads + 1)
+      assert.equal(requests.some(row => row.path === routinesPath + '/' + extraRoutine.id), false)
+      assert.equal(await tabsAbsent(), true)
+      assert.match(await evaluate(`${browse}.innerText`), /벤치프레스.*999\.999999/s)
+      assert.doesNotMatch(await evaluate(`${browse}.innerText`), /편집|루틴 삭제/)
+      await clickBack('주간 루틴 상세보기로')
+      await until(() => evaluate(`${browse}?.querySelector('[data-routine-detail]')?.checkVisibility()`), 'back to selected weekly schedule')
+      assert.equal(await tabsAbsent(), true)
+      await clickBack('디로딩 방식 선택으로')
+      await until(() => evaluate(`${dropdown}?.dataset.value === '${planningPreset}'`), 'restore selected preset')
+      assert.equal(await tabsAbsent(), true)
+      assert.equal(await select('주 3일 운동'), true)
+      assert.equal(await evaluate(`(() => {
+        const cards = [...${methods}.children];
+        const headings = cards.map(card => card.firstElementChild);
+        const titleColor = heading => getComputedStyle(heading.querySelector('strong')).color;
+        return headings.every(heading => parseFloat(getComputedStyle(heading).paddingTop) > 0
+          && getComputedStyle(heading).paddingTop === getComputedStyle(heading).paddingBottom)
+          && titleColor(headings[1]) !== titleColor(headings[2]);
+      })()`), true)
+      assert.deepEqual(await evaluate(`[...${segments}.querySelectorAll('button')].map(button => button.textContent.trim())`), ['PPL 분배', '균등 분배'])
+      assert.equal(await evaluate(`${methods}.innerText.includes('운동 분할 방식')`), false)
+      assert.deepEqual(await evaluate(`[...${grid}.querySelectorAll('button')].map(button => [button.dataset.weekDay,
+        button.querySelector('time').textContent, button.querySelector('strong').textContent, button.children.length])`),
+      deloadDates.map((date, index) => [date, date.slice(8), [0, 2, 4].includes(index) ? iconGlyphs.check : ['수', '목', '금', '토', '일', '월', '화'][index], 2]))
+      await evaluate(`${grid}.querySelector('button[aria-pressed=true]').click()`)
+      assert.equal(await evaluate(`(${cta}).disabled`), true)
+      await split('균등 분배')
+      assert.equal(await evaluate(`(${cta}).disabled`), true)
+      await evaluate(`${grid}.querySelector('button').click()`)
+      assert.equal(await evaluate(`(${cta}).disabled`), false)
+      await captureDetail('deload-planning-three-320', 320)
+
+      assert.equal(await select('주 2일 운동'), true)
+      assert.deepEqual(await evaluate(`[...${segments}.querySelectorAll('button')].map(button => button.textContent.trim())`), ['전면·후면', '균등 분배', '상체·하체'])
+      await split('전면·후면')
+      assert.equal(await evaluate(`(${cta}).disabled && !${grid}`), true)
+      assert.match(await evaluate(`${methods}.querySelector('[role=alert]').innerText`), /분할/)
+      await split('상체·하체')
+      assert.equal(await evaluate(`${segments}.querySelector('[aria-pressed=true]').textContent`), '상체·하체')
+      const warning = `${methods}.querySelector('[role=status][data-state=warning]')`
+      assert.deepEqual(await evaluate(`${warning}.innerText.split('\\n')`),
+        ['상체·하체로 운동 일정을 구성할 수 없어요.', '다른 분할 방식을 선택해 주세요.'])
+      assert.equal(await evaluate(`${warning}.querySelectorAll('p > br').length`), 1)
+      assert.equal(await evaluate(`!!${methods}.querySelector('[data-state=warning] [data-feedback-icon=warning]')`), true)
+      assert.equal(await evaluate(`(${cta}).disabled && !${grid}`), true)
+      await evaluate(`(${cta}).click()`)
+      assert.equal(requests.some(row => row.path === deloadPath + '/preview'), false)
+      await captureDetail('deload-planning-unavailable-320', 320)
+      await split('균등 분배')
+      assert.equal(await evaluate(`!(${cta}).disabled && !!${grid}`), true)
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: width <= 430 })
+        assert.equal(await evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true)
+      }
+      await evaluate(`(${cta}).click()`)
+      await until(() => evaluate(`[...document.querySelectorAll('h1')].some(node => node.innerText === '디로딩 일정 미리보기')`), 'deload preview')
+      assert.equal(await tabsAbsent(), true)
+      await clickBack('방식·요일 선택으로')
+      await until(() => evaluate(`!!${dropdown}`), 'back to method selection')
+      assert.equal(await tabsAbsent(), true)
       await evaluate(`document.querySelector('button[aria-label="디로딩 상세로"]').click()`)
       await loaded('시작 가능')
       assert.equal(await evaluate(`${navBar}?.checkVisibility() ?? false`), false)
@@ -512,6 +685,44 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await evaluate('history.forward()')
       await loaded('시작 가능')
       assert.equal(await evaluate(`${navBar}?.checkVisibility() ?? false`), false)
+      await backHome()
+      await evaluate(`${navBar}.querySelector('button[data-tab=settings]').click()`)
+      await until(() => evaluate(`!!${navBar}?.querySelector('button[data-tab=settings][aria-current=page]')`), 'settings tab')
+      await evaluate(`[...document.querySelectorAll('button')].find(button => button.textContent.startsWith('세트 사이 휴식')).click()`)
+      const restEdit = `[...document.querySelectorAll('section[aria-label="세트 사이 휴식"] button')]
+        .find(button => button.checkVisibility() && button.textContent.trim() === '편집')`
+      await until(() => evaluate(`!!(${restEdit})`), 'rest settings edit button')
+      assert.deepEqual(detailsStyle, await actionStyle(restEdit))
+      await clickBack('설정으로')
+      await until(() => evaluate(`${navBar}?.checkVisibility()`), 'settings tab restored')
+      await evaluate(`${navBar}.querySelector('button[data-tab=routines]').click()`)
+      await until(() => evaluate(`document.querySelector('[data-routine-detail][aria-label="${routine.name} 상세"]')?.checkVisibility()`), 'general routine list')
+      await evaluate(`document.querySelector('[data-routine-detail][aria-label="${routine.name} 상세"]').click()`)
+      await until(() => evaluate(`[...document.querySelectorAll('section[aria-label="루틴 상세"] button')]
+        .some(button => button.checkVisibility() && button.textContent.trim() === '편집' && !button.disabled)`), 'general routine edit remains available')
+      await clickBack('루틴 목록으로')
+      await until(() => evaluate(`${navBar}?.checkVisibility()`), 'routine tab navigation restored')
+      await evaluate(`${navBar}.querySelector('button[data-tab=home]').click()`)
+      await until(() => evaluate(`!!${navBar}?.querySelector('button[data-tab=home][aria-current=page]')`), 'general home tab')
+      deloadPeriod = periodFixture(deloadToday)
+      await reloadDetail()
+      const clickLabel = label => evaluate(`[...document.querySelectorAll('button')]
+        .find(button => button.checkVisibility() && !button.disabled && button.textContent.trim() === ${JSON.stringify(label)}).click()`)
+      await until(() => evaluate(`[...document.querySelectorAll('button')].some(button => button.checkVisibility() && button.textContent.trim() === '임시 루틴 보기')`), 'active deload home')
+      assert.equal(await tabsAbsent(), true)
+      await clickLabel('임시 루틴 보기')
+      await until(() => evaluate(`document.querySelector('section[aria-label="디로딩 임시 루틴"]')?.checkVisibility()`), 'temporary routines remain accessible')
+      assert.equal(await tabsAbsent(), true)
+      await clickBack('디로딩 홈으로')
+      await until(() => evaluate(`[...document.querySelectorAll('button')].some(button => button.checkVisibility() && button.textContent.trim() === '일반 보기')`), 'return to active deload home')
+      await evaluate(`[...document.querySelectorAll('section[aria-label="최근 운동"] button')]
+        .find(button => button.checkVisibility() && button.textContent.startsWith('전체 보기')).click()`)
+      await until(() => evaluate(`[...document.querySelectorAll('h1')].some(node => node.checkVisibility() && node.textContent === '디로딩 기록')`), 'active deload records')
+      assert.equal(await tabsAbsent(), true)
+      await clickBack('디로딩 홈으로')
+      await until(() => evaluate(`[...document.querySelectorAll('button')].some(button => button.checkVisibility() && button.textContent.trim() === '일반 보기')`), 'return from deload records')
+      await clickLabel('일반 보기')
+      await until(() => evaluate(`${navBar}?.checkVisibility()`), 'switching to general view restores tabs')
       return
     }
 

@@ -26,11 +26,6 @@
 }
 .content > :global(#auth-feedback:empty) { position: absolute; width: 1px; height: 1px; overflow: hidden; }
 .shell .withTabs { --page-bottom-inset: calc(var(--tabs-height) + var(--tabs-offset) + 16px); }
-.shell .content:has([data-deload-entry]:not([hidden], [hidden] *)) {
-  --page-top-inset: calc(20px + env(safe-area-inset-top));
-  --page-bottom-inset: calc(28px + env(safe-area-inset-bottom));
-}
-.content:has([data-deload-entry]:not([hidden], [hidden] *)) + .tabs { display: none; }
 .shell[data-keyboard-open], .shell:has([data-workout-frame] [data-workout-memo]:focus, [data-memo-keyboard-space]:not([hidden]) [data-workout-memo]) { overflow-anchor: none; }
 /* WorkoutFrame owns the measured fixed-action and Safe Area clearance. */
 .shell .content:has(> [data-workout-frame]:not([hidden])),

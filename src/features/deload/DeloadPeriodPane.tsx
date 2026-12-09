@@ -24,7 +24,7 @@ type PaneProps = {
   period: Period; today: string; tab: 'home' | 'routines'; header: ReactNode; serverActive: Session | null;
   records: DeloadRecordsState; writable: boolean; controls: DeloadControls; inheritedLock: boolean
   exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; controller: WorkoutOnlineController;
-  onRoutines: () => void; onStart?: (plan: SavedPlan) => void; onRetryStart?: () => void; action?: 'start' | 'retry' | 'resume' | null
+  onRoutines: () => void; onBackHome: () => void; onStart?: (plan: SavedPlan) => void; onRetryStart?: () => void; action?: 'start' | 'retry' | 'resume' | null
   startIssue?: string | null; recentRecords?: ClosedSummary[]; onOpen: (id: string) => void; onHistory: () => void
   progress?: ActiveWorkoutProgress; sharedWorkoutBusy: boolean; onResume: () => void; onRefresh: () => void
   route: DeloadPlanRoute; setRoute: (route: DeloadPlanRoute, replace?: boolean) => void
@@ -32,7 +32,7 @@ type PaneProps = {
 export type DeloadPlanRoute = { page: 'detail'; plan: string } | { page: 'edit' | 'move'; plan: string; version: string }
   | { page: 'method'; version: string } | null
 export function DeloadPeriodPane({ period, today, tab, header, serverActive, records, writable, inheritedLock,
-  controls, exercises, activities, manufacturers, controller, onRoutines, onStart, onRetryStart, action, startIssue, recentRecords,
+  controls, exercises, activities, manufacturers, controller, onRoutines, onBackHome, onStart, onRetryStart, action, startIssue, recentRecords,
   onOpen, onHistory, progress, sharedWorkoutBusy, onResume, onRefresh, route, setRoute }: PaneProps) {
   const [confirmation, dialog] = useConfirmation()
   const active = period.status === 'ACTIVE'
@@ -101,9 +101,10 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
     {dialog}
   </section>
 
-  if (tab === 'routines') return <section aria-label="디로딩 임시 루틴">
+  if (tab === 'routines') return <section className={styles.page} aria-label="디로딩 임시 루틴">
     {message}
     <RoutineCards temporary summaries={summaries} week={{ assignments, version: period.version }} date={today} busy={busy}
+      heading={<RecordSubpageHeader title="디로딩 임시 루틴" onBack={onBackHome} backLabel="디로딩 홈으로" />}
       onSelect={id => { const plan = plans.find(value => value.id === id); if (plan) open(plan) }}
       onEdit={id => setRoute({ page: 'edit', plan: id, version: period.version })} onMove={move}
       onDelete={id => { const plan = plans.find(value => value.id === id); if (plan) void deletePlan(plan) }}
@@ -114,7 +115,8 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
   </section>
 
   return <><HomeView today={today} header={header}
-    headerActions={<>{message}{active && !serverActive && today >= addDays(period.recommendedEndDate, 2) && <DeloadOverdueNotice />}</>}
+    headerActions={<>{message}{active && !serverActive && today >= addDays(period.recommendedEndDate, 2) && <DeloadOverdueNotice />}
+      <Button onClick={onRoutines}>임시 루틴 보기</Button></>}
     active={serverActive} progress={progress}
     sharedWorkoutBusy={sharedWorkoutBusy} onResume={onResume} onRefresh={onRefresh} onOpen={onOpen} onHistory={onHistory}
     onNavigate={onRoutines} onStart={async () => { if (todayPlan) onStart?.(todayPlan) }} onRetry={() => onRetryStart?.()}

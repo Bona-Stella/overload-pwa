@@ -78,8 +78,16 @@ export function ConnectionBanner({ state, title, description }: {
   title: string
   description: string
 }) {
+  return <FeedbackBanner state={state}><p className={styles.bannerTitle}>{title}</p><p>{description}</p></FeedbackBanner>
+}
+
+export function WarningNotice({ children }: { children: ReactNode }) {
+  return <FeedbackBanner state="warning"><p>{children}</p></FeedbackBanner>
+}
+
+function FeedbackBanner({ state, children }: { state: 'offline' | 'syncing' | 'warning'; children: ReactNode }) {
   return <div className={styles.banner} data-state={state} role="status">
     <span className={styles.bannerIcon}><FeedbackIcon name={state} size={20} spinning={state === 'syncing'} /></span>
-    <div><p className={styles.bannerTitle}>{title}</p><p>{description}</p></div>
+    <div>{children}</div>
   </div>
 }

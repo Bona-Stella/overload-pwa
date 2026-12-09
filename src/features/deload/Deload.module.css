@@ -67,6 +67,22 @@
 .reasons { margin:0; padding-inline-start:1.4rem; }
 .fields { margin:0; padding:0; border:0; min-width:0; display:grid; gap:var(--card-gap-dense); }
 .fields legend { margin-block-end:var(--card-gap-dense); }
+.planPresetHeading { display:flex; align-items:center; justify-content:space-between; gap:var(--card-gap-dense); }
+.planMethod { padding:0; gap:0; }
+.planMethod[data-selected] { border-color:var(--accent); }
+.planMethodHeading { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; padding-block:var(--card-gap-title); padding-inline-end:var(--card-gap-dense); }
+.planMethod .planRadio {
+  display:flex; align-items:center; gap:var(--card-gap-dense); min-height:44px; min-width:0;
+  padding:var(--card-padding-compact); color:var(--text-primary); overflow-wrap:anywhere; cursor:pointer;
+}
+.planRadio input[type='radio'] { flex:none; width:18px; height:18px; min-height:0; margin:0; padding:0; }
+.planRadio:has(input:disabled) { color:var(--text-muted); cursor:default; }
+.planMethodTitle { font-size:var(--type-card-title-size); font-weight:var(--type-heading-weight); line-height:var(--type-heading-line); }
+.planMethod:not([data-selected]) .planMethodTitle { color:var(--text-muted); }
+.planMethod .planCollapse { display:grid; place-items:center; min-width:44px; min-height:44px; padding:0; border:0; }
+.planCollapse[aria-expanded='true'] svg { transform:rotate(180deg); }
+.planUnavailable { padding:0 var(--card-padding) var(--card-gap-dense); }
+.planMethodBody { display:grid; gap:var(--card-gap); padding:var(--card-padding); border-block-start:1px solid var(--border-subtle); word-break:keep-all; }
 .methodCard { display:grid; min-width:0; gap:var(--card-gap-dense); }
 .methodCard[data-selected] { border-color:var(--accent); }
 .methodCard .methodButton, .previewCard .previewButton {

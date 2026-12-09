@@ -1,10 +1,9 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { usePageRead } from '../../app/usePageRead.ts'
+import { useScreenHistory } from '../../app/navigation.ts'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
-import { WeekDateGrid } from '../../components/common-ui/WeekDateGrid.tsx'
-import segmented from '../../components/common-ui/SegmentedControl.module.css'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { recordIcons } from '../../components/icons/record.tsx'
 import { restAlertIcons } from '../../components/icons/rest-alert.tsx'
@@ -13,16 +12,19 @@ import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
 import { CardioGoalRows } from '../workout-online/CardioGoalRows.tsx'
 import { ExerciseHeading } from '../workout-online/RoutineDetail.tsx'
-import routineStyles from '../workout-online/Routine.module.css'
 import { SwitchMark } from '../settings/RestAlertSettings.tsx'
-import { addDays, dayOfWeek, weekdays } from '../home/model.ts'
+import { addDays } from '../home/model.ts'
 import { boundaryError } from '../home/load.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import type { Scope, Session } from '../workout-online/types.ts'
 import { DeloadEndRetry, DeloadLifecycle } from './DeloadLifecycle.tsx'
 import type { Choice, Eligibility, EligibilityView, Method, Option, Options, Preview, Split } from './api.ts'
-import { choiceReady, datesBetween, deloadProgress, issueLabel, shortDate, splitLabel, weeksLabel } from './presentation.ts'
+import { choiceReady, datesBetween, deloadDateLabel, deloadProgress, issueLabel, methodTitle, splitLabel, weeksLabel } from './presentation.ts'
 import { DeloadGauge } from './DeloadGauge.tsx'
+import { DeloadDatePicker, DeloadPlanMethods, DeloadPlanPresets } from './DeloadPlanning.tsx'
+import type { PlanningChoice } from './DeloadPlanning.tsx'
+import { DeloadRoutineBrowse } from './DeloadRoutineBrowse.tsx'
+import type { DeloadBrowseRoute, DeloadRoutineSource } from './DeloadRoutineBrowse.tsx'
 import type { DeloadControls } from './useDeloadControls.ts'
 import { deloadIssue } from './useDeloadControls.ts'
 import type { DeloadRecordsState } from './useDeloadRecords.ts'
@@ -41,71 +43,17 @@ const eligibilityChecks = [
   { field: 'activeSessionClear', reason: 'ACTIVE_GENERAL_SESSION', title: '진행 중인 일반 운동 세션 없음', detail: '아직 수행 기록이 없는 세션도 확인해요.' },
 ] as const
 
-const methodTitle: Record<Method, string> = { KEEP: '기존 운동일 유지', THREE: '주 3일 운동', TWO: '주 2일 운동', REST: '완전 휴식' }
 const methodDescription: Partial<Record<Method, string>> = { KEEP: '원본의 운동 요일과 분할을 유지해요.', REST: '7일간 운동 계획 없이 쉬어요.' }
 const splitTitle: Partial<Record<Split, string>> = { PPL: 'PPL 방식', FRONT_BACK: '전면·후면 방식' }
-const planSplitTitle: Partial<Record<Split, string>> = { PPL: 'PPL 분배', FRONT_BACK: '전면·후면' }
-const dateLabel = (date: string) => `${shortDate(date)} ${weekdays[dayOfWeek(date) - 1]}`
 
-export function DeloadChoices({ options, choice, setChoice, dates, disabled, pending, startPlanning = false }: {
+export function DeloadChoices({ options, choice, setChoice, dates, disabled, pending }: {
   options: Option[]; choice: Choice; setChoice: (choice: Choice) => void; dates: string[]; disabled?: boolean; pending?: boolean
-  startPlanning?: boolean
 }) {
   const [collapsed, setCollapsed] = useState(false)
   const methods = [...new Set(options.map(option => option.method))]
   const choose = (option: Option) => {
     setCollapsed(false)
     setChoice({ method: option.method, split: option.split, dates: option.method === choice.method ? choice.dates : option.suggestedDates })
-  }
-  const reason = (option: Option) => [...new Set(option.issues.map(entry => issueLabel(entry.code)))].join(' ')
-  const methodReason = (alternatives: Option[]) => [...new Set(alternatives.map(reason).filter(Boolean))].join(' ') || '남은 기간에 배치할 수 없어요.'
-  const dayPicker = (limit: number) => <>
-    <div className={styles.heading}><h3>운동 요일 선택</h3><span className="muted small">{choice.dates.length}/{limit}일</span></div>
-    <WeekDateGrid label="운동 요일 선택" today={dates[0]} selectedDates={choice.dates} disabled={disabled || pending} checkSelection={startPlanning}
-      days={dates.map(date => ({ date, label: dateLabel(date), weekday: weekdays[dayOfWeek(date) - 1] }))}
-      onSelect={date => {
-        if (choice.dates.includes(date)) setChoice({ ...choice, dates: choice.dates.filter(value => value !== date) })
-        else if (choice.dates.length < limit) setChoice({ ...choice, dates: [...choice.dates, date].sort() })
-      }} />
-    <p className="muted small">{choice.dates.length === limit
-      ? '요일을 바꾸려면 선택한 날짜를 먼저 해제해 주세요.' : `운동할 날짜를 ${limit - choice.dates.length}개 더 선택해 주세요.`}</p>
-  </>
-  if (startPlanning) {
-    const selectedOptions = options.filter(option => option.method === choice.method)
-    const selected = selectedOptions.find(option => option.split === choice.split)
-    const splitChoices = choice.method === 'THREE' || choice.method === 'TWO'
-    const splitButton = (split: Split) => {
-      const option = selectedOptions.find(option => option.split === split)
-      return <Button key={split} variant="quiet" pending={pending} disabled={!option?.available} aria-pressed={choice.split === split}
-        onClick={() => { if (option?.available) choose(option) }}>{planSplitTitle[split] ?? splitLabel[split]}</Button>
-    }
-    return <Card className="stack">
-      <h2>운동 횟수와 분할</h2>
-      <fieldset className={styles.fields} disabled={disabled} aria-label="운동 횟수와 분할">
-        <div className={segmented.segment} data-options={methods.length === 4 ? 'four' : methods.length === 3 ? 'three' : methods.length === 1 ? 'one' : undefined}
-          role="group" aria-label="운동 횟수">
-          {methods.map(method => {
-            const option = options.find(option => option.method === method && option.available)
-            return <Button key={method} variant="quiet" pending={pending} disabled={!option} aria-pressed={choice.method === method}
-              onClick={() => { if (option && choice.method !== method) choose(option) }}>{methodTitle[method]}</Button>
-          })}
-        </div>
-        {methods.filter(method => method !== choice.method && !options.some(option => option.method === method && option.available)).map(method =>
-          <p key={method} className="muted small">{methodTitle[method]} · {methodReason(options.filter(option => option.method === method))}</p>)}
-        {splitChoices && <div className={segmented.segment} data-options={choice.method === 'TWO' ? 'three' : undefined} role="group" aria-label="운동 분할 방식">
-          {choice.method === 'THREE' ? splitButton('PPL') : <>
-            {splitButton('FRONT_BACK')}
-            <Button variant="quiet" aria-pressed={false} disabled>상체·하체</Button>
-          </>}
-          {splitButton('EQUAL')}
-        </div>}
-        {selectedOptions.filter(option => !option.available && option !== selected && !!option.issues.length).map(option =>
-          <p className="muted small" key={option.split}>{planSplitTitle[option.split] ?? splitLabel[option.split]} · {reason(option)}</p>)}
-        {!selected?.available ? <StatusNotice>{methodReason(selected ? [selected] : selectedOptions)}</StatusNotice>
-          : splitChoices ? dayPicker(selected.suggestedDates.length)
-            : <p className="muted small">{methodDescription[choice.method]}</p>}
-      </fieldset>
-    </Card>
   }
   return <fieldset className={styles.fields} disabled={disabled} data-button-pending={pending || undefined}>
     <legend>운동 횟수와 분할</legend>
@@ -132,20 +80,23 @@ export function DeloadChoices({ options, choice, setChoice, dates, disabled, pen
               {!!option.issues.length && <p className="muted small">{[...new Set(option.issues.map(entry => issueLabel(entry.code)))].join(' ')}</p>}
             </div>)}
           </div>
-          {dayPicker(limit)}
+          <DeloadDatePicker dates={dates} selected={choice.dates} limit={limit} disabled={disabled || pending}
+            onChange={selectedDates => setChoice({ ...choice, dates: selectedDates })} />
         </>}
       </Card>
     })}
   </fieldset>
 }
 
-type Flow = { options: Options; choice: Choice; preview?: Preview }
-export function DeloadDetail({ scope, controls, training, onInvalid, active = null, canAbandon = false, abandon, periodDay, records, onOpenRecord }: {
+type Flow = { options: Options; choice: PlanningChoice; preview?: Preview }
+export function DeloadDetail({ scope, controls, training, routineSource, onInvalid, active = null, canAbandon = false, abandon, periodDay, records, onOpenRecord }: {
   scope: Scope; controls: DeloadControls; training: TrainingSchedule; onInvalid: (error: unknown) => void
+  routineSource?: DeloadRoutineSource
   active?: Session | null; canAbandon?: boolean; abandon: () => Promise<boolean>
   periodDay?: { today: string; day: number }; records: DeloadRecordsState; onOpenRecord: (id: string) => void
 }) {
   const [flow, setFlow] = useState<Flow | null>(null)
+  const [browse, setBrowse] = useScreenHistory<DeloadBrowseRoute | null>(`deload-routine-browse:${scope.userId}:${scope.dataGeneration}`, null)
   const planning = !!flow
   useLayoutEffect(() => {
     if (planning) window.scrollTo({ top: 0, behavior: 'instant' })
@@ -172,23 +123,31 @@ export function DeloadDetail({ scope, controls, training, onInvalid, active = nu
     setRequest(action)
     void read.read(load, ready, failRead).finally(() => setRequest(null))
   }
-  const openOptions = (id?: string, preferred?: Choice) => {
+  const openOptions = (id?: string, preferred?: PlanningChoice) => {
+    if (request || write) return
     const schedule = training.schedule
     const preset = schedule?.presets.find(x => x.id === (id ?? schedule.activeId))
     const key = [preset?.id, preset?.version, latestEligibility?.today, latestEligibility?.revision].join(':')
     const ready = (options: Options) => {
-      const option = options.options.find(x => x.available && x.method === preferred?.method && x.split === preferred.split)
-        ?? options.options.find(x => x.available && x.method !== 'REST') ?? options.options.find(x => x.available)
+      if (preferred && options.options.some(option => option.method === preferred.method)) {
+        const option = options.options.find(item => item.method === preferred.method && item.split === preferred.split)
+        setFlow({ options, choice: { ...preferred, dates: option?.available ? option.suggestedDates : [] } })
+        return
+      }
+      const option = options.options.find(x => x.available && x.method !== 'REST') ?? options.options.find(x => x.available)
       if (!option) { setReadIssue('편성할 수 있는 방식이 없어요.'); return }
       setFlow({ options, choice: { method: option.method, split: option.split, dates: option.suggestedDates } })
     }
     const previous = cache.current.get(key)
-    if (previous) { ready(previous); return }
+    if (previous) { setReadIssue(null); ready(previous); return }
     navigateRead('options', signal => controls.api.options(scope, id, signal), value => { cache.current.set(key, value); ready(value) })
   }
+  const dateOptions = latestEligibility?.today ? datesBetween(latestEligibility.today, addDays(latestEligibility.today, 6)) : []
+  const previewChoice = flow && flow.choice.split !== 'UPPER_LOWER' && choiceReady(flow.options.options, flow.choice, dateOptions)
+    ? flow.choice : null
   const showPreview = () => {
-    if (!flow) return
-    navigateRead('preview', signal => controls.api.preview(scope, { ...flow.choice, dataGeneration: scope.dataGeneration, presetId: flow.options.sourcePresetId }, signal), preview => {
+    if (!flow || !previewChoice) return
+    navigateRead('preview', signal => controls.api.preview(scope, { ...previewChoice, dataGeneration: scope.dataGeneration, presetId: flow.options.sourcePresetId }, signal), preview => {
       controls.clearStartIssue()
       setFlow({ ...flow, choice: preview.choice, preview })
     })
@@ -208,9 +167,9 @@ export function DeloadDetail({ scope, controls, training, onInvalid, active = nu
     if (needsEligibility) restoreEligibility()
   }, [needsEligibility])
   const issue = readIssue ?? (controls.issue && ['setting', 'start'].includes(controls.issue.action) ? controls.issue.text : null)
-  const dateOptions = latestEligibility?.today ? datesBetween(latestEligibility.today, addDays(latestEligibility.today, 6)) : []
-  const ready = flow && choiceReady(flow.options.options, flow.choice, dateOptions)
   const startInvalid = controls.issue?.action === 'start' && ['DELOAD_PREVIEW_STALE', 'DELOAD_NOT_ELIGIBLE', 'DELOAD_SOURCE_CHANGED', 'DELOAD_SOURCE_PRESET_NOT_FOUND', 'DELOAD_ACTIVE_PERIOD'].includes(controls.issue.code)
+  if (browse) return <DeloadRoutineBrowse scope={scope} training={training} source={routineSource} route={browse}
+    setRoute={setBrowse} onInvalid={onInvalid} />
   return <section className={styles.page} aria-label="디로딩 상세" data-deload-entry={!flow && !period || undefined}>
     <RecordSubpageHeader title={flow?.preview ? '디로딩 일정 미리보기' : flow ? '디로딩 방식 선택' : period ? '디로딩' : '디로딩 상세'}
       onBack={flow?.preview ? () => setFlow({ ...flow, preview: undefined }) : flow ? () => setFlow(null) : controls.close}
@@ -248,25 +207,12 @@ export function DeloadDetail({ scope, controls, training, onInvalid, active = nu
       <ReturnToGeneral training={training} controls={controls} />
     </>}
     {flow && !flow.preview && <>
-      <section className="stack" aria-label="원본 주간 프리셋">
-        <h2>원본 주간 프리셋</h2>
-        <div className={routineStyles.cardList}>
-          {(training.schedule?.presets ?? [{ id: flow.options.sourcePresetId, name: '현재 원본', assignments: [] }]).map(preset => {
-            const selected = preset.id === flow.options.sourcePresetId
-            const assignedDays = preset.assignments.filter(day => day.routineId).map(day => weekdays[day.dayOfWeek - 1])
-            return <article key={preset.id} className={`${routineStyles.compactCard} ${selected ? routineStyles.assignedCard : ''}`}>
-              <Button variant="quiet" shape="control" className={routineStyles.cardBody} aria-pressed={selected}
-                pending={!!request || !!write} onClick={() => { if (!selected) openOptions(preset.id) }}>
-                <span className={routineStyles.cardName}>{preset.name}</span>
-                {!!assignedDays.length && <span className={routineStyles.cardDays}>{assignedDays.join(' · ')}</span>}
-              </Button>
-            </article>
-          })}
-        </div>
-      </section>
-      <DeloadChoices startPlanning options={flow.options.options} choice={flow.choice} dates={dateOptions} pending={!!request || !!write}
+      <DeloadPlanPresets presets={training.schedule?.presets} selected={flow.options.sourcePresetId}
+        pending={!!request || !!write} onSelect={id => openOptions(id, flow.choice)}
+        onDetails={() => setBrowse({ presetId: flow.options.sourcePresetId })} />
+      <DeloadPlanMethods key={flow.options.sourcePresetId} options={flow.options.options} choice={flow.choice} dates={dateOptions} pending={!!request || !!write}
         setChoice={choice => setFlow({ ...flow, choice })} />
-      <Button variant="primary" disabled={!ready} loading={request === 'preview'} pending={request === 'options' || !!write}
+      <Button variant="primary" disabled={!previewChoice} loading={request === 'preview'} pending={request === 'options' || !!write}
         onClick={showPreview}>이 일정으로 미리보기</Button>
     </>}
     {flow?.preview && <>
@@ -387,7 +333,7 @@ function PreviewPlan({ preview, sourceName }: { preview: Preview; sourceName?: s
   return <>
     <Card className="stack"><h2>{methodTitle[preview.choice.method]} · {splitLabel[preview.choice.split]}</h2>
       {sourceName && <p className="muted small">원본 프리셋 · {sourceName}</p>}
-      <p className="muted small">{dateLabel(preview.source.today)} ~ {dateLabel(addDays(preview.source.today, 6))} · 권장 7일</p>
+      <p className="muted small">{deloadDateLabel(preview.source.today)} ~ {deloadDateLabel(addDays(preview.source.today, 6))} · 권장 7일</p>
       {!!preview.generated.issues.length && <ul className={styles.reasons}>{[...new Set(preview.generated.issues.map(entry => issueLabel(entry.code)))].map(issue => <li key={issue}>{issue}</li>)}</ul>}
       {!plans.length && !preview.generated.issues.length && <p>{preview.choice.method === 'REST'
         ? '7일간 완전 휴식해요. 운동 없이 디로딩을 완료할 수 있어요.' : '편성된 운동이 없어요.'}</p>}
@@ -395,7 +341,7 @@ function PreviewPlan({ preview, sourceName }: { preview: Preview; sourceName?: s
     {plans.map(plan => <Card key={plan.date} className={styles.previewCard}>
       <h3><Button variant="quiet" shape="control" className={styles.previewButton} aria-expanded={expanded === plan.date}
         onClick={() => setExpanded(expanded === plan.date ? undefined : plan.date)}>
-        <time dateTime={plan.date}>{dateLabel(plan.date)}</time><strong>{plan.label}</strong><Icon icon={approvalChevron} />
+        <time dateTime={plan.date}>{deloadDateLabel(plan.date)}</time><strong>{plan.label}</strong><Icon icon={approvalChevron} />
       </Button></h3>
       {expanded === plan.date && <div className={styles.comparison}>
         <div className={styles.goalPair}><b>원본 루틴</b><b>디로딩 추천</b></div>

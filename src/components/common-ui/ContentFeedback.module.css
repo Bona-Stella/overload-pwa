@@ -101,7 +101,8 @@ button.refresh[data-refresh][aria-busy='true'] { opacity: 1; }
   line-height: 1.4;
 }
 
-.banner[data-state='offline'] { --banner-tone: var(--status-warning); }
+.banner:is([data-state='offline'], [data-state='warning']) { --banner-tone: var(--status-warning); }
+.banner[data-state='warning'] { align-items: center; overflow-wrap: anywhere; word-break: keep-all; }
 .bannerIcon {
   width: 36px;
   height: 36px;
