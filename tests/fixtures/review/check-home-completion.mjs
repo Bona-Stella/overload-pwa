@@ -138,7 +138,7 @@ export async function checkHomeCompletion({ evaluate, waitFor, click, send, capt
   await restore()
   await expectDone()
   await update({ protectedView: true })
-  await waitFor(async () => (await text(today)).includes('일반 보기 · 디로딩 진행 중'), 'deload protection notice')
+  await waitFor(async () => (await text('[aria-label="일반 보기 안내"]'))?.includes('루틴과 운동 기록을 조회만 할 수 있어요.'), 'deload protection notice')
   await openChooser()
   assert.equal(await evaluate(`[...document.querySelectorAll(${JSON.stringify(chooserRows)})].every(row => row.disabled)`), true)
   await update({ protectedView: false })

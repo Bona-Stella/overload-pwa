@@ -32,7 +32,8 @@ const tabs: Record<AppTab, ReviewSection> = { home: 'home', routines: 'routine',
 const route = 'front18-review'
 
 export default function Front18Review() {
-  const [section, setSection] = useScreenHistory<ReviewSection>(route, 'menu')
+  const start = new URLSearchParams(location.search).get('section') === 'workout' ? 'workout' : 'menu'
+  const [section, setSection] = useScreenHistory<ReviewSection>(route, start)
   const [alerts, setAlerts] = useState(defaultRestAlerts)
   const [homeRefresh, setHomeRefresh] = useState(0)
   useEffect(() => { window.scrollTo(0, 0) }, [section])

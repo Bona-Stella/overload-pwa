@@ -53,6 +53,18 @@ export function AppUpdateBoundary({ children, checkSafety }: {
   children: ReactNode; checkSafety: () => Promise<UpdateBlock | undefined>
 }) {
   const state = useSyncExternalStore(subscribePwa, pwaSnapshot, pwaSnapshot)
+  return <AppUpdateView state={state} currentVersion={appVersion} revealStartup
+    onApply={() => applyUpdate(checkSafety)} onDismiss={dismissUpdate}>
+    {children}
+  </AppUpdateView>
+}
+
+type UpdateViewState = Pick<ReturnType<typeof pwaSnapshot>, 'kind' | 'policy' | 'issue' | 'version' | 'applying' | 'prompt'>
+
+export function AppUpdateView({ children, state, currentVersion, revealStartup = false, onApply, onDismiss }: {
+  children: ReactNode; state: UpdateViewState; currentVersion?: string; revealStartup?: boolean
+  onApply: () => void | Promise<void>; onDismiss: () => void
+}) {
   const [expandedFor, setExpandedFor] = useState<string>()
   const notesId = useId()
   const requiredTitle = useId()
@@ -61,7 +73,7 @@ export function AppUpdateBoundary({ children, checkSafety }: {
   const required = state.kind === 'required'
   const latest = state.policy?.latestVersion
   const expanded = !!latest && expandedFor === latest
-  useStartupReveal(required)
+  useStartupReveal(revealStartup && required)
   useLayoutEffect(() => {
     const dialog = requiredDialog.current
     if (!required || !dialog) return
@@ -81,7 +93,7 @@ export function AppUpdateBoundary({ children, checkSafety }: {
       </section>)}
     </Card>}
   </div>
-  const info = <UpdateInfo required={required} current={appVersion ?? ''} latest={latest ?? ''}
+  const info = <UpdateInfo required={required} current={currentVersion ?? ''} latest={latest ?? ''}
     issue={state.issue ? issueText[state.issue] : undefined} />
   const hint = <p className={styles.hint} data-required={required}><FeedbackIcon name={required ? 'warning' : 'info'} />
     {required ? '업데이트를 완료해야 앱의 모든 기능을 다시 사용할 수 있습니다.' : '나중에 업데이트해도 앱을 계속 사용할 수 있습니다.'}
@@ -89,12 +101,12 @@ export function AppUpdateBoundary({ children, checkSafety }: {
   const busyLabel = progress[state.version as keyof typeof progress]
   const actions = <div className={styles.actions}>
     <Button variant="primary" loading={state.applying} loadingLabel={busyLabel}
-      onClick={() => void applyUpdate(checkSafety)}>{state.applying ? busyLabel : state.issue ? '다시 시도' : '지금 업데이트'}</Button>
-    {!required && <Button disabled={state.applying} onClick={dismissUpdate}>나중에</Button>}
+      onClick={() => void onApply()}>{state.applying ? busyLabel : state.issue ? '다시 시도' : '지금 업데이트'}</Button>
+    {!required && <Button disabled={state.applying} onClick={onDismiss}>나중에</Button>}
   </div>
   return <>
     <div hidden={required} inert={required || state.applying && !state.prompt}>{children}</div>
-    {!!appVersion && !!latest && (required ? <dialog ref={requiredDialog} className={styles.blocker}
+    {!!currentVersion && !!latest && (required ? <dialog ref={requiredDialog} className={styles.blocker}
       aria-labelledby={requiredTitle} onCancel={event => event.preventDefault()}>
       <AppShell tab="home" authenticated={false} onNavigate={() => {}}>
       <div className={styles.required}>
@@ -106,7 +118,7 @@ export function AppUpdateBoundary({ children, checkSafety }: {
       </div>
       </AppShell>
     </dialog> : state.prompt && <div className={`${styles.layer} ${theme.theme}`} data-theme="normal">
-      <Dialog title="선택 업데이트" className={styles.modal} onClose={dismissUpdate} dismissBlocked={state.applying}
+      <Dialog title="선택 업데이트" className={styles.modal} onClose={onDismiss} dismissBlocked={state.applying}
         headerLabel={<span className={styles.tag}><StatusTag kind="activity" label="OPTIONAL UPDATE" /></span>}
         headerAction={toggleNotes}>
         <div className={styles.panel}>{info}{releaseNotes}{hint}{actions}</div>

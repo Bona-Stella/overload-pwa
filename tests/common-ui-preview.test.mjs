@@ -9,6 +9,7 @@ import { createReviewFixtureServer } from './fixtures/review-server.mjs'
 import { checkHomeCompletion } from './fixtures/review/check-home-completion.mjs'
 import { checkFront18Preview } from './fixtures/review/check-front18-preview.mjs'
 import { checkControlFoundation } from './fixtures/review/check-control-foundation.mjs'
+import { checkExpandedPreview } from './fixtures/review/check-expanded-preview.mjs'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 import { auditRefreshMotion } from './fixtures/review/refresh-audit.mjs'
 
@@ -24,6 +25,7 @@ async function waitFor(check, label, timeout = 12000) {
 
 test('independent common UI preview renders reusable controls and handles interaction', { timeout: 280000 }, () => runPreview())
 test('D-02 Home completion and recent records', { timeout: 60000 }, () => runPreview('home'))
+test('update, deload and authentication previews use isolated service UI', { timeout: 90000 }, () => runPreview('expanded'))
 
 async function runPreview(focus) {
   const directory = resolve('logs/common-ui-preview')
@@ -140,6 +142,12 @@ async function runPreview(focus) {
     }
     await send('Runtime.enable')
     await send('Network.enable')
+    if (focus === 'expanded') {
+      await checkExpandedPreview({ evaluate, send, waitFor, click, url })
+      assert.deepEqual(requests, [])
+      assert.deepEqual(exceptions, [])
+      return
+    }
     if (focus === 'home') {
       await send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Seoul' })
       await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })

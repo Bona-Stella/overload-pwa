@@ -24,6 +24,11 @@ const Front18Review = lazy(() => import('./Front18Review.tsx'))
 const PwaAuthReview = lazy(() => import('./PwaAuthReview.tsx'))
 const DropdownFoundationPreview = lazy(() => import('./DropdownFoundationPreview.tsx'))
 const ControlFoundationPreview = lazy(() => import('./ControlFoundationPreview.tsx'))
+const PwaUpdateReview = lazy(() => import('./PwaUpdateReview.tsx'))
+const DeloadReview = lazy(() => import('./DeloadReview.tsx'))
+const RoutinePreview = lazy(() => import('./RoutinePreview.tsx'))
+const HomeCompletionPreview = lazy(() => import('./HomeCompletionPreview.tsx'))
+const RestAudioPreview = lazy(() => import('./RestAudioPreview.tsx'))
 const refreshExamples = { success: '조회 성공', failure: '조회 실패', timeout: '응답 시간 초과' } as const
 type RefreshExample = keyof typeof refreshExamples
 
@@ -146,7 +151,12 @@ const emptyExamples = {
 
 export default function CommonUiPreview() {
   const query = new URLSearchParams(location.search)
-  const Review = query.has('pwaAuth') ? PwaAuthReview : query.has('icons') ? IconCatalogPreview : query.has('dropdowns') ? DropdownFoundationPreview : query.has('controls') ? ControlFoundationPreview : query.has('front18') ? Front18Review : null
+  const fixture = query.get('fixture')
+  const Review = query.has('pwaAuth') ? PwaAuthReview : query.has('icons') ? IconCatalogPreview
+    : query.has('dropdowns') ? DropdownFoundationPreview : query.has('controls') ? ControlFoundationPreview
+      : query.has('front18') ? Front18Review : query.has('update') || query.has('updateFrame') ? PwaUpdateReview
+        : query.has('deload') ? DeloadReview : fixture === 'routine' ? RoutinePreview
+          : fixture === 'home-completion' ? HomeCompletionPreview : fixture === 'rest-audio' ? RestAudioPreview : null
   return Review ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}><Review /></Suspense> : <ComponentExamples />
 }
 
@@ -211,6 +221,18 @@ function ComponentExamples() {
     <div className={styles.intro}>
       <h1>공통 UI Preview</h1>
       <p>검토용 예시 데이터</p>
+      <nav aria-label="검수 기능" className={styles.controls}>
+        <a href="#common-controls">공통 UI</a>
+        <a href="?fixture=routine&tab=home">홈·루틴·기록</a>
+        <a href="?front18=1&section=workout">운동 진행</a>
+        <a href="?deload=1">디로딩</a>
+        <a href="?update=1">앱 업데이트</a>
+        <a href="?pwaAuth=1&auth=1">로그인·인증</a>
+      </nav>
+      <div className={styles.controls}>
+        <a href="?fixture=home-completion">홈 완료 검수</a>
+        <a href="?fixture=rest-audio">휴식 타이머 검수</a>
+      </div>
       <a href="?dropdowns=1">드롭다운·검색·메뉴 검수</a>
       <a href="?front18=1">FRONT 18 안내·오류·복구 검수</a>
       <a href="?pwaAuth=1">PWA 관리 및 인증 검토</a>
@@ -218,7 +240,7 @@ function ComponentExamples() {
       <a href="?icons=1">UI 아이콘 카탈로그</a>
     </div>
 
-    <section className={styles.section}>
+    <section id="common-controls" className={styles.section}>
       <h2>모달</h2>
       <div className={styles.controls}>
         <ActionButton size="small" onClick={() => setDialog('recommendation')}>일반 안내</ActionButton>
@@ -330,7 +352,7 @@ function ComponentExamples() {
         <div><strong>iPad Pro</strong><StatusTag kind="activity" label="운동 진행 중" /></div>
         <div><strong>로그인된 기기 관리</strong><StatusTag kind="quantity" label="3대" /></div>
         <div><strong>이메일 로그인</strong><StatusText kind="connected" label="연결됨" /></div>
-        <div><strong>디로딩 설정</strong><StatusText kind="muted" label="미구현" /></div>
+        <div><strong>디로딩 분석</strong><StatusText kind="muted" label="꺼짐" /></div>
         <div><strong>iPhone 15 Pro</strong><StatusText kind="online" label="온라인" /></div>
         <div><strong>MacBook Air</strong><StatusText kind="offline" label="오프라인" /></div>
       </Card>}

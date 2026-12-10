@@ -11,20 +11,19 @@ import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { changeScreenPath, observeNavigation, useScreenHistory, useNavigationGuard, navigateBack, navigateTabRoot, navigateToCurrentTabRoot } from '../../app/navigation.ts'
 import { Dialog } from '../../components/Dialog'
-import { Button, Card, StatusNotice } from '../../components/ui.tsx'
+import { Button, StatusNotice } from '../../components/ui.tsx'
 import type { DeviceLogout } from './api.ts'
 import type { LogoutMode } from '../workout-online/logout-protection.ts'
 import { useAuth } from './context.ts'
-import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { LoginScreens } from './LoginScreens'
 import { LegalScreen } from './LegalScreen.tsx'
 import { legalPaths } from './legal-document.ts'
 import { AccountSettings } from './AccountSettings'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { AuthFeedback } from './AuthFeedback.tsx'
+import { AuthSessionStatus } from './AuthSessionStatus.tsx'
 import { WorkoutWorkspace } from '../workout-online/WorkoutWorkspace'
 import type { WorkspaceActions } from '../workout-online/WorkoutWorkspace'
-import { HomeStartup } from '../home/HomePanel.tsx'
 import type { ExitGuardRegistration } from '../workout-local/types.ts'
 import { OfflineResume } from '../workout-local/OfflineResume.tsx'
 import { SettingsMain } from '../settings/SettingsMain.tsx'
@@ -456,9 +455,9 @@ export function AuthApp() {
     </div>}
     {legal ? <LegalScreen document={legal} onBack={() => navigateBack(() => changeScreenPath('/', true))} /> : <>
     {state.status !== 'anonymous' && !showingOfflineEditor && !state.accountOpen && <AuthFeedback state={settingsMain ? { ...state, issue: null } : state} />}
-    {state.status === 'checking' ? checkingHome
-      ? <HomeStartup label="로그인 상태를 확인하고 있어요." /> : <LoadingSkeleton layout="auth" label="로그인 상태를 확인하고 있어요." />
-      : state.status === 'unavailable' ? !showingOfflineEditor && <Card className="auth-panel auth-recovery stack"><p className="eyebrow">CONNECTION</p><h1>연결을 확인해 주세요</h1><p className="muted">현재 로그인 상태를 확인하지 못했습니다. 연결 문제만으로 로그아웃 처리하지 않습니다.</p><Button variant="primary" className="full" disabled={busy} onClick={async () => { if (await flushLocal()) void controller.restore() }}>{busy ? '확인 중…' : '로그인 상태 다시 확인'}</Button></Card>
+    {state.status === 'checking' || state.status === 'unavailable' ? !showingOfflineEditor &&
+      <AuthSessionStatus checking={state.status === 'checking'} home={checkingHome} busy={busy}
+        onRetry={async () => { if (await flushLocal()) void controller.restore() }} />
       : authenticated && state.accountOpen ? <AccountSettings key={'account:' + state.userId} state={state} controller={controller} now={now} proofOnly={riskProofOpen} proofBackLabel={riskProofFor?.view === 'account-withdrawal' ? '회원 탈퇴 화면으로' : undefined} onBack={riskProofOpen ? () => returnFromRiskProof(false) : accountBack}
         activeEditor={activeEditor} onCurrentLogout={openLogout} /> : null}
     {authenticated && tab === 'settings' && <SettingsMain userId={state.userId} publicDemo={!!state.publicDemoDeviceId} hidden={!settingsMain || focused} busy={busy || enteringAccount} checkUpdateBlock={checkUpdateBlock} account={settingsSummary?.data ?? undefined} accountLoading={!settingsSummary || settingsSummary.request !== settingsAccountRetry} accountIssue={settingsSummary?.message}

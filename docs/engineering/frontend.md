@@ -1478,10 +1478,12 @@ F-77 조사 당시 설정 로그아웃은 화면별 로즈색 규칙보다 공�
 | [StatusIndicator](../../src/components/common-ui/StatusIndicator.tsx) | `StatusTag`와 `StatusText`에 `kind`와 라벨을 전달한다. 증량 권고는 선택적인 `onOpenDetails`로 안내를 열 수 있다. 아이콘은 [FeedbackIcon](../../src/components/common-ui/FeedbackIcon.tsx) 모듈에서 사용한다. |
 | [RecordSubpageHeader](../../src/components/RecordSubpageHeader.tsx) | 기존 헤더에 선택적인 `brandImage { src, alt, width, height }`를 추가했다. `action`이 있으면 우측은 액션을 표시한다. Preview 기본형은 [제공된 투명 4x PNG](../../src/assets/OVERLOAD_white_transparent_4x.png)를 전달하며 운영 호출부는 기존 헤더 props를 사용한다. |
 
-**개발 진입과 데이터.** [CommonUiPreview](../../tests/fixtures/review/CommonUiPreview.tsx)는 같은 컴포넌트를 호출하는 보기·상태 전환 화면이다. 기존 `AppShell`을 사용하고 탭 선택, 저장·삭제 성공, 연결 카드, 운동 검색은 브라우저 메모리 상태와 합성 데이터로 시연한다. 셸의 탭 표시용 `authenticated` 값과 실제 사용자 인증은 별개다. Preview에는 로그인 절차가 없고 테스트에서 API 요청과 IndexedDB 생성이 없음을 확인했다.
+**개발 진입과 데이터.** [CommonUiPreview](../../tests/fixtures/review/CommonUiPreview.tsx)는 같은 컴포넌트를 호출하는 보기·상태 전환 화면이다. 기존 `AppShell`을 사용하고 탭 선택, 저장·삭제 성공, 연결 카드, 운동 검색은 브라우저 메모리 상태와 합성 데이터로 시연한다. 셸의 `authenticated` 값은 탭 표시를 제어하며 인증 시연은 합성 상태와 동작을 사용한다.
 
 - 기존 4173 게이트웨이는 전용 빌드로 [검수 HTML](../../scripts/review/common-ui-preview.html)을 제공한다. 브라우저 자동 검사는 격리 Vite 환경에서 [fixture 진입점](../../tests/fixtures/review/main.tsx)의 `/common-ui-preview`를 사용한다. 앱과 Preview의 현재 주소 및 갱신 절차는 [로컬 4173 PWA 검수](#review-4173)를 따른다.
 - Vite 프로덕션 빌드에는 Preview 경로 분기, Preview 전용 부품과 4x 이미지가 포함되지 않는다. `npm run preview`는 운영 산출물을 제공한다. 운영에서도 사용하는 `Dialog`·`RecordSubpageHeader`·`SearchList`는 각 기존 호출부에서 재사용한다.
+
+**상태별 검수.** 합성 전용 `npm run review:lan`의 `/common-ui-preview.html`에서 디로딩·앱 업데이트·로그인 상태를 바로 열 수 있다. `?deload=1`은 1·7·8·9·10일차와 기간·자격·FREE 상태를, `?update=1`은 선택·필수 업데이트와 적용 결과를, `?pwaAuth=1&auth=1`은 OTP·Google 복귀·세션 확인을 제공한다. 업데이트 화면은 프레임 안에서 운영 Dialog를 사용하므로 필수 차단 중에도 바깥의 검수 상태 선택과 초기화가 가능하다. 기존 독립 경로와 FRONT 18 시연은 계속 사용할 수 있다. 신규 상태의 응답과 변경은 메모리에 두며 운영 API·IndexedDB·인증·서비스 워커를 사용하지 않는다. [격리 브라우저 검사](../../tests/fixtures/review/check-expanded-preview.mjs)
 
 **구현 당시 검증.** Chrome **320·375·393·430·1280px**에서 [공통 UI Preview 테스트](../../tests/common-ui-preview.test.mjs) 단독 실행이 통과했다. 위험 버튼 상태, 검색 범위·긴 칩, 루틴 태그 선택과 빈/로딩 상태, 로고 비율과 제목 겹침, 계정 카드·루틴 태그 목록의 로딩 전후 경계 상자와 주변 위치, 가로 넘침, 포커스와 모달 닫기, 움직임 줄이기를 확인했다. 전체 테스트 **652/652**에는 기존 홈·루틴·기록·설정 브라우저 회귀도 포함된다. TypeScript·린트·프로덕션 빌드와 Preview의 번들 제외 검사가 통과했다. 빌드는 기존 500kB 초과 청크 경고를 냈다. `logs/common-ui-round3-full.log`는 당시 전체 실행 기록이며 문서 갱신에서는 코드와 그 기록을 대조했다. iPhone Safari·설치형 PWA 실기기와 서비스 화면별 적용 검증은 후속 단계다.
 
