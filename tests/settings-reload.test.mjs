@@ -78,7 +78,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
   let deloadEligibility = { ...scope, activePeriod: false, eligibility: eligibilityFixture(deloadToday) }
   let deloadPeriod = null
   let periodSessions = []
-  const planMoves = []
+  const scheduleWrites = []
   let methodPreview
   const deloadSettings = []
   const deloadPath = api + 'deload-periods'
@@ -100,44 +100,44 @@ async function runSettingsBrowser(t, mode = 'reload') {
           .end(JSON.stringify({ latestVersion, minimumSupportedVersion, updateRequired }))
       }
       const methodPath = deloadPeriod && deloadPath + '/' + deloadPeriod.id + '/method'
-      if (previewMode && deloadPeriod?.currentMethod === 'FREE') {
+      if (deloadPeriod?.status === 'ACTIVE') {
         const periodPath = deloadPath + '/' + deloadPeriod.id
-        const restDate = path.match(/\/free-days\/(\d{4}-\d{2}-\d{2})\/rest$/)?.[1]
-        if (req.method === 'PUT' && restDate && path.startsWith(periodPath + '/')) {
-          const body = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
-          assert.equal(body.expectedVersion, deloadPeriod.version)
-          deloadPeriod = { ...deloadPeriod, version: String(Number(deloadPeriod.version) + 1),
-            restDates: [...deloadPeriod.restDates.filter(date => date !== restDate), ...(body.rest ? [restDate] : [])] }
+        const reply = changes => {
+          deloadPeriod = { ...deloadPeriod, version: String(Number(deloadPeriod.version) + 1), ...changes }
           return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...scope, period: deloadPeriod }))
         }
-        if (req.method === 'POST' && path === periodPath + '/plans') {
+        const readWrite = async () => {
           const body = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
           assert.equal(body.expectedVersion, deloadPeriod.version)
-          assert.equal(body.routineId, routine.id)
-          const plan = periodFixture(previewToday).plans[0]
-          const row = { ...plan, plannedDate: body.date, current: { ...plan.current, label: routine.name } }
-          deloadPeriod = { ...deloadPeriod, version: String(Number(deloadPeriod.version) + 1), plans: [row],
-            restDates: deloadPeriod.restDates.filter(date => date !== body.date) }
-          return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...scope, period: deloadPeriod }))
+          return body
         }
-      }
-      const planDateMatch = path.match(/^\/api\/v1\/deload-periods\/([^/]+)\/plans\/([^/]+)\/date$/)
-      if (mode === 'deload-detail' && req.method === 'PUT' && deloadPeriod && planDateMatch?.[1] === deloadPeriod.id) {
-        const id = planDateMatch[2]
-        const plan = deloadPeriod.plans.find(row => row.id === id)
-        const { expectedVersion, date, swapPlanId } = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
-        planMoves.push({ id, expectedVersion, date, swapPlanId })
-        const version = String(Number(deloadPeriod.version) + 1)
-        deloadPeriod = { ...deloadPeriod, version, plans: deloadPeriod.plans.map(row =>
-          row.id === id ? { ...row, plannedDate: date, version } : row.id === swapPlanId ? { ...row, plannedDate: plan.plannedDate, version } : row) }
-        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...scope, period: deloadPeriod }))
+        if (req.method === 'POST' && path === periodPath + '/routines') {
+          const body = await readWrite()
+          assert.equal(body.sourceRoutineId, routine.id)
+          const imported = periodFixture(previewToday).routines[0]
+          return reply({ routines: [...deloadPeriod.routines, { ...imported, content: { ...imported.content, label: routine.name } }] })
+        }
+        if (req.method === 'PUT' && path === periodPath + '/schedule') {
+          const body = await readWrite()
+          scheduleWrites.push(body.assignments)
+          const affected = new Set(body.assignments.map(row => row.date))
+          const plans = deloadPeriod.plans.filter(row => !affected.has(row.plannedDate))
+          for (const { date, routineId } of body.assignments) {
+            if (routineId === null) continue
+            const selected = deloadPeriod.routines.find(row => row.id === routineId)
+            assert.ok(selected)
+            plans.push({ id: crypto.randomUUID(), version: '0', position: 0, routineId, plannedDate: date,
+              current: selected.content, deletedAt: null })
+          }
+          return reply({ plans })
+        }
       }
       if (mode === 'deload-detail' && deloadPeriod && [methodPath, methodPath + '/options', methodPath + '/preview',
         deloadPath + '/' + deloadPeriod.id + '/complete', deloadPath + '/' + deloadPeriod.id + '/return-to-general'].includes(path)) {
         const reply = value => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...scope, ...value }))
         const { id, version, source } = deloadPeriod
         if (path.endsWith('/options')) return reply({ periodId: id, periodVersion: version, today: deloadPeriod.startDate,
-          lastPlanDate: deloadPeriod.recommendedEndDate, sourcePresetId: source.presetId, sourcePresetVersion: source.presetVersion,
+          availableDates: datesFrom(deloadPeriod.startDate).filter(date => !deloadPeriod.performedDates.includes(date)), sourcePresetId: source.presetId, sourcePresetVersion: source.presetVersion,
           options: [{ method: 'REST', split: 'REST', available: true, suggestedDates: [], issues: [] },
             { method: 'FREE', split: 'FREE', available: true, suggestedDates: [], issues: [] },
             { method: 'TWO', split: 'FRONT_BACK', available: true, suggestedDates: datesFrom(deloadPeriod.startDate).slice(0, 2), issues: [] }] })
@@ -210,7 +210,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
           return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...scope, period: deloadPeriod }))
         }
         const sample = periodFixture(previewToday)
-        deloadPeriod = { ...sample, source: latest.source, currentMethod: body.method, currentSplit: body.split, restDates: [],
+        deloadPeriod = { ...sample, source: latest.source, currentMethod: body.method, currentSplit: body.split,
+          routines: latest.generated.plans.map((plan, index) => ({ ...sample.routines[index], content: { ...sample.routines[index].content, label: plan.label } })),
           plans: latest.generated.plans.map((plan, index) => ({ ...sample.plans[index], plannedDate: plan.date, position: index,
             plan, current: { ...sample.plans[index].current, label: plan.label } })) }
         if (loseDeloadStart) {
@@ -845,7 +846,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await until(() => headingIs('디로딩 상세'), 'confirmed start opens detail')
       assert.deepEqual(deloadStarts.at(-1), deloadStarts.at(-2))
       await click('홈으로')
-      await until(() => evaluate(`document.querySelector('section[aria-label="디로딩 홈"]')?.innerText.includes('완전 휴식')`), 'complete rest period started')
+      await until(() => evaluate(`document.querySelector('section[aria-label="디로딩 홈"]')?.innerText.includes('오늘은 쉬어가는 날')`), 'complete rest period started')
       assert.deepEqual(deloadStarts.at(-1).dates, [])
       assert.deepEqual(deloadPeriod.plans, [])
       deloadPeriod = null
@@ -878,21 +879,10 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await showPlan()
       await click('변경 적용')
       const freeHome = 'section[aria-label="디로딩 홈"]'
-      await until(() => evaluate(`document.querySelector('${freeHome}')?.innerText.includes('오늘 운동 일정 미정')`), 'free period shows unassigned days')
+      await until(() => evaluate(`document.querySelector('${freeHome}')?.innerText.includes('오늘은 쉬어가는 날')`), 'free period starts with rest')
       assert.deepEqual(deloadStarts.at(-1).dates, [])
       assert.equal(deloadStarts.at(-1).method, 'FREE')
-      assert.deepEqual([deloadPeriod.plans, deloadPeriod.restDates], [[], []])
-      const configureDay = async date => {
-        await evaluate(`document.querySelector('${freeHome} button[aria-label^="${date} "]').click()`)
-        await until(() => evaluate(`(() => {
-          const button = [...document.querySelectorAll('${freeHome} button')].find(item => item.ariaLabel?.includes(' - ') && item.ariaLabel.endsWith(' 상세'));
-          if (!button) return false;
-          button.click();
-          return true;
-        })()`), 'configure unassigned date')
-        await until(() => evaluate('!!document.querySelector(\'[aria-label="자율 구성 일정"]\')'), 'free scheduling actions')
-      }
-      await configureDay(previewToday)
+      assert.deepEqual([deloadPeriod.plans, deloadPeriod.routines], [[], []])
       const clickVisible = label => until(() => evaluate(`(() => {
         const label = ${JSON.stringify(label)};
         const node = [...document.querySelectorAll('button')].find(button => button.checkVisibility() && !button.disabled
@@ -901,20 +891,31 @@ async function runSettingsBrowser(t, mode = 'reload') {
         node.click();
         return true;
       })()`), label)
-      await clickVisible('임시 루틴 생성')
-      await until(() => evaluate('!!document.querySelector(\'form[aria-label="임시 루틴 생성"]\')'), 'shared temporary routine form')
-      await clickVisible('일정 구성으로')
-      await clickVisible('휴식으로 지정')
-      await until(() => evaluate(`document.querySelector('[aria-label="자율 구성 일정"]').innerText.includes('미정으로 변경')`), 'explicit rest day saved')
-      assert.deepEqual(deloadPeriod.restDates, [previewToday])
-      await clickVisible('미정으로 변경')
-      await until(() => evaluate(`document.querySelector('[aria-label="자율 구성 일정"]').innerText.includes('휴식으로 지정')`), 'explicit rest cleared')
-      await evaluate(`document.querySelector('button[data-dropdown-label="기존 루틴 선택"]').click()`)
+      await clickVisible('루틴')
+      await clickVisible('+ 새 루틴')
+      await until(() => evaluate('!!document.querySelector(\'[aria-label="임시 루틴 생성"]\')'), 'shared temporary routine form')
+      await clickVisible('임시 루틴 목록으로')
+      await clickVisible('일반 루틴 불러오기')
+      await evaluate(`document.querySelector('button[data-dropdown-label="일반 루틴 선택"]').click()`)
       await clickVisible(routine.name)
-      await clickVisible('배정')
-      await until(() => evaluate(`document.querySelector('section[aria-label="루틴 상세"]')?.innerText.includes('${routine.name}')`), 'copied routine uses the normal detail')
+      await clickVisible('불러오기')
+      await until(() => evaluate(`document.querySelector('[aria-label="디로딩 임시 루틴"]')?.innerText.includes(${JSON.stringify(routine.name)})`), 'unassigned routine is listed')
+      assert.equal(deloadPeriod.plans.length, 0)
+      await clickVisible('홈')
+      await clickVisible('오늘만 다른 임시 루틴 선택')
+      await until(() => evaluate(`(() => {
+        const button = [...document.querySelectorAll('[aria-label="선택할 루틴"] button')].find(row => row.querySelector('strong')?.textContent === ${JSON.stringify(routine.name)});
+        if (!button || button.disabled) return false;
+        button.click(); return true;
+      })()`), 'assign imported routine today')
+      await until(() => evaluate(`!!document.querySelector('${freeHome} [data-click-action=start]:enabled')`), 'assigned routine can start')
       assert.equal(deloadPeriod.plans[0].plannedDate, previewToday)
-      assert.deepEqual(deloadPeriod.restDates, [])
+      await clickVisible('오늘만 다른 임시 루틴 선택')
+      assert.equal(await evaluate(`document.querySelector('[aria-label="선택할 루틴"] button strong').textContent`), '휴식')
+      await evaluate("document.querySelector('button[data-rest-option]').click()")
+      await until(() => evaluate(`document.querySelector('${freeHome}')?.innerText.includes('오늘은 쉬어가는 날')`), 'rest clears only the date')
+      assert.equal(deloadPeriod.plans.length, 0)
+      assert.equal(deloadPeriod.routines.length, 1)
       assert.equal(requests.some(row => row.method !== 'GET' && (row.path.startsWith(routinesPath) || row.path.startsWith(api + 'weekly-schedule'))), false)
       return
     }
@@ -1396,7 +1397,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         assert.equal(await tabsAbsent(), true)
         assert.equal(await evaluate(`document.querySelectorAll('section[aria-label="디로딩 상세"] > section').length`), 2)
         if (day === 3) {
-          assert.equal(await evaluate(`[...document.querySelector('${managementCard}').querySelectorAll('button')].map(b=>b.disabled).join(',')`), 'true,true,false')
+          assert.equal(await evaluate(`[...document.querySelector('${managementCard}').querySelectorAll('button')].map(b=>b.disabled).join(',')`), 'false,true,false')
         }
         await clickBack('홈으로')
         await until(() => evaluate(`${navBar}?.checkVisibility()`), 'active home')
@@ -1405,10 +1406,14 @@ async function runSettingsBrowser(t, mode = 'reload') {
       const [pastPlan, movingPlan] = deloadPeriod.plans
       const [, nextDate, openDate, frozenDate] = datesFrom(liveDate)
       const swapPlan = { ...movingPlan, id: '81000000-1111-4222-8333-000000000004', plannedDate: nextDate,
-        position: 2, current: { ...movingPlan.current, label: '교환 대상' } }
+        position: 2, routineId: crypto.randomUUID(), current: { ...movingPlan.current, label: '교환 대상' } }
       const frozenPlan = { ...movingPlan, id: '81000000-1111-4222-8333-000000000005', plannedDate: frozenDate,
-        position: 3, current: { ...movingPlan.current, label: '수행 연결' } }
+        position: 3, routineId: crypto.randomUUID(), current: { ...movingPlan.current, label: '수행 연결' } }
       deloadPeriod.plans.push(swapPlan, frozenPlan)
+      deloadPeriod.routines.push(...[swapPlan, frozenPlan].map(plan => ({
+        id: plan.routineId, content: plan.current, retained: false, version: '0',
+      })))
+      deloadPeriod.performedDates = [frozenDate]
       periodSessions = [deloadSession({ deloadPeriodId: deloadPeriod.id, deloadPlanId: frozenPlan.id,
         startedAt: frozenDate + 'T03:00:00Z', workoutDate: frozenDate })]
       await reloadDetail()
@@ -1443,25 +1448,25 @@ async function runSettingsBrowser(t, mode = 'reload') {
       }
       await clickBack('이전으로')
       const slotTrigger = date => `${scheduleEditor} button[data-dropdown-label^="${dateLabel(date)} "]`
-      const submitMove = async date => {
+      const submitAssignment = async (date, selected) => {
         await clickLabel('주간 일정 편집')
         for (const locked of [pastPlan.plannedDate, frozenDate]) {
           assert.equal(await evaluate(`document.querySelector('${slotTrigger(locked)}').disabled`), true)
         }
         await evaluate(`document.querySelector('${slotTrigger(date)}').click()`)
-        assert.equal(await evaluate(`!!document.querySelector('[role=option][data-value="${pastPlan.id}"], [role=option][data-value="${frozenPlan.id}"]')`), false)
-        await evaluate(`document.querySelector('[role=option][data-value="${movingPlan.id}"]').click()`)
+        await evaluate(`document.querySelector('[role=option][data-value="${selected}"]').click()`)
         await clickLabel('일정 저장')
         await clickLabel('저장')
-        await until(() => evaluate(`document.querySelector('${temporaryList}')?.checkVisibility() && !document.querySelector('${scheduleEditor}')`), 'saved move returns to temporary routines')
+        await until(() => evaluate(`document.querySelector('${temporaryList}')?.checkVisibility() && !document.querySelector('${scheduleEditor}')`), 'saved assignment returns to temporary routines')
       }
-      await submitMove(openDate)
-      await submitMove(nextDate)
-      assert.deepEqual(planMoves, [
-        { id: movingPlan.id, expectedVersion: '0', date: openDate, swapPlanId: null },
-        { id: movingPlan.id, expectedVersion: '1', date: nextDate, swapPlanId: swapPlan.id },
+      await submitAssignment(openDate, movingPlan.routineId)
+      await submitAssignment(nextDate, movingPlan.routineId)
+      assert.deepEqual(scheduleWrites, [
+        [{ date: openDate, routineId: movingPlan.routineId }],
+        [{ date: nextDate, routineId: movingPlan.routineId }],
       ])
-      assert.equal(deloadPeriod.plans.find(row => row.id === swapPlan.id).plannedDate, openDate)
+      assert.equal(deloadPeriod.plans.filter(row => row.routineId === movingPlan.routineId).length, 3)
+      assert.ok(deloadPeriod.routines.some(row => row.id === swapPlan.routineId))
       await tab('home')
       deloadPeriod = periodFixture(liveDate)
       periodSessions = []

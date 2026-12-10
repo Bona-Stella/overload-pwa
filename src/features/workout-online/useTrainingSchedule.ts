@@ -15,7 +15,6 @@ type Snapshot = {
   schedule?: LiveSchedule
   scheduleRequest?: string
   protection?: HomeProtection
-  completeRest?: boolean
   period?: Current['period']
   issue?: string
   scheduleVerified: boolean
@@ -76,7 +75,6 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
         scheduleVerified: schedule.status === 'fulfilled',
         schedule: schedule.status === 'fulfilled' ? schedule.value : !readAccessDenied(schedule.reason) && previous?.owner === owner ? previous.schedule : undefined,
         protection: protection.status === 'fulfilled' ? protection.value.status : undefined,
-        completeRest: protection.status === 'fulfilled' && protection.value.completeRest,
         period: protection.status === 'fulfilled' ? protection.value.period : !readAccessDenied(protection.reason) && previous?.owner === owner ? previous.period : undefined,
       }))
     })
@@ -107,8 +105,8 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
     if (period.userId + ':' + period.dataGeneration !== owner) return
     readFlight.current?.abort()
     const returned = period.status === 'CANCELLED' ? null : { ...period, status: period.status }
-    setSnapshot(previous => previous?.owner === owner ? { ...previous, period: returned, protection: period.status === 'CANCELLED' || period.returnedToGeneral ? null : period.status,
-      completeRest: returned?.currentMethod === 'REST' } : previous)
+    setSnapshot(previous => previous?.owner === owner ? { ...previous, period: returned,
+      protection: period.status === 'CANCELLED' || period.returnedToGeneral ? null : period.status } : previous)
     refresh()
   }
   function publishAnalysis(value: HomeAnalysis) {
@@ -147,7 +145,7 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
       }
     }
   }
-  return { schedule: current?.schedule, protection: current?.protection, completeRest: current?.completeRest, period: current?.period,
+  return { schedule: current?.schedule, protection: current?.protection, period: current?.period,
     publishPeriod, publishAnalysis, rotating: busy && saving?.type === 'rotate', analysis: analysis?.owner === owner ? analysis.value : undefined, loading, schedulePending, analysisPending, busy,
     canWrite, completionRestDay, hasPendingWrite: () => writeFlight.current !== null, issue: current?.issue, writeIssue: writeIssue?.owner === owner ? writeIssue.text : null,
     writeIssueTone: writeIssue?.owner === owner ? writeIssue.tone : undefined,

@@ -59,7 +59,7 @@ export function DeloadLifecycle({ period, active, writable, controls, periodDay,
     const complete = action === 'complete'
     void confirm({ title: complete ? '디로딩을 완료하시겠어요?' : '디로딩을 취소하시겠어요?',
       description: complete ? <><p>디로딩 운동 기록은 그대로 보존됩니다.</p><p>오늘까지 휴식을 권장하며, 내일부터 일반 운동 모드로 자동 복귀합니다.</p></>
-        : <><p>디로딩 임시 루틴이 제거되고 일반 운동 모드로 돌아갑니다.</p><p>기존 누적 훈련 주수는 유지됩니다.</p></>,
+        : <><p>일반 운동 모드로 돌아갑니다.</p><p>기존 누적 훈련 주수는 유지됩니다.</p></>,
       cancelLabel: '돌아가기', confirmLabel: complete ? '완료' : '디로딩 취소', destructive: !complete,
       onConfirm: async () => { await controls.end(period, action) },
     })
@@ -109,8 +109,8 @@ export function DeloadLifecycle({ period, active, writable, controls, periodDay,
       {returnAction}
     </> : <>
       <SettingsRow icon="refresh" title="운동 방식 다시 선택" wrapDescription
-        description={active ? workoutReason : period.hasActivity ? '실제 운동을 수행한 이후에는 변경할 수 없어요.' : '다른 운동 방식으로 일정을 다시 구성할 수 있어요.'}
-        busy={blocked || period.hasActivity} pending={busy} onClick={onMethod} />
+        description={active ? workoutReason : '다른 운동 방식으로 남은 일정을 다시 구성할 수 있어요.'}
+        busy={blocked} pending={busy} onClick={onMethod} />
       <div className={styles.lifecycleActions}>
         <InlineNotice icon={<FeedbackIcon name="info" size={16} />}>계획된 운동을 모두 수행하지 않아도 디로딩을 완료할 수 있어요.</InlineNotice>
         <div className="row">

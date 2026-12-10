@@ -61,7 +61,6 @@ export function DeloadPeriodHistory({ api, scope, data, revision, onOpen, onInva
     {selected ? <>
       <p>{periodLabel(selected.period)} · {methodLabel[selected.period.currentMethod]} · {splitLabel[selected.period.currentSplit]}</p>
       <DeloadSessionRecords records={selected.sessions} onOpen={onOpen} />
-      {selected.period.currentMethod === 'REST' && <p className="muted small">완전 휴식</p>}
     </> : <>
       {issue && <StatusNotice error>{issue}</StatusNotice>}
       {!data.history && data.historyLoading && <p role="status">기간 이력을 불러오는 중이에요.</p>}

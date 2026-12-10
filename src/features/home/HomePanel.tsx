@@ -313,7 +313,7 @@ export function HomePanel(props: Props) {
     homeFailed={!!training.issue && !data} refreshing={refreshing}
     recentRows={displayRecentRows} recentFailed={recentResult?.failed}
     canStart={canRead && editingSupported && props.localReady && !props.readIssue && training.canWrite && !holdingPlan && !props.deloadBlocked}
-    protectedView={protectedView} completeRest={training.completeRest}
+    protectedView={protectedView}
     completionRestDay={effectiveProtection === 'COMPLETED' || training.completionRestDay}
     hideChooser={effectiveProtection === 'COMPLETED'}
     headerActions={effectiveProtection === 'ACTIVE' ? <DeloadReadOnlyNotice /> : undefined}
@@ -362,7 +362,6 @@ type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutB
   onRefresh: () => void
   presetFilter?: { presets: SchedulePreset[]; activeId: string; visit: number }
   protectedView?: boolean
-  completeRest?: boolean
   completionRestDay?: boolean
   temporary?: {
     dates: string[]
@@ -370,7 +369,6 @@ type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutB
     calendar: (date: string) => { name?: string; tag?: Routine['tag']; state: ReturnType<typeof dayStatus> }
     openDay: (date: string) => void
     canOpenDay?: (date: string) => boolean
-    todayUnassigned?: boolean
     showStart: boolean
     restDescription: string
   }
@@ -402,7 +400,7 @@ export function HomeView(props: HomeViewProps) {
   const chosenSummary = data?.summaries.find(routine => routine.id === chosenId)
   const chosen = chosenId ? data?.routines.get(chosenId) : null
   const restDay = props.completionRestDay || restSelected
-    || !chosenId && !!data && !props.temporary?.todayUnassigned && (!!props.temporary || data.schedule.version !== '0')
+    || !chosenId && !!data && (!!props.temporary || data.schedule.version !== '0')
   const overview = props.week?.overview ?? data?.overview
   const emptyInitialPreset = data?.schedule.version === '0' && data.schedule.assignments.length === 0
   const todayPlan = overview?.plannedDays.find(day => day.date === today)
@@ -413,7 +411,7 @@ export function HomeView(props: HomeViewProps) {
   // Keep a confirmed result visible while Home rechecks a just-finished default routine.
   const checkingToday = showDefaultResult && !completed && !!props.finishPending
   const showPlan = !props.todayNotice && !restDay && !completed && !checkingToday
-  const hideStartForRest = restDay || props.completeRest
+  const hideStartForRest = restDay
   const voluntaryStart = props.completionRestDay && !props.protectedView && !!chosenId
   const showStart = !(props.completionRestDay && props.protectedView) && (props.attempt || props.action === 'start'
     || (props.temporary ? props.temporary.showStart && !restSelected : voluntaryStart || !hideStartForRest && !completed && !checkingToday && (!!chosenId || !!data && !props.hideChooser)))
@@ -465,7 +463,6 @@ export function HomeView(props: HomeViewProps) {
     failure={homeError ? '홈을 불러오지 못했어요.' : weekError && !active ? '이번 주 일정을 불러오지 못했어요.' : recentError ? '최근 운동을 불러오지 못했어요.' : undefined} />
   const todayMessage = props.completionRestDay ? { title: '오늘은 쉬어가는 날', description: '오늘까지 휴식을 권장해요.' }
     : completed ? { title: '오늘의 운동을 완료했어요', description: '오늘 예정된 운동을 마쳤습니다.' }
-    : !restSelected && props.temporary?.todayUnassigned ? { title: '오늘 운동 일정 미정', description: '원하는 날의 일정을 선택해 운동 루틴을 배정하거나 휴식일을 지정할 수 있어요.' }
     : restDay && !props.todayNotice ? { title: '오늘은 쉬어가는 날', description: props.temporary && restSelected
       ? '오늘은 운동하지 않고 쉬어갑니다.' : props.temporary?.restDescription ?? '정해진 휴식일입니다. 다른 루틴을 선택할 수 있습니다.' }
     : null
@@ -506,7 +503,7 @@ export function HomeView(props: HomeViewProps) {
           <button type="button" aria-pressed={restFilter} onClick={() => chooseFilter('rest')}><span>휴식</span></button>
         </div>}
         <div className={dropdown.scroll} data-dropdown-scroll role="group" aria-label="선택할 루틴">
-          <button className={dropdown.item} data-dropdown-item data-description data-rest-option type="button" aria-pressed={restSelected} disabled={chooserLocked}
+          <button className={dropdown.item} data-dropdown-item data-description data-rest-option type="button" aria-pressed={restSelected || !!props.temporary && !chosenId} disabled={chooserLocked}
             data-button-pending={props.updatingPlan || undefined}
             onClick={() => { setOverride({ date: today, routineId: null }); close() }}>
             <span className={styles.choiceTitle}><strong className={optionText.title}>휴식</strong></span><small className={optionText.description}>오늘은 운동하지 않고 쉬어갑니다.</small>
@@ -528,7 +525,7 @@ export function HomeView(props: HomeViewProps) {
       </div>}</ConnectedDropdown> : <HomePlaceholder area="chooser" />)}
       <Card aria-label="이번 주 일정" className={styles.week} aria-busy={!calendarReady && !props.weekFailed}>
         {!calendarReady ? weekError ? <ContentError embedded title="이번 주 일정을 불러오지 못했어요." action={!homeError && refresh} /> : <HomePlaceholder area="week" /> : <>
-        <div className={styles.sectionTitle}><h2>이번 주 일정</h2><span>{dates[0].slice(5).replace('-', '.')} – {dates[6].slice(5).replace('-', '.')}</span></div>
+        <div className={styles.sectionTitle}><h2>이번 주 일정</h2><span>{dates[0].slice(5).replace('-', '.')} – {dates.at(-1)?.slice(5).replace('-', '.')}</span></div>
         <div className={styles.days} ref={dayGrid} data-pointer-input={datePointer !== null || undefined} onFocus={event => {
           if (event.target.matches(':focus-visible')) setDatePointer(null)
         }} onKeyDown={() => setDatePointer(null)}>{dates.map(date => {
@@ -549,7 +546,7 @@ export function HomeView(props: HomeViewProps) {
             <span className={styles.dayInfo} data-past={date < today}>{routineLabel}</span>
           </button>
         })}</div>
-        {selectedPlan?.name || props.temporary?.canOpenDay?.(selected)
+        {(props.temporary?.canOpenDay?.(selected) ?? !!selectedPlan?.name)
           ? <button type="button" className={styles.dayDetail} aria-label={`${dayDetail} 상세`} onClick={() => props.temporary?.openDay(selected)}><span>{dayDetail}</span><Icon icon={chevronRight} size={14} /></button>
           : <p className={styles.dayDetail}><span>{dayDetail}</span></p>}
         </>}

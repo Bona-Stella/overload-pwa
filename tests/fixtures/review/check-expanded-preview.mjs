@@ -115,16 +115,25 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
       await evaluate("document.querySelector('button[data-rest-option]').click()")
       await text('오늘은 쉬어가는 날')
       await click('오늘만 다른 임시 루틴 선택')
-      await click('오늘의 원래 일정으로')
+      await waitFor(() => evaluate(`(() => {
+        const option = [...document.querySelectorAll('[aria-label="선택할 루틴"] button')].find(row => row.querySelector('strong')?.textContent === '상체 푸시 + 러닝')
+        if (!option || option.disabled) return false
+        option.click(); return true
+      })()`), 'unassigned routine can be chosen again')
       await text('상체 푸시 + 러닝')
       await select('select', 'free')
-      await text('오늘 운동 일정 미정')
-      await select('select', 'free-rest')
       await text('오늘은 쉬어가는 날')
       await select('select', 'free-frozen')
-      await waitFor(() => evaluate("!!document.querySelector('button[aria-current=date][aria-label$=\"회차 연결됨\"]')"), 'frozen routine on the calendar')
+      await waitFor(() => evaluate("!!document.querySelector('button[aria-current=date][aria-label$=\"운동 완료\"]')"), 'performed day on the calendar')
       await select('select', 'rest')
-      await text('완전 휴식 기간입니다.')
+      await text('오늘은 쉬어가는 날')
+      await click('오늘만 다른 임시 루틴 선택')
+      await waitFor(() => evaluate(`(() => {
+        const option = [...document.querySelectorAll('[aria-label="선택할 루틴"] button')].find(row => row.querySelector('strong')?.textContent === '보관한 임시 루틴')
+        if (!option || option.disabled) return false
+        option.click(); return true
+      })()`), 'retained routine can be assigned during REST')
+      await text('운동 시작')
       await select('select', 'active')
       await click('보기 전환')
       await text('일반 보기에서는 루틴과 운동 기록을 조회만 할 수 있어요.')
@@ -147,6 +156,29 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
       await text('오늘까지 휴식을 권장해요.')
       assert.equal(await evaluate("!!document.querySelector('dialog[open]')"), false)
     }
+    await select('select', 'retained')
+    await click('루틴')
+    await click('보관한 임시 루틴 메뉴')
+    await click('보관 취소')
+    await click('보관한 임시 루틴 상세')
+    await click('루틴 관리 메뉴')
+    await click('보관')
+    await click('루틴 관리 메뉴')
+    await text('보관 취소')
+    await click('이전으로')
+
+    await select('select', 'acknowledged')
+    for (const [day, three, two] of [[7, true, true], [8, false, false], [9, true, false], [10, true, true]]) {
+      await click(day + '일차')
+      await click('디로딩 상세 · 디로딩 진행 중 · ' + day + '일차')
+      await click('운동 방식 다시 선택')
+      await text('디로딩 방식 선택')
+      for (const [label, disabled] of [['주 3일 운동', three], ['주 2일 운동', two]]) {
+        assert.equal(await evaluate(`[...document.querySelectorAll('fieldset[aria-label="디로딩 운동 방식"] label')].find(row =>
+          row.textContent.trim() === ${JSON.stringify(label)}).querySelector('input').disabled`), disabled)
+      }
+    }
+    await click('1일차')
     await select('select', 'automatic')
     await text('내일부터 일반 운동 모드로 자동 복귀합니다.')
     assert.equal(await evaluate(`(() => {

@@ -8,7 +8,7 @@ import type { Scope } from '../workout-online/types.ts'
 import type { Session } from '../workout-online/types.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import { DeloadApi } from './api.ts'
-import type { Change, Choice, EligibilityView, FreePlanInput, HomeAnalysis, Period, PlanContent, Preview, StartInput } from './api.ts'
+import type { Change, Choice, EligibilityView, DeloadRoutineInput, DeloadAssignment, HomeAnalysis, Period, PlanContent, Preview, StartInput } from './api.ts'
 import { localPeriodDay } from './presentation.ts'
 
 export function usePeriodDay(period?: Period | null) {
@@ -39,13 +39,11 @@ const messages: Record<string, string> = {
   DELOAD_PERIOD_VERSION_CONFLICT: '기간이 변경됐어요. 최신 계획을 확인한 뒤 다시 선택해 주세요.',
   DELOAD_PLAN_FROZEN: '이미 시작한 임시 루틴은 변경할 수 없어요.',
   DELOAD_PLAN_DELETED: '이미 삭제된 임시 루틴이에요.',
-  DELOAD_DATE_OCCUPIED: '선택한 날짜의 배정이 변경됐어요. 최신 일정을 확인해 주세요.',
   DELOAD_DATE_CONFLICT: '선택할 수 없는 날짜예요.',
-  DELOAD_FREE_REQUIRED: '자율 구성으로 진행 중인 기간에서 일정을 직접 구성할 수 있어요.',
+  DELOAD_ROUTINE_NOT_FOUND: '이 디로딩 루틴을 찾지 못했어요.',
   DELOAD_SOURCE_ROUTINE_NOT_AVAILABLE: '선택한 루틴을 사용할 수 없어요. 루틴 목록을 다시 확인해 주세요.',
   DELOAD_METHOD_FROZEN: '이미 시작한 운동이 있어 방식을 변경할 수 없어요.',
   DELOAD_INSUFFICIENT_DATES: '남은 첫 7일 안에 선택한 운동 날짜가 들어와야 해요.',
-  DELOAD_GENERATION_WINDOW_CLOSED: '첫 7일이 지나 새 계획을 편성할 수 없어요.',
   DELOAD_PERIOD_NOT_ACTIVE: '이 기간은 현재 편집할 수 없어요.',
   DELOAD_RETURN_UNAVAILABLE: '직접 완료한 날에만 일반 모드로 복귀할 수 있어요.',
   DELOAD_PERIOD_WINDOW_CLOSED: '임시 계획을 편집할 수 있는 기간이 지났어요.',
@@ -235,16 +233,16 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
         if (await readActive(scope, signal)) throw { code: 'ACTIVE_SESSION_EXISTS' }
       }),
     clearStartIssue: () => setIssue(previous => previous?.owner === owner && previous.action === 'start' ? null : previous),
-    createPlan: (period: Period, input: FreePlanInput) => planChange('create:' + input.date, period, input,
-      (scope, change, signal) => api.createPlan(scope, period.id, { ...change, ...input }, signal)),
-    restDay: (period: Period, date: string, rest: boolean) => planChange('rest:' + date, period, { date, rest },
-      (scope, change, signal) => api.restDay(scope, period.id, date, { ...change, rest }, signal)),
-    edit: (period: Period, plan: string, content: PlanContent) => planChange('edit:' + plan, period, content,
-      (scope, change, signal) => api.edit(scope, period.id, plan, { ...change, ...content }, signal)),
-    move: (period: Period, plan: string, date: string, swapPlanId: string | null) => planChange('move:' + plan, period, { date, swapPlanId },
-      (scope, change, signal) => api.move(scope, period.id, plan, { ...change, date, swapPlanId }, signal)),
-    remove: (period: Period, plan: string) => planChange('remove:' + plan, period, {},
-      (scope, change, signal) => api.remove(scope, period.id, plan, change, signal)),
+    createRoutine: (period: Period, input: DeloadRoutineInput) => planChange('create', period, input,
+      (scope, change, signal) => api.createRoutine(scope, period.id, { ...change, ...input }, signal)),
+    edit: (period: Period, routine: string, content: PlanContent) => planChange('edit:' + routine, period, content,
+      (scope, change, signal) => api.edit(scope, period.id, routine, { ...change, ...content }, signal)),
+    retain: (period: Period, routine: string, retained: boolean) => planChange('retain:' + routine, period, { retained },
+      (scope, change, signal) => api.retain(scope, period.id, routine, { ...change, retained }, signal)),
+    schedule: (period: Period, assignments: DeloadAssignment[]) => planChange('schedule', period, { assignments },
+      (scope, change, signal) => api.schedule(scope, period.id, { ...change, assignments }, signal)),
+    remove: (period: Period, routine: string) => planChange('remove:' + routine, period, {},
+      (scope, change, signal) => api.remove(scope, period.id, routine, change, signal)),
     change: (period: Period, choice: Choice, previewToken: string) => planChange('method', period, { choice, previewToken },
       (scope, change, signal) => api.change(scope, period.id, { ...change, ...choice, previewToken }, signal)),
   }

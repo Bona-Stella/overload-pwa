@@ -18,17 +18,16 @@ import styles from '../workout-online/Routine.module.css'
 
 const weekdays = ['월', '화', '수', '목', '금', '토', '일']
 type ScheduleSlot = { slot: number; label: string; locked?: boolean; emptyLabel?: string }
-type ScheduleMove = { routineId: string; slot: number; swapId: string | null }
 const weekSlots: ScheduleSlot[] = weekdays.map((name, index) => ({ slot: index + 1, label: `${name}요일` }))
 
-export function ScheduleEditor({ state, routines, busy, readOnly = false, readRetry, onSave, onCancel, preset, navigationKey, moveOnly }: {
+export function ScheduleEditor({ state, routines, busy, readOnly = false, readRetry, onSave, onCancel, preset, navigationKey, datedSlots, lockedSummaries = [] }: {
   state: { assignments: Assignment[] }; routines: RoutineList['routines']; busy: boolean; readOnly?: boolean; readRetry?: ReactNode
-  onSave: (assignments: Assignment[], move?: ScheduleMove) => void | Promise<boolean>; onCancel: () => void; navigationKey?: string
+  onSave: (assignments: Assignment[]) => void | Promise<boolean>; onCancel: () => void; navigationKey?: string
   preset?: { controls: (leave: (action: () => void) => void) => ReactNode; onReload?: () => void; priorityId?: string; active: boolean; stale: boolean; initialApply?: boolean }
-  moveOnly?: { slots: ScheduleSlot[]; canMove: (id: string) => boolean; openSlot?: (slot: number) => void }
+  datedSlots?: ScheduleSlot[]
+  lockedSummaries?: RoutineList['routines']
 }) {
   const [draft, setDraft] = useState<Assignment[]>(() => state.assignments.map(a => ({ ...a })))
-  const [move, setMove] = useState<ScheduleMove>()
   const [filter, setFilter] = useState('all')
   const tags = routineTags.filter(tag => routines.some(r => r.tag === tag))
   const assignedIds = new Set(state.assignments.map(a => a.routineId))
@@ -38,7 +37,7 @@ export function ScheduleEditor({ state, routines, busy, readOnly = false, readRe
   const dirty = !sameAssignments(state.assignments, draft)
   const saved = useRef(false)
   const [ask, confirmation] = useConfirmation()
-  const confirmChanges = !!preset || !!moveOnly
+  const confirmChanges = !!preset || !!datedSlots
   const canLeave = (duringTraversal = false) => !confirmChanges || !dirty || ask({ title: '일정 배정 변경을 버릴까요?',
     description: <p>이미 저장한 요일 배정은 유지돼요.</p>,
     confirmLabel: '버리기', destructive: true, duringTraversal,
@@ -55,57 +54,37 @@ export function ScheduleEditor({ state, routines, busy, readOnly = false, readRe
   const assignmentFilter = filter === 'assigned' || filter === 'unassigned'
   const tagFilter = filter.startsWith('tag:')
   const canSubmit = !busy && !readOnly && !preset?.stale
-    && (moveOnly ? !!move && dirty : !preset || dirty || preset.initialApply)
-  const slots = moveOnly?.slots ?? weekSlots
+    && (datedSlots ? dirty : !preset || dirty || preset.initialApply)
+  const slots = datedSlots ?? weekSlots
   const changeAssignment = (slot: number, routineId: string) => {
-    if (!moveOnly) {
-      setDraft(values => [...values.filter(assignment => assignment.dayOfWeek !== slot), ...(routineId ? [{ dayOfWeek: slot, routineId }] : [])]
-        .sort((a, b) => a.dayOfWeek - b.dayOfWeek))
-      return
-    }
-    const destination = state.assignments.find(assignment => assignment.dayOfWeek === slot)
-    if (routineId === destination?.routineId || !routineId && !destination) {
-      setDraft(state.assignments)
-      setMove(undefined)
-      return
-    }
-    const origin = state.assignments.find(assignment => assignment.routineId === routineId)
-    if (!origin || !moveOnly.canMove(routineId) || destination && !moveOnly.canMove(destination.routineId)) return
-    setDraft(state.assignments.flatMap(assignment => assignment.dayOfWeek === origin.dayOfWeek
-      ? [{ ...assignment, dayOfWeek: slot }] : assignment.dayOfWeek === slot
-        ? [{ ...assignment, dayOfWeek: origin.dayOfWeek }] : [assignment]).sort((a, b) => a.dayOfWeek - b.dayOfWeek))
-    setMove({ routineId, slot, swapId: destination?.routineId ?? null })
+    setDraft(values => [...values.filter(assignment => assignment.dayOfWeek !== slot), ...(routineId ? [{ dayOfWeek: slot, routineId }] : [])]
+      .sort((a, b) => a.dayOfWeek - b.dayOfWeek))
   }
   return <form className={styles.scheduleEditor} data-preset={!!preset} aria-label="주간 일정 편집" onSubmit={e => { e.preventDefault(); if (canSubmit) { if (confirmChanges) setConfirm(true); else onSave(draft) } }}>
     <div className="section-heading"><h2>주간 일정 편집</h2><button data-close-text type="button" className="quiet" disabled={busy} onClick={close}>닫기</button></div>
     <p>{preset && !preset.active ? '조회 중인 일정의 배정만 저장합니다.' : '저장 즉시 적용합니다. 지난 일정과 시작한 운동의 계획은 유지합니다.'}</p>
     {preset?.controls(leave)}
-    {!moveOnly && <fieldset ref={filters} className={styles.candidateFilters} aria-label="루틴 후보 필터" disabled={filtersDisabled}>
+    <fieldset ref={filters} className={styles.candidateFilters} aria-label="루틴 후보 필터" disabled={filtersDisabled}>
       <SelectDropdown label="배정 유무" variant="filter" value={assignmentFilter ? filter : undefined} selected={assignmentFilter}
         disabled={filtersDisabled} options={[{ id: 'assigned', name: '배정 완료' }, { id: 'unassigned', name: '배정 미완료' }]} onChange={setFilter} />
       <SelectDropdown label="태그" variant="filter" value={tagFilter ? filter : undefined} selected={tagFilter}
         disabled={filtersDisabled || !tags.length} options={tags.map(tag => ({ id: `tag:${tag}`, name: tag }))} onChange={setFilter} />
       <button type="button" className={filterTags.chip} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}><span>전체 보기</span></button>
-    </fieldset>}
+    </fieldset>
     <fieldset className={styles.scheduleDays} disabled={filtersDisabled}>{slots.map(({ slot, label, locked, emptyLabel = '휴식' }) => {
       const assigned = draft.find(a => a.dayOfWeek === slot)?.routineId ?? ''
-      const original = state.assignments.find(a => a.dayOfWeek === slot)?.routineId
-      const shown = moveOnly ? routines.filter(r => r.id === assigned || moveOnly.canMove(r.id)) : candidates
+      const shown = candidates
       const options = [
         ...(priority ? [{ id: priority.id, name: `✦ 새 루틴 · ${priority.name}` }] : []),
-        { id: '', name: emptyLabel, disabled: !!moveOnly && !!original },
-        ...(moveOnly?.openSlot && !original && !assigned ? [{ id: 'open-slot', name: '일정 구성' }] : []),
+        { id: '', name: emptyLabel },
         ...(assigned && assigned !== priority?.id && !shown.some(r => r.id === assigned)
-          ? [{ id: assigned, name: routines.find(r => r.id === assigned)?.name ?? '사용할 수 없는 루틴 · 변경 필요' }] : []),
+          ? [{ id: assigned, name: (routines.find(r => r.id === assigned) ?? lockedSummaries.find(r => r.id === assigned))?.name ?? '사용할 수 없는 루틴 · 변경 필요' }] : []),
         ...shown,
       ]
       return <div className={styles.scheduleDay} key={slot}>
         <span>{label}</span>
         <SelectDropdown label={`${label} 루틴`} value={assigned} options={options} disabled={filtersDisabled || locked}
-          onChange={routineId => {
-            if (routineId === 'open-slot' && moveOnly?.openSlot) void leave(() => moveOnly.openSlot?.(slot))
-            else changeAssignment(slot, routineId)
-          }} />
+          onChange={routineId => changeAssignment(slot, routineId)} />
       </div>
     })}</fieldset>{readRetry || (preset?.onReload
       ? <Button type="button" variant="primary" disabled={busy} onClick={() => { if (preset.onReload) void leave(preset.onReload) }}>최신 일정 확인</Button>
@@ -114,11 +93,11 @@ export function ScheduleEditor({ state, routines, busy, readOnly = false, readRe
       {!dirty && <p>모든 요일을 휴식으로 적용해요.</p>}<ul>{slots.map(({ slot, label, emptyLabel = '휴식' }) => {
       const before = state.assignments.find(a => a.dayOfWeek === slot)?.routineId
       const after = draft.find(a => a.dayOfWeek === slot)?.routineId
-      const nameFor = (id?: string) => id ? routines.find(r => r.id === id)?.name ?? '사용할 수 없는 루틴' : emptyLabel
+      const nameFor = (id?: string) => id ? (routines.find(r => r.id === id) ?? lockedSummaries.find(r => r.id === id))?.name ?? '사용할 수 없는 루틴' : emptyLabel
       return before === after ? null : <li key={slot}>{label} · {nameFor(before)} {iconGlyphs.forward} {nameFor(after)}</li>
     })}</ul><div className="row"><Button type="button" variant="neutral" onClick={() => setConfirm(false)}>취소</Button><Button type="button" variant="primary" onClick={async () => {
       setConfirm(false)
-      if (await onSave(draft, move) && navigationKey) { saved.current = true; navigateBack(onCancel) }
+      if (await onSave(draft) && navigationKey) { saved.current = true; navigateBack(onCancel) }
     }}>저장</Button></div></Dialog>}
     {confirmation}
   </form>

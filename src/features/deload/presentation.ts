@@ -4,7 +4,7 @@ import type { DeloadRecordsState } from './useDeloadRecords.ts'
 import { workoutExerciseName } from '../workout-local/flow-data.ts'
 import { activeCardio, activeWeights, addDays, dateInZone, dayOfWeek, weekdays } from '../home/model.ts'
 import type { ClosedSummary, Routine, RoutineSummary, Session, StandardExercise } from '../workout-online/types.ts'
-import type { Choice, Fraction, HistoryPeriod, HomeAnalysis, Method, Option, Period, SavedPlan, Split } from './api.ts'
+import type { Choice, DeloadRoutine, Fraction, HistoryPeriod, HomeAnalysis, Method, Option, Period, Split } from './api.ts'
 
 export type DeloadBand = { id: string; from: string; through: string; ongoing?: boolean }
 
@@ -86,12 +86,10 @@ export function localPeriodDay(period: Period, now: Date) {
   const today = dateInZone(now, period.timeZone)
   return { today, day: Math.min(10, Math.max(1, datesBetween(period.startDate, today).length)) }
 }
-export function temporaryRoutine(period: Period, plan: SavedPlan): Routine {
-  const sourceId = plan.plan?.weights[0]?.sourceRoutineId ?? plan.plan?.cardio[0]?.sourceRoutineId
-  const tag = period.currentMethod === 'KEEP' && sourceId
-    ? period.source.days.find(({ routine }) => routine.id === sourceId)?.routine.tag : undefined
-  return { userId: period.userId, dataGeneration: period.dataGeneration, id: plan.id, version: plan.version, name: plan.current.label,
-    tag, cardioPlacements: plan.current.cardio, weightPlacements: plan.current.weights.map(weight => ({ ...weight, approvedWeightKg: weight.initialWeightKg })) }
+export function temporaryRoutine(period: Period, routine: Pick<DeloadRoutine, 'id' | 'version' | 'content'>): Routine {
+  const { id, version, content } = routine
+  return { userId: period.userId, dataGeneration: period.dataGeneration, id, version, name: content.label,
+    cardioPlacements: content.cardio, weightPlacements: content.weights.map(weight => ({ ...weight, approvedWeightKg: weight.initialWeightKg })) }
 }
 
 export function temporaryRoutineSummary(routine: Routine): RoutineSummary {

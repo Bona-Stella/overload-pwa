@@ -131,7 +131,7 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
       setPlanningRoute({ id, step: 'choice' })
     })
   }
-  const dateOptions = flow?.method ? datesBetween(flow.method.today, flow.method.lastPlanDate)
+  const dateOptions = flow?.method ? flow.method.availableDates
     : latestEligibility?.today ? datesBetween(latestEligibility.today, addDays(latestEligibility.today, 6)) : []
   const previewChoice = flow && flow.choice.split !== 'UPPER_LOWER' && choiceReady(flow.options.options, flow.choice, dateOptions)
     ? flow.choice : null
@@ -243,7 +243,7 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
       {flow?.method ? <div className={previewStyles.actions}>
         <Button pending={!!request || !!write || !!controls.changeUncertain} onClick={backToChoice}>뒤로 가기</Button>
         <Button variant="primary" disabled={!controls.changeUncertain && (!!preview.generated.issues.length
-          || period?.version !== flow.method.periodVersion || periodDay?.today !== flow.method.today || !!active || !!period?.hasActivity)}
+          || period?.version !== flow.method.periodVersion || periodDay?.today !== flow.method.today || !!active)}
           loading={write === 'method'} pending={!!request || !!write && write !== 'method'} keepLabelDuringLoading onClick={() => void applyMethod()}>
           {controls.changeUncertain ? '변경 결과 확인' : '변경 적용'}</Button>
       </div> : 'eligibility' in preview && startPreviewActions(preview)}

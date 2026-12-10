@@ -68,6 +68,9 @@ export function DeloadPlanMethods({ options, choice, setChoice, dates, pending }
       const selected = choice.method === method
       const expanded = selected && !collapsed
       const missing = !alternatives.length
+      const datesUnavailable = !missing && alternatives.every(option => !option.available
+        && option.issues.some(issue => issue.code === 'DELOAD_INSUFFICIENT_DATES'))
+      const unavailable = missing || datesUnavailable
       const panelId = `${name}-${method}`
       const selectedOption = alternatives.find(option => option.split === choice.split)
       const description = method === 'KEEP' || method === 'FREE' || method === 'REST' ? descriptions[method] : undefined
@@ -77,17 +80,18 @@ export function DeloadPlanMethods({ options, choice, setChoice, dates, pending }
       return <Card className={styles.planMethod} key={method} data-selected={selected || undefined}>
         <div className={styles.planMethodHeading}>
           <label className={styles.planRadio}>
-            <input type="radio" name={name} checked={selected} disabled={missing} aria-disabled={pending || undefined}
+            <input type="radio" name={name} checked={selected} disabled={unavailable} aria-disabled={pending || undefined}
               onChange={() => pickMethod(method, alternatives)} onClick={() => { if (selected && !pending) setCollapsed(false) }} />
             <strong className={styles.planMethodTitle}>{methodTitle[method]}</strong>
           </label>
-          <Button variant="quiet" shape="control" className={styles.planCollapse} disabled={missing} pending={pending}
+          <Button variant="quiet" shape="control" className={styles.planCollapse} disabled={unavailable} pending={pending}
             aria-expanded={expanded} aria-controls={panelId} aria-label={`${methodTitle[method]} ${expanded ? '접기' : '펼치기'}`}
             onClick={() => selected ? setCollapsed(expanded) : pickMethod(method, alternatives)}>
             <Icon icon={approvalChevron} />
           </Button>
         </div>
-        {missing && <p className={`${styles.planUnavailable} muted small`}>이 주간 일정에서는 선택할 수 없어요.</p>}
+        {unavailable && <p className={`${styles.planUnavailable} muted small`}>{datesUnavailable
+          ? '배정할 수 있는 날짜가 부족해요.' : '이 주간 일정에서는 선택할 수 없어요.'}</p>}
         <div id={panelId} className={styles.planMethodBody} hidden={!expanded}>
           {expanded && <>
             {description && <p className="small">{description}</p>}

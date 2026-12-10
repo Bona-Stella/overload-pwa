@@ -535,7 +535,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const periodKey = period ? [period.userId, period.dataGeneration, period.id].join(':') : null
   const deloadPlanKey = 'deload-plan:' + periodKey + ':' + tab
   const [planRoute, setDeloadPlanRoute] = useScreenHistory<DeloadPlanRoute>(deloadPlanKey, null)
-  const deloadPlanRoute = planRoute && ['detail', 'edit', 'schedule', 'free-day', 'create'].includes(planRoute.page) ? planRoute : null
+  const deloadPlanRoute = planRoute && ['detail', 'edit', 'schedule', 'import', 'create'].includes(planRoute.page) ? planRoute : null
   const [generalPeriod, setGeneralPeriod] = useState<string | null>(null)
   const [preparingGeneral, setPreparingGeneral] = useState<string | null>(null)
   const generalView = training.completionRestDay || !!periodKey && generalPeriod === periodKey
