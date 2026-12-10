@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
-import { randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { access, mkdir, readFile, open, rename, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
@@ -18,7 +18,7 @@ const privateState = join(frontend, '.local-backups/common-review')
 const output = join(frontend, 'logs/common-review')
 const lockPath = join(privateState, 'launcher.lock')
 const activePath = join(privateState, 'active.private.json')
-const currentPath = join(privateState, 'current')
+const developerBaselineDate = '2026-12-07'
 const localhost = '127.0.0.1'
 const windows = process.platform === 'win32'
 const accountEntry = '/scripts/review/account-entry.tsx'
@@ -158,6 +158,8 @@ async function manage(action) {
 
 async function serve(action, options) {
   const { port, date: requestedDate, lan: lanIp } = options
+  const developerBaseline = options['developer-baseline'] === true
+  const currentPath = join(privateState, developerBaseline ? 'developer-baseline' : 'current')
   const exerciseDemo = options['exercise-demo'] ? await readExerciseDemo() : undefined
   const { java, lan, docker, openReviewDatabase } = await preflight(port, lanIp)
   const [vite, { default: react }, { reviewFixtureEntry }, { appShell }] = await Promise.all([
@@ -192,13 +194,14 @@ async function serve(action, options) {
     await mkdir(directory, { mode: 0o700, recursive: true })
     const datePath = join(directory, 'date')
     const savedDate = await readOptional(datePath)
-    const date = requestedDate ?? savedDate ?? reviewDate()
+    const date = developerBaseline ? developerBaselineDate : requestedDate ?? savedDate ?? reviewDate()
     if (savedDate && savedDate !== date) throw new Error('Use reset to change the sample date. The existing review DB is retained.')
     if (!savedDate) await writeState(datePath, date)
     const initializedPath = join(directory, 'initialized')
     const initialScopePath = join(directory, 'initial-scenarios')
     const initialScope = await readOptional(initialScopePath)
-    if (!initialScope) await writeState(initialScopePath, options.scenarios ?? 'all')
+    const selectedScope = developerBaseline ? 'none' : options.scenarios
+    if (!initialScope) await writeState(initialScopePath, selectedScope ?? 'all')
     const initialized = await readOptional(initializedPath)
     if (!current) await writeState(currentPath, dataset)
     const routineKeyPath = join(directory, 'routine-share-hmac.private')
@@ -208,11 +211,22 @@ async function serve(action, options) {
     if (!storedRoutineKey) await writeState(routineKeyPath, routineShareHmacKey)
     const classpath = await gradleClasspath()
     database = await openReviewDatabase(docker, directory)
+    let developerOtp
+    if (developerBaseline) {
+      const otpPath = join(directory, 'developer-otp.private')
+      developerOtp = await readOptional(otpPath)
+      if (developerOtp === null) {
+        developerOtp = String(randomInt(1_000_000)).padStart(6, '0')
+        await writeState(otpPath, developerOtp)
+      }
+      if (!/^\d{6}$/.test(developerOtp)) throw new Error('Invalid developer review OTP configuration.')
+    }
     const key = randomBytes(32).toString('hex')
     const runId = randomUUID()
     processState = await startBackend(java, {
-      runId, date, scenarios: options.scenarios ?? (initialized ? 'none' : initialScope ?? 'all'), databasePort: database.port,
+      runId, date, scenarios: selectedScope ?? (initialized ? 'none' : initialScope ?? 'all'), databasePort: database.port,
       password: database.password, cluster: database.cluster, key, routineShareHmacKey, exerciseDemo,
+      developerOtp, initialized: Boolean(initialized),
     }, directory, classpath)
     const evidence = await waitFor(Promise.race([
       processState.ready,
@@ -230,7 +244,7 @@ async function serve(action, options) {
       build: { outDir, emptyOutDir: true },
       plugins: [react(), appShell(), reviewFixtureEntry(accountEntry)],
     })
-    const accessReview = reviewAccess(evidence, origins, lan, database.prepareOtpRequest)
+    const accessReview = reviewAccess(evidence, origins, lan, developerBaseline ? undefined : database.prepareOtpRequest, developerOtp)
     gateway = await vite.preview({
       configFile: false, mode: 'ui-review', envDir: false, logLevel: 'warn', build: { outDir },
       preview: { host: lan ? '0.0.0.0' : localhost, port, strictPort: true, proxy: {}, cors: false },
@@ -289,7 +303,7 @@ async function serve(action, options) {
 async function main() {
   const [action, ...args] = process.argv.slice(2)
   if (!['check', 'start', 'reset', 'status', 'stop'].includes(action)) {
-    throw new Error('Usage: npm run review:common -- <check|start|reset|status|stop> [--port 4173] [--lan PRIVATE_IP] [--scenarios all] [--date YYYY-MM-DD] [--exercise-demo]')
+    throw new Error('Usage: npm run review:common -- <check|start|reset|status|stop> [--port 4173] [--lan PRIVATE_IP] [--scenarios all] [--date YYYY-MM-DD] [--exercise-demo|--developer-baseline]')
   }
   if (action === 'status' || action === 'stop') {
     if (args.length) throw new Error('status and stop take no options.')
@@ -298,6 +312,7 @@ async function main() {
   const { values } = parseArgs({ args, options: {
     port: { type: 'string', default: '4173' }, lan: { type: 'string' },
     scenarios: { type: 'string' }, date: { type: 'string' }, 'exercise-demo': { type: 'boolean' },
+    'developer-baseline': { type: 'boolean' },
   } })
   const port = Number(values.port)
   if (!/^\d+$/.test(values.port) || !Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Use a port from 1024 to 65535.')
@@ -307,6 +322,9 @@ async function main() {
   }
   if (values['exercise-demo'] && values.scenarios !== undefined && values.scenarios !== 'none') {
     throw new Error('Exercise demo review uses the existing dataset without applying scenarios.')
+  }
+  if (values['developer-baseline'] && (action !== 'start' || values['exercise-demo'] || values.date || values.scenarios)) {
+    throw new Error('Use --developer-baseline on start without --exercise-demo, --date or --scenarios.')
   }
   if (values.date && (!/^\d{4}-\d{2}-\d{2}$/.test(values.date) || !Number.isFinite(Date.parse(values.date)) ||
       new Date(values.date).toISOString().slice(0, 10) !== values.date)) throw new Error('Use a valid date in YYYY-MM-DD format.')

@@ -22,6 +22,12 @@ PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사�
 
 Mac의 기존 공통 검수 볼륨을 백업하고 `--scenarios none`으로 재사용했다. PostgreSQL 18.6에서 Flyway V1~V69 성공 69건을 확인했다. PC 4175와 기존 LAN HTTPS 4176이 최신 앱과 Spring Health `UP`을 제공한다. 양쪽 Chromium에서 검토 계정 OTP 로그인 후 디로딩 일정 미리보기까지 확인했다. iPhone Safari와 설치형 PWA의 실기기 검수는 별도다.
 
+### developer 공식 기준 데이터 검수
+
+`npm run review:common -- start --port 4175 --lan 192.168.0.9 --developer-baseline`으로 별도 Mac 검수 볼륨을 선택한다. 이 볼륨의 첫 실행은 2026-12-07 기준 이력과 카탈로그 6판으로 `developer@overload.test`를 준비한다. 이후 같은 명령으로 시작하면 해당 볼륨과 검수 중 변경을 재사용한다. 기존 공통 볼륨은 플래그 없이 시작하면 선택된다. 볼륨을 전환할 때 기존 실행을 `stop`으로 종료한다. [기준 이력과 환경 경계](../../../overload-server/docs/engineering/test-environment.md#2026-12-09-mac-developer-기준-이력)
+
+**검토 계정으로 로그인**을 누르거나 `developer@overload.test`를 입력해 Mac 전용 고정 OTP를 사용한다. 고정 코드는 개발자 볼륨의 `developer-otp.private`에 보관하고 다시 시작할 때 재사용한다. PC는 4175 HTTP, 같은 Wi-Fi의 iPhone은 기존 신뢰 CA로 4176 HTTPS에 접속한다.
+
 ## 2026-12-04 통합 검수 실행
 
 V57 실행 이력이다. 현행 접속과 V58 전환 결과는 [L-02 전환](#2026-12-04-l-02-v58-전환)을 따른다.

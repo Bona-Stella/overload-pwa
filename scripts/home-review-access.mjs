@@ -9,7 +9,7 @@ export function reviewAccountRequest(path, method, body, email) {
   if (method !== 'POST' || !['/api/v1/auth/email-otp/request', '/api/v1/auth/email-otp/verify'].includes(path)) return true
   try { return JSON.parse(body.toString()).email === email } catch { return false }
 }
-export function reviewAccess(evidence, origins, lan, prepareOtpRequest) {
+export function reviewAccess(evidence, origins, lan, prepareOtpRequest, developerOtp) {
   const issued = new Set()
   let requestBlockedUntil = 0, lastLoginResponse = null
   const remaining = () => Math.max(0, Math.ceil((requestBlockedUntil - Date.now()) / 1000))
@@ -39,6 +39,9 @@ export function reviewAccess(evidence, origins, lan, prepareOtpRequest) {
       try { id = JSON.parse(body.toString()).challengeId } catch { json(res, 400, { code: 'INVALID_REQUEST' }); return }
       if (!issued.has(id)) { json(res, 403, { code: 'REVIEW_DELIVERY_DENIED' }); return }
       await withV22Connection(evidence, 'backend'); await withV22Connection(evidence, 'control')
+      if (developerOtp) {
+        issued.delete(id); json(res, 200, { code: developerOtp }); return
+      }
       if (evidence.reviewControlKey || [30, 31, 37, 39, 40].includes(evidence.migrations) || evidence.approvedCatalogReview?.approvedExercises === 30) {
         const delivery = await withV22Connection(evidence, 'control', async send => {
           const headers = { 'Content-Type': 'application/json' }
@@ -80,7 +83,9 @@ export function reviewAccess(evidence, origins, lan, prepareOtpRequest) {
       }
       if (path === '/api/v1/auth/email-otp/request' && upstream.statusCode === 202) {
         const value = JSON.parse(bytes.toString())
-        if (typeof value.challengeId === 'string') { issued.clear(); issued.add(value.challengeId) }
+        if (typeof value.challengeId === 'string' && (!developerOtp || value.localCode === true)) {
+          issued.clear(); issued.add(value.challengeId)
+        }
       }
       if (!res.destroyed) { res.writeHead(upstream.statusCode, upstream.headers); res.end(bytes) }
     })
