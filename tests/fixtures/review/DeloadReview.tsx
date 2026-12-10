@@ -51,8 +51,9 @@ function DeloadExample({ day, mode, attempt, controlsBar }: {
     return new WorkoutOnlineController(api, { ...store, saveSession: async () => true })
   })
   const [period, setPeriod] = useState<Period | undefined>(fixture.initialPeriod)
-  const [uncertain, setUncertain] = useState(mode === 'uncertain')
-  const [page, setPage] = useState<'home' | 'detail' | 'routines'>(period ? 'home' : 'detail')
+  const [analysis, setAnalysis] = useState(fixture.initialAnalysis)
+  const [uncertain, setUncertain] = useState(fixture.uncertain)
+  const [page, setPage] = useState<'home' | 'detail' | 'routines'>(period && mode !== 'automatic' ? 'home' : 'detail')
   const [generalView, setGeneralView] = useState(false)
   const routeKey = 'deload-review-plan:' + attempt
   const [route, setRoute] = useScreenHistory<DeloadPlanRoute>(routeKey, null)
@@ -67,17 +68,27 @@ function DeloadExample({ day, mode, attempt, controlsBar }: {
       setPeriod(value)
       if (value.status === 'CANCELLED' || value.returnedToGeneral) setPage('home')
     },
-    publishAnalysis: ignore, refresh: ignore, analysis: undefined, completeRest: period?.returnedToGeneral,
-    completionRestDay: period?.status === 'COMPLETED', loading: false, schedulePending: false, analysisPending: false,
+    publishAnalysis: setAnalysis, refresh: ignore, analysis, completeRest: period?.returnedToGeneral,
+    completionRestDay: period?.status === 'COMPLETED' && period.closedDate === fixture.today,
+    loading: false, schedulePending: false, analysisPending: false,
     canWrite: true, rotating: false, busy: false, hasPendingWrite: () => false, write: async () => null,
     issue: undefined, writeIssue: null, writeIssueTone: undefined, clearWriteIssue: ignore,
   } satisfies TrainingSchedule
   const actual = useDeloadControls({ transport: fixture.transport, scope, enabled: true, training, revision: 'preview',
     onInvalid: ignore, current: () => true, prepareTransition: async () => true, readActive: async () => null })
   const open = (next: typeof page) => { setRoute(null, true); setPage(next) }
-  const controls = { ...actual, present: actual.present ?? fixture.eligibility, close: () => open('home'),
+  const controls = { ...actual, present: actual.present ?? fixture.eligibility, close: () => {
+    if (mode === 'automatic') setPeriod(undefined)
+    open('home')
+  },
     startUncertain: uncertain || actual.startUncertain,
-    retryStart: uncertain ? async () => { setPeriod(fixture.confirmedStart); setUncertain(false); open('home'); return true } : actual.retryStart,
+    retryStart: uncertain ? async () => {
+      if (mode === 'uncertain-failure') return false
+      setPeriod(fixture.confirmedStart)
+      setUncertain(false)
+      open('detail')
+      return true
+    } : actual.retryStart,
   }
   const active = protectedPeriod?.status === 'ACTIVE' ? protectedPeriod : undefined
   const showGeneral = !!active && generalView
@@ -99,7 +110,7 @@ function DeloadExample({ day, mode, attempt, controlsBar }: {
           history: [], historyFailed: false, historyLoading: false, hasMore: false, moreHistory: ignore, coverHistory: ignore }}
         recentRecords={[]} onRoutines={() => open('routines')} onResume={ignore} onRefresh={ignore} onOpen={ignore} onHistory={ignore} />
         : <HomeView data={home} today={fixture.today} header={header} protectedView={!!protectedPeriod}
-          completionRestDay={period?.status === 'COMPLETED' && period.endReason === 'MANUAL_COMPLETION'}
+          completionRestDay={training.completionRestDay}
           headerActions={showGeneral && <DeloadReadOnlyNotice />} active={null} attempt={false} busy={false} localReady
           canStart={!protectedPeriod} issue={null} onStart={async () => {}} onResume={ignore} onRetry={ignore}
           onRefresh={ignore} onNavigate={ignore} onOpen={ignore} />}

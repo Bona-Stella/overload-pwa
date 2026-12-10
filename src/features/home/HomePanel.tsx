@@ -414,9 +414,9 @@ export function HomeView(props: HomeViewProps) {
   const checkingToday = showDefaultResult && !completed && !!props.finishPending
   const showPlan = !props.todayNotice && !restDay && !completed && !checkingToday
   const hideStartForRest = restDay || props.completeRest
-  const voluntaryStart = props.completionRestDay && !props.protectedView && !!overrideId
+  const voluntaryStart = props.completionRestDay && !props.protectedView && !!chosenId
   const showStart = !(props.completionRestDay && props.protectedView) && (props.attempt || props.action === 'start'
-    || (props.temporary ? props.temporary.showStart : voluntaryStart || !hideStartForRest && !completed && !checkingToday && (!!chosenId || !!data && !props.hideChooser)))
+    || (props.temporary ? props.temporary.showStart && !restSelected : voluntaryStart || !hideStartForRest && !completed && !checkingToday && (!!chosenId || !!data && !props.hideChooser)))
   const startLabel = props.attempt && props.temporary ? '운동 시작 결과 확인'
     : hideStartForRest && props.attempt ? '기존 시작 요청 다시 확인' : '운동 시작'
   const chooserLocked = props.updatingPlan || props.busy && !props.tabRefreshing || !!props.action || !!props.active || props.attempt || props.protectedView
@@ -465,8 +465,9 @@ export function HomeView(props: HomeViewProps) {
     failure={homeError ? '홈을 불러오지 못했어요.' : weekError && !active ? '이번 주 일정을 불러오지 못했어요.' : recentError ? '최근 운동을 불러오지 못했어요.' : undefined} />
   const todayMessage = props.completionRestDay ? { title: '오늘은 쉬어가는 날', description: '오늘까지 휴식을 권장해요.' }
     : completed ? { title: '오늘의 운동을 완료했어요', description: '오늘 예정된 운동을 마쳤습니다.' }
-    : props.temporary?.todayUnassigned ? { title: '오늘 운동 일정 미정', description: '원하는 날의 일정을 선택해 운동 루틴을 배정하거나 휴식일을 지정할 수 있어요.' }
-    : restDay && !props.todayNotice ? { title: '오늘은 쉬어가는 날', description: props.temporary?.restDescription ?? '정해진 휴식일입니다. 다른 루틴을 선택할 수 있습니다.' }
+    : !restSelected && props.temporary?.todayUnassigned ? { title: '오늘 운동 일정 미정', description: '원하는 날의 일정을 선택해 운동 루틴을 배정하거나 휴식일을 지정할 수 있어요.' }
+    : restDay && !props.todayNotice ? { title: '오늘은 쉬어가는 날', description: props.temporary && restSelected
+      ? '오늘은 운동하지 않고 쉬어갑니다.' : props.temporary?.restDescription ?? '정해진 휴식일입니다. 다른 루틴을 선택할 수 있습니다.' }
     : null
   return <section className={styles.home} aria-label={props.temporary ? '디로딩 홈' : '홈'}>
     <HomeHeader>{props.header}</HomeHeader>
@@ -504,16 +505,13 @@ export function HomeView(props: HomeViewProps) {
           {presetFilter.presets.map((preset, index) => <button key={preset.id} type="button" title={preset.name} aria-label={presetNumber(index) + '번 일정 · ' + preset.name} aria-pressed={selectedFilter === preset.id} onClick={() => chooseFilter(preset.id)}><span>{presetNumber(index)}</span></button>)}
           <button type="button" aria-pressed={restFilter} onClick={() => chooseFilter('rest')}><span>휴식</span></button>
         </div>}
-        {restFilter ? <div className={dropdown.scroll} data-dropdown-scroll role="group" aria-label="선택할 루틴">
-          <button className={dropdown.item} data-dropdown-item data-description type="button" aria-pressed={restSelected} disabled={chooserLocked}
+        <div className={dropdown.scroll} data-dropdown-scroll role="group" aria-label="선택할 루틴">
+          <button className={dropdown.item} data-dropdown-item data-description data-rest-option type="button" aria-pressed={restSelected} disabled={chooserLocked}
             data-button-pending={props.updatingPlan || undefined}
             onClick={() => { setOverride({ date: today, routineId: null }); close() }}>
             <span className={styles.choiceTitle}><strong className={optionText.title}>휴식</strong></span><small className={optionText.description}>오늘은 운동하지 않고 쉬어갑니다.</small>
           </button>
-        </div> : <>
-        {!data.summaries.length && <EmptyState embedded icon={<FeedbackIcon name="routine" size={22} />} title="등록된 루틴이 없어요" action={<Button onClick={() => { close(); props.onNavigate('routines') }}>루틴 만들러 가기</Button>} />}
-        {!!data.summaries.length && !candidates?.length && <EmptyState embedded icon={<FeedbackIcon name="search" size={22} />} title="조건에 맞는 루틴이 없어요" />}
-        {!!candidates?.length && <div className={dropdown.scroll} data-dropdown-scroll role="group" aria-label="선택할 루틴">{candidates.map(r => {
+        {!restFilter && candidates?.map(r => {
           const names = r.scheduleSummary.representativeExerciseNames.join(' · ') || '등록된 운동 없음'
           const days = (filteredPreset ?? data.schedule).assignments.filter(a => a.routineId === r.id).map(a => weekdays[a.dayOfWeek - 1]).join('·')
           const assignmentLabel = days || (presetFilter ? assignedIds.has(r.id) ? '다른 일정 배정' : '미배정' : '요일 미지정')
@@ -522,8 +520,10 @@ export function HomeView(props: HomeViewProps) {
             onClick={() => { setOverride({ date: today, routineId: r.id }); close() }}>
             <span className={styles.choiceTitle}><strong className={optionText.title} title={r.name}>{r.name}</strong><span className={optionText.description}>{assignmentLabel}</span></span><small className={optionText.description} title={names}>{names}</small>
           </button>
-        })}</div>}
-        </>}
+        })}
+        </div>
+        {!restFilter && !data.summaries.length && <EmptyState embedded icon={<FeedbackIcon name="routine" size={22} />} title="등록된 루틴이 없어요" action={<Button onClick={() => { close(); props.onNavigate('routines') }}>루틴 만들러 가기</Button>} />}
+        {!restFilter && !!data.summaries.length && !candidates?.length && !props.temporary && <EmptyState embedded icon={<FeedbackIcon name="search" size={22} />} title="조건에 맞는 루틴이 없어요" />}
         {(restSelected || overrideId) && <Button variant="quiet" onClick={() => setOverride(null)}>오늘의 원래 일정으로</Button>}
       </div>}</ConnectedDropdown> : <HomePlaceholder area="chooser" />)}
       <Card aria-label="이번 주 일정" className={styles.week} aria-busy={!calendarReady && !props.weekFailed}>

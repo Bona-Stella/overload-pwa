@@ -156,9 +156,18 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
       value.timeZone ?? training.schedule?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, signal),
       result => training.publishAnalysis(result), () => training.refresh())
   }
+  function setTimeZone(value: HomeAnalysis | undefined) {
+    return run('time-zone', async (scope, signal) => {
+      const analysis = value ?? await api.analysis(scope, signal)
+      if (analysis.timeZone) return analysis
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+      return api.setting(scope, analysis, analysis.enabled, timeZone, signal)
+    }, result => training.publishAnalysis(result), () => training.refresh())
+  }
   function start(preview: Preview) {
     const options = { ...preview.choice, dataGeneration: preview.dataGeneration, presetId: preview.source.presetId, previewToken: preview.previewToken }
     const selectionKey = JSON.stringify(options)
+    const rechecking = !!fixedStart.current
     return run('start', async (scope, signal) => {
       if (fixedStart.current && fixedStart.current.key !== selectionKey) throw { code: 'KNOWN_UNSAVED' }
       if (!await prepareTransition(scope) || signal.aborted || !current(scope)) throw { code: 'KNOWN_UNSAVED' }
@@ -178,7 +187,7 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
       retryStart.current = null
       setStartUncertain(false)
       training.publishPeriod(period)
-      setDetail(false, true)
+      setDetail(rechecking && period.status !== 'CANCELLED', true)
     }, error => {
       const unconfirmed = !!fixedStart.current && (uncertain(error) || errorCode(error) === 'KNOWN_UNSAVED')
       if (!unconfirmed) { fixedStart.current = null; retryStart.current = null }
@@ -215,7 +224,7 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
   return { api, open, close, detailOpen, opening, present, readIssue: readIssue?.owner === owner ? readIssue.message : undefined,
     busy: busy?.owner === owner ? busy.action : null, issue: issue?.owner === owner ? issue : null,
     startUncertain: startUncertain && !!fixedStart.current, changeUncertain: fixedChange.current ? changeUncertain : null,
-    setting, start, retryStart: () => retryStart.current?.(), rememberEligibility: (value: EligibilityView) => setDetails({ owner, key, value }),
+    setting, setTimeZone, start, retryStart: () => retryStart.current?.(), rememberEligibility: (value: EligibilityView) => setDetails({ owner, key, value }),
     returnToGeneral: (period: Period) => run('return', async (scope, signal) => {
       if (!await prepareTransition(scope) || signal.aborted || !current(scope)) throw { code: 'KNOWN_UNSAVED' }
       return api.returnToGeneral(scope, period.id, signal)

@@ -32,6 +32,17 @@ export function DeloadEndRetry({ controls }: { controls: DeloadControls }) {
   </StatusNotice>
 }
 
+export function DeloadStartRetry({ controls, onConfirmed }: { controls: DeloadControls; onConfirmed?: () => void }) {
+  if (!controls.startUncertain) return null
+  return <StatusNotice>
+    <strong>디로딩 시작을 확인하지 못했어요.</strong><br />
+    <span>잠시 후 다시 확인해 주세요.</span>
+    <Button loading={controls.busy === 'start'} onClick={async () => {
+      if (await controls.retryStart()) onConfirmed?.()
+    }}>다시 확인</Button>
+  </StatusNotice>
+}
+
 export function DeloadLifecycle({ period, active, writable, controls, periodDay, opening, onMethod, returnAction }: {
   period: Period; active: Session | null; writable: boolean; controls: DeloadControls
   periodDay?: { today: string; day: number }; opening: boolean; onMethod: () => void; returnAction: ReactNode
@@ -94,7 +105,7 @@ export function DeloadLifecycle({ period, active, writable, controls, periodDay,
     <h2>디로딩 관리</h2>
     {completed ? <>
       <div className={styles.lifecycleInfo}><FeedbackIcon name="info" size={16} />
-        <p>오늘까지 휴식을 권장해요.<br />내일부터 일반 운동 모드로 자동 복귀합니다.</p></div>
+        <p className={styles.returnMessage}>오늘까지 휴식을 권장하며,<br />내일부터 일반 운동 모드로 자동 복귀합니다.</p></div>
       {returnAction}
     </> : <>
       <SettingsRow icon="refresh" title="운동 방식 다시 선택" wrapDescription

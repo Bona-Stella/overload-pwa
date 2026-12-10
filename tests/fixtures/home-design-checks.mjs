@@ -61,7 +61,7 @@ export async function runHomeDesign(d) {
   await screenshot('react-chooser-393')
   const scheduleBefore=(await api('GET','/api/v1/weekly-schedule?timeZone=Asia%2FSeoul')).body
   if (!activeBefore) {
-    await evaluate(`(()=>{const b=[...document.querySelectorAll(${JSON.stringify(chooserRows)})].find(b=>b.getAttribute('aria-pressed')==='false'&&!b.disabled);b.click()})()`)
+    await evaluate(`(()=>{const b=[...document.querySelectorAll(${JSON.stringify(chooserRows + ':not([data-rest-option])')})].find(b=>b.getAttribute('aria-pressed')==='false'&&!b.disabled);b.click()})()`)
     assert.deepEqual((await api('GET','/api/v1/weekly-schedule?timeZone=Asia%2FSeoul')).body,scheduleBefore)
   }
   await send('Emulation.setDeviceMetricsOverride',{width:320,height:740,deviceScaleFactor:1,mobile:true}); assert.equal(await evaluate('document.documentElement.scrollWidth<=320'),true); await screenshot('react-home-320')

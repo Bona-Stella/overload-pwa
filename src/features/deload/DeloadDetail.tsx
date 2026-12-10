@@ -5,6 +5,7 @@ import { newId } from '../../id.ts'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
+import { WarningNotice } from '../../components/common-ui/ContentFeedback.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { recordIcons } from '../../components/icons/record.tsx'
 import { restAlertIcons } from '../../components/icons/rest-alert.tsx'
@@ -16,7 +17,7 @@ import { boundaryError } from '../home/load.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import type { Scope, Session } from '../workout-online/types.ts'
 import { presetNumber } from '../workout-online/preset-schedule.ts'
-import { DeloadEndRetry, DeloadLifecycle } from './DeloadLifecycle.tsx'
+import { DeloadEndRetry, DeloadLifecycle, DeloadStartRetry } from './DeloadLifecycle.tsx'
 import type { Choice, Eligibility, EligibilityView, MethodOptions, MethodPreview, Options, Preview } from './api.ts'
 import { choiceReady, datesBetween, deloadProgress, issueLabel, weeksLabel } from './presentation.ts'
 import { DeloadGauge } from './DeloadGauge.tsx'
@@ -187,14 +188,16 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
       onBack={preview ? backToChoice : flow ? backToDetail : controls.close}
       backLabel={preview ? '방식·요일 선택으로' : flow ? '디로딩 상세로' : '홈으로'}
       backDisabled={!!request || !!write || controls.startUncertain || controls.changeUncertain === 'method'} />
-    {issue && <StatusNotice error>{issue}</StatusNotice>}
-    {controls.startUncertain && !preview && <StatusNotice>디로딩 시작 결과를 확인하지 못했어요.
-      <Button loading={write === 'start'} onClick={() => void controls.retryStart()}>시작 결과 확인</Button>
-    </StatusNotice>}
+    {issue && !controls.startUncertain && <StatusNotice error>{issue}</StatusNotice>}
+    <DeloadStartRetry controls={controls} onConfirmed={() => {
+      setDraft(null)
+      setPlanningRoute(null, true)
+      window.scrollTo({ top: 0, behavior: 'instant' })
+    }} />
     {!period && <DeloadEndRetry controls={controls} />}
     {!flow && (period ? <DeloadLifecycle period={period} active={active} writable={!training.loading && training.protection === 'ACTIVE'}
       controls={controls} periodDay={periodDay} opening={request === 'options'} onMethod={openMethod}
-      returnAction={<ReturnToGeneral training={training} controls={controls} />} /> : <>
+      returnAction={<ReturnToGeneral training={training} controls={controls} onAutomatic={controls.close} />} /> : <>
         <DeloadAnalysisCard training={training} controls={controls} entry />
         <Card>
           <h2>회복을 위한 기간</h2>
@@ -208,8 +211,15 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
           </ul>
           <p className={`${styles.recoveryNote} muted small`}>원본 루틴과 공식 승인 중량은 그대로 유지됩니다.</p>
         </Card>
-        <DeloadEligibilityCard eligibility={latestEligibility} loading={eligibilityPending}
-          awaitingTimeZone={awaitingTimeZone} activePeriod={activePeriod} />
+        {awaitingTimeZone && !activePeriod ? <Card>
+          <div className={styles.entryHeading}><h2>운동 날짜 설정이 필요해요.</h2>
+            <span role="status"><StatusTag kind="warning" label="시간대 미확정" /></span>
+          </div>
+          <WarningNotice>운동 날짜 설정을 위해 현재 기기의 시간 설정을 저장해야 해요.</WarningNotice>
+          {controls.issue?.action === 'time-zone' && <StatusNotice error>설정하지 못했어요. 다시 시도해 주세요.</StatusNotice>}
+          <Button variant="primary" loading={write === 'time-zone'} pending={!!write && write !== 'time-zone'}
+            onClick={() => void controls.setTimeZone(training.analysis)}>현재 기기 시간으로 설정</Button>
+        </Card> : <DeloadEligibilityCard eligibility={latestEligibility} loading={eligibilityPending} activePeriod={activePeriod} />}
         <div className={styles.startPlan}>
           <Button variant="primary" disabled={!canPlan} pending={!!write} loading={request === 'options'}
             keepLabelDuringLoading onClick={() => openOptions()}>디로딩 시작 계획</Button>
@@ -241,16 +251,17 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   </section>
 
   function startPreviewActions(startPreview: Preview) {
+    if (controls.startUncertain) return null
     return <>
       {!startPreview.eligibility.eligible && !!startPreview.eligibility.reasons.length && <Card className="stack">
         <h2>디로딩 시작 자격</h2><ul className={styles.reasons}>{startPreview.eligibility.reasons.map(code => <li key={code}>{issueLabel(code)}</li>)}</ul>
       </Card>}
       <DeloadStartNotes />
       <div className={previewStyles.actions}>
-        <Button pending={!!request || !!write || controls.startUncertain} onClick={backToChoice}>뒤로 가기</Button>
-        <Button variant="primary" disabled={!controls.startUncertain && (!startPreview.eligibility.eligible || startInvalid || !!startPreview.generated.issues.length)}
+        <Button pending={!!request || !!write} onClick={backToChoice}>뒤로 가기</Button>
+        <Button variant="primary" disabled={!startPreview.eligibility.eligible || startInvalid || !!startPreview.generated.issues.length}
           loading={write === 'start'} pending={!!request || !!write && write !== 'start'} keepLabelDuringLoading onClick={() => void controls.start(startPreview)}>
-          {controls.startUncertain ? '시작 결과 확인' : startPreview.choice.method === 'FREE' ? '변경 적용' : '디로딩 시작'}</Button>
+          {startPreview.choice.method === 'FREE' ? '변경 적용' : '디로딩 시작'}</Button>
       </div>
       {startInvalid && <Button pending={!!write || !!request} disabled={controls.startUncertain} onClick={() => {
         cache.current.clear()
@@ -260,13 +271,12 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   }
 }
 
-function DeloadEligibilityCard({ eligibility, loading, awaitingTimeZone, activePeriod }: {
-  eligibility?: Eligibility; loading: boolean; awaitingTimeZone: boolean; activePeriod: boolean
+function DeloadEligibilityCard({ eligibility, loading, activePeriod }: {
+  eligibility?: Eligibility; loading: boolean; activePeriod: boolean
 }) {
-  const primaryReason = !activePeriod && !awaitingTimeZone && eligibility?.eligible === false
+  const primaryReason = !activePeriod && eligibility?.eligible === false
     ? eligibility.reasons.find(code => eligibilityChecks.some(check => check.reason === code)) : undefined
   const [kind, label, message] = activePeriod ? ['error', '시작 불가', '현재 디로딩 기간이 적용되어 있어요.'] as const
-    : awaitingTimeZone ? ['neutral', '시간대 미확정', issueLabel('AWAITING_TIME_ZONE')] as const
       : !eligibility ? ['neutral', loading ? '확인 중' : '확인 불가', loading ? '시작 자격을 확인하고 있어요.' : '시작 자격을 확인하지 못했어요.'] as const
         : eligibility.eligible ? ['success', '시작 가능', '오늘 디로딩을 시작할 수 있어요.'] as const
           : ['error', '시작 불가', primaryReason ? issueLabel(primaryReason) : '오늘은 디로딩을 시작할 수 없어요.'] as const
@@ -280,7 +290,7 @@ function DeloadEligibilityCard({ eligibility, loading, awaitingTimeZone, activeP
     {!!otherReasons?.length && <p className="muted small">{otherReasons.map(issueLabel).join(' ')}</p>}
     <ul className={styles.checklist} aria-label="시작 자격 체크리스트">
       {eligibilityChecks.map(check => {
-        const known = eligibility && !awaitingTimeZone
+        const known = eligibility
         const evidence = known && eligibility[check.field]
         // The same positive response covers no previous completion and a satisfied check.
         const met = evidence && check.field !== 'afterPreviousCompletion'
@@ -344,9 +354,13 @@ export function DeloadAnalysisSettings({ training, controls, onBack }: { trainin
   </section>
 }
 
-function ReturnToGeneral({ training, controls }: { training: TrainingSchedule; controls: DeloadControls }) {
+function ReturnToGeneral({ training, controls, onAutomatic }: { training: TrainingSchedule; controls: DeloadControls; onAutomatic?: () => void }) {
   const period = training.period
-  if (period?.status !== 'COMPLETED' || period.endReason !== 'MANUAL_COMPLETION' || period.returnedToGeneral) return null
+  if (period?.status !== 'COMPLETED' || period.returnedToGeneral) return null
+  if (period.endReason === 'AUTOMATIC_COMPLETION' && onAutomatic) {
+    return <Button variant="primary" onClick={() => { training.refresh(); onAutomatic() }}>일반 모드로 복귀</Button>
+  }
+  if (period.endReason !== 'MANUAL_COMPLETION') return null
   return <>
     {controls.issue?.action === 'return' && <StatusNotice error>{controls.issue.text}</StatusNotice>}
     <Button variant="primary" loading={controls.busy === 'return'} pending={training.loading || !!controls.busy && controls.busy !== 'return'}

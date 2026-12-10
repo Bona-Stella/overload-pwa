@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { navigateBack } from '../../app/navigation.ts'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { SelectDropdown } from '../../components/common-ui/SelectDropdown.tsx'
@@ -37,6 +38,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
   controls, exercises, activities, manufacturers, controller, generalRoutines, onRoutines, onStart, onRetryStart, action, startIssue, recentRecords,
   onOpen, onHistory, progress, sharedWorkoutBusy, onResume, onRefresh, route, setRoute, navigationKey }: PaneProps) {
   const [confirmation, dialog] = useConfirmation()
+  const [restOverride, setRestOverride] = useState<string | null>(null)
   const active = period.status === 'ACTIVE'
   const free = period.currentMethod === 'FREE'
   const restDates = new Set(period.restDates)
@@ -186,17 +188,24 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
     issue={startIssue ?? null} action={action} attempt={!!onRetryStart} busy={busy}
     localReady={!!onStart || !!onRetryStart} canStart={periodWritable && !!onStart}
     data={{ summaries, routines, schedule: { assignments, version: period.version } }}
-    hideChooser={!todayPlan || !editable(todayPlan) || !todayOptions.length || period.currentMethod === 'REST'}
-    selection={{ override: null, setOverride: selection => {
+    hideChooser={period.currentMethod === 'REST'}
+    protectedView={!periodWritable}
+    selection={{ override: restOverride === today ? { date: today, routineId: null } : null, setOverride: selection => {
+      if (!periodWritable || busy) return
+      if (!selection || selection.routineId === null) {
+        setRestOverride(selection?.date ?? null)
+        return
+      }
       const plan = todayOptions.find(option => option.id === selection?.routineId)
-      if (busy || !todayPlan || !editable(todayPlan) || !plan) return
+      if (!todayPlan || !editable(todayPlan) || !plan) return
       void confirmation({ title: '두 일정의 날짜를 맞바꿀까요?', confirmLabel: '맞교환',
         description: <p>{plan.current.label} · {shortDate(plan.plannedDate)} → {shortDate(today)}</p>,
-        onConfirm: async () => { await controls.move(period, plan.id, today, todayPlan.id) } })
+        onConfirm: async () => { if (await controls.move(period, plan.id, today, todayPlan.id)) setRestOverride(null) } })
     } }}
     temporary={{ dates: free && today > period.recommendedEndDate
       ? datesBetween(addDays(period.startDate, 3), period.maximumEndDate) : datesBetween(period.startDate, period.recommendedEndDate),
-      choices: new Set(todayOptions.map(plan => plan.id)), showStart: !!todayPlan && !frozen.has(todayPlan.id) && !!onStart,
+      choices: new Set(todayPlan && editable(todayPlan) ? todayOptions.map(plan => plan.id) : []),
+      showStart: !!todayPlan && !frozen.has(todayPlan.id) && !!onStart,
       restDescription: period.currentMethod === 'REST' ? '완전 휴식 기간입니다.' : '오늘 배정된 임시 루틴이 없어요.',
       openDay, canOpenDay: canConfigure, todayUnassigned: free && !todayPlan && !restDates.has(today),
       calendar: date => {

@@ -111,7 +111,7 @@ try {
   const scheduleBefore = (await api('GET', '/api/v1/weekly-schedule?timeZone=Asia%2FSeoul')).body
   await openHomeChooser({ evaluate, wait })
   await screenshot('routine-chooser-393')
-  const chosenName = await evaluate(`(()=>{const b=[...document.querySelectorAll(${JSON.stringify(chooserRows)})].find(b=>b.getAttribute('aria-pressed')==='false'&&!b.disabled);window.homeChosenName=b.querySelector('strong').textContent;b.click();return window.homeChosenName})()`)
+  const chosenName = await evaluate(`(()=>{const b=[...document.querySelectorAll(${JSON.stringify(chooserRows + ':not([data-rest-option])')})].find(b=>b.getAttribute('aria-pressed')==='false'&&!b.disabled);window.homeChosenName=b.querySelector('strong').textContent;b.click();return window.homeChosenName})()`)
   await wait(() => evaluate(`document.querySelector('[aria-label="오늘의 루틴"] h2').textContent===${JSON.stringify(chosenName)}`), 'today-only selection')
   assert.deepEqual((await api('GET', '/api/v1/weekly-schedule?timeZone=Asia%2FSeoul')).body, scheduleBefore)
   await screenshot('before-start-393'); passed.push('Today-only routine changes the real plan while current and pending schedule versions remain byte-equivalent')

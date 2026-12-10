@@ -72,7 +72,7 @@ import { DeloadAnalysisSettings, DeloadDetail } from '../deload/DeloadDetail.tsx
 import { DeloadReadOnlyNotice } from '../deload/DeloadReadOnlyNotice.tsx'
 import { DeloadPeriodPane } from '../deload/DeloadPeriodPane.tsx'
 import type { DeloadPlanRoute } from '../deload/DeloadPeriodPane.tsx'
-import { DeloadEndRetry, DeloadReminder } from '../deload/DeloadLifecycle.tsx'
+import { DeloadEndRetry, DeloadReminder, DeloadStartRetry } from '../deload/DeloadLifecycle.tsx'
 import { DeloadPeriodHistory } from '../deload/DeloadRecords.tsx'
 import { useDeloadRecords } from '../deload/useDeloadRecords.ts'
 import { deloadBands, periodRecordView } from '../deload/presentation.ts'
@@ -1137,9 +1137,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     {homeVisible && deloadAttempt && !activeDeloadHome && !state.active && !deloadDetailVisible && <StatusNotice>
       <Button loading={homeAction === 'retry'} onClick={() => void retryDeloadStart()}>디로딩 운동 시작 결과 확인</Button>
     </StatusNotice>}
-    {homeVisible && !deloadDetailVisible && deloadControls.startUncertain && <StatusNotice>디로딩 시작 결과를 확인하지 못했어요.
-      <Button loading={deloadControls.busy === 'start'} onClick={() => void deloadControls.retryStart()}>시작 결과 확인</Button>
-    </StatusNotice>}
+    {homeVisible && !deloadDetailVisible && <DeloadStartRetry controls={deloadControls} />}
     {homeVisible && !deloadDetailVisible && <DeloadEndRetry controls={deloadControls} />}
     {homeVisible && !deloadDetailVisible && deloadControls.issue?.action === 'return' && <StatusNotice error>{deloadControls.issue.text}</StatusNotice>}
     {deloadDetailVisible && state.scope && <DeloadDetail key={state.scope.userId + ':' + state.scope.dataGeneration} scope={state.scope}

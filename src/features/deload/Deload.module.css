@@ -111,6 +111,7 @@
 .lifecycleActions { display:grid; gap:var(--card-gap); }
 .lifecycleInfo { display:flex; align-items:center; gap:var(--card-gap-dense); color:var(--text-muted); }
 .lifecycleInfo svg { flex:none; color:var(--accent); }
+.returnMessage { word-break:keep-all; text-wrap:pretty; }
 .lifecycleInfo[data-tone='warning'], .lifecycleInfo[data-tone='warning'] svg { color:var(--status-warning); }
 .lifecycleActions button.lifecycleCancel:not(:disabled) { border-color:var(--status-missed); }
 .cancelReason { text-align:center; }

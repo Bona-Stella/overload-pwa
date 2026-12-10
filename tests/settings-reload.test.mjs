@@ -70,6 +70,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
   const deloadDates = datesFrom(deloadToday)
   const previewMode = mode === 'deload-preview'
   const previews = [], deloadStarts = []
+  let loseDeloadStart = false
   const originalDays = [1, 3, 5, 6]
   const planningPreset = '81000000-1111-4222-8333-000000000040'
   const extraRoutine = { ...bootstrap.routines[0], id: '81000000-1111-4222-8333-000000000041', name: '미배정 루틴' }
@@ -202,11 +203,20 @@ async function runSettingsBrowser(t, mode = 'reload') {
           || body.presetId !== latest.source.presetId || JSON.stringify(body.dates) !== JSON.stringify(latest.choice.dates)) {
           return res.writeHead(409, { 'content-type': 'application/json' }).end(JSON.stringify({ code: 'DELOAD_PREVIEW_STALE' }))
         }
+        const repeated = deloadStarts.at(-1)?.requestId === body.requestId
         deloadStarts.push(body)
+        if (repeated) {
+          assert.deepEqual(body, deloadStarts.at(-2))
+          return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...scope, period: deloadPeriod }))
+        }
         const sample = periodFixture(previewToday)
         deloadPeriod = { ...sample, source: latest.source, currentMethod: body.method, currentSplit: body.split, restDates: [],
           plans: latest.generated.plans.map((plan, index) => ({ ...sample.plans[index], plannedDate: plan.date, position: index,
             plan, current: { ...sample.plans[index].current, label: plan.label } })) }
+        if (loseDeloadStart) {
+          loseDeloadStart = false
+          return res.writeHead(503, { 'content-type': 'application/json' }).end(JSON.stringify({ code: 'DELOAD_DATA_UNAVAILABLE' }))
+        }
         return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...scope, period: deloadPeriod }))
       }
       if (path === analysisPath + '/settings' && req.method === 'PUT') {
@@ -828,7 +838,13 @@ async function runSettingsBrowser(t, mode = 'reload') {
         assert.equal(await evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true)
         if (width !== 320) await capturePreview(`deload-rest-${width}`, width)
       }
+      loseDeloadStart = true
       await click('디로딩 시작')
+      await until(() => evaluate("document.body.innerText.includes('디로딩 시작을 확인하지 못했어요.')"), 'start result uncertain')
+      await click('다시 확인')
+      await until(() => headingIs('디로딩 상세'), 'confirmed start opens detail')
+      assert.deepEqual(deloadStarts.at(-1), deloadStarts.at(-2))
+      await click('홈으로')
       await until(() => evaluate(`document.querySelector('section[aria-label="디로딩 홈"]')?.innerText.includes('완전 휴식')`), 'complete rest period started')
       assert.deepEqual(deloadStarts.at(-1).dates, [])
       assert.deepEqual(deloadPeriod.plans, [])
@@ -1114,15 +1130,21 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await reloadDetail()
       result = await loaded('시간대 미확정')
       assert.equal(result.disabled, true)
-      assert.deepEqual(result.checks, ['neutral', 'neutral', 'neutral', 'neutral'])
-      assert.match(result.text, /시간대가 확정된 뒤 시작할 수 있어요/)
+      assert.deepEqual(result.checks, [])
+      assert.match(result.text, /운동 날짜 설정이 필요해요\./)
 
       deloadEligibility.eligibility = eligibilityFixture(deloadToday)
+      await evaluate(`[...${entry}.querySelectorAll('button')].find(button => button.textContent.trim() === '현재 기기 시간으로 설정').click()`)
+      result = await loaded('시작 가능')
+      assert.equal(result.checked, 'true')
+      assert.equal(requests.filter(row => row.document === documents && row.path === deloadPath + '/eligibility').length, 2)
+      assert.deepEqual(deloadSettings, [{ dataGeneration: scope.dataGeneration, expectedVersion: '0', enabled: true, timeZone: 'Asia/Seoul' }])
       await evaluate(`${entry}.querySelector('[role=switch]').click()`)
+      await until(async () => (await entryRead())?.checked === 'false', 'analysis switch remains independent')
       result = await loaded('시작 가능')
       assert.equal(result.checked, 'false')
       assert.equal(requests.filter(row => row.document === documents && row.path === deloadPath + '/eligibility').length, 2)
-      assert.deepEqual(deloadSettings, [{ dataGeneration: scope.dataGeneration, expectedVersion: '0', enabled: false, timeZone: 'Asia/Seoul' }])
+      assert.deepEqual(deloadSettings.at(-1), { dataGeneration: scope.dataGeneration, expectedVersion: '1', enabled: false, timeZone: 'Asia/Seoul' })
       assert.equal(result.fill, null)
       assert.doesNotMatch(result.text, /훈련 주기 현황|유효 주/)
       assert.match(result.text, /분석이 꺼져 있습니다/)
@@ -1329,7 +1351,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       const startOn = day => new Date(Date.parse(liveDate) - (day - 1) * 86400000).toISOString().slice(0, 10)
       const clickLabel = label => until(() => evaluate(`(() => {
         const button = [...document.querySelectorAll('button')].find(button => button.checkVisibility() && !button.disabled
-          && (button.textContent.trim() === ${JSON.stringify(label)} || button.querySelector('strong')?.textContent === ${JSON.stringify(label)}));
+          && [button.textContent.trim(), button.ariaLabel, button.querySelector('strong')?.textContent].includes(${JSON.stringify(label)}));
         if (!button) return false;
         button.click();
         return true;
@@ -1614,8 +1636,11 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await clickBack('홈으로')
       await until(() => evaluate(`${navBar}?.checkVisibility() && document.body.innerText.includes('오늘은 쉬어가는 날')`), 'completed home')
       assert.equal(await evaluate(`[...document.querySelectorAll('button')].find(b => b.checkVisibility() && b.textContent.trim() === '일반 복귀')?.querySelector('[data-status-dot]') === null`), true)
-      await clickLabel('일반 복귀')
+      await clickLabel('디로딩 상세 · 디로딩 완료')
+      await until(() => lifecycle(1, '디로딩이 완료되었어요.', 'success'), 'completed detail reopened')
+      await clickLabel('일반 모드로 복귀')
       await until(() => evaluate(`document.querySelector('.app-shell').dataset.theme === 'normal' && document.body.innerText.includes('오늘은 쉬어가는 날')`), 'manual return keeps the rest card')
+      assert.equal(await evaluate("!!document.querySelector('dialog[open]')"), false)
       await reloadDetail()
       await until(() => evaluate(`document.body.innerText.includes('오늘은 쉬어가는 날')`), 'server-backed rest card restored')
       assert.equal(await evaluate(`document.body.innerText.includes('오늘만 다른 루틴 선택')`), true)
@@ -1624,6 +1649,16 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await clickLabel(routine.name)
       await until(() => evaluate(`document.body.innerText.includes('오늘은 쉬어가는 날') &&
         !!document.querySelector('button[data-click-action=start]:enabled')`), 'other routine START becomes available while Home still recommends rest')
+      await tab('routines')
+      await clickLabel(routine.name + ' 상세')
+      await until(() => evaluate(`[...document.querySelectorAll('section[aria-label="루틴 상세"] button')]
+        .some(button => button.checkVisibility() && button.textContent.trim() === '편집' && !button.disabled)`), 'routine editing opens after manual return')
+      await clickBack('루틴 목록으로')
+      await tab('home')
+      deloadPeriod = null
+      await reloadDetail()
+      await until(() => evaluate(`document.querySelector('.app-shell')?.dataset.theme === 'normal' &&
+        !document.body.innerText.includes('오늘까지 휴식을 권장해요.')`), 'next-day current response restores ordinary home')
 
       return
     }
