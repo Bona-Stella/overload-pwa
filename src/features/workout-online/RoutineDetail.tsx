@@ -14,13 +14,13 @@ import { dayNames } from './routine-schedule.ts'
 import type { CardioActivity, Manufacturer, Routine, StandardExercise } from './types.ts'
 import styles from './RoutineDetail.module.css'
 
-type Metric = { label: string; value: string | number | null; unit?: string }
+type Metric = { label: string; value: string | number | null; unit?: string; highlighted?: boolean }
 
-function Metrics({ values }: { values: Metric[] }) {
-  return <dl className={styles.metrics} style={{ gridTemplateColumns: `repeat(${values.length}, minmax(0, 1fr))` }}>
-    {values.map(({ label, value, unit }) => <div key={label}>
+export function Metrics({ values, className }: { values: Metric[]; className?: string }) {
+  return <dl className={className ? `${styles.metrics} ${className}` : styles.metrics} style={{ gridTemplateColumns: `repeat(${values.length}, minmax(0, 1fr))` }}>
+    {values.map(({ label, value, unit, highlighted }) => <div key={label}>
       <dt>{label}</dt>
-      <dd data-missing={value == null || undefined}>{value ?? '—'}{value != null && unit && <> <small>{unit}</small></>}</dd>
+      <dd data-highlighted={highlighted || undefined} data-missing={value == null || undefined}>{value ?? '—'}{value != null && unit && <> <small>{unit}</small></>}</dd>
     </div>)}
   </dl>
 }
@@ -32,19 +32,22 @@ export function ExerciseHeading({ index, name, as: Heading = 'h3' }: { index: nu
   </Heading>
 }
 
-export function RoutineDetailTag({ tag }: { tag: NonNullable<Routine['tag']> }) {
-  return <span className={styles.tag}>{tag}</span>
+export function RoutineDetailTag({ tag, uniform = false }: { tag: NonNullable<Routine['tag']>; uniform?: boolean }) {
+  return <span className={styles.tag} data-uniform-width={uniform || undefined}>{uniform ? <span>{tag}</span> : tag}</span>
 }
 
-export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleLoading, timeZone, managementBlocked, managementPending = false, deleting, memoActive = true, memosPrepared = false, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retry, showSchedule = true, temporaryPlan }: {
+type RoutineScheduleEntry = { id: string; name: string; number: string; days: number[] }
+
+export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleEntries, scheduleLoading, timeZone, managementBlocked, managementPending = false, deleting, memoActive = true, memosPrepared = false, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retry, showSchedule = true, temporary = false }: {
   routine: Routine; exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; presets?: SchedulePreset[]
   scheduleLoading?: boolean; timeZone?: string; managementBlocked: boolean; managementPending?: boolean; memoActive?: boolean; memosPrepared?: boolean
   onBack: () => void; backLabel?: string; onEdit?: () => void; onDelete?: () => void; deleting?: boolean; retry?: ReactNode; showSchedule?: boolean
-  temporaryPlan?: { date: string; onMove?: () => void }
+  temporary?: boolean; scheduleEntries?: RoutineScheduleEntry[]
 }) {
   const weights = activeWeights(routine)
   const cardio = activeCardio(routine)
-  const entries = presets && routinePresetEntries(presets, routine.id)
+  const entries = scheduleEntries ?? (presets && routinePresetEntries(presets, routine.id)
+    .map(({ preset, number, days }) => ({ id: preset.id, name: preset.name, number, days })))
   const created = routine.createdAt ? new Date(routine.createdAt) : null
   return <section className={styles.detail} aria-label="루틴 상세">
     <RecordSubpageHeader title="루틴 상세" onBack={onBack} backLabel={backLabel}
@@ -80,8 +83,8 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
             {equipment && <span title={equipment}>{equipment}</span>}
           </div>
           <Metrics values={[
-            { label: (temporaryPlan ? '목표' : '승인') + (placement.loadSemantics === 'ASSISTANCE' ? ' 보조 중량' : ' 중량'),
-              value: temporaryPlan ? placement.initialWeightKg : placement.approvedWeightKg, unit: 'kg' },
+            { label: (temporary ? '목표' : '승인') + (placement.loadSemantics === 'ASSISTANCE' ? ' 보조 중량' : ' 중량'),
+              value: temporary ? placement.initialWeightKg : placement.approvedWeightKg, unit: 'kg' },
             { label: '본세트', value: placement.setCount },
             { label: '최소 반복', value: placement.minReps },
             { label: '최대 반복', value: placement.maxReps },
@@ -104,13 +107,10 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
     </section>
     {showSchedule && <section className={styles.group} aria-label="주간 일정 배정">
       <div className={styles.groupHeading}><h2>WEEKLY SCHEDULE</h2>{entries && <span>총 {entries.length}개 일정</span>}</div>
-      {temporaryPlan ? <Card className={styles.schedule}><div className="row">
-        <time dateTime={temporaryPlan.date}>{temporaryPlan.date.replaceAll('-', '.')}</time>
-        {temporaryPlan.onMove && <Button compact pending={managementPending} disabled={managementBlocked && !managementPending} onClick={temporaryPlan.onMove}>날짜 변경</Button>}
-      </div></Card> : entries?.length ? <Card className={styles.schedule}>
-        <ol>{entries.map(({ preset, number, days }) => <li key={preset.id}>
+      {entries?.length ? <Card className={styles.schedule}>
+        <ol>{entries.map(({ id, name, number, days }) => <li key={id}>
           <span className={styles.number}>{number}</span>
-          <span className={styles.truncate} title={preset.name}>{preset.name}</span>
+          <span className={styles.truncate} title={name}>{name}</span>
           <span className={styles.weekdays} aria-label="배정 요일">
             {days.toSorted((a, b) => a - b).map(day => <span key={day}>{dayNames[day - 1]}</span>)}
           </span>

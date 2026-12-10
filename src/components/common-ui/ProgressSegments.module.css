@@ -1,0 +1,5 @@
+.segments { display: flex; flex-wrap: nowrap; gap: var(--segment-gap, 2px); }
+.segments span { flex: 1; min-width: 0; height: var(--segment-height, 4px); border-radius: 4px; background: var(--line); }
+.segments span[data-filled] { background: var(--accent); }
+.segments span[data-extension] { background: var(--surface-warning); }
+.segments span[data-extension][data-filled] { background: var(--status-warning); }

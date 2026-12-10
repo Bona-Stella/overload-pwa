@@ -77,3 +77,4 @@
 }
 
 @media (max-width: 374px) { .activityTrendValue { font-size: 9px; } }
+.deloadLegend { color: var(--accent); }

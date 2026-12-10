@@ -11,6 +11,7 @@ import { moveOrderItem, useDragOrder } from '../../components/useDragOrder.ts'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { accountIcons } from '../../components/icons/account.tsx'
 import { arrowRight } from '../../components/icons/common.tsx'
+import { periodCalendar } from '../../components/icons/period.tsx'
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { approvalChevron } from '../../components/icons/workout.tsx'
 import { addDays, dayOfWeek, weekdays } from '../home/model.ts'
@@ -18,25 +19,34 @@ import { routineTags } from '../home/tags.ts'
 import { CardioGoalMetrics } from '../workout-online/CardioGoalRows.tsx'
 import { cardioGoalValues } from '../workout-online/cardio-draft.ts'
 import { ExerciseHeading, RoutineDetailTag } from '../workout-online/RoutineDetail.tsx'
-import type { GeneratedPlan, Preview } from './api.ts'
+import type { GeneratedPlan, Period, PlanPreview } from './api.ts'
 import { datesBetween, deloadDateLabel, issueLabel, methodTitle, splitLabel } from './presentation.ts'
 import styles from './DeloadPreview.module.css'
 
 type Reorder = (dates: string[], onReady: () => void) => void
 
-export function DeloadPreview({ preview, sourceName, locked, reordering, onReorder }: {
-  preview: Preview; sourceName?: string; locked: boolean; reordering: boolean; onReorder: Reorder
+export function DeloadPreview({ preview, sourceName, changePeriod, locked, reordering, onReorder }: {
+  preview: PlanPreview; sourceName?: string; changePeriod?: Period; locked: boolean; reordering: boolean; onReorder: Reorder
 }) {
   const { source, choice, generated } = preview
   const rest = choice.method === 'REST'
+  const free = choice.method === 'FREE'
+  const keep = choice.method === 'KEEP'
   const compressed = choice.method === 'TWO' || choice.method === 'THREE'
-  const end = addDays(source.today, 6)
+  const end = changePeriod?.recommendedEndDate ?? addDays(source.today, 6)
+  const plans = generated.plans.filter(plan => plan.weights.length || plan.cardio.length)
+    .sort((a, b) => a.date.localeCompare(b.date))
+  const identify = (plan: GeneratedPlan) => keep ? plan.date : plan.label
+  const [expanded, setExpanded] = useState(() => plans[0] ? identify(plans[0]) : null)
+  const selectedDate = plans.find(plan => identify(plan) === expanded)?.date ?? null
+  const toggle = (key: string) => setExpanded(current => current === key ? null : key)
   return <>
     <Card className={styles.summary} aria-label="선택한 디로딩 방식">
       <div className={styles.summaryTitle}><h2>{methodTitle[choice.method]}</h2>
         {compressed && <StatusTag kind="activity" label={choice.split === 'PPL' ? 'PPL 분배' : splitLabel[choice.split]} />}
       </div>
-      {rest ? <p className="muted small">7일간 운동 계획 없이 휴식합니다.</p> : <>
+      {free ? <p className="muted small">정해진 운동 일정 없이 자유롭게 운동을 구성합니다.</p>
+        : rest ? <p className="muted small">{changePeriod ? '남은 기간 동안 운동 계획 없이 휴식합니다.' : '7일간 운동 계획 없이 휴식합니다.'}</p> : <>
         {sourceName && <div className={styles.source}><p className="muted small">선택한 주간 루틴 일정</p><strong>{sourceName}</strong></div>}
         <p className="muted small">원본 루틴을 기준으로 디로딩 운동 구성을 비교합니다.</p>
       </>}
@@ -44,39 +54,43 @@ export function DeloadPreview({ preview, sourceName, locked, reordering, onReord
     <Card className={styles.period} aria-label="디로딩 예정 기간">
       <div className={styles.periodHeading}>
         <h2>디로딩 예정 기간</h2>
-        <p className={`${styles.dateRange} muted small`}><time dateTime={source.today}>{deloadDateLabel(source.today)}</time> ~ <time dateTime={end}>{deloadDateLabel(end)}</time></p>
+        <p className={`${styles.dateRange} muted small`}><time dateTime={changePeriod?.startDate ?? source.today}>{deloadDateLabel(changePeriod?.startDate ?? source.today)}</time> ~ <time dateTime={end}>{deloadDateLabel(end)}</time></p>
         <StatusTag kind="success" label="권장 7일" />
       </div>
-      {!rest && <WeekDateGrid label="디로딩 예정 운동 요일" today={source.today} days={datesBetween(source.today, end).map(date => {
+      {!rest && !free && <WeekDateGrid label="디로딩 예정 운동 요일" today={source.today} selected={selectedDate} disabled={reordering}
+        onSelect={date => {
+          const plan = plans.find(plan => plan.date === date)
+          if (plan) toggle(identify(plan))
+        }} days={datesBetween(source.today, end).map(date => {
           const weekday = weekdays[dayOfWeek(date) - 1]
-          const workout = choice.dates.includes(date)
-          return { date, weekday, label: `${deloadDateLabel(date)}요일 · ${workout ? '운동' : '휴식'}`,
+          const workout = plans.some(plan => plan.date === date)
+          return { date, weekday, selectable: workout, label: `${deloadDateLabel(date)}요일 · ${workout ? '운동' : '휴식'}`,
             info: workout ? iconGlyphs.check : '휴식', infoLabel: workout ? '운동' : undefined,
-            infoStatus: workout ? 'complete' : undefined }
+            infoStatus: workout ? 'workout' : undefined }
       })} />}
     </Card>
     {!!generated.issues.length && <ul className={styles.issues} role="alert">
       {[...new Set(generated.issues.map(entry => issueLabel(entry.code)))].map(issue => <li key={issue}>{issue}</li>)}
     </ul>}
-    {rest ? <Card className={styles.rest}>
-      <DeloadMoon />
-      <div><h2>이번 기간은 완전 휴식</h2><p className="muted small">예정된 운동 루틴 없이 7일간 휴식하는 일정입니다.</p></div>
-    </Card> : <PreviewRoutines preview={preview} locked={locked} reordering={reordering} onReorder={onReorder} />}
+    {rest || free ? <Card className={styles.rest}>
+      {free ? <Icon icon={periodCalendar} size={24} /> : <DeloadMoon />}
+      {free ? <div><h2>이번 기간은 자율 구성</h2><p className="muted small">미리 배정된 운동 루틴이 없습니다.</p>
+        <p className="muted small">디로딩 시작 후 원하는 날에 운동 루틴을 직접 구성할 수 있습니다.</p></div>
+        : <div><h2>이번 기간은 완전 휴식</h2><p className="muted small">{changePeriod ? '남은 기간에 예정된 운동 루틴이 없어요.' : '예정된 운동 루틴 없이 7일간 휴식하는 일정입니다.'}</p></div>}
+    </Card> : <PreviewRoutines preview={preview} sorted={plans} identify={identify} expanded={expanded} toggle={toggle}
+      locked={locked} reordering={reordering} onReorder={onReorder} />}
   </>
 }
 
-function PreviewRoutines({ preview, locked, reordering, onReorder }: {
-  preview: Preview; locked: boolean; reordering: boolean; onReorder: Reorder
+function PreviewRoutines({ preview, sorted, identify, expanded, toggle, locked, reordering, onReorder }: {
+  preview: PlanPreview; sorted: GeneratedPlan[]; identify: (plan: GeneratedPlan) => string
+  expanded: string | null; toggle: (key: string) => void; locked: boolean; reordering: boolean; onReorder: Reorder
 }) {
   const id = useId()
   const keep = preview.choice.method === 'KEEP'
-  const identify = (plan: GeneratedPlan) => keep ? plan.date : plan.label
-  const sorted = preview.generated.plans.filter(plan => plan.weights.length || plan.cardio.length)
-    .sort((a, b) => a.date.localeCompare(b.date))
   const [displayOrder, setDisplayOrder] = useState<string[]>([])
   const plans = displayOrder.length ? displayOrder.flatMap(date => sorted.filter(plan => plan.date === date)) : sorted
   const ids = plans.map(identify)
-  const [expanded, setExpanded] = useState<string | undefined>(ids[0])
   const [moveNotice, setMoveNotice] = useState('')
   const sorting = useDragOrder<'preview'>(move)
 
@@ -114,11 +128,11 @@ function PreviewRoutines({ preview, locked, reordering, onReorder }: {
           data-expanded={open || undefined}
           style={sorting.rowStyle('preview', index)}>
           <div className={styles.routineHeader}>
-            <h3><time dateTime={plan.date}>{deloadDateLabel(plan.date)}요일</time>{tag && <RoutineDetailTag tag={tag} />}<span>{title}</span></h3>
+            <h3><time dateTime={plan.date}>{deloadDateLabel(plan.date)}요일</time>{tag && <RoutineDetailTag tag={tag} uniform />}<span>{title}</span></h3>
             <DragOrderHandle disabled={plans.length < 2} aria-disabled={locked || undefined} aria-label={`${title} 순서 이동`}
               aria-keyshortcuts={plans.length > 1 ? 'ArrowUp ArrowDown' : undefined} {...(!locked && sorting.handleProps('preview', key, ids, index))} />
             <Button variant="quiet" shape="control" className={styles.collapse} aria-label={`${title} ${open ? '접기' : '펼치기'}`}
-              aria-controls={panel} aria-expanded={open} pending={!!sorting.drag} onClick={() => setExpanded(open ? undefined : key)}>
+              aria-controls={panel} aria-expanded={open} pending={!!sorting.drag || reordering} onClick={() => toggle(key)}>
               <Icon icon={approvalChevron} />
             </Button>
           </div>

@@ -78,6 +78,7 @@ type InitialWeight<Approved> = PlannedWeight & { sessionExerciseId: UUID; source
 type OriginWeight = PlannedWeight & { id: UUID; approvedWeightKg: Decimal | null; deletedAt: Instant | null; loadSemantics?: LoadSemantics }
 type OriginCardio = { id: UUID; plan: CardioPlan; deletedAt: Instant | null }
 type SourcePlacement = { sourceWeekday: number; sourceRoutineId: UUID; sourceVersion: Counter }
+  | { sourceWeekday: null; sourceRoutineId: null; sourceVersion: null }
 export type DeloadOrigin = { periodId: UUID; planId: UUID; version: Counter; date: string; timeZone: string;
   content: { label: string; weights: OriginWeight[]; cardio: OriginCardio[] };
   initialSource: { label: string; date: string;

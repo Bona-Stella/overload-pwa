@@ -1,4 +1,4 @@
-import { deloadWriteRequest, exerciseDemoRequest, workoutResetPath } from './api.ts'
+import { deloadPreviewRequest, deloadWriteRequest, exerciseDemoRequest, workoutResetPath } from './api.ts'
 import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
 import { combinationMemoRoot } from '../workout-online/combination-memo-contract.ts'
 import { AuthApi, AuthError } from './api.ts'
@@ -509,7 +509,7 @@ export class AuthController {
       if (current() && !reconcileReset && !exerciseDemoRequest(path)
         && error instanceof AuthError && ['NETWORK', 'TIMEOUT'].includes(error.code)) {
         const readOnly = path === routineExportPath || method === 'GET' || method === 'POST' &&
-          (path === '/api/v1/deload-periods/preview' || /^\/api\/v1\/workout-sessions\/recent-(performance|cardio)\/lookup$/.test(path))
+          (deloadPreviewRequest(path) || /^\/api\/v1\/workout-sessions\/recent-(performance|cardio)\/lookup$/.test(path))
         const recoverableWorkoutWrite = path === routineImportPath || method === 'POST' && /^\/api\/v1\/workout-sessions(?:\/deload|\/[0-9a-f-]+\/(?:finish|takeover|abandon))?$/.test(path)
           || method === 'PUT' && (/^\/api\/v1\/workout-sessions\/[0-9a-f-]+\/snapshot$/.test(path)
             || path.startsWith(combinationMemoRoot))

@@ -12,7 +12,8 @@
 .period .periodHeading { gap: clamp(4px, 1.6vw, var(--card-gap-dense)); white-space: nowrap; }
 .period .periodHeading h2 { font-size: clamp(12px, 3.7vw, var(--type-card-title-size)); }
 .periodHeading .dateRange { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
-.period :global([data-week-grid] [data-week-day][aria-current='date'])::after { border-color: transparent; }
+.period :global([data-week-grid] [data-week-day][aria-current='date']:not([aria-pressed='true']))::after { border-color: transparent; }
+.period :global([data-week-grid] [data-week-day]) { padding-inline: 4px; }
 .period :global([data-week-info]) {
   display: grid;
   place-items: center;
@@ -20,7 +21,7 @@
   font-size: var(--font-metadata);
   color: var(--text-muted);
 }
-.period :global([data-week-info][data-state='complete']) { color: var(--status-done); font-size: 14px; }
+.period :global([data-week-info][data-state='workout']) { color: var(--accent); font-size: 14px; }
 .issues { margin: 0; padding-inline-start: 1.4rem; color: var(--status-danger-text); }
 
 .routine { min-width: 0; gap: 0; padding-block: var(--card-gap-title); }
@@ -40,7 +41,7 @@
 }
 .routineHeader h3 > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .routineHeader time { color: var(--text-muted); font-size: clamp(11px, 3.2vw, 12px); }
-.routine[data-expanded] .routineHeader time { color: var(--normal-accent); }
+.routine[data-expanded] .routineHeader time { color: var(--accent); }
 .routineHeader > button:first-of-type { grid-area: 1 / 2; z-index: 1; text-align: end; }
 .routineHeader > button:first-of-type > span { margin-inline-end: var(--card-gap-dense); }
 .routineHeader .collapse {
@@ -62,7 +63,7 @@
 .labels { padding-block: var(--card-gap-dense); font-size: 12px; }
 .labels > :last-child { grid-column: 3; justify-self: end; }
 .labels > :last-child, .values > :last-child { color: var(--accent-value); }
-.values > svg { align-self: center; color: var(--normal-accent); }
+.values > svg { align-self: center; color: var(--accent); }
 .weightValues > svg { transform: translateX(-3px); }
 .exercise { display: grid; min-width: 0; gap: var(--card-gap-title); padding-block: var(--card-gap-dense); border-block-start: 1px solid var(--border-subtle); }
 .exercise:last-child { padding-block-end: var(--card-gap-title); }
@@ -82,6 +83,7 @@
 .values .cardioMetrics dd { margin-block-start: var(--card-gap-title); font-size: clamp(12px, 3.4vw, 14px); white-space: normal; overflow-wrap: anywhere; }
 
 .rest { justify-items: center; text-align: center; padding-block: var(--space-card); }
+.rest > svg { color: var(--accent); }
 .note { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: var(--card-gap); }
 .rest > div, .note > div { display: grid; gap: var(--card-gap-title); word-break: keep-all; overflow-wrap: anywhere; }
 .notes { gap: var(--card-gap-dense); }

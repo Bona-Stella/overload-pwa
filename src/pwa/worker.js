@@ -1,9 +1,10 @@
-/* No skipWaiting/clients.claim: existing windows keep their build and workout editor. */
+/* Activation is requested by an idle app after it verifies this build. */
 const shell = __SHELL_CONFIG__
 const prefix = 'overload-static-shell-v1-'
 const cacheName = prefix + shell.id
 const publicAssets = shell.assets.filter(asset => asset.path.startsWith('/') && !asset.path.startsWith('//') && !asset.path.startsWith('/api/'))
 const paths = new Set(publicAssets.map(asset => asset.path))
+let requestedActivation = false
 async function compatibleDatabase() {
   // Read the version only. Abort creation when no database exists; never migrate/write workout data.
   return new Promise((resolve, reject) => {
@@ -33,10 +34,38 @@ self.addEventListener('install', event => event.waitUntil((async () => {
   await Promise.all(verified.map(([path, response]) => cache.put(path, response)))
 })()))
 self.addEventListener('activate', event => event.waitUntil((async () => {
-  // Standard waiting lifecycle guarantees the old worker's clients have closed before activation.
   // Only owned static caches are replaced; workout IndexedDB is never involved in activation.
   await Promise.all((await caches.keys()).filter(name => name.startsWith(prefix) && name !== cacheName).map(name => caches.delete(name)))
+  if (requestedActivation) await self.clients.claim()
 })()))
+self.addEventListener('message', event => {
+  const port = event.ports[0]
+  if (!port || event.source?.type !== 'window') return
+  if (event.data?.type === 'GET_RELEASE') {
+    port.postMessage({ id: shell.id, version: shell.version })
+    return
+  }
+  const type = event.data?.type
+  if (!['APPLY_RELEASE', 'CLAIM_RELEASE'].includes(type) || event.data.id !== shell.id) return
+  event.waitUntil((async () => {
+    try {
+      await compatibleDatabase()
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      if (windows.length !== 1 || windows[0].id !== event.source.id) {
+        port.postMessage({ error: 'other-windows' })
+        return
+      }
+      if (type === 'CLAIM_RELEASE') await self.clients.claim()
+      else {
+        requestedActivation = true
+        await self.skipWaiting()
+      }
+      port.postMessage({ id: shell.id })
+    } catch {
+      port.postMessage({ error: 'activation' })
+    }
+  })())
+})
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url)
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.search) return

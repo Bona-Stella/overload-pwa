@@ -34,6 +34,9 @@ import { useStartupReveal } from '../../app/useStartupReveal.ts'
 import { reloadSettingsDocument, waitForReloadPaint } from '../../app/settingsReload.ts'
 import type { AppTab } from '../../app/types.ts'
 import type { AuthController } from './controller.ts'
+import { AppUpdateBoundary } from '../../pwa/AppUpdateBoundary.tsx'
+import { checkUpdate, pwaSnapshot } from '../../pwa/registration.ts'
+import { offlineStore } from '../workout-local/offline.ts'
 import '../../App.css'
 import './auth.css'
 
@@ -326,6 +329,15 @@ export function AuthApp() {
     reloading.current = true
     setReloadPending(true)
     try {
+      if (import.meta.env.PROD) {
+        await checkUpdate(true)
+        const { kind } = pwaSnapshot()
+        if (kind === 'required' || kind === 'optional') {
+          reloading.current = false
+          setReloadPending(false)
+          return
+        }
+      }
       if (canLeave() && await workspaceActions.current?.canReload(paint) && canLeave() && await reloadSettingsDocument()) return
     } catch { /* An unreadable local store cannot confirm that reloading is safe. */ }
     if (overlay?.hasAttribute('data-pending')) {
@@ -411,7 +423,23 @@ export function AuthApp() {
     catalogOpen={catalogOpen} manufacturerOpen={manufacturerOpen} routineFileMode={routineFileMode} restOpen={restOpen} restAlertsOpen={restAlertsOpen} deloadSettingsOpen={deloadSettingsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
     renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor, prepareManufacturers, displayTheme, deloadPending) => {
       const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
-      return <AppShell authenticated={authenticated} tab={tab} displayTheme={displayTheme} pendingTab={preparingTab?.tab} onNavigate={navigateFromTabs} onRetap={() => {
+      return <AppUpdateBoundary checkSafety={async () => {
+        const before = controller.getSnapshot()
+        const clear = () => controller.getSnapshot() === before && !before.pending
+          && (!before.accountOpen || pwaSnapshot().kind === 'required') && !processingLogout.current
+          && !navigationPending.current && !localExitGuard.current && !restExitGuard.current && !reloading.current && !routineEditor
+          && !document.querySelector('dialog[open]:not(:has([data-app-update-action]))')
+        if (!clear()) return 'unknown'
+        const locks = await navigator.locks?.query?.()
+        if (locks?.held?.some(lock => lock.name?.startsWith('overload.workout.editor:'))) return 'workout'
+        if (before.status === 'authenticated') {
+          const block = await checkUpdateBlock()
+          if (block) return block
+          if (!await workspaceActions.current?.canReload(async () => clear())) return 'unknown'
+        } else if (before.status !== 'anonymous') return 'unknown'
+        if (await offlineStore.hasProtectedUpdateData()) return 'unsaved'
+        return clear() ? undefined : 'unknown'
+      }}><AppShell authenticated={authenticated} tab={tab} displayTheme={displayTheme} pendingTab={preparingTab?.tab} onNavigate={navigateFromTabs} onRetap={() => {
         cancelTabRequest()
         if (tab === 'settings') {
           if (settingsSummary?.request !== settingsAccountRetry) return
@@ -501,5 +529,5 @@ export function AuthApp() {
       </div>
     </Dialog>}
     </>}
-  </AppShell> }} />
+  </AppShell></AppUpdateBoundary> }} />
 }

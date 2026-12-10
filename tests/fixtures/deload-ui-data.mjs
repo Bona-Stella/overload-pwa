@@ -22,7 +22,7 @@ export const periodFixture = (today, overrides = {}) => ({ ...scope, id: '810000
       cardio: [{ ...cardio, plan: { ...cardio.plan, targetSeconds: 1200 } }] } })), ...overrides })
 export const previewFixture = (today, choice, overrides = {}) => ({ ...scope, eligibility: eligibilityFixture(today),
   source: periodFixture(today).source, choice, previewToken: 'a'.repeat(64),
-  generated: { issues: [], plans: choice.method === 'REST' ? [] : periodFixture(today).plans.map((plan, i) => ({
+  generated: { issues: [], plans: ['FREE', 'REST'].includes(choice.method) ? [] : periodFixture(today).plans.map((plan, i) => ({
     label: plan.current.label, date: choice.dates[i] ?? plan.plannedDate,
     weights: [{ sourceWeekday: i + 1, sourceRoutineId: routine.id, sourceVersion: routine.version,
       original, weightKg: '50', setCount: 2, minReps: 6, maxReps: 10 }],

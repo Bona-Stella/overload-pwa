@@ -94,13 +94,25 @@
 .splitChoices { display:grid; gap:var(--card-gap-dense); }
 .splitChoices button { width:100%; }
 .page select { max-width:100%; min-height:44px; padding-inline:8px; }
-.periodDates { display:grid; gap:var(--card-gap-dense); }
-.periodDates dt { color:var(--text-muted); font-size:12px; }
-.periodDates dd { margin:0; overflow-wrap:anywhere; }
-.periodDates, .planDays { margin:0; }
-.planDays { list-style:none; padding:0; }
-.planDays li { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:var(--card-gap-dense); padding-block:4px; }
-.planDays time { color:var(--text-muted); }
-.planDays span { overflow-wrap:anywhere; }
+.lifecycleHeading { display:flex; align-items:center; justify-content:space-between; gap:var(--card-gap-dense); }
+.lifecycleTitle { display:flex; align-items:center; gap:var(--card-gap-dense); }
+.lifecycleTitle :is(svg, span) { flex:none; color:var(--accent); }
+.progressDay strong { color:var(--accent); font-size:var(--type-metric-size); line-height:1.2; }
+.progressDay[data-extended] strong { color:var(--status-warning); }
+.lifecycleMessage { color:var(--accent); }
+.lifecycleGauge { --segment-gap:4px; --segment-height:8px; }
+.lifecycleMarkers { display:grid; grid-template-columns:repeat(10,minmax(0,1fr)); gap:var(--segment-gap); margin-top:4px; text-align:center; color:var(--text-muted); font-size:var(--font-metadata); }
+.lifecycleMarkers [data-current] { color:var(--accent); font-weight:700; }
+.lifecycleMarkers [data-current][data-extended], .extensionDays { color:var(--status-warning); }
+.recommendedDays { grid-column:span 7; }
+.extensionDays { grid-column:span 3; }
+.lifecycleDates, .lifecycleActions { margin:0; border-top:var(--border-card); padding-block-start:var(--card-gap); }
+.lifecycleDates [data-highlighted] { color:var(--accent); }
+.lifecycleActions { display:grid; gap:var(--card-gap); }
+.lifecycleInfo { display:flex; align-items:center; gap:var(--card-gap-dense); color:var(--text-muted); }
+.lifecycleInfo svg { flex:none; color:var(--accent); }
+.lifecycleInfo[data-tone='warning'], .lifecycleInfo[data-tone='warning'] svg { color:var(--status-warning); }
+.lifecycleActions button.lifecycleCancel:not(:disabled) { border-color:var(--status-missed); }
+.cancelReason { text-align:center; }
 .gaugeTrack { display:block; flex:1; min-width:14px; height:5px; border-radius:20px; background:var(--border-subtle); overflow:hidden; }
 .gaugeTrack i { display:block; height:100%; border-radius:20px; }

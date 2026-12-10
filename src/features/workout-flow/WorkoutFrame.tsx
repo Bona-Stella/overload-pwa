@@ -1,4 +1,5 @@
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
+import { ProgressSegments } from '../../components/common-ui/ProgressSegments.tsx'
 
 import { suggestedApproval } from '../workout-online/approval-weight.ts'
 import type { LoadSemantics, LoadType } from '../workout-online/types.ts'
@@ -128,8 +129,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
         </div>
         <div className={styles.clockProgress}>{dataStatus ? <WorkoutSaveLabel status={dataStatus} syncing={syncing} onDetails={onDataStatusDetails} /> : <small>운동 진행</small>}
           <strong>{position ? `현재 ${position} / ${count}종목` : '준비운동'}</strong>
-          <div className={styles.segments} aria-hidden="true">{Array.from({ length: count }, (_, i) =>
-            <span key={i} data-filled={i < position || undefined} />)}</div>
+          <ProgressSegments className={styles.segments} count={count} filled={position} />
         </div>
         <div><small>{timerHeading}</small><strong data-time={timer !== undefined || undefined}
           data-long-time={timer !== undefined && timerText.length > 8 || undefined}>{timerText}</strong></div>

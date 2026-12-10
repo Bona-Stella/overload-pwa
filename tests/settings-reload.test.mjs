@@ -8,7 +8,7 @@ import { extname, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { build } from 'vite'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
-import { bootstrap, DEVICE, OTHER, routine, scope, session, start } from './fixtures/workout-online-data.mjs'
+import { bootstrap, deloadSession, DEVICE, OTHER, routine, scope, session, start } from './fixtures/workout-online-data.mjs'
 import { analysisFixture, datesFrom, eligibilityFixture, periodFixture, previewFixture } from './fixtures/deload-ui-data.mjs'
 import { iconGlyphs } from '../src/components/icons/glyphs.ts'
 import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
@@ -43,6 +43,7 @@ const stateExpression = `(() => {
 })()`
 
 test('A-06 settings reload on the production shell in isolated Chromium', { timeout: 100_000 }, t => runSettingsBrowser(t))
+test('PWA app update switches a verified worker once and preserves mandatory blocking', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update'))
 test('F-74 routine file settings preserve preview navigation and original import requests', { timeout: 60_000 }, t => runSettingsBrowser(t, 'routine-files'))
 test('F-75 deletion settings share a layout and keep independent export and confirmation flows', { timeout: 60_000 }, t => runSettingsBrowser(t, 'data-removal'))
 test('F-76 modal opening frames preserve ready content, scroll and focus', { timeout: 60_000 }, t => runSettingsBrowser(t, 'modal-frames'))
@@ -52,15 +53,20 @@ test('Deload preview confirms routine reorder and starts workout and rest plans 
 async function runSettingsBrowser(t, mode = 'reload') {
   const temp = await mkdtemp(join(tmpdir(), 'a06-'))
   const evidence = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_EVIDENCE
+    : mode === 'app-update' ? process.env.OVERLOAD_APP_UPDATE_EVIDENCE
     : mode === 'deload-detail' ? process.env.OVERLOAD_DELOAD_DETAIL_EVIDENCE
       : mode === 'deload-preview' ? process.env.OVERLOAD_DELOAD_PREVIEW_EVIDENCE : undefined
   const baseline = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE : undefined
   const directory = join(temp, 'dist')
+  const nextDirectory = join(temp, 'next-release')
+  const { version: currentVersion } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  let latestVersion = currentVersion, minimumSupportedVersion = currentVersion, policyFailed = false
   let served = baseline || directory, documents = 0, sessionStatus = 200, active = null, workerRevision = 0
   const gates = new Map()
   const requests = []
   let routineFiles
   const deloadToday = '2026-12-09'
+  let previewToday = deloadToday
   const deloadDates = datesFrom(deloadToday)
   const previewMode = mode === 'deload-preview'
   const previews = [], deloadStarts = []
@@ -70,6 +76,9 @@ async function runSettingsBrowser(t, mode = 'reload') {
   let deloadAnalysis = analysisFixture(previewMode ? undefined : { timeZone: null })
   let deloadEligibility = { ...scope, activePeriod: false, eligibility: eligibilityFixture(deloadToday) }
   let deloadPeriod = null
+  let periodSessions = []
+  const planMoves = []
+  let methodPreview
   const deloadSettings = []
   const deloadPath = api + 'deload-periods'
   const analysisPath = api + 'deload-analysis'
@@ -84,12 +93,84 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await gates.get(req.method + ' ' + path)?.promise
       await gates.get(path)?.promise
       if (req.aborted) return
+      if (path === api + 'app-version') {
+        const updateRequired = req.headers['x-app-version'] === currentVersion && minimumSupportedVersion !== currentVersion
+        return res.writeHead(policyFailed ? 503 : 200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+          .end(JSON.stringify({ latestVersion, minimumSupportedVersion, updateRequired }))
+      }
+      const methodPath = deloadPeriod && deloadPath + '/' + deloadPeriod.id + '/method'
+      if (previewMode && deloadPeriod?.currentMethod === 'FREE') {
+        const periodPath = deloadPath + '/' + deloadPeriod.id
+        const restDate = path.match(/\/free-days\/(\d{4}-\d{2}-\d{2})\/rest$/)?.[1]
+        if (req.method === 'PUT' && restDate && path.startsWith(periodPath + '/')) {
+          const body = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
+          assert.equal(body.expectedVersion, deloadPeriod.version)
+          deloadPeriod = { ...deloadPeriod, version: String(Number(deloadPeriod.version) + 1),
+            restDates: [...deloadPeriod.restDates.filter(date => date !== restDate), ...(body.rest ? [restDate] : [])] }
+          return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...scope, period: deloadPeriod }))
+        }
+        if (req.method === 'POST' && path === periodPath + '/plans') {
+          const body = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
+          assert.equal(body.expectedVersion, deloadPeriod.version)
+          assert.equal(body.routineId, routine.id)
+          const plan = periodFixture(previewToday).plans[0]
+          const row = { ...plan, plannedDate: body.date, current: { ...plan.current, label: routine.name } }
+          deloadPeriod = { ...deloadPeriod, version: String(Number(deloadPeriod.version) + 1), plans: [row],
+            restDates: deloadPeriod.restDates.filter(date => date !== body.date) }
+          return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...scope, period: deloadPeriod }))
+        }
+      }
+      const planDateMatch = path.match(/^\/api\/v1\/deload-periods\/([^/]+)\/plans\/([^/]+)\/date$/)
+      if (mode === 'deload-detail' && req.method === 'PUT' && deloadPeriod && planDateMatch?.[1] === deloadPeriod.id) {
+        const id = planDateMatch[2]
+        const plan = deloadPeriod.plans.find(row => row.id === id)
+        const { expectedVersion, date, swapPlanId } = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
+        planMoves.push({ id, expectedVersion, date, swapPlanId })
+        const version = String(Number(deloadPeriod.version) + 1)
+        deloadPeriod = { ...deloadPeriod, version, plans: deloadPeriod.plans.map(row =>
+          row.id === id ? { ...row, plannedDate: date, version } : row.id === swapPlanId ? { ...row, plannedDate: plan.plannedDate, version } : row) }
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...scope, period: deloadPeriod }))
+      }
+      if (mode === 'deload-detail' && deloadPeriod && [methodPath, methodPath + '/options', methodPath + '/preview',
+        deloadPath + '/' + deloadPeriod.id + '/complete', deloadPath + '/' + deloadPeriod.id + '/return-to-general'].includes(path)) {
+        const reply = value => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...scope, ...value }))
+        const { id, version, source } = deloadPeriod
+        if (path.endsWith('/options')) return reply({ periodId: id, periodVersion: version, today: deloadPeriod.startDate,
+          lastPlanDate: deloadPeriod.recommendedEndDate, sourcePresetId: source.presetId, sourcePresetVersion: source.presetVersion,
+          options: [{ method: 'REST', split: 'REST', available: true, suggestedDates: [], issues: [] },
+            { method: 'FREE', split: 'FREE', available: true, suggestedDates: [], issues: [] },
+            { method: 'TWO', split: 'FRONT_BACK', available: true, suggestedDates: datesFrom(deloadPeriod.startDate).slice(0, 2), issues: [] }] })
+        const body = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
+        if (path.endsWith('/preview')) {
+          methodPreview = { ...previewFixture(deloadPeriod.startDate, { method: body.method, split: body.split, dates: body.dates }), source,
+            periodId: id, periodVersion: version }
+          return reply(methodPreview)
+        }
+        if (path === methodPath) {
+          assert.equal(body.previewToken, methodPreview.previewToken)
+          assert.equal(body.expectedVersion, version)
+          deloadPeriod = { ...deloadPeriod, version: '1', currentMethod: body.method, currentSplit: body.split, plans: [] }
+        } else if (path.endsWith('/complete')) {
+          deloadPeriod = { ...deloadPeriod, version: '2', status: 'COMPLETED', closedDate: deloadPeriod.startDate,
+            closedAt: new Date().toISOString(), endReason: 'MANUAL_COMPLETION', returnedToGeneral: false }
+        } else deloadPeriod = { ...deloadPeriod, returnedToGeneral: true }
+        return reply({ period: deloadPeriod })
+      }
+      if (mode === 'deload-detail' && path === api + 'statistics/trend') {
+        const fromDate = url.searchParams.get('fromDate'), toDateExclusive = url.searchParams.get('toDateExclusive')
+        const dayMs = 86_400_000
+        const days = Array.from({ length: (Date.parse(toDateExclusive) - Date.parse(fromDate)) / dayMs }, (_, index) => ({
+          date: new Date(Date.parse(fromDate) + index * dayMs).toISOString().slice(0, 10), completedSets: '0', volumeKg: '0',
+        }))
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...scope, range: { fromDate, toDateExclusive },
+          dimension: url.searchParams.get('dimension'), target: url.searchParams.get('target'), days, totals: { completedSets: '0', volumeKg: '0' } }))
+      }
       if ((previewMode || mode === 'deload-detail') && path === deloadPath + '/preview' && req.method === 'POST') {
         const { method, split, dates, presetId } = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
-        const preview = previewFixture(deloadToday, { method, split, dates })
+        const preview = previewFixture(previewToday, { method, split, dates })
         preview.source.presetId = presetId
         if (previewMode) {
-          const labels = { PPL: ['PULL', 'PUSH', 'LEGS'], FRONT_BACK: ['FRONT', 'BACK'], EQUAL: ['A', 'B', 'C'], ORIGINAL: ['상체 루틴', '하체 루틴'], REST: [] }[split]
+          const labels = { PPL: ['PULL', 'PUSH', 'LEGS'], FRONT_BACK: ['FRONT', 'BACK'], EQUAL: ['A', 'B', 'C'], ORIGINAL: ['상체 루틴', '하체 루틴'], FREE: [], REST: [] }[split]
           const tags = ['UPPER', 'LOWER']
           preview.source.days = preview.source.days.filter(day => originalDays.includes(day.weekday)).map((day, index) => ({ ...day,
             routine: { ...day.routine, tag: tags[index % tags.length] } }))
@@ -122,8 +203,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
           return res.writeHead(409, { 'content-type': 'application/json' }).end(JSON.stringify({ code: 'DELOAD_PREVIEW_STALE' }))
         }
         deloadStarts.push(body)
-        const sample = periodFixture(deloadToday)
-        deloadPeriod = { ...sample, source: latest.source, currentMethod: body.method, currentSplit: body.split,
+        const sample = periodFixture(previewToday)
+        deloadPeriod = { ...sample, source: latest.source, currentMethod: body.method, currentSplit: body.split, restDates: [],
           plans: latest.generated.plans.map((plan, index) => ({ ...sample.plans[index], plannedDate: plan.date, position: index,
             plan, current: { ...sample.plans[index].current, label: plan.label } })) }
         return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ...scope, period: deloadPeriod }))
@@ -180,10 +261,11 @@ async function runSettingsBrowser(t, mode = 'reload') {
               assignments: [1, 3, 5, 6].map(dayOfWeek => ({ dayOfWeek, routineId: routine.id })) }] : [])] },
         [deloadPath + '/current']: { ...scope, period: deloadPeriod },
         [deloadPath + '/history']: { ...scope, periods: [], nextOffset: null },
-        [deloadPath + '/' + periodFixture(deloadToday).id + '/sessions']: { ...scope, sessions: [] },
+        [api + 'workout-sessions/deload/' + deloadPeriod?.id]: { ...scope, periodId: deloadPeriod?.id, sessions: periodSessions },
         [deloadPath + '/eligibility']: deloadEligibility,
         [deloadPath + '/options']: { ...scope, sourcePresetId: url.searchParams.get('presetId') === planningPreset ? planningPreset : OTHER, sourcePresetVersion: '0',
           options: [{ method: 'REST', split: 'REST', available: true, suggestedDates: [], issues: [] },
+            ...((previewMode || mode === 'deload-detail') ? [{ method: 'FREE', split: 'FREE', available: true, suggestedDates: [], issues: [] }] : []),
             ...(previewMode ? [{ method: 'KEEP', split: 'ORIGINAL', available: true, suggestedDates: [deloadDates[5], deloadDates[0], deloadDates[2], deloadDates[3]], issues: [] }] : []),
             ...(previewMode || url.searchParams.get('presetId') === planningPreset ? [
               { method: 'THREE', split: 'PPL', available: true, suggestedDates: [deloadDates[0], deloadDates[2], deloadDates[4]], issues: [] },
@@ -205,8 +287,11 @@ async function runSettingsBrowser(t, mode = 'reload') {
         .end(JSON.stringify(data[path] ?? { code: 'NOT_FOUND' }))
     }
     if (req.headers['sec-fetch-dest'] === 'document') documents++
+    if (mode === 'app-update' && path === '/other-update-window') {
+      return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><title>Second update client</title>')
+    }
     if (path.endsWith('.js') && path.startsWith('/assets/')) await gates.get('app')?.promise
-    const file = path === '/' ? '/index.html' : path
+    const file = path === '/' || mode === 'app-update' && path === '/account' ? '/index.html' : path
     try {
       const bytes = await readFile(join(served, file))
       res.writeHead(200, { 'content-type': mime[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' })
@@ -291,6 +376,21 @@ async function runSettingsBrowser(t, mode = 'reload') {
   try {
     if (evidence) await mkdir(evidence, { recursive: true })
     await build({ logLevel: 'error', build: { outDir: directory } })
+    const nextVersion = currentVersion.replace(/\d+$/, patch => String(Number(patch) + 1))
+    if (mode === 'app-update') {
+      await build({ logLevel: 'error', build: { outDir: nextDirectory }, plugins: [{
+        name: 'test-next-release', enforce: 'post',
+        config: () => ({ define: { __OVERLOAD_APP_VERSION__: JSON.stringify(nextVersion) } }),
+        transformIndexHtml: { order: 'post', handler: html => html.replace(
+          `name="overload-release" content="v${currentVersion}"`, `name="overload-release" content="v${nextVersion}"`) },
+      }] })
+      const releasePath = join(nextDirectory, 'release.json')
+      const release = JSON.parse(await readFile(releasePath, 'utf8'))
+      await writeFile(releasePath, JSON.stringify({ ...release, version: nextVersion }))
+      const workerPath = join(nextDirectory, 'sw.js')
+      await writeFile(workerPath, (await readFile(workerPath, 'utf8')).replace(
+        `"version":"${currentVersion}"`, `"version":"${nextVersion}"`))
+    }
     await new Promise((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done))
     const profile = join(temp, 'profile')
     browser = spawn(chromeExecutable(), ['--headless', '--disable-gpu', '--disable-background-networking',
@@ -334,6 +434,118 @@ async function runSettingsBrowser(t, mode = 'reload') {
       requestAnimationFrame(frame)
     }` })
 
+    if (mode === 'app-update') {
+      await send('Network.setBypassServiceWorker', { bypass: false })
+      await nav()
+      await ready()
+      await evaluate('navigator.serviceWorker.ready.then(() => true)')
+      const refresh = async () => {
+        const origin = await evaluate('performance.timeOrigin')
+        await send('Page.reload')
+        await afterNavigation(origin)
+        await ready()
+      }
+      await refresh()
+      await until(() => evaluate('!!navigator.serviceWorker.controller'), 'first build controlled by its worker')
+      await openSettings()
+      const versionRow = '[aria-label="앱 관리"]'
+      const textIs = text => evaluate(`document.body.innerText.includes(${JSON.stringify(text)})`)
+      const button = async (label, within = 'main, dialog[open]') => until(() => evaluate(`(() => {
+        const btn=[...document.querySelectorAll(${JSON.stringify(within)})].flatMap(root=>[...root.querySelectorAll('button')])
+          .find(node=>node.checkVisibility()&&!node.disabled
+            && (node.getAttribute('aria-label')===${JSON.stringify(label)} || node.textContent.trim().startsWith(${JSON.stringify(label)})));
+        if(!btn)return false;btn.click();return true
+      })()`), label)
+      await until(() => evaluate(`document.querySelector('${versionRow}')?.innerText.includes('v${currentVersion} (최신)')`), 'current bundle equals the published files')
+
+      latestVersion = nextVersion
+      await refresh()
+      await until(() => textIs('OPTIONAL UPDATE'), 'automatic optional prompt on launch')
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: width <= 430 })
+        assert.equal(await evaluate("document.querySelector('dialog[open]').scrollWidth <= document.querySelector('dialog[open]').clientWidth"), true)
+        await capture('optional-' + width)
+      }
+      await button('업데이트 내역 보기', 'dialog[open]')
+      assert.ok(await textIs('디로딩 자율 구성 기능 추가'))
+      await button('업데이트 내역 보기', 'dialog[open]')
+      assert.equal(await textIs('디로딩 자율 구성 기능 추가'), false)
+      await button('나중에', 'dialog[open]')
+      await until(async () => !await textIs('OPTIONAL UPDATE'), 'optional prompt dismissed')
+      await refresh()
+      await openSettings()
+      assert.equal(await textIs('OPTIONAL UPDATE'), false)
+      await button('업데이트 확인', versionRow)
+      await until(() => textIs('OPTIONAL UPDATE'), 'manual settings action shows the same modal')
+      await button('지금 업데이트', 'dialog[open]')
+      await until(() => textIs('최신 앱 파일을 다운로드하거나 확인하지 못했어요.'), 'version policy ahead of the deployed files')
+      await button('닫기', 'dialog[open]')
+      await until(async () => !await textIs('OPTIONAL UPDATE'), 'optional close button')
+
+      minimumSupportedVersion = nextVersion
+      await refresh()
+      await until(() => textIs('업데이트가 필요합니다.'), 'required update on launch')
+      assert.equal(await evaluate("!!document.querySelector('nav')?.checkVisibility()"), false)
+      assert.equal(await textIs('나중에'), false)
+      await button('업데이트 내역 보기')
+      assert.ok(await textIs('디로딩 자율 구성 기능 추가'))
+      await button('업데이트 내역 보기')
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: width <= 430 })
+        assert.equal(await evaluate("document.querySelector('dialog[open]').scrollWidth <= document.querySelector('dialog[open]').clientWidth"), true)
+        await capture('required-' + width)
+      }
+      const beforeDirect = await evaluate('performance.timeOrigin')
+      const originUrl = 'http://127.0.0.1:' + server.address().port
+      await send('Page.navigate', { url: originUrl + '/account' })
+      await afterNavigation(beforeDirect)
+      await ready()
+      assert.ok(await textIs('업데이트가 필요합니다.'))
+      await evaluate('history.back()')
+      await until(() => evaluate("location.pathname === '/' && document.body.innerText.includes('업데이트가 필요합니다.')"), 'back keeps the mandatory screen')
+      policyFailed = true
+      await button('지금 업데이트')
+      await until(() => textIs('서버의 앱 버전 정보를 확인하지 못했어요.'), 'confirmed mandatory gate survives policy failure')
+      assert.ok(await textIs('업데이트가 필요합니다.'))
+      policyFailed = false
+      served = nextDirectory
+      const startAttempt = { ...scope, request: start, requestJson: JSON.stringify(start) }
+      await idbRequest('startAttempts', 'put', startAttempt)
+      await button('다시 시도')
+      await until(() => textIs('운동 기록 저장 후 업데이트해 주세요.'), 'durable START prevents activation')
+      assert.equal(await evaluate('document.querySelector("meta[name=overload-release]").content'), 'v' + currentVersion)
+      await idbRequest('startAttempts', 'delete', key)
+      const other = await send('Target.createTarget', { url: originUrl + '/other-update-window' })
+      await until(async () => {
+        const { targetInfos } = await send('Target.getTargets')
+        return targetInfos.some(target => target.targetId === other.targetId && target.title === 'Second update client')
+      }, 'second window opened within the Service Worker scope')
+      await send('Page.bringToFront')
+      await button('다시 시도')
+      try {
+        await until(() => textIs('다른 OVERLOAD 탭이나 앱 창에서 작업을 마치고 닫은 뒤 다시 시도해 주세요.'), 'waiting worker protects another app window')
+      } catch (error) {
+        throw new Error('Expected the separate-window block: ' + await evaluate("document.querySelector('dialog[open]')?.innerText"), { cause: error })
+      }
+      await send('Target.closeTarget', { targetId: other.targetId })
+      await until(async () => {
+        const { targetInfos } = await send('Target.getTargets')
+        return !targetInfos.some(target => target.targetId === other.targetId)
+      }, 'second window closed')
+      const beforeApply = await evaluate('performance.timeOrigin')
+      await button('다시 시도')
+      try { await afterNavigation(beforeApply) }
+      catch (error) { throw new Error('Update did not navigate: ' + await evaluate("document.querySelector('dialog[open]')?.innerText"), { cause: error }) }
+      await ready()
+      await until(() => evaluate(`document.querySelector('meta[name=overload-release]')?.content==='v${nextVersion}'`), 'updated document from verified worker')
+      assert.equal(await textIs('업데이트가 필요합니다.'), false)
+      assert.equal(await evaluate("performance.getEntriesByType('navigation')[0].type"), 'reload')
+      const applied = await evaluate('performance.timeOrigin')
+      await openSettings()
+      await until(() => evaluate(`document.querySelector('${versionRow}')?.innerText.includes('v${nextVersion} (최신)')`), 'running build verified after applying')
+      assert.equal(await evaluate('performance.timeOrigin'), applied)
+      return
+    }
     if (previewMode) {
       const detail = 'section[aria-label="디로딩 상세"]'
       const rows = `${detail} [data-order-row]`
@@ -421,6 +633,25 @@ async function runSettingsBrowser(t, mode = 'reload') {
       assert.equal(await selectedMethod(), '주 2일 운동')
       await showPlan()
       assert.deepEqual(await headers(), [['12.09 수요일', 'FRONT', '1일차 루틴'], ['12.12 토요일', 'BACK', '2일차 루틴']])
+      const selectedPreviewDay = () => evaluate(`document.querySelector('${dates}[aria-pressed=true]')?.dataset.weekDay ?? null`)
+      const openPreviewDay = () => evaluate(`document.querySelector('${rows}[data-expanded] time')?.dateTime ?? null`)
+      assert.equal(await selectedPreviewDay(), deloadDates[0])
+      assert.equal(await openPreviewDay(), deloadDates[0])
+      const previewReads = previews.length
+      assert.equal(await evaluate(`document.querySelector('${dates}[data-week-day="${deloadDates[1]}"]').tagName`), 'DIV')
+      await evaluate(`document.querySelector('${dates}[data-week-day="${deloadDates[3]}"]').click()`)
+      assert.equal(await openPreviewDay(), deloadDates[3])
+      await evaluate(`document.querySelector('${dates}[data-week-day="${deloadDates[3]}"]').click()`)
+      assert.equal(await selectedPreviewDay(), null)
+      assert.equal(await openPreviewDay(), null)
+      assert.equal(previews.length, previewReads)
+      await click('1일차 루틴 펼치기')
+      assert.equal(await selectedPreviewDay(), deloadDates[0])
+      assert.equal(await evaluate(`(() => {
+        const tags = [...document.querySelectorAll('${rows} [data-uniform-width]')];
+        return tags.length === 2 && tags[0].offsetWidth === tags[1].offsetWidth
+          && tags.every(tag => Math.abs((tag.offsetWidth - tag.firstElementChild.offsetWidth) / 2 - tag.firstElementChild.getBoundingClientRect().left + tag.getBoundingClientRect().left) < 1);
+      })()`), true)
       assert.deepEqual(await evaluate(`[...document.querySelectorAll('${dates}')].map(day => [day.dataset.weekDay, day.querySelector('strong').textContent, day.querySelector('[data-week-info]').textContent])`),
         deloadDates.map((date, index) => [date, ['수', '목', '금', '토', '일', '월', '화'][index], [0, 3].includes(index) ? iconGlyphs.check : '휴식']))
       const visiblePreview = await evaluate(`document.querySelector('${detail}').innerText`)
@@ -471,11 +702,12 @@ async function runSettingsBrowser(t, mode = 'reload') {
               period.classList.contains('app-card') && getComputedStyle(period).borderTopWidth === '1px' &&
               getComputedStyle(period).backgroundColor === color(theme.getPropertyValue('--surface-card')) &&
               [...dateGrid.children].every(day => getComputedStyle(day).backgroundColor === 'rgba(0, 0, 0, 0)' &&
-                getComputedStyle(day).borderTopColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(day, '::after').borderTopColor === 'rgba(0, 0, 0, 0)') &&
+                getComputedStyle(day).borderTopColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(day, '::after').borderTopColor ===
+                  (day.getAttribute('aria-pressed') === 'true' ? color(theme.getPropertyValue('--accent')) : 'rgba(0, 0, 0, 0)')) &&
               getComputedStyle(dateGrid).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(dateGrid).borderTopWidth === '0px' &&
               rect(recommendation).right <= rect(period).right && dateGrid.children.length === 7,
             checks: checks.length === 2 && checks.every(check => check.textContent === '${iconGlyphs.check}' && !check.children.length &&
-              getComputedStyle(check).borderTopWidth === '0px' && getComputedStyle(check).color === color(theme.getPropertyValue('--status-done'))),
+              getComputedStyle(check).borderTopWidth === '0px' && getComputedStyle(check).color === color(theme.getPropertyValue('--accent'))),
             routine: routines.every(row => getComputedStyle(row).borderTopWidth === '1px' &&
               getComputedStyle(row).backgroundColor === color(theme.getPropertyValue('--surface-card'))) &&
               getComputedStyle(routines[0]).borderTopColor === color(theme.getPropertyValue('--accent')) &&
@@ -513,6 +745,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       })()`)
       assert.equal(await clickDate(0), true, 'routine date activates the accordion')
       assert.deepEqual(await weightNames(), [])
+      assert.equal(await selectedPreviewDay(), null)
       assert.equal(await clickDate(1), true)
       await until(() => evaluate(`(${button('2일차 루틴 접기')})?.getAttribute('aria-expanded') === 'true'`), 'second routine opens from the date')
       assert.equal(await evaluate(`(() => {
@@ -521,6 +754,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         return getComputedStyle(second).color === getComputedStyle(arrow).color && getComputedStyle(first).color !== getComputedStyle(second).color;
       })()`), true, 'only the expanded date takes the blue theme color')
       await click('2일차 루틴 접기')
+      await click('1일차 루틴 펼치기')
       await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
       const points = await evaluate(`(() => {
         const grip = (${button('1일차 루틴 순서 이동')});
@@ -544,6 +778,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await send('Emulation.setTouchEmulationEnabled', { enabled: false })
       await until(async () => (await headers())[0][1] === 'BACK', 'confirmed server order displayed')
       assert.deepEqual(previews.at(-1).choice.dates, [deloadDates[3], deloadDates[0]])
+      assert.equal(await selectedPreviewDay(), deloadDates[3])
+      assert.equal(await openPreviewDay(), deloadDates[3])
       await evaluate('history.back()')
       await until(() => headingIs('디로딩 방식 선택'), 'reordering does not add a separate history entry')
       assert.equal(await selectedMethod(), '주 2일 운동')
@@ -596,6 +832,73 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await until(() => evaluate(`document.querySelector('section[aria-label="디로딩 홈"]')?.innerText.includes('완전 휴식')`), 'complete rest period started')
       assert.deepEqual(deloadStarts.at(-1).dates, [])
       assert.deepEqual(deloadPeriod.plans, [])
+      deloadPeriod = null
+      previewToday = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date())
+      deloadEligibility = { ...scope, activePeriod: false, eligibility: eligibilityFixture(previewToday) }
+      const previousOrigin = (await snapshot()).origin
+      await browserReload()
+      await afterNavigation(previousOrigin)
+      await ready()
+      await openChoices()
+      await until(() => headingIs('디로딩 방식 선택'), 'free choice is ready')
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('${detail} input[type=radio]')]
+        .map(input => input.parentElement.textContent.trim())`), ['기존 운동일 유지', '주 3일 운동', '주 2일 운동', '자율 구성', '완전 휴식'])
+      await select('자율 구성')
+      assert.match(await evaluate(`document.querySelector('${detail}').innerText`), /정해진 운동 일정 없이 원하는 날 자유롭게 운동을 구성합니다\./)
+      assert.equal(await evaluate(`!!document.querySelector('${detail} [aria-label="운동 요일 선택"], ${detail} [aria-label="운동 분할 방식"]')`), false)
+      await click('자율 구성 접기')
+      await click('자율 구성 펼치기')
+      await showPlan()
+      assert.equal(await evaluate(`!!document.querySelector('${rows}, ${dates}, ${detail} [role="img"][aria-label="디로딩"]')`), false)
+      assert.match(await evaluate(`document.querySelector('${detail}').innerText`),
+        /정해진 운동 일정 없이 자유롭게 운동을 구성합니다\..*권장 7일.*이번 기간은 자율 구성.*미리 배정된 운동 루틴이 없습니다\..*디로딩 시작 후 원하는 날에 운동 루틴을 직접 구성할 수 있습니다\./s)
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width <= 430 })
+        assert.equal(await evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true)
+        await capturePreview(`deload-free-${width}`, width)
+      }
+      await click('뒤로 가기')
+      assert.equal(await selectedMethod(), '자율 구성')
+      await showPlan()
+      await click('변경 적용')
+      const freeHome = 'section[aria-label="디로딩 홈"]'
+      await until(() => evaluate(`document.querySelector('${freeHome}')?.innerText.includes('오늘 운동 일정 미정')`), 'free period shows unassigned days')
+      assert.deepEqual(deloadStarts.at(-1).dates, [])
+      assert.equal(deloadStarts.at(-1).method, 'FREE')
+      assert.deepEqual([deloadPeriod.plans, deloadPeriod.restDates], [[], []])
+      const configureDay = async date => {
+        await evaluate(`document.querySelector('${freeHome} button[aria-label^="${date} "]').click()`)
+        await until(() => evaluate(`(() => {
+          const button = [...document.querySelectorAll('${freeHome} button')].find(item => item.ariaLabel?.includes(' - ') && item.ariaLabel.endsWith(' 상세'));
+          if (!button) return false;
+          button.click();
+          return true;
+        })()`), 'configure unassigned date')
+        await until(() => evaluate('!!document.querySelector(\'[aria-label="자율 구성 일정"]\')'), 'free scheduling actions')
+      }
+      await configureDay(previewToday)
+      const clickVisible = label => until(() => evaluate(`(() => {
+        const label = ${JSON.stringify(label)};
+        const node = [...document.querySelectorAll('button')].find(button => button.checkVisibility() && !button.disabled
+          && (button.ariaLabel === label || button.textContent.trim() === label));
+        if (!node) return false;
+        node.click();
+        return true;
+      })()`), label)
+      await clickVisible('임시 루틴 생성')
+      await until(() => evaluate('!!document.querySelector(\'form[aria-label="임시 루틴 생성"]\')'), 'shared temporary routine form')
+      await clickVisible('일정 구성으로')
+      await clickVisible('휴식으로 지정')
+      await until(() => evaluate(`document.querySelector('[aria-label="자율 구성 일정"]').innerText.includes('미정으로 변경')`), 'explicit rest day saved')
+      assert.deepEqual(deloadPeriod.restDates, [previewToday])
+      await clickVisible('미정으로 변경')
+      await until(() => evaluate(`document.querySelector('[aria-label="자율 구성 일정"]').innerText.includes('휴식으로 지정')`), 'explicit rest cleared')
+      await evaluate(`document.querySelector('button[data-dropdown-label="기존 루틴 선택"]').click()`)
+      await clickVisible(routine.name)
+      await clickVisible('배정')
+      await until(() => evaluate(`document.querySelector('section[aria-label="루틴 상세"]')?.innerText.includes('${routine.name}')`), 'copied routine uses the normal detail')
+      assert.equal(deloadPeriod.plans[0].plannedDate, previewToday)
+      assert.deepEqual(deloadPeriod.restDates, [])
       assert.equal(requests.some(row => row.method !== 'GET' && (row.path.startsWith(routinesPath) || row.path.startsWith(api + 'weekly-schedule'))), false)
       return
     }
@@ -603,11 +906,11 @@ async function runSettingsBrowser(t, mode = 'reload') {
     if (mode === 'deload-detail') {
       await nav()
       await ready()
-      const openFromHome = () => until(() => evaluate(`(() => {
-        const trigger = document.querySelector('button[aria-label^="디로딩 상세"]')
+      const openFromHome = (requireGauge = true) => until(() => evaluate(`(() => {
+        const trigger = [...document.querySelectorAll('button[aria-label^="디로딩 상세"]')].find(button => button.checkVisibility())
         const gauge = trigger?.querySelector('[data-deload-gauge] i')
-        if (!gauge || trigger.disabled || !trigger.checkVisibility()) return false
-        const color = getComputedStyle(gauge).backgroundColor
+        if ((!gauge && ${requireGauge}) || !trigger || trigger.disabled || !trigger.checkVisibility()) return false
+        const color = gauge ? getComputedStyle(gauge).backgroundColor : true
         trigger.click()
         return color
       })()`), 'open deload detail from the home gauge')
@@ -658,6 +961,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       }
       const initialHomeColor = await openFromHome()
       let result = await loaded('시작 가능')
+      assert.equal(await evaluate("document.querySelector('.app-shell').dataset.theme"), 'normal')
       // The API also returns afterPreviousCompletion=true for an account with no previous completion.
       const eligibleChecks = ['met', 'neutral', 'met', 'met']
       assert.deepEqual(result.checks, eligibleChecks)
@@ -846,6 +1150,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
           { label: '기존 운동일 유지', checked: false, disabled: true },
           { label: '주 3일 운동', checked: false, disabled: true },
           { label: '주 2일 운동', checked: false, disabled: true },
+          { label: '자율 구성', checked: false, disabled: false },
           { label: '완전 휴식', checked: true, disabled: false },
         ], grid: false,
       })
@@ -982,10 +1287,12 @@ async function runSettingsBrowser(t, mode = 'reload') {
       for (const width of [320, 393, 1280]) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: width <= 430 })
         assert.equal(await evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true)
+
       }
       await evaluate(`(${cta}).click()`)
       await until(() => evaluate(`[...document.querySelectorAll('h1')].some(node => node.innerText === '디로딩 일정 미리보기')`), 'deload preview')
       assert.equal(await tabsAbsent(), true)
+      assert.equal(await evaluate("document.querySelector('.app-shell').dataset.theme"), 'normal')
       await clickBack('방식·요일 선택으로')
       await until(() => evaluate(`!!${dropdown}`), 'back to method selection')
       assert.equal(await tabsAbsent(), true)
@@ -1013,29 +1320,311 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await evaluate(`document.querySelector('[data-routine-detail][aria-label="${routine.name} 상세"]').click()`)
       await until(() => evaluate(`[...document.querySelectorAll('section[aria-label="루틴 상세"] button')]
         .some(button => button.checkVisibility() && button.textContent.trim() === '편집' && !button.disabled)`), 'general routine edit remains available')
+      assert.match(await evaluate(`document.querySelector('section[aria-label="루틴 상세"] [aria-label="주간 일정 배정"]').innerText`), /운동 배정 일정/)
       await clickBack('루틴 목록으로')
       await until(() => evaluate(`${navBar}?.checkVisibility()`), 'routine tab navigation restored')
       await evaluate(`${navBar}.querySelector('button[data-tab=home]').click()`)
       await until(() => evaluate(`!!${navBar}?.querySelector('button[data-tab=home][aria-current=page]')`), 'general home tab')
-      deloadPeriod = periodFixture(deloadToday)
+      const liveDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date())
+      const startOn = day => new Date(Date.parse(liveDate) - (day - 1) * 86400000).toISOString().slice(0, 10)
+      const clickLabel = label => until(() => evaluate(`(() => {
+        const button = [...document.querySelectorAll('button')].find(button => button.checkVisibility() && !button.disabled
+          && (button.textContent.trim() === ${JSON.stringify(label)} || button.querySelector('strong')?.textContent === ${JSON.stringify(label)}));
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`), label)
+      const tab = async value => {
+        await evaluate(`${navBar}.querySelector('button[data-tab=${value}]').click()`)
+        await until(() => evaluate(`!!${navBar}?.querySelector('button[data-tab=${value}][aria-current=page]')`), value)
+      }
+      const scheduleEditor = 'form[aria-label="주간 일정 편집"]'
+      await tab('routines')
+      await clickLabel('주간 일정 편집')
+      assert.equal(await evaluate(`!!document.querySelector('${scheduleEditor} fieldset[aria-label="루틴 후보 필터"]')`), true)
+      await evaluate(`document.querySelector('${scheduleEditor} button[data-dropdown-label="월요일 루틴"]').click()`)
+      await evaluate(`document.querySelector('[role=option][data-value="${routine.id}"]').click()`)
+      await clickLabel('일정 저장')
+      await until(() => evaluate("document.querySelector('dialog[open]')?.innerText.includes('주간 일정 변경 확인')"), 'general schedule stages a change')
+      await clickLabel('취소')
+      await clickLabel('닫기')
+      await clickLabel('버리기')
+      await until(() => evaluate(`${navBar}?.checkVisibility() && !document.querySelector('${scheduleEditor}')`), 'general schedule safely discards changes')
+      await tab('home')
+      const progressCard = 'section[aria-label="디로딩 진행 현황"]'
+      const managementCard = 'section[aria-label="디로딩 관리"]'
+      const lifecycle = (day, message, kind) => evaluate(`(() => {
+        const top = document.querySelector('${progressCard}');
+        const gauge = top?.querySelector('[role=img][aria-label^="10일 중"]');
+        if (!gauge) return false;
+        return gauge.getAttribute('aria-label') === '10일 중 ${day}일'
+          && gauge.querySelectorAll('[data-filled]').length === ${day}
+          && gauge.querySelectorAll('[data-extension][data-filled]').length === ${Math.max(0, day - 7)}
+          && top.querySelector('[data-kind="${kind}"]') && top.innerText.includes(${JSON.stringify(message)});
+      })()`)
+      for (const [day, copy] of [
+        [3, '권장 기간까지 4일 남았어요.'], [7, '오늘은 권장 기간의 마지막 날이에요.'],
+        [8, '권장 기간이 지났어요. 디로딩을 계속할 수 있어요.'], [9, '최대 기간까지 1일 남았어요.'],
+        [10, '오늘은 최대 기간의 마지막 날이에요. 오늘 종료 후 자동 완료됩니다.'],
+      ]) {
+        deloadPeriod = periodFixture(startOn(day), { hasActivity: day === 3 })
+        await reloadDetail()
+        await openFromHome(false)
+        await until(() => lifecycle(day, copy, day > 7 ? 'warning' : 'success'), 'day check')
+        assert.equal(await tabsAbsent(), true)
+        assert.equal(await evaluate(`document.querySelectorAll('section[aria-label="디로딩 상세"] > section').length`), 2)
+        if (day === 3) {
+          assert.equal(await evaluate(`[...document.querySelector('${managementCard}').querySelectorAll('button')].map(b=>b.disabled).join(',')`), 'true,true,false')
+        }
+        await clickBack('홈으로')
+        await until(() => evaluate(`${navBar}?.checkVisibility()`), 'active home')
+      }
+      deloadPeriod = periodFixture(startOn(2))
+      const [pastPlan, movingPlan] = deloadPeriod.plans
+      const [, nextDate, openDate, frozenDate] = datesFrom(liveDate)
+      const swapPlan = { ...movingPlan, id: '81000000-1111-4222-8333-000000000004', plannedDate: nextDate,
+        position: 2, current: { ...movingPlan.current, label: '교환 대상' } }
+      const frozenPlan = { ...movingPlan, id: '81000000-1111-4222-8333-000000000005', plannedDate: frozenDate,
+        position: 3, current: { ...movingPlan.current, label: '수행 연결' } }
+      deloadPeriod.plans.push(swapPlan, frozenPlan)
+      periodSessions = [deloadSession({ deloadPeriodId: deloadPeriod.id, deloadPlanId: frozenPlan.id,
+        startedAt: frozenDate + 'T03:00:00Z', workoutDate: frozenDate })]
       await reloadDetail()
-      const clickLabel = label => evaluate(`[...document.querySelectorAll('button')]
-        .find(button => button.checkVisibility() && !button.disabled && button.textContent.trim() === ${JSON.stringify(label)}).click()`)
-      await until(() => evaluate(`[...document.querySelectorAll('button')].some(button => button.checkVisibility() && button.textContent.trim() === '임시 루틴 보기')`), 'active deload home')
+      assert.equal(await evaluate(`!document.body.innerText.includes('임시 루틴 보기')`), true)
+      await tab('routines')
+      const temporaryList = 'section[aria-label="디로딩 임시 루틴"]'
+      await until(() => evaluate(`document.querySelector('${temporaryList}')?.checkVisibility()`), 'temporary routines remain accessible')
+      await clickBack('임시 하체 상세')
+      const scheduleDetail = 'section[aria-label="루틴 상세"] [aria-label="주간 일정 배정"]'
+      const dateLabel = date => date.slice(5).replace('-', '.')
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: width <= 430 })
+        await captureDetail('deload-temporary-routine-' + width, width)
+        assert.deepEqual(await evaluate(`(() => {
+          const schedule = document.querySelector('${scheduleDetail}');
+          const detail = schedule.closest('section[aria-label="루틴 상세"]');
+          const row = schedule.querySelector('ol > li');
+          const [number, label, days] = [...row.children].map(element => element.getBoundingClientRect());
+          return {
+            title: schedule.querySelector('h2').textContent, count: schedule.querySelector('h2 + span')?.textContent,
+            fields: [...row.children].map(element => element.textContent.trim()),
+            canDelete: detail.innerText.includes('루틴 삭제'), oldMove: detail.innerText.includes('날짜 변경'),
+            theme: detail.closest('.app-shell').dataset.theme, aligned: number.right <= label.left && label.right <= days.left,
+            fits: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+          };
+        })()`), {
+          title: 'WEEKLY SCHEDULE', count: '총 1개 일정',
+          fields: ['01', `${dateLabel(deloadPeriod.startDate)} ~ ${dateLabel(deloadPeriod.maximumEndDate)}`,
+            new Intl.DateTimeFormat('ko-KR', { weekday: 'short', timeZone: 'UTC' }).format(new Date(liveDate))],
+          canDelete: true, oldMove: false, theme: 'deload', aligned: true, fits: true,
+        }, 'temporary detail layout at ' + width)
+      }
+      await clickBack('이전으로')
+      const slotTrigger = date => `${scheduleEditor} button[data-dropdown-label^="${dateLabel(date)} "]`
+      const submitMove = async date => {
+        await clickLabel('주간 일정 편집')
+        for (const locked of [pastPlan.plannedDate, frozenDate]) {
+          assert.equal(await evaluate(`document.querySelector('${slotTrigger(locked)}').disabled`), true)
+        }
+        await evaluate(`document.querySelector('${slotTrigger(date)}').click()`)
+        assert.equal(await evaluate(`!!document.querySelector('[role=option][data-value="${pastPlan.id}"], [role=option][data-value="${frozenPlan.id}"]')`), false)
+        await evaluate(`document.querySelector('[role=option][data-value="${movingPlan.id}"]').click()`)
+        await clickLabel('일정 저장')
+        await clickLabel('저장')
+        await until(() => evaluate(`document.querySelector('${temporaryList}')?.checkVisibility() && !document.querySelector('${scheduleEditor}')`), 'saved move returns to temporary routines')
+      }
+      await submitMove(openDate)
+      await submitMove(nextDate)
+      assert.deepEqual(planMoves, [
+        { id: movingPlan.id, expectedVersion: '0', date: openDate, swapPlanId: null },
+        { id: movingPlan.id, expectedVersion: '1', date: nextDate, swapPlanId: swapPlan.id },
+      ])
+      assert.equal(deloadPeriod.plans.find(row => row.id === swapPlan.id).plannedDate, openDate)
+      await tab('home')
+      deloadPeriod = periodFixture(liveDate)
+      periodSessions = []
+      await reloadDetail()
+      await tab('history')
+      await tab('settings')
+      await tab('home')
+      const activeHome = 'section[aria-label="디로딩 홈"]'
+      const alignments = () => evaluate(`(() => {
+        const week = document.querySelector('${activeHome} section[aria-label="이번 주 일정"]');
+        const box = [...week.children].at(-1);
+        const all = [...document.querySelectorAll('${activeHome} section[aria-label="최근 운동"] button')].find(b => b.textContent.trim() === '전체 보기');
+        const rect = el => el.getBoundingClientRect();
+        const center = el => rect(el).top + rect(el).height / 2;
+        const style = getComputedStyle(box);
+        return { appearance: ['backgroundColor','border','borderRadius','fontSize','fontWeight','padding','textAlign'].map(key => style[key]).concat(rect(box).height),
+          chevron: !!box.querySelector('svg'), centered: Math.abs(center(all) - center(all.querySelector('svg'))) < 1
+            && (!box.querySelector('svg') || Math.abs(center(box) - center(box.querySelector('svg'))) < 1) };
+      })()`)
+      const workoutDay = await alignments()
+      await evaluate(`document.querySelector('${activeHome} section[aria-label="이번 주 일정"] button[aria-label^="${datesFrom(liveDate)[2]}"]').click()`)
+      const restDay = await alignments()
+      assert.deepEqual(restDay.appearance, workoutDay.appearance)
+      assert.deepEqual([workoutDay.chevron, restDay.chevron, workoutDay.centered, restDay.centered], [true, false, true, true])
+      const shellTheme = () => evaluate("document.querySelector('.app-shell').dataset.theme")
+      const homeActions = () => evaluate(`(() => {
+        const toggle = [...document.querySelectorAll('button')].find(b => b.checkVisibility() && b.textContent.trim() === '보기 전환');
+        const header = toggle.closest('header');
+        const dot = toggle.querySelector('[data-status-dot]');
+        const all = [...document.querySelectorAll('section[aria-label="최근 운동"] button')]
+          .find(b => b.checkVisibility() && b.textContent.trim() === '전체 보기');
+        const label = all.querySelector('[data-compact-label]');
+        const text = document.createRange();
+        text.selectNode(label.firstChild);
+        const toggleText = document.createRange();
+        toggleText.selectNode(dot.nextSibling);
+        const svg = label.querySelector('svg');
+        const surface = all.querySelector('[data-compact-surface]');
+        const coordinates = item => { const r = item.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height]; };
+        const center = rect => rect.top + rect.height / 2;
+        const surfaceRect = surface.getBoundingClientRect();
+        const labelRect = label.getBoundingClientRect();
+        const dotStyle = getComputedStyle(dot);
+        const token = getComputedStyle(toggle).getPropertyValue(toggle.ariaPressed === 'true' ? '--deload-accent' : '--text-muted');
+        const swatch = document.createElement('span');
+        swatch.style.color = token;
+        toggle.append(swatch);
+        const tokenColor = getComputedStyle(swatch).color;
+        swatch.remove();
+        return {
+          positions: [header.querySelector('img'), header.querySelector('button[aria-label^="디로딩 상세"]'), toggle, dot, toggleText].map(coordinates),
+          dot: [dot.dataset.statusDot, dotStyle.backgroundColor === tokenColor, dotStyle.width, dotStyle.height,
+            Math.abs(center(dot.getBoundingClientRect()) - center(dot.parentElement.getBoundingClientRect())) < 1],
+          all: [all.classList.contains('outline'), surfaceRect.height, getComputedStyle(label).fontSize, getComputedStyle(label).lineHeight,
+            svg.getAttribute('viewBox'), svg.getBoundingClientRect().width, getComputedStyle(label).gap,
+            Math.abs(center(text.getBoundingClientRect()) - center(svg.getBoundingClientRect())) <= 1,
+            Math.abs((labelRect.left - surfaceRect.left) - (surfaceRect.right - labelRect.right)) <= 1],
+          fits: document.documentElement.scrollWidth <= document.documentElement.clientWidth
+            && header.querySelector('img').getBoundingClientRect().right <= header.querySelector('button[aria-label^="디로딩 상세"]').getBoundingClientRect().left
+            && toggle.querySelector('[data-compact-surface]').getBoundingClientRect().right <= header.getBoundingClientRect().right + 1,
+        };
+      })()`)
+      const notice = 'section[aria-label="일반 보기 안내"]'
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: width <= 430 })
+        const deload = await homeActions()
+        assert.deepEqual(deload.dot, ['neutral', true, '8px', '8px', true], 'deload view indicator at ' + width)
+        assert.deepEqual([deload.all[0], deload.all[1], ...deload.all.slice(4)], [true, 30, '0 0 24 24', 12, '2px', true, true], 'recent workouts alignment at ' + width)
+        assert.equal(deload.fits, true)
+        await clickLabel('보기 전환')
+        await until(() => evaluate(`document.querySelector('${notice}')?.checkVisibility()`), 'read-only home notice')
+        const general = await homeActions()
+        assert.equal(await shellTheme(), 'normal')
+        assert.deepEqual(general.positions, deload.positions)
+        assert.deepEqual(general.dot, ['deload', true, '8px', '8px', true], 'general view indicator at ' + width)
+        assert.deepEqual(general.all, deload.all)
+        assert.equal(general.fits, true)
+        await captureDetail('deload-home-general-' + width, width)
+        await clickLabel('보기 전환')
+        await until(() => evaluate(`document.querySelector('${activeHome}')?.checkVisibility()`), 'deload home restored')
+      }
+      await clickLabel('보기 전환')
+      await until(() => evaluate(`document.querySelector('${notice}')?.checkVisibility()`), 'read-only home notice')
+      await tab('routines')
+      await until(() => evaluate(`[...document.querySelectorAll('${notice}')].some(el => el.checkVisibility())`), 'read-only routine notice')
+      await evaluate(`document.querySelector('[data-routine-detail][aria-label="${routine.name} 상세"]').click()`)
+      await until(() => evaluate(`document.querySelector('section[aria-label="루틴 상세"] header')?.innerText.includes('보기 전용')`), 'read-only routine header')
+      assert.equal(await shellTheme(), 'normal')
+      assert.equal(await evaluate(`[...document.querySelectorAll('${notice}')].some(el => el.checkVisibility())`), false)
+      assert.doesNotMatch(await evaluate(`document.querySelector('section[aria-label="루틴 상세"]').innerText`), /편집|루틴 삭제/)
+      await clickBack('루틴 목록으로')
+      await until(() => evaluate(`${navBar}?.checkVisibility()`), 'read-only routine root')
+      await tab('history')
+      await until(() => evaluate(`[...document.querySelectorAll('${notice}')].some(el => el.checkVisibility())`), 'read-only record notice')
+      await clickBack('운동 현황')
+      await until(() => evaluate(`document.querySelector('[data-deload-band]')?.checkVisibility()`), 'activity chart displays the period band')
+      assert.equal(await shellTheme(), 'normal')
+      assert.equal(await evaluate(`(() => {
+        const band = document.querySelector('[data-deload-band]');
+        const legend = document.querySelector('[aria-label="운동량 추이의 디로딩 기간"]');
+        return getComputedStyle(band).fill === getComputedStyle(legend).color
+          && parseFloat(getComputedStyle(band).fillOpacity) === 0.18
+          && legend.closest('section[aria-label="운동 기록·분석"]')?.querySelector('header')?.innerText.includes('보기 전용');
+      })()`), true)
+      await clickBack('기록으로')
+      await until(() => evaluate(`${navBar}?.checkVisibility()`), 'read-only record root')
+      await tab('home')
+      await openFromHome(false)
+      await until(() => lifecycle(1, '권장 기간까지 6일 남았어요.', 'success'), 'first day')
+      assert.equal(await shellTheme(), 'deload')
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: width <= 430 })
+        assert.equal(await evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true)
+        assert.equal(await evaluate(`(() => {
+          const top = document.querySelector('${progressCard}');
+          const heading = top.querySelector('h2').parentElement;
+          const tag = heading.querySelector('[data-kind]');
+          const row = document.querySelector('${managementCard} button');
+          return Math.abs(heading.getBoundingClientRect().right - tag.getBoundingClientRect().right) < 1
+            && row.children[0].getBoundingClientRect().right < row.children[1].getBoundingClientRect().left
+            && row.children[1].getBoundingClientRect().right < row.lastElementChild.getBoundingClientRect().left;
+        })()`), true)
+        await captureDetail('deload-progress-' + width, width)
+      }
+      await clickLabel('운동 방식 다시 선택')
+      await until(() => evaluate(`!!${methods}`), 'method re-selection options')
+      assert.equal(await shellTheme(), 'deload')
+      assert.equal(await select('주 2일 운동'), true)
+      await clickLabel('이 일정으로 미리보기')
+      await until(() => evaluate(`document.body.innerText.includes('디로딩 일정 미리보기')`), 'method preview')
       assert.equal(await tabsAbsent(), true)
-      await clickLabel('임시 루틴 보기')
-      await until(() => evaluate(`document.querySelector('section[aria-label="디로딩 임시 루틴"]')?.checkVisibility()`), 'temporary routines remain accessible')
+      assert.equal(await evaluate(`(() => {
+        const draft = document.querySelector('section[aria-label="디로딩 상세"]');
+        const selectedDay = draft.querySelector('[data-week-grid] [aria-pressed=true]');
+        const row = draft.querySelector('[data-order-row][data-expanded]');
+        const marker = selectedDay.querySelector('[data-week-info]');
+        const date = row.querySelector('time');
+        const arrow = row.querySelector('h4').parentElement.nextElementSibling.querySelector('svg');
+        return draft.closest('.app-shell').dataset.theme === 'deload' && selectedDay.dataset.weekDay === date.dateTime
+          && getComputedStyle(marker).color === getComputedStyle(date).color
+          && getComputedStyle(arrow).color === getComputedStyle(date).color
+          && getComputedStyle(row).borderTopColor === getComputedStyle(date).color;
+      })()`), true)
+      await clickBack('방식·요일 선택으로')
+      await until(() => evaluate(`!!${methods}`), 'back from method preview')
+      await clickBack('디로딩 상세로')
+      assert.equal(deloadPeriod.version, '0')
+      await clickBack('홈으로')
+      await until(() => evaluate(`document.querySelector('${notice}')?.checkVisibility()`), 'general view restored from deload detail')
+      assert.equal(await shellTheme(), 'normal')
+      assert.equal((await homeActions()).dot[0], 'deload')
+      await clickLabel('보기 전환')
+      await openFromHome(false)
+      await until(() => lifecycle(1, '권장 기간까지 6일 남았어요.', 'success'), 'deload view opens the same active detail')
+      assert.equal(await shellTheme(), 'deload')
+      await clickLabel('운동 방식 다시 선택')
+      await clickLabel('이 일정으로 미리보기')
+      await clickLabel('변경 적용')
+      await until(() => lifecycle(1, '권장 기간까지 6일 남았어요.', 'success'), 'method applied, original period retained')
+      assert.equal(deloadPeriod.currentMethod, 'REST')
+      await clickLabel('디로딩 취소')
+      await until(() => evaluate(`document.querySelector('dialog[open]')?.innerText.includes('디로딩을 취소하시겠어요?')`), 'cancel confirmation')
+      await clickLabel('돌아가기')
+      await until(() => evaluate(`!document.querySelector('dialog[open]')`), 'cancel dismissed')
+      await clickLabel('디로딩 완료')
+      await until(() => evaluate(`document.querySelector('dialog[open]')?.innerText.includes('디로딩을 완료하시겠어요?')`), 'complete confirmation')
+      await clickLabel('완료')
+      await until(() => lifecycle(1, '디로딩이 완료되었어요.', 'success'), 'same detail converted to completed')
       assert.equal(await tabsAbsent(), true)
-      await clickBack('디로딩 홈으로')
-      await until(() => evaluate(`[...document.querySelectorAll('button')].some(button => button.checkVisibility() && button.textContent.trim() === '일반 보기')`), 'return to active deload home')
-      await evaluate(`[...document.querySelectorAll('section[aria-label="최근 운동"] button')]
-        .find(button => button.checkVisibility() && button.textContent.startsWith('전체 보기')).click()`)
-      await until(() => evaluate(`[...document.querySelectorAll('h1')].some(node => node.checkVisibility() && node.textContent === '디로딩 기록')`), 'active deload records')
-      assert.equal(await tabsAbsent(), true)
-      await clickBack('디로딩 홈으로')
-      await until(() => evaluate(`[...document.querySelectorAll('button')].some(button => button.checkVisibility() && button.textContent.trim() === '일반 보기')`), 'return from deload records')
-      await clickLabel('일반 보기')
-      await until(() => evaluate(`${navBar}?.checkVisibility()`), 'switching to general view restores tabs')
+      assert.equal(await shellTheme(), 'deload')
+      await captureDetail('deload-completed-1280', 1280)
+      await clickBack('홈으로')
+      await until(() => evaluate(`${navBar}?.checkVisibility() && document.body.innerText.includes('오늘은 쉬어가는 날')`), 'completed home')
+      assert.equal(await evaluate(`[...document.querySelectorAll('button')].find(b => b.checkVisibility() && b.textContent.trim() === '일반 복귀')?.querySelector('[data-status-dot]') === null`), true)
+      await clickLabel('일반 복귀')
+      await until(() => evaluate(`document.querySelector('.app-shell').dataset.theme === 'normal' && document.body.innerText.includes('오늘은 쉬어가는 날')`), 'manual return keeps the rest card')
+      await reloadDetail()
+      await until(() => evaluate(`document.body.innerText.includes('오늘은 쉬어가는 날')`), 'server-backed rest card restored')
+      assert.equal(await evaluate(`document.body.innerText.includes('오늘만 다른 루틴 선택')`), true)
+      await clickLabel('오늘만 다른 루틴 선택')
+      await evaluate(`document.querySelector('[aria-label="루틴 일정 필터"] button').click()`)
+      await clickLabel(routine.name)
+      await until(() => evaluate(`document.body.innerText.includes('오늘은 쉬어가는 날') &&
+        !!document.querySelector('button[data-click-action=start]:enabled')`), 'other routine START becomes available while Home still recommends rest')
+
       return
     }
 
@@ -1776,8 +2365,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
       assert.equal(await readMarker(), null)
       assert.equal(early.icon.animation, old.icon.animation)
       assert.equal(early.icon.path, old.icon.path)
-      assert.ok(Math.abs(early.icon.x - old.icon.x) < 0.01)
-      assert.ok(Math.abs(early.icon.y - old.icon.y) < 0.01)
+      assert.ok(Math.abs(early.icon.x - old.icon.x) < 0.01, `reload icon x: ${old.icon.x} → ${early.icon.x}`)
+      assert.ok(Math.abs(early.icon.y - old.icon.y) < 0.01, `reload icon y: ${old.icon.y} → ${early.icon.y}`)
       await capture('after-pre-react-overlay')
       releaseApp()
       await until(() => requests.some(row => row.document === documents && row.path === sessionPath), 'auth pending')
@@ -1973,7 +2562,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await ready()
     })
 
-    await t.test('T09 · a waiting Service Worker keeps its existing update guard and never marks a settings reload', async () => {
+    await t.test('T09 · a same-version waiting worker leaves the settings reload marker unchanged', async () => {
       const previous = (await snapshot()).origin
       await send('Network.setBypassServiceWorker', { bypass: false })
       // The query keeps the server's selected build while allowing the active worker to control the client.
@@ -1985,18 +2574,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
       workerRevision++
       await evaluate('navigator.serviceWorker.getRegistration().then(registration => registration.update()).then(() => true)')
       await until(() => evaluate('navigator.serviceWorker.getRegistration().then(registration => !!registration?.waiting)'), 'waiting Service Worker')
-      const update = `[...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('업데이트') && b.checkVisibility())`
-      await until(() => evaluate(`!!(${update})`), 'update action')
       const count = documents
-      const attempt = { ...scope, request: start, requestJson: JSON.stringify(start) }
-      await idbRequest('startAttempts', 'put', attempt)
-      await evaluate(`(${update}).click()`)
-      await until(() => evaluate("document.body.innerText.includes('운동 기록 저장 후 업데이트해 주세요.')"), 'update protected by unsent START')
-      await idbRequest('startAttempts', 'delete', key)
-      await evaluate(`(${update}).click()`)
-      await until(() => evaluate("!!document.querySelector('dialog[open]') && document.body.innerText.includes('Overload 창을 모두 닫고 다시 열어 주세요.')"), 'existing waiting update dialog')
-      await evaluate("[...document.querySelectorAll('dialog[open] button')].find(b => b.textContent.trim() === '확인').click()")
-      await until(() => evaluate("!document.querySelector('dialog[open]')"), 'waiting update dialog closed')
+      assert.equal(await evaluate("!!document.querySelector('dialog[open]')"), false)
       assert.equal(documents, count)
       assert.equal((await snapshot()).reload, false)
       assert.equal(await readMarker(), null)

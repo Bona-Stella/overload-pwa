@@ -111,3 +111,8 @@ button.refresh[data-refresh][aria-busy='true'] { opacity: 1; }
   color: color-mix(in srgb, var(--banner-tone) 75%, var(--text-primary));
 }
 .banner .bannerTitle { margin-bottom: 2px; color: var(--text-primary); font-size: 15px; font-weight: 700; }
+.inlineNotice { display: flex; align-items: center; gap: var(--card-gap-dense); color: var(--text-muted); font-size: var(--font-metadata); }
+.inlineNotice > svg { display: block; flex: none; color: var(--accent); }
+.inlineNotice > p { margin: 0; font: inherit; line-height: var(--type-caption-line); }
+.inlineNotice strong { color: var(--accent); font-weight: var(--type-control-weight); }
+.inlineNotice[data-tone='warning'] :is(svg, strong) { color: var(--status-warning); }

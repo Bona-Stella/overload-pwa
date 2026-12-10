@@ -64,9 +64,19 @@
   color: var(--text-muted);
   > .dayDate { opacity: .9; }
 }
-.dayDetail { composes: detail from '../../components/common-ui/WeekDateGrid.module.css'; margin: var(--card-gap-dense) 0 0; }
-.home button.dayDetail { display: flex; justify-content: space-between; align-items: center; gap: 6px; width: 100%; min-height: 36px; text-align: left; }
-.dayDetail span { color: var(--text-muted); }
+.dayDetail { composes: detail from '../../components/common-ui/WeekDateGrid.module.css'; }
+.home .dayDetail {
+  display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  width: 100%; min-height: 36px; margin: var(--card-gap-dense) 0 0;
+  border: var(--border-card); border-radius: var(--radius-card-compact); background: var(--surface-input);
+  color: var(--text-primary); font-weight: var(--type-control-weight); text-align: start;
+}
+.dayDetail > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dayDetail svg, .recentAll svg { display: block; flex: none; color: var(--text-muted); }
+.recentAll :global([data-compact-label]), .trainingToggle :global([data-compact-label]) { display: inline-flex; align-items: center; }
+.recentAll :global([data-compact-label]) { gap: 2px; }
+.trainingToggle { flex: none; }
+.trainingToggle :global([data-compact-label]) { gap: 5px; }
 .recent { display: grid; gap: var(--card-gap-dense); }
 .home .record { display:flex; align-items:center; gap: 6px; width: 100%; min-width: 0; min-height: 44px; text-align: left; padding: var(--card-padding-compact); background: var(--surface-card); color: var(--text-primary); border: var(--border-card); border-radius: var(--radius-card-compact); }
 .recordDate { flex:none; font-size:10px; white-space:nowrap; color: var(--accent); }

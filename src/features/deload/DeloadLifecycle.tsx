@@ -1,25 +1,28 @@
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { readWithDeadline } from '../../app/read-deadline.ts'
 import { newId } from '../../id.ts'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
+import { InlineNotice } from '../../components/common-ui/ContentFeedback.tsx'
+import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
+import { ProgressSegments } from '../../components/common-ui/ProgressSegments.tsx'
+import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
+import { DeloadMoon } from '../../components/DeloadMoon.tsx'
+import { Icon } from '../../components/icons/Icon.tsx'
+import { settingsIcons } from '../../components/icons/settings.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import type { Session } from '../workout-online/types.ts'
 import type { Period } from './api.ts'
 import { boundaryError } from '../home/load.ts'
-import { dayOfWeek, weekdays } from '../home/model.ts'
-import { datesBetween, deloadRecordRow, methodLabel, shortDate, splitLabel } from './presentation.ts'
-import { DeloadSessionRecords } from './DeloadRecords.tsx'
-import type { DeloadRecordsState } from './useDeloadRecords.ts'
+import { addDays } from '../home/model.ts'
+import { SettingsRow } from '../settings/SettingsMain.tsx'
+import { Metrics } from '../workout-online/RoutineDetail.tsx'
+import { datesBetween, shortDate } from './presentation.ts'
 import type { DeloadControls } from './useDeloadControls.ts'
 import styles from './Deload.module.css'
 
-const completionText = '운동 기록을 보존하고 임시 계획을 비활성화해요. 일반 운동은 서버가 복귀를 확인한 뒤 다시 시작할 수 있어요. 분석이 켜져 있으면 새 누적이 시작돼요.'
-const cancellationText = '실제 수행이 없는 기간을 취소하면 일반 운동으로 돌아가고 기존 분석 누적이 유지돼요.'
-
-export function DeloadOverdueNotice() {
-  return <StatusNotice>권장 7일이 지났어요. 최대 기간이 끝나면 자동으로 완료돼요.</StatusNotice>
-}
+const completionText = '디로딩 운동 기록은 그대로 보존됩니다. 오늘까지 휴식을 권장하며, 내일부터 일반 운동 모드로 자동 복귀합니다.'
 
 export function DeloadEndRetry({ controls }: { controls: DeloadControls }) {
   const action = controls.changeUncertain
@@ -29,62 +32,90 @@ export function DeloadEndRetry({ controls }: { controls: DeloadControls }) {
   </StatusNotice>
 }
 
-export function DeloadLifecycle({ period, active, writable, canAbandon, controls, abandon, periodDay, records, onOpenRecord }: {
-  period: Period; active: Session | null; writable: boolean; canAbandon: boolean; controls: DeloadControls; abandon: () => Promise<boolean>
-  periodDay?: { today: string; day: number }; records: DeloadRecordsState; onOpenRecord: (id: string) => void
+export function DeloadLifecycle({ period, active, writable, controls, periodDay, opening, onMethod, returnAction }: {
+  period: Period; active: Session | null; writable: boolean; controls: DeloadControls
+  periodDay?: { today: string; day: number }; opening: boolean; onMethod: () => void; returnAction: ReactNode
 }) {
   const [confirm, dialog] = useConfirmation()
-  const busy = !!controls.busy
+  const completed = period.status === 'COMPLETED'
+  const busy = !!controls.busy || opening
   const uncertain = controls.changeUncertain
-  const issue = controls.issue && ['complete', 'cancel', 'abandon'].includes(controls.issue.action) ? controls.issue.text : null
+  const issue = controls.issue && ['complete', 'cancel', 'method'].includes(controls.issue.action) ? controls.issue.text : null
+  const blocked = !!active || !writable || !!uncertain
+  const workoutReason = '진행 중인 운동을 먼저 종료해 주세요.'
   const end = (action: 'complete' | 'cancel') => {
-    if (active || busy || !writable || uncertain || action === 'cancel' && period.hasActivity) return
+    if (blocked || busy || action === 'cancel' && period.hasActivity) return
     const complete = action === 'complete'
-    void confirm({ title: complete ? '디로딩을 완료할까요?' : '디로딩을 취소할까요?',
-      description: <p>{complete ? completionText : cancellationText}</p>,
-      confirmLabel: complete ? '완료하기' : '디로딩 취소', destructive: !complete,
+    void confirm({ title: complete ? '디로딩을 완료하시겠어요?' : '디로딩을 취소하시겠어요?',
+      description: complete ? <><p>디로딩 운동 기록은 그대로 보존됩니다.</p><p>오늘까지 휴식을 권장하며, 내일부터 일반 운동 모드로 자동 복귀합니다.</p></>
+        : <><p>디로딩 임시 루틴이 제거되고 일반 운동 모드로 돌아갑니다.</p><p>기존 누적 훈련 주수는 유지됩니다.</p></>,
+      cancelLabel: '돌아가기', confirmLabel: complete ? '완료' : '디로딩 취소', destructive: !complete,
       onConfirm: async () => { await controls.end(period, action) },
     })
   }
-  const plans = new Map(period.plans.filter(plan => plan.deletedAt === null).map(plan => [plan.plannedDate, plan]))
-  const performed = new Set(records.sessions?.filter(session => deloadRecordRow(session)).map(session => session.deloadPlanId))
-  const schedule = datesBetween(period.startDate, period.closedDate ?? (periodDay && periodDay.day >= 8 ? period.maximumEndDate : period.recommendedEndDate))
-  return <><Card className="stack">
-    <h2>{period.status === 'COMPLETED' ? '디로딩 완료' : '디로딩 기간'}</h2>
-    <dl className={styles.periodDates}>
-      <div><dt>기간</dt><dd>시작 {shortDate(period.startDate)}
-        {period.closedDate ? ' · 종료 ' + shortDate(period.closedDate) : ' · 권장 종료 ' + shortDate(period.recommendedEndDate)}</dd></div>
-      <div><dt>운동 방식과 분할</dt><dd>{methodLabel[period.currentMethod]} · {splitLabel[period.currentSplit]}</dd></div>
-      {period.status === 'ACTIVE' && periodDay && <div><dt>진행일</dt><dd>{periodDay.day}일차 · 최대 {shortDate(period.maximumEndDate)}</dd></div>}
-      {period.status === 'COMPLETED' && <div><dt>완료 유형</dt><dd>{period.endReason === 'AUTOMATIC_COMPLETION' ? '자동 완료' : '직접 완료'}</dd></div>}
-    </dl>
-    {period.status === 'ACTIVE' && periodDay && periodDay.day >= 9 && <DeloadOverdueNotice />}
-    {period.status === 'COMPLETED' && <p>완료 당일에는 일반 운동을 시작할 수 없어요.</p>}
-    {issue && <StatusNotice error>{issue}</StatusNotice>}
-    <DeloadEndRetry controls={controls} />
-    {period.status === 'ACTIVE' && <div className="row">
-      <Button variant="primary" disabled={!!active || !writable || !!uncertain} pending={busy} onClick={() => end('complete')}>디로딩 완료</Button>
-      {!period.hasActivity && <Button disabled={!!active || !writable || !!uncertain} pending={busy} onClick={() => end('cancel')}>디로딩 취소</Button>}
-      {canAbandon && <Button pending={busy} onClick={() => void confirm({
-        title: '수행하지 않은 운동을 정리할까요?', description: <p>이 운동 회차만 정리해요. 디로딩 기간은 계속 유지됩니다.</p>,
-        confirmLabel: '무수행 회차 정리', onConfirm: async () => { await abandon() },
-      })}>무수행 회차 정리</Button>}
-    </div>}
-    {active && <p className="muted small">진행 중인 운동을 정리한 뒤 기간을 종료할 수 있어요.</p>}
-    {dialog}
+  const day = Math.min(10, Math.max(1, completed && period.closedDate
+    ? datesBetween(period.startDate, period.closedDate).length : periodDay?.day ?? 1))
+  const extended = !completed && day >= 8
+  const message = day < 7 ? <>권장 기간까지 <strong>{7 - day}일</strong> 남았어요.</>
+    : day === 7 ? '오늘은 권장 기간의 마지막 날이에요.'
+    : day === 8 ? '권장 기간이 지났어요. 디로딩을 계속할 수 있어요.'
+    : day === 9 ? <>최대 기간까지 <strong>1일</strong> 남았어요.</>
+    : '오늘은 최대 기간의 마지막 날이에요. 오늘 종료 후 자동 완료됩니다.'
+  return <><Card aria-label="디로딩 진행 현황">
+    <div className={styles.lifecycleHeading}>
+      <h2 className={styles.lifecycleTitle}>{completed ? <FeedbackIcon name="check" size={16} /> : <DeloadMoon />}
+        {completed ? '디로딩 완료' : '디로딩 진행 중'}</h2>
+      <StatusTag kind={extended ? 'warning' : 'success'} label={completed ? '완료' : extended ? '연장 기간' : '권장 기간'} />
+    </div>
+    <p className={`${styles.progressDay} muted small`} data-extended={extended || undefined}>
+      <strong>{day}{completed ? '일' : '일차'}</strong> {completed ? '디로딩 기간' : '/ 최대 10일'}
+    </p>
+    <div className={styles.lifecycleGauge} role="img" aria-label={`10일 중 ${day}일`}>
+      <ProgressSegments count={10} filled={day} extensionFrom={completed ? undefined : 7} />
+      <div className={styles.lifecycleMarkers} aria-hidden="true">
+        {Array.from({ length: 10 }, (_, index) => <span key={index} data-current={index + 1 === day || undefined}
+          data-extended={index >= 7 && extended || undefined}>{index + 1}</span>)}
+        {!completed && <><span className={styles.recommendedDays}>권장 기간</span><span className={styles.extensionDays}>연장 기간</span></>}
+      </div>
+    </div>
+    {completed ? <p className={styles.lifecycleMessage}>디로딩이 완료되었어요.</p>
+      : <InlineNotice icon={<Icon icon={settingsIcons.timer} size={16} />} tone={extended ? 'warning' : undefined}>{message}</InlineNotice>}
+    <Metrics className={styles.lifecycleDates} values={completed ? [
+      { label: '시작일', value: shortDate(period.startDate) },
+      { label: '완료일', value: period.closedDate ? shortDate(period.closedDate) : null },
+      { label: '자동 복귀일', value: period.closedDate ? shortDate(addDays(period.closedDate, 1)) : null },
+    ] : [
+      { label: '시작일', value: shortDate(period.startDate) },
+      { label: '권장 종료일', value: shortDate(period.recommendedEndDate), highlighted: true },
+      { label: '최대 종료일', value: shortDate(period.maximumEndDate) },
+    ]} />
   </Card>
-  <Card className="stack"><h2>전체 일정</h2><ul className={styles.planDays}>
-    {schedule.map(date => {
-      const plan = plans.get(date)
-      return <li key={date} aria-current={date === periodDay?.today ? 'date' : undefined}>
-        <time dateTime={date}>{shortDate(date)} {weekdays[dayOfWeek(date) - 1]}</time>
-        <span>{plan ? plan.current.label + (performed.has(plan.id) ? ' · 수행 기록 있음' : '') : '휴식'}</span>
-      </li>
-    })}
-  </ul></Card>
-  <Card className="stack"><DeloadSessionRecords records={records.sessions} failed={records.sessionFailed}
-    retry={records.retrySessions} onOpen={onOpenRecord} /></Card></>
+  <Card aria-label="디로딩 관리">
+    <h2>디로딩 관리</h2>
+    {completed ? <>
+      <div className={styles.lifecycleInfo}><FeedbackIcon name="info" size={16} />
+        <p>오늘까지 휴식을 권장해요.<br />내일부터 일반 운동 모드로 자동 복귀합니다.</p></div>
+      {returnAction}
+    </> : <>
+      <SettingsRow icon="refresh" title="운동 방식 다시 선택" wrapDescription
+        description={active ? workoutReason : period.hasActivity ? '실제 운동을 수행한 이후에는 변경할 수 없어요.' : '다른 운동 방식으로 일정을 다시 구성할 수 있어요.'}
+        busy={blocked || period.hasActivity} pending={busy} onClick={onMethod} />
+      <div className={styles.lifecycleActions}>
+        <InlineNotice icon={<FeedbackIcon name="info" size={16} />}>계획된 운동을 모두 수행하지 않아도 디로딩을 완료할 수 있어요.</InlineNotice>
+        <div className="row">
+          <Button variant="danger" className={`outline ${styles.lifecycleCancel}`} disabled={blocked || period.hasActivity} pending={busy} onClick={() => end('cancel')}>디로딩 취소</Button>
+          <Button variant="primary" disabled={blocked} pending={busy} onClick={() => end('complete')}>디로딩 완료</Button>
+        </div>
+        {active ? <div className={styles.lifecycleInfo} data-tone="warning"><FeedbackIcon name="warning" size={16} /><p>{workoutReason}</p></div>
+          : period.hasActivity && <p className={`${styles.cancelReason} muted small`}>실제 운동을 수행한 이후에는 취소할 수 없어요.</p>}
+      </div>
+      {issue && <StatusNotice error>{issue}</StatusNotice>}
+      <DeloadEndRetry controls={controls} />
+    </>}
+    {dialog}
+  </Card></>
 }
+
 
 export function DeloadReminder({ period, controls, onInvalid }: { period: Period; controls: DeloadControls; onInvalid: (error: unknown) => void }) {
   const [requestId] = useState(newId)

@@ -1,6 +1,7 @@
 import { counter } from '../workout-online/validation.ts'
 import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
 import { combinationMemoRoot, memoLoadTypes } from '../workout-online/combination-memo-contract.ts'
+import { appVersion } from '../../pwa/version-policy.ts'
 
 export type ServerSession = { userId: string; publicDemoDeviceId?: string }
 export type Identity = { id: string; provider: 'email' | 'google' }
@@ -60,29 +61,40 @@ function trainingScheduleRequest(path: string, method: string, body: unknown) {
 }
 
 const deloadRoot = '/api/v1/deload-periods'
+export function deloadPreviewRequest(path: string) {
+  if (path === deloadRoot + '/preview') return true
+  const preview = /^\/api\/v1\/deload-periods\/([^/]+)\/method\/preview$/.exec(path)
+  return !!preview && uuid(preview[1])
+}
 export function deloadWriteRequest(path: string, method: string, body: unknown) {
   if (!object(body) || !counter(body.dataGeneration)) return false
   if (method === 'POST') {
     const end = /^\/api\/v1\/deload-periods\/([^/]+)\/(complete|cancel)$/.exec(path)
+    const createPlan = /^\/api\/v1\/deload-periods\/([^/]+)\/plans$/.exec(path)
     const notice = path.endsWith('/completion-notice') && path.startsWith(deloadRoot + '/')
       && uuid(path.slice(deloadRoot.length + 1, -'/completion-notice'.length))
-    return uuid(body.requestId) && (path === deloadRoot || notice || !!end && uuid(end[1]) && counter(body.expectedVersion))
+    return uuid(body.requestId) && (path === deloadRoot || notice || counter(body.expectedVersion)
+      && (!!end && uuid(end[1]) || !!createPlan && uuid(createPlan[1])))
   }
   if (method === 'PUT' && path === '/api/v1/deload-analysis/settings') return counter(body.expectedVersion)
   const returning = /^\/api\/v1\/deload-periods\/([^/]+)\/return-to-general$/.exec(path)
   if (returning) return method === 'PUT' && uuid(returning[1]) && Object.keys(body).length === 1
+  const restDay = /^\/api\/v1\/deload-periods\/([^/]+)\/free-days\/\d{4}-\d{2}-\d{2}\/rest$/.exec(path)
+  if (restDay) return method === 'PUT' && uuid(restDay[1]) && counter(body.expectedVersion) && uuid(body.requestId) && typeof body.rest === 'boolean'
   const route = /^\/api\/v1\/deload-periods\/([^/]+)\/(method|plans\/([^/]+)(\/date)?)$/.exec(path)
   return !!route && uuid(route[1]) && (!route[3] || uuid(route[3])) && counter(body.expectedVersion) && uuid(body.requestId)
     && (method === 'PUT' || method === 'DELETE' && !!route[3] && !route[4])
 }
 
 function deloadRequest(path: string, method: string, body: unknown) {
-  if (method !== 'GET') return deloadWriteRequest(path, method, body) || path === deloadRoot + '/preview'
-    && method === 'POST' && object(body) && counter(body.dataGeneration)
+  if (method !== 'GET') return deloadWriteRequest(path, method, body) || method === 'POST' && deloadPreviewRequest(path)
+    && object(body) && counter(body.dataGeneration) && (path === deloadRoot + '/preview' || counter(body.expectedVersion))
   if (body !== undefined) return false
   if (['/api/v1/deload-analysis', deloadRoot + '/current', deloadRoot + '/eligibility', deloadRoot + '/options'].includes(path)) return true
   if (path === deloadRoot + '/history' || /^\/api\/v1\/deload-periods\/history\?offset=(0|[1-9]\d{0,9})$/.test(path)) return true
   if (path.startsWith(deloadRoot + '/') && uuid(path.slice(deloadRoot.length + 1))) return true
+  const methodOptions = /^\/api\/v1\/deload-periods\/([^/]+)\/method\/options$/.exec(path)
+  if (methodOptions && uuid(methodOptions[1])) return true
   const preset = /^\/api\/v1\/deload-periods\/options\?presetId=([^&]+)$/.exec(path)
   return !!preset && uuid(preset[1])
 }
@@ -176,7 +188,8 @@ export class AuthApi {
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs)
     try {
       const response = await this.fetcher(path, { method, credentials: 'include', cache: 'no-store', redirect: 'error', signal: controller.signal,
-        headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(csrf ? { [csrf.headerName]: csrf.token } : {}) },
+        headers: { Accept: 'application/json', ...(appVersion ? { 'X-App-Version': appVersion, 'X-Overload-Capabilities': 'deload-free' } : {}),
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(csrf ? { [csrf.headerName]: csrf.token } : {}) },
         ...(body === undefined ? {} : { body: path === routineImportPath && typeof body === 'string' ? body : JSON.stringify(body) }) })
       if (method === 'GET') controller.signal.throwIfAborted()
       if (response.status === 401) this.clearCsrf()

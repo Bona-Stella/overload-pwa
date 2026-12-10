@@ -10,65 +10,6 @@ import { session, scope, USER, OTHER, DEVICE, SESSION } from './fixtures/workout
 import { createLocalWorkout } from '../src/features/workout-local/model.ts'
 import { acquireEditor } from '../src/features/workout-local/lock.ts'
 
-test('version checks retry registration and require the published release and app files to match', async t => {
-  const { registerPwa, checkUpdate, pwaSnapshot, subscribePwa } = await import('../src/pwa/registration.ts')
-  const registration = Object.assign(new EventTarget(), {
-    active: {}, installing: null, waiting: null,
-    async update() {},
-  })
-  const appFiles = ['/assets/index-one.js', '/assets/index-one.css']
-  const document = {
-    querySelector: () => ({ content: 'v1.2.3' }),
-    querySelectorAll: () => appFiles.map(path => ({ getAttribute: () => path })),
-  }
-  const window = Object.assign(new EventTarget(), { isSecureContext: true, document })
-  let deployed = null
-  let attempts = 0
-  const serviceWorker = {
-    async register(path, options) {
-      assert.equal(path, '/sw.js')
-      assert.deepEqual(options, { scope: '/', updateViaCache: 'none' })
-      if (++attempts === 1) throw Error('temporarily offline')
-      return registration
-    },
-  }
-  globalThis.window = window
-  globalThis.document = document
-  t.after(() => { delete globalThis.window; delete globalThis.document })
-  t.mock.getter(globalThis, 'navigator', () => ({ serviceWorker }))
-  t.mock.method(globalThis, 'fetch', async (path, options) => {
-    assert.equal(path, '/release.json')
-    assert.equal(options.cache, 'no-store')
-    return deployed ? Response.json(deployed) : new Response(null, { status: 404 })
-  })
-  assert.equal(pwaSnapshot().version, 'unconfirmed')
-  const failed = new Promise(resolve => {
-    const off = subscribePwa(() => { if (pwaSnapshot().version === 'failed') { off(); resolve() } })
-  })
-  registerPwa()
-  await failed
-  assert.equal(await checkUpdate(), 'current')
-  assert.equal(pwaSnapshot().version, 'current')
-  assert.equal(pwaSnapshot().release, 'v1.2.3')
-  assert.equal(pwaSnapshot().latest, false)
-  deployed = { version: 'v1.2.3', appFiles: ['/assets/index-two.js', appFiles[1]] }
-  await checkUpdate()
-  assert.equal(pwaSnapshot().latest, false)
-  deployed = { version: 'v1.2.3', appFiles }
-  await checkUpdate()
-  assert.equal(pwaSnapshot().latest, true)
-  const candidate = Object.assign(new EventTarget(), { state: 'installing' })
-  registration.installing = candidate
-  registration.dispatchEvent(new Event('updatefound'))
-  assert.equal(pwaSnapshot().version, 'preparing')
-  registration.installing = null
-  registration.waiting = candidate
-  candidate.state = 'installed'
-  candidate.dispatchEvent(new Event('statechange'))
-  assert.equal(pwaSnapshot().version, 'waiting')
-  assert.equal(pwaSnapshot().latest, false)
-})
-
 test('iOS launch images match the page background and their portrait device sizes', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
   const manifest = JSON.parse(readFileSync(new URL('../public/manifest.webmanifest', import.meta.url), 'utf8'))
@@ -238,18 +179,23 @@ test('editor release can await the browser lock request completion before a new 
 })
 
 const template=readFileSync(new URL('../src/pwa/worker.js',import.meta.url),'utf8')
-function worker({version=3,wrongBytes=false,extraPaths=[]}={}){
+function worker({version=3,wrongBytes=false,extraPaths=[],windows=[]}={}){
   const events={},writes=[],deletes=[],net=[]
   const bytes='public immutable build bytes',digest=createHash('sha256').update(bytes).digest('hex')
   const config={id:'test',assets:['/index.html','/assets/app.js',...extraPaths].map(path=>({path,sha256:digest}))}
   const store=new Map(),db={version,close(){}}
   const idb={open(name,...args){assert.equal(name,'overload.workout.v1');assert.equal(args.length,0);const req={result:db,transaction:{abort(){queueMicrotask(()=>req.onerror())}}};queueMicrotask(()=>{if(version===0)req.onupgradeneeded();else req.onsuccess()});return req}}
   const cache={put:async(path,response)=>{writes.push(path);store.set(path,response)},match:async path=>store.get(path)}
-  const self={location:{origin:'https://example.test'},clients:{matchAll:async()=>[]},addEventListener:(type,fn)=>events[type]=fn}
+  const lifecycle=[]
+  const self={location:{origin:'https://example.test'},clients:{matchAll:async()=>windows,claim:async()=>lifecycle.push('claim')},
+    skipWaiting:async()=>lifecycle.push('skipWaiting'),addEventListener:(type,fn)=>events[type]=fn}
   runInNewContext(template.replace('__SHELL_CONFIG__',JSON.stringify(config)),{self,indexedDB:idb,URL,Uint8Array,crypto:webcrypto,caches:{open:async()=>cache,keys:async()=>['overload-static-shell-v1-old','other-app-cache'],delete:async name=>deletes.push(name)},fetch:async(path,options)=>{net.push({path,options});return new Response(wrongBytes?'personal or wrong deploy':bytes)}})
   const install=()=>{let pending;events.install({waitUntil:p=>pending=p});return pending}
   const fetchPath=(path,{mode='cors',method='GET'}={})=>{let result;events.fetch({request:{url:new URL(path,self.location.origin).href,mode,method},respondWith:p=>result=p});return result}
-  return{events,install,fetchPath,writes,deletes,net,config}
+  const activate=()=>{let pending;events.activate({waitUntil:p=>pending=p});return pending}
+  const apply=async (id,type='APPLY_RELEASE')=>{let pending,reply;events.message({source:{id:'primary',type:'window'},
+    data:{id,type},ports:[{postMessage:x=>reply=x}],waitUntil:p=>pending=p});await pending;return reply}
+  return{events,install,activate,apply,fetchPath,writes,deletes,net,config,lifecycle}
 }
 test('worker precaches only digest-verified public assets with credentials omitted',async()=>{
   const w=worker();await w.install();assert.deepEqual(w.writes,['/index.html','/assets/app.js']);assert.equal(w.net[0].options.credentials,'omit');assert.equal(w.net[0].options.redirect,'error')
@@ -271,6 +217,22 @@ test('worker bypasses video API and CDN even if included in the shell manifest',
 test('worker aborts absent DB creation, accepts v3 and rejects newer workout schema without writes',async()=>{
   await worker({version:0}).install();await worker({version:2}).install();await worker({version:3}).install();const w=worker({version:4});await assert.rejects(w.install(),/Newer workout storage/);assert.deepEqual(w.writes,[])
 })
-test('worker never claims clients, forces update, or writes workout records',()=>{
-  assert.doesNotMatch(template,/self\.skipWaiting\(|clients\.claim\(|objectStore\(|\.put\(.*workout|sync['"]/)
+test('worker claims a verified consenting window and preserves workout storage',async()=>{
+  assert.doesNotMatch(template,/objectStore\(|\.put\(.*workout|sync['"]/)
+  const automatic=worker()
+  await automatic.activate()
+  assert.deepEqual(automatic.lifecycle,[])
+  assert.deepEqual(automatic.deletes,['overload-static-shell-v1-old'])
+  const multiple=worker({windows:[{id:'primary'},{id:'other'}]})
+  assert.equal((await multiple.apply('test')).error,'other-windows')
+  assert.equal((await multiple.apply('test','CLAIM_RELEASE')).error,'other-windows')
+  assert.deepEqual(multiple.lifecycle,[])
+  const single=worker({windows:[{id:'primary'}]})
+  assert.equal(await single.apply('wrong-build'),undefined)
+  assert.equal((await single.apply('test')).id,'test')
+  await single.activate()
+  assert.deepEqual(single.lifecycle,['skipWaiting','claim'])
+  const uncontrolled=worker({windows:[{id:'primary'}]})
+  assert.equal((await uncontrolled.apply('test','CLAIM_RELEASE')).id,'test')
+  assert.deepEqual(uncontrolled.lifecycle,['claim'])
 })

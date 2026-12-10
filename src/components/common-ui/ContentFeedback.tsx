@@ -85,6 +85,10 @@ export function WarningNotice({ children }: { children: ReactNode }) {
   return <FeedbackBanner state="warning"><p>{children}</p></FeedbackBanner>
 }
 
+export function InlineNotice({ icon, tone, children }: { icon: ReactNode; tone?: 'warning'; children: ReactNode }) {
+  return <div className={styles.inlineNotice} data-tone={tone}>{icon}<p>{children}</p></div>
+}
+
 function FeedbackBanner({ state, children }: { state: 'offline' | 'syncing' | 'warning'; children: ReactNode }) {
   return <div className={styles.banner} data-state={state} role="status">
     <span className={styles.bannerIcon}><FeedbackIcon name={state} size={20} spinning={state === 'syncing'} /></span>

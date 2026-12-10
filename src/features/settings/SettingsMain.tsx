@@ -87,12 +87,13 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
   </section>
 }
 
-function SettingsRow({ icon, title, description, onClick, busy = false, pending = false, danger = false }: {
-  icon: IconName; title: string; description: string; onClick?: Click; busy?: boolean; pending?: boolean; danger?: boolean
+export function SettingsRow({ icon, title, description, onClick, busy = false, pending = false, danger = false, wrapDescription = false }: {
+  icon: IconName; title: string; description: string; onClick?: Click; busy?: boolean; pending?: boolean; danger?: boolean; wrapDescription?: boolean
 }) {
   const titleId = useId(), descriptionId = useId()
   return <button type="button" className={styles.row} aria-labelledby={titleId} aria-describedby={descriptionId}
-    data-unavailable={!onClick || undefined} data-danger={danger || undefined} onClick={onClick} disabled={busy || pending || !onClick} data-button-pending={!!onClick && (busy || pending) || undefined}>
+    data-unavailable={!onClick || undefined} data-danger={danger || undefined} data-wrap-description={wrapDescription || undefined}
+    onClick={onClick} disabled={busy || pending || !onClick} data-button-pending={!!onClick && (busy || pending) || undefined}>
     <RowContent icon={icon} title={title} description={description} titleId={titleId} descriptionId={descriptionId}
       status={!onClick && <span className="sr-only"> · 미구현</span>} />
     {onClick ? <SettingsIcon name="forward" /> : <span className={styles.status} aria-hidden="true">미구현</span>}

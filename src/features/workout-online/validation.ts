@@ -124,6 +124,7 @@ const originWeight = (x: unknown) => object(x) && uuid(x.id) && plannedWeight(x)
 const originCardio = (x: unknown) => object(x) && uuid(x.id) && cardioPlan(x.plan) && nullable(x.deletedAt, instant)
 const sourcePlacement = (x: Record<string, unknown>) => count(x.sourceWeekday) && x.sourceWeekday <= 7
   && uuid(x.sourceRoutineId) && counter(x.sourceVersion)
+  || x.sourceWeekday === null && x.sourceRoutineId === null && x.sourceVersion === null
 
 function deloadOrigin(x: unknown): x is DeloadOrigin {
   if (!object(x) || !uuid(x.periodId) || !uuid(x.planId) || !counter(x.version) || !calendarDate(x.date) || !validZone(x.timeZone)) return false

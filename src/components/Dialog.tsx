@@ -14,11 +14,12 @@ function isBackdrop(dialog: HTMLDialogElement, event: Pick<MouseEvent, 'target' 
   return event.target === dialog && (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom)
 }
 
-export function Dialog({ title, tone, surface, onClose, children, initialFocus, className, descriptionId, closePointerGuard, dismissBlocked = false, dismissOnBackdrop = false, duringTraversal, onOpened, onDismissed }: {
+export function Dialog({ title, tone, surface, onClose, children, initialFocus, className, descriptionId, closePointerGuard, dismissBlocked = false, dismissOnBackdrop = false, duringTraversal, onOpened, onDismissed, headerLabel, headerAction }: {
   title: string; onClose: () => void; children: ReactNode; initialFocus?: RefObject<HTMLElement | null>
   className?: string; descriptionId?: string; closePointerGuard?: RepeatPointerGuard; dismissBlocked?: boolean; dismissOnBackdrop?: boolean
   duringTraversal?: boolean; onOpened?: () => void; onDismissed?: () => void
   tone?: DialogTone; surface?: 'wheel' | 'fullscreen'
+  headerLabel?: ReactNode; headerAction?: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const backdropPressed = useRef(false)
@@ -47,7 +48,9 @@ export function Dialog({ title, tone, surface, onClose, children, initialFocus, 
     aria-labelledby={titleId} aria-describedby={descriptionId}>
     <div className={tone ? `section-heading ${styles.messageHeading}` : 'section-heading'}>
       {tone && <span className={styles.symbol}><FeedbackIcon name={toneIcons[tone]} size={24} spinning={tone === 'processing'} /></span>}
+      {headerLabel}
       <h2 id={titleId} ref={titleRef} tabIndex={-1} data-dialog-heading>{title}</h2>
+      {headerAction}
       <button type="button" className="icon-button" data-close-text aria-label="닫기" disabled={dismissBlocked} data-button-pending={dismissBlocked || undefined}
         onPointerDown={closePointerGuard?.pointerDown} onPointerCancel={closePointerGuard?.pointerCancel}
         onClick={event => { if (!closePointerGuard?.blocksClick(event)) requestClose() }}>{iconGlyphs.close}</button></div>

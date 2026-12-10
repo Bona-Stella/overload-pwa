@@ -15,6 +15,7 @@
 .row .status { color: var(--text-primary); white-space: nowrap; }
 .row .action { color: var(--accent); }
 .versionAction { display: flex; align-items: center; justify-content: end; gap: 8px; }
+.liveVersion { display: grid; justify-items: end; gap: 1px; padding-block: 8px; min-width: 0; text-align: end; }
 .row button.action {
   min-height: 44px; padding: 0; background: transparent; border: 0;
 }

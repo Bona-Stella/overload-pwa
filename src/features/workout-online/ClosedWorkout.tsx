@@ -5,11 +5,12 @@ import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import type { SavedReview } from './saved-weight-review.ts'
 import {SavedWeightReview} from './SavedWeightReview.tsx'
 import type {ReactNode} from 'react'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigationGuard } from '../../app/navigation.ts'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { useDelayedPending } from '../../components/useDelayedPending.ts'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
+import { ReadOnlyDetailContext } from '../../components/detail-view-mode.ts'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
@@ -112,7 +113,8 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
     })
     return () => { cancelled = true; unsubscribe(); c.stop(); void store?.close() }
   }, [api, accountReady, cache, scope, recordId, getListVersion, retry, persistence, summary])
-  const writable = !!(accountReady && !stale && !view?.state.changesIssue && view?.state.writable
+  const readOnly = useContext(ReadOnlyDetailContext)
+  const writable = !!(!readOnly && accountReady && !stale && !view?.state.changesIssue && view?.state.writable
     && (deload || !generalReadOnly && review?.verified && review.version === view.state.server?.version))
   if (accountReady && server?.deletedAt) return <>
     <RecordSubpageHeader title={summary ? '운동 기록 요약' : '운동 기록 상세'} onBack={onBack} backLabel={backLabel} />
@@ -135,6 +137,7 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
 }
 export function ClosedWorkoutView({ state, controller, writesReady = true, accountReady = true, manufacturers = [], definitions = [], onBack = () => {}, backLabel, summary = false, reviewContent, renderReview, takeInitialScroll }: { reviewContent?:ReactNode; renderReview?: (correcting: boolean) => ReactNode; summary?: boolean; takeInitialScroll?: () => boolean; state: ClosedState; controller: ClosedWorkoutController; writesReady?: boolean; accountReady?: boolean; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string }) {
   const publicDemo = usePublicDemo()
+  const readOnly = useContext(ReadOnlyDetailContext)
   const [baseline, setBaseline] = useState<Session | null>(null)
   const [drafts, setDrafts] = useState(new Map<string, CorrectionDraft>())
   const [deleted, setDeleted] = useState(new Set<string>())
@@ -149,7 +152,7 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
   const server = state.server
   const correcting = baseline !== null
   const pending = state.pending?.status === 'PENDING'
-  const writable = state.writable && writesReady
+  const writable = !readOnly && state.writable && writesReady
   const disabled = state.busy || !writable || !!server?.deletedAt || !!state.changesIssue || pending
   const [autoEstimate] = useCardioEstimate(state.server?.userId ?? null)
   const batch = baseline && batchCorrection(baseline, drafts, deleted)
@@ -193,7 +196,7 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
   const status = <>
     {server.status==='AUTO_CLOSED' && <StatusNotice>연결 종료로 기록이 자동 마감되었습니다. 실제 종료 시각은 기록되지 않았습니다.</StatusNotice>}
     {server.deletedAt && <StatusNotice>삭제된 운동입니다. 기록을 변경할 수 없습니다.</StatusNotice>}
-    {!state.busy && !state.writable && <StatusNotice>읽기 전용</StatusNotice>}
+    {!readOnly && !state.busy && !state.writable && <StatusNotice>읽기 전용</StatusNotice>}
     {!state.writable && !server.deletedAt && accountReady && (!state.busy || state.issue) &&
       <RefreshButton loading={state.busy} onRefresh={() => void controller.refresh()} />}
     {pendingActions}
@@ -269,7 +272,7 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
   return <><WorkoutSummary reviewContent={renderReview ? renderReview(correcting) : reviewContent} {...data}
     recordFacts={preview?.recordFacts ?? data.recordFacts} manufacturers={manufacturers}
     onBack={async () => { if (!correcting || await canDiscard()) { closeMode(); onBack() } }} backLabel={backLabel}
-    detail={!summary} takeInitialScroll={takeInitialScroll} recordMenu={menu} recordFooter={footer}
+    detail={!summary} takeInitialScroll={takeInitialScroll} recordMenu={readOnly ? undefined : menu} recordFooter={footer}
     recordChanges={{ preview: dirty, deleted, corrected: correctedRecordFields(baseline ?? server, state.changes?.events ?? [], batch?.display ?? server), controls }}>
     {(!summary || correcting) && <RecordChangeHistory groups={history} timeZone={server.startedTimeZone} name={name} semantics={server.loadSemanticsByExercise}/>}
     {state.changesIssue && <ContentError title="기록 변경 이력을 불러오지 못했어요."

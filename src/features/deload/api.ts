@@ -10,8 +10,8 @@ export type HomeAnalysis = Scope & { enabled: boolean; version: string; timeZone
   calculationStatus: typeof analysisStatuses[number]; epochInitialWeeks: Fraction; confirmedWeeks: Fraction | null; displayWeeks?: Fraction | null;
   recommendationThreshold: Fraction; recommendationReady: boolean }
 export type HomeProtection = 'ACTIVE' | 'COMPLETED' | null
-export const methods = ['KEEP', 'THREE', 'TWO', 'REST'] as const
-export const splits = ['ORIGINAL', 'PPL', 'FRONT_BACK', 'EQUAL', 'REST'] as const
+export const methods = ['KEEP', 'THREE', 'TWO', 'FREE', 'REST'] as const
+export const splits = ['ORIGINAL', 'PPL', 'FRONT_BACK', 'EQUAL', 'FREE', 'REST'] as const
 export type Method = typeof methods[number]
 export type Split = typeof splits[number]
 export type Choice = { method: Method; split: Split; dates: string[] }
@@ -21,19 +21,24 @@ export type Eligibility = { eligible: boolean; today: string | null; timeZone: s
   recentActual: boolean; afterPreviousCompletion: boolean; todayClear: boolean; activeSessionClear: boolean }
 export type EligibilityView = Scope & { eligibility: Eligibility; activePeriod: boolean }
 export type Options = Scope & { sourcePresetId: string; sourcePresetVersion: string; options: Option[] }
+export type MethodOptions = Options & { periodId: string; periodVersion: string; today: string; lastPlanDate: string }
 type PlanWeight = Omit<WeightPlacement, 'approvedWeightKg'> & { approvedWeightKg: string | null }
 type Origin = { sourceWeekday: number; sourceRoutineId: string; sourceVersion: string }
+  | { sourceWeekday: null; sourceRoutineId: null; sourceVersion: null }
 export type GeneratedPlan = { label: string; date: string;
   weights: (Origin & { original: PlanWeight; weightKg: string; setCount: number; minReps: number; maxReps: number })[]
   cardio: (Origin & { original: CardioPlacement; target: CardioPlan })[] }
 type Source = Scope & { timeZone: string; today: string; presetId: string; presetVersion: string; days: { weekday: number; routine: Routine }[] }
-export type Preview = Scope & { eligibility: Eligibility; source: Source; choice: Choice; generated: { plans: GeneratedPlan[]; issues: Issue[] }; previewToken: string }
+export type PlanPreview = Scope & { source: Source; choice: Choice; generated: { plans: GeneratedPlan[]; issues: Issue[] }; previewToken: string }
+export type Preview = PlanPreview & { eligibility: Eligibility }
+export type MethodPreview = PlanPreview & { periodId: string; periodVersion: string }
 export type SavedPlan = { id: string; position: number; version: string; plannedDate: string; deletedAt: string | null; plan?: GeneratedPlan;
   current: { label: string; weights: PlanWeight[]; cardio: CardioPlacement[] } }
 type PeriodStatus = NonNullable<HomeProtection> | 'CANCELLED'
 export type Period = Scope & { id: string; version: string; status: PeriodStatus; startDate: string; timeZone: string;
   closedDate?: string | null; closedAt?: string | null; endReason?: string | null; processedAt?: string | null; returnedToGeneral?: boolean;
-  currentMethod: Method; currentSplit: Split; recommendedEndDate: string; maximumEndDate: string; hasActivity: boolean; plans: SavedPlan[]; source: Source }
+  currentMethod: Method; currentSplit: Split; recommendedEndDate: string; maximumEndDate: string; hasActivity: boolean; plans: SavedPlan[]; source: Source
+  restDates?: string[] }
 export type Current = Scope & { period: (Period & { status: NonNullable<HomeProtection> }) | null }
 export type HistoryPeriod = { id: string; status: Exclude<PeriodStatus, 'ACTIVE'>; startDate: string; timeZone: string;
   closedDate: string | null; closedAt: string; endReason: string | null; method: Method; split: Split }
@@ -41,6 +46,7 @@ export type PeriodHistory = Scope & { periods: HistoryPeriod[]; nextOffset: numb
 export type PreviewInput = Choice & { dataGeneration: string; presetId?: string }
 export type StartInput = PreviewInput & { requestId: string; previewToken: string }
 export type PlanContent = Pick<CreateRoutine, 'name' | 'weightPlacements' | 'cardioPlacements'>
+export type FreePlanInput = { date: string } & (PlanContent | { routineId: string })
 export type Change = { dataGeneration: string; expectedVersion: string; requestId: string }
 
 const fraction = (x: unknown): x is Fraction => v.object(x) && v.text(x.numerator) && /^\d+$/.test(x.numerator)
@@ -56,7 +62,9 @@ const weekday = (value: unknown) => typeof value === 'number' && Number.isIntege
 const dayList = (value: unknown) => v.array(value, date) && value.length <= 7 && new Set(value).size === value.length
 const methodSplit = (value: Record<string, unknown>) => member(methods, value.method) && member(splits, value.split)
 const issue = (x: unknown) => v.object(x) && v.name(x.code) && v.nullable(x.sourceId, v.uuid)
-const available = (x: unknown) => v.object(x) && methodSplit(x) && dayList(x.suggestedDates) && typeof x.available === 'boolean' && v.array(x.issues, issue)
+const optionShape = (x: unknown) => v.object(x) && v.name(x.method) && v.name(x.split)
+  && dayList(x.suggestedDates) && typeof x.available === 'boolean' && v.array(x.issues, issue)
+const supportedOptions = (value: Options) => ({ ...value, options: value.options.filter(methodSplit) })
 const eligibility = (x: unknown) => v.object(x) && typeof x.eligible === 'boolean' && v.nullable(x.today, date)
   && v.nullable(x.timeZone, zone) && v.array(x.reasons, v.name) && v.name(x.revision)
   && typeof x.recentActual === 'boolean' && typeof x.afterPreviousCompletion === 'boolean'
@@ -70,6 +78,7 @@ const planWeight = (x: unknown) => v.object(x) && v.uuid(x.id) && v.uuid(x.stand
   && (x.loadSemantics === undefined || v.loadSemantics(x.loadSemantics))
 const planCardio = (x: unknown) => v.object(x) && v.uuid(x.id) && v.cardioPlan(x.plan) && v.nullable(x.deletedAt, v.instant)
 const origin = (x: Record<string, unknown>) => weekday(x.sourceWeekday) && v.uuid(x.sourceRoutineId) && v.counter(x.sourceVersion)
+  || x.sourceWeekday === null && x.sourceRoutineId === null && x.sourceVersion === null
 const generatedPlan = (x: unknown) => v.object(x) && v.name(x.label) && date(x.date)
   && v.array(x.weights, row => v.object(row) && origin(row) && planWeight(row.original) && v.weightKg(row.weightKg) && v.targets(row))
   && v.array(x.cardio, row => v.object(row) && origin(row) && planCardio(row.original) && v.cardioPlan(row.target))
@@ -85,6 +94,11 @@ const period = (x: unknown, scope: Scope) => v.object(x) && ownerMatches(x, scop
     && x.status === 'COMPLETED' && x.endReason === 'MANUAL_COMPLETION' && date(x.closedDate))
   && member(methods, x.currentMethod) && member(splits, x.currentSplit) && typeof x.hasActivity === 'boolean'
   && source(x.source, scope) && v.array(x.plans, savedPlan)
+  && (x.currentMethod === 'FREE'
+    ? x.currentSplit === 'FREE' && v.array(x.restDates, date) && new Set(x.restDates).size === x.restDates.length
+      && x.restDates.every(day => date(day) && day >= String(x.startDate) && day <= String(x.maximumEndDate)
+        && !(x.plans as SavedPlan[]).some(plan => plan.deletedAt === null && plan.plannedDate === day))
+    : x.restDates === undefined || Array.isArray(x.restDates) && !x.restDates.length)
 const analysis = (x: Record<string, unknown>) => typeof x.enabled === 'boolean' && v.counter(x.version) && v.nullable(x.timeZone, zone)
   && member(analysisStatuses, x.calculationStatus) && fraction(x.epochInitialWeeks) && v.nullable(x.confirmedWeeks, fraction)
   && (x.displayWeeks === undefined || v.nullable(x.displayWeeks, fraction))
@@ -95,6 +109,11 @@ const historyPeriod = (x: unknown) => v.object(x) && v.uuid(x.id) && member(['CO
 const root = '/api/v1/deload-periods'
 const periodPath = (id: string) => root + '/' + encodeURIComponent(id)
 const planPath = (id: string, plan: string) => periodPath(id) + '/plans/' + encodeURIComponent(plan)
+const planPreview = (data: Record<string, unknown>, scope: Scope, choice: Choice, presetId?: string) =>
+  source(data.source, scope) && v.object(data.source) && (!presetId || data.source.presetId === presetId)
+  && v.object(data.choice) && data.choice.method === choice.method && data.choice.split === choice.split && dayList(data.choice.dates)
+  && v.object(data.generated) && v.array(data.generated.plans, generatedPlan) && v.array(data.generated.issues, issue)
+  && v.text(data.previewToken) && /^[0-9a-f]{64}$/.test(data.previewToken)
 
 export class DeloadApi {
   private readonly transport: WorkoutTransport
@@ -121,17 +140,24 @@ export class DeloadApi {
     return this.request<EligibilityView>(scope, root + '/eligibility', 'GET', undefined, signal,
       data => eligibility(data.eligibility) && typeof data.activePeriod === 'boolean')
   }
-  options(scope: Scope, presetId: string | undefined, signal: AbortSignal) {
-    return this.request<Options>(scope, root + '/options' + (presetId ? '?presetId=' + encodeURIComponent(presetId) : ''), 'GET', undefined, signal,
-      data => v.uuid(data.sourcePresetId) && (!presetId || data.sourcePresetId === presetId) && v.counter(data.sourcePresetVersion) && v.array(data.options, available))
+  async options(scope: Scope, presetId: string | undefined, signal: AbortSignal) {
+    return supportedOptions(await this.request<Options>(scope, root + '/options' + (presetId ? '?presetId=' + encodeURIComponent(presetId) : ''), 'GET', undefined, signal,
+      data => v.uuid(data.sourcePresetId) && (!presetId || data.sourcePresetId === presetId) && v.counter(data.sourcePresetVersion) && v.array(data.options, optionShape)))
   }
   preview(scope: Scope, body: PreviewInput, signal: AbortSignal) {
     return this.request<Preview>(scope, root + '/preview', 'POST', body, signal, data =>
-      eligibility(data.eligibility) && source(data.source, scope) && v.object(data.source)
-      && (!body.presetId || data.source.presetId === body.presetId) && v.object(data.choice)
-      && data.choice.method === body.method && data.choice.split === body.split && dayList(data.choice.dates)
-      && v.object(data.generated) && v.array(data.generated.plans, generatedPlan) && v.array(data.generated.issues, issue)
-      && v.text(data.previewToken) && /^[0-9a-f]{64}$/.test(data.previewToken))
+      eligibility(data.eligibility) && planPreview(data, scope, body, body.presetId))
+  }
+  async methodOptions(scope: Scope, current: Period, signal: AbortSignal) {
+    const value = await this.request<MethodOptions>(scope, periodPath(current.id) + '/method/options', 'GET', undefined, signal, data =>
+      data.periodId === current.id && data.periodVersion === current.version && data.sourcePresetId === current.source.presetId
+      && data.sourcePresetVersion === current.source.presetVersion && date(data.today) && date(data.lastPlanDate) && v.array(data.options, optionShape))
+    return { ...value, options: supportedOptions(value).options }
+  }
+  methodPreview(scope: Scope, current: Period, choice: Choice, signal: AbortSignal) {
+    return this.request<MethodPreview>(scope, periodPath(current.id) + '/method/preview', 'POST',
+      { ...choice, dataGeneration: scope.dataGeneration, expectedVersion: current.version }, signal, data =>
+        data.periodId === current.id && data.periodVersion === current.version && planPreview(data, scope, choice, current.source.presetId))
   }
   current(scope: Scope, signal: AbortSignal) {
     return this.request<Current>(scope, root + '/current', 'GET', undefined, signal,
@@ -163,6 +189,12 @@ export class DeloadApi {
   start(scope: Scope, body: StartInput, signal: AbortSignal) {
     return this.writePeriod(scope, root, 'POST', body, signal)
   }
+  createPlan(scope: Scope, id: string, body: Change & FreePlanInput, signal: AbortSignal) {
+    return this.writePeriod(scope, periodPath(id) + '/plans', 'POST', body, signal, id)
+  }
+  restDay(scope: Scope, id: string, day: string, body: Change & { rest: boolean }, signal: AbortSignal) {
+    return this.writePeriod(scope, periodPath(id) + '/free-days/' + encodeURIComponent(day) + '/rest', 'PUT', body, signal, id)
+  }
   edit(scope: Scope, id: string, plan: string, body: Change & PlanContent, signal: AbortSignal) {
     return this.writePeriod(scope, planPath(id, plan), 'PUT', body, signal, id)
   }
@@ -172,7 +204,7 @@ export class DeloadApi {
   remove(scope: Scope, id: string, plan: string, body: Change, signal: AbortSignal) {
     return this.writePeriod(scope, planPath(id, plan), 'DELETE', body, signal, id)
   }
-  change(scope: Scope, id: string, body: Change & Choice, signal: AbortSignal) {
+  change(scope: Scope, id: string, body: Change & Choice & { previewToken?: string }, signal: AbortSignal) {
     return this.writePeriod(scope, periodPath(id) + '/method', 'PUT', body, signal, id)
   }
   sessions(scope: Scope, id: string, signal: AbortSignal) {

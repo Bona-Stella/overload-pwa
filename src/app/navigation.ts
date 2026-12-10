@@ -89,8 +89,8 @@ export function discardRetiredAccountNavigation() {
   })
 }
 
-export function navigateBack(fallback: () => void) {
-  traverseToParent(1, fallback)
+export function navigateBack(fallback: () => void, distance = 1) {
+  traverseToParent(distance, fallback)
 }
 
 export function navigateToCurrentTabRoot(fallback: () => void) {

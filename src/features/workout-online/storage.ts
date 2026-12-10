@@ -343,6 +343,30 @@ export class WorkoutStore {
       return workouts.some(hasPendingWorkoutSave) || writes.some(write => write.status === 'PENDING')
     })
   }
+  async hasProtectedUpdateData() {
+    const factory = this.factory ?? globalThis.indexedDB
+    if (!factory) throw new LocalStoreError()
+    const db = await new Promise<IDBDatabase | null>((resolve, reject) => {
+      const opening = factory.open(this.databaseName)
+      let absent = false
+      opening.onupgradeneeded = () => { absent = true; opening.transaction?.abort() }
+      opening.onerror = () => absent ? resolve(null) : reject(new LocalStoreError(opening.error, 'open'))
+      opening.onblocked = () => reject(new LocalStoreError(undefined, 'blocked'))
+      opening.onsuccess = () => resolve(opening.result)
+    })
+    if (!db) return false
+    try {
+      const tx = db.transaction(['startAttempts', 'localWorkouts', 'meta'], 'readonly')
+      const [attempts, workouts, writes]: [number, unknown[], unknown[]] = await Promise.all([
+        request(tx.objectStore('startAttempts').count()),
+        request(tx.objectStore('localWorkouts').getAll()),
+        request(tx.objectStore('meta').getAll(IDBKeyRange.bound(['closedWrite'], ['closedWrite', []]))),
+      ])
+      if (!workouts.every(localWorkout) || !writes.every(value => object(value)
+        && ['PENDING', 'CONFIRMED', 'REVIEWED'].includes(String(value.status)))) throw new LocalStoreError()
+      return attempts > 0 || workouts.some(hasPendingWorkoutSave) || writes.some(write => object(write) && write.status === 'PENDING')
+    } finally { db.close() }
+  }
   async discardArchived(scope: Scope, copies: SessionCopyReference[]) {
     const latest = new Map<string, SessionReference>()
     for (const { sessionId, server } of copies) {

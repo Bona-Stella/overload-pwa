@@ -28,6 +28,9 @@
   color: var(--text-primary);
 }
 .tag { flex: none; margin-block: 2px; padding: 2px 8px; font-size: 10px; }
+.tag[data-uniform-width] { display: inline-grid; place-items: center; white-space: nowrap; }
+.tag[data-uniform-width] > span, .tag[data-uniform-width]::before { grid-area: 1 / 1; }
+.tag[data-uniform-width]::before { content: 'CARDIO'; visibility: hidden; }
 .group { display: grid; gap: 10px; min-width: 0; }
 .groupHeading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-inline: 4px; }
 .groupHeading h2 { margin: 0; color: var(--accent); font-size: 13px; font-weight: 700; }

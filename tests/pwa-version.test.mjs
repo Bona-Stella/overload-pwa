@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+globalThis.__OVERLOAD_APP_VERSION__ = '0.1.0'
+const { compareVersions, readVersionPolicy, updateKind } = await import('../src/pwa/version-policy.ts')
+const { applyUpdate, checkUpdate, dismissUpdate, pwaSnapshot, registerPwa } = await import('../src/pwa/registration.ts')
+
+test('release versions compare numerically and reject invalid formats or support ranges', () => {
+  assert.equal(compareVersions('0.1.0', '0.2.0'), -1)
+  assert.equal(compareVersions('0.9.0', '0.10.0'), -1)
+  assert.equal(compareVersions('1.0.0', '0.10.0'), 1)
+  assert.equal(compareVersions('0.1.0', '0.1.0'), 0)
+  assert.throws(() => compareVersions('0.01.0', '0.2.0'))
+  assert.throws(() => compareVersions('v0.1.0', '0.2.0'))
+  assert.throws(() => readVersionPolicy({ latestVersion: '0.2.0', minimumSupportedVersion: '0.3.0' }))
+  const policy = { latestVersion: '0.3.0', minimumSupportedVersion: '0.2.0' }
+  assert.deepEqual(['0.3.0', '0.2.0', '0.1.0'].map(version => updateKind(version, policy)), ['current', 'optional', 'required'])
+})
+
+test('optional prompt dismissal, actual build verification, required policy persistence and opt-in activation', async t => {
+  const currentFiles = ['/assets/index-one.js', '/assets/index-one.css']
+  let published = { version: '0.1.0', id: 'a'.repeat(24), appFiles: currentFiles }
+  let policy = { latestVersion: '0.1.0', minimumSupportedVersion: '0.1.0', updateRequired: false }
+  let carrier, forceFailure = false, reloads = 0, activations = 0, denied = false, online = true
+  const serviceWorker = { controller: {}, async register() { return registration } }
+  const registration = Object.assign(new EventTarget(), { active: {}, waiting: null, installing: null, async update() {} })
+  const stored = () => {
+    const items = new Map()
+    return { getItem: key => items.get(key), setItem: (key, value) => items.set(key, value), removeItem: key => items.delete(key) }
+  }
+  Object.assign(globalThis, {
+    window: Object.assign(new EventTarget(), { isSecureContext: true, location: { reload: () => { reloads++ } } }),
+    document: Object.assign(new EventTarget(), { querySelectorAll: () => currentFiles.map(path => ({ getAttribute: () => path })) }),
+    localStorage: stored(), sessionStorage: stored(),
+  })
+  t.after(() => { for (const key of ['window','document','localStorage','sessionStorage']) delete globalThis[key] })
+  t.mock.getter(globalThis, 'navigator', () => ({ serviceWorker, onLine: online }))
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    assert.equal(options.cache, 'no-store')
+    assert.equal(options.headers['X-App-Version'], '0.1.0')
+    if (forceFailure) throw new TypeError('fetch failed')
+    return Response.json(path === '/release.json' ? published : policy)
+  })
+  registerPwa()
+  assert.equal(await checkUpdate(), 'current')
+  assert.equal(pwaSnapshot().latest, true)
+  published = { ...published, appFiles: ['/assets/other.js'] }
+  await checkUpdate()
+  assert.equal(pwaSnapshot().latest, false)
+
+  policy = { ...policy, latestVersion: '0.2.0' }
+  await checkUpdate()
+  assert.equal(pwaSnapshot().prompt, true)
+  dismissUpdate()
+  await checkUpdate()
+  assert.equal(pwaSnapshot().prompt, false)
+  await checkUpdate(true)
+  assert.equal(pwaSnapshot().prompt, true)
+  dismissUpdate()
+  policy = { ...policy, latestVersion: '0.3.0' }
+  await checkUpdate()
+  assert.equal(pwaSnapshot().prompt, true)
+
+  policy = { ...policy, minimumSupportedVersion: '0.2.0', updateRequired: true }
+  await checkUpdate()
+  assert.equal(pwaSnapshot().kind, 'required')
+  assert.equal(pwaSnapshot().prompt, false)
+  forceFailure = true
+  assert.equal(await checkUpdate(), 'failed')
+  assert.equal(pwaSnapshot().kind, 'required')
+  assert.equal(pwaSnapshot().issue, 'policy')
+  online = false
+  await checkUpdate()
+  assert.equal(pwaSnapshot().issue, 'network')
+  online = true
+  forceFailure = false
+
+  await applyUpdate(async () => undefined)
+  assert.equal(pwaSnapshot().issue, 'download')
+  published = { version: '0.3.0', id: 'b'.repeat(24), appFiles: ['/assets/index-new.js'] }
+  carrier = { postMessage(message, [port]) {
+    if (message.type === 'GET_RELEASE') port.postMessage({ id: published.id, version: published.version })
+    else {
+      activations++
+      if (denied) port.postMessage({ error: 'other-windows' })
+      else { serviceWorker.controller = carrier; port.postMessage({ id: published.id }) }
+    }
+  } }
+  registration.waiting = carrier
+  await applyUpdate(async () => 'unsaved')
+  assert.equal(pwaSnapshot().issue, 'unsaved')
+  assert.equal(activations, 0)
+  denied = true
+  await applyUpdate(async () => undefined)
+  assert.equal(pwaSnapshot().issue, 'other-windows')
+  assert.equal(reloads, 0)
+  denied = false
+  await Promise.all([applyUpdate(async () => undefined), applyUpdate(async () => undefined)])
+  assert.equal(reloads, 1)
+  assert.equal(activations, 2)
+})

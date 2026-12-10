@@ -39,8 +39,7 @@
     <link rel="preload" as="image" href="/src/assets/OVERLOAD_white_transparent_4x.png" fetchpriority="high" />
     <style>
       html, body, #root { margin: 0; background: #111216; }
-      html:has(#startup-splash) { overflow: hidden; scrollbar-gutter: auto; }
-      html:has(#settings-reload[data-pending]) { overflow: hidden; }
+      html:has(#startup-splash, #settings-reload[data-pending]) { overflow: hidden; scrollbar-gutter: auto; }
       html:has(#startup-splash) #root[inert] { height: 100dvh; overflow: clip; }
       #settings-reload {
         position: fixed;

@@ -8,7 +8,6 @@ import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { recordIcons } from '../../components/icons/record.tsx'
 import { restAlertIcons } from '../../components/icons/rest-alert.tsx'
-import { approvalChevron } from '../../components/icons/workout.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
 import { SwitchMark } from '../settings/RestAlertSettings.tsx'
@@ -18,17 +17,16 @@ import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import type { Scope, Session } from '../workout-online/types.ts'
 import { presetNumber } from '../workout-online/preset-schedule.ts'
 import { DeloadEndRetry, DeloadLifecycle } from './DeloadLifecycle.tsx'
-import type { Choice, Eligibility, EligibilityView, Method, Option, Options, Preview, Split } from './api.ts'
-import { choiceReady, datesBetween, deloadProgress, issueLabel, methodTitle, splitLabel, weeksLabel } from './presentation.ts'
+import type { Choice, Eligibility, EligibilityView, MethodOptions, MethodPreview, Options, Preview } from './api.ts'
+import { choiceReady, datesBetween, deloadProgress, issueLabel, weeksLabel } from './presentation.ts'
 import { DeloadGauge } from './DeloadGauge.tsx'
-import { DeloadDatePicker, DeloadPlanMethods, DeloadPlanPresets } from './DeloadPlanning.tsx'
+import { DeloadPlanMethods, DeloadPlanPresets } from './DeloadPlanning.tsx'
 import type { PlanningChoice } from './DeloadPlanning.tsx'
 import { DeloadPreview, DeloadStartNotes } from './DeloadPreview.tsx'
 import { DeloadRoutineBrowse } from './DeloadRoutineBrowse.tsx'
 import type { DeloadBrowseRoute, DeloadRoutineSource } from './DeloadRoutineBrowse.tsx'
 import type { DeloadControls } from './useDeloadControls.ts'
 import { deloadIssue } from './useDeloadControls.ts'
-import type { DeloadRecordsState } from './useDeloadRecords.ts'
 import styles from './Deload.module.css'
 import previewStyles from './DeloadPreview.module.css'
 
@@ -45,58 +43,13 @@ const eligibilityChecks = [
   { field: 'activeSessionClear', reason: 'ACTIVE_GENERAL_SESSION', title: '진행 중인 일반 운동 세션 없음', detail: '아직 수행 기록이 없는 세션도 확인해요.' },
 ] as const
 
-const methodDescription: Partial<Record<Method, string>> = { KEEP: '원본의 운동 요일과 분할을 유지해요.', REST: '7일간 운동 계획 없이 쉬어요.' }
-const splitTitle: Partial<Record<Split, string>> = { PPL: 'PPL 방식', FRONT_BACK: '전면·후면 방식' }
-
-export function DeloadChoices({ options, choice, setChoice, dates, disabled, pending }: {
-  options: Option[]; choice: Choice; setChoice: (choice: Choice) => void; dates: string[]; disabled?: boolean; pending?: boolean
-}) {
-  const [collapsed, setCollapsed] = useState(false)
-  const methods = [...new Set(options.map(option => option.method))]
-  const choose = (option: Option) => {
-    setCollapsed(false)
-    setChoice({ method: option.method, split: option.split, dates: option.method === choice.method ? choice.dates : option.suggestedDates })
-  }
-  return <fieldset className={styles.fields} disabled={disabled} data-button-pending={pending || undefined}>
-    <legend>운동 횟수와 분할</legend>
-    {methods.map(method => {
-      const alternatives = options.filter(option => option.method === method)
-      const available = alternatives.find(option => option.available)
-      const selected = method === choice.method
-      const adjustable = method === 'THREE' || method === 'TWO'
-      const expanded = selected && adjustable && !collapsed
-      const limit = available?.suggestedDates.length ?? 0
-      return <Card key={method} className={styles.methodCard} data-selected={selected || undefined}>
-        <Button variant="quiet" shape="control" className={styles.methodButton} pending={pending} disabled={!available}
-          aria-pressed={selected} aria-expanded={adjustable ? expanded : undefined}
-          onClick={() => { if (selected) setCollapsed(!collapsed); else if (available) choose(available) }}>
-          {methodTitle[method]}{adjustable && <Icon icon={approvalChevron} />}
-        </Button>
-        {!adjustable && <p className="muted small">{methodDescription[method]}</p>}
-        {!available && <p className="muted small">{alternatives[0]?.issues.map(entry => issueLabel(entry.code)).join(' ') || '남은 기간에 배치할 수 없어요.'}</p>}
-        {expanded && <>
-          <div className={styles.splitChoices} role="group" aria-label="운동 분할 방식">
-            {alternatives.map(option => <div key={option.split} className="stack">
-              <Button pending={pending} disabled={!option.available} aria-pressed={option.split === choice.split}
-                onClick={() => choose(option)}>{splitTitle[option.split] ?? splitLabel[option.split]}</Button>
-              {!!option.issues.length && <p className="muted small">{[...new Set(option.issues.map(entry => issueLabel(entry.code)))].join(' ')}</p>}
-            </div>)}
-          </div>
-          <DeloadDatePicker dates={dates} selected={choice.dates} limit={limit} disabled={disabled || pending}
-            onChange={selectedDates => setChoice({ ...choice, dates: selectedDates })} />
-        </>}
-      </Card>
-    })}
-  </fieldset>
-}
-
 type PlanningRoute = { id: string; step: 'choice' | 'preview' }
-type Flow = { id: string; options: Options; choice: PlanningChoice; preview?: Preview }
-export function DeloadDetail({ scope, controls, training, routineSource, onInvalid, active = null, canAbandon = false, abandon, periodDay, records, onOpenRecord }: {
+type Flow = { id: string; options: Options; choice: PlanningChoice; preview?: Preview | MethodPreview; method?: MethodOptions }
+export function DeloadDetail({ scope, controls, training, routineSource, onInvalid, active = null, periodDay }: {
   scope: Scope; controls: DeloadControls; training: TrainingSchedule; onInvalid: (error: unknown) => void
   routineSource?: DeloadRoutineSource
-  active?: Session | null; canAbandon?: boolean; abandon: () => Promise<boolean>
-  periodDay?: { today: string; day: number }; records: DeloadRecordsState; onOpenRecord: (id: string) => void
+  active?: Session | null
+  periodDay?: { today: string; day: number }
 }) {
   const planningKey = `deload-planning:${scope.userId}:${scope.dataGeneration}`
   const [planningRoute, setPlanningRoute] = useScreenHistory<PlanningRoute | null>(planningKey, null)
@@ -111,13 +64,14 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   const period = training.period
   const eligibilityView = controls.present ?? eligibility
   const activePeriod = !!period || !!eligibilityView?.activePeriod
-  const flow = !activePeriod && draft && draft.id === planningRoute?.id ? draft : null
+  const flow = draft && draft.id === planningRoute?.id && (draft.method
+    ? period?.status === 'ACTIVE' && period.id === draft.method.periodId : !activePeriod) ? draft : null
   const preview = planningRoute?.step === 'preview' ? flow?.preview : undefined
   const step = preview ? 'preview' : flow ? 'choice' : null
   useLayoutEffect(() => {
     if (step) window.scrollTo({ top: 0, behavior: 'instant' })
   }, [step])
-  useNavigationGuard(() => !write && !controls.startUncertain, planningKey)
+  useNavigationGuard(() => !write && !controls.startUncertain && controls.changeUncertain !== 'method', planningKey)
   const latestEligibility = eligibilityView?.eligibility
   const awaitingTimeZone = latestEligibility?.reasons.includes('AWAITING_TIME_ZONE') ?? false
   const canPlan = latestEligibility?.eligible === true && !awaitingTimeZone && !activePeriod && !controls.startUncertain
@@ -157,7 +111,7 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
         select({ ...preferred, dates: option?.available ? option.suggestedDates : [] })
         return
       }
-      const option = options.options.find(x => x.available && x.method !== 'REST') ?? options.options.find(x => x.available)
+      const option = options.options.find(x => x.available && x.method !== 'REST' && x.method !== 'FREE') ?? options.options.find(x => x.available)
       if (!option) { setReadIssue('편성할 수 있는 방식이 없어요.'); return }
       select({ method: option.method, split: option.split, dates: option.suggestedDates })
     }
@@ -165,20 +119,43 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
     if (previous) { setReadIssue(null); ready(previous); return }
     navigateRead('options', signal => controls.api.options(scope, id, signal), value => { cache.current.set(key, value); ready(value) })
   }
-  const dateOptions = latestEligibility?.today ? datesBetween(latestEligibility.today, addDays(latestEligibility.today, 6)) : []
+  const openMethod = () => {
+    if (!period || period.status !== 'ACTIVE') return
+    navigateRead('options', signal => controls.api.methodOptions(scope, period, signal), options => {
+      const option = options.options.find(item => item.available && item.method === period.currentMethod && item.split === period.currentSplit)
+        ?? options.options.find(item => item.available)
+      if (!option) { setReadIssue('편성할 수 있는 방식이 없어요.'); return }
+      const id = newId()
+      setDraft({ id, options, method: options, choice: { method: option.method, split: option.split, dates: option.suggestedDates } })
+      setPlanningRoute({ id, step: 'choice' })
+    })
+  }
+  const dateOptions = flow?.method ? datesBetween(flow.method.today, flow.method.lastPlanDate)
+    : latestEligibility?.today ? datesBetween(latestEligibility.today, addDays(latestEligibility.today, 6)) : []
   const previewChoice = flow && flow.choice.split !== 'UPPER_LOWER' && choiceReady(flow.options.options, flow.choice, dateOptions)
     ? flow.choice : null
   const readPreview = (action: 'preview' | 'reorder', choice: Choice, onReady?: () => void) => {
     if (!flow) return
     const presetId = action === 'reorder' ? preview?.source.presetId : flow.options.sourcePresetId
     const input = { ...choice, dataGeneration: scope.dataGeneration, presetId }
-    navigateRead(action, signal => controls.api.preview(scope, input, signal), result => {
+    navigateRead<Preview | MethodPreview>(action, signal => flow.method && period
+      ? controls.api.methodPreview(scope, { ...period, version: flow.method.periodVersion }, choice, signal)
+      : controls.api.preview(scope, input, signal), result => {
       controls.clearStartIssue()
       const choice = action === 'preview' || flow.choice === preview?.choice ? result.choice : flow.choice
       setDraft({ ...flow, choice, preview: result })
       if (action === 'preview') setPlanningRoute({ id: flow.id, step: 'preview' })
       onReady?.()
     })
+  }
+  const applyMethod = async () => {
+    if (!period || !flow?.method || !preview) return
+    const applied = await (controls.changeUncertain === 'method' ? controls.retryChange()
+      : controls.change({ ...period, version: flow.method.periodVersion }, preview.choice, preview.previewToken))
+    if (applied) {
+      setDraft(null)
+      navigateBack(() => setPlanningRoute(null, true), 2)
+    }
   }
   const reorderPreview = (dates: string[], onReady: () => void) => {
     if (!preview || controls.startUncertain) return
@@ -198,7 +175,7 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   useEffect(() => {
     if (needsEligibility) restoreEligibility()
   }, [needsEligibility])
-  const issue = readIssue ?? (controls.issue && ['setting', 'start'].includes(controls.issue.action) ? controls.issue.text : null)
+  const issue = readIssue ?? (controls.issue && ['setting', 'start', ...(flow?.method ? ['method'] : [])].includes(controls.issue.action) ? controls.issue.text : null)
   const startInvalid = controls.issue?.action === 'start' && ['DELOAD_PREVIEW_STALE', 'DELOAD_NOT_ELIGIBLE', 'DELOAD_SOURCE_CHANGED', 'DELOAD_SOURCE_PRESET_NOT_FOUND', 'DELOAD_ACTIVE_PERIOD'].includes(controls.issue.code)
   const presets = training.schedule?.presets
   const sourceIndex = presets?.findIndex(preset => preset.id === preview?.source.presetId) ?? -1
@@ -206,19 +183,19 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   if (browse) return <DeloadRoutineBrowse scope={scope} training={training} source={routineSource} route={browse}
     setRoute={setBrowse} onInvalid={onInvalid} />
   return <section className={styles.page} aria-label="디로딩 상세" data-deload-entry={!flow && !period || undefined}>
-    <RecordSubpageHeader title={preview ? '디로딩 일정 미리보기' : flow ? '디로딩 방식 선택' : period ? '디로딩' : '디로딩 상세'}
+    <RecordSubpageHeader title={preview ? '디로딩 일정 미리보기' : flow ? '디로딩 방식 선택' : '디로딩 상세'}
       onBack={preview ? backToChoice : flow ? backToDetail : controls.close}
       backLabel={preview ? '방식·요일 선택으로' : flow ? '디로딩 상세로' : '홈으로'}
-      backDisabled={!!request || !!write || controls.startUncertain} />
+      backDisabled={!!request || !!write || controls.startUncertain || controls.changeUncertain === 'method'} />
     {issue && <StatusNotice error>{issue}</StatusNotice>}
     {controls.startUncertain && !preview && <StatusNotice>디로딩 시작 결과를 확인하지 못했어요.
       <Button loading={write === 'start'} onClick={() => void controls.retryStart()}>시작 결과 확인</Button>
     </StatusNotice>}
     {!period && <DeloadEndRetry controls={controls} />}
-    {!flow && <>
-      <DeloadAnalysisCard training={training} controls={controls} entry={!period} />
-      {period ? <DeloadLifecycle period={period} active={active} writable={!training.loading && training.protection === 'ACTIVE'}
-        canAbandon={canAbandon} controls={controls} abandon={abandon} periodDay={periodDay} records={records} onOpenRecord={onOpenRecord} /> : <>
+    {!flow && (period ? <DeloadLifecycle period={period} active={active} writable={!training.loading && training.protection === 'ACTIVE'}
+      controls={controls} periodDay={periodDay} opening={request === 'options'} onMethod={openMethod}
+      returnAction={<ReturnToGeneral training={training} controls={controls} />} /> : <>
+        <DeloadAnalysisCard training={training} controls={controls} entry />
         <Card>
           <h2>회복을 위한 기간</h2>
           <dl className={styles.recoveryDuration}>
@@ -238,37 +215,49 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
             keepLabelDuringLoading onClick={() => openOptions()}>디로딩 시작 계획</Button>
           <p className="muted small">방식·요일 선택 → 일정 미리보기 → 바로 시작</p>
         </div>
-      </>}
-      <ReturnToGeneral training={training} controls={controls} />
-    </>}
+    </>)}
     {flow && !preview && <>
-      <DeloadPlanPresets presets={training.schedule?.presets} selected={flow.options.sourcePresetId}
+      {!flow.method && <DeloadPlanPresets presets={training.schedule?.presets} selected={flow.options.sourcePresetId}
         pending={!!request || !!write} onSelect={id => openOptions(id, flow.choice)}
-        onDetails={() => setBrowse({ presetId: flow.options.sourcePresetId })} />
+        onDetails={() => setBrowse({ presetId: flow.options.sourcePresetId })} />}
       <DeloadPlanMethods key={flow.options.sourcePresetId} options={flow.options.options} choice={flow.choice} dates={dateOptions} pending={!!request || !!write}
         setChoice={choice => setDraft({ ...flow, choice })} />
       <Button variant="primary" disabled={!previewChoice} loading={request === 'preview'} pending={request === 'options' || !!write}
         onClick={() => { if (previewChoice) readPreview('preview', previewChoice) }}>이 일정으로 미리보기</Button>
     </>}
     {preview && <>
-      <DeloadPreview preview={preview} sourceName={sourceName} locked={!!request || !!write || controls.startUncertain || startInvalid}
+      <DeloadPreview preview={preview} sourceName={flow?.method ? undefined : sourceName}
+        changePeriod={flow?.method && period ? period : undefined}
+        locked={!!request || !!write || controls.startUncertain || startInvalid || !!controls.changeUncertain}
         reordering={request === 'reorder'} onReorder={reorderPreview} />
-      {!preview.eligibility.eligible && !!preview.eligibility.reasons.length && <Card className="stack">
-        <h2>디로딩 시작 자격</h2><ul className={styles.reasons}>{preview.eligibility.reasons.map(code => <li key={code}>{issueLabel(code)}</li>)}</ul>
+      {flow?.method ? <div className={previewStyles.actions}>
+        <Button pending={!!request || !!write || !!controls.changeUncertain} onClick={backToChoice}>뒤로 가기</Button>
+        <Button variant="primary" disabled={!controls.changeUncertain && (!!preview.generated.issues.length
+          || period?.version !== flow.method.periodVersion || periodDay?.today !== flow.method.today || !!active || !!period?.hasActivity)}
+          loading={write === 'method'} pending={!!request || !!write && write !== 'method'} keepLabelDuringLoading onClick={() => void applyMethod()}>
+          {controls.changeUncertain ? '변경 결과 확인' : '변경 적용'}</Button>
+      </div> : 'eligibility' in preview && startPreviewActions(preview)}
+    </>}
+  </section>
+
+  function startPreviewActions(startPreview: Preview) {
+    return <>
+      {!startPreview.eligibility.eligible && !!startPreview.eligibility.reasons.length && <Card className="stack">
+        <h2>디로딩 시작 자격</h2><ul className={styles.reasons}>{startPreview.eligibility.reasons.map(code => <li key={code}>{issueLabel(code)}</li>)}</ul>
       </Card>}
       <DeloadStartNotes />
       <div className={previewStyles.actions}>
         <Button pending={!!request || !!write || controls.startUncertain} onClick={backToChoice}>뒤로 가기</Button>
-        <Button variant="primary" disabled={!controls.startUncertain && (!preview.eligibility.eligible || startInvalid || !!preview.generated.issues.length)}
-          loading={write === 'start'} pending={!!request || !!write && write !== 'start'} keepLabelDuringLoading onClick={() => void controls.start(preview)}>
-          {controls.startUncertain ? '시작 결과 확인' : '디로딩 시작'}</Button>
+        <Button variant="primary" disabled={!controls.startUncertain && (!startPreview.eligibility.eligible || startInvalid || !!startPreview.generated.issues.length)}
+          loading={write === 'start'} pending={!!request || !!write && write !== 'start'} keepLabelDuringLoading onClick={() => void controls.start(startPreview)}>
+          {controls.startUncertain ? '시작 결과 확인' : startPreview.choice.method === 'FREE' ? '변경 적용' : '디로딩 시작'}</Button>
       </div>
       {startInvalid && <Button pending={!!write || !!request} disabled={controls.startUncertain} onClick={() => {
         cache.current.clear()
-        openOptions(preview.source.presetId, preview.choice)
+        openOptions(startPreview.source.presetId, startPreview.choice)
       }}>최신 계획 다시 선택</Button>}
-    </>}
-  </section>
+    </>
+  }
 }
 
 function DeloadEligibilityCard({ eligibility, loading, awaitingTimeZone, activePeriod }: {

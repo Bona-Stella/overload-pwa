@@ -77,7 +77,7 @@ export function ActivityTrendChart({ data, label, unit, deloadBands = [] }: {
           const days = Date.parse(through) - Date.parse(point.id) + 86400000
           return [<rect key={band.id + ':' + point.id} data-deload-band={band.id} x={left + column * (index + (Date.parse(from) - Date.parse(point.id)) / days)}
             y={top} height={bottom - top} width={column * (Date.parse(end) - Date.parse(from) + 86400000) / days}
-            fill="var(--deload-accent)" fillOpacity="0.18" aria-hidden="true" />]
+            fill="var(--accent)" fillOpacity="0.18" aria-hidden="true" />]
         }))}
         <path d={`M${left} ${top}V${bottom}H${width - right}`} stroke="var(--border-subtle)" fill="none" aria-hidden="true" />
         {data.map((point, index) => {
@@ -100,7 +100,7 @@ export function ActivityTrendChart({ data, label, unit, deloadBands = [] }: {
         {data[active].label}{data[active].label.length === 1 ? "요일" : ""} · {unit === "kg" ? "총중량 " : "완료 세트 "}{description(data[active])}
       </div>}
     </div>
-    {!!visibleBands.length && <ul className="muted small" aria-label="운동량 추이의 디로딩 기간">
+    {!!visibleBands.length && <ul className={`small ${styles.deloadLegend}`} aria-label="운동량 추이의 디로딩 기간">
       {visibleBands.map(band => <li key={band.id}>디로딩 · {band.from}{band.ongoing ? '부터 진행 중' : ' ~ ' + band.through}</li>)}
     </ul>}
     {data.some(point => point.value === null) && <p className="muted small">{data.filter(point => point.value === null).map(point => point.label).join(' · ')} · 확인 불가</p>}

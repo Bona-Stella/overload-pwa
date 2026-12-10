@@ -8,10 +8,11 @@ import { useSuccessToast } from '../components/common-ui/useSuccessToast.ts'
 import { FeedbackIcon } from '../components/common-ui/FeedbackIcon.tsx'
 import { ProgressText } from '../components/common-ui/ProgressText.tsx'
 import { checkUpdate, installApp, pwaSnapshot, subscribePwa } from './registration.ts'
-import type { PwaVersion } from './registration.ts'
+import type { PwaVersion, UpdateBlock } from './registration.ts'
+import { appVersion } from './version-policy.ts'
 import styles from './PwaStatus.module.css'
 
-export type UpdateBlock = 'workout' | 'unsaved' | 'unknown'
+export type { UpdateBlock } from './registration.ts'
 const restrictions = {
   workout: '운동 종료 후 업데이트해 주세요.',
   unsaved: '운동 기록 저장 후 업데이트해 주세요.',
@@ -39,12 +40,16 @@ export function PwaStatus({ review = false, checkUpdateBlock, hidden = false }: 
   const state = useSyncExternalStore(subscribePwa, pwaSnapshot, pwaSnapshot)
   const standalone = useSyncExternalStore(subscribeDisplayMode, standaloneMode, () => false)
   const ios = isIos()
-  return <PwaStatusView version={state.version} release={state.release} latest={state.latest} standalone={standalone} ios={ios} review={review} hidden={hidden}
-    checkUpdateBlock={checkUpdateBlock} onCheck={review ? undefined : checkUpdate} onInstall={!review && !ios && state.installable ? installApp : undefined} />
+  const release = state.release ?? (appVersion && !import.meta.env.PROD ? `v${appVersion} (개발)` : undefined)
+  return <PwaStatusView version={state.version} release={release} latest={state.latest} standalone={standalone} ios={ios} review={review} hidden={hidden}
+    live={!review} policyVersion={state.policy?.latestVersion} updateKind={state.kind}
+    checkUpdateBlock={checkUpdateBlock} onCheck={review || !import.meta.env.PROD ? undefined : () => checkUpdate(true)}
+    onInstall={!review && !ios && state.installable ? installApp : undefined} />
 }
 
-export function PwaStatusView({ version, release, latest = false, standalone = false, ios = false, review = false, hidden = false, checkUpdateBlock, onCheck, onInstall, onApply }: {
+export function PwaStatusView({ version, release, latest = false, standalone = false, ios = false, review = false, hidden = false, live = false, policyVersion, updateKind, checkUpdateBlock, onCheck, onInstall, onApply }: {
   version: PwaVersion; release?: string; latest?: boolean; standalone?: boolean; ios?: boolean; review?: boolean; hidden?: boolean
+  live?: boolean; policyVersion?: string; updateKind?: 'optional' | 'required' | 'current'
   checkUpdateBlock?: () => Promise<UpdateBlock | undefined>
   onCheck?: () => Promise<PwaVersion>; onInstall?: () => Promise<void>; onApply?: () => void
 }) {
@@ -54,6 +59,7 @@ export function PwaStatusView({ version, release, latest = false, standalone = f
   const currentRelease = version === 'current' && latest ? release : undefined
   const canCheck = version === 'unconfirmed' || version === 'failed' || (version === 'current' && !currentRelease)
   const canUpdate = version === 'waiting'
+  const progress = version === 'checking' || version === 'preparing' || version === 'updating' ? progressLabels[version] : undefined
   const close = () => setDialog(null)
   const requestUpdate = async (confirm = false) => {
     if (checkingSafety.current) return
@@ -75,8 +81,11 @@ export function PwaStatusView({ version, release, latest = false, standalone = f
   const check = async () => {
     if (!onCheck) { feedback.show('앱 관리 검토 메뉴에서 버전 상태를 바꿀 수 있어요.', 'info'); return }
     const result = await onCheck()
-    if (result === 'current') feedback.show(review || pwaSnapshot().latest ? '최신 버전을 사용 중이에요.' : '최신 버전과 일치하는지 확인하지 못했어요.', 'info')
-    else if (result === 'failed') feedback.show('버전을 확인하지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.', 'error')
+    const current = pwaSnapshot()
+    if (result === 'current' && current.kind === 'current') feedback.show(current.latest ? '최신 버전을 사용 중이에요.' : '실행 중인 빌드가 최신 배포와 일치하는지 확인하지 못했어요.', 'info')
+    else if (result === 'failed' && !current.prompt && current.kind !== 'required') feedback.show(
+      current.issue === 'download' ? '최신 앱 파일을 확인하지 못했어요. 다시 시도해 주세요.'
+        : '버전을 확인하지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.', 'error')
   }
   const install = async () => {
     if (!onInstall) return
@@ -89,7 +98,14 @@ export function PwaStatusView({ version, release, latest = false, standalone = f
     </button>}
     <div className={styles.row}>
       <span className={styles.icon}><FeedbackIcon name="info" strokeWidth={1.65} /></span><strong>앱 버전</strong>
-      {canCheck || canUpdate ? <span className={styles.versionAction}>
+      {live ? <div className={styles.liveVersion}>
+        <span className={styles.status} role="status">{release ?? '확인 중'}{latest ? ' (최신)' : ''}</span>
+        <small className="muted">{policyVersion ? `최신 v${policyVersion}` : '최신 버전 미확인'}
+          {updateKind === 'optional' ? ' · 선택 업데이트' : ''}</small>
+        <button type="button" className={styles.action} disabled={!!progress} onClick={() => void check()}>
+          {progress ?? (version === 'failed' ? '다시 확인' : updateKind === 'optional' ? '업데이트 확인' : '버전 확인')} <span aria-hidden="true">›</span>
+        </button>
+      </div> : canCheck || canUpdate ? <span className={styles.versionAction}>
         {release && canCheck && <span className={styles.status}>{release}</span>}
         <button type="button" className={styles.action} data-failed={version === 'failed' || undefined}
           onClick={canCheck ? () => void check() : () => void requestUpdate()}>

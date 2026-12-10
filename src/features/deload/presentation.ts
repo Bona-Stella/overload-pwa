@@ -53,9 +53,9 @@ export function deloadProgress(analysis?: HomeAnalysis) {
   return { label: weeksLabel(weeks) + '/' + weeksLabel(threshold) + '주', fill, color }
 }
 
-export const methodLabel: Record<Method, string> = { KEEP: '원본 유지형', THREE: '3일형', TWO: '2일형', REST: '완전 휴식' }
-export const methodTitle: Record<Method, string> = { KEEP: '기존 운동일 유지', THREE: '주 3일 운동', TWO: '주 2일 운동', REST: '완전 휴식' }
-export const splitLabel: Record<Split, string> = { ORIGINAL: '원본 요일·분할', PPL: '밀기·당기기·하체', FRONT_BACK: '전면·후면', EQUAL: '균등 분배', REST: '휴식' }
+export const methodLabel: Record<Method, string> = { KEEP: '원본 유지형', THREE: '3일형', TWO: '2일형', FREE: '자율 구성', REST: '완전 휴식' }
+export const methodTitle: Record<Method, string> = { KEEP: '기존 운동일 유지', THREE: '주 3일 운동', TWO: '주 2일 운동', FREE: '자율 구성', REST: '완전 휴식' }
+export const splitLabel: Record<Split, string> = { ORIGINAL: '원본 요일·분할', PPL: '밀기·당기기·하체', FRONT_BACK: '전면·후면', EQUAL: '균등 분배', FREE: '자율 구성', REST: '휴식' }
 export const reasonLabel: Record<string, string> = {
   RECENT_GENERAL_ACTIVITY_REQUIRED: '오늘을 제외한 최근 7일에 실제 일반 운동 기록이 필요해요.',
   POST_COMPLETION_ACTIVITY_REQUIRED: '이전 디로딩이 완료된 뒤 새 일반 운동을 수행해야 해요.',
@@ -65,6 +65,7 @@ export const reasonLabel: Record<string, string> = {
   CLASSIFICATION_REQUIRED: '일부 운동의 분류가 확인되지 않았어요.',
   SPLIT_UNAVAILABLE: '원본 운동으로 이 분할을 만들 수 없어요.',
   SPLIT_ORDER_UNRESOLVED: '원본에서 분할 순서를 확정할 수 없어요.',
+  DELOAD_INSUFFICIENT_DATES: '권장 기간 안에 이 방식으로 운동일을 배치할 수 없어요.',
   CARDIO_TIME_ROUNDS_TO_ZERO: '일부 유산소의 감량 시간이 0분이에요.',
   CARDIO_TARGET_OUT_OF_RANGE: '감량한 유산소 목표가 운동별 입력 범위를 벗어나요.',
 }
@@ -99,23 +100,6 @@ export function temporaryRoutineSummary(routine: Routine): RoutineSummary {
     scheduleSummary: { weightExerciseCount: weights.length, cardioExerciseCount: cardio.length,
       plannedWeightSets: String(weights.reduce((total, weight) => total + weight.setCount, 0)),
       representativeExerciseNames: [...weights.map(weight => weight.exerciseName), ...cardio.map(item => item.plan.name)].slice(0, 3) } }
-}
-
-// The change endpoint uses the sealed source and returns the authoritative new plans.
-export function methodChoices(period: Period, today: string): Option[] {
-  const count = period.source.days.length
-  const last = period.recommendedEndDate
-  const suggestion = (method: Method, split: Split, offsets: number[]): Option => {
-    const suggestedDates = offsets.map(offset => addDays(today, offset))
-    const available = suggestedDates.length <= datesBetween(today, last).length
-    return { method, split, suggestedDates: suggestedDates.every(date => date <= last) ? suggestedDates : datesBetween(today, last).slice(0, offsets.length), available, issues: [] }
-  }
-  return [
-    ...(count ? [suggestion('KEEP', 'ORIGINAL', period.source.days.map(({ weekday }) => (weekday - dayOfWeek(today) + 7) % 7))] : []),
-    ...(count >= 4 ? [suggestion('THREE', 'PPL', [0, 2, 4]), suggestion('THREE', 'EQUAL', [0, 2, 4])] : []),
-    ...(count >= 3 ? [suggestion('TWO', 'FRONT_BACK', [0, 3]), suggestion('TWO', 'EQUAL', [0, 3])] : []),
-    suggestion('REST', 'REST', []),
-  ]
 }
 
 export type DeloadRecordView = ScopedRecordFeed & {

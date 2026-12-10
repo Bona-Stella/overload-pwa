@@ -51,9 +51,7 @@
 .restFlashBar { --rest-flash-on: var(--status-warning); --rest-flash-off: var(--surface-warning); --rest-text-off: var(--status-warning); }
 :is(.restFlash, .restFlashBar)[data-flash] { animation: rest-alert 1s step-end infinite; }
 .clock[data-flash] small { animation: rest-alert-text 1s step-end infinite; }
-.segments { display: flex; flex-wrap: nowrap; width: min(100%, 98px); gap: 2px; padding-top: 4px; }
-.segments span { flex: 1; min-width: 0; height: 4px; border-radius: 4px; background: var(--line); }
-.segments span[data-filled] { background: var(--accent); }
+.segments { width: min(100%, 98px); padding-top: 4px; }
 .clock[data-flash] .segments span[data-filled] { animation: rest-alert-segment 1s step-end infinite; }
 @keyframes rest-alert { 0% { background: var(--rest-flash-on); color: var(--surface-page); } 18%, 100% { background: var(--rest-flash-off); color: var(--rest-text-off); } }
 @keyframes rest-alert-text { 0% { color: var(--surface-page); } 18%, 100% { color: var(--text-muted); } }
@@ -230,7 +228,7 @@
 .listSelect small { display: block; color: var(--text-muted); }
 .flow[data-cardio-focus] { --workout-content-gap: 12px; gap: var(--workout-content-gap); }
 .flow[data-cardio-focus] .segments { width: min(75%, 76px); }
-.flow[data-cardio-focus] .segments span { height: 3px; }
+.flow[data-cardio-focus] .segments { --segment-height: 3px; }
 .flow[data-cardio-focus] .topNav { padding-bottom: 12px; }
 .swipePage[data-cardio-page] .exerciseNav { align-items: center; }
 .flow[data-cardio-focus] .footer { background: var(--surface-card); }

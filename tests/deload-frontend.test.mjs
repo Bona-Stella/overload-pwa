@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AuthApi } from '../src/features/auth/api.ts'
 import { DeloadApi } from '../src/features/deload/api.ts'
-import { analysisWeeks, choiceReady, deloadBands, deloadProgress, deloadRecordRow, localPeriodDay, methodChoices, temporaryRoutine, weeksLabel } from '../src/features/deload/presentation.ts'
+import { analysisWeeks, choiceReady, deloadBands, deloadProgress, deloadRecordRow, localPeriodDay, temporaryRoutine, weeksLabel } from '../src/features/deload/presentation.ts'
 import { isAttempt } from '../src/features/workout-online/storage.ts'
 import { WorkoutApi } from '../src/features/workout-online/api.ts'
 import { scope, OTHER } from './fixtures/workout-online-data.mjs'
@@ -30,6 +30,17 @@ const saved = periodFixture(today)
 const signal = new AbortController().signal
 const requestId = '81000000-1111-4222-8333-000000000011'
 const make = (response) => new DeloadApi({ workoutRequest: async () => ({ status: 200, data: response }) })
+test('an unknown well-formed deload option does not invalidate supported options or relax required fields', async () => {
+  const rest = { method: 'REST', split: 'REST', suggestedDates: [], available: true, issues: [] }
+  const future = { ...rest, method: 'FUTURE', split: 'FUTURE' }
+  const base = { ...scope, sourcePresetId: saved.source.presetId, sourcePresetVersion: saved.source.presetVersion }
+  const api = make({ ...base, options: [future, rest] })
+  assert.deepEqual((await api.options(scope, undefined, signal)).options, [rest])
+  await assert.rejects(make({ ...base, options: [{ ...future, suggestedDates: null }, rest] }).options(scope, undefined, signal),
+    { code: 'RESPONSE_INVALID' })
+  await assert.rejects(make({ ...base, sourcePresetVersion: null, options: [rest] }).options(scope, undefined, signal),
+    { code: 'RESPONSE_INVALID' })
+})
 test('deload analysis distinguishes INITIAL, OFF, uncertainty and confirmed server fractions', async () => {
   const initial = await make(analysisFixture()).analysis(scope, signal)
   assert.equal(weeksLabel(analysisWeeks(initial)), '0')
@@ -127,6 +138,4 @@ test('scoped periods and sealed temporary targets stay independent of ordinary s
   assert.equal(plan.weightPlacements[0].approvedWeightKg, '50')
   assert.equal(saved.source.days[0].routine.weightPlacements[0].approvedWeightKg, '60')
   assert.deepEqual(localPeriodDay(saved, new Date('2026-12-08T15:00:00Z')), { today: '2026-12-09', day: 2 })
-  assert.deepEqual(new Set(methodChoices(saved, today).map(option => option.method)), new Set(['KEEP', 'THREE', 'TWO', 'REST']))
-  assert.deepEqual(methodChoices(saved, saved.maximumEndDate).filter(option => option.available).map(option => option.method), ['REST'])
 })

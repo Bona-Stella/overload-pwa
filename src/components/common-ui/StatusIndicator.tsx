@@ -3,7 +3,7 @@ import styles from './StatusIndicator.module.css'
 
 type StatusTagProps = { label: string } & (
   | { kind: 'recommendation'; onOpenDetails?: () => void }
-  | { kind: 'activity' | 'quantity' | 'corrected' | 'success' | 'error' | 'neutral' }
+  | { kind: 'activity' | 'quantity' | 'corrected' | 'success' | 'error' | 'neutral' | 'warning' }
 )
 
 export function StatusTag(props: StatusTagProps) {
@@ -21,4 +21,8 @@ export function StatusText({ kind, label }: {
     {kind === 'connected' && <FeedbackIcon name="check" size={13} />}
     {label}
   </span>
+}
+
+export function StatusDot({ kind }: { kind: 'neutral' | 'deload' }) {
+  return <span className={styles.dot} data-status-dot={kind} aria-hidden="true" />
 }

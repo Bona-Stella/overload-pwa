@@ -8,7 +8,7 @@ import type { Scope } from '../workout-online/types.ts'
 import type { Session } from '../workout-online/types.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import { DeloadApi } from './api.ts'
-import type { Change, Choice, EligibilityView, HomeAnalysis, Period, PlanContent, Preview, StartInput } from './api.ts'
+import type { Change, Choice, EligibilityView, FreePlanInput, HomeAnalysis, Period, PlanContent, Preview, StartInput } from './api.ts'
 import { localPeriodDay } from './presentation.ts'
 
 export function usePeriodDay(period?: Period | null) {
@@ -41,6 +41,8 @@ const messages: Record<string, string> = {
   DELOAD_PLAN_DELETED: '이미 삭제된 임시 루틴이에요.',
   DELOAD_DATE_OCCUPIED: '선택한 날짜의 배정이 변경됐어요. 최신 일정을 확인해 주세요.',
   DELOAD_DATE_CONFLICT: '선택할 수 없는 날짜예요.',
+  DELOAD_FREE_REQUIRED: '자율 구성으로 진행 중인 기간에서 일정을 직접 구성할 수 있어요.',
+  DELOAD_SOURCE_ROUTINE_NOT_AVAILABLE: '선택한 루틴을 사용할 수 없어요. 루틴 목록을 다시 확인해 주세요.',
   DELOAD_METHOD_FROZEN: '이미 시작한 운동이 있어 방식을 변경할 수 없어요.',
   DELOAD_INSUFFICIENT_DATES: '남은 첫 7일 안에 선택한 운동 날짜가 들어와야 해요.',
   DELOAD_GENERATION_WINDOW_CLOSED: '첫 7일이 지나 새 계획을 편성할 수 없어요.',
@@ -104,6 +106,7 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
   const present = details?.owner === owner ? details.value : undefined
   function open() {
     if (!enabled || !scope || opening) return
+    if (period && !period.returnedToGeneral) { setReadIssue(null); setDetail(true); return }
     if (present && details?.key === key) { setDetail(true); return }
     setDestination({ key, open: true })
     setReadIssue(null)
@@ -222,18 +225,19 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
       (scope, change, signal) => api.end(scope, period.id, action, change, signal), async (scope, signal) => {
         if (await readActive(scope, signal)) throw { code: 'ACTIVE_SESSION_EXISTS' }
       }),
-    abandon: (execute: (signal: AbortSignal) => Promise<boolean>) => run('abandon', async (_scope, signal) => {
-      if (!await execute(signal)) throw { code: 'KNOWN_UNSAVED' }
-    }, () => training.refresh()),
     clearStartIssue: () => setIssue(previous => previous?.owner === owner && previous.action === 'start' ? null : previous),
+    createPlan: (period: Period, input: FreePlanInput) => planChange('create:' + input.date, period, input,
+      (scope, change, signal) => api.createPlan(scope, period.id, { ...change, ...input }, signal)),
+    restDay: (period: Period, date: string, rest: boolean) => planChange('rest:' + date, period, { date, rest },
+      (scope, change, signal) => api.restDay(scope, period.id, date, { ...change, rest }, signal)),
     edit: (period: Period, plan: string, content: PlanContent) => planChange('edit:' + plan, period, content,
       (scope, change, signal) => api.edit(scope, period.id, plan, { ...change, ...content }, signal)),
     move: (period: Period, plan: string, date: string, swapPlanId: string | null) => planChange('move:' + plan, period, { date, swapPlanId },
       (scope, change, signal) => api.move(scope, period.id, plan, { ...change, date, swapPlanId }, signal)),
     remove: (period: Period, plan: string) => planChange('remove:' + plan, period, {},
       (scope, change, signal) => api.remove(scope, period.id, plan, change, signal)),
-    change: (period: Period, choice: Choice) => planChange('method', period, choice,
-      (scope, change, signal) => api.change(scope, period.id, { ...change, ...choice }, signal)),
+    change: (period: Period, choice: Choice, previewToken: string) => planChange('method', period, { choice, previewToken },
+      (scope, change, signal) => api.change(scope, period.id, { ...change, ...choice, previewToken }, signal)),
   }
 }
 export type DeloadControls = ReturnType<typeof useDeloadControls>

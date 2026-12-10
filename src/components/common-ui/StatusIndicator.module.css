@@ -34,6 +34,10 @@
   background: var(--surface-danger);
   color: var(--status-danger-text);
 }
+.tag[data-kind='warning'] {
+  background: var(--surface-warning);
+  color: var(--status-warning);
+}
 .tag[data-kind='corrected'] {
   flex: none;
   min-height: 0;
@@ -60,11 +64,13 @@ button.tagTrigger[aria-haspopup='dialog'] {
 .status { color: var(--text-muted); }
 .status svg { flex: none; }
 .status[data-kind='connected'], .status[data-kind='online'] { color: var(--status-done); }
-.status:is([data-kind='online'], [data-kind='offline'])::before {
-  content: '';
+.status:is([data-kind='online'], [data-kind='offline'])::before, .dot {
   flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: currentColor;
 }
+.status:is([data-kind='online'], [data-kind='offline'])::before { content: ''; }
+.dot { display: inline-block; color: var(--text-muted); }
+.dot[data-status-dot='deload'] { color: var(--deload-accent); }

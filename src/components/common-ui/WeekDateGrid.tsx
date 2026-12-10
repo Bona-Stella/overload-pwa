@@ -5,6 +5,7 @@ import styles from './WeekDateGrid.module.css'
 
 type DateItem = {
   date: string
+  selectable?: boolean
   weekday: string
   label: string
   mark?: string
@@ -31,7 +32,7 @@ export function WeekDateGrid({ days, today, selected = null, selectedDates, onSe
   return <div role="group" aria-label={label} className={styles.grid}
     data-week-grid data-vertical={vertical || undefined} data-date-choice={!!selectedDates || undefined}
     data-check-selection={checkSelection || undefined}>
-    {days.map(({ date, weekday, label, mark, markStatus, info, infoLabel, infoTitle, infoStatus, counts }) => {
+    {days.map(({ date, selectable = true, weekday, label, mark, markStatus, info, infoLabel, infoTitle, infoStatus, counts }) => {
       const isSelected = selectedDates ? selectedDates.includes(date) : selected === date
       const isToday = date === today
       const isPast = !onSelect && date < today
@@ -52,7 +53,7 @@ export function WeekDateGrid({ days, today, selected = null, selectedDates, onSe
         {info !== undefined && <span className={`${styles.info} ${achievementStyles.mark}`} role={infoLabel ? "img" : undefined} aria-label={infoLabel} data-week-info data-state={infoStatus} data-past={isPast} title={infoTitle}>{info}</span>}
         {counts}
       </>
-      return onSelect
+      return onSelect && selectable
         ? <button key={date} type="button" {...item} aria-label={label} aria-pressed={isSelected} disabled={disabled}
           onClick={() => onSelect(date)}>{content}</button>
         : <div key={date} {...item} title={label}>{content}</div>

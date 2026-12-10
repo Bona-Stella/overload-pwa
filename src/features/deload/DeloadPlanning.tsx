@@ -19,6 +19,7 @@ export type PlanningChoice = Choice | { method: 'TWO'; split: 'UPPER_LOWER'; dat
 
 const descriptions = {
   KEEP: '선택한 원본의 운동 요일·분할 방식 유지 · 운동량만 감소',
+  FREE: '정해진 운동 일정 없이 원하는 날 자유롭게 운동을 구성합니다.',
   REST: '7일간 운동 계획 없이 휴식',
 } as const
 
@@ -69,7 +70,7 @@ export function DeloadPlanMethods({ options, choice, setChoice, dates, pending }
       const missing = !alternatives.length
       const panelId = `${name}-${method}`
       const selectedOption = alternatives.find(option => option.split === choice.split)
-      const description = method === 'KEEP' || method === 'REST' ? descriptions[method] : undefined
+      const description = method === 'KEEP' || method === 'FREE' || method === 'REST' ? descriptions[method] : undefined
       const splitOptions = method === 'THREE' || method === 'TWO' ? splits[method] : undefined
       const reason = selectedOption?.issues.length ? [...new Set(selectedOption.issues.map(issue => issueLabel(issue.code)))].join(' ')
           : '현재 선택한 방식으로 운동 일정을 구성할 수 없어요. 다른 방식을 선택해 주세요.'
