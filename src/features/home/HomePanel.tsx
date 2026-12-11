@@ -399,7 +399,8 @@ export function HomeView(props: HomeViewProps) {
   const { defaultId, overrideId, restSelected, chosenId } = routineSelection(data?.summaries ?? [], data?.schedule.assignments ?? [], today, override)
   const chosenSummary = data?.summaries.find(routine => routine.id === chosenId)
   const chosen = chosenId ? data?.routines.get(chosenId) : null
-  const restDay = props.completionRestDay || restSelected
+  const recommendRest = props.completionRestDay && (!overrideId || props.protectedView)
+  const restDay = recommendRest || restSelected
     || !chosenId && !!data && (!!props.temporary || data.schedule.version !== '0')
   const overview = props.week?.overview ?? data?.overview
   const emptyInitialPreset = data?.schedule.version === '0' && data.schedule.assignments.length === 0
@@ -412,7 +413,7 @@ export function HomeView(props: HomeViewProps) {
   const checkingToday = showDefaultResult && !completed && !!props.finishPending
   const showPlan = !props.todayNotice && !restDay && !completed && !checkingToday
   const hideStartForRest = restDay
-  const voluntaryStart = props.completionRestDay && !props.protectedView && !!chosenId
+  const voluntaryStart = props.completionRestDay && !props.protectedView && !!overrideId
   const showStart = !(props.completionRestDay && props.protectedView) && (props.attempt || props.action === 'start'
     || (props.temporary ? props.temporary.showStart && !restSelected : voluntaryStart || !hideStartForRest && !completed && !checkingToday && (!!chosenId || !!data && !props.hideChooser)))
   const startLabel = props.attempt && props.temporary ? '운동 시작 결과 확인'
@@ -428,7 +429,7 @@ export function HomeView(props: HomeViewProps) {
   const noUsableRoutine = !!data && !data.summaries.some(hasExercises)
   const routineReadIssue = data && !completed && !checkingToday && !props.attempt && !props.protectedView && !!data.unavailable?.length &&
     (chosenId ? !chosen : noUsableRoutine) ? '루틴 구성을 불러오지 못했어요.' : null
-  const startNotice = !data || completed || checkingToday || props.attempt || props.protectedView || props.startReadIssue || routineReadIssue || props.completionRestDay || props.temporary && restDay ? null
+  const startNotice = !data || completed || checkingToday || props.attempt || props.protectedView || props.startReadIssue || routineReadIssue || recommendRest || props.temporary && restDay ? null
     : chosen && !startable(chosen) ? '이 루틴에 등록된 운동이 없어요.'
     : noUsableRoutine ? '시작할 수 있는 루틴이 없어요. 루틴 탭에서 운동을 등록해 주세요.'
     : !props.localReady && !props.busy ? props.localIssue ?? null : null
@@ -461,7 +462,7 @@ export function HomeView(props: HomeViewProps) {
   const recentError = props.recentFailed && !(props.recentRows ?? data?.recentRows)
   const refresh = <RefreshButton loading={props.refreshing ?? loading} onRefresh={() => props.onRefresh?.()}
     failure={homeError ? '홈을 불러오지 못했어요.' : weekError && !active ? '이번 주 일정을 불러오지 못했어요.' : recentError ? '최근 운동을 불러오지 못했어요.' : undefined} />
-  const todayMessage = props.completionRestDay ? { title: '오늘은 쉬어가는 날', description: '오늘까지 휴식을 권장해요.' }
+  const todayMessage = recommendRest ? { title: '오늘은 쉬어가는 날', description: '오늘까지 휴식을 권장해요.' }
     : completed ? { title: '오늘의 운동을 완료했어요', description: '오늘 예정된 운동을 마쳤습니다.' }
     : restDay && !props.todayNotice ? { title: '오늘은 쉬어가는 날', description: props.temporary && restSelected
       ? '오늘은 운동하지 않고 쉬어갑니다.' : props.temporary?.restDescription ?? '정해진 휴식일입니다. 다른 루틴을 선택할 수 있습니다.' }

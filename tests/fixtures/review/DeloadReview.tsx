@@ -59,7 +59,9 @@ function DeloadExample({ day, mode, attempt, controlsBar }: {
   const [workout, setWorkout] = useState(fixture.active)
   const [analysis, setAnalysis] = useState(fixture.initialAnalysis)
   const [uncertain, setUncertain] = useState(fixture.uncertain)
-  const [page, setPage] = useState<'home' | 'detail' | 'routines'>(period && mode !== 'automatic' ? 'home' : 'detail')
+  const [page, setPage] = useState<'home' | 'detail' | 'routines'>(
+    period && !period.returnedToGeneral && mode !== 'automatic' ? 'home' : 'detail',
+  )
   const [generalView, setGeneralView] = useState(false)
   const routeKey = 'deload-review-plan:' + attempt
   const [route, setRoute] = useScreenHistory<DeloadPlanRoute>(routeKey, null)
@@ -67,12 +69,13 @@ function DeloadExample({ day, mode, attempt, controlsBar }: {
   const protectedPeriod = period && (status === 'ACTIVE' || status === 'COMPLETED' && !period.returnedToGeneral)
     ? { ...period, status } : undefined
   const training = {
-    period: protectedPeriod, protection: protectedPeriod?.status === 'ACTIVE' ? 'ACTIVE' : protectedPeriod ? 'COMPLETED' : undefined,
+    period: period && (status === 'ACTIVE' || status === 'COMPLETED') ? { ...period, status } : undefined,
+    protection: protectedPeriod?.status === 'ACTIVE' ? 'ACTIVE' : protectedPeriod ? 'COMPLETED' : undefined,
     schedule: { ...sample.schedule, presets: sample.schedule.presets.filter(preset => preset.id === sample.schedule.activeId),
       timeZone: 'Asia/Seoul', appliedVersion: '1', appliedAt: null, nextRotationAt: null, renameSupported: true },
     publishPeriod: (value: Period) => {
       setPeriod(value)
-      if (value.status === 'CANCELLED' || value.returnedToGeneral) setPage('home')
+      if (value.status === 'CANCELLED') setPage('home')
     },
     publishAnalysis: setAnalysis, refresh: ignore, analysis,
     completionRestDay: period?.status === 'COMPLETED' && period.closedDate === fixture.today,
@@ -83,7 +86,7 @@ function DeloadExample({ day, mode, attempt, controlsBar }: {
   const actual = useDeloadControls({ transport: fixture.transport, scope, enabled: true, training, revision: 'preview',
     onInvalid: ignore, current: () => true, prepareTransition: async () => true, readActive: async () => workout })
   const open = (next: typeof page) => { setRoute(null, true); setPage(next) }
-  const controls = { ...actual, present: actual.present ?? fixture.eligibility, close: () => {
+  const controls = { ...actual, present: actual.present ?? (period?.returnedToGeneral ? undefined : fixture.eligibility), close: () => {
     if (mode === 'automatic') setPeriod(undefined)
     open('home')
   },
@@ -106,7 +109,7 @@ function DeloadExample({ day, mode, attempt, controlsBar }: {
     displayTheme={protectedPeriod && !showGeneral ? 'deload' : 'normal'} focused={page === 'detail' || !!route}
     onNavigate={tab => open(tab === 'routines' && active && !showGeneral ? 'routines' : 'home')}>
     {controlsBar}
-    {page === 'detail' ? <DeloadDetail scope={scope} training={training} controls={controls}
+    {page === 'detail' ? <DeloadDetail key={String(!!period?.returnedToGeneral)} scope={scope} training={training} controls={controls}
       periodDay={{ today: fixture.today, day }} active={workout} onInvalid={ignore} />
       : active && !showGeneral ? <DeloadPeriodPane period={active} today={fixture.today} tab={page} header={header} serverActive={workout} onStart={plan => setWorkout({
           ...fixture.workout, deloadPlanId: plan.id,

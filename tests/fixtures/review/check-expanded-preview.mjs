@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkCompletedEligibility } from './check-completed-eligibility.mjs'
 
 export async function checkExpandedPreview({ evaluate, send, waitFor, click, url }) {
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `
@@ -74,6 +75,10 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
     await frameText('v0.1.0 (최신)')
 
     await send('Page.navigate', { url: url + '?deload=1' })
+    await select('select', 'returned-today')
+    await text('완료 당일에는 새 디로딩을 시작할 수 없어요.')
+    await checkCompletedEligibility(evaluate, width)
+    await select('select', 'active')
     for (const [day, message] of [
       [1, '권장 기간까지'], [7, '권장 기간의 마지막 날'], [8, '권장 기간이 지났어요. 디로딩을 계속'],
       [9, '최대 기간까지'], [10, '오늘 종료 후 자동 완료됩니다.'],
@@ -153,6 +158,10 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
       await click('완료', 'dialog button')
       await text('일반 모드로 복귀')
       await click('일반 모드로 복귀')
+      await waitFor(() => evaluate("document.querySelector('.app-shell').dataset.theme === 'normal' && !!document.querySelector('[data-deload-entry]') && !document.querySelector('[aria-label=\"디로딩 관리\"]')"), 'manual return opens the original deload entry')
+      await text('완료 당일에는 새 디로딩을 시작할 수 없어요.')
+      await checkCompletedEligibility(evaluate, width)
+      await click('홈으로')
       await text('오늘까지 휴식을 권장해요.')
       assert.equal(await evaluate("!!document.querySelector('dialog[open]')"), false)
     }

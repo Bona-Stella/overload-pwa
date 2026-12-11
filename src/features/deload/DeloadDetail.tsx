@@ -7,6 +7,7 @@ import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
 import { WarningNotice } from '../../components/common-ui/ContentFeedback.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
+import { periodCalendar } from '../../components/icons/period.tsx'
 import { recordIcons } from '../../components/icons/record.tsx'
 import { restAlertIcons } from '../../components/icons/rest-alert.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
@@ -18,8 +19,8 @@ import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import type { Scope, Session } from '../workout-online/types.ts'
 import { presetNumber } from '../workout-online/preset-schedule.ts'
 import { DeloadEndRetry, DeloadLifecycle, DeloadStartRetry } from './DeloadLifecycle.tsx'
-import type { Choice, Eligibility, EligibilityView, MethodOptions, MethodPreview, Options, Preview } from './api.ts'
-import { choiceReady, datesBetween, deloadProgress, issueLabel, weeksLabel } from './presentation.ts'
+import type { Choice, Eligibility, MethodOptions, MethodPreview, Options, Preview } from './api.ts'
+import { choiceReady, completedTodayNotice, datesBetween, deloadProgress, issueLabel, weeksLabel } from './presentation.ts'
 import { DeloadGauge } from './DeloadGauge.tsx'
 import { DeloadPlanMethods, DeloadPlanPresets } from './DeloadPlanning.tsx'
 import type { PlanningChoice } from './DeloadPlanning.tsx'
@@ -56,26 +57,30 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   const [planningRoute, setPlanningRoute] = useScreenHistory<PlanningRoute | null>(planningKey, null)
   const [draft, setDraft] = useState<Flow | null>(null)
   const [browse, setBrowse] = useScreenHistory<DeloadBrowseRoute | null>(`deload-routine-browse:${scope.userId}:${scope.dataGeneration}`, null)
-  const [eligibility, setEligibility] = useState(controls.present)
   const [request, setRequest] = useState<'options' | 'preview' | 'reorder' | null>(null)
   const [readIssue, setReadIssue] = useState<string | null>(null)
   const cache = useRef(new Map<string, Options>())
   const read = usePageRead(true)
   const write = controls.busy
-  const period = training.period
-  const eligibilityView = controls.present ?? eligibility
+  const period = training.period?.returnedToGeneral ? null : training.period
+  const eligibilityView = controls.present
   const activePeriod = !!period || !!eligibilityView?.activePeriod
+  const completedToday = !!training.period?.returnedToGeneral
+    || !!eligibilityView?.eligibility.reasons.includes('DELOAD_COMPLETED_TODAY')
   const flow = draft && draft.id === planningRoute?.id && (draft.method
-    ? period?.status === 'ACTIVE' && period.id === draft.method.periodId : !activePeriod) ? draft : null
+    ? period?.status === 'ACTIVE' && period.id === draft.method.periodId : !activePeriod && !completedToday) ? draft : null
   const preview = planningRoute?.step === 'preview' ? flow?.preview : undefined
   const step = preview ? 'preview' : flow ? 'choice' : null
   useLayoutEffect(() => {
     if (step) window.scrollTo({ top: 0, behavior: 'instant' })
   }, [step])
+  useLayoutEffect(() => {
+    if (completedToday && planningRoute) setPlanningRoute(null, true)
+  }, [completedToday, planningRoute, setPlanningRoute])
   useNavigationGuard(() => !write && !controls.startUncertain && controls.changeUncertain !== 'method', planningKey)
   const latestEligibility = eligibilityView?.eligibility
   const awaitingTimeZone = latestEligibility?.reasons.includes('AWAITING_TIME_ZONE') ?? false
-  const canPlan = latestEligibility?.eligible === true && !awaitingTimeZone && !activePeriod && !controls.startUncertain
+  const canPlan = latestEligibility?.eligible === true && !awaitingTimeZone && !activePeriod && !completedToday && !controls.startUncertain
   const failRead = (error: unknown) => {
     if (boundaryError(error)) onInvalid(error)
     setReadIssue(deloadIssue(error, '디로딩 정보를 불러오지 못했어요.'))
@@ -143,6 +148,12 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
       ? controls.api.methodPreview(scope, { ...period, version: flow.method.periodVersion }, choice, signal)
       : controls.api.preview(scope, input, signal), result => {
       controls.clearStartIssue()
+      if ('eligibility' in result && result.eligibility.reasons.includes('DELOAD_COMPLETED_TODAY')) {
+        controls.rememberEligibility({ ...scope, eligibility: result.eligibility, activePeriod: false })
+        setDraft(null)
+        setPlanningRoute(null, true)
+        return
+      }
       const choice = action === 'preview' || flow.choice === preview?.choice ? result.choice : flow.choice
       setDraft({ ...flow, choice, preview: result })
       if (action === 'preview') setPlanningRoute({ id: flow.id, step: 'preview' })
@@ -163,12 +174,8 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
     readPreview('reorder', { ...preview.choice, dates }, onReady)
   }
   const loadEligibility = (signal: AbortSignal) => controls.api.eligibility(scope, signal)
-  const rememberEligibility = (value: EligibilityView) => {
-    setEligibility(value)
-    controls.rememberEligibility(value)
-  }
   const restoreEligibility = useEffectEvent(() => {
-    void read.read(loadEligibility, rememberEligibility, failRead)
+    void read.read(loadEligibility, controls.rememberEligibility, failRead)
   })
   const timeZoneJustAvailable = awaitingTimeZone && !!training.analysis?.timeZone
   const needsEligibility = !period && !training.loading && (!latestEligibility || timeZoneJustAvailable)
@@ -176,7 +183,8 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   useEffect(() => {
     if (needsEligibility) restoreEligibility()
   }, [needsEligibility])
-  const issue = readIssue ?? (controls.issue && ['setting', 'start', ...(flow?.method ? ['method'] : [])].includes(controls.issue.action) ? controls.issue.text : null)
+  const issue = readIssue ?? (controls.issue && controls.issue.code !== 'DELOAD_COMPLETED_TODAY'
+    && ['setting', 'start', ...(flow?.method ? ['method'] : [])].includes(controls.issue.action) ? controls.issue.text : null)
   const startInvalid = controls.issue?.action === 'start' && ['DELOAD_PREVIEW_STALE', 'DELOAD_NOT_ELIGIBLE', 'DELOAD_SOURCE_CHANGED', 'DELOAD_SOURCE_PRESET_NOT_FOUND', 'DELOAD_ACTIVE_PERIOD'].includes(controls.issue.code)
   const presets = training.schedule?.presets
   const sourceIndex = presets?.findIndex(preset => preset.id === preview?.source.presetId) ?? -1
@@ -219,7 +227,7 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
           {controls.issue?.action === 'time-zone' && <StatusNotice error>설정하지 못했어요. 다시 시도해 주세요.</StatusNotice>}
           <Button variant="primary" loading={write === 'time-zone'} pending={!!write && write !== 'time-zone'}
             onClick={() => void controls.setTimeZone(training.analysis)}>현재 기기 시간으로 설정</Button>
-        </Card> : <DeloadEligibilityCard eligibility={latestEligibility} loading={eligibilityPending} activePeriod={activePeriod} />}
+        </Card> : <DeloadEligibilityCard eligibility={latestEligibility} loading={eligibilityPending} activePeriod={activePeriod} completedToday={completedToday} />}
         <div className={styles.startPlan}>
           <Button variant="primary" disabled={!canPlan} pending={!!write} loading={request === 'options'}
             keepLabelDuringLoading onClick={() => openOptions()}>디로딩 시작 계획</Button>
@@ -271,43 +279,52 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   }
 }
 
-function DeloadEligibilityCard({ eligibility, loading, activePeriod }: {
-  eligibility?: Eligibility; loading: boolean; activePeriod: boolean
+function DeloadEligibilityCard({ eligibility, loading, activePeriod, completedToday }: {
+  eligibility?: Eligibility; loading: boolean; activePeriod: boolean; completedToday: boolean
 }) {
   const primaryReason = !activePeriod && eligibility?.eligible === false
     ? eligibility.reasons.find(code => eligibilityChecks.some(check => check.reason === code)) : undefined
-  const [kind, label, message] = activePeriod ? ['error', '시작 불가', '현재 디로딩 기간이 적용되어 있어요.'] as const
+  const [kind, label, message] = completedToday ? ['warning', '시작 불가', null] as const
+    : activePeriod ? ['error', '시작 불가', '현재 디로딩 기간이 적용되어 있어요.'] as const
       : !eligibility ? ['neutral', loading ? '확인 중' : '확인 불가', loading ? '시작 자격을 확인하고 있어요.' : '시작 자격을 확인하지 못했어요.'] as const
         : eligibility.eligible ? ['success', '시작 가능', '오늘 디로딩을 시작할 수 있어요.'] as const
           : ['error', '시작 불가', primaryReason ? issueLabel(primaryReason) : '오늘은 디로딩을 시작할 수 없어요.'] as const
   const otherReasons = eligibility?.reasons.filter(code => code !== 'AWAITING_TIME_ZONE' && !eligibilityChecks.some(check => check.reason === code))
-  return <Card aria-busy={loading}>
+  return <Card aria-busy={loading && !completedToday}>
     <div className={styles.entryHeading}>
       <h2>디로딩 시작 자격</h2><span role="status"><StatusTag kind={kind} label={label} /></span>
     </div>
-    <p className={styles.eligibilityMessage}>{message}</p>
-    <p className="muted small">디로딩 시작 가능 여부는 분석 ON/OFF 및 누적 주수와 별개로 확인합니다.</p>
-    {!!otherReasons?.length && <p className="muted small">{otherReasons.map(issueLabel).join(' ')}</p>}
-    <ul className={styles.checklist} aria-label="시작 자격 체크리스트">
-      {eligibilityChecks.map(check => {
-        const known = eligibility
-        const evidence = known && eligibility[check.field]
-        // The same positive response covers no previous completion and a satisfied check.
-        const met = evidence && check.field !== 'afterPreviousCompletion'
-        const unmet = known && !evidence && eligibility.reasons.includes(check.reason)
-        const waived = known && !evidence && !unmet
-        const detail = waived ? '이 조건은 시작을 제한하지 않아요.'
-          : unmet && check.reason !== primaryReason ? issueLabel(check.reason) : check.detail
-        return <li key={check.field} data-check-state={met ? 'met' : unmet ? 'unmet' : 'neutral'}>
-          <FeedbackIcon name={met ? 'check' : unmet ? 'error' : 'info'} size={16} />
-          <div>
-            <strong>{check.title}</strong>
-            <span className="sr-only">{met ? ' 충족. ' : unmet ? ' 미충족. ' : ''}</span>
-            <p className="muted small">{detail}</p>
-          </div>
-        </li>
-      })}
-    </ul>
+    {completedToday ? <div className={styles.eligibilityNotice}>
+      <span className={styles.eligibilityNoticeIcon}><Icon icon={periodCalendar} size={20} /></span>
+      <div>
+        <h3>{completedTodayNotice.title}</h3>
+        <p className="muted small">{completedTodayNotice.description}</p>
+      </div>
+    </div> : <>
+      <p className={styles.eligibilityMessage}>{message}</p>
+      <p className="muted small">디로딩 시작 가능 여부는 분석 ON/OFF 및 누적 주수와 별개로 확인합니다.</p>
+      {!!otherReasons?.length && <p className="muted small">{otherReasons.map(issueLabel).join(' ')}</p>}
+      <ul className={styles.checklist} aria-label="시작 자격 체크리스트">
+        {eligibilityChecks.map(check => {
+          const known = eligibility
+          const evidence = known && eligibility[check.field]
+          // The same positive response covers no previous completion and a satisfied check.
+          const met = evidence && check.field !== 'afterPreviousCompletion'
+          const unmet = known && !evidence && eligibility.reasons.includes(check.reason)
+          const waived = known && !evidence && !unmet
+          const detail = waived ? '이 조건은 시작을 제한하지 않아요.'
+            : unmet && check.reason !== primaryReason ? issueLabel(check.reason) : check.detail
+          return <li key={check.field} data-check-state={met ? 'met' : unmet ? 'unmet' : 'neutral'}>
+            <FeedbackIcon name={met ? 'check' : unmet ? 'error' : 'info'} size={16} />
+            <div>
+              <strong>{check.title}</strong>
+              <span className="sr-only">{met ? ' 충족. ' : unmet ? ' 미충족. ' : ''}</span>
+              <p className="muted small">{detail}</p>
+            </div>
+          </li>
+        })}
+      </ul>
+    </>}
   </Card>
 }
 

@@ -90,7 +90,7 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
   const fixedChange = useRef<FixedChange | null>(null)
   const retryChange = useRef<(() => Promise<boolean>) | null>(null)
   const period = training.period
-  const key = [owner, revision, period?.id, period?.version, training.analysis?.version].join('|')
+  const key = [owner, revision, period?.id, period?.version, period?.returnedToGeneral, training.analysis?.version].join('|')
   const read = usePageRead(enabled && !!scope)
   const opening = destination?.key === key && destination.open
   useEffect(() => () => {
@@ -101,7 +101,8 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
     fixedChange.current = null
     retryChange.current = null
   }, [owner])
-  const present = details?.owner === owner ? details.value : undefined
+  const present = details?.owner === owner && (details.key === key || !period?.returnedToGeneral &&
+    !details.value.eligibility.reasons.includes('DELOAD_COMPLETED_TODAY')) ? details.value : undefined
   function open() {
     if (!enabled || !scope || opening) return
     if (period && !period.returnedToGeneral) { setReadIssue(null); setDetail(true); return }
@@ -173,6 +174,7 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
         const latest = await api.eligibility(scope, signal)
         setDetails({ owner, key, value: latest })
         if (latest.activePeriod) throw { code: 'DELOAD_ACTIVE_PERIOD' }
+        if (latest.eligibility.reasons.includes('DELOAD_COMPLETED_TODAY')) throw { code: 'DELOAD_COMPLETED_TODAY' }
         if (!latest.eligibility.eligible) throw { code: 'DELOAD_NOT_ELIGIBLE' }
         if (latest.eligibility.revision !== preview.eligibility.revision || latest.eligibility.today !== preview.eligibility.today) throw { code: 'DELOAD_PREVIEW_STALE' }
         if (!await prepareTransition(scope) || signal.aborted || !current(scope)) throw { code: 'KNOWN_UNSAVED' }
@@ -226,7 +228,10 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
     returnToGeneral: (period: Period) => run('return', async (scope, signal) => {
       if (!await prepareTransition(scope) || signal.aborted || !current(scope)) throw { code: 'KNOWN_UNSAVED' }
       return api.returnToGeneral(scope, period.id, signal)
-    }, ({ period }) => { training.publishPeriod(period); setDetail(false, true) }, () => training.refresh()),
+    }, ({ period }) => {
+      setDetails(null)
+      training.publishPeriod(period)
+    }, () => training.refresh()),
     retryChange: () => retryChange.current?.(),
     end: (period: Period, action: 'complete' | 'cancel') => planChange(action, period, {},
       (scope, change, signal) => api.end(scope, period.id, action, change, signal), async (scope, signal) => {

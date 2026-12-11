@@ -1,5 +1,5 @@
 import type { Choice, DeloadAssignment, DeloadRoutine, EligibilityView, HomeAnalysis, MethodOptions, Period, PlanPreview, SavedPlan } from '../../../src/features/deload/api.ts'
-import { addDays, dayOfWeek } from '../../../src/features/home/model.ts'
+import { addDays } from '../../../src/features/home/model.ts'
 import { datesBetween } from '../../../src/features/deload/presentation.ts'
 import { newId } from '../../../src/id.ts'
 import type { WorkoutTransport } from '../../../src/features/workout-online/api.ts'
@@ -23,6 +23,7 @@ export const deloadCases = {
   'uncertain-failure': '시작 결과 미확인 · 재확인 실패',
   acknowledged: '기간 경과 안내 확인 완료',
   completed: '완료 당일',
+  'returned-today': '완료 당일 · 일반 모드 복귀 후',
   automatic: '자동 완료 후',
 } as const
 export type DeloadCase = keyof typeof deloadCases
@@ -41,7 +42,8 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase) {
   const free = mode === 'free' || mode === 'free-frozen'
   const method = free ? 'FREE' : mode === 'rest' ? 'REST' : 'KEEP'
   const split = method === 'KEEP' ? 'ORIGINAL' : method
-  const completed = mode === 'completed' || mode === 'automatic'
+  const returnedToday = mode === 'returned-today'
+  const completed = mode === 'completed' || mode === 'automatic' || returnedToday
   const source = { ...scope, today: startDate, presetId, presetVersion: '1', timeZone,
     days: [1, 3, 5, 7].map(weekday => ({ weekday, routine })) }
   const content = { label: routine.name, weights: routine.weightPlacements, cardio: routine.cardioPlacements }
@@ -59,18 +61,23 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase) {
     source, timeZone, startDate, recommendedEndDate: addDays(startDate, 6), maximumEndDate: addDays(startDate, 9),
     closedDate: mode === 'automatic' ? addDays(startDate, 9) : completed ? today : null,
     endReason: mode === 'automatic' ? 'AUTOMATIC_COMPLETION' : completed ? 'MANUAL_COMPLETION' : null,
+    returnedToGeneral: returnedToday,
     currentMethod: method, currentSplit: split, hasActivity: performed, performedDates: performed ? [today] : [],
     plans: method === 'KEEP' || performed ? [plan] : [],
     routines: completed ? [] : mode === 'retained' || free || method === 'REST'
       ? [...(performed || method === 'KEEP' ? [scheduled] : []), newRoutine('보관한 임시 루틴', true),
         newRoutine('일반 루틴에서 불러온 예시'), newRoutine('직접 생성한 임시 루틴', true)]
       : [scheduled] }
-  const initialEligibility: EligibilityView = { ...scope, activePeriod: false, eligibility: {
+  const beforeCompletion: EligibilityView = { ...scope, activePeriod: false, eligibility: {
     eligible: mode !== 'ineligible' && !unzoned, recentActual: mode !== 'ineligible',
     afterPreviousCompletion: true, todayClear: true, activeSessionClear: true, today,
     timeZone: unzoned ? null : timeZone, revision: 'preview',
     reasons: mode === 'ineligible' ? ['RECENT_GENERAL_ACTIVITY_REQUIRED'] : unzoned ? ['AWAITING_TIME_ZONE'] : [],
   } }
+  const completedTodayEligibility: EligibilityView = { ...beforeCompletion, eligibility: {
+    ...beforeCompletion.eligibility, eligible: false, afterPreviousCompletion: false, reasons: ['DELOAD_COMPLETED_TODAY'],
+  } }
+  const initialEligibility = returnedToday ? completedTodayEligibility : beforeCompletion
   const initialAnalysis: HomeAnalysis = { ...scope, enabled: true, version: '0', timeZone: initialEligibility.eligibility.timeZone,
     calculationStatus: unzoned ? 'AWAITING_TIME_ZONE' : 'INITIAL', epochInitialWeeks: { numerator: '0', denominator: '1' },
     confirmedWeeks: null, recommendationThreshold: { numerator: '8', denominator: '1' }, recommendationReady: false }
@@ -131,7 +138,10 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase) {
       if (path === periodPath + '/complete' || path === periodPath + '/cancel') return respond(advance({
         status: path.endsWith('/complete') ? 'COMPLETED' : 'CANCELLED', closedDate: today, endReason: 'MANUAL_COMPLETION',
       }))
-      if (path === periodPath + '/return-to-general') return respond(advance({ returnedToGeneral: true }))
+      if (path === periodPath + '/return-to-general') {
+        eligibility = completedTodayEligibility
+        return respond(advance({ returnedToGeneral: true }))
+      }
       if (path === periodPath + '/method') return respond(advance(arrange(request)))
       if (path === root && requestMethod === 'POST') return respond(advance({
         ...arrange(request, true), status: 'ACTIVE', closedDate: null, endReason: null, returnedToGeneral: false,

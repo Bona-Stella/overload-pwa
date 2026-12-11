@@ -10,6 +10,7 @@ import { build } from 'vite'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { bootstrap, deloadSession, DEVICE, OTHER, routine, scope, session, start } from './fixtures/workout-online-data.mjs'
 import { analysisFixture, datesFrom, eligibilityFixture, periodFixture, previewFixture } from './fixtures/deload-ui-data.mjs'
+import { checkCompletedEligibility } from './fixtures/review/check-completed-eligibility.mjs'
 import { iconGlyphs } from '../src/components/icons/glyphs.ts'
 import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
 import { createLocalWorkout } from '../src/features/workout-local/model.ts'
@@ -1643,7 +1644,28 @@ async function runSettingsBrowser(t, mode = 'reload') {
       assert.equal(await evaluate(`[...document.querySelectorAll('button')].find(b => b.checkVisibility() && b.textContent.trim() === '일반 복귀')?.querySelector('[data-status-dot]') === null`), true)
       await clickLabel('디로딩 상세 · 디로딩 완료')
       await until(() => lifecycle(1, '디로딩이 완료되었어요.', 'success'), 'completed detail reopened')
+      assert.equal(await shellTheme(), 'deload')
       await clickLabel('일반 모드로 복귀')
+      await until(() => evaluate(`document.querySelector('.app-shell').dataset.theme === 'normal' &&
+        !!document.querySelector('[data-deload-entry]') && !document.querySelector('[aria-label="디로딩 관리"]') &&
+        document.body.innerText.includes('디로딩 시작 계획')`), 'manual return opens the original deload entry')
+      await checkCompletedEligibility(evaluate, 1280)
+      for (const [account, width] of [['일반', 320], ['developer', 393], ['demo', 1280]]) {
+        const ordinary = account === '일반'
+        deloadEligibility.eligibility = eligibilityFixture(deloadToday, {
+          eligible: false, recentActual: false, afterPreviousCompletion: false,
+          reasons: ordinary ? ['RECENT_GENERAL_ACTIVITY_REQUIRED', 'POST_COMPLETION_ACTIVITY_REQUIRED', 'DELOAD_COMPLETED_TODAY']
+            : ['DELOAD_COMPLETED_TODAY'],
+        })
+        deloadAnalysis = analysisFixture(ordinary ? undefined : { displayWeeks: { numerator: '6', denominator: '1' } })
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: width <= 430 })
+        await reloadDetail()
+        const returned = await loaded('시작 불가')
+        assert.match(returned.text, ordinary ? /0 \/ 8주/ : /6 \/ 8주/)
+        await checkCompletedEligibility(evaluate, width)
+        await captureDetail('deload-completed-eligibility-' + width, width)
+      }
+      await clickBack('홈으로')
       await until(() => evaluate(`document.querySelector('.app-shell').dataset.theme === 'normal' && document.body.innerText.includes('오늘은 쉬어가는 날')`), 'manual return keeps the rest card')
       assert.equal(await evaluate("!!document.querySelector('dialog[open]')"), false)
       await reloadDetail()
@@ -1652,8 +1674,10 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await clickLabel('오늘만 다른 루틴 선택')
       await evaluate(`document.querySelector('[aria-label="루틴 일정 필터"] button').click()`)
       await clickLabel(routine.name)
-      await until(() => evaluate(`document.body.innerText.includes('오늘은 쉬어가는 날') &&
-        !!document.querySelector('button[data-click-action=start]:enabled')`), 'other routine START becomes available while Home still recommends rest')
+      await until(() => evaluate(`document.querySelector('[aria-label="오늘의 루틴"] h2')?.textContent === ${JSON.stringify(routine.name)} &&
+        !!document.querySelector('[aria-label="오늘의 루틴"] ol') &&
+        !!document.querySelector('button[data-click-action=start]:enabled')`), 'explicit routine selection shows its plan and offers START')
+      assert.match(await evaluate(`document.querySelector('button[aria-current=date]')?.ariaLabel`), /휴식/)
       await tab('routines')
       await clickLabel(routine.name + ' 상세')
       await until(() => evaluate(`[...document.querySelectorAll('section[aria-label="루틴 상세"] button')]
