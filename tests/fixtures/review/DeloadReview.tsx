@@ -4,6 +4,9 @@ import { AppShell } from '../../../src/app/AppShell.tsx'
 import { useScreenHistory } from '../../../src/app/navigation.ts'
 import { Button } from '../../../src/components/ui.tsx'
 import type { Period } from '../../../src/features/deload/api.ts'
+import type { AccountTier } from '../../../src/features/auth/api.ts'
+import { useAccountTier } from '../../../src/features/auth/context.ts'
+import { usePreviewHref } from './preview-tier.ts'
 import { DeloadDetail } from '../../../src/features/deload/DeloadDetail.tsx'
 import { DeloadReminder } from '../../../src/features/deload/DeloadLifecycle.tsx'
 import { DeloadPeriodPane } from '../../../src/features/deload/DeloadPeriodPane.tsx'
@@ -26,11 +29,13 @@ const home = reviewHome(sample)
 const generalRoutines = sample.routines.map(routineSummary)
 
 export default function DeloadReview() {
+  const tier = useAccountTier() ?? 'FREE'
+  const href = usePreviewHref()
   const [choice, setChoice] = useState<{ day: ReviewDay; mode: DeloadCase; attempt: number }>({ day: 1, mode: 'active', attempt: 0 })
-  return <DeloadExample key={choice.attempt} {...choice} controlsBar={<section className={styles.section}>
+  return <DeloadExample key={tier + choice.attempt} tier={tier} {...choice} controlsBar={<section className={styles.section}>
     <h1>디로딩</h1>
     <div className={styles.controls}>
-      <a href="?">공통 UI Preview</a>
+      <a href={href()}>공통 UI Preview</a>
       {reviewDays.map(day => <Button key={day} aria-pressed={choice.day === day}
         onClick={() => setChoice({ ...choice, day, attempt: choice.attempt + 1 })}>{day}일차</Button>)}
       <label>디로딩 상태 <select value={choice.mode} onChange={event =>
@@ -39,45 +44,54 @@ export default function DeloadReview() {
       </select></label>
       <Button onClick={() => setChoice({ day: 1, mode: 'active', attempt: choice.attempt + 1 })}>초기화</Button>
     </div>
+    <div className={styles.controls} role="group" aria-label="루틴 및 운동 상태 검수">
+      {(['active', 'retained', 'free', 'rest', 'empty', 'performed', 'exercising'] as const).map(mode =>
+        <Button key={mode} aria-pressed={choice.mode === mode}
+          onClick={() => setChoice({ ...choice, mode, attempt: choice.attempt + 1 })}>{deloadCases[mode]}</Button>)}
+    </div>
   </section>} />
 }
 
-function DeloadExample({ day, mode, attempt, controlsBar }: {
-  day: ReviewDay; mode: DeloadCase; attempt: number; controlsBar: ReactNode
+function DeloadExample({ day, mode, attempt, tier, controlsBar }: {
+  day: ReviewDay; mode: DeloadCase; attempt: number; tier: AccountTier; controlsBar: ReactNode
 }) {
-  const [fixture] = useState(() => createDeloadExample(day, mode))
+  const [fixture] = useState(() => createDeloadExample(day, mode, tier))
   const [controller] = useState(() => {
     const { api, store } = createPageExample()
     return new WorkoutOnlineController(api, { ...store, saveSession: async () => true })
   })
   const [period, setPeriod] = useState<Period | undefined>(fixture.initialPeriod)
+  const [workout, setWorkout] = useState(fixture.active)
   const [analysis, setAnalysis] = useState(fixture.initialAnalysis)
   const [uncertain, setUncertain] = useState(fixture.uncertain)
-  const [page, setPage] = useState<'home' | 'detail' | 'routines'>(period && mode !== 'automatic' ? 'home' : 'detail')
+  const [page, setPage] = useState<'home' | 'detail' | 'routines'>(
+    period && !period.returnedToGeneral && mode !== 'automatic' ? 'home' : 'detail',
+  )
   const [generalView, setGeneralView] = useState(false)
-  const routeKey = 'deload-review-plan:' + attempt
+  const routeKey = 'deload-review-plan:' + tier + ':' + attempt
   const [route, setRoute] = useScreenHistory<DeloadPlanRoute>(routeKey, null)
   const status = period?.status
   const protectedPeriod = period && (status === 'ACTIVE' || status === 'COMPLETED' && !period.returnedToGeneral)
     ? { ...period, status } : undefined
   const training = {
-    period: protectedPeriod, protection: protectedPeriod?.status === 'ACTIVE' ? 'ACTIVE' : protectedPeriod ? 'COMPLETED' : undefined,
+    period: period && (status === 'ACTIVE' || status === 'COMPLETED') ? { ...period, status } : undefined,
+    protection: protectedPeriod?.status === 'ACTIVE' ? 'ACTIVE' : protectedPeriod ? 'COMPLETED' : undefined,
     schedule: { ...sample.schedule, presets: sample.schedule.presets.filter(preset => preset.id === sample.schedule.activeId),
       timeZone: 'Asia/Seoul', appliedVersion: '1', appliedAt: null, nextRotationAt: null, renameSupported: true },
     publishPeriod: (value: Period) => {
       setPeriod(value)
-      if (value.status === 'CANCELLED' || value.returnedToGeneral) setPage('home')
+      if (value.status === 'CANCELLED') setPage('home')
     },
-    publishAnalysis: setAnalysis, refresh: ignore, analysis, completeRest: period?.returnedToGeneral,
+    publishAnalysis: setAnalysis, refresh: ignore, analysis,
     completionRestDay: period?.status === 'COMPLETED' && period.closedDate === fixture.today,
     loading: false, schedulePending: false, analysisPending: false,
     canWrite: true, rotating: false, busy: false, hasPendingWrite: () => false, write: async () => null,
     issue: undefined, writeIssue: null, writeIssueTone: undefined, clearWriteIssue: ignore,
   } satisfies TrainingSchedule
   const actual = useDeloadControls({ transport: fixture.transport, scope, enabled: true, training, revision: 'preview',
-    onInvalid: ignore, current: () => true, prepareTransition: async () => true, readActive: async () => null })
+    onInvalid: ignore, current: () => true, prepareTransition: async () => true, readActive: async () => workout })
   const open = (next: typeof page) => { setRoute(null, true); setPage(next) }
-  const controls = { ...actual, present: actual.present ?? fixture.eligibility, close: () => {
+  const controls = { ...actual, present: actual.present ?? (period?.returnedToGeneral ? undefined : fixture.eligibility), close: () => {
     if (mode === 'automatic') setPeriod(undefined)
     open('home')
   },
@@ -100,9 +114,11 @@ function DeloadExample({ day, mode, attempt, controlsBar }: {
     displayTheme={protectedPeriod && !showGeneral ? 'deload' : 'normal'} focused={page === 'detail' || !!route}
     onNavigate={tab => open(tab === 'routines' && active && !showGeneral ? 'routines' : 'home')}>
     {controlsBar}
-    {page === 'detail' ? <DeloadDetail scope={scope} training={training} controls={controls}
-      periodDay={{ today: fixture.today, day }} onInvalid={ignore} />
-      : active && !showGeneral ? <DeloadPeriodPane period={active} today={fixture.today} tab={page} header={header} serverActive={null}
+    {page === 'detail' ? <DeloadDetail key={String(!!period?.returnedToGeneral)} scope={scope} training={training} controls={controls}
+      periodDay={{ today: fixture.today, day }} active={workout} onInvalid={ignore} />
+      : active && !showGeneral ? <DeloadPeriodPane period={active} today={fixture.today} tab={page} header={header} serverActive={workout} onStart={plan => setWorkout({
+          ...fixture.workout, deloadPlanId: plan.id,
+        })}
         controls={controls} writable inheritedLock={false} sharedWorkoutBusy={false} controller={controller}
         exercises={exercises} activities={activities} manufacturers={manufacturers} generalRoutines={generalRoutines}
         route={route} setRoute={setRoute} navigationKey={routeKey}

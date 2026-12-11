@@ -1,5 +1,6 @@
 import { routineSummary } from './routine-samples.ts'
 import {SearchExerciseDetails} from '../../../src/components/SearchExerciseDetails.tsx'
+import { useReviewVideo } from './preview-video.ts'
 import {catalogSamples} from './catalog-samples.ts'
 import { CombinationMemoProvider } from '../../../src/features/workout-online/CombinationMemo.tsx'
 import { reviewRecordSession } from './record-data.ts'
@@ -67,7 +68,10 @@ export default function RoutinePreview({ defaultScenario = 'normal', defaultTab 
   return <CombinationMemoProvider key={epoch} session={memos} online={false}><Review key={epoch} scenario={scenario} tab={tab} reset={next => { setScenario(next); setMemos(reviewCombinationMemos); setEpoch(value => value + 1) }} /></CombinationMemoProvider>
 }
 
-function ReviewShell({children,...props}:React.ComponentProps<typeof AppShell>){return <AppShell {...props}><SearchExerciseDetails preview={catalogSamples}>{children}</SearchExerciseDetails></AppShell>}
+function ReviewShell({children,...props}:React.ComponentProps<typeof AppShell>){
+  const previewVideo = useReviewVideo()
+  return <AppShell {...props}><SearchExerciseDetails preview={catalogSamples} previewVideo={previewVideo}>{children}</SearchExerciseDetails></AppShell>
+}
 
 function Review({ scenario, tab, reset }: { scenario: ReviewScenario; tab: AppTab; reset: (scenario: ReviewScenario) => void }) {
   const [data, setData] = useState(() => isWorkoutScenario(scenario) ? workoutSample(scenario) : reviewSample(scenario))

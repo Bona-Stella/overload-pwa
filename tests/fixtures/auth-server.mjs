@@ -18,7 +18,7 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
     const sid = /(?:^|;\s*)SESSION=([^;]+)/.exec(req.headers.cookie ?? '')?.[1]
     let session = sessions.get(sid)
     const account = () => {
-      if(!accounts.has(session.userId))accounts.set(session.userId, {identities: session.userId.startsWith('3') ? [{id:'31000000-1111-4222-8333-000000000003',provider:'google'}] : [{id:'11000000-1111-4222-8333-000000000001',provider:'email'}],contact:session.userId.startsWith('3')?{status:'REQUIRED'}:{status:'VERIFIED',maskedEmail:'a***@***'}})
+      if(!accounts.has(session.userId))accounts.set(session.userId, {identities: session.userId.startsWith('3') ? [{id:'31000000-1111-4222-8333-000000000003',provider:'google'}] : [{id:'11000000-1111-4222-8333-000000000001',provider:'email'}],contact:session.userId.startsWith('3')?{status:'REQUIRED'}:{status:'VERIFIED',maskedEmail:'a•••@e•••.test'}})
       const value=accounts.get(session.userId)
       if(mode==='mixed')value.identities=[{id:'11000000-1111-4222-8333-000000000001',provider:'email'},{id:'31000000-1111-4222-8333-000000000003',provider:'google'}]
       if(mode==='empty-identities')value.identities=[]
@@ -34,7 +34,7 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
     }
     if (path === '/api/v1/auth/session' && req.method === 'GET') {
       if (mode === 'session-down') return send(503, { code: 'TEST_UNAVAILABLE' })
-      return session?.userId ? send(200, { userId: session.userId }) : send(401, { code: 'AUTHENTICATION_REQUIRED' })
+      return session?.userId ? send(200, { userId: session.userId, tier: 'FREE' }) : send(401, { code: 'AUTHENTICATION_REQUIRED' })
     }
     if (path === '/api/v1/auth/csrf' && req.method === 'GET') {
       let headers = {}
@@ -87,7 +87,7 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
       const flow=url.searchParams.get('fixture'),expected=pendingContact.get(flow);pendingContact.delete(flow)
       const matched=Boolean(expected&&expected===sid&&session?.userId&&mode!=='contact-failed')
       events.push({contactCallbackCookieMatched:matched})
-      if(matched)account().contact={status:'REQUIRED',candidate:{id:randomUUID(),maskedEmail:'g***@***'}}
+      if(matched)account().contact={status:'REQUIRED',candidate:{id:randomUUID(),maskedEmail:'g•••@e•••.test'}}
       return send(302,undefined,{Location:frontend+(matched?'/account/contact/complete':'/account/contact/failed')})
     }
     if (req.method !== 'POST') return send(404, { code: 'NOT_FOUND' })
@@ -116,7 +116,7 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
         if(mode==='verify-limited')return send(429,{code:'OTP_RATE_LIMITED'},{'Retry-After':'120'})
         const challenge=challenges.get(body.challengeId)
         if(!challenge||challenge.sid!==sid||challenge.userId!==session.userId||challenge.enrollment!==enrollment||challenge.candidateId!==body.candidateId||body.code!=='246810'||mode==='otp-invalid')return send(401,{code:'OTP_INVALID'})
-        challenges.delete(body.challengeId);const checkedAt=Date.now();session.emailProof={valid:true,verifiedAt:new Date(checkedAt).toISOString(),checkedAt:new Date(checkedAt).toISOString(),expiresAt:new Date(checkedAt+600_000).toISOString()};account().contact={status:'VERIFIED',maskedEmail:enrollment?'g***@***':account().contact.maskedEmail}
+        challenges.delete(body.challengeId);const checkedAt=Date.now();session.emailProof={valid:true,verifiedAt:new Date(checkedAt).toISOString(),checkedAt:new Date(checkedAt).toISOString(),expiresAt:new Date(checkedAt+600_000).toISOString()};account().contact={status:'VERIFIED',maskedEmail:enrollment?'g•••@e•••.test':account().contact.maskedEmail}
         return send(204,undefined,establish(session.userId))
       }
     }

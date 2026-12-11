@@ -6,17 +6,13 @@ import { spawn } from 'node:child_process'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { mkdir, readFile, rm } from 'node:fs/promises'
 import { resolve, relative, isAbsolute } from 'node:path'
-import { createServer } from 'vite'
-import react from '@vitejs/plugin-react'
-import { reviewFixtureEntry } from './fixtures/review-server.mjs'
+import { createReviewFixtureServer } from './fixtures/review-server.mjs'
 import { verifyRoutineEquipmentAppearance, verifyRoutineWeekDates } from './fixtures/routine-q02-checks.mjs'
 
 async function withRoutineBrowser(run, query = '') {
   const directory = resolve('logs/routine-ui'), profile = resolve(directory, 'profile-' + crypto.randomUUID())
   await mkdir(profile, { recursive: true })
-  const server = await createServer({ configFile: false, envDir: false, cacheDir: resolve(directory,'vite-cache'),
-    plugins: [react(), reviewFixtureEntry('/tests/fixtures/routine-ui.jsx')],
-    server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, watch: { ignored: ['**/logs/**'] } }, clearScreen: false })
+  const server = await createReviewFixtureServer('/tests/fixtures/routine-ui.jsx')
   let browser, ws, next = 0
   const pending = new Map()
   const browserErrors = []
@@ -447,7 +443,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.equal(await evaluate('document.documentElement.scrollWidth<=393'),true)
     await send('Emulation.setDeviceMetricsOverride',{width:320,height:852,deviceScaleFactor:1,mobile:true});assert.equal(await evaluate('document.documentElement.scrollWidth<=320'),true)
     assert.equal(await evaluate('window.ui.scheduleCalls'),0,'routine save leaves all schedule assignments intact')
-    await evaluate(`import('/tests/fixtures/routine-list-ui.jsx')`)
+    await evaluate('window.loadRoutineList()')
     await wait(()=>evaluate(`document.querySelectorAll('article[aria-label$="루틴 카드"]').length===3`))
     const cardNames=()=>evaluate(`Array.from(document.querySelectorAll('article[aria-label$="루틴 카드"]')).map(e=>e.getAttribute('aria-label'))`)
 
@@ -538,7 +534,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.doesNotMatch(await evaluate(`document.querySelector('[aria-label="세로 주간 일정"]').textContent`),/WEIGHT|벤치프레스|러닝머신|외 \d|\d+\/\d+/)
     assert.equal(await evaluate(`document.querySelector('[aria-label="세로 주간 일정"] [aria-label="웨이트 3종목"]').textContent`),'3')
     assert.equal(await evaluate(`document.querySelector('[aria-label="세로 주간 일정"] [aria-label="유산소 2종목"]').textContent`),'2')
-    assert.equal(await evaluate(`document.querySelector('[aria-label="세로 주간 일정"] img').src`),await evaluate(`import('/src/components/AchievementIcon.tsx').then(m=>m.AchievementIcon({kind:'weight'}).props.src)`))
+    assert.equal(await evaluate(`document.querySelector('[aria-label="세로 주간 일정"] img').src`),await evaluate(`window.loadAchievementIcon().then(m=>new URL(m.AchievementIcon({kind:'weight'}).props.src, location.href).href)`))
     await verifyLayout('list-vertical-393',393);await verifyLayout('list-vertical-320',320)
     assert.equal(await evaluate(`Array.from(document.querySelectorAll('[aria-label="세로 주간 일정"] > button')).every(row=>{const b=row.getBoundingClientRect(),parts=Array.from(row.children).map(e=>e.getBoundingClientRect());return b.height<=46&&parts.every(r=>r.left>=b.left&&r.right<=b.right&&r.height<=b.height)})`),true,'each vertical row keeps its icons/counts inside one compact line')
     assert.equal(await evaluate(`document.querySelector('[aria-label="세로 주간 일정"] button:nth-of-type(3)').querySelectorAll('img').length`),1)
@@ -1089,11 +1085,14 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await openDropdown(evaluate, todayChooser)
     await click('오늘의 원래 일정으로')
     await wait(() => evaluate(`!!document.querySelector('${homeStart}:enabled')`))
-    await evaluate("window.listUi.deloadPeriod={status:'ACTIVE',method:'KEEP',currentMethod:'REST'};window.listUi.refresh()")
-    await wait(() => evaluate(`document.querySelector('[aria-label="오늘의 루틴"]').textContent.includes('디로딩 진행 중에는')`))
-    assert.equal(await evaluate(`document.querySelector('${homeStart}')`),null,'current complete rest overrides the ordinary scheduled routine')
-    await evaluate("window.listUi.deloadPeriod={status:'ACTIVE',method:'REST',currentMethod:'KEEP'};window.listUi.refresh()")
-    await wait(() => evaluate(`!!document.querySelector('${homeStart}:disabled')`))
+    await evaluate("window.listUi.deloadPeriod={status:'ACTIVE',currentMethod:'REST',plans:[]};window.listUi.refresh()")
+    const deloadHome = '[aria-label="디로딩 홈"]'
+    const deloadStart = `${deloadHome} button[data-click-action="start"]`
+    await wait(() => evaluate(`document.querySelector('${deloadHome} [aria-label="오늘의 루틴"]')?.textContent.includes('오늘 배정된 임시 루틴이 없어요.')`))
+    assert.equal(await evaluate(`document.querySelector('${deloadStart}')`),null,'the period preserves rest even when the regular schedule has a routine')
+    await evaluate("window.listUi.deloadPeriod={status:'ACTIVE',currentMethod:'KEEP'};window.listUi.refresh()")
+    await wait(() => evaluate(`document.querySelector('${deloadHome} [aria-label="오늘의 루틴"]')?.textContent.includes('임시 상체')`))
+    assert.equal(await evaluate(`document.querySelector('${deloadStart}')?.disabled`),true,'an unverified period cannot start its temporary routine')
     await evaluate(`window.listUi.deloadPeriod=null;window.listUi.setHomeSchedule(${JSON.stringify(assignments)})`)
     await evaluate('window.listUi.showRoutines()');await wait(()=>evaluate(`document.querySelector('[aria-label="가로 주간 일정"] button:nth-child(2) > [data-week-info]').title.includes('태그 없는')`))
     await evaluate('window.listUi.setActive(true)');await new Promise(r=>setTimeout(r,80))
@@ -1314,11 +1313,7 @@ test('F-52 publishes the selected equipment and resolved weight together', { tim
     }
     const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`)
     const clickText = (selector, label) => evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(node => node.textContent.trim() === ${JSON.stringify(label)}).click()`)
-    const change = async (selector, value) => {
-      await tap(selector)
-      const panel = await wait(() => evaluate(`document.querySelector(${JSON.stringify(selector)}).getAttribute('aria-controls')`))
-      await tap(`[id="${panel}"] [role="option"][data-value="${value}"]`)
-    }
+    const change = (selector, value) => chooseDropdown(evaluate, selector, value)
     const field = selector => evaluate(`document.querySelector(${JSON.stringify(selector)})?.value`)
     const enter = (selector, value, kind = 'HTMLInputElement') => evaluate(`(() => {
       const field = document.querySelector(${JSON.stringify(selector)})

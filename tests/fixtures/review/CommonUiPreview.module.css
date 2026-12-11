@@ -32,3 +32,11 @@
   height: 80dvh;
   border: 0;
 }
+
+.tierBar {
+  display: grid; grid-template-columns: auto minmax(0, 220px); align-items: center; gap: 10px;
+  width: min(100%, 520px); margin-inline: auto; padding: 8px var(--space-page);
+  border-bottom: 1px solid var(--border-subtle); background: var(--surface-card);
+  color: var(--text-muted); font-size: 12px;
+}
+.tierBar button[aria-pressed] { min-height: 44px; }

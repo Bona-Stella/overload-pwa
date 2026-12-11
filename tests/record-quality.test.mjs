@@ -150,7 +150,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   }
   await verifyRecordReturnButton('홈으로 돌아가기')
   await click('홈으로 돌아가기'); await restoredHome()
-  await click('전체 보기 ›', '[aria-label="최근 운동"] button')
+  await click('전체 보기', '[aria-label="최근 운동"] button')
   await title('전체 운동 이력')
   report.navigation.push('home recent card/session detail/top and bottom return/browser back and forward/home scroll/all history')
   await go('/routine-preview?tab=history');await title('이번 주 요약')
@@ -265,7 +265,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   await planButton('근육별')
   assert(await zeroRows() > 0)
   await evaluate(`(async()=>{
-    const {mountMusclePlanAccountSwitch} = await import('/tests/fixtures/review/muscle-plan-accounts.tsx')
+    const {mountMusclePlanAccountSwitch} = await window.loadMusclePlanAccounts()
     const container = document.body.appendChild(document.createElement('div'))
     container.id = 'plan-accounts'
     window.planAccounts = mountMusclePlanAccountSwitch(container)

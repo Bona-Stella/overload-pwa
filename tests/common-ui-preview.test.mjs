@@ -27,6 +27,8 @@ test('independent common UI preview renders reusable controls and handles intera
 test('D-02 Home completion and recent records', { timeout: 60000 }, () => runPreview('home'))
 test('update, deload and authentication previews use isolated service UI', { timeout: 90000 }, () => runPreview('expanded'))
 
+test('common preview switches account tier across settings, videos and deload at three widths', { timeout: 240000 }, () => runPreview('tiers'))
+
 async function runPreview(focus) {
   const directory = resolve('logs/common-ui-preview')
   await mkdir(directory, { recursive: true })
@@ -113,7 +115,7 @@ async function runPreview(focus) {
   try {
     const published = process.env.OVERLOAD_COMMON_UI_REVIEW_URL
     if (!published) { vite = await createReviewFixtureServer(); await vite.listen() }
-    const url = published ?? ('http://127.0.0.1:' + vite.httpServer.address().port + (focus === 'home' ? '/home-completion-preview' : '/common-ui-preview'))
+    const url = published ?? ('http://127.0.0.1:' + vite.httpServer.address().port + (focus === 'home' ? '/home-completion-preview' : '/common-ui-preview.html'))
     chrome = spawn(chromeExecutable(), [
       '--headless', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0',
       '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
@@ -142,6 +144,80 @@ async function runPreview(focus) {
     }
     await send('Runtime.enable')
     await send('Network.enable')
+    if (focus === 'tiers') {
+      const selected = '[aria-labelledby="preview-tier-label"] [aria-pressed="true"]'
+      const chooseTier = async tier => {
+        await click(tier, '[aria-labelledby="preview-tier-label"] button')
+        await waitFor(() => evaluate(`document.querySelector(${JSON.stringify(selected)})?.textContent === ${JSON.stringify(tier)}`), tier)
+      }
+      const exercise = name => waitFor(() => evaluate(`(() => {
+        const label = [...document.querySelectorAll('button strong')].find(value => value.textContent === ${JSON.stringify(name)} && value.getClientRects().length)
+        label?.closest('button').click()
+        return !!label
+      })()`), name)
+      const detail = '[data-catalog-detail]'
+      const openCatalog = () => click('운동 종목 보기')
+      const requireNoVideo = async () => {
+        assert.equal(await evaluate(`!document.querySelector('${detail} video') && !document.querySelector('${detail}').innerText.includes('동작 시연')`), true)
+      }
+      const play = async (name, portrait) => {
+        await exercise(name)
+        await waitFor(() => evaluate(`document.querySelector('${detail} video')?.videoWidth`), 'local video metadata')
+        assert.deepEqual(await evaluate(`(() => {
+          const detail = document.querySelector('[data-catalog-detail]')
+          const media = detail.querySelector('video')
+          const frame = media.getBoundingClientRect()
+          const holder = media.parentElement.getBoundingClientRect()
+          return [media.videoHeight > media.videoWidth,
+            Math.abs(frame.height - frame.width * media.videoHeight / media.videoWidth) < 1,
+            frame.right <= holder.right && frame.right <= innerWidth && detail.offsetWidth <= 520,
+            detail.innerText.includes('영상 출처'), new URL(media.currentSrc).origin === location.origin]
+        })()`), [portrait, true, true, true, true])
+      }
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 768 })
+        await send('Page.navigate', { url: url + '?fixture=routine&tab=settings' })
+        await waitFor(() => evaluate("document.querySelector('[data-tier]')?.textContent === 'FREE'"), 'FREE account')
+        assert.equal(await fit(width), true)
+        await openCatalog()
+        await exercise('벤치 프레스')
+        await waitFor(() => evaluate(`!!document.querySelector('${detail}')`), 'exercise detail')
+        await requireNoVideo()
+        await chooseTier('TEST')
+        await requireNoVideo()
+        await click('운동 목록으로 돌아가기')
+        await click('설정으로 돌아가기')
+        assert.equal(await evaluate("document.querySelector('[data-tier]')?.textContent"), 'TEST')
+        await chooseTier('PLUS')
+        assert.equal(await evaluate("document.querySelector('[data-tier]')?.textContent"), 'PLUS')
+        await openCatalog()
+        await play('벤치 프레스', false)
+        await click('운동 목록으로 돌아가기')
+        await play('랫 풀다운', true)
+        assert.equal(await fit(width), true)
+        await capture('account-tier-plus-' + width, detail)
+      }
+      await send('Page.navigate', { url: url + '?deload=1&tier=TEST' })
+      await waitFor(() => evaluate("!!document.querySelector('select')"), 'deload modes')
+      const showIneligible = () => evaluate(`(() => {
+        const select = document.querySelector('select')
+        select.value = 'ineligible'
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+        return true
+      })()`)
+      const plan = enabled => waitFor(() => evaluate(`[...document.querySelectorAll('button')].some(b => b.textContent === '디로딩 시작 계획' && b.disabled === ${!enabled})`), 'start eligibility')
+      await showIneligible()
+      await plan(true)
+      await chooseTier('FREE')
+      await plan(false)
+      await chooseTier('TEST')
+      await click('공통 UI Preview', 'a')
+      await click('설정·운동 종목', 'a')
+      await waitFor(() => evaluate("document.querySelector('[data-tier]')?.textContent === 'TEST'"), 'tier preserved between preview routes')
+      assert.deepEqual(requests, [])
+      assert.deepEqual(exceptions, [])
+      return
+    }
     if (focus === 'expanded') {
       await checkExpandedPreview({ evaluate, send, waitFor, click, url })
       assert.deepEqual(requests, [])
@@ -241,23 +317,27 @@ async function runPreview(focus) {
           getComputedStyle(document.activeElement).outlineColor,
         ]`), ['danger-primary', true, 'rgb(240, 183, 191)'])
         await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: false })
-        const target = await waitFor(() => evaluate(`((button) => {
+        await waitFor(() => evaluate(`((button) => {
           const { x, y, width, height } = button.getBoundingClientRect()
           const center = { x: x + width / 2, y: y + height / 2 }
-          return matchMedia('(hover: hover)').matches && button.contains(document.elementFromPoint(center.x, center.y)) && center
+          return matchMedia('(hover: hover)').matches && button.contains(document.elementFromPoint(center.x, center.y))
         })(document.activeElement)`), 'desktop destructive action hit area')
-        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 3, y: 3, pointerType: 'mouse' })
-        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...target, pointerType: 'mouse' })
+        // Check the style independently of the mouse position retained from mobile emulation.
+        await send('DOM.enable')
+        await send('CSS.enable')
+        const { root } = await send('DOM.getDocument')
+        const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: 'dialog[open] [data-appearance="danger-primary"]' })
+        await send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] })
         await waitFor(() => evaluate(`(() => {
           const button = document.querySelector('dialog [data-appearance=danger-primary]')
-          return button?.matches(':hover') && getComputedStyle(button).backgroundColor === 'rgb(180, 55, 74)'
+          return getComputedStyle(button).backgroundColor === 'rgb(180, 55, 74)'
         })()`), 'destructive action hover color')
-        await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...target })
+        await send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover', 'active'] })
         await waitFor(() => evaluate(`(() => {
           const button = document.querySelector('dialog [data-appearance=danger-primary]')
-          return button?.matches(':active') && getComputedStyle(button).backgroundColor === 'rgb(137, 38, 55)'
+          return getComputedStyle(button).backgroundColor === 'rgb(137, 38, 55)'
         })()`), 'destructive action active color')
-        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', buttons: 0, clickCount: 1, x: 3, y: 3 })
+        await send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] })
         await send('Emulation.setEmulatedMedia', { features: [] })
         await click('닫기', 'dialog button')
         await modalClosed()

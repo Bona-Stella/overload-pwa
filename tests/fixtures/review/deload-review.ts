@@ -1,5 +1,7 @@
-import type { Choice, EligibilityView, HomeAnalysis, MethodOptions, Period, PlanPreview, SavedPlan } from '../../../src/features/deload/api.ts'
-import { addDays, dayOfWeek } from '../../../src/features/home/model.ts'
+import type { AccountTier } from '../../../src/features/auth/api.ts'
+import type { Choice, DeloadAssignment, DeloadRoutine, EligibilityView, HomeAnalysis, MethodOptions, Period, PlanPreview, SavedPlan } from '../../../src/features/deload/api.ts'
+import { addDays } from '../../../src/features/home/model.ts'
+import { datesBetween } from '../../../src/features/deload/presentation.ts'
 import { newId } from '../../../src/id.ts'
 import type { WorkoutTransport } from '../../../src/features/workout-online/api.ts'
 import { reviewSample, scope } from './routine-samples.ts'
@@ -8,10 +10,12 @@ export const reviewDays = [1, 7, 8, 9, 10] as const
 export type ReviewDay = typeof reviewDays[number]
 export const deloadCases = {
   active: '진행 중 · 미수행',
-  performed: '실제 수행 있음',
-  free: '자율 구성 · 미정',
-  'free-rest': '자율 구성 · 휴식',
-  'free-frozen': '자율 구성 · 배정 및 편집 제한',
+  performed: '오늘 실제 수행 있음',
+  empty: '오늘 무수행 종료',
+  exercising: '현재 운동 진행 중',
+  free: '자율 구성 · 모두 휴식',
+  'free-frozen': '자율 구성 · 오늘 수행 완료',
+  retained: '보관·미보관 및 미배정 루틴',
   rest: '완전 휴식',
   ineligible: '시작 자격 미충족',
   'time-zone': '시간대 미확정',
@@ -20,6 +24,7 @@ export const deloadCases = {
   'uncertain-failure': '시작 결과 미확인 · 재확인 실패',
   acknowledged: '기간 경과 안내 확인 완료',
   completed: '완료 당일',
+  'returned-today': '완료 당일 · 일반 모드 복귀 후',
   automatic: '자동 완료 후',
 } as const
 export type DeloadCase = keyof typeof deloadCases
@@ -31,33 +36,53 @@ const presetId = sample.schedule.activeId
 const [routine] = sample.routines
 const root = '/api/v1/deload-periods'
 
-export function createDeloadExample(day: ReviewDay, mode: DeloadCase) {
+export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: AccountTier) {
   const today = addDays(startDate, mode === 'automatic' ? 10 : day - 1)
+  const testAccount = tier === 'TEST'
   const unzoned = mode === 'time-zone' || mode === 'time-zone-failure'
   const uncertain = mode === 'uncertain' || mode === 'uncertain-failure'
-  const free = mode === 'free' || mode === 'free-rest' || mode === 'free-frozen'
+  const free = mode === 'free' || mode === 'free-frozen'
   const method = free ? 'FREE' : mode === 'rest' ? 'REST' : 'KEEP'
   const split = method === 'KEEP' ? 'ORIGINAL' : method
-  const completed = mode === 'completed' || mode === 'automatic'
+  const returnedToday = mode === 'returned-today'
+  const completed = mode === 'completed' || mode === 'automatic' || returnedToday
   const source = { ...scope, today: startDate, presetId, presetVersion: '1', timeZone,
-    days: [{ weekday: dayOfWeek(startDate), routine }] }
-  const plan: SavedPlan = { id: newId(), position: 0, version: '0', deletedAt: null, plannedDate: today,
-    current: { label: routine.name, weights: routine.weightPlacements, cardio: routine.cardioPlacements } }
+    days: [1, 3, 5, 7].map(weekday => ({ weekday, routine })) }
+  const content = { label: routine.name, weights: routine.weightPlacements, cardio: routine.cardioPlacements }
+  const newRoutine = (label: string, retained = false): DeloadRoutine => ({
+    id: newId(), version: '0', retained, content: { ...content, label },
+  })
+  const scheduled = newRoutine(routine.name)
+  const makePlan = (date: string, value: DeloadRoutine): SavedPlan => ({
+    id: newId(), routineId: value.id, position: datesBetween(startDate, date).length - 1,
+    version: '0', plannedDate: date, deletedAt: null, current: value.content,
+  })
+  const performed = mode === 'performed' || mode === 'free-frozen'
+  const plan = makePlan(mode === 'automatic' ? addDays(today, -1) : today, scheduled)
   const initial: Period = { ...scope, id: periodId, status: completed ? 'COMPLETED' : 'ACTIVE', version: '1',
     source, timeZone, startDate, recommendedEndDate: addDays(startDate, 6), maximumEndDate: addDays(startDate, 9),
     closedDate: mode === 'automatic' ? addDays(startDate, 9) : completed ? today : null,
     endReason: mode === 'automatic' ? 'AUTOMATIC_COMPLETION' : completed ? 'MANUAL_COMPLETION' : null,
-    currentMethod: method, currentSplit: split, hasActivity: mode === 'performed' || mode === 'free-frozen',
-    plans: method === 'KEEP' || mode === 'free-frozen' ? [plan] : [],
-    restDates: mode === 'free-rest' ? [today] : [] }
-  const initialEligibility: EligibilityView = { ...scope, activePeriod: false, eligibility: {
-    eligible: mode !== 'ineligible' && !unzoned, recentActual: mode !== 'ineligible',
+    returnedToGeneral: returnedToday,
+    currentMethod: method, currentSplit: split, hasActivity: performed, performedDates: performed ? [today] : [],
+    plans: method === 'KEEP' || performed ? [plan] : [],
+    routines: completed ? [] : mode === 'retained' || free || method === 'REST'
+      ? [...(performed || method === 'KEEP' ? [scheduled] : []), newRoutine('보관한 임시 루틴', true),
+        newRoutine('일반 루틴에서 불러온 예시'), newRoutine('직접 생성한 임시 루틴', true)]
+      : [scheduled] }
+  const beforeCompletion: EligibilityView = { ...scope, activePeriod: false, eligibility: {
+    eligible: (testAccount || mode !== 'ineligible') && !unzoned, recentActual: mode !== 'ineligible',
     afterPreviousCompletion: true, todayClear: true, activeSessionClear: true, today,
     timeZone: unzoned ? null : timeZone, revision: 'preview',
-    reasons: mode === 'ineligible' ? ['RECENT_GENERAL_ACTIVITY_REQUIRED'] : unzoned ? ['AWAITING_TIME_ZONE'] : [],
+    reasons: mode === 'ineligible' && !testAccount ? ['RECENT_GENERAL_ACTIVITY_REQUIRED'] : unzoned ? ['AWAITING_TIME_ZONE'] : [],
   } }
+  const completedTodayEligibility: EligibilityView = { ...beforeCompletion, eligibility: {
+    ...beforeCompletion.eligibility, eligible: testAccount, afterPreviousCompletion: false, reasons: testAccount ? [] : ['DELOAD_COMPLETED_TODAY'],
+  } }
+  const initialEligibility = (mode === 'completed' || returnedToday) ? completedTodayEligibility : beforeCompletion
   const initialAnalysis: HomeAnalysis = { ...scope, enabled: true, version: '0', timeZone: initialEligibility.eligibility.timeZone,
     calculationStatus: unzoned ? 'AWAITING_TIME_ZONE' : 'INITIAL', epochInitialWeeks: { numerator: '0', denominator: '1' },
+    displayWeeks: testAccount ? { numerator: '6', denominator: '1' } : undefined,
     confirmedWeeks: null, recommendationThreshold: { numerator: '8', denominator: '1' }, recommendationReady: false }
   const initialPeriod = mode === 'ineligible' || unzoned || uncertain ? undefined : initial
   let analysis = initialAnalysis
@@ -69,17 +94,29 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase) {
     period = { ...period, ...change, version: String(Number(period.version) + 1) }
     return { ...scope, period }
   }
-  const options = (): MethodOptions => ({ ...scope, sourcePresetId: presetId, sourcePresetVersion: '1',
-    periodId, periodVersion: period.version, today, lastPlanDate: period.recommendedEndDate, options: [
-      { method: 'KEEP', split: 'ORIGINAL', suggestedDates: day < 8 ? [today] : [], available: day < 8, issues: [] },
-      { method: 'FREE', split: 'FREE', suggestedDates: [], available: true, issues: [] },
-      { method: 'REST', split: 'REST', suggestedDates: [], available: true, issues: [] },
-    ] })
-  const arrange = (choice: Choice) => ({ currentMethod: choice.method, currentSplit: choice.split, restDates: [],
-    plans: choice.dates.map((date, position) => ({ ...plan, id: newId(), plannedDate: date, position })) })
+  const availableDates = () => datesBetween(today, day < 8 ? period.recommendedEndDate : period.maximumEndDate)
+    .filter(date => !period.performedDates.includes(date))
+  const options = (starting: boolean): MethodOptions => {
+    const dates = starting ? datesBetween(today, addDays(today, 6)) : availableDates()
+    const option = (method: Choice['method'], split: Choice['split'], count: number) => ({
+      method, split, suggestedDates: dates.length >= count ? dates.slice(0, count) : [],
+      available: dates.length >= count, issues: dates.length >= count ? [] : [{ code: 'DELOAD_INSUFFICIENT_DATES', sourceId: null }],
+    })
+    return { ...scope, sourcePresetId: presetId, sourcePresetVersion: '1', periodId, periodVersion: period.version, today, availableDates: dates,
+      options: [option('KEEP', 'ORIGINAL', 1), option('THREE', 'EQUAL', 3), option('TWO', 'EQUAL', 2),
+        option('FREE', 'FREE', 0), option('REST', 'REST', 0)] }
+  }
+  const arrange = (choice: Choice, starting = false): Partial<Period> => {
+    const added = choice.dates.map((_, index) => newRoutine(choice.method === 'KEEP' ? routine.name : '추천 루틴 ' + (index + 1)))
+    const replaceable = availableDates()
+    return { currentMethod: choice.method, currentSplit: choice.split,
+      routines: [...(starting ? period.routines.filter(value => value.retained) : period.routines), ...added],
+      plans: [...(starting ? [] : period.plans.filter(plan => !replaceable.includes(plan.plannedDate))),
+        ...choice.dates.map((date, index) => makePlan(date, added[index]))] }
+  }
   const transport: WorkoutTransport = {
     async workoutRequest(_user, path, requestMethod, body) {
-      const request = body as Choice & { requestId?: string; date?: string; rest?: boolean; routineId?: string }
+      const request = body as Choice & { requestId?: string; sourceRoutineId?: string; assignments?: DeloadAssignment[]; retained?: boolean }
       const respond = (data: unknown) => ({ status: 200, data, contentType: 'application/json', requestId: null })
       if (path === '/api/v1/deload-analysis') return respond(analysis)
       if (path === '/api/v1/deload-analysis/settings') {
@@ -91,7 +128,7 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase) {
         return respond(analysis)
       }
       if (path === root + '/eligibility') return respond(eligibility)
-      if (path.startsWith(root + '/options') || path === periodPath + '/method/options') return respond(options())
+      if (path.startsWith(root + '/options') || path === periodPath + '/method/options') return respond(options(path.startsWith(root + '/options')))
       if (path === root + '/preview' || path === periodPath + '/method/preview') {
         const preview: PlanPreview = { ...scope, source: { ...source, today }, choice: request, previewToken: 'a'.repeat(64),
           generated: { plans: request.dates.map(date => ({ date, label: routine.name, weights: [], cardio: [] })), issues: [] } }
@@ -104,41 +141,56 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase) {
       if (path === periodPath + '/complete' || path === periodPath + '/cancel') return respond(advance({
         status: path.endsWith('/complete') ? 'COMPLETED' : 'CANCELLED', closedDate: today, endReason: 'MANUAL_COMPLETION',
       }))
-      if (path === periodPath + '/return-to-general') return respond(advance({ returnedToGeneral: true }))
+      if (path === periodPath + '/return-to-general') {
+        eligibility = completedTodayEligibility
+        return respond(advance({ returnedToGeneral: true }))
+      }
       if (path === periodPath + '/method') return respond(advance(arrange(request)))
       if (path === root && requestMethod === 'POST') return respond(advance({
-        ...arrange(request), status: 'ACTIVE', closedDate: null, endReason: null, returnedToGeneral: false,
+        ...arrange(request, true), status: 'ACTIVE', closedDate: null, endReason: null, returnedToGeneral: false,
       }))
-      if (path === periodPath + '/plans' && request.date) {
-        const date = request.date
-        const selected = sample.routines.find(value => value.id === request.routineId)
-        const content = body as { name?: string; weightPlacements?: SavedPlan['current']['weights']; cardioPlacements?: SavedPlan['current']['cardio'] }
-        const current = { label: selected?.name ?? content.name ?? routine.name,
-          weights: selected?.weightPlacements ?? content.weightPlacements ?? [],
-          cardio: selected?.cardioPlacements ?? content.cardioPlacements ?? [] }
-        return respond(advance({ plans: [...period.plans, { ...plan, id: newId(), plannedDate: date, current }],
-          restDates: period.restDates?.filter(value => value !== date) }))
+      if (path === periodPath + '/routines') {
+        const input = body as { name?: string; weightPlacements?: SavedPlan['current']['weights']; cardioPlacements?: SavedPlan['current']['cardio'] }
+        const imported = sample.routines.find(value => value.id === request.sourceRoutineId)
+        const current = imported ? { label: imported.name, weights: imported.weightPlacements.map(weight => ({
+          ...weight, approvedWeightKg: null, setCount: Math.ceil(weight.setCount / 2),
+        })), cardio: imported.cardioPlacements }
+          : { label: input.name ?? routine.name, weights: input.weightPlacements ?? [], cardio: input.cardioPlacements ?? [] }
+        const created = { ...newRoutine(current.label, !imported), content: current }
+        return respond(advance({ routines: [...period.routines, created] }))
       }
-      if (path.startsWith(periodPath + '/free-days/') && request.date) {
-        const dates = (period.restDates ?? []).filter(value => value !== request.date)
-        return respond(advance({ restDates: request.rest ? [...dates, request.date] : dates }))
+      if (path === periodPath + '/schedule' && request.assignments) {
+        const dates = new Set(request.assignments.map(value => value.date))
+        const updated = request.assignments.flatMap(assignment => {
+          const value = period.routines.find(entry => entry.id === assignment.routineId)
+          return value ? [makePlan(assignment.date, value)] : []
+        })
+        return respond(advance({ plans: [...period.plans.filter(plan => !dates.has(plan.plannedDate)), ...updated] }))
       }
-      const previous = period.plans.find(value => path === periodPath + '/plans/' + value.id || path === periodPath + '/plans/' + value.id + '/date')
-      if (previous && requestMethod === 'DELETE') return respond(advance({ plans: period.plans.filter(value => value !== previous) }))
-      if (previous && path.endsWith('/date') && request.date) {
-        const date = request.date
-        return respond(advance({ plans: period.plans.map(value => value === previous ? { ...value, plannedDate: date }
-          : value.plannedDate === date ? { ...value, plannedDate: previous.plannedDate } : value) }))
-      }
+      const previous = period.routines.find(value => path === periodPath + '/routines/' + value.id
+        || path === periodPath + '/routines/' + value.id + '/retention')
+      if (previous && path.endsWith('/retention')) return respond(advance({
+        routines: period.routines.map(value => value.id === previous.id ? { ...value, retained: !!request.retained } : value),
+      }))
+      if (previous && requestMethod === 'DELETE') return respond(advance({
+        routines: period.routines.filter(value => value.id !== previous.id),
+        plans: period.plans.filter(plan => plan.routineId !== previous.id || plan.plannedDate < today || period.performedDates.includes(plan.plannedDate))
+          .map(plan => plan.routineId === previous.id ? { ...plan, routineId: null } : plan),
+      }))
       if (previous && requestMethod === 'PUT') {
-        const content = body as { name: string; weightPlacements: SavedPlan['current']['weights']; cardioPlacements: SavedPlan['current']['cardio'] }
-        return respond(advance({ plans: period.plans.map(value => value === previous ? { ...value, current: {
-          label: content.name, weights: content.weightPlacements, cardio: content.cardioPlacements,
-        } } : value) }))
+        const input = body as { name: string; weightPlacements: SavedPlan['current']['weights']; cardioPlacements: SavedPlan['current']['cardio'] }
+        const content = { label: input.name, weights: input.weightPlacements, cardio: input.cardioPlacements }
+        return respond(advance({
+          routines: period.routines.map(value => value.id === previous.id ? { ...value, content } : value),
+          plans: period.plans.map(plan => plan.routineId === previous.id && plan.plannedDate >= today && !period.performedDates.includes(plan.plannedDate)
+            ? { ...plan, current: content } : plan),
+        }))
       }
       throw new Error('지원하지 않는 디로딩 검수 동작')
     },
   }
+  const workout = { ...sample.sessions[0], deloadPlanId: plan.id, deloadPeriodId: periodId, workoutDate: today, status: 'ACTIVE' as const }
   return { today, transport, eligibility: initialEligibility, initialAnalysis, initialPeriod, confirmedStart: initial, uncertain,
-    sessions: mode === 'free-frozen' ? [{ ...sample.sessions[0], deloadPlanId: plan.id, deloadPeriodId: periodId }] : [] }
+    workout, active: mode === 'exercising' ? workout : null,
+    sessions: performed || mode === 'empty' ? [{ ...workout, status: 'FINISHED' as const }] : [] }
 }

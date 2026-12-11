@@ -20,7 +20,7 @@ export function handoffTransport({ post = [], detail = [] } = {}) {
       if (!transport.network) throw new TypeError('Network disconnected')
       switch (`${method} ${path}`) {
         case 'GET /api/v1/auth/session':
-          return transport.sessionOwner ? json({ userId: transport.sessionOwner }) : json({}, 401)
+          return transport.sessionOwner ? json({ userId: transport.sessionOwner, tier: 'FREE' }) : json({}, 401)
         case 'GET /api/v1/auth/csrf': return json({ token: 'handoff-fixture-csrf', headerName: 'X-CSRF-TOKEN' })
         case 'GET /api/v1/routines': return json({ ...scope, routines: bootstrap.routines })
         case 'GET /api/v1/standard-exercises/search-data': return json({ schemaVersion: 1, exercises: bootstrap.exercises })

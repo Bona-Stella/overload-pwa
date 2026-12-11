@@ -6,6 +6,7 @@ import wordmark from '../../assets/OVERLOAD_white_transparent_4x.png'
 import googleG from '../../assets/google-g.png'
 import { AuthFeedback } from './AuthFeedback.tsx'
 import { isLoginEmail } from './controller.ts'
+import { maskEmail } from './email-display.ts'
 import type { AuthController, AuthState } from './controller.ts'
 import { legalPaths } from './legal-document.ts'
 import type { LegalDocument } from './legal-document.ts'
@@ -45,7 +46,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - clock) / 1000)) : 0
   const codeDisabled = busy || !challenge?.id || remaining === 0 || verifyWait > 0
   const submitDisabled = challenge ? codeDisabled || code.length !== 6 :
-    busy || resend > 0 || !nativeEmailValid || !isLoginEmail(email.trim().toLowerCase())
+    busy || resend > 0 || !nativeEmailValid || !isLoginEmail(email.trim())
   const legalLink = (document: LegalDocument, label: string) => <a href={legalLinks[document]} onClick={event => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
@@ -67,7 +68,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
           ? '서버에 설정한 6자리 테스트 코드를 입력해 주세요.'
           : state.pending === 'request' ? '인증코드를 보내는 중…' : challenge.id
             ? '이메일로 전송된 6자리 코드를 입력해 주세요.' : '인증코드 발송 상태를 확인해 주세요.'}</p>
-        <p className={styles.address}>{challenge.email}</p>
+        <p className={styles.address}>{maskEmail(challenge.email)}</p>
       </div> : <>
         <Button shape="control" className={`${styles.control} ${styles.google}`} disabled={busy} onClick={() => controller.googleLogin()}>
           <img src={googleG} width="18" height="18" alt="" />

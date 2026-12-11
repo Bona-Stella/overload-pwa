@@ -5,6 +5,7 @@ import { routine, bootstrap, session, start } from './workout-online-data.mjs'
 import { WorkspaceView } from '../../src/features/workout-online/WorkoutWorkspace.tsx'
 import { useRoutineEditorRoutes } from '../../src/features/workout-online/useRoutineEditorRoutes.ts'
 import { HomePanel } from '../../src/features/home/HomePanel.tsx'
+import { DeloadPeriodPane } from '../../src/features/deload/DeloadPeriodPane.tsx'
 import { useTrainingSchedule } from '../../src/features/workout-online/useTrainingSchedule.ts'
 import { WorkoutApiError } from '../../src/features/workout-online/api.ts'
 import { AppShell } from '../../src/app/AppShell.tsx'
@@ -103,12 +104,17 @@ function ReviewWorkspace() {
   }
   ui.todayWeekday = () => dayOfWeek(dateInZone(new Date(), calendar.timeZone))
   ui.useUnregistered = () => { calendar = { ...calendar, version: '0', appliedAt: null, assignments: [] }; setRefresh(n => n + 1) }
+  const activePeriod = training.period?.status === 'ACTIVE' ? training.period : null
   const [visible, setVisible] = useState(true)
   ui.hide = () => setVisible(false)
   ui.reveal = () => setVisible(true)
   return <AppShell authenticated tab={tab} focused={visible && tab === 'routines' && routes.focused} routineEditor={visible && tab === 'routines' && routes.focused} onNavigate={setTab}>
     <div hidden={tab !== 'routines'}>{visible && <CombinationMemoProvider session={memos} online={false}><WorkspaceView state={state} controller={controller} api={api} activities={[treadmill]} training={training} enabled routes={routes}/></CombinationMemoProvider>}</div>
-    {tab === 'home' && <HomePanel scope={scope} routines={summaries} api={api} training={training} statistics={statistics} visit={refresh} refreshKey={String(refresh)} active={null} attempt={false} busy={false} localReady issue={null} onStart={async () => {}} onResume={() => {}} onRetry={() => {}} onNavigate={setTab} onOpen={() => {}} onInvalid={() => {}}/>}
+    {tab === 'home' && (activePeriod ? <DeloadPeriodPane period={activePeriod} today={dateInZone(new Date(), activePeriod.timeZone)}
+      tab="home" header={null} records={{sessionsVerified:false}} serverActive={null} writable={false} inheritedLock={false}
+      controls={{}} exercises={[]} activities={[treadmill]} manufacturers={[]} controller={controller} generalRoutines={summaries}
+      onRoutines={() => setTab('routines')} onStart={async () => {}} sharedWorkoutBusy={false} onResume={() => {}}
+      onRefresh={ui.refresh} onOpen={() => {}} onHistory={() => {}} route={null} setRoute={() => {}} navigationKey="review-deload" /> : <HomePanel scope={scope} routines={summaries} api={api} training={training} statistics={statistics} visit={refresh} refreshKey={String(refresh)} active={null} attempt={false} busy={false} localReady issue={null} onStart={async () => {}} onResume={() => {}} onRetry={() => {}} onNavigate={setTab} onOpen={() => {}} onInvalid={() => {}}/>)}
   </AppShell>
 }
 root.render(<ReviewWorkspace/> )

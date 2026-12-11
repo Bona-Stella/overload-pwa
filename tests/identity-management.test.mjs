@@ -7,7 +7,7 @@ const USER='10000000-1111-4222-8333-000000000001',OTHER='20000000-1111-4222-8333
 const EMAIL={id:'30000000-1111-4222-8333-000000000003',provider:'email'},GOOGLE={id:'40000000-1111-4222-8333-000000000004',provider:'google'}
 const SECOND={id:'50000000-1111-4222-8333-000000000005',provider:'google'},CHALLENGE='60000000-1111-4222-8333-000000000006'
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}})
-function fake(identities=[GOOGLE],contact={status:'VERIFIED',maskedEmail:'a***@***'}) {
+function fake(identities=[GOOGLE],contact={status:'VERIFIED',maskedEmail:'a•••@e•••.test'}) {
   let session={userId:USER},now=1_800_000_000_000,list=[...identities]
   const calls=[]
   const api={
@@ -50,7 +50,7 @@ test('Google LINK form preparation only fetches fresh CSRF, never fetches OAuth 
 })
 for(const providers of [[EMAIL],[GOOGLE],[EMAIL,GOOGLE]])test(`EMAIL link readback preserves UUID/contact for ${providers.map(x=>x.provider).join('+')}`,async()=>{
   const f=fake(providers);await open(f);await f.controller.linkEmail();const s=f.controller.getSnapshot()
-  assert.equal(s.userId,USER);assert.equal(s.account.contact.maskedEmail,'a***@***');assert.equal(s.account.identities.filter(x=>x.provider==='email').length,1)
+  assert.equal(s.userId,USER);assert.equal(s.account.contact.maskedEmail,'a•••@e•••.test');assert.equal(s.account.identities.filter(x=>x.provider==='email').length,1)
   assert.match(s.accountSuccess?.message,providers.includes(EMAIL)?/이미 연결된 이메일이에요/:/이메일 로그인을 연결했어요/);assert.equal(s.accountSuccess?.tone,providers.includes(EMAIL)?'info':undefined);assert.ok(!f.calls.includes('mail'))
 })
 test('VERIFIED alone never creates EMAIL identity and REQUIRED blocks mutation without sending mail',async()=>{

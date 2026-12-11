@@ -11,15 +11,20 @@ const original = { ...routine.weightPlacements[0], initialWeightKg: '60', approv
 const cardio = { id: '80000000-1111-4222-8333-000000000010', deletedAt: null, plan: { kind: 'TREADMILL', name: '러닝머신', targetSeconds: 2400,
   targetDistanceKm: null, intensity: null, inclinePercent: '0', resistance: null,
   heartRateBpm: { min: 110, max: 130 }, cadence: { min: 125, max: null } } }
-export const periodFixture = (today, overrides = {}) => ({ ...scope, id: '81000000-1111-4222-8333-000000000001', version: '0', status: 'ACTIVE',
+export const periodFixture = (today, overrides = {}) => {
+  const period = { ...scope, id: '81000000-1111-4222-8333-000000000001', version: '0', status: 'ACTIVE',
   startDate: today, timeZone: 'Asia/Seoul', recommendedEndDate: add(today, 6), maximumEndDate: add(today, 9), currentMethod: 'KEEP',
   currentSplit: 'ORIGINAL', hasActivity: false,
   source: { ...scope, timeZone: 'Asia/Seoul', today, presetId: OTHER, presetVersion: '0',
     days: Array.from({ length: 7 }, (_, i) => ({ weekday: i + 1, routine: { ...routine, weightPlacements: [original], cardioPlacements: [cardio] } })) },
   plans: ['임시 상체', '임시 하체'].map((label, i) => ({ id: `81000000-1111-4222-8333-00000000000${i + 2}`, version: '0', position: i,
-    plannedDate: add(today, i), deletedAt: null,
+    plannedDate: add(today, i), deletedAt: null, routineId: `81000000-1111-4222-9333-00000000000${i + 2}`,
     current: { label, weights: [{ ...original, setCount: 2, approvedWeightKg: null, initialWeightKg: '50' }],
-      cardio: [{ ...cardio, plan: { ...cardio.plan, targetSeconds: 1200 } }] } })), ...overrides })
+      cardio: [{ ...cardio, plan: { ...cardio.plan, targetSeconds: 1200 } }] } })), performedDates: [], ...overrides }
+  return { ...period, routines: overrides.routines ?? period.plans.map(plan => ({
+    id: plan.routineId, version: plan.version, retained: false, content: plan.current,
+  })) }
+}
 export const previewFixture = (today, choice, overrides = {}) => ({ ...scope, eligibility: eligibilityFixture(today),
   source: periodFixture(today).source, choice, previewToken: 'a'.repeat(64),
   generated: { issues: [], plans: ['FREE', 'REST'].includes(choice.method) ? [] : periodFixture(today).plans.map((plan, i) => ({

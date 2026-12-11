@@ -16,7 +16,16 @@
   display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%;
   background: var(--accent-tint); color: var(--accent-tint-text); font-size: 21px; font-weight: 750;
 }
-.accountLink strong { font-size: 16px; }
+.accountTitle { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.accountTitle strong { min-width: 0; font-size: 16px; }
+.tier {
+  display: inline-flex; align-items: center; flex-shrink: 0;
+  box-sizing: border-box; height: 20px; padding: 3px 8px;
+  border-radius: 999px; font-size: 11px; line-height: 14px; font-weight: 600;
+}
+.tier[data-tier='TEST'] { background: #493A27; color: #E8BD79; }
+.tier[data-tier='FREE'] { background: #343A43; color: #C1C8D2; }
+.tier[data-tier='PLUS'] { background: #393253; color: #C7B5FF; }
 .accountLink small { min-block-size: 1lh; }
 .accountStats {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0;

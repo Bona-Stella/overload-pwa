@@ -7,14 +7,14 @@ const USER='10000000-1111-4222-8333-000000000001', OTHER='20000000-1111-4222-833
 const ID='30000000-1111-4222-8333-000000000003', CANDIDATE='40000000-1111-4222-8333-000000000004', CHALLENGE='50000000-1111-4222-8333-000000000005'
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json',...headers}})
 const gate=()=>{let resolve;return {promise:new Promise(r=>resolve=r),resolve}}
-function fake(providers=['google'], initialContact={status:'VERIFIED',maskedEmail:'a***@***',emailLoginLinked:false,emailProof:null}) {
+function fake(providers=['google'], initialContact={status:'VERIFIED',maskedEmail:'a•••@e•••.test',emailLoginLinked:false,emailProof:null}) {
   let now=1_800_000_000_000, session={userId:USER}, contact=initialContact
   const calls=[],routes=[]
   const api={
     session:async()=>{calls.push('session');return session}, refreshCsrf:async()=>{calls.push('csrf')},clearCsrf:()=>{calls.push('clear-csrf')},
     identities:async()=>{calls.push('identities');return providers.map((provider,i)=>({provider,id:i?CANDIDATE:ID}))},contact:async()=>{calls.push('contact');return contact},
     requestEmailProof:async candidate=>{calls.push(['request',candidate]);return {challengeId:CHALLENGE,localCode:false}},
-    verifyEmailProof:async(...args)=>{calls.push(['verify',...args]);contact={status:'VERIFIED',maskedEmail:'a***@***',emailLoginLinked:providers.includes('email'),emailProof:{verifiedAt:new Date(now).toISOString(),validUntil:now+600_000}}},
+    verifyEmailProof:async(...args)=>{calls.push(['verify',...args]);contact={status:'VERIFIED',maskedEmail:'a•••@e•••.test',emailLoginLinked:providers.includes('email'),emailProof:{verifiedAt:new Date(now).toISOString(),validUntil:now+600_000}}},
     cancelRegistration:async()=>{calls.push('cancel');contact={status:'REQUIRED'}},
     contactForm:async identity=>{calls.push(['form',identity]);return {identityId:identity,csrf:'fixture-csrf'}},
     logout:async()=>{calls.push('logout');session=null},
@@ -31,9 +31,9 @@ test('API projects only identity kinds and rejects malformed/duplicate identitie
     await assert.rejects(new AuthApi(async()=>json({identities})).identities(),e=>e.code==='RESPONSE_INVALID')
 })
 test('contact API accepts only the masked server contract, stripping raw extra claims',async()=>{
-  for(const contact of [{status:'VERIFIED',maskedEmail:'a***@***',emailLoginLinked:false,emailProof:null},{status:'REQUIRED'},{status:'REQUIRED',candidate:{id:CANDIDATE,maskedEmail:'g***@***'}}])
+  for(const contact of [{status:'VERIFIED',maskedEmail:'a•••@e•••.test',emailLoginLinked:false,emailProof:null},{status:'REQUIRED'},{status:'REQUIRED',candidate:{id:CANDIDATE,maskedEmail:'g•••@e•••.test'}}])
     assert.deepEqual(await new AuthApi(async()=>json({...contact,emailProof:undefined,email:'private@example.test',sub:'hidden'})).contact(),contact)
-  for(const contact of [{status:'VERIFIED',maskedEmail:'private@example.test'},{status:'UNVERIFIED'},{status:'REQUIRED',candidate:{id:'invalid',maskedEmail:'g***@***'}}])
+  for(const contact of [{status:'VERIFIED',maskedEmail:'private@example.test'},{status:'UNVERIFIED'},{status:'REQUIRED',candidate:{id:'invalid',maskedEmail:'g•••@e•••.test'}}])
     await assert.rejects(new AuthApi(async()=>json(contact)).contact(),e=>e.code==='RESPONSE_INVALID')
 })
 test('common and enrollment API bodies never contain recipient, userId or login identity',async()=>{
@@ -66,18 +66,18 @@ test('Google-only REQUIRED first confirms its existing identity; navigation is e
   const f=fake(['google'],{status:'REQUIRED'});await open(f);await f.controller.prepareGoogleContact()
   assert.deepEqual(f.controller.getSnapshot().account.form,{identityId:ID,csrf:'fixture-csrf'});assert.equal(f.controller.beginContactNavigation(),true);assert.equal(f.controller.beginContactNavigation(),false)
   await f.controller.resume('contact-complete');assert.equal(f.controller.getSnapshot().issue.code,'CONTACT_NOT_CONFIRMED');assert.equal(f.controller.getSnapshot().account.form,null)
-  f.setContact({status:'REQUIRED',candidate:{id:CANDIDATE,maskedEmail:'g***@***'}});await f.controller.openAccount();await f.controller.cancelRegistration()
+  f.setContact({status:'REQUIRED',candidate:{id:CANDIDATE,maskedEmail:'g•••@e•••.test'}});await f.controller.openAccount();await f.controller.cancelRegistration()
   assert.deepEqual(f.controller.getSnapshot().account.contact,{status:'REQUIRED'});assert.equal(f.controller.getSnapshot().account.challenge,null)
 })
 test('contact callback path never grants registration/recent proof and failures remain explicit',async()=>{
   assert.equal(returnFlow('/account/contact/complete'),'contact-complete');assert.equal(returnFlow('/account/contact/failed'),'contact-failed')
-  const f=fake(['google'],{status:'REQUIRED',candidate:{id:CANDIDATE,maskedEmail:'g***@***'}});await f.controller.start('contact-complete')
+  const f=fake(['google'],{status:'REQUIRED',candidate:{id:CANDIDATE,maskedEmail:'g•••@e•••.test'}});await f.controller.start('contact-complete')
   assert.equal(f.controller.getSnapshot().account.contact.status,'REQUIRED');assert.equal(f.controller.getSnapshot().account.contact?.emailProof ?? null,null)
   const failed=fake(['google'],{status:'REQUIRED'});await failed.controller.start('contact-failed');assert.equal(failed.controller.getSnapshot().issue.code,'GOOGLE_CONTACT_FAILED')
   const anonymous=fake();anonymous.setSession(null);await anonymous.controller.start('contact-complete');assert.equal(anonymous.controller.getSnapshot().status,'anonymous')
 })
 for(const enrollment of [false,true])test(`${enrollment?'CONTACT_ENROLL':'REAUTH'} verifies existing UUID, refreshes CSRF and re-reads VERIFIED contact`,async()=>{
-  const f=fake(['google'],enrollment?{status:'REQUIRED',candidate:{id:CANDIDATE,maskedEmail:'g***@***'}}:undefined);await open(f)
+  const f=fake(['google'],enrollment?{status:'REQUIRED',candidate:{id:CANDIDATE,maskedEmail:'g•••@e•••.test'}}:undefined);await open(f)
   await f.controller.requestEmailProof();assert.equal(f.controller.getSnapshot().account.challenge.candidateId,enrollment?CANDIDATE:undefined)
   await f.controller.verifyEmailProof('012345');const s=f.controller.getSnapshot()
   assert.equal(s.status,'authenticated');assert.equal(s.userId,USER);assert.equal(s.account.challenge,null);assert.equal(s.account.contact.status,'VERIFIED');assert.notEqual(s.account.contact?.emailProof ?? null,null)
@@ -116,7 +116,7 @@ test('rotated session returning a different UUID never reports OTP success or mi
 })
 test('session changes before a write or during account reads reject stale account state',async()=>{
   const f=fake();await open(f);f.setSession({userId:OTHER});await f.controller.requestEmailProof();assert.equal(f.calls.filter(Array.isArray).length,0);assert.equal(f.controller.getSnapshot().status,'unavailable')
-  const next=fake();await next.controller.start();next.api.contact=async()=>{next.setSession({userId:OTHER});return {status:'VERIFIED',maskedEmail:'b***@***'}}
+  const next=fake();await next.controller.start();next.api.contact=async()=>{next.setSession({userId:OTHER});return {status:'VERIFIED',maskedEmail:'b•••@e•••.test'}}
   await next.controller.openAccount();assert.equal(next.controller.getSnapshot().account.loaded,false)
 })
 test('account query network failures are distinct from anonymous; 401 expires the account',async()=>{
@@ -159,7 +159,7 @@ test('account reentry waits for the verified details and ignores a duplicate act
   assert.equal(reads, 1)
   assert.equal(f.controller.getSnapshot().accountOpen, false)
   assert.deepEqual(f.routes, ['/account', '/'])
-  held.resolve({ status: 'VERIFIED', maskedEmail: 'a***@***', emailProof: null })
+  held.resolve({ status: 'VERIFIED', maskedEmail: 'a•••@e•••.test', emailProof: null })
   await reentry
   assert.equal(f.controller.getSnapshot().account.loaded, true)
   assert.deepEqual(f.routes, ['/account', '/', '/account'])
@@ -203,7 +203,7 @@ test('account/contact/proof operations never access browser persistent storage o
   const saved=new Map(['localStorage','sessionStorage'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]))
   for(const key of saved.keys())Object.defineProperty(globalThis,key,{configurable:true,get(){throw Error('Account flow must not access persistent storage')}})
   try{
-    const f=fake(['google'],{status:'REQUIRED',candidate:{id:CANDIDATE,maskedEmail:'g***@***'}})
+    const f=fake(['google'],{status:'REQUIRED',candidate:{id:CANDIDATE,maskedEmail:'g•••@e•••.test'}})
     await f.controller.start('contact-complete');await f.controller.requestEmailProof();await f.controller.verifyEmailProof('012345')
     await f.controller.resume('account');await f.controller.logout()
     assert.equal(f.controller.getSnapshot().status,'anonymous')

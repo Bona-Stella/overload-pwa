@@ -94,3 +94,7 @@ function Fixture() {
 }
 export const root=createRoot(document.getElementById('root'))
 root.render(<Fixture />)
+
+window.loadRoutineList = () => import('./routine-list-ui.jsx')
+
+window.loadAchievementIcon = () => import('../../src/components/AchievementIcon.tsx')

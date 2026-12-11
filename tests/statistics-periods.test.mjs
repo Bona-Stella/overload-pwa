@@ -5,6 +5,8 @@ import { registerHooks } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { StatisticsApi, periodFor } from '../src/features/statistics/api.ts'
 import { mountPanel } from './fixtures/statistics-panel-hooks.mjs'
 import { scope, OTHER } from './fixtures/workout-online-data.mjs'
@@ -77,9 +79,9 @@ function setup(t, owner = scope, freezeTime = true) {
       try {
         const header = nodes(growthView ? growthView.render() : tree).find(node => node.type === RecordSubpageHeader)
         assert.equal(header?.props.title, title)
-        const backButton = nodes(RecordSubpageHeader(header.props)).find(node => node.props?.['aria-label'] === '기록으로')
-        assert.equal(typeof backButton?.props.onClick, 'function', 'accessible back button')
-        backButton.props.onClick()
+        assert.match(renderToStaticMarkup(createElement(RecordSubpageHeader, header.props)), /<button[^>]+aria-label="기록으로"/)
+        assert.equal(typeof header.props.onBack, 'function', 'accessible back button')
+        header.props.onBack()
         tree = panel.render()
       } finally {
         growthView?.unmount()

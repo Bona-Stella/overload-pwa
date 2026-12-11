@@ -4,10 +4,13 @@ import { Dialog } from '../../../src/components/Dialog.tsx'
 import { Button } from '../../../src/components/ui.tsx'
 import { AccountSettings } from '../../../src/features/auth/AccountSettings.tsx'
 import { emptyAccount } from '../../../src/features/auth/account.ts'
+import { maskEmail } from '../../../src/features/auth/email-display.ts'
 import type { AuthState } from '../../../src/features/auth/controller.ts'
 import { RestSettings } from '../../../src/features/settings/RestSettings.tsx'
 import type { RestExitGuard } from '../../../src/features/settings/RestSettings.tsx'
 import { RestAlertSettings } from '../../../src/features/settings/RestAlertSettings.tsx'
+import { useAccountTier } from '../../../src/features/auth/context.ts'
+import { useReviewVideo } from './preview-video.ts'
 import { CatalogView } from '../../../src/features/workout-online/PublicCatalog.tsx'
 import { SettingsMain } from '../../../src/features/settings/SettingsMain.tsx'
 import { catalogInstructionNotes, catalogSamples } from './catalog-samples.ts'
@@ -26,7 +29,7 @@ function accountExample(example: keyof typeof accountProviders): AuthState {
     account: {
       ...emptyAccount(), loaded: true,
       identities: accountProviders[example].map(provider => ({ provider, id: provider })),
-      contact: { status: 'VERIFIED', maskedEmail: 'r***@***', emailLoginLinked: example !== 'google', emailProof: null },
+      contact: { status: 'VERIFIED', maskedEmail: 'r•••@e•••.test', emailLoginLinked: example !== 'google', emailProof: null },
     },
   }
 }
@@ -36,6 +39,8 @@ export function SettingsReview({ alerts, onAlerts, onRestExitGuard, takeRestSave
   takeRestSaveFailure?: () => boolean
   estimate?: boolean; onEstimate?: (value: boolean) => void
 }) {
+  const tier = useAccountTier() ?? 'FREE'
+  const loadVideo = useReviewVideo()
   const [view, setView] = useScreenHistory<View | null>('review-settings', null)
   const [accountMode, setAccountMode] = useState<keyof typeof accountProviders>('email')
   const [logoutOpen, setLogoutOpen] = useState(false)
@@ -60,12 +65,12 @@ export function SettingsReview({ alerts, onAlerts, onRestExitGuard, takeRestSave
   }
 
   return <>
-    <SettingsMain hidden={view !== null} review reviewEstimate={onEstimate && { value: !!estimate, onChange: onEstimate }} account={{ email: 'review@example.test', loginMethod: 'email', deviceCount: 2 }}
+    <SettingsMain hidden={view !== null} review tier={tier} reviewEstimate={onEstimate && { value: !!estimate, onChange: onEstimate }} account={{ email: maskEmail('review@example.test'), loginMethod: 'email', deviceCount: 2 }}
       onAccount={event => open('account', event.currentTarget)} onRest={event => open('rest', event.currentTarget)}
       onRestAlerts={alerts && onAlerts ? event => open('alerts', event.currentTarget) : undefined}
       onCatalog={event => open('catalog', event.currentTarget)} onLogout={() => setLogoutOpen(true)} />
     {!view && <p className="muted small">{reviewNote}</p>}
-    {view === 'catalog' && <CatalogView items={catalogSamples} reviewNote={reviewNote} instructionNotes={catalogInstructionNotes} onBack={back} />}
+    {view === 'catalog' && <CatalogView items={catalogSamples} reviewNote={reviewNote} instructionNotes={catalogInstructionNotes} loadVideo={loadVideo} onBack={back} />}
     {view === 'account' && <AccountSettings state={accountExample(accountMode)} now={0} headingRef={heading} onBack={back} DevicesPage={DevicesReview}>
       <label>로그인 수단 예시<select value={accountMode} onChange={event => setAccountMode(event.target.value as keyof typeof accountProviders)}>
         <option value="email">이메일만 연결</option>

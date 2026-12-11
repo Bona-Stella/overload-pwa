@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { CatalogDetail } from '../features/workout-online/PublicCatalog.tsx'
 import { catalogDetailView } from '../features/workout-online/catalog-browse.ts'
 import type { CatalogBrowseExercise } from '../features/workout-online/catalog-browse.ts'
-import type { WorkoutApi } from '../features/workout-online/api.ts'
+import type { ExerciseDemoLoader, WorkoutApi } from '../features/workout-online/api.ts'
+import { useAccountTier } from '../features/auth/context.ts'
 import { boundaryError } from '../features/home/load.ts'
 import { useDetailReturn } from '../features/history/useRecordDetailHistory.ts'
 import { navigateBack, useScreenHistory } from '../app/navigation.ts'
@@ -14,10 +15,11 @@ import { Toast } from './common-ui/Toast.tsx'
 import { SearchDetailContext as Context } from './search-detail-context.ts'
 
 /** Prepare the existing catalog detail while keeping the underlying search visible. */
-export function SearchExerciseDetails({ children, api, userId, preview = [], enabled = true, onInvalid, workout = false }: {
-  children: ReactNode; api?: WorkoutApi; userId?: string; preview?: CatalogBrowseExercise[]
+export function SearchExerciseDetails({ children, api, userId, preview = [], previewVideo, enabled = true, onInvalid, workout = false }: {
+  children: ReactNode; api?: WorkoutApi; userId?: string; preview?: CatalogBrowseExercise[]; previewVideo?: ExerciseDemoLoader
   enabled?: boolean; onInvalid?: (error: unknown) => void; workout?: boolean
 }) {
+  const tier = useAccountTier()
   const owner = userId ?? 'preview'
   const [stored, setSelected] = useScreenHistory<{ id: string; name: string } | null>('exercise-detail:' + owner, null)
   const selected = enabled ? stored : null
@@ -40,6 +42,7 @@ export function SearchExerciseDetails({ children, api, userId, preview = [], ena
     }
   }, [api, userId, onInvalid])
   const loadVideo = useCallback((id: string, signal: AbortSignal) => api!.exerciseDemoVideo(userId!, id, signal), [api, userId])
+  const videoLoader = api && userId ? loadVideo : previewVideo
   const sample = selected ? preview.find(item => item.id === selected.id || item.name === selected.name) : undefined
   const seed: CatalogBrowseExercise = sample ?? {
     id: selected?.id ?? '', name: selected?.name ?? '', aliases: [], exerciseType: 'WEIGHT',
@@ -66,7 +69,7 @@ export function SearchExerciseDetails({ children, api, userId, preview = [], ena
   }}>
     <div data-exercise-detail-source hidden={!!selected} style={selected ? undefined : { display: 'contents' }}>{children}</div>
     {selected && <CatalogDetail key={owner} exercise={seed} headingRef={heading} onBack={() => navigateBack(() => setSelected(null, true))}
-      loadDetail={api && userId ? loadDetail : undefined} loadVideo={api && userId ? loadVideo : undefined} detailCache={details} prepared={detail} />}
+      loadDetail={api && userId ? loadDetail : undefined} loadVideo={tier === 'PLUS' ? videoLoader : undefined} detailCache={details} prepared={detail} />}
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </Context>
 }

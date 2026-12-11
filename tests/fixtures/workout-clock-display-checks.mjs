@@ -125,7 +125,7 @@ export async function verifyWorkoutClockDisplay({ origin, send, evaluate, wait, 
       return [button.getAnimations().length, getComputedStyle(button).borderTopColor, (${buttonVisuals})(button)];
     })()`)
     assert.deepEqual(reduced, [0, bright, startVisuals])
-    await send('Emulation.setEmulatedMedia', { features: [] })
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
     return startVisuals
   }
   const measurePlate = async (width, long = false) => {

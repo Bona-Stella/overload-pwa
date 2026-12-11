@@ -2,8 +2,10 @@ import { counter } from '../workout-online/validation.ts'
 import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
 import { combinationMemoRoot, memoLoadTypes } from '../workout-online/combination-memo-contract.ts'
 import { appVersion } from '../../pwa/version-policy.ts'
+import { isMaskedEmail } from './email-display.ts'
 
-export type ServerSession = { userId: string; publicDemoDeviceId?: string }
+export type AccountTier = 'TEST' | 'FREE' | 'PLUS'
+export type ServerSession = { userId: string; tier: AccountTier; publicDemoDeviceId?: string }
 export type Identity = { id: string; provider: 'email' | 'google' }
 export type Contact = { status: 'VERIFIED'; maskedEmail: string; emailLoginLinked: boolean;
   emailProof: { verifiedAt: string; validUntil: number | null } | null }
@@ -70,20 +72,18 @@ export function deloadWriteRequest(path: string, method: string, body: unknown) 
   if (!object(body) || !counter(body.dataGeneration)) return false
   if (method === 'POST') {
     const end = /^\/api\/v1\/deload-periods\/([^/]+)\/(complete|cancel)$/.exec(path)
-    const createPlan = /^\/api\/v1\/deload-periods\/([^/]+)\/plans$/.exec(path)
+    const createRoutine = /^\/api\/v1\/deload-periods\/([^/]+)\/routines$/.exec(path)
     const notice = path.endsWith('/completion-notice') && path.startsWith(deloadRoot + '/')
       && uuid(path.slice(deloadRoot.length + 1, -'/completion-notice'.length))
     return uuid(body.requestId) && (path === deloadRoot || notice || counter(body.expectedVersion)
-      && (!!end && uuid(end[1]) || !!createPlan && uuid(createPlan[1])))
+      && (!!end && uuid(end[1]) || !!createRoutine && uuid(createRoutine[1])))
   }
   if (method === 'PUT' && path === '/api/v1/deload-analysis/settings') return counter(body.expectedVersion)
   const returning = /^\/api\/v1\/deload-periods\/([^/]+)\/return-to-general$/.exec(path)
   if (returning) return method === 'PUT' && uuid(returning[1]) && Object.keys(body).length === 1
-  const restDay = /^\/api\/v1\/deload-periods\/([^/]+)\/free-days\/\d{4}-\d{2}-\d{2}\/rest$/.exec(path)
-  if (restDay) return method === 'PUT' && uuid(restDay[1]) && counter(body.expectedVersion) && uuid(body.requestId) && typeof body.rest === 'boolean'
-  const route = /^\/api\/v1\/deload-periods\/([^/]+)\/(method|plans\/([^/]+)(\/date)?)$/.exec(path)
+  const route = /^\/api\/v1\/deload-periods\/([^/]+)\/(method|schedule|routines\/([^/]+)(\/retention)?)$/.exec(path)
   return !!route && uuid(route[1]) && (!route[3] || uuid(route[3])) && counter(body.expectedVersion) && uuid(body.requestId)
-    && (method === 'PUT' || method === 'DELETE' && !!route[3] && !route[4])
+    && (method === 'PUT' && (!route[4] || typeof body.retained === 'boolean') || method === 'DELETE' && !!route[3] && !route[4])
 }
 
 function deloadRequest(path: string, method: string, body: unknown) {
@@ -188,7 +188,7 @@ export class AuthApi {
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs)
     try {
       const response = await this.fetcher(path, { method, credentials: 'include', cache: 'no-store', redirect: 'error', signal: controller.signal,
-        headers: { Accept: 'application/json', ...(appVersion ? { 'X-App-Version': appVersion, 'X-Overload-Capabilities': 'deload-free' } : {}),
+        headers: { Accept: 'application/json', ...(appVersion ? { 'X-App-Version': appVersion } : {}),
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(csrf ? { [csrf.headerName]: csrf.token } : {}) },
         ...(body === undefined ? {} : { body: path === routineImportPath && typeof body === 'string' ? body : JSON.stringify(body) }) })
       if (method === 'GET') controller.signal.throwIfAborted()
@@ -247,12 +247,13 @@ export class AuthApi {
   async session(signal?: AbortSignal): Promise<ServerSession | null> {
     try {
       const { status, data } = await this.call('/api/v1/auth/session', 'GET', undefined, undefined, signal)
-      if (status !== 200 || !object(data) || !uuid(data.userId)) throw new AuthError('RESPONSE_INVALID')
+      if (status !== 200 || !object(data) || !uuid(data.userId)
+        || (data.tier !== 'TEST' && data.tier !== 'FREE' && data.tier !== 'PLUS')) throw new AuthError('RESPONSE_INVALID')
       if (data.publicDemo === true) {
-        if (!uuid(data.deviceId)) throw new AuthError('RESPONSE_INVALID')
-        return { userId: data.userId, publicDemoDeviceId: data.deviceId }
+        if (data.tier !== 'TEST' || !uuid(data.deviceId)) throw new AuthError('RESPONSE_INVALID')
+        return { userId: data.userId, tier: data.tier, publicDemoDeviceId: data.deviceId }
       }
-      return { userId: data.userId }
+      return { userId: data.userId, tier: data.tier }
     } catch (error) {
       if (error instanceof AuthError && error.status === 401) return null
       throw error
@@ -318,10 +319,8 @@ export class AuthApi {
   async contact(signal?: AbortSignal): Promise<Contact> {
     const beganAt = Date.now()
     const { status, data } = await this.call('/api/v1/auth/reauth/email/contact', 'GET', undefined, undefined, signal)
-    // The current server returns first-character + ***@*** only. Never accept a raw address as a display label.
-    const masked = (v: unknown): v is string => typeof v === 'string' && /^[^\s@<>]\*{3}@\*{3}$/.test(v)
     if (status !== 200 || !object(data)) throw new AuthError('RESPONSE_INVALID')
-    if (data.status === 'VERIFIED' && masked(data.maskedEmail) && typeof data.emailLoginLinked === 'boolean') {
+    if (data.status === 'VERIFIED' && isMaskedEmail(data.maskedEmail) && typeof data.emailLoginLinked === 'boolean') {
       const contact = { status: 'VERIFIED' as const, maskedEmail: data.maskedEmail, emailLoginLinked: data.emailLoginLinked }
       const proof = data.emailProof
       if (proof === undefined) return { ...contact, emailProof: null }
@@ -337,7 +336,7 @@ export class AuthApi {
     }
     if (data.status === 'REQUIRED') {
       if (data.candidate === undefined) return { status: 'REQUIRED' }
-      if (object(data.candidate) && uuid(data.candidate.id) && masked(data.candidate.maskedEmail)) return { status: 'REQUIRED', candidate: { id: data.candidate.id, maskedEmail: data.candidate.maskedEmail } }
+      if (object(data.candidate) && uuid(data.candidate.id) && isMaskedEmail(data.candidate.maskedEmail)) return { status: 'REQUIRED', candidate: { id: data.candidate.id, maskedEmail: data.candidate.maskedEmail } }
     }
     throw new AuthError('RESPONSE_INVALID')
   }

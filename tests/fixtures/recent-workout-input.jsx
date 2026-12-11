@@ -188,8 +188,9 @@ async function workoutCases() {
   controller.draft(id, 3, { reps: '14' })
   gate.resolve()
   gate = undefined
+  await until(() => [...document.querySelectorAll('[role="status"], [role="alert"]')].some(node =>
+    node.textContent.includes('입력값이 변경됐어요.')), 'changed input feedback')
   await controller.settled()
-  await tick()
   check('changed draft during the save queue stays editable for confirmation',
     [reps(3), local.drafts[id + ':3'].reps, local.snapshot.performedSets.length], ['14회', '14', 2])
   await controller.change(w => {
@@ -197,6 +198,7 @@ async function workoutCases() {
     w.currentExerciseId = id
   })
   await until(() => weights.requests.length === 6, 'new exercise')
+  await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   const next = await until(() => {
     const control = document.querySelector('[aria-label="운동 종목 이동"] button[aria-label="다음 운동 · 추가 부하"]')
     return control?.checkVisibility() && !control.disabled && !control.closest('[inert]') && control

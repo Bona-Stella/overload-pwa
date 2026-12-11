@@ -646,6 +646,14 @@ PHASE 1-03-B-02에서 카탈로그·루틴·세션·성장의 부하 의미를 �
 
 **2026-12-09 · 방식 선택 공통 UI 보완.** 같은 HEAD의 작업 트리에서 일정 선택에 공통 드롭다운과 실제 배정 요일·루틴 이름을 사용하고, 아코디언 안의 분할 선택에 공통 토글을 적용했다. 공유 날짜 그리드의 요일 대체 체크를 복원하고 편성 불가를 공통 인라인 안내로 표시한다. TypeScript·ESLint·빌드와 관련 PWA 테스트 22건을 통과했다. 격리 Chromium에서는 두 일정의 전환과 응답 대기, 분할 토글, 날짜 확인 및 개수 제한, 전면·후면 불가와 상체·하체 미지원, 미리보기 차단·재활성화, 320·393·1280px 가로 폭을 확인했다. PC 15184·LAN HTTPS 4176의 HTML·JS·CSS·서비스 워커가 최신 빌드와 일치하고 Spring Health는 `UP`이다. 이 보완의 다중 일정 조작은 격리 응답으로 확인했으며 iPhone Safari 실기기 조작은 검수 범위다.
 
+**2026-12-11 · 디로딩 루틴 관리.** `DeloadPeriodPane`은 활성 기간 응답의 `routines`와 날짜별 `plans`를 분리한다. 공통 목록·상세·폼에서 생성·불러오기·편집·보관·삭제를 연결하고, `ScheduleEditor`는 실제 기간의 날짜와 보호된 슬롯을 받아 루틴 배정과 휴식을 한 번에 저장한다. `HomeView`의 당일 선택은 한 날짜만 같은 일정 API로 변경한다. 방식 옵션의 `availableDates`와 `available`은 서버에서 온다. 일반 보기와 미전송·진행 세션 보호는 기존 경로에 둔다. [기간 API](../../../overload-server/docs/api/deload-periods.md) · [격리 UI fixture](../../tests/fixtures/review/deload-review.ts)
+
+디로딩 단위 7건, 모의 API를 연결한 Chromium 앱 회귀 2건, 독립 Preview와 D-02 홈 2건을 확인했다. 테스트한 브라우저 폭은 320·393·1280 CSS px다. 격리 LAN Preview에서는 실제 API와 브라우저 영속 저장소를 사용하지 않는다. iPhone Safari와 설치형 PWA 실기기 조작은 미검증이다.
+
+Windows 검수 PC 4175·15184와 LAN HTTPS 4176에 같은 최신 앱을 적용했다. 세 주소에서 동일 JavaScript 번들과 서비스 워커 응답, V71 전용 DB에 연결된 Spring Health `UP`을 확인했다. 4173은 독립 모의 Preview다.
+
+완료 당일에는 기본으로 휴식 카드를 표시하고, 사용자가 당일 루틴을 고르면 해당 계획과 일반 START를 표시한다. 수동 복귀 전 완료 상세는 Mint Sage이며, 상세에서 복귀가 확정되면 Dusty Blue의 디로딩 시작 상세를 표시하고 시작 자격을 다시 조회한다. 완료 당일에 새 디로딩을 시작할 수 없는 조건은 상세의 자격 카드에서 안내하고 시작 계획 버튼을 비활성화한다. 오프라인 재개 허용 저장 경고는 해당 편집 세션에만 표시한다. 일반 주간 일정은 수동 복귀한 기간 전체를 휴식으로 받는다.
+
 **2026-12-10 · DELOAD-05 진행·완료 당일.** 루트 탭은 일반·디로딩·완료 당일에 같은 하단 탭을 제공하고 상세에서는 숨긴다. 진행 현황과 관리 카드에서 공통 운동 구간 게이지, 날짜 메트릭, 태그, 메뉴 행과 확인 모달을 쓴다. 재선택은 기존 선택·미리보기 화면과 고정 기간의 옵션·미리보기 계약을 공유한다. 완료 당일 수동 복귀 후에는 서버 확인 상태에 따라 일반 루틴 관리와 START를 열고 홈의 휴식 표시를 유지한다. [화면 흐름](../product/ui-ux.md#311-디로딩--확정-화면-흐름) · [기간 API](../../../overload-server/docs/api/deload-periods.md)
 
 DELOAD-05 검증에는 320·393·1280px Chromium의 메인 탭·설정 이동, 1·3·7·8·9·10일차, 방식 재선택·이탈, 완료·취소 모달, 수동 복귀 후 다른 루틴 선택을 포함했다. Spring의 격리 PostgreSQL에서 실제 일반 START·세트 저장·종료, 원본 일정 및 종료 경계 보존과 당일 분석 제외를 확인했다. PC 15184와 LAN HTTPS 4176의 최종 HTML·JS·CSS·서비스 워커 일치 및 Spring Health `UP`을 확인했다. iPhone Safari 실기기 조작 검수는 남아 있다.
@@ -1482,10 +1490,10 @@ F-77 조사 당시 설정 로그아웃은 화면별 로즈색 규칙보다 공�
 
 **개발 진입과 데이터.** [CommonUiPreview](../../tests/fixtures/review/CommonUiPreview.tsx)는 같은 컴포넌트를 호출하는 보기·상태 전환 화면이다. 기존 `AppShell`을 사용하고 탭 선택, 저장·삭제 성공, 연결 카드, 운동 검색은 브라우저 메모리 상태와 합성 데이터로 시연한다. 셸의 `authenticated` 값은 탭 표시를 제어하며 인증 시연은 합성 상태와 동작을 사용한다.
 
-- 기존 4173 게이트웨이는 전용 빌드로 [검수 HTML](../../scripts/review/common-ui-preview.html)을 제공한다. 브라우저 자동 검사는 격리 Vite 환경에서 [fixture 진입점](../../tests/fixtures/review/main.tsx)의 `/common-ui-preview`를 사용한다. 앱과 Preview의 현재 주소 및 갱신 절차는 [로컬 4173 PWA 검수](#review-4173)를 따른다.
+- 기존 4173 게이트웨이는 전용 빌드로 [검수 HTML](../../scripts/review/common-ui-preview.html)을 제공한다. 브라우저 자동 검사는 빌드한 검수 자산을 루프백 서버로 제공하고 같은 HTML 진입점을 검증한다. 앱과 Preview의 현재 주소 및 갱신 절차는 [로컬 4173 PWA 검수](#review-4173)를 따른다.
 - Vite 프로덕션 빌드에는 Preview 경로 분기, Preview 전용 부품과 4x 이미지가 포함되지 않는다. `npm run preview`는 운영 산출물을 제공한다. 운영에서도 사용하는 `Dialog`·`RecordSubpageHeader`·`SearchList`는 각 기존 호출부에서 재사용한다.
 
-**상태별 검수.** 합성 전용 `npm run review:lan`의 `/common-ui-preview.html`에서 디로딩·앱 업데이트·로그인 상태를 바로 열 수 있다. `?deload=1`은 1·7·8·9·10일차와 기간·자격·FREE 상태를, `?update=1`은 선택·필수 업데이트와 적용 결과를, `?pwaAuth=1&auth=1`은 OTP·Google 복귀·세션 확인을 제공한다. 업데이트 화면은 프레임 안에서 운영 Dialog를 사용하므로 필수 차단 중에도 바깥의 검수 상태 선택과 초기화가 가능하다. 기존 독립 경로와 FRONT 18 시연은 계속 사용할 수 있다. 신규 상태의 응답과 변경은 메모리에 두며 운영 API·IndexedDB·인증·서비스 워커를 사용하지 않는다. [격리 브라우저 검사](../../tests/fixtures/review/check-expanded-preview.mjs)
+**상태별 검수.** 합성 전용 `npm run review:lan`의 `/common-ui-preview.html`에서 디로딩·앱 업데이트·로그인 상태를 바로 열 수 있다. 상단 `검수 계정 등급`에서 TEST·FREE·PLUS를 선택한다. `설정·운동 종목`은 실제 설정 카드와 운동 상세를 열고, `?deload=1`은 1·7·8·9·10일차와 등급별 시작 자격을, `?update=1`은 선택·필수 업데이트와 적용 결과를, `?pwaAuth=1&auth=1`은 OTP·Google 복귀·세션 확인을 제공한다. 업데이트 화면은 프레임 안에서 운영 Dialog를 사용하므로 필수 차단 중에도 바깥의 검수 상태 선택과 초기화가 가능하다. 기존 독립 경로와 FRONT 18 시연은 계속 사용할 수 있다. 신규 상태의 응답과 변경은 메모리에 두며 운영 API·IndexedDB·인증·서비스 워커를 사용하지 않는다. [격리 브라우저 검사](../../tests/fixtures/review/check-expanded-preview.mjs)
 
 **구현 당시 검증.** Chrome **320·375·393·430·1280px**에서 [공통 UI Preview 테스트](../../tests/common-ui-preview.test.mjs) 단독 실행이 통과했다. 위험 버튼 상태, 검색 범위·긴 칩, 루틴 태그 선택과 빈/로딩 상태, 로고 비율과 제목 겹침, 계정 카드·루틴 태그 목록의 로딩 전후 경계 상자와 주변 위치, 가로 넘침, 포커스와 모달 닫기, 움직임 줄이기를 확인했다. 전체 테스트 **652/652**에는 기존 홈·루틴·기록·설정 브라우저 회귀도 포함된다. TypeScript·린트·프로덕션 빌드와 Preview의 번들 제외 검사가 통과했다. 빌드는 기존 500kB 초과 청크 경고를 냈다. `logs/common-ui-round3-full.log`는 당시 전체 실행 기록이며 문서 갱신에서는 코드와 그 기록을 대조했다. iPhone Safari·설치형 PWA 실기기와 서비스 화면별 적용 검증은 후속 단계다.
 
@@ -2060,6 +2068,13 @@ Task 009 5E는 새 의존성 없이 Vite 빌드 플러그인과 네이티브 Ser
 <a id="pwa-auth-final"></a>
 
 #### PWA 관리·인증 Frontend 최종 승인
+
+2026-12-11 이메일 마스크는 서버 계약의 `d•••@g•••.com`을 사용한다. 코드 입력 및 설정의
+공개 체험 주소는 [공통 함수](../../src/features/auth/email-display.ts)로 표시하고, 계정·등록 후보는
+서버 마스크를 확인해 표시한다. COMMON-UI-PREVIEW는 같은 화면 컴포넌트를 사용한다.
+로그인 입력과 수정에는 입력 주소를 표시하며, 요청에는 기존 서버 정규화대로 로컬 부분을 유지한다.
+PWA `ede3fc7` 기반 작업 트리에서 인증·오프라인 집중 검사 205건, TypeScript·프로덕션 빌드와
+로컬 백업 디렉터리를 제외한 ESLint를 통과했다.
 
 사용자가 2-1·4-1·4-2의 UI, 설치 안내 추가 피드백, 앱 아이콘과 인증 이메일 미리보기를 최종 승인했습니다. 승인된 외관과 조작은 [최종 결정](../product/Overload_UI_Decision_Log_v0.9.md#10476-frontend-ui-최종-승인)을 따릅니다.
 
@@ -2847,3 +2862,15 @@ IndexedDB/ACK/writerEpoch/dataGeneration/타 기기 읽기 전용과 개발용 �
 **PHASE 1-08-A.** 기존 검수 계정에서 공유 Overview의 HTTP 200 응답이 과거 계획의 `loadSemantics: null` 때문에 PWA에서 거부됐다. Backend는 당시 스냅샷에 없는 선택 필드를 생략하고 PWA는 기존 형식·소유자·세대 검사를 유지한다. 홈 이번 주 카드는 확정된 미배정 요일 및 정상 조회된 빈 초기 프리셋을 휴식으로 표시한다. 통계의 역사적 일정 근거와 집계는 그대로다. PC 및 LAN HTTPS의 Chromium에서 월요일 배정과 휴식 6일, 총 운동 시간 38초·웨이트 11세트·유산소 0초를 확인했다. 초기화 상세와 재인증 컴포넌트의 키를 분리해 타이머 갱신 동안 DOM 노드가 한 벌만 유지됐다. 기존 기록을 사용하고 실제 초기화를 실행하지 않았다. PWA 집중 검사 25건과 변경 범위 ESLint, 프로덕션 빌드를 통과했다. iPhone 실기기 검수는 남아 있다. [화면 전환](screen-transitions.md) · [전용 환경과 로그](../../../overload-server/docs/engineering/local-postgresql.md#phase-1-08-a-전용-앱-제공과-연결-추적)
 
 **PHASE 1-08-B.** 루틴 내보내기 안내에 공통 카드·완료 체크·보조 다운로드 버튼을 적용하고 기존 파일만 다시 내려받는다. 내보내기 행은 루틴명의 한 줄 말줄임 규칙을 재사용한다. 제조사 설정은 기존 톱니바퀴 경로와 설정 행의 시각 규격을 사용한다. 실제 PC 1250px 및 LAN HTTPS 320px Chromium에서 긴 이름의 전체 값과 행 정렬, 두 메뉴의 아이콘 규격과 제조사 설정 이동을 확인했다. 각 경로에서 내보내기 요청 한 건으로 자동·수동 다운로드 파일의 바이트가 같았다. F-74 브라우저 검사 1건과 파일 계약 4건, TypeScript·변경 범위 ESLint·프로덕션 빌드를 통과했다. [화면 정책](../product/ui-ux.md#n02-n03b-routine-file-ux)
+
+## 2026-12-11 계정 등급 적용 현황
+
+실제 설정과 COMMON-UI-PREVIEW는 `SettingsMain`의 계정 제목과 등급 태그를 공유한다. 표준 운동 목록과 검색의 상세는 `ExerciseDemoVideo`를 공유하며 서버 세션에서 PLUS가 확인된 경우에만 영상 요청과 카드를 표시한다. 권한 회수 응답은 카드를 숨기고 세션 등급을 갱신한다. 영상 자체의 비율로 높이를 결정하며 기존 상세 폭을 따른다. TEST는 완료 당일에도 같은 계획 화면으로 돌아갈 수 있다. [확정 동작](../product/Overload_UI_Decision_Log_v0.9.md#계정-등급과-기능-권한) · [서버 계약](../../../overload-server/docs/engineering/security-session.md#계정-등급과-기능-권한)
+
+격리 Chromium의 320·393·1280px COMMON-UI-PREVIEW에서 세 등급의 전환과 화면 간 유지, TEST·FREE의 시연 영역 전체 제거, PLUS의 가로·세로 MP4 원본 비율과 상세 최대 너비 520px을 확인했다. 320px의 별도 컴포넌트 검사에서 공개 체험 계정의 제목과 TEST 태그도 확인했다. 실제 계정 로그인, 공급자 CDN과 실기기 검수는 별도다.
+
+COMMON-UI-PREVIEW를 열려면 `npm run review:lan`에서 `http://127.0.0.1:4173/common-ui-preview.html`로 접속한다. 상단 세그먼트는 가상 세션의 등급만 바꾸고, 같은 문서의 화면 이동과 Preview 링크에서 유지한다. 링크로 `?tier=TEST` 또는 `?tier=PLUS`를 지정할 수 있다. 기본값은 FREE다. 설정의 운동 목록에서 벤치 프레스는 가로, 랫 풀다운은 세로 MP4를 제공한다. 테스트의 동영상은 합성 미디어이며 운영 CDN을 사용하지 않는다. [공통 Preview 검사](../../tests/common-ui-preview.test.mjs)
+
+전체 PWA 회귀는 `npm test`로 실행한다. 파일 수준 동시 실행을 두 개로 제한하고 기존 테스트 파일을 모두 실행한다. 공통 Preview·루틴·운동 피드백의 Chromium 테스트는 빌드된 검수 자산을 로컬에서 제공하므로 테스트마다 Vite 개발 서버에서 모듈을 다시 변환하지 않는다. 등급 시나리오만 다시 보려면 `node --test --test-name-pattern="common preview switches" tests/common-ui-preview.test.mjs`를 사용한다. `OVERLOAD_CAPTURE_COMMON_UI=1`은 세 너비의 검수 캡처를 `logs/common-ui-preview`에 저장한다.
+
+최종 `npm test`는 1,092건 모두 통과했다. 실패·취소·건너뜀은 0건이다. TypeScript, ESLint, 프로덕션 빌드 및 `git diff --check`도 통과했다. 기존 PostCSS `from` 옵션과 500kB 초과 번들 청크 경고가 남아 있다.

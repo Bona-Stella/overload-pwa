@@ -31,7 +31,7 @@ const backend=http.createServer(async(req,res)=>{
   const form=new URLSearchParams(body)
   const event={order:events.length+1,method:req.method,path,status:null};events.push(event)
   res.on('finish',()=>{event.status=res.statusCode})
-  if(path==='/api/v1/auth/session'){json(loggedIn?{userId:committed&&mode==='link-account-changed'?SECOND.id:USER}:{code:'AUTHENTICATION_REQUIRED'},loggedIn?200:401);return}
+  if(path==='/api/v1/auth/session'){json(loggedIn?{userId:committed&&mode==='link-account-changed'?SECOND.id:USER,tier:'FREE'}:{code:'AUTHENTICATION_REQUIRED'},loggedIn?200:401);return}
   if(path==='/api/v1/auth/csrf'){json({headerName:'X-CSRF-TOKEN',token});return}
   if(!loggedIn){json({code:'AUTHENTICATION_REQUIRED'},401);return}
   if(path==='/authorize'){
@@ -48,7 +48,7 @@ const backend=http.createServer(async(req,res)=>{
     }
     json({identities});return
   }
-  if(path==='/api/v1/auth/reauth/email/contact'){json(verified?{status:'VERIFIED',maskedEmail:'a***@***',emailLoginLinked: identities.some(item=>item.provider==='email')}:{status:'REQUIRED'});return}
+  if(path==='/api/v1/auth/reauth/email/contact'){json(verified?{status:'VERIFIED',maskedEmail:'a•••@e•••.test',emailLoginLinked: identities.some(item=>item.provider==='email')}:{status:'REQUIRED'});return}
   if(path==='/api/v1/auth/reauth/email/request'){mails++;json({status:'ACCEPTED',challengeId:CHALLENGE},202);return}
   if(path==='/api/v1/auth/reauth/email/verify'){proof=true;token='fixture-rotated';json(null,204);return}
   if(path==='/api/v1/auth/logout'){loggedIn=false;json(null,204);return}

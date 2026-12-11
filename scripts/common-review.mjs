@@ -226,6 +226,7 @@ async function serve(action, options) {
     processState = await startBackend(java, {
       runId, date, scenarios: selectedScope ?? (initialized ? 'none' : initialScope ?? 'all'), databasePort: database.port,
       password: database.password, cluster: database.cluster, key, routineShareHmacKey, exerciseDemo,
+      emailAesKey: database.emailAesKey, emailSearchKey: database.emailSearchKey,
       developerOtp, initialized: Boolean(initialized),
     }, directory, classpath)
     const evidence = await waitFor(Promise.race([

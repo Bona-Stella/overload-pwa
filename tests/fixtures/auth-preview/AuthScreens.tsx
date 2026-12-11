@@ -1,4 +1,5 @@
 import type { Dispatch } from 'react'
+import { maskEmail } from '../../../src/features/auth/email-display.ts'
 import { TEST_CODE, visibleAccount } from './model.ts'
 import type { PreviewAction, PreviewState } from './model.ts'
 
@@ -7,13 +8,14 @@ type Props = PreviewProps & { onLegal: (kind: 'terms' | 'privacy') => void }
 
 export function AuthScreens({ state: s, dispatch, now, onLegal }: Props) {
   const account = visibleAccount(s)
+  const accountEmail = account ? maskEmail(account.email) : ''
   const remaining = Math.max(0, Math.ceil((s.expiresAt - now) / 1000))
   const resend = Math.max(0, Math.ceil((s.resendAt - now) / 1000))
   const back = () => dispatch({ type: 'navigate', screen: account ? 'settings' : 'entry' })
   if (s.screen === 'google') return <section className="card stack">
     <p className="eyebrow">SIMULATED PROVIDER</p><h1>Google 인증 시연</h1>
     <p>실제 Google 창은 열리지 않습니다. 아래에서 가상 인증 결과를 선택해 주세요.</p>
-    <p className="muted small">{s.context === 'reauth' ? `현재 계정 ${account?.email}의 본인 확인` : s.context === 'linkGoogle' ? '현재 Overload 계정에 새 Google 수단 연결' : `개발 패널에서 선택한 가상 계정 ${s.identity.toUpperCase()}로 진행`}</p>
+    <p className="muted small">{s.context === 'reauth' ? `현재 계정 ${accountEmail}의 본인 확인` : s.context === 'linkGoogle' ? '현재 Overload 계정에 새 Google 수단 연결' : `개발 패널에서 선택한 가상 계정 ${s.identity.toUpperCase()}로 진행`}</p>
     <button className="primary" onClick={() => dispatch({ type: 'googleResult', result: 'success' })}>가상 Google 인증 성공</button>
     <button className="outline" onClick={() => dispatch({ type: 'googleResult', result: 'cancel' })}>Google 로그인 취소 시연</button>
     <button className="outline" onClick={() => dispatch({ type: 'googleResult', result: 'failed' })}>Google 인증 실패 시연</button>
@@ -21,7 +23,7 @@ export function AuthScreens({ state: s, dispatch, now, onLegal }: Props) {
   if (s.screen === 'reauth') return <section className="card stack">
     <p className="eyebrow">CONFIRM IT’S YOU</p><h1>본인 확인이 필요해요</h1>
     <p>민감한 계정 작업은 최근 10분 이내의 재인증이 필요합니다. 이 프리뷰에서는 매번 본인 확인을 시연합니다.</p>
-    <p className="muted">현재 가상 계정 · {account?.email}</p>
+    <p className="muted">현재 가상 계정 · {accountEmail}</p>
     <p className="small muted">이전 기록은 같은 계정으로만 동기화할 수 있습니다. 다른 계정 인증으로 현재 계정을 바꾸지 않습니다.</p>
     {account?.emailLinked && <button className="primary" onClick={() => dispatch({ type: 'send', context: 'reauth', now })}>이메일 코드로 재인증</button>}
     {account?.googleLinked && <button className="outline" onClick={() => dispatch({ type: 'google', context: 'reauth' })}>Google로 재인증</button>}
@@ -41,7 +43,7 @@ export function AuthScreens({ state: s, dispatch, now, onLegal }: Props) {
   if (s.screen === 'code') return <section className="card stack">
     <button className="quiet preview-back" onClick={() => dispatch({ type: 'navigate', screen: s.context === 'reauth' ? 'reauth' : account ? 'settings' : 'entry' })}>‹ {s.context === 'signin' ? '이메일 주소 변경' : '이전 단계'}</button>
     <p className="eyebrow">CHECK YOUR EMAIL · MOCK</p><h1>6자리 코드를<br />입력해 주세요</h1>
-    <p className="muted">{s.email}</p>
+    {s.codeStatus !== 'idle' && s.email && <p className="muted">{maskEmail(s.email)}</p>}
     <p role="status">{s.codeStatus === 'sending' ? '인증코드 전송 중 · 가상 전송입니다…' : s.codeStatus === 'idle' ? '새로 연결할 이메일로 인증코드를 요청해 주세요.' : '가상 인증코드 전송 완료 · 실제 이메일은 발송되지 않았습니다.'}</p>
     {s.context === 'linkEmail' && s.codeStatus === 'idle' && <label>연결할 이메일<input type="email" inputMode="email" autoComplete="email" value={s.email} onChange={e => dispatch({ type: 'field', field: 'email', value: e.target.value })} /></label>}
     {s.codeStatus === 'idle' ? <button className="primary" onClick={() => dispatch({ type: 'send', now })}>가상 인증코드 전송</button> : <form className="stack" onSubmit={e => { e.preventDefault(); dispatch({ type: 'verify', now }) }}>

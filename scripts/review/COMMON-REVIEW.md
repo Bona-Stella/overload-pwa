@@ -18,6 +18,12 @@ npm run review:common -- start --port 4175 --lan 192.168.0.9
 
 PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사용한다. 최초 실행 또는 명시적인 초기화 때 최신 스키마와 새 전용 표본을 적용한다. 게이트웨이 Node와 Spring Java는 호스트 프로세스이며 Spring·제어·DB 포트는 상태를 확인한다. 기존 실행 터미널을 유지한다. 소유 환경을 종료할 때는 다른 터미널에서 `npm run review:common -- stop`을 사용한다. 표준 스크립트는 게이트웨이와 Spring 및 자신이 시작한 DB 컨테이너만 중지하며 볼륨은 보존한다. 2026-12-02 V55 전환 당시의 4175 실행에는 기존 DB 중지 호출을 건너뛰는 실행별 보호가 적용됐다. [환경과 적용 이력](../../../overload-server/docs/engineering/test-environment.md#공통-4175)
 
+## 계정 등급 UI 미리보기
+
+PWA 저장소에서 `npm run review:lan`을 실행한 뒤 `http://127.0.0.1:4173/common-ui-preview.html`을 연다. 상단에서 TEST·FREE·PLUS를 선택하고 **설정·운동 종목**으로 이동한다. 설정의 내 계정 태그가 바뀌며, PLUS에서만 벤치 프레스의 가로 영상과 랫 풀다운의 세로 영상을 볼 수 있다. 영상은 로컬 검수 파일이다.
+
+`?deload=1`의 시작 자격 미충족 및 완료 당일 사례에서 TEST와 FREE·PLUS의 시작 가능 여부를 비교한다. URL의 `tier` 값으로 등급을 직접 지정할 수 있으며 기본값은 FREE다. 가상 세션의 등급은 Preview 내부에서 유지된다. 실제 계정 로그인과 CDN 영상은 각각 별도로 검수한다. [자동 검수와 화면 너비](../../docs/engineering/frontend.md#2026-12-11-계정-등급-적용-현황)
+
 ## 2026-12-09 디로딩 미리보기 검수
 
 Mac의 기존 공통 검수 볼륨을 백업하고 `--scenarios none`으로 재사용했다. PostgreSQL 18.6에서 Flyway V1~V69 성공 69건을 확인했다. PC 4175와 기존 LAN HTTPS 4176이 최신 앱과 Spring Health `UP`을 제공한다. 양쪽 Chromium에서 검토 계정 OTP 로그인 후 디로딩 일정 미리보기까지 확인했다. iPhone Safari와 설치형 PWA의 실기기 검수는 별도다.

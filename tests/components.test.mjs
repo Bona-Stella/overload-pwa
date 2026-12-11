@@ -21,7 +21,12 @@ registerHooks({
   },
   load(url, context, nextLoad) {
     if (url.endsWith('.css')) return { format: 'module', source: 'export default ""', shortCircuit: true }
-    if (url.endsWith('.tsx')) return { format: 'module', shortCircuit: true, source: ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023 } }).outputText }
+    if (url.endsWith('.tsx')) {
+      const source = readFileSync(fileURLToPath(url), 'utf8').replaceAll('import.meta.env.PROD', 'true')
+      return { format: 'module', shortCircuit: true, source: ts.transpileModule(source, {
+        compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023 },
+      }).outputText }
+    }
     return nextLoad(url, context)
   },
 })
@@ -43,16 +48,17 @@ test('settings main starts with the account summary and keeps unsupported action
   }
   for (const title of ['내 계정', '세트 사이 휴식', '운동 종목 보기', '로그아웃']) assert.doesNotMatch(buttons.find(b => b.includes(title)), /disabled/)
   assert.match(markup, /aria-label="앱 관리".*앱 설치.*설치 안내.*앱 버전.*버전 확인/s)
-  assert.doesNotMatch(markup, /오프라인 준비|최신 버전/)
+  assert.match(markup, /최신 버전 미확인/)
+  assert.doesNotMatch(markup, /오프라인 준비/)
   assert.doesNotMatch(markup, /합성 데이터|검토용 예시|r\*\*\*@example/)
 })
 
 test('settings account summary renders provided identity data and an uppercase email initial', () => {
   const markup = html(SettingsMain, {
-    account: { email: 'alex@example.test', loginMethod: 'google', deviceCount: 2 },
+    tier: 'PLUS', account: { email: 'a•••@e•••.test', loginMethod: 'google', deviceCount: 2 },
     onAccount: noop, onRest: noop, onRestAlerts: noop, onCatalog: noop, onLogout: noop,
   })
-  assert.match(markup, /aria-hidden="true">A<\/span>.*alex@example\.test.*Google.*2대/s)
+  assert.match(markup, /aria-hidden="true">A<\/span>.*내 계정<\/strong><span[^>]+data-tier="PLUS">PLUS<\/span>.*a•••@e•••\.test.*Google.*2대/s)
   const alerts = markup.match(/<button\b[^>]*>[\s\S]*?<\/button>/g).find(b => b.includes('휴식 타이머 알림'))
   assert.doesNotMatch(alerts, /disabled|미구현/)
 })

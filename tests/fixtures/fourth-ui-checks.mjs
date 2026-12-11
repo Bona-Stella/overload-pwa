@@ -44,7 +44,7 @@ export async function verifyFourthUi({go,title,click,set,evaluate,send,wait,widt
  await click('기록으로');await tab('홈')
  assert.equal(await evaluate('document.querySelector(\'section[aria-label="홈"] [data-session-id]\').dataset.sessionId'),captured.id)
  assert.equal(await evaluate('document.querySelectorAll(\'section[aria-label="홈"] [data-session-id] [class*=recordState] small\').length'),0)
- await evaluate('document.querySelector("section[aria-label=최근\\ 운동] button").click()').catch(()=>click('전체 보기 ›'))
+ await click('전체 보기', 'section[aria-label="최근 운동"] button')
  await title('전체 운동 이력');await send('Runtime.evaluate',{expression:'history.back()'})
  await wait(()=>evaluate('!!document.querySelector("section[aria-label=홈]")'),'home history back')
  for(const w of [320,375,390,430]){
@@ -64,7 +64,7 @@ export async function verifyFourthUi({go,title,click,set,evaluate,send,wait,widt
  await byLabel('선택 해제')
  await wait(()=>evaluate('document.querySelector(".record-search input").value==="" && !!document.querySelector("button.session-record-card[data-session-id]")'),'monthly records after clearing')
  await tab('기록')
- await click('운동 현황 ›');await title('운동 현황')
+ await byLabel('운동 현황');await title('운동 현황')
  await set('.record-search select','exercise');await set('.record-search input','벤치')
  await wait(()=>evaluate('!!document.querySelector(".record-search li button")'),'trend candidate')
  const filter=await evaluate(`(() => {
@@ -74,7 +74,7 @@ export async function verifyFourthUi({go,title,click,set,evaluate,send,wait,widt
   return name
  })()`)
  await wait(()=>evaluate(`document.querySelector('.record-search input').value === ${JSON.stringify(filter)}
-  && document.querySelector('.record-pair span').textContent === ${JSON.stringify(filter + ' · 선택한 기간')}`),'published trend filter')
+  && document.querySelector('.record-search + .record-pair > span')?.textContent === ${JSON.stringify(filter + ' · 선택한 기간')}`),'published trend filter')
  await byLabel('검색 목록 열기');const searchButton=await evaluate('(()=>{const b=document.querySelector(".search-disclosure"),r=b.getBoundingClientRect(),c=getComputedStyle(b);return{w:r.width,h:r.height,radius:c.borderRadius,border:c.borderTopWidth,color:c.color}})()');assert.equal(searchButton.w,searchButton.h);assert.equal(searchButton.radius,'50%');assert.equal(searchButton.border,'1px');assert.equal(searchButton.color,'rgb(108, 147, 198)');await byLabel('검색 목록 닫기');assert.equal(await evaluate('document.querySelector(".record-search input").value'),filter)
  await set('.record-preview-controls select','loading');await evaluate('document.querySelector(".record-statistics-body .app-card").setAttribute("data-fourth-stable","yes")')
  assert.equal(await evaluate('!!document.querySelector("[data-fourth-stable]") && !document.querySelector("[data-loading-skeleton=activity]")'),true,'same-period revalidation retains its cards')

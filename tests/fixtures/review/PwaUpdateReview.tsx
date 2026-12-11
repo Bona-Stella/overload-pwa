@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { ComponentProps } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import { Button } from '../../../src/components/ui.tsx'
+import { useAccountTier } from '../../../src/features/auth/context.ts'
+import { usePreviewHref } from './preview-tier.ts'
 import { SettingsMain } from '../../../src/features/settings/SettingsMain.tsx'
 import { AppUpdateView } from '../../../src/pwa/AppUpdateBoundary.tsx'
 import { PwaStatusView } from '../../../src/pwa/PwaStatus.tsx'
@@ -34,13 +36,14 @@ export default function PwaUpdateReview() {
 }
 
 function UpdateControls() {
+  const href = usePreviewHref()
   const [scenario, setScenario] = useState<Scenario>('current')
   const [next, setNext] = useState('0.2.0')
   const [reset, setReset] = useState(0)
   return <AppShell authenticated={false} tab="settings" onNavigate={ignore}>
     <h1>앱 업데이트</h1>
     <div className={styles.controls}>
-      <a href="?">공통 UI Preview</a>
+      <a href={href()}>공통 UI Preview</a>
       <label>업데이트 상태 <select value={scenario} onChange={event => setScenario(event.target.value as Scenario)}>
         {Object.entries(cases).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
@@ -50,7 +53,7 @@ function UpdateControls() {
       <Button onClick={() => { setScenario('current'); setNext('0.2.0'); setReset(value => value + 1) }}>초기화</Button>
     </div>
     <iframe key={`${scenario}:${next}:${reset}`} className={styles.updateFrame} title="앱 업데이트 검수"
-      src={'?updateFrame=' + scenario + '&next=' + next} />
+      src={href('updateFrame=' + scenario + '&next=' + next)} />
   </AppShell>
 }
 
@@ -66,6 +69,7 @@ function initialState(scenario: Scenario, next: string): State {
 }
 
 function UpdateFrame({ scenario, next }: { scenario: Scenario; next: string }) {
+  const tier = useAccountTier() ?? 'FREE'
   const [state, setState] = useState(() => initialState(scenario, next))
   const [current, setCurrent] = useState('0.1.0')
   const apply = async () => {
@@ -77,7 +81,7 @@ function UpdateFrame({ scenario, next }: { scenario: Scenario; next: string }) {
   const dismiss = () => setState(previous => ({ ...previous, prompt: false }))
   return <AppUpdateView state={state} currentVersion={current} onApply={apply} onDismiss={dismiss}>
     <AppShell authenticated tab="settings" onNavigate={ignore}>
-      <SettingsMain review account={{ email: 'review@example.test', loginMethod: 'email', deviceCount: 1 }}
+      <SettingsMain review tier={tier} account={{ email: 'r•••@e•••.test', loginMethod: 'email', deviceCount: 1 }}
         onAccount={ignore} onRest={ignore} onCatalog={ignore} onLogout={ignore}
         reviewPwa={<PwaStatusView version={state.version} release={'v' + current} latest={state.kind === 'current'}
           live updateKind={state.kind} policyVersion={state.policy?.latestVersion} onCheck={async () => {

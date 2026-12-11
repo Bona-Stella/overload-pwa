@@ -11,6 +11,7 @@ import { useRoutineEditorRoutes } from '../../../src/features/workout-online/use
 import { useTrainingSchedule } from '../../../src/features/workout-online/useTrainingSchedule.ts'
 import { SearchExerciseDetails } from '../../../src/components/SearchExerciseDetails.tsx'
 import { Button } from '../../../src/components/ui.tsx'
+import { useReviewVideo } from './preview-video.ts'
 import { CatalogView } from '../../../src/features/workout-online/PublicCatalog.tsx'
 import type { AuthState } from '../../../src/features/auth/controller.ts'
 import { emptyAccount } from '../../../src/features/auth/account.ts'
@@ -35,6 +36,7 @@ export function Front18Page(props: Props) {
 }
 
 function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedule, reset }: Props & { initialSchedule: ReadExample; reset: (mode: ReadExample) => void }) {
+  const loadVideo = useReviewVideo()
   const [fixture] = useState(() => createPageExample(initialSchedule))
   const [controller] = useState(() => new WorkoutOnlineController(fixture.api, fixture.store))
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
@@ -91,7 +93,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
       <Button onClick={() => showCatalog('retained')}>기존 운동 목록 재조회 실패</Button>
     </div></details>
     <CatalogView items={catalogMode === 'failed' ? null : catalogMode === 'empty' ? [] : catalogSamples}
-      failed={catalogMode === 'failed' || catalogMode === 'retained'} refreshing={catalogRead.pending}
+      failed={catalogMode === 'failed' || catalogMode === 'retained'} refreshing={catalogRead.pending} loadVideo={loadVideo}
       onRetry={() => catalogRead.recover(() => setCatalogMode('normal'))} onBack={onBack} />
   </>
   const updateRecords = (mode: ReadExample, initial = false) => {
@@ -176,7 +178,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
       localReady issue={homeIssue?.message ?? null} startIssueTone={homeIssue?.tone}
       action={homeBusy ? homeAttempt ? 'retry' : 'start' : null} onStart={start} onResume={openWorkout} onRetry={() => void start()}
       onNavigate={ignore} onOpen={ignore} onInvalid={ignore} /></div>}
-    {(page === 'routine' || page === 'schedule') && <SearchExerciseDetails preview={catalogSamples}>
+    {(page === 'routine' || page === 'schedule') && <SearchExerciseDetails preview={catalogSamples} previewVideo={loadVideo}>
       <WorkspaceView state={state} controller={controller} api={fixture.api} training={training} enabled activities={activities} routes={routes} />
     </SearchExerciseDetails>}
     {page === 'records' && <RecordFeed key={readsCleared} api={fixture.api} scope={scope} recent={recent} definitions={exercises}

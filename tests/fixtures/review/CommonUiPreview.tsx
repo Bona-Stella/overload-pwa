@@ -4,7 +4,14 @@ import { AppShell } from '../../../src/app/AppShell.tsx'
 import type { AppTab } from '../../../src/app/types.ts'
 import { RecordSubpageHeader } from '../../../src/components/RecordSubpageHeader.tsx'
 import wordmark from '../../../src/assets/OVERLOAD_white_transparent_4x.png'
-import { Card, Field } from '../../../src/components/ui.tsx'
+import { AuthApi } from '../../../src/features/auth/api.ts'
+import type { AccountTier } from '../../../src/features/auth/api.ts'
+import { AuthContext } from '../../../src/features/auth/context.ts'
+import { AuthController } from '../../../src/features/auth/controller.ts'
+import { previewTier, reviewTiers, usePreviewHref } from './preview-tier.ts'
+import { scope } from './routine-samples.ts'
+import segmented from '../../../src/components/common-ui/SegmentedControl.module.css'
+import { Button, Card, Field } from '../../../src/components/ui.tsx'
 import { ActionButton } from '../../../src/components/common-ui/ActionButton.tsx'
 import { ActionDialog } from '../../../src/components/common-ui/ActionDialog.tsx'
 import { draftSaveFailure, recordDeletionConsequence } from '../../../src/components/common-ui/message-copy.ts'
@@ -149,18 +156,36 @@ const emptyExamples = {
   },
 }
 
+const reviewController = new AuthController(new AuthApi(async () => { throw new Error('Preview uses fixture responses') }))
+
 export default function CommonUiPreview() {
   const query = new URLSearchParams(location.search)
+  const [tier, setTier] = useState(() => previewTier(query))
+  const selectTier = (value: AccountTier) => {
+    const url = new URL(location.href)
+    url.searchParams.set('tier', value)
+    history.replaceState(history.state, '', url)
+    setTier(value)
+  }
   const fixture = query.get('fixture')
   const Review = query.has('pwaAuth') ? PwaAuthReview : query.has('icons') ? IconCatalogPreview
     : query.has('dropdowns') ? DropdownFoundationPreview : query.has('controls') ? ControlFoundationPreview
       : query.has('front18') ? Front18Review : query.has('update') || query.has('updateFrame') ? PwaUpdateReview
         : query.has('deload') ? DeloadReview : fixture === 'routine' ? RoutinePreview
           : fixture === 'home-completion' ? HomeCompletionPreview : fixture === 'rest-audio' ? RestAudioPreview : null
-  return Review ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}><Review /></Suspense> : <ComponentExamples />
+  return <AuthContext value={{ state: { ...reviewController.getSnapshot(), status: 'authenticated', userId: scope.userId, tier }, controller: reviewController }}>
+    {!query.has('updateFrame') && <div className={styles.tierBar}>
+      <span id="preview-tier-label">검수 계정 등급</span>
+      <div className={segmented.segment} data-options="three" role="group" aria-labelledby="preview-tier-label">
+        {reviewTiers.map(value => <Button key={value} aria-pressed={tier === value} onClick={() => selectTier(value)}>{value}</Button>)}
+      </div>
+    </div>}
+    {Review ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}><Review /></Suspense> : <ComponentExamples />}
+  </AuthContext>
 }
 
 function ComponentExamples() {
+  const href = usePreviewHref()
   const [tab, setTab] = useState<AppTab>('settings')
   const [dialog, setDialog] = useState<DialogExample | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -223,21 +248,22 @@ function ComponentExamples() {
       <p>검토용 예시 데이터</p>
       <nav aria-label="검수 기능" className={styles.controls}>
         <a href="#common-controls">공통 UI</a>
-        <a href="?fixture=routine&tab=home">홈·루틴·기록</a>
-        <a href="?front18=1&section=workout">운동 진행</a>
-        <a href="?deload=1">디로딩</a>
-        <a href="?update=1">앱 업데이트</a>
-        <a href="?pwaAuth=1&auth=1">로그인·인증</a>
+        <a href={href('fixture=routine&tab=home')}>홈·루틴·기록</a>
+        <a href={href('fixture=routine&tab=settings')}>설정·운동 종목</a>
+        <a href={href('front18=1&section=workout')}>운동 진행</a>
+        <a href={href('deload=1')}>디로딩</a>
+        <a href={href('update=1')}>앱 업데이트</a>
+        <a href={href('pwaAuth=1&auth=1')}>로그인·인증</a>
       </nav>
       <div className={styles.controls}>
-        <a href="?fixture=home-completion">홈 완료 검수</a>
-        <a href="?fixture=rest-audio">휴식 타이머 검수</a>
+        <a href={href('fixture=home-completion')}>홈 완료 검수</a>
+        <a href={href('fixture=rest-audio')}>휴식 타이머 검수</a>
       </div>
-      <a href="?dropdowns=1">드롭다운·검색·메뉴 검수</a>
-      <a href="?front18=1">FRONT 18 안내·오류·복구 검수</a>
-      <a href="?pwaAuth=1">PWA 관리 및 인증 검토</a>
-      <a href="?controls=1">FRONT 18 버튼·입력 검수</a>
-      <a href="?icons=1">UI 아이콘 카탈로그</a>
+      <a href={href('dropdowns=1')}>드롭다운·검색·메뉴 검수</a>
+      <a href={href('front18=1')}>FRONT 18 안내·오류·복구 검수</a>
+      <a href={href('pwaAuth=1')}>PWA 관리 및 인증 검토</a>
+      <a href={href('controls=1')}>FRONT 18 버튼·입력 검수</a>
+      <a href={href('icons=1')}>UI 아이콘 카탈로그</a>
     </div>
 
     <section id="common-controls" className={styles.section}>

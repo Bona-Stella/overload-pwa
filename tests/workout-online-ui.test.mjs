@@ -271,7 +271,7 @@ const endView=pair=>{
   const r=pair.review
   const reviewContent=r&&['INCREASE','DECREASE'].includes(r.advice)
     ? React.createElement(WeightReview,{weights:[{id:r.sessionExerciseId,name:'Bench press',results:[],review:{
-        direction:r.advice==='INCREASE'?'increase':'decrease',referenceKg:r.referenceWeightKg,planned:r.plannedSetCount,
+        direction:r.advice==='INCREASE'?'increase':'decrease',referenceKg:r.referenceWeightKg,recommendedKg:r.advice==='INCREASE'?'47.5':'42.5',planned:r.plannedSetCount,
         completed:r.completedSetCount,incomplete:r.incomplete,sets:r.sets.map(s=>({id:s.performedSetId,reps:s.reps,contributes:s.contributes}))
       }}]}) : null
   return render(ClosedWorkoutView,{state:closedState({server:pair.server}),controller:{},summary:true,onBack(){},reviewContent})

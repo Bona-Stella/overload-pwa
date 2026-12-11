@@ -26,7 +26,7 @@ const weights = { plannedSets: '0', completedSets: '0', reps: '0', volumeLoadKg:
 async function fetcher(path, options = {}) {
   const url = new URL(path, location.origin), method = options.method ?? 'GET', body = options.body ? JSON.parse(options.body) : null
   requests.push({ path: url.pathname, method, body: options.body })
-  if (url.pathname === '/api/v1/auth/session') return response(owner ? { userId: owner } : { code: 'AUTHENTICATION_REQUIRED' }, owner ? 200 : 401)
+  if (url.pathname === '/api/v1/auth/session') return response(owner ? { userId: owner, tier: 'FREE' } : { code: 'AUTHENTICATION_REQUIRED' }, owner ? 200 : 401)
   if (url.pathname === '/api/v1/auth/csrf') return response({ headerName: 'X-CSRF-TOKEN', token: 'isolated-ui-fixture' })
   if (url.pathname === '/api/v1/auth/logout') { owner = null; return response({}) }
   if (url.pathname === '/api/v1/auth/identities') return response({ identities: [] })

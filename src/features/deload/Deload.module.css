@@ -44,7 +44,7 @@
 .recoveryNote { padding-block-start:var(--card-gap); border-block-start:1px solid var(--border-subtle); }
 .eligibilityMessage { font-size:var(--type-heading-size); font-weight:var(--type-heading-weight); }
 .checklist { list-style:none; margin:0; padding:0; }
-.checklist li {
+.checklist li, .eligibilityNotice {
   display:grid;
   grid-template-columns:auto minmax(0,1fr);
   align-items:center;
@@ -52,7 +52,24 @@
   padding-block:var(--card-gap);
   border-block-start:1px solid var(--border-subtle);
 }
-.checklist li:last-child { padding-block-end:0; }
+.checklist li:last-child, .eligibilityNotice { padding-block-end:0; }
+.eligibilityNoticeIcon {
+  display:grid;
+  place-items:center;
+  width:36px;
+  height:36px;
+  border-radius:var(--radius-control);
+  color:var(--status-warning);
+  background:var(--surface-warning);
+}
+.eligibilityNotice h3 {
+  margin-block-end:var(--card-gap-title);
+  color:var(--text-primary);
+  font-size:var(--type-card-title-size);
+  font-weight:var(--type-heading-weight);
+  line-height:var(--type-heading-line);
+}
+.eligibilityNotice p { text-wrap:balance; }
 .checklist svg { color:var(--text-muted); }
 .checklist [data-check-state='met'] svg { color:var(--status-done); }
 .checklist [data-check-state='unmet'] svg { color:var(--status-danger-icon); }

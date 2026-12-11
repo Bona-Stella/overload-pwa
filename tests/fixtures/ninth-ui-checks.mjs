@@ -20,7 +20,8 @@ export async function verifyNinthUi({go,title,click,set,evaluate,send,wait,width
   if (!history) {
    assert.equal(await evaluate('document.querySelector(".record-search").dataset.searchState'),'EDITING')
    assert.equal(await evaluate('document.activeElement===document.querySelector(".record-search input")'),true)
-   assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group],.record-search ul").length'),2)
+   await wait(() => evaluate('document.querySelectorAll(".record-search [role=group],.record-search ul").length === 2'),
+    'tags and refreshed results remain open after clearing '+screen)
    await pointer('.search-disclosure')
   }
   assert.equal(await evaluate('document.querySelector(".record-search").dataset.searchState'),'IDLE')

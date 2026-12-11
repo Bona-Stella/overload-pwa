@@ -4,7 +4,7 @@ import type { DeloadRecordsState } from './useDeloadRecords.ts'
 import { workoutExerciseName } from '../workout-local/flow-data.ts'
 import { activeCardio, activeWeights, addDays, dateInZone, dayOfWeek, weekdays } from '../home/model.ts'
 import type { ClosedSummary, Routine, RoutineSummary, Session, StandardExercise } from '../workout-online/types.ts'
-import type { Choice, Fraction, HistoryPeriod, HomeAnalysis, Method, Option, Period, SavedPlan, Split } from './api.ts'
+import type { Choice, DeloadRoutine, Fraction, HistoryPeriod, HomeAnalysis, Method, Option, Period, Split } from './api.ts'
 
 export type DeloadBand = { id: string; from: string; through: string; ongoing?: boolean }
 
@@ -56,9 +56,14 @@ export function deloadProgress(analysis?: HomeAnalysis) {
 export const methodLabel: Record<Method, string> = { KEEP: '원본 유지형', THREE: '3일형', TWO: '2일형', FREE: '자율 구성', REST: '완전 휴식' }
 export const methodTitle: Record<Method, string> = { KEEP: '기존 운동일 유지', THREE: '주 3일 운동', TWO: '주 2일 운동', FREE: '자율 구성', REST: '완전 휴식' }
 export const splitLabel: Record<Split, string> = { ORIGINAL: '원본 요일·분할', PPL: '밀기·당기기·하체', FRONT_BACK: '전면·후면', EQUAL: '균등 분배', FREE: '자율 구성', REST: '휴식' }
+export const completedTodayNotice = {
+  title: '오늘 디로딩을 완료했어요.',
+  description: '완료 당일에는 새 디로딩을 시작할 수 없어요.',
+}
 export const reasonLabel: Record<string, string> = {
   RECENT_GENERAL_ACTIVITY_REQUIRED: '오늘을 제외한 최근 7일에 실제 일반 운동 기록이 필요해요.',
   POST_COMPLETION_ACTIVITY_REQUIRED: '이전 디로딩이 완료된 뒤 새 일반 운동을 수행해야 해요.',
+  DELOAD_COMPLETED_TODAY: `${completedTodayNotice.title} ${completedTodayNotice.description}`,
   TODAY_GENERAL_ACTIVITY: '오늘은 이미 일반 운동을 수행했어요.',
   ACTIVE_GENERAL_SESSION: '진행 중인 일반 운동을 먼저 종료해 주세요.',
   AWAITING_TIME_ZONE: '시간대가 확정된 뒤 시작할 수 있어요.',
@@ -86,12 +91,10 @@ export function localPeriodDay(period: Period, now: Date) {
   const today = dateInZone(now, period.timeZone)
   return { today, day: Math.min(10, Math.max(1, datesBetween(period.startDate, today).length)) }
 }
-export function temporaryRoutine(period: Period, plan: SavedPlan): Routine {
-  const sourceId = plan.plan?.weights[0]?.sourceRoutineId ?? plan.plan?.cardio[0]?.sourceRoutineId
-  const tag = period.currentMethod === 'KEEP' && sourceId
-    ? period.source.days.find(({ routine }) => routine.id === sourceId)?.routine.tag : undefined
-  return { userId: period.userId, dataGeneration: period.dataGeneration, id: plan.id, version: plan.version, name: plan.current.label,
-    tag, cardioPlacements: plan.current.cardio, weightPlacements: plan.current.weights.map(weight => ({ ...weight, approvedWeightKg: weight.initialWeightKg })) }
+export function temporaryRoutine(period: Period, routine: Pick<DeloadRoutine, 'id' | 'version' | 'content'>): Routine {
+  const { id, version, content } = routine
+  return { userId: period.userId, dataGeneration: period.dataGeneration, id, version, name: content.label,
+    cardioPlacements: content.cardio, weightPlacements: content.weights.map(weight => ({ ...weight, approvedWeightKg: weight.initialWeightKg })) }
 }
 
 export function temporaryRoutineSummary(routine: Routine): RoutineSummary {

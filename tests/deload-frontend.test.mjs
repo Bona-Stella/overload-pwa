@@ -87,16 +87,19 @@ test('the existing authenticated transport admits scoped deload routes and keeps
   await api.start(scope, start, signal)
   assert.deepEqual(JSON.parse(captured.at(-1).options.body), start)
   const plan = saved.plans[1]
-  const move = { dataGeneration: scope.dataGeneration, expectedVersion: saved.version, requestId, date: today, swapPlanId: saved.plans[0].id }
-  await api.move(scope, saved.id, plan.id, move, signal)
-  assert.equal(captured.at(-1).path, root + '/' + saved.id + '/plans/' + plan.id + '/date')
-  assert.deepEqual(JSON.parse(captured.at(-1).options.body), move)
+  const write = { dataGeneration: scope.dataGeneration, expectedVersion: saved.version, requestId }
+  const schedule = { ...write, assignments: [{ date: today, routineId: plan.routineId }] }
+  await api.schedule(scope, saved.id, schedule, signal)
+  assert.equal(captured.at(-1).path, root + '/' + saved.id + '/schedule')
+  assert.deepEqual(JSON.parse(captured.at(-1).options.body), schedule)
+  await api.retain(scope, saved.id, plan.routineId, { ...write, retained: true }, signal)
+  assert.equal(captured.at(-1).path, root + '/' + saved.id + '/routines/' + plan.routineId + '/retention')
   assert.equal(new Headers(captured.at(-1).options.headers).get('X-CSRF-TOKEN'), 'deload-test')
   for (const [path, method, payload] of [
     [root + '/options?presetId=' + OTHER + '&presetId=' + OTHER, 'GET', undefined],
-    [root + '/' + saved.id + '/cancel', 'DELETE', move],
-    [root + '/' + saved.id + '/plans/' + plan.id + '/date', 'DELETE', move],
-    ['/api/v1/workout-sessions/deload/' + saved.id, 'DELETE', move],
+    [root + '/' + saved.id + '/cancel', 'DELETE', write],
+    [root + '/' + saved.id + '/plans/' + plan.id + '/date', 'DELETE', write],
+    ['/api/v1/workout-sessions/deload/' + saved.id, 'DELETE', write],
   ]) await assert.rejects(auth.workoutRequest(path, method, payload, signal), { code: 'INVALID_REQUEST' })
 })
 
@@ -134,7 +137,7 @@ test('period termination accepts server completion or cancellation only for the 
 test('scoped periods and sealed temporary targets stay independent of ordinary source routines', async () => {
   assert.equal((await make({ ...scope, period: saved }).current(scope, signal)).period.id, saved.id)
   await assert.rejects(make({ ...scope, period: { ...saved, userId: OTHER } }).current(scope, signal), { code: 'RESPONSE_INVALID' })
-  const plan = temporaryRoutine(saved, saved.plans[0])
+  const plan = temporaryRoutine(saved, saved.routines[0])
   assert.equal(plan.weightPlacements[0].approvedWeightKg, '50')
   assert.equal(saved.source.days[0].routine.weightPlacements[0].approvedWeightKg, '60')
   assert.deepEqual(localPeriodDay(saved, new Date('2026-12-08T15:00:00Z')), { today: '2026-12-09', day: 2 })

@@ -143,6 +143,7 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
     return observations
   }
   await viewport(send)
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
   await wait(() => evaluate('!!' + dom(maker)))
   const edit = await inspect('edit')
@@ -204,7 +205,7 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
   await touch(lower)
   assert.equal(await evaluate('!Array.from(document.querySelectorAll("[data-dropdown-popover] [data-dropdown-panel]")).some(p=>p.checkVisibility())'), true)
-  await send('Emulation.setEmulatedMedia', { features: [] })
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
   await viewport(send)
   await send('Page.navigate', { url: origin + '/?equipment=create&longManufacturer=1' })
   await wait(() => evaluate('!!' + dom('form[aria-label="루틴 생성"]')))
@@ -260,11 +261,12 @@ export async function verifyRoutineWeekDates({ send, evaluate, wait, origin, bro
   const goToWeek = async fixed => {
     await send('Page.navigate', { url: origin + '/?q02Date=' + fixed })
     await wait(() => evaluate('!!window.ui'))
-    await evaluate('import("/tests/fixtures/routine-list-ui.jsx")')
+    await evaluate('window.loadRoutineList()')
     await wait(() => evaluate(`!${dom(day(1))}?.disabled && !!${dom(day(7))}`))
     await settle(evaluate)
   }
   await viewport(send)
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `{
     const OriginalDate = Date, fixed = new URLSearchParams(location.search).get('q02Date');

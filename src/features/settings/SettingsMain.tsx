@@ -12,14 +12,15 @@ import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { PwaStatus } from '../../pwa/PwaStatus.tsx'
 import type { UpdateBlock } from '../../pwa/PwaStatus.tsx'
 import { useCardioEstimate } from './useCardioEstimate.ts'
+import type { AccountTier } from '../auth/api.ts'
 import styles from './SettingsMain.module.css'
 
 type Click = MouseEventHandler<HTMLButtonElement>
 type LoginMethod = 'email' | 'google'
 type AccountSummary = { email?: string; loginMethod?: LoginMethod; loginMethods?: LoginMethod[]; deviceCount?: number }
 
-export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onManufacturers, onDeload, deloadPending, onRoutineImport, onRoutineExport, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa, checkUpdateBlock }: {
-  hidden?: boolean; busy?: boolean; review?: boolean; publicDemo?: boolean; account?: AccountSummary; accountLoading?: boolean; accountIssue?: string; onRetryAccount?: () => void
+export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, tier, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onManufacturers, onDeload, deloadPending, onRoutineImport, onRoutineExport, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa, checkUpdateBlock }: {
+  hidden?: boolean; busy?: boolean; review?: boolean; publicDemo?: boolean; tier?: AccountTier; account?: AccountSummary; accountLoading?: boolean; accountIssue?: string; onRetryAccount?: () => void
   onAccount: Click; onRest: Click; onRestAlerts?: Click; onCatalog: Click; onManufacturers?: Click; onRoutineImport?: Click; onRoutineExport?: Click; onWorkoutReset?: Click; onWithdraw?: Click; onReload?: Click; reloadPending?: boolean; logoutChecking?: boolean; onLogout: () => void
   userId?: string | null
   onDeload?: Click; deloadPending?: boolean
@@ -40,10 +41,13 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
   const devices = account?.deviceCount === undefined ? '—' : account.deviceCount + '대'
   return <section aria-label="설정" className={styles.page} hidden={hidden} data-tab-overview>
     <Card hero aria-busy={accountLoading}>
-      <button type="button" className={styles.accountLink} onClick={onAccount} disabled={busy || publicDemo} data-button-pending={busy || undefined} aria-label={publicDemo ? '공개 체험 계정' : '내 계정'} aria-describedby={emailId}>
+      <button type="button" className={styles.accountLink} onClick={onAccount} disabled={busy || publicDemo} data-button-pending={busy || undefined} aria-label={publicDemo ? '공개 체험 계정' : '내 계정'} aria-describedby={tier ? `${emailId}-tier ${emailId}` : emailId}>
         <span className={styles.avatar} aria-hidden="true">{initial?.toUpperCase()}</span>
         <span className={styles.text}>
-          <strong>{publicDemo ? '공개 체험 계정' : '내 계정'}</strong>
+          <span className={styles.accountTitle}>
+            <strong>{publicDemo ? '공개 체험 계정' : '내 계정'}</strong>
+            {tier && <span id={`${emailId}-tier`} className={styles.tier} data-tier={tier}>{tier}</span>}
+          </span>
           <small id={emailId} title={email || undefined}>{account && (email || '이메일 확인 불가')}</small>
         </span>
         {!publicDemo && <SettingsIcon name="forward" />}

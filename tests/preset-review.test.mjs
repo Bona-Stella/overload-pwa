@@ -22,15 +22,17 @@ test('F-56 rest display, settings preview and alert playback', { timeout: 90000 
 test('Q-01-R blocks workout input through rest screen transitions', { timeout: 45000 }, () => runPresetReview('rest-input'))
 test('workout preview retains session transitions from START through summary', { timeout: 90000 }, () => runPresetReview('process'))
 
+test('account tier and exercise demo layout follow the authenticated tier at narrow widths', { timeout: 240000 }, () => runPresetReview('tiers'))
+
 async function runPresetReview(focus) {
   const root = resolve('logs/preset-review')
   await mkdir(root, { recursive: true })
   const profile = await mkdtemp(resolve(root, 'browser-'))
-  const vite = await createReviewFixtureServer()
+  const vite = await createReviewFixtureServer(focus === 'tiers' ? '/tests/fixtures/review/tier-media.jsx' : undefined)
   let browser, socket, next = 0
   const pending = new Map(), apiRequests = [], errors = [], responses = new Map()
   async function wait(check, label) {
-    const deadline = Date.now() + (label === 'home' ? 45000 : 12000)
+    const deadline = Date.now() + (label === 'home' || label.startsWith('tier:') ? 90000 : 12000)
     while (Date.now() < deadline) {
       const result = await check()
       if (result) return result
@@ -145,7 +147,54 @@ async function runPresetReview(focus) {
     }
     socket.onclose = () => { for (const request of pending.values()) request.reject(Error('Chrome closed')); pending.clear() }
     await send('Page.enable');await send('Page.addScriptToEvaluateOnNewDocument',{source:`{const BaseDate=Date,offset=Date.parse('2026-11-11T03:00:00Z')-BaseDate.now();window.Date=class extends BaseDate{constructor(...args){super(...(args.length?args:[BaseDate.now()+offset]))}static now(){return BaseDate.now()+offset}}}`}); await send('Network.enable'); await send('Runtime.enable')
+    if (focus === 'tiers') {
+      const samples = [
+        ['TEST', 'portrait', 'rgb(73, 58, 39)', 'rgb(232, 189, 121)', '내 계정'],
+        ['TEST', 'portrait', 'rgb(73, 58, 39)', 'rgb(232, 189, 121)', '공개 체험 계정'],
+        ['FREE', 'portrait', 'rgb(52, 58, 67)', 'rgb(193, 200, 210)', '내 계정'],
+        ['PLUS', 'portrait', 'rgb(57, 50, 83)', 'rgb(199, 181, 255)', '내 계정'],
+        ['PLUS', 'landscape', 'rgb(57, 50, 83)', 'rgb(199, 181, 255)', '내 계정'],
+      ]
+      await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 852, deviceScaleFactor: 1, mobile: true })
+      await send('Page.navigate', { url: origin })
+      await wait(() => evaluate('typeof window.renderTierSample === "function"'), 'tier: mount')
+      for (const [tier, aspect, background, color, name] of samples) {
+        await evaluate(`window.renderTierSample(${JSON.stringify(tier)}, ${JSON.stringify(aspect)}, ${name === '공개 체험 계정'})`)
+        await wait(() => evaluate(`document.querySelector('main')?.dataset.sample === ${JSON.stringify(aspect)} &&
+          document.querySelector('[data-tier]')?.textContent === ${JSON.stringify(tier)} &&
+          document.querySelector('[data-tier]')?.previousElementSibling.textContent === ${JSON.stringify(name)}`), 'tier: ' + tier)
+        await verifyWidth(320)
+        assert.deepEqual(await evaluate(`(() => {
+          const pill = document.querySelector('[data-tier]')
+          const css = getComputedStyle(pill)
+          const title = pill.previousElementSibling
+          return [pill.textContent, title.textContent, pill.offsetHeight, css.fontSize, css.fontWeight,
+            css.backgroundColor, css.color, css.flexShrink, css.padding, title.closest('button').getBoundingClientRect().right <= innerWidth]
+        })()`), [tier, name, 20, '11px', '600', background, color, '0', '3px 8px', true])
+        await click('벤치 프레스', 'textContent', 'button strong')
+        await wait(() => evaluate('!!document.querySelector("[data-catalog-detail]")'), 'exercise detail')
+        if (tier !== 'PLUS') {
+          assert.doesNotMatch(await body(), /동작 시연/)
+          assert.equal(await evaluate('document.body.dataset.videoRequested ?? null'), null)
+          continue
+        }
+        await wait(() => evaluate('document.querySelector("video")?.videoWidth'), aspect)
+        const result = await evaluate(`(() => {
+          const video = document.querySelector('video')
+          const frame = video.getBoundingClientRect()
+          const parent = video.parentElement.getBoundingClientRect()
+          return [video.videoWidth > video.videoHeight,
+            Math.abs(frame.height - frame.width * video.videoHeight / video.videoWidth) < 1,
+            frame.right <= parent.right && frame.right <= innerWidth]
+        })()`)
+        assert.deepEqual(result, [aspect === 'landscape', true, true])
+      }
+      assert.deepEqual(apiRequests, [])
+      assert.deepEqual(errors, [])
+      return
+    }
     if (focus === 'clock') {
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
       await verifyWorkoutClockDisplay({ origin, send, evaluate, wait, click, directory: root })
       assert.deepEqual(apiRequests, [])
       assert.deepEqual(errors, [])
@@ -182,7 +231,7 @@ async function runPresetReview(focus) {
       return
     }
     assert.match(await body(), /상체 푸시 \+ 러닝/)
-    assert.match(await body(), /11\.11 수요일 - PUSH - 상체 푸시 \+ 러닝/)
+    assert.match(await body(), /11\.11 수요일 - PUSH/)
     assert.equal(await evaluate('document.querySelectorAll("[aria-label=홈] [data-session-id]").length'), 3)
     assert.deepEqual(await evaluate('[...document.querySelectorAll("[aria-label=홈] [data-session-id] [data-state]")].map(e=>e.dataset.state)'), ['complete','missed','unknown'])
     const activeTab = label => wait(() => evaluate(`document.querySelector('${nav} [aria-current=page]')?.ariaLabel === ${JSON.stringify(label)}`), 'active tab ' + label)
@@ -792,7 +841,7 @@ async function runPresetReview(focus) {
     assert.doesNotMatch(await body(), /루틴 확인 필요/)
     await navTo('홈')
     await evaluate('document.querySelector("button[aria-label^=\'2026-11-09\']").click()')
-    assert.match(await body(), /11\.09 월요일 - PUSH - 상체 푸시 \+ 러닝/)
+    assert.match(await body(), /11\.09 월요일 - PUSH/)
     assert.match(await evaluate('document.querySelector("[aria-label=홈] [data-session-id]").innerText'), /상체 푸시/)
     await set(scenario, 'active'); await click('일반 보기')
     assert.equal(await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent==="운동 시작").disabled'), true)
@@ -1071,7 +1120,7 @@ async function runPresetReview(focus) {
     })()`)
     assert.equal(await scrollTo(120), 120)
     await press('Enter')
-    await wait(async () => (await body()).includes('동작 시연 영상을 제공하지 않습니다'), 'exercise detail')
+    await wait(async () => await evaluate('!!document.querySelector("[data-catalog-detail]")'), 'exercise detail')
     assert.equal(await evaluate('scrollY'), 0)
     assert.equal(await evaluate('document.activeElement.textContent'), '운동 상세')
     assert.deepEqual(await evaluate(`(() => {
@@ -1081,7 +1130,7 @@ async function runPresetReview(focus) {
       return [back.offsetWidth, back.offsetHeight, getComputedStyle(title).fontSize, title.offsetTop < back.offsetTop + back.offsetHeight];
     })()`), [44, 44, '22px', true])
     assert.deepEqual(await evaluate('[...document.querySelectorAll("main h2")].filter(e => e.getClientRects().length).map(e => e.textContent)'),
-      ['랫 풀다운', '동작 시연', '주요 자극 근육', '보조 자극 근육'])
+      ['랫 풀다운', '주요 자극 근육', '보조 자극 근육'])
     assert.match(await body(), /후면.*PULL.*등/s)
     assert.match(await body(), /후면.*PULL.*등/s)
     assert.doesNotMatch(await evaluate('document.querySelector("[data-catalog-detail]").innerText'), /조회 전용/)
@@ -1109,7 +1158,7 @@ async function runPresetReview(focus) {
     assert.doesNotMatch(await evaluate('document.querySelector("[data-catalog-detail]").innerText'), /조회 전용/)
     assert.match(await body(), /능형근.*핵심.*중부승모근.*보조 자극 근육.*광배근.*후면삼각근.*이두근/s)
     assert.equal((await body()).match(/핵심/g).length, 1)
-    assert.match(await body(), /동작 시연 영상을 제공하지 않습니다/)
+    assert.doesNotMatch(await body(), /동작 시연/)
     assert.doesNotMatch(await body(), /약 30~45도/)
     await click('운동 자세 및 방법', 'textContent', 'summary')
     assert.equal(await evaluate('document.querySelectorAll("details[open] ol li").length'), 4)

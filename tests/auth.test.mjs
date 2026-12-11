@@ -28,13 +28,14 @@ function fake() {
 
 test('settings account summary uses verified masked contact and linked methods without opening account settings', async () => {
   const { api, controller, setSession } = fake()
-  setSession({ userId: USER })
+  setSession({ userId: USER, tier: 'FREE' })
   await controller.start()
+  setSession({ userId: USER, tier: 'PLUS' })
   const signal = new AbortController().signal
   api.identities = async received => { assert.equal(received, signal); return [{id: CHALLENGE, provider: 'email'}] }
-  api.contact = async received => { assert.equal(received, signal); return {status: 'VERIFIED', maskedEmail: 'a***@***'} }
+  api.contact = async received => { assert.equal(received, signal); return {status: 'VERIFIED', maskedEmail: 'a•••@e•••.test'} }
   api.devices = async () => ({ userId: USER, currentDeviceId: DEVICE, devices: [{ deviceId: DEVICE, current: true }] })
-  assert.deepEqual(await controller.readSettingsAccount(USER, signal), {email:'a***@***',loginMethods:['email'],deviceCount:1})
+  assert.deepEqual(await controller.readSettingsAccount(USER, signal), {tier:'PLUS',email:'a•••@e•••.test',loginMethods:['email'],deviceCount:1})
   assert.equal(controller.getSnapshot().accountOpen, false)
   const stale = new AbortController()
   stale.abort()
@@ -93,7 +94,7 @@ test('workout transport rejects retired personal routes and preserves current re
 })
 
 test('default browser fetch is called without binding AuthApi as its native receiver', async t => {
-  t.mock.method(globalThis, 'fetch', function () { assert.ok(!(this instanceof AuthApi)); return Promise.resolve(json({ userId: USER })) })
+  t.mock.method(globalThis, 'fetch', function () { assert.ok(!(this instanceof AuthApi)); return Promise.resolve(json({ userId: USER, tier: 'FREE' })) })
   assert.equal((await new AuthApi().session()).userId, USER)
 })
 test('session validates UUID and distinguishes network/server/protocol errors from anonymous', async () => {
@@ -101,7 +102,15 @@ test('session validates UUID and distinguishes network/server/protocol errors fr
     await assert.rejects(new AuthApi(async () => response).session(), AuthError)
   }
   await assert.rejects(new AuthApi(async () => { throw Error('private transport detail') }).session(), e => e.code === 'NETWORK' && !e.message.includes('private'))
-  assert.deepEqual(await new AuthApi(async () => json({ userId: USER })).session(), { userId: USER })
+  for (const tier of ['TEST', 'FREE', 'PLUS']) {
+    assert.deepEqual(await new AuthApi(async () => json({ userId: USER, tier })).session(), { userId: USER, tier })
+  }
+  const session = { userId: USER, publicDemo: true, deviceId: DEVICE, tier: 'TEST' }
+  assert.deepEqual(await new AuthApi(async () => json(session)).session(), { userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE })
+  for (const tier of [undefined, 'ADMIN', 'plus', null]) {
+    await assert.rejects(new AuthApi(async () => json({ userId: USER, tier })).session(), { code: 'RESPONSE_INVALID' })
+  }
+  await assert.rejects(new AuthApi(async () => json({ ...session, tier: 'PLUS' })).session(), { code: 'RESPONSE_INVALID' })
 })
 test('OTP calls use the server header name and clear old CSRF on 204 session rotation', async () => {
   let generation = 0
@@ -220,7 +229,7 @@ test('approved local code can be reissued and used again right after logout', as
 })
 test('normalizes address, handles wrong OTP without logout, and blocks locally expired codes', async () => {
   const f = fake(); await f.controller.start(); await f.controller.requestOtp(' ATHLETE@EXAMPLE.TEST ')
-  assert.equal(f.controller.getSnapshot().challenge.email, EMAIL)
+  assert.equal(f.controller.getSnapshot().challenge.email, 'ATHLETE@example.test')
   f.api.verifyOtp = async () => { throw new AuthError('OTP_INVALID', 401) }
   await f.controller.verifyOtp('000000'); assert.equal(f.controller.getSnapshot().status, 'anonymous'); assert.equal(f.controller.getSnapshot().issue.code, 'OTP_INVALID')
   f.advance(300_000); await f.controller.verifyOtp('000000'); assert.equal(f.controller.getSnapshot().issue.code, 'CODE_EXPIRED')

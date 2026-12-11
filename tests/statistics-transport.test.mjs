@@ -31,7 +31,7 @@ async function connected(handler, { userId = USER, boundary } = {}) {
     calls.push({ path, init })
     if (path === '/api/v1/auth/session') {
       if (sessionUnavailable) throw new TypeError('offline')
-      return userId ? json({ userId }) : json({ code: 'AUTHENTICATION_REQUIRED' }, 401)
+      return userId ? json({ userId, tier: 'FREE' }) : json({ code: 'AUTHENTICATION_REQUIRED' }, 401)
     }
     if (path === '/api/v1/auth/csrf') return json(csrf)
     return handler(path, init)

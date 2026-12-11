@@ -17,11 +17,11 @@ function fixture({post='ok',read='ok',failures=Infinity,readPath='identities'}={
       return respond({code:read==='403'?'ACCESS_DENIED':'SERVICE_UNAVAILABLE'},Number(read))
     }
     if(path.endsWith('/session')){
-      if(linked&&post==='changed-once'&&!changedOnce){changedOnce=true;return respond({userId:OTHER})}
-      return user?respond({userId:user}):respond({code:'AUTHENTICATION_REQUIRED'},401)
+      if(linked&&post==='changed-once'&&!changedOnce){changedOnce=true;return respond({userId:OTHER,tier:'FREE'})}
+      return user?respond({userId:user,tier:'FREE'}):respond({code:'AUTHENTICATION_REQUIRED'},401)
     }
     if(path.endsWith('/csrf'))return respond({headerName:'X-CSRF-TOKEN',token:'fixture-only'})
-    if(path.endsWith('/contact'))return respond({status:'VERIFIED',maskedEmail:'a***@***',emailLoginLinked: true})
+    if(path.endsWith('/contact'))return respond({status:'VERIFIED',maskedEmail:'a•••@e•••.test',emailLoginLinked: true})
     if(path.endsWith('/identities')){
       return respond({identities:linked&&post!=='ghost'?[GOOGLE,EMAIL]:[GOOGLE]})
     }

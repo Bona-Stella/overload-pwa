@@ -5,8 +5,7 @@ import { spawn } from 'node:child_process'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve, relative, isAbsolute } from 'node:path'
-import { createServer } from 'vite'
-import react from '@vitejs/plugin-react'
+import { createReviewFixtureServer } from './fixtures/review-server.mjs'
 
 test('real React reconciliation respects workout, settings, account, generation and late-response boundaries', { timeout: 60000 }, t => workspaceBoundary(t))
 
@@ -25,6 +24,7 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
     import {previewClosedPage} from '/tests/fixtures/review/closed-records.ts';
     import {dateInZone} from '/src/features/home/model.ts';
     export {offlineStore} from '/src/features/workout-local/offline.ts';
+    export {WorkoutApiError} from '/src/features/workout-online/api.ts';
     const reviewApi = {weightReview: (...args) => window.boundaryWeightReview(...args)};
     export class WorkoutApi {
       cardioChoices=async()=>[];closed=async (scope,query)=>{
@@ -94,18 +94,13 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
     }
     export const offlineAccess={scope:async()=>{},source:async()=>null};`
   const replaced = new Set(['./api.ts', './controller.ts', '../statistics/api.ts', './useTrainingSchedule.ts', '../statistics/WeeklySchedulePanel.tsx', '../workout-local/LocalWorkoutScreen.tsx', './ClosedWorkout.tsx', '../workout-local/offline.ts', '../home/HomePanel.tsx'])
-  const server = await createServer({ configFile: false, envDir: false, cacheDir: resolve(directory,'vite-cache'), plugins: [{ name: 'workspace-component-only', enforce: 'pre',
+  const server = await createReviewFixtureServer('/tests/fixtures/workspace-entry.jsx', {
+    extraHtml: ['tests/fixtures/standard-catalog.html'],
+    plugins: [{ name: 'workspace-component-only', enforce: 'pre',
     resolveId(id, importer) { if (importer?.endsWith('/WorkoutWorkspace.tsx') && replaced.has(id)) return '\0workspace-boundary-stub' },
     load(id) { if (id === '\0workspace-boundary-stub') return stub },
-    configureServer(vite) { vite.middlewares.use('/boundary', async (req, res) => {
-      const fixture = req.originalUrl?.includes('?access=') ? 'workout-access-ui'
-        : req.originalUrl?.includes('?surface=cardio') ? 'cardio-surface-ui' : 'workspace-boundary'
-      res.setHeader('Content-Type', 'text/html')
-      if (indexedDBOnly) { res.end('<!doctype html><title>IndexedDB test</title>'); return }
-      const viewport = fixture !== 'workspace-boundary' ? '<meta name="viewport" content="width=device-width,initial-scale=1">' : ''
-      res.end(await vite.transformIndexHtml('/boundary', `<!doctype html><html><head>${viewport}</head><body><div id="root"></div><script type="module" src="/tests/fixtures/${fixture}.jsx"></script></body></html>`))
-    }) },
-  }, react()], server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, watch: { ignored: ['**/logs/**', '**/.local-backups/**'] } }, clearScreen: false })
+    }],
+  })
   let browser, ws, next = 0
   const pending = new Map()
   const browserErrors = []
@@ -130,15 +125,12 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
       if (m.method === 'Runtime.exceptionThrown') browserErrors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)
     }
     ws.onclose = () => { for (const p of pending.values()) p.reject(Error('Browser closed')); pending.clear() }
-    await send('Runtime.enable'); await send('Page.enable'); await send('Page.navigate', { url: origin + '/boundary' })
+    await send('Runtime.enable'); await send('Page.enable'); await send('Page.navigate', { url: origin + '/boundary' + (indexedDBOnly ? '?indexeddb' : '') })
     if (indexedDBOnly) {
       await wait(() => evaluate("document.title === 'IndexedDB test'"))
       const result = await evaluate(`(async () => {
-        const { WorkoutStore } = await import('/src/features/workout-online/storage.ts')
-        const { OfflineAccess } = await import('/src/features/workout-local/offline-access.ts')
-        const { applyLocalChange, editDraft, completeSet } = await import('/src/features/workout-local/model.ts')
-        const { rememberWorkoutGeneration } = await import('/src/features/workout-online/workout-generation.ts')
-        const { deloadSession, session, SESSION_EXERCISE } = await import('/tests/fixtures/workout-online-data.mjs')
+        const [{ WorkoutStore }, { OfflineAccess }, { applyLocalChange, editDraft, completeSet },
+          { rememberWorkoutGeneration }, { deloadSession, session, SESSION_EXERCISE }] = await window.loadBoundaryModules()
         const writer = new WorkoutStore()
         const device = await writer.deviceId(true)
         const scope = { userId: crypto.randomUUID(), dataGeneration: '1' }
@@ -891,7 +883,7 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
       }
     })
     await t.test('fixed IndexedDB snapshot survives another completion and FINISH', async () => {
-      const frozen = await evaluate(`import('/tests/fixtures/check-frozen-cardio.mjs').then(m => m.checkFrozenCardio())`)
+      const frozen = await evaluate(`window.loadFrozenCardio().then(m => m.checkFrozenCardio())`)
       assert.deepEqual(frozen, { times: [[1124,1000,false], [1500,2000,false]], snapshotActiveMs: 1000, exactFinish: true, otherEpoch: null, otherGeneration: null })
     })
     await t.test('home and record requests overlap on the same week and share only the in-flight GET', async () => {

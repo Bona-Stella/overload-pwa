@@ -1,5 +1,7 @@
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
 import react from '@vitejs/plugin-react'
-import { createServer } from 'vite'
+import { build } from 'vite'
 
 export function reviewFixtureEntry(entry = '/tests/fixtures/review/main.tsx') {
   return {
@@ -14,22 +16,52 @@ export function reviewFixtureEntry(entry = '/tests/fixtures/review/main.tsx') {
   }
 }
 
-export function createReviewFixtureServer() {
-  return createServer({
-    configFile: false,
-    envDir: false,
-    cacheDir: 'node_modules/.vite-test-review',
-    plugins: [react(), reviewFixtureEntry(), {
-      name: 'overload-review-fixture-isolation',
-      configureServer(server) {
-        server.middlewares.use((req, res, next) => {
-          const path = new URL(req.url ?? '/', 'http://localhost').pathname
-          if (/^\/(api|oauth2|__review)(\/|$)/.test(path)) { res.writeHead(404).end(); return }
-          next()
-        })
-      },
-    }],
-    optimizeDeps: { noDiscovery: true, include: ['react', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'recharts', 'react-is'] },
-    server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, watch: { ignored: ['**/logs/**'] } },
+const bundles = new Map()
+const types = {
+  html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', png: 'image/png',
+  svg: 'image/svg+xml', mp4: 'video/mp4', woff2: 'font/woff2', webmanifest: 'application/manifest+json',
+}
+
+export async function createReviewFixtureServer(entry, { plugins = [], extraHtml = [] } = {}) {
+  if (!bundles.has(entry)) bundles.set(entry, build({
+    configFile: false, envDir: false, publicDir: false, logLevel: 'error',
+    plugins: [react(), reviewFixtureEntry(entry), ...plugins],
+    build: {
+      write: false, minify: false, cssMinify: false,
+      rolldownOptions: { input: ['index.html', ...(entry ? [] : ['scripts/review/common-ui-preview.html']), ...extraHtml] },
+    },
+  }).then(result => new Map(result.output.map(file => ['/' + file.fileName, file.type === 'chunk' ? file.code : file.source]))))
+  const assets = await bundles.get(entry)
+  const httpServer = createServer(async (request, response) => {
+    const path = new URL(request.url ?? '/', 'http://localhost').pathname
+    let resolved = path === '/common-ui-preview.html' && assets.has('/scripts/review/common-ui-preview.html')
+      ? '/scripts/review/common-ui-preview.html' : path
+    let body = assets.get(resolved)
+    if (body === undefined && (/^\/(?:icons\/[\w.-]+\.png|favicon\.svg|manifest\.webmanifest)$/.test(path)
+      || path === '/otp-email-preview.html')) {
+      body = await readFile(path === '/otp-email-preview.html' ? 'scripts/review' + path : 'public' + path).catch(() => undefined)
+    }
+    if (body === undefined && (path === '/docs/product/Overload_UI_Baseline_Wireframe_v0.9.html'
+      || /^\/docs\/product\/assets\/exercise-icons\/[\w.-]+\.(?:png|svg)$/.test(path))) {
+      body = await readFile(path.slice(1)).catch(() => undefined)
+    }
+    if (body === undefined && !/^\/(api|oauth2|__review)(\/|$)/.test(path) && (path.endsWith('.html') || !path.includes('.'))) {
+      resolved = '/index.html'
+      body = assets.get(resolved)
+    }
+    if (body === undefined) return response.writeHead(404).end()
+    const type = types[resolved.split('.').at(-1)] ?? 'application/octet-stream'
+    if (type === 'video/mp4' && typeof request.headers.range === 'string') {
+      const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range)
+      const start = Number(range?.[1]), end = Math.min(range?.[2] ? Number(range[2]) : body.length - 1, body.length - 1)
+      if (!range || start > end) return response.writeHead(416, { 'Content-Range': 'bytes */' + body.length }).end()
+      return response.writeHead(206, { 'Content-Type': type, 'Content-Range': `bytes ${start}-${end}/${body.length}`,
+        'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1 }).end(body.subarray(start, end + 1))
+    }
+    response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' }).end(body)
   })
+  return { httpServer, listen: () => new Promise((resolve, reject) => {
+    httpServer.once('error', reject)
+    httpServer.listen(0, '127.0.0.1', resolve)
+  }), close: () => new Promise(resolve => httpServer.close(resolve)) }
 }

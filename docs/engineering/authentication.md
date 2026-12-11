@@ -91,7 +91,9 @@ Vite 프록시는 개발 전용이다. 운영은 동일 호스트 HTTPS에서 `/
 연결된 수단은 GET `/api/v1/auth/identities`의 소문자 provider로 표시하며 UUID는 내부 동작에만 사용한다.
 GET `/api/v1/auth/reauth/email/contact`의 VERIFIED/REQUIRED와 `maskedEmail`만 표시한다.
 원문 주소·Google sub/issuer·토큰을 수신 DTO의 추가 필드에서 복사하지 않는다.
-현재 서버의 `첫 문자 + ***@***` 마스크 계약과 UUID/provider 형식을 검증한다.
+서버의 `d•••@g•••.com` 마스크와 UUID/provider 형식을 검증한다. 로그인 OTP 화면과 공개 체험
+계정에는 공통 표시 함수를 사용하며, 입력·주소 수정 중에는 사용자가 입력한 원문을 표시한다. 계정
+조회로 받은 데이터에는 원문 이메일이 없다. [서버 연락처 계약](../../../overload-server/docs/engineering/reauthentication-email.md)
 
 - 일반 재인증: POST `/api/v1/auth/reauth/email/request` `{}` → 202 challengeId.
 - 최초 등록 발급: POST `/api/v1/auth/reauth/email/registration/request` `{candidateId}` → 202 challengeId.
@@ -165,3 +167,7 @@ UUID는 내부 선택값이며 URL/표시용으로 쓰지 않는다. OTP·CSRF·
 
 격리 브라우저 재현은 node tests/fixtures/identity-browser.mjs로 실행하고 localhost:18081에서 시나리오를 선택한다.
 이는 테스트 전용 loopback fake API이며 DB·Google·메일에 연결하지 않는다. Ctrl+C로 종료한다.
+
+## 세션과 계정 등급
+
+`AuthApi.session`은 서버 `GET /api/v1/auth/session`의 `userId`와 `tier`를 검증한다. 공개 체험 세션은 `tier: "TEST"`, `publicDemo: true`, 기기 UUID를 받는다. `AuthController`가 인증 메모리 상태에 등급을 보관하고 세션과 소유권을 재확인할 때 갱신한다. 설정 메인은 이 값을 계정명 옆에 표시한다. 로그인 방식·고정 OTP·세션 유지 정책은 해당 기존 계약을 따른다. [서버 판정과 응답](../../../overload-server/docs/engineering/security-session.md#계정-등급과-기능-권한)

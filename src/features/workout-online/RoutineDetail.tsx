@@ -1,3 +1,4 @@
+import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { routineDelete } from '../../components/icons/common.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
@@ -38,10 +39,11 @@ export function RoutineDetailTag({ tag, uniform = false }: { tag: NonNullable<Ro
 
 type RoutineScheduleEntry = { id: string; name: string; number: string; days: number[] }
 
-export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleEntries, scheduleLoading, timeZone, managementBlocked, managementPending = false, deleting, memoActive = true, memosPrepared = false, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retry, showSchedule = true, temporary = false }: {
+export function RoutineDetail({ routine, exercises, activities, manufacturers, presets, scheduleEntries, scheduleLoading, timeZone, managementBlocked, managementPending = false, deleting, memoActive = true, memosPrepared = false, onBack, backLabel = '루틴 목록으로', onEdit, onDelete, retention, retry, showSchedule = true, temporary = false }: {
   routine: Routine; exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; presets?: SchedulePreset[]
   scheduleLoading?: boolean; timeZone?: string; managementBlocked: boolean; managementPending?: boolean; memoActive?: boolean; memosPrepared?: boolean
   onBack: () => void; backLabel?: string; onEdit?: () => void; onDelete?: () => void; deleting?: boolean; retry?: ReactNode; showSchedule?: boolean
+  retention?: { retained: boolean; toggle: () => void };
   temporary?: boolean; scheduleEntries?: RoutineScheduleEntry[]
 }) {
   const weights = activeWeights(routine)
@@ -49,9 +51,15 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
   const entries = scheduleEntries ?? (presets && routinePresetEntries(presets, routine.id)
     .map(({ preset, number, days }) => ({ id: preset.id, name: preset.name, number, days })))
   const created = routine.createdAt ? new Date(routine.createdAt) : null
+  const editAction = onEdit && <Button compact className={styles.edit} disabled={managementBlocked && !managementPending}
+    pending={managementPending} onClick={onEdit}>편집</Button>
   return <section className={styles.detail} aria-label="루틴 상세">
     <RecordSubpageHeader title="루틴 상세" onBack={onBack} backLabel={backLabel}
-      action={onEdit && <Button compact className={styles.edit} disabled={managementBlocked && !managementPending} pending={managementPending} onClick={onEdit}>편집</Button>} />
+      action={retention ? <div className="row">
+        {editAction}
+        <ActionMenu label="루틴 관리 메뉴" actions={[{ label: retention.retained ? '보관 취소' : '보관',
+          disabled: managementBlocked || managementPending, run: retention.toggle }]} />
+      </div> : editAction} />
     <Card hero className={styles.summary}>
       <div className={styles.identity}>
         <div className={styles.routineTitle}>

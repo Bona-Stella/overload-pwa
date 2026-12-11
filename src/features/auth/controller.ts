@@ -2,9 +2,10 @@ import { deloadPreviewRequest, deloadWriteRequest, exerciseDemoRequest, workoutR
 import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
 import { combinationMemoRoot } from '../workout-online/combination-memo-contract.ts'
 import { AuthApi, AuthError } from './api.ts'
+import { maskEmail } from './email-display.ts'
 import { emptyAccount } from './account.ts'
 import type { AccountState } from './account.ts'
-import type { DeviceLogout, Identity, LoginDevices, ServerSession } from './api.ts'
+import type { AccountTier, DeviceLogout, Identity, LoginDevices, ServerSession } from './api.ts'
 import type { AuthBoundary } from '../workout-local/offline-access.ts'
 import { offlineStore } from '../workout-local/offline.ts'
 import { rememberAccountWithdrawal, withdrawnWorkoutAccount } from '../workout-online/workout-generation.ts'
@@ -15,6 +16,7 @@ export type AuthIssue = { code: string; message: string; tone?: 'warning' }
 export type AuthState = {
   status: 'checking' | 'anonymous' | 'authenticated' | 'unavailable'
   userId: string | null
+  tier?: AccountTier
   publicDemoDeviceId?: string
   // Memory-only access for an already open workout after expiry. Never admits a cold restart.
   localWorkoutUserId?: string | null
@@ -146,7 +148,7 @@ export class AuthController {
       : flow === 'link-failed' ? authIssue(new AuthError('GOOGLE_LINK_FAILED'))
       : flow === 'link-complete' && !session ? authIssue(new AuthError('AUTHENTICATION_REQUIRED', 401))
       : flow === 'complete' && !session ? authIssue(new AuthError('GOOGLE_NOT_CONFIRMED')) : null
-    this.set({ status: session ? 'authenticated' : 'anonymous', userId: session?.userId ?? null, publicDemoDeviceId: session?.publicDemoDeviceId, offlineNetworkFailure: false,
+    this.set({ status: session ? 'authenticated' : 'anonymous', userId: session?.userId ?? null, tier: session?.tier, publicDemoDeviceId: session?.publicDemoDeviceId, offlineNetworkFailure: false,
       localWorkoutUserId: session || this.localWorkoutLocked ? null : this.state.localWorkoutUserId ?? this.state.userId, challenge: null,
       account: session?.userId === this.state.userId ? this.accountDuringRestore(flow) : emptyAccount(),
       accountOpen: Boolean(session && ['account', 'contact-complete', 'contact-failed', 'link-complete', 'link-failed'].includes(flow)), issue, notice })
@@ -182,7 +184,9 @@ export class AuthController {
   }
   async requestOtp(email: string) {
     if (this.running || this.state.status !== 'anonymous' || this.now() < this.state.resendAt) return
-    const address = email.trim().toLowerCase()
+    const entered = email.trim()
+    const at = entered.indexOf('@')
+    const address = entered.slice(0, at + 1) + entered.slice(at + 1).toLowerCase()
     if (!isLoginEmail(address)) {
       this.set({ issue: { code: 'EMAIL_INVALID', message: '올바른 이메일 주소를 입력해 주세요.' } }); return
     }
@@ -221,7 +225,7 @@ export class AuthController {
       await this.api.refreshCsrf()
       if (generation !== this.generation) throw new AuthError('SESSION_CHANGED', 409)
       this.localWorkoutLocked = false
-      this.set({ status: 'authenticated', userId: session.userId, publicDemoDeviceId: session.publicDemoDeviceId, localWorkoutUserId: null, offlineNetworkFailure: false, challenge: null, issue: null })
+      this.set({ status: 'authenticated', userId: session.userId, tier: session.tier, publicDemoDeviceId: session.publicDemoDeviceId, localWorkoutUserId: null, offlineNetworkFailure: false, challenge: null, issue: null })
     } catch (error) {
       const limited = error instanceof AuthError && error.status === 429
       const wait = limited ? Math.max(60, error.retryAfter) * 1000 : 0
@@ -266,7 +270,7 @@ export class AuthController {
         return false
       }
       this.api.clearCsrf?.()
-      this.set({ status: 'anonymous', userId: null, publicDemoDeviceId: undefined, account: emptyAccount(), accountOpen: false, challenge: null, issue: null, notice: '로그아웃했습니다.' })
+      this.set({ status: 'anonymous', userId: null, tier: undefined, publicDemoDeviceId: undefined, account: emptyAccount(), accountOpen: false, challenge: null, issue: null, notice: '로그아웃했습니다.' })
       await this.api.refreshCsrf().catch(() => {})
       return true
     } catch (error) {
@@ -312,7 +316,7 @@ export class AuthController {
     this.localWorkoutLocked = true
     this.sessionRejected = true
     this.api.clearCsrf()
-    this.set({ status: 'anonymous', userId: null, localWorkoutUserId: null, offlineNetworkFailure: false,
+    this.set({ status: 'anonymous', userId: null, tier: undefined, publicDemoDeviceId: undefined, localWorkoutUserId: null, offlineNetworkFailure: false,
       account: emptyAccount(), accountOpen: false, challenge: null, issue: null, notice: withdrawalConfirmed, resendAt: 0, verifyAt: 0 })
     this.route('/')
     // The normal CSRF preparation runs on the next login. Never use the retired session's token.
@@ -335,7 +339,7 @@ export class AuthController {
       this.localWorkoutLocked = false
     }
     this.set({ status: nextUser ? 'authenticated' : session === undefined ? 'unavailable' : 'anonymous',
-      userId: nextUser, publicDemoDeviceId: session?.publicDemoDeviceId, localWorkoutUserId: null, offlineNetworkFailure: false, account: emptyAccount(),
+      userId: nextUser, tier: nextUser ? session?.tier : undefined, publicDemoDeviceId: nextUser ? session?.publicDemoDeviceId : undefined, localWorkoutUserId: null, offlineNetworkFailure: false, account: emptyAccount(),
       accountOpen: false, challenge: null, issue: null, notice, resendAt: 0, verifyAt: 0 })
     this.route('/')
     return false
@@ -437,6 +441,9 @@ export class AuthController {
     if (generation !== this.generation || signal?.aborted || withdrawnWorkoutAccount(expected)) throw new AuthError('SESSION_CHANGED', 409)
     if (!session) throw new AuthError('AUTHENTICATION_REQUIRED', 401)
     if (session.userId !== expected) throw new AuthError('SESSION_CHANGED', 409)
+    if (this.state.status === 'authenticated' && this.state.userId === expected && this.state.tier !== session.tier) {
+      this.set({ tier: session.tier })
+    }
   }
   private async accountDetails(expected: string, generation: number, signal?: AbortSignal) {
     await this.owner(expected, generation, signal)
@@ -453,11 +460,11 @@ export class AuthController {
     if (signal.aborted || this.state.status !== 'authenticated' || this.state.pending !== null || this.state.userId !== expected) {
       throw new AuthError('SESSION_CHANGED', 409)
     }
-    if (this.state.publicDemoDeviceId) return { email: 'demo@overload.test', loginMethods: ['email' as const] }
+    if (this.state.publicDemoDeviceId) return { tier: this.state.tier, email: maskEmail('demo@overload.test'), loginMethods: ['email' as const] }
     const [{ identities, contact }, devices] = await Promise.all([
       this.accountDetails(expected, this.generation, signal), this.readDevices(expected, signal),
     ])
-    return { deviceCount: devices.devices.length, email: contact.status === 'VERIFIED' ? contact.maskedEmail : undefined,
+    return { tier: this.state.tier, deviceCount: devices.devices.length, email: contact.status === 'VERIFIED' ? contact.maskedEmail : undefined,
       loginMethods: [...new Set(identities.map(identity => identity.provider))] }
   }
   async readEmailOwnership(expected: string, signal: AbortSignal) {
@@ -506,6 +513,9 @@ export class AuthController {
     } catch (error) {
       if (signal.aborted || this.generation !== generation) throw obsolete()
       let failure = error
+      if (current() && exerciseDemoRequest(path) && error instanceof AuthError && error.code === 'EXERCISE_VIDEO_PLUS_REQUIRED') {
+        void this.owner(expected, generation).catch(() => {})
+      }
       if (current() && !reconcileReset && !exerciseDemoRequest(path)
         && error instanceof AuthError && ['NETWORK', 'TIMEOUT'].includes(error.code)) {
         const readOnly = path === routineExportPath || method === 'GET' || method === 'POST' &&

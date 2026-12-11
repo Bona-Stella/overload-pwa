@@ -4,8 +4,7 @@ import { spawn } from 'node:child_process'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { resolve, relative, isAbsolute } from 'node:path'
-import { createServer } from 'vite'
-import react from '@vitejs/plugin-react'
+import { createReviewFixtureServer } from './fixtures/review-server.mjs'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 import { chooseDropdown, dropdownOptions } from './fixtures/dropdown-driver.mjs'
 
@@ -13,9 +12,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
   const captureEvidence = process.env.OVERLOAD_CAPTURE_WORKOUT_FEEDBACK === '1'
   const directory = resolve('logs/workout-feedback-ui'), profile = resolve(directory, 'profile-' + crypto.randomUUID())
   await mkdir(profile, { recursive: true })
-  const server = await createServer({ configFile: false, envDir: false, cacheDir: resolve(directory,'vite-cache'), plugins: [{ name: 'workout-feedback-only', enforce: 'pre',
-    configureServer(vite) { vite.middlewares.use('/boundary', async (_req, res) => { res.setHeader('Content-Type', 'text/html'); res.end(await vite.transformIndexHtml('/boundary', '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="root"></div><script type="module" src="/tests/fixtures/workout-feedback-ui.jsx"></script></body></html>')) }) },
-  }, react()], server: { host: '127.0.0.1', port: 0, hmr: false, ws: false, watch: { ignored: ['**/logs/**', '**/.local-backups/**'] } }, clearScreen: false })
+  const server = await createReviewFixtureServer('/tests/fixtures/workout-feedback-ui.jsx')
   let browser, ws, next = 0
   const pending = new Map()
   const wait = async fn => { const until = Date.now() + 12000; while (Date.now() < until) { const r = await fn(); if (r) return r; await new Promise(r => setTimeout(r, 30)) } throw Error('Component DOM transition timeout') }

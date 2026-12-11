@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { build } from 'vite'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+import { closeChromium } from './fixtures/close-chromium.mjs'
 
 test('recent workout input in isolated Chromium', async t => {
   const executable = chromeExecutable()
@@ -39,7 +40,7 @@ test('recent workout input in isolated Chromium', async t => {
   const profile = await mkdtemp(join(tmpdir(), 'overload-input-'))
   await new Promise((done, fail) => http.once('error', fail).listen(0, '127.0.0.1', done))
   const browser = spawn(executable, ['--headless', '--disable-gpu', '--disable-background-networking', '--window-size=393,852',
-    '--no-first-run', '--no-default-browser-check', '--user-data-dir=' + profile, 'http://127.0.0.1:' + http.address().port],
+    '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'http://127.0.0.1:' + http.address().port],
   { windowsHide: true, stdio: 'ignore' })
   const closed = new Promise(done => browser.once('close', done))
   browser.once('error', result.reject)
@@ -51,8 +52,7 @@ test('recent workout input in isolated Chromium', async t => {
     }
   } finally {
     clearTimeout(deadline)
-    browser.kill()
-    await closed
+    await closeChromium(browser, profile, closed)
     http.closeAllConnections()
     await new Promise(done => http.close(done))
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })

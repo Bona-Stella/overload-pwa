@@ -5,6 +5,7 @@ import { Button } from '../../../src/components/ui.tsx'
 import { Toast } from '../../../src/components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../../src/components/common-ui/useSuccessToast.ts'
 import { LoginScreens } from '../../../src/features/auth/LoginScreens.tsx'
+import { maskEmail } from '../../../src/features/auth/email-display.ts'
 import { AuthFeedback } from '../../../src/features/auth/AuthFeedback.tsx'
 import { AuthSessionStatus } from '../../../src/features/auth/AuthSessionStatus.tsx'
 import { LegalScreen } from '../../../src/features/auth/LegalScreen.tsx'
@@ -14,6 +15,8 @@ import type { AuthState } from '../../../src/features/auth/controller.ts'
 import { authIssue } from '../../../src/features/auth/controller.ts'
 import { AuthError } from '../../../src/features/auth/api.ts'
 import { emptyAccount } from '../../../src/features/auth/account.ts'
+import { useAccountTier } from '../../../src/features/auth/context.ts'
+import { usePreviewHref } from './preview-tier.ts'
 import { SettingsMain } from '../../../src/features/settings/SettingsMain.tsx'
 import { PwaStatusView } from '../../../src/pwa/PwaStatus.tsx'
 import type { UpdateBlock } from '../../../src/pwa/PwaStatus.tsx'
@@ -162,14 +165,16 @@ export function PwaStatusReview({ onBack }: { onBack: () => void }) {
 }
 
 export default function PwaAuthReview() {
+  const tier = useAccountTier() ?? 'FREE'
+  const href = usePreviewHref()
   const fragment = window.location.hash.slice(1)
   const initialLegal = fragment === 'terms' || fragment === 'privacy' ? fragment : null
   const directAuth = new URLSearchParams(location.search).has('auth')
   const [screen, setScreen] = useScreenHistory<'auth' | 'settings' | 'icon' | 'email' | null>('pwa-auth-review', initialLegal || directAuth ? 'auth' : null)
   const back = () => directAuth ? setScreen(null, true) : navigateBack(() => setScreen(null, true))
   return <AppShell authenticated={screen === 'settings'} tab="settings" onNavigate={tab => { if (tab !== 'settings') back() }}>
-    {screen === 'auth' ? <AuthReview onBack={back} initialLegal={initialLegal} /> : screen === 'settings' ? <SettingsMain review
-      account={{ email: reviewEmail, loginMethod: 'email', deviceCount: 1 }} onAccount={back} onRest={back} onCatalog={back} onLogout={back}
+    {screen === 'auth' ? <AuthReview onBack={back} initialLegal={initialLegal} /> : screen === 'settings' ? <SettingsMain review tier={tier}
+      account={{ email: maskEmail(reviewEmail), loginMethod: 'email', deviceCount: 1 }} onAccount={back} onRest={back} onCatalog={back} onLogout={back}
       reviewPwa={<PwaStatusReview onBack={back} />} /> : screen === 'icon' ? <IconReview onBack={back} /> : screen === 'email' ? <>
       <RecordSubpageHeader title="인증 이메일 · 모바일" onBack={back} backLabel="검토 메뉴" />
       <iframe className={assetStyles.emailFrame} src="./otp-email-preview.html" title="인증 이메일 모바일 미리보기" sandbox="allow-same-origin" />
@@ -182,7 +187,7 @@ export default function PwaAuthReview() {
         <a href="./otp-email-preview.html" target="_blank" rel="noreferrer">인증 이메일 · PC</a>
         <Button onClick={() => setScreen('email')}>인증 이메일 · 모바일</Button>
         <Button onClick={() => setScreen('icon')}>Electric Blue 앱 아이콘</Button>
-        <a href="?">공통 UI 검토</a>
+        <a href={href()}>공통 UI 검토</a>
       </div>
     </>}
   </AppShell>

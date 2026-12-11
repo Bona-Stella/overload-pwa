@@ -1,3 +1,4 @@
+import { useAccountTier } from '../auth/context.ts'
 import { usePageRead } from '../../app/usePageRead.ts'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -25,6 +26,7 @@ export function PublicCatalog({ api, userId, onInvalid, onBack, active = true, e
   api: WorkoutApi; userId: string | null; onInvalid: (error: unknown) => void; onBack: () => void
   active?: boolean; enabled?: boolean; prefetched?: CatalogExercise[]
 }) {
+  const tier = useAccountTier()
   const [details] = useState(() => new Map<string, CatalogBrowseExercise>())
   const [retry, setRetry] = useState(0)
   const usedPrefetch = useRef<CatalogExercise[] | undefined>(undefined)
@@ -61,7 +63,7 @@ export function PublicCatalog({ api, userId, onInvalid, onBack, active = true, e
   const current = result?.userId === userId ? result : null
   if (!active) return null
   return <CatalogView key={userId} items={current ? current.items : prefetched ?? null} failed={current?.failed} message={current?.message} refreshing={!!current && current.request !== retry} loadDetail={loadDetail} detailCache={details}
-    onRetry={() => setRetry(value => value + 1)} loadVideo={enabled && userId ? loadVideo : undefined} onBack={onBack} historyScope={userId ?? 'unavailable'} />
+    onRetry={() => setRetry(value => value + 1)} loadVideo={enabled && userId && tier === 'PLUS' ? loadVideo : undefined} onBack={onBack} historyScope={userId ?? 'unavailable'} />
 }
 
 type DetailLoader = (id: string, signal: AbortSignal) => Promise<CatalogBrowseExercise>
@@ -192,9 +194,7 @@ function ExerciseDetail({ exercise, instructionNote, loadVideo, fromCatalog }: {
       </div>
       {aliases.length > 0 && <p className={styles.aliases}>별칭 · {aliases.join(', ')}</p>}
     </Card>
-    <Card>
-      <ExerciseDemoVideo exerciseId={exercise.id} load={loadVideo} />
-    </Card>
+    {loadVideo && <ExerciseDemoVideo exerciseId={exercise.id} load={loadVideo} />}
     <Card className={styles.instructions}>
       <details>
         <summary><span>운동 자세 및 방법</span><span className={styles.chevron} aria-hidden="true" /></summary>

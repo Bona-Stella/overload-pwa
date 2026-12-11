@@ -16,8 +16,8 @@ type OtpExample = 'success' | 'invalid' | 'limited' | 'expired' | 'failed'
 const code = '123456'
 const email: Identity = { provider: 'email', id: 'review-email' }
 const google: Identity = { provider: 'google', id: 'review-google' }
-const verified = { status: 'VERIFIED', maskedEmail: 'r***@example.test', emailLoginLinked: false, emailProof: null } as const
-const required: Contact = { status: 'REQUIRED', candidate: { id: 'review-candidate', maskedEmail: 'r***@example.test' } }
+const verified = { status: 'VERIFIED', maskedEmail: 'r•••@e•••.test', emailLoginLinked: false, emailProof: null } as const
+const required: Contact = { status: 'REQUIRED', candidate: { id: 'review-candidate', maskedEmail: verified.maskedEmail } }
 
 export function Front18Account({ onBack }: { onBack: () => void }) {
   const [fixture] = useState(() => {
@@ -25,7 +25,7 @@ export function Front18Account({ onBack }: { onBack: () => void }) {
     let otp: OtpExample = 'success', readUnavailable = 0, retryRead = false
     let lifetime: AbortController | undefined
     const api = Object.assign(new AuthApi(async () => { throw new AuthError('NETWORK') }), {
-      session: async () => ({ userId: scope.userId }), refreshCsrf: async () => {}, clearCsrf: ignore,
+      session: async () => ({ userId: scope.userId, tier: 'FREE' }), refreshCsrf: async () => {}, clearCsrf: ignore,
       devices: async () => ({ userId: scope.userId, currentDeviceId: null, devices: [] }),
       contact: async () => contact.status === 'VERIFIED' ? { ...contact, emailLoginLinked: identities.includes(email) } : contact,
       identities: (signal?: AbortSignal) => {
