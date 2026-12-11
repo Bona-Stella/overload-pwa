@@ -29,6 +29,7 @@ export function onlineIssue(error: unknown): string {
   if (error instanceof LocalStoreError) return error.message
   const e = error as { code?: string; status?: number }
   if (e?.code === 'DATA_GENERATION_MISMATCH') return '운동 데이터가 변경됐어요. 로그인 상태와 운동 정보를 다시 확인해 주세요.'
+  if (e?.code === 'WORKOUT_GENERATION_UNVERIFIED') return '이 기기와 서버의 운동 데이터 상태가 일치하지 않아요. 연결된 서버를 확인한 뒤 다시 시도해 주세요.'
   if (e?.status === 401 || e?.code === 'SESSION_CHANGED' || e?.code === 'OWNER_MISMATCH') return '로그인 상태를 다시 확인해 주세요.'
   if (e?.code === 'CSRF_INVALID') return '보안 확인이 만료됐어요. 다시 시도해 주세요.'
   if (e?.code === 'ACTIVE_SESSION_EXISTS') return '이미 진행 중인 운동이 있어요. 현재 운동을 확인해 주세요.'
@@ -250,7 +251,12 @@ export class WorkoutOnlineController {
           return
         }
         if (keepDraftScope && previous.detail?.status !== 'ACTIVE') this.set({ ...empty(), userId: context.userId })
-        this.failure(error, true)
+        if ((error as { code?: string } | null)?.code === 'WORKOUT_GENERATION_UNVERIFIED') {
+          this.cancelSettingsRead()
+          this.set({ ...empty(), userId: context.userId, status: 'ready', issue: onlineIssue(error), issueCode: 'WORKOUT_GENERATION_UNVERIFIED' })
+        } else if ((error as { code?: string } | null)?.code === 'REQUEST_SUPERSEDED' && !previous.data) {
+          this.failure(new WorkoutApiError('WORKOUT_GENERATION_UNVERIFIED'), true)
+        } else this.failure(error, true)
       }
     }
     finally {

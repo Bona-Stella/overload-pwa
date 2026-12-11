@@ -108,18 +108,23 @@ export class WorkoutApi {
   }
   weightReview(scope:Scope,id:string,signal:AbortSignal){return this.call<SavedReview>(scope,'/api/v1/workout-sessions/'+id+'/weight-review','GET',undefined,signal,savedReview,id)}
   approveReview(scope:Scope,id:string,body:ReviewApproval,signal:AbortSignal){return this.call<SavedReview>(scope,'/api/v1/workout-sessions/'+id+'/weight-review-approvals','POST',body,signal,savedReview,id)}
-  async bootstrap(userId: string, signal: AbortSignal): Promise<{ scope: Scope; exercises: StandardExercise[]; manufacturers: Manufacturer[]; settings: WorkoutSettingsResponse; manufacturerPreferences: ManufacturerPreferences; routines: RoutineList['routines'] }> {
+  async readBootstrapScope(userId: string, signal: AbortSignal) {
     const result = await this.transport.workoutRequest(userId, '/api/v1/routines', 'GET', undefined, signal)
     if (!v.routineList(result.data)) throw new WorkoutApiError('RESPONSE_INVALID')
     const scope = { userId, dataGeneration: result.data.dataGeneration }
     envelope(result.data, scope)
+    return { scope, routines: result.data.routines }
+  }
+  async bootstrap(userId: string, signal: AbortSignal): Promise<{ scope: Scope; exercises: StandardExercise[]; manufacturers: Manufacturer[]; settings: WorkoutSettingsResponse; manufacturerPreferences: ManufacturerPreferences; routines: RoutineList['routines'] }> {
+    const { scope, routines } = await this.readBootstrapScope(userId, signal)
+    if (retiredWorkoutScope(scope)) throw new WorkoutApiError('WORKOUT_GENERATION_UNVERIFIED')
     const [catalog, manufacturers, settings, preferences] = await Promise.all([
       this.catalog(userId, signal),
       this.manufacturers(userId, signal),
       this.getWorkoutSettings(scope, signal),
       this.manufacturerPreferences(scope, signal),
     ])
-    return { scope, exercises: catalog, manufacturers, settings, manufacturerPreferences: preferences, routines: result.data.routines }
+    return { scope, exercises: catalog, manufacturers, settings, manufacturerPreferences: preferences, routines }
   }
   async catalog(userId: string, signal: AbortSignal): Promise<StandardExercise[]> {
     const { status, data } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/search-data', 'GET', undefined, signal)

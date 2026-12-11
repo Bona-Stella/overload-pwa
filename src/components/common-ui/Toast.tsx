@@ -9,7 +9,8 @@ export type ToastMessage = {
   message: string
 }
 
-const durationByTone = { success: 4000, error: 7000, warning: 7000, info: 4000 }
+export const successFeedbackDuration = 4000
+const durationByTone = { success: successFeedbackDuration, error: 7000, warning: 7000, info: 4000 }
 
 type ToastProps = {
   toast: ToastMessage | null

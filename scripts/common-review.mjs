@@ -1,7 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { access, mkdir, readFile, open, rename, rm, writeFile } from 'node:fs/promises'
+import { access, copyFile, mkdir, readFile, readdir, open, rename, rm, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
 import { createServer } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -11,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs, parseEnv } from 'node:util'
 import { verifyV22Ownership } from '../tests/fixtures/v22-environment.mjs'
 import { reviewAccess } from './home-review-access.mjs'
+import { reviewTrace } from './catalog-review-trace.ts'
 
 const frontend = fileURLToPath(new URL('../', import.meta.url))
 const backend = resolve(frontend, '../overload-server')
@@ -38,6 +40,19 @@ async function writeState(path, value) {
   const temporary = path + '.' + randomUUID()
   await writeFile(temporary, value, { flag: 'wx', mode: 0o600 })
   await rename(temporary, path)
+}
+
+async function retainReviewAssets(from, to) {
+  const names = await readdir(from).catch(error => {
+    if (error.code !== 'ENOENT') throw error
+    return []
+  })
+  for (const name of names) {
+    if (!/^[a-zA-Z0-9_.-]+\.(js|css|woff2?|svg|png|mp4|webp)$/.test(name)) continue
+    await copyFile(join(from, name), join(to, name), constants.COPYFILE_EXCL).catch(error => {
+      if (error.code !== 'EEXIST') throw error
+    })
+  }
 }
 
 async function readExerciseDemo() {
@@ -162,8 +177,8 @@ async function serve(action, options) {
   const currentPath = join(privateState, developerBaseline ? 'developer-baseline' : 'current')
   const exerciseDemo = options['exercise-demo'] ? await readExerciseDemo() : undefined
   const { java, lan, docker, openReviewDatabase } = await preflight(port, lanIp)
-  const [vite, { default: react }, { buildReviewHtml, reviewFixtureEntry }, { appShell }] = await Promise.all([
-    import('vite'), import('@vitejs/plugin-react'), import('../tests/fixtures/review-server.mjs'), import('./pwa-build.ts'),
+  const [vite, { default: react }, { buildReviewHtml, reviewFixtureEntry }, { appShell }, { isAppVersion }] = await Promise.all([
+    import('vite'), import('@vitejs/plugin-react'), import('../tests/fixtures/review-server.mjs'), import('./pwa-build.ts'), import('../src/pwa/version-policy.ts'),
   ]).catch(error => {
     if (error.code === 'ERR_MODULE_NOT_FOUND') throw new Error('Frontend dependencies are missing. Run npm ci.')
     throw error
@@ -221,13 +236,49 @@ async function serve(action, options) {
       }
       if (!/^\d{6}$/.test(developerOtp)) throw new Error('Invalid developer review OTP configuration.')
     }
+    const { version } = JSON.parse(await readFile(join(frontend, 'package.json'), 'utf8'))
+    if (!isAppVersion(version)) throw new Error('Invalid package.json app version')
+    const origins = [`http://${localhost}:${port}`, `http://localhost:${port}`]
+    if (lan) origins.push(`http://${lan.address}:${port}`)
+    const outDir = join(output, 'frontend-' + version)
+    const staged = outDir + '-' + randomUUID()
+    try {
+      await vite.build({
+        configFile: false, mode: 'ui-review', envDir: false, logLevel: 'warn',
+        define: { 'import.meta.env.VITE_HTTP_WORKOUT_REVIEW_ORIGIN': JSON.stringify(origins[2] ?? ''),
+          ...(developerBaseline && { __OVERLOAD_REVIEW_RECOVERY_OWNER__: JSON.stringify('3c395d21-a451-47af-88fe-6951aaa4c5d7') }) },
+        build: { outDir: staged, emptyOutDir: true },
+        plugins: [react(), appShell(version), reviewFixtureEntry(accountEntry)],
+      })
+      await buildReviewHtml(staged, ['common-ui-preview.html'])
+      const release = JSON.parse(await readFile(join(staged, 'release.json'), 'utf8'))
+      if (release.version !== version) throw new Error('Review bundle version does not match package.json')
+      const existing = await readOptional(join(outDir, 'release.json'))
+      if (existing !== null) {
+        if (existing !== JSON.stringify(release)
+          || await readFile(join(outDir, 'sw.js'), 'utf8') !== await readFile(join(staged, 'sw.js'), 'utf8')) {
+          throw new Error('The review release already exists with different app files. Increase the version before publishing.')
+        }
+        await retainReviewAssets(join(staged, 'review-assets'), join(outDir, 'review-assets'))
+        await writeState(join(outDir, 'common-ui-preview.html'), await readFile(join(staged, 'common-ui-preview.html'), 'utf8'))
+      } else {
+        for (const name of await readdir(output)) {
+          if (name === 'frontend' || name.startsWith('frontend-') && isAppVersion(name.slice('frontend-'.length))) {
+            await retainReviewAssets(join(output, name, 'assets'), join(staged, 'assets'))
+          }
+        }
+        await rename(staged, outDir)
+      }
+    } finally {
+      await rm(staged, { recursive: true, force: true })
+    }
     const key = randomBytes(32).toString('hex')
     const runId = randomUUID()
     processState = await startBackend(java, {
       runId, date, scenarios: selectedScope ?? (initialized ? 'none' : initialScope ?? 'all'), databasePort: database.port,
       password: database.password, cluster: database.cluster, key, routineShareHmacKey, exerciseDemo,
       emailAesKey: database.emailAesKey, emailSearchKey: database.emailSearchKey,
-      developerOtp, initialized: Boolean(initialized),
+      developerOtp, initialized: Boolean(initialized), appLatestVersion: version,
     }, directory, classpath)
     const evidence = await waitFor(Promise.race([
       processState.ready,
@@ -236,17 +287,8 @@ async function serve(action, options) {
     if (evidence.runId !== runId || evidence.backendPid !== processState.child.pid) throw new Error('Review Backend identity mismatch.')
     await verifyV22Ownership(evidence)
     evidence.reviewControlKey = key
-    const origins = [`http://${localhost}:${port}`, `http://localhost:${port}`]
-    if (lan) origins.push(`http://${lan.address}:${port}`)
-    const outDir = join(output, 'frontend')
-    await vite.build({
-      configFile: false, mode: 'ui-review', envDir: false, logLevel: 'warn',
-      define: { 'import.meta.env.VITE_HTTP_WORKOUT_REVIEW_ORIGIN': JSON.stringify(origins[2] ?? '') },
-      build: { outDir, emptyOutDir: true },
-      plugins: [react(), appShell(), reviewFixtureEntry(accountEntry)],
-    })
-    await buildReviewHtml(outDir, ['common-ui-preview.html'])
     const accessReview = reviewAccess(evidence, origins, lan, developerBaseline ? undefined : database.prepareOtpRequest, developerOtp)
+    const trace = reviewTrace(join(output, 'gateway.jsonl'), 'common-review')
     gateway = await vite.preview({
       configFile: false, mode: 'ui-review', envDir: false, logLevel: 'warn', build: { outDir },
       preview: { host: lan ? '0.0.0.0' : localhost, port, strictPort: true, proxy: {}, cors: false },
@@ -262,7 +304,17 @@ async function serve(action, options) {
               res.writeHead(204, { 'Cache-Control': 'no-store' }).end()
               return
             }
-            void accessReview(req, res, next).catch(() => {
+            trace.observe(req, res, true)
+            void accessReview(req, res, () => {
+              const url = new URL(req.url, origins[0])
+              if (['/', '/index.html', '/sw.js', '/release.json'].includes(url.pathname) || url.searchParams.has('overload-release')) {
+                res.setHeader('Cache-Control', 'no-store')
+                delete req.headers['if-none-match']
+                delete req.headers['if-modified-since']
+              }
+              if (url.pathname === '/') req.url = '/index.html' + url.search
+              next()
+            }).catch(() => {
               if (!res.headersSent && !res.destroyed) res.writeHead(502).end('Review Backend unavailable')
             })
           })
@@ -272,6 +324,8 @@ async function serve(action, options) {
     const state = { port, key, origins, email: evidence.reviewEmail, schema: evidence.schema, date }
     const health = await fetch(origins[0] + '/api/v1/health', { signal: AbortSignal.timeout(5_000) })
     if (!health.ok || (await health.json()).status !== 'UP') throw new Error('Integrated review health failed.')
+    const versionResponse = await fetch(origins[0] + '/api/v1/app-version', { signal: AbortSignal.timeout(5_000) })
+    if (!versionResponse.ok || (await versionResponse.json()).latestVersion !== version) throw new Error('Review backend and bundle versions do not match.')
     if (!initialized) await writeState(initializedPath, 'ready')
     if (action === 'reset') await writeState(currentPath, dataset)
     await writeState(activePath, JSON.stringify(state))

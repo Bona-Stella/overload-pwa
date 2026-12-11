@@ -59,6 +59,29 @@ export class CombinationMemoStore {
     return this.discardAccountGenerations(userId)
   }
 
+  async resetReviewGeneration(scope: Scope, previous: string, allowed: () => boolean) {
+    const db = await this.open()
+    return new Promise<boolean>((resolve, reject) => {
+      const tx = db.transaction(storeName, 'readwrite')
+      const store = tx.objectStore(storeName)
+      const mark = ['workoutGeneration', scope.userId]
+      const range = IDBKeyRange.bound([scope.userId], [scope.userId, []])
+      const marker = store.get(mark)
+      const docs = store.getAll(range)
+      let reset = false
+      tx.oncomplete = () => resolve(reset)
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'))
+      docs.onsuccess = () => {
+        if (!allowed() || marker.result !== undefined && marker.result !== previous && marker.result !== scope.dataGeneration
+          || docs.result.some(value => !value || value.userId !== scope.userId || !counter(value.dataGeneration)
+            || value.draft !== null || value.queued !== null || value.frozen !== null)) return
+        store.delete(range)
+        store.put(scope.dataGeneration, mark)
+        reset = true
+      }
+    })
+  }
+
   private async discardAccountGenerations(userId: string, generation?: string) {
     const db = await this.open()
     return new Promise<void>((resolve, reject) => {

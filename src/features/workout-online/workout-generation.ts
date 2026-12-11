@@ -69,3 +69,11 @@ export function workoutGenerationEvent(event: StorageEvent, userId: string): Sco
   return event.key === prefix + userId && counter(event.newValue)
     ? { userId, dataGeneration: event.newValue } : null
 }
+
+export function replaceReviewGeneration(scope: Scope, previous: string) {
+  if (withdrawnWorkoutAccount(scope.userId) || confirmedWorkoutGeneration(scope.userId) !== previous ||
+    localStorage.getItem(prefix + scope.userId) !== previous) return false
+  localStorage.setItem(prefix + scope.userId, scope.dataGeneration)
+  observed.set(scope.userId, scope.dataGeneration)
+  return true
+}

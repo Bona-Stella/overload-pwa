@@ -2,7 +2,7 @@ import react from '@vitejs/plugin-react'
 import { BlockList } from 'node:net'
 import { networkInterfaces } from 'node:os'
 import { createLogger, defineConfig, loadEnv } from 'vite'
-import type { Plugin, ProxyOptions } from 'vite'
+import type { ConfigEnv, Plugin, ProxyOptions, UserConfig } from 'vite'
 import { appShell } from './scripts/pwa-build.ts'
 import { reviewTrace } from './scripts/catalog-review-trace.ts'
 import { refreshIcon } from './src/components/icons/refresh.ts'
@@ -44,7 +44,7 @@ function reviewAccess(lanIp: string | undefined, hasBackend: boolean): Plugin {
   }
 }
 
-export default defineConfig(({ command, mode, isPreview }) => {
+export function overloadViteConfig({ command, mode, isPreview }: ConfigEnv, version?: string): UserConfig {
   const review = command === 'serve' && mode === 'ui-review' && !isPreview
   const lanIp = review ? process.env.OVERLOAD_REVIEW_LAN_IP : undefined
   // The LAN review app only connects to a backend selected explicitly by its operator.
@@ -78,7 +78,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
   } : undefined
   return {
     customLogger: logger,
-    plugins: [react(), settingsReloadIcon(), appShell(), ...(review ? [reviewAccess(lanIp, !!target)] : []), ...(trace ? [previewTrace] : [])],
+    plugins: [react(), settingsReloadIcon(), appShell(version), ...(review ? [reviewAccess(lanIp, !!target)] : []), ...(trace ? [previewTrace] : [])],
     ...(review ? { cacheDir: 'node_modules/.vite-ui-review' } : {}),
     server: {
       host: review ? (lanIp ? '0.0.0.0' : '127.0.0.1') : true,
@@ -100,4 +100,6 @@ export default defineConfig(({ command, mode, isPreview }) => {
       } : {}),
     },
   }
-})
+}
+
+export default defineConfig(config => overloadViteConfig(config))

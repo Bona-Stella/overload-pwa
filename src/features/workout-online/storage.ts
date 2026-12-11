@@ -138,6 +138,33 @@ export class WorkoutStore {
   discardWithdrawnAccount(userId: string) {
     return this.discardAccountGenerations(userId)
   }
+  resetReviewGeneration(scope: Scope, previous: string, allowed: () => boolean) {
+    const owner = scope.userId
+    const range = (prefix: string[]) => IDBKeyRange.bound(prefix, [...prefix, []])
+    return this.run(['meta', 'startAttempts', 'sessionCopies', 'localWorkouts'], 'readwrite', async tx => {
+      const meta = tx.objectStore('meta'), mark = ['workoutGeneration', owner]
+      const copies = tx.objectStore('sessionCopies')
+      const permit: unknown = await request(meta.get('offlineResume'))
+      const marker: unknown = await request(meta.get(mark))
+      if (marker !== undefined && marker !== previous && marker !== scope.dataGeneration ||
+        permit !== undefined && !offlinePermit(permit)) return false
+      const [starts, workouts, takeovers, closed, cached] = await Promise.all([
+        request(tx.objectStore('startAttempts').count(range([owner]))),
+        request(tx.objectStore('localWorkouts').count(range([owner]))),
+        request(meta.count(range(['takeover', owner]))),
+        request(meta.getAll(range(['closedWrite', owner]))),
+        request(copies.getAll(range([owner]))),
+      ])
+      if (!allowed() || starts || workouts || takeovers || offlinePermit(permit) && permit.userId === owner
+        || closed.some(value => !object(value) || !['CONFIRMED', 'REVIEWED'].includes(String(value.status)))
+        || cached.some(value => !object(value) || !counter(value.dataGeneration)
+          || !copyReference(value, { userId: owner, dataGeneration: value.dataGeneration }) || value.server.status === 'ACTIVE')) return false
+      await request(copies.delete(range([owner])))
+      await request(meta.delete(range(['closedWrite', owner])))
+      await request(meta.put(scope.dataGeneration, mark))
+      return true
+    })
+  }
   private discardAccountGenerations(userId: string, generation?: string) {
     return this.run(['meta', 'startAttempts', 'sessionCopies', 'localWorkouts'], 'readwrite', async tx => {
       const meta = tx.objectStore('meta'), mark = ['workoutGeneration', userId]

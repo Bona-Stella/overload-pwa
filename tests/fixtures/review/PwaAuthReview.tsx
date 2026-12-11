@@ -19,6 +19,8 @@ import { useAccountTier } from '../../../src/features/auth/context.ts'
 import { usePreviewHref } from './preview-tier.ts'
 import { SettingsMain } from '../../../src/features/settings/SettingsMain.tsx'
 import { PwaStatusView } from '../../../src/pwa/PwaStatus.tsx'
+import { AppUpdateView } from '../../../src/pwa/AppUpdateBoundary.tsx'
+import { releaseNotes } from '../../../src/pwa/release-notes.ts'
 import type { UpdateBlock } from '../../../src/pwa/PwaStatus.tsx'
 import type { PwaVersion } from '../../../src/pwa/registration.ts'
 import { navigateBack, useScreenHistory } from '../../../src/app/navigation.ts'
@@ -136,6 +138,7 @@ type VersionCase = keyof typeof versionCases
 export function PwaStatusReview({ onBack }: { onBack: () => void }) {
   const [mode, setMode] = useState<VersionCase>('unconfirmed')
   const [platform, setPlatform] = useState('ios')
+  const [prompt, setPrompt] = useState(false)
   const feedback = useSuccessToast('pwa-install-review')
   const updateBlock: UpdateBlock | undefined = mode === 'workout' || mode === 'unsaved' ? mode : undefined
   const version: PwaVersion = mode === 'workout' || mode === 'unsaved' ? 'waiting' : mode
@@ -149,17 +152,26 @@ export function PwaStatusReview({ onBack }: { onBack: () => void }) {
           <option value="unsupported">설치 이벤트가 없는 브라우저</option>
           <option value="standalone">설치형 PWA</option>
         </select></label>
-        <label>앱 버전 상태 <select value={mode} onChange={event => setMode(event.target.value as VersionCase)}>
+        <label>앱 버전 상태 <select value={mode} onChange={event => { setPrompt(false); setMode(event.target.value as VersionCase) }}>
           {Object.entries(versionCases).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
         <Button onClick={onBack}>검토 메뉴</Button>
       </div>
     </details>
-    <PwaStatusView review version={version} release={version === 'current' ? 'v1.0.3' : undefined} latest ios={platform === 'ios'} standalone={platform === 'standalone'}
-      checkUpdateBlock={async () => updateBlock}
-      onCheck={async () => { if (mode === 'failed') return 'failed'; setMode('current'); return 'current' }}
-      onInstall={platform === 'native' ? async () => feedback.show('Mock에서 브라우저 설치 기능 선택을 확인했어요.', 'info') : undefined}
-      onApply={() => setMode('updating')} />
+    <AppUpdateView currentVersion="0.1.0" state={{ version, prompt, applying: version === 'updating',
+      kind: 'optional', issue: updateBlock, notes: releaseNotes,
+      policy: { latestVersion: '0.2.2', minimumSupportedVersion: '0.1.0' } }}
+      onDismiss={() => setPrompt(false)} onApply={() => { if (!updateBlock) setMode('updating') }}>
+      <PwaStatusView version={version} release="v0.1.0" ios={platform === 'ios'} standalone={platform === 'standalone'}
+        updateAvailable={version === 'waiting'} onCheck={async () => {
+          if (version === 'waiting') { setPrompt(true); return false }
+          setMode('checking')
+          await new Promise(resolve => window.setTimeout(resolve, 650))
+          setMode('current')
+          return true
+        }}
+        onInstall={platform === 'native' ? async () => feedback.show('Mock에서 브라우저 설치 기능 선택을 확인했어요.', 'info') : undefined} />
+    </AppUpdateView>
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} />
   </>
 }

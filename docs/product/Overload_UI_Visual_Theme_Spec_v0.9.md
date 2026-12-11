@@ -221,7 +221,7 @@ Onyx 전역 배경과 Dusty Blue `--accent`를 사용한다. 루틴에 한정된
 
 ### PWA 관리·인증·브랜드 최종 규격
 
-- 앱 버전 행은 36px 아이콘 표면에 18px Info와 1.65px 선을 적용한다. 확인된 버전과 `(최신)`은 Primary Text, 보통 링크는 Dusty Blue, 실패 재확인은 기존 오류 토큰을 사용한다. 진행 점은 450ms마다 1~3개를 표시하고 세 점의 너비를 고정한다. 모션 감소에서는 세 점을 고정한다. [앱 관리 스타일](../../src/pwa/PwaStatus.module.css)
+- 앱 버전 행은 36px 아이콘 표면에 18px Info와 1.65px 선을 적용한다. 제목 아래에는 현재 실행 버전을 보조 문구 규격으로 표시한다. 오른쪽 한 줄에서 보통 링크는 Dusty Blue, 최신 확인 체크는 완료 토큰, 실패 재확인은 기존 오류 토큰을 사용한다. 진행 점은 450ms마다 1~3개를 표시하고 세 점의 너비를 고정한다. 모션 감소에서는 세 점을 고정한다. [앱 관리 스타일](../../src/pwa/PwaStatus.module.css)
 - 인증 화면은 Onyx 바탕과 공식 흰색 OVERLOAD 워드마크를 사용한다. 워드마크는 원본 비율을 유지하며 최대 너비 250px이다. 슬로건은 `기록하고, 더 강해지다.`다. Google 버튼, 이메일·OTP 입력과 주요 버튼의 외곽은 동일한 폭에 높이 50px, 모서리 12px, 테두리 1px로 맞춘다. 폼 간격은 12px이며 주요 버튼은 Dusty Blue, OTP 만료는 기존 오류 토큰을 사용한다. [공통 인증 화면 스타일](../../src/features/auth/LoginScreens.module.css)
 - Electric Blue는 검은 바탕의 두 줄 앱 아이콘과 인증 이메일 워드마크에 사용한다. 기본 192·512px, Maskable 512px, Apple Touch 180px를 제공하며 별도 SVG favicon은 기존 정책을 유지한다. 인증 이메일 미리보기는 검은 헤더, Off White 인증번호, 최종 슬로건을 사용한다. [매니페스트](../../public/manifest.webmanifest) · [이메일 미리보기](../../scripts/review/otp-email-preview.html)
 

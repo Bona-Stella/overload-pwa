@@ -3,33 +3,39 @@ const shell = __SHELL_CONFIG__
 const prefix = 'overload-static-shell-v1-'
 const cacheName = prefix + shell.id
 const publicAssets = shell.assets.filter(asset => asset.path.startsWith('/') && !asset.path.startsWith('//') && !asset.path.startsWith('/api/'))
-const paths = new Set(publicAssets.map(asset => asset.path))
+const paths = new Map(publicAssets.map(asset => [asset.path, asset]))
 let requestedActivation = false
+async function verifiedAsset(asset) {
+  const response = await fetch(asset.path + '?overload-release=' + shell.id, {
+    credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15_000),
+  })
+  if (!response.ok || response.type === 'opaque') throw Error('App shell unavailable')
+  const bytes = await response.clone().arrayBuffer()
+  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), n => n.toString(16).padStart(2, '0')).join('')
+  if (digest !== asset.sha256) throw Error('App shell differs from this build')
+  return response
+}
 async function compatibleDatabase() {
   // Read the version only. Abort creation when no database exists; never migrate/write workout data.
   return new Promise((resolve, reject) => {
     const opening = indexedDB.open('overload.workout.v1')
     let absent = false
     opening.onupgradeneeded = () => { absent = true; opening.transaction.abort() }
-    opening.onerror = () => absent ? resolve() : reject(Error('Local storage compatibility could not be checked'))
+    opening.onerror = () => absent ? resolve(0) : reject(Error('Local storage compatibility could not be checked'))
     opening.onblocked = () => reject(Error('Local storage compatibility check blocked'))
     opening.onsuccess = () => {
       const db = opening.result, version = db.version
       db.close()
-      version <= 3 ? resolve() : reject(Error('Newer workout storage: keep the installed app'))
+      version <= 3 ? resolve(version) : reject(Error('Newer workout storage: keep the installed app'))
     }
   })
 }
 self.addEventListener('install', event => event.waitUntil((async () => {
   await compatibleDatabase()
-  const verified = await Promise.all(publicAssets.map(async asset => {
-    const response = await fetch(asset.path, { credentials: 'omit', cache: 'reload', redirect: 'error' })
-    if (!response.ok || response.type === 'opaque') throw Error('App shell unavailable')
-    const bytes = await response.clone().arrayBuffer()
-    const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), n => n.toString(16).padStart(2, '0')).join('')
-    if (digest !== asset.sha256) throw Error('App shell differs from this build')
-    return [asset.path, response]
-  }))
+  const verified = []
+  for (let index = 0; index < publicAssets.length; index += 6) {
+    verified.push(...await Promise.all(publicAssets.slice(index, index + 6).map(async asset => [asset.path, await verifiedAsset(asset)])))
+  }
   const cache = await caches.open(cacheName)
   await Promise.all(verified.map(([path, response]) => cache.put(path, response)))
 })()))
@@ -46,17 +52,21 @@ self.addEventListener('message', event => {
     return
   }
   const type = event.data?.type
-  if (!['APPLY_RELEASE', 'CLAIM_RELEASE'].includes(type) || event.data.id !== shell.id) return
+  if (!['APPLY_RELEASE', 'CLAIM_RELEASE', 'CHECK_RELEASE_WINDOW'].includes(type) || event.data.id !== shell.id) return
   event.waitUntil((async () => {
     try {
-      await compatibleDatabase()
+      const database = await compatibleDatabase()
+      if (type === 'CHECK_RELEASE_WINDOW' && database !== 0 && database !== 3) {
+        port.postMessage({ error: 'activation' })
+        return
+      }
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       if (windows.length !== 1 || windows[0].id !== event.source.id) {
         port.postMessage({ error: 'other-windows' })
         return
       }
       if (type === 'CLAIM_RELEASE') await self.clients.claim()
-      else {
+      else if (type === 'APPLY_RELEASE') {
         requestedActivation = true
         await self.skipWaiting()
       }
@@ -70,6 +80,7 @@ self.addEventListener('fetch', event => {
   const url = new URL(event.request.url)
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.search) return
   const path = event.request.mode === 'navigate' && ['/', '/account'].includes(url.pathname) ? '/index.html' : url.pathname
-  if (!paths.has(path)) return
-  event.respondWith((async () => (await (await caches.open(cacheName)).match(path)) ?? fetch(event.request))())
+  const asset = paths.get(path)
+  if (!asset) return
+  event.respondWith((async () => (await (await caches.open(cacheName)).match(path)) ?? verifiedAsset(asset))())
 })

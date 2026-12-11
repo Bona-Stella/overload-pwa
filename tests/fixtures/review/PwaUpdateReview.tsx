@@ -8,11 +8,14 @@ import { SettingsMain } from '../../../src/features/settings/SettingsMain.tsx'
 import { AppUpdateView } from '../../../src/pwa/AppUpdateBoundary.tsx'
 import { PwaStatusView } from '../../../src/pwa/PwaStatus.tsx'
 import { updateKind } from '../../../src/pwa/version-policy.ts'
+import { releaseNotes } from '../../../src/pwa/release-notes.ts'
 import styles from './CommonUiPreview.module.css'
 
 type State = ComponentProps<typeof AppUpdateView>['state']
 const cases = {
   current: '최신 버전',
+  checking: '버전 확인 중',
+  policy: '버전 확인 실패',
   optional: '선택 업데이트',
   required: '필수 업데이트',
   preparing: '다운로드 중',
@@ -31,14 +34,14 @@ const ignore = () => {}
 export default function PwaUpdateReview() {
   const query = new URLSearchParams(location.search)
   const frame = query.get('updateFrame')
-  if (frame && Object.hasOwn(cases, frame)) return <UpdateFrame scenario={frame as Scenario} next={query.get('next') === '0.3.0' ? '0.3.0' : '0.2.0'} />
+  if (frame && Object.hasOwn(cases, frame)) return <UpdateFrame scenario={frame as Scenario} next={query.get('next') === '0.3.0' ? '0.3.0' : '0.2.2'} />
   return <UpdateControls />
 }
 
 function UpdateControls() {
   const href = usePreviewHref()
   const [scenario, setScenario] = useState<Scenario>('current')
-  const [next, setNext] = useState('0.2.0')
+  const [next, setNext] = useState('0.2.2')
   const [reset, setReset] = useState(0)
   return <AppShell authenticated={false} tab="settings" onNavigate={ignore}>
     <h1>앱 업데이트</h1>
@@ -48,9 +51,9 @@ function UpdateControls() {
         {Object.entries(cases).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
       <label>Mock 최신 버전 <select value={next} onChange={event => setNext(event.target.value)}>
-        <option>0.2.0</option><option>0.3.0</option>
+        <option>0.2.2</option><option>0.3.0</option>
       </select></label>
-      <Button onClick={() => { setScenario('current'); setNext('0.2.0'); setReset(value => value + 1) }}>초기화</Button>
+      <Button onClick={() => { setScenario('current'); setNext('0.2.2'); setReset(value => value + 1) }}>초기화</Button>
     </div>
     <iframe key={`${scenario}:${next}:${reset}`} className={styles.updateFrame} title="앱 업데이트 검수"
       src={href('updateFrame=' + scenario + '&next=' + next)} />
@@ -58,13 +61,14 @@ function UpdateControls() {
 }
 
 function initialState(scenario: Scenario, next: string): State {
-  const policy = { latestVersion: scenario === 'current' ? '0.1.0' : next, minimumSupportedVersion: scenario === 'required' ? next : '0.1.0' }
+  const noUpdate = scenario === 'current' || scenario === 'checking' || scenario === 'policy'
+  const policy = { latestVersion: noUpdate ? '0.1.0' : next, minimumSupportedVersion: scenario === 'required' ? next : '0.1.0' }
   const kind = updateKind('0.1.0', policy)
   const applying = scenario === 'preparing' || scenario === 'updating'
-  const issue = scenario === 'current' || scenario === 'optional' || scenario === 'required' || scenario === 'preparing' || scenario === 'updating'
+  const issue = scenario === 'current' || scenario === 'checking' || scenario === 'optional' || scenario === 'required' || scenario === 'preparing' || scenario === 'updating'
     ? undefined : scenario
-  return { policy, kind, prompt: kind === 'optional', applying, issue,
-    version: scenario === 'current' ? 'current' : scenario === 'preparing' || scenario === 'updating'
+  return { policy, kind, prompt: kind === 'optional', applying, issue, notes: next === '0.2.2' ? releaseNotes : undefined,
+    version: scenario === 'current' ? 'unconfirmed' : scenario === 'checking' || scenario === 'preparing' || scenario === 'updating'
       ? scenario : issue ? 'failed' : 'waiting' }
 }
 
@@ -83,10 +87,16 @@ function UpdateFrame({ scenario, next }: { scenario: Scenario; next: string }) {
     <AppShell authenticated tab="settings" onNavigate={ignore}>
       <SettingsMain review tier={tier} account={{ email: 'r•••@e•••.test', loginMethod: 'email', deviceCount: 1 }}
         onAccount={ignore} onRest={ignore} onCatalog={ignore} onLogout={ignore}
-        reviewPwa={<PwaStatusView version={state.version} release={'v' + current} latest={state.kind === 'current'}
-          live updateKind={state.kind} policyVersion={state.policy?.latestVersion} onCheck={async () => {
-            if (state.kind === 'optional') setState(previous => ({ ...previous, prompt: true }))
-            return state.version
+        reviewPwa={<PwaStatusView version={state.version} release={'v' + current}
+          updateAvailable={state.kind === 'optional'} onCheck={async () => {
+            if (state.kind === 'optional') {
+              setState(previous => ({ ...previous, prompt: true }))
+              return false
+            }
+            setState(previous => ({ ...previous, version: 'checking', issue: undefined }))
+            await new Promise(resolve => window.setTimeout(resolve, 650))
+            setState(previous => ({ ...previous, version: 'current' }))
+            return true
           }} />} />
     </AppShell>
   </AppUpdateView>

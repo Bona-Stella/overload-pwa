@@ -63,13 +63,13 @@ type RestTimerAudioOptions = {
 }
 
 const submissionKey = (userId: string) => `overload.rest-alert-submissions.v1:${userId}`
-export function discardEarlierRestAudio(scope: Scope) {
+export function discardEarlierRestAudio(scope: Scope, all = false) {
   const key = submissionKey(scope.userId)
   const raw = localStorage.getItem(key)
   if (raw === null) return
   let generation: unknown
   try { generation = JSON.parse(raw)?.dataGeneration } catch { /* Clear an unreadable submission history. */ }
-  if (!counter(generation) || BigInt(generation) < BigInt(scope.dataGeneration)) localStorage.removeItem(key)
+  if (all || !counter(generation) || BigInt(generation) < BigInt(scope.dataGeneration)) localStorage.removeItem(key)
 }
 
 function submittedAlerts(key: string, workoutId: string): string[] {

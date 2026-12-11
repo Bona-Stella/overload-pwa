@@ -10,7 +10,6 @@ import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { PwaStatus } from '../../pwa/PwaStatus.tsx'
-import type { UpdateBlock } from '../../pwa/PwaStatus.tsx'
 import { useCardioEstimate } from './useCardioEstimate.ts'
 import type { AccountTier } from '../auth/api.ts'
 import styles from './SettingsMain.module.css'
@@ -19,14 +18,13 @@ type Click = MouseEventHandler<HTMLButtonElement>
 type LoginMethod = 'email' | 'google'
 type AccountSummary = { email?: string; loginMethod?: LoginMethod; loginMethods?: LoginMethod[]; deviceCount?: number }
 
-export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, tier, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onManufacturers, onDeload, deloadPending, onRoutineImport, onRoutineExport, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa, checkUpdateBlock }: {
+export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, tier, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onManufacturers, onDeload, deloadPending, onRoutineImport, onRoutineExport, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa }: {
   hidden?: boolean; busy?: boolean; review?: boolean; publicDemo?: boolean; tier?: AccountTier; account?: AccountSummary; accountLoading?: boolean; accountIssue?: string; onRetryAccount?: () => void
   onAccount: Click; onRest: Click; onRestAlerts?: Click; onCatalog: Click; onManufacturers?: Click; onRoutineImport?: Click; onRoutineExport?: Click; onWorkoutReset?: Click; onWithdraw?: Click; onReload?: Click; reloadPending?: boolean; logoutChecking?: boolean; onLogout: () => void
   userId?: string | null
   onDeload?: Click; deloadPending?: boolean
   reviewEstimate?: { value: boolean; onChange: (value: boolean) => void }
   reviewPwa?: ReactNode
-  checkUpdateBlock?: () => Promise<UpdateBlock | undefined>
 }) {
   const email = account?.email?.trim() ?? ''
   const [initial] = email
@@ -80,7 +78,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
         <SettingsRow icon="upload" title="루틴 내보내기" description="선택한 루틴을 JSON 파일로 저장" onClick={onRoutineExport} busy={busy} />
         {onReload && <SettingsRow icon="refresh" title="앱 새로고침" description="현재 페이지 다시 열기" onClick={onReload} busy={busy} pending={reloadPending} />}
       </Card>
-      {reviewPwa ?? <PwaStatus review={review} hidden={hidden} checkUpdateBlock={checkUpdateBlock} />}
+      {reviewPwa ?? <PwaStatus review={review} hidden={hidden} />}
     </div>
     {!publicDemo && <Card className={styles.rows} aria-label="계정 및 데이터 삭제">
       <SettingsRow icon="reset" title="전체 운동 데이터 초기화" description="가입 초기 운동 상태로 복원" onClick={onWorkoutReset} busy={busy} danger />

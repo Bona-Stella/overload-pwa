@@ -30,6 +30,8 @@ registerHooks({
     return nextLoad(url, context)
   },
 })
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+globalThis.__OVERLOAD_APP_VERSION__ = version
 const { SettingsMain } = await import('../src/features/settings/SettingsMain.tsx')
 const { WeightInput } = await import('../src/components/WeightInput.tsx')
 const { RepsInput } = await import('../src/components/RepsInput.tsx')
@@ -48,7 +50,10 @@ test('settings main starts with the account summary and keeps unsupported action
   }
   for (const title of ['내 계정', '세트 사이 휴식', '운동 종목 보기', '로그아웃']) assert.doesNotMatch(buttons.find(b => b.includes(title)), /disabled/)
   assert.match(markup, /aria-label="앱 관리".*앱 설치.*설치 안내.*앱 버전.*버전 확인/s)
-  assert.match(markup, /최신 버전 미확인/)
+  const versionButton = buttons.find(button => button.includes('버전 확인'))
+  assert.ok(markup.indexOf('>v' + version + '</small>') < markup.indexOf(versionButton))
+  assert.equal(markup.split('>v' + version + '</small>').length, 2)
+  assert.doesNotMatch(markup, /최신 버전 미확인|\(최신\)/)
   assert.doesNotMatch(markup, /오프라인 준비/)
   assert.doesNotMatch(markup, /합성 데이터|검토용 예시|r\*\*\*@example/)
 })

@@ -13,6 +13,8 @@ import wordmark from '../assets/OVERLOAD_white_transparent_4x.png'
 import { appVersion } from './version-policy.ts'
 import { applyUpdate, dismissUpdate, pwaSnapshot, subscribePwa } from './registration.ts'
 import type { UpdateBlock } from './registration.ts'
+import { ProgressText } from '../components/common-ui/ProgressText.tsx'
+import { useDelayedPending } from '../components/useDelayedPending.ts'
 import styles from './AppUpdateBoundary.module.css'
 
 const issueText = {
@@ -26,12 +28,7 @@ const issueText = {
   unsaved: '운동 기록 저장 후 업데이트해 주세요.',
   unknown: '열려 있는 편집과 운동 기록의 저장 상태를 확인한 뒤 다시 시도해 주세요.',
 }
-const progress = { checking: '업데이트 확인 중', preparing: '업데이트 다운로드 중', updating: '업데이트 적용 중' }
-const notes = [
-  { title: '새로운 기능', items: ['디로딩 자율 구성 기능 추가', '운동 일정 관리 기능 개선'] },
-  { title: '사용성 개선', items: ['운동 루틴 UI 개선', '화면 전환 및 탐색 경험 개선'] },
-  { title: '안정성 개선', items: ['일부 오류 수정', '앱 성능 및 안정성 개선'] },
-]
+const progress = { checking: '확인 중', preparing: '업데이트 중', updating: '업데이트 중' }
 
 function UpdateInfo({ required, current, latest, issue }: {
   required: boolean; current: string; latest: string; issue?: string
@@ -53,13 +50,13 @@ export function AppUpdateBoundary({ children, checkSafety }: {
   children: ReactNode; checkSafety: () => Promise<UpdateBlock | undefined>
 }) {
   const state = useSyncExternalStore(subscribePwa, pwaSnapshot, pwaSnapshot)
-  return <AppUpdateView state={state} currentVersion={appVersion} revealStartup
+  return <AppUpdateView state={state} currentVersion={state.recoveryFrom ?? appVersion} revealStartup
     onApply={() => applyUpdate(checkSafety)} onDismiss={dismissUpdate}>
     {children}
   </AppUpdateView>
 }
 
-type UpdateViewState = Pick<ReturnType<typeof pwaSnapshot>, 'kind' | 'policy' | 'issue' | 'version' | 'applying' | 'prompt'>
+type UpdateViewState = Pick<ReturnType<typeof pwaSnapshot>, 'kind' | 'policy' | 'issue' | 'version' | 'applying' | 'prompt' | 'notes'>
 
 export function AppUpdateView({ children, state, currentVersion, revealStartup = false, onApply, onDismiss }: {
   children: ReactNode; state: UpdateViewState; currentVersion?: string; revealStartup?: boolean
@@ -88,9 +85,10 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
   const releaseNotes = <div id={notesId} hidden={!expanded}>
     {expanded && <Card className={styles.notes}>
       <div className={styles.heading}><h3>업데이트 내역</h3><StatusTag kind="activity" label={`v${latest}`} /></div>
-      {notes.map(group => <section key={group.title}><h4>{group.title}</h4>
+      {state.notes?.map(group => <section key={group.title}><h4>{group.title}</h4>
         <ul>{group.items.map(item => <li key={item}>{item}</li>)}</ul>
       </section>)}
+      {!state.notes?.length && <p className="muted">업데이트 내역을 확인할 수 없어요.</p>}
     </Card>}
   </div>
   const info = <UpdateInfo required={required} current={currentVersion ?? ''} latest={latest ?? ''}
@@ -98,11 +96,14 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
   const hint = <p className={styles.hint} data-required={required}><FeedbackIcon name={required ? 'warning' : 'info'} />
     {required ? '업데이트를 완료해야 앱의 모든 기능을 다시 사용할 수 있습니다.' : '나중에 업데이트해도 앱을 계속 사용할 수 있습니다.'}
   </p>
+  const showPending = useDelayedPending(state.applying)
   const busyLabel = progress[state.version as keyof typeof progress]
+  const [retryLabel, setRetryLabel] = useState(!!state.issue)
+  if (!state.applying && retryLabel !== !!state.issue) setRetryLabel(!!state.issue)
   const actions = <div className={styles.actions}>
-    <Button variant="primary" loading={state.applying} loadingLabel={busyLabel}
-      onClick={() => void onApply()}>{state.applying ? busyLabel : state.issue ? '다시 시도' : '지금 업데이트'}</Button>
-    {!required && <Button disabled={state.applying} onClick={onDismiss}>나중에</Button>}
+    <Button variant="primary" pending={state.applying} aria-busy={state.applying || undefined}
+      onClick={() => void onApply()}>{showPending && busyLabel ? <ProgressText label={busyLabel} /> : retryLabel ? '다시 시도' : '지금 업데이트'}</Button>
+    {!required && <Button pending={state.applying} onClick={onDismiss}>나중에</Button>}
   </div>
   return <>
     <div hidden={required} inert={required || state.applying && !state.prompt}>{children}</div>

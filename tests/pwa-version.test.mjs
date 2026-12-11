@@ -8,10 +8,14 @@ const { applyUpdate, checkUpdate, dismissUpdate, pwaSnapshot, registerPwa } = aw
 test('release versions compare numerically and reject invalid formats or support ranges', () => {
   assert.equal(compareVersions('0.1.0', '0.2.0'), -1)
   assert.equal(compareVersions('0.9.0', '0.10.0'), -1)
+  assert.equal(compareVersions('0.2.9', '0.2.10'), -1)
+  assert.equal(compareVersions('0.2.99', '0.2.100'), -1)
+  assert.equal(compareVersions('0.2.99999999999999999999', '0.2.100000000000000000000'), -1)
   assert.equal(compareVersions('1.0.0', '0.10.0'), 1)
   assert.equal(compareVersions('0.1.0', '0.1.0'), 0)
   assert.throws(() => compareVersions('0.01.0', '0.2.0'))
   assert.throws(() => compareVersions('v0.1.0', '0.2.0'))
+  assert.throws(() => compareVersions('0.1.0\n', '0.2.0'))
   assert.throws(() => readVersionPolicy({ latestVersion: '0.2.0', minimumSupportedVersion: '0.3.0' }))
   const policy = { latestVersion: '0.3.0', minimumSupportedVersion: '0.2.0' }
   assert.deepEqual(['0.3.0', '0.2.0', '0.1.0'].map(version => updateKind(version, policy)), ['current', 'optional', 'required'])
@@ -21,7 +25,8 @@ test('optional prompt dismissal, actual build verification, required policy pers
   const currentFiles = ['/assets/index-one.js', '/assets/index-one.css']
   let published = { version: '0.1.0', id: 'a'.repeat(24), appFiles: currentFiles }
   let policy = { latestVersion: '0.1.0', minimumSupportedVersion: '0.1.0', updateRequired: false }
-  let carrier, forceFailure = false, reloads = 0, activations = 0, denied = false, online = true
+  let carrier, forceFailure = false, releaseOffline = false, reloads = 0, activations = 0, denied = false, online = true
+  let activateError = false
   const serviceWorker = { controller: {}, async register() { return registration } }
   const registration = Object.assign(new EventTarget(), { active: {}, waiting: null, installing: null, async update() {} })
   const stored = () => {
@@ -30,7 +35,10 @@ test('optional prompt dismissal, actual build verification, required policy pers
   }
   Object.assign(globalThis, {
     window: Object.assign(new EventTarget(), { isSecureContext: true, location: { reload: () => { reloads++ } } }),
-    document: Object.assign(new EventTarget(), { querySelectorAll: () => currentFiles.map(path => ({ getAttribute: () => path })) }),
+    document: Object.assign(new EventTarget(), {
+      querySelector: () => ({ getAttribute: () => 'v0.1.0' }),
+      querySelectorAll: () => currentFiles.map(path => ({ getAttribute: () => path })),
+    }),
     localStorage: stored(), sessionStorage: stored(),
   })
   t.after(() => { for (const key of ['window','document','localStorage','sessionStorage']) delete globalThis[key] })
@@ -38,6 +46,7 @@ test('optional prompt dismissal, actual build verification, required policy pers
   t.mock.method(globalThis, 'fetch', async (path, options) => {
     assert.equal(options.cache, 'no-store')
     assert.equal(options.headers['X-App-Version'], '0.1.0')
+    if (path === '/release.json' && releaseOffline) { online = false; throw new TypeError('connection lost during download') }
     if (forceFailure) throw new TypeError('fetch failed')
     return Response.json(path === '/release.json' ? published : policy)
   })
@@ -77,12 +86,19 @@ test('optional prompt dismissal, actual build verification, required policy pers
 
   await applyUpdate(async () => undefined)
   assert.equal(pwaSnapshot().issue, 'download')
+  releaseOffline = true
+  await applyUpdate(async () => undefined)
+  assert.equal(pwaSnapshot().issue, 'network')
+  assert.equal(pwaSnapshot().applying, false)
+  releaseOffline = false
+  online = true
   published = { version: '0.3.0', id: 'b'.repeat(24), appFiles: ['/assets/index-new.js'] }
   carrier = { postMessage(message, [port]) {
     if (message.type === 'GET_RELEASE') port.postMessage({ id: published.id, version: published.version })
     else {
       activations++
-      if (denied) port.postMessage({ error: 'other-windows' })
+      if (activateError) port.postMessage({ error: 'activation' })
+      else if (denied) port.postMessage({ error: 'other-windows' })
       else { serviceWorker.controller = carrier; port.postMessage({ id: published.id }) }
     }
   } }
@@ -95,7 +111,13 @@ test('optional prompt dismissal, actual build verification, required policy pers
   assert.equal(pwaSnapshot().issue, 'other-windows')
   assert.equal(reloads, 0)
   denied = false
+  activateError = true
+  await applyUpdate(async () => undefined)
+  assert.equal(pwaSnapshot().issue, 'activation')
+  assert.equal(pwaSnapshot().applying, false)
+  assert.equal(reloads, 0)
+  activateError = false
   await Promise.all([applyUpdate(async () => undefined), applyUpdate(async () => undefined)])
   assert.equal(reloads, 1)
-  assert.equal(activations, 2)
+  assert.equal(activations, 3)
 })

@@ -18,6 +18,8 @@ npm run review:common -- start --port 4175 --lan 192.168.0.9
 
 PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사용한다. 최초 실행 또는 명시적인 초기화 때 최신 스키마와 새 전용 표본을 적용한다. 게이트웨이 Node와 Spring Java는 호스트 프로세스이며 Spring·제어·DB 포트는 상태를 확인한다. 기존 실행 터미널을 유지한다. 소유 환경을 종료할 때는 다른 터미널에서 `npm run review:common -- stop`을 사용한다. 표준 스크립트는 게이트웨이와 Spring 및 자신이 시작한 DB 컨테이너만 중지하며 볼륨은 보존한다. 2026-12-02 V55 전환 당시의 4175 실행에는 기존 DB 중지 호출을 건너뛰는 실행별 보호가 적용됐다. [환경과 적용 이력](../../../overload-server/docs/engineering/test-environment.md#공통-4175)
 
+앱 번들은 `logs/common-review/frontend-<버전>`에 준비한다. 기존 실행 버전이 참조하는 해시 자산을 유지하고, Spring 최신 버전과 번들 버전을 함께 확인한다. 이미 준비된 버전의 앱 번들이 달라지면 새 버전을 부여한 뒤 시작한다. [앱 버전 관리](../../docs/engineering/pwa-updates.md)
+
 ## 계정 등급 UI 미리보기
 
 PWA 저장소에서 `npm run review:lan`을 실행한 뒤 `http://127.0.0.1:4173/common-ui-preview.html`을 연다. 상단에서 TEST·FREE·PLUS를 선택하고 **설정·운동 종목**으로 이동한다. 설정의 내 계정 태그가 바뀌며, PLUS에서만 벤치 프레스의 가로 영상과 랫 풀다운의 세로 영상을 볼 수 있다. 영상은 로컬 검수 파일이다.

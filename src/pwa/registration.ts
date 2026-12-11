@@ -1,17 +1,19 @@
 import { appVersion, compareVersions, isAppVersion, readVersionPolicy, updateKind } from './version-policy.ts'
 import type { UpdateKind, VersionPolicy } from './version-policy.ts'
+import type { ReleaseNote } from './release-notes.ts'
 
 type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
 export type PwaVersion = 'unconfirmed' | 'checking' | 'current' | 'preparing' | 'waiting' | 'updating' | 'failed'
 export type UpdateBlock = 'workout' | 'unsaved' | 'unknown'
 type UpdateIssue = 'network' | 'policy' | 'download' | 'activation' | 'verification' | 'other-windows' | UpdateBlock
-type Release = { id: string; version: string; appFiles: string[] }
-type State = { ready: boolean; version: PwaVersion; installable: boolean; release?: string; latest: boolean
-  policy?: VersionPolicy; kind?: UpdateKind; prompt: boolean; issue?: UpdateIssue; applying: boolean }
+type Release = { id: string; version: string; appFiles: string[]; notes?: ReleaseNote[] }
+type State = { ready: boolean; version: PwaVersion; installable: boolean; latest: boolean
+  policy?: VersionPolicy; kind?: UpdateKind; prompt: boolean; issue?: UpdateIssue; applying: boolean; notes?: ReleaseNote[]; recoveryFrom?: string }
 const policyKey = 'overload:app-version-policy'
 const dismissedKey = 'overload:optional-update-dismissed'
 const appliedKey = 'overload:app-update-target'
 const checkInterval = 60_000
+const recoveryEntry = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('app-recovery') === '1'
 let state: State = { ready: false, version: 'unconfirmed', installable: false, latest: false, prompt: false, applying: false }
 let registration: ServiceWorkerRegistration | undefined
 let checking: Promise<PwaVersion> | undefined
@@ -42,13 +44,17 @@ function releaseInfo(value: unknown): Release {
     || !release.appFiles.every(path => typeof path === 'string' && /^\/assets\/[a-zA-Z0-9_.-]+\.(js|css)$/.test(path))
     || !release.appFiles.some(path => path.endsWith('.js'))
     || new Set(release.appFiles).size !== release.appFiles.length) throw new Error('Invalid build metadata')
-  return { id: release.id, version: release.version, appFiles: release.appFiles }
+  const notes = Array.isArray(release.notes) && release.notes.every(note => note && typeof note.title === 'string'
+    && Array.isArray(note.items) && note.items.every(item => typeof item === 'string')) ? release.notes : undefined
+  return { id: release.id, version: release.version, appFiles: release.appFiles, notes }
 }
 function runningRelease(release: Release) {
   const files = [...document.querySelectorAll('script[type="module"][src], link[rel="stylesheet"][href], link[rel="modulepreload"][href]')]
     .map(element => element.getAttribute('src') ?? element.getAttribute('href'))
     .filter(path => path?.startsWith('/assets/') && /\.(?:js|css)$/.test(path))
-  return appVersion === release.version && files.length === release.appFiles.length
+  return appVersion === release.version
+    && document.querySelector('meta[name="overload-release"]')?.getAttribute('content') === `v${release.version}`
+    && files.length === release.appFiles.length
     && release.appFiles.every(path => files.includes(path))
 }
 async function getJson(path: string) {
@@ -60,8 +66,9 @@ async function getJson(path: string) {
 function showPolicy(policy: VersionPolicy, manual = false) {
   if (!appVersion) return
   const kind = updateKind(appVersion, policy)
-  set({ policy, kind, prompt: kind === 'optional' && (manual || state.prompt && state.policy?.latestVersion === policy.latestVersion
-    || policy.latestVersion !== dismissed) })
+  set({ policy, kind, notes: state.policy?.latestVersion === policy.latestVersion ? state.notes : undefined,
+    prompt: kind === 'optional' && (manual || state.prompt && state.policy?.latestVersion === policy.latestVersion
+    || policy.latestVersion !== dismissed) || kind === 'current' && !!state.recoveryFrom && state.prompt })
 }
 async function fetchPolicy() {
   const response = await getJson('/api/v1/app-version')
@@ -91,7 +98,7 @@ function observeRegistration(value: ServiceWorkerRegistration) {
 }
 async function workerRegistration() {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) throw new Error('Service Worker is unavailable')
-  registration ??= observeRegistration(await navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }))
+  registration ??= observeRegistration(await workerDeadline(navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })))
   return registration
 }
 
@@ -100,7 +107,6 @@ export function registerPwa() {
   started = true
   const saved = readStored(dismissedKey)
   dismissed = typeof saved === 'string' ? saved : undefined
-  if (appVersion) set({ release: `v${appVersion}` })
   try { showPolicy(readVersionPolicy(readStored(policyKey))) } catch { /* No verified policy has been cached yet. */ }
   const applied = readStored(appliedKey, true)
   if (applied) {
@@ -122,9 +128,8 @@ export function registerPwa() {
 
 export function checkUpdate(manual = false): Promise<PwaVersion> {
   if (state.applying) return Promise.resolve(state.version)
-  if (manual && state.kind === 'optional') set({ prompt: true })
   if (checking) return manual ? checking.then(version => {
-    if (state.kind === 'optional') set({ prompt: true })
+    if (state.kind === 'optional' || state.recoveryFrom) set({ prompt: true })
     return version
   }) : checking
   lastCheck = Date.now()
@@ -139,10 +144,20 @@ export function checkUpdate(manual = false): Promise<PwaVersion> {
     }
     try {
       const [worker, published] = await Promise.all([workerRegistration(), getJson('/release.json').then(releaseInfo)])
-      if (worker.active && !worker.installing) await worker.update()
+      if (worker.active && !worker.installing) await workerDeadline(worker.update())
       const latest = state.kind === 'current' && state.policy?.latestVersion === published.version && runningRelease(published)
+      if (state.kind === 'current' && !worker.installing && !latest) {
+        set({ version: 'failed', issue: 'verification' })
+        return state.version
+      }
+      const installed = latest && recoveryEntry && navigator.serviceWorker.controller
+        ? await askWorker(navigator.serviceWorker.controller, { type: 'GET_RELEASE' }).catch(() => undefined) : undefined
+      const recoveryFrom = installed?.id !== published.id && isAppVersion(installed?.version)
+        && compareVersions(installed.version, published.version) < 0 ? installed.version : undefined
       const version = worker.waiting && !latest ? 'waiting' : worker.installing ? 'preparing' : 'current'
-      set({ ready: !!worker.active, version, latest })
+      set({ ready: !!worker.active, version, latest: latest && !recoveryFrom, recoveryFrom,
+        ...(recoveryFrom && { prompt: manual || state.prompt }),
+        notes: published.version === state.policy?.latestVersion ? published.notes : undefined })
     } catch {
       set({ version: 'failed', issue: navigator.onLine === false ? 'network' : 'download' })
     }
@@ -152,7 +167,7 @@ export function checkUpdate(manual = false): Promise<PwaVersion> {
 }
 
 export function dismissUpdate() {
-  if (state.kind !== 'optional' || state.applying) return
+  if (state.kind !== 'optional' && !state.recoveryFrom || state.applying) return
   dismissed = state.policy?.latestVersion
   saveStored(dismissedKey, dismissed)
   set({ prompt: false })
@@ -172,44 +187,77 @@ function askWorker(worker: ServiceWorker, message: object): Promise<{ id?: strin
   })
 }
 const wait = (duration: number) => new Promise<void>(resolve => setTimeout(resolve, duration))
-async function downloadedWorker(worker: ServiceWorkerRegistration) {
-  if (!worker.installing) await worker.update()
+async function workerDeadline<T>(operation: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Worker update timed out')), 20_000)
+  })
+  try { return await Promise.race([operation, timeout]) }
+  finally { clearTimeout(timer) }
+}
+async function verifiedWorker(worker: ServiceWorkerRegistration, published: Release) {
+  const matches = async (candidate: ServiceWorker | null) => {
+    if (!candidate) return null
+    const release = await askWorker(candidate, { type: 'GET_RELEASE' }).catch(() => null)
+    return release?.id === published.id && release.version === published.version ? candidate : null
+  }
+  const existing = await matches(worker.waiting ?? (worker.installing ? null : worker.active))
+  if (existing) return existing
+  if (!worker.installing) await workerDeadline(worker.update())
   for (let elapsed = 0; worker.installing && elapsed < 20_000; elapsed += 200) await wait(200)
-  return worker.waiting ?? (worker.installing ? null : worker.active)
+  return matches(worker.waiting ?? (worker.installing ? null : worker.active))
+}
+
+/** Read-only window check used before replacing disposable review metadata. */
+export async function singleReleaseWindow() {
+  try {
+    const [worker, published] = await Promise.all([workerRegistration(), getJson('/release.json').then(releaseInfo)])
+    if (!runningRelease(published)) return false
+    const candidate = await verifiedWorker(worker, published)
+    return !!candidate && (await askWorker(candidate, { type: 'CHECK_RELEASE_WINDOW', id: published.id })).id === published.id
+  } catch { return false }
 }
 
 export async function applyUpdate(checkSafety: () => Promise<UpdateBlock | undefined>) {
   if (!appVersion || state.applying || !state.policy) return
   if (checking) await checking
   if (state.applying || !state.policy) return
+  const recovery = !!state.recoveryFrom && recoveryEntry
   set({ version: 'checking', applying: true, issue: undefined })
   let phase: UpdateIssue = 'policy'
   const fail = (issue: UpdateIssue) => set({ applying: false, version: 'failed', issue })
   try {
     const policy = await fetchPolicy()
     showPolicy(policy, true)
+    if (state.kind === 'current' && !recovery) {
+      set({ applying: false, version: 'unconfirmed' })
+      await checkUpdate()
+      return
+    }
     phase = 'download'
     set({ version: 'preparing' })
     const [worker, published] = await Promise.all([workerRegistration(), getJson('/release.json').then(releaseInfo)])
     if (published.version !== policy.latestVersion || compareVersions(published.version, appVersion) < 0
-      || runningRelease(published)) { fail('download'); return }
-    const candidate = await downloadedWorker(worker)
+      || runningRelease(published) !== recovery) { fail('download'); return }
+    set({ notes: published.notes })
+    const candidate = await verifiedWorker(worker, published)
     if (!candidate) { fail('download'); return }
-    const candidateRelease = await askWorker(candidate, { type: 'GET_RELEASE' })
-    if (candidateRelease.id !== published.id || candidateRelease.version !== published.version) { fail('download'); return }
     phase = 'activation'
     const blocked = await checkSafety()
     if (blocked) { fail(blocked); return }
     set({ version: 'updating' })
-    if (candidate !== navigator.serviceWorker.controller) {
-      const type = worker.waiting === candidate ? 'APPLY_RELEASE' : 'CLAIM_RELEASE'
-      const decision = await askWorker(candidate, { type, id: published.id })
-      if (decision.id !== published.id) { fail(decision.error === 'other-windows' ? 'other-windows' : 'activation'); return }
-      for (let elapsed = 0; navigator.serviceWorker.controller !== candidate && elapsed < 12_000; elapsed += 150) await wait(150)
-      if (navigator.serviceWorker.controller !== candidate) { fail('activation'); return }
+    const type = worker.waiting === candidate ? 'APPLY_RELEASE' : 'CLAIM_RELEASE'
+    const decision = await askWorker(candidate, { type, id: published.id })
+    if (decision.id !== published.id) { fail(decision.error === 'other-windows' ? 'other-windows' : 'activation'); return }
+    for (let elapsed = 0; navigator.serviceWorker.controller !== candidate && elapsed < 12_000; elapsed += 150) await wait(150)
+    if (navigator.serviceWorker.controller !== candidate) {
+      const controlled = navigator.serviceWorker.controller
+      const actual = controlled && await askWorker(controlled, { type: 'GET_RELEASE' })
+      if (!actual || actual.id !== published.id || actual.version !== published.version) { fail('activation'); return }
     }
     saveStored(appliedKey, published, true)
-    window.location.reload()
+    if (recovery) window.location.replace('/')
+    else window.location.reload()
   } catch {
     fail(navigator.onLine === false ? 'network' : phase)
   }

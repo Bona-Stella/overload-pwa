@@ -4,11 +4,11 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
 import { isAppVersion } from '../src/pwa/version-policy.ts'
+import { releaseNotes } from '../src/pwa/release-notes.ts'
 
 /** Cache only the exact public bytes produced by this build, never runtime responses. */
-export function appShell(): Plugin {
+export function appShell(version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version as string): Plugin {
   let directory = ''
-  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   if (!isAppVersion(version)) throw new Error('package.json requires a MAJOR.MINOR.PATCH app version')
   return {
     name: 'overload-static-shell',
@@ -35,7 +35,7 @@ export function appShell(): Plugin {
       const releasePath = resolve(directory, 'release.json')
       const appFiles = [...html.matchAll(/(?:src|href)="(\/assets\/[^" ]+\.(?:js|css))"/g)].map(match => match[1])
       if (!appFiles.some(path => path.endsWith('.js'))) throw new Error('Release metadata requires a built app entry')
-      await writeFile(releasePath, JSON.stringify({ version, id, appFiles }))
+      await writeFile(releasePath, JSON.stringify({ version, id, appFiles, notes: releaseNotes }))
       const template = await readFile(new URL('../src/pwa/worker.js', import.meta.url), 'utf8')
       await writeFile(resolve(directory, 'sw.js'), template.replace('__SHELL_CONFIG__', JSON.stringify({ id, version, assets })))
     },

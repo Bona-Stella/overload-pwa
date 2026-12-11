@@ -42,12 +42,12 @@ export function workoutSettings(value: unknown): value is WorkoutSettingsRespons
 
 const cacheKey = (scope: Scope) => `overload.workout-settings.v1:${scope.userId}:${scope.dataGeneration}`
 
-export function discardEarlierWorkoutSettings(scope: Scope) {
+export function discardEarlierWorkoutSettings(scope: Scope, all = false) {
   const prefix = cacheKey({ ...scope, dataGeneration: '' })
   for (const key of Object.keys(localStorage)) {
     if (!key.startsWith(prefix)) continue
     const generation = key.slice(prefix.length)
-    if (v.counter(generation) && BigInt(generation) < BigInt(scope.dataGeneration)) localStorage.removeItem(key)
+    if (v.counter(generation) && (all || BigInt(generation) < BigInt(scope.dataGeneration))) localStorage.removeItem(key)
   }
 }
 

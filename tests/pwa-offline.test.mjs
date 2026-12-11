@@ -189,7 +189,7 @@ function worker({version=3,wrongBytes=false,extraPaths=[],windows=[]}={}){
   const lifecycle=[]
   const self={location:{origin:'https://example.test'},clients:{matchAll:async()=>windows,claim:async()=>lifecycle.push('claim')},
     skipWaiting:async()=>lifecycle.push('skipWaiting'),addEventListener:(type,fn)=>events[type]=fn}
-  runInNewContext(template.replace('__SHELL_CONFIG__',JSON.stringify(config)),{self,indexedDB:idb,URL,Uint8Array,crypto:webcrypto,caches:{open:async()=>cache,keys:async()=>['overload-static-shell-v1-old','other-app-cache'],delete:async name=>deletes.push(name)},fetch:async(path,options)=>{net.push({path,options});return new Response(wrongBytes?'personal or wrong deploy':bytes)}})
+  runInNewContext(template.replace('__SHELL_CONFIG__',JSON.stringify(config)),{self,indexedDB:idb,AbortSignal,URL,Uint8Array,crypto:webcrypto,caches:{open:async()=>cache,keys:async()=>['overload-static-shell-v1-old','other-app-cache'],delete:async name=>deletes.push(name)},fetch:async(path,options)=>{net.push({path,options});return new Response(wrongBytes?'personal or wrong deploy':bytes)}})
   const install=()=>{let pending;events.install({waitUntil:p=>pending=p});return pending}
   const fetchPath=(path,{mode='cors',method='GET'}={})=>{let result;events.fetch({request:{url:new URL(path,self.location.origin).href,mode,method},respondWith:p=>result=p});return result}
   const activate=()=>{let pending;events.activate({waitUntil:p=>pending=p});return pending}
@@ -204,6 +204,8 @@ test('worker precaches only digest-verified public assets with credentials omitt
 })
 test('wrong deployment/personalized bytes abort install BEFORE any cache write',async()=>{
   const w=worker({wrongBytes:true});await assert.rejects(w.install(),/differs/);assert.deepEqual(w.writes,[])
+  await assert.rejects(w.fetchPath('/', {mode:'navigate'}),/differs/)
+  assert.equal(w.net.at(-1).options.credentials,'omit')
 })
 test('worker bypasses video API and CDN even if included in the shell manifest',async()=>{
   const paths=['/api/v1/standard-exercises/demo-video','https://cdn.exercisedb.dev/videos/sample.mp4']
@@ -226,13 +228,18 @@ test('worker claims a verified consenting window and preserves workout storage',
   const multiple=worker({windows:[{id:'primary'},{id:'other'}]})
   assert.equal((await multiple.apply('test')).error,'other-windows')
   assert.equal((await multiple.apply('test','CLAIM_RELEASE')).error,'other-windows')
+  assert.equal((await multiple.apply('test','CHECK_RELEASE_WINDOW')).error,'other-windows')
   assert.deepEqual(multiple.lifecycle,[])
   const single=worker({windows:[{id:'primary'}]})
   assert.equal(await single.apply('wrong-build'),undefined)
+  assert.equal((await single.apply('test','CHECK_RELEASE_WINDOW')).id,'test')
+  assert.deepEqual(single.lifecycle,[])
   assert.equal((await single.apply('test')).id,'test')
   await single.activate()
   assert.deepEqual(single.lifecycle,['skipWaiting','claim'])
   const uncontrolled=worker({windows:[{id:'primary'}]})
   assert.equal((await uncontrolled.apply('test','CLAIM_RELEASE')).id,'test')
   assert.deepEqual(uncontrolled.lifecycle,['claim'])
+  const earlier=worker({version:2,windows:[{id:'primary'}]})
+  assert.equal((await earlier.apply('test','CHECK_RELEASE_WINDOW')).error,'activation')
 })

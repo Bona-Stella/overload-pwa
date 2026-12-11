@@ -3,6 +3,7 @@ import { ManufacturerPreferencesContext } from './manufacturer-preferences.ts'
 import type { WorkoutSettingsResponse } from './types.ts'
 import { retiredWorkoutScope, workoutGenerationEvent } from './workout-generation.ts'
 import { workoutGenerationCleanup } from './workout-generation-cleanup.ts'
+import { canRecoverReviewGeneration, recoverReviewGeneration } from './review-generation-recovery.ts'
 import { RoutineExportSettings, RoutineImportSettings } from '../settings/RoutineFileSettings.tsx'
 import type { RoutineFileMode } from '../settings/RoutineFileSettings.tsx'
 import { usePageRead } from '../../app/usePageRead.ts'
@@ -42,7 +43,7 @@ import type { LogoutMode } from './logout-protection.ts'
 import type { LocalWorkoutController } from '../workout-local/controller.ts'
 import { hasPendingWorkoutSave } from '../workout-local/save-status.ts'
 import type { ExitGuardRegistration } from '../workout-local/types.ts'
-import type { UpdateBlock } from '../../pwa/PwaStatus.tsx'
+import type { UpdateBlock } from '../../pwa/registration.ts'
 import './online.css'
 import { ClosedWorkout } from './ClosedWorkout.tsx'
 import { matchesRecordCache, type ClosedDisplay } from './closed-controller.ts'
@@ -487,6 +488,23 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const exitGuard = useRef<(() => Promise<boolean>) | null>(null)
   const registerExit = useCallback<ExitGuardRegistration>(guard => { exitGuard.current = guard; onExitGuard?.(guard) }, [onExitGuard])
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
+  const recoveringReview = useRef(false)
+  const [reviewRecovery, setReviewRecovery] = useState<'pending' | 'windows' | 'protected' | 'unavailable' | null>(null)
+  const canRecoverReview = state.issueCode === 'WORKOUT_GENERATION_UNVERIFIED' && canRecoverReviewGeneration(auth.userId)
+  const repairReview = async () => {
+    const account = authentication.getSnapshot(), before = controller.getSnapshot(), navigation = window.history.state?.overloadNavigation
+    if (!account.userId || !canRecoverReview || before.busy || recoveringReview.current) return
+    recoveringReview.current = true
+    setReviewRecovery('pending')
+    const current = () => authentication.getSnapshot() === account && account.status === 'authenticated' && account.pending === null
+      && controller.getSnapshot() === before && window.history.state?.overloadNavigation === navigation
+    try {
+      const result = await recoverReviewGeneration(account.userId, api, store, current)
+      setReviewRecovery(result === 'recovered' ? null : result)
+      if (result === 'recovered' && current()) void controller.refresh()
+    } catch { setReviewRecovery('unavailable') }
+    finally { recoveringReview.current = false }
+  }
   const scopeReady = auth.status === 'authenticated' && auth.pending === null && state.scope?.userId === auth.userId && !state.revalidatingScope
   const accountReady = scopeReady && !auth.accountOpen
   const tabReadsEnabled = scopeReady && (accountReady || !!preparingTab && preparingTab !== 'settings')
@@ -1145,7 +1163,20 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
           if (latest.selected.version !== routine.version) { setHomeStartIssue('루틴이 변경됐어요. 다시 확인해 주세요.'); return }
           if (!canStartFromHome.current || latest.routineRefreshes.has(routine.id)) return
           await startWorkout()
-      })} /> : state.issue ? <ContentError title="홈을 불러오지 못했어요." action={<RefreshButton loading={state.status === 'loading'} failure={state.issue} onRefresh={() => void controller.refresh()} />} /> : <HomeStartup />)}</div>
+      })} /> : state.issue ? <ContentError title="홈을 불러오지 못했어요." description={state.issue}
+        action={<div className="stack">
+          <RefreshButton loading={state.status === 'loading'} locked={reviewRecovery === 'pending'} onRefresh={() => void controller.refresh()} />
+          {canRecoverReview && <>
+            <p className="muted">이 브라우저의 검수 연결 정보와 다시 받을 수 있는 캐시를 정리해요.</p>
+            <Button variant="recovery" pending={reviewRecovery === 'pending' || state.busy}
+              onClick={() => void repairReview()}>이 기기의 검수 연결 복구</Button>
+            {reviewRecovery && reviewRecovery !== 'pending' && <StatusNotice error>{{
+              windows: '이 Safari의 다른 Overload 탭을 닫고, 최신 버전의 연결과 브라우저 저장소를 확인한 뒤 다시 시도해 주세요.',
+              protected: '이 기기에 보호할 운동이나 편집 기록이 있어 복구를 보류했어요.',
+              unavailable: '검수 서버와 기기의 상태를 확인하지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.',
+            }[reviewRecovery]}</StatusNotice>}
+          </>}
+        </div>} /> : <HomeStartup />)}</div>
     {homeVisible && deloadControls.readIssue && !deloadDetailVisible && <StatusNotice error>{deloadControls.readIssue}</StatusNotice>}
     {homeVisible && deloadAttempt && !activeDeloadHome && !state.active && !deloadDetailVisible && <StatusNotice>
       <Button loading={homeAction === 'retry'} onClick={() => void retryDeloadStart()}>디로딩 운동 시작 결과 확인</Button>

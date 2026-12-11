@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { build } from 'vite'
+import { overloadViteConfig } from '../vite.config.ts'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { bootstrap, deloadSession, DEVICE, OTHER, routine, scope, session, start } from './fixtures/workout-online-data.mjs'
 import { analysisFixture, datesFrom, eligibilityFixture, periodFixture, previewFixture } from './fixtures/deload-ui-data.mjs'
@@ -45,6 +46,10 @@ const stateExpression = `(() => {
 
 test('A-06 settings reload on the production shell in isolated Chromium', { timeout: 100_000 }, t => runSettingsBrowser(t))
 test('PWA app update switches a verified worker once and preserves mandatory blocking', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update'))
+test('PWA applies an optional release without a manual reload', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-optional'))
+test('PWA reveals recoverable startup errors without clearing the workout generation fence', { timeout: 90_000 }, t => runSettingsBrowser(t, 'startup-generation'))
+test('PWA reconnects a disposable review scope on the same server generation with pending data protection', { timeout: 90_000 }, t => runSettingsBrowser(t, 'review-generation'))
+test('PWA recovery entry loads the new shell and safely replaces the old controller in the same profile', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-recovery'))
 test('F-74 routine file settings preserve preview navigation and original import requests', { timeout: 60_000 }, t => runSettingsBrowser(t, 'routine-files'))
 test('F-75 deletion settings share a layout and keep independent export and confirmation flows', { timeout: 60_000 }, t => runSettingsBrowser(t, 'data-removal'))
 test('F-76 modal opening frames preserve ready content, scroll and focus', { timeout: 60_000 }, t => runSettingsBrowser(t, 'modal-frames'))
@@ -59,10 +64,20 @@ async function runSettingsBrowser(t, mode = 'reload') {
       : mode === 'deload-preview' ? process.env.OVERLOAD_DELOAD_PREVIEW_EVIDENCE : undefined
   const baseline = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE : undefined
   const directory = join(temp, 'dist')
-  const nextDirectory = join(temp, 'next-release')
-  const { version: currentVersion } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  const recoveryUpdate = mode === 'app-update-recovery'
+  const reviewGeneration = mode === 'review-generation'
+  const optionalUpdate = mode === 'app-update-optional' || recoveryUpdate
+  const updateMode = mode === 'app-update' || optionalUpdate
+  const archived = optionalUpdate ? process.env.OVERLOAD_UPDATE_BASELINE : undefined
+  const reviewTarget = archived ? process.env.OVERLOAD_UPDATE_TARGET : undefined
+  const nextDirectory = reviewTarget || join(temp, 'next-release')
+  const { version: packageVersion } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  const currentVersion = archived ? JSON.parse(await readFile(join(archived, 'release.json'), 'utf8')).version : packageVersion
   let latestVersion = currentVersion, minimumSupportedVersion = currentVersion, policyFailed = false
-  let served = baseline || directory, documents = 0, sessionStatus = 200, active = null, workerRevision = 0
+  let served = archived || baseline || directory, documents = 0, sessionStatus = 200, active = null, workerRevision = 0
+  let serverGeneration = mode === 'startup-generation' || reviewGeneration ? '0' : undefined
+  let generationFailure = false
+  let releaseUnavailable = false
   const gates = new Map()
   const requests = []
   let routineFiles
@@ -104,6 +119,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         return res.writeHead(policyFailed ? 503 : 200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
           .end(JSON.stringify({ latestVersion, minimumSupportedVersion, updateRequired }))
       }
+      if (generationFailure && path === routinesPath) return res.writeHead(503, { 'content-type': 'application/json' }).end('{}')
       const methodPath = deloadPeriod && deloadPath + '/' + deloadPeriod.id + '/method'
       if (deloadPeriod?.status === 'ACTIVE') {
         const periodPath = deloadPath + '/' + deloadPeriod.id
@@ -322,14 +338,16 @@ async function runSettingsBrowser(t, mode = 'reload') {
       }
       const status = path === sessionPath ? sessionStatus : data[path] === undefined || req.method !== 'GET' ? 404 : 200
       return res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
-        .end(JSON.stringify(data[path] ?? { code: 'NOT_FOUND' }))
+        .end(JSON.stringify(data[path] ?? { code: 'NOT_FOUND' }, (key, value) =>
+          serverGeneration !== undefined && key === 'dataGeneration' ? serverGeneration : value))
     }
     if (req.headers['sec-fetch-dest'] === 'document') documents++
+    if (path === '/release.json' && releaseUnavailable) return res.writeHead(503).end()
     if (mode === 'app-update' && path === '/other-update-window') {
       return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><title>Second update client</title>')
     }
     if (path.endsWith('.js') && path.startsWith('/assets/')) await gates.get('app')?.promise
-    const file = path === '/' || mode === 'app-update' && path === '/account' ? '/index.html' : path
+    const file = path === '/' || updateMode && path === '/account' ? '/index.html' : path
     try {
       const bytes = await readFile(join(served, file))
       res.writeHead(200, { 'content-type': mime[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' })
@@ -339,10 +357,10 @@ async function runSettingsBrowser(t, mode = 'reload') {
   let browser, closed, socket
   let next = 0, canceledDialogs = 0
   const pending = new Map()
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
     const id = ++next
     pending.set(id, { resolve, reject })
-    socket.send(JSON.stringify({ id, method, params }))
+    socket.send(JSON.stringify({ id, method, params, sessionId }))
   })
   const evaluate = async expression => {
     const result = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
@@ -413,21 +431,12 @@ async function runSettingsBrowser(t, mode = 'reload') {
 
   try {
     if (evidence) await mkdir(evidence, { recursive: true })
-    await build({ logLevel: 'error', build: { outDir: directory } })
-    const nextVersion = currentVersion.replace(/\d+$/, patch => String(Number(patch) + 1))
-    if (mode === 'app-update') {
-      await build({ logLevel: 'error', build: { outDir: nextDirectory }, plugins: [{
-        name: 'test-next-release', enforce: 'post',
-        config: () => ({ define: { __OVERLOAD_APP_VERSION__: JSON.stringify(nextVersion) } }),
-        transformIndexHtml: { order: 'post', handler: html => html.replace(
-          `name="overload-release" content="v${currentVersion}"`, `name="overload-release" content="v${nextVersion}"`) },
-      }] })
-      const releasePath = join(nextDirectory, 'release.json')
-      const release = JSON.parse(await readFile(releasePath, 'utf8'))
-      await writeFile(releasePath, JSON.stringify({ ...release, version: nextVersion }))
-      const workerPath = join(nextDirectory, 'sw.js')
-      await writeFile(workerPath, (await readFile(workerPath, 'utf8')).replace(
-        `"version":"${currentVersion}"`, `"version":"${nextVersion}"`))
+    if (!archived) await build({ logLevel: 'error', build: { outDir: directory },
+      ...(reviewGeneration && { define: { __OVERLOAD_REVIEW_RECOVERY_OWNER__: JSON.stringify(scope.userId) } }) })
+    const nextVersion = archived ? packageVersion : currentVersion.replace(/\d+$/, patch => String(BigInt(patch) + 1n))
+    if (updateMode && !reviewTarget) {
+      await build({ ...overloadViteConfig({ command: 'build', mode: 'production' }, nextVersion),
+        configFile: false, logLevel: 'error', build: { outDir: nextDirectory } })
     }
     await new Promise((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done))
     const profile = join(temp, 'profile')
@@ -472,7 +481,70 @@ async function runSettingsBrowser(t, mode = 'reload') {
       requestAnimationFrame(frame)
     }` })
 
-    if (mode === 'app-update') {
+    if (mode === 'startup-generation' || reviewGeneration) {
+      const generationKey = 'overload.workout-generation.v1:' + scope.userId
+      const otherGeneration = 'overload.workout-generation.v1:' + OTHER
+      const seed = await send('Page.addScriptToEvaluateOnNewDocument', { source:
+        `localStorage.setItem(${JSON.stringify(generationKey)}, '2'); localStorage.setItem(${JSON.stringify(otherGeneration)}, '7')` })
+      if (reviewGeneration) await send('Network.setBypassServiceWorker', { bypass: false })
+      await nav()
+      await ready()
+      await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: seed.identifier })
+      await until(() => evaluate("document.body.innerText.includes('이 기기와 서버의 운동 데이터 상태가 일치하지 않아요.')"), 'authenticated startup shows generation error')
+      assert.equal(requests.some(request => request.path === api + 'workout-sessions/active'), false)
+      assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(generationKey)})`), '2')
+      if (reviewGeneration) {
+        await evaluate('navigator.serviceWorker.ready.then(() => true)')
+        const oldScope = { ...scope, dataGeneration: '2' }
+        const startRequest = { ...start, dataGeneration: '2' }
+        await idbRequest('startAttempts', 'put', { ...oldScope, request: startRequest, requestJson: JSON.stringify(startRequest) })
+        const repair = () => until(() => evaluate(`(() => {
+          const button = [...document.querySelectorAll('button')].find(b => b.innerText === '이 기기의 검수 연결 복구')
+          if (!button?.checkVisibility() || button.disabled) return false
+          button.click(); return true
+        })()`), 'review connection recovery control')
+        await repair()
+        await until(() => evaluate("document.body.innerText.includes('보호할 운동이나 편집 기록')"), 'existing START blocks disposable reset')
+        assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(generationKey)})`), '2')
+        assert.ok(await idbRequest('startAttempts', 'get', [scope.userId, '2']))
+        await idbRequest('startAttempts', 'delete', [scope.userId, '2'])
+        await repair()
+        await until(() => evaluate(`localStorage.getItem(${JSON.stringify(generationKey)}) === '0'
+          && document.body.innerText.includes('홈을 불러오지 못했어요.') === false`), 'same review profile reopens in server generation 0')
+        assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(otherGeneration)})`), '7')
+        assert.ok(requests.some(request => request.path === api + 'workout-sessions/active'))
+        await openSettings()
+        assert.equal(requests.some(request => request.method !== 'GET' && request.path === routinesPath), false)
+        return
+      }
+      assert.equal(await evaluate("document.body.innerText.includes('이 기기의 검수 연결 복구')"), false)
+      generationFailure = true
+      const retry = () => until(() => evaluate(`(() => {
+        const heading = [...document.querySelectorAll('h2')].find(node => node.textContent === '홈을 불러오지 못했어요.')
+        const button = heading?.closest('section')?.querySelector('button[data-refresh]:not(:disabled)')
+        if (!button?.checkVisibility()) return false
+        button.click()
+        return true
+      })()`), 'ready startup retry control')
+      await retry()
+      await until(() => evaluate("document.body.innerText.includes('홈을 불러오지 못했어요.') && !document.body.innerText.includes('상태가 일치하지 않아요.')"), 'unknown generation shows a retryable read failure')
+      assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(generationKey)})`), '2')
+      assert.equal(requests.some(request => request.path === api + 'workout-sessions/active'), false)
+      generationFailure = false
+      serverGeneration = '2'
+      // The shared refresh control releases its same-frame click guard on the next paint.
+      await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
+      await retry()
+      try {
+        await until(() => evaluate("document.body.innerText.includes('홈을 불러오지 못했어요.') === false && !!document.querySelector('nav')"), 'matching server generation reopens the workspace')
+      } catch (error) {
+        throw new Error('Recovery screen: ' + await evaluate('document.body.innerText') + '\nRequests: ' + requests.map(r => r.path).join(', '), { cause: error })
+      }
+      assert.equal(await evaluate(`localStorage.getItem(${JSON.stringify(generationKey)})`), '2')
+      assert.equal(requests.some(request => request.path === api + 'workout-sessions/active'), true)
+      return
+    }
+    if (updateMode) {
       await send('Network.setBypassServiceWorker', { bypass: false })
       await nav()
       await ready()
@@ -490,11 +562,61 @@ async function runSettingsBrowser(t, mode = 'reload') {
       const textIs = text => evaluate(`document.body.innerText.includes(${JSON.stringify(text)})`)
       const button = async (label, within = 'main, dialog[open]') => until(() => evaluate(`(() => {
         const btn=[...document.querySelectorAll(${JSON.stringify(within)})].flatMap(root=>[...root.querySelectorAll('button')])
-          .find(node=>node.checkVisibility()&&!node.disabled
+          .find(node=>node.checkVisibility()&&!node.disabled&&node.getAttribute('aria-disabled')!=='true'
             && (node.getAttribute('aria-label')===${JSON.stringify(label)} || node.textContent.trim().startsWith(${JSON.stringify(label)})));
         if(!btn)return false;btn.click();return true
       })()`), label)
-      await until(() => evaluate(`document.querySelector('${versionRow}')?.innerText.includes('v${currentVersion} (최신)')`), 'current bundle equals the published files')
+      const runningVersion = version => evaluate(`document.querySelector('${versionRow}')?.innerText.includes('v${version}')`)
+      const verifyLatest = async () => {
+        await button('버전 확인', versionRow)
+        await until(() => evaluate(`!!document.querySelector('${versionRow} [data-feedback-icon="check"]')`), 'current bundle equals the published files')
+      }
+      assert.ok(await runningVersion(currentVersion))
+      if (!archived) await verifyLatest()
+
+      if (optionalUpdate) {
+        served = nextDirectory
+        latestVersion = nextVersion
+        if (recoveryUpdate) releaseUnavailable = true
+        await button('버전 확인', versionRow)
+        await until(() => textIs('OPTIONAL UPDATE'), 'manual update detects the deployed production release')
+        let before = await evaluate('performance.timeOrigin')
+        if (recoveryUpdate) {
+          await until(() => textIs('최신 앱 파일을 다운로드하거나 확인하지 못했어요.'), 'old document remains in failed download state')
+          await button('다시 시도', 'dialog[open]')
+          await until(() => textIs('최신 앱 파일을 다운로드하거나 확인하지 못했어요.'), 'old document still fails after retry')
+          assert.equal(await evaluate("document.querySelector('meta[name=overload-release]').content"), 'v' + currentVersion)
+          releaseUnavailable = false
+          const previous = await evaluate('performance.timeOrigin')
+          await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/?app-recovery=1' })
+          await afterNavigation(previous)
+          await ready()
+          await openSettings()
+          assert.ok(await runningVersion(nextVersion))
+          await button('업데이트', versionRow)
+          await until(() => textIs('OPTIONAL UPDATE'), 'latest shell offers verified worker takeover')
+          before = await evaluate('performance.timeOrigin')
+        }
+        await button('지금 업데이트', 'dialog[open]')
+        await afterNavigation(before)
+        await ready()
+        await openSettings()
+        assert.ok(await runningVersion(nextVersion))
+        if (recoveryUpdate) assert.equal(await evaluate('location.search'), '')
+        else assert.equal(await evaluate("performance.getEntriesByType('navigation')[0].type"), 'reload')
+        const release = JSON.parse(await readFile(join(nextDirectory, 'release.json'), 'utf8'))
+        assert.deepEqual(await evaluate(`[...document.querySelectorAll('script[type=module][src],link[rel=stylesheet]')].map(node => node.getAttribute('src') ?? node.getAttribute('href'))`), release.appFiles)
+        const workerRelease = await evaluate(`new Promise(resolve => {
+          const channel = new MessageChannel()
+          channel.port1.onmessage = event => resolve(event.data)
+          navigator.serviceWorker.controller.postMessage({ type: 'GET_RELEASE' }, [channel.port2])
+        })`)
+        assert.deepEqual(workerRelease, { version: nextVersion, id: release.id })
+        const applied = await evaluate('performance.timeOrigin')
+        await verifyLatest()
+        assert.equal(await evaluate('performance.timeOrigin'), applied)
+        return
+      }
 
       latestVersion = nextVersion
       await refresh()
@@ -505,15 +627,15 @@ async function runSettingsBrowser(t, mode = 'reload') {
         await capture('optional-' + width)
       }
       await button('업데이트 내역 보기', 'dialog[open]')
-      assert.ok(await textIs('디로딩 자율 구성 기능 추가'))
+      assert.ok(await textIs('업데이트 내역을 확인할 수 없어요.'))
       await button('업데이트 내역 보기', 'dialog[open]')
-      assert.equal(await textIs('디로딩 자율 구성 기능 추가'), false)
+      assert.equal(await textIs('업데이트 내역을 확인할 수 없어요.'), false)
       await button('나중에', 'dialog[open]')
       await until(async () => !await textIs('OPTIONAL UPDATE'), 'optional prompt dismissed')
       await refresh()
       await openSettings()
       assert.equal(await textIs('OPTIONAL UPDATE'), false)
-      await button('업데이트 확인', versionRow)
+      await button('업데이트', versionRow)
       await until(() => textIs('OPTIONAL UPDATE'), 'manual settings action shows the same modal')
       await button('지금 업데이트', 'dialog[open]')
       await until(() => textIs('최신 앱 파일을 다운로드하거나 확인하지 못했어요.'), 'version policy ahead of the deployed files')
@@ -526,7 +648,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       assert.equal(await evaluate("!!document.querySelector('nav')?.checkVisibility()"), false)
       assert.equal(await textIs('나중에'), false)
       await button('업데이트 내역 보기')
-      assert.ok(await textIs('디로딩 자율 구성 기능 추가'))
+      assert.ok(await textIs('업데이트 내역을 확인할 수 없어요.'))
       await button('업데이트 내역 보기')
       for (const width of [320, 393, 1280]) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: width <= 430 })
@@ -553,13 +675,20 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await until(() => textIs('운동 기록 저장 후 업데이트해 주세요.'), 'durable START prevents activation')
       assert.equal(await evaluate('document.querySelector("meta[name=overload-release]").content'), 'v' + currentVersion)
       await idbRequest('startAttempts', 'delete', key)
+      assert.equal(await idbRequest('startAttempts', 'get', key), undefined)
+      // A fixture write bypasses the workspace controller. Re-open the old document
+      // so it no longer retains the START attempt when testing the separate window.
+      await refresh()
+      assert.ok(await textIs('업데이트가 필요합니다.'))
       const other = await send('Target.createTarget', { url: originUrl + '/other-update-window' })
+      const { sessionId: otherSession } = await send('Target.attachToTarget', { targetId: other.targetId, flatten: true })
       await until(async () => {
-        const { targetInfos } = await send('Target.getTargets')
-        return targetInfos.some(target => target.targetId === other.targetId && target.title === 'Second update client')
-      }, 'second window opened within the Service Worker scope')
+        const { result } = await send('Runtime.evaluate', { expression: `document.title === 'Second update client'
+          && !!navigator.serviceWorker.controller`, returnByValue: true }, otherSession)
+        return result.value
+      }, 'second app window is controlled by the installed Service Worker')
       await send('Page.bringToFront')
-      await button('다시 시도')
+      await button('지금 업데이트')
       try {
         await until(() => textIs('다른 OVERLOAD 탭이나 앱 창에서 작업을 마치고 닫은 뒤 다시 시도해 주세요.'), 'waiting worker protects another app window')
       } catch (error) {
@@ -580,7 +709,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
       assert.equal(await evaluate("performance.getEntriesByType('navigation')[0].type"), 'reload')
       const applied = await evaluate('performance.timeOrigin')
       await openSettings()
-      await until(() => evaluate(`document.querySelector('${versionRow}')?.innerText.includes('v${nextVersion} (최신)')`), 'running build verified after applying')
+      assert.ok(await runningVersion(nextVersion))
+      await verifyLatest()
       assert.equal(await evaluate('performance.timeOrigin'), applied)
       return
     }

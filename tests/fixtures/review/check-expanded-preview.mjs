@@ -27,6 +27,76 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
     button.click()
     return true
   })()`), label)
+  const appAction = `${frame}.querySelector('[aria-label="앱 관리"] small').parentElement.parentElement.querySelector('button')`
+  const inspectVersionFrames = async () => {
+    const motion = value => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] })
+    await motion('no-preference')
+    for (const response of [0, 100, 299, 300, 301, 950]) {
+      await click('초기화')
+      await frameText('v0.1.0')
+      await evaluate(`(() => {
+        const window = ${frame}.defaultView
+        const realTimeout = window.setTimeout.bind(window), realClear = window.clearTimeout.bind(window)
+        const timers = new Map()
+        let time = 0, id = 0
+        window.setTimeout = (callback, delay, ...args) => {
+          if (![300, 650].includes(delay)) return realTimeout(callback, delay, ...args)
+          timers.set(--id, { at: time + (delay === 650 ? ${response} : delay), callback: () => callback(...args) })
+          return id
+        }
+        window.clearTimeout = key => key < 0 ? timers.delete(key) : realClear(key)
+        window.versionTimers = timers
+        window.advanceVersion = target => {
+          const due = [...timers].filter(([, timer]) => timer.at <= target).sort((a, b) => a[1].at - b[1].at)
+          time = target
+          for (const [key, timer] of due) if (timers.delete(key)) timer.callback()
+        }
+        const action = ${appAction}
+        window.versionFrames = []
+        new MutationObserver(() => window.versionFrames.push(action.textContent))
+          .observe(action, { subtree: true, childList: true, characterData: true })
+        action.click()
+        action.click()
+      })()`)
+      await waitFor(() => evaluate(`${frame}.defaultView.versionTimers?.size === 2`), 'one response and one pending timer')
+      const advance = time => evaluate(`new Promise(resolve => {
+        ${frame}.defaultView.advanceVersion(${time})
+        requestAnimationFrame(() => requestAnimationFrame(resolve))
+      })`)
+      assert.equal(await evaluate(`${appAction}.getAttribute('aria-disabled')`), 'true')
+      assert.equal(await evaluate(`${appAction}.innerText.trim()`), '버전 확인')
+      await advance(Math.min(299, response))
+      if (response >= 300) assert.equal(await evaluate(`${appAction}.innerText.trim()`), '버전 확인')
+      if (response > 300) {
+        await advance(300)
+        await frameText('확인 중')
+        const samples = await evaluate(`(() => {
+          const label = ${appAction}.firstElementChild
+          const dots = label.querySelector('[aria-hidden=true]')
+          const animations = dots.getAnimations({ subtree: true })
+          if (animations.length !== 2) return { animations: animations.length,
+            reduced: dots.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches }
+          for (const animation of animations) animation.pause()
+          return [0, 449, 451, 899, 901, 1349, 1351].map(time => {
+            for (const animation of animations) animation.currentTime = time
+            return { visible: [...dots.children].map(node => getComputedStyle(node).opacity), x: label.getBoundingClientRect().x,
+              width: dots.getBoundingClientRect().width, height: label.closest('button').getBoundingClientRect().height }
+          })
+        })()`)
+        assert.ok(Array.isArray(samples), JSON.stringify(samples))
+        assert.deepEqual(samples.map(sample => sample.visible.join('')), ['00', '00', '10', '10', '11', '11', '00'])
+        assert.ok(samples.every(sample => sample.x === samples[0].x && sample.width === samples[0].width && sample.height === samples[0].height))
+        await motion('reduce')
+        assert.deepEqual(await evaluate(`[...${appAction}.querySelector('span[aria-hidden=true]').children].map(node => getComputedStyle(node).opacity)`), ['1', '1'])
+        await motion('no-preference')
+      }
+      await advance(response)
+      await waitFor(() => evaluate(`!!${appAction}.querySelector('[data-feedback-icon="check"]')`), 'latest feedback without a delay')
+      if (response <= 300) assert.equal(await evaluate(`${frame}.defaultView.versionFrames.some(text => text.startsWith('확인 중'))`), false)
+    }
+    await click('초기화')
+    await frameText('v0.1.0')
+  }
   const layout = async width => {
     assert.equal(await evaluate(`document.documentElement.scrollWidth <= ${width}`), true, 'preview fits ' + width)
     assert.equal(await evaluate(`(() => {
@@ -97,11 +167,29 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
   for (const width of [320, 393, 1280]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 768 })
     await send('Page.navigate', { url: url + '?update=1' })
-    await frameText('v0.1.0 (최신)')
+    await frameText('v0.1.0')
+    if (width === 393) await inspectVersionFrames()
+    const appRow = `${frame}.querySelector('[aria-label="앱 관리"] small').parentElement.parentElement`
+    const rowHeight = () => evaluate(`${appRow}.getBoundingClientRect().height`)
+    const height = await rowHeight()
+    assert.equal(await evaluate(`${appRow}.querySelector('button').innerText.trim()`), '버전 확인')
+    assert.equal(await evaluate(`${appRow}.querySelector('button').innerText.includes('v0.1.0')`), false)
+    assert.equal(await evaluate(`${appRow}.scrollWidth <= ${appRow}.clientWidth`), true)
+    await frameClick('버전 확인')
+    await frameText('확인 중')
+    assert.equal(await rowHeight(), height)
+    assert.equal(await evaluate(`!!${frame}.querySelector('dialog[open]')`), false)
+    await waitFor(() => evaluate(`!!${appRow}.querySelector('[data-feedback-icon="check"]')`), 'latest release check')
+    assert.equal(await rowHeight(), height)
+    await select('select', 'policy')
+    await frameText('다시 확인')
+    assert.equal(await rowHeight(), height)
+    await frameClick('다시 확인')
+    await waitFor(() => evaluate(`!!${appRow}.querySelector('[data-feedback-icon="check"]')`), 'version recheck')
     await select('select', 'optional')
     await frameText('선택 업데이트')
     await frameClick('업데이트 내역 보기')
-    await frameText('디로딩 자율 구성 기능 추가')
+    await frameText('짧은 버전 확인은 결과를 바로 표시하고, 긴 확인은 문구가 움직이지 않는 진행 점을 표시해요.')
     await layout(width)
     await frameClick('나중에')
     await waitFor(() => evaluate(`!${frame}?.querySelector('dialog[open]')`), 'optional dialog dismissed')
@@ -116,7 +204,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
       await select('label:nth-of-type(2) select', '0.3.0')
       await frameText('0.3.0')
       for (const [state, message] of [
-        ['preparing', '업데이트 다운로드 중'], ['updating', '업데이트 적용 중'],
+        ['preparing', '업데이트 중'], ['updating', '업데이트 중'],
         ['verification', '다시 열린 앱의 버전을 확인하지 못했어요.'], ['activation', '새 버전으로 전환하지 못했어요.'],
         ['other-windows', '다른 OVERLOAD 탭이나 앱 창에서 작업을 마치고'], ['workout', '운동 종료 후 업데이트해 주세요.'],
         ['unsaved', '운동 기록 저장 후 업데이트해 주세요.'], ['unknown', '열려 있는 편집과 운동 기록의 저장 상태를 확인한 뒤'],
@@ -130,10 +218,10 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
       await select('select', 'download')
       await frameText('최신 앱 파일을 다운로드하거나 확인하지 못했어요.')
       await frameClick('다시 시도')
-      await frameText('v0.3.0 (최신)')
+      await frameText('v0.3.0')
     }
     await click('초기화')
-    await frameText('v0.1.0 (최신)')
+    await frameText('v0.1.0')
 
     await send('Page.navigate', { url: url + '?deload=1' })
     await select('select', 'returned-today')
