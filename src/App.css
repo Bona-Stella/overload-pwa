@@ -23,7 +23,7 @@
 .tab-bar button { display: grid; gap: 1px; justify-items: center; min-height: 56px; background: transparent; color: #96a3b7; font-size: .68rem; padding: 3px; }
 .tab-bar button > span { font-size: 23px; height: 29px; }
 .tab-bar button[aria-current=page] { color: #7eb0ff; }
-.notice { padding: 13px 15px; background: #1e304b; border: 1px solid #3d577d; border-radius: 12px; font-size: .8rem; margin: 16px 0; }
+.notice { padding: 13px 15px; background: #1e304b; border: 1px solid #3d577d; border-radius: var(--radius-card-compact, 5px); font-size: .8rem; margin: 16px 0; }
 .error { background: #381d25; border-color: #8a4654; color: #ffc0c7; }
 .success { background: #163529; border-color: #32684d; color: #a0e7b7; }
 .warning { background: #372b15; border-color: #73582a; color: #f9ce87; }

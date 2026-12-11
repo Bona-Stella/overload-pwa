@@ -65,6 +65,9 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
       ]) {
         await select('select', state)
         await frameText(message)
+        if (['verification', 'activation', 'other-windows', 'workout', 'unsaved', 'unknown'].includes(state)) {
+          assert.equal(await evaluate(`getComputedStyle(${frame}.querySelector('dialog[open] .notice')).borderRadius`), '5px', state)
+        }
       }
       await select('select', 'download')
       await frameText('최신 앱 파일을 다운로드하거나 확인하지 못했어요.')

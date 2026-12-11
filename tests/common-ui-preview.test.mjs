@@ -570,6 +570,7 @@ async function runPreview(focus) {
     await modalClosed()
     await click('오프라인')
     assert.match(await evaluate("document.querySelector('[data-state=offline]').textContent"), /인터넷 연결이 끊겼어요/)
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-state=offline]')).borderRadius"), '5px')
     await capture('393-offline', '[data-state=offline]')
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
     await click('동기화 중')
