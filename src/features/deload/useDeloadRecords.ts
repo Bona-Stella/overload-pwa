@@ -7,12 +7,12 @@ import type { DeloadApi, HistoryPeriod, Period } from './api.ts'
 type SessionRead = { scopeKey: string; key: string; sessions?: Session[]; failed?: boolean }
 type HistoryRead = { key: string; periods?: HistoryPeriod[]; next: number | null; failed?: boolean }
 export function useDeloadRecords(api: DeloadApi, scope: Scope | null, period: Period | null | undefined,
-  revision: string, readPeriod: boolean, readHistory: boolean, onInvalid: (error: unknown) => void) {
+  periodReadVersion: string | undefined, revision: string, readPeriod: boolean, readHistory: boolean, onInvalid: (error: unknown) => void) {
   const userId = scope?.userId, generation = scope?.dataGeneration, periodId = period?.id
   const owner = userId + ':' + generation
   const scopeKey = owner + ':' + periodId
   const [retry, setRetry] = useState(0)
-  const sessionKey = [scopeKey, period?.status, period?.version, revision, retry].join('|')
+  const sessionKey = [scopeKey, period?.status, periodReadVersion, revision, retry].join('|')
   const historyKey = owner + '|' + (period ? period.id + ':' + period.status : '')
   const [sessionRead, setSessionRead] = useState<SessionRead>()
   const [historyRead, setHistoryRead] = useState<HistoryRead>()

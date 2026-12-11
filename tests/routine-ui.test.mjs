@@ -473,12 +473,16 @@ test('routine UI preserves individual edits and supports weekly views, compact c
       return { date: day.firstElementChild.textContent, dot: slot.content !== 'none', dotColor: slot.backgroundColor,
         border: cap.borderTopColor, borderWidth: cap.borderTopWidth, weekday: getComputedStyle(day.children[1]).color, info: getComputedStyle(day.children[2]).color }
     })()`)
-    const assertPlanTextColors = async label => {
+    const assertPlanTextColors = async (label, defaultColor) => {
       const colors = await evaluate(`[...document.querySelectorAll('[aria-label="${label}"] [data-week-info]')].map(info =>
-        [getComputedStyle(info.previousElementSibling).color, getComputedStyle(info).color])`)
-      assert.deepEqual(colors, Array.from({ length: 7 }, () => ['rgb(240, 241, 244)', 'rgb(240, 241, 244)']))
+        [info.parentElement.getAttribute('aria-current'), getComputedStyle(info.previousElementSibling).color, getComputedStyle(info).color])`)
+      assert.equal(colors.length, 7)
+      for (const [current, weekday, info] of colors) {
+        assert.equal(weekday, current === 'date' ? 'rgb(108, 147, 198)' : defaultColor)
+        assert.equal(info, 'rgb(240, 241, 244)')
+      }
     }
-    await assertPlanTextColors('가로 주간 일정')
+    await assertPlanTextColors('가로 주간 일정', 'rgb(169, 173, 183)')
     const todayBase = await dateDisplay(todayTile)
     const otherBase = await dateDisplay(otherTile)
     const tileDate = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).dataset.weekDay.slice(8)`)
@@ -501,7 +505,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.deepEqual(await dateDisplay(otherTile), {
       ...otherBase, date: '', dot: true, dotColor: todayBase.dotColor, border: todayBase.dotColor, borderWidth: '2px', weekday: todayBase.dotColor,
     })
-    assert.deepEqual(await dateDisplay(todayTile), { ...todayBase, date: await tileDate(todayTile), dot: false, dotColor: otherBase.dotColor })
+    assert.deepEqual(await dateDisplay(todayTile), { ...todayBase, date: await tileDate(todayTile), dot: false, dotColor: otherBase.dotColor, weekday: otherBase.weekday })
     await tap(otherTile)
     assert.deepEqual(await dateDisplay(todayTile), todayBase)
     assert.deepEqual(await dateDisplay(otherTile), otherBase)
@@ -528,7 +532,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await verifyLayout('list-horizontal-393',393);await verifyLayout('list-horizontal-320',320)
     await tap('[aria-label="세로 일정 보기"]')
     assert.equal(await evaluate(`document.querySelectorAll('[aria-label="세로 주간 일정"] button').length`),7)
-    await assertPlanTextColors('세로 주간 일정')
+    await assertPlanTextColors('세로 주간 일정', 'rgb(240, 241, 244)')
     assert.equal(await evaluate(`document.querySelector('[aria-label="세로 주간 일정"] button:nth-of-type(2)').getBoundingClientRect().top>document.querySelector('[aria-label="세로 주간 일정"] button').getBoundingClientRect().top`),true)
     assert.match(await evaluate(`document.querySelector('[aria-label="세로 주간 일정"] button').getAttribute('aria-label')`),/PUSH.*웨이트 3종목.*유산소 2종목/)
     assert.doesNotMatch(await evaluate(`document.querySelector('[aria-label="세로 주간 일정"]').textContent`),/WEIGHT|벤치프레스|러닝머신|외 \d|\d+\/\d+/)
@@ -989,7 +993,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     const written=await evaluate('window.listUi.requests.filter(r=>r.method==="PUT").length')
     await wait(()=>evaluate(`[...document.querySelectorAll('button')].some(b=>b.textContent==='최신 일정 확인')`))
     assert.equal(await evaluate(`document.querySelector('[data-dropdown-label="월요일 루틴"]').dataset.value`),third)
-    await click('최신 일정 확인');await wait(()=>evaluate('!!document.querySelector("dialog[open]")'));await click('버리기','dialog[open] button');await click('닫기')
+    await click('최신 일정 확인');await wait(()=>evaluate('!!document.querySelector("dialog[open]")'));await click('버리기','dialog[open] button');await tap('form[aria-label="주간 일정 편집"] button[aria-label="루틴으로"]')
     assert.equal(await evaluate('window.listUi.requests.filter(r=>r.method==="PUT").length'),written,'lost ACK recovery must not send another PUT')
     assert.deepEqual(await evaluate('window.listUi.calendar().assignments'),[{dayOfWeek:1,routineId:third},{dayOfWeek:2,routineId:third},{dayOfWeek:5,routineId:first}])
     await evaluate('window.listUi.showHome()');await wait(()=>evaluate(`!!document.querySelector('[aria-label="홈"] [aria-label="이번 주 일정"] button')`))
@@ -1136,7 +1140,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     const registered=await evaluate('window.listUi.calendar().version')
     await click('주간 일정 편집')
     assert.equal(await evaluate(`document.querySelector('form[aria-label="주간 일정 편집"] button[type=submit], form[aria-label="주간 일정 편집"] > button.primary').disabled`),true)
-    await click('닫기')
+    await tap('form[aria-label="주간 일정 편집"] button[aria-label="루틴으로"]')
     assert.equal(await evaluate('window.listUi.calendar().version'),registered)
     assert.equal(await evaluate('window.listUi.requests.filter(r=>r.method==="PUT").length'),beforeRest+1,'registered no-op needs no extra PUT')
     await evaluate('window.listUi.holdRead=true;window.listUi.refresh()');await wait(()=>evaluate('typeof window.listUi.releaseRead==="function"'))

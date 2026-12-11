@@ -325,16 +325,17 @@ export async function verifyRoutineWeekDates({ send, evaluate, wait, origin, bro
       const textBox = node => { const range = document.createRange(); range.selectNodeContents(node); return range.getBoundingClientRect(); };
       return rest.length && routine.length && rest.every(tile => {
         const info = tile.querySelector('[data-week-info]'), weekday = info.previousElementSibling.getBoundingClientRect();
-        const text = textBox(info), content = info.getBoundingClientRect(), style = getComputedStyle(tile);
+        const icon = tile.querySelector('[data-rest-icon]')?.getBoundingClientRect();
+        const text = textBox(info), style = getComputedStyle(tile);
         const start = weekday.right + parseFloat(style.columnGap);
         const end = tile.getBoundingClientRect().right - parseFloat(style.paddingInlineEnd) - parseFloat(style.borderInlineEndWidth);
-        return Math.abs(content.left - start) < 1 && Math.abs(content.right - end) < 1 &&
-          Math.abs(text.left + text.width / 2 - (start + end) / 2) < 1;
+        return Math.abs(text.left - start) < 1 && icon?.width === 18 && icon.height === 18 &&
+          Math.abs(icon.right - end) < 1 && info.textContent === '휴식' && !!tile.querySelector('[data-rest-icon] svg');
       }) && routine.every(tile => {
         const info = tile.querySelector('[data-week-info]');
         return getComputedStyle(info).textAlign === 'start' && getComputedStyle(info).gridColumn === 'auto';
       });
-    })()`), `content-only rest centering at ${width}px`)
+    })()`), `rest starts at the routine label and keeps one badge at the end at ${width}px`)
     assert.ok(await evaluate(dom(toHorizontal) + '.matches(":focus-visible")'))
     const after = await toggle(toHorizontal)
     assert.deepEqual(after.box, before.box)

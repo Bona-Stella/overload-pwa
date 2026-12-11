@@ -12,6 +12,7 @@ import { settingsIcons } from '../../components/icons/settings.tsx'
 import { equipmentMemoEdit } from '../../components/icons/routine.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
+import commonUi from '../../components/ui.module.css'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
@@ -69,14 +70,14 @@ function useFileAction(active: boolean, onExitGuard?: Screen['onExitGuard']) {
   }
 }
 
-function FileScreen({ active, title, pending, onBack, children }: {
-  active: boolean; title: string; pending: boolean; onBack: () => void; children: ReactNode
+function FileScreen({ active, title, pending, onBack, children, fixedFooter = false }: {
+  active: boolean; title: string; pending: boolean; onBack: () => void; children: ReactNode; fixedFooter?: boolean
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useLayoutEffect(() => {
     if (active) heading.current?.focus({ preventScroll: true })
   }, [active])
-  return <section className={styles.page} hidden={!active} aria-label={title}>
+  return <section className={`${styles.page} ${fixedFooter ? commonUi.withFixedFooter : ''}`} hidden={!active} aria-label={title}>
     <RecordSubpageHeader title={title} backLabel="설정으로" onBack={onBack} backDisabled={pending} headingRef={heading} />
     {children}
   </section>
@@ -254,7 +255,7 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
   }
 
   return <>
-    <FileScreen active={listVisible} title="루틴 내보내기" pending={action.pending || sharing || screen.busy} onBack={screen.onBack}>
+    <FileScreen active={listVisible} title="루틴 내보내기" pending={action.pending || sharing || screen.busy} onBack={screen.onBack} fixedFooter>
       <Card>
         <div className={styles.memoHeading}>
           <h2 id="routine-export-memos" className={styles.iconTitle}><Icon icon={equipmentMemoEdit} />기구 세팅 메모 포함</h2>
@@ -270,7 +271,7 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
         <div className={styles.selectionHeading}>
           <h2 id="routine-export-selection">루틴 선택</h2>
           <p className={styles.hint} role="status">{ids.length} / {routines?.length ?? 0}개 선택</p>
-          <Button shape="control" variant="quiet" className={styles.selectAll} aria-pressed={allSelected || (ids.length ? 'mixed' : false)}
+          <Button shape="control" variant="quiet" className={commonUi.selectionAction} aria-pressed={allSelected || (ids.length ? 'mixed' : false)}
             disabled={!screen.ready || !routines?.length} pending={locked} onClick={() => {
               setSelected(new Set(allSelected ? [] : routines?.map(routine => routine.id)))
             }}>{allSelected ? '전체 해제' : '전체 선택'}</Button>
@@ -321,13 +322,13 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
           if (download(exported.url, exported.filename, true)) setExported({ ...exported, downloadRequested: true })
         }}><Icon icon={settingsIcons.download} />파일 다운로드</Button>
       </Card>}
-      <footer className={styles.fileFooter} aria-label="내보내기 실행">
+      <footer className={commonUi.fixedFooter} aria-label="내보내기 실행">
         <Button variant="primary" disabled={!ids.length || !screen.ready} pending={locked && !action.pending} loading={action.pending} keepLabelDuringLoading
           className={styles.iconAction} onClick={() => void submit()}>
           <Icon icon={settingsIcons.upload} />루틴 {ids.length}개 내보내기
         </Button>
       </footer>
-      <Toast toast={openFeedback.toast} onDismiss={openFeedback.dismiss} bottomClearance="var(--file-footer-clearance)" />
+      <Toast toast={openFeedback.toast} onDismiss={openFeedback.dismiss} bottomClearance="var(--fixed-footer-clearance)" />
     </FileScreen>
     {screen.active && detail && preview && <HandoffRoutine key={detail.id} {...preview} routineId={detail.id} prepared={detail}
       memosPrepared={!!memoSession} showSchedule={false}
@@ -416,7 +417,7 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
     screen.onBack()
   }
 
-  return <FileScreen active={screen.active} title="루틴 가져오기" pending={locked} onBack={finish}>
+  return <FileScreen active={screen.active} title="루틴 가져오기" pending={locked} onBack={finish} fixedFooter={!result}>
     {result ? <>
       <Card>
         <h2 role="status">루틴 {result.routineIds.length}개를 가져왔어요.</h2>
@@ -478,7 +479,7 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
       </>}
       {screen.loadIssue && !screen.ready && <ContentError title="계정의 운동 정보를 확인하지 못했어요." action={<Button onClick={screen.retryLoad}>다시 확인</Button>} />}
       {issue && actionType !== 'select' && <StatusNotice error>{issue}</StatusNotice>}
-      <footer className={styles.fileFooter} aria-label="가져오기 실행">
+      <footer className={commonUi.fixedFooter} aria-label="가져오기 실행">
         <Button variant="primary" disabled={!draft || !screen.ready || collision} pending={locked && !(action.pending && actionType === 'import')}
           loading={action.pending && actionType === 'import'} keepLabelDuringLoading className={styles.iconAction} onClick={() => void submit()}>
           <Icon icon={settingsIcons.download} />{draft ? `루틴 ${draft.routines.length}개 가져오기` : '루틴 가져오기'}

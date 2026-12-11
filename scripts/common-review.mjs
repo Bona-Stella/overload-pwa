@@ -162,7 +162,7 @@ async function serve(action, options) {
   const currentPath = join(privateState, developerBaseline ? 'developer-baseline' : 'current')
   const exerciseDemo = options['exercise-demo'] ? await readExerciseDemo() : undefined
   const { java, lan, docker, openReviewDatabase } = await preflight(port, lanIp)
-  const [vite, { default: react }, { reviewFixtureEntry }, { appShell }] = await Promise.all([
+  const [vite, { default: react }, { buildReviewHtml, reviewFixtureEntry }, { appShell }] = await Promise.all([
     import('vite'), import('@vitejs/plugin-react'), import('../tests/fixtures/review-server.mjs'), import('./pwa-build.ts'),
   ]).catch(error => {
     if (error.code === 'ERR_MODULE_NOT_FOUND') throw new Error('Frontend dependencies are missing. Run npm ci.')
@@ -245,6 +245,7 @@ async function serve(action, options) {
       build: { outDir, emptyOutDir: true },
       plugins: [react(), appShell(), reviewFixtureEntry(accountEntry)],
     })
+    await buildReviewHtml(outDir, ['common-ui-preview.html'])
     const accessReview = reviewAccess(evidence, origins, lan, developerBaseline ? undefined : database.prepareOtpRequest, developerOtp)
     gateway = await vite.preview({
       configFile: false, mode: 'ui-review', envDir: false, logLevel: 'warn', build: { outDir },

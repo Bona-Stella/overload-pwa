@@ -155,15 +155,15 @@ test('weekly summary displays 2.25 out of 4 and rounded 56 percent without addin
   const data=planned(),html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
   assert.match(html,/2\.25 \/ 4일/);assert.match(html,/56%/);assert.doesNotMatch(html,/아직 확인할 수 없습니다/)
 })
-test('schedule editor has seven routine or rest choices and makes immediate first registration explicit',()=>{
+test('schedule editor has seven routine or rest choices and the shared back header',()=>{
   const html=renderToStaticMarkup(React.createElement(ScheduleEditor,{state:weekly(),routines:[{id:OTHER,name:'routine',version:'0'}],busy:false,onSave(){},onCancel(){}}))
-  assert.equal((html.match(/data-dropdown-label="[월화수목금토일]요일 루틴"/g)||[]).length,7);assert.match(html,/루틴 후보 필터/);assert.match(html,/저장 즉시 적용/);assert.match(html,/일정 저장/)
+  assert.equal((html.match(/data-dropdown-label="[월화수목금토일]요일 루틴"/g)||[]).length,7);assert.match(html,/루틴 후보 필터/);assert.match(html,/aria-label="루틴으로"/);assert.match(html,/일정 저장/)
 })
 
 test('existing schedule editor applies immediately without reservation controls',()=>{
   const state={...weekly(),version:'1',appliedAt:'2026-11-06T00:00:00Z'}
   const html=renderToStaticMarkup(React.createElement(ScheduleEditor,{state,routines:[],busy:false,onSave(){},onCancel(){}}))
-  assert.match(html,/저장 즉시 적용/);assert.doesNotMatch(html,/예약|다음 월요일/)
+  assert.match(html,/일정 저장/);assert.doesNotMatch(html,/저장 즉시 적용|예약|다음 월요일/)
 })
 
 test('first registration week renders two out of three without inventing plans before registration',()=>{

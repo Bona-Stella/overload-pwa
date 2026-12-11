@@ -2,7 +2,7 @@ import { networkInterfaces } from 'node:os'
 import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { build, preview } from 'vite'
-import { reviewFixtureEntry } from '../tests/fixtures/review-server.mjs'
+import { buildReviewHtml, reviewFixtureEntry } from '../tests/fixtures/review-server.mjs'
 import { allowedAddress } from './home-review-access.mjs'
 
 const ip = process.env.OVERLOAD_REVIEW_LAN_IP
@@ -16,17 +16,7 @@ await build({
   ...options,
   plugins: [react(), reviewFixtureEntry('/tests/fixtures/review/lan-entry.tsx')],
 })
-await build({
-  ...options,
-  root: resolve('scripts/review'),
-  publicDir: false,
-  plugins: [react()],
-  build: {
-    ...options.build,
-    assetsDir: 'review-assets',
-    rolldownOptions: { input: ['common-ui-preview.html', 'otp-email-preview.html'].map(file => resolve('scripts/review', file)) },
-  },
-})
+await buildReviewHtml(outDir, ['common-ui-preview.html', 'otp-email-preview.html'])
 const server = await preview({
   ...options,
   preview: { host: lan ? '0.0.0.0' : '127.0.0.1', port: 4173, strictPort: true, cors: false },

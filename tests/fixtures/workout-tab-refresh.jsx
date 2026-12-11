@@ -965,7 +965,6 @@ async function deloadScreens() {
   await tap('routines')
   await until(() => visible('section[aria-label="디로딩 임시 루틴"]'), 'temporary list')
   await choose('임시 하체 상세')
-  await choose('루틴 관리 메뉴')
   await choose('편집')
   const input = await until(() => visible('input[placeholder="나의 루틴"]'), 'temporary editor')
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '편집한 임시 루틴')
@@ -994,7 +993,6 @@ async function deloadScreens() {
     requests.filter(request => request.path.endsWith('/schedule')).at(-1).body.assignments,
     [{ date: datesFrom(deloadToday())[3], routineId: temporaryId }])
   await choose('편집한 임시 루틴 상세')
-  await choose('루틴 관리 메뉴')
   await choose('루틴 삭제')
   await choose('삭제')
   await until(() => visible('section[aria-label="디로딩 임시 루틴"]') && !document.body.innerText.includes('편집한 임시 루틴'), 'deleted routine leaves the active period')

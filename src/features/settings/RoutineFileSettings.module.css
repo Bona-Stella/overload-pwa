@@ -8,8 +8,6 @@
 .selectionHeading { display: flex; align-items: baseline; gap: var(--card-gap-dense); white-space: nowrap; }
 .selectionHeading > .hint { margin-inline-start: auto; }
 .exportList { display: grid; gap: var(--card-gap-title); }
-.page .selectAll:global(.quiet) { min-height: 44px; padding: 0 4px; font-size: 13px; }
-.page .selectAll:global(.quiet):not([aria-pressed='true']) { color: var(--accent); }
 .list { display: grid; margin: 0; padding: 0; list-style: none; }
 .exportRows { background: var(--surface-card); border: var(--border-card); border-radius: var(--radius-card-compact); }
 .routineRow { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: center; }
@@ -51,13 +49,3 @@
 .filePrompt .fileIcon { width: 52px; height: 52px; border-radius: 50%; }
 .fileValid { color: var(--status-done); font-size: 12px; }
 .page .fileClear { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; }
-.page:has(.fileFooter) {
-  --file-footer-clearance: calc(48px + 20px + env(safe-area-inset-bottom));
-  padding-bottom: var(--file-footer-clearance);
-}
-.page:has(.fileFooter) :is(button, input, a) { scroll-margin-bottom: var(--file-footer-clearance); }
-.fileFooter {
-  position: fixed; z-index: 8; inset: auto 0 0; width: min(100%, 520px); margin-inline: auto;
-  display: grid; padding: 9px var(--space-page) calc(9px + env(safe-area-inset-bottom));
-  background: var(--surface-page); border-top: 1px solid var(--border-subtle);
-}

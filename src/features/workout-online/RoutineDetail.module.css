@@ -70,13 +70,18 @@
 .weekdays > span { display: grid; place-items: center; width: clamp(19px, 6vw, 24px); height: 24px; font-size: 11px; }
 .empty { margin: 0; padding: 8px 4px; color: var(--text-muted); font-size: 12px; }
 .actions { display: grid; gap: 12px; }
-.actions .delete {
+.actionPair { composes: actionPair from '../../components/ui.module.css'; }
+.actions :is(.delete,.retention) {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   background: transparent;
-  border-color: color-mix(in srgb, var(--status-missed) 72%, var(--border-subtle));
+  width: 100%;
   border-radius: 12px;
   font-size: 14px;
 }
+.actions .delete { border-color: color-mix(in srgb, var(--status-missed) 72%, var(--border-subtle)); }
+.actions .retention:not([data-retained]) { color: var(--accent); border-color: var(--accent); }
+.retentionIcon { position:relative; display:inline-flex; }
+.retentionCross { position:absolute; inset:auto -2px -1px auto; color:var(--status-danger-icon); background:var(--surface-page); }

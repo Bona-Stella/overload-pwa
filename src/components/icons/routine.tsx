@@ -14,3 +14,7 @@ export const scheduleView = { path: () => <><path d="M2 12s3.5-6 10-6 10 6 10 6-
 export const scheduleSwitch = { path: "M7 7h14m0 0-4-4m4 4-4 4M17 17H3m0 0 4-4m-4 4 4 4", width: 15, strokeWidth: 1.8, lineCap: "round", lineJoin: "round" } satisfies IconDefinition
 
 export const scheduleRotate = { ...feedbackIcons.syncing, width: 15 } satisfies IconDefinition
+
+export const restCoffee = { path: "M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zm13 1h1.5a2.5 2.5 0 0 1 0 5H17M7 3v3m4-3v3m4-3v3", width: 12, strokeWidth: 1.7, lineCap: "round", lineJoin: "round" } satisfies IconDefinition
+
+export const removeRetention = { path: "m6 6 12 12M18 6 6 18", width: 8, strokeWidth: 2.5, lineCap: "round" } satisfies IconDefinition

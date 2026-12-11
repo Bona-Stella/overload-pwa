@@ -789,7 +789,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   useLayoutEffect(() => { if (enteredWorkout) window.scrollTo(0, 0) }, [enteredWorkout])
   const workoutLoading = visible && !opening && !!workoutRoute && !inHandoff && !abandonedRoute
     && (workoutRoute !== session?.id || session.status === 'ACTIVE' && !editable)
-  const periodRecords = useDeloadRecords(deloadControls.api, state.scope, period, String(state.recordsRevision),
+  const periodRecords = useDeloadRecords(deloadControls.api, state.scope, period, training.periodReadVersion, String(state.recordsRevision),
     tabReadsEnabled && !recordFocused && !focused && !workoutLoading && (tab === 'home' || tab === 'routines' || tab === 'history' || preparingTab === 'history'),
     tabReadsEnabled && (tab === 'history' || preparingTab === 'history'), controller.invalidateScope)
   const { sessions, sessionFailed, retrySessions } = periodRecords
@@ -1165,7 +1165,9 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       ref={tab === 'home' && activeDeloadHome ? recordList : undefined} data-tab-overview={!deloadPlanRoute || undefined}
       hidden={!deloadView || !overviewVisible || deloadDetailVisible || tab !== 'routines' && (tab !== 'home' || !activeDeloadHome)}>
       <DeloadPeriodPane key={periodKey} period={period} today={periodDay.today} tab={tab === 'routines' ? 'routines' : 'home'} header={deloadHeader} records={periodRecords}
-        route={deloadPlanRoute} setRoute={setDeloadPlanRoute} navigationKey={deloadPlanKey} generalRoutines={state.data.routines}
+        route={deloadPlanRoute} setRoute={setDeloadPlanRoute} navigationKey={deloadPlanKey} generalSchedule={training.schedule}
+        publishPeriod={training.publishPeriod} refreshPeriod={training.refresh}
+        generalSource={{ api, routines: state.data.routines, exercises: state.data.exercises, manufacturers: state.data.manufacturers, activities, memoSession }}
         serverActive={state.active} writable={accountReady && training.protection === 'ACTIVE' && !training.loading}
         inheritedLock={state.busy || training.busy} exercises={state.data.exercises} activities={activities}
         manufacturers={state.data.manufacturers} controller={controller} controls={deloadControls} onRoutines={() => void navigate('routines')}

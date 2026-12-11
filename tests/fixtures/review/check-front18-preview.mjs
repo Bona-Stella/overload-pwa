@@ -406,7 +406,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   await click('일정·계획 조회 복구')
   const scheduleForm = 'form[aria-label="주간 일정 편집"]'
   await click('주간 일정 배정·편집')
-  await shown('저장 즉시 적용합니다.')
+  await shown('주간 일정 편집')
   const monday = 'form[aria-label="주간 일정 편집"] button[data-dropdown-label="월요일 루틴"]'
   await waitFor(() => evaluate(`document.querySelector(${JSON.stringify(monday)})?.matches(':disabled') === false`), 'schedule is writable')
   const nextRoutine = (await dropdownOptions(evaluate, monday)).find(option => !option.selected).id
@@ -414,7 +414,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
   await click('일정 저장', 'form[aria-label="주간 일정 편집"] button')
   await audit('주간 일정 변경 저장', 'info')
   await dismiss()
-  await click('닫기', 'form[aria-label="주간 일정 편집"] button')
+  await click('루틴으로', 'form[aria-label="주간 일정 편집"] button')
   await audit('요일 배정 변경 폐기', 'destructive')
   await click('버리기', 'dialog button')
   await modalClosed()

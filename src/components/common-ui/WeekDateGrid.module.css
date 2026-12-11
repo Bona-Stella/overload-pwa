@@ -22,6 +22,7 @@
 .mark { display: block; min-height: 17px; line-height: 17px; margin-top: 5px; font-size: 13px; font-weight: 700; }
 .info { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 7px; font-size: 8px; }
 .grid:not([data-vertical]) > .day > .info[data-state='rest'] { margin-block: auto; text-align: center; }
+.grid > .emptyDay { color: var(--text-muted); opacity: .42; pointer-events: none; }
 .day > :where([data-past='true']) { color: #858A94; }
 .mark:is([data-state='complete'], [data-state='missed']) { font-size: 17px; }
 
@@ -41,6 +42,9 @@
 .day[aria-current='date']:not([aria-pressed])::after { border: 2px solid var(--accent); }
 .day[aria-current='date']:not([aria-pressed]) > .date { color: var(--accent); }
 .day[data-week-day][aria-pressed='true'] > .mark { color: var(--accent); }
+.grid[data-date-dot]:not([data-vertical]) > .day[aria-pressed='false'] > .mark:not([data-week-active]),
+.grid[data-date-dot][data-vertical] > .day > .mark[data-week-previous] { color: var(--text-muted); }
+.grid[data-date-dot] > .day > .mark[data-week-active] { color: var(--accent); }
 .grid > button.day:focus-visible { outline-offset: 2px; }
 .grid[data-date-choice] > button.day { min-height: 44px; padding-block: 4px; }
 .grid[data-date-choice] .mark { margin-top: 2px; }
@@ -59,6 +63,6 @@
 }
 .grid[data-vertical] .mark, .grid[data-vertical] .info { margin-top: 0; }
 .grid[data-vertical] .info { font-size: 13px; text-align: start; }
-.grid[data-vertical] > .day > .info[data-state='rest'] { grid-column: 2 / -1; text-align: center; }
+.grid[data-vertical] > .day > .info[data-state='rest']:last-child { grid-column: 2 / -1; text-align: center; }
 
 .detail { padding: 10px; border-radius: var(--radius-card-compact); background: var(--surface-input); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }

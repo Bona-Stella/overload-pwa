@@ -47,7 +47,11 @@ export default function DeloadReview() {
     <div className={styles.controls} role="group" aria-label="루틴 및 운동 상태 검수">
       {(['active', 'retained', 'free', 'rest', 'empty', 'performed', 'exercising'] as const).map(mode =>
         <Button key={mode} aria-pressed={choice.mode === mode}
-          onClick={() => setChoice({ ...choice, mode, attempt: choice.attempt + 1 })}>{deloadCases[mode]}</Button>)}
+          onClick={() => setChoice({ ...choice, mode, attempt: choice.attempt + 1 })}>
+          {choice.day >= 8 && mode === 'active' ? '연장 일정 · 전체 휴식' : deloadCases[mode]}
+        </Button>)}
+      {choice.day >= 8 && <Button aria-pressed={choice.mode === 'extension-assigned'}
+        onClick={() => setChoice({ ...choice, mode: 'extension-assigned', attempt: choice.attempt + 1 })}>{deloadCases['extension-assigned']}</Button>}
     </div>
   </section>} />
 }
@@ -56,10 +60,8 @@ function DeloadExample({ day, mode, attempt, tier, controlsBar }: {
   day: ReviewDay; mode: DeloadCase; attempt: number; tier: AccountTier; controlsBar: ReactNode
 }) {
   const [fixture] = useState(() => createDeloadExample(day, mode, tier))
-  const [controller] = useState(() => {
-    const { api, store } = createPageExample()
-    return new WorkoutOnlineController(api, { ...store, saveSession: async () => true })
-  })
+  const [general] = useState(createPageExample)
+  const [controller] = useState(() => new WorkoutOnlineController(general.api, { ...general.store, saveSession: async () => true }))
   const [period, setPeriod] = useState<Period | undefined>(fixture.initialPeriod)
   const [workout, setWorkout] = useState(fixture.active)
   const [analysis, setAnalysis] = useState(fixture.initialAnalysis)
@@ -120,7 +122,9 @@ function DeloadExample({ day, mode, attempt, tier, controlsBar }: {
           ...fixture.workout, deloadPlanId: plan.id,
         })}
         controls={controls} writable inheritedLock={false} sharedWorkoutBusy={false} controller={controller}
-        exercises={exercises} activities={activities} manufacturers={manufacturers} generalRoutines={generalRoutines}
+        exercises={exercises} activities={activities} manufacturers={manufacturers}
+        generalSource={{ api: general.api, routines: generalRoutines, exercises, activities, manufacturers, memoSession: null }}
+        generalSchedule={training.schedule} publishPeriod={training.publishPeriod} refreshPeriod={ignore}
         route={route} setRoute={setRoute} navigationKey={routeKey}
         records={{ sessions: fixture.sessions, sessionsVerified: true, sessionFailed: false, retrySessions: ignore,
           history: [], historyFailed: false, historyLoading: false, hasMore: false, moreHistory: ignore, coverHistory: ignore }}

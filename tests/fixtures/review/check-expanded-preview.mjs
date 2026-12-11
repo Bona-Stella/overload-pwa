@@ -35,6 +35,64 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
       return !child || child.scrollWidth <= frame.clientWidth
     })()`), true, 'service UI fits frame')
   }
+  const weekEditor = 'form[aria-label="주간 일정 편집"]'
+  const checkDeloadSchedule = async (day, width) => {
+    const extension = day >= 8
+    const dates = extension ? ['2026-12-14', '2026-12-15', '2026-12-16']
+      : ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13']
+    const readGrid = selector => evaluate(`(() => {
+      const first = document.querySelector(${JSON.stringify(selector)});
+      const grid = first.parentElement;
+      const cells = [...grid.children];
+      const blanks = cells.filter(cell => cell.hasAttribute('data-week-empty'));
+      return { dates: cells.filter(cell => cell.matches('button')).map(cell => cell.ariaLabel.slice(0, 10)),
+        columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length, empty: blanks.length,
+        disabled: blanks.every(cell => cell.ariaHidden === 'true' && cell.tabIndex === -1 &&
+          !cell.matches('button,[aria-pressed],[aria-current],[data-week-day]') && !cell.querySelector('button, [tabindex]') &&
+          [...cell.children].every(item => item.textContent === '–') && getComputedStyle(cell).pointerEvents === 'none') };
+    })()`)
+    const horizontal = { dates, columns: 7, empty: extension ? 4 : 0, disabled: true }
+    assert.deepEqual(await readGrid('[aria-label="디로딩 홈"] [aria-label="이번 주 일정"] button[aria-pressed]'), horizontal)
+    await click('루틴')
+    assert.deepEqual(await readGrid('[aria-label="가로 주간 일정"] button[data-week-day]'), horizontal)
+    if (extension) assert.equal(await evaluate(`document.querySelectorAll('[aria-label="가로 주간 일정"] [data-week-info][data-state=rest]').length`), 3)
+    await click('세로 일정 보기')
+    assert.deepEqual(await readGrid('[aria-label="세로 주간 일정"] button[data-week-day]'), { ...horizontal, columns: 1, empty: 0 })
+    if (extension) assert.equal(await evaluate(`document.querySelectorAll('[aria-label="세로 주간 일정"] [data-rest-icon]').length`), 3)
+    await click('주간 일정 편집')
+    assert.deepEqual(await evaluate(`(() => {
+      const editor = document.querySelector('${weekEditor}');
+      const days = [...editor.querySelectorAll('button[data-dropdown-label$="요일 루틴"]')];
+      return { title: editor.querySelector('header h1')?.textContent, back: editor.querySelector('header button')?.ariaLabel,
+        headerButtons: editor.querySelectorAll('header button').length, notice: editor.innerText.includes('저장 즉시 적용'),
+        preset: !!editor.querySelector('[data-dropdown-label="편집할 주간 일정"]'),
+        weekdays: days.map(button => button.closest('[data-dropdown]').previousElementSibling.textContent),
+        locked: days.filter(button => button.disabled).length };
+    })()`), { title: '주간 일정 편집', back: '루틴으로', headerButtons: 1, notice: false, preset: false,
+      weekdays: (extension ? ['월', '화', '수'] : ['월', '화', '수', '목', '금', '토', '일']).map(name => name + '요일'),
+      locked: extension ? day - 8 : day - 1 })
+    await layout(width)
+    if (day === 8 && width === 393) {
+      const selected = '[data-dropdown-label="화요일 루틴"]'
+      await evaluate(`document.querySelector('${selected}').click()`)
+      const option = `${weekEditor} [role="option"][data-value]:not([data-value=""])`
+      const routine = await evaluate(`document.querySelector('${option}').textContent.trim()`)
+      await click(routine, option)
+      await click('루틴으로', weekEditor + ' header button')
+      await text('일정 배정 변경을 버릴까요?')
+      await click('취소', 'dialog button')
+      assert.equal(await evaluate(`document.querySelector('${selected}').innerText.trim()`), routine)
+      await click('일정 저장')
+      await click('저장', 'dialog button')
+      await waitFor(() => evaluate(`!document.querySelector('${weekEditor}')`), 'saved extension assignment')
+      const info = '[aria-label="루틴 주간 일정"] button[data-week-day="2026-12-15"] [data-week-info]'
+      assert.equal(await evaluate(`document.querySelector('${info}').title`), routine)
+    } else {
+      await click('루틴으로', weekEditor + ' header button')
+      await waitFor(() => evaluate(`!document.querySelector('${weekEditor}')`), 'back from schedule editor')
+    }
+    await click('홈', 'nav button')
+  }
 
   for (const width of [320, 393, 1280]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 768 })
@@ -92,6 +150,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
         await text('권장 디로딩 기간이 지났어요')
         await click('계속하기', 'dialog button')
       }
+      if (day >= 7 && width <= 393) await checkDeloadSchedule(day, width)
       await click('디로딩 상세 · 디로딩 진행 중 · ' + day + '일차')
       await text(message)
       await layout(width)
@@ -173,9 +232,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
     await click('보관한 임시 루틴 메뉴')
     await click('보관 취소')
     await click('보관한 임시 루틴 상세')
-    await click('루틴 관리 메뉴')
     await click('보관')
-    await click('루틴 관리 메뉴')
     await text('보관 취소')
     await click('이전으로')
 

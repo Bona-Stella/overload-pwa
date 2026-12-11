@@ -4,7 +4,7 @@ import { routineDelete } from '../../components/icons/common.tsx'
 import { recordIcons } from '../../components/icons/record.tsx'
 import { emptyWeight } from '../../components/icons/routine.tsx'
 import { KgWheel } from '../workout-flow/WeightFocus.tsx'
-import { useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { EditorViewportOccluded } from '../../components/useEditorKeyboard.ts'
 import { editorViewport } from '../../components/editorViewport.ts'
@@ -99,8 +99,9 @@ function EmptyExerciseList({ weight = false }: { weight?: boolean }) {
   </Card>
 }
 
-export function RoutineForm({ routine, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', recentApi, recentScope = null, recordsRevision = 0, memoSession, memoActive = true, offlineMemoEditor = false, temporarySave }: {
+export function RoutineForm({ routine, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', recentApi, recentScope = null, recordsRevision = 0, memoSession, memoActive = true, offlineMemoEditor = false, temporarySave, temporarySaved = false }: {
   temporarySave?: (content: PlanContent) => Promise<boolean>
+  temporarySaved?: boolean
   recentApi?: Pick<WorkoutApi, 'recentPerformance'>; recentScope?: Scope | null; recordsRevision?: number; memoSession?: CombinationMemoSession | null; memoActive?: boolean; offlineMemoEditor?: boolean
   activities?:CardioActivity[]; onSaved?:(id: string, name: string)=>void; managementBlocked?:boolean; routine: Routine | null; generation: string; exercises: StandardExercise[]; manufacturers?: Manufacturer[]; busy: boolean; controller: Pick<WorkoutOnlineController, 'saveRoutine' | 'removedRoutine' | 'invalidateScope'> & Partial<Pick<WorkoutOnlineController, 'getSnapshot'>>; onClose: () => void; navigationKey?: string; backLabel?: string
 }) {
@@ -254,6 +255,11 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
   const draft = JSON.stringify({ name, weights, cardio: chosenCardio, tag })
   const [initialDraft] = useState(draft)
   const saved = useRef(false)
+  useLayoutEffect(() => {
+    if (!temporarySaved || saved.current) return
+    saved.current = true
+    onClose()
+  }, [temporarySaved, onClose])
   const [confirm, confirmation] = useConfirmation()
   const canLeave = (duringTraversal = false) => saved.current || !guard.current && !busy && (draft === initialDraft || confirm({
     title: '루틴 변경을 버릴까요?', description: <p>{routine ? '이미 저장한 루틴은 유지돼요.' : '작성한 내용은 저장되지 않아요.'}</p>,
@@ -332,10 +338,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         if (temporarySave) {
           setSaveAttempt('submit')
           validating = false
-          if (await temporarySave({ name, weightPlacements, cardioPlacements }) && !abort.current.signal.aborted) {
-            saved.current = true
-            onClose()
-          }
+          await temporarySave({ name, tag: tag || null, weightPlacements, cardioPlacements })
           return
         }
         body = routine ? { dataGeneration: generation, expectedVersion: routine.version, name, tag:tag||null,
@@ -380,7 +383,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         <h2 className={editStyles.group}>기본 정보</h2>
         <section className={styles.formbox}>
           <label className={styles.identityField}>루틴 이름<input className={ui.input} placeholder="나의 루틴" value={name} onChange={e => setName(e.target.value)} /></label>
-          {!temporarySave && <TagPicker value={tag} onChange={setTag} />}
+          <TagPicker value={tag} onChange={setTag} />
         </section>
         <h3 className={editStyles.group}>WEIGHT <small>총 {weights.length}종목</small></h3>
         {!editing && !weights.length && <EmptyExerciseList weight />}

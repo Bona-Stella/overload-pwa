@@ -82,8 +82,9 @@ export function PresetNavigation({ schedule, viewed, busy, readOnly, onView, onA
   </div>
 }
 
-export function PresetMembership({ presets, routineId }: { presets: SchedulePreset[]; routineId: string }) {
+export function PresetMembership({ presets, routineId, hideUnassigned = false }: { presets: SchedulePreset[]; routineId: string; hideUnassigned?: boolean }) {
   const entries = routinePresetEntries(presets, routineId)
+  if (!entries.length && hideUnassigned) return null
   return <div className={styles.membership} aria-label="주간 일정 배정">
     {entries.length ? entries.map(({ preset, number, days }) => <p key={preset.id}><b>{number}</b> {preset.name} · {days.map(day => dayNames[day - 1]).join('·')}</p>) : <p>주간 일정 미배정</p>}
   </div>

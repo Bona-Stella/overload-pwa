@@ -16,6 +16,8 @@ type Snapshot = {
   scheduleRequest?: string
   protection?: HomeProtection
   period?: Current['period']
+  // Routine writes do not change the performed sessions verified by the last read.
+  periodReadVersion?: string
   issue?: string
   scheduleVerified: boolean
 }
@@ -28,6 +30,7 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
   const [saving, setSaving] = useState<{ owner: string; abort: AbortController; type: ScheduleCommand['type'] } | null>(null)
   const [writeIssue, setWriteIssue] = useState<{ owner: string; text: string; tone: 'error' | 'warning' } | null>(null)
   const readFlight = useRef<AbortController | null>(null)
+  const periodPublication = useRef(0)
   const writeFlight = useRef<AbortController | null>(null)
   const refresh = useCallback(() => setReload(value => value + 1), [])
   const userId = scope?.userId, dataGeneration = scope?.dataGeneration
@@ -47,6 +50,7 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
     if (!enabled || !owner || !userId || dataGeneration === undefined || busy) return
     const abort = new AbortController()
     readFlight.current = abort
+    const publication = periodPublication.current
     const scope = { userId, dataGeneration }
     const scheduleRead = readWithDeadline(abort.signal, signal => api.read(scope, signal))
     void scheduleRead.then(schedule => {
@@ -68,15 +72,24 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
         if (result.reason?.code === 'REQUEST_SUPERSEDED') return
         if (boundaryError(result.reason)) { onInvalid(result.reason); return }
       }
-      const issue = schedule.status === 'rejected' ? '일정을 불러오지 못했어요.'
-        : protection.status === 'rejected' ? '디로딩 상태를 확인하지 못했어요. 다시 조회해 주세요.' : undefined
-      setSnapshot(previous => ({
-        owner, request, issue,
-        scheduleVerified: schedule.status === 'fulfilled',
-        schedule: schedule.status === 'fulfilled' ? schedule.value : !readAccessDenied(schedule.reason) && previous?.owner === owner ? previous.schedule : undefined,
-        protection: protection.status === 'fulfilled' ? protection.value.status : undefined,
-        period: protection.status === 'fulfilled' ? protection.value.period : !readAccessDenied(protection.reason) && previous?.owner === owner ? previous.period : undefined,
-      }))
+      setSnapshot(previous => {
+        const prior = previous?.owner === owner ? previous : undefined
+        const received = protection.status === 'fulfilled' ? protection.value.period : undefined
+        const superseded = publication !== periodPublication.current && !!prior &&
+          (received ? received.id === prior.period?.id && BigInt(received.version) < BigInt(prior.period.version)
+            : protection.status === 'fulfilled' || !readAccessDenied(protection.reason))
+        const sameVersion = received && received.id === prior?.period?.id && received.version === prior.period.version
+        const issue = schedule.status === 'rejected' ? '일정을 불러오지 못했어요.' : !superseded && protection.status === 'rejected'
+          ? '디로딩 상태를 확인하지 못했어요. 다시 조회해 주세요.' : undefined
+        return {
+          owner, request, issue,
+          scheduleVerified: schedule.status === 'fulfilled',
+          schedule: schedule.status === 'fulfilled' ? schedule.value : !readAccessDenied(schedule.reason) ? prior?.schedule : undefined,
+          protection: superseded ? prior.protection : protection.status === 'fulfilled' ? protection.value.status : undefined,
+          period: superseded ? prior.period : protection.status === 'fulfilled' ? received : !readAccessDenied(protection.reason) ? prior?.period : undefined,
+          periodReadVersion: superseded || sameVersion ? prior?.periodReadVersion : received?.version,
+        }
+      })
     })
     return () => abort.abort()
   // Account exit rotates the auth controller's read generation, even when the workout scope is unchanged.
@@ -101,13 +114,17 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
 
   const canWrite = enabled && !!current?.schedule && current.scheduleVerified && !loading && current.protection === null && !busy
   const completionRestDay = current?.period?.returnedToGeneral === true
-  function publishPeriod(period: Period) {
+  function publishPeriod(period: Period, refreshRelated = true) {
     if (period.userId + ':' + period.dataGeneration !== owner) return
-    readFlight.current?.abort()
+    periodPublication.current++
+    if (refreshRelated) readFlight.current?.abort()
     const returned = period.status === 'CANCELLED' ? null : { ...period, status: period.status }
-    setSnapshot(previous => previous?.owner === owner ? { ...previous, period: returned,
-      protection: period.status === 'CANCELLED' || period.returnedToGeneral ? null : period.status } : previous)
-    refresh()
+    setSnapshot(previous => {
+      if (previous?.owner !== owner) return previous
+      if (!refreshRelated && (previous.period?.id !== period.id || BigInt(previous.period.version) > BigInt(period.version))) return previous
+      return { ...previous, period: returned, protection: period.status === 'CANCELLED' || period.returnedToGeneral ? null : period.status }
+    })
+    if (refreshRelated) refresh()
   }
   function publishAnalysis(value: HomeAnalysis) {
     if (value.userId + ':' + value.dataGeneration !== owner) return
@@ -146,7 +163,7 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
     }
   }
   return { schedule: current?.schedule, protection: current?.protection, period: current?.period,
-    publishPeriod, publishAnalysis, rotating: busy && saving?.type === 'rotate', analysis: analysis?.owner === owner ? analysis.value : undefined, loading, schedulePending, analysisPending, busy,
+    publishPeriod, publishAnalysis, periodReadVersion: current?.periodReadVersion, rotating: busy && saving?.type === 'rotate', analysis: analysis?.owner === owner ? analysis.value : undefined, loading, schedulePending, analysisPending, busy,
     canWrite, completionRestDay, hasPendingWrite: () => writeFlight.current !== null, issue: current?.issue, writeIssue: writeIssue?.owner === owner ? writeIssue.text : null,
     writeIssueTone: writeIssue?.owner === owner ? writeIssue.tone : undefined,
     clearWriteIssue: () => setWriteIssue(null), refresh, write }

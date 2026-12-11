@@ -3,6 +3,7 @@ import { WorkoutApiError } from '../workout-online/api.ts'
 import type { CardioPlacement, CardioPlan, CreateRoutine, Routine, Scope, Session, WeightPlacement } from '../workout-online/types.ts'
 import { retiredWorkoutScope } from '../workout-online/workout-generation.ts'
 import * as v from '../workout-online/validation.ts'
+import { routineTags } from '../home/tags.ts'
 
 export type Fraction = { numerator: string; denominator: string }
 const analysisStatuses = ['DISABLED', 'AWAITING_TIME_ZONE', 'INITIAL', 'PAUSED', 'CONFIRMED', 'AWAITING_REVIEW', 'PENDING', 'RECALCULATING'] as const
@@ -25,14 +26,14 @@ export type MethodOptions = Options & { periodId: string; periodVersion: string;
 type PlanWeight = Omit<WeightPlacement, 'approvedWeightKg'> & { approvedWeightKg: string | null }
 type Origin = { sourceWeekday: number; sourceRoutineId: string; sourceVersion: string }
   | { sourceWeekday: null; sourceRoutineId: null; sourceVersion: null }
-export type GeneratedPlan = { label: string; date: string;
+export type GeneratedPlan = { label: string; date: string; tag?: Routine['tag'];
   weights: (Origin & { original: PlanWeight; weightKg: string; setCount: number; minReps: number; maxReps: number })[]
   cardio: (Origin & { original: CardioPlacement; target: CardioPlan })[] }
 type Source = Scope & { timeZone: string; today: string; presetId: string; presetVersion: string; days: { weekday: number; routine: Routine }[] }
 export type PlanPreview = Scope & { source: Source; choice: Choice; generated: { plans: GeneratedPlan[]; issues: Issue[] }; previewToken: string }
 export type Preview = PlanPreview & { eligibility: Eligibility }
 export type MethodPreview = PlanPreview & { periodId: string; periodVersion: string }
-type SavedContent = { label: string; weights: PlanWeight[]; cardio: CardioPlacement[] }
+type SavedContent = { label: string; tag?: Routine['tag']; weights: PlanWeight[]; cardio: CardioPlacement[] }
 export type DeloadRoutine = { id: string; version: string; retained: boolean; content: SavedContent }
 export type SavedPlan = { id: string; position: number; version: string; plannedDate: string; deletedAt: string | null; plan?: GeneratedPlan;
   routineId: string | null; current: SavedContent }
@@ -47,8 +48,8 @@ export type HistoryPeriod = { id: string; status: Exclude<PeriodStatus, 'ACTIVE'
 export type PeriodHistory = Scope & { periods: HistoryPeriod[]; nextOffset: number | null }
 export type PreviewInput = Choice & { dataGeneration: string; presetId?: string }
 export type StartInput = PreviewInput & { requestId: string; previewToken: string }
-export type PlanContent = Pick<CreateRoutine, 'name' | 'weightPlacements' | 'cardioPlacements'>
-export type DeloadRoutineInput = (PlanContent & { automatic?: boolean }) | { sourceRoutineId: string }
+export type PlanContent = Pick<CreateRoutine, 'name' | 'tag' | 'weightPlacements' | 'cardioPlacements'>
+export type DeloadRoutineInput = (PlanContent & { automatic?: boolean }) | { sourceRoutineIds: string[] }
 export type DeloadAssignment = { date: string; routineId: string | null }
 export type Change = { dataGeneration: string; expectedVersion: string; requestId: string }
 
@@ -82,10 +83,11 @@ const planWeight = (x: unknown) => v.object(x) && v.uuid(x.id) && v.uuid(x.stand
 const planCardio = (x: unknown) => v.object(x) && v.uuid(x.id) && v.cardioPlan(x.plan) && v.nullable(x.deletedAt, v.instant)
 const origin = (x: Record<string, unknown>) => weekday(x.sourceWeekday) && v.uuid(x.sourceRoutineId) && v.counter(x.sourceVersion)
   || x.sourceWeekday === null && x.sourceRoutineId === null && x.sourceVersion === null
-const generatedPlan = (x: unknown) => v.object(x) && v.name(x.label) && date(x.date)
+const planTag = (tag: unknown) => tag == null || member(routineTags, tag)
+const generatedPlan = (x: unknown) => v.object(x) && v.name(x.label) && date(x.date) && planTag(x.tag)
   && v.array(x.weights, row => v.object(row) && origin(row) && planWeight(row.original) && v.weightKg(row.weightKg) && v.targets(row))
   && v.array(x.cardio, row => v.object(row) && origin(row) && planCardio(row.original) && v.cardioPlan(row.target))
-const savedContent = (x: unknown) => v.object(x) && v.name(x.label)
+const savedContent = (x: unknown) => v.object(x) && v.name(x.label) && planTag(x.tag)
   && v.array(x.weights, planWeight) && v.array(x.cardio, planCardio)
 const savedRoutine = (x: unknown) => v.object(x) && v.uuid(x.id) && v.counter(x.version)
   && typeof x.retained === 'boolean' && savedContent(x.content)

@@ -13,6 +13,7 @@ import { Icon } from '../../components/icons/Icon.tsx'
 import { chevronRight } from '../../components/icons/common.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
 import { ConnectedDropdown } from '../../components/common-ui/ConnectedDropdown.tsx'
+import { WeekDatePlaceholders } from '../../components/common-ui/WeekDateGrid.tsx'
 import dropdown from '../../components/common-ui/ConnectedDropdown.module.css'
 import type { AppTab } from '../../app/types.ts'
 import type { WorkoutApi } from '../workout-online/api.ts'
@@ -546,7 +547,7 @@ export function HomeView(props: HomeViewProps) {
             <strong className={styles.dayMark} data-state={state.kind}>{state.mark}</strong>
             <span className={styles.dayInfo} data-past={date < today}>{routineLabel}</span>
           </button>
-        })}</div>
+        })}{props.temporary && <WeekDatePlaceholders dayCount={dates.length} />}</div>
         {(props.temporary?.canOpenDay?.(selected) ?? !!selectedPlan?.name)
           ? <button type="button" className={styles.dayDetail} aria-label={`${dayDetail} 상세`} onClick={() => props.temporary?.openDay(selected)}><span>{dayDetail}</span><Icon icon={chevronRight} size={14} /></button>
           : <p className={styles.dayDetail}><span>{dayDetail}</span></p>}

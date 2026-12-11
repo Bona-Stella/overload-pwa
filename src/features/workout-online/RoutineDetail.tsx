@@ -1,6 +1,7 @@
-import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { routineDelete } from '../../components/icons/common.tsx'
+import { settingsIcons } from '../../components/icons/settings.tsx'
+import { removeRetention } from '../../components/icons/routine.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import type { ReactNode } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
@@ -53,13 +54,21 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
   const created = routine.createdAt ? new Date(routine.createdAt) : null
   const editAction = onEdit && <Button compact className={styles.edit} disabled={managementBlocked && !managementPending}
     pending={managementPending} onClick={onEdit}>편집</Button>
+  const deleteAction = onDelete && <Button variant="danger" className={styles.delete}
+    disabled={managementBlocked && !deleting && !managementPending} pending={managementPending} loading={deleting} onClick={onDelete}>
+    <Icon icon={routineDelete} size={16} />
+    루틴 삭제
+  </Button>
+  const retentionAction = retention && <Button variant={retention.retained ? 'neutral' : 'secondary'} className={styles.retention}
+    data-retained={retention.retained || undefined} disabled={managementBlocked && !managementPending}
+    pending={managementPending} onClick={retention.toggle}>
+    <span className={styles.retentionIcon}><Icon icon={settingsIcons.folder} size={16} />
+      {retention.retained && <Icon icon={removeRetention} className={styles.retentionCross} />}
+    </span>
+    {retention.retained ? '보관 취소' : '보관'}
+  </Button>
   return <section className={styles.detail} aria-label="루틴 상세">
-    <RecordSubpageHeader title="루틴 상세" onBack={onBack} backLabel={backLabel}
-      action={retention ? <div className="row">
-        {editAction}
-        <ActionMenu label="루틴 관리 메뉴" actions={[{ label: retention.retained ? '보관 취소' : '보관',
-          disabled: managementBlocked || managementPending, run: retention.toggle }]} />
-      </div> : editAction} />
+    <RecordSubpageHeader title="루틴 상세" onBack={onBack} backLabel={backLabel} action={editAction} />
     <Card hero className={styles.summary}>
       <div className={styles.identity}>
         <div className={styles.routineTitle}>
@@ -125,12 +134,10 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
         </li>)}</ol>
       </Card> : <p className={styles.empty} aria-busy={!entries && scheduleLoading}>{entries ? '배정된 주간 일정 없음' : scheduleLoading ? '' : '주간 일정을 확인하지 못했습니다.'}</p>}
     </section>}
-    {(retry || onDelete) && <div className={styles.actions}>
+    {(retry || onDelete || retention) && <div className={styles.actions}>
       {retry}
-      {onDelete && <Button variant="danger" className={styles.delete} disabled={managementBlocked && !deleting && !managementPending} pending={managementPending} loading={deleting} onClick={onDelete}>
-        <Icon icon={routineDelete} size={16} />
-        루틴 삭제
-      </Button>}
+      {deleteAction && retentionAction ? <div className={styles.actionPair}>{deleteAction}{retentionAction}</div>
+        : deleteAction ?? retentionAction}
     </div>}
   </section>
 }

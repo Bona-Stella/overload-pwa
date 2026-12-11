@@ -1,0 +1,9 @@
+.rest {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #d8dade;
+  color: var(--surface-card);
+}

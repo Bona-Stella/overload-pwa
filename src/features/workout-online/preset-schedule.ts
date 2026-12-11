@@ -24,7 +24,7 @@ export type ScheduleCommand =
 export const presetNumber = (index: number) => String(index + 1).padStart(2, '0')
 export function routinePresetEntries(presets: SchedulePreset[], routineId: string) {
   return presets.flatMap((preset, index) => {
-    const days = preset.assignments.filter(a => a.routineId === routineId).map(a => a.dayOfWeek)
+    const days = [...new Set(preset.assignments.filter(a => a.routineId === routineId).map(a => a.dayOfWeek))].sort((a,b) => a-b)
     return days.length ? [{ preset, number: presetNumber(index), days }] : []
   })
 }

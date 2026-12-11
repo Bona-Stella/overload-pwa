@@ -2,6 +2,7 @@ import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { DropdownField, SelectDropdown } from '../../components/common-ui/SelectDropdown.tsx'
 import filterTags from '../../components/common-ui/FilterTags.module.css'
 import { Button } from '../../components/ui.tsx'
+import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { presetNumber } from '../workout-online/preset-schedule.ts'
 import type { PresetSchedule } from '../workout-online/preset-schedule.ts'
 import type { ReactNode } from 'react'
@@ -23,7 +24,7 @@ const weekSlots: ScheduleSlot[] = weekdays.map((name, index) => ({ slot: index +
 export function ScheduleEditor({ state, routines, busy, readOnly = false, readRetry, onSave, onCancel, preset, navigationKey, datedSlots, lockedSummaries = [] }: {
   state: { assignments: Assignment[] }; routines: RoutineList['routines']; busy: boolean; readOnly?: boolean; readRetry?: ReactNode
   onSave: (assignments: Assignment[]) => void | Promise<boolean>; onCancel: () => void; navigationKey?: string
-  preset?: { controls: (leave: (action: () => void) => void) => ReactNode; onReload?: () => void; priorityId?: string; active: boolean; stale: boolean; initialApply?: boolean }
+  preset?: { controls: (leave: (action: () => void) => void) => ReactNode; onReload?: () => void; priorityId?: string; stale: boolean; initialApply?: boolean }
   datedSlots?: ScheduleSlot[]
   lockedSummaries?: RoutineList['routines']
 }) {
@@ -50,28 +51,27 @@ export function ScheduleEditor({ state, routines, busy, readOnly = false, readRe
   }
   const filters = useRef<HTMLFieldSetElement>(null)
   useEffect(() => { filters.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus() }, [])
-  const filtersDisabled = busy || readOnly
   const assignmentFilter = filter === 'assigned' || filter === 'unassigned'
   const tagFilter = filter.startsWith('tag:')
-  const canSubmit = !busy && !readOnly && !preset?.stale
+  const canSave = !readOnly && !preset?.stale
     && (datedSlots ? dirty : !preset || dirty || preset.initialApply)
+  const canSubmit = !busy && canSave
   const slots = datedSlots ?? weekSlots
   const changeAssignment = (slot: number, routineId: string) => {
     setDraft(values => [...values.filter(assignment => assignment.dayOfWeek !== slot), ...(routineId ? [{ dayOfWeek: slot, routineId }] : [])]
       .sort((a, b) => a.dayOfWeek - b.dayOfWeek))
   }
-  return <form className={styles.scheduleEditor} data-preset={!!preset} aria-label="주간 일정 편집" onSubmit={e => { e.preventDefault(); if (canSubmit) { if (confirmChanges) setConfirm(true); else onSave(draft) } }}>
-    <div className="section-heading"><h2>주간 일정 편집</h2><button data-close-text type="button" className="quiet" disabled={busy} onClick={close}>닫기</button></div>
-    <p>{preset && !preset.active ? '조회 중인 일정의 배정만 저장합니다.' : '저장 즉시 적용합니다. 지난 일정과 시작한 운동의 계획은 유지합니다.'}</p>
+  return <form className={styles.scheduleEditor} aria-label="주간 일정 편집" onSubmit={e => { e.preventDefault(); if (canSubmit) { if (confirmChanges) setConfirm(true); else onSave(draft) } }}>
+    <RecordSubpageHeader title="주간 일정 편집" onBack={close} backLabel="루틴으로" backDisabled={busy} />
     {preset?.controls(leave)}
-    <fieldset ref={filters} className={styles.candidateFilters} aria-label="루틴 후보 필터" disabled={filtersDisabled}>
+    <fieldset ref={filters} className={styles.candidateFilters} aria-label="루틴 후보 필터" disabled={readOnly} inert={busy}>
       <SelectDropdown label="배정 유무" variant="filter" value={assignmentFilter ? filter : undefined} selected={assignmentFilter}
-        disabled={filtersDisabled} options={[{ id: 'assigned', name: '배정 완료' }, { id: 'unassigned', name: '배정 미완료' }]} onChange={setFilter} />
+        disabled={readOnly} options={[{ id: 'assigned', name: '배정 완료' }, { id: 'unassigned', name: '배정 미완료' }]} onChange={setFilter} />
       <SelectDropdown label="태그" variant="filter" value={tagFilter ? filter : undefined} selected={tagFilter}
-        disabled={filtersDisabled || !tags.length} options={tags.map(tag => ({ id: `tag:${tag}`, name: tag }))} onChange={setFilter} />
+        disabled={readOnly || !tags.length} options={tags.map(tag => ({ id: `tag:${tag}`, name: tag }))} onChange={setFilter} />
       <button type="button" className={filterTags.chip} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}><span>전체 보기</span></button>
     </fieldset>
-    <fieldset className={styles.scheduleDays} disabled={filtersDisabled}>{slots.map(({ slot, label, locked, emptyLabel = '휴식' }) => {
+    <fieldset className={styles.scheduleDays} disabled={readOnly} inert={busy}>{slots.map(({ slot, label, locked, emptyLabel = '휴식' }) => {
       const assigned = draft.find(a => a.dayOfWeek === slot)?.routineId ?? ''
       const shown = candidates
       const options = [
@@ -83,12 +83,12 @@ export function ScheduleEditor({ state, routines, busy, readOnly = false, readRe
       ]
       return <div className={styles.scheduleDay} key={slot}>
         <span>{label}</span>
-        <SelectDropdown label={`${label} 루틴`} value={assigned} options={options} disabled={filtersDisabled || locked}
+        <SelectDropdown label={`${label} 루틴`} value={assigned} options={options} disabled={readOnly || locked}
           onChange={routineId => changeAssignment(slot, routineId)} />
       </div>
     })}</fieldset>{readRetry || (preset?.onReload
-      ? <Button type="button" variant="primary" disabled={busy} onClick={() => { if (preset.onReload) void leave(preset.onReload) }}>최신 일정 확인</Button>
-      : <Button type="submit" variant="primary" disabled={!canSubmit}>일정 저장</Button>)}
+      ? <Button type="button" variant="primary" pending={busy} onClick={() => { if (preset.onReload) void leave(preset.onReload) }}>최신 일정 확인</Button>
+      : <Button type="submit" variant="primary" disabled={!canSave} pending={busy}>일정 저장</Button>)}
     {confirm && canSubmit && <Dialog title="주간 일정 변경 확인" tone="info" onClose={() => setConfirm(false)}>
       {!dirty && <p>모든 요일을 휴식으로 적용해요.</p>}<ul>{slots.map(({ slot, label, emptyLabel = '휴식' }) => {
       const before = state.assignments.find(a => a.dayOfWeek === slot)?.routineId
@@ -111,12 +111,12 @@ export function PresetAssignmentEditor({ base, current, id, priorityId, routines
   const stale = base.version !== current?.version || preset.version !== latest?.version
   const options = current?.presets ?? base.presets
   return <ScheduleEditor key={id + ':' + base.version + ':' + preset.version} state={preset} routines={routines} busy={busy} readOnly={readOnly} readRetry={readRetry} navigationKey={navigationKey}
-    preset={{ priorityId, active: id === current?.activeId, stale, initialApply, onReload: stale && current ? onReload : undefined, controls: leave => <>
-      <DropdownField label="편집할 주간 일정" value={id} disabled={busy || !current || !!readRetry}
+    preset={{ priorityId, stale, initialApply, onReload: stale && current ? onReload : undefined, controls: leave => <div inert={busy}>
+      <DropdownField label="편집할 주간 일정" value={id} disabled={!current || !!readRetry}
         options={[
           ...(!options.some(p => p.id === id) ? [{ id, name: '삭제된 일정', disabled: true }] : []),
           ...options.map((p, index) => ({ id: p.id, name: `${presetNumber(index)} · ${p.name}` })),
         ]} onChange={next => { void leave(() => onSelect(next)) }} />
-    </> }}
+    </div> }}
     onSave={onSave} onCancel={onClose} />
 }

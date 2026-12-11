@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { build } from 'vite'
 
@@ -14,6 +15,14 @@ export function reviewFixtureEntry(entry = '/tests/fixtures/review/main.tsx') {
         .replace('<div id="root" inert>', '<div id="root">') : document
     } },
   }
+}
+
+export function buildReviewHtml(outDir, pages) {
+  const root = resolve('scripts/review')
+  return build({ configFile: false, envDir: false, root, publicDir: false, plugins: [react()],
+    build: { outDir, emptyOutDir: false, assetsDir: 'review-assets',
+      rolldownOptions: { input: pages.map(page => resolve(root, page)) } },
+  })
 }
 
 const bundles = new Map()

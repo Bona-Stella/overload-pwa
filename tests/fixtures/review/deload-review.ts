@@ -1,15 +1,17 @@
 import type { AccountTier } from '../../../src/features/auth/api.ts'
 import type { Choice, DeloadAssignment, DeloadRoutine, EligibilityView, HomeAnalysis, MethodOptions, Period, PlanPreview, SavedPlan } from '../../../src/features/deload/api.ts'
 import { addDays } from '../../../src/features/home/model.ts'
-import { datesBetween } from '../../../src/features/deload/presentation.ts'
+import { datesBetween, deloadScheduleDates } from '../../../src/features/deload/presentation.ts'
 import { newId } from '../../../src/id.ts'
 import type { WorkoutTransport } from '../../../src/features/workout-online/api.ts'
+import type { Routine } from '../../../src/features/workout-online/types.ts'
 import { reviewSample, scope } from './routine-samples.ts'
 
 export const reviewDays = [1, 7, 8, 9, 10] as const
 export type ReviewDay = typeof reviewDays[number]
 export const deloadCases = {
   active: '진행 중 · 미수행',
+  'extension-assigned': '연장 일정 · 루틴 배정',
   performed: '오늘 실제 수행 있음',
   empty: '오늘 무수행 종료',
   exercising: '현재 운동 진행 중',
@@ -48,7 +50,7 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: Acco
   const completed = mode === 'completed' || mode === 'automatic' || returnedToday
   const source = { ...scope, today: startDate, presetId, presetVersion: '1', timeZone,
     days: [1, 3, 5, 7].map(weekday => ({ weekday, routine })) }
-  const content = { label: routine.name, weights: routine.weightPlacements, cardio: routine.cardioPlacements }
+  const content = { label: routine.name, tag: routine.tag, weights: routine.weightPlacements, cardio: routine.cardioPlacements }
   const newRoutine = (label: string, retained = false): DeloadRoutine => ({
     id: newId(), version: '0', retained, content: { ...content, label },
   })
@@ -59,13 +61,15 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: Acco
   })
   const performed = mode === 'performed' || mode === 'free-frozen'
   const plan = makePlan(mode === 'automatic' ? addDays(today, -1) : today, scheduled)
+  const extensionRest = day >= 8 && mode === 'active'
   const initial: Period = { ...scope, id: periodId, status: completed ? 'COMPLETED' : 'ACTIVE', version: '1',
     source, timeZone, startDate, recommendedEndDate: addDays(startDate, 6), maximumEndDate: addDays(startDate, 9),
     closedDate: mode === 'automatic' ? addDays(startDate, 9) : completed ? today : null,
     endReason: mode === 'automatic' ? 'AUTOMATIC_COMPLETION' : completed ? 'MANUAL_COMPLETION' : null,
     returnedToGeneral: returnedToday,
     currentMethod: method, currentSplit: split, hasActivity: performed, performedDates: performed ? [today] : [],
-    plans: method === 'KEEP' || performed ? [plan] : [],
+    plans: extensionRest ? [makePlan(addDays(startDate, 6), scheduled)]
+      : method === 'KEEP' || performed ? [plan] : [],
     routines: completed ? [] : mode === 'retained' || free || method === 'REST'
       ? [...(performed || method === 'KEEP' ? [scheduled] : []), newRoutine('보관한 임시 루틴', true),
         newRoutine('일반 루틴에서 불러온 예시'), newRoutine('직접 생성한 임시 루틴', true)]
@@ -116,8 +120,9 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: Acco
   }
   const transport: WorkoutTransport = {
     async workoutRequest(_user, path, requestMethod, body) {
-      const request = body as Choice & { requestId?: string; sourceRoutineId?: string; assignments?: DeloadAssignment[]; retained?: boolean }
+      const request = body as Choice & { requestId?: string; sourceRoutineIds?: string[]; assignments?: DeloadAssignment[]; retained?: boolean }
       const respond = (data: unknown) => ({ status: 200, data, contentType: 'application/json', requestId: null })
+      if (path === root + '/current') return respond({ ...scope, period })
       if (path === '/api/v1/deload-analysis') return respond(analysis)
       if (path === '/api/v1/deload-analysis/settings') {
         if (mode === 'time-zone-failure') throw { code: 'NETWORK' }
@@ -150,16 +155,23 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: Acco
         ...arrange(request, true), status: 'ACTIVE', closedDate: null, endReason: null, returnedToGeneral: false,
       }))
       if (path === periodPath + '/routines') {
-        const input = body as { name?: string; weightPlacements?: SavedPlan['current']['weights']; cardioPlacements?: SavedPlan['current']['cardio'] }
-        const imported = sample.routines.find(value => value.id === request.sourceRoutineId)
-        const current = imported ? { label: imported.name, weights: imported.weightPlacements.map(weight => ({
-          ...weight, approvedWeightKg: null, setCount: Math.ceil(weight.setCount / 2),
-        })), cardio: imported.cardioPlacements }
-          : { label: input.name ?? routine.name, weights: input.weightPlacements ?? [], cardio: input.cardioPlacements ?? [] }
-        const created = { ...newRoutine(current.label, !imported), content: current }
-        return respond(advance({ routines: [...period.routines, created] }))
+        const input = body as { name?: string; tag?: Routine['tag']; automatic?: boolean; weightPlacements?: SavedPlan['current']['weights']; cardioPlacements?: SavedPlan['current']['cardio'] }
+        const created = request.sourceRoutineIds ? request.sourceRoutineIds.flatMap(id => {
+          const imported = sample.routines.find(value => value.id === id)
+          if (!imported) return []
+          const content = { label: imported.name, tag: imported.tag, weights: imported.weightPlacements.map(weight => ({
+            ...weight, approvedWeightKg: null, setCount: Math.ceil(weight.setCount / 2),
+          })), cardio: imported.cardioPlacements }
+          return [{ ...newRoutine(content.label, false), content }]
+        }) : [{ ...newRoutine(input.name ?? routine.name, !input.automatic), content: { label: input.name ?? routine.name, tag: input.tag,
+          weights: input.weightPlacements ?? [], cardio: input.cardioPlacements ?? [] } }]
+        return respond(advance({ routines: [...period.routines, ...created] }))
       }
       if (path === periodPath + '/schedule' && request.assignments) {
+        const editable = deloadScheduleDates(period, today).filter(date => date >= today && !period.performedDates.includes(date))
+        if (request.assignments.some(value => !editable.includes(value.date))) {
+          return { ...respond({ code: 'DELOAD_DATE_CONFLICT' }), status: 409 }
+        }
         const dates = new Set(request.assignments.map(value => value.date))
         const updated = request.assignments.flatMap(assignment => {
           const value = period.routines.find(entry => entry.id === assignment.routineId)
@@ -178,8 +190,8 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: Acco
           .map(plan => plan.routineId === previous.id ? { ...plan, routineId: null } : plan),
       }))
       if (previous && requestMethod === 'PUT') {
-        const input = body as { name: string; weightPlacements: SavedPlan['current']['weights']; cardioPlacements: SavedPlan['current']['cardio'] }
-        const content = { label: input.name, weights: input.weightPlacements, cardio: input.cardioPlacements }
+        const input = body as { name: string; tag?: Routine['tag']; weightPlacements: SavedPlan['current']['weights']; cardioPlacements: SavedPlan['current']['cardio'] }
+        const content = { label: input.name, tag: input.tag, weights: input.weightPlacements, cardio: input.cardioPlacements }
         return respond(advance({
           routines: period.routines.map(value => value.id === previous.id ? { ...value, content } : value),
           plans: period.plans.map(plan => plan.routineId === previous.id && plan.plannedDate >= today && !period.performedDates.includes(plan.plannedDate)

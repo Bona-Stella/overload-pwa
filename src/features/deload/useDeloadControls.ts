@@ -200,7 +200,8 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
     })
   }
   function planChange(action: string, period: Period, fields: object, task: (scope: Scope, body: Change, signal: AbortSignal) => Promise<{ period: Period }>,
-    before?: (scope: Scope, signal: AbortSignal) => Promise<void>) {
+    { before, onSaved, routineOnly = false }: { before?: (scope: Scope, signal: AbortSignal) => Promise<void>;
+      onSaved?: (period: Period) => void; routineOnly?: boolean } = {}) {
     const key = JSON.stringify([period.id, action, fields])
     return run(action, async (scope, signal) => {
       if (fixedChange.current && fixedChange.current.key !== key) throw { code: 'KNOWN_UNSAVED' }
@@ -210,13 +211,14 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
         if (!await prepareTransition(scope) || signal.aborted || !current(scope)) throw { code: 'KNOWN_UNSAVED' }
       }
       fixedChange.current ??= { key, body: { dataGeneration: scope.dataGeneration, expectedVersion: period.version, requestId: newId() } }
-      retryChange.current = () => planChange(action, period, fields, task, before)
+      retryChange.current = () => planChange(action, period, fields, task, { before, onSaved, routineOnly })
       return task(scope, fixedChange.current.body, signal)
     }, result => {
       fixedChange.current = null
       retryChange.current = null
       setChangeUncertain(null)
-      training.publishPeriod(result.period)
+      training.publishPeriod(result.period, !routineOnly)
+      onSaved?.(result.period)
       if (action === 'cancel') setDetail(false, true)
     }, error => {
       const unconfirmed = !!fixedChange.current && (uncertain(error) || errorCode(error) === 'KNOWN_UNSAVED')
@@ -227,6 +229,7 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
   }
   return { api, open, close, detailOpen, opening, present, readIssue: readIssue?.owner === owner ? readIssue.message : undefined,
     busy: busy?.owner === owner ? busy.action : null, issue: issue?.owner === owner ? issue : null,
+    clearIssue: () => setIssue(null),
     startUncertain: startUncertain && !!fixedStart.current, changeUncertain: fixedChange.current ? changeUncertain : null,
     setting, setTimeZone, start, retryStart: () => retryStart.current?.(), rememberEligibility: (value: EligibilityView) => setDetails({ owner, key, value }),
     returnToGeneral: (period: Period) => run('return', async (scope, signal) => {
@@ -238,20 +241,21 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
     }, () => training.refresh()),
     retryChange: () => retryChange.current?.(),
     end: (period: Period, action: 'complete' | 'cancel') => planChange(action, period, {},
-      (scope, change, signal) => api.end(scope, period.id, action, change, signal), async (scope, signal) => {
+      (scope, change, signal) => api.end(scope, period.id, action, change, signal), { before: async (scope, signal) => {
         if (await readActive(scope, signal)) throw { code: 'ACTIVE_SESSION_EXISTS' }
-      }),
+      } }),
     clearStartIssue: () => setIssue(previous => previous?.owner === owner && previous.action === 'start' ? null : previous),
-    createRoutine: (period: Period, input: DeloadRoutineInput) => planChange('create', period, input,
-      (scope, change, signal) => api.createRoutine(scope, period.id, { ...change, ...input }, signal)),
-    edit: (period: Period, routine: string, content: PlanContent) => planChange('edit:' + routine, period, content,
-      (scope, change, signal) => api.edit(scope, period.id, routine, { ...change, ...content }, signal)),
+    createRoutine: (period: Period, input: DeloadRoutineInput, onSaved?: (period: Period) => void) =>
+      planChange('sourceRoutineIds' in input ? 'import' : 'create', period, input,
+        (scope, change, signal) => api.createRoutine(scope, period.id, { ...change, ...input }, signal), { routineOnly: true, onSaved }),
+    edit: (period: Period, routine: string, content: PlanContent, onSaved?: (period: Period) => void) => planChange('edit:' + routine, period, content,
+      (scope, change, signal) => api.edit(scope, period.id, routine, { ...change, ...content }, signal), { routineOnly: true, onSaved }),
     retain: (period: Period, routine: string, retained: boolean) => planChange('retain:' + routine, period, { retained },
-      (scope, change, signal) => api.retain(scope, period.id, routine, { ...change, retained }, signal)),
+      (scope, change, signal) => api.retain(scope, period.id, routine, { ...change, retained }, signal), { routineOnly: true }),
     schedule: (period: Period, assignments: DeloadAssignment[]) => planChange('schedule', period, { assignments },
       (scope, change, signal) => api.schedule(scope, period.id, { ...change, assignments }, signal)),
     remove: (period: Period, routine: string) => planChange('remove:' + routine, period, {},
-      (scope, change, signal) => api.remove(scope, period.id, routine, change, signal)),
+      (scope, change, signal) => api.remove(scope, period.id, routine, change, signal), { routineOnly: true }),
     change: (period: Period, choice: Choice, previewToken: string) => planChange('method', period, { choice, previewToken },
       (scope, change, signal) => api.change(scope, period.id, { ...change, ...choice, previewToken }, signal)),
   }

@@ -43,6 +43,10 @@ function screenValue(key: string, value: unknown) {
     return route ? [route.id, route.summary === true] : null
   }
   if (key.startsWith('exercise-detail:') && value && typeof value === 'object' && 'id' in value) return value.id
+  if (key.startsWith('deload-plan:') && value) {
+    const route = value as { page: string; routine?: string; routineId?: string }
+    return [route.page, route.routine ?? route.routineId]
+  }
   return value || null
 }
 
@@ -58,7 +62,7 @@ function activate(next: Entry) {
   const path = window.location.pathname
   const previous = current!.values
   const changed = path !== currentPath || [...new Set([...Object.keys(previous), ...Object.keys(next.values)])].some(key =>
-    (generalChild.test(key) || isWorkoutView(key) || key.startsWith('app:') || tabKeys.has(key)) &&
+    (generalChild.test(key) || isWorkoutView(key) || key.startsWith('deload-plan:') || key.startsWith('app:') || tabKeys.has(key)) &&
     JSON.stringify(screenValue(key, previous[key])) !== JSON.stringify(screenValue(key, next.values[key])))
   current = next
   currentPath = path

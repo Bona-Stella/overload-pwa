@@ -87,13 +87,18 @@ export function datesBetween(first: string, last: string) {
   for (let day = first; day <= last && result.length < 10; day = addDays(day, 1)) result.push(day)
   return result
 }
+export function deloadScheduleDates(period: Pick<Period, 'startDate' | 'recommendedEndDate' | 'maximumEndDate'>, today: string) {
+  return today > period.recommendedEndDate
+    ? datesBetween(addDays(period.recommendedEndDate, 1), period.maximumEndDate)
+    : datesBetween(period.startDate, period.recommendedEndDate)
+}
 export function localPeriodDay(period: Period, now: Date) {
   const today = dateInZone(now, period.timeZone)
   return { today, day: Math.min(10, Math.max(1, datesBetween(period.startDate, today).length)) }
 }
 export function temporaryRoutine(period: Period, routine: Pick<DeloadRoutine, 'id' | 'version' | 'content'>): Routine {
   const { id, version, content } = routine
-  return { userId: period.userId, dataGeneration: period.dataGeneration, id, version, name: content.label,
+  return { userId: period.userId, dataGeneration: period.dataGeneration, id, version, name: content.label, tag: content.tag ?? null,
     cardioPlacements: content.cardio, weightPlacements: content.weights.map(weight => ({ ...weight, approvedWeightKg: weight.initialWeightKg })) }
 }
 

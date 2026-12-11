@@ -17,10 +17,11 @@ type DateItem = {
   counts?: ReactNode
 }
 
-export function WeekDateGrid({ days, today, selected = null, selectedDates, onSelect, label, disabled, vertical, dateDot = false, checkSelection = false }: {
+export function WeekDateGrid({ days, today, selected = null, previousSelected, selectedDates, onSelect, label, disabled, vertical, dateDot = false, checkSelection = false, fillWeek = false }: {
   days: DateItem[]
   today: string
   selected?: string | null
+  previousSelected?: string | null
   selectedDates?: readonly string[]
   onSelect?: (date: string) => void
   label: string
@@ -28,9 +29,10 @@ export function WeekDateGrid({ days, today, selected = null, selectedDates, onSe
   vertical?: boolean
   dateDot?: boolean
   checkSelection?: boolean
+  fillWeek?: boolean
 }) {
   return <div role="group" aria-label={label} className={styles.grid}
-    data-week-grid data-vertical={vertical || undefined} data-date-choice={!!selectedDates || undefined}
+    data-week-grid data-date-dot={dateDot || undefined} data-vertical={vertical || undefined} data-date-choice={!!selectedDates || undefined}
     data-check-selection={checkSelection || undefined}>
     {days.map(({ date, selectable = true, weekday, label, mark, markStatus, info, infoLabel, infoTitle, infoStatus, counts }) => {
       const isSelected = selectedDates ? selectedDates.includes(date) : selected === date
@@ -47,7 +49,9 @@ export function WeekDateGrid({ days, today, selected = null, selectedDates, onSe
             {!showDot && <span className={styles.date}>{date.slice(8)}</span>}
           </span>
           : <time className={styles.date} dateTime={date} data-past={isPast}>{date.slice(8)}</time>}
-        <strong className={`${styles.mark} ${achievementStyles.mark}`} data-state={markStatus} aria-hidden={checkSelection || undefined}>
+        <strong className={`${styles.mark} ${achievementStyles.mark}`} data-state={markStatus}
+          data-week-active={dateDot && showDot && !disabled || undefined}
+          data-week-previous={dateDot && date === previousSelected && !showDot || undefined} aria-hidden={checkSelection || undefined}>
           {checkSelection && isSelected ? iconGlyphs.check : mark ?? weekday}
         </strong>
         {info !== undefined && <span className={`${styles.info} ${achievementStyles.mark}`} role={infoLabel ? "img" : undefined} aria-label={infoLabel} data-week-info data-state={infoStatus} data-past={isPast} title={infoTitle}>{info}</span>}
@@ -58,5 +62,12 @@ export function WeekDateGrid({ days, today, selected = null, selectedDates, onSe
           onClick={() => onSelect(date)}>{content}</button>
         : <div key={date} {...item} title={label}>{content}</div>
     })}
+    {fillWeek && !vertical && <WeekDatePlaceholders dayCount={days.length} />}
   </div>
+}
+
+export function WeekDatePlaceholders({ dayCount }: { dayCount: number }) {
+  return Array.from({ length: 7 - dayCount }, (_, index) => <div key={index} className={`${styles.day} ${styles.emptyDay}`} data-week-empty aria-hidden="true">
+    <span className={styles.date}>–</span><span className={styles.mark}>–</span><span className={styles.info}>–</span>
+  </div>)
 }
