@@ -1,9 +1,5 @@
-import type { ScopedRecordFeed } from '../history/RecordFeed.tsx'
-import type { ScopedRecordCandidate } from '../history/RecordSearch.tsx'
-import type { DeloadRecordsState } from './useDeloadRecords.ts'
-import { workoutExerciseName } from '../workout-local/flow-data.ts'
 import { activeCardio, activeWeights, addDays, dateInZone, dayOfWeek, weekdays } from '../home/model.ts'
-import type { ClosedSummary, Routine, RoutineSummary, Session, StandardExercise } from '../workout-online/types.ts'
+import type { ClosedSummary, Routine, RoutineSummary, Session } from '../workout-online/types.ts'
 import type { Choice, DeloadRoutine, Fraction, HistoryPeriod, HomeAnalysis, Method, Option, Period, Split } from './api.ts'
 
 export type DeloadBand = { id: string; from: string; through: string; ongoing?: boolean }
@@ -19,10 +15,11 @@ export function deloadBands(history: readonly HistoryPeriod[], period?: Period |
 }
 
 export function deloadRecordRow(session: Session): ClosedSummary | null {
-  if (session.initialPlan.routineId !== null || session.status === 'ACTIVE' || !session.closedAt || session.deletedAt) return null
+  if (!session.deloadPeriodId || session.status === 'ACTIVE' || !session.closedAt || session.deletedAt) return null
   const snapshot = session.snapshot.state
   const weights = new Set(snapshot.performedSets.map(row => row.sessionExerciseId)).size
   const cardio = new Set(snapshot.cardioResults.filter(row => row.status === 'COMPLETED' && row.result.activeMs > 0).map(row => row.sessionActivityId)).size
+  if (weights + cardio === 0) return null
   const { id, version, status, startedAt, endedAt, closedAt, workoutDate, timing } = session
   return { id, version, routineId: null, routineName: session.initialPlan.routineName, status, startedAt, endedAt, closedAt, workoutDate,
     recordDate: workoutDate, displayTimeZone: session.startedTimeZone, timing, recordCorrected: !!session.recordCorrected,
@@ -108,45 +105,4 @@ export function temporaryRoutineSummary(routine: Routine): RoutineSummary {
     scheduleSummary: { weightExerciseCount: weights.length, cardioExerciseCount: cardio.length,
       plannedWeightSets: String(weights.reduce((total, weight) => total + weight.setCount, 0)),
       representativeExerciseNames: [...weights.map(weight => weight.exerciseName), ...cardio.map(item => item.plan.name)].slice(0, 3) } }
-}
-
-export type DeloadRecordView = ScopedRecordFeed & {
-  metrics?: { sets: string; officialWorkoutMs: string; cardioActiveMs: string; timingUnknown: number }
-}
-
-export function periodRecordView(period: Period, today: string, data: Pick<DeloadRecordsState, 'sessions' | 'sessionFailed' | 'retrySessions'>,
-  definitions: StandardExercise[], deleted?: ReadonlySet<string>): DeloadRecordView {
-  const candidates = new Map<string, ScopedRecordCandidate>()
-  let sets = 0, cardio = 0n, official = 0n, timingUnknown = 0
-  const rows = data.sessions?.slice().reverse().flatMap(session => {
-    const row = deloadRecordRow(session)
-    if (!row || deleted?.has(row.id)) return []
-    function add(candidate: Omit<ScopedRecordCandidate, 'records'>) {
-      const existing = candidates.get(candidate.id)
-      if (!existing) candidates.set(candidate.id, { ...candidate, records: [session.id] })
-      else if (!existing.records.includes(session.id)) existing.records.push(session.id)
-    }
-    add({ id: 'routine:' + row.routineName, name: row.routineName, scope: 'ROUTINE' })
-    const snapshot = session.snapshot.state
-    sets += snapshot.performedSets.length
-    cardio += BigInt(row.timing.cardioActiveMs)
-    if (row.timing.officialWorkoutMs === null) timingUnknown++
-    else official += BigInt(row.timing.officialWorkoutMs)
-    const actual = new Set([
-      ...snapshot.performedSets.map(set => set.sessionExerciseId),
-      ...snapshot.cardioResults.flatMap(result => result.status === 'COMPLETED' && result.result.activeMs > 0 ? [result.sessionActivityId] : []),
-    ])
-    for (const exercise of snapshot.sessionExercises) {
-      if (!actual.has(exercise.id)) continue
-      const catalog = definitions.find(entry => entry.id === exercise.standardExerciseId)
-      const name = exercise.kind === 'WEIGHT' ? workoutExerciseName(exercise.id, snapshot, session.initialPlan, definitions)
-        : snapshot.appliedPlan.cardioActivities.find(activity => activity.sessionActivityId === exercise.id)?.plan.name ?? catalog?.name
-      if (name) add({ id: exercise.kind + ':' + (exercise.standardExerciseId ?? name), name, scope: 'EXERCISE',
-        kind: exercise.kind, aliases: catalog?.aliases, region: catalog?.reviewedRegionCode ?? undefined })
-    }
-    return [row]
-  })
-  return { id: period.id, from: period.startDate, through: period.closedDate ?? today, rows,
-    candidates: [...candidates.values()], failed: data.sessionFailed, retry: data.retrySessions,
-    metrics: rows ? { sets: String(sets), officialWorkoutMs: String(official), cardioActiveMs: String(cardio), timingUnknown } : undefined }
 }

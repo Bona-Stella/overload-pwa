@@ -52,8 +52,8 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
     }
     export class StatisticsApi {
       live=new LiveStatisticsApi({workoutRequest:(...args)=>window.overviewProbe.request(...args)});
-      overview=(scope,period,signal,revision)=>window.overviewProbe
-        ? this.live.overview(scope,period,signal,window.overviewProbe.independent?undefined:revision)
+      overview=(scope,period,signal,revision,sessionScope)=>window.overviewProbe
+        ? this.live.overview(scope,period,signal,window.overviewProbe.independent?undefined:revision,sessionScope)
         : window.boundaryOverview(scope,period,signal);
       get growth(){return window.graphBoundary?.growth}
     }
@@ -886,7 +886,7 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
       const frozen = await evaluate(`window.loadFrozenCardio().then(m => m.checkFrozenCardio())`)
       assert.deepEqual(frozen, { times: [[1124,1000,false], [1500,2000,false]], snapshotActiveMs: 1000, exactFinish: true, otherEpoch: null, otherGeneration: null })
     })
-    await t.test('home and record requests overlap on the same week and share only the in-flight GET', async () => {
+    await t.test('home and record requests track different session scopes while overlapping', async () => {
       await send('Page.navigate', { url: origin + '/boundary' })
       await wait(() => evaluate('typeof window.startOverviewProbe === "function"'))
       for (const independent of [true, false]) {
@@ -894,14 +894,14 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
         await wait(() => evaluate('window.overviewProbe.requests.length === 1'))
         await evaluate('window.overviewProbe.showRecords()')
         await wait(() => evaluate(`!!document.querySelector('[aria-label="운동 기록·분석"]')?.getClientRects().length`))
-        if (independent) await wait(() => evaluate('window.overviewProbe.requests.length === 2'))
+        await wait(() => evaluate('window.overviewProbe.requests.length === 2'))
         await evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
         const requests = await evaluate('window.overviewProbe.requests.map(({path,userId,method,body,signal})=>({path,userId,method,body,aborted:signal.aborted}))')
-        assert.equal(requests.length, independent ? 2 : 1)
+        assert.equal(requests.length, 2)
         assert.match(requests[0].path, /^\/api\/v1\/statistics\/overview\?fromDate=.+&toDateExclusive=/)
         assert.equal(requests[0].method, 'GET')
         assert.equal(requests[0].aborted, false)
-        if (independent) assert.deepEqual(requests[0], requests[1])
+        assert.deepEqual(requests[1], { ...requests[0], path: requests[0].path + '&sessionScope=GENERAL' })
         await evaluate('window.overviewProbe.requests.forEach(request=>request.resolve())')
         await wait(() => evaluate('document.querySelector(".statistics")?.innerText.includes("7세트")'))
       }

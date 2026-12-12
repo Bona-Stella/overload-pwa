@@ -60,6 +60,27 @@ export function actualAnalysis({ statistics, plannedGroups, actualGroups }: Over
   }
 }
 
+export function deloadPlanDisplay({ statistics, plannedGroups, actualGroups }: Overview): AnalysisData {
+  const { byDimension } = plannedGroups
+  const names = new Map(actualGroups.byDimension.muscles.map(row => [row.muscleId, row]))
+  const muscles = byDimension.muscles.flatMap(row => {
+    const meta = names.get(row.muscleId)
+    return meta ? [{ ...base(row.muscleId, meta.name, meta.groupCode), planned: row.contributionSets, participatingSets: row.participatingSets }] : []
+  })
+  const rows = (buckets: { code: string; plannedSets: string }[], names: Record<string, string> = {}) =>
+    buckets.map(row => ({ ...base(row.code, names[row.code] ?? row.code), planned: row.plannedSets }))
+  const subtotals = Object.fromEntries(Object.keys(muscleGroups).map(group => [
+    group, sumDecimals(muscles.filter(row => row.group === group).map(row => row.planned)),
+  ]))
+  return {
+    frontBack: rows(byDimension.frontBack, { FRONT: '전면', BACK: '후면' }),
+    ppl: rows(byDimension.ppl), groups: rows(byDimension.region, muscleGroups), muscles,
+    total: statistics.summary.plannedSets, plannedWorkoutDays: statistics.plannedWorkoutDays ?? undefined,
+    muscleGroupSubtotals: subtotals,
+    issues: Object.values(plannedGroups.unknownByDimension).some(count => count !== '0') ? ['일부 계획 세트의 분류 근거를 확인할 수 없습니다.'] : [],
+  }
+}
+
 /** Visible detailed-muscle contribution sums only, never classification or volume totals. */
 export function muscleSubtotal(rows:AnalysisRow[]){
  const actual=rows.some(r=>r.actual===null)?'확인 불가':displayDecimal(sumDecimals(rows.map(r=>r.actual!)))

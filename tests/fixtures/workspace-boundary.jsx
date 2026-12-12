@@ -16,7 +16,7 @@ window.boundaryRequests = []
 const overviewData = (scope, period) => {
   const count = scope.userId === USER && scope.dataGeneration === '0' ? 7 : 0
   return { statistics: { ...scope, ...period, planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
-    summary: weights(count), cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs: null, sessionsWithoutCompleteTiming: '0', cardio: [] },
+    summary: weights(count), cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs: '0', cardio: [] },
     effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() }
 }
 window.boundaryOverview = (scope, period, signal) => {

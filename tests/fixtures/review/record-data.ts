@@ -8,9 +8,23 @@ import type { RecordPreviewData } from '../../../src/features/statistics/RecordD
 import { muscleGroups } from '../../../src/features/statistics/muscle-analysis.ts'
 import { addDays, weekDates } from '../../../src/features/home/model.ts'
 import { reviewToday, scope } from './routine-samples.ts'
+import type { DeloadBand } from '../../../src/features/deload/presentation.ts'
 import { browseExercises } from '../../../src/features/workout-online/catalog-browse.ts'
 
 const uid = (n: number) => '20000000-0000-4000-8000-' + String(n).padStart(12,'0')
+function sampleMonth(offset: number) {
+ const date = new Date(reviewToday.slice(0, 7) + '-01T12:00:00Z')
+ date.setUTCMonth(date.getUTCMonth() + offset)
+ return date.toISOString().slice(0, 7)
+}
+
+export const deloadReviewBands: DeloadBand[] = [
+ { id: uid(9100), from: sampleMonth(-1) + '-08', through: sampleMonth(-1) + '-08' },
+ { id: uid(9101), from: sampleMonth(-1) + '-26', through: sampleMonth(0) + '-02' },
+ { id: uid(9102), from: sampleMonth(-3) + '-10', through: sampleMonth(-3) + '-16' },
+ { id: uid(9103), from: sampleMonth(-4) + '-27', through: sampleMonth(-3) + '-02' },
+]
+
 const muscleNames = [
  [2,'대흉근 중부','CHEST'],[5,'광배근','BACK'],[8,'중부승모근','BACK'],
  [12,'전면삼각근','SHOULDERS'],[13,'측면삼각근','SHOULDERS'],[14,'후면삼각근','SHOULDERS'],
@@ -61,7 +75,7 @@ function withPreviewAchievement(session: Session): Session {
  }}
 }
 
-export function recordPreviewData(routines: Routine[], schedule: PresetSchedule, seeds: Session[], days: PlannedDay[], empty = false, extraSessions:Session[]=[]): RecordPreviewData & {
+export function recordPreviewData(routines: Routine[], schedule: PresetSchedule, seeds: Session[], days: PlannedDay[], empty = false, extraSessions:Session[]=[], deload = false): RecordPreviewData & {
  trend: (range: Period, selection: TrendSelection) => ActivityTrend
  performed: (range: Period | undefined, query: string, region: RegionCode | 'ALL') => PerformedExercise[]
 } {
@@ -88,6 +102,27 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
  })
  if(!empty)for(const seed of seeds)if(days.some(d=>d.achievement.selectedSessionId===seed.id)&&!sessions.some(s=>s.id===seed.id))sessions.push(structuredClone(seed))
  if(!empty)for(const extra of extraSessions){const at=sessions.findIndex(s=>s.id===extra.id);if(at>=0)sessions.splice(at,1);sessions.push(extra)}
+ if (deload) {
+  const samples = [sessions[1], sessions[2], sessions[4]]
+  sessions.splice(0)
+  samples.forEach((source, index) => {
+   if (!source) return
+   const band = deloadReviewBands[index], date = band.from
+   const end = date + 'T10:25:00Z'
+   sessions.push({
+    ...source, id: uid(9200 + index), workoutDate: date, startedAt: date + 'T10:00:00Z', endedAt: end, closedAt: end,
+    deloadPeriodId: band.id, deloadPlanId: uid(9300 + index),
+    timing: index === 0 ? { officialWorkoutMs: '0', knownWorkoutMs: null, timingStatus: 'UNAVAILABLE',
+      observedWeightMs: null, nonPerformingMs: null, cardioActiveMs: source.timing.cardioActiveMs }
+      : { ...source.timing, officialWorkoutMs: '1500000', knownWorkoutMs: '1500000', timingStatus: 'COMPLETE' },
+    initialPlan: { ...source.initialPlan, routineId: null, routineName: '디로딩 루틴 ' + (index + 1) },
+    snapshot: { ...source.snapshot, state: { ...source.snapshot.state,
+      performedSets: source.snapshot.state.performedSets.map(set => ({ ...set, completedAt: end })),
+      cardioResults: source.snapshot.state.cardioResults.map(result => ({ ...result, startedAt: date + 'T10:00:00Z', occurredAt: end })),
+    } },
+   })
+  })
+ }
  const facts=sessions.flatMap(s=>s.initialPlan.weightExercises.map(e=>{const rows=s.snapshot.state.performedSets.filter(f=>f.sessionExerciseId===e.sessionExerciseId);return {id:e.standardExerciseId,date:s.workoutDate,lastPerformedAt:rows.map(row=>row.completedAt).sort().at(-1),actual:rows.length,planned:e.setCount,reps:rows.reduce((n,f)=>n+f.reps,0),volume:rows.reduce((n,f)=>n+Number(f.weightKg)*f.reps,0)}}))
  const aggregate=(rows:typeof facts,plan=false):AnalysisData=>{
   const row=(id:string,name:string,group=''):AnalysisRow=>({id,name,group,actual:'0',planned:'0',volume:'0'})
@@ -110,7 +145,23 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
   })
  return {source:'synthetic-preview',today:reviewToday,sessions,evidence:seeds,definitions,
   overview:range=>{const rows=facts.filter(f=>inRange(f.date,range)), dates:string[]=[];for(let d=range.fromDate;d<range.toDateExclusive;d=addDays(d,1))dates.push(d)
-   const knownDays=dates.map(date=>days.find(d=>d.date===date)),unknown=knownDays.filter(d=>!d||d.status==='UNKNOWN'||d.status==='UNVERIFIABLE').length
+   const knownDays = dates.map(date => {
+    if (!deload) return days.find(day => day.date === date)
+    const session = sessions.find(item => item.workoutDate === date)
+    if (!session) return { date, status: 'REST', scheduleVersion: null, plan: null, reviewStatus: null, reviewRevision: null,
+     achievement: { plannedExercises: 0, completedExercises: 0, selectedSessionId: null, displayStatus: 'REST', officialFraction: null } } satisfies PlannedDay
+    const planned = session.achievement!
+    const routine = routines[0]
+    return { date, status: 'PLANNED', scheduleVersion: null,
+     plan: { ...routine, id: session.deloadPlanId!, name: session.initialPlan.routineName,
+      weightPlacements: session.initialPlan.weightExercises.map(weight => ({ ...weight, id: weight.sourcePlacementId, deletedAt: null })),
+      cardioPlacements: session.initialPlan.cardioActivities.map(cardio => ({ id: cardio.sourcePlacementId, plan: cardio.plan, deletedAt: null })) },
+     reviewStatus: null, reviewRevision: null,
+     achievement: { plannedExercises: Number(planned.plannedExercises), completedExercises: Number(planned.completedExercises),
+      selectedSessionId: session.id, displayStatus: planned.displayStatus,
+      officialFraction: { numerator: planned.completedExercises, denominator: planned.plannedExercises } } } satisfies PlannedDay
+   })
+   const unknown=knownDays.filter(d=>!d||d.status==='UNKNOWN'||d.status==='UNVERIFIABLE').length
    const plannedDays=unknown?null:knownDays.filter(d=>d?.status==='PLANNED').length
    const effective=unknown?null:String(knownDays.reduce((n,d)=>n+(d?.achievement.officialFraction ? Number(d.achievement.officialFraction.numerator) / Number(d.achievement.officialFraction.denominator) : 0),0))
    const percent=plannedDays&&effective!==null?(Number(effective)/plannedDays*100).toFixed(6).replace(/\.?0+$/,''):null
@@ -141,10 +192,8 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
     muscleId: row.id, name: row.name, groupCode, participatingSets: counts.completedSets, contributionSets: row.actual ?? '0', volumeKg: row.volume,
    }))
    const periodSessions = sessions.filter(s => inRange(s.workoutDate, range))
-   const officialTimes = periodSessions.flatMap(s => s.timing.officialWorkoutMs === null ? [] : [Number(s.timing.officialWorkoutMs)])
-   const officialWorkoutMs = periodSessions.length && !officialTimes.length ? null : String(officialTimes.reduce((a, b) => a + b, 0))
-   const sessionsWithoutCompleteTiming = String(periodSessions.length - officialTimes.length)
-   return {statistics:{...scope,...range,planCoverage:unknown?'PARTIAL_SCHEDULE_HISTORY':'FULL_SCHEDULE_HISTORY',plannedWorkoutDays:plannedDays,routineAchievementPercent:percent,summary:weightStats(rows),cardioActiveMs:String(cardioMs),cardioWorkoutDays:String(new Set(periodSessions.filter(session => session.snapshot.state.cardioResults.some(item => item.status === 'COMPLETED')).map(session => session.workoutDate)).size),days:dates.map(date=>({date,weights:weightStats(rows.filter(r=>r.date===date)),cardioActiveMs:'0'})),exercises:definitions.map(e=>({standardExerciseId:e.id,name:e.name,weights:weightStats(rows.filter(r=>r.id===e.id))})),officialWorkoutMs,sessionsWithoutCompleteTiming,cardio:[]},effectiveWorkoutDays:effective,unknownPlanDays:unknown,unverifiableDays:0,plannedDays:dates.map(date=>days.find(d=>d.date===date)??{date,status:'UNKNOWN',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',officialFraction:null}}),
+   const officialWorkoutMs = String(periodSessions.reduce((sum, session) => sum + Number(session.timing.officialWorkoutMs), 0))
+   return {statistics:{...scope,...range,planCoverage:unknown?'PARTIAL_SCHEDULE_HISTORY':'FULL_SCHEDULE_HISTORY',plannedWorkoutDays:plannedDays,routineAchievementPercent:percent,summary:weightStats(rows),cardioActiveMs:String(cardioMs),cardioWorkoutDays:String(new Set(periodSessions.filter(session => session.snapshot.state.cardioResults.some(item => item.status === 'COMPLETED')).map(session => session.workoutDate)).size),days:dates.map(date=>({date,weights:weightStats(rows.filter(r=>r.date===date)),cardioActiveMs:'0'})),exercises:definitions.map(e=>({standardExerciseId:e.id,name:e.name,weights:weightStats(rows.filter(r=>r.id===e.id))})),officialWorkoutMs,cardio:[]},effectiveWorkoutDays:effective,unknownPlanDays:unknown,unverifiableDays:0,plannedDays:dates.map((date,index)=>knownDays[index]??{date,status:'UNKNOWN',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',officialFraction:null}}),
     ...groups, plannedCardioMs: unknown ? null : String(knownDays.reduce((total, day) => total
      + (day?.plan?.cardioPlacements ?? []).reduce((sum, item) => sum + item.plan.targetSeconds * 1000, 0), 0)),
     cardioByKind:[...new Set(cardios.map(c=>c.kind))].map(kind=>{
@@ -160,7 +209,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
    const latest = facts.filter(row => row.id === definition.id && (!range || inRange(row.date, range))).flatMap(row => row.lastPerformedAt ?? []).sort().at(-1)
    return latest ? [{key:definition.id.replaceAll('-', '').padStart(64, '0'),kind:'WEIGHT',standardExerciseId:definition.id,
     name:definition.name,aliases:definition.aliases,manufacturerId:null,loadType:null,cardioActivityId:null,
-    regionCode:definition.reviewedRegionCode ?? null,hasMuscleInfo:!!definition.muscles?.length,lastPerformedAt:latest}] : []
+    regionCode:definition.reviewedRegionCode ?? null,hasMuscleInfo:!!definition.muscles?.length,primaryMuscleName:definition.muscles?.find(muscle=>muscle.id===definition.firstPrimaryMuscleId)?.name??null,lastPerformedAt:latest}] : []
   }).sort((a,b)=>b.lastPerformedAt.localeCompare(a.lastPerformedAt)||a.key.localeCompare(b.key)),
   trend:(range, selection)=>{
    const filtered = facts.filter(row => row.actual && inRange(row.date, range) && (()=>{

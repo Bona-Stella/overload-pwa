@@ -30,7 +30,8 @@ function closedWorkoutPage(path: string, method: string, body: unknown) {
   if (new Set(keys).size !== keys.length) return false
   const params = url.searchParams
   const view = params.get('view'), limit = params.get('limit'), cursor = params.get('cursor')
-  const allowed = ['limit', 'cursor']
+  const allowed = ['limit', 'cursor', 'sessionScope']
+  if (!validRecordSessionScope(params)) return false
   if (limit !== null && !/^(?:[1-9]|[1-4][0-9]|50)$/.test(limit)
     || cursor !== null && !/^[A-Za-z0-9_-]{1,240}$/.test(cursor)) return false
   if (url.pathname === '/api/v1/workout-sessions/closed/routine-candidates') {
@@ -99,16 +100,23 @@ function deloadRequest(path: string, method: string, body: unknown) {
   return !!preset && uuid(preset[1])
 }
 
+function validRecordSessionScope(query: URLSearchParams) {
+  return !query.has('sessionScope') || ['GENERAL', 'DELOAD', 'ALL'].includes(query.get('sessionScope') ?? '')
+}
+
 function statisticsRequest(path: string, method: string, body: unknown) {
   if (method !== 'GET' || body !== undefined || /[\s\\#]/.test(path)) return false
   const queryStart = path.indexOf('?')
-  if (queryStart === -1) return path === '/api/v1/statistics/performed-exercises'
+  if (queryStart === -1) return path === '/api/v1/statistics/performed-exercises' || path === '/api/v1/statistics/deload-record-dates'
   const pathname = path.slice(0, queryStart), query = new URLSearchParams(path.slice(queryStart + 1))
   let required: string[], optional: string[] = []
-  if (pathname === '/api/v1/statistics/overview') required = ['fromDate', 'toDateExclusive']
+  if (pathname === '/api/v1/statistics/overview') {
+    required = ['fromDate', 'toDateExclusive']
+    optional = ['sessionScope']
+  }
   else if (pathname === '/api/v1/statistics/trend') {
     required = ['fromDate', 'toDateExclusive', 'dimension']
-    optional = ['target']
+    optional = ['target', 'sessionScope']
   } else if (pathname === '/api/v1/statistics/performed-exercises') {
     if (query.has('fromDate') !== query.has('toDateExclusive')) return false
     required = []
@@ -127,6 +135,7 @@ function statisticsRequest(path: string, method: string, body: unknown) {
   const keys = [...query.keys()]
   return new Set(keys).size === keys.length && required.every(key => query.has(key))
     && keys.every(key => required.includes(key) || optional.includes(key))
+    && validRecordSessionScope(query)
     && (!query.has('groupCode') || ['CHEST','BACK','SHOULDERS','ARMS','LEGS','CORE','CARDIO','OTHER'].includes(query.get('groupCode')!))
 }
 

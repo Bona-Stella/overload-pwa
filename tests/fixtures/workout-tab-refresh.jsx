@@ -18,6 +18,7 @@ import { StatisticsApi } from '../../src/features/statistics/api.ts'
 import { initialActivitySearch } from '../../src/features/statistics/useActivityTrend.ts'
 import { candidateStability } from './record-candidate-stability.mjs'
 import { analysisFixture, datesFrom, eligibilityFixture, exerciseFixture, periodFixture, previewFixture } from './deload-ui-data.mjs'
+import { deloadRecordRow } from '../../src/features/deload/presentation.ts'
 import { addDays, dateInZone } from '../../src/features/home/model.ts'
 
 const settings = '/api/v1/workout-settings'
@@ -268,9 +269,20 @@ async function fetcher(input, options) {
       : { ...result, standardExerciseId: EXERCISE, nextCursor: null, points: [{ id: OTHER, placementId: EXERCISE, routineName: '이전 루틴',
         previousWeightKg: '40', approvedWeightKg: kg, occurredAt: date, recordedAt: date, source: 'ROUTINE_EDITOR', sessionId: null }] })
   }
-  else if (path === closed) reply = response({ ...scope, sessions: [], nextCursor: null,
-    range: { fromDate: null, toDateExclusive: null, timeZone: null, dateBasis: null },
- })
+  else if (path === '/api/v1/statistics/deload-record-dates') reply = response({
+    ...scope, dates: [...finishedDeloadSessions.values()].flatMap(session => deloadRecordRow(session) ? [session.workoutDate] : []),
+  })
+  else if (path === closed) {
+    const month = searchParams.get('month')
+    const sessions = searchParams.get('sessionScope') === 'DELOAD'
+      ? [...finishedDeloadSessions.values()].flatMap(session => {
+          const row = deloadRecordRow(session)
+          return row && (!month || row.workoutDate.startsWith(month)) ? [row] : []
+        }) : []
+    reply = response({ ...scope, sessions, nextCursor: null,
+      range: { fromDate: null, toDateExclusive: null, timeZone: null, dateBasis: null },
+    })
+  }
   else if (path === activePath) reply = response({ ...scope, session: active })
   else if (deloadPerform && path === startPath + '/deload' && method === 'POST') {
     if (!deloadPeriod?.plans.some(plan => plan.id === body.planId && plan.version === body.expectedPlanVersion && plan.plannedDate === body.workoutDate)
@@ -1033,7 +1045,7 @@ async function deloadPerformances() {
     const all = await until(() => [...document.querySelectorAll('button')].find(node =>
       node.checkVisibility() && !node.disabled && /^(기간 이력|전체 보기)/.test(node.textContent.trim())), 'history feed')
     all.click()
-    await until(() => visible('[aria-label="디로딩 기간 이력"]'), 'period history')
+    await until(() => visible('section.record-feed[aria-label="전체 운동 이력"]'), 'common history feed')
   }
   if (publicDeload) {
     await until(() => auth.getSnapshot().publicDemoDeviceId === DEVICE, 'verified public login')
@@ -1131,13 +1143,15 @@ async function deloadPerformances() {
     await until(() => !visible('section[aria-label="디로딩 상세"]'), 'closed period detail')
     await navigateTab('history')
     await choose('운동 현황')
-    await until(() => visible('[data-deload-band]'), 'server period marked on volume graph')
-    check('deload shading shares the chart with original server bars', [!!visible('[data-deload-band]'), !!visible('[data-activity-point] rect[data-value]')], [true, true])
+    await until(() => visible('[data-activity-point] rect[data-value]'), 'unshaded common graph with server bars')
+    check('deload activity uses the common graph without fixed bands', [!!visible('[data-deload-band]'), !!visible('[data-activity-point] rect[data-value]')], [false, true])
     await choose('기록으로')
     await endHistory()
-    await choose('기간 상세')
-    const record = await until(() => visible('[aria-label="디로딩 기간 이력"] [data-session-id]'), 'saved period session card')
-    check('period history reuses the mixed session card', ['디로딩', '웨이트 1종목', '유산소 1종목'].map(text => record.textContent.includes(text)), [true, true, true])
+    const record = await until(() => visible('.record-feed [data-session-id]'), 'saved deload session card')
+    check('common history reuses the mixed deload session card', ['디로딩', '웨이트 1종목', '유산소 1종목'].map(text => record.textContent.includes(text)), [true, true, true])
+    await choose('달력 열기')
+    await until(() => visible('.record-calendar [data-deload-day] [aria-label="디로딩"]'), 'calendar marks the actual period')
+    await choose('닫기')
     await navigateTab('home')
     await openDetail()
     await choose('일반 모드로 복귀')
@@ -1163,9 +1177,15 @@ async function deloadPerformances() {
     deloadPeriod = null
     window.dispatchEvent(new PageTransitionEvent('pageshow'))
     await until(startButton, 'automatic closure restores ordinary training')
+    deloadPeriod = periodFixture(deloadToday(), { id: '81000000-1111-4222-8333-000000000098' })
+    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    await until(() => visible('[aria-label="디로딩 홈"]'), 'later deload restores deload history')
     await endHistory()
-    await until(() => has('자동 완료') && has('완전 휴식'), 'automatically completed rest period retained')
-    check('an automatic full rest remains in history without an exercise session', has('자동 완료') && !requests.some(row => row.path.includes(overdue.id) && row.method === 'POST'), true)
+    await choose('달력 열기')
+    await until(() => visible('.record-calendar [data-deload-day]'), 'rest period is visible in the calendar')
+    if (overdue.maximumEndDate.slice(0, 7) !== deloadToday().slice(0, 7)) await choose('달력 이전 달')
+    const restEnd = await until(() => visible('.record-calendar button[aria-label="' + overdue.maximumEndDate + '"] [aria-label="디로딩"]'), 'automatic rest end boundary')
+    check('automatic full rest remains visible without creating performed records', !!restEnd && !requests.some(row => row.path.includes(overdue.id) && row.method === 'POST'), true)
   }
   measurements.deloadPerform = [innerWidth, publicDeload ? 'public' : 'normal']
   check('workout and period surfaces fit the selected viewport', document.documentElement.scrollWidth <= innerWidth, true)

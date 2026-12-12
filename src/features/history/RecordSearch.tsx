@@ -21,27 +21,21 @@ export type HistorySearch = {
   region: string
 }
 
-export type ScopedRecordCandidate = {
-  id: string; name: string; scope: HistorySearch['scope']; records: string[]
-  kind?: 'WEIGHT' | 'CARDIO'; aliases?: string[]; region?: string
-}
-
 const scopes = [{ id: 'ROUTINE', name: '루틴별' }, { id: 'EXERCISE', name: '운동별' }]
 const regions = [{ id: 'ALL', name: '전체' }, ...regionCodes.map(id => ({ id, name: catalogGroups[id].label }))]
 const loadIssue = '검색 목록을 불러오지 못했어요.'
 type CandidatePage = { key: string; options: SearchOption[]; nextCursor: string | null }
 
-export function RecordSearch({ api, statistics, scope, revision, timeZone, enabled, open, onOpen, search, onChange, onInvalid, generalOnly = false, scopedCandidates }: {
+export function RecordSearch({ api, statistics, scope, revision, timeZone, enabled, open, onOpen, search, onChange, onInvalid, sessionScope }: {
   api: WorkoutApi; statistics: StatisticsApi; scope: Scope; revision: string; timeZone: string; enabled: boolean; open: boolean
   onOpen: (value: boolean) => void; search: HistorySearch; onChange: (value: HistorySearch) => void; onInvalid: (error: unknown) => void
-  generalOnly?: boolean
-  scopedCandidates?: ScopedRecordCandidate[]
+  sessionScope?: import('../statistics/api.ts').RecordSessionScope
 }) {
   const { userId, dataGeneration } = scope
   const exercise = search.scope === 'EXERCISE'
   const term = search.query.trim()
   const regionCode = exercise ? regionCodes.find(code => code === search.region) : undefined
-  const key = JSON.stringify([userId, dataGeneration, revision, search.scope, term, regionCode, timeZone, generalOnly])
+  const key = JSON.stringify([userId, dataGeneration, revision, search.scope, term, regionCode, timeZone, sessionScope])
   const active = enabled && open
   const [page, setPage] = useState<CandidatePage>()
   const [error, setError] = useState<{ key: string; issue: string; cursor?: string }>()
@@ -61,26 +55,17 @@ export function RecordSearch({ api, statistics, scope, revision, timeZone, enabl
     setPending(attempt)
     try {
       const next = await readWithDeadline(abort.signal, async signal => {
-        if (scopedCandidates) {
-          const needle = term.normalize('NFC').toLocaleLowerCase()
-          const matches = scopedCandidates.filter(item => item.scope === search.scope && (!regionCode || item.region === regionCode)
-            && [item.name, ...(item.aliases ?? [])].some(name => name.normalize('NFC').toLocaleLowerCase().includes(needle)))
-          return { nextCursor: null, options: matches.map(item => ({
-            id: item.id, name: item.name, description: item.aliases?.join(' · ') ?? '',
-            icon: item.kind && <ExerciseIcon kind={catalogGroups[regionCodes.find(code => code === item.region) ?? (item.kind === 'CARDIO' ? 'CARDIO' : 'OTHER')].icon} />,
-          })) }
-        }
         if (exercise) {
           const result = await statistics.performedExercises({ userId, dataGeneration },
-            { kind: 'ALL', groupBy: 'EXERCISE', q: term, regionCode, cursor, sessionScope: generalOnly ? 'GENERAL' : undefined }, signal)
+            { kind: 'ALL', groupBy: 'EXERCISE', q: term, regionCode, cursor, sessionScope }, signal)
           return { nextCursor: result.nextCursor, options: result.items.map(item => {
             const group = catalogGroups[item.regionCode ?? (item.kind === 'CARDIO' ? 'CARDIO' : 'OTHER')]
             return { id: item.key, name: item.name, description: item.aliases.join(' · ') || group.label,
               icon: <ExerciseIcon kind={group.icon} /> }
           }) }
         }
-        const result = await api.closedRoutineCandidates({ userId, dataGeneration }, { q: term, cursor }, signal)
-        return { nextCursor: result.nextCursor, options: result.items.filter(item => !generalOnly || !item.key.startsWith('deload:')).map(item => ({
+        const result = await api.closedRoutineCandidates({ userId, dataGeneration }, { q: term, cursor, sessionScope }, signal)
+        return { nextCursor: result.nextCursor, options: result.items.map(item => ({
           id: item.key, name: item.name,
           description: (item.key.startsWith('deload:') ? '디로딩 · ' : '') + dateInZone(new Date(item.lastClosedAt), timeZone),
         })) }
@@ -103,7 +88,7 @@ export function RecordSearch({ api, statistics, scope, revision, timeZone, enabl
       if (flight.current === abort) flight.current = null
       setPending(value => value === attempt ? undefined : value)
     }
-  }, [active, api, dataGeneration, exercise, key, regionCode, statistics, term, timeZone, userId, generalOnly, scopedCandidates, search.scope])
+  }, [active, api, dataGeneration, exercise, key, regionCode, statistics, term, timeZone, userId, sessionScope])
 
   useEffect(() => {
     if (!active) return

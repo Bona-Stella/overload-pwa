@@ -156,7 +156,7 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
   const statistics = Object.assign(new StatisticsApi(disconnected), { overview: async (_scope: unknown, period: Period): Promise<Overview> => ({
     statistics: { ...scope, ...period, planCoverage: 'FULL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
       summary: { plannedSets: '0', completedSets: '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
-      cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs:null,sessionsWithoutCompleteTiming:'1',cardio: [] },
+      cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs:'0',cardio: [] },
     effectiveWorkoutDays: null, unknownPlanDays: 0, unverifiableDays: 0, plannedDays: reviewHome({ ...sample, schedule, routines }).overview!.plannedDays, cardioByKind: [], plannedCardioMs: '0', ...emptyOverviewGroups(),
   }) })
   const placed = activeWeights(first)[0], lastApprovalAt = recent.endedAt!, leaf = { standardExerciseId: placed.standardExerciseId,

@@ -105,7 +105,7 @@ export type WorkoutInterval = { phase: WorkoutPhase; startedAt: Instant; endedAt
 export type WorkoutTimeline = { schemaVersion: 1; throughAt: Instant; complete: boolean; phases: WorkoutInterval[] }
 export type WeightAttempt = { sessionExerciseId: UUID; setOrdinal: number; attemptId: UUID }
 export type WeightTiming = { schemaVersion: 1; complete: boolean; intervals: (WeightAttempt & { startedAt: Instant; endedAt: Instant })[] }
-export type WorkoutTiming = { officialWorkoutMs: Counter | null; knownWorkoutMs: Counter | null; timingStatus: 'COMPLETE' | 'PARTIAL' | 'UNAVAILABLE';
+export type WorkoutTiming = { officialWorkoutMs: Counter; knownWorkoutMs: Counter | null; timingStatus: 'COMPLETE' | 'PARTIAL' | 'UNAVAILABLE';
   observedWeightMs: Counter | null; cardioActiveMs: Counter; nonPerformingMs?: Counter | null }
 export type Snapshot = {originalCombinationChanged?: boolean; weightTiming?: WeightTiming; timeline?: WorkoutTimeline; sessionExercises: { id: UUID; kind: 'WEIGHT' | 'CARDIO'; standardExerciseId: UUID | null; replacesInitialExerciseId?: UUID }[];
   appliedPlan: { schemaVersion: 2; weightExercises: (Equipment & { sessionExerciseId: UUID; setCount: number; minReps: number; maxReps: number })[]; cardioActivities: { sessionActivityId: UUID; plan: CardioPlan }[] };
@@ -162,7 +162,7 @@ export type ChangeEvents = Scope & { sessionId: UUID; version: Counter; events: 
   changeKind: 'CORRECTED' | 'DELETED' | 'RECOVERED'; before: Record<string, unknown> | null; after: Record<string, unknown> | null; changeContext: Record<string, unknown> | null; recordedAt: Instant }[] }
 export type ClosedQuery = ({ view: 'MONTH'; month: string } | { view: 'RECENT_7_DAYS'; timeZone: string }
   | { view: 'ALL' | 'RECENT_PERFORMED' } | { view: 'SEARCH'; searchBy: 'ROUTINE' | 'EXERCISE'; target: string })
-  & { cursor?: string; limit?: number }
+  & { cursor?: string; limit?: number; sessionScope?: import('../statistics/api.ts').RecordSessionScope }
 export type ProgressAssessment = Scope & { sessionId: UUID; status: 'ACTIVE'; version: Counter; writerEpoch: Counter; localRevision: Counter;
   kind: 'PROVISIONAL'; reasonCodes: string[]; evaluation: CompletionAssessment | null }
 export type ClosedSummary = { id: UUID; version: Counter; routineId: UUID | null; routineName: string; status: 'FINISHED' | 'AUTO_CLOSED'

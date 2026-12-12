@@ -7,19 +7,20 @@ import { GrowthApi } from './growth.ts'
 export type WeightStats = { plannedSets: string; completedSets: string; reps: string; volumeLoadKg: string | null; setsWithoutVolume: string }
 export type Statistics = Scope & { fromDate: string; toDateExclusive: string; planCoverage: 'FULL_SCHEDULE_HISTORY' | 'PARTIAL_SCHEDULE_HISTORY'; plannedWorkoutDays: number | null; routineAchievementPercent: string | null;
   summary: WeightStats; cardioActiveMs: string; cardioWorkoutDays: string;
-  officialWorkoutMs: string | null; sessionsWithoutCompleteTiming: string;
+  officialWorkoutMs: string;
   days: { date: string; weights: WeightStats; cardioActiveMs: string }[];
   exercises: { standardExerciseId: string; name: string; weights: WeightStats }[];
   cardio: { kind: string; name: string; activeMs: string; distanceKm: string | null; recordsWithoutDistance: string }[] }
+export type RecordSessionScope = 'GENERAL' | 'DELOAD'
 export type Period = { fromDate: string; toDateExclusive: string }
 export type PerformedExercise = Equipment & {
   key: string; kind: 'WEIGHT' | 'CARDIO'; standardExerciseId: string | null; name: string; aliases: string[];
-  cardioActivityId: string | null; regionCode: RegionCode | null; hasMuscleInfo: boolean; lastPerformedAt: string
+  cardioActivityId: string | null; regionCode: RegionCode | null; hasMuscleInfo: boolean; primaryMuscleName?: string | null; lastPerformedAt: string
 }
 export type PerformedQuery = {
   period?: Period; kind?: 'ALL' | PerformedExercise['kind']; groupBy?: 'EXERCISE' | 'COMBINATION';
   q?: string; regionCode?: RegionCode; limit?: number; cursor?: string
-  sessionScope?: 'GENERAL'
+  sessionScope?: RecordSessionScope
 }
 type PerformedPage = Scope & { range: { fromDate: string | null; toDateExclusive: string | null }; items: PerformedExercise[]; nextCursor: string | null }
 export type TrendSelection = { dimension: 'ALL'; target?: never }
@@ -56,7 +57,7 @@ const group = v.regionCode
 const cursor = (x: unknown): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{1,240}$/.test(x)
 const candidate = (x: unknown): x is PerformedExercise => v.object(x) && typeof x.key === 'string' && /^[a-f0-9]{64}$/.test(x.key)
   && (x.kind === 'WEIGHT' || x.kind === 'CARDIO') && v.nullable(x.standardExerciseId, v.uuid) && v.name(x.name) && v.array(x.aliases, v.name)
-  && v.equipment(x) && v.nullable(x.cardioActivityId, v.uuid) && v.nullable(x.regionCode, group) && typeof x.hasMuscleInfo === 'boolean' && v.instant(x.lastPerformedAt)
+  && v.equipment(x) && v.nullable(x.cardioActivityId, v.uuid) && v.nullable(x.regionCode, group) && typeof x.hasMuscleInfo === 'boolean' && (x.primaryMuscleName === undefined || v.nullable(x.primaryMuscleName, v.name)) && v.instant(x.lastPerformedAt)
 const trendTotal = (x: unknown): x is TrendTotal => v.object(x) && v.counter(x.completedSets) && v.nullable(x.volumeKg, decimal)
 const trendDay = (x: unknown): x is ActivityTrend['days'][number] => v.object(x) && date(x.date) && trendTotal(x)
 const sameRange = (range: unknown, period?: Period) => v.object(range) && range.fromDate === (period?.fromDate ?? null) && range.toDateExclusive === (period?.toDateExclusive ?? null)
@@ -88,7 +89,7 @@ function dayAchievement(value: unknown) {
 function facts(x: unknown): x is Statistics {
   return v.object(x) && v.uuid(x.userId) && v.counter(x.dataGeneration) && date(x.fromDate) && date(x.toDateExclusive)
     && weightStats(x.summary) && v.counter(x.cardioActiveMs) && v.counter(x.cardioWorkoutDays)
-    && v.nullable(x.officialWorkoutMs, v.counter) && v.counter(x.sessionsWithoutCompleteTiming)
+    && v.counter(x.officialWorkoutMs)
     && v.array(x.days, d => v.object(d) && date(d.date) && weightStats(d.weights) && v.counter(d.cardioActiveMs))
     && v.array(x.exercises, e => v.object(e) && v.uuid(e.standardExerciseId) && v.name(e.name) && weightStats(e.weights))
     && v.array(x.cardio, c => v.object(c) && v.name(c.kind) && v.name(c.name) && v.counter(c.activeMs) && v.nullable(c.distanceKm, decimal) && v.counter(c.recordsWithoutDistance))
@@ -118,7 +119,7 @@ export class StatisticsApi {
   constructor(transport: WorkoutTransport) { this.transport = transport; this.growth = new GrowthApi(transport) }
   private async activity(scope: Scope, path: string, params: URLSearchParams, signal: AbortSignal) {
     if (!v.uuid(scope.userId) || !v.counter(scope.dataGeneration)) throw new WorkoutApiError('INVALID_REQUEST', 400)
-    const result = await this.transport.workoutRequest(scope.userId, '/api/v1/statistics/' + path + '?' + params, 'GET', undefined, signal)
+    const result = await this.transport.workoutRequest(scope.userId, '/api/v1/statistics/' + path + (params.size ? '?' + params : ''), 'GET', undefined, signal)
     const data = result.data
     if (result.status !== 200 || !v.object(data) || !v.uuid(data.userId) || !v.counter(data.dataGeneration)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
     if (data.userId !== scope.userId) throw new WorkoutApiError('OWNER_MISMATCH')
@@ -135,9 +136,10 @@ export class StatisticsApi {
       || new Set(data.items.map(row => row.key)).size !== data.items.length) throw new WorkoutApiError('RESPONSE_INVALID')
     return data as PerformedPage
   }
-  async trend(scope: Scope, period: Period, selection: TrendSelection, signal: AbortSignal): Promise<ActivityTrend> {
+  async trend(scope: Scope, period: Period, selection: TrendSelection, signal: AbortSignal, sessionScope?: RecordSessionScope): Promise<ActivityTrend> {
     const params = new URLSearchParams({ ...period, dimension: selection.dimension })
     if (selection.target) params.set('target', selection.target)
+    if (sessionScope) params.set('sessionScope', sessionScope)
     const data = await this.activity(scope, 'trend', params, signal)
     const start = Date.parse(period.fromDate)
     const dayMs = 86_400_000
@@ -147,10 +149,18 @@ export class StatisticsApi {
       || data.days.some((day, index) => Date.parse(day.date) !== start + index * dayMs)) throw new WorkoutApiError('RESPONSE_INVALID')
     return data as ActivityTrend
   }
-  async overview(scope: Scope, period: Period, signal: AbortSignal, sharedRevision?: string): Promise<Overview> {
+  async deloadRecordDates(scope: Scope, signal: AbortSignal): Promise<string[]> {
+    const data = await this.activity(scope, 'deload-record-dates', new URLSearchParams(), signal)
+    if (!v.array(data.dates, date)) throw new WorkoutApiError('RESPONSE_INVALID')
+    return data.dates as string[]
+  }
+
+  async overview(scope: Scope, period: Period, signal: AbortSignal, sharedRevision?: string, sessionScope?: RecordSessionScope): Promise<Overview> {
     if (!v.uuid(scope.userId) || !v.counter(scope.dataGeneration) || !date(period.fromDate) || !date(period.toDateExclusive)) throw new WorkoutApiError('INVALID_REQUEST', 400)
     signal.throwIfAborted()
-    const query = new URLSearchParams({ fromDate: period.fromDate, toDateExclusive: period.toDateExclusive }).toString()
+    const params = new URLSearchParams({ fromDate: period.fromDate, toDateExclusive: period.toDateExclusive })
+    if (sessionScope) params.set('sessionScope', sessionScope)
+    const query = params.toString()
     if (sharedRevision === undefined) return this.readOverview(scope, period, query, signal)
     const key = JSON.stringify([scope.userId, scope.dataGeneration, query, sharedRevision])
     let flight = this.overviewFlights.get(key)

@@ -68,7 +68,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
   const reviewGeneration = mode === 'review-generation'
   const optionalUpdate = mode === 'app-update-optional' || recoveryUpdate
   const updateMode = mode === 'app-update' || optionalUpdate
-  const archived = optionalUpdate ? process.env.OVERLOAD_UPDATE_BASELINE : undefined
+  const archived = updateMode ? process.env.OVERLOAD_UPDATE_BASELINE : undefined
   const reviewTarget = archived ? process.env.OVERLOAD_UPDATE_TARGET : undefined
   const nextDirectory = reviewTarget || join(temp, 'next-release')
   const { version: packageVersion } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
@@ -331,7 +331,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         [api + 'statistics/overview']: { statistics: { ...scope, fromDate: url.searchParams.get('fromDate'),
           toDateExclusive: url.searchParams.get('toDateExclusive'), planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null,
           routineAchievementPercent: null, summary: { plannedSets: '0', completedSets: '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
-          officialWorkoutMs: '0', sessionsWithoutCompleteTiming: '0', cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], cardio: [] },
+          officialWorkoutMs: '0', cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], cardio: [] },
           effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() },
         [api + 'workout-sessions/closed']: { ...scope, sessions: [], nextCursor: null,
           range: { fromDate: null, toDateExclusive: null, timeZone: null, dateBasis: null } },
@@ -433,7 +433,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
     if (evidence) await mkdir(evidence, { recursive: true })
     if (!archived) await build({ logLevel: 'error', build: { outDir: directory },
       ...(reviewGeneration && { define: { __OVERLOAD_REVIEW_RECOVERY_OWNER__: JSON.stringify(scope.userId) } }) })
-    const nextVersion = archived ? packageVersion : currentVersion.replace(/\d+$/, patch => String(BigInt(patch) + 1n))
+    const nextVersion = reviewTarget ? JSON.parse(await readFile(join(reviewTarget, 'release.json'), 'utf8')).version : archived ? packageVersion : currentVersion.replace(/\d+$/, patch => String(BigInt(patch) + 1n))
     if (updateMode && !reviewTarget) {
       await build({ ...overloadViteConfig({ command: 'build', mode: 'production' }, nextVersion),
         configFile: false, logLevel: 'error', build: { outDir: nextDirectory } })
@@ -707,6 +707,13 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await until(() => evaluate(`document.querySelector('meta[name=overload-release]')?.content==='v${nextVersion}'`), 'updated document from verified worker')
       assert.equal(await textIs('업데이트가 필요합니다.'), false)
       assert.equal(await evaluate("performance.getEntriesByType('navigation')[0].type"), 'reload')
+      const release = JSON.parse(await readFile(join(nextDirectory, 'release.json'), 'utf8'))
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('script[type=module][src],link[rel=stylesheet]')].map(node => node.getAttribute('src') ?? node.getAttribute('href'))`), release.appFiles)
+      assert.deepEqual(await evaluate(`new Promise(resolve => {
+        const channel = new MessageChannel()
+        channel.port1.onmessage = event => resolve(event.data)
+        navigator.serviceWorker.controller.postMessage({ type: 'GET_RELEASE' }, [channel.port2])
+      })`), { version: nextVersion, id: release.id })
       const applied = await evaluate('performance.timeOrigin')
       await openSettings()
       assert.ok(await runningVersion(nextVersion))
@@ -1968,14 +1975,12 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await tab('history')
       await until(() => evaluate(`[...document.querySelectorAll('${notice}')].some(el => el.checkVisibility())`), 'read-only record notice')
       await clickBack('운동 현황')
-      await until(() => evaluate(`document.querySelector('[data-deload-band]')?.checkVisibility()`), 'activity chart displays the period band')
+      await until(() => evaluate("document.querySelector('.activity-trend-canvas svg')?.checkVisibility()"), 'general activity uses the common graph')
       assert.equal(await shellTheme(), 'normal')
       assert.equal(await evaluate(`(() => {
-        const band = document.querySelector('[data-deload-band]');
-        const legend = document.querySelector('[aria-label="운동량 추이의 디로딩 기간"]');
-        return getComputedStyle(band).fill === getComputedStyle(legend).color
-          && parseFloat(getComputedStyle(band).fillOpacity) === 0.18
-          && legend.closest('section[aria-label="운동 기록·분석"]')?.querySelector('header')?.innerText.includes('보기 전용');
+        const screen = document.querySelector('section[aria-label="운동 기록·분석"]');
+        return !screen.querySelector('[data-deload-band], [aria-label="운동량 추이의 디로딩 기간"]')
+          && screen.querySelector('header')?.innerText.includes('보기 전용');
       })()`), true)
       await clickBack('기록으로')
       await until(() => evaluate(`${navBar}?.checkVisibility()`), 'read-only record root')

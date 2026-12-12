@@ -28,7 +28,7 @@ export function createWorkoutExample(example: WorkoutExample) {
   const cardioActivities = cardio ? [activity] : []
   let remote: Session = { ...sample, id: newId(), status: 'ACTIVE', version: '0', localRevision: '0', startedAt,
     endedAt: null, closedAt: null, lastSnapshotSavedAt: null, timingEditorStartedAt: null, recordCorrected: false,
-    timing: { officialWorkoutMs: null, knownWorkoutMs: null, timingStatus: 'UNAVAILABLE', observedWeightMs: null, nonPerformingMs: null, cardioActiveMs: '0' }, lastWorkoutSyncedAt: startedAt,
+    timing: { officialWorkoutMs: '0', knownWorkoutMs: null, timingStatus: 'UNAVAILABLE', observedWeightMs: null, nonPerformingMs: null, cardioActiveMs: '0' }, lastWorkoutSyncedAt: startedAt,
     initialPlan: { ...sample.initialPlan, weightExercises, cardioActivities },
     snapshot: { ...sample.snapshot, state: { ...sample.snapshot.state, appliedPlan: { schemaVersion: 2, weightExercises, cardioActivities },
       sessionExercises: [...weightExercises.map(item => ({ id: item.sessionExerciseId, kind: 'WEIGHT' as const, standardExerciseId: item.standardExerciseId })),

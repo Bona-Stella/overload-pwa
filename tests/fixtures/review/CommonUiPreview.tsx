@@ -168,10 +168,11 @@ export default function CommonUiPreview() {
     setTier(value)
   }
   const fixture = query.get('fixture')
+  const work03 = query.get('work03') === '1'
   const Review = query.has('pwaAuth') ? PwaAuthReview : query.has('icons') ? IconCatalogPreview
     : query.has('dropdowns') ? DropdownFoundationPreview : query.has('controls') ? ControlFoundationPreview
       : query.has('front18') ? Front18Review : query.has('update') || query.has('updateFrame') ? PwaUpdateReview
-        : query.has('deload') ? DeloadReview : fixture === 'routine' ? RoutinePreview
+        : query.has('deload') ? DeloadReview : fixture === 'routine' && !work03 ? RoutinePreview
           : fixture === 'home-completion' ? HomeCompletionPreview : fixture === 'rest-audio' ? RestAudioPreview : null
   return <AuthContext value={{ state: { ...reviewController.getSnapshot(), status: 'authenticated', userId: scope.userId, tier }, controller: reviewController }}>
     {!query.has('updateFrame') && <div className={styles.tierBar}>
@@ -180,7 +181,7 @@ export default function CommonUiPreview() {
         {reviewTiers.map(value => <Button key={value} aria-pressed={tier === value} onClick={() => selectTier(value)}>{value}</Button>)}
       </div>
     </div>}
-    {Review ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}><Review interactive={fixture === 'home-completion'} /></Suspense> : <ComponentExamples />}
+    {work03 ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}><RoutinePreview defaultTab="history" /></Suspense> : Review ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}><Review interactive={fixture === 'home-completion'} /></Suspense> : <ComponentExamples />}
   </AuthContext>
 }
 

@@ -75,7 +75,10 @@ export function candidateStability({ performed, growth, hold, release, response,
     }
     await switchTag('팔', 0)
     await switchTag('등', 1)
-    await tap('운동 더 보기')
+    if (path === performed) {
+      check(name + ' pages through the scrollable results without an extra action', !!button('운동 더 보기'), false)
+      document.querySelector(root + ' ul').dispatchEvent(new Event('scroll'))
+    } else await tap('운동 더 보기')
     await confirmed('등', 2)
     const tagField = path === growth ? 'groupCode' : 'regionCode'
     check(name + ' keeps server pagination and tag filters', candidateReads(from, path).map(query =>

@@ -215,10 +215,10 @@ function timeline(value: unknown) {
   return true
 }
 export function workoutTiming(value: unknown, closed = true) {
-  if (!object(value) || !nullable(value.officialWorkoutMs, counter) || !nullable(value.knownWorkoutMs, counter)
+  if (!object(value) || !counter(value.officialWorkoutMs) || !nullable(value.knownWorkoutMs, counter)
     || !nullable(value.observedWeightMs, counter) || !counter(value.cardioActiveMs) || (closed ? !nullable(value.nonPerformingMs, counter) : value.nonPerformingMs !== undefined && !nullable(value.nonPerformingMs, counter))) return false
-  if (value.timingStatus === 'COMPLETE') return value.officialWorkoutMs !== null && value.officialWorkoutMs === value.knownWorkoutMs
-  return value.officialWorkoutMs === null && (value.timingStatus === 'PARTIAL' && value.knownWorkoutMs !== null
+  if (value.timingStatus === 'COMPLETE') return value.officialWorkoutMs === value.knownWorkoutMs
+  return value.officialWorkoutMs === '0' && (value.timingStatus === 'PARTIAL' && value.knownWorkoutMs !== null
     || value.timingStatus === 'UNAVAILABLE' && value.knownWorkoutMs === null)
 }
 export function validActiveMs(activeMs: unknown): activeMs is number {

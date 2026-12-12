@@ -177,13 +177,17 @@ async function serve(action, options) {
   const currentPath = join(privateState, developerBaseline ? 'developer-baseline' : 'current')
   const exerciseDemo = options['exercise-demo'] ? await readExerciseDemo() : undefined
   const { java, lan, docker, openReviewDatabase } = await preflight(port, lanIp)
-  const [vite, { default: react }, { buildReviewHtml, reviewFixtureEntry }, { appShell }, { isAppVersion }] = await Promise.all([
+  const [vite, { default: react }, { buildReviewHtml, reviewFixtureEntry }, { appShell }, { isAppVersion, readVersionPolicy }] = await Promise.all([
     import('vite'), import('@vitejs/plugin-react'), import('../tests/fixtures/review-server.mjs'), import('./pwa-build.ts'), import('../src/pwa/version-policy.ts'),
   ]).catch(error => {
     if (error.code === 'ERR_MODULE_NOT_FOUND') throw new Error('Frontend dependencies are missing. Run npm ci.')
     throw error
   })
   if (action === 'check') { console.log('Review prerequisites ready: Node.js, npm dependencies, JDK 25, sibling Backend, local Docker, frontend port.'); return }
+  const { version } = JSON.parse(await readFile(join(frontend, 'package.json'), 'utf8'))
+  const { minimumSupportedVersion } = readVersionPolicy({
+    latestVersion: version, minimumSupportedVersion: options['minimum-supported-version'] ?? '0.1.0',
+  })
   await mkdir(privateState, { recursive: true, mode: 0o700 })
   await mkdir(output, { recursive: true })
   const lock = await open(lockPath, 'wx', 0o600).catch(error => {
@@ -236,8 +240,6 @@ async function serve(action, options) {
       }
       if (!/^\d{6}$/.test(developerOtp)) throw new Error('Invalid developer review OTP configuration.')
     }
-    const { version } = JSON.parse(await readFile(join(frontend, 'package.json'), 'utf8'))
-    if (!isAppVersion(version)) throw new Error('Invalid package.json app version')
     const origins = [`http://${localhost}:${port}`, `http://localhost:${port}`]
     if (lan) origins.push(`http://${lan.address}:${port}`)
     const outDir = join(output, 'frontend-' + version)
@@ -278,7 +280,7 @@ async function serve(action, options) {
       runId, date, scenarios: selectedScope ?? (initialized ? 'none' : initialScope ?? 'all'), databasePort: database.port,
       password: database.password, cluster: database.cluster, key, routineShareHmacKey, exerciseDemo,
       emailAesKey: database.emailAesKey, emailSearchKey: database.emailSearchKey,
-      developerOtp, initialized: Boolean(initialized), appLatestVersion: version,
+      developerOtp, initialized: Boolean(initialized), appLatestVersion: version, appMinimumSupportedVersion: minimumSupportedVersion,
     }, directory, classpath)
     const evidence = await waitFor(Promise.race([
       processState.ready,
@@ -325,7 +327,10 @@ async function serve(action, options) {
     const health = await fetch(origins[0] + '/api/v1/health', { signal: AbortSignal.timeout(5_000) })
     if (!health.ok || (await health.json()).status !== 'UP') throw new Error('Integrated review health failed.')
     const versionResponse = await fetch(origins[0] + '/api/v1/app-version', { signal: AbortSignal.timeout(5_000) })
-    if (!versionResponse.ok || (await versionResponse.json()).latestVersion !== version) throw new Error('Review backend and bundle versions do not match.')
+    const published = versionResponse.ok ? await versionResponse.json() : null
+    if (published?.latestVersion !== version || published.minimumSupportedVersion !== minimumSupportedVersion) {
+      throw new Error('Review backend and bundle versions do not match.')
+    }
     if (!initialized) await writeState(initializedPath, 'ready')
     if (action === 'reset') await writeState(currentPath, dataset)
     await writeState(activePath, JSON.stringify(state))
@@ -368,8 +373,9 @@ async function main() {
   const { values } = parseArgs({ args, options: {
     port: { type: 'string', default: '4173' }, lan: { type: 'string' },
     scenarios: { type: 'string' }, date: { type: 'string' }, 'exercise-demo': { type: 'boolean' },
-    'developer-baseline': { type: 'boolean' },
+    'developer-baseline': { type: 'boolean' }, 'minimum-supported-version': { type: 'string' },
   } })
+  if (values['minimum-supported-version'] !== undefined && action !== 'start') throw new Error('Use --minimum-supported-version only on start.')
   const port = Number(values.port)
   if (!/^\d+$/.test(values.port) || !Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Use a port from 1024 to 65535.')
   // This opt-in is for a confirmed non-billable allowance in the existing review subscription.

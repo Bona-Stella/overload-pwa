@@ -62,9 +62,9 @@ test('shared record cards show compact actual/planned counts without changing re
 })
 test('partial timing keeps confirmed time apart from official time and nonperformance',()=>{
  const s=mixedRecord()
- s.timing={...s.timing,officialWorkoutMs:null,knownWorkoutMs:'3000000',timingStatus:'PARTIAL',observedWeightMs:null}
+ s.timing={...s.timing,officialWorkoutMs:'0',knownWorkoutMs:'3000000',timingStatus:'PARTIAL',observedWeightMs:null}
  const partial=recordSummary(s)
- assert.equal(partial.totalMs,null);assert.equal(partial.inactiveMs,600000);assert.equal(partial.weightMs,null)
+ assert.equal(partial.totalMs,0);assert.equal(partial.inactiveMs,600000);assert.equal(partial.weightMs,null)
  s.timing={...missingTiming}
  assert.equal(recordSummary(s).inactiveMs,null)
  assert.equal(compactDuration(-1),'—');assert.equal(compactDuration('14999'),'0:14')
@@ -105,7 +105,7 @@ test('recent cards render the confirmed server verdict independently of inputs a
  assert.doesNotMatch(renderCard(),/강도 목표 미달/)
 })
 test('recent duration labels preserve whole seconds and unknown measurements',()=>{
- for(const [milliseconds,label] of [[2520000,'42:00'],[3600000,'1:00:00'],[4200000,'1:10:00'],[8100000,'2:15:00'],[3599999,'59:59'],[59999,'0:59'],[null,'—']]){
+ for(const [milliseconds,label] of [[2520000,'42:00'],[3600000,'1:00:00'],[4200000,'1:10:00'],[8100000,'2:15:00'],[3599999,'59:59'],[59999,'0:59'],[null,'0:00']]){
   const s=mixedRecord()
   s.timing=milliseconds===null?missingTiming:{...s.timing,officialWorkoutMs:String(milliseconds),knownWorkoutMs:String(milliseconds)}
   const before=structuredClone(s),html=render(SessionRecordCard,{row:previewClosedSummary(s),onOpen:()=>{}})

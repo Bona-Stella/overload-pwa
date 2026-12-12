@@ -26,7 +26,7 @@ const fixture = () => ({ ...scope, ...period, planCoverage: 'PARTIAL_SCHEDULE_HI
   summary: { ...weights }, cardioActiveMs: '1800000', cardioWorkoutDays: '1',
   days: [{ date: '2026-11-01', weights: { ...weights }, cardioActiveMs: '1800000' }],
   exercises: [{ standardExerciseId: OTHER, name: '스쿼트', weights: { ...weights } }],
-  officialWorkoutMs: null, sessionsWithoutCompleteTiming: '1',
+  officialWorkoutMs: '0',
   cardio: [{ kind: 'TREADMILL', name: '달리기', activeMs: '1800000', distanceKm: '3.8', recordsWithoutDistance: '0' }],
 })
 function overviewGroups() {

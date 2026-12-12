@@ -20,7 +20,7 @@ const envelope = () => ({ ...scope, period: '3', range: { fromDate: '2026-08-03'
 const overview = () => ({ statistics: {
   ...scope, ...period, planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
   summary: { plannedSets: '0', completedSets: '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
-  cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs:null,sessionsWithoutCompleteTiming:'1',cardio: [],
+  cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs:'0',cardio: [],
 }, effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() })
 
 // Only the network is substituted: feature API -> AuthController -> AuthApi -> fetch.

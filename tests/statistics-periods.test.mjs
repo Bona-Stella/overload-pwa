@@ -33,7 +33,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve))
 const weights = count => ({ plannedSets: '0', completedSets: String(count), reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' })
 function overview(owner, period, count) {
   return { statistics: { ...owner, ...period, planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
-    summary: weights(count), cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs:null,sessionsWithoutCompleteTiming:'1',cardio: [],
+    summary: weights(count), cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs:'0',cardio: [],
   }, effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() }
 }
 function nodes(tree) {
@@ -268,6 +268,8 @@ test('cold muscle statistics retains the Records menu until the overview settles
 })
 test('revisiting a period renders its own ready snapshot through refresh and a transient failure',async t=>{
   const f=setup(t);await f.respond(3);f.open('activity')
+  assert.equal(f.view().props.screen, 'summary')
+  await f.respond(3)
   f.period({mode:'month',anchor:'2026-10-20'});await f.respond(12)
   f.back('운동 현황')
   assert.equal(f.view().props.data.summary.completedSets,'3')

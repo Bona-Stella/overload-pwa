@@ -189,7 +189,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
     await select('select', 'optional')
     await frameText('선택 업데이트')
     await frameClick('업데이트 내역 보기')
-    await frameText('운동 완료와 휴식 안내가 같은 카드 규격을 사용해요.')
+    await frameText('일반 운동과 디로딩 기록을 각 모드에서 확인할 수 있어요.')
     await layout(width)
     await frameClick('나중에')
     await waitFor(() => evaluate(`!${frame}?.querySelector('dialog[open]')`), 'optional dialog dismissed')

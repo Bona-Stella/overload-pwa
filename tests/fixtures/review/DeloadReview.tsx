@@ -127,7 +127,7 @@ function DeloadExample({ day, mode, attempt, tier, controlsBar }: {
         generalSchedule={training.schedule} publishPeriod={training.publishPeriod} refreshPeriod={ignore}
         route={route} setRoute={setRoute} navigationKey={routeKey}
         records={{ sessions: fixture.sessions, sessionsVerified: true, sessionFailed: false, retrySessions: ignore,
-          history: [], historyFailed: false, historyLoading: false, hasMore: false, moreHistory: ignore, coverHistory: ignore }}
+          history: [], historyFailed: false, historyLoading: false, hasMore: false, moreHistory: ignore }}
         recentRecords={[]} onRoutines={() => open('routines')} onResume={ignore} onRefresh={ignore} onOpen={ignore} onHistory={ignore} />
         : <HomeView data={home} today={fixture.today} header={header} protectedView={!!protectedPeriod}
           completionRestDay={training.completionRestDay}

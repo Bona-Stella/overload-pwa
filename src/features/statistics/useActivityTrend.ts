@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState } from 'react'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { boundaryError, readAccessDenied } from '../home/load.ts'
 import type { RegionCode, Scope } from '../workout-online/types.ts'
-import type { ActivityTrend, Period, StatisticsApi, TrendSelection } from './api.ts'
+import type { ActivityTrend, Period, RecordSessionScope, StatisticsApi, TrendSelection } from './api.ts'
 
 export const initialActivitySearch = { scope: 'exercise', query: '', selected: '', selectedName: '', tag: 'ALL' }
 export type ActivitySearch = typeof initialActivitySearch
@@ -16,11 +16,11 @@ function selectionFor(key: string): TrendSelection {
 }
 
 export function useActivityTrend(api: StatisticsApi, scope: Scope, zone: string, displayed: Period, target: Period,
-  { selected, selectedName }: ActivitySearch, revision: string, active: boolean, onInvalid: (error: unknown) => void) {
+  displayedSearch: ActivitySearch, { selected, selectedName }: ActivitySearch, revision: string, active: boolean, onInvalid: (error: unknown) => void, sessionScope?: RecordSessionScope) {
   const { userId, dataGeneration } = scope
-  const prefix = JSON.stringify([userId, dataGeneration, zone])
+  const prefix = JSON.stringify([userId, dataGeneration, zone, sessionScope])
   const displayedPeriod = JSON.stringify([prefix, displayed.fromDate, displayed.toDateExclusive])
-  const displayedKey = JSON.stringify([displayedPeriod, selected])
+  const displayedKey = JSON.stringify([displayedPeriod, displayedSearch.selected])
   const { fromDate, toDateExclusive } = target
   const targetPeriod = JSON.stringify([prefix, fromDate, toDateExclusive])
   const targetKey = JSON.stringify([targetPeriod, selected])
@@ -41,7 +41,7 @@ export function useActivityTrend(api: StatisticsApi, scope: Scope, zone: string,
   useEffect(() => {
     if (!active || settled) return
     const abort = new AbortController()
-    void readWithDeadline(abort.signal, signal => api.trend({ userId, dataGeneration }, { fromDate, toDateExclusive }, selectionFor(selected), signal))
+    void readWithDeadline(abort.signal, signal => api.trend({ userId, dataGeneration }, { fromDate, toDateExclusive }, selectionFor(selected), signal, sessionScope))
       .then(data => {
         if (abort.signal.aborted) return
         retain(data, targetKey, targetPeriod, request, selectedName)
@@ -53,7 +53,7 @@ export function useActivityTrend(api: StatisticsApi, scope: Scope, zone: string,
         report(error)
       })
     return () => abort.abort()
-  }, [active, api, userId, dataGeneration, fromDate, toDateExclusive, selected, selectedName, targetKey, targetPeriod, request, revision, settled])
+  }, [active, api, sessionScope, userId, dataGeneration, fromDate, toDateExclusive, selected, selectedName, targetKey, targetPeriod, request, revision, settled])
   const issue = failure?.request === request ? failure.message : undefined
   return {
     data: visible?.data,

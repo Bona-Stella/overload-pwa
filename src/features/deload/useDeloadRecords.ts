@@ -71,15 +71,14 @@ export function useDeloadRecords(api: DeloadApi, scope: Scope | null, period: Pe
   const moreHistory = useCallback(() => {
     if (currentHistory?.next != null || currentHistory?.failed) void fetchHistory(currentHistory.next ?? 0)
   }, [currentHistory, fetchHistory])
-  const coverHistory = useCallback((fromDate: string) => {
-    const last = currentHistory?.periods?.at(-1)
-    if (last && currentHistory?.next != null && !currentHistory.failed && (last.closedDate ?? last.startDate) >= fromDate) void fetchHistory(currentHistory.next)
+  useEffect(() => {
+    if (currentHistory?.next != null && !currentHistory.failed) void fetchHistory(currentHistory.next)
   }, [currentHistory, fetchHistory])
   return {
     sessions: currentSessions?.sessions, sessionsVerified, sessionFailed, retrySessions,
     history: currentHistory?.periods, historyFailed: !!currentHistory?.failed,
     historyLoading: readHistory && (!currentHistory || (historyLoading === historyKey && !!historyFlight.current)),
-    hasMore: currentHistory?.next != null, moreHistory, coverHistory,
+    hasMore: currentHistory?.next != null, moreHistory,
   }
 }
 

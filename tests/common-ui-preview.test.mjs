@@ -27,6 +27,8 @@ test('independent common UI preview renders reusable controls and handles intera
 test('D-02 Home completion and recent records', { timeout: 60000 }, () => runPreview('home'))
 test('update, deload and authentication previews use isolated service UI', { timeout: 90000 }, () => runPreview('expanded'))
 
+test('WORK 03 common preview separates record modes and moves through actual and rest periods', { timeout: 90000 }, () => runPreview('work03'))
+
 test('common preview switches account tier across settings, videos and deload at three widths', { timeout: 240000 }, () => runPreview('tiers'))
 
 async function runPreview(focus) {
@@ -144,6 +146,56 @@ async function runPreview(focus) {
     }
     await send('Runtime.enable')
     await send('Network.enable')
+    if (focus === 'work03') {
+      await send('Page.navigate', { url: url + '?work03=1' })
+      await click('운동 현황')
+      await waitFor(() => evaluate("!!document.querySelector('.activity-trend-canvas svg')"), 'general trend')
+      await click('기록으로')
+      await evaluate(`(() => {
+        const select = [...document.querySelectorAll('select')].find(input => input.options[0]?.value === 'general')
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'deload')
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      })()`)
+      await waitFor(() => evaluate("!document.querySelector('button[aria-label=\"성장 추적\"]')"), 'deload has no growth entry')
+      await click('운동 현황')
+      await click('이전 기간')
+      await waitFor(() => evaluate("!!document.querySelector('.activity-trend-canvas [data-value]:not([data-value=\"0\"])')"), 'historical deload sets')
+      assert.equal(await evaluate("document.querySelectorAll('[data-deload-band]').length"), 0)
+      await evaluate("document.querySelector('.activity-trend-canvas [data-activity-point]').dispatchEvent(new MouseEvent('click', { bubbles: true }))")
+      assert.equal(await evaluate("document.querySelector('.record-chart-tooltip')?.textContent.includes('완료 세트')"), true)
+      await click('총중량')
+      await click('월간')
+      await waitFor(() => evaluate("document.querySelector('[data-period-tabs] button[aria-pressed=true]')?.textContent === '월간'"), 'monthly deload')
+      await click('검색 목록 열기')
+      await waitFor(() => evaluate("document.querySelector('[aria-label=\"선택 기간의 수행 기록 검색 결과\"]')?.textContent.includes('등 · 광배근')"), 'performed exercise muscle')
+      assert.equal(await evaluate("document.body.innerText.includes('운동 더 보기')"), false)
+      await click('기록으로')
+      await waitFor(() => evaluate(`(() => {
+        const button = [...document.querySelectorAll('[aria-label="최근 7일 운동 기록"] button')]
+          .find(node => node.checkVisibility() && node.textContent.trim().startsWith('전체 보기'))
+        button?.click()
+        return !!button
+      })()`), 'open all records')
+      await waitFor(() => evaluate("document.body.innerText.includes('선택한 기간에 운동 기록이 없어요')"), 'current month has no performed deload')
+      await click('이전 기간')
+      await waitFor(() => evaluate("document.body.innerText.includes('총 0:00')"), 'unmeasured duration')
+      await click('달력 열기')
+      await waitFor(() => evaluate("document.querySelectorAll('.record-calendar-grid button [aria-label=디로딩]').length === 2"), 'real month boundaries only')
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 440 })
+        assert.ok(await fit(width), 'calendar fits ' + width)
+      }
+      await click('닫기', '.record-calendar button')
+      await click('이전 기간')
+      await waitFor(() => evaluate("document.body.innerText.includes('디로딩 루틴 3')"), 'second performed month')
+      await click('이전 기간')
+      await waitFor(() => evaluate("document.body.innerText.includes('선택한 기간에 운동 기록이 없어요')"), 'complete rest month stays navigable')
+      await click('달력 열기')
+      assert.ok(await evaluate("document.querySelector('.record-calendar [data-deload-day]') !== null"))
+      assert.deepEqual(requests, [])
+      assert.deepEqual(exceptions, [])
+      return
+    }
     if (focus === 'tiers') {
       const selected = '[aria-labelledby="preview-tier-label"] [aria-pressed="true"]'
       const chooseTier = async tier => {

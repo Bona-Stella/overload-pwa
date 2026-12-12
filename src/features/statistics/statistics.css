@@ -221,3 +221,12 @@
 .session-record-card .record-pair > :last-child:not(:first-child) {margin-left:auto;text-align:right;}
 .session-record-card .record-total {font-size:12px;}
 .session-record-card .record-type-times {margin-top:4px;}
+
+.record-calendar-grid button[data-deload-day] { position:relative; isolation:isolate; color:var(--text-primary); }
+.record-calendar-grid button[data-deload-day]::before { content:''; position:absolute; z-index:-1; inset:2px -2px; background:var(--accent-soft); }
+.record-calendar-grid button[data-deload-start]::before { left:0; border-radius:999px 0 0 999px; }
+.record-calendar-grid button[data-deload-end]::before { right:0; border-radius:0 999px 999px 0; }
+.record-calendar-grid button[data-deload-start][data-deload-end]::before { border-radius:999px; }
+.record-calendar-grid button[aria-current='date'] > span { text-decoration:underline; text-underline-offset:2px; }
+.record-calendar-grid button small { min-height:12px; }
+.record-calendar-grid button small [role='img'] { width:12px; height:12px; color:var(--accent); }

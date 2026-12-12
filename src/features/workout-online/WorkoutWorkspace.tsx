@@ -74,9 +74,8 @@ import { DeloadReadOnlyNotice } from '../deload/DeloadReadOnlyNotice.tsx'
 import { DeloadPeriodPane } from '../deload/DeloadPeriodPane.tsx'
 import type { DeloadPlanRoute } from '../deload/DeloadPeriodPane.tsx'
 import { DeloadEndRetry, DeloadReminder, DeloadStartRetry } from '../deload/DeloadLifecycle.tsx'
-import { DeloadPeriodHistory } from '../deload/DeloadRecords.tsx'
 import { useDeloadRecords } from '../deload/useDeloadRecords.ts'
-import { deloadBands, periodRecordView } from '../deload/presentation.ts'
+import { deloadBands, deloadRecordRow } from '../deload/presentation.ts'
 import type { SavedPlan } from '../deload/api.ts'
 import type { DeloadStartPlan } from './controller.ts'
 import { useStartupReveal } from '../../app/useStartupReveal.ts'
@@ -809,13 +808,11 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     && (workoutRoute !== session?.id || session.status === 'ACTIVE' && !editable)
   const periodRecords = useDeloadRecords(deloadControls.api, state.scope, period, training.periodReadVersion, String(state.recordsRevision),
     tabReadsEnabled && !recordFocused && !focused && !workoutLoading && (tab === 'home' || tab === 'routines' || tab === 'history' || preparingTab === 'history'),
-    tabReadsEnabled && (tab === 'history' || preparingTab === 'history'), controller.invalidateScope)
-  const { sessions, sessionFailed, retrySessions } = periodRecords
-  const definitions = state.data?.exercises
-  const periodToday = periodDay?.today
-  const scopedRecords = useMemo(() => period && periodToday && !generalView
-    ? periodRecordView(period, periodToday, { sessions, sessionFailed, retrySessions }, definitions ?? [], state.deletedRecords)
-    : undefined, [period, periodToday, generalView, sessions, sessionFailed, retrySessions, definitions, state.deletedRecords])
+    tabReadsEnabled && !!period && !generalView && (tab === 'history' || preparingTab === 'history'), controller.invalidateScope)
+  const deloadRecent = periodRecords.sessions?.slice().reverse().flatMap(session => {
+    const row = deloadRecordRow(session)
+    return row && !state.deletedRecords?.has(row.id) ? [row] : []
+  }).slice(0, 3)
   const [dismissedWorkoutRoute, setDismissedWorkoutRoute] = useState<string | null>(null)
   const [recheckingWorkoutLoad, setRecheckingWorkoutLoad] = useState(false)
   if (!workoutLoading && dismissedWorkoutRoute) setDismissedWorkoutRoute(null)
@@ -1207,7 +1204,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
         progress={state.active && !starting ? activeWorkoutProgress(state.active, homeWorkout, state.data.exercises) : undefined}
         sharedWorkoutBusy={sharedWorkoutBusy} onResume={() => void runHomeAction('resume', resume)} onRefresh={refreshTab}
         onOpen={id => void openRecord(id)} onHistory={() => void onNavigate?.('history', false, { ['records:' + state.scope?.userId + ':' + state.scope?.dataGeneration]: 'history' })}
-        startIssue={state.issue} recentRecords={scopedRecords?.rows?.slice(0, 3)} />
+        startIssue={state.issue} recentRecords={deloadRecent} />
     </div>}
     {(!localOnly || preserveDrafts) && <div hidden={!offlineMemoEditor && (!visible || localOnly || focused || workoutLoading || recordFocused || tab !== 'routines' || deloadView)}>
       <WorkspaceView activities={activities} activitiesPending={!!cardioKey && cardioChoices?.key !== cardioKey} memoSession={memoSession} training={training} enabled={accountReady && visit.routines && !deloadView} api={api} key={state.userId + ':' + (state.scope?.dataGeneration ?? 'checking')} state={state} controller={controller} routes={routineRoutes} publicDemo={publicDemo}
@@ -1219,12 +1216,11 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       (activeBlocksHistory ? <StatusNotice>진행 중인 운동을 마치면 기록을 확인할 수 있습니다.</StatusNotice>
         : state.scope ? <StatisticsPanel enabled={accountReady && visit.history || tabReadsEnabled && preparingHistory} visible={historyVisible || preparingHistory} deletedRecords={state.deletedRecords} key={'statistics:' + state.scope.userId + ':' + state.scope.dataGeneration} api={statistics} scope={state.scope} refreshRef={historyRefresh}
           onNavigationReady={preparingHistory ? reportTabReady : undefined}
-          generalRecordsOnly={!!period && generalView} generalViewReadOnly={period?.status === 'ACTIVE' && generalView} scopedRecords={scopedRecords}
-          periodHistory={(!period || training.completionRestDay || scopedRecords) && <DeloadPeriodHistory api={deloadControls.api} scope={state.scope}
-            data={periodRecords} revision={dataRevision} onOpen={id => void openRecord(id)} onInvalid={controller.invalidateScope} />}
-          deloadBands={deloadBands(periodRecords.history ?? [], period, periodDay?.today)} coverDeloadHistory={periodRecords.coverHistory}
+          sessionScope={period && !generalView ? 'DELOAD' : 'GENERAL'} generalViewReadOnly={period?.status === 'ACTIVE' && generalView}
+          deloadBands={period && !generalView ? deloadBands(periodRecords.history ?? [], period, periodDay?.today) : undefined}
+          deloadHistoryIssue={periodRecords.historyFailed} retryDeloadHistory={periodRecords.moreHistory}
           workoutApi={api} schedule={training.schedule} scheduleLoading={training.loading} scheduleIssue={training.issue} onRetrySchedule={training.refresh}
-          dataRevision={dataRevision} sharedOverviewRevision={sharedOverviewRevision} refreshKey={[dataRevision,training.schedule?.appliedVersion,planningRevision].join(':')} onInvalid={controller.invalidateScope} onOpen={id => void openRecord(id)} />
+          dataRevision={dataRevision} sharedOverviewRevision={sharedOverviewRevision} refreshKey={[dataRevision,training.schedule?.appliedVersion,planningRevision,training.periodReadVersion].join(':')} onInvalid={controller.invalidateScope} onOpen={id => void openRecord(id)} />
           : state.issue ? <ContentError title="운동 기록을 불러오지 못했어요."
             action={<RefreshButton loading={state.status === 'loading'} failure={state.issue} onRefresh={() => void controller.refresh()} />} />
             : <LoadingSkeleton layout="detail" label="운동 기록을 불러오고 있어요." />)}</div>

@@ -277,8 +277,9 @@ export class WorkoutApi {
         && v.instant(s.closedAt) && v.workoutTiming(s.timing) && typeof s.recordCorrected === 'boolean' && v.achievement(s.achievement))
       && v.nullable(x.nextCursor, n => v.text(n) && /^[A-Za-z0-9_-]{1,240}$/.test(n) && n !== request.cursor))
   }
-  closedRoutineCandidates(scope: Scope, request: { q: string; cursor?: string }, signal: AbortSignal) {
+  closedRoutineCandidates(scope: Scope, request: { q: string; cursor?: string; sessionScope?: import('../statistics/api.ts').RecordSessionScope }, signal: AbortSignal) {
     const query = new URLSearchParams({ q: request.q })
+    if (request.sessionScope) query.set('sessionScope', request.sessionScope)
     if (request.cursor) query.set('cursor', request.cursor)
     return this.call<ClosedRoutineCandidates>(scope, root + '/closed/routine-candidates?' + query, 'GET', undefined, signal,
       x => v.object(x) && v.array(x.items, item => v.object(item) && v.text(item.key)

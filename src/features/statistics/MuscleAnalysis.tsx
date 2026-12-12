@@ -9,7 +9,7 @@ import { Button, Card } from '../../components/ui.tsx'
 import type { WorkoutApi } from '../workout-online/api.ts'
 import type { Scope } from '../workout-online/types.ts'
 import type { LiveSchedule } from './weekly-schedule.ts'
-import { actualAnalysis, muscleGroups, weeklyPlanDisplay, muscleSubtotal } from './muscle-analysis.ts'
+import { actualAnalysis, muscleGroups, weeklyPlanDisplay, muscleSubtotal, deloadPlanDisplay } from './muscle-analysis.ts'
 import type { AnalysisData, AnalysisRow } from './muscle-analysis.ts'
 import type { Overview } from './api.ts'
 import { boundaryError, readAccessDenied } from '../home/load.ts'
@@ -60,7 +60,7 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
   const showRecommendations = !deload && tab === 'muscles' && enabled
   if (plan) return <section className={`stack muscle-analysis ${planStyles.page}`} aria-label="주간 근육 계획">
     <Card className={planStyles.controls}>
-      <DropdownField label="분석 대상 프리셋" value={selected} options={presets} onChange={id => onSelect?.(id)} />
+      {!deload && <DropdownField label="분석 대상 프리셋" value={selected} options={presets} onChange={id => onSelect?.(id)} />}
       <div className={planStyles.segment} aria-label="계획 보기">
         <Button aria-pressed={tab==='groups'} onClick={()=>setView({...view,tab:'groups'},true)}>분류별</Button>
         <Button aria-pressed={tab==='muscles'} onClick={()=>setView({...view,tab:'muscles'},true)}>근육별</Button>
@@ -194,9 +194,13 @@ export function WeeklyMusclePlan({ api, scope, schedule, initialPreset, refreshK
   </>
 }
 
-export function WeeklyMuscleStatistics({ data }: { data: Overview }) {
+export function DeloadMusclePlan({ data, userId }: { data: Overview | null; userId: string }) {
+  return <MuscleAnalysisView data={data && deloadPlanDisplay(data)} plan deload userId={userId} stateKey={userId + ':deload-plan'} loading={!data} />
+}
+
+export function WeeklyMuscleStatistics({ data, deload }: { data: Overview; deload?: boolean }) {
   const preview = useRecordPreview()
   const { statistics } = data
-  return <MuscleAnalysisView stateKey={statistics.userId + ':' + statistics.dataGeneration + ':actual'}
-    data={preview?.actual ?? actualAnalysis(data)} plan={false} period={statistics} />
+  return <MuscleAnalysisView stateKey={statistics.userId + ':' + statistics.dataGeneration + ':actual:' + !!deload}
+    data={(!deload && preview?.actual) || actualAnalysis(data)} plan={false} period={statistics} deload={deload} />
 }
