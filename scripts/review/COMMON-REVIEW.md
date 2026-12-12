@@ -20,6 +20,8 @@ PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사�
 
 앱 번들은 `logs/common-review/frontend-<버전>`에 준비한다. 기존 실행 버전이 참조하는 해시 자산을 유지하고, Spring 최신 버전과 번들 버전을 함께 확인한다. 이미 준비된 버전의 앱 번들이 달라지면 새 버전을 부여한 뒤 시작한다. [앱 버전 관리](../../docs/engineering/pwa-updates.md)
 
+2026-12-12 WORK 08 최종 마감에서 기존 PC 4175와 신뢰 CA를 사용하는 LAN HTTPS 4176에 v0.8.0을 배포했다. 서버 최신 지원은 v0.8.0, 최소 지원은 v0.4.1이다. 지원 범위의 기존 앱은 설정의 **버전 확인**에서 선택 업데이트를 적용할 수 있다. 배포 확인에는 공개 Smoke를 사용했다. [PC 4175](http://127.0.0.1:4175/) · [LAN HTTPS 4176](https://192.168.0.3:4176/) · [마감 검증](../../docs/engineering/reports/WORK08-PHASE-A-SESSION-AUDIT.md#work08-closeout)
+
 ## 자동 검수와 로그인 세션
 
 - 공통 PC의 자동 Smoke Test는 `npm run review:common -- smoke`를 사용한다. LAN HTTPS도 확인하려면 Node 프로세스가 검수 CA를 사용하도록 `NODE_EXTRA_CA_CERTS`에 기존 CA PEM 경로를 지정하고 `--lan <현재 PC의 사설 IPv4>`를 추가한다. 실행 중인 환경의 공개 Health, 앱 버전, HTML·진입 JS/CSS·worker에 인증 없이 접근한다. **검토 계정으로 로그인**은 실제 인증이며 기존 내부 계정의 로그인 환경을 추가할 수 있다. 임시 Chromium에서 이 버튼을 반복 클릭하던 과거 공통 Smoke 스크립트는 재사용하지 않는다.
