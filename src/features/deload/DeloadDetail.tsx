@@ -385,11 +385,7 @@ function DeloadAnalysisCard({ training, controls, entry = false }: {
   </Card>
 }
 
-export function ReturnToGeneral({ training, controls, onAutomatic }: {
-  training: Pick<TrainingSchedule, 'period' | 'refresh' | 'loading'>
-  controls: Pick<DeloadControls, 'busy' | 'issue' | 'changeUncertain' | 'returnToGeneral'>
-  onAutomatic?: () => void
-}) {
+export function ReturnToGeneral({ training, controls, onAutomatic }: { training: TrainingSchedule; controls: DeloadControls; onAutomatic?: () => void }) {
   const period = training.period
   if (period?.status !== 'COMPLETED' || period.returnedToGeneral) return null
   if (period.endReason === 'AUTOMATIC_COMPLETION' && onAutomatic) {

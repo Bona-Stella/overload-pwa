@@ -426,6 +426,10 @@ R02 헤더는 설정 메인의 36px 정사각 상자, 10px 모서리, `--surface
 
 R03은 슬라이더 내용의 44px 조작 높이, 8px 상하 패딩, 수치 한 줄에 해당하는 실제 높이를 190ms `ease`로 전환한다. 고정 크기의 내용은 펼침 높이에 맞춰 클리핑한다. 동작 줄이기에서는 최종 높이를 즉시 적용한다. 디로딩 설정 상세의 본문은 공통 집중 화면의 하단 28px과 안전 영역을 적용한다. 편집 시에는 저장 푸터의 높이와 12px 여유를 확보하고 안전 영역은 한 번 반영한다. [상세 조작](ui-ux.md#work09-deload-settings-ux)
 
+<a id="work09-final-deload-settings-motion"></a>
+
+WORK 09 최종 규격은 R04의 B안 자체 FLIP이다. 슬라이더 실제 높이를 먼저 적용하고 카드 표면과 행을 이전 시각 위치에서 190ms `ease`로 이동한다. 카드 표면의 크기만 변환하며 텍스트와 아이콘은 이동과 클리핑을 사용한다. 화살표와 클리핑도 190ms, 막대 선택과 초기화는 기존 120ms다. 동작 줄이기에서는 곧바로 최종 상태를 표시한다. 항목명·예시·수치·여백을 포함한 편집 행 전체가 조작 영역이다. [조작 규격](ui-ux.md#work09-deload-settings-ux) · [최종 승인](../engineering/reports/WORK09-CLOSEOUT.md)
+
 운동 시작, 세트 완료와 휴식 종료로 푸터 액션이 바뀔 때 교체된 버튼에 이전 포인터의 밝기 효과가 남지 않아야 한다. 정상 전환에서 불필요한 깜박임·어두워짐·불투명도 변화·위치 이동을 방지한다. 실제 대기, 비활성, 입력 검증, 중복 조작 방지와 키보드 포커스는 각 상태를 계속 반영한다. 토글과 숫자 휠은 [용도별 규격](#front18-controls-visual)을 적용한다. [공통 Button CSS](../../src/components/ui.module.css) · [운동 푸터 CSS](../../src/features/workout-flow/WorkoutFlow.module.css)
 
 <a id="front18-card-visual-settings"></a>

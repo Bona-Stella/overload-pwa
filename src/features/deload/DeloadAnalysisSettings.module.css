@@ -1,10 +1,17 @@
 .card.card {
   display: grid; gap: 0; min-width: 0;
+  position: relative; background: transparent; border-color: transparent;
   --range-move: 120ms ease;
   --range-fold: 190ms ease;
 }
+.foldSurface {
+  position: absolute; inset: -1px; pointer-events: none;
+  background: var(--surface-card); border: var(--border-card); border-radius: inherit;
+}
+.card > :not(.foldSurface) { position: relative; }
 .line, .current { display: flex; align-items: center; }
 .heading { position: relative; min-width: 0; }
+.heading:has([role='note']) { z-index: 1; }
 .title { display: flex; align-items: center; color: var(--text-primary); }
 .title h2 { margin: 0; line-height: var(--type-heading-line); }
 .title > [data-align-to-container] { margin-block: -12px; margin-inline-start: -6px; }
@@ -41,12 +48,15 @@
 .sliderPanel {
   --range-control-height: 44px;
   --range-padding: 4px;
-  position: relative; block-size: 0; overflow: hidden; overflow: clip;
+  position: relative; block-size: 0;
   font-size: var(--font-metadata);
-  transition: block-size var(--range-fold);
 }
 .sliderPanel[data-open] { block-size: calc(var(--range-control-height) + 2 * var(--range-padding) + 1lh); }
-.slider { position: absolute; inset: 0 0 auto; padding-block: var(--range-padding); }
+.slider {
+  position: absolute; inset: 0 0 auto; padding-block: var(--range-padding);
+  clip-path: inset(0 0 100% 0); transition: clip-path var(--range-fold);
+}
+.sliderPanel[data-open] .slider { clip-path: inset(0); }
 .rangeSurface {
   --range-thumb-size: 20px;
   --range-visible-position: var(--range-drag-position, var(--range-position));
@@ -77,29 +87,3 @@
 :global(html):has(.settingsPage) { overflow-anchor: none; }
 /* AppShell already reserves the safe area in its focused-page padding. */
 .settingsPage[data-editing] { padding-block-end: calc(var(--fixed-footer-clearance) - env(safe-area-inset-bottom)); }
-
-.settingsPage[data-fold-targets] .field { outline: 1px dashed var(--accent-icon); outline-offset: -1px; }
-.settingsPage:is([data-fold-mode='B'], [data-fold-mode='C']) .card.card {
-  position: relative; background: transparent; border-color: transparent;
-}
-.foldSurface {
-  position: absolute; inset: -1px; pointer-events: none;
-  background: var(--surface-card); border: var(--border-card); border-radius: inherit;
-}
-.settingsPage:is([data-fold-mode='B'], [data-fold-mode='C']) .card > :not(.foldSurface) { position: relative; }
-.settingsPage:is([data-fold-mode='B'], [data-fold-mode='C']) .heading:has([role='note']) { z-index: 1; }
-.settingsPage:is([data-fold-mode='B'], [data-fold-mode='C'], [data-fold-mode='D']) .sliderPanel { transition: none; }
-.settingsPage:is([data-fold-mode='B'], [data-fold-mode='C']) .sliderPanel { overflow: visible; }
-.settingsPage:is([data-fold-mode='B'], [data-fold-mode='C']) .slider {
-  clip-path: inset(0 0 100% 0);
-  transition: clip-path var(--range-fold);
-}
-.settingsPage:is([data-fold-mode='B'], [data-fold-mode='C']) .sliderPanel[data-open] .slider { clip-path: inset(0); }
-.settingsPage[data-fold-mode='D'] .slider {
-  opacity: 0; transform: translateY(-4px);
-  transition: opacity 120ms ease, transform 120ms ease;
-}
-.settingsPage[data-fold-mode='D'] .sliderPanel[data-open] .slider { opacity: 1; transform: none; }
-@media (prefers-reduced-motion: reduce) {
-  .settingsPage[data-fold-mode='D'] .slider { transform: none; }
-}

@@ -49,7 +49,7 @@ test('WORK 03 calendar keeps header coordinates through four, five and six rows'
 test('WORK 03 history publishes searches atomically', { timeout: 90000 }, () => runPreview('history-controls'))
 test('WORK 03 home preview renders the moon and progress bar together', { timeout: 90000 }, () => runPreview('home-analysis'))
 test('WORK 09 deload settings save, review conflicts and restore defaults', { timeout: 90000 }, () => runPreview('deload-settings'))
-test('WORK 09-R04 deload row pointer targets and four motion comparisons', { timeout: 120000 }, () => runPreview('deload-motion'))
+test('WORK 09 deload whole-row touch and production FLIP', { timeout: 120000 }, () => runPreview('deload-flip'))
 test('WORK 06 shows one-line weight captions in the workout preview', { timeout: 90000 }, () => runPreview('weight-card'))
 test('WORK 05-R03 centers the shared routine weight fields in both modes', { timeout: 90000 }, () => runPreview('routine-centers'))
 
@@ -185,7 +185,7 @@ async function openPreview() {
     requests.length = 0
     exceptions.length = 0
     const url = process.env.OVERLOAD_COMMON_UI_REVIEW_URL ?? ('http://127.0.0.1:' + vite.httpServer.address().port + (focus === 'home' ? '/home-completion-preview' : '/common-ui-preview.html'))
-    if (focus === 'deload-motion') {
+    if (focus === 'deload-flip') {
       const labels = ['권장 유효 주수', '중량 적용률', '시간 적용률', '속도 적용률']
       const section = 'section[aria-label="디로딩 설정"]'
       const query = label => `button[aria-controls][aria-label="${label}"]`
@@ -197,16 +197,15 @@ async function openPreview() {
       const panel = label => `document.getElementById(${node(label)}.getAttribute('aria-controls'))`
       await viewport(393)
       await send('Emulation.setTouchEmulationEnabled', { enabled: true })
-      await send('Page.navigate', { url: url + '?fixture=routine&tab=settings&deloadMotion=1' })
+      await send('Page.navigate', { url: url + '?fixture=routine&tab=settings' })
       await click('디로딩 설정')
-      await waitFor(() => evaluate("!!document.querySelector('[data-fold-mode=A]')"), 'comparison loaded')
+      await waitFor(() => evaluate("!!document.querySelector('button[aria-controls][aria-label=\"권장 유효 주수\"]')"), 'settings detail ready')
       assert.equal(await evaluate("document.querySelector('nav[aria-label=\"기본 탐색\"]')"), null)
       const buttonSizes = await evaluate(`${JSON.stringify(labels)}.map(label => {
         const { width, height } = document.querySelector('button[aria-controls][aria-label="' + label + '"]').getBoundingClientRect()
         return [width, height]
       })`)
       assert.ok(buttonSizes.every(([width, height]) => width >= 300 && height > 70))
-      if (process.env.OVERLOAD_DELOAD_PROFILE === '1') console.info('WORK09_R04_HIT_SIZES', JSON.stringify(buttonSizes))
       for (const label of labels) {
         await delay(210)
         await evaluate(`${node(label)}.scrollIntoView({ block: 'center', behavior: 'instant' })`)
@@ -265,151 +264,64 @@ async function openPreview() {
       await tap(fixed)
       assert.equal(await evaluate("document.querySelectorAll('[data-open] input[type=range]').length"), 0)
 
-      const choose = async mode => {
-        await evaluate(`(() => {
-          const selector = document.querySelector('select[aria-label="전환 방식"]')
-          selector.value = '${mode}'
-          selector.dispatchEvent(new Event('change', { bubbles: true }))
-        })()`)
-        await waitFor(() => evaluate(`!!document.querySelector('[data-fold-mode=${mode}]')`), 'selected ' + mode)
-      }
-      const profiling = process.env.OVERLOAD_DELOAD_PROFILE === '1'
-      if (profiling) await send('Performance.enable')
-      const metrics = async () => Object.fromEntries((await send('Performance.getMetrics')).metrics.map(({ name, value }) => [name, value]))
-      const sample = () => evaluate(`(async () => {
+      await evaluate(`${node(weight)}.scrollIntoView({ block: 'center', behavior: 'instant' })`)
+      const read = await evaluate(`(async () => {
         const button = ${node(weight)}
-        const intervals = [], commit = [], nextFrame = []
-        const observer = new MutationObserver(() => commit.push(performance.now() - initiated))
-        observer.observe(button, { attributes: true, attributeFilter: ['aria-expanded'] })
-        let initiated
-        for (let index = 0; index < 8; index++) {
-          initiated = performance.now()
-          button.click()
-          await new Promise(resolve => {
-            let first, previous
-            const frame = time => {
-              if (first === undefined) {
-                first = time
-                nextFrame.push(performance.now() - initiated)
-              } else if (time - first <= 220) intervals.push(time - previous)
-              previous = time
-              if (time - first < 235) requestAnimationFrame(frame)
-              else resolve()
-            }
-            requestAnimationFrame(frame)
-          })
-        }
-        observer.disconnect()
-        return { intervals, commit, nextFrame }
-      })()`)
-      const percent = (values, fraction) => +values.sort((a, b) => a - b)[Math.ceil(values.length * fraction) - 1].toFixed(2)
-      for (const mode of ['A', 'B', 'C', 'D']) {
-        await choose(mode)
-        await evaluate(`${node(weight)}.scrollIntoView({ block: 'center', behavior: 'instant' })`)
-        const read = await evaluate(`(async () => {
-          const button = ${node(weight)}
-          const row = button.parentElement
-          const below = row.nextElementSibling
-          const initial = below.getBoundingClientRect().top
-          const y = window.scrollY
-          button.click()
-          const positions = [], hits = []
-          for (let frame = 0; frame < 6; frame++) {
-            await new Promise(resolve => requestAnimationFrame(resolve))
-            const rect = below.getBoundingClientRect()
-            positions.push(rect.top - initial)
-            hits.push(below.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)))
-          }
-          const during = getComputedStyle(below).transform
-          await new Promise(resolve => setTimeout(resolve, 240))
-          const final = below.getBoundingClientRect().top - initial
+        const row = button.parentElement
+        const below = row.nextElementSibling
+        const initial = below.getBoundingClientRect().top
+        const y = window.scrollY
+        button.click()
+        const positions = [], hits = []
+        for (let frame = 0; frame < 6; frame++) {
           await new Promise(resolve => requestAnimationFrame(resolve))
-          const stable = below.getBoundingClientRect().top - initial === final
-          const input = ${panel(weight)}.querySelector('input')
-          return { positions, hits, during, final, stable, panel: ${panel(weight)}.offsetHeight,
-            viewport: { initial: y, final: scrollY }, value: input.value }
-        })()`)
-        assert.ok(Math.abs(read.final - read.panel) < 1, JSON.stringify({ mode, ...read }))
-        assert.ok(read.hits.every(Boolean) && read.stable, JSON.stringify({ mode, ...read }))
-        if (mode === 'D') assert.ok(read.positions.every(position => Math.abs(position - read.final) < 1), JSON.stringify({ mode, ...read }))
-        else assert.ok(read.positions.some(position => position > 0 && position < read.final - 1), JSON.stringify({ mode, ...read }))
-        if (['B', 'C'].includes(mode)) assert.match(read.during, /^matrix\(1, 0, 0, 1, /)
-        assert.deepEqual(read.viewport, { initial: read.viewport.initial, final: read.viewport.initial })
-        const range = await evaluate(`(() => {
-          const input = ${panel(weight)}.querySelector('input')
-          const rail = input.previousElementSibling.getBoundingClientRect()
-          return { x: Math.round(rail.left), y: Math.round(rail.top + rail.height / 2) }
-        })()`)
-        await tap(range)
-        await expand(weight, true)
-        await waitFor(() => evaluate(`${panel(weight)}.querySelector('input').value === '50'`), 'independent range tap')
-        await click('웨이트 운동 초기화')
-        await expand(weight, true)
-        await evaluate(`(async () => {
-          const frame = () => new Promise(resolve => setTimeout(resolve, 35))
-          ${node(weight)}.click()
-          await frame()
-          ${node(weight)}.click()
-          await frame()
-          ${node(time)}.click()
-          await frame()
-          ${node(speed)}.click()
-        })()`)
-        await expand(speed, true)
-        assert.equal(await evaluate("document.querySelectorAll('[data-open] input[type=range]').length"), 1)
-        await delay(230)
-        await expand(weight, false)
-        await expand(time, false)
-        assert.equal(await evaluate(`${panel(weight)}.offsetHeight + ${panel(time)}.offsetHeight`), 0)
-        await evaluate(`${node(speed)}.click()`)
-        await expand(speed, false)
-        await delay(230)
-        if (profiling) {
-          await evaluate(`${node(weight)}.scrollIntoView({ block: 'center', behavior: 'instant' })`)
-          await sample()
-          const runs = []
-          for (let run = 0; run < 3; run++) {
-            const before = await metrics(), frames = await sample(), after = await metrics()
-            const cost = Object.fromEntries(['LayoutCount', 'RecalcStyleCount', 'LayoutDuration', 'RecalcStyleDuration', 'ScriptDuration']
-              .map(key => [key, +(after[key] - before[key]).toFixed(5)]))
-            runs.push({ ...cost, commitCount: frames.commit.length, commitMs: percent(frames.commit, 0.5),
-              nextFrameMs: percent(frames.nextFrame, 0.5), frameMedianMs: percent(frames.intervals, 0.5),
-              frameP95Ms: percent(frames.intervals, 0.95), longFrames: frames.intervals.filter(ms => ms > 25).length })
-          }
-          console.info('WORK09_R04_PROFILE', mode, JSON.stringify(runs))
+          const rect = below.getBoundingClientRect()
+          positions.push(rect.top - initial)
+          hits.push(below.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)))
         }
-      }
-
-      await click(weight)
-      await evaluate(`${panel(weight)}.querySelector('input').focus()`)
-      await key('Home', 'Home', 36)
-      for (const mode of ['A', 'B', 'C', 'D']) {
-        await choose(mode)
-        assert.equal(await evaluate(`${panel(weight)}.querySelector('input').value === '50'`), true)
-        await expand(weight, true)
-      }
+        const during = getComputedStyle(below).transform
+        await new Promise(resolve => setTimeout(resolve, 240))
+        const final = below.getBoundingClientRect().top - initial
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        const stable = below.getBoundingClientRect().top - initial === final
+        const input = ${panel(weight)}.querySelector('input')
+        return { positions, hits, during, final, stable, panel: ${panel(weight)}.offsetHeight,
+          viewport: { initial: y, final: scrollY }, value: input.value }
+      })()`)
+      assert.ok(Math.abs(read.final - read.panel) < 1, JSON.stringify(read))
+      assert.ok(read.hits.every(Boolean) && read.stable, JSON.stringify(read))
+      assert.ok(read.positions.some(position => position > 0 && position < read.final - 1), JSON.stringify(read))
+      assert.match(read.during, /^matrix\(1, 0, 0, 1, /)
+      assert.deepEqual(read.viewport, { initial: read.viewport.initial, final: read.viewport.initial })
+      const range = await evaluate(`(() => {
+        const input = ${panel(weight)}.querySelector('input')
+        const rail = input.previousElementSibling.getBoundingClientRect()
+        return { x: Math.round(rail.left), y: Math.round(rail.top + rail.height / 2) }
+      })()`)
+      await tap(range)
+      await expand(weight, true)
+      await waitFor(() => evaluate(`${panel(weight)}.querySelector('input').value === '50'`), 'independent range tap')
       await click('웨이트 운동 초기화')
-      await click(weight)
-      await click('터치 범위 표시')
-      assert.equal(await evaluate("document.querySelector('[data-fold-targets]') !== null"), true)
-      await click('계측 시작')
-      assert.equal(await evaluate("document.querySelector('[data-fold-targets]') !== null"), false)
-      await click(time)
-      await delay(260)
-      await click('계측 종료')
-      assert.equal(await evaluate("document.body.innerText.includes('탭→상태 중앙값') && document.body.innerText.includes('반영 1회')"), true)
-      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
-      for (const width of [320, 1280]) {
-        await viewport(width)
-        for (const mode of ['A', 'B', 'C', 'D']) {
-          await choose(mode)
-          await click(weight)
-          assert.ok(await fit(width))
-          assert.equal(await evaluate(`${panel(weight)}.offsetHeight === ${panel(weight)}.firstElementChild.offsetHeight`), true)
-          await click(weight)
-          assert.equal(await evaluate(`${panel(weight)}.offsetHeight`), 0)
-        }
-      }
+      await expand(weight, true)
+      await evaluate(`(async () => {
+        const frame = () => new Promise(resolve => setTimeout(resolve, 35))
+        ${node(weight)}.click()
+        await frame()
+        ${node(weight)}.click()
+        await frame()
+        ${node(time)}.click()
+        await frame()
+        ${node(speed)}.click()
+      })()`)
+      await expand(speed, true)
+      assert.equal(await evaluate("document.querySelectorAll('[data-open] input[type=range]').length"), 1)
+      await delay(230)
+      await expand(weight, false)
+      await expand(time, false)
+      assert.equal(await evaluate(`${panel(weight)}.offsetHeight + ${panel(time)}.offsetHeight`), 0)
+      await evaluate(`${node(speed)}.click()`)
+      await expand(speed, false)
+      await delay(230)
       assert.deepEqual(requests, [])
       assert.deepEqual(exceptions, [])
       return
@@ -482,33 +394,36 @@ async function openPreview() {
         const first = panel(weeks), second = panel(weight)
         const input = first.querySelector('input')
         const height = node => node.getBoundingClientRect().height
+        const revealed = () => {
+          const clip = getComputedStyle(first.firstElementChild).clipPath
+          return 100 - Number(/([0-9.]+)%/.exec(clip)?.[1] ?? 0)
+        }
         const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
-        const middle = async (node, predicate) => {
+        const middle = async predicate => {
           for (let i = 0; i < 30; i++) {
             await frame()
-            const value = height(node)
+            const value = revealed()
             if (predicate(value)) return value
           }
           return null
         }
-        const max = height(first.firstElementChild)
         const originalScroll = scrollY
-        const results = []
         weeks.click()
-        const opening = await middle(first, value => value > max * 0.35 && value < max * 0.9)
+        const opening = await middle(value => value > 35 && value < 90)
         weeks.click()
-        const closing = await middle(first, value => value > 0 && value < opening)
+        const closing = await middle(value => value > 0 && value < opening)
         weeks.click()
-        const reopening = await middle(first, value => value > closing && value < max)
+        const reopening = await middle(value => value > closing && value < 100)
         weight.click()
         await frame()
-        results.push(document.querySelectorAll(${JSON.stringify(detail + ' [data-open]')}).length)
-        const animations = [first, second].flatMap(node => node.getAnimations())
+        const root = weeks.closest(${JSON.stringify(detail)})
+        const openCount = root.querySelectorAll('[data-open]').length
+        const animations = root.getAnimations({ subtree: true })
         await Promise.all(animations.map(animation => animation.finished))
         await frame()
         const ended = [height(first), height(second), scrollY]
         await frame()
-        return { opening, closing, reopening, results, max, ended,
+        return { opening, closing, reopening, openCount, ended,
           later: [height(first), height(second), scrollY],
           inner: height(second.firstElementChild), originalScroll,
           stableInput: input.isConnected && first.querySelector('input') === input, inactive: first.inert && input.disabled,
@@ -534,7 +449,7 @@ async function openPreview() {
           await click(title + ' 도움말')
           assert.ok(await evaluate(`(() => {
             const note = document.querySelector('section[aria-label="디로딩 설정"] [role="note"]')
-            const title = note.closest('.app-card').firstElementChild.getBoundingClientRect()
+            const title = note.closest('[data-fold-item="position"]').getBoundingClientRect()
             const box = note.getBoundingClientRect()
             return Math.abs(title.left - box.left) < 1 && Math.abs(title.right - box.right) < 1
           })()`), title + ' uses the card inset')
@@ -544,7 +459,7 @@ async function openPreview() {
       }
       const verifyHeaders = async () => {
         const headers = await evaluate(`[...document.querySelectorAll('section[aria-label="디로딩 설정"] .app-card h2')]
-          .map(heading => [heading.textContent, ${readHeader}(heading.closest('.app-card').firstElementChild)])`)
+          .map(heading => [heading.textContent, ${readHeader}(heading.closest('[data-fold-item="position"]'))])`)
         assert.deepEqual(headers.map(([title]) => title), cardTitles)
         assert.deepEqual(headers.map(([, header]) => header.captionText), cardDescriptions)
         for (const [, spec] of headers) {
@@ -661,7 +576,7 @@ async function openPreview() {
       await evaluate("window.scrollTo({ top: 60, behavior: 'instant' })")
       const motion = await checkMotion()
       assert.ok(motion.opening > motion.closing && motion.closing > 0 && motion.reopening > motion.closing, JSON.stringify(motion))
-      assert.deepEqual(motion.results, [1])
+      assert.equal(motion.openCount, 1)
       assert.deepEqual(motion.ended, [0, motion.inner, motion.originalScroll])
       assert.deepEqual(motion.later, motion.ended)
       assert.ok(motion.stableInput && motion.inactive)
@@ -678,6 +593,10 @@ async function openPreview() {
       await assertNoNavigation()
       const timeLabel = '시간 적용률'
       const activeTime = JSON.stringify(slider(timeLabel))
+      const waitForVisibleTrack = () => waitFor(() => evaluate(`(() => {
+        const panel = document.querySelector(${activeTime})?.closest('[data-open]')
+        return panel?.offsetHeight >= 65 && panel.firstElementChild.getAnimations().length === 0
+      })()`), 'visible slider track after reveal')
       await click(timeLabel)
       const rangePoint = fraction => evaluate(`(() => {
         const rail = document.querySelector(${activeTime}).previousElementSibling
@@ -695,7 +614,7 @@ async function openPreview() {
           value: Number(input.value), position, ratio: (position - rect.left) / rect.width,
           match: Math.abs(position - fill.getBoundingClientRect().right) < 1,
           color: getComputedStyle(fill).backgroundColor, dragging: input.parentElement.hasAttribute('data-dragging'),
-          transitions: [fill, thumb, panel, arrow].map(node => getComputedStyle(node).transitionDuration)
+          transitions: [fill, thumb, panel.firstElementChild, arrow].map(node => getComputedStyle(node).transitionDuration)
         }
       })()`)
       const touch = (type, point) => send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] })
@@ -710,8 +629,7 @@ async function openPreview() {
         const { ratio, match } = await rangeView()
         return match && Math.abs(ratio - fraction) < 0.01
       }, 'range drawing position')
-      await waitFor(() => evaluate(`document.querySelector(${activeTime}).closest('[data-open]').offsetHeight >= 65`),
-        'opened slider layout')
+      await waitForVisibleTrack()
       await evaluate(`document.querySelector(${activeTime}).parentElement.scrollIntoView({ block: 'center', behavior: 'instant' })`)
       await settled(0.5)
       assert.deepEqual((await rangeView()).transitions, ['0.12s', '0.12s', '0.19s', '0.19s'])
@@ -778,6 +696,8 @@ async function openPreview() {
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
       await click(timeLabel)
       assert.deepEqual((await rangeView()).transitions, ['0s', '0s', '0s', '0s'])
+      assert.equal(await evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(detail + ' [data-fold-item]')}))
+        .every(node => node.getAnimations().length === 0)`), true)
       assert.equal(await evaluate(`(() => {
         const panel = document.querySelector(${activeTime}).closest('[data-open]')
         return panel.offsetHeight === panel.firstElementChild.offsetHeight
@@ -798,8 +718,7 @@ async function openPreview() {
       await verifyHeaders()
       await verifyHelp(1280)
       await click(timeLabel)
-      await waitFor(() => evaluate(`document.querySelector(${activeTime}).closest('[data-open]').offsetHeight >= 65`),
-        'opened desktop slider layout')
+      await waitForVisibleTrack()
       await evaluate(`document.querySelector(${activeTime}).parentElement.scrollIntoView({ block: 'center', behavior: 'instant' })`)
       await settled(0.5)
       const from = await rangePoint(0.5), to = await rangePoint(0.21)

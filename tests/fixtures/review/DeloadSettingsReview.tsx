@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
 import { DeloadAnalysisSettings } from '../../../src/features/deload/DeloadAnalysisSettings.tsx'
 import type { Period } from '../../../src/features/deload/api.ts'
 import { useDeloadControls } from '../../../src/features/deload/useDeloadControls.ts'
@@ -10,14 +10,12 @@ import type { PolicyReviewFault } from './deload-review.ts'
 import { scope } from './routine-samples.ts'
 
 const ignore = () => {}
-const Comparison = lazy(() => import('../../../src/features/deload/DeloadMotionComparison.tsx').then(module => ({ default: module.DeloadMotionComparison })))
 
 export function DeloadSettingsReview({ tier, open, onBack, onExitGuard, onReturn }: {
   tier: AccountTier; open: boolean; onBack: (guard?: RestExitGuard) => void
   onExitGuard?: (guard: RestExitGuard | null) => void; onReturn?: () => void
 }) {
   const [fault, setFault] = useState<PolicyReviewFault>('none')
-  const comparing = new URLSearchParams(location.search).get('deloadMotion') === '1'
   const [fixture] = useState(() => {
     const mode = new URLSearchParams(location.search).get('deloadSettings')
     return createDeloadExample(3, mode === 'completed' ? 'completed' : mode === 'active' ? 'active' : 'ineligible',
@@ -35,12 +33,9 @@ export function DeloadSettingsReview({ tier, open, onBack, onExitGuard, onReturn
     canWrite: false, rotating: false, busy: false, hasPendingWrite: () => false, write: async () => null,
     refresh: ignore, clearWriteIssue: ignore, writeIssue: null,
   } satisfies TrainingSchedule
-  const controls = useDeloadControls({ transport: fixture.transport, scope, enabled: open && !comparing, training, revision: 'settings-preview',
+  const controls = useDeloadControls({ transport: fixture.transport, scope, enabled: open, training, revision: 'settings-preview',
     onInvalid: ignore, current: () => true, prepareTransition: async () => true, readActive: async () => null })
   if (!open) return null
-  if (comparing) return <Suspense fallback={<p role="status">비교 화면을 준비하고 있어요.</p>}>
-    <Comparison onBack={onBack} onExitGuard={onExitGuard} />
-  </Suspense>
   return <>
     <DeloadAnalysisSettings training={training} controls={controls} onBack={onBack} onExitGuard={onExitGuard} />
     <div className="stack">

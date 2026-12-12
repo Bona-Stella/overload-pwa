@@ -152,7 +152,7 @@
 
 2026-12-13 R03. 디로딩 설정은 상세 진입부터 복귀까지 하단 탭 없이 표시한다. 슬라이더가 차지하는 높이를 직접 전환하고 내용은 같은 크기로 유지한다. 설정 메인으로 돌아오면 공통 셸이 활성 설정 탭을 복원한다. [R03 시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#work09-r03-deload-settings-motion) · [상세 조작](ui-ux.md#work09-deload-settings-ux)
 
-2026-12-13 R04. 변경 가능한 설정 행은 표시된 전체 범위를 한 번에 눌러 전환한다. 제품 기본 전환은 A를 적용한다. B 자체 FLIP, C Motion, D 즉시 배치는 공통 검수에서 제공하며 최종 방식과 Motion 사용 결정은 실제 iPhone 비교 후 진행한다. [조작 및 비교 결과](../engineering/reports/WORK09-R04-DELOAD-INTERACTION-COMPARISON.md)
+2026-12-13 WORK 09 최종 승인. 사용자가 v0.8.6 iPhone 설치형 PWA에서 A/B/C/D를 비교해 B안 자체 FLIP을 선택했다. 행 전체 터치를 유지하고 Motion for React는 미채택으로 결정했다. 임시 비교 기능을 정리해 v0.9.0에 적용한다. 실기기 체감에 일부 아쉬움이 남아 추가 최적화는 보류한다. [최종 마감](../engineering/reports/WORK09-CLOSEOUT.md) · [R04 비교 이력](../engineering/reports/WORK09-R04-DELOAD-INTERACTION-COMPARISON.md)
 
 ### 7.4 데이터·앱 메뉴 — 기존 정책, 상세 UI 검토 예정
 

@@ -40,7 +40,6 @@ import '../../App.css'
 import './auth.css'
 
 type RiskView = 'workout-reset' | 'account-withdrawal'
-declare const __OVERLOAD_DELOAD_MOTION_REVIEW__: boolean
 type TabRequest = { tab: AppTab; userId: string; origin: unknown; guarded: boolean; accountOpen: boolean }
 function sameTabOrigin(request: TabRequest) {
   const entry = window.history.state?.overloadNavigation
@@ -82,7 +81,7 @@ export function AuthApp() {
   const legal = useSyncExternalStore(observeNavigation, legalDocument, () => null)
   const [localExitIssue, setLocalExitIssue] = useState(false)
   const [offlineWorkoutOpen, setOfflineWorkoutOpen] = useState(false)
-  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'manufacturers' | 'alerts' | 'deload' | 'deload-motion-review' | RiskView | RoutineFileMode; exportFrom?: RiskView } | null>('app:' + state.userId, null)
+  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'manufacturers' | 'alerts' | 'deload' | RiskView | RoutineFileMode; exportFrom?: RiskView } | null>('app:' + state.userId, null)
   const [riskProofFor, setRiskProofFor] = useState(readProofReturn)
   const [proofReturn, setProofReturn] = useState(0)
   const [withdrawalProofReturn, setWithdrawalProofReturn] = useState<Scope | null>(null)
@@ -289,10 +288,7 @@ export function AuthApp() {
   const visibleRisk = settingsVisible ? selectedRisk : undefined
   const riskInFlow = selectedRisk || (riskProofOpen && riskProofFor?.view) ||
     (routineFileMode === 'routine-export' && selection?.exportFrom)
-  const canReviewDeloadMotion = typeof __OVERLOAD_DELOAD_MOTION_REVIEW__ !== 'undefined' && __OVERLOAD_DELOAD_MOTION_REVIEW__
-    && state.status === 'authenticated' && state.tier === 'TEST' && !state.publicDemoDeviceId
-  const deloadMotionReviewOpen = settingsVisible && canReviewDeloadMotion && selection?.settingsView === 'deload-motion-review'
-  const deloadSettingsOpen = settingsVisible && (selection?.settingsView === 'deload' || deloadMotionReviewOpen)
+  const deloadSettingsOpen = settingsVisible && selection?.settingsView === 'deload'
   const settingsMain = settingsVisible && !catalogOpen && !manufacturerOpen && !restOpen && !restAlertsOpen && !routineFileMode && !visibleRisk && !deloadSettingsOpen
   const nonHomeReady = state.status !== 'checking' && (!authenticated || tab !== 'home' || state.accountOpen)
   useStartupReveal(nonHomeReady, nonHomeReady && !settingsMain)
@@ -371,7 +367,7 @@ export function AuthApp() {
   const rememberSettings = (button: HTMLButtonElement) => { settingsTrigger.current = button }
   const settingsBack = (canLeave?: RestExitGuard) => navigateBack(async () => {
     if (!canLeave || await canLeave()) setSelection(current => current && { ...current,
-      settingsView: deloadMotionReviewOpen ? 'deload' : current.exportFrom ?? 'main', exportFrom: undefined }, true)
+      settingsView: current.exportFrom ?? 'main', exportFrom: undefined }, true)
   })
   const openRiskProof = useCallback((proof: ProofReturn) => {
     const account = controller.getSnapshot()
@@ -426,9 +422,6 @@ export function AuthApp() {
     preparingTab={preparingTab?.tab} onTabPrepared={publishTab}
     settingsReloadReady={settingsMain && !!settingsSummary && settingsSummary.request === settingsAccountRetry}
     catalogOpen={catalogOpen} manufacturerOpen={manufacturerOpen} routineFileMode={routineFileMode} restOpen={restOpen} restAlertsOpen={restAlertsOpen} deloadSettingsOpen={deloadSettingsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
-    deloadMotionReviewOpen={deloadMotionReviewOpen}
-    onOpenDeloadMotionReview={canReviewDeloadMotion ? () => setSelection(current => current?.settingsView === 'deload'
-      ? { ...current, settingsView: 'deload-motion-review' } : current) : undefined}
     renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor, prepareManufacturers, displayTheme, deloadPending, localDeviceId) => {
       const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
       return <AppUpdateBoundary checkSafety={async () => {

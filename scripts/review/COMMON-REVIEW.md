@@ -32,7 +32,9 @@ PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사�
 
 2026-12-13 WORK 09-R03의 v0.8.5를 같은 PC·LAN과 V74 볼륨에 적용했다. **설정 → 디로딩 설정**에서 슬라이더 펼침·접힘, 상세 하단 탭 숨김, 편집 푸터를 확인한다. 최신 지원은 v0.8.5, 최소 지원은 v0.4.1이며 선택 업데이트다. [R03 검증 및 배포](../../docs/engineering/reports/WORK09-R03-DELOAD-SETTINGS-MOTION.md#검증-및-배포)
 
-2026-12-13 WORK 09-R04의 v0.8.6을 같은 PC·LAN과 V74 볼륨에 적용했다. 기존 검수용 TEST 계정으로 설치형 PWA에서 **설정 → 디로딩 설정 → 슬라이더 동작 비교**에 들어가 A/B/C/D를 전환한다. 검수 화면은 동일한 카드와 샘플 설정을 사용한다. 최신 지원은 v0.8.6, 최소 지원은 v0.4.1이며 선택 업데이트다. [설치형 PWA 사용법](../../docs/engineering/reports/WORK09-R04-DELOAD-INTERACTION-COMPARISON.md#설치형-pwa-검수) · [비교 Preview](http://127.0.0.1:4175/common-ui-preview.html?fixture=routine&tab=settings&deloadMotion=1)
+2026-12-13 WORK 09-R04의 v0.8.6에서 사용자가 iPhone 설치형 PWA로 네 방식을 비교하고 B안을 선택했다. [R04 비교 이력](../../docs/engineering/reports/WORK09-R04-DELOAD-INTERACTION-COMPARISON.md)
+
+2026-12-13 WORK 09 최종 v0.9.0을 같은 PC·LAN과 V74 볼륨에 적용했다. **설정 → 디로딩 설정**은 자체 FLIP을 사용한다. 최신 지원은 v0.9.0, 최소 지원은 v0.4.1이며 선택 업데이트다. [일반 Preview](http://127.0.0.1:4175/common-ui-preview.html?fixture=routine&tab=settings) · [최종 배포와 검증](../../docs/engineering/reports/WORK09-CLOSEOUT.md)
 
 ## 자동 검수와 로그인 세션
 

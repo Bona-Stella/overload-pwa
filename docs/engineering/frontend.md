@@ -595,7 +595,7 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
-**2026-12-13 · WORK 09-R04.** 편집 가능한 디로딩 설정 행 전체를 공통 버튼으로 조작한다. 실제 앱의 비교 경로는 검수 빌드의 로그인된 TEST 계정에서 열리며, 샘플 설정과 성능 표본은 화면 메모리에만 둔다. 제품 기본값은 A 높이 전환이다. [iPhone 사용법 및 A/B/C/D 비교](reports/WORK09-R04-DELOAD-INTERACTION-COMPARISON.md)
+**2026-12-13 · WORK 09 최종 마감.** v0.8.6 iPhone 설치형 PWA 사용자 검수에서 승인된 B안 자체 FLIP을 v0.9.0의 제품과 일반 Preview에 적용했다. 편집 가능한 설정 행 전체가 공통 버튼이다. Motion 의존성과 임시 비교 기능을 정리했다. 실기기 추가 최적화는 보류한다. [최종 마감과 검증](reports/WORK09-CLOSEOUT.md) · [R04 비교 이력](reports/WORK09-R04-DELOAD-INTERACTION-COMPARISON.md)
 
 **2026-12-13 · WORK 09-R03.** 디로딩 설정의 하단 탭은 상세 경로를 기준으로 공통 셸이 제거한다. 슬라이더는 고정 크기 내용을 실제 블록 높이로 클리핑한다. 편집 푸터 여백은 `ResizeObserver`의 border-box 크기를 사용한다. 셸과 푸터가 같은 안전 영역을 여백에 중복 예약하지 않는다. [현행 전환 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#work09-r03-deload-settings-motion) · [구현·계측·검증](reports/WORK09-R03-DELOAD-SETTINGS-MOTION.md)
 
