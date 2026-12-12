@@ -40,7 +40,7 @@ PWA 저장소에서 `npm run review:lan`을 실행한 뒤 `http://127.0.0.1:4173
 
 `/common-ui-preview.html?work03=1&tab=home`의 **디로딩 분석** 스위치를 켠다. **디로딩 분석 진행률**에서 2/8주·4/8주·5/8주·8/8주를 오가며 홈 헤더의 진행 막대와 초승달 색상을 확인한다. 8/8주에서 스위치를 끄면 파란 초승달이 돌아오고, 다시 켜면 기존 진행률이 복원된다.
 
-v0.4.6은 선택 업데이트이며 최소 지원은 v0.4.1이다. 기존 Windows 개발자 환경을 `npm run review:common -- start --port 4175 --developer-baseline --minimum-supported-version 0.4.1`로 시작하고, 기존 4176 HTTPS 리스너를 사용한다. 런처는 서버 최신·최소 지원 버전과 번들을 확인한다.
+최종 승인된 WORK 03의 마감 버전은 v0.5.0이며 최소 지원 v0.4.1의 선택 업데이트다. 기존 Windows 개발자 환경을 `npm run review:common -- start --port 4175 --developer-baseline --minimum-supported-version 0.4.1`로 시작하고, 기존 4176 HTTPS 리스너를 사용한다. 런처는 서버 최신·최소 지원 버전과 번들을 확인한다.
 
 ## 2026-12-09 디로딩 미리보기 검수
 
