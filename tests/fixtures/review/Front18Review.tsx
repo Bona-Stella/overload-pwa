@@ -10,7 +10,8 @@ import { Front18Account, Front18Pwa } from './Front18Account.tsx'
 import { Front18Record } from './Front18Records.tsx'
 import type { RecordExample } from './Front18Records.tsx'
 import { scope } from './routine-samples.ts'
-import { SettingsReview } from './SettingsReview.tsx'
+import { SettingsReview, settingsReviewRouteKey } from './SettingsReview.tsx'
+import type { SettingsReviewView } from './SettingsReview.tsx'
 import { defaultRestAlerts } from '../../../src/features/workout-flow/rest-alerts.ts'
 import styles from './CommonUiPreview.module.css'
 import '../../../src/features/workout-online/online.css'
@@ -34,6 +35,7 @@ const route = 'front18-review'
 export default function Front18Review() {
   const start = new URLSearchParams(location.search).get('section') === 'workout' ? 'workout' : 'menu'
   const [section, setSection] = useScreenHistory<ReviewSection>(route, start)
+  const settingsRoute = useScreenHistory<SettingsReviewView>(settingsReviewRouteKey, null)
   const [alerts, setAlerts] = useState(defaultRestAlerts)
   const [homeRefresh, setHomeRefresh] = useState(0)
   useEffect(() => { window.scrollTo(0, 0) }, [section])
@@ -46,7 +48,7 @@ export default function Front18Review() {
   const tab: AppTab = section === 'routine' || section === 'schedule' ? 'routines'
     : section === 'records' || section === 'growth' || Object.hasOwn(records, section) ? 'history'
     : section === 'account' || section === 'settings' || section === 'pwa' || section === 'rest' || section === 'catalog' ? 'settings' : 'home'
-  return <AppShell authenticated focused={section === 'workout' || Object.hasOwn(records, section)} tab={tab}
+  return <AppShell authenticated focused={section === 'workout' || Object.hasOwn(records, section) || section === 'settings' && settingsRoute[0] === 'deload'} tab={tab}
     onNavigate={next => open(tabs[next])} onRetap={section === 'home' ? () => setHomeRefresh(value => value + 1) : undefined}>
     {section === 'menu' && <>
       <div className={styles.intro}>
@@ -80,6 +82,6 @@ export default function Front18Review() {
     {Object.hasOwn(records, section) && <Front18Record key={section} example={section as RecordExample} onBack={back} />}
     {section === 'account' && <Front18Account onBack={back} />}
     {section === 'pwa' && <Front18Pwa onBack={back} />}
-    {section === 'settings' && <><SettingsReview alerts={alerts} onAlerts={setAlerts} /><Button onClick={back}>검수 분류로 돌아가기</Button></>}
+    {section === 'settings' && <><SettingsReview route={settingsRoute} alerts={alerts} onAlerts={setAlerts} /><Button onClick={back}>검수 분류로 돌아가기</Button></>}
   </AppShell>
 }

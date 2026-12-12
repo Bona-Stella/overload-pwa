@@ -71,20 +71,41 @@ test('deload analysis distinguishes INITIAL, OFF, uncertainty and confirmed serv
   await assert.rejects(make({ ...initial, displayWeeks: { numerator: '6', denominator: '0' } }).analysis(scope, signal), { code: 'RESPONSE_INVALID' })
   await assert.rejects(make({ ...initial, dataGeneration: '0' }).analysis(scope, signal), { code: 'DATA_GENERATION_MISMATCH' })
 })
+test('deload color boundaries follow the exact fraction of each configured target', () => {
+  for (const target of [4, 7, 8, 12]) {
+    const progress = (numerator, denominator) => deloadProgress(analysisFixture({
+      recommendationThreshold: { numerator: String(target), denominator: '1' },
+      confirmedWeeks: { numerator: String(numerator), denominator: String(denominator) },
+    }))
+    assert.equal(progress(target, 2).color, 'var(--normal-accent)')
+    assert.equal(progress(target * 100 + 1, 200).color, '#D6BC65')
+    assert.equal(progress(target * 3, 4).color, '#D6BC65')
+    assert.equal(progress(target * 300 + 1, 400).color, '#D98D55')
+    assert.equal(progress(target, 1).color, '#C96763')
+    assert.equal(progress(target * 2, 1).fill, 100)
+  }
+})
+
 test('the existing authenticated transport admits scoped deload routes and keeps exact write bodies', async () => {
   const captured = []
   const choice = { method: 'TWO', split: 'EQUAL', dates: [today, datesFrom(today)[3]] }
   const body = { ...choice, dataGeneration: scope.dataGeneration, presetId: OTHER }
   const csrf = '/api/v1/auth/csrf'
+  const policy = { targetWeeks: 12, weightPercent: 95, cardioTimePercent: 75, cardioSpeedPercent: 50 }
   const auth = new AuthApi(async (path, options) => {
     captured.push({ path, options })
     const data = path === csrf ? { headerName: 'X-CSRF-TOKEN', token: 'deload-test' } : path.endsWith('/eligibility')
       ? { ...scope, eligibility: eligibilityFixture(today), activePeriod: false } : path.endsWith('/preview') ? previewFixture(today, choice)
-      : { ...scope, period: saved }
+      : path.endsWith('/policy') ? analysisFixture({ policy: { version: '2', ...policy },
+        recommendationThreshold: { numerator: '12', denominator: '1' } }) : { ...scope, period: saved }
     return new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } })
   })
   const api = new DeloadApi({ workoutRequest: (_user, ...args) => auth.workoutRequest(...args) })
   await auth.refreshCsrf()
+  assert.equal((await api.savePolicy(scope, '1', policy, signal)).policy.version, '2')
+  assert.equal(captured.at(-1).path, '/api/v1/deload-analysis/policy')
+  assert.deepEqual(JSON.parse(captured.at(-1).options.body), { ...policy, dataGeneration: scope.dataGeneration, expectedVersion: '1' })
+  assert.equal(new Headers(captured.at(-1).options.headers).get('X-CSRF-TOKEN'), 'deload-test')
   assert.equal((await api.eligibility(scope, signal)).eligibility.eligible, true)
   const preview = await api.preview(scope, body, signal)
   const start = { ...body, requestId, previewToken: preview.previewToken }

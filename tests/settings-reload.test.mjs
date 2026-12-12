@@ -73,9 +73,13 @@ test('F-74 routine file settings preserve preview navigation and original import
 test('F-75 deletion settings share a layout and keep independent export and confirmation flows', { timeout: 60_000 }, t => runSettingsBrowser(t, 'data-removal'))
 test('F-76 modal opening frames preserve ready content, scroll and focus', { timeout: 60_000 }, t => runSettingsBrowser(t, 'modal-frames'))
 test('Deload detail restores history and renders the server decisions at desktop and mobile widths', { timeout: 100_000 }, t => runSettingsBrowser(t, 'deload-detail'))
+test('WORK 09 production shell saves its scoped deload settings and returns to Settings', { timeout: 90_000 }, t => runSettingsBrowser(t, 'deload-policy'))
+test('WORK 09-R04 installed-shell comparison is restricted and uses draft data only', { timeout: 90_000 }, t => runSettingsBrowser(t, 'deload-motion-review'))
 test('Deload preview confirms routine reorder and starts workout and rest plans in Chromium', { timeout: 100_000 }, t => runSettingsBrowser(t, 'deload-preview'))
 
 async function runSettingsBrowser(t, mode = 'reload') {
+  const deloadMotionReview = mode === 'deload-motion-review'
+  let sessionTier = deloadMotionReview ? 'TEST' : 'FREE'
   const temp = await mkdtemp(join(tmpdir(), 'a06-'))
   const evidence = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_EVIDENCE
     : mode === 'app-update' ? process.env.OVERLOAD_APP_UPDATE_EVIDENCE
@@ -121,6 +125,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
   const scheduleWrites = []
   let methodPreview
   const deloadSettings = []
+  const deloadPolicies = []
   const deloadPath = api + 'deload-periods'
   const analysisPath = api + 'deload-analysis'
   const frames = []
@@ -292,8 +297,20 @@ async function runSettingsBrowser(t, mode = 'reload') {
         for await (const chunk of req) chunks.push(chunk)
         const settings = JSON.parse(Buffer.concat(chunks).toString('utf8'))
         deloadSettings.push(settings)
-        deloadAnalysis = analysisFixture({ enabled: settings.enabled, timeZone: settings.timeZone,
+        deloadAnalysis = analysisFixture({ ...deloadAnalysis, enabled: settings.enabled, timeZone: settings.timeZone,
           version: String(Number(deloadAnalysis.version) + 1), calculationStatus: settings.enabled ? 'INITIAL' : 'DISABLED' })
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(deloadAnalysis))
+      }
+      if (path === analysisPath + '/policy' && req.method === 'PUT') {
+        const chunks = []
+        for await (const chunk of req) chunks.push(chunk)
+        const settings = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+        assert.equal(settings.dataGeneration, scope.dataGeneration)
+        assert.equal(settings.expectedVersion, deloadAnalysis.policy.version)
+        deloadPolicies.push(settings)
+        const { targetWeeks, weightPercent, cardioTimePercent, cardioSpeedPercent } = settings
+        deloadAnalysis = { ...deloadAnalysis, recommendationThreshold: { numerator: String(targetWeeks), denominator: '1' },
+          policy: { version: String(Number(settings.expectedVersion) + 1), targetWeeks, weightPercent, cardioTimePercent, cardioSpeedPercent } }
         return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(deloadAnalysis))
       }
       if (routineFiles && req.method === 'POST' && [routinesPath + '/export', routinesPath + '/import'].includes(path)) {
@@ -314,7 +331,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       }
       const now = Date.now()
       const data = {
-        [api + 'auth/session']: sessionStatus === 200 ? { userId: scope.userId, tier: 'FREE' } : { code: 'AUTHENTICATION_REQUIRED' },
+        [api + 'auth/session']: sessionStatus === 200 ? { userId: scope.userId, tier: sessionTier } : { code: 'AUTHENTICATION_REQUIRED' },
         [api + 'auth/csrf']: { headerName: 'X-CSRF-TOKEN', token: 'isolated-a06' },
         [api + 'auth/identities']: { identities: [] },
         [api + 'auth/reauth/email/contact']: { status: 'VERIFIED', maskedEmail: 'f•••@e•••.test', emailLoginLinked: false,
@@ -458,6 +475,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
     if (!archived) {
       directory = reviewGeneration
         ? await fixtureRelease('generation-recovery', { define: { __OVERLOAD_REVIEW_RECOVERY_OWNER__: JSON.stringify(scope.userId) } })
+        : deloadMotionReview ? await fixtureRelease('deload-motion-review', { define: { __OVERLOAD_DELOAD_MOTION_REVIEW__: true } })
         : await fixtureRelease('current')
       served ??= directory
     }
@@ -748,6 +766,105 @@ async function runSettingsBrowser(t, mode = 'reload') {
       assert.ok(await runningVersion(nextVersion))
       await verifyLatest()
       assert.equal(await evaluate('performance.timeOrigin'), applied)
+      return
+    }
+    if (mode === 'deload-policy' || deloadMotionReview) {
+      await nav()
+      await ready()
+      await openSettings()
+      const click = label => until(() => evaluate(`(() => {
+        const label = ${JSON.stringify(label)}
+        const node = [...document.querySelectorAll('button')].find(button => {
+          const labelled = button.getAttribute('aria-labelledby')?.split(' ').map(id => document.getElementById(id)?.textContent).join(' ')
+          return button.checkVisibility() && !button.disabled && (button.ariaLabel || labelled || button.textContent.trim()) === label
+        })
+        if (!node) return false
+        node.focus()
+        node.click()
+        return true
+      })()`), label)
+      const navQuery = "document.querySelector('nav[aria-label=\"기본 탐색\"]')"
+      assert.equal(await evaluate(`${navQuery}.querySelector('[aria-current=page]').dataset.tab`), 'settings')
+      await click('디로딩 설정')
+      assert.equal(await evaluate(`!${navQuery}`), true)
+      assert.equal(await evaluate("parseFloat(getComputedStyle(document.querySelector('main')).paddingBottom)"), 28)
+      const comparisonEntry = "[...document.querySelectorAll('button')].some(button => button.innerText === '슬라이더 동작 비교')"
+      if (deloadMotionReview) {
+        const documentOrigin = await evaluate('performance.timeOrigin')
+        await click('슬라이더 동작 비교')
+        await until(() => evaluate("!!document.querySelector('[data-fold-mode=A]')"), 'same-app comparison loads')
+        assert.equal(await evaluate('performance.timeOrigin'), documentOrigin)
+        assert.equal(await evaluate(`!${navQuery}`), true)
+        assert.equal(await evaluate("performance.getEntriesByType('resource').some(entry => entry.name.includes('DeloadMotionLayout'))"), false)
+        await evaluate(`(() => {
+          const select = document.querySelector('select[aria-label="전환 방식"]')
+          select.value = 'C'
+          select.dispatchEvent(new Event('change', { bubbles: true }))
+        })()`)
+        await until(() => evaluate("!!document.querySelector('[data-fold-mode=C]')"), 'Motion comparison loads on request')
+        await click('중량 적용률')
+        await until(() => evaluate(`(() => {
+          const range = document.querySelector('[data-open] input[aria-label="중량 적용률"]')
+          if (!range) return false
+          range.focus()
+          return true
+        })()`), 'sample range')
+        await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Home', code: 'Home', windowsVirtualKeyCode: 36 })
+        await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Home', code: 'Home', windowsVirtualKeyCode: 36 })
+        await click('변경 사항 저장')
+        await until(() => evaluate("document.body.innerText.includes('디로딩 설정을 저장했어요.')"), 'local sample saves')
+        assert.deepEqual(deloadPolicies, [])
+        assert.deepEqual(deloadSettings, [])
+        await click('설정으로')
+        await until(() => evaluate(comparisonEntry), 'back to actual deload settings')
+        assert.equal(await evaluate("document.querySelector('button[aria-label=\"중량 적용률\"]').getAttribute('aria-description')"), '85%')
+        assert.equal(await evaluate('performance.timeOrigin'), documentOrigin)
+        sessionTier = 'FREE'
+        await nav()
+        await ready()
+        if (!await evaluate("!!document.querySelector('section[aria-label=\"디로딩 설정\"]')")) {
+          await openSettings()
+          await click('디로딩 설정')
+        }
+        assert.equal(await evaluate(comparisonEntry), false)
+        return
+      }
+      assert.equal(await evaluate(comparisonEntry), false)
+      await click('권장 유효 주수')
+      await until(() => evaluate(`(() => {
+        const input = document.querySelector('[data-open] input[type=range][aria-label="권장 유효 주수"]')
+        if (!input) return false
+        input.focus()
+        return true
+      })()`), 'target weeks slider')
+      assert.equal(await evaluate(`!${navQuery} && !!document.querySelector('footer[aria-label="디로딩 설정 저장"]')`), true)
+      await send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 34 } })
+      await until(() => evaluate(`(() => {
+        const page = document.querySelector('section[aria-label="디로딩 설정"]')
+        const footer = page.querySelector('footer')
+        const note = [...page.querySelectorAll('p')].find(node => node.textContent.startsWith('저장한 적용률'))
+        window.scrollTo(0, document.scrollingElement.scrollHeight)
+        return parseFloat(getComputedStyle(footer).paddingBottom) === 43
+          && note.getBoundingClientRect().bottom < footer.getBoundingClientRect().top
+      })()`), 'settings footer and bottom note stay clear of safe area')
+      assert.equal(await evaluate(`!${navQuery}`), true)
+      await send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 0 } })
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'End', code: 'End', windowsVirtualKeyCode: 35 })
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'End', code: 'End', windowsVirtualKeyCode: 35 })
+      await click('변경 사항 저장')
+      await until(() => evaluate("document.body.innerText.includes('디로딩 설정을 저장했어요.')"), 'saved settings acknowledged')
+      assert.equal(await evaluate(`!${navQuery}`), true)
+      assert.deepEqual(deloadPolicies, [{ dataGeneration: scope.dataGeneration, expectedVersion: '0',
+        targetWeeks: 12, weightPercent: 85, cardioTimePercent: 50, cardioSpeedPercent: 85 }])
+      assert.deepEqual(deloadSettings, [])
+      await click('설정으로')
+      await until(() => evaluate("!document.querySelector('section[aria-label=\"디로딩 설정\"]')"), 'settings root restored')
+      await until(() => evaluate("document.activeElement.textContent.includes('디로딩 설정')"), 'settings row focus restored')
+      assert.equal(await evaluate(`${navQuery}.querySelector('[aria-current=page]').dataset.tab`), 'settings')
+      await click('디로딩 설정')
+      await until(() => evaluate("document.querySelector('section[aria-label=\"디로딩 설정\"]')?.innerText.includes('12주')"), 'saved target on reentry')
+      await evaluate('history.back()')
+      await until(() => evaluate(`${navQuery}?.querySelector('[aria-current=page]')?.dataset.tab === 'settings'`), 'browser back restores navigation')
       return
     }
     if (previewMode) {

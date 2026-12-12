@@ -48,6 +48,8 @@ test('WORK 03 calendar publishes complete months and blocks background controls'
 test('WORK 03 calendar keeps header coordinates through four, five and six rows', { timeout: 90000 }, () => runPreview('calendar-anchor'))
 test('WORK 03 history publishes searches atomically', { timeout: 90000 }, () => runPreview('history-controls'))
 test('WORK 03 home preview renders the moon and progress bar together', { timeout: 90000 }, () => runPreview('home-analysis'))
+test('WORK 09 deload settings save, review conflicts and restore defaults', { timeout: 90000 }, () => runPreview('deload-settings'))
+test('WORK 09-R04 deload row pointer targets and four motion comparisons', { timeout: 120000 }, () => runPreview('deload-motion'))
 test('WORK 06 shows one-line weight captions in the workout preview', { timeout: 90000 }, () => runPreview('weight-card'))
 test('WORK 05-R03 centers the shared routine weight fields in both modes', { timeout: 90000 }, () => runPreview('routine-centers'))
 
@@ -183,6 +185,652 @@ async function openPreview() {
     requests.length = 0
     exceptions.length = 0
     const url = process.env.OVERLOAD_COMMON_UI_REVIEW_URL ?? ('http://127.0.0.1:' + vite.httpServer.address().port + (focus === 'home' ? '/home-completion-preview' : '/common-ui-preview.html'))
+    if (focus === 'deload-motion') {
+      const labels = ['권장 유효 주수', '중량 적용률', '시간 적용률', '속도 적용률']
+      const section = 'section[aria-label="디로딩 설정"]'
+      const query = label => `button[aria-controls][aria-label="${label}"]`
+      const node = label => `document.querySelector(${JSON.stringify(query(label))})`
+      const touch = (type, point) => send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] })
+      const tap = async point => { await touch('touchStart', point); await touch('touchEnd') }
+      const viewport = width => send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 })
+      const expand = (label, open) => waitFor(() => evaluate(`${node(label)}?.getAttribute('aria-expanded') === '${open}'`), label + ' ' + open)
+      const panel = label => `document.getElementById(${node(label)}.getAttribute('aria-controls'))`
+      await viewport(393)
+      await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+      await send('Page.navigate', { url: url + '?fixture=routine&tab=settings&deloadMotion=1' })
+      await click('디로딩 설정')
+      await waitFor(() => evaluate("!!document.querySelector('[data-fold-mode=A]')"), 'comparison loaded')
+      assert.equal(await evaluate("document.querySelector('nav[aria-label=\"기본 탐색\"]')"), null)
+      const buttonSizes = await evaluate(`${JSON.stringify(labels)}.map(label => {
+        const { width, height } = document.querySelector('button[aria-controls][aria-label="' + label + '"]').getBoundingClientRect()
+        return [width, height]
+      })`)
+      assert.ok(buttonSizes.every(([width, height]) => width >= 300 && height > 70))
+      if (process.env.OVERLOAD_DELOAD_PROFILE === '1') console.info('WORK09_R04_HIT_SIZES', JSON.stringify(buttonSizes))
+      for (const label of labels) {
+        await delay(210)
+        await evaluate(`${node(label)}.scrollIntoView({ block: 'center', behavior: 'instant' })`)
+        const points = await evaluate(`(() => {
+          const button = ${node(label)}, line = button.firstElementChild, box = button.getBoundingClientRect()
+          const rect = element => element.getBoundingClientRect()
+          const center = area => ({ x: Math.round(area.left + area.width / 2), y: Math.round(area.top + area.height / 2) })
+          const text = rect(line.firstElementChild), current = rect(line.lastElementChild)
+          const number = line.querySelector('strong'), unit = rect(number.querySelector('small'))
+          const caption = rect(button.lastElementChild)
+          return [
+            {x: Math.round(text.left + 3), y: center(text).y},
+            {x: Math.round((text.right + current.left) / 2), y: center(text).y},
+            {x: Math.round(number.getBoundingClientRect().left + 5), y: center(unit).y},
+            center(unit), center(rect(line.querySelector('svg'))), {x: Math.round(caption.left + 8), y: center(caption).y},
+            {x: center(box).x, y: Math.round(box.top + 3)},
+            {x: center(box).x, y: Math.round(box.bottom - 3)},
+            {x: Math.round(box.left + 2), y: Math.round(box.top + 2)},
+            {x: Math.round(box.right - 2), y: Math.round(box.top + 2)},
+            {x: Math.round(box.left + 2), y: Math.round(box.bottom - 2)},
+            {x: Math.round(box.right - 2), y: Math.round(box.bottom - 2)},
+          ]
+        })()`)
+        for (const point of points) {
+          assert.equal(await evaluate(`document.elementFromPoint(${point.x}, ${point.y})?.closest('button') === ${node(label)}`), true,
+            JSON.stringify({ label, point }))
+          await tap(point)
+          await waitFor(() => evaluate(`${node(label)}.getAttribute('aria-expanded') === 'true'`),
+            label + ' opens at ' + JSON.stringify(point))
+          await tap(point)
+          await expand(label, false)
+        }
+      }
+      const weight = labels[1], time = labels[2], speed = labels[3]
+      await evaluate(`${node(weight)}.scrollIntoView({ block: 'center', behavior: 'instant' })`)
+      const swipe = await evaluate(`(() => {
+        const box = ${node(weight)}.getBoundingClientRect()
+        return {x: Math.round(box.left + box.width / 2), y: Math.round(box.top + 20)}
+      })()`)
+      const scrollBefore = await evaluate('scrollY')
+      await touch('touchStart', swipe)
+      for (const dy of [25, 65, 125]) await touch('touchMove', { ...swipe, y: swipe.y - dy })
+      await touch('touchEnd')
+      await waitFor(() => evaluate(`scrollY > ${scrollBefore}`), 'scrolling an editable row')
+      await expand(weight, false)
+      await click('웨이트 운동 도움말')
+      assert.equal(await evaluate("!!document.querySelector('[role=note]')"), true)
+      await expand(weight, false)
+      await click('웨이트 운동 도움말')
+      const fixed = await evaluate(`(() => {
+        const span = [...document.querySelectorAll(${JSON.stringify(section + ' span')})].find(node => node.textContent === '세트 적용률')
+        span.scrollIntoView({ block: 'center', behavior: 'instant' })
+        const box = span.getBoundingClientRect()
+        return { x: Math.round(box.left + 4), y: Math.round(box.top + box.height / 2) }
+      })()`)
+      await tap(fixed)
+      assert.equal(await evaluate("document.querySelectorAll('[data-open] input[type=range]').length"), 0)
+
+      const choose = async mode => {
+        await evaluate(`(() => {
+          const selector = document.querySelector('select[aria-label="전환 방식"]')
+          selector.value = '${mode}'
+          selector.dispatchEvent(new Event('change', { bubbles: true }))
+        })()`)
+        await waitFor(() => evaluate(`!!document.querySelector('[data-fold-mode=${mode}]')`), 'selected ' + mode)
+      }
+      const profiling = process.env.OVERLOAD_DELOAD_PROFILE === '1'
+      if (profiling) await send('Performance.enable')
+      const metrics = async () => Object.fromEntries((await send('Performance.getMetrics')).metrics.map(({ name, value }) => [name, value]))
+      const sample = () => evaluate(`(async () => {
+        const button = ${node(weight)}
+        const intervals = [], commit = [], nextFrame = []
+        const observer = new MutationObserver(() => commit.push(performance.now() - initiated))
+        observer.observe(button, { attributes: true, attributeFilter: ['aria-expanded'] })
+        let initiated
+        for (let index = 0; index < 8; index++) {
+          initiated = performance.now()
+          button.click()
+          await new Promise(resolve => {
+            let first, previous
+            const frame = time => {
+              if (first === undefined) {
+                first = time
+                nextFrame.push(performance.now() - initiated)
+              } else if (time - first <= 220) intervals.push(time - previous)
+              previous = time
+              if (time - first < 235) requestAnimationFrame(frame)
+              else resolve()
+            }
+            requestAnimationFrame(frame)
+          })
+        }
+        observer.disconnect()
+        return { intervals, commit, nextFrame }
+      })()`)
+      const percent = (values, fraction) => +values.sort((a, b) => a - b)[Math.ceil(values.length * fraction) - 1].toFixed(2)
+      for (const mode of ['A', 'B', 'C', 'D']) {
+        await choose(mode)
+        await evaluate(`${node(weight)}.scrollIntoView({ block: 'center', behavior: 'instant' })`)
+        const read = await evaluate(`(async () => {
+          const button = ${node(weight)}
+          const row = button.parentElement
+          const below = row.nextElementSibling
+          const initial = below.getBoundingClientRect().top
+          const y = window.scrollY
+          button.click()
+          const positions = [], hits = []
+          for (let frame = 0; frame < 6; frame++) {
+            await new Promise(resolve => requestAnimationFrame(resolve))
+            const rect = below.getBoundingClientRect()
+            positions.push(rect.top - initial)
+            hits.push(below.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)))
+          }
+          const during = getComputedStyle(below).transform
+          await new Promise(resolve => setTimeout(resolve, 240))
+          const final = below.getBoundingClientRect().top - initial
+          await new Promise(resolve => requestAnimationFrame(resolve))
+          const stable = below.getBoundingClientRect().top - initial === final
+          const input = ${panel(weight)}.querySelector('input')
+          return { positions, hits, during, final, stable, panel: ${panel(weight)}.offsetHeight,
+            viewport: { initial: y, final: scrollY }, value: input.value }
+        })()`)
+        assert.ok(Math.abs(read.final - read.panel) < 1, JSON.stringify({ mode, ...read }))
+        assert.ok(read.hits.every(Boolean) && read.stable, JSON.stringify({ mode, ...read }))
+        if (mode === 'D') assert.ok(read.positions.every(position => Math.abs(position - read.final) < 1), JSON.stringify({ mode, ...read }))
+        else assert.ok(read.positions.some(position => position > 0 && position < read.final - 1), JSON.stringify({ mode, ...read }))
+        if (['B', 'C'].includes(mode)) assert.match(read.during, /^matrix\(1, 0, 0, 1, /)
+        assert.deepEqual(read.viewport, { initial: read.viewport.initial, final: read.viewport.initial })
+        const range = await evaluate(`(() => {
+          const input = ${panel(weight)}.querySelector('input')
+          const rail = input.previousElementSibling.getBoundingClientRect()
+          return { x: Math.round(rail.left), y: Math.round(rail.top + rail.height / 2) }
+        })()`)
+        await tap(range)
+        await expand(weight, true)
+        await waitFor(() => evaluate(`${panel(weight)}.querySelector('input').value === '50'`), 'independent range tap')
+        await click('웨이트 운동 초기화')
+        await expand(weight, true)
+        await evaluate(`(async () => {
+          const frame = () => new Promise(resolve => setTimeout(resolve, 35))
+          ${node(weight)}.click()
+          await frame()
+          ${node(weight)}.click()
+          await frame()
+          ${node(time)}.click()
+          await frame()
+          ${node(speed)}.click()
+        })()`)
+        await expand(speed, true)
+        assert.equal(await evaluate("document.querySelectorAll('[data-open] input[type=range]').length"), 1)
+        await delay(230)
+        await expand(weight, false)
+        await expand(time, false)
+        assert.equal(await evaluate(`${panel(weight)}.offsetHeight + ${panel(time)}.offsetHeight`), 0)
+        await evaluate(`${node(speed)}.click()`)
+        await expand(speed, false)
+        await delay(230)
+        if (profiling) {
+          await evaluate(`${node(weight)}.scrollIntoView({ block: 'center', behavior: 'instant' })`)
+          await sample()
+          const runs = []
+          for (let run = 0; run < 3; run++) {
+            const before = await metrics(), frames = await sample(), after = await metrics()
+            const cost = Object.fromEntries(['LayoutCount', 'RecalcStyleCount', 'LayoutDuration', 'RecalcStyleDuration', 'ScriptDuration']
+              .map(key => [key, +(after[key] - before[key]).toFixed(5)]))
+            runs.push({ ...cost, commitCount: frames.commit.length, commitMs: percent(frames.commit, 0.5),
+              nextFrameMs: percent(frames.nextFrame, 0.5), frameMedianMs: percent(frames.intervals, 0.5),
+              frameP95Ms: percent(frames.intervals, 0.95), longFrames: frames.intervals.filter(ms => ms > 25).length })
+          }
+          console.info('WORK09_R04_PROFILE', mode, JSON.stringify(runs))
+        }
+      }
+
+      await click(weight)
+      await evaluate(`${panel(weight)}.querySelector('input').focus()`)
+      await key('Home', 'Home', 36)
+      for (const mode of ['A', 'B', 'C', 'D']) {
+        await choose(mode)
+        assert.equal(await evaluate(`${panel(weight)}.querySelector('input').value === '50'`), true)
+        await expand(weight, true)
+      }
+      await click('웨이트 운동 초기화')
+      await click(weight)
+      await click('터치 범위 표시')
+      assert.equal(await evaluate("document.querySelector('[data-fold-targets]') !== null"), true)
+      await click('계측 시작')
+      assert.equal(await evaluate("document.querySelector('[data-fold-targets]') !== null"), false)
+      await click(time)
+      await delay(260)
+      await click('계측 종료')
+      assert.equal(await evaluate("document.body.innerText.includes('탭→상태 중앙값') && document.body.innerText.includes('반영 1회')"), true)
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+      for (const width of [320, 1280]) {
+        await viewport(width)
+        for (const mode of ['A', 'B', 'C', 'D']) {
+          await choose(mode)
+          await click(weight)
+          assert.ok(await fit(width))
+          assert.equal(await evaluate(`${panel(weight)}.offsetHeight === ${panel(weight)}.firstElementChild.offsetHeight`), true)
+          await click(weight)
+          assert.equal(await evaluate(`${panel(weight)}.offsetHeight`), 0)
+        }
+      }
+      assert.deepEqual(requests, [])
+      assert.deepEqual(exceptions, [])
+      return
+    }
+    if (focus === 'deload-settings') {
+      const settingLabels = ['권장 유효 주수', '중량 적용률', '세트 적용률', '시간 적용률', '속도 적용률', '권장 기간', '최대 기간']
+      const cardTitles = ['디로딩 분석', '웨이트 운동', '유산소 운동', '디로딩 기간']
+      const cardDescriptions = ['추천 분석 및 권장 주수 설정', '중량·세트·반복 적용 기준', '시간·속도·거리 적용 기준', '권장 및 최대 진행 기간']
+      const nav = 'nav[aria-label="기본 탐색"]'
+      const detail = 'section[aria-label="디로딩 설정"]'
+      const assertNoNavigation = () => evaluate(`!document.querySelector(${JSON.stringify(nav)})`).then(value => assert.equal(value, true))
+      const mainPadding = () => evaluate("parseFloat(getComputedStyle(document.querySelector('.app-shell main')).paddingBottom)")
+      const readHeader = `(header => {
+        const [box, text, action] = header.children
+        const icon = box.firstElementChild, caption = text.lastElementChild
+        const rect = node => node.getBoundingClientRect()
+        const style = node => getComputedStyle(node)
+        const center = node => rect(node).top + rect(node).height / 2
+        return {
+          box: [rect(box).width, rect(box).height, style(box).backgroundColor, style(box).borderRadius, style(box).color],
+          icon: [icon.tagName.toLowerCase(), rect(icon).width, rect(icon).height, icon.getAttribute('stroke-width')],
+          gap: rect(text).left - rect(box).right,
+          caption: [style(caption).fontSize, style(caption).fontWeight, style(caption).color, style(caption).lineHeight],
+          aligned: Math.abs(center(box) - center(text)) < 1 && (!action || Math.abs(center(action) - center(text)) < 1)
+            && caption.scrollWidth <= caption.clientWidth && (!action || rect(text).right <= rect(action).left),
+          captionText: caption.textContent,
+        }
+      })`
+      let mainHeader
+      const open = async (width, mode = '') => {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 })
+        await send('Emulation.setTouchEmulationEnabled', { enabled: width < 500 })
+        await send('Page.navigate', { url: url + '?fixture=routine&tab=settings' + (mode ? '&deloadSettings=' + mode : '') })
+        const mainRow = `[...document.querySelectorAll('button[aria-labelledby]')].find(button =>
+          document.getElementById(button.getAttribute('aria-labelledby'))?.textContent === '디로딩 설정')`
+        await waitFor(() => evaluate(`!!(${mainRow})`), 'settings main row')
+        assert.equal(await evaluate("document.querySelector('nav [aria-current=page]').dataset.tab"), 'settings')
+        mainHeader = await evaluate(`${readHeader}(${mainRow})`)
+        await click('디로딩 설정')
+        await waitFor(() => evaluate("document.querySelector('section[aria-label=\"디로딩 설정\"] h1')?.textContent === '디로딩 설정'"), 'deload settings heading')
+        await assertNoNavigation()
+        assert.ok(await fit(width))
+      }
+      const slider = label => '[data-open] input[type=range][aria-label=' + JSON.stringify(label) + ']'
+      const setNumber = async (label, value, limits) => {
+        if (!await evaluate(`!!document.querySelector(${JSON.stringify(slider(label))})`)) await click(label)
+        assert.equal(await evaluate("document.querySelectorAll('section[aria-label=\"디로딩 설정\"] [data-open] input[type=range]').length"), 1)
+        assert.deepEqual(await evaluate(`(() => {
+          const input = document.querySelector(${JSON.stringify(slider(label))})
+          return [input.min, input.max, input.step].map(Number)
+        })()`), limits)
+        await evaluate(`(() => {
+          const input = document.querySelector(${JSON.stringify(slider(label))})
+          input.focus()
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)})
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+        })()`)
+        await waitFor(() => evaluate(`document.querySelector(${JSON.stringify(slider(label))}).value === ${JSON.stringify(value)}`), label)
+      }
+      const fault = value => evaluate(`(() => {
+        const select = [...document.querySelectorAll('select')].find(element => element.parentElement.textContent.includes('다음 수치 저장 응답'))
+        select.value = ${JSON.stringify(value)}
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      })()`)
+      const shown = text => waitFor(() => evaluate(`document.body.innerText.includes(${JSON.stringify(text)})`), text)
+      const checkMotion = () => evaluate(`(async () => {
+        const target = label => document.querySelector('button[aria-label="' + label + '"][aria-controls]')
+        const weeks = target('권장 유효 주수'), weight = target('중량 적용률')
+        const panel = button => document.getElementById(button.getAttribute('aria-controls'))
+        const first = panel(weeks), second = panel(weight)
+        const input = first.querySelector('input')
+        const height = node => node.getBoundingClientRect().height
+        const frame = () => new Promise(resolve => requestAnimationFrame(resolve))
+        const middle = async (node, predicate) => {
+          for (let i = 0; i < 30; i++) {
+            await frame()
+            const value = height(node)
+            if (predicate(value)) return value
+          }
+          return null
+        }
+        const max = height(first.firstElementChild)
+        const originalScroll = scrollY
+        const results = []
+        weeks.click()
+        const opening = await middle(first, value => value > max * 0.35 && value < max * 0.9)
+        weeks.click()
+        const closing = await middle(first, value => value > 0 && value < opening)
+        weeks.click()
+        const reopening = await middle(first, value => value > closing && value < max)
+        weight.click()
+        await frame()
+        results.push(document.querySelectorAll(${JSON.stringify(detail + ' [data-open]')}).length)
+        const animations = [first, second].flatMap(node => node.getAnimations())
+        await Promise.all(animations.map(animation => animation.finished))
+        await frame()
+        const ended = [height(first), height(second), scrollY]
+        await frame()
+        return { opening, closing, reopening, results, max, ended,
+          later: [height(first), height(second), scrollY],
+          inner: height(second.firstElementChild), originalScroll,
+          stableInput: input.isConnected && first.querySelector('input') === input, inactive: first.inert && input.disabled,
+        }
+      })()`)
+      const verifyValue = async (label, value, state, expanded = false) => {
+        assert.deepEqual(await evaluate(`(() => {
+          const button = document.querySelector('button[aria-label=' + JSON.stringify(${JSON.stringify(label)}) + ']')
+          const number = button.querySelector('[data-numeric-value]')
+          const center = document.getElementById(button.getAttribute('aria-controls'))?.matches('[data-open]')
+            ? document.getElementById(button.getAttribute('aria-controls')).querySelector('strong') : null
+          return [number.textContent, number.dataset.numericValue, getComputedStyle(number).color,
+            center?.textContent ?? null, center?.dataset.numericValue ?? null, center ? getComputedStyle(center).color : null]
+        })()`), [value, state, state === 'modified' ? 'rgb(214, 188, 101)' : 'rgb(240, 241, 244)',
+          expanded ? value : null, expanded ? state : null,
+          expanded ? state === 'modified' ? 'rgb(214, 188, 101)' : 'rgb(240, 241, 244)' : null])
+      }
+      const resetButtons = () => evaluate(`[...document.querySelectorAll('section[aria-label="디로딩 설정"] button[aria-label$=" 초기화"]')]
+        .map(button => [button.ariaLabel, button.disabled, getComputedStyle(button).color,
+          button.getBoundingClientRect().height, button.firstElementChild.getBoundingClientRect().height])`)
+      const verifyHelp = async width => {
+        for (const title of cardTitles) {
+          await click(title + ' 도움말')
+          assert.ok(await evaluate(`(() => {
+            const note = document.querySelector('section[aria-label="디로딩 설정"] [role="note"]')
+            const title = note.closest('.app-card').firstElementChild.getBoundingClientRect()
+            const box = note.getBoundingClientRect()
+            return Math.abs(title.left - box.left) < 1 && Math.abs(title.right - box.right) < 1
+          })()`), title + ' uses the card inset')
+          assert.ok(await fit(width))
+          await click(title + ' 도움말')
+        }
+      }
+      const verifyHeaders = async () => {
+        const headers = await evaluate(`[...document.querySelectorAll('section[aria-label="디로딩 설정"] .app-card h2')]
+          .map(heading => [heading.textContent, ${readHeader}(heading.closest('.app-card').firstElementChild)])`)
+        assert.deepEqual(headers.map(([title]) => title), cardTitles)
+        assert.deepEqual(headers.map(([, header]) => header.captionText), cardDescriptions)
+        for (const [, spec] of headers) {
+          assert.deepEqual(spec.box, mainHeader.box)
+          assert.deepEqual(spec.icon.slice(1, 3), [18, 18])
+          assert.equal(spec.gap, mainHeader.gap)
+          assert.deepEqual(spec.caption, mainHeader.caption)
+          assert.equal(spec.aligned, true)
+        }
+        assert.deepEqual(headers.map(([, spec]) => spec.icon[0]), ['span', 'svg', 'svg', 'svg'])
+        const valueSpecs = await evaluate(`(() => {
+          const page = document.querySelector('section[aria-label="디로딩 설정"]')
+          return ${JSON.stringify(settingLabels)}.map(label => {
+            const row = [...page.querySelectorAll('button[aria-expanded], .app-card span')]
+              .find(node => node.ariaLabel === label || (!node.ariaLabel && node.textContent === label))
+            const value = (row.querySelector('strong') || row.parentElement.querySelector('strong'))
+            const number = getComputedStyle(value), unit = getComputedStyle(value.querySelector('small'))
+            return [number.fontSize, number.fontWeight, number.fontVariantNumeric, unit.fontSize]
+          })
+        })()`)
+        assert.deepEqual(valueSpecs, settingLabels.map(() => ['18px', '600', 'tabular-nums', '12px']))
+      }
+      await open(320)
+      assert.equal(await mainPadding(), 28)
+      await shown('예시 50kg → 40kg')
+      await shown('예시 4km → 1.7km')
+      await verifyHelp(320)
+      assert.deepEqual(await resetButtons(), ['디로딩 분석', '웨이트 운동', '유산소 운동'].map(title =>
+        [title + ' 초기화', true, 'rgb(169, 173, 183)', 48, 30]))
+      await verifyHeaders()
+      assert.equal(mainHeader.box[4], 'rgb(159, 188, 227)')
+      const actionTypography = () => evaluate(`(() => {
+        const button = document.querySelector('section[aria-label="디로딩 설정"] header [data-compact-label]')
+        const style = getComputedStyle(button)
+        return [style.fontSize, style.fontWeight]
+      })()`)
+      assert.deepEqual(await actionTypography(), ['13px', '600'])
+      await click('디로딩 분석', 'button[role="switch"]')
+      await shown('분석을 다시 켜면 0주부터 시작해요.')
+      await setNumber('시간 적용률', '45', [25, 75, 5])
+      await shown('예시 30분 → 14분')
+      await shown('예시 4km → 1.6km')
+      assert.deepEqual(await actionTypography(), ['13px', '600'])
+      await verifyValue('시간 적용률', '45%', 'modified', true)
+      await click('유산소 운동 초기화')
+      await verifyValue('시간 적용률', '50%', 'confirmed', true)
+      await setNumber('권장 유효 주수', '12', [4, 12, 1])
+      await setNumber('중량 적용률', '75', [50, 95, 5])
+      await shown('예시 50kg → 35kg')
+      await setNumber('시간 적용률', '60', [25, 75, 5])
+      await setNumber('속도 적용률', '90', [50, 95, 5])
+      await shown('예시 4km → 2.2km')
+      await click('웨이트 운동 초기화')
+      await shown('예시 50kg → 40kg')
+      await shown('예시 4km → 2.2km')
+      await setNumber('속도 적용률', '85', [50, 95, 5])
+      await setNumber('중량 적용률', '75', [50, 95, 5])
+      await click('중량 적용률')
+      assert.equal(await evaluate(`!!document.querySelector(${JSON.stringify(slider('중량 적용률'))})`), false)
+      await shown('예시 50kg → 35kg')
+      await fault('failure')
+      await click('변경 사항 저장')
+      await shown('디로딩을 처리하지 못했어요.')
+      await verifyValue('권장 유효 주수', '12주', 'modified')
+      await fault('conflict')
+      await click('변경 사항 저장')
+      await click('최신 설정 확인')
+      await shown('최신 저장값은 8주 · 중량 90%')
+      await click('변경 사항 저장')
+      await shown('디로딩 설정을 저장했어요.')
+      await verifyValue('시간 적용률', '60%', 'confirmed')
+      assert.deepEqual((await resetButtons()).at(-1), ['유산소 운동 초기화', false, 'rgb(240, 241, 244)', 48, 30])
+      await click('유산소 운동 초기화')
+      await verifyValue('시간 적용률', '50%', 'modified')
+      await verifyValue('속도 적용률', '85%', 'confirmed')
+      await verifyValue('권장 유효 주수', '12주', 'confirmed')
+      assert.equal(await evaluate("document.querySelectorAll('[data-open] input[type=range]').length"), 0)
+      assert.equal((await resetButtons()).at(-1)[1], true)
+      await click('기본값 복원')
+      await fault('unconfirmed')
+      await click('변경 사항 저장')
+      await click('최신 설정 확인')
+      await shown('서버에 저장된 설정을 확인했어요.')
+      await click('편집')
+      await setNumber('권장 유효 주수', '4', [4, 12, 1])
+      await click('설정으로')
+      await shown('디로딩 설정 변경을 버릴까요?')
+      await click('버리기', 'dialog[open] button')
+      await waitFor(() => evaluate("!document.querySelector('section[aria-label=\"디로딩 설정\"]')"), 'discard and exit')
+      assert.deepEqual(await evaluate("(() => { const nav = document.querySelector('nav'); return [nav?.dataset.collapsed, nav?.querySelector('[aria-current=page]')?.dataset.tab] })()"), ['false', 'settings'])
+      await click('디로딩 설정')
+      await shown('분석을 다시 켜면 0주부터 시작해요.')
+      await open(393, 'active')
+      assert.equal(await evaluate("document.querySelector('.app-shell').dataset.theme"), 'deload')
+      await verifyHelp(393)
+      await verifyHeaders()
+      assert.notEqual(mainHeader.box[4], 'rgb(159, 188, 227)')
+      await send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 34 } })
+      assert.equal(await mainPadding(), 62)
+      await click('편집')
+      await assertNoNavigation()
+      const footerSpec = () => evaluate(`(() => {
+        const page = document.querySelector(${JSON.stringify(detail)})
+        const footer = page.querySelector('footer')
+        return [footer.offsetHeight, parseFloat(getComputedStyle(footer).paddingBottom),
+          parseFloat(getComputedStyle(page).paddingBottom)]
+      })()`)
+      await waitFor(async () => (await footerSpec())[2] === 79, 'measured footer clearance with safe area')
+      assert.deepEqual(await footerSpec(), [101, 43, 79])
+      await send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 0 } })
+      await waitFor(async () => (await footerSpec())[2] === 79, 'measured footer clearance without safe area')
+      assert.deepEqual(await footerSpec(), [67, 9, 79])
+      assert.equal(await mainPadding(), 28)
+      await evaluate("window.scrollTo({ top: 60, behavior: 'instant' })")
+      const motion = await checkMotion()
+      assert.ok(motion.opening > motion.closing && motion.closing > 0 && motion.reopening > motion.closing, JSON.stringify(motion))
+      assert.deepEqual(motion.results, [1])
+      assert.deepEqual(motion.ended, [0, motion.inner, motion.originalScroll])
+      assert.deepEqual(motion.later, motion.ended)
+      assert.ok(motion.stableInput && motion.inactive)
+      const weeksButton = "document.querySelector('button[aria-label=\"권장 유효 주수\"][aria-controls]')"
+      const weeksPoint = await evaluate(`(() => {
+        const rect = ${weeksButton}.getBoundingClientRect()
+        return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) }
+      })()`)
+      for (const expanded of ['true', 'false', 'true']) {
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [weeksPoint] })
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        await waitFor(() => evaluate(`${weeksButton}.getAttribute('aria-expanded') === '${expanded}'`), 'rapid row touch')
+      }
+      await assertNoNavigation()
+      const timeLabel = '시간 적용률'
+      const activeTime = JSON.stringify(slider(timeLabel))
+      await click(timeLabel)
+      const rangePoint = fraction => evaluate(`(() => {
+        const rail = document.querySelector(${activeTime}).previousElementSibling
+        const rect = rail.getBoundingClientRect()
+        return { x: Math.round(rect.left + rect.width * ${fraction}), y: Math.round(rect.top + rect.height / 2) }
+      })()`)
+      const rangeView = () => evaluate(`(() => {
+        const input = document.querySelector(${activeTime})
+        const rail = input.previousElementSibling, [fill, thumb] = rail.children
+        const panel = input.closest('[data-open]')
+        const rect = rail.getBoundingClientRect(), knob = thumb.getBoundingClientRect()
+        const position = knob.left + knob.width / 2
+        const arrow = document.querySelector('button[aria-controls="' + panel.id + '"] svg')
+        return {
+          value: Number(input.value), position, ratio: (position - rect.left) / rect.width,
+          match: Math.abs(position - fill.getBoundingClientRect().right) < 1,
+          color: getComputedStyle(fill).backgroundColor, dragging: input.parentElement.hasAttribute('data-dragging'),
+          transitions: [fill, thumb, panel, arrow].map(node => getComputedStyle(node).transitionDuration)
+        }
+      })()`)
+      const touch = (type, point) => send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] })
+      const tap = async fraction => {
+        const point = await rangePoint(fraction)
+        assert.ok(await evaluate(`document.elementFromPoint(${point.x}, ${point.y}) === document.querySelector(${activeTime}).parentElement`),
+          JSON.stringify(point))
+        await touch('touchStart', point)
+        await touch('touchEnd')
+      }
+      const settled = fraction => waitFor(async () => {
+        const { ratio, match } = await rangeView()
+        return match && Math.abs(ratio - fraction) < 0.01
+      }, 'range drawing position')
+      await waitFor(() => evaluate(`document.querySelector(${activeTime}).closest('[data-open]').offsetHeight >= 65`),
+        'opened slider layout')
+      await evaluate(`document.querySelector(${activeTime}).parentElement.scrollIntoView({ block: 'center', behavior: 'instant' })`)
+      await settled(0.5)
+      assert.deepEqual((await rangeView()).transitions, ['0.12s', '0.12s', '0.19s', '0.19s'])
+      assert.equal((await rangeView()).color, 'rgb(120, 184, 154)')
+
+      await tap(0.3)
+      await shown('예시 30분 → 12분')
+      await verifyValue(timeLabel, '40%', 'modified', true)
+      for (const fraction of [0.9, 0, 1]) await tap(fraction)
+      await verifyValue(timeLabel, '75%', 'modified', true)
+      await settled(1)
+
+      await touch('touchStart', await rangePoint(1))
+      const dragPoint = await rangePoint(0.63)
+      await touch('touchMove', dragPoint)
+      await waitFor(async () => (await rangeView()).value === 55, 'drag updates the draft before release')
+      assert.deepEqual(await rangeView().then(({ value, dragging, match, transitions }) =>
+        [value, dragging, match, transitions[0], transitions[1]]), [55, true, true, '0s', '0s'])
+      assert.ok(Math.abs((await rangeView()).position - dragPoint.x) < 1)
+      await verifyValue(timeLabel, '55%', 'modified', true)
+      await touch('touchMove', await rangePoint(0.13))
+      await touch('touchCancel')
+      await verifyValue(timeLabel, '30%', 'modified', true)
+      await settled(0.1)
+      assert.equal((await rangeView()).dragging, false)
+
+      const scrollBefore = await evaluate('window.scrollY')
+      const scrollPoint = await rangePoint(0.1)
+      await touch('touchStart', scrollPoint)
+      for (const dy of [25, 70, 130]) await touch('touchMove', { x: scrollPoint.x, y: scrollPoint.y - dy })
+      await touch('touchEnd')
+      await waitFor(() => evaluate(`window.scrollY > ${scrollBefore}`), 'vertical scroll from the range')
+      await assertNoNavigation()
+      await verifyValue(timeLabel, '30%', 'modified', true)
+      await evaluate(`window.scrollTo({ top: ${scrollBefore}, behavior: 'instant' })`)
+      await assertNoNavigation()
+      const restoredWithMotion = async button => {
+        await evaluate(`(() => {
+          const fill = document.querySelector(${activeTime}).previousElementSibling.firstElementChild
+          delete fill.dataset.transition
+          fill.addEventListener('transitionrun', event => { fill.dataset.transition = event.propertyName }, { once: true })
+        })()`)
+        await click(button)
+        await waitFor(() => evaluate(`document.querySelector(${activeTime}).previousElementSibling.firstElementChild.dataset.transition === 'width'`),
+          'restoring values animates the open range')
+      }
+      await restoredWithMotion('유산소 운동 초기화')
+      await verifyValue(timeLabel, '50%', 'confirmed', true)
+      await settled(0.5)
+      await setNumber(timeLabel, '70', [25, 75, 5])
+      await settled(0.9)
+      await restoredWithMotion('기본값 복원')
+      await verifyValue(timeLabel, '50%', 'confirmed', true)
+      await settled(0.5)
+      await click('속도 적용률')
+      assert.deepEqual(await evaluate(`(() => {
+        const input = document.querySelector('input[aria-label="시간 적용률"]')
+        input.focus()
+        return [input.disabled, input.parentElement.closest('[inert]') !== null, input === document.activeElement,
+          document.querySelectorAll('[data-open] input[type=range]').length]
+      })()`), [true, true, false, 1])
+      await waitFor(() => evaluate("document.querySelector('input[aria-label=\"시간 적용률\"]').closest('[inert]').offsetHeight === 0"),
+        'closed panel collapses to zero height')
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+      await click(timeLabel)
+      assert.deepEqual((await rangeView()).transitions, ['0s', '0s', '0s', '0s'])
+      assert.equal(await evaluate(`(() => {
+        const panel = document.querySelector(${activeTime}).closest('[data-open]')
+        return panel.offsetHeight === panel.firstElementChild.offsetHeight
+      })()`), true)
+      await evaluate(`document.querySelector(${activeTime}).focus()`)
+      await key('Home', 'Home', 36)
+      await verifyValue(timeLabel, '25%', 'modified', true)
+      await key('ArrowRight', 'ArrowRight', 39)
+      await verifyValue(timeLabel, '30%', 'modified', true)
+      await click('취소')
+      await click('버리기', 'dialog[open] button')
+      await waitFor(() => evaluate(`!document.querySelector(${activeTime})`), 'cancel closes the range')
+      await verifyValue(timeLabel, '50%', 'confirmed')
+      await assertNoNavigation()
+      assert.ok(await fit(393))
+      await send('Emulation.setEmulatedMedia', { features: [] })
+      await open(1280, 'completed')
+      await verifyHeaders()
+      await verifyHelp(1280)
+      await click(timeLabel)
+      await waitFor(() => evaluate(`document.querySelector(${activeTime}).closest('[data-open]').offsetHeight >= 65`),
+        'opened desktop slider layout')
+      await evaluate(`document.querySelector(${activeTime}).parentElement.scrollIntoView({ block: 'center', behavior: 'instant' })`)
+      await settled(0.5)
+      const from = await rangePoint(0.5), to = await rangePoint(0.21)
+      assert.ok(await evaluate(`document.elementFromPoint(${from.x}, ${from.y}) === document.querySelector(${activeTime}).parentElement`),
+        JSON.stringify({ from, to, hit: await evaluate(`document.elementFromPoint(${from.x}, ${from.y})?.outerHTML.slice(0, 220)`) }))
+      await send('Input.dispatchMouseEvent', { ...from, type: 'mouseMoved' })
+      await send('Input.dispatchMouseEvent', { ...from, type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1 })
+      await send('Input.dispatchMouseEvent', { ...to, type: 'mouseMoved', button: 'left', buttons: 1 })
+      await waitFor(async () => {
+        const { position, dragging, match } = await rangeView()
+        return dragging && match && Math.abs(position - to.x) < 1
+      }, 'mouse drag follows the pointer')
+      await send('Input.dispatchMouseEvent', { ...to, type: 'mouseReleased', button: 'left', clickCount: 1 })
+      await verifyValue(timeLabel, '35%', 'modified', true)
+      await settled(0.2)
+      const point = await rangePoint(0.8)
+      await send('Input.dispatchMouseEvent', { ...point, type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1 })
+      await send('Input.dispatchMouseEvent', { ...point, type: 'mouseReleased', button: 'left', clickCount: 1 })
+      await verifyValue(timeLabel, '65%', 'modified', true)
+      await settled(0.8)
+      await click('취소')
+      await click('버리기', 'dialog[open] button')
+      await waitFor(() => evaluate(`!document.querySelector(${activeTime})`), 'desktop cancel closes the range')
+      assert.equal(await evaluate("document.querySelector('section[aria-label=\"디로딩 설정\"]').innerText.includes('디로딩 완료')"), false)
+      await click('일반 모드로 복귀')
+      await waitFor(() => evaluate("document.querySelector('.app-shell').dataset.theme === 'normal'"), 'general theme restored')
+      await assertNoNavigation()
+      assert.deepEqual(requests, [])
+      assert.deepEqual(exceptions, [])
+      return
+    }
     if (focus === 'routine-centers') {
       const card = 'form[aria-label="루틴 생성"] [aria-label="웨이트 1"]'
       const longName = '프라임 피트니스 인터내셔널 트레이닝 시스템'

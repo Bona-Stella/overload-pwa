@@ -48,7 +48,7 @@ export function StatusNotice({ children, error = false }: { children: ReactNode;
 export function Metadata({ children }: { children: ReactNode }) {
   return <span className={styles.metadata}>{children}</span>
 }
-export function Help({ label, children }: { label: string; children: ReactNode }) {
+export function Help({ label, children, alignToContainer = false }: { label: string; children: ReactNode; alignToContainer?: boolean }) {
   const id = useId(), [open, setOpen] = useState(false), root = useRef<HTMLSpanElement>(null), trigger = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!open) return
@@ -57,7 +57,7 @@ export function Help({ label, children }: { label: string; children: ReactNode }
     document.addEventListener('pointerdown', outside); document.addEventListener('keydown', escape)
     return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape) }
   }, [open])
-  return <span className={styles.help} ref={root}>
+  return <span className={styles.help} data-align-to-container={alignToContainer || undefined} ref={root}>
     <button type="button" className={styles.helpTrigger} aria-label={label} aria-expanded={open} aria-controls={id} ref={trigger} onClick={() => setOpen(value => !value)}><span aria-hidden="true">{iconGlyphs.help}</span></button>
     {open && <span id={id} className={styles.popover} role="note">{children}</span>}
   </span>

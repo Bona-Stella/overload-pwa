@@ -6,8 +6,10 @@
 }
 .page :global(button.outline).logout { color: var(--status-warning); border-color: var(--status-warning); }
 .dataCards { display: grid; gap: var(--card-gap-dense); min-width: 0; }
-.page .accountLink, .rows .row, .row[data-wrap-description] {
+.page .accountLink, .itemLayout {
   display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px;
+}
+.page .accountLink, .rows .row, .row[data-wrap-description] {
   width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0;
   background: transparent; color: var(--text-primary); text-align: start;
 }
@@ -45,14 +47,15 @@
 .rows .row[data-unavailable] { color: #b0b5bf; opacity: 1; }
 .text { display: grid; gap: var(--card-gap-title); min-width: 0; line-height: 1.4; }
 .text strong, .text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.text strong { font-weight: var(--type-control-weight); }
-.row .text strong { font-size: 14px; }
+.text strong, .text h2 { font-weight: var(--type-control-weight); }
+.itemLayout .text :is(strong, h2) { font-size: 14px; }
 .text small { color: var(--text-muted); font-size: 12px; font-weight: 400; line-height: var(--type-caption-line); }
 .iconBox {
   display: grid; place-items: center; width: 36px; height: 36px;
   background: var(--surface-input); border-radius: 10px; color: var(--accent-icon);
 }
-.iconBox svg { width: 18px; height: 18px; }
+.iconBox > :is(svg, span) { width: 18px; height: 18px; }
+.iconBox > span { background: currentColor; }
 .row[data-unavailable] .iconBox { color: #798391; }
 .row[data-danger] .iconBox { color: #aa858f; }
 .row[data-danger] .text strong { color: #c6b0b7; }

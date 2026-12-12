@@ -595,6 +595,18 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+**2026-12-13 · WORK 09-R04.** 편집 가능한 디로딩 설정 행 전체를 공통 버튼으로 조작한다. 실제 앱의 비교 경로는 검수 빌드의 로그인된 TEST 계정에서 열리며, 샘플 설정과 성능 표본은 화면 메모리에만 둔다. 제품 기본값은 A 높이 전환이다. [iPhone 사용법 및 A/B/C/D 비교](reports/WORK09-R04-DELOAD-INTERACTION-COMPARISON.md)
+
+**2026-12-13 · WORK 09-R03.** 디로딩 설정의 하단 탭은 상세 경로를 기준으로 공통 셸이 제거한다. 슬라이더는 고정 크기 내용을 실제 블록 높이로 클리핑한다. 편집 푸터 여백은 `ResizeObserver`의 border-box 크기를 사용한다. 셸과 푸터가 같은 안전 영역을 여백에 중복 예약하지 않는다. [현행 전환 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#work09-r03-deload-settings-motion) · [구현·계측·검증](reports/WORK09-R03-DELOAD-SETTINGS-MOTION.md)
+
+**2026-12-13 · WORK 09-R02.** 디로딩 설정은 설정 메인의 아이콘 상자·설명·정렬을 공유한다. 읽기 전용과 편집 항목의 오른쪽 값에 같은 수치 규격을 적용한다. 범위 입력은 키보드와 접근성 값을 제공하고 포인터는 같은 손잡이·채움 위치를 조정한다. 접힌 입력은 포커스와 조작에서 제외한다. [카드 시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#work09-r02-deload-settings-visual) · [구현·검증](reports/WORK09-R02-DELOAD-SETTINGS-UI.md)
+
+**2026-12-13 · WORK 09-R01.** 디로딩 설정은 공통 카드 버튼·기록 아이콘·값 상태를 적용한다. 카드 초기화는 조회 중에도 기본값 여부에 따라 활성화되고, 유산소 예시는 기존 루틴 목표 표시 포맷을 사용한다. [화면 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#work09-r01-deload-settings-visual) · [구현·검증](reports/WORK09-R01-DELOAD-SETTINGS-UI.md)
+
+**2026-12-13 · WORK 09 Phase C.** 디로딩 설정은 네 카드와 가로 슬라이더, 카드별 초기화, 실시간 예시 및 고정 저장 영역을 제공한다. 누적 게이지는 홈·상세에서 제공하고 기존 조건부 일반 모드 복귀를 유지한다. [화면 계약](../product/ui-ux.md#work09-deload-settings-ux) · [검증 및 배포](reports/WORK09-PHASE-C-DELOAD-SETTINGS-UI.md)
+
+**2026-12-12 · WORK 09 Phase B.** 설정에서 분석 토글과 계정별 권장 주수·웨이트 중량·유산소 시간/속도를 제공한다. 분석과 수치 저장의 버전을 분리한다. 공통 숫자 휠과 미저장 확인을 사용하며, 실패·충돌·응답 유실에서는 초안을 유지하고 명시적으로 최신값을 확인한다. 홈·상세·설정에서 서버 목표 대비 정확 분수로 게이지를 표시한다. [설정 화면](../product/ui-ux.md#work09-deload-settings-ux) · [구현 및 검증 보고](reports/WORK09-PHASE-B-DELOAD-SETTINGS.md)
+
 **2026-12-12 · WORK 05 최종 승인 및 v0.7.0 마감.** 사용자가 v0.6.2 검수 결과를 최종 승인했다. Phase A·B와 R01~R03을 완료 처리했다. WORK 07의 정책에 따라 v0.6.2 기능 검증을 재사용하고 v0.7.0 빌드와 실제 배포 산출물을 확인했다. 공통 PC와 LAN HTTPS의 최신 지원은 v0.7.0, 최소 지원은 v0.4.1이며 선택 업데이트를 적용한다. 기존 V73과 사용자 데이터를 유지했다. 실제 iPhone Safari와 설치형 PWA의 v0.7.0 적용은 미확인이다. [최종 마감](reports/WORK05-PHASE-A-SCREEN-TRANSITIONS.md#work05-closeout) · [WORK 01~07 승인 현황](reports/WORK05-PHASE-A-SCREEN-TRANSITIONS.md#work01-07-approvals)
 
 **WORK 05 검수 이력.** Phase B v0.6.1에서 활성 디로딩 일반 보기의 홈 최근 운동 조회와 디로딩 홈·운동 현황 첫 화면 준비를 수정했다. R01~R03 v0.6.2에서 공통 검색 후보 전환, 디로딩 최초 홈의 스크롤 초기 위치, 일반·디로딩 루틴 웨이트 카드의 정렬을 수정했다. [Phase B](reports/WORK05-PHASE-A-SCREEN-TRANSITIONS.md#work05-phase-b) · [R01~R03](reports/WORK05-PHASE-A-SCREEN-TRANSITIONS.md#work05-r01-r03) · [공통 전환 정책](screen-transitions.md#work05-search-and-start)

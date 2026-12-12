@@ -59,7 +59,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
     <Card className={styles.rows} aria-label="운동 설정">
       <SettingsRow icon="timer" title="세트 사이 휴식" description="반복 구간별 휴식 시간 설정" onClick={onRest} busy={busy} />
       <SettingsRow icon="bell" title="휴식 타이머 알림" description="화면 깜빡임 · 효과음" onClick={onRestAlerts} busy={busy} />
-      {(userId || reviewEstimate) && <button type="button" className={styles.row} role="switch" aria-checked={estimate} aria-label="유산소 거리 자동 추정"
+      {(userId || reviewEstimate) && <button type="button" className={styles.row + ' ' + styles.itemLayout} role="switch" aria-checked={estimate} aria-label="유산소 거리 자동 추정"
         disabled={busy} data-button-pending={busy || undefined} onClick={() => {
           if (reviewEstimate) reviewEstimate.onChange(!estimate)
           else if (saveEstimate(!estimate)) feedback.clear()
@@ -93,7 +93,7 @@ export function SettingsRow({ icon, title, description, onClick, busy = false, p
   icon: IconName; title: string; description: string; onClick?: Click; busy?: boolean; pending?: boolean; danger?: boolean; wrapDescription?: boolean
 }) {
   const titleId = useId(), descriptionId = useId()
-  return <button type="button" className={styles.row} aria-labelledby={titleId} aria-describedby={descriptionId}
+  return <button type="button" className={styles.row + ' ' + styles.itemLayout} aria-labelledby={titleId} aria-describedby={descriptionId}
     data-unavailable={!onClick || undefined} data-danger={danger || undefined} data-wrap-description={wrapDescription || undefined}
     onClick={onClick} disabled={busy || pending || !onClick} data-button-pending={!!onClick && (busy || pending) || undefined}>
     <RowContent icon={icon} title={title} description={description} titleId={titleId} descriptionId={descriptionId}

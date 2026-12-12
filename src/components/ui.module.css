@@ -69,6 +69,8 @@ textarea.input.input { height: auto; }
 .help .helpTrigger { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: transparent; }
 .helpTrigger > span { width: 16px; height: 16px; border: 1px solid var(--text-muted); border-radius: 50%; color: var(--text-muted); font-size: 11px; line-height: 14px; font-weight: 400; }
 .popover { position: absolute; top: 100%; right: 0; z-index: 12; width: min(260px, calc(100vw - 40px)); padding: 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--surface-input); color: var(--text-primary); font-size: 12px; font-weight: 400; box-shadow: 0 8px 24px #0006; }
+.help[data-align-to-container] { position: static; }
+.help[data-align-to-container] .popover { inset-inline: 0; width: auto; }
 .actionPair { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--card-gap); }
 .actionPair > button { min-width:0; padding-inline:6px; word-break:keep-all; }
 .withFixedFooter {

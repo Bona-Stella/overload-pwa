@@ -31,7 +31,9 @@ import { mockSaveRoutine } from './routine-mock.ts'
 import { activities, exercises, manufacturers, recoveryRoutine, reviewHome, reviewSample, reviewToday, scenarios, scope } from './routine-samples.ts'
 import type { ReviewData, Scenario } from './routine-samples.ts'
 import { ReviewHeader } from './ReviewHeader.tsx'
-import { SettingsReview } from './SettingsReview.tsx'
+import { SettingsReview, settingsReviewRouteKey } from './SettingsReview.tsx'
+import type { SettingsReviewView } from './SettingsReview.tsx'
+import { defaultDeloadPolicy } from '../../../src/features/deload/policy.ts'
 import { WorkoutReview } from './WorkoutReview.tsx'
 import { WorkoutRecordReview } from './WorkoutRecordReview.tsx'
 import { useWorkoutSummaryEntry } from '../../../src/features/workout-flow/useWorkoutSummaryEntry.ts'
@@ -119,6 +121,11 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
   const { route: recordRoute, open: openRecord, back: backFromRecord } = useRecordDetailHistory('review-record', tab)
   const [alerts, setAlerts] = useState(defaultRestAlerts)
   const [estimate, setEstimate] = useState(false)
+  const settingsRoute = useScreenHistory<SettingsReviewView>(settingsReviewRouteKey, null)
+  const [deloadSettingsTheme, setDeloadSettingsTheme] = useState(() => {
+    const mode = new URLSearchParams(location.search).get('deloadSettings')
+    return mode === 'active' || mode === 'completed'
+  })
   const audio = useRestAudio(alerts.sound || alerts.middle, alerts.volume)
   const [shortRest, setShortRest] = useState(() => isWorkoutScenario(scenario) || scenario === 'active')
   const inFlight = useRef(false)
@@ -235,7 +242,8 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
     <WorkoutRecordReview onPreviewApprove={async choices=>{setRecords(previous=>previous.map(r=>r.session.id!==reviewRecord.session.id?r:{...r,judgments:r.judgments?.map(w=>{const choice=choices.find(c=>c.id===w.id);return choice&&w.review?{...w,review:{...w.review,previewApproval:{nextWeightKg:choice.nextKg,occurredAt:new Date().toISOString()}}}:w})}));return true}} detail={!!recordRoute} takeInitialScroll={takeInitialScroll} record={reviewRecord} backLabel={backLabel} onBack={recordRoute ? backFromRecord : () => navigateBack(() => navigate('home'))} />
   </ReviewShell>
 
-  return <ReviewShell authenticated tab={tab} focused={!!editor || homeRecordOpen} displayTheme={tab !== 'settings' && deloadView ? 'deload' : 'normal'} onNavigate={navigate}>
+  return <ReviewShell authenticated tab={tab} focused={!!editor || homeRecordOpen || tab === 'settings' && settingsRoute[0] === 'deload'}
+    displayTheme={(tab === 'settings' ? deloadSettingsTheme : deloadView) ? 'deload' : 'normal'} onNavigate={navigate}>
     {tab !== 'settings' && !homeRecordOpen && <aside className={styles.controls + (tab === 'history' ? ' record-review-banner' : '')} aria-label="Mock 검토 설정">
       <b>UI 검토 · 합성 데이터</b>
       <small>이 화면의 변경은 탭을 새로고침하면 초기화됩니다. 시연 날짜는 {reviewToday}입니다.</small>
@@ -268,7 +276,8 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
           timeZone: 'Asia/Seoul', calculationStatus: sampleAnalysisEnabled ? 'CONFIRMED' : 'DISABLED',
           epochInitialWeeks: { numerator: '0', denominator: '1' },
           confirmedWeeks: { numerator: sampleWeeks, denominator: '1' },
-          recommendationThreshold: { numerator: '8', denominator: '1' }, recommendationReady: false }} />
+          recommendationThreshold: { numerator: '8', denominator: '1' }, recommendationReady: false,
+          policy: { version: '0', ...defaultDeloadPolicy } }} />
           : scenario === 'active' ? <ReviewHeader period="active" /> : scenario === 'completed' ? <ReviewHeader period="completed" /> : <ReviewHeader
           analysisOn={scenario !== 'analysis-off'} initial={scenario === 'empty' || scenario === 'unassigned'}
           unconfirmed={homeReady ? undefined : scenario === 'loading' ? '분석 확인 중' : '분석 미확인'} />}
@@ -344,7 +353,8 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
     {visitedRecords && <div hidden={!showRecords}><RecordPreview enabled={showRecords} days={home.overview.plannedDays} initialPreset={planPreset??undefined}
       routines={routines} schedule={schedule} sessions={data.sessions} records={records} selected={recordRoute?.id}
       onOpen={id => openRecord(id)} onBack={backFromRecord} backLabel={backLabel} /></div>}
-    {tab === 'settings' && <SettingsReview estimate={estimate} onEstimate={setEstimate} alerts={alerts} onAlerts={setAlerts} onRestExitGuard={registerRestExit} takeRestSaveFailure={() => {
+    {tab === 'settings' && <SettingsReview route={settingsRoute} estimate={estimate} onEstimate={setEstimate} alerts={alerts} onAlerts={setAlerts}
+      onRestExitGuard={registerRestExit} onDeloadReturn={() => setDeloadSettingsTheme(false)} takeRestSaveFailure={() => {
       if (fault !== 'network') return false
       setFault('none')
       return true

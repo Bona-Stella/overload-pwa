@@ -22,7 +22,7 @@ import { useTrainingSchedule } from './useTrainingSchedule.ts'
 import type { TrainingSchedule } from './useTrainingSchedule.ts'
 import { Dialog } from '../../components/Dialog.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode, Ref } from 'react'
 import { useAuth } from '../auth/context.ts'
 import { PublicCatalog } from './PublicCatalog.tsx'
@@ -69,7 +69,8 @@ import { Button } from '../../components/ui.tsx'
 import { HomePanel, HomeStartup } from '../home/HomePanel.tsx'
 import { HomeTrainingHeader } from '../home/HomeTrainingHeader.tsx'
 import { useDeloadControls, usePeriodDay } from '../deload/useDeloadControls.ts'
-import { DeloadAnalysisSettings, DeloadDetail } from '../deload/DeloadDetail.tsx'
+import { DeloadDetail } from '../deload/DeloadDetail.tsx'
+import { DeloadAnalysisSettings } from '../deload/DeloadAnalysisSettings.tsx'
 import { DeloadReadOnlyNotice } from '../deload/DeloadReadOnlyNotice.tsx'
 import { DeloadPeriodPane } from '../deload/DeloadPeriodPane.tsx'
 import type { DeloadPlanRoute } from '../deload/DeloadPeriodPane.tsx'
@@ -468,7 +469,11 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
 }
 export type WorkspaceActions = { switchWorkoutGeneration: (scope: Scope) => Promise<{ cleaned: boolean; settings?: WorkoutSettingsResponse }>; refreshTab: () => void; retryDeloadHome: () => void; canReload: (paint: () => Promise<boolean>) => Promise<boolean>; flushMemos: () => Promise<boolean>; hasPendingLogout: () => Promise<boolean>; protectLogout: (mode: LogoutMode, submit: () => Promise<boolean>) => Promise<boolean> }
 
-export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, preparingTab, onTabPrepared, settingsReloadReady = false, catalogOpen = false, manufacturerOpen = false, routineFileMode, restOpen = false, restAlertsOpen = false, deloadSettingsOpen = false, onSettingsBack, onRestExitGuard }: {
+declare const __OVERLOAD_DELOAD_MOTION_REVIEW__: boolean
+const DeloadMotionReview = typeof __OVERLOAD_DELOAD_MOTION_REVIEW__ !== 'undefined' && __OVERLOAD_DELOAD_MOTION_REVIEW__
+  ? lazy(() => import('../deload/DeloadMotionComparison.tsx').then(module => ({ default: module.DeloadMotionComparison }))) : null
+
+export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, preparingTab, onTabPrepared, settingsReloadReady = false, catalogOpen = false, manufacturerOpen = false, routineFileMode, restOpen = false, restAlertsOpen = false, deloadSettingsOpen = false, deloadMotionReviewOpen = false, onOpenDeloadMotionReview, onSettingsBack, onRestExitGuard }: {
   onExitGuard?: ExitGuardRegistration; tab?: AppTab; onNavigate?: (tab: AppTab, replace?: boolean, children?: Record<string, unknown>) => Promise<boolean>
   renderShell?: (content: ReactNode, focused: boolean, routineEditor: boolean, prepareCatalog: (open: () => void) => void, checkUpdateBlock: () => Promise<UpdateBlock | undefined>,
     activeEditor: string | null, prepareManufacturers: (open: () => void) => void, displayTheme: DisplayTheme, deloadPending: boolean, localDeviceId: string | null) => ReactNode
@@ -476,6 +481,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   preparingTab?: AppTab; onTabPrepared?: (ready: boolean, verify: () => boolean, failed?: boolean) => void
   settingsReloadReady?: boolean
   catalogOpen?: boolean; manufacturerOpen?: boolean; routineFileMode?: RoutineFileMode; restOpen?: boolean; restAlertsOpen?: boolean; deloadSettingsOpen?: boolean; onSettingsBack?: (canLeave?: RestExitGuard) => void
+  deloadMotionReviewOpen?: boolean; onOpenDeloadMotionReview?: () => void
   onRestExitGuard?: (guard: RestExitGuard | null) => void
 } = {}) {
   const { state: auth, controller: authentication } = useAuth()
@@ -1022,7 +1028,12 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       && current.status === 'authenticated' && current.userId === fileScope.userId && current.pending === null && !current.accountOpen
   }
   const settingsDetail = onSettingsBack && <>
-    {deloadSettingsOpen && accountReady && !shellFocused && <DeloadAnalysisSettings training={training} controls={deloadControls} onBack={onSettingsBack} />}
+    {deloadSettingsOpen && accountReady && !shellFocused && (deloadMotionReviewOpen && DeloadMotionReview
+      ? <Suspense fallback={<div className="stack"><Button onClick={() => onSettingsBack()}>설정으로</Button><p role="status">비교 화면을 준비하고 있어요.</p></div>}>
+        <DeloadMotionReview key={state.scope?.userId} onBack={onSettingsBack} onExitGuard={onRestExitGuard} />
+      </Suspense>
+      : <DeloadAnalysisSettings key={state.scope?.userId + ':' + state.scope?.dataGeneration}
+        training={training} controls={deloadControls} onBack={onSettingsBack} onExitGuard={onRestExitGuard} onOpenReview={onOpenDeloadMotionReview} />)}
     {manufacturerOpen && accountReady && !shellFocused && fileScope && state.data?.manufacturerPreferences &&
       <ManufacturerSettings key={fileScope.userId + ':' + fileScope.dataGeneration} manufacturers={state.data.manufacturers}
         preferences={state.data.manufacturerPreferences} onBack={onSettingsBack} onExitGuard={onRestExitGuard}

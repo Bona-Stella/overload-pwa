@@ -3,7 +3,8 @@ import { routine, scope, OTHER, deloadSession } from './workout-online-data.mjs'
 const add = (date, amount) => new Date(Date.parse(date) + 86400000 * amount).toISOString().slice(0, 10)
 export const analysisFixture = (overrides = {}) => ({ ...scope, enabled: true, version: '0', timeZone: 'Asia/Seoul',
   calculationStatus: 'INITIAL', epochInitialWeeks: { numerator: '0', denominator: '1' }, confirmedWeeks: null,
-  recommendationThreshold: { numerator: '8', denominator: '1' }, recommendationReady: false, ...overrides })
+  recommendationThreshold: { numerator: '8', denominator: '1' }, recommendationReady: false,
+  policy: { version: '0', targetWeeks: 8, weightPercent: 85, cardioTimePercent: 50, cardioSpeedPercent: 85 }, ...overrides })
 export const datesFrom = today => Array.from({ length: 7 }, (_, i) => add(today, i))
 export const eligibilityFixture = (today, overrides = {}) => ({ eligible: true, timeZone: 'Asia/Seoul', today, reasons: [], revision: 'fixture-revision',
   recentActual: true, afterPreviousCompletion: true, todayClear: true, activeSessionClear: true, ...overrides })

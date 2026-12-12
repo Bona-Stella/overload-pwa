@@ -22,6 +22,18 @@ PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사�
 
 2026-12-12 WORK 08 최종 마감에서 기존 PC 4175와 신뢰 CA를 사용하는 LAN HTTPS 4176에 v0.8.0을 배포했다. 서버 최신 지원은 v0.8.0, 최소 지원은 v0.4.1이다. 지원 범위의 기존 앱은 설정의 **버전 확인**에서 선택 업데이트를 적용할 수 있다. 배포 확인에는 공개 Smoke를 사용했다. [PC 4175](http://127.0.0.1:4175/) · [LAN HTTPS 4176](https://192.168.0.3:4176/) · [마감 검증](../../docs/engineering/reports/WORK08-PHASE-A-SESSION-AUDIT.md#work08-closeout)
 
+2026-12-12 WORK 09 Phase B의 v0.8.1을 같은 PC·LAN과 기존 전용 볼륨의 Flyway V74에 적용했다. 최소 지원은 v0.4.1이며 선택 업데이트다. **설정 → 디로딩 설정**에서 수치를 편집한다. [Preview 설정](http://127.0.0.1:4175/common-ui-preview.html?fixture=routine&tab=settings)에서는 동일 컴포넌트로 합성 저장·오류·충돌을 검수한다. [배포와 보존 확인](../../docs/engineering/reports/WORK09-PHASE-B-DELOAD-SETTINGS.md#version--deployment)
+
+2026-12-13 WORK 09 Phase C의 v0.8.2를 같은 PC·LAN과 V74 볼륨에 적용했다. 설정에서 수정 가능한 행을 누르면 슬라이더가 열린다. 서버 최소 지원은 v0.4.1이다. [배포 및 검수 경로](../../docs/engineering/reports/WORK09-PHASE-C-DELOAD-SETTINGS-UI.md#버전과-검수-경로)
+
+2026-12-13 WORK 09-R01의 v0.8.3을 같은 PC·LAN과 V74 볼륨에 적용했다. **설정 → 디로딩 설정**에서 카드별 초기화와 변경 수치 색상을 확인한다. 최소 지원 v0.4.1의 선택 업데이트다. [R01 검증 및 배포](../../docs/engineering/reports/WORK09-R01-DELOAD-SETTINGS-UI.md#검증-및-배포)
+
+2026-12-13 WORK 09-R02의 v0.8.4를 같은 PC·LAN과 V74 볼륨에 적용했다. **설정 → 디로딩 설정**에서 카드 헤더, 오른쪽 수치와 슬라이더를 확인한다. 최신 지원은 v0.8.4, 최소 지원은 v0.4.1이며 선택 업데이트다. [일반 Preview](http://127.0.0.1:4175/common-ui-preview.html?fixture=routine&tab=settings) · [디로딩 Preview](http://127.0.0.1:4175/common-ui-preview.html?fixture=routine&tab=settings&deloadSettings=active) · [R02 검증 및 배포](../../docs/engineering/reports/WORK09-R02-DELOAD-SETTINGS-UI.md#검증-및-배포)
+
+2026-12-13 WORK 09-R03의 v0.8.5를 같은 PC·LAN과 V74 볼륨에 적용했다. **설정 → 디로딩 설정**에서 슬라이더 펼침·접힘, 상세 하단 탭 숨김, 편집 푸터를 확인한다. 최신 지원은 v0.8.5, 최소 지원은 v0.4.1이며 선택 업데이트다. [R03 검증 및 배포](../../docs/engineering/reports/WORK09-R03-DELOAD-SETTINGS-MOTION.md#검증-및-배포)
+
+2026-12-13 WORK 09-R04의 v0.8.6을 같은 PC·LAN과 V74 볼륨에 적용했다. 기존 검수용 TEST 계정으로 설치형 PWA에서 **설정 → 디로딩 설정 → 슬라이더 동작 비교**에 들어가 A/B/C/D를 전환한다. 검수 화면은 동일한 카드와 샘플 설정을 사용한다. 최신 지원은 v0.8.6, 최소 지원은 v0.4.1이며 선택 업데이트다. [설치형 PWA 사용법](../../docs/engineering/reports/WORK09-R04-DELOAD-INTERACTION-COMPARISON.md#설치형-pwa-검수) · [비교 Preview](http://127.0.0.1:4175/common-ui-preview.html?fixture=routine&tab=settings&deloadMotion=1)
+
 ## 자동 검수와 로그인 세션
 
 - 공통 PC의 자동 Smoke Test는 `npm run review:common -- smoke`를 사용한다. LAN HTTPS도 확인하려면 Node 프로세스가 검수 CA를 사용하도록 `NODE_EXTRA_CA_CERTS`에 기존 CA PEM 경로를 지정하고 `--lan <현재 PC의 사설 IPv4>`를 추가한다. 실행 중인 환경의 공개 Health, 앱 버전, HTML·진입 JS/CSS·worker에 인증 없이 접근한다. **검토 계정으로 로그인**은 실제 인증이며 기존 내부 계정의 로그인 환경을 추가할 수 있다. 임시 Chromium에서 이 버튼을 반복 클릭하던 과거 공통 Smoke 스크립트는 재사용하지 않는다.

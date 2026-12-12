@@ -78,6 +78,7 @@ export function overloadViteConfig({ command, mode, isPreview }: ConfigEnv, vers
   } : undefined
   return {
     customLogger: logger,
+    define: { __OVERLOAD_DELOAD_MOTION_REVIEW__: false },
     plugins: [react(), settingsReloadIcon(), appShell(version), ...(review ? [reviewAccess(lanIp, !!target)] : []), ...(trace ? [previewTrace] : [])],
     ...(review ? { cacheDir: 'node_modules/.vite-ui-review' } : {}),
     server: {

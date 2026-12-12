@@ -10,6 +10,7 @@ import type { Session } from '../workout-online/types.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import { DeloadApi } from './api.ts'
 import type { Change, Choice, EligibilityView, DeloadRoutineInput, DeloadAssignment, HomeAnalysis, Period, PlanContent, Preview, StartInput } from './api.ts'
+import type { DeloadPolicyValues } from './policy.ts'
 import { localPeriodDay } from './presentation.ts'
 
 export function usePeriodDay(period?: Period | null) {
@@ -31,12 +32,13 @@ export function usePeriodDay(period?: Period | null) {
 }
 
 const messages: Record<string, string> = {
-  DELOAD_PREVIEW_STALE: '원본 또는 자격이 변경됐어요. 새 미리보기를 확인해 주세요.',
+  DELOAD_PREVIEW_STALE: '계획을 만드는 조건이 변경됐어요. 새 미리보기를 확인해 주세요.',
   DELOAD_SOURCE_CHANGED: '원본 프리셋이 변경됐어요. 새 미리보기를 확인해 주세요.',
   DELOAD_SOURCE_PRESET_NOT_FOUND: '선택한 원본 프리셋을 사용할 수 없어요.',
   DELOAD_ACTIVE_PERIOD: '이미 디로딩 기간이 적용되어 있어요.',
   DELOAD_NOT_ELIGIBLE: '시작 자격이 변경됐어요. 최신 자격을 확인해 주세요.',
   DELOAD_VERSION_CONFLICT: '분석 설정이 변경됐어요. 최신 설정을 확인해 주세요.',
+  DELOAD_POLICY_VERSION_CONFLICT: '다른 기기에서 설정이 변경됐어요. 최신 저장값을 확인해 주세요.',
   DELOAD_PERIOD_VERSION_CONFLICT: '기간이 변경됐어요. 최신 계획을 확인한 뒤 다시 선택해 주세요.',
   DELOAD_PLAN_FROZEN: '이미 운동을 시작한 날짜의 루틴은 변경할 수 없어요.',
   DELOAD_PLAN_DELETED: '이미 삭제된 날짜별 운동 계획이에요.',
@@ -168,6 +170,22 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
       value.timeZone ?? training.schedule?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, signal),
       result => training.publishAnalysis(result), () => training.refresh())
   }
+  async function savePolicy(version: string, values: DeloadPolicyValues) {
+    let needsReview = false
+    const saved = await run('policy', (scope, signal) => api.savePolicy(scope, version, values, signal),
+      result => training.publishAnalysis(result), error => {
+        needsReview = errorCode(error) === 'DELOAD_POLICY_VERSION_CONFLICT' || errorCode(error) === 'WRITE_CONFLICT' || uncertain(error)
+      })
+    return saved ? 'saved' : needsReview ? 'review' : 'failed'
+  }
+  async function reviewPolicy() {
+    let policy: HomeAnalysis['policy'] | undefined
+    await run('policy-review', (scope, signal) => api.analysis(scope, signal), result => {
+      policy = result.policy
+      training.publishAnalysis(result)
+    })
+    return policy
+  }
   function setTimeZone(value: HomeAnalysis | undefined) {
     return run('time-zone', async (scope, signal) => {
       const analysis = value ?? await api.analysis(scope, signal)
@@ -244,7 +262,7 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
     clearIssue: () => setIssue(null),
     startUncertain: startUncertain && !!fixedStart.current, changeUncertain: fixedChange.current ? changeUncertain : null,
     preparingStartHome, finishStartHome,
-    setting, setTimeZone, start, retryStart: () => retryStart.current?.(), rememberEligibility: (value: EligibilityView) => setDetails({ owner, key, value }),
+    setting, savePolicy, reviewPolicy, setTimeZone, start, retryStart: () => retryStart.current?.(), rememberEligibility: (value: EligibilityView) => setDetails({ owner, key, value }),
     returnToGeneral: (period: Period) => run('return', async (scope, signal) => {
       if (!await prepareTransition(scope) || signal.aborted || !current(scope)) throw { code: 'KNOWN_UNSAVED' }
       return api.returnToGeneral(scope, period.id, signal)

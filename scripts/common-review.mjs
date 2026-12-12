@@ -283,8 +283,17 @@ async function serve(action, options) {
       await vite.build({
         configFile: false, mode: 'ui-review', envDir: false, logLevel: 'warn',
         define: { 'import.meta.env.VITE_HTTP_WORKOUT_REVIEW_ORIGIN': JSON.stringify(origins[2] ?? ''),
+          __OVERLOAD_DELOAD_MOTION_REVIEW__: developerBaseline,
           ...(developerBaseline && { __OVERLOAD_REVIEW_RECOVERY_OWNER__: JSON.stringify('3c395d21-a451-47af-88fe-6951aaa4c5d7') }) },
-        build: { outDir: staged, emptyOutDir: true },
+        build: {
+          outDir: staged, emptyOutDir: true,
+          rolldownOptions: { output: { postBanner: async chunk => {
+            if (chunk.name !== 'DeloadMotionLayout') return ''
+            const notices = await Promise.all(['motion', 'framer-motion'].map(name =>
+              readFile(join(frontend, 'node_modules', name, 'LICENSE.md'), 'utf8')))
+            return '/*! @license Motion and Framer Motion\n' + notices.join('\n') + '\n*/'
+          } } },
+        },
         plugins: [react(), appShell(version), reviewFixtureEntry(accountEntry)],
       })
       await buildReviewHtml(staged, ['common-ui-preview.html'])

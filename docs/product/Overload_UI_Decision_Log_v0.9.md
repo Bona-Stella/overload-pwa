@@ -132,11 +132,27 @@
 
 ### 7.3 디로딩 설정 — 구조 합의
 
+**후속 확정.** 2026-12-12 [WORK 09 Phase B](#work09-deload-settings-decision)의 계정별 수치 설정을 적용한다. 아래는 초기 화면 구조 합의다.
+
 - **디로딩 추천 분석 ON/OFF만 사용자 변경 허용**. OFF여도 디로딩 기능 자체, 수동 시작 및 이미 진행 중인 디로딩은 유지. OFF 기간의 과거 기록을 재활성화할 때 소급 계산하지 않으며 ON 때 누적값 0부터.
 - **중량 적용률 85%, 세트 적용률 50%는 읽기 전용 안내**. 사용자가 직접 비율 편집하는 것은 향후 별도 개발 후보, 이번 UI에서 입력/저장 버튼 금지.
 - 당시 v1.3에서 유지한 산식: 중량은 승인 중량 또는 시작 중량의 85%를 바탕으로 장비별 내림, PLATE/STACK 5kg·DUMBBELL 2kg·미지정 1kg; BODYWEIGHT 중량 조절 없음; 작은 중량 0kg 방지; 세트는 50% 정수 반올림(0.5 올림) 최소 1세트; 홀수 세트 등의 반복 횟수 보정. 원래 루틴·승인 중량은 그대로 보존.
 
 맨몸 추가 부하의 현행 감량 규칙은 [디로딩 v1.8 DL-40](Overload_Deloading_Design_Specification_v1.8.md#6-웨이트-운동량-감량)을 적용한다.
+
+<a id="work09-deload-settings-decision"></a>
+
+#### 7.3.1 WORK 09 Phase B · 제한적 계정별 수치 설정
+
+2026-12-12 Phase A를 검토해 안 2를 승인했다. 추천 분석은 기존 독립 토글을 사용한다. 제한된 주수와 세 가지 비율은 한 초안으로 편집하고 저장한다. 세트·반복·기간에는 현행 고정 정책을 안내한다. 기본값 복원은 수치 초안에 적용하며, 새로 생성할 자동 추천과 불러오기에 확정값을 사용한다. [설정값과 적용 경계](Overload_Deloading_Design_Specification_v1.8.md#work09-deload-policy) · [화면 계약](ui-ux.md#work09-deload-settings-ux)
+
+2026-12-13 R01. Phase C의 슬라이더와 저장 구조를 기준으로 카드 아이콘·소형 보조 버튼·공통 값 상태를 적용한다. 카드 초기화는 조회와 편집에 상시 표시하며 해당 카드의 현재값이 기본값과 다를 때 초안에 적용한다. 슬라이더 가운데에는 선택값을 표시한다. 유산소 예시는 루틴 목표 포맷을 사용한다. 완료 카드는 보류한다. [R01 시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#work09-r01-deload-settings-visual)
+
+2026-12-13 R02. 디로딩 설정의 카드에 설정 메인과 같은 아이콘 상자와 요약 설명을 배치한다. 오른쪽 수치를 공통 제목 크기와 보조 단위로 표시한다. 슬라이더 드래그 중 손잡이·채움은 포인터를 따라가며 값·예시는 각각의 변경 단위로 갱신한다. 막대 선택과 열린 슬라이더에서의 초기화는 짧게 전환한다. [R02 시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#work09-r02-deload-settings-visual)
+
+2026-12-13 R03. 디로딩 설정은 상세 진입부터 복귀까지 하단 탭 없이 표시한다. 슬라이더가 차지하는 높이를 직접 전환하고 내용은 같은 크기로 유지한다. 설정 메인으로 돌아오면 공통 셸이 활성 설정 탭을 복원한다. [R03 시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#work09-r03-deload-settings-motion) · [상세 조작](ui-ux.md#work09-deload-settings-ux)
+
+2026-12-13 R04. 변경 가능한 설정 행은 표시된 전체 범위를 한 번에 눌러 전환한다. 제품 기본 전환은 A를 적용한다. B 자체 FLIP, C Motion, D 즉시 배치는 공통 검수에서 제공하며 최종 방식과 Motion 사용 결정은 실제 iPhone 비교 후 진행한다. [조작 및 비교 결과](../engineering/reports/WORK09-R04-DELOAD-INTERACTION-COMPARISON.md)
 
 ### 7.4 데이터·앱 메뉴 — 기존 정책, 상세 UI 검토 예정
 

@@ -46,8 +46,9 @@ export function deloadProgress(analysis?: HomeAnalysis) {
   const denominator = d * BigInt(threshold.numerator)
   const atThreshold = numerator >= denominator
   const fill = atThreshold ? 100 : Number(numerator * 10_000n / denominator) / 100
-  const color = atThreshold ? '#C96763' : n > 6n * d ? '#D98D55' : n > 4n * d ? '#D6BC65' : 'var(--normal-accent)'
-  return { label: weeksLabel(weeks) + '/' + weeksLabel(threshold) + '주', fill, color, aboveHalf: numerator * 2n > denominator }
+  const aboveHalf = numerator * 2n > denominator
+  const color = atThreshold ? '#C96763' : numerator * 4n > denominator * 3n ? '#D98D55' : aboveHalf ? '#D6BC65' : 'var(--normal-accent)'
+  return { label: weeksLabel(weeks) + '/' + weeksLabel(threshold) + '주', fill, color, aboveHalf }
 }
 
 export const methodLabel: Record<Method, string> = { KEEP: '원본 유지형', THREE: '3일형', TWO: '2일형', FREE: '자율 구성', REST: '완전 휴식' }

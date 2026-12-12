@@ -125,7 +125,10 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
   const transport: WorkoutTransport = {
     async workoutRequest(_owner, path, method, body, signal) {
       if (path === '/api/v1/deload-periods/current') return response({ ...scope, period: null })
-      if (path === '/api/v1/deload-analysis') return response({ ...scope, enabled: true, calculationStatus: 'READY', confirmedWeeks: null, recommendationThreshold: { numerator: '1', denominator: '1' } })
+      if (path === '/api/v1/deload-analysis') return response({ ...scope, enabled: true, version: '0', timeZone: 'Asia/Seoul',
+        calculationStatus: 'INITIAL', epochInitialWeeks: { numerator: '0', denominator: '1' }, confirmedWeeks: null,
+        recommendationThreshold: { numerator: '8', denominator: '1' }, recommendationReady: false,
+        policy: { version: '0', targetWeeks: 8, weightPercent: 85, cardioTimePercent: 50, cardioSpeedPercent: 85 } })
       if (!path.startsWith('/api/v1/weekly-schedule')) throw netError()
       let status = 200
       if (method === 'GET') await read('schedule', signal, () => undefined)

@@ -4,12 +4,14 @@ import type { CardioPlacement, CardioPlan, CreateRoutine, Routine, Scope, Sessio
 import { retiredWorkoutScope } from '../workout-online/workout-generation.ts'
 import * as v from '../workout-online/validation.ts'
 import { routineTags } from '../home/tags.ts'
+import { sameDeloadPolicy, validDeloadPolicyValues } from './policy.ts'
+import type { DeloadPolicy, DeloadPolicyValues } from './policy.ts'
 
 export type Fraction = { numerator: string; denominator: string }
 const analysisStatuses = ['DISABLED', 'AWAITING_TIME_ZONE', 'INITIAL', 'PAUSED', 'CONFIRMED', 'AWAITING_REVIEW', 'PENDING', 'RECALCULATING'] as const
 export type HomeAnalysis = Scope & { enabled: boolean; version: string; timeZone: string | null;
   calculationStatus: typeof analysisStatuses[number]; epochInitialWeeks: Fraction; confirmedWeeks: Fraction | null; displayWeeks?: Fraction | null;
-  recommendationThreshold: Fraction; recommendationReady: boolean }
+  recommendationThreshold: Fraction; recommendationReady: boolean; policy: DeloadPolicy }
 export type HomeProtection = 'ACTIVE' | 'COMPLETED' | null
 export const methods = ['KEEP', 'THREE', 'TWO', 'FREE', 'REST'] as const
 export const splits = ['ORIGINAL', 'PPL', 'FRONT_BACK', 'EQUAL', 'FREE', 'REST'] as const
@@ -105,10 +107,13 @@ const period = (x: unknown, scope: Scope) => v.object(x) && ownerMatches(x, scop
   && v.array(x.routines, savedRoutine) && v.array(x.performedDates, date)
   && new Set(x.performedDates).size === x.performedDates.length
   && x.performedDates.every(day => date(day) && day >= String(x.startDate) && day <= String(x.maximumEndDate))
+const policy = (x: unknown): x is DeloadPolicy => v.object(x) && v.counter(x.version) && validDeloadPolicyValues(x)
 const analysis = (x: Record<string, unknown>) => typeof x.enabled === 'boolean' && v.counter(x.version) && v.nullable(x.timeZone, zone)
   && member(analysisStatuses, x.calculationStatus) && fraction(x.epochInitialWeeks) && v.nullable(x.confirmedWeeks, fraction)
   && (x.displayWeeks === undefined || v.nullable(x.displayWeeks, fraction))
-  && fraction(x.recommendationThreshold) && BigInt(x.recommendationThreshold.numerator) > 0n && typeof x.recommendationReady === 'boolean'
+  && fraction(x.recommendationThreshold) && policy(x.policy)
+  && BigInt(x.recommendationThreshold.numerator) === BigInt(x.policy.targetWeeks) * BigInt(x.recommendationThreshold.denominator)
+  && typeof x.recommendationReady === 'boolean'
 const historyPeriod = (x: unknown) => v.object(x) && v.uuid(x.id) && member(['COMPLETED', 'CANCELLED'], x.status)
   && date(x.startDate) && v.nullable(x.closedDate, date) && v.instant(x.closedAt) && zone(x.timeZone)
   && v.nullable(x.endReason, v.name) && methodSplit(x)
@@ -141,6 +146,12 @@ export class DeloadApi {
   setting(scope: Scope, current: HomeAnalysis, enabled: boolean, timeZone: string, signal: AbortSignal) {
     return this.request<HomeAnalysis>(scope, '/api/v1/deload-analysis/settings', 'PUT',
       { dataGeneration: scope.dataGeneration, expectedVersion: current.version, enabled, timeZone }, signal, analysis)
+  }
+  savePolicy(scope: Scope, expectedVersion: string, values: DeloadPolicyValues, signal: AbortSignal) {
+    const { targetWeeks, weightPercent, cardioTimePercent, cardioSpeedPercent } = values
+    return this.request<HomeAnalysis>(scope, '/api/v1/deload-analysis/policy', 'PUT',
+      { dataGeneration: scope.dataGeneration, expectedVersion, targetWeeks, weightPercent, cardioTimePercent, cardioSpeedPercent },
+      signal, data => analysis(data) && policy(data.policy) && sameDeloadPolicy(data.policy, values))
   }
   eligibility(scope: Scope, signal: AbortSignal) {
     return this.request<EligibilityView>(scope, root + '/eligibility', 'GET', undefined, signal,

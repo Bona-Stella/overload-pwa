@@ -1,5 +1,7 @@
 import type { AccountTier } from '../../../src/features/auth/api.ts'
 import type { Choice, DeloadAssignment, DeloadRoutine, EligibilityView, HomeAnalysis, MethodOptions, Period, PlanPreview, SavedPlan } from '../../../src/features/deload/api.ts'
+import { defaultDeloadPolicy, sameDeloadPolicy } from '../../../src/features/deload/policy.ts'
+import type { DeloadPolicyValues } from '../../../src/features/deload/policy.ts'
 import { addDays } from '../../../src/features/home/model.ts'
 import { datesBetween, deloadScheduleDates } from '../../../src/features/deload/presentation.ts'
 import { newId } from '../../../src/id.ts'
@@ -38,7 +40,9 @@ const presetId = sample.schedule.activeId
 const [routine] = sample.routines
 const root = '/api/v1/deload-periods'
 
-export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: AccountTier) {
+export type PolicyReviewFault = 'none' | 'failure' | 'conflict' | 'unconfirmed'
+
+export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: AccountTier, onPolicyFaultConsumed?: () => void) {
   const today = addDays(startDate, mode === 'automatic' ? 10 : day - 1)
   const testAccount = tier === 'TEST'
   const unzoned = mode === 'time-zone' || mode === 'time-zone-failure'
@@ -87,9 +91,11 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: Acco
   const initialAnalysis: HomeAnalysis = { ...scope, enabled: true, version: '0', timeZone: initialEligibility.eligibility.timeZone,
     calculationStatus: unzoned ? 'AWAITING_TIME_ZONE' : 'INITIAL', epochInitialWeeks: { numerator: '0', denominator: '1' },
     displayWeeks: testAccount ? { numerator: '6', denominator: '1' } : undefined,
-    confirmedWeeks: null, recommendationThreshold: { numerator: '8', denominator: '1' }, recommendationReady: false }
+    confirmedWeeks: null, recommendationThreshold: { numerator: '8', denominator: '1' }, recommendationReady: false,
+    policy: { version: '0', ...defaultDeloadPolicy } }
   const initialPeriod = mode === 'ineligible' || unzoned || uncertain ? undefined : initial
   let analysis = initialAnalysis
+  let policyFault: PolicyReviewFault = 'none'
   let eligibility = initialEligibility
   const periodPath = root + '/' + periodId
   let period = initial
@@ -130,6 +136,26 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: Acco
         analysis = { ...analysis, ...value, version: String(Number(analysis.version) + 1),
           calculationStatus: value.enabled ? 'INITIAL' : 'DISABLED' }
         if (unzoned) eligibility = { ...eligibility, eligibility: { ...eligibility.eligibility, eligible: true, timeZone: value.timeZone, reasons: [] } }
+        return respond(analysis)
+      }
+      if (path === '/api/v1/deload-analysis/policy' && requestMethod === 'PUT') {
+        const value = body as DeloadPolicyValues & { expectedVersion: string }
+        const fault = policyFault
+        policyFault = 'none'
+        if (fault !== 'none') onPolicyFaultConsumed?.()
+        if (fault === 'failure') throw { code: 'INVALID_REQUEST', status: 400 }
+        const policy = analysis.policy
+        if (fault === 'conflict') {
+          analysis = { ...analysis, policy: { ...policy, version: String(Number(policy.version) + 1),
+            weightPercent: policy.weightPercent === 90 ? 85 : 90 } }
+        }
+        if (value.expectedVersion !== analysis.policy.version) throw { code: 'DELOAD_POLICY_VERSION_CONFLICT', status: 409 }
+        if (!sameDeloadPolicy(value, policy)) {
+          const { targetWeeks, weightPercent, cardioTimePercent, cardioSpeedPercent } = value
+          analysis = { ...analysis, recommendationThreshold: { numerator: String(targetWeeks), denominator: '1' },
+            policy: { targetWeeks, weightPercent, cardioTimePercent, cardioSpeedPercent, version: String(Number(policy.version) + 1) } }
+        }
+        if (fault === 'unconfirmed') throw { code: 'NETWORK' }
         return respond(analysis)
       }
       if (path === root + '/eligibility') return respond(eligibility)
@@ -203,6 +229,7 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: Acco
   }
   const workout = { ...sample.sessions[0], deloadPlanId: plan.id, deloadPeriodId: periodId, workoutDate: today, status: 'ACTIVE' as const }
   return { today, transport, eligibility: initialEligibility, initialAnalysis, initialPeriod, confirmedStart: initial, uncertain,
+    setPolicyFault: (value: PolicyReviewFault) => { policyFault = value },
     workout, active: mode === 'exercising' ? workout : null,
     sessions: performed || mode === 'empty' ? [{ ...workout, status: 'FINISHED' as const }] : [] }
 }

@@ -79,7 +79,7 @@ export function deloadWriteRequest(path: string, method: string, body: unknown) 
     return uuid(body.requestId) && (path === deloadRoot || notice || counter(body.expectedVersion)
       && (!!end && uuid(end[1]) || !!createRoutine && uuid(createRoutine[1])))
   }
-  if (method === 'PUT' && path === '/api/v1/deload-analysis/settings') return counter(body.expectedVersion)
+  if (method === 'PUT' && (path === '/api/v1/deload-analysis/settings' || path === '/api/v1/deload-analysis/policy')) return counter(body.expectedVersion)
   const returning = /^\/api\/v1\/deload-periods\/([^/]+)\/return-to-general$/.exec(path)
   if (returning) return method === 'PUT' && uuid(returning[1]) && Object.keys(body).length === 1
   const route = /^\/api\/v1\/deload-periods\/([^/]+)\/(method|schedule|routines\/([^/]+)(\/retention)?)$/.exec(path)

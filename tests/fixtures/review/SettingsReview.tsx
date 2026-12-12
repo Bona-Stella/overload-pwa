@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { navigateBack, useScreenHistory } from '../../../src/app/navigation.ts'
+import { navigateBack } from '../../../src/app/navigation.ts'
 import { Dialog } from '../../../src/components/Dialog.tsx'
 import { Button } from '../../../src/components/ui.tsx'
 import { AccountSettings } from '../../../src/features/auth/AccountSettings.tsx'
@@ -17,8 +17,10 @@ import { catalogInstructionNotes, catalogSamples } from './catalog-samples.ts'
 import type { RestAlerts } from '../../../src/features/workout-flow/rest-alerts.ts'
 import { reviewSettings } from './workout-model.ts'
 import { DevicesReview } from './DevicesReview.tsx'
+import { DeloadSettingsReview } from './DeloadSettingsReview.tsx'
 
-type View = 'account' | 'rest' | 'catalog' | 'alerts'
+export type SettingsReviewView = 'account' | 'rest' | 'catalog' | 'alerts' | 'deload' | null
+export const settingsReviewRouteKey = 'review-settings'
 const reviewNote = 'UI 검토용 예시 데이터입니다.'
 const accountProviders = { email: ['email'], both: ['email', 'google'], google: ['google'] } as const
 
@@ -34,14 +36,16 @@ function accountExample(example: keyof typeof accountProviders): AuthState {
   }
 }
 
-export function SettingsReview({ alerts, onAlerts, onRestExitGuard, takeRestSaveFailure, estimate, onEstimate }: {
+export function SettingsReview({ route, alerts, onAlerts, onRestExitGuard, takeRestSaveFailure, estimate, onEstimate, onDeloadReturn }: {
+  route: [SettingsReviewView, (next: SettingsReviewView, replace?: boolean) => void]
   alerts?: RestAlerts; onAlerts?: (value: RestAlerts) => void; onRestExitGuard?: (guard: RestExitGuard | null) => void
   takeRestSaveFailure?: () => boolean
   estimate?: boolean; onEstimate?: (value: boolean) => void
+  onDeloadReturn?: () => void
 }) {
   const tier = useAccountTier() ?? 'FREE'
   const loadVideo = useReviewVideo()
-  const [view, setView] = useScreenHistory<View | null>('review-settings', null)
+  const [view, setView] = route
   const [accountMode, setAccountMode] = useState<keyof typeof accountProviders>('email')
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [rest, setRest] = useState(reviewSettings)
@@ -59,7 +63,7 @@ export function SettingsReview({ alerts, onAlerts, onRestExitGuard, takeRestSave
     }
   }, [view])
 
-  const open = (next: View, button: HTMLButtonElement) => {
+  const open = (next: NonNullable<SettingsReviewView>, button: HTMLButtonElement) => {
     trigger.current = button
     setView(next)
   }
@@ -68,6 +72,7 @@ export function SettingsReview({ alerts, onAlerts, onRestExitGuard, takeRestSave
     <SettingsMain hidden={view !== null} review tier={tier} reviewEstimate={onEstimate && { value: !!estimate, onChange: onEstimate }} account={{ email: maskEmail('review@example.test'), loginMethod: 'email', deviceCount: 2 }}
       onAccount={event => open('account', event.currentTarget)} onRest={event => open('rest', event.currentTarget)}
       onRestAlerts={alerts && onAlerts ? event => open('alerts', event.currentTarget) : undefined}
+      onDeload={event => open('deload', event.currentTarget)}
       onCatalog={event => open('catalog', event.currentTarget)} onLogout={() => setLogoutOpen(true)} />
     {!view && <p className="muted small">{reviewNote}</p>}
     {view === 'catalog' && <CatalogView items={catalogSamples} reviewNote={reviewNote} instructionNotes={catalogInstructionNotes} loadVideo={loadVideo} onBack={back} />}
@@ -85,6 +90,8 @@ export function SettingsReview({ alerts, onAlerts, onRestExitGuard, takeRestSave
       return null
     }} />}
     {view === 'alerts' && alerts && onAlerts && <RestAlertSettings alerts={alerts} onChange={onAlerts} onBack={back} review />}
+    <DeloadSettingsReview key={tier} tier={tier} open={view === 'deload'} onBack={back}
+      onExitGuard={onRestExitGuard} onReturn={onDeloadReturn} />
     {logoutOpen && <Dialog title="로그아웃할까요?" tone="warning" onClose={() => setLogoutOpen(false)}>
       <div className="stack">
         <p>검수용 화면이며 실제 로그인 상태는 유지돼요.</p>

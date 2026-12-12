@@ -349,7 +349,9 @@ function DeloadEligibilityCard({ eligibility, loading, activePeriod, completedTo
   </Card>
 }
 
-function DeloadAnalysisCard({ training, controls, entry = false }: { training: TrainingSchedule; controls: DeloadControls; entry?: boolean }) {
+function DeloadAnalysisCard({ training, controls, entry = false }: {
+  training: TrainingSchedule; controls: DeloadControls; entry?: boolean
+}) {
   const analysis = training.analysis
   const gauge = analysis?.enabled ? deloadProgress(analysis) : null
   const [accumulatedWeeks, targetWeeks] = gauge?.label?.split('/') ?? []
@@ -383,16 +385,11 @@ function DeloadAnalysisCard({ training, controls, entry = false }: { training: T
   </Card>
 }
 
-export function DeloadAnalysisSettings({ training, controls, onBack }: { training: TrainingSchedule; controls: DeloadControls; onBack: () => void }) {
-  return <section className={styles.page} aria-label="디로딩 설정">
-    <RecordSubpageHeader title="디로딩 설정" onBack={onBack} backLabel="설정으로" backDisabled={!!controls.busy} />
-    {controls.issue?.action === 'setting' && <StatusNotice error>{controls.issue.text}</StatusNotice>}
-    <DeloadAnalysisCard training={training} controls={controls} />
-    <ReturnToGeneral training={training} controls={controls} />
-  </section>
-}
-
-function ReturnToGeneral({ training, controls, onAutomatic }: { training: TrainingSchedule; controls: DeloadControls; onAutomatic?: () => void }) {
+export function ReturnToGeneral({ training, controls, onAutomatic }: {
+  training: Pick<TrainingSchedule, 'period' | 'refresh' | 'loading'>
+  controls: Pick<DeloadControls, 'busy' | 'issue' | 'changeUncertain' | 'returnToGeneral'>
+  onAutomatic?: () => void
+}) {
   const period = training.period
   if (period?.status !== 'COMPLETED' || period.returnedToGeneral) return null
   if (period.endReason === 'AUTOMATIC_COMPLETION' && onAutomatic) {
