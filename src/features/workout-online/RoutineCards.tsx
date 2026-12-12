@@ -87,7 +87,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
     {!selection && <>{heading ?? (!assignedView && <header hidden={scheduleEditing} className={styles.hero}>
       <div className={styles.eyebrow}>YOUR TRAINING PLAN</div>
       <div className={styles.title}>
-        <div><h2>{temporary ? '디로딩 임시 루틴' : '나의 루틴'}</h2>{!temporary && <p className="muted small">다음 운동을 위한 준비. 나에게 맞는 순서로.</p>}</div>
+        <div><h2>{temporary ? '디로딩 루틴' : '나의 루틴'}</h2>{!temporary && <p className="muted small">다음 운동을 위한 준비. 나에게 맞는 순서로.</p>}</div>
         {onNew && <Button type="button" disabled={(busy || managementBlocked) && !managementPending} pending={managementPending} onClick={event => onNew(event.currentTarget)}>+ 새 루틴</Button>}
       </div>
     </header>)}
@@ -120,7 +120,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
     </Card>
     {presetNavigation}</>}
     {listState ?? <div hidden={scheduleEditing}>
-      <div className={styles.listHeading} data-preset={!!presetHeader}><strong>{assignedView ? '배정된 루틴' : temporary ? '임시 루틴' : '저장된 루틴'} {summaries.length}개</strong>
+      <div className={styles.listHeading} data-preset={!!presetHeader}><strong>{assignedView ? '배정된 루틴' : '저장된 루틴'} {summaries.length}개</strong>
         {selection && <Button shape="control" variant="quiet" className={`${commonUi.selectionAction} ${styles.selectAll}`} aria-pressed={!!selection.ids.size} disabled={!selection.ids.size && !filtered.length}
           pending={selection.pending} onClick={() => selection.toggleAll(filtered.map(routine => routine.id))}>
           {selection.ids.size ? '선택 해제' : '전체 선택'}
@@ -135,7 +135,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
           ...(selection ? routineTags.map(tag => ({ id: `tag:${tag}`, name: tag })) : []),
         ]} />}{listRetry}</div>
       {!summaries.length && <Card><EmptyState embedded icon={<FeedbackIcon name="routine" size={24} />}
-        title={assignedView ? '이 일정에 배정된 루틴이 없어요.' : temporary ? '편성된 임시 루틴이 없어요.' : '등록된 루틴이 없어요'}
+        title={assignedView ? '이 일정에 배정된 루틴이 없어요.' : '등록된 루틴이 없어요'}
         description={temporary || assignedView || selection ? undefined : '첫 번째 루틴을 만들어 보세요.'} /></Card>}
       {!!summaries.length && !filtered.length && <EmptyState icon={<FeedbackIcon name="search" size={24} />} title={day !== null ? `${dayNames[day-1]}요일에 배정된 루틴이 없어요` : '조건에 맞는 루틴이 없어요'} />}
       <div className={styles.cardList}>{filtered.map(r => {

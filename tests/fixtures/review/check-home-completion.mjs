@@ -22,7 +22,7 @@ export async function checkHomeCompletion({ evaluate, waitFor, click, send, capt
   const title = value => waitFor(() => evaluate(`document.querySelector(${JSON.stringify(today + ' h2')})?.textContent === ${JSON.stringify(value)}`), value)
   const expectDone = async () => {
     await title(done)
-    assert.match(await text(today), /TODAY'S ROUTINE.*오늘의 운동을 완료했어요.*오늘 예정된 운동을 마쳤습니다\./s)
+    assert.match(await text(today), /TODAY'S ROUTINE.*오늘의 운동을 완료했어요.*운동 기록은 기록 탭에서 확인할 수 있어요\./s)
     assert.equal(await visible(today + ' time'), true)
     assert.equal(await visible(today + ' ol'), false)
     assert.equal(await visible(start), false)
@@ -79,9 +79,14 @@ export async function checkHomeCompletion({ evaluate, waitFor, click, send, capt
   const schedule = await evaluate('window.homeCompletion.schedule()')
   assert.match(await dayLabel(), /전체 달성/)
   await capture('d02-completion', today)
-  for (const width of [320, 393, 430]) {
-    await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: true })
+  const completionSurfaces = new Map()
+  const viewport = async width => {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 768 })
     await waitFor(() => evaluate(`innerWidth === ${width}`), 'mobile viewport')
+  }
+  for (const width of [320, 393, 430, 1280]) {
+    await viewport(width)
+    completionSurfaces.set(width, await compactSurface())
     assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true)
     assert.equal(await evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(recent + ' [data-session-id]')})).every(row => row.scrollWidth <= row.clientWidth)`), true)
   }
@@ -134,7 +139,13 @@ export async function checkHomeCompletion({ evaluate, waitFor, click, send, capt
   await waitFor(() => evaluate(`document.querySelector(${JSON.stringify(chooserRows)})?.textContent.includes('휴식')`), 'temporary rest option')
   await evaluate(`document.querySelector(${JSON.stringify(chooserRows)}).click()`)
   await title(rest)
-  assert.deepEqual(await compactSurface(), completedSurface)
+  for (const [width, [completedHeight, ...completedStyle]] of completionSurfaces) {
+    await viewport(width)
+    const [restHeight, ...restStyle] = await compactSurface()
+    assert.ok(Math.abs(restHeight - completedHeight) < 0.5, `${width}px: rest and completion card height`)
+    assert.deepEqual(restStyle, completedStyle, `${width}px: rest and completion card surface`)
+  }
+  await viewport(393)
   await restore()
   await expectDone()
   await update({ protectedView: true })

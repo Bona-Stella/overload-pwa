@@ -180,7 +180,7 @@ export default function CommonUiPreview() {
         {reviewTiers.map(value => <Button key={value} aria-pressed={tier === value} onClick={() => selectTier(value)}>{value}</Button>)}
       </div>
     </div>}
-    {Review ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}><Review /></Suspense> : <ComponentExamples />}
+    {Review ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}><Review interactive={fixture === 'home-completion'} /></Suspense> : <ComponentExamples />}
   </AuthContext>
 }
 

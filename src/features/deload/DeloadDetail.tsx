@@ -219,11 +219,7 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
     {!period && <DeloadEndRetry controls={controls} />}
     {!flow && (period ? <DeloadLifecycle period={period} active={active} writable={!training.loading && training.protection === 'ACTIVE'}
       controls={controls} periodDay={periodDay} opening={request === 'options'} onMethod={openMethod}
-      returnAction={<>
-        <ReturnToGeneral training={training} controls={controls} onAutomatic={controls.close} />
-        {testAccount && <Button variant="primary" disabled={!canPlan} pending={!!write} loading={request === 'options'}
-          keepLabelDuringLoading onClick={() => openOptions()}>디로딩 시작 계획</Button>}
-      </>} /> : <>
+      returnAction={<ReturnToGeneral training={training} controls={controls} onAutomatic={controls.close} />} /> : <>
         <DeloadAnalysisCard training={training} controls={controls} entry />
         <Card>
           <h2>회복을 위한 기간</h2>

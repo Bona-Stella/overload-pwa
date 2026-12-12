@@ -189,7 +189,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
     await select('select', 'optional')
     await frameText('선택 업데이트')
     await frameClick('업데이트 내역 보기')
-    await frameText('짧은 버전 확인은 결과를 바로 표시하고, 긴 확인은 문구가 움직이지 않는 진행 점을 표시해요.')
+    await frameText('운동 완료와 휴식 안내가 같은 카드 규격을 사용해요.')
     await layout(width)
     await frameClick('나중에')
     await waitFor(() => evaluate(`!${frame}?.querySelector('dialog[open]')`), 'optional dialog dismissed')
@@ -228,18 +228,50 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
     await text('완료 당일에는 새 디로딩을 시작할 수 없어요.')
     await checkCompletedEligibility(evaluate, width)
     await select('select', 'active')
-    for (const [day, message] of [
+    const lifecycleMessages = new Map([
       [1, '권장 기간까지'], [7, '권장 기간의 마지막 날'], [8, '권장 기간이 지났어요. 디로딩을 계속'],
       [9, '최대 기간까지'], [10, '오늘 종료 후 자동 완료됩니다.'],
-    ]) {
+    ])
+    for (let day = 1; day <= 10; day++) {
       await click(day + '일차')
-      await text('디로딩 진행 중 · ' + day + '일차')
+      await text('디로딩 · ' + day + '일차')
       if (day >= 8) {
         await text('권장 디로딩 기간이 지났어요')
         await click('계속하기', 'dialog button')
       }
+      const headerLayout = await evaluate(`(() => {
+        const row = document.querySelector('[data-training-protection="ACTIVE"]')
+        const button = row.querySelector('button')
+        const label = button.querySelector('b')
+        const text = document.createRange()
+        const header = row.closest('header')
+        const logo = header.querySelector('img[alt="OVERLOAD"]')
+        const moon = button.querySelector('[aria-label="디로딩"]')
+        const logoBox = logo.getBoundingClientRect()
+        const moonBox = moon.getBoundingClientRect()
+        text.selectNodeContents(label)
+        return {
+          logo: [logoBox.width, logoBox.height],
+          moon: [moonBox.width, moonBox.height],
+          logoRight: logoBox.right,
+          moonLeft: moonBox.left,
+          lines: new Set([...text.getClientRects()].map(rect => rect.top)).size,
+          labelRight: label.getBoundingClientRect().right,
+          toggleLeft: row.lastElementChild.getBoundingClientRect().left,
+          rowRight: row.getBoundingClientRect().right,
+        }
+      })()`)
+      const originalLogoWidth = Math.min(148, Math.max(112, width * 0.35))
+      assert.ok(Math.abs(headerLayout.logo[0] - originalLogoWidth) < 0.1)
+      assert.ok(Math.abs(headerLayout.logo[1] - originalLogoWidth * 428 / 3624) < 0.1)
+      assert.deepEqual(headerLayout.moon, [24, 24])
+      assert.ok(headerLayout.lines === 1 && headerLayout.logoRight <= headerLayout.moonLeft
+        && headerLayout.labelRight <= headerLayout.toggleLeft && headerLayout.rowRight <= width,
+        `${width}px day ${day}: ${JSON.stringify(headerLayout)}`)
+      const message = lifecycleMessages.get(day)
+      if (!message) continue
       if (day >= 7 && width <= 393) await checkDeloadSchedule(day, width)
-      await click('디로딩 상세 · 디로딩 진행 중 · ' + day + '일차')
+      await click('디로딩 상세 · 디로딩 · ' + day + '일차')
       await text(message)
       await layout(width)
     }
@@ -264,12 +296,12 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
       await click('다시 확인')
       await waitFor(() => evaluate("!!document.querySelector('[aria-label=\"디로딩 진행 현황\"]')"), 'confirmed period detail')
       await click('홈으로')
-      await text('디로딩 진행 중 · 1일차')
-      await click('오늘만 다른 임시 루틴 선택')
+      await text('디로딩 · 1일차')
+      await click('오늘만 다른 루틴 선택')
       assert.equal(await evaluate("document.querySelector('[aria-label=\"선택할 루틴\"] button strong').textContent"), '휴식')
       await evaluate("document.querySelector('button[data-rest-option]').click()")
       await text('오늘은 쉬어가는 날')
-      await click('오늘만 다른 임시 루틴 선택')
+      await click('오늘만 다른 루틴 선택')
       await waitFor(() => evaluate(`(() => {
         const option = [...document.querySelectorAll('[aria-label="선택할 루틴"] button')].find(row => row.querySelector('strong')?.textContent === '상체 푸시 + 러닝')
         if (!option || option.disabled) return false
@@ -282,9 +314,9 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
       await waitFor(() => evaluate("!!document.querySelector('button[aria-current=date][aria-label$=\"운동 완료\"]')"), 'performed day on the calendar')
       await select('select', 'rest')
       await text('오늘은 쉬어가는 날')
-      await click('오늘만 다른 임시 루틴 선택')
+      await click('오늘만 다른 루틴 선택')
       await waitFor(() => evaluate(`(() => {
-        const option = [...document.querySelectorAll('[aria-label="선택할 루틴"] button')].find(row => row.querySelector('strong')?.textContent === '보관한 임시 루틴')
+        const option = [...document.querySelectorAll('[aria-label="선택할 루틴"] button')].find(row => row.querySelector('strong')?.textContent === '보관한 루틴')
         if (!option || option.disabled) return false
         option.click(); return true
       })()`), 'retained routine can be assigned during REST')
@@ -292,7 +324,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
       await select('select', 'active')
       await click('보기 전환')
       await text('일반 보기에서는 루틴과 운동 기록을 조회만 할 수 있어요.')
-      await click('디로딩 상세 · 디로딩 진행 중 · 1일차')
+      await click('디로딩 상세 · 디로딩 · 1일차')
       await click('디로딩 취소')
       await text('디로딩을 취소하시겠어요?')
       await click('돌아가기', 'dialog button')
@@ -301,7 +333,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
       await click('이 일정으로 미리보기')
       await text('변경 적용')
       await select('select', 'performed')
-      await click('디로딩 상세 · 디로딩 진행 중 · 1일차')
+      await click('디로딩 상세 · 디로딩 · 1일차')
       await text('실제 운동을 수행한 이후에는 취소할 수 없어요.')
       await click('디로딩 완료')
       await text('디로딩을 완료하시겠어요?')
@@ -317,9 +349,9 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
     }
     await select('select', 'retained')
     await click('루틴')
-    await click('보관한 임시 루틴 메뉴')
+    await click('보관한 루틴 메뉴')
     await click('보관 취소')
-    await click('보관한 임시 루틴 상세')
+    await click('보관한 루틴 상세')
     await click('보관')
     await text('보관 취소')
     await click('이전으로')
@@ -327,7 +359,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
     await select('select', 'acknowledged')
     for (const [day, three, two] of [[7, true, true], [8, false, false], [9, true, false], [10, true, true]]) {
       await click(day + '일차')
-      await click('디로딩 상세 · 디로딩 진행 중 · ' + day + '일차')
+      await click('디로딩 상세 · 디로딩 · ' + day + '일차')
       await click('운동 방식 다시 선택')
       await text('디로딩 방식 선택')
       for (const [label, disabled] of [['주 3일 운동', three], ['주 2일 운동', two]]) {
@@ -335,6 +367,49 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
           row.textContent.trim() === ${JSON.stringify(label)}).querySelector('input').disabled`), disabled)
       }
     }
+    for (const [day, count] of [[1, 7], [2, 6], [3, 5], [4, 4], [8, 3], [9, 2]]) {
+      await click(day + '일차')
+      await click('디로딩 상세 · 디로딩 · ' + day + '일차')
+      await click('운동 방식 다시 선택')
+      await click('주 2일 운동 펼치기')
+      const grid = '[aria-label="운동 요일 선택"][data-date-choice]'
+      await waitFor(() => evaluate(`!!document.querySelector(${JSON.stringify(grid)})`), 'date picker')
+      assert.equal(await evaluate(`(() => {
+        const grid = document.querySelector(${JSON.stringify(grid)})
+        const bounds = grid.getBoundingClientRect()
+        const dates = [...grid.querySelectorAll('[data-week-day]')]
+        const rects = dates.map(date => date.getBoundingClientRect())
+        const gap = parseFloat(getComputedStyle(grid).columnGap)
+        const cellWidth = (bounds.width - 6 * gap) / 7
+        return dates.length === ${count} && !grid.querySelector('[data-week-empty]')
+          && Math.abs(rects[0].left - bounds.left - (bounds.right - rects.at(-1).right)) < 1
+          && rects.every((rect, i) => Math.abs(rect.width - cellWidth) < 1 && (!i
+            || Math.abs(rect.left - rects[i - 1].right - gap) < 1 && dates[i - 1].dataset.weekDay < dates[i].dataset.weekDay))
+      })()`), true, `${width}px: ${count} date cells keep their width and center as a group`)
+      await evaluate(`document.querySelector(${JSON.stringify(grid)} + ' button[aria-pressed="true"]').click()`)
+      await text('운동할 날짜를 1개 더 선택해 주세요.')
+      await evaluate(`document.querySelector(${JSON.stringify(grid)} + ' button[aria-pressed="false"]').click()`)
+      await text('요일을 바꾸려면 선택한 날짜를 먼저 해제해 주세요.')
+    }
+    const todayCard = '[aria-label="오늘의 루틴"]'
+    const statusLayout = () => evaluate(`(() => {
+      const card = document.querySelector(${JSON.stringify(todayCard)})
+      const state = card.querySelector('[data-today-state]')
+      return [card, state.querySelector('h2'), state.querySelector('p')].map(node => {
+        const { width, height, x, y } = node.getBoundingClientRect()
+        const css = getComputedStyle(node)
+        return [width, height, x, y - card.getBoundingClientRect().y, css.fontSize, css.padding, css.borderRadius]
+      })
+    })()`)
+    await click('1일차')
+    await select('select', 'rest')
+    await text('오늘 배정된 루틴이 없어요.')
+    const restLayout = await statusLayout()
+    await select('select', 'performed')
+    await text('운동 기록은 기록 탭에서 확인할 수 있어요.')
+    assert.deepEqual(await statusLayout(), restLayout)
+    assert.equal(await evaluate(`!!document.querySelector('[aria-current="date"][aria-label$="운동 완료"]')`), true)
+
     await click('1일차')
     await select('select', 'automatic')
     await text('내일부터 일반 운동 모드로 자동 복귀합니다.')

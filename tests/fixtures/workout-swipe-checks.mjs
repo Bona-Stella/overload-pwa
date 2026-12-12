@@ -98,10 +98,22 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
   const memo = '[data-workout-memo]'
   const fixedLeft = () => evaluate(`[...document.querySelectorAll('[data-keyboard-header], [data-workout-frame] > footer')].map(e => e.getBoundingClientRect().left)`)
   const scroll = () => evaluate('window.scrollY')
-  const verifyScroll = before => wait(() => evaluate(`(() => {
-    const page = document.scrollingElement
-    return Math.abs(window.scrollY - Math.min(${before}, page.scrollHeight - page.clientHeight)) <= 1
-  })()`), 'exercise switch retains the scroll position or clamps to the new maximum')
+  const verifyScroll = async before => {
+    const state = () => evaluate(`(() => {
+      const page = document.scrollingElement
+      return { y: scrollY, maximum: page.scrollHeight - page.clientHeight, width: innerWidth,
+        active: document.activeElement?.getAttribute('aria-label'), viewportHeight: visualViewport.height }
+    })()`)
+    let observed
+    try {
+      await wait(async () => {
+        observed = await state()
+        return Math.abs(observed.y - Math.min(before, observed.maximum)) <= 1
+      }, 'exercise switch retains the scroll position or clamps to the new maximum')
+    } catch (error) {
+      throw new Error(`Exercise switch scroll: ${JSON.stringify({ before, observed })}`, { cause: error })
+    }
+  }
   const signature = selector => evaluate(`(() => {
     const pane = document.querySelector(${JSON.stringify(selector)}), rect = pane.getBoundingClientRect()
     return { text: pane.textContent.replace(/\\s+/g, ' ').trim(), width: rect.width, height: rect.height,

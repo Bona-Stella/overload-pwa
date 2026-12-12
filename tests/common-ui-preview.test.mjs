@@ -206,6 +206,17 @@ async function runPreview(focus) {
         return true
       })()`)
       const plan = enabled => waitFor(() => evaluate(`[...document.querySelectorAll('button')].some(b => b.textContent === '디로딩 시작 계획' && b.disabled === ${!enabled})`), 'start eligibility')
+      await evaluate(`(() => {
+        const select = document.querySelector('select')
+        select.value = 'completed'
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      })()`)
+      await click('디로딩 상세 · 디로딩 완료')
+      const management = '[aria-label="디로딩 관리"]'
+      await waitFor(() => evaluate(`!!document.querySelector(${JSON.stringify(management)})`), 'completed detail')
+      assert.equal(await evaluate(`document.querySelector(${JSON.stringify(management)}).innerText.includes('디로딩 시작 계획')`), false)
+      await click('일반 모드로 복귀')
+      await plan(true)
       await showIneligible()
       await plan(true)
       await chooseTier('FREE')

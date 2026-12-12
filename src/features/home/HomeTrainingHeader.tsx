@@ -13,7 +13,7 @@ export function HomeTrainingHeader({ analysis, protection, day, generalView = fa
   const gauge = analysis?.enabled && !protection
     ? deloadProgress(analysis) : null
   const statusLabel = protection ? protection === 'COMPLETED' ? '디로딩 완료'
-    : '디로딩 진행 중' + (day ? ' · ' + day + '일차' : '')
+    : '디로딩' + (day ? ' · ' + day + '일차' : '')
     : null
   const gaugeLabel = gauge ? gauge.label ?? '누적 미확정' : null
   const recommended = !protection && gauge && analysis?.recommendationReady
@@ -24,7 +24,7 @@ export function HomeTrainingHeader({ analysis, protection, day, generalView = fa
     {recommended && <small className={styles.trainingRecommended}>추천</small>}
     {gauge && <DeloadGauge {...gauge} />}
   </>
-  return <div className={gauge ? styles.trainingGauge : styles.trainingEntry}>
+  return <div className={gauge ? styles.trainingGauge : styles.trainingEntry} data-training-protection={protection}>
     {onOpen ? <Button variant="quiet" className={styles.trainingButton} loading={opening} pending={pending}
       aria-label={'디로딩 상세' + (label ? ' · ' + label : analysis?.enabled === false ? ' · 분석 꺼짐' : '') + (recommended ? ' · 추천' : '')}
       onClick={onOpen}>{content}</Button> : <span className={styles.trainingButton}>{content}</span>}

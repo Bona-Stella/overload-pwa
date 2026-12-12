@@ -358,7 +358,7 @@ type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutB
   showHttpNote?: boolean
   header?: ReactNode
   headerActions?: ReactNode
-  todayNotice?: string
+  todayCompleted?: boolean
   hideChooser?: boolean
   onRefresh: () => void
   presetFilter?: { presets: SchedulePreset[]; activeId: string; visit: number }
@@ -406,13 +406,13 @@ export function HomeView(props: HomeViewProps) {
   const overview = props.week?.overview ?? data?.overview
   const emptyInitialPreset = data?.schedule.version === '0' && data.schedule.assignments.length === 0
   const todayPlan = overview?.plannedDays.find(day => day.date === today)
-  const showDefaultResult = !!defaultId && !overrideId && !restSelected && !props.todayNotice && !props.attempt && props.action !== 'start'
+  const showDefaultResult = !!defaultId && !overrideId && !restSelected && !props.attempt && props.action !== 'start'
   const todayStatus = dayStatus(todayPlan, today, today, emptyInitialPreset).kind
-  const completed = showDefaultResult && todayPlan?.plan?.id === defaultId
+  const completed = props.todayCompleted || showDefaultResult && todayPlan?.plan?.id === defaultId
     && (todayStatus === 'complete' || todayStatus === 'partial')
   // Keep a confirmed result visible while Home rechecks a just-finished default routine.
   const checkingToday = showDefaultResult && !completed && !!props.finishPending
-  const showPlan = !props.todayNotice && !restDay && !completed && !checkingToday
+  const showPlan = !restDay && !completed && !checkingToday
   const hideStartForRest = restDay
   const voluntaryStart = props.completionRestDay && !props.protectedView && !!overrideId
   const showStart = !(props.completionRestDay && props.protectedView) && (props.attempt || props.action === 'start'
@@ -463,11 +463,11 @@ export function HomeView(props: HomeViewProps) {
   const recentError = props.recentFailed && !(props.recentRows ?? data?.recentRows)
   const refresh = <RefreshButton loading={props.refreshing ?? loading} onRefresh={() => props.onRefresh?.()}
     failure={homeError ? '홈을 불러오지 못했어요.' : weekError && !active ? '이번 주 일정을 불러오지 못했어요.' : recentError ? '최근 운동을 불러오지 못했어요.' : undefined} />
-  const todayMessage = recommendRest ? { title: '오늘은 쉬어가는 날', description: '오늘까지 휴식을 권장해요.' }
-    : completed ? { title: '오늘의 운동을 완료했어요', description: '오늘 예정된 운동을 마쳤습니다.' }
-    : restDay && !props.todayNotice ? { title: '오늘은 쉬어가는 날', description: props.temporary && restSelected
-      ? '오늘은 운동하지 않고 쉬어갑니다.' : props.temporary?.restDescription ?? '정해진 휴식일입니다. 다른 루틴을 선택할 수 있습니다.' }
-    : null
+  const completedCard = completed && !recommendRest
+  const todayMessage = completedCard ? { title: '오늘의 운동을 완료했어요', description: '운동 기록은 기록 탭에서 확인할 수 있어요.' }
+    : restDay ? { title: '오늘은 쉬어가는 날', description: recommendRest ? '오늘까지 휴식을 권장해요.'
+      : props.temporary && restSelected ? '오늘은 운동하지 않고 쉬어갑니다.'
+      : props.temporary?.restDescription ?? '정해진 휴식일입니다. 다른 루틴을 선택할 수 있습니다.' } : null
   return <section className={styles.home} aria-label={props.temporary ? '디로딩 홈' : '홈'}>
     <HomeHeader>{props.header}</HomeHeader>
     {props.headerActions}
@@ -476,8 +476,10 @@ export function HomeView(props: HomeViewProps) {
         {!data ? homeError ? <ContentError embedded title="홈을 불러오지 못했어요." action={refresh} /> : <HomePlaceholder area="today" /> : <>
         <div className={styles.kicker}><span>TODAY'S ROUTINE</span><time dateTime={today}>{today.slice(5).replace('-', '.')} {weekdays[dayOfWeek(today) - 1]}</time></div>
         {checkingToday && !props.completionRestDay ? <HomePlaceholder area="today" /> : <>
-          <h2>{props.todayNotice ?? todayMessage?.title ?? chosen?.name ?? chosenSummary?.name ?? (chosenId ? '루틴 확인 필요' : '첫 루틴을 준비해 보세요')}</h2>
-          {todayMessage && <p className="muted small">{todayMessage.description}</p>}
+          {todayMessage ? <div className={styles.todayState} data-today-state={completedCard ? 'complete' : 'rest'}>
+            <h2>{todayMessage.title}</h2>
+            <p className="muted small">{todayMessage.description}</p>
+          </div> : <h2>{chosen?.name ?? chosenSummary?.name ?? (chosenId ? '루틴 확인 필요' : '첫 루틴을 준비해 보세요')}</h2>}
           {showPlan && (chosen?.tag ?? chosenSummary?.tag) && <span className={styles.routineTag}>{chosen?.tag ?? chosenSummary?.tag}</span>}
           {showPlan && (chosen ? <RoutinePlan routine={chosen} /> : props.detailPending ? <HomePlaceholder area="today" /> : <p className="muted small">{chosenId ? '이 루틴의 최신 구성을 확인하지 못했습니다. 새로고침하거나 다른 루틴을 선택하세요.' : '루틴 탭에서 운동과 주간 일정을 등록할 수 있습니다.'}</p>)}
         </>}
@@ -497,7 +499,7 @@ export function HomeView(props: HomeViewProps) {
         pending={startPending} disabled={startDisabled && !startPending}
         onClick={() => { if (props.attempt) props.onRetry(); else if (chosen) void props.onStart(chosen) }}>
         {startLabel}</Button>}
-      {!props.hideChooser && (data ? <ConnectedDropdown label={props.temporary ? '오늘만 다른 임시 루틴 선택' : '오늘만 다른 루틴 선택'}>{close => <div className={styles.chooserContent}>
+      {!props.hideChooser && (data ? <ConnectedDropdown label="오늘만 다른 루틴 선택">{close => <div className={styles.chooserContent}>
         {presetFilter && <div className={`${filterStyles.strip} ${styles.choiceFilters}`} role="group" aria-label="루틴 일정 필터">
           <button type="button" aria-pressed={selectedFilter === 'all'} onClick={() => chooseFilter('all')}><span>전체</span></button>
           <button type="button" aria-pressed={selectedFilter === 'unassigned'} onClick={() => chooseFilter('unassigned')}><span>미배정</span></button>

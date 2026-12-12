@@ -1,4 +1,4 @@
-.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.grid { --week-gap: 3px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--week-gap); }
 .grid > .day {
   position: relative;
   display: flex;
@@ -46,6 +46,12 @@
 .grid[data-date-dot][data-vertical] > .day > .mark[data-week-previous] { color: var(--text-muted); }
 .grid[data-date-dot] > .day > .mark[data-week-active] { color: var(--accent); }
 .grid > button.day:focus-visible { outline-offset: 2px; }
+.grid[data-date-choice]:not([data-vertical]) {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 6 * var(--week-gap)) / 7);
+  justify-content: center;
+}
 .grid[data-date-choice] > button.day { min-height: 44px; padding-block: 4px; }
 .grid[data-date-choice] .mark { margin-top: 2px; }
 .grid[data-check-selection] > button.day { border: 0; }

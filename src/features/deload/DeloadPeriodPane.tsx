@@ -108,7 +108,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
   const deleteRoutine = (id: string) => {
     const routine = routineList.get(id)
     if (!routine || !periodWritable || busy) return
-    void confirmation({ title: '임시 루틴을 삭제할까요?', confirmLabel: '삭제', destructive: true,
+    void confirmation({ title: '루틴을 삭제할까요?', confirmLabel: '삭제', destructive: true,
       description: <p>{routine.content.label}의 아직 시작하지 않은 일정은 휴식으로 바뀝니다.</p>,
       onConfirm: async () => { if (await controls.remove(period, id)) root() } })
   }
@@ -118,7 +118,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
     {controls.changeUncertain && !['complete', 'cancel'].includes(controls.changeUncertain) && <StatusNotice>임시 계획 저장 결과를 확인하지 못했어요.
       <Button loading={controls.busy === controls.changeUncertain} onClick={() => void controls.retryChange()}>저장 결과 확인</Button>
     </StatusNotice>}
-    {active && records.sessionFailed && <StatusNotice>임시 루틴의 수행 상태를 확인하지 못했어요.
+    {active && records.sessionFailed && <StatusNotice>루틴의 수행 상태를 확인하지 못했어요.
       <Button onClick={records.retrySessions}>다시 확인</Button></StatusNotice>}
   </>
 
@@ -168,8 +168,8 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
       })
     }} />
   if (route && 'routine' in route && !target) return <section className={styles.page}>
-    <RecordSubpageHeader title="임시 루틴" onBack={back} backLabel="임시 루틴 목록으로" />
-    {message}<StatusNotice>현재 기간의 임시 루틴을 찾지 못했어요.</StatusNotice>
+    <RecordSubpageHeader title="루틴 상세" onBack={back} backLabel="루틴 목록으로" />
+    {message}<StatusNotice>현재 기간의 루틴을 찾지 못했어요.</StatusNotice>
   </section>
   if (route?.page === 'create' || route?.page === 'edit' && target) {
     const onSaved = (result: Period) => setSavedForm({ route, version: result.version })
@@ -177,7 +177,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
       {message}<RoutineForm key={target?.id ?? 'new'} routine={target ? temporaryRoutine(period, target) : null} temporarySaved={formSaved}
         generation={period.dataGeneration} exercises={exercises} activities={activities} manufacturers={manufacturers}
         busy={busy} managementBlocked={stale || !periodWritable} controller={controller} onClose={back}
-        navigationKey={navigationKey} backLabel={target ? '임시 루틴 상세로' : '임시 루틴 목록으로'}
+        navigationKey={navigationKey} backLabel={target ? '루틴 상세로' : '루틴 목록으로'}
         temporarySave={content => !periodWritable || stale ? Promise.resolve(false)
           : target ? controls.edit(period, target.id, content, onSaved) : controls.createRoutine(period, content, onSaved)} />
     </section>
@@ -192,7 +192,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
     {dialog}
   </section>
 
-  if (tab === 'routines') return <section className={styles.page} aria-label="디로딩 임시 루틴">
+  if (tab === 'routines') return <section className={styles.page} aria-label="디로딩 루틴">
     {message}
     {importReadIssue && <StatusNotice error>{importReadIssue}</StatusNotice>}
     <RoutineCards temporary summaries={summaries} week={{ assignments, version: period.version }}
@@ -230,7 +230,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
     localReady={!!onStart || !!onRetryStart} canStart={periodWritable && !todayLocked && !!onStart}
     data={{ summaries: homeSummaries, routines: homeRoutines, schedule: { assignments: homeAssignments, version: period.version } }}
     protectedView={!periodWritable || todayLocked && !serverActive}
-    todayNotice={performed.has(today) ? '오늘의 운동을 완료했어요' : undefined}
+    todayCompleted={performed.has(today)}
     selection={{ override: null, setOverride: selection => {
       if (!selection || !periodWritable || busy || todayLocked) return
       if (!todayStarted && selection.routineId === (todayPlan?.routineId ?? null)) return
@@ -239,7 +239,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
     temporary={{ dates: visibleDates,
       choices: new Set(routines.keys()),
       showStart: !!todayPlan && !todayLocked && !todayStarted && !!onStart,
-      restDescription: '오늘 배정된 임시 루틴이 없어요.',
+      restDescription: '오늘 배정된 루틴이 없어요.',
       openDay: date => {
         const plan = byDate.get(date)
         if (plan?.routineId) open(plan.routineId)

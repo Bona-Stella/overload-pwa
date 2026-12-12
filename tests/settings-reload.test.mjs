@@ -1055,8 +1055,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
       assert.deepEqual([deloadPeriod.plans, deloadPeriod.routines], [[], []])
       await clickVisible('루틴')
       await clickVisible('+ 새 루틴')
-      await until(() => evaluate('!!document.querySelector(\'[aria-label="임시 루틴 생성"]\')'), 'shared temporary routine form')
-      await clickVisible('임시 루틴 목록으로')
+      await until(() => evaluate('!!document.querySelector(\'[aria-label="루틴 생성"]\')'), 'shared temporary routine form')
+      await clickVisible('루틴 목록으로')
       const paired = labels => evaluate(`(() => {
         const buttons = [...document.querySelectorAll('button')].filter(button => button.checkVisibility());
         const [left, right] = ${JSON.stringify(labels)}.map(label => buttons.find(button => button.textContent.trim() === label).getBoundingClientRect());
@@ -1152,7 +1152,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         new MutationObserver(() => { window.importWarning ||= document.body.innerText.includes('기간이 변경됐어요'); })
           .observe(document.body, { subtree: true, childList: true, characterData: true });`)
       await clickVisible('저장 결과 확인')
-      await until(() => evaluate(`document.querySelector('[aria-label="디로딩 임시 루틴"]')?.innerText.includes(${JSON.stringify(routine.name)})`), 'unassigned routine is listed')
+      await until(() => evaluate(`document.querySelector('[aria-label="디로딩 루틴"]')?.innerText.includes(${JSON.stringify(routine.name)})`), 'unassigned routine is listed')
       assert.equal(await evaluate('window.importWarning'), false)
       assert.deepEqual(importWrites[1], importWrites[0])
       assert.equal(deloadPeriod.plans.length, 0)
@@ -1205,7 +1205,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await clickVisible('일반 루틴 불러오기')
       await clickVisible(routine.name + ' 선택')
       await clickVisible('불러오기')
-      await until(() => evaluate(`document.querySelector('[aria-label="디로딩 임시 루틴"]')?.checkVisibility()`), 'a fresh request can import the same routine')
+      await until(() => evaluate(`document.querySelector('[aria-label="디로딩 루틴"]')?.checkVisibility()`), 'a fresh request can import the same routine')
       assert.equal(await evaluate('window.importWarning'), false)
       assert.notEqual(importWrites[2].requestId, importWrites[0].requestId)
       assert.equal(deloadPeriod.routines.filter(row => row.content.label === routine.name).length, 2)
@@ -1218,9 +1218,9 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await until(() => evaluate(`document.querySelector('${importButton}')?.disabled`), 'outdated import is blocked')
       assert.equal(await evaluate(`[...document.querySelectorAll('[role=alert]')].filter(row => row.checkVisibility() && row.textContent.includes('기간이 변경')).length`), 1)
       assert.equal((await readSelection()).length, 1)
-      await clickVisible('임시 루틴 목록으로')
+      await clickVisible('루틴 목록으로')
       await clickVisible('홈')
-      await clickVisible('오늘만 다른 임시 루틴 선택')
+      await clickVisible('오늘만 다른 루틴 선택')
       await until(() => evaluate(`(() => {
         const button = [...document.querySelectorAll('[aria-label="선택할 루틴"] button')].find(row => row.querySelector('strong')?.textContent === ${JSON.stringify(routine.name)});
         if (!button || button.disabled) return false;
@@ -1228,7 +1228,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       })()`), 'assign imported routine today')
       await until(() => evaluate(`!!document.querySelector('${freeHome} [data-click-action=start]:enabled')`), 'assigned routine can start')
       assert.equal(deloadPeriod.plans[0].plannedDate, previewToday)
-      await clickVisible('오늘만 다른 임시 루틴 선택')
+      await clickVisible('오늘만 다른 루틴 선택')
       assert.equal(await evaluate(`document.querySelector('[aria-label="선택할 루틴"] button strong').textContent`), '휴식')
       await evaluate("document.querySelector('button[data-rest-option]').click()")
       await until(() => evaluate(`document.querySelector('${freeHome}')?.innerText.includes('오늘은 쉬어가는 날')`), 'rest clears only the date')
@@ -1704,7 +1704,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
           && top.querySelector('[data-kind="${kind}"]') && top.innerText.includes(${JSON.stringify(message)});
       })()`)
       const homeWeek = '[aria-label="디로딩 홈"] [aria-label="이번 주 일정"] button[aria-pressed]'
-      const routineSchedule = '[aria-label="디로딩 임시 루틴"] [aria-label="루틴 주간 일정"]'
+      const routineSchedule = '[aria-label="디로딩 루틴"] [aria-label="루틴 주간 일정"]'
       const routineWeek = routineSchedule + ' button[data-week-day]'
       const readRoutineWeek = () => evaluate(`[...document.querySelectorAll('${routineWeek}')].map(button => {
         const info = button.querySelector('[data-week-info]');
@@ -1822,9 +1822,9 @@ async function runSettingsBrowser(t, mode = 'reload') {
       periodSessions = [deloadSession({ deloadPeriodId: deloadPeriod.id, deloadPlanId: frozenPlan.id,
         startedAt: frozenDate + 'T03:00:00Z', workoutDate: frozenDate })]
       await reloadDetail()
-      assert.equal(await evaluate(`!document.body.innerText.includes('임시 루틴 보기')`), true)
+      assert.equal(await evaluate(`!document.body.innerText.includes('루틴 보기')`), true)
       await tab('routines')
-      const temporaryList = 'section[aria-label="디로딩 임시 루틴"]'
+      const temporaryList = 'section[aria-label="디로딩 루틴"]'
       await until(() => evaluate(`document.querySelector('${temporaryList}')?.checkVisibility()`), 'temporary routines remain accessible')
       await clickBack('임시 하체 상세')
       const scheduleDetail = 'section[aria-label="루틴 상세"] [aria-label="주간 일정 배정"]'

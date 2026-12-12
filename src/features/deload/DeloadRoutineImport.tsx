@@ -67,7 +67,7 @@ export function DeloadRoutineImport({ scope, source, presets, activePreset, time
 
   return <section className={styles.page}>
     <div className={`${theme.theme} ${styles.page} ${commonUi.withFixedFooter}`} data-theme="normal" hidden={!!routineId}>
-      <RecordSubpageHeader title="일반 루틴 불러오기" onBack={onBack} backLabel="임시 루틴 목록으로" backDisabled={busy} />
+      <RecordSubpageHeader title="일반 루틴 불러오기" onBack={onBack} backLabel="루틴 목록으로" backDisabled={busy} />
       {message}
       {issue && !routineId && <ContentError embedded title={issue.text} />}
       <RoutineCards summaries={source.routines} week={activePreset} busy={busy} openingRoutineId={opening} onSelect={openDetail}

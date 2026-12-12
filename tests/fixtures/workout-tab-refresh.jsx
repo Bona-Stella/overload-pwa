@@ -951,7 +951,7 @@ async function deloadScreens() {
     !button(label)), [true, true])
   await tap('home')
   await choose('보기 전환')
-  await choose('오늘만 다른 임시 루틴 선택')
+  await choose('오늘만 다른 루틴 선택')
   const temporaryChoice = await until(() => [...document.querySelectorAll('[aria-label="선택할 루틴"] button')].find(node =>
     node.checkVisibility() && node.querySelector('strong')?.textContent === '임시 하체'), 'shared temporary chooser row')
   const temporaryId = deloadPeriod.routines.find(value => value.content.label === '임시 하체').id
@@ -963,19 +963,19 @@ async function deloadScreens() {
     [[{ date: deloadToday(), routineId: temporaryId }], temporaryId])
   if (collapsed()) await tap('routines')
   await tap('routines')
-  await until(() => visible('section[aria-label="디로딩 임시 루틴"]'), 'temporary list')
+  await until(() => visible('section[aria-label="디로딩 루틴"]'), 'temporary list')
   await choose('임시 하체 상세')
   await choose('편집')
   const input = await until(() => visible('input[placeholder="나의 루틴"]'), 'temporary editor')
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '편집한 임시 루틴')
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '편집한 루틴')
   input.dispatchEvent(new Event('input', { bubbles: true }))
   await choose('변경 사항 저장')
-  await until(() => document.body.innerText.includes('편집한 임시 루틴') && !visible('input[placeholder="나의 루틴"]'), 'temporary edit published')
+  await until(() => document.body.innerText.includes('편집한 루틴') && !visible('input[placeholder="나의 루틴"]'), 'temporary edit published')
   const edit = requests.find(r => r.method === 'PUT' && r.path.endsWith('/routines/' + temporaryId))
   check('temporary edit preserves existing weights, optional cardio targets and no official approval fields',
     [edit.body.name, edit.body.weightPlacements[0].initialWeightKg, edit.body.cardioPlacements[0].plan.inclinePercent,
       edit.body.cardioPlacements[0].plan.heartRateBpm, edit.body.cardioPlacements[0].plan.cadence, Object.hasOwn(edit.body, 'weightApprovals')],
-    ['편집한 임시 루틴', '50', '0', { min: 110, max: 130 }, { min: 125, max: null }, false])
+    ['편집한 루틴', '50', '0', { min: 110, max: 130 }, { min: 125, max: null }, false])
   await choose('이전으로')
   await choose('주간 일정 편집')
   const dates = await until(() => {
@@ -992,10 +992,10 @@ async function deloadScreens() {
   check('the date editor can assign the same routine to an empty date',
     requests.filter(request => request.path.endsWith('/schedule')).at(-1).body.assignments,
     [{ date: datesFrom(deloadToday())[3], routineId: temporaryId }])
-  await choose('편집한 임시 루틴 상세')
+  await choose('편집한 루틴 상세')
   await choose('루틴 삭제')
   await choose('삭제')
-  await until(() => visible('section[aria-label="디로딩 임시 루틴"]') && !document.body.innerText.includes('편집한 임시 루틴'), 'deleted routine leaves the active period')
+  await until(() => visible('section[aria-label="디로딩 루틴"]') && !document.body.innerText.includes('편집한 루틴'), 'deleted routine leaves the active period')
   check('only the temporary routine and its assignments were deleted',
     [deloadPeriod.routines.some(value => value.id === temporaryId), deloadPeriod.plans.some(plan => plan.routineId === temporaryId),
       deloadPeriod.status, requests.filter(r => r.method === 'DELETE').every(r => r.path.includes('/routines/'))], [false, false, 'ACTIVE', true])
@@ -1156,7 +1156,7 @@ async function deloadPerformances() {
       currentMethod: 'REST', currentSplit: 'REST', plans: [] })
     deloadPeriod = overdue
     window.dispatchEvent(new PageTransitionEvent('pageshow'))
-    await until(() => visible('[aria-label="디로딩 홈"]') && has('오늘 배정된 임시 루틴이 없어요.'), 'overdue active kept until the server closes it')
+    await until(() => visible('[aria-label="디로딩 홈"]') && has('오늘 배정된 루틴이 없어요.'), 'overdue active kept until the server closes it')
     check('the calendar deadline alone does not unlock general training', !!startButton(), false)
     terminalDeload = { ...overdue, status: 'COMPLETED', closedDate: overdue.maximumEndDate,
       closedAt: new Date().toISOString(), endReason: 'AUTOMATIC_COMPLETION' }

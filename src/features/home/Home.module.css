@@ -19,6 +19,8 @@
 .activeSummary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-block: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); color: var(--text-muted); font-size: 12px; }
 .activeSummary strong { color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .today h2 { font-size: 22px; line-height: 1.4; margin: 9px 0 5px; overflow-wrap: anywhere; }
+.todayState p { line-height: 1.4; }
+@media (max-width: 360px) { .todayState p { min-block-size: 2lh; } }
 .planSection h3 { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 5px; font-size: 13px; font-weight: 750; letter-spacing: .055em; color: var(--accent); }
 .planSection h3 span { color: var(--text-muted); letter-spacing: 0; font-size: 11px; font-weight: 400; }
 .today h2 + .planSection, .planSection + .planSection { border-top: 1px solid var(--border-subtle); margin-top: 15px; padding-top: 5px; }
@@ -95,10 +97,18 @@
 .homeHeader .trainingButton { display:flex; justify-content:flex-start; align-items:center; gap:4px; min-width:0; padding-inline:2px; color:var(--text-primary); }
 .trainingGauge .trainingButton { flex:1; padding-inline-end:0; }
 .trainingButton b { line-height:1.15; }
+.trainingEntry[data-training-protection] { flex: 1; margin-inline-start: 0; }
+.trainingEntry[data-training-protection='ACTIVE'] { min-inline-size: max-content; }
+.trainingEntry[data-training-protection='ACTIVE'] .trainingButton { padding-inline: 2px; }
+.trainingEntry[data-training-protection] .trainingButton { white-space: nowrap; }
+.trainingEntry[data-training-protection] > button:not(.trainingButton) { flex: none; margin-inline-start: auto; }
 .trainingPeriod { flex:1; min-width:0; display:grid; gap:3px; text-align:start; }
 .trainingPeriodGauge { display:flex; align-items:center; gap:4px; }
 .trainingPeriodGauge b { white-space:nowrap; }
 .trainingRecommended { color:var(--status-warning); white-space:nowrap; }
 .trainingButton > span:first-child { display:flex; }
 .activeMoon > span { background:var(--deload-accent); }
-.homeHeader:has(.activeMoon) .brand { width:clamp(86px, 26vw, 148px); }
+@media (max-width: 360px) {
+  .homeHeader:has([data-training-protection='ACTIVE']) { gap: 0; margin-inline: calc(3px - var(--space-page)); }
+  .trainingEntry[data-training-protection='ACTIVE'] { gap: 0; }
+}

@@ -374,7 +374,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
     finally{guard.current=false;if(!abort.current.signal.aborted && !saved.current)setSaveAttempt(null)}
   }
   const saveLabel = saveAttempt === 'retry' || !saving && submitted ? '저장 결과 확인' : editing ? '변경 사항 저장' : '루틴 생성'
-  const title = temporarySave ? editing ? '임시 루틴 편집' : '임시 루틴 생성' : editing ? '루틴 편집' : '루틴 생성'
+  const title = editing ? '루틴 편집' : '루틴 생성'
   const cardClass = `stack ${editStyles.exercise}`
   return <form ref={form} className={`${styles.editor} stack online-routine ${editStyles.form}${editing ? '' : ' ' + editStyles.create}`} data-keyboard-editor data-picking={picker} aria-label={title} noValidate onSubmit={event => { event.preventDefault(); void save() }}>
     <RecordSubpageHeader title={title} onBack={close} backLabel={backLabel} backDisabled={locked} />

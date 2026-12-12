@@ -1092,7 +1092,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     await evaluate("window.listUi.deloadPeriod={status:'ACTIVE',currentMethod:'REST',plans:[]};window.listUi.refresh()")
     const deloadHome = '[aria-label="디로딩 홈"]'
     const deloadStart = `${deloadHome} button[data-click-action="start"]`
-    await wait(() => evaluate(`document.querySelector('${deloadHome} [aria-label="오늘의 루틴"]')?.textContent.includes('오늘 배정된 임시 루틴이 없어요.')`))
+    await wait(() => evaluate(`document.querySelector('${deloadHome} [aria-label="오늘의 루틴"]')?.textContent.includes('오늘 배정된 루틴이 없어요.')`))
     assert.equal(await evaluate(`document.querySelector('${deloadStart}')`),null,'the period preserves rest even when the regular schedule has a routine')
     await evaluate("window.listUi.deloadPeriod={status:'ACTIVE',currentMethod:'KEEP'};window.listUi.refresh()")
     await wait(() => evaluate(`document.querySelector('${deloadHome} [aria-label="오늘의 루틴"]')?.textContent.includes('임시 상체')`))

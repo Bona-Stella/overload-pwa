@@ -7,7 +7,7 @@ import type { WorkoutTransport } from '../../../src/features/workout-online/api.
 import type { Routine } from '../../../src/features/workout-online/types.ts'
 import { reviewSample, scope } from './routine-samples.ts'
 
-export const reviewDays = [1, 7, 8, 9, 10] as const
+export const reviewDays = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
 export type ReviewDay = typeof reviewDays[number]
 export const deloadCases = {
   active: '진행 중 · 미수행',
@@ -71,8 +71,8 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: Acco
     plans: extensionRest ? [makePlan(addDays(startDate, 6), scheduled)]
       : method === 'KEEP' || performed ? [plan] : [],
     routines: completed ? [] : mode === 'retained' || free || method === 'REST'
-      ? [...(performed || method === 'KEEP' ? [scheduled] : []), newRoutine('보관한 임시 루틴', true),
-        newRoutine('일반 루틴에서 불러온 예시'), newRoutine('직접 생성한 임시 루틴', true)]
+      ? [...(performed || method === 'KEEP' ? [scheduled] : []), newRoutine('보관한 루틴', true),
+        newRoutine('일반 루틴에서 불러온 예시'), newRoutine('직접 생성한 루틴', true)]
       : [scheduled] }
   const beforeCompletion: EligibilityView = { ...scope, activePeriod: false, eligibility: {
     eligible: (testAccount || mode !== 'ineligible') && !unzoned, recentActual: mode !== 'ineligible',

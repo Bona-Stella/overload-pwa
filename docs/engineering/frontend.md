@@ -595,6 +595,28 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+**2026-12-12 · WORK 02 홈 및 디로딩.** 디로딩 홈의 진행 일차가 먼저 가로 공간을 확보하며, 좁은 너비에서는 로고 폭이 줄어든다. 일반·디로딩 홈의 완료와 휴식은 같은 `HomeView` 카드 구조를 사용한다. 방식 선택의 날짜 그리드는 실제 날짜 2~7개를 기존 칸 너비로 가운데에 표시한다. 디로딩 완료 상세에는 완료 정보와 일반 모드 복귀 조작을 표시하며, 새 시작 계획은 일반 모드에서 연다. 디로딩 화면의 사용자 문구는 `루틴`으로 통일하고 탭의 대표 제목은 `디로딩 루틴`으로 표시한다. [홈](../../src/features/home/HomePanel.tsx) · [날짜 선택](../../src/features/deload/DeloadPlanning.tsx) · [완료 상세](../../src/features/deload/DeloadDetail.tsx)
+
+WORK 04의 v0.3.0 마감 기준을 거쳐 v0.3.1을 첫 검수 빌드로 제공했다. PC 4175·LAN HTTPS 4176에서 Spring Health, 최신 v0.3.1·최소 지원 v0.1.0, 실행 문서와 Service Worker 및 정적 파일 해시 34개가 일치했다. PostgreSQL 18.6의 기존 개발자 볼륨은 Flyway V73을 유지한다. 격리 Chromium에서 실제 공통 검수 v0.2.2 → v0.3.1 선택 업데이트를 적용해 새 문서와 활성 worker를 확인했다. 로컬 초기화는 필요 없다. iPhone 실기기 확인과 사용자 최종 UI 승인은 대기 중이다. [배포 정책](pwa-updates.md) · [선택 업데이트 검증](../../tests/settings-reload.test.mjs)
+
+**후속 검수 v0.3.2.** 320px에서 일반 모드의 휴식 안내가 두 줄에 놓이는 것을 확인해, 좁은 화면의 두 카드에 같은 두 줄 설명 공간을 적용했다. 배포된 Preview의 320·360·361·393·1280px에서 카드 높이를 비교했고, 393px Chromium에서 기존 검수 계정으로 실제 홈에 진입했다. PC 4175와 LAN HTTPS 4176의 최신 앱과 Service Worker는 v0.3.2이고 최소 지원은 v0.1.0이다. 두 주소에서 Spring Health, 정적 파일 해시 34개, v0.2.2와 v0.3.1이 참조하는 진입 JS·CSS의 응답을 확인했다. 격리 Chromium에서 v0.2.2와 v0.3.1 양쪽에서 v0.3.2로 선택 업데이트를 적용했다. [일반 모드 카드 회귀](../../tests/fixtures/review/check-home-completion.mjs)
+
+배포된 공통 Preview에서 320·393·1280px의 진행 일차, 날짜 2~7개 선택, 디로딩 완료·휴식 카드와 일반 모드 복귀를 확인했다. 연장 일정의 홈·루틴 가로 3칸과 나머지 4칸, 루틴 세로 보기와 편집의 3행을 회귀 검증했다. 서버 `907ac01`의 단위 테스트 460건은 통과했다. 격리 PostgreSQL 집중 통합 검증은 164건 중 161건이 통과했다. 날짜 충돌 409가 두 건, 기준 데이터 복원 테스트의 V67–V69 전제 불일치가 한 건이었다. [Preview 회귀](../../tests/fixtures/review/check-expanded-preview.mjs) · [통합 검증 환경](../../../overload-server/docs/engineering/test-environment.md#v62-자동-테스트와-일회용-브라우저-fixture)
+
+v0.3.2의 TypeScript·ESLint·프로덕션 빌드와 WORK 02 집중 검사가 통과했다. 전체 PWA 회귀 1,096건 중 1,095건이 통과했고, 공통 운동 Preview의 종목 전환 스크롤 검사 한 건이 시간 초과됐다. 해당 테스트 파일의 단독 실행은 7건 모두 통과했다.
+
+**WORK 02-R01 · v0.3.3.** 디로딩 홈의 일차는 `디로딩 · n일차` 형식으로 표시한다. WORK 02 이전 일반 홈의 `clamp(112px, 35vw, 148px)`를 두 모드의 공통 로고 규격으로 사용한다. 같은 당시의 디로딩 전용 규격은 `clamp(86px, 26vw, 148px)`였다. 배포 Preview의 393px에서 v0.3.2 디로딩 10일차 로고 폭 74.05px이 v0.3.3에서 일반 홈과 같은 137.55px로 바뀌었다. 320·1280px의 두 모드 폭은 각각 112·148px이다. 320px에서는 헤더의 좌우 여백과 요소 간 간격을 줄였다. 실제 배포본에서 초승달 24px, 진행 문구의 글꼴과 색상, 보기 전환 버튼 및 활성 헤더의 높이를 대조했다. 320·393·1280px에서 1~10일차 한 줄과 기존 상세·보기 전환을 검증했다. [화면 규격](../product/ui-ux.md) · [Preview 회귀](../../tests/fixtures/review/check-expanded-preview.mjs)
+
+v0.3.3의 PWA 전체 1,096건, TypeScript·ESLint·프로덕션 빌드가 통과했다. v0.3.2의 스크롤 시간 초과는 종목이 바뀐 뒤 기존 스크롤 위치와 새 문서의 최대 위치 중 작은 값에 도달하지 못한 조건이었다. 단독 두 번과 전체 재실행에서는 재현되지 않았다. 실패 시 위치, 화면 폭과 스크롤 최대값을 기록하며 단언과 제한 시간은 유지했다. 발생 원인은 미확정이다. [종목 전환 검사](../../tests/fixtures/workout-swipe-checks.mjs)
+
+서버 변경 전 `907ac01`의 전체 `integrationTest`는 `postgres` 태그로 48개 클래스·1,018건을 실행했다. 그중 `WorkoutSessionIntegrationTests`는 200건 모두 통과했다. WORK 04 문서의 200건은 운동 세션 검증으로 기록돼 있고, 보존 로그에는 호출 필터가 없어 당시 명령은 특정할 수 없다. v0.3.2의 164건은 `integrationTest --tests '*Deload*' --tests '*AppVersion*'`로 고른 결과이며 전체 검사 범위와 다르다. Gradle 태그와 기존 테스트 수는 유지했다. [통합 테스트 태스크](../../../overload-server/build.gradle)
+
+이전 실패 세 건을 변경 전 서버에서 재현했다. `DeloadSessionIntegrationTests.dayTenSnapshotAndFinishAckSurviveConcurrentAutomaticCompletion`과 `overdueActiveRemainsGatedAndHistoryRetainsDeloadAfterSafeAutoClose`는 1일차에 10일차 배정을 시도해 `200` 대신 `409 DELOAD_DATE_CONFLICT`를 받았다. 테스트에서 당일 계획을 먼저 해제하고 8일차가 된 뒤 10일차를 배정했다. `BaselineTrainingPlanTests.publicRestoreReplaysBaselineAndRemovesDeloadStateInThePriorGeneration`은 V73에 V67–V69 허용 범위를 적용해 복원 전에 중단됐다. 격리 테스트에 V73과 기존 카탈로그 검증을 적용하고 수동 복원 명령의 V67–V69 제한을 유지했다. 표준 빌드 경로에서 세 건 모두 통과했다. [디로딩 세션 검사](../../../overload-server/src/test/java/com/overload/overload_server/deload/DeloadSessionIntegrationTests.java) · [기준 복원 검사](../../../overload-server/src/test/java/com/overload/overload_server/workoutsession/BaselineTrainingPlanTests.java)
+
+수정 후 서버 단위 460건이 통과했다. 표준 빌드 경로의 전체 PostgreSQL 실행은 1,018건 중 1,005건이 통과했다. 이전 실패 세 건은 전체 실행에서도 통과했다. 보고서 경로 환경 변수로 막힌 카탈로그 검사는 깨끗한 환경에서 통과했고, 같은 환경의 V22 두 건은 변경 전과 같은 스키마 기대값 불일치로 실패했다. 스키마 버전·통계 조회 수·루틴 쓰기 응답·운동 설정 기본값·인증 응답에 걸친 변경 전 실패 12건이 남아 있다. 서버 제품 코드는 동일하다.
+
+공통 PC 4175·LAN HTTPS 4176에서 v0.3.3 실행 문서·Service Worker와 정적 파일 해시 34개, Spring Health와 최소 지원 v0.1.0을 확인했다. 공통 검수 PostgreSQL 18.6의 기존 V73 볼륨을 재사용했다. 실제 공통 검수 v0.3.2 배포본에서 v0.3.3으로 선택 업데이트하고 새 문서와 활성 worker를 격리 Chromium에서 확인했다. iPhone 실기기와 사용자 최종 승인은 대기 중이다. [PWA 배포 정책](pwa-updates.md) · [선택 업데이트 검증](../../tests/settings-reload.test.mjs)
+
 **2026-12-12 · 디로딩 루틴 및 일정 관리 WORK 01.** 일반 루틴 불러오기는 `RoutineCards`와 읽기 전용 `RoutineDetail`, 공통 고정 푸터를 사용한다. 상세에 다녀오면 선택·필터·스크롤을 복원한다. `sourceRoutineIds` 일괄 저장 응답과 루틴 탭 복귀를 함께 반영한다. 보관·보관 취소는 현재 상세에서 최신 기간 상태를 적용한다. 일반·디로딩 세로 일정은 같은 휴식 행과 커피 아이콘을 사용한다. [화면 흐름](../product/ui-ux.md#311-디로딩--확정-화면-흐름) · [기간 API](../../../overload-server/docs/api/deload-periods.md) · [격리 Chromium 검사](../../tests/settings-reload.test.mjs)
 
 같은 날짜에 기존 개발자 검수 볼륨(V73)을 재사용해 PC 4175와 LAN HTTPS 4176에 PWA와 서버를 함께 반영했다. 두 주소의 Spring Health와 새 번들 일치를 확인했다. 실제 검수 계정으로 로그인한 393px Chromium에서 세로 휴식 행, 임시 루틴 상세 버튼과 복수 선택 화면을 확인했다. iPhone 실기기 검수는 별도다.

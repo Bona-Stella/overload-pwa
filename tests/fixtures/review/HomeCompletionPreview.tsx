@@ -39,20 +39,23 @@ const api = {
     return { sessions: rows }
   },
 } as unknown as WorkoutApi
-const statistics = { overview: async () => {
-  const { result, resting, fail, mismatch, officialUnknown } = outcome
-  overviewReads++
+function homeOverview({ result, resting, fail, mismatch, officialUnknown }: FixtureState): Overview {
   if (fail) throw Error('fixture overview failed')
   const previous = data.overview.plannedDays.find(day => day.date === reviewToday)!
   const day: PlannedDay = { ...previous, plan: resting ? null : mismatch ? alternate : original,
     status: resting ? 'REST' : result === 'UNVERIFIABLE' ? 'UNKNOWN' : result === 'PENDING' ? 'PENDING'
       : officialUnknown ? 'UNVERIFIABLE' : 'PLANNED',
     achievement: { ...previous.achievement, displayStatus: result, officialFraction: officialUnknown ? null : previous.achievement.officialFraction } }
-  const overview = { plannedDays: data.overview.plannedDays.map(value => value.date === day.date ? day : value) } as Overview
+  return { plannedDays: data.overview.plannedDays.map(value => value.date === day.date ? day : value) } as Overview
+}
+const statistics = { overview: async () => {
+  overviewReads++
+  const overview = homeOverview(outcome)
   return new Promise(resolve => held.push({ resolve, overview }))
 } } as unknown as StatisticsApi
+const interactiveStatistics = { overview: async () => homeOverview(initial) } as unknown as StatisticsApi
 
-export default function HomeCompletionPreview() {
+export default function HomeCompletionPreview({ interactive = false }: { interactive?: boolean }) {
   const [state, setState] = useState(initial)
   const [opened, setOpened] = useState('')
   const [tab, setTab] = useState<AppTab>('home')
@@ -72,7 +75,7 @@ export default function HomeCompletionPreview() {
   const visible = state.visible !== false && tab === 'home'
   return <AppShell authenticated tab={tab} onNavigate={setTab}>
     <div hidden={!visible}>
-      <HomePanel scope={scope} routines={data.summaries} api={api} statistics={statistics}
+      <HomePanel scope={scope} routines={data.summaries} api={api} statistics={interactive ? interactiveStatistics : statistics}
         training={{ loading: false, canWrite: !state.denyStart, schedule: state.resting ? rest : scheduled,
           protection: state.protectedView ? 'ACTIVE' : undefined, refresh: () => {} } as Parameters<typeof HomePanel>[0]['training']}
         visible={visible} visit={state.visit ?? 0} refreshKey={String(state.revision)}
