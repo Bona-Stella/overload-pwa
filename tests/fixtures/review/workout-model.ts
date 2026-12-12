@@ -32,7 +32,7 @@ export function reviewCombinationMemos() {
 }
 
 export type ReviewWeight = WeightFocusData & { memo: string } & {
-  nextSlot: number; rest?: { ends: number; slot: number; middleAt: RestMiddleSeconds | typeof REST_TEST_MIDDLE_SECONDS }
+  nextSlot: number; started?: boolean; rest?: { ends: number; slot: number; middleAt: RestMiddleSeconds | typeof REST_TEST_MIDDLE_SECONDS }
 }
 export type ReviewCardio = CardioFocusData & {
   accumulated: number; runningSince: number | null

@@ -53,12 +53,15 @@ type Modal = { type: 'rename' | 'deletePreset' | 'deleteRoutine'; id: string }
 type Fault = 'none' | 'network' | 'conflict'
 type ReviewScenario = Scenario | WorkoutScenario
 const isWorkoutScenario = (scenario: ReviewScenario): scenario is WorkoutScenario => Object.hasOwn(workoutScenarios, scenario)
+const workoutReviewScenarios = new Map<string, WorkoutScenario>([
+  ['approval', 'workout-complete'], ['workout', 'workout-mixed'], ['weight', 'workout-weight'],
+])
 
 export default function RoutinePreview({ defaultScenario = 'normal', defaultTab = 'routines' }: {
   defaultScenario?: ReviewScenario; defaultTab?: AppTab
 } = {}) {
-  const [scenario, setScenario] = useState<ReviewScenario>(() =>
-    new URLSearchParams(location.search).get('review') === 'approval' ? 'workout-complete' : new URLSearchParams(location.search).get('review') === 'workout' ? 'workout-mixed' : defaultScenario)
+  const review = new URLSearchParams(location.search).get('review') ?? ''
+  const [scenario, setScenario] = useState<ReviewScenario>(() => workoutReviewScenarios.get(review) ?? defaultScenario)
   const [initialTab] = useState<AppTab>(() => {
     const requested = new URLSearchParams(location.search).get('tab')
     return requested === 'home' || requested === 'settings' || requested === 'history' || requested === 'routines' ? requested : defaultTab
@@ -66,7 +69,7 @@ export default function RoutinePreview({ defaultScenario = 'normal', defaultTab 
   const [tab] = useScreenHistory<AppTab>('review-tab', initialTab)
   const [epoch, setEpoch] = useState(0)
   const [memos, setMemos] = useState(reviewCombinationMemos)
-  return <CombinationMemoProvider key={epoch} session={memos} online={false}><Review key={epoch} scenario={scenario} tab={tab} reset={next => { setScenario(next); setMemos(reviewCombinationMemos); setEpoch(value => value + 1) }} /></CombinationMemoProvider>
+  return <CombinationMemoProvider key={epoch} session={memos} online={false}><Review key={epoch} scenario={scenario} tab={tab} weightPreparation={review === 'weight'} reset={next => { setScenario(next); setMemos(reviewCombinationMemos); setEpoch(value => value + 1) }} /></CombinationMemoProvider>
 }
 
 function ReviewShell({children,...props}:React.ComponentProps<typeof AppShell>){
@@ -74,11 +77,11 @@ function ReviewShell({children,...props}:React.ComponentProps<typeof AppShell>){
   return <AppShell {...props}><SearchExerciseDetails preview={catalogSamples} previewVideo={previewVideo}>{children}</SearchExerciseDetails></AppShell>
 }
 
-function Review({ scenario, tab, reset }: { scenario: ReviewScenario; tab: AppTab; reset: (scenario: ReviewScenario) => void }) {
+function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewScenario; tab: AppTab; reset: (scenario: ReviewScenario) => void; weightPreparation: boolean }) {
   const work03 = new URLSearchParams(location.search).get('work03') === '1'
   const [sampleWeeks, setSampleWeeks] = useState('4')
   const [sampleAnalysisEnabled, setSampleAnalysisEnabled] = useState(false)
-  const [data, setData] = useState(() => isWorkoutScenario(scenario) ? workoutSample(scenario) : reviewSample(scenario))
+  const [data, setData] = useState(() => isWorkoutScenario(scenario) ? workoutSample(scenario, weightPreparation) : reviewSample(scenario))
   const { schedule, routines } = data
   const [viewedId, setViewedId] = useState(schedule.activeId)
   const [planPreset] = useScreenHistory<string|null>('routine-plan:review',null)
@@ -218,7 +221,7 @@ function Review({ scenario, tab, reset }: { scenario: ReviewScenario; tab: AppTa
   }
 
   if (session && workoutId === session.id) return <ReviewShell authenticated tab={tab} focused displayTheme={session.deload ? 'deload' : 'normal'} onNavigate={navigate}>
-    <WorkoutReview estimate={estimate} hiddenRecommendations={hiddenRecommendations} onDismissRecommendation={key=>setHiddenRecommendations(ids=>new Set(ids).add(key))} records={records} session={session} onChange={setSession} history={data.sessions} alerts={alerts} shortRest={shortRest} audio={audio}
+    <WorkoutReview estimate={estimate} hiddenRecommendations={hiddenRecommendations} onDismissRecommendation={key=>setHiddenRecommendations(ids=>new Set(ids).add(key))} records={records} session={session} onChange={setSession} history={data.sessions} alerts={alerts} shortRest={shortRest} audio={audio} weightPreparation={weightPreparation}
       onHome={() => navigateBack(() => setWorkoutId(null, true))}
       onEnd={endedAt => {
         markSummaryEntry(session.id)

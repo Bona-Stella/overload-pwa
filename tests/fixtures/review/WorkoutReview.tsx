@@ -31,13 +31,14 @@ import type { ReviewCardio, ReviewRecord, ReviewSession, ReviewWeight } from './
 
 type Modal = 'weight' | 'list' | 'add' | 'replace' | 'cardio' | 'end' | 'remove' | 'undo-cardio' | { undo: number }
 
-export function WorkoutReview({ session, onChange, onHome, onEnd, history, alerts, shortRest, audio, records = [], hiddenRecommendations, onDismissRecommendation, estimate = false }: {
+export function WorkoutReview({ session, onChange, onHome, onEnd, history, alerts, shortRest, audio, records = [], hiddenRecommendations, onDismissRecommendation, estimate = false, weightPreparation = false }: {
   session: ReviewSession; onChange: (session: ReviewSession) => void; onHome: () => void
-  estimate?: boolean
+  estimate?: boolean; weightPreparation?: boolean
   onEnd: (endedAt: number) => void; history: Session[]; records?: ReviewRecord[]; hiddenRecommendations:ReadonlySet<string>; onDismissRecommendation:(key:string)=>void; alerts: RestAlerts; shortRest: boolean; audio: ReturnType<typeof useRestAudio>
 }) {
   const [modal, setModal] = useState<Modal | null>(null)
   const [editing, setEditing] = useState(false)
+  const [memoOpen, setMemoOpen] = useState<Record<string, boolean>>({})
   const [issue, setIssue] = useState('')
   const [now, setNow] = useReviewClock()
   const clockRef = useRef<HTMLDivElement>(null)
@@ -59,6 +60,7 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
   const allDone = !next
   const weightsDone = weights.every(weightDone)
   const currentDone = !!weight && weightDone(weight)
+  const preparing = weightPreparation && !!weight && !weight.started && !doneCount(weight)
   const nextSet = weight?.sets.find(s => !s.result)
   useLayoutEffect(() => {
     if (!completedScroll || completedScroll.exerciseId !== currentId) return
@@ -96,7 +98,7 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
   const finish = () => onEnd(reviewClock())
   const requestEnd = () => allDone || session.deload ? finish() : setModal('end')
   const complete = (id: number) => {
-    if (!weight) return
+    if (!weight || preparing) return
     const set = weight.sets.find(s => s.id === id)
     if (!set) return
     const at = reviewClock()
@@ -173,6 +175,11 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
     actions = <Button variant="primary" onClick={() => { onChange({ ...session, warmup: false }); window.scrollTo(0, 0) }}>준비운동 완료</Button>
   } else if (weight && editing) {
     actions = <Button variant="primary" className={flow.editClose} onClick={() => setEditing(false)}>편집 닫기</Button>
+  } else if (weight && preparing) {
+    actions = <Button variant="primary" className={flow.startExercise} onClick={() => {
+      updateWeight({ ...weight, started: true })
+      setMemoOpen(value => ({ ...value, [weight.id]: false }))
+    }}>운동 시작하기</Button>
   } else if (weight && remaining > 0) {
     actions = <RestActions remaining={remaining} flash={visual.bottom}
       onEnd={() => {
@@ -218,8 +225,12 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
     const navigation = <ExerciseNavigation previous={items[at - 1]} next={items[at + 1]} onList={() => setModal('list')} onGo={go} preview={preview} />
     const source = session.initialPlan.weightExercises.find(p => p.sessionExerciseId === exercise.id)
     const original = weight && session.deload ? recoveryOriginal.weightPlacements.find(p => p.id === source?.sourcePlacementId) : undefined
+    const preparingWeight = weightPreparation && !!weight && !weight.started && !doneCount(weight)
+    const showMemo = memoOpen[exercise.id] ?? preparingWeight
     return <>
-      {weight && <WeightFocus preview={preview} weight={weight} position={at + 1}
+      {weight && <WeightFocus preview={preview} weight={weight} position={at + 1} deload={session.deload} preparing={preparingWeight}
+        completionProtected={preparingWeight && !editing} memoOpen={showMemo}
+        onMemoToggle={weightPreparation ? () => setMemoOpen(value => ({ ...value, [exercise.id]: !showMemo })) : undefined}
         memoContent={<MemoEditor text={weight.memo} readOnly={preview} status="검수용 메모" onChange={preview ? undefined : memo => updateWeight({ ...weight, memo })} />} onAddSet={() => updateWeight(addSet(weight))}
         description={exerciseDescription(sessionExercises.find(e => e.id === weight.standardId) ?? { id: weight.standardId, name: weight.name, aliases: [] })}
         manufacturers={manufacturers} progressNote={original ? `디로딩 목표 ${source?.approvedWeightKg}kg · 원본 목표 ${original.approvedWeightKg}kg × ${original.setCount}세트` : undefined}

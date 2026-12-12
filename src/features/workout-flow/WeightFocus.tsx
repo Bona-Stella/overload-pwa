@@ -38,10 +38,10 @@ export function KgWheel({ label, value, onChange, step = 2.5, compact = false, p
     stepLabel={compact || plainSteps ? '' : String(step)} compactStepper={compact} plainSteps={plainSteps} stableValue={stableValue} prominent={prominent} />
 }
 
-export function WeightFocus({ weight, position, description, manufacturers, progressNote, issue, preparing, resting, completionProtected, editing, editTools,
+export function WeightFocus({ weight, position, description, manufacturers, progressNote, issue, deload, preparing, resting, completionProtected, editing, editTools,
   onReps, onComplete, onUndo, onExcludeSet, onAddSet, onWeight, onEdit, onList, onEnd, approvalNote, memoContent, memoOpen = true, onMemoToggle, preview = false }: {
   weight: WeightFocusData; position: number; description: string; manufacturers: Manufacturer[]; progressNote?: string
-  issue?: ReactNode; preparing?: boolean; resting: boolean; completionProtected?: boolean; editing: boolean; editTools: ReactNode
+  issue?: ReactNode; deload: boolean; preparing?: boolean; resting: boolean; completionProtected?: boolean; editing: boolean; editTools: ReactNode
   onReps: (id: number, reps: string) => void; onComplete: (id: number) => void
   onUndo: (id: number) => void; onExcludeSet: (id: number) => void
   onAddSet: () => void
@@ -58,6 +58,9 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
   const plateWeight = preparing && weight.loadType === 'PLATE' ? halfWeight(weight.working) : null
   const workingInitial = weight.workingInitial || !weight.working
   const shownWeight = weight.working || (weight.workingUnavailable ? '—' : '0')
+  const todayOnly = weight.mode === 'today' && !!weight.working
+  const approved = weight.approved === null ? '미승인' : `${todayOnly ? '승인' : '승인 중량'} ${weight.approved}kg`
+  const weightCaption = deload ? '디로딩 중량' : `${approved}${todayOnly ? ' · 오늘만' : ''}`
   const memoId = useId()
   return <>
     <section className={styles.focus}>
@@ -79,8 +82,7 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
         <strong><span data-numeric-value={workingInitial ? 'initial' : undefined}
           aria-label={weight.workingUnavailable === 'pending' ? '이전 중량 확인 중' : weight.workingUnavailable
             ? '진행 중량 미입력' : workingInitial ? `${shownWeight} kg 초기값` : undefined}>{shownWeight}</span><small>kg</small></strong>
-        <p className="muted small">{weight.loadSemantics === 'ASSISTANCE' ? '승인 보조 중량' : '승인 중량'} {weight.approved === null ? '없음' : weight.approved + ' kg'}
-          {weight.mode === 'today' && weight.working && ' · 오늘만 적용'}
+        <p className="muted small">{weightCaption}
           {weight.mode === 'progression' && (' · ' + (approvalNote ?? '진행 중량 변경 시연'))}</p>
       </div>
       {plateWeight !== null && <div className={`${styles.workingValues} ${styles.plateSide}`}>

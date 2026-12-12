@@ -983,6 +983,10 @@ TypeScript·프로덕션 빌드, 관련 PWA 테스트 93건과 격리 Chromium 2
 - F-24의 기존 월간 대기 검사는 세로 스크롤바 여백이 있는 환경에서 `scrollWidth`를 `innerWidth`와 비교해 실패했다. 393px 뷰포트에서 스크롤바 15px를 제외한 `clientWidth`와 `scrollWidth`는 모두 378px이었다. 가로 넘침을 콘텐츠 폭 기준으로 확인하도록 검사만 수정했다. 393px 너비 요소를 삽입하면 새 검사가 15px 넘침을 감지하는 것도 확인했다. 기간·데이터·DOM 안정성 검사는 기존 조건을 적용했다. [G-01 검사](../../tests/fixtures/g01-screen-stability.mjs)
 - G-01 운동 권고의 응답 지연·오류·재조회·닫기와 기존 운동 피드백 검사 16건, 시간·휴식·원판 집중 검사 14건, TypeScript·ESLint·프로덕션 빌드·`git diff --check`가 통과했다. 공통 4175 헬스에 연결되지 않아 iPhone Safari·설치형 PWA의 Safe Area, 움직임 줄이기, VoiceOver, 긴 값과 푸터 전환 검수는 남아 있다.
 
+**2026-12-12 · WORK 06 진행 중량 카드 · 사용자 검수 대기.** 일반·디로딩 운동의 공통 `WeightFocus`에 상태별 문구를 적용했다. 원판 준비 상태에서는 문구가 첫 번째 열에서 시작해 빈 가운데 하단 영역까지 사용할 수 있다. 중량 수치, 장비, 조작 영역 및 준비 3열에서 시작 2열로 바뀌는 동작을 유지한다. [화면 명세](../product/ui-ux.md#36-운동-진행--workoutframe--localworkoutflow) · [Preview 검수 경로](../../scripts/review/COMMON-REVIEW.md#work06-weight-card)
+
+LEVEL 2 검증에서 FAST 719건, 320·393px 배포용 Preview Chromium 1건, 기존 J-02 원판·레이아웃 Chromium 1건, 변경 파일 ESLint와 프로덕션 빌드가 통과했다. PC 4175와 LAN HTTPS 4176에서 v0.5.1 실행 번들, Service Worker, 릴리스 정보 및 정적 파일 34개 해시를 대조했다. 최신 v0.5.1과 최소 v0.4.1의 선택 업데이트를 적용했다. V73 검수 볼륨과 배포 전후 사용자 데이터 집계는 같았다. iPhone Safari·설치형 PWA 실기기 검수는 미확인이다.
+
 <a id="j01-home-actions-status"></a>
 
 **J-01 / F-30·F-38 홈 운동 카드와 시작 조작 · 2026-12-04**

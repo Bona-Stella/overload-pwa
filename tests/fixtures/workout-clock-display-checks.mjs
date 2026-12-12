@@ -141,7 +141,7 @@ export async function verifyWorkoutClockDisplay({ origin, send, evaluate, wait, 
       if (${long}) {
         working.firstChild.textContent = '999.999999';
         plate.firstChild.textContent = '499.9999995';
-        approved.textContent = '승인 중량 999.999999 kg · 오늘만 적용';
+        approved.textContent = '승인 999.999999kg · 오늘만';
         equipment.firstChild.textContent = '테크노짐아주긴장비이름플레이트로드웨이트제조사무거운운동';
         original.hidden = true;
         original.after(card);
@@ -155,13 +155,13 @@ export async function verifyWorkoutClockDisplay({ origin, send, evaluate, wait, 
           range.selectNodeContents(element);
           return [...range.getClientRects()];
         };
-        const within = (element, i) => textRects(element).every(box =>
-          box.left >= tracks[i].left - 1 && box.right <= tracks[i].right + 1);
+        const within = (element, first, last = first) => textRects(element).every(box =>
+          box.left >= tracks[first].left - 1 && box.right <= tracks[last].right + 1);
         const platePieces = [...plate.children].map(element => element.getBoundingClientRect());
         return { card: rect.width, widths: tracks.map(box => box.width), center: mid(rect), trackCenter: mid(tracks[1]),
           labelCenter: mid(textRects(plateLabel)[0]), valueCenter: (platePieces[0].left + platePieces[1].right) / 2,
           plate: plate.textContent, pageFits: document.documentElement.scrollWidth === document.documentElement.clientWidth,
-          elementsFit: [within(working, 0), within(approved, 0), within(plate, 1), within(change, 2), within(equipment, 2)],
+          elementsFit: [within(working, 0), within(approved, 0, 1), within(plate, 1), within(change, 2), within(equipment, 2)],
         };
       } finally {
         if (${long}) { card.remove(); original.hidden = false; }

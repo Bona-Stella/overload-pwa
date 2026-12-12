@@ -42,6 +42,14 @@ PWA 저장소에서 `npm run review:lan`을 실행한 뒤 `http://127.0.0.1:4173
 
 최종 승인된 WORK 03의 마감 버전은 v0.5.0이며 최소 지원 v0.4.1의 선택 업데이트다. 기존 Windows 개발자 환경을 `npm run review:common -- start --port 4175 --developer-baseline --minimum-supported-version 0.4.1`로 시작하고, 기존 4176 HTTPS 리스너를 사용한다. 런처는 서버 최신·최소 지원 버전과 번들을 확인한다.
 
+<a id="work06-weight-card"></a>
+
+## WORK 06 진행 중량 카드
+
+`/common-ui-preview.html?fixture=routine&tab=home&review=weight`에서 **운동 시작 → 준비운동 완료**를 누른다. 벤치 프레스에서 승인 중량을 확인하고 **중량 변경**에서 값을 바꿔 **오늘만 변경**으로 적용한다. **운동 시작하기**를 누르면 한쪽 원판이 사라진다. **기구 세팅 메모**를 다시 열어도 한쪽 원판은 표시되지 않는다.
+
+같은 운동에서 **운동·세트 편집 → + 다음 종목 추가 → 바벨 스쿼트 → 편집 닫기**를 눌러 미승인 상태를 확인한다. 값을 오늘만 적용하면 보조 문구와 한쪽 원판이 갱신된다. 브라우저의 뒤로 가기 또는 이 주소를 다시 열어 홈으로 돌아간 뒤 **검토 상태 → 디로딩 진행 중**을 선택한다. 회복 운동을 시작하고 준비운동을 완료해 디로딩 문구를 확인한다. Preview는 합성 데이터를 사용한다.
+
 ## 2026-12-09 디로딩 미리보기 검수
 
 Mac의 기존 공통 검수 볼륨을 백업하고 `--scenarios none`으로 재사용했다. PostgreSQL 18.6에서 Flyway V1~V69 성공 69건을 확인했다. PC 4175와 기존 LAN HTTPS 4176이 최신 앱과 Spring Health `UP`을 제공한다. 양쪽 Chromium에서 검토 계정 OTP 로그인 후 디로딩 일정 미리보기까지 확인했다. iPhone Safari와 설치형 PWA의 실기기 검수는 별도다.
