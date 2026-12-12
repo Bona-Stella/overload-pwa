@@ -808,7 +808,14 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     && (workoutRoute !== session?.id || session.status === 'ACTIVE' && !editable)
   const periodRecords = useDeloadRecords(deloadControls.api, state.scope, period, training.periodReadVersion, String(state.recordsRevision),
     tabReadsEnabled && !recordFocused && !focused && !workoutLoading && (tab === 'home' || tab === 'routines' || tab === 'history' || preparingTab === 'history'),
-    tabReadsEnabled && !!period && !generalView && (tab === 'history' || preparingTab === 'history'), controller.invalidateScope)
+    tabReadsEnabled && (tab === 'history' || preparingTab === 'history'), controller.invalidateScope)
+  const recordCalendarBands = useMemo(() => ({
+    bands: deloadBands(periodRecords.history ?? [], period, periodDay?.today),
+    ready: !!periodRecords.history && !periodRecords.hasMore && !periodRecords.historyFailed,
+    issue: periodRecords.historyFailed,
+    accessLost: periodRecords.historyAccessLost,
+    retry: periodRecords.moreHistory,
+  }), [period, periodDay?.today, periodRecords.history, periodRecords.hasMore, periodRecords.historyFailed, periodRecords.historyAccessLost, periodRecords.moreHistory])
   const deloadRecent = periodRecords.sessions?.slice().reverse().flatMap(session => {
     const row = deloadRecordRow(session)
     return row && !state.deletedRecords?.has(row.id) ? [row] : []
@@ -1217,8 +1224,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
         : state.scope ? <StatisticsPanel enabled={accountReady && visit.history || tabReadsEnabled && preparingHistory} visible={historyVisible || preparingHistory} deletedRecords={state.deletedRecords} key={'statistics:' + state.scope.userId + ':' + state.scope.dataGeneration} api={statistics} scope={state.scope} refreshRef={historyRefresh}
           onNavigationReady={preparingHistory ? reportTabReady : undefined}
           sessionScope={period && !generalView ? 'DELOAD' : 'GENERAL'} generalViewReadOnly={period?.status === 'ACTIVE' && generalView}
-          deloadBands={period && !generalView ? deloadBands(periodRecords.history ?? [], period, periodDay?.today) : undefined}
-          deloadHistoryIssue={periodRecords.historyFailed} retryDeloadHistory={periodRecords.moreHistory}
+          calendarBands={recordCalendarBands}
           workoutApi={api} schedule={training.schedule} scheduleLoading={training.loading} scheduleIssue={training.issue} onRetrySchedule={training.refresh}
           dataRevision={dataRevision} sharedOverviewRevision={sharedOverviewRevision} refreshKey={[dataRevision,training.schedule?.appliedVersion,planningRevision,training.periodReadVersion].join(':')} onInvalid={controller.invalidateScope} onOpen={id => void openRecord(id)} />
           : state.issue ? <ContentError title="운동 기록을 불러오지 못했어요."

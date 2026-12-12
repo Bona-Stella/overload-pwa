@@ -14,12 +14,14 @@ function isBackdrop(dialog: HTMLDialogElement, event: Pick<MouseEvent, 'target' 
   return event.target === dialog && (event.clientX < left || event.clientX >= right || event.clientY < top || event.clientY >= bottom)
 }
 
-export function Dialog({ title, tone, surface, onClose, children, initialFocus, className, descriptionId, closePointerGuard, dismissBlocked = false, dismissOnBackdrop = false, duringTraversal, onOpened, onDismissed, headerLabel, headerAction }: {
+export function Dialog({ title, tone, surface, onClose, children, initialFocus, restoreFocus, className, descriptionId, closePointerGuard, dismissBlocked = false, dismissOnBackdrop = false, duringTraversal, onOpened, onDismissed, headerLabel, headerAction, renderHeading, busy }: {
   title: string; onClose: () => void; children: ReactNode; initialFocus?: RefObject<HTMLElement | null>
   className?: string; descriptionId?: string; closePointerGuard?: RepeatPointerGuard; dismissBlocked?: boolean; dismissOnBackdrop?: boolean
   duringTraversal?: boolean; onOpened?: () => void; onDismissed?: () => void
-  tone?: DialogTone; surface?: 'wheel' | 'fullscreen'
+  tone?: DialogTone; surface?: 'wheel' | 'fullscreen' | 'calendar'
   headerLabel?: ReactNode; headerAction?: ReactNode
+  renderHeading?: (titleId: string) => ReactNode
+  restoreFocus?: RefObject<HTMLElement | null>; busy?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const backdropPressed = useRef(false)
@@ -32,12 +34,12 @@ export function Dialog({ title, tone, surface, onClose, children, initialFocus, 
   useDialogHistory(titleId, requestClose, canClose, duringTraversal, onDismissed)
   useEffect(() => {
     const dialog = ref.current
-    const previous = document.activeElement
+    const previous = restoreFocus?.current ?? document.activeElement
     dialog?.showModal()
     prepareOpenedDialog()
     ;(initialFocus?.current ?? titleRef.current)?.focus({ preventScroll: true })
     return () => { dialog?.close(); if (previous instanceof HTMLElement) previous.focus({ preventScroll: true }) }
-  }, [initialFocus])
+  }, [initialFocus, restoreFocus])
   return <dialog ref={ref} className={[tone ? styles.message : !surface && styles.functional, className].filter(Boolean).join(' ') || undefined} data-editor-dialog data-message-tone={tone}
     closedby={dismissBlocked ? 'none' : undefined} onCancel={event => { event.preventDefault(); event.stopPropagation(); requestClose() }}
     onPointerDown={dismissOnBackdrop ? event => { backdropPressed.current = isBackdrop(event.currentTarget, event) } : undefined}
@@ -45,15 +47,15 @@ export function Dialog({ title, tone, surface, onClose, children, initialFocus, 
       if (backdropPressed.current && isBackdrop(event.currentTarget, event)) requestClose()
       backdropPressed.current = false
     } : undefined}
-    aria-labelledby={titleId} aria-describedby={descriptionId}>
-    <div className={tone ? `section-heading ${styles.messageHeading}` : 'section-heading'}>
+    aria-labelledby={titleId} aria-describedby={descriptionId} aria-busy={busy || undefined}>
+    {renderHeading ? renderHeading(titleId) : <div className={tone ? `section-heading ${styles.messageHeading}` : 'section-heading'}>
       {tone && <span className={styles.symbol}><FeedbackIcon name={toneIcons[tone]} size={24} spinning={tone === 'processing'} /></span>}
       {headerLabel}
       <h2 id={titleId} ref={titleRef} tabIndex={-1} data-dialog-heading>{title}</h2>
       {headerAction}
       <button type="button" className="icon-button" data-close-text aria-label="닫기" disabled={dismissBlocked} data-button-pending={dismissBlocked || undefined}
         onPointerDown={closePointerGuard?.pointerDown} onPointerCancel={closePointerGuard?.pointerCancel}
-        onClick={event => { if (!closePointerGuard?.blocksClick(event)) requestClose() }}>{iconGlyphs.close}</button></div>
+        onClick={event => { if (!closePointerGuard?.blocksClick(event)) requestClose() }}>{iconGlyphs.close}</button></div>}
     {children}
   </dialog>
 }

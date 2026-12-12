@@ -14,6 +14,7 @@ import type { AppTab } from '../../../src/app/types.ts'
 import { Dialog } from '../../../src/components/Dialog.tsx'
 import { Button } from '../../../src/components/ui.tsx'
 import { HomeView } from '../../../src/features/home/HomePanel.tsx'
+import { HomeTrainingHeader } from '../../../src/features/home/HomeTrainingHeader.tsx'
 import { activeCardio, activeWeights, dayOfWeek } from '../../../src/features/home/model.ts'
 import { PresetAssignmentEditor } from '../../../src/features/statistics/WeeklySchedulePanel.tsx'
 import { PresetHeader, PresetMembership, PresetNavigation, RoutineCreatedNotice } from '../../../src/features/workout-online/PresetControls.tsx'
@@ -74,6 +75,9 @@ function ReviewShell({children,...props}:React.ComponentProps<typeof AppShell>){
 }
 
 function Review({ scenario, tab, reset }: { scenario: ReviewScenario; tab: AppTab; reset: (scenario: ReviewScenario) => void }) {
+  const work03 = new URLSearchParams(location.search).get('work03') === '1'
+  const [sampleWeeks, setSampleWeeks] = useState('4')
+  const [sampleAnalysisEnabled, setSampleAnalysisEnabled] = useState(false)
   const [data, setData] = useState(() => isWorkoutScenario(scenario) ? workoutSample(scenario) : reviewSample(scenario))
   const { schedule, routines } = data
   const [viewedId, setViewedId] = useState(schedule.activeId)
@@ -243,12 +247,26 @@ function Review({ scenario, tab, reset }: { scenario: ReviewScenario; tab: AppTa
         <option value="short">12초 · 종료 알림 시연</option><option value="actual">반복 목표별 180 / 120 / 90초</option>
       </select></label>}
       {tab === 'home' && <Button disabled={busy || !!modal} onClick={() => reset(scenario)}>검토 초기화</Button>}
+      {work03 && tab === 'home' && <>
+        <Button compact role="switch" aria-label="디로딩 분석" aria-checked={sampleAnalysisEnabled}
+          onClick={() => setSampleAnalysisEnabled(value => !value)}>
+          {sampleAnalysisEnabled ? '분석 진행 중' : '분석 미진행'}
+        </Button>
+        <label>디로딩 분석 진행률<select aria-label="디로딩 분석 진행률" value={sampleWeeks} onChange={event => setSampleWeeks(event.target.value)}>
+          {[0, 2, 4, 5, 6, 7, 8].map(weeks => <option key={weeks} value={weeks}>{weeks}/8주</option>)}
+        </select></label>
+      </>}
     </aside>}
     {issue && <p className="notice error" role="alert">{issue}</p>}
     {busy && <p className="notice" role="status">Mock 응답을 확인하고 있습니다…</p>}
     <div hidden={tab !== 'home' || !!editor || homeRecordOpen}>
       <HomeView data={homeReady ? recoveryHome ?? home : null} today={reviewToday} loading={scenario === 'loading' && !homeReady}
-        header={scenario === 'active' ? <ReviewHeader period="active" /> : scenario === 'completed' ? <ReviewHeader period="completed" /> : <ReviewHeader
+        header={work03 ? <HomeTrainingHeader analysis={{ ...scope, enabled: sampleAnalysisEnabled, version: '0',
+          timeZone: 'Asia/Seoul', calculationStatus: sampleAnalysisEnabled ? 'CONFIRMED' : 'DISABLED',
+          epochInitialWeeks: { numerator: '0', denominator: '1' },
+          confirmedWeeks: { numerator: sampleWeeks, denominator: '1' },
+          recommendationThreshold: { numerator: '8', denominator: '1' }, recommendationReady: false }} />
+          : scenario === 'active' ? <ReviewHeader period="active" /> : scenario === 'completed' ? <ReviewHeader period="completed" /> : <ReviewHeader
           analysisOn={scenario !== 'analysis-off'} initial={scenario === 'empty' || scenario === 'unassigned'}
           unconfirmed={homeReady ? undefined : scenario === 'loading' ? '분석 확인 중' : '분석 미확인'} />}
         headerActions={scenario === 'active' && <button type="button" className="outline full" onClick={() => setNormalView(value => !value)}>{normalView ? '디로딩 복귀' : '일반 보기'}</button>}

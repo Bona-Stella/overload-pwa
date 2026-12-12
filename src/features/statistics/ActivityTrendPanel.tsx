@@ -15,6 +15,7 @@ import { displayDecimal, sumDecimals } from './display-decimal.ts'
 import { muscleGroups } from './muscle-analysis.ts'
 import { SearchScopePopover } from './SearchScopePopover.tsx'
 import { initialActivitySearch } from './useActivityTrend.ts'
+import { recordExerciseOption } from './record-exercise-option.tsx'
 import type { ActivitySearch } from './useActivityTrend.ts'
 import segmented from '../../components/common-ui/SegmentedControl.module.css'
 import styles from './Activity.module.css'
@@ -115,9 +116,7 @@ export function ActivityTrendPanel({ data, actualMuscles = [], actualRegions, re
   const matches = (name: string) => name.toLocaleLowerCase().includes(shownTerm.toLocaleLowerCase())
   const options = exerciseSearch && !retained ? [] : [
     ...(retained?.rows.flatMap(row => row.standardExerciseId ? [{
-      id: 'exercise:' + row.standardExerciseId, exerciseId: row.standardExerciseId, name: row.name,
-      description: (row.regionCode ? catalogGroups[row.regionCode].label : '부위 미분류') + ' · ' + (row.primaryMuscleName ?? '근육 미분류'),
-      icon: <ExerciseIcon kind={catalogGroups[row.regionCode ?? 'OTHER'].icon} />,
+      id: 'exercise:' + row.standardExerciseId, exerciseId: row.standardExerciseId, ...recordExerciseOption(row),
     }] : []) ?? []),
     ...(search.scope === 'all' || search.scope === 'group' ? regionTags.filter(row => matches(row.name) && (!data || data.summary.completedSets !== '0') &&
       (!actualRegions || actualRegions.some(item => item.code === row.id && item.completedSets !== '0'))).map(row => ({

@@ -44,6 +44,10 @@ test('D-02 Home completion and recent records', { timeout: 60000 }, () => runPre
 test('update, deload and authentication previews use isolated service UI', { timeout: 90000 }, () => runPreview('expanded'))
 
 test('WORK 03 common preview separates record modes and moves through actual and rest periods', { timeout: 90000 }, () => runPreview('work03'))
+test('WORK 03 calendar publishes complete months and blocks background controls', { timeout: 90000 }, () => runPreview('calendar'))
+test('WORK 03 calendar keeps header coordinates through four, five and six rows', { timeout: 90000 }, () => runPreview('calendar-anchor'))
+test('WORK 03 history publishes searches atomically', { timeout: 90000 }, () => runPreview('history-controls'))
+test('WORK 03 home preview renders the moon and progress bar together', { timeout: 90000 }, () => runPreview('home-analysis'))
 
 test('common preview switches account tier across settings, videos and deload at three widths', { timeout: 240000 }, () => runPreview('tiers'))
 
@@ -177,6 +181,396 @@ async function openPreview() {
     requests.length = 0
     exceptions.length = 0
     const url = process.env.OVERLOAD_COMMON_UI_REVIEW_URL ?? ('http://127.0.0.1:' + vite.httpServer.address().port + (focus === 'home' ? '/home-completion-preview' : '/common-ui-preview.html'))
+    if (focus === 'calendar-anchor') {
+      await send('Page.enable')
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        const RealDate = Date
+        window.Date = class extends RealDate {
+          constructor(...args) { super(...(args.length ? args : ['2027-06-15T06:00:00Z'])) }
+          static now() { return new RealDate('2027-06-15T06:00:00Z').getTime() }
+        }
+      ` })
+      const background = () => evaluate(`[document.querySelector('.record-period').offsetHeight, document.documentElement.scrollHeight,
+        document.querySelector('.record-statistics-body').getBoundingClientRect().top, scrollY]`)
+      const snapshot = () => evaluate(`(() => {
+        const dialog = document.querySelector('dialog.record-calendar[open]')
+        const grid = dialog?.querySelector('.record-calendar-grid')
+        if (!grid) return
+        const header = [...dialog.querySelector('.section-heading').children].map(node => {
+          const rect = node.getBoundingClientRect()
+          return [rect.left, rect.top, rect.width, rect.height]
+        })
+        const rect = dialog.getBoundingClientRect()
+        const dates = [...grid.querySelectorAll('button')].map(node => node.ariaLabel)
+        const weeks = new Set([...grid.querySelectorAll('button')].map(node => node.offsetTop)).size
+        return { top: rect.top, height: rect.height, bottom: rect.bottom, header, grid: grid.getBoundingClientRect().top, dates, weeks }
+      })()`)
+      const ready = month => waitFor(async () => {
+        const state = await snapshot()
+        return state?.dates[0]?.startsWith('2027-' + month) && state
+      }, 'calendar month ' + month)
+      const tap = async ([left, top, width, height], label, mobile) => {
+        const point = { x: left + width / 2, y: top + height / 2 }
+        const hit = await evaluate(`(() => {
+          const node = document.elementFromPoint(${point.x},${point.y})
+          const button = node?.closest('button')
+          return { label: button?.getAttribute('aria-label') ?? button?.textContent, hit: node?.outerHTML?.slice(0, 180),
+            stack: document.elementsFromPoint(${point.x},${point.y}).slice(0, 10).map(node => [node.tagName, node.getAttribute('class')]),
+            screen: [innerWidth, innerHeight, scrollY], viewport: [visualViewport?.offsetTop, visualViewport?.height] }
+        })()`)
+        assert.equal(hit.label, label, JSON.stringify({ point, hit }))
+        if (mobile) {
+          await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+          await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        } else {
+          const mouse = { ...point, button: 'left', clickCount: 1 }
+          await send('Input.dispatchMouseEvent', { ...mouse, type: 'mousePressed' })
+          await send('Input.dispatchMouseEvent', { ...mouse, type: 'mouseReleased' })
+        }
+      }
+      const geometry = []
+      for (const [width, height] of [[320, 320], [393, 852], [1280, 900]]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 440 })
+        if (width === 320) {
+          await send('Page.navigate', { url: url + '?work03=1' })
+          await click('운동 현황')
+          await waitFor(() => evaluate("!!document.querySelector('.activity-trend-canvas svg')"), 'activity chart')
+        }
+        await evaluate('window.scrollTo(0, 90)')
+        const before = await background()
+        await click('달력 열기')
+        const initial = await ready('06')
+        assert.deepEqual(await background(), before)
+        const heights = {}
+        for (const [month, direction, weeks] of [['05', 0, 6], ['04', 0, 5], ['03', 0, 5], ['02', 0, 4],
+          ['03', 2, 5], ['04', 2, 5], ['05', 2, 6], ['06', 2, 5]]) {
+          await tap(initial.header[direction], direction === 0 ? '달력 이전 달' : '달력 다음 달', width < 440)
+          const shown = await ready(month)
+          assert.equal(shown.weeks, weeks)
+          assert.equal(shown.top, initial.top, `dialog top at ${width}px in ${month}`)
+          assert.deepEqual(shown.header, initial.header)
+          assert.equal(shown.grid, initial.grid)
+          assert.ok(shown.bottom <= height, 'dialog fits the viewport')
+          heights[weeks] = shown.height
+        }
+        if (height > 400) assert.ok(heights[4] < heights[5] && heights[5] < heights[6], 'only the bottom grows')
+        else {
+          assert.ok(await evaluate(`(() => {
+            const body = document.querySelector('.record-calendar-body')
+            if (!body || body.scrollHeight <= body.clientHeight) return false
+            body.scrollTop = body.scrollHeight
+            return body.scrollTop > 0
+          })()`), 'calendar scrolls inside a short viewport')
+          const scrolled = await snapshot()
+          assert.deepEqual(scrolled.header, initial.header)
+          await tap(initial.header[0], '달력 이전 달', true)
+          assert.equal((await ready('05')).grid, initial.grid, 'new month starts at first row')
+        }
+        await tap(initial.header[3], '닫기', width < 440)
+        await waitFor(() => evaluate("!document.querySelector('dialog.record-calendar[open]')"), 'close at original coordinates')
+        assert.deepEqual(await background(), before)
+        geometry.push({ width, height, top: initial.top, heights })
+      }
+      console.log('Calendar geometry ' + JSON.stringify(geometry))
+      assert.deepEqual(exceptions, [])
+      return
+    }
+    if (focus === 'calendar') {
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        const RealDate = Date
+        window.Date = class extends RealDate {
+          constructor(...args) { super(...(args.length ? args : ['2026-12-12T06:00:00Z'])) }
+          static now() { return new RealDate('2026-12-12T06:00:00Z').getTime() }
+        }
+      ` })
+      await send('Page.navigate', { url: url + '?work03=1' })
+      await click('운동 현황')
+      await waitFor(() => evaluate("!!document.querySelector('.activity-trend-canvas svg')"), 'general trend')
+      assert.equal(await evaluate("document.querySelector('button[aria-label=\"다음 기간\"]').disabled"), true)
+      await click('월간')
+      await waitFor(() => evaluate("document.querySelector('[data-period-tabs] button[aria-pressed=true]')?.textContent === '월간'"), 'current month')
+      assert.equal(await evaluate("document.querySelector('button[aria-label=\"다음 기간\"]').disabled"), true)
+      await click('이전 기간')
+      await waitFor(() => evaluate("document.querySelector('.record-period-row b').textContent === '2026/11'"), 'previous month')
+      await click('다음 기간')
+      await waitFor(() => evaluate("document.querySelector('.record-period-row b').textContent === '2026/12'"), 'return to current month')
+      const geometry = () => evaluate(`[document.querySelector('.record-period').offsetHeight,
+        document.documentElement.scrollHeight, document.querySelector('.record-statistics-body').getBoundingClientRect().top, scrollY]`)
+      const backgroundBefore = await geometry()
+      await click('달력 열기')
+      const title = () => evaluate("document.querySelector('.record-calendar .section-heading b')?.textContent")
+      const shown = label => waitFor(async () => await title() === label, label)
+      await shown('2026년 12월')
+      assert.deepEqual(await geometry(), backgroundBefore, 'opening the modal preserves page layout')
+      const marks = await evaluate(`(() => {
+        const grid = document.querySelector('.record-calendar-grid')
+        const future = grid.querySelector('[aria-label="2026-12-13"]')
+        const moon = grid.querySelector('[aria-label="2026-12-01"] [role=img]')
+        return [grid.querySelectorAll('button').length, grid.querySelectorAll('[data-deload-day]').length,
+          getComputedStyle(moon).backgroundColor, future.disabled, future.querySelector('small').textContent,
+          document.querySelector('button[aria-label="달력 다음 달"]').disabled,
+          getComputedStyle(grid.querySelector('[aria-pressed=true]')).borderTopColor]
+      })()`)
+      assert.deepEqual(marks, [31, 0, 'rgb(120, 184, 154)', true, '', true, 'rgb(108, 147, 198)'])
+      for (const width of [320, 393, 1280]) {
+        const height = width === 320 ? 320 : 852
+        await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 440 })
+        assert.ok(await fit(width), 'calendar fits ' + width)
+        assert.ok(await evaluate(`(() => {
+          const calendar = document.querySelector('.record-calendar')
+          const {left,right,top,bottom} = calendar.getBoundingClientRect()
+          const close = calendar.querySelector('[data-calendar-dismiss]').getBoundingClientRect()
+          return calendar.matches(':modal') && left >= 0 && right <= ${width} && top >= 0 && bottom <= ${height}
+            && close.right <= right && close.bottom <= bottom
+            && getComputedStyle(calendar,'::backdrop').backgroundColor === 'rgba(0, 0, 0, 0.65)'
+        })()`), 'inline layer and close button fit ' + width)
+      }
+      await evaluate(`(() => {
+        window.calendarReads = []
+        window.__reviewCalendarRead = range => new Promise((resolve, reject) => calendarReads.push({from:range.fromDate, resolve, reject}))
+        window.calendarNode = document.querySelector('.record-calendar')
+        window.calendarSnapshot = () => [
+          calendarNode.querySelector('b').textContent,
+          calendarNode.querySelector('button[aria-label="달력 다음 달"]').disabled,
+          ...[...calendarNode.querySelectorAll('.record-calendar-grid button')].map(button => [button.ariaLabel, button.ariaPressed,
+            button.ariaCurrent, button.disabled, button.querySelector('small').innerHTML, button.getAttribute('data-deload-day')])
+        ]
+        window.calendarAuditFrames = []
+        window.calendarAuditFrame = 0
+        function auditFrame() {
+          calendarAuditFrames.push(JSON.stringify(calendarSnapshot()))
+          window.calendarAuditFrame = requestAnimationFrame(auditFrame)
+        }
+        window.calendarAuditFrame = requestAnimationFrame(auditFrame)
+        window.nextCalendarFrames = () => new Promise(resolve => {
+          const frames = []
+          function take() {
+            frames.push(JSON.stringify(calendarSnapshot()))
+            if(frames.length === 6) resolve(frames)
+            else requestAnimationFrame(take)
+          }
+          requestAnimationFrame(take)
+        })
+      })()`)
+      const snapshot = () => evaluate('JSON.stringify(calendarSnapshot())')
+      const requested = reads => waitFor(async () => JSON.stringify(await evaluate('calendarReads.map(read => read.from)')) === JSON.stringify(reads), 'month requests ' + reads)
+      const clickPrevious = () => click('달력 이전 달', '.record-calendar button')
+      const clickNext = () => click('달력 다음 달', '.record-calendar button')
+      const december = await snapshot()
+      await clickPrevious()
+      await requested(['2026-11-01'])
+      assert.deepEqual(await evaluate('nextCalendarFrames()'), Array(6).fill(december))
+      await evaluate("calendarReads[0].reject(Error('fixture read failed'))")
+      await waitFor(() => evaluate("!!document.querySelector('.calendar-read-issue')"), 'calendar read failure')
+      assert.equal(await snapshot(), december)
+      await click('새로고침', '.record-calendar button')
+      await requested(['2026-11-01', '2026-11-01'])
+      assert.deepEqual(await evaluate('nextCalendarFrames()'), Array(6).fill(december))
+      await evaluate('calendarReads[1].resolve()')
+      await shown('2026년 11월')
+      const november = await snapshot()
+      assert.notEqual(november, december)
+      assert.deepEqual(await evaluate(`(async () => {
+        await nextCalendarFrames()
+        cancelAnimationFrame(calendarAuditFrame)
+        return [...new Set(calendarAuditFrames)]
+      })()`), [december, november])
+      assert.ok(await evaluate(`document.querySelector('.record-calendar') === calendarNode
+        && !!document.querySelector('[aria-label="2026-11-08"] [role=img]')
+        && [...calendarNode.querySelectorAll('.record-calendar-grid button')].every(button => button.ariaLabel.startsWith('2026-11-'))`))
+      await clickNext()
+      await shown('2026년 12월')
+      assert.equal(await snapshot(), december)
+      await clickPrevious()
+      await shown('2026년 11월')
+      assert.equal(await snapshot(), november)
+      assert.equal(await evaluate('calendarReads.length'), 2, 'ready calendar cache is reused')
+      await clickPrevious()
+      await requested(['2026-11-01', '2026-11-01', '2026-10-01'])
+      await clickPrevious()
+      await requested(['2026-11-01', '2026-11-01', '2026-10-01', '2026-09-01'])
+      assert.deepEqual(await evaluate('nextCalendarFrames()'), Array(6).fill(november))
+      await evaluate('calendarReads[3].resolve()')
+      await shown('2026년 9월')
+      const september = await snapshot()
+      await evaluate('calendarReads[2].resolve()')
+      assert.deepEqual(await evaluate('nextCalendarFrames()'), Array(6).fill(september))
+      await clickPrevious()
+      await requested(['2026-11-01', '2026-11-01', '2026-10-01', '2026-09-01', '2026-08-01'])
+      await evaluate('calendarReads[4].resolve()')
+      await shown('2026년 8월')
+      assert.ok(await evaluate("document.querySelectorAll('.record-calendar-grid [data-state=empty]').length > 0"))
+      await clickPrevious()
+      await requested(['2026-11-01', '2026-11-01', '2026-10-01', '2026-09-01', '2026-08-01', '2026-07-01'])
+      await evaluate('calendarReads[5].resolve()')
+      await shown('2026년 7월')
+      assert.ok(await evaluate(`document.querySelector('[aria-label="2026-07-25"] [data-state=complete]')
+        && document.querySelector('[aria-label="2026-07-24"] small').textContent === '·'`))
+      await clickPrevious()
+      await requested(['2026-11-01', '2026-11-01', '2026-10-01', '2026-09-01', '2026-08-01', '2026-07-01', '2026-06-01'])
+      await evaluate('calendarReads[6].resolve()')
+      await shown('2026년 6월')
+      assert.equal(await evaluate("document.querySelectorAll('.record-calendar-grid [data-state=empty]').length"), 30)
+      assert.ok(await evaluate(`(() => {
+        const previous = document.querySelector('button[aria-label="이전 기간"]')
+        const active = document.activeElement
+        previous.focus()
+        return document.activeElement === active && calendarNode.contains(active) && calendarNode.matches(':modal')
+      })()`))
+      const backgroundY = await evaluate('scrollY')
+      await send('Input.dispatchMouseEvent', { x: 3, y: 3, type: 'mousePressed', button: 'left', clickCount: 1 })
+      await send('Input.dispatchMouseEvent', { x: 3, y: 3, type: 'mouseReleased', button: 'left', clickCount: 1 })
+      await waitFor(() => evaluate("!document.querySelector('.record-calendar')"), 'backdrop closes calendar')
+      assert.deepEqual(await evaluate(`[scrollY, document.querySelector('.record-period-row b').textContent,
+        document.activeElement?.ariaLabel]`), [backgroundY, '2026/12', '달력 열기'])
+      await click('달력 열기')
+      await shown('2026년 12월')
+      await key('Escape', 'Escape', 27)
+      await waitFor(() => evaluate("!document.querySelector('.record-calendar')"), 'Escape closes calendar')
+      await click('이전 기간')
+      await waitFor(() => evaluate("document.querySelector('.record-period-row b').textContent === '2026/11'"), 'background controls restored')
+      assert.deepEqual(exceptions, [])
+      return
+    }
+    if (focus === 'history-controls') {
+      await send('Emulation.setFocusEmulationEnabled', { enabled: true })
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+      await send('Page.navigate', { url: url + '?work03=1' })
+      await waitFor(() => evaluate(`(() => {
+        const button = [...document.querySelectorAll('[aria-label="최근 7일 운동 기록"] button')]
+          .find(node => node.checkVisibility() && node.textContent.trim().startsWith('전체 보기'))
+        button?.click()
+        return !!button
+      })()`), 'open all records')
+      const feed = '.record-feed[aria-label="전체 운동 이력"]'
+      const search = feed + ' .record-search'
+      const candidates = search + ' ul li > button:first-child'
+      await waitFor(() => evaluate(`!!document.querySelector('${feed} [data-session-id]')`), 'published month')
+      await evaluate(`(() => {
+        const feed = document.querySelector('${feed}')
+        window.periodNode = feed.querySelector('.record-period')
+        window.historySnapshot = () => [feed.querySelector('.record-period-row b')?.textContent,
+          [...feed.querySelectorAll('[data-session-id]')].map(button => button.dataset.sessionId)]
+        window.historyReads = []
+        window.__reviewHistoryRead = query => query.get('view') === 'SEARCH'
+          ? new Promise(resolve => historyReads.push({ target:query.get('target'), resolve })) : Promise.resolve()
+      })()`)
+      const snapshot = () => evaluate('historySnapshot()')
+      const month = await snapshot()
+      const width = () => evaluate(`document.querySelector('${search} input').getBoundingClientRect().width`)
+      const basic = await width()
+      const focusInput = () => evaluate(`document.querySelector('${search} input').focus()`)
+      const typeText = async value => {
+        await evaluate(`(() => { const input = document.querySelector('${search} input'); input.focus(); input.select() })()`)
+        if (value) await send('Input.insertText', { text: value })
+        else await key('Backspace', 'Backspace', 8)
+      }
+      const option = async index => {
+        await waitFor(() => evaluate(`document.querySelectorAll('${candidates}')[${index}]?.matches(':enabled')`), 'candidate available')
+        const point = await evaluate(`(() => {
+          const button = document.querySelectorAll('${candidates}')[${index}]
+          button.scrollIntoView({block:'center'})
+          const {x,y,width,height} = button.getBoundingClientRect()
+          return {x:x+width/2,y:y+height/2}
+        })()`)
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      }
+      const choose = async index => {
+        await waitFor(() => evaluate(`(() => {
+          const button = document.querySelectorAll('${candidates}')[${index}]
+          if (!button?.matches(':enabled')) return false
+          button.click()
+          return true
+        })()`), 'select candidate ' + index)
+      }
+      await focusInput()
+      await waitFor(async () => await width() > basic, 'expanded while input is focused')
+      assert.deepEqual(await snapshot(), month)
+      assert.equal(await evaluate("historyReads.length"), 0)
+      await waitFor(() => evaluate(`!!document.querySelector('${candidates} strong')`), 'search candidates')
+      const term = await evaluate(`document.querySelector('${candidates} strong').textContent`)
+      await typeText(term)
+      await waitFor(() => evaluate(`document.querySelector('${candidates} strong')?.textContent === ${JSON.stringify(term)}`), 'filtered candidate')
+      await key('Tab', 'Tab', 9)
+      assert.equal(await width(), basic)
+      assert.equal(await evaluate(`document.querySelector('${search} input').value`), term)
+      assert.ok(await evaluate(`document.querySelector('${search} [data-dropdown-label="검색 범위"]').checkVisibility()
+        && document.querySelector('${candidates}').checkVisibility()`))
+      await focusInput()
+      await waitFor(async () => await width() > basic, 'refocus restores expansion')
+      await evaluate(`document.querySelector('${feed} .record-period-row b').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))`)
+      assert.equal(await width(), basic)
+      await focusInput()
+      await option(0)
+      await waitFor(() => evaluate('historyReads.length === 1'), 'touched candidate reads complete history')
+      assert.deepEqual(await snapshot(), month, 'monthly list and period survive a delayed history GET')
+      assert.ok(await evaluate("document.querySelector('.record-period button[aria-label=\"이전 기간\"]').hasAttribute('data-button-pending')"))
+      await evaluate('historyReads[0].resolve()')
+      await waitFor(async () => (await snapshot())[0] === '전체기간 조회', 'full history publishes')
+      const firstSearch = await snapshot()
+      assert.ok(firstSearch[1].length > 0)
+      assert.ok(await evaluate(`['이전 기간', '다음 기간', '달력 열기'].every(label => periodNode.querySelector('button[aria-label="' + label + '"]').disabled)
+        && periodNode === document.querySelector('${feed} .record-period')`))
+      await typeText('')
+      await choose(1)
+      await waitFor(() => evaluate('historyReads.length === 2'), 'second search request')
+      assert.deepEqual(await snapshot(), firstSearch)
+      await typeText('')
+      await choose(2)
+      await waitFor(() => evaluate('historyReads.length === 3'), 'replacement search request')
+      await evaluate('historyReads[2].resolve(true)')
+      await waitFor(async () => (await snapshot())[1].length === 0, 'confirmed empty search')
+      assert.deepEqual(await snapshot(), ['전체기간 조회', []])
+      await evaluate('historyReads[1].resolve()')
+      await click('선택 해제', search + ' button')
+      await waitFor(async () => JSON.stringify(await snapshot()) === JSON.stringify(month), 'cached month is restored with its list')
+      assert.ok(await evaluate(`periodNode === document.querySelector('${feed} .record-period')`))
+      await click('달력 열기', feed + ' .record-period button')
+      await waitFor(() => evaluate("!!document.querySelector('dialog.record-calendar .record-calendar-grid button')"), 'calendar ready')
+      await click('달력 이전 달', 'dialog.record-calendar button')
+      const selectedDate = await waitFor(() => evaluate(`(() => {
+        const selected = document.querySelector('dialog.record-calendar .record-calendar-grid button:not(:disabled)')
+        return selected && selected.ariaLabel.slice(0,7).replace('-', '/') !== ${JSON.stringify(month[0])} && selected.ariaLabel
+      })()`), 'previous calendar month')
+      await click(selectedDate, 'dialog.record-calendar button')
+      await waitFor(async () => (await snapshot())[0] === selectedDate.slice(0, 7).replace('-', '/'), 'closed calendar publishes the selected month')
+      assert.deepEqual(exceptions, [])
+      return
+    }
+    if (focus === 'home-analysis') {
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+      await send('Page.navigate', { url: url + '?work03=1&tab=home' })
+      const sample = '[aria-label="디로딩 분석 진행률"]'
+      await waitFor(() => evaluate(`document.querySelector('${sample}')?.checkVisibility()`), 'home analysis preview')
+      const toggle = () => click('디로딩 분석', 'button[role=switch]')
+      const colors = () => evaluate(`(() => {
+        const icon = document.querySelector('header [data-moon-tone]')
+        const fill = icon.closest('header').querySelector('[data-deload-gauge] i')
+        return [getComputedStyle(icon).backgroundColor, fill?.style.width ?? null, fill && getComputedStyle(fill).backgroundColor]
+      })()`)
+      const blue = 'rgb(108, 147, 198)', mint = 'rgb(120, 184, 154)'
+      const orange = 'rgb(217, 141, 85)', yellow = 'rgb(214, 188, 101)', red = 'rgb(201, 103, 99)'
+      assert.deepEqual(await colors(), [blue, null, null], 'analysis starts off')
+      await toggle()
+      for (const [stage, moonColor, width, barColor] of [['0', blue, '0%', blue], ['2', blue, '25%', blue],
+        ['4', blue, '50%', blue], ['5', mint, '62.5%', yellow], ['6', mint, '75%', yellow],
+        ['7', mint, '87.5%', orange], ['8', mint, '100%', red]]) {
+        await evaluate(`(() => {
+          const select = document.querySelector('${sample}')
+          Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, '${stage}')
+          select.dispatchEvent(new Event('change', { bubbles: true }))
+        })()`)
+        await waitFor(async () => JSON.stringify(await colors()) === JSON.stringify([moonColor, width, barColor]), 'moon and unchanged gauge at ' + stage)
+      }
+      await toggle()
+      assert.deepEqual(await colors(), [blue, null, null], 'disabled at previously full progress')
+      assert.equal(await evaluate(`document.querySelector('${sample}').value`), '8')
+      await toggle()
+      assert.deepEqual(await colors(), [mint, '100%', red], 'resuming preserves the chosen progress')
+      assert.deepEqual(exceptions, [])
+      return
+    }
     if (focus === 'work03') {
       await send('Page.navigate', { url: url + '?work03=1' })
       await click('운동 현황')
@@ -187,7 +581,21 @@ async function openPreview() {
         Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'deload')
         select.dispatchEvent(new Event('change', { bubbles: true }))
       })()`)
-      await waitFor(() => evaluate("!document.querySelector('button[aria-label=\"성장 추적\"]')"), 'deload has no growth entry')
+      const analysis = '[aria-label="운동 분석 메뉴"]'
+      const getMenu = () => evaluate(`[...document.querySelectorAll('${analysis} button')].map(button => button.ariaLabel)`)
+      assert.deepEqual(await getMenu(), ['운동 현황', '성장 추적', '주간 근육 계획', '주간 근육 통계'])
+      await waitFor(() => evaluate("document.querySelector('[aria-label=\"주간 운동 요약\"] strong')?.textContent === '0:00'"), 'deload zero time')
+      await click('성장 추적')
+      assert.ok(await evaluate("document.body.innerText.includes('공식 승인 중량')"))
+      await evaluate(`(() => {
+        const input = document.querySelector('input[placeholder="과거 운동 검색"]')
+        input.focus()
+        input.select()
+      })()`)
+      await send('Input.insertText', { text: 'bench press' })
+      const growthResult = '.record-search ul li button'
+      await waitFor(() => evaluate(`[...document.querySelectorAll('${growthResult}')].some(button=>button.textContent.includes('벤치 프레스')&&button.querySelector('small')?.textContent === '가슴 · 대흉근 중부')`), 'official growth exercise classification')
+      await click('기록으로')
       await click('운동 현황')
       await click('이전 기간')
       await waitFor(() => evaluate("!!document.querySelector('.activity-trend-canvas [data-value]:not([data-value=\"0\"])')"), 'historical deload sets')
@@ -208,6 +616,11 @@ async function openPreview() {
         return !!button
       })()`), 'open all records')
       await waitFor(() => evaluate("document.body.innerText.includes('선택한 기간에 운동 기록이 없어요')"), 'current month has no performed deload')
+      await click('검색 범위: 루틴별', '.record-feed button')
+      await click('운동별')
+      const historyResults = '.record-feed .record-search ul'
+      await waitFor(() => evaluate(`[...document.querySelectorAll('${historyResults} small')].some(row => row.textContent === '등 · 광배근')`), 'history exercise classification')
+      await click('검색 닫기', '.record-feed button')
       await click('이전 기간')
       await waitFor(() => evaluate("document.body.innerText.includes('총 0:00')"), 'unmeasured duration')
       await click('달력 열기')

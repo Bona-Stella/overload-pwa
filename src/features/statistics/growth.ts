@@ -5,7 +5,7 @@ import * as v from '../workout-online/validation.ts'
 
 export type GrowthPeriod = '1' | '3' | '6' | 'all'
 export type GrowthExercise = {
-  standardExerciseId: string; name: string; aliases: string[]; regionCode: RegionCode | null; lastApprovalAt: string
+  standardExerciseId: string; name: string; aliases: string[]; regionCode: RegionCode | null; primaryMuscleName: string | null; lastApprovalAt: string
 }
 export type GrowthPoint = {
   id: string; placementId: string; routineName: string; previousWeightKg: string; approvedWeightKg: string
@@ -18,7 +18,7 @@ const date = (x: unknown): x is string => typeof x === 'string' && /^(?!0000)\d{
 const integer = (x: unknown): x is number => Number.isInteger(x) && Number(x) >= 0 && Number(x) <= 2147483647
 const kg = (x: unknown): x is string => typeof x === 'string' && /^(0|[1-9][0-9]{0,13})(\.[0-9]{0,5}[1-9])?$/.test(x)
 const growthExercise = (x: unknown) => v.object(x) && v.uuid(x.standardExerciseId) && v.name(x.name) && v.array(x.aliases, v.name)
-  && v.nullable(x.regionCode, v.regionCode) && v.instant(x.lastApprovalAt)
+  && v.nullable(x.regionCode, v.regionCode) && v.nullable(x.primaryMuscleName, v.name) && v.instant(x.lastApprovalAt)
 const bookmark = (x: unknown): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{1,240}$/.test(x)
 export const growthPoint = (x: unknown): x is GrowthPoint => v.object(x) && v.uuid(x.id) && v.uuid(x.placementId) && v.name(x.routineName)
   && kg(x.previousWeightKg) && kg(x.approvedWeightKg) && x.previousWeightKg !== x.approvedWeightKg && v.instant(x.occurredAt) && v.instant(x.recordedAt)

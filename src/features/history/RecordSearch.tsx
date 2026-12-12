@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
-import { ExerciseIcon } from '../../components/ExerciseIcon.tsx'
+import { recordExerciseOption } from '../statistics/record-exercise-option.tsx'
 import { SearchList } from '../../components/SearchList.tsx'
 import type { SearchOption } from '../../components/SearchList.tsx'
 import { Button } from '../../components/ui.tsx'
@@ -17,7 +17,7 @@ import { regionCodes } from '../workout-online/validation.ts'
 export type HistorySearch = {
   scope: 'ROUTINE' | 'EXERCISE'
   query: string
-  selected: { id: string; name: string } | null
+  selected: { id: string; name: string; searchBy?: HistorySearch['scope'] } | null
   region: string
 }
 
@@ -58,11 +58,7 @@ export function RecordSearch({ api, statistics, scope, revision, timeZone, enabl
         if (exercise) {
           const result = await statistics.performedExercises({ userId, dataGeneration },
             { kind: 'ALL', groupBy: 'EXERCISE', q: term, regionCode, cursor, sessionScope }, signal)
-          return { nextCursor: result.nextCursor, options: result.items.map(item => {
-            const group = catalogGroups[item.regionCode ?? (item.kind === 'CARDIO' ? 'CARDIO' : 'OTHER')]
-            return { id: item.key, name: item.name, description: item.aliases.join(' · ') || group.label,
-              icon: <ExerciseIcon kind={group.icon} /> }
-          }) }
+          return { nextCursor: result.nextCursor, options: result.items.map(item => ({ id: item.key, ...recordExerciseOption(item) })) }
         }
         const result = await api.closedRoutineCandidates({ userId, dataGeneration }, { q: term, cursor, sessionScope }, signal)
         return { nextCursor: result.nextCursor, options: result.items.map(item => ({
@@ -101,15 +97,16 @@ export function RecordSearch({ api, statistics, scope, revision, timeZone, enabl
   }, [active, load, term])
 
   return <SearchList scopes={scopes} scope={search.scope} renderScope={control => <SearchScopePopover {...control} />}
-    onScope={value => onChange({ ...search, scope: value === 'EXERCISE' ? 'EXERCISE' : 'ROUTINE', query: '', selected: null })}
+    onScope={value => onChange({ ...search, scope: value === 'EXERCISE' ? 'EXERCISE' : 'ROUTINE', query: '',
+      selected: search.selected && { ...search.selected, searchBy: search.selected.searchBy ?? search.scope } })}
     tags={exercise ? { label: '운동 부위', options: regions, selected: search.region,
-      onSelect: region => onChange({ ...search, region, selected: null }) } : undefined}
-    query={search.query} onQuery={query => onChange({ ...search, query, selected: query === search.selected?.name ? search.selected : null })}
+      onSelect: region => onChange({ ...search, region }) } : undefined}
+    query={search.query} onQuery={query => onChange({ ...search, query })}
     onSearchOpenChange={onOpen} clearClosesSearch options={current?.options ?? []} loading={busy && !current}
     resultsPending={busy && !!current && !pending?.cursor} issue={failure?.issue} disabled={!enabled}
     onSelect={id => {
       const option = current?.options.find(row => row.id === id)
-      if (option) onChange({ ...search, query: '', selected: { id, name: option.name } })
+      if (option) onChange({ ...search, query: '', selected: { id, name: option.name, searchBy: search.scope } })
     }}
     selected={search.selected?.name} onClear={() => onChange({ ...search, query: '', selected: null })}
     resultsFooter={failure ? <RefreshButton loading={busy} failure={failure.issue} onRefresh={() => void load(failure.cursor)} />

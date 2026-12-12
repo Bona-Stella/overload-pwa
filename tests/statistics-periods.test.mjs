@@ -8,6 +8,7 @@ import ts from 'typescript'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { StatisticsApi, periodFor } from '../src/features/statistics/api.ts'
+import { boundRecordPeriod, navigationTarget } from '../src/features/statistics/period-selection.ts'
 import { mountPanel } from './fixtures/statistics-panel-hooks.mjs'
 import { scope, OTHER } from './fixtures/workout-online-data.mjs'
 
@@ -39,13 +40,14 @@ function overview(owner, period, count) {
 function nodes(tree) {
   if (Array.isArray(tree)) return tree.flatMap(nodes)
   if (!tree || typeof tree !== 'object') return []
-  return [tree, ...nodes(tree.props?.children), ...nodes(tree.props?.action)]
+  return [tree, ...nodes(tree.props?.children), ...nodes(tree.props?.action), ...nodes(tree.props?.summaryIssue)]
 }
 function setup(t, owner = scope, freezeTime = true) {
   const events = new EventTarget()
   if (!globalThis.window) {
     globalThis.window = { history: { state: null }, scrollY: 0, scrollTo() {},
-      addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events), setInterval: () => 0, clearInterval: () => {} }
+      addEventListener: events.addEventListener.bind(events), removeEventListener: events.removeEventListener.bind(events),
+      dispatchEvent: events.dispatchEvent.bind(events), setInterval: () => 0, clearInterval: () => {} }
     globalThis.document = { activeElement: null }
     globalThis.HTMLElement = class {}
   }
@@ -153,9 +155,9 @@ test('first mode switch retains the committed mode and data, then cached switche
 test('switching from a month to a new week shares the pending weekly achievement read', async t => {
   const f = setup(t)
   f.open('activity'); await f.respond(7)
-  f.period({ ...f.control().value, mode: 'month' }); await f.respond(37)
+  f.period({ mode: 'month', anchor: '2026-10-01' }); await f.respond(37)
   const committed = f.control().value
-  const month = { mode: 'month', anchor: '2026-11-20' }, week = { ...month, mode: 'week' }
+  const month = { mode: 'month', anchor: '2026-10-20' }, week = { ...month, mode: 'week' }
   const before = f.requests.length
   f.period(month)
   const request = f.requests.at(-1)
@@ -294,6 +296,66 @@ test('failed requests offer a retry and retain the selected activity period',asy
   f.click('새로고침');requested(f,'month',-1);await f.respond(0)
   assert.equal(f.view().props.data.summary.completedSets,'0')
 })
+test('a DELOAD Overview failure still allows independent growth and history navigation', async t => {
+  const f = setup(t)
+  f.update({ sessionScope: 'DELOAD', workoutApi: {} })
+  f.requests.at(-1).reject(Error('Overview unavailable'))
+  await flush()
+  f.render()
+  assert.ok(f.view().props.summaryIssue)
+  f.open('growth')
+  assert.ok(nodes(f.render()).some(node => node.type === GrowthPanel))
+  f.back('성장 추적')
+  f.requests.at(-1).reject(Error('Overview still unavailable'))
+  await flush()
+  f.render()
+  f.open('history')
+  const feed = nodes(f.render()).find(node => node.type?.name === 'RecordFeed' && !node.props.recent)
+  assert.ok(feed, 'the history read prepares independently of the failed Overview')
+  feed.props.onReadSettled(true)
+  assert.ok(nodes(f.render()).some(node => node.type === RecordSubpageHeader && node.props.title === '전체 운동 이력'))
+})
+
+test('record periods bound saved future dates and retain the full current week and month across year end', () => {
+  const future = { mode: 'month', anchor: '2027-02-05' }
+  assert.deepEqual(boundRecordPeriod(future, '2026-12-31'), { mode: 'month', anchor: '2026-12-31' })
+  assert.equal(navigationTarget({ mode: 'month', anchor: '2026-12-31' }, '2026-12-31', undefined, 1), undefined)
+  assert.equal(navigationTarget({ mode: 'month', anchor: '2026-12-31' }, '2027-01-01', undefined, 1), '2027-01-01')
+  assert.equal(navigationTarget({ mode: 'week', anchor: '2026-12-28' }, '2026-12-28', undefined, 1), undefined)
+  assert.equal(navigationTarget({ mode: 'week', anchor: '2026-12-28' }, '2027-01-03', ['2027-01-04'], 1), undefined)
+  assert.equal(navigationTarget({ mode: 'week', anchor: '2026-12-21' }, '2027-01-04', ['2026-12-27', '2027-01-08'], 1), '2027-01-04')
+  assert.equal(navigationTarget({ mode: 'month', anchor: '2027-01-01' }, '2027-01-01', ['2026-11-15', '2027-02-01'], -1), '2026-11-01')
+})
+
+test('activity rejects future selections before issuing an Overview request in either mode', async t => {
+  const f = setup(t)
+  await f.respond(1)
+  f.open('activity')
+  await f.respond(2)
+  for (const mode of ['week', 'month']) {
+    const before = f.requests.length
+    f.period({ mode, anchor: '2026-12-01' })
+    assert.equal(f.requests.length, before)
+    assert.equal(f.control().value.anchor, '2026-11-03')
+  }
+})
+
+test('the visible record screen advances its upper date on the account calendar at midnight', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 31, 23, 59).getTime() })
+  const f = setup(t, scope, false)
+  f.open('activity')
+  await f.respond(1)
+  assert.equal(f.control().maxDate, '2026-12-31')
+  f.period({ mode: 'month', anchor: '2026-12-31' })
+  await f.respond(2)
+  assert.equal(navigationTarget(f.control().value, f.control().today, undefined, 1), undefined)
+  t.mock.timers.setTime(new Date(2027, 0, 1).getTime())
+  window.dispatchEvent(new Event('pageshow'))
+  f.render()
+  assert.equal(f.control().maxDate, '2027-01-01')
+  assert.equal(navigationTarget(f.control().value, f.control().today, undefined, 1), '2027-01-01')
+})
+
 test('growth and plan screens stop overview reads',async t=>{
   const f=setup(t);await f.respond(1);const count=f.requests.length
   f.open('growth');assert.equal(f.requests.length,count);assert.equal(f.requests.at(-1).signal.aborted,true)

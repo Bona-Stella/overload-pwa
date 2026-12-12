@@ -229,4 +229,28 @@
 .record-calendar-grid button[data-deload-start][data-deload-end]::before { border-radius:999px; }
 .record-calendar-grid button[aria-current='date'] > span { text-decoration:underline; text-underline-offset:2px; }
 .record-calendar-grid button small { min-height:12px; }
-.record-calendar-grid button small [role='img'] { width:12px; height:12px; color:var(--accent); }
+.record-calendar-grid button small [role='img'] { width:12px; height:12px; }
+.record-period > dialog.record-calendar {
+  /* Anchor using the space for six rows. The rendered dialog still sizes to its content. */
+  --calendar-top: max(calc(env(safe-area-inset-top) + 12px), calc((100dvh - 470px) / 2));
+  display:none;
+  position:fixed;
+  inset-block:var(--calendar-top) auto;
+  width:min(470px, calc(100% - max(24px, env(safe-area-inset-left) + env(safe-area-inset-right) + 16px)));
+  max-height:calc(100dvh - var(--calendar-top) - env(safe-area-inset-bottom) - 12px);
+  margin:0 auto;
+  padding:10px;
+  border:1px solid var(--border-subtle);
+  border-radius:0;
+  font-size:11px;
+  color:var(--text-primary);
+  background:var(--surface-card);
+  overflow:hidden;
+}
+.record-period > dialog.record-calendar[open] { display:grid; grid-template-rows:auto minmax(0, 1fr); align-items:stretch; gap:0; }
+dialog.record-calendar > .section-heading { display:grid; grid-template-columns:auto minmax(0, 1fr) auto auto; text-align:center; }
+.record-calendar-body { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+.record-calendar-body > .record-calendar-grid { margin-top:0; }
+@media (max-height:430px) { .record-calendar-body { scrollbar-gutter:stable; } }
+dialog.record-calendar::backdrop { background:var(--modal-scrim); backdrop-filter:none; }
+.calendar-read-issue { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:6px; }

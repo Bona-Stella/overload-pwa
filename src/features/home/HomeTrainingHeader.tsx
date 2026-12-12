@@ -16,10 +16,12 @@ export function HomeTrainingHeader({ analysis, protection, day, generalView = fa
     : '디로딩' + (day ? ' · ' + day + '일차' : '')
     : null
   const gaugeLabel = gauge ? gauge.label ?? '누적 미확정' : null
+  const analysisRunning = analysis?.enabled && analysis.calculationStatus !== 'PAUSED'
+    && analysis.calculationStatus !== 'AWAITING_TIME_ZONE' && analysis.calculationStatus !== 'DISABLED'
   const recommended = !protection && gauge && analysis?.recommendationReady
   const label = [statusLabel, gaugeLabel].filter(Boolean).join(' · ')
   const content = <>
-    <span className={protection ? styles.activeMoon : undefined}><DeloadMoon /></span>
+    <span><DeloadMoon tone={protection || analysisRunning && gauge?.aboveHalf ? 'deload' : 'normal'} /></span>
     {label && <b>{label}</b>}
     {recommended && <small className={styles.trainingRecommended}>추천</small>}
     {gauge && <DeloadGauge {...gauge} />}

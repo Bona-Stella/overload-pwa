@@ -25,19 +25,33 @@ export function SearchResults({options,onSelect,onDetail,onEndReached,disabled=f
 export function SearchList({scopes=[],scope='exercise',onScope,renderScope,tags,onDetail,query,onQuery,options,onSelect,selected,onClear,disabled,issue,emptyTitle='검색 결과가 없어요',emptyConfirmed=true,loading=false,resultsPending=false,resultsFooter,onEndReached,onCloseSearch,clearClosesSearch=false,showQueryClear=false,onSearchOpenChange,autoFocus=false,defaultOpen=false,closeOnSelect=true,closeOnOutside=true,resultsLabel='검색 결과',persistent=false,filterAction,renderResults,label='이름 검색'}:{
  scopes?:{id:string;name:string}[];scope?:string;onScope?:(value:string)=>void;renderScope?:(control:SearchScopeControl)=>ReactNode;tags?:SearchTags;onDetail?:(id:string,event:MouseEvent<HTMLButtonElement>)=>void;query:string;onQuery:(value:string)=>void;options:SearchOption[];onSelect:(id:string,event:MouseEvent<HTMLButtonElement>)=>void;selected?:string;onClear:()=>void;disabled?:boolean;issue?:string;emptyTitle?:string;emptyConfirmed?:boolean;loading?:boolean;resultsPending?:boolean;resultsFooter?:ReactNode;onEndReached?:()=>void;onCloseSearch?:()=>void;clearClosesSearch?:boolean;showQueryClear?:boolean;onSearchOpenChange?:(open:boolean)=>void;autoFocus?:boolean;defaultOpen?:boolean;closeOnSelect?:boolean;closeOnOutside?:boolean;resultsLabel?:string;persistent?:boolean;filterAction?:ReactNode;renderResults?:()=>ReactNode;label?:string
 }){
- const [state,setState]=useState<{mode:'IDLE'|'EDITING'|'SELECTED';hideScope:boolean}>(()=>({mode:autoFocus||defaultOpen?'EDITING':selected?'SELECTED':'IDLE',hideScope:autoFocus}))
- const mode=state.mode==='SELECTED'&&!selected?'IDLE':state.mode,open=persistent||mode==='EDITING',id=useId(),region=useRef<HTMLDivElement>(null)
+ const [phase,setPhase]=useState<'IDLE'|'EDITING'|'SELECTED'>(()=>autoFocus||defaultOpen?'EDITING':selected?'SELECTED':'IDLE')
+ const input=useRef<HTMLInputElement>(null)
+ const expands=scopes.length>1
+ const mode=phase==='SELECTED'&&!selected?'IDLE':phase,open=persistent||mode==='EDITING',id=useId(),region=useRef<HTMLDivElement>(null)
  const canClearQuery=showQueryClear&&open&&!!query
- const changeQuery=(value:string)=>{setState({mode:'EDITING',hideScope:true});onQuery(value)}
+ const changeQuery=(value:string)=>{setPhase('EDITING');onQuery(value)}
  useEffect(()=>{onSearchOpenChange?.(open)},[open,onSearchOpenChange])
- const edit=()=>{if(mode!=='EDITING')onQuery(selected??query);setState({mode:'EDITING',hideScope:true})}
- const close=()=>{setState({mode:selected?'SELECTED':'IDLE',hideScope:false});onCloseSearch?.()}
- const openScope=()=>setState({mode:'EDITING',hideScope:false})
+ const edit=()=>{if(mode!=='EDITING')onQuery(selected??query);setPhase('EDITING')}
+ const close=()=>{setPhase(selected?'SELECTED':'IDLE');onCloseSearch?.()}
+ const openScope=()=>setPhase('EDITING')
  const changeScope=(value:string)=>{onScope?.(value);openScope()}
- useEffect(()=>{if(persistent||!open||!closeOnOutside)return;const outside=(e:PointerEvent)=>{if(!region.current?.getClientRects().length)return;if(e.target instanceof Node&&!region.current?.contains(e.target)){setState({mode:selected?'SELECTED':'IDLE',hideScope:false});onCloseSearch?.()}};document.addEventListener('pointerdown',outside);return()=>document.removeEventListener('pointerdown',outside)},[persistent,open,closeOnOutside,selected,onCloseSearch])
+ useEffect(() => {
+  if (!open || !expands && (persistent || !closeOnOutside)) return
+  const pointerDown = (event: PointerEvent) => {
+   if (!(event.target instanceof Node) || !region.current?.getClientRects().length) return
+   if (expands) {
+    if (document.activeElement === input.current && !input.current?.parentElement?.contains(event.target)) input.current?.blur()
+    return
+   }
+   if (!region.current.contains(event.target)) { setPhase(selected ? 'SELECTED' : 'IDLE'); onCloseSearch?.() }
+  }
+  document.addEventListener('pointerdown', pointerDown)
+  return () => document.removeEventListener('pointerdown', pointerDown)
+ }, [expands, persistent, open, closeOnOutside, selected, onCloseSearch])
  const retainedQuery=clearClosesSearch&&mode==='IDLE'&&!!query
  const action=()=>{
-  if(mode==='SELECTED'||retainedQuery||mode==='EDITING'&&(!query||clearClosesSearch)){onClear();setState({mode:'IDLE',hideScope:false});region.current?.querySelector('input')?.blur();return}
+  if(mode==='SELECTED'||retainedQuery||mode==='EDITING'&&(!query||clearClosesSearch)){onClear();setPhase('IDLE');input.current?.blur();return}
   if(mode==='EDITING'){onQuery('');region.current?.querySelector('input')?.focus();return}
   edit();region.current?.querySelector('input')?.focus()
  }
@@ -52,12 +66,12 @@ export function SearchList({scopes=[],scope='exercise',onScope,renderScope,tags,
    e.preventDefault();buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(at+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus()
   }
  }}>
-  <div className={'record-search-inputs '+searchStyles.controls} data-expanded={state.hideScope||scopes.length<=1?true:undefined}>
-   {scopes.length>1&&(renderScope
-    ?<div hidden={state.hideScope}>{!state.hideScope&&renderScope({options:scopes,value:scope,disabled,onOpen:openScope,onChange:changeScope})}</div>
-    :<label hidden={state.hideScope}><span className="sr-only">검색 범위</span><select aria-label="검색 범위" value={scope} disabled={disabled} onFocus={openScope} onPointerDown={openScope} onChange={e=>changeScope(e.target.value)}>{scopes.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>)}
+  <div className={'record-search-inputs '+searchStyles.controls} data-expandable={expands||undefined} data-expanded={!expands||undefined}>
+   {expands&&(renderScope
+    ?<div className={searchStyles.scope}>{renderScope({options:scopes,value:scope,disabled,onOpen:openScope,onChange:changeScope})}</div>
+    :<label className={searchStyles.scope}><span className="sr-only">검색 범위</span><select aria-label="검색 범위" value={scope} disabled={disabled} onFocus={openScope} onPointerDown={openScope} onChange={e=>changeScope(e.target.value)}>{scopes.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>)}
    <div className={'search-input-wrap'+(canClearQuery?' '+searchStyles.queryWithClear:'')}>
-    <label htmlFor={id}><span className="sr-only">{label}</span><input id={id} type={clearClosesSearch?'text':'search'} inputMode={clearClosesSearch?'search':undefined} placeholder={label} autoComplete="off" autoFocus={autoFocus} value={mode==='SELECTED'?selected??query:query} disabled={disabled} onFocus={edit} onPointerDown={edit} onClick={edit} onChange={e=>changeQuery(e.target.value)}/></label>
+    <label htmlFor={id}><span className="sr-only">{label}</span><input ref={input} id={id} type={clearClosesSearch?'text':'search'} inputMode={clearClosesSearch?'search':undefined} placeholder={label} autoComplete="off" autoFocus={autoFocus} value={mode==='SELECTED'?selected??query:query} disabled={disabled} onFocus={edit} onPointerDown={edit} onClick={edit} onChange={e=>changeQuery(e.target.value)}/></label>
     {canClearQuery&&<button type="button" className={'quiet '+searchStyles.queryClear} disabled={disabled} aria-label="검색어 삭제" onPointerDown={e=>e.preventDefault()} onClick={()=>{changeQuery('');region.current?.querySelector('input')?.focus()}}>
       <Icon icon={searchClear} />
     </button>}
@@ -66,11 +80,11 @@ export function SearchList({scopes=[],scope='exercise',onScope,renderScope,tags,
     <Icon icon={mode==='IDLE'&&!retainedQuery ? searchOpen : searchClear} />
    </button>}
   </div>
-  {tags&&open&&<div className={styles.filters}>{!tags.hideLabel&&<p className={styles.filterLabel}>{tags.label}</p>}<div className={filterAction ? searchStyles.filterBar : undefined}><div className={`${filterStyles.strip} ${styles.filterStrip}`} role="group" aria-label={tags.label+' 필터'}>{tags.options.map(tag=><button type="button" key={tag.id} disabled={disabled} aria-pressed={tags.selected===tag.id} onClick={()=>{tags.onSelect(tag.id);setState({mode:'EDITING',hideScope:false})}}><span>{tag.name}</span></button>)}</div>{filterAction}</div></div>}
+  {tags&&open&&<div className={styles.filters}>{!tags.hideLabel&&<p className={styles.filterLabel}>{tags.label}</p>}<div className={filterAction ? searchStyles.filterBar : undefined}><div className={`${filterStyles.strip} ${styles.filterStrip}`} role="group" aria-label={tags.label+' 필터'}>{tags.options.map(tag=><button type="button" key={tag.id} disabled={disabled} aria-pressed={tags.selected===tag.id} onClick={()=>{tags.onSelect(tag.id);setPhase('EDITING')}}><span>{tag.name}</span></button>)}</div>{filterAction}</div></div>}
   {open&&<>{options.length>0 && (renderResults ? renderResults() : <SearchResults onDetail={onDetail} onEndReached={onEndReached} options={options} label={resultsLabel} disabled={disabled} pending={resultsPending} onSelect={(id,event)=>{
     if(closeOnSelect)region.current?.querySelector('input')?.blur()
     onSelect(id,event)
-    if(closeOnSelect)setState({mode:'SELECTED',hideScope:false})
+    if(closeOnSelect)setPhase('SELECTED')
   }}/>)} {!options.length && (issue ? <ContentError embedded title={issue} /> : loading ? !resultsPending && <LoadingSkeleton layout="row" label="검색 목록을 불러오고 있어요." /> : emptyConfirmed && <EmptyState embedded icon={<FeedbackIcon name="search" size={24} />} title={emptyTitle} />)}{resultsFooter}</>}
  </div>
 }

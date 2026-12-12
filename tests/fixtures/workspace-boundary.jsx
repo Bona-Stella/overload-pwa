@@ -142,7 +142,7 @@ window.openRecordBoundary = tab => {
 window.openGraphBoundary = () => {
   window.openRecordBoundary('history')
   const scope = window.boundaryState.scope
-  const exercise = { standardExerciseId: EXERCISE, name: '벤치프레스', aliases: [], regionCode: 'CHEST', lastApprovalAt: '2026-11-01T09:00:00Z' }
+  const exercise = { standardExerciseId: EXERCISE, name: '벤치프레스', aliases: [], regionCode: 'CHEST', primaryMuscleName: '대흉근 중부', lastApprovalAt: '2026-11-01T09:00:00Z' }
   window.graphBoundary = {
     schedule: { activeId: ROUTINE, presets: [
       { id: ROUTINE, version: '1', name: '테스트 계획', assignments: [{ routineId: ROUTINE }] },

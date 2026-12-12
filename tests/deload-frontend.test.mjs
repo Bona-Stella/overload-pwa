@@ -54,16 +54,20 @@ test('deload analysis distinguishes INITIAL, OFF, uncertainty and confirmed serv
   assert.equal(deloadProgress(pending).label, null)
   assert.equal(deloadProgress(off), null)
   assert.deepEqual(deloadProgress({ ...confirmed, confirmedWeeks: { numerator: '2141', denominator: '180' } }),
-    { label: '11.8/8주', fill: 100, color: '#C96763' })
+    { label: '11.8/8주', fill: 100, color: '#C96763', aboveHalf: true })
   assert.deepEqual(deloadProgress({ ...confirmed, confirmedWeeks: { numerator: '5', denominator: '3' } }),
-    { label: '1.6/8주', fill: 20.83, color: 'var(--normal-accent)' })
+    { label: '1.6/8주', fill: 20.83, color: 'var(--normal-accent)', aboveHalf: false })
   const displayWeeks = { numerator: '6', denominator: '1' }
   for (const actual of [initial, pending, off, confirmed, { ...initial, calculationStatus: 'PAUSED' }]) {
     const reserved = await make({ ...actual, displayWeeks }).analysis(scope, signal)
-    assert.deepEqual(deloadProgress(reserved), { label: '6/8주', fill: 75, color: '#D6BC65' })
+    assert.deepEqual(deloadProgress(reserved), { label: '6/8주', fill: 75, color: '#D6BC65', aboveHalf: true })
     assert.deepEqual(analysisWeeks(reserved), analysisWeeks(actual))
     assert.equal(reserved.recommendationReady, actual.recommendationReady)
   }
+  assert.equal(deloadProgress({ ...confirmed, confirmedWeeks: { numerator: '4', denominator: '1' } }).aboveHalf, false)
+  const justAboveHalf = deloadProgress({ ...confirmed, confirmedWeeks: { numerator: '400001', denominator: '100000' } })
+  assert.equal(justAboveHalf.fill, 50)
+  assert.equal(justAboveHalf.aboveHalf, true)
   await assert.rejects(make({ ...initial, displayWeeks: { numerator: '6', denominator: '0' } }).analysis(scope, signal), { code: 'RESPONSE_INVALID' })
   await assert.rejects(make({ ...initial, dataGeneration: '0' }).analysis(scope, signal), { code: 'DATA_GENERATION_MISMATCH' })
 })

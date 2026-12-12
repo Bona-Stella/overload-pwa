@@ -2,7 +2,8 @@
 .search[data-persistent] .controls[data-expanded] { grid-template-columns: minmax(0, 1fr); }
 .filterBar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .search .controls[data-expanded] { grid-template-columns:minmax(0,1fr) 42px; }
-.search .controls > label[hidden] { display:none; }
+.search .controls[data-expandable]:has(input:focus) { grid-template-columns:minmax(0,1fr) 42px; }
+.search .controls[data-expandable]:has(input:focus) > .scope { display:none; }
 .search .controls input { height:44px; min-height:44px; padding:8px 12px; border-radius:999px; }
 .search .controls .queryWithClear input { padding-inline-end:44px; }
 .search .queryClear {

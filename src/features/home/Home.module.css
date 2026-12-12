@@ -107,7 +107,6 @@
 .trainingPeriodGauge b { white-space:nowrap; }
 .trainingRecommended { color:var(--status-warning); white-space:nowrap; }
 .trainingButton > span:first-child { display:flex; }
-.activeMoon > span { background:var(--deload-accent); }
 @media (max-width: 360px) {
   .homeHeader:has([data-training-protection='ACTIVE']) { gap: 0; margin-inline: calc(3px - var(--space-page)); }
   .trainingEntry[data-training-protection='ACTIVE'] { gap: 0; }

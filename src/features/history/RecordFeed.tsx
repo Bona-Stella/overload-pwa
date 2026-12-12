@@ -18,14 +18,15 @@ import { usePageRead } from '../../app/usePageRead.ts'
 import type { WorkoutApi } from '../workout-online/api.ts'
 import type { ClosedPage, ClosedQuery, ClosedSummary, Scope } from '../workout-online/types.ts'
 import { boundaryError, readAccessDenied } from '../home/load.ts'
-import { addDays } from '../home/model.ts'
+import { addDays, dateInZone } from '../home/model.ts'
 import { PeriodControls } from '../statistics/PeriodControls.tsx'
+import type { CalendarBands, CalendarRead } from '../statistics/PeriodControls.tsx'
 import type { PeriodSelection } from '../statistics/period-selection.ts'
 import { recordWeek, mergeRecordPages } from './record-feed.ts'
 import { useRecordPreview } from '../statistics/RecordDisplayContext.ts'
 import styles from '../statistics/RecordMain.module.css'
 import activityStyles from '../statistics/Activity.module.css'
-import { deloadMonths } from '../statistics/period-selection.ts'
+import { boundRecordPeriod, deloadMonths } from '../statistics/period-selection.ts'
 import type { StatisticsApi } from '../statistics/api.ts'
 import { RecordSearch } from './RecordSearch.tsx'
 import type { HistorySearch } from './RecordSearch.tsx'
@@ -65,54 +66,69 @@ export function SessionRecordCard({ row, onOpen }: { row: ClosedSummary; onOpen:
   </button>
 }
 
-export type RecordFeedPage = { key: string; revision: string; page: ClosedPage }
+export type RecordFeedPage = { key: string; context: string; revision: string; searching: boolean; page: ClosedPage }
 const readIssue = '운동 기록을 불러오지 못했어요.'
 
-export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent = false, timeZone, cached, onPage,
-  enabled = true, deletedRecords, onViewAll, refreshRef, statistics, searchCache, onReadSettled, sessionScope, deloadBands, readCalendar }: {
+export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent = false, timeZone, today: accountToday, cached, onPage,
+  enabled = true, deletedRecords, onViewAll, refreshRef, statistics, searchCache, onReadSettled, sessionScope, calendarBands, readCalendar }: {
   api: WorkoutApi; scope: Scope; refreshKey: string; onOpen: (id: string) => void; onInvalid: (error: unknown) => void
-  recent?: boolean; timeZone?: string | null; enabled?: boolean; onViewAll?: () => void; refreshRef?: Ref<() => Promise<void>>
+  recent?: boolean; timeZone?: string | null; today?: string; enabled?: boolean; onViewAll?: () => void; refreshRef?: Ref<() => Promise<void>>
   deletedRecords?: ReadonlySet<string>; statistics?: StatisticsApi
   searchCache?: { page: RecordFeedPage | null; setPage: Dispatch<SetStateAction<RecordFeedPage | null>> }
   cached: RecordFeedPage | null; onPage: Dispatch<SetStateAction<RecordFeedPage | null>>
   onReadSettled?: (settled: boolean) => void
   sessionScope?: import('../statistics/api.ts').RecordSessionScope
-  deloadBands?: import('../deload/presentation.ts').DeloadBand[]
-  readCalendar?: import('../statistics/PeriodControls.tsx').CalendarRead
+  calendarBands?: CalendarBands
+  readCalendar?: CalendarRead
 }) {
   const preview = useRecordPreview()
   const browserZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const today = preview?.today ?? new Intl.DateTimeFormat('sv-SE', { timeZone: timeZone ?? browserZone }).format(new Date())
+  const today = preview?.today ?? accountToday ?? dateInZone(new Date(), timeZone ?? browserZone)
   const { userId, dataGeneration } = scope
   const identity = userId + ':' + dataGeneration
   const [period, setPeriod] = useScreenHistory<PeriodSelection>('history-month:' + identity + ':' + sessionScope, { mode: 'month', anchor: today })
   const [search, setSearch] = useScreenHistory<HistorySearch>('history-candidates:' + identity + ':' + sessionScope,
     { scope: 'ROUTINE', query: '', selected: null, region: 'ALL' })
   const [open, setOpen] = useState(false)
-  const editing = !recent && open
   const [monthTransition, setMonthTransition] = useState<{ period: PeriodSelection; origin: PeriodSelection } | null>(null)
   const [monthIssue, setMonthIssue] = useState<string | null>(null)
   const target = !recent ? search.selected?.id : undefined
-  const visiblePeriod = period
+  const searchBy = search.selected?.searchBy ?? search.scope
+  const visiblePeriod = boundRecordPeriod(period, today)
+  useLayoutEffect(() => {
+    if (enabled && !recent && period.anchor > today) setPeriod(value => boundRecordPeriod(value, today), true)
+  }, [enabled, recent, period.anchor, today, setPeriod])
   const month = visiblePeriod.anchor.slice(0, 7)
   const request = useMemo<ClosedQuery>(() => {
     if (recent) return { view: 'RECENT_7_DAYS', timeZone: browserZone, sessionScope }
-    if (target) return { view: 'SEARCH', searchBy: search.scope, target, sessionScope }
+    if (target) return { view: 'SEARCH', searchBy, target, sessionScope }
     return { view: 'MONTH', month, sessionScope }
-  }, [recent, browserZone, search.scope, target, month, sessionScope])
+  }, [recent, browserZone, searchBy, target, month, sessionScope])
   const searching = request.view === 'SEARCH'
-  const setPage = searching && searchCache ? searchCache.setPage : onPage
+  const setSearchPage = searchCache?.setPage
+  const setPage = searching && setSearchPage ? setSearchPage : onPage
   const pageCache = searching && searchCache ? searchCache.page : cached
-  const canRead = enabled && !editing
-  const key = JSON.stringify([identity, request, recent ? today : null])
+  const canRead = enabled
+  const context = JSON.stringify([identity, sessionScope, timeZone ?? browserZone, recent ? today : null])
+  const key = JSON.stringify([context, request])
   const revision = refreshKey
   const monthRead = usePageRead(canRead && !recent && !searching)
   const cancelMonthRead = monthRead.cancel
   useLayoutEffect(() => cancelMonthRead, [sessionScope, cancelMonthRead])
-  const queuedMonth = canRead && !searching && monthTransition?.origin === period ? monthTransition.period : undefined
+  const queuedMonth = canRead && !searching && monthTransition?.origin === period && monthTransition.period.anchor <= today
+    ? monthTransition.period : undefined
   if (monthTransition && !queuedMonth) setMonthTransition(null)
   const matching = pageCache?.key === key ? pageCache : null
-  const page = matching?.page
+  const [published, setPublished] = useState<RecordFeedPage | null>(null)
+  const ready = matching?.revision === revision ? matching : null
+  if (ready && ready !== published) setPublished(ready)
+  const displayed = ready ?? (published?.context === context ? published : matching)
+  const page = displayed?.page
+  const displayedSearch = displayed?.searching ?? false
+  const displayedMonth = !displayedSearch && page?.range.fromDate
+  const periodShown = displayedMonth && displayedMonth.slice(0, 7) !== month
+    ? { ...visiblePeriod, anchor: displayedMonth }
+    : visiblePeriod
   const [failure, setFailure] = useState<{ key: string; revision: string; issue: string; cursor?: string } | null>(null)
   const issue = failure?.key === key && failure.revision === revision ? failure : null
   const [pending, setPending] = useState<{ key: string; cursor?: string } | null>(null)
@@ -130,12 +146,16 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
     try {
       const next = await readWithDeadline(abort.signal, signal => api.closed({ userId, dataGeneration }, { ...request, cursor }, signal))
       if (abort.signal.aborted) return
-      setPage(old => ({ key, revision, page: mergeRecordPages(cursor && old?.key === key ? old.page : undefined, next) }))
+      setPage(old => ({ key, context, revision, searching, page: mergeRecordPages(cursor && old?.key === key ? old.page : undefined, next) }))
       setFailure(null)
     } catch (error) {
       if (abort.signal.aborted) return
       const denied = boundaryError(error) || readAccessDenied(error)
-      if (denied) setPage(null)
+      if (denied) {
+        onPage(null)
+        setSearchPage?.(null)
+        setPublished(null)
+      }
       setFailure({ key, revision, issue: readFailure(error, readIssue),
         cursor: denied || (error as {code?: string})?.code === 'INVALID_REQUEST' ? undefined : cursor })
       if (boundaryError(error)) invalid.current(error)
@@ -143,7 +163,7 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
       if (flight.current === abort) flight.current = null
       setPending(current => current === attempt ? null : current)
     }
-  }, [api, userId, dataGeneration, canRead, key, request, revision, setPage])
+  }, [api, userId, dataGeneration, canRead, key, context, request, revision, searching, setPage, onPage, setSearchPage])
   const loadedRevision = matching?.revision
   useEffect(() => {
     const timer = canRead && loadedRevision !== revision
@@ -158,6 +178,7 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
   useImperativeHandle(refreshRef, () => load, [load])
 
   function changeMonth(next: PeriodSelection) {
+    if (next.anchor > today || searching || displayedSearch) return
     setMonthIssue(null)
     if (queuedMonth) return
     if (next.anchor.slice(0, 7) === month) {
@@ -170,12 +191,16 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
     const target: ClosedQuery = { view: 'MONTH', month: next.anchor.slice(0, 7), sessionScope }
     void monthRead.read(signal => api.closed(scope, target, signal), result => {
       flight.current?.abort()
-      setPage({ key: JSON.stringify([identity, target, null]), revision, page: result })
+      onPage({ key: JSON.stringify([context, target]), context, revision, searching: false, page: result })
       setMonthTransition(null)
       setPeriod(next, true)
     }, error => {
       setMonthTransition(null)
-      if (boundaryError(error) || readAccessDenied(error)) setPage(null)
+      if (boundaryError(error) || readAccessDenied(error)) {
+        onPage(null)
+        setSearchPage?.(null)
+        setPublished(null)
+      }
       if (boundaryError(error)) invalid.current(error)
       setMonthIssue(readFailure(error, readIssue))
     })
@@ -183,7 +208,7 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
 
   const rows = page?.sessions.filter(row => !deletedRecords?.has(row.id)) ?? []
   const hasVerifiedPage = !!page
-  const settled = enabled && !editing && !busy && (!!hasVerifiedPage || !!issue)
+  const settled = enabled && !busy && (!!hasVerifiedPage || !!issue)
   useLayoutEffect(() => { onReadSettled?.(settled) }, [onReadSettled, settled])
   const feedback = useReadErrorToast(enabled ? monthIssue ?? (hasVerifiedPage && !busy ? issue?.issue : undefined) : undefined)
   const retry = <RefreshButton disabled={!enabled} loading={busy} failure={issue?.issue} onRefresh={() => void load(issue?.cursor)} />
@@ -194,29 +219,30 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
       {onViewAll && <Button compact variant="quiet" onClick={onViewAll}>전체 보기 {iconGlyphs.next}</Button>}
     </div>}
     {!recent && <Card className={activityStyles.trend}>
-      {!editing && !searching && <PeriodControls variant="activity" value={visiblePeriod} pendingValue={queuedMonth} onChange={changeMonth}
-        today={today} deloadBands={deloadBands} navigationDates={deloadBands && deloadMonths(deloadBands)} readCalendar={readCalendar} monthOnly compact />}
+      <PeriodControls variant="activity" value={periodShown} pendingValue={queuedMonth} onChange={changeMonth}
+        entireHistory={displayedSearch} changingHistory={searching !== displayedSearch || periodShown !== visiblePeriod}
+        today={today} maxDate={today} active={enabled} calendarScope={JSON.stringify([identity, sessionScope, timeZone ?? browserZone])}
+        calendarBands={calendarBands} deload={sessionScope === 'DELOAD'}
+        navigationDates={sessionScope === 'DELOAD' ? deloadMonths(calendarBands?.bands ?? []) : undefined} readCalendar={readCalendar} monthOnly compact />
       {statistics && <RecordSearch api={api} statistics={statistics} scope={scope} timeZone={timeZone ?? browserZone}
         revision={revision} enabled={enabled} open={open} onOpen={setOpen} search={search} sessionScope={sessionScope}
         onChange={value => setSearch(value, true)} onInvalid={onInvalid} />}
     </Card>}
-    {!editing && <>
-      <div className="stack" aria-busy={busy || !!queuedMonth || undefined}>
-        {!hasVerifiedPage && (issue ? <ContentError title={readIssue} action={retry} /> : <RecordCardPlaceholder />)}
-        {hasVerifiedPage && !rows.length && <EmptyState icon={<FeedbackIcon name={searching ? 'search' : 'record'} size={24} />}
-          title={searching ? '검색 결과가 없어요' : recent ? '최근 7일간 운동 기록이 없어요' : '선택한 기간에 운동 기록이 없어요'} />}
-        {rows.map((row, index) => {
-          const week = recordWeek(row.recordDate)
-          const header = !recent && (index === 0 || week.key !== recordWeek(rows[index - 1].recordDate).key)
-          return <Fragment key={row.id}>{header && <div className="record-week"><b>{week.title}</b><hr /><span>{week.range}</span></div>}
-            <SessionRecordCard row={row} onOpen={onOpen} />
-          </Fragment>
-        })}
-      </div>
-      {page?.nextCursor && <Button loading={loadingMore} pending={!!queuedMonth || busy && !loadingMore} disabled={!enabled || !!issue && !issue.cursor}
-        onClick={() => void load(page.nextCursor!)}>이전 기록 더 불러오기</Button>}
-      {issue && hasVerifiedPage && retry}
-    </>}
+    <div className="stack" aria-busy={busy || !!queuedMonth || undefined}>
+      {!hasVerifiedPage && (issue ? <ContentError title={readIssue} action={retry} /> : <RecordCardPlaceholder />)}
+      {hasVerifiedPage && !rows.length && <EmptyState icon={<FeedbackIcon name={displayedSearch ? 'search' : 'record'} size={24} />}
+        title={displayedSearch ? '검색 결과가 없어요' : recent ? '최근 7일간 운동 기록이 없어요' : '선택한 기간에 운동 기록이 없어요'} />}
+      {rows.map((row, index) => {
+        const week = recordWeek(row.recordDate)
+        const header = !recent && (index === 0 || week.key !== recordWeek(rows[index - 1].recordDate).key)
+        return <Fragment key={row.id}>{header && <div className="record-week"><b>{week.title}</b><hr /><span>{week.range}</span></div>}
+          <SessionRecordCard row={row} onOpen={onOpen} />
+        </Fragment>
+      })}
+    </div>
+    {page?.nextCursor && <Button loading={loadingMore} pending={!!queuedMonth || displayed?.key !== key || busy && !loadingMore} disabled={!enabled || !!issue && !issue.cursor}
+      onClick={() => void load(page.nextCursor!)}>이전 기록 더 불러오기</Button>}
+    {issue && hasVerifiedPage && retry}
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </section>
 }

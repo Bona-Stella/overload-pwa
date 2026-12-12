@@ -96,14 +96,15 @@ export function routineList(v: unknown): v is RoutineList {
     && unique(v.routines as RoutineList['routines'])
 }
 const meta=(v:Record<string,unknown>)=>(v.tag===undefined||v.tag===null||routineTags.includes(v.tag as typeof routineTags[number]))&&(v.createdAt===undefined||v.createdAt===null||instant(v.createdAt))
-export function routine(v: unknown): v is Routine {
-  return object(v) && uuid(v.userId) && counter(v.dataGeneration) && uuid(v.id) && counter(v.version) && name(v.name) && meta(v)
-    && array(v.weightPlacements, x => object(x) && uuid(x.id) && uuid(x.standardExerciseId) && name(x.exerciseName) && targets(x) && equipment(x)
-      && (x.loadSemantics === undefined || loadSemantics(x.loadSemantics))
-      && (x.loadSemantics !== 'ASSISTANCE' || x.loadType === 'STACK')
-      && weightKg(x.initialWeightKg) && weightKg(x.approvedWeightKg) && nullable(x.deletedAt, instant))
-    && array(v.cardioPlacements, x => object(x) && uuid(x.id) && cardioPlan(x.plan) && nullable(x.deletedAt, instant))
-    && unique([...(v.weightPlacements as Routine['weightPlacements']), ...(v.cardioPlacements as Routine['cardioPlacements'])])
+type PlannedRoutine = import('./types.ts').PlannedRoutine
+export function routine(value: unknown): value is Routine {
+  return routinePlan(value, false)
+}
+export function routinePlan(value: unknown, deload: boolean): value is PlannedRoutine {
+  return object(value) && uuid(value.userId) && counter(value.dataGeneration) && uuid(value.id) && counter(value.version) && name(value.name) && meta(value)
+    && array(value.weightPlacements, row => originWeight(row) && (deload || object(row) && weightKg(row.approvedWeightKg)))
+    && array(value.cardioPlacements, originCardio)
+    && unique([...(value.weightPlacements as PlannedRoutine['weightPlacements']), ...(value.cardioPlacements as Routine['cardioPlacements'])])
 }
 function calendarDate(value: unknown) {
   if (!text(value) || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) return false

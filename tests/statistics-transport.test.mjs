@@ -200,7 +200,7 @@ test('growth body tags reach authenticated transport and reject unsupported or m
 
 test('growth preserves approval-only candidates and their reviewed search metadata', async () => {
   const exercise = { standardExerciseId: EXERCISE, name: '검수 로우', aliases: ['다른 이름'], regionCode: 'BACK',
-    lastApprovalAt: '2026-11-01T00:00:00Z' }
+    primaryMuscleName: '광배근', lastApprovalAt: '2026-11-01T00:00:00Z' }
   const f = await connected(() => json({ ...envelope(), query: '다른 이름', offset: 0, exercises: [exercise], nextOffset: 50 }))
   const result = await f.statistics.growth.search(scope, '3', zone, '   다른 이름  ', 0, signal(), 'BACK')
   assert.deepEqual(result.exercises, [exercise])

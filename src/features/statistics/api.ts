@@ -1,6 +1,6 @@
 import type { WorkoutTransport } from '../workout-online/api.ts'
 import { WorkoutApiError } from '../workout-online/api.ts'
-import type { Equipment, RegionCode, Scope } from '../workout-online/types.ts'
+import type { Equipment, PlannedRoutine, RegionCode, Scope } from '../workout-online/types.ts'
 import * as v from '../workout-online/validation.ts'
 import { GrowthApi } from './growth.ts'
 
@@ -31,7 +31,7 @@ export type TrendSelection = { dimension: 'ALL'; target?: never }
 type TrendTotal = { completedSets: string; volumeKg: string | null }
 export type ActivityTrend = Scope & { range: Period; dimension: TrendSelection['dimension']; target: string | null; days: (TrendTotal & { date: string })[]; totals: TrendTotal }
 export type PlannedDay = { date: string; status: 'UNKNOWN' | 'BEFORE_REGISTRATION' | 'REST' | 'PLANNED' | 'UNVERIFIABLE' | 'PENDING'; scheduleVersion: string | null;
-  plan: import('../workout-online/types.ts').Routine | null; reviewStatus: string | null; reviewRevision: string | null;
+  plan: PlannedRoutine | null; reviewStatus: string | null; reviewRevision: string | null;
   achievement: { plannedExercises: number | null; completedExercises: number | null; selectedSessionId: string | null;
     displayStatus: import('../workout-online/types.ts').AchievementStatus | 'REST' | 'PENDING' | 'MISSED' | 'SCHEDULED';
     officialFraction: { numerator: string; denominator: string } | null } }
@@ -95,7 +95,7 @@ function facts(x: unknown): x is Statistics {
     && v.array(x.cardio, c => v.object(c) && v.name(c.kind) && v.name(c.name) && v.counter(c.activeMs) && v.nullable(c.distanceKm, decimal) && v.counter(c.recordsWithoutDistance))
 
 }
-export function overview(x: unknown): x is Overview {
+export function overview(x: unknown, sessionScope?: RecordSessionScope): x is Overview {
   return v.object(x) && facts(x.statistics) && ['FULL_SCHEDULE_HISTORY', 'PARTIAL_SCHEDULE_HISTORY'].includes(x.statistics.planCoverage)
     && v.nullable(x.statistics.plannedWorkoutDays, n => nonnegative(n) && n <= 366)
     && v.nullable(x.statistics.routineAchievementPercent, n => fraction(n, 100))
@@ -107,7 +107,7 @@ export function overview(x: unknown): x is Overview {
     && classifiedGroups(x.plannedGroups, false) && classifiedGroups(x.actualGroups, true)
     && v.array(x.cardioByKind, c => v.object(c) && v.name(c.kind) && v.counter(c.activeMs) && v.nullable(c.distanceKm, decimal) && v.nullable(c.manualDistanceKm, decimal) && v.nullable(c.calculatedDistanceKm, decimal) && v.nullable(c.unknownSourceDistanceKm, decimal) && v.counter(c.manualRecords) && v.counter(c.calculatedRecords) && v.counter(c.unknownSourceRecords) && v.counter(c.recordsWithoutDistance))
     && v.array(x.plannedDays, d => v.object(d) && date(d.date) && ['UNKNOWN', 'BEFORE_REGISTRATION', 'REST', 'PLANNED', 'UNVERIFIABLE', 'PENDING'].includes(String(d.status)) && v.nullable(d.scheduleVersion, v.counter)
-      && v.nullable(d.plan, v.routine) && dayAchievement(d.achievement)
+      && v.nullable(d.plan, plan => v.routinePlan(plan, sessionScope === 'DELOAD')) && dayAchievement(d.achievement)
       && v.nullable(d.reviewStatus, s => typeof s === 'string' && ['PENDING','PENDING_ACTIVE','UNKNOWN','MISSED','PERFORMED','EMPTY'].includes(s)) && v.nullable(d.reviewRevision, v.counter))
 }
 type OverviewFlight = { controller: AbortController; result: Promise<Overview>; readers: number }
@@ -161,12 +161,12 @@ export class StatisticsApi {
     const params = new URLSearchParams({ fromDate: period.fromDate, toDateExclusive: period.toDateExclusive })
     if (sessionScope) params.set('sessionScope', sessionScope)
     const query = params.toString()
-    if (sharedRevision === undefined) return this.readOverview(scope, period, query, signal)
+    if (sharedRevision === undefined) return this.readOverview(scope, period, query, signal, sessionScope)
     const key = JSON.stringify([scope.userId, scope.dataGeneration, query, sharedRevision])
     let flight = this.overviewFlights.get(key)
     if (!flight) {
       const controller = new AbortController()
-      const result = this.readOverview(scope, period, query, controller.signal).finally(() => {
+      const result = this.readOverview(scope, period, query, controller.signal, sessionScope).finally(() => {
         if (this.overviewFlights.get(key)?.controller === controller) this.overviewFlights.delete(key)
       })
       flight = { controller, result, readers: 0 }
@@ -197,9 +197,9 @@ export class StatisticsApi {
     })
   }
 
-  private async readOverview(scope: Scope, period: Period, query: string, signal: AbortSignal): Promise<Overview> {
+  private async readOverview(scope: Scope, period: Period, query: string, signal: AbortSignal, sessionScope?: RecordSessionScope): Promise<Overview> {
     const result = await this.transport.workoutRequest(scope.userId, '/api/v1/statistics/overview?' + query, 'GET', undefined, signal)
-    if (result.status !== 200 || !overview(result.data)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
+    if (result.status !== 200 || !overview(result.data, sessionScope)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
     const data = result.data.statistics
     if (data.userId !== scope.userId) throw new WorkoutApiError('OWNER_MISMATCH')
     if (data.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)

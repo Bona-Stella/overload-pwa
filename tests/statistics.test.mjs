@@ -39,6 +39,27 @@ function overviewGroups() {
   return groups
 }
 
+test('DELOAD Overview accepts an unapproved planned weight and still fences malformed plans', async () => {
+  const data = planned()
+  data.plannedDays = [{
+    date: period.fromDate, status: 'PLANNED', scheduleVersion: null,
+    plan: { ...routine, weightPlacements: routine.weightPlacements.map(weight => ({ ...weight, approvedWeightKg: null })) },
+    reviewStatus: null, reviewRevision: null,
+    achievement: { plannedExercises: 1, completedExercises: 0, selectedSessionId: null, displayStatus: 'SCHEDULED',
+      officialFraction: { numerator: '0', denominator: '1' } },
+  }]
+  const api = new StatisticsApi({ workoutRequest: async () => ({ status: 200, data }) })
+  const signal = new AbortController().signal
+  assert.deepEqual(await api.overview(scope, period, signal, 'shared', 'DELOAD'), data)
+  await assert.rejects(api.overview(scope, period, signal, 'shared', 'GENERAL'), { code: 'RESPONSE_INVALID' })
+  const [weight] = data.plannedDays[0].plan.weightPlacements
+  weight.initialWeightKg = null
+  await assert.rejects(api.overview(scope, period, signal, undefined, 'DELOAD'), { code: 'RESPONSE_INVALID' })
+  weight.initialWeightKg = '25'
+  data.plannedDays[0].plan.dataGeneration = '55'
+  await assert.rejects(api.overview(scope, period, signal, undefined, 'DELOAD'), { code: 'RESPONSE_INVALID' })
+})
+
 test('activity trend renders known values from one snapshot and distinguishes zero, unknown and exact decimal labels', () => {
   const html = renderToStaticMarkup(React.createElement(ActivityTrendChart, { label: '총중량', unit: 'kg', data: [
     { id: 'mon', label: '월', value: '0' }, { id: 'tue', label: '화', value: null }, { id: 'wed', label: '수', value: '52.500001' },

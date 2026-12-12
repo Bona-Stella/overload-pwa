@@ -20,7 +20,7 @@ const envelope=()=>({...scope,period:'3',range:{fromDate:'2026-08-02',toDateExcl
 const point=(id=ID)=>({id,previousWeightKg:'80',approvedWeightKg:'82.5',occurredAt:'2026-11-01T00:00:00Z',recordedAt:'2026-11-01T00:00:01Z',source:'ROUTINE_EDITOR',sessionId:null,placementId:ID,routineName:'삭제된 루틴'})
 test('growth search uses authenticated GET, chosen period, literal query and original abort signal',async()=>{
   let request;const data={...envelope(),query:'old %',offset:0,exercises:[{standardExerciseId:OTHER,name:'old exercise',
-    aliases:['old %'],regionCode:null,lastApprovalAt:'2026-11-01T00:00:00Z'}],nextOffset:null}
+    aliases:['old %'],regionCode:null,primaryMuscleName:null,lastApprovalAt:'2026-11-01T00:00:00Z'}],nextOffset:null}
   const api=new GrowthApi({workoutRequest:async(...args)=>{request=args;return{status:200,data}}}),signal=new AbortController().signal
   assert.deepEqual(await api.search(scope,'3','UTC','old %',0,signal),data)
   assert.equal(request[0],scope.userId);assert.equal(request[2],'GET');assert.equal(request[3],undefined);assert.equal(request[4],signal)

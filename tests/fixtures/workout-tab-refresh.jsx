@@ -259,13 +259,13 @@ async function fetcher(input, options) {
     const paged = searchParams.get('groupCode') === 'BACK' && rows.length === 2
     reply = response({ ...scope, period: searchParams.get('period'), range: { fromDate: '2026-09-05', toDateExclusive: '2026-12-06', timeZone: searchParams.get('timeZone') },
       query: searchParams.get('q'), offset, nextOffset: paged && !offset ? 50 : null,
-      exercises: (paged ? rows.slice(offset ? 1 : 0, offset ? 2 : 1) : rows).map(row => ({ ...row, lastApprovalAt: candidateDate })) })
+      exercises: (paged ? rows.slice(offset ? 1 : 0, offset ? 2 : 1) : rows).map(row => ({ ...row, primaryMuscleName: null, lastApprovalAt: candidateDate })) })
   } else if (path === growth || path === growth + '/' + EXERCISE) {
     const period = searchParams.get('period'), date = '2026-11-01T00:00:00Z'
     const result = { ...scope, period, range: { fromDate: period === 'all' ? null : '2026-10-01', toDateExclusive: '2026-12-01', timeZone: searchParams.get('timeZone') } }
     const kg = { 1: '45', 3: '50', 6: '55', all: '60' }[period]
     reply = response(path === growth ? { ...result, query: searchParams.get('q'), offset: 0, nextOffset: null,
-      exercises: [{ standardExerciseId: EXERCISE, name: '벤치프레스', aliases: [], regionCode: 'CHEST', lastApprovalAt: date }] }
+      exercises: [{ standardExerciseId: EXERCISE, name: '벤치프레스', aliases: [], regionCode: 'CHEST', primaryMuscleName: '대흉근 중부', lastApprovalAt: date }] }
       : { ...result, standardExerciseId: EXERCISE, nextCursor: null, points: [{ id: OTHER, placementId: EXERCISE, routineName: '이전 루틴',
         previousWeightKg: '40', approvedWeightKg: kg, occurredAt: date, recordedAt: date, source: 'ROUTINE_EDITOR', sessionId: null }] })
   }

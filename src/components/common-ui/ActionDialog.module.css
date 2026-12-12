@@ -8,7 +8,7 @@ dialog.dialog {
   overscroll-behavior: contain;
 }
 
-dialog.dialog::backdrop { background: rgb(0 0 0 / 65%); backdrop-filter: none; }
+dialog.dialog::backdrop { background: var(--modal-scrim); backdrop-filter: none; }
 
 .description { color: var(--text-muted); font-size: 14px; line-height: 1.55; }
 .actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }

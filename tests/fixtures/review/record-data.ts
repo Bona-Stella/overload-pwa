@@ -75,7 +75,7 @@ function withPreviewAchievement(session: Session): Session {
  }}
 }
 
-export function recordPreviewData(routines: Routine[], schedule: PresetSchedule, seeds: Session[], days: PlannedDay[], empty = false, extraSessions:Session[]=[], deload = false): RecordPreviewData & {
+export function recordPreviewData(routines: Routine[], schedule: PresetSchedule, seeds: Session[], days: PlannedDay[], empty = false, extraSessions:Session[]=[], deload = false, archive = false): RecordPreviewData & {
  trend: (range: Period, selection: TrendSelection) => ActivityTrend
  performed: (range: Period | undefined, query: string, region: RegionCode | 'ALL') => PerformedExercise[]
 } {
@@ -87,7 +87,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
  }))
 
  const split = [[0,5,8],[1,9,10],[2,4,7],[3,6,11]]
- const offsets=[0,0,-1,-3,-6,-7,-12,-34,-65]
+ const offsets=[0,0,-1,-3,-6,-7,-12,-34,-65,...(archive ? [-140] : [])]
  const sessions: Session[] = empty || !seeds.length ? [] : offsets.map((offset,i) => {
    const base=structuredClone(seeds[0]), type=i===1?3:i>=7?0:i%3, routine=routines[type]??routines[0], date=addDays(reviewToday,offset), cardioOnly=i===1
    const chosen=cardioOnly?[]:split[type].map(n=>definitions[n])
@@ -154,7 +154,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
     const routine = routines[0]
     return { date, status: 'PLANNED', scheduleVersion: null,
      plan: { ...routine, id: session.deloadPlanId!, name: session.initialPlan.routineName,
-      weightPlacements: session.initialPlan.weightExercises.map(weight => ({ ...weight, id: weight.sourcePlacementId, deletedAt: null })),
+      weightPlacements: session.initialPlan.weightExercises.map(weight => ({ ...weight, id: weight.sourcePlacementId, approvedWeightKg: null, deletedAt: null })),
       cardioPlacements: session.initialPlan.cardioActivities.map(cardio => ({ id: cardio.sourcePlacementId, plan: cardio.plan, deletedAt: null })) },
      reviewStatus: null, reviewRevision: null,
      achievement: { plannedExercises: Number(planned.plannedExercises), completedExercises: Number(planned.completedExercises),

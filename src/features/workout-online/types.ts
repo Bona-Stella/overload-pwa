@@ -60,6 +60,9 @@ export type WeightPlacement = WeightNew & { exerciseName: string; approvedWeight
 export type CardioPlacement = { id: UUID; plan: CardioPlan; deletedAt: Instant | null }
 export type RoutineMeta = { tag?: RoutineTag | null; createdAt?: Instant | null }
 export type Routine = Scope & RoutineMeta & { id: UUID; version: Counter; name: string; weightPlacements: WeightPlacement[]; cardioPlacements: CardioPlacement[] }
+export type PlannedRoutine = Omit<Routine, 'weightPlacements'> & {
+  weightPlacements: (Omit<WeightPlacement, 'approvedWeightKg'> & { approvedWeightKg: Decimal | null })[]
+}
 export type RoutineSummary = RoutineMeta & { id: UUID; name: string; version: Counter; firstCardioExerciseName: string | null;
   scheduleSummary: { weightExerciseCount: number; cardioExerciseCount: number; plannedWeightSets: Counter; representativeExerciseNames: string[] } }
 export type RoutineList = Scope & { routines: RoutineSummary[] }

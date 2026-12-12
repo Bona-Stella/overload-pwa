@@ -39,7 +39,7 @@ export function analysisWeeks(analysis?: HomeAnalysis) {
 export function deloadProgress(analysis?: HomeAnalysis) {
   if (!analysis || !analysis.enabled && !analysis.displayWeeks) return null
   const weeks = analysis.displayWeeks ?? analysisWeeks(analysis)
-  if (!weeks) return { label: null, fill: 0 }
+  if (!weeks) return { label: null, fill: 0, aboveHalf: false }
   const n = BigInt(weeks.numerator), d = BigInt(weeks.denominator)
   const threshold = analysis.recommendationThreshold
   const numerator = n * BigInt(threshold.denominator)
@@ -47,7 +47,7 @@ export function deloadProgress(analysis?: HomeAnalysis) {
   const atThreshold = numerator >= denominator
   const fill = atThreshold ? 100 : Number(numerator * 10_000n / denominator) / 100
   const color = atThreshold ? '#C96763' : n > 6n * d ? '#D98D55' : n > 4n * d ? '#D6BC65' : 'var(--normal-accent)'
-  return { label: weeksLabel(weeks) + '/' + weeksLabel(threshold) + '주', fill, color }
+  return { label: weeksLabel(weeks) + '/' + weeksLabel(threshold) + '주', fill, color, aboveHalf: numerator * 2n > denominator }
 }
 
 export const methodLabel: Record<Method, string> = { KEEP: '원본 유지형', THREE: '3일형', TWO: '2일형', FREE: '자율 구성', REST: '완전 휴식' }

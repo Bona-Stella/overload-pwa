@@ -206,7 +206,7 @@ window.feedback.growthRequests=growthRequests
 const growthApi={
  search:async (_scope, _period, _zone, query)=>{
   const name=await (query.startsWith('지연') ? new Promise(resolve=>{growthRequests.searchWaits[query]=resolve}) : '승인 이력 검증을 위한 매우 긴 운동명')
-  return {exercises:[{standardExerciseId:bootstrap.exercises[0].id,name,aliases:[],regionCode:'CHEST',lastApprovalAt:recordServer.endedAt}],nextOffset:null}
+  return {exercises:[{standardExerciseId:bootstrap.exercises[0].id,name,aliases:[],regionCode:'CHEST',primaryMuscleName:'대흉근 중부',lastApprovalAt:recordServer.endedAt}],nextOffset:null}
  },
  history:async()=>{
   growthRequests.count++
