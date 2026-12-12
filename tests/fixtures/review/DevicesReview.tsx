@@ -38,7 +38,7 @@ export function DevicesReview(navigation: DevicesNavigation) {
   const [scenario, setScenario] = useState<Scenario>('idle')
   const read = useReviewRecovery()
   const editor = scenario === 'here' ? sampleDevices[0].deviceId : scenario === 'elsewhere' ? sampleDevices[1].deviceId : null
-  return <LoggedInDevices {...navigation} state={example(scenario)} editorDeviceId={editor} refreshing={read.pending}
+  return <LoggedInDevices {...navigation} state={example(scenario)} localDeviceId={sampleDevices[0].deviceId} editorDeviceId={editor} refreshing={read.pending}
     onRetry={() => read.recover(() => setScenario('idle'))}
     previewControls={<label>기기 상태 예시<select value={scenario} onChange={event => { read.cancel(); setScenario(event.target.value as Scenario) }}>
       {Object.entries(scenarios).map(([value, label]) => <option key={value} value={value}>{label}</option>)}

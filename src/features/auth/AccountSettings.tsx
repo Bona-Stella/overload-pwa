@@ -19,9 +19,9 @@ import { AccountDevices } from './LoggedInDevices.tsx'
 import type { DevicesNavigation } from './LoggedInDevices.tsx'
 import styles from './AccountSettings.module.css'
 
-export function AccountSettings({ state, controller, now, headingRef, onBack, DevicesPage, activeEditor, onCurrentLogout, proofOnly = false, proofBackLabel = '초기화 화면으로', children }: {
+export function AccountSettings({ state, controller, now, headingRef, onBack, DevicesPage, localDeviceId, activeEditor, onCurrentLogout, proofOnly = false, proofBackLabel = '초기화 화면으로', children }: {
   state: AuthState; controller?: AuthController; now: number; headingRef?: Ref<HTMLHeadingElement>; onBack?: () => void
-  DevicesPage?: ComponentType<DevicesNavigation>; activeEditor?: string | null; proofOnly?: boolean; proofBackLabel?: string; onCurrentLogout?: (request: DeviceLogout) => void; children?: ReactNode
+  DevicesPage?: ComponentType<DevicesNavigation>; localDeviceId?: string | null; activeEditor?: string | null; proofOnly?: boolean; proofBackLabel?: string; onCurrentLogout?: (request: DeviceLogout) => void; children?: ReactNode
 }) {
   const account = state.account, busy = state.pending !== null
   const requestingProof = state.pending === 'proof-request'
@@ -66,7 +66,7 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
     const navigation = { headingRef: devicesHeading, onBack: () => navigateBack(() => setDevicesOpen(false, true)) }
     if (DevicesPage) return <DevicesPage {...navigation} />
     if (controller) return <AccountDevices {...navigation} state={state} controller={controller} prepared={preparedDevices}
-      activeEditor={activeEditor} onCurrentLogout={onCurrentLogout} />
+      localDeviceId={localDeviceId} activeEditor={activeEditor} onCurrentLogout={onCurrentLogout} />
   }
   return <><section className={styles.page} aria-label="계정 설정" aria-busy={busy}>
     <RecordSubpageHeader title={proofOnly ? '이메일 재인증' : '계정 설정'} backLabel={proofOnly ? proofBackLabel : '설정으로'} backDisabled={busy} headingRef={headingRef}

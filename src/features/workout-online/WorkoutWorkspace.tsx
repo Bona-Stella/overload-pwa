@@ -470,7 +470,8 @@ export type WorkspaceActions = { switchWorkoutGeneration: (scope: Scope) => Prom
 
 export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, preparingTab, onTabPrepared, settingsReloadReady = false, catalogOpen = false, manufacturerOpen = false, routineFileMode, restOpen = false, restAlertsOpen = false, deloadSettingsOpen = false, onSettingsBack, onRestExitGuard }: {
   onExitGuard?: ExitGuardRegistration; tab?: AppTab; onNavigate?: (tab: AppTab, replace?: boolean, children?: Record<string, unknown>) => Promise<boolean>
-  renderShell?: (content: ReactNode, focused: boolean, routineEditor: boolean, prepareCatalog: (open: () => void) => void, checkUpdateBlock: () => Promise<UpdateBlock | undefined>, activeEditor: string | null, prepareManufacturers: (open: () => void) => void, displayTheme: DisplayTheme, deloadPending: boolean) => ReactNode
+  renderShell?: (content: ReactNode, focused: boolean, routineEditor: boolean, prepareCatalog: (open: () => void) => void, checkUpdateBlock: () => Promise<UpdateBlock | undefined>,
+    activeEditor: string | null, prepareManufacturers: (open: () => void) => void, displayTheme: DisplayTheme, deloadPending: boolean, localDeviceId: string | null) => ReactNode
   actionsRef?: Ref<WorkspaceActions>
   preparingTab?: AppTab; onTabPrepared?: (ready: boolean, verify: () => boolean, failed?: boolean) => void
   settingsReloadReady?: boolean
@@ -976,11 +977,14 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const displayTheme: DisplayTheme = (displayedWorkout ? displayedWorkout.initialPlan.routineId === null
     : !!period && !period.returnedToGeneral && (!generalView || deloadDetailVisible)) ? 'deload' : 'normal'
   const deloadNavigation = deloadDetailVisible || overviewVisible && deloadView && !!deloadPlanRoute && (tab === 'home' || tab === 'routines')
+  const currentWorkoutScope = auth.status === 'authenticated' && state.status === 'ready' && !state.revalidatingScope
+    && state.scope?.userId === auth.userId && !retiredWorkoutScope(state.scope)
+  const localDeviceId = currentWorkoutScope && state.localReady ? state.deviceId : null
+  const activeEditor = currentWorkoutScope && state.active?.status === 'ACTIVE' && !state.active.deletedAt ? state.active.editorDeviceId : null
   const present = (content: ReactNode) => <ManufacturerPreferencesContext.Provider value={state.data?.manufacturerPreferences}>
     <ReadOnlyDetailContext.Provider value={period?.status === 'ACTIVE' && generalView && tab !== 'settings' && !deloadDetailVisible}>
     {renderShell ? renderShell(content, shellFocused || deloadNavigation || manufacturerOpen && manufacturerEditing, routineEditor, prepareCatalog, checkUpdateBlock,
-    state.status === 'ready' && !state.revalidatingScope && state.active?.status === 'ACTIVE'
-      && !state.active.deletedAt && state.scope?.userId === auth.userId ? state.active.editorDeviceId : null, prepareManufacturers, displayTheme, training.analysisPending) : content}
+      activeEditor, prepareManufacturers, displayTheme, training.analysisPending, localDeviceId) : content}
     </ReadOnlyDetailContext.Provider>
   </ManufacturerPreferencesContext.Provider>
   const homeReady = auth.status === 'authenticated' && tab === 'home' && (

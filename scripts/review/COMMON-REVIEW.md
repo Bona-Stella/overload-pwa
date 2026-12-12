@@ -20,6 +20,12 @@ PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사�
 
 앱 번들은 `logs/common-review/frontend-<버전>`에 준비한다. 기존 실행 버전이 참조하는 해시 자산을 유지하고, Spring 최신 버전과 번들 버전을 함께 확인한다. 이미 준비된 버전의 앱 번들이 달라지면 새 버전을 부여한 뒤 시작한다. [앱 버전 관리](../../docs/engineering/pwa-updates.md)
 
+## 자동 검수와 로그인 세션
+
+- 공통 PC의 자동 Smoke Test는 `npm run review:common -- smoke`를 사용한다. LAN HTTPS도 확인하려면 Node 프로세스가 검수 CA를 사용하도록 `NODE_EXTRA_CA_CERTS`에 기존 CA PEM 경로를 지정하고 `--lan <현재 PC의 사설 IPv4>`를 추가한다. 실행 중인 환경의 공개 Health, 앱 버전, HTML·진입 JS/CSS·worker에 인증 없이 접근한다. **검토 계정으로 로그인**은 실제 인증이며 기존 내부 계정의 로그인 환경을 추가할 수 있다. 임시 Chromium에서 이 버튼을 반복 클릭하던 과거 공통 Smoke 스크립트는 재사용하지 않는다.
+- 합성 UI는 Preview나 기존 응답 fixture로 확인한다. 실제 OTP·기기 목록·로그아웃이 필요한 자동 검수는 별도 계정과 실제 Spring·일회용 PostgreSQL을 사용하는 V22 브라우저 검증으로 실행한다. 예전 홈 검수 자동 스크립트도 새 일회용 홈 환경에서만 실행할 수 있다. 보존·재개 환경에서는 사용자 검수에 기존 브라우저를 사용한다.
+- 자동화가 생성한 세션은 원래 브라우저에서 설정의 정상 로그아웃으로 종료하고, 서버가 그 세션의 인증을 거부하는지 확인한다. 오류·시간 초과에도 브라우저를 닫기 전에 이 경로를 시도한다. 미전송 여부, 세션 소유 또는 서버 응답을 확인할 수 없으면 프로필을 보존하고 실패를 기록한다. 이미 열린 사용자 세션과 다른 기기는 종료 대상에서 제외한다. [격리 실행과 폐기](../../../overload-server/docs/engineering/test-environment.md#work08-isolated-sessions) · [WORK 08 검증](../../docs/engineering/reports/WORK08-PHASE-A-SESSION-AUDIT.md#work08-phase-b)
+
 ## 계정 등급 UI 미리보기
 
 PWA 저장소에서 `npm run review:lan`을 실행한 뒤 `http://127.0.0.1:4173/common-ui-preview.html`을 연다. 상단에서 TEST·FREE·PLUS를 선택하고 **설정·운동 종목**으로 이동한다. 설정의 내 계정 태그가 바뀌며, PLUS에서만 벤치 프레스의 가로 영상과 랫 풀다운의 세로 영상을 볼 수 있다. 영상은 로컬 검수 파일이다.

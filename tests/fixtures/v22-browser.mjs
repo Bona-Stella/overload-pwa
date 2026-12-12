@@ -6,6 +6,7 @@ import { resolve, relative, isAbsolute } from 'node:path'
 import { preview } from 'vite'
 import { readV22Ready, verifyV22Ownership, withV22Connection } from './v22-environment.mjs'
 import { pwaWriteProxy } from './v22-pwa-proxy.mjs'
+import { logoutReviewBrowser } from './review-session-logout.mjs'
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 export async function waitFor(fn, label, timeout = 20000) {
   const deadline = Date.now() + timeout
@@ -15,19 +16,30 @@ export async function waitFor(fn, label, timeout = 20000) {
 export async function launchV22Browser(runId, frontendRoot = '.', options = {}) {
   const frontendPort=options.frontendPort??3000, frontendOrigin='http://127.0.0.1:'+frontendPort
   const evidence = await readV22Ready(runId, frontendRoot, {existingApprovedCatalog:options.existingApprovedCatalog===true}), directory = resolve(frontendRoot, 'logs/verification-v22', runId)
-  const proxy = pwaWriteProxy(evidence)
+  const issuedSessions = new Set()
+  const proxy = pwaWriteProxy(evidence, { onSessionIssued: session => issuedSessions.add(session) })
   await mkdir(directory, { recursive: true })
   // Cache Storage adds deeply nested paths on Windows; keep the PWA test profile root short.
   const profileRoot = options.shortProfile ? resolve(frontendRoot, 'logs/pwa-profiles') : directory
   await mkdir(profileRoot, { recursive: true })
   const profile = resolve(profileRoot, 'browser-profile-' + (options.shortProfile ? crypto.randomUUID().slice(0, 8) : crypto.randomUUID()))
   await mkdir(profile)
-  let server, browser, ws, devtoolsPort, targetId, offline = false, next = 0
+  let server, browser, ws, devtoolsPort, targetId, offline = false, next = 0, closing
+  let outDir = options.outDir ?? 'dist'
   const browserPids = [], workerErrors = []
   const pending = new Map(), requests = [], rows = new Map(), notes = []
   const driver = {
     evidence, proxy, profile, directory, requests, notes, browserPids, workerErrors,
-    send(method, params = {}) { return new Promise((resolve, reject) => { const id = ++next; pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })) }) },
+    send(method, params = {}) {
+      return new Promise((resolve, reject) => {
+        const id = ++next
+        const timer = setTimeout(() => { pending.delete(id); reject(Error('Chromium request timed out: ' + method)) }, 10000)
+        pending.set(id, { resolve, reject, timer })
+        try { ws.send(JSON.stringify({ id, method, params })) }
+        catch (error) { clearTimeout(timer); pending.delete(id); reject(error) }
+      })
+    },
+    waitFor,
     async evaluate(expression) { const r = await driver.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description ?? 'Browser evaluation failed'); return r.result.value },
     async text(selector = 'body') { return driver.evaluate(`document.querySelector(${JSON.stringify(selector)})?.innerText`) },
     async responseForLast(path) { const entry = [...rows].reverse().find(([, r]) => r.path === path && r.status); if (!entry) throw Error('Response not observed'); const r = await driver.send('Network.getResponseBody', { requestId: entry[0] }); return JSON.parse(r.body) },
@@ -50,6 +62,7 @@ export async function launchV22Browser(runId, frontendRoot = '.', options = {}) 
       if (offline) await stopPreview()
     },
     async restartBrowser() { await stopBrowser(); await startBrowser() },
+    async serveRelease(directory) { await stopPreview(); outDir = directory; await startPreview() },
     async openSecondTab() {
       const previous = targetId, target = await driver.send('Target.createTarget', { url: 'about:blank' })
       await attach(target.targetId); await network(); await driver.send('Page.navigate', { url: frontendOrigin+'/' })
@@ -57,20 +70,60 @@ export async function launchV22Browser(runId, frontendRoot = '.', options = {}) 
     },
     async selectTab(id) { await attach(id); await network() },
     async closeTabAndSelect(previous) { try { await driver.send('Target.closeTarget', { targetId }) } catch { /* target detached */ } await attach(previous); await network() },
-    async close() {
-      try { await stopBrowser() } finally { await stopPreview() }
-      const ownProfile = relative(profileRoot, profile)
-      if (isAbsolute(ownProfile) || ownProfile.startsWith('..') || !/^browser-profile-[a-f0-9-]+$/.test(ownProfile)) throw Error('Profile cleanup boundary mismatch')
-      await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-      if (options.captureEvidence !== false) await writeFile(resolve(directory, 'browser-result-' + ownProfile + '.json'), JSON.stringify({ runId, backendOrigin: evidence.backendOrigin, frontendOrigin: frontendOrigin, browserPid: browserPids.at(-1), browserPids, previewPid: process.pid, profile, notes, requests, workerErrors, stopped: true, profileRemoved: true }, null, 2))
-      proxy.assertConnected()
-      await verifyV22Ownership(evidence)
-    },
+    async close() { return closing ??= close() },
+  }
+  async function sessionStatus(session) {
+    return withV22Connection(evidence, 'backend', async send => {
+      const response = await send('/api/v1/auth/session', { headers: { Cookie: 'SESSION=' + session } })
+      for await (const _ of response) { /* Discard the response body. */ }
+      if (response.statusCode !== 200 && response.statusCode !== 401) throw Error('Review session status could not be confirmed')
+      return response.statusCode
+    })
+  }
+  async function activeIssuedSessions() {
+    const active = new Set()
+    for (const session of issuedSessions) if (await sessionStatus(session) === 200) active.add(session)
+    return active
+  }
+  async function settleAuthentication() {
+    await waitFor(proxy.authenticationSettled, 'in-flight review authentication')
+    proxy.assertConnected()
+  }
+  async function finishSessions() {
+    await settleAuthentication()
+    const active = await activeIssuedSessions()
+    if (!active.size) return issuedSessions.size ? 'verified-inactive' : 'no-login'
+    if (offline || ws?.readyState !== 1) throw Error('Review session retained: the authenticated browser is unavailable')
+    const { cookies } = await driver.send('Network.getCookies', { urls: [frontendOrigin + '/'] })
+    const matching = cookies.filter(cookie => cookie.name === 'SESSION' && active.has(cookie.value))
+    if (matching.length !== 1 || cookies.filter(cookie => cookie.name === 'SESSION').length !== 1) {
+      throw Error('Review session retained: the browser does not hold one session issued by this run')
+    }
+    await logoutReviewBrowser(driver)
+    await settleAuthentication()
+    if ((await activeIssuedSessions()).size) throw Error('Review session retained: another session issued by this profile is still valid')
+    return 'verified-logout'
+  }
+  async function close() {
+    let sessionCleanup, cleanupError
+    try { sessionCleanup = await finishSessions() }
+    catch (error) { sessionCleanup = 'unconfirmed'; cleanupError = error }
+    try { await stopBrowser() } finally { await stopPreview() }
+    const ownProfile = relative(profileRoot, profile)
+    if (isAbsolute(ownProfile) || ownProfile.startsWith('..') || !/^browser-profile-[a-f0-9-]+$/.test(ownProfile)) throw Error('Profile cleanup boundary mismatch')
+    if (!cleanupError) await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    if (options.captureEvidence !== false) await writeFile(resolve(directory, 'browser-result-' + ownProfile + '.json'), JSON.stringify({
+      runId, backendOrigin: evidence.backendOrigin, frontendOrigin, browserPid: browserPids.at(-1), browserPids, previewPid: process.pid,
+      profile, notes, requests, workerErrors, stopped: true, sessionCleanup, profileRemoved: !cleanupError,
+    }, null, 2))
+    if (cleanupError) throw Error('Review browser profile preserved at ' + profile + '. ' + cleanupError.message, { cause: cleanupError })
+    await verifyV22Ownership(evidence)
+    return sessionCleanup
   }
   async function startPreview() {
     if (server) return
     await verifyV22Ownership(evidence)
-    server = await preview({ root: frontendRoot, configFile: false, envDir: false, plugins: [proxy.plugin], build: { outDir: options.outDir ?? 'dist' }, preview: { host: '127.0.0.1', port: frontendPort, strictPort: true }, clearScreen: false })
+    server = await preview({ root: frontendRoot, configFile: false, envDir: false, plugins: [proxy.plugin], build: { outDir }, preview: { host: '127.0.0.1', port: frontendPort, strictPort: true }, clearScreen: false })
   }
   async function stopPreview() {
     if (!server) return
@@ -86,14 +139,14 @@ export async function launchV22Browser(runId, frontendRoot = '.', options = {}) 
     await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
     ws.onmessage = event => {
       const m = JSON.parse(event.data), p = pending.get(m.id)
-      if (p) { pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result); return }
+      if (p) { clearTimeout(p.timer); pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result); return }
       if (m.method === 'Network.requestWillBeSent') { const u = new URL(m.params.request.url); if (u.origin === frontendOrigin && u.pathname.startsWith('/api/')) { const row = { method: m.params.request.method, path: u.pathname, query: u.search }; requests.push(row); rows.set(m.params.requestId, row) } }
       if (m.method === 'Network.responseReceived') { const row = rows.get(m.params.requestId); if (row) row.status = m.params.response.status }
       if (m.method === 'Network.loadingFailed') { const row = rows.get(m.params.requestId); if (row) row.canceled = m.params.canceled === true }
       if (m.method === 'ServiceWorker.workerErrorReported') workerErrors.push(m.params.errorMessage.errorMessage)
       if (m.method === 'Page.javascriptDialogOpening' && options.confirmDialogs === true && m.params.type === 'confirm') void driver.send('Page.handleJavaScriptDialog', { accept: true })
     }
-    ws.onclose = () => { for (const p of pending.values()) p.reject(Error('Browser closed')); pending.clear() }
+    ws.onclose = () => { for (const p of pending.values()) { clearTimeout(p.timer); p.reject(Error('Browser closed')) } pending.clear() }
     await driver.send('Page.enable'); await driver.send('Network.enable')
     if (options.workerDiagnostics) await driver.send('ServiceWorker.enable')
   }

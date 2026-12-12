@@ -192,6 +192,29 @@ test('a failed device read leaves counts unset and remote actions disabled', () 
   const buttons = markup.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)
   assert.equal(buttons.filter(button => /로그아웃.*<\/button>/.test(button) && /\bdisabled\b/.test(button)).length, 2)
 })
+test('login device labels require the local UUID while workout ownership follows the active editor', () => {
+  const loginId = '10000000-0000-4000-8000-000000000001'
+  const localId = '10000000-0000-4000-8000-000000000002'
+  const now = new Date(NOW).toISOString()
+  const device = { deviceId: loginId, current: true, status: 'SIGNED_IN', os: 'Windows', browser: 'Chrome',
+    deviceType: 'DESKTOP', executionEnvironment: 'BROWSER', loginStartedAt: now, lastAuthenticatedAt: now }
+  const view = (localDeviceId, editorDeviceId) => renderToStaticMarkup(React.createElement(LoggedInDevices, {
+    onBack() {}, onRetry() {}, localDeviceId, editorDeviceId,
+    state: { status: 'ready', observedAt: NOW, snapshot: { userId: ID, currentDeviceId: loginId, devices: [device] } },
+  }))
+  const matched = view(loginId, loginId)
+  assert.match(matched, /aria-label="현재 로그인한 기기".*이 기기에서 운동 진행 중/s)
+  const missing = view(null, null)
+  assert.match(missing, /현재 기기를 확인할 수 없습니다/)
+  assert.doesNotMatch(missing, /aria-label="현재 로그인한 기기"|현재 운동은 읽기 전용/)
+  const beforeHandoff = view(localId, loginId)
+  assert.match(beforeHandoff, /현재 운동은 읽기 전용.*운동 진행 중/s)
+  assert.doesNotMatch(beforeHandoff, /aria-label="현재 로그인한 기기"/)
+  const afterHandoff = view(localId, localId)
+  assert.match(afterHandoff, /현재 기기를 확인할 수 없습니다.*이 기기에서 운동 진행 중/s)
+  assert.doesNotMatch(afterHandoff, /aria-label="현재 로그인한 기기"|현재 운동은 읽기 전용/)
+  assert.match(afterHandoff, /<button\b[^>]*disabled=""[^>]*>[^<]*(?:(?!<\/button>).)*다른 기기 모두 로그아웃<\/button>/s)
+})
 test('server proof refusal keeps the existing email reauthentication section without a jump link',()=>{
   const html=accountHtml({identities:[{id:ID,provider:'google'}],contact:{status:'VERIFIED',maskedEmail:'g•••@e•••.test'}},{issue:{code:'EMAIL_OWNERSHIP_PROOF_REQUIRED',message:'재인증 필요'}})
   assert.doesNotMatch(html,/href="#account-email-proof"/);assert.match(html,/id="account-email-proof"/);assert.equal((html.match(/>이메일로 재인증</g)||[]).length,1)

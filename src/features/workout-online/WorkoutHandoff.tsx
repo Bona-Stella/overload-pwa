@@ -74,7 +74,7 @@ export function WorkoutHandoff({ session, saved, busy, definitions = [], readDev
       const abort = new AbortController()
       pendingRead = abort
       void readDevices(abort.signal).then(list => {
-        if (!abort.signal.aborted) setEditorInfo({ editorId, info: list.devices.find(device => device.deviceId === editorId && !device.current) })
+        if (!abort.signal.aborted) setEditorInfo({ editorId, info: list.devices.find(device => device.deviceId === editorId) })
       }).catch(() => {
         if (!abort.signal.aborted) setEditorInfo({ editorId })
       })

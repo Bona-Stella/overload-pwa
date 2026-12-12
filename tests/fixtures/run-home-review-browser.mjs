@@ -6,6 +6,8 @@ import { chromeExecutable } from './chrome-executable.mjs'
 import { mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { resolve, relative, isAbsolute } from 'node:path'
 import { verifyV22Ownership, withV22Connection } from './v22-environment.mjs'
+import { logoutReviewBrowser } from './review-session-logout.mjs'
+import { closeChromium } from './close-chromium.mjs'
 import { runHomeDesign } from './home-design-checks.mjs'
 import { runHomeDetails } from './home-details-checks.mjs'
 import { chooserRows, openHomeChooser } from './home-chooser.mjs'
@@ -18,26 +20,51 @@ const details = process.argv.includes('--details')
 const design = process.argv.includes('--design') || details || final || polish || routines
 const { runId } = JSON.parse(await readFile('logs/home-review/current.json', 'utf8'))
 const evidence = JSON.parse(await readFile(resolve('../overload-server/build/verification-v22', runId, 'home-review.json'), 'utf8'))
+assert(evidence.runId === runId && evidence.freshDatabase === true && evidence.tmpfsOnly === true
+  && evidence.storageMode !== 'persistent-restored', 'Automated home checks require a fresh disposable home review')
 await verifyV22Ownership(evidence)
-assert.equal((await (await fetch('http://127.0.0.1:3000/__home_review')).json()).runId, runId)
+const gateway = await (await fetch('http://127.0.0.1:3000/__home_review')).json()
+assert(gateway.runId === runId && gateway.backendOrigin === evidence.backendOrigin)
 const directory = resolve('logs/home-review', runId, ...(design ? [routines ? 'routine-review-20261106' : polish ? 'home-polish-20261106' : final ? 'home-final-20261106' : details ? 'home-details-20261106' : 'design-review'] : []))
 await mkdir(directory, { recursive: true })
-const resumePath = resolve(directory, 'test-profile.json')
-let profileName = 'profile-' + crypto.randomUUID()
-if (design) { try { const saved=JSON.parse(await readFile(resumePath,'utf8')); if (/^profile-[a-f0-9-]+$/.test(saved.name)) profileName=saved.name } catch { /* new isolated test profile */ } }
-const profile = resolve(directory, profileName)
-if (design) await writeFile(resumePath, JSON.stringify({name:profileName}))
-await mkdir(profile, { recursive: true })
-let browser, ws, next = 0, fault = null
+const profile = resolve(directory, 'profile-' + crypto.randomUUID())
+await mkdir(profile)
+let browser, browserClosed, ws, next = 0, fault = null
+const loginOrigins = new Set()
 const pending = new Map(), requests = [], requestMethods = new Map(), responseIds = new Map(), paused = [], passed = [], errors = []
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 async function wait(fn, label, timeout = 20000) { const until = Date.now() + timeout; while (Date.now() < until) { const value = await fn(); if (value) return value; await sleep(80) } throw Error('Timeout: ' + label) }
-const send = (method, params = {}) => new Promise((resolve, reject) => { const id = ++next; pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })) })
+const send = (method, params = {}) => new Promise((resolve, reject) => {
+  const id = ++next
+  const timer = setTimeout(() => { pending.delete(id); reject(Error('Chromium request timed out: ' + method)) }, 10000)
+  pending.set(id, { resolve, reject, timer })
+  try { ws.send(JSON.stringify({ id, method, params })) }
+  catch (error) { clearTimeout(timer); pending.delete(id); reject(error) }
+})
 async function evaluate(expression) { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description ?? 'Browser evaluation failed'); return r.result.value }
-const click = text => wait(() => evaluate(`(()=>{const b=[...document.querySelectorAll('button')].find(b=>(b.textContent.trim()===${JSON.stringify(text)} || b.closest('nav[aria-label="기본 탐색"]') && b.ariaLabel===${JSON.stringify(text)})&&!b.disabled&&b.getClientRects().length);if(!b)return false;b.click();return true})()`), 'button ' + text)
+const click = (text, scope = 'body') => wait(() => evaluate(`(()=>{const b=[...document.querySelector(${JSON.stringify(scope)})?.querySelectorAll('button')??[]].find(b=>(b.textContent.trim()===${JSON.stringify(text)} || b.closest('nav[aria-label="기본 탐색"]') && b.ariaLabel===${JSON.stringify(text)})&&!b.disabled&&b.getClientRects().length&&!b.closest('[inert]'));if(!b)return false;b.click();return true})()`), 'button ' + text)
 async function input(selector, value) { await evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}))})()`); await sleep(100) }
 async function api(method, path, body) {
   return evaluate(`(async()=>{const h={'Accept':'application/json'};if(${JSON.stringify(method)}!=='GET'){const c=await(await fetch('/api/v1/auth/csrf',{cache:'no-store'})).json();h[c.headerName]=c.token}const b=${JSON.stringify(body ?? null)};if(b!==null)h['Content-Type']='application/json';const r=await fetch(${JSON.stringify(path)},{method:${JSON.stringify(method)},headers:h,body:b===null?undefined:JSON.stringify(b),cache:'no-store'});const t=await r.text();return {status:r.status,body:t?JSON.parse(t):null}})()`)
+}
+async function logout(loginOrigin) {
+  loginOrigin ??= await evaluate('location.origin')
+  await verifyV22Ownership(evidence)
+  assert(gateway.origins.includes(loginOrigin) && loginOrigins.has(loginOrigin), 'Home review must own the browser login')
+  if (!await evaluate(`location.origin === ${JSON.stringify(loginOrigin)} && !!document.querySelector('.workout-online')`)) {
+    await send('Page.navigate', { url: loginOrigin + '/' })
+    await wait(() => evaluate('!!document.querySelector(".workout-online")'), 'owned home review workspace')
+  }
+  const { cookies } = await send('Network.getCookies', { urls: [loginOrigin + '/'] })
+  const sessions = cookies.filter(cookie => cookie.name === 'SESSION')
+  assert(sessions.length === 1 && /^[a-f0-9-]{36}$/.test(sessions[0].value), 'Home review session could not be identified')
+  await logoutReviewBrowser({ evaluate, click, api, waitFor: wait })
+  await withV22Connection(evidence, 'backend', async request => {
+    const reply = await request('/api/v1/auth/session', { headers: { Cookie: 'SESSION=' + sessions[0].value } })
+    for await (const _ of reply) { /* Discard the response body. */ }
+    assert.equal(reply.statusCode, 401, 'Former home review session must be rejected')
+  })
+  loginOrigins.delete(loginOrigin)
 }
 async function screenshot(name, selector) {
   const viewport = await evaluate('({width:innerWidth,height:innerHeight})')
@@ -74,13 +101,19 @@ async function login(email) {
 try {
   await rm(resolve(profile, 'DevToolsActivePort'), { force: true })
   browser = spawn(chromeExecutable(), ['--headless','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--disable-background-networking','--user-data-dir=' + profile,'about:blank'], { windowsHide: true, stdio: 'ignore' })
+  browserClosed = new Promise(done => browser.once('close', done))
   const port = await wait(async () => { try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false } }, 'Chrome')
   const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page')
   ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r,j) => { ws.onopen = r; ws.onerror = j })
   ws.onmessage = event => {
     const m = JSON.parse(event.data), p = pending.get(m.id)
-    if (p) { pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result); return }
-    if (m.method === 'Network.requestWillBeSent') requestMethods.set(m.params.requestId,m.params.request.method)
+    if (p) { clearTimeout(p.timer); pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result); return }
+    if (m.method === 'Network.requestWillBeSent') {
+      requestMethods.set(m.params.requestId,m.params.request.method)
+      const url = new URL(m.params.request.url)
+      if (gateway.origins.includes(url.origin) && url.pathname === '/api/v1/auth/email-otp/verify'
+        && m.params.request.method === 'POST') loginOrigins.add(url.origin)
+    }
     if (m.method === 'Network.responseReceived') { const u = new URL(m.params.response.url); if (u.pathname.startsWith('/api/')) { responseIds.set(u.pathname, m.params.requestId); requests.push({ path: u.pathname, method: requestMethods.get(m.params.requestId), status: m.params.response.status }) } }
     if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? 'Browser runtime exception')
     if (m.method === 'Fetch.requestPaused') {
@@ -89,11 +122,12 @@ try {
       else void send('Fetch.continueRequest', { requestId: m.params.requestId })
     }
   }
+  ws.onclose = () => { for (const p of pending.values()) { clearTimeout(p.timer); p.reject(Error('Browser closed')) } pending.clear() }
   await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable')
   await send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Seoul' })
   await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
   if (design) {
-    await (routines ? runRoutineReview : polish ? runHomePolish : final ? runHomeFinal : details ? runHomeDetails : runHomeDesign)({ send, evaluate, click, api, screenshot, wait, passed, directory, evidence, requests })
+    await (routines ? runRoutineReview : polish ? runHomePolish : final ? runHomeFinal : details ? runHomeDetails : runHomeDesign)({ send, evaluate, click, api, logout, screenshot, wait, passed, directory, evidence, requests })
   } else {
   await send('Page.navigate', { url: 'http://127.0.0.1:3000/' })
   await login(evidence.reviewEmail)
@@ -146,8 +180,9 @@ try {
   await screenshot('error-injected-393'); fault = null; await send('Fetch.disable'); await click('홈 다시 불러오기')
   await wait(() => evaluate(`!!document.querySelector('[aria-label="오늘의 루틴"]')`), 'error recovery')
   passed.push('Controlled delayed/503 schedule response shows loading/error with explicit retry and recovers to real data')
-  await api('POST', '/api/v1/auth/logout')
-  await send('Network.clearBrowserCookies'); await send('Page.reload')
+  await logout()
+  await wait(() => evaluate('!!document.querySelector("#auth-email:enabled")'), 'logged out')
+  await send('Page.reload')
   await login(`v22-${runId}@example.invalid`)
   await wait(() => evaluate('document.querySelector("[aria-label=홈]")?.innerText.includes("표시할 운동 기록이 없습니다")'), 'real empty account')
   await screenshot('empty-real-account-393')
@@ -155,7 +190,8 @@ try {
   passed.push('Existing isolated empty account uses real OTP/API, shows an empty plan and history, and omits START')
   assert.deepEqual(errors, [])
   await verifyV22Ownership(evidence)
-  await writeFile(resolve(directory, 'browser-result.json'), JSON.stringify({ runId, passed, requests, realData: true, faultScreenshots: ['loading-injected-393','error-injected-393'], reviewAccountActiveSessionAfterTest: null, browser: 'headless Chrome', realIPhone: false }, null, 2))
+  await logout()
+  await writeFile(resolve(directory, 'browser-result.json'), JSON.stringify({ runId, passed, requests, realData: true, faultScreenshots: ['loading-injected-393','error-injected-393'], sessionCleanup: 'verified-logout', browser: 'headless Chrome', realIPhone: false }, null, 2))
   console.log(JSON.stringify({ passed, screenshots: directory }, null, 2))
   }
 } catch (error) {
@@ -163,9 +199,19 @@ try {
   if (ws?.readyState === 1) { try { await screenshot('failure'); await writeFile(resolve(directory, 'failure.txt'), await evaluate('document.body.innerText')) } catch { /* retain original error */ } }
   console.error(error); process.exitCode = 1
 } finally {
-  if (ws?.readyState === 1) { try { await send('Browser.close') } catch { /* browser closed */ } ws.close() }
-  if (browser?.exitCode === null && browser?.signalCode === null) { browser.kill(); await new Promise(r => browser.once('exit', r)) }
+  if (loginOrigins.size) {
+    try {
+      if (fault && ws?.readyState === 1) { fault = null; await send('Fetch.disable') }
+      for (const loginOrigin of loginOrigins) await logout(loginOrigin)
+      console.log('Home review session logout verified')
+    } catch (error) {
+      console.error('Home review session cleanup unconfirmed. Preserved profile at ' + profile + '. ' + error.message)
+      process.exitCode = 1
+    }
+  }
+  ws?.close()
+  if (browser) await closeChromium(browser, profile, browserClosed)
   const own = relative(directory, profile)
   assert(!isAbsolute(own) && /^profile-[a-f0-9-]+$/.test(own))
-  if (!design || process.exitCode !== 1) { await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); if (design) await rm(resumePath,{force:true}) }
+  if (!loginOrigins.size) await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
 }

@@ -37,12 +37,19 @@ function DeviceTime({ value, observedAt, relative = false }: { value: string; ob
   return <time dateTime={value} title={absolute}>{label}</time>
 }
 
-function DeviceCard({ device, observedAt, editor, enabled, locked, onLogout }: {
-  device: LoginDevice; observedAt: number; editor: string | null; enabled: boolean; locked: boolean; onLogout: () => void
+function WorkoutDeviceStatus({ editing, unlinked = false }: { editing: boolean; unlinked?: boolean }) {
+  return <div className={styles.workout} data-read-only={!editing || undefined}>
+    <AccountIcon name={editing ? 'workout' : 'eye'} />
+    <div><strong>{editing ? '이 기기에서 운동 진행 중' : '현재 운동은 읽기 전용'}</strong>
+      <p>{editing ? '운동 기록을 이 기기에서 조작할 수 있어요.'
+        : unlinked ? '운동 화면에서 편집 기기와 인계 방법을 확인할 수 있어요.' : '다른 기기에서 운동이 진행 중이에요.'}</p></div>
+  </div>
+}
+
+function DeviceCard({ device, current, observedAt, editor, enabled, locked, onLogout }: {
+  device: LoginDevice; current: boolean; observedAt: number; editor: string | null; enabled: boolean; locked: boolean; onLogout: () => void
 }) {
-  const current = device.current
   const isEditor = editor === device.deviceId
-  const readOnly = current && editor !== null && !isEditor
   return <Card aria-label={current ? '현재 로그인한 기기' : deviceName(device)}>
     <div className={styles.deviceHeading}>
       <span className={styles.deviceIcon}><AccountIcon name={device.deviceType ? deviceKinds[device.deviceType].icon : 'devices'} /></span>
@@ -56,18 +63,14 @@ function DeviceCard({ device, observedAt, editor, enabled, locked, onLogout }: {
       <div><dt>로그인 일시</dt><dd><DeviceTime value={device.loginStartedAt} observedAt={observedAt} /></dd></div>
       <div><dt>최근 인증 활동</dt><dd><DeviceTime value={device.lastAuthenticatedAt} observedAt={observedAt} relative /></dd></div>
     </dl>
-    {current && (isEditor || readOnly) && <div className={styles.workout} data-read-only={readOnly || undefined}>
-      <AccountIcon name={isEditor ? 'workout' : 'eye'} />
-      <div><strong>{isEditor ? '이 기기에서 운동 진행 중' : '현재 운동은 읽기 전용'}</strong>
-        <p>{isEditor ? '운동 기록을 이 기기에서 조작할 수 있어요.' : '다른 기기에서 운동이 진행 중이에요.'}</p></div>
-    </div>}
+    {current && editor !== null && <WorkoutDeviceStatus editing={isEditor} />}
     <Button className={styles.action} disabled={!enabled} pending={locked} onClick={onLogout}
       aria-label={deviceName(device) + ' · 이 기기 로그아웃'}><AccountIcon name="logout" />이 기기 로그아웃</Button>
   </Card>
 }
 
-export function LoggedInDevices({ onBack, headingRef, state, editorDeviceId, previewControls, onRetry, onCurrentLogout, onRemoteLogout, refreshing, busy, issue, refreshFailed }: DevicesNavigation & {
-  state: DevicesState; editorDeviceId?: string | null; previewControls?: ReactNode; onRetry: () => void
+export function LoggedInDevices({ onBack, headingRef, state, localDeviceId = null, editorDeviceId, previewControls, onRetry, onCurrentLogout, onRemoteLogout, refreshing, busy, issue, refreshFailed }: DevicesNavigation & {
+  state: DevicesState; localDeviceId?: string | null; editorDeviceId?: string | null; previewControls?: ReactNode; onRetry: () => void
   onCurrentLogout?: (request: DeviceLogout) => void; onRemoteLogout?: (request: DeviceLogout, currentId: string) => Promise<boolean>
   refreshing?: boolean; busy?: boolean; issue?: string; refreshFailed?: boolean
 }) {
@@ -75,20 +78,25 @@ export function LoggedInDevices({ onBack, headingRef, state, editorDeviceId, pre
   const snapshot = state.status === 'ready' ? state.snapshot : null
   const observedAt = state.status === 'ready' ? state.observedAt : 0
   const devices = snapshot?.devices ?? []
-  const current = devices.find(device => device.current)
-  const others = devices.filter(device => !device.current)
-  const enabled = !!current && !refreshFailed
+  const sessionDevice = devices.find(device => device.current)
+  const current = sessionDevice?.deviceId === localDeviceId ? sessionDevice : undefined
+  const others = devices.filter(device => device !== current)
+  const enabled = !!sessionDevice && !refreshFailed
   const locked = !!refreshing || !!busy
-  const editor = devices.some(device => device.deviceId === editorDeviceId) ? editorDeviceId! : null
+  const editor = editorDeviceId ?? null
+  const localWorkout = !!localDeviceId && editor !== null
+  const editingHere = localWorkout && editor === localDeviceId
+  const rowEditor = !current && editingHere ? null : editor
   const request = target?.request
   const affected = request?.scope === 'DEVICE' ? devices.filter(device => device.deviceId === request.deviceId)
-    : request?.scope === 'OTHERS' ? others : devices
+    : request?.scope === 'OTHERS' ? devices.filter(device => !device.current) : devices
+  const targetEnabled = enabled && !(request?.scope === 'OTHERS' && !current)
   const choose = (next: Target) => {
     if (next.current && onCurrentLogout) onCurrentLogout(next.request)
     else setTarget(next)
   }
-  const card = (device: LoginDevice) => <DeviceCard key={device.deviceId} device={device} observedAt={observedAt}
-    enabled={enabled} locked={locked} editor={editor} onLogout={() => choose({ request: { scope: 'DEVICE', deviceId: device.deviceId }, label: deviceName(device), current: device.current })} />
+  const card = (device: LoginDevice) => <DeviceCard key={device.deviceId} device={device} current={device === current} observedAt={observedAt}
+    enabled={enabled} locked={locked} editor={rowEditor} onLogout={() => choose({ request: { scope: 'DEVICE', deviceId: device.deviceId }, label: deviceName(device), current: device.current })} />
   return <section className={styles.page} aria-label="로그인된 기기" aria-busy={busy || refreshing}>
     <RecordSubpageHeader title="로그인된 기기" backLabel="계정 설정으로" headingRef={headingRef} backDisabled={busy} onBack={onBack} />
     {previewControls && <><p className={styles.preview}>검토용 예시 · 실제 로그인 세션과 별개입니다.</p>{previewControls}</>}
@@ -107,19 +115,20 @@ export function LoggedInDevices({ onBack, headingRef, state, editorDeviceId, pre
       : snapshot && <>
         {current && card(current)}
         {devices.length > 0 && !current && <AccountNote>현재 기기를 확인할 수 없습니다.</AccountNote>}
+        {!current && localWorkout && <WorkoutDeviceStatus editing={editingHere} unlinked />}
         <div className={styles.row}><h2>{current ? '다른 기기' : '로그인 기기 목록'}</h2>{current && <span>{countLabel(others.length)}</span>}</div>
         {others.length ? <div className={styles.deviceList}>{others.map(card)}</div>
           : <EmptyState icon={<AccountIcon name="devices" />} title={current ? '다른 기기에 로그인되어 있지 않아요' : '로그인된 기기가 없어요'} />}
       </>}
     <div className={styles.footer}>
-      <Button className={`${styles.action} ${styles.warningAction}`} disabled={!enabled || !others.length} pending={locked} onClick={() => choose({ request: { scope: 'OTHERS' }, label: '다른 기기 모두', current: false })}>
+      <Button className={`${styles.action} ${styles.warningAction}`} disabled={!enabled || !current || !others.length} pending={locked} onClick={() => choose({ request: { scope: 'OTHERS' }, label: '다른 기기 모두', current: false })}>
         <AccountIcon name="screenOff" />다른 기기 모두 로그아웃
       </Button>
       <Button className={`${styles.action} ${styles.danger}`} disabled={!enabled} pending={locked} onClick={() => choose({ request: { scope: 'ALL' }, label: '모든 기기', current: true })}>
         <AccountIcon name="logout" />모든 기기에서 로그아웃
       </Button>
       <AccountNote>다른 기기의 실행 환경은 마지막으로 확인한 정보예요.</AccountNote>
-      <AccountNote>다른 기기를 로그아웃해도 이 기기의 로그인 상태는 유지돼요.<br />모든 기기 로그아웃에는 이 기기도 포함돼요.</AccountNote>
+      {current && <AccountNote>다른 기기를 로그아웃해도 이 기기의 로그인 상태는 유지돼요.<br />모든 기기 로그아웃에는 이 기기도 포함돼요.</AccountNote>}
     </div>
     {target && <Dialog title="로그아웃 확인" tone="warning" dismissBlocked={busy} onClose={() => setTarget(null)}>
       <div className="stack">
@@ -128,8 +137,8 @@ export function LoggedInDevices({ onBack, headingRef, state, editorDeviceId, pre
         {editor !== null && affected.some(device => device.deviceId === editor) &&
           <p className={styles.warning}>운동 진행 중인 기기가 포함되어 있어요.<br />운동 기록 보존과 편집 권한을 확인해 주세요.</p>}
         <Button variant="neutral" disabled={busy} onClick={() => setTarget(null)}>취소</Button>
-        <Button variant="warning" disabled={!enabled} pending={locked} onClick={async () => {
-          if (current && onRemoteLogout) await onRemoteLogout(target.request, current.deviceId)
+        <Button variant="warning" disabled={!targetEnabled} pending={locked} onClick={async () => {
+          if (sessionDevice && onRemoteLogout) await onRemoteLogout(target.request, sessionDevice.deviceId)
           setTarget(null)
         }}>{previewControls ? '시안 확인' : '로그아웃'}</Button>
       </div>
@@ -137,8 +146,8 @@ export function LoggedInDevices({ onBack, headingRef, state, editorDeviceId, pre
   </section>
 }
 
-export function AccountDevices({ state, controller, activeEditor, onCurrentLogout, prepared = false, ...navigation }: DevicesNavigation & {
-  state: AuthState; controller: AuthController; activeEditor?: string | null; onCurrentLogout?: (request: DeviceLogout) => void; prepared?: boolean
+export function AccountDevices({ state, controller, localDeviceId, activeEditor, onCurrentLogout, prepared = false, ...navigation }: DevicesNavigation & {
+  state: AuthState; controller: AuthController; localDeviceId?: string | null; activeEditor?: string | null; onCurrentLogout?: (request: DeviceLogout) => void; prepared?: boolean
 }) {
   const [sequence, setSequence] = useState(0)
   const expected = state.status === 'authenticated' ? state.userId : null
@@ -161,7 +170,7 @@ export function AccountDevices({ state, controller, activeEditor, onCurrentLogou
   const refresh = () => setSequence(value => value + 1)
   const latest = expected && read?.userId === expected ? read : null
   return <LoggedInDevices {...navigation} state={cached ? { status: 'ready', ...cached } : { status: latest?.failed ? 'error' : 'loading' }}
-    editorDeviceId={activeEditor} refreshing={!latest || latest.sequence !== sequence} busy={state.pending !== null}
+    localDeviceId={localDeviceId} editorDeviceId={activeEditor} refreshing={!latest || latest.sequence !== sequence} busy={state.pending !== null}
     refreshFailed={latest?.failed}
     issue={state.pending === null ? state.issue?.message : undefined} onRetry={refresh} onCurrentLogout={onCurrentLogout}
     onRemoteLogout={async (request, current) => {

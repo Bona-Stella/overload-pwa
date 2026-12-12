@@ -2,13 +2,13 @@ import { setTimeout as delay } from 'node:timers/promises'
 // Opt-in local fault injection. Successful responses originate at the verified real Backend.
 import { createHash } from 'node:crypto'
 import { withV22Connection } from './v22-environment.mjs'
-export function pwaWriteProxy(evidence) {
+export function pwaWriteProxy(evidence, { onSessionIssued } = {}) {
   const origin = evidence.backendOrigin
   const target = new URL(origin)
   if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || !target.port || target.username || target.password || target.pathname !== '/' || target.search || target.hash) throw Error('Verified loopback origin required')
   const fault = { beforeReview: false, beforeSnapshot: false, beforeFinish: null, dropSnapshot: false, dropFinish: false, beforeSettings: null, beforeRoutineImport: null, dropRoutineImport: false, beforeWorkoutReset: null, dropWorkoutReset: false, blockSettingsRead: false, beforeAccountWithdrawal: null, dropAccountWithdrawal: false }
   const records = [], settingsWrites = [], routineFiles = [], workoutResets = [], accountWithdrawals = []
-  let failed = false
+  let failed = false, pendingAuthentication = 0
   async function middleware(req, res, next) {
     const url = new URL(req.url, origin), path = url.pathname
     if (url.origin !== target.origin || !/^\/(api|oauth2)(\/|$)/.test(path)) { next(); return }
@@ -65,6 +65,12 @@ export function pwaWriteProxy(evidence) {
         const output = []
         for await (const chunk of response) output.push(chunk)
         const bytes = Buffer.concat(output); row.status = response.statusCode
+        if (response.statusCode >= 200 && response.statusCode < 400 && onSessionIssued) {
+          for (const cookie of response.headers['set-cookie'] ?? []) {
+            const session = /^SESSION=([a-f0-9-]{36});/i.exec(cookie)
+            if (session && /;\s*Max-Age=[1-9]\d*(?:;|$)/i.test(cookie)) onSessionIssued(session[1])
+          }
+        }
         if ((routineImport || routineExport) && response.statusCode >= 400) {
           try { row.code = JSON.parse(bytes.toString()).code } catch { /* Upstream did not return a JSON error. */ }
         }
@@ -110,7 +116,16 @@ export function pwaWriteProxy(evidence) {
     }
   }
   const plugin = { name: 'isolated-v22-proxy', configurePreviewServer(vite) {
-    vite.middlewares.use((req, res, next) => { void middleware(req, res, next).catch(() => { failed = true; res.destroy() }) })
+    vite.middlewares.use((req, res, next) => {
+      const authenticating = onSessionIssued && req.method === 'POST'
+        && /^\/api\/v1\/auth\/(?:email-otp\/verify|reauth\/)/.test(req.url)
+      if (authenticating) pendingAuthentication++
+      void middleware(req, res, next).catch(() => { failed = true; res.destroy() }).finally(() => {
+        if (authenticating) pendingAuthentication--
+      })
+    })
   } }
-  return { fault, records, settingsWrites, routineFiles, workoutResets, accountWithdrawals, middleware, plugin, assertConnected() { if (failed) throw Error('V22 upstream verification or connection failed') } }
+  return { fault, records, settingsWrites, routineFiles, workoutResets, accountWithdrawals, middleware, plugin,
+    authenticationSettled: () => pendingAuthentication === 0,
+    assertConnected() { if (failed) throw Error('V22 upstream verification or connection failed') } }
 }

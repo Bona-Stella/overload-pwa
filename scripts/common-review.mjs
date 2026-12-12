@@ -171,6 +171,41 @@ async function manage(action) {
   throw new Error('Review shutdown is still pending. Check the launcher terminal.')
 }
 
+async function smoke(args) {
+  const { values: { lan } } = parseArgs({ args, options: { lan: { type: 'string' } } })
+  const active = await readOptional(activePath)
+  if (!active) throw new Error('Start the common review before running smoke.')
+  const { port } = JSON.parse(active)
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid local launcher port.')
+  if (lan && (!/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(lan)
+    || !Object.values(networkInterfaces()).flat().some(entry => entry.family === 'IPv4' && !entry.internal && entry.address === lan))) {
+    throw new Error('--lan must be this PC’s private Wi-Fi IPv4 address.')
+  }
+  const origins = [`http://${localhost}:${port}`, ...(lan ? [`https://${lan}:4176`] : [])]
+  for (const origin of origins) {
+    const read = async path => {
+      const response = await fetch(origin + path, { redirect: 'error', signal: AbortSignal.timeout(5_000) })
+      if (response.status !== 200 || response.headers.has('set-cookie')) throw new Error('Public smoke failed for ' + path)
+      return response
+    }
+    const [health, policy, release, html, worker] = await Promise.all([
+      read('/api/v1/health').then(response => response.json()),
+      read('/api/v1/app-version').then(response => response.json()),
+      read('/release.json').then(response => response.json()),
+      read('/').then(response => response.text()),
+      read('/sw.js').then(response => response.text()),
+    ])
+    if (health.status !== 'UP' || policy.latestVersion !== release.version || typeof policy.minimumSupportedVersion !== 'string'
+      || !/^[a-f0-9]{24}$/.test(release.id) || !worker.includes(release.id)
+      || !Array.isArray(release.appFiles) || !release.appFiles.some(path => typeof path === 'string' && path.endsWith('.js'))
+      || !release.appFiles.every(path => typeof path === 'string' && /^\/assets\/[a-zA-Z0-9_.-]+\.(js|css)$/.test(path) && html.includes('"' + path + '"'))) {
+      throw new Error('Common review smoke found inconsistent app, worker or server versions.')
+    }
+    await Promise.all(release.appFiles.map(path => read(path).then(response => response.arrayBuffer())))
+    console.log(`${origin} · Spring UP · app ${release.version} · minimum ${policy.minimumSupportedVersion}`)
+  }
+}
+
 async function serve(action, options) {
   const { port, date: requestedDate, lan: lanIp } = options
   const developerBaseline = options['developer-baseline'] === true
@@ -363,9 +398,10 @@ async function serve(action, options) {
 
 async function main() {
   const [action, ...args] = process.argv.slice(2)
-  if (!['check', 'start', 'reset', 'status', 'stop'].includes(action)) {
-    throw new Error('Usage: npm run review:common -- <check|start|reset|status|stop> [--port 4173] [--lan PRIVATE_IP] [--scenarios all] [--date YYYY-MM-DD] [--exercise-demo|--developer-baseline]')
+  if (!['check', 'start', 'reset', 'status', 'stop', 'smoke'].includes(action)) {
+    throw new Error('Usage: npm run review:common -- <check|start|reset|status|stop|smoke> [--port 4173] [--lan PRIVATE_IP] [--scenarios all] [--date YYYY-MM-DD] [--exercise-demo|--developer-baseline]')
   }
+  if (action === 'smoke') return smoke(args)
   if (action === 'status' || action === 'stop') {
     if (args.length) throw new Error('status and stop take no options.')
     return manage(action)

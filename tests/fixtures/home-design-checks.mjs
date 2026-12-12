@@ -6,7 +6,7 @@ import { addDays, weekDates } from '../../src/features/home/model.ts'
 import { chooserRows, chooserTrigger, openHomeChooser } from './home-chooser.mjs'
 
 export async function runHomeDesign(d) {
-  const { send, evaluate, click, api, screenshot, wait, passed, directory, evidence, requests } = d
+  const { send, evaluate, click, api, logout, screenshot, wait, passed, directory, evidence, requests } = d
   const login = async () => {
     await wait(() => evaluate(`!!document.querySelector('[aria-label="검토용 로그인"] button') || document.querySelectorAll('nav button').length===4 || !!document.querySelector('.local-workout')`), 'review login helper or existing session')
     await wait(() => evaluate(`(()=>{if(document.querySelectorAll('nav button').length===4)return true;const b=[...document.querySelectorAll('[aria-label="검토용 로그인"] button')].find(b=>b.textContent==='검토 계정으로 로그인'&&!b.disabled);b?.click();return false})()`), 'real OTP one-button login with server cooldown', 95000)
@@ -87,9 +87,9 @@ export async function runHomeDesign(d) {
   passed.push('Sample absent from production JS, IndexedDB and actual session; original statistics/recent records unchanged')
   const info=await(await fetch('http://127.0.0.1:3000/__home_review')).json(), lanOrigin=info.origins.find(s=>s.includes('192.')||s.includes('10.'))
   assert(lanOrigin)
+  await logout()
   await send('Page.navigate',{url:lanOrigin+'/'})
   await wait(()=>evaluate(`document.querySelectorAll('nav button').length===4 || !!document.querySelector('[aria-label="검토용 로그인"] button')`),'LAN session check')
-  if (await evaluate(`document.querySelectorAll('nav button').length===4`)) { assert.equal((await api('POST','/api/v1/auth/logout')).status,204); await send('Page.reload') }
   await login()
   const session=await api('GET','/api/v1/auth/session'); assert.equal(session.status,200)
   const lanRoutines=await api('GET','/api/v1/routines'); assert.equal(lanRoutines.status,200); assert.deepEqual(lanRoutines.body.routines,routines.routines)
