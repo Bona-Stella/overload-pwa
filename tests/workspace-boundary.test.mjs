@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { spawn } from 'node:child_process'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { resolve, relative, isAbsolute } from 'node:path'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
 
@@ -12,8 +13,9 @@ test('real React reconciliation respects workout, settings, account, generation 
 test('IndexedDB restores a sealed deload without accepting different session ownership', { timeout: 60000 }, t => workspaceBoundary(t, true))
 
 async function workspaceBoundary(t, indexedDBOnly = false) {
-  const directory = resolve('logs/workspace-boundary'), profile = resolve(directory, 'profile-' + crypto.randomUUID())
-  await mkdir(profile, { recursive: true })
+  // Chromium adds nested CacheStorage paths under the profile, so keep it independent of checkout depth.
+  const directory = resolve(tmpdir())
+  const profile = await mkdtemp(resolve(directory, 'overload-workspace-'))
   const stub = `import {createElement, useEffect, useState} from 'react';
     import {HomePanel as LiveHomePanel} from '/src/features/home/HomePanel.tsx';
     import {StatisticsApi as LiveStatisticsApi} from '/src/features/statistics/api.ts';
@@ -935,7 +937,7 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
     if (browser?.exitCode === null) await new Promise(r => browser.once('exit', r))
     ws?.close(); await server.close()
     const own = relative(directory, profile)
-    assert(!isAbsolute(own) && /^profile-[a-f0-9-]+$/.test(own))
+    assert(!isAbsolute(own) && /^overload-workspace-[a-zA-Z0-9]+$/.test(own))
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 }

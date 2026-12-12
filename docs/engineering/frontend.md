@@ -595,6 +595,8 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+**WORK 07 개발 검증.** FAST 전체와 변경 영향에 맞는 브라우저 검사를 사용합니다. 공통 Preview는 조작 영역을 이름으로 선택하며 같은 파일 실행에서 격리 브라우저를 공유합니다. WORK 03의 사용자 검수 보류 상태는 유지합니다. [검증 명령](#172-검증-명령) · [검증 체계 개선 결과](reports/WORK07-TEST-OPTIMIZATION.md)
+
 **WORK 03 기록과 통계.** 기록 탭의 일반·디로딩 조회는 같은 화면과 API를 사용하며 세션의 실제 기간 귀속으로 집계·검색·최근 목록을 구분한다. 성장 추적은 일반 보기에 있다. 디로딩 운동 현황의 이동은 실제 수행 주·월, 전체 이력의 이동은 디로딩 기간이 걸친 월과 현재 월을 사용한다. 달력은 표시 월의 날짜 상태를 조회하고 디로딩에서는 실제 기간 경계에 초승달을 표시한다. 운동량 추이의 포커스는 유지하고 상시 기간 강조를 제거했다. [결정 기록](../product/Overload_UI_Decision_Log_v0.9.md#work03-records) · [검수 조작](../../scripts/review/COMMON-REVIEW.md#work03-records)
 
 공통 검수 PC 4175와 LAN HTTPS 4176에 v0.4.1을 적용했다. Spring 최신·최소 지원과 문서·Worker·릴리스 ID 및 34개 정적 파일 해시를 대조했다. v0.3.3에서 최종 파일로 필수 업데이트를 실행했고, 미전송 START와 두 번째 창이 활성화를 보류하는 동작을 Chromium에서 확인했다. 로컬 저장소 초기화는 필요하지 않다. iPhone Safari와 설치형 PWA 실기기 검수는 대기 중이다.
@@ -2532,19 +2534,34 @@ npm run preview
 
 ### 17.2 검증 명령
 
-프로젝트에 실제로 존재하는 경우 실행합니다.
+개발 중에는 변경 기능을 집중 검증합니다. PATCH 검수본은 FAST 전체와 영향받는 무거운 검사를 실행하고, 주요 변경과 WORK 마감은 공통 UI·캐시·도메인 간 의존성까지 검증 범위를 넓힙니다. V1 출시 후보 및 최종 출시의 LEVEL 4에서 `npm test` 전체 회귀와 실환경·지원 실기기 검증을 수행합니다. IndexedDB·운동 기록 보호·인증·Service Worker 계약 변경은 관련 검증을 즉시 수행하고 필요하면 전체 회귀로 승격합니다. DEFERRED 항목은 출시 전 전체 검증 대상으로 추적합니다. [AGENTS 13절](../../AGENTS.md#13-testing-and-verification)
 
-```bash
-npm run lint
-npm run test
-npm run typecheck
-```
+| 명령 | 목적 및 실행 범위 |
+|---|---|
+| `npm run test:fast` | 모든 FAST 파일. Node 단위·파싱·SSR·가벼운 fixture. Chromium/Vite E2E 및 오디오 실시간 검사 제외 |
+| `node --test tests/<file>.test.mjs` | 관련 파일의 단위·SSR·실제 브라우저 |
+| `node --test --test-name-pattern='<test name>' tests/<file>.test.mjs` | 함수 이름이 아니라 테스트의 등록된 표시 이름으로 선택 |
+| `npm run test:browser` | Chromium 파일 전체. 계정·Preview·워크아웃·Service Worker 포함 |
+| `npm run test:heavy` | Chromium과 실시간 오디오 회귀. `-- --list`로 파일 범위 확인 |
+| `npm test` | V1 출시 전 또는 승격으로 전체 회귀가 필요한 경우. `tests/*.test.mjs` 전체, Node 프로세스 최대 2개. 별도로 FAST나 heavy를 더하면 중복 실행 |
+| `npm run lint` · `node node_modules/typescript/bin/tsc -b` | ESLint·TypeScript. 동일 입력을 `npm run build`가 이미 타입 검사했다면 증거 재사용 |
+| `Measure-Command { npm run test:fast }` | PowerShell 실제 경과 시간. Node 자체 시간·개별 테스트 누적·빌드 캐시 조건도 별도 기록 |
 
-각 명령은 `package.json`의
-` scripts` 설정을 확인한 후 실행합니다.
+FAST와 heavy는 전체 glob의 상호 배타적 파일 파티션입니다. 새 파일에 실제 Chrome, 오래 걸리는 실시간 검사, 격리 빌드 또는 업데이트 검사가 들어오면 [`test-scope.mjs`](../../scripts/test-scope.mjs)의 기존 그룹에서 범위를 지정합니다. 중요도와 실행 비용은 별개이며 보안 파싱, 세대, 로컬 보호도 빠른 검사에 포함됩니다.
 
-아직 정의되지 않은 명령을
-사용 가능하다고 가정하지 않습니다.
+| 변경 유형 | LEVEL 2에서 함께 선택할 무거운 범위 |
+|---|---|
+| 문구·CSS·홈 카드 | 영향을 받는 폭·레이아웃만. `common header, states and refresh` 또는 `D-02 Home completion` |
+| 공통 모달·입력·검색 | `common dialogs, timing and feedback`, `common search, filters and routine tags`, `common weight, numeric and timer controls` 및 바뀐 실제 사용처 |
+| 루틴 UI·일정 | `routine-ui.test.mjs`의 해당 조작이나 `preset-review.test.mjs`의 루틴·일정 흐름 |
+| 기록 그래프·검색·통계 API | `WORK 03 common preview`, 기록·상세/전환 관련 Chromium과 서버 통계 API의 영향이 있으면 [서버 통합](../../../overload-server/docs/engineering/backend.md#141-gradle-wrapper) |
+| 디로딩·운동 타이머 | 변경된 화면의 `Deload*` 또는 진행 탭 대상과 `preset-review`의 시계·휴식 검증. 저장·장기 타이머 계약의 영향을 확인 |
+| 인증·계정 | 영향을 받는 인증·계정 화면과 서버 계약, 계정/세대 격리의 변경은 승격 검토 |
+| 운동 기록 저장 | START/스냅샷/FINISH·인계·동시성·DB·IndexedDB 및 변경 관련 실제 운동, 보존 경계가 달라지면 승격 |
+| Service Worker·배포 | `settings-reload.test.mjs`의 `PWA app update`, `PWA applies an optional release`, `PWA recovery entry`와 영향을 받는 다중 창/세대/실제 배포 검사 |
+| Migration / 문서 | Migration은 관련 서버 검증 및 양쪽 계약의 영향 확인. 문서는 diff·링크·지침 확인 |
+
+스크롤 집중 예시는 `node --test --test-name-pattern='exercise switch preserves scroll' tests/preset-review.test.mjs`입니다. 이름 선택으로 공통 UI 영역을 단독 실행할 수 있고, 전체 실행에서 공통 제어 영역은 격리 Chrome 하나를 공유합니다. 업데이트 검사는 같은 판본의 정적 fixture 번들만 공유하며 origin·HTTP 서버·Chrome 프로필과 Service Worker/IndexedDB는 사례마다 격리합니다.
 
 ### 17.3 TypeScript 검증
 

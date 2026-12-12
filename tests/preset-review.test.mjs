@@ -1,6 +1,6 @@
 import { chooseDropdown, dropdownOptions } from './fixtures/dropdown-driver.mjs'
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { after, before, describe, test } from 'node:test'
 import { spawn } from 'node:child_process'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -15,7 +15,13 @@ import { verifyRestInputShield } from './fixtures/rest-input-review-checks.mjs'
 import { chooserPanel, chooserRows, chooserTrigger } from './fixtures/home-chooser.mjs'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 
-test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support their workflows', { timeout: 150000 }, () => runPresetReview())
+describe('isolated preset preview', () => {
+  let preview
+  before(async () => { preview = await openPresetReview() })
+  after(() => preview?.close())
+  test('exercise switch preserves scroll by button and swipe at four widths', { timeout: 60000 }, () => preview.run('scroll'))
+  test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support their workflows', { timeout: 150000 }, () => preview.run())
+})
 test('D-01 integrated Preview cardio completion segment', { timeout: 60000 }, () => runPresetReview('cardio'))
 test('E-01 workout clock and J-02 workout prep, edit footer, and plate layout', { timeout: 60000 }, () => runPresetReview('clock'))
 test('F-56 rest display, settings preview and alert playback', { timeout: 90000 }, () => runPresetReview('rest'))
@@ -25,11 +31,15 @@ test('workout preview retains session transitions from START through summary', {
 test('account tier and exercise demo layout follow the authenticated tier at narrow widths', { timeout: 240000 }, () => runPresetReview('tiers'))
 
 async function runPresetReview(focus) {
+  const preview = await openPresetReview(focus)
+  try { await preview.run(focus) } finally { await preview.close() }
+}
+
+async function openPresetReview(entry) {
   const root = resolve('logs/preset-review')
   await mkdir(root, { recursive: true })
   const profile = await mkdtemp(resolve(root, 'browser-'))
-  const vite = await createReviewFixtureServer(focus === 'tiers' ? '/tests/fixtures/review/tier-media.jsx' : undefined)
-  let browser, socket, next = 0
+  let vite, origin, browser, socket, next = 0
   const pending = new Map(), apiRequests = [], errors = [], responses = new Map()
   async function wait(check, label) {
     const deadline = Date.now() + (label === 'home' || label.startsWith('tier:') ? 90000 : 12000)
@@ -122,8 +132,9 @@ async function runPresetReview(focus) {
     assert.deepEqual(await rowIds(), originalOrder, 'pointer capture stays on the original row until release')
   }
   try {
-    await vite?.listen()
-    const origin = 'http://127.0.0.1:' + vite.httpServer.address().port
+    vite = await createReviewFixtureServer(entry === 'tiers' ? '/tests/fixtures/review/tier-media.jsx' : undefined)
+    await vite.listen()
+    origin = 'http://127.0.0.1:' + vite.httpServer.address().port
     browser = spawn(chromeExecutable(),
       ['--headless', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--no-first-run',
         '--disable-background-networking', '--no-proxy-server', '--disable-extensions', '--mute-audio', '--no-default-browser-check', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
@@ -147,6 +158,22 @@ async function runPresetReview(focus) {
     }
     socket.onclose = () => { for (const request of pending.values()) request.reject(Error('Chrome closed')); pending.clear() }
     await send('Page.enable');await send('Page.addScriptToEvaluateOnNewDocument',{source:`{const BaseDate=Date,offset=Date.parse('2026-11-11T03:00:00Z')-BaseDate.now();window.Date=class extends BaseDate{constructor(...args){super(...(args.length?args:[BaseDate.now()+offset]))}static now(){return BaseDate.now()+offset}}}`}); await send('Network.enable'); await send('Runtime.enable')
+    return { run: checkedRun, close }
+  } catch (error) {
+    await close()
+    throw error
+  }
+
+  async function run(focus) {
+    apiRequests.length = 0
+    errors.length = 0
+    responses.clear()
+    if (focus === 'scroll') {
+      await verifyExerciseSwipe({ origin, send, evaluate, wait, click, set, verifyWidth, scrollOnly: true })
+      assert.deepEqual(apiRequests, [])
+      assert.deepEqual(errors, [])
+      return
+    }
     if (focus === 'tiers') {
       const samples = [
         ['TEST', 'portrait', 'rgb(73, 58, 39)', 'rgb(232, 189, 121)', '내 계정'],
@@ -174,7 +201,7 @@ async function runPresetReview(focus) {
         await click('벤치 프레스', 'textContent', 'button strong')
         await wait(() => evaluate('!!document.querySelector("[data-catalog-detail]")'), 'exercise detail')
         if (tier !== 'PLUS') {
-          assert.doesNotMatch(await body(), /동작 시연/)
+          // The common account-tier scenario checks the visible lock. This fixture checks no video request is made.
           assert.equal(await evaluate('document.body.dataset.videoRequested ?? null'), null)
           continue
         }
@@ -1225,13 +1252,21 @@ async function runPresetReview(focus) {
     assert.deepEqual(errors, [])
     assert.equal(await evaluate(`indexedDB.databases().then(dbs => dbs.every(db => db.name === 'overload.review-combination-memos.v1'))`), true)
     assert.equal((await fetch(origin + '/api/v1/weekly-schedule')).status, 404)
-  } catch (error) {
-    if (socket?.readyState === 1) {
-      const pageText = await evaluate('document.body?.innerText ?? ""').catch(() => '')
-      console.error(pageText.slice(0, 1200), errors, [...responses.values()].slice(-25))
+  }
+
+  async function checkedRun(focus) {
+    try {
+      await run(focus)
+    } catch (error) {
+      if (socket?.readyState === 1) {
+        const pageText = await evaluate('document.body?.innerText ?? ""').catch(() => '')
+        console.error(pageText.slice(0, 1200), errors, [...responses.values()].slice(-25))
+      }
+      throw error
     }
-    throw error
-  } finally {
+  }
+
+  async function close() {
     if (socket?.readyState === 1) { try { await send('Browser.close') } catch { /* browser exited */ } }
     if (browser?.exitCode === null) browser.kill()
     if (browser) await wait(() => browser.exitCode !== null || browser.signalCode !== null, 'browser exit')

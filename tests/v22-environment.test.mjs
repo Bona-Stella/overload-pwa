@@ -7,12 +7,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { validateV22Ready, verifyV22Ownership, withV22Connection } from './fixtures/v22-environment.mjs'
+import { validateV22Ready as validateReady, verifyV22Ownership, withV22Connection } from './fixtures/v22-environment.mjs'
 const run = '11111111-1111-4111-8111-111111111111', now = Date.parse('2026-11-04T00:00:00Z')
+const expectedMigrations = Array.from({ length: 73 }, (_, i) => String(i + 1))
+const validateV22Ready = (value, id, checkedAt, options) => validateReady(value, id, checkedAt, { ...options, expectedMigrations })
 const ready = () => ({ runId: run, containerRunId: run, backendOrigin: 'http://127.0.0.1:49152', backendPid: 123, containerId: 'a'.repeat(64), database: 'overload_v22_isolated', databasePort: 49153,
   instanceId: '33333333-3333-4333-8333-333333333333', browserControlOrigin: 'http://127.0.0.1:49154',
   jdbcUrl: 'jdbc:postgresql://127.0.0.1:49153/overload_v22_isolated', startedAt: '2026-11-03T23:59:00Z', readyAt: '2026-11-03T23:59:30Z',
-  initialUsers: 0, preparedUsers: 1, accountFlow: 'EMAIL_OTP', migrations: 72, migrationVersions: Array.from({ length: 72 }, (_, i) => String(i + 1)),
+  initialUsers: 0, preparedUsers: 1, accountFlow: 'EMAIL_OTP', migrations: expectedMigrations.length, migrationVersions: [...expectedMigrations],
   freshDatabase: true, loopbackDatabase: true, tmpfsOnly: true, schemaValidated: true, noDeveloperEnv: true, springSessionTables: true, fakeEmailSender: true, externalAuthDisabled: true, httpSmokePassed: true })
 
 test('ongoing approved catalog can reconnect without resetting its DB; default fixture age and identity checks remain strict', () => {
@@ -37,7 +39,7 @@ test('explicit local OTP review can reuse an older run only with complete isolat
 test('V22 harness accepts current, complete evidence bound to this explicit run', () => {
   const value = ready(); assert.equal(validateV22Ready(value, run, now), value)
 })
-test('V22 harness requires the exact V72 history even for an approved catalog', () => {
+test('V22 harness requires the exact checkout migration history even for an approved catalog', () => {
   const value = { ...ready(), approvedCatalogReview: { approvedExercises: 30 } }
   const versions = value.migrationVersions
   for (const [migrations, migrationVersions] of [
@@ -49,12 +51,13 @@ test('V22 harness requires the exact V72 history even for an approved catalog', 
     [65, versions.slice(0, 65)],
     [66, versions.slice(0, 66)],
     [68, versions.slice(0, 68)],
-    [64, [...versions.slice(0, 63), '63']],
-    [64, [...versions.slice(0, 62), '64', '63']],
-    [64, [...versions.slice(0, 62), '62', '64']],
+    [72, versions.slice(0, 72)],
+    [73, [...versions.slice(0, 72), '72']],
+    [73, [...versions.slice(0, 71), '73', '72']],
+    [74, [...versions, '74']],
   ]) {
     assert.throws(() => validateV22Ready({ ...value, migrations, migrationVersions }, run, now, { existingApprovedCatalog: true }),
-      /V1 through V72 must be applied in order/)
+      /migration history must match the checkout in order/)
   }
 })
 test('V22 harness rejects old migration-only guards, stale runs and unverified isolation', () => {
@@ -111,7 +114,9 @@ test('live ownership rejects PID and port reuse, other runs, and a missing contr
   t.after(() => rm(root, { recursive: true, force: true }))
   const cwd = join(root, 'frontend')
   const directory = join(root, 'overload-server', 'build', 'verification-v22', run)
-  await Promise.all([mkdir(cwd), mkdir(directory, { recursive: true })])
+  const migrations = join(root, 'overload-server', 'src', 'main', 'resources', 'db', 'migration')
+  await Promise.all([mkdir(cwd), mkdir(directory, { recursive: true }), mkdir(migrations, { recursive: true })])
+  await Promise.all(expectedMigrations.map(version => writeFile(join(migrations, 'V' + version + '__fixture.sql'), '')))
   await writeFile(join(directory, 'ready.json'), JSON.stringify({ ...evidence,
     startedAt: new Date().toISOString(), readyAt: new Date().toISOString() }))
   const smoke = fileURLToPath(new URL('./fixtures/v22-smoke.mjs', import.meta.url))

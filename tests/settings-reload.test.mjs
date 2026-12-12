@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -44,6 +44,25 @@ const stateExpression = `(() => {
     navigation: performance.getEntriesByType('navigation')[0]?.type, origin: performance.timeOrigin }
 })()`
 
+const releases = new Map()
+let releaseRoot
+
+async function fixtureRelease(key, config = {}) {
+  if (!releases.has(key)) releases.set(key, (async () => {
+    const root = await (releaseRoot ??= mkdtemp(join(tmpdir(), 'settings-releases-')))
+    const outDir = join(root, key)
+    const start = performance.now()
+    await build({ ...config, logLevel: 'error', build: { outDir } })
+    if (process.env.OVERLOAD_TEST_PROFILE === '1') console.info('WORK07_BUILD', key, Math.round(performance.now() - start))
+    return outDir
+  })())
+  return releases.get(key)
+}
+
+after(async () => {
+  if (releaseRoot) await rm(await releaseRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+})
+
 test('A-06 settings reload on the production shell in isolated Chromium', { timeout: 100_000 }, t => runSettingsBrowser(t))
 test('PWA app update switches a verified worker once and preserves mandatory blocking', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update'))
 test('PWA applies an optional release without a manual reload', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-optional'))
@@ -63,18 +82,18 @@ async function runSettingsBrowser(t, mode = 'reload') {
     : mode === 'deload-detail' ? process.env.OVERLOAD_DELOAD_DETAIL_EVIDENCE
       : mode === 'deload-preview' ? process.env.OVERLOAD_DELOAD_PREVIEW_EVIDENCE : undefined
   const baseline = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE : undefined
-  const directory = join(temp, 'dist')
+  let directory
   const recoveryUpdate = mode === 'app-update-recovery'
   const reviewGeneration = mode === 'review-generation'
   const optionalUpdate = mode === 'app-update-optional' || recoveryUpdate
   const updateMode = mode === 'app-update' || optionalUpdate
   const archived = updateMode ? process.env.OVERLOAD_UPDATE_BASELINE : undefined
   const reviewTarget = archived ? process.env.OVERLOAD_UPDATE_TARGET : undefined
-  const nextDirectory = reviewTarget || join(temp, 'next-release')
+  let nextDirectory = reviewTarget
   const { version: packageVersion } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   const currentVersion = archived ? JSON.parse(await readFile(join(archived, 'release.json'), 'utf8')).version : packageVersion
   let latestVersion = currentVersion, minimumSupportedVersion = currentVersion, policyFailed = false
-  let served = archived || baseline || directory, documents = 0, sessionStatus = 200, active = null, workerRevision = 0
+  let served = archived || baseline, documents = 0, sessionStatus = 200, active = null, workerRevision = 0
   let serverGeneration = mode === 'startup-generation' || reviewGeneration ? '0' : undefined
   let generationFailure = false
   let releaseUnavailable = false
@@ -431,12 +450,17 @@ async function runSettingsBrowser(t, mode = 'reload') {
 
   try {
     if (evidence) await mkdir(evidence, { recursive: true })
-    if (!archived) await build({ logLevel: 'error', build: { outDir: directory },
-      ...(reviewGeneration && { define: { __OVERLOAD_REVIEW_RECOVERY_OWNER__: JSON.stringify(scope.userId) } }) })
+    if (!archived) {
+      directory = reviewGeneration
+        ? await fixtureRelease('generation-recovery', { define: { __OVERLOAD_REVIEW_RECOVERY_OWNER__: JSON.stringify(scope.userId) } })
+        : await fixtureRelease('current')
+      served ??= directory
+    }
     const nextVersion = reviewTarget ? JSON.parse(await readFile(join(reviewTarget, 'release.json'), 'utf8')).version : archived ? packageVersion : currentVersion.replace(/\d+$/, patch => String(BigInt(patch) + 1n))
     if (updateMode && !reviewTarget) {
-      await build({ ...overloadViteConfig({ command: 'build', mode: 'production' }, nextVersion),
-        configFile: false, logLevel: 'error', build: { outDir: nextDirectory } })
+      nextDirectory = await fixtureRelease('next-' + nextVersion, {
+        ...overloadViteConfig({ command: 'build', mode: 'production' }, nextVersion), configFile: false,
+      })
     }
     await new Promise((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done))
     const profile = join(temp, 'profile')
@@ -2609,7 +2633,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         })()`)
         await evaluate(`(() => { const trigger = ${button(detail)}; trigger.click(); trigger.click() })()`)
         await until(() => detailRequests() === 1, 'detail GET held')
-        await delay(420)
+        await until(() => evaluate('window.routineFrames.length > 0'), 'pending detail frame painted')
         assert.equal(await visuals(button(detail)).then(v => JSON.stringify(v)), JSON.stringify(detailBefore))
         assert.equal(await evaluate(`${button(detail)}.disabled`), true)
         assert.equal(await evaluate(`document.querySelector('${exp} li input').disabled`), true)

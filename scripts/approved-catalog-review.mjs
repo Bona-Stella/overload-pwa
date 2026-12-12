@@ -5,21 +5,18 @@ import { networkInterfaces } from 'node:os'
 import { createServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import { reviewFixtureEntry } from '../tests/fixtures/review-server.mjs'
-import { isRunId, validateV22Ready, verifyV22Ownership } from '../tests/fixtures/v22-environment.mjs'
+import { isRunId, readV22Ready, verifyV22Ownership } from '../tests/fixtures/v22-environment.mjs'
 import { allowedAddress, reviewAccess } from './home-review-access.mjs'
 
 const runId = process.argv[2]
 if (!isRunId(runId)) throw Error('Supply the approved catalog review UUID')
 const backend = resolve('../overload-server')
-const directory = resolve(backend, 'build/verification-v22', runId)
-const ready = JSON.parse(await readFile(resolve(directory, 'ready.json'), 'utf8'))
 // Human review outlives the automatic fixture's 30-minute startup window.
 // Live Backend/control identities are still checked before serving and every 3 seconds.
-validateV22Ready(ready, runId, Date.now(), { existingApprovedCatalog: true })
+const ready = await readV22Ready(runId, '.', { existingApprovedCatalog: true })
 if (ready.approvedCatalogReview?.approvedExercises !== 30) {
   throw Error('Expected the isolated approved catalog fixture')
 }
-await verifyV22Ownership(ready)
 const settings = JSON.parse(await readFile(resolve(backend, 'docs/dev-data/overload-31-catalog/routine-plans.local.json'), 'utf8'))
 const lanAddress = process.argv[3]
 const lan = lanAddress && Object.values(networkInterfaces()).flat().find(item => item.family === 'IPv4' && item.address === lanAddress)

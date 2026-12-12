@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
 
-export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click, set, verifyWidth }) {
+export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click, set, verifyWidth, scrollOnly = false }) {
   const slide = '[data-exercise-swipe]'
   const track = '[data-swipe-track]'
   const current = '[data-swipe-current]'
@@ -98,11 +98,42 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
   const memo = '[data-workout-memo]'
   const fixedLeft = () => evaluate(`[...document.querySelectorAll('[data-keyboard-header], [data-workout-frame] > footer')].map(e => e.getBoundingClientRect().left)`)
   const scroll = () => evaluate('window.scrollY')
+  const beginScrollTrace = scrollBy => evaluate('(' + function (scrollBy) {
+    window.exerciseScrollTrace?.stop()
+    const page = document.scrollingElement
+    if (scrollBy) page.scrollBy({ top: scrollBy, behavior: 'instant' })
+    const events = []; let frame; let previous
+    const originalScrollTo = page.scrollTo
+    const capture = (reason, target) => {
+      const active = document.activeElement
+      const state = [scrollY, page.scrollHeight, page.scrollHeight - page.clientHeight,
+        innerWidth, visualViewport.height, document.querySelector('[data-swipe-current] h1')?.textContent,
+        active?.tagName, active?.getAttribute('aria-label')]
+      const key = JSON.stringify(state)
+      if (reason !== 'frame' || key !== previous) events.push({ at: performance.now(), reason, state, target })
+      previous = key
+    }
+    const paint = () => { capture('frame'); frame = requestAnimationFrame(paint) }
+    page.scrollTo = function (...args) {
+      capture('restore requested', args[0]); return originalScrollTo.apply(this, args)
+    }
+    const watch = new AbortController()
+    for (const type of ['scroll', 'resize', 'focusin', 'focusout', 'transitionend']) {
+      window.addEventListener(type, () => capture(type), { signal: watch.signal, capture: true })
+    }
+    window.exerciseScrollTrace = { events, stop() {
+      watch.abort(); cancelAnimationFrame(frame); delete page.scrollTo
+    } }
+    capture('before exercise switch')
+    frame = requestAnimationFrame(paint)
+    return scrollY
+  } + ')(' + scrollBy + ')')
   const verifyScroll = async before => {
     const state = () => evaluate(`(() => {
       const page = document.scrollingElement
       return { y: scrollY, maximum: page.scrollHeight - page.clientHeight, width: innerWidth,
-        active: document.activeElement?.getAttribute('aria-label'), viewportHeight: visualViewport.height }
+        height: page.scrollHeight, active: document.activeElement?.tagName,
+        activeLabel: document.activeElement?.getAttribute('aria-label'), viewportHeight: visualViewport.height }
     })()`)
     let observed
     try {
@@ -111,7 +142,8 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
         return Math.abs(observed.y - Math.min(before, observed.maximum)) <= 1
       }, 'exercise switch retains the scroll position or clamps to the new maximum')
     } catch (error) {
-      throw new Error(`Exercise switch scroll: ${JSON.stringify({ before, observed })}`, { cause: error })
+      const trace = scrollOnly ? await evaluate('window.exerciseScrollTrace?.events') : undefined
+      throw new Error(`Exercise switch scroll: ${JSON.stringify({ before, observed, trace })}`, { cause: error })
     }
   }
   const signature = selector => evaluate(`(() => {
@@ -140,9 +172,40 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
   try {
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
-    await send('Page.navigate', { url: origin + '/rest-audio-preview?swipe=1' })
+    await send('Page.navigate', { url: origin + '/rest-audio-preview?swipe=1' + (scrollOnly ? '&matrix=1' : '') })
     await click('준비운동 완료')
-    await show(1, '벤치 프레스')
+    await show(1, '벤치 프레스', scrollOnly ? 4 : 3)
+    if (scrollOnly) {
+      await verifyWidth(430)
+      await set(memo, '의자 높이 3')
+      await click('운동 시작하기', 'textContent', '[data-workout-frame] footer button')
+      await click('기구 세팅 메모', 'textContent', '[data-swipe-current] button[aria-expanded]')
+      await click('1세트 완료', 'textContent', '[data-workout-frame] footer button')
+      await wait(() => evaluate('document.querySelector("[data-keyboard-header]").textContent.includes("휴식 시간")'), 'rest timer starts')
+      await click('휴식 종료')
+      await wait(() => evaluate('document.querySelector("[data-keyboard-header]").textContent.includes("현재 세트 시간")'), 'weight time resumes after rest')
+      // The signed-in workout renders this shared frame without the preview banner.
+      await evaluate("document.querySelector('.demo-banner').style.display = 'none'")
+      for (const width of [320, 375, 393, 430]) {
+        await verifyWidth(width)
+        await wait(() => evaluate('innerWidth === ' + width), 'layout has the requested viewport')
+        const buttonScroll = await beginScrollTrace(width === 320 ? 250 : 0)
+        assert.ok(buttonScroll > 0, 'the button transition starts with scrolled content')
+        await click('다음 운동 · 바벨 스쿼트', 'ariaLabel')
+        await show(2, '바벨 스쿼트', 4)
+        await verifyScroll(buttonScroll)
+        const swipeScroll = await beginScrollTrace(50)
+        assert.ok(swipeScroll >= 49, 'the swipe begins below the workout header')
+        const distance = Math.ceil((await point()).width * 0.42)
+        await drag(distance, { pause: 0 })
+        await show(1, '벤치 프레스', 4)
+        await verifyScroll(swipeScroll)
+        if (process.env.OVERLOAD_TEST_PROFILE === '1') console.info('WORK07_SCROLL', width, buttonScroll, swipeScroll, await scroll())
+      }
+      assert.equal(await evaluate('document.querySelector("[data-workout-memo]").value'), '의자 높이 3')
+      assert.equal(await evaluate('!!document.querySelector(\'[aria-label="1세트 완료 취소"]\')'), true)
+      return
+    }
     const start = await historyEntry()
     for (const width of [320, 375, 393, 430]) {
       await verifyWidth(width)
@@ -273,23 +336,6 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
     await click('휴식 종료')
     await wait(() => evaluate('document.querySelector("[data-keyboard-header]").textContent.includes("현재 세트 시간")'), 'existing end-rest action resumes weight time')
 
-    // The signed-in workout uses this same frame without the diagnostic banner.
-    await evaluate("document.querySelector('.demo-banner').style.display = 'none'")
-    for (const width of [320, 375, 393, 430]) {
-      await verifyWidth(width)
-      const buttonScroll = await scroll()
-      await click('다음 운동 · 바벨 스쿼트', 'ariaLabel')
-      await show(2, '바벨 스쿼트')
-      await verifyScroll(buttonScroll)
-      const distance = Math.ceil((await point()).width * 0.42)
-      await evaluate('window.scrollBy(0, 50)')
-      assert.ok(await evaluate('window.scrollY') >= 49, 'the new transition starts below the workout header')
-      const swipeScroll = await scroll()
-      await drag(distance)
-      await show(1, '벤치 프레스')
-      await verifyScroll(swipeScroll)
-    }
-
     await send('Page.navigate', { url: origin + '/rest-audio-preview?swipe=1&matrix=1' })
     await click('준비운동 완료')
     await show(1, '벤치 프레스', 4)
@@ -329,6 +375,7 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
     await transition(1, 3, '러닝머신')
     await transition(1, 2, '바벨 스쿼트')
   } finally {
+    if (scrollOnly) await evaluate('window.exerciseScrollTrace?.stop()')
     await send('Emulation.setEmulatedMedia', { features: [] })
     await send('Emulation.setTouchEmulationEnabled', { enabled: false })
   }

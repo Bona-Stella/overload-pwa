@@ -402,15 +402,15 @@ npm run build
 
 빌드 결과물은 기본적으로 `dist/` 디렉터리에 생성됩니다.
 
-### 정적 검사
+### 개발 검증
 
 ```bash
 npm run lint
 node node_modules/typescript/bin/tsc -b
-npm test
+npm run test:fast
 ```
 
-빌드 명령에도 strict TypeScript 검사(`tsc -b`)가 포함됩니다. `npm test`는 Node.js 24 내장 테스트 러너로 `tests/*.test.mjs`를 실행하며, 테스트 개수와 성공 여부는 해당 실행 결과로 확인합니다. 렌더링 테스트는 기존 TypeScript 컴파일러와 `react-dom/server`를 사용합니다. DOM 클릭·키보드 상호작용이나 브라우저 E2E 검증을 대체하지 않습니다. 별도 `typecheck` 스크립트와 E2E 도구는 도입하지 않았습니다.
+개발 중에는 변경 영역의 집중 검사를 사용하고, PATCH 검수본에는 `npm run test:fast`와 영향받는 무거운 검사를 실행합니다. WORK 마감은 관련 의존성과 도메인으로 검증을 넓힙니다. V1 출시 전 또는 영향 때문에 전체 회귀가 필요할 때는 `npm test`로 Node.js 24 내장 실행기의 `tests/*.test.mjs` 전체를 실행합니다. 실행 경로와 검증 등급은 [Frontend 테스트 명령](docs/engineering/frontend.md#172-검증-명령)을 따릅니다. 빌드 명령에 strict TypeScript 검사(`tsc -b`)가 포함됩니다. 렌더링 테스트는 기존 TypeScript 컴파일러와 `react-dom/server`를 사용합니다. DOM 클릭·키보드 상호작용과 브라우저 E2E는 실제 Chromium 검사에서 확인합니다.
 
 Chrome 브라우저 검사는 macOS와 Windows의 기본 설치 경로에서 Chrome을 찾습니다. 다른 위치에 설치했다면 `OVERLOAD_CHROME_PATH`에 실행 파일 경로를 지정합니다.
 

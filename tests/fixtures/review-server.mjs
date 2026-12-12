@@ -32,15 +32,18 @@ const types = {
 }
 
 export async function createReviewFixtureServer(entry, { plugins = [], extraHtml = [] } = {}) {
-  if (!bundles.has(entry)) bundles.set(entry, build({
+  const compile = () => build({
     configFile: false, envDir: false, publicDir: false, logLevel: 'error',
     plugins: [react(), reviewFixtureEntry(entry), ...plugins],
     build: {
       write: false, minify: false, cssMinify: false,
       rolldownOptions: { input: ['index.html', ...(entry ? [] : ['scripts/review/common-ui-preview.html']), ...extraHtml] },
     },
-  }).then(result => new Map(result.output.map(file => ['/' + file.fileName, file.type === 'chunk' ? file.code : file.source]))))
-  const assets = await bundles.get(entry)
+  }).then(result => new Map(result.output.map(file => ['/' + file.fileName, file.type === 'chunk' ? file.code : file.source])))
+  // Only default inputs are shared; custom plugins and HTML can change the bundle for the same entry.
+  const cacheable = plugins.length === 0 && extraHtml.length === 0
+  if (cacheable && !bundles.has(entry)) bundles.set(entry, compile())
+  const assets = await (cacheable ? bundles.get(entry) : compile())
   const httpServer = createServer(async (request, response) => {
     const path = new URL(request.url ?? '/', 'http://localhost').pathname
     let resolved = path === '/common-ui-preview.html' && assets.has('/scripts/review/common-ui-preview.html')
