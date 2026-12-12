@@ -2,6 +2,8 @@
 
 2026-12-12 · 조사 및 Phase B 수정 계획
 
+**현재 상태 · v0.7.0 완료.** 사용자가 v0.6.2의 검수 결과를 최종 승인했다. [최종 마감](#work05-closeout) · [WORK 01~07 승인 현황](#work01-07-approvals)
+
 ## A. 조사 기준
 
 요청의 WORK 06 마감 기준은 v0.6.0이다. 조사 시작 시 PWA `main`은 `cdad465`이며 WORK 06 중량 카드 변경을 포함한다. `package.json`, lockfile의 두 루트 버전과 기존 `dist/release.json`은 모두 **v0.5.1**이다. 릴리스 ID는 `66a7aa3eb96b8cc02822242d`다. 로컬 Git의 브랜치·태그·패키지 버전 이력과 WORK 06 문서는 v0.6.0을 확인해 주지 않는다. WORK 06 현황에는 v0.5.1 검수본과 사용자 검수 대기가 기록돼 있다. 따라서 소스 조사와 재현 기준은 PWA `cdad465`, 서버 `9926683`이다. v0.6.0 실제 소스와 실행본은 UNVERIFIED다. 공통 PC 4175의 릴리스 조회는 연결되지 않았다. 서버 최신 v0.5.1과 최소 지원 v0.4.1은 WORK 06의 마지막 기록값이다. [WORK 06 현황](../frontend.md#87-v09-적용-범위와-구현-상태) · [WORK 06 검수 경로](../../../scripts/review/COMMON-REVIEW.md#work06-weight-card)
@@ -117,7 +119,7 @@ PASS는 현재 소스에 대한 집중 실행 통과다. REUSED는 이전 검증
 
 <a id="work05-phase-b"></a>
 
-## Phase B · 2026-12-12 · v0.6.1 사용자 검수 대기
+## Phase B · 2026-12-12 · v0.6.1 검수 이력
 
 작업 시작 시 양쪽 `main`은 PWA `b5e2c2f`, 서버 `8f3d0bf`였다. WORK 06 최종 승인 기록, v0.6.0 산출물, PC 4175와 LAN HTTPS 4176의 최신 v0.6.0·최소 v0.4.1 응답을 대조했다. v0.6.0의 제품 코드에서는 Phase A의 세 원인이 유지돼 수정했다. [WORK 06 마감](../frontend.md#work06-closeout)
 
@@ -146,7 +148,7 @@ PASS는 현재 소스에 대한 집중 실행 통과다. REUSED는 이전 검증
 
 <a id="work05-r01-r03"></a>
 
-## 추가 수정 R01~R03 · 2026-12-12 · v0.6.2 사용자 최종 검수 대기
+## 추가 수정 R01~R03 · 2026-12-12 · v0.6.2 검수 이력
 
 ### R01 · 공통 검색과 사용처별 결과
 
@@ -185,4 +187,29 @@ PASS는 현재 소스에 대한 집중 실행 통과다. REUSED는 이전 검증
 
 공통 환경의 최신 지원은 v0.6.2, 최소 지원은 v0.4.1이다. v0.6.1을 포함한 지원 버전에는 선택 업데이트를 표시한다. PC와 LAN HTTPS에서 Spring Health, HTML·실행 JS/CSS·Service Worker·`release.json`의 v0.6.2 및 릴리스 ID `2e16e84b10cf0c857f0be5c8`, 정적 자산 34개의 SHA-256, 이전 v0.6.1 자산을 확인했다. 공통 검수의 기존 PostgreSQL 18.6 named volume과 Spring 아티팩트를 재사용했다. Flyway V73의 성공 73건과 사용자 운동·루틴 등을 포함한 14개 테이블의 배포 전후 지문이 일치했다. 실제 iPhone Safari 및 설치형 PWA는 **UNVERIFIED**다. PWA·브라우저 전체 회귀와 변경 범위 밖 서버·PostgreSQL 검사 및 서버 재빌드는 WORK 07 LEVEL 2에 따라 실행 범위에서 제외했다. [PC](http://127.0.0.1:4175/) · [iPhone용 HTTPS](https://192.168.0.3:4176/) · [Preview 확인 단계](../../../scripts/review/COMMON-REVIEW.md#r01r03-preview)
 
-양쪽 `main`은 각각 PWA `b5e2c2f`, 서버 `8f3d0bf`다. PWA의 Phase B와 R01~R03 수정은 작업 트리에 있고 서버는 깨끗하다. Stage·Commit·Push 기록은 없다. WORK 05는 사용자의 최종 검수 대기 상태다.
+v0.6.2 검수 배포 시점의 `main`은 각각 PWA `b5e2c2f`, 서버 `8f3d0bf`였다. PWA의 Phase B와 R01~R03 수정은 작업 트리에 있었고 서버는 깨끗했다. 당시 WORK 05는 사용자 최종 검수 대기 상태였다.
+
+<a id="work05-closeout"></a>
+
+## 최종 마감 · 2026-12-12 · v0.7.0
+
+사용자가 v0.6.2 검수 결과를 최종 승인했다. Phase A의 화면 전환 조사, Phase B의 W05-01~03, 추가 수정 R01~R03을 v0.7.0으로 완료 처리했다. 기준 리비전은 PWA `ea32a69`, 서버 `8f3d0bf`다. 앱 버전과 릴리스 제목을 갱신했다.
+
+- **REUSED** · v0.6.2의 FAST 719건, 집중 Chromium, 실제 계정 및 배포 Preview 결과를 [기존 검증 범위](#work05-r01-r03)대로 재사용했다. WORK 07의 변경 영향 기준에 따라 이번 마감의 새 검증은 앱 빌드와 배포 일관성에 한정했다. 전체 회귀, 기존 집중 검사 반복, 서버 재빌드와 COMMON-UI-PREVIEW 전체 검수는 이번 실행 범위에서 제외했다. [WORK 07 승인 정책](WORK07-TEST-OPTIMIZATION.md#2026-12-12-최종-승인)
+- **PASS** · `npm run build`로 TypeScript·Vite 빌드를 완료했다. 패키지와 잠금 파일의 루트 버전, HTML, 실행 JS/CSS, Service Worker, `release.json`과 정적 자산 34개 SHA-256을 로컬과 공통 배포에서 확인했다. PC와 iPhone용 HTTPS의 배포 릴리스 ID는 `a833fa3f7a849b8f5a16810f`다. 두 주소에서 Spring Health가 `UP`이고 이전 v0.6.2 해시 자산도 제공한다. 최신 지원은 v0.7.0, 최소 지원은 v0.4.1이며 v0.6.2는 선택 업데이트다. 로컬 초기화는 필요 없다. [PC](http://127.0.0.1:4175/) · [iPhone용 HTTPS](https://192.168.0.3:4176/)
+- **PASS** · 기존 Spring 아티팩트와 PostgreSQL 18.6 named volume을 재사용했다. 같은 DB에서 Flyway V73과 성공 73건 및 사용자 운동·루틴 등을 포함한 14개 테이블의 배포 전후 지문이 일치했다. 공통 검수는 계속 실행한다.
+- **UNVERIFIED** · v0.7.0의 실제 iPhone Safari 및 홈 화면 설치형 PWA 적용은 미확인이다. 사용자의 v0.6.2 승인을 실기기 새 검증 결과로 집계하지 않는다.
+
+<a id="work01-07-approvals"></a>
+
+### WORK 01~07 사용자 승인 현황
+
+| WORK | 범위 | 사용자 승인 및 마감 근거 |
+| --- | --- | --- |
+| 01 | 디로딩 루틴·주간 일정 | **승인.** 마감 기준 v0.2.0. v0.2.0은 버전 증가 기준으로 사용했다. [버전 이력](../pwa-updates.md#work-04-검수-환경) |
+| 02 | 홈·디로딩 기간 UI | **최종 승인 미확인.** v0.3.3까지 수정·검수 기록이 있고 기존 현황은 사용자 최종 UI 승인 대기를 기록한다. [검수 이력](../frontend.md#87-v09-적용-범위와-구현-상태) |
+| 03 | 기록·통계·달력·이력 검색 | **최종 승인.** v0.4.6 승인 후 v0.5.0 마감. [사용자 승인 기록](../../product/Overload_UI_Decision_Log_v0.9.md#work03-records) |
+| 04 | PWA 업데이트·Safari 복구 | **사용자 검수 완료.** v0.2.2의 기존 iPhone Safari 연결 복구·정상 진입을 사용자가 확인했다. 마감 기준 v0.3.0. [Safari 검수 기록](../../bug-reports/WORK04-BUG-01-safari-data-generation.md#9-최종-상태와-work-02-완료-보고-인계) · [마감 기준](../frontend.md#87-v09-적용-범위와-구현-상태) |
+| 05 | 화면 전환·렌더링 안정성 | **최종 승인.** Phase A·B와 R01~R03의 v0.6.2 승인 후 v0.7.0 마감. [최종 마감](#work05-closeout) |
+| 06 | 진행 중량 카드 | **최종 승인.** v0.5.1 승인 후 v0.6.0 마감. [사용자 승인 및 마감](../frontend.md#work06-closeout) |
+| 07 | 검증 체계 최적화 | **최종 승인.** Phase B~G 구현·검증 및 변경 영향에 따른 검증 정책을 승인했다. [사용자 승인 기록](WORK07-TEST-OPTIMIZATION.md#2026-12-12-최종-승인) |

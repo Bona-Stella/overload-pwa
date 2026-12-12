@@ -595,9 +595,9 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
-**2026-12-12 · WORK 05 R01~R03 · v0.6.2 최종 검수 대기.** 공통 검색 후보 전환, 디로딩 최초 홈의 스크롤 초기 위치, 일반·디로딩 루틴 웨이트 카드 정렬을 수정했다. 공통 PC와 LAN HTTPS에서 최신 v0.6.2·최소 v0.4.1의 선택 업데이트를 제공한다. [검색과 시작 화면 전환](screen-transitions.md#work05-search-and-start) · [검증과 Preview 확인 방법](reports/WORK05-PHASE-A-SCREEN-TRANSITIONS.md#work05-r01-r03)
+**2026-12-12 · WORK 05 최종 승인 및 v0.7.0 마감.** 사용자가 v0.6.2 검수 결과를 최종 승인했다. Phase A·B와 R01~R03을 완료 처리했다. WORK 07의 정책에 따라 v0.6.2 기능 검증을 재사용하고 v0.7.0 빌드와 실제 배포 산출물을 확인했다. 공통 PC와 LAN HTTPS의 최신 지원은 v0.7.0, 최소 지원은 v0.4.1이며 선택 업데이트를 적용한다. 기존 V73과 사용자 데이터를 유지했다. 실제 iPhone Safari와 설치형 PWA의 v0.7.0 적용은 미확인이다. [최종 마감](reports/WORK05-PHASE-A-SCREEN-TRANSITIONS.md#work05-closeout) · [WORK 01~07 승인 현황](reports/WORK05-PHASE-A-SCREEN-TRANSITIONS.md#work01-07-approvals)
 
-**2026-12-12 · WORK 05 Phase B · v0.6.1 사용자 검수 대기.** 활성 디로딩 일반 보기의 홈 최근 운동 조회와 디로딩 홈·운동 현황 첫 화면 준비를 수정했다. 공통 PC와 LAN HTTPS에 최신 v0.6.1·최소 v0.4.1의 선택 업데이트를 배포했다. [구현 경계](screen-transitions.md#work05-transitions) · [집중 검증과 실기기 범위](reports/WORK05-PHASE-A-SCREEN-TRANSITIONS.md#work05-phase-b)
+**WORK 05 검수 이력.** Phase B v0.6.1에서 활성 디로딩 일반 보기의 홈 최근 운동 조회와 디로딩 홈·운동 현황 첫 화면 준비를 수정했다. R01~R03 v0.6.2에서 공통 검색 후보 전환, 디로딩 최초 홈의 스크롤 초기 위치, 일반·디로딩 루틴 웨이트 카드의 정렬을 수정했다. [Phase B](reports/WORK05-PHASE-A-SCREEN-TRANSITIONS.md#work05-phase-b) · [R01~R03](reports/WORK05-PHASE-A-SCREEN-TRANSITIONS.md#work05-r01-r03) · [공통 전환 정책](screen-transitions.md#work05-search-and-start)
 
 **WORK 07 개발 검증.** FAST 전체와 변경 영향에 맞는 브라우저 검사를 사용합니다. 공통 Preview는 조작 영역을 이름으로 선택하며 같은 파일 실행에서 격리 브라우저를 공유합니다. [검증 명령](#172-검증-명령) · [검증 체계 개선 결과](reports/WORK07-TEST-OPTIMIZATION.md)
 
