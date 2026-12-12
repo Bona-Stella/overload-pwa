@@ -48,6 +48,7 @@ test('WORK 03 calendar publishes complete months and blocks background controls'
 test('WORK 03 calendar keeps header coordinates through four, five and six rows', { timeout: 90000 }, () => runPreview('calendar-anchor'))
 test('WORK 03 history publishes searches atomically', { timeout: 90000 }, () => runPreview('history-controls'))
 test('WORK 03 home preview renders the moon and progress bar together', { timeout: 90000 }, () => runPreview('home-analysis'))
+test('WORK 06 shows one-line weight captions in the workout preview', { timeout: 90000 }, () => runPreview('weight-card'))
 
 test('common preview switches account tier across settings, videos and deload at three widths', { timeout: 240000 }, () => runPreview('tiers'))
 
@@ -181,6 +182,87 @@ async function openPreview() {
     requests.length = 0
     exceptions.length = 0
     const url = process.env.OVERLOAD_COMMON_UI_REVIEW_URL ?? ('http://127.0.0.1:' + vite.httpServer.address().port + (focus === 'home' ? '/home-completion-preview' : '/common-ui-preview.html'))
+    if (focus === 'weight-card') {
+      const previewUrl = url + '?fixture=routine&tab=home&review=weight'
+      const card = '[aria-label="진행 중량"]'
+      const measure = () => evaluate(`(() => {
+        const card = document.querySelector('${card}')
+        const caption = card?.querySelector('p')
+        if (!caption) return
+        const range = document.createRange()
+        range.selectNodeContents(caption)
+        const lines = [...range.getClientRects()]
+        const bounds = card.getBoundingClientRect()
+        const equipment = card.querySelector('[aria-label="현재 장비"]').getBoundingClientRect()
+        const change = card.querySelector('button').getBoundingClientRect()
+        const [working, plate] = card.querySelectorAll('strong')
+        const value = working.getBoundingClientRect()
+        return { text: caption.textContent, weight: working.textContent,
+          lines: new Set(lines.map(line => line.top)).size, height: bounds.height,
+          plate: plate?.textContent ?? null, columns: getComputedStyle(card).gridTemplateColumns.split(' ').length,
+          fits: lines.every(line => line.left >= bounds.left && line.right <= equipment.left &&
+            line.top >= Math.max(change.bottom, value.bottom) - 1 && line.bottom <= bounds.bottom),
+          pageFits: document.documentElement.scrollWidth === document.documentElement.clientWidth }
+      })()`)
+      const check = async (text, weight, plate = null) => {
+        const result = await waitFor(async () => {
+          const value = await measure()
+          return value?.text === text && value.plate === plate && value
+        }, text)
+        assert.deepEqual({ ...result, height: undefined }, { text, weight, lines: 1, height: undefined, plate,
+          columns: plate ? 3 : 2, fits: true, pageFits: true })
+        return result.height
+      }
+      const start = async () => {
+        await click('운동 시작')
+        await click('준비운동 완료')
+      }
+      const today = async () => {
+        await click('중량 변경', card + ' button')
+        await click('변경 중량 증가', 'dialog[open] button')
+        await click('확인', 'dialog[open] button')
+      }
+      for (const width of [320, 393]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: true })
+        await send('Page.navigate', { url: previewUrl })
+        await evaluate('document.fonts.ready.then(() => true)')
+        await start()
+        const approvedHeight = await check('승인 중량 25kg', '25kg', '12.5kg')
+        await today()
+        assert.equal(await check('승인 25kg · 오늘만', '27.5kg', '13.75kg'), approvedHeight)
+        await click('운동 시작하기')
+        await check('승인 25kg · 오늘만', '27.5kg')
+        await click('기구 세팅 메모')
+        await check('승인 25kg · 오늘만', '27.5kg')
+
+        await click('운동·세트 편집')
+        await click('+ 다음 종목 추가')
+        await click('바벨 스쿼트', 'dialog[open] ul[aria-label="표준 운동 목록"] strong')
+        await click('편집 닫기')
+        await check('미승인', '0kg')
+        await today()
+        await check('미승인 · 오늘만', '2.5kg', '1.25kg')
+        await click('운동 시작하기')
+        await check('미승인 · 오늘만', '2.5kg')
+
+        await evaluate('history.back(); true')
+        await waitFor(() => evaluate(`!![...document.querySelectorAll('select')].find(select => select.value === 'workout-weight')`), 'workout review scenario')
+        await evaluate(`(() => {
+          const select = [...document.querySelectorAll('select')].find(select => select.value === 'workout-weight')
+          select.value = 'active'
+          select.dispatchEvent(new Event('change', { bubbles: true }))
+        })()`)
+        await start()
+        await check('디로딩 중량', '15kg', '7.5kg')
+        await today()
+        await check('디로딩 중량', '17.5kg', '8.75kg')
+        await click('운동 시작하기')
+        await check('디로딩 중량', '17.5kg')
+      }
+      assert.deepEqual(requests, [])
+      assert.deepEqual(exceptions, [])
+      return
+    }
     if (focus === 'calendar-anchor') {
       await send('Page.enable')
       await send('Page.addScriptToEvaluateOnNewDocument', { source: `

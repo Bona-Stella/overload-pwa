@@ -139,11 +139,12 @@
 .working:has(.plateSide) .weightChange { justify-self: end; }
 .working:has(.plateSide) .workingValues { display: contents; }
 .working:has(.plateSide) .workingValues > strong { grid-row: 2; align-self: baseline; overflow-wrap: anywhere; }
-.working:has(.plateSide) .workingValues > p { grid-area: 3 / 1; }
+.working:has(.plateSide) .workingValues > p { grid-area: 3 / 1 / 4 / 3; }
 .working:has(.plateSide) .workingValues:not(.plateSide) > strong { grid-column: 1; }
 .working:has(.plateSide) .plateSide > strong { grid-column: 2; }
 .working:has(.plateSide) .equipment { grid-area: 2 / 3 / 4; overflow-wrap: anywhere; }
 .workingValues { min-width: 0; display: grid; gap: 4px; }
+.workingValues > p { overflow-wrap: anywhere; }
 .workingValues > strong { display: flex; align-items: baseline; gap: 4px; min-width: 0; font-size: var(--type-metric-size); font-weight: var(--type-heading-weight); line-height: var(--type-control-line); }
 .workingValues > strong span { min-width: 0; overflow-wrap: anywhere; }
 .workingValues > strong small { flex: none; font-size: 13px; color: var(--text-muted); }

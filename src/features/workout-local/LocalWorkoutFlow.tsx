@@ -500,7 +500,7 @@ export function LocalWorkoutView({ settings, state, liveState = state, controlle
     const resting = model.restRemaining(workout, now, id) > 0
     const open = memoOpen[id] ?? !started
     return <>
-      {weight && <WeightFocus preview={preview} weight={weight} position={at + 1} manufacturers={manufacturers}
+      {weight && <WeightFocus preview={preview} weight={weight} position={at + 1} manufacturers={manufacturers} deload={workout.initialPlan.routineId === null}
         description={exerciseDescription(definitions.find(d => d.id === weight.standardId) ?? { id: weight.standardId, name: weight.name, aliases: [] })}
         preparing={!started && !resting && !isWeightDone(weight)}
         resting={!started || resting || id === workout.currentExerciseId && endingRest}

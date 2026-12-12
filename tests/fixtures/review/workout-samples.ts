@@ -32,7 +32,7 @@ export const workoutScenarios = {
 }
 export type WorkoutScenario = keyof typeof workoutScenarios
 
-export function workoutSample(scenario: WorkoutScenario) {
+export function workoutSample(scenario: WorkoutScenario, weightPreparation = false) {
   const data = reviewSample('normal')
   if (scenario === 'workout-rest-day') {
     const active = data.schedule.presets[0]
@@ -40,12 +40,14 @@ export function workoutSample(scenario: WorkoutScenario) {
     return data
   }
   const routine = data.routines[0]
-  if (scenario === 'workout-cardio') {
-    routine.name = '유산소 검수'
-    routine.weightPlacements = []
+  if (scenario === 'workout-cardio' || (scenario === 'workout-weight' && weightPreparation)) {
     const today = dayOfWeek(reviewToday)
     const active = data.schedule.presets.find(preset => preset.id === data.schedule.activeId)!
     active.assignments = [...active.assignments.filter(assignment => assignment.dayOfWeek !== today), { dayOfWeek: today, routineId: routine.id }]
+  }
+  if (scenario === 'workout-cardio') {
+    routine.name = '유산소 검수'
+    routine.weightPlacements = []
     return data
   }
   const first = routine.weightPlacements[0]
@@ -57,6 +59,7 @@ export function workoutSample(scenario: WorkoutScenario) {
   if (scenario === 'workout-weight') {
     routine.name = '웨이트 집중'
     routine.cardioPlacements = []
+    if (weightPreparation) data.sessions = []
   } else routine.name = '웨이트 + 러닝'
   routine.weightPlacements.push(second)
   if(scenario==='workout-complete')routine.weightPlacements.push({...first,id:'20100000-0000-4000-8000-000000000099',exerciseName:'덤벨 컬',standardExerciseId:'20100000-0000-4000-8000-000000000098',loadType:'DUMBBELL',approvedWeightKg:'12',initialWeightKg:'12'})
