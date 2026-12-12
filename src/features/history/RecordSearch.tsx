@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { recordExerciseOption } from '../statistics/record-exercise-option.tsx'
 import { SearchList } from '../../components/SearchList.tsx'
+import { useSearchPages } from '../../components/useSearchPages.ts'
+import { Toast } from '../../components/common-ui/Toast.tsx'
+import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
 import type { SearchOption } from '../../components/SearchList.tsx'
 import { Button } from '../../components/ui.tsx'
 import { dateInZone } from '../home/model.ts'
@@ -35,81 +38,84 @@ export function RecordSearch({ api, statistics, scope, revision, timeZone, enabl
   const exercise = search.scope === 'EXERCISE'
   const term = search.query.trim()
   const regionCode = exercise ? regionCodes.find(code => code === search.region) : undefined
-  const key = JSON.stringify([userId, dataGeneration, revision, search.scope, term, regionCode, timeZone, sessionScope])
+  const context = JSON.stringify([userId, dataGeneration, timeZone, sessionScope])
+  const key = JSON.stringify([context, revision, search.scope, term, regionCode])
   const active = enabled && open
-  const [page, setPage] = useState<CandidatePage>()
+  const { current, retained, publishPage, clearPages } = useSearchPages<CandidatePage>(context, key)
   const [error, setError] = useState<{ key: string; issue: string; cursor?: string }>()
   const [pending, setPending] = useState<{ key: string; cursor?: string }>()
   const flight = useRef<AbortController | null>(null)
-  const current = active && page?.key === key ? page : undefined
   const failure = active && error?.key === key ? error : undefined
   const busy = active && (pending?.key === key || !current && !failure)
   const invalid = useRef(onInvalid)
   useEffect(() => { invalid.current = onInvalid }, [onInvalid])
 
-  const load = useCallback(async (cursor?: string) => {
-    if (!active || flight.current) return
+  const load = useCallback((cursor?: string) => {
+    if (!active || flight.current) return Promise.resolve()
     const abort = new AbortController()
-    const attempt = { key, cursor }
     flight.current = abort
-    setPending(attempt)
-    try {
-      const next = await readWithDeadline(abort.signal, async signal => {
-        if (exercise) {
-          const result = await statistics.performedExercises({ userId, dataGeneration },
-            { kind: 'ALL', groupBy: 'EXERCISE', q: term, regionCode, cursor, sessionScope }, signal)
-          return { nextCursor: result.nextCursor, options: result.items.map(item => ({ id: item.key, ...recordExerciseOption(item) })) }
-        }
-        const result = await api.closedRoutineCandidates({ userId, dataGeneration }, { q: term, cursor, sessionScope }, signal)
-        return { nextCursor: result.nextCursor, options: result.items.map(item => ({
-          id: item.key, name: item.name,
-          description: (item.key.startsWith('deload:') ? '디로딩 · ' : '') + dateInZone(new Date(item.lastClosedAt), timeZone),
-        })) }
-      })
+    return readWithDeadline(abort.signal, async signal => {
+      if (exercise) {
+        const result = await statistics.performedExercises({ userId, dataGeneration },
+          { kind: 'ALL', groupBy: 'EXERCISE', q: term, regionCode, cursor, sessionScope }, signal)
+        return { nextCursor: result.nextCursor, options: result.items.map(item => ({ id: item.key, ...recordExerciseOption(item) })) }
+      }
+      const result = await api.closedRoutineCandidates({ userId, dataGeneration }, { q: term, cursor, sessionScope }, signal)
+      return { nextCursor: result.nextCursor, options: result.items.map(item => ({
+        id: item.key, name: item.name,
+        description: (item.key.startsWith('deload:') ? '디로딩 · ' : '') + dateInZone(new Date(item.lastClosedAt), timeZone),
+      })) }
+    }).then(next => {
       if (abort.signal.aborted) return
-      setPage(old => {
-        const rows = new Map((cursor && old?.key === key ? old.options : []).map(option => [option.id, option]))
-        next.options.forEach(option => rows.set(option.id, option))
-        return { key, options: [...rows.values()], nextCursor: next.nextCursor }
-      })
+      const rows = new Map((cursor ? current?.options ?? [] : []).map(option => [option.id, option]))
+      next.options.forEach(option => rows.set(option.id, option))
+      publishPage({ key, options: [...rows.values()], nextCursor: next.nextCursor })
       setError(undefined)
-    } catch (error) {
+    }).catch(error => {
       if (abort.signal.aborted) return
       const denied = boundaryError(error) || readAccessDenied(error)
-      if (denied) setPage(undefined)
+      if (denied) clearPages()
       setError({ key, issue: readFailure(error, loadIssue),
         cursor: denied || (error as { code?: string })?.code === 'INVALID_REQUEST' ? undefined : cursor })
       if (boundaryError(error)) invalid.current(error)
-    } finally {
+    }).finally(() => {
       if (flight.current === abort) flight.current = null
-      setPending(value => value === attempt ? undefined : value)
-    }
-  }, [active, api, dataGeneration, exercise, key, regionCode, statistics, term, timeZone, userId, sessionScope])
+    })
+  }, [active, api, clearPages, current, dataGeneration, exercise, key, publishPage, regionCode, statistics, term, timeZone, userId, sessionScope])
 
-  useEffect(() => {
+  const loadFirst = useEffectEvent(() => { void load() })
+  useLayoutEffect(() => {
     if (!active) return
-    const timer = window.setTimeout(() => void load(), term ? 160 : 0)
+    if (!current) loadFirst()
     return () => {
-      window.clearTimeout(timer)
       flight.current?.abort()
       flight.current = null
     }
-  }, [active, load, term])
+  }, [active, api, current, key, statistics])
+  const request = (cursor?: string) => {
+    if (flight.current) return
+    const attempt = { key, cursor }
+    setPending(attempt)
+    void load(cursor).finally(() => setPending(value => value === attempt ? undefined : value))
+  }
 
-  return <SearchList scopes={scopes} scope={search.scope} renderScope={control => <SearchScopePopover {...control} />}
+  const feedback = useReadErrorToast(active && retained && !busy ? failure?.issue : undefined)
+  return <><SearchList scopes={scopes} scope={search.scope} renderScope={control => <SearchScopePopover {...control} />}
     onScope={value => onChange({ ...search, scope: value === 'EXERCISE' ? 'EXERCISE' : 'ROUTINE', query: '',
       selected: search.selected && { ...search.selected, searchBy: search.selected.searchBy ?? search.scope } })}
     tags={exercise ? { label: '운동 부위', options: regions, selected: search.region,
       onSelect: region => onChange({ ...search, region }) } : undefined}
     query={search.query} onQuery={query => onChange({ ...search, query })}
-    onSearchOpenChange={onOpen} clearClosesSearch options={current?.options ?? []} loading={busy && !current}
-    resultsPending={busy && !!current && !pending?.cursor} issue={failure?.issue} disabled={!enabled}
+    onSearchOpenChange={onOpen} clearClosesSearch options={retained?.options ?? []} loading={busy && !retained}
+    emptyConfirmed={!!retained} resultsPending={!current} issue={failure?.issue} disabled={!enabled}
     onSelect={id => {
       const option = current?.options.find(row => row.id === id)
       if (option) onChange({ ...search, query: '', selected: { id, name: option.name, searchBy: search.scope } })
     }}
     selected={search.selected?.name} onClear={() => onChange({ ...search, query: '', selected: null })}
-    resultsFooter={failure ? <RefreshButton loading={busy} failure={failure.issue} onRefresh={() => void load(failure.cursor)} />
-      : current?.nextCursor && <Button loading={busy && !!pending?.cursor} disabled={busy && !pending?.cursor}
-        onClick={() => void load(current.nextCursor!)}>후보 더 불러오기</Button>} />
+    resultsFooter={failure ? <RefreshButton loading={busy} failure={failure.issue} onRefresh={() => request(failure.cursor)} />
+      : retained?.nextCursor && <Button loading={busy && !!pending?.cursor} pending={!current}
+        onClick={() => { if (current?.nextCursor) request(current.nextCursor) }}>후보 더 불러오기</Button>} />
+    <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+  </>
 }

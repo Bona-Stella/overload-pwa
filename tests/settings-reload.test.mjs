@@ -105,6 +105,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
   const deloadDates = datesFrom(deloadToday)
   const previewMode = mode === 'deload-preview'
   const previews = [], deloadStarts = []
+  let rejectNextDeloadStart = false
   let loseDeloadStart = false
   const originalDays = [1, 3, 5, 6]
   const planningPreset = '81000000-1111-4222-8333-000000000040'
@@ -261,6 +262,10 @@ async function runSettingsBrowser(t, mode = 'reload') {
       if (previewMode && path === deloadPath && req.method === 'POST') {
         const body = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
         const latest = previews.at(-1)
+        if (rejectNextDeloadStart) {
+          rejectNextDeloadStart = false
+          return res.writeHead(409, { 'content-type': 'application/json' }).end(JSON.stringify({ code: 'DELOAD_PREVIEW_STALE' }))
+        }
         if (body.previewToken !== latest.previewToken || body.method !== latest.choice.method || body.split !== latest.choice.split
           || body.presetId !== latest.source.presetId || JSON.stringify(body.dates) !== JSON.stringify(latest.choice.dates)) {
           return res.writeHead(409, { 'content-type': 'application/json' }).end(JSON.stringify({ code: 'DELOAD_PREVIEW_STALE' }))
@@ -1002,17 +1007,57 @@ async function runSettingsBrowser(t, mode = 'reload') {
       if ((await weightNames()).length) await click('1일차 루틴 접기')
       await click('2일차 루틴 펼치기')
       assert.deepEqual(await weightNames(), originalOrder)
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 640, deviceScaleFactor: 1, mobile: true })
+      const scrollPlan = () => evaluate('window.scrollTo(0, 220); document.scrollingElement.scrollTop')
+      const firstHomeFrame = () => evaluate(`window.firstDeloadHomeFrame = null; requestAnimationFrame(function sample() {
+        if (document.querySelector('section[aria-label="디로딩 홈"]')?.checkVisibility()) {
+          const y = document.scrollingElement.scrollTop
+          window.firstDeloadHomeFrame = [y, document.querySelector('section[aria-label="디로딩 홈"] [aria-label="최근 운동"]').ariaBusy]
+        } else requestAnimationFrame(sample)
+      })`)
+      rejectNextDeloadStart = true
+      const failedOffset = await scrollPlan()
+      assert.ok(failedOffset > 0)
+      await click('디로딩 시작')
+      await until(() => evaluate("document.body.innerText.includes('새 미리보기를 확인해 주세요')"), 'definite start failure')
+      assert.equal(await evaluate('document.scrollingElement.scrollTop'), failedOffset, 'a definite failure preserves the preview position')
+      await click('최신 계획 다시 선택')
+      await showPlan()
+      if ((await headers())[0][1] !== 'BACK') {
+        await evaluate(`(${button('1일차 루틴 순서 이동')}).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))`)
+        await until(async () => (await headers())[0]?.[1] === 'BACK', 'reordered refreshed preview')
+      }
+      const startOffset = await scrollPlan()
+      assert.ok(startOffset > 0)
+      await firstHomeFrame()
       const releaseStart = hold('POST ' + deloadPath)
+      const periodSessions = api + 'workout-sessions/deload/' + periodFixture(previewToday).id
+      const releaseSessions = hold('GET ' + periodSessions)
+      const beforeStart = requests.length
       try {
         await click('디로딩 시작')
-        await until(() => requests.some(row => row.path === deloadPath && row.method === 'POST'), 'start is in flight')
+        await until(() => requests.slice(beforeStart).some(row => row.path === deloadPath && row.method === 'POST'), 'start is in flight')
+        assert.equal(await evaluate('document.scrollingElement.scrollTop'), startOffset)
         const startEntry = await evaluate('history.state.overloadNavigation.index')
         await evaluate(`window.deloadBackMoves = []; window.addEventListener('popstate', () => window.deloadBackMoves.push(history.state.overloadNavigation.index)); history.back()`)
         await until(() => evaluate(`window.deloadBackMoves.length === 2 && history.state.overloadNavigation.index === ${startEntry}`), 'native back is rolled back during a pending start')
         assert.equal(await headingIs('디로딩 일정 미리보기'), true)
+        assert.equal(await evaluate('document.scrollingElement.scrollTop'), startOffset)
       } finally { releaseStart() }
+      try {
+        await until(() => requests.slice(beforeStart).some(row => row.path === periodSessions), 'new Home recent records are in flight')
+        assert.equal(await headingIs('디로딩 일정 미리보기'), true)
+        assert.equal(await evaluate('document.scrollingElement.scrollTop'), startOffset)
+      } finally { releaseSessions() }
       await until(() => evaluate(`document.querySelector('section[aria-label="디로딩 홈"]')?.checkVisibility()`), 'reordered workout period started')
+      assert.deepEqual(await until(() => evaluate('window.firstDeloadHomeFrame'), 'first visible deload Home frame'), [0, 'false'])
       assert.deepEqual(deloadStarts.at(-1).dates, [deloadDates[3], deloadDates[0]])
+      const homeOffset = await evaluate('window.scrollTo(0, 100); document.scrollingElement.scrollTop')
+      assert.ok(homeOffset > 0)
+      const beforeHomeRefresh = requests.length
+      await evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow'))")
+      await until(() => requests.slice(beforeHomeRefresh).some(row => row.path === deloadPath + '/current'), 'existing Home refreshes its period')
+      assert.equal(await evaluate('document.scrollingElement.scrollTop'), homeOffset)
 
       deloadPeriod = null
       const before = (await snapshot()).origin
@@ -1046,8 +1091,10 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await click('다시 확인')
       await until(() => headingIs('디로딩 상세'), 'confirmed start opens detail')
       assert.deepEqual(deloadStarts.at(-1), deloadStarts.at(-2))
+      await firstHomeFrame()
       await click('홈으로')
       await until(() => evaluate(`document.querySelector('section[aria-label="디로딩 홈"]')?.innerText.includes('오늘은 쉬어가는 날')`), 'complete rest period started')
+      assert.deepEqual(await until(() => evaluate('window.firstDeloadHomeFrame'), 'recovered Home first frame'), [0, 'false'])
       assert.deepEqual(deloadStarts.at(-1).dates, [])
       assert.deepEqual(deloadPeriod.plans, [])
       deloadPeriod = null

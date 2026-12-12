@@ -10,6 +10,7 @@ import { RecordChart } from './RecordChart.tsx'
 import { useRecordPreview } from './RecordDisplayContext.ts'
 import type { RecordPreviewData } from './RecordDisplayContext.ts'
 import { SearchList } from '../../components/SearchList.tsx'
+import { useSearchPages } from '../../components/useSearchPages.ts'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
@@ -136,12 +137,10 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
   const term = query.trim()
   const searchContext = JSON.stringify([userId, dataGeneration, period, zone, today])
   const queryKey = JSON.stringify([searchContext, refreshKey, term, tag])
-  const [page, setPage] = useState<{ key: string; context: string; tag: string; rows: GrowthExercise[]; next: number | null }>()
+  const { retained, current, publishPage, clearPages } = useSearchPages<{ key: string; rows: GrowthExercise[]; next: number | null }>(searchContext, queryKey)
   const [failure, setFailure] = useState<{ key: string; message: string; offset?: number }>()
   const [paging, setPaging] = useState<{ key: string; abort: AbortController }>()
   const flight = useRef<AbortController | null>(null)
-  const retained = page?.context === searchContext ? page : undefined
-  const current = retained?.key === queryKey ? retained : undefined
   const currentKey = current?.key
   const issue = failure?.key === queryKey ? failure : undefined
   const retryBusy = retrying?.key === queryKey
@@ -155,11 +154,11 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
     void readWithDeadline(abort.signal, signal => api.search({ userId, dataGeneration }, period, zone, term, 0, signal, tag))
       .then(result => {
         if (abort.signal.aborted) return
-        setPage({ key: queryKey, context: searchContext, tag, rows: result.exercises, next: result.nextOffset })
+        publishPage({ key: queryKey, rows: result.exercises, next: result.nextOffset })
         setFailure(undefined)
       }).catch((error: unknown) => {
         if (abort.signal.aborted) return
-        if (readAccessDenied(error) || boundaryError(error)) setPage(undefined)
+        if (readAccessDenied(error) || boundaryError(error)) clearPages()
         reportInvalid(error)
         setFailure({ key: queryKey, message: readFailure(error, '과거 운동을 불러오지 못했어요.') })
       }).finally(() => {
@@ -167,7 +166,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
         setRetrying(value => value?.key === queryKey && value.attempt === retry ? undefined : value)
       })
     return () => { abort.abort(); flight.current?.abort() }
-  }, [api, userId, dataGeneration, period, zone, term, searchOpen, tag, searchContext, queryKey, currentKey, retry])
+  }, [api, userId, dataGeneration, period, zone, term, searchOpen, tag, queryKey, currentKey, retry, publishPage, clearPages])
 
   const closeSearch = () => { flight.current?.abort(); setSearchOpen(false) }
   async function more() {
@@ -181,12 +180,12 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
       const result = await readWithDeadline(abort.signal, signal => api.search(scope, period, zone, term, offset, signal, tag))
       if (abort.signal.aborted) return
       const rows = [...new Map([...current.rows, ...result.exercises].map(row => [row.standardExerciseId, row])).values()]
-      setPage({ ...current, rows, next: result.nextOffset })
+      publishPage({ ...current, rows, next: result.nextOffset })
       setFailure(undefined)
     } catch (error) {
       if (abort.signal.aborted) return
       const denied = readAccessDenied(error) || boundaryError(error)
-      if (denied) setPage(undefined)
+      if (denied) clearPages()
       onInvalid(error)
       setFailure({ key: queryKey, message: readFailure(error, '운동을 더 불러오지 못했어요.'), offset: denied ? undefined : offset })
     } finally {
@@ -195,11 +194,11 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
     }
   }
   const rows = retained?.rows ?? []
-  const feedback = useReadErrorToast(searchOpen && rows.length && !retryBusy && !moreBusy ? issue?.message : null)
-  return <div className="stack"><SearchList tags={{label:'운동 부위',options:[{id:'ALL',name:'전체'},...Object.entries(catalogGroups).map(([id,g])=>({id,name:g.label}))],selected:retained?.tag ?? 'ALL',onSelect:setTag}}
+  const feedback = useReadErrorToast(searchOpen && retained && !retryBusy && !moreBusy ? issue?.message : null)
+  return <div className="stack"><SearchList tags={{label:'운동 부위',options:[{id:'ALL',name:'전체'},...Object.entries(catalogGroups).map(([id,g])=>({id,name:g.label}))],selected:tag,onSelect:setTag}}
     onSearchOpenChange={setSearchOpen} onCloseSearch={closeSearch} query={query} onQuery={onQuery} selected={selected}
     onClear={() => { closeSearch(); onClear() }} label="과거 운동 검색" issue={issue?.message}
-    emptyConfirmed={!!retained} resultsPending={!current}
+    emptyConfirmed={!!retained} loading={!retained && !issue} resultsPending={!current}
     options={rows.map(exercise => ({ id: exercise.standardExerciseId, exerciseId: exercise.standardExerciseId, ...recordExerciseOption(exercise) }))}
     emptyTitle="선택 기간에 승인 이력이 있는 운동이 없어요"
     onSelect={id=>{const row=current?.rows.find(e=>e.standardExerciseId===id);if(row){closeSearch();onSelect(row)}}}

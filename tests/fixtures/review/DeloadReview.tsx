@@ -97,6 +97,14 @@ function DeloadExample({ day, mode, attempt, tier, controlsBar }: {
     if (mode === 'automatic') setPeriod(undefined)
     open('home')
   },
+    start: async (...args: Parameters<typeof actual.start>) => {
+      const started = await actual.start(...args)
+      if (started) {
+        window.scrollTo({ top: 0, behavior: 'instant' })
+        open('home')
+      }
+      return started
+    },
     startUncertain: uncertain || actual.startUncertain,
     retryStart: uncertain ? async () => {
       if (mode === 'uncertain-failure') return false

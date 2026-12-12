@@ -119,6 +119,7 @@ type Props = {
   deloadHeader?: ReactNode
   deloadBlocked?: boolean
   generalRecordsOnly?: boolean
+  recentSessionScope?: 'GENERAL'
 }
 type RoutineOverride = { date: string; routineId: string | null }
 
@@ -146,7 +147,7 @@ export function HomePanel(props: Props) {
   const [selectionIssue, setSelectionIssue] = useState<string | null>(null)
   const [weekly, setWeekly] = useState<{ key: string; context: string; finishId?: string; data: HomeWeek } | null>(null)
   const [weekFailed, setWeekFailed] = useState<string | null>(null)
-  const [recent, setRecent] = useState<{ owner: string; request: string; data?: Awaited<ReturnType<typeof loadRecent>>; failed?: boolean } | null>(null)
+  const [recent, setRecent] = useState<{ context: string; request: string; data?: Awaited<ReturnType<typeof loadRecent>>; failed?: boolean } | null>(null)
   const [detailFailure, setDetailFailure] = useState<string | null>(null)
   const [details, setDetails] = useState(() => new Map<string, Routine>())
   const invalid = useRef(props.onInvalid)
@@ -172,7 +173,8 @@ export function HomePanel(props: Props) {
   const finishId = defaultId && recentFinish?.routineId === defaultId && recentFinish.workoutDate === today
     ? recentFinish.id : undefined
   const requestKey = [context, schedule?.activeId, preset?.version, schedule?.appliedVersion, refreshKey, reload, finishId].join('|')
-  const recentRequest = JSON.stringify([refreshKey, zone, today, reload])
+  const recentContext = JSON.stringify([owner, props.recentSessionScope, props.generalRecordsOnly, zone])
+  const recentRequest = JSON.stringify([recentContext, refreshKey, today, reload])
   const chosenVersion = routines.find(routine => routine.id === chosenId)?.version
   const detailKey = chosenId && chosenVersion !== undefined ? routineDetailKey(scope, chosenId, chosenVersion) : null
   const detail = detailKey ? details.get(detailKey) : undefined
@@ -257,20 +259,21 @@ export function HomePanel(props: Props) {
   }, [canRead, hasSchedule, requestKey, statistics, scope])
 
   const readRecent = useEffectEvent(() => {
-    if (recent?.owner === owner && recent.request === recentRequest) return
+    if (recent?.request === recentRequest) return
     const abort = new AbortController()
-    void readWithDeadline(abort.signal, signal => loadRecent(api, scope, signal)).then(data => {
-      if (!abort.signal.aborted) setRecent({ owner, request: recentRequest, data })
+    void readWithDeadline(abort.signal, signal => loadRecent(api, scope, signal, props.recentSessionScope)).then(data => {
+      if (!abort.signal.aborted) setRecent({ context: recentContext, request: recentRequest, data })
     }).catch(error => {
       if (abort.signal.aborted) return
       if (boundaryError(error)) invalid.current(error)
-      setRecent(previous => ({ owner, request: recentRequest, failed: true, data: !readAccessDenied(error) && !boundaryError(error) && previous?.owner === owner ? previous.data : undefined }))
+      setRecent(previous => ({ context: recentContext, request: recentRequest, failed: true,
+        data: !readAccessDenied(error) && !boundaryError(error) && previous?.context === recentContext ? previous.data : undefined }))
     })
     return () => abort.abort()
   })
   useEffect(() => {
     if (canRead) return readRecent()
-  }, [api, scope, owner, recentRequest, canRead])
+  }, [api, scope, recentRequest, canRead])
   const data = useMemo(() => schedule && preset ? { summaries: routines, schedule: { version: schedule.appliedVersion ?? '0', assignments: preset.assignments },
     routines: new Map(detail ? [[detail.id, detail]] : []), unavailable: detailFailed && chosenId ? [chosenId] : [] } : null,
   [schedule, preset, routines, detail, detailFailed, chosenId])
@@ -278,9 +281,9 @@ export function HomePanel(props: Props) {
   const week = hasSchedule && weekly?.context === context ? weekly.data : null
   const weekUnavailable = weekly?.key !== requestKey && weekFailed === requestKey || !hasSchedule && !training.loading
   const finishPending = !!finishId && (!week || weekly?.finishId !== finishId) && !weekUnavailable
-  const recentResult = recent?.owner === owner ? recent : null
+  const recentResult = recent?.context === recentContext ? recent : null
   const recentRows = recentResult?.data?.filter(row => !props.deletedRecords?.has(row.id) && (!props.generalRecordsOnly || row.routineId !== null))
-  const displayRecentRows = !props.generalRecordsOnly && recentResult?.data?.length && !recentRows?.length ? undefined : recentRows
+  const displayRecentRows = !props.recentSessionScope && !props.generalRecordsOnly && recentResult?.data?.length && !recentRows?.length ? undefined : recentRows
   useStartupReveal(!!props.startupHome && props.enabled !== false && !props.busy && !training.loading &&
     !detailPending && (!!data || !loading) && (!!week || weekUnavailable))
   const effectiveProtection = protection === undefined ? training.period?.status : protection

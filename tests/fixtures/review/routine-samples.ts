@@ -23,7 +23,8 @@ export const activities: CardioActivity[] = [
   { id: id(14), activityId: id(114), aliases: ['treadmill run'], category: 'RUNNING', name: '러닝머신', kind: 'TREADMILL' },
   { id: id(15), activityId: id(115), aliases: ['indoor cycling'], category: 'CYCLING', name: '실내 사이클', kind: 'BIKE' },
 ]
-export const manufacturers: Manufacturer[] = [{ id: id(16), name: '파나타' }, { id: id(17), name: '해머 스트렝스' }]
+export const manufacturers: Manufacturer[] = [{ id: id(16), name: '파나타' }, { id: id(17), name: '해머 스트렝스' },
+  { id: id(18), name: '프라임 피트니스 인터내셔널 트레이닝 시스템' }]
 const cardio = { id: id(41), deletedAt: null, plan: { activityId: activities[0].activityId, standardExerciseId: activities[0].id, kind: 'TREADMILL', name: '러닝머신',
   targetSeconds: 1200, targetDistanceKm: '2.5', intensity: { mode: 'SPEED', value: '8' }, inclinePercent: null, resistance: null } } as const
 const plans = ([

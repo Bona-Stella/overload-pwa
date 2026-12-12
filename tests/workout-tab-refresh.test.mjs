@@ -9,7 +9,7 @@ import { build } from 'vite'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { closeChromium } from './fixtures/close-chromium.mjs'
 
-async function runFixture(t, mobilePath = '', desktop = false) {
+async function runFixture(t, mobilePath = '', desktop = false, width = 393) {
   const executable = chromeExecutable()
   const bundle = await build({ configFile: false, envDir: false, logLevel: 'error', build: {
     write: false, minify: false, lib: { entry: resolve('tests/fixtures/workout-tab-refresh.jsx'), formats: ['es'] },
@@ -26,7 +26,7 @@ async function runFixture(t, mobilePath = '', desktop = false) {
       return res.writeHead(204).end()
     }
     if (req.url === '/' && mobilePath && !desktop) return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
-      `<!doctype html><iframe title="Overload 393px" src="${mobilePath}" width="393" height="852" style="border:0"></iframe>`)
+      `<!doctype html><iframe title="Overload ${width}px" src="${mobilePath}" width="${width}" height="852" style="border:0"></iframe>`)
     if (req.url === '/' || req.url === mobilePath) return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(
       `<!doctype html><html lang="ko"><meta name="viewport" content="width=device-width,initial-scale=1">
       <link rel="stylesheet" href="/${stylesheet.fileName}"><div id="root"></div>
@@ -72,3 +72,7 @@ test('PHASE 2-04-B deload screens in desktop Chromium', { timeout: 60_000 }, t =
 test('PHASE 2-04-B deload screens in 393px Chromium with public login', { timeout: 60_000 }, t => runFixture(t, '/deload-mobile'))
 test('PHASE 2-04-C workout, period completion and records in desktop Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-desktop', true))
 test('PHASE 2-04-C public editor and empty cancellation in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-mobile'))
+for (const width of [320, 393, 1280]) {
+  test(`WORK 05 deload transition publication at ${width}px`, { timeout: 60_000 },
+    t => runFixture(t, '/deload-transitions', width === 1280, width))
+}

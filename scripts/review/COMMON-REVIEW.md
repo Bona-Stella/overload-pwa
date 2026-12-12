@@ -42,6 +42,22 @@ PWA 저장소에서 `npm run review:lan`을 실행한 뒤 `http://127.0.0.1:4173
 
 최종 승인된 WORK 03의 마감 버전은 v0.5.0이며 최소 지원 v0.4.1의 선택 업데이트다. 기존 Windows 개발자 환경을 `npm run review:common -- start --port 4175 --developer-baseline --minimum-supported-version 0.4.1`로 시작하고, 기존 4176 HTTPS 리스너를 사용한다. 런처는 서버 최신·최소 지원 버전과 번들을 확인한다.
 
+<a id="work05-transitions"></a>
+
+## WORK 05 디로딩 화면 전환
+
+v0.6.2 검수는 [PC 4175](http://127.0.0.1:4175/)와 [iPhone용 LAN HTTPS 4176](https://192.168.0.3:4176/)에서 진행한다. 설정의 **버전 확인**에서 선택 업데이트를 적용한다. 이미 활성 디로딩이 있는 계정이라면 설정에서 홈으로 이동해 최근 운동이 포함된 첫 화면을 확인한다. 홈에서 **보기 전환**으로 일반 최근 기록을 확인하고 디로딩 보기로 돌아온 뒤 **기록 → 운동 현황**에서 첫 화면의 기간 이동을 확인한다.
+
+기존 [기록 Preview](http://127.0.0.1:4175/common-ui-preview.html?work03=1)에서 **기록 모드 → 디로딩 → 운동 현황**을 선택할 수 있다. [디로딩 홈 Preview](http://127.0.0.1:4175/common-ui-preview.html?deload=1&tier=TEST)에서는 기존 합성 기간의 홈과 일정을 확인할 수 있다. 실제 조회 지연과 오류는 격리 자동 검사에서 재현했다. [전환 기준과 검증](../../docs/engineering/screen-transitions.md#work05-transitions)
+
+### R01~R03 Preview
+
+- **검색**은 [기록 Preview](http://127.0.0.1:4175/common-ui-preview.html?work03=1)의 **운동 현황**, **성장 추적** 또는 최근 이력의 **전체 보기**에서 연다. 입력창과 바깥을 번갈아 누르고 검색어·부위·범위를 바꾸거나 검색어를 지운다. 결과 하나를 선택해 연결된 화면을 확인한다.
+- **디로딩 최초 시작**은 [디로딩 Preview](http://127.0.0.1:4175/common-ui-preview.html?deload=1&tier=TEST)의 **디로딩 상태 → 시작 자격 미충족 → 디로딩 시작 계획**에서 확인한다. **완전 휴식**을 선택하고 **이 일정으로 미리보기**를 누른다. 계획을 아래로 스크롤한 뒤 **디로딩 시작**을 누르면 홈의 첫 표시가 맨 위에서 열린다.
+- **웨이트 카드**는 [일반 루틴 Preview](http://127.0.0.1:4175/common-ui-preview.html?fixture=routine&tab=routines)에서 **+ 새 루틴 → + 웨이트 종목 추가** 또는 기존 루틴의 **편집**으로 연다. [디로딩 Preview](http://127.0.0.1:4175/common-ui-preview.html?deload=1&tier=TEST)에서는 **진행 중 · 미수행 → 루틴**에서 같은 조작을 한다. 제조사·부하 방식과 세트·반복의 열 정렬을 보고 드롭다운과 숫자 휠을 열어 본다.
+
+같은 Preview 경로를 iPhone용 LAN HTTPS 주소에서 열 수 있다. [R01~R03 검증 결과](../../docs/engineering/reports/WORK05-PHASE-A-SCREEN-TRANSITIONS.md#work05-r01-r03)
+
 <a id="work06-weight-card"></a>
 
 ## WORK 06 진행 중량 카드

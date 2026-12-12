@@ -91,6 +91,14 @@
   font-weight: var(--type-button-weight);
 }
 .popoverFields > .field:last-child .surface { justify-content: end; }
+.centeredFields.popoverFields > .field > span { text-align: center; }
+.centeredFields.popoverFields > .field .surface {
+  display: grid;
+  grid-template-columns: 14px minmax(0, max-content) 14px;
+  justify-content: center;
+  text-align: center;
+}
+.centeredFields .surface > .value { grid-column: 2; }
 
 .panel {
   position: absolute;

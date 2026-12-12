@@ -29,7 +29,7 @@ export function ExerciseSearch<T extends SearchExercise>({ exercises, onSelect, 
         else if (!resetOnSelect) onSelect(exercise, event)
         else { onCancel?.(); open(event.currentTarget) }
       }}
-      resultsLabel="표준 운동 목록" closeOnSelect={resetOnSelect && !openDetailAfterClose} closeOnOutside={!openDetailAfterClose}
+      resultsLabel="표준 운동 목록" closeOnSelect={resetOnSelect && !openDetailAfterClose}
       resultsPending={selectionPending} query={query} onQuery={setQuery} onClear={()=>{setQuery('');setFilter('ALL')}} disabled={disabled} autoFocus={autoFocus}
       label="표준 운동 검색 · 이름 또는 별칭" loading={loading} issue={failed?'운동 목록을 불러오지 못했어요.':undefined}
       emptyTitle={exercises.length ? '검색 결과가 없어요' : '등록된 표준 운동이 없어요'}

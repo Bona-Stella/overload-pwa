@@ -595,6 +595,10 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+**2026-12-12 · WORK 05 R01~R03 · v0.6.2 최종 검수 대기.** 공통 검색 후보 전환, 디로딩 최초 홈의 스크롤 초기 위치, 일반·디로딩 루틴 웨이트 카드 정렬을 수정했다. 공통 PC와 LAN HTTPS에서 최신 v0.6.2·최소 v0.4.1의 선택 업데이트를 제공한다. [검색과 시작 화면 전환](screen-transitions.md#work05-search-and-start) · [검증과 Preview 확인 방법](reports/WORK05-PHASE-A-SCREEN-TRANSITIONS.md#work05-r01-r03)
+
+**2026-12-12 · WORK 05 Phase B · v0.6.1 사용자 검수 대기.** 활성 디로딩 일반 보기의 홈 최근 운동 조회와 디로딩 홈·운동 현황 첫 화면 준비를 수정했다. 공통 PC와 LAN HTTPS에 최신 v0.6.1·최소 v0.4.1의 선택 업데이트를 배포했다. [구현 경계](screen-transitions.md#work05-transitions) · [집중 검증과 실기기 범위](reports/WORK05-PHASE-A-SCREEN-TRANSITIONS.md#work05-phase-b)
+
 **WORK 07 개발 검증.** FAST 전체와 변경 영향에 맞는 브라우저 검사를 사용합니다. 공통 Preview는 조작 영역을 이름으로 선택하며 같은 파일 실행에서 격리 브라우저를 공유합니다. [검증 명령](#172-검증-명령) · [검증 체계 개선 결과](reports/WORK07-TEST-OPTIMIZATION.md)
 
 **WORK 03 기록과 통계.** 기록 탭의 일반·디로딩 조회는 같은 화면과 API를 사용하며 세션의 실제 기간 귀속으로 집계·검색·최근 목록을 구분한다. 성장 추적은 두 보기에서 같은 위치에 표시하고 공식 승인 사건을 조회한다. 디로딩 운동 현황의 이동은 실제 수행 주·월, 전체 이력의 이동은 디로딩 기간이 걸친 월과 현재 월을 사용한다. 달력은 표시 월의 날짜 상태를 조회하고 디로딩에서는 실제 기간 경계에 초승달을 표시한다. 운동량 추이의 포커스는 유지하고 상시 기간 강조를 제거했다. [결정 기록](../product/Overload_UI_Decision_Log_v0.9.md#work03-records) · [검수 조작](../../scripts/review/COMMON-REVIEW.md#work03-records)

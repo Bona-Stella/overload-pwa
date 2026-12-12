@@ -29,7 +29,6 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
     const surfaceStyle = getComputedStyle(surface), valueStyle = getComputedStyle(value);
     const weight = getComputedStyle(exercise.querySelector('[aria-label="설정 중량"] [data-wheel-value]'));
     const targets = ['본세트', '최소 반복', '최대 반복'].map(label => exercise.querySelector('button[data-wheel-value][aria-label="' + label + '"]'));
-    const edge = [box(targets[0]).left, center(targets[1]), box(targets[2]).right];
     const prefix = document.createRange();
     prefix.setStart(value.firstChild, 0);
     prefix.setEnd(value.firstChild, Math.min(value.textContent.length, '검수 플레이트'.length));
@@ -42,9 +41,9 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
       geometry: [trigger, surface, value, exercise, ...exercise.querySelectorAll('input, textarea, [data-wheel-value]')].map(rect),
       scrollY, color: valueStyle.color, padding: surfaceStyle.padding, text: value.textContent,
       alignment: [getComputedStyle(caption).textAlign, surfaceStyle.justifyContent],
-      left: box(value).left, right: stablePixel(box(indicator).right), arrowWidth: stablePixel(box(indicator).width),
+      fieldCenter: center(trigger), valueCenter: center(value), arrowWidth: stablePixel(box(indicator).width),
       gap: stablePixel(box(indicator).left - box(value).right),
-      edge,
+      targetCenters: targets.map(center),
       targetAlign: targets.map(node => getComputedStyle(node).textAlign),
       fonts: [getComputedStyle(caption).fontSize, ...targets.map(node => getComputedStyle(node.parentElement.previousElementSibling).fontSize)],
       targetValueFonts: targets.map(node => getComputedStyle(node.firstElementChild).fontSize),
@@ -76,10 +75,13 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
         assert.equal(field.fits, true, `${kind} at ${width}px`)
         assert.deepEqual(field.fonts, ['12px', '12px', '12px', '12px'])
         assert.deepEqual(field.targetValueFonts, Array(3).fill(field.valueFont[0]))
-        assert.deepEqual(field.targetAlign, ['start', 'center', 'end'])
+        assert.deepEqual(field.targetAlign, ['center', 'center', 'center'])
+        assert.ok(Math.abs(field.fieldCenter - field.valueCenter) < 1)
       }
-      assert.ok(Math.abs(left.left - left.edge[0]) < 1 && Math.abs(right.right - right.edge[2]) < 1)
-      assert.ok(Math.abs(left.edge[1] - (left.left + right.right) / 2) < 1)
+      const [first, middle, last] = left.targetCenters
+      assert.ok(Math.abs(left.width - right.width) < 1)
+      assert.ok(Math.abs(middle - (first + last) / 2) < 1)
+      assert.ok(Math.abs(middle - (left.fieldCenter + right.fieldCenter) / 2) < 1)
       if (width === 393) assert.ok(left.available >= left.prefixWithEllipsis, JSON.stringify({ kind, width, available: left.available, needed: left.prefixWithEllipsis }))
     }
     await viewport(send)
@@ -93,7 +95,7 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
       assert.equal(closed.arrowWidth, 14)
       assert.equal(closed.border, '0px')
       assert.equal(closed.background, 'rgba(0, 0, 0, 0)')
-      assert.deepEqual(closed.alignment, name === 'manufacturer' ? ['start', 'start'] : ['end', 'end'])
+      assert.deepEqual(closed.alignment, ['center', 'center'])
       assert.ok(parseFloat(closed.valueFont[0]) < parseFloat(closed.weightFont[0]))
       assert.deepEqual(closed.valueFont.slice(1), closed.weightFont.slice(1))
       if (trigger === maker) {

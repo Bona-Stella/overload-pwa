@@ -149,6 +149,7 @@ export function AuthApp() {
       if (!state.userId || latestTabRequest.current?.tab === next) return
       const request = { tab: next, userId: state.userId, origin: window.history.state?.overloadNavigation,
         guarded: !!restExitGuard.current, accountOpen: state.accountOpen }
+      if (next === 'home') workspaceActions.current?.retryDeloadHome()
       latestTabRequest.current = request
       setTabRequest(request)
       if (next === 'settings') setSettingsAccountRetry(value => value + 1)
@@ -179,8 +180,9 @@ export function AuthApp() {
       return true
     } finally { navigationPending.current = false; if (guard) setNavigating(false) }
   }, [controller, tab])
-  const publishTab = useCallback((ready: boolean, verify: () => boolean) => {
+  const publishTab = useCallback((ready: boolean, verify: () => boolean, failed = false) => {
     if (!preparingTab || latestTabRequest.current !== preparingTab) return
+    if (failed) { cancelTabRequest(); return }
     tabReadiness.current = ready ? { request: preparingTab, verify } : null
     if (!ready) return
     const requested = () => latestTabRequest.current === preparingTab

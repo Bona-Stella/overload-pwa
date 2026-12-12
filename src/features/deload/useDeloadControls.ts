@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useScreenHistory, navigateToCurrentTabRoot } from '../../app/navigation.ts'
 import { useAccountTier } from '../auth/context.ts'
 import { usePageRead } from '../../app/usePageRead.ts'
@@ -85,6 +85,7 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
   const [busy, setBusy] = useState<{ owner: string; action: string } | null>(null)
   const [issue, setIssue] = useState<{ owner: string; action: string; text: string; code: string } | null>(null)
   const [startUncertain, setStartUncertain] = useState(false)
+  const [started, setStarted] = useState<{ owner: string; periodId: string; openingHome: boolean } | null>(null)
   const [changeUncertain, setChangeUncertain] = useState<string | null>(null)
   const writeFlight = useRef<AbortController | null>(null)
   const fixedStart = useRef<FixedStart | null>(null)
@@ -92,6 +93,8 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
   const fixedChange = useRef<FixedChange | null>(null)
   const retryChange = useRef<(() => Promise<boolean>) | null>(null)
   const period = training.period
+  const startedPeriod = started?.owner === owner && started.periodId === period?.id && period.status === 'ACTIVE' ? started : null
+  if (started && (!detailOpen || started.owner !== owner)) setStarted(null)
   const key = [owner, revision, period?.id, period?.version, period?.returnedToGeneral, training.analysis?.version].join('|')
   const read = usePageRead(enabled && !!scope)
   const opening = destination?.key === key && destination.open
@@ -123,7 +126,13 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
       setDestination(null)
     }).finally(() => setDestination(previous => previous?.key === key ? null : previous))
   }
-  function close() { navigateToCurrentTabRoot(() => setDetail(false, true)) }
+  const finishStartHome = useCallback(() => navigateToCurrentTabRoot(() => setDetail(false, true)), [setDetail])
+  function close() {
+    if (startedPeriod && detailOpen) {
+      setStarted({ ...startedPeriod, openingHome: true })
+    } else navigateToCurrentTabRoot(() => setDetail(false, true))
+  }
+  const preparingStartHome = !!startedPeriod?.openingHome && detailOpen
   async function run<T>(action: string, task: (scope: Scope, signal: AbortSignal) => Promise<T>,
     publish: (result: T) => void, fail?: (error: unknown) => void): Promise<boolean> {
     if (!scope || !enabled || writeFlight.current || !current(scope)) return false
@@ -191,7 +200,10 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
       retryStart.current = null
       setStartUncertain(false)
       training.publishPeriod(period)
-      setDetail(rechecking && period.status !== 'CANCELLED', true)
+      if (period.status === 'ACTIVE') {
+        setStarted({ owner, periodId: period.id, openingHome: !rechecking })
+        if (rechecking) setDetail(true, true)
+      } else setDetail(false, true)
     }, error => {
       const unconfirmed = !!fixedStart.current && (uncertain(error) || errorCode(error) === 'KNOWN_UNSAVED')
       if (!unconfirmed) { fixedStart.current = null; retryStart.current = null }
@@ -231,6 +243,7 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
     busy: busy?.owner === owner ? busy.action : null, issue: issue?.owner === owner ? issue : null,
     clearIssue: () => setIssue(null),
     startUncertain: startUncertain && !!fixedStart.current, changeUncertain: fixedChange.current ? changeUncertain : null,
+    preparingStartHome, finishStartHome,
     setting, setTimeZone, start, retryStart: () => retryStart.current?.(), rememberEligibility: (value: EligibilityView) => setDetails({ owner, key, value }),
     returnToGeneral: (period: Period) => run('return', async (scope, signal) => {
       if (!await prepareTransition(scope) || signal.aborted || !current(scope)) throw { code: 'KNOWN_UNSAVED' }

@@ -5,6 +5,7 @@ import type {MouseEvent,ReactNode} from 'react'
 import {ContentError,EmptyState} from './common-ui/ContentFeedback.tsx'
 import {FeedbackIcon} from './common-ui/FeedbackIcon.tsx'
 import {LoadingSkeleton} from './LoadingSkeleton.tsx'
+import {useDelayedPending} from './useDelayedPending.ts'
 import styles from '../features/workout-online/PublicCatalog.module.css'
 import filterStyles from './common-ui/FilterTags.module.css'
 import searchStyles from './SearchList.module.css'
@@ -22,33 +23,30 @@ export function SearchResults({options,onSelect,onDetail,onEndReached,disabled=f
   {o.exerciseId&&<button type="button" className={searchStyles.detail} aria-label={o.name+' 상세 보기'} disabled={disabled||pending||!detail&&!onDetail} data-button-pending={!disabled&&pending&&!!(detail||onDetail)||undefined} onClick={e=>onDetail?onDetail(o.id,e):detail?.(o,e.currentTarget)}><span aria-hidden="true">›</span></button>}
  </li>)}</ul>
 }
-export function SearchList({scopes=[],scope='exercise',onScope,renderScope,tags,onDetail,query,onQuery,options,onSelect,selected,onClear,disabled,issue,emptyTitle='검색 결과가 없어요',emptyConfirmed=true,loading=false,resultsPending=false,resultsFooter,onEndReached,onCloseSearch,clearClosesSearch=false,showQueryClear=false,onSearchOpenChange,autoFocus=false,defaultOpen=false,closeOnSelect=true,closeOnOutside=true,resultsLabel='검색 결과',persistent=false,filterAction,renderResults,label='이름 검색'}:{
- scopes?:{id:string;name:string}[];scope?:string;onScope?:(value:string)=>void;renderScope?:(control:SearchScopeControl)=>ReactNode;tags?:SearchTags;onDetail?:(id:string,event:MouseEvent<HTMLButtonElement>)=>void;query:string;onQuery:(value:string)=>void;options:SearchOption[];onSelect:(id:string,event:MouseEvent<HTMLButtonElement>)=>void;selected?:string;onClear:()=>void;disabled?:boolean;issue?:string;emptyTitle?:string;emptyConfirmed?:boolean;loading?:boolean;resultsPending?:boolean;resultsFooter?:ReactNode;onEndReached?:()=>void;onCloseSearch?:()=>void;clearClosesSearch?:boolean;showQueryClear?:boolean;onSearchOpenChange?:(open:boolean)=>void;autoFocus?:boolean;defaultOpen?:boolean;closeOnSelect?:boolean;closeOnOutside?:boolean;resultsLabel?:string;persistent?:boolean;filterAction?:ReactNode;renderResults?:()=>ReactNode;label?:string
+export function SearchList({scopes=[],scope='exercise',onScope,renderScope,tags,onDetail,query,onQuery,options,onSelect,selected,onClear,disabled,issue,emptyTitle='검색 결과가 없어요',loading=false,emptyConfirmed=!loading&&!issue,resultsPending=false,resultsFooter,onEndReached,onCloseSearch,clearClosesSearch=false,showQueryClear=false,onSearchOpenChange,autoFocus=false,defaultOpen=false,closeOnSelect=true,resultsLabel='검색 결과',persistent=false,filterAction,renderResults,label='이름 검색'}:{
+ scopes?:{id:string;name:string}[];scope?:string;onScope?:(value:string)=>void;renderScope?:(control:SearchScopeControl)=>ReactNode;tags?:SearchTags;onDetail?:(id:string,event:MouseEvent<HTMLButtonElement>)=>void;query:string;onQuery:(value:string)=>void;options:SearchOption[];onSelect:(id:string,event:MouseEvent<HTMLButtonElement>)=>void;selected?:string;onClear:()=>void;disabled?:boolean;issue?:string;emptyTitle?:string;emptyConfirmed?:boolean;loading?:boolean;resultsPending?:boolean;resultsFooter?:ReactNode;onEndReached?:()=>void;onCloseSearch?:()=>void;clearClosesSearch?:boolean;showQueryClear?:boolean;onSearchOpenChange?:(open:boolean)=>void;autoFocus?:boolean;defaultOpen?:boolean;closeOnSelect?:boolean;resultsLabel?:string;persistent?:boolean;filterAction?:ReactNode;renderResults?:()=>ReactNode;label?:string
 }){
  const [phase,setPhase]=useState<'IDLE'|'EDITING'|'SELECTED'>(()=>autoFocus||defaultOpen?'EDITING':selected?'SELECTED':'IDLE')
  const input=useRef<HTMLInputElement>(null)
  const expands=scopes.length>1
  const mode=phase==='SELECTED'&&!selected?'IDLE':phase,open=persistent||mode==='EDITING',id=useId(),region=useRef<HTMLDivElement>(null)
  const canClearQuery=showQueryClear&&open&&!!query
+ const showLoading=useDelayedPending(open&&loading&&!options.length&&!issue)
  const changeQuery=(value:string)=>{setPhase('EDITING');onQuery(value)}
  useEffect(()=>{onSearchOpenChange?.(open)},[open,onSearchOpenChange])
- const edit=()=>{if(mode!=='EDITING')onQuery(selected??query);setPhase('EDITING')}
+ const edit=()=>{if(mode==='SELECTED'&&selected!==undefined&&selected!==query)onQuery(selected);setPhase('EDITING')}
  const close=()=>{setPhase(selected?'SELECTED':'IDLE');onCloseSearch?.()}
  const openScope=()=>setPhase('EDITING')
  const changeScope=(value:string)=>{onScope?.(value);openScope()}
  useEffect(() => {
-  if (!open || !expands && (persistent || !closeOnOutside)) return
+  if (!open || !expands) return
   const pointerDown = (event: PointerEvent) => {
    if (!(event.target instanceof Node) || !region.current?.getClientRects().length) return
-   if (expands) {
-    if (document.activeElement === input.current && !input.current?.parentElement?.contains(event.target)) input.current?.blur()
-    return
-   }
-   if (!region.current.contains(event.target)) { setPhase(selected ? 'SELECTED' : 'IDLE'); onCloseSearch?.() }
+   if (document.activeElement === input.current && !input.current?.parentElement?.contains(event.target)) input.current?.blur()
   }
   document.addEventListener('pointerdown', pointerDown)
   return () => document.removeEventListener('pointerdown', pointerDown)
- }, [expands, persistent, open, closeOnOutside, selected, onCloseSearch])
+ }, [expands, open])
  const retainedQuery=clearClosesSearch&&mode==='IDLE'&&!!query
  const action=()=>{
   if(mode==='SELECTED'||retainedQuery||mode==='EDITING'&&(!query||clearClosesSearch)){onClear();setPhase('IDLE');input.current?.blur();return}
@@ -85,6 +83,6 @@ export function SearchList({scopes=[],scope='exercise',onScope,renderScope,tags,
     if(closeOnSelect)region.current?.querySelector('input')?.blur()
     onSelect(id,event)
     if(closeOnSelect)setPhase('SELECTED')
-  }}/>)} {!options.length && (issue ? <ContentError embedded title={issue} /> : loading ? !resultsPending && <LoadingSkeleton layout="row" label="검색 목록을 불러오고 있어요." /> : emptyConfirmed && <EmptyState embedded icon={<FeedbackIcon name="search" size={24} />} title={emptyTitle} />)}{resultsFooter}</>}
+  }}/>)} {!options.length && (emptyConfirmed ? <EmptyState embedded icon={<FeedbackIcon name="search" size={24} />} title={emptyTitle} /> : issue ? <ContentError embedded title={issue} /> : showLoading && <LoadingSkeleton layout="row" label="검색 목록을 불러오고 있어요." />)}{resultsFooter}</>}
  </div>
 }

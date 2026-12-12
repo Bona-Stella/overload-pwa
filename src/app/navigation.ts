@@ -62,7 +62,7 @@ function activate(next: Entry) {
   const path = window.location.pathname
   const previous = current!.values
   const changed = path !== currentPath || [...new Set([...Object.keys(previous), ...Object.keys(next.values)])].some(key =>
-    (generalChild.test(key) || isWorkoutView(key) || key.startsWith('deload-plan:') || key.startsWith('app:') || tabKeys.has(key)) &&
+    (generalChild.test(key) || isWorkoutView(key) || key.startsWith('deload-plan:') || key.startsWith('deload-detail:') || key.startsWith('app:') || tabKeys.has(key)) &&
     JSON.stringify(screenValue(key, previous[key])) !== JSON.stringify(screenValue(key, next.values[key])))
   current = next
   currentPath = path

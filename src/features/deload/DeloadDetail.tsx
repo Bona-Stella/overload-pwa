@@ -6,6 +6,8 @@ import { newId } from '../../id.ts'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
+import { Toast } from '../../components/common-ui/Toast.tsx'
+import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
 import { WarningNotice } from '../../components/common-ui/ContentFeedback.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { periodCalendar } from '../../components/icons/period.tsx'
@@ -48,11 +50,12 @@ const eligibilityChecks = [
 
 type PlanningRoute = { id: string; step: 'choice' | 'preview' }
 type Flow = { id: string; options: Options; choice: PlanningChoice; preview?: Preview | MethodPreview; method?: MethodOptions }
-export function DeloadDetail({ scope, controls, training, routineSource, onInvalid, active = null, periodDay }: {
+export function DeloadDetail({ scope, controls, training, routineSource, onInvalid, active = null, periodDay, startHomeReady }: {
   scope: Scope; controls: DeloadControls; training: TrainingSchedule; onInvalid: (error: unknown) => void
   routineSource?: DeloadRoutineSource
   active?: Session | null
   periodDay?: { today: string; day: number }
+  startHomeReady?: boolean
 }) {
   const testAccount = useAccountTier() === 'TEST'
   const planningKey = `deload-planning:${scope.userId}:${scope.dataGeneration}`
@@ -71,7 +74,7 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   const completedToday = !testAccount && !!training.period?.returnedToGeneral
     || !!eligibilityView?.eligibility.reasons.includes('DELOAD_COMPLETED_TODAY')
   const flow = draft && draft.id === planningRoute?.id && (draft.method
-    ? period?.status === 'ACTIVE' && period.id === draft.method.periodId : !activePeriod && !completedToday) ? draft : null
+    ? period?.status === 'ACTIVE' && period.id === draft.method.periodId : (!activePeriod || controls.preparingStartHome) && !completedToday) ? draft : null
   const preview = planningRoute?.step === 'preview' ? flow?.preview : undefined
   const step = preview ? 'preview' : flow ? 'choice' : null
   useLayoutEffect(() => {
@@ -80,7 +83,8 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   useLayoutEffect(() => {
     if (completedToday && planningRoute) setPlanningRoute(null, true)
   }, [completedToday, planningRoute, setPlanningRoute])
-  useNavigationGuard(() => !write && !controls.startUncertain && controls.changeUncertain !== 'method', planningKey)
+  useNavigationGuard(() => !write && !controls.startUncertain && (!controls.preparingStartHome || !!startHomeReady)
+    && controls.changeUncertain !== 'method', planningKey)
   const latestEligibility = eligibilityView?.eligibility
   const awaitingTimeZone = latestEligibility?.reasons.includes('AWAITING_TIME_ZONE') ?? false
   const canPlan = (testRestart || latestEligibility?.eligible === true && !awaitingTimeZone)
@@ -200,6 +204,13 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   const issue = readIssue ?? (controls.issue && controls.issue.code !== 'DELOAD_COMPLETED_TODAY'
     && ['setting', 'start', ...(flow?.method ? ['method'] : [])].includes(controls.issue.action) ? controls.issue.text : null)
   const startInvalid = controls.issue?.action === 'start' && ['DELOAD_PREVIEW_STALE', 'DELOAD_NOT_ELIGIBLE', 'DELOAD_SOURCE_CHANGED', 'DELOAD_SOURCE_PRESET_NOT_FOUND', 'DELOAD_ACTIVE_PERIOD'].includes(controls.issue.code)
+  const previewStartIssue = !!preview && controls.issue?.action === 'start' && !controls.startUncertain && !readIssue
+  const startFeedback = useReadErrorToast(previewStartIssue ? issue : undefined)
+  const startRetry = <DeloadStartRetry controls={controls} onConfirmed={() => {
+    setDraft(null)
+    setPlanningRoute(null, true)
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }} />
   const presets = training.schedule?.presets
   const sourceIndex = presets?.findIndex(preset => preset.id === preview?.source.presetId) ?? -1
   const sourceName = presets && sourceIndex >= 0 ? `${presetNumber(sourceIndex)}. ${presets[sourceIndex].name}` : undefined
@@ -209,13 +220,9 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
     <RecordSubpageHeader title={preview ? '디로딩 일정 미리보기' : flow ? '디로딩 방식 선택' : '디로딩 상세'}
       onBack={preview ? backToChoice : flow ? backToDetail : controls.close}
       backLabel={preview ? '방식·요일 선택으로' : flow ? '디로딩 상세로' : '홈으로'}
-      backDisabled={!!request || !!write || controls.startUncertain || controls.changeUncertain === 'method'} />
-    {issue && !controls.startUncertain && <StatusNotice error>{issue}</StatusNotice>}
-    <DeloadStartRetry controls={controls} onConfirmed={() => {
-      setDraft(null)
-      setPlanningRoute(null, true)
-      window.scrollTo({ top: 0, behavior: 'instant' })
-    }} />
+      backDisabled={!!request || !!write || controls.startUncertain || controls.preparingStartHome || controls.changeUncertain === 'method'} />
+    {issue && !controls.startUncertain && !previewStartIssue && <StatusNotice error>{issue}</StatusNotice>}
+    {!preview && startRetry}
     {!period && <DeloadEndRetry controls={controls} />}
     {!flow && (period ? <DeloadLifecycle period={period} active={active} writable={!training.loading && training.protection === 'ACTIVE'}
       controls={controls} periodDay={periodDay} opening={request === 'options'} onMethod={openMethod}
@@ -260,7 +267,7 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
     {preview && <>
       <DeloadPreview preview={preview} sourceName={flow?.method ? undefined : sourceName}
         changePeriod={flow?.method && period ? period : undefined}
-        locked={!!request || !!write || controls.startUncertain || startInvalid || !!controls.changeUncertain}
+        locked={!!request || !!write || controls.startUncertain || controls.preparingStartHome || startInvalid || !!controls.changeUncertain}
         reordering={request === 'reorder'} onReorder={reorderPreview} />
       {flow?.method ? <div className={previewStyles.actions}>
         <Button pending={!!request || !!write || !!controls.changeUncertain} onClick={backToChoice}>뒤로 가기</Button>
@@ -270,21 +277,21 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
           {controls.changeUncertain ? '변경 결과 확인' : '변경 적용'}</Button>
       </div> : 'eligibility' in preview && startPreviewActions(preview)}
     </>}
+    <Toast toast={startFeedback.toast} onDismiss={startFeedback.dismiss} />
   </section>
 
   function startPreviewActions(startPreview: Preview) {
-    if (controls.startUncertain) return null
     return <>
       {!startPreview.eligibility.eligible && !!startPreview.eligibility.reasons.length && <Card className="stack">
         <h2>디로딩 시작 자격</h2><ul className={styles.reasons}>{startPreview.eligibility.reasons.map(code => <li key={code}>{issueLabel(code)}</li>)}</ul>
       </Card>}
       <DeloadStartNotes />
-      <div className={previewStyles.actions}>
-        <Button pending={!!request || !!write} onClick={backToChoice}>뒤로 가기</Button>
+      {controls.startUncertain ? startRetry : <div className={previewStyles.actions}>
+        <Button pending={!!request || !!write || controls.preparingStartHome} onClick={backToChoice}>뒤로 가기</Button>
         <Button variant="primary" disabled={!startPreview.eligibility.eligible || startInvalid || !!startPreview.generated.issues.length}
-          loading={write === 'start'} pending={!!request || !!write && write !== 'start'} keepLabelDuringLoading onClick={() => void controls.start(startPreview)}>
+          loading={write === 'start' || controls.preparingStartHome} pending={!!request || !!write && write !== 'start'} keepLabelDuringLoading onClick={() => void controls.start(startPreview)}>
           {startPreview.choice.method === 'FREE' ? '변경 적용' : '디로딩 시작'}</Button>
-      </div>
+      </div>}
       {startInvalid && <Button pending={!!write || !!request} disabled={controls.startUncertain} onClick={() => {
         cache.current.clear()
         openOptions(startPreview.source.presetId, startPreview.choice)

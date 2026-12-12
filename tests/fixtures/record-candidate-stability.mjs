@@ -28,6 +28,7 @@ export function candidateStability({ performed, growth, hold, release, response,
     return frame.tag === tag && !frame.busy && frame.rows.length === size && (size > 0 || frame.empty)
   }, tag + ' results ' + size)
   const display = ({ tag, rows, height, empty, colors }) => [tag, rows, height ?? null, empty, colors]
+  const resultDisplay = frame => display(frame).slice(1)
   async function sample(task) {
     const frames = [readFrame()]
     let frame = requestAnimationFrame(function record() {
@@ -56,6 +57,15 @@ export function candidateStability({ performed, growth, hold, release, response,
     await tap('검색 목록 열기')
     await confirmed('전체', 3)
     check(name + ' same criteria reuse only the valid page', candidateReads(from, path).length, 0)
+    const firstList = document.querySelector(root + ' ul')
+    const firstScroll = firstList.scrollTop
+    textInput().focus({ preventScroll: true })
+    document.querySelector('body').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    textInput().blur()
+    await flush()
+    check(name + ' focus and outside pointer preserve the same list and offset', [
+      document.querySelector(root + ' ul') === firstList, firstList.scrollTop, readFrame().open, candidateReads(from, path).length,
+    ], [true, firstScroll, true, 0])
 
     async function switchTag(tag, count) {
       const previous = readFrame()
@@ -67,10 +77,11 @@ export function candidateStability({ performed, growth, hold, release, response,
         release(path)
         await confirmed(tag, count)
       })
-      check(name + ' ' + previous.tag + ' to ' + tag + ' paints settled states', [
-        frames.every(frame => !frame.skeleton && (frame.tag !== tag || frame.rows.length === count)),
-        frames.filter(frame => frame.tag === previous.tag).every(frame => JSON.stringify(display(frame)) === JSON.stringify(display(previous))),
-        !previous.rows.length || frames.some(frame => frame.tag === previous.tag && frame.busy && frame.locked),
+      const pending = frames.filter(frame => frame.tag === tag && frame.busy)
+      check(name + ' ' + previous.tag + ' to ' + tag + ' publishes controls and verified rows independently', [
+        frames.every(frame => !frame.skeleton),
+        pending.length > 0 && pending.every(frame => JSON.stringify(resultDisplay(frame)) === JSON.stringify(resultDisplay(previous))),
+        !previous.rows.length || pending.some(frame => frame.locked),
       ], [true, true, true])
     }
     await switchTag('팔', 0)
@@ -90,14 +101,15 @@ export function candidateStability({ performed, growth, hold, release, response,
     await tap('가슴')
     await until(() => older.length === 1, 'earlier tag request')
     await tap('팔')
-    await until(() => older.length === 2, 'latest tag request')
-    older[1].resolve(older[1].reply)
     await confirmed('팔', 0)
     release(path)
     await flush()
-    check(name + ' cancels the superseded tag', [older[0].signal.aborted, readFrame().tag], [true, '팔'])
+    check(name + ' cached zero cancels a superseded tag without another request', [older.length, older[0].signal.aborted, readFrame().tag], [1, true, '팔'])
 
-    await switchTag('전체', 3)
+    const beforeCached = requests.length
+    await tap('전체')
+    await confirmed('전체', 3)
+    check(name + ' cached initial criteria are restored without another read', candidateReads(beforeCached, path).length, 0)
     const queryStart = requests.length
     const pendingQuery = hold(path)
     const frames = await sample(async () => {
@@ -116,14 +128,16 @@ export function candidateStability({ performed, growth, hold, release, response,
     ], [true, false, true, ['없는이름', '로우']])
     await tap('검색어 지우기')
     await confirmed('전체', 3)
-    check(name + ' X keeps the input and restores results', [textInput() === document.activeElement, textInput().value], [true, ''])
+    check(name + ' X keeps the input and restores cached results', [
+      textInput() === document.activeElement, textInput().value, candidateReads(queryStart, path).length,
+    ], [true, '', 2])
 
     const failing = hold(path)
     await tap('가슴')
     await until(() => failing.length === 1, 'failing tag request')
     release(path, 'GET', response({ code: 'WORKOUT_DATA_READ_FAILED' }, 503))
     await until(() => visible(root + ' [data-refresh]'), 'candidate retry')
-    check(name + ' failure keeps the previous confirmed rows', [readFrame().tag, readFrame().rows.length, readFrame().locked, readFrame().busy], ['전체', 3, true, false])
+    check(name + ' failure keeps the previous confirmed rows', [readFrame().tag, readFrame().rows.length, readFrame().locked, readFrame().busy], ['가슴', 3, true, false])
     if (path === growth) {
       const retrySelector = root + ' [data-refresh]'
       const retryButton = visible(retrySelector)

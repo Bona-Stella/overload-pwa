@@ -29,6 +29,7 @@ const growth = '/api/v1/statistics/growth/exercises'
 const performed = '/api/v1/statistics/performed-exercises'
 const closed = '/api/v1/workout-sessions/closed'
 const activePath = '/api/v1/workout-sessions/active'
+const performedDates = '/api/v1/statistics/deload-record-dates'
 const startPath = '/api/v1/workout-sessions'
 const devices = '/api/v1/auth/devices'
 const schedule = '/api/v1/weekly-schedule'
@@ -42,6 +43,7 @@ const f59 = location.pathname === '/f59'
 const r02 = location.pathname === '/r02'
 const deload = location.pathname.startsWith('/deload-')
 const deloadPerform = location.pathname.startsWith('/deload-perform-')
+const deloadTransitions = location.pathname === '/deload-transitions'
 const publicDeload = location.pathname.startsWith('/deload-') && location.pathname.endsWith('-mobile')
 const deloadRoot = '/api/v1/deload-periods'
 const alternatePreset = '81000000-1111-4222-8333-000000000010'
@@ -62,6 +64,7 @@ let routineSummaries = bootstrap.routines, routineDetail = routine, maskedEmail
 let hasGoogle = false, hasDevice = false, deloadPeriod = null
 let deloadAnalysis = analysisFixture(), deloadEligible = false, staleStart = true, lostStart = true, fixedStart = null
 const deloadToday = () => dateInZone(new Date(), 'Asia/Seoul')
+let generalRecentCount = 4
 const finishedDeloadSessions = new Map()
 let terminalDeload = null, fixedEnd = null, lostEnd = true
 let completionNoticeId = null
@@ -269,12 +272,14 @@ async function fetcher(input, options) {
       : { ...result, standardExerciseId: EXERCISE, nextCursor: null, points: [{ id: OTHER, placementId: EXERCISE, routineName: '이전 루틴',
         previousWeightKg: '40', approvedWeightKg: kg, occurredAt: date, recordedAt: date, source: 'ROUTINE_EDITOR', sessionId: null }] })
   }
-  else if (path === '/api/v1/statistics/deload-record-dates') reply = response({
+  else if (path === performedDates) reply = response({
     ...scope, dates: [...finishedDeloadSessions.values()].flatMap(session => deloadRecordRow(session) ? [session.workoutDate] : []),
   })
   else if (path === closed) {
     const month = searchParams.get('month')
-    const sessions = searchParams.get('sessionScope') === 'DELOAD'
+    const sessions = deloadTransitions && searchParams.get('view') === 'RECENT_PERFORMED'
+      ? recentFixture(searchParams)
+      : searchParams.get('sessionScope') === 'DELOAD'
       ? [...finishedDeloadSessions.values()].flatMap(session => {
           const row = deloadRecordRow(session)
           return row && (!month || row.workoutDate.startsWith(month)) ? [row] : []
@@ -342,6 +347,21 @@ async function fetcher(input, options) {
   const gate = Promise.withResolvers()
   pending.push({ ...gate, reply, signal: options.signal })
   return gate.promise
+}
+
+function recentFixture(query) {
+  const rows = Array.from({ length: 3 + generalRecentCount }, (_, index) => {
+    const date = addDays(deloadToday(), -index - 1)
+    const time = date + 'T02:00:00Z'
+    const general = index >= 3
+    return { id: '81000000-1111-4222-8333-' + String(120 + index).padStart(12, '0'), version: '1',
+      routineId: general ? routine.id : null, routineName: general ? '일반 표본 ' + (index - 2) : '디로딩 표본 ' + (index + 1),
+      status: 'FINISHED', startedAt: time, endedAt: time, closedAt: time, workoutDate: date, recordDate: date,
+      displayTimeZone: 'Asia/Seoul', timing: session().timing, recordCorrected: false,
+      achievement: { plannedExercises: '1', completedExercises: '1', unverifiableExercises: '0', performedExercises: '1',
+        displayStatus: 'FULL', weight: { planned: 1, completed: 1, unknown: 0 }, cardio: { planned: 0, completed: 0, unknown: 0 } } }
+  })
+  return rows.filter(row => query.get('sessionScope') !== 'GENERAL' || row.routineId !== null).slice(0, Number(query.get('limit')))
 }
 
 function rangeDays(params) {
@@ -1191,10 +1211,140 @@ async function deloadPerformances() {
   check('workout and period surfaces fit the selected viewport', document.documentElement.scrollWidth <= innerWidth, true)
 }
 
+async function deloadTransitionPublication() {
+  const deloadHome = () => visible('[aria-label="디로딩 홈"]')
+  const generalHome = () => visible('section[aria-label="홈"]')
+  const recent = () => visible('[aria-label="최근 운동"]')
+  const recentText = () => recent()?.innerText ?? ''
+  const periodControls = () => visible('[aria-label="조회 기간"]')
+  const previous = () => periodControls()?.querySelector('[aria-label="이전 기간"]')
+  const select = async label => (await until(() => button(label), label)).click()
+  const toTab = async name => { await tap(name); await until(() => selectedTab() === name, name + ' selected') }
+  const changePeriod = async next => {
+    const from = requests.length
+    deloadPeriod = next
+    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    await until(() => count(protection, 'GET', from), 'current period revalidation')
+    await flush()
+  }
+
+  await until(() => startButton() && recentText().includes('디로딩 표본 1'), 'unrestricted ordinary home')
+  check('W05-03 ordinary home retains the unscoped query',
+    requests.filter(row => row.path === closed && row.query.includes('RECENT_PERFORMED')).map(row => row.query), ['view=RECENT_PERFORMED&limit=3'])
+  await toTab('settings')
+  const period = periodFixture(deloadToday())
+  const sessionPath = startPath + '/deload/' + period.id
+  const firstRead = hold(sessionPath)
+  await changePeriod(period)
+  await tap('home')
+  await until(() => firstRead.length, 'cold period sessions pending')
+  await flush()
+  check('W05-01 holds Settings and the selected tab during a cold Home read', [selectedTab(), !!deloadHome(), !!recent()], ['settings', false, false])
+  release(sessionPath, 'GET', response({ code: 'SERVICE_UNAVAILABLE' }, 503))
+  await until(() => document.body.innerText.includes('디로딩 최근 운동을 불러오지 못했어요'), 'home opening error')
+  check('W05-01 a failed first read preserves Settings', [selectedTab(), !!deloadHome()], ['settings', false])
+  const secondRead = hold(sessionPath)
+  await tap('home')
+  await until(() => secondRead.length, 'home retry started')
+  await tap('routines')
+  await until(() => selectedTab() === 'routines', 'newer tap wins')
+  release(sessionPath)
+  await flush()
+  check('W05-01 a late response cannot publish Home after a newer tab request', [selectedTab(), !!deloadHome()], ['routines', false])
+  await toTab('home')
+  check('W05-01 the first Home frame has the verified empty recent list',
+    [!!deloadHome(), recent()?.getAttribute('aria-busy'), recentText().includes('아직 운동 기록이 없어요')], [true, 'false', true])
+  const warmCount = count(sessionPath)
+  await toTab('settings')
+  await toTab('home')
+  check('W05-01 a warm Home reuses the exact period session response', [count(sessionPath) - warmCount, recent()?.getAttribute('aria-busy')], [0, 'false'])
+
+  await select('보기 전환')
+  await until(generalHome, 'general view published')
+  check('W05-03 the three recent general rows are shown in server order',
+    [...recentText().matchAll(/일반 표본 (\d)/g)].map(match => match[1]), ['1', '2', '3'])
+  check('W05-03 general viewing sends GENERAL before the limit and preserves write protection',
+    [requests.filter(row => row.path === closed && row.query.includes('sessionScope=GENERAL') && row.query.includes('RECENT_PERFORMED')).length,
+      requests.some(row => row.path === closed && ['view=RECENT_PERFORMED','sessionScope=GENERAL','limit=3'].every(term => row.query.includes(term))),
+      !!startButton()], [1, true, false])
+  await select('보기 전환')
+  await until(deloadHome, 'deload view restored')
+  check('W05-03 returning to deload never uses the general rows', [recentText().includes('일반 표본'), recentText().includes('아직 운동 기록이 없어요')], [false, true])
+  await select('보기 전환')
+  await until(generalHome, 'cached general view restored')
+  check('W05-03 same-context general view is reused', requests.filter(row => row.path === closed && row.query.includes('sessionScope=GENERAL') && row.query.includes('RECENT_PERFORMED')).length, 1)
+  generalRecentCount = 0
+  const generalRead = hold(closed)
+  await tap('home')
+  await until(() => generalRead.some(read => !read.signal?.aborted), 'general recent refresh')
+  check('W05-03 refresh retains the verified general list during its read', recentText().includes('일반 표본 1'), true)
+  release(closed)
+  await until(() => recentText().includes('아직 운동 기록이 없어요'), 'empty general response')
+  await select('보기 전환')
+  await until(deloadHome, 'return to deload after general refresh')
+
+  await toTab('history')
+  const datesReply = response({ ...scope, dates: [addDays(deloadToday(), -40), deloadToday()] })
+  const coldDates = hold(performedDates)
+  await select('운동 현황')
+  await until(() => coldDates.length, 'initial activity dates pending')
+  await flush()
+  check('W05-02 the record root stays visible until activity dates arrive',
+    [selectedTab(), !!button('운동 현황'), !!periodControls()], ['history', true, false])
+  release(performedDates, 'GET', response({ code: 'SERVICE_UNAVAILABLE' }, 503))
+  await until(() => document.body.innerText.includes('디로딩 운동 날짜를 불러오지 못했어요'), 'activity opening error')
+  check('W05-02 a failed first read keeps the record root', [!!button('운동 현황'), !!periodControls()], [true, false])
+  const lateDates = hold(performedDates)
+  await select('운동 현황')
+  await until(() => lateDates.length, 'date retry pending')
+  await toTab('settings')
+  release(performedDates, 'GET', datesReply.clone())
+  await flush()
+  check('W05-02 leaving Records aborts its pending destination', [selectedTab(), !!periodControls(), lateDates[0].signal.aborted], ['settings', false, true])
+  await toTab('history')
+  const finalDates = hold(performedDates)
+  await select('운동 현황')
+  await until(() => finalDates.length, 'date retry after returning to records')
+  release(performedDates, 'GET', datesReply)
+  await until(periodControls, 'activity published')
+  check('W05-02 the first Activity frame has the correct period buttons',
+    [previous()?.disabled, periodControls()?.querySelector('[aria-label="다음 기간"]')?.disabled, finalDates.length], [false, true, 1])
+  const currentWeek = periodControls().innerText
+  await select('이전 기간')
+  await until(() => periodControls().innerText !== currentWeek, 'previous exercised week')
+  await select('월간')
+  await until(() => button('월간')?.getAttribute('aria-pressed') === 'true', 'monthly period')
+  const datesCount = count(performedDates)
+  await select('기록으로')
+  await until(() => !periodControls(), 'record root restored')
+  await select('운동 현황')
+  await until(periodControls, 'activity reopened')
+  check('W05-02 revisiting Activity and choosing a week or month reuse the dates', count(performedDates) - datesCount, 0)
+
+  const refreshedDates = hold(performedDates)
+  await changePeriod({ ...period, version: '1' })
+  await until(() => refreshedDates.length, 'activity dates revalidated with the new period revision')
+  const heldControls = periodControls()
+  const heldButtons = [previous()?.disabled, heldControls.querySelector('[aria-label="다음 기간"]')?.disabled]
+  release(performedDates, 'GET', response({ code: 'SERVICE_UNAVAILABLE' }, 503))
+  await until(() => document.body.innerText.includes('디로딩 운동 날짜를 불러오지 못했어요'), 'visible date refresh error')
+  check('W05-02 revalidation failure retains the mounted controls and their last verified state',
+    [periodControls() === heldControls, previous()?.disabled, periodControls()?.querySelector('[aria-label="다음 기간"]')?.disabled],
+    [true, ...heldButtons])
+  const emptyDates = hold(performedDates)
+  await select('새로고침')
+  await until(() => emptyDates.length, 'activity dates retried')
+  check('W05-02 the stale date state is retained while a retry is in flight', periodControls() === heldControls, true)
+  release(performedDates, 'GET', response({ ...scope, dates: [] }))
+  await until(() => previous()?.disabled, 'activity dates settled to zero')
+  check('W05-02 an empty successful date response removes historical movement without remounting',
+    [periodControls() === heldControls, previous()?.disabled, emptyDates.length], [true, true, 1])
+}
+
 try {
   if (g01) { hasGoogle = true; maskedEmail = 'n•••@e•••.test' }
   await auth.start()
-  const scenarios = deloadPerform ? [deloadPerformances] : deload ? [deloadScreens] : g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
+  const scenarios = deloadTransitions ? [deloadTransitionPublication] : deloadPerform ? [deloadPerformances] : deload ? [deloadScreens] : g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
     startButton, settings, overview, trend, growth, exercise: EXERCISE, reauth, emailLink, unlink, auth,
     removeGoogle: () => { hasGoogle = false }, setEmailLinked: value => { emailLoginLinked = value }, saveSettings: body => { serverSettings = body },
     benchmarkPath: () => startPath + '/' + active.id + '/benchmarks', setBenchmark: value => { benchmarkAvailable = value },

@@ -49,6 +49,7 @@ test('WORK 03 calendar keeps header coordinates through four, five and six rows'
 test('WORK 03 history publishes searches atomically', { timeout: 90000 }, () => runPreview('history-controls'))
 test('WORK 03 home preview renders the moon and progress bar together', { timeout: 90000 }, () => runPreview('home-analysis'))
 test('WORK 06 shows one-line weight captions in the workout preview', { timeout: 90000 }, () => runPreview('weight-card'))
+test('WORK 05-R03 centers the shared routine weight fields in both modes', { timeout: 90000 }, () => runPreview('routine-centers'))
 
 test('common preview switches account tier across settings, videos and deload at three widths', { timeout: 240000 }, () => runPreview('tiers'))
 
@@ -182,6 +183,59 @@ async function openPreview() {
     requests.length = 0
     exceptions.length = 0
     const url = process.env.OVERLOAD_COMMON_UI_REVIEW_URL ?? ('http://127.0.0.1:' + vite.httpServer.address().port + (focus === 'home' ? '/home-completion-preview' : '/common-ui-preview.html'))
+    if (focus === 'routine-centers') {
+      const card = 'form[aria-label="루틴 생성"] [aria-label="웨이트 1"]'
+      const longName = '프라임 피트니스 인터내셔널 트레이닝 시스템'
+      const equipment = label => waitFor(() => evaluate(`(() => {
+        const node = document.querySelector('${card} [data-dropdown-label="${label}"]:enabled')
+        node?.click()
+        return !!node
+      })()`), label)
+      for (const mode of ['normal', 'deload']) {
+        await send('Page.navigate', { url: url + (mode === 'normal' ? '?fixture=routine&tab=routines' : '?deload=1&tier=TEST') })
+        if (mode === 'deload') {
+          await click('진행 중 · 미수행')
+          await click('루틴', 'nav button')
+        }
+        await click('+ 새 루틴')
+        await click('+ 웨이트 종목 추가')
+        await click('벤치 프레스', 'ul[aria-label="표준 운동 목록"] strong')
+        await equipment('제조사 · 선택')
+        await click(longName, '[role=listbox] [role=option]')
+        for (const width of [320, 393, 1280]) {
+          await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 })
+          const layout = await evaluate(`(() => {
+            const card = document.querySelector('${card}')
+            const equipment = [...card.querySelectorAll('[data-dropdown-label="제조사 · 선택"], [data-dropdown-label="부하 방식 · 선택"]')]
+            const fields = [...card.querySelectorAll('button[data-wheel-value]')].slice(0, 3)
+            const centers = node => node.getBoundingClientRect().x + node.getBoundingClientRect().width / 2
+            const aligned = (box, text) => Math.abs(centers(box) - centers(text)) < 1
+            const uniform = nodes => nodes.every(node => Math.abs(node.getBoundingClientRect().width - nodes[0].getBoundingClientRect().width) < 1)
+            const fits = nodes => nodes.every((node, i) => {
+              const rect = node.getBoundingClientRect()
+              return rect.height >= 44 && rect.left >= card.getBoundingClientRect().left &&
+                rect.right <= card.getBoundingClientRect().right && (!i || nodes[i - 1].getBoundingClientRect().right <= rect.left)
+            })
+            return {
+              equipment: uniform(equipment) && fits(equipment) && equipment.every(button =>
+                aligned(button, button.parentElement.parentElement.firstElementChild) && aligned(button, button.querySelector('[title]'))),
+              targets: uniform(fields) && fits(fields) && fields.every(button => aligned(button, button.parentElement.previousElementSibling)),
+              fullName: equipment[0].querySelector('[title]').title,
+              noOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth
+            }
+          })()`)
+          assert.deepEqual(layout, { equipment: true, targets: true, fullName: longName, noOverflow: true }, mode + ' at ' + width)
+        }
+        await equipment('부하 방식 · 선택')
+        await waitFor(() => evaluate("!![...document.querySelectorAll('[role=listbox]')].find(node => node.checkVisibility() && node.ariaLabel === '부하 방식 · 선택')"), 'load options open')
+        await key('Escape', 'Escape', 27)
+        await click('최소 반복', card + ' button')
+        await waitFor(() => evaluate("!!document.querySelector('dialog[open] [aria-label=\"최소 반복 선택값\"]')"), 'repetition wheel opens')
+        await click('확인', 'dialog[open] button')
+      }
+      assert.deepEqual(exceptions, [])
+      return
+    }
     if (focus === 'weight-card') {
       const previewUrl = url + '?fixture=routine&tab=home&review=weight'
       const card = '[aria-label="진행 중량"]'
@@ -572,8 +626,26 @@ async function openPreview() {
       assert.equal(await evaluate("historyReads.length"), 0)
       await waitFor(() => evaluate(`!!document.querySelector('${candidates} strong')`), 'search candidates')
       const term = await evaluate(`document.querySelector('${candidates} strong').textContent`)
+      await evaluate(`(() => {
+        window.candidateNode = document.querySelector('${search} ul')
+        window.candidateNames = candidateNode.innerText
+        window.candidateReads = []
+        window.__reviewCandidateRead = query => new Promise(resolve => candidateReads.push({ query: query.get('q'), resolve }))
+      })()`)
       await typeText(term)
-      await waitFor(() => evaluate(`document.querySelector('${candidates} strong')?.textContent === ${JSON.stringify(term)}`), 'filtered candidate')
+      await waitFor(() => evaluate('candidateReads.length === 1'), 'delayed candidate')
+      const heldList = () => evaluate(`candidateNode === document.querySelector('${search} ul') &&
+        candidateNode.innerText === candidateNames && !document.querySelector('${search} [data-loading-skeleton], ${search} [data-content-state="empty"]')`)
+      assert.equal(await heldList(), true)
+      await typeText('없는 이름')
+      await waitFor(() => evaluate('candidateReads.length === 2'), 'newer candidate request')
+      await evaluate('candidateReads[1].resolve()')
+      await waitFor(() => evaluate(`!!document.querySelector('${search} [data-content-state="empty"]')`), 'verified empty candidate response')
+      await evaluate('candidateReads[0].resolve(); delete window.__reviewCandidateRead')
+      await evaluate('new Promise(resolve => requestAnimationFrame(resolve))')
+      assert.ok(await evaluate(`!!document.querySelector('${search} [data-content-state="empty"]')`), 'late response is discarded')
+      await typeText(term)
+      await waitFor(() => evaluate(`document.querySelector('${candidates}:enabled strong')?.textContent === ${JSON.stringify(term)}`), 'filtered candidate')
       await key('Tab', 'Tab', 9)
       assert.equal(await width(), basic)
       assert.equal(await evaluate(`document.querySelector('${search} input').value`), term)

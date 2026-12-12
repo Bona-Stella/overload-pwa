@@ -35,6 +35,8 @@ export function RecordPreview({ routines, schedule, sessions, days, records = []
    if(fault==='error')throw Error('Synthetic read error')
    if(method!=='GET')throw Error('Review transport is read-only')
    const url=new URL(path,'http://review.invalid')
+   const candidateRead = (window as Window & { __reviewCandidateRead?: (query: URLSearchParams) => Promise<void> }).__reviewCandidateRead
+   if (url.pathname.endsWith('/closed/routine-candidates') || url.pathname.endsWith('/performed-exercises')) await candidateRead?.(url.searchParams)
    let data:unknown
    const range={fromDate:url.searchParams.get('fromDate')!,toDateExclusive:url.searchParams.get('toDateExclusive')!}
    if(url.pathname==='/api/v1/statistics/overview') {
