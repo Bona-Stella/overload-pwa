@@ -121,37 +121,37 @@ export class StatisticsApi {
     if (!v.uuid(scope.userId) || !v.counter(scope.dataGeneration)) throw new WorkoutApiError('INVALID_REQUEST', 400)
     const result = await this.transport.workoutRequest(scope.userId, '/api/v1/statistics/' + path + (params.size ? '?' + params : ''), 'GET', undefined, signal)
     const data = result.data
-    if (result.status !== 200 || !v.object(data) || !v.uuid(data.userId) || !v.counter(data.dataGeneration)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
+    if (result.status !== 200 || !v.object(data) || !v.uuid(data.userId) || !v.counter(data.dataGeneration)) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
     if (data.userId !== scope.userId) throw new WorkoutApiError('OWNER_MISMATCH')
     if (data.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)
-    return data
+    return { data, evidence: result.evidence }
   }
   async performedExercises(scope: Scope, query: PerformedQuery, signal: AbortSignal): Promise<PerformedPage> {
     const { period, ...filters } = query
     const params = new URLSearchParams(period)
     for (const [key, value] of Object.entries(filters)) if (value !== undefined) params.set(key, String(value))
-    const data = await this.activity(scope, 'performed-exercises', params, signal)
+    const { data, evidence } = await this.activity(scope, 'performed-exercises', params, signal)
     if (!sameRange(data.range, period) || !Array.isArray(data.items) || !data.items.every(candidate) || data.items.length > (query.limit ?? 20)
       || !v.nullable(data.nextCursor, cursor) || data.nextCursor !== null && data.nextCursor === query.cursor
-      || new Set(data.items.map(row => row.key)).size !== data.items.length) throw new WorkoutApiError('RESPONSE_INVALID')
+      || new Set(data.items.map(row => row.key)).size !== data.items.length) throw new WorkoutApiError('RESPONSE_INVALID', evidence?.status, evidence)
     return data as PerformedPage
   }
   async trend(scope: Scope, period: Period, selection: TrendSelection, signal: AbortSignal, sessionScope?: RecordSessionScope): Promise<ActivityTrend> {
     const params = new URLSearchParams({ ...period, dimension: selection.dimension })
     if (selection.target) params.set('target', selection.target)
     if (sessionScope) params.set('sessionScope', sessionScope)
-    const data = await this.activity(scope, 'trend', params, signal)
+    const { data, evidence } = await this.activity(scope, 'trend', params, signal)
     const start = Date.parse(period.fromDate)
     const dayMs = 86_400_000
     if (!sameRange(data.range, period) || data.dimension !== selection.dimension || data.target !== (selection.target ?? null)
       || !trendTotal(data.totals) || !Array.isArray(data.days) || !data.days.every(trendDay)
       || data.days.length !== (Date.parse(period.toDateExclusive) - start) / dayMs
-      || data.days.some((day, index) => Date.parse(day.date) !== start + index * dayMs)) throw new WorkoutApiError('RESPONSE_INVALID')
+      || data.days.some((day, index) => Date.parse(day.date) !== start + index * dayMs)) throw new WorkoutApiError('RESPONSE_INVALID', evidence?.status, evidence)
     return data as ActivityTrend
   }
   async deloadRecordDates(scope: Scope, signal: AbortSignal): Promise<string[]> {
-    const data = await this.activity(scope, 'deload-record-dates', new URLSearchParams(), signal)
-    if (!v.array(data.dates, date)) throw new WorkoutApiError('RESPONSE_INVALID')
+    const { data, evidence } = await this.activity(scope, 'deload-record-dates', new URLSearchParams(), signal)
+    if (!v.array(data.dates, date)) throw new WorkoutApiError('RESPONSE_INVALID', evidence?.status, evidence)
     return data.dates as string[]
   }
 
@@ -199,12 +199,12 @@ export class StatisticsApi {
 
   private async readOverview(scope: Scope, period: Period, query: string, signal: AbortSignal, sessionScope?: RecordSessionScope): Promise<Overview> {
     const result = await this.transport.workoutRequest(scope.userId, '/api/v1/statistics/overview?' + query, 'GET', undefined, signal)
-    if (result.status !== 200 || !overview(result.data, sessionScope)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
+    if (result.status !== 200 || !overview(result.data, sessionScope)) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
     const data = result.data.statistics
     if (data.userId !== scope.userId) throw new WorkoutApiError('OWNER_MISMATCH')
     if (data.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)
     if (data.fromDate !== period.fromDate || data.toDateExclusive !== period.toDateExclusive
-      || result.data.plannedDays.some(day => day.plan && (day.plan.userId !== scope.userId || day.plan.dataGeneration !== scope.dataGeneration))) throw new WorkoutApiError('RESPONSE_INVALID')
+      || result.data.plannedDays.some(day => day.plan && (day.plan.userId !== scope.userId || day.plan.dataGeneration !== scope.dataGeneration))) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
     return result.data
   }
 }

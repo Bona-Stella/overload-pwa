@@ -108,6 +108,7 @@ export class AuthController {
     const previous = this.state
     this.state = { ...previous, ...patch, updatedAt: this.now() }
     const { status, userId, pending } = this.state
+    if (userId !== previous.userId) clearDiagnostics()
     if (this.state.accountSuccess && (status !== 'authenticated' || !this.state.accountOpen || userId !== previous.userId ||
       patch.pending && patch.pending !== previous.pending)) this.state = { ...this.state, accountSuccess: undefined }
     if (status !== 'authenticated' || pending === 'logout' || pending === 'withdrawal' || pending === 'restore' ||
@@ -788,3 +789,4 @@ export class AuthController {
     this.running = true; this.set({ pending: 'link-navigation', issue: null, notice: '' }); return true
   }
 }
+import { clearDiagnostics } from '../../diagnostics/client.ts'

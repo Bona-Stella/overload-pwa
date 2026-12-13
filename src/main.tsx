@@ -5,11 +5,19 @@ import { AuthProvider } from './features/auth/AuthProvider'
 import { AuthApp } from './features/auth/AuthApp'
 import { returnFlow } from './features/auth/controller'
 import { registerPwa } from './pwa/registration.ts'
+import { recordDiagnostic, startDiagnostics } from './diagnostics/client.ts'
+import { RenderBoundary } from './diagnostics/RenderBoundary.tsx'
 
+startDiagnostics()
 if (import.meta.env.PROD) registerPwa()
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <AuthProvider flow={returnFlow(window.location.pathname)}><AuthApp /></AuthProvider>
-  </StrictMode>,
-)
+try {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <RenderBoundary><AuthProvider flow={returnFlow(window.location.pathname)}><AuthApp /></AuthProvider></RenderBoundary>
+    </StrictMode>,
+  )
+} catch (error) {
+  recordDiagnostic('client.boot.failed', 'app', 'STARTUP', undefined, error)
+  throw error
+}

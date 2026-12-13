@@ -5,14 +5,28 @@ const cacheName = prefix + shell.id
 const publicAssets = shell.assets.filter(asset => asset.path.startsWith('/') && !asset.path.startsWith('//') && !asset.path.startsWith('/api/'))
 const paths = new Map(publicAssets.map(asset => [asset.path, asset]))
 let requestedActivation = false
+function diagnostic(code) {
+  void Promise.resolve().then(() => self.clients.matchAll({ type: 'window', includeUncontrolled: true })).then(clients => {
+    for (const client of clients) client.postMessage({ type: 'OVERLOAD_DIAGNOSTIC', code })
+  }).catch(() => {})
+}
 async function verifiedAsset(asset) {
-  const response = await fetch(asset.path + '?overload-release=' + shell.id, {
-    credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15_000),
-  })
-  if (!response.ok || response.type === 'opaque') throw Error('App shell unavailable')
-  const bytes = await response.clone().arrayBuffer()
+  let response, bytes
+  try {
+    response = await fetch(asset.path + '?overload-release=' + shell.id, {
+      credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15_000),
+    })
+    if (!response.ok || response.type === 'opaque') throw Error('App shell unavailable')
+    bytes = await response.clone().arrayBuffer()
+  } catch (error) {
+    diagnostic('ASSET')
+    throw error
+  }
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), n => n.toString(16).padStart(2, '0')).join('')
-  if (digest !== asset.sha256) throw Error('App shell differs from this build')
+  if (digest !== asset.sha256) {
+    diagnostic('HASH')
+    throw Error('App shell differs from this build')
+  }
   return response
 }
 async function compatibleDatabase() {
@@ -36,8 +50,13 @@ self.addEventListener('install', event => event.waitUntil((async () => {
   for (let index = 0; index < publicAssets.length; index += 6) {
     verified.push(...await Promise.all(publicAssets.slice(index, index + 6).map(async asset => [asset.path, await verifiedAsset(asset)])))
   }
-  const cache = await caches.open(cacheName)
-  await Promise.all(verified.map(([path, response]) => cache.put(path, response)))
+  try {
+    const cache = await caches.open(cacheName)
+    await Promise.all(verified.map(([path, response]) => cache.put(path, response)))
+  } catch (error) {
+    diagnostic('CACHE')
+    throw error
+  }
 })()))
 self.addEventListener('activate', event => event.waitUntil((async () => {
   // Only owned static caches are replaced; workout IndexedDB is never involved in activation.
@@ -72,6 +91,7 @@ self.addEventListener('message', event => {
       }
       port.postMessage({ id: shell.id })
     } catch {
+      diagnostic('ACTIVATION')
       port.postMessage({ error: 'activation' })
     }
   })())

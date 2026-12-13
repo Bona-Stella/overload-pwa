@@ -87,7 +87,10 @@ function observeRegistration(value: ServiceWorkerRegistration) {
     if (!state.applying) set({ version: 'preparing', latest: false })
     worker.addEventListener('statechange', () => {
       if (state.applying) return
-      if (worker.state === 'redundant' && !value.waiting) set({ version: 'failed', issue: 'download' })
+      if (worker.state === 'redundant' && !value.waiting) {
+        recordDiagnostic('pwa.update.failed', 'pwa', 'INSTALL')
+        set({ version: 'failed', issue: 'download' })
+      }
       else if (value.waiting) set({ version: 'waiting', latest: false })
       else if (worker.state === 'activated') set({ ready: true })
     })
@@ -98,8 +101,21 @@ function observeRegistration(value: ServiceWorkerRegistration) {
 }
 async function workerRegistration() {
   if (!('serviceWorker' in navigator) || !window.isSecureContext) throw new Error('Service Worker is unavailable')
-  registration ??= observeRegistration(await workerDeadline(navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })))
+  try {
+    registration ??= observeRegistration(await workerDeadline(navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' })))
+  } catch (error) {
+    recordDiagnostic('pwa.update.failed', 'pwa', 'REGISTRATION', undefined, error)
+    throw error
+  }
   return registration
+}
+
+async function publishedRelease() {
+  try { return releaseInfo(await getJson('/release.json')) }
+  catch (error) {
+    recordDiagnostic('pwa.update.failed', 'pwa', 'RELEASE', undefined, error)
+    throw error
+  }
 }
 
 export function registerPwa() {
@@ -112,8 +128,14 @@ export function registerPwa() {
   if (applied) {
     saveStored(appliedKey, null, true)
     try {
-      if (!runningRelease(releaseInfo(applied))) throw new Error('Unexpected running build')
-    } catch { set({ issue: 'verification' }) }
+      const release = releaseInfo(applied)
+      if (!runningRelease(release)) throw new Error('Unexpected running build')
+      diagnosticRelease(release.id)
+      recordDiagnostic('pwa.update.recovered', 'pwa', 'VERIFICATION')
+    } catch {
+      recordDiagnostic('pwa.update.failed', 'pwa', 'VERIFICATION')
+      set({ issue: 'verification' })
+    }
   }
   window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPrompt = event as InstallPrompt; set({ installable: true }) })
   window.addEventListener('appinstalled', () => { installPrompt = undefined; set({ installable: false }) })
@@ -139,14 +161,17 @@ export function checkUpdate(manual = false): Promise<PwaVersion> {
     try {
       showPolicy(await fetchPolicy(), manual)
     } catch {
+      recordDiagnostic('pwa.update.failed', 'pwa', 'POLICY')
       set({ version: 'failed', issue: navigator.onLine === false ? 'network' : 'policy' })
       return state.version
     }
     try {
-      const [worker, published] = await Promise.all([workerRegistration(), getJson('/release.json').then(releaseInfo)])
+      const [worker, published] = await Promise.all([workerRegistration(), publishedRelease()])
+      if (runningRelease(published)) diagnosticRelease(published.id)
       if (worker.active && !worker.installing) await workerDeadline(worker.update())
       const latest = state.kind === 'current' && state.policy?.latestVersion === published.version && runningRelease(published)
       if (state.kind === 'current' && !worker.installing && !latest) {
+        recordDiagnostic('pwa.update.failed', 'pwa', 'VERIFICATION')
         set({ version: 'failed', issue: 'verification' })
         return state.version
       }
@@ -158,7 +183,8 @@ export function checkUpdate(manual = false): Promise<PwaVersion> {
       set({ ready: !!worker.active, version, latest: latest && !recoveryFrom, recoveryFrom,
         ...(recoveryFrom && { prompt: manual || state.prompt }),
         notes: published.version === state.policy?.latestVersion ? published.notes : undefined })
-    } catch {
+    } catch (error) {
+      recordDiagnostic('pwa.update.failed', 'pwa', 'DOWNLOAD', undefined, error)
       set({ version: 'failed', issue: navigator.onLine === false ? 'network' : 'download' })
     }
     return state.version
@@ -176,7 +202,11 @@ export function dismissUpdate() {
 function askWorker(worker: ServiceWorker, message: object): Promise<{ id?: string; version?: string; error?: string }> {
   return new Promise((resolve, reject) => {
     const channel = new MessageChannel()
-    const timeout = setTimeout(() => { channel.port1.close(); reject(new Error('Worker did not respond')) }, 8000)
+    const timeout = setTimeout(() => {
+      channel.port1.close()
+      recordDiagnostic('pwa.update.failed', 'pwa', 'MESSAGE')
+      reject(new Error('Worker did not respond'))
+    }, 8000)
     channel.port1.onmessage = event => {
       clearTimeout(timeout)
       channel.port1.close()
@@ -211,7 +241,7 @@ async function verifiedWorker(worker: ServiceWorkerRegistration, published: Rele
 /** Read-only window check used before replacing disposable review metadata. */
 export async function singleReleaseWindow() {
   try {
-    const [worker, published] = await Promise.all([workerRegistration(), getJson('/release.json').then(releaseInfo)])
+    const [worker, published] = await Promise.all([workerRegistration(), publishedRelease()])
     if (!runningRelease(published)) return false
     const candidate = await verifiedWorker(worker, published)
     return !!candidate && (await askWorker(candidate, { type: 'CHECK_RELEASE_WINDOW', id: published.id })).id === published.id
@@ -225,7 +255,14 @@ export async function applyUpdate(checkSafety: () => Promise<UpdateBlock | undef
   const recovery = !!state.recoveryFrom && recoveryEntry
   set({ version: 'checking', applying: true, issue: undefined })
   let phase: UpdateIssue = 'policy'
-  const fail = (issue: UpdateIssue) => set({ applying: false, version: 'failed', issue })
+  const fail = (issue: UpdateIssue) => {
+    if (issue === 'workout' || issue === 'unsaved' || issue === 'unknown' || issue === 'other-windows') {
+      recordDiagnostic('pwa.update.deferred', 'pwa', issue.toUpperCase().replace('-', '_'))
+    } else {
+      recordDiagnostic('pwa.update.failed', 'pwa', (issue === 'network' ? phase : issue).toUpperCase())
+    }
+    set({ applying: false, version: 'failed', issue })
+  }
   try {
     const policy = await fetchPolicy()
     showPolicy(policy, true)
@@ -236,7 +273,7 @@ export async function applyUpdate(checkSafety: () => Promise<UpdateBlock | undef
     }
     phase = 'download'
     set({ version: 'preparing' })
-    const [worker, published] = await Promise.all([workerRegistration(), getJson('/release.json').then(releaseInfo)])
+    const [worker, published] = await Promise.all([workerRegistration(), publishedRelease()])
     if (published.version !== policy.latestVersion || compareVersions(published.version, appVersion) < 0
       || runningRelease(published) !== recovery) { fail('download'); return }
     set({ notes: published.notes })
@@ -271,3 +308,4 @@ export async function installApp() {
   await current.prompt()
   await current.userChoice
 }
+import { diagnosticRelease, recordDiagnostic } from '../diagnostics/client.ts'

@@ -7,12 +7,13 @@ import { isAppVersion } from '../src/pwa/version-policy.ts'
 import { releaseNotes } from '../src/pwa/release-notes.ts'
 
 /** Cache only the exact public bytes produced by this build, never runtime responses. */
-export function appShell(version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version as string): Plugin {
+export function appShell(version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version as string,
+  diagnostics = process.env.OVERLOAD_BUILD_CLIENT_DIAGNOSTICS === 'true'): Plugin {
   let directory = ''
   if (!isAppVersion(version)) throw new Error('package.json requires a MAJOR.MINOR.PATCH app version')
   return {
     name: 'overload-static-shell',
-    config: () => ({ define: { __OVERLOAD_APP_VERSION__: JSON.stringify(version) } }),
+    config: () => ({ define: { __OVERLOAD_APP_VERSION__: JSON.stringify(version), __OVERLOAD_DIAGNOSTICS_ENABLED__: JSON.stringify(diagnostics) } }),
     configResolved(config) {
       if (config.command !== 'build') return
       if (config.base !== '/') throw new Error('PWA deployment requires root scope')

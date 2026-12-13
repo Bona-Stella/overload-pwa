@@ -1,6 +1,7 @@
 import { readFile, readdir, access } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { Agent, request } from 'node:http'
+import { Agent } from 'node:http'
+import { upstreamRequest } from '../../scripts/review/http-evidence.mjs'
 
 async function readExpectedMigrations(backendRoot) {
   const directory = resolve(backendRoot, 'src/main/resources/db/migration')
@@ -57,11 +58,8 @@ export async function withV22Connection(evidence, channel, use = async () => {})
     opened = true
     return connect(options, callback)
   }
-  const send = (path, options = {}, body) => new Promise((resolve, reject) => {
-    const req = request(origin + path, { ...options, agent, signal: AbortSignal.timeout(15000) }, resolve)
-    req.once('error', reject)
-    req.end(body)
-  })
+  const send = (path, options = {}, body) =>
+    upstreamRequest(origin + path, { ...options, agent }, req => req.end(body), { total: 15_000 })
   try {
     const proof = await send('/__v22_identity', { method: 'POST' })
     proof.resume()

@@ -5,10 +5,16 @@ import type { LocalWorkout } from './types.ts'
 import { LocalStoreError } from '../workout-online/storage.ts'
 import * as state from './sync-state.ts'
 import { hasPendingWorkoutSave } from './save-status.ts'
+import { recordDiagnostic } from '../../diagnostics/client.ts'
 
 export type SyncStatus = 'LOCAL' | 'SENDING' | 'SAVED' | 'WAITING' | 'APPROVAL' | 'CHECK' | 'OTHER' | 'READ'
 class SessionReadError extends Error {
   constructor(cause: unknown) { super('세션을 확인하지 못했습니다.', { cause }) }
+}
+function traceSync(event: 'workout.sync.failed' | 'workout.sync.recovered', stage: string, error?: unknown) {
+  const related = error as { status?: number; requestId?: string; proxyRequestId?: string } | null
+  recordDiagnostic(event, 'workout', stage, related && { component: 'workout', status: related.status || undefined,
+    requestId: related.requestId, proxyRequestId: related.proxyRequestId } || undefined)
 }
 function transientFailure(error: unknown) {
   if (error instanceof state.SyncStateConflict || error instanceof LocalStoreError) return false
@@ -64,6 +70,8 @@ export class WorkoutSynchronizer {
     try { state.assertWriter(w, server) } catch (error) {
       await this.access.block()
       const finishedHere = state.matchesFinish(w, server)
+      if (finishedHere) traceSync('workout.sync.recovered', 'READBACK')
+      else if (server.status === 'AUTO_CLOSED') traceSync('workout.sync.failed', 'AUTO_CLOSED')
       if (!this.stopped && !this.options.online()) this.access.status('WAITING')
       if (!this.stopped && this.options.online()) {
         if (finishedHere) this.access.status('SAVED')
@@ -112,6 +120,7 @@ export class WorkoutSynchronizer {
     const code = (error as { code?: string } | null)?.code
     const workout = this.access.read()
     if (!this.confirmingLogout && workout && invalidWriter(error)) {
+      traceSync('workout.sync.failed', code === 'SESSION_AUTO_CLOSED' ? 'AUTO_CLOSED' : 'EDITOR_CHANGED', error)
       await this.access.block()
       try { await this.access.discardLocal?.(workout) }
       catch { this.access.status('CHECK', '이 기기의 운동을 정리하지 못했습니다. 저장소 설정을 확인해 주세요.'); return }
@@ -119,15 +128,20 @@ export class WorkoutSynchronizer {
       return
     }
     if (['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED'].includes(code ?? '')) {
+      traceSync('workout.sync.failed', 'GENERATION_CHANGED', error)
       if (!this.confirmingLogout) this.access.block()
       this.options.onInvalid?.(error)
     }
     else if (readFailed && !hasPendingWorkoutSave(this.access.read())) {
+      traceSync('workout.sync.failed', 'READBACK', error)
       this.access.status('READ', '운동 정보를 다시 확인하지 못했습니다. 저장된 기록은 유지됩니다.')
       return
     }
     const conflict = error instanceof state.SyncStateConflict
     const http = (error as { status?: number } | null)?.status ?? 0, rejected = http >= 400 && http < 500 && http !== 401 && http !== 403
+    if (!rejected && !(error instanceof state.SyncStateConflict)) {
+      traceSync('workout.sync.failed', readFailed ? 'READBACK' : error instanceof LocalStoreError ? 'LOCAL' : 'SEND', error)
+    }
     const message = conflict ? error.message : error instanceof LocalStoreError ? error.message : rejected ? code === 'CLOCK_CONTEXT_INVALID' ? '운동 시각에 모순이 있습니다. 기기 날짜·시간과 입력을 확인해 주세요. 원본은 보존했습니다.' : '서버가 요청을 적용하지 못했습니다. 입력과 현재 서버 상태를 확인해 주세요. 원본은 보존했습니다.' : '연결 또는 서버 저장 결과를 확인하지 못했습니다. 원래 기록을 보존했습니다.'
     this.access.status(conflict ? error.otherEditor ? 'OTHER' : 'CHECK' : error instanceof LocalStoreError || rejected ? 'CHECK' : 'WAITING', message)
   }
@@ -138,16 +152,20 @@ export class WorkoutSynchronizer {
     const send = () => this.options.api.snapshot(w, w.sessionId, request, this.abort.signal)
     try {
       let ack
+      let replayed = false
       try { ack = await send() }
       catch (error) {
         const code = (error as { status?: number }).status ?? 0
         if (code >= 400 && code < 500) throw error
+        traceSync('workout.sync.failed', 'ACK_UNKNOWN', error)
         // Exactly one reconciliation + identical replay per trigger; no timer/backoff loop.
         const server = await this.detail(); state.assertWriter(this.document(), server)
         if (BigInt(server.localRevision) > BigInt(request.localRevision)) throw new state.SyncStateConflict()
         ack = await send()
+        replayed = true
       }
       await this.mutate(next => state.acceptSnapshot(next, ack))
+      if (replayed || ack.duplicate) traceSync('workout.sync.recovered', 'REPLAY')
       this.options.onSaved?.(ack)
     } catch (error) {
       const code = (error as { status?: number }).status
@@ -224,6 +242,7 @@ export class WorkoutSynchronizer {
       catch (error) {
         const conflict = (error as { status?: number }).status === 409
         if (!this.current() || !conflict && !transientFailure(error)) throw error
+        if (!conflict) traceSync('workout.sync.failed', 'ACK_UNKNOWN', error)
         const server = await this.checkAfterRejection(error)
         if (server.status !== 'ACTIVE') return
         if (conflict || attempt !== 0) throw error
@@ -231,6 +250,7 @@ export class WorkoutSynchronizer {
         continue
       }
       await this.mutate(next => state.acceptFinish(next, ack))
+      if (attempt > 0) traceSync('workout.sync.recovered', 'REPLAY')
       this.options.onSaved?.(ack)
       await this.detail()
       return

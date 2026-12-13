@@ -36,6 +36,10 @@ PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사�
 
 2026-12-13 WORK 09 최종 v0.9.0을 같은 PC·LAN과 V74 볼륨에 적용했다. **설정 → 디로딩 설정**은 자체 FLIP을 사용한다. 최신 지원은 v0.9.0, 최소 지원은 v0.4.1이며 선택 업데이트다. [일반 Preview](http://127.0.0.1:4175/common-ui-preview.html?fixture=routine&tab=settings) · [최종 배포와 검증](../../docs/engineering/reports/WORK09-CLOSEOUT.md)
 
+2026-12-13 WORK 11 Phase B의 v0.9.1은 공통 PC 4175·LAN HTTPS 4176과 기존 V74 볼륨을 사용한다. 최신 지원 v0.9.1, 최소 지원 v0.4.1의 선택 업데이트다. `npm run review:common -- ops`는 루프백 Spring 내부 준비 상태와 지표를 조회한다. 현행 런처의 릴리스 교체에는 `npm run review:common -- stop --replace-release`를 사용해 같은 PostgreSQL을 유지한다. 일반 종료 시 해당 실행기가 시작한 DB만 중지하며, 새 운영 로그는 `logs/common-review/observability/`에 저장한다. 이전 로그는 별도 경로에서 조회한다. [실제 적용 결과](../../docs/engineering/reports/WORK11-PHASE-B-OBSERVABILITY.md) · [장애 분석 순서](../../docs/engineering/observability.md#운영자-확인-순서)
+
+Phase B-R02에서 내부 조회는 실행별 전용 루프백 Actuator 포트로 이전했다. `ops`는 liveness·readiness·메트릭 이름을, `ops --meter hikaricp.connections.acquire`는 개별 Meter를 조회한다. 현재 PC 전용 4175와 LAN TLS 4176 구성에서 Backend를 교체할 때 먼저 기존 실행의 데이터셋과 DB ID를 확인한다. `stop --replace-release` 다음 현행 개발자 기준 데이터셋은 `start --port 4175 --developer-baseline --minimum-supported-version 0.4.1 --reuse-frontend`로 기동한다. 기존 TLS 릴레이가 LAN을 제공하므로 HTTP 리스너는 루프백을 사용한다. `--reuse-frontend`는 기존 release·worker·HTML의 ID를 대조하고 다시 빌드하지 않는다. [R02 적용 기록](../../docs/engineering/reports/WORK11-PHASE-B-R02-LIBRARY-ADOPTION.md)
+
 ## 자동 검수와 로그인 세션
 
 - 공통 PC의 자동 Smoke Test는 `npm run review:common -- smoke`를 사용한다. LAN HTTPS도 확인하려면 Node 프로세스가 검수 CA를 사용하도록 `NODE_EXTRA_CA_CERTS`에 기존 CA PEM 경로를 지정하고 `--lan <현재 PC의 사설 IPv4>`를 추가한다. 실행 중인 환경의 공개 Health, 앱 버전, HTML·진입 JS/CSS·worker에 인증 없이 접근한다. **검토 계정으로 로그인**은 실제 인증이며 기존 내부 계정의 로그인 환경을 추가할 수 있다. 임시 Chromium에서 이 버튼을 반복 클릭하던 과거 공통 Smoke 스크립트는 재사용하지 않는다.

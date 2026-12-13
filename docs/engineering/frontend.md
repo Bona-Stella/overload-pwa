@@ -595,6 +595,12 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+**2026-12-13 · WORK 11 Phase B.** v0.9.1에 공통 API 오류의 상태·식별자 보존, 브라우저 초기화·렌더·저장·동기화·worker 진단, 운동 저장과 분리된 제한 큐를 적용한다. 공통 검수에서 자체 수집을 활성화한다. 기존 복구와 업데이트 정책을 사용하며 최종 오류 화면 조정은 후속 단계다. [운영 관측성](observability.md) · [구현과 검증](reports/WORK11-PHASE-B-OBSERVABILITY.md)
+
+**WORK 11 Phase B-R02.** PWA 진단과 v0.9.1 제품 산출물을 유지한다. 공통 게이트웨이와 LAN TLS 리스너는 관리 경로를 차단하고 실행기는 전용 관리 포트에서 Backend readiness를 확인한다. [R02 구현](reports/WORK11-PHASE-B-R02-LIBRARY-ADOPTION.md)
+
+**2026-12-14 · WORK 11 Phase C COMPLETE.** C-R01에서 공통 PC 4175와 LAN HTTPS 4176에 v0.9.2를 적용해 브라우저 진단 초기화 누락을 해결했다(HIGH · RESOLVED). 최소 지원 v0.4.1의 선택 업데이트로 양쪽 Chromium에서 Worker 전환과 실제 오류의 서버 수집을 확인했다. 기존 운동 데이터와 로그인 세션을 보존했고, iPhone 실기기는 UNVERIFIED다. Phase D는 **PENDING — 사용자 검토 및 정책 설계 대기**다. [WORK 11 진행 상태](observability.md#work-11-진행-상태) · [C-R01 배포 및 검증](reports/WORK11-PHASE-C-R01-DIAGNOSTIC-DEPLOYMENT.md)
+
 **2026-12-13 · WORK 09 최종 마감.** v0.8.6 iPhone 설치형 PWA 사용자 검수에서 승인된 B안 자체 FLIP을 v0.9.0의 제품과 일반 Preview에 적용했다. 편집 가능한 설정 행 전체가 공통 버튼이다. Motion 의존성과 임시 비교 기능을 정리했다. 실기기 추가 최적화는 보류한다. [최종 마감과 검증](reports/WORK09-CLOSEOUT.md) · [R04 비교 이력](reports/WORK09-R04-DELOAD-INTERACTION-COMPARISON.md)
 
 **2026-12-13 · WORK 09-R03.** 디로딩 설정의 하단 탭은 상세 경로를 기준으로 공통 셸이 제거한다. 슬라이더는 고정 크기 내용을 실제 블록 높이로 클리핑한다. 편집 푸터 여백은 `ResizeObserver`의 border-box 크기를 사용한다. 셸과 푸터가 같은 안전 영역을 여백에 중복 예약하지 않는다. [현행 전환 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#work09-r03-deload-settings-motion) · [구현·계측·검증](reports/WORK09-R03-DELOAD-SETTINGS-MOTION.md)

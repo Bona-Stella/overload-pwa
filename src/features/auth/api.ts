@@ -3,6 +3,8 @@ import { routineExportPath, routineImportPath } from '../workout-online/routine-
 import { combinationMemoRoot, memoLoadTypes } from '../workout-online/combination-memo-contract.ts'
 import { appVersion } from '../../pwa/version-policy.ts'
 import { isMaskedEmail } from './email-display.ts'
+import { httpEvidence, recordHttpError } from '../../diagnostics/client.ts'
+import type { HttpEvidence, HttpStage } from '../../diagnostics/client.ts'
 
 export type AccountTier = 'TEST' | 'FREE' | 'PLUS'
 export type ServerSession = { userId: string; tier: AccountTier; publicDemoDeviceId?: string }
@@ -17,9 +19,18 @@ export class AuthError extends Error {
   readonly status: number
   readonly code: string
   readonly retryAfter: number
-  constructor(code: string, status = 0, retryAfter = 0) {
+  readonly requestId?: string
+  readonly proxyRequestId?: string
+  readonly contentType?: string
+  readonly stage?: HttpStage
+  constructor(code: string, status = 0, retryAfter = 0, stage?: HttpStage, evidence?: HttpEvidence) {
     super('인증 요청을 완료하지 못했습니다.')
     this.name = 'AuthError'; this.code = code; this.status = status; this.retryAfter = retryAfter
+    this.requestId = evidence?.requestId
+    this.proxyRequestId = evidence?.proxyRequestId
+    this.contentType = evidence?.contentType
+    this.stage = stage
+    if (stage && evidence) recordHttpError(stage, evidence)
   }
 }
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -190,6 +201,8 @@ export class AuthApi {
   constructor(fetcher: typeof fetch = (input, init) => fetch(input, init), timeoutMs = 10_000) { this.fetcher = fetcher; this.timeoutMs = timeoutMs }
   clearCsrf() { this.csrf = null }
   private async call(path: string, method = 'GET', body?: unknown, csrf?: Csrf, parent?: AbortSignal) {
+    const started = performance.now()
+    let evidence = httpEvidence(path, started)
     const controller = new AbortController()
     const cancel = () => controller.abort()
     parent?.addEventListener('abort', cancel, { once: true })
@@ -200,11 +213,16 @@ export class AuthApi {
         headers: { Accept: 'application/json', ...(appVersion ? { 'X-App-Version': appVersion } : {}),
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(csrf ? { [csrf.headerName]: csrf.token } : {}) },
         ...(body === undefined ? {} : { body: path === routineImportPath && typeof body === 'string' ? body : JSON.stringify(body) }) })
+      evidence = httpEvidence(path, started, response)
       if (method === 'GET') controller.signal.throwIfAborted()
       if (response.status === 401) this.clearCsrf()
       let data: unknown = null
       if (response.status !== 204) {
-        try { data = path === routineExportPath && response.ok ? await response.blob() : await response.json() } catch { throw new AuthError(controller.signal.aborted ? 'TIMEOUT' : 'RESPONSE_INVALID', response.status) }
+        try { data = path === routineExportPath && response.ok ? await response.blob() : await response.json() }
+        catch {
+          const stage = parent?.aborted ? 'cancelled' : controller.signal.aborted ? 'timeout' : 'body'
+          throw new AuthError(controller.signal.aborted ? 'TIMEOUT' : 'RESPONSE_INVALID', response.status, 0, stage, evidence)
+        }
       }
       if (method === 'GET') controller.signal.throwIfAborted()
       if (!response.ok) {
@@ -212,13 +230,15 @@ export class AuthApi {
         const header = response.headers.get('Retry-After') ?? ''
         const retryAfter = /^\d+$/.test(header) ? Math.min(86400, Number(header)) : 0
         if (code === 'CSRF_INVALID' || response.status === 401) this.clearCsrf()
-        throw new AuthError(code, response.status, retryAfter)
+        throw new AuthError(code, response.status, retryAfter, 'http', evidence)
       }
-      return { status: response.status, data, contentType: response.headers.get('Content-Type'), requestId: response.headers.get('X-Request-ID'),
+      return { status: response.status, data, contentType: response.headers.get('Content-Type'), requestId: evidence.requestId ?? null, evidence,
         ...(path === routineExportPath ? { attachment: response.headers.get('Content-Disposition') } : {}) }
     } catch (error) {
       if (error instanceof AuthError) throw error
-      throw new AuthError(controller.signal.aborted ? 'TIMEOUT' : 'NETWORK')
+      const stage = parent?.aborted ? 'cancelled' : controller.signal.aborted ? 'timeout' : 'network'
+      throw new AuthError(controller.signal.aborted ? 'TIMEOUT' : 'NETWORK', evidence.status ?? 0, 0, stage,
+        { ...evidence, durationMs: httpEvidence(path, started).durationMs })
     } finally { clearTimeout(timeout); parent?.removeEventListener('abort', cancel) }
   }
   /** Uses the existing in-memory CSRF token; the controller prepares writes and fences the account. */
@@ -237,14 +257,16 @@ export class AuthApi {
       || (path === routineImportPath ? typeof body !== 'string' : !object(body)))) throw new AuthError('INVALID_REQUEST', 400)
     if (method !== 'GET' && !this.csrf) throw new AuthError('CSRF_INVALID', 403)
     const result = await this.call(path, method, body, method === 'GET' ? undefined : this.csrf!, signal)
-    if (result.status !== 204 && !/^application\/json(?:\s*;|$)/i.test(result.contentType ?? '')) throw new AuthError('RESPONSE_INVALID', result.status)
+    if (result.status !== 204 && !/^application\/json(?:\s*;|$)/i.test(result.contentType ?? '')) {
+      throw new AuthError('RESPONSE_INVALID', result.status, 0, 'mime', result.evidence)
+    }
     return result
   }
   async refreshCsrf() {
     this.clearCsrf()
-    const { status, data } = await this.call('/api/v1/auth/csrf')
+    const { status, data, evidence } = await this.call('/api/v1/auth/csrf')
     if (status !== 200 || !object(data) || typeof data.token !== 'string' || !data.token || data.token.length > 4096
-      || typeof data.headerName !== 'string' || !/^X-[A-Za-z0-9-]{1,60}$/.test(data.headerName)) throw new AuthError('RESPONSE_INVALID')
+      || typeof data.headerName !== 'string' || !/^X-[A-Za-z0-9-]{1,60}$/.test(data.headerName)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     this.csrf = { token: data.token, headerName: data.headerName }
   }
   private async post(path: string, body: unknown) {
@@ -255,11 +277,11 @@ export class AuthApi {
   }
   async session(signal?: AbortSignal): Promise<ServerSession | null> {
     try {
-      const { status, data } = await this.call('/api/v1/auth/session', 'GET', undefined, undefined, signal)
+      const { status, data, evidence } = await this.call('/api/v1/auth/session', 'GET', undefined, undefined, signal)
       if (status !== 200 || !object(data) || !uuid(data.userId)
-        || (data.tier !== 'TEST' && data.tier !== 'FREE' && data.tier !== 'PLUS')) throw new AuthError('RESPONSE_INVALID')
+        || (data.tier !== 'TEST' && data.tier !== 'FREE' && data.tier !== 'PLUS')) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
       if (data.publicDemo === true) {
-        if (data.tier !== 'TEST' || !uuid(data.deviceId)) throw new AuthError('RESPONSE_INVALID')
+        if (data.tier !== 'TEST' || !uuid(data.deviceId)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
         return { userId: data.userId, tier: data.tier, publicDemoDeviceId: data.deviceId }
       }
       return { userId: data.userId, tier: data.tier }
@@ -269,66 +291,66 @@ export class AuthApi {
     }
   }
   async requestOtp(email: string) {
-    const { status, data } = await this.post('/api/v1/auth/email-otp/request', { email })
+    const { status, data, evidence } = await this.post('/api/v1/auth/email-otp/request', { email })
     if (status !== 202 || !object(data) || data.status !== 'ACCEPTED' || !uuid(data.challengeId)
-      || (data.localCode !== undefined && data.localCode !== true)) throw new AuthError('RESPONSE_INVALID')
+      || (data.localCode !== undefined && data.localCode !== true)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     return { challengeId: data.challengeId, localCode: data.localCode === true }
   }
   async verifyOtp(email: string, challengeId: string, code: string, deviceId: string) {
-    const { status } = await this.post('/api/v1/auth/email-otp/verify', { email, challengeId, code, deviceId })
-    if (status !== 204) throw new AuthError('RESPONSE_INVALID')
+    const { status, evidence } = await this.post('/api/v1/auth/email-otp/verify', { email, challengeId, code, deviceId })
+    if (status !== 204) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     this.clearCsrf()
   }
   async withdrawAccount(expectedUserId: string, expectedDataGeneration: string) {
     if (!uuid(expectedUserId) || !counter(expectedDataGeneration)) throw new AuthError('INVALID_REQUEST', 400)
     if (!this.csrf) throw new AuthError('CSRF_INVALID', 403)
-    const { status } = await this.call('/api/v1/account', 'DELETE', { expectedUserId, expectedDataGeneration }, this.csrf)
-    if (status !== 204) throw new AuthError('RESPONSE_INVALID', status)
+    const { status, evidence } = await this.call('/api/v1/account', 'DELETE', { expectedUserId, expectedDataGeneration }, this.csrf)
+    if (status !== 204) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     this.clearCsrf()
   }
   async logout() {
-    const { status } = await this.post('/api/v1/auth/logout', {})
-    if (status !== 204) throw new AuthError('RESPONSE_INVALID')
+    const { status, evidence } = await this.post('/api/v1/auth/logout', {})
+    if (status !== 204) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     this.clearCsrf()
   }
   async devices(signal?: AbortSignal): Promise<LoginDevices> {
-    const { status, data } = await this.call('/api/v1/auth/devices', 'GET', undefined, undefined, signal)
+    const { status, data, evidence } = await this.call('/api/v1/auth/devices', 'GET', undefined, undefined, signal)
     if (status !== 200 || !object(data) || !uuid(data.userId) || (data.currentDeviceId !== null && !uuid(data.currentDeviceId))
       || !Array.isArray(data.devices) || !data.devices.every(loginDevice)
       || new Set(data.devices.map(device => device.deviceId)).size !== data.devices.length
-      || data.devices.some(device => device.current !== (device.deviceId === data.currentDeviceId))) throw new AuthError('RESPONSE_INVALID')
+      || data.devices.some(device => device.current !== (device.deviceId === data.currentDeviceId))) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     return { userId: data.userId, currentDeviceId: data.currentDeviceId, devices: data.devices }
   }
   async observeDeviceEnvironment(executionEnvironment: ExecutionEnvironment, signal: AbortSignal) {
     // Use the token from the current authenticated app session. A changed cookie must not accept it.
     if (!this.csrf) throw new AuthError('CSRF_INVALID', 403)
-    const { status } = await this.call('/api/v1/auth/devices/current', 'PATCH', { executionEnvironment }, this.csrf, signal)
-    if (status !== 204) throw new AuthError('RESPONSE_INVALID')
+    const { status, evidence } = await this.call('/api/v1/auth/devices/current', 'PATCH', { executionEnvironment }, this.csrf, signal)
+    if (status !== 204) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
   }
   async logoutDevices(request: DeviceLogout): Promise<DeviceRevocation> {
-    const { status, data } = await this.post('/api/v1/auth/devices/logout', request)
+    const { status, data, evidence } = await this.post('/api/v1/auth/devices/logout', request)
     if (status !== 200 || !object(data) || !uuid(data.userId) || typeof data.currentSessionRevoked !== 'boolean'
       || typeof data.revokedDeviceCount !== 'number' || !Number.isSafeInteger(data.revokedDeviceCount) || data.revokedDeviceCount < 0
       || typeof data.revokedSessionCount !== 'number' || !Number.isSafeInteger(data.revokedSessionCount)
-      || data.revokedSessionCount < data.revokedDeviceCount) throw new AuthError('RESPONSE_INVALID')
+      || data.revokedSessionCount < data.revokedDeviceCount) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     if (data.currentSessionRevoked) this.clearCsrf()
     return { userId: data.userId, currentSessionRevoked: data.currentSessionRevoked,
       revokedDeviceCount: data.revokedDeviceCount, revokedSessionCount: data.revokedSessionCount }
   }
   async identities(signal?: AbortSignal): Promise<Identity[]> {
-    const { status, data } = await this.call('/api/v1/auth/identities', 'GET', undefined, undefined, signal)
-    if (status !== 200 || !object(data) || !Array.isArray(data.identities) || data.identities.length > 20) throw new AuthError('RESPONSE_INVALID')
+    const { status, data, evidence } = await this.call('/api/v1/auth/identities', 'GET', undefined, undefined, signal)
+    if (status !== 200 || !object(data) || !Array.isArray(data.identities) || data.identities.length > 20) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     const identities = data.identities.map(value => {
-      if (!object(value) || !uuid(value.id) || (value.provider !== 'email' && value.provider !== 'google')) throw new AuthError('RESPONSE_INVALID')
+      if (!object(value) || !uuid(value.id) || (value.provider !== 'email' && value.provider !== 'google')) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
       return { id: value.id, provider: value.provider } as Identity
     })
-    if (new Set(identities.map(value => value.id)).size !== identities.length) throw new AuthError('RESPONSE_INVALID')
+    if (new Set(identities.map(value => value.id)).size !== identities.length) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     return identities
   }
   async contact(signal?: AbortSignal): Promise<Contact> {
     const beganAt = Date.now()
-    const { status, data } = await this.call('/api/v1/auth/reauth/email/contact', 'GET', undefined, undefined, signal)
-    if (status !== 200 || !object(data)) throw new AuthError('RESPONSE_INVALID')
+    const { status, data, evidence } = await this.call('/api/v1/auth/reauth/email/contact', 'GET', undefined, undefined, signal)
+    if (status !== 200 || !object(data)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     if (data.status === 'VERIFIED' && isMaskedEmail(data.maskedEmail) && typeof data.emailLoginLinked === 'boolean') {
       const contact = { status: 'VERIFIED' as const, maskedEmail: data.maskedEmail, emailLoginLinked: data.emailLoginLinked }
       const proof = data.emailProof
@@ -341,31 +363,31 @@ export class AuthApi {
           return { ...contact, emailProof: { verifiedAt: proof.verifiedAt, validUntil: proof.valid ? beganAt + expiresAt - checkedAt : null } }
         }
       }
-      throw new AuthError('RESPONSE_INVALID')
+      throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     }
     if (data.status === 'REQUIRED') {
       if (data.candidate === undefined) return { status: 'REQUIRED' }
       if (object(data.candidate) && uuid(data.candidate.id) && isMaskedEmail(data.candidate.maskedEmail)) return { status: 'REQUIRED', candidate: { id: data.candidate.id, maskedEmail: data.candidate.maskedEmail } }
     }
-    throw new AuthError('RESPONSE_INVALID')
+    throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
   }
   async requestEmailProof(candidateId?: string) {
     if (candidateId !== undefined && !uuid(candidateId)) throw new AuthError('INVALID_REQUEST', 400)
-    const { status, data } = await this.post(candidateId ? '/api/v1/auth/reauth/email/registration/request' : '/api/v1/auth/reauth/email/request', candidateId ? { candidateId } : {})
+    const { status, data, evidence } = await this.post(candidateId ? '/api/v1/auth/reauth/email/registration/request' : '/api/v1/auth/reauth/email/request', candidateId ? { candidateId } : {})
     if (status !== 202 || !object(data) || data.status !== 'ACCEPTED' || !uuid(data.challengeId)
-      || (data.localCode !== undefined && data.localCode !== true)) throw new AuthError('RESPONSE_INVALID')
+      || (data.localCode !== undefined && data.localCode !== true)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     return { challengeId: data.challengeId, localCode: data.localCode === true }
   }
   async verifyEmailProof(challengeId: string, code: string, candidateId?: string) {
     if (!uuid(challengeId) || !/^\d{6}$/.test(code) || (candidateId !== undefined && !uuid(candidateId))) throw new AuthError('INVALID_REQUEST', 400)
-    const { status } = await this.post(candidateId ? '/api/v1/auth/reauth/email/registration/verify' : '/api/v1/auth/reauth/email/verify',
+    const { status, evidence } = await this.post(candidateId ? '/api/v1/auth/reauth/email/registration/verify' : '/api/v1/auth/reauth/email/verify',
       { challengeId, code, ...(candidateId ? { candidateId } : {}) })
-    if (status !== 204) throw new AuthError('RESPONSE_INVALID')
+    if (status !== 204) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     this.clearCsrf()
   }
   async cancelRegistration() {
-    const { status } = await this.post('/api/v1/auth/reauth/email/registration/cancel', {})
-    if (status !== 204) throw new AuthError('RESPONSE_INVALID')
+    const { status, evidence } = await this.post('/api/v1/auth/reauth/email/registration/cancel', {})
+    if (status !== 204) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
   }
   async contactForm(identityId: string): Promise<ContactForm> {
     if (!uuid(identityId)) throw new AuthError('INVALID_REQUEST', 400)
@@ -374,15 +396,15 @@ export class AuthApi {
     return { identityId, csrf: this.csrf.token }
   }
   async linkEmail(): Promise<{ status: 'LINKED' | 'ALREADY_LINKED'; identity: Identity }> {
-    const { status, data } = await this.post('/api/v1/auth/identities/email/link', {})
+    const { status, data, evidence } = await this.post('/api/v1/auth/identities/email/link', {})
     if (!object(data) || !object(data.identity) || !uuid(data.identity.id) || data.identity.provider !== 'email'
-      || !((status === 201 && data.status === 'LINKED') || (status === 200 && data.status === 'ALREADY_LINKED'))) throw new AuthError('RESPONSE_INVALID')
+      || !((status === 201 && data.status === 'LINKED') || (status === 200 && data.status === 'ALREADY_LINKED'))) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     return { status: data.status as 'LINKED' | 'ALREADY_LINKED', identity: { id: data.identity.id, provider: 'email' } }
   }
   async unlinkIdentity(identity: Identity) {
     if (!uuid(identity.id) || !['email', 'google'].includes(identity.provider)) throw new AuthError('INVALID_REQUEST', 400)
-    const { status } = await this.post(`/api/v1/auth/identities/${identity.provider}/unlink`, { identityId: identity.id })
-    if (status !== 204) throw new AuthError('RESPONSE_INVALID')
+    const { status, evidence } = await this.post(`/api/v1/auth/identities/${identity.provider}/unlink`, { identityId: identity.id })
+    if (status !== 204) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
   }
   async googleLinkForm(): Promise<LinkForm> {
     await this.refreshCsrf()

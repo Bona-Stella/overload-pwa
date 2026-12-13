@@ -132,12 +132,12 @@ export class DeloadApi {
   private async request<T>(scope: Scope, path: string, method: string, body: unknown, signal: AbortSignal,
     validate: (value: Record<string, unknown>) => boolean): Promise<T> {
     if (retiredWorkoutScope(scope)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
-    const { status, data } = await this.transport.workoutRequest(scope.userId, path, method, body, signal)
+    const { status, data, evidence } = await this.transport.workoutRequest(scope.userId, path, method, body, signal)
     if (signal.aborted || retiredWorkoutScope(scope)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
-    if (status !== 200 || !v.object(data) || !v.uuid(data.userId) || !v.counter(data.dataGeneration)) throw new WorkoutApiError('RESPONSE_INVALID', status)
+    if (status !== 200 || !v.object(data) || !v.uuid(data.userId) || !v.counter(data.dataGeneration)) throw new WorkoutApiError('RESPONSE_INVALID', status, evidence)
     if (data.userId !== scope.userId) throw new WorkoutApiError('OWNER_MISMATCH')
     if (data.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)
-    if (!validate(data)) throw new WorkoutApiError('RESPONSE_INVALID', status)
+    if (!validate(data)) throw new WorkoutApiError('RESPONSE_INVALID', status, evidence)
     return data as T
   }
   analysis(scope: Scope, signal: AbortSignal) {

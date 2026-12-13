@@ -12,6 +12,7 @@ import { offlineAccess } from './offline.ts'
 import { LocalWorkoutScreen } from './LocalWorkoutScreen.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { StatusNotice } from '../../components/ui.tsx'
+import { recordDiagnostic } from '../../diagnostics/client.ts'
 
 export function OfflineResume({ onExitGuard, onActiveChange, onReconnect }: { onExitGuard: ExitGuardRegistration; onActiveChange: (active: boolean) => void; onReconnect: () => void }) {
   const { state, controller } = useAuth()
@@ -46,7 +47,14 @@ export function OfflineResume({ onExitGuard, onActiveChange, onReconnect }: { on
         setIssue(false)
         setSource(value)
         if (!value) choice.current = false
-      }).catch(() => { if (current && lookup === sequence) { setIssue(true); setSource(null); choice.current = false } })
+      }).catch(error => {
+        if (current && lookup === sequence) {
+          recordDiagnostic('client.storage.failed', 'workout', 'RESTORE', undefined, error)
+          setIssue(true)
+          setSource(null)
+          choice.current = false
+        }
+      })
     }
     const changed = (event: StorageEvent) => { if (event.key === OFFLINE_FENCE || event.key === null) load() }
     const visible = () => { if (document.visibilityState === 'visible') load() }

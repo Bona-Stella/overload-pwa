@@ -29,24 +29,24 @@ export class GrowthApi {
   private async read(scope: Scope, path: string, period: GrowthPeriod, zone: string, signal: AbortSignal, extra: Record<string, string> = {}) {
     const result = await this.transport.workoutRequest(scope.userId, '/api/v1/statistics/growth/exercises' + path + '?' + new URLSearchParams({ period, timeZone: zone, ...extra }), 'GET', undefined, signal)
     const x = result.data
-    if (result.status !== 200 || !v.object(x) || !v.uuid(x.userId) || !v.counter(x.dataGeneration) || x.period !== period || !v.object(x.range) || !v.nullable(x.range.fromDate, date) || !date(x.range.toDateExclusive) || x.range.timeZone !== zone) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
+    if (result.status !== 200 || !v.object(x) || !v.uuid(x.userId) || !v.counter(x.dataGeneration) || x.period !== period || !v.object(x.range) || !v.nullable(x.range.fromDate, date) || !date(x.range.toDateExclusive) || x.range.timeZone !== zone) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
     if (x.userId !== scope.userId) throw new WorkoutApiError('OWNER_MISMATCH')
     if (x.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)
-    return x
+    return { x, evidence: result.evidence }
   }
   async search(scope: Scope, period: GrowthPeriod, zone: string, query: string, offset: number, signal: AbortSignal, groupCode?:string): Promise<GrowthSearch> {
     query = query.trim()
-    const x = await this.read(scope, '', period, zone, signal, { q: query, offset: String(offset),...(groupCode&&groupCode!=='ALL'?{groupCode}:{}) })
-    if (x.query !== query || x.offset !== offset || !v.nullable(x.nextOffset, integer) || x.nextOffset !== null && x.nextOffset !== offset + 50 || !v.array(x.exercises, growthExercise) || x.exercises.length > 50) throw new WorkoutApiError('RESPONSE_INVALID')
+    const { x, evidence } = await this.read(scope, '', period, zone, signal, { q: query, offset: String(offset),...(groupCode&&groupCode!=='ALL'?{groupCode}:{}) })
+    if (x.query !== query || x.offset !== offset || !v.nullable(x.nextOffset, integer) || x.nextOffset !== null && x.nextOffset !== offset + 50 || !v.array(x.exercises, growthExercise) || x.exercises.length > 50) throw new WorkoutApiError('RESPONSE_INVALID', evidence?.status, evidence)
     return x as GrowthSearch
   }
   async history(scope: Scope, id: string, period: GrowthPeriod, zone: string, cursor: string | null, signal: AbortSignal): Promise<GrowthHistory> {
     if (!v.uuid(id) || cursor !== null && !bookmark(cursor)) throw new WorkoutApiError('INVALID_REQUEST', 400)
-    const x = await this.read(scope, '/' + id, period, zone, signal, cursor === null ? {} : { cursor })
+    const { x, evidence } = await this.read(scope, '/' + id, period, zone, signal, cursor === null ? {} : { cursor })
     if (x.standardExerciseId !== id || x.loadSemantics !== undefined && !v.loadSemantics(x.loadSemantics) || !Array.isArray(x.points) || !x.points.every(growthPoint) || x.points.length > 100
       || new Set(x.points.map(point => point.id)).size !== x.points.length
       || !v.nullable(x.nextCursor, bookmark) || x.nextCursor !== null && (x.nextCursor === cursor || x.points.length !== 100))
-      throw new WorkoutApiError('RESPONSE_INVALID')
+      throw new WorkoutApiError('RESPONSE_INVALID', evidence?.status, evidence)
     const history = x as GrowthHistory
     if (history.loadSemantics === undefined) return history
     return { ...history, points: history.points.map(point => ({ ...point, loadSemantics: history.loadSemantics })) }

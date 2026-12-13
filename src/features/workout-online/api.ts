@@ -1,3 +1,5 @@
+import { recordHttpError, clearDiagnostics } from '../../diagnostics/client.ts'
+import type { HttpEvidence } from '../../diagnostics/client.ts'
 import type { ManufacturerPreferences } from './manufacturer-preferences.ts'
 import { workoutResetPath } from '../auth/api.ts'
 import { retiredWorkoutScope } from './workout-generation.ts'
@@ -18,15 +20,21 @@ import { recentCardioResponse, recentPerformanceResponse } from './recent-perfor
 export class WorkoutApiError extends Error {
   readonly code: string
   readonly status: number
-  constructor(code: string, status = 0) { super('운동 요청을 완료하지 못했습니다.'); this.code = code; this.status = status }
+  readonly requestId?: string
+  readonly proxyRequestId?: string
+  constructor(code: string, status = 0, evidence?: HttpEvidence) {
+    super('운동 요청을 완료하지 못했습니다.'); this.code = code; this.status = status
+    this.requestId = evidence?.requestId; this.proxyRequestId = evidence?.proxyRequestId
+    if (code === 'RESPONSE_INVALID' && evidence) recordHttpError('dto', evidence)
+  }
 }
 export type WorkoutTransport = Pick<AuthController, 'workoutRequest'>
 export type ExerciseDemo = { videoUrl: string; demoExerciseName: string; fallback: boolean }
 export type ExerciseDemoLoader = (id: string, signal: AbortSignal) => Promise<ExerciseDemo | null>
 const root = '/api/v1/workout-sessions'
 const idPath = (root: string, id: string) => { if (!v.uuid(id)) throw new WorkoutApiError('INVALID_REQUEST', 400); return root + '/' + id }
-const envelope = (value: unknown, scope: Scope): value is Record<string, unknown> & Scope => {
-  if (!v.object(value) || !v.uuid(value.userId) || !v.counter(value.dataGeneration)) throw new WorkoutApiError('RESPONSE_INVALID')
+const envelope = (value: unknown, scope: Scope, evidence?: HttpEvidence): value is Record<string, unknown> & Scope => {
+  if (!v.object(value) || !v.uuid(value.userId) || !v.counter(value.dataGeneration)) throw new WorkoutApiError('RESPONSE_INVALID', evidence?.status, evidence)
   if (value.userId !== scope.userId) throw new WorkoutApiError('OWNER_MISMATCH')
   if (value.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)
   return true
@@ -85,9 +93,9 @@ export class WorkoutApi {
     if (retiredWorkoutScope(scope)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
     const result = await this.transport.workoutRequest(scope.userId, path, method, body, signal)
     if (retiredWorkoutScope(scope)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
-    if (!statuses.includes(result.status)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
-    if (!envelope(result.data, scope) || !guard(result.data)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
-    if (id && result.data.id !== id && result.data.sessionId !== id) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
+    if (!statuses.includes(result.status)) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
+    if (!envelope(result.data, scope, result.evidence) || !guard(result.data)) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
+    if (id && result.data.id !== id && result.data.sessionId !== id) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
     return result.data as T
   }
   combinationMemo(scope: Scope, combination: MemoCombination, signal: AbortSignal) {
@@ -110,9 +118,9 @@ export class WorkoutApi {
   approveReview(scope:Scope,id:string,body:ReviewApproval,signal:AbortSignal){return this.call<SavedReview>(scope,'/api/v1/workout-sessions/'+id+'/weight-review-approvals','POST',body,signal,savedReview,id)}
   async readBootstrapScope(userId: string, signal: AbortSignal) {
     const result = await this.transport.workoutRequest(userId, '/api/v1/routines', 'GET', undefined, signal)
-    if (!v.routineList(result.data)) throw new WorkoutApiError('RESPONSE_INVALID')
+    if (!v.routineList(result.data)) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
     const scope = { userId, dataGeneration: result.data.dataGeneration }
-    envelope(result.data, scope)
+    envelope(result.data, scope, result.evidence)
     return { scope, routines: result.data.routines }
   }
   async bootstrap(userId: string, signal: AbortSignal): Promise<{ scope: Scope; exercises: StandardExercise[]; manufacturers: Manufacturer[]; settings: WorkoutSettingsResponse; manufacturerPreferences: ManufacturerPreferences; routines: RoutineList['routines'] }> {
@@ -127,49 +135,49 @@ export class WorkoutApi {
     return { scope, exercises: catalog, manufacturers, settings, manufacturerPreferences: preferences, routines }
   }
   async catalog(userId: string, signal: AbortSignal): Promise<StandardExercise[]> {
-    const { status, data } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/search-data', 'GET', undefined, signal)
+    const { status, data, evidence } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/search-data', 'GET', undefined, signal)
     if (status !== 200 || !v.object(data) || data.schemaVersion !== 1 || !v.array(data.exercises, exerciseMetadata)) {
-      throw new WorkoutApiError('RESPONSE_INVALID', status)
+      throw new WorkoutApiError('RESPONSE_INVALID', status, evidence)
     }
     return data.exercises as StandardExercise[]
   }
   async publicCatalog(userId: string, signal: AbortSignal): Promise<CatalogExercise[]> {
-    const { status, data } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/catalog', 'GET', undefined, signal)
+    const { status, data, evidence } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/catalog', 'GET', undefined, signal)
     if (status !== 200 || !v.object(data) || !v.array(data.exercises, e => exerciseMetadata(e) && v.object(e)
       && exerciseKind(e) && (e.cardioKind == null || (e.recordMethod === 'CARDIO' && v.cardioKind(e.cardioKind)))
-      && v.nullable(e.instructionsKo, v.name) && v.nullable(e.equipmentDescription, v.name))) throw new WorkoutApiError('RESPONSE_INVALID', status)
+      && v.nullable(e.instructionsKo, v.name) && v.nullable(e.equipmentDescription, v.name))) throw new WorkoutApiError('RESPONSE_INVALID', status, evidence)
     return data.exercises as CatalogExercise[]
   }
   async exerciseDetail(userId: string, exerciseId: string, signal: AbortSignal): Promise<StandardExerciseDetail> {
-    const { status, data } = await this.transport.workoutRequest(userId, idPath('/api/v1/standard-exercises', exerciseId), 'GET', undefined, signal)
+    const { status, data, evidence } = await this.transport.workoutRequest(userId, idPath('/api/v1/standard-exercises', exerciseId), 'GET', undefined, signal)
     if (status !== 200 || !v.object(data) || data.id !== exerciseId || !v.name(data.name) || !v.array(data.aliases, v.name)
       || !exerciseKind(data) || !v.nullable(data.equipmentDescription, v.name)
       || !v.nullable(data.jointType, x => x === 'COMPOUND' || x === 'ISOLATION' || x === 'OTHER')
       || !v.array(data.primaryMuscles, m => v.muscleDefinition(m) && v.object(m) && v.count(m.primaryOrder))
       || !v.array(data.secondaryMuscles, v.muscleDefinition) || !v.classification(data)
       || data.loadSemantics != null && !v.loadSemantics(data.loadSemantics)
-      || !v.array(data.instructionSteps, v.name) || typeof data.selectableForRoutine !== 'boolean') throw new WorkoutApiError('RESPONSE_INVALID', status)
+      || !v.array(data.instructionSteps, v.name) || typeof data.selectableForRoutine !== 'boolean') throw new WorkoutApiError('RESPONSE_INVALID', status, evidence)
     const detail = data as StandardExerciseDetail
     if (!v.unique([...detail.primaryMuscles, ...detail.secondaryMuscles])
       || new Set(detail.primaryMuscles.map(m => m.primaryOrder)).size !== detail.primaryMuscles.length
       || detail.firstPrimaryMuscleId !== (detail.primaryMuscles.toSorted((a, b) => a.primaryOrder - b.primaryOrder)[0]?.id ?? null)) {
-      throw new WorkoutApiError('RESPONSE_INVALID', status)
+      throw new WorkoutApiError('RESPONSE_INVALID', status, evidence)
     }
     return detail
   }
   async exerciseDemoVideo(userId: string, id: string, signal: AbortSignal): Promise<ExerciseDemo | null> {
     const path = idPath('/api/v1/standard-exercises', id) + '/demo-video'
-    const { status, data } = await this.transport.workoutRequest(userId, path, 'GET', undefined, signal)
+    const { status, data, evidence } = await this.transport.workoutRequest(userId, path, 'GET', undefined, signal)
     if (status === 204) return null
     if (status !== 200 || !v.object(data) || typeof data.videoUrl !== 'string' || !v.uuid(data.userId)
       || data.standardExerciseId !== id || !v.name(data.demoExerciseName) || typeof data.fallback !== 'boolean') {
-      throw new WorkoutApiError('RESPONSE_INVALID', status)
+      throw new WorkoutApiError('RESPONSE_INVALID', status, evidence)
     }
     if (data.userId !== userId) throw new WorkoutApiError('OWNER_MISMATCH')
-    if (!URL.canParse(data.videoUrl)) throw new WorkoutApiError('RESPONSE_INVALID', status)
+    if (!URL.canParse(data.videoUrl)) throw new WorkoutApiError('RESPONSE_INVALID', status, evidence)
     const url = new URL(data.videoUrl)
     if (url.origin !== 'https://cdn.exercisedb.dev' || url.username || url.password || url.hash || !url.pathname.endsWith('.mp4')) {
-      throw new WorkoutApiError('RESPONSE_INVALID', status)
+      throw new WorkoutApiError('RESPONSE_INVALID', status, evidence)
     }
     return { videoUrl: data.videoUrl, demoExerciseName: data.demoExerciseName, fallback: data.fallback }
   }
@@ -181,10 +189,10 @@ export class WorkoutApi {
     return plan
   }
   async cardioChoices(userId: string, signal: AbortSignal): Promise<CardioActivity[]> {
-    const { status, data } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/cardio-choices', 'GET', undefined, signal)
+    const { status, data, evidence } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/cardio-choices', 'GET', undefined, signal)
     if (status !== 200 || !v.object(data) || !v.array(data.activities, a => v.object(a) && v.uuid(a.id) && v.uuid(a.activityId)
       && v.array(a.aliases, v.name) && ['RUNNING', 'WALKING', 'CYCLING', 'OTHER'].includes(String(a.category)) && v.name(a.name)
-      && v.cardioKind(a.kind))) throw new WorkoutApiError('RESPONSE_INVALID')
+      && v.cardioKind(a.kind))) throw new WorkoutApiError('RESPONSE_INVALID', status, evidence)
     return data.activities as CardioActivity[]
   }
   async manufacturers(userId: string, signal: AbortSignal): Promise<Manufacturer[]> {
@@ -192,7 +200,7 @@ export class WorkoutApi {
     const data = result.data
     if (result.status !== 200 || !v.object(data) || !v.array(data.manufacturers, e => v.object(e) && v.uuid(e.id) && v.name(e.name)
       && (e.originRegion == null || e.originRegion === 'DOMESTIC' || e.originRegion === 'FOREIGN')
-      && (e.englishName == null || v.name(e.englishName))) || !v.unique(data.manufacturers as Manufacturer[])) throw new WorkoutApiError('RESPONSE_INVALID')
+      && (e.englishName == null || v.name(e.englishName))) || !v.unique(data.manufacturers as Manufacturer[])) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
     return data.manufacturers as Manufacturer[]
   }
   manufacturerPreferences(scope: Scope, signal: AbortSignal) {
@@ -208,13 +216,13 @@ export class WorkoutApi {
       { dataGeneration: scope.dataGeneration, routineIds, includeEquipmentMemos }, signal)
     const filename = routineFileAttachment(result.attachment)
     if (result.status !== 200 || !filename || !(result.data instanceof Blob) || !result.data.size) {
-      throw new WorkoutApiError('RESPONSE_INVALID', result.status)
+      throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
     }
     return { filename, blob: result.data }
   }
   async importRoutines(scope: Scope, body: string, routineCount: number, signal: AbortSignal): Promise<RoutineFileImport> {
     const result = await this.transport.workoutRequest(scope.userId, routineImportPath, 'POST', body, signal)
-    if (result.status !== 201 || !routineImportResult(result.data, routineCount)) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
+    if (result.status !== 201 || !routineImportResult(result.data, routineCount)) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
     return result.data
   }
   routine(scope: Scope, id: string, signal: AbortSignal) { return this.call<Routine>(scope, idPath('/api/v1/routines', id), 'GET', undefined, signal, v.routine, id) }
@@ -223,20 +231,21 @@ export class WorkoutApi {
   removedPlacements(scope: Scope, id: string, signal: AbortSignal) { return this.call<Routine>(scope, idPath('/api/v1/routines', id) + '/removed-placements', 'GET', undefined, signal, v.routine, id) }
   async deleteRoutine(scope: Scope, id: string, expectedVersion: string, signal: AbortSignal) {
     const result = await this.transport.workoutRequest(scope.userId, idPath('/api/v1/routines', id), 'DELETE', { dataGeneration: scope.dataGeneration, expectedVersion }, signal)
-    if (result.status !== 204) throw new WorkoutApiError('RESPONSE_INVALID', result.status)
+    if (result.status !== 204) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
   }
   async readCurrentWorkoutSettings(userId: string, signal: AbortSignal) {
-    const { status, data } = await this.transport.workoutRequest(userId, '/api/v1/workout-settings', 'GET', undefined, signal, true)
-    if (status !== 200 || !workoutSettings(data)) throw new WorkoutApiError('RESPONSE_INVALID', status)
+    const { status, data, evidence } = await this.transport.workoutRequest(userId, '/api/v1/workout-settings', 'GET', undefined, signal, true)
+    if (status !== 200 || !workoutSettings(data)) throw new WorkoutApiError('RESPONSE_INVALID', status, evidence)
     if (data.userId !== userId) throw new WorkoutApiError('OWNER_MISMATCH')
     if (retiredWorkoutScope(data)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
     return data
   }
   async resetWorkout(scope: Scope, signal: AbortSignal) {
-    const { status, data } = await this.transport.workoutRequest(scope.userId, workoutResetPath, 'POST',
+    const { status, data, evidence } = await this.transport.workoutRequest(scope.userId, workoutResetPath, 'POST',
       { expectedDataGeneration: scope.dataGeneration }, signal, true)
     if (status !== 200 || !v.object(data) || !v.counter(data.dataGeneration)
-      || BigInt(data.dataGeneration) !== BigInt(scope.dataGeneration) + 1n) throw new WorkoutApiError('RESPONSE_INVALID', status)
+      || BigInt(data.dataGeneration) !== BigInt(scope.dataGeneration) + 1n) throw new WorkoutApiError('RESPONSE_INVALID', status, evidence)
+    clearDiagnostics()
     return { userId: scope.userId, dataGeneration: data.dataGeneration }
   }
   patchWorkoutSettings(scope: Scope, body: WorkoutSettingsPatch, signal: AbortSignal) {

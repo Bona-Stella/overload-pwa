@@ -44,7 +44,7 @@ function reviewAccess(lanIp: string | undefined, hasBackend: boolean): Plugin {
   }
 }
 
-export function overloadViteConfig({ command, mode, isPreview }: ConfigEnv, version?: string): UserConfig {
+export function overloadViteConfig({ command, mode, isPreview }: ConfigEnv, version?: string, diagnostics?: boolean): UserConfig {
   const review = command === 'serve' && mode === 'ui-review' && !isPreview
   const lanIp = review ? process.env.OVERLOAD_REVIEW_LAN_IP : undefined
   // The LAN review app only connects to a backend selected explicitly by its operator.
@@ -78,7 +78,7 @@ export function overloadViteConfig({ command, mode, isPreview }: ConfigEnv, vers
   } : undefined
   return {
     customLogger: logger,
-    plugins: [react(), settingsReloadIcon(), appShell(version), ...(review ? [reviewAccess(lanIp, !!target)] : []), ...(trace ? [previewTrace] : [])],
+    plugins: [react(), settingsReloadIcon(), appShell(version, diagnostics), ...(review ? [reviewAccess(lanIp, !!target)] : []), ...(trace ? [previewTrace] : [])],
     ...(review ? { cacheDir: 'node_modules/.vite-ui-review' } : {}),
     server: {
       host: review ? (lanIp ? '0.0.0.0' : '127.0.0.1') : true,

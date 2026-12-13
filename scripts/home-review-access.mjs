@@ -1,4 +1,5 @@
 import { withV22Connection } from '../tests/fixtures/v22-environment.mjs'
+import { proxyKeyHeader } from './review/http-evidence.mjs'
 
 const ipv4 = value => value.split('.').reduce((out, part) => (out << 8) | Number(part), 0) >>> 0
 export function allowedAddress(address, lan) {
@@ -14,7 +15,7 @@ export function reviewAccess(evidence, origins, lan, prepareOtpRequest, develope
   let requestBlockedUntil = 0, lastLoginResponse = null
   const remaining = () => Math.max(0, Math.ceil((requestBlockedUntil - Date.now()) / 1000))
   const json = (res, status, value) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)) }
-  return async (req, res, next) => {
+  return async (req, res, next, trace) => {
     const origin = 'http://' + req.headers.host
     if (!origins.includes(origin) || !allowedAddress(req.socket.remoteAddress, lan)) { json(res, 403, { code: 'REVIEW_LOCAL_NETWORK_ONLY' }); return }
     const path = new URL(req.url, origin).pathname
@@ -24,7 +25,10 @@ export function reviewAccess(evidence, origins, lan, prepareOtpRequest, develope
     }
     if (path !== '/__review/otp' && !/^\/(api|oauth2)(\/|$)/.test(path)) { next(); return }
     const routineFile = req.method === 'POST' && ['/api/v1/routines/import', '/api/v1/routines/export'].includes(path)
-    const sizeLimit = routineFile ? 6_000_000 : 2_097_152
+    const sizeLimit = path === '/api/v1/diagnostics/client' ? 8192 : routineFile ? 6_000_000 : 2_097_152
+    if (path === '/api/v1/diagnostics/client' && Number(req.headers['content-length']) > sizeLimit) {
+      json(res, 413, { code: 'REVIEW_REQUEST_TOO_LARGE' }); return
+    }
     const chunks = []; let size = 0
     for await (const chunk of req) {
       size += chunk.length
@@ -67,11 +71,22 @@ export function reviewAccess(evidence, origins, lan, prepareOtpRequest, develope
       res.setHeader('Retry-After', String(remaining()))
       json(res, 429, { code: 'OTP_RATE_LIMITED' }); return
     }
-    await withV22Connection(evidence, 'control')
+    try { await withV22Connection(evidence, 'control') }
+    catch (error) {
+      throw Object.assign(new Error('Review control unavailable', { cause: error.cause ?? error }),
+        { stage: 'CONTROL', timeout: error.timeout })
+    }
     await withV22Connection(evidence, 'backend', async send => {
       if (immediateOtp) await prepareOtpRequest()
-      const upstream = await send(req.url, { method: req.method, headers: { ...req.headers, connection: 'keep-alive' } }, body)
-      const bytes = Buffer.concat(await Array.fromAsync(upstream))
+      const headers = { ...req.headers, connection: 'keep-alive' }
+      delete headers[proxyKeyHeader]
+      delete headers['x-overload-management-key']
+      if (evidence.observabilityProxyKey) headers[proxyKeyHeader] = evidence.observabilityProxyKey
+      const upstream = await send(req.url, { method: req.method, headers }, body)
+      trace?.upstream(upstream.headers)
+      let bytes
+      try { bytes = Buffer.concat(await Array.fromAsync(upstream)) }
+      catch (error) { throw upstream.reviewFailure ?? Object.assign(error, { stage: 'BODY' }) }
       if (['/api/v1/auth/email-otp/request', '/api/v1/auth/email-otp/verify'].includes(path)) {
         let code = null
         try { const value = JSON.parse(bytes.toString()); if (/^[A-Z_]{1,80}$/.test(value.code ?? '')) code = value.code } catch { /* 204 has no body. */ }

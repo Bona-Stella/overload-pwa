@@ -65,6 +65,8 @@ after(async () => {
 
 test('A-06 settings reload on the production shell in isolated Chromium', { timeout: 100_000 }, t => runSettingsBrowser(t))
 test('PWA app update switches a verified worker once and preserves mandatory blocking', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update'))
+test('WORK 11 collects a startup DTO failure and uncaught browser errors without credentials or source text',
+  { timeout: 90_000 }, t => runSettingsBrowser(t, 'diagnostics'))
 test('PWA applies an optional release without a manual reload', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-optional'))
 test('PWA reveals recoverable startup errors without clearing the workout generation fence', { timeout: 90_000 }, t => runSettingsBrowser(t, 'startup-generation'))
 test('PWA reconnects a disposable review scope on the same server generation with pending data protection', { timeout: 90_000 }, t => runSettingsBrowser(t, 'review-generation'))
@@ -100,6 +102,9 @@ async function runSettingsBrowser(t, mode = 'reload') {
   let releaseUnavailable = false
   const gates = new Map()
   const requests = []
+  const diagnostics = []
+  const diagnosticTest = mode === 'diagnostics'
+  const diagnosticRequestId = '3d813849-7f79-4216-af3c-fffce1000201'
   let routineFiles
   const deloadToday = '2026-12-09'
   let previewToday = deloadToday
@@ -136,6 +141,15 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await gates.get(req.method + ' ' + path)?.promise
       await gates.get(path)?.promise
       if (req.aborted) return
+      if (diagnosticTest && path === sessionPath) {
+        return res.writeHead(200, { 'content-type': 'application/json', 'x-request-id': diagnosticRequestId })
+          .end('{"internal":"synthetic-response-marker"}')
+      }
+      if (diagnosticTest && path === api + 'diagnostics/client') {
+        diagnostics.push({ cookie: req.headers.cookie, origin: req.headers.origin,
+          body: JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8')) })
+        return res.writeHead(204).end()
+      }
       if (path === api + 'app-version') {
         const updateRequired = req.headers['x-app-version'] === currentVersion && minimumSupportedVersion !== currentVersion
         return res.writeHead(policyFailed ? 503 : 200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
@@ -472,7 +486,9 @@ async function runSettingsBrowser(t, mode = 'reload') {
     if (!archived) {
       directory = reviewGeneration
         ? await fixtureRelease('generation-recovery', { define: { __OVERLOAD_REVIEW_RECOVERY_OWNER__: JSON.stringify(scope.userId) } })
-        : await fixtureRelease('current')
+        : diagnosticTest
+          ? await fixtureRelease('diagnostics', { ...overloadViteConfig({ command: 'build', mode: 'production' }, currentVersion, true), configFile: false })
+          : await fixtureRelease('current')
       served ??= directory
     }
     const nextVersion = reviewTarget ? JSON.parse(await readFile(join(reviewTarget, 'release.json'), 'utf8')).version : archived ? packageVersion : currentVersion.replace(/\d+$/, patch => String(BigInt(patch) + 1n))
@@ -524,6 +540,24 @@ async function runSettingsBrowser(t, mode = 'reload') {
       requestAnimationFrame(frame)
     }` })
 
+    if (diagnosticTest) {
+      const origin = 'http://127.0.0.1:' + server.address().port
+      await send('Page.navigate', { url: origin + '/' })
+      const events = () => diagnostics.flatMap(row => row.body.events)
+      await until(() => events().find(event => event.event === 'client.response.invalid'), 'diagnostic DTO event')
+      const invalid = events().find(event => event.event === 'client.response.invalid')
+      assert.equal(invalid.requestId, diagnosticRequestId)
+      assert.equal(invalid.status, 200)
+      await evaluate(`(() => {
+        document.cookie = 'fixture=test'
+        setTimeout(() => { throw new TypeError('synthetic-browser-marker') }, 0)
+        Promise.reject(new Error('synthetic-promise-marker'))
+      })()`)
+      await until(() => ['UNCAUGHT', 'REJECTION'].every(code => events().some(event => event.errorCode === code)), 'global diagnostic events')
+      assert.ok(diagnostics.every(row => row.cookie === undefined && row.origin === origin))
+      assert.doesNotMatch(JSON.stringify(diagnostics), /synthetic-(response|browser|promise)-marker|fixture=test/)
+      return
+    }
     if (mode === 'startup-generation' || reviewGeneration) {
       const generationKey = 'overload.workout-generation.v1:' + scope.userId
       const otherGeneration = 'overload.workout-generation.v1:' + OTHER
