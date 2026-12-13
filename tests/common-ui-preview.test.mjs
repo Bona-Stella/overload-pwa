@@ -10,6 +10,7 @@ import { checkHomeCompletion } from './fixtures/review/check-home-completion.mjs
 import { checkFront18Preview } from './fixtures/review/check-front18-preview.mjs'
 import { checkControlFoundation } from './fixtures/review/check-control-foundation.mjs'
 import { checkExpandedPreview } from './fixtures/review/check-expanded-preview.mjs'
+import { checkErrorUxPreview } from './fixtures/review/check-error-ux-preview.mjs'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 import { auditRefreshMotion } from './fixtures/review/refresh-audit.mjs'
 
@@ -42,6 +43,7 @@ describe('common UI controls', () => {
 })
 test('D-02 Home completion and recent records', { timeout: 60000 }, () => runPreview('home'))
 test('update, deload and authentication previews use isolated service UI', { timeout: 90000 }, () => runPreview('expanded'))
+test('D-R02 error preview shows all 25 isolated product UI scenarios', { timeout: 90000 }, () => runPreview('error-ux'))
 
 test('WORK 03 common preview separates record modes and moves through actual and rest periods', { timeout: 90000 }, () => runPreview('work03'))
 test('WORK 03 calendar publishes complete months and blocks background controls', { timeout: 90000 }, () => runPreview('calendar'))
@@ -1448,6 +1450,12 @@ async function openPreview() {
     }
     if (focus === 'expanded') {
       await checkExpandedPreview({ evaluate, send, waitFor, click, url })
+      assert.deepEqual(requests, [])
+      assert.deepEqual(exceptions, [])
+      return
+    }
+    if (focus === 'error-ux') {
+      await checkErrorUxPreview({ evaluate, send, waitFor, click, url })
       assert.deepEqual(requests, [])
       assert.deepEqual(exceptions, [])
       return

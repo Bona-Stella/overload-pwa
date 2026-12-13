@@ -32,6 +32,11 @@
   height: 80dvh;
   border: 0;
 }
+.errorFrame {
+  width: calc(100% + 2 * var(--space-page));
+  margin-inline: calc(-1 * var(--space-page));
+  border-block-start: 1px solid var(--border-subtle);
+}
 
 .tierBar {
   display: grid; grid-template-columns: auto minmax(0, 220px); align-items: center; gap: 10px;

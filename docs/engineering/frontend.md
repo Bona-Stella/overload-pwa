@@ -599,7 +599,11 @@ iPhone의 화면 구조를 고려합니다.
 
 **WORK 11 Phase B-R02.** PWA 진단과 v0.9.1 제품 산출물을 유지한다. 공통 게이트웨이와 LAN TLS 리스너는 관리 경로를 차단하고 실행기는 전용 관리 포트에서 Backend readiness를 확인한다. [R02 구현](reports/WORK11-PHASE-B-R02-LIBRARY-ADOPTION.md)
 
-**2026-12-14 · WORK 11 Phase C COMPLETE.** C-R01에서 공통 PC 4175와 LAN HTTPS 4176에 v0.9.2를 적용해 브라우저 진단 초기화 누락을 해결했다(HIGH · RESOLVED). 최소 지원 v0.4.1의 선택 업데이트로 양쪽 Chromium에서 Worker 전환과 실제 오류의 서버 수집을 확인했다. 기존 운동 데이터와 로그인 세션을 보존했고, iPhone 실기기는 UNVERIFIED다. Phase D는 **PENDING — 사용자 검토 및 정책 설계 대기**다. [WORK 11 진행 상태](observability.md#work-11-진행-상태) · [C-R01 배포 및 검증](reports/WORK11-PHASE-C-R01-DIAGNOSTIC-DEPLOYMENT.md)
+**2026-12-14 · WORK 11 Phase C COMPLETE.** C-R01에서 공통 PC 4175와 LAN HTTPS 4176에 v0.9.2를 적용해 브라우저 진단 초기화 누락을 해결했다(HIGH · RESOLVED). 최소 지원 v0.4.1의 선택 업데이트로 양쪽 Chromium에서 Worker 전환과 실제 오류의 서버 수집을 확인했다. 기존 운동 데이터와 로그인 세션을 보존했고, iPhone 실기기는 UNVERIFIED다. [WORK 11 진행 상태](observability.md#work-11-진행-상태) · [C-R01 배포 및 검증](reports/WORK11-PHASE-C-R01-DIAGNOSTIC-DEPLOYMENT.md)
+
+**WORK 11 Phase D-R01.** Frontend 소스에서 HTTP 상태별 안내, 운동 시작·종료 확인, ACK 이후 조회 오류, 시작·업데이트 오류, 사용자용 오류 상세를 적용했다. 운동 원본·편집권과 기존 저장 및 재확인 계약을 사용한다. 진단 번호는 실제 접수 응답을 확인한 사건에서만 표시한다. 이 후보의 공통 배포 및 iPhone 실기기 검수는 별도다. [D-R01 구현과 검증](reports/WORK11-PHASE-D-ERROR-UX-POLICY.md#m-d-r01-구현과-검증)
+
+**WORK 11 Phase D-R02.** 기존 공통 UI Preview의 `?errors=1`에 오류 선택 25개를 추가했다. 제품의 화면과 공통 조작을 기존 검수 진입점에서 메모리 fixture로 확인한다. 사용자 시각 검수와 실제 업무 복구 검증은 각각 기록한다. [오류 안내 Preview 보고서](reports/WORK11-PHASE-D-R02-ERROR-UX-PREVIEW.md)
 
 **2026-12-13 · WORK 09 최종 마감.** v0.8.6 iPhone 설치형 PWA 사용자 검수에서 승인된 B안 자체 FLIP을 v0.9.0의 제품과 일반 Preview에 적용했다. 편집 가능한 설정 행 전체가 공통 버튼이다. Motion 의존성과 임시 비교 기능을 정리했다. 실기기 추가 최적화는 보류한다. [최종 마감과 검증](reports/WORK09-CLOSEOUT.md) · [R04 비교 이력](reports/WORK09-R04-DELOAD-INTERACTION-COMPARISON.md)
 

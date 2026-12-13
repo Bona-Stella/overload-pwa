@@ -10,6 +10,7 @@ import { createServer } from 'node:http'
 import { gunzipSync } from 'node:zlib'
 import { AuthApi } from '../src/features/auth/api.ts'
 import { diagnosticQueue } from '../src/diagnostics/client.ts'
+import { errorDetails, requestIssue, retryAt } from '../src/app/request-issue.ts'
 import { operationalLog, reviewLifecycle } from '../scripts/review/operational-log.mjs'
 import { safeRoute, upstreamRequest } from '../scripts/review/http-evidence.mjs'
 
@@ -41,6 +42,52 @@ test('transport retains response IDs before parsing and distinguishes cancellati
   await assert.rejects(api.session(AbortSignal.abort()), { stage: 'cancelled' })
   await assert.rejects(api.session(), { stage: 'timeout' })
   await assert.rejects(new AuthApi(async () => { throw new TypeError('private') }).session(), { stage: 'network' })
+})
+
+test('blank and non-JSON errors use the actual HTTP status, retry window and safe request IDs', async () => {
+  const requestId = randomUUID()
+  const cases = [
+    [500, '', '서비스가 요청을 처리하지 못했어요.'],
+    [502, '<html>private host</html>', '서비스 응답을 받아오지 못했어요.'],
+    [503, 'unavailable', '서비스를 지금 이용하기 어려워요.'],
+    [504, '{invalid', '서비스 응답이 늦어졌어요.'],
+  ]
+  for (const [status, body, title] of cases) {
+    const api = new AuthApi(async () => new Response(body, { status, headers: { 'X-Request-ID': requestId, 'Retry-After': '7' } }))
+    await assert.rejects(api.session(), error => {
+      assert.equal(requestIssue(error, 'fallback'), title)
+      assert.equal(errorDetails(title, error).requestId, requestId)
+      assert.equal(error.retryAfter, 7)
+      assert.equal(retryAt(error), status === 503 ? Date.parse(error.occurredAt) + 7000 : undefined)
+      return true
+    })
+  }
+  assert.equal(requestIssue({ code: 'TIMEOUT', stage: 'cancelled' }, 'fallback'), '')
+  assert.equal(requestIssue({ code: 'CSRF_INVALID', status: 403 }, 'fallback'), '보안 확인이 필요해요. 로그인 상태를 다시 확인해 주세요.')
+  assert.equal(requestIssue({ code: 'EMAIL_OWNERSHIP_PROOF_REQUIRED', status: 403 }, 'fallback'), '이메일 소유 확인이 필요해요.')
+  assert.equal(requestIssue({ code: 'EDITOR_OWNERSHIP_LOST', status: 409 }, 'fallback'), '운동 편집 권한을 확인해 주세요.')
+})
+
+test('only a 204 publishes the same diagnostic ID after retries and storage failure', async t => {
+  let time = Date.now()
+  const requests = [], changes = []
+  const queue = diagnosticQueue({ now: () => time, id: randomUUID, online: () => true,
+    store: { getItem() { throw Error('denied') }, setItem() { throw Error('quota') }, removeItem() { throw Error('denied') } },
+    send: async body => {
+      requests.push(JSON.parse(body))
+      return { status: requests.length === 1 ? 503 : 204 }
+    },
+  })
+  t.after(queue.clear)
+  const reference = queue.add({ event: 'client.http.failed', errorCode: 'HTTP', component: 'workout', buildVersion: '0.9.2', execution: 'browser' })
+  reference.subscribe(() => changes.push(reference.receivedId()))
+  await queue.flush()
+  assert.equal(reference.receivedId(), undefined)
+  assert.deepEqual(changes, [])
+  time += 20_000
+  await queue.flush()
+  assert.deepEqual(requests[1], requests[0])
+  assert.deepEqual(changes, [requests[0].events[0].diagnosticId])
 })
 
 test('diagnostic queue is anonymous, bounded, expires and drops terminal failure', async t => {

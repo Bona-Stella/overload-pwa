@@ -3,6 +3,8 @@ import { compactDuration, formatDuration } from '../../components/duration.ts'
 import type { ReactNode } from 'react'
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
+import { ErrorDetails } from '../../components/common-ui/ErrorDetails.tsx'
+import { useRetryDelay } from '../../components/useRetryDelay.ts'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
@@ -106,6 +108,7 @@ type Props = {
   progress?: ActiveWorkoutProgress
   action?: 'start' | 'retry' | 'resume' | null
   startUnconfirmed?: boolean
+  issueDetails?: OnlineState['issueDetails']; retryAt?: number
   startIssueTone?: 'warning'
   onStart: (routine: Routine) => Promise<void>; onResume: () => void; onRetry: () => void; onNavigate: (tab: AppTab) => void;
   onHistory?:()=>void; onOpen: (id: string) => void; onInvalid: (error: unknown) => void
@@ -336,7 +339,7 @@ type HomeViewData = Pick<HomeData, 'summaries' | 'routines'> & Partial<Pick<Home
   unavailable?: string[]
 }
 
-type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutBusy' | 'localReady' | 'localIssue' | 'issue' | 'startUnconfirmed' | 'startIssueTone' | 'onStart' | 'onResume' | 'onRetry' | 'onNavigate' | 'onHistory' | 'onOpen' | 'routineRefreshes' | 'onRetryRoutineRefresh'> & {
+type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutBusy' | 'localReady' | 'localIssue' | 'issue' | 'issueDetails' | 'retryAt' | 'startUnconfirmed' | 'startIssueTone' | 'onStart' | 'onResume' | 'onRetry' | 'onNavigate' | 'onHistory' | 'onOpen' | 'routineRefreshes' | 'onRetryRoutineRefresh'> & {
   refreshIssue?: string
   feedbackVisible?: boolean
   active: Pick<Session, 'initialPlan'> | null
@@ -420,8 +423,9 @@ export function HomeView(props: HomeViewProps) {
   const voluntaryStart = props.completionRestDay && !props.protectedView && !!overrideId
   const showStart = !(props.completionRestDay && props.protectedView) && (props.attempt || props.action === 'start'
     || (props.temporary ? props.temporary.showStart && !restSelected : voluntaryStart || !hideStartForRest && !completed && !checkingToday && (!!chosenId || !!data && !props.hideChooser)))
-  const startLabel = props.attempt && props.temporary ? '운동 시작 결과 확인'
-    : hideStartForRest && props.attempt ? '기존 시작 요청 다시 확인' : '운동 시작'
+  const checkingStart = props.action === 'start' || props.action === 'retry'
+  const startLabel = checkingStart ? '확인 중' : props.attempt ? '운동 시작 상태 확인' : '운동 시작'
+  const waitingToRetry = useRetryDelay(props.retryAt)
   const chooserLocked = props.updatingPlan || props.busy && !props.tabRefreshing || !!props.action || !!props.active || props.attempt || props.protectedView
   const routineRefresh = chosenId && !completed && !checkingToday && !props.active && !props.attempt ? props.routineRefreshes?.get(chosenId) : undefined
   const startable = (detail: Routine | null | undefined) => !!detail && (activeWeights(detail).length > 0 || activeCardio(detail).length > 0)
@@ -459,12 +463,12 @@ export function HomeView(props: HomeViewProps) {
   ].filter(Boolean).join(' - ')
   const unconfirmed = !!props.issue && (props.startUnconfirmed ?? props.attempt)
   const feedback = useReadErrorToast(props.feedbackVisible !== false
-    ? unconfirmed ? '운동이 시작됐는지 확인하지 못했어요.' : props.issue ?? (data && (!routineReadIssue ? props.startReadIssue ?? props.refreshIssue ?? (routineRefresh?.failed ? '최신 루틴을 불러오지 못했어요.' : null) : null))
+    ? unconfirmed ? null : props.issue ?? (data && (!routineReadIssue ? props.startReadIssue ?? props.refreshIssue ?? (routineRefresh?.failed ? '최신 루틴을 불러오지 못했어요.' : null) : null))
     : null, unconfirmed || props.issue && props.startIssueTone === 'warning' ? 'warning' : 'error')
   const homeError = !active && !data && (props.homeFailed || !loading)
   const weekError = !overview && props.weekFailed
   const recentError = props.recentFailed && !(props.recentRows ?? data?.recentRows)
-  const refresh = <RefreshButton loading={props.refreshing ?? loading} onRefresh={() => props.onRefresh?.()}
+  const refresh = <RefreshButton loading={props.refreshing ?? loading} onRefresh={() => props.onRefresh?.()} retryAt={props.retryAt}
     failure={homeError ? '홈을 불러오지 못했어요.' : weekError && !active ? '이번 주 일정을 불러오지 못했어요.' : recentError ? '최근 운동을 불러오지 못했어요.' : undefined} />
   const completedCard = completed && !recommendRest
   const todayMessage = completedCard ? { title: '오늘의 운동을 완료했어요', description: '운동 기록은 기록 탭에서 확인할 수 있어요.' }
@@ -490,6 +494,7 @@ export function HomeView(props: HomeViewProps) {
         </>}
       </Card>}
       {!active && routineReadIssue && <ContentError embedded title={routineReadIssue} action={refresh} />}
+      {!active && unconfirmed && <StatusNotice>운동이 시작됐는지 확인하지 못했어요. 먼저 기존 시작 요청의 결과를 확인해 주세요.</StatusNotice>}
       {props.sharedWorkoutBusy ? <StatusNotice>다른 사용자가 운동 체험 중이에요. 현재 운동이 종료된 후 새로운 운동을 시작할 수 있어요.
         <RefreshButton loading={props.busy || props.tabRefreshing} onRefresh={props.onRefresh} />
       </StatusNotice>
@@ -497,11 +502,13 @@ export function HomeView(props: HomeViewProps) {
         pending={props.busy && !resumeLoading} onClick={props.onResume}>운동 이어가기</Button>
       : (!props.completionRestDay || voluntaryStart) && chosenId && routineRefresh ? <RefreshButton className={styles.start} loading={!routineRefresh.failed}
         onRefresh={() => props.onRetryRoutineRefresh?.(chosenId)} />
-      : !props.active && showStart && <Button className={styles.start} variant="primary" loading={!!props.action}
+      : !props.active && showStart && <Button className={styles.start} variant="primary" loading={checkingStart} keepLabelDuringLoading
         data-click-action={props.attempt ? 'retry-start' : 'start'}
-        pending={startPending} disabled={startDisabled && !startPending}
+        pending={startPending} disabled={waitingToRetry || startDisabled && !startPending}
         onClick={() => { if (props.attempt) props.onRetry(); else if (chosen) void props.onStart(chosen) }}>
         {startLabel}</Button>}
+      {props.feedbackVisible !== false && !checkingStart && <ErrorDetails details={props.issueDetails} />}
+      {waitingToRetry && !active && <p className="muted small">안내된 대기 시간이 지나면 다시 확인할 수 있어요.</p>}
       {!props.hideChooser && (data ? <ConnectedDropdown label="오늘만 다른 루틴 선택">{close => <div className={styles.chooserContent}>
         {presetFilter && <div className={`${filterStyles.strip} ${styles.choiceFilters}`} role="group" aria-label="루틴 일정 필터">
           <button type="button" aria-pressed={selectedFilter === 'all'} onClick={() => chooseFilter('all')}><span>전체</span></button>

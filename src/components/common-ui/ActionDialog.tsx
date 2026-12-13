@@ -14,6 +14,7 @@ type ActionDialogProps = {
   onDismiss: () => void
   tone?: DialogTone
   actionAppearance?: ActionAppearance
+  secondaryContent?: ReactNode
 } & (
   | { kind: 'alert' }
   | {
@@ -22,6 +23,7 @@ type ActionDialogProps = {
     onConfirm: () => void
     pending?: boolean
     pendingLabel?: string
+    confirmDisabled?: boolean
   }
 )
 
@@ -43,6 +45,7 @@ export function ActionDialog(props: ActionDialogProps) {
     descriptionId={descriptionId}
   >
     <div id={descriptionId} data-dialog-description className={styles.description}>{props.description}</div>
+    {props.secondaryContent}
     <div className={styles.actions} data-dialog-actions>
       {props.kind !== 'alert' && props.cancelLabel && <ActionButton size="modal" appearance="contrast-outline" disabled={pending}
         onClick={props.onDismiss}>{props.cancelLabel}</ActionButton>}
@@ -51,6 +54,7 @@ export function ActionDialog(props: ActionDialogProps) {
         appearance={appearance}
         onClick={props.kind === 'alert' ? props.onDismiss : props.onConfirm}
         loading={props.kind === 'alert' ? undefined : props.pending}
+        disabled={props.kind === 'alert' ? undefined : props.confirmDisabled}
         loadingLabel={props.kind === 'alert' ? undefined : props.pendingLabel}
         keepLabelDuringLoading={props.kind !== 'alert' && !props.pendingLabel}
       >{props.confirmLabel}</ActionButton>

@@ -4,7 +4,7 @@ import { combinationMemoRoot, memoLoadTypes } from '../workout-online/combinatio
 import { appVersion } from '../../pwa/version-policy.ts'
 import { isMaskedEmail } from './email-display.ts'
 import { httpEvidence, recordHttpError } from '../../diagnostics/client.ts'
-import type { HttpEvidence, HttpStage } from '../../diagnostics/client.ts'
+import type { DiagnosticReference, HttpEvidence, HttpStage } from '../../diagnostics/client.ts'
 
 export type AccountTier = 'TEST' | 'FREE' | 'PLUS'
 export type ServerSession = { userId: string; tier: AccountTier; publicDemoDeviceId?: string }
@@ -23,6 +23,9 @@ export class AuthError extends Error {
   readonly proxyRequestId?: string
   readonly contentType?: string
   readonly stage?: HttpStage
+  readonly component?: HttpEvidence['component']
+  readonly occurredAt = new Date().toISOString()
+  readonly diagnostic?: DiagnosticReference
   constructor(code: string, status = 0, retryAfter = 0, stage?: HttpStage, evidence?: HttpEvidence) {
     super('인증 요청을 완료하지 못했습니다.')
     this.name = 'AuthError'; this.code = code; this.status = status; this.retryAfter = retryAfter
@@ -30,11 +33,18 @@ export class AuthError extends Error {
     this.proxyRequestId = evidence?.proxyRequestId
     this.contentType = evidence?.contentType
     this.stage = stage
-    if (stage && evidence) recordHttpError(stage, evidence)
+    this.component = evidence?.component
+    if (stage && evidence) this.diagnostic = recordHttpError(stage, evidence)
   }
 }
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value)
+function retrySeconds(header: string) {
+  if (/^\d+$/.test(header)) return Math.min(86400, Number(header))
+  if (!/^[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(header)) return 0
+  const date = Date.parse(header)
+  return Number.isFinite(date) ? Math.max(0, Math.min(86400, Math.ceil((date - Date.now()) / 1000))) : 0
+}
 function closedWorkoutPage(path: string, method: string, body: unknown) {
   if (method !== 'GET' || body !== undefined || !path.startsWith('/api/v1/workout-sessions/closed') || /[\s\\#]/.test(path)) return false
   const url = new URL(path, 'https://local.invalid'), keys = [...url.searchParams.keys()]
@@ -216,19 +226,18 @@ export class AuthApi {
       evidence = httpEvidence(path, started, response)
       if (method === 'GET') controller.signal.throwIfAborted()
       if (response.status === 401) this.clearCsrf()
+      const retryAfter = retrySeconds(response.headers?.get('Retry-After') ?? '')
       let data: unknown = null
       if (response.status !== 204) {
         try { data = path === routineExportPath && response.ok ? await response.blob() : await response.json() }
         catch {
           const stage = parent?.aborted ? 'cancelled' : controller.signal.aborted ? 'timeout' : 'body'
-          throw new AuthError(controller.signal.aborted ? 'TIMEOUT' : 'RESPONSE_INVALID', response.status, 0, stage, evidence)
+          throw new AuthError(controller.signal.aborted ? 'TIMEOUT' : 'RESPONSE_INVALID', response.status, retryAfter, stage, evidence)
         }
       }
       if (method === 'GET') controller.signal.throwIfAborted()
       if (!response.ok) {
         const code = object(data) && typeof data.code === 'string' && /^[A-Z_]{1,80}$/.test(data.code) ? data.code : 'REQUEST_FAILED'
-        const header = response.headers.get('Retry-After') ?? ''
-        const retryAfter = /^\d+$/.test(header) ? Math.min(86400, Number(header)) : 0
         if (code === 'CSRF_INVALID' || response.status === 401) this.clearCsrf()
         throw new AuthError(code, response.status, retryAfter, 'http', evidence)
       }

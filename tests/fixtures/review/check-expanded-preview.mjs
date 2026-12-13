@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { checkCompletedEligibility } from './check-completed-eligibility.mjs'
+import { releaseNotes } from '../../../src/pwa/release-notes.ts'
 
 export async function checkExpandedPreview({ evaluate, send, waitFor, click, url }) {
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `
@@ -189,7 +190,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
     await select('select', 'optional')
     await frameText('선택 업데이트')
     await frameClick('업데이트 내역 보기')
-    await frameText('진행 중량 카드에서 승인 중량과 오늘만 적용 여부를 짧은 문구로 확인할 수 있어요.')
+    for (const note of releaseNotes.flatMap(group => group.items)) await frameText(note)
     await layout(width)
     await frameClick('나중에')
     await waitFor(() => evaluate(`!${frame}?.querySelector('dialog[open]')`), 'optional dialog dismissed')
@@ -217,7 +218,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
       }
       await select('select', 'download')
       await frameText('최신 앱 파일을 다운로드하거나 확인하지 못했어요.')
-      await frameClick('다시 시도')
+      await frameClick('업데이트 다시 시도')
       await frameText('v0.3.0')
     }
     await click('초기화')

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Dialog } from '../components/Dialog.tsx'
 import { Button, Card } from '../components/ui.tsx'
 import { Toast } from '../components/common-ui/Toast.tsx'
+import { ErrorDetails } from '../components/common-ui/ErrorDetails.tsx'
+import type { ErrorDetailsData } from '../app/request-issue.ts'
 import { useSuccessToast } from '../components/common-ui/useSuccessToast.ts'
 import { FeedbackIcon } from '../components/common-ui/FeedbackIcon.tsx'
 import { ProgressText } from '../components/common-ui/ProgressText.tsx'
@@ -34,16 +36,18 @@ export function PwaStatus({ review = false, hidden = false }: { review?: boolean
   const standalone = useSyncExternalStore(subscribeDisplayMode, standaloneMode, () => false)
   const ios = isIos()
   return <PwaStatusView version={state.version} release={appVersion && `v${appVersion}`} standalone={standalone} ios={ios}
-    hidden={hidden} updateAvailable={state.kind === 'optional' || !!state.recoveryFrom} onCheck={review || !import.meta.env.PROD ? undefined : async () => {
+    hidden={hidden} issueDetails={state.prompt || state.kind === 'required' ? undefined : state.issueDetails}
+    updateAvailable={state.kind === 'optional' || !!state.recoveryFrom} onCheck={review || !import.meta.env.PROD ? undefined : async () => {
       await checkUpdate(true)
       return pwaSnapshot().latest
     }}
     onInstall={!review && !ios && state.installable ? installApp : undefined} />
 }
 
-export function PwaStatusView({ version, release, standalone = false, ios = false, hidden = false, updateAvailable = false, onCheck, onInstall }: {
+export function PwaStatusView({ version, release, standalone = false, ios = false, hidden = false, updateAvailable = false, issueDetails, onCheck, onInstall }: {
   version: PwaVersion; release?: string; standalone?: boolean; ios?: boolean; hidden?: boolean; updateAvailable?: boolean
   onCheck?: () => Promise<boolean>; onInstall?: () => Promise<void>
+  issueDetails?: ErrorDetailsData
 }) {
   const [installOpen, setInstallOpen] = useState(false)
   const [checked, setChecked] = useState(false)
@@ -90,6 +94,7 @@ export function PwaStatusView({ version, release, standalone = false, ios = fals
         </span> : <>{action.failed ? '다시 확인' : action.updateAvailable ? '업데이트' : '버전 확인'} <Icon icon={chevronRight} size={15} /></>}
       </button>
     </div>
+    {!hidden && !pending && <ErrorDetails details={issueDetails} />}
     {!hidden && installOpen && <Dialog title="홈 화면에 앱 추가" tone="info" onClose={close}>
       <div className={`stack ${styles.instructions}`}>
         {ios ? <ol className={styles.steps}>

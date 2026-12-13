@@ -10,11 +10,14 @@ import { WorkoutSynchronizer } from './sync.ts'
 import type { SyncOptions, SyncStatus } from './sync.ts'
 import { WorkoutActionError } from './action-error.ts'
 import type { WorkoutActionFailure } from './action-error.ts'
+import { errorDetails } from '../../app/request-issue.ts'
+import type { ErrorDetailsData } from '../../app/request-issue.ts'
 
 type Store = Pick<WorkoutStore, 'openLocal' | 'readLocal' | 'saveLocal'> & Partial<Pick<WorkoutStore, 'saveSyncLocal' | 'saveSession' | 'discardLocal'>>
 export type EditorState = { workout: LocalWorkout | null; writable: boolean; loading: boolean; pending: number; issue: string | null;
   openFailure?: { kind: 'lock' | 'conflict' | 'storage'; preserved: boolean } | null;
-  drafts: Record<string, Partial<SetDraft>>; cardioDrafts: Record<string, Partial<CardioTimer>>; unsavedDrafts: boolean; syncStatus?: SyncStatus; syncIssue?: string | null }
+  drafts: Record<string, Partial<SetDraft>>; cardioDrafts: Record<string, Partial<CardioTimer>>; unsavedDrafts: boolean; syncStatus?: SyncStatus; syncIssue?: string | null;
+  issueDetails?: ErrorDetailsData; syncDetails?: ErrorDetailsData; syncRetryAt?: number }
 type DraftCollections = Pick<EditorState, 'drafts' | 'cardioDrafts'>
 type DraftPatch = Partial<DraftCollections & Pick<EditorState, 'unsavedDrafts'>>
 type DraftWrite = { queued?: DraftPatch; committed: () => DraftPatch | undefined }
@@ -87,7 +90,7 @@ export class LocalWorkoutController {
       }
       if (!current()) return
       if (!allowed()) throw new LocalWriteBlocked()
-      this.set({ workout, loading: false, writable: true, issue: null, openFailure: null, syncIssue: null, syncStatus: undefined })
+      this.set({ workout, loading: false, writable: true, issue: null, openFailure: null, issueDetails: undefined, syncIssue: null, syncStatus: undefined, syncDetails: undefined, syncRetryAt: undefined })
       if (this.syncOptions && allowed()) {
         this.synchronizer = new WorkoutSynchronizer(this.syncOptions, {
           read: () => this.state.workout, allowed,
@@ -99,7 +102,10 @@ export class LocalWorkoutController {
             this.set({ writable: false })
             return released
           },
-          status: (syncStatus, issue) => { if (current()) this.set({ syncStatus, syncIssue: issue ?? null, ...(syncStatus === 'OTHER' ? { writable: false } : {}) }) },
+          status: (syncStatus, issue, syncDetails, syncRetryAt) => {
+            if (current()) this.set({ syncStatus, syncIssue: issue ?? null,
+              ...(syncStatus !== 'SENDING' ? { syncDetails, syncRetryAt } : {}), ...(syncStatus === 'OTHER' ? { writable: false } : {}) })
+          },
         })
         if (syncOnOpen) void this.synchronizer.retry()
       }
@@ -107,7 +113,8 @@ export class LocalWorkoutController {
       if (!current()) return
       void this.releaseEditor()
       const preserved = !!await this.store.readLocal(key).catch(() => null)
-      if (current()) this.set({ loading: false, writable: false, issue: error instanceof Error ? error.message : new LocalStoreError().message,
+      const message = error instanceof LocalStoreError || error instanceof LocalWriteBlocked ? error.message : new LocalStoreError().message
+      if (current()) this.set({ loading: false, writable: false, issue: message, issueDetails: errorDetails(message, error, 'workout'),
         openFailure: { kind: error instanceof LocalWriteBlocked ? 'conflict' : 'storage', preserved } })
     }
     finally {
@@ -150,13 +157,13 @@ export class LocalWorkoutController {
           await this.store.saveSyncLocal(next, previous.editVersion, allowed)
         } else await this.store.saveLocal(next, previous.editVersion, allowed)
         if (!allowed()) return blocked()
-        this.set({ workout: next, issue: null, ...draft?.committed() })
+        this.set({ workout: next, issue: null, issueDetails: undefined, ...draft?.committed() })
         if (!sync && (next.localRevision !== previous.localRevision || !previous.finish && next.finish)) this.synchronizer?.request()
         return true
       } catch (error) {
         if (error instanceof LocalWriteBlocked) void this.releaseEditor()
         const message = error instanceof LocalWriteBlocked || error instanceof LocalStoreError ? error.message : new LocalStoreError().message
-        this.set({ issue: message,
+        this.set({ issue: message, issueDetails: errorDetails(message, error, 'workout'),
           ...(error instanceof LocalWriteBlocked ? { writable: false } : {}) })
         onFailure?.({ kind: 'storage', message })
         return false

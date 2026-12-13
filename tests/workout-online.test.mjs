@@ -848,6 +848,26 @@ test('lost START ACK and reload reuse the exact stored UUID, time, date, zone an
   s.disconnect();const fresh=new WorkoutOnlineController(s.api,s.store),stop=fresh.connect({getSnapshot:()=>({status:'authenticated',userId:USER,pending:null}),subscribe:()=>()=>{}})
   await settle();await fresh.start();assert.equal(s.starts.length,2);assert.deepEqual(s.starts[0],s.starts[1]);assert.equal(JSON.stringify(s.starts[1]),original.requestJson);assert.equal(s.getAttempt(),null);stop()
 })
+test('a later START rejection keeps an earlier unresolved attempt and its original request ID', async t => {
+  const s = setup(), requestId = crypto.randomUUID()
+  t.after(s.disconnect)
+  await settle()
+  await s.controller.select(ROUTINE)
+  const writes = []
+  s.api.start = async (_scope, body) => {
+    writes.push(JSON.stringify(body))
+    if (writes.length === 1) throw { status: 502, stage: 'body', requestId }
+    throw new WorkoutApiError('CLOCK_CONTEXT_INVALID', 422)
+  }
+  await s.controller.start()
+  const original = s.getAttempt()
+  assert.equal(s.controller.getSnapshot().issueDetails.requestId, requestId)
+  await s.controller.start()
+  assert.deepEqual(writes, [original.requestJson, original.requestJson])
+  assert.deepEqual(s.getAttempt(), original)
+  assert.equal(s.controller.getSnapshot().startUnconfirmed, true)
+  assert.equal(s.controller.getSnapshot().issueDetails.requestId, requestId)
+})
 test('a lost START response with a verified ACTIVE session opens the local copy without a second POST',async()=>{
   const s=setup();await settle();await s.controller.select(ROUTINE)
   let active=null

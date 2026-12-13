@@ -676,7 +676,7 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
         spinner:frames.some(frame => frame.spinner), transitions:await evaluate('window.completionTransitions')})
       assert.equal(await evaluate('window.workoutAccess.completionWrites'),2)
       if (phase === 'complete-cardio') {
-        await evaluate("window.workoutAccess.rejectSnapshotReplay=false;document.querySelector('button[aria-label^=\"저장 실패\"]').click()")
+        await evaluate("window.workoutAccess.rejectSnapshotReplay=false;document.querySelector('button[aria-label^=\"저장 확인 필요\"]').click()")
         await evaluate(`[...document.querySelectorAll('dialog[open] button')].find(button=>button.textContent==='저장 결과 확인').click()`)
       } else await evaluate('window.workoutAccess.releaseSnapshot()')
       await wait(() => evaluate('window.workoutAccess.state().syncStatus==="SAVED"'))
@@ -708,9 +708,9 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
       assert.equal(await evaluate(`!!document.querySelector('${finishButton} [data-button-spinner]')`),true)
       if (phase === 'footer-cardio') {
         await evaluate('window.workoutAccess.failRequest()')
-        await wait(() => evaluate(`(${finishRetry})?.innerText.trim()==='다시 시도'`))
+        await wait(() => evaluate(`(${finishRetry})?.innerText.trim()==='운동 종료 상태 확인'`))
         assert.equal(await evaluate(`document.querySelector('${finishDialog} h2').textContent`),'운동 종료를 확인하지 못했습니다')
-        assert.equal(await evaluate(`document.querySelector('${finishButton}:enabled')?.textContent`),'운동 종료 및 요약')
+        assert.equal(await evaluate(`document.querySelector('${finishButton}:enabled')?.textContent`),'운동 종료 상태 확인')
         assert.deepEqual(await evaluate(`(() => {const f=window.sampleFooter();return [f.same,f.height===window.footerFrames[0].height,f.locked]})()`),[true,true,false])
         assert.equal(await evaluate('window.workoutAccess.read().then(w=>!w.finish.ack && w.snapshot.cardioResults.length===1)'),true)
         await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
@@ -728,7 +728,7 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
         assert.equal(await evaluate(`(() => {
           const node=document.querySelector('${finishDialog}'),[previous,height,message]=window.previousFinishError;
           return node===previous && node.offsetHeight===height && node.querySelector('[data-dialog-description]').textContent===message &&
-            !!(${finishRetry}).querySelector('[data-button-spinner]') && (${finishRetry}).innerText.trim()==='다시 시도';
+            !!(${finishRetry}).querySelector('[data-button-spinner]') && (${finishRetry}).innerText.trim()==='운동 종료 상태 확인';
         })()`), true)
       }
       await evaluate('window.workoutAccess.completeRequest()')

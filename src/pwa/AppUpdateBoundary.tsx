@@ -9,6 +9,7 @@ import { StatusTag } from '../components/common-ui/StatusIndicator.tsx'
 import { Icon } from '../components/icons/Icon.tsx'
 import { arrowRight, chevronRight } from '../components/icons/common.tsx'
 import { FeedbackIcon } from '../components/common-ui/FeedbackIcon.tsx'
+import { ErrorDetails } from '../components/common-ui/ErrorDetails.tsx'
 import wordmark from '../assets/OVERLOAD_white_transparent_4x.png'
 import { appVersion } from './version-policy.ts'
 import { applyUpdate, dismissUpdate, pwaSnapshot, subscribePwa } from './registration.ts'
@@ -30,8 +31,8 @@ const issueText = {
 }
 const progress = { checking: '확인 중', preparing: '업데이트 중', updating: '업데이트 중' }
 
-function UpdateInfo({ required, current, latest, issue }: {
-  required: boolean; current: string; latest: string; issue?: string
+function UpdateInfo({ required, current, latest }: {
+  required: boolean; current: string; latest: string
 }) {
   return <>
     <p className="muted">{required
@@ -42,7 +43,6 @@ function UpdateInfo({ required, current, latest, issue }: {
       <Icon icon={arrowRight} />
       <div><small>최신 앱 버전</small><strong>{latest}</strong></div>
     </div>
-    {issue && <StatusNotice error>{issue}</StatusNotice>}
   </>
 }
 
@@ -56,7 +56,7 @@ export function AppUpdateBoundary({ children, checkSafety }: {
   </AppUpdateView>
 }
 
-type UpdateViewState = Pick<ReturnType<typeof pwaSnapshot>, 'kind' | 'policy' | 'issue' | 'version' | 'applying' | 'prompt' | 'notes'>
+type UpdateViewState = Pick<ReturnType<typeof pwaSnapshot>, 'kind' | 'policy' | 'issue' | 'issueDetails' | 'version' | 'applying' | 'prompt' | 'notes'>
 
 export function AppUpdateView({ children, state, currentVersion, revealStartup = false, onApply, onDismiss }: {
   children: ReactNode; state: UpdateViewState; currentVersion?: string; revealStartup?: boolean
@@ -91,8 +91,11 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
       {!state.notes?.length && <p className="muted">업데이트 내역을 확인할 수 없어요.</p>}
     </Card>}
   </div>
-  const info = <UpdateInfo required={required} current={currentVersion ?? ''} latest={latest ?? ''}
-    issue={state.issue ? issueText[state.issue] : undefined} />
+  const deferred = state.issue && ['other-windows', 'workout', 'unsaved', 'unknown'].includes(state.issue)
+  const info = <><UpdateInfo required={required} current={currentVersion ?? ''} latest={latest ?? ''} />
+    {state.issue && <StatusNotice error={!deferred}>{deferred ? '업데이트를 잠시 미뤘어요.' : '업데이트를 완료하지 못했어요.'} {issueText[state.issue]}</StatusNotice>}
+    <ErrorDetails details={state.issueDetails} inline />
+  </>
   const hint = <p className={styles.hint} data-required={required}><FeedbackIcon name={required ? 'warning' : 'info'} />
     {required ? '업데이트를 완료해야 앱의 모든 기능을 다시 사용할 수 있습니다.' : '나중에 업데이트해도 앱을 계속 사용할 수 있습니다.'}
   </p>
@@ -102,7 +105,7 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
   if (!state.applying && retryLabel !== !!state.issue) setRetryLabel(!!state.issue)
   const actions = <div className={styles.actions}>
     <Button variant="primary" pending={state.applying} aria-busy={state.applying || undefined}
-      onClick={() => void onApply()}>{showPending && busyLabel ? <ProgressText label={busyLabel} /> : retryLabel ? '다시 시도' : '지금 업데이트'}</Button>
+      onClick={() => void onApply()}>{showPending && busyLabel ? <ProgressText label={busyLabel} /> : retryLabel ? '업데이트 다시 시도' : '지금 업데이트'}</Button>
     {!required && <Button pending={state.applying} onClick={onDismiss}>나중에</Button>}
   </div>
   return <>

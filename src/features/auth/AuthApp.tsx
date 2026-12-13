@@ -456,9 +456,9 @@ export function AuthApp() {
       <Button shape="control" loading={checkingCleanup} keepLabelDuringLoading onClick={() => void retryCleanup()}>이 기기 데이터 다시 정리</Button>
     </div>}
     {legal ? <LegalScreen document={legal} onBack={() => navigateBack(() => changeScreenPath('/', true))} /> : <>
-    {state.status !== 'anonymous' && !showingOfflineEditor && !state.accountOpen && <AuthFeedback state={settingsMain ? { ...state, issue: null } : state} />}
+    {state.status === 'authenticated' && !showingOfflineEditor && !state.accountOpen && <AuthFeedback state={settingsMain ? { ...state, issue: null } : state} />}
     {state.status === 'checking' || state.status === 'unavailable' ? !showingOfflineEditor &&
-      <AuthSessionStatus checking={state.status === 'checking'} home={checkingHome} busy={busy}
+      <AuthSessionStatus checking={state.status === 'checking'} home={checkingHome} busy={busy} issue={state.issue}
         onRetry={async () => { if (await flushLocal()) void controller.restore() }} />
       : authenticated && state.accountOpen ? <AccountSettings key={'account:' + state.userId} state={state} controller={controller} now={now} proofOnly={riskProofOpen} proofBackLabel={riskProofFor?.view === 'account-withdrawal' ? '회원 탈퇴 화면으로' : undefined} onBack={riskProofOpen ? () => returnFromRiskProof(false) : accountBack}
         localDeviceId={localDeviceId} activeEditor={activeEditor} onCurrentLogout={openLogout} /> : null}

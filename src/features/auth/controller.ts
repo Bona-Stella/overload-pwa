@@ -11,8 +11,10 @@ import { offlineStore } from '../workout-local/offline.ts'
 import { rememberAccountWithdrawal, withdrawnWorkoutAccount } from '../workout-online/workout-generation.ts'
 import { accountWithdrawalConfirmed, retryAccountWorkoutCleanup } from '../workout-online/account-workout-cleanup.ts'
 import type { Scope } from '../workout-online/types.ts'
+import { errorDetails, requestIssue, retryAt } from '../../app/request-issue.ts'
+import type { ErrorDetailsData } from '../../app/request-issue.ts'
 
-export type AuthIssue = { code: string; message: string; tone?: 'warning' }
+export type AuthIssue = { code: string; message: string; tone?: 'warning'; details?: ErrorDetailsData; retryAt?: number }
 export type AuthState = {
   status: 'checking' | 'anonymous' | 'authenticated' | 'unavailable'
   userId: string | null
@@ -47,15 +49,11 @@ export const returnFlow = (path: string): ReturnFlow => path === '/auth/complete
   : path === '/account/link/complete' ? 'link-complete' : path === '/account/link/failed' ? 'link-failed' : path === '/account' ? 'account' : 'none'
 export function authIssue(error: unknown): AuthIssue {
   const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
-  let message = '요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.'
-  if (e.code === 'NETWORK' || e.code === 'TIMEOUT') message = '서버에 연결하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.'
-  else if (e.code === 'DEVICE_STORAGE') message = '이 기기의 로그인 정보를 저장하지 못했습니다. 브라우저 저장소 설정을 확인해 주세요.'
+  let message = requestIssue(e, '요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+  if (e.code === 'DEVICE_STORAGE') message = '이 기기의 로그인 정보를 저장하지 못했습니다. 브라우저 저장소 설정을 확인해 주세요.'
   else if (e.code === 'CSRF_INVALID') message = '보안 확인이 만료됐습니다. 다시 눌러 새 보안 정보로 요청해 주세요. 이전 요청은 자동 재실행하지 않습니다.'
   else if (e.code === 'OTP_INVALID') message = '코드가 맞지 않거나 만료됐습니다. 받은 메일과 유효시간을 확인해 주세요.'
-  else if (e.status === 429) message = '요청 또는 입력 제한에 도달했습니다. 안내된 시간이 지난 뒤 다시 시도해 주세요.'
-  else if (e.status === 503) message = '인증 서비스를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.'
-  else if (e.status === 400) message = '이메일 주소와 입력 내용을 확인해 주세요.'
-  else if (e.code === 'RESPONSE_INVALID') message = '서버 응답을 확인할 수 없습니다. 인증 상태를 다시 확인해 주세요.'
+  else if (e.status === 429) message = '지금은 더 요청할 수 없어요. 안내된 시간이 지난 뒤 다시 시도해 주세요.'
   else if (e.code === 'CODE_EXPIRED') message = '코드가 만료됐습니다. 재발송 가능 시간을 확인해 새 코드를 요청해 주세요.'
   else if (e.code === 'GOOGLE_FAILED') message = 'Google 로그인을 완료하지 못했습니다. 다시 시도해 주세요.'
   else if (e.code === 'GOOGLE_NOT_CONFIRMED') message = 'Google 로그인 결과를 확인할 수 없습니다. 로그인 상태를 다시 확인해 주세요.'
@@ -71,9 +69,9 @@ export function authIssue(error: unknown): AuthIssue {
   else if (e.code === 'GOOGLE_LINK_NOT_CONFIRMED') message = '서버에서 Google 로그인 연결을 확인하지 못했습니다. 복귀 주소만으로 성공 처리하지 않습니다.'
   else if (e.code === 'REAUTH_EMAIL_REQUIRED') message = '대표 재인증 이메일을 먼저 등록해 주세요.'
   else if (e.code === 'REAUTH_EMAIL_ALREADY_VERIFIED') message = '대표 이메일이 이미 등록됐습니다. 계정 정보를 다시 확인해 주세요.'
-  else if (e.code === 'AUTHENTICATION_REQUIRED') message = '로그인이 만료되거나 세션이 변경됐습니다. 다시 로그인해 주세요.'
+  else if (e.code === 'AUTHENTICATION_REQUIRED') message = '로그인 상태를 다시 확인해 주세요.'
   else if (e.code === 'SESSION_CHANGED') message = '계정 상태가 변경됐습니다. 인증 상태를 다시 확인해 주세요. 이전 요청은 반복하지 않습니다.'
-  return { code: e.code, message }
+  return { code: e.code, message, details: message ? errorDetails(message, e, 'auth') : undefined, retryAt: retryAt(e) }
 }
 
 export class AuthController {
@@ -526,13 +524,15 @@ export class AuthController {
             || path.startsWith(combinationMemoRoot))
           || method === 'PATCH' && path === '/api/v1/workout-settings' || deloadWriteRequest(path, method, body)
         // These writes can reconcile a lost response while the account is still reachable.
-        if (globalThis.navigator?.onLine === false || !readOnly && !recoverableWorkoutWrite) this.networkUnavailable()
+        if (globalThis.navigator?.onLine === false || !readOnly && !recoverableWorkoutWrite) this.networkUnavailable(error)
         else {
           try { await this.checkSessionAfterReadFailure(generation, expected) }
           catch (sessionError) {
             if (sessionError instanceof AuthError && ['NETWORK', 'TIMEOUT'].includes(sessionError.code)) {
-              if (current()) this.networkUnavailable()
-            } else if (sessionError instanceof AuthError && (sessionError.status === 401 || sessionError.code === 'SESSION_CHANGED')) failure = sessionError
+              if (current()) this.networkUnavailable(error)
+            } else if (sessionError instanceof AuthError && (sessionError.status === 401 || sessionError.code === 'SESSION_CHANGED')) {
+              failure = sessionError
+            }
           }
         }
       }
@@ -542,7 +542,8 @@ export class AuthController {
         if (failure.code === 'SESSION_CHANGED') this.localWorkoutLocked = true
         await this.boundary?.deny()
         if (current()) this.set({ status: 'unavailable', offlineNetworkFailure: false, account: emptyAccount(), challenge: null,
-          localWorkoutUserId: !this.localWorkoutLocked && failure.status === 401 && failure.code !== 'SESSION_CHANGED' ? expected : null, issue: authIssue(failure) })
+          localWorkoutUserId: !this.localWorkoutLocked && failure.status === 401 && failure.code !== 'SESSION_CHANGED' ? expected : null,
+          issue: failure === error ? authIssue(failure) : { ...authIssue(failure), details: authIssue(error).details } })
       }
       throw failure
     }
@@ -560,9 +561,9 @@ export class AuthController {
     this.generation++; this.localWorkoutLocked = true
     this.set({ status: 'unavailable', userId: null, localWorkoutUserId: null, offlineNetworkFailure: false, account: emptyAccount(), accountOpen: false, issue: authIssue(new AuthError('SESSION_CHANGED')) })
   }
-  networkUnavailable() {
+  networkUnavailable(error = new AuthError('NETWORK')) {
     if (this.state.pending !== null || this.state.status !== 'authenticated') return
-    this.set({ status: 'unavailable', offlineNetworkFailure: true, localWorkoutUserId: this.state.userId, account: emptyAccount(), accountOpen: false, issue: authIssue(new AuthError('NETWORK')) })
+    this.set({ status: 'unavailable', offlineNetworkFailure: true, localWorkoutUserId: this.state.userId, account: emptyAccount(), accountOpen: false, issue: authIssue(error) })
   }
   private denyLocalRestart() {
     // deny() writes its synchronous fence before yielding; an IDB failure must remain visible.

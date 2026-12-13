@@ -36,6 +36,7 @@ const DeloadReview = lazy(() => import('./DeloadReview.tsx'))
 const RoutinePreview = lazy(() => import('./RoutinePreview.tsx'))
 const HomeCompletionPreview = lazy(() => import('./HomeCompletionPreview.tsx'))
 const RestAudioPreview = lazy(() => import('./RestAudioPreview.tsx'))
+const ErrorUxPreview = lazy(() => import('./ErrorUxPreview.tsx'))
 const refreshExamples = { success: '조회 성공', failure: '조회 실패', timeout: '응답 시간 초과' } as const
 type RefreshExample = keyof typeof refreshExamples
 
@@ -173,9 +174,10 @@ export default function CommonUiPreview() {
     : query.has('dropdowns') ? DropdownFoundationPreview : query.has('controls') ? ControlFoundationPreview
       : query.has('front18') ? Front18Review : query.has('update') || query.has('updateFrame') ? PwaUpdateReview
         : query.has('deload') ? DeloadReview : fixture === 'routine' && !work03 ? RoutinePreview
-          : fixture === 'home-completion' ? HomeCompletionPreview : fixture === 'rest-audio' ? RestAudioPreview : null
+          : fixture === 'home-completion' ? HomeCompletionPreview : fixture === 'rest-audio' ? RestAudioPreview
+            : query.has('errors') || query.has('errorFrame') ? ErrorUxPreview : null
   return <AuthContext value={{ state: { ...reviewController.getSnapshot(), status: 'authenticated', userId: scope.userId, tier }, controller: reviewController }}>
-    {!query.has('updateFrame') && <div className={styles.tierBar}>
+    {!query.has('updateFrame') && !query.has('errorFrame') && <div className={styles.tierBar}>
       <span id="preview-tier-label">검수 계정 등급</span>
       <div className={segmented.segment} data-options="three" role="group" aria-labelledby="preview-tier-label">
         {reviewTiers.map(value => <Button key={value} aria-pressed={tier === value} onClick={() => selectTier(value)}>{value}</Button>)}
@@ -255,6 +257,7 @@ function ComponentExamples() {
         <a href={href('deload=1')}>디로딩</a>
         <a href={href('update=1')}>앱 업데이트</a>
         <a href={href('pwaAuth=1&auth=1')}>로그인·인증</a>
+        <a href={href('errors=1')}>오류 안내·복구</a>
       </nav>
       <div className={styles.controls}>
         <a href={href('fixture=home-completion')}>홈 완료 검수</a>

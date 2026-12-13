@@ -1,5 +1,5 @@
 import { recordHttpError, clearDiagnostics } from '../../diagnostics/client.ts'
-import type { HttpEvidence } from '../../diagnostics/client.ts'
+import type { DiagnosticReference, HttpEvidence } from '../../diagnostics/client.ts'
 import type { ManufacturerPreferences } from './manufacturer-preferences.ts'
 import { workoutResetPath } from '../auth/api.ts'
 import { retiredWorkoutScope } from './workout-generation.ts'
@@ -22,10 +22,14 @@ export class WorkoutApiError extends Error {
   readonly status: number
   readonly requestId?: string
   readonly proxyRequestId?: string
+  readonly occurredAt = new Date().toISOString()
+  readonly component?: HttpEvidence['component']
+  readonly diagnostic?: DiagnosticReference
   constructor(code: string, status = 0, evidence?: HttpEvidence) {
     super('운동 요청을 완료하지 못했습니다.'); this.code = code; this.status = status
     this.requestId = evidence?.requestId; this.proxyRequestId = evidence?.proxyRequestId
-    if (code === 'RESPONSE_INVALID' && evidence) recordHttpError('dto', evidence)
+    this.component = evidence?.component
+    if (code === 'RESPONSE_INVALID' && evidence) this.diagnostic = recordHttpError('dto', evidence)
   }
 }
 export type WorkoutTransport = Pick<AuthController, 'workoutRequest'>

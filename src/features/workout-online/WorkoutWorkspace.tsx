@@ -1,4 +1,5 @@
 import { ManufacturerSettings } from '../settings/ManufacturerSettings.tsx'
+import { ErrorDetails } from '../../components/common-ui/ErrorDetails.tsx'
 import { ManufacturerPreferencesContext } from './manufacturer-preferences.ts'
 import type { WorkoutSettingsResponse } from './types.ts'
 import { retiredWorkoutScope, workoutGenerationEvent } from './workout-generation.ts'
@@ -322,16 +323,18 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
     (scheduleEditor.type === 'order' || schedule.presets.find(preset => preset.id === scheduleEditor.id)?.version === scheduleEditor.base.presets.find(preset => preset.id === scheduleEditor.id)?.version)
   const confirmSchedule = scheduleUnchanged && !training.loading && training.writeIssueTone === 'warning' &&
     <Button disabled={busy} onClick={() => { training.clearWriteIssue(); training.refresh() }}>최신 일정 확인</Button>
-  const retryRoutines = <RefreshButton loading={state.status === 'loading'} disabled={busy} onRefresh={() => void controller.refresh()}
-    failure={!state.data ? state.issue : null} />
+  const retryRoutines = <>
+    <RefreshButton loading={state.status === 'loading'} disabled={busy} retryAt={state.retryAt} onRefresh={() => void controller.refresh()} />
+    <ErrorDetails details={state.issueDetails} />
+  </>
   const retryEditor = editorFailure && <RefreshButton loading={editorFailure.attempt !== editorRetry}
     failure={!editor ? editorFailure.message : null} onRefresh={() => setEditorRetry(value => value + 1)} />
   const writeIssue = !renaming && !deleting ? training.writeIssue : null
   const scheduleReadIssue = (schedule || scheduleEditor) && !training.loading ? training.issue : undefined
   const workspaceIssue = visible && !renaming && !deleting ? scheduleReadIssue ?? writeIssue
     ?? (editor && editorFailure?.attempt === editorRetry ? editorFailure.message : undefined)
-    ?? (state.data && state.readIssue && state.status !== 'loading' ? '루틴을 불러오지 못했어요.' : undefined)
-    ?? (state.data && (!editor || editor.readOnly) && state.status !== 'loading' ? state.startUnconfirmed ? '운동이 시작됐는지 확인하지 못했어요.' : state.issue : null) : null
+    ?? (state.data && state.readIssue && state.status !== 'loading' ? state.issue : undefined)
+    ?? (state.data && (!editor || editor.readOnly) && state.status !== 'loading' && !state.startUnconfirmed ? state.issue : null) : null
   const readFeedback = useReadErrorToast(workspaceIssue, scheduleReadIssue ? 'error' : writeIssue ? training.writeIssueTone ?? 'error' : state.startUnconfirmed ? 'warning' : 'error')
   return <section className={`stack workout-online ${editor ? detailStyles.workspace : ''}`}
     aria-label="루틴"
@@ -341,7 +344,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
       <div hidden={focused || !!planPreset}>
         {created && <RoutineCreatedNotice name={created.name} onLater={() => setCreated(null)} onAssign={() => openSchedule(created.id)} blocked={scheduleBlocked} />}
         <RoutineCards week={viewed} timeZone={schedule?.timeZone ?? undefined} summaries={state.data?.routines ?? []} busy={busy} managementBlocked={managementBlocked} managementPending={managementPending} openingRoutineId={openingRoutineId}
-          listState={!state.data && (state.issue ? <ContentError embedded title="루틴을 불러오지 못했어요." action={retryRoutines} />
+          listState={!state.data && (state.issue ? <ContentError embedded title={state.issue} action={retryRoutines} />
             : <LoadingSkeleton layout="list" label="루틴 목록을 확인하는 중입니다." />) || undefined}
           listRetry={state.data && state.readIssue && state.issue && retryRoutines}
           scheduleLoading={!schedule && !training.issue}
@@ -371,7 +374,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
       </div>
     {planPreset && <RecordSubpageHeader title="주간 근육 계획" backLabel="루틴으로" onBack={() => navigateBack(() => setPlanPreset(null, true))} />}
     {scheduleRoute && (!scheduleEditor || !state.data) && <><RecordSubpageHeader title={scheduleRoute.type === 'order' ? '주간 일정 전체 편집' : '주간 일정 편집'} onBack={() => navigateBack(closeScheduleEditor)} />
-      {unavailableSchedule || (state.issue && !state.data ? <ContentError embedded title="루틴을 불러오지 못했어요." action={retryRoutines} />
+      {unavailableSchedule || (state.issue && !state.data ? <ContentError embedded title={state.issue} action={retryRoutines} />
         : training.loading || !state.data ? <LoadingSkeleton layout="detail" label="주간 일정을 확인하는 중입니다." /> : <StatusNotice>주간 일정을 찾을 수 없어요.</StatusNotice>)}</>}
     {state.data && state.scope && <>
       {(planPreset || requestedPlan) && schedule && <div hidden={!planPreset}>
@@ -420,8 +423,8 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
     </>}
     {editor && retryEditor}
     {!state.data && editorRoute && <><RecordSubpageHeader title="루틴" onBack={backFromEditor} />
-      {state.issue ? <ContentError title="루틴을 불러오지 못했어요." action={retryRoutines} /> : <LoadingSkeleton layout="detail" label="루틴 정보를 확인하는 중입니다." />}</>}
-    {!state.data && planPreset && (state.issue ? <ContentError title="계획을 불러오지 못했어요." action={retryRoutines} /> : <LoadingSkeleton layout="detail" label="계획을 확인하는 중입니다." />)}
+      {state.issue ? <ContentError title={state.issue} action={retryRoutines} /> : <LoadingSkeleton layout="detail" label="루틴 정보를 확인하는 중입니다." />}</>}
+    {!state.data && planPreset && (state.issue ? <ContentError title={state.issue} action={retryRoutines} /> : <LoadingSkeleton layout="detail" label="계획을 확인하는 중입니다." />)}
     {state.data && state.issue && state.readIssue && (focused || !!planPreset) && !training.issue && retryRoutines}
     {enabled && renaming && <Dialog title="주간 일정 이름 변경" dismissBlocked={busy} onClose={() => setRenaming(null)}>
       <form className="stack" onSubmit={async event => {
@@ -1179,7 +1182,10 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   return present(<CombinationMemoProvider session={memoSession} online={auth.status === 'authenticated' && auth.pending === null
     && auth.userId === state.scope?.userId && !state.revalidatingScope}><SearchExerciseDetails api={api} userId={state.scope?.userId} enabled={accountReady} onInvalid={controller.invalidateScope} workout={focused}>
     <Toast toast={deloadOpenFeedback.toast} onDismiss={deloadOpenFeedback.dismiss} />
-    {state.revalidatingScope && state.issue && <ContentError title="운동 정보를 불러오지 못했어요." action={<RefreshButton loading={state.status === 'loading'} failure={state.issue} onRefresh={() => void controller.refresh(true)} />} />}
+    {state.revalidatingScope && state.issue && <ContentError title={state.issue} action={<>
+      <RefreshButton loading={state.status === 'loading'} retryAt={state.retryAt} onRefresh={() => void controller.refresh(true)} />
+      <ErrorDetails details={state.issueDetails} />
+    </>} />}
     {visible && !localSession && workoutNavigationIssue && <StatusNotice error>{workoutNavigationIssue}</StatusNotice>}
     <div ref={tab === 'home' && !activeDeloadHome ? recordList : undefined} data-tab-overview hidden={!homeVisible || activeDeloadHome || deloadDetailVisible}>{retainOnlineViews && !localOnly && (state.scope && state.data ? <HomePanel
       key={'home:' + state.scope.userId + ':' + state.scope.dataGeneration} scope={state.scope} routines={state.data.routines} api={api} training={training} statistics={statistics} visit={visit.home}
@@ -1192,7 +1198,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       onReadPending={setHomeReadPending} onNavigationReady={prepareGeneral ? generalReady : preparingHome && !deloadView ? reportTabReady : undefined} tabRefreshing={tabRefresh?.tab === 'home'} onRefreshRoutines={() => void controller.refresh(false, 'overview')}
       routineRefreshes={state.routineRefreshes} onRetryRoutineRefresh={controller.retryRoutineRefresh}
       attempt={!deloadAttempt && (starting ? opening.action === 'retry' : state.attempt !== null)} busy={state.busy} localReady={state.localReady} localIssue={state.localIssue} action={opening?.action ?? homeAction}
-      startUnconfirmed={state.startUnconfirmed}
+      startUnconfirmed={state.startUnconfirmed} issueDetails={homeStartIssue ? undefined : state.issueDetails} retryAt={state.retryAt}
       startIssueTone={homeStartIssue || state.issueCode === 'ROUTINE_VERSION_CONFLICT' ? 'warning' : undefined}
       issue={homeStartIssue ?? (state.readIssue ? null : state.issue)} readIssue={state.readIssue ? state.issue : null}
       onInvalid={controller.invalidateScope} onHistory={() => { void onNavigate?.('history', false, { ['records:' + state.scope?.userId + ':' + state.scope?.dataGeneration]: 'history' }) }} onNavigate={next => void navigate(next)} onOpen={id => void openRecord(id)} onResume={() => void runHomeAction('resume', resume)} onRetry={() => void runHomeAction('retry', startWorkout)}
@@ -1209,7 +1215,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
           await startWorkout()
       })} /> : state.issue ? <ContentError title="홈을 불러오지 못했어요." description={state.issue}
         action={<div className="stack">
-          <RefreshButton loading={state.status === 'loading'} locked={reviewRecovery === 'pending'} onRefresh={() => void controller.refresh()} />
+          <RefreshButton loading={state.status === 'loading'} locked={reviewRecovery === 'pending'} retryAt={state.retryAt} onRefresh={() => void controller.refresh()} />
+          <ErrorDetails details={state.issueDetails} />
           {canRecoverReview && <>
             <p className="muted">이 브라우저의 검수 연결 정보와 다시 받을 수 있는 캐시를 정리해요.</p>
             <Button variant="recovery" pending={reviewRecovery === 'pending' || state.busy}
@@ -1223,7 +1230,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
         </div>} /> : <HomeStartup />)}</div>
     {homeVisible && deloadControls.readIssue && !deloadDetailVisible && <StatusNotice error>{deloadControls.readIssue}</StatusNotice>}
     {homeVisible && deloadAttempt && !activeDeloadHome && !state.active && !deloadDetailVisible && <StatusNotice>
-      <Button loading={homeAction === 'retry'} onClick={() => void retryDeloadStart()}>디로딩 운동 시작 결과 확인</Button>
+      <Button loading={homeAction === 'retry'} keepLabelDuringLoading onClick={() => void retryDeloadStart()}>{homeAction === 'retry' ? '확인 중' : '운동 시작 상태 확인'}</Button>
     </StatusNotice>}
     {homeVisible && !deloadDetailVisible && <DeloadStartRetry controls={deloadControls} />}
     {homeVisible && !deloadDetailVisible && <DeloadEndRetry controls={deloadControls} />}
@@ -1272,7 +1279,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
             : <LoadingSkeleton layout="detail" label="운동 기록을 불러오고 있어요." />)}</div>
     {workoutLoading && <><RecordSubpageHeader title="운동 진행" onBack={leaveWorkout} backLabel="이전 화면으로" backDisabled={recheckingWorkoutLoad} />
       <ActionDialog kind="confirm" tone="critical" open={!!state.scope && (!!state.issue || recheckingWorkoutLoad) && dismissedWorkoutRoute !== workoutRoute}
-        title="운동을 불러오지 못했습니다" description={<p>현재 운동 상태를 확인하지 못했습니다. 연결을 확인한 뒤 다시 확인해 주세요.</p>}
+        title="운동을 불러오지 못했습니다" description={<p>{state.issue ?? '현재 운동 상태를 확인하고 있어요.'}</p>}
+        secondaryContent={<ErrorDetails details={state.issueDetails} inline />}
         confirmLabel="다시 확인" pending={recheckingWorkoutLoad} onDismiss={() => setDismissedWorkoutRoute(workoutRoute)}
         onConfirm={() => {
           if (!accountReady || controller.getSnapshot().busy || recheckingWorkoutLoad) return

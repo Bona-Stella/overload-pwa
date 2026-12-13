@@ -1,6 +1,8 @@
 import { appVersion, compareVersions, isAppVersion, readVersionPolicy, updateKind } from './version-policy.ts'
 import type { UpdateKind, VersionPolicy } from './version-policy.ts'
 import type { ReleaseNote } from './release-notes.ts'
+import { errorDetails } from '../app/request-issue.ts'
+import type { ErrorDetailsData } from '../app/request-issue.ts'
 
 type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
 export type PwaVersion = 'unconfirmed' | 'checking' | 'current' | 'preparing' | 'waiting' | 'updating' | 'failed'
@@ -8,7 +10,7 @@ export type UpdateBlock = 'workout' | 'unsaved' | 'unknown'
 type UpdateIssue = 'network' | 'policy' | 'download' | 'activation' | 'verification' | 'other-windows' | UpdateBlock
 type Release = { id: string; version: string; appFiles: string[]; notes?: ReleaseNote[] }
 type State = { ready: boolean; version: PwaVersion; installable: boolean; latest: boolean
-  policy?: VersionPolicy; kind?: UpdateKind; prompt: boolean; issue?: UpdateIssue; applying: boolean; notes?: ReleaseNote[]; recoveryFrom?: string }
+  policy?: VersionPolicy; kind?: UpdateKind; prompt: boolean; issue?: UpdateIssue; issueDetails?: ErrorDetailsData; applying: boolean; notes?: ReleaseNote[]; recoveryFrom?: string }
 const policyKey = 'overload:app-version-policy'
 const dismissedKey = 'overload:optional-update-dismissed'
 const appliedKey = 'overload:app-update-target'
@@ -22,9 +24,17 @@ let started = false
 let lastCheck = -Infinity
 let dismissed: string | undefined
 const listeners = new Set<() => void>()
-const set = (patch: Partial<State>) => { state = { ...state, ...patch }; listeners.forEach(fn => fn()) }
+const set = (patch: Partial<State>) => {
+  state = { ...state, ...(Object.hasOwn(patch, 'issue') ? { issueDetails: undefined } : {}), ...patch }
+  listeners.forEach(fn => fn())
+}
 export const pwaSnapshot = () => state
 export const subscribePwa = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }
+
+function updateFailure(issue: UpdateIssue, code: string, error?: unknown) {
+  const diagnostic = recordDiagnostic('pwa.update.failed', 'pwa', code, undefined, error)
+  set({ applying: false, version: 'failed', issue, issueDetails: { ...errorDetails('업데이트를 완료하지 못했어요.', undefined, 'pwa'), diagnostic } })
+}
 
 function readStored(key: string, session = false): unknown {
   try { return JSON.parse((session ? sessionStorage : localStorage).getItem(key) ?? 'null') } catch { return null }
@@ -88,8 +98,7 @@ function observeRegistration(value: ServiceWorkerRegistration) {
     worker.addEventListener('statechange', () => {
       if (state.applying) return
       if (worker.state === 'redundant' && !value.waiting) {
-        recordDiagnostic('pwa.update.failed', 'pwa', 'INSTALL')
-        set({ version: 'failed', issue: 'download' })
+        updateFailure('download', 'INSTALL')
       }
       else if (value.waiting) set({ version: 'waiting', latest: false })
       else if (worker.state === 'activated') set({ ready: true })
@@ -133,8 +142,7 @@ export function registerPwa() {
       diagnosticRelease(release.id)
       recordDiagnostic('pwa.update.recovered', 'pwa', 'VERIFICATION')
     } catch {
-      recordDiagnostic('pwa.update.failed', 'pwa', 'VERIFICATION')
-      set({ issue: 'verification' })
+      updateFailure('verification', 'VERIFICATION')
     }
   }
   window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPrompt = event as InstallPrompt; set({ installable: true }) })
@@ -156,13 +164,12 @@ export function checkUpdate(manual = false): Promise<PwaVersion> {
   }) : checking
   lastCheck = Date.now()
   const previousIssue = state.issue
-  set({ version: 'checking', latest: false, issue: previousIssue === 'verification' && !manual ? previousIssue : undefined })
+  set({ version: 'checking', latest: false, ...(previousIssue === 'verification' && !manual ? {} : { issue: undefined }) })
   checking = (async () => {
     try {
       showPolicy(await fetchPolicy(), manual)
     } catch {
-      recordDiagnostic('pwa.update.failed', 'pwa', 'POLICY')
-      set({ version: 'failed', issue: navigator.onLine === false ? 'network' : 'policy' })
+      updateFailure(navigator.onLine === false ? 'network' : 'policy', 'POLICY')
       return state.version
     }
     try {
@@ -171,8 +178,7 @@ export function checkUpdate(manual = false): Promise<PwaVersion> {
       if (worker.active && !worker.installing) await workerDeadline(worker.update())
       const latest = state.kind === 'current' && state.policy?.latestVersion === published.version && runningRelease(published)
       if (state.kind === 'current' && !worker.installing && !latest) {
-        recordDiagnostic('pwa.update.failed', 'pwa', 'VERIFICATION')
-        set({ version: 'failed', issue: 'verification' })
+        updateFailure('verification', 'VERIFICATION')
         return state.version
       }
       const installed = latest && recoveryEntry && navigator.serviceWorker.controller
@@ -180,12 +186,11 @@ export function checkUpdate(manual = false): Promise<PwaVersion> {
       const recoveryFrom = installed?.id !== published.id && isAppVersion(installed?.version)
         && compareVersions(installed.version, published.version) < 0 ? installed.version : undefined
       const version = worker.waiting && !latest ? 'waiting' : worker.installing ? 'preparing' : 'current'
-      set({ ready: !!worker.active, version, latest: latest && !recoveryFrom, recoveryFrom,
+      set({ ready: !!worker.active, version, issue: undefined, latest: latest && !recoveryFrom, recoveryFrom,
         ...(recoveryFrom && { prompt: manual || state.prompt }),
         notes: published.version === state.policy?.latestVersion ? published.notes : undefined })
     } catch (error) {
-      recordDiagnostic('pwa.update.failed', 'pwa', 'DOWNLOAD', undefined, error)
-      set({ version: 'failed', issue: navigator.onLine === false ? 'network' : 'download' })
+      updateFailure(navigator.onLine === false ? 'network' : 'download', 'DOWNLOAD', error)
     }
     return state.version
   })().finally(() => { checking = undefined })
@@ -258,10 +263,10 @@ export async function applyUpdate(checkSafety: () => Promise<UpdateBlock | undef
   const fail = (issue: UpdateIssue) => {
     if (issue === 'workout' || issue === 'unsaved' || issue === 'unknown' || issue === 'other-windows') {
       recordDiagnostic('pwa.update.deferred', 'pwa', issue.toUpperCase().replace('-', '_'))
+      set({ applying: false, version: 'failed', issue })
     } else {
-      recordDiagnostic('pwa.update.failed', 'pwa', (issue === 'network' ? phase : issue).toUpperCase())
+      updateFailure(issue, (issue === 'network' ? phase : issue).toUpperCase())
     }
-    set({ applying: false, version: 'failed', issue })
   }
   try {
     const policy = await fetchPolicy()

@@ -1,6 +1,8 @@
 import type { ManufacturerPreferences } from './manufacturer-preferences.ts'
 import { routineMatches } from './routine-match.ts'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
+import { errorDetails, requestIssue, retryAt } from '../../app/request-issue.ts'
+import type { ErrorDetailsData } from '../../app/request-issue.ts'
 import { newId } from '../../id.ts'
 import type { AuthController, AuthState } from '../auth/controller.ts'
 import { WorkoutApi, WorkoutApiError } from './api.ts'
@@ -21,6 +23,7 @@ export type OnlineState = { userId: string | null; scope: Scope | null; data: Bo
   active: Session | null; detail: Session | null; deviceId: string | null; attempt: StartAttempt | null;
   routineRefreshes: ReadonlyMap<string, RoutineRefresh>;
   revalidatingScope?: boolean; readIssue?: boolean; issueCode?: string; startUnconfirmed?: boolean; routineSaveRejected?: boolean;
+  issueDetails?: ErrorDetailsData; retryAt?: number;
   status: 'idle' | 'loading' | 'ready'; busy: boolean; localReady: boolean; localIssue?: string; copySaved: boolean; issue: string | null; notice: string; recordsRevision: number; overviewRevision?: number; deletedRecords: ReadonlySet<string> }
 const empty = (): OnlineState => ({ userId: null, scope: null, data: null, selected: null, active: null, detail: null, deviceId: null, attempt: null,
   routineRefreshes: new Map(), status: 'idle', busy: false, localReady: false, localIssue: undefined, copySaved: false, issue: null, notice: '', recordsRevision: 0, deletedRecords: new Set() })
@@ -35,10 +38,7 @@ export function onlineIssue(error: unknown): string {
   if (e?.code === 'ACTIVE_SESSION_EXISTS') return '이미 진행 중인 운동이 있어요. 현재 운동을 확인해 주세요.'
   if (e?.code === 'ROUTINE_VERSION_CONFLICT') return '루틴이 변경됐어요. 최신 루틴을 확인해 주세요.'
   if (e?.code === 'CLOCK_CONTEXT_INVALID') return '기기의 날짜와 시간 설정을 확인해 주세요.'
-  if (e?.code === 'RESPONSE_INVALID') return '처리 결과를 확인하지 못했어요.'
-  if (e?.status === 409) return '다른 곳에서 변경됐어요. 최신 정보를 확인해 주세요.'
-  if (e?.status === 400 || e?.status === 422) return '입력 내용을 확인해 주세요.'
-  return '연결을 확인한 뒤 다시 시도해 주세요.'
+  return requestIssue(error, '요청을 완료하지 못했어요. 현재 상태를 확인해 주세요.')
 }
 function takeoverBoundary(error: unknown) {
   const { code, status } = (error ?? {}) as { code?: string; status?: number }
@@ -98,7 +98,7 @@ export class WorkoutOnlineController {
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => this.listeners.delete(listener) }
   private set(patch: Partial<OnlineState>) {
     const released = this.state.busy && patch.busy === false
-    this.state = { ...this.state, ...(Object.hasOwn(patch, 'issue') ? { readIssue: false, issueCode: undefined, startUnconfirmed: undefined, routineSaveRejected: undefined } : {}), ...patch }
+    this.state = { ...this.state, ...(Object.hasOwn(patch, 'issue') ? { readIssue: false, issueCode: undefined, startUnconfirmed: undefined, routineSaveRejected: undefined, issueDetails: undefined, retryAt: undefined } : {}), ...patch }
     this.listeners.forEach(fn => fn())
     if (released) void this.refreshApprovedRoutines()
   }
@@ -138,15 +138,17 @@ export class WorkoutOnlineController {
     this.cancel(); const sequence = this.sequence, abort = new AbortController(); this.abort = abort
     return { userId, signal: abort.signal, current: () => this.sequence === sequence && !abort.signal.aborted && this.owner === userId && !!this.auth && eligible(this.auth.getSnapshot()) === userId }
   }
-  private failure(error: unknown, readIssue = false, outcome?: Pick<OnlineState, 'startUnconfirmed' | 'routineSaveRejected'>) {
+  private failure(error: unknown, readIssue = false, outcome?: Pick<OnlineState, 'startUnconfirmed' | 'routineSaveRejected' | 'issueDetails'>) {
     const { code, status } = (error as { code?: string; status?: number } | null) ?? {}
-    if (code === 'REQUEST_SUPERSEDED') return
+    const issue = readIssue ? readFailure(error, onlineIssue(error)) : onlineIssue(error)
+    if (!issue) return
+    const issueDetails = errorDetails(issue, error, 'workout')
     if (code === 'DATA_GENERATION_MISMATCH' && this.prepareGeneration) {
       const previousScope = this.state.scope
       this.cancel()
       this.cancelRoutineRead()
       this.cancelSettingsRead()
-      this.set({ ...empty(), userId: this.owner, issue: onlineIssue(error), issueCode: code, status: 'ready' })
+      this.set({ ...empty(), userId: this.owner, issue, issueCode: code, issueDetails, status: 'ready' })
       if (previousScope) void this.refresh()
       return
     }
@@ -154,10 +156,9 @@ export class WorkoutOnlineController {
       this.cancelRoutineRead()
       this.cancelSettingsRead()
       this.onBoundary?.()
-      this.set({ ...empty(), userId: this.owner, issue: onlineIssue(error), issueCode: code, status: 'ready' }); return
+      this.set({ ...empty(), userId: this.owner, issue, issueCode: code, issueDetails, status: 'ready' }); return
     }
-    const issue = readIssue ? readFailure(error, onlineIssue(error)) : onlineIssue(error)
-    this.set({ issue, issueCode: code, readIssue: readIssue && status !== 401 && status !== 403, ...outcome })
+    this.set({ issue, issueCode: code, issueDetails, retryAt: retryAt(error), readIssue: readIssue && status !== 401 && status !== 403, ...outcome })
   }
   refresh = async (keepDraftScope = false, mode?: 'overview') => {
     const overviewOnly = mode === 'overview'
@@ -565,11 +566,14 @@ export class WorkoutOnlineController {
     finally { await lease?.release(); if (context.current()) this.set({ busy: false }) }
   }
   start = async (deload?: DeloadStartPlan | 'retry') => {
+    if (this.state.retryAt && Date.now() < this.state.retryAt) return
     if (!supportsWorkoutEditing()) return
     const { scope, selected, deviceId, attempt, localReady, active } = this.state
     if (attempt && ('planId' in attempt.request) !== !!deload || deload === 'retry' && !attempt) return
     if (!deload && !attempt && selected && this.state.routineRefreshes.has(selected.id)) return
     const context = this.context(); if (!scope || !deviceId || !localReady || !context || (!attempt && ((!selected && !deload) || active))) return
+    const priorUnconfirmed = !!attempt && this.state.startUnconfirmed !== false
+    let unconfirmedDetails = priorUnconfirmed ? this.state.issueDetails : undefined
     this.set({ busy: true, issue: null, notice: '', copySaved: false })
     let lease: Awaited<ReturnType<typeof acquireEditor>> = null
     let canHaveStarted = !!attempt
@@ -622,21 +626,24 @@ export class WorkoutOnlineController {
       }
       catch (error) {
         if (!context.current()) return
-        const { status = 0, code } = (error ?? {}) as { status?: number; code?: string }
-        if (status >= 400 && status < 500 || ['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED', 'AUTHENTICATION_REQUIRED'].includes(code ?? '')) {
-          canHaveStarted = false
+        const { status = 0, code, stage } = (error ?? {}) as { status?: number; code?: string; stage?: string }
+        if (status >= 400 && status < 500 && stage !== 'body' && stage !== 'timeout' && code !== 'REQUEST_FAILED'
+          || ['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED', 'AUTHENTICATION_REQUIRED'].includes(code ?? '')) {
+          canHaveStarted = priorUnconfirmed
           // START rejects the clock context before entering the service. Retire only the exact rejected payload.
           const demoConflict = !!this.auth?.getSnapshot().publicDemoDeviceId && code === 'ACTIVE_SESSION_EXISTS'
           const deloadRejected = 'planId' in pending.request && ['DELOAD_DATE_CONFLICT', 'DELOAD_PLAN_VERSION_CONFLICT', 'DELOAD_PLAN_FROZEN',
             'DELOAD_PLAN_NOT_FOUND', 'DELOAD_PLAN_DELETED', 'DELOAD_PERIOD_NOT_ACTIVE', 'DELOAD_PERIOD_WINDOW_CLOSED', 'DELOAD_EXERCISE_UNAVAILABLE',
             'SESSION_ID_CONFLICT', 'ACTIVE_SESSION_EXISTS'].includes(code ?? '')
-          if ((status === 422 && code === 'CLOCK_CONTEXT_INVALID' || demoConflict || deloadRejected)
+          if (!priorUnconfirmed && (status === 422 && code === 'CLOCK_CONTEXT_INVALID' || demoConflict || deloadRejected)
             && await this.store.rejectStart?.(scope, pending.requestJson)) {
             if (context.current()) this.set({ attempt: null })
           }
-          if (demoConflict) await readStarted()
+          if (code === 'ACTIVE_SESSION_EXISTS') await readStarted()
           throw error
         }
+        unconfirmedDetails ??= errorDetails('운동 시작 상태를 확인하지 못했어요.', error, 'workout')
+        if (retryAt(error)) throw error
         detail = await readStarted()
         if (!detail) throw error
       }
@@ -650,8 +657,9 @@ export class WorkoutOnlineController {
       this.set({ detail, active: detail.status === 'ACTIVE' ? detail : null, attempt: null, copySaved: true })
     } catch (error) {
       if (context.current()) {
+        const startUnconfirmed = canHaveStarted && !!this.state.attempt && !this.state.active
         this.failure(error instanceof RangeError ? new WorkoutApiError('CLOCK_CONTEXT_INVALID', 422) : error, false,
-          { startUnconfirmed: canHaveStarted && !!this.state.attempt })
+          { startUnconfirmed, ...(startUnconfirmed && unconfirmedDetails ? { issueDetails: unconfirmedDetails } : {}) })
       }
     }
     finally { await lease?.release(); if (context.current()) this.set({ busy: false }) }

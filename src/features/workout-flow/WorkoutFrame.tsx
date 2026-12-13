@@ -35,7 +35,7 @@ function measureWorkoutFrame(frame: HTMLElement, clock: HTMLElement | null, foot
   }
 }
 
-export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, restScreen, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, dataStatus, syncing, onDataStatusDetails }: {
+export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, restScreen, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, dataStatus, syncing, saveNeedsCheck, onDataStatusDetails }: {
   routine: string; deload: boolean; workoutMs: number; weightTime?: { accumulatedMs: number; emphasized: boolean }; position: number; count: number
   timerHeading?: string; timerLabel: string; timer?: number; flash?: boolean; restScreen?: RestScreen; children: ReactNode; actions?: ReactNode; actionsBlocked?: boolean
   footerGuard?: RepeatPointerGuard
@@ -43,7 +43,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
   onHome: () => void; backLabel?: string; onEnd: () => void; onRestInteraction?: () => void
   clockRef?: RefObject<HTMLDivElement | null>
   navigation?: Navigation; swipe?: ExerciseSwipeOptions; reviewNote?: ReactNode; hidden?: boolean; cardioFocus?: boolean
-  dataStatus?: WorkoutSaveStatus; syncing?: boolean; onDataStatusDetails?: () => void
+  dataStatus?: WorkoutSaveStatus; syncing?: boolean; saveNeedsCheck?: boolean; onDataStatusDetails?: () => void
   exerciseScroll?: ExerciseScrollPosition | null
 }) {
   const root = useRef<HTMLDivElement>(null)
@@ -127,7 +127,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
             <span className="sr-only">{elapsedHeading} </span>{elapsedText}
           </strong>
         </div>
-        <div className={styles.clockProgress}>{dataStatus ? <WorkoutSaveLabel status={dataStatus} syncing={syncing} onDetails={onDataStatusDetails} /> : <small>운동 진행</small>}
+        <div className={styles.clockProgress}>{dataStatus ? <WorkoutSaveLabel status={dataStatus} syncing={syncing} needsCheck={saveNeedsCheck} onDetails={onDataStatusDetails} /> : <small>운동 진행</small>}
           <strong>{position ? `현재 ${position} / ${count}종목` : '준비운동'}</strong>
           <ProgressSegments className={styles.segments} count={count} filled={position} />
         </div>

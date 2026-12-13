@@ -6,21 +6,31 @@ import { LocalStoreError } from '../workout-online/storage.ts'
 import * as state from './sync-state.ts'
 import { hasPendingWorkoutSave } from './save-status.ts'
 import { recordDiagnostic } from '../../diagnostics/client.ts'
+import { errorDetails, retryAt } from '../../app/request-issue.ts'
+import type { ErrorDetailsData } from '../../app/request-issue.ts'
 
 export type SyncStatus = 'LOCAL' | 'SENDING' | 'SAVED' | 'WAITING' | 'APPROVAL' | 'CHECK' | 'OTHER' | 'READ'
 class SessionReadError extends Error {
-  constructor(cause: unknown) { super('세션을 확인하지 못했습니다.', { cause }) }
+  readonly afterAck: boolean
+  constructor(cause: unknown, afterAck = false) {
+    super('세션을 확인하지 못했습니다.', { cause })
+    this.afterAck = afterAck
+  }
 }
 function traceSync(event: 'workout.sync.failed' | 'workout.sync.recovered', stage: string, error?: unknown) {
   const related = error as { status?: number; requestId?: string; proxyRequestId?: string } | null
-  recordDiagnostic(event, 'workout', stage, related && { component: 'workout', status: related.status || undefined,
+  return recordDiagnostic(event, 'workout', stage, related && { component: 'workout', status: related.status || undefined,
     requestId: related.requestId, proxyRequestId: related.proxyRequestId } || undefined)
 }
 function transientFailure(error: unknown) {
   if (error instanceof state.SyncStateConflict || error instanceof LocalStoreError) return false
-  const { status, code } = (error ?? {}) as { status?: number; code?: string }
+  const { status, code, stage } = (error ?? {}) as { status?: number; code?: string; stage?: string }
   return code === 'NETWORK' || code === 'TIMEOUT' || status === undefined || status >= 500 || status === 408
-    || status === 200 && code === 'RESPONSE_INVALID'
+    || code === 'RESPONSE_INVALID' && (status === 200 || stage === 'body')
+}
+function rejectedWrite(error: unknown) {
+  const { status = 0, stage, code } = (error ?? {}) as { status?: number; stage?: string; code?: string }
+  return status >= 400 && status < 500 && !['body', 'timeout', 'cancelled'].includes(stage ?? '') && code !== 'REQUEST_FAILED'
 }
 function invalidWriter(error: unknown) {
   return ['SESSION_NOT_ACTIVE', 'SESSION_AUTO_CLOSED', 'SESSION_DELETED', 'EDITOR_OWNERSHIP_LOST'].includes((error as { code?: string } | null)?.code ?? '')
@@ -29,7 +39,7 @@ export type SyncApi = Pick<WorkoutApi, 'detail' | 'snapshot' | 'resolve' | 'rout
 export type SyncOptions = { api: SyncApi; online: () => boolean; onServer?: (server: Session, finish?: boolean) => void; onSaved?: (scope: Scope) => void; onInvalid?: (error: unknown) => void }
 type Access = { read: () => LocalWorkout | null; allowed: () => boolean; mutate: (fn: (w: LocalWorkout) => void) => Promise<boolean>;
   saveServer: (server: Session) => Promise<unknown>; discardLocal?: (workout: LocalWorkout) => Promise<unknown> | undefined;
-  status: (value: SyncStatus, issue?: string) => void; block: () => void | Promise<unknown> }
+  status: (value: SyncStatus, issue?: string, details?: ErrorDetailsData, retryNotBefore?: number) => void; block: () => void | Promise<unknown> }
 /** One session/epoch sender. The durable frozen document is authoritative; there is no command queue. */
 export class WorkoutSynchronizer {
   private readonly options: SyncOptions
@@ -39,6 +49,8 @@ export class WorkoutSynchronizer {
   private stopped = false
   private resolving = false
   private confirmingLogout = false
+  private unconfirmed?: ErrorDetailsData
+  private retryNotBefore?: number
   private abort = new AbortController()
   constructor(options: SyncOptions, access: Access) { this.options = options; this.access = access }
   private current() { return !this.stopped && this.access.allowed() && this.options.online() && !this.abort.signal.aborted }
@@ -51,9 +63,16 @@ export class WorkoutSynchronizer {
     const read = () => this.options.api.detail(w, w.sessionId, this.abort.signal)
     try { return await read() }
     catch (error) {
-      if (!this.access.read()?.finish || !this.current() || !transientFailure(error)) throw new SessionReadError(error)
+      if (!this.access.read()?.finish || !this.current() || !transientFailure(error) || retryAt(error)) throw new SessionReadError(error)
       try { return await read() }
       catch (retryError) { throw new SessionReadError(retryError) }
+    }
+  }
+  private async detailAfterAck() {
+    try { return await this.detail() }
+    catch (error) {
+      if (error instanceof SessionReadError) throw new SessionReadError(error.cause, true)
+      throw error
     }
   }
   private async detail() {
@@ -70,7 +89,10 @@ export class WorkoutSynchronizer {
     try { state.assertWriter(w, server) } catch (error) {
       await this.access.block()
       const finishedHere = state.matchesFinish(w, server)
-      if (finishedHere) traceSync('workout.sync.recovered', 'READBACK')
+      if (finishedHere) {
+        this.unconfirmed = undefined
+        traceSync('workout.sync.recovered', 'READBACK')
+      }
       else if (server.status === 'AUTO_CLOSED') traceSync('workout.sync.failed', 'AUTO_CLOSED')
       if (!this.stopped && !this.options.online()) this.access.status('WAITING')
       if (!this.stopped && this.options.online()) {
@@ -90,6 +112,10 @@ export class WorkoutSynchronizer {
     const w = this.access.read()
     this.access.status(w?.approvalResults.some(r => r.status === 'PENDING') ? 'APPROVAL' : w?.syncState === 'CLEAN' ? 'SAVED' : 'LOCAL')
   }
+  private unknown(error: unknown) {
+    const diagnostic = traceSync('workout.sync.failed', 'ACK_UNKNOWN', error)
+    this.unconfirmed ??= { ...errorDetails('저장 결과를 확인하지 못했어요.', error, 'workout'), ...(diagnostic ? { diagnostic } : {}) }
+  }
   private async checkAfterRejection(error: unknown) {
     try { return await this.detail() }
     catch (readError) {
@@ -103,6 +129,7 @@ export class WorkoutSynchronizer {
   }
   retry = () => {
     if (this.running) return this.running
+    if (this.retryNotBefore && Date.now() < this.retryNotBefore) return Promise.resolve()
     if (!this.current()) { if (!this.stopped) this.access.status('WAITING'); return }
     this.suspended = false
     return this.launch(true)
@@ -119,6 +146,7 @@ export class WorkoutSynchronizer {
     const error = readFailed ? failure.cause : failure
     const code = (error as { code?: string } | null)?.code
     const workout = this.access.read()
+    this.retryNotBefore = retryAt(error)
     if (!this.confirmingLogout && workout && invalidWriter(error)) {
       traceSync('workout.sync.failed', code === 'SESSION_AUTO_CLOSED' ? 'AUTO_CLOSED' : 'EDITOR_CHANGED', error)
       await this.access.block()
@@ -132,18 +160,23 @@ export class WorkoutSynchronizer {
       if (!this.confirmingLogout) this.access.block()
       this.options.onInvalid?.(error)
     }
-    else if (readFailed && !hasPendingWorkoutSave(this.access.read())) {
-      traceSync('workout.sync.failed', 'READBACK', error)
-      this.access.status('READ', '운동 정보를 다시 확인하지 못했습니다. 저장된 기록은 유지됩니다.')
+    else if (readFailed && (failure.afterAck || !hasPendingWorkoutSave(this.access.read()))) {
+      const diagnostic = traceSync('workout.sync.failed', 'READBACK', error)
+      const message = '운동 정보를 다시 확인하지 못했어요. 저장된 기록은 유지돼요.'
+      this.access.status('READ', message, { ...errorDetails(message, error, 'workout'), ...(diagnostic ? { diagnostic } : {}) }, this.retryNotBefore)
       return
     }
     const conflict = error instanceof state.SyncStateConflict
-    const http = (error as { status?: number } | null)?.status ?? 0, rejected = http >= 400 && http < 500 && http !== 401 && http !== 403
+    const http = (error as { status?: number } | null)?.status ?? 0
+    const rejected = rejectedWrite(error) && http !== 401 && http !== 403 && !this.unconfirmed
+    let diagnostic
     if (!rejected && !(error instanceof state.SyncStateConflict)) {
-      traceSync('workout.sync.failed', readFailed ? 'READBACK' : error instanceof LocalStoreError ? 'LOCAL' : 'SEND', error)
+      diagnostic = traceSync('workout.sync.failed', readFailed ? 'READBACK' : error instanceof LocalStoreError ? 'LOCAL' : 'SEND', error)
     }
-    const message = conflict ? error.message : error instanceof LocalStoreError ? error.message : rejected ? code === 'CLOCK_CONTEXT_INVALID' ? '운동 시각에 모순이 있습니다. 기기 날짜·시간과 입력을 확인해 주세요. 원본은 보존했습니다.' : '서버가 요청을 적용하지 못했습니다. 입력과 현재 서버 상태를 확인해 주세요. 원본은 보존했습니다.' : '연결 또는 서버 저장 결과를 확인하지 못했습니다. 원래 기록을 보존했습니다.'
-    this.access.status(conflict ? error.otherEditor ? 'OTHER' : 'CHECK' : error instanceof LocalStoreError || rejected ? 'CHECK' : 'WAITING', message)
+    const message = conflict ? error.message : error instanceof LocalStoreError ? error.message : rejected ? code === 'CLOCK_CONTEXT_INVALID' ? '운동 시각에 모순이 있습니다. 기기 날짜·시간과 입력을 확인해 주세요. 원본은 보존했습니다.' : '서버가 요청을 적용하지 못했습니다. 입력과 현재 서버 상태를 확인해 주세요. 원본은 보존했습니다.'
+      : this.unconfirmed ? '서버에 저장됐는지 아직 확인하지 못했어요.' : '서버 저장 상태를 확인하지 못했어요.'
+    const details = this.unconfirmed ?? { ...errorDetails(message, error, 'workout'), ...(diagnostic ? { diagnostic } : {}) }
+    this.access.status(conflict ? error.otherEditor ? 'OTHER' : 'CHECK' : error instanceof LocalStoreError || rejected ? 'CHECK' : 'WAITING', message, details, this.retryNotBefore)
   }
   private async sendSnapshot() {
     const w = this.document(), pending = w.pendingSnapshot
@@ -155,9 +188,9 @@ export class WorkoutSynchronizer {
       let replayed = false
       try { ack = await send() }
       catch (error) {
-        const code = (error as { status?: number }).status ?? 0
-        if (code >= 400 && code < 500) throw error
-        traceSync('workout.sync.failed', 'ACK_UNKNOWN', error)
+        if (!this.current() || rejectedWrite(error)) throw error
+        this.unknown(error)
+        if (retryAt(error)) throw error
         // Exactly one reconciliation + identical replay per trigger; no timer/backoff loop.
         const server = await this.detail(); state.assertWriter(this.document(), server)
         if (BigInt(server.localRevision) > BigInt(request.localRevision)) throw new state.SyncStateConflict()
@@ -165,11 +198,12 @@ export class WorkoutSynchronizer {
         replayed = true
       }
       await this.mutate(next => state.acceptSnapshot(next, ack))
+      this.unconfirmed = undefined
       if (replayed || ack.duplicate) traceSync('workout.sync.recovered', 'REPLAY')
       this.options.onSaved?.(ack)
     } catch (error) {
       const code = (error as { status?: number }).status
-      if (code === 400 || code === 404 || code === 422) {
+      if (!this.unconfirmed && rejectedWrite(error) && (code === 400 || code === 404 || code === 422)) {
         await this.mutate(state.rejectSnapshot)
         if (this.document().finish) return
       }
@@ -197,7 +231,7 @@ export class WorkoutSynchronizer {
   private async pump(check: boolean) {
     let server: Session | undefined
     if (hasPendingWorkoutSave(this.access.read())) this.access.status('SENDING')
-    if (this.access.read()?.finish?.ack) { await this.detail(); return }
+    if (this.access.read()?.finish?.ack) { await this.detailAfterAck(); return }
     if (check) {
       server = await this.detail()
       if (server.status !== 'ACTIVE') return
@@ -227,7 +261,7 @@ export class WorkoutSynchronizer {
       if (!w.pendingSnapshot) { this.display(); return }
       this.access.status('SENDING'); await this.sendSnapshot()
       // Fetch recording/approval facts. ACK has already committed locally if this read fails.
-      server = await this.detail(); await this.mutate(next => state.observeServer(next, server!))
+      server = await this.detailAfterAck(); await this.mutate(next => state.observeServer(next, server!))
     }
   }
   private async sendFinish() {
@@ -242,7 +276,8 @@ export class WorkoutSynchronizer {
       catch (error) {
         const conflict = (error as { status?: number }).status === 409
         if (!this.current() || !conflict && !transientFailure(error)) throw error
-        if (!conflict) traceSync('workout.sync.failed', 'ACK_UNKNOWN', error)
+        if (!conflict) this.unknown(error)
+        if (retryAt(error)) throw error
         const server = await this.checkAfterRejection(error)
         if (server.status !== 'ACTIVE') return
         if (conflict || attempt !== 0) throw error
@@ -250,9 +285,10 @@ export class WorkoutSynchronizer {
         continue
       }
       await this.mutate(next => state.acceptFinish(next, ack))
+      this.unconfirmed = undefined
       if (attempt > 0) traceSync('workout.sync.recovered', 'REPLAY')
       this.options.onSaved?.(ack)
-      await this.detail()
+      await this.detailAfterAck()
       return
     }
   }

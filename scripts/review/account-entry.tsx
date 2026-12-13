@@ -15,5 +15,6 @@ try {
   )
 } catch (error) {
   recordDiagnostic('client.boot.failed', 'app', 'STARTUP', undefined, error)
+  window.dispatchEvent(new Event('overload-startup-failed'))
   throw error
 }

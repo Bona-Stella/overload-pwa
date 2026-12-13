@@ -11,7 +11,7 @@
 | Phase A · 관측성 조사 | COMPLETE | [조사 및 발견 사항](reports/WORK11-PHASE-A-OBSERVABILITY-AUDIT.md) |
 | Phase B · 구조화 로그 및 장애 추적 기반 | COMPLETE | [구현과 검증](reports/WORK11-PHASE-B-OBSERVABILITY.md) · [R01 라이브러리 검토](reports/WORK11-PHASE-B-R01-LIBRARY-ADOPTION-REVIEW.md) · [R02 표준 라이브러리 적용](reports/WORK11-PHASE-B-R02-LIBRARY-ADOPTION.md) |
 | Phase C · 실제 장애 추적과 수집 검증 | COMPLETE · 브라우저 진단 HIGH RESOLVED | [최종 추적 보고서](reports/WORK11-PHASE-C-FAULT-TRACE-VALIDATION.md) · [C-R01 최종 배포 및 검증](reports/WORK11-PHASE-C-R01-DIAGNOSTIC-DEPLOYMENT.md) |
-| Phase D · 사용자 오류 UI와 복구 | PENDING — 사용자 검토 및 정책 설계 대기 | [인수인계](reports/WORK11-PHASE-C-FAULT-TRACE-VALIDATION.md#m-phase-d-인수인계) |
+| Phase D · 사용자 오류 UI와 복구 | D-R01 Frontend 소스 후보 · 공통 배포 및 실기기 검수 대기 | [구현 및 검증](reports/WORK11-PHASE-D-ERROR-UX-POLICY.md#m-d-r01-구현과-검증) |
 
 Phase C의 75개 시나리오 판정과 검증 한계는 최종 추적 보고서에 있다. iPhone Safari 및 설치형 PWA, 실제 React render throw, 일부 Worker 장애는 미검증이며 과거 서버 중단 원인은 UNKNOWN이다. [검증 범위와 한계](reports/WORK11-PHASE-C-FAULT-TRACE-VALIDATION.md#o-최종-상태)
 

@@ -140,6 +140,30 @@ test('a detail-only read failure stays separate from failure to confirm a pendin
   assert.equal(e.read().snapshot.performedSets.length,1)
   e.c.stop()
 })
+
+test('snapshot confirmation keeps the first write ID across failed reads and clears it once saved', async t => {
+  const requestId = crypto.randomUUID(), readId = crypto.randomUUID()
+  let failure = true
+  const e = await setup({ afterSend: () => { if (failure) throw { code: 'RESPONSE_INVALID', status: 200, requestId } } })
+  t.after(() => e.c.stop())
+  const detail = e.api.detail
+  e.api.detail = async (...args) => {
+    if (failure) throw { status: 503, requestId: readId }
+    return detail(...args)
+  }
+  assert.equal(await e.c.change(w => complete(w)), true)
+  await e.c.syncSettled()
+  assert.equal(e.c.getSnapshot().syncDetails.requestId, requestId)
+  await e.c.retrySync()
+  assert.equal(e.c.getSnapshot().syncDetails.requestId, requestId)
+  assert.equal(e.writes.length, 1)
+  failure = false
+  await e.c.retrySync()
+  assert.equal(e.writes.length, 2)
+  assert.equal(e.writes[1], e.writes[0])
+  assert.equal(e.c.getSnapshot().syncIssue, null)
+  assert.equal(e.c.getSnapshot().syncDetails, undefined)
+})
 test('frozen snapshot is exact V13, excludes input/timers, and sealing never changes revision',()=>{
   let w=change(local(),x=>complete(x));const revision=w.localRevision
   w=change(w,sync.sealSnapshot);assert.equal(w.localRevision,revision);assert.equal(w.pendingSnapshot.requestJson,JSON.stringify(w.pendingSnapshot.request))

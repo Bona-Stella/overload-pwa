@@ -13,6 +13,7 @@ export type WorkoutExample = 'reps' | 'weight' | 'reps-range' | 'weight-range' |
 
 export function createWorkoutExample(example: WorkoutExample) {
   const sample = reviewSample('normal').sessions[0]
+  if (sample.initialPlan.routineId === null) throw new Error('Expected a regular workout fixture')
   const now = Date.now()
   const startedAt = new Date(now - 120_000).toISOString()
   const cardio = ['time', 'time-range', 'distance', 'speed', 'speed-only', 'estimated-speed', 'derived-distance', 'motion', 'bpm', 'cardio-undo'].includes(example)
@@ -67,6 +68,7 @@ export function createWorkoutExample(example: WorkoutExample) {
   }
   let offline = example === 'offline', readFailed = false, failedWrite = false, openFailure = example === 'open-error'
   let snapshotFault: 'none' | 'reject' | 'once' = 'none'
+  let lostSnapshots = 0, failReadAfterSnapshot = false, failNextRead = false
   let finishFault: 'none' | 'lost' | 'reject' = 'none'
   let release: (() => void) | undefined, hold: Promise<void> | undefined
   let deliveryRelease: (() => void) | undefined, deliveryHold: Promise<void> | undefined
@@ -87,19 +89,24 @@ export function createWorkoutExample(example: WorkoutExample) {
   const unavailable = () => { throw new TypeError('Preview transport unavailable') }
   const controller = new LocalWorkoutController({
     openLocal: async () => { if (openFailure) { openFailure = false; throw new LocalStoreError() } return structuredClone(local) },
-    readLocal: async () => structuredClone(local), saveLocal, saveSyncLocal: saveLocal, saveSession: async () => {},
+    readLocal: async () => structuredClone(local), saveLocal, saveSyncLocal: saveLocal, saveSession: async () => true,
   }, () => true, async () => {
     if (example === 'read-only') return null
     let held = true
     return { held: () => held, release: () => { held = false } }
   }, { online: () => !offline, api: {
-    detail: async () => { if (readFailed) unavailable(); return structuredClone(remote) },
+    detail: async () => {
+      if (readFailed || failNextRead) { failNextRead = false; unavailable() }
+      return structuredClone(remote)
+    },
     routine: async () => structuredClone(reviewSample('normal').routines[0]),
     resolve: async () => { throw { status: 409, code: 'ROUTINE_VERSION_CONFLICT' } },
     snapshot: async (_scope, _id, request) => {
       if (deliveryHold) await deliveryHold
       if (snapshotFault === 'reject') throw { status: 422 }
       if (snapshotFault === 'once') { snapshotFault = 'none'; unavailable() }
+      if (lostSnapshots > 0) { lostSnapshots--; unavailable() }
+      if (failReadAfterSnapshot) { failReadAfterSnapshot = false; failNextRead = true }
       return acknowledged(request)
     },
     finish: async (_scope, _id, request) => {
@@ -131,6 +138,8 @@ export function createWorkoutExample(example: WorkoutExample) {
     setOffline: (value: boolean) => { offline = value },
     setReadFailed: (value: boolean) => { readFailed = value },
     setSnapshotFault: (value: typeof snapshotFault) => { snapshotFault = value },
+    loseSnapshotResponses: () => { lostSnapshots = 2 },
+    failSnapshotReadback: () => { failReadAfterSnapshot = true },
     setFinishFault: (value: typeof finishFault) => { finishFault = value },
     failSummary: () => { summaryFault = true },
     changeWriter: () => { remote = { ...remote, writerEpoch: '2', editorDeviceId: newId() } },

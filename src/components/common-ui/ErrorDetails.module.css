@@ -1,0 +1,12 @@
+.information {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  text-align: start;
+}
+
+.information :is(p, dl, dd) { margin: 0; }
+.information dl { display: grid; gap: 8px; }
+.information dt { color: var(--text-muted); }
+.information dd { overflow-wrap: anywhere; user-select: text; }
+.information textarea { box-sizing: border-box; width: 100%; min-height: 8rem; }

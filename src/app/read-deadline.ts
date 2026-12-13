@@ -1,3 +1,5 @@
+import { requestIssue } from './request-issue.ts'
+
 const readDeadlineMs = 30_000
 
 export class ReadTimeout extends Error {
@@ -24,8 +26,5 @@ export async function readWithDeadline<T>(parent: AbortSignal, read: (signal: Ab
 }
 
 export function readFailure(error: unknown, fallback: string) {
-  const { code, status } = (error ?? {}) as { code?: string; status?: number }
-  if (status === 403) return '이 정보를 볼 권한이 없어요.'
-  if (code === 'TIMEOUT' || code === 'NETWORK' || error instanceof TypeError) return '연결할 수 없어요. 다시 시도해 주세요.'
-  return fallback
+  return requestIssue(error, fallback, '이 정보를 볼 권한이 없어요.')
 }

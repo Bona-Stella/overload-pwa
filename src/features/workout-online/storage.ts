@@ -11,6 +11,7 @@ import type { ClosedWrite } from './closed-model.ts'
 import { offlinePermit } from '../workout-local/offline-access.ts'
 import type { OfflinePermit } from '../workout-local/offline-access.ts'
 import { recordDiagnostic } from '../../diagnostics/client.ts'
+import type { DiagnosticReference } from '../../diagnostics/client.ts'
 
 export const DATABASE_NAME = 'overload.workout.v1'
 export type StartAttempt = Scope & { request: StartRequest; requestJson: string; deloadPeriodId?: string }
@@ -20,6 +21,8 @@ export type SessionCopyReference = Omit<SessionCopy, 'server'> & { server: Sessi
 export const localStoreErrorMessage = '이 기기에 저장하지 못했습니다. 저장소 설정과 여유 공간을 확인한 뒤 다시 시도해 주세요.'
 export class LocalStoreError extends Error {
   readonly errorName?: string
+  readonly occurredAt = new Date().toISOString()
+  readonly diagnostic?: DiagnosticReference
   constructor(cause?: unknown, stage?: 'open' | 'upgrade' | 'transaction' | 'request' | 'cache' | 'blocked' | 'read' | 'write') {
     const errorName = object(cause) && typeof cause.name === 'string' ? cause.name : undefined
     const message = stage === 'blocked' ? '다른 탭이 운동 저장소를 사용 중입니다. 해당 탭을 닫고 운동 정보를 다시 확인해 주세요.'
@@ -34,7 +37,7 @@ export class LocalStoreError extends Error {
     super(message, { cause })
     this.name = 'LocalStoreError'
     this.errorName = errorName
-    if (stage && stage !== 'request') recordDiagnostic('client.storage.failed', 'workout',
+    if (stage && stage !== 'request') this.diagnostic = recordDiagnostic('client.storage.failed', 'workout',
       errorName === 'QuotaExceededError' ? 'QUOTA' : stage === 'cache' ? 'RESTORE' : stage.toUpperCase(), undefined, cause)
   }
 }

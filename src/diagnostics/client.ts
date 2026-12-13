@@ -37,7 +37,11 @@ type Event = {
   execution: 'browser' | 'standalone'; event: EventName; component: Component; errorCode: string
   status?: number; requestId?: string; proxyRequestId?: string; exceptionType?: ExceptionType; durationMs?: number
 }
-type Entry = { event: Event; attempts: number }
+export type DiagnosticReference = {
+  receivedId: () => string | undefined
+  subscribe: (listener: () => void) => () => void
+}
+type Entry = { event: Event; attempts: number; accept?: () => void }
 type DiagnosticOptions = {
   now: () => number; send: (body: string, signal: AbortSignal) => Promise<{ status: number; retryAfter?: number }>
   store?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>; online: () => boolean; id: () => string
@@ -111,6 +115,7 @@ export function diagnosticQueue({ now, send, store, online, id }: DiagnosticOpti
       const result = await send(JSON.stringify({ events: batch.map(item => item.event) }), active.signal)
       retry = result.status === 429 || result.status >= 500
       if (result.status === 429) delay = Math.max(delay, Math.min(300, result.retryAfter ?? 0) * 1000)
+      if (result.status === 204 && inFlight === active) for (const entry of batch) entry.accept?.()
     } catch { /* Disconnected or response unknown. The same IDs are used on retry. */ }
     finally {
       clearTimeout(timeout)
@@ -132,9 +137,19 @@ export function diagnosticQueue({ now, send, store, online, id }: DiagnosticOpti
     if (entries.some(({ event: old }) => old.event === value.event && old.component === value.component
       && old.errorCode === value.errorCode && old.requestId === value.requestId && old.status === value.status
       && timestamp - Date.parse(old.occurredAt) < 30_000)) return
-    entries.push({ event: value, attempts: 0 })
+    let received: string | undefined
+    const listeners = new Set<() => void>()
+    entries.push({ event: value, attempts: 0, accept: () => {
+      received = value.diagnosticId
+      for (const listener of listeners) listener()
+      listeners.clear()
+    } })
     save()
     schedule()
+    return { receivedId: () => received, subscribe(listener: () => void) {
+      if (!received) listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    } } satisfies DiagnosticReference
   }
 
   function clear() {
@@ -156,11 +171,16 @@ let active: ReturnType<typeof diagnosticQueue> | undefined
 let confirmedRelease: string | undefined
 let execution: Event['execution'] = 'browser'
 
+export function diagnosticContext() {
+  return { buildVersion: appVersion, releaseId: confirmedRelease, execution }
+}
+
 export function startDiagnostics() {
-  if (active || typeof __OVERLOAD_DIAGNOSTICS_ENABLED__ === 'undefined' || !__OVERLOAD_DIAGNOSTICS_ENABLED__) return
+  if (active || typeof window === 'undefined') return
+  execution = (navigator as Navigator & { standalone?: boolean }).standalone || window.matchMedia('(display-mode: standalone)').matches ? 'standalone' : 'browser'
+  if (typeof __OVERLOAD_DIAGNOSTICS_ENABLED__ === 'undefined' || !__OVERLOAD_DIAGNOSTICS_ENABLED__) return
   let store: Storage | undefined
   try { store = window.sessionStorage } catch { /* Browser can deny storage access. */ }
-  execution = (navigator as Navigator & { standalone?: boolean }).standalone || window.matchMedia('(display-mode: standalone)').matches ? 'standalone' : 'browser'
   active = diagnosticQueue({
     now: Date.now, online: () => navigator.onLine !== false, id: () => crypto.randomUUID(), store,
     async send(body, signal) {
@@ -197,7 +217,7 @@ export function recordDiagnostic(event: EventName, component: Component, errorCo
   if (!active || !appVersion) return
   try {
     const name = failure instanceof Error || failure instanceof DOMException ? failure.name : undefined
-    active.add({ event, component, errorCode, buildVersion: appVersion, execution, releaseId: confirmedRelease,
+    return active.add({ event, component, errorCode, buildVersion: appVersion, execution, releaseId: confirmedRelease,
       status: http?.status, requestId: http?.requestId, proxyRequestId: http?.proxyRequestId, durationMs: http?.durationMs,
       exceptionType: name ? includes(exceptionTypes, name) ? name as ExceptionType : 'Other' : undefined })
   } catch { /* Diagnostics must never change the caller's outcome. */ }
@@ -224,6 +244,6 @@ export function httpEvidence(path: string, started: number, response?: Response)
 
 export function recordHttpError(stage: HttpStage, http: HttpEvidence) {
   if (stage === 'cancelled' || http.status && http.status < 500 && stage !== 'dto' && http.status >= 400) return
-  if (stage === 'dto') recordDiagnostic('client.response.invalid', http.component, 'DTO', http)
-  else recordDiagnostic('client.http.failed', http.component, stage.toUpperCase(), http)
+  if (stage === 'dto') return recordDiagnostic('client.response.invalid', http.component, 'DTO', http)
+  return recordDiagnostic('client.http.failed', http.component, stage.toUpperCase(), http)
 }
