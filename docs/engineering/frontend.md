@@ -601,9 +601,11 @@ iPhone의 화면 구조를 고려합니다.
 
 **2026-12-14 · WORK 11 Phase C COMPLETE.** C-R01에서 공통 PC 4175와 LAN HTTPS 4176에 v0.9.2를 적용해 브라우저 진단 초기화 누락을 해결했다(HIGH · RESOLVED). 최소 지원 v0.4.1의 선택 업데이트로 양쪽 Chromium에서 Worker 전환과 실제 오류의 서버 수집을 확인했다. 기존 운동 데이터와 로그인 세션을 보존했고, iPhone 실기기는 UNVERIFIED다. [WORK 11 진행 상태](observability.md#work-11-진행-상태) · [C-R01 배포 및 검증](reports/WORK11-PHASE-C-R01-DIAGNOSTIC-DEPLOYMENT.md)
 
-**WORK 11 Phase D-R01.** Frontend 소스에서 HTTP 상태별 안내, 운동 시작·종료 확인, ACK 이후 조회 오류, 시작·업데이트 오류, 사용자용 오류 상세를 적용했다. 운동 원본·편집권과 기존 저장 및 재확인 계약을 사용한다. 진단 번호는 실제 접수 응답을 확인한 사건에서만 표시한다. 이 후보의 공통 배포 및 iPhone 실기기 검수는 별도다. [D-R01 구현과 검증](reports/WORK11-PHASE-D-ERROR-UX-POLICY.md#m-d-r01-구현과-검증)
+**WORK 11 Phase D-R01 · IMPLEMENTATION COMPLETE.** Frontend 소스에서 HTTP 상태별 안내, 운동 시작·종료 확인, ACK 이후 조회 오류, 시작·업데이트 오류, 사용자용 오류 상세를 적용했다. 운동 원본·편집권과 기존 저장 및 재확인 계약을 사용한다. 진단 번호는 실제 접수 응답을 확인한 사건에서만 표시한다. 이 후보의 공통 배포 및 iPhone 실기기 검수는 별도다. [D-R01 구현과 검증](reports/WORK11-PHASE-D-ERROR-UX-POLICY.md#m-d-r01-구현과-검증)
 
-**WORK 11 Phase D-R02.** 기존 공통 UI Preview의 `?errors=1`에 오류 선택 25개를 추가했다. 제품의 화면과 공통 조작을 기존 검수 진입점에서 메모리 fixture로 확인한다. 사용자 시각 검수와 실제 업무 복구 검증은 각각 기록한다. [오류 안내 Preview 보고서](reports/WORK11-PHASE-D-R02-ERROR-UX-PREVIEW.md)
+**WORK 11 Phase D-R02 · IMPLEMENTED.** 기존 공통 UI Preview의 `?errors=1`에서 오류 상태 25개를 합성 fixture로 확인할 수 있다. 사용자 시각 검수는 디로딩 설정 등과 함께 진행하도록 보류했다(**UI PREVIEW REVIEW — DEFERRED**). [오류 안내 Preview 보고서](reports/WORK11-PHASE-D-R02-ERROR-UX-PREVIEW.md)
+
+**2026-12-14 · WORK 11 기술 구현 COMPLETE.** 격리 Chromium에서 앱·공통 검수 진입점의 React 예외와 Worker 장애를 검증했다. 업데이트 적용은 제어 Worker의 릴리스와 활성화 완료를 확인한 뒤 다시 열린다. Worker 수정과 D-R01의 공통 환경 적용은 **PENDING — RELEASE VALIDATION**, iPhone 실기기는 **PENDING — DEVICE VALIDATION**이다. 다음 작업은 WORK 10 주간 일정 드래그 및 날짜 스와핑이다. [기술 마감과 인수인계](reports/WORK11-TECHNICAL-CLOSEOUT.md)
 
 **2026-12-13 · WORK 09 최종 마감.** v0.8.6 iPhone 설치형 PWA 사용자 검수에서 승인된 B안 자체 FLIP을 v0.9.0의 제품과 일반 Preview에 적용했다. 편집 가능한 설정 행 전체가 공통 버튼이다. Motion 의존성과 임시 비교 기능을 정리했다. 실기기 추가 최적화는 보류한다. [최종 마감과 검증](reports/WORK09-CLOSEOUT.md) · [R04 비교 이력](reports/WORK09-R04-DELOAD-INTERACTION-COMPARISON.md)
 
@@ -2150,7 +2152,7 @@ Task 009 5E는 새 의존성 없이 Vite 빌드 플러그인과 네이티브 Ser
 
 ### 11.5 PWA 업데이트
 
-**현재 구현.** 새 Service Worker는 정적 파일의 해시 검증을 끝낸 뒤 대기합니다. 사용자가 적용을 선택하고 운동·저장·다른 창 확인을 통과하면 확인된 워커를 활성화합니다. 제어권 전환을 확인한 뒤 현재 앱을 한 번 다시 불러옵니다. 활성화 시 이전 버전의 Overload 정적 캐시만 정리합니다. [worker](../../src/pwa/worker.js)
+**현재 구현.** 새 Service Worker는 정적 파일의 해시 검증을 끝낸 뒤 대기합니다. 사용자가 적용을 선택하고 운동·저장·다른 창 확인을 통과하면 확인된 워커를 활성화합니다. 실제 제어 Worker의 릴리스 ID·버전과 활성화 완료를 확인한 뒤 현재 앱을 한 번 다시 불러옵니다. 이전 버전의 Overload 정적 캐시는 활성화 완료 기록을 남긴 뒤 정리합니다. [Worker](../../src/pwa/worker.js)
 
 **Frontend 연동.** 시작·복귀·설정 조회에서 공개 서버 정책을 확인하고, 선택 업데이트 모달과 필수 업데이트 차단 화면을 표시합니다. 설치 도움말은 기존 앱 관리에서 제공합니다. [버전 상태](../../src/pwa/registration.ts) · [앱 관리](../../src/pwa/PwaStatus.tsx)
 

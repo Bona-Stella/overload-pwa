@@ -13,6 +13,7 @@ const browser = new Set([
   'workout-tab-refresh.test.mjs',
   'workspace-boundary.test.mjs',
   'settings-reload.test.mjs', // Also covers RELEASE using real Service Workers.
+  'work11-browser.test.mjs',
 ])
 const timing = new Set(['rest-audio.test.mjs'])
 const [scope, ...options] = process.argv.slice(2)

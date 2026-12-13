@@ -4,6 +4,8 @@
 
 **공식 마감 2026-12-14 KST · Phase C COMPLETE · 브라우저 진단 HIGH RESOLVED.** [최종 배포 및 검증 근거](WORK11-PHASE-C-R01-DIAGNOSTIC-DEPLOYMENT.md) · [WORK 11 진행 상태](../observability.md#work-11-진행-상태)
 
+C05-02·08·11·12·13의 격리 Chromium 후속 판정과 Backend API 문서 감사 결과는 [WORK 11 기술 마감](WORK11-TECHNICAL-CLOSEOUT.md)에 기록했다. 아래 표는 Phase C 당시의 판정이다.
+
 ## A. 요약
 
 **실제 SNAPSHOT·FINISH 커밋 뒤 ACK 유실을 재현했다.** DB commit, 200 헤더 뒤 전달 절단, 로컬 원본 보존, 상세 재확인과 중복 적용 방지를 확인했다. DB 풀 고갈·쿼리 제한·잠금·교착·롤백, 프로세스 종료, 네트워크와 로그 실패의 원인별 증거도 확보했다.
@@ -243,4 +245,4 @@ iPhone Safari와 홈 화면 설치형은 UNVERIFIED다. 실기기 승인에서�
 
 - Phase C 실험의 제품 변경은 공통 검수 진입점, 조회기 및 관련 회귀·문서다. C-R01에서 공통 PWA 버전을 v0.9.2로 올렸다. 두 작업은 기존 Phase B·R01·R02 작업 트리를 보존했고 Backend 제품 코드·의존성을 유지했다. Stage·commit·push와 실제 운영 배포는 수행하지 않았다.
 - PWA HEAD 21c6084, Backend HEAD 298f751. 양쪽은 main이 origin보다 2커밋 앞인 시작 상태를 유지했다. 브라우저·격리 결과는 보고서에 명시한 범위에서만 사용한다.
-- iPhone Safari 및 홈 화면 설치형 PWA, 실제 React render throw, 일부 Worker 장애와 OS 전체 중단의 미검증 범위는 [시나리오 결과표](#c-시나리오-결과표)와 각 절에 기록했다. 기존 75개 시나리오 판정은 PASS 50건, PARTIAL 23건, UNVERIFIED 2건이다. 과거 서버 중단의 직접 원인은 UNKNOWN이다. [Phase D 인수인계](#m-phase-d-인수인계)
+- Phase C 당시 75개 시나리오 판정은 PASS 50건, PARTIAL 23건, UNVERIFIED 2건이다. 실제 React render throw와 일부 Worker 장애는 이후 격리 Chromium에서 검증했다. iPhone Safari 및 홈 화면 설치형 PWA는 **PENDING — DEVICE VALIDATION**이다. OS 전체 중단은 Phase C에서 검증하지 못했고 과거 서버 중단의 직접 원인은 **UNKNOWN**이다. [시나리오 결과표](#c-시나리오-결과표) · [후속 Chromium 판정](WORK11-TECHNICAL-CLOSEOUT.md#격리-chromium-판정) · [후속 검수](WORK11-TECHNICAL-CLOSEOUT.md#후속-검수)

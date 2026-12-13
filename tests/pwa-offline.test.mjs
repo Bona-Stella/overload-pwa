@@ -189,7 +189,7 @@ function worker({version=3,wrongBytes=false,extraPaths=[],windows=[]}={}){
   const lifecycle=[]
   const self={location:{origin:'https://example.test'},clients:{matchAll:async()=>windows,claim:async()=>lifecycle.push('claim')},
     skipWaiting:async()=>lifecycle.push('skipWaiting'),addEventListener:(type,fn)=>events[type]=fn}
-  runInNewContext(template.replace('__SHELL_CONFIG__',JSON.stringify(config)),{self,indexedDB:idb,AbortSignal,URL,Uint8Array,crypto:webcrypto,caches:{open:async()=>cache,keys:async()=>['overload-static-shell-v1-old','other-app-cache'],delete:async name=>deletes.push(name)},fetch:async(path,options)=>{net.push({path,options});return new Response(wrongBytes?'personal or wrong deploy':bytes)}})
+  runInNewContext(template.replace('__SHELL_CONFIG__',JSON.stringify(config)),{self,indexedDB:idb,AbortSignal,URL,Response,Uint8Array,crypto:webcrypto,caches:{open:async()=>cache,match:cache.match,keys:async()=>['overload-static-shell-v1-old','other-app-cache'],delete:async name=>deletes.push(name)},fetch:async(path,options)=>{net.push({path,options});return new Response(wrongBytes?'personal or wrong deploy':bytes)}})
   const install=()=>{let pending;events.install({waitUntil:p=>pending=p});return pending}
   const fetchPath=(path,{mode='cors',method='GET'}={})=>{let result;events.fetch({request:{url:new URL(path,self.location.origin).href,mode,method},respondWith:p=>result=p});return result}
   const activate=()=>{let pending;events.activate({waitUntil:p=>pending=p});return pending}
@@ -231,11 +231,13 @@ test('worker claims a verified consenting window and preserves workout storage',
   assert.equal((await multiple.apply('test','CHECK_RELEASE_WINDOW')).error,'other-windows')
   assert.deepEqual(multiple.lifecycle,[])
   const single=worker({windows:[{id:'primary'}]})
+  assert.equal((await single.apply('test','GET_RELEASE')).activated,false)
   assert.equal(await single.apply('wrong-build'),undefined)
   assert.equal((await single.apply('test','CHECK_RELEASE_WINDOW')).id,'test')
   assert.deepEqual(single.lifecycle,[])
   assert.equal((await single.apply('test')).id,'test')
   await single.activate()
+  assert.equal((await single.apply('test','GET_RELEASE')).activated,true)
   assert.deepEqual(single.lifecycle,['skipWaiting','claim'])
   const uncontrolled=worker({windows:[{id:'primary'}]})
   assert.equal((await uncontrolled.apply('test','CLAIM_RELEASE')).id,'test')

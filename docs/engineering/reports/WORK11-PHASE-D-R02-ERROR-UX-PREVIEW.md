@@ -1,6 +1,6 @@
 # OVERLOAD WORK 11 Phase D-R02 · 오류 안내 UI Preview
 
-2026-12-14 KST · 사용자 검수 대기
+2026-12-14 KST · **IMPLEMENTED** · **UI PREVIEW REVIEW — DEFERRED**. 오류 안내는 디로딩 설정 등과 함께 일괄 검수한다. [WORK 11 후속 검수](WORK11-TECHNICAL-CLOSEOUT.md#후속-검수)
 
 ## 검수 진입
 

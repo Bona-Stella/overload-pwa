@@ -204,7 +204,7 @@ export function dismissUpdate() {
   set({ prompt: false })
 }
 
-function askWorker(worker: ServiceWorker, message: object): Promise<{ id?: string; version?: string; error?: string }> {
+function askWorker(worker: ServiceWorker, message: object): Promise<{ id?: string; version?: string; activated?: boolean; error?: string }> {
   return new Promise((resolve, reject) => {
     const channel = new MessageChannel()
     const timeout = setTimeout(() => {
@@ -292,11 +292,9 @@ export async function applyUpdate(checkSafety: () => Promise<UpdateBlock | undef
     const decision = await askWorker(candidate, { type, id: published.id })
     if (decision.id !== published.id) { fail(decision.error === 'other-windows' ? 'other-windows' : 'activation'); return }
     for (let elapsed = 0; navigator.serviceWorker.controller !== candidate && elapsed < 12_000; elapsed += 150) await wait(150)
-    if (navigator.serviceWorker.controller !== candidate) {
-      const controlled = navigator.serviceWorker.controller
-      const actual = controlled && await askWorker(controlled, { type: 'GET_RELEASE' })
-      if (!actual || actual.id !== published.id || actual.version !== published.version) { fail('activation'); return }
-    }
+    const controlled = navigator.serviceWorker.controller
+    const actual = controlled && await askWorker(controlled, { type: 'GET_RELEASE' })
+    if (!actual?.activated || actual.id !== published.id || actual.version !== published.version) { fail('activation'); return }
     saveStored(appliedKey, published, true)
     if (recovery) window.location.replace('/')
     else window.location.reload()

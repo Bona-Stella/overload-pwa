@@ -660,7 +660,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         let before = await evaluate('performance.timeOrigin')
         if (recoveryUpdate) {
           await until(() => textIs('최신 앱 파일을 다운로드하거나 확인하지 못했어요.'), 'old document remains in failed download state')
-          await button('다시 시도', 'dialog[open]')
+          await button('업데이트 다시 시도', 'dialog[open]')
           await until(() => textIs('최신 앱 파일을 다운로드하거나 확인하지 못했어요.'), 'old document still fails after retry')
           assert.equal(await evaluate("document.querySelector('meta[name=overload-release]').content"), 'v' + currentVersion)
           releaseUnavailable = false
@@ -688,7 +688,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
           channel.port1.onmessage = event => resolve(event.data)
           navigator.serviceWorker.controller.postMessage({ type: 'GET_RELEASE' }, [channel.port2])
         })`)
-        assert.deepEqual(workerRelease, { version: nextVersion, id: release.id })
+        assert.deepEqual(workerRelease, { version: nextVersion, id: release.id, activated: true })
         const applied = await evaluate('performance.timeOrigin')
         await verifyLatest()
         assert.equal(await evaluate('performance.timeOrigin'), applied)
@@ -748,7 +748,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       served = nextDirectory
       const startAttempt = { ...scope, request: start, requestJson: JSON.stringify(start) }
       await idbRequest('startAttempts', 'put', startAttempt)
-      await button('다시 시도')
+      await button('업데이트 다시 시도')
       await until(() => textIs('운동 기록 저장 후 업데이트해 주세요.'), 'durable START prevents activation')
       assert.equal(await evaluate('document.querySelector("meta[name=overload-release]").content'), 'v' + currentVersion)
       await idbRequest('startAttempts', 'delete', key)
@@ -777,7 +777,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         return !targetInfos.some(target => target.targetId === other.targetId)
       }, 'second window closed')
       const beforeApply = await evaluate('performance.timeOrigin')
-      await button('다시 시도')
+      await button('업데이트 다시 시도')
       try { await afterNavigation(beforeApply) }
       catch (error) { throw new Error('Update did not navigate: ' + await evaluate("document.querySelector('dialog[open]')?.innerText"), { cause: error }) }
       await ready()
@@ -790,7 +790,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         const channel = new MessageChannel()
         channel.port1.onmessage = event => resolve(event.data)
         navigator.serviceWorker.controller.postMessage({ type: 'GET_RELEASE' }, [channel.port2])
-      })`), { version: nextVersion, id: release.id })
+      })`), { version: nextVersion, id: release.id, activated: true })
       const applied = await evaluate('performance.timeOrigin')
       await openSettings()
       assert.ok(await runningVersion(nextVersion))

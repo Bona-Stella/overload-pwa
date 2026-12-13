@@ -4,16 +4,20 @@
 
 ## WORK 11 진행 상태
 
-2026-12-14 KST 기준
+**2026-12-14 KST · WORK 11 기술 구현 COMPLETE.** [최종 기술 마감 및 인수인계](reports/WORK11-TECHNICAL-CLOSEOUT.md)
 
 | 단계 | 상태 | 근거 |
 |---|---|---|
 | Phase A · 관측성 조사 | COMPLETE | [조사 및 발견 사항](reports/WORK11-PHASE-A-OBSERVABILITY-AUDIT.md) |
 | Phase B · 구조화 로그 및 장애 추적 기반 | COMPLETE | [구현과 검증](reports/WORK11-PHASE-B-OBSERVABILITY.md) · [R01 라이브러리 검토](reports/WORK11-PHASE-B-R01-LIBRARY-ADOPTION-REVIEW.md) · [R02 표준 라이브러리 적용](reports/WORK11-PHASE-B-R02-LIBRARY-ADOPTION.md) |
-| Phase C · 실제 장애 추적과 수집 검증 | COMPLETE · 브라우저 진단 HIGH RESOLVED | [최종 추적 보고서](reports/WORK11-PHASE-C-FAULT-TRACE-VALIDATION.md) · [C-R01 최종 배포 및 검증](reports/WORK11-PHASE-C-R01-DIAGNOSTIC-DEPLOYMENT.md) |
-| Phase D · 사용자 오류 UI와 복구 | D-R01 Frontend 소스 후보 · 공통 배포 및 실기기 검수 대기 | [구현 및 검증](reports/WORK11-PHASE-D-ERROR-UX-POLICY.md#m-d-r01-구현과-검증) |
+| Phase C · 실제 장애 추적과 수집 검증 | COMPLETE | [최종 추적 보고서](reports/WORK11-PHASE-C-FAULT-TRACE-VALIDATION.md) |
+| Phase C-R01 · 브라우저 진단 배포 | COMPLETE · HIGH RESOLVED | [공통 v0.9.2 배포 및 검증](reports/WORK11-PHASE-C-R01-DIAGNOSTIC-DEPLOYMENT.md) |
+| Phase C 후속 · React 및 Worker 장애 검증 | COMPLETE | [격리 Chromium 판정](reports/WORK11-TECHNICAL-CLOSEOUT.md#격리-chromium-판정) |
+| API Docs · 감사 및 보완 | COMPLETE | [제품 HTTP 경로 114/114 및 루프백 관리 경로](../../../overload-server/docs/api/README.md) |
+| Phase D-R01 · 오류 안내와 운동 복구 | IMPLEMENTATION COMPLETE | [구현 및 검증](reports/WORK11-PHASE-D-ERROR-UX-POLICY.md#m-d-r01-구현과-검증) |
+| Phase D-R02 · 오류 안내 Preview | IMPLEMENTED | [오류 안내 Preview](reports/WORK11-PHASE-D-R02-ERROR-UX-PREVIEW.md) |
 
-Phase C의 75개 시나리오 판정과 검증 한계는 최종 추적 보고서에 있다. iPhone Safari 및 설치형 PWA, 실제 React render throw, 일부 Worker 장애는 미검증이며 과거 서버 중단 원인은 UNKNOWN이다. [검증 범위와 한계](reports/WORK11-PHASE-C-FAULT-TRACE-VALIDATION.md#o-최종-상태)
+사용자 시각 검수는 **UI PREVIEW REVIEW — DEFERRED**, iPhone Safari·설치형 PWA는 **PENDING — DEVICE VALIDATION**, Worker 수정과 D-R01의 공통 환경 적용은 **PENDING — RELEASE VALIDATION**이다. 과거 서버 중단 원인은 **UNKNOWN**이다. 다음 작업은 WORK 10의 주간 일정 드래그 및 날짜 스와핑이며, 이후 WORK 12에서 설정의 고객지원 및 정보 영역을 다룬다. [후속 검수](reports/WORK11-TECHNICAL-CLOSEOUT.md#후속-검수) · [다음 작업](reports/WORK11-TECHNICAL-CLOSEOUT.md#다음-작업)
 
 ## 구조화 기록
 

@@ -41,7 +41,7 @@ PC에는 합성 TypeError를, LAN에는 합성 RangeError의 미처리 Promise r
 
 - Phase C에서 실측한 DTO·원래 API ID 보존, Worker INSTALL/HASH, 503→429→204 및 동일 ID 유지, 운동 BODY/ACK_UNKNOWN/READBACK, 로컬 원본과 진단 실패의 독립성을 재사용했다. 이번에는 새 공개 자산의 초기화·수집과 선택 업데이트에 집중했다.
 - 현재 공개 앱의 익명 실행과 공개 조회를 확인했다. 공통 계정 로그인·로그아웃, 운동 저장, 기기 상태 변경, 장애 주입은 수행하지 않았다. 기존 세션과 운동 데이터는 배포 전후 지문으로 대조했다.
-- iPhone Safari 및 홈 화면 설치형 PWA는 UNVERIFIED다. 실제 React render throw, Worker Cache Storage 실패, 메시지 상실 및 활성화 실패의 세부 변형은 Phase C의 미검증 범위에 남아 있다. 과거 서버 중단의 직접 원인은 UNKNOWN이다. 전체 FAST, Backend 통합 검사, Phase C의 75개 시나리오는 반복하지 않았다. [시나리오 결과표](WORK11-PHASE-C-FAULT-TRACE-VALIDATION.md#c-시나리오-결과표) · [Frontend·PWA 검증 한계](WORK11-PHASE-C-FAULT-TRACE-VALIDATION.md#h-frontendpwa)
+- iPhone Safari 및 홈 화면 설치형 PWA는 UNVERIFIED다. 실제 React render throw, Worker Cache Storage 실패, 메시지 상실 및 활성화 실패의 세부 변형은 이 배포 검증 당시 미검증이었다. 이후 격리 Chromium에서 통과했다. [C05 후속 판정](WORK11-TECHNICAL-CLOSEOUT.md#격리-chromium-판정) 과거 서버 중단의 직접 원인은 UNKNOWN이다. 전체 FAST, Backend 통합 검사, Phase C의 75개 시나리오는 반복하지 않았다. [시나리오 결과표](WORK11-PHASE-C-FAULT-TRACE-VALIDATION.md#c-시나리오-결과표) · [Frontend·PWA 검증 한계](WORK11-PHASE-C-FAULT-TRACE-VALIDATION.md#h-frontendpwa)
 
 ## DB와 실행 변경
 

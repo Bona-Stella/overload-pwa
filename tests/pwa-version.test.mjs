@@ -94,7 +94,8 @@ test('optional prompt dismissal, actual build verification, required policy pers
   online = true
   published = { version: '0.3.0', id: 'b'.repeat(24), appFiles: ['/assets/index-new.js'] }
   carrier = { postMessage(message, [port]) {
-    if (message.type === 'GET_RELEASE') port.postMessage({ id: published.id, version: published.version })
+    if (message.type === 'GET_RELEASE') port.postMessage({ id: published.id, version: published.version,
+      activated: serviceWorker.controller === carrier })
     else {
       activations++
       if (activateError) port.postMessage({ error: 'activation' })
