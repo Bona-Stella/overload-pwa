@@ -14,7 +14,7 @@ import { ActionDialog } from '../components/common-ui/ActionDialog.tsx'
 import wordmark from '../assets/OVERLOAD_white_transparent_4x.png'
 import { appVersion } from './version-policy.ts'
 import { applyUpdate, dismissUpdate, pwaSnapshot, registerUpdateSafety, subscribePwa } from './registration.ts'
-import type { UpdateBlock } from './registration.ts'
+import type { UpdateBlock, UpdateRecovery, UpdateResumeStage } from './registration.ts'
 import { ProgressText } from '../components/common-ui/ProgressText.tsx'
 import { useDelayedPending } from '../components/useDelayedPending.ts'
 import styles from './AppUpdateBoundary.module.css'
@@ -48,17 +48,41 @@ function UpdateInfo({ required, current, latest }: {
   </>
 }
 
-export function AppUpdateBoundary({ children, checkSafety }: {
-  children: ReactNode; checkSafety: (cooperative?: boolean) => Promise<UpdateBlock | undefined>
+const discardNotice = {
+  workout: '이 기기에만 있는 운동 입력과 아직 전송되지 않은 수행 기록이 사라져요.',
+  start: '이 기기에 남은 운동 시작 요청을 지워요.',
+  closed: '이 기기에 남은 기록 변경 요청을 지워요. 서버에 반영되지 않은 변경은 사라져요.',
+}
+
+export function AppUpdateBoundary({ children, checkSafety, recovery }: {
+  children: ReactNode; checkSafety: (cooperative?: boolean, resume?: UpdateResumeStage) => Promise<UpdateBlock | undefined>
+  recovery?: () => Promise<UpdateRecovery | null>
 }) {
   const state = useSyncExternalStore(subscribePwa, pwaSnapshot, pwaSnapshot)
   const safety = useRef(checkSafety)
+  const [discard, setDiscard] = useState<UpdateRecovery['kind']>()
+  const pendingDiscard = useRef<((confirmed: boolean) => void) | null>(null)
   useLayoutEffect(() => { safety.current = checkSafety }, [checkSafety])
   useLayoutEffect(() => registerUpdateSafety(() => safety.current(true)), [])
-  return <AppUpdateView state={state} currentVersion={state.recoveryFrom ?? appVersion} revealStartup
-    onApply={() => applyUpdate(checkSafety)} onCooperate={() => applyUpdate(() => checkSafety(true), true)} onDismiss={dismissUpdate}>
+  useLayoutEffect(() => () => pendingDiscard.current?.(false), [])
+  const confirm = (kind: UpdateRecovery['kind']) => new Promise<boolean>(resolve => {
+    pendingDiscard.current = resolve
+    setDiscard(kind)
+  })
+  const decide = (confirmed: boolean) => {
+    const resolve = pendingDiscard.current
+    pendingDiscard.current = null
+    setDiscard(undefined)
+    resolve?.(confirmed)
+  }
+  return <><AppUpdateView state={state} currentVersion={state.recoveryFrom ?? appVersion} revealStartup
+    onApply={() => applyUpdate(resume => safety.current(false, resume), false, recovery && { check: recovery, confirm })}
+    onCooperate={() => applyUpdate(() => safety.current(true), true)} onDismiss={dismissUpdate}>
     {children}
   </AppUpdateView>
+  {discard && <ActionDialog open kind="destructive" title="이 기기의 작업을 지우고 업데이트할까요?"
+    description={<><p>{discardNotice[discard]}</p><p>서버에 저장된 운동 기록은 유지돼요.</p></>}
+    cancelLabel="취소" confirmLabel="지우고 업데이트" onDismiss={() => decide(false)} onConfirm={() => decide(true)} />}</>
 }
 
 type UpdateViewState = Pick<ReturnType<typeof pwaSnapshot>, 'kind' | 'policy' | 'issue' | 'issueDetails' | 'version' | 'applying' | 'prompt' | 'notes' | 'cooperating' | 'cooperationProgress'>
@@ -99,7 +123,8 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
   </div>
   const deferred = state.issue && ['other-windows', 'cooperation-blocked', 'workout', 'unsaved', 'unknown'].includes(state.issue)
   const info = <><UpdateInfo required={required} current={currentVersion ?? ''} latest={latest ?? ''} />
-    {state.issue && <StatusNotice error={!deferred}>{deferred ? '업데이트를 잠시 미뤘어요.' : '업데이트를 완료하지 못했어요.'} {issueText[state.issue === 'other-windows' && !onCooperate ? 'cooperation-blocked' : state.issue]}</StatusNotice>}
+    {state.issue && <StatusNotice error={!deferred}>{deferred ? '업데이트를 잠시 미뤘어요.' : '업데이트를 완료하지 못했어요.'} {issueText[state.issue === 'other-windows' && !onCooperate ? 'cooperation-blocked' : state.issue]}
+      {required && ['workout', 'unsaved', 'unknown'].includes(state.issue) && ' 다시 시도하면 운동 저장 상태를 확인해요.'}</StatusNotice>}
     <ErrorDetails details={state.issueDetails} inline />
   </>
   const hint = <p className={styles.hint} data-required={required}><FeedbackIcon name={required ? 'warning' : 'info'} />

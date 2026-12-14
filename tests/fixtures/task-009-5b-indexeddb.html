@@ -15,6 +15,7 @@ import { LocalWorkoutController } from '/src/features/workout-local/controller.t
 import { acquireEditor } from '/src/features/workout-local/lock.ts'
 import { checkpointSessionClock } from '/src/features/workout-local/session-clock.ts'
 import * as m from '/src/features/workout-local/model.ts'
+import { acceptFinish, intendFinish, matchesFinish, sealFinish } from '/src/features/workout-local/sync-state.ts'
 import { localKey } from '/src/features/workout-local/types.ts'
 import { scope, session, start, SESSION_EXERCISE as E, OTHER, bootstrap } from './workout-online-data.mjs'
 const database='overload.test.task009.5b', result=document.querySelector('#result'), now=Date.parse('2026-10-31T12:10:00.000Z')
@@ -84,7 +85,75 @@ document.querySelector('#run').onclick=async()=>{
     const auto=session({...returned,status:'AUTO_CLOSED',closedAt:new Date(now+30000).toISOString(),version:'3'})
     await store.saveSession(s,auto)
     check(await store.readLocal(returnedKey)===null&&await store.readLocal(keyOf(otherAccount))&&await store.readLocal(keyOf(otherGeneration))&&await store.readLocal(key),'AUTO_CLOSED cleanup stays in account, generation and session')
+    check(await second.saveSession(s,returned)===false,'late ACTIVE cannot reopen AUTO_CLOSED')
     passed.push('기기 A → B → A와 AUTO_CLOSED 확인 후 무효 사본만 폐기')
+    for (const observation of ['ACK', 'READBACK']) {
+      const active=session({...s,id:crypto.randomUUID()}), finishKey=keyOf(active)
+      await store.saveSession(active,active)
+      const opened=await store.openLocal(active,()=>true)
+      const intended=change(opened,x=>intendFinish(x,now))
+      await store.saveLocal(intended,opened.editVersion,()=>true)
+      const sealed=change(intended,sealFinish)
+      await store.saveSyncLocal(sealed,intended.editVersion,()=>true)
+      check((await second.readLocal(finishKey)).finish.requestJson===sealed.finish.requestJson,'sealed FINISH survives before confirmation')
+      const endedAt=sealed.finish.endedAt
+      const assessment={schemaVersion:2,ruleVersion:'task009-completion-v2',sessionVersion:'1',assessedAt:endedAt,overallWeightPlanComplete:false,exercises:[],pendingApprovals:[]}
+      if(observation==='ACK') {
+        const accepted=change(sealed,x=>acceptFinish(x,{...finishKey,status:'FINISHED',acceptedLocalRevision:sealed.localRevision,version:'1',currentVersion:'1',
+          endedAt,closedAt:endedAt,snapshotSavedAt:endedAt,lastWorkoutSyncedAt:endedAt,duplicate:false,deletedAt:null,
+          completionAssessment:assessment,achievement:null,approvalResults:[]}))
+        await store.saveSyncLocal(accepted,sealed.editVersion,()=>true)
+      } else {
+        const closed={...active,status:'FINISHED',version:'1',endedAt,closedAt:endedAt,localRevision:sealed.localRevision,
+          completionAssessment:assessment,snapshot:{...active.snapshot,state:sealed.finish.request.snapshot}}
+        check(matchesFinish(sealed,closed),'lost response verified against exact FINISH')
+        await store.saveSession(active,closed)
+      }
+      check(await second.readLocal(finishKey)===null,observation+' deletes the full document')
+      const copy=(await second.copies(active)).find(value=>value.sessionId===active.id)
+      check(copy.server.status==='FINISHED'&&!('snapshot' in copy.server)&&!('initialPlan' in copy.server),observation+' keeps only a writer fence')
+      check(await second.saveSession(active,active)===false,observation+' ignores a late ACTIVE response')
+      let denied=false;try{await second.saveSyncLocal(change(sealed,()=>{}),sealed.editVersion,()=>true)}catch(error){denied=error instanceof LocalWriteBlocked}
+      check(denied,observation+' denies a late local write')
+    }
+    const invalidated=session({...s,id:crypto.randomUUID()})
+    await store.saveSession(invalidated,invalidated)
+    await store.openLocal(invalidated,()=>true)
+    await store.discardLocal(keyOf(invalidated))
+    check(await second.readLocal(keyOf(invalidated))===null&&await second.saveSession(invalidated,invalidated)===false,'confirmed invalid writer stays discarded')
+    check(await second.saveSession(invalidated,{...invalidated,version:'1',writerEpoch:'1',editorDeviceId:OTHER}), 'fresh writer is accepted')
+    passed.push('FINISH ACK 및 응답 유실 후 확정에만 전체 사본 폐기, 늦은 쓰기·이전 편집권 복구 방지')
+    const body={dataGeneration:s.dataGeneration,expectedVersion:'1'}
+    const correction={userId:s.userId,dataGeneration:s.dataGeneration,sessionId:invalidated.id,kind:'delete',body,requestJson:JSON.stringify(body),status:'PENDING'}
+    await store.saveClosedWrite(correction,null,()=>true)
+    check((await second.closedWrite(s,invalidated.id)).requestJson===correction.requestJson,'fixed closed request retained during confirmation')
+    await store.saveClosedWrite({...correction,status:'CONFIRMED'},correction,()=>true)
+    check(await second.closedWrite(s,invalidated.id)===null,'confirmed closed request slot is empty')
+    passed.push('종료 기록의 결과 미확정 요청 보존 및 확인 뒤 해당 슬롯 폐기')
+    const recoveryStore=new WorkoutStore(indexedDB,()=>s.editorDeviceId,database+'.recovery')
+    try{
+      await recoveryStore.deviceId()
+      const active=session({...s,id:crypto.randomUUID()}), recoveryKey=keyOf(active)
+      await recoveryStore.saveSession(active,active)
+      const initial=await recoveryStore.openLocal(active,()=>true)
+      const draft=change(initial,x=>m.editDraft(x,E,1,{weight:'62.5',reps:'6'}))
+      await recoveryStore.saveLocal(draft,initial.editVersion,()=>true)
+      const target=await recoveryStore.recoveryForRequiredUpdate(active,active.editorDeviceId,active)
+      check(target?.kind==='workout','scoped recovery target')
+      for(const abort of [true,false]){
+        let rejected=false
+        try{await recoveryStore.discardForRequiredUpdate(active,active.editorDeviceId,active,target,()=>false,abort?AbortSignal.abort():new AbortController().signal)}catch(e){rejected=e instanceof LocalWriteBlocked}
+        check(rejected&&(await recoveryStore.readLocal(recoveryKey)).editVersion===draft.editVersion,'cancelled discard preserves stored draft')
+      }
+      await recoveryStore.discardForRequiredUpdate(active,active.editorDeviceId,active,target,()=>true,new AbortController().signal)
+      check(await recoveryStore.readLocal(recoveryKey)===null,'just the local document is discarded')
+      await recoveryStore.saveSession(active,active)
+      const reopened=await recoveryStore.openLocal(active,()=>true)
+      let denied=false
+      try{await recoveryStore.saveLocal(change(draft,x=>m.editDraft(x,E,2,{weight:'69',reps:'6'})),draft.editVersion,()=>true)}catch(e){denied=e instanceof LocalWriteBlocked}
+      check(denied&&BigInt(reopened.editVersion)>BigInt(draft.editVersion)&&Object.keys(reopened.drafts).length===0,'late save cannot replace the server baseline after discard')
+      passed.push('필수 업데이트 폐기 취소 시 원본 보존, 확인 후 동일 편집권의 늦은 저장 차단')
+    }finally{await recoveryStore.close()}
     const ownSession=session({...s,id:crypto.randomUUID()}), ownKey=keyOf(ownSession);await store.saveSession(s,ownSession)
     let held=true;controller=new LocalWorkoutController(store,()=>true,async()=>({held:()=>held,release(){held=false}}));await controller.open(ownSession,bootstrap.settings)
     controller.draft(E,1,{weight:'62.500000',reps:'9'});await controller.settled()
@@ -109,6 +178,8 @@ document.querySelector('#run').onclick=async()=>{
     check(preparationId!==E&&!m.weightStarted(prepared,preparationId),'destination remains in preparation')
     passed.push('완료와 자동 이동 원자 저장 및 다음 종목 준비 상태 유지')
     controller.stop();controller=null
+    const pendingDraft=change(w,x=>m.editDraft(x,E,5,{weight:'00061.250000',reps:'0007'}))
+    await store.saveLocal(pendingDraft,w.editVersion,()=>true);w=pendingDraft
     const proof={key,baseInitialPlan:base.initialPlan,revision:w.localRevision,editVersion:w.editVersion,cardioId:c,recordIds:w.snapshot.performedSets.map(x=>x.id),
       preparationKey:ownKey,preparationId,preparationAt:new Date(preparationAt).toISOString(),warmupAt:new Date(now).toISOString()}
     sessionStorage.setItem('phase5b-idb-proof',JSON.stringify(proof))
@@ -119,7 +190,7 @@ document.querySelector('#restore').onclick=async()=>{
   const proof=JSON.parse(sessionStorage.getItem('phase5b-idb-proof')??'null'),store=new WorkoutStore(indexedDB,()=>crypto.randomUUID(),database)
   try{check(proof,'run first');const w=await store.readLocal(proof.key)
     check(w.localRevision===proof.revision&&w.editVersion===proof.editVersion,'revision reload');check(JSON.stringify(w.initialPlan)===JSON.stringify(proof.baseInitialPlan),'initial immutability')
-    check(w.drafts[E+':1'].weight==='00062.500000'&&w.drafts[E+':1'].reps==='0008','draft original reload');check(w.snapshot.performedSets.map(x=>x.id).join()===proof.recordIds.join(),'record UUID reload')
+    check(w.drafts[E+':5']?.weight==='00061.250000'&&w.drafts[E+':5']?.reps==='0007','draft original reload');check(w.snapshot.performedSets.map(x=>x.id).join()===proof.recordIds.join(),'record UUID reload')
     check(w.cancelled.sets.length===1&&m.exerciseRest(w,E)&&w.timers[proof.cardioId].runningSince&&w.timers[proof.cardioId].accumulatedMs===3000&&w.timers[proof.cardioId].distance==='0001.250000','timer tombstone reload')
     const prepared=await store.readLocal(proof.preparationKey)
     check(prepared.warmupCompletedAt===proof.warmupAt&&prepared.currentExerciseId===proof.preparationId&&m.preparationCompletedAt(prepared,proof.preparationId)===proof.preparationAt
@@ -139,7 +210,7 @@ if(mode==='holder'){
   window.addEventListener('message',event=>{if(event.origin===location.origin&&event.data?.phase5b==='release'){lease?.release();opener.postMessage({phase5b:'released'},location.origin)}})
 }else if(mode==='probe'){
   const other=await acquireEditor(lockKey);opener.postMessage({phase5b:'probed',readOnly:!other},location.origin);other?.release()
-}else if(mode==='suite'){
+}else if(mode==='suite'||mode==='lifecycle'){
   if(sessionStorage.getItem('phase5b-stage')!=='restore'){
     await document.querySelector('#run').onclick()
     if(result.textContent.startsWith('PASS')){sessionStorage.setItem('phase5b-suite-result',result.textContent);sessionStorage.setItem('phase5b-stage','restore');location.reload()}
@@ -149,11 +220,15 @@ if(mode==='holder'){
       const restore=result.textContent;let holder,probe
       const waitFor=kind=>new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(Error('Web Locks tab timeout '+kind)),10000);const handler=event=>{if(event.origin===location.origin&&event.data?.phase5b===kind){clearTimeout(timeout);window.removeEventListener('message',handler);resolve(event.data)}};window.addEventListener('message',handler)})
       try{
-        const held=waitFor('held');holder=window.open(location.pathname+'?auto=holder','phase5b-holder');check((await held).ok,'holder lock')
-        const probed=waitFor('probed');probe=window.open(location.pathname+'?auto=probe','phase5b-probe');check((await probed).readOnly,'second tab readonly')
-        const released=waitFor('released');holder.postMessage({phase5b:'release'},location.origin);await released
-        const afterRelease=await acquireEditor(lockKey);check(afterRelease,'release reacquisition');afterRelease.release()
-        result.textContent=sessionStorage.getItem('phase5b-suite-result')+'\n'+restore+'\nPASS 실제 두 탭 Web Locks: 동시 편집 차단·해제 후 재획득\nBROWSER_SUITE_PASS'
+        let locksResult=''
+        if(mode==='suite'){
+          const held=waitFor('held');holder=window.open(location.pathname+'?auto=holder','phase5b-holder');check((await held).ok,'holder lock')
+          const probed=waitFor('probed');probe=window.open(location.pathname+'?auto=probe','phase5b-probe');check((await probed).readOnly,'second tab readonly')
+          const released=waitFor('released');holder.postMessage({phase5b:'release'},location.origin);await released
+          const afterRelease=await acquireEditor(lockKey);check(afterRelease,'release reacquisition');afterRelease.release()
+          locksResult='\nPASS 실제 두 탭 Web Locks: 동시 편집 차단·해제 후 재획득'
+        }
+        result.textContent=sessionStorage.getItem('phase5b-suite-result')+'\n'+restore+locksResult+'\nBROWSER_SUITE_PASS'
       }catch(error){result.textContent='FAIL '+error.stack}finally{holder?.close();probe?.close();sessionStorage.removeItem('phase5b-stage')}
     }
   }

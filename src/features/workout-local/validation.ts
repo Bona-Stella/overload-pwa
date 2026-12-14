@@ -1,6 +1,6 @@
 import * as v from '../workout-online/validation.ts'
 import type { InitialPlan } from '../workout-online/types.ts'
-import type { LocalWorkout } from './types.ts'
+import { slotKey, type LocalWorkout } from './types.ts'
 import { isRestMiddleSeconds, isRestVolume, REST_TEST_MIDDLE_SECONDS } from '../workout-flow/rest-alerts.ts'
 const dictionary = (value: unknown, guard: (x: unknown) => boolean) => v.object(value) && Object.values(value).every(guard)
 const ms = (x: unknown) => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0
@@ -25,12 +25,63 @@ function finish(value: unknown, owner: Record<string, unknown>, plan: InitialPla
   if (!v.object(r) || r.dataGeneration !== owner.dataGeneration || r.editorDeviceId !== owner.editorDeviceId || r.writerEpoch !== owner.writerEpoch
     || r.endedAt !== value.endedAt || !v.counter(r.localRevision) || !v.snapshot(r.snapshot) || deload && !v.deloadSnapshot(r.snapshot)
     || value.requestJson !== JSON.stringify(r)) return false
-  return a === undefined || v.object(a) && a.userId === owner.userId && a.dataGeneration === owner.dataGeneration && a.sessionId === owner.sessionId
-    && a.writerEpoch === owner.writerEpoch && a.acceptedLocalRevision === r.localRevision && a.status === 'FINISHED'
-    && v.instant(a.endedAt) && Date.parse(a.endedAt) === Date.parse(value.endedAt) && v.instant(a.closedAt) && v.instant(a.snapshotSavedAt) && v.instant(a.lastWorkoutSyncedAt)
-    && v.counter(a.version) && v.counter(a.currentVersion) && BigInt(a.currentVersion) >= BigInt(a.version) && typeof a.duplicate === 'boolean'
-    && v.nullable(a.deletedAt, v.instant) && v.approvalResults(a.approvalResults) && (!deload || !a.approvalResults.length)
+  return a === undefined || finishReceipt(a, owner, r.localRevision, value.endedAt)
+    && v.approvalResults(a.approvalResults) && (!deload || !a.approvalResults.length)
     && v.assessment(a.completionAssessment) && v.assessmentMatchesPlan(plan, a.completionAssessment) && v.nullable(a.achievement, v.achievement)
+}
+
+function finishReceipt(ack: unknown, owner: Record<string, unknown>, revision: string, endedAt: string):
+  ack is Record<string, unknown> & { currentVersion: string } {
+  return v.object(ack) && ack.userId === owner.userId && ack.dataGeneration === owner.dataGeneration && ack.sessionId === owner.sessionId
+    && ack.writerEpoch === owner.writerEpoch && ack.acceptedLocalRevision === revision && ack.status === 'FINISHED'
+    && v.instant(ack.endedAt) && Date.parse(ack.endedAt) === Date.parse(endedAt)
+    && v.instant(ack.closedAt) && v.instant(ack.snapshotSavedAt) && v.instant(ack.lastWorkoutSyncedAt)
+    && v.counter(ack.version) && v.counter(ack.currentVersion) && BigInt(ack.currentVersion) >= BigInt(ack.version)
+    && typeof ack.duplicate === 'boolean' && v.nullable(ack.deletedAt, v.instant)
+}
+
+function sealedInputsCoverDrafts(workout: Record<string, unknown>, snapshot: Record<string, unknown>) {
+  const { performedSets, cardioResults } = snapshot
+  if (!v.object(workout.drafts) || !v.object(workout.timers) || !Array.isArray(performedSets) || !Array.isArray(cardioResults)) return false
+  for (const [key, draft] of Object.entries(workout.drafts)) {
+    if (!v.object(draft) || Object.keys(draft).some(field => field !== 'weight' && field !== 'reps')) return false
+    const { weight, reps } = draft
+    if (weight !== undefined && !v.text(weight) || reps !== undefined && !v.text(reps)) return false
+    if ((weight === undefined || weight === '') && (reps === undefined || reps === '')) continue
+    const set = performedSets.find((item: unknown) => v.object(item) && v.uuid(item.sessionExerciseId)
+      && v.count(item.ordinal) && slotKey(item.sessionExerciseId, item.ordinal) === key)
+    if (!v.object(set)) return false
+    const actualWeight = set.loadType === 'BODYWEIGHT'
+      ? (v.object(set.bodyweightLoad) ? set.bodyweightLoad.additionalWeightKg : null) : set.weightKg
+    if (weight) {
+      if (!v.weightKg(actualWeight)) return false
+      try { if (v.weightDraft(weight) !== actualWeight) return false } catch { return false }
+    }
+    if (reps) {
+      try { if (v.countDraft(reps, v.MAX_REPS) !== set.reps) return false } catch { return false }
+    }
+  }
+  return Object.entries(workout.timers).every(([id, timer]) => v.object(timer) && timer.runningSince === null
+    && cardioResults.some((item: unknown) => v.object(item) && item.sessionActivityId === id
+      && item.status === 'COMPLETED' && v.instant(timer.startedAt) && v.instant(item.startedAt)
+      && Date.parse(timer.startedAt) === Date.parse(item.startedAt) && ms(timer.accumulatedMs)
+      && v.object(item.result) && item.result.timerMs === timer.accumulatedMs))
+}
+
+/** Update checks only the sealed FINISH, server receipt and local input that could still need protection. */
+export function confirmedWorkoutForUpdate(value: unknown) {
+  if (!v.object(value) || value.schemaVersion !== 2 || !v.uuid(value.userId) || !v.uuid(value.sessionId)
+    || !v.uuid(value.editorDeviceId) || !v.counter(value.dataGeneration) || !v.counter(value.writerEpoch)
+    || value.syncState !== 'CLEAN' || value.pendingSnapshot != null || value.pendingResolution != null
+    || !v.counter(value.localRevision) || value.serverRevision !== value.localRevision || !v.counter(value.serverVersion)) return false
+  const { finish } = value
+  if (!v.object(finish) || !v.instant(finish.endedAt) || !v.object(finish.request)) return false
+  const { request, ack } = finish
+  return request.editorDeviceId === value.editorDeviceId && request.writerEpoch === value.writerEpoch
+    && request.dataGeneration === value.dataGeneration && request.localRevision === value.localRevision
+    && request.endedAt === finish.endedAt && v.object(request.snapshot) && finish.requestJson === JSON.stringify(request)
+    && finishReceipt(ack, value, value.localRevision, finish.endedAt) && ack.currentVersion === value.serverVersion
+    && sealedInputsCoverDrafts(value, request.snapshot)
 }
 export function localWorkout(value: unknown): value is LocalWorkout {
   if (!v.object(value) || !v.initialPlan(value.initialPlan) || !v.snapshot(value.snapshot)) return false

@@ -120,14 +120,15 @@ OTP는 메모리 전용이고 입력은 제출/닫기/후보 변경/화면 종�
 401 OTP_INVALID는 오답/만료/바인딩 오류이며 로그아웃으로 단정하지 않는다. 인증 세션 401은 비로그인이다.
 계정 GET 5xx/네트워크 오류는 재조회 안내이며 정상 비로그인과 구분한다.
 
-Google-only REQUIRED에서는 현재 서버가 반환한 Google identity로 확인 form을 준비한다.
-새 CSRF를 받은 후 `<form method="post" action="/oauth2/contact/google">`에 hidden identityId와 `_csrf`를 넣고
-사용자가 계속 버튼을 눌러 일반 브라우저 이동을 수행한다. OAuth 시작을 fetch로 추적하거나 GET으로 바꾸지 않는다.
+대표 이메일이 REQUIRED이고 후보가 없으며 연결된 Google 신원이 하나이면 **Google로 등록 이메일 확인**을 누르는 한 번의 동작으로 CONTACT를 시작한다.
+같은 서버 세션을 확인하고 새 CSRF를 받아 `<form method="post" action="/oauth2/contact/google">`의 숨은 `identityId`와 `_csrf`를 채워 브라우저에서 제출한다.
+준비부터 탐색까지 중복 제출을 막는다. 준비 오류는 기존 계정 오류 처리로 안내하고 다시 누를 수 있게 한다.
+OAuth 시작은 기존 브라우저 POST를 사용한다. [WORK 15 Phase D 결정](../product/Overload_UI_Decision_Log_v0.9.md#work15-phase-d)
 Vite는 이 경로도 기존 loopback API target에 프록시한다.
 서버에 `AUTH_CONTACT_FRONTEND_RETURN_URI=http://localhost:3000/account/contact/complete`를 명시한 경우
 확인 성공/실패는 각각 고정 complete/failed 경로로 복귀한다. 기존 LOGIN 복귀 설정과 독립적이다.
 복귀 URL은 인증 근거가 아니며 session/identities/contact를 다시 조회하고 `/account`로 URL을 정리한다.
-후보만 있으면 계속 REQUIRED다. 사용자가 후보 발급을 요청하고 OTP를 검증해야 VERIFIED가 된다.
+후보만 있으면 계속 REQUIRED다. 사용자가 후보 발급을 요청하고 OTP를 검증해야 VERIFIED가 된다. 후보가 생긴 뒤에는 기존 등록 취소를 사용할 수 있다.
 EMAIL-only REQUIRED는 정상 EMAIL OTP 재로그인으로 실제 소유권을 다시 입증하도록 안내하며 새 등록 API를 만들지 않는다.
 
 연락처 응답의 `emailProof`는 서버가 현재 세션과 대표 주소에 대해 검증한 `verifiedAt`·`valid`·`expiresAt`·`checkedAt`이다. 재인증 성공 후 회전된 세션으로 이를 읽고, 화면 재진입이나 복귀에서도 다시 읽는다. 화면은 서버가 제공한 남은 시간으로 만료를 표시한다. 현재 세션의 증명이 없으면 성공으로 표시하지 않는다. 일반 Google 로그인, 대표 이메일 등록 시각, 다른 기기 증명은 표시 근거가 아니다. 진행 중 응답의 계정·세대 검사는 유지한다.

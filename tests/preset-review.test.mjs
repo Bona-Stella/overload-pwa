@@ -29,6 +29,7 @@ test('Q-01-R blocks workout input through rest screen transitions', { timeout: 4
 test('workout preview retains session transitions from START through summary', { timeout: 90000 }, () => runPresetReview('process'))
 
 test('account tier and exercise demo layout follow the authenticated tier at narrow widths', { timeout: 240000 }, () => runPresetReview('tiers'))
+test('routine creation confirms the viewed schedule once and opens that same preset', { timeout: 60000 }, () => runPresetReview('creation'))
 
 async function runPresetReview(focus) {
   const preview = await openPresetReview(focus)
@@ -244,6 +245,46 @@ async function openPresetReview(entry) {
       assert.deepEqual(apiRequests, [])
       assert.deepEqual(errors, [])
       assert.equal(await evaluate(`indexedDB.databases().then(dbs => dbs.every(db => db.name === 'overload.review-combination-memos.v1'))`), true)
+      return
+    }
+    if (focus === 'creation') {
+      await send('Page.navigate', { url: origin + '/routine-preview?tab=routines' })
+      await preset(2)
+      const presetId = '10000000-0000-4000-8000-000000000052'
+      const presetName = await evaluate('document.querySelector(\'button[aria-label="2번 프리셋 보기"]\').title')
+      const dialog = 'dialog[open][data-message-tone="success"]'
+      const create = async name => {
+        await click('+ 새 루틴')
+        await set('input[placeholder="나의 루틴"]', name)
+        await click('+ 유산소 종목 추가'); await click('달리기')
+        await click('러닝머신', 'textContent', '[aria-label="표준 유산소 목록"] strong')
+        await click('목표 시간 수정', 'ariaLabel', '[aria-label="유산소 1"] button')
+        await click('목표 시간 (분)', 'ariaLabel', '[aria-label="유산소 1"] button')
+        await click('직접 입력', 'textContent', 'dialog[open] button')
+        await set('dialog[open] input', '20')
+        await click('확인', 'textContent', 'dialog[open] button')
+        await click('시간 적용')
+        await click('루틴 생성')
+        await wait(() => evaluate(`document.querySelector('${dialog} [data-dialog-heading]')?.textContent === '루틴 생성 완료'`), 'creation confirmation')
+        assert.deepEqual(await evaluate(`[...document.querySelectorAll('${dialog} [data-dialog-description] p')].map(p=>p.textContent)`),
+          [`“${name}”`, `“${presetName}”에 배정할까요?`])
+        assert.equal(await evaluate(`!!document.querySelector('[aria-label="새 루틴 일정 배정"], form[aria-label="루틴 생성"]')`), false)
+        assert.equal(await evaluate(`!!document.querySelector('button[aria-label="2번 프리셋 보기"][aria-pressed="true"]')`), true)
+      }
+      await create('나중에 배정할 루틴')
+      await audit('루틴 생성 완료', 'success')
+      await click('나중에', 'textContent', dialog + ' button')
+      await wait(() => evaluate(`!document.querySelector('${dialog}, ${editor}')`), 'Later closes only the dialog')
+      await create('배정 후보 새 루틴')
+      await click('배정하기', 'textContent', dialog + ' button')
+      const presetSelector = '[data-dropdown-label="편집할 주간 일정"]'
+      const monday = '[data-dropdown-label="월요일 루틴"]'
+      await wait(() => evaluate(`document.querySelector('${presetSelector}')?.dataset.value === '${presetId}'`), 'matching schedule editor')
+      assert.equal((await dropdownOptions(evaluate, monday))[0].name, '✦ 새 루틴 · 배정 후보 새 루틴')
+      assert.equal(await evaluate(`document.querySelector('${monday}').dataset.value`), '', 'a weekday is still unassigned')
+      await click('루틴으로', 'ariaLabel', editor + ' button')
+      await wait(() => evaluate(`!document.querySelector('${dialog}, ${editor}')`), 'assignment returns to the routine list without reopening the dialog')
+      assert.deepEqual(errors, [])
       return
     }
     await wait(async () => !(await send('Page.navigate', { url: origin + '/routine-preview?tab=home' })).errorText, 'page navigation')
@@ -787,22 +828,10 @@ async function openPresetReview(entry) {
     await set(fault, 'network'); await click('루틴 생성')
     await wait(async () => (await body()).includes('연결이 끊겼습니다'), 'routine creation failure')
     assert.equal(await evaluate(`document.querySelector('form[aria-label="루틴 생성"] input[placeholder="나의 루틴"]').value`),createdName)
-    assert.doesNotMatch(await body(), /주간 일정에 배정할까요/)
+    assert.doesNotMatch(await body(), /루틴 생성 완료/)
     await click('저장 결과 확인')
-    await wait(async () => (await body()).includes('주간 일정에 배정할까요?'), 'creation notice')
-    for (const width of [320, 393]) {
-      await verifyWidth(width)
-      assert.deepEqual(await evaluate(`(() => {
-        const card = document.querySelector('[aria-label="새 루틴 일정 배정"]')
-        const css = getComputedStyle(card)
-        return [css.borderRadius, css.padding, css.marginBlock, css.gap]
-      })()`), ['5px', '12px', '0px', '12px'])
-      const buttons = await evaluate(`[...document.querySelectorAll('[aria-label="새 루틴 일정 배정"] button')].map(b=>({ text:b.textContent, height:b.offsetHeight, width:b.offsetWidth, fits:b.scrollWidth <= b.clientWidth }))`)
-      assert.deepEqual(buttons.map(b => b.text), ['나중에', '배정하기'])
-      assert.ok(buttons.every(b => b.fits && b.height === 48))
-      assert.ok(Math.abs(buttons[0].width - buttons[1].width) <= 1)
-    }
-    await click('배정하기')
+    await wait(async () => (await body()).includes('“기본 훈련 주간”에 배정할까요?'), 'creation confirmation after retry')
+    await click('배정하기', 'textContent', 'dialog[open] button')
     const monday = '[data-dropdown-label="월요일 루틴"]'
     const creationOptions = await dropdownOptions(evaluate, monday)
     assert.equal(creationOptions[0].name, '✦ 새 루틴 · ' + createdName)
@@ -841,7 +870,7 @@ async function openPresetReview(entry) {
     assert.equal(await evaluate(`document.querySelector('form[aria-label="루틴 편집"] input[placeholder="나의 루틴"]').value`), '시연용 수정 루틴')
     await click('저장 결과 확인')
     await wait(async () => (await body()).includes('시연용 수정 루틴'), 'routine edited')
-    assert.doesNotMatch(await body(), /주간 일정에 배정할까요/)
+    assert.doesNotMatch(await body(), /루틴 생성 완료/)
 
     await set(scenario, 'normal')
     await click('빈 프리셋 추가', 'ariaLabel')

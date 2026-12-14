@@ -9,7 +9,8 @@ const runId=crypto.randomUUID()
 const marker='BROWSER_SUITE_PASS'
 const visual=process.argv.includes('--visual'), width=process.argv.includes('--320')?320:390
 const reportFile='browser-result.json'
-const url='http://127.0.0.1:3076/tests/fixtures/task-009-5b-indexeddb.html?auto=suite&runId='
+const mode=process.argv.includes('--lifecycle')?'lifecycle':'suite'
+const url='http://127.0.0.1:3076/tests/fixtures/task-009-5b-indexeddb.html?auto='+mode+'&runId='
 const args=['--headless','--disable-gpu','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-popup-blocking',
   '--user-data-dir='+resolve(directory,'browser-profile',runId),
   ...(visual?['--window-size='+width+',1200','--hide-scrollbars','--virtual-time-budget=3000','--screenshot='+resolve(directory,'mobile-'+width+'.png'),'http://127.0.0.1:3076/tests/fixtures/task-009-5b-preview.html?width='+width]:[url+runId])]

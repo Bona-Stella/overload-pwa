@@ -11,13 +11,15 @@ import react from '@vitejs/plugin-react'
 import { appShell } from '../scripts/pwa-build.ts'
 import { overloadViteConfig } from '../vite.config.ts'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
-import { bootstrap, deloadSession, DEVICE, OTHER, routine, scope, session, start } from './fixtures/workout-online-data.mjs'
+import { bootstrap, deloadSession, DEVICE, OTHER, routine, scope, session, SESSION_EXERCISE, start } from './fixtures/workout-online-data.mjs'
 import { analysisFixture, datesFrom, eligibilityFixture, periodFixture, previewFixture } from './fixtures/deload-ui-data.mjs'
 import { checkCompletedEligibility } from './fixtures/review/check-completed-eligibility.mjs'
 import { iconGlyphs } from '../src/components/icons/glyphs.ts'
 import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
-import { createLocalWorkout } from '../src/features/workout-local/model.ts'
-import { localWorkout } from '../src/features/workout-local/validation.ts'
+import { applyLocalChange, completeSet, createLocalWorkout, editDraft } from '../src/features/workout-local/model.ts'
+import { confirmedWorkoutForUpdate, localWorkout } from '../src/features/workout-local/validation.ts'
+import { acceptFinish, intendFinish, sealFinish, sealSnapshot } from '../src/features/workout-local/sync-state.ts'
+import { localKey } from '../src/features/workout-local/types.ts'
 import { supportInquiries, supportMailto, supportRecipient } from '../src/features/settings/support-email.ts'
 
 const marker = 'overload:settings-reload'
@@ -35,6 +37,21 @@ const warning = '진행 중인 운동이나 저장 상태를 확인한 뒤 앱�
 const reloadButton = `[...document.querySelectorAll('button')].find(b => b.textContent.startsWith('앱 새로고침'))`
 const supportFixtureAddress = 'work12-fixture+support@overload.test'
 const longSupportAddress = 'work12-fixture+' + 'longaddress'.repeat(4) + '@extended-overload-test-domain.overload.test'
+function updateArchive(owner = scope) {
+  const workout = createLocalWorkout(session(owner), { ...bootstrap.settings, ...owner })
+  const endedAt = Date.parse(workout.startedAt) + 60_000
+  intendFinish(workout, endedAt)
+  sealFinish(workout)
+  const time = workout.finish.endedAt
+  acceptFinish(workout, { ...owner, sessionId: workout.sessionId, writerEpoch: workout.writerEpoch,
+    acceptedLocalRevision: workout.localRevision, status: 'FINISHED', version: '1', currentVersion: '1',
+    endedAt: time, closedAt: time, snapshotSavedAt: time, lastWorkoutSyncedAt: time, duplicate: false, deletedAt: null,
+    completionAssessment: { schemaVersion: 2, ruleVersion: 'task009-completion-v2', sessionVersion: '1',
+      assessedAt: time, overallWeightPlanComplete: false, exercises: [], pendingApprovals: [] },
+    achievement: null, approvalResults: [] })
+  assert.ok(localWorkout(workout))
+  return workout
+}
 const stateExpression = `(() => {
   const visible = selector => document.querySelector(selector)?.checkVisibility() ?? false
   const icon = document.querySelector('${overlay} svg')
@@ -70,6 +87,11 @@ after(async () => {
 
 test('A-06 settings reload on the production shell in isolated Chromium', { timeout: 100_000 }, t => runSettingsBrowser(t))
 test('PWA app update switches a verified worker once and preserves mandatory blocking', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update'))
+test('WORK 15 mandatory update retains a current sealed workout in IndexedDB', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-workout'))
+test('WORK 15 mandatory update rechecks a fixed FINISH without another user action', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-finish'))
+test('WORK 15 mandatory update confirms an existing START without submitting it again', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-start'))
+test('WORK 15 mandatory update coordinates two idle windows from one application click', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-idle-windows'))
+test('WORK 15 mandatory update asks once before discarding an unrecoverable local workout', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-discard'))
 test('WORK 11 collects a startup DTO failure and uncaught browser errors without credentials or source text',
   { timeout: 90_000 }, t => runSettingsBrowser(t, 'diagnostics'))
 test('PWA applies an optional release without a manual reload', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-optional'))
@@ -108,11 +130,16 @@ async function runSettingsBrowser(t, mode = 'reload') {
   const baseline = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE : undefined
   let directory
   const recoveryUpdate = mode === 'app-update-recovery'
+  const finishUpdate = mode === 'app-update-finish'
+  const startUpdate = mode === 'app-update-start'
+  const workoutUpdate = mode === 'app-update-workout' || finishUpdate || startUpdate
+  const discardUpdate = mode === 'app-update-discard'
+  const idleWindowsUpdate = mode === 'app-update-idle-windows'
   const reviewGeneration = mode === 'review-generation'
   const optionalUpdate = mode === 'app-update-optional' || recoveryUpdate
-  const updateMode = mode === 'app-update' || optionalUpdate
-  const archived = updateMode ? process.env.OVERLOAD_UPDATE_BASELINE : undefined
-  const reviewTarget = archived ? process.env.OVERLOAD_UPDATE_TARGET : undefined
+  const updateMode = mode === 'app-update' || optionalUpdate || workoutUpdate || discardUpdate || idleWindowsUpdate
+  const archived = workoutUpdate ? process.env.OVERLOAD_UPDATE_WORKOUT_BASELINE : updateMode ? process.env.OVERLOAD_UPDATE_BASELINE : undefined
+  const reviewTarget = archived && !workoutUpdate ? process.env.OVERLOAD_UPDATE_TARGET : undefined
   let nextDirectory = reviewTarget
   const { version: packageVersion } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   const currentVersion = archived ? JSON.parse(await readFile(join(archived, 'release.json'), 'utf8')).version : packageVersion
@@ -124,6 +151,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
   const gates = new Map()
   const requests = []
   const diagnostics = []
+  const workoutUpdateRequests = []
   const diagnosticTest = mode === 'diagnostics'
   const supportMode = mode === 'support' || mode === 'support-email'
   const supportConfigured = mode === 'support-email'
@@ -368,6 +396,11 @@ async function runSettingsBrowser(t, mode = 'reload') {
         }))
       }
       const now = Date.now()
+      if ((workoutUpdate || discardUpdate) && (req.method === 'PUT' && path === api + 'workout-sessions/' + session().id + '/snapshot'
+        || finishUpdate && req.method === 'POST' && path === api + 'workout-sessions/' + session().id + '/finish')) {
+        workoutUpdateRequests.push({ version: req.headers['x-app-version'], body: Buffer.concat(await Array.fromAsync(req)).toString('utf8') })
+        return res.writeHead(503, { 'content-type': 'application/json' }).end('{"code":"TEMPORARILY_UNAVAILABLE"}')
+      }
       const data = {
         [api + 'auth/session']: sessionStatus === 200 ? { userId: scope.userId, tier: 'FREE' } : { code: 'AUTHENTICATION_REQUIRED' },
         [api + 'auth/csrf']: { headerName: 'X-CSRF-TOKEN', token: 'isolated-a06' },
@@ -422,7 +455,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
     }
     if (req.headers['sec-fetch-dest'] === 'document') documents++
     if (path === '/release.json' && releaseUnavailable) return res.writeHead(503).end()
-    if (mode === 'app-update' && path === '/other-update-window') {
+    if ((mode === 'app-update' || workoutUpdate) && path === '/other-update-window') {
       return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><title>Second update client</title>')
     }
     if (path.endsWith('.js') && path.startsWith('/assets/')) await gates.get('app')?.promise
@@ -523,7 +556,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
               : await fixtureRelease('current')
       served ??= directory
     }
-    const nextVersion = reviewTarget ? JSON.parse(await readFile(join(reviewTarget, 'release.json'), 'utf8')).version : archived ? packageVersion : currentVersion.replace(/\d+$/, patch => String(BigInt(patch) + 1n))
+    const nextVersion = reviewTarget ? JSON.parse(await readFile(join(reviewTarget, 'release.json'), 'utf8')).version
+      : archived && !workoutUpdate ? packageVersion : currentVersion.replace(/\d+$/, patch => String(BigInt(patch) + 1n))
     if (updateMode && !reviewTarget) {
       nextDirectory = await fixtureRelease('next-' + nextVersion, {
         ...overloadViteConfig({ command: 'build', mode: 'production' }, nextVersion), configFile: false,
@@ -908,7 +942,191 @@ async function runSettingsBrowser(t, mode = 'reload') {
       assert.ok(await runningVersion(currentVersion))
       if (!archived) await verifyLatest()
 
+      if (idleWindowsUpdate) {
+        const target = await send('Target.createTarget', { url: `http://127.0.0.1:${server.address().port}/` })
+        const { sessionId: peer } = await send('Target.attachToTarget', { targetId: target.targetId, flatten: true })
+        const peerEval = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true }, peer)).result.value
+        await until(() => peerEval("!!navigator.serviceWorker.controller && !!document.querySelector('nav')"), 'idle peer is ready and controlled')
+        served = nextDirectory
+        latestVersion = nextVersion
+        minimumSupportedVersion = nextVersion
+        const before = await evaluate('performance.timeOrigin')
+        const peerBefore = await peerEval('performance.timeOrigin')
+        await send('Page.bringToFront')
+        await button('버전 확인', versionRow)
+        await until(() => textIs('업데이트가 필요합니다.'), 'required update is visible')
+        await button('지금 업데이트')
+        await afterNavigation(before)
+        await until(() => peerEval(`performance.timeOrigin !== ${peerBefore} && document.querySelector('meta[name=overload-release]')?.content === 'v${nextVersion}'`), 'peer updated after the same click')
+        await until(() => textIs('2개 창 중 2개에서 업데이트를 확인했어요.'), 'both execution receipts verified')
+        return
+      }
+
+      if (workoutUpdate) {
+        active = session({ editorDeviceId: DEVICE })
+        await idbRequest('meta', 'put', DEVICE, 'editorDeviceId')
+        const original = applyLocalChange(createLocalWorkout(active, bootstrap.settings), next => {
+          editDraft(next, SESSION_EXERCISE, 1, { weight: '00062.500000', reps: '0008' })
+          completeSet(next, SESSION_EXERCISE, 1, Date.parse(active.startedAt) + 60_000)
+        })
+        const saved = applyLocalChange(original, finishUpdate ? next => {
+          intendFinish(next, Date.parse(active.startedAt) + 120_000)
+          sealFinish(next)
+        } : sealSnapshot)
+        assert.ok(localWorkout(saved))
+        if (!finishUpdate) assert.equal(saved.syncState, 'UNKNOWN')
+        if (startUpdate) await idbRequest('startAttempts', 'put', { ...scope, request: start, requestJson: JSON.stringify(start) })
+        else await idbRequest('localWorkouts', 'put', saved)
+        await refresh()
+        await until(async () => !!await idbRequest('sessionCopies', 'get', localKey(saved)), 'verified current ACTIVE copy')
+        served = nextDirectory
+        latestVersion = nextVersion
+        minimumSupportedVersion = nextVersion
+        await openSettings()
+        await button('버전 확인', versionRow)
+        await until(() => textIs('업데이트가 필요합니다.'), 'required workout update')
+        if (finishUpdate || startUpdate) {
+          if (finishUpdate) await evaluate(`navigator.serviceWorker.addEventListener('message', event => {
+            if (event.data?.type !== 'VERIFY_WORKOUT_RESUME') return
+            const count = Number(sessionStorage.getItem('phase-g-verifications') ?? 0) + 1
+            sessionStorage.setItem('phase-g-verifications', String(count))
+            if (count === 1) { event.stopImmediatePropagation(); event.ports[0].postMessage({ ready: false }) }
+          }, { capture: true })`)
+          const before = await evaluate('performance.timeOrigin')
+          await button('지금 업데이트')
+          try { await afterNavigation(before) }
+          catch (error) { throw new Error('One-click update did not navigate: ' + await evaluate("document.querySelector('dialog[open]')?.innerText"), { cause: error }) }
+          await ready()
+          assert.equal(await evaluate("document.querySelector('meta[name=overload-release]').content"), 'v' + nextVersion)
+          if (startUpdate) {
+            assert.equal(await idbRequest('startAttempts', 'get', key), undefined)
+            assert.equal(requests.some(request => request.method === 'POST' && request.path === api + 'workout-sessions'), false)
+            await until(async () => !!await idbRequest('localWorkouts', 'get', localKey(saved)), 'confirmed START opens its active document')
+            assert.equal((await idbRequest('localWorkouts', 'get', localKey(saved))).sessionId, start.id)
+          } else {
+            assert.equal(await evaluate("sessionStorage.getItem('phase-g-verifications')"), '2')
+            await until(() => workoutUpdateRequests.some(request => request.version === nextVersion), 'new app repeats the fixed FINISH')
+            assert.ok(workoutUpdateRequests.every(request => request.body === saved.finish.requestJson))
+            const stored = await idbRequest('localWorkouts', 'get', localKey(saved))
+            assert.equal(stored.finish.requestJson, saved.finish.requestJson)
+            assert.equal(stored.finish.ack, undefined)
+          }
+          return
+        }
+        const other = await send('Target.createTarget', { url: `http://127.0.0.1:${server.address().port}/other-update-window` })
+        const { sessionId: peer } = await send('Target.attachToTarget', { targetId: other.targetId, flatten: true })
+        await until(async () => (await send('Runtime.evaluate', { expression: `document.title === 'Second update client'
+          && !!navigator.serviceWorker.controller`, returnByValue: true }, peer)).result.value, 'controlled peer')
+        await send('Page.bringToFront')
+        const before = await evaluate('performance.timeOrigin')
+        await button('지금 업데이트')
+        try { await until(() => textIs('다른 OVERLOAD 창이 열려 있어요.'), 'other window prevents protected handoff') }
+        catch (error) { throw new Error('Expected the separate-window block: ' + await evaluate("document.querySelector('dialog[open]')?.innerText"), { cause: error }) }
+        assert.equal(await evaluate('performance.timeOrigin'), before)
+        const deferred = await idbRequest('localWorkouts', 'get', localKey(saved))
+        assert.equal(deferred.pendingSnapshot.requestJson, saved.pendingSnapshot.requestJson)
+        assert.deepEqual(deferred.snapshot.performedSets, saved.snapshot.performedSets)
+        await send('Target.closeTarget', { targetId: other.targetId })
+        await button('업데이트 다시 시도')
+        try { await afterNavigation(before) }
+        catch (error) { throw new Error('Workout update did not navigate: ' + await evaluate("document.querySelector('dialog[open]')?.innerText"), { cause: error }) }
+        await ready()
+        assert.equal(await evaluate("document.querySelector('meta[name=overload-release]').content"), 'v' + nextVersion)
+        const stored = await idbRequest('localWorkouts', 'get', localKey(saved))
+        assert.equal(stored.pendingSnapshot.requestJson, saved.pendingSnapshot.requestJson)
+        assert.deepEqual(stored.snapshot.performedSets, saved.snapshot.performedSets)
+        assert.deepEqual(stored.drafts, saved.drafts)
+        assert.equal(stored.localRevision, saved.localRevision)
+        assert.equal(stored.syncState, 'UNKNOWN')
+        await until(() => workoutUpdateRequests.some(request => request.version === nextVersion), 'the restored editor safely rechecks the sealed request')
+        assert.ok(workoutUpdateRequests.every(request => request.body === saved.pendingSnapshot.requestJson))
+        return
+      }
+
+      if (discardUpdate) {
+        active = session({ editorDeviceId: DEVICE })
+        await idbRequest('meta', 'put', DEVICE, 'editorDeviceId')
+        const original = applyLocalChange(createLocalWorkout(active, bootstrap.settings), next => {
+          editDraft(next, SESSION_EXERCISE, 1, { weight: '67.5', reps: '8' })
+          completeSet(next, SESSION_EXERCISE, 1, Date.parse(active.startedAt) + 60_000)
+        })
+        const unreadable = { ...original, initialPlan: { malformed: true } }
+        const local = localKey(original)
+        await idbRequest('localWorkouts', 'put', unreadable)
+        const other = { ...unreadable, userId: OTHER }
+        await idbRequest('localWorkouts', 'put', other)
+        await refresh()
+        await until(async () => !!await idbRequest('sessionCopies', 'get', local), 'ACTIVE copy available')
+        served = nextDirectory
+        latestVersion = nextVersion
+        minimumSupportedVersion = nextVersion
+        await refresh()
+        await until(() => textIs('업데이트가 필요합니다.'), 'required update visible')
+        const confirmation = '이 기기의 작업을 지우고 업데이트할까요?'
+        const before = await evaluate('performance.timeOrigin')
+        await button('지금 업데이트')
+        await until(() => textIs('업데이트 다시 시도'), 'another account cannot be discarded')
+        assert.equal(await textIs(confirmation), false)
+        assert.deepEqual(await idbRequest('localWorkouts', 'get', localKey(other)), other)
+        await idbRequest('localWorkouts', 'delete', localKey(other))
+        await button('업데이트 다시 시도')
+        await until(() => textIs(confirmation), 'single scoped discard confirmation')
+        assert.ok(await textIs('서버에 저장된 운동 기록은 유지돼요.'))
+        await button('취소')
+        await until(async () => !await textIs(confirmation), 'cancel closes confirmation')
+        assert.deepEqual(await idbRequest('localWorkouts', 'get', local), unreadable)
+        assert.equal(await evaluate('performance.timeOrigin'), before)
+        await button('업데이트 다시 시도')
+        await until(() => textIs(confirmation), 'explicit confirmation is required again')
+        await evaluate(`{
+          window.phaseGTransaction = IDBDatabase.prototype.transaction
+          IDBDatabase.prototype.transaction = function(stores, mode, ...args) {
+            if (mode === 'readwrite' && Array.isArray(stores) && stores.join(',') === 'startAttempts,localWorkouts,sessionCopies,meta')
+              throw new DOMException('Fixture storage unavailable', 'SecurityError')
+            return window.phaseGTransaction.call(this, stores, mode, ...args)
+          }
+        }`)
+        await button('지우고 업데이트')
+        await until(() => evaluate(`[...document.querySelectorAll('dialog[open] button')].some(button => button.textContent.trim() === '업데이트 다시 시도'
+          && !button.disabled && button.getAttribute('aria-disabled') !== 'true')`), 'failed discard cannot complete activation')
+        assert.equal(await evaluate('performance.timeOrigin'), before)
+        assert.deepEqual(await idbRequest('localWorkouts', 'get', local), unreadable)
+        await evaluate('IDBDatabase.prototype.transaction = window.phaseGTransaction')
+        await button('업데이트 다시 시도')
+        await until(() => textIs(confirmation), 'storage recovery allows a new confirmation')
+        const beforeDeletes = requests.filter(row => row.method === 'DELETE' && row.path.includes('workout-sessions')).length
+        await send('Page.addScriptToEvaluateOnNewDocument', { source: `sessionStorage.setItem('phase-g-document-count', String(1 + Number(sessionStorage.getItem('phase-g-document-count') ?? 0)))` })
+        await button('지우고 업데이트')
+        try { await afterNavigation(before) }
+        catch (error) { throw new Error('Discard update did not navigate: ' + await evaluate("[...document.querySelectorAll('dialog[open]')].map(x=>x.innerText).join('\n')"), { cause: error }) }
+        await ready()
+        assert.equal(await evaluate("document.querySelector('meta[name=overload-release]').content"), 'v' + nextVersion)
+        assert.equal(await evaluate("sessionStorage.getItem('phase-g-document-count')"), '1')
+        assert.equal(requests.filter(row => row.method === 'DELETE' && row.path.includes('workout-sessions')).length, beforeDeletes)
+        assert.ok(workoutUpdateRequests.every(request => JSON.parse(request.body).snapshot.performedSets.length === 0))
+        const copy = await idbRequest('sessionCopies', 'get', local)
+        assert.equal(copy.discardedEdit, original.editVersion)
+        assert.deepEqual(copy.server, active)
+        await until(async () => (await idbRequest('localWorkouts', 'get', local))?.schemaVersion === 2, 'new editor opens from the server baseline')
+        const baseline = await idbRequest('localWorkouts', 'get', local)
+        assert.equal(baseline.snapshot.performedSets.length, 0)
+        assert.deepEqual(baseline.drafts, {})
+        assert.ok(BigInt(baseline.editVersion) > BigInt(original.editVersion))
+        return
+      }
+
       if (optionalUpdate) {
+        const archivedOwner = { userId: OTHER, dataGeneration: '0' }
+        const confirmed = updateArchive()
+        const unreadableArchive = { ...updateArchive(archivedOwner), initialPlan: { malformed: true } }
+        const unknown = { ...unreadableArchive, finish: { ...unreadableArchive.finish,
+          ack: { ...unreadableArchive.finish.ack, writerEpoch: '9' } } }
+        const archiveKey = localKey(unreadableArchive)
+        assert.equal(localWorkout(unreadableArchive), false)
+        assert.ok(confirmedWorkoutForUpdate(unreadableArchive))
+        await idbRequest('localWorkouts', 'put', confirmed)
+        if (!archived) await idbRequest('localWorkouts', 'put', unknown)
+        else if (recoveryUpdate) await idbRequest('localWorkouts', 'put', unreadableArchive)
         served = nextDirectory
         latestVersion = nextVersion
         if (recoveryUpdate) releaseUnavailable = true
@@ -921,6 +1139,11 @@ async function runSettingsBrowser(t, mode = 'reload') {
           await until(() => textIs('최신 앱 파일을 다운로드하거나 확인하지 못했어요.'), 'old document still fails after retry')
           assert.equal(await evaluate("document.querySelector('meta[name=overload-release]').content"), 'v' + currentVersion)
           releaseUnavailable = false
+          if (archived) {
+            await button('업데이트 다시 시도', 'dialog[open]')
+            await until(() => textIs('새 버전으로 전환하지 못했어요.'), 'published old guard still rejects the unreadable archive')
+            assert.deepEqual(await idbRequest('localWorkouts', 'get', archiveKey), unreadableArchive)
+          }
           const previous = await evaluate('performance.timeOrigin')
           await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/?app-recovery=1' })
           await afterNavigation(previous)
@@ -931,7 +1154,14 @@ async function runSettingsBrowser(t, mode = 'reload') {
           await until(() => textIs('OPTIONAL UPDATE'), 'latest shell offers verified worker takeover')
           before = await evaluate('performance.timeOrigin')
         }
-        await button('지금 업데이트', 'dialog[open]')
+        if (!archived) {
+          await button('지금 업데이트', 'dialog[open]')
+          await until(() => textIs('열려 있는 편집과 운동 기록의 저장 상태를 확인한 뒤 다시 시도해 주세요.'), 'unproved archive defers activation')
+          assert.equal(await evaluate('performance.timeOrigin'), before)
+          assert.deepEqual(await idbRequest('localWorkouts', 'get', archiveKey), unknown)
+          await idbRequest('localWorkouts', 'put', unreadableArchive)
+          await button('업데이트 다시 시도', 'dialog[open]')
+        } else await button('지금 업데이트', 'dialog[open]')
         await afterNavigation(before)
         await ready()
         await openSettings()
@@ -946,6 +1176,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
           navigator.serviceWorker.controller.postMessage({ type: 'GET_RELEASE' }, [channel.port2])
         })`)
         assert.deepEqual(workerRelease, { version: nextVersion, id: release.id, activated: true })
+        assert.deepEqual(await idbRequest('localWorkouts', 'get', localKey(confirmed)), confirmed)
+        if (!archived || recoveryUpdate) assert.deepEqual(await idbRequest('localWorkouts', 'get', archiveKey), unreadableArchive)
         const applied = await evaluate('performance.timeOrigin')
         await verifyLatest()
         assert.equal(await evaluate('performance.timeOrigin'), applied)
@@ -1003,9 +1235,30 @@ async function runSettingsBrowser(t, mode = 'reload') {
       assert.ok(await textIs('업데이트가 필요합니다.'))
       policyFailed = false
       served = nextDirectory
+      if (!archived) {
+        const archive = updateArchive({ userId: OTHER, dataGeneration: '0' })
+        const archiveKey = localKey(archive)
+        const unfinished = structuredClone(archive)
+        delete unfinished.finish.ack
+        for (const [label, protectedWorkout] of [
+          ['unsent workout', { ...archive, syncState: 'UNSENT' }],
+          ['SNAPSHOT acknowledgement unknown', { ...archive, syncState: 'UNKNOWN', pendingSnapshot: { requestJson: '{}' } }],
+          ['FINISH acknowledgement unknown', unfinished],
+        ]) {
+          await idbRequest('localWorkouts', 'put', protectedWorkout)
+          await button(await textIs('업데이트 다시 시도') ? '업데이트 다시 시도' : '지금 업데이트')
+          await until(() => textIs('운동 기록 저장 후 업데이트해 주세요.'), label)
+          assert.equal(await evaluate('document.querySelector("meta[name=overload-release]").content'), 'v' + currentVersion)
+          assert.deepEqual(await idbRequest('localWorkouts', 'get', archiveKey), protectedWorkout)
+          // Clear only the test fixture and use a new document to reset the failure before the next attempt.
+          await idbRequest('localWorkouts', 'delete', archiveKey)
+          await refresh()
+          await until(() => textIs('업데이트가 필요합니다.'), 'mandatory screen remains active')
+        }
+      }
       const startAttempt = { ...scope, request: start, requestJson: JSON.stringify(start) }
       await idbRequest('startAttempts', 'put', startAttempt)
-      await button('업데이트 다시 시도')
+      await button(archived ? '업데이트 다시 시도' : '지금 업데이트')
       await until(() => textIs('운동 기록 저장 후 업데이트해 주세요.'), 'durable START prevents activation')
       assert.equal(await evaluate('document.querySelector("meta[name=overload-release]").content'), 'v' + currentVersion)
       await idbRequest('startAttempts', 'delete', key)

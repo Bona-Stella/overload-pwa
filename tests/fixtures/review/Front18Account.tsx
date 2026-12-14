@@ -62,11 +62,12 @@ export function Front18Account({ onBack }: { onBack: () => void }) {
         if (linking === 'readback') readUnavailable = 2
         return { identity: email, status: linking === 'already' ? 'ALREADY_LINKED' : 'LINKED' }
       },
-      googleLinkForm: async () => ({ csrf: 'preview' }), googleContactForm: async () => ({ csrf: 'preview', identityId: google.id }),
+      googleLinkForm: async () => ({ csrf: 'preview' }), contactForm: async () => ({ csrf: 'preview', identityId: google.id }),
     }) as AuthApi
     const now = () => Date.now() + clockOffset
     const controller = new AuthController(api, now, ignore)
-    controller.beginContactNavigation = () => { contact = required; void controller.restore('contact-complete'); return false }
+    const startGoogleContact = controller.startGoogleContact.bind(controller)
+    controller.startGoogleContact = () => startGoogleContact(() => { contact = required; controller.resume('contact-complete') })
     controller.beginLinkNavigation = () => { identities = [email, google]; void controller.restore('link-complete'); return false }
     return { controller, now,
       beginLifetime: () => {

@@ -438,24 +438,45 @@ export function AuthApp() {
     catalogOpen={catalogOpen} manufacturerOpen={manufacturerOpen} routineFileMode={routineFileMode} restOpen={restOpen} restAlertsOpen={restAlertsOpen} deloadSettingsOpen={deloadSettingsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
     renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor, prepareManufacturers, displayTheme, deloadPending, localDeviceId) => {
       const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
-      return <AppUpdateBoundary checkSafety={async cooperative => {
+      return <AppUpdateBoundary recovery={async () => {
         const before = controller.getSnapshot()
-        const clear = () => controller.getSnapshot() === before && !before.pending
+        if (pwaSnapshot().kind !== 'required' || before.status !== 'authenticated' || before.pending || processingLogout.current
+          || navigationPending.current || restExitGuard.current || reloading.current || routineEditor
+          || document.querySelector('dialog[open]:not(:has([data-app-update-action]))')) return null
+        return await workspaceActions.current?.updateRecovery() ?? null
+      }} checkSafety={async (cooperative, resume) => {
+        const before = controller.getSnapshot()
+        const sameAuthScope = () => {
+          const current = controller.getSnapshot()
+          return resume ? current.status === before.status && current.userId === before.userId && current.pending === null
+            && current.accountOpen === before.accountOpen && current.publicDemoDeviceId === before.publicDemoDeviceId : current === before
+        }
+        const clear = () => sameAuthScope() && !before.pending
           && (!before.accountOpen || !cooperative && pwaSnapshot().kind === 'required') && !processingLogout.current
-          && !navigationPending.current && !localExitGuard.current && !restExitGuard.current && !reloading.current && !routineEditor
+          && !navigationPending.current && (resume || !localExitGuard.current) && !restExitGuard.current && !reloading.current && !routineEditor
           && (!cooperative || !focused && !before.challenge
             && !Array.from(document.querySelectorAll<HTMLInputElement>('#auth-email, #auth-code')).some(input => input.value))
           && !document.querySelector('dialog[open]:not(:has([data-app-update-action]))')
         if (!clear()) return 'unknown'
-        const locks = await navigator.locks?.query?.()
-        if (locks?.held?.some(lock => lock.name?.startsWith('overload.workout.editor:'))) return 'workout'
-        if (before.status === 'authenticated') {
-          const block = await checkUpdateBlock()
-          if (block) return block
-          if (!await workspaceActions.current?.canReload(async () => clear())) return 'unknown'
-        } else if (before.status !== 'anonymous') return 'unknown'
-        if (await offlineStore.hasProtectedUpdateData()) return 'unsaved'
-        return clear() ? undefined : 'unknown'
+        try {
+          if (resume) {
+            if (before.status !== 'authenticated' || pwaSnapshot().kind !== 'required') return 'unknown'
+            const ready = await workspaceActions.current?.prepareRequiredUpdate(resume)
+            return ready && clear() ? undefined : 'unknown'
+          }
+          const locks = await navigator.locks?.query?.()
+          if (locks?.held?.some(lock => lock.name?.startsWith('overload.workout.editor:'))) return 'workout'
+          if (before.status === 'authenticated') {
+            const block = await checkUpdateBlock()
+            if (block) return block
+            if (!await workspaceActions.current?.canReload(async () => clear(), 'update')) return 'unknown'
+          } else if (before.status !== 'anonymous') return 'unknown'
+          else if (await offlineStore.hasProtectedUpdateData()) return 'unsaved'
+          return clear() ? undefined : 'unknown'
+        } catch {
+          // Storage or safety evidence could not be read. Leave the current Worker and data in place.
+          return 'unknown'
+        }
       }}><AppShell authenticated={authenticated} tab={tab} displayTheme={displayTheme} pendingTab={preparingTab?.tab} onNavigate={navigateFromTabs} onRetap={() => {
         cancelTabRequest()
         if (tab === 'settings') {

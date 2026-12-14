@@ -12,6 +12,7 @@ import { WorkoutActionError } from './action-error.ts'
 import type { WorkoutActionFailure } from './action-error.ts'
 import { errorDetails } from '../../app/request-issue.ts'
 import type { ErrorDetailsData } from '../../app/request-issue.ts'
+import { updateWritesHeld } from '../../pwa/update-write-lock.ts'
 
 type Store = Pick<WorkoutStore, 'openLocal' | 'readLocal' | 'saveLocal'> & Partial<Pick<WorkoutStore, 'saveSyncLocal' | 'saveSession' | 'discardLocal'>>
 export type EditorState = { workout: LocalWorkout | null; writable: boolean; loading: boolean; pending: number; issue: string | null;
@@ -219,7 +220,7 @@ export class LocalWorkoutController {
   }
   observeWeightVisibility = (visible: boolean, now = Date.now()) => {
     const workout = this.state.workout
-    if (!workout?.clock) return Promise.resolve(true)
+    if (!workout?.clock || updateWritesHeld()) return Promise.resolve(true)
     const boundary = Date.parse(workout.snapshot.timeline?.throughAt ?? '')
     // A newly granted editor may be a few milliseconds behind the server anchor.
     const at = workout.clock.boundary && boundary > now && boundary - now <= 5000 ? boundary : now

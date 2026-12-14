@@ -1872,6 +1872,14 @@ F-77 조사 당시 설정 로그아웃은 화면별 로즈색 규칙보다 공�
 
 Frontend 작업 담당자는 [공통 갱신 기준](../../../overload-server/docs/engineering/backend.md#현황-갱신)에 따라 이 절의 해당 항목을 갱신한다. 화면 작업은 [UI 단계 A~D](#181-기본-ui-개발-절차), 사용자 승인과 실기기 검증 범위를 함께 기록한다. 서버 쪽 상태는 [Backend 개발 현황](../../../overload-server/docs/engineering/backend.md#11-현재-개발-현황)으로 연결한다.
 
+**WORK 15 Phase D (v0.9.9).** 대표 이메일용 Google CONTACT를 한 번의 동작으로 시작한다. 루틴 생성 성공은 루틴 목록으로 복귀한 뒤 새 루틴과 조회 중인 일정의 이름을 공통 확인 모달에 한 번 표시한다. 격리 Chromium에서 CONTACT POST·실패 복귀·후보 확인, 일정 ID·나중에·배정하기를 검증했다. 실제 Google CONTACT와 iPhone Safari·홈 화면 앱 조작은 사용자 검수 항목이다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#work15-phase-d) · [구현과 배포](reports/WORK15-PHASE-D-USER-REVIEW-UI.md)
+
+**WORK 15 Phase E (v0.9.10).** PWA 업데이트는 로컬 운동을 복원하는 검사와 별도로 기존 FINISH 요청·서버 ACK·입력 상태를 읽어 종료 사본을 판정한다. 증명을 확인할 수 없는 기록, 진행 중 운동, 사용자 입력과 미확정 쓰기는 기존 보호 경로를 따른다. [업데이트 정책](pwa-updates.md#선택과-적용) · [집중 검증과 배포](reports/WORK15-PHASE-E-UPDATE-PROTECTION.md)
+
+**WORK 15 Phase F (v0.9.11).** FINISH 승인 또는 서버 상세에서 종료가 확정되면 진행 원본과 봉인 요청 및 서버 스냅샷을 같은 IndexedDB 트랜잭션에서 폐기한다. 같은 세션의 늦은 응답이나 이전 편집권으로 되살리지 못하도록 최소 세션 상태를 남긴다. 필수 업데이트는 검증된 진행 운동의 현행 저장 형식과 고정 요청을 보존한 채 전환할 수 있다. [로컬 생명주기와 검증](reports/WORK15-PHASE-F-LOCAL-WORKOUT-LIFECYCLE.md) · [업데이트 정책](pwa-updates.md#선택과-적용)
+
+**WORK 15 Phase G (v0.9.12).** 필수 업데이트를 한 번 적용하면 기존 저장과 서버 결과 확인을 수행하고, 안전한 진행 운동은 최신 앱에서 자동으로 다시 연다. 복원이 불가능한 현재 계정의 작업 한 건은 사용자 확인을 받은 뒤 앱 쓰기 잠금 아래서 그 로컬 원본만 지운다. 진행 사본을 지운 경우 같은 편집권의 이전 저장을 차단하고 서버 확정 상태에서 다시 연다. [최종 구조와 검수](reports/WORK15-PHASE-G-UPDATE-CLOSEOUT.md)
+
 #### 화면별 구현 근거
 
 [UI/UX 적용 지점](../product/ui-ux.md)의 Markdown에서 조작 규칙을, [Visual Theme Spec](../product/Overload_UI_Visual_Theme_Spec_v0.9.md)에서 실제 색상·위계를 확인합니다. [HTML 베이스라인](../product/Overload_UI_Baseline_Wireframe_v0.9.html)은 현재 UI를 기준으로 한 저충실도 검토 자료입니다. 문서 안의 화면과 준비된 상태를 화면 선택기, 링크, 모달, 토글로 확인합니다. JavaScript는 기본 검토 조작에만 사용합니다. 실제 애니메이션·타이머·오디오·저장·통계·서버 통신과 기능 검증은 운영 React 앱 또는 검토 앱에서 수행합니다. 검색·선택에는 [원본 PNG 6종](../product/assets/exercise-icons/README.md)을 32 CSS px로 재사용합니다.
@@ -2238,7 +2246,7 @@ PWA `ede3fc7` 기반 작업 트리에서 인증·오프라인 집중 검사 205�
 ### 12.1 범위와 로컬 저장
 
 - `overload.workout.v1`은 유지 중인 **DB 이름**, IndexedDB의 물리 버전은 **3**, 진행 운동의 `LocalWorkout.schemaVersion`은 **2**입니다. `meta`는 접근 허가를, `startAttempts`는 고정 START, `sessionCopies`는 서버 확인용 사본, `localWorkouts`는 로컬 운동 원본을 저장합니다. 미확정 온라인 정정·삭제 등의 고정 요청은 `meta`의 `closedWrite` 키에 둡니다. [스토어 정의](../../src/features/workout-online/storage.ts) · [문서 타입·검증](../../src/features/workout-local/types.ts) · [검증기](../../src/features/workout-local/validation.ts)
-- `LocalWorkout`은 계정·세대·세션·편집 기기·epoch, 서버 확정 사본과 revision, 진행 스냅샷, 세트·유산소 초안, 종목별 `rests`, 저장 상태와 고정 FINISH 의도를 담습니다. 현재 스키마보다 오래된 DB는 upgrade 트랜잭션에서 현행 저장소를 구성합니다. 정상 v3 재열기와 일반 PWA 업데이트에서는 유지합니다. 현재 검증을 통과하지 못한 운동은 오프라인에서 열지 않으며 서버 인증·세대·편집권을 확인한 뒤 해당 운동을 현재 상태로 구성합니다.
+- `LocalWorkout`은 계정·세대·세션·편집 기기·epoch, 서버 확정 사본과 revision, 진행 스냅샷, 세트·유산소 초안, 종목별 `rests`, 저장 상태와 고정 FINISH 의도를 담습니다. 현재 스키마보다 오래된 DB는 upgrade 트랜잭션에서 현행 저장소를 구성합니다. 정상 v3 재열기와 일반 PWA 업데이트에서는 유지합니다. 이미 있는 운동 원본의 검증이 실패하면 보존하고 운동 열기를 보류합니다. 서버 인증·세대·편집권이 확인되고 해당 키의 원본이 없으면 서버 확정 상태에서 진행 사본을 만듭니다.
 - 브라우저 재실행은 같은 출처의 IndexedDB에 기록된 허가와 localStorage의 fence, nonce·계정·세대·편집권을 함께 확인합니다. 접근 차단은 계정 변경·명시적 로그아웃·유효한 서버 거부를 처리하며, 검증된 진행 운동의 로컬 원본을 일반 탐색이나 계정 데이터로 노출하지 않습니다. Service Worker는 허용된 오프라인 진입의 셸을 제공하고 인증 API와 서버 응답은 담당하지 않습니다. [오프라인 접근 허가](../../src/features/workout-local/offline-access.ts) · [Service Worker](../../src/pwa/worker.js)
 - V49의 조합별 메모는 별도 `overload.combination-memos.v1` 물리 버전 1에 저장합니다. 계정·세대·조합별 메모와 writer revision을 보호한 뒤 재연결 시 계정 범위에서 동기화합니다. [메모 로컬 문서](../../src/features/workout-online/combination-memo-storage.ts) · [메모 HTTP](../../../overload-server/docs/api/workout-online-write.md#getput-apiv1exercise-combination-memosexerciseid)
 
@@ -2253,7 +2261,8 @@ PWA `ede3fc7` 기반 작업 트리에서 인증·오프라인 집중 검사 205�
 - 승인 해결은 고정 pendingResolution을 먼저 저장합니다. 서버 승인 사실로 응답 유실을 확인하고, 같은 종목의 추가 승인 의도는 해결 확인까지 차단합니다. 오늘만 중량 변경·실제 수행 입력은 계속할 수 있습니다. 과거 서버 수행 문맥은 수정하지 않습니다.
 - finish는 최종 스냅샷과 사용자 종료 시각을 한 요청에 담습니다. 서버 응답 전에는 서버 종료 성공으로 표시하지 않습니다.
 - 연결이 복구되면 서버 상태와 편집 권한을 확인합니다. 동일한 권한의 ACTIVE 운동에 보존된 종료 의도는 정상 FINISH 흐름으로 자동 처리합니다. 종료가 확인된 운동에는 이전 FINISH나 스냅샷을 다시 보내지 않습니다.
-- 종료 후 정정·삭제·승인 해결은 expectedVersion 계약이며 한 건의 고정 온라인 요청 결과 확인 메타만 meta store에 보존합니다. 응답 유실은 상세·변경 이력/승인 사실로 확인하고 자동 재전송/버전 올리기를 하지 않습니다. 사용자 재확인은 같은 요청이며 새 변경은 최신 기록을 검토한 명시 선택입니다.
+- FINISH ACK 또는 서버의 FINISHED·AUTO_CLOSED 확정 응답을 저장하는 트랜잭션에서 해당 운동 원본·봉인 요청·서버 스냅샷·오프라인 허가를 폐기합니다. 같은 세션의 늦은 응답을 막는 데 필요한 상태·버전·편집권 정보만 유지합니다. 화면에 잠시 필요한 ACK는 메모리에서 사용하며 종료 요약·중량 검토·정정·기록 화면은 서버에서 조회합니다.
+- 종료 후 정정·삭제·승인 해결은 expectedVersion 계약이며 결과 미확정인 한 건의 고정 요청과 ACK 수신 여부만 meta store에 보존합니다. 상세·변경 이력으로 확인 또는 검토가 끝나면 해당 요청을 폐기합니다. 응답 유실에 따른 자동 재전송이나 버전 올리기는 없습니다. 사용자 재확인은 같은 요청이며 새 변경은 최신 기록을 검토한 명시 선택입니다.
 - 종료 후 수행 복구 UI, 요청 경로와 복구 전용 보관은 FRONT에서 제거했습니다. 이전 형식으로 남은 무효 로컬 상태와 복구 요청 메타는 정리 대상이며 재전송하지 않습니다. 이미 확정된 수행과 기록 정정·삭제, 공식 평가 및 변경 이력의 조회 계약은 유지합니다.
 
 ### 12.3 편집 권한과 자동 종료

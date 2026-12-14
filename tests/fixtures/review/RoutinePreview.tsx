@@ -17,7 +17,8 @@ import { HomeView } from '../../../src/features/home/HomePanel.tsx'
 import { HomeTrainingHeader } from '../../../src/features/home/HomeTrainingHeader.tsx'
 import { activeCardio, activeWeights, dayOfWeek } from '../../../src/features/home/model.ts'
 import { PresetAssignmentEditor } from '../../../src/features/statistics/WeeklySchedulePanel.tsx'
-import { PresetHeader, PresetMembership, PresetNavigation, RoutineCreatedNotice } from '../../../src/features/workout-online/PresetControls.tsx'
+import { PresetHeader, PresetMembership, PresetNavigation, RoutineCreatedDialog } from '../../../src/features/workout-online/PresetControls.tsx'
+import type { RoutineAssignmentOffer } from '../../../src/features/workout-online/PresetControls.tsx'
 import { PresetOrderEditor } from '../../../src/features/workout-online/PresetOrderEditor.tsx'
 import { RoutineCards } from '../../../src/features/workout-online/RoutineCards.tsx'
 import { RoutineDetail } from '../../../src/features/workout-online/RoutineDetail.tsx'
@@ -105,7 +106,7 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
       ...(next.type === 'edit' && editorRoute?.type === 'detail' ? { fromDetail: true } : {})}:null,replace)
   }
   const [modal, setModal] = useState<Modal | null>(null)
-  const [created, setCreated] = useState<{ id: string; name: string } | null>(null)
+  const [created, setCreated] = useState<RoutineAssignmentOffer | null>(null)
   const [fault, setFault] = useState<Fault>('none')
   const [issue, setIssue] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -203,9 +204,9 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
     setIssue(null); navigateTabRoot('review-tab', next, { 'review-record-summary': null, ...(target ? { ['records:'+scope.userId+':'+scope.dataGeneration]:target } : {}) })
     window.scrollTo(0, 0)
   }
-  const openSchedule = (priorityId?: string) => {
+  const openSchedule = (id = viewed.id, priorityId?: string) => {
     setCreated(null); setIssue(null)
-    setEditor({ type: 'schedule', id: viewed.id, base: schedule, priorityId })
+    setEditor({ type: 'schedule', id, base: schedule, priorityId })
   }
   const membership = (id: string) => <PresetMembership presets={schedule.presets} routineId={id} />
   const editPreset = editor?.type === 'schedule' ? editor.base.presets.find(p => p.id === editor.id) : undefined
@@ -295,7 +296,6 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
     {tab === 'routines' && <>
       {protectedView && <p className="notice" role="status">{scenario === 'completed' ? '디로딩 완료 당일' : '디로딩 진행 중'} · 일반 루틴과 주간 일정은 조회 전용입니다.</p>}
       <div hidden={!!editor}>
-        {created && <RoutineCreatedNotice name={created.name} onLater={() => setCreated(null)} onAssign={() => openSchedule(created.id)} />}
         <RoutineCards summaries={routines.map(routineSummary)} busy={busy} managementBlocked={protectedView}
           week={{ assignments: viewed.assignments, version: viewed.version }}
           presetHeader={viewToggle => <PresetHeader schedule={schedule} viewed={viewed} busy={busy} readOnly={protectedView} viewToggle={viewToggle}
@@ -348,7 +348,10 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
           },
           invalidateScope: () => {},
         }}
-        onClose={closeEditor} navigationKey="routine-editor:review" backLabel={editorRoute?.fromDetail ? '루틴 상세로' : undefined} onSaved={editor.type === 'new' ? (id, name) => setCreated({ id, name }) : undefined} />}
+        onClose={closeEditor} navigationKey="routine-editor:review" backLabel={editorRoute?.fromDetail ? '루틴 상세로' : undefined}
+        onSaved={editor.type === 'new' ? (id, name) => setCreated({ id, name, presetId: viewed.id, presetName: viewed.name }) : undefined} />}
+      <RoutineCreatedDialog offer={created} open={!editor} blocked={busy || protectedView}
+        onDismiss={() => setCreated(null)} onAssign={openSchedule} />
     </>}
     {visitedRecords && <div hidden={!showRecords}><RecordPreview enabled={showRecords} days={home.overview.plannedDays} initialPreset={planPreset??undefined}
       routines={routines} schedule={schedule} sessions={data.sessions} records={records} selected={recordRoute?.id}

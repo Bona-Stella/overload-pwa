@@ -167,6 +167,10 @@ self.addEventListener('message', event => {
     })())
     return
   }
+  if (event.data?.type === 'GET_WORKOUT_RESUME' && event.data.id === shell.id) {
+    port.postMessage({ id: shell.id, format: shell.workoutResumeFormat, discard: true })
+    return
+  }
   const type = event.data?.type
   if (type === 'RELEASE_REOPENED' || type === 'RELEASE_PROGRESS') { reportProgress(event, port); return }
   if (['COOPERATE_APPLY', 'COOPERATE_CLAIM'].includes(type) && event.data.id === shell.id) {
@@ -179,30 +183,56 @@ self.addEventListener('message', event => {
     return
   }
   if (!['APPLY_RELEASE', 'CLAIM_RELEASE', 'CHECK_RELEASE_WINDOW'].includes(type) || event.data.id !== shell.id) return
-  event.waitUntil((async () => {
-    try {
-      const database = await compatibleDatabase()
-      if (type === 'CHECK_RELEASE_WINDOW' && database !== 0 && database !== 3) {
-        port.postMessage({ error: 'activation' })
-        return
+  const resume = event.data.resumeFormat !== undefined
+  const permit = event.data.discardPermit
+  const alone = async () => {
+    const windows = await appWindows()
+    return windows.length === 1 && windows[0].id === event.source.id
+  }
+  const applySingle = async () => {
+    const database = await compatibleDatabase()
+    if (type === 'CHECK_RELEASE_WINDOW' && database !== 0 && database !== 3) return { error: 'activation' }
+    if (!await alone() || applying) return { error: 'other-windows' }
+    if (resume) {
+      if (database !== 3) return { error: 'workout' }
+      if (permit !== undefined) {
+        if (typeof permit !== 'string' || !await askWindow(event.source, {
+          type: 'DISCARD_UPDATE_WORKOUT', id: shell.id, permit, deadline: Date.now() + 3000,
+        })) return { error: 'workout' }
+        if (!await alone() || applying) return { error: 'other-windows' }
       }
-      const windows = await appWindows()
-      if (windows.length !== 1 || windows[0].id !== event.source.id) {
-        port.postMessage({ error: 'other-windows' })
-        return
+      const verify = () => askWindow(event.source, { type: 'VERIFY_WORKOUT_RESUME', id: shell.id })
+      if (!await verify()) {
+        // A visibility change can queue one last checkpoint before the write fence takes effect.
+        await new Promise(resolve => setTimeout(resolve, 100))
+        if (!await alone() || applying) return { error: 'other-windows' }
+        if (!await verify()) return { error: 'workout' }
       }
-      if (applying) { port.postMessage({ error: 'other-windows' }); return }
-      if (type === 'CLAIM_RELEASE') await activateShell(true)
-      else if (type === 'APPLY_RELEASE') {
-        requestedActivation = true
-        await self.skipWaiting()
-      }
-      port.postMessage({ id: shell.id })
-    } catch {
-      diagnostic('ACTIVATION')
-      port.postMessage({ error: 'activation' })
+      if (!await alone() || applying) return { error: 'other-windows' }
     }
-  })())
+    if (type === 'CLAIM_RELEASE') await activateShell(true)
+    else if (type === 'APPLY_RELEASE') {
+      requestedActivation = true
+      await self.skipWaiting()
+    }
+    return { id: shell.id }
+  }
+  const result = (async () => {
+    if (!resume) return applySingle()
+    if (!self.navigator.locks || type === 'CHECK_RELEASE_WINDOW' || typeof shell.workoutResumeFormat !== 'string'
+      || event.data.resumeFormat !== shell.workoutResumeFormat) return { error: 'workout' }
+    if (!await alone() || applying) return { error: 'other-windows' }
+    try {
+      return await self.navigator.locks.request('overload.pwa.update-writes', { signal: AbortSignal.timeout(5000) }, applySingle)
+    } catch (error) {
+      if (error.name === 'TimeoutError' || error.name === 'AbortError') return { error: 'workout' }
+      throw error
+    }
+  })()
+  event.waitUntil(result.then(value => port.postMessage(value), () => {
+    diagnostic('ACTIVATION')
+    port.postMessage({ error: 'activation' })
+  }))
 })
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url)

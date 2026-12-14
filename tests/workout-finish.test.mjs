@@ -7,7 +7,7 @@ import { LocalStoreError } from '../src/features/workout-online/storage.ts'
 import { AuthApi, AuthError } from '../src/features/auth/api.ts'
 import * as m from '../src/features/workout-local/model.ts'
 import * as s from '../src/features/workout-local/sync-state.ts'
-import { localWorkout } from '../src/features/workout-local/validation.ts'
+import { confirmedWorkoutForUpdate, localWorkout } from '../src/features/workout-local/validation.ts'
 import { closedWriteFact } from '../src/features/workout-online/closed-model.ts'
 import { session, deloadSession, scope, bootstrap, SESSION_EXERCISE as E, OTHER, DEVICE, routine } from './fixtures/workout-online-data.mjs'
 
@@ -117,6 +117,45 @@ test('restored FINISH ACK cannot cross an account, generation or epoch',()=>{
   let w=change(local(),x=>{complete(x,1);s.intendFinish(x,at+20)});w=change(w,s.sealFinish);w=change(w,x=>s.acceptFinish(x,finishAck(x)))
   assert.equal(localWorkout(w),true)
   for(const [field,value] of [['userId',OTHER],['dataGeneration','0'],['writerEpoch','8']]){const bad=clone(w);bad.finish.ack[field]=value;assert.equal(localWorkout(bad),false)}
+})
+test('update protection accepts a confirmed archive without treating an unreadable archive as restorable', () => {
+  const ended = change(local(), workout => { complete(workout, 1); s.intendFinish(workout, at + 20) })
+  s.sealFinish(ended)
+  assert.equal(confirmedWorkoutForUpdate(ended), false)
+  s.acceptFinish(ended, finishAck(ended))
+  assert.ok(localWorkout(ended))
+  assert.ok(confirmedWorkoutForUpdate(ended), 'saved text for a sealed completed set is not an unsaved draft')
+  const archived = { ...ended, initialPlan: { ...ended.initialPlan, weightExercises: null } }
+  const original = clone(archived)
+  assert.equal(localWorkout(archived), false)
+  assert.equal(confirmedWorkoutForUpdate(archived), true)
+  assert.deepEqual(archived, original)
+  const set = ended.finish.request.snapshot.performedSets[0]
+  const noEvidence = [
+    ['wrong owner', w => { w.finish.ack.userId = OTHER }],
+    ['wrong generation', w => { w.finish.ack.dataGeneration = '0' }],
+    ['wrong session', w => { w.finish.ack.sessionId = OTHER }],
+    ['wrong writer epoch', w => { w.finish.ack.writerEpoch = '9' }],
+    ['wrong sealed editor', w => { w.finish.request.editorDeviceId = OTHER; w.finish.requestJson = JSON.stringify(w.finish.request) }],
+    ['wrong ACK revision', w => { w.finish.ack.acceptedLocalRevision = '0' }],
+    ['wrong ACK version', w => { w.finish.ack.currentVersion = '0' }],
+    ['stale saved revision', w => { w.serverRevision = '0' }],
+    ['changed sealed payload', w => { w.finish.request.snapshot.performedSets[0].reps++ }],
+    ['finish without ACK', w => { delete w.finish.ack }],
+    ['unknown sync', w => { w.syncState = 'UNKNOWN' }],
+    ['unsent snapshot', w => { w.pendingSnapshot = {} }],
+    ['unconfirmed resolution', w => { w.pendingResolution = {} }],
+    ['unsealed input', w => { w.drafts[E + ':2'] = { weight: '60', reps: '8' } }],
+    ['changed sealed input', w => { w.drafts[E + ':' + set.ordinal].reps = '9' }],
+    ['unsealed cardio input', w => { w.timers[E] = { runningSince: null, distance: '1' } }],
+    ['running timer', w => { w.timers[E] = { runningSince: new Date(at).toISOString() } }],
+  ]
+  for (const [label, alter] of noEvidence) {
+    const candidate = clone(archived)
+    alter(candidate)
+    assert.equal(confirmedWorkoutForUpdate(candidate), false, label)
+  }
+  assert.equal(confirmedWorkoutForUpdate(local()), false, 'clean and synchronized is insufficient for an open workout')
 })
 test('in-flight snapshot is confirmed before FINISH; newer complete state goes in FINISH atomically',async()=>{
   const hold=gate(),e=await editor({snapshotGate:hold});await e.c.change(w=>complete(w,1));await tick()

@@ -3,8 +3,9 @@ import { Icon } from '../../components/icons/Icon.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { scheduleView, scheduleSwitch } from '../../components/icons/routine.tsx'
 import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
+import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
+import { useCallback, useRef } from 'react'
 import type { ReactNode } from 'react'
-import { Button, Card } from '../../components/ui.tsx'
 import { dayNames } from './routine-schedule.ts'
 import { canDeletePreset, presetLimit, presetNumber, routinePresetEntries } from './preset-schedule.ts'
 import type { PresetSchedule, SchedulePreset } from './preset-schedule.ts'
@@ -60,15 +61,26 @@ export function PresetLoadingNavigation() {
   return <div className={styles.navigation} aria-hidden="true">{[0, 1, 2].map(slot => <span className={styles.loadingSlot} key={slot} />)}</div>
 }
 
-export function RoutineCreatedNotice({ name, onLater, onAssign, blocked = false }: {
-  name: string; onLater: () => void; onAssign: () => void; blocked?: boolean
+export type RoutineAssignmentOffer = { id: string; name: string; presetId: string; presetName: string }
+
+export function RoutineCreatedDialog({ offer, open, blocked, onDismiss, onAssign }: {
+  offer: RoutineAssignmentOffer | null; open: boolean; blocked: boolean; onDismiss: () => void
+  onAssign: (presetId: string, routineId: string) => void
 }) {
-  return <Card aria-label="새 루틴 일정 배정">
-    <h2>주간 일정에 배정할까요?</h2>
-    <p className={styles.createdMessage}>“{name}”</p>
-    <div className={styles.createdActions}><Button type="button" onClick={onLater}>나중에</Button>
-      <Button type="button" variant="primary" disabled={blocked} onClick={onAssign}>배정하기</Button></div>
-  </Card>
+  const assignment = useRef<(() => void) | null>(null)
+  const afterDismiss = useCallback(() => {
+    const assign = assignment.current
+    assignment.current = null
+    assign?.()
+  }, [])
+
+  return offer && <ActionDialog kind="confirm" tone="success" open={open} title="루틴 생성 완료"
+    description={<><p>“{offer.name}”</p><p>“{offer.presetName}”에 배정할까요?</p></>}
+    cancelLabel="나중에" confirmLabel="배정하기" confirmDisabled={blocked}
+    onDismiss={onDismiss} onDismissed={afterDismiss} onConfirm={() => {
+      assignment.current = () => onAssign(offer.presetId, offer.id)
+      onDismiss()
+    }} />
 }
 
 export function PresetNavigation({ schedule, viewed, busy, readOnly, onView, onAdd }: {

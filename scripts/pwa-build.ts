@@ -6,6 +6,7 @@ import { loadEnv } from 'vite'
 import type { Plugin } from 'vite'
 import { isAppVersion } from '../src/pwa/version-policy.ts'
 import { releaseHistory } from '../src/pwa/release-notes.ts'
+import { workoutResumeFormat } from '../src/pwa/update-write-lock.ts'
 
 /** Cache only the exact public bytes produced by this build, never runtime responses. */
 export function appShell(version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version as string,
@@ -51,7 +52,7 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
       const notes = releaseHistory.find(release => release.version === version)?.notes ?? []
       await writeFile(releasePath, JSON.stringify({ version, id, appFiles, notes }))
       const template = await readFile(new URL('../src/pwa/worker.js', import.meta.url), 'utf8')
-      await writeFile(resolve(directory, 'sw.js'), template.replace('__SHELL_CONFIG__', JSON.stringify({ id, version, assets })))
+      await writeFile(resolve(directory, 'sw.js'), template.replace('__SHELL_CONFIG__', JSON.stringify({ id, version, assets, workoutResumeFormat })))
     },
   }
 }

@@ -3,17 +3,22 @@ import type { UpdateKind, VersionPolicy } from './version-policy.ts'
 import type { ReleaseNote } from './release-notes.ts'
 import { errorDetails } from '../app/request-issue.ts'
 import type { ErrorDetailsData } from '../app/request-issue.ts'
-import { holdUpdateWrites, updateWriteRevision } from './update-write-lock.ts'
+import { holdUpdateWrites, updateWriteRevision, workoutResumeFormat } from './update-write-lock.ts'
 
 type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
 export type PwaVersion = 'unconfirmed' | 'checking' | 'current' | 'preparing' | 'waiting' | 'updating' | 'failed'
 export type UpdateBlock = 'workout' | 'unsaved' | 'unknown'
 type UpdateIssue = 'network' | 'policy' | 'download' | 'activation' | 'verification' | 'other-windows' | 'cooperation-blocked' | UpdateBlock
 type Release = { id: string; version: string; appFiles: string[]; notes?: ReleaseNote[] }
+type WorkoutResume = { userId: string; dataGeneration: string; id: string; editorDeviceId: string; writerEpoch: string }
 type Progress = { completed: number; total: number }
 type Receipt = { release: Release; attempt: string; ticket: string; expires: number }
 type Preparation = Receipt & { worker: ServiceWorker; deadline: number; revision: number; timer: ReturnType<typeof setTimeout>; checked: boolean }
-type SafetyCheck = () => Promise<UpdateBlock | undefined>
+export type UpdateResumeStage = 'prepare' | 'verify'
+export type UpdateRecovery = { kind: 'workout' | 'start' | 'closed'; commit: (signal: AbortSignal) => Promise<boolean> }
+type RecoveryCheck = () => Promise<UpdateRecovery | null>
+type ConfirmRecovery = (kind: UpdateRecovery['kind']) => Promise<boolean>
+type SafetyCheck = (resume?: UpdateResumeStage) => Promise<UpdateBlock | undefined>
 type State = { ready: boolean; version: PwaVersion; installable: boolean; latest: boolean
   policy?: VersionPolicy; kind?: UpdateKind; prompt: boolean; issue?: UpdateIssue; issueDetails?: ErrorDetailsData; applying: boolean; notes?: ReleaseNote[]; recoveryFrom?: string
   cooperating?: boolean; cooperationProgress?: Progress }
@@ -33,6 +38,19 @@ let dismissed: string | undefined
 let preparation: Preparation | undefined
 let checkWindowSafety: SafetyCheck | undefined
 let checkingProgress: string | undefined
+let workoutHandoff: { worker: ServiceWorker; id: string; check: SafetyCheck; discard?: UpdateRecovery; permit?: string; resume?: WorkoutResume } | undefined
+let reopenedWorkout: WorkoutResume | undefined
+export function rememberWorkoutUpdateResume(workout: WorkoutResume | null) {
+  if (workoutHandoff) workoutHandoff.resume = workout ? { userId: workout.userId, dataGeneration: workout.dataGeneration,
+    id: workout.id, editorDeviceId: workout.editorDeviceId, writerEpoch: workout.writerEpoch } : undefined
+}
+export function takeWorkoutUpdateResume(workout: WorkoutResume) {
+  const target = reopenedWorkout
+  if (!target || target.userId !== workout.userId || target.dataGeneration !== workout.dataGeneration || target.id !== workout.id
+    || target.editorDeviceId !== workout.editorDeviceId || target.writerEpoch !== workout.writerEpoch) return false
+  reopenedWorkout = undefined
+  return true
+}
 const listeners = new Set<() => void>()
 const set = (patch: Partial<State>) => {
   state = { ...state, ...(Object.hasOwn(patch, 'issue') ? { issueDetails: undefined } : {}), ...patch }
@@ -90,7 +108,7 @@ async function getJson(path: string) {
 }
 function showPolicy(policy: VersionPolicy, manual = false) {
   if (!appVersion) return
-  const kind = updateKind(appVersion, policy)
+  const kind = state.recoveryFrom && updateKind(state.recoveryFrom, policy) === 'required' ? 'required' : updateKind(appVersion, policy)
   set({ policy, kind, notes: state.policy?.latestVersion === policy.latestVersion ? state.notes : undefined,
     prompt: kind === 'optional' && (manual || state.prompt && state.policy?.latestVersion === policy.latestVersion
     || policy.latestVersion !== dismissed) || kind === 'current' && !!state.recoveryFrom && state.prompt })
@@ -154,6 +172,7 @@ export function registerPwa() {
     try {
       const release = releaseInfo(applied)
       if (!runningRelease(release)) throw new Error('Unexpected running build')
+      reopenedWorkout = (applied as { resume?: WorkoutResume }).resume
       diagnosticRelease(release.id)
       recordDiagnostic('pwa.update.recovered', 'pwa', 'VERIFICATION')
     } catch {
@@ -196,7 +215,7 @@ export function checkUpdate(manual = false): Promise<PwaVersion> {
       const [worker, published] = await Promise.all([workerRegistration(), publishedRelease()])
       if (runningRelease(published)) diagnosticRelease(published.id)
       if (worker.active && !worker.installing) await workerDeadline(worker.update())
-      const latest = state.kind === 'current' && state.policy?.latestVersion === published.version && runningRelease(published)
+      const latest = state.policy?.latestVersion === published.version && runningRelease(published)
       if (state.kind === 'current' && !worker.installing && !latest) {
         updateFailure('verification', 'VERIFICATION')
         return state.version
@@ -207,6 +226,7 @@ export function checkUpdate(manual = false): Promise<PwaVersion> {
         && compareVersions(installed.version, published.version) < 0 ? installed.version : undefined
       const version = worker.waiting && !latest ? 'waiting' : worker.installing ? 'preparing' : 'current'
       set({ ready: !!worker.active, version, issue: undefined, latest: latest && !recoveryFrom, recoveryFrom,
+        ...(state.policy && { kind: recoveryFrom && updateKind(recoveryFrom, state.policy) === 'required' ? 'required' : updateKind(appVersion!, state.policy) }),
         ...(recoveryFrom && { prompt: manual || state.prompt }),
         notes: published.version === state.policy?.latestVersion ? published.notes : undefined })
     } catch (error) {
@@ -225,7 +245,7 @@ export function dismissUpdate() {
 }
 
 function askWorker(worker: ServiceWorker, message: object, limit = 8000): Promise<{
-  id?: string; version?: string; activated?: boolean; error?: string; completed?: number; total?: number
+  id?: string; version?: string; activated?: boolean; error?: string; completed?: number; total?: number; format?: string; discard?: boolean
 }> {
   return new Promise((resolve, reject) => {
     const channel = new MessageChannel()
@@ -293,6 +313,24 @@ async function isPrepared(current: Preparation) {
 
 async function receiveCooperation(event: MessageEvent) {
   const data = event.data
+  if (data?.type === 'DISCARD_UPDATE_WORKOUT') {
+    const handoff = workoutHandoff
+    if (!handoff?.discard || !event.ports[0] || event.source !== handoff.worker || data.id !== handoff.id
+      || data.permit !== handoff.permit || typeof data.deadline !== 'number' || !Number.isFinite(data.deadline)
+      || data.deadline <= Date.now() || data.deadline > Date.now() + 4000) return
+    const discard = handoff.discard
+    handoff.discard = undefined
+    const ready = await discard.commit(AbortSignal.timeout(Math.max(0, data.deadline - Date.now()))).catch(() => false)
+    event.ports[0].postMessage({ ready: ready && workoutHandoff === handoff })
+    return
+  }
+  if (data?.type === 'VERIFY_WORKOUT_RESUME') {
+    const handoff = workoutHandoff
+    if (!handoff || event.source !== handoff.worker || data.id !== handoff.id) return
+    const ready = !await handoff.check('verify').catch(() => 'unknown')
+    event.ports[0]?.postMessage({ ready: ready && workoutHandoff === handoff })
+    return
+  }
   if (!data || !['PREPARE_RELEASE', 'RECHECK_RELEASE', 'CANCEL_RELEASE', 'COMMIT_RELEASE'].includes(data.type)) return
   const worker = event.source
   if (!(worker instanceof ServiceWorker)) return
@@ -300,7 +338,7 @@ async function receiveCooperation(event: MessageEvent) {
   let current = preparation
   try {
     if (data.type === 'PREPARE_RELEASE') {
-      if (current || !checkWindowSafety || !navigator.locks || !registration
+      if (current || workoutHandoff || !checkWindowSafety || !navigator.locks || !registration
         || (worker !== registration.waiting && worker !== registration.active) || !event.ports[0]
         || typeof data.attempt !== 'string' || typeof data.ticket !== 'string'
         || !Number.isFinite(data.deadline) || data.deadline <= Date.now()) { reply(false); return }
@@ -419,13 +457,14 @@ export async function singleReleaseWindow() {
   } catch { return false }
 }
 
-export async function applyUpdate(checkSafety: SafetyCheck, cooperative = false) {
-  if (!appVersion || state.applying || state.cooperating || !state.policy) return
+export async function applyUpdate(checkSafety: SafetyCheck, cooperative = false, recoveryOptions?: { check: RecoveryCheck; confirm: ConfirmRecovery }) {
+  if (!appVersion || state.applying || state.cooperating || workoutHandoff || !state.policy) return
   if (checking) await checking
   if (state.applying || state.cooperating || !state.policy) return
   const recovery = !!state.recoveryFrom && recoveryEntry
   set({ version: 'checking', applying: true, issue: undefined, cooperationProgress: undefined })
   let phase: UpdateIssue = 'policy'
+  let navigating = false
   const fail = (issue: UpdateIssue) => {
     if (issue === 'cooperation-blocked' || issue === 'workout' || issue === 'unsaved' || issue === 'unknown' || issue === 'other-windows') {
       recordDiagnostic('pwa.update.deferred', 'pwa', issue === 'cooperation-blocked' ? 'OTHER_WINDOWS' : issue.toUpperCase().replace('-', '_'))
@@ -451,23 +490,67 @@ export async function applyUpdate(checkSafety: SafetyCheck, cooperative = false)
     const candidate = await verifiedWorker(worker, published)
     if (!candidate) { fail('download'); return }
     phase = 'activation'
-    const blocked = await checkSafety()
+    let blocked = await checkSafety()
+    if (blocked && state.kind === 'required' && !cooperative && navigator.locks) {
+      const capability = await askWorker(candidate, { type: 'GET_WORKOUT_RESUME', id: published.id }).catch(() => ({}))
+      if ('id' in capability && capability.id === published.id && capability.format === workoutResumeFormat) {
+        const available = await askWorker(candidate, { type: 'CHECK_RELEASE_WINDOW', id: published.id })
+        if (available.error === 'other-windows') { fail('other-windows'); return }
+        if (available.id !== published.id) { fail(blocked); return }
+        const ready = !await checkSafety('prepare')
+        const discard = !ready && !preparation && recoveryOptions && 'discard' in capability && capability.discard === true
+          && await recoveryOptions.check().catch(() => null)
+        if (discard) {
+          if (!saveStored(appliedKey, published, true) || !saveStored(appliedKey, null, true)) { fail('verification'); return }
+          if (!await recoveryOptions.confirm(discard.kind)) { fail(blocked); return }
+          const currentPolicy = await fetchPolicy()
+          showPolicy(currentPolicy, true)
+          if (currentPolicy.latestVersion !== published.version || state.kind !== 'required'
+            || (await publishedRelease()).id !== published.id) { fail('policy'); return }
+        }
+        if ((ready || discard) && !preparation && state.kind === 'required') {
+          blocked = undefined
+          workoutHandoff = { worker: candidate, id: published.id, check: checkSafety,
+            ...(discard ? { discard, permit: crypto.randomUUID() } : {}) }
+          holdUpdateWrites(true)
+        }
+      }
+    }
     if (blocked) { fail(blocked); return }
     set({ version: 'updating' })
     const waiting = worker.waiting === candidate
     const type = cooperative ? (waiting ? 'COOPERATE_APPLY' : 'COOPERATE_CLAIM') : (waiting ? 'APPLY_RELEASE' : 'CLAIM_RELEASE')
-    const decision = await askWorker(candidate, { type, id: published.id }, cooperative ? 20_000 : undefined)
+    const decision = await askWorker(candidate, { type, id: published.id,
+      ...(workoutHandoff ? { resumeFormat: workoutResumeFormat, discardPermit: workoutHandoff.permit } : {}) }, cooperative || workoutHandoff ? 20_000 : undefined)
+    if (decision.error === 'other-windows' && state.kind === 'required' && !workoutHandoff && !cooperative && recoveryOptions) {
+      const together = await askWorker(candidate, { type: waiting ? 'COOPERATE_APPLY' : 'COOPERATE_CLAIM', id: published.id }, 20_000)
+      if (together.id === published.id) return
+    }
     if (decision.id !== published.id) {
-      fail(decision.error === 'other-windows' ? cooperative ? 'cooperation-blocked' : 'other-windows' : 'activation')
+      fail(decision.error === 'other-windows' ? cooperative ? 'cooperation-blocked' : 'other-windows'
+        : decision.error === 'workout' ? 'unknown' : 'activation')
       return
     }
     if (cooperative) return
     if (!await controllingRelease(published, candidate)) { fail('activation'); return }
-    saveStored(appliedKey, published, true)
+    if (!saveStored(appliedKey, { ...published, resume: workoutHandoff?.resume }, true) && workoutHandoff) { fail('verification'); return }
     if (recovery) window.location.replace('/')
     else window.location.reload()
+    navigating = true
   } catch {
     fail(navigator.onLine === false ? 'network' : phase)
+  } finally {
+    const handoff = workoutHandoff
+    if (handoff) {
+      const release = () => {
+        if (workoutHandoff !== handoff) return
+        workoutHandoff = undefined
+        holdUpdateWrites(false)
+        if (navigating) updateFailure('verification', 'VERIFICATION')
+      }
+      if (navigating) setTimeout(release, 12_000)
+      else release()
+    }
   }
 }
 

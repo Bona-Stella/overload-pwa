@@ -19,7 +19,7 @@ registerHooks({
   load(url, context, nextLoad) {
     if (url.endsWith('.css')) return { format: 'module', source: 'export default ""', shortCircuit: true }
     if (url.endsWith('.png')) return { format: 'module', source: `export default ${JSON.stringify(new URL(url).pathname)}`, shortCircuit: true }
-    if (url.endsWith('.tsx')) return { format: 'module', shortCircuit: true, source: ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8').replaceAll('import.meta.env.PROD', 'false'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023 } }).outputText }
+    if (url.endsWith('.tsx')) return { format: 'module', shortCircuit: true, source: ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8').replaceAll('import.meta.env.', '({ PROD: false }).'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023 } }).outputText }
     return nextLoad(url, context)
   },
 })
@@ -125,9 +125,11 @@ test('REQUIRED with EMAIL-only explains normal OTP login instead of inventing an
   assert.match(html,/대표 이메일 등록 필요/);assert.match(html,/같은 이메일로 다시 로그인/)
   assert.doesNotMatch(html,/REQUIRED|type="email"|Google로 등록 이메일 확인|>이메일로 재인증<\/button>/)
 })
-test('Google contact uses a fixed CSRF-protected POST form with hidden internal identity only',()=>{
-  const html=accountHtml({identities:[{id:ID,provider:'google'}],contact:{status:'REQUIRED'},form:{identityId:ID,csrf:'fake-form-csrf'}})
+test('Google CONTACT has a single submit action in the fixed native POST form',()=>{
+  const html=accountHtml({identities:[{id:ID,provider:'google'}],contact:{status:'REQUIRED'}})
   assert.match(html,/action="\/oauth2\/contact\/google" method="post"/);assert.match(html,/type="hidden" name="_csrf"/);assert.match(html,/type="hidden" name="identityId"/)
+  assert.match(html, /type="submit"[^>]*>Google로 등록 이메일 확인<\/button>/)
+  assert.doesNotMatch(html,/연결된 Google 계정을 선택해 주세요|Google에서 이메일 확인 계속|대표 이메일 등록 취소/)
   assert.doesNotMatch(html,/type="email"|\/oauth2\/link\/|\/oauth2\/reauth\/|Google 비밀번호 재인증을 강제합니다/)
 })
 test('candidate UI remains REQUIRED until OTP success and uses only masked address',()=>{

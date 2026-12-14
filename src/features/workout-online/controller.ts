@@ -57,10 +57,10 @@ function matchesStartSource(session: Session, pending: StartAttempt) {
   return session.initialPlan.routineId === null && session.deloadPeriodId === pending.deloadPeriodId
     && session.deloadPlanId === request.planId && session.initialPlan.routineVersion === request.expectedPlanVersion
 }
-function matchesStartFacts(session: Session, pending: StartAttempt) {
+function matchesStartFacts(session: Session, pending: StartAttempt, requireWriter = true) {
   const { request } = pending
-  return session.id === request.id && !session.deletedAt && matchesStartSource(session, pending)
-    && session.editorDeviceId === request.editorDeviceId && Date.parse(session.startedAt) === Date.parse(request.startedAt)
+  return session.id === request.id && (!requireWriter || !session.deletedAt && session.editorDeviceId === request.editorDeviceId)
+    && matchesStartSource(session, pending) && Date.parse(session.startedAt) === Date.parse(request.startedAt)
     && session.workoutDate === request.workoutDate && session.startedTimeZone === request.startedTimeZone
 }
 
@@ -219,12 +219,20 @@ export class WorkoutOnlineController {
         if (!context.current()) return
         this.set({ deviceId, attempt, localReady: true })
         if (active) {
-          const confirmedAttempt = attempt?.deloadPeriodId && matchesStartFacts(active, attempt) ? attempt : null
+          const confirmedAttempt = attempt && matchesStartFacts(active, attempt) ? attempt : null
           if (await this.store.saveSession(data.scope, active, confirmedAttempt?.request.id) === false) {
             if (context.current()) this.set({ active: sameScope ? previous.active : null, detail: sameScope ? previous.detail : null, copySaved: false })
             throw new WorkoutApiError('RESPONSE_INVALID')
           }
           if (context.current()) this.set({ copySaved: true, ...(confirmedAttempt ? { attempt: null } : {}) })
+        }
+        const unresolvedStart = this.state.attempt
+        if (!overviewOnly && unresolvedStart && unresolvedStart.request.editorDeviceId === deviceId && unresolvedStart.request.id !== active?.id) {
+          const started = await readWithDeadline(context.signal, signal => this.api.detail(data.scope, unresolvedStart.request.id, signal)).catch(() => null)
+          if (context.current() && started && matchesStartFacts(started, unresolvedStart, false)
+            && await this.store.saveSession(data.scope, started, unresolvedStart.request.id) && context.current()) {
+            this.set({ attempt: null })
+          }
         }
         // An empty ACTIVE lookup does not identify the terminal session. Check the exact
         // previous session even if another device has already started a different one.

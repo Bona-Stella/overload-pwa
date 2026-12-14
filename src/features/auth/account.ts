@@ -1,4 +1,4 @@
-import type { Contact, ContactForm, Identity, LinkForm } from './api.ts'
+import type { Contact, Identity, LinkForm } from './api.ts'
 
 export type AccountChallenge = { id: string; candidateId?: string; expiresAt: number; localCode?: boolean }
 export type AccountState = {
@@ -6,10 +6,9 @@ export type AccountState = {
   contact: Contact | null
   loaded: boolean
   challenge: AccountChallenge | null
-  form: ContactForm | null
   resendAt: number
   verifyAt: number
   unlink: { userId: string; identity: Identity } | null
   linkForm: LinkForm | null
 }
-export const emptyAccount = (): AccountState => ({ identities: [], contact: null, loaded: false, challenge: null, form: null, resendAt: 0, verifyAt: 0, unlink: null, linkForm: null })
+export const emptyAccount = (): AccountState => ({ identities: [], contact: null, loaded: false, challenge: null, resendAt: 0, verifyAt: 0, unlink: null, linkForm: null })

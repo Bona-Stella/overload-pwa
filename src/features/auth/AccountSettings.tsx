@@ -91,15 +91,26 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
               : account.identities.filter(value => value.provider === 'google').length > 1 ? <p className="muted small">연결된 Google 계정이 여러 개라 지금은 등록할 이메일을 확인할 수 없어요.</p>
               : account.identities.some(value => value.provider === 'google') ? <>
                 <p className="muted small">연결된 Google 계정에서 이메일을 확인한 뒤 인증코드를 받아요.</p>
-                {account.form && controller ? <form action="/oauth2/contact/google" method="post" className="stack" onSubmit={event => { clear(); if (!controller.beginContactNavigation()) event.preventDefault() }}>
-                  <input type="hidden" name="identityId" value={account.form.identityId} />
-                  <input type="hidden" name="_csrf" value={account.form.csrf} />
-                  <p className="muted small">연결된 Google 계정을 선택해 주세요.</p>
-                  <Button type="submit" variant="primary" className="full" pending={busy} loading={state.pending === 'contact-navigation'} keepLabelDuringLoading>Google에서 이메일 확인 계속</Button>
-                </form> : <Button variant="primary" className="full" disabled={!controller} pending={busy} loading={state.pending === 'contact'} keepLabelDuringLoading onClick={() => { clear(); void controller?.prepareGoogleContact() }}>Google로 등록 이메일 확인</Button>}
+                <form action="/oauth2/contact/google" method="post" className="stack" onSubmit={event => {
+                  event.preventDefault()
+                  const form = event.currentTarget
+                  clear()
+                  void controller?.startGoogleContact(({ identityId, csrf }) => {
+                    const identityInput = form.elements.namedItem('identityId') as HTMLInputElement
+                    const csrfInput = form.elements.namedItem('_csrf') as HTMLInputElement
+                    identityInput.value = identityId
+                    csrfInput.value = csrf
+                    form.submit()
+                  })
+                }}>
+                  <input type="hidden" name="identityId" />
+                  <input type="hidden" name="_csrf" />
+                  <Button type="submit" variant="primary" className="full" disabled={!controller} pending={busy}
+                    loading={state.pending === 'contact' || state.pending === 'contact-navigation'} keepLabelDuringLoading>Google로 등록 이메일 확인</Button>
+                </form>
               </> : account.identities.some(value => value.provider === 'email') ? <p className="muted small">로그아웃한 뒤 같은 이메일로 다시 로그인해 주세요.</p>
                 : <p className="muted small">로그인 수단을 확인할 수 없어 등록을 시작할 수 없습니다. 계정 정보를 다시 조회해 주세요.</p>}
-            {(account.form || (contact.status === 'REQUIRED' && contact.candidate)) && <Button className="full" disabled={!controller} pending={busy} loading={state.pending === 'cancel-registration'} keepLabelDuringLoading onClick={() => { clear(); void controller?.cancelRegistration() }}>대표 이메일 등록 취소</Button>}
+            {contact.status === 'REQUIRED' && contact.candidate && <Button className="full" disabled={!controller} pending={busy} loading={state.pending === 'cancel-registration'} keepLabelDuringLoading onClick={() => { clear(); void controller?.cancelRegistration() }}>대표 이메일 등록 취소</Button>}
           </> : <AccountNote>대표 이메일 정보를 확인할 수 없습니다. 계정 정보를 새로 확인해 주세요.</AccountNote>}
         {challenge && controller && <form className={`stack ${styles.divider}`} onSubmit={event => { event.preventDefault(); const value = code; clear(); void controller.verifyEmailProof(value) }}>
           <h2>{challenge.candidateId ? '대표 이메일 등록 코드' : '이메일 재인증 코드'}</h2>

@@ -59,15 +59,30 @@ test('anonymous account access cannot read data or send a proof email',async()=>
   assert.equal(f.controller.getSnapshot().status,'anonymous');assert.equal(f.controller.getSnapshot().accountOpen,false);assert.ok(!f.calls.includes('identities'))
 })
 test('EMAIL-only REQUIRED has no fabricated registration endpoint and cannot send',async()=>{
-  const f=fake(['email'],{status:'REQUIRED'});await open(f);await f.controller.prepareGoogleContact();await f.controller.requestEmailProof()
-  assert.equal(f.controller.getSnapshot().account.form,null);assert.equal(f.calls.filter(Array.isArray).length,0)
+  const f=fake(['email'],{status:'REQUIRED'});await open(f);await f.controller.startGoogleContact(()=>assert.fail('unexpected navigation'));await f.controller.requestEmailProof()
+  assert.equal(f.calls.filter(Array.isArray).length,0)
 })
-test('Google-only REQUIRED first confirms its existing identity; navigation is explicit and cancel clears candidate',async()=>{
-  const f=fake(['google'],{status:'REQUIRED'});await open(f);await f.controller.prepareGoogleContact()
-  assert.deepEqual(f.controller.getSnapshot().account.form,{identityId:ID,csrf:'fixture-csrf'});assert.equal(f.controller.beginContactNavigation(),true);assert.equal(f.controller.beginContactNavigation(),false)
-  await f.controller.resume('contact-complete');assert.equal(f.controller.getSnapshot().issue.code,'CONTACT_NOT_CONFIRMED');assert.equal(f.controller.getSnapshot().account.form,null)
+test('one Google CONTACT action submits only once and restores after return; candidate cancellation still clears the candidate',async()=>{
+  const f=fake(['google'],{status:'REQUIRED'});await open(f)
+  const ready=gate(), contactForm=f.api.contactForm, submissions=[]
+  f.api.contactForm=async identity=>{await ready.promise;return contactForm(identity)}
+  const submit=form=>submissions.push(form)
+  const running=f.controller.startGoogleContact(submit)
+  assert.equal(f.controller.getSnapshot().pending,'contact')
+  await f.controller.startGoogleContact(submit)
+  ready.resolve();await running;await f.controller.startGoogleContact(submit)
+  assert.deepEqual(submissions,[{identityId:ID,csrf:'fixture-csrf'}])
+  assert.equal(f.controller.getSnapshot().pending,'contact-navigation')
+  await f.controller.resume('contact-complete');assert.equal(f.controller.getSnapshot().issue.code,'CONTACT_NOT_CONFIRMED');assert.equal(f.controller.getSnapshot().pending,null)
   f.setContact({status:'REQUIRED',candidate:{id:CANDIDATE,maskedEmail:'g•••@e•••.test'}});await f.controller.openAccount();await f.controller.cancelRegistration()
   assert.deepEqual(f.controller.getSnapshot().account.contact,{status:'REQUIRED'});assert.equal(f.controller.getSnapshot().account.challenge,null)
+})
+test('Google CONTACT preparation failure unlocks the original action without posting',async()=>{
+  const f=fake(['google'],{status:'REQUIRED'});await open(f)
+  f.api.contactForm=async()=>{throw new AuthError('CSRF_INVALID',403)}
+  await f.controller.startGoogleContact(()=>assert.fail('unexpected navigation'))
+  assert.equal(f.controller.getSnapshot().issue.code,'CSRF_INVALID')
+  assert.equal(f.controller.getSnapshot().pending,null)
 })
 test('contact callback path never grants registration/recent proof and failures remain explicit',async()=>{
   assert.equal(returnFlow('/account/contact/complete'),'contact-complete');assert.equal(returnFlow('/account/contact/failed'),'contact-failed')
@@ -135,7 +150,7 @@ test('logout clears account and fresh restoration uses the current session proof
   const f=fake();await open(f);await f.controller.requestEmailProof();await f.controller.verifyEmailProof('012345')
   const proof=f.controller.getSnapshot().account.contact.emailProof
   await f.controller.restore('account');assert.deepEqual(f.controller.getSnapshot().account.contact.emailProof,proof)
-  await f.controller.requestEmailProof();await f.controller.logout();const s=f.controller.getSnapshot();assert.equal(s.account.loaded,false);assert.equal(s.account.challenge,null);assert.equal(s.account.form,null);assert.equal(s.accountOpen,false)
+  await f.controller.requestEmailProof();await f.controller.logout();const s=f.controller.getSnapshot();assert.equal(s.account.loaded,false);assert.equal(s.account.challenge,null);assert.equal(s.accountOpen,false)
 })
 test('refreshing account data does not add duplicate navigation entries',async()=>{
   const f=fake();await open(f);await f.controller.openAccount();assert.deepEqual(f.routes,['/account'])

@@ -5,7 +5,7 @@ import { AuthApi, AuthError } from './api.ts'
 import { maskEmail } from './email-display.ts'
 import { emptyAccount } from './account.ts'
 import type { AccountState } from './account.ts'
-import type { AccountTier, DeviceLogout, Identity, LoginDevices, ServerSession } from './api.ts'
+import type { AccountTier, ContactForm, DeviceLogout, Identity, LoginDevices, ServerSession } from './api.ts'
 import type { AuthBoundary } from '../workout-local/offline-access.ts'
 import { offlineStore } from '../workout-local/offline.ts'
 import { rememberAccountWithdrawal, withdrawnWorkoutAccount } from '../workout-online/workout-generation.ts'
@@ -452,7 +452,7 @@ export class AuthController {
   }
   private async readAccount(expected: string, generation: number) {
     const details = await this.accountDetails(expected, generation)
-    this.accountPatch({ ...details, loaded: true, form: null, linkForm: null,
+    this.accountPatch({ ...details, loaded: true, linkForm: null,
       unlink: this.state.pending === 'identity-unlink' ? this.state.account.unlink : null })
   }
   async readSettingsAccount(expected: string, signal: AbortSignal) {
@@ -594,7 +594,7 @@ export class AuthController {
     }
     finally {
       if (!entering && this.state.userId === expected && generation === this.generation) {
-        this.accountPatch({ challenge: null, form: null, linkForm: null, unlink: null, verifyAt: 0 })
+        this.accountPatch({ challenge: null, linkForm: null, unlink: null, verifyAt: 0 })
       }
       await this.finish()
     }
@@ -604,25 +604,25 @@ export class AuthController {
     this.generation++; this.set({ accountOpen: false, account: { ...emptyAccount(), resendAt: this.state.account.resendAt }, issue: null, notice: '' })
     if (updateRoute) this.route('/')
   }
-  async prepareGoogleContact() {
+  async startGoogleContact(submit: (form: ContactForm) => void) {
     const account = this.state.account
-    if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !account.loaded || account.contact?.status !== 'REQUIRED') return
+    if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !account.loaded ||
+      account.contact?.status !== 'REQUIRED' || account.contact.candidate) return
     const google = account.identities.filter(value => value.provider === 'google')
     const identity = google.length === 1 ? google[0] : undefined
     if (!identity) return
-    this.running = true; this.set({ pending: 'contact', issue: null, notice: '' }); this.accountPatch({ challenge: null, form: null, linkForm: null, unlink: null })
+    this.running = true; this.set({ pending: 'contact', issue: null, notice: '' }); this.accountPatch({ challenge: null, linkForm: null, unlink: null })
     const expected = this.state.userId, generation = this.generation
     try {
       await this.owner(expected, generation)
       const form = await this.api.contactForm(identity.id)
       await this.owner(expected, generation)
-      this.accountPatch({ form })
-    } catch (error) { this.accountFailure(error) }
-    finally { await this.finish() }
-  }
-  beginContactNavigation() {
-    if (this.running || this.state.status !== 'authenticated' || !this.state.account.form) return false
-    this.running = true; this.set({ pending: 'contact-navigation' }); return true
+      this.set({ pending: 'contact-navigation' })
+      submit(form)
+    } catch (error) {
+      this.accountFailure(error)
+      await this.finish()
+    }
   }
   async requestEmailProof() {
     const account = this.state.account
@@ -650,7 +650,7 @@ export class AuthController {
       this.accountFailure(error)
     } finally {
       if (this.state.userId === expected && generation === this.generation) {
-        this.accountPatch({ form: null, linkForm: null, unlink: null })
+        this.accountPatch({ linkForm: null, unlink: null })
       }
       await this.finish()
     }
@@ -665,7 +665,7 @@ export class AuthController {
     try {
       await this.prepareWrite(expected, generation)
       await this.api.verifyEmailProof(challenge.id, code, challenge.candidateId)
-      consumed = true; this.accountPatch({ challenge: null, form: null })
+      consumed = true; this.accountPatch({ challenge: null })
       await this.owner(expected, generation)
       await this.api.refreshCsrf()
       await this.readAccount(expected, generation)
@@ -689,7 +689,7 @@ export class AuthController {
   async cancelRegistration() {
     if (this.running || this.state.status !== 'authenticated' || !this.state.userId || this.state.account.contact?.status !== 'REQUIRED') return
     const expected = this.state.userId, generation = this.generation
-    this.running = true; this.set({ pending: 'cancel-registration', issue: null, notice: '' }); this.accountPatch({ challenge: null, form: null })
+    this.running = true; this.set({ pending: 'cancel-registration', issue: null, notice: '' }); this.accountPatch({ challenge: null })
     try { await this.prepareWrite(expected, generation); await this.api.cancelRegistration(); await this.readAccount(expected, generation); this.accountSucceeded('대표 이메일 등록을 취소했습니다.') }
     catch (error) { this.accountFailure(error) }
     finally { await this.finish() }
@@ -699,7 +699,7 @@ export class AuthController {
     if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !this.state.account.loaded) return
     const matches = this.state.account.identities.filter(value => value.provider === identity.provider)
     if (matches.length !== 1 || matches[0].id !== identity.id) { this.set({ issue: authIssue(new AuthError('IDENTITY_AMBIGUOUS')) }); return }
-    this.accountPatch({ unlink: { userId: this.state.userId, identity: { ...matches[0] } }, linkForm: null, form: null })
+    this.accountPatch({ unlink: { userId: this.state.userId, identity: { ...matches[0] } }, linkForm: null })
     this.set({ issue: null, notice: '' })
   }
   cancelIdentityChange() {
@@ -716,7 +716,7 @@ export class AuthController {
     if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !this.state.account.loaded) return
     const expected = this.state.userId, generation = this.generation
     this.running = true; this.set({ pending: target ? 'identity-unlink' : 'identity-change', issue: null, notice: '' })
-    this.accountPatch({ linkForm: null, form: null, challenge: null })
+    this.accountPatch({ linkForm: null, challenge: null })
     let sent = false
     let linked: Awaited<ReturnType<AuthApi['linkEmail']>> | undefined
     const notifyLink = () => linked?.status === 'ALREADY_LINKED'
@@ -775,7 +775,7 @@ export class AuthController {
   async prepareGoogleLink() {
     if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !this.state.account.loaded) return
     const expected = this.state.userId, generation = this.generation
-    this.running = true; this.set({ pending: 'link', issue: null, notice: '' }); this.accountPatch({ unlink: null, form: null, linkForm: null, challenge: null })
+    this.running = true; this.set({ pending: 'link', issue: null, notice: '' }); this.accountPatch({ unlink: null, linkForm: null, challenge: null })
     try {
       await this.readAccount(expected, generation)
       if (this.state.account.contact?.status !== 'VERIFIED') throw new AuthError('REAUTH_EMAIL_REQUIRED', 409)

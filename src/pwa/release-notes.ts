@@ -1,6 +1,22 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.9.12', date: '2026-12-15', notes: [
+    { title: '기능 개선', items: ['필수 업데이트가 운동 저장 상태를 자동으로 확인하고, 이어갈 수 있는 운동은 다시 열어요.'] },
+  ] },
+  { version: '0.9.11', date: '2026-12-15', notes: [
+    { title: '버그 수정', items: ['서버에서 종료가 확인된 운동의 진행 사본을 기기에서 정리해요.'] },
+    { title: '기능 개선', items: ['필수 업데이트 때 진행 운동을 안전하게 이어갈 수 있는지 확인해요.'] },
+  ] },
+  { version: '0.9.10', date: '2026-12-15', notes: [
+    { title: '버그 수정', items: ['서버 저장이 확인된 종료 운동의 로컬 사본 때문에 앱 업데이트가 멈추던 경우를 개선했어요.'] },
+  ] },
+  { version: '0.9.9', date: '2026-12-15', notes: [
+    { title: '기능 개선', items: [
+      '대표 재인증 이메일에서 Google 확인을 한 번에 시작할 수 있어요.',
+      '새 루틴을 저장하면 현재 조회 중인 일정에 배정할지 알려 드려요.',
+    ] },
+  ] },
   // WORK13-PHASE-B-MULTIWINDOW-UPDATE.md
   { version: '0.9.8', date: '2026-12-14', notes: [
     { title: '기능 개선', items: ['다른 OVERLOAD 창의 운동과 저장 상태를 확인한 뒤 열린 창을 함께 업데이트할 수 있어요.'] },

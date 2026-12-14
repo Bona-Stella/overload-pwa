@@ -36,7 +36,7 @@ async function release(directory, version, common = false, cooperative = false) 
     transform(source, id) {
       const file = id.replaceAll('\\', '/')
       if (cooperative && file.endsWith('/src/features/auth/AuthApp.tsx')) {
-        return source.replace('checkSafety={async cooperative => {', `checkSafety={async cooperative => {
+        return source.replace('checkSafety={async (cooperative, resume) => {', `checkSafety={async (cooperative, resume) => {
           const probe = (globalThis as any).work13
           if (probe?.beforeSafety) await probe.beforeSafety();
         `)

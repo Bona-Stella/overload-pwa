@@ -1,9 +1,12 @@
 // The candidate Worker takes this lock exclusively through the activation request.
 const updateWriteLock = 'overload.pwa.update-writes'
+// Both releases must understand the current IndexedDB documents and sealed workout requests.
+export const workoutResumeFormat = 'workout-idb3-document2-sealed1'
 let prepared = false
 let denied = 0
 
 export function holdUpdateWrites(value: boolean) { prepared = value }
+export const updateWritesHeld = () => prepared
 export const updateWriteRevision = () => denied
 
 export async function withAppWrite<T>(write: () => Promise<T>, blocked: () => Error): Promise<T> {

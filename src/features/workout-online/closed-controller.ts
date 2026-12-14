@@ -166,9 +166,9 @@ export class ClosedWorkoutController {
   private async send(write: ClosedWrite) {
     let error: unknown
     try {
-      const ack = await this.dispatch(write)
+      await this.dispatch(write)
       if (!this.canWrite()) return false
-      const saved: ClosedWrite = { ...write, ack }
+      const saved: ClosedWrite = { ...write, ack: true }
       await this.store.saveClosedWrite(saved, write, this.canWrite); this.set({ pending: saved })
     } catch (failure) { error = failure }
     if (!this.current()) return false

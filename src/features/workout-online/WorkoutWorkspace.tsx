@@ -16,7 +16,8 @@ import { CombinationMemoSession } from './combination-memo-session.ts'
 import { activeCardio, dateInZone, dayOfWeek, weekDates } from '../home/model.ts'
 import type { LiveSchedule } from '../statistics/weekly-schedule.ts'
 import { PresetAssignmentEditor } from '../statistics/WeeklySchedulePanel.tsx'
-import { PresetHeader, PresetLoadingHeader, PresetLoadingNavigation, PresetMembership, PresetNavigation, RoutineCreatedNotice } from './PresetControls.tsx'
+import { PresetHeader, PresetLoadingHeader, PresetLoadingNavigation, PresetMembership, PresetNavigation, RoutineCreatedDialog } from './PresetControls.tsx'
+import type { RoutineAssignmentOffer } from './PresetControls.tsx'
 import { PresetOrderEditor } from './PresetOrderEditor.tsx'
 import { normalizePresetName, presetNameLimit, swapWeekAssignments, validPresetName } from './preset-schedule.ts'
 import { useTrainingSchedule } from './useTrainingSchedule.ts'
@@ -44,7 +45,9 @@ import type { LogoutMode } from './logout-protection.ts'
 import type { LocalWorkoutController } from '../workout-local/controller.ts'
 import { hasPendingWorkoutSave } from '../workout-local/save-status.ts'
 import type { ExitGuardRegistration } from '../workout-local/types.ts'
-import type { UpdateBlock } from '../../pwa/registration.ts'
+import type { UpdateBlock, UpdateRecovery } from '../../pwa/registration.ts'
+import { rememberWorkoutUpdateResume, takeWorkoutUpdateResume } from '../../pwa/registration.ts'
+import { closedWriteFact } from './closed-model.ts'
 import './online.css'
 import { ClosedWorkout } from './ClosedWorkout.tsx'
 import { matchesRecordCache, type ClosedDisplay } from './closed-controller.ts'
@@ -138,7 +141,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
     setScheduleRoute(null, true)
   }
   const [viewedId, setViewedId] = useState<string | null>(null)
-  const [created, setCreated] = useState<{ id: string; name: string } | null>(null)
+  const [created, setCreated] = useState<RoutineAssignmentOffer | null>(null)
   const [deleting, setDeleting] = useState<{ id: string; base: LiveSchedule } | null>(null)
   const [renaming, setRenaming] = useState<RenameDraft | null>(null)
   const [previews, setPreviews] = useState(() => new Map<string, Routine>())
@@ -236,12 +239,11 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
   }, [requestedPlan, visible, focused, planPreset, showOpenError, setPlanPreset])
   const membership = (id: string) => schedule && <PresetMembership presets={schedule.presets} routineId={id} />
   const routineName = (id: string) => state.data?.routines.find(r => r.id === id)?.name ?? '루틴 확인 필요'
-  function openSchedule(priorityId?: string) {
-    if (!schedule || !viewed || scheduleBlocked) return
+  function openSchedule(id = viewed?.id, priorityId?: string) {
+    if (!schedule || !id || !schedule.presets.some(preset => preset.id === id) || scheduleBlocked) return
     pageRead.cancel()
     rememberRoutineReturn()
-    setCreated(null)
-    setScheduleEditor({ type: 'assign', id: viewed.id, base: schedule, priorityId })
+    setScheduleEditor({ type: 'assign', id, base: schedule, priorityId })
   }
   function openRoutine(id: string, readOnly: boolean, trigger?: HTMLElement) {
     if (!scope || !readOnly && managementBlocked) return
@@ -351,7 +353,6 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
     {protection === 'ACTIVE' && !focused && !planPreset && <DeloadReadOnlyNotice />}
     {protection === 'COMPLETED' && <StatusNotice>디로딩 완료 당일에는 일반 운동을 시작할 수 없어요.</StatusNotice>}
       <div hidden={focused || !!planPreset}>
-        {created && <RoutineCreatedNotice name={created.name} onLater={() => setCreated(null)} onAssign={() => openSchedule(created.id)} blocked={scheduleBlocked} />}
         <RoutineCards week={viewed} timeZone={schedule?.timeZone ?? undefined} summaries={state.data?.routines ?? []} busy={busy} managementBlocked={managementBlocked} managementPending={managementPending} openingRoutineId={openingRoutineId}
           swap={swapIdentity && swapRevision && scope && schedule && viewed && prepareScheduleSwap ? {
             identity: swapIdentity, revision: swapRevision, enabled: swapReady,
@@ -433,8 +434,8 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
       {editor && !editor.readOnly && <RoutineForm key={editor.routine?.id ?? 'new'} routine={editor.routine} activities={activities}
         recentApi={enabled ? api : undefined} recentScope={state.scope} recordsRevision={state.recordsRevision}
         onSaved={(id, name) => {
-          if (!editor.routine) setCreated({ id, name })
-          feedback.show(editor.routine ? '루틴 변경사항을 저장했습니다.' : '루틴을 만들었습니다.')
+          if (!editor.routine && viewed) setCreated({ id, name, presetId: viewed.id, presetName: viewed.name })
+          else feedback.show(editor.routine ? '루틴 변경사항을 저장했습니다.' : '루틴을 만들었습니다.')
           training.refresh()
         }}
         generation={state.scope.dataGeneration} exercises={state.data.exercises} manufacturers={state.data.manufacturers}
@@ -484,12 +485,15 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
           aria-busy={training.busy || undefined} data-button-pending={training.busy && deleting.base.version === schedule?.version || undefined}
           onClick={async () => { if (await training.write({ type: 'delete', id: deleting.id }, deleting.base)) setDeleting(null) }}>삭제</button></div>
     </Dialog>}
+    <RoutineCreatedDialog offer={created} open={visible && !focused && !planPreset}
+      blocked={scheduleBlocked || !schedule?.presets.some(preset => preset.id === created?.presetId)}
+      onDismiss={() => setCreated(null)} onAssign={openSchedule} />
     {confirmation}
     <Toast toast={openFeedback.toast ?? readFeedback.toast ?? (visible && (!focused || editor?.readOnly) && !planPreset ? feedback.toast : null)}
       onDismiss={openFeedback.toast ? openFeedback.dismiss : readFeedback.toast ? readFeedback.dismiss : feedback.dismiss} bottomClearance={focused ? '0px' : 'var(--tabs-height, 56px)'} />
   </section>
 }
-export type WorkspaceActions = { switchWorkoutGeneration: (scope: Scope) => Promise<{ cleaned: boolean; settings?: WorkoutSettingsResponse }>; refreshTab: () => void; retryDeloadHome: () => void; canReload: (paint: () => Promise<boolean>) => Promise<boolean>; flushMemos: () => Promise<boolean>; hasPendingLogout: () => Promise<boolean>; protectLogout: (mode: LogoutMode, submit: () => Promise<boolean>) => Promise<boolean> }
+export type WorkspaceActions = { switchWorkoutGeneration: (scope: Scope) => Promise<{ cleaned: boolean; settings?: WorkoutSettingsResponse }>; refreshTab: () => void; retryDeloadHome: () => void; canReload: (paint: () => Promise<boolean>, mode?: 'reload' | 'update') => Promise<boolean>; prepareRequiredUpdate: (stage: 'prepare' | 'verify') => Promise<boolean>; updateRecovery: () => Promise<UpdateRecovery | null>; flushMemos: () => Promise<boolean>; hasPendingLogout: () => Promise<boolean>; protectLogout: (mode: LogoutMode, submit: () => Promise<boolean>) => Promise<boolean> }
 
 export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, preparingTab, onTabPrepared, settingsReloadReady = false, catalogOpen = false, manufacturerOpen = false, routineFileMode, restOpen = false, restAlertsOpen = false, deloadSettingsOpen = false, onSettingsBack, onRestExitGuard }: {
   onExitGuard?: ExitGuardRegistration; tab?: AppTab; onNavigate?: (tab: AppTab, replace?: boolean, children?: Record<string, unknown>) => Promise<boolean>
@@ -740,6 +744,10 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const editable = session?.status === 'ACTIVE' && !session.deletedAt && session.editorDeviceId === state.deviceId && state.copySaved && state.data
     && state.scope?.userId === session.userId && state.scope.dataGeneration === session.dataGeneration ? session : null
   const editableKey = editable && editorIdentity(editable)
+  useEffect(() => {
+    if (!visible || !editable || !takeWorkoutUpdateResume(editable) || workoutRoute === editable.id) return
+    setWorkoutRoute(editable.id, true)
+  }, [editable, visible, workoutRoute, setWorkoutRoute])
   if (editable && (!retainedEditor || editorIdentity(retainedEditor) !== editableKey)) setRetainedEditor(editable)
   else if (retainedEditor && (!state.scope || retainedEditor.userId !== state.scope.userId || retainedEditor.dataGeneration !== state.scope.dataGeneration || !session || session.id !== retainedEditor.id)) setRetainedEditor(null)
   // Opening the local editor does not take ownership of the visible route yet.
@@ -928,13 +936,14 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     void controller.refreshWorkoutSettings('background')
     void controller.refresh(false, 'overview')
   }
-  const canReload = async (paint: () => Promise<boolean>) => {
+  const canReload = async (paint: () => Promise<boolean>, mode: 'reload' | 'update' = 'reload') => {
     const before = controller.getSnapshot()
     const idle = (current: OnlineState) => current.scope === before.scope && current.status === 'ready' && !current.busy
       && !current.revalidatingScope && current.localReady && !current.active && !current.attempt && current.detail?.status !== 'ACTIVE'
       && !exitGuard.current && !training.hasPendingWrite() && !homeActionPending.current && !deloadLocked
     if (!before.scope || !idle(before) || !await paint() || !idle(controller.getSnapshot())) return false
-    if (await store.attempt(before.scope) || await store.hasPendingWorkoutWrites(before.scope)) return false
+    // The update path has already checked durable work across every local account and generation.
+    if (mode === 'reload' && (await store.attempt(before.scope) || await store.hasPendingWorkoutWrites(before.scope))) return false
     return idle(controller.getSnapshot())
   }
   const hasPendingLogout = async () => {
@@ -969,7 +978,95 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     }
     return current() && protectWorkoutLogout({ api, store, scope, mounted: editor.current, mode, current, submit, publicDemoDeviceId: before.publicDemoDeviceId })
   }
-  useImperativeHandle(actionsRef, () => ({ refreshTab, retryDeloadHome, canReload, hasPendingLogout, protectLogout,
+  const requiredUpdateContext = () => {
+    const { scope } = controller.getSnapshot(), owner = authentication.getSnapshot()
+    const current = () => !!scope && authentication.getSnapshot() === owner && controller.getSnapshot().scope === scope
+      && !retiredWorkoutScope(scope) && !homeActionPending.current && !training.hasPendingWrite() && !deloadLocked && navigator.onLine
+    return scope && owner.status === 'authenticated' && owner.pending === null && owner.userId === scope.userId && current() ? { scope, current } : null
+  }
+  const updateEditor = () => editor.current?.isStopped() ? null : editor.current
+  const prepareRequiredUpdate = async (stage: 'prepare' | 'verify') => {
+    const context = requiredUpdateContext()
+    if (!context) return false
+    const { scope, current } = context
+    if (stage === 'prepare') {
+      const mounted = updateEditor()
+      let flushed = true
+      if (mounted) {
+        flushed = await mounted.flushDrafts()
+        if (!current()) return false
+        if (flushed) {
+          await mounted.retrySync()
+          await mounted.syncSettled()
+        }
+      }
+      if (!current() || await memoSession?.flushLocal() === false) return false
+      await controller.refresh()
+      if (current() && controller.getSnapshot().readIssue && navigator.onLine) await controller.refresh()
+      if (current() && controller.getSnapshot().localReady && !controller.getSnapshot().issue) {
+        const { active, deviceId } = controller.getSnapshot()
+        if (deviceId) for (const key of await store.workoutKeysForRequiredUpdate(scope, deviceId)) {
+          if (!current() || active?.id === key.sessionId && active.writerEpoch === key.writerEpoch && active.editorDeviceId === deviceId) continue
+          const known = active?.id === key.sessionId ? active
+            : await api.detail(scope, key.sessionId, AbortSignal.timeout(5000)).catch(() => null)
+          if (current() && known && (known.status !== 'ACTIVE' || known.deletedAt
+            || BigInt(known.writerEpoch) > BigInt(key.writerEpoch))) await store.saveSession(scope, known)
+        }
+        for (const write of await store.pendingClosedWrites(scope)) {
+          const checked = await readWithDeadline(AbortSignal.timeout(5000), async signal => {
+            const [server, changes] = await Promise.all([api.detail(scope, write.sessionId, signal), api.changes(scope, write.sessionId, signal)])
+            return server.status !== 'ACTIVE' && server.version === changes.version
+              && (write.ack === true || closedWriteFact(write, server, changes))
+          }).catch(() => false)
+          if (checked && current()) await store.saveClosedWrite({ ...write, status: 'CONFIRMED' }, write, current)
+        }
+      }
+      await updateEditor()?.settled()
+      if (!flushed && updateEditor()?.getSnapshot().unsavedDrafts) return false
+    }
+    const latest = controller.getSnapshot()
+    const mounted = updateEditor(), local = mounted?.getSnapshot()
+    if (!current() || latest.status !== 'ready' || latest.busy || latest.issue || !latest.localReady || !latest.deviceId
+      || local?.pending || local?.unsavedDrafts || await memoSession?.hasPendingUpdateData()) return false
+    const edit = local?.workout && !local.workout.finish?.ack ? local.workout.editVersion : undefined
+    const safe = await store.canResumeAfterRequiredUpdate(scope, latest.deviceId, latest.active, edit)
+    const now = mounted?.getSnapshot(), workspace = controller.getSnapshot()
+    const validated = safe && current() && workspace.active === latest.active && workspace.deviceId === latest.deviceId
+      && workspace.status === 'ready' && workspace.localReady && !workspace.busy && !workspace.issue && updateEditor() === mounted
+      && !now?.pending && !now?.unsavedDrafts && now?.workout === local?.workout
+    if (validated && stage === 'verify') rememberWorkoutUpdateResume(latest.active?.editorDeviceId === latest.deviceId ? latest.active : null)
+    return validated
+  }
+  const updateRecovery = async (): Promise<UpdateRecovery | null> => {
+    const context = requiredUpdateContext(), latest = controller.getSnapshot()
+    if (!context || !latest.deviceId || !latest.localReady || latest.issue || latest.busy || latest.status !== 'ready'
+      || await memoSession?.hasPendingUpdateData()) return null
+    const { scope, current } = context, { active, deviceId } = latest
+    const mounted = updateEditor(), initial = mounted?.getSnapshot()
+    if (initial?.pending || initial?.unsavedDrafts || initial?.loading) return null
+    const work = await store.recoveryForRequiredUpdate(scope, deviceId, active)
+    if (!work || !current() || controller.getSnapshot() !== latest) return null
+    if (work.kind === 'closed') {
+      const server = await api.detail(scope, work.key[3], AbortSignal.timeout(5000)).catch(() => null)
+      if (!server || server.status === 'ACTIVE' || !current()) return null
+    }
+    return { kind: work.kind, commit: async signal => {
+      await mounted?.syncSettled()
+      const allowed = () => {
+        const local = mounted?.getSnapshot()
+        return !signal.aborted && current() && controller.getSnapshot() === latest && updateEditor() === mounted
+          && !local?.pending && !local?.unsavedDrafts && local?.workout?.editVersion === initial?.workout?.editVersion
+      }
+      if (!allowed()) return false
+      const { session } = await api.active(scope, signal)
+      if (session?.id !== active?.id || session?.version !== active?.version || session?.writerEpoch !== active?.writerEpoch
+        || session?.editorDeviceId !== active?.editorDeviceId || !allowed()) return false
+      if (!await store.discardForRequiredUpdate(scope, deviceId, active, work, allowed, signal)) return false
+      if (work.kind === 'workout') mounted?.stop()
+      return true
+    } }
+  }
+  useImperativeHandle(actionsRef, () => ({ refreshTab, retryDeloadHome, canReload, prepareRequiredUpdate, updateRecovery, hasPendingLogout, protectLogout,
     switchWorkoutGeneration: async scope => {
       const cleaned = await controller.switchGeneration(scope)
       const settings = controller.getSnapshot().data?.settings
@@ -989,8 +1086,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     }
     const block = readBlock()
     if (block || !scope) return block
-    const [attempt, pending, memos] = await Promise.all([store.attempt(scope), store.hasPendingWorkoutWrites(scope), memoSession?.hasPendingUpdateData()])
-    return readBlock() ?? (attempt || pending || memos ? 'unsaved' : undefined)
+    const [pending, memos] = await Promise.all([store.hasProtectedUpdateData(), memoSession?.hasPendingUpdateData()])
+    return readBlock() ?? (pending || memos ? 'unsaved' : undefined)
   }
   const displayedWorkout = focused ? localSession ?? session : recordFocused && recordId
     ? recordCache.entries.get(recordId)?.server ?? (session?.id === recordId ? session : null) : null

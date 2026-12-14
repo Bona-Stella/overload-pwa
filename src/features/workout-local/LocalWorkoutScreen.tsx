@@ -5,6 +5,7 @@ import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { WorkoutStore } from '../workout-online/storage.ts'
+import { pwaSnapshot } from '../../pwa/registration.ts'
 import type { CardioActivity, Manufacturer, StandardExercise, Session, WorkoutSettingsResponse } from '../workout-online/types.ts'
 import type { EditorState } from './controller.ts'
 import { LocalWorkoutController } from './controller.ts'
@@ -176,7 +177,10 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     return result.issue ?? result.syncIssue ?? (result.syncStatus === 'WAITING' ? '연결과 로그인 상태를 확인한 뒤 다시 시도해 주세요.' : undefined)
   }
   useEffect(() => {
-    const retry = () => { if (authenticated) void controller.retrySync() }
+    const retry = () => {
+      const update = pwaSnapshot()
+      if (authenticated && !(update.kind === 'required' && update.applying)) void controller.retrySync()
+    }
     const visibleAgain = () => { if (document.visibilityState === 'visible') retry() }
     window.addEventListener('online', retry)
     document.addEventListener('visibilitychange', visibleAgain)
