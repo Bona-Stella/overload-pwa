@@ -28,16 +28,53 @@ async function waitFor(check, label, ms = 15000) {
   assert.fail('Timed out: ' + label)
 }
 
-async function release(directory, version, common = false) {
+async function release(directory, version, common = false, cooperative = false) {
   const entry = common ? '/scripts/review/account-entry.tsx' : '/src/main.tsx'
   const entryFixture = {
     name: 'work11-test-render-probe', enforce: 'pre',
     transformIndexHtml: { order: 'pre', handler: html => html.replace('/src/main.tsx', entry) },
     transform(source, id) {
-      if (!id.replaceAll('\\', '/').endsWith(entry)) return
+      const file = id.replaceAll('\\', '/')
+      if (cooperative && file.endsWith('/src/features/auth/AuthApp.tsx')) {
+        return source.replace('checkSafety={async cooperative => {', `checkSafety={async cooperative => {
+          const probe = (globalThis as any).work13
+          if (probe?.beforeSafety) await probe.beforeSafety();
+        `)
+      }
+      if (!file.endsWith(entry)) return
       assert.ok(source.includes('<RenderBoundary>') && source.includes('</RenderBoundary>'))
       return `import { useState } from 'react';
         import { applyUpdate, checkUpdate, pwaSnapshot } from '${common ? '../../src' : '.'}/pwa/registration.ts';
+        ${cooperative ? `
+          import { WorkoutStore } from './features/workout-online/storage.ts';
+          const boots = 1 + Number(sessionStorage.getItem('work13-boots') ?? 0);
+          sessionStorage.setItem('work13-boots', String(boots));
+          const probe = globalThis.work13 = { boots, phases: [], write: () => new WorkoutStore(undefined, undefined, 'work13-isolated')
+            .deviceId().then(() => 'wrote', () => 'blocked') };
+          navigator.serviceWorker.addEventListener('message', event => {
+            const type = event.data?.type;
+            probe.phases.push(type);
+            if (type === probe.drop) event.stopImmediatePropagation();
+            if (type === 'PREPARE_RELEASE' && probe.workoutLock) {
+              const acquired = new Promise(resolve => {
+                void navigator.locks.request('overload.workout.editor:work13-test', lock => {
+                  probe.editorHeld = !!lock;
+                  resolve();
+                  return new Promise(release => { probe.releaseEditor = release });
+                });
+              });
+              probe.beforeSafety = () => acquired;
+            }
+            if (type === 'RECHECK_RELEASE' && probe.checkWrite) {
+              const write = probe.write().then(result => { probe.writeResult = result });
+              probe.beforeSafety = () => write;
+            }
+            if (type === 'RECHECK_RELEASE' && probe.pause) {
+              const wait = new Promise(resolve => { probe.resume = resolve });
+              probe.beforeSafety = () => wait;
+            }
+          });
+        ` : ''}
         globalThis.work11 = { checkUpdate, pwaSnapshot, apply: () => applyUpdate(async () => globalThis.work11Block) };
         function Probe({ children }) {
           const [fails, setFails] = useState(false);
@@ -90,16 +127,16 @@ async function browserFixture(t) {
     for (const row of pending.values()) { clearTimeout(row.timer); row.reject(Error('DevTools socket closed')) }
     pending.clear()
   })
-  const send = (method, params = {}) => new Promise((resolve, reject) => {
+  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
     const id = ++next
     const timer = setTimeout(() => { pending.delete(id); reject(Error('DevTools timeout: ' + method)) }, 45000)
     pending.set(id, { resolve, reject, timer })
-    ws.send(JSON.stringify({ id, method, params }))
+    ws.send(JSON.stringify({ id, method, params, sessionId }))
   })
   await send('Page.enable')
   await send('ServiceWorker.enable')
-  return { workerErrors, send, async evaluate(expression) {
-    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
+  return { workerErrors, send, async evaluate(expression, sessionId) {
+    const { result, exceptionDetails } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId)
     assert.ok(!exceptionDetails, exceptionDetails?.exception?.description)
     return result.value
   } }
@@ -330,4 +367,160 @@ test('WORK 11 Chromium render and Worker technical follow-up', { timeout: 210000
       await success(origin)
     })
   }
+})
+
+test('WORK 13 cooperative PWA updates in isolated Chromium', { timeout: 240000 }, async t => {
+  const directory = await mkdtemp(resolve('logs', 'work13-release-'))
+  t.after(async () => {
+    assert.equal(resolve(directory, '..'), resolve('logs'))
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  })
+  const old = await release(join(directory, 'current'), '0.9.7', false, true)
+  const next = await release(join(directory, 'candidate'), '0.9.8', false, true)
+  const { evaluate, send } = await browserFixture(t)
+  const snapshot = session => evaluate('globalThis.work11?.pwaSnapshot()', session)
+  const atVersion = (release, session) => evaluate(`document.querySelector('meta[name=overload-release]')?.content === 'v${release.metadata.version}'`, session)
+  const click = (label, title) => evaluate(`(() => {
+    const scopes = ${title ? `[...document.querySelectorAll('dialog[open]')].filter(d => d.querySelector('h1,h2')?.textContent === ${JSON.stringify(title)})` : '[...document.querySelectorAll("dialog[open]")]'};
+    const button = scopes.flatMap(d => [...d.querySelectorAll('button')]).find(b => b.textContent.trim() === ${JSON.stringify(label)} && !b.disabled);
+    if (button) button.click();
+    return !!button;
+  })()`)
+  const press = (label, title) => waitFor(() => click(label, title), label)
+  const confirmTitle = '다른 창도 업데이트할까요?'
+
+  async function scenario(sub, mode, peerSource = '') {
+    const origin = await originFixture(sub, old, next)
+    await send('Page.navigate', { url: origin.url })
+    await waitFor(() => evaluate('navigator.serviceWorker.getRegistration().then(reg => reg?.active?.state === "activated")'), 'initial worker active')
+    const initial = await evaluate('performance.timeOrigin')
+    await send('Page.reload')
+    await waitFor(() => evaluate(`performance.timeOrigin !== ${initial} && !!globalThis.work13`), 'controlled app reopened')
+    await waitFor(async () => (await evaluate(controller))?.id === old.metadata.id, 'primary initial controller')
+    await waitFor(async () => (await snapshot())?.latest, 'initial version check settled')
+    const { targetId } = await send('Target.createTarget', { url: origin.url + '/' })
+    const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true })
+    sub.after(async () => { await send('Target.closeTarget', { targetId }).catch(() => {}) })
+    await waitFor(async () => (await evaluate(controller, sessionId))?.id === old.metadata.id, 'peer initial controller')
+    await waitFor(() => evaluate('!!globalThis.work13', sessionId), 'peer probe mounted')
+    if (peerSource) await evaluate(peerSource, sessionId)
+    origin.publish(next, mode)
+    await evaluate('work11.checkUpdate(true)')
+    await press('지금 업데이트')
+    await waitFor(async () => (await snapshot())?.issue === 'other-windows', 'manual update detects peer')
+    await press('다른 창도 업데이트', '선택 업데이트')
+    return { sessionId, targetId, origin }
+  }
+
+  async function blocked(peer, label) {
+    await waitFor(async () => (await snapshot())?.issue === 'cooperation-blocked', label)
+    assert.equal((await evaluate(controller))?.id, old.metadata.id)
+    assert.equal(await atVersion(old), true)
+    if (peer) {
+      assert.equal(await atVersion(old, peer), true)
+      await waitFor(async () => !(await snapshot(peer))?.cooperating, 'peer edit controls restored')
+    }
+  }
+
+  await t.test('cancel retains controller, then both tabs reload and verify exactly once', async sub => {
+    const { sessionId } = await scenario(sub)
+    const before = await evaluate('performance.timeOrigin'), peerBefore = await evaluate('performance.timeOrigin', sessionId)
+    const boots = await evaluate('work13.boots'), peerBoots = await evaluate('work13.boots', sessionId)
+    await press('취소', confirmTitle)
+    assert.equal((await snapshot())?.issue, 'other-windows')
+    assert.equal(await evaluate('performance.timeOrigin'), before)
+    assert.equal(await evaluate('performance.timeOrigin', sessionId), peerBefore)
+    assert.equal(await evaluate('work13.phases.includes("PREPARE_RELEASE")', sessionId), false)
+    await press('다른 창도 업데이트', '선택 업데이트')
+    await press('다른 창도 업데이트', confirmTitle)
+    for (const [session, prior, previousBoots] of [[undefined, before, boots], [sessionId, peerBefore, peerBoots]]) {
+      await waitFor(async () => (await snapshot(session))?.cooperationProgress?.completed === 2, 'all reopened proofs recorded')
+      assert.equal(await atVersion(next, session), true)
+      assert.notEqual(await evaluate('performance.timeOrigin', session), prior)
+      assert.equal(await evaluate('work13.boots', session), previousBoots + 1)
+      assert.deepEqual(await evaluate(controller, session), { id: next.metadata.id, version: next.metadata.version, activated: true })
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('script[type=module][src], link[rel=stylesheet][href], link[rel=modulepreload][href]')].map(e => e.getAttribute('src') ?? e.getAttribute('href'))`, session), next.metadata.appFiles)
+      assert.equal(await evaluate(`caches.has(${JSON.stringify('overload-static-shell-v1-' + old.metadata.id)})`, session), true)
+    }
+  })
+
+  for (const [name, script] of [
+    ['no response from a peer', 'work13.drop = "PREPARE_RELEASE"'],
+    ['a peer acquires the real workout editor lock during preparation', 'work13.workoutLock = true'],
+    ['peer attempts a real IndexedDB write after preparation', 'work13.checkWrite = true'],
+  ]) {
+    await t.test(name, async sub => {
+      const { sessionId } = await scenario(sub, undefined, script)
+      await press('다른 창도 업데이트', confirmTitle)
+      await blocked(sessionId, name)
+      if (script.includes('checkWrite')) assert.equal(await evaluate('work13.writeResult', sessionId), 'blocked')
+      if (script.includes('workoutLock')) {
+        assert.equal(await evaluate('work13.editorHeld', sessionId), true)
+        await evaluate('work13.releaseEditor()', sessionId)
+      }
+    })
+  }
+
+  await t.test('the waiting Worker rejects a second attempt during preparation', async sub => {
+    const { sessionId } = await scenario(sub, undefined, 'work13.pause = true')
+    await press('다른 창도 업데이트', confirmTitle)
+    await waitFor(() => evaluate('!!work13.resume', sessionId), 'first attempt holds readiness')
+    const response = await evaluate(`(async () => {
+      const channel = new MessageChannel();
+      const reg = await navigator.serviceWorker.getRegistration();
+      return new Promise(resolve => {
+        channel.port1.onmessage = event => { channel.port1.close(); resolve(event.data) };
+        reg.waiting.postMessage({ type: "COOPERATE_APPLY", id: ${JSON.stringify(next.metadata.id)} }, [channel.port2]);
+      });
+    })()`, sessionId)
+    assert.deepEqual(response, { error: 'other-windows' })
+    await evaluate('work13.resume()', sessionId)
+    await waitFor(async () => (await snapshot())?.cooperationProgress?.completed === 2, 'first attempt verifies both windows')
+  })
+
+  for (const change of ['close', 'open']) {
+    await t.test(`target set changes during preparation: ${change}`, async sub => {
+      const { sessionId, targetId, origin } = await scenario(sub, undefined, 'work13.pause = true')
+      await press('다른 창도 업데이트', confirmTitle)
+      await waitFor(() => evaluate('!!work13.resume', sessionId), 'final readiness paused')
+      if (change === 'close') await send('Target.closeTarget', { targetId })
+      else {
+        const extra = await send('Target.createTarget', { url: origin.url + '/marker' })
+        sub.after(() => send('Target.closeTarget', { targetId: extra.targetId }))
+        const target = await send('Target.attachToTarget', { targetId: extra.targetId, flatten: true })
+        await waitFor(() => evaluate('document.body?.textContent.includes("Isolated page")', target.sessionId), 'new client loaded')
+        await evaluate('work13.resume()', sessionId)
+      }
+      await blocked(change === 'open' ? sessionId : undefined, 'membership change prevents activation')
+    })
+  }
+
+  await t.test('activation failure keeps previous cache and neither document reloads', async sub => {
+    const { sessionId } = await scenario(sub, 'activate')
+    await press('다른 창도 업데이트', confirmTitle)
+    for (const session of [undefined, sessionId]) {
+      await waitFor(async () => (await snapshot(session))?.issue === 'activation', 'verified activation failed')
+      assert.equal(await atVersion(old, session), true)
+      assert.equal((await evaluate(controller, session))?.activated, false)
+      assert.equal(await evaluate(`caches.has(${JSON.stringify('overload-static-shell-v1-' + old.metadata.id)})`, session), true)
+    }
+  })
+
+  await t.test('lost commit message produces a partial count and explicit retry recovers', async sub => {
+    const { sessionId } = await scenario(sub, undefined, 'work13.drop = "COMMIT_RELEASE"')
+    await press('다른 창도 업데이트', confirmTitle)
+    await waitFor(async () => (await snapshot())?.cooperationProgress?.completed === 1, 'one window reopened')
+    assert.equal((await snapshot()).cooperationProgress.total, 2)
+    assert.equal(await atVersion(old, sessionId), true)
+    await waitFor(async () => !(await snapshot(sessionId))?.cooperating, 'lost commit releases the peer')
+    await evaluate('work11.checkUpdate(true)', sessionId)
+    await evaluate('work11.apply()', sessionId)
+    assert.equal((await snapshot(sessionId)).issue, 'other-windows')
+    await evaluate('globalThis.work13.drop = undefined', sessionId)
+    await evaluate('Array.from(document.querySelectorAll("dialog[open] button")).find(b => b.textContent === "다른 창도 업데이트").click()', sessionId)
+    await waitFor(() => evaluate(`document.body.innerText.includes(${JSON.stringify(confirmTitle)})`, sessionId), 'retry confirmation')
+    await evaluate('Array.from(document.querySelectorAll("dialog[open]")).at(-1).querySelector("[data-dialog-actions] button:last-child").click()', sessionId)
+    await waitFor(async () => await atVersion(next, sessionId), 'explicit retry reopened peer')
+    await waitFor(async () => (await snapshot(sessionId))?.cooperationProgress?.completed === 2, 'explicit retry verified both windows')
+  })
 })

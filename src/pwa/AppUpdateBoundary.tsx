@@ -10,9 +10,10 @@ import { Icon } from '../components/icons/Icon.tsx'
 import { arrowRight, chevronRight } from '../components/icons/common.tsx'
 import { FeedbackIcon } from '../components/common-ui/FeedbackIcon.tsx'
 import { ErrorDetails } from '../components/common-ui/ErrorDetails.tsx'
+import { ActionDialog } from '../components/common-ui/ActionDialog.tsx'
 import wordmark from '../assets/OVERLOAD_white_transparent_4x.png'
 import { appVersion } from './version-policy.ts'
-import { applyUpdate, dismissUpdate, pwaSnapshot, subscribePwa } from './registration.ts'
+import { applyUpdate, dismissUpdate, pwaSnapshot, registerUpdateSafety, subscribePwa } from './registration.ts'
 import type { UpdateBlock } from './registration.ts'
 import { ProgressText } from '../components/common-ui/ProgressText.tsx'
 import { useDelayedPending } from '../components/useDelayedPending.ts'
@@ -24,7 +25,8 @@ const issueText = {
   download: '최신 앱 파일을 다운로드하거나 확인하지 못했어요.',
   activation: '새 버전으로 전환하지 못했어요.',
   verification: '다시 열린 앱의 버전을 확인하지 못했어요.',
-  'other-windows': '다른 OVERLOAD 탭이나 앱 창에서 작업을 마치고 닫은 뒤 다시 시도해 주세요.',
+  'other-windows': '다른 OVERLOAD 창이 열려 있어요. 각 창에서 작업을 마친 뒤 함께 업데이트할 수 있어요.',
+  'cooperation-blocked': '다른 OVERLOAD 탭이나 앱 창에서 작업을 마치고 닫은 뒤 다시 시도해 주세요.',
   workout: '운동 종료 후 업데이트해 주세요.',
   unsaved: '운동 기록 저장 후 업데이트해 주세요.',
   unknown: '열려 있는 편집과 운동 기록의 저장 상태를 확인한 뒤 다시 시도해 주세요.',
@@ -47,22 +49,26 @@ function UpdateInfo({ required, current, latest }: {
 }
 
 export function AppUpdateBoundary({ children, checkSafety }: {
-  children: ReactNode; checkSafety: () => Promise<UpdateBlock | undefined>
+  children: ReactNode; checkSafety: (cooperative?: boolean) => Promise<UpdateBlock | undefined>
 }) {
   const state = useSyncExternalStore(subscribePwa, pwaSnapshot, pwaSnapshot)
+  const safety = useRef(checkSafety)
+  useLayoutEffect(() => { safety.current = checkSafety }, [checkSafety])
+  useLayoutEffect(() => registerUpdateSafety(() => safety.current(true)), [])
   return <AppUpdateView state={state} currentVersion={state.recoveryFrom ?? appVersion} revealStartup
-    onApply={() => applyUpdate(checkSafety)} onDismiss={dismissUpdate}>
+    onApply={() => applyUpdate(checkSafety)} onCooperate={() => applyUpdate(() => checkSafety(true), true)} onDismiss={dismissUpdate}>
     {children}
   </AppUpdateView>
 }
 
-type UpdateViewState = Pick<ReturnType<typeof pwaSnapshot>, 'kind' | 'policy' | 'issue' | 'issueDetails' | 'version' | 'applying' | 'prompt' | 'notes'>
+type UpdateViewState = Pick<ReturnType<typeof pwaSnapshot>, 'kind' | 'policy' | 'issue' | 'issueDetails' | 'version' | 'applying' | 'prompt' | 'notes' | 'cooperating' | 'cooperationProgress'>
 
-export function AppUpdateView({ children, state, currentVersion, revealStartup = false, onApply, onDismiss }: {
+export function AppUpdateView({ children, state, currentVersion, revealStartup = false, onApply, onCooperate, onDismiss }: {
   children: ReactNode; state: UpdateViewState; currentVersion?: string; revealStartup?: boolean
-  onApply: () => void | Promise<void>; onDismiss: () => void
+  onApply: () => void | Promise<void>; onCooperate?: () => void | Promise<void>; onDismiss: () => void
 }) {
   const [expandedFor, setExpandedFor] = useState<string>()
+  const [confirmCooperation, setConfirmCooperation] = useState(false)
   const notesId = useId()
   const requiredTitle = useId()
   const requiredDialog = useRef<HTMLDialogElement>(null)
@@ -91,25 +97,39 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
       {!state.notes?.length && <p className="muted">업데이트 내역을 확인할 수 없어요.</p>}
     </Card>}
   </div>
-  const deferred = state.issue && ['other-windows', 'workout', 'unsaved', 'unknown'].includes(state.issue)
+  const deferred = state.issue && ['other-windows', 'cooperation-blocked', 'workout', 'unsaved', 'unknown'].includes(state.issue)
   const info = <><UpdateInfo required={required} current={currentVersion ?? ''} latest={latest ?? ''} />
-    {state.issue && <StatusNotice error={!deferred}>{deferred ? '업데이트를 잠시 미뤘어요.' : '업데이트를 완료하지 못했어요.'} {issueText[state.issue]}</StatusNotice>}
+    {state.issue && <StatusNotice error={!deferred}>{deferred ? '업데이트를 잠시 미뤘어요.' : '업데이트를 완료하지 못했어요.'} {issueText[state.issue === 'other-windows' && !onCooperate ? 'cooperation-blocked' : state.issue]}</StatusNotice>}
     <ErrorDetails details={state.issueDetails} inline />
   </>
   const hint = <p className={styles.hint} data-required={required}><FeedbackIcon name={required ? 'warning' : 'info'} />
     {required ? '업데이트를 완료해야 앱의 모든 기능을 다시 사용할 수 있습니다.' : '나중에 업데이트해도 앱을 계속 사용할 수 있습니다.'}
   </p>
-  const showPending = useDelayedPending(state.applying)
+  const pending = state.applying || !!state.cooperating
+  const showPending = useDelayedPending(pending)
   const busyLabel = progress[state.version as keyof typeof progress]
   const [retryLabel, setRetryLabel] = useState(!!state.issue)
   if (!state.applying && retryLabel !== !!state.issue) setRetryLabel(!!state.issue)
   const actions = <div className={styles.actions}>
-    <Button variant="primary" pending={state.applying} aria-busy={state.applying || undefined}
+    <Button variant="primary" pending={pending} aria-busy={pending || undefined}
       onClick={() => void onApply()}>{showPending && busyLabel ? <ProgressText label={busyLabel} /> : retryLabel ? '업데이트 다시 시도' : '지금 업데이트'}</Button>
-    {!required && <Button pending={state.applying} onClick={onDismiss}>나중에</Button>}
+    {state.issue === 'other-windows' && onCooperate &&
+      <Button pending={pending} onClick={() => setConfirmCooperation(true)}>다른 창도 업데이트</Button>}
+    {!required && <Button pending={pending} onClick={onDismiss}>나중에</Button>}
   </div>
+  const result = state.cooperationProgress
+  const resultNotice = result && <StatusNotice>
+    {result.total}개 창 중 {result.completed}개에서 업데이트를 확인했어요.
+    {result.completed < result.total && ' 나머지 창에서 앱 버전을 확인하거나 업데이트를 다시 시도해 주세요.'}
+  </StatusNotice>
   return <>
-    <div hidden={required} inert={required || state.applying && !state.prompt}>{children}</div>
+    <div hidden={required} inert={required || state.cooperating || state.applying && !state.prompt}>
+      {resultNotice && <div className={styles.cooperationNotice}>{resultNotice}</div>}
+      {children}
+    </div>
+    {state.cooperating && !state.applying && <div className={styles.cooperationNotice}>
+      <StatusNotice>다른 창에서 업데이트를 진행하고 있어요.</StatusNotice>
+    </div>}
     {!!currentVersion && !!latest && (required ? <dialog ref={requiredDialog} className={styles.blocker}
       aria-labelledby={requiredTitle} onCancel={event => event.preventDefault()}>
       <AppShell tab="home" authenticated={false} onNavigate={() => {}}>
@@ -117,16 +137,20 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
         <img className={styles.brand} src={wordmark} alt="OVERLOAD" />
         <Card className={styles.panel}><div><StatusTag kind="warning" label="REQUIRED UPDATE" /></div>
           <h1 id={requiredTitle} ref={title} tabIndex={-1}>업데이트가 필요합니다.</h1>
-          {info}{toggleNotes}{releaseNotes}{hint}{actions}
+          {info}{toggleNotes}{releaseNotes}{hint}{resultNotice}{actions}
         </Card>
       </div>
       </AppShell>
     </dialog> : state.prompt && <div className={`${styles.layer} ${theme.theme}`} data-theme="normal">
-      <Dialog title="선택 업데이트" className={styles.modal} onClose={onDismiss} dismissBlocked={state.applying}
+      <Dialog title="선택 업데이트" className={styles.modal} onClose={onDismiss} dismissBlocked={pending}
         headerLabel={<span className={styles.tag}><StatusTag kind="activity" label="OPTIONAL UPDATE" /></span>}
         headerAction={toggleNotes}>
-        <div className={styles.panel}>{info}{releaseNotes}{hint}{actions}</div>
+        <div className={styles.panel}>{info}{releaseNotes}{hint}{resultNotice}{actions}</div>
       </Dialog>
     </div>)}
+    <ActionDialog open={confirmCooperation} kind="confirm" title="다른 창도 업데이트할까요?"
+      description="현재 실행 중인 다른 OVERLOAD 창도 새 버전으로 전환합니다. 각 창의 운동 및 저장 상태를 확인한 후 안전하게 진행합니다."
+      cancelLabel="취소" confirmLabel="다른 창도 업데이트" onDismiss={() => setConfirmCooperation(false)}
+      onConfirm={() => { setConfirmCooperation(false); void onCooperate?.() }} />
   </>
 }

@@ -989,8 +989,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     }
     const block = readBlock()
     if (block || !scope) return block
-    const [attempt, pending] = await Promise.all([store.attempt(scope), store.hasPendingWorkoutWrites(scope)])
-    return readBlock() ?? (attempt || pending ? 'unsaved' : undefined)
+    const [attempt, pending, memos] = await Promise.all([store.attempt(scope), store.hasPendingWorkoutWrites(scope), memoSession?.hasPendingUpdateData()])
+    return readBlock() ?? (attempt || pending || memos ? 'unsaved' : undefined)
   }
   const displayedWorkout = focused ? localSession ?? session : recordFocused && recordId
     ? recordCache.entries.get(recordId)?.server ?? (session?.id === recordId ? session : null) : null

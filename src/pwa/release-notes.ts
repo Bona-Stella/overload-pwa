@@ -1,6 +1,10 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  // WORK13-PHASE-B-MULTIWINDOW-UPDATE.md
+  { version: '0.9.8', date: '2026-12-14', notes: [
+    { title: '기능 개선', items: ['다른 OVERLOAD 창의 운동과 저장 상태를 확인한 뒤 열린 창을 함께 업데이트할 수 있어요.'] },
+  ] },
   // WORK12-PHASE-B-SUPPORT-INFO.md
   { version: '0.9.7', date: '2026-12-14', notes: [
     { title: '기능 개선', items: ['고객지원 이메일을 문의 목록의 마지막 행에 배치하고, 문의 유형별로 아이콘을 구분했어요.'] },

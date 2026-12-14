@@ -1024,7 +1024,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await send('Page.bringToFront')
       await button('지금 업데이트')
       try {
-        await until(() => textIs('다른 OVERLOAD 탭이나 앱 창에서 작업을 마치고 닫은 뒤 다시 시도해 주세요.'), 'waiting worker protects another app window')
+        await until(() => textIs('다른 OVERLOAD 창이 열려 있어요.'), 'waiting worker protects another app window')
       } catch (error) {
         throw new Error('Expected the separate-window block: ' + await evaluate("document.querySelector('dialog[open]')?.innerText"), { cause: error })
       }

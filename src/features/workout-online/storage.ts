@@ -1,5 +1,6 @@
 import type { Scope, Session, StartRequest } from './types.ts'
 import { newId } from '../../id.ts'
+import { withAppWrite } from '../../pwa/update-write-lock.ts'
 import { counter, object, sameSealedWorkout, session, sessionSourceChanged, uuid, instant } from './validation.ts'
 import type { LocalKey, LocalWorkout } from '../workout-local/types.ts'
 import { localKey } from '../workout-local/types.ts'
@@ -113,7 +114,11 @@ export class WorkoutStore {
     this.connection = connection
     return connection
   }
-  private async run<T>(stores: string[], mode: IDBTransactionMode, action: (tx: IDBTransaction) => Promise<T>): Promise<T> {
+  private run<T>(stores: string[], mode: IDBTransactionMode, action: (tx: IDBTransaction) => Promise<T>): Promise<T> {
+    const transact = () => this.transact(stores, mode, action)
+    return mode === 'readonly' ? transact() : withAppWrite(transact, () => new LocalStoreError())
+  }
+  private async transact<T>(stores: string[], mode: IDBTransactionMode, action: (tx: IDBTransaction) => Promise<T>): Promise<T> {
     try {
       const tx = (await this.open()).transaction(stores, mode)
       const outcome = new Promise<LocalStoreError | null>(resolve => {

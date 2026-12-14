@@ -438,11 +438,13 @@ export function AuthApp() {
     catalogOpen={catalogOpen} manufacturerOpen={manufacturerOpen} routineFileMode={routineFileMode} restOpen={restOpen} restAlertsOpen={restAlertsOpen} deloadSettingsOpen={deloadSettingsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
     renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor, prepareManufacturers, displayTheme, deloadPending, localDeviceId) => {
       const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
-      return <AppUpdateBoundary checkSafety={async () => {
+      return <AppUpdateBoundary checkSafety={async cooperative => {
         const before = controller.getSnapshot()
         const clear = () => controller.getSnapshot() === before && !before.pending
-          && (!before.accountOpen || pwaSnapshot().kind === 'required') && !processingLogout.current
+          && (!before.accountOpen || !cooperative && pwaSnapshot().kind === 'required') && !processingLogout.current
           && !navigationPending.current && !localExitGuard.current && !restExitGuard.current && !reloading.current && !routineEditor
+          && (!cooperative || !focused && !before.challenge
+            && !Array.from(document.querySelectorAll<HTMLInputElement>('#auth-email, #auth-code')).some(input => input.value))
           && !document.querySelector('dialog[open]:not(:has([data-app-update-action]))')
         if (!clear()) return 'unknown'
         const locks = await navigator.locks?.query?.()

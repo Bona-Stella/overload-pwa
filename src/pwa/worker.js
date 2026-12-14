@@ -3,9 +3,13 @@ const shell = __SHELL_CONFIG__
 const prefix = 'overload-static-shell-v1-'
 const cacheName = prefix + shell.id
 const activationKey = new URL('/?overload-activated=' + shell.id, self.location.origin).href
+const cooperationKey = new URL('/?overload-cooperation=' + shell.id, self.location.origin).href
 const publicAssets = shell.assets.filter(asset => asset.path.startsWith('/') && !asset.path.startsWith('//') && !asset.path.startsWith('/api/'))
 const paths = new Map(publicAssets.map(asset => [asset.path, asset]))
 let requestedActivation = false
+let applying = false
+let progressWrites = Promise.resolve()
+const appWindows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true })
 function diagnostic(code) {
   return Promise.resolve().then(() => self.clients.matchAll({ type: 'window', includeUncontrolled: true })).then(clients => {
     for (const client of clients) client.postMessage({ type: 'OVERLOAD_DIAGNOSTIC', code })
@@ -61,17 +65,98 @@ self.addEventListener('install', event => event.waitUntil((async () => {
 })()))
 async function activateShell(claim) {
   const superseded = (await caches.keys()).filter(name => name.startsWith(prefix) && name !== cacheName)
-  if (claim) await self.clients.claim()
-  // Chromium can switch controllers even if activate.waitUntil rejects. Persist completion across Worker restarts.
   const cache = await caches.open(cacheName)
+  const cooperating = !!await cache.match(cooperationKey)
+  if (claim || cooperating) await self.clients.claim()
+  // Chromium can switch controllers even if activate.waitUntil rejects. Persist completion across Worker restarts.
   await cache.put(activationKey, new Response(null, { status: 204 }))
   // Cleanup is best effort, after the new shell is usable. Workout IndexedDB is outside this cache namespace.
-  await Promise.allSettled(superseded.map(async name => caches.delete(name)))
+  if (!cooperating) await Promise.allSettled(superseded.map(async name => caches.delete(name)))
 }
 self.addEventListener('activate', event => event.waitUntil(activateShell(requestedActivation).catch(async error => {
   await diagnostic('ACTIVATION')
   throw error
 })))
+
+function askWindow(client, message) {
+  return new Promise(resolve => {
+    const channel = new MessageChannel()
+    const finish = ready => { clearTimeout(timeout); channel.port1.close(); resolve(ready) }
+    const timeout = setTimeout(() => finish(false), 4000)
+    channel.port1.onmessage = event => finish(event.data?.ready === true)
+    try { client.postMessage(message, [channel.port2]) }
+    catch { finish(false); channel.port2.close() }
+  })
+}
+
+function notifyWindows(windows, message) {
+  for (const client of windows) {
+    try { client.postMessage(message) } catch { /* The document may have gone away. */ }
+  }
+}
+
+async function cooperate(source, type) {
+  if (!self.navigator.locks) return { error: 'other-windows' }
+  return self.navigator.locks.request('overload.pwa.update-writes', { ifAvailable: true }, async lock => {
+    if (!lock) return { error: 'other-windows' }
+    await compatibleDatabase()
+    const windows = await appWindows()
+    if (!windows.some(client => client.id === source.id)) return { error: 'other-windows' }
+    const attempt = crypto.randomUUID()
+    const deadline = Date.now() + 12_000
+    const target = { attempt, deadline, id: shell.id, version: shell.version }
+    const participants = windows.map(client => ({ client, ticket: crypto.randomUUID() }))
+    const ready = async stage => (await Promise.all(participants.map(({ client, ticket }) =>
+      askWindow(client, { ...target, type: stage, ticket })))).every(Boolean)
+    let activationRequested = false, committed = false, journal, previous
+    try {
+      if (!await ready('PREPARE_RELEASE')) return { error: 'other-windows' }
+      journal = await caches.open(cacheName)
+      previous = await journal.match(cooperationKey)
+      await journal.put(cooperationKey, Response.json({ attempt, expires: Date.now() + 600_000,
+        tickets: participants.map(({ ticket }) => ticket), completed: {} }))
+      if (!await ready('RECHECK_RELEASE')) return { error: 'other-windows' }
+      const final = await appWindows()
+      if (Date.now() >= deadline || final.length !== windows.length || !final.every(client =>
+        windows.some(original => original.id === client.id))) return { error: 'other-windows' }
+      activationRequested = true
+      if (type === 'COOPERATE_CLAIM') await activateShell(true)
+      else {
+        requestedActivation = true
+        await self.skipWaiting()
+      }
+      committed = true
+      notifyWindows(windows, { ...target, type: 'COMMIT_RELEASE' })
+      return { id: shell.id }
+    } finally {
+      if (!committed) {
+        notifyWindows(windows, { ...target, type: 'CANCEL_RELEASE' })
+        if (journal && !activationRequested) {
+          await (previous ? journal.put(cooperationKey, previous) : journal.delete(cooperationKey)).catch(() => {})
+        }
+      }
+    }
+  })
+}
+
+function reportProgress(event, port) {
+  const message = event.data
+  const report = progressWrites.then(async () => {
+    const cache = await caches.open(cacheName)
+    const progress = await (await cache.match(cooperationKey))?.json()
+    if (!progress || message.id !== shell.id || message.attempt !== progress.attempt || Date.now() >= progress.expires
+      || !progress.tickets.includes(message.ticket)) return {}
+    if (message.type === 'RELEASE_REOPENED' && await cache.match(activationKey)
+      && !progress.completed[message.ticket] && !Object.values(progress.completed).includes(event.source.id)) {
+      progress.completed[message.ticket] = event.source.id
+      await cache.put(cooperationKey, Response.json(progress))
+    }
+    return { completed: Object.keys(progress.completed).length, total: progress.tickets.length }
+  })
+  progressWrites = report.catch(() => {})
+  event.waitUntil(report.then(value => port.postMessage(value), () => port.postMessage({})))
+}
+
 self.addEventListener('message', event => {
   const port = event.ports[0]
   if (!port || event.source?.type !== 'window') return
@@ -83,6 +168,16 @@ self.addEventListener('message', event => {
     return
   }
   const type = event.data?.type
+  if (type === 'RELEASE_REOPENED' || type === 'RELEASE_PROGRESS') { reportProgress(event, port); return }
+  if (['COOPERATE_APPLY', 'COOPERATE_CLAIM'].includes(type) && event.data.id === shell.id) {
+    if (applying) { port.postMessage({ error: 'other-windows' }); return }
+    applying = true
+    event.waitUntil(cooperate(event.source, type).then(result => port.postMessage(result), error => {
+      diagnostic('ACTIVATION')
+      port.postMessage({ error: 'activation' })
+    }).finally(() => { applying = false }))
+    return
+  }
   if (!['APPLY_RELEASE', 'CLAIM_RELEASE', 'CHECK_RELEASE_WINDOW'].includes(type) || event.data.id !== shell.id) return
   event.waitUntil((async () => {
     try {
@@ -91,11 +186,12 @@ self.addEventListener('message', event => {
         port.postMessage({ error: 'activation' })
         return
       }
-      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const windows = await appWindows()
       if (windows.length !== 1 || windows[0].id !== event.source.id) {
         port.postMessage({ error: 'other-windows' })
         return
       }
+      if (applying) { port.postMessage({ error: 'other-windows' }); return }
       if (type === 'CLAIM_RELEASE') await activateShell(true)
       else if (type === 'APPLY_RELEASE') {
         requestedActivation = true
@@ -113,6 +209,17 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.search) return
   const path = event.request.mode === 'navigate' && ['/', '/account'].includes(url.pathname) ? '/index.html' : url.pathname
   const asset = paths.get(path)
-  if (!asset) return
+  if (!asset) {
+    // After a coordinated switch an older document can still request its fingerprinted assets.
+    if (event.request.mode !== 'navigate' && url.pathname.startsWith('/assets/')) event.respondWith((async () => {
+      for (const name of await caches.keys()) {
+        if (name === cacheName || !name.startsWith(prefix)) continue
+        const response = await caches.match(url.pathname, { cacheName: name })
+        if (response) return response
+      }
+      return fetch(event.request)
+    })())
+    return
+  }
   event.respondWith((async () => (await (await caches.open(cacheName)).match(path)) ?? verifiedAsset(asset))())
 })

@@ -1,4 +1,5 @@
 import { newId } from '../../id.ts'
+import { withAppWrite } from '../../pwa/update-write-lock.ts'
 import type { ConfirmedMemo, MemoCombination, MemoEdit } from './combination-memo-contract.ts'
 import { counter } from './validation.ts'
 import { retiredWorkoutScope } from './workout-generation.ts'
@@ -60,6 +61,10 @@ export class CombinationMemoStore {
   }
 
   async resetReviewGeneration(scope: Scope, previous: string, allowed: () => boolean) {
+    return withAppWrite(() => this.resetGeneration(scope, previous, allowed), () => new Error('Update in progress'))
+  }
+
+  private async resetGeneration(scope: Scope, previous: string, allowed: () => boolean) {
     const db = await this.open()
     return new Promise<boolean>((resolve, reject) => {
       const tx = db.transaction(storeName, 'readwrite')
@@ -82,7 +87,11 @@ export class CombinationMemoStore {
     })
   }
 
-  private async discardAccountGenerations(userId: string, generation?: string) {
+  private discardAccountGenerations(userId: string, generation?: string) {
+    return withAppWrite(() => this.discardGenerations(userId, generation), () => new Error('Update in progress'))
+  }
+
+  private async discardGenerations(userId: string, generation?: string) {
     const db = await this.open()
     return new Promise<void>((resolve, reject) => {
       const tx = db.transaction(storeName, 'readwrite')
@@ -116,7 +125,13 @@ export class CombinationMemoStore {
     })
   }
 
-  async document(scope: Scope, combination: MemoCombination, allowed: () => boolean,
+  document(scope: Scope, combination: MemoCombination, allowed: () => boolean,
+    change?: (current: MemoDocument) => MemoDocument): Promise<MemoDocument | null> {
+    const transact = () => this.readOrWrite(scope, combination, allowed, change)
+    return change ? withAppWrite(transact, () => new Error('Update in progress')) : transact()
+  }
+
+  private async readOrWrite(scope: Scope, combination: MemoCombination, allowed: () => boolean,
     change?: (current: MemoDocument) => MemoDocument): Promise<MemoDocument | null> {
     const db = await this.open()
     if (!allowed() || retiredWorkoutScope(scope)) return null

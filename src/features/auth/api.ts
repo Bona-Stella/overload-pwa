@@ -2,6 +2,7 @@ import { counter } from '../workout-online/validation.ts'
 import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
 import { combinationMemoRoot, memoLoadTypes } from '../workout-online/combination-memo-contract.ts'
 import { appVersion } from '../../pwa/version-policy.ts'
+import { withAppWrite } from '../../pwa/update-write-lock.ts'
 import { isMaskedEmail } from './email-display.ts'
 import { httpEvidence, recordHttpError } from '../../diagnostics/client.ts'
 import type { DiagnosticReference, HttpEvidence, HttpStage } from '../../diagnostics/client.ts'
@@ -210,7 +211,11 @@ export class AuthApi {
   private readonly timeoutMs: number
   constructor(fetcher: typeof fetch = (input, init) => fetch(input, init), timeoutMs = 10_000) { this.fetcher = fetcher; this.timeoutMs = timeoutMs }
   clearCsrf() { this.csrf = null }
-  private async call(path: string, method = 'GET', body?: unknown, csrf?: Csrf, parent?: AbortSignal) {
+  private call(path: string, method = 'GET', body?: unknown, csrf?: Csrf, parent?: AbortSignal) {
+    const send = () => this.send(path, method, body, csrf, parent)
+    return method === 'GET' ? send() : withAppWrite(send, () => new AuthError('UPDATE_IN_PROGRESS', 0, 0, 'cancelled'))
+  }
+  private async send(path: string, method: string, body?: unknown, csrf?: Csrf, parent?: AbortSignal) {
     const started = performance.now()
     let evidence = httpEvidence(path, started)
     const controller = new AbortController()

@@ -3,17 +3,24 @@ import type { UpdateKind, VersionPolicy } from './version-policy.ts'
 import type { ReleaseNote } from './release-notes.ts'
 import { errorDetails } from '../app/request-issue.ts'
 import type { ErrorDetailsData } from '../app/request-issue.ts'
+import { holdUpdateWrites, updateWriteRevision } from './update-write-lock.ts'
 
 type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> }
 export type PwaVersion = 'unconfirmed' | 'checking' | 'current' | 'preparing' | 'waiting' | 'updating' | 'failed'
 export type UpdateBlock = 'workout' | 'unsaved' | 'unknown'
-type UpdateIssue = 'network' | 'policy' | 'download' | 'activation' | 'verification' | 'other-windows' | UpdateBlock
+type UpdateIssue = 'network' | 'policy' | 'download' | 'activation' | 'verification' | 'other-windows' | 'cooperation-blocked' | UpdateBlock
 type Release = { id: string; version: string; appFiles: string[]; notes?: ReleaseNote[] }
+type Progress = { completed: number; total: number }
+type Receipt = { release: Release; attempt: string; ticket: string; expires: number }
+type Preparation = Receipt & { worker: ServiceWorker; deadline: number; revision: number; timer: ReturnType<typeof setTimeout>; checked: boolean }
+type SafetyCheck = () => Promise<UpdateBlock | undefined>
 type State = { ready: boolean; version: PwaVersion; installable: boolean; latest: boolean
-  policy?: VersionPolicy; kind?: UpdateKind; prompt: boolean; issue?: UpdateIssue; issueDetails?: ErrorDetailsData; applying: boolean; notes?: ReleaseNote[]; recoveryFrom?: string }
+  policy?: VersionPolicy; kind?: UpdateKind; prompt: boolean; issue?: UpdateIssue; issueDetails?: ErrorDetailsData; applying: boolean; notes?: ReleaseNote[]; recoveryFrom?: string
+  cooperating?: boolean; cooperationProgress?: Progress }
 const policyKey = 'overload:app-version-policy'
 const dismissedKey = 'overload:optional-update-dismissed'
 const appliedKey = 'overload:app-update-target'
+const cooperationKey = 'overload:cooperative-update'
 const checkInterval = 60_000
 const recoveryEntry = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('app-recovery') === '1'
 let state: State = { ready: false, version: 'unconfirmed', installable: false, latest: false, prompt: false, applying: false }
@@ -23,6 +30,9 @@ let installPrompt: InstallPrompt | undefined
 let started = false
 let lastCheck = -Infinity
 let dismissed: string | undefined
+let preparation: Preparation | undefined
+let checkWindowSafety: SafetyCheck | undefined
+let checkingProgress: string | undefined
 const listeners = new Set<() => void>()
 const set = (patch: Partial<State>) => {
   state = { ...state, ...(Object.hasOwn(patch, 'issue') ? { issueDetails: undefined } : {}), ...patch }
@@ -30,6 +40,10 @@ const set = (patch: Partial<State>) => {
 }
 export const pwaSnapshot = () => state
 export const subscribePwa = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }
+export function registerUpdateSafety(check: SafetyCheck) {
+  checkWindowSafety = check
+  return () => { if (checkWindowSafety === check) checkWindowSafety = undefined }
+}
 
 function updateFailure(issue: UpdateIssue, code: string, error?: unknown) {
   const diagnostic = recordDiagnostic('pwa.update.failed', 'pwa', code, undefined, error)
@@ -44,7 +58,8 @@ function saveStored(key: string, value: unknown, session = false) {
     const storage = session ? sessionStorage : localStorage
     if (value === null) storage.removeItem(key)
     else storage.setItem(key, JSON.stringify(value))
-  } catch { /* Version checks can continue without browser preferences. */ }
+    return true
+  } catch { return false }
 }
 
 function releaseInfo(value: unknown): Release {
@@ -147,17 +162,22 @@ export function registerPwa() {
   }
   window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPrompt = event as InstallPrompt; set({ installable: true }) })
   window.addEventListener('appinstalled', () => { installPrompt = undefined; set({ installable: false }) })
+  navigator.serviceWorker?.addEventListener?.('message', event => { void receiveCooperation(event) })
   const recheck = () => {
-    if (!document.hidden && Date.now() - lastCheck >= checkInterval) void checkUpdate()
+    if (!document.hidden) {
+      void reportReopened()
+      if (Date.now() - lastCheck >= checkInterval) void checkUpdate()
+    }
   }
   window.addEventListener('pageshow', recheck)
   window.addEventListener('online', recheck)
   document.addEventListener('visibilitychange', recheck)
   void checkUpdate()
+  void reportReopened()
 }
 
 export function checkUpdate(manual = false): Promise<PwaVersion> {
-  if (state.applying) return Promise.resolve(state.version)
+  if (state.applying || state.cooperating) return Promise.resolve(state.version)
   if (checking) return manual ? checking.then(version => {
     if (state.kind === 'optional' || state.recoveryFrom) set({ prompt: true })
     return version
@@ -204,14 +224,16 @@ export function dismissUpdate() {
   set({ prompt: false })
 }
 
-function askWorker(worker: ServiceWorker, message: object): Promise<{ id?: string; version?: string; activated?: boolean; error?: string }> {
+function askWorker(worker: ServiceWorker, message: object, limit = 8000): Promise<{
+  id?: string; version?: string; activated?: boolean; error?: string; completed?: number; total?: number
+}> {
   return new Promise((resolve, reject) => {
     const channel = new MessageChannel()
     const timeout = setTimeout(() => {
       channel.port1.close()
       recordDiagnostic('pwa.update.failed', 'pwa', 'MESSAGE')
       reject(new Error('Worker did not respond'))
-    }, 8000)
+    }, limit)
     channel.port1.onmessage = event => {
       clearTimeout(timeout)
       channel.port1.close()
@@ -243,6 +265,150 @@ async function verifiedWorker(worker: ServiceWorkerRegistration, published: Rele
   return matches(worker.waiting ?? (worker.installing ? null : worker.active))
 }
 
+async function controllingRelease(release: Release, candidate?: ServiceWorker) {
+  if (candidate) {
+    for (let elapsed = 0; navigator.serviceWorker.controller !== candidate && elapsed < 12_000; elapsed += 150) await wait(150)
+  }
+  const controller = navigator.serviceWorker.controller
+  const actual = controller && await askWorker(controller, { type: 'GET_RELEASE' })
+  return controller && controller === navigator.serviceWorker.controller && actual?.activated
+    && actual.id === release.id && actual.version === release.version ? controller : null
+}
+
+function releasePreparation(current: Preparation | undefined) {
+  if (!current || preparation !== current) return
+  clearTimeout(current.timer)
+  preparation = undefined
+  holdUpdateWrites(false)
+  set({ cooperating: false })
+}
+
+async function isPrepared(current: Preparation) {
+  if (preparation !== current || !checkWindowSafety || Date.now() >= current.deadline
+    || current.revision !== updateWriteRevision()) return false
+  const check = checkWindowSafety
+  return !await check() && check === checkWindowSafety && preparation === current
+    && Date.now() < current.deadline && current.revision === updateWriteRevision()
+}
+
+async function receiveCooperation(event: MessageEvent) {
+  const data = event.data
+  if (!data || !['PREPARE_RELEASE', 'RECHECK_RELEASE', 'CANCEL_RELEASE', 'COMMIT_RELEASE'].includes(data.type)) return
+  const worker = event.source
+  if (!(worker instanceof ServiceWorker)) return
+  const reply = (ready: boolean) => event.ports[0]?.postMessage({ ready })
+  let current = preparation
+  try {
+    if (data.type === 'PREPARE_RELEASE') {
+      if (current || !checkWindowSafety || !navigator.locks || !registration
+        || (worker !== registration.waiting && worker !== registration.active) || !event.ports[0]
+        || typeof data.attempt !== 'string' || typeof data.ticket !== 'string'
+        || !Number.isFinite(data.deadline) || data.deadline <= Date.now()) { reply(false); return }
+      const revision = updateWriteRevision()
+      const release = await publishedRelease()
+      if (preparation || release.id !== data.id || release.version !== data.version || data.deadline <= Date.now()) {
+        reply(false); return
+      }
+      const receipt = { release, attempt: data.attempt, ticket: data.ticket, expires: Date.now() + 600_000 }
+      // If this document cannot preserve its receipt through a reload, it cannot join the attempt.
+      if (!saveStored(cooperationKey, receipt, true)) { reply(false); return }
+      current = { ...receipt, worker, deadline: data.deadline, revision, checked: false,
+        timer: setTimeout(() => {
+          if (preparation?.attempt !== receipt.attempt) return
+          const wasApplying = state.applying
+          releasePreparation(preparation)
+          if (wasApplying) updateFailure('activation', 'ACTIVATION')
+          void reportReopened()
+        }, data.deadline - Date.now()) }
+      preparation = current
+      holdUpdateWrites(true)
+      set({ cooperating: true, cooperationProgress: undefined })
+      const ready = await isPrepared(current)
+      if (!ready) { releasePreparation(current); saveStored(cooperationKey, null, true) }
+      reply(ready)
+      return
+    }
+    if (!current || current.worker !== worker || current.attempt !== data.attempt || current.release.id !== data.id) {
+      reply(false); return
+    }
+    if (data.type === 'CANCEL_RELEASE') {
+      releasePreparation(current)
+      saveStored(cooperationKey, null, true)
+      return
+    }
+    if (data.type === 'RECHECK_RELEASE') {
+      current.checked = data.ticket === current.ticket && await isPrepared(current)
+      reply(current.checked)
+      return
+    }
+    if (!current.checked) return
+    current.checked = false
+    if (!await isPrepared(current)) throw new Error('Update readiness lost')
+    clearTimeout(current.timer)
+    const committed = current
+    const stopWaiting = () => {
+      if (preparation !== committed) return
+      releasePreparation(committed)
+      updateFailure('verification', 'VERIFICATION')
+      void reportReopened()
+    }
+    current.timer = setTimeout(stopWaiting, 24_000)
+    const controller = await controllingRelease(current.release, worker)
+    // After activation the write fence remains in place while the document checks its local state again.
+    const check = checkWindowSafety
+    if (!controller || preparation !== current || !check || await check() || preparation !== current
+      || controller !== navigator.serviceWorker.controller
+      || check !== checkWindowSafety || current.revision !== updateWriteRevision()) throw new Error('Coordinated activation could not be verified')
+    if (runningRelease(current.release)) {
+      releasePreparation(current)
+      set({ applying: false, version: 'current' })
+      void reportReopened()
+    } else {
+      if (!saveStored(appliedKey, current.release, true)) throw new Error('Could not preserve the expected release')
+      if (recoveryEntry) window.location.replace('/')
+      else window.location.reload()
+      // A cancelled or stalled navigation must not leave the interface locked.
+      clearTimeout(current.timer)
+      current.timer = setTimeout(stopWaiting, 12_000)
+    }
+  } catch {
+    if (current && preparation === current) {
+      releasePreparation(current)
+      if (data.type === 'COMMIT_RELEASE') {
+        updateFailure('activation', 'ACTIVATION')
+        void reportReopened()
+      } else saveStored(cooperationKey, null, true)
+    }
+    reply(false)
+  }
+}
+
+async function reportReopened() {
+  const receipt = readStored(cooperationKey, true) as Receipt | null
+  if (!receipt || preparation || checkingProgress === receipt.attempt) return
+  if (Date.now() >= receipt.expires) { saveStored(cooperationKey, null, true); return }
+  checkingProgress = receipt.attempt
+  try {
+    const release = releaseInfo(receipt.release)
+    const controller = await controllingRelease(release)
+    if (!controller) return
+    const request = { id: release.id, attempt: receipt.attempt, ticket: receipt.ticket }
+    const reopened = runningRelease(release)
+    for (let poll = 0; poll < 12; poll++) {
+      const { completed, total } = await askWorker(controller,
+        { ...request, type: reopened && poll === 0 ? 'RELEASE_REOPENED' : 'RELEASE_PROGRESS' })
+      if (typeof completed !== 'number' || typeof total !== 'number' || preparation || checkingProgress !== receipt.attempt) return
+      set({ cooperationProgress: { completed, total } })
+      if (completed === total) {
+        saveStored(cooperationKey, null, true)
+        return
+      }
+      await wait(1000)
+    }
+  } catch { /* An unverified window stays incomplete. Reopening or coming to the foreground can retry. */ }
+  finally { if (checkingProgress === receipt.attempt) checkingProgress = undefined }
+}
+
 /** Read-only window check used before replacing disposable review metadata. */
 export async function singleReleaseWindow() {
   try {
@@ -253,16 +419,16 @@ export async function singleReleaseWindow() {
   } catch { return false }
 }
 
-export async function applyUpdate(checkSafety: () => Promise<UpdateBlock | undefined>) {
-  if (!appVersion || state.applying || !state.policy) return
+export async function applyUpdate(checkSafety: SafetyCheck, cooperative = false) {
+  if (!appVersion || state.applying || state.cooperating || !state.policy) return
   if (checking) await checking
-  if (state.applying || !state.policy) return
+  if (state.applying || state.cooperating || !state.policy) return
   const recovery = !!state.recoveryFrom && recoveryEntry
-  set({ version: 'checking', applying: true, issue: undefined })
+  set({ version: 'checking', applying: true, issue: undefined, cooperationProgress: undefined })
   let phase: UpdateIssue = 'policy'
   const fail = (issue: UpdateIssue) => {
-    if (issue === 'workout' || issue === 'unsaved' || issue === 'unknown' || issue === 'other-windows') {
-      recordDiagnostic('pwa.update.deferred', 'pwa', issue.toUpperCase().replace('-', '_'))
+    if (issue === 'cooperation-blocked' || issue === 'workout' || issue === 'unsaved' || issue === 'unknown' || issue === 'other-windows') {
+      recordDiagnostic('pwa.update.deferred', 'pwa', issue === 'cooperation-blocked' ? 'OTHER_WINDOWS' : issue.toUpperCase().replace('-', '_'))
       set({ applying: false, version: 'failed', issue })
     } else {
       updateFailure(issue, (issue === 'network' ? phase : issue).toUpperCase())
@@ -288,13 +454,15 @@ export async function applyUpdate(checkSafety: () => Promise<UpdateBlock | undef
     const blocked = await checkSafety()
     if (blocked) { fail(blocked); return }
     set({ version: 'updating' })
-    const type = worker.waiting === candidate ? 'APPLY_RELEASE' : 'CLAIM_RELEASE'
-    const decision = await askWorker(candidate, { type, id: published.id })
-    if (decision.id !== published.id) { fail(decision.error === 'other-windows' ? 'other-windows' : 'activation'); return }
-    for (let elapsed = 0; navigator.serviceWorker.controller !== candidate && elapsed < 12_000; elapsed += 150) await wait(150)
-    const controlled = navigator.serviceWorker.controller
-    const actual = controlled && await askWorker(controlled, { type: 'GET_RELEASE' })
-    if (!actual?.activated || actual.id !== published.id || actual.version !== published.version) { fail('activation'); return }
+    const waiting = worker.waiting === candidate
+    const type = cooperative ? (waiting ? 'COOPERATE_APPLY' : 'COOPERATE_CLAIM') : (waiting ? 'APPLY_RELEASE' : 'CLAIM_RELEASE')
+    const decision = await askWorker(candidate, { type, id: published.id }, cooperative ? 20_000 : undefined)
+    if (decision.id !== published.id) {
+      fail(decision.error === 'other-windows' ? cooperative ? 'cooperation-blocked' : 'other-windows' : 'activation')
+      return
+    }
+    if (cooperative) return
+    if (!await controllingRelease(published, candidate)) { fail('activation'); return }
     saveStored(appliedKey, published, true)
     if (recovery) window.location.replace('/')
     else window.location.reload()

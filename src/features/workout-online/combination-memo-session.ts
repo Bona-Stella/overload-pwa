@@ -138,6 +138,12 @@ export class CombinationMemoSession {
     return (await Promise.all(pending.map(entry => this.stage(entry.combination)))).every(Boolean)
   }
 
+  async hasPendingUpdateData() {
+    const pending = () => [...this.entries.values()].some(entry =>
+      entry.optimistic || entry.localEdit || entry.document && hasPending(entry.document))
+    return pending() || (await this.store.list(this.scope, this.allowed)).some(hasPending) || pending()
+  }
+
   async resume() {
     if (!this.canSend()) return
     // Reconnect even when the pending combination is no longer mounted.
