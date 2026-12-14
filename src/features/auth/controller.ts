@@ -24,7 +24,7 @@ export type AuthState = {
   localWorkoutUserId?: string | null
   // A transient outage can admit the scoped local workout. A definite 401 cannot.
   offlineNetworkFailure?: boolean
-  pending: null | 'request' | 'verify' | 'logout' | 'withdrawal' | 'remote-logout' | 'google' | 'restore' | 'account' | 'proof-request' | 'proof-verify' | 'contact' | 'contact-navigation' | 'cancel-registration' | 'identity-change' | 'identity-unlink' | 'link' | 'link-navigation'
+  pending: null | 'request' | 'verify' | 'logout' | 'withdrawal' | 'remote-logout' | 'google' | 'restore' | 'account' | 'proof-request' | 'proof-verify' | 'contact' | 'contact-navigation' | 'cancel-registration' | 'identity-change' | 'identity-unlink' | 'email-replace' | 'email-change-request' | 'email-change-cancel' | 'link' | 'link-navigation'
   challenge: null | { id: string | null; email: string; expiresAt: number; localCode?: boolean }
   resendAt: number
   verifyAt: number
@@ -59,7 +59,11 @@ export function authIssue(error: unknown): AuthIssue {
   else if (e.code === 'GOOGLE_NOT_CONFIRMED') message = 'Google 로그인 결과를 확인할 수 없습니다. 로그인 상태를 다시 확인해 주세요.'
   else if (e.code === 'GOOGLE_CONTACT_FAILED') message = 'Google 이메일 확인을 완료하지 못했습니다. 연결된 Google 계정과 동의 여부를 확인해 주세요.'
   else if (e.code === 'CONTACT_NOT_CONFIRMED') message = '유효한 이메일 후보를 확인하지 못했습니다. Google 이메일 확인부터 다시 진행해 주세요.'
-  else if (e.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED') message = '최근 10분 이내의 이메일 소유 확인이 필요합니다. 대표 이메일로 재인증한 뒤 원하는 연결·해제를 다시 선택해 주세요.'
+  else if (e.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED') message = '최근 10분 이내의 이메일 소유 확인이 필요합니다. 대표 이메일로 재인증한 뒤 다시 시도해 주세요.'
+  else if (e.code === 'EMAIL_UNCHANGED') message = '현재 주소와 같은 이메일이에요.'
+  else if (e.code === 'CONTACT_CHANGED') message = '대표 이메일이 변경됐어요. 주소를 확인한 뒤 다시 선택해 주세요.'
+  else if (e.code === 'EMAIL_REPLACEMENT_REQUIRED') message = '이메일 로그인이 이미 연결돼 있어요. 로그인 주소 교체를 선택해 주세요.'
+  else if (e.code === 'EMAIL_LOGIN_UNAVAILABLE') message = '현재 이메일 로그인을 사용할 수 없어요. 기존 로그인 수단을 유지해요.'
   else if (e.code === 'IDENTITY_ALREADY_OWNED') message = '이 로그인 수단은 이미 다른 계정에 연결되어 있습니다. 계정은 자동으로 합쳐지지 않습니다.'
   else if (e.code === 'LAST_LOGIN_IDENTITY') message = '마지막으로 사용할 수 있는 로그인 수단은 해제할 수 없습니다. 다른 로그인 수단을 먼저 연결해 주세요.'
   else if (e.code === 'IDENTITY_NOT_FOUND') message = '해제 대상을 찾을 수 없습니다. 계정 정보를 다시 확인해 주세요.'
@@ -578,7 +582,7 @@ export class AuthController {
       this.set({ accountOpen: true })
       if (entering && updateRoute) this.route('/account')
     }
-    const account = entering ? { ...emptyAccount(), resendAt: this.state.account.resendAt } : this.state.account
+    const account = entering ? { ...emptyAccount(), resendAt: this.state.account.resendAt, changeResendAt: this.state.account.changeResendAt } : this.state.account
     this.set({ account, issue: entering ? null : this.state.issue, notice: '', pending: 'account' })
     try {
       await this.readAccount(expected, generation)
@@ -601,7 +605,7 @@ export class AuthController {
   }
   closeAccount(updateRoute = true) {
     if (this.running) return
-    this.generation++; this.set({ accountOpen: false, account: { ...emptyAccount(), resendAt: this.state.account.resendAt }, issue: null, notice: '' })
+    this.generation++; this.set({ accountOpen: false, account: { ...emptyAccount(), resendAt: this.state.account.resendAt, changeResendAt: this.state.account.changeResendAt }, issue: null, notice: '' })
     if (updateRoute) this.route('/')
   }
   async startGoogleContact(submit: (form: ContactForm) => void) {
@@ -655,6 +659,56 @@ export class AuthController {
       await this.finish()
     }
   }
+  async requestEmailChange(email: string) {
+    const { account, userId, status } = this.state
+    if (this.running || status !== 'authenticated' || !userId || !account.loaded ||
+      account.contact?.status !== 'VERIFIED' || this.now() < account.changeResendAt || !isLoginEmail(email)) return
+    const generation = this.generation, started = this.now()
+    const proofUntil = account.contact.emailProof?.validUntil
+    if (proofUntil == null || started > proofUntil) {
+      this.set({ issue: authIssue(new AuthError('EMAIL_OWNERSHIP_PROOF_REQUIRED', 403)) })
+      return
+    }
+    this.running = true
+    this.set({ pending: 'email-change-request', issue: null, notice: '' })
+    this.accountPatch({ challenge: null, verifyAt: 0, linkForm: null, unlink: null })
+    try {
+      await this.prepareWrite(userId, generation)
+      const id = await this.api.requestEmailChange(email)
+      await this.owner(userId, generation)
+      this.accountPatch({ challenge: { id, changeEmail: email, expiresAt: started + 300_000 },
+        changeResendAt: this.now() + 60_000 })
+      this.set({ notice: '새 이메일로 보낸 인증코드를 입력해 주세요.' })
+    } catch (error) {
+      const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
+      if (e.status === 429 || e.status >= 500 || ['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(e.code)) {
+        this.accountPatch({ changeResendAt: this.now() + Math.max(60, e.retryAfter) * 1000 })
+      }
+      if (e.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED' && account.contact.status === 'VERIFIED') {
+        this.accountPatch({ contact: { ...account.contact, emailProof: null } })
+      }
+      this.accountFailure(e)
+    } finally { await this.finish() }
+  }
+  async cancelEmailChange(cancelOnServer: boolean) {
+    const { userId, status, account } = this.state
+    if (this.running || status !== 'authenticated' || !userId || !account.loaded) return false
+    if (!cancelOnServer) {
+      this.clearAccountCode()
+      return true
+    }
+    this.running = true
+    this.set({ pending: 'email-change-cancel', issue: null, notice: '' })
+    try {
+      await this.prepareWrite(userId, this.generation)
+      await this.api.cancelEmailChange()
+      this.accountPatch({ challenge: null, verifyAt: 0 })
+      return true
+    } catch (error) {
+      this.accountFailure(error)
+      return false
+    } finally { await this.finish() }
+  }
   async verifyEmailProof(code: string) {
     const account = this.state.account, challenge = account.challenge
     if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !challenge || this.now() < account.verifyAt || !/^\d{6}$/.test(code)) return
@@ -664,21 +718,40 @@ export class AuthController {
     this.running = true; this.set({ pending: 'proof-verify', issue: null, notice: '' })
     try {
       await this.prepareWrite(expected, generation)
-      await this.api.verifyEmailProof(challenge.id, code, challenge.candidateId)
+      if (challenge.changeEmail) await this.api.verifyEmailChange(challenge.changeEmail, challenge.id, code)
+      else await this.api.verifyEmailProof(challenge.id, code, challenge.candidateId)
       consumed = true; this.accountPatch({ challenge: null })
       await this.owner(expected, generation)
       await this.api.refreshCsrf()
       await this.readAccount(expected, generation)
       const contact = this.state.account.contact
       if (contact?.status !== 'VERIFIED' || contact.emailProof?.validUntil == null) throw new AuthError('RESPONSE_INVALID')
-      this.accountSucceeded(challenge.candidateId ? '대표 이메일을 등록하고 이메일 재인증을 완료했습니다.' : '이메일 재인증을 완료했습니다.')
+      this.accountSucceeded(challenge.changeEmail ? '대표 이메일을 변경했어요.' :
+        challenge.candidateId ? '대표 이메일을 등록하고 이메일 재인증을 완료했습니다.' : '이메일 재인증을 완료했습니다.')
+      return true
     } catch (error) {
       const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
       if (e.status === 429) {
         const waitUntil = this.now() + Math.max(60, e.retryAfter) * 1000
-        this.accountPatch({ verifyAt: waitUntil, resendAt: challenge.localCode ? 0 : Math.max(this.state.account.resendAt, waitUntil) })
+        this.accountPatch(challenge.changeEmail ? { verifyAt: waitUntil, changeResendAt: Math.max(this.state.account.changeResendAt, waitUntil) }
+          : { verifyAt: waitUntil, resendAt: challenge.localCode ? 0 : Math.max(this.state.account.resendAt, waitUntil) })
       }
       const uncertain = consumed || ['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(e.code) || e.status >= 500
+      if (challenge.changeEmail && uncertain) {
+        this.api.clearCsrf()
+        this.accountPatch({ challenge: null })
+        try {
+          await this.readAccount(expected, generation)
+          this.set({ issue: { code: 'EMAIL_CHANGE_UNCONFIRMED', message: '변경 요청 결과를 확인하지 못했어요. 현재 대표 이메일을 확인해 주세요.' } })
+        } catch (readError) {
+          this.accountPatch({ loaded: false, identities: [], contact: null })
+          this.accountFailure(readError)
+        }
+        return false
+      }
+      if (challenge.changeEmail && e.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED' && account.contact?.status === 'VERIFIED') {
+        this.accountPatch({ challenge: null, contact: { ...account.contact, emailProof: null } })
+      }
       if (uncertain) { this.set({ status: 'unavailable', account: emptyAccount() }); this.api.clearCsrf() }
       this.accountFailure(error)
     } finally { await this.finish() }
@@ -771,6 +844,41 @@ export class AuthController {
       if (target && this.state.userId === expected && generation === this.generation) this.accountPatch({ unlink: null })
       await this.finish()
     }
+  }
+  async replaceEmailLogin(identityId: string, contactVersion: string) {
+    const { account, userId, status } = this.state
+    if (this.running || !userId || status !== 'authenticated' || account.contact?.status !== 'VERIFIED' ||
+      !account.contact.emailLogin?.canReplace || account.contact.emailLogin.identityId !== identityId ||
+      account.contact.emailLogin.contactVersion !== contactVersion) return
+    const generation = this.generation
+    this.running = true
+    this.set({ pending: 'email-replace', issue: null, notice: '' })
+    let sent = false
+    try {
+      await this.prepareWrite(userId, generation)
+      sent = true
+      await this.api.replaceEmail(identityId, contactVersion)
+      await this.readAccount(userId, generation)
+      const contact = this.state.account.contact
+      if (contact?.status !== 'VERIFIED' || !contact.emailLoginLinked ||
+        this.state.account.identities.some(identity => identity.id === identityId)) throw new AuthError('RESPONSE_INVALID')
+      this.accountSucceeded('이메일 로그인 주소를 교체했어요.')
+    } catch (error) {
+      const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
+      if (sent && (e.status >= 500 || ['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID', 'EMAIL_OWNERSHIP_PROOF_REQUIRED', 'CONTACT_CHANGED'].includes(e.code))) {
+        try { await this.readAccount(userId, generation) }
+        catch (readError) {
+          this.accountPatch({ loaded: false, identities: [], contact: null })
+          this.accountFailure(readError)
+          return
+        }
+        if (!['EMAIL_OWNERSHIP_PROOF_REQUIRED', 'EMAIL_LOGIN_UNAVAILABLE', 'CONTACT_CHANGED'].includes(e.code)) {
+          this.set({ issue: { code: 'EMAIL_REPLACEMENT_UNCONFIRMED', message: '교체 요청 결과를 확인하지 못했어요. 현재 로그인 주소를 확인해 주세요.' } })
+          return
+        }
+      }
+      this.accountFailure(e)
+    } finally { await this.finish() }
   }
   async prepareGoogleLink() {
     if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !this.state.account.loaded) return

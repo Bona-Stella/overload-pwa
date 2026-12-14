@@ -150,6 +150,20 @@ test('recent email proof displays the current session timestamp and becomes inva
   assert.match(accountHtml({contact}, {updatedAt: NOW + 1}),/이메일 재인증이 만료됐어요/)
   assert.match(accountHtml({contact: {...contact, emailProof: null}}),/현재 세션에서 확인된 이메일 재인증이 없어요/)
 })
+test('account shows the two masked emails and offers replacement only with a current proof and one identity', () => {
+  const contact = { status: 'VERIFIED', maskedEmail: 'n•••@e•••.test', emailLoginLinked: false,
+    emailLogin: { identityId: ID, maskedEmail: 'a•••@e•••.test', canReplace: true, contactVersion: ID },
+    emailProof: { verifiedAt: new Date(NOW - 10).toISOString(), validUntil: NOW + 100 } }
+  const email = { id: ID, provider: 'email' }
+  const html = accountHtml({ identities: [email], contact })
+  assert.match(html, /n•••@e•••\.test/)
+  assert.match(html, /a•••@e•••\.test/)
+  assert.match(html, /대표 이메일 변경/)
+  assert.match(html, /이메일 로그인 주소 교체/)
+  assert.doesNotMatch(accountHtml({ identities: [email], contact: { ...contact, emailProof: null } }), />이메일 로그인 주소 교체</)
+  assert.doesNotMatch(accountHtml({ identities: [email, { ...email, id: 'other' }], contact }), />이메일 로그인 주소 교체</)
+})
+
 test('account loading and retryable lookup failure are distinct and contain no private identifiers',()=>{
   assert.match(accountHtml({loaded:false},{pending:'account'}),/계정 정보를 확인하고 있어요/)
   assert.match(accountHtml({loaded:false}),/data-content-state="error".*계정 정보를 불러오지 못했어요.*새로고침/s)

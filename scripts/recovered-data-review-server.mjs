@@ -58,7 +58,7 @@ if (action !== 'serve-built') await build({
     outDir,
     emptyOutDir: false,
     assetsDir: 'review-assets',
-    rolldownOptions: { input: ['common-ui-preview.html', 'otp-email-preview.html'].map(file => resolve('scripts/review', file)) },
+    rolldownOptions: { input: ['common-ui-preview.html', 'otp-login-preview.html'].map(file => resolve('scripts/review', file)) },
   },
 })
 

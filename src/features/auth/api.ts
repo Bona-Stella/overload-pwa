@@ -11,7 +11,8 @@ export type AccountTier = 'TEST' | 'FREE' | 'PLUS'
 export type ServerSession = { userId: string; tier: AccountTier; publicDemoDeviceId?: string }
 export type Identity = { id: string; provider: 'email' | 'google' }
 export type Contact = { status: 'VERIFIED'; maskedEmail: string; emailLoginLinked: boolean;
-  emailProof: { verifiedAt: string; validUntil: number | null } | null }
+  emailProof: { verifiedAt: string; validUntil: number | null } | null;
+  emailLogin?: { identityId: string; maskedEmail: string; canReplace: boolean; contactVersion: string } }
   | { status: 'REQUIRED'; candidate?: { id: string; maskedEmail: string } }
 export type ContactForm = { identityId: string; csrf: string }
 export type LinkForm = { csrf: string }
@@ -366,9 +367,17 @@ export class AuthApi {
     const { status, data, evidence } = await this.call('/api/v1/auth/reauth/email/contact', 'GET', undefined, undefined, signal)
     if (status !== 200 || !object(data)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     if (data.status === 'VERIFIED' && isMaskedEmail(data.maskedEmail) && typeof data.emailLoginLinked === 'boolean') {
-      const contact = { status: 'VERIFIED' as const, maskedEmail: data.maskedEmail, emailLoginLinked: data.emailLoginLinked }
+      const contact: Extract<Contact, { status: 'VERIFIED' }> = {
+        status: 'VERIFIED', maskedEmail: data.maskedEmail, emailLoginLinked: data.emailLoginLinked, emailProof: null,
+      }
+      const login = data.emailLogin
+      if (login !== undefined) {
+        if (!object(login) || !uuid(login.identityId) || !isMaskedEmail(login.maskedEmail) || typeof login.canReplace !== 'boolean' || !uuid(login.contactVersion)
+          || (login.canReplace && data.emailLoginLinked)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
+        contact.emailLogin = { identityId: login.identityId, maskedEmail: login.maskedEmail, canReplace: login.canReplace, contactVersion: login.contactVersion }
+      }
       const proof = data.emailProof
-      if (proof === undefined) return { ...contact, emailProof: null }
+      if (proof === undefined) return contact
       if (object(proof) && typeof proof.valid === 'boolean' && typeof proof.verifiedAt === 'string'
           && typeof proof.checkedAt === 'string' && typeof proof.expiresAt === 'string') {
         const verifiedAt = Date.parse(proof.verifiedAt), checkedAt = Date.parse(proof.checkedAt), expiresAt = Date.parse(proof.expiresAt)
@@ -399,6 +408,23 @@ export class AuthApi {
     if (status !== 204) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     this.clearCsrf()
   }
+  async requestEmailChange(email: string) {
+    const { status, data, evidence } = await this.post('/api/v1/auth/reauth/email/change/request', { email })
+    if (status !== 202 || !object(data) || data.status !== 'ACCEPTED' || !uuid(data.challengeId)) {
+      throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
+    }
+    return data.challengeId
+  }
+  async verifyEmailChange(email: string, challengeId: string, code: string) {
+    if (!uuid(challengeId) || !/^\d{6}$/.test(code)) throw new AuthError('INVALID_REQUEST', 400)
+    const { status, evidence } = await this.post('/api/v1/auth/reauth/email/change/verify', { email, challengeId, code })
+    if (status !== 204) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
+    this.clearCsrf()
+  }
+  async cancelEmailChange() {
+    const { status, evidence } = await this.post('/api/v1/auth/reauth/email/change/cancel', {})
+    if (status !== 204) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
+  }
   async cancelRegistration() {
     const { status, evidence } = await this.post('/api/v1/auth/reauth/email/registration/cancel', {})
     if (status !== 204) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
@@ -414,6 +440,11 @@ export class AuthApi {
     if (!object(data) || !object(data.identity) || !uuid(data.identity.id) || data.identity.provider !== 'email'
       || !((status === 201 && data.status === 'LINKED') || (status === 200 && data.status === 'ALREADY_LINKED'))) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     return { status: data.status as 'LINKED' | 'ALREADY_LINKED', identity: { id: data.identity.id, provider: 'email' } }
+  }
+  async replaceEmail(identityId: string, contactVersion: string) {
+    if (!uuid(identityId) || !uuid(contactVersion)) throw new AuthError('INVALID_REQUEST', 400)
+    const { status, evidence } = await this.post('/api/v1/auth/identities/email/replace', { identityId, contactVersion })
+    if (status !== 204) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
   }
   async unlinkIdentity(identity: Identity) {
     if (!uuid(identity.id) || !['email', 'google'].includes(identity.provider)) throw new AuthError('INVALID_REQUEST', 400)

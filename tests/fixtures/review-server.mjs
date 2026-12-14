@@ -50,8 +50,8 @@ export async function createReviewFixtureServer(entry, { plugins = [], extraHtml
       ? '/scripts/review/common-ui-preview.html' : path
     let body = assets.get(resolved)
     if (body === undefined && (/^\/(?:icons\/[\w.-]+\.png|favicon\.svg|manifest\.webmanifest)$/.test(path)
-      || path === '/otp-email-preview.html')) {
-      body = await readFile(path === '/otp-email-preview.html' ? 'scripts/review' + path : 'public' + path).catch(() => undefined)
+      || path === '/otp-login-preview.html')) {
+      body = await readFile(path === '/otp-login-preview.html' ? 'scripts/review' + path : 'public' + path).catch(() => undefined)
     }
     if (body === undefined && (path === '/docs/product/Overload_UI_Baseline_Wireframe_v0.9.html'
       || /^\/docs\/product\/assets\/exercise-icons\/[\w.-]+\.(?:png|svg)$/.test(path))) {

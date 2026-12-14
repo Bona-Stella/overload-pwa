@@ -25,24 +25,34 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
 }) {
   const account = state.account, busy = state.pending !== null
   const requestingProof = state.pending === 'proof-request'
-  const contact = account.contact, challenge = account.challenge
+  const contact = account.contact
+  const [changeDraft, setChangeDraft] = useState<{ email: string; requested: boolean } | null>(null)
+  const clock = Math.max(now, state.updatedAt)
+  const verified = contact?.status === 'VERIFIED'
+  const proof = verified && state.pending !== 'restore' ? contact.emailProof : null
+  const recent = proof?.validUntil != null && clock <= proof.validUntil
+  const changing = !proofOnly && changeDraft !== null
+  const challenge = account.challenge?.changeEmail && (!changing || !recent) ? null : account.challenge
   const challengeId = challenge?.id
   const [entry, setEntry] = useState({ challengeId, code: '' })
   if (entry.challengeId !== challengeId) setEntry({ challengeId, code: '' })
   const code = entry.challengeId === challengeId ? entry.code : ''
   const setCode = (code: string) => setEntry({ challengeId, code })
-  const clock = Math.max(now, state.updatedAt)
   const wait = Math.max(0, Math.ceil((account.resendAt - clock) / 1000))
+  const changeWait = Math.max(0, Math.ceil((account.changeResendAt - clock) / 1000))
+  const requestingChange = state.pending === 'email-change-request'
   const verifyWait = Math.max(0, Math.ceil((account.verifyAt - clock) / 1000))
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - clock) / 1000)) : 0
   const clear = () => setCode('')
-  const verified = contact?.status === 'VERIFIED'
-  const proof = contact?.status === 'VERIFIED' && state.pending !== 'restore' ? contact.emailProof : null
-  const recent = proof?.validUntil != null && clock <= proof.validUntil
+  const cancelChange = async () => {
+    if (!controller || !changeDraft || !await controller.cancelEmailChange(changeDraft.requested)) return
+    clear()
+    setChangeDraft(null)
+  }
   const [devicesOpen, setDevicesOpen] = useScreenHistory('account-devices:' + (state.userId ?? 'review'), false)
   const [openingDevices, setOpeningDevices] = useState(false)
   const [preparedDevices, setPreparedDevices] = useState(false)
-  const canPrepareDevices = !!controller && !devicesOpen && !proofOnly && !busy && state.status === 'authenticated'
+  const canPrepareDevices = !!controller && !devicesOpen && !proofOnly && !changing && !busy && state.status === 'authenticated'
   const devicesRead = usePageRead(canPrepareDevices)
   if (openingDevices && !canPrepareDevices) setOpeningDevices(false)
   const deviceFeedback = useSuccessToast(!devicesOpen && !proofOnly ? state.userId : null)
@@ -70,19 +80,52 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
   }
   return <><section className={styles.page} aria-label="계정 설정" aria-busy={busy}>
     <RecordSubpageHeader title={proofOnly ? '이메일 재인증' : '계정 설정'} backLabel={proofOnly ? proofBackLabel : '설정으로'} backDisabled={busy} headingRef={headingRef}
-      onBack={() => { clear(); if (onBack) onBack(); else controller?.closeAccount() }} />
+      onBack={() => {
+        if (changing && account.loaded) { void cancelChange(); return }
+        clear()
+        if (onBack) onBack()
+        else controller?.closeAccount()
+      }} />
     {!account.loaded ? busy && !state.issue ? <LoadingSkeleton layout="settings" label="계정 정보를 확인하고 있어요." /> : <ContentError
       title={state.issue?.code === 'EMAIL_LINK_STATUS_UNCONFIRMED' ? '이메일 연결 상태를 불러오지 못했어요.' : '계정 정보를 불러오지 못했어요.'}
       action={<RefreshButton disabled={!controller} locked={busy} loading={state.pending === 'account'}
         failure={state.issue?.message} onRefresh={() => { clear(); void controller?.openAccount() }} />} /> : <>
-      {!proofOnly && <IdentityManagement state={state} controller={controller} />}
+      {!proofOnly && <IdentityManagement state={state} controller={controller} recent={recent} changingContact={changing} />}
       <Card className={styles.card} id="account-email-proof">
         <div className={styles.heading}><h2>대표 재인증 이메일</h2>
           <AccountStatus positive={verified}>{verified ? '등록됨' : contact ? '미등록' : '확인 불가'}</AccountStatus>
         </div>
         {verified ? <>
           <AccountItem icon="email" title={contact.maskedEmail} description="계정 재인증에 사용하는 이메일" />
-          <div className={styles.divider}><Button className={styles.action} disabled={!controller || wait > 0 && !requestingProof} pending={busy} loading={requestingProof} keepLabelDuringLoading onClick={() => { clear(); void controller?.requestEmailProof() }}><AccountIcon name="email" />{wait > 0 && !requestingProof ? `${wait}초 후 요청 가능` : '이메일로 재인증'}</Button></div>
+          <div className={styles.divider}>
+            {(!changing || !recent) && <Button className={styles.action} disabled={!controller || wait > 0 && !requestingProof}
+              pending={busy} loading={requestingProof} keepLabelDuringLoading onClick={() => { clear(); void controller?.requestEmailProof() }}>
+              <AccountIcon name="email" />{wait > 0 && !requestingProof ? `${wait}초 후 요청 가능` : '이메일로 재인증'}
+            </Button>}
+            {!proofOnly && !changing && <Button className={styles.action} disabled={!controller} pending={busy}
+              onClick={() => { clear(); setChangeDraft({ email: '', requested: false }) }}>대표 이메일 변경</Button>}
+          </div>
+          {changing && controller && <>
+            <AccountNote>{recent ? '대표 이메일을 바꿔도 로그인 주소는 유지돼요.' : '먼저 기존 대표 이메일로 재인증해 주세요.'}</AccountNote>
+            {recent && <form className="stack" onSubmit={event => {
+              event.preventDefault()
+              setChangeDraft({ ...changeDraft, requested: true })
+              clear()
+              void controller.requestEmailChange(changeDraft.email)
+            }}>
+              <label htmlFor="changed-contact-email">새 대표 이메일
+                <input id="changed-contact-email" type="email" maxLength={254} required autoComplete="off" autoCapitalize="none"
+                  spellCheck={false} value={changeDraft.email} disabled={busy || !!challenge?.changeEmail}
+                  onChange={event => setChangeDraft({ ...changeDraft, email: event.target.value })} />
+              </label>
+              <Button type="submit" variant="primary" className="full" disabled={!changeDraft.email || changeWait > 0 && !requestingChange}
+                pending={busy} loading={requestingChange} keepLabelDuringLoading>
+                {changeWait > 0 && !requestingChange ? `${changeWait}초 후 요청 가능` : challenge?.changeEmail ? '인증코드 다시 요청' : '새 이메일로 인증코드 요청'}
+              </Button>
+            </form>}
+            <Button type="button" variant="quiet" className="full" pending={busy} loading={state.pending === 'email-change-cancel'}
+              onClick={() => { void cancelChange() }}>대표 이메일 변경 취소</Button>
+          </>}
           </>
           : contact ? <><p className="notice">대표 이메일 등록 필요</p><p className="muted small">재인증에 사용할 이메일을 확인해 주세요.</p>
             {contact.status === 'REQUIRED' && contact.candidate ? <><AccountItem icon="email" title={contact.candidate.maskedEmail} description="등록할 이메일" />
@@ -112,14 +155,21 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
                 : <p className="muted small">로그인 수단을 확인할 수 없어 등록을 시작할 수 없습니다. 계정 정보를 다시 조회해 주세요.</p>}
             {contact.status === 'REQUIRED' && contact.candidate && <Button className="full" disabled={!controller} pending={busy} loading={state.pending === 'cancel-registration'} keepLabelDuringLoading onClick={() => { clear(); void controller?.cancelRegistration() }}>대표 이메일 등록 취소</Button>}
           </> : <AccountNote>대표 이메일 정보를 확인할 수 없습니다. 계정 정보를 새로 확인해 주세요.</AccountNote>}
-        {challenge && controller && <form className={`stack ${styles.divider}`} onSubmit={event => { event.preventDefault(); const value = code; clear(); void controller.verifyEmailProof(value) }}>
-          <h2>{challenge.candidateId ? '대표 이메일 등록 코드' : '이메일 재인증 코드'}</h2>
+        {challenge && controller && <form className={`stack ${styles.divider}`} onSubmit={event => {
+          event.preventDefault()
+          const value = code
+          clear()
+          void controller.verifyEmailProof(value).then(verified => {
+            if (verified && challenge.changeEmail) setChangeDraft(null)
+          })
+        }}>
+          <h2>{challenge.changeEmail ? '대표 이메일 변경 코드' : challenge.candidateId ? '대표 이메일 등록 코드' : '이메일 재인증 코드'}</h2>
           <label htmlFor="account-code">6자리 인증코드<input id="account-code" className="auth-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} disabled={busy || !remaining || verifyWait > 0} aria-describedby="account-code-hint auth-feedback" onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
           <p className="muted small" id="account-code-hint">{remaining ? `남은 시간 ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` : '코드가 만료됐어요'} · 최대 5회 입력 · {challenge.localCode ? '즉시 재요청 가능' : '60초 후 재요청'}</p>
           {state.issue && <p className="notice error" id="auth-feedback" role="alert">{state.issue.message}</p>}
           {!state.issue && state.notice && <p className="muted small" id="auth-feedback" role="status">{state.notice}</p>}
-          <Button type="submit" variant="primary" className="full" disabled={code.length !== 6 || !remaining || verifyWait > 0} pending={busy} loading={state.pending === 'proof-verify'} keepLabelDuringLoading>{verifyWait > 0 ? `${verifyWait}초 후 코드 확인` : '코드 확인'}</Button>
-          <Button data-close-text type="button" variant="quiet" pending={busy} onClick={() => { clear(); if (proofOnly && onBack) onBack(); else controller.clearAccountCode() }}>코드 입력 닫기</Button>
+          <Button type="submit" variant="primary" className="full" disabled={code.length !== 6 || !remaining || verifyWait > 0} pending={busy} loading={state.pending === 'proof-verify'} keepLabelDuringLoading>{verifyWait > 0 ? `${verifyWait}초 후 코드 확인` : challenge.changeEmail ? '코드 확인 및 변경' : '코드 확인'}</Button>
+          {!challenge.changeEmail && <Button data-close-text type="button" variant="quiet" pending={busy} onClick={() => { clear(); if (proofOnly && onBack) onBack(); else controller.clearAccountCode() }}>코드 입력 닫기</Button>}
         </form>}
       </Card>
       {!proofOnly && <><Card className={styles.card}>
@@ -133,7 +183,7 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
             : '중요한 계정 변경 전에 재인증이 필요할 수 있어요.'} />
       </Card>
       <Card className={`${styles.card} ${styles.devices}`}>
-        <Button variant="quiet" className={styles.deviceLink} ref={devicesLink} pending={busy || openingDevices}
+        <Button variant="quiet" className={styles.deviceLink} ref={devicesLink} pending={busy || openingDevices} disabled={changing}
           aria-label="로그인된 기기 관리" onClick={() => {
             const open = (prepared: boolean) => {
               openedDevices.current = true

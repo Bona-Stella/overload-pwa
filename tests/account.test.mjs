@@ -44,6 +44,72 @@ test('common and enrollment API bodies never contain recipient, userId or login 
   assert.deepEqual(writes,[['/api/v1/auth/reauth/email/request',{}],['/api/v1/auth/reauth/email/verify',{challengeId:CHALLENGE,code:'012345'}],['/api/v1/auth/reauth/email/registration/request',{candidateId:CANDIDATE}],['/api/v1/auth/reauth/email/registration/verify',{challengeId:CHALLENGE,code:'012345',candidateId:CANDIDATE}],['/api/v1/auth/reauth/email/registration/cancel',{}]])
   assert.equal(csrf,3)
 })
+test('representative change uses existing proof and only the verified reply refreshes CSRF and account', async () => {
+  const f = fake(['email'])
+  await open(f)
+  const email = 'new@example.test'
+  let requests = 0
+  f.api.requestEmailChange = async address => {
+    requests++
+    assert.equal(address, email)
+    return CHALLENGE
+  }
+  await f.controller.requestEmailChange(email)
+  assert.equal(requests, 0)
+  await f.controller.requestEmailProof()
+  await f.controller.verifyEmailProof('012345')
+  await f.controller.requestEmailChange(email)
+  await f.controller.requestEmailChange(email)
+  assert.equal(requests, 1)
+  f.api.verifyEmailChange = async (...args) => {
+    assert.deepEqual(args, [email, CHALLENGE, '012345'])
+    f.calls.push('changed')
+    f.setContact({ ...f.controller.getSnapshot().account.contact, maskedEmail: 'n•••@e•••.test', emailLoginLinked: false })
+  }
+  assert.equal(await f.controller.verifyEmailProof('012345'), true)
+  const state = f.controller.getSnapshot()
+  assert.equal(state.account.contact.maskedEmail, 'n•••@e•••.test')
+  assert.equal(state.account.challenge, null)
+  assert.deepEqual(state.account.identities, [{ id: ID, provider: 'email' }])
+  assert.ok(f.calls.slice(f.calls.indexOf('changed') + 1).includes('csrf'))
+})
+
+test('representative change never replays verification after response loss', async () => {
+  const f = fake()
+  await open(f)
+  await f.controller.requestEmailProof()
+  await f.controller.verifyEmailProof('012345')
+  f.api.requestEmailChange = async () => CHALLENGE
+  await f.controller.requestEmailChange('new@example.test')
+  let verifies = 0
+  f.api.verifyEmailChange = async () => { verifies++; throw new AuthError('NETWORK') }
+  await f.controller.verifyEmailProof('012345')
+  await f.controller.verifyEmailProof('012345')
+  assert.equal(verifies, 1)
+  assert.equal(f.controller.getSnapshot().issue.code, 'EMAIL_CHANGE_UNCONFIRMED')
+  assert.equal(f.controller.getSnapshot().account.contact.maskedEmail, 'a•••@e•••.test')
+})
+
+test('replacement writes only explicit identity and contact version, without sending mail', async () => {
+  const f = fake(['email'], {
+    status: 'VERIFIED', maskedEmail: 'n•••@e•••.test', emailLoginLinked: false, emailProof: null,
+    emailLogin: { identityId: ID, maskedEmail: 'a•••@e•••.test', canReplace: true, contactVersion: CANDIDATE },
+  })
+  await open(f)
+  let writes = 0
+  f.api.replaceEmail = async (identity, version) => {
+    writes++
+    assert.deepEqual([identity, version], [ID, CANDIDATE])
+    f.api.identities = async () => [{ id: OTHER, provider: 'email' }]
+    f.setContact({ status: 'VERIFIED', maskedEmail: 'n•••@e•••.test', emailLoginLinked: true, emailProof: null })
+  }
+  await f.controller.replaceEmailLogin(ID, CHALLENGE)
+  await f.controller.replaceEmailLogin(ID, CANDIDATE)
+  assert.equal(writes, 1)
+  assert.equal(f.controller.getSnapshot().account.contact.emailLoginLinked, true)
+  assert.equal(f.calls.filter(item => Array.isArray(item) && item[0] === 'request').length, 0)
+})
+
 test('Google-contact prepares only fixed form fields using a fresh CSRF without OAuth fetch',async()=>{
   const paths=[];const api=new AuthApi(async path=>{paths.push(path);return json({headerName:'X-CSRF-TOKEN',token:'form-csrf'})})
   assert.deepEqual(await api.contactForm(ID),{identityId:ID,csrf:'form-csrf'});assert.deepEqual(paths,['/api/v1/auth/csrf'])

@@ -189,14 +189,14 @@ export default function PwaAuthReview() {
       account={{ email: maskEmail(reviewEmail), loginMethod: 'email', deviceCount: 1 }} onAccount={back} onRest={back} onCatalog={back} onLogout={back}
       reviewPwa={<PwaStatusReview onBack={back} />} /> : screen === 'icon' ? <IconReview onBack={back} /> : screen === 'email' ? <>
       <RecordSubpageHeader title="인증 이메일 · 모바일" onBack={back} backLabel="검토 메뉴" />
-      <iframe className={assetStyles.emailFrame} src="./otp-email-preview.html" title="인증 이메일 모바일 미리보기" sandbox="allow-same-origin" />
+      <iframe className={assetStyles.emailFrame} src="./otp-login-preview.html" title="인증 이메일 모바일 미리보기" sandbox="allow-same-origin" />
     </> : <>
       <RecordSubpageHeader title="PWA 관리 및 인증 검토" />
       <p className="muted">Mock 검토 · 설치, 업데이트, Google 로그인과 이메일은 시연 상태로 표시됩니다.</p>
       <div className={styles.controls}>
         <Button onClick={() => setScreen('settings')}>설정 · 앱 관리</Button>
         <Button onClick={() => setScreen('auth')}>로그인 · 이메일 인증 · 약관</Button>
-        <a href="./otp-email-preview.html" target="_blank" rel="noreferrer">인증 이메일 · PC</a>
+        <a href="./otp-login-preview.html" target="_blank" rel="noreferrer">인증 이메일 · PC</a>
         <Button onClick={() => setScreen('email')}>인증 이메일 · 모바일</Button>
         <Button onClick={() => setScreen('icon')}>Electric Blue 앱 아이콘</Button>
         <a href={href()}>공통 UI 검토</a>

@@ -595,6 +595,8 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+**2026-12-15 · WORK 16 Phase B (v0.10.0).** 계정 설정의 기존 재인증 UI에서 대표 이메일을 변경하고, 별도 확인창에서 EMAIL 로그인 주소를 교체한다. 변경 후 동일 세션 소유 계정의 새 CSRF·연락처와 신원을 자동 확인한다. Google localhost:3000, PC 4175와 LAN HTTPS 4176에 같은 v0.10.0을 제공하고 최소 지원 v0.4.1을 확인했다. [UI 조작](../product/ui-ux.md#계정-설정-상세) · [검증·적용 범위](reports/WORK16-PHASE-B-EMAIL-CHANGE.md)
+
 **2026-12-13 · WORK 11 Phase B.** v0.9.1에 공통 API 오류의 상태·식별자 보존, 브라우저 초기화·렌더·저장·동기화·worker 진단, 운동 저장과 분리된 제한 큐를 적용한다. 공통 검수에서 자체 수집을 활성화한다. 기존 복구와 업데이트 정책을 사용하며 최종 오류 화면 조정은 후속 단계다. [운영 관측성](observability.md) · [구현과 검증](reports/WORK11-PHASE-B-OBSERVABILITY.md)
 
 **WORK 11 Phase B-R02.** PWA 진단과 v0.9.1 제품 산출물을 유지한다. 공통 게이트웨이와 LAN TLS 리스너는 관리 경로를 차단하고 실행기는 전용 관리 포트에서 Backend readiness를 확인한다. [R02 구현](reports/WORK11-PHASE-B-R02-LIBRARY-ADOPTION.md)

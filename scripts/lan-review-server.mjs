@@ -16,7 +16,7 @@ await build({
   ...options,
   plugins: [react(), reviewFixtureEntry('/tests/fixtures/review/lan-entry.tsx')],
 })
-await buildReviewHtml(outDir, ['common-ui-preview.html', 'otp-email-preview.html'])
+await buildReviewHtml(outDir, ['common-ui-preview.html', 'otp-login-preview.html'])
 const server = await preview({
   ...options,
   preview: { host: lan ? '0.0.0.0' : '127.0.0.1', port: 4173, strictPort: true, cors: false },
@@ -28,7 +28,7 @@ const server = await preview({
         const path = new URL(request.url ?? '/', 'http://localhost').pathname
         if (!['GET', 'HEAD'].includes(request.method) ||
           !(/^\/(assets|icons|review-assets)\/[\w.-]+$/.test(path) ||
-            ['/', '/index.html', '/common-ui-preview.html', '/otp-email-preview.html', '/favicon.svg'].includes(path))) {
+            ['/', '/index.html', '/common-ui-preview.html', '/otp-login-preview.html', '/favicon.svg'].includes(path))) {
           return response.writeHead(404).end()
         }
         response.setHeader('Cache-Control', 'no-store')
