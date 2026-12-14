@@ -13,12 +13,12 @@ import ui from '../../components/ui.module.css'
 import {SearchExerciseDetails} from '../../components/SearchExerciseDetails.tsx'
 import { CombinationMemoProvider } from './CombinationMemo.tsx'
 import { CombinationMemoSession } from './combination-memo-session.ts'
-import { activeCardio } from '../home/model.ts'
+import { activeCardio, dateInZone, dayOfWeek, weekDates } from '../home/model.ts'
 import type { LiveSchedule } from '../statistics/weekly-schedule.ts'
 import { PresetAssignmentEditor } from '../statistics/WeeklySchedulePanel.tsx'
 import { PresetHeader, PresetLoadingHeader, PresetLoadingNavigation, PresetMembership, PresetNavigation, RoutineCreatedNotice } from './PresetControls.tsx'
 import { PresetOrderEditor } from './PresetOrderEditor.tsx'
-import { normalizePresetName, presetNameLimit, validPresetName } from './preset-schedule.ts'
+import { normalizePresetName, presetNameLimit, swapWeekAssignments, validPresetName } from './preset-schedule.ts'
 import { useTrainingSchedule } from './useTrainingSchedule.ts'
 import type { TrainingSchedule } from './useTrainingSchedule.ts'
 import { Dialog } from '../../components/Dialog.tsx'
@@ -98,10 +98,11 @@ type ScheduleEditorState = { type: 'assign'; id: string; base: LiveSchedule; pri
 type RenameDraft = { id: string; version: string; base: LiveSchedule; value: string; issue?: string }
 const editorIdentity = (session: Session) => [session.userId, session.dataGeneration, session.id, session.editorDeviceId, session.writerEpoch].join(':')
 
-export function WorkspaceView({ state, controller, api, training, enabled, activities = [], activitiesPending = false, memoSession, routes, visible = true, offlineMemoEditor = false, publicDemo = false, deloadLocked = false }: {
+export function WorkspaceView({ state, controller, api, training, enabled, activities = [], activitiesPending = false, memoSession, routes, visible = true, offlineMemoEditor = false, publicDemo = false, deloadLocked = false, prepareScheduleSwap }: {
   state: OnlineState; controller: WorkoutOnlineController; api: WorkoutApi; training: TrainingSchedule
   enabled: boolean; activities?: CardioActivity[]; activitiesPending?: boolean; memoSession?: CombinationMemoSession | null
   routes: ReturnType<typeof useRoutineEditorRoutes>; visible?: boolean; offlineMemoEditor?: boolean; publicDemo?: boolean; deloadLocked?: boolean
+  prepareScheduleSwap?: (scope: Scope) => Promise<boolean>
 }) {
   const { schedule, protection } = training
   const [requestedPlan, setRequestedPlan] = useState<string | null>(null)
@@ -199,6 +200,14 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
   const managementBlocked = managementReadOnly || managementPending
   const scheduleReadOnly = managementReadOnly || !training.canWrite && !training.loading && !training.busy
   const scheduleBlocked = managementBlocked || !training.canWrite
+  const swapZone = schedule?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+  const swapDates = weekDates(dateInZone(new Date(), swapZone))
+  const swapIdentity = visible && !focused && !planPreset && enabled && scope && schedule && viewed && protection === null && prepareScheduleSwap
+    ? [scope.userId, scope.dataGeneration, viewed.id, swapDates[0]].join(':') : null
+  const swapReady = !!swapIdentity && !!state.data && !state.attempt && !busy && !deloadLocked && training.canWrite && !training.issue
+  const swapRevision = swapIdentity && [swapIdentity, schedule?.version, viewed?.version].join(':')
+  const liveSwap = useRef<string | null>(null)
+  useLayoutEffect(() => { liveSwap.current = swapReady ? swapRevision : null }, [swapReady, swapRevision])
   const rememberRoutineReturn = useDetailReturn(focused ? editorRoute?.id ?? 'schedule' : planPreset ? 'plan' : undefined, scope?.userId + ':' + scope?.dataGeneration)
   const canPrepareDetail = enabled && visible && !focused && !planPreset && !!scope
   const pageRead = usePageRead(canPrepareDetail)
@@ -344,6 +353,16 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
       <div hidden={focused || !!planPreset}>
         {created && <RoutineCreatedNotice name={created.name} onLater={() => setCreated(null)} onAssign={() => openSchedule(created.id)} blocked={scheduleBlocked} />}
         <RoutineCards week={viewed} timeZone={schedule?.timeZone ?? undefined} summaries={state.data?.routines ?? []} busy={busy} managementBlocked={managementBlocked} managementPending={managementPending} openingRoutineId={openingRoutineId}
+          swap={swapIdentity && swapRevision && scope && schedule && viewed && prepareScheduleSwap ? {
+            identity: swapIdentity, revision: swapRevision, enabled: swapReady,
+            submit: async (from, to) => {
+              if (!swapDates.includes(from) || !swapDates.includes(to) || liveSwap.current !== swapRevision) return false
+              if (!await prepareScheduleSwap(scope) || liveSwap.current !== swapRevision || !navigator.onLine
+                || weekDates(dateInZone(new Date(), swapZone))[0] !== swapDates[0]) return false
+              return !!await training.write({ type: 'assign', id: viewed.id, version: viewed.version,
+                assignments: swapWeekAssignments(viewed.assignments, dayOfWeek(from), dayOfWeek(to)), swapWeekStart: swapDates[0] }, schedule)
+            },
+          } : undefined}
           listState={!state.data && (state.issue ? <ContentError embedded title={state.issue} action={retryRoutines} />
             : <LoadingSkeleton layout="list" label="루틴 목록을 확인하는 중입니다." />) || undefined}
           listRetry={state.data && state.readIssue && state.issue && retryRoutines}
@@ -565,7 +584,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const generalView = training.completionRestDay || !!periodKey && generalPeriod === periodKey
   const deloadView = period?.status === 'ACTIVE' && !generalView
   const deloadControls = useDeloadControls({ transport: authentication, scope: state.scope, training, revision: dataRevision,
-    enabled: accountReady, onInvalid: controller.invalidateScope, current: deloadScopeCurrent, prepareTransition: prepareDeloadTransition,
+    enabled: accountReady, onInvalid: controller.invalidateScope, current: deloadScopeCurrent, prepareTransition: prepareWorkoutPlanChange,
     readActive: async (scope, signal) => (await api.active(scope, signal)).session })
   const deloadLocked = !!deloadControls.busy || deloadControls.startUncertain || !!deloadControls.changeUncertain
   const deloadAttempt = state.attempt?.deloadPeriodId !== undefined
@@ -930,7 +949,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       && snapshot.scope?.userId === scope.userId && snapshot.scope.dataGeneration === scope.dataGeneration
       && !account.accountOpen && !snapshot.revalidatingScope && !retiredWorkoutScope(scope)
   }
-  async function prepareDeloadTransition(scope: Scope) {
+  async function prepareWorkoutPlanChange(scope: Scope) {
     const ready = () => deloadScopeCurrent(scope) && !controller.getSnapshot().busy && !training.hasPendingWrite() && !homeActionPending.current
     if (!ready()) return false
     const local = editor.current?.getSnapshot()
@@ -1247,6 +1266,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       ref={tab === 'home' && activeDeloadHome ? recordList : undefined} data-tab-overview={!deloadPlanRoute || undefined}
       hidden={!deloadView || !overviewVisible || deloadDetailVisible || tab !== 'routines' && (tab !== 'home' || !activeDeloadHome)}>
       <DeloadPeriodPane key={periodKey} period={period} today={periodDay.today} tab={tab === 'routines' ? 'routines' : 'home'} header={deloadHeader} records={periodRecords}
+        swapVisible={deloadView && overviewVisible && !deloadDetailVisible && tab === 'routines' && !state.attempt}
         route={deloadPlanRoute} setRoute={setDeloadPlanRoute} navigationKey={deloadPlanKey} generalSchedule={training.schedule}
         publishPeriod={training.publishPeriod} refreshPeriod={training.refresh}
         generalSource={{ api, routines: state.data.routines, exercises: state.data.exercises, manufacturers: state.data.manufacturers, activities, memoSession }}
@@ -1262,6 +1282,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     </div>}
     {(!localOnly || preserveDrafts) && <div hidden={!offlineMemoEditor && (!visible || localOnly || focused || workoutLoading || recordFocused || tab !== 'routines' || deloadView)}>
       <WorkspaceView activities={activities} activitiesPending={!!cardioKey && cardioChoices?.key !== cardioKey} memoSession={memoSession} training={training} enabled={accountReady && visit.routines && !deloadView} api={api} key={state.userId + ':' + (state.scope?.dataGeneration ?? 'checking')} state={state} controller={controller} routes={routineRoutes} publicDemo={publicDemo}
+        prepareScheduleSwap={prepareWorkoutPlanChange}
         deloadLocked={deloadLocked} offlineMemoEditor={offlineMemoEditor} visible={offlineMemoEditor || visible && !localOnly && !focused && !workoutLoading && !recordFocused && tab === 'routines' && !deloadView} />
     </div>}
 

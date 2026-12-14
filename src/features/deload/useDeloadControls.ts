@@ -251,7 +251,9 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
       onSaved?.(result.period)
       if (action === 'cancel') setDetail(false, true)
     }, error => {
-      const unconfirmed = !!fixedChange.current && (uncertain(error) || errorCode(error) === 'KNOWN_UNSAVED')
+      if (fixedChange.current && fixedChange.current.key !== key) return
+      // Reconcile a board swap by reading the current period. Never replay a lost swap from the board.
+      const unconfirmed = action !== 'schedule-swap' && !!fixedChange.current && (uncertain(error) || errorCode(error) === 'KNOWN_UNSAVED')
       if (!unconfirmed) { fixedChange.current = null; retryChange.current = null }
       setChangeUncertain(unconfirmed ? action : null)
       if (!unconfirmed && errorCode(error) !== 'KNOWN_UNSAVED') training.refresh()
@@ -285,6 +287,11 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
       (scope, change, signal) => api.retain(scope, period.id, routine, { ...change, retained }, signal), { routineOnly: true }),
     schedule: (period: Period, assignments: DeloadAssignment[]) => planChange('schedule', period, { assignments },
       (scope, change, signal) => api.schedule(scope, period.id, { ...change, assignments }, signal)),
+    swapSchedule: (period: Period, assignments: DeloadAssignment[], canSend: () => boolean) =>
+      planChange('schedule-swap', period, { assignments }, (scope, change, signal) => {
+        if (!canSend()) throw { code: 'KNOWN_UNSAVED' }
+        return api.schedule(scope, period.id, { ...change, assignments, swap: true }, signal)
+      }),
     remove: (period: Period, routine: string) => planChange('remove:' + routine, period, {},
       (scope, change, signal) => api.remove(scope, period.id, routine, change, signal), { routineOnly: true }),
     change: (period: Period, choice: Choice, previewToken: string) => planChange('method', period, { choice, previewToken },

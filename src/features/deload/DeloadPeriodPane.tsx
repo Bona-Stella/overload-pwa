@@ -7,7 +7,7 @@ import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import { HomeView } from '../home/HomePanel.tsx'
 import type { ActiveWorkoutProgress } from '../home/active-workout.ts'
-import { addDays, dayOfWeek, weekdays } from '../home/model.ts'
+import { addDays, dateInZone, dayOfWeek, weekdays } from '../home/model.ts'
 import { ScheduleEditor } from '../statistics/WeeklySchedulePanel.tsx'
 import { PresetMembership } from '../workout-online/PresetControls.tsx'
 import { RoutineDetail } from '../workout-online/RoutineDetail.tsx'
@@ -35,6 +35,7 @@ type PaneProps = {
   startIssue?: string | null; recentRecords?: ClosedSummary[]; onOpen: (id: string) => void; onHistory: () => void
   progress?: ActiveWorkoutProgress; sharedWorkoutBusy: boolean; onResume: () => void; onRefresh: () => void
   route: DeloadPlanRoute; setRoute: (route: DeloadPlanRoute, replace?: boolean) => void; navigationKey: string
+  swapVisible?: boolean
   publishPeriod: (period: Period, refreshRelated?: boolean) => void; refreshPeriod: () => void
 }
 export type DeloadPlanRoute = { page: 'detail'; routine: string } | { page: 'edit'; routine: string; version: string }
@@ -43,7 +44,7 @@ export type DeloadPlanRoute = { page: 'detail'; routine: string } | { page: 'edi
 
 export function DeloadPeriodPane({ period, today, tab, header, serverActive, records, writable, inheritedLock,
   controls, exercises, activities, manufacturers, controller, generalSource, generalSchedule, onRoutines, onStart, onRetryStart, action, startIssue, recentRecords,
-  onOpen, onHistory, progress, sharedWorkoutBusy, onResume, onRefresh, route, setRoute, navigationKey, publishPeriod, refreshPeriod }: PaneProps) {
+  onOpen, onHistory, progress, sharedWorkoutBusy, onResume, onRefresh, route, setRoute, navigationKey, publishPeriod, refreshPeriod, swapVisible }: PaneProps) {
   const [confirmation, dialog] = useConfirmation()
   const [savedForm, setSavedForm] = useState<{ route: DeloadPlanRoute; version: string }>()
   const [openingImport, setOpeningImport] = useState(false)
@@ -66,6 +67,13 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
   const routines = new Map(period.routines.map(routine => [routine.id, temporaryRoutine(period, routine)]))
   const summaries = Array.from(routines.values(), temporaryRoutineSummary)
   const visibleDates = deloadScheduleDates(period, today)
+  const swapIdentity = swapVisible && tab === 'routines' && !route
+    ? [period.userId, period.dataGeneration, period.id, visibleDates[0]].join(':') : null
+  const swapRevision = swapIdentity && swapIdentity + ':' + period.version
+  const liveSwap = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    liveSwap.current = periodWritable && !inheritedLock ? swapRevision : null
+  }, [inheritedLock, periodWritable, swapRevision])
   const extension = today > period.recommendedEndDate
   const week = new Set(visibleDates)
   const assignments = plans.flatMap(plan => week.has(plan.plannedDate) && plan.routineId
@@ -197,6 +205,17 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
     {importReadIssue && <StatusNotice error>{importReadIssue}</StatusNotice>}
     <RoutineCards temporary summaries={summaries} week={{ assignments, version: period.version }}
       datedSchedule={{ dates: visibleDates, byDate }} date={today} busy={busy}
+      swap={swapIdentity && swapRevision ? {
+        identity: swapIdentity, revision: swapRevision, enabled: periodWritable && !busy,
+        submit: (from, to) => {
+          if (!visibleDates.includes(from) || !visibleDates.includes(to) || liveSwap.current !== swapRevision) return Promise.resolve(false)
+          return controls.swapSchedule(period, [
+            { date: from, routineId: byDate.get(to)?.routineId ?? null },
+            { date: to, routineId: byDate.get(from)?.routineId ?? null },
+          ], () => navigator.onLine && liveSwap.current === swapRevision
+            && deloadScheduleDates(period, dateInZone(new Date(), period.timeZone))[0] === visibleDates[0])
+        },
+      } : undefined}
       managementPending={busy} presetAssignments={id => <PresetMembership presets={periodPreset} routineId={id} hideUnassigned />}
       onSelect={open} onNew={periodWritable ? () => setRoute({ page: 'create', version: period.version }) : undefined}
       schedule={periodWritable && <div className={commonUi.actionPair}>
@@ -248,10 +267,10 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
       calendar: date => {
         const plan = byDate.get(date)
         const mark = weekdays[dayOfWeek(date) - 1]
+        if (performed.has(date)) return { name: plan?.current.label, state: { mark: '✓', label: '운동 완료', kind: 'complete' } }
         if (!plan) return { state: date < today ? { mark: extension ? mark : '–', label: '경과', kind: 'past' }
           : { mark: extension ? mark : '–', label: '휴식', kind: 'rest' } }
-        return { name: plan.current.label, state: performed.has(date) ? { mark: '✓', label: '운동 완료', kind: 'complete' }
-          : { mark, label: date < today ? '경과' : '예정', kind: 'planned' } }
+        return { name: plan.current.label, state: { mark, label: date < today ? '경과' : '예정', kind: 'planned' } }
       },
     }} />
 }

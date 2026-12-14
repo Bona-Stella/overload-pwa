@@ -1,7 +1,10 @@
+import { useRef } from 'react'
 import type { ReactNode } from 'react'
 import { iconGlyphs } from '../icons/glyphs.ts'
 import achievementStyles from './AchievementMark.module.css'
 import styles from './WeekDateGrid.module.css'
+import { useWeekSwap } from './useWeekSwap.ts'
+import type { WeekSwap } from './useWeekSwap.ts'
 
 type DateItem = {
   date: string
@@ -15,9 +18,10 @@ type DateItem = {
   infoTitle?: string
   infoStatus?: string
   counts?: ReactNode
+  swapValue?: string | null
 }
 
-export function WeekDateGrid({ days, today, selected = null, previousSelected, selectedDates, onSelect, label, disabled, vertical, dateDot = false, checkSelection = false, fillWeek = false }: {
+export function WeekDateGrid({ days, today, selected = null, previousSelected, selectedDates, onSelect, label, disabled, vertical, dateDot = false, checkSelection = false, fillWeek = false, swap }: {
   days: DateItem[]
   today: string
   selected?: string | null
@@ -30,8 +34,19 @@ export function WeekDateGrid({ days, today, selected = null, previousSelected, s
   dateDot?: boolean
   checkSelection?: boolean
   fillWeek?: boolean
+  swap?: WeekSwap
 }) {
-  return <div role="group" aria-label={label} className={styles.grid}
+  const swapEnabled = !disabled && !!swap && swap.enabled !== false
+  const grid = useRef<HTMLDivElement>(null)
+  const interaction = useWeekSwap(grid, swap, days, vertical, swapEnabled)
+  const source = interaction.drag?.from ?? interaction.choice?.from
+  const canStartSwap = !!swap && !disabled && days.some(day => days.some(target => interaction.allowed(day.date, target.date)))
+  return <><div ref={grid} role="group" aria-label={label} className={styles.grid}
+    aria-busy={interaction.pending || undefined} data-week-swap={swapEnabled && canStartSwap || undefined}
+    onPointerMove={swap ? interaction.move : undefined} onPointerUp={swap ? interaction.finish : undefined}
+    onPointerCancel={swap ? interaction.cancelPointer : undefined} onLostPointerCapture={swap ? interaction.cancelPointer : undefined}
+    onPointerLeave={swap ? interaction.leave : undefined}
+    onContextMenu={swap ? interaction.contextMenu : undefined} onKeyDown={swap ? interaction.keyDown : undefined}
     data-week-grid data-date-dot={dateDot || undefined} data-vertical={vertical || undefined} data-date-choice={!!selectedDates || undefined}
     data-check-selection={checkSelection || undefined}>
     {days.map(({ date, selectable = true, weekday, label, mark, markStatus, info, infoLabel, infoTitle, infoStatus, counts }) => {
@@ -58,12 +73,22 @@ export function WeekDateGrid({ days, today, selected = null, previousSelected, s
         {counts}
       </>
       return onSelect && selectable
-        ? <button key={date} type="button" {...item} aria-label={label} aria-pressed={isSelected} disabled={disabled}
-          onClick={() => onSelect(date)}>{content}</button>
+        ? <button key={date} type="button" {...item} aria-label={label}
+          aria-pressed={interaction.choice ? date === interaction.choice.from : isSelected} disabled={disabled}
+          data-swap-source={date === interaction.drag?.from || undefined}
+          data-swap-picked={date === interaction.choice?.from || undefined}
+          data-swap-candidate={!!source && interaction.allowed(source, date) || undefined}
+          data-swap-target={date === interaction.drag?.to || undefined}
+          data-swap-settled={interaction.settled.includes(date) || undefined}
+          aria-disabled={(interaction.pending || !!source && date !== source && !interaction.allowed(source, date)) || undefined}
+          onPointerDown={swap ? event => interaction.start(event, date) : undefined}
+          onClick={event => interaction.click(event, date, () => onSelect(date))}>{content}</button>
         : <div key={date} {...item} title={label}>{content}</div>
     })}
     {fillWeek && !vertical && <WeekDatePlaceholders dayCount={days.length} />}
-  </div>
+  </div>{(canStartSwap || interaction.pending || interaction.message) &&
+    <span className={interaction.pending || interaction.showNotice ? styles.swapPending : 'sr-only'} role="status">{interaction.message}</span>}
+  </>
 }
 
 export function WeekDatePlaceholders({ dayCount }: { dayCount: number }) {

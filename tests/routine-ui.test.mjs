@@ -48,6 +48,223 @@ test('F-63 keeps the Q-02 equipment selectors fixed while opening independent po
 test('Q-02 F-58 displays the dates around the selected routine day', { timeout: 45000 }, () =>
   withRoutineBrowser(verifyRoutineWeekDates))
 
+const scheduleCard = '[aria-label="루틴 주간 일정"]'
+const weekSwapGrid = scheduleCard + ' [data-week-grid]'
+
+async function loadWeekSwapFixture({ evaluate, wait }) {
+  await wait(() => evaluate("typeof window.loadRoutineList === 'function'"))
+  await evaluate("window.weekSwapFixture=true; { const RealDate = Date; const now = RealDate.parse('2026-11-11T03:00:00Z'); window.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [now])) } static now() { return now } }; }")
+  await evaluate('window.loadRoutineList()')
+}
+
+async function dragWeekSlots({ send, evaluate, wait }, from, to, { touch = false, offline = false, beforeDrop } = {}) {
+  const slots = await evaluate(`(() => {
+    const grid = document.querySelector(${JSON.stringify(weekSwapGrid)});
+    grid.scrollIntoView({block: 'center', behavior: 'instant'});
+    return [...grid.querySelectorAll('button[data-week-day]')].map(button => {
+      const rect = button.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, date: button.dataset.weekDay };
+    });
+  })()`)
+  const dispatch = (type, { x, y }) => touch
+    ? send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
+    : send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1 })
+  await dispatch(touch ? 'touchStart' : 'mousePressed', slots[from])
+  if (!offline) {
+    await wait(() => evaluate(`document.querySelector('[data-swap-source]')?.dataset.weekDay === ${JSON.stringify(slots[from].date)}`))
+    await dispatch(touch ? 'touchMove' : 'mouseMoved', slots[to])
+    await wait(() => evaluate(`document.querySelector('[data-swap-target]')?.dataset.weekDay === ${JSON.stringify(slots[to].date)}`))
+    await beforeDrop?.()
+  }
+  await dispatch(touch ? 'touchEnd' : 'mouseReleased', slots[to])
+}
+
+test('WORK 10 closeout removes the swap button and its idle row in both routine modes', { timeout: 45000 }, () =>
+  withRoutineBrowser(async bridge => {
+    const { send, evaluate, wait, browserErrors } = bridge
+    await loadWeekSwapFixture(bridge)
+    const writes = () => evaluate("window.listUi.requests.filter(request => request.method === 'PUT')")
+    const labels = () => evaluate(`[...document.querySelectorAll(${JSON.stringify(weekSwapGrid + ' button [data-week-info]')})].map(info => info.title)`)
+    const ready = () => wait(() => evaluate(`!!document.querySelector(${JSON.stringify(weekSwapGrid + '[data-week-swap]')})`))
+    const validateLayout = async (width, mobile) => {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile })
+      await ready()
+      const geometry = await evaluate(`(() => {
+        const card = document.querySelector(${JSON.stringify(scheduleCard)});
+        const grid = card.querySelector('[data-week-grid]');
+        const gridBox = grid.getBoundingClientRect(), cardBox = card.getBoundingClientRect();
+        const buttons = [...card.querySelectorAll('button')];
+        const edit = buttons.find(button => button.textContent.trim() === '주간 일정 편집');
+        return {
+          removed: !buttons.some(button => button.textContent.trim() === '일정 교환'),
+          idleRow: grid.parentElement.getBoundingClientRect().bottom - gridBox.bottom,
+          gap: edit.getBoundingClientRect().top - gridBox.bottom,
+          editReady: !edit.disabled && edit.getBoundingClientRect().width > 0,
+          contained: cardBox.left >= 0 && cardBox.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth,
+        };
+      })()`)
+      assert.equal(geometry.removed, true)
+      assert.ok(Math.abs(geometry.idleRow) < 1, 'the idle status occupies no grid row or gap')
+      assert.ok(geometry.gap >= 0 && geometry.gap <= 24, 'normal spacing leads directly to schedule editing')
+      assert.ok(geometry.editReady && geometry.contained)
+    }
+    const openEditor = async () => {
+      await evaluate(`[...document.querySelectorAll(${JSON.stringify(scheduleCard + ' button')})]
+        .find(button => button.textContent.trim() === '주간 일정 편집').click()`)
+      await wait(() => evaluate("!!document.querySelector('form[aria-label=\"주간 일정 편집\"]')"))
+    }
+
+    await validateLayout(320, true)
+    await validateLayout(1280, false)
+    const general = await labels()
+    await dragWeekSlots(bridge, 0, 2, { beforeDrop: async () => assert.equal((await writes()).length, 0) })
+    await wait(async () => (await labels())[0] === general[2])
+    assert.deepEqual(await labels(), [general[2], general[1], general[0], ...general.slice(3)])
+    assert.equal((await writes()).length, 1)
+    await ready()
+    await openEditor()
+    await evaluate('window.history.back()')
+    await ready()
+
+    await evaluate('window.listUi.enterDeloadSwap()')
+    await wait(() => evaluate("!!document.querySelector('[aria-label=\"디로딩 루틴\"] [data-week-swap]')"))
+    await validateLayout(1280, false)
+    await validateLayout(393, true)
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+    const deload = await labels()
+    await dragWeekSlots(bridge, 0, 2, { touch: true, beforeDrop: async () => assert.equal((await writes()).length, 1) })
+    await wait(async () => (await labels())[2] === deload[0])
+    assert.deepEqual(await labels(), [deload[2], deload[1], deload[0], ...deload.slice(3)])
+    const submitted = await writes()
+    assert.equal(submitted.length, 2)
+    assert.equal(submitted[1].body.assignments[0].routineId, null)
+    await ready()
+    await openEditor()
+    assert.deepEqual(browserErrors, [])
+  }))
+
+test('WORK 10 schedule swaps keep the displayed week and publish both dates only after acknowledgement', { timeout: 60000 }, () =>
+  withRoutineBrowser(async bridge => {
+    const { send, evaluate, wait, browserErrors } = bridge
+    await loadWeekSwapFixture(bridge)
+    const grid = weekSwapGrid
+    const points = () => evaluate(`[...document.querySelectorAll(${JSON.stringify(grid + ' button[data-week-day]' )})].map(button => {
+      const rect = button.getBoundingClientRect()
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+    })`)
+    const labels = () => evaluate(`[...document.querySelectorAll(${JSON.stringify(grid + ' button[data-week-day] [data-week-info]')})].map(item => item.title)`)
+    const writes = () => evaluate("window.listUi.requests.filter(request => request.method === 'PUT')")
+    const ready = () => wait(() => evaluate(`!!document.querySelector(${JSON.stringify(grid + '[data-week-swap]')})`))
+    const lifted = () => wait(() => evaluate("!!document.querySelector('[data-swap-source]')"))
+    const mouse = (type, point) => send('Input.dispatchMouseEvent', { type, ...point,
+      button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: type === 'mouseMoved' ? 0 : 1 })
+    const touch = (type, point) => send('Input.dispatchTouchEvent', { type, touchPoints: point ? [point] : [] })
+    const drag = (from, to, options) => dragWeekSlots(bridge, from, to, options)
+
+    await send('Emulation.setDeviceMetricsOverride', { width: 430, height: 710, deviceScaleFactor: 1, mobile: true })
+    await ready()
+    const before = await labels()
+    let slots = await points()
+    assert.equal(slots.length, 7)
+    await evaluate('window.listUi.holdSwap=true')
+    await mouse('mousePressed', slots[0])
+    await lifted()
+    slots = await points()
+    await mouse('mouseMoved', slots[2])
+    await wait(() => evaluate("!!document.querySelector('[data-swap-target]')"))
+    assert.equal(await evaluate("document.querySelector('[data-swap-target]').dataset.weekDay"), '2026-11-11')
+    assert.deepEqual(await writes(), [])
+    assert.deepEqual(await labels(), before)
+    await mouse('mouseReleased', slots[2])
+    await wait(() => evaluate("typeof window.listUi.releaseSwap === 'function'"))
+    assert.deepEqual(await labels(), before, 'pending response keeps the two original slots')
+    const [first] = await writes()
+    const [upper, running] = await evaluate('window.listUi.ids')
+    assert.deepEqual(first.body, { dataGeneration: '9007199254740993', expectedStateVersion: '1', timeZone: 'Asia/Seoul',
+      expectedPresetVersion: '1', assignments: [{ dayOfWeek: 1, routineId: running }, { dayOfWeek: 3, routineId: upper },
+        { dayOfWeek: 5, routineId: upper }], swapWeekStart: '2026-11-09' })
+    await evaluate('window.listUi.releaseSwap()')
+    await wait(async () => (await labels())[0] === before[2])
+    assert.deepEqual(await labels(), [before[2], before[1], before[0], ...before.slice(3)])
+    await ready()
+    slots = await points()
+    await mouse('mousePressed', slots[0])
+    await lifted()
+    await mouse('mouseMoved', { x: 1, y: slots[0].y })
+    await mouse('mouseReleased', { x: 1, y: slots[0].y })
+    assert.equal((await writes()).length, 1, 'cannot drop outside the grid into another week')
+
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+    await touch('touchStart', slots[2])
+    await lifted()
+    await touch('touchCancel')
+    await wait(() => evaluate("!document.querySelector('[data-swap-source]')"))
+    await evaluate('window.listUi.loseAck=true')
+    await touch('touchStart', slots[2])
+    await lifted()
+    await touch('touchMove', slots[1])
+    await wait(() => evaluate("document.querySelector('[data-swap-target]')?.dataset.weekDay === '2026-11-10'"))
+    await touch('touchEnd')
+    await wait(async () => (await labels())[1] === before[0])
+    assert.equal((await writes()).length, 2, 'a lost response is reconciled by GET')
+    assert(await evaluate("window.listUi.requests.at(-1).method === 'GET'"))
+    await ready()
+    await evaluate("document.body.style.minHeight = '150vh'; window.scrollTo(0, 0)")
+    slots = await points()
+    await touch('touchStart', slots[1])
+    await touch('touchMove', { x: slots[1].x, y: slots[1].y - 75 })
+    await touch('touchMove', { x: slots[1].x, y: slots[1].y - 130 })
+    await touch('touchEnd')
+    await wait(() => evaluate('window.scrollY > 0'))
+    assert.equal((await writes()).length, 2, 'pointer cancellation and a quick vertical swipe never write')
+    await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+    const confirmed = await labels()
+    await evaluate(`window.listUi.remoteSwap([{dayOfWeek:5,routineId:${JSON.stringify(upper)}}])`)
+    await drag(0, 1)
+    await wait(async () => (await writes()).length === 3)
+    await wait(async () => (await labels())[0] === '휴식')
+    await ready()
+    assert.deepEqual(await labels(), ['휴식', '휴식', '휴식', '휴식', confirmed[4], '휴식', '휴식'])
+    await evaluate('window.listUi.presetSamples=true; window.listUi.refresh()')
+    await wait(() => evaluate("!!document.querySelector('button[aria-label=\"2번 프리셋 보기\"]:enabled')"))
+    await evaluate("document.querySelector('button[aria-label=\"2번 프리셋 보기\"]').click()")
+    await ready()
+    const inactive = await labels()
+    await drag(0, 1)
+    await wait(async () => (await labels())[0] === inactive[1])
+    assert.match((await writes()).at(-1).path, /000000000012\/assignments$/)
+    assert.deepEqual(await evaluate('window.listUi.calendar().assignments'), [{ dayOfWeek: 5, routineId: upper }])
+    await ready()
+    await evaluate("Object.defineProperty(navigator, 'onLine', { configurable: true, value: false })")
+    await drag(0, 1, { offline: true })
+    assert.equal((await writes()).length, 4, 'offline mode does not send or queue the swap')
+    await evaluate('delete navigator.onLine; window.listUi.showHome()')
+    await wait(() => evaluate("!!document.querySelector('[aria-label=\"이번 주 일정\"]')"))
+    assert.equal(await evaluate("!!document.querySelector('[aria-label=\"이번 주 일정\"] [data-week-swap]')"), false)
+    await evaluate('window.listUi.showRoutines(); window.listUi.enterDeloadSwap()')
+    await wait(() => evaluate("!!document.querySelector('[aria-label=\"디로딩 루틴\"] [data-week-swap]')"))
+    const deload = await labels()
+    assert.equal(deload.length, 7)
+    await drag(0, 1)
+    await wait(async () => (await labels())[0] === deload[1])
+    const last = (await writes()).at(-1)
+    assert.equal(last.body.swap, true)
+    assert.match(last.body.requestId, /^[0-9a-f-]{36}$/)
+    assert.deepEqual(last.body.assignments, [
+      { date: '2026-11-09', routineId: '81000000-1111-4222-9333-000000000003' },
+      { date: '2026-11-10', routineId: '81000000-1111-4222-9333-000000000002' },
+    ])
+    assert.deepEqual(await labels(), [deload[1], deload[0], ...deload.slice(2)])
+    await ready()
+    await drag(0, 2)
+    await wait(async () => (await labels())[2] === deload[1])
+    assert.deepEqual((await writes()).at(-1).body.assignments, [
+      { date: '2026-11-09', routineId: null },
+      { date: '2026-11-11', routineId: '81000000-1111-4222-9333-000000000003' },
+    ])
+    assert.deepEqual(browserErrors, [])
+  }))
+
 test('routine UI preserves individual edits and supports weekly views, compact cards, independent filters and atomic schedule editing', { timeout: 90000 }, () =>
   withRoutineBrowser(async ({ send, evaluate, wait, origin, browserErrors }) => {
     await wait(()=>evaluate('!!window.ui'),'fixture loaded')

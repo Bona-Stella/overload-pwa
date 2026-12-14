@@ -149,7 +149,8 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
       if (boundaryError(error)) onInvalid(error)
       else {
         const { code, status = 0 } = (error ?? {}) as { code?: string; status?: number }
-        const conflict = code === 'SCHEDULE_STATE_VERSION_CONFLICT' || code === 'PRESET_VERSION_CONFLICT' || code === 'SCHEDULE_TIME_ZONE_CONFLICT'
+        const conflict = code === 'SCHEDULE_STATE_VERSION_CONFLICT' || code === 'PRESET_VERSION_CONFLICT'
+          || code === 'SCHEDULE_TIME_ZONE_CONFLICT' || code === 'SCHEDULE_WEEK_CONFLICT'
         setWriteIssue({ owner, text: scheduleIssue(error), tone: conflict || !status || status >= 500 ? 'warning' : 'error' })
       }
       // Fetch current versions after a conflict or uncertain acknowledgement. Never replay the write.

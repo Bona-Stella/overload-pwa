@@ -1,4 +1,5 @@
 import { WeekDateGrid } from '../../components/common-ui/WeekDateGrid.tsx'
+import type { WeekSwap } from '../../components/common-ui/useWeekSwap.ts'
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { chevronRight } from '../../components/icons/common.tsx'
@@ -26,11 +27,12 @@ function exerciseSummary(first: string | null, count: number) {
   return (first ?? '없음') + (count > 1 ? ` 외 ${count - 1}` : '')
 }
 
-export function RoutineCards({ summaries, busy, managementBlocked = false, managementPending = false, openingRoutineId, onSelect, onNew, onEdit, onDelete, retention, canManage, schedule, scheduleEditing = false, week, datedSchedule, presetHeader, presetNavigation, presetAssignments, scheduleState, scheduleLoading = false, listState, listRetry, timeZone, date, temporary, assignedView = false, heading, selection }: {
+export function RoutineCards({ summaries, busy, managementBlocked = false, managementPending = false, openingRoutineId, onSelect, onNew, onEdit, onDelete, retention, canManage, schedule, scheduleEditing = false, week, datedSchedule, presetHeader, presetNavigation, presetAssignments, scheduleState, scheduleLoading = false, listState, listRetry, timeZone, date, temporary, assignedView = false, heading, selection, swap }: {
   timeZone?: string;
   date?: string; temporary?: boolean; assignedView?: boolean; heading?: ReactNode;
   week?: Pick<SchedulePreset, 'assignments' | 'version'>;
-  datedSchedule?: { dates: readonly string[]; byDate: ReadonlyMap<string, { routineId: string | null; current: { label: string } }> };
+  datedSchedule?: { dates: readonly string[]; byDate: ReadonlyMap<string, { id: string; routineId: string | null; current: { label: string } }> };
+  swap?: WeekSwap;
   presetHeader?: (viewToggle: ReactNode) => ReactNode; presetNavigation?: ReactNode; presetAssignments?: (id: string) => ReactNode; schedule?: ReactNode; scheduleEditing?: boolean;
   scheduleState?: ReactNode; scheduleLoading?: boolean; listState?: ReactNode; listRetry?: ReactNode;
   onEdit?: (id: string) => void; onDelete?: (id: string) => void;
@@ -105,6 +107,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
             date, weekday, infoTitle: name,
             info: routine ? scheduleRoutineLabel(routine.name, routine.tag ?? undefined) : name,
             infoStatus: name === '휴식' && !routine ? 'rest' : undefined,
+            swapValue: datedSchedule ? datedSchedule.byDate.get(date)?.id ?? null : routineIdOn(date) ?? null,
             label: [date, `${weekday}요일`, routine?.tag, name,
               weight ? `웨이트 ${weight}종목` : '', cardio ? `유산소 ${cardio}종목` : ''].filter(Boolean).join(' · '),
             counts: vertical && !routine && name === '휴식' ? <AchievementIcon kind="rest" /> : detail && <span className={styles.planCounts}>
@@ -113,7 +116,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
             </span>,
           }
         })} today={today} selected={selectedDate} previousSelected={selectedDate ? dateSelection?.previous : null} onSelect={chooseDate}
-          label={vertical ? '세로 주간 일정' : '가로 주간 일정'} disabled={!week} vertical={vertical} dateDot fillWeek={!!datedSchedule} />}
+          label={vertical ? '세로 주간 일정' : '가로 주간 일정'} disabled={!week} vertical={vertical} dateDot fillWeek={!!datedSchedule} swap={swap} />}
         {!scheduleState && selectedDate && day !== null && <p className={styles.selectedDay}>{[`${dayNames[day - 1]}요일`, dayRoutine(selectedDate)?.tag, dayLabel(selectedDate)].filter(Boolean).join(' - ')}<button type="button" className="quiet" aria-label="요일 필터 해제" onClick={() => chooseDate(null)}>{iconGlyphs.close}</button></p>}
       </div>
       {schedule}

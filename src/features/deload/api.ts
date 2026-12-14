@@ -215,7 +215,7 @@ export class DeloadApi {
   retain(scope: Scope, id: string, routine: string, body: Change & { retained: boolean }, signal: AbortSignal) {
     return this.writePeriod(scope, routinePath(id, routine) + '/retention', 'PUT', body, signal, id)
   }
-  schedule(scope: Scope, id: string, body: Change & { assignments: DeloadAssignment[] }, signal: AbortSignal) {
+  schedule(scope: Scope, id: string, body: Change & { assignments: DeloadAssignment[]; swap?: true }, signal: AbortSignal) {
     return this.writePeriod(scope, periodPath(id) + '/schedule', 'PUT', body, signal, id)
   }
   remove(scope: Scope, id: string, routine: string, body: Change, signal: AbortSignal) {

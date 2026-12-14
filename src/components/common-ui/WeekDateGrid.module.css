@@ -72,3 +72,31 @@
 .grid[data-vertical] > .day > .info[data-state='rest']:last-child { grid-column: 2 / -1; text-align: center; }
 
 .detail { padding: 10px; border-radius: var(--radius-card-compact); background: var(--surface-input); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+
+.grid[data-week-swap] > button.day {
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: translate 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+.grid[data-week-swap] > button.day::after { transition: border-color 160ms ease; }
+.grid[data-week-swap] > .day[data-swap-source] {
+  z-index: 2;
+  translate: var(--week-drag-x, 0px) calc(var(--week-drag-y, 0px) - 3px);
+  transition: box-shadow 120ms ease, background-color 120ms ease;
+  background: var(--surface-card);
+  box-shadow: 0 4px 12px #0006;
+}
+.grid > .day:is([data-swap-source], [data-swap-target], [data-swap-picked])::after { border: 2px solid var(--accent); }
+.grid > .day[data-swap-candidate]:not([data-swap-target])::after { border: 1px dashed var(--border-subtle); }
+.grid > .day[data-swap-target] { background: var(--surface-input); }
+.grid > .day[data-swap-settled] { animation: week-swap-settle 180ms ease-out; }
+@keyframes week-swap-settle {
+  from { translate: 0 -3px; background: var(--surface-input); }
+}
+.swapPending { color: var(--text-muted); font-size: 12px; text-align: end; }
+@media (prefers-reduced-motion: reduce) {
+  .grid[data-week-swap] > button.day { transition: none; }
+  .grid[data-week-swap] > button.day::after { transition: none; }
+  .grid > .day[data-swap-settled] { animation: none; }
+  .grid[data-week-swap] > .day[data-swap-source] { translate: var(--week-drag-x, 0px) var(--week-drag-y, 0px); }
+}

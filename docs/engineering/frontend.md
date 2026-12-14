@@ -605,7 +605,9 @@ iPhone의 화면 구조를 고려합니다.
 
 **WORK 11 Phase D-R02 · IMPLEMENTED.** 기존 공통 UI Preview의 `?errors=1`에서 오류 상태 25개를 합성 fixture로 확인할 수 있다. 사용자 시각 검수는 디로딩 설정 등과 함께 진행하도록 보류했다(**UI PREVIEW REVIEW — DEFERRED**). [오류 안내 Preview 보고서](reports/WORK11-PHASE-D-R02-ERROR-UX-PREVIEW.md)
 
-**2026-12-14 · WORK 11 기술 구현 COMPLETE.** 격리 Chromium에서 앱·공통 검수 진입점의 React 예외와 Worker 장애를 검증했다. 업데이트 적용은 제어 Worker의 릴리스와 활성화 완료를 확인한 뒤 다시 열린다. Worker 수정과 D-R01의 공통 환경 적용은 **PENDING — RELEASE VALIDATION**, iPhone 실기기는 **PENDING — DEVICE VALIDATION**이다. 다음 작업은 WORK 10 주간 일정 드래그 및 날짜 스와핑이다. [기술 마감과 인수인계](reports/WORK11-TECHNICAL-CLOSEOUT.md)
+**2026-12-14 · WORK 10 기술 마감.** 사용자 검수 피드백에 따라 두 루틴 카드의 `일정 교환` 버튼과 여백을 제거했다. 길게 누르기와 1:1 교환 및 서버 확인형 저장을 유지한다. 이번 소스 수정은 격리 Chromium에서 검증했다. 공통 PC 4175와 LAN HTTPS 4176의 v0.9.3/V75는 Phase B 배포본이며 실기기 터치는 미검증이다. [최종 마감](reports/WORK10-FINAL-CLOSEOUT.md) · [Phase B 배포](reports/WORK10-PHASE-B-WEEKLY-SCHEDULE-DRAG.md)
+
+**2026-12-14 · WORK 11 기술 구현 COMPLETE.** 격리 Chromium에서 앱·공통 검수 진입점의 React 예외와 Worker 장애를 검증했다. 업데이트 적용은 제어 Worker의 릴리스와 활성화 완료를 확인한 뒤 다시 열린다. Worker 수정과 D-R01의 공통 환경 적용은 **PENDING — RELEASE VALIDATION**, iPhone 실기기는 **PENDING — DEVICE VALIDATION**이다. [기술 마감과 인수인계](reports/WORK11-TECHNICAL-CLOSEOUT.md)
 
 **2026-12-13 · WORK 09 최종 마감.** v0.8.6 iPhone 설치형 PWA 사용자 검수에서 승인된 B안 자체 FLIP을 v0.9.0의 제품과 일반 Preview에 적용했다. 편집 가능한 설정 행 전체가 공통 버튼이다. Motion 의존성과 임시 비교 기능을 정리했다. 실기기 추가 최적화는 보류한다. [최종 마감과 검증](reports/WORK09-CLOSEOUT.md) · [R04 비교 이력](reports/WORK09-R04-DELOAD-INTERACTION-COMPARISON.md)
 
