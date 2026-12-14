@@ -192,7 +192,7 @@ npm run review:common -- reset --port 4175 --lan 192.168.0.9 --scenarios all --d
 
 Git으로 공유하는 것은 실행 스크립트와 합성 시나리오 정의다. DB는 Docker named volume에, 난수 자격 증명·시나리오 적용 상태는 PWA의 `.local-backups/common-review/`에, 검수 빌드는 `logs/common-review/`에 둔다. 이 파일들과 Docker 볼륨, 브라우저 프로필·IndexedDB는 PC에서만 사용한다. PC 간 이동 시 두 저장소를 Pull하고 먼저 `npm ci`를 실행한 뒤 위 명령을 사용하면 된다. 같은 표본 날짜가 필요하면 첫 실행 또는 초기화 때 같은 `--date`를 지정한다.
 
-공통 실행기는 개인 `.env` 없이 실행한다. 상속된 `SPRING_*`, `OTP_*`, `RESEND_*`, `GOOGLE_*`, `AUTH_*`, `OVERLOAD_*`, `ROUTINE_SHARE_*`, `VITE_*` 값과 원격 Docker 설정은 별도 셸에서 해제한다. OTP 전달과 Seed는 격리 DB를 확인하는 Spring 테스트 클래스패스에 있으며, 검수용 프런트 빌드는 `logs` 아래에서만 제공된다. 예기치 않게 종료된 뒤 잠금이 남으면 `.local-backups/common-review/launcher.lock`에 기록된 PID가 종료된 것을 확인하고 그 잠금과 `active.private.json`만 제거한 뒤 재실행한다.
+공통 실행기는 개인 `.env`의 자동 주입을 끈다. 검수 앱 빌드에 공개 고객지원 주소가 필요하면 PWA 루트의 `.env.local`에 `VITE_SUPPORT_EMAIL`을 설정한다. 빌드가 이 키만 읽어 PC 4175와 LAN HTTPS 4176이 공유하는 번들에 반영한다. `--reuse-frontend`로 기존 번들을 재사용할 때는 설정 변경이 적용되지 않는다. 상속된 `SPRING_*`, `OTP_*`, `RESEND_*`, `GOOGLE_*`, `AUTH_*`, `OVERLOAD_*`, `ROUTINE_SHARE_*`, `VITE_*` 값과 원격 Docker 설정은 별도 셸에서 해제한다. OTP 전달과 Seed는 격리 DB를 확인하는 Spring 테스트 클래스패스에 있으며, 검수용 프런트 빌드는 `logs` 아래에서만 제공된다. 예기치 않게 종료된 뒤 잠금이 남으면 `.local-backups/common-review/launcher.lock`에 기록된 PID가 종료된 것을 확인하고 그 잠금과 `active.private.json`만 제거한 뒤 재실행한다.
 
 
 공통 실행기는 검수 데이터셋별 서명 키를 기존 비공개 상태 디렉터리에 생성해 재시작에 재사용한다. 백엔드는 기존 실행 구성과 함께 키를 표준 입력으로 전달받는다. 검수 게이트웨이는 루틴 파일 요청에 V60 API의 6,000,000바이트 상한을 적용한다. [루틴 파일 검증 및 상태](../../docs/engineering/frontend.md#n02-n03b-routine-file-status)

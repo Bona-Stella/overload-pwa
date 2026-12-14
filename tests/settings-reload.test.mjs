@@ -6,7 +6,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { build } from 'vite'
+import { build, loadEnv } from 'vite'
+import react from '@vitejs/plugin-react'
+import { appShell } from '../scripts/pwa-build.ts'
 import { overloadViteConfig } from '../vite.config.ts'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { bootstrap, deloadSession, DEVICE, OTHER, routine, scope, session, start } from './fixtures/workout-online-data.mjs'
@@ -16,6 +18,7 @@ import { iconGlyphs } from '../src/components/icons/glyphs.ts'
 import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
 import { createLocalWorkout } from '../src/features/workout-local/model.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
+import { supportInquiries, supportMailto, supportRecipient } from '../src/features/settings/support-email.ts'
 
 const marker = 'overload:settings-reload'
 const settingsTab = 'nav button[data-tab="settings"]'
@@ -30,6 +33,8 @@ const routinesPath = api + 'routines'
 const memoPath = api + 'exercise-combination-memos/' + bootstrap.exercises[0].id
 const warning = '진행 중인 운동이나 저장 상태를 확인한 뒤 앱을 새로고침해 주세요.'
 const reloadButton = `[...document.querySelectorAll('button')].find(b => b.textContent.startsWith('앱 새로고침'))`
+const supportFixtureAddress = 'work12-fixture+support@overload.test'
+const longSupportAddress = 'work12-fixture+' + 'longaddress'.repeat(4) + '@extended-overload-test-domain.overload.test'
 const stateExpression = `(() => {
   const visible = selector => document.querySelector(selector)?.checkVisibility() ?? false
   const icon = document.querySelector('${overlay} svg')
@@ -77,6 +82,22 @@ test('F-76 modal opening frames preserve ready content, scroll and focus', { tim
 test('Deload detail restores history and renders the server decisions at desktop and mobile widths', { timeout: 100_000 }, t => runSettingsBrowser(t, 'deload-detail'))
 test('WORK 09 production shell saves its scoped deload settings and returns to Settings', { timeout: 90_000 }, t => runSettingsBrowser(t, 'deload-policy'))
 test('Deload preview confirms routine reorder and starts workout and rest plans in Chromium', { timeout: 100_000 }, t => runSettingsBrowser(t, 'deload-preview'))
+test('WORK 12 settings support preserves its origin and opens help and release documents', { timeout: 90_000 }, t => runSettingsBrowser(t, 'support'))
+test('WORK 12 configured support links and address copy use only the supplied recipient', { timeout: 90_000 }, t => runSettingsBrowser(t, 'support-email'))
+test('WORK 12 support address and mail encoding validate independently of the clipboard', () => {
+  for (const address of [undefined, '', '  ', 'mailto:receiver@overload.test', 'r@overload.test?bcc=other', 'r@overload.test\r\nCc: other']) {
+    assert.equal(supportMailto(supportRecipient(address), supportInquiries[0], '0.9.3'), undefined)
+  }
+  const address = supportRecipient(' ' + supportFixtureAddress + ' ')
+  const situation = '상황 & 기록 + # ? ='
+  const link = supportMailto(address, { ...supportInquiries[0], situation }, undefined)
+  assert.match(link, /work12-fixture%2Bsupport@overload\.test/)
+  assert.match(link, /%0D%0A/)
+  assert.match(link, /%26%20.*%2B%20%23%20%3F%20%3D/)
+  assert.equal(new URL(link).searchParams.get('subject'), '[OVERLOAD] 버그 신고')
+  assert.ok(new URL(link).searchParams.get('body').includes(situation))
+  assert.ok(new URL(link).searchParams.get('body').endsWith('앱 버전: '))
+})
 
 async function runSettingsBrowser(t, mode = 'reload') {
   const temp = await mkdtemp(join(tmpdir(), 'a06-'))
@@ -104,6 +125,12 @@ async function runSettingsBrowser(t, mode = 'reload') {
   const requests = []
   const diagnostics = []
   const diagnosticTest = mode === 'diagnostics'
+  const supportMode = mode === 'support' || mode === 'support-email'
+  const supportConfigured = mode === 'support-email'
+  const localSupport = supportConfigured && process.env.OVERLOAD_TEST_LOCAL_SUPPORT_EMAIL === '1'
+  const expectedSupportAddress = localSupport
+    ? supportRecipient(loadEnv('ui-review', process.cwd(), 'VITE_SUPPORT_EMAIL').VITE_SUPPORT_EMAIL)
+    : longSupportAddress
   const diagnosticRequestId = '3d813849-7f79-4216-af3c-fffce1000201'
   let routineFiles
   const deloadToday = '2026-12-09'
@@ -484,11 +511,16 @@ async function runSettingsBrowser(t, mode = 'reload') {
   try {
     if (evidence) await mkdir(evidence, { recursive: true })
     if (!archived) {
+      if (localSupport) assert.ok(expectedSupportAddress, 'Set VITE_SUPPORT_EMAIL in the local build configuration')
       directory = reviewGeneration
         ? await fixtureRelease('generation-recovery', { define: { __OVERLOAD_REVIEW_RECOVERY_OWNER__: JSON.stringify(scope.userId) } })
         : diagnosticTest
           ? await fixtureRelease('diagnostics', { ...overloadViteConfig({ command: 'build', mode: 'production' }, currentVersion, true), configFile: false })
-          : await fixtureRelease('current')
+          : localSupport
+            ? await fixtureRelease('local-support-email', { configFile: false, mode: 'ui-review', envDir: false, plugins: [react(), appShell(currentVersion, true)] })
+            : supportMode
+              ? await fixtureRelease(mode, { define: { 'import.meta.env.VITE_SUPPORT_EMAIL': JSON.stringify(supportConfigured ? expectedSupportAddress : '') } })
+              : await fixtureRelease('current')
       served ??= directory
     }
     const nextVersion = reviewTarget ? JSON.parse(await readFile(join(reviewTarget, 'release.json'), 'utf8')).version : archived ? packageVersion : currentVersion.replace(/\d+$/, patch => String(BigInt(patch) + 1n))
@@ -556,6 +588,231 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await until(() => ['UNCAUGHT', 'REJECTION'].every(code => events().some(event => event.errorCode === code)), 'global diagnostic events')
       assert.ok(diagnostics.every(row => row.cookie === undefined && row.origin === origin))
       assert.doesNotMatch(JSON.stringify(diagnostics), /synthetic-(response|browser|promise)-marker|fixture=test/)
+      return
+    }
+    if (supportMode) {
+      const settings = 'section[aria-label="설정"]'
+      const support = 'section[aria-label="고객지원"]'
+      const entry = `${settings} [aria-label="고객지원 메뉴"] button`
+      const addressLink = `${support} a[href^="mailto:"]:not([href*="?"])`
+      const inquiryTitles = ['버그 신고', '기능 건의', '일반 문의']
+      const click = name => evaluate(`(() => {
+        const button = [...document.querySelectorAll(${JSON.stringify(support + ' button')})]
+          .find(button => button.checkVisibility() && (button.querySelector('strong')?.textContent ?? button.getAttribute('aria-label') ?? button.textContent) === ${JSON.stringify(name)})
+        button.focus({ preventScroll: true }); button.click()
+      })()`)
+      const open = async selector => {
+        await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`)
+        await until(() => evaluate(`document.querySelector(${JSON.stringify(support)})?.checkVisibility()`), 'support screen visible')
+      }
+      const openDocument = async title => {
+        await click(title)
+        await until(() => evaluate(`document.querySelector('dialog[open] [data-dialog-heading]')?.textContent === ${JSON.stringify(title)}`), title)
+        const style = await evaluate(`(() => {
+          const button = document.querySelector('dialog[open] > button[data-close-text]')
+          const css = getComputedStyle(button)
+          return [button.textContent, css.color, css.backgroundColor, css.borderTopColor, css.borderTopWidth, Math.ceil(button.getBoundingClientRect().height)]
+        })()`)
+        assert.deepEqual(style, ['닫기', 'rgb(240, 241, 244)', 'rgba(0, 0, 0, 0)', 'rgb(53, 57, 65)', '1px', 48], title)
+      }
+      const closeDocument = async title => {
+        await evaluate(`document.querySelector('dialog[open] > button[data-close-text]').click()`)
+        await until(() => evaluate(`!document.querySelector('dialog[open]') && document.activeElement?.querySelector('strong')?.textContent === ${JSON.stringify(title)}`), 'dialog closes and restores focus')
+      }
+      const viewport = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 })
+      const fits = () => evaluate(`(() => {
+        const screen = document.querySelector(${JSON.stringify(support)})
+        return document.documentElement.scrollWidth <= innerWidth && screen.getBoundingClientRect().width <= 520
+          && !document.querySelector('nav[aria-label="기본 탐색"]')
+          && [...screen.querySelectorAll('button, a')].filter(el => el.checkVisibility())
+            .every(el => el.scrollWidth <= el.clientWidth + 1)
+      })()`)
+      const addressLayout = () => evaluate(`(() => {
+        const link = document.querySelector(${JSON.stringify(addressLink)})
+        const card = link.closest('.app-card')
+        const rows = [...card.children].slice(0, 4)
+        const addressRow = rows[3]
+        const button = addressRow.querySelector(':scope > button')
+        const addressRect = link.getBoundingClientRect(), buttonRect = button.getBoundingClientRect(), cardRect = card.getBoundingClientRect()
+        const center = node => { const rect = node.getBoundingClientRect(); return rect.top + rect.height / 2 }
+        const size = node => { const rect = node.getBoundingClientRect(); return [rect.width, rect.height] }
+        const style = (node, keys) => keys.map(key => getComputedStyle(node)[key])
+        const font = node => style(node, ['fontSize', 'fontWeight', 'lineHeight', 'color'])
+        const linkStyle = getComputedStyle(link)
+        const text = document.createRange()
+        text.selectNodeContents(link)
+        return {
+          titles: rows.map(row => row.querySelector('strong').textContent),
+          text: link.textContent,
+          lineCount: text.getClientRects().length,
+          selectable: linkStyle.userSelect === 'text',
+          linkStyle: [linkStyle.textDecorationLine, linkStyle.borderTopWidth, linkStyle.backgroundColor],
+          fonts: rows.map(row => [font(row.querySelector('strong')), font(row.querySelector('small'))]),
+          addressFont: font(link),
+          rowGrid: rows.map(row => style(row, ['paddingInlineStart', 'paddingInlineEnd', 'columnGap', 'alignItems'])),
+          separators: rows.map(row => getComputedStyle(row).borderTopWidth),
+          heights: rows.map(row => row.getBoundingClientRect().height),
+          edges: rows.map(row => { const rect = row.getBoundingClientRect(); return [rect.left, rect.right] }),
+          icons: rows.map(row => [...size(row.firstElementChild), ...style(row.firstElementChild, ['borderRadius', 'backgroundColor', 'color'])]),
+          glyphs: rows.map(row => row.firstElementChild.querySelector('path').getAttribute('d')),
+          centered: rows.every(row => [row.firstElementChild, row.children[1]].every(part => Math.abs(center(part) - center(row)) <= 1))
+            && Math.abs(center(button) - center(addressRow)) <= 1,
+          copyTarget: size(button), copyFace: size(button.firstElementChild),
+          fits: [addressRect, buttonRect].every(rect => rect.left >= cardRect.left && rect.right <= cardRect.right),
+          separate: addressRect.right <= buttonRect.left,
+        }
+      })()`)
+      const verifyAddressLayout = (layout, matchHeight) => {
+        assert.deepEqual(layout.titles, [...inquiryTitles, '고객지원 이메일'])
+        assert.equal(layout.text, expectedSupportAddress)
+        assert.ok(layout.fits && layout.separate && layout.selectable && layout.centered)
+        assert.deepEqual(layout.linkStyle, ['none', '0px', 'rgba(0, 0, 0, 0)'])
+        assert.ok(layout.heights.slice(0, 3).every(height => height === 64))
+        assert.ok(matchHeight ? layout.heights[3] === 64 : layout.heights[3] >= 64)
+        assert.deepEqual(layout.separators, ['0px', '1px', '1px', '1px'])
+        for (let index = 0; index < 4; index++) {
+          assert.deepEqual(layout.fonts[index], layout.fonts[0])
+          assert.deepEqual(layout.rowGrid[index], ['0px', '0px', '12px', 'center'])
+          assert.deepEqual(layout.edges[index], layout.edges[0])
+          assert.deepEqual(layout.icons[index], layout.icons[0])
+        }
+        assert.deepEqual(layout.addressFont, layout.fonts[0][1])
+        assert.deepEqual(layout.copyTarget, [44, 44])
+        assert.deepEqual(layout.copyFace, [36, 36])
+        assert.deepEqual(layout.icons[0], [36, 36, '10px', 'rgb(37, 40, 46)', 'rgb(159, 188, 227)'])
+        assert.equal(new Set(layout.glyphs).size, 4, 'each inquiry and the address have a distinct icon')
+      }
+      await viewport(320, 510)
+      await nav()
+      await ready()
+      await openSettings()
+      assert.deepEqual(await evaluate(`(() => {
+        const main = document.querySelector(${JSON.stringify(settings)})
+        const row = main.querySelector(${JSON.stringify(entry)})
+        return {
+          entries: main.querySelectorAll('[aria-label="고객지원 메뉴"] button').length,
+          supportTitle: row?.querySelector('strong')?.textContent,
+          description: row?.querySelector('small')?.textContent,
+          afterApp: !!row?.closest('section').previousElementSibling?.querySelector('[aria-label="앱 관리"]'),
+          version: main.querySelector('[aria-label="앱 관리"] small')?.textContent,
+          separate: [...main.querySelectorAll('strong')].some(el => ${JSON.stringify(inquiryTitles)}.includes(el.textContent)),
+        }
+      })()`), { entries: 1, supportTitle: '고객지원', description: '문의, 도움말 및 서비스 정보', afterApp: true, version: 'v' + currentVersion, separate: false })
+      assert.equal(await evaluate(`(() => {
+        const logout = [...document.querySelectorAll(${JSON.stringify(settings + ' button')})].find(button => button.textContent === '로그아웃')
+        return getComputedStyle(logout).color
+      })()`), 'rgb(214, 188, 101)', 'settings warning action keeps its color')
+      const originTop = await evaluate(`(() => {
+        const row = document.querySelector(${JSON.stringify(entry)})
+        row.scrollIntoView({ block: 'center' }); row.focus({ preventScroll: true }); return scrollY
+      })()`)
+      assert.ok(originTop > 0)
+      await open(entry)
+      assert.equal(await evaluate('window.scrollY'), 0)
+      assert.equal(await evaluate('document.activeElement.textContent'), '고객지원')
+      assert.equal(await fits(), true)
+
+      if (supportConfigured) {
+        const links = await evaluate(`Array.from(document.querySelectorAll('a[href^="mailto:"][href*="?"]'), link => link.getAttribute('href'))`)
+        assert.equal(links.length, 3)
+        for (const [index, href] of links.entries()) {
+          const link = new URL(href)
+          assert.equal(decodeURIComponent(link.pathname), expectedSupportAddress)
+          assert.equal(link.searchParams.get('subject'), '[OVERLOAD] ' + inquiryTitles[index])
+          const body = link.searchParams.get('body')
+          assert.match(body, /문의 내용:\r\n.*발생 상황/s)
+          assert.match(body, /사용 기기 및 브라우저/)
+          assert.ok(body.endsWith('앱 버전: ' + currentVersion))
+          assert.equal(body.includes('붙여 넣어 주세요'), index === 0)
+          assert.doesNotMatch(body, /fixture@|운동 세트|진단 번호|요청 번호|cookie|\bbcc\b/i)
+          assert.deepEqual([...link.searchParams.keys()], ['subject', 'body'])
+        }
+        const layout = await addressLayout()
+        verifyAddressLayout(layout, localSupport)
+        if (!localSupport) assert.ok(layout.lineCount > 1, 'the long address wraps at 320px')
+        await evaluate(`(() => {
+          document.addEventListener('click', event => {
+            const link = event.target.closest('a[href^="mailto:"]')
+            if (link) { event.preventDefault(); window.supportOpened = link.getAttribute('href') }
+          })
+          document.querySelector('a[href^="mailto:"]').click()
+        })()`)
+        assert.equal(await evaluate('window.supportOpened'), links[0])
+        await evaluate(`document.querySelector(${JSON.stringify(addressLink)}).click()`)
+        const openedAddress = new URL(await evaluate('window.supportOpened'))
+        assert.equal(decodeURIComponent(openedAddress.pathname), expectedSupportAddress)
+        assert.equal(openedAddress.search, '')
+        const origin = await evaluate('location.origin')
+        await send('Page.bringToFront')
+        await send('Browser.grantPermissions', { origin, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] })
+        await evaluate('window.supportOpened = null')
+        await click('이메일 주소 복사')
+        await until(() => evaluate(`document.querySelector(${JSON.stringify(support + ' button[data-copied]')})?.getAttribute('aria-label') === '이메일 주소 복사됨'`), 'copy button shows success')
+        assert.equal(await evaluate('navigator.clipboard.readText()'), expectedSupportAddress)
+        assert.equal(await evaluate('window.supportOpened'), null, 'copying never opens the mail link')
+        await send('Browser.grantPermissions', { origin, permissions: [] })
+        await click('이메일 주소 복사됨')
+        await until(() => evaluate("document.body.innerText.includes('위 이메일 주소를 직접 선택해 복사해 주세요.')"), 'manual copy fallback')
+      } else {
+        assert.equal(await evaluate(`document.querySelectorAll('a[href^="mailto:"]').length`), 0)
+        assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(support + ' button:disabled strong')}), el => el.textContent)`), inquiryTitles)
+        assert.match(await evaluate('document.body.innerText'), /고객지원 이메일을 준비 중이에요/)
+        await openDocument('자주 묻는 질문')
+        assert.equal(await evaluate(`(() => {
+          const faq = document.querySelector('dialog[open] details:last-child')
+          const question = faq.querySelector('summary')
+          question.click()
+          const opened = faq.open && faq.querySelector('p').checkVisibility()
+          question.click()
+          return opened && !faq.open
+        })()`), true)
+        await closeDocument('자주 묻는 질문')
+        await openDocument('사용법')
+        assert.match(await evaluate(`document.querySelector('dialog[open]').innerText`), /길게 눌러 다른 칸으로 끌면/)
+        assert.doesNotMatch(await evaluate(`document.querySelector('dialog[open]').innerText`), /일정 교환|두 날짜를 선택/)
+        assert.equal(await evaluate(`(() => {
+          const dialog = document.querySelector('dialog[open]')
+          dialog.scrollTop = dialog.scrollHeight
+          return dialog.scrollTop > 0 && dialog.scrollWidth <= dialog.clientWidth
+        })()`), true)
+        await closeDocument('사용법')
+        await openDocument('공지사항')
+        assert.match(await evaluate(`document.querySelector('dialog[open]').innerText`), /등록된 공지사항이 없어요/)
+        await evaluate('history.back()')
+        await until(() => evaluate(`!document.querySelector('dialog[open]') && document.querySelector(${JSON.stringify(support)})?.checkVisibility()`), 'browser back closes only the dialog')
+        await openDocument('업데이트 내역')
+        assert.match(await evaluate(`document.querySelector('dialog[open]').innerText`), /v0\.9\.3\s*2026-12-14[\s\S]*v0\.9\.2\s*2026-12-13[\s\S]*버그 수정/)
+        await closeDocument('업데이트 내역')
+      }
+      await evaluate(`document.querySelector(${JSON.stringify(support + ' button[aria-label="설정으로"]')}).click()`)
+      const returned = () => evaluate(`document.querySelector(${JSON.stringify(settings)})?.checkVisibility()
+        && Math.abs(scrollY - ${originTop}) <= 1 && document.activeElement === document.querySelector(${JSON.stringify(entry)})`)
+      await until(returned, 'settings returned at the original scroll and focus')
+      await evaluate('history.forward()')
+      await until(() => evaluate(`document.querySelector(${JSON.stringify(support)})?.checkVisibility()`), 'browser forward returns to support')
+      await evaluate('history.back()')
+      await until(returned, 'browser back restores settings scroll and focus')
+      await viewport(1280, 850)
+      await open(entry)
+      assert.equal(await fits(), true)
+      if (supportConfigured) {
+        verifyAddressLayout(await addressLayout(), localSupport)
+        const selectionPoints = await evaluate(`(() => {
+          const text = document.querySelector(${JSON.stringify(addressLink)})
+          text.scrollIntoView({ block: 'center' })
+          const range = document.createRange()
+          range.setStart(text.firstChild, 0)
+          range.setEnd(text.firstChild, 8)
+          const bounds = range.getBoundingClientRect()
+          return { start: Math.ceil(bounds.left), end: Math.floor(bounds.right), y: Math.round(bounds.top + bounds.height / 2) }
+        })()`)
+        const { start, end, y } = selectionPoints
+        await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: start, y, button: 'left', buttons: 1, clickCount: 1 })
+        await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: end, y, button: 'left', buttons: 1 })
+        await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: end, y, button: 'left', clickCount: 1 })
+        const selection = await evaluate('window.getSelection().toString()')
+        assert.ok(selection.length >= 3 && expectedSupportAddress.includes(selection), 'the email text can be selected with a pointer')
+      }
       return
     }
     if (mode === 'startup-generation' || reviewGeneration) {
@@ -2532,7 +2789,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
               backup: [css(backup, ['backgroundColor', 'borderColor', 'borderRadius', 'padding', 'rowGap']),
                 css(backup.querySelector('h2'), ['fontSize', 'fontWeight', 'textAlign']), css(backup.querySelector('p'), ['fontSize', 'lineHeight']),
                 css(link, ['height', 'backgroundColor', 'borderRadius', 'color'])],
-              action: [action.textContent, getComputedStyle(action).position, bounds.top >= backup.getBoundingClientRect().bottom, bounds.height],
+              action: [action.textContent, getComputedStyle(action).position, bounds.top >= backup.getBoundingClientRect().bottom, bounds.height,
+                getComputedStyle(action).backgroundColor, getComputedStyle(action).borderTopColor],
               fits: document.documentElement.scrollWidth <= innerWidth && copy.every(el => el.scrollWidth <= el.clientWidth),
             }
           })()`)
@@ -2548,7 +2806,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
           assert.deepEqual(layout.splitWords, [], `${title} Korean word breaks at ${width}px`)
           assert.ok(layout.icons.every(icon => icon.join(',') === '16,16,true') && layout.aligned && layout.notice && layout.transparent
             && layout.wrapStyles && layout.rowsUndivided && layout.padding && layout.fits, `${title} at ${width}px`)
-          assert.deepEqual(layout.action, [title, 'static', true, 48])
+          assert.deepEqual(layout.action, [title, 'static', true, 48, 'rgb(168, 49, 67)', 'rgb(168, 49, 67)'])
           if (title === cases[0].title) {
             assert.deepEqual(layout.cards, [[intro], ['기본값으로 돌아가는 설정', '유지되는 정보'], ['루틴 보관']])
             assert.match(layout.copy, /선택한 기구 세팅 메모/)

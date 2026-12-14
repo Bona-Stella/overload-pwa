@@ -27,6 +27,7 @@ import type { WorkspaceActions } from '../workout-online/WorkoutWorkspace'
 import type { ExitGuardRegistration } from '../workout-local/types.ts'
 import { OfflineResume } from '../workout-local/OfflineResume.tsx'
 import { SettingsMain } from '../settings/SettingsMain.tsx'
+import { SupportSettings } from '../settings/SupportSettings.tsx'
 import type { RestExitGuard } from '../settings/RestSettings.tsx'
 import { AppShell } from '../../app/AppShell.tsx'
 import { useStartupReveal } from '../../app/useStartupReveal.ts'
@@ -81,7 +82,7 @@ export function AuthApp() {
   const legal = useSyncExternalStore(observeNavigation, legalDocument, () => null)
   const [localExitIssue, setLocalExitIssue] = useState(false)
   const [offlineWorkoutOpen, setOfflineWorkoutOpen] = useState(false)
-  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'manufacturers' | 'alerts' | 'deload' | RiskView | RoutineFileMode; exportFrom?: RiskView } | null>('app:' + state.userId, null)
+  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'manufacturers' | 'alerts' | 'deload' | 'support' | RiskView | RoutineFileMode; exportFrom?: RiskView; supportReturnScroll?: number } | null>('app:' + state.userId, null)
   const [riskProofFor, setRiskProofFor] = useState(readProofReturn)
   const [proofReturn, setProofReturn] = useState(0)
   const [withdrawalProofReturn, setWithdrawalProofReturn] = useState<Scope | null>(null)
@@ -133,6 +134,7 @@ export function AuthApp() {
     return () => { unsubscribe(); window.removeEventListener('popstate', cancelOnNavigation) }
   }, [cancelTabRequest])
   const settingsTrigger = useRef<HTMLButtonElement | null>(null)
+  const supportReturn = useRef<{ userId: string; top: number } | null>(null)
   const registerExitGuard = useCallback<ExitGuardRegistration>(guard => { localExitGuard.current = guard }, [])
   const registerRestExit = useCallback((guard: RestExitGuard | null) => { restExitGuard.current = guard }, [])
   const tab = state.accountOpen ? 'settings' : selection?.userId === state.userId ? selection!.tab : 'home'
@@ -289,7 +291,9 @@ export function AuthApp() {
   const riskInFlow = selectedRisk || (riskProofOpen && riskProofFor?.view) ||
     (routineFileMode === 'routine-export' && selection?.exportFrom)
   const deloadSettingsOpen = settingsVisible && selection?.settingsView === 'deload'
-  const settingsMain = settingsVisible && !catalogOpen && !manufacturerOpen && !restOpen && !restAlertsOpen && !routineFileMode && !visibleRisk && !deloadSettingsOpen
+  const supportOpen = settingsVisible && selection?.settingsView === 'support'
+  const settingsMain = settingsVisible && !catalogOpen && !manufacturerOpen && !restOpen && !restAlertsOpen && !routineFileMode && !visibleRisk && !deloadSettingsOpen && !supportOpen
+  const supportReturnScroll = selection?.supportReturnScroll
   const nonHomeReady = state.status !== 'checking' && (!authenticated || tab !== 'home' || state.accountOpen)
   useStartupReveal(nonHomeReady, nonHomeReady && !settingsMain)
   const reloadFeedback = useSuccessToast(settingsMain ? 'reload:' + state.userId : null)
@@ -360,14 +364,24 @@ export function AuthApp() {
     }
   }, [preparingTab, settingsSummary, settingsAccountRetry, publishTab])
   useLayoutEffect(() => {
+    if (supportOpen) {
+      supportReturn.current = state.userId && typeof supportReturnScroll === 'number' && Number.isFinite(supportReturnScroll)
+        ? { userId: state.userId, top: supportReturnScroll } : null
+      return
+    }
+    const previousSupport = supportReturn.current
+    supportReturn.current = null
+    if (settingsMain && previousSupport && previousSupport.userId === state.userId) {
+      window.scrollTo({ top: previousSupport.top, behavior: 'instant' })
+    }
     if (settingsMain && settingsTrigger.current?.isConnected) {
       settingsTrigger.current.focus({ preventScroll: true })
     }
-  }, [settingsMain])
+  }, [settingsMain, supportOpen, supportReturnScroll, state.userId])
   const rememberSettings = (button: HTMLButtonElement) => { settingsTrigger.current = button }
   const settingsBack = (canLeave?: RestExitGuard) => navigateBack(async () => {
     if (!canLeave || await canLeave()) setSelection(current => current && { ...current,
-      settingsView: current.exportFrom ?? 'main', exportFrom: undefined }, true)
+      settingsView: current.exportFrom ?? 'main', exportFrom: undefined, supportReturnScroll: undefined }, true)
   })
   const openRiskProof = useCallback((proof: ProofReturn) => {
     const account = controller.getSnapshot()
@@ -448,7 +462,7 @@ export function AuthApp() {
         }
         workspaceActions.current?.refreshTab()
       }}
-      focused={!!legal || !!routineFileMode || deloadSettingsOpen || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating || enteringAccount}>
+      focused={!!legal || !!routineFileMode || deloadSettingsOpen || supportOpen || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating || enteringAccount}>
     {state.status === 'anonymous' && <LoginScreens hidden={!!legal} state={state} controller={controller} now={now}
       onLegal={document => changeScreenPath(legalPaths[document])} />}
     {!legal && cleanupPending && <div className="stack">
@@ -485,6 +499,11 @@ export function AuthApp() {
       deloadPending={deloadPending} onDeload={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'deload' }) }}
       onRoutineImport={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'routine-import' }) }}
       onRoutineExport={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'routine-export' }) }}
+      onSupport={event => {
+        rememberSettings(event.currentTarget)
+        const top = window.scrollY
+        setSelection(current => current && { ...current, settingsView: 'support', supportReturnScroll: top })
+      }}
       onWorkoutReset={event => {
         rememberSettings(event.currentTarget)
         setProofReturn(0)
@@ -496,6 +515,7 @@ export function AuthApp() {
         setSelection(current => current && { ...current, settingsView: 'account-withdrawal' })
       }}
       onReload={() => void reloadApp()} reloadPending={reloadPending} logoutChecking={logout?.pendingData === null} onLogout={() => openLogout()} />}
+    {supportOpen && !focused && <SupportSettings onBack={settingsBack} />}
     {workspace}
     {riskInFlow === 'workout-reset' && state.userId && <WorkoutResetSettings key={'workout-reset:' + state.userId} userId={state.userId} active={visibleRisk === 'workout-reset' && !focused}
       controller={controller} proofReturn={proofReturn} onBack={settingsBack} onExitGuard={registerRestExit}

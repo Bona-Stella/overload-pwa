@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { checkCompletedEligibility } from './check-completed-eligibility.mjs'
-import { releaseNotes } from '../../../src/pwa/release-notes.ts'
+import { previewReleaseNotes } from './pwa-update-notes.ts'
 
 export async function checkExpandedPreview({ evaluate, send, waitFor, click, url }) {
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `
@@ -190,7 +190,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
     await select('select', 'optional')
     await frameText('선택 업데이트')
     await frameClick('업데이트 내역 보기')
-    for (const note of releaseNotes.flatMap(group => group.items)) await frameText(note)
+    for (const note of previewReleaseNotes.flatMap(group => group.items)) await frameText(note)
     await layout(width)
     await frameClick('나중에')
     await waitFor(() => evaluate(`!${frame}?.querySelector('dialog[open]')`), 'optional dialog dismissed')

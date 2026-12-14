@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Dialog } from '../Dialog.tsx'
 import { Button } from '../ui.tsx'
+import { copyText } from './clipboard.ts'
 import type { ErrorDetailsData } from '../../app/request-issue.ts'
 import styles from './ErrorDetails.module.css'
 
@@ -38,10 +39,7 @@ function ErrorInformation({ details, onClose }: { details: ErrorDetailsData; onC
   ]
   const shown = rows.filter((row): row is [string, string] => !!row[1])
   const report = [details.title, ...shown.map(([label, value]) => `${label} · ${value}`)].join('\n')
-  const copyReport = async () => {
-    try { await navigator.clipboard.writeText(report); setCopy('copied') }
-    catch { setCopy('manual') }
-  }
+  const copyReport = async () => setCopy(await copyText(report) ? 'copied' : 'manual')
   return <div className={styles.information}>
     <p>{details.title}</p>
     <dl>{shown.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

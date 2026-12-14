@@ -1,7 +1,36 @@
 export type ReleaseNote = { title: string; items: string[] }
 
-export const releaseNotes: ReleaseNote[] = [
-  { title: '주간 일정', items: [
-    '루틴 탭에서 날짜를 길게 누르거나 두 날짜를 선택해 일정을 교환할 수 있어요.',
+export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  // WORK12-PHASE-B-SUPPORT-INFO.md
+  { version: '0.9.7', date: '2026-12-14', notes: [
+    { title: '기능 개선', items: ['고객지원 이메일을 문의 목록의 마지막 행에 배치하고, 문의 유형별로 아이콘을 구분했어요.'] },
+  ] },
+  { version: '0.9.6', date: '2026-12-14', notes: [
+    { title: '기능 개선', items: ['고객지원 이메일 주소를 누르면 메일 작성창이 열려요. 주소 복사 버튼에서 복사 결과를 바로 확인할 수 있어요.'] },
+  ] },
+  { version: '0.9.5', date: '2026-12-14', notes: [
+    { title: '기능 개선', items: ['고객지원에서 이메일 문의를 작성하거나 지원 주소를 복사할 수 있어요.'] },
+    { title: '버그 수정', items: ['고객지원의 도움말과 서비스 정보에서 닫기 버튼 글자가 일반 색상으로 표시돼요.'] },
+  ] },
+  { version: '0.9.4', date: '2026-12-14', notes: [
+    { title: '주요 변경사항', items: ['설정의 고객지원에서 자주 묻는 질문, 사용법, 공지사항과 업데이트 내역을 확인할 수 있어요. 이메일 문의는 준비 중이에요.'] },
+  ] },
+  // WORK10-PHASE-B-WEEKLY-SCHEDULE-DRAG.md
+  { version: '0.9.3', date: '2026-12-14', notes: [
+    { title: '주요 변경사항', items: ['주간 일정의 날짜 칸을 길게 눌러 끌면 일반 일정의 요일이나 디로딩 기간의 날짜 배정을 바꿀 수 있어요.'] },
+    { title: '기능 개선', items: ['일정을 바꿔도 교환 전에 시작한 운동과 완료 기록의 원래 계획이 유지돼요.'] },
+  ] },
+  // WORK11-PHASE-C-R01-DIAGNOSTIC-DEPLOYMENT.md
+  { version: '0.9.2', date: '2026-12-13', notes: [
+    { title: '버그 수정', items: ['검수 앱이 시작될 때 오류 진단 기능이 초기화되지 않던 문제를 고쳤어요.'] },
+  ] },
+  // WORK11-PHASE-B-OBSERVABILITY.md
+  { version: '0.9.1', date: '2026-12-13', notes: [
+    { title: '기능 개선', items: ['앱 시작·화면 표시·운동 저장 중 발생한 오류의 원인을 확인할 수 있도록 오류 진단을 개선했어요.'] },
+  ] },
+  // WORK09-CLOSEOUT.md
+  { version: '0.9.0', date: '2026-12-13', notes: [
+    { title: '주요 변경사항', items: ['설정에서 디로딩 추천 분석과 웨이트·유산소 적용 기준, 기간을 확인할 수 있어요.'] },
+    { title: '기능 개선', items: ['디로딩 설정을 열고 닫는 동작과 슬라이더 조작을 개선했어요.'] },
   ] },
 ]

@@ -609,6 +609,8 @@ iPhone의 화면 구조를 고려합니다.
 
 **2026-12-14 · WORK 11 기술 구현 COMPLETE.** 격리 Chromium에서 앱·공통 검수 진입점의 React 예외와 Worker 장애를 검증했다. 업데이트 적용은 제어 Worker의 릴리스와 활성화 완료를 확인한 뒤 다시 열린다. Worker 수정과 D-R01의 공통 환경 적용은 **PENDING — RELEASE VALIDATION**, iPhone 실기기는 **PENDING — DEVICE VALIDATION**이다. [기술 마감과 인수인계](reports/WORK11-TECHNICAL-CLOSEOUT.md)
 
+**2026-12-14 · WORK 12 Phase B 고객지원 구현.** 설정의 단일 `고객지원` 행이 세 이메일 문의 유형, FAQ·사용법과 공지·업데이트 내역을 연다. 버그 신고에는 기존 WORK 11에서 복사한 정보를 사용자가 직접 붙여 넣을 수 있다. 고객지원 이메일을 문의 목록 마지막 행으로 통합하고 문의 아이콘을 구분한 v0.9.7을 공통 검수에 적용했다. PC 4175의 최신 `0.9.7` 및 최소 지원 `0.4.1`을 확인했다. 배포 후 LAN HTTPS 직접 확인과 사용자 UI 검수는 대기 중이다. [화면 조작](../product/ui-ux.md#work12-support-ux) · [구현과 배포 검증](reports/WORK12-PHASE-B-SUPPORT-INFO.md#v097-공통-검수-반영)
+
 **2026-12-13 · WORK 09 최종 마감.** v0.8.6 iPhone 설치형 PWA 사용자 검수에서 승인된 B안 자체 FLIP을 v0.9.0의 제품과 일반 Preview에 적용했다. 편집 가능한 설정 행 전체가 공통 버튼이다. Motion 의존성과 임시 비교 기능을 정리했다. 실기기 추가 최적화는 보류한다. [최종 마감과 검증](reports/WORK09-CLOSEOUT.md) · [R04 비교 이력](reports/WORK09-R04-DELOAD-INTERACTION-COMPARISON.md)
 
 **2026-12-13 · WORK 09-R03.** 디로딩 설정의 하단 탭은 상세 경로를 기준으로 공통 셸이 제거한다. 슬라이더는 고정 크기 내용을 실제 블록 높이로 클리핑한다. 편집 푸터 여백은 `ResizeObserver`의 border-box 크기를 사용한다. 셸과 푸터가 같은 안전 영역을 여백에 중복 예약하지 않는다. [현행 전환 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#work09-r03-deload-settings-motion) · [구현·계측·검증](reports/WORK09-R03-DELOAD-SETTINGS-MOTION.md)

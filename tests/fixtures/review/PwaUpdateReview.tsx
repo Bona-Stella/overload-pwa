@@ -8,7 +8,7 @@ import { SettingsMain } from '../../../src/features/settings/SettingsMain.tsx'
 import { AppUpdateView } from '../../../src/pwa/AppUpdateBoundary.tsx'
 import { PwaStatusView } from '../../../src/pwa/PwaStatus.tsx'
 import { updateKind } from '../../../src/pwa/version-policy.ts'
-import { releaseNotes } from '../../../src/pwa/release-notes.ts'
+import { previewReleaseNotes } from './pwa-update-notes.ts'
 import styles from './CommonUiPreview.module.css'
 
 type State = ComponentProps<typeof AppUpdateView>['state']
@@ -67,7 +67,7 @@ function initialState(scenario: Scenario, next: string): State {
   const applying = scenario === 'preparing' || scenario === 'updating'
   const issue = scenario === 'current' || scenario === 'checking' || scenario === 'optional' || scenario === 'required' || scenario === 'preparing' || scenario === 'updating'
     ? undefined : scenario
-  return { policy, kind, prompt: kind === 'optional', applying, issue, notes: next === '0.2.2' ? releaseNotes : undefined,
+  return { policy, kind, prompt: kind === 'optional', applying, issue, notes: next === '0.2.2' ? previewReleaseNotes : undefined,
     version: scenario === 'current' ? 'unconfirmed' : scenario === 'checking' || scenario === 'preparing' || scenario === 'updating'
       ? scenario : issue ? 'failed' : 'waiting' }
 }

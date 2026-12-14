@@ -18,9 +18,10 @@ type Click = MouseEventHandler<HTMLButtonElement>
 type LoginMethod = 'email' | 'google'
 type AccountSummary = { email?: string; loginMethod?: LoginMethod; loginMethods?: LoginMethod[]; deviceCount?: number }
 
-export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, tier, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onManufacturers, onDeload, deloadPending, onRoutineImport, onRoutineExport, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa }: {
+export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, tier, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onManufacturers, onDeload, deloadPending, onRoutineImport, onRoutineExport, onSupport, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa }: {
   hidden?: boolean; busy?: boolean; review?: boolean; publicDemo?: boolean; tier?: AccountTier; account?: AccountSummary; accountLoading?: boolean; accountIssue?: string; onRetryAccount?: () => void
   onAccount: Click; onRest: Click; onRestAlerts?: Click; onCatalog: Click; onManufacturers?: Click; onRoutineImport?: Click; onRoutineExport?: Click; onWorkoutReset?: Click; onWithdraw?: Click; onReload?: Click; reloadPending?: boolean; logoutChecking?: boolean; onLogout: () => void
+  onSupport?: Click
   userId?: string | null
   onDeload?: Click; deloadPending?: boolean
   reviewEstimate?: { value: boolean; onChange: (value: boolean) => void }
@@ -65,7 +66,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
           else if (saveEstimate(!estimate)) feedback.clear()
           else feedback.show('자동 추정 설정을 저장하지 못했어요.', 'error')
         }}>
-        <RowContent icon="sliders" title="유산소 거리 자동 추정" description="실제 평균 속도와 활동 시간으로 계산" />
+        <SettingsRowContent icon="sliders" title="유산소 거리 자동 추정" description="실제 평균 속도와 활동 시간으로 계산" />
         <span className={styles.estimateStatus} aria-hidden="true">{estimate ? '켜짐' : '꺼짐'}</span>
       </button>}
       <SettingsRow icon="weight" title="운동 종목 보기" description="운동 이름과 별칭으로 검색" onClick={onCatalog} busy={busy} />
@@ -80,6 +81,9 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
       </Card>
       {reviewPwa ?? <PwaStatus review={review} hidden={hidden} />}
     </div>
+    {onSupport && <Card className={styles.rows} aria-label="고객지원 메뉴">
+      <SettingsRow icon="support" title="고객지원" description="문의, 도움말 및 서비스 정보" onClick={onSupport} busy={busy} wrapDescription />
+    </Card>}
     {!publicDemo && <Card className={styles.rows} aria-label="계정 및 데이터 삭제">
       <SettingsRow icon="reset" title="전체 운동 데이터 초기화" description="가입 초기 운동 상태로 복원" onClick={onWorkoutReset} busy={busy} danger />
       <SettingsRow icon="withdraw" title="회원 탈퇴" description="계정과 운동 데이터 삭제" onClick={onWithdraw} busy={busy} danger />
@@ -89,21 +93,31 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
   </section>
 }
 
-export function SettingsRow({ icon, title, description, onClick, busy = false, pending = false, danger = false, wrapDescription = false }: {
-  icon: IconName; title: string; description: string; onClick?: Click; busy?: boolean; pending?: boolean; danger?: boolean; wrapDescription?: boolean
+type RowText = { icon: IconName; title: string; description: string }
+
+export function SettingsRow({ icon, title, description, onClick, busy = false, pending = false, danger = false, wrapDescription = false, unavailableLabel = '미구현' }: RowText & {
+  onClick?: Click; busy?: boolean; pending?: boolean; danger?: boolean; wrapDescription?: boolean; unavailableLabel?: string
 }) {
   const titleId = useId(), descriptionId = useId()
   return <button type="button" className={styles.row + ' ' + styles.itemLayout} aria-labelledby={titleId} aria-describedby={descriptionId}
     data-unavailable={!onClick || undefined} data-danger={danger || undefined} data-wrap-description={wrapDescription || undefined}
     onClick={onClick} disabled={busy || pending || !onClick} data-button-pending={!!onClick && (busy || pending) || undefined}>
-    <RowContent icon={icon} title={title} description={description} titleId={titleId} descriptionId={descriptionId}
-      status={!onClick && <span className="sr-only"> · 미구현</span>} />
-    {onClick ? <SettingsIcon name="forward" /> : <span className={styles.status} aria-hidden="true">미구현</span>}
+    <SettingsRowContent icon={icon} title={title} description={description} titleId={titleId} descriptionId={descriptionId}
+      status={!onClick && unavailableLabel && <span className="sr-only"> · {unavailableLabel}</span>} />
+    {onClick ? <SettingsIcon name="forward" /> : unavailableLabel && <span className={styles.status} aria-hidden="true">{unavailableLabel}</span>}
   </button>
 }
 
-function RowContent({ icon, title, description, titleId, descriptionId, status }: {
-  icon: IconName; title: string; description: string; titleId?: string; descriptionId?: string; status?: ReactNode
+export function SettingsLink({ icon, title, description, href }: RowText & { href: string }) {
+  const titleId = useId(), descriptionId = useId()
+  return <a className={styles.row + ' ' + styles.itemLayout} data-wrap-description aria-labelledby={titleId} aria-describedby={descriptionId} href={href}>
+    <SettingsRowContent icon={icon} title={title} description={description} titleId={titleId} descriptionId={descriptionId} />
+    <SettingsIcon name="forward" />
+  </a>
+}
+
+export function SettingsRowContent({ icon, title, description, titleId, descriptionId, status }: {
+  icon: IconName; title: string; description: ReactNode; titleId?: string; descriptionId?: string; status?: ReactNode
 }) {
   return <>
     <span className={styles.iconBox}><SettingsIcon name={icon} /></span>

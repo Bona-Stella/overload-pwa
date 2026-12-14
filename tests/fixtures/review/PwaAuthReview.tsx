@@ -20,7 +20,7 @@ import { usePreviewHref } from './preview-tier.ts'
 import { SettingsMain } from '../../../src/features/settings/SettingsMain.tsx'
 import { PwaStatusView } from '../../../src/pwa/PwaStatus.tsx'
 import { AppUpdateView } from '../../../src/pwa/AppUpdateBoundary.tsx'
-import { releaseNotes } from '../../../src/pwa/release-notes.ts'
+import { previewReleaseNotes } from './pwa-update-notes.ts'
 import type { UpdateBlock } from '../../../src/pwa/PwaStatus.tsx'
 import type { PwaVersion } from '../../../src/pwa/registration.ts'
 import { navigateBack, useScreenHistory } from '../../../src/app/navigation.ts'
@@ -159,7 +159,7 @@ export function PwaStatusReview({ onBack }: { onBack: () => void }) {
       </div>
     </details>
     <AppUpdateView currentVersion="0.1.0" state={{ version, prompt, applying: version === 'updating',
-      kind: 'optional', issue: updateBlock, notes: releaseNotes,
+      kind: 'optional', issue: updateBlock, notes: previewReleaseNotes,
       policy: { latestVersion: '0.2.2', minimumSupportedVersion: '0.1.0' } }}
       onDismiss={() => setPrompt(false)} onApply={() => { if (!updateBlock) setMode('updating') }}>
       <PwaStatusView version={version} release="v0.1.0" ios={platform === 'ios'} standalone={platform === 'standalone'}

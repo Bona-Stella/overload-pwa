@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto'
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { loadEnv } from 'vite'
 import type { Plugin } from 'vite'
 import { isAppVersion } from '../src/pwa/version-policy.ts'
-import { releaseNotes } from '../src/pwa/release-notes.ts'
+import { releaseHistory } from '../src/pwa/release-notes.ts'
 
 /** Cache only the exact public bytes produced by this build, never runtime responses. */
 export function appShell(version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version as string,
@@ -13,7 +14,18 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
   if (!isAppVersion(version)) throw new Error('package.json requires a MAJOR.MINOR.PATCH app version')
   return {
     name: 'overload-static-shell',
-    config: () => ({ define: { __OVERLOAD_APP_VERSION__: JSON.stringify(version), __OVERLOAD_DIAGNOSTICS_ENABLED__: JSON.stringify(diagnostics) } }),
+    config(config, { mode }) {
+      const define: Record<string, string> = {
+        __OVERLOAD_APP_VERSION__: JSON.stringify(version),
+        __OVERLOAD_DIAGNOSTICS_ENABLED__: JSON.stringify(diagnostics),
+      }
+      if (mode === 'ui-review' && config.envDir === false) {
+        // The common review build disables automatic env injection. Import only the public support address.
+        const { VITE_SUPPORT_EMAIL } = loadEnv(mode, config.root ?? process.cwd(), 'VITE_SUPPORT_EMAIL')
+        define['import.meta.env.VITE_SUPPORT_EMAIL'] = JSON.stringify(VITE_SUPPORT_EMAIL ?? '')
+      }
+      return { define }
+    },
     configResolved(config) {
       if (config.command !== 'build') return
       if (config.base !== '/') throw new Error('PWA deployment requires root scope')
@@ -36,7 +48,8 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
       const releasePath = resolve(directory, 'release.json')
       const appFiles = [...html.matchAll(/(?:src|href)="(\/assets\/[^" ]+\.(?:js|css))"/g)].map(match => match[1])
       if (!appFiles.some(path => path.endsWith('.js'))) throw new Error('Release metadata requires a built app entry')
-      await writeFile(releasePath, JSON.stringify({ version, id, appFiles, notes: releaseNotes }))
+      const notes = releaseHistory.find(release => release.version === version)?.notes ?? []
+      await writeFile(releasePath, JSON.stringify({ version, id, appFiles, notes }))
       const template = await readFile(new URL('../src/pwa/worker.js', import.meta.url), 'utf8')
       await writeFile(resolve(directory, 'sw.js'), template.replace('__SHELL_CONFIG__', JSON.stringify({ id, version, assets })))
     },

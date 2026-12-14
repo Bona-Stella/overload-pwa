@@ -43,6 +43,7 @@
 .accountStats svg { width: 14px; height: 14px; color: var(--accent-icon); }
 .page .rows { gap: 0; padding: 0 var(--card-padding); }
 .rows .row { min-height: 64px; }
+.rows a.row { text-decoration: none; }
 .rows .row + .row { border-top: 1px solid var(--border-subtle); }
 .rows .row[data-unavailable] { color: #b0b5bf; opacity: 1; }
 .text { display: grid; gap: var(--card-gap-title); min-width: 0; line-height: 1.4; }
