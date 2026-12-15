@@ -20,7 +20,7 @@ export function reviewTrace(file: string, layer: string) {
   function shellPath(path?: string) {
     return path && (/^\/(?:sw\.js|release\.json|index\.html|manifest\.webmanifest)$/.test(path)
       || /^\/(?:assets|icons|startup)\/[a-zA-Z0-9_.-]+$/.test(path)
-      || path === '/favicon.svg') ? path : undefined
+      || /^\/icons\/official-v\d+\/[a-zA-Z0-9_.-]+\.(?:png|ico)$/.test(path)) ? path : undefined
   }
   function observe(req: IncomingMessage, res: ServerResponse, fromRelay = false) {
     const incoming = req.headers['x-overload-review-request']

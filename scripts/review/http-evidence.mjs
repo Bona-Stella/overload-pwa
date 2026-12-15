@@ -22,8 +22,9 @@ export function safeRoute(url = '') {
     return '/api/v1/{unmapped}'
   }
   if (path.startsWith('/oauth2/') || path.startsWith('/login/oauth2/')) return '/oauth2/{callback}'
-  if (/^\/(?:index\.html|release\.json|sw\.js|manifest\.webmanifest|favicon\.svg)?$/.test(path)) return path
-  if (/^\/(?:assets|icons|startup)\/[A-Za-z0-9_.-]{1,120}\.(?:js|css|png|svg|woff2?)$/.test(path)) {
+  if (/^\/(?:index\.html|release\.json|sw\.js|manifest\.webmanifest)?$/.test(path)) return path
+  if (/^\/(?:assets|icons|startup)\/[A-Za-z0-9_.-]{1,120}\.(?:js|css|png|svg|woff2?)$/.test(path)
+    || /^\/icons\/official-v\d+\/[A-Za-z0-9_.-]{1,120}\.(?:png|ico)$/.test(path)) {
     return path.slice(0, path.indexOf('/', 1)) + '/{asset}'
   }
   return '/{document}'

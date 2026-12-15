@@ -1460,6 +1460,7 @@ Overload는 온라인 중심의 운동 기록 서비스이다.
 ### 10.47.6 Frontend UI 최종 승인
 
 - 사용자가 PWA 관리, 로그인·OTP, 공개 문서 열람 화면, 앱 아이콘 및 인증 이메일 미리보기와 후속 UI 보정을 최종 승인했다. [설치·버전·인증 조작](ui-ux.md#pwa-auth-final-ux) · [최종 시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#pwa-auth-final-visual)
+- 2026-12-15 WORK 16에서 승인된 O 심벌 원본으로 설치 아이콘과 브라우저 favicon을 교체한다. Manifest와 HTML에서 해석하는 아이콘 URL에 별도 자산 버전을 부여한다. 로그인과 인증 이메일은 기존 워드마크를 사용한다. [공식 브랜드 자산](assets/branding/README.md)
 - 새 버전이 준비되면 업데이트 액션을 계속 제공하고 선택할 때 저장 안전성을 확인한다. 운동 진행 중 또는 저장하지 않았거나 전송이 확정되지 않은 기록이 있으면 해당 Toast를 표시한다. 조건이 겹치면 진행 운동을 우선한다. 초기 시안의 비활성 버튼과 상시 제한 문구는 이 결정으로 대체한다.
 - 위 승인은 UI 동작에 적용한다. 실제 버튼식 전환은 안전성 검증 대기이며 기존 `waiting`과 안전 종료 절차를 사용한다. [현재 구현과 검증](../engineering/frontend.md#pwa-auth-final)
 

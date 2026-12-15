@@ -206,15 +206,15 @@ export default function PwaAuthReview() {
 }
 
 function IconReview({ onBack }: { onBack: () => void }) {
-  const standard = new URL('../../../public/icons/icon-512.png', import.meta.url).href
-  const maskable = new URL('../../../public/icons/maskable-512.png', import.meta.url).href
-  const apple = new URL('../../../public/icons/apple-touch-icon.png', import.meta.url).href
+  const standard = new URL('../../../public/icons/official-v1/icon-512.png', import.meta.url).href
+  const maskable = new URL('../../../public/icons/official-v1/icon-maskable-512.png', import.meta.url).href
+  const apple = new URL('../../../public/icons/official-v1/apple-touch-icon.png', import.meta.url).href
   return <>
     <RecordSubpageHeader title="Electric Blue 앱 아이콘" onBack={onBack} backLabel="검토 메뉴" />
     <div className={assetStyles.icons}>
-      <figure><img src={standard} width="104" height="104" alt="검은 바탕의 파란색 OVER / LOAD" /><figcaption>기본 192 · 512px</figcaption></figure>
-      <figure><img src={maskable} width="104" height="104" alt="원형 마스크 안에 배치한 OVER / LOAD" /><figcaption>Maskable 512px</figcaption></figure>
-      <figure><img src={apple} width="104" height="104" alt="둥근 모서리 안에 배치한 OVER / LOAD" /><figcaption>Apple Touch 180px</figcaption></figure>
+      <figure><img src={standard} width="104" height="104" alt="검은 바탕의 파란색 O 심벌" /><figcaption>기본 192 · 512px</figcaption></figure>
+      <figure><img src={maskable} width="104" height="104" alt="마스크 안전 영역에 배치한 O 심벌" /><figcaption>Maskable 192 · 512px</figcaption></figure>
+      <figure><img src={apple} width="104" height="104" alt="iPhone용 O 심벌" /><figcaption>Apple Touch 180px</figcaption></figure>
     </div>
   </>
 }

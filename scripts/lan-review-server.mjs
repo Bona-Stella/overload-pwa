@@ -27,8 +27,9 @@ const server = await preview({
         if (!allowedAddress(request.socket.remoteAddress, lan)) return response.writeHead(403).end()
         const path = new URL(request.url ?? '/', 'http://localhost').pathname
         if (!['GET', 'HEAD'].includes(request.method) ||
-          !(/^\/(assets|icons|review-assets)\/[\w.-]+$/.test(path) ||
-            ['/', '/index.html', '/common-ui-preview.html', '/otp-login-preview.html', '/favicon.svg'].includes(path))) {
+          !(/^\/(assets|review-assets)\/[\w.-]+$/.test(path) ||
+            /^\/icons\/official-v\d+\/[\w.-]+\.(?:png|ico)$/.test(path) ||
+            ['/', '/index.html', '/common-ui-preview.html', '/otp-login-preview.html', '/manifest.webmanifest'].includes(path))) {
           return response.writeHead(404).end()
         }
         response.setHeader('Cache-Control', 'no-store')

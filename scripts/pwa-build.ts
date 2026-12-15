@@ -37,8 +37,10 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
     },
     async closeBundle() {
       if (!directory) return
-      const paths = ['index.html', 'manifest.webmanifest', 'favicon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png']
+      const manifest = JSON.parse(await readFile(resolve(directory, 'manifest.webmanifest'), 'utf8')) as { icons: { src: string }[] }
+      const paths = ['index.html', 'manifest.webmanifest', ...manifest.icons.map(({ src }) => src.slice(1))]
       const html = await readFile(resolve(directory, 'index.html'), 'utf8')
+      for (const match of html.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]* href="\/(icons\/official-v\d+\/[\w.-]+\.(?:png|ico))"/g)) paths.push(match[1])
       for (const match of html.matchAll(/rel="apple-touch-startup-image" href="\/(startup\/onyx-\d+x\d+\.png)"/g)) paths.push(match[1])
       for (const name of await readdir(resolve(directory, 'assets'))) {
         if (!/\.(js|css|woff2?|svg|png)$/.test(name)) throw new Error('Review new app-shell asset type: ' + name)

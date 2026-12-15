@@ -44,6 +44,12 @@ WORK 11부터 등록·설치·다운로드·해시·캐시·활성화·다시 �
 
 PC Chrome에서 최신 상태, 선택 안내 닫기·재확인, 최소 지원 기준 상승, 다른 창·미전송 데이터 보호, 재시도와 실제 한 번 새로고침을 확인한다. iPhone은 기존 CA를 신뢰한 동일 LAN Safari와 홈 화면에 설치한 PWA에서 각각 확인한다. 실제 기기의 Safari 및 설치형 실행 결과를 데스크톱 모바일 뷰포트와 구분해 기록한다. [기존 검수 환경](frontend.md#review-4175)
 
+### 설치 아이콘 검수
+
+- 아이콘 디자인 변경 시 `/icons/official-vN/`의 폴더 버전을 올린다. Manifest 위치와 앱 ID·시작 URL·스코프는 유지한다. 빌드가 Manifest 및 HTML에서 참조하는 아이콘을 정적 셸 해시 목록에 추가한다. 각 검수 주소에서 참조 경로의 HTTP 200, Manifest·PNG·ICO의 MIME 및 원본과 동일한 바이트를 확인한다. [브랜드 원본](../product/assets/branding/README.md)
+- iPhone은 같은 Wi-Fi의 검수 HTTPS 주소를 경고 없이 열어야 한다. 수동으로 설치한 로컬 검수 CA는 **설정 → 일반 → 정보 → 인증서 신뢰 설정**에서 전체 신뢰를 켠다. Safari에서 URL을 열고 **홈 화면에 추가 → 웹 앱으로 열기**로 신규 설치의 아이콘과 실행을 확인한다. [Apple 인증서 신뢰](https://support.apple.com/ko-kr/102390) · [Apple 홈 화면 웹 앱](https://support.apple.com/ko-kr/guide/iphone/iphea86e5236/27/ios/27)
+- 기존 설치는 **설정 → 버전 확인 → 지금 업데이트**를 적용하고 앱을 닫았다가 다시 연다. 앱 번들과 Service Worker가 갱신되어도 OS가 기존 홈 화면 아이콘을 표시할 수 있다. 아이콘이 남으면 운동과 미전송 작업이 모두 서버에 저장되었는지 확인한 후에만 기존 설치 제거와 같은 주소에서 다시 추가하는 방법을 검토한다. 사이트 데이터 삭제는 검수 절차에 포함하지 않는다. [Chrome의 설치 메타데이터 갱신](https://web.dev/articles/manifest-updates)
+
 ## 1차 검증 기록
 
 - 2026-12-10 격리 Chromium에서 320·393·1280 CSS px 화면, 설정 수동 확인, 선택 안내 억제, 필수 차단과 뒤로가기, 다운로드 실패와 재시도, 미전송 START와 다른 창 보호, Service Worker 전환 후 한 번 새로고침을 확인했다. 설정 새로고침 A-06 회귀도 통과했다.

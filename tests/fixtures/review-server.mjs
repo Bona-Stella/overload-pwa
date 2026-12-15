@@ -28,7 +28,7 @@ export function buildReviewHtml(outDir, pages) {
 const bundles = new Map()
 const types = {
   html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', png: 'image/png',
-  svg: 'image/svg+xml', mp4: 'video/mp4', woff2: 'font/woff2', webmanifest: 'application/manifest+json',
+  svg: 'image/svg+xml', ico: 'image/x-icon', mp4: 'video/mp4', woff2: 'font/woff2', webmanifest: 'application/manifest+json',
 }
 
 export async function createReviewFixtureServer(entry, { plugins = [], extraHtml = [] } = {}) {
@@ -49,7 +49,8 @@ export async function createReviewFixtureServer(entry, { plugins = [], extraHtml
     let resolved = path === '/common-ui-preview.html' && assets.has('/scripts/review/common-ui-preview.html')
       ? '/scripts/review/common-ui-preview.html' : path
     let body = assets.get(resolved)
-    if (body === undefined && (/^\/(?:icons\/[\w.-]+\.png|favicon\.svg|manifest\.webmanifest)$/.test(path)
+    if (body === undefined && (/^\/icons\/official-v\d+\/[\w.-]+\.(?:png|ico)$/.test(path)
+      || path === '/manifest.webmanifest'
       || path === '/otp-login-preview.html')) {
       body = await readFile(path === '/otp-login-preview.html' ? 'scripts/review' + path : 'public' + path).catch(() => undefined)
     }

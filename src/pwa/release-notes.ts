@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.10.3', date: '2026-12-15', notes: [
+    { title: '앱 아이콘', items: ['설치 화면과 브라우저 탭에 새 Overload 아이콘을 적용했어요.'] },
+  ] },
   { version: '0.10.2', date: '2026-12-15', notes: [
     { title: '계정 설정', items: ['보안 설정을 변경할 수 있는지와 이메일 재인증 남은 시간을 확인할 수 있어요.'] },
   ] },

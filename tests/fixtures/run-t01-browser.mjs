@@ -36,9 +36,10 @@ const production = httpServer(async (req, res) => {
   try {
     const path = new URL(req.url, 'http://localhost').pathname
     if (path.startsWith('/api/')) { res.writeHead(path.endsWith('/csrf') ? 200 : 401, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(path.endsWith('/csrf') ? { headerName: 'X-CSRF-TOKEN', token: 'fixture' } : { code: 'AUTHENTICATION_REQUIRED' })); return }
-    if (!['/', '/index.html', '/sw.js', '/manifest.webmanifest', '/favicon.svg'].includes(path) && !/^\/(assets|icons)\/[\w.-]+$/.test(path)) { res.writeHead(404).end(); return }
+    if (!['/', '/index.html', '/sw.js', '/manifest.webmanifest'].includes(path) && !/^\/assets\/[\w.-]+$/.test(path)
+      && !/^\/icons\/official-v\d+\/[\w.-]+\.(?:png|ico)$/.test(path)) { res.writeHead(404).end(); return }
     const file = path === '/' ? '/index.html' : path, bytes = await readFile(resolve('dist', '.' + file))
-    const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' }[extname(file)]
+    const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' }[extname(file)]
     res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store' }); res.end(bytes)
   } catch { res.writeHead(404).end() }
 })
