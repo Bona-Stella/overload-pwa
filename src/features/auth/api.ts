@@ -1,3 +1,4 @@
+import { signupDocuments } from './legal-document.ts'
 import { counter } from '../workout-online/validation.ts'
 import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
 import { combinationMemoRoot, memoLoadTypes } from '../workout-online/combination-memo-contract.ts'
@@ -323,7 +324,7 @@ export class AuthApi {
     this.clearCsrf()
   }
   async requestOtp(email: string) {
-    const { status, data, evidence } = await this.post('/api/v1/auth/email-otp/request', { email })
+    const { status, data, evidence } = await this.post('/api/v1/auth/email-otp/request', { email, signupDocuments })
     if (status !== 202 || !object(data) || data.status !== 'ACCEPTED' || !uuid(data.challengeId)
       || (data.localCode !== undefined && data.localCode !== true)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     const requestWait = otpRequestWait(data.requestWait)

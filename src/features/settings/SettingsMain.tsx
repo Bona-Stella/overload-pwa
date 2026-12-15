@@ -18,10 +18,10 @@ type Click = MouseEventHandler<HTMLButtonElement>
 type LoginMethod = 'email' | 'google'
 type AccountSummary = { email?: string; loginMethod?: LoginMethod; loginMethods?: LoginMethod[]; deviceCount?: number }
 
-export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, tier, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onManufacturers, onDeload, deloadPending, onRoutineImport, onRoutineExport, onSupport, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa }: {
+export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, tier, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onManufacturers, onDeload, deloadPending, onRoutineImport, onRoutineExport, onSupport, onTerms, onPrivacy, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa }: {
   hidden?: boolean; busy?: boolean; review?: boolean; publicDemo?: boolean; tier?: AccountTier; account?: AccountSummary; accountLoading?: boolean; accountIssue?: string; onRetryAccount?: () => void
   onAccount: Click; onRest: Click; onRestAlerts?: Click; onCatalog: Click; onManufacturers?: Click; onRoutineImport?: Click; onRoutineExport?: Click; onWorkoutReset?: Click; onWithdraw?: Click; onReload?: Click; reloadPending?: boolean; logoutChecking?: boolean; onLogout: () => void
-  onSupport?: Click
+  onSupport?: Click; onTerms?: Click; onPrivacy?: Click
   userId?: string | null
   onDeload?: Click; deloadPending?: boolean
   reviewEstimate?: { value: boolean; onChange: (value: boolean) => void }
@@ -83,6 +83,10 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
     </div>
     {onSupport && <Card className={styles.rows} aria-label="고객지원 메뉴">
       <SettingsRow icon="support" title="고객지원" description="문의, 도움말 및 서비스 정보" onClick={onSupport} busy={busy} wrapDescription />
+    </Card>}
+    {onTerms && onPrivacy && <Card className={styles.rows} aria-label="서비스 문서">
+      <SettingsRow icon="shield" title="이용약관" description="서비스 이용 및 계정 정책" onClick={onTerms} busy={busy} />
+      <SettingsRow icon="shield" title="개인정보 처리방침" description="개인정보 처리 및 보관 기준" onClick={onPrivacy} busy={busy} />
     </Card>}
     {!publicDemo && <Card className={styles.rows} aria-label="계정 및 데이터 삭제">
       <SettingsRow icon="reset" title="전체 운동 데이터 초기화" description="가입 초기 운동 상태로 복원" onClick={onWorkoutReset} busy={busy} danger />

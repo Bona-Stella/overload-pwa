@@ -1,3 +1,4 @@
+import { averageBpmEnabled } from "../workout-online/average-bpm.ts"
 import type { CardioDraft } from '../workout-flow/types.ts'
 import { actualAverageBpm, actualCardioMeasurement } from '../workout-online/cardio-measurement.ts'
 import { supportsCardioMotion } from '../workout-online/cardio-draft.ts'
@@ -36,6 +37,6 @@ export function cardioCompletionInput(draft: CardioDraft, kind: CardioPlan['kind
   if (measurement.actualInclinePercent != null && kind !== 'TREADMILL') {
     throw new WorkoutActionError('실제 경사도는 러닝머신에만 입력할 수 있습니다.')
   }
-  const averageBpm = inputValue(() => actualAverageBpm(draft.bpm))
+  const averageBpm = averageBpmEnabled ? inputValue(() => actualAverageBpm(draft.bpm)) : null
   return { timerMs, activeMs, corrected, distanceKm, measurement, averageBpm }
 }

@@ -1,3 +1,4 @@
+import { signupDocuments } from './legal-document.ts'
 import { deloadPreviewRequest, deloadWriteRequest, exerciseDemoRequest, workoutResetPath } from './api.ts'
 import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
 import { combinationMemoRoot } from '../workout-online/combination-memo-contract.ts'
@@ -59,6 +60,7 @@ export function authIssue(error: unknown): AuthIssue {
   else if (e.code === 'CODE_EXPIRED') message = '코드가 만료됐습니다. 재발송 가능 시간을 확인해 새 코드를 요청해 주세요.'
   else if (e.code === 'GOOGLE_FAILED') message = 'Google 로그인을 완료하지 못했습니다. 다시 시도해 주세요.'
   else if (e.code === 'GOOGLE_NOT_CONFIRMED') message = 'Google 로그인 결과를 확인할 수 없습니다. 로그인 상태를 다시 확인해 주세요.'
+  else if (e.code === 'SIGNUP_DOCUMENTS_REQUIRED') message = '최신 앱에서 가입 안내를 확인한 뒤 다시 시작해 주세요.'
   else if (e.code === 'GOOGLE_CONTACT_FAILED') message = 'Google 이메일 확인을 완료하지 못했습니다. 연결된 Google 계정과 동의 여부를 확인해 주세요.'
   else if (e.code === 'CONTACT_NOT_CONFIRMED') message = '유효한 이메일 후보를 확인하지 못했습니다. Google 이메일 확인부터 다시 진행해 주세요.'
   else if (e.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED') message = '최근 10분 이내의 이메일 소유 확인이 필요합니다. 대표 이메일로 재인증한 뒤 다시 시도해 주세요.'
@@ -458,7 +460,7 @@ export class AuthController {
     try {
       const deviceId = await this.loginDeviceId()
       if (generation === this.generation && this.state.pending === 'google') {
-        this.navigate('/oauth2/authorization/google?deviceId=' + encodeURIComponent(deviceId))
+        this.navigate('/oauth2/authorization/google?' + new URLSearchParams({ deviceId, ...signupDocuments }))
       }
     } catch (error) {
       if (generation === this.generation) { this.set({ issue: authIssue(error) }); await this.finish() }

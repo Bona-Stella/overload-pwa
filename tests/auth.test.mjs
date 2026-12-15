@@ -319,7 +319,7 @@ test('unconfirmed or failed logout never pretends to be signed out', async () =>
 test('Google uses fixed top-level navigation and no OAuth fetch', async () => {
   const f = fake(); await f.controller.start(); const before = f.calls.length
   await Promise.all([f.controller.googleLogin(), f.controller.googleLogin()])
-  assert.deepEqual(f.navigations, ['/oauth2/authorization/google?deviceId=' + DEVICE]); assert.equal(f.calls.length, before)
+  assert.deepEqual(f.navigations, ['/oauth2/authorization/google?deviceId=' + DEVICE + '&termsVersion=1.0&privacyNoticeVersion=1.0']); assert.equal(f.calls.length, before)
   await f.controller.resume(); assert.equal(f.controller.getSnapshot().status, 'anonymous')
 })
 test('callback path cannot authenticate by itself and failures are explicit', async () => {

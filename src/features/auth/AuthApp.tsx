@@ -492,7 +492,7 @@ export function AuthApp() {
       <StatusNotice error={!(busy && state.pending === 'withdrawal')}>이 기기의 탈퇴 계정 데이터 정리가 남아 있어요.</StatusNotice>
       <Button shape="control" loading={checkingCleanup} keepLabelDuringLoading onClick={() => void retryCleanup()}>이 기기 데이터 다시 정리</Button>
     </div>}
-    {legal ? <LegalScreen document={legal} onBack={() => navigateBack(() => changeScreenPath('/', true))} /> : <>
+    {legal ? <LegalScreen document={legal} backLabel={authenticated ? '설정으로' : '로그인으로'} onBack={() => navigateBack(() => changeScreenPath('/', true))} /> : <>
     {state.status === 'authenticated' && !showingOfflineEditor && !state.accountOpen && <AuthFeedback state={settingsMain ? { ...state, issue: null } : state} />}
     {state.status === 'checking' || state.status === 'unavailable' ? !showingOfflineEditor &&
       <AuthSessionStatus checking={state.status === 'checking'} home={checkingHome} busy={busy} issue={state.issue}
@@ -522,6 +522,8 @@ export function AuthApp() {
       deloadPending={deloadPending} onDeload={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'deload' }) }}
       onRoutineImport={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'routine-import' }) }}
       onRoutineExport={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'routine-export' }) }}
+      onTerms={event => { rememberSettings(event.currentTarget); changeScreenPath(legalPaths.terms) }}
+      onPrivacy={event => { rememberSettings(event.currentTarget); changeScreenPath(legalPaths.privacy) }}
       onSupport={event => {
         rememberSettings(event.currentTarget)
         const top = window.scrollY

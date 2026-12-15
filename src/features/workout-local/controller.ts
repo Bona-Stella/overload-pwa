@@ -1,3 +1,4 @@
+import { withoutAverageBpm } from "../workout-online/average-bpm.ts"
 import { checkpointSessionClock, transitionSessionClock } from './session-clock.ts'
 import { LocalStoreError, LocalWriteBlocked, WorkoutStore } from '../workout-online/storage.ts'
 import type { Session } from '../workout-online/types.ts'
@@ -195,7 +196,7 @@ export class LocalWorkoutController {
     this.saveDraft('drafts', key, value, workout => editDraft(workout, id, ordinal, value))
   }
   cardioDraft(id: string, patch: Pick<Partial<CardioTimer>, 'distance' | 'distanceSource' | 'speed' | 'speedSource' | 'incline' | 'bpm' | 'bpmConfirmed' | 'correctedSeconds'>) {
-    const value = { ...this.state.cardioDrafts[id], ...patch }
+    const value = withoutAverageBpm({ ...this.state.cardioDrafts[id], ...patch })
     this.saveDraft('cardioDrafts', id, value, workout => {
       workout.timers[id] = { ...(workout.timers[id] ?? emptyTimer()), ...value }
     })

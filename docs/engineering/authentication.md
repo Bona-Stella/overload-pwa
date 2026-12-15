@@ -8,7 +8,7 @@ Task 007-1D-1/1D-2A의 초기 범위에는 Google/이메일 로그인 수단 연
 
 현행 Google OAuth·이메일 OTP·가입 및 계정 연결·식별, 인증 실패 처리와 세션·쿠키·CSRF는 아래 서버 연동 기준을 따른다. [인증 정책 10.47.4절](../product/Overload_UI_Decision_Log_v0.9.md#10474-인증-구조-및-비로그인-문서-열람)은 기존 인증 구조를 유지하며 비로그인 문서 열람 범위를 정한다. OTP 검증은 사용자 명시 제출을 통해 요청한다. [서버 이메일 OTP 계약](../../../overload-server/docs/engineering/email-otp.md) · [서버 세션·보안](../../../overload-server/docs/engineering/security-session.md)
 
-최종 UI 승인을 받은 `/terms`와 `/privacy`는 로그인 없이 열 수 있다. 실제 앱에는 준비 중 상태를 표시하고, 검토 환경은 긴 문서의 스크롤과 복귀를 확인하기 위한 예시 본문을 제공한다. 실제 문서와 동의 정책, 포트폴리오용 가입 제한과 테스트 계정 운영은 [배포 준비 검토](../product/Overload_UI_Decision_Log_v0.9.md#10475-포트폴리오-배포-검토)에 남아 있다.
+최종 UI 승인을 받은 `/terms`와 `/privacy`는 로그인 없이 열 수 있다. WORK 19부터 두 경로와 로그인 후 설정에 문서 v1.0 검수 적용본을 제공한다. Google·이메일의 최초 가입은 이 화면의 약관 동의 버전 및 개인정보 처리방침 고지 버전을 인증 시작 요청으로 전달한다. 공개 DEMO는 공동 계정 로그인 경로를 유지한다. [WORK 19 적용·공개 전 확인](reports/WORK19-LEGAL-AND-SIGNUP.md)
 
 ## 회원 탈퇴 · N-05B
 

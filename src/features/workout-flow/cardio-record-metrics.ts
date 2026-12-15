@@ -1,3 +1,4 @@
+import { averageBpmEnabled } from "../workout-online/average-bpm.ts"
 import { compactDuration } from '../../components/duration.ts'
 import { supportsCardioMotion } from '../workout-online/cardio-draft.ts'
 import { cardioMotionValue, cardioRecordedValue } from '../workout-online/cardio-measurement.ts'
@@ -26,7 +27,7 @@ export function cardioRecordMetrics(result: ActualCardio, kind?: CardioPlan['kin
       { label: '평균 속도', value: speed == null ? null : cardioMotionValue(speed), unit: 'km/h', modified: corrected?.has('speed') },
     )
   }
-  metrics.push({ label: '평균 심박수', value: averageBpm, unit: 'BPM', modified: corrected?.has('bpm') })
+  if (averageBpmEnabled) metrics.push({ label: '평균 심박수', value: averageBpm, unit: 'BPM', modified: corrected?.has('bpm') })
   if (kind === 'TREADMILL') {
     metrics.push({ label: '실제 경사도', value: incline == null ? null : cardioMotionValue(incline), unit: '%', modified: corrected?.has('incline') })
   }

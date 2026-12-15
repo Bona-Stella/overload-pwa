@@ -17,6 +17,7 @@ registerHooks({
     }
   },
   load(url, context, nextLoad) {
+    if (url.endsWith('.md?raw')) return { format: 'module', source: 'export default ' + JSON.stringify(readFileSync(fileURLToPath(url), 'utf8')), shortCircuit: true }
     if (url.endsWith('.css')) return { format: 'module', source: 'export default ""', shortCircuit: true }
     if (url.endsWith('.png')) return { format: 'module', source: `export default ${JSON.stringify(new URL(url).pathname)}`, shortCircuit: true }
     if (url.endsWith('.tsx')) return { format: 'module', shortCircuit: true, source: ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8').replaceAll('import.meta.env.', '({ PROD: false }).'), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2023 } }).outputText }
@@ -129,7 +130,7 @@ for (const providers of [['email'], ['google'], ['email','google'], []]) test(`a
   const html=accountHtml({ identities: providers.map(provider => ({ id: ID, provider })), contact: { status: 'VERIFIED', maskedEmail: 'a•••@e•••.test' } })
   assert.match(html,/계정 설정|로그인 수단/);assert.match(html,/a•••@e•••\.test/);assert.doesNotMatch(html,new RegExp(ID))
   assert.doesNotMatch(html,/로그인 수단 연결|Google 연결|이메일 연결|해제 버튼|issuer|sub=/)
-  assert.match(html,/현재 세션에서 확인된 이메일 재인증이 없어요/)
+  assert.match(html,/보안 설정 변경 시 재인증이 필요해요\./)
   if(!providers.length)assert.match(html,/연결된 로그인 수단을 확인할 수 없습니다/)
 })
 test('REQUIRED with EMAIL-only explains normal OTP login instead of inventing an address-registration form',()=>{
@@ -221,7 +222,7 @@ test('account settings disables the last identity and exposes both unlink action
     const unlink = buttons.filter(button => />(?:Google 계정 )?연결 해제<\/button>/.test(button))
     assert.equal(unlink.length, identities.length)
     assert.ok(unlink.every(button => /\bdisabled\b/.test(button) === (identities.length === 1)))
-    assert.match(markup, /현재 세션에서 확인된 이메일 재인증이 없어요.*aria-label="로그인된 기기 관리"/s)
+    assert.match(markup, /보안 설정 변경 시 재인증이 필요해요\..*aria-label="로그인된 기기 관리"/s)
     assert.doesNotMatch(markup, /\d대|새로고침/)
   }
 })
@@ -258,4 +259,29 @@ test('login device labels require the local UUID while workout ownership follows
 test('server proof refusal keeps the existing email reauthentication section without a jump link',()=>{
   const html=accountHtml({identities:[{id:ID,provider:'google'}],contact:{status:'VERIFIED',maskedEmail:'g•••@e•••.test'}},{issue:{code:'EMAIL_OWNERSHIP_PROOF_REQUIRED',message:'재인증 필요'}})
   assert.doesNotMatch(html,/href="#account-email-proof"/);assert.match(html,/id="account-email-proof"/);assert.equal((html.match(/>이메일로 재인증</g)||[]).length,1)
+})
+
+test('WORK 19 document screens show the applied versions, dates and opening instructions', async () => {
+  const { LegalScreen } = await import('../src/features/auth/LegalScreen.tsx')
+  for (const document of ['terms', 'privacy']) {
+    const html = renderToStaticMarkup(React.createElement(LegalScreen, { document, onBack: () => {} }))
+    assert.match(html, /버전 1\.0 · 시행 예정일 2026\.12\.20/)
+    assert.match(html, /김상규/)
+    assert.match(html, /bona\.stella\.91@gmail\.com/)
+    assert.match(html, /검수용 적용본/)
+  }
+  assert.match(login(initial), /만 14세 이상.*무료 공개 테스트베드.*데이터가 초기화/s)
+  assert.match(login(initial), /계속하기를 선택하면.*동의하게 됩니다/s)
+})
+
+test('WORK 19 average BPM field retains its disabled layout and hides old values', async () => {
+  const { CardioActualFields } = await import('../src/features/workout-online/CardioActualFields.tsx')
+  const html = renderToStaticMarkup(React.createElement(CardioActualFields, {
+    time: null, draft: { distance: '2', speed: '8' }, activeMs: 1000, motion: true, incline: false,
+    bpm: '142', bpmConfirmed: true, onBpm: () => {},
+  }))
+  assert.match(html, /평균 심박수/)
+  assert.match(html, /정식 서비스에서 제공할 예정이에요/)
+  assert.doesNotMatch(html, />142</)
+  assert.match(html, /실제 평균 속도/)
 })

@@ -1,3 +1,4 @@
+import { averageBpmEnabled } from "../workout-online/average-bpm.ts"
 import { Icon } from '../../components/icons/Icon.tsx'
 import { cardioReview, cardioStopwatch } from '../../components/icons/workout.tsx'
 
@@ -36,7 +37,7 @@ function CardioReview({ draft, activeMs, plan, previous, estimate, issue, onDraf
     distance: pastDistance && Number(pastDistance) >= .001 && Number(pastDistance) <= 500 ? pastDistance : estimated.distance,
     speed: previous?.actualSpeedKmh ?? (plan.intensity?.mode === 'SPEED' ? plan.intensity.value
       : estimated.distance ? calculatedSpeed(estimated.distance, recordMs) : undefined),
-    bpm: previous?.averageBpm == null || previous.averageBpm > 250 ? undefined : String(previous.averageBpm),
+    bpm: !averageBpmEnabled || previous?.averageBpm == null || previous.averageBpm > 250 ? undefined : String(previous.averageBpm),
   }
 
   return <Card className={cardioStyles.card}>

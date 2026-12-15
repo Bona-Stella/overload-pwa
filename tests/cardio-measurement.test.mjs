@@ -1,3 +1,4 @@
+import { withoutAverageBpm } from '../src/features/workout-online/average-bpm.ts'
 import { correctionRequest, newCorrection } from '../src/features/workout-online/record-correction.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -62,8 +63,11 @@ test('restored snapshots and corrections require the same whole-second time cont
   ]) {
     Object.assign(record.result, {timerMs, activeMs, corrected})
     assert.equal(localWorkout(workout), valid)
-    const patch = () => correctionRequest({...newCorrection(initial, record), bpm: '130'})
-    if (valid) assert.equal(patch().cardioCorrections[0].averageBpm, 130)
+    const patch = () => correctionRequest({...newCorrection(initial, record), bpm: '130', measurements: { ...newCorrection(initial, record).measurements, incline: '3' }})
+    if (valid) {
+      assert.equal(patch().cardioCorrections[0].measurement.actualInclinePercent, '3')
+      assert.equal('averageBpm' in patch().cardioCorrections[0], false)
+    }
     else assert.throws(patch, /활동 시간/)
   }
 })
@@ -202,4 +206,17 @@ test('estimated draft changes remain provisional and confirmed wheel inputs reta
   assert.equal(projectCardioResult({ activeMs: 1800000, ...actualCardioMeasurement(speed, 1800000, true) }).distanceKm, '4.75')
   const blank = { distance: '', speed: '', distanceSource: 'manual' }
   assert.equal(editCardioSpeed(blank, '').distanceSource, 'manual')
+})
+
+test('WORK 19 removes average BPM from saved drafts and sealed requests while keeping workout measurements', () => {
+  const body = { snapshot: { cardioResults: [{ result: { timerMs: 2000, distanceKm: '0.5', averageBpm: 142 } }] } }
+  const old = { pendingSnapshot: { request: body, requestJson: JSON.stringify(body) }, timers: { test: { bpm: '142', bpmConfirmed: true, distance: '0.5' } } }
+  const clean = withoutAverageBpm(old)
+  assert.equal(clean.pendingSnapshot.request.snapshot.cardioResults[0].result.averageBpm, null)
+  assert.equal(clean.pendingSnapshot.requestJson, JSON.stringify(clean.pendingSnapshot.request))
+  assert.deepEqual(clean.timers.test, { bpm: '', distance: '0.5' })
+  assert.equal(old.timers.test.bpm, '142')
+  const completion = cardioCompletionInput({ speed: '', distance: '0.5', correctedSeconds: null, bpm: '142' }, 'TREADMILL', 2000)
+  assert.equal(completion.averageBpm, null)
+  assert.equal(completion.distanceKm, '0.5')
 })

@@ -1,3 +1,4 @@
+import { averageBpmEnabled } from "./average-bpm.ts"
 import { actualSetWeight } from './bodyweight-load.ts'
 import { cardioWheelValue } from './cardio-draft.ts'
 import { actualAverageBpm, cardioMeasurementDraft, projectCardioCorrection } from './cardio-measurement.ts'
@@ -24,7 +25,7 @@ export function newCorrection(initial: Session, record: CorrectionDraft['record'
     initial, record, autoEstimate, weight: set ? actualSetWeight(set) : '', reps: set ? String(set.reps) : '',
     activeMs: cardio?.activeMs ?? 0, corrected: cardio?.corrected ?? false,
     measurements: cardio ? cardioMeasurementDraft(cardio) : { distance: '', speed: '' },
-    bpm: cardio?.averageBpm == null ? '' : String(cardio.averageBpm),
+    bpm: !averageBpmEnabled || cardio?.averageBpm == null ? '' : String(cardio.averageBpm),
   }
 }
 
@@ -48,13 +49,13 @@ export function correctionRequest(draft: CorrectionDraft, remove = false) {
     const { activeMs } = draft
     if (!validCardioTime(result.timerMs, activeMs, draft.corrected))
       throw Error('활동 시간은 1초~24시간이어야 합니다.')
-    const averageBpm = actualAverageBpm(draft.bpm)
+    const averageBpm = averageBpmEnabled ? actualAverageBpm(draft.bpm) : null
     const speed = cardioWheelValue(measurements.speed, 'actualSpeed') || null
     const incline = cardioWheelValue(measurements.incline ?? '', 'incline') || null
     const edit: CardioCorrection = { id: record.id }
     if (activeMs !== result.activeMs) edit.activeMs = activeMs
     if (draft.corrected !== result.corrected) edit.corrected = draft.corrected
-    if (averageBpm !== result.averageBpm) edit.averageBpm = averageBpm
+    if (averageBpmEnabled && averageBpm !== result.averageBpm) edit.averageBpm = averageBpm
     if (measurements.distanceSource === 'manual') {
       const distanceKm = cardioWheelValue(measurements.distance, 'distance') || null
       if (distanceKm !== result.distanceKm || result.measurement?.distanceSource !== 'MANUAL') edit.distanceKm = distanceKm

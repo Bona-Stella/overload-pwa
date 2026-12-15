@@ -1,3 +1,4 @@
+import { averageBpmEnabled } from "./average-bpm.ts"
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
@@ -147,7 +148,7 @@ export function WorkoutHandoff({ session, saved, busy, definitions = [], readDev
               lastCardio.result.distanceKm !== null && cardioMotionValue(lastCardio.result.distanceKm) + '\u00a0km',
               lastCardio.result.measurement?.actualSpeedKmh != null && cardioMotionValue(lastCardio.result.measurement.actualSpeedKmh) + '\u00a0km/h',
               lastCardio.result.measurement?.actualInclinePercent != null && cardioMotionValue(lastCardio.result.measurement.actualInclinePercent) + '%',
-              lastCardio.result.averageBpm !== null && lastCardio.result.averageBpm + '\u00a0BPM'].filter(Boolean).join(' · ')}</p>}
+              averageBpmEnabled && lastCardio.result.averageBpm !== null && lastCardio.result.averageBpm + '\u00a0BPM'].filter(Boolean).join(' · ')}</p>}
           </div>
           {lastWeight && weightPlan && <div className={styles.right}><strong>{sets.get(lastWeight.sessionExerciseId)} / {weightPlan.setCount}</strong><p>세트 완료</p></div>}
           {lastCardio && <div className={styles.right}>완료</div>}

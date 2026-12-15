@@ -2,3 +2,12 @@
 .document p { font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
 .document section h2 { margin: 0 0 8px; font-size: 16px; }
 .document .meta { color: var(--text-muted); }
+.document :is(h2, h3, p, ul) { margin: 0; }
+.document h2 { font-size: 17px; }
+.document h3 { font-size: 15px; }
+.document ul { padding-inline-start: 1.3rem; }
+.document li, .table { font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.table { overflow-x: auto; }
+.table table { width: 100%; border-collapse: collapse; text-align: start; }
+.table :is(th, td) { padding: 8px; border-bottom: 1px solid var(--border); text-align: start; vertical-align: top; }
+.document a { color: inherit; text-decoration: underline; }

@@ -1,3 +1,4 @@
+import { withoutAverageBpm } from "./average-bpm.ts"
 import { recordHttpError, clearDiagnostics } from '../../diagnostics/client.ts'
 import type { DiagnosticReference, HttpEvidence } from '../../diagnostics/client.ts'
 import type { ManufacturerPreferences } from './manufacturer-preferences.ts'
@@ -304,14 +305,14 @@ export class WorkoutApi {
   }
   // Later phases may call these typed contracts; 5A mounts no corresponding write controls.
   takeover(scope: Scope, id: string, body: { dataGeneration: string; editorDeviceId: string; expectedWriterEpoch: string }, signal: AbortSignal) { return this.call<Session>(scope, idPath(root, id) + '/takeover', 'POST', body, signal, v.session, id) }
-  snapshot(scope: Scope, id: string, body: SnapshotRequest, signal: AbortSignal) { return this.call<SnapshotAck>(scope, idPath(root, id) + '/snapshot', 'PUT', body, signal, ack, id) }
-  finish(scope: Scope, id: string, body: FinishRequest, signal: AbortSignal) { return this.call<FinishAck>(scope, idPath(root, id) + '/finish', 'POST', body, signal,
+  snapshot(scope: Scope, id: string, body: SnapshotRequest, signal: AbortSignal) { return this.call<SnapshotAck>(scope, idPath(root, id) + '/snapshot', 'PUT', withoutAverageBpm(body), signal, ack, id) }
+  finish(scope: Scope, id: string, body: FinishRequest, signal: AbortSignal) { return this.call<FinishAck>(scope, idPath(root, id) + '/finish', 'POST', withoutAverageBpm(body), signal,
     x => ack(x) && v.object(x) && x.status === 'FINISHED' && v.counter(x.currentVersion) && v.nullable(x.deletedAt, v.instant) && v.instant(x.endedAt) && v.instant(x.closedAt) && v.assessment(x.completionAssessment) && v.nullable(x.achievement, v.achievement), id) }
   resolve(scope: Scope, id: string, body: ActiveResolution, signal: AbortSignal) { return this.call<ResolutionAck>(scope, idPath(root, id) + '/approval-resolutions', 'POST', body, signal,
     x => v.object(x) && v.uuid(x.sessionId) && v.counter(x.version) && v.counter(x.writerEpoch) && v.counter(x.localRevision) && v.instant(x.lastWorkoutSyncedAt) && v.approvalResults(x.approvalResults), id) }
   resolveClosed(scope: Scope, id: string, body: ClosedResolution, signal: AbortSignal) { return this.call<ClosedResolutionAck>(scope, idPath(root, id) + '/closed-approval-resolutions', 'POST', body, signal,
     x => v.object(x) && v.uuid(x.sessionId) && v.status(x.status) && v.counter(x.version) && typeof x.changed === 'boolean' && v.approvalResults(x.approvalResults), id) }
-  records(scope: Scope, id: string, body: RecordEdit, signal: AbortSignal) { return this.call<RecordAck>(scope, idPath(root, id) + '/records', 'PATCH', body, signal, recordAck, id) }
+  records(scope: Scope, id: string, body: RecordEdit, signal: AbortSignal) { return this.call<RecordAck>(scope, idPath(root, id) + '/records', 'PATCH', withoutAverageBpm(body), signal, recordAck, id) }
   deleteSession(scope: Scope, id: string, expectedVersion: string, signal: AbortSignal) { return this.call<RecordAck>(scope, idPath(root, id), 'DELETE', { dataGeneration: scope.dataGeneration, expectedVersion }, signal, recordAck, id) }
   progressAssessment(scope: Scope, id: string, signal: AbortSignal) {
     return this.call<ProgressAssessment>(scope, idPath(root, id) + '/progress-assessment', 'GET', undefined, signal,

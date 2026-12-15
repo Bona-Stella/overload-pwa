@@ -72,7 +72,8 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
             ? '이메일로 전송된 6자리 코드를 입력해 주세요.' : '인증코드 발송 상태를 확인해 주세요.'}</p>
         <p className={styles.address}>{maskEmail(challenge.email)}</p>
       </div> : <>
-        <Button shape="control" className={styles.google} pending={busy} onClick={() => controller.googleLogin()}>
+        <p id="auth-eligibility" className={styles.eligibility}>만 14세 이상 이용할 수 있는 무료 공개 테스트베드입니다. 운영 중 데이터가 초기화될 수 있습니다.</p>
+        <Button shape="control" className={styles.google} pending={busy} aria-describedby="auth-eligibility" onClick={() => controller.googleLogin()}>
           <img src={googleG} width="18" height="18" alt="" />
           {state.pending === 'google' ? 'Google로 이동 중…' : 'Google로 계속하기'}
         </Button>
@@ -99,7 +100,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
             setNativeEmailValid(event.currentTarget.validity.valid)
           }} />
       </label>}
-      <Button variant="primary" shape="control" type="submit" disabled={!busy && submitDisabled} pending={busy}>
+      <Button variant="primary" shape="control" type="submit" disabled={!busy && submitDisabled} pending={busy} aria-describedby={challenge ? undefined : "auth-eligibility"}>
         {challenge ? state.pending === 'verify' ? '인증 중…' : verifyWait > 0 ? `${verifyWait}초 후 인증 가능` : '인증하기' :
           demo ? '데모 시작하기' : resend > 0 && !requestLimit ? `${resend}초 후 요청 가능` : '이메일로 계속하기'}
       </Button>
@@ -120,6 +121,9 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
         </Button>
       </div>
       <p>새 코드를 요청하면 기존 코드는 사용할 수 없습니다.</p>
-    </div> : <p className={styles.legal}>서비스 이용 전 {legalLink('terms', '이용약관')} 및 {legalLink('privacy', '개인정보 처리방침')}을 확인해 주세요.</p>}
+    </div> : <div className={styles.legal}>
+      <p>계속하기를 선택하면 {legalLink('terms', '이용약관')}에 동의하게 됩니다.</p>
+      <p>개인정보 처리에 관한 사항은 {legalLink('privacy', '개인정보 처리방침')}을 확인해 주세요.</p>
+    </div>}
   </section>
 }

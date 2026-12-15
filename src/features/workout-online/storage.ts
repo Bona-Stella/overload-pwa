@@ -1,3 +1,4 @@
+import { withoutAverageBpm } from "./average-bpm.ts"
 import type { Scope, Session, StartRequest } from './types.ts'
 import { newId } from '../../id.ts'
 import { withAppWrite } from '../../pwa/update-write-lock.ts'
@@ -93,13 +94,27 @@ export class WorkoutStore {
     const connection = new Promise<IDBDatabase>((resolve, reject) => {
       const factory = this.factory ?? globalThis.indexedDB
       if (!factory) { reject(new LocalStoreError(new DOMException('IndexedDB is unavailable', 'NotSupportedError'), 'open')); return }
-      const opening = factory.open(this.databaseName, 3)
+      const opening = factory.open(this.databaseName, 4)
       let failed = false
-      opening.onupgradeneeded = () => {
+      opening.onupgradeneeded = event => {
         try {
           const db = opening.result
           if (failed) { opening.transaction!.abort(); return }
-          // Opening the current version skips this transaction. Any earlier schema is disposable.
+          if (event.oldVersion === 3) {
+            const transaction = opening.transaction!
+            for (const name of ['meta', 'sessionCopies', 'localWorkouts']) {
+              const cursor = transaction.objectStore(name).openCursor()
+              cursor.onsuccess = () => {
+                const row = cursor.result
+                if (!row) return
+                const clean = withoutAverageBpm(row.value)
+                if (clean !== row.value) row.update(clean)
+                row.continue()
+              }
+            }
+            return
+          }
+          // Only pre-v3 schemas lack the current complete workout document.
           for (const name of Array.from(db.objectStoreNames)) db.deleteObjectStore(name)
           db.createObjectStore('meta')
           db.createObjectStore('startAttempts', { keyPath: ['userId', 'dataGeneration'] })
@@ -647,10 +662,10 @@ export class WorkoutStore {
     })
   }
   saveLocal(value: LocalWorkout, expectedEditVersion: string, canWrite: () => boolean) {
-    return this.persistLocal(value, expectedEditVersion, canWrite, false)
+    return this.persistLocal(withoutAverageBpm(value), expectedEditVersion, canWrite, false)
   }
   saveSyncLocal(value: LocalWorkout, expectedEditVersion: string, canWrite: () => boolean) {
-    return this.persistLocal(value, expectedEditVersion, canWrite, true)
+    return this.persistLocal(withoutAverageBpm(value), expectedEditVersion, canWrite, true)
   }
   private persistLocal(value: LocalWorkout, expectedEditVersion: string, canWrite: () => boolean, sync: boolean) {
     if (!localWorkout(value)) return Promise.reject(new LocalStoreError())
