@@ -82,9 +82,9 @@ export class WorkoutOnlineController {
   constructor(api: WorkoutApi, store: Store = new WorkoutStore(), onBoundary?: () => void, prepareGeneration?: (scope: Scope) => Promise<boolean>) {
     this.api = api; this.store = store; this.onBoundary = onBoundary; this.prepareGeneration = prepareGeneration
   }
-  switchGeneration = async (scope: Scope) => {
+  switchGeneration = async (scope: Scope, fromAnotherTab = false) => {
     if (this.owner !== scope.userId) return false
-    const cleanup = this.prepareGeneration?.(scope)
+    const cleanup = fromAnotherTab ? undefined : this.prepareGeneration?.(scope)
     this.cancel()
     this.cancelRoutineRead()
     this.cancelSettingsRead()

@@ -53,7 +53,7 @@ export class CombinationMemoStore {
   }
 
   discardEarlierGenerations(scope: Scope) {
-    return this.discardAccountGenerations(scope.userId, scope.dataGeneration)
+    return this.discardAccountGenerations(scope.userId, scope.dataGeneration, scope.resetGeneration)
   }
 
   discardWithdrawnAccount(userId: string) {
@@ -87,11 +87,11 @@ export class CombinationMemoStore {
     })
   }
 
-  private discardAccountGenerations(userId: string, generation?: string) {
-    return withAppWrite(() => this.discardGenerations(userId, generation), () => new Error('Update in progress'))
+  private discardAccountGenerations(userId: string, generation?: string, resetGeneration = generation) {
+    return withAppWrite(() => this.discardGenerations(userId, generation, resetGeneration), () => new Error('Update in progress'))
   }
 
-  private async discardGenerations(userId: string, generation?: string) {
+  private async discardGenerations(userId: string, generation?: string, resetGeneration = generation) {
     const db = await this.open()
     return new Promise<void>((resolve, reject) => {
       const tx = db.transaction(storeName, 'readwrite')
@@ -107,7 +107,7 @@ export class CombinationMemoStore {
         const keys = store.getAllKeys(IDBKeyRange.bound([userId], [userId, []]))
         keys.onsuccess = () => {
           for (const key of keys.result) {
-            if (Array.isArray(key) && (generation === undefined || counter(key[1]) && BigInt(key[1]) < BigInt(generation))) store.delete(key)
+            if (Array.isArray(key) && (resetGeneration === undefined || counter(key[1]) && BigInt(key[1]) < BigInt(resetGeneration))) store.delete(key)
           }
         }
       }

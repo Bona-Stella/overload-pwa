@@ -160,7 +160,7 @@ export class WorkoutStore {
     if (latest === 'withdrawn' || retiredWorkoutScope(scope) || counter(latest) && BigInt(scope.dataGeneration) < BigInt(latest)) throw new LocalWriteBlocked()
   }
   discardEarlierGenerations(scope: Scope) {
-    return this.discardAccountGenerations(scope.userId, scope.dataGeneration)
+    return this.discardAccountGenerations(scope.userId, scope.dataGeneration, scope.resetGeneration)
   }
   discardWithdrawnAccount(userId: string) {
     return this.discardAccountGenerations(userId)
@@ -192,13 +192,13 @@ export class WorkoutStore {
       return true
     })
   }
-  private discardAccountGenerations(userId: string, generation?: string) {
+  private discardAccountGenerations(userId: string, generation?: string, resetGeneration = generation) {
     return this.run(['meta', 'startAttempts', 'sessionCopies', 'localWorkouts'], 'readwrite', async tx => {
       const meta = tx.objectStore('meta'), mark = ['workoutGeneration', userId]
       const previous: unknown = await request(meta.get(mark))
       if (generation !== undefined && (previous === 'withdrawn' || retiredWorkoutScope({ userId, dataGeneration: generation })
         || counter(previous) && BigInt(previous) > BigInt(generation))) return
-      const discard = (value: unknown) => generation === undefined || counter(value) && BigInt(value) < BigInt(generation)
+      const discard = (value: unknown) => resetGeneration === undefined || counter(value) && BigInt(value) < BigInt(resetGeneration)
       const range = (prefix: string[]) => IDBKeyRange.bound(prefix, [...prefix, []])
       await request(meta.put(generation ?? 'withdrawn', mark))
       for (const name of ['startAttempts', 'sessionCopies', 'localWorkouts']) {

@@ -693,7 +693,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       const before = controller.getSnapshot().scope
       const scope = owner && workoutGenerationEvent(event, owner)
       if (scope && before?.userId === owner && BigInt(scope.dataGeneration) > BigInt(before.dataGeneration)) {
-        void controller.switchGeneration(scope)
+        void controller.switchGeneration(scope, true)
       }
     }
     const visible = () => {

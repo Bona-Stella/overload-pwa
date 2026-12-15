@@ -154,11 +154,15 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
         const sameIdGeneral = session({ ...scope, id: server.id, editorDeviceId: device, version: '2' })
         const conflictingSaved = await reader.saveSession(scope, sameIdGeneral)
         const stillLocal = await reader.readLocal(edited)
-        rememberWorkoutGeneration({ ...scope, dataGeneration: '2' })
+        const recovery = { ...scope, dataGeneration: '2', resetGeneration: '0' }
+        rememberWorkoutGeneration(recovery)
+        await reader.discardEarlierGenerations(recovery)
+        const preservedAfterRestore = (await reader.readLocal(edited))?.localRevision === edited.localRevision
         const retired = await new OfflineAccess(reader).source()
         const retiredWriteBlocked = await reader.saveSession(scope, server).then(() => false, error => error.name === 'LocalWriteBlocked')
         await reader.close()
         return {
+          preservedAfterRestore,
           routineId: restored?.server.initialPlan.routineId,
           periodId: restored?.workout.initialPlan.deloadOrigin.periodId === server.deloadPeriodId,
           weight: restored?.workout.snapshot.performedSets[0].weightKg,
@@ -168,7 +172,7 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
           retiredWriteBlocked,
         }
       })()`)
-      assert.deepEqual(result, { routineId: null, periodId: true, weight: '50', revision: '1', conflictingSaved: false, retired: true, retiredWriteBlocked: true })
+      assert.deepEqual(result, { preservedAfterRestore: true, routineId: null, periodId: true, weight: '50', revision: '1', conflictingSaved: false, retired: true, retiredWriteBlocked: true })
       return
     }
     await wait(() => evaluate(`typeof window.renderBoundary==="function"&&!!document.querySelector('[aria-label="운동 분석 메뉴"]')`))

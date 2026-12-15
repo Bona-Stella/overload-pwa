@@ -123,7 +123,8 @@ export class WorkoutApi {
   async readBootstrapScope(userId: string, signal: AbortSignal) {
     const result = await this.transport.workoutRequest(userId, '/api/v1/routines', 'GET', undefined, signal)
     if (!v.routineList(result.data)) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
-    const scope = { userId, dataGeneration: result.data.dataGeneration }
+    const { dataGeneration, resetGeneration } = result.data
+    const scope: Scope = { userId, dataGeneration, ...(resetGeneration === undefined ? {} : { resetGeneration }) }
     envelope(result.data, scope, result.evidence)
     return { scope, routines: result.data.routines }
   }

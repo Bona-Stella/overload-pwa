@@ -236,7 +236,7 @@ export class AuthApi {
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs)
     try {
       const response = await this.fetcher(path, { method, credentials: 'include', cache: 'no-store', redirect: 'error', signal: controller.signal,
-        headers: { Accept: 'application/json', ...(appVersion ? { 'X-App-Version': appVersion } : {}),
+        headers: { Accept: 'application/json', 'X-Workout-Recovery': '1', ...(appVersion ? { 'X-App-Version': appVersion } : {}),
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(csrf ? { [csrf.headerName]: csrf.token } : {}) },
         ...(body === undefined ? {} : { body: path === routineImportPath && typeof body === 'string' ? body : JSON.stringify(body) }) })
       evidence = httpEvidence(path, started, response)

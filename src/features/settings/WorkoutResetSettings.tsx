@@ -124,9 +124,9 @@ export function WorkoutResetSettings({ userId, active, controller, proofReturn, 
 
   async function reconcile(expected: Scope, signal: AbortSignal) {
     setUnconfirmed(expected)
-    const current = await api.readCurrentWorkoutSettings(userId, signal).catch(() => null)
+    const current = await api.readBootstrapScope(userId, signal).then(result => result.scope).catch(() => null)
     if (signal.aborted) return
-    if (current && BigInt(current.dataGeneration) > BigInt(expected.dataGeneration)) {
+    if (current && BigInt(current.resetGeneration ?? current.dataGeneration) > BigInt(expected.dataGeneration)) {
       await finish(current, false, signal)
     } else {
       setIssue('초기화 결과를 확인하지 못했어요. 연결과 로그인 상태를 확인한 뒤 현재 운동 데이터를 다시 확인해 주세요.')

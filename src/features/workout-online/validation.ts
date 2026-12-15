@@ -93,6 +93,7 @@ function routineSummary(value: unknown) {
 }
 export function routineList(v: unknown): v is RoutineList {
   return object(v) && uuid(v.userId) && counter(v.dataGeneration) && array(v.routines, routineSummary)
+    && (v.resetGeneration === undefined || counter(v.resetGeneration) && BigInt(v.resetGeneration) <= BigInt(v.dataGeneration))
     && unique(v.routines as RoutineList['routines'])
 }
 const meta=(v:Record<string,unknown>)=>(v.tag===undefined||v.tag===null||routineTags.includes(v.tag as typeof routineTags[number]))&&(v.createdAt===undefined||v.createdAt===null||instant(v.createdAt))
