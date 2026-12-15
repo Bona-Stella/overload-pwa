@@ -595,6 +595,12 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+**2026-12-15 · WORK 16 Phase F-R01 (v0.10.2).** 계정 설정의 대표 이메일 버튼을 로그인 수단과 같은 캡슐형으로 통일했다. 재인증 상태는 서버의 남은 유효시간과 보안 설정 권한을 표시한다. 세 검수 환경에서 v0.10.2, 최소 지원 v0.4.1과 동일한 worker·정적 자산을 확인했다. [로그 분석·검증·배포](reports/WORK16-PHASE-F-R01-AUTH-REVIEW.md)
+
+**2026-12-15 · WORK 16 Phase E-R01 (v0.10.1).** 정상 로그아웃 완료 카드를 제거하고 인증 화면에 공통 컨트롤을 적용했다. 재전송 간격과 요청 횟수 제한을 서버 해제 시각으로 표시하며 대표 이메일의 두 동작은 같은 너비로 나란히 배치한다. 인증 관련 프런트엔드 검사 101건과 320·393 CSS px 격리 브라우저 검증을 완료했다. Google·이메일 실연동 3000, 공통 PC 4175와 iPhone HTTPS 4176에서 동일한 v0.10.1 번들·worker·33개 정적 자산과 최소 지원 v0.4.1을 확인했다. 선택 업데이트이며 로컬 초기화는 없다. [인증 UI와 시간 계약](authentication.md#연결-api)
+
+**2026-12-15 · WORK 16 Phase C·D.** 승인된 이메일 미리보기 5종과 Backend 발송기가 같은 레이아웃·문구를 사용한다. 기존 검수 PWA v0.10.0과 최소 v0.4.1을 유지하고 세 검수 주소에 Backend 변경을 적용했다. [이메일 시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#pwa-auth-final-visual) · [발송 계약](../../../overload-server/docs/engineering/email-otp.md#승인된-인증-이메일과-변경-알림)
+
 **2026-12-15 · WORK 16 Phase B (v0.10.0).** 계정 설정의 기존 재인증 UI에서 대표 이메일을 변경하고, 별도 확인창에서 EMAIL 로그인 주소를 교체한다. 변경 후 동일 세션 소유 계정의 새 CSRF·연락처와 신원을 자동 확인한다. Google localhost:3000, PC 4175와 LAN HTTPS 4176에 같은 v0.10.0을 제공하고 최소 지원 v0.4.1을 확인했다. [UI 조작](../product/ui-ux.md#계정-설정-상세) · [검증·적용 범위](reports/WORK16-PHASE-B-EMAIL-CHANGE.md)
 
 **2026-12-13 · WORK 11 Phase B.** v0.9.1에 공통 API 오류의 상태·식별자 보존, 브라우저 초기화·렌더·저장·동기화·worker 진단, 운동 저장과 분리된 제한 큐를 적용한다. 공통 검수에서 자체 수집을 활성화한다. 기존 복구와 업데이트 정책을 사용하며 최종 오류 화면 조정은 후속 단계다. [운영 관측성](observability.md) · [구현과 검증](reports/WORK11-PHASE-B-OBSERVABILITY.md)

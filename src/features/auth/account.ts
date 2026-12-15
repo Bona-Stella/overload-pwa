@@ -7,7 +7,9 @@ export type AccountState = {
   loaded: boolean
   challenge: AccountChallenge | null
   resendAt: number
+  resendLimited?: boolean
   changeResendAt: number
+  changeResendLimited?: boolean
   verifyAt: number
   unlink: { userId: string; identity: Identity } | null
   linkForm: LinkForm | null

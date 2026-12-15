@@ -16,6 +16,7 @@ export type Contact = { status: 'VERIFIED'; maskedEmail: string; emailLoginLinke
   | { status: 'REQUIRED'; candidate?: { id: string; maskedEmail: string } }
 export type ContactForm = { identityId: string; csrf: string }
 export type LinkForm = { csrf: string }
+export type OtpRequestWait = { kind: 'RESEND_COOLDOWN' | 'REQUEST_LIMIT'; milliseconds: number }
 type Csrf = { headerName: string; token: string }
 export class AuthError extends Error {
   readonly status: number
@@ -28,7 +29,9 @@ export class AuthError extends Error {
   readonly component?: HttpEvidence['component']
   readonly occurredAt = new Date().toISOString()
   readonly diagnostic?: DiagnosticReference
-  constructor(code: string, status = 0, retryAfter = 0, stage?: HttpStage, evidence?: HttpEvidence) {
+  readonly requestWait?: OtpRequestWait
+  constructor(code: string, status = 0, retryAfter = 0, stage?: HttpStage, evidence?: HttpEvidence,
+    requestWait?: OtpRequestWait) {
     super('인증 요청을 완료하지 못했습니다.')
     this.name = 'AuthError'; this.code = code; this.status = status; this.retryAfter = retryAfter
     this.requestId = evidence?.requestId
@@ -36,11 +39,18 @@ export class AuthError extends Error {
     this.contentType = evidence?.contentType
     this.stage = stage
     this.component = evidence?.component
+    this.requestWait = requestWait
     if (stage && evidence) this.diagnostic = recordHttpError(stage, evidence)
   }
 }
 const object = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value)
+function otpRequestWait(value: unknown): OtpRequestWait | undefined {
+  if (!object(value) || (value.kind !== 'RESEND_COOLDOWN' && value.kind !== 'REQUEST_LIMIT')
+    || typeof value.retryAt !== 'string' || typeof value.checkedAt !== 'string') return
+  const milliseconds = Date.parse(value.retryAt) - Date.parse(value.checkedAt)
+  if (Number.isFinite(milliseconds) && milliseconds <= 3_600_000) return { kind: value.kind, milliseconds: Math.max(0, milliseconds) }
+}
 function retrySeconds(header: string) {
   if (/^\d+$/.test(header)) return Math.min(86400, Number(header))
   if (!/^[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(header)) return 0
@@ -245,7 +255,9 @@ export class AuthApi {
       if (!response.ok) {
         const code = object(data) && typeof data.code === 'string' && /^[A-Z_]{1,80}$/.test(data.code) ? data.code : 'REQUEST_FAILED'
         if (code === 'CSRF_INVALID' || response.status === 401) this.clearCsrf()
-        throw new AuthError(code, response.status, retryAfter, 'http', evidence)
+        const requestWait = object(data) && (code === 'OTP_RATE_LIMITED' || code === 'OTP_UNAVAILABLE')
+          ? otpRequestWait(data.requestWait) : undefined
+        throw new AuthError(code, response.status, retryAfter, 'http', evidence, requestWait)
       }
       return { status: response.status, data, contentType: response.headers.get('Content-Type'), requestId: evidence.requestId ?? null, evidence,
         ...(path === routineExportPath ? { attachment: response.headers.get('Content-Disposition') } : {}) }
@@ -309,7 +321,8 @@ export class AuthApi {
     const { status, data, evidence } = await this.post('/api/v1/auth/email-otp/request', { email })
     if (status !== 202 || !object(data) || data.status !== 'ACCEPTED' || !uuid(data.challengeId)
       || (data.localCode !== undefined && data.localCode !== true)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
-    return { challengeId: data.challengeId, localCode: data.localCode === true }
+    const requestWait = otpRequestWait(data.requestWait)
+    return { challengeId: data.challengeId, localCode: data.localCode === true, ...(requestWait ? { requestWait } : {}) }
   }
   async verifyOtp(email: string, challengeId: string, code: string, deviceId: string) {
     const { status, evidence } = await this.post('/api/v1/auth/email-otp/verify', { email, challengeId, code, deviceId })
@@ -399,7 +412,8 @@ export class AuthApi {
     const { status, data, evidence } = await this.post(candidateId ? '/api/v1/auth/reauth/email/registration/request' : '/api/v1/auth/reauth/email/request', candidateId ? { candidateId } : {})
     if (status !== 202 || !object(data) || data.status !== 'ACCEPTED' || !uuid(data.challengeId)
       || (data.localCode !== undefined && data.localCode !== true)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
-    return { challengeId: data.challengeId, localCode: data.localCode === true }
+    const requestWait = otpRequestWait(data.requestWait)
+    return { challengeId: data.challengeId, localCode: data.localCode === true, ...(requestWait ? { requestWait } : {}) }
   }
   async verifyEmailProof(challengeId: string, code: string, candidateId?: string) {
     if (!uuid(challengeId) || !/^\d{6}$/.test(code) || (candidateId !== undefined && !uuid(candidateId))) throw new AuthError('INVALID_REQUEST', 400)
@@ -413,7 +427,7 @@ export class AuthApi {
     if (status !== 202 || !object(data) || data.status !== 'ACCEPTED' || !uuid(data.challengeId)) {
       throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     }
-    return data.challengeId
+    return { challengeId: data.challengeId, requestWait: otpRequestWait(data.requestWait) }
   }
   async verifyEmailChange(email: string, challengeId: string, code: string) {
     if (!uuid(challengeId) || !/^\d{6}$/.test(code)) throw new AuthError('INVALID_REQUEST', 400)

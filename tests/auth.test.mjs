@@ -194,12 +194,13 @@ test('rapid duplicate send clicks produce one request and no timer-based resend'
   assert.equal(f.controller.getSnapshot().challenge.id, CHALLENGE)
   f.advance(600_000); assert.equal(sends, 1)
 })
-test('ambiguous send failure blocks immediate retry, clears stale challenge and never auto sends', async () => {
+test('ambiguous send failure has no guessed deadline and never auto sends', async () => {
   const f = fake(); await f.controller.start(); let sends = 0
   f.api.requestOtp = async () => { sends++; throw new AuthError('NETWORK') }
-  await f.controller.requestOtp(EMAIL); await f.controller.requestOtp(EMAIL)
+  await f.controller.requestOtp(EMAIL); f.advance(5)
   assert.equal(sends, 1); assert.equal(f.controller.getSnapshot().challenge.id, null)
-  f.controller.cancelOtp(); await f.controller.requestOtp('other@example.test'); assert.equal(sends, 1)
+  assert.equal(f.controller.getSnapshot().resendAt, 0)
+  f.controller.cancelOtp(); await f.controller.requestOtp('other@example.test'); assert.equal(sends, 2)
 })
 test('rate limits remain across cancel/address changes and honor the server retry window', async () => {
   const f = fake(); await f.controller.start(); let sends = 0
@@ -265,7 +266,7 @@ test('ambiguous verification results require read-only session recovery, never a
 test('successful logout requires server 401 and refreshes CSRF after clearing account state', async () => {
   const f = fake(); f.setSession({ userId: USER }); await f.controller.start(); await f.controller.logout()
   assert.equal(f.controller.getSnapshot().status, 'anonymous'); assert.equal(f.controller.getSnapshot().userId, null)
-  assert.deepEqual(f.calls.slice(-3), ['logout', 'session', 'csrf']); assert.equal(f.controller.getSnapshot().notice, '로그아웃했습니다.')
+  assert.deepEqual(f.calls.slice(-3), ['logout', 'session', 'csrf']); assert.equal(f.controller.getSnapshot().notice, '')
 })
 test('unconfirmed or failed logout never pretends to be signed out', async () => {
   for (const mode of ['stillAuthenticated', 'network', 'csrf']) {

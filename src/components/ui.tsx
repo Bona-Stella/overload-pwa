@@ -42,8 +42,9 @@ export function SectionHeading({ title, eyebrow, children }: { title: string; ey
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className={styles.field}><span>{label}</span>{children}</label>
 }
-export function StatusNotice({ children, error = false }: { children: ReactNode; error?: boolean }) {
-  return <p className={`notice ${error ? 'error' : ''}`} role={error ? 'alert' : 'status'}>{children}</p>
+export function StatusNotice({ children, error = false, block = false }: { children: ReactNode; error?: boolean; block?: boolean }) {
+  const Surface = block ? 'div' : 'p'
+  return <Surface className={`notice ${error ? 'error' : ''}`} role={error ? 'alert' : 'status'}>{children}</Surface>
 }
 export function Metadata({ children }: { children: ReactNode }) {
   return <span className={styles.metadata}>{children}</span>

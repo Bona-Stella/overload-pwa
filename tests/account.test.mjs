@@ -24,6 +24,28 @@ function fake(providers=['google'], initialContact={status:'VERIFIED',maskedEmai
 }
 async function open(f){await f.controller.start();await f.controller.openAccount()}
 
+test('refreshing current email proof removes revoked authority without sending a code', async () => {
+  const proof = { verifiedAt: new Date(1_800_000_000_000).toISOString(), validUntil: 1_800_000_600_000 }
+  const contact = { status: 'VERIFIED', maskedEmail: 'a•••@e•••.test', emailLoginLinked: false, emailProof: proof }
+  const f = fake(['google'], contact)
+  await open(f)
+  const readStarted = gate(), release = gate()
+  const readContact = f.api.contact
+  f.api.contact = async () => { readStarted.resolve(); await release.promise; return readContact() }
+  const abort = new AbortController()
+  const obsolete = f.controller.refreshAccountEmailProof(abort.signal)
+  await readStarted.promise
+  abort.abort()
+  f.setContact({ ...contact, emailProof: null })
+  release.resolve()
+  await obsolete
+  assert.deepEqual(f.controller.getSnapshot().account.contact.emailProof, proof)
+  await f.controller.refreshAccountEmailProof(new AbortController().signal)
+  assert.equal(f.controller.getSnapshot().account.contact.emailProof, null)
+  assert.equal(f.controller.getSnapshot().accountOpen, true)
+  assert.equal(f.controller.getSnapshot().issue, null)
+  assert.ok(!f.calls.some(call => Array.isArray(call) && call[0] === 'request'))
+})
 test('API projects only identity kinds and rejects malformed/duplicate identities',async()=>{
   const api=new AuthApi(async()=>json({identities:[{id:ID,provider:'google',email:'private@example.test',sub:'secret'}]}))
   assert.deepEqual(await api.identities(),[{id:ID,provider:'google'}])
@@ -52,7 +74,7 @@ test('representative change uses existing proof and only the verified reply refr
   f.api.requestEmailChange = async address => {
     requests++
     assert.equal(address, email)
-    return CHALLENGE
+    return { challengeId: CHALLENGE }
   }
   await f.controller.requestEmailChange(email)
   assert.equal(requests, 0)
@@ -79,7 +101,7 @@ test('representative change never replays verification after response loss', asy
   await open(f)
   await f.controller.requestEmailProof()
   await f.controller.verifyEmailProof('012345')
-  f.api.requestEmailChange = async () => CHALLENGE
+  f.api.requestEmailChange = async () => ({ challengeId: CHALLENGE })
   await f.controller.requestEmailChange('new@example.test')
   let verifies = 0
   f.api.verifyEmailChange = async () => { verifies++; throw new AuthError('NETWORK') }
@@ -174,7 +196,7 @@ test('duplicate request, cancel and route re-entry preserve resend delay; no aut
 })
 for(const error of [new AuthError('OTP_RATE_LIMITED',429,120),new AuthError('OTP_UNAVAILABLE',503),new AuthError('NETWORK'),new AuthError('CSRF_INVALID',403)])test(`request failure ${error.code} keeps authentication and never retries`,async()=>{
   const f=fake();await open(f);let sends=0;f.api.requestEmailProof=async()=>{sends++;throw error}
-  await f.controller.requestEmailProof();await f.controller.requestEmailProof();assert.equal(sends,1);assert.equal(f.controller.getSnapshot().status,'authenticated');assert.equal(f.controller.getSnapshot().account.challenge,null);assert.equal(f.controller.getSnapshot().issue.code,error.code)
+  await f.controller.requestEmailProof();f.advance(1);assert.equal(sends,1);assert.equal(f.controller.getSnapshot().status,'authenticated');assert.equal(f.controller.getSnapshot().account.challenge,null);assert.equal(f.controller.getSnapshot().issue.code,error.code)
   if(error.status===429){f.advance(60_001);await f.controller.requestEmailProof();assert.equal(sends,1)}
 })
 test('wrong OTP is not logout; 5-minute expiration and 429 block verification and resend',async()=>{

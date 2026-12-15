@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.10.2', date: '2026-12-15', notes: [
+    { title: '계정 설정', items: ['보안 설정을 변경할 수 있는지와 이메일 재인증 남은 시간을 확인할 수 있어요.'] },
+  ] },
+  { version: '0.10.1', date: '2026-12-15', notes: [
+    { title: '인증 화면', items: ['인증코드를 다시 요청할 수 있는 시간을 표시하고, 로그인과 대표 재인증 이메일 화면의 버튼을 정리했어요.'] },
+  ] },
   { version: '0.10.0', date: '2026-12-15', notes: [
     { title: '계정 설정', items: ['대표 재인증 이메일을 변경하고, 이메일 로그인 주소도 별도로 교체할 수 있어요.'] },
   ] },

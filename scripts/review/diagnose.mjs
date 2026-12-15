@@ -19,7 +19,8 @@ const directories = ['preflight', 'lifecycle-launcher', 'lifecycle-tls', 'gatewa
 const ids = ['requestId', 'proxyRequestId', 'upstreamProxyRequestId', 'clientRequestId', 'clientProxyRequestId', 'diagnosticId',
   'instanceId', 'backendInstanceId', 'previousInstanceId', 'jobRunId']
 const allowed = new Set(['schemaVersion', 'timestamp', 'level', 'service', 'component', 'category', 'event', 'buildId', 'buildVersion',
-  'releaseId', 'status', 'clientStatus', 'stage', 'method', 'route', 'durationMs', 'outcome', 'errorCode', 'exceptionType', 'causeCategory',
+  'releaseId', 'clientBuildVersion', 'clientReleaseId', 'clientOccurredAt', 'status', 'clientStatus', 'providerStatus', 'stage', 'method',
+  'route', 'durationMs', 'outcome', 'errorCode', 'exceptionType', 'causeTypes', 'causeCategory',
   'sqlState', 'writeResult', 'pid', 'parentPid', 'exitCode', 'signal', 'source', 'count', 'rollback',
   'consecutiveFailures', 'lastSuccess', 'previousPid', 'previousStage', ...ids])
 const related = new Set(values.id ? [values.id] : [])

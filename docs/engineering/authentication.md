@@ -52,16 +52,17 @@ OTP 입력은 검증 제출·성공·취소·화면 종료 때 비우며 URL·�
 |---|---|
 | GET `/api/v1/auth/session` | 일반·내부 계정은 200 `{userId}`, 공개 계정은 200 `{userId,publicDemo:true,deviceId}`, 비로그인은 401 |
 | GET `/api/v1/auth/csrf` | 200 `{headerName,token}` |
-| POST `/api/v1/auth/email-otp/request` | `{email}` → 202 `{status:"ACCEPTED",challengeId}`. 지정 고정 OTP이면 `localCode:true`를 함께 반환 |
+| POST `/api/v1/auth/email-otp/request` | `{email}` → 202 `{status:"ACCEPTED",challengeId,requestWait}`. 지정 고정 OTP는 대기 정보 없이 `localCode:true`를 반환 |
 | POST `/api/v1/auth/email-otp/verify` | `{email,challengeId,code,deviceId}` → 204, 새 세션 재조회 |
 | POST `/api/v1/auth/logout` | CSRF + `{}` → 204, session 401 확인 및 새 CSRF |
 | GET `/oauth2/authorization/google?deviceId=<UUID>` | 버튼의 top-level navigation, fetch 사용 안 함 |
 
 신규 로그인 요청의 기기 UUID는 계정 인증 전에 같은 출처의 운동 IndexedDB에서 확인한다. 공개 계정에서는 서버가 로그인 세션에 발급하고 세션 조회가 반환한 기기 UUID를 운동 편집에 사용한다. 로그인 소유권은 인증 결과로 결정한다. 모든 POST는 서버가 준 CSRF 헤더를 사용한다. 204 검증/로그아웃 뒤에는 기존 토큰을 비우고 새로 조회한다.
 403 CSRF_INVALID에서도 토큰을 비우며 쓰기 재시도는 사용자가 명시적으로 요청할 때만 한다.
-요청 중 중복 클릭을 막고 일반 OTP의 5분·60초는 안내용 타이머로 표시한다. 지정 고정 OTP는 발급·재발급 대기 없이 챌린지 만료와 검증 시도 보호를 적용한다. 429 Retry-After는 해당 재요청 또는 검증 대기시간에 반영한다. [지정 OTP 정책](../../../overload-server/docs/engineering/email-otp.md#지정-카탈로그-개발-계정의-공통-이메일-otp)
+요청 중 중복 클릭을 막고 일반 OTP의 5분 유효시간을 표시한다. 로그인·대표 이메일 최초 등록·재인증·변경의 일반 발급은 서버 `requestWait`의 `retryAt`과 `checkedAt` 차이를 사용한다. 재전송 간격은 버튼에 초 단위로 표시하고, 요청 횟수 제한은 별도 안내에 분·초 단위로 표시한다. 서버는 적용 중인 제한 중 가장 늦은 해제 시각을 반환한다. 지정 고정 OTP는 발급·재발급 대기 없이 챌린지 만료와 검증 시도 보호를 적용한다. [지정 OTP 정책](../../../overload-server/docs/engineering/email-otp.md#지정-카탈로그-개발-계정의-공통-이메일-otp)
 주소 변경/취소로 현재 메모리의 대기시간을 우회하지 않는다. 새로고침 후에도 서버 제한은 그대로 적용된다.
-요청 실패·타임아웃·응답 불확실 시 자동 재발송하지 않는다. 새 challenge가 수락되지 않았으면 코드 검증을 허용하지 않는다.
+정상 로그아웃이 확인되면 로그인 화면으로 돌아간다. 별도의 완료 안내를 표시하지 않는다. 세션 만료와 다른 기기에서 종료된 세션에는 기존 안내를 사용한다.
+요청 실패·타임아웃·응답 불확실 시 자동 재발송하지 않고 서버 대기 정보가 없으면 임의 카운트다운을 표시하지 않는다. 새 challenge가 수락되지 않았으면 코드 검증을 허용하지 않는다.
 코드 검증의 429는 검증 버튼과 발송 모두 Retry-After까지 막는다. 검증 결과가 네트워크/5xx 등으로 불확실하면
 challenge를 비우고 연결 확인 상태에서 서버 세션만 재조회한다. 소비됐을 수 있는 OTP를 자동/무조건 재제출하지 않는다.
 백엔드는 오답·만료를 모두 OTP_INVALID로 응답한다. 임의의 별도 서버 오류를 만들지 않고, 프론트의 알려진 5분 만료만 별도 안내한다.
@@ -135,7 +136,7 @@ Vite는 이 경로도 기존 loopback API target에 프록시한다.
 후보만 있으면 계속 REQUIRED다. 사용자가 후보 발급을 요청하고 OTP를 검증해야 VERIFIED가 된다. 후보가 생긴 뒤에는 기존 등록 취소를 사용할 수 있다.
 EMAIL-only REQUIRED는 정상 EMAIL OTP 재로그인으로 실제 소유권을 다시 입증하도록 안내하며 새 등록 API를 만들지 않는다.
 
-연락처 응답의 `emailProof`는 서버가 현재 세션과 대표 주소에 대해 검증한 `verifiedAt`·`valid`·`expiresAt`·`checkedAt`이다. 재인증 성공 후 회전된 세션으로 이를 읽고, 화면 재진입이나 복귀에서도 다시 읽는다. 화면은 서버가 제공한 남은 시간으로 만료를 표시한다. 현재 세션의 증명이 없으면 성공으로 표시하지 않는다. 일반 Google 로그인, 대표 이메일 등록 시각, 다른 기기 증명은 표시 근거가 아니다. 진행 중 응답의 계정·세대 검사는 유지한다.
+연락처 응답의 `emailProof`는 서버가 현재 세션과 대표 주소에 대해 검증한 `verifiedAt`·`valid`·`expiresAt`·`checkedAt`이다. 재인증 성공 후 회전된 세션으로 이를 읽고, 화면 재진입이나 복귀에서도 다시 읽는다. `이메일 재인증 상태`는 현재 보안 설정 변경 권한을 표시한다. 유효한 증명에 서버 기준 `MM:SS`를 표시하고, 만료되거나 서버가 효력을 거둔 경우 `재인증 필요`로 전환한다. 계정 설정을 보고 있으면 기존 소유권 검증을 사용해 30초 간격과 화면 복귀 시 유효한 증명을 읽기 전용으로 다시 확인한다. 만료나 효력 상실에 별도의 알림을 띄우지 않는다. 일반 Google 로그인, 대표 이메일 등록 시각, 다른 기기 증명은 표시 근거가 아니다. 진행 중 응답의 계정·세대 검사는 유지한다.
 
 320px 약관은 인증 전용 `.auth-legal` 세로 배치를 사용하며 375px 이상은 기존 가로 배치를 유지한다.
 공통 `.row > button`, 운동 소스/데모 저장소/Task 005.5 목업은 변경하지 않는다.

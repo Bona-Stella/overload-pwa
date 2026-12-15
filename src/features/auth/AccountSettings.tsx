@@ -5,7 +5,9 @@ import { usePageRead } from '../../app/usePageRead.ts'
 import { readFailure } from '../../app/read-deadline.ts'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
-import { Button, Card } from '../../components/ui.tsx'
+import { Button, Card, StatusNotice } from '../../components/ui.tsx'
+import ui from '../../components/ui.module.css'
+import { OtpRequestLimit } from './AuthFeedback.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
@@ -30,7 +32,28 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
   const clock = Math.max(now, state.updatedAt)
   const verified = contact?.status === 'VERIFIED'
   const proof = verified && state.pending !== 'restore' ? contact.emailProof : null
-  const recent = proof?.validUntil != null && clock <= proof.validUntil
+  const proofSeconds = proof?.validUntil == null ? 0 : Math.max(0, Math.ceil((proof.validUntil - clock) / 1000))
+  const recent = proofSeconds > 0
+  const monitorProof = recent && !busy
+  useEffect(() => {
+    if (!controller || !monitorProof) return
+    const abort = new AbortController()
+    let refreshing = false
+    const refresh = async () => {
+      if (refreshing || document.visibilityState !== 'visible') return
+      refreshing = true
+      try { await controller.refreshAccountEmailProof(abort.signal) }
+      finally { refreshing = false }
+    }
+    const timer = window.setInterval(() => void refresh(), 30_000)
+    const visible = () => { void refresh() }
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      abort.abort()
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [controller, monitorProof])
   const changing = !proofOnly && changeDraft !== null
   const challenge = account.challenge?.changeEmail && (!changing || !recent) ? null : account.challenge
   const challengeId = challenge?.id
@@ -40,6 +63,9 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
   const setCode = (code: string) => setEntry({ challengeId, code })
   const wait = Math.max(0, Math.ceil((account.resendAt - clock) / 1000))
   const changeWait = Math.max(0, Math.ceil((account.changeResendAt - clock) / 1000))
+  const proofLimit = account.resendLimited ? wait : 0
+  const changeLimit = account.changeResendLimited ? changeWait : 0
+  const requestLimit = changing && recent ? changeLimit : proofLimit
   const requestingChange = state.pending === 'email-change-request'
   const verifyWait = Math.max(0, Math.ceil((account.verifyAt - clock) / 1000))
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - clock) / 1000)) : 0
@@ -58,7 +84,8 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
   const deviceFeedback = useSuccessToast(!devicesOpen && !proofOnly ? state.userId : null)
   const success = state.accountSuccess
   const issueTone = state.issue?.code === 'EMAIL_LINK_STATUS_UNCONFIRMED' ? 'warning' : state.issue?.tone ?? 'error'
-  const feedback = useReadErrorToast(account.loaded && !busy && !challenge && !devicesOpen ? state.issue?.message : null, issueTone)
+  const issueMessage = requestLimit > 0 && state.issue?.code === 'OTP_RATE_LIMITED' ? undefined : state.issue?.message
+  const feedback = useReadErrorToast(account.loaded && !busy && !challenge && !devicesOpen ? issueMessage : null, issueTone)
   useEffect(() => {
     if (devicesOpen && success) controller?.dismissAccountSuccess(success.id)
   }, [controller, devicesOpen, success])
@@ -97,14 +124,14 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
         </div>
         {verified ? <>
           <AccountItem icon="email" title={contact.maskedEmail} description="계정 재인증에 사용하는 이메일" />
-          <div className={styles.divider}>
-            {(!changing || !recent) && <Button className={styles.action} disabled={!controller || wait > 0 && !requestingProof}
+          {(!changing || !recent) && <div className={`${styles.divider} ${!proofOnly && !changing ? ui.actionPair : ''}`}>
+            <Button className={styles.action} disabled={!controller || wait > 0 && !requestingProof}
               pending={busy} loading={requestingProof} keepLabelDuringLoading onClick={() => { clear(); void controller?.requestEmailProof() }}>
-              <AccountIcon name="email" />{wait > 0 && !requestingProof ? `${wait}초 후 요청 가능` : '이메일로 재인증'}
-            </Button>}
+              <AccountIcon name="email" />{wait > 0 && !proofLimit && !requestingProof ? `${wait}초 후 요청 가능` : '이메일로 재인증'}
+            </Button>
             {!proofOnly && !changing && <Button className={styles.action} disabled={!controller} pending={busy}
               onClick={() => { clear(); setChangeDraft({ email: '', requested: false }) }}>대표 이메일 변경</Button>}
-          </div>
+          </div>}
           {changing && controller && <>
             <AccountNote>{recent ? '대표 이메일을 바꿔도 로그인 주소는 유지돼요.' : '먼저 기존 대표 이메일로 재인증해 주세요.'}</AccountNote>
             {recent && <form className="stack" onSubmit={event => {
@@ -113,14 +140,14 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
               clear()
               void controller.requestEmailChange(changeDraft.email)
             }}>
-              <label htmlFor="changed-contact-email">새 대표 이메일
-                <input id="changed-contact-email" type="email" maxLength={254} required autoComplete="off" autoCapitalize="none"
+              <label className={ui.field} htmlFor="changed-contact-email">새 대표 이메일
+                <input className={ui.input} id="changed-contact-email" type="email" maxLength={254} required autoComplete="off" autoCapitalize="none"
                   spellCheck={false} value={changeDraft.email} disabled={busy || !!challenge?.changeEmail}
                   onChange={event => setChangeDraft({ ...changeDraft, email: event.target.value })} />
               </label>
               <Button type="submit" variant="primary" className="full" disabled={!changeDraft.email || changeWait > 0 && !requestingChange}
                 pending={busy} loading={requestingChange} keepLabelDuringLoading>
-                {changeWait > 0 && !requestingChange ? `${changeWait}초 후 요청 가능` : challenge?.changeEmail ? '인증코드 다시 요청' : '새 이메일로 인증코드 요청'}
+                {changeWait > 0 && !changeLimit && !requestingChange ? `${changeWait}초 후 요청 가능` : challenge?.changeEmail ? '인증코드 다시 요청' : '새 이메일로 인증코드 요청'}
               </Button>
             </form>}
             <Button type="button" variant="quiet" className="full" pending={busy} loading={state.pending === 'email-change-cancel'}
@@ -130,7 +157,7 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
           : contact ? <><p className="notice">대표 이메일 등록 필요</p><p className="muted small">재인증에 사용할 이메일을 확인해 주세요.</p>
             {contact.status === 'REQUIRED' && contact.candidate ? <><AccountItem icon="email" title={contact.candidate.maskedEmail} description="등록할 이메일" />
               <p className="muted small">이 이메일로 받은 인증코드를 입력하면 등록돼요.</p>
-              <Button variant="primary" className="full" disabled={!controller || wait > 0 && !requestingProof} pending={busy} loading={requestingProof} keepLabelDuringLoading onClick={() => { clear(); void controller?.requestEmailProof() }}>{wait > 0 && !requestingProof ? `${wait}초 후 요청 가능` : '후보 이메일로 등록 코드 요청'}</Button></>
+              <Button variant="primary" className="full" disabled={!controller || wait > 0 && !requestingProof} pending={busy} loading={requestingProof} keepLabelDuringLoading onClick={() => { clear(); void controller?.requestEmailProof() }}>{wait > 0 && !proofLimit && !requestingProof ? `${wait}초 후 요청 가능` : '후보 이메일로 등록 코드 요청'}</Button></>
               : account.identities.filter(value => value.provider === 'google').length > 1 ? <p className="muted small">연결된 Google 계정이 여러 개라 지금은 등록할 이메일을 확인할 수 없어요.</p>
               : account.identities.some(value => value.provider === 'google') ? <>
                 <p className="muted small">연결된 Google 계정에서 이메일을 확인한 뒤 인증코드를 받아요.</p>
@@ -155,6 +182,7 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
                 : <p className="muted small">로그인 수단을 확인할 수 없어 등록을 시작할 수 없습니다. 계정 정보를 다시 조회해 주세요.</p>}
             {contact.status === 'REQUIRED' && contact.candidate && <Button className="full" disabled={!controller} pending={busy} loading={state.pending === 'cancel-registration'} keepLabelDuringLoading onClick={() => { clear(); void controller?.cancelRegistration() }}>대표 이메일 등록 취소</Button>}
           </> : <AccountNote>대표 이메일 정보를 확인할 수 없습니다. 계정 정보를 새로 확인해 주세요.</AccountNote>}
+        <OtpRequestLimit seconds={requestLimit} />
         {challenge && controller && <form className={`stack ${styles.divider}`} onSubmit={event => {
           event.preventDefault()
           const value = code
@@ -164,23 +192,22 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
           })
         }}>
           <h2>{challenge.changeEmail ? '대표 이메일 변경 코드' : challenge.candidateId ? '대표 이메일 등록 코드' : '이메일 재인증 코드'}</h2>
-          <label htmlFor="account-code">6자리 인증코드<input id="account-code" className="auth-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} disabled={busy || !remaining || verifyWait > 0} aria-describedby="account-code-hint auth-feedback" onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
-          <p className="muted small" id="account-code-hint">{remaining ? `남은 시간 ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` : '코드가 만료됐어요'} · 최대 5회 입력 · {challenge.localCode ? '즉시 재요청 가능' : '60초 후 재요청'}</p>
-          {state.issue && <p className="notice error" id="auth-feedback" role="alert">{state.issue.message}</p>}
+          <label className={ui.field} htmlFor="account-code">6자리 인증코드<input id="account-code" className={`${ui.input} auth-code`} type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} disabled={busy || !remaining || verifyWait > 0} aria-describedby="account-code-hint auth-feedback" onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
+          <p className="muted small" id="account-code-hint">{remaining ? `남은 시간 ${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` : '코드가 만료됐어요'} · 최대 5회 입력</p>
+          {issueMessage && <div id="auth-feedback"><StatusNotice error>{issueMessage}</StatusNotice></div>}
           {!state.issue && state.notice && <p className="muted small" id="auth-feedback" role="status">{state.notice}</p>}
           <Button type="submit" variant="primary" className="full" disabled={code.length !== 6 || !remaining || verifyWait > 0} pending={busy} loading={state.pending === 'proof-verify'} keepLabelDuringLoading>{verifyWait > 0 ? `${verifyWait}초 후 코드 확인` : challenge.changeEmail ? '코드 확인 및 변경' : '코드 확인'}</Button>
           {!challenge.changeEmail && <Button data-close-text type="button" variant="quiet" pending={busy} onClick={() => { clear(); if (proofOnly && onBack) onBack(); else controller.clearAccountCode() }}>코드 입력 닫기</Button>}
         </form>}
       </Card>
       {!proofOnly && <><Card className={styles.card}>
-        <div className={styles.heading}><h2>최근 이메일 재인증</h2>
-          <AccountStatus positive={recent}>{recent ? '최근 확인됨' : '확인 필요'}</AccountStatus>
+        <div className={styles.heading}><h2>이메일 재인증 상태</h2>
+          <AccountStatus positive={recent}>{recent ? '확인 완료' : '재인증 필요'}</AccountStatus>
         </div>
         <AccountItem icon="shield"
-          title={recent ? '이메일 재인증을 완료했어요.' : proof ? '이메일 재인증이 만료됐어요.' : '현재 세션에서 확인된 이메일 재인증이 없어요.'}
-          description={proof
-            ? new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(proof.verifiedAt))
-            : '중요한 계정 변경 전에 재인증이 필요할 수 있어요.'} />
+          title={recent ? '보안 설정을 변경할 수 있어요.' : '보안 설정 변경 시 재인증이 필요해요.'}
+          description={recent ? `남은 시간 ${String(Math.floor(proofSeconds / 60)).padStart(2, '0')}:${String(proofSeconds % 60).padStart(2, '0')}`
+            : '재인증 후 10분간 유효해요.'} />
       </Card>
       <Card className={`${styles.card} ${styles.devices}`}>
         <Button variant="quiet" className={styles.deviceLink} ref={devicesLink} pending={busy || openingDevices} disabled={changing}

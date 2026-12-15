@@ -59,6 +59,17 @@ test('OTP uses one numeric/autofill field and displays the current validity and 
   assert.match(login({ ...state, challenge: { ...state.challenge, expiresAt: NOW } }), /코드 만료/)
   assert.match(login({ ...state, pending: 'request' }), /인증코드를 보내는 중/)
 })
+test('request limit shows the exact minute and second countdown and releases resend at zero', () => {
+  const state = { ...initial, resendLimited: true, resendAt: NOW + 872_000,
+    challenge: { id: null, email: 'athlete@example.test', expiresAt: NOW + 300_000 } }
+  const limited = login(state)
+  assert.match(limited, /지금은 더 요청할 수 없어요\./)
+  assert.match(limited, /14분 32초 후 다시 시도해 주세요\./)
+  assert.match(limited, /<button[^>]*disabled=""[^>]*>재전송/)
+  const released = login({ ...state, updatedAt: state.resendAt })
+  assert.doesNotMatch(released, /지금은 더 요청할 수 없어요|<button[^>]*disabled=""[^>]*>재전송/)
+  assert.match(released, /<button[^>]*>재전송/)
+})
 test('a stale interval tick cannot display 5:01 or a spurious 61-second resend delay', () => {
   const html = login({ ...initial, updatedAt: NOW + 500, resendAt: NOW + 60_500, challenge: { id: 'test', email: 'athlete@example.test', expiresAt: NOW + 300_500 } })
   assert.match(html, /5:00/); assert.match(html, /60초 후 재전송/); assert.doesNotMatch(html, /5:01|61초 후/)
@@ -100,7 +111,8 @@ test('initial checking, connection failure, processing and logged-out states sta
   assert.match(render({ ...initial, status: 'checking' }), /class="sr-only">로그인 상태를/)
   const offline = render({ ...initial, status: 'unavailable', userId: 'known-user', issue: { message: '연결 실패', code: 'NETWORK' } })
   assert.match(offline, /로그인 상태 다시 확인/); assert.doesNotMatch(offline, /Google로 계속하기|로그아웃했습니다|known-user/)
-  assert.match(render({ ...initial, notice: '로그아웃했습니다.' }), /로그아웃했습니다/)
+  assert.doesNotMatch(render(initial), /로그아웃했습니다/)
+  assert.match(render({ ...initial, issue: { code: 'SESSION_REVOKED', message: '다른 기기에서 로그아웃했어요.' } }), /다른 기기에서 로그아웃했어요/)
   assert.match(login({ ...initial, pending: 'google' }), /Google로 이동 중/)
 })
 test('login and OTP render the same official wordmark and slogan', () => {
@@ -143,12 +155,24 @@ test('proof OTP field, local expiration, resend wait and verification budget are
   assert.match(accountHtml({...account,verifyAt:NOW+120_000}),/120초 후 코드 확인/)
   assert.match(accountHtml({...account,challenge:{id:ID,expiresAt:NOW}}),/코드가 만료됐어요/)
 })
-test('recent email proof displays the current session timestamp and becomes invalid at expiry',()=>{
-  const proof = { verifiedAt: new Date(NOW - 600_000).toISOString(), validUntil: NOW }
+test('email proof shows current permission and identical pending states after expiry or revocation', () => {
+  const proof = { verifiedAt: new Date(NOW - 508_000).toISOString(), validUntil: NOW + 92_000 }
   const contact = { status: 'VERIFIED', maskedEmail: 'a•••@e•••.test', emailLoginLinked: true, emailProof: proof }
-  assert.match(accountHtml({contact}),/이메일 재인증을 완료했어요/)
-  assert.match(accountHtml({contact}, {updatedAt: NOW + 1}),/이메일 재인증이 만료됐어요/)
-  assert.match(accountHtml({contact: {...contact, emailProof: null}}),/현재 세션에서 확인된 이메일 재인증이 없어요/)
+  const valid = accountHtml({ contact })
+  assert.match(valid, /이메일 재인증 상태/)
+  assert.match(valid, /data-positive="true"[^>]*>.*확인 완료/s)
+  assert.match(valid, /보안 설정을 변경할 수 있어요/)
+  assert.match(valid, /남은 시간 01:32/)
+  const expired = accountHtml({ contact }, { updatedAt: proof.validUntil })
+  const missing = accountHtml({ contact: { ...contact, emailProof: null } })
+  for (const html of [expired, missing]) {
+    assert.match(html, /재인증 필요/)
+    assert.match(html, /보안 설정 변경 시 재인증이 필요해요/)
+    assert.match(html, /재인증 후 10분간 유효해요/)
+    assert.doesNotMatch(html, /남은 시간|확인 완료|이메일 재인증이 만료/)
+  }
+  assert.match(valid, /<button[^>]*data-action-shape="pill"[^>]*>[\s\S]*?이메일로 재인증<\/button>/)
+  assert.match(valid, /<button[^>]*data-action-shape="pill"[^>]*>대표 이메일 변경<\/button>/)
 })
 test('account shows the two masked emails and offers replacement only with a current proof and one identity', () => {
   const contact = { status: 'VERIFIED', maskedEmail: 'n•••@e•••.test', emailLoginLinked: false,

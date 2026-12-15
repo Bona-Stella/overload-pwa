@@ -225,8 +225,8 @@ Onyx 전역 배경과 Dusty Blue `--accent`를 사용한다. 루틴에 한정된
 - 인증 화면은 Onyx 바탕과 공식 흰색 OVERLOAD 워드마크를 사용한다. 워드마크는 원본 비율을 유지하며 최대 너비 250px이다. 슬로건은 `기록하고, 더 강해지다.`다. Google 버튼, 이메일·OTP 입력과 주요 버튼의 외곽은 동일한 폭에 높이 50px, 모서리 12px, 테두리 1px로 맞춘다. 폼 간격은 12px이며 주요 버튼은 Dusty Blue, OTP 만료는 기존 오류 토큰을 사용한다. [공통 인증 화면 스타일](../../src/features/auth/LoginScreens.module.css)
 - Electric Blue는 검은 바탕의 두 줄 앱 아이콘과 인증 이메일 워드마크에 사용한다. 기본 192·512px, Maskable 512px, Apple Touch 180px를 제공하며 별도 SVG favicon은 기존 정책을 유지한다. 인증 이메일 미리보기는 검은 헤더, Off White 인증번호, 최종 슬로건을 사용한다. [매니페스트](../../public/manifest.webmanifest) · [로그인·회원가입](../../scripts/review/otp-login-preview.html) · [최초 등록](../../scripts/review/otp-contact-enroll-preview.html) · [재인증](../../scripts/review/otp-reauth-preview.html) · [이메일 변경](../../scripts/review/otp-contact-change-preview.html) · [변경 완료 알림](../../scripts/review/security-contact-changed-preview.html)
 
-- 다섯 로컬 HTML은 승인된 파란 워드마크 PNG를 포함하며, 이미지 차단 시 OVERLOAD 대체 텍스트를 제공한다. 공통 레이아웃과 인증코드·변경 완료 본문의 원본은 [미리보기 생성 파일](../../scripts/review/render-email-previews.mjs)이다.
-- 메일 연결 시 상세 정보는 서버의 요청 시각과 기존 신뢰 프록시·기기 식별 계약에서 가져온다. 변경 완료 알림은 기존 대표 이메일로 보내며 확정 시각과 변경 전·후 마스킹 주소를 사용한다. 확인할 수 없는 값은 **확인 불가**로 표시한다. User-Agent 원문과 위치는 표시하지 않는다. [서버 세션과 신뢰 프록시](../../../overload-server/docs/engineering/security-session.md#이메일-저장과-신뢰-프록시)
+- 다섯 로컬 HTML은 승인된 파란 워드마크 PNG를 포함하며, 이미지 차단 시 OVERLOAD 대체 텍스트를 제공한다. 메일과 미리보기는 [Backend 공통 레이아웃](../../../overload-server/src/main/resources/auth-email/layout.html)과 같은 승인 문구를 사용한다. [미리보기 생성 파일](../../scripts/review/render-email-previews.mjs)
+- 상세 정보는 서버의 요청 시각과 기존 신뢰 프록시·기기 식별 계약에서 가져온다. 변경 완료 알림은 기존 대표 이메일로 보내며 확정 시각과 변경 전·후 마스킹 주소를 사용한다. 확인할 수 없는 값은 **확인 불가**로 표시한다. User-Agent 원문과 위치는 표시하지 않는다. [서버 세션과 신뢰 프록시](../../../overload-server/docs/engineering/security-session.md#이메일-저장과-신뢰-프록시)
 
 ## 13. 설정 메인과 계정 설정 — 2026-11-18
 
