@@ -6,7 +6,7 @@ import wordmark from '../../assets/OVERLOAD_white_transparent_4x.png'
 import googleG from '../../assets/google-g.png'
 import { AuthFeedback } from './AuthFeedback.tsx'
 import { isLoginEmail } from './controller.ts'
-import { maskEmail } from './email-display.ts'
+import { isPublicDemoEmail, maskEmail } from './email-display.ts'
 import type { AuthController, AuthState } from './controller.ts'
 import { legalPaths } from './legal-document.ts'
 import type { LegalDocument } from './legal-document.ts'
@@ -42,12 +42,13 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
   }, [hidden, otp])
   const clock = Math.max(now, state.updatedAt ?? now)
   const resend = Math.max(0, Math.ceil((state.resendAt - clock) / 1000))
-  const requestLimit = state.resendLimited ? resend : 0
+  const demo = !challenge && isPublicDemoEmail(email)
+  const requestLimit = !demo && state.resendLimited ? resend : 0
   const verifyWait = Math.max(0, Math.ceil(((state.verifyAt ?? 0) - clock) / 1000))
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - clock) / 1000)) : 0
   const codeDisabled = busy || !challenge?.id || remaining === 0 || verifyWait > 0
   const submitDisabled = challenge ? codeDisabled || code.length !== 6 :
-    busy || resend > 0 || !nativeEmailValid || !isLoginEmail(email.trim())
+    busy || !demo && resend > 0 || !nativeEmailValid || !isLoginEmail(email.trim())
   const legalLink = (document: LegalDocument, label: string) => <a href={legalLinks[document]} onClick={event => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
@@ -100,7 +101,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
       </label>}
       <Button variant="primary" shape="control" type="submit" disabled={!busy && submitDisabled} pending={busy}>
         {challenge ? state.pending === 'verify' ? '인증 중…' : verifyWait > 0 ? `${verifyWait}초 후 인증 가능` : '인증하기' :
-          resend > 0 && !requestLimit ? `${resend}초 후 요청 가능` : '이메일로 계속하기'}
+          demo ? '데모 시작하기' : resend > 0 && !requestLimit ? `${resend}초 후 요청 가능` : '이메일로 계속하기'}
       </Button>
     </form>
 

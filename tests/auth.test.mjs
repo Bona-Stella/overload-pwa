@@ -26,6 +26,44 @@ function fake() {
   return { api, calls, controller, navigations, setSession: value => { session = value }, advance: ms => { now += ms } }
 }
 
+test('public DEMO uses one CSRF-protected login and confirms the server device without OTP', async () => {
+  const h = fake()
+  h.api.loginPublicDemo = async email => {
+    h.calls.push(['demo', email])
+    h.setSession({ userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE })
+  }
+  await h.controller.start()
+  h.calls.length = 0
+  await h.controller.requestOtp(' demo@OVERLOAD.TEST ')
+  assert.deepEqual(h.calls, [['demo', 'demo@overload.test'], 'session', 'csrf'])
+  assert.equal(h.controller.getSnapshot().status, 'authenticated')
+  assert.equal(h.controller.getSnapshot().publicDemoDeviceId, DEVICE)
+  assert.equal(h.controller.getSnapshot().challenge, null)
+
+  const requests = []
+  const api = new AuthApi(async (path, options) => {
+    requests.push({ path, method: options.method, headers: options.headers, body: options.body })
+    return path.endsWith('/csrf') ? json(csrf) : new Response(null, { status: 204 })
+  })
+  await api.loginPublicDemo('demo@overload.test')
+  assert.deepEqual(requests.map(r => r.path), ['/api/v1/auth/csrf', '/api/v1/auth/public-demo/login'])
+  assert.equal(requests[1].method, 'POST')
+  assert.equal(requests[1].headers['X-CSRF-TOKEN'], csrf.token)
+  assert.deepEqual(JSON.parse(requests[1].body), { email: 'demo@overload.test' })
+})
+
+test('disabled public DEMO remains on the existing email screen without falling back to OTP', async () => {
+  const h = fake()
+  h.api.loginPublicDemo = async () => { throw new AuthError('PUBLIC_DEMO_UNAVAILABLE', 503) }
+  await h.controller.start()
+  await h.controller.requestOtp('demo@overload.test')
+  assert.equal(h.controller.getSnapshot().status, 'anonymous')
+  assert.equal(h.controller.getSnapshot().challenge, null)
+  assert.equal(h.controller.getSnapshot().issue.code, 'PUBLIC_DEMO_UNAVAILABLE')
+  await h.controller.requestOtp(EMAIL)
+  assert.ok(h.calls.some(call => Array.isArray(call) && call[0] === 'request' && call[1] === EMAIL))
+})
+
 test('settings account summary uses verified masked contact and linked methods without opening account settings', async () => {
   const { api, controller, setSession } = fake()
   setSession({ userId: USER, tier: 'FREE' })

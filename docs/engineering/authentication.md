@@ -184,4 +184,4 @@ UUID는 내부 선택값이며 URL/표시용으로 쓰지 않는다. OTP·CSRF·
 
 ## 세션과 계정 등급
 
-`AuthApi.session`은 서버 `GET /api/v1/auth/session`의 `userId`와 `tier`를 검증한다. 공개 체험 세션은 `tier: "TEST"`, `publicDemo: true`, 기기 UUID를 받는다. `AuthController`가 인증 메모리 상태에 등급을 보관하고 세션과 소유권을 재확인할 때 갱신한다. 설정 메인은 이 값을 계정명 옆에 표시한다. 로그인 방식·고정 OTP·세션 유지 정책은 해당 기존 계약을 따른다. [서버 판정과 응답](../../../overload-server/docs/engineering/security-session.md#계정-등급과-기능-권한)
+`AuthApi.session`은 서버 `GET /api/v1/auth/session`의 `userId`와 `tier`를 검증한다. 공개 체험 세션은 `tier: "TEST"`, `publicDemo: true`, 기기 UUID를 받는다. `AuthController`가 인증 메모리 상태에 등급을 보관하고 세션과 소유권을 재확인할 때 갱신한다. 설정 메인은 이 값을 계정명 옆에 표시한다. 공개 체험 주소는 기존 이메일 화면에서 **데모 시작하기**로 제출한다. 전용 POST 이후 새 세션의 TEST 등급과 서버 발급 기기를 확인하고 CSRF를 다시 읽는다. 일반 이메일과 지정 내부 계정은 기존 OTP 경로를 사용한다. [서버 판정과 응답](../../../overload-server/docs/engineering/security-session.md#계정-등급과-기능-권한)

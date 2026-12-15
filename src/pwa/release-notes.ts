@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.12.1', date: '2026-12-15', notes: [
+    { title: '공개 체험', items: ['공개 체험 이메일을 입력하고 데모 시작하기를 누르면 인증코드 없이 시작할 수 있어요.'] },
+  ] },
+  { version: '0.12.0', date: '2026-12-15', notes: [
+    { title: '공개 체험', items: ['한국 시간 자정마다 공개 체험의 루틴과 운동 기록을 기준 상태로 되돌려요.'] },
+  ] },
   { version: '0.11.0', date: '2026-12-15', notes: [
     { title: '운동 데이터 보호', items: ['서버 복원 후 이전 기기의 미전송 운동이 다시 전송되지 않도록 보호해요.'] },
   ] },

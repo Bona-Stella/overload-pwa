@@ -317,6 +317,11 @@ export class AuthApi {
       throw error
     }
   }
+  async loginPublicDemo(email: string) {
+    const { status, evidence } = await this.post('/api/v1/auth/public-demo/login', { email })
+    if (status !== 204) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
+    this.clearCsrf()
+  }
   async requestOtp(email: string) {
     const { status, data, evidence } = await this.post('/api/v1/auth/email-otp/request', { email })
     if (status !== 202 || !object(data) || data.status !== 'ACCEPTED' || !uuid(data.challengeId)

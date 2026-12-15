@@ -2,7 +2,7 @@ import { deloadPreviewRequest, deloadWriteRequest, exerciseDemoRequest, workoutR
 import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
 import { combinationMemoRoot } from '../workout-online/combination-memo-contract.ts'
 import { AuthApi, AuthError } from './api.ts'
-import { maskEmail } from './email-display.ts'
+import { isPublicDemoEmail, maskEmail, publicDemoEmail } from './email-display.ts'
 import { emptyAccount } from './account.ts'
 import type { AccountState } from './account.ts'
 import type { AccountTier, ContactForm, DeviceLogout, Identity, LoginDevices, ServerSession } from './api.ts'
@@ -65,6 +65,7 @@ export function authIssue(error: unknown): AuthIssue {
   else if (e.code === 'EMAIL_UNCHANGED') message = '현재 주소와 같은 이메일이에요.'
   else if (e.code === 'CONTACT_CHANGED') message = '대표 이메일이 변경됐어요. 주소를 확인한 뒤 다시 선택해 주세요.'
   else if (e.code === 'EMAIL_REPLACEMENT_REQUIRED') message = '이메일 로그인이 이미 연결돼 있어요. 로그인 주소 교체를 선택해 주세요.'
+  else if (e.code === 'PUBLIC_DEMO_UNAVAILABLE') message = '이 환경에서는 공개 데모를 시작할 수 없어요.'
   else if (e.code === 'EMAIL_LOGIN_UNAVAILABLE') message = '현재 이메일 로그인을 사용할 수 없어요. 기존 로그인 수단을 유지해요.'
   else if (e.code === 'IDENTITY_ALREADY_OWNED') message = '이 로그인 수단은 이미 다른 계정에 연결되어 있습니다. 계정은 자동으로 합쳐지지 않습니다.'
   else if (e.code === 'LAST_LOGIN_IDENTITY') message = '마지막으로 사용할 수 있는 로그인 수단은 해제할 수 없습니다. 다른 로그인 수단을 먼저 연결해 주세요.'
@@ -188,7 +189,9 @@ export class AuthController {
     }
   }
   async requestOtp(email: string) {
-    if (this.running || this.state.status !== 'anonymous' || this.now() < this.state.resendAt) return
+    if (this.running || this.state.status !== 'anonymous') return
+    if (isPublicDemoEmail(email)) return this.loginPublicDemo()
+    if (this.now() < this.state.resendAt) return
     const entered = email.trim()
     const at = entered.indexOf('@')
     const address = entered.slice(0, at + 1) + entered.slice(at + 1).toLowerCase()
@@ -212,6 +215,31 @@ export class AuthController {
       if (error instanceof AuthError && error.code === 'LOGOUT_REQUIRED') await this.recoverSession()
     } finally { await this.finish() }
   }
+  private async loginPublicDemo() {
+    const generation = this.generation
+    this.running = true
+    this.set({ pending: 'verify', challenge: null, issue: null, notice: '' })
+    try {
+      await this.api.loginPublicDemo(publicDemoEmail)
+      await this.confirmEmailSession(generation, true)
+    } catch (error) {
+      this.set({ issue: authIssue(error) })
+      if (error instanceof AuthError && error.code === 'LOGOUT_REQUIRED') {
+        await this.recoverSession()
+      } else if (error instanceof AuthError && ['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(error.code)) {
+        try { await this.confirmEmailSession(generation, true) } catch { /* Keep the original failure and never repost. */ }
+      }
+    } finally { await this.finish() }
+  }
+  private async confirmEmailSession(generation: number, demo = false) {
+    const session = await this.api.session()
+    if (!session || withdrawnWorkoutAccount(session.userId) || demo && (session.tier !== 'TEST' || !session.publicDemoDeviceId)) throw new AuthError('RESPONSE_INVALID')
+    await this.boundary?.identity(session.userId)
+    await this.api.refreshCsrf()
+    if (generation !== this.generation) throw new AuthError('SESSION_CHANGED', 409)
+    this.localWorkoutLocked = false
+    this.set({ status: 'authenticated', userId: session.userId, tier: session.tier, publicDemoDeviceId: session.publicDemoDeviceId, localWorkoutUserId: null, offlineNetworkFailure: false, challenge: null, issue: null })
+  }
   private otpResend(result: { localCode?: boolean; requestWait?: import('./api.ts').OtpRequestWait; retryAfter?: number; challengeId?: string }) {
     const wait = result.requestWait
     const milliseconds = wait?.milliseconds ?? (result.retryAfter ? result.retryAfter * 1000 : result.challengeId && !result.localCode ? 60_000 : 0)
@@ -229,13 +257,7 @@ export class AuthController {
       await this.api.verifyOtp(challenge.email, challenge.id, code, deviceId)
       // A consumed OTP is never retried if session restoration or CSRF retrieval fails.
       this.set({ challenge: null })
-      const session = await this.api.session()
-      if (!session || withdrawnWorkoutAccount(session.userId)) throw new AuthError('RESPONSE_INVALID')
-      await this.boundary?.identity(session.userId)
-      await this.api.refreshCsrf()
-      if (generation !== this.generation) throw new AuthError('SESSION_CHANGED', 409)
-      this.localWorkoutLocked = false
-      this.set({ status: 'authenticated', userId: session.userId, tier: session.tier, publicDemoDeviceId: session.publicDemoDeviceId, localWorkoutUserId: null, offlineNetworkFailure: false, challenge: null, issue: null })
+      await this.confirmEmailSession(generation)
     } catch (error) {
       const limited = error instanceof AuthError && error.status === 429
       const wait = limited ? error.retryAfter * 1000 : 0
@@ -472,7 +494,7 @@ export class AuthController {
     if (signal.aborted || this.state.status !== 'authenticated' || this.state.pending !== null || this.state.userId !== expected) {
       throw new AuthError('SESSION_CHANGED', 409)
     }
-    if (this.state.publicDemoDeviceId) return { tier: this.state.tier, email: maskEmail('demo@overload.test'), loginMethods: ['email' as const] }
+    if (this.state.publicDemoDeviceId) return { tier: this.state.tier, email: maskEmail(publicDemoEmail), loginMethods: ['email' as const] }
     const [{ identities, contact }, devices] = await Promise.all([
       this.accountDetails(expected, this.generation, signal), this.readDevices(expected, signal),
     ])

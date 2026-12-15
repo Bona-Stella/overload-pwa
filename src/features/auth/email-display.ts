@@ -1,3 +1,9 @@
+export const publicDemoEmail = 'demo@overload.test'
+export function isPublicDemoEmail(email: string) {
+  const [local, domain, extra] = email.trim().split('@')
+  return extra === undefined && local === 'demo' && domain?.toLowerCase() === 'overload.test'
+}
+
 /** Keep the display format in step with the server's ReauthenticationEmails.mask. */
 export function maskEmail(email: string): string {
   const at = email.indexOf('@')
