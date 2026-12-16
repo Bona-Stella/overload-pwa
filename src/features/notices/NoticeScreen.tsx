@@ -1,24 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
-import { UnreadDot } from '../../components/common-ui/UnreadDot.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
-import { Icon } from '../../components/icons/Icon.tsx'
-import { settingsIcons } from '../../components/icons/settings.tsx'
+import { LegalBody } from '../auth/LegalScreen.tsx'
 import { legalPaths } from '../auth/legal-document.ts'
 import type { LegalDocument } from '../auth/legal-document.ts'
+import { SettingsRow } from '../settings/SettingsMain.tsx'
 import { noticeTypes } from './contract.ts'
 import type { Notice, NoticeDetail } from './contract.ts'
 import settings from '../settings/SettingsMain.module.css'
-import styles from './NoticeScreen.module.css'
+import legal from '../auth/LegalScreen.module.css'
 
 const publishDate = new Intl.DateTimeFormat('ko-KR', {
   year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Seoul',
 })
 
 function Metadata({ notice }: { notice: Notice }) {
-  return <span className={styles.meta}>
-    <span>{noticeTypes[notice.type]}</span><time dateTime={notice.publishedAt}>{publishDate.format(Date.parse(notice.publishedAt))}</time>
-  </span>
+  return <>{noticeTypes[notice.type]} · <time dateTime={notice.publishedAt}>{publishDate.format(Date.parse(notice.publishedAt))}</time></>
 }
 
 export function NoticeListScreen({ items, loading, issue, onBack, onOpen, onRetry, backLabel, returnId }: {
@@ -35,20 +32,16 @@ export function NoticeListScreen({ items, loading, issue, onBack, onOpen, onRetr
       heading.current?.focus({ preventScroll: true })
     }
   }, [returnId])
-  return <section className={styles.screen} aria-busy={loading}>
+  return <section className={settings.page} aria-busy={loading}>
     <RecordSubpageHeader title="공지사항" onBack={onBack} backLabel={backLabel} headingRef={heading} />
     {issue && <StatusNotice error>{issue}</StatusNotice>}
     {!items ? (loading ? <StatusNotice>공지사항을 불러오고 있어요.</StatusNotice>
       : <Button variant="secondary" shape="control" onClick={onRetry}>다시 확인</Button>)
       : !items.length ? <StatusNotice>등록된 공지사항이 없어요.</StatusNotice>
-        : <Card className={settings.rows + ' ' + styles.list}>
-          {items.map(notice => <button key={notice.id} type="button" className={settings.row + ' ' + settings.itemLayout}
+        : <Card className={settings.rows}>
+          {items.map(notice => <SettingsRow key={notice.id} title={notice.title} description={<Metadata notice={notice} />} unread={!notice.read}
             ref={node => { if (node) rows.current.set(notice.id, node); else rows.current.delete(notice.id) }}
-            onClick={() => onOpen(notice.id)}>
-            <span className={styles.summary}><span className={styles.heading}><strong>{notice.title}</strong>{!notice.read && <UnreadDot />}</span>
-              <Metadata notice={notice} /></span>
-            <Icon icon={settingsIcons.forward} size={18} />
-          </button>)}
+            onClick={() => onOpen(notice.id)} />)}
         </Card>}
   </section>
 }
@@ -71,15 +64,16 @@ export function NoticeDetailScreen({ detail, issue, loading, onBack, onRetry, on
     void markRead(notice, abort.signal).catch(() => { if (!abort.signal.aborted) setReadError(notice) })
     return () => abort.abort()
   }, [markRead, notice])
-  return <article className={styles.screen} aria-busy={loading}>
+  return <article className={legal.document} aria-busy={loading}>
     <RecordSubpageHeader title={notice?.title ?? '공지사항'} onBack={onBack} backLabel="공지사항 목록으로" headingRef={heading} />
-    {notice && detail ? <Card className={styles.detail}>
-      <Metadata notice={notice} />
-      <p className={styles.body}>{detail.body}</p>
-      {(notice.termsVersion || notice.privacyVersion) && <div className={styles.links}>
+    {notice && detail ? <Card className={legal.document}>
+      <p className={legal.meta}><Metadata notice={notice} /></p>
+      <LegalBody source={detail.body} notice />
+      {(notice.termsVersion || notice.privacyVersion) && <p>
         {notice.termsVersion && <LegalLink document="terms" onOpen={onLegal}>이용약관</LegalLink>}
+        {notice.termsVersion && notice.privacyVersion && ' · '}
         {notice.privacyVersion && <LegalLink document="privacy" onOpen={onLegal}>개인정보 처리방침</LegalLink>}
-      </div>}
+      </p>}
       {readError === notice && <><StatusNotice error>읽음 상태를 확인하지 못했어요.</StatusNotice>
         <Button shape="control" variant="secondary" onClick={onRetry}>공지 다시 확인</Button></>}
     </Card> : loading ? <StatusNotice>공지 내용을 불러오고 있어요.</StatusNotice>

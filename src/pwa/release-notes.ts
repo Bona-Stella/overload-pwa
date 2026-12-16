@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.13.2', date: '2026-12-16', notes: [
+    { title: '공지사항', items: ['공지 목록을 설정 메뉴와 같은 규격으로 정리하고, 상세에 소제목과 목록을 적용했어요.'] },
+  ] },
   { version: '0.12.1', date: '2026-12-15', notes: [
     { title: '공개 체험', items: ['공개 체험 이메일을 입력하고 데모 시작하기를 누르면 인증코드 없이 시작할 수 있어요.'] },
   ] },

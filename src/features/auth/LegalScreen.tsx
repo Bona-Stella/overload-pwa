@@ -41,11 +41,15 @@ function inline(text: string) {
   })
 }
 
-function LegalBody({ source }: { source: string }) {
-  return source.trim().split(/\r?\n\s*\r?\n/).slice(2).map((block, index) => {
+export function LegalBody({ source, notice = false }: { source: string; notice?: boolean }) {
+  const blocks = source.trim().split(/\r?\n\s*\r?\n/)
+  return (notice ? blocks : blocks.slice(2)).map((block, index) => {
     const lines = block.split(/\r?\n/)
     if (block.startsWith("## ")) return <h2 key={index}>{block.slice(3)}</h2>
     if (block.startsWith("### ")) return <h3 key={index}>{block.slice(4)}</h3>
+    if (notice && lines.length === 1 && (block === '적용 문서' || /^\d+\. \S/.test(block))) {
+      return <h2 key={index}>{inline(block)}</h2>
+    }
     if (lines.every(line => line.startsWith("- "))) {
       return <ul key={index}>{lines.map(line => <li key={line}>{inline(line.slice(2))}</li>)}</ul>
     }

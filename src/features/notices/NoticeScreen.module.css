@@ -1,9 +1,0 @@
-.screen { display: grid; min-width: 0; gap: var(--card-gap-independent, 14px); }
-.list { padding: 0; overflow: hidden; }
-.summary { display: grid; min-width: 0; gap: 4px; text-align: left; }
-.heading { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
-.meta { display: flex; flex-wrap: wrap; gap: 8px; color: var(--text-muted); font-size: 13px; }
-.body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; margin-block: 0; }
-.detail { display: grid; gap: 14px; padding: 16px; }
-.links { display: flex; flex-wrap: wrap; gap: 16px; }
-.links a { color: var(--text-primary); text-underline-offset: 3px; }

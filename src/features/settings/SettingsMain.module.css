@@ -9,6 +9,7 @@
 .page .accountLink, .itemLayout {
   display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px;
 }
+.itemLayout[data-no-icon] { grid-template-columns: minmax(0, 1fr) auto; }
 .page .accountLink, .rows .row, .row[data-wrap-description] {
   width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0;
   background: transparent; color: var(--text-primary); text-align: start;
@@ -46,9 +47,9 @@
 .rows a.row { text-decoration: none; }
 .rows .row + .row { border-top: 1px solid var(--border-subtle); }
 .rows .row[data-unavailable] { color: #b0b5bf; opacity: 1; }
-.unreadTitle { display: flex; align-items: center; gap: 8px; }
+.text .unreadTitle { display: flex; align-items: center; gap: 8px; }
 .text { display: grid; gap: var(--card-gap-title); min-width: 0; line-height: 1.4; }
-.text strong, .text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.text strong, .text small, .unreadTitle > span:first-child { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .text strong, .text h2 { font-weight: var(--type-control-weight); }
 .itemLayout .text :is(strong, h2) { font-size: 14px; }
 .text small { color: var(--text-muted); font-size: 12px; font-weight: 400; line-height: var(--type-caption-line); }
