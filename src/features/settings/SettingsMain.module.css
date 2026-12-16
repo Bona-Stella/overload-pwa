@@ -46,6 +46,7 @@
 .rows a.row { text-decoration: none; }
 .rows .row + .row { border-top: 1px solid var(--border-subtle); }
 .rows .row[data-unavailable] { color: #b0b5bf; opacity: 1; }
+.unreadTitle { display: flex; align-items: center; gap: 8px; }
 .text { display: grid; gap: var(--card-gap-title); min-width: 0; line-height: 1.4; }
 .text strong, .text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .text strong, .text h2 { font-weight: var(--type-control-weight); }

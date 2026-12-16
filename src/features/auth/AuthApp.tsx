@@ -9,6 +9,10 @@ import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { usePageRead } from '../../app/usePageRead.ts'
+import { useNotices } from '../notices/useNotices.ts'
+import { NoticeDetailScreen, NoticeListScreen } from '../notices/NoticeScreen.tsx'
+import type { NoticeDetail } from '../notices/contract.ts'
 import { changeScreenPath, observeNavigation, useScreenHistory, useNavigationGuard, navigateBack, navigateTabRoot, navigateToCurrentTabRoot } from '../../app/navigation.ts'
 import { Dialog } from '../../components/Dialog'
 import { Button, StatusNotice } from '../../components/ui.tsx'
@@ -82,7 +86,7 @@ export function AuthApp() {
   const legal = useSyncExternalStore(observeNavigation, legalDocument, () => null)
   const [localExitIssue, setLocalExitIssue] = useState(false)
   const [offlineWorkoutOpen, setOfflineWorkoutOpen] = useState(false)
-  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'manufacturers' | 'alerts' | 'deload' | 'support' | RiskView | RoutineFileMode; exportFrom?: RiskView; supportReturnScroll?: number } | null>('app:' + state.userId, null)
+  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'manufacturers' | 'alerts' | 'deload' | 'support' | 'notices' | RiskView | RoutineFileMode; exportFrom?: RiskView; supportReturnScroll?: number; noticeId?: string; noticeFromSupport?: boolean } | null>('app:' + state.userId, null)
   const [riskProofFor, setRiskProofFor] = useState(readProofReturn)
   const [proofReturn, setProofReturn] = useState(0)
   const [withdrawalProofReturn, setWithdrawalProofReturn] = useState<Scope | null>(null)
@@ -292,11 +296,75 @@ export function AuthApp() {
     (routineFileMode === 'routine-export' && selection?.exportFrom)
   const deloadSettingsOpen = settingsVisible && selection?.settingsView === 'deload'
   const supportOpen = settingsVisible && selection?.settingsView === 'support'
-  const settingsMain = settingsVisible && !catalogOpen && !manufacturerOpen && !restOpen && !restAlertsOpen && !routineFileMode && !visibleRisk && !deloadSettingsOpen && !supportOpen
+  const noticesOpen = settingsVisible && selection?.settingsView === 'notices'
+  const noticeId = noticesOpen ? selection?.noticeId : undefined
+  const { items: noticeItems, load: loadNotices, publish: publishNotices, refresh: refreshNotices,
+    unread: unreadNotices, detail: readNotice, markRead: markNoticeRead } = useNotices(authenticated ? state.userId : null, !!state.publicDemoDeviceId)
+  const pageNotice = usePageRead(settingsVisible && !legal)
+  const [noticeDetail, setNoticeDetail] = useState<NoticeDetail | null>(null)
+  const [noticeIssue, setNoticeIssue] = useState('')
+  const [noticeLoading, setNoticeLoading] = useState(false)
+  const [noticeReturnId, setNoticeReturnId] = useState<string | null>(null)
+  const displayedNotice = noticeId && noticeDetail?.userId === state.userId && noticeDetail.notice.id === noticeId
+    ? noticeDetail : null
+  useEffect(() => {
+    if (!noticeId || displayedNotice || noticeIssue || legal) return
+    const abort = new AbortController()
+    void readNotice(noticeId, abort.signal).then(value => {
+      if (!abort.signal.aborted) setNoticeDetail(value)
+    }).catch(error => {
+      if (!abort.signal.aborted) setNoticeIssue(readFailure(error, '공지 내용을 불러오지 못했어요.'))
+    }).finally(() => { if (!abort.signal.aborted) setNoticeLoading(false) })
+    return () => abort.abort()
+  }, [displayedNotice, legal, noticeId, noticeIssue, readNotice])
+  const settingsMain = settingsVisible && !catalogOpen && !manufacturerOpen && !restOpen && !restAlertsOpen && !routineFileMode && !visibleRisk && !deloadSettingsOpen && !supportOpen && !noticesOpen
   const supportReturnScroll = selection?.supportReturnScroll
   const nonHomeReady = state.status !== 'checking' && (!authenticated || tab !== 'home' || state.accountOpen)
   useStartupReveal(nonHomeReady, nonHomeReady && !settingsMain)
   const reloadFeedback = useSuccessToast(settingsMain ? 'reload:' + state.userId : null)
+  const noticeFeedback = useReadErrorToast(settingsVisible && !noticesOpen ? noticeIssue || null : null)
+  function openNotices(button: HTMLButtonElement, fromSupport = false) {
+    rememberSettings(button)
+    setNoticeIssue('')
+    setNoticeReturnId(null)
+    setNoticeLoading(false)
+    const show = () => setSelection(current => current && {
+      ...current, settingsView: 'notices', noticeId: undefined, noticeFromSupport: fromSupport,
+    })
+    if (noticeItems) {
+      show()
+      refreshNotices()
+    } else {
+      void pageNotice.read(loadNotices, items => { publishNotices(items); show() }, error => {
+        setNoticeIssue(readFailure(error, '공지사항을 불러오지 못했어요.'))
+        setNoticeLoading(false)
+        show()
+      })
+    }
+  }
+  function retryNotices() {
+    setNoticeIssue('')
+    setNoticeLoading(true)
+    void pageNotice.read(loadNotices, items => {
+      publishNotices(items)
+      setNoticeLoading(false)
+    }, error => {
+      setNoticeIssue(readFailure(error, '공지사항을 불러오지 못했어요.'))
+      setNoticeLoading(false)
+    })
+  }
+  function openNotice(id: string, retry = false) {
+    setNoticeIssue('')
+    void pageNotice.read(signal => readNotice(id, signal), detail => {
+      setNoticeDetail(detail)
+      setNoticeLoading(false)
+      setNoticeReturnId(id)
+      if (!retry) setSelection(current => current && { ...current, noticeId: id })
+    }, error => {
+      if (retry) setNoticeDetail(null)
+      setNoticeIssue(readFailure(error, '공지 내용을 불러오지 못했어요.'))
+    })
+  }
   const settingsFeedback = useReadErrorToast(settingsMain && !busy ? state.issue?.message : null)
   const settingsUser = (settingsMain && !busy || preparingTab?.tab === 'settings') ? state.userId : null
   useEffect(() => {
@@ -477,7 +545,7 @@ export function AuthApp() {
           // Storage or safety evidence could not be read. Leave the current Worker and data in place.
           return 'unknown'
         }
-      }}><AppShell authenticated={authenticated} tab={tab} displayTheme={displayTheme} pendingTab={preparingTab?.tab} onNavigate={navigateFromTabs} onRetap={() => {
+      }}><AppShell authenticated={authenticated} unreadNotices={unreadNotices} tab={tab} displayTheme={displayTheme} pendingTab={preparingTab?.tab} onNavigate={navigateFromTabs} onRetap={() => {
         cancelTabRequest()
         if (tab === 'settings') {
           if (settingsSummary?.request !== settingsAccountRetry) return
@@ -485,14 +553,14 @@ export function AuthApp() {
         }
         workspaceActions.current?.refreshTab()
       }}
-      focused={!!legal || !!routineFileMode || deloadSettingsOpen || supportOpen || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating || enteringAccount}>
+      focused={!!legal || !!routineFileMode || deloadSettingsOpen || supportOpen || noticesOpen || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating || enteringAccount}>
     {state.status === 'anonymous' && <LoginScreens hidden={!!legal} state={state} controller={controller} now={now}
       onLegal={document => changeScreenPath(legalPaths[document])} />}
     {!legal && cleanupPending && <div className="stack">
       <StatusNotice error={!(busy && state.pending === 'withdrawal')}>이 기기의 탈퇴 계정 데이터 정리가 남아 있어요.</StatusNotice>
       <Button shape="control" loading={checkingCleanup} keepLabelDuringLoading onClick={() => void retryCleanup()}>이 기기 데이터 다시 정리</Button>
     </div>}
-    {legal ? <LegalScreen document={legal} backLabel={authenticated ? '설정으로' : '로그인으로'} onBack={() => navigateBack(() => changeScreenPath('/', true))} /> : <>
+    {legal ? <LegalScreen document={legal} backLabel={noticesOpen ? '공지사항으로' : authenticated ? '설정으로' : '로그인으로'} onBack={() => navigateBack(() => changeScreenPath('/', true))} /> : <>
     {state.status === 'authenticated' && !showingOfflineEditor && !state.accountOpen && <AuthFeedback state={settingsMain ? { ...state, issue: null } : state} />}
     {state.status === 'checking' || state.status === 'unavailable' ? !showingOfflineEditor &&
       <AuthSessionStatus checking={state.status === 'checking'} home={checkingHome} busy={busy} issue={state.issue}
@@ -524,6 +592,7 @@ export function AuthApp() {
       onRoutineExport={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'routine-export' }) }}
       onTerms={event => { rememberSettings(event.currentTarget); changeScreenPath(legalPaths.terms) }}
       onPrivacy={event => { rememberSettings(event.currentTarget); changeScreenPath(legalPaths.privacy) }}
+      unreadNotices={unreadNotices} onNotices={event => openNotices(event.currentTarget)}
       onSupport={event => {
         rememberSettings(event.currentTarget)
         const top = window.scrollY
@@ -540,7 +609,16 @@ export function AuthApp() {
         setSelection(current => current && { ...current, settingsView: 'account-withdrawal' })
       }}
       onReload={() => void reloadApp()} reloadPending={reloadPending} logoutChecking={logout?.pendingData === null} onLogout={() => openLogout()} />}
-    {supportOpen && !focused && <SupportSettings onBack={settingsBack} />}
+    {supportOpen && !focused && <SupportSettings onBack={settingsBack} onNotices={event => openNotices(event.currentTarget, true)} />}
+    {noticesOpen && !focused && (noticeId
+      ? <NoticeDetailScreen key={noticeId} detail={displayedNotice} loading={noticeLoading || !displayedNotice && !noticeIssue} issue={noticeIssue}
+          onBack={() => { setNoticeIssue(''); setNoticeLoading(false); navigateBack(() => setSelection(current => current && { ...current, noticeId: undefined }, true)) }}
+          onRetry={() => openNotice(noticeId, true)} markRead={markNoticeRead} onLegal={document => changeScreenPath(legalPaths[document])} />
+      : <NoticeListScreen items={noticeItems} loading={noticeLoading} issue={noticeIssue} returnId={noticeReturnId}
+          backLabel={selection?.noticeFromSupport ? '고객지원으로' : '설정으로'}
+          onBack={() => { setNoticeIssue(''); setNoticeLoading(false); settingsBack() }}
+          onOpen={openNotice} onRetry={retryNotices} />)}
+    <Toast toast={noticeFeedback.toast} onDismiss={noticeFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     {workspace}
     {riskInFlow === 'workout-reset' && state.userId && <WorkoutResetSettings key={'workout-reset:' + state.userId} userId={state.userId} active={visibleRisk === 'workout-reset' && !focused}
       controller={controller} proofReturn={proofReturn} onBack={settingsBack} onExitGuard={registerRestExit}

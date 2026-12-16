@@ -18,4 +18,4 @@ export const supportGuide = [
   { title: '앱 업데이트하기', text: '설정의 앱 버전 옆에서 버전을 확인하세요. 새 버전이 있으면 안내에 따라 업데이트를 적용하세요. 진행 중인 운동이나 미저장 입력은 먼저 마쳐 주세요.' },
 ] as const
 
-export const supportNotices: readonly { date: string; title: string; text: string }[] = []
+

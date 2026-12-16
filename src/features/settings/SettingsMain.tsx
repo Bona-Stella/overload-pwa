@@ -13,15 +13,16 @@ import { PwaStatus } from '../../pwa/PwaStatus.tsx'
 import { useCardioEstimate } from './useCardioEstimate.ts'
 import type { AccountTier } from '../auth/api.ts'
 import styles from './SettingsMain.module.css'
+import { UnreadDot } from '../../components/common-ui/UnreadDot.tsx'
 
 type Click = MouseEventHandler<HTMLButtonElement>
 type LoginMethod = 'email' | 'google'
 type AccountSummary = { email?: string; loginMethod?: LoginMethod; loginMethods?: LoginMethod[]; deviceCount?: number }
 
-export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, tier, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onManufacturers, onDeload, deloadPending, onRoutineImport, onRoutineExport, onSupport, onTerms, onPrivacy, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa }: {
+export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, tier, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onManufacturers, onDeload, deloadPending, onRoutineImport, onRoutineExport, onSupport, onNotices, unreadNotices = false, onTerms, onPrivacy, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa }: {
   hidden?: boolean; busy?: boolean; review?: boolean; publicDemo?: boolean; tier?: AccountTier; account?: AccountSummary; accountLoading?: boolean; accountIssue?: string; onRetryAccount?: () => void
   onAccount: Click; onRest: Click; onRestAlerts?: Click; onCatalog: Click; onManufacturers?: Click; onRoutineImport?: Click; onRoutineExport?: Click; onWorkoutReset?: Click; onWithdraw?: Click; onReload?: Click; reloadPending?: boolean; logoutChecking?: boolean; onLogout: () => void
-  onSupport?: Click; onTerms?: Click; onPrivacy?: Click
+  onSupport?: Click; onNotices?: Click; unreadNotices?: boolean; onTerms?: Click; onPrivacy?: Click
   userId?: string | null
   onDeload?: Click; deloadPending?: boolean
   reviewEstimate?: { value: boolean; onChange: (value: boolean) => void }
@@ -81,8 +82,9 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
       </Card>
       {reviewPwa ?? <PwaStatus review={review} hidden={hidden} />}
     </div>
-    {onSupport && <Card className={styles.rows} aria-label="고객지원 메뉴">
-      <SettingsRow icon="support" title="고객지원" description="문의, 도움말 및 서비스 정보" onClick={onSupport} busy={busy} wrapDescription />
+    {(onSupport || onNotices) && <Card className={styles.rows} aria-label="서비스 정보 메뉴">
+      {onNotices && <SettingsRow icon="bell" title="공지사항" description="서비스 운영 안내" onClick={onNotices} busy={busy} unread={unreadNotices} />}
+      {onSupport && <SettingsRow icon="support" title="고객지원" description="문의, 도움말 및 서비스 정보" onClick={onSupport} busy={busy} wrapDescription />}
     </Card>}
     {onTerms && onPrivacy && <Card className={styles.rows} aria-label="서비스 문서">
       <SettingsRow icon="shield" title="이용약관" description="서비스 이용 및 계정 정책" onClick={onTerms} busy={busy} />
@@ -99,14 +101,14 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
 
 type RowText = { icon: IconName; title: string; description: string }
 
-export function SettingsRow({ icon, title, description, onClick, busy = false, pending = false, danger = false, wrapDescription = false, unavailableLabel = '미구현' }: RowText & {
-  onClick?: Click; busy?: boolean; pending?: boolean; danger?: boolean; wrapDescription?: boolean; unavailableLabel?: string
+export function SettingsRow({ icon, title, description, onClick, busy = false, pending = false, danger = false, unread = false, wrapDescription = false, unavailableLabel = '미구현' }: RowText & {
+  onClick?: Click; busy?: boolean; pending?: boolean; danger?: boolean; unread?: boolean; wrapDescription?: boolean; unavailableLabel?: string
 }) {
   const titleId = useId(), descriptionId = useId()
   return <button type="button" className={styles.row + ' ' + styles.itemLayout} aria-labelledby={titleId} aria-describedby={descriptionId}
     data-unavailable={!onClick || undefined} data-danger={danger || undefined} data-wrap-description={wrapDescription || undefined}
     onClick={onClick} disabled={busy || pending || !onClick} data-button-pending={!!onClick && (busy || pending) || undefined}>
-    <SettingsRowContent icon={icon} title={title} description={description} titleId={titleId} descriptionId={descriptionId}
+    <SettingsRowContent icon={icon} title={title} description={description} titleId={titleId} descriptionId={descriptionId} unread={unread}
       status={!onClick && unavailableLabel && <span className="sr-only"> · {unavailableLabel}</span>} />
     {onClick ? <SettingsIcon name="forward" /> : unavailableLabel && <span className={styles.status} aria-hidden="true">{unavailableLabel}</span>}
   </button>
@@ -120,12 +122,12 @@ export function SettingsLink({ icon, title, description, href }: RowText & { hre
   </a>
 }
 
-export function SettingsRowContent({ icon, title, description, titleId, descriptionId, status }: {
-  icon: IconName; title: string; description: ReactNode; titleId?: string; descriptionId?: string; status?: ReactNode
+export function SettingsRowContent({ icon, title, description, titleId, descriptionId, status, unread }: {
+  icon: IconName; title: string; description: ReactNode; titleId?: string; descriptionId?: string; status?: ReactNode; unread?: boolean
 }) {
   return <>
     <span className={styles.iconBox}><SettingsIcon name={icon} /></span>
-    <span className={styles.text}><strong id={titleId}>{title}</strong><small id={descriptionId}>{description}{status}</small></span>
+    <span className={styles.text}><strong id={titleId} className={unread ? styles.unreadTitle : undefined}>{title}{unread && <UnreadDot />}</strong><small id={descriptionId}>{description}{status}</small></span>
   </>
 }
 

@@ -2,6 +2,7 @@ import { NavigationIcon } from '../components/icons/NavigationIcon.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import type { AppTab, DisplayTheme } from './types'
+import { UnreadDot } from '../components/common-ui/UnreadDot.tsx'
 import styles from './AppShell.module.css'
 import theme from './theme.module.css'
 import { EditorViewportOccluded, useEditorKeyboard } from '../components/useEditorKeyboard.ts'
@@ -74,8 +75,8 @@ function useTabBarCollapse(tab: AppTab, visible: boolean) {
 const routineReturnWindow = 275
 const modifierKeys = new Set(['Alt', 'AltGraph', 'Control', 'Meta', 'Shift'])
 
-export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authenticated, focused = false, routineEditor = false, busy = false, displayTheme = 'normal' }: {
-  children: ReactNode; tab: AppTab; pendingTab?: AppTab; onNavigate: (tab: AppTab) => void; onRetap?: () => void; authenticated: boolean; focused?: boolean; routineEditor?: boolean; busy?: boolean; displayTheme?: DisplayTheme
+export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authenticated, unreadNotices = false, focused = false, routineEditor = false, busy = false, displayTheme = 'normal' }: {
+  children: ReactNode; tab: AppTab; pendingTab?: AppTab; onNavigate: (tab: AppTab) => void; onRetap?: () => void; authenticated: boolean; unreadNotices?: boolean; focused?: boolean; routineEditor?: boolean; busy?: boolean; displayTheme?: DisplayTheme
 }) {
   const shell = useRef<HTMLDivElement>(null)
   const pressed = useRef<{ button: HTMLButtonElement | null; pointerId: number; action?: string } | null>(null)
@@ -143,7 +144,8 @@ export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authe
           return <div className={styles.tabSlot} key={item.id} style={{ '--item-index': index } as CSSProperties}>
             <button type="button" data-tab={item.id}
               data-click-action={expandsMenu ? 'expand-tabs' : item.id}
-              aria-label={expandsMenu ? '하단 메뉴 펼치기' : item.label} aria-current={active ? 'page' : undefined}
+              aria-label={expandsMenu ? '하단 메뉴 펼치기' : item.label}
+              aria-description={item.id === 'settings' && unreadNotices ? '미확인 공지' : undefined} aria-current={active ? 'page' : undefined}
               aria-expanded={expandsMenu ? false : undefined} inert={hidden} aria-hidden={hidden || undefined} disabled={locked}
               data-button-pending={locked && !hidden || undefined}
               onPointerDown={expandedTabGuard.pointerDown} onPointerCancel={expandedTabGuard.pointerCancel}
@@ -156,7 +158,10 @@ export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authe
                   else onNavigate(item.id)
                 }
               }}>
-              <NavigationIcon tab={item.id} active={active} />
+              {item.id === 'settings' ? <span className={styles.iconWithNotice}>
+                <NavigationIcon tab={item.id} active={active} />
+                {unreadNotices && <span className={styles.noticeIndicator}><UnreadDot /></span>}
+              </span> : <NavigationIcon tab={item.id} active={active} />}
             </button>
           </div>
         })}

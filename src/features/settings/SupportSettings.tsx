@@ -10,15 +10,15 @@ import { Button, Card } from '../../components/ui.tsx'
 import { releaseHistory } from '../../pwa/release-notes.ts'
 import { appVersion } from '../../pwa/version-policy.ts'
 import { SettingsLink, SettingsRow, SettingsRowContent } from './SettingsMain.tsx'
-import { supportFaq, supportGuide, supportNotices } from './support-content.ts'
+import { supportFaq, supportGuide } from './support-content.ts'
 import { supportAddressLink, supportInquiries, supportMailto, supportRecipient } from './support-email.ts'
 import settings from './SettingsMain.module.css'
 import styles from './SupportSettings.module.css'
 
 const supportEmail = supportRecipient(import.meta.env.VITE_SUPPORT_EMAIL)
-type SupportDocument = '자주 묻는 질문' | '사용법' | '공지사항' | '업데이트 내역'
+type SupportDocument = '자주 묻는 질문' | '사용법' | '업데이트 내역'
 
-export function SupportSettings({ onBack }: { onBack: () => void }) {
+export function SupportSettings({ onBack, onNotices }: { onBack: () => void; onNotices?: React.MouseEventHandler<HTMLButtonElement> }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const [documentTitle, setDocumentTitle] = useState<SupportDocument>()
   const [copyState, setCopyState] = useState<'copied' | 'manual'>()
@@ -72,7 +72,7 @@ export function SupportSettings({ onBack }: { onBack: () => void }) {
     <section className={styles.group} aria-labelledby="support-info-heading">
       <h2 id="support-info-heading">서비스 정보</h2>
       <Card className={settings.rows}>
-        <SettingsRow icon="bell" title="공지사항" description="서비스 운영 안내" onClick={() => setDocumentTitle('공지사항')} wrapDescription />
+        {onNotices && <SettingsRow icon="bell" title="공지사항" description="서비스 운영 안내" onClick={onNotices} wrapDescription />}
         <SettingsRow icon="info" title="업데이트 내역" description="버전별 변경사항" onClick={() => setDocumentTitle('업데이트 내역')} wrapDescription />
       </Card>
     </section>
@@ -85,10 +85,6 @@ export function SupportSettings({ onBack }: { onBack: () => void }) {
         {documentTitle === '사용법' && supportGuide.map(entry => <section key={entry.title}>
           <h3>{entry.title}</h3><p>{entry.text}</p>
         </section>)}
-        {documentTitle === '공지사항' && (supportNotices.length ? supportNotices.map(notice => <details key={`${notice.date}:${notice.title}`}>
-          <summary>{notice.title} <time dateTime={notice.date}>{notice.date}</time></summary>
-          <p>{notice.text}</p>
-        </details>) : <p className="muted">등록된 공지사항이 없어요.</p>)}
         {documentTitle === '업데이트 내역' && releaseHistory.map(release => <section key={release.version}>
           <h3>v{release.version} <time dateTime={release.date}>{release.date}</time></h3>
           {release.notes.map(note => <div className={styles.note} key={note.title}>

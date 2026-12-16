@@ -1,3 +1,4 @@
+import { validNoticeDetail, validNoticeList } from '../notices/contract.ts'
 import { signupDocuments } from './legal-document.ts'
 import { counter } from '../workout-online/validation.ts'
 import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
@@ -289,6 +290,28 @@ export class AuthApi {
       throw new AuthError('RESPONSE_INVALID', result.status, 0, 'mime', result.evidence)
     }
     return result
+  }
+  async noticeList(owner: string, signal: AbortSignal) {
+    const { data, status, evidence } = await this.call('/api/v1/notices', 'GET', undefined, undefined, signal)
+    if (status !== 200 || !validNoticeList(data, owner)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
+    return data.items
+  }
+  async noticeDetail(owner: string, id: string, signal: AbortSignal) {
+    if (!uuid(id)) throw new AuthError('INVALID_REQUEST', 400)
+    const { data, status, evidence } = await this.call('/api/v1/notices/' + id, 'GET', undefined, undefined, signal)
+    if (status !== 200 || !validNoticeDetail(data, owner, id)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
+    return data
+  }
+  async markNoticeRead(owner: string, id: string, revision: number, signal: AbortSignal) {
+    if (!uuid(id) || !uuid(owner) || !Number.isSafeInteger(revision) || revision < 1) throw new AuthError('INVALID_REQUEST', 400)
+    if (!this.csrf) await this.refreshCsrf()
+    const send = () => this.call('/api/v1/notices/' + id + '/read', 'PUT', { expectedUserId: owner, revision }, this.csrf!, signal)
+    const result = await send().catch(async error => {
+      if (!(error instanceof AuthError) || error.code !== 'CSRF_INVALID' || signal.aborted) throw error
+      await this.refreshCsrf()
+      return send()
+    })
+    if (result.status !== 204) throw new AuthError('RESPONSE_INVALID', result.status, 0, 'dto', result.evidence)
   }
   async refreshCsrf() {
     this.clearCsrf()

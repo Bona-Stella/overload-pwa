@@ -30,6 +30,25 @@ const { AuthContext } = await import('../src/features/auth/context.ts')
 const { AccountSettings } = await import('../src/features/auth/AccountSettings.tsx')
 const { LoggedInDevices } = await import('../src/features/auth/LoggedInDevices.tsx')
 const { emptyAccount } = await import('../src/features/auth/account.ts')
+test('WORK 19-R01 displays an unread dot and escapes notice bodies with fixed legal links', async () => {
+  const { NoticeDetailScreen, NoticeListScreen } = await import('../src/features/notices/NoticeScreen.tsx')
+  const notice = { id: '30000000-1111-4222-8333-000000000003', revision: 1, title: '정책 안내', type: 'POLICY',
+    importance: 'NORMAL', publishedAt: '2026-12-20T00:00:00Z', termsVersion: '1.0', privacyVersion: '1.0', read: false }
+  const props = { onBack: () => {}, onRetry: () => {}, loading: false, issue: '' }
+  const list = read => renderToStaticMarkup(React.createElement(NoticeListScreen, {
+    ...props, items: [{ ...notice, read }], onOpen: () => {}, returnId: null, backLabel: '설정으로',
+  }))
+  assert.match(list(false), /미확인 공지/)
+  assert.doesNotMatch(list(true), /미확인 공지/)
+  const html = renderToStaticMarkup(React.createElement(NoticeDetailScreen, {
+    ...props, detail: { notice, body: '<script>alert(1)</script>' }, onLegal: () => {}, markRead: async () => {},
+  }))
+  assert.doesNotMatch(html, /<script>/)
+  assert.match(html, /&lt;script&gt;/)
+  assert.match(html, /href="\/terms">이용약관/)
+  assert.match(html, /href="\/privacy">개인정보 처리방침/)
+})
+
 const NOW = 1_800_000_000_000
 const controller = new AuthController()
 const initial = { status: 'anonymous', userId: null, account: emptyAccount(), updatedAt: 0, pending: null, challenge: null, resendAt: 0, issue: null, notice: '' }

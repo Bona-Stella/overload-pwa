@@ -121,6 +121,8 @@
   opacity: 0;
   pointer-events: none;
 }
+.iconWithNotice { position: relative; display: grid; place-items: center; }
+.noticeIndicator { position: absolute; top: -2px; right: -5px; display: flex; pointer-events: none; }
 .tabs svg {
   width: 24px;
   height: 24px;
