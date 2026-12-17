@@ -1,4 +1,4 @@
-import { withoutAverageBpm, withoutTargetHeartRate } from "./average-bpm.ts"
+import { withoutAverageBpm, withoutDisabledHeartRates, withoutTargetHeartRate } from "./average-bpm.ts"
 import { recordHttpError, clearDiagnostics } from '../../diagnostics/client.ts'
 import type { DiagnosticReference, HttpEvidence } from '../../diagnostics/client.ts'
 import type { ManufacturerPreferences } from './manufacturer-preferences.ts'
@@ -93,6 +93,11 @@ export class WorkoutApi {
     if (v.object(body) && body.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)
     return this.scopedRequest(scope, path, method, body, signal, guard, id, statuses)
   }
+  private async sealedCall<T>(scope: Scope, path: string, method: string, body: unknown, signal: AbortSignal, guard: (value: unknown) => boolean, id: string, statuses = [200]): Promise<T> {
+    // A request from an earlier format stays in its original app and storage.
+    if (withoutDisabledHeartRates(body) !== body) throw new WorkoutApiError('REQUEST_SUPERSEDED')
+    return this.call<T>(scope, path, method, body, signal, guard, id, statuses)
+  }
   private async scopedRequest<T>(scope: Scope, path: string, method: string, body: unknown, signal: AbortSignal, guard: (value: unknown) => boolean, id?: string, statuses = [200]): Promise<T> {
     if (!v.uuid(scope.userId) || !v.counter(scope.dataGeneration)) throw new WorkoutApiError('INVALID_SCOPE')
     if (retiredWorkoutScope(scope)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
@@ -101,7 +106,7 @@ export class WorkoutApi {
     if (!statuses.includes(result.status)) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
     if (!envelope(result.data, scope, result.evidence) || !guard(result.data)) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
     if (id && result.data.id !== id && result.data.sessionId !== id) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
-    return withoutTargetHeartRate(result.data) as T
+    return withoutDisabledHeartRates(result.data) as T
   }
   combinationMemo(scope: Scope, combination: MemoCombination, signal: AbortSignal) {
     return this.call<MemoView>(scope, combinationMemoPath(combination), 'GET', undefined, signal, memoView)
@@ -261,10 +266,10 @@ export class WorkoutApi {
   getWorkoutSettings(scope: Scope, signal: AbortSignal) {
     return this.call<WorkoutSettingsResponse>(scope, '/api/v1/workout-settings', 'GET', undefined, signal, workoutSettings)
   }
-  start(scope: Scope, request: Start, signal: AbortSignal) { return this.call<Session>(scope, root, 'POST', request, signal,
+  start(scope: Scope, request: Start, signal: AbortSignal) { return this.sealedCall<Session>(scope, root, 'POST', request, signal,
     value => v.session(value) && value.initialPlan.routineId === request.routineId, request.id, [200, 201]) }
   startDeload(scope: Scope, request: DeloadStart, periodId: string, signal: AbortSignal) {
-    return this.call<Session>(scope, root + '/deload', 'POST', request, signal, value => v.session(value)
+    return this.sealedCall<Session>(scope, root + '/deload', 'POST', request, signal, value => v.session(value)
       && value.initialPlan.routineId === null && value.deloadPeriodId === periodId && value.deloadPlanId === request.planId
       && value.initialPlan.routineVersion === request.expectedPlanVersion && value.editorDeviceId === request.editorDeviceId
       && value.workoutDate === request.workoutDate && value.startedTimeZone === request.startedTimeZone
@@ -305,8 +310,8 @@ export class WorkoutApi {
   }
   // Later phases may call these typed contracts; 5A mounts no corresponding write controls.
   takeover(scope: Scope, id: string, body: { dataGeneration: string; editorDeviceId: string; expectedWriterEpoch: string }, signal: AbortSignal) { return this.call<Session>(scope, idPath(root, id) + '/takeover', 'POST', body, signal, v.session, id) }
-  snapshot(scope: Scope, id: string, body: SnapshotRequest, signal: AbortSignal) { return this.call<SnapshotAck>(scope, idPath(root, id) + '/snapshot', 'PUT', withoutAverageBpm(body), signal, ack, id) }
-  finish(scope: Scope, id: string, body: FinishRequest, signal: AbortSignal) { return this.call<FinishAck>(scope, idPath(root, id) + '/finish', 'POST', withoutAverageBpm(body), signal,
+  snapshot(scope: Scope, id: string, body: SnapshotRequest, signal: AbortSignal) { return this.sealedCall<SnapshotAck>(scope, idPath(root, id) + '/snapshot', 'PUT', body, signal, ack, id) }
+  finish(scope: Scope, id: string, body: FinishRequest, signal: AbortSignal) { return this.sealedCall<FinishAck>(scope, idPath(root, id) + '/finish', 'POST', body, signal,
     x => ack(x) && v.object(x) && x.status === 'FINISHED' && v.counter(x.currentVersion) && v.nullable(x.deletedAt, v.instant) && v.instant(x.endedAt) && v.instant(x.closedAt) && v.assessment(x.completionAssessment) && v.nullable(x.achievement, v.achievement), id) }
   resolve(scope: Scope, id: string, body: ActiveResolution, signal: AbortSignal) { return this.call<ResolutionAck>(scope, idPath(root, id) + '/approval-resolutions', 'POST', body, signal,
     x => v.object(x) && v.uuid(x.sessionId) && v.counter(x.version) && v.counter(x.writerEpoch) && v.counter(x.localRevision) && v.instant(x.lastWorkoutSyncedAt) && v.approvalResults(x.approvalResults), id) }

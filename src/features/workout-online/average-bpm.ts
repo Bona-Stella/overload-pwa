@@ -31,9 +31,5 @@ function scrub(value: unknown, average: boolean, target: boolean): unknown {
     Object.defineProperty(result, key, { value: clean, enumerable: true, writable: true, configurable: true })
     changed ||= clean !== field
   }
-  const body = result.request ?? result.body
-  if (changed && typeof result.requestJson === 'string' && body !== undefined) {
-    result.requestJson = JSON.stringify(body)
-  }
   return changed ? result : value
 }

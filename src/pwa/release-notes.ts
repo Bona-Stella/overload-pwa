@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.14.2', date: '2026-12-17', notes: [
+    { title: '서비스 문서', items: ['이용약관과 개인정보 처리방침에 운동 기록 파기, 공개 데모와 외부 서비스 이용 범위를 반영했어요.'] },
+  ] },
+  { version: '0.14.1', date: '2026-12-17', notes: [
+    { title: '운동 데이터 보호', items: ['삭제한 수행이 완료 평가와 비교 기록에 남지 않도록 정리했어요.'] },
+  ] },
   { version: '0.14.0', date: '2026-12-16', notes: [
     { title: '개인정보 보호', items: ['공개 체험의 공동 이용 안내와 가입 시 만 14세 이상 확인을 추가했어요.', '목표 심박수는 입력과 저장이 중지됐어요.'] },
   ] },

@@ -1,7 +1,7 @@
 import { withoutDisabledHeartRates } from "./average-bpm.ts"
 import type { Scope, Session, StartRequest } from './types.ts'
 import { newId } from '../../id.ts'
-import { withAppWrite } from '../../pwa/update-write-lock.ts'
+import { withAppWrite, workoutDatabaseVersion } from '../../pwa/update-write-lock.ts'
 import { counter, object, sameSealedWorkout, session, sessionSourceChanged, uuid, instant } from './validation.ts'
 import type { LocalKey, LocalWorkout } from '../workout-local/types.ts'
 import { localKey } from '../workout-local/types.ts'
@@ -94,28 +94,14 @@ export class WorkoutStore {
     const connection = new Promise<IDBDatabase>((resolve, reject) => {
       const factory = this.factory ?? globalThis.indexedDB
       if (!factory) { reject(new LocalStoreError(new DOMException('IndexedDB is unavailable', 'NotSupportedError'), 'open')); return }
-      const opening = factory.open(this.databaseName, 5)
+      const opening = factory.open(this.databaseName, workoutDatabaseVersion)
       let failed = false
       opening.onupgradeneeded = event => {
         try {
           const db = opening.result
           if (failed) { opening.transaction!.abort(); return }
-          if (event.oldVersion >= 3) {
-            const transaction = opening.transaction!
-            for (const name of ['meta', 'sessionCopies', 'localWorkouts']) {
-              const cursor = transaction.objectStore(name).openCursor()
-              cursor.onsuccess = () => {
-                const row = cursor.result
-                if (!row) return
-                const clean = withoutDisabledHeartRates(row.value)
-                if (clean !== row.value) row.update(clean)
-                row.continue()
-              }
-            }
-            return
-          }
-          // Only pre-v3 schemas lack the current complete workout document.
-          for (const name of Array.from(db.objectStoreNames)) db.deleteObjectStore(name)
+          // Resolve pending work using its original app and storage before switching formats.
+          if (event.oldVersion !== 0) throw new LocalStoreError(undefined, 'upgrade')
           db.createObjectStore('meta')
           db.createObjectStore('startAttempts', { keyPath: ['userId', 'dataGeneration'] })
           db.createObjectStore('sessionCopies', { keyPath: ['userId', 'dataGeneration', 'sessionId', 'editorDeviceId', 'writerEpoch'] }).createIndex('scope', ['userId', 'dataGeneration'])
@@ -255,7 +241,7 @@ export class WorkoutStore {
   private async offlineDocument(tx: IDBTransaction, permit: OfflinePermit) {
     const device: unknown = await request(tx.objectStore('meta').get('editorDeviceId'))
     const workout: unknown = await request(tx.objectStore('localWorkouts').get(localKey(permit)))
-    if (device !== permit.editorDeviceId || !localWorkout(workout) || workout.finish?.ack) return null
+    if (device !== permit.editorDeviceId || !localWorkout(workout) || withoutDisabledHeartRates(workout) !== workout || workout.finish?.ack) return null
     const latest = await this.latestSession(tx, permit, permit.sessionId)
     if (!session(latest) || latest.status !== 'ACTIVE' || latest.deletedAt || latest.userId !== permit.userId || latest.dataGeneration !== permit.dataGeneration
       || latest.editorDeviceId !== permit.editorDeviceId || latest.writerEpoch !== permit.writerEpoch || JSON.stringify(localKey(workout)) !== JSON.stringify(localKey(permit))
@@ -573,7 +559,8 @@ export class WorkoutStore {
     return this.run(['localWorkouts'], 'readonly', async tx => {
       const value: unknown = await request(tx.objectStore('localWorkouts').get(localKey(key)))
       if (value === undefined) return null
-      if (!localWorkout(value) || JSON.stringify(localKey(value)) !== JSON.stringify(localKey(key))) throw new LocalStoreError()
+      if (!localWorkout(value) || withoutDisabledHeartRates(value) !== value
+        || JSON.stringify(localKey(value)) !== JSON.stringify(localKey(key))) throw new LocalStoreError()
       return value
     })
   }
@@ -662,13 +649,13 @@ export class WorkoutStore {
     })
   }
   saveLocal(value: LocalWorkout, expectedEditVersion: string, canWrite: () => boolean) {
-    return this.persistLocal(withoutDisabledHeartRates(value), expectedEditVersion, canWrite, false)
+    return this.persistLocal(value, expectedEditVersion, canWrite, false)
   }
   saveSyncLocal(value: LocalWorkout, expectedEditVersion: string, canWrite: () => boolean) {
-    return this.persistLocal(withoutDisabledHeartRates(value), expectedEditVersion, canWrite, true)
+    return this.persistLocal(value, expectedEditVersion, canWrite, true)
   }
   private persistLocal(value: LocalWorkout, expectedEditVersion: string, canWrite: () => boolean, sync: boolean) {
-    if (!localWorkout(value)) return Promise.reject(new LocalStoreError())
+    if (!localWorkout(value) || withoutDisabledHeartRates(value) !== value) return Promise.reject(new LocalStoreError())
     return this.run(['localWorkouts', 'sessionCopies', 'meta'], 'readwrite', async tx => {
       if (!canWrite()) throw new LocalWriteBlocked()
       const store = tx.objectStore('localWorkouts'), previous: unknown = await request(store.get(localKey(value)))

@@ -45,7 +45,7 @@ async function compatibleDatabase() {
     opening.onsuccess = () => {
       const db = opening.result, version = db.version
       db.close()
-      version <= 5 ? resolve(version) : reject(Error('Newer workout storage: keep the installed app'))
+      version === shell.workoutDatabaseVersion ? resolve(version) : reject(Error('Unverified workout storage: keep the installed app'))
     }
   })
 }
@@ -191,10 +191,9 @@ self.addEventListener('message', event => {
   }
   const applySingle = async () => {
     const database = await compatibleDatabase()
-    if (type === 'CHECK_RELEASE_WINDOW' && database !== 0 && database !== 3) return { error: 'activation' }
     if (!await alone() || applying) return { error: 'other-windows' }
     if (resume) {
-      if (database !== 3) return { error: 'workout' }
+      if (database !== shell.workoutDatabaseVersion) return { error: 'workout' }
       if (permit !== undefined) {
         if (typeof permit !== 'string' || !await askWindow(event.source, {
           type: 'DISCARD_UPDATE_WORKOUT', id: shell.id, permit, deadline: Date.now() + 3000,

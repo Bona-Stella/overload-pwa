@@ -208,12 +208,9 @@ test('estimated draft changes remain provisional and confirmed wheel inputs reta
   assert.equal(editCardioSpeed(blank, '').distanceSource, 'manual')
 })
 
-test('WORK 19 removes average BPM from saved drafts and sealed requests while keeping workout measurements', () => {
-  const body = { snapshot: { cardioResults: [{ result: { timerMs: 2000, distanceKm: '0.5', averageBpm: 142 } }] } }
-  const old = { pendingSnapshot: { request: body, requestJson: JSON.stringify(body) }, timers: { test: { bpm: '142', bpmConfirmed: true, distance: '0.5' } } }
+test('disabled average BPM is absent from new cardio drafts and measurements', () => {
+  const old = { timers: { test: { bpm: '142', bpmConfirmed: true, distance: '0.5' } } }
   const clean = withoutAverageBpm(old)
-  assert.equal(clean.pendingSnapshot.request.snapshot.cardioResults[0].result.averageBpm, null)
-  assert.equal(clean.pendingSnapshot.requestJson, JSON.stringify(clean.pendingSnapshot.request))
   assert.deepEqual(clean.timers.test, { bpm: '', distance: '0.5' })
   assert.equal(old.timers.test.bpm, '142')
   const completion = cardioCompletionInput({ speed: '', distance: '0.5', correctedSeconds: null, bpm: '142' }, 'TREADMILL', 2000)
@@ -221,8 +218,8 @@ test('WORK 19 removes average BPM from saved drafts and sealed requests while ke
   assert.equal(completion.distanceKm, '0.5')
 })
 
-test('legacy target heart rate is removed from a sealed workout without changing cadence or actual measurements', async () => {
-  const { withoutTargetHeartRate } = await import('../src/features/workout-online/average-bpm.ts')
+test('a sealed legacy request with heart rate is preserved and never dispatched', async () => {
+  const { WorkoutApi } = await import('../src/features/workout-online/api.ts')
   const request = {
     snapshot: {
       appliedPlan: { cardioActivities: [{ plan: {
@@ -231,10 +228,11 @@ test('legacy target heart rate is removed from a sealed workout without changing
       cardioResults: [{ result: { distanceKm: '0.5', activeMs: 4000 } }],
     },
   }
-  const original = { pendingSnapshot: { request, requestJson: JSON.stringify(request) } }
-  const { pendingSnapshot: cleaned } = withoutTargetHeartRate(original)
-  assert.deepEqual(cleaned.request.snapshot.appliedPlan.cardioActivities[0].plan, { cadence: { min: 60, max: 90 } })
-  assert.deepEqual(cleaned.request.snapshot.cardioResults, request.snapshot.cardioResults)
-  assert.equal(cleaned.requestJson, JSON.stringify(cleaned.request))
-  assert.equal(request.snapshot.appliedPlan.cardioActivities[0].plan.heartRateBpm.max, 145)
+  const sealed = JSON.stringify(request)
+  const api = new WorkoutApi({ workoutRequest() { assert.fail('Legacy sealed request reached the transport') } })
+  const signal = new AbortController().signal
+  const id = '89d47e56-ccad-497d-8e6d-1de992845664'
+  await assert.rejects(api.snapshot({}, id, request, signal), { code: 'REQUEST_SUPERSEDED' })
+  await assert.rejects(api.finish({}, id, request, signal), { code: 'REQUEST_SUPERSEDED' })
+  assert.equal(JSON.stringify(request), sealed)
 })

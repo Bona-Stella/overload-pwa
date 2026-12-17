@@ -5,6 +5,7 @@ import { projectCardioResult } from '../workout-online/cardio-measurement.ts'
 import { assessmentMatchesPlan, deloadSnapshot, sameSealedWorkout, weightDraft } from '../workout-online/validation.ts'
 import { increment } from './model.ts'
 import { WorkoutActionError } from './action-error.ts'
+import { withoutDisabledHeartRates } from '../workout-online/average-bpm.ts'
 
 export class SyncStateConflict extends Error {
   readonly otherEditor: boolean
@@ -40,7 +41,7 @@ export function sealSnapshot(w: LocalWorkout) {
     return { ...structuredClone(s), weightContext: s.weightContext }
   })
   const request: SnapshotRequest = { dataGeneration: w.dataGeneration, editorDeviceId: w.editorDeviceId, writerEpoch: w.writerEpoch,
-    localRevision: w.localRevision, snapshot: { ...structuredClone(w.snapshot), performedSets } }
+    localRevision: w.localRevision, snapshot: withoutDisabledHeartRates({ ...structuredClone(w.snapshot), performedSets }) }
   const records = [...request.snapshot.performedSets, ...request.snapshot.cardioResults]
   const localOnlyIds = records.filter(r => w.presence[r.id] === 'LOCAL_ONLY').map(r => r.id)
   w.pendingSnapshot = { request, requestJson: JSON.stringify(request), localOnlyIds }
@@ -51,7 +52,7 @@ export function intendFinish(w: LocalWorkout, now: number) {
   if (w.finish) return
   if (!Number.isSafeInteger(now) || now < Date.parse(w.startedAt) || w.snapshot.performedSets.some(s => Date.parse(s.completedAt) > now)
     || w.snapshot.cardioResults.some(s => Date.parse(s.occurredAt) > now)) throw new WorkoutActionError('기기 시각과 마지막 수행 시각을 확인해 주세요. 종료 시각을 자동 보정하지 않습니다.')
-  w.finish = { endedAt: new Date(now).toISOString(), snapshot: structuredClone(w.snapshot) }
+  w.finish = { endedAt: new Date(now).toISOString(), snapshot: withoutDisabledHeartRates(structuredClone(w.snapshot)) }
 }
 export function sealFinish(w: LocalWorkout) {
   if (!w.finish || w.finish.request) return
@@ -62,7 +63,7 @@ export function sealFinish(w: LocalWorkout) {
   if (w.initialPlan.routineId === null && !deloadSnapshot(copy.snapshot)) throw new SyncStateConflict()
   if (Object.values(copy.presence).some(x => x === 'UNKNOWN') || copy.snapshot.performedSets.some(s => s.weightContext.kind === 'UNVERIFIED')) throw new SyncStateConflict()
   const request = { dataGeneration: w.dataGeneration, editorDeviceId: w.editorDeviceId, writerEpoch: w.writerEpoch, localRevision: w.localRevision,
-    snapshot: copy.snapshot as SnapshotRequest['snapshot'], endedAt: w.finish.endedAt }
+    snapshot: withoutDisabledHeartRates(copy.snapshot as SnapshotRequest['snapshot']), endedAt: w.finish.endedAt }
   w.finish.request = request; w.finish.requestJson = JSON.stringify(request)
   for (const record of [...request.snapshot.performedSets, ...request.snapshot.cardioResults]) if (w.presence[record.id] !== 'SERVER_CONFIRMED') w.presence[record.id] = 'UNKNOWN'
 }

@@ -280,14 +280,20 @@ test('server proof refusal keeps the existing email reauthentication section wit
   assert.doesNotMatch(html,/href="#account-email-proof"/);assert.match(html,/id="account-email-proof"/);assert.equal((html.match(/>이메일로 재인증</g)||[]).length,1)
 })
 
-test('WORK 19 document screens show the applied versions, dates and opening instructions', async () => {
+test('review documents show v1.0, the planned date and the current processing policies', async () => {
   const { LegalScreen } = await import('../src/features/auth/LegalScreen.tsx')
   for (const document of ['terms', 'privacy']) {
     const html = renderToStaticMarkup(React.createElement(LegalScreen, { document, onBack: () => {} }))
     assert.match(html, /버전 1\.0 · 시행 예정일 2026\.12\.20/)
     assert.match(html, /김상규/)
     assert.match(html, /bona\.stella\.91@gmail\.com/)
-    assert.match(html, /검수용 적용본/)
+    assert.match(html, /공개 전 검수용/)
+    assert.match(html, /목표 심박수/)
+    assert.match(html, /파기/)
+    if (document === 'privacy') {
+      assert.match(html, /<code>openid<\/code>, <code>email<\/code>/)
+      assert.doesNotMatch(html, /<code>profile<\/code>|WORK 20 확인 예정/)
+    }
   }
   assert.match(login(initial), /만 14세 이상.*무료 공개 테스트베드.*데이터가 초기화/s)
   assert.match(login(initial), /계속하기를 선택하면.*동의하게 됩니다/s)
