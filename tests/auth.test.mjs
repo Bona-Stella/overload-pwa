@@ -242,6 +242,26 @@ test('initial restoration is deduplicated under StrictMode and refresh uses the 
   const next = fake(); next.setSession({ userId: USER }); await next.controller.start()
   assert.equal(next.controller.getSnapshot().userId, USER)
 })
+
+test('initial session retries a transient GET before publishing login or an error', async () => {
+  const f = fake()
+  const retry = Promise.withResolvers()
+  let reads = 0
+  f.api.session = async () => {
+    if (++reads === 1) throw new AuthError('UNAVAILABLE', 503)
+    return retry.promise
+  }
+  const states = []
+  f.controller.subscribe(() => states.push(f.controller.getSnapshot().status))
+  const startup = f.controller.start()
+  await new Promise(done => setImmediate(done))
+  assert.equal(f.controller.getSnapshot().status, 'checking')
+  await f.controller.resume()
+  retry.resolve({ userId: USER })
+  await startup
+  assert.equal(reads, 2)
+  assert.deepEqual([...new Set(states)], ['checking', 'authenticated'])
+})
 test('network failure retains known identity and has an explicit recovery state', async () => {
   const f = fake(); f.setSession({ userId: USER }); await f.controller.start()
   const read = f.api.session; f.api.session = async () => { throw new AuthError('NETWORK') }

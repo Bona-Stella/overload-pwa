@@ -14,7 +14,7 @@ import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { StatusNotice } from '../../components/ui.tsx'
 import { recordDiagnostic } from '../../diagnostics/client.ts'
 
-export function OfflineResume({ onExitGuard, onActiveChange, onReconnect }: { onExitGuard: ExitGuardRegistration; onActiveChange: (active: boolean) => void; onReconnect: () => void }) {
+export function OfflineResume({ onExitGuard, onActiveChange, onReconnect }: { onExitGuard: ExitGuardRegistration; onActiveChange: (active: boolean | null) => void; onReconnect: () => void }) {
   const { state, controller } = useAuth()
   const [source, setSource] = useState<OfflineSource | null>()
   const [selected, setSelected] = useScreenHistory<string | null>('workout-view:' + source?.permit.userId + ':' + source?.permit.dataGeneration, null)
@@ -27,6 +27,7 @@ export function OfflineResume({ onExitGuard, onActiveChange, onReconnect }: { on
   const eligible = state.status === 'unavailable' && !!state.offlineNetworkFailure && !state.localWorkoutUserId
   const sessionId = source?.permit.sessionId
   const chosen = eligible && !!sessionId && selected === sessionId
+  const readingSource = source === undefined
   useEffect(() => {
     if (!eligible || !sessionId || opened.current === sessionId) return
     opened.current = sessionId
@@ -34,9 +35,10 @@ export function OfflineResume({ onExitGuard, onActiveChange, onReconnect }: { on
   }, [eligible, sessionId, selected, setSelected])
   useLayoutEffect(() => { choice.current = chosen }, [chosen])
   useLayoutEffect(() => {
-    onActiveChange(chosen)
-    return () => onActiveChange(false)
-  }, [chosen, onActiveChange])
+    const checking = readingSource || !!sessionId && !chosen && opened.current !== sessionId
+    onActiveChange(checking ? null : chosen)
+    return () => onActiveChange(null)
+  }, [readingSource, sessionId, chosen, onActiveChange])
   useEffect(() => {
     let current = true
     let sequence = 0
@@ -81,6 +83,6 @@ export function OfflineResume({ onExitGuard, onActiveChange, onReconnect }: { on
     {chosen && source && <CombinationMemoProvider session={memoSession} online={false}><LocalWorkoutScreen key={source.permit.sessionId + ':' + source.permit.writerEpoch} server={source.server} settings={cachedWorkoutSettings(source.workout) ?? undefined} definitions={[]} authorized={authorized} localOnly offlineRestart onExitGuard={registerExit}
       onHome={() => navigateBack(() => { void (async () => (await memoSession?.flushLocal()) !== false && await (exitGuard.current?.() ?? Promise.resolve(true)))().then(saved => { if (saved) setSelected(null, true) }) })}
       accountIssue={state.issue?.message} onReconnect={onReconnect} sync={{ api, online: () => false }} /></CombinationMemoProvider>}
-    {source === undefined && <LoadingSkeleton layout="workout" label="이 기기에 저장된 운동을 확인하는 중입니다." />}
+    {readingSource && <LoadingSkeleton layout="workout" label="이 기기에 저장된 운동을 확인하는 중입니다." />}
   </section>
 }

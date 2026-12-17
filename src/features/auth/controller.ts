@@ -83,6 +83,10 @@ export function authIssue(error: unknown): AuthIssue {
   return { code: e.code, message, details: message ? errorDetails(message, e, 'auth') : undefined, retryAt: retryAt(e) }
 }
 
+function transientSessionFailure(error: unknown) {
+  return error instanceof AuthError && (['NETWORK', 'TIMEOUT'].includes(error.code) || (error.status ?? 0) >= 500)
+}
+
 export class AuthController {
   private state: AuthState = { status: 'checking', userId: null, pending: null, challenge: null, resendAt: 0, verifyAt: 0, issue: null, notice: '', updatedAt: 0, accountOpen: false, account: emptyAccount() }
   private listeners = new Set<() => void>()
@@ -95,6 +99,7 @@ export class AuthController {
   private generation = 0
   private resumePending = false
   private resumeFlow: ReturnFlow = 'none'
+  private restoringFlow?: ReturnFlow
   private localWorkoutLocked = false
   private sessionRejected = false
   private readSessionCheck: { generation: number; result: Promise<ServerSession | null> } | null = null
@@ -128,6 +133,7 @@ export class AuthController {
     return this.restore(flow)
   }
   resume(flow: ReturnFlow = 'none') {
+    if (this.state.pending === 'restore' && this.restoringFlow === flow && !this.resumePending) return
     this.devicesCache = null
     this.generation++
     this.set({ account: this.accountDuringRestore(flow), challenge: null, notice: '', issue: null })
@@ -144,18 +150,28 @@ export class AuthController {
   }
   private async loadSession(flow: ReturnFlow = 'none', notice = '') {
     const generation = this.generation
-    const checked = await this.api.session()
+    const retryStartupRead = (error: unknown) => {
+      if (this.state.status !== 'checking' || generation !== this.generation || globalThis.navigator?.onLine === false ||
+        !transientSessionFailure(error) || retryAt(error)) throw error
+    }
+    const checked = await this.api.session().catch(error => { retryStartupRead(error); return this.api.session() })
     if (generation !== this.generation) throw new AuthError('SESSION_CHANGED', 409)
     const session = checked && !withdrawnWorkoutAccount(checked.userId) ? checked : null
     if (!session) this.sessionRejected = true
     await this.boundary?.identity(session?.userId ?? null)
-    await this.api.refreshCsrf()
+    let csrfIssue: AuthIssue | null = null
+    try { await this.api.refreshCsrf().catch(error => { retryStartupRead(error); return this.api.refreshCsrf() }) }
+    catch (error) {
+      if (session) throw error
+      // The confirmed anonymous state survives a failure to prefetch a token for the next login action.
+      csrfIssue = authIssue(error)
+    }
     if (generation !== this.generation) throw new AuthError('SESSION_CHANGED', 409)
     if (session) this.localWorkoutLocked = false
     const issue = flow === 'failed' ? authIssue(new AuthError('GOOGLE_FAILED'))
       : flow === 'link-failed' ? authIssue(new AuthError('GOOGLE_LINK_FAILED'))
       : flow === 'link-complete' && !session ? authIssue(new AuthError('AUTHENTICATION_REQUIRED', 401))
-      : flow === 'complete' && !session ? authIssue(new AuthError('GOOGLE_NOT_CONFIRMED')) : null
+      : flow === 'complete' && !session ? authIssue(new AuthError('GOOGLE_NOT_CONFIRMED')) : csrfIssue
     this.set({ status: session ? 'authenticated' : 'anonymous', userId: session?.userId ?? null, tier: session?.tier, publicDemoDeviceId: session?.publicDemoDeviceId, offlineNetworkFailure: false,
       localWorkoutUserId: session || this.localWorkoutLocked ? null : this.state.localWorkoutUserId ?? this.state.userId, challenge: null,
       account: session?.userId === this.state.userId ? this.accountDuringRestore(flow) : emptyAccount(),
@@ -164,6 +180,7 @@ export class AuthController {
   async restore(flow: ReturnFlow = this.state.accountOpen ? 'account' : 'none') {
     if (this.running) return
     this.sessionRejected = false
+    this.restoringFlow = flow
     // Keep the chosen local screen mounted during a connection check; pending still fences sending.
     this.running = true; this.set({ pending: 'restore', issue: null })
     const generation = ++this.generation
@@ -184,9 +201,10 @@ export class AuthController {
     catch (error) {
       if (generation !== this.generation) return
       if (error instanceof AuthError && error.status === 401 && error.code !== 'OTP_INVALID') this.accountFailure(error)
-      else this.set({ status: 'unavailable', offlineNetworkFailure: !this.sessionRejected && error instanceof AuthError && (['NETWORK', 'TIMEOUT'].includes(error.code) || (error.status ?? 0) >= 500), issue: authIssue(error), challenge: null, account: emptyAccount() })
+      else this.set({ status: 'unavailable', offlineNetworkFailure: !this.sessionRejected && transientSessionFailure(error), issue: authIssue(error), challenge: null, account: emptyAccount() })
     }
     finally {
+      this.restoringFlow = undefined
       await this.finish()
     }
   }

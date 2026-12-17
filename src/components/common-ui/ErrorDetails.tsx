@@ -8,16 +8,17 @@ import styles from './ErrorDetails.module.css'
 const idleSubscribe = () => () => {}
 const noReceipt = () => undefined
 
-export function ErrorDetails({ details, inline = false }: { details?: ErrorDetailsData; inline?: boolean }) {
+export function ErrorDetails({ details, inline = false, triggerClassName }: {
+  details?: ErrorDetailsData; inline?: boolean; triggerClassName?: string
+}) {
   const [openFor, setOpenFor] = useState<ErrorDetailsData>()
-  if (!details) return null
   return <>
-    <Button shape="control" variant="quiet" aria-expanded={openFor === details}
-      onClick={() => setOpenFor(inline && openFor === details ? undefined : details)}>오류 상세</Button>
-    {openFor === details && (inline ? <ErrorInformation details={details} />
-      : <Dialog title="오류 상세" onClose={() => setOpenFor(undefined)}>
-        <ErrorInformation details={details} onClose={() => setOpenFor(undefined)} />
-      </Dialog>)}
+    {details && <Button shape="control" variant="quiet" className={triggerClassName} aria-expanded={!!openFor && (!inline || openFor === details)}
+      onClick={() => setOpenFor(inline && openFor === details ? undefined : details)}>오류 상세</Button>}
+    {inline ? details && openFor === details && <ErrorInformation details={details} />
+      : openFor && <Dialog title="오류 상세" onClose={() => setOpenFor(undefined)}>
+        <ErrorInformation details={openFor} onClose={() => setOpenFor(undefined)} />
+      </Dialog>}
   </>
 }
 

@@ -85,7 +85,7 @@ export function AuthApp() {
   const processingLogout = useRef(false)
   const legal = useSyncExternalStore(observeNavigation, legalDocument, () => null)
   const [localExitIssue, setLocalExitIssue] = useState(false)
-  const [offlineWorkoutOpen, setOfflineWorkoutOpen] = useState(false)
+  const [offlineWorkoutOpen, setOfflineWorkoutOpen] = useState<boolean | null>(null)
   const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'manufacturers' | 'alerts' | 'deload' | 'support' | 'notices' | RiskView | RoutineFileMode; exportFrom?: RiskView; supportReturnScroll?: number; noticeId?: string; noticeFromSupport?: boolean } | null>('app:' + state.userId, null)
   const [riskProofFor, setRiskProofFor] = useState(readProofReturn)
   const [proofReturn, setProofReturn] = useState(0)
@@ -148,7 +148,8 @@ export function AuthApp() {
   useLayoutEffect(() => {
     if (tabRequest && !preparingTab) cancelTabRequest()
   }, [tabRequest, preparingTab, cancelTabRequest])
-  const checkingHome = state.status === 'checking' && tab === 'home' && typeof window !== 'undefined' && window.location.pathname === '/' &&
+  const checkingSession = state.status === 'checking' || state.pending === 'restore'
+  const checkingHome = checkingSession && tab === 'home' && typeof window !== 'undefined' && window.location.pathname === '/' &&
     !Object.entries(window.history.state?.overloadNavigation?.values ?? {}).some(([key, value]) =>
       key.startsWith('app:') && value && typeof value === 'object' && 'tab' in value && value.tab !== 'home')
   const navigateFromTabs = (next: AppTab) => {
@@ -270,7 +271,8 @@ export function AuthApp() {
     let checking = false
     const reconnect = async () => {
       const a = controller.getSnapshot()
-      if (checking || a.pending !== null || a.status !== 'unavailable' || !a.offlineNetworkFailure || !navigator.onLine) return
+      if (checking || a.pending !== null || a.status !== 'unavailable' || !a.offlineNetworkFailure || !navigator.onLine ||
+        (a.issue?.retryAt ?? 0) > Date.now()) return
       checking = true
       try { if (await (localExitGuard.current?.() ?? Promise.resolve(true))) await controller.restore() }
       finally { checking = false }
@@ -320,7 +322,9 @@ export function AuthApp() {
   }, [displayedNotice, legal, noticeId, noticeIssue, readNotice])
   const settingsMain = settingsVisible && !catalogOpen && !manufacturerOpen && !restOpen && !restAlertsOpen && !routineFileMode && !visibleRisk && !deloadSettingsOpen && !supportOpen && !noticesOpen
   const supportReturnScroll = selection?.supportReturnScroll
-  const nonHomeReady = state.status !== 'checking' && (!authenticated || tab !== 'home' || state.accountOpen)
+  const coldOffline = state.status === 'unavailable' && !!state.offlineNetworkFailure && !state.localWorkoutUserId
+  const checkingOffline = coldOffline && offlineWorkoutOpen === null
+  const nonHomeReady = !checkingSession && !checkingOffline && (!authenticated || tab !== 'home' || state.accountOpen)
   useStartupReveal(nonHomeReady, nonHomeReady && !settingsMain)
   const reloadFeedback = useSuccessToast(settingsMain ? 'reload:' + state.userId : null)
   const noticeFeedback = useReadErrorToast(settingsVisible && !noticesOpen ? noticeIssue || null : null)
@@ -556,7 +560,7 @@ export function AuthApp() {
         workspaceActions.current?.refreshTab()
       }}
       focused={!!legal || !!routineFileMode || deloadSettingsOpen || supportOpen || noticesOpen || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating || enteringAccount}>
-    {state.status === 'anonymous' && <LoginScreens hidden={!!legal} state={state} controller={controller} now={now}
+    {state.status === 'anonymous' && <LoginScreens hidden={!!legal || checkingSession} state={state} controller={controller} now={now}
       onLegal={document => changeScreenPath(legalPaths[document])} />}
     {!legal && cleanupPending && <div className="stack">
       <StatusNotice error={!(busy && state.pending === 'withdrawal')}>이 기기의 탈퇴 계정 데이터 정리가 남아 있어요.</StatusNotice>
@@ -564,8 +568,8 @@ export function AuthApp() {
     </div>}
     {legal ? <LegalScreen document={legal} backLabel={noticesOpen ? '공지사항으로' : authenticated ? '설정으로' : '로그인으로'} onBack={() => navigateBack(() => changeScreenPath('/', true))} /> : <>
     {state.status === 'authenticated' && !showingOfflineEditor && !state.accountOpen && <AuthFeedback state={settingsMain ? { ...state, issue: null } : state} />}
-    {state.status === 'checking' || state.status === 'unavailable' ? !showingOfflineEditor &&
-      <AuthSessionStatus checking={state.status === 'checking'} home={checkingHome} busy={busy} issue={state.issue}
+    {(checkingSession && !authenticated) || state.status === 'unavailable' ? !showingOfflineEditor && !checkingOffline &&
+      <AuthSessionStatus checking={checkingSession} home={checkingHome} busy={busy} issue={state.issue}
         onRetry={async () => { if (await flushLocal()) void controller.restore() }} />
       : authenticated && state.accountOpen ? <AccountSettings key={'account:' + state.userId} state={state} controller={controller} now={now} proofOnly={riskProofOpen} proofBackLabel={riskProofFor?.view === 'account-withdrawal' ? '회원 탈퇴 화면으로' : undefined} onBack={riskProofOpen ? () => returnFromRiskProof(false) : accountBack}
         localDeviceId={localDeviceId} activeEditor={activeEditor} onCurrentLogout={openLogout} /> : null}
@@ -636,7 +640,7 @@ export function AuthApp() {
       onExport={() => setSelection(current => current && { ...current, settingsView: 'routine-export', exportFrom: 'account-withdrawal' })}
       onReauthenticate={withdrawalProof} />}
     <Toast toast={reloadFeedback.toast ?? settingsFeedback.toast} onDismiss={reloadFeedback.toast ? reloadFeedback.dismiss : settingsFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
-    {state.status === 'unavailable' && state.offlineNetworkFailure && !state.localWorkoutUserId && <OfflineResume onExitGuard={registerExitGuard}
+    {coldOffline && <OfflineResume onExitGuard={registerExitGuard}
       onActiveChange={setOfflineWorkoutOpen} onReconnect={async () => { if (await flushLocal()) void controller.restore() }} />}
     {localExitIssue && !showingOfflineEditor && <p className="notice error" role="alert">입력 초안을 이 기기에 저장하지 못해 화면을 유지했습니다. 로컬 저장 오류를 해결한 뒤 다시 시도해 주세요.</p>}
     {logout && logout.pendingData !== null && authenticated && <Dialog tone="warning" title="로그아웃할까요?"

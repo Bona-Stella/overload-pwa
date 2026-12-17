@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.6', date: '2026-12-18', notes: [
+    { title: '앱 시작과 버전 확인', items: ['일시적인 연결 오류가 발생하면 앱 버전과 시작 시 로그인 상태를 다시 확인해요.', '설정의 오류 상세를 모달에서 확인하고 문의 정보를 복사할 수 있어요.'] },
+  ] },
   { version: '0.15.5', date: '2026-12-18', notes: [
     { title: '운동 기록 저장', items: ['완료를 취소한 세트 때문에 이후 운동 기록이 저장되지 않던 문제를 수정했어요.', '이전 수행을 불러오는 동안에도 운동을 계속 기록할 수 있어요.'] },
   ] },

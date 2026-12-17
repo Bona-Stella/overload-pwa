@@ -96,6 +96,7 @@ test('WORK 11 collects a startup DTO failure and uncaught browser errors without
   { timeout: 90_000 }, t => runSettingsBrowser(t, 'diagnostics'))
 test('PWA applies an optional release without a manual reload', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-optional'))
 test('PWA reveals recoverable startup errors without clearing the workout generation fence', { timeout: 90_000 }, t => runSettingsBrowser(t, 'startup-generation'))
+test('Phase B keeps auth startup and the settings version row stable across temporary failures', { timeout: 90_000 }, t => runSettingsBrowser(t, 'startup-version'))
 test('PWA reconnects a disposable review scope on the same server generation with pending data protection', { timeout: 90_000 }, t => runSettingsBrowser(t, 'review-generation'))
 test('PWA recovery entry loads the new shell and safely replaces the old controller in the same profile', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-recovery'))
 test('F-74 routine file settings preserve preview navigation and original import requests', { timeout: 60_000 }, t => runSettingsBrowser(t, 'routine-files'))
@@ -148,6 +149,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
   let serverGeneration = mode === 'startup-generation' || reviewGeneration ? '0' : undefined
   let generationFailure = false
   let releaseUnavailable = false
+  let startupSessionFailures = 0
+  let releaseReads = 0
   const gates = new Map()
   const requests = []
   const diagnostics = []
@@ -205,7 +208,15 @@ async function runSettingsBrowser(t, mode = 'reload') {
           body: JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8')) })
         return res.writeHead(204).end()
       }
+      if (mode === 'startup-version' && path === sessionPath) {
+        await delay(400)
+        if (startupSessionFailures > 0) {
+          startupSessionFailures--
+          return res.writeHead(503, { 'content-type': 'application/json' }).end('{"code":"TEMPORARILY_UNAVAILABLE"}')
+        }
+      }
       if (path === api + 'app-version') {
+        if (mode === 'startup-version') await delay(400)
         const updateRequired = req.headers['x-app-version'] === currentVersion && minimumSupportedVersion !== currentVersion
         return res.writeHead(policyFailed ? 503 : 200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
           .end(JSON.stringify({ latestVersion, minimumSupportedVersion, updateRequired }))
@@ -454,7 +465,10 @@ async function runSettingsBrowser(t, mode = 'reload') {
           serverGeneration !== undefined && key === 'dataGeneration' ? serverGeneration : value))
     }
     if (req.headers['sec-fetch-dest'] === 'document') documents++
-    if (path === '/release.json' && releaseUnavailable) return res.writeHead(503).end()
+    if (path === '/release.json') {
+      releaseReads++
+      if (releaseUnavailable) return res.writeHead(503).end()
+    }
     if ((mode === 'app-update' || workoutUpdate) && path === '/other-update-window') {
       return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><title>Second update client</title>')
     }
@@ -849,6 +863,69 @@ async function runSettingsBrowser(t, mode = 'reload') {
       }
       return
     }
+    if (mode === 'startup-version') {
+      const versionPath = api + 'app-version'
+      const reads = path => requests.filter(request => request.path === path).length
+      const suspendedPolicy = hold(versionPath)
+      startupSessionFailures = 1
+      await send('Network.setBypassServiceWorker', { bypass: false })
+      await nav()
+      await until(() => releaseReads === 1 && reads(versionPath) === 1, 'policy and release reads can start together')
+      suspendedPolicy()
+      await until(() => reads(sessionPath) === 2, 'initial session retry')
+      assert.equal(await evaluate('!!document.querySelector(".auth-recovery, [aria-label=로그인]")'), false)
+      await ready()
+      await openSettings()
+      await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 780, deviceScaleFactor: 1, mobile: true })
+      const beforeResume = reads(sessionPath)
+      await evaluate(`window.dispatchEvent(new PageTransitionEvent('pageshow')); document.dispatchEvent(new Event('visibilitychange'))`)
+      assert.equal(reads(versionPath), 1)
+      assert.equal(reads(sessionPath), beforeResume)
+      const card = 'document.querySelector(\'[aria-label="앱 관리"]\')'
+      const layout = () => evaluate(`(() => {
+        const card = ${card}; const row = card.lastElementChild.getBoundingClientRect()
+        return [card.getBoundingClientRect().height, row.height]
+      })()`)
+      const click = label => until(() => evaluate(`(() => {
+        const button = [...document.querySelectorAll('button')].find(button => button.innerText.trim() === ${JSON.stringify(label)} && button.checkVisibility())
+        if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') return false
+        button.click(); return true
+      })()`), label)
+      const before = await layout()
+      policyFailed = true
+      await click('버전 확인')
+      await click('오류 상세')
+      await until(() => evaluate(`document.querySelector('dialog[open]')?.innerText.includes('발생 시각')`), 'common error detail dialog')
+      assert.deepEqual(await layout(), before)
+      await evaluate(`Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copiedDetails = text } } })`)
+      await click('문의 정보 복사')
+      const copied = await evaluate('window.copiedDetails')
+      for (const label of ['발생 시각', '앱 버전', currentVersion, '릴리스', '실행 유형']) assert.ok(copied.includes(label), label)
+      assert.equal(reads(versionPath), 3)
+      assert.equal(releaseReads, 2)
+      policyFailed = false
+      await evaluate(`window.dispatchEvent(new Event('online'))`)
+      await until(() => reads(versionPath) === 4, 'online rechecks inside the usual interval')
+      await until(() => evaluate(`${card}.querySelector('button[data-failed]') === null && ${card}.querySelector('button[aria-busy=true]') === null`), 'recheck clears the failure')
+      assert.equal(await evaluate(`!!document.querySelector('dialog[open]')`), true)
+      await click('닫기')
+      const connection = offline => send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+      await connection(true)
+      await until(() => evaluate('!navigator.onLine && !!document.querySelector(".auth-recovery")'), 'offline recovery is available')
+      assert.equal(await evaluate('!!document.querySelector("[aria-label=로그인]")'), false)
+      await connection(false)
+      await until(() => evaluate('navigator.onLine && !!document.querySelector("nav") && !document.querySelector(".auth-recovery")'), 'connected account opens again')
+      sessionStatus = 401
+      const origin = await evaluate('performance.timeOrigin')
+      const session = hold(sessionPath)
+      await browserReload()
+      await afterNavigation(origin)
+      assert.equal(await evaluate('!!document.querySelector(".auth-recovery, [aria-label=로그인]")'), false)
+      session()
+      await ready()
+      assert.equal(await evaluate('!!document.querySelector("[aria-label=로그인]")'), true)
+      return
+    }
     if (mode === 'startup-generation' || reviewGeneration) {
       const generationKey = 'overload.workout-generation.v1:' + scope.userId
       const otherGeneration = 'overload.workout-generation.v1:' + OTHER
@@ -1040,6 +1117,12 @@ async function runSettingsBrowser(t, mode = 'reload') {
         assert.equal(stored.syncState, 'UNKNOWN')
         await until(() => workoutUpdateRequests.some(request => request.version === nextVersion), 'the restored editor safely rechecks the sealed request')
         assert.ok(workoutUpdateRequests.every(request => request.body === saved.pendingSnapshot.requestJson))
+        await until(() => evaluate(`JSON.parse(localStorage.getItem('overload.offline.access.v1'))?.allowed === true`), 'verified editor can resume offline')
+        await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 })
+        await refresh()
+        await until(() => evaluate(`!!document.querySelector('[aria-label="오프라인 운동 이어가기"] [data-workout-frame]')`), 'cold offline launch restores the admitted workout')
+        assert.equal(await evaluate('!!document.querySelector(".auth-recovery, [aria-label=로그인]")'), false)
+        assert.equal((await idbRequest('localWorkouts', 'get', localKey(saved))).pendingSnapshot.requestJson, saved.pendingSnapshot.requestJson)
         return
       }
 

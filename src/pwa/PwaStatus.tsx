@@ -86,15 +86,17 @@ export function PwaStatusView({ version, release, standalone = false, ios = fals
     <div className={styles.row}>
       <span className={styles.icon} aria-hidden="true"><FeedbackIcon name="info" strokeWidth={1.65} /></span>
       <span className={styles.versionText}><strong>앱 버전</strong>{release && <small title={release}>{release}</small>}</span>
-      <button type="button" className={`${styles.action} ${styles.versionAction}`}
-        disabled={!onCheck} aria-disabled={pending || complete || undefined} aria-busy={pending || undefined}
-        data-failed={action.failed || undefined} onClick={() => void check()}>
-        {progress ? <ProgressText label={progress} /> : complete ? <span className={styles.complete} role="status">
-          <FeedbackIcon name="check" /><span className="sr-only">최신 버전</span>
-        </span> : <>{action.failed ? '다시 확인' : action.updateAvailable ? '업데이트' : '버전 확인'} <Icon icon={chevronRight} size={15} /></>}
-      </button>
+      <div className={styles.versionActions}>
+        {!hidden && <ErrorDetails details={pending ? undefined : issueDetails} triggerClassName={styles.detailsAction} />}
+        <button type="button" className={`${styles.action} ${styles.versionAction}`}
+          disabled={!onCheck} aria-disabled={pending || complete || undefined} aria-busy={pending || undefined}
+          data-failed={action.failed || undefined} onClick={() => void check()}>
+          {progress ? <ProgressText label={progress} /> : complete ? <span className={styles.complete} role="status">
+            <FeedbackIcon name="check" /><span className="sr-only">최신 버전</span>
+          </span> : <>{action.updateAvailable ? '업데이트' : action.failed ? '다시 확인' : '버전 확인'} <Icon icon={chevronRight} size={15} /></>}
+        </button>
+      </div>
     </div>
-    {!hidden && !pending && <ErrorDetails details={issueDetails} />}
     {!hidden && installOpen && <Dialog title="홈 화면에 앱 추가" tone="info" onClose={close}>
       <div className={`stack ${styles.instructions}`}>
         {ios ? <ol className={styles.steps}>

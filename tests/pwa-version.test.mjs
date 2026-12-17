@@ -26,9 +26,13 @@ test('optional prompt dismissal, actual build verification, required policy pers
   let published = { version: '0.1.0', id: 'a'.repeat(24), appFiles: currentFiles }
   let policy = { latestVersion: '0.1.0', minimumSupportedVersion: '0.1.0', updateRequired: false }
   let carrier, forceFailure = false, releaseOffline = false, reloads = 0, activations = 0, denied = false, online = true
+  let transientPolicy = false
+  const reads = []
   let activateError = false
   const serviceWorker = { controller: {}, async register() { return registration } }
-  const registration = Object.assign(new EventTarget(), { active: {}, waiting: null, installing: null, async update() {} })
+  const registration = Object.assign(new EventTarget(), { active: {}, waiting: null, installing: null, async update() {
+    assert.fail('A running release does not need a blocking worker update check')
+  } })
   const stored = () => {
     const items = new Map()
     return { getItem: key => items.get(key), setItem: (key, value) => items.set(key, value), removeItem: key => items.delete(key) }
@@ -44,14 +48,25 @@ test('optional prompt dismissal, actual build verification, required policy pers
   t.after(() => { for (const key of ['window','document','localStorage','sessionStorage']) delete globalThis[key] })
   t.mock.getter(globalThis, 'navigator', () => ({ serviceWorker, onLine: online }))
   t.mock.method(globalThis, 'fetch', async (path, options) => {
+    reads.push(path)
     assert.equal(options.cache, 'no-store')
     assert.equal(options.headers['X-App-Version'], '0.1.0')
+    if (path === '/api/v1/app-version' && transientPolicy) {
+      transientPolicy = false
+      return new Response(null, { status: 503 })
+    }
     if (path === '/release.json' && releaseOffline) { online = false; throw new TypeError('connection lost during download') }
     if (forceFailure) throw new TypeError('fetch failed')
     return Response.json(path === '/release.json' ? published : policy)
   })
   registerPwa()
+  window.dispatchEvent(new Event('pageshow'))
+  document.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(await checkUpdate(true), 'current')
+  assert.deepEqual(reads.splice(0), ['/api/v1/app-version', '/release.json'])
+  transientPolicy = true
   assert.equal(await checkUpdate(), 'current')
+  assert.deepEqual(reads.splice(0), ['/api/v1/app-version', '/release.json', '/api/v1/app-version'])
   assert.equal(pwaSnapshot().latest, true)
   published = { ...published, appFiles: ['/assets/other.js'] }
   await checkUpdate()
@@ -77,6 +92,7 @@ test('optional prompt dismissal, actual build verification, required policy pers
   forceFailure = true
   assert.equal(await checkUpdate(), 'failed')
   assert.equal(pwaSnapshot().kind, 'required')
+  assert.equal(pwaSnapshot().latest, false)
   assert.equal(pwaSnapshot().issue, 'policy')
   online = false
   await checkUpdate()

@@ -1110,13 +1110,13 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       activeEditor, prepareManufacturers, displayTheme, training.analysisPending, localDeviceId) : content}
     </ReadOnlyDetailContext.Provider>
   </ManufacturerPreferencesContext.Provider>
-  const homeReady = auth.status === 'authenticated' && tab === 'home' && (
+  const homeReady = auth.status === 'authenticated' && auth.pending !== 'restore' && tab === 'home' && (
     visible && (focused || workoutLoading || recordFocused || deloadView && !!period && !!state.data &&
       (deloadHomeReady || !training.loading && !!deloadHomeFailure))
     || deloadDetailVisible && !training.loading
     || state.userId === auth.userId && !!state.issue && !state.data
   )
-  useStartupReveal(homeReady, homeReady || settingsReloadReady &&
+  useStartupReveal(homeReady, homeReady || settingsReloadReady && auth.pending !== 'restore' &&
     state.userId === auth.userId && state.status === 'ready' && !state.revalidatingScope)
   useEffect(() => {
     if (handoff && !summaryPending) void onNavigate?.('history', true, { [recordKey]: { id: handoff.id, summary: true, backLabel: tab === 'routines' ? '루틴으로' : '홈으로' } })
