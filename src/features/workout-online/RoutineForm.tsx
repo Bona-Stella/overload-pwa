@@ -99,10 +99,10 @@ function EmptyExerciseList({ weight = false }: { weight?: boolean }) {
   </Card>
 }
 
-export function RoutineForm({ routine, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', recentApi, recentScope = null, recordsRevision = 0, memoSession, memoActive = true, offlineMemoEditor = false, temporarySave, temporarySaved = false }: {
+export function RoutineForm({ routine, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', recentApi, recentScope = null, recordsRevision = 0, memoSession, memoActive = true, memosPrepared = false, offlineMemoEditor = false, temporarySave, temporarySaved = false }: {
   temporarySave?: (content: PlanContent) => Promise<boolean>
   temporarySaved?: boolean
-  recentApi?: Pick<WorkoutApi, 'recentPerformance'>; recentScope?: Scope | null; recordsRevision?: number; memoSession?: CombinationMemoSession | null; memoActive?: boolean; offlineMemoEditor?: boolean
+  recentApi?: Pick<WorkoutApi, 'recentPerformance'>; recentScope?: Scope | null; recordsRevision?: number; memoSession?: CombinationMemoSession | null; memoActive?: boolean; memosPrepared?: boolean; offlineMemoEditor?: boolean
   activities?:CardioActivity[]; onSaved?:(id: string, name: string)=>void; managementBlocked?:boolean; routine: Routine | null; generation: string; exercises: StandardExercise[]; manufacturers?: Manufacturer[]; busy: boolean; controller: Pick<WorkoutOnlineController, 'saveRoutine' | 'removedRoutine' | 'invalidateScope'> & Partial<Pick<WorkoutOnlineController, 'getSnapshot'>>; onClose: () => void; navigationKey?: string; backLabel?: string
 }) {
   const editing = routine !== null
@@ -174,6 +174,10 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
   const [name, setName] = useState(routine?.name ?? '')
   const [weights, setWeights] = useState<RoutineWeight[]>(() => routine?.weightPlacements.map(p => {
     const draft = savedWeightDraft(p)
+    if (memosPrepared) {
+      const memo = memoSession?.snapshot({ exerciseId: p.standardExerciseId, manufacturerId: p.manufacturerId, loadType: p.loadType })
+      if (memo?.loaded && memo.issue !== 'read' && memo.issue !== 'storage') return { ...draft, memoPrepared: true }
+    }
     return temporarySave ? { ...draft, approvedWeightKg: null, nextWeightKg: '' } : draft
   }) ?? [])
   const [reconnect, setReconnect] = useState(0)

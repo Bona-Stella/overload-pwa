@@ -1,6 +1,15 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.3', date: '2026-12-17', notes: [
+    { title: '탐색과 조회 개선', items: ['설정에서 돌아오거나 루틴을 편집할 때 이미 확인한 데이터를 사용해요.', '디로딩 미리보기에 필요한 요청 수를 줄였어요.'] },
+  ] },
+  { version: '0.15.2', date: '2026-12-17', notes: [
+    { title: '루틴 편집 응답 개선', items: ['제조사와 부하 방식을 바꾼 뒤 최근 중량을 더 적은 요청으로 확인해요.'] },
+  ] },
+  { version: '0.15.1', date: '2026-12-17', notes: [
+    { title: '비공개 검수', items: ['검수 계정의 이메일로 앱에 로그인할 수 있어요.'] },
+  ] },
   { version: '0.15.0', date: '2026-12-17', notes: [
     { title: '초기 로딩 개선', items: ['성장 추적 화면과 그래프 코드는 처음 열 때 불러와 앱의 초기 다운로드를 줄였어요.'] },
   ] },

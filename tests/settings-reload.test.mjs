@@ -1456,9 +1456,12 @@ async function runSettingsBrowser(t, mode = 'reload') {
       await until(async () => await selectedDateChecks() === 2, 'two-day date picker shows two plain checks')
       const releasePreview = hold('POST ' + deloadPath + '/preview')
       try {
+        const requestStart = requests.length
         const readsBefore = requests.filter(row => row.path === deloadPath + '/preview').length
         await click('이 일정으로 미리보기')
         await until(() => requests.filter(row => row.path === deloadPath + '/preview').length > readsBefore, 'preview request in flight')
+        assert.deepEqual(requests.slice(requestStart).filter(row => [sessionPath, api + 'auth/csrf', deloadPath + '/preview'].includes(row.path))
+          .map(row => [row.method, row.path]), [['POST', deloadPath + '/preview']])
         await evaluate('history.back()')
         await until(() => headingIs('디로딩 상세'), 'browser back while loading returns from choice to detail')
       } finally { releasePreview() }
@@ -3617,6 +3620,13 @@ async function runSettingsBrowser(t, mode = 'reload') {
       const textButton = value => `[...document.querySelectorAll('button')].find(b => b.checkVisibility() && b.textContent.trim() === '${value}')`
       const rest = 'section[aria-label="세트 사이 휴식"]'
       const settings = api + 'workout-settings'
+      const accountReadCount = () => requests.filter(row => row.path === devicesPath).length
+      const beforeRest = accountReadCount()
+      await evaluate(`[...document.querySelectorAll('button')].find(button => button.textContent.startsWith('세트 사이 휴식')).click()`)
+      await until(() => evaluate('document.querySelector(' + JSON.stringify(rest) + ')?.checkVisibility()'), 'rest read-only screen')
+      await evaluate(`document.querySelector('${rest} button[aria-label="설정으로"]').click()`)
+      await openSettings()
+      assert.equal(accountReadCount(), beforeRest, 'return from a settings subpage reuses the account summary')
       await evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.startsWith('세트 사이 휴식')).click()`)
       await until(() => evaluate(`!!(${textButton('편집')}) && !(${textButton('편집')}).disabled`), 'rest editor')
       await evaluate(`(${textButton('편집')}).click()`)

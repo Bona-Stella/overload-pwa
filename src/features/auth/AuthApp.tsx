@@ -107,7 +107,7 @@ export function AuthApp() {
   const reloading = useRef(false)
   const workspaceActions = useRef<WorkspaceActions>(null)
   const [settingsAccount, setSettingsAccount] = useState<{ userId: string; data: Awaited<ReturnType<AuthController['readSettingsAccount']>> | null; failed?: boolean; request: number; message?: string } | null>(null)
-  if (settingsAccount && (state.status !== 'authenticated' || state.userId !== settingsAccount.userId || state.pending === 'logout')) setSettingsAccount(null)
+  if (settingsAccount && (state.status !== 'authenticated' || state.userId !== settingsAccount.userId || state.pending === 'logout' || state.accountOpen)) setSettingsAccount(null)
   const [settingsAccountRetry, setSettingsAccountRetry] = useState(0)
   const [tabRequest, setTabRequest] = useState<TabRequest | null>(null)
   const latestTabRequest = useRef<TabRequest | null>(null)
@@ -142,6 +142,7 @@ export function AuthApp() {
   const registerExitGuard = useCallback<ExitGuardRegistration>(guard => { localExitGuard.current = guard }, [])
   const registerRestExit = useCallback((guard: RestExitGuard | null) => { restExitGuard.current = guard }, [])
   const tab = state.accountOpen ? 'settings' : selection?.userId === state.userId ? selection!.tab : 'home'
+  if (tab !== 'settings' && settingsAccount && tabRequest?.tab !== 'settings') setSettingsAccount(null)
   const preparingTab = state.status === 'authenticated' && state.pending === null && !legal
     && tabRequest?.userId === state.userId && tabRequest.accountOpen === state.accountOpen ? tabRequest : null
   useLayoutEffect(() => {
@@ -366,7 +367,8 @@ export function AuthApp() {
     })
   }
   const settingsFeedback = useReadErrorToast(settingsMain && !busy ? state.issue?.message : null)
-  const settingsUser = (settingsMain && !busy || preparingTab?.tab === 'settings') ? state.userId : null
+  const settingsOwner = (settingsMain && !busy || preparingTab?.tab === 'settings') ? state.userId : null
+  const settingsUser = settingsAccount?.userId === settingsOwner && settingsAccount.request === settingsAccountRetry ? null : settingsOwner
   useEffect(() => {
     if (!settingsUser) return
     const abort = new AbortController()

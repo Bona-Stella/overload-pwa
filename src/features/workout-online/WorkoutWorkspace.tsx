@@ -439,7 +439,8 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
           training.refresh()
         }}
         generation={state.scope.dataGeneration} exercises={state.data.exercises} manufacturers={state.data.manufacturers}
-        busy={busy} controller={controller} memoActive={visible} memoSession={memoSession} offlineMemoEditor={offlineMemoEditor} onClose={() => setEditor(null)} navigationKey={editorKey} backLabel={editorRoute?.fromDetail ? '루틴 상세로' : undefined} managementBlocked={managementBlocked} />}
+        busy={busy} controller={controller} memoActive={visible} memoSession={memoSession} memosPrepared={editorRoute?.fromDetail && editor.memosPrepared}
+        offlineMemoEditor={offlineMemoEditor} onClose={() => setEditor(null)} navigationKey={editorKey} backLabel={editorRoute?.fromDetail ? '루틴 상세로' : undefined} managementBlocked={managementBlocked} />}
     </>}
     {editor && retryEditor}
     {!state.data && editorRoute && <><RecordSubpageHeader title="루틴" onBack={backFromEditor} />
@@ -552,23 +553,25 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       () => navigator.onLine && authForMemo() === 'authenticated' && authentication.getSnapshot().pending === null, controller.invalidateScope)
   }, [api, authentication, controller, state.scope])
   const cardioScope = auth.status === 'authenticated' && !state.revalidatingScope && state.scope?.userId === auth.userId ? state.scope : null
-  const [cardioChoices, setCardioChoices] = useState<{ key: string; values: CardioActivity[] } | null>(null)
+  const [cardioChoices, setCardioChoices] = useState<{ key: string; values: CardioActivity[]; verified: boolean } | null>(null)
   const cardioKey = cardioScope ? cardioScope.userId + ':' + cardioScope.dataGeneration : null
+  if (cardioChoices && cardioChoices.key !== cardioKey) setCardioChoices(null)
   const [catalogScope, setCatalogScope] = useState<string | null>(null)
   if (catalogOpen && cardioKey && catalogScope !== cardioKey) setCatalogScope(cardioKey)
   const activities = cardioKey && cardioChoices?.key === cardioKey ? cardioChoices.values : []
+  const cardioChoicesReady = cardioChoices?.key === cardioKey && cardioChoices?.verified
   useEffect(() => {
-    if (!accountReady || !cardioScope || !cardioKey) return
+    if (!accountReady || !cardioScope || !cardioKey || cardioChoicesReady) return
     const abort = new AbortController()
     void api.cardioChoices(cardioScope.userId, abort.signal).then(values => {
-      if (!abort.signal.aborted) setCardioChoices({ key: cardioKey, values })
+      if (!abort.signal.aborted) setCardioChoices({ key: cardioKey, values, verified: true })
     }).catch(error => {
       if (abort.signal.aborted) return
-      setCardioChoices(previous => previous?.key === cardioKey ? previous : { key: cardioKey, values: [] })
+      setCardioChoices(previous => previous?.key === cardioKey ? previous : { key: cardioKey, values: [], verified: false })
       controller.invalidateScope(error)
     })
     return () => abort.abort()
-  }, [api, cardioScope, cardioKey, controller, accountReady])
+  }, [api, cardioScope, cardioKey, cardioChoicesReady, controller, accountReady])
   const [visit, setVisit] = useState({ tab, home: 0, routines: tab === 'routines', history: tab === 'history' })
   if (visit.tab !== tab) setVisit({ tab, home: visit.home + Number(tab === 'home'),
     routines: visit.routines || tab === 'routines', history: visit.history || tab === 'history' })

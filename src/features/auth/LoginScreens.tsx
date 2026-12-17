@@ -13,6 +13,7 @@ import { legalPaths } from './legal-document.ts'
 import type { LegalDocument } from './legal-document.ts'
 import styles from './LoginScreens.module.css'
 
+const privateReview = import.meta.env?.MODE === 'private-review'
 const demoSupport = supportRecipient(import.meta.env?.VITE_SUPPORT_EMAIL)
 
 type Actions = Pick<AuthController, 'requestOtp' | 'verifyOtp' | 'cancelOtp' | 'googleLogin'>
@@ -75,12 +76,14 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
             ? '이메일로 전송된 6자리 코드를 입력해 주세요.' : '인증코드 발송 상태를 확인해 주세요.'}</p>
         <p className={styles.address}>{maskEmail(challenge.email)}</p>
       </div> : <>
-        <p id="auth-eligibility" className={styles.eligibility}>만 14세 이상 이용할 수 있는 무료 공개 테스트베드입니다. 운영 중 데이터가 초기화될 수 있습니다.</p>
-        <Button shape="control" className={styles.google} pending={busy} aria-describedby="auth-eligibility" onClick={() => controller.googleLogin()}>
-          <img src={googleG} width="18" height="18" alt="" />
-          {state.pending === 'google' ? 'Google로 이동 중…' : 'Google로 계속하기'}
-        </Button>
-        <div className={styles.divider}>또는</div>
+        {privateReview ? <p id="auth-eligibility" className={styles.eligibility}>허용된 검수 계정의 이메일로 로그인해 주세요.</p> : <>
+          <p id="auth-eligibility" className={styles.eligibility}>만 14세 이상 이용할 수 있는 무료 공개 테스트베드입니다. 운영 중 데이터가 초기화될 수 있습니다.</p>
+          <Button shape="control" className={styles.google} pending={busy} aria-describedby="auth-eligibility" onClick={() => controller.googleLogin()}>
+            <img src={googleG} width="18" height="18" alt="" />
+            {state.pending === 'google' ? 'Google로 이동 중…' : 'Google로 계속하기'}
+          </Button>
+          <div className={styles.divider}>또는</div>
+        </>}
       </>}
     </div>
 
@@ -109,7 +112,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
       <Button variant="primary" shape="control" type="submit" disabled={!busy && submitDisabled} pending={busy}
         aria-describedby={challenge ? undefined : demo ? 'auth-eligibility auth-demo-notice' : 'auth-eligibility'}>
         {challenge ? state.pending === 'verify' ? '인증 중…' : verifyWait > 0 ? `${verifyWait}초 후 인증 가능` : '인증하기' :
-          demo ? '데모 시작하기' : resend > 0 && !requestLimit ? `${resend}초 후 요청 가능` : '이메일로 계속하기'}
+          demo ? '데모 시작하기' : privateReview ? '로그인' : resend > 0 && !requestLimit ? `${resend}초 후 요청 가능` : '이메일로 계속하기'}
       </Button>
     </form>
 
@@ -129,7 +132,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
       </div>
       <p>새 코드를 요청하면 기존 코드는 사용할 수 없습니다.</p>
     </div> : <div className={styles.legal}>
-      <p>계속하기를 선택하면 만 14세 이상임을 확인하고 {legalLink('terms', '이용약관')}에 동의하게 됩니다.</p>
+      {privateReview ? <p>{legalLink('terms', '이용약관')}</p> : <p>계속하기를 선택하면 만 14세 이상임을 확인하고 {legalLink('terms', '이용약관')}에 동의하게 됩니다.</p>}
       <p>개인정보 처리에 관한 사항은 {legalLink('privacy', '개인정보 처리방침')}을 확인해 주세요.</p>
     </div>}
   </section>

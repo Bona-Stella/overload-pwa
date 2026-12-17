@@ -105,6 +105,45 @@ test('a timed-out CSRF-protected recent lookup leaves a reachable account availa
   assert.equal(controller.getSnapshot().status, 'authenticated')
 })
 
+test('recent lookup uses the session CSRF token and refreshes after a rejection', async () => {
+  const requests = []
+  let currentToken = 'first-token'
+  const path = '/api/v1/workout-sessions/recent-performance/lookup'
+  const api = new AuthApi(async (url, init) => {
+    requests.push(url)
+    if (url === '/api/v1/auth/session') return json({ userId: USER, tier: 'TEST' })
+    if (url === '/api/v1/auth/csrf') return json({ ...csrf, token: currentToken })
+    assert.equal(url, path)
+    assert.equal(init.method, 'POST')
+    assert.equal(init.credentials, 'include')
+    return init.headers[csrf.headerName] === currentToken
+      ? json({ userId: USER, dataGeneration: '0', items: [] }) : json({ code: 'CSRF_INVALID' }, 403)
+  })
+  const controller = new AuthController(api)
+  await controller.start()
+  requests.length = 0
+  const lookup = () => controller.workoutRequest(USER, path, 'POST', { items: [] }, new AbortController().signal)
+  assert.equal((await lookup()).status, 200)
+  assert.deepEqual(requests, [path])
+  requests.length = 0
+  currentToken = 'rotated-token'
+  assert.equal((await lookup()).status, 200)
+  assert.deepEqual(requests, [path, '/api/v1/auth/session', '/api/v1/auth/csrf', '/api/v1/auth/session', path])
+})
+
+test('recent lookup rejects a different owner and denies local account access', async () => {
+  const { api, controller, setSession, calls } = fake()
+  setSession({ userId: USER, tier: 'TEST' })
+  await controller.start()
+  calls.length = 0
+  api.workoutRequest = async () => ({ status: 200, data: { userId: DEVICE, dataGeneration: '0', items: [] } })
+  await assert.rejects(controller.workoutRequest(USER, '/api/v1/workout-sessions/recent-cardio/lookup',
+    'POST', { items: [] }, new AbortController().signal), { code: 'SESSION_CHANGED' })
+  assert.equal(controller.getSnapshot().status, 'unavailable')
+  assert.equal(controller.getSnapshot().localWorkoutUserId, null)
+  assert.deepEqual(calls, [])
+})
+
 test('session 401 is anonymous with credentialed uncached fetch, not a fabricated local login', async () => {
   let options
   const api = new AuthApi(async (path, init) => { assert.equal(path, '/api/v1/auth/session'); options = init; return json({ code: 'AUTHENTICATION_REQUIRED' }, 401) })

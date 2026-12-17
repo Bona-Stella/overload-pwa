@@ -17,6 +17,31 @@ import { handoffTransport } from './fixtures/handoff-transport.mjs'
 const gate=()=>{let resolve;const promise=new Promise(r=>{resolve=r});return {promise,resolve}}
 const settle=async()=>{for(let i=0;i<12;i++)await new Promise(r=>setImmediate(r))}
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}})
+
+test('bootstrap starts shared catalog reads before the account scope resolves', async () => {
+  const routines = gate()
+  const paths = []
+  const replies = {
+    '/api/v1/standard-exercises/search-data': { schemaVersion: 1, exercises: [] },
+    '/api/v1/manufacturers': { manufacturers: [] },
+    '/api/v1/workout-settings': bootstrap.settings,
+    '/api/v1/workout-settings/manufacturers': { ...scope, version: '0', useAll: true, selectedIds: [], lockedIds: [], routineCounts: {} },
+  }
+  const api = new WorkoutApi({ async workoutRequest(owner, path) {
+    assert.equal(owner, USER)
+    paths.push(path)
+    if (path === '/api/v1/routines') return { status: 200, data: await routines.promise }
+    assert.ok(Object.hasOwn(replies, path))
+    return { status: 200, data: replies[path] }
+  } })
+  const pending = api.bootstrap(USER, new AbortController().signal)
+  assert.deepEqual(paths, ['/api/v1/routines', '/api/v1/standard-exercises/search-data', '/api/v1/manufacturers'])
+  routines.resolve({ ...scope, routines: bootstrap.routines })
+  assert.deepEqual(await pending, { scope, routines: bootstrap.routines, exercises: [], manufacturers: [],
+    settings: bootstrap.settings, manufacturerPreferences: replies['/api/v1/workout-settings/manufacturers'] })
+  assert.deepEqual(paths.slice(3), ['/api/v1/workout-settings', '/api/v1/workout-settings/manufacturers'])
+})
+
 test('session validation requires the server-confirmed deload origin and matching sealed plan', () => {
   assert.ok(validate.session(session()))
   assert.ok(validate.session(deloadSession()))

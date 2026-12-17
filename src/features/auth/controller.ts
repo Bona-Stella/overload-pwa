@@ -192,6 +192,7 @@ export class AuthController {
   }
   async requestOtp(email: string) {
     if (this.running || this.state.status !== 'anonymous') return
+    if (import.meta.env?.MODE === 'private-review') return this.loginPrivateReview(email)
     if (isPublicDemoEmail(email)) return this.loginPublicDemo()
     if (this.now() < this.state.resendAt) return
     const entered = email.trim()
@@ -215,6 +216,27 @@ export class AuthController {
         ? '메일 요청 결과를 확인하지 못했습니다. 메일함을 확인하고 기다려 주세요. 자동으로 재발송하지 않습니다.' : '발송 요청이 완료되지 않았습니다.',
         ...this.otpResend(error instanceof AuthError ? error : {}) })
       if (error instanceof AuthError && error.code === 'LOGOUT_REQUIRED') await this.recoverSession()
+    } finally { await this.finish() }
+  }
+  private async loginPrivateReview(email: string) {
+    const address = email.trim().toLowerCase()
+    if (address !== 'developer@overload.test' && !isPublicDemoEmail(address)) {
+      this.set({ issue: { code: 'REVIEW_ACCOUNT_REQUIRED', message: '허용된 검수 계정의 이메일을 입력해 주세요.' } })
+      return
+    }
+    const generation = this.generation
+    this.running = true
+    this.set({ pending: 'verify', challenge: null, issue: null, notice: '' })
+    try {
+      await this.api.loginPrivateReview(address, await this.loginDeviceId())
+      await this.confirmEmailSession(generation, isPublicDemoEmail(address))
+    } catch (error) {
+      if (error instanceof AuthError && error.status === 403) {
+        this.set({ issue: { code: 'ACCESS_DENIED', message: '검수 접속에 사용한 계정의 이메일을 입력해 주세요.' } })
+      } else {
+        this.set({ issue: authIssue(error) })
+        if (error instanceof AuthError && error.status === 409) await this.recoverSession()
+      }
     } finally { await this.finish() }
   }
   private async loginPublicDemo() {
@@ -551,15 +573,25 @@ export class AuthController {
     const obsolete = () => this.generation === generation && this.state.offlineNetworkFailure && this.state.localWorkoutUserId === expected
       ? new AuthError('NETWORK') : new AuthError('REQUEST_SUPERSEDED')
     if (!current()) throw obsolete()
+    // These POST endpoints only read data and return the authenticated owner in the response.
+    const scopedReadPost = method === 'POST' && (deloadPreviewRequest(path)
+      || /^\/api\/v1\/workout-sessions\/recent-(performance|cardio)\/lookup$/.test(path))
     try {
       // The schedule response carries a generation but no account ID.
       const schedule = path === '/api/v1/weekly-schedule' || path.startsWith('/api/v1/weekly-schedule/')
-      if (method !== 'GET') await this.prepareWrite(expected, generation)
+      if (method !== 'GET' && !scopedReadPost) await this.prepareWrite(expected, generation)
       else if (schedule) await this.owner(expected, generation, signal)
       if (!current()) throw obsolete()
-      const result = await this.api.workoutRequest(path, method, body, signal)
+      const result = await this.api.workoutRequest(path, method, body, signal).catch(async error => {
+        if (!scopedReadPost || !current() || !(error instanceof AuthError) || error.code !== 'CSRF_INVALID') throw error
+        await this.prepareWrite(expected, generation)
+        if (!current()) throw obsolete()
+        return this.api.workoutRequest(path, method, body, signal)
+      })
       if ((schedule || path === routineExportPath || path === routineImportPath || path === workoutResetPath) && current()) await this.owner(expected, generation, signal)
       if (!current()) throw obsolete()
+      if (scopedReadPost && result.data && typeof result.data === 'object' && 'userId' in result.data
+        && typeof result.data.userId === 'string' && result.data.userId !== expected) throw new AuthError('SESSION_CHANGED', 409)
       return result
     } catch (error) {
       if (signal.aborted || this.generation !== generation) throw obsolete()
@@ -569,8 +601,7 @@ export class AuthController {
       }
       if (current() && !reconcileReset && !exerciseDemoRequest(path)
         && error instanceof AuthError && ['NETWORK', 'TIMEOUT'].includes(error.code)) {
-        const readOnly = path === routineExportPath || method === 'GET' || method === 'POST' &&
-          (deloadPreviewRequest(path) || /^\/api\/v1\/workout-sessions\/recent-(performance|cardio)\/lookup$/.test(path))
+        const readOnly = path === routineExportPath || method === 'GET' || scopedReadPost
         const recoverableWorkoutWrite = path === routineImportPath || method === 'POST' && /^\/api\/v1\/workout-sessions(?:\/deload|\/[0-9a-f-]+\/(?:finish|takeover|abandon))?$/.test(path)
           || method === 'PUT' && (/^\/api\/v1\/workout-sessions\/[0-9a-f-]+\/snapshot$/.test(path)
             || path.startsWith(combinationMemoRoot))
