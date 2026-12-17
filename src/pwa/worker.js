@@ -45,7 +45,7 @@ async function compatibleDatabase() {
     opening.onsuccess = () => {
       const db = opening.result, version = db.version
       db.close()
-      version <= 4 ? resolve(version) : reject(Error('Newer workout storage: keep the installed app'))
+      version <= 5 ? resolve(version) : reject(Error('Newer workout storage: keep the installed app'))
     }
   })
 }

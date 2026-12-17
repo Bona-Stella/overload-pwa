@@ -73,6 +73,7 @@ export function SupportSettings({ onBack, onNotices }: { onBack: () => void; onN
       <h2 id="support-info-heading">서비스 정보</h2>
       <Card className={settings.rows}>
         {onNotices && <SettingsRow icon="bell" title="공지사항" description="서비스 운영 안내" onClick={onNotices} wrapDescription />}
+        <SettingsLink icon="book" title="오픈소스 라이선스" href="/licenses/third-party.txt" description="서드파티 저작권 및 이용 조건" />
         <SettingsRow icon="info" title="업데이트 내역" description="버전별 변경사항" onClick={() => setDocumentTitle('업데이트 내역')} wrapDescription />
       </Card>
     </section>

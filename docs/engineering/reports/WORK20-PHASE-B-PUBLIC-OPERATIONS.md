@@ -1,0 +1,39 @@
+# WORK 20 Phase B · 보안·개인정보 보호와 공개 운영
+
+2026-12-16 기준. [Phase A 통합 점검](WORK20-PHASE-A-PUBLIC-RELEASE-AUDIT.md)의 v0.13.2·Flyway V80 및 WORK 17~19 결과를 사용했다. Phase B 산출물은 PWA v0.14.0과 Flyway V82다. 기존 검수 환경의 v0.13.2 배포 보류를 해제할 근거는 확보되지 않았다. 12월 20일 공개 조건은 미충족이다.
+
+## 구현 및 남은 공개 조건
+
+| 영역 | 구현 및 검증 근거 | 공개 전에 확인하거나 마칠 사항 |
+|---|---|---|
+| 런타임·개발 의존성 | Spring Boot 4.1.3의 Tomcat을 11.0.30으로 맞추고 PostgreSQL 배포 기준과 복구 CLI의 서버·`pg_dump`·`pg_restore`를 18.7로 검증한다. Gradle 플러그인 전이 Commons Lang은 3.18.0으로 해석된다. npm은 ESLint 경로의 cross-spawn·minimatch·semver 수정에 집중했고 공개 npm 감사 결과는 0건이다. | 실제 호스트의 이미지 digest, Java/Tomcat, DB 서버·클라이언트 및 실행 산출물 버전을 확인한다. [Apache Tomcat 보안 권고](https://tomcat.apache.org/security-11.html) · [PostgreSQL 18.7 공지](https://www.postgresql.org/about/news/postgresql-187-1712-1616-1520-1425-and-19-rc-2-released-3442/) |
+| 인증·트래픽 | Google OAuth에는 `openid email`만 요청한다. 운영은 신뢰 Caddy IP가 재기록한 단일 주소 헤더를 요구한다. Spring 요청·동시 처리와 Tomcat 연결 제한, Caddy 본문 6 MB·읽기 타임아웃·기본 보안 헤더, 호스트별 Origin Pull mTLS 설정을 추가했다. OTP 계정·주소 제한과 기존 세션·CSRF 경로를 사용한다. | 실제 Caddy 바이너리 및 DNS 플러그인으로 설정을 검증하고 Edge 우회, 원본/DB 비공개, 프록시 헤더, 공유 NAT, 정상 운동 업로드 크기, HTTPS·IPv6·요청 제한을 운영 경로에서 확인한다. 운영 DB 역할의 생성·매핑·최소 권한과 실제 비밀 저장소도 현장 적용이 남았다. CSP는 base/object/frame/form/media 지시어를 적용한다. [운영 절차](../../../../overload-server/deploy/production/PRIVACY-AND-RECOVERY.md) · [Cloudflare 호스트별 Origin Pull](https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/set-up/per-hostname/) |
+| 공개 DEMO | 로그인 전 공동 이용·개인정보 및 민감정보 입력 금지를 안내한다. 기존 고객지원 메일로 신고한다. 운영 프로필의 설정·예약 계정·DB 이름·프록시·복원 보호·KST 기준 상태를 확인한다. 기존 루틴과 기록 시드를 재사용하며 수동 명령은 확인한 세대가 같으면 같은 날에도 기준을 다시 반영한다. WORK 18의 자유 입력·가져오기와 저장 범위를 유지한다. | 운영자의 비웹 워커 패키징과 실행 계정, KST 자동 갱신과 같은 날 수동 초기화, 실제 쿠키·일반 계정 격리·이전 운동 세대의 요청 및 복원 재노출 차단을 검수한다. 격리 DB에서는 같은 날 강제 재시드, 이전 세대로 수동 재실행 제한, 오류 롤백 및 일반 회원 보호를 확인했다. [DEMO·권한 절차](../../../../overload-server/deploy/production/PRIVACY-AND-RECOVERY.md#demo) |
+| 목표 심박수 | 기존 UI의 입력을 비활성화했다. API와 DTO, 루틴 파일, PWA v5 저장소 및 V81 적용 때 목표 심박수 값을 제거한다. 복원도 같은 정리 함수를 사용한다. 기존 평균 BPM 비활성화와 다른 유산소 측정·강도·케이던스 경로를 유지한다. | 구버전이 이미 처리한 심박수 포함 스냅샷을 ACK 유실 뒤 다시 보내면 서버의 바이트 고정 비교에서 충돌할 수 있다. 저장된 운동과 미전송 사본 비교를 실기기 필수 업데이트 검수에 포함하고 충돌 시 사본 보존 및 수동 대조가 필요하다. 기존 서명 루틴 파일에 목표 심박수가 있었던 경우 정리 후 메모 서명을 재사용할 수 없으며 기존 미검증 메모 표시가 적용된다. V81이 개발·DEMO 실데이터에 적용됐는지는 검수 호스트에서 확인한다. |
+| 영상·자산 | 기존 PLUS 권한 및 호출 제한을 사용하고 V81 DB에서 일반 영상 권한을 최대 3명으로 검증한다. DEMO는 예약 TEST 계정이다. 승인된 디자인·카탈로그를 유지했다. PWA는 번들에 실린 패키지를 추적해 `/licenses/third-party.txt`와 Lucide·Google Sans 원문을 제공하며 고객지원에서 연결한다. 서버는 런타임 JAR에서 고지 파일을 추출한 ZIP을 생성한다. | 실제 영상 계약의 승인 인원·호스팅/전달 범위와 카탈로그 출처를 대조한다. 운동 검색 PNG·계단·발자국 윤곽·브랜드의 창작자와 공개/편집 권한 증적이 없는 경우 해당 항목만 확인, 교체 또는 차단한다. 공개 배포하는 서버 이미지, JDK, Caddy·플러그인, Alpine의 라이선스 고지는 해당 번들별로 최종 검토한다. [자산 근거](WORK20-PHASE-A-PUBLIC-RELEASE-AUDIT.md#자산과-권리-점검) · [Lucide 라이선스](https://github.com/lucide-icons/lucide/blob/main/LICENSE) |
+| 삭제·원장·백업 | V82에서 삭제 세트·유산소 실측 필드와 정정 이력을 정리하고 재생성 방지 ID를 남긴다. 독립 원장이 삭제를 기록해 옛 백업 복원 뒤에도 삭제가 적용된다. 체크포인트 CLI는 펜싱, 최신 원본 확인, 격리 복원, 서명 증명, 기존 백업 자격 철회, 인증 기준 보존, 원장 축약 및 증명 검증 재개를 사용한다. 로컬 백업·키 보관소의 파기 명령을 제공한다. | 완료 평가에는 개별 세트의 반복 수가 남을 수 있고 삭제 세션의 타임라인도 정리 범위에 포함되지 않았다. 통계·확정 응답 계약과 함께 이 잔존 값을 파기하는 보완이 필요하다. 라이브 DB에서 행을 정리해도 페이지 잔존·WAL·복제본·백업·키 파기는 운영에서 별도로 증명해야 한다. 실운영 최초 기준 백업과 독립 증명, 보존 기한, 접근 권한, 실제 파기·재개에 대한 증적은 미확인이다. [복원 운영 절차](../../../../overload-server/deploy/production/PRIVACY-AND-RECOVERY.md#체크포인트-적용과-파일-파기) |
+| 로그·권리행사·연령 | Spring 일반 운영·오류와 진단을 7일/30일 파일로 분리했다. 가입 화면 문구는 요청한 두 문장과 기존 공개 문서 링크를 사용한다. 연령 신고, 일반 문의, 권리행사, 보존 예외와 법정 접속기록의 운영 절차를 문서화했다. | 운영자 개인정보 조회·다운로드의 법정 기록 수집과 월 점검, 7일·30일 기간 만료 및 공급자 사본 파기를 실제로 확인해야 한다. 만 14세 미만의 운영자 접근 제한·삭제 및 응대 절차는 운영 도구와 권한 확인이 남았다. [보호법](https://www.law.go.kr/LSW/lsInfoP.do?efYd=20260911&lsiSeq=283839) · [안전성 확보조치 기준 제8조](https://www.law.go.kr/LSW/admRulLsInfoP.do?admRulSeq=2100000281400) |
+
+법정 접속기록은 정보주체 외 접속자의 이용 내역을 대상으로 한다. 적용 대상 시스템의 기본 1년과 가중 요건의 2년 보존을 구분한다. 5만 명 이상 개인정보 처리, 민감정보·고유식별정보 실제 처리 여부 등 제8조 가중 조건을 운영에 대조한다. 본 제품의 월 1회 점검 및 권리행사 증적 1년은 운영 정책이다. 권리행사 증적은 처리 확인에 필요한 범위와 근거를 검토하고 접수 원문과 분리한다. 일반 문의 원문은 처리 완료 후 필요가 없어지면 파기한다. 법령·분쟁 예외는 근거와 종료일을 별도로 기록한다. [개인정보 보호법 제15·21·23·29조](https://www.law.go.kr/LSW/lsInfoP.do?efYd=20260911&lsiSeq=283839) · [안전성 확보조치 기준 제8조](https://www.law.go.kr/LSW/admRulLsInfoP.do?admRulSeq=2100000281400)
+
+## 실제 외부 처리와 동의
+
+운영 계정·계약서·활성 기능·지역 설정 자료가 없어 이전 국가, 기간, 재위탁자 및 적법 근거의 최종 확정이 남아 있다. 공급자의 공개 정책과 현재 소스에서 확인된 처리를 기준으로 Phase C의 자료를 아래처럼 정리했다.
+
+| 외부 서비스 | 확인한 범위 | 운영 자료와 동의 판단 |
+|---|---|---|
+| Google OAuth | `openid email`로 Google 계정 주체 식별자 및 인증 이메일을 이용한다. Google의 자체 인증 처리와 앱의 수신·저장을 구분한다. | 실제 OAuth 계정과 프로젝트, 이용약관·처리 범위, 이전 국가·기간을 확인한다. 선택 OAuth 기능의 전달·제공 근거를 확인하고 이메일 경로 또는 OAuth 거부의 결과를 알린다. [Google OIDC](https://developers.google.com/identity/openid-connect/openid-connect) · [Google API 정책](https://developers.google.com/terms/api-services-user-data-policy) |
+| Resend | OTP 및 승인된 보안 알림을 보내며 주소와 발송 메타데이터·콘텐츠가 전송된다. 공개 자료의 일반 요금제는 미국 저장·이메일/로그 30일이고, 종료 후 데이터와 Enterprise의 기간이 다르다. | 실제 발송 계정, DPA·미국 AWS 등 재위탁 및 유지 기간, 알림 본문 최소화, 거부 시 이메일 인증 제약을 확인한다. 필요한 위탁·보관 요건과 고지를 충족할 때 제28조의8 제1항 제3호를 검토한다. [Resend DPA](https://resend.com/legal/dpa/) · [보존](https://resend.com/security/gdpr) · [재위탁](https://resend.com/legal/subprocessors) |
+| Cloudflare·호스팅 | Cloudflare는 경계에서 IP·헤더·요청 메타데이터를 처리할 수 있다. 본체 서버와 Cloudflare 데이터 위치를 구분한다. | 실제 요금제·DPA·로그·지역·지원·재위탁과 로컬 서버 위치, Edge에서 기능 사용을 거부하는 경우의 서비스 접근 제약을 확인한다. [Cloudflare DPA](https://www.cloudflare.com/cloudflare-customer-dpa/) · [지역 설정](https://developers.cloudflare.com/data-localization/metadata-boundary/) |
+| 고객지원 Gmail | 문의자가 발신 주소·본문·첨부를 전송한다. 권리행사 증적은 원문과 분리해 필요한 범위만 보관한다. | 개인 Gmail과 Workspace의 계약·삭제·백업 조건을 확인한다. 개인정보 원문 처리의 위탁 가능성과 국외 처리 근거는 실제 계정과 서비스 계약으로 확인한다. 문의를 하지 않는 이용자에게 서비스 기능을 연결해 제한하지 않는다. [Google 개인정보처리방침](https://policies.google.com/privacy?hl=ko) · [데이터 보존](https://policies.google.com/technologies/retention?hl=ko) |
+| RapidAPI·ExerciseDB 및 CDN | 서버가 승인 영상·종목을 요청한다. 브라우저가 CDN으로 영상을 재생하면 IP와 요청 정보가 공급자에게 노출될 수 있다. DEMO와 일반 미승인 계정에는 재생 영역을 제공하지 않는다. | 기존 이용 권한 승인 자료를 참조해 실제 계약 명의, CDN 제공자·국가·로그 기간·재위탁·거부 방법을 확정한다. 영상 접근 권한과 국외 이전 근거를 각각 확인한다. [RapidAPI 조건](https://rapidapi.com/page/terms) · [ExerciseDB 문서](https://v2.exercisedb.io/docs) |
+
+계약 이행에 필요한 위탁·보관의 요건과 법정 고지를 충족하는 경우에만 해당 국외 이전 근거를 사용한다. 자체 목적 처리나 제3자 제공은 별도의 근거를 확인한다. 별도 동의가 필요하면 실제 전송 전에 기능별 동의·거부·철회·버전 증적을 마련한다. 현재 근거로 공급자 일괄 동의 필요 여부를 확정할 수 없다. 비활성화된 심박수 기능을 실제로 다시 처리하는 경우에는 민감정보 해당성과 제23조 근거를 다시 확인한다. 자유 입력 메모에 타인의 개인정보나 건강정보를 넣지 않는다는 안내와 신고 시 최소 처리 절차를 명시한다. [국외 이전 제28조의8](https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1029332483) · [PIPC 처리방침 작성지침](https://www.privacy.go.kr/front/bbs/bbsView.do?bbsNo=BBSMSTR_000000000049&bbscttNo=20885)
+
+## 집중 검증과 Phase C 인수
+
+- PWA TypeScript 및 배포 빌드, 인증 UI·유산소·루틴 파일·버전·운동 동기화 관련 집중 테스트 92건이 통과했다. PWA 산출물의 `release.json`과 Service Worker, `licenses/`를 확인했으며 Worker가 선언한 35개 자산의 SHA-256이 일치했다. v5 IndexedDB 전환은 기존 앱의 열린 탭 및 미전송 운동과 함께 검수해야 한다. 필수 업데이트의 최소 지원 버전으로 0.14.0을 검토하며 실제 전환 검증 뒤 공개한다.
+- PostgreSQL 18.7 격리 컨테이너에서 V82 마이그레이션, Backend 기동, 헬스 펜싱, 운동 삭제·원복 차단, 회원탈퇴/초기화/인증 정합성, 독립 증명 누락 차단, 체크포인트 이전 백업 철회와 격리 저장소의 철회 백업·키 파기를 확인했다. 운영 프로필에서 프록시 헤더 없는 직접 요청은 403, 신뢰 홉의 헬스 요청은 200이었다. DEMO 시드와 OAuth 검증은 격리 DB, 공급자 대역을 사용했다. 실제 이메일은 보내지 않았다.
+- 두 저장소에서 Git refs가 가리키는 고유 blob을 자격 증명 형식으로 읽기 전용 검사했다. PWA 6,346개와 Backend 3,050개에서 후보가 없었다. PWA 배포 42개 파일에서 후보가 없었다. JAR의 Spring Security와 Tomcat 클래스 2건은 키 형식을 해석하기 위한 PEM 머리글 상수였다. 비표준 비밀, 비포함 파일, 서버 배포 변수·인프라 이미지는 별도 확인 범위다.
+- 이전 검수 호스트 `192.168.0.3`의 4175, 4176, 3000, 15184 포트 연결이 모두 시간 초과였다. 공식 세 검수 환경과 DEMO 전용 환경은 배포 미완료다. 제공 버전·Flyway·Backend 상태·프로비저닝된 운영 계정은 해당 호스트에서 확인하지 못했다. 기존 데이터·볼륨·공개 버전 설정에 손대지 않았다.
+- 이용약관 v1.0에는 이용 연령 및 확인 후 접근 제한·삭제, 공동 체험 입력·초기화, 콘텐츠/제3자 영상 조건을 반영할 근거를 정리한다. 개인정보 처리방침 v1.0에는 실제 수집 항목·기간·삭제 증적·국외 이전/수탁·문의/권리행사·법적 예외·이전 거부 및 영향·실제 운영자와 연락처를 반영할 근거를 정리한다. 두 문서 v1.0은 Phase C에서 승인된 조건을 검수한다.

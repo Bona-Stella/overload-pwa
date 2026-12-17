@@ -1,4 +1,4 @@
-import { withoutAverageBpm } from "./average-bpm.ts"
+import { withoutAverageBpm, withoutTargetHeartRate } from "./average-bpm.ts"
 import { recordHttpError, clearDiagnostics } from '../../diagnostics/client.ts'
 import type { DiagnosticReference, HttpEvidence } from '../../diagnostics/client.ts'
 import type { ManufacturerPreferences } from './manufacturer-preferences.ts'
@@ -96,12 +96,12 @@ export class WorkoutApi {
   private async scopedRequest<T>(scope: Scope, path: string, method: string, body: unknown, signal: AbortSignal, guard: (value: unknown) => boolean, id?: string, statuses = [200]): Promise<T> {
     if (!v.uuid(scope.userId) || !v.counter(scope.dataGeneration)) throw new WorkoutApiError('INVALID_SCOPE')
     if (retiredWorkoutScope(scope)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
-    const result = await this.transport.workoutRequest(scope.userId, path, method, body, signal)
+    const result = await this.transport.workoutRequest(scope.userId, path, method, withoutTargetHeartRate(body), signal)
     if (retiredWorkoutScope(scope)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
     if (!statuses.includes(result.status)) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
     if (!envelope(result.data, scope, result.evidence) || !guard(result.data)) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
     if (id && result.data.id !== id && result.data.sessionId !== id) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
-    return result.data as T
+    return withoutTargetHeartRate(result.data) as T
   }
   combinationMemo(scope: Scope, combination: MemoCombination, signal: AbortSignal) {
     return this.call<MemoView>(scope, combinationMemoPath(combination), 'GET', undefined, signal, memoView)

@@ -1,5 +1,6 @@
 import { routineTags } from '../home/tags.ts'
 import type { RoutineTag } from '../home/tags.ts'
+import { withoutTargetHeartRate } from './average-bpm.ts'
 import { array, cardioPlan, counter, equipment, name, object, targets, uuid, weightKg } from './validation.ts'
 
 export const routineExportPath = '/api/v1/routines/export'
@@ -64,7 +65,10 @@ export async function readRoutineFile(file: File): Promise<RoutineFileDraft> {
 
 export function routineImportBody(dataGeneration: string, requestId: string, raw: string) {
   if (!counter(dataGeneration) || !uuid(requestId)) throw invalidFile()
-  const body = `{"dataGeneration":"${dataGeneration}","requestId":"${requestId}","file":${raw}}`
+  let file: unknown
+  try { file = JSON.parse(raw) } catch { throw invalidFile() }
+  const clean = withoutTargetHeartRate(file)
+  const body = `{"dataGeneration":"${dataGeneration}","requestId":"${requestId}","file":${clean === file ? raw : JSON.stringify(clean)}}`
   if (new Blob([body]).size > maxRoutineRequestBytes) throw tooLarge()
   return body
 }

@@ -4,6 +4,7 @@ import { Button } from '../../components/ui.tsx'
 import ui from '../../components/ui.module.css'
 import wordmark from '../../assets/OVERLOAD_white_transparent_4x.png'
 import googleG from '../../assets/google-g.png'
+import { supportAddressLink, supportRecipient } from '../settings/support-email.ts'
 import { AuthFeedback } from './AuthFeedback.tsx'
 import { isLoginEmail } from './controller.ts'
 import { isPublicDemoEmail, maskEmail } from './email-display.ts'
@@ -11,6 +12,8 @@ import type { AuthController, AuthState } from './controller.ts'
 import { legalPaths } from './legal-document.ts'
 import type { LegalDocument } from './legal-document.ts'
 import styles from './LoginScreens.module.css'
+
+const demoSupport = supportRecipient(import.meta.env?.VITE_SUPPORT_EMAIL)
 
 type Actions = Pick<AuthController, 'requestOtp' | 'verifyOtp' | 'cancelOtp' | 'googleLogin'>
 
@@ -100,7 +103,11 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
             setNativeEmailValid(event.currentTarget.validity.valid)
           }} />
       </label>}
-      <Button variant="primary" shape="control" type="submit" disabled={!busy && submitDisabled} pending={busy} aria-describedby={challenge ? undefined : "auth-eligibility"}>
+      {demo && <p id="auth-demo-notice" className={styles.eligibility}>공동으로 이용하는 데모입니다. 입력한 내용은 다른 데모 이용자에게 보일 수 있으니 본인이나 타인의 개인정보와 민감정보를 입력하지 마세요.
+        {demoSupport && <> 노출을 발견하면 <a href={supportAddressLink(demoSupport)}>고객지원 이메일</a>로 알려 주세요.</>}
+      </p>}
+      <Button variant="primary" shape="control" type="submit" disabled={!busy && submitDisabled} pending={busy}
+        aria-describedby={challenge ? undefined : demo ? 'auth-eligibility auth-demo-notice' : 'auth-eligibility'}>
         {challenge ? state.pending === 'verify' ? '인증 중…' : verifyWait > 0 ? `${verifyWait}초 후 인증 가능` : '인증하기' :
           demo ? '데모 시작하기' : resend > 0 && !requestLimit ? `${resend}초 후 요청 가능` : '이메일로 계속하기'}
       </Button>
@@ -122,7 +129,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
       </div>
       <p>새 코드를 요청하면 기존 코드는 사용할 수 없습니다.</p>
     </div> : <div className={styles.legal}>
-      <p>계속하기를 선택하면 {legalLink('terms', '이용약관')}에 동의하게 됩니다.</p>
+      <p>계속하기를 선택하면 만 14세 이상임을 확인하고 {legalLink('terms', '이용약관')}에 동의하게 됩니다.</p>
       <p>개인정보 처리에 관한 사항은 {legalLink('privacy', '개인정보 처리방침')}을 확인해 주세요.</p>
     </div>}
   </section>

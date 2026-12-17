@@ -35,6 +35,31 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
     transformIndexHtml() {
       return [{ tag: 'meta', attrs: { name: 'overload-release', content: `v${version}` }, injectTo: 'head' }]
     },
+    async generateBundle(_options, bundle) {
+      const packageRoots = new Set<string>()
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== 'chunk') continue
+        for (const [module, rendered] of Object.entries(chunk.modules)) {
+          const clean = module.replaceAll('\\', '/')
+          const marker = '/node_modules/'
+          const offset = clean.lastIndexOf(marker)
+          if (offset < 0 || !rendered.renderedLength) continue
+          const packageParts = clean.slice(offset + marker.length).split('/')
+          const name = packageParts.slice(0, packageParts[0].startsWith('@') ? 2 : 1).join('/')
+          packageRoots.add(clean.slice(0, offset + marker.length) + name)
+        }
+      }
+      const information = await Promise.all([...packageRoots].sort().map(async root => {
+        const { name, version, license } = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'))
+        const names = (await readdir(root)).filter(file => /^(?:licen[cs]e|notice|copying)(?:[._-].*)?$/i.test(file)).sort()
+        if (!names.length) throw new Error('Missing distributed license for ' + name)
+        const texts = await Promise.all(names.map(async file => file + '\n' + await readFile(resolve(root, file), 'utf8')))
+        return [name + ' ' + version + ' (' + license + ')', ...texts].join('\n\n')
+      }))
+      this.emitFile({ type: 'asset', fileName: 'licenses/third-party.txt',
+        source: ['OVERLOAD third-party notices', 'Lucide icons: Lucide-LICENSE.txt\nGoogle Sans: Google-Sans-OFL.txt',
+          ...information].join('\n\n' + '='.repeat(72) + '\n\n') + '\n' })
+    },
     async closeBundle() {
       if (!directory) return
       const manifest = JSON.parse(await readFile(resolve(directory, 'manifest.webmanifest'), 'utf8')) as { icons: { src: string }[] }

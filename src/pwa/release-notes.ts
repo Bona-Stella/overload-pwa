@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.14.0', date: '2026-12-16', notes: [
+    { title: '개인정보 보호', items: ['공개 체험의 공동 이용 안내와 가입 시 만 14세 이상 확인을 추가했어요.', '목표 심박수는 입력과 저장이 중지됐어요.'] },
+  ] },
   { version: '0.13.2', date: '2026-12-16', notes: [
     { title: '공지사항', items: ['공지 목록을 설정 메뉴와 같은 규격으로 정리하고, 상세에 소제목과 목록을 적용했어요.'] },
   ] },

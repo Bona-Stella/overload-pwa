@@ -220,3 +220,21 @@ test('WORK 19 removes average BPM from saved drafts and sealed requests while ke
   assert.equal(completion.averageBpm, null)
   assert.equal(completion.distanceKm, '0.5')
 })
+
+test('legacy target heart rate is removed from a sealed workout without changing cadence or actual measurements', async () => {
+  const { withoutTargetHeartRate } = await import('../src/features/workout-online/average-bpm.ts')
+  const request = {
+    snapshot: {
+      appliedPlan: { cardioActivities: [{ plan: {
+        heartRateBpm: { min: 110, max: 145 }, cadence: { min: 60, max: 90 },
+      } }] },
+      cardioResults: [{ result: { distanceKm: '0.5', activeMs: 4000 } }],
+    },
+  }
+  const original = { pendingSnapshot: { request, requestJson: JSON.stringify(request) } }
+  const { pendingSnapshot: cleaned } = withoutTargetHeartRate(original)
+  assert.deepEqual(cleaned.request.snapshot.appliedPlan.cardioActivities[0].plan, { cadence: { min: 60, max: 90 } })
+  assert.deepEqual(cleaned.request.snapshot.cardioResults, request.snapshot.cardioResults)
+  assert.equal(cleaned.requestJson, JSON.stringify(cleaned.request))
+  assert.equal(request.snapshot.appliedPlan.cardioActivities[0].plan.heartRateBpm.max, 145)
+})

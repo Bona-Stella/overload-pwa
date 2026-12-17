@@ -14,7 +14,7 @@ export function CardioPlanFields({ value, onChange }: {
   value: CardioDraft; onChange: (value: CardioDraft) => void
 }) {
   const [expanded, setExpanded] = useState(Boolean(value.intensity || value.incline || value.resistance
-    || value.heartRateBpm.min || value.heartRateBpm.max || value.cadence.min || value.cadence.max))
+    || value.cadence.min || value.cadence.max))
   const [unitError, setUnitError] = useState('')
   const patch = (changes: Partial<CardioDraft>) => onChange({ ...value, ...changes })
   const motion = supportsCardioMotion(value.kind)
@@ -47,7 +47,7 @@ export function CardioPlanFields({ value, onChange }: {
         {value.kind === 'TREADMILL' && <CardioNumberField field="incline" label="목표 경사도" value={value.incline} onChange={incline => patch({ incline })} />}
         {supportsCardioResistance(value) && <ResistanceGoal value={value.resistance} onChange={resistance => patch({ resistance })} />}
         {unitError && <small className={styles.note} role="status">{unitError}</small>}
-        <GoalRange field="heartRateBpm" label="심박수" unit="BPM" value={value.heartRateBpm} onChange={heartRateBpm => patch({ heartRateBpm })} />
+        <GoalRange field="heartRateBpm" label="심박수" unit="BPM" value={{ min: '', max: '' }} disabled />
         {motion && <GoalRange field="cadence" label="케이던스" unit={cardioCadenceUnit(value.kind)} value={value.cadence} onChange={cadence => patch({ cadence })} />}
       </div>}
     </details>
@@ -80,8 +80,8 @@ function ResistanceGoal({ value, onChange }: { value: string; onChange: (value: 
   </div>
 }
 
-function GoalRange({ field, label, unit, value, onChange }: { field: CardioRangeField; label: string; unit: string;
-  value: CardioDraft[CardioRangeField]; onChange: (range: CardioDraft[CardioRangeField]) => void
+function GoalRange({ field, label, unit, value, onChange, disabled = false }: { field: CardioRangeField; label: string; unit: string;
+  value: CardioDraft[CardioRangeField]; onChange?: (range: CardioDraft[CardioRangeField]) => void; disabled?: boolean
 }) {
   const { min, max } = cardioGoalRangeBounds[field]
   const adjust = (current: string, direction: -1 | 1) => {
@@ -97,10 +97,10 @@ function GoalRange({ field, label, unit, value, onChange }: { field: CardioRange
         const validate = (next: string) => String(parseGoalRange(field, { ...value, [bound]: next })?.[bound] ?? '')
         return <div className={numeric.field} key={bound}>
           <span>{edge}</span>
-          <NumberWheel label={edge + ' ' + label} value={value[bound]} unit={unit}
+          <NumberWheel label={edge + ' ' + label} value={value[bound]} unit={unit} disabled={disabled} preview={disabled}
             start="0" hideSteps showEmptyUnit valueState={value[bound] ? 'confirmed' : 'empty'} adjust={adjust}
             validateSelection={next => next === '0' ? '' : validate(next)}
-            validate={validate} onChange={next => onChange({ ...value, [bound]: next })} />
+            validate={validate} onChange={next => onChange?.({ ...value, [bound]: next })} />
         </div>
       })}
       <span className={styles.rangeSeparator} aria-hidden="true">~</span>
