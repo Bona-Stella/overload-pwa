@@ -69,19 +69,26 @@ test('real completed set is shown only from persisted facts, and read-only tabs 
   assert.match(html,/<fieldset disabled=""/);assert.doesNotMatch(html,/revision|epoch|hash/);assert.match(html,/>8<\/span><small>회<\/small>/);assert.match(html,/aria-label="1세트 완료 취소"/)
 })
 
-test('the workout memo hides saved and clear controls while retaining the text and retry states',()=>{
+test('routine memos hide routine save status and preserve actionable feedback',()=>{
   const text = '시트 높이 3'
-  const renderMemo = (compact, state) => render(CombinationMemoProvider, {
-    online: true,
+  const renderMemo = (compact, state, online = true) => render(CombinationMemoProvider, {
+    online,
     session: { snapshot: () => ({ text, ...state }) },
     children: React.createElement(CombinationMemo, { exerciseId: OTHER, equipment: routine.weightPlacements[0], compact }),
   })
   const saved = renderMemo(true, { saved: true })
   assert.match(saved, /<textarea[^>]*>시트 높이 3<\/textarea>/)
   assert.doesNotMatch(saved, /저장됨|메모 지우기|role="status"/)
-  assert.match(renderMemo(false, { saved: true }), /저장됨.*메모 지우기/)
   assert.match(renderMemo(true, { pending: true }), /저장 대기 중/)
   assert.match(renderMemo(true, { pending: true, issue: 'write' }), /메모를 저장하지 못했어요.*메모 다시 시도/)
+  for (const html of [renderMemo(false, {}), renderMemo(false, { saved: true }),
+    renderMemo(false, { pending: true }), renderMemo(false, { pending: true }, false)]) {
+    assert.match(html, /<textarea[^>]*>시트 높이 3<\/textarea>/)
+    assert.doesNotMatch(html, /메모 지우기|role="status"|메모 다시 시도/)
+  }
+  assert.match(renderMemo(false, { pending: true, issue: 'storage' }, false), /이 기기에 메모를 저장하지 못했어요.*메모 다시 시도/)
+  assert.match(renderMemo(false, { pending: true, issue: 'write' }), /메모를 저장하지 못했어요.*메모 다시 시도/)
+  assert.match(renderMemo(false, { issue: 'read' }), /최신 메모를 확인하지 못했어요.*메모 다시 시도/)
 })
 
 test('BODYWEIGHT and ordinary exercise share the working weight and set controls',()=>{

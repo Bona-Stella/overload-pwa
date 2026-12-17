@@ -251,7 +251,10 @@ async function openPresetReview(entry) {
       await send('Page.navigate', { url: origin + '/routine-preview?tab=routines' })
       await preset(2)
       const presetId = '10000000-0000-4000-8000-000000000052'
-      const presetName = await evaluate('document.querySelector(\'button[aria-label="2번 프리셋 보기"]\').title')
+      const presetName = '하체와 등 운동을 번갈아 진행하는 주간 일정'.repeat(3)
+      await menu(); await click('주간 일정 이름 변경')
+      await set('dialog input[name="name"]', presetName); await click('이름 저장')
+      await wait(() => evaluate(`document.querySelector('button[aria-label="2번 프리셋 보기"]')?.title === ${JSON.stringify(presetName)}`), 'viewed schedule renamed')
       const dialog = 'dialog[open][data-message-tone="success"]'
       const create = async name => {
         await click('+ 새 루틴')
@@ -266,23 +269,41 @@ async function openPresetReview(entry) {
         await click('시간 적용')
         await click('루틴 생성')
         await wait(() => evaluate(`document.querySelector('${dialog} [data-dialog-heading]')?.textContent === '루틴 생성 완료'`), 'creation confirmation')
-        assert.deepEqual(await evaluate(`[...document.querySelectorAll('${dialog} [data-dialog-description] p')].map(p=>p.textContent)`),
-          [`“${name}”`, `“${presetName}”에 배정할까요?`])
+        assert.equal(await evaluate(`document.querySelector('${dialog} [data-dialog-description]').textContent`),
+          '새 루틴을 주간 일정에 배정할까요?')
+        assert.deepEqual(await evaluate(`[...document.querySelectorAll('${dialog} dl > *')].map(row=>row.textContent)`),
+          ['생성된 루틴', name, '배정할 일정', presetName])
+        assert.equal(await evaluate(`document.querySelectorAll('${dialog}').length`), 1)
         assert.equal(await evaluate(`!!document.querySelector('[aria-label="새 루틴 일정 배정"], form[aria-label="루틴 생성"]')`), false)
         assert.equal(await evaluate(`!!document.querySelector('button[aria-label="2번 프리셋 보기"][aria-pressed="true"]')`), true)
       }
-      await create('나중에 배정할 루틴')
+      await create('언더바로_연결한_긴_루틴_이름_가슴과_등_그리고_하체_복합_운동')
       await audit('루틴 생성 완료', 'success')
+      for (const width of [320, 393, 1280]) {
+        await verifyWidth(width)
+        assert.equal(await evaluate(`[...document.querySelectorAll('${dialog} dd')].every(value => {
+          const label = value.previousElementSibling.getBoundingClientRect()
+          const box = value.getBoundingClientRect()
+          return box.left > label.right && box.top === label.top && value.scrollWidth <= value.clientWidth
+            && getComputedStyle(value).textAlign === 'end' && box.height > parseFloat(getComputedStyle(value).lineHeight)
+        })`), true, 'both right-aligned names wrap beside their labels at ' + width)
+      }
       await click('나중에', 'textContent', dialog + ' button')
       await wait(() => evaluate(`!document.querySelector('${dialog}, ${editor}')`), 'Later closes only the dialog')
+      await create('닫기로 닫을 루틴')
+      await click('닫기', 'ariaLabel', dialog + ' button')
+      await wait(() => evaluate(`!document.querySelector('${dialog}, ${editor}')`), 'Close closes only the dialog')
       await create('배정 후보 새 루틴')
       await click('배정하기', 'textContent', dialog + ' button')
       const presetSelector = '[data-dropdown-label="편집할 주간 일정"]'
       const monday = '[data-dropdown-label="월요일 루틴"]'
       await wait(() => evaluate(`document.querySelector('${presetSelector}')?.dataset.value === '${presetId}'`), 'matching schedule editor')
-      assert.equal((await dropdownOptions(evaluate, monday))[0].name, '✦ 새 루틴 · 배정 후보 새 루틴')
+      const [newRoutine] = await dropdownOptions(evaluate, monday)
+      assert.equal(newRoutine.name, '✦ 새 루틴 · 배정 후보 새 루틴')
       assert.equal(await evaluate(`document.querySelector('${monday}').dataset.value`), '', 'a weekday is still unassigned')
-      await click('루틴으로', 'ariaLabel', editor + ' button')
+      await chooseDropdown(evaluate, monday, newRoutine.id)
+      assert.equal(await evaluate(`document.querySelector('${monday}').dataset.value`), newRoutine.id)
+      await saveSchedule()
       await wait(() => evaluate(`!document.querySelector('${dialog}, ${editor}')`), 'assignment returns to the routine list without reopening the dialog')
       assert.deepEqual(errors, [])
       return

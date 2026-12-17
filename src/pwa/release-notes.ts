@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.8', date: '2026-12-18', notes: [
+    { title: '신규 가입 홈', items: ['첫 루틴 카드의 중복 안내를 정리했어요.'] },
+  ] },
+  { version: '0.15.7', date: '2026-12-18', notes: [
+    { title: '홈과 루틴 화면', items: ['등록된 루틴이 없는 홈 카드의 여백을 줄였어요.', '루틴의 기구 세팅 메모는 입력창에서 수정하거나 지울 수 있고, 확인이 필요한 경우에만 안내해요.', '루틴을 만들면 새 루틴과 배정할 주간 일정 이름을 확인할 수 있어요.'] },
+  ] },
   { version: '0.15.6', date: '2026-12-18', notes: [
     { title: '앱 시작과 버전 확인', items: ['일시적인 연결 오류가 발생하면 앱 버전과 시작 시 로그인 상태를 다시 확인해요.', '설정의 오류 상세를 모달에서 확인하고 문의 정보를 복사할 수 있어요.'] },
   ] },

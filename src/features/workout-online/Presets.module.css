@@ -34,3 +34,15 @@
 .loadingSlot { display:inline-block; border-radius:var(--radius-control); background:var(--surface-input); color:transparent; }
 .tools .loadingSlot { width:44px; height:44px; }
 .navigation .loadingSlot { width:44px; height:44px; border-radius:50%; }
+.assignmentDetails {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--card-gap-dense) var(--card-gap);
+  margin-block: var(--card-gap);
+  padding-block: var(--card-padding);
+  border-block: 1px solid var(--border-subtle);
+  font-size: 14px;
+  line-height: var(--type-body-line);
+}
+.assignmentDetails dt { color: var(--text-muted); }
+.assignmentDetails dd { margin: 0; text-align: end; overflow-wrap: anywhere; }

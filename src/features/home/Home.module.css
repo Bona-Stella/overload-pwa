@@ -19,6 +19,7 @@
 .activeSummary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-block: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); color: var(--text-muted); font-size: 12px; }
 .activeSummary strong { color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .today h2 { font-size: 22px; line-height: 1.4; margin: 9px 0 5px; overflow-wrap: anywhere; }
+.firstRoutineDescription { margin: 0; }
 .todayState p { line-height: 1.4; }
 @media (max-width: 360px) { .todayState p { min-block-size: 2lh; } }
 .planSection h3 { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 5px; font-size: 13px; font-weight: 750; letter-spacing: .055em; color: var(--accent); }

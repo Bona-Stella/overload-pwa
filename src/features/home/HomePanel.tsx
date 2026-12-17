@@ -434,12 +434,13 @@ export function HomeView(props: HomeViewProps) {
   const startPending = (props.changingRoutine || (props.tabRefreshing || props.updatingPlan) && startDisabled) && !props.attempt && !props.protectedView && props.localReady && startable(chosen)
   const resumeLoading = props.action === 'resume'
   const hasExercises = ({ scheduleSummary }: RoutineList['routines'][number]) => scheduleSummary.weightExerciseCount + scheduleSummary.cardioExerciseCount > 0
+  const firstRoutine = data?.summaries.length === 0 && !props.temporary && !chosenId
   const noUsableRoutine = !!data && !data.summaries.some(hasExercises)
   const routineReadIssue = data && !completed && !checkingToday && !props.attempt && !props.protectedView && !!data.unavailable?.length &&
     (chosenId ? !chosen : noUsableRoutine) ? '루틴 구성을 불러오지 못했어요.' : null
   const startNotice = !data || completed || checkingToday || props.attempt || props.protectedView || props.startReadIssue || routineReadIssue || recommendRest || props.temporary && restDay ? null
     : chosen && !startable(chosen) ? '이 루틴에 등록된 운동이 없어요.'
-    : noUsableRoutine ? '시작할 수 있는 루틴이 없어요. 루틴 탭에서 운동을 등록해 주세요.'
+    : noUsableRoutine && !firstRoutine ? '시작할 수 있는 루틴이 없어요. 루틴 탭에서 운동을 등록해 주세요.'
     : !props.localReady && !props.busy ? props.localIssue ?? null : null
   const selected = dates.includes(selectedDay ?? '') ? selectedDay! : today
   const calendarReady = !!overview || !!props.temporary
@@ -479,7 +480,7 @@ export function HomeView(props: HomeViewProps) {
     <HomeHeader>{props.header}</HomeHeader>
     {props.headerActions}
     {active && props.progress && <ActiveRoutine routineName={active.initialPlan.routineName} progress={props.progress} />}
-      {!active && <Card hero className={!data || todayMessage ? styles.today : `${styles.today} ${styles.planCard}`} aria-label="오늘의 루틴" aria-busy={checkingToday || showPlan && !!props.detailPending || !data && !!loading}>
+      {!active && <Card hero className={!data || todayMessage || firstRoutine ? styles.today : `${styles.today} ${styles.planCard}`} aria-label="오늘의 루틴" aria-busy={checkingToday || showPlan && !!props.detailPending || !data && !!loading}>
         {!data ? homeError ? <ContentError embedded title="홈을 불러오지 못했어요." action={refresh} /> : <HomePlaceholder area="today" /> : <>
         <div className={styles.kicker}><span>TODAY'S ROUTINE</span><time dateTime={today}>{today.slice(5).replace('-', '.')} {weekdays[dayOfWeek(today) - 1]}</time></div>
         {checkingToday && !props.completionRestDay ? <HomePlaceholder area="today" /> : <>
@@ -488,7 +489,7 @@ export function HomeView(props: HomeViewProps) {
             <p className="muted small">{todayMessage.description}</p>
           </div> : <h2>{chosen?.name ?? chosenSummary?.name ?? (chosenId ? '루틴 확인 필요' : '첫 루틴을 준비해 보세요')}</h2>}
           {showPlan && (chosen?.tag ?? chosenSummary?.tag) && <span className={styles.routineTag}>{chosen?.tag ?? chosenSummary?.tag}</span>}
-          {showPlan && (chosen ? <RoutinePlan routine={chosen} /> : props.detailPending ? <HomePlaceholder area="today" /> : <p className="muted small">{chosenId ? '이 루틴의 최신 구성을 확인하지 못했습니다. 새로고침하거나 다른 루틴을 선택하세요.' : '루틴 탭에서 운동과 주간 일정을 등록할 수 있습니다.'}</p>)}
+          {showPlan && (chosen ? <RoutinePlan routine={chosen} /> : props.detailPending ? <HomePlaceholder area="today" /> : <p className={firstRoutine ? `muted small ${styles.firstRoutineDescription}` : 'muted small'}>{chosenId ? '이 루틴의 최신 구성을 확인하지 못했습니다. 새로고침하거나 다른 루틴을 선택하세요.' : '루틴 탭에서 운동과 주간 일정을 등록할 수 있습니다.'}</p>)}
         </>}
         {startNotice && <p className="muted small" role="status">{startNotice}</p>}
         </>}

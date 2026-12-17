@@ -75,7 +75,11 @@ export function RoutineCreatedDialog({ offer, open, blocked, onDismiss, onAssign
   }, [])
 
   return offer && <ActionDialog kind="confirm" tone="success" open={open} title="루틴 생성 완료"
-    description={<><p>“{offer.name}”</p><p>“{offer.presetName}”에 배정할까요?</p></>}
+    description="새 루틴을 주간 일정에 배정할까요?"
+    secondaryContent={<dl className={styles.assignmentDetails}>
+      <dt>생성된 루틴</dt><dd>{offer.name}</dd>
+      <dt>배정할 일정</dt><dd>{offer.presetName}</dd>
+    </dl>}
     cancelLabel="나중에" confirmLabel="배정하기" confirmDisabled={blocked}
     onDismiss={onDismiss} onDismissed={afterDismiss} onConfirm={() => {
       assignment.current = () => onAssign(offer.presetId, offer.id)

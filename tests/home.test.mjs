@@ -112,6 +112,16 @@ test('START stays disabled pending the selected detail, and keeps active and unc
   assert.match(start(empty), / disabled=/)
   assert.match(empty, /이 루틴에 등록된 운동이 없어요/)
 })
+test('a new account shows one routine setup hint and keeps START disabled', () => {
+  const html = renderToStaticMarkup(React.createElement(HomeView, {
+    today: '2026-11-02', localReady: true, canStart: true,
+    data: { schedule: { version: '0', assignments: [] }, summaries: [], routines: new Map() },
+  }))
+  assert.match(html, /첫 루틴을 준비해 보세요/)
+  assert.match(html, /루틴 탭에서 운동과 주간 일정을 등록할 수 있습니다/)
+  assert.doesNotMatch(html, /시작할 수 있는 루틴이 없어요/)
+  assert.match(html, /<button[^>]*data-click-action="start"[^>]*disabled=""[^>]*>운동 시작<\/button>/)
+})
 test('empty plan sections remain visible', () => {
   const html = renderToStaticMarkup(React.createElement(RoutinePlan, { routine }))
   assert.match(html, /CARDIO/); assert.match(html, /총 0종목/); assert.match(html, /유산소 계획 없음/)
