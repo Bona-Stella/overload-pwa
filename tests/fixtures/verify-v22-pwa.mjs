@@ -6,13 +6,14 @@ import { promisify } from 'node:util'
 import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { launchV22Browser, waitFor } from './v22-browser.mjs'
+import { workoutDatabaseVersion } from '../../src/pwa/update-write-lock.ts'
 
-const [run, mode = 'sync', port = '3000'] = process.argv.slice(2)
+const [run, mode = 'sync', port = '3000', outDir = 'dist'] = process.argv.slice(2)
 const attempt = crypto.randomUUID()
-assert(['sync', 'boundaries', 'finish', 'cardio'].includes(mode))
+assert(['sync', 'boundaries', 'finish', 'cardio', 'resilience'].includes(mode))
 assert(/^\d+$/.test(port) && Number(port) >= 1024 && Number(port) <= 65535)
 const captureEvidence = process.env.OVERLOAD_CAPTURE_V22_PWA === '1'
-const d = await launchV22Browser(run, '.', { frontendPort: Number(port), workerDiagnostics: true, shortProfile: true, captureEvidence })
+const d = await launchV22Browser(run, '.', { frontendPort: Number(port), workerDiagnostics: true, shortProfile: true, captureEvidence, outDir })
 const { evidence: verified, proxy } = d
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const note = (name, evidence = {}) => { d.notes.push({ name, result: 'PASS', ...evidence }); console.log('PASS ' + name) }
@@ -77,7 +78,7 @@ async function start(routine) {
     assert.equal(server.snapshot.state.sessionExercises.find(item => item.id === cardio.sessionActivityId).standardExerciseId,
       expected.standardExerciseId)
   }
-  await waitFor(async () => { const x = await saved(); return x.version === 3 && x.workouts.some(w => w.sessionId === server.id && w.schemaVersion === 2) && x.permit?.sessionId === server.id && x.fence?.allowed && x.permit.nonce === x.fence.nonce }, 'durable IDB3/schema2 offline permit')
+  await waitFor(async () => { const x = await saved(); return x.version === workoutDatabaseVersion && x.workouts.some(w => w.sessionId === server.id && w.schemaVersion === 2) && x.permit?.sessionId === server.id && x.fence?.allowed && x.permit.nonce === x.fence.nonce }, 'durable offline permit in the current workout store')
   return server
 }
 async function enterNumber(label, value, scope = '[data-swipe-current]') {
@@ -106,7 +107,7 @@ async function coldResume(server) {
   assert.equal(await d.evaluate('navigator.onLine'), false)
   await waitFor(() => selector(offlineFrame), 'offline workout reopened automatically')
   const { workouts, permit, fence, version } = await saved()
-  assert.equal(version, 3)
+  assert.equal(version, workoutDatabaseVersion)
   assert.equal(permit.sessionId, server.id)
   for (const key of ['userId', 'dataGeneration', 'editorDeviceId', 'writerEpoch']) {
     assert.equal(permit[key], server[key], key)
@@ -168,7 +169,7 @@ async function verifyDatabaseSchema() {
     database: verified.database, versions: verified.migrationVersions, successful: true,
     videoAccess: true, gifAccess: false, videoUsage: true, calendarInitializer: false,
   })
-  note('Live isolated PostgreSQL matches the V60 readiness history and schema', { flyway: actual.versions.at(-1) })
+  note('Live isolated PostgreSQL matches the readiness history and schema', { flyway: actual.versions.at(-1) })
 }
 async function commitProof(id) {
   assert.match(id, /^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
@@ -181,9 +182,11 @@ async function shellProof() {
   await reload(); await waitFor(() => d.evaluate('!!navigator.serviceWorker.controller'), 'controlled production page')
   const manifest = await d.send('Page.getAppManifest'); assert.equal(manifest.errors.length, 0)
   const install = await d.send('Page.getInstallabilityErrors')
-  const expected = JSON.parse((await readFile('dist/sw.js', 'utf8')).split('\n').find(line => line.startsWith('const shell = ')).slice('const shell = '.length))
+  const expected = JSON.parse((await readFile(resolve(outDir, 'sw.js'), 'utf8')).split('\n').find(line => line.startsWith('const shell = ')).slice('const shell = '.length))
   const cached = await d.evaluate(`(async()=>{const keys=await caches.keys();const rows=[];for(const key of keys){const c=await caches.open(key);for(const req of await c.keys()){
-    const bytes=await(await c.match(req)).arrayBuffer(), digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');rows.push({key,path:new URL(req.url).pathname,sha256:digest})}}return rows})()`)
+    const url=new URL(req.url), response=await c.match(req);
+    if(url.pathname==='/' && url.search==='?overload-activated=${expected.id}' && response.status===204)continue;
+    const bytes=await response.arrayBuffer(), digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');rows.push({key,path:url.pathname+url.search,sha256:digest})}}return rows})()`)
   assert(cached.every(x => x.key === 'overload-static-shell-v1-' + expected.id))
   assert.deepEqual(cached.map(({ path, sha256 }) => ({ path, sha256 })).sort((a, b) => a.path.localeCompare(b.path)), expected.assets.slice().sort((a, b) => a.path.localeCompare(b.path)))
   note('Secure production SW active/controlling; Cache Storage exactly matches verified static asset hashes', { cacheEntries: cached.length, shell: expected.id, installabilityErrors: install.installabilityErrors.length })
@@ -411,7 +414,7 @@ async function synchronization() {
   assert.deepEqual(withoutCheckpoints(reopened), withoutCheckpoints(beforeRestart))
   assert(BigInt(reopened.editVersion) >= BigInt(beforeRestart.editVersion))
   assert.equal(proxy.records.length, beforeWrites)
-  note('Offline cached shell, reload and full Chrome restart automatically restore the DB3/schema2 workout', { revision: beforeRestart.localRevision, frozenSha256: sha(fixed.requestJson) })
+  note('Offline cached shell, reload and full Chrome restart automatically restore the workout', { revision: beforeRestart.localRevision, frozenSha256: sha(fixed.requestJson) })
   await complete(3); await waitFor(async () => (await workout(id)).snapshot.performedSets.length === 3, 'third set committed offline')
   await d.click('다음 종목으로', '[data-workout-frame]')
   await d.click('운동 시작하기', '[data-workout-frame]')
@@ -660,11 +663,98 @@ async function finishRecovery() {
   note('FINISH replay used the same bytes, writer epoch and revision; ACK, two original sets, Home and History agreed')
 }
 
+async function resilience() {
+  await login('five-exercises')
+  const { dataGeneration } = (await d.api('GET', '/api/v1/routines')).body
+  const routine = await d.api('POST', '/api/v1/routines', {
+    id: crypto.randomUUID(), name: 'Five exercises, three sets', dataGeneration,
+    weightPlacements: Array.from({ length: 5 }, () => ({ id: crypto.randomUUID(), standardExerciseId: verified.catalog.weightExerciseId,
+      manufacturerId: null, loadType: 'PLATE', setCount: 3, minReps: 2, maxReps: 8, initialWeightKg: '20' })),
+    cardioPlacements: [],
+  })
+  assert.equal(routine.status, 201, JSON.stringify(routine.body))
+  proxy.fault.failRecentPerformance = true
+  const server = await start(routine.body), id = server.id
+  await shellProof()
+  const snapPath = `/api/v1/workout-sessions/${id}/snapshot`
+  const performed = []
+  async function record(exercise, ordinal) {
+    await setDraft(ordinal, 4 + ordinal)
+    await complete(ordinal)
+    const local = await waitFor(async () => {
+      const current = await workout(id)
+      return current?.snapshot.performedSets.find(row => row.sessionExerciseId === exercise && row.ordinal === ordinal)
+    }, `durable set ${performed.length + 1}`)
+    assert.equal(local.reps, 4 + ordinal)
+    performed.push([local.id, local.sessionExerciseId, local.ordinal, local.reps, Number(local.weightKg)])
+  }
+  const exercises = server.initialPlan.weightExercises.map(row => row.sessionExerciseId)
+  assert.equal(exercises.length, 5)
+  proxy.fault.snapshotDelayMs = 500
+  await record(exercises[0], 1)
+  await waitFor(async () => (await workout(id)).syncState === 'CLEAN', '500 ms snapshot ACK')
+  assert.equal((await commitProof(id)).sets, 1)
+  assert(d.requests.some(row => row.path.endsWith('/recent-performance/lookup') && row.status === 503))
+  assert.equal(await textHas('이전 운동 기록을 확인하지 못했어요'), false)
+  note('500 ms snapshot and failed history lookup leave local set entry and server ACK available')
+
+  proxy.fault.snapshotDelayMs = 12000
+  await record(exercises[0], 2)
+  const fixed = await waitFor(async () => (await workout(id)).pendingSnapshot, 'immutable timed-out request')
+  await waitFor(() => proxy.records.find(row => row.path === snapPath && row.failure === 'BEFORE_UPSTREAM_TIMEOUT'), 'actual fetch timeout')
+  assert.equal((await commitProof(id)).sets, 1)
+  assert.equal((await workout(id)).pendingSnapshot.requestJson, fixed.requestJson)
+  proxy.fault.snapshotDelayMs = 0
+  await record(exercises[0], 3)
+  await waitFor(async () => (await commitProof(id)).sets === 3 && (await workout(id)).syncState === 'CLEAN', 'timed-out and newer sets synced')
+  note('Timed-out snapshot retained the identical request and the next completion synchronized both sets')
+
+  await d.setOffline(true)
+  const offlineSince = Date.now()
+  for (const exercise of exercises.slice(1)) {
+    await d.click('운동 시작하기', '[data-workout-frame]')
+    for (const ordinal of [1, 2, 3]) await record(exercise, ordinal)
+    if (exercise === exercises[1]) {
+      await reload()
+      assert.equal((await coldResume(server)).snapshot.performedSets.length, 6)
+      await d.restartBrowser()
+      assert.equal((await coldResume(server)).snapshot.performedSets.length, 6)
+    }
+  }
+  await d.send('Page.setWebLifecycleState', { state: 'frozen' })
+  await new Promise(resolve => setTimeout(resolve, Math.max(1000, 60_000 - (Date.now() - offlineSince))))
+  await d.send('Page.setWebLifecycleState', { state: 'active' })
+  assert.equal((await workout(id)).snapshot.performedSets.length, 15)
+  assert.equal((await commitProof(id)).sets, 3)
+  note('One minute offline, freeze/resume, reload and browser restart preserve all 15 sets in real IndexedDB')
+
+  proxy.fault.snapshotDelayMs = 500
+  proxy.fault.dropSnapshot = true
+  await online()
+  const dropped = await waitFor(() => proxy.records.find(row => row.path === snapPath && row.failure === 'AFTER_BACKEND_200' && !row.ack?.duplicate), 'real commit with lost ACK')
+  proxy.fault.dropSnapshot = false
+  await waitFor(() => proxy.records.find(row => row.path === snapPath && row.ack?.duplicate && !row.failure && row.requestSha256 === dropped.requestSha256), 'identical replay gets duplicate ACK')
+  await waitFor(async () => (await workout(id))?.syncState === 'CLEAN', 'all local sets acknowledged')
+  const local = await workout(id)
+  const sql = `SELECT json_agg(json_build_array(id, session_exercise_id, ordinal, reps, weight) ORDER BY id) FROM performed_sets WHERE session_id='${id}'::uuid AND deleted_at IS NULL`
+  const sort = rows => rows.toSorted((a, b) => a[0].localeCompare(b[0]))
+  assert.deepEqual(await queryIsolatedDatabase(sql), sort(performed))
+  assert.equal(local.localRevision, local.serverRevision)
+  assert.equal(local.pendingSnapshot, null)
+  assert.equal(new Set(performed.map(row => row[0])).size, 15)
+  note('Reconnection and lost ACK preserve exact set IDs, slots, reps and weights with one database row per set')
+  await d.click('운동 종료', '[data-workout-frame]')
+  await waitFor(async () => (await commitProof(id)).status === 'FINISHED', 'clean isolated workout finish')
+  await waitFor(async () => !await workout(id), 'FINISH removes confirmed local copy')
+  await waitFor(() => textHas('운동 기록 요약'), 'finished workout summary')
+  await d.click('홈으로', 'main')
+}
+
 try {
   await verifyDatabaseSchema()
   await waitFor(() => selector('#auth-email'), 'fresh anonymous profile')
   assert.equal((await saved()).workouts.length, 0); note('Independent Chrome profile has no previous workout data')
-  await ({ sync: synchronization, boundaries, finish: finishRecovery, cardio: roundedCardio }[mode])()
+  await ({ sync: synchronization, boundaries, finish: finishRecovery, cardio: roundedCardio, resilience }[mode])()
   console.log('V22_PWA_' + mode.toUpperCase() + '_PASS')
 } catch (error) {
   console.error(mode + ' failed:', error.message)

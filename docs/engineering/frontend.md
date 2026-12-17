@@ -595,6 +595,10 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+**2026-12-18 · 실사용 운동 저장 장애 수정.** v0.15.5에서 이전 수행 조회와 진행 운동 입력을 분리했다. 스냅샷 ACK 이후 조회가 일시 실패해도 최신 확정 변경을 전송하며, 저장 중 새로 확정한 세트는 대기 중인 기존 요청이 멈춘 뒤 동기화를 다시 시도한다. 이미 승인된 보존·폐기·업데이트 조건을 적용한다. 서버의 V83 삭제 표식을 타이밍 검증에서 제외했다. [사건 분석과 검증](reports/WORKOUT-SAVE-INCIDENT-2026-12-17.md)
+
+**2026-12-17 · DNS-only 전환 전 개인정보 처리방침 검수.** PWA HEAD `5211bb6`의 작업 트리에서 제7·8조에 확인된 Cloudflare HTTPS 검수 경로, DNS-only 이후의 DNS 처리와 인증서 발급기관 범위를 반영했다. 문서 v1.0과 2026.12.20 시행 예정일, 이용약관과 가입 기록 구조를 사용한다. 비공개 검수 번들 v0.15.4의 릴리스·Worker ID는 `c5909afba9ecbefa75fc5be2`이다. 빌드, 문서·로그인 링크 렌더링 2건, 격리 Chromium에서 로그인 전·후 문서 열람 1건, Worker 자산 해시 37개와 ZIP 내 정적 파일 43개를 확인했다. 확인 시점의 외부 검수 제공 버전은 v0.15.1이다. v0.15.4 정적 산출물은 HOMELAB 인수용이며, 최소 지원 v0.13.0 정책을 사용하는 선택 업데이트다. 직접 연결과 공급자 처리 조건은 공개 전 검증 대기다. [개인정보 처리방침](../product/legal/OVERLOAD-PRIVACY-v1.0.md) · [운영 확인 범위](../../../overload-server/deploy/production/PRIVACY-AND-RECOVERY.md#dns-only-전환과-외부-공급자-고지)
+
 **2026-12-16 · WORK 20 Phase A.** v0.13.2·V80 소스와 WORK 17~19 검수 기록을 기준으로 공개 전 통합 점검을 마쳤다. 기존 검수 환경의 v0.13.2 배포 및 공개 운영은 보류 상태다. [공개 전 필수 조치, 정책 결정 및 근거](reports/WORK20-PHASE-A-PUBLIC-RELEASE-AUDIT.md)
 
 **2026-12-16 · WORK 20 Phase B.** v0.14.0·V82 검수 산출물을 생성했다. 기존 호스트의 포트 연결 시간 초과로 배포는 미완료다. [구현·격리 검증·Phase C 반영 조건](reports/WORK20-PHASE-B-PUBLIC-OPERATIONS.md)
@@ -2283,8 +2287,8 @@ PWA `ede3fc7` 기반 작업 트리에서 인증·오프라인 집중 검사 205�
 
 ### 12.1 범위와 로컬 저장
 
-- `overload.workout.v1`은 유지 중인 **DB 이름**, IndexedDB의 물리 버전은 **3**, 진행 운동의 `LocalWorkout.schemaVersion`은 **2**입니다. `meta`는 접근 허가를, `startAttempts`는 고정 START, `sessionCopies`는 서버 확인용 사본, `localWorkouts`는 로컬 운동 원본을 저장합니다. 미확정 온라인 정정·삭제 등의 고정 요청은 `meta`의 `closedWrite` 키에 둡니다. [스토어 정의](../../src/features/workout-online/storage.ts) · [문서 타입·검증](../../src/features/workout-local/types.ts) · [검증기](../../src/features/workout-local/validation.ts)
-- `LocalWorkout`은 계정·세대·세션·편집 기기·epoch, 서버 확정 사본과 revision, 진행 스냅샷, 세트·유산소 초안, 종목별 `rests`, 저장 상태와 고정 FINISH 의도를 담습니다. 현재 스키마보다 오래된 DB는 upgrade 트랜잭션에서 현행 저장소를 구성합니다. 정상 v3 재열기와 일반 PWA 업데이트에서는 유지합니다. 이미 있는 운동 원본의 검증이 실패하면 보존하고 운동 열기를 보류합니다. 서버 인증·세대·편집권이 확인되고 해당 키의 원본이 없으면 서버 확정 상태에서 진행 사본을 만듭니다.
+- `overload.workout.v1`은 유지 중인 **DB 이름**, IndexedDB의 물리 버전은 **5**, 진행 운동의 `LocalWorkout.schemaVersion`은 **2**입니다. `meta`는 접근 허가를, `startAttempts`는 고정 START, `sessionCopies`는 서버 확인용 사본, `localWorkouts`는 로컬 운동 원본을 저장합니다. 미확정 온라인 정정·삭제 등의 고정 요청은 `meta`의 `closedWrite` 키에 둡니다. [스토어 정의](../../src/features/workout-online/storage.ts) · [문서 타입·검증](../../src/features/workout-local/types.ts) · [검증기](../../src/features/workout-local/validation.ts)
+- `LocalWorkout`은 계정·세대·세션·편집 기기·epoch, 서버 확정 사본과 revision, 진행 스냅샷, 세트·유산소 초안, 종목별 `rests`, 저장 상태와 고정 FINISH 의도를 담습니다. 현재 스키마보다 오래된 DB는 upgrade 트랜잭션에서 현행 저장소를 구성합니다. 현행 스키마 재열기와 선택 업데이트는 진행 운동을 유지합니다. 이미 있는 운동 원본의 검증이 실패하면 보존하고 운동 열기를 보류합니다. 서버 인증·세대·편집권이 확인되고 해당 키의 원본이 없으면 서버 확정 상태에서 진행 사본을 만듭니다.
 - 브라우저 재실행은 같은 출처의 IndexedDB에 기록된 허가와 localStorage의 fence, nonce·계정·세대·편집권을 함께 확인합니다. 접근 차단은 계정 변경·명시적 로그아웃·유효한 서버 거부를 처리하며, 검증된 진행 운동의 로컬 원본을 일반 탐색이나 계정 데이터로 노출하지 않습니다. Service Worker는 허용된 오프라인 진입의 셸을 제공하고 인증 API와 서버 응답은 담당하지 않습니다. [오프라인 접근 허가](../../src/features/workout-local/offline-access.ts) · [Service Worker](../../src/pwa/worker.js)
 - V49의 조합별 메모는 별도 `overload.combination-memos.v1` 물리 버전 1에 저장합니다. 계정·세대·조합별 메모와 writer revision을 보호한 뒤 재연결 시 계정 범위에서 동기화합니다. [메모 로컬 문서](../../src/features/workout-online/combination-memo-storage.ts) · [메모 HTTP](../../../overload-server/docs/api/workout-online-write.md#getput-apiv1exercise-combination-memosexerciseid)
 
@@ -2295,7 +2299,7 @@ PWA `ede3fc7` 기반 작업 트리에서 인증·오프라인 집중 검사 205�
 - 한 epoch에서 요청은 한 번에 하나만 전송하고, 전송 중 생긴 변경은 최신 상태 하나로 모읍니다.
 - sessionId + writerEpoch + revision으로 순서를 구분합니다. 실패한 요청의 epoch/revision/내용을 바꿔 재시도하지 않습니다.
 - ACK는 서버 확정 revision만 갱신하며 더 최신인 로컬 입력을 과거 스냅샷으로 덮지 않습니다.
-- 5C는 version 2 문서의 optional pendingSnapshot에 고정 요청/JSON/신규 수행 ID를 저장하고 트랜잭션 완료 뒤 전송합니다. 모호한 실패는 상세 조회 후 동일 본문을 한 번 재전송하며, 실패하면 다음 명시 확인/재연결까지 중단합니다. 낮은 조회 revision으로 전달 실패를 추정하지 않습니다.
+- version 2 문서의 `pendingSnapshot`에 고정 요청·JSON·신규 수행 ID를 저장하고 트랜잭션 완료 뒤 전송합니다. 모호한 실패는 상세 조회 후 동일 본문을 한 번 재전송하며, 다시 실패하면 다음 확정 입력·사용자 확인·재연결에서 재시도합니다. 낮은 조회 revision으로 전달 실패를 추정하지 않습니다. 이미 저장한 ACK 이후 상세 조회가 일시적으로 실패해도 최신 확정 변경은 전송할 수 있습니다.
 - 승인 해결은 고정 pendingResolution을 먼저 저장합니다. 서버 승인 사실로 응답 유실을 확인하고, 같은 종목의 추가 승인 의도는 해결 확인까지 차단합니다. 오늘만 중량 변경·실제 수행 입력은 계속할 수 있습니다. 과거 서버 수행 문맥은 수정하지 않습니다.
 - finish는 최종 스냅샷과 사용자 종료 시각을 한 요청에 담습니다. 서버 응답 전에는 서버 종료 성공으로 표시하지 않습니다.
 - 연결이 복구되면 서버 상태와 편집 권한을 확인합니다. 동일한 권한의 ACTIVE 운동에 보존된 종료 의도는 정상 FINISH 흐름으로 자동 처리합니다. 종료가 확인된 운동에는 이전 FINISH나 스냅샷을 다시 보내지 않습니다.
@@ -2308,7 +2312,7 @@ PWA `ede3fc7` 기반 작업 트리에서 인증·오프라인 집중 검사 205�
 - 한 사용자당 진행 운동 하나이며 한 기기만 편집합니다. 편집 권한 가져오기는 사용자의 최종 승인이고 이전 기기의 응답을 요구하지 않습니다.
 - 새 epoch는 서버 최신 확정 상태와 revision 0을 기준으로 시작합니다. 이전 권한의 로컬 상태는 이전·병합·재사용하지 않습니다. 같은 기기가 권한을 다시 얻어도 서버 확정 상태에서 시작합니다.
 - 서버가 권한 상실이나 FINISHED·AUTO_CLOSED를 확정하면 해당 로컬 상태를 폐기합니다. 네트워크 오류·타임아웃·일시적 서버 오류 동안에는 보호를 유지합니다.
-- 24시간 만료와 기존 경합 보호는 세션 API를 따릅니다. AUTO_CLOSED에는 마지막 서버 확정 수행을 보존합니다.
+- 일반·내부 개발 계정 24시간, 공개 DEMO 10분의 만료와 기존 경합 보호는 세션 API를 따릅니다. AUTO_CLOSED에는 마지막 서버 확정 수행을 보존합니다.
 - 타이머는 기준 시각/누적 시간으로 복원하고 매초 저장·송신하지 않습니다.
 
 <a id="workout-handoff-front-status"></a>

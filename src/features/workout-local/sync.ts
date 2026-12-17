@@ -17,6 +17,7 @@ class SessionReadError extends Error {
     this.afterAck = afterAck
   }
 }
+class StaleSessionRead extends Error {}
 function traceSync(event: 'workout.sync.failed' | 'workout.sync.recovered', stage: string, error?: unknown) {
   const related = error as { status?: number; requestId?: string; proxyRequestId?: string } | null
   return recordDiagnostic(event, 'workout', stage, related && { component: 'workout', status: related.status || undefined,
@@ -25,7 +26,7 @@ function traceSync(event: 'workout.sync.failed' | 'workout.sync.recovered', stag
 function transientFailure(error: unknown) {
   if (error instanceof state.SyncStateConflict || error instanceof LocalStoreError) return false
   const { status, code, stage } = (error ?? {}) as { status?: number; code?: string; stage?: string }
-  return code === 'NETWORK' || code === 'TIMEOUT' || status === undefined || status >= 500 || status === 408
+  return error instanceof StaleSessionRead || code === 'NETWORK' || code === 'TIMEOUT' || status === undefined || status >= 500 || status === 408 || status === 429
     || code === 'RESPONSE_INVALID' && (status === 200 || stage === 'body')
 }
 function rejectedWrite(error: unknown) {
@@ -45,7 +46,8 @@ export class WorkoutSynchronizer {
   private readonly options: SyncOptions
   private readonly access: Access
   private running: Promise<void> | null = null
-  private suspended = false
+  private suspended: 'retryable' | 'blocked' | null = null
+  private writeRequested = false
   private stopped = false
   private resolving = false
   private confirmingLogout = false
@@ -79,7 +81,8 @@ export class WorkoutSynchronizer {
     const w = this.document(), server = await this.readSession(w)
     if (!this.current()) throw new state.SyncStateConflict()
     if (server.userId !== w.userId || server.dataGeneration !== w.dataGeneration || server.id !== w.sessionId
-      || BigInt(server.version) < BigInt(w.serverVersion) || !state.matchesSealedSource(w, server)) throw new SessionReadError(new state.SyncStateConflict())
+      || !state.matchesSealedSource(w, server)) throw new SessionReadError(new state.SyncStateConflict())
+    if (BigInt(server.version) < BigInt(this.document().serverVersion)) throw new SessionReadError(new StaleSessionRead())
     if (this.confirmingLogout) {
       if (state.matchesFinish(w, server)) return server
       state.assertWriter(w, server)
@@ -125,26 +128,37 @@ export class WorkoutSynchronizer {
   }
   request = () => {
     if (!this.current()) { if (!this.stopped) this.access.status('WAITING'); return }
-    if (!this.suspended && !this.running) void this.launch(false)
+    if (this.running) { this.writeRequested = true; return }
+    if (this.suspended === 'blocked' || this.coolingDown()) return
+    const check = this.suspended === 'retryable'
+    this.suspended = null
+    void this.launch(check)
   }
+  private coolingDown() { return this.retryNotBefore !== undefined && Date.now() < this.retryNotBefore }
   retry = () => {
     if (this.running) return this.running
-    if (this.retryNotBefore && Date.now() < this.retryNotBefore) return Promise.resolve()
+    if (this.coolingDown()) return Promise.resolve()
     if (!this.current()) { if (!this.stopped) this.access.status('WAITING'); return }
-    this.suspended = false
+    this.suspended = null
     return this.launch(true)
   }
   private launch(check: boolean): Promise<void> {
     if (this.running) return this.running
-    const work = this.pump(check).catch(error => this.failure(error)).finally(() => { if (this.running === work) this.running = null })
+    const work = this.pump(check).catch(error => this.failure(error)).finally(() => {
+      if (this.running !== work) return
+      this.running = null
+      const requested = this.writeRequested
+      this.writeRequested = false
+      if (requested && this.current() && hasPendingWorkoutSave(this.access.read())) this.request()
+    })
     this.running = work; return work
   }
   private async failure(failure: unknown) {
     if (this.stopped) return
-    this.suspended = true
     const readFailed = failure instanceof SessionReadError
     const error = readFailed ? failure.cause : failure
     const code = (error as { code?: string } | null)?.code
+    this.suspended = transientFailure(error) ? 'retryable' : 'blocked'
     const workout = this.access.read()
     this.retryNotBefore = retryAt(error)
     if (!this.confirmingLogout && workout && invalidWriter(error)) {
@@ -168,7 +182,7 @@ export class WorkoutSynchronizer {
     }
     const conflict = error instanceof state.SyncStateConflict
     const http = (error as { status?: number } | null)?.status ?? 0
-    const rejected = rejectedWrite(error) && http !== 401 && http !== 403 && !this.unconfirmed
+    const rejected = rejectedWrite(error) && !transientFailure(error) && http !== 401 && http !== 403 && !this.unconfirmed
     let diagnostic
     if (!rejected && !(error instanceof state.SyncStateConflict)) {
       diagnostic = traceSync('workout.sync.failed', readFailed ? 'READBACK' : error instanceof LocalStoreError ? 'LOCAL' : 'SEND', error)
@@ -230,6 +244,7 @@ export class WorkoutSynchronizer {
   }
   private async pump(check: boolean) {
     let server: Session | undefined
+    let refreshAfterSave = false
     if (hasPendingWorkoutSave(this.access.read())) this.access.status('SENDING')
     if (this.access.read()?.finish?.ack) { await this.detailAfterAck(); return }
     if (check) {
@@ -255,13 +270,26 @@ export class WorkoutSynchronizer {
       }
       if (w.pendingSnapshot?.rejected && w.localRevision === w.pendingSnapshot.request.localRevision) throw new state.SyncStateConflict('서버가 입력을 거절했습니다. 입력을 수정한 뒤 다시 확인해 주세요.')
       if (!w.pendingSnapshot || w.pendingSnapshot.rejected) {
-        if (w.localRevision === w.serverRevision) { this.display(); return }
+        if (w.localRevision === w.serverRevision) {
+          if (!refreshAfterSave) { this.display(); return }
+          refreshAfterSave = false
+          this.display()
+          try {
+            server = await this.detailAfterAck()
+            await this.mutate(next => state.observeServer(next, server!))
+          } catch (error) {
+            if (!(error instanceof SessionReadError) || !transientFailure(error.cause)) throw error
+            traceSync('workout.sync.failed', 'READBACK', error.cause)
+            // The snapshot ACK is already durable. A failed read cannot suspend later writes.
+          }
+          continue
+        }
         await this.mutate(state.sealSnapshot); w = this.document()
       }
       if (!w.pendingSnapshot) { this.display(); return }
       this.access.status('SENDING'); await this.sendSnapshot()
-      // Fetch recording/approval facts. ACK has already committed locally if this read fails.
-      server = await this.detailAfterAck(); await this.mutate(next => state.observeServer(next, server!))
+      server = undefined
+      refreshAfterSave = true
     }
   }
   private async sendFinish() {

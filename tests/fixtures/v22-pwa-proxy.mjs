@@ -6,7 +6,7 @@ export function pwaWriteProxy(evidence, { onSessionIssued } = {}) {
   const origin = evidence.backendOrigin
   const target = new URL(origin)
   if (target.protocol !== 'http:' || target.hostname !== '127.0.0.1' || !target.port || target.username || target.password || target.pathname !== '/' || target.search || target.hash) throw Error('Verified loopback origin required')
-  const fault = { beforeReview: false, beforeSnapshot: false, beforeFinish: null, dropSnapshot: false, dropFinish: false, beforeSettings: null, beforeRoutineImport: null, dropRoutineImport: false, beforeWorkoutReset: null, dropWorkoutReset: false, blockSettingsRead: false, beforeAccountWithdrawal: null, dropAccountWithdrawal: false }
+  const fault = { beforeReview: false, beforeSnapshot: false, beforeFinish: null, dropSnapshot: false, dropFinish: false, beforeSettings: null, beforeRoutineImport: null, dropRoutineImport: false, beforeWorkoutReset: null, dropWorkoutReset: false, blockSettingsRead: false, beforeAccountWithdrawal: null, dropAccountWithdrawal: false, snapshotDelayMs: 0, failRecentPerformance: false }
   const records = [], settingsWrites = [], routineFiles = [], workoutResets = [], accountWithdrawals = []
   let failed = false, pendingAuthentication = 0
   async function middleware(req, res, next) {
@@ -34,6 +34,14 @@ export function pwaWriteProxy(evidence, { onSessionIssued } = {}) {
     if (settings) settingsWrites.push({ body: JSON.parse(body.toString()), result: row })
     if(review&&fault.beforeReview){row.failure='BEFORE_UPSTREAM';res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({code:'VERIFICATION_UPSTREAM_UNAVAILABLE'}));return}
     if (snapshot && fault.beforeSnapshot) { row.failure = 'BEFORE_UPSTREAM'; res.destroy(); return }
+    if (fault.failRecentPerformance && path === '/api/v1/workout-sessions/recent-performance/lookup') {
+      res.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end('{"code":"VERIFICATION_UPSTREAM_UNAVAILABLE"}')
+      return
+    }
+    if (snapshot && fault.snapshotDelayMs) {
+      await delay(fault.snapshotDelayMs)
+      if (res.destroyed) { row.failure = 'BEFORE_UPSTREAM_TIMEOUT'; return }
+    }
     try {
       if (settings && await fault.beforeSettings?.() === 'reject') {
         row.status = 400

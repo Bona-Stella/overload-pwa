@@ -311,6 +311,11 @@ export class WorkoutStore {
         || value.writerEpoch === latest.writerEpoch && value.editorDeviceId !== latest.editorDeviceId
         || active && (latest.status !== 'ACTIVE' || latest.deletedAt
           || prior?.writerInvalidated && value.writerEpoch === latest.writerEpoch))) return false
+      if (prior) {
+        const local: unknown = await request(tx.objectStore('localWorkouts').get(localKey(prior)))
+        // Snapshot ACKs can advance the durable local version before the session copy is refreshed.
+        if (object(local) && counter(local.serverVersion) && BigInt(value.version) < BigInt(local.serverVersion)) return false
+      }
       if (session(latest) && sessionSourceChanged(latest, value)) return false
       await this.replaceSessionCopy(tx, value, active ? value : undefined,
         active && latest?.writerEpoch === value.writerEpoch ? prior?.discardedEdit : undefined)

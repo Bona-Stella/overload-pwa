@@ -247,8 +247,57 @@ test('offline explicit bodyweight load survives durable storage and lost ACK wit
 test('unconfirmed low revision is retried verbatim once per trigger, never an automatic loop',async()=>{
   let count=0;const e=await setup({api:{snapshot:async()=>{count++;throw Error('offline')}}})
   await e.c.change(w=>complete(w));await e.c.syncSettled();const frozen=e.read().pendingSnapshot.requestJson;assert.equal(count,2)
-  await e.c.change(w=>complete(w,2));await tick();assert.equal(count,2);assert.equal(e.read().pendingSnapshot.requestJson,frozen)
-  await e.c.retrySync();assert.equal(count,4);assert.equal(e.read().pendingSnapshot.requestJson,frozen);e.c.stop()
+  await e.c.change(w=>complete(w,2));await e.c.syncSettled();assert.equal(count,4);assert.equal(e.read().pendingSnapshot.requestJson,frozen)
+  await e.c.retrySync();assert.equal(count,6);assert.equal(e.read().pendingSnapshot.requestJson,frozen);e.c.stop()
+})
+
+test('failure reading detail after a durable ACK cannot strand newer sets', async t => {
+  const e = await setup()
+  t.after(() => e.c.stop())
+  const detailStarted = gate(), finishRead = gate()
+  const read = e.api.detail
+  e.api.detail = async (...args) => {
+    if (e.remote().localRevision === '1') {
+      detailStarted.resolve()
+      await finishRead.promise
+      throw { status: 503 }
+    }
+    return read(...args)
+  }
+  await e.c.change(w => complete(w, 1))
+  await detailStarted.promise
+  assert.equal(e.read().serverRevision, '1')
+  await e.c.change(w => complete(w, 2))
+  assert.equal(e.read().snapshot.performedSets.length, 2)
+  assert.equal(e.remote().snapshot.state.performedSets.length, 1)
+  finishRead.resolve()
+  await e.c.syncSettled()
+  assert.equal(e.read().syncState, 'CLEAN')
+  assert.deepEqual(e.remote().snapshot.state.performedSets, e.read().snapshot.performedSets)
+})
+
+test('a new durable set queued during a transient retry resumes after that attempt fails', async t => {
+  const replayStarted = gate(), failReplay = gate()
+  let sends = 0
+  const e = await setup({ beforeSend: async () => {
+    if (++sends === 1) throw { code: 'TIMEOUT' }
+    if (sends === 2) {
+      replayStarted.resolve()
+      await failReplay.promise
+      throw { code: 'TIMEOUT' }
+    }
+  } })
+  t.after(() => e.c.stop())
+  await e.c.change(w => complete(w, 1))
+  await replayStarted.promise
+  await e.c.change(w => complete(w, 2))
+  failReplay.resolve()
+  await e.c.syncSettled()
+  await e.c.syncSettled()
+  assert.equal(e.writes.length, 4)
+  assert.equal(new Set(e.writes.slice(0, 3)).size, 1)
+  assert.equal(e.read().pendingSnapshot, null)
+  assert.deepEqual(e.remote().snapshot.state.performedSets, e.read().snapshot.performedSets)
 })
 test('failure saving fixed payload prevents HTTP dispatch; the completed local fact survives',async()=>{
   const e=await setup();e.fail((next,previous)=>!!next.pendingSnapshot&&!previous.pendingSnapshot)

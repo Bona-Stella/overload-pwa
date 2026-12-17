@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.5', date: '2026-12-18', notes: [
+    { title: '운동 기록 저장', items: ['완료를 취소한 세트 때문에 이후 운동 기록이 저장되지 않던 문제를 수정했어요.', '이전 수행을 불러오는 동안에도 운동을 계속 기록할 수 있어요.'] },
+  ] },
+  { version: '0.15.4', date: '2026-12-17', notes: [
+    { title: '개인정보 처리방침', items: ['서비스 주소 조회, 접속 중계와 HTTPS 인증서 발급에 쓰이는 외부 서비스 안내를 보완했어요.'] },
+  ] },
   { version: '0.15.3', date: '2026-12-17', notes: [
     { title: '탐색과 조회 개선', items: ['설정에서 돌아오거나 루틴을 편집할 때 이미 확인한 데이터를 사용해요.', '디로딩 미리보기에 필요한 요청 수를 줄였어요.'] },
   ] },

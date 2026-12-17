@@ -18,16 +18,9 @@ import type { WorkoutApi } from '../workout-online/api.ts'
 import { useProgressAssessment } from './useProgressAssessment.ts'
 import { useWorkoutBenchmarks } from './useWorkoutBenchmarks.ts'
 import { cardioLookup, weightLookup } from './flow-data.ts'
-import type { RecentCardio, RecentPerformance, Suggestion, Suggestions } from '../workout-online/recent-performance.ts'
+import type { RecentCardio } from '../workout-online/recent-performance.ts'
 import { useRecentCardio, useRecentPerformance } from '../workout-online/useRecentPerformance.ts'
 export { LocalWorkoutView } from './LocalWorkoutFlow.tsx'
-
-type InputReference = { key: string; kind: 'weight' | 'cardio'; suggestion?: Suggestion<RecentPerformance | RecentCardio> }
-type PublishedWorkout = {
-  editorKey: string | undefined; inputKey?: string; state: EditorState
-  weights: Suggestions<RecentPerformance>; cardio: Suggestions<RecentCardio>
-  review?: { id: string; reference?: RecentCardio['previous'] }
-}
 
 export function LocalWorkoutScreen({ server, settings, definitions, manufacturers = [], activities = [], authorized, localOnly = false, onExitGuard, sync, authenticated = false, onReady, onOpened, onWorkoutChange, offlineRestart = false, visible = true, timingVisible = visible, preparingSummary = false, onHome, backLabel, assessmentApi, recentApi, recordsRevision = 0, navigationIssue, permissionIssue, accountIssue, onReconnect, onRecheckSession, recheckBeforeOpen, editor, onController }: {
   server: Session; settings?: WorkoutSettingsResponse; definitions: StandardExercise[]; manufacturers?: Manufacturer[]; activities?: CardioActivity[]
@@ -73,47 +66,26 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   }) ?? []
   const suggestions = useRecentPerformance(lookupApi, workout, weightItems, recordsRevision, sync?.onInvalid, editorKey, { independentBatches: true })
   const cardioSuggestions = useRecentCardio(lookupApi, workout, cardioItems, recordsRevision, sync?.onInvalid, editorKey)
-  const inputReference = (id: string): InputReference | undefined => {
-    if (!workout || workout.warmupCompleted === false) return
-    const weight = weightLookup(workout, id)
-    if (weight) return { key: weight.key, kind: 'weight', suggestion: suggestions.get(weight.key) }
-    const cardio = cardioItems.find(item => item.key === id)
-    if (cardio && workout.timers[id]?.reviewing && !workout.snapshot.cardioResults.some(result => result.sessionActivityId === id)) {
-      return { key: cardio.key, kind: 'cardio', suggestion: cardioSuggestions.get(id) }
-    }
-  }
-  const [published, setPublished] = useState<PublishedWorkout>()
-  const previous = published?.editorKey === editorKey ? published : undefined
-  const reference = workout && inputReference(workout.currentExerciseId)
-  const referencePending = (value?: InputReference | null) => value?.suggestion?.status === 'pending' && !value.suggestion.value
-  const waitingForInputs = referencePending(reference) && reference?.key !== previous?.inputKey
-  const inputFailure = reference?.suggestion?.status === 'failed' && !reference.suggestion.value ? reference.kind : undefined
-  // Hold only the presentation. The controller has already recorded edits and timestamps.
-  let presentation = previous
-  if (workout && !waitingForInputs) {
-    const id = workout.currentExerciseId
-    let review: PublishedWorkout['review']
-    if (reference?.kind === 'cardio' && lookupApi) {
-      const existing = previous?.review?.id === id ? previous.review : undefined
-      // Refreshes may update the next review. Leave this review's candidates in place unless the reference was invalidated.
-      review = existing ?? { id, reference: cardioSuggestions.get(id)?.value?.previous }
-      if (inputFailure === 'cardio' && review.reference != null) review = { id }
-    }
-    if (!previous || previous.state !== state || previous.weights !== suggestions || previous.cardio !== cardioSuggestions || previous.review !== review) {
-      presentation = { editorKey, inputKey: reference?.key, state, weights: suggestions, cardio: cardioSuggestions, review }
-      setPublished(presentation)
-    }
-  }
+  const [review, setReview] = useState<{ editorKey: string | undefined; id: string; reference?: RecentCardio['previous'] }>()
+  const id = workout?.currentExerciseId
+  let currentReview = review
+  if (id && lookupApi && workout?.timers[id]?.reviewing && !workout.snapshot.cardioResults.some(result => result.sessionActivityId === id)) {
+    const suggestion = cardioSuggestions.get(id)
+    // Keep the candidates shown when the review opened, even if a background refresh finishes later.
+    if (review?.id !== id || review.editorKey !== editorKey) currentReview = { editorKey, id, reference: suggestion?.value?.previous }
+    else if (review.reference != null && suggestion?.status === 'failed' && !suggestion.value) currentReview = { editorKey, id }
+  } else currentReview = undefined
+  if (review !== currentReview) setReview(currentReview)
   const opening = state.loading || checking
   const openFailure = checking ? retryFailure ?? state.openFailure : state.openFailure
   const showOpening = visible && !openFailure && !preparingSummary
   if (dismissed && (!visible || !state.openFailure)) setDismissed(false)
   useEffect(() => {
-    if (!opened.current && !state.loading && !waitingForInputs && !controller.isStopped()) {
+    if (!opened.current && !state.loading && !controller.isStopped()) {
       opened.current = true
       onOpened?.(initial.server)
     }
-  }, [controller, initial, onOpened, state.loading, waitingForInputs])
+  }, [controller, initial, onOpened, state.loading])
   useLayoutEffect(() => {
     // The outgoing editor stays visible while the summary loads, but no longer needs its lock.
     if (preparingSummary) controller.stop()
@@ -224,12 +196,9 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     !!(sync || editor) && (state.workout.approvalResults.some(r => r.status === 'PENDING') || !!state.workout.pendingResolution)
       && <ApprovalControls key="approval" state={state} controller={controller} />,
   ].filter(Boolean)
-  return <LocalWorkoutView settings={settings} state={presentation?.state ?? state} liveState={state} controller={controller}
+  return <LocalWorkoutView settings={settings} state={state} controller={controller}
     definitions={definitions} manufacturers={manufacturers} activities={activities}
-    benchmarks={benchmarks} suggestions={presentation?.weights} cardioSuggestions={presentation?.cardio}
-    inputFailure={inputFailure}
-    inputPending={waitingForInputs} inputScreenReady={!!presentation} currentCardioReference={presentation?.review}
-    canPreviewExercise={id => !referencePending(inputReference(id))}
+    benchmarks={benchmarks} suggestions={suggestions} cardioSuggestions={cardioSuggestions} currentCardioReference={currentReview}
     visible={visible} timingVisible={timingVisible} onHome={onHome} backLabel={backLabel} notices={notices} progressAssessment={progress.value}
     progressAssessmentPending={progress.pending}
     preparingSummary={preparingSummary} confirmingFinish={confirmingFinish} navigationIssue={navigationIssue}

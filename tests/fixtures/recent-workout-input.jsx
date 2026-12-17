@@ -3,9 +3,9 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { LocalWorkoutScreen } from '../../src/features/workout-local/LocalWorkoutScreen.tsx'
 import { LocalWorkoutController } from '../../src/features/workout-local/controller.ts'
-import { addCardio, addWeight, startExercise, updateTargets } from '../../src/features/workout-local/model.ts'
+import { addCardio, addWeight, applyLocalChange, completeSet, editDraft, startExercise, updateTargets } from '../../src/features/workout-local/model.ts'
 import { WorkoutStore } from '../../src/features/workout-online/storage.ts'
-import { sealSnapshot } from '../../src/features/workout-local/sync-state.ts'
+import { acceptSnapshot, sealSnapshot } from '../../src/features/workout-local/sync-state.ts'
 import { roundedDurationMs } from '../../src/components/duration.ts'
 import { useRecentPerformance } from '../../src/features/workout-online/useRecentPerformance.ts'
 import { suggestedWeight } from '../../src/features/workout-online/recent-performance.ts'
@@ -36,10 +36,6 @@ const reps = ordinal => button(ordinal + '세트 이번 반복 횟수')?.textCon
 const check = (name, actual, expected) => results.push({ name, actual, expected })
 const footerButton = text => [...document.querySelectorAll('footer button')].find(button => button.textContent === text)
 const reviewVisible = () => [...document.querySelectorAll('h2')].some(heading => heading.textContent === '완료 기록 확인')
-const buttonStyle = button => {
-  const { color, backgroundColor, borderColor, opacity, width, height } = getComputedStyle(button)
-  return [color, backgroundColor, borderColor, opacity, width, height]
-}
 function trace(read) {
   const values = []
   let frame
@@ -70,6 +66,34 @@ function weightResponse(repetitions, weightKg = '42.123456') {
 }
 const root = createRoot(document.querySelector('#root'))
 const authorized = () => true
+
+async function staleDetailCase() {
+  const store = new WorkoutStore(indexedDB, () => crypto.randomUUID(), 'late-session-reply-fixture')
+  try {
+    const server = session({ version: '1' })
+    await store.saveSession(scope, server)
+    const original = await store.openLocal(server, authorized)
+    const at = Date.parse(server.startedAt) + 1000
+    const completed = applyLocalChange(original, w => {
+      editDraft(w, id, 1, { weight: '25', reps: '8' })
+      completeSet(w, id, 1, at)
+    })
+    await store.saveLocal(completed, original.editVersion, authorized)
+    const sealed = applyLocalChange(completed, sealSnapshot, false)
+    await store.saveSyncLocal(sealed, completed.editVersion, authorized)
+    const accepted = applyLocalChange(sealed, w => acceptSnapshot(w, { ...scope, sessionId: server.id, writerEpoch: server.writerEpoch,
+      acceptedLocalRevision: w.localRevision, version: '2', snapshotSavedAt: new Date(at).toISOString(), lastWorkoutSyncedAt: new Date(at).toISOString(),
+      duplicate: false, approvalResults: [] }), false)
+    await store.saveSyncLocal(accepted, sealed.editVersion, authorized)
+
+    const closed = { ...server, status: 'AUTO_CLOSED', closedAt: new Date(at + 1000).toISOString() }
+    const stale = await store.saveSession(scope, closed)
+    check('a stale terminal detail cannot discard a workout with a newer durable ACK',
+      [stale, (await store.readLocal(accepted)).snapshot.performedSets[0].id], [false, accepted.snapshot.performedSets[0].id])
+    const fresh = await store.saveSession(scope, { ...closed, version: '3' })
+    check('a confirmed terminal response still clears the editor and local copy', [fresh, await store.readLocal(accepted)], [true, null])
+  } finally { await store.close() }
+}
 
 async function workoutCases() {
   const startedAt = new Date(Date.now() - 120000).toISOString()
@@ -102,12 +126,13 @@ async function workoutCases() {
   const firstTrace = trace(weightFields)
   footerButton('준비운동 완료').click()
   await until(() => local.warmupCompleted, 'durable warmup')
-  check('cold first exercise keeps warmup until its reference is ready',
-    [!!footerButton('준비운동 완료'), weightFields(), document.querySelector('footer').inert], [true, [null, null], true])
+  await until(() => footerButton('운동 시작하기'), 'first exercise with lookup still pending')
+  check('cold first exercise allows input before the reference arrives',
+    [!!footerButton('준비운동 완료'), reps(1), document.querySelector('footer').inert], [false, '8회', false])
   const warmupAt = local.warmupCompletedAt
   await answer(weights.requests[0], 6)
   await until(() => reps(1) === '6회', 'previous repetitions')
-  check('first visible frame has the matching base and current repeats', firstTrace(), [[null, null], ['6회', '6회']])
+  check('first visible exercise uses the plan and refreshes the untouched repeats', firstTrace().at(-1), ['6회', '6회'])
   footerButton('운동 시작하기').click()
   await until(() => footerButton('1세트 완료'), 'first exercise started')
   check('reference publication preserves the durable warmup timestamp', local.warmupCompletedAt, warmupAt)
@@ -203,15 +228,15 @@ async function workoutCases() {
     const control = document.querySelector('[aria-label="운동 종목 이동"] button[aria-label="다음 운동 · 추가 부하"]')
     return control?.checkVisibility() && !control.disabled && !control.closest('[inert]') && control
   }, 'next exercise is actionable after the save queue settles')
-  const beforeMove = weightFields()
   const moveTrace = trace(() => [document.querySelector('[data-swipe-current] h1')?.textContent, ...weightFields()])
   next.click()
   await until(() => local.currentExerciseId !== id, 'durable move')
-  check('a pending new combination keeps the source exercise in place', weightFields(), beforeMove)
+  await until(() => document.querySelector('[data-swipe-current] h1')?.textContent.includes('추가 부하'), 'editable destination with pending lookup')
+  check('a pending combination opens with its own plan', reps(1), '8회')
   weights.requests.at(-1).answer(weightResponse(7, '2.500001'))
   await until(() => reps(1) === '7회', 'bodyweight reference')
   const moved = moveTrace()
-  check('moving publishes only the old and the resolved exercise frames', [moved.length, moved.at(-1).slice(1)], [2, ['7회', '7회']])
+  check('the destination accepts late candidates for untouched fields', moved.at(-1).slice(1), ['7회', '7회'])
   footerButton('운동 시작하기').click()
   await until(() => footerButton('1세트 완료'), 'bodyweight started')
   render(3)
@@ -236,20 +261,22 @@ async function workoutCases() {
   const cardioFields = () => [button('실제 거리 수정')?.previousElementSibling.textContent,
     button('실제 평균 속도 (km/h)')?.textContent, button('평균 심박수 (BPM)')?.textContent]
   const cardioTrace = trace(() => reviewVisible() ? cardioFields() : null)
-  const completionStyle = buttonStyle(footerButton('유산소 완료'))
   footerButton('유산소 완료').click()
   await until(() => local.timers[local.currentExerciseId]?.reviewing, 'durable cardio stop')
   const cardioId = local.currentExerciseId
   const measured = structuredClone(local.timers[cardioId])
-  check('pending cardio review retains the exercise and the original completion control',
-    [reviewVisible(), footerButton('유산소 완료')?.hasAttribute('data-button-pending'), document.querySelector('footer').inert], [false, true, true])
-  check('temporary lock retains footer color and dimensions', buttonStyle(footerButton('유산소 완료')), completionStyle)
-  footerButton('유산소 완료').click()
+  await until(reviewVisible, 'editable cardio review before history')
+  check('pending cardio lookup opens the review with measured time and optional values blank',
+    [cardioFields(), document.querySelector('footer').inert], [['—', '—', '— BPM'], false])
   cardio.requests[0].answer(cardioResponse('2.5', '6', 140))
+  await tick()
+  check('late history leaves the open cardio review alone', cardioTrace(), [null, ['—', '—', '— BPM']])
+  await controller.change(w => { w.timers[cardioId].reviewing = false })
+  await until(() => !!footerButton('유산소 완료'), 'cardio review cancelled')
+  footerButton('유산소 완료').click()
   await until(() => cardioFields()[2]?.includes('140'), 'cardio reference')
   const initial = ['2.5 km', '6.0 km/h', '140 BPM']
-  check('cardio review first appears with all initial candidates together', cardioTrace(), [null, initial])
-  check('waiting for history does not add to actual measured time', local.timers[cardioId], measured)
+  check('opening a new review uses the available history without adding to measured time', local.timers[cardioId], measured)
   render(4)
   check('cardio distance, speed and heart rate keep the published candidates during refresh',
     cardioFields(), initial)
@@ -275,10 +302,10 @@ async function workoutCases() {
     [Number(roundedDurationMs(measured.accumulatedMs)) * 1000, null, null, 121, '0'])
   check('the outgoing snapshot uses the same completed cardio values',
     JSON.parse(completed.pendingSnapshot.requestJson).snapshot.cardioResults[0].result, actual)
-  for (const [caseName, finishRead, expected, failure] of [
-    ['partial cardio record', request => request.answer(cardioResponse(null, null, 148)), ['—', '—', '148 BPM'], false],
-    ['no cardio record', request => request.answer(({ key }) => ({ key, previous: null })), ['—', '—', '— BPM'], false],
-    ['failed cardio lookup', request => request.reject(Object.assign(Error('unavailable'), { status: 503 })), ['—', '—', '— BPM'], true],
+  for (const [caseName, finishRead, expected] of [
+    ['partial cardio record', request => request.answer(cardioResponse(null, null, 148)), ['—', '—', '148 BPM']],
+    ['no cardio record', request => request.answer(({ key }) => ({ key, previous: null })), ['—', '—', '— BPM']],
+    ['failed cardio lookup', request => request.reject(Object.assign(Error('unavailable'), { status: 503 })), ['—', '—', '— BPM']],
   ]) {
     const requestIndex = cardio.requests.length
     await controller.change((w, at) => {
@@ -288,14 +315,15 @@ async function workoutCases() {
     await until(() => cardio.requests.length > requestIndex && !!footerButton('유산소 완료'), caseName)
     const nextId = local.currentExerciseId
     const transitions = trace(() => reviewVisible() ? cardioFields() : null)
+    finishRead(cardio.requests.at(-1))
+    await tick()
     footerButton('유산소 완료').click()
     await until(() => local.timers[nextId]?.reviewing, caseName + ' durable timer stop')
-    finishRead(cardio.requests.at(-1))
     await until(reviewVisible, caseName + ' review ready')
     await tick()
     check(caseName + ' has no temporary review', transitions(), [null, expected])
-    check(caseName + ' error is distinct from a valid empty result',
-      document.body.textContent.includes('이전 유산소 기록을 확인하지 못했어요'), failure)
+    check(caseName + ' allows explicit entry without an automatic toast',
+      document.body.textContent.includes('이전 유산소 기록을 확인하지 못했어요'), false)
     const cancel = [...document.querySelectorAll('[data-swipe-current] button')].find(button => button.textContent === '완료 취소 · 일시정지로 돌아가기')
     cancel.click()
     await until(() => !reviewVisible(), 'cancel ' + caseName)
@@ -309,10 +337,10 @@ async function workoutCases() {
     finishRead(weights.requests.at(-1))
     await until(() => reps(1) === '8회' && document.querySelector('[data-swipe-current] h1')?.textContent.includes(name), name + ' midpoint')
     await tick()
-    check(name + ' publishes the existing midpoint only after settlement', frames(), [null, ['—', '8회']])
+    check(name + ' keeps the midpoint on lookup settlement', frames().at(-1), ['—', '8회'])
     check(name + ' does not treat a failure as a verified zero',
       [document.querySelector('[aria-label="진행 중량 미입력"]')?.textContent ?? null,
-        document.body.textContent.includes('이전 운동 기록을 확인하지 못했어요')], [failure ? '—' : null, failure])
+        document.body.textContent.includes('이전 운동 기록을 확인하지 못했어요')], [failure ? '—' : null, false])
   }
   await weightFallback('조회 실패 웨이트', request => request.reject(Object.assign(Error('unavailable'), { status: 503 })), true)
   await weightFallback('이전 기록 없는 웨이트', request => request.answer(weightResponse(null)), false)
@@ -328,8 +356,8 @@ async function workoutCases() {
   footerButton('1세트 완료').click()
   await until(() => local.currentExerciseId !== finalSetId, 'durable automatic move')
   const savedFinal = local.snapshot.performedSets.find(set => set.sessionExerciseId === finalSetId)
-  check('automatic move holds the previous card while the completed set is already durable',
-    [document.querySelector('[data-swipe-current] h1').textContent.includes('이전 기록 없는 웨이트'), savedFinal.reps], [true, 8])
+  await until(() => document.querySelector('[data-swipe-current] h1')?.textContent.includes('자동 이동 대상'), 'automatic move without history')
+  check('automatic move opens the destination while the completed set is already durable', savedFinal.reps, 8)
   weights.requests.at(-1).answer(weightResponse(5, '25'))
   await until(() => reps(1) === '5회', 'automatic destination reference')
   check('the ready destination preserves the completed set exactly once', [
@@ -497,9 +525,9 @@ async function stairsCases() {
     catalogBadges.every(img => img.src === badge && img.width === 32), true)
   const draft = { ...selectCardio(emptyCardio(), selected), seconds: '60', heartRateBpm: { min: '120', max: '' } }
   flushSync(() => root.render(<CardioPlanFields value={draft} onChange={() => {}} />))
-  check('stairs goals show time and optional heart rate only',
+  check('stairs goals show time with the current target heart rate policy',
     ['목표 시간', '심박수', '목표 거리', '목표 경사도', '목표 케이던스'].map(label => document.querySelector('#root').textContent.includes(label)),
-    [true, true, false, false, false])
+    [true, false, false, false, false])
   const plan = { kind: 'STAIRS', name: selected.name, targetSeconds: 60, targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null }
   const result = { activeMs: 60000, timerMs: 60000, corrected: false, distanceKm: null, averageBpm: 141 }
   flushSync(() => root.render(<CardioFocus activeMs={60000} navigation={null} editing={false} editTools={null}
@@ -510,6 +538,7 @@ async function stairsCases() {
     [...metrics.querySelectorAll('dt')].map(field => field.textContent), ['실제 활동 시간', '평균 심박수'])
 }
 try {
+  await staleDetailCase()
   await workoutCases()
   await lookupCases()
   await assistanceCases()
