@@ -1,5 +1,6 @@
 import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceDot, Tooltip, XAxis, YAxis } from 'recharts'
 import { useLayoutEffect, useRef, useState } from 'react'
+import { RecordGauge } from './RecordGauge.tsx'
 
 export type RecordChartPoint = { id: string; label: string; value: string | null; series?: string; timestamp?: number }
 
@@ -33,17 +34,7 @@ export function RecordChart({ data, kind = 'bar', unit, label, maximum, guide, c
   const series = [...seriesCounts].filter(([, count]) => count > 1).map(([id]) => id)
   const tick=(value:number)=>value.toLocaleString('ko-KR',{notation:Math.abs(value)>=10000?'compact':'standard',maximumFractionDigits:1})
   const axis={stroke:'var(--text-muted)',tick:{fill:'var(--text-muted)',fontSize:10},tickLine:false,axisLine:{stroke:'var(--border-subtle)'}}
-  // A single gauge needs a track even at exactly zero. Recharts omits zero rectangles,
-  // including their backgrounds; a fixed-height track also avoids per-row size observers.
-  if(gauge)return <div className="record-chart record-chart-compact" role="img" aria-label={label} data-chart-kind={kind}>
-    {points.map(p=>{const max=Math.max(1,maximum??Number(p.raw??0)),percent=(v:number)=>Math.max(0,Math.min(100,v/max*100));return <div key={p.id} className="record-gauge" data-guide={guide!==undefined?true:undefined} title={p.label+' · '+(p.raw===null?'확인 불가':p.raw+unit)}>
-      <div className="record-gauge-track">
-        {guide!==undefined&&<span className="record-gauge-range" style={{left:percent(guide)+'%'}} />}
-        <i className="record-gauge-fill" style={{width:percent(Number(p.raw??0))+'%'}} /></div>
-      {guide!==undefined&&<span aria-hidden="true" className="record-gauge-guide" style={{left:percent(guide)+'%'}}>▼</span>}
-    </div>})}
-    <ul className="sr-only" aria-label={label+' 수치'}>{data.map(p=><li key={p.id}>{p.label}: {p.value===null?'확인 불가':p.value+unit}{guide!==undefined?' · ▼ 권장 시작점 '+guide+unit:''}</li>)}</ul>
-  </div>
+  if (gauge) return <RecordGauge data={data} unit={unit} label={label} maximum={maximum} guide={guide} />
   return <div className={'record-chart'+(compact?' record-chart-compact':'')} role={onPointSelect ? "group" : "img"} aria-label={label} data-chart-kind={kind} data-pointer-focus={pointerFocus||undefined} onPointerDownCapture={()=>setPointerFocus(true)} onKeyDownCapture={()=>setPointerFocus(false)} onBlurCapture={event=>{if(!(event.relatedTarget instanceof Node)||!event.currentTarget.contains(event.relatedTarget))setPointerFocus(false)}}>
     <div className="record-chart-canvas" ref={canvas} style={{height,minWidth:0}}>
       {width > 0 && (kind==='line'?<LineChart width={width} height={height} data={points} accessibilityLayer={!onPointSelect} margin={{top:14,right:18,bottom:4,left:0}}>

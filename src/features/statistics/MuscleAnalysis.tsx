@@ -2,7 +2,7 @@ import { Icon } from '../../components/icons/Icon.tsx'
 import { musclePeriod } from '../../components/icons/record.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { DropdownField } from '../../components/common-ui/SelectDropdown.tsx'
-import { RecordChart } from './RecordChart.tsx'
+import { RecordGauge } from './RecordGauge.tsx'
 import { displayDecimal } from './display-decimal.ts'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
@@ -45,7 +45,7 @@ function AnalysisRows({ rows, plan, metric, showAll, recommendation }: {
       <div><strong>{row.name}</strong><span title={metric === 'sets' && value !== null && row.participatingSets !== undefined ? `참여 ${row.participatingSets}세트` : undefined}>
         {plan ? plannedLabel : <>{value===null?'확인 필요':metric==='volume'?displayDecimal(value)+'kg':value}{metric==='sets'?row.planned!==null?' / '+row.planned+'세트':row.planState==='none'?' / —세트':' / 당시 계획 확인 필요':''}</>}
       </span></div>
-      <RecordChart data={[{id:row.id,label:row.name,value}]} kind="horizontal" compact unit={!plan&&metric==='volume'?'kg':'세트'} label={row.name+' '+(plan?'계획':'실제')} maximum={maximum} guide={guide?.min} />
+      <RecordGauge data={[{id:row.id,label:row.name,value}]} unit={!plan&&metric==='volume'?'kg':'세트'} label={row.name+' '+(plan?'계획':'실제')} maximum={maximum} guide={guide?.min} />
       {guide && <p className={planStyles.range}>권장 {guide.min}~{guide.max}세트</p>}
       {recommendation && row.recommendationBasis === 'EXCLUDED' && <p className={planStyles.range}>기능·안정성 관리 · 추천 제외</p>}
     </div>

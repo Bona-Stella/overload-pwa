@@ -10,7 +10,7 @@ import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
 import { DeloadReadOnlyNotice } from '../deload/DeloadReadOnlyNotice.tsx'
 import { durationLabel, compactDuration } from '../../components/duration.ts'
-import { RecordChart } from './RecordChart.tsx'
+import { RecordGauge } from './RecordGauge.tsx'
 import { displayDecimal } from './display-decimal.ts'
 import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, Ref } from 'react'
@@ -33,7 +33,6 @@ import { addDays, dateInZone, dayOfWeek, weekdays, dayStatus } from '../home/mod
 import { useRecordPreview } from './RecordDisplayContext.ts'
 import { ExerciseIcon } from '../../components/ExerciseIcon.tsx'
 import './statistics.css'
-import { GrowthPanel } from './GrowthPanel.tsx'
 import styles from './RecordMain.module.css'
 import activityStyles from './Activity.module.css'
 import { WeekDateGrid } from '../../components/common-ui/WeekDateGrid.tsx'
@@ -61,7 +60,7 @@ export function WeightChart({ rows }: { rows: Row[] }) {
     {!rows.length && <EmptyState embedded icon={<FeedbackIcon name="record" size={24} />} title="선택한 기간에 운동 기록이 없어요" />}
     {rows.map((row, index) => <div className="statistics-row" key={row.key}><div><strong>{row.name}</strong><span>{metric === 'volume' && volumeAvailable ? values[index] === null ? '중량 기록 없음' : `${values[index]} kg` : row.contributionSets === undefined ? `${row.weights.completedSets}세트 · ${row.weights.reps}회`
       : `기여 ${row.contributionSets}세트 · 실제 참여 ${row.weights.completedSets}세트 · ${row.weights.reps}회`}</span></div>
-      <RecordChart data={[{id:row.key,label:row.name,value:values[index]}]} kind="horizontal" compact unit={metric==='volume'?'kg':'세트'} label={row.name+' '+(metric==='volume'?'총중량':'세트')}/>
+      <RecordGauge data={[{id:row.key,label:row.name,value:values[index]}]} unit={metric==='volume'?'kg':'세트'} label={row.name+' '+(metric==='volume'?'총중량':'세트')}/>
       <small>{row.weights.plannedSets === '0' ? '확인된 계획 없음' : `계획 ${row.weights.plannedSets}세트`}{row.weights.setsWithoutVolume !== '0' && ' · 추가 중량 근거가 없는 맨몸 세트는 총중량에서 제외'}</small></div>)}
   </div>
 }
@@ -214,6 +213,24 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   const [screen, setScreen] = useScreenHistory<RecordScreen>('records:' + identity + (initialPreset ? ':preset:' + initialPreset : ''), initialPreset ? 'plan' : 'summary')
   const panel = useRef<HTMLElement>(null)
   const [requestedScreen, setRequestedScreen] = useState<RecordScreen | null>(null)
+  const [growthModule, setGrowthModule] = useState<typeof import('./GrowthPanel.tsx')>()
+  const [growthFailure, setGrowthFailure] = useState<string>()
+  const [growthAttempt, setGrowthAttempt] = useState(0)
+  const needsGrowth = (requestedScreen === 'growth' || screen === 'growth') && !growthModule
+  useEffect(() => {
+    if (!needsGrowth) return
+    let current = true
+    void import('./GrowthPanel.tsx').then(module => {
+      if (current) setGrowthModule(module)
+    }, () => {
+      if (current) setGrowthFailure('성장 추적 화면을 불러오지 못했어요.')
+    })
+    return () => { current = false }
+  }, [needsGrowth, growthAttempt])
+  const retryGrowth = () => {
+    setGrowthFailure(undefined)
+    setGrowthAttempt(previous => previous + 1)
+  }
   const [openIssue, setOpenIssue] = useState<string | null>(null)
   const openFeedback = useReadErrorToast(enabled && screen === 'summary' ? openIssue : null)
   const rememberAnalysisReturn = useDetailReturn(screen === 'summary' ? undefined : screen, identity, { container: panel })
@@ -344,9 +361,11 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
     if (!pending && inActivity && activitySearch.selected !== targetSearch.selected && activityTrend.ready) setActivitySearch(targetSearch, true)
   }, [activitySearch.selected, activityTrend.ready, inActivity, pending, setActivitySearch, targetSearch])
   const screenFailure = requestedScreen === 'history' ? undefined
+    : requestedScreen === 'growth' ? growthFailure
     : requestedScreen === 'plan' && !deload ? (!schedule ? scheduleIssue : undefined) ?? planReady.failure
     : requestedScreen && issue && !current ? failure.message : undefined
   const screenReady = requestedScreen === 'history' ? historyReady
+    : requestedScreen === 'growth' ? !!growthModule
     : requestedScreen === 'plan' && !deload ? !!schedule && planReady.ready
     : requestedScreen === 'activity' ? !!current && activityTrend.ready && (!deload || datesReady)
     : !!current
@@ -463,6 +482,11 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
     if (requestedScreen === next) return
     setOpenIssue(null)
     rememberAnalysisReturn()
+    if (next === 'growth' && !growthModule) {
+      retryGrowth()
+      setRequestedScreen(next)
+      return
+    }
     if (next === 'history' && workoutApi) {
       setHistoryReady(false)
       setRequestedScreen(next)
@@ -518,7 +542,11 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
     {shown === 'activity' && deload && datesError && (visibleDates ? <RefreshButton onRefresh={retryDates} />
       : <ContentError embedded title={datesIssue} action={<RefreshButton onRefresh={retryDates} />} />)}
     {shown === 'history' && deload && calendarBands?.issue && <RefreshButton failure="디로딩 기간을 불러오지 못했어요." onRefresh={() => calendarBands.retry?.()} />}
-    {shown === 'growth' ? <GrowthPanel api={api.growth} scope={scope} refreshKey={refreshKey} clock={clock} onInvalid={onInvalid} onOpen={onOpen} onBack={back} backLabel={initialPreset?'루틴으로':'기록으로'} />
+    {shown === 'growth' ? growthModule
+      ? <growthModule.GrowthPanel api={api.growth} scope={scope} refreshKey={refreshKey} clock={clock} onInvalid={onInvalid} onOpen={onOpen} onBack={back} backLabel={initialPreset?'루틴으로':'기록으로'} />
+      : <><RecordSubpageHeader title="성장 추적" onBack={back} backLabel={initialPreset?'루틴으로':'기록으로'} />
+        {growthFailure ? <ContentError embedded title={growthFailure} action={<RefreshButton onRefresh={retryGrowth} />} />
+          : <StatisticsWait pending label="성장 추적 화면을 불러오는 중입니다." />}</>
       : shown === 'plan' ? deload ? <DeloadMusclePlan data={weekly} userId={userId} /> : !workoutApi ? <p role="status">운동 계획 데이터 연결을 기다리고 있습니다.</p>
         : !schedule && scheduleIssue ? <ContentError title={scheduleIssue} action={onRetrySchedule && <RefreshButton loading={scheduleLoading} failure={scheduleIssue} onRefresh={onRetrySchedule} />} /> : null
       : shown === 'history' ? !workoutApi && <p>운동 이력 연결 필요</p>
