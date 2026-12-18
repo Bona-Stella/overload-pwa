@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.19', date: '2026-12-19', notes: [
+    { title: '공통 업데이트 복구', items: ['같은 주소의 복구 화면에서 여러 버전을 건너뛰어 현재 최신 앱으로 전환할 수 있어요. 저장된 운동과 미전송 요청은 먼저 복원 가능 여부를 확인해요.'] },
+  ] },
+  { version: '0.15.18', date: '2026-12-19', notes: [
+    { title: '필수 업데이트 복구', items: ['이전 운동 저장소를 확인한 뒤 기존 운동 자료를 보존하며 최신 앱으로 전환해요. 업데이트를 막는 다른 창이나 배포 파일 불일치도 안내해요.'] },
+  ] },
   { version: '0.15.17', date: '2026-12-18', notes: [
     { title: '운동 현황 총중량', items: ['조회한 기간에 합산할 웨이트 중량이 없으면 0 kg으로 표시해요.', '맨몸 운동의 추가 중량 0 kg을 운동량 추이에서도 확인할 수 있어요.'] },
   ] },

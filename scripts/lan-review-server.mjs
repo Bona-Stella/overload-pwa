@@ -29,7 +29,7 @@ const server = await preview({
         if (!['GET', 'HEAD'].includes(request.method) ||
           !(/^\/(assets|review-assets)\/[\w.-]+$/.test(path) ||
             /^\/icons\/official-v\d+\/[\w.-]+\.(?:png|ico)$/.test(path) ||
-            ['/', '/index.html', '/common-ui-preview.html', '/otp-login-preview.html', '/manifest.webmanifest'].includes(path))) {
+            ['/', '/index.html', '/app-recovery.html', '/common-ui-preview.html', '/otp-login-preview.html', '/manifest.webmanifest'].includes(path))) {
           return response.writeHead(404).end()
         }
         response.setHeader('Cache-Control', 'no-store')

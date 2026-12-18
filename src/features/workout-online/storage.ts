@@ -14,9 +14,9 @@ import { offlinePermit } from '../workout-local/offline-access.ts'
 import type { OfflinePermit } from '../workout-local/offline-access.ts'
 import { recordDiagnostic } from '../../diagnostics/client.ts'
 import type { DiagnosticReference } from '../../diagnostics/client.ts'
-import { canUpgradeWorkoutStorage, closedWriteForUpdate, copyReference, previousWorkoutDatabaseVersion } from './storage-transition.ts'
+import { canUpgradeWorkoutStorage, closedWriteForUpdate, copyReference, isEarlierWorkoutStorage, workoutDatabaseName } from './storage-transition.ts'
 
-export const DATABASE_NAME = 'overload.workout.v1'
+export const DATABASE_NAME = workoutDatabaseName
 export type StartAttempt = Scope & { request: StartRequest; requestJson: string; deloadPeriodId?: string }
 export type SessionCopy = Scope & { editorDeviceId: string; writerEpoch: string; sessionId: string; server: Session }
 type SessionReference = Pick<Session, 'id' | 'userId' | 'dataGeneration' | 'status' | 'version' | 'editorDeviceId' | 'writerEpoch' | 'deletedAt'>
@@ -86,7 +86,7 @@ export class WorkoutStore {
         try {
           const db = opening.result
           if (failed) { opening.transaction!.abort(); return }
-          if (event.oldVersion === previousWorkoutDatabaseVersion) {
+          if (isEarlierWorkoutStorage(event.oldVersion)) {
             // The version-change transaction repeats the read-only proof atomically.
             // Keep every row and key unchanged; let the old app resolve protected work.
             void canUpgradeWorkoutStorage(opening.transaction!).then(safe => { if (!safe) rejectUpgrade() }, rejectUpgrade)
@@ -458,7 +458,8 @@ export class WorkoutStore {
       if (!pending.length) return observedEdit === undefined
       if (pending.length !== 1 || !active || active.status !== 'ACTIVE' || active.deletedAt || active.editorDeviceId !== deviceId) return false
       const [workout] = pending
-      if (!localWorkout(workout) || workout.finish?.ack || workout.userId !== scope.userId || workout.dataGeneration !== scope.dataGeneration
+      if (!localWorkout(workout) || withoutDisabledHeartRates(workout) !== workout || workout.finish?.ack
+        || workout.userId !== scope.userId || workout.dataGeneration !== scope.dataGeneration
         || workout.sessionId !== active.id || workout.editorDeviceId !== deviceId || workout.writerEpoch !== active.writerEpoch
         || observedEdit !== undefined && workout.editVersion !== observedEdit || !sameSealedWorkout(workout, active)
         || BigInt(active.version) < BigInt(workout.serverVersion)) return false

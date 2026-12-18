@@ -1,6 +1,7 @@
 declare const __OVERLOAD_APP_VERSION__: string
 
 export const appVersion = typeof __OVERLOAD_APP_VERSION__ === 'string' ? __OVERLOAD_APP_VERSION__ : undefined
+export const appRecoveryPath = '/app-recovery.html'
 
 const format = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?![\s\S])/
 export function isAppVersion(value: unknown): value is string {

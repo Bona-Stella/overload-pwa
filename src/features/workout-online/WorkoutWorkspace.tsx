@@ -1056,6 +1056,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     const { scope, current } = context, { active, deviceId } = latest
     const mounted = updateEditor(), initial = mounted?.getSnapshot()
     if (initial?.pending || initial?.unsavedDrafts || initial?.loading) return null
+    if (await store.canResumeAfterRequiredUpdate(scope, deviceId, active)) return null
     const work = await store.recoveryForRequiredUpdate(scope, deviceId, active)
     if (!work || !current() || controller.getSnapshot() !== latest) return null
     if (work.kind === 'closed') {

@@ -36,7 +36,7 @@ export function PwaStatus({ review = false, hidden = false }: { review?: boolean
   const standalone = useSyncExternalStore(subscribeDisplayMode, standaloneMode, () => false)
   const ios = isIos()
   return <PwaStatusView version={state.version} release={appVersion && `v${appVersion}`} standalone={standalone} ios={ios}
-    hidden={hidden} issueDetails={state.prompt || state.kind === 'required' ? undefined : state.issueDetails}
+    hidden={hidden} issueDetails={state.kind === 'required' ? undefined : state.issueDetails}
     updateAvailable={state.kind === 'optional' || !!state.recoveryFrom} onCheck={review || !import.meta.env.PROD ? undefined : async () => {
       await checkUpdate(true)
       return pwaSnapshot().latest

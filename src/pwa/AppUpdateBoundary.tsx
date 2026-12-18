@@ -13,7 +13,7 @@ import { ErrorDetails } from '../components/common-ui/ErrorDetails.tsx'
 import { ActionDialog } from '../components/common-ui/ActionDialog.tsx'
 import wordmark from '../assets/OVERLOAD_white_transparent_4x.png'
 import { appVersion } from './version-policy.ts'
-import { applyUpdate, dismissUpdate, pwaSnapshot, registerUpdateSafety, subscribePwa } from './registration.ts'
+import { applyUpdate, pwaSnapshot, registerAutomaticUpdate, registerUpdateSafety, subscribePwa } from './registration.ts'
 import type { UpdateBlock, UpdateRecovery, UpdateResumeStage } from './registration.ts'
 import { ProgressText } from '../components/common-ui/ProgressText.tsx'
 import { useDelayedPending } from '../components/useDelayedPending.ts'
@@ -23,8 +23,10 @@ const issueText = {
   network: '네트워크 연결을 확인한 뒤 다시 시도해 주세요.',
   policy: '서버의 앱 버전 정보를 확인하지 못했어요.',
   download: '최신 앱 파일을 다운로드하거나 확인하지 못했어요.',
+  'release-mismatch': '서버가 안내한 버전과 배포된 앱 파일이 일치하지 않아요. 배포가 완료된 뒤 다시 시도해 주세요.',
   activation: '새 버전으로 전환하지 못했어요.',
   verification: '다시 열린 앱의 버전을 확인하지 못했어요.',
+  'storage-recovery': '이 기기의 운동 저장소를 열지 못했어요. 다른 OVERLOAD 창을 닫고 다시 시도해 주세요.',
   'other-windows': '다른 OVERLOAD 창이 열려 있어요. 각 창에서 작업을 마친 뒤 함께 업데이트할 수 있어요.',
   'cooperation-blocked': '다른 OVERLOAD 탭이나 앱 창에서 작업을 마치고 닫은 뒤 다시 시도해 주세요.',
   workout: '운동 종료 후 업데이트해 주세요.',
@@ -62,22 +64,29 @@ export function AppUpdateBoundary({ children, checkSafety, recovery }: {
   const safety = useRef(checkSafety)
   const [discard, setDiscard] = useState<UpdateRecovery['kind']>()
   const pendingDiscard = useRef<((confirmed: boolean) => void) | null>(null)
+  const recoveryCheck = useRef(recovery)
   useLayoutEffect(() => { safety.current = checkSafety }, [checkSafety])
+  useLayoutEffect(() => { recoveryCheck.current = recovery }, [recovery])
   useLayoutEffect(() => registerUpdateSafety(() => safety.current(true)), [])
   useLayoutEffect(() => () => pendingDiscard.current?.(false), [])
   const confirm = (kind: UpdateRecovery['kind']) => new Promise<boolean>(resolve => {
     pendingDiscard.current = resolve
     setDiscard(kind)
   })
+  useLayoutEffect(() => {
+    if (!import.meta.env.PROD) return
+    return registerAutomaticUpdate(stage => safety.current(!stage && pwaSnapshot().kind !== 'required', stage), {
+      check: () => recoveryCheck.current?.() ?? Promise.resolve(null), confirm,
+    })
+  }, [])
   const decide = (confirmed: boolean) => {
     const resolve = pendingDiscard.current
     pendingDiscard.current = null
     setDiscard(undefined)
     resolve?.(confirmed)
   }
-  return <><AppUpdateView state={state} currentVersion={state.recoveryFrom ?? appVersion} revealStartup
-    onApply={() => applyUpdate(resume => safety.current(false, resume), false, recovery && { check: recovery, confirm })}
-    onCooperate={() => applyUpdate(() => safety.current(true), true)} onDismiss={dismissUpdate}>
+  return <><AppUpdateView state={{ ...state, prompt: false }} currentVersion={state.recoveryFrom ?? appVersion} revealStartup
+    onApply={() => applyUpdate(resume => safety.current(false, resume), recovery && { check: recovery, confirm })}>
     {children}
   </AppUpdateView>
   {discard && <ActionDialog open kind="destructive" title="이 기기의 작업을 지우고 업데이트할까요?"
@@ -85,11 +94,11 @@ export function AppUpdateBoundary({ children, checkSafety, recovery }: {
     cancelLabel="취소" confirmLabel="지우고 업데이트" onDismiss={() => decide(false)} onConfirm={() => decide(true)} />}</>
 }
 
-type UpdateViewState = Pick<ReturnType<typeof pwaSnapshot>, 'kind' | 'policy' | 'issue' | 'issueDetails' | 'version' | 'applying' | 'prompt' | 'notes' | 'cooperating' | 'cooperationProgress'>
+type UpdateViewState = Pick<ReturnType<typeof pwaSnapshot>, 'kind' | 'policy' | 'issue' | 'issueDetails' | 'version' | 'applying' | 'notes' | 'cooperating' | 'cooperationProgress'> & { prompt: boolean }
 
 export function AppUpdateView({ children, state, currentVersion, revealStartup = false, onApply, onCooperate, onDismiss }: {
   children: ReactNode; state: UpdateViewState; currentVersion?: string; revealStartup?: boolean
-  onApply: () => void | Promise<void>; onCooperate?: () => void | Promise<void>; onDismiss: () => void
+  onApply: () => void | Promise<void>; onCooperate?: () => void | Promise<void>; onDismiss?: () => void
 }) {
   const [expandedFor, setExpandedFor] = useState<string>()
   const [confirmCooperation, setConfirmCooperation] = useState(false)
@@ -169,7 +178,7 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
       </div>
       </AppShell>
     </dialog> : state.prompt && <div className={`${styles.layer} ${theme.theme}`} data-theme="normal">
-      <Dialog title="선택 업데이트" className={styles.modal} onClose={onDismiss} dismissBlocked={pending}
+      <Dialog title="선택 업데이트" className={styles.modal} onClose={() => onDismiss?.()} dismissBlocked={pending}
         headerLabel={<span className={styles.tag}><StatusTag kind="activity" label="OPTIONAL UPDATE" /></span>}
         headerAction={toggleNotes}>
         <div className={styles.panel}>{info}{releaseNotes}{hint}{resultNotice}{actions}</div>

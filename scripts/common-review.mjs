@@ -498,7 +498,7 @@ async function serve(action, options) {
             }
             void accessReview(req, res, () => {
               const url = new URL(req.url, origins[0])
-              if (['/', '/index.html', '/sw.js', '/release.json'].includes(url.pathname) || url.searchParams.has('overload-release')) {
+              if (['/', '/index.html', '/app-recovery.html', '/sw.js', '/release.json'].includes(url.pathname) || url.searchParams.has('overload-release')) {
                 res.setHeader('Cache-Control', 'no-store')
                 delete req.headers['if-none-match']
                 delete req.headers['if-modified-since']

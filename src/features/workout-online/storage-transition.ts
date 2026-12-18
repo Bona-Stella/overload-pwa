@@ -2,10 +2,11 @@ import { confirmedWorkoutForUpdate } from '../workout-local/validation.ts'
 import { counter, instant, object, uuid } from './validation.ts'
 import type { Scope } from './types.ts'
 import type { SessionCopyReference } from './storage.ts'
+export { appRecoveryPath, isAppVersion, readVersionPolicy, updateKind } from '../../pwa/version-policy.ts'
 
-// v4 and v5 have the same object-store layout. Only a quiescent v4 database
-// may cross the change in sealed workout and heart-rate policies.
-export const previousWorkoutDatabaseVersion = 4
+// These earlier schemas have the same stores and can keep every row during a version change.
+export function isEarlierWorkoutStorage(version: number) { return version >= 2 && version <= 4 }
+export const workoutDatabaseName = 'overload.workout.v1'
 export const workoutStores = ['meta', 'startAttempts', 'sessionCopies', 'localWorkouts']
 const scopePath = ['userId', 'dataGeneration']
 const workoutPath = [...scopePath, 'sessionId', 'editorDeviceId', 'writerEpoch']
@@ -34,14 +35,19 @@ const read = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => 
   request.onerror = () => reject(request.error)
 })
 
-export async function canUpgradeWorkoutStorage(tx: IDBTransaction) {
+export function hasWorkoutStorageLayout(tx: IDBTransaction) {
   if (tx.db.objectStoreNames.length !== workoutStores.length || !workoutStores.every(name => tx.db.objectStoreNames.contains(name))) return false
   const meta = tx.objectStore('meta'), starts = tx.objectStore('startAttempts')
   const copies = tx.objectStore('sessionCopies'), local = tx.objectStore('localWorkouts')
   const samePath = (actual: string | string[] | null, expected: string[] | null) => JSON.stringify(actual) === JSON.stringify(expected)
-  if (!samePath(meta.keyPath, null) || !samePath(starts.keyPath, scopePath) || !samePath(copies.keyPath, workoutPath)
-    || !samePath(local.keyPath, workoutPath) || !copies.indexNames.contains('scope') || !samePath(copies.index('scope').keyPath, scopePath)) return false
+  return samePath(meta.keyPath, null) && samePath(starts.keyPath, scopePath) && samePath(copies.keyPath, workoutPath)
+    && samePath(local.keyPath, workoutPath) && copies.indexNames.contains('scope') && samePath(copies.index('scope').keyPath, scopePath)
+}
 
+export async function canUpgradeWorkoutStorage(tx: IDBTransaction) {
+  if (!hasWorkoutStorageLayout(tx)) return false
+  const meta = tx.objectStore('meta'), starts = tx.objectStore('startAttempts')
+  const copies = tx.objectStore('sessionCopies'), local = tx.objectStore('localWorkouts')
   const [attempts, workouts, cached, keys, values]: [number, unknown[], unknown[], IDBValidKey[], unknown[]] = await Promise.all([
     read(starts.count()), read(local.getAll()), read(copies.getAll()), read(meta.getAllKeys()), read(meta.getAll()),
   ])
@@ -53,5 +59,23 @@ export async function canUpgradeWorkoutStorage(tx: IDBTransaction) {
     if (key === 'editorDeviceId') return uuid(value)
     if (Array.isArray(key) && key[0] === 'workoutGeneration') return key.length === 2 && uuid(key[1]) && (counter(value) || value === 'withdrawn')
     return Array.isArray(key) && key[0] === 'closedWrite' && closedWriteForUpdate(value, key)
+  })
+}
+
+/** Called from the verified recovery document after the Worker checks for other windows. */
+export function openLegacyWorkoutStorage(targetVersion: number) {
+  return new Promise<boolean>(resolve => {
+    const opening = indexedDB.open(workoutDatabaseName, targetVersion)
+    let blocked = false
+    opening.onupgradeneeded = event => {
+      const tx = opening.transaction!
+      try {
+        if (!blocked && isEarlierWorkoutStorage(event.oldVersion) && hasWorkoutStorageLayout(tx)) return
+      } catch { /* A database with different stores cannot be recovered here. */ }
+      tx.abort()
+    }
+    opening.onblocked = () => { blocked = true; resolve(false) }
+    opening.onerror = () => resolve(false)
+    opening.onsuccess = () => { opening.result.close(); resolve(!blocked) }
   })
 }

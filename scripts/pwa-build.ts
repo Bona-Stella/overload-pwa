@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build, loadEnv } from 'vite'
 import type { Plugin } from 'vite'
-import { isAppVersion } from '../src/pwa/version-policy.ts'
+import { appRecoveryPath, isAppVersion } from '../src/pwa/version-policy.ts'
 import { releaseHistory } from '../src/pwa/release-notes.ts'
 import { workoutDatabaseVersion, workoutResumeFormat } from '../src/pwa/update-write-lock.ts'
 
@@ -65,6 +65,9 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
       const manifest = JSON.parse(await readFile(resolve(directory, 'manifest.webmanifest'), 'utf8')) as { icons: { src: string }[] }
       const paths = ['index.html', 'manifest.webmanifest', ...manifest.icons.map(({ src }) => src.slice(1))]
       const html = await readFile(resolve(directory, 'index.html'), 'utf8')
+      // Served directly by the origin even when an older Worker caches / and /index.html.
+      await writeFile(resolve(directory, appRecoveryPath.slice(1)), html)
+      paths.push(appRecoveryPath.slice(1))
       for (const match of html.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]* href="\/(icons\/official-v\d+\/[\w.-]+\.(?:png|ico))"/g)) paths.push(match[1])
       for (const match of html.matchAll(/rel="apple-touch-startup-image" href="\/(startup\/onyx-\d+x\d+\.png)"/g)) paths.push(match[1])
       for (const name of await readdir(resolve(directory, 'assets'))) {
