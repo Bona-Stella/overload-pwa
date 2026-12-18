@@ -14,6 +14,7 @@ import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { chevronRight } from '../../components/icons/common.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { ConnectedDropdown } from '../../components/common-ui/ConnectedDropdown.tsx'
 import { WeekDatePlaceholders } from '../../components/common-ui/WeekDateGrid.tsx'
 import dropdown from '../../components/common-ui/ConnectedDropdown.module.css'
@@ -469,7 +470,10 @@ export function HomeView(props: HomeViewProps) {
   const homeError = !active && !data && (props.homeFailed || !loading)
   const weekError = !overview && props.weekFailed
   const recentError = props.recentFailed && !(props.recentRows ?? data?.recentRows)
-  const refresh = <RefreshButton loading={props.refreshing ?? loading} onRefresh={() => props.onRefresh?.()} retryAt={props.retryAt}
+  const readFailed = homeError || weekError || recentError || routineReadIssue || props.refreshIssue
+  const recovery = useReadRecoveryToast(props.feedbackVisible !== false ? 'home' : null, (props.refreshing ?? loading) ? 'pending' : readFailed ? 'failed' : data ? 'ready' : 'pending')
+  const routineRecovery = useReadRecoveryToast(props.feedbackVisible !== false && chosenId ? chosenId : null, routineRefresh ? routineRefresh.failed ? 'failed' : 'pending' : chosen ? 'ready' : 'pending')
+  const refresh = <RefreshButton loading={props.refreshing ?? loading} onRefresh={() => recovery.retry(props.onRefresh)} retryAt={props.retryAt}
     failure={homeError ? '홈을 불러오지 못했어요.' : weekError && !active ? '이번 주 일정을 불러오지 못했어요.' : recentError ? '최근 운동을 불러오지 못했어요.' : undefined} />
   const completedCard = completed && !recommendRest
   const todayMessage = completedCard ? { title: '오늘의 운동을 완료했어요', description: '운동 기록은 기록 탭에서 확인할 수 있어요.' }
@@ -502,7 +506,7 @@ export function HomeView(props: HomeViewProps) {
       : active && props.progress ? <Button className={styles.start} variant="primary" loading={resumeLoading}
         pending={props.busy && !resumeLoading} onClick={props.onResume}>운동 이어가기</Button>
       : (!props.completionRestDay || voluntaryStart) && chosenId && routineRefresh ? <RefreshButton className={styles.start} loading={!routineRefresh.failed}
-        onRefresh={() => props.onRetryRoutineRefresh?.(chosenId)} />
+        onRefresh={() => routineRecovery.retry(() => props.onRetryRoutineRefresh?.(chosenId))} />
       : !props.active && showStart && <Button className={styles.start} variant="primary" loading={checkingStart} keepLabelDuringLoading
         data-click-action={props.attempt ? 'retry-start' : 'start'}
         pending={startPending} disabled={waitingToRetry || startDisabled && !startPending}
@@ -573,6 +577,6 @@ export function HomeView(props: HomeViewProps) {
         {recentError && <ContentError title="최근 운동을 불러오지 못했어요." action={!homeError && !weekError && refresh} />}
         {props.showHttpNote && <p className={styles.httpNote}>HTTP에서는 홈·로그인·기록을 검토할 수 있습니다. 운동 편집은 PC localhost 또는 HTTPS에서, 설치형 PWA는 별도 HTTPS 빌드에서 확인하세요.</p>}
       </section>
-    <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+    <Toast toast={feedback.toast ?? recovery.toast ?? routineRecovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.toast ? recovery.dismiss : routineRecovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </section>
 }

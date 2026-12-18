@@ -5,6 +5,7 @@ import { SearchList } from '../../components/SearchList.tsx'
 import { useSearchPages } from '../../components/useSearchPages.ts'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { ExerciseIcon } from '../../components/ExerciseIcon.tsx'
 import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
@@ -148,6 +149,9 @@ export function ActivityTrendPanel({ data, actualMuscles = [], actualRegions, re
   const total = trend && (displayedMetric === 'sets' ? trend.totals.completedSets : trend.totals.volumeKg)
   const tagOptions = search.scope === 'exercise' ? regionTags : search.scope === 'muscle' ? muscleTags : undefined
   const feedback = useReadErrorToast(open && retained ? failure?.message : undefined)
+  const searchRecovery = useReadRecoveryToast(open && exerciseSearch ? searchKey : null, more ? 'pending' : failure ? 'failed' : current ? 'ready' : 'pending')
+  const trendRecovery = useReadRecoveryToast(scopeKey ? JSON.stringify([scopeKey, reads?.sessionScope, search.selected, displayedMetric, fromDate, toDateExclusive]) : null,
+    trendPending ? 'pending' : trendIssue ? 'failed' : trend ? 'ready' : 'pending')
   return <Card className={styles.trend}>
     <div className={styles.sectionHeading}><h2>운동량 추이</h2><span>완료 기록 기준</span></div>
     <div className={segmented.segment} role="group" aria-label="운동량 지표">
@@ -166,21 +170,21 @@ export function ActivityTrendPanel({ data, actualMuscles = [], actualRegions, re
       selected={search.selected ? selected || undefined : undefined} emptyConfirmed={!exerciseSearch || !!retained}
       loading={exerciseSearch && !retained && !failure && (overviewLoading || !!data)}
       resultsPending={exerciseSearch && !current && (overviewLoading || !!data)} issue={failure?.message}
-      resultsFooter={failure ? <RefreshButton loading={more} failure={failure.message} onRefresh={() => {
+      resultsFooter={failure ? <RefreshButton loading={more} failure={!retained ? failure.message : null} onRefresh={() => searchRecovery.retry(() => {
         if (failure.cursor && current) void nextPage()
         else { setSearchFailure(undefined); retrySearch(value => value + 1) }
-      }} />
+      })} />
         : undefined}
       onEndReached={current?.next && !more && !failure ? () => void nextPage() : undefined}
       emptyTitle="선택 기간에 일치하는 수행 기록이 없어요" resultsLabel="선택 기간의 수행 기록 검색 결과"
       onClear={() => { closeSearch(); setSearch({ ...search, tag: 'ALL', query: '', selected: '', selectedName: '' }, true) }} label="운동·분류·근육 검색" />
-    <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+    <Toast toast={feedback.toast ?? searchRecovery.toast ?? trendRecovery.toast} onDismiss={feedback.toast ? feedback.dismiss : searchRecovery.toast ? searchRecovery.dismiss : trendRecovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     <div className={`record-pair ${styles.chartHeading}`}><span>{selected || '전체 운동'} · 선택한 기간</span><b>{total != null && displayDecimal(total) + unit}</b></div>
     <div className={styles.chartContent} aria-busy={trendPending}>
       {trend && <ActivityTrendChart data={values.map((value, index) => ({ id: trend.days[monthly ? index * 7 : index].date, label: labels[index], value,
       }))}
         unit={unit} label={(selected || '전체 운동') + ' ' + (displayedMetric === 'sets' ? '완료 세트' : '총중량') + ' 추이'} />}
-      {trendIssue && <ContentError embedded title={trendIssue} action={<RefreshButton failure={trendIssue} onRefresh={() => retryTrend?.()} />} />}
+      {trendIssue && <ContentError embedded title={trendIssue} action={<RefreshButton failure={trendIssue} onRefresh={() => trendRecovery.retry(() => retryTrend?.())} />} />}
     </div>
     <p className="muted small">{displayedMetric === 'sets' ? '근육별 실제 참여 세트 · 전체·분류별 완료 세트' : '실제 중량 × 실제 반복 합계 · 기여 계수 미적용'}</p>
   </Card>

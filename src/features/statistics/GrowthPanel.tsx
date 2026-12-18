@@ -17,6 +17,7 @@ import { ContentError, EmptyState } from '../../components/common-ui/ContentFeed
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { recordExerciseOption } from './record-exercise-option.tsx'
 import { Card, Button } from '../../components/ui.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
@@ -195,6 +196,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
   }
   const rows = retained?.rows ?? []
   const feedback = useReadErrorToast(searchOpen && retained && !retryBusy && !moreBusy ? issue?.message : null)
+  const recovery = useReadRecoveryToast(searchOpen ? queryKey : null, retryBusy || moreBusy ? 'pending' : issue ? 'failed' : current ? 'ready' : 'pending')
   return <div className="stack"><SearchList tags={{label:'운동 부위',options:[{id:'ALL',name:'전체'},...Object.entries(catalogGroups).map(([id,g])=>({id,name:g.label}))],selected:tag,onSelect:setTag}}
     onSearchOpenChange={setSearchOpen} onCloseSearch={closeSearch} query={query} onQuery={onQuery} selected={selected}
     onClear={() => { closeSearch(); onClear() }} label="과거 운동 검색" issue={issue?.message}
@@ -203,15 +205,15 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
     emptyTitle="선택 기간에 승인 이력이 있는 운동이 없어요"
     onSelect={id=>{const row=current?.rows.find(e=>e.standardExerciseId===id);if(row){closeSearch();onSelect(row)}}}
     resultsFooter={issue
-      ? <RefreshButton loading={retryBusy || moreBusy} failure={!rows.length ? issue.message : null} onRefresh={() => {
+      ? <RefreshButton loading={retryBusy || moreBusy} failure={!rows.length ? issue.message : null} onRefresh={() => recovery.retry(() => {
         if (issue.offset !== undefined && current) void more()
         else {
           setRetrying({ key: queryKey, attempt: retry + 1 })
           retrySearch(retry + 1)
         }
-      }} />
+      })} />
       : retained?.next != null && <Button pending={moreBusy || !current} onClick={() => void more()}>운동 더 보기</Button>} />
-    <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+    <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </div>
 }
 
@@ -313,20 +315,21 @@ function Selected({ exercise, api, scope, period, zone, today, refreshKey, onInv
   }
 
   const feedback = useReadErrorToast(view && !retrying ? failureMessage ?? moreIssue : null)
+  const recovery = useReadRecoveryToast([userId, dataGeneration, standardId, requestPeriod, refreshKey].join(':'), retrying || moreBusy ? 'pending' : failureMessage || moreIssue ? 'failed' : view ? 'ready' : 'pending')
   const pendingPeriod = !failureMessage || retrying ? queuedPeriod : undefined
   return <>
     <GrowthAnalysis controls={<GrowthPeriods period={period} pending={pendingPeriod} onChange={changePeriod} />}
       latest={view?.points[0]} count={view?.points.length} partial={view?.next != null} zone={zone}>
       {view && <GrowthChartSection points={view.points} zone={zone} />}
-      {!view && failureMessage && <ContentError embedded title={failureMessage} action={<RefreshButton loading={retrying} failure={failureMessage} onRefresh={reload} />} />}
+      {!view && failureMessage && <ContentError embedded title={failureMessage} action={<RefreshButton loading={retrying} failure={failureMessage} onRefresh={() => recovery.retry(reload)} />} />}
       {view?.next && <><p className="muted small">일부 승인 이력입니다. 이전 이력을 더 불러올 수 있습니다.</p>
-        {moreIssue ? <RefreshButton locked={!!queuedPeriod} loading={moreBusy} onRefresh={() => void more()} />
+        {moreIssue ? <RefreshButton locked={!!queuedPeriod} loading={moreBusy} onRefresh={() => recovery.retry(() => void more())} />
           : <Button pending={!!queuedPeriod} loading={moreBusy} onClick={() => void more()}>이전 승인 더 보기</Button>}</>}
     </GrowthAnalysis>
     {view && <GrowthHistoryCard points={view.points} name={exercise.name} zone={zone} onOpen={onOpen} partial={view.next !== null} />}
-    {view && failureMessage && <RefreshButton loading={retrying} onRefresh={reload} />}
+    {view && failureMessage && <RefreshButton loading={retrying} onRefresh={() => recovery.retry(reload)} />}
     <StatisticsWait pending={!view && !failureMessage} label="승인 이력을 불러오는 중입니다." />
-    <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+    <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </>
 }
 export function GrowthPanel({ api, scope, refreshKey, onInvalid, onOpen, onBack, backLabel, clock = new Date() }: Omit<Context, 'period' | 'zone' | 'today'> & { onBack?: () => void; backLabel?: string; clock?: Date }) {

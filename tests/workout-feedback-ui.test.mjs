@@ -1985,7 +1985,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       await send('Page.navigate',{url:origin+'/boundary?input=validation'})
       const run=(fn,...args)=>evaluate('('+fn+')(...'+JSON.stringify(args)+')')
       const status=()=>evaluate(`document.querySelector('[data-workout-save-status]')?.dataset.workoutSaveStatus`)
-      const toast=(tone='warning')=>evaluate(`document.querySelector('[data-tone="${tone}"] p')?.textContent`)
+      const toast=(tone='warning')=>evaluate(`document.querySelector('[data-tone="${tone}"] > span[aria-hidden=true]')?.textContent`)
       const click=(label,scope='[data-workout-frame]')=>run((label,scope)=>{
         const button=[...document.querySelectorAll(scope+' button')].find(button=>!button.disabled&&(button.getAttribute('aria-label')===label || button.textContent===label))
         if(!button)throw Error('Missing enabled button: '+label)

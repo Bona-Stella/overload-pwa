@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode, Ref } from 'react'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
+import { Toast } from '../../components/common-ui/Toast.tsx'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { Dialog } from '../../components/Dialog.tsx'
@@ -75,6 +77,7 @@ export function LoggedInDevices({ onBack, headingRef, state, localDeviceId = nul
   refreshing?: boolean; busy?: boolean; issue?: string; refreshFailed?: boolean
 }) {
   const [target, setTarget] = useState<Target | null>(null)
+  const recovery = useReadRecoveryToast('devices', refreshing || state.status === 'loading' ? 'pending' : refreshFailed || state.status === 'error' ? 'failed' : 'ready')
   const snapshot = state.status === 'ready' ? state.snapshot : null
   const observedAt = state.status === 'ready' ? state.observedAt : 0
   const devices = snapshot?.devices ?? []
@@ -108,10 +111,10 @@ export function LoggedInDevices({ onBack, headingRef, state, localDeviceId = nul
       </dl>
     </Card>
     {issue && <p className="notice error" role="alert">{issue}</p>}
-    {snapshot && refreshFailed && <RefreshButton onRefresh={onRetry} loading={refreshing} disabled={busy} failure="기기 상태를 다시 확인해 주세요." />}
+    {snapshot && refreshFailed && <RefreshButton onRefresh={() => recovery.retry(onRetry)} loading={refreshing} disabled={busy} failure="기기 상태를 다시 확인해 주세요." />}
     {state.status === 'loading' ? <LoadingSkeleton layout="settings" label="로그인된 기기를 확인하고 있어요." />
       : state.status === 'error' ? <ContentError title="로그인된 기기를 불러오지 못했어요."
-        action={<RefreshButton onRefresh={onRetry} loading={refreshing} disabled={busy} />} />
+        action={<RefreshButton onRefresh={() => recovery.retry(onRetry)} loading={refreshing} disabled={busy} />} />
       : snapshot && <>
         {current && card(current)}
         {devices.length > 0 && !current && <AccountNote>현재 기기를 확인할 수 없습니다.</AccountNote>}
@@ -130,6 +133,7 @@ export function LoggedInDevices({ onBack, headingRef, state, localDeviceId = nul
       <AccountNote>다른 기기의 실행 환경은 마지막으로 확인한 정보예요.</AccountNote>
       {current && <AccountNote>다른 기기를 로그아웃해도 이 기기의 로그인 상태는 유지돼요.<br />모든 기기 로그아웃에는 이 기기도 포함돼요.</AccountNote>}
     </div>
+    <Toast toast={recovery.toast} onDismiss={recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     {target && <Dialog title="로그아웃 확인" tone="warning" dismissBlocked={busy} onClose={() => setTarget(null)}>
       <div className="stack">
         <p>{target.label}</p>

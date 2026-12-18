@@ -595,6 +595,12 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+**2026-12-18 · 공개 전 UI/UX 검수 A (피드백 01·02).** v0.15.14는 공통 Toast 본문에 저장 성공 Toast의 14px·400·1.45 및 주요 글자색·왼쪽 정렬을 명시했다. `ContentError`의 문단 규칙 영향을 받던 오류 Toast도 같은 형태로 표시한다. 단순 조회 실패 후 명시적 새로고침의 성공은 조회 상태를 소유한 화면에서 한 번 안내하며 최초·진입·백그라운드 성공 문구를 생략한다. Common Preview의 별도 조회 성공 카드를 제거했다. 실제 서비스의 홈·루틴·일정·기록·통계·운동 목록·계정·설정 및 관련 세부 조회에 같은 동작을 적용했다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#prelaunch-review-a)
+
+TypeScript·ESLint·빌드, 공통 및 서비스 컴포넌트 격리 Chromium 5건, 배포된 4175 Common Preview 2건, 조회 기한 검사 2건과 F-59 전환 검사 15건을 통과했다. 공통 시험에서 320·393·1280px의 긴 메시지, 상태별 타이포그래피, 실패·시간 초과, 중복 실행 차단, 닫기·자동 종료와 복구 Toast의 본문 좌표 유지, 기록의 백그라운드 복구 성공 안내 생략을 확인했다. 기존 오류 문구에 대한 시험 기대값은 현행 오류 정책에 맞췄다. 기존 탭 회귀 묶음은 설정 요약·비활성 화면 조회 및 HOME 시작 관련 기존 실패 4건을 변경 전 HEAD `2ca5423`에서도 재현했다. 실제 iPhone Safari 및 설치형 PWA 조작은 사용자 검수 대기다.
+
+PC 4175·LAN HTTPS 4176에는 최신 지원 v0.15.14, 최소 지원 v0.13.0의 선택 업데이트를 적용했다. Worker/릴리스 ID `0670537cb77c601c429f5761`, IndexedDB v5, 설치 자산 37/37 SHA-256 및 이전 v0.15.13의 진입 자산 2개를 양쪽에서 대조했다. Common Preview는 4173·4175·4176에서 v0.15.14 및 정적 파일 109/109가 일치한다. 기존 PostgreSQL 18.7, Flyway V83과 DB 클러스터를 교체 전후 확인했으며 API·저장 형식 변경과 로컬 초기화는 필요하지 않다.
+
 **2026-12-18 · 정식 공개 전 PWA 검수 차단 장애.** v0.15.13에서 개발 버전 IndexedDB v4의 안전한 v5 진입과 기존 종료 승인 사본의 로그아웃 검사를 수정했다. Common Preview의 재사용 빌드 갱신 및 버전 표식을 적용했다. PC 4175·LAN HTTPS 4176의 최신 지원은 v0.15.13, 최소 지원은 v0.13.0이며 기존 PostgreSQL 18.7·Flyway V83을 사용한다. [원인·실제 배포 및 검증](reports/PRELAUNCH-PWA-STORAGE-INCIDENT-2026-12-18.md)
 
 **정식 공개 전 UI/UX Phase D.** 검수 피드백을 반영한 v0.15.12에서는 준비된 실제 본문에 220ms 페이드를 적용하며 기존 History 탐색의 확정 순서를 사용한다. 하단 탭과 고정 영역을 계속 표시하며 브라우저 자체 뒤로가기·앞으로가기에는 추가 페이드를 적용하지 않는다. 브라우저 복귀 시 설정의 확인된 계정 요약으로 다시 읽는 동안의 표시를 유지한다. PC 4175와 LAN HTTPS 4176에 적용했으며 최소 지원은 v0.13.0이다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#prelaunch-phase-d) · [집중 검증과 로컬 배포](reports/PRELAUNCH-UI-UX-PHASE-D.md)
@@ -1637,7 +1643,7 @@ F-77 조사 당시 설정 로그아웃은 화면별 로즈색 규칙보다 공�
 |---|---|
 | [ActionButton](../../src/components/common-ui/ActionButton.tsx) | 네이티브 버튼 props에 `appearance`(`primary`, `secondary`, `danger-outline`, `danger-primary`, `contrast-outline`), `size`(`regular`, `modal`, `small`), `loading`·`loadingLabel`을 추가한다. 로딩 시 활성 내용을 스피너·문구로 바꾸고 `disabled`·`aria-busy`로 클릭을 차단한다. |
 | [ActionDialog](../../src/components/common-ui/ActionDialog.tsx) | `open`, `kind`, 제목·설명·버튼 라벨과 `onDismiss`·`onConfirm`을 받는다. `confirm`·`destructive`에 `pending`과 `pendingLabel`을 줄 수 있다. `alert`의 확인은 닫기다. 기존 [Dialog](../../src/components/Dialog.tsx)의 네이티브 모달, 브라우저 이력과 포커스 복귀를 재사용하며 제목·설명을 연결한다. 새 스타일은 전달된 클래스에 적용한다. |
-| [Toast](../../src/components/common-ui/Toast.tsx) | 한 건의 `toast` 또는 `null`, `onDismiss(id)`와 선택적인 `bottomClearance`를 받는다. 성공·안내 4초, 오류 7초이며 포인터 호버나 닫기 버튼 포커스 중에 자동 종료를 멈춘다. 메시지 ID 교체 시 타이머를 정리하고 오류는 `alert`, 나머지는 `status` 영역으로 알린다. |
+| [Toast](../../src/components/common-ui/Toast.tsx) | 한 건의 `toast` 또는 `null`, `onDismiss(id)`와 선택적인 `bottomClearance`를 받는다. 성공·정보 4초, 오류·주의 7초이며 포인터 호버나 닫기 버튼 포커스 중에 자동 종료를 멈춘다. 메시지 ID 교체 시 타이머를 정리하고 오류·주의는 `alert`, 성공·정보는 `status` 영역으로 알린다. |
 | [ContentFeedback](../../src/components/common-ui/ContentFeedback.tsx) | `SkeletonRegion`은 자식 레이아웃을 유지하고 `aria-busy`·`inert`로 로딩 상태를 전달한다. `SkeletonSlot`은 `visibility: hidden`으로 실제 콘텐츠의 크기를 남기고 같은 영역에 선·원·블록을 겹친다. `FieldValidation`은 전달받은 오류를 입력의 설명 및 `aria-invalid`와 연결한다. `EmptyState`와 `ConnectionBanner`는 아이콘·문구 및 오프라인/동기화 상태를 표현한다. |
 | [RoutineTagList](../../src/components/common-ui/RoutineTagList.tsx) | `options`, `selectedId`, `onSelect`에 선택적인 `onCancel`, `loading`, `emptyLabel`을 받는다. 단일 선택 `listbox`의 행 포커스 이동에서 비활성 항목을 건너뛰고, `onCancel`을 전달하면 Escape로 부모의 닫기 동작을 호출한다. 제목·설명 슬롯은 로딩 전후 동일한 구조다. |
 | 검색 태그 UI | [TagPickerExamples](../../tests/fixtures/review/TagPickerExamples.tsx)가 기존 [SearchList](../../src/components/SearchList.tsx), [SearchScopePopover](../../src/features/statistics/SearchScopePopover.tsx)와 운동량 추이 스타일을 조합한다. 검색어·범위·선택 칩·후보를 예시 상태로 전달한다. 화면 내 필터링은 합성 운동·분류·근육 후보에만 적용된다. |
@@ -1740,6 +1746,8 @@ F-77 조사 당시 설정 로그아웃은 화면별 로즈색 규칙보다 공�
 **조회·쓰기 보호.** [AuthApi](../../src/features/auth/api.ts)의 개별 HTTP 요청 기본 제한은 10초이며 [복합 조회](../../src/app/read-deadline.ts)의 기본 제한은 30초다. 홈은 계정·진행 운동 재확인과 홈 데이터 전체 조회에 각각 단계별 제한을 적용한다. 기존 로컬 복원·편집 잠금은 별도 경계다. 부모 요청의 종료와 화면·계정 변경 시 하위 조회를 취소하고, 시간 초과·뒤늦은 응답이 화면이나 다른 계정 상태에 반영되지 않도록 한다. 기존 데이터·스크롤은 가능한 범위에서 유지한다. [홈 조회](../../src/features/home/HomePanel.tsx) · [워크스페이스 조회와 쓰기](../../src/features/workout-online/controller.ts)
 
 [공통 RefreshButton](../../src/components/common-ui/RefreshButton.tsx)은 대기 중 비활성화와 즉시 중복 클릭 방지, 완료·실패·시간 초과·취소 시 진행 종료를 제공한다. 실패는 Error Toast와 다시 조작할 수 있는 상태로 돌아간다. 운동 START·FINISH와 기록 편집 같은 쓰기는 시간 초과만으로 확정 실패 처리할 수 없다. 기존 요청과 저장된 복구 정보를 보존하고 계약에 맞게 동일 작업의 결과를 재확인한다. [일반 화면 조회 회귀](../../tests/read-deadline.test.mjs) · [운동 로컬 보호와 복원](#12-진행-운동의-로컬-보호-및-복원)
+
+검수 A부터 [useReadRecoveryToast](../../src/components/common-ui/useReadRecoveryToast.ts)는 화면이 소유하는 조회 범위와 실패·대기·완료 상태를 사용한다. 실패 상태에서 사용자 재시도를 시작했을 때만 성공 안내를 준비하고, 같은 조회가 성공하여 재시도 버튼이 제거된 뒤에도 한 건의 기존 Toast를 제공한다. 조회 범위 변경·실패 시 해당 안내를 정리하며 최초 조회와 자동 조회에는 생성하지 않는다. [공통 Toast CSS](../../src/components/common-ui/Toast.module.css)는 메시지 슬롯에 기존 저장 성공 글꼴과 글자색·왼쪽 정렬을 명시한다.
 
 **검증 기준.** 마지막 3-6B 스타일 빌드의 전체 FRONT 728/728, 집중 검사 38/38, TypeScript, ESLint, 프로덕션·4173 검수 빌드와 `git diff --check` 통과 기록을 확인했다. Chrome 320·375·393·430·1280px, 실제 4173 전용 계정의 일반 휴식 180초·테스트 12초와 설정 복원, Preview 운영 격리까지 확인한 범위다. 500kB 초과 번들 청크 경고와 실기기 효과음 재생 검수는 남아 있다. [공통 UI Preview 검수](#front18-stage3)
 

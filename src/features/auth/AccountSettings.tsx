@@ -12,6 +12,7 @@ import { Toast } from '../../components/common-ui/Toast.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { AccountIcon, AccountItem, AccountNote, AccountStatus } from './AccountDetailUi.tsx'
 import type { DeviceLogout } from './api.ts'
@@ -86,6 +87,7 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
   const issueTone = state.issue?.code === 'EMAIL_LINK_STATUS_UNCONFIRMED' ? 'warning' : state.issue?.tone ?? 'error'
   const issueMessage = requestLimit > 0 && state.issue?.code === 'OTP_RATE_LIMITED' ? undefined : state.issue?.message
   const feedback = useReadErrorToast(account.loaded && !busy && !challenge && !devicesOpen ? issueMessage : null, issueTone)
+  const recovery = useReadRecoveryToast(!devicesOpen ? state.userId : null, state.pending === 'account' ? 'pending' : account.loaded ? 'ready' : 'failed')
   useEffect(() => {
     if (devicesOpen && success) controller?.dismissAccountSuccess(success.id)
   }, [controller, devicesOpen, success])
@@ -116,7 +118,7 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
     {!account.loaded ? busy && !state.issue ? <LoadingSkeleton layout="settings" label="계정 정보를 확인하고 있어요." /> : <ContentError
       title={state.issue?.code === 'EMAIL_LINK_STATUS_UNCONFIRMED' ? '이메일 연결 상태를 불러오지 못했어요.' : '계정 정보를 불러오지 못했어요.'}
       action={<RefreshButton disabled={!controller} locked={busy} loading={state.pending === 'account'}
-        failure={state.issue?.message} onRefresh={() => { clear(); void controller?.openAccount() }} />} /> : <>
+        failure={state.issue?.message} onRefresh={() => recovery.retry(() => { clear(); void controller?.openAccount() })} />} /> : <>
       {!proofOnly && <IdentityManagement state={state} controller={controller} recent={recent} changingContact={changing} />}
       <Card className={styles.card} id="account-email-proof">
         <div className={styles.heading}><h2>대표 재인증 이메일</h2>
@@ -234,6 +236,6 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
         </Button>
       </Card></>}
     </>}
-  </section>{controller && <Toast toast={deviceFeedback.toast ?? feedback.toast ?? (success ? { ...success, tone: success.tone ?? 'success' } : null)}
-    onDismiss={deviceFeedback.toast ? deviceFeedback.dismiss : feedback.toast ? feedback.dismiss : controller.dismissAccountSuccess} bottomClearance="var(--tabs-height, 56px)" />}{children}</>
+  </section>{controller && <Toast toast={deviceFeedback.toast ?? feedback.toast ?? recovery.toast ?? (success ? { ...success, tone: success.tone ?? 'success' } : null)}
+    onDismiss={deviceFeedback.toast ? deviceFeedback.dismiss : feedback.toast ? feedback.dismiss : recovery.toast ? recovery.dismiss : controller.dismissAccountSuccess} bottomClearance="var(--tabs-height, 56px)" />}{children}</>
 }

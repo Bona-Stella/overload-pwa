@@ -21,6 +21,7 @@ import './statistics.css'
 import planStyles from './WeeklyMusclePlan.module.css'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
@@ -183,14 +184,15 @@ export function WeeklyMusclePlan({ api, scope, schedule, initialPreset, refreshK
   const data = displayed && preview ? preview.plan(displayed.id) : (confirmed ?? retained)?.data ?? null
   const readIssue = '주간 근육 계획을 불러오지 못했어요.'
   const feedback = useReadErrorToast(active && data && failed ? issue.message : null)
+  const recovery = useReadRecoveryToast(active ? key : null, failed ? 'failed' : hasFailure || !ready ? 'pending' : 'ready')
   if (!schedule) return null
   if (!displayed) return <EmptyState icon={<FeedbackIcon name="routine" size={24} />} title="분석할 주간 일정이 없어요" />
-  const retry = <RefreshButton loading={hasFailure && !failed} failure={!data && hasFailure ? issue.message : null} onRefresh={() => setReload(n => n + 1)} />
+  const retry = <RefreshButton loading={hasFailure && !failed} failure={!data && hasFailure ? issue.message : null} onRefresh={() => recovery.retry(() => setReload(n => n + 1))} />
   return <>
     {(data || hasFailure) && <MuscleAnalysisView userId={userId} stateKey={stateKey} data={data} plan presets={presets} selected={displayed.id} loading={!ready && !hasFailure} onSelect={id => setSelected(id,true)} deload={deload} />}
     {hasFailure && (data ? retry : <ContentError title={issue.message || readIssue} action={retry} />)}
     {active && !ready && !data && !hasFailure && <LoadingSkeleton layout="detail" label="주간 근육 계획을 불러오는 중입니다." />}
-    <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+    <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </>
 }
 

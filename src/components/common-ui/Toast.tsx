@@ -75,7 +75,7 @@ function ToastPill({ toast, onDismiss, bottomClearance, passThrough }: Required<
     onPointerLeave={() => setHovered(false)}
   >
     <FeedbackIcon name={tone === 'success' ? 'check' : tone} />
-    <p aria-hidden="true">{message}</p>
+    <span className={styles.message} aria-hidden="true">{message}</span>
     <button
       type="button" aria-label="알림 닫기" className={styles.close}
       onFocus={event => {

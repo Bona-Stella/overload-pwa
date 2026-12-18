@@ -6,6 +6,7 @@ import { SearchList } from '../../components/SearchList.tsx'
 import { useSearchPages } from '../../components/useSearchPages.ts'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import type { SearchOption } from '../../components/SearchList.tsx'
 import { Button } from '../../components/ui.tsx'
 import { dateInZone } from '../home/model.ts'
@@ -29,9 +30,9 @@ const regions = [{ id: 'ALL', name: '전체' }, ...regionCodes.map(id => ({ id, 
 const loadIssue = '검색 목록을 불러오지 못했어요.'
 type CandidatePage = { key: string; options: SearchOption[]; nextCursor: string | null }
 
-export function RecordSearch({ api, statistics, scope, revision, timeZone, enabled, open, onOpen, search, onChange, onInvalid, sessionScope }: {
+export function RecordSearch({ api, statistics, scope, revision, timeZone, enabled, feedbackVisible = true, open, onOpen, search, onChange, onInvalid, sessionScope }: {
   api: WorkoutApi; statistics: StatisticsApi; scope: Scope; revision: string; timeZone: string; enabled: boolean; open: boolean
-  onOpen: (value: boolean) => void; search: HistorySearch; onChange: (value: HistorySearch) => void; onInvalid: (error: unknown) => void
+  feedbackVisible?: boolean; onOpen: (value: boolean) => void; search: HistorySearch; onChange: (value: HistorySearch) => void; onInvalid: (error: unknown) => void
   sessionScope?: import('../statistics/api.ts').RecordSessionScope
 }) {
   const { userId, dataGeneration } = scope
@@ -100,6 +101,7 @@ export function RecordSearch({ api, statistics, scope, revision, timeZone, enabl
   }
 
   const feedback = useReadErrorToast(active && retained && !busy ? failure?.issue : undefined)
+  const recovery = useReadRecoveryToast(active && feedbackVisible ? key : null, busy ? 'pending' : failure ? 'failed' : current ? 'ready' : 'pending')
   return <><SearchList scopes={scopes} scope={search.scope} renderScope={control => <SearchScopePopover {...control} />}
     onScope={value => onChange({ ...search, scope: value === 'EXERCISE' ? 'EXERCISE' : 'ROUTINE', query: '',
       selected: search.selected && { ...search.selected, searchBy: search.selected.searchBy ?? search.scope } })}
@@ -113,9 +115,9 @@ export function RecordSearch({ api, statistics, scope, revision, timeZone, enabl
       if (option) onChange({ ...search, query: '', selected: { id, name: option.name, searchBy: search.scope } })
     }}
     selected={search.selected?.name} onClear={() => onChange({ ...search, query: '', selected: null })}
-    resultsFooter={failure ? <RefreshButton loading={busy} failure={failure.issue} onRefresh={() => request(failure.cursor)} />
+    resultsFooter={failure ? <RefreshButton loading={busy} failure={!retained ? failure.issue : null} onRefresh={() => recovery.retry(() => request(failure.cursor))} />
       : retained?.nextCursor && <Button loading={busy && !!pending?.cursor} pending={!current}
         onClick={() => { if (current?.nextCursor) request(current.nextCursor) }}>후보 더 불러오기</Button>} />
-    <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+    <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </>
 }

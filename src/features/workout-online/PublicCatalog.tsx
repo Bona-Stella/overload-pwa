@@ -10,6 +10,7 @@ import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import type { CatalogExercise } from './types.ts'
@@ -96,7 +97,8 @@ export function CatalogView({ items, failed = false, message, refreshing = false
   }
   const readIssue = '운동 목록을 불러오지 못했어요.'
   const feedback = useReadErrorToast(!selectedId && failed && items && !refreshing ? message ?? readIssue : null)
-  const retry = onRetry && <RefreshButton onRefresh={onRetry} loading={refreshing} failure={!items && failed ? message ?? readIssue : null} />
+  const recovery = useReadRecoveryToast(historyScope + ':' + (selectedId ?? 'list'), refreshing ? 'pending' : failed ? 'failed' : items ? 'ready' : 'pending')
+  const retry = onRetry && <RefreshButton onRefresh={() => recovery.retry(onRetry)} loading={refreshing} failure={!items && failed ? message ?? readIssue : null} />
 
   useLayoutEffect(() => {
     if (selectedId) {
@@ -124,7 +126,7 @@ export function CatalogView({ items, failed = false, message, refreshing = false
     {selected ? <CatalogDetail fromCatalog exercise={selected} onBack={back} headingRef={detailTitle} prepared={prepared?.id === selected.id ? prepared : undefined} loadDetail={loadDetail} detailCache={detailCache} instructionNote={instructionNotes?.[selected.id]} loadVideo={loadVideo} reviewNote={reviewNote}/>
       : selectedId && <div className={styles.screen}><RecordSubpageHeader title="운동 상세" backLabel="운동 목록으로 돌아가기" onBack={back} headingRef={detailTitle} />
         {items === null && !failed ? <LoadingSkeleton layout="detail" label="운동 정보를 불러오고 있어요." /> : <ContentError title="운동 정보를 찾을 수 없어요." action={failed ? retry : undefined} />}</div>}
-    <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+    <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </>
 }
 
@@ -151,6 +153,7 @@ export function SelectedExercise({ exercise, loadDetail, detailCache, instructio
   const status = result?.error && typeof result.error === 'object' && 'status' in result.error ? result.error.status : null
   const message = status === 404 ? '운동 정보를 찾을 수 없어요.' : status === 403 ? '이 운동 정보를 볼 권한이 없어요.' : readFailure(result?.error, '운동 정보를 불러오지 못했어요.')
   const feedback = useReadErrorToast(result?.detail && result.error && !refreshing ? message : null)
+  const recovery = useReadRecoveryToast(exercise.id, refreshing || !result ? 'pending' : result.error ? 'failed' : 'ready')
   useEffect(() => {
     if (!loadDetail || prepared && attempt === 0) return
     const abort = new AbortController()
@@ -168,10 +171,11 @@ export function SelectedExercise({ exercise, loadDetail, detailCache, instructio
   }, [exercise.id, loadDetail, attempt, detailCache, prepared])
   if (!loadDetail) return <ExerciseDetail exercise={exercise} instructionNote={instructionNote} loadVideo={loadVideo} fromCatalog={fromCatalog} />
   if (!result) return <LoadingSkeleton layout="detail" label="운동 정보를 불러오는 중입니다." />
-  const retry = <RefreshButton loading={refreshing} failure={!result.detail ? message : null} onRefresh={() => setAttempt(value => value + 1)} />
+  const retry = <RefreshButton loading={refreshing} failure={!result.detail ? message : null} onRefresh={() => recovery.retry(() => setAttempt(value => value + 1))} />
   return result.detail ? <>
     <ExerciseDetail exercise={result.detail} loadVideo={loadVideo} fromCatalog={fromCatalog} />
-    {result.error && <>{retry}<Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" /></>}
+    {result.error && retry}
+    <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </> : <ContentError title={message} action={retry} />
 }
 

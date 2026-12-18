@@ -8,6 +8,7 @@ import { ContentError, EmptyState } from '../../components/common-ui/ContentFeed
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { DeloadReadOnlyNotice } from '../deload/DeloadReadOnlyNotice.tsx'
 import { durationLabel, compactDuration } from '../../components/duration.ts'
 import { RecordGauge } from './RecordGauge.tsx'
@@ -525,10 +526,15 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   const readIssue = '운동 통계를 불러오지 못했어요.'
   const requestIssue = issue ? failure.message : periodTrendIssue
   const retryingOverview = refreshing || !!pending && activityTrend.retrying
-  const retryOverview = <RefreshButton loading={retryingOverview} failure={!displayed ? requestIssue : null} onRefresh={() => {
+  const recovery = useReadRecoveryToast(enabled && visible ? JSON.stringify([queryIdentity, shown, (pending ?? activityPeriod).mode, (pending ?? activityPeriod).anchor, overviewRevision]) : null,
+    retryingOverview || activityTrend.retrying ? 'pending' : requestIssue ? 'failed' : displayed ? 'ready' : 'pending')
+  const datesRecovery = useReadRecoveryToast(enabled && visible && shown === 'activity' && deload ? queryIdentity : null, !datesSettled ? 'pending' : datesError ? 'failed' : 'ready')
+  const bandsRecovery = useReadRecoveryToast(enabled && visible && shown === 'history' && deload ? queryIdentity : null, calendarBands?.pending ? 'pending' : calendarBands?.issue ? 'failed' : calendarBands?.ready ? 'ready' : 'pending')
+  const scheduleRecovery = useReadRecoveryToast(enabled && visible && shown === 'plan' ? queryIdentity : null, scheduleLoading ? 'pending' : scheduleIssue ? 'failed' : schedule ? 'ready' : 'pending')
+  const retryOverview = <RefreshButton loading={retryingOverview} failure={!displayed ? requestIssue : null} onRefresh={() => recovery.retry(() => {
     if (issue || !periodTrendIssue) retry(failedMode)
     if (periodTrendIssue) activityTrend.retry()
-  }} />
+  })} />
   const feedback = useReadErrorToast(enabled && displayed && (shown === 'summary' || shown === 'activity' || shown === 'muscles')
     ? requestIssue ?? (shown === 'activity' && deload && datesError && visibleDates ? datesIssue : undefined) : null)
   return <section ref={panel} className={`stack statistics record-screen ${shown==='summary'?styles.main:''} ${shown==='activity'?activityStyles.page:''}`}
@@ -539,16 +545,16 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
       calendarBands={calendarBands} deload={deload} active={canRead} calendarScope={JSON.stringify([queryIdentity, timeZone])}
       navigationDates={deload ? visibleDates : undefined} value={activityPeriod} pendingMode={requestIssue ? undefined : pending?.mode} pendingValue={requestIssue ? undefined : pending ?? undefined} onChange={changePeriod} />}
     {shown === 'activity' && deload && !visibleDates && <StatisticsWait pending={!datesSettled} label="디로딩 운동 날짜를 확인하고 있어요." />}
-    {shown === 'activity' && deload && datesError && (visibleDates ? <RefreshButton onRefresh={retryDates} />
-      : <ContentError embedded title={datesIssue} action={<RefreshButton onRefresh={retryDates} />} />)}
-    {shown === 'history' && deload && calendarBands?.issue && <RefreshButton failure="디로딩 기간을 불러오지 못했어요." onRefresh={() => calendarBands.retry?.()} />}
+    {shown === 'activity' && deload && datesError && (visibleDates ? <RefreshButton onRefresh={() => datesRecovery.retry(retryDates)} />
+      : <ContentError embedded title={datesIssue} action={<RefreshButton onRefresh={() => datesRecovery.retry(retryDates)} />} />)}
+    {shown === 'history' && deload && calendarBands?.issue && <RefreshButton failure="디로딩 기간을 불러오지 못했어요." onRefresh={() => bandsRecovery.retry(() => calendarBands.retry?.())} />}
     {shown === 'growth' ? growthModule
       ? <growthModule.GrowthPanel api={api.growth} scope={scope} refreshKey={refreshKey} clock={clock} onInvalid={onInvalid} onOpen={onOpen} onBack={back} backLabel={initialPreset?'루틴으로':'기록으로'} />
       : <><RecordSubpageHeader title="성장 추적" onBack={back} backLabel={initialPreset?'루틴으로':'기록으로'} />
         {growthFailure ? <ContentError embedded title={growthFailure} action={<RefreshButton onRefresh={retryGrowth} />} />
           : <StatisticsWait pending label="성장 추적 화면을 불러오는 중입니다." />}</>
       : shown === 'plan' ? deload ? <DeloadMusclePlan data={weekly} userId={userId} /> : !workoutApi ? <p role="status">운동 계획 데이터 연결을 기다리고 있습니다.</p>
-        : !schedule && scheduleIssue ? <ContentError title={scheduleIssue} action={onRetrySchedule && <RefreshButton loading={scheduleLoading} failure={scheduleIssue} onRefresh={onRetrySchedule} />} /> : null
+        : !schedule && scheduleIssue ? <ContentError title={scheduleIssue} action={onRetrySchedule && <RefreshButton loading={scheduleLoading} failure={scheduleIssue} onRefresh={() => scheduleRecovery.retry(onRetrySchedule)} />} /> : null
       : shown === 'history' ? !workoutApi && <p>운동 이력 연결 필요</p>
       : <>{(displayed || shown === 'summary' || shown === 'activity') ? <div className="stack record-statistics-body" data-activity-state={shown === 'activity' ? activityState : undefined}>
           {shown === 'activity' && activityState === 'loading' && <span role="status" className="sr-only">선택 기간의 운동 통계를 불러오는 중입니다.</span>}
@@ -559,10 +565,10 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
         </div> : !issue && !refreshing && <StatisticsWait pending skeleton label="운동 통계를 불러오는 중입니다." />}
         {shown !== 'summary' && (requestIssue || retryingOverview) && (displayed ? retryOverview : <ContentError title={readIssue} action={retryOverview} />)}
         {shown === 'summary' && <section className={`recent-records ${styles.recent}`}>{workoutApi
-          ? <RecordFeed enabled={canRead} sessionScope={sessionScope} deletedRecords={deletedRecords} cached={recentPage} onPage={setRecentPage} api={workoutApi} scope={scope} refreshKey={refreshKey} onOpen={openRecent} onInvalid={onInvalid} timeZone={timeZone} today={today} onViewAll={()=>openScreen('history')} refreshRef={recentRefresh} onReadSettled={onNavigationReady && settleRecent} recent />
+          ? <RecordFeed enabled={canRead} feedbackVisible={visible && shown === 'summary'} sessionScope={sessionScope} deletedRecords={deletedRecords} cached={recentPage} onPage={setRecentPage} api={workoutApi} scope={scope} refreshKey={refreshKey} onOpen={openRecent} onInvalid={onInvalid} timeZone={timeZone} today={today} onViewAll={()=>openScreen('history')} refreshRef={recentRefresh} onReadSettled={onNavigationReady && settleRecent} recent />
             : <><div className={styles.recentHeading}><h2>최근 운동</h2><Button compact variant="quiet" onClick={() => openScreen('history')}>전체 보기 {iconGlyphs.next}</Button></div><p>최근 7일 데이터 연결 필요</p></>}</section>}</>}
     {(shown === 'history' || requestedScreen === 'history') && workoutApi && <div hidden={shown !== 'history'}>
-      <RecordFeed enabled={canRead} sessionScope={sessionScope} timeZone={timeZone} today={today} calendarBands={calendarBands} readCalendar={readCalendar}
+      <RecordFeed enabled={canRead} feedbackVisible={visible && shown === 'history'} sessionScope={sessionScope} timeZone={timeZone} today={today} calendarBands={calendarBands} readCalendar={readCalendar}
         deletedRecords={deletedRecords} cached={historyPage} onPage={setHistoryPage}
         searchCache={{ page: historySearchPage, setPage: setHistorySearchPage }} api={workoutApi} statistics={api}
         scope={scope} refreshKey={refreshKey} onOpen={onOpen} onInvalid={onInvalid} onReadSettled={setHistoryReady} />
@@ -571,7 +577,8 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
       <WeeklyMusclePlan initialPreset={initialPreset} api={workoutApi} scope={scope} schedule={schedule} refreshKey={refreshKey} onInvalid={onInvalid} active={enabled && (screen === 'plan' || requestedScreen === 'plan')} onReadSettled={settlePlan} />
     </div>}
     {shown === 'plan' && !deload && !schedule && !scheduleIssue && <LoadingSkeleton layout="detail" label="운동 통계를 불러오는 중입니다." />}
-    <Toast toast={openFeedback.toast ?? feedback.toast} onDismiss={openFeedback.toast ? openFeedback.dismiss : feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+    <Toast toast={openFeedback.toast ?? feedback.toast ?? recovery.toast ?? datesRecovery.toast ?? bandsRecovery.toast ?? scheduleRecovery.toast}
+      onDismiss={openFeedback.toast ? openFeedback.dismiss : feedback.toast ? feedback.dismiss : recovery.toast ? recovery.dismiss : datesRecovery.toast ? datesRecovery.dismiss : bandsRecovery.toast ? bandsRecovery.dismiss : scheduleRecovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     {preview&&shown!=='plan'&&shown!=='muscles'&&<p className="record-note muted small">합성 목록·통계·날짜 판정 시연입니다. 실제 API·DB 조회와 공식 G4 계산은 수행하지 않습니다.</p>}
   </section>
 }

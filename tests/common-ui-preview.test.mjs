@@ -1681,14 +1681,23 @@ async function openPreview() {
       assert.equal(await evaluate("document.querySelector('dialog button[aria-busy=true]').innerText"), '저장 중')
       await modalClosed()
       await status('변경 사항이 저장됐어요.')
+      const toastTypography = () => evaluate(`(() => {
+        const style = getComputedStyle(document.querySelector('[data-tone] > span[aria-hidden=true]'));
+        return [style.fontFamily, style.fontSize, style.fontWeight, style.color, style.textAlign, style.lineHeight];
+      })()`)
+      const successTypography = await toastTypography()
+      assert.deepEqual(successTypography.slice(1), ['14px', '400', 'rgb(240, 241, 244)', 'left', '20.3px'])
       await click('안내')
       assert.equal(await evaluate("!!document.querySelector('[data-tone=info] [data-feedback-icon=info]')"), true)
+      assert.deepEqual(await toastTypography(), successTypography)
       await click('경고')
       assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-tone=warning] [data-feedback-icon=warning]')).color"), 'rgb(214, 188, 101)')
+      assert.deepEqual(await toastTypography(), successTypography)
       await click('오류')
-      assert.equal(await evaluate('document.querySelector(\'[role="alert"]\').textContent'), '저장하지 못했어요.')
+      assert.equal(await evaluate(`[...document.querySelectorAll('[role="alert"]')].some(element => element.textContent === '저장하지 못했어요.')`), true)
       assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-tone=error] [data-feedback-icon=error]')).color"), 'rgb(240, 183, 191)')
       assert.equal(await evaluate("document.querySelectorAll('[data-tone]').length"), 1)
+      assert.deepEqual(await toastTypography(), successTypography)
       await evaluate(`Promise.all(document.querySelector('[data-tone]').getAnimations().map(animation => animation.finished)).then(() => true)`)
       const toastGap = await evaluate(`(() => {
         const toast = document.querySelector('[data-tone]')
@@ -1697,6 +1706,18 @@ async function openPreview() {
       })()`)
       assert.ok(toastGap >= 7, 'Toast gap above navigation: ' + toastGap + 'px')
       await capture('393-toast')
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 })
+        await evaluate(`document.querySelector('[data-tone] > span[aria-hidden=true]').textContent = '운동 기록을 불러오지 못했어요. 연결 상태를 확인한 뒤 다시 시도해 주세요. 현재 입력한 내용은 그대로 보존됩니다. ' + '가'.repeat(40)`)
+        assert.equal(await evaluate(`(() => {
+          const toast = document.querySelector('[data-tone]'), message = toast.querySelector('span[aria-hidden=true]');
+          const pill = toast.getBoundingClientRect(), text = message.getBoundingClientRect();
+          const icon = toast.firstElementChild.getBoundingClientRect(), close = toast.lastElementChild.getBoundingClientRect();
+          return pill.left >= 0 && pill.right <= innerWidth && text.height > 40 &&
+            icon.right < text.left && text.right < close.left && close.right <= pill.right && message.scrollWidth <= message.clientWidth;
+        })()`), true, 'long Toast wraps at ' + width)
+      }
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
       await click('성공')
       await status('변경 사항이 저장됐어요.')
       assert.equal(await evaluate("!!document.querySelector('[data-tone=success] [data-feedback-icon=check]')"), true)
@@ -1765,20 +1786,31 @@ async function openPreview() {
       const refreshExample = '[aria-label="조회 실패·새로고침 예시"]'
       const refreshAction = refreshExample + ' [data-refresh]'
       const commonMotion = {}
+      assert.equal(await evaluate("!document.querySelector('[data-tone=success]')"), true, 'initial render has no success toast')
       for (const scenario of ['조회 실패', '응답 시간 초과']) {
         await click(scenario, refreshExample + ' button')
         await evaluate(`(() => { const button = document.querySelector(${JSON.stringify(refreshAction)}); button.click(); button.click() })()`)
         await waitFor(() => evaluate(`document.querySelector(${JSON.stringify(refreshAction)}).disabled`), scenario)
         commonMotion[scenario] = await auditRefreshMotion(evaluate, refreshAction)
         await waitFor(() => evaluate(`[...document.querySelectorAll('[role="alert"]')].some(element => element.textContent === '연결할 수 없어요. 다시 시도해 주세요.')`), scenario + ' alert')
+        assert.deepEqual(await evaluate(`(() => {
+          const style = getComputedStyle(document.querySelector('[data-content-state=error] [data-tone=error] > span[aria-hidden=true]'));
+          return [style.fontSize, style.fontWeight, style.color, style.textAlign, style.lineHeight];
+        })()`), ['14px', '400', 'rgb(240, 241, 244)', 'left', '20.3px'])
+        assert.equal(await evaluate("!document.querySelector('[data-tone=success]')"), true)
         assert.equal(await evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(refreshAction + ' svg')})).animationName`), 'none')
         await click('알림 닫기')
       }
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
       await click('새로고침', refreshAction)
       commonMotion['실패 후 재시도 · 움직임 줄이기'] = await auditRefreshMotion(evaluate, refreshAction, true)
-      await waitFor(() => evaluate(`document.querySelector(${JSON.stringify(refreshExample)}).innerText.includes('운동 기록을 불러왔어요.')`), 'recovered read')
+      await waitFor(() => evaluate(`document.querySelector(${JSON.stringify(refreshExample + ' [data-tone=success]')})?.innerText === '운동 기록을 불러왔어요.'`), 'recovered read')
+      assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(refreshExample + ' [data-tone=success]')}).length`), 1)
       assert.equal(await evaluate(`!!document.querySelector(${JSON.stringify(refreshAction)})`), false)
+      assert.equal(await evaluate(`!document.querySelector(${JSON.stringify(refreshExample + ' .app-card')})`), true, 'no separate recovery message surface')
+      const afterRecovery = await layout(refreshExample)
+      await waitFor(() => evaluate("!document.querySelector('[data-tone=success]')"), 'recovery toast expires', 6500)
+      assert.deepEqual(await layout(refreshExample), afterRecovery, 'toast dismissal leaves body geometry unchanged')
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
       if (process.env.OVERLOAD_CAPTURE_COMMON_UI) await writeFile(resolve(directory, 'front18-common-refresh-motion.json'), JSON.stringify(commonMotion, null, 2))
 

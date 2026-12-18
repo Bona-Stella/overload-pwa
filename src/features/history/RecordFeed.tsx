@@ -13,6 +13,7 @@ import { ContentError, EmptyState } from '../../components/common-ui/ContentFeed
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { useScreenHistory } from '../../app/navigation.ts'
 import { usePageRead } from '../../app/usePageRead.ts'
 import type { WorkoutApi } from '../workout-online/api.ts'
@@ -70,9 +71,9 @@ export type RecordFeedPage = { key: string; context: string; revision: string; s
 const readIssue = '운동 기록을 불러오지 못했어요.'
 
 export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent = false, timeZone, today: accountToday, cached, onPage,
-  enabled = true, deletedRecords, onViewAll, refreshRef, statistics, searchCache, onReadSettled, sessionScope, calendarBands, readCalendar }: {
+  enabled = true, feedbackVisible = true, deletedRecords, onViewAll, refreshRef, statistics, searchCache, onReadSettled, sessionScope, calendarBands, readCalendar }: {
   api: WorkoutApi; scope: Scope; refreshKey: string; onOpen: (id: string) => void; onInvalid: (error: unknown) => void
-  recent?: boolean; timeZone?: string | null; today?: string; enabled?: boolean; onViewAll?: () => void; refreshRef?: Ref<() => Promise<void>>
+  recent?: boolean; timeZone?: string | null; today?: string; enabled?: boolean; feedbackVisible?: boolean; onViewAll?: () => void; refreshRef?: Ref<() => Promise<void>>
   deletedRecords?: ReadonlySet<string>; statistics?: StatisticsApi
   searchCache?: { page: RecordFeedPage | null; setPage: Dispatch<SetStateAction<RecordFeedPage | null>> }
   cached: RecordFeedPage | null; onPage: Dispatch<SetStateAction<RecordFeedPage | null>>
@@ -211,7 +212,8 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
   const settled = enabled && !busy && (!!hasVerifiedPage || !!issue)
   useLayoutEffect(() => { onReadSettled?.(settled) }, [onReadSettled, settled])
   const feedback = useReadErrorToast(enabled ? monthIssue ?? (hasVerifiedPage && !busy ? issue?.issue : undefined) : undefined)
-  const retry = <RefreshButton disabled={!enabled} loading={busy} failure={issue?.issue} onRefresh={() => void load(issue?.cursor)} />
+  const recovery = useReadRecoveryToast(enabled && feedbackVisible ? key + ':' + revision : null, busy ? 'pending' : issue ? 'failed' : hasVerifiedPage ? 'ready' : 'pending', '운동 기록을 불러왔어요.')
+  const retry = <RefreshButton disabled={!enabled} loading={busy} failure={!hasVerifiedPage ? issue?.issue : null} onRefresh={() => recovery.retry(() => void load(issue?.cursor))} />
   const range = page?.range
   return <section className={`stack record-feed ${recent ? '' : activityStyles.page}`} aria-label={recent ? '최근 7일 운동 기록' : '전체 운동 이력'}>
     {recent && <div className={styles.recentHeading}><h2>최근 운동</h2>
@@ -225,7 +227,7 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
         calendarBands={calendarBands} deload={sessionScope === 'DELOAD'}
         navigationDates={sessionScope === 'DELOAD' ? deloadMonths(calendarBands?.bands ?? []) : undefined} readCalendar={readCalendar} monthOnly compact />
       {statistics && <RecordSearch api={api} statistics={statistics} scope={scope} timeZone={timeZone ?? browserZone}
-        revision={revision} enabled={enabled} open={open} onOpen={setOpen} search={search} sessionScope={sessionScope}
+        revision={revision} enabled={enabled} feedbackVisible={feedbackVisible} open={open} onOpen={setOpen} search={search} sessionScope={sessionScope}
         onChange={value => setSearch(value, true)} onInvalid={onInvalid} />}
     </Card>}
     <div className="stack" aria-busy={busy || !!queuedMonth || undefined}>
@@ -243,6 +245,6 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
     {page?.nextCursor && <Button loading={loadingMore} pending={!!queuedMonth || displayed?.key !== key || busy && !loadingMore} disabled={!enabled || !!issue && !issue.cursor}
       onClick={() => void load(page.nextCursor!)}>이전 기록 더 불러오기</Button>}
     {issue && hasVerifiedPage && retry}
-    <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+    <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </section>
 }

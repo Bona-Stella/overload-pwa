@@ -4,6 +4,7 @@ import {readFailure,readWithDeadline} from '../../app/read-deadline.ts'
 import {ContentError} from '../../components/common-ui/ContentFeedback.tsx'
 import {Toast} from '../../components/common-ui/Toast.tsx'
 import {useReadErrorToast} from '../../components/common-ui/useReadErrorToast.ts'
+import {useReadRecoveryToast} from '../../components/common-ui/useReadRecoveryToast.ts'
 import {ReviewWeightChange,WeightApprovalStatus,WeightReview} from '../workout-flow/WeightReview.tsx'
 import {WeightApprovalHistory} from '../workout-flow/WorkoutSummary.tsx'
 import type {WeightSummary} from '../workout-flow/WorkoutSummary.tsx'
@@ -75,7 +76,12 @@ export function SavedWeightReview({api,session,cached,readOnly,disabled,onChange
  const frozen=current?.frozen
  const refreshing = reload !== settledReload
  const feedback=useReadErrorToast(readOnly && current && !refreshing ? issue : null)
- const retry=issue && <RefreshButton loading={refreshing} failure={!current ? issue : null} onRefresh={()=>setReload(n=>n+1)} />
+ const recovery=useReadRecoveryToast(authorized() ? session.id+':'+session.version : null, refreshing ? 'pending' : issue ? 'failed' : current ? 'ready' : 'pending')
+ const retry=issue && <RefreshButton loading={refreshing} failure={!current ? issue : null} onRefresh={()=>{
+  const refresh = () => setReload(n=>n+1)
+  if(awaitingHistory.current) refresh()
+  else recovery.retry(refresh)
+ }} />
  if(!current)return issue ? <ContentError title={issue} action={retry} /> : <div role="status" className="sr-only">당시 중량 검토 확인 중…</div>
  const loadSemantics = current.loadSemanticsByExercise ?? session.loadSemanticsByExercise
  const approvals=current.approvals.filter(a=>a.source==='WORKOUT_REVIEW')
@@ -98,8 +104,9 @@ export function SavedWeightReview({api,session,cached,readOnly,disabled,onChange
       </section>
     })}
   </WeightApprovalHistory>:null
- if(readOnly)return <>{history}{retry}<Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" /></>
- if(!frozen)return <>{retry}{history}</>
+ const toast=<Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+ if(readOnly)return <>{history}{retry}{toast}</>
+ if(!frozen)return <>{retry}{history}{toast}</>
  const unapproved=weights.filter(w=>!approvals.some(a=>a.sessionExerciseId===w.id))
  const reviewable=unapproved.filter(w=>current.current.some(c=>c.sessionExerciseId===w.id&&c.available&&c.approvedWeightKg===w.review!.referenceKg))
  const blocked=reviewable.length>0&&reviewable.length<unapproved.length
@@ -130,5 +137,6 @@ export function SavedWeightReview({api,session,cached,readOnly,disabled,onChange
     onDefer={()=>{deferredScroll.current=document.scrollingElement?.scrollTop??0;setDeferred(true)}}/>}
   {history}
   {retry}
+  {toast}
  </>
 }

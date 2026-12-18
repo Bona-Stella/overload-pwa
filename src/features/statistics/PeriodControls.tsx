@@ -7,6 +7,8 @@ import { Dialog } from '../../components/Dialog.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { Button, Card } from '../../components/ui.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
+import { Toast } from '../../components/common-ui/Toast.tsx'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { useDelayedPending } from '../../components/useDelayedPending.ts'
 import { addDays, dayOfWeek, weekdays, dayStatus } from '../home/model.ts'
 import { boundaryError, readAccessDenied } from '../home/load.ts'
@@ -22,6 +24,7 @@ export type CalendarBands = {
   bands: readonly DeloadBand[]
   ready: boolean
   issue?: boolean
+  pending?: boolean
   accessLost?: boolean
   retry?: () => void
 }
@@ -145,6 +148,7 @@ export function PeriodControls({ value: selection, onChange, monthOnly = false, 
   }, [calendar?.first])
   const bandIssue = calendarBands?.issue
   const loading = !!first && !bandIssue && !issue && (readyMonth === undefined || !bandsReady)
+  const recovery = useReadRecoveryToast(first ? calendarScope + ':' + first : null, loading || calendarBands?.pending ? 'pending' : issue || bandIssue ? 'failed' : calendar ? 'ready' : 'pending')
   const showLoading = useDelayedPending(loading && !calendar)
   const stepMonth = (direction: number) => {
     if (!first) return
@@ -194,12 +198,13 @@ export function PeriodControls({ value: selection, onChange, monthOnly = false, 
         {showLoading && <p role="status">날짜 상태를 확인하는 중입니다.</p>}
         {(issue || bandIssue) && <div className="calendar-read-issue">
           <p role="status">{issue?.message ?? '디로딩 기간을 불러오지 못했어요.'}</p>
-          <RefreshButton failure={issue?.message} onRefresh={() => {
+          <RefreshButton failure={issue?.message} onRefresh={() => recovery.retry(() => {
             if (bandIssue) calendarBands?.retry?.()
             if (issue) setFailure(undefined)
-          }} />
+          })} />
         </div>}
       </div>
+      <Toast toast={recovery.toast} onDismiss={recovery.dismiss} />
     </Dialog>}
   </Container>
 }

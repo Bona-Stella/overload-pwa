@@ -17,6 +17,7 @@ import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import styles from '../workout-flow/WorkoutFlow.module.css'
 import detailStyles from '../workout-flow/WorkoutRecordDetail.module.css'
 import { Dialog } from '../../components/Dialog.tsx'
@@ -63,6 +64,7 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
   const showRecord = accountReady && !stale && !!server && (ready || presentedVersion === server.version || summary && presentedVersion !== null)
   const [lastIssue, setLastIssue] = useState<string | null>(null)
   const issue = view?.state.busy ? lastIssue : view?.state.issue ?? lastIssue
+  const recovery = useReadRecoveryToast(accountReady ? recordId : null, !view || view.state.busy || !showRecord && !issue ? 'pending' : issue ? 'failed' : 'ready', '운동 기록을 불러왔어요.')
   const showSummaryWait = useDelayedPending(summary && !showRecord && !issue)
   if (showRecord && presentedVersion !== server.version) setPresentedVersion(server.version)
   useLayoutEffect(() => { if (ready && latest.current.authorized()) latest.current.onSettled?.(!!server && !server.deletedAt && !stale) }, [ready, server, stale])
@@ -125,7 +127,7 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
       <RecordSubpageHeader title={summary ? '운동 기록 요약' : '운동 기록 상세'} onBack={onBack} backLabel={backLabel} />
       {issue ? <ContentError title={summary ? '운동 요약을 불러오지 못했어요.' : '운동 기록을 불러오지 못했어요.'}
         description={summary && session?.status === 'FINISHED' ? '운동을 종료했고 기록은 저장됐어요.' : undefined}
-        action={<RefreshButton loading={!!view?.state.busy} failure={issue} onRefresh={() => stale ? void view?.controller.refresh() : setRetry(value => value + 1)} />} />
+        action={<RefreshButton loading={!!view?.state.busy} failure={issue} onRefresh={() => recovery.retry(() => stale ? void view?.controller.refresh() : setRetry(value => value + 1))} />} />
         : summary ? showSummaryWait && <StatusNotice>운동 기록 요약을 불러오고 있습니다.</StatusNotice>
           : <LoadingSkeleton layout="detail" label="운동 기록을 확인하는 중입니다." />}
     </>}
@@ -133,6 +135,7 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
       <ClosedWorkoutView {...view} writesReady={writable} accountReady={accountReady} manufacturers={manufacturers} definitions={definitions} onBack={onBack} backLabel={backLabel} summary={summary}
         renderReview={deload ? undefined : correcting => <SavedWeightReview api={api} session={view.state.server!} cached={cache.get(recordId)?.review} readOnly={!summary} disabled={correcting||!writable||view.state.busy||!!view.state.pending&&view.state.pending.status==='PENDING'} authorized={authorized} onChanged={view.controller.refresh} onRoutineApproved={onRoutineApproved} onReadSettled={onReviewSettled} onInvalidRead={view.controller.invalidateRead}/>} />
     </div>}
+    <Toast toast={recovery.toast} onDismiss={recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </>
 }
 export function ClosedWorkoutView({ state, controller, writesReady = true, accountReady = true, manufacturers = [], definitions = [], onBack = () => {}, backLabel, summary = false, reviewContent, renderReview, takeInitialScroll }: { reviewContent?:ReactNode; renderReview?: (correcting: boolean) => ReactNode; summary?: boolean; takeInitialScroll?: () => boolean; state: ClosedState; controller: ClosedWorkoutController; writesReady?: boolean; accountReady?: boolean; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string }) {
@@ -181,8 +184,10 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
   }, [dirty, accountReady])
   const notice = !dialog && server && (state.issue || (!pending && state.notice))
   const feedback = useReadErrorToast(notice || null, state.issue ? pending ? 'warning' : 'error' : state.noticeTone ?? 'info')
-  const toast = <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
-  if (!server) return <ContentError title="운동 기록을 불러오지 못했어요." action={<RefreshButton loading={state.busy} failure={state.issue} onRefresh={() => void controller.refresh()} />} />
+  const recovery = useReadRecoveryToast(accountReady ? 'record-detail:' + (server?.id ?? '') : null, state.busy ? 'pending' : state.issue || state.changesIssue ? 'failed' : server ? 'ready' : 'pending', '운동 기록을 불러왔어요.')
+  const refresh = () => recovery.retry(() => void controller.refresh())
+  const toast = <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+  if (!server) return <ContentError title="운동 기록을 불러오지 못했어요." action={<RefreshButton loading={state.busy} failure={state.issue} onRefresh={refresh} />} />
   const name = (id: string) => recordName(server,id,definitions)
   const records = new Map([...(baseline ?? server).snapshot.state.performedSets, ...(baseline ?? server).snapshot.state.cardioResults].map(record => [record.id, record]))
   const history = recordChangeGroups(state.changes?.events ?? [])
@@ -198,7 +203,7 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
     {server.deletedAt && <StatusNotice>삭제된 운동입니다. 기록을 변경할 수 없습니다.</StatusNotice>}
     {!readOnly && !state.busy && !state.writable && <StatusNotice>읽기 전용</StatusNotice>}
     {!state.writable && !server.deletedAt && accountReady && (!state.busy || state.issue) &&
-      <RefreshButton loading={state.busy} onRefresh={() => void controller.refresh()} />}
+      <RefreshButton loading={state.busy} onRefresh={refresh} />}
     {pendingActions}
   </>
   const menu = <ActionMenu label="운동 기록 메뉴" className={styles.recordMenu} icon={iconGlyphs.moreVertical} actions={[
@@ -276,7 +281,7 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
     recordChanges={{ preview: dirty, deleted, corrected: correctedRecordFields(baseline ?? server, state.changes?.events ?? [], batch?.display ?? server), controls }}>
     {(!summary || correcting) && <RecordChangeHistory groups={history} timeZone={server.startedTimeZone} name={name} semantics={server.loadSemanticsByExercise}/>}
     {state.changesIssue && <ContentError title="기록 변경 이력을 불러오지 못했어요."
-      action={<RefreshButton loading={state.busy} failure={state.changesIssue} onRefresh={() => void controller.refresh()}/>}/>}
+      action={<RefreshButton loading={state.busy} failure={state.changesIssue} onRefresh={refresh}/>}/>}
     {status}
     {!summary && closedPendingApprovals(server).map(({ sessionExerciseId }) =>
       <ClosedApproval key={sessionExerciseId} server={server} id={sessionExerciseId} controller={controller} disabled={disabled || correcting}/>)}

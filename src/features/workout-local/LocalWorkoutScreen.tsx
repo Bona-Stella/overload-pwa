@@ -1,4 +1,5 @@
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { StatusNotice, Button } from '../../components/ui.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
@@ -53,6 +54,8 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   const workout = state.workout
   const deload = workout?.initialPlan.routineId === null
   const progress = useProgressAssessment(workout, authenticated && !deload ? assessmentApi : undefined)
+  const recovery = useReadRecoveryToast(visible && workout && authenticated && !deload ? JSON.stringify([localKey(workout), workout.localRevision]) : null,
+    progress.pending ? 'pending' : progress.failed ? 'failed' : progress.value ? 'ready' : 'pending')
   const benchmarks = useWorkoutBenchmarks(workout, authenticated && !deload ? assessmentApi : undefined, recordsRevision)
   const lookupApi = authenticated && !deload && state.writable && authorized() && !preparingSummary && !workout?.finish ? recentApi : undefined
   const editorKey = workout ? JSON.stringify(localKey(workout)) : undefined
@@ -192,7 +195,7 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
       && <p key="access">읽기 전용 · 편집 권한과 현재 서버 상태를 확인해 주세요.</p>,
     permissionIssue && <p key="permission">{permissionIssue}</p>,
     progress.failed && <div key="assessment"><p>잠정 중량 검토를 불러오지 못했어요.<br />수행 기록은 유지돼요.</p>
-      <RefreshButton loading={progress.pending} failure="잠정 중량 검토를 불러오지 못했어요." onRefresh={progress.retry} /></div>,
+      <RefreshButton loading={progress.pending} failure="잠정 중량 검토를 불러오지 못했어요." onRefresh={() => recovery.retry(progress.retry)} /></div>,
     !!(sync || editor) && (state.workout.approvalResults.some(r => r.status === 'PENDING') || !!state.workout.pendingResolution)
       && <ApprovalControls key="approval" state={state} controller={controller} />,
   ].filter(Boolean)
@@ -200,7 +203,7 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     definitions={definitions} manufacturers={manufacturers} activities={activities}
     benchmarks={benchmarks} suggestions={suggestions} cardioSuggestions={cardioSuggestions} currentCardioReference={currentReview}
     visible={visible} timingVisible={timingVisible} onHome={onHome} backLabel={backLabel} notices={notices} progressAssessment={progress.value}
-    progressAssessmentPending={progress.pending}
+    progressAssessmentPending={progress.pending} readRecovery={recovery}
     preparingSummary={preparingSummary} confirmingFinish={confirmingFinish} navigationIssue={navigationIssue}
     recheckIssue={checkFailure === 'read' ? '현재 운동 상태를 확인하지 못했습니다. 연결을 확인해 주세요.' : checkFailure === 'changed'
       ? '운동 상태가 바뀌었습니다. 현재 서버 기록을 확인해 주세요.' : undefined}

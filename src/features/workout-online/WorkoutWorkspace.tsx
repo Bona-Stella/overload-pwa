@@ -67,6 +67,7 @@ import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { boundaryError, readAccessDenied } from '../home/load.ts'
 import { Button } from '../../components/ui.tsx'
@@ -327,19 +328,24 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
   const deletingPreset = deleting?.base.presets.find(p => p.id === deleting.id)
   const latestName = renaming && schedule?.presets.find(p => p.id === renaming.id)
   const renameStale = renaming && (renaming.base.version !== schedule?.version || renaming.version !== latestName?.version)
+  const readScope = visible ? String(state.userId) : null
+  const routinesRecovery = useReadRecoveryToast(readScope, state.status === 'loading' ? 'pending' : state.issue ? 'failed' : state.data ? 'ready' : 'pending')
+  const scheduleRecovery = useReadRecoveryToast(readScope, training.loading ? 'pending' : training.issue ? 'failed' : schedule ? 'ready' : 'pending')
+  const editorRecovery = useReadRecoveryToast(visible && editorRoute ? editorTarget : null, editorFailure ? editorFailure.attempt !== editorRetry ? 'pending' : 'failed' : editor ? 'ready' : 'pending')
+  const routineRecovery = useReadRecoveryToast(visible && editor?.readOnly && editor.routine ? editor.routine.id : null, editorRefresh ? editorRefresh.failed ? 'failed' : 'pending' : editor ? 'ready' : 'pending')
   const retrySchedule = training.issue && <RefreshButton loading={training.loading} disabled={busy}
-    onRefresh={training.refresh} failure={!schedule ? training.issue : null} />
+    onRefresh={() => scheduleRecovery.retry(training.refresh)} failure={!schedule ? training.issue : null} />
   const unavailableSchedule = training.issue && <ContentError embedded title={training.issue} action={retrySchedule} />
   const scheduleUnchanged = scheduleEditor && schedule && schedule.version === scheduleEditor.base.version &&
     (scheduleEditor.type === 'order' || schedule.presets.find(preset => preset.id === scheduleEditor.id)?.version === scheduleEditor.base.presets.find(preset => preset.id === scheduleEditor.id)?.version)
   const confirmSchedule = scheduleUnchanged && !training.loading && training.writeIssueTone === 'warning' &&
     <Button disabled={busy} onClick={() => { training.clearWriteIssue(); training.refresh() }}>최신 일정 확인</Button>
   const retryRoutines = <>
-    <RefreshButton loading={state.status === 'loading'} disabled={busy} retryAt={state.retryAt} onRefresh={() => void controller.refresh()} />
+    <RefreshButton loading={state.status === 'loading'} disabled={busy} retryAt={state.retryAt} onRefresh={() => routinesRecovery.retry(() => void controller.refresh())} />
     <ErrorDetails details={state.issueDetails} />
   </>
   const retryEditor = editorFailure && <RefreshButton loading={editorFailure.attempt !== editorRetry}
-    failure={!editor ? editorFailure.message : null} onRefresh={() => setEditorRetry(value => value + 1)} />
+    failure={!editor ? editorFailure.message : null} onRefresh={() => editorRecovery.retry(() => setEditorRetry(value => value + 1))} />
   const writeIssue = !renaming && !deleting ? training.writeIssue : null
   const scheduleReadIssue = (schedule || scheduleEditor) && !training.loading ? training.issue : undefined
   const workspaceIssue = visible && !renaming && !deleting ? scheduleReadIssue ?? writeIssue
@@ -430,7 +436,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
         onDelete={publicDemo || protection === 'ACTIVE' ? undefined : () => { if (editor.routine) void deleteRoutine(editor.routine.id) }}
         retry={editorRefresh && (editorRefresh.failed || editorRefresh.retrying) &&
           <RefreshButton loading={!editorRefresh.failed} failure={editorRefresh.failed ? '최신 루틴을 불러오지 못했어요.' : null}
-            onRefresh={() => controller.retryRoutineRefresh(editor.routine!.id)} />} />}
+            onRefresh={() => routineRecovery.retry(() => controller.retryRoutineRefresh(editor.routine!.id))} />} />}
       {editor && !editor.readOnly && <RoutineForm key={editor.routine?.id ?? 'new'} routine={editor.routine} activities={activities}
         recentApi={enabled ? api : undefined} recentScope={state.scope} recordsRevision={state.recordsRevision}
         onSaved={(id, name) => {
@@ -464,7 +470,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
           onChange={event => setRenaming({ ...renaming, value: event.target.value, issue: undefined })} /></label>
         {(renaming.issue || training.writeIssue || training.issue) &&
           <p id="preset-name-issue" className="notice error" role="alert">{renaming.issue ?? training.writeIssue ?? training.issue}</p>}
-        {training.issue && <RefreshButton disabled={busy} loading={training.loading} onRefresh={training.refresh} />}
+        {training.issue && <RefreshButton disabled={busy} loading={training.loading} onRefresh={() => scheduleRecovery.retry(training.refresh)} />}
         {renameStale && schedule && (latestName
           ? <><p role="status">현재 저장 이름 · {latestName.name}</p>
             <button type="button" className="outline action-pill" disabled={scheduleBlocked} onClick={() => {
@@ -490,8 +496,8 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
       blocked={scheduleBlocked || !schedule?.presets.some(preset => preset.id === created?.presetId)}
       onDismiss={() => setCreated(null)} onAssign={openSchedule} />
     {confirmation}
-    <Toast toast={openFeedback.toast ?? readFeedback.toast ?? (visible && (!focused || editor?.readOnly) && !planPreset ? feedback.toast : null)}
-      onDismiss={openFeedback.toast ? openFeedback.dismiss : readFeedback.toast ? readFeedback.dismiss : feedback.dismiss} bottomClearance={focused ? '0px' : 'var(--tabs-height, 56px)'} />
+    <Toast toast={openFeedback.toast ?? readFeedback.toast ?? routinesRecovery.toast ?? scheduleRecovery.toast ?? editorRecovery.toast ?? routineRecovery.toast ?? (visible && (!focused || editor?.readOnly) && !planPreset ? feedback.toast : null)}
+      onDismiss={openFeedback.toast ? openFeedback.dismiss : readFeedback.toast ? readFeedback.dismiss : routinesRecovery.toast ? routinesRecovery.dismiss : scheduleRecovery.toast ? scheduleRecovery.dismiss : editorRecovery.toast ? editorRecovery.dismiss : routineRecovery.toast ? routineRecovery.dismiss : feedback.dismiss} bottomClearance={focused ? '0px' : 'var(--tabs-height, 56px)'} />
   </section>
 }
 export type WorkspaceActions = { switchWorkoutGeneration: (scope: Scope) => Promise<{ cleaned: boolean; settings?: WorkoutSettingsResponse }>; refreshTab: () => void; retryDeloadHome: () => void; canReload: (paint: () => Promise<boolean>, mode?: 'reload' | 'update') => Promise<boolean>; prepareRequiredUpdate: (stage: 'prepare' | 'verify') => Promise<boolean>; updateRecovery: () => Promise<UpdateRecovery | null>; flushMemos: () => Promise<boolean>; hasPendingLogout: () => Promise<boolean>; protectLogout: (mode: LogoutMode, submit: () => Promise<boolean>) => Promise<boolean> }
@@ -655,6 +661,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const [recordOpening, setRecordOpening] = useState<{ key: string; id: string; origin: unknown; trigger?: HTMLElement } | null>(null)
   const latestRecordRequest = useRef<typeof recordOpening>(null)
   const recordFeedback = useSuccessToast(accountReady ? 'record-open:' + tab : null)
+  const bootstrapRecovery = useReadRecoveryToast(auth.status === 'authenticated' && !auth.accountOpen ? auth.userId + ':' + tab : null,
+    state.status === 'loading' ? 'pending' : state.issue ? 'failed' : state.data ? 'ready' : 'pending')
   useLayoutEffect(() => {
     const cancel = () => { latestRecordRequest.current = null; setRecordOpening(null) }
     const unsubscribe = observeNavigation(cancel)
@@ -878,9 +886,10 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     bands: deloadBands(periodRecords.history ?? [], period, periodDay?.today),
     ready: !!periodRecords.history && !periodRecords.hasMore && !periodRecords.historyFailed,
     issue: periodRecords.historyFailed,
+    pending: periodRecords.historyPending,
     accessLost: periodRecords.historyAccessLost,
     retry: periodRecords.moreHistory,
-  }), [period, periodDay?.today, periodRecords.history, periodRecords.hasMore, periodRecords.historyFailed, periodRecords.historyAccessLost, periodRecords.moreHistory])
+  }), [period, periodDay?.today, periodRecords.history, periodRecords.hasMore, periodRecords.historyFailed, periodRecords.historyPending, periodRecords.historyAccessLost, periodRecords.moreHistory])
   const deloadRecent = periodRecords.sessions?.slice().reverse().flatMap(session => {
     const row = deloadRecordRow(session)
     return row && !state.deletedRecords?.has(row.id) ? [row] : []
@@ -1302,7 +1311,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     && auth.userId === state.scope?.userId && !state.revalidatingScope}><SearchExerciseDetails api={api} userId={state.scope?.userId} enabled={accountReady} onInvalid={controller.invalidateScope} workout={focused}>
     <Toast toast={deloadOpenFeedback.toast} onDismiss={deloadOpenFeedback.dismiss} />
     {state.revalidatingScope && state.issue && <ContentError title={state.issue} action={<>
-      <RefreshButton loading={state.status === 'loading'} retryAt={state.retryAt} onRefresh={() => void controller.refresh(true)} />
+      <RefreshButton loading={state.status === 'loading'} retryAt={state.retryAt} onRefresh={() => bootstrapRecovery.retry(() => void controller.refresh(true))} />
       <ErrorDetails details={state.issueDetails} />
     </>} />}
     {visible && !localSession && workoutNavigationIssue && <StatusNotice error>{workoutNavigationIssue}</StatusNotice>}
@@ -1334,7 +1343,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
           await startWorkout()
       })} /> : state.issue ? <ContentError title="홈을 불러오지 못했어요." description={state.issue}
         action={<div className="stack">
-          <RefreshButton loading={state.status === 'loading'} locked={reviewRecovery === 'pending'} retryAt={state.retryAt} onRefresh={() => void controller.refresh()} />
+          <RefreshButton loading={state.status === 'loading'} locked={reviewRecovery === 'pending'} retryAt={state.retryAt} onRefresh={() => bootstrapRecovery.retry(() => void controller.refresh())} />
           <ErrorDetails details={state.issueDetails} />
           {canRecoverReview && <>
             <p className="muted">이 브라우저의 검수 연결 정보와 다시 받을 수 있는 캐시를 정리해요.</p>
@@ -1396,7 +1405,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
           workoutApi={api} schedule={training.schedule} scheduleLoading={training.loading} scheduleIssue={training.issue} onRetrySchedule={training.refresh}
           dataRevision={dataRevision} sharedOverviewRevision={sharedOverviewRevision} refreshKey={[dataRevision,training.schedule?.appliedVersion,planningRevision,training.periodReadVersion].join(':')} onInvalid={controller.invalidateScope} onOpen={id => void openRecord(id)} />
           : state.issue ? <ContentError title="운동 기록을 불러오지 못했어요."
-            action={<RefreshButton loading={state.status === 'loading'} failure={state.issue} onRefresh={() => void controller.refresh()} />} />
+            action={<RefreshButton loading={state.status === 'loading'} failure={state.issue} onRefresh={() => bootstrapRecovery.retry(() => void controller.refresh())} />} />
             : <LoadingSkeleton layout="detail" label="운동 기록을 불러오고 있어요." />)}</div>
     {workoutLoading && <><RecordSubpageHeader title="운동 진행" onBack={leaveWorkout} backLabel="이전 화면으로" backDisabled={recheckingWorkoutLoad} />
       <ActionDialog kind="confirm" tone="critical" open={!!state.scope && (!!state.issue || recheckingWorkoutLoad) && dismissedWorkoutRoute !== workoutRoute}
@@ -1453,7 +1462,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     }} />}</div>
     {settingsDetail}
     <Toast toast={catalogFeedback.toast} onDismiss={catalogFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
-    <Toast toast={recordFeedback.toast} onDismiss={recordFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+    <Toast toast={recordFeedback.toast ?? bootstrapRecovery.toast} onDismiss={recordFeedback.toast ? recordFeedback.dismiss : bootstrapRecovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     {localOnly && !localSession && <button className="outline action-pill" onClick={() => void authentication.restore()}>같은 계정 인증 다시 확인</button>}
     {visible && state.issue && !accountReady && !(state.scope && (workoutLoading || focused && !editable)) && <button type="button" className="outline action-pill" onClick={async () => {
       await authentication.restore()

@@ -22,6 +22,8 @@ PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사�
 
 2026-12-18 v0.15.13부터 `--reuse-frontend`도 동일 소스의 Common Preview를 다시 빌드한다. Preview 문서의 `overload-preview-release`와 정적 진입 파일로 실제 제공 상태를 확인할 수 있다. 공식 검수는 [PC Common Preview](http://127.0.0.1:4175/common-ui-preview.html)와 [LAN HTTPS Common Preview](https://192.168.0.3:4176/common-ui-preview.html)를 사용한다. 4173은 같은 Preview 소스를 별도 합성 실행기로 제공한다. 버전 업데이트와 저장소·실제 인증 검증은 4175/4176의 제품 앱에서 수행한다. [검수 장애와 배포 확인](../../docs/engineering/reports/PRELAUNCH-PWA-STORAGE-INCIDENT-2026-12-18.md)
 
+2026-12-18 공개 전 UI/UX 검수 A는 공통 PC 4175 및 LAN HTTPS 4176에 v0.15.14, 최소 지원 v0.13.0으로 제공한다. 4173·4175·4176의 공통 Preview 토스트와 조회 실패·새로고침 예시도 v0.15.14로 갱신했다. 기존 전용 PostgreSQL 18.7·Flyway V83을 재사용한다. [변경 및 검증 현황](../../docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)
+
 2026-12-15 WORK 16 공식 앱 아이콘은 v0.10.3으로 제공한다. [PC 4175](http://127.0.0.1:4175/)와 [iPhone HTTPS 4176](https://192.168.0.3:4176/)은 같은 Worker와 정적 셸을 제공하며, 최소 지원 v0.4.1의 선택 업데이트를 사용한다. 현재 4176 서버 인증서는 192.168.0.3에 발급되었고 2027-03-04 14:23:49 KST까지 유효하다. `logs/common-review/overload-4175-review-ca.mobileconfig`가 현재 검수 CA와 일치한다. [검증 및 실기기 항목](../../docs/engineering/reports/WORK16-PWA-ICONS.md)
 
 2026-12-12 WORK 08 최종 마감에서 기존 PC 4175와 신뢰 CA를 사용하는 LAN HTTPS 4176에 v0.8.0을 배포했다. 서버 최신 지원은 v0.8.0, 최소 지원은 v0.4.1이다. 지원 범위의 기존 앱은 설정의 **버전 확인**에서 선택 업데이트를 적용할 수 있다. 배포 확인에는 공개 Smoke를 사용했다. [PC 4175](http://127.0.0.1:4175/) · [LAN HTTPS 4176](https://192.168.0.3:4176/) · [마감 검증](../../docs/engineering/reports/WORK08-PHASE-A-SESSION-AUDIT.md#work08-closeout)

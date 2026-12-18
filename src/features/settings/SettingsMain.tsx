@@ -6,6 +6,7 @@ import type { MouseEventHandler, ReactNode, Ref } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
@@ -33,7 +34,8 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
   const emailId = useId()
   const [storedEstimate, saveEstimate] = useCardioEstimate(userId ?? null)
   const accountFeedback = useReadErrorToast(account && !hidden && !accountLoading ? accountIssue : null)
-  const accountRetry = onRetryAccount && <RefreshButton loading={accountLoading} failure={!account ? accountIssue : null} onRefresh={onRetryAccount} />
+  const recovery = useReadRecoveryToast(hidden ? null : userId ?? 'review', accountLoading ? 'pending' : accountIssue || onRetryAccount ? 'failed' : account ? 'ready' : 'pending')
+  const accountRetry = onRetryAccount && <RefreshButton loading={accountLoading} failure={!account ? accountIssue : null} onRefresh={() => recovery.retry(onRetryAccount)} />
   const estimate = reviewEstimate?.value ?? storedEstimate
   const feedback = useSuccessToast(hidden ? null : 'settings:' + (userId ?? 'review'))
   const methods = account?.loginMethods ?? (account?.loginMethod ? [account.loginMethod] : [])
@@ -95,7 +97,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
       <SettingsRow icon="withdraw" title="회원 탈퇴" description="계정과 운동 데이터 삭제" onClick={onWithdraw} busy={busy} danger />
     </Card>}
     <Button className={styles.logout} pending={busy} aria-busy={logoutChecking || undefined} onClick={onLogout}><SettingsIcon name="logout" />로그아웃</Button>
-    <Toast toast={feedback.toast ?? accountFeedback.toast} onDismiss={feedback.toast ? feedback.dismiss : accountFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+    <Toast toast={feedback.toast ?? accountFeedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : accountFeedback.toast ? accountFeedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </section>
 }
 

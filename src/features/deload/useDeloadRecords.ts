@@ -16,6 +16,7 @@ export function useDeloadRecords(api: DeloadApi, scope: Scope | null, period: Pe
   const historyKey = owner + '|' + (period ? period.id + ':' + period.status : '')
   const [sessionRead, setSessionRead] = useState<SessionRead>()
   const [historyRead, setHistoryRead] = useState<HistoryRead>()
+  const [historyPendingKey, setHistoryPendingKey] = useState<string>()
   const historyFlight = useRef<AbortController | null>(null)
   const currentHistory = historyRead?.key === historyKey ? historyRead : undefined
   const currentSessions = sessionRead?.scopeKey === scopeKey ? sessionRead : undefined
@@ -39,9 +40,11 @@ export function useDeloadRecords(api: DeloadApi, scope: Scope | null, period: Pe
     if (!readHistory || !userId || generation === undefined || historyFlight.current) return
     const abort = new AbortController()
     historyFlight.current = abort
+    setHistoryPendingKey(historyKey)
     void readWithDeadline(abort.signal, signal => api.history({ userId, dataGeneration: generation }, offset, signal)).then(result => {
       if (historyFlight.current !== abort || abort.signal.aborted) return
       historyFlight.current = null
+      setHistoryPendingKey(undefined)
       setHistoryRead(previous => {
         const prior = offset && previous?.key === historyKey ? previous.periods ?? [] : []
         return { key: historyKey, periods: [...new Map([...prior, ...result.periods].map(row => [row.id, row])).values()], next: result.nextOffset }
@@ -49,6 +52,7 @@ export function useDeloadRecords(api: DeloadApi, scope: Scope | null, period: Pe
     }, error => {
       if (historyFlight.current !== abort || abort.signal.aborted) return
       historyFlight.current = null
+      setHistoryPendingKey(undefined)
       const boundary = boundaryError(error)
       const accessLost = boundary || readAccessDenied(error)
       if (boundary) onInvalid(error)
@@ -59,6 +63,7 @@ export function useDeloadRecords(api: DeloadApi, scope: Scope | null, period: Pe
   useEffect(() => () => {
     historyFlight.current?.abort()
     historyFlight.current = null
+    setHistoryPendingKey(undefined)
   }, [historyKey, readHistory])
   const historyOffset = !currentHistory ? 0 : currentHistory.failed ? null : currentHistory.next
   useEffect(() => {
@@ -72,7 +77,7 @@ export function useDeloadRecords(api: DeloadApi, scope: Scope | null, period: Pe
   return {
     sessions: currentSessions?.sessions, sessionsVerified, sessionFailed, retrySessions,
     history: currentHistory?.periods, historyFailed: !!currentHistory?.failed, historyAccessLost: !!currentHistory?.accessLost,
-    hasMore: currentHistory?.next != null, moreHistory,
+    historyPending: readHistory && historyPendingKey === historyKey, hasMore: currentHistory?.next != null, moreHistory,
   }
 }
 

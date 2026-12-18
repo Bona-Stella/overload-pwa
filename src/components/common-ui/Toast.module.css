@@ -23,7 +23,15 @@
 .toast[data-tone='warning'] { --toast-tone: var(--status-warning); }
 .toast[data-pass-through] { pointer-events: none; }
 .toast[data-pass-through] button.close { pointer-events: auto; }
-.toast p { color: var(--text-primary); font-size: 14px; line-height: 1.45; }
+.toast .message {
+  color: var(--text-primary);
+  font-family: var(--font-family-app);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 
 .toast button.close {
   display: grid;

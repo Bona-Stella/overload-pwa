@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { readWithDeadline } from '../../app/read-deadline.ts'
 import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
+import { Toast } from '../../components/common-ui/Toast.tsx'
+import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { RoutineDetail } from './RoutineDetail.tsx'
@@ -24,11 +26,14 @@ export function HandoffRoutine({ api, scope, routineId, definitions, activities,
     return () => abort.abort()
   }, [api, scope, routineId, retry, prepared])
   const detail = prepared ?? routine
-  if (detail) return <RoutineDetail routine={detail} exercises={definitions} activities={activities}
+  const recovery = useReadRecoveryToast([scope.userId, scope.dataGeneration, routineId].join(':'), detail ? 'ready' : routine === null ? 'failed' : 'pending')
+  if (detail) return <><RoutineDetail routine={detail} exercises={definitions} activities={activities}
     manufacturers={manufacturers} managementBlocked onBack={onBack} backLabel={backLabel ?? '운동 화면으로'} showSchedule={showSchedule} memosPrepared={memosPrepared} />
+    <Toast toast={recovery.toast} onDismiss={recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+  </>
   return <>
     <RecordSubpageHeader title="루틴 상세" onBack={onBack} backLabel={backLabel} />
     {routine === undefined ? <LoadingSkeleton layout="detail" label="루틴을 불러오고 있어요." />
-      : <ContentError title="루틴을 불러오지 못했어요." action={<RefreshButton onRefresh={() => { setRoutine(undefined); setRetry(value => value + 1) }} />} />}
+      : <ContentError title="루틴을 불러오지 못했어요." action={<RefreshButton onRefresh={() => recovery.retry(() => { setRoutine(undefined); setRetry(value => value + 1) })} />} />}
   </>
 }

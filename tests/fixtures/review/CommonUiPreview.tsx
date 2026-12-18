@@ -22,6 +22,7 @@ import { RefreshButton } from '../../../src/components/common-ui/RefreshButton.t
 import { reviewRead } from './review-read.ts'
 import { StatusTag, StatusText } from '../../../src/components/common-ui/StatusIndicator.tsx'
 import { Toast } from '../../../src/components/common-ui/Toast.tsx'
+import { useReadRecoveryToast } from '../../../src/components/common-ui/useReadRecoveryToast.ts'
 import type { ToastMessage } from '../../../src/components/common-ui/Toast.tsx'
 import { TagPickerExamples } from './TagPickerExamples.tsx'
 import styles from './CommonUiPreview.module.css'
@@ -46,6 +47,7 @@ function RefreshExamples() {
   const [recovered, setRecovered] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const request = useRef<AbortController | null>(null)
+  const recovery = useReadRecoveryToast(example ? 'preview-records' : null, refreshing ? 'pending' : recovered ? 'ready' : 'failed', '운동 기록을 불러왔어요.')
   useEffect(() => () => request.current?.abort(), [])
 
   const refresh = () => {
@@ -71,12 +73,13 @@ function RefreshExamples() {
   return <section aria-label="조회 실패·새로고침 예시" className="stack">
     <div className={styles.controls}>{Object.entries(refreshExamples).map(([key, label]) =>
       <ActionButton key={key} disabled={refreshing} aria-pressed={example === key && !recovered} onClick={() => {
+        if (recovery.toast) recovery.dismiss(recovery.toast.id)
         setExample(key as RefreshExample)
         setFailure(null)
         setRecovered(false)
       }}>{label}</ActionButton>)}</div>
-    {example && (recovered ? <Card><p>운동 기록을 불러왔어요.</p></Card>
-      : <ContentError title="운동 기록을 불러오지 못했어요." action={<RefreshButton loading={refreshing} failure={failure} onRefresh={refresh} />} />)}
+    {example && !recovered && <ContentError title="운동 기록을 불러오지 못했어요." action={<RefreshButton loading={refreshing} failure={failure} onRefresh={() => recovery.retry(refresh)} />} />}
+    <Toast toast={recovery.toast} onDismiss={recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </section>
 }
 

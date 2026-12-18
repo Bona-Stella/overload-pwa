@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.14', date: '2026-12-18', notes: [
+    { title: '조회와 알림', items: ['조회 실패 후 직접 새로고침에 성공하면 알림을 한 번 표시해요.', '성공·오류·주의·정보 알림의 글자 모양과 정렬을 통일했어요.'] },
+  ] },
   { version: '0.15.13', date: '2026-12-18', notes: [
     { title: '앱 업데이트와 로그아웃', items: ['이전 운동 저장소에 보호할 작업이 없는지 확인한 뒤 기존 기록을 유지하며 업데이트할 수 있어요.', '종료가 확인된 운동 사본은 로그아웃 확인을 막지 않아요.'] },
   ] },
