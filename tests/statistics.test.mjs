@@ -176,6 +176,20 @@ test('weekly summary displays 2.25 out of 4 and rounded 56 percent without addin
   const data=planned(),html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
   assert.match(html,/2\.25 \/ 4일/);assert.match(html,/56%/);assert.doesNotMatch(html,/아직 확인할 수 없습니다/)
 })
+test('activity summary shows zero only for a received empty total and keeps all decimal places', () => {
+  const render = data => renderToStaticMarkup(React.createElement(StatisticsView, {
+    data, planning: null, screen: 'activity', onScreen() {}, onOpen() {}, onHistory() {},
+  }))
+  const volume = html => html.match(/>총중량<\/span><strong>(.*?)<\/strong>/)?.[1]
+  assert.equal(volume(render(null)), '')
+  for (const total of [null, '0', '2190.00001', '9007199254740993.500001']) {
+    const data = fixture()
+    data.summary.volumeLoadKg = total
+    const expected = total === '2190.00001' ? '2,190.00001'
+      : total === '9007199254740993.500001' ? '9,007,199,254,740,993.500001' : '0'
+    assert.equal(volume(render(data)), expected + '<small>kg</small>')
+  }
+})
 test('schedule editor has seven routine or rest choices and the shared back header',()=>{
   const html=renderToStaticMarkup(React.createElement(ScheduleEditor,{state:weekly(),routines:[{id:OTHER,name:'routine',version:'0'}],busy:false,onSave(){},onCancel(){}}))
   assert.equal((html.match(/data-dropdown-label="[월화수목금토일]요일 루틴"/g)||[]).length,7);assert.match(html,/루틴 후보 필터/);assert.match(html,/aria-label="루틴으로"/);assert.match(html,/일정 저장/)

@@ -137,7 +137,7 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
       <div className={activityStyles.sectionHeading}><h2>운동량 요약</h2><span>선택 기간 전체</span></div>
       <div className={activityStyles.summaryGrid}>
         <Card><span>완료 세트</span><strong>{data && <>{format(data.summary.completedSets)}<small>세트</small></>}</strong></Card>
-        <Card><span>총중량</span><strong>{data && <>{format(data.summary.volumeLoadKg)}<small>kg</small></>}</strong></Card>
+        <Card><span>총중량</span><strong>{data && <>{format(data.summary.volumeLoadKg ?? '0', 6)}<small>kg</small></>}</strong></Card>
       </div>
     </section>
     <ActivityTrendPanel data={data} actualMuscles={planning?.actualGroups.byDimension.muscles} actualRegions={planning?.actualGroups.byDimension.region} reads={activityReads} overviewLoading={periodLoading} metric={metric} onMetric={setMetric} />

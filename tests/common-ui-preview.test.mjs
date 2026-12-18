@@ -47,6 +47,7 @@ test('update, deload and authentication previews use isolated service UI', { tim
 test('D-R02 error preview shows all 25 isolated product UI scenarios', { timeout: 90000 }, () => runPreview('error-ux'))
 
 test('WORK 03 common preview separates record modes and moves through actual and rest periods', { timeout: 90000 }, () => runPreview('work03'))
+test('activity total shows zero for empty records and keeps failed reads recoverable', { timeout: 60000 }, () => runPreview('activity-total'))
 test('WORK 03 calendar publishes complete months and blocks background controls', { timeout: 90000 }, () => runPreview('calendar'))
 test('WORK 03 calendar keeps header coordinates through four, five and six rows', { timeout: 90000 }, () => runPreview('calendar-anchor'))
 test('WORK 03 history publishes searches atomically', { timeout: 90000 }, () => runPreview('history-controls'))
@@ -1293,6 +1294,28 @@ async function openPreview() {
       await toggle()
       assert.deepEqual(await colors(), [mint, '100%', red], 'resuming preserves the chosen progress')
       assert.deepEqual(exceptions, [])
+      return
+    }
+    if (focus === 'activity-total') {
+      await send('Page.navigate', { url: url + '?work03=1&record-loading=1' })
+      const total = '[aria-label="운동량 요약"] section:last-child strong'
+      const selectRead = value => evaluate(`(() => {
+        const select = document.querySelector('.record-preview-controls select')
+        select.value = '${value}'
+        select.dispatchEvent(new Event('change', { bubbles: true }))
+      })()`)
+      await click('운동 현황')
+      await waitFor(() => evaluate(`document.querySelector('${total}')?.textContent === ''`), 'unreceived activity total')
+      await selectRead('error')
+      await waitFor(() => evaluate(`document.querySelector('[data-activity-state="error"]')?.innerText.includes('운동량 요약')`), 'activity read failed')
+      assert.equal(await evaluate(`document.querySelector('${total}').textContent`), '')
+      await selectRead('empty')
+      await waitFor(() => evaluate(`document.querySelector('${total}')?.textContent === '0kg'`), 'confirmed empty activity total')
+      await selectRead('normal')
+      await waitFor(() => evaluate(`(() => {
+        const value = document.querySelector('${total}')?.textContent
+        return value?.endsWith('kg') && value !== '0kg' && !value.startsWith('—')
+      })()`), 'measured activity total')
       return
     }
     if (focus === 'work03') {

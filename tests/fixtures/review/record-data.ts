@@ -10,6 +10,8 @@ import { addDays, weekDates } from '../../../src/features/home/model.ts'
 import { reviewToday, scope } from './routine-samples.ts'
 import type { DeloadBand } from '../../../src/features/deload/presentation.ts'
 import { browseExercises } from '../../../src/features/workout-online/catalog-browse.ts'
+import { setVolume } from '../../../src/features/workout-online/record-summary.ts'
+import { sumDecimals } from '../../../src/features/statistics/display-decimal.ts'
 
 const uid = (n: number) => '20000000-0000-4000-8000-' + String(n).padStart(12,'0')
 function sampleMonth(offset: number) {
@@ -123,19 +125,25 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
    })
   })
  }
- const facts=sessions.flatMap(s=>s.initialPlan.weightExercises.map(e=>{const rows=s.snapshot.state.performedSets.filter(f=>f.sessionExerciseId===e.sessionExerciseId);return {id:e.standardExerciseId,date:s.workoutDate,lastPerformedAt:rows.map(row=>row.completedAt).sort().at(-1),actual:rows.length,planned:e.setCount,reps:rows.reduce((n,f)=>n+f.reps,0),volume:rows.reduce((n,f)=>n+Number(f.weightKg)*f.reps,0)}}))
+ const facts = sessions.flatMap(session => session.initialPlan.weightExercises.map(exercise => {
+  const rows = session.snapshot.state.performedSets.filter(set => set.sessionExerciseId === exercise.sessionExerciseId)
+  const semantics = session.loadSemanticsByExercise?.[exercise.sessionExerciseId]
+  return { id: exercise.standardExerciseId, date: session.workoutDate,
+   lastPerformedAt: rows.map(set => set.completedAt).sort().at(-1), actual: rows.length, planned: exercise.setCount,
+   reps: rows.reduce((count, set) => count + set.reps, 0), volume: sumDecimals(rows.map(set => setVolume(set, semantics))) }
+ }))
  const aggregate=(rows:typeof facts,plan=false):AnalysisData=>{
   const row=(id:string,name:string,group=''):AnalysisRow=>({id,name,group,actual:'0',planned:'0',volume:'0'})
   const frontBack=[row('FRONT','전면'),row('BACK','후면')],ppl=['PUSH','PULL','LEGS'].map(n=>row(n,n)),groups=Object.entries(muscleGroups).map(([id,name])=>row(id,name)),muscleRows=muscles.map(m=>({...row(m.id,m.name,m.groupCode),...(plan?{growthGuide:{baseline:{min:4,max:12},focus:{min:8,max:16},grade:null}}:{})}))
   for(const f of rows){const index=definitions.findIndex(d=>d.id===f.id);if(index<0)continue;const spec=specs[index];const targets=[frontBack.find(r=>r.id===spec[2])!,ppl.find(r=>r.id===spec[3])!,groups.find(r=>r.id===spec[1])!]
-   for(const r of targets){r.actual=String(Number(r.actual)+f.actual);r.planned=String(Number(r.planned)+f.planned);r.volume=String(Number(r.volume)+f.volume)}
-   for(const m of definitions[index].muscles??[]){const r=muscleRows.find(r=>r.id===m.id)!;const factor=m.role==='PRIMARY'?1:.5;r.actual=String(Number(r.actual)+f.actual*factor);r.planned=String(Number(r.planned)+f.planned*factor);if(m.role==='PRIMARY')r.volume=String(Number(r.volume)+f.volume)}
+   for(const r of targets){r.actual=String(Number(r.actual)+f.actual);r.planned=String(Number(r.planned)+f.planned);r.volume=sumDecimals([r.volume ?? '0',f.volume])}
+   for(const m of definitions[index].muscles??[]){const r=muscleRows.find(r=>r.id===m.id)!;const factor=m.role==='PRIMARY'?1:.5;r.actual=String(Number(r.actual)+f.actual*factor);r.planned=String(Number(r.planned)+f.planned*factor);if(m.role==='PRIMARY')r.volume=sumDecimals([r.volume ?? '0',f.volume])}
   }
   const muscleGroupSubtotals=Object.fromEntries(Object.keys(muscleGroups).map(group=>[group,String(muscleRows.filter(row=>row.group===group).reduce((total,row)=>total+Number(row.planned),0))]))
   return {frontBack,ppl,groups,muscles:muscleRows,muscleGroupSubtotals,total:String(rows.reduce((n,r)=>n+(plan?r.planned:r.actual),0)),issues:['합성 시연 데이터 · 상위 분류는 검수된 운동 분류로 독립 집계. 세부 근육만 PRIMARY 1.0 / SECONDARY 0.5.'+(plan?' ▼ 시작 4 · 최대 12세트는 UI 검토용 합성 가이드입니다.':'')]}
  }
  const inRange=(date:string,range:Period)=>date>=range.fromDate&&date<range.toDateExclusive
- const weightStats=(rows:typeof facts):WeightStats=>({plannedSets:String(rows.reduce((n,r)=>n+r.planned,0)),completedSets:String(rows.reduce((n,r)=>n+r.actual,0)),reps:String(rows.reduce((n,r)=>n+r.reps,0)),volumeLoadKg:String(rows.reduce((n,r)=>n+r.volume,0)),setsWithoutVolume:'0'})
+ const weightStats=(rows:typeof facts):WeightStats=>({plannedSets:String(rows.reduce((n,r)=>n+r.planned,0)),completedSets:String(rows.reduce((n,r)=>n+r.actual,0)),reps:String(rows.reduce((n,r)=>n+r.reps,0)),volumeLoadKg:rows.some(row => row.actual > 0) ? sumDecimals(rows.map(row => row.volume)) : null,setsWithoutVolume:'0'})
  const week=weekDates(reviewToday), range={fromDate:week[0],toDateExclusive:addDays(week[6],1)}
  const growth = definitions.slice(0,5).flatMap((e,i)=>{
    if(i===2)return []
@@ -202,7 +210,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
     })}
   },
   actual:aggregate(facts.filter(f=>inRange(f.date,range))),
-  plan:preset=>{const p=schedule.presets.find(p=>p.id===preset);const rows=(p?.assignments??[]).flatMap(a=>{const r=routines.find(r=>r.id===a.routineId);return (r?.weightPlacements.filter(p=>!p.deletedAt)??[]).flatMap(e=>{const at=definitions.findIndex(d=>d.id===e.standardExerciseId);return at<0?[]:[{id:definitions[at].id,date:reviewToday,lastPerformedAt:undefined,actual:0,planned:e.setCount,reps:0,volume:0}]})});const plannedWorkoutDays=(p?.assignments??[]).filter(a=>routines.some(r=>r.id===a.routineId&&
+  plan:preset=>{const p=schedule.presets.find(p=>p.id===preset);const rows=(p?.assignments??[]).flatMap(a=>{const r=routines.find(r=>r.id===a.routineId);return (r?.weightPlacements.filter(p=>!p.deletedAt)??[]).flatMap(e=>{const at=definitions.findIndex(d=>d.id===e.standardExerciseId);return at<0?[]:[{id:definitions[at].id,date:reviewToday,lastPerformedAt:undefined,actual:0,planned:e.setCount,reps:0,volume:'0'}]})});const plannedWorkoutDays=(p?.assignments??[]).filter(a=>routines.some(r=>r.id===a.routineId&&
     [...r.weightPlacements,...r.cardioPlacements].some(placement=>!placement.deletedAt))).length
    return {...aggregate(rows,true),plannedWorkoutDays}},
   performed:(range, query, region)=>browseExercises(definitions, query, region).flatMap((definition):PerformedExercise[]=>{
@@ -224,7 +232,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
     }
    })())
    const total = (rows:typeof facts)=>({completedSets:String(rows.reduce((sum,row)=>sum+row.actual,0)),
-    volumeKg:filtered.length?String(rows.reduce((sum,row)=>sum+row.volume,0)):null})
+    volumeKg:filtered.length?sumDecimals(rows.map(row=>row.volume)):null})
    const days:ActivityTrend['days']=[]
    for(let date=range.fromDate;date<range.toDateExclusive;date=addDays(date,1)) days.push({date,...total(filtered.filter(row=>row.date===date))})
    return {...scope, range, dimension:selection.dimension,target:selection.target ?? null,days,totals:total(filtered)}

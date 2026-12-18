@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.17', date: '2026-12-18', notes: [
+    { title: '운동 현황 총중량', items: ['조회한 기간에 합산할 웨이트 중량이 없으면 0 kg으로 표시해요.', '맨몸 운동의 추가 중량 0 kg을 운동량 추이에서도 확인할 수 있어요.'] },
+  ] },
   { version: '0.15.16', date: '2026-12-18', notes: [
     { title: '홈 첫 루틴 안내', items: ['주간 일정에 아직 루틴을 배정하지 않았을 때 홈 안내 카드가 내용에 맞는 높이로 표시돼요.'] },
   ] },
