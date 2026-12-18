@@ -44,7 +44,9 @@ test('cardio validation keeps optional measurements and explains invalid actual 
   assert.deepEqual(cardioCompletionInput({...draft,speed:'12',speedSource:'manual'},'TREADMILL',300000).measurement,
     {actualSpeedKmh:'12',distanceSource:null,actualInclinePercent:null})
   assert.equal(cardioCompletionInput({...draft,speed:'12',speedSource:'manual'},'TREADMILL',300000).distanceKm,null)
-  assert.throws(()=>cardioCompletionInput({...draft,bpm:'301'},'TREADMILL',1000),/20~250 BPM/)
+  for (const bpm of ['140', '301']) {
+    assert.equal(cardioCompletionInput({...draft,bpm},'TREADMILL',1000).averageBpm, null)
+  }
 })
 test('applied order and stable exercise IDs survive mapping, completion and navigation',()=>{
   let w=local();addWeight(w,EXERCISE,'추가',()=>OTHER)

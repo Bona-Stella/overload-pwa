@@ -839,8 +839,8 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
       const recordGrid = `[aria-label="유산소 수행"] ${actualGrid}`
       await wait(() => evaluate(`!!document.querySelector('${recordGrid}')`))
       const measurements = await evaluate(`document.querySelector('${recordGrid}').textContent`)
-      assert.match(measurements, /실제 활동 시간20:30실제 거리3\.234567 km.*평균 속도6\.1 km\/h평균 심박수142 BPM실제 경사도—/)
-      assert.doesNotMatch(measurements, /자동 기록|자동 측정 원본|직접 입력 거리|수정됨/)
+      assert.match(measurements, /실제 활동 시간20:30실제 거리3\.234567 km.*평균 속도6\.1 km\/h실제 경사도—/)
+      assert.doesNotMatch(measurements, /자동 기록|자동 측정 원본|직접 입력 거리|수정됨|평균 심박수|BPM/)
     }
     await evaluate(`document.querySelector('button[aria-label="운동 기록 메뉴"]').click()`)
     await evaluate(`(${findButton('기록 정정')}).click()`)
@@ -850,15 +850,21 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
     assert.ok(await accessible('button', '실제 활동 시간 편집'))
     assert.match(await evaluate('document.querySelector(\'[aria-label="수행 정정"]\').textContent'), /자동 측정 원본 00:20:00.*자동 기록으로 복원/)
     assert.match(await evaluate('document.querySelector(".duration-wheels").textContent'), /30 초/)
+    assert.equal(await evaluate(`(() => {
+      const bpm = document.querySelector('button[aria-label="평균 심박수 (BPM)"]')
+      return bpm?.disabled && !bpm.textContent.includes('142')
+    })()`), true)
     await evaluate(`document.querySelector('button[aria-label="평균 심박수 (BPM)"]').click()`)
+    assert.equal(await evaluate(`!!document.querySelector('${topDialog}')`), false)
+    await evaluate(`document.querySelector('button[aria-label="실제 경사도 (%)"]').click()`)
     await clickInDialog('직접 입력')
-    await editDecimal('143')
+    await editDecimal('3.125')
     await evaluate(`(${findButton('적용')}).click()`)
     assert.equal(await evaluate('!!window.cardioSurface.correction'),false)
     await evaluate(`(${findButton('변경사항 저장')}).click()`)
     await wait(() => evaluate('!!window.cardioSurface.correction'))
     assert.deepEqual(await evaluate(`(({activeMs,distanceKm,averageBpm,measurement})=>({activeMs,distanceKm,averageBpm,measurement}))(window.cardioSurface.correction)`),
-      {averageBpm:143}, 'a BPM correction preserves the untouched precise measurements by omission')
+      {measurement:{actualInclinePercent:'3.125'}}, 'an incline correction omits disabled BPM and preserves untouched precise measurements')
     await t.test('actual cardio fields fit all three record views and restore only inside the time editor', async () => {
       for (const width of [320, 393, 430]) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: true })

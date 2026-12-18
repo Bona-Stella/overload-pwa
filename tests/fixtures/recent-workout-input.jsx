@@ -274,24 +274,24 @@ async function workoutCases() {
   await controller.change(w => { w.timers[cardioId].reviewing = false })
   await until(() => !!footerButton('유산소 완료'), 'cardio review cancelled')
   footerButton('유산소 완료').click()
-  await until(() => cardioFields()[2]?.includes('140'), 'cardio reference')
-  const initial = ['2.5 km', '6.0 km/h', '140 BPM']
+  await until(() => cardioFields()[0]?.includes('2.5'), 'cardio reference')
+  const initial = ['2.5 km', '6.0 km/h', '— BPM']
   check('opening a new review uses the available history without adding to measured time', local.timers[cardioId], measured)
   render(4)
-  check('cardio distance, speed and heart rate keep the published candidates during refresh',
+  check('cardio distance and speed keep the published candidates while heart rate stays disabled',
     cardioFields(), initial)
-  controller.cardioDraft(cardioId, { bpm: '121', bpmConfirmed: true, incline: '0' })
+  controller.cardioDraft(cardioId, { incline: '0' })
   await controller.settled()
   cardio.requests.at(-1).answer(cardioResponse('4', '8', 150))
   await tick()
   check('late cardio reference leaves the open candidates and confirmed fields intact',
-    [cardioFields(), button('실제 경사도 (%)')?.textContent], [['2.5 km', '6.0 km/h', '121 BPM'], '0.0 %'])
+    [cardioFields(), button('실제 경사도 (%)')?.textContent], [['2.5 km', '6.0 km/h', '— BPM'], '0.0 %'])
   const cancelReview = [...document.querySelectorAll('[data-swipe-current] button')].find(button => button.textContent === '완료 취소 · 일시정지로 돌아가기')
   cancelReview.click()
   await until(() => !reviewVisible() && !!footerButton('유산소 완료'), 'cancel completed review')
   footerButton('유산소 완료').click()
   await until(() => cardioFields()[0]?.includes('4.0'), 'review with latest reference')
-  check('confirming again uses the latest valid candidates and preserves manual heart rate', cardioFields(), ['4.0 km', '8.0 km/h', '121 BPM'])
+  check('confirming again uses the latest valid candidates and keeps heart rate empty', cardioFields(), ['4.0 km', '8.0 km/h', '— BPM'])
   footerButton('유산소 기록 확정').click()
   await until(() => local.snapshot.cardioResults.length === 1, 'cardio completion')
   const actual = local.snapshot.cardioResults[0].result
@@ -299,11 +299,11 @@ async function workoutCases() {
   sealSnapshot(completed)
   check('cardio saves time and manual fields, leaves candidates unconfirmed',
     [actual.activeMs, actual.distanceKm, actual.measurement.actualSpeedKmh, actual.averageBpm, actual.measurement.actualInclinePercent],
-    [Number(roundedDurationMs(measured.accumulatedMs)) * 1000, null, null, 121, '0'])
+    [Number(roundedDurationMs(measured.accumulatedMs)) * 1000, null, null, null, '0'])
   check('the outgoing snapshot uses the same completed cardio values',
     JSON.parse(completed.pendingSnapshot.requestJson).snapshot.cardioResults[0].result, actual)
   for (const [caseName, finishRead, expected] of [
-    ['partial cardio record', request => request.answer(cardioResponse(null, null, 148)), ['—', '—', '148 BPM']],
+    ['partial cardio record', request => request.answer(cardioResponse(null, null, 148)), ['—', '—', '— BPM']],
     ['no cardio record', request => request.answer(({ key }) => ({ key, previous: null })), ['—', '—', '— BPM']],
     ['failed cardio lookup', request => request.reject(Object.assign(Error('unavailable'), { status: 503 })), ['—', '—', '— BPM']],
   ]) {
@@ -534,8 +534,8 @@ async function stairsCases() {
     onEdit={() => {}} onDraft={() => {}} onCancelReview={() => {}} onUndo={() => {}}
     cardio={{ id, plan, draft: { ...cardioMeasurementDraft(result), correctedSeconds: null }, phase: 'completed', result }} />))
   const metrics = document.querySelector('[aria-label="실제 완료 기록"]')
-  check('stairs record displays actual time and average heart rate',
-    [...metrics.querySelectorAll('dt')].map(field => field.textContent), ['실제 활동 시간', '평균 심박수'])
+  check('stairs record displays actual time and hides obsolete heart rate',
+    [...metrics.querySelectorAll('dt')].map(field => field.textContent), ['실제 활동 시간'])
 }
 try {
   await staleDetailCase()

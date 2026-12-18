@@ -13,7 +13,7 @@ test('recent workout input in isolated Chromium', async t => {
   const executable = chromeExecutable()
   const bundle = await build({ configFile: false, envDir: false, logLevel: 'error', build: {
     write: false, minify: false, lib: { entry: resolve('tests/fixtures/recent-workout-input.jsx'), formats: ['es'] },
-  }, define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env.VITE_CARDIO_AVERAGE_BPM_ENABLED': '"true"' }, esbuild: { jsx: 'automatic' } })
+  }, define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env.VITE_CARDIO_AVERAGE_BPM_ENABLED': '"false"' }, esbuild: { jsx: 'automatic' } })
   const chunks = bundle[0].output.filter(file => file.type === 'chunk')
   const css = bundle[0].output.find(file => file.type === 'asset' && file.fileName.endsWith('.css'))
   const entry = chunks.find(file => file.isEntry)

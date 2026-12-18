@@ -19,7 +19,7 @@ const near = (actual, expected) => Math.abs(actual - expected) < 0.1
 function checkGrid(record, fields, context) {
   const grid = record.getBoundingClientRect()
   const rowGap = parseFloat(getComputedStyle(record).rowGap)
-  const dividerColor = getComputedStyle(fields[1]).borderInlineStartColor
+  const dividerColor = fields.length > 1 ? getComputedStyle(fields[1]).borderInlineStartColor : null
   const cells = fields.map(cell => cell.getBoundingClientRect())
   require(near(cells[0].top, grid.top) && near(cells.at(-1).bottom, grid.bottom), `${context} grid height`)
   fields.forEach((field, index) => {
@@ -70,16 +70,16 @@ function checkRecordText(record, fields, context) {
 }
 
 export async function checkCardioRecord(width) {
-  const time = '실제 활동 시간', distance = '실제 거리', speed = '평균 속도', bpm = '평균 심박수', incline = '실제 경사도'
+  const time = '실제 활동 시간', distance = '실제 거리', speed = '평균 속도', incline = '실제 경사도'
   const cases = {
-    default: [[time, '20:30'], [distance, '3.234567 km'], [speed, '6.1 km/h'], [bpm, '142 BPM'], [incline, '—']],
-    long: [[time, '24:00:00'], [distance, '499.123456 km'], [speed, '6.1 km/h'], [bpm, '142 BPM'], [incline, '—']],
-    zero: [[time, '20:30'], [distance, '0.0 km'], [speed, '0.0 km/h'], [bpm, '—'], [incline, '0.0 %']],
-    bike: [[time, '20:30'], [distance, '0.0 km'], [speed, '0.0 km/h'], [bpm, '—']],
-    outdoor: [[time, '20:30'], [distance, '0.0 km'], [speed, '0.0 km/h'], [bpm, '—']],
-    stairs: [[time, '20:30'], [bpm, '—']],
-    other: [[time, '20:30'], [bpm, '—']],
-    rounded: [[time, '0:01'], [distance, '0.002222 km'], [speed, '8.0 km/h'], [bpm, '—'], [incline, '0.0 %']],
+    default: [[time, '20:30'], [distance, '3.234567 km'], [speed, '6.1 km/h'], [incline, '—']],
+    long: [[time, '24:00:00'], [distance, '499.123456 km'], [speed, '6.1 km/h'], [incline, '—']],
+    zero: [[time, '20:30'], [distance, '0.0 km'], [speed, '0.0 km/h'], [incline, '0.0 %']],
+    bike: [[time, '20:30'], [distance, '0.0 km'], [speed, '0.0 km/h']],
+    outdoor: [[time, '20:30'], [distance, '0.0 km'], [speed, '0.0 km/h']],
+    stairs: [[time, '20:30']],
+    other: [[time, '20:30']],
+    rounded: [[time, '0:01'], [distance, '0.002222 km'], [speed, '8.0 km/h'], [incline, '0.0 %']],
   }
   let checked = 0
   for (const view of ['completed', 'summary', 'detail']) {

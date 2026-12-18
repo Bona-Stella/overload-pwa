@@ -138,7 +138,7 @@ test('immediate summary uses the original set count and shows only saved cardio 
  assert.match(mixed,/20:00.*2\.5<\/span><small> km<\/small>/)
  assert.doesNotMatch(mixed,/직접 입력 거리/)
  assert.match(mixed,/<dt>평균 속도<\/dt><dd><span>7\.5<\/span><small> km\/h<\/small>/)
- assert.match(mixed,/<dt>평균 심박수<\/dt><dd><span data-numeric-value="empty" aria-label="미입력">—/)
+ assert.doesNotMatch(mixed,/평균 심박수|BPM/)
  assert.doesNotMatch(mixed,/경사도|운동 기록 메뉴|운동 기록 상세|<h2>중량 검토<\/h2>|중량 검토 결과를 확인하지 못했습니다/)
 
  s.initialPlan.weightExercises=[]
@@ -224,7 +224,7 @@ test('detail labels cardio values and shows only the confirmed time with its cor
   assert.match(html,/<dt>실제 거리<\/dt><dd><span>2\.5<\/span><small> km<\/small>/)
   assert.doesNotMatch(html,/직접 입력 거리/)
   assert.match(html,/<dt>평균 속도<\/dt><dd><span>7\.5<\/span><small> km\/h<\/small>/)
-  assert.match(html,/<dt>평균 심박수<\/dt><dd><span>125<\/span><small> BPM<\/small>/)
+  assert.doesNotMatch(html,/평균 심박수|125 BPM/)
   assert.match(html, corrected ? /<dt>실제 활동 시간<\/dt><dd><span data-numeric-value="modified">20:00/ : /<dt>실제 활동 시간<\/dt><dd><span>20:00/)
   assert.doesNotMatch(html,/\(수정\)|자동 기록|자동 측정 원본/)
   assert.deepEqual(s,before)
@@ -252,11 +252,12 @@ test('record metrics retain exact distance and display only actual values with g
  assert.match(html,/<dt>평균 속도<\/dt><dd><span>8\.1<\/span><small> km\/h<\/small>/)
  assert.doesNotMatch(html,/512345|123456/)
  assert.deepEqual(s,before)
- assert.match(html,/심박수 120–160.*BPM.*케이던스 180.*SPM 이하/)
+ assert.match(html,/케이던스 180.*SPM 이하/)
+ assert.doesNotMatch(html,/심박수|BPM/)
  assert.match(html,/거리 목표 미달/)
  assert.doesNotMatch(html,/강도 목표 미달/)
  assert.match(html,/data-kind="corrected">수정됨/)
- assert.match(html,/<dt>평균 심박수<\/dt><dd><span data-numeric-value="empty" aria-label="미입력">—/)
+ assert.doesNotMatch(html,/<dt>평균 심박수<\/dt>/)
  assert.doesNotMatch(html,/십자|전체 운동 시간 일부 확인/)
 })
 
@@ -317,7 +318,8 @@ test('unchanged seconds, manual edits and explicit automatic restore have distin
     record.result = { timerMs, activeMs, corrected, distanceKm: null, averageBpm: null }
     const draft = newCorrection(server, record)
     assert.equal(correctionRequest(draft), null)
-    for (const fields of [{ bpm: '130' }, { measurements: { ...draft.measurements, speed: '8' } },
+    assert.equal(correctionRequest({ ...draft, bpm: '130' }), null)
+    for (const fields of [{ measurements: { ...draft.measurements, speed: '8' } },
       { measurements: { ...draft.measurements, incline: '1' } }, { measurements: { ...draft.measurements, distance: '2', distanceSource: 'manual' } }]) {
       const [patch] = correctionRequest({ ...draft, ...fields }).cardioCorrections
       assert.equal('activeMs' in patch || 'corrected' in patch || 'timerMs' in patch, false)
@@ -365,12 +367,14 @@ test('one batch projects edits and deletion separately from its versioned reques
   const drafts=new Map([
     [first.id, {...newCorrection(server,first),reps:String(first.reps+1)}],
     [second.id, {...newCorrection(server,second),reps:String(second.reps+1)}],
-    [cardio.id, {...newCorrection(server,cardio),bpm:'130'}],
+    [cardio.id, {...newCorrection(server,cardio),bpm:'130',measurements:{distance:'3',speed:'',distanceSource:'manual'}}],
   ])
   const batch=batchCorrection(server,drafts,new Set([second.id]))
   assert.equal(batch.body.expectedVersion,server.version)
   assert.deepEqual(batch.body.setCorrections.map(record=>record.id),[first.id])
   assert.deepEqual(batch.body.cardioCorrections.map(record=>record.id),[cardio.id])
+  assert.equal(batch.body.cardioCorrections[0].distanceKm,'3')
+  assert.equal('averageBpm' in batch.body.cardioCorrections[0],false)
   assert.deepEqual(batch.body.deletedPerformedSetIds,[second.id])
   assert.equal(batch.display.snapshot.state.performedSets.length,server.snapshot.state.performedSets.length)
   assert.equal(batch.display.snapshot.state.performedSets[1].reps,second.reps+1)
@@ -390,12 +394,14 @@ test('a batch keeps two cardio drafts and two weight corrections independent', (
   const drafts=new Map([
     [first.id,{...newCorrection(server,first),reps:'21'}],
     [second.id,{...newCorrection(server,second),reps:'22'}],
-    [cardio.id,{...newCorrection(server,cardio),bpm:'130'}],
-    [next.id,{...newCorrection(server,next),bpm:'150'}],
+    [cardio.id,{...newCorrection(server,cardio),bpm:'130',measurements:{distance:'3',speed:'',distanceSource:'manual'}}],
+    [next.id,{...newCorrection(server,next),bpm:'150',measurements:{distance:'4',speed:'',distanceSource:'manual'}}],
   ])
   const result=batchCorrection(server,drafts,new Set())
   assert.equal(result.errors.size,0)
   assert.deepEqual(result.body.setCorrections.map(row=>row.reps),[21,22])
-  assert.deepEqual(result.body.cardioCorrections.map(row=>row.averageBpm),[130,150])
-  assert.deepEqual(result.preview.snapshot.state.cardioResults.map(row=>row.result.averageBpm),[130,150])
+  assert.deepEqual(result.body.cardioCorrections.map(row=>row.distanceKm),['3','4'])
+  assert.ok(result.body.cardioCorrections.every(row => !('averageBpm' in row)))
+  assert.deepEqual(result.preview.snapshot.state.cardioResults.map(row=>row.result.distanceKm),['3','4'])
+  assert.deepEqual(result.preview.snapshot.state.cardioResults.map(row=>row.result.averageBpm),[null,null])
 })

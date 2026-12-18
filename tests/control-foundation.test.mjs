@@ -108,7 +108,7 @@ test('goal rows show configured values only, with shared precision and exact par
     ['18:08', undefined], ['5.1', 'km'], ['6:55', '분/km'], ['0.0', '%'],
   ])
   assert.deepEqual(cardioRangeValues(plan).map(row => [row.value, row.unit]), [
-    ['160', 'BPM 이하'], ['155', 'SPM 이상'],
+    ['155', 'SPM 이상'],
   ])
   const incomplete = { ...plan, targetDistanceKm: null, intensity: null, inclinePercent: null, heartRateBpm: undefined, cadence: undefined }
   assert.deepEqual(cardioGoalValues(incomplete), [{ label: '목표 시간', value: '18:08' }])
@@ -122,9 +122,9 @@ test('goal rows show configured values only, with shared precision and exact par
   assert.equal(cardioPlan(draft).intensity.value, '6.916667')
 })
 
-test('both goal ranges allow independent endpoints and display equal endpoints once', () => {
+test('cadence allows independent endpoints while disabled target heart rate stays out of the plan', () => {
   const plan = { ...cardioPlan({ ...emptyCardio(), kind: 'BIKE', name: '사이클', seconds: '60' }) }
-  for (const [field, unit] of [['heartRateBpm', 'BPM'], ['cadence', 'RPM']]) {
+  for (const [field, unit] of [['cadence', 'RPM']]) {
     for (const [min, max, value, suffix] of [
       ['', '', null, null],
       ['120', '', '120', ' 이상'],
@@ -138,4 +138,7 @@ test('both goal ranges allow independent endpoints and display equal endpoints o
     }
     assert.throws(() => parseGoalRange(field, { min: '160', max: '120' }), /최소값은 최대값 이하여야/)
   }
+  const disabled = cardioPlan({ ...draftCardio(plan), heartRateBpm: { min: '120', max: '160' } })
+  assert.equal(disabled.heartRateBpm, undefined)
+  assert.deepEqual(cardioRangeValues(disabled), [])
 })
