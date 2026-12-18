@@ -9,9 +9,11 @@ const guards = new Map<Guard, string | undefined>()
 const tabKeys = new Set<string>()
 let current: Entry | null = null
 let currentPath = ''
+let pageMotion = { revision: 0, animated: false }
 let rollback: { index: number; dialog?: string; scrollTop?: number } | null = null
 let checking = false
 let requested: Entry | null = null
+let requestedFromApp = false
 let backRequested = false
 let closeOnly = false
 const deferredNavigation: (() => void)[] = []
@@ -30,6 +32,7 @@ function stripRetiredAccount(entry: Entry): Entry {
 }
 const read = (): Entry => stripRetiredAccount(window.history.state?.overloadNavigation ?? { index: 0, values: {} })
 const publish = () => listeners.forEach(listener => listener())
+export const screenPathname = () => current ? currentPath : window.location.pathname
 const generalChild = /^(exercise-detail:|records:|record-detail:|routine-plan:|routine-editor:|routine-schedule:|routine-export-preview:|account-devices:|review-settings$|review-record$)/
 
 function screenValue(key: string, value: unknown) {
@@ -58,15 +61,24 @@ function keepsWorkoutScroll(entry: Entry) {
   return Object.entries(entry.values).some(([key, value]) => isWorkoutView(key) && !!value || isFinishSummary(key, value))
 }
 
-function activate(next: Entry) {
+function activate(next: Entry, animate = true) {
   const path = window.location.pathname
-  const previous = current!.values
-  const changed = path !== currentPath || [...new Set([...Object.keys(previous), ...Object.keys(next.values)])].some(key =>
+  const previousEntry = current!
+  const previous = previousEntry.values
+  const keys = [...new Set([...Object.keys(previous), ...Object.keys(next.values)])]
+  const changed = path !== currentPath || keys.some(key =>
     (generalChild.test(key) || isWorkoutView(key) || key.startsWith('deload-plan:') || key.startsWith('deload-detail:') || key.startsWith('app:') || tabKeys.has(key)) &&
     JSON.stringify(screenValue(key, previous[key])) !== JSON.stringify(screenValue(key, next.values[key])))
+  const changedNotice = keys.some(key => key.startsWith('app:') &&
+    (previous[key] as { noticeId?: string } | null)?.noticeId !== (next.values[key] as { noticeId?: string } | null)?.noticeId)
+  const keepsScroll = keepsWorkoutScroll(next)
+  if (changed || changedNotice) pageMotion = {
+    revision: pageMotion.revision + 1,
+    animated: animate && !keepsScroll && !keepsWorkoutScroll(previousEntry),
+  }
   current = next
   currentPath = path
-  if (changed && !keepsWorkoutScroll(next)) window.scrollTo({ top: 0, behavior: 'instant' })
+  if (changed && !keepsScroll) window.scrollTo({ top: 0, behavior: 'instant' })
 }
 
 function setScrollRestoration(entry: Entry) {
@@ -118,6 +130,13 @@ export function observeNavigation(listener: () => void) {
   return () => { listeners.delete(listener) }
 }
 
+/** The visual effect observes publication in the same React batch as the screen state. */
+export function usePageMotion() {
+  const [motion, setMotion] = useState(pageMotion)
+  useEffect(() => observeNavigation(() => setMotion(pageMotion)), [])
+  return motion
+}
+
 export function changeScreenPath(url: string, replace = false) {
   initialize()
   afterDialogClose(() => {
@@ -161,6 +180,7 @@ async function settleTraversal() {
       }
     } while (allowed && target !== requested)
     const next = requested
+    const animate = requestedFromApp
     requested = null
     if (!next) return
     if (!allowed) {
@@ -168,7 +188,7 @@ async function settleTraversal() {
       if (delta) { rollback = { index: current!.index, scrollTop }; window.history.go(delta) }
       return
     }
-    activate(next)
+    activate(next, animate)
     const layer = layers.at(-1)
     if (layer && next.values.__dialog !== layer.id) layer.close()
     checking = false
@@ -187,6 +207,7 @@ function initialize() {
     if (window.history.state?.overloadNavigation && next !== window.history.state.overloadNavigation) {
       window.history.replaceState({ ...window.history.state, overloadNavigation: next }, '')
     }
+    const fromApp = backRequested
     backRequested = false
     setScrollRestoration(next)
     if (rollback) {
@@ -206,13 +227,14 @@ function initialize() {
     }
     if (closeOnly) {
       closeOnly = false
-      activate(next)
+      activate(next, false)
       for (const action of deferredNavigation.splice(0)) action()
       publish()
       return
     }
     if (checking && traversalDialog) {
       requested = next
+      requestedFromApp = fromApp
       traversalDialog.close()
       return
     }
@@ -222,13 +244,14 @@ function initialize() {
         rollback = { index: previous.index, dialog: layer.id }
         window.history.forward()
       } else {
-        activate(next)
+        activate(next, false)
         layer.close()
         publish()
       }
       return
     }
     requested = next
+    requestedFromApp = fromApp
     if (!checking) void settleTraversal()
   })
 }
@@ -238,8 +261,8 @@ export function useScreenHistory<T>(key: string, initial: T): [T, (next: T | ((v
   const initialJson = JSON.stringify(initial)
   const fallback = useMemo(() => JSON.parse(initialJson) as T, [initialJson])
   const fromEntry = useCallback((entry: Entry) => Object.hasOwn(entry.values, key) ? entry.values[key] as T : fallback, [key, fallback])
-  const [stored, setStored] = useState(() => ({ key, value: typeof window === 'undefined' ? fallback : fromEntry(read()) }))
-  const value = stored.key === key ? stored.value : typeof window === 'undefined' ? fallback : fromEntry(read())
+  const [stored, setStored] = useState(() => ({ key, value: typeof window === 'undefined' ? fallback : fromEntry(current ?? read()) }))
+  const value = stored.key === key ? stored.value : typeof window === 'undefined' ? fallback : fromEntry(current ?? read())
   useEffect(() => {
     initialize()
     const update = () => setStored({ key, value: fromEntry(current!) })

@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.12', date: '2026-12-18', notes: [
+    { title: '화면 전환 안정화', items: ['새 본문이 부드럽게 나타나고 하단 메뉴와 고정 조작 영역은 유지돼요.', '브라우저 뒤로가기와 가장자리 스와이프에서 화면을 자연스럽게 복원해요.'] },
+  ] },
+  { version: '0.15.11', date: '2026-12-18', notes: [
+    { title: '화면 전환', items: ['화면이 잠깐 비는 깜빡임을 줄이고, 조회가 끝난 화면으로 부드럽게 이어져요.', '탭을 빠르게 바꿔도 마지막 선택한 화면이 열려요.'] },
+  ] },
   { version: '0.15.8', date: '2026-12-18', notes: [
     { title: '신규 가입 홈', items: ['첫 루틴 카드의 중복 안내를 정리했어요.'] },
   ] },

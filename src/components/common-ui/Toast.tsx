@@ -67,6 +67,7 @@ function ToastPill({ toast, onDismiss, bottomClearance, passThrough }: Required<
   return <div
     ref={pill}
     className={styles.toast}
+    data-screen-fixed
     data-tone={tone}
     data-pass-through={passThrough || undefined}
     style={{ '--toast-clearance': bottomClearance } as CSSProperties}

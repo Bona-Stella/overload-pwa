@@ -40,6 +40,7 @@ const emailLink = '/api/v1/auth/identities/email/link'
 const unlink = '/api/v1/auth/identities/google/unlink'
 const g01 = location.pathname === '/g01'
 const f59 = location.pathname === '/f59'
+const phaseD = location.pathname === '/phase-d'
 const r02 = location.pathname === '/r02'
 const deload = location.pathname.startsWith('/deload-')
 const deloadPerform = location.pathname.startsWith('/deload-perform-')
@@ -64,6 +65,9 @@ let routineSummaries = bootstrap.routines, routineDetail = routine, maskedEmail
 let hasGoogle = false, hasDevice = false, deloadPeriod = null
 let deloadAnalysis = analysisFixture(), deloadEligible = false, staleStart = true, lostStart = true, fixedStart = null
 const deloadToday = () => dateInZone(new Date(), 'Asia/Seoul')
+const recordDate = addDays(deloadToday(), -1)
+const recordStart = recordDate + 'T02:00:00Z', recordEnd = recordDate + 'T02:30:00Z'
+const fadeRecord = session({ status: 'FINISHED', version: '2', workoutDate: recordDate, startedAt: recordStart, endedAt: recordEnd, closedAt: recordEnd })
 let generalRecentCount = 4
 const finishedDeloadSessions = new Map()
 let terminalDeload = null, fixedEnd = null, lostEnd = true
@@ -277,7 +281,11 @@ async function fetcher(input, options) {
   })
   else if (path === closed) {
     const month = searchParams.get('month')
-    const sessions = deloadTransitions && searchParams.get('view') === 'RECENT_PERFORMED'
+    const sessions = phaseD && searchParams.get('view') === 'RECENT_7_DAYS' ? [{
+      ...recentFixture(new URLSearchParams({ sessionScope: 'GENERAL', limit: 1 }))[0],
+      id: fadeRecord.id, version: fadeRecord.version, routineName: routine.name, recordDate, workoutDate: recordDate,
+      startedAt: recordStart, endedAt: recordEnd, closedAt: recordEnd,
+    }] : deloadTransitions && searchParams.get('view') === 'RECENT_PERFORMED'
       ? recentFixture(searchParams)
       : searchParams.get('sessionScope') === 'DELOAD'
       ? [...finishedDeloadSessions.values()].flatMap(session => {
@@ -288,6 +296,11 @@ async function fetcher(input, options) {
       range: { fromDate: null, toDateExclusive: null, timeZone: null, dateBasis: null },
     })
   }
+  else if (phaseD && path === `${startPath}/${fadeRecord.id}`) reply = response(fadeRecord)
+  else if (phaseD && path === `${startPath}/${fadeRecord.id}/record-change-events`)
+    reply = response({ ...scope, sessionId: fadeRecord.id, version: fadeRecord.version, events: [] })
+  else if (phaseD && path === `${startPath}/${fadeRecord.id}/weight-review`)
+    reply = response({ ...scope, sessionId: fadeRecord.id, version: fadeRecord.version, frozen: null, current: [], approvals: [], routineVersion: null })
   else if (path === activePath) reply = response({ ...scope, session: active })
   else if (deloadPerform && path === startPath + '/deload' && method === 'POST') {
     if (!deloadPeriod?.plans.some(plan => plan.id === body.planId && plan.version === body.expectedPlanVersion && plan.plannedDate === body.workoutDate)
@@ -921,6 +934,174 @@ async function tabPublication() {
   check('F-59 a late settings response cannot restore an invalidated account', [oldAccount[0].signal.aborted, selectedTab(), !!section('settings')], [true, undefined, false])
 }
 
+async function pageFades() {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const fades = () => document.getAnimations().filter(animation => animation.id === 'screen-arrival')
+  const nav = () => visible('nav[aria-label="기본 탐색"]')
+  const bounds = node => ['x', 'y', 'width', 'height'].map(key => node.getBoundingClientRect()[key])
+  const click = async label => (await until(() => button(label), label)).click()
+  const openTab = name => () => tap(name)
+  const scene = () => {
+    if (visible('form[aria-label="루틴 생성"]')) return 'create'
+    if (visible('form[aria-label="루틴 편집"]')) return 'edit'
+    if (visible('section[aria-label="루틴 상세"]')) return 'routine-detail'
+    if (visible('main h1')?.textContent === '운동 기록 상세') return 'record-detail'
+    if (visible('section[aria-label="세트 사이 휴식"]')) return 'rest'
+    return selectedTab()
+  }
+  const fullOpacity = node => {
+    for (let current = node; current; current = current.parentElement) {
+      if (Number(getComputedStyle(current).opacity) !== 1) return false
+    }
+    return true
+  }
+  const noFade = async (name, action) => {
+    let animated = false
+    let id = requestAnimationFrame(function sample() {
+      animated ||= fades().length > 0
+      id = requestAnimationFrame(sample)
+    })
+    try { await action(); await flush(); check(name, animated || fades().length > 0, false) }
+    finally { cancelAnimationFrame(id) }
+  }
+  let nativeCaptures = 0
+  const startViewTransition = document.startViewTransition?.bind(document)
+  if (startViewTransition) document.startViewTransition = (...args) => {
+    nativeCaptures++
+    return startViewTransition(...args)
+  }
+
+  async function transition(name, action, destination, { native = false, inspect = false } = {}) {
+    await until(() => !fades().length, 'previous fade finished')
+    const fixed = nav(), box = fixed && bounds(fixed)
+    const source = scene(), sourceScroll = scrollY
+    const snapshot = () => {
+      const current = scene()
+      return { scene: current, animated: fades().length > 0, scroll: scrollY,
+        settingsReady: current !== 'settings' || !!visible('section[aria-label="설정"]')?.innerText.includes('0대') }
+    }
+    const frames = [snapshot()]
+    let frameId = requestAnimationFrame(function sample() {
+      frames.push(snapshot())
+      frameId = requestAnimationFrame(sample)
+    })
+    try {
+      await action()
+      await until(() => scene() === destination, name)
+      if (reduced || native) {
+        await flush()
+        check(name + ' uses immediate live navigation', frames.every(frame => !frame.animated) && !fades().length, true)
+      } else {
+        const running = await until(() => {
+          const animations = fades()
+          return animations.length > 0 && animations
+        }, name + ' visible body animation')
+        check(name + ' animates opacity for 220ms', running.every(animation => {
+          const { duration, delay } = animation.effect.getTiming()
+          return duration === 220 && delay === 0 &&
+            animation.effect.getKeyframes().map(frame => frame.opacity).join() === '0.45,1'
+        }), true)
+        const footer = visible('form[aria-label="루틴 생성"] > footer, form[aria-label="루틴 편집"] > footer')
+        check(name + ' keeps the real fixed footer opaque', footer ? [getComputedStyle(footer).position, fullOpacity(footer)] : ['fixed', true], ['fixed', true])
+        if (fixed && nav()) {
+          const selected = fixed.querySelector('[aria-current="page"]')
+          const rect = selected.getBoundingClientRect()
+          const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+          check(name + ' keeps the tab bar live and fully opaque',
+            [nav() === fixed, bounds(fixed), fullOpacity(fixed), hit?.closest('button') === selected], [true, box, true, true])
+        }
+        if (inspect) {
+          const body = running.map(animation => animation.effect.target)
+            .filter(node => node.getBoundingClientRect().height > 40)
+          check(name + ' has an animated visible content region', body.length > 0, true)
+          const target = body[0]
+          running.forEach(animation => animation.pause())
+          const sampled = []
+          for (const time of [0, 60, 120, 200]) {
+            running.forEach(animation => { animation.currentTime = time })
+            await frame()
+            sampled.push(Number(getComputedStyle(target).opacity))
+          }
+          check(name + ' is perceptible from the first frame and reaches full opacity smoothly',
+            [sampled[0] >= .44 && sampled[0] <= .46, sampled[1] > sampled[0], sampled[2] > sampled[1], sampled[3] > sampled[2]], [true, true, true, true])
+          running.forEach(animation => animation.finish())
+        }
+        await until(() => !fades().length, name + ' settled')
+      }
+      check(name + ' never paints another page between its source and destination',
+        [...new Set(frames.map(frame => frame.scene))].every(value => value === source || value === destination), true)
+      check(name + ' animates only the committed destination', frames.every(frame => !frame.animated || frame.scene === destination), true)
+      if (native) {
+        check(name + ' retains the source scroll until the destination renders', frames.every(frame => frame.scene !== source || frame.scroll === sourceScroll), true)
+        check(name + ' retains the complete settings summary on history traversal', frames.every(frame => frame.settingsReady), true)
+      }
+    } finally { cancelAnimationFrame(frameId) }
+  }
+
+  await until(startButton, 'first Home ready')
+  check('initial render skips motion', fades().length, 0)
+  await transition('Routines tab', openTab('routines'), 'routines', { inspect: true })
+  await transition('Routine creation', () => click('+ 새 루틴'), 'create')
+  await transition('Routine creation browser back', () => history.back(), 'routines', { native: true })
+  await transition('Routine detail', () => click(`${routine.name} 상세`), 'routine-detail')
+  await transition('Routine edit', () => click('편집'), 'edit')
+  await transition('Routine edit back', () => click('루틴 상세로'), 'routine-detail')
+  await transition('Routine detail back', () => click('루틴 목록으로'), 'routines')
+
+  const reads = hold(closed)
+  await transition('History tab with delayed records', async () => {
+    await tap('history')
+    await until(() => reads.length, 'history request starts')
+    await noFade('history read keeps the existing page visible', flush)
+    check('history stays on Routines until the response', selectedTab(), 'routines')
+    release(closed)
+  }, 'history')
+  await transition('Record detail', async () => {
+    const row = await until(() => visible('.recent-records [data-session-id]'), 'recent record')
+    row.click()
+  }, 'record-detail')
+  check('record preview survives until its route is presented', count(`${startPath}/${fadeRecord.id}`), 1)
+  await transition('Record detail browser back', () => history.back(), 'history', { native: true })
+  await transition('Settings tab', openTab('settings'), 'settings')
+  const openRest = async () => {
+    const row = await until(() => [...nav().parentElement.querySelectorAll('main button')].find(node =>
+      node.checkVisibility() && node.textContent.includes('세트 사이 휴식')), 'rest settings row')
+    row.click()
+  }
+  await transition('Rest settings subpage', openRest, 'rest')
+  await transition('Rest settings browser back', () => history.back(), 'settings', { native: true })
+  await transition('Rest settings reentry', openRest, 'rest')
+  await transition('Rest settings app back', () => click('설정으로'), 'settings')
+  await transition('Home tab', openTab('home'), 'home')
+  await noFade('same-tab refresh skips motion', openTab('home'))
+  scrollTo(0, 120)
+  await frame()
+  const backRead = hold(devices)
+  await transition('Browser back between tabs', () => history.back(), 'settings', { native: true })
+  await until(() => backRead.length, 'history traversal revalidates the account summary')
+  check('Settings keeps the verified account summary during slow History revalidation', visible('section[aria-label="설정"]')?.innerText.includes('0대'), true)
+  release(devices)
+  await flush()
+  await transition('Browser forward between tabs', () => history.forward(), 'home', { native: true })
+
+  const previous = history.state.overloadNavigation
+  const pendingSettings = hold(devices)
+  await tap('settings')
+  await until(() => pendingSettings.length, 'settings request pending')
+  check('unprepared tab preserves the source history', [scene(), history.state.overloadNavigation === previous], ['home', true])
+  await tap('routines')
+  await until(() => selectedTab() === 'routines', 'rapid transition through Routines')
+  release(devices)
+  await until(() => !fades().length, 'superseding animation settled')
+  check('superseded data cannot reopen settings or add a History entry', [scene(), history.state.overloadNavigation.index - previous.index], ['routines', 1])
+  await tap('settings')
+  await tap('home')
+  await until(() => selectedTab() === 'home' && !fades().length, 'latest rapid tab settles')
+  await noFade('no preceding tab is shown after rapid navigation', flush)
+  check('rapid navigation ends on Home', selectedTab(), 'home')
+  check('navigation never uses native snapshot overlays', nativeCaptures, 0)
+}
+
 async function deloadScreens() {
   const choose = async label => (await until(() => button(label), label)).click()
   const openDetail = async () => (await until(() => visible('button[aria-label^="디로딩 상세"]:not(:disabled)'), 'deload header')).click()
@@ -1344,7 +1525,7 @@ async function deloadTransitionPublication() {
 try {
   if (g01) { hasGoogle = true; maskedEmail = 'n•••@e•••.test' }
   await auth.start()
-  const scenarios = deloadTransitions ? [deloadTransitionPublication] : deloadPerform ? [deloadPerformances] : deload ? [deloadScreens] : g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
+  const scenarios = phaseD ? [pageFades] : deloadTransitions ? [deloadTransitionPublication] : deloadPerform ? [deloadPerformances] : deload ? [deloadScreens] : g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
     startButton, settings, overview, trend, growth, exercise: EXERCISE, reauth, emailLink, unlink, auth,
     removeGoogle: () => { hasGoogle = false }, setEmailLinked: value => { emailLoginLinked = value }, saveSettings: body => { serverSettings = body },
     benchmarkPath: () => startPath + '/' + active.id + '/benchmarks', setBenchmark: value => { benchmarkAvailable = value },

@@ -13,7 +13,7 @@ import { usePageRead } from '../../app/usePageRead.ts'
 import { useNotices } from '../notices/useNotices.ts'
 import { NoticeDetailScreen, NoticeListScreen } from '../notices/NoticeScreen.tsx'
 import type { NoticeDetail } from '../notices/contract.ts'
-import { changeScreenPath, observeNavigation, useScreenHistory, useNavigationGuard, navigateBack, navigateTabRoot, navigateToCurrentTabRoot } from '../../app/navigation.ts'
+import { changeScreenPath, observeNavigation, screenPathname, useScreenHistory, useNavigationGuard, navigateBack, navigateTabRoot, navigateToCurrentTabRoot } from '../../app/navigation.ts'
 import { Dialog } from '../../components/Dialog'
 import { Button, StatusNotice } from '../../components/ui.tsx'
 import type { DeviceLogout } from './api.ts'
@@ -71,7 +71,7 @@ function subscribeAccountCleanup(listener: () => void) {
 }
 
 function legalDocument() {
-  const path = window.location.pathname
+  const path = screenPathname()
   return path === legalPaths.terms ? 'terms' : path === legalPaths.privacy ? 'privacy' : null
 }
 
@@ -142,7 +142,12 @@ export function AuthApp() {
   const registerExitGuard = useCallback<ExitGuardRegistration>(guard => { localExitGuard.current = guard }, [])
   const registerRestExit = useCallback((guard: RestExitGuard | null) => { restExitGuard.current = guard }, [])
   const tab = state.accountOpen ? 'settings' : selection?.userId === state.userId ? selection!.tab : 'home'
-  if (tab !== 'settings' && settingsAccount && tabRequest?.tab !== 'settings') setSettingsAccount(null)
+  // History traversal may revisit Settings before its revalidation has finished.
+  // Keep the last verified summary for this owner and mark it for a fresh read.
+  if (tab !== 'settings' && settingsAccount && tabRequest?.tab !== 'settings') {
+    if (!settingsAccount.data) setSettingsAccount(null)
+    else if (settingsAccount.request === settingsAccountRetry) setSettingsAccountRetry(value => value + 1)
+  }
   const preparingTab = state.status === 'authenticated' && state.pending === null && !legal
     && tabRequest?.userId === state.userId && tabRequest.accountOpen === state.accountOpen ? tabRequest : null
   useLayoutEffect(() => {

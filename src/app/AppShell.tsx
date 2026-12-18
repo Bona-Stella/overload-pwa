@@ -7,6 +7,7 @@ import styles from './AppShell.module.css'
 import theme from './theme.module.css'
 import { EditorViewportOccluded, useEditorKeyboard } from '../components/useEditorKeyboard.ts'
 import { createRepeatPointerGuard } from '../components/repeatPointerGuard.ts'
+import { useScreenFade } from './screenFade.ts'
 
 const tabs: { id: AppTab; label: string }[] = [
   { id: 'home', label: '홈' },
@@ -79,6 +80,8 @@ export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authe
   children: ReactNode; tab: AppTab; pendingTab?: AppTab; onNavigate: (tab: AppTab) => void; onRetap?: () => void; authenticated: boolean; unreadNotices?: boolean; focused?: boolean; routineEditor?: boolean; busy?: boolean; displayTheme?: DisplayTheme
 }) {
   const shell = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLElement>(null)
+  useScreenFade(content, authenticated)
   const pressed = useRef<{ button: HTMLButtonElement | null; pointerId: number; action?: string } | null>(null)
   const { occluded, keyboardOpen } = useEditorKeyboard(shell)
   const reserveTabs = authenticated && !focused
@@ -129,7 +132,7 @@ export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authe
       }
       if (routineEditor && button) lastRoutineClick.current = { x: event.clientX, y: event.clientY, at: performance.now() }
     }}>
-    <main className={`${styles.content} ${reserveTabs ? styles.withTabs : ''} ${authenticated && !focused && tab === 'home' ? styles.homeContent : ''} page`}>
+    <main ref={content} className={`${styles.content} ${reserveTabs ? styles.withTabs : ''} ${authenticated && !focused && tab === 'home' ? styles.homeContent : ''} page`}>
       <EditorViewportOccluded value={occluded}>{children}</EditorViewportOccluded>
     </main>
     {showTabs && <nav ref={navigation} className={styles.tabs} aria-label="기본 탐색" data-collapsed={collapsed}>

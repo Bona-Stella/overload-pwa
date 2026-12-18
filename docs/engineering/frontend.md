@@ -595,6 +595,8 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+**정식 공개 전 UI/UX Phase D.** 검수 피드백을 반영한 v0.15.12에서는 준비된 실제 본문에 220ms 페이드를 적용하며 기존 History 탐색의 확정 순서를 사용한다. 하단 탭과 고정 영역을 계속 표시하며 브라우저 자체 뒤로가기·앞으로가기에는 추가 페이드를 적용하지 않는다. 브라우저 복귀 시 설정의 확인된 계정 요약으로 다시 읽는 동안의 표시를 유지한다. PC 4175와 LAN HTTPS 4176에 적용했으며 최소 지원은 v0.13.0이다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#prelaunch-phase-d) · [집중 검증과 로컬 배포](reports/PRELAUNCH-UI-UX-PHASE-D.md)
+
 **2026-12-18 · 정식 공개 전 UI/UX Phase C.** v0.15.7에 신규 가입 홈의 카드 여백, 루틴 메모 상태 표시, 루틴 생성 완료 모달을 반영했다. 후속 피드백으로 첫 홈의 중복 안내 줄을 제거한 v0.15.8을 공통 PC 4175와 LAN HTTPS 4176에 적용했다. 최소 지원은 v0.13.0이다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#prelaunch-phase-c) · [집중 검증과 배포](reports/PRELAUNCH-UI-UX-PHASE-C.md)
 
 **2026-12-18 · Phase B 앱 시작과 버전 확인.** v0.15.6에서 버전 정책과 릴리스 동시 조회, 일시 장애 재확인, 설정 행의 공통 오류 모달, 인증·오프라인 운동 복원 결과에 따른 화면 공개를 적용했다. 공통 PC 4175와 LAN HTTPS 4176은 기존 PostgreSQL 18.7·Flyway V83과 최소 지원 v0.13.0을 사용한다. [원인과 검증](reports/WORKOUT-SAVE-INCIDENT-2026-12-17.md#phase-b-app-startup)

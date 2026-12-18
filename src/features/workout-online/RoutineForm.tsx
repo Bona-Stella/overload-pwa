@@ -485,7 +485,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         </details>}
       </div>
     </fieldset>
-    <footer className={editStyles.footer}>
+    <footer className={editStyles.footer} data-screen-fixed>
       <Button disabled={locked && !saving} pending={saving} onClick={close}>취소</Button>
       <Button type="submit" variant="primary" className="full" disabled={!saving && (locked || managementBlocked)} loading={saving}>{saveLabel}</Button>
     </footer>

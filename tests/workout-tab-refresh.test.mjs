@@ -9,7 +9,7 @@ import { build } from 'vite'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { closeChromium } from './fixtures/close-chromium.mjs'
 
-async function runFixture(t, mobilePath = '', desktop = false, width = 393) {
+async function runFixture(t, mobilePath = '', desktop = false, width = 393, reducedMotion = false) {
   const executable = chromeExecutable()
   const bundle = await build({ configFile: false, envDir: false, logLevel: 'error', build: {
     write: false, minify: false, lib: { entry: resolve('tests/fixtures/workout-tab-refresh.jsx'), formats: ['es'] },
@@ -41,6 +41,7 @@ async function runFixture(t, mobilePath = '', desktop = false, width = 393) {
     await new Promise((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done))
     const browser = spawn(executable, ['--headless', '--disable-gpu', '--disable-background-networking',
       '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', desktop ? '--window-size=1280,900' : '--window-size=660,640',
+      ...(reducedMotion ? ['--force-prefers-reduced-motion'] : []),
       '--user-data-dir=' + profile, 'http://127.0.0.1:' + server.address().port + (desktop ? mobilePath : '')], { windowsHide: true, stdio: 'ignore' })
     const closed = new Promise(done => browser.once('close', done))
     browser.once('error', result.reject)
@@ -67,6 +68,9 @@ async function runFixture(t, mobilePath = '', desktop = false, width = 393) {
 test('active tab refresh in isolated Chromium', { timeout: 60_000 }, t => runFixture(t))
 test('G-01 screen stability in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/g01'))
 test('F-59 tab publication in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/f59'))
+test('Phase D page fades on the desktop shell', { timeout: 60_000 }, t => runFixture(t, '/phase-d', true))
+test('Phase D page fades on the 393px shell', { timeout: 60_000 }, t => runFixture(t, '/phase-d'))
+test('Phase D skips page fades with reduced motion', { timeout: 60_000 }, t => runFixture(t, '/phase-d', false, 393, true))
 test('F-60 and F-61 candidate publication in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/r02'))
 test('PHASE 2-04-B deload screens in desktop Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-desktop', true))
 test('PHASE 2-04-B deload screens in 393px Chromium with public login', { timeout: 60_000 }, t => runFixture(t, '/deload-mobile'))
