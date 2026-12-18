@@ -132,6 +132,92 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         await wait(() => evaluate('!!document.querySelector("[data-swipe-current] [data-set-input]") && !!window.feedback?.ready'))
       }
     })
+    await t.test('WORK B keeps load changes local and uses only the latest manufacturer read in both modes', async () => {
+      const load = '[data-swipe-current] [data-dropdown-label="부하 방식 · 선택"]'
+      const manufacturer = '[data-swipe-current] [data-dropdown-label="제조사 · 선택"]'
+      const press = label => evaluate(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(label)}).click()`)
+      const reply = (index, value) => evaluate(`window.feedback.equipmentReads[${index}].respond(${JSON.stringify(value)})`)
+      const readCount = () => evaluate('[window.feedback.equipmentReads.length, window.feedback.backgroundWeightReads.length]')
+      const current = () => evaluate(`(() => {
+        const w = window.feedback.stored(), id = w.currentExerciseId
+        const plan = w.snapshot.appliedPlan.weightExercises.find(exercise => exercise.sessionExerciseId === id)
+        return [plan.loadType, w.weights[id].value]
+      })()`)
+      try {
+        for (const mode of ['general', 'deload']) {
+          await send('Page.navigate', { url: origin + '/boundary?equipment=' + mode })
+          await wait(() => evaluate('!!window.feedback?.ready && !!document.querySelector("[data-swipe-current]")'))
+          const apply = async (selector, value) => {
+            await chooseDropdown(evaluate, selector, value)
+            await press('오늘만 장비 변경 적용')
+          }
+          const manufacturerRead = async (index, id, expectedLoad) => {
+            const items = await wait(() => evaluate(`window.feedback.equipmentReads[${index}]?.items`))
+            assert.deepEqual([items[0].manufacturerId, items[0].loadType, items[0].sourcePlacementId], [id, expectedLoad, null])
+          }
+          const maker = 'd3200000-0000-4000-8000-000000000100'
+          const initialReads = mode === 'general' ? 1 : 0
+          await wait(async () => (await readCount())[1] === initialReads)
+          await evaluate('window.feedback.plateSetup("DUMBBELL", "62")')
+          await wait(async () => (await current()).join() === 'DUMBBELL,62')
+          await press('운동·세트 편집')
+          await apply(load, 'PLATE')
+          await wait(async () => (await current()).join() === 'PLATE,62.5')
+          assert.deepEqual(await readCount(), [0, initialReads])
+
+          await apply(manufacturer, maker)
+          await manufacturerRead(0, maker, 'PLATE')
+          await apply(load, 'DUMBBELL')
+          await wait(async () => (await current()).join() === 'DUMBBELL,63')
+          assert.equal(await evaluate('window.feedback.equipmentReads[0].signal.aborted'), true)
+          await reply(0, '90')
+          assert.deepEqual(await readCount(), [1, initialReads])
+
+          await apply(manufacturer, '')
+          await manufacturerRead(1, null, 'DUMBBELL')
+          await reply(1, '11.123456')
+          await wait(async () => (await current()).join() === 'DUMBBELL,11.123456')
+          await apply(manufacturer, maker)
+          await manufacturerRead(2, maker, 'DUMBBELL')
+          await reply(2, 'failed')
+          await wait(() => evaluate('document.body.innerText.includes("이전 중량을 확인하지 못했어요")'))
+          assert.deepEqual(await current(), ['DUMBBELL', '11.123456'])
+          await press('오늘만 장비 변경 적용')
+          await manufacturerRead(3, maker, 'DUMBBELL')
+          await reply(3, null)
+          await wait(async () => (await current()).join() === 'DUMBBELL,0')
+
+          await apply(manufacturer, '')
+          await manufacturerRead(4, null, 'DUMBBELL')
+          await press('중량 변경')
+          await wait(() => evaluate('!!document.querySelector(\'dialog[open] button[aria-label="변경 중량"]\')'))
+          assert.equal(await evaluate('window.feedback.equipmentReads[4].signal.aborted'), true)
+          await evaluate('document.querySelector(\'dialog[open] button[aria-label="변경 중량"]\').click()')
+          const pressDialog = label => evaluate(`[...[...document.querySelectorAll('dialog[open]')].at(-1).querySelectorAll('button')].find(b => b.textContent.trim() === ${JSON.stringify(label)}).click()`)
+          await wait(() => evaluate('document.querySelectorAll("dialog[open]").length === 2'))
+          await pressDialog('직접 입력')
+          await wait(() => evaluate('!![...document.querySelectorAll("dialog[open]")].at(-1).querySelector("input")'))
+          await evaluate(`(() => {
+            const input = [...document.querySelectorAll('dialog[open]')].at(-1).querySelector('input')
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '52.123456')
+            input.dispatchEvent(new Event('input', { bubbles: true }))
+          })()`)
+          await pressDialog('확인')
+          await wait(() => evaluate('document.querySelectorAll("dialog[open]").length === 1'))
+          await pressDialog('확인')
+          await wait(async () => (await current()).join() === 'DUMBBELL,52.123456')
+          await reply(4, '95')
+          assert.deepEqual(await current(), ['DUMBBELL', '52.123456'])
+          assert.deepEqual(await evaluate(`(() => {
+            const { snapshot, weights, currentExerciseId } = window.feedback.stored()
+            return [snapshot.performedSets.length, snapshot.approvalRequests.length, weights[currentExerciseId].context.kind]
+          })()`), [0, 0, 'TODAY_ONLY'])
+        }
+      } finally {
+        await send('Page.navigate', { url: origin + '/boundary' })
+        await wait(() => evaluate('!!window.feedback?.ready && !!document.querySelector("[data-swipe-current] [data-set-input]")'))
+      }
+    })
     await t.test('repeat stepping keeps the viewport stable while a healthy draft is queued and committed', async () => {
       await send('Emulation.setDeviceMetricsOverride',{width:320,height:480,deviceScaleFactor:1,mobile:true})
       await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1})

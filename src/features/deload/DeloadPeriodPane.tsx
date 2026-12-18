@@ -30,7 +30,7 @@ type PaneProps = {
   period: Period; today: string; tab: 'home' | 'routines'; header: ReactNode; serverActive: Session | null;
   records: DeloadRecordsState; writable: boolean; controls: DeloadControls; inheritedLock: boolean
   exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; controller: WorkoutOnlineController;
-  generalSource: DeloadRoutineSource; generalSchedule?: LiveSchedule
+  generalSource: DeloadRoutineSource; generalSchedule?: LiveSchedule; recordsRevision: number
   onRoutines: () => void; onStart?: (plan: SavedPlan) => void; onRetryStart?: () => void; action?: 'start' | 'retry' | 'resume' | null
   startIssue?: string | null; recentRecords?: ClosedSummary[]; onOpen: (id: string) => void; onHistory: () => void
   progress?: ActiveWorkoutProgress; sharedWorkoutBusy: boolean; onResume: () => void; onRefresh: () => void
@@ -43,7 +43,7 @@ export type DeloadPlanRoute = { page: 'detail'; routine: string } | { page: 'edi
   | { page: 'import'; version: string; routineId?: string } | null
 
 export function DeloadPeriodPane({ period, today, tab, header, serverActive, records, writable, inheritedLock,
-  controls, exercises, activities, manufacturers, controller, generalSource, generalSchedule, onRoutines, onStart, onRetryStart, action, startIssue, recentRecords,
+  controls, exercises, activities, manufacturers, controller, generalSource, generalSchedule, recordsRevision, onRoutines, onStart, onRetryStart, action, startIssue, recentRecords,
   onOpen, onHistory, progress, sharedWorkoutBusy, onResume, onRefresh, route, setRoute, navigationKey, publishPeriod, refreshPeriod, swapVisible }: PaneProps) {
   const [confirmation, dialog] = useConfirmation()
   const [savedForm, setSavedForm] = useState<{ route: DeloadPlanRoute; version: string }>()
@@ -184,6 +184,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
     return <section className={styles.page}>
       {message}<RoutineForm key={target?.id ?? 'new'} routine={target ? temporaryRoutine(period, target) : null} temporarySaved={formSaved}
         generation={period.dataGeneration} exercises={exercises} activities={activities} manufacturers={manufacturers}
+        recentApi={periodWritable ? generalSource.api : undefined} recentScope={period} recordsRevision={recordsRevision}
         busy={busy} managementBlocked={stale || !periodWritable} controller={controller} onClose={back}
         navigationKey={navigationKey} backLabel={target ? '루틴 상세로' : '루틴 목록으로'}
         temporarySave={content => !periodWritable || stale ? Promise.resolve(false)

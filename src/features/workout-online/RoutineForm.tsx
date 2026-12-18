@@ -30,6 +30,7 @@ import { count, countDraft, MAX_REPS, MAX_SETS, weightDraft, name as validName }
 import type { WorkoutOnlineController } from './controller.ts'
 import { ExerciseSearch } from './ExerciseSearch.tsx'
 import { EquipmentFields } from './EquipmentFields.tsx'
+import { approvalStep, roundWeightToLoadStep } from './approval-weight.ts'
 import { CombinationMemo } from './CombinationMemo.tsx'
 import type { CombinationMemoSession } from './combination-memo-session.ts'
 import { navigateBack, useNavigationGuard } from '../../app/navigation.ts'
@@ -51,16 +52,22 @@ type WeightSetting = Equipment & { weight: string; unconfirmed: boolean; note?: 
 type RoutineWeight = WeightDraft & {
   rowId?: string
   settingBeforeLookup?: WeightSetting
+  equipmentChange?: 'manufacturer' | 'loadType'
   replacementLookup?: { revision: number; reconnect: number; suggestion: Suggestion<RecentPerformance> }
   memoPrepared?: boolean
 }
 type WeightReplacement = { rowId: string; next?: RoutineWeight }
 
-function weightSetting(w: WeightDraft, suggestion?: Suggestion<RecentPerformance>): WeightSetting {
+function routineSuggestedWeight(w: RoutineWeight, suggestion?: Suggestion<RecentPerformance>) {
+  return suggestedWeight(suggestion, w.equipmentChange === 'manufacturer' ? undefined : w.loadSemantics)
+}
+
+function weightSetting(w: RoutineWeight, suggestion?: Suggestion<RecentPerformance>): WeightSetting {
   const unconfirmed = w.approvedWeightKg === null && !w.initialWeightKg
-  const weight = w.approvedWeightKg === null ? w.initialWeightKg || suggestedWeight(suggestion, w.loadSemantics) : w.nextWeightKg
+  const weight = w.approvedWeightKg === null ? w.initialWeightKg || routineSuggestedWeight(w, suggestion) : w.nextWeightKg
   return { manufacturerId: w.manufacturerId, loadType: w.loadType, weight, unconfirmed,
-    note: unconfirmed && !weight ? suggestion?.status === 'pending' ? '이전 중량 확인 중' : '이전 중량을 확인하지 못했어요' : undefined }
+    note: unconfirmed && !weight && w.equipmentChange !== 'loadType'
+      ? suggestion?.status === 'pending' ? '이전 중량 확인 중' : '이전 중량을 확인하지 못했어요' : undefined }
 }
 
 const needsRecentWeight = (w: WeightDraft) => w.approvedWeightKg === null && !w.initialWeightKg && !w.restore
@@ -106,6 +113,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
   activities?:CardioActivity[]; onSaved?:(id: string, name: string)=>void; managementBlocked?:boolean; routine: Routine | null; generation: string; exercises: StandardExercise[]; manufacturers?: Manufacturer[]; busy: boolean; controller: Pick<WorkoutOnlineController, 'saveRoutine' | 'removedRoutine' | 'invalidateScope'> & Partial<Pick<WorkoutOnlineController, 'getSnapshot'>>; onClose: () => void; navigationKey?: string; backLabel?: string
 }) {
   const editing = routine !== null
+  const temporary = temporarySave !== undefined
   const [id] = useState(() => routine?.id ?? newId())
   const [tag, setTag] = useState<RoutineTag | ''>(routine?.tag??'')
   const [picker, setPicker] = useState(false)
@@ -189,9 +197,10 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
   const preparedSuggestion = ({ replacementLookup }: RoutineWeight) => replacementLookup?.revision === recordsRevision
     && replacementLookup.reconnect === reconnect ? replacementLookup.suggestion : undefined
   const suggestions = useRecentPerformance(recentApi, recentScope, weights
-    .filter(w => needsRecentWeight(w) && !preparedSuggestion(w))
+    .filter(w => needsRecentWeight(w) && w.equipmentChange !== 'loadType'
+      && (!temporary || w.equipmentChange === 'manufacturer') && !preparedSuggestion(w))
     .map(recentWeightItem),
-  recordsRevision, controller.invalidateScope, id, { keepOnTransientFailure: false })
+  recordsRevision, controller.invalidateScope, id, { keepOnTransientFailure: false, keepLookupOnRemoval: true })
   const suggestionFor = (w: RoutineWeight) => preparedSuggestion(w) ?? suggestions.get(w.id)
   const canLookup = !!recentApi && !!recentScope
   const invalidateScope = controller.invalidateScope
@@ -203,7 +212,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
     const { signal } = abort
 
     const lookupWeight = async (): Promise<Suggestion<RecentPerformance> | undefined> => {
-      if (!recentApi || !recentScope || !needsRecentWeight(next)) return
+      if (!recentApi || !recentScope || temporary || !needsRecentWeight(next)) return
       try {
         const { items: [value] } = await readWithDeadline(signal, readSignal =>
           recentApi.recentPerformance(recentScope, [recentWeightItem(next)], readSignal))
@@ -229,7 +238,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
       setReplacement(null)
     })
     return () => abort.abort()
-  }, [replacement, recentApi, recentScope, recordsRevision, reconnect, memoSession, memoActive, locked, managementBlocked, invalidateScope])
+  }, [replacement, recentApi, recentScope, recordsRevision, reconnect, memoSession, memoActive, locked, managementBlocked, invalidateScope, temporary])
 
   function selectReplacement(exercise: StandardExercise) {
     if (!replacement || replacement.next) return
@@ -240,7 +249,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
             loadSemantics: exercise.loadSemantics ?? undefined, loadType: exercise.loadSemantics === 'ASSISTANCE' ? 'STACK' : null,
     }, newId())
     setReplacement(value => value && !value.next ? {
-      rowId: replacement.rowId, next: { ...next, rowId: replacement.rowId, settingBeforeLookup: undefined },
+      rowId: replacement.rowId, next: { ...next, rowId: replacement.rowId, settingBeforeLookup: undefined, equipmentChange: undefined },
     } : value)
   }
   const lookupSettled = (w: RoutineWeight) => {
@@ -329,8 +338,9 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         if (!validName(name) || weights.length + cardio.length === 0) throw new Error('루틴 이름과 한 개 이상의 운동을 입력해 주세요.')
         const resolvedWeights = weights.map(weight => {
           if (!needsRecentWeight(weight)) return weight
+          if (weight.equipmentChange === 'loadType') throw Error(`${weight.exerciseName}의 설정 중량을 입력해 주세요.`)
           const suggestion = suggestionFor(weight)
-          const initial = suggestion?.status === 'ready' ? suggestedWeight(suggestion, weight.loadSemantics) : ''
+          const initial = suggestion?.status === 'ready' ? routineSuggestedWeight(weight, suggestion) : ''
           if (!initial) throw Error(suggestion?.status === 'pending'
             ? `${weight.exerciseName}의 이전 중량을 확인 중이에요. 잠시 기다리거나 설정 중량을 입력해 주세요.`
             : `${weight.exerciseName}의 이전 중량을 확인하지 못했어요. 설정 중량을 입력해 주세요.`)
@@ -398,7 +408,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         const description = definition ? exerciseDescription(definition) : '부위·근육 미분류'
         const setting = w.settingBeforeLookup ?? weightSetting(w, suggestionFor(w))
         const equipmentPending = w.settingBeforeLookup !== undefined
-        const step = setting.loadType === 'PLATE' || setting.loadType === 'STACK' ? 2.5 : 1
+        const step = approvalStep(setting.loadType) === '2.5' ? 2.5 : 1
         return <Card className={cardClass} key={rowId} aria-label={`웨이트 ${index + 1}`} ref={addedCardId === w.id ? addedCard : undefined}>
           <div className={editStyles.groupContents} inert={offlineMemoEditor}>
             <ExerciseEditHeading index={index} name={w.exerciseName} description={description} picking={replacement?.rowId === rowId} dialog
@@ -411,10 +421,15 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
               const replacementId = newId()
               setWeights(values => values.map(current => {
                 if (weightRowId(current) !== rowId) return current
-                const next = changeWeightCombination(current, { ...current, [field]: value[field] }, replacementId)
+                const next = changeWeightCombination(current, { ...current, ...value }, replacementId)
                 if (next === current) return current
-                return { ...next, replacementLookup: undefined, memoPrepared: false,
-                  settingBeforeLookup: canLookup && needsRecentWeight(next) ? setting : undefined }
+                const equipmentChange = next.approvedWeightKg !== null || next.restore ? undefined
+                  : field === 'manufacturerId' ? 'manufacturer' : 'loadType'
+                const initialWeightKg = equipmentChange === 'manufacturer' ? '' : equipmentChange === 'loadType'
+                  ? setting.weight && (setting.loadType === next.loadType ? setting.weight : roundWeightToLoadStep(setting.weight, next.loadType))
+                  : next.initialWeightKg
+                return { ...next, initialWeightKg, replacementLookup: undefined, memoPrepared: false, equipmentChange,
+                  settingBeforeLookup: canLookup && equipmentChange === 'manufacturer' ? setting : undefined }
               }))
             }} />
             <RoutineTargetFields value={w} initial={w.initialTargets}

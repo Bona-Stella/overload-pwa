@@ -1375,7 +1375,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     {period?.status === 'ACTIVE' && periodDay && state.data && <div
       ref={tab === 'home' && activeDeloadHome ? recordList : undefined} data-tab-overview={!deloadPlanRoute || undefined}
       hidden={!deloadView || !overviewVisible || deloadDetailVisible || tab !== 'routines' && (tab !== 'home' || !activeDeloadHome)}>
-      <DeloadPeriodPane key={periodKey} period={period} today={periodDay.today} tab={tab === 'routines' ? 'routines' : 'home'} header={deloadHeader} records={periodRecords}
+      <DeloadPeriodPane key={periodKey} period={period} today={periodDay.today} tab={tab === 'routines' ? 'routines' : 'home'} header={deloadHeader} records={periodRecords} recordsRevision={state.recordsRevision}
         swapVisible={deloadView && overviewVisible && !deloadDetailVisible && tab === 'routines' && !state.attempt}
         route={deloadPlanRoute} setRoute={setDeloadPlanRoute} navigationKey={deloadPlanKey} generalSchedule={training.schedule}
         publishPeriod={training.publishPeriod} refreshPeriod={training.refresh}

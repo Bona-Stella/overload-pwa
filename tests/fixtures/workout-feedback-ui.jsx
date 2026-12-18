@@ -27,13 +27,25 @@ import {CombinationMemoProvider} from '../../src/features/workout-online/Combina
 import {reviewCombinationMemos} from './review/workout-model.ts'
 import {LocalWorkoutScreen} from '../../src/features/workout-local/LocalWorkoutScreen.tsx'
 import {CardioFocus} from '../../src/features/workout-flow/CardioFocus.tsx'
-import {session,bootstrap,USER,OTHER} from './workout-online-data.mjs'
+import {session,deloadSession,bootstrap,USER,OTHER} from './workout-online-data.mjs'
 import {handoffTransport} from './handoff-transport.mjs'
 import '../../src/index.css'
 import '../../src/App.css'
 import '../../src/features/workout-online/online.css'
 const activeStartedAt = new Date(Date.now() - 60_000).toISOString()
-const activeSession = session({ startedAt: activeStartedAt, lastWorkoutSyncedAt: activeStartedAt })
+const equipmentMode = new URLSearchParams(location.search).get('equipment')
+const activeSession = (equipmentMode === 'deload' ? deloadSession : session)({ startedAt: activeStartedAt, lastWorkoutSyncedAt: activeStartedAt })
+const equipmentReads = []
+const backgroundWeightReads = []
+const equipmentApi = { recentPerformance: (_scope, items, signal) => new Promise((resolve, reject) => {
+  const respond = weightKg => weightKg === 'failed' ? reject(new Error('Offline fixture'))
+    : resolve({ items: items.map(({ key }) => ({ key, latestWeight: weightKg === null ? null : { weightKg } })) })
+  if (equipmentMode && items[0].key.startsWith('[')) {
+    backgroundWeightReads.push(items)
+    respond(null)
+  } else if (equipmentMode) equipmentReads.push({ items, signal, respond })
+  else respond(null)
+}) }
 const manufacturers = [{ id: 'd3200000-0000-4000-8000-000000000100', name: '검수 플레이트 장비' }]
 let stored=createLocalWorkout(activeSession,bootstrap.settings),gate=null,release=null,failNextDraft=false
 stored.warmupCompleted=true
@@ -65,7 +77,7 @@ window.AudioContext=class extends EventTarget{
  async close(){this.state='closed'} async resume(){window.feedbackAudio.resumes++;this.state='running';this.dispatchEvent(new Event('statechange'))}
 }
 window.feedback={
- c,ready:false,
+ c,ready:false,equipmentReads,backgroundWeightReads,
  currentRest:()=>exerciseRest(c.getSnapshot().workout)??null,
  rest:(seconds,middleAt)=>c.change((w,now)=>{
    const id=w.currentExerciseId, startedAt=new Date(now).toISOString(), last=w.snapshot.performedSets.find(set=>set.id===w.restAudioSetId)
@@ -125,7 +137,7 @@ window.feedback.estimateCardio = enabled => {
  localStorage.setItem('overload.cardio-estimate.v1:' + recordServer.userId, enabled ? 'on' : 'off')
  window.dispatchEvent(new Event('overload:cardio-estimate'))
 }
-await c.open(activeSession,bootstrap.settings)
+if (!equipmentMode) await c.open(activeSession,bootstrap.settings)
 const frozenRecordState=structuredClone(recordState),frozenServer=frozenRecordState.server,first=frozenServer.initialPlan.weightExercises[0]
 frozenServer.initialPlan.weightExercises=[first]
 frozenServer.snapshot.state.appliedPlan.weightExercises=frozenServer.snapshot.state.appliedPlan.weightExercises.slice(0,1)
@@ -296,7 +308,7 @@ function RestSafetyFixture({ finalFooter = false, validation = false }) {
    progressAssessment={progress.value} progressAssessmentPending={progress.pending}/>
  </AppShell>
 }
-function Fixture(){const state=useSyncExternalStore(c.subscribe,c.getSnapshot),[advice,setAdvice]=useState(null),[record,setRecord]=useState(null),[history,setHistory]=useState([]);window.feedback.history=setHistory;window.feedback.advice=setAdvice;window.feedback.record=setRecord;return <AppShell authenticated focused tab="home" onNavigate={()=>{}}>{record?.startsWith('alerts')?<Preferences key={record} owner={record==='alerts' ? USER : OTHER} onBack={()=>setRecord(null)}/>:record==='growth'?<GrowthPanel api={growthApi} scope={recordServer} onInvalid={onGrowthInvalid} onOpen={()=>{}} refreshKey="fixture"/>:record==='chart'?<RecordChart data={[{id:'zero',label:'실제 0',value:'0'},{id:'missing',label:'미확인',value:null},{id:'value',label:'정확한 수치',value:'52.500001'}]} label="수치 검증" unit="kg"/>:record?.startsWith('saved-review:') ? <SavedReviewFixture key={record} mode={record.split(':')[1]}/> : record?.startsWith('approval-summary:') ? <ApprovalSummaryFixture key={record} empty={record==='approval-summary:empty'}/> : record==='cardio-completed' ? <CardioFocus cardio={{id:cardioId,plan:cardioPlan,phase:'completed',result:derivedRecord.result}} preview/> : record==='handoff' ? <HandoffFixture/> : record ? <ClosedWorkoutView key={record} state={recordViewStates[record] ?? recordState} controller={recordController} summary={record==='summary'||record==='derived-summary'} onBack={()=>setRecord(null)}/> : advice ? <WorkoutFrame routine="안내 높이 검증" workoutMs={0} timerLabel="준비 중" deload={false} position={1} count={2} onHome={()=>{}} onEnd={()=>{}} actions={<><WeightRecommendation direction={advice.direction} kg={advice.kg}/><Button variant="primary">다음 종목으로</Button></>}><p>두 줄 안내와 다음 종목 버튼</p></WorkoutFrame> : <LocalWorkoutView state={state} settings={cachedWorkoutSettings(bootstrap.settings) ?? bootstrap.settings} controller={c} definitions={bootstrap.exercises} manufacturers={manufacturers} history={history}/>} </AppShell>}
+function Fixture(){const state=useSyncExternalStore(c.subscribe,c.getSnapshot),[advice,setAdvice]=useState(null),[record,setRecord]=useState(null),[history,setHistory]=useState([]);window.feedback.history=setHistory;window.feedback.advice=setAdvice;window.feedback.record=setRecord;return <AppShell authenticated focused tab="home" onNavigate={()=>{}}>{record?.startsWith('alerts')?<Preferences key={record} owner={record==='alerts' ? USER : OTHER} onBack={()=>setRecord(null)}/>:record==='growth'?<GrowthPanel api={growthApi} scope={recordServer} onInvalid={onGrowthInvalid} onOpen={()=>{}} refreshKey="fixture"/>:record==='chart'?<RecordChart data={[{id:'zero',label:'실제 0',value:'0'},{id:'missing',label:'미확인',value:null},{id:'value',label:'정확한 수치',value:'52.500001'}]} label="수치 검증" unit="kg"/>:record?.startsWith('saved-review:') ? <SavedReviewFixture key={record} mode={record.split(':')[1]}/> : record?.startsWith('approval-summary:') ? <ApprovalSummaryFixture key={record} empty={record==='approval-summary:empty'}/> : record==='cardio-completed' ? <CardioFocus cardio={{id:cardioId,plan:cardioPlan,phase:'completed',result:derivedRecord.result}} preview/> : record==='handoff' ? <HandoffFixture/> : record ? <ClosedWorkoutView key={record} state={recordViewStates[record] ?? recordState} controller={recordController} summary={record==='summary'||record==='derived-summary'} onBack={()=>setRecord(null)}/> : advice ? <WorkoutFrame routine="안내 높이 검증" workoutMs={0} timerLabel="준비 중" deload={false} position={1} count={2} onHome={()=>{}} onEnd={()=>{}} actions={<><WeightRecommendation direction={advice.direction} kg={advice.kg}/><Button variant="primary">다음 종목으로</Button></>}><p>두 줄 안내와 다음 종목 버튼</p></WorkoutFrame> : <LocalWorkoutView state={state} settings={cachedWorkoutSettings(bootstrap.settings) ?? bootstrap.settings} controller={c} definitions={bootstrap.exercises} manufacturers={manufacturers} history={history} equipmentApi={equipmentApi}/>} </AppShell>}
 
 function HandoffFixture() {
  const [fixture]=useState(()=>{
@@ -367,7 +379,11 @@ function FailedDeleteFixture(){
  }}))
  return <AppShell authenticated focused tab="history" onNavigate={()=>{}}><ClosedWorkoutView state={state} controller={controller}/></AppShell>
 }
-if(authInput==='rest-safety')root.render(<RestSafetyFixture/>)
+if(equipmentMode)root.render(<AppShell authenticated focused tab="home" onNavigate={()=>{}}>
+  <LocalWorkoutScreen server={activeSession} settings={bootstrap.settings} definitions={bootstrap.exercises}
+    manufacturers={manufacturers} editor={c} authorized={()=>true} authenticated recentApi={equipmentApi}/>
+</AppShell>)
+else if(authInput==='rest-safety')root.render(<RestSafetyFixture/>)
 else if(authInput==='final-footer')root.render(<RestSafetyFixture finalFooter/>)
 else if(authInput==='validation')root.render(<RestSafetyFixture validation/>)
 else if(authInput==='confirmed-summary')root.render(<ConfirmedSummaryFixture/>)

@@ -19,7 +19,7 @@ import type { WorkoutApi } from '../workout-online/api.ts'
 import { useProgressAssessment } from './useProgressAssessment.ts'
 import { useWorkoutBenchmarks } from './useWorkoutBenchmarks.ts'
 import { cardioLookup, weightLookup } from './flow-data.ts'
-import type { RecentCardio } from '../workout-online/recent-performance.ts'
+import type { RecentCardio, WeightLookup } from '../workout-online/recent-performance.ts'
 import { useRecentCardio, useRecentPerformance } from '../workout-online/useRecentPerformance.ts'
 export { LocalWorkoutView } from './LocalWorkoutFlow.tsx'
 
@@ -57,17 +57,39 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   const recovery = useReadRecoveryToast(visible && workout && authenticated && !deload ? JSON.stringify([localKey(workout), workout.localRevision]) : null,
     progress.pending ? 'pending' : progress.failed ? 'failed' : progress.value ? 'ready' : 'pending')
   const benchmarks = useWorkoutBenchmarks(workout, authenticated && !deload ? assessmentApi : undefined, recordsRevision)
-  const lookupApi = authenticated && !deload && state.writable && authorized() && !preparingSummary && !workout?.finish ? recentApi : undefined
+  const equipmentApi = authenticated && state.writable && authorized() && !preparingSummary && !workout?.finish ? recentApi : undefined
+  const lookupApi = deload ? undefined : equipmentApi
   const editorKey = workout ? JSON.stringify(localKey(workout)) : undefined
-  const weightItems = workout?.snapshot.appliedPlan.weightExercises.flatMap(plan => {
-    const lookup = weightLookup(workout, plan.sessionExerciseId)
-    return lookup ? [lookup] : []
-  }) ?? []
+  const currentWeightLookups = new Map<string, WeightLookup>()
+  for (const plan of workout?.snapshot.appliedPlan.weightExercises ?? []) {
+    const lookup = workout && weightLookup(workout, plan.sessionExerciseId)
+    if (lookup) currentWeightLookups.set(plan.sessionExerciseId, lookup)
+  }
+  const [weightRead, setWeightRead] = useState<{
+    editorKey?: string; current: Map<string, WeightLookup>; skip: Set<string>
+  }>({ current: new Map(), skip: new Set() })
+  let skipWeightLookup = weightRead.skip
+  if (weightRead.editorKey !== editorKey || weightRead.current.size !== currentWeightLookups.size
+    || [...currentWeightLookups].some(([id, item]) => item.key !== weightRead.current.get(id)?.key)) {
+    skipWeightLookup = new Set()
+    if (weightRead.editorKey === editorKey) {
+      for (const [id, item] of currentWeightLookups) {
+        const previous = weightRead.current.get(id)
+        if (previous && (previous.loadType !== item.loadType || previous.key === item.key && weightRead.skip.has(id))) {
+          skipWeightLookup.add(id)
+        }
+      }
+    }
+    // A load change uses the working weight. It also leaves the old repetition reference ineligible.
+    setWeightRead({ editorKey, current: currentWeightLookups, skip: skipWeightLookup })
+  }
+  const weightItems = [...currentWeightLookups].filter(([id]) => !skipWeightLookup.has(id)).map(([, lookup]) => lookup)
   const cardioItems = deload ? [] : workout?.snapshot.appliedPlan.cardioActivities.flatMap(plan => {
     const lookup = cardioLookup(plan)
     return lookup ? [lookup] : []
   }) ?? []
-  const suggestions = useRecentPerformance(lookupApi, workout, weightItems, recordsRevision, sync?.onInvalid, editorKey, { independentBatches: true })
+  const suggestions = useRecentPerformance(lookupApi, workout, weightItems, recordsRevision, sync?.onInvalid, editorKey,
+    { independentBatches: true, keepLookupOnRemoval: true })
   const cardioSuggestions = useRecentCardio(lookupApi, workout, cardioItems, recordsRevision, sync?.onInvalid, editorKey)
   const [review, setReview] = useState<{ editorKey: string | undefined; id: string; reference?: RecentCardio['previous'] }>()
   const id = workout?.currentExerciseId
@@ -201,6 +223,7 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   ].filter(Boolean)
   return <LocalWorkoutView settings={settings} state={state} controller={controller}
     definitions={definitions} manufacturers={manufacturers} activities={activities}
+    equipmentApi={equipmentApi} onInvalidEquipment={sync?.onInvalid}
     benchmarks={benchmarks} suggestions={suggestions} cardioSuggestions={cardioSuggestions} currentCardioReference={currentReview}
     visible={visible} timingVisible={timingVisible} onHome={onHome} backLabel={backLabel} notices={notices} progressAssessment={progress.value}
     progressAssessmentPending={progress.pending} readRecovery={recovery}

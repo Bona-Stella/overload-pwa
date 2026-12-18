@@ -5,7 +5,10 @@ import { revealWorkingWeight } from '../workout-flow/revealWorkingWeight.ts'
 import { benchmarkIncrease } from './benchmark-reference.ts'
 import type { SessionBenchmarks } from '../workout-online/types.ts'
 import { CombinationMemo } from '../workout-online/CombinationMemo.tsx'
-import { changedOriginalCombination, matchesOriginalCombination } from '../workout-online/approval-weight.ts'
+import { changedOriginalCombination, matchesOriginalCombination, roundWeightToLoadStep } from '../workout-online/approval-weight.ts'
+import { readWithDeadline } from '../../app/read-deadline.ts'
+import { boundaryError } from '../home/load.ts'
+import type { WorkoutApi } from '../workout-online/api.ts'
 import { localStoreErrorMessage } from '../workout-online/storage.ts'
 import { Children, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
@@ -33,6 +36,7 @@ import { slotKey } from './types.ts'
 import * as model from './model.ts'
 import { flowCardio, flowWeights, inputDraft, isWeightDone } from './flow-data.ts'
 import type { RecentCardio, RecentPerformance, Suggestions } from '../workout-online/recent-performance.ts'
+import { suggestedWeight } from '../workout-online/recent-performance.ts'
 import { workoutSaveStatus } from './save-status.ts'
 import { WorkoutActionError } from './action-error.ts'
 import type { WorkoutActionFailure } from './action-error.ts'
@@ -47,11 +51,12 @@ type Modal = 'list' | 'weight' | 'end' | 'add' | 'replace' | 'cardio' | 'edit-ca
 const restKey = (rest: LocalWorkout['rests'][string] | undefined) => rest ? [rest.sessionExerciseId, rest.ordinal, rest.startedAt].join(':') : null
 const REST_TRANSITION_GUARD_MS = 275
 const FINAL_SET_REVIEW_WINDOW_MS = 750
-export function LocalWorkoutView({ settings, state, controller, definitions, manufacturers = [], activities = [], suggestions, cardioSuggestions, visible = true, timingVisible = visible, currentCardioReference, onHome = () => {}, backLabel, notices, progressAssessment, progressAssessmentPending = false, readRecovery, benchmarks, createSetId, preparingSummary = false, confirmingFinish = false, navigationIssue, recheckIssue, localOnly = false, onReconnect, onRecheckSession, onReopenLocal, retryFinish, reopeningLocal = false }: {
+export function LocalWorkoutView({ settings, state, controller, definitions, manufacturers = [], activities = [], suggestions, cardioSuggestions, equipmentApi, onInvalidEquipment, visible = true, timingVisible = visible, currentCardioReference, onHome = () => {}, backLabel, notices, progressAssessment, progressAssessmentPending = false, readRecovery, benchmarks, createSetId, preparingSummary = false, confirmingFinish = false, navigationIssue, recheckIssue, localOnly = false, onReconnect, onRecheckSession, onReopenLocal, retryFinish, reopeningLocal = false }: {
   settings?: WorkoutSettingsResponse; state: EditorState; controller: LocalWorkoutController; definitions: StandardExercise[]; manufacturers?: Manufacturer[]
   timingVisible?: boolean
   currentCardioReference?: { id: string; reference?: RecentCardio['previous'] }
   activities?: CardioActivity[]; suggestions?: Suggestions<RecentPerformance>; cardioSuggestions?: Suggestions<RecentCardio>
+  equipmentApi?: Pick<WorkoutApi, 'recentPerformance'>; onInvalidEquipment?: (error: unknown) => void
   visible?: boolean; onHome?: () => void; backLabel?: string; notices?: ReactNode
   progressAssessment?: ProgressAssessment; progressAssessmentPending?: boolean; benchmarks?: SessionBenchmarks
   readRecovery?: { toast: ToastMessage | null; dismiss: (id: ToastMessage['id']) => void }
@@ -513,12 +518,36 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
         })}
         onWeight={() => setModal('weight')} onEdit={() => setEditing(true)}
         onList={() => setModal('list')} onEnd={requestEnd}
-        editTools={<><EquipmentEditor key={id} equipment={weight} manufacturers={manufacturers} onApply={async value => {
-          feedback.clear()
-          const saved = await act(w => model.changeEquipment(w, id, value))
-          if (saved) feedback.show('이후 세트에 적용했습니다.')
-          return saved
-        }} />
+        editTools={<>{visible && !blocked && <EquipmentEditor key={`${id}:${!!equipmentApi}`} equipment={weight} manufacturers={manufacturers} editingWeight={modal === 'weight'}
+          readWeight={async (value, field, signal) => {
+            feedback.clear()
+            if (field === 'loadType') {
+              if (weight.working) return roundWeightToLoadStep(weight.working, value.loadType)
+              feedback.show('부하 방식을 적용하기 전에 진행 중량을 입력해 주세요.', 'warning')
+              return null
+            }
+            try {
+              if (equipmentApi) {
+                const { items: [recent] } = await readWithDeadline(signal, readSignal => equipmentApi.recentPerformance(workout,
+                  [{ ...value, key: id, standardExerciseId: weight.standardId, sourcePlacementId: null }], readSignal))
+                return suggestedWeight({ status: 'ready', value: recent })
+              }
+            } catch (error) {
+              if (signal.aborted) return null
+              if (boundaryError(error)) { onInvalidEquipment?.(error); return null }
+            }
+            feedback.show('이전 중량을 확인하지 못했어요. 연결을 확인한 뒤 다시 적용해 주세요.', 'error')
+            return null
+          }}
+          onApply={async (value, kg) => {
+            if (kg === undefined) return false
+            const saved = await act((w, time) => {
+              model.changeEquipment(w, id, value)
+              model.changeWeight(w, id, kg, false, time)
+            })
+            if (saved) feedback.show('이후 세트에 적용했습니다.')
+            return saved
+          }} />}
           <Card><p className="muted small">변경은 이번 운동에만 적용됩니다. 완료 세트를 취소한 뒤 교체하거나 제외할 수 있습니다.</p>
             <Button onClick={() => setModal('add')}>+ 다음 종목 추가</Button><Button onClick={() => setModal('cardio')}>+ 유산소 추가</Button>
             <Button disabled={weight.sets.some(s => !!s.result)} onClick={() => setModal('replace')}>현재 종목 교체</Button>

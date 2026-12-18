@@ -26,6 +26,7 @@ const edited=structuredClone(routine)
 edited.weightPlacements[0]={...edited.weightPlacements[0],loadType:'PLATE',approvedWeightKg:'25'}
 edited.weightPlacements.push({...edited.weightPlacements[0],id:'20000000-0000-4000-8000-000000000001',exerciseName:'스쿼트',loadType:'STACK',approvedWeightKg:'30'})
 if (equipmentTest) Object.assign(edited.weightPlacements[0], { manufacturerId: manufacturers[0].id, approvedWeightKg: '55' })
+if (equipmentTest === 'temporary') edited.weightPlacements[0].initialWeightKg = '60.123456'
 window.ui={saved:[],closed:0,scheduleCalls:0,routineId:edited.id,secondId:edited.weightPlacements[1].id}
 window.equipmentReads = []
 const activities=[{id:'ca000000-0000-4000-8000-000000000011',activityId:'ca000000-0000-4000-8000-000000000001',aliases:['treadmill run'],category:'RUNNING',name:'러닝머신',kind:'TREADMILL'}]
@@ -84,11 +85,12 @@ if (equipmentTest === 'replacement') {
 function Fixture() {
   const [revision, setRevision] = React.useState(0)
   window.ui.refreshRecords = () => setRevision(current => current + 1)
+  const temporarySave = equipmentTest === 'temporary' ? async body => { window.ui.saved.push(body); return true } : undefined
   return <AppShell authenticated focused tab="routines" onNavigate={() => {}}><SearchExerciseDetails api={api} userId={scope.userId}>
     <CombinationMemoProvider session={memos} online={false}>
       <RoutineForm routine={equipmentTest === 'create' ? null : edited} manufacturers={equipmentTest ? manufacturers : []}
         recentApi={api} recentScope={scope} recordsRevision={revision} memoSession={memos} activities={activities} generation="0" exercises={exercises}
-        busy={false} controller={controller} onClose={() => window.ui.closed++} />
+        busy={false} controller={controller} temporarySave={temporarySave} onClose={() => window.ui.closed++} />
     </CombinationMemoProvider>
   </SearchExerciseDetails></AppShell>
 }

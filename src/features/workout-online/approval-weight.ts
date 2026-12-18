@@ -4,6 +4,10 @@ import { decimalDraft, weightKg } from './validation.ts'
 const scaled = (value: string) => { const [a,b=''] = decimalDraft(value).split('.'); return BigInt(a) * 1000000n + BigInt(b.padEnd(6,'0')) }
 const format = (value: bigint) => { const fraction = String(value % 1000000n).padStart(6,'0').replace(/0+$/,''); return String(value / 1000000n) + (fraction ? '.' + fraction : '') }
 export const approvalStep = (load: LoadType | null) => load === 'PLATE' || load === 'STACK' ? '2.5' : '1'
+export function roundWeightToLoadStep(value: string, loadType: LoadType | null) {
+  const step = scaled(approvalStep(loadType))
+  return format((scaled(value) + step / 2n) / step * step)
+}
 export function adjustApproval(value: string, direction: -1 | 1, step: string) { return format([0n, scaled(value || '0') + scaled(step) * BigInt(direction)].reduce((a,b) => a > b ? a : b)) }
 export function suggestedApproval(reference: string, direction: 'increase' | 'decrease', load: LoadType | null, semantics?: LoadSemantics | null) {
   const add = (direction === 'increase') !== (semantics === 'ASSISTANCE')

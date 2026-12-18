@@ -1,7 +1,7 @@
 import { Icon } from '../../components/icons/Icon.tsx'
 import { memoChevron } from '../../components/icons/workout.tsx'
 
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button, Card, Help } from '../../components/ui.tsx'
 import { CircleCheck } from '../../components/common-ui/CircleCheck.tsx'
@@ -139,16 +139,57 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
   </>
 }
 
-export function EquipmentEditor({ equipment, manufacturers, onApply }: {
-  equipment: Equipment & Pick<WeightFocusData, 'loadSemantics'>; manufacturers: Manufacturer[]; onApply: (value: Equipment) => void | Promise<boolean>
+export function EquipmentEditor({ equipment, manufacturers, readWeight, onApply, editingWeight = false }: {
+  equipment: Equipment & Pick<WeightFocusData, 'loadSemantics'>; manufacturers: Manufacturer[]
+  readWeight?: (value: Equipment, field: keyof Equipment, signal: AbortSignal) => Promise<string | null>
+  onApply: (value: Equipment, weight?: string) => void | Promise<boolean>
+  editingWeight?: boolean
 }) {
   const [draft, setDraft] = useState<Equipment>(() => ({
     manufacturerId: equipment.manufacturerId, loadType: equipment.loadType,
   }))
+  const [lastField, setLastField] = useState<keyof Equipment>('manufacturerId')
+  const lookup = useRef<AbortController | null>(null)
+  const [phase, setPhase] = useState<'reading' | 'saving' | null>(null)
+  useLayoutEffect(() => () => {
+    lookup.current?.abort()
+    lookup.current = null
+  }, [])
+  useLayoutEffect(() => {
+    if (editingWeight) lookup.current?.abort()
+  }, [editingWeight])
+
+  async function apply() {
+    const manufacturerChanged = draft.manufacturerId !== equipment.manufacturerId
+    const loadChanged = draft.loadType !== equipment.loadType
+    if (editingWeight || lookup.current || !manufacturerChanged && !loadChanged) return
+    const field = manufacturerChanged && loadChanged ? lastField : manufacturerChanged ? 'manufacturerId' : 'loadType'
+    const request = new AbortController()
+    lookup.current = request
+    setPhase('reading')
+    try {
+      const weight = await readWeight?.(draft, field, request.signal)
+      if (request.signal.aborted || weight === null) return
+      setPhase('saving')
+      await onApply(draft, weight)
+    } finally {
+      if (lookup.current === request) {
+        lookup.current = null
+        setPhase(null)
+      }
+    }
+  }
+
   return <Card>
     <div className={styles.headingRow}><h2>현재 세션의 장비 설정</h2>
       <Help label="장비 변경 범위">이후 세트에 적용됩니다. 완료 당시 장비와 원본 루틴은 보존합니다.</Help></div>
-    <EquipmentFields popover loadSemantics={equipment.loadSemantics} value={draft} onChange={setDraft} manufacturers={manufacturers} />
-    <Button onClick={() => void onApply(draft)}>오늘만 장비 변경 적용</Button>
+    <EquipmentFields popover disabled={phase === 'saving'} loadSemantics={equipment.loadSemantics} value={draft} onChange={(value, field) => {
+      lookup.current?.abort()
+      lookup.current = null
+      setPhase(null)
+      setDraft(value)
+      setLastField(field)
+    }} manufacturers={manufacturers} />
+    <Button loading={phase !== null} keepLabelDuringLoading onClick={() => void apply()}>오늘만 장비 변경 적용</Button>
   </Card>
 }

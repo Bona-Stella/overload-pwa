@@ -6,6 +6,7 @@ import { latestRestForAudio, createLocalWorkout, addWeight, applyLocalChange, ch
 import { summaryData, setVolume } from '../src/features/workout-online/summary-data.ts'
 import { localWorkout } from '../src/features/workout-local/validation.ts'
 import { workoutSaveStatus } from '../src/features/workout-local/save-status.ts'
+import { roundWeightToLoadStep } from '../src/features/workout-online/approval-weight.ts'
 import { cardioCompletionInput } from '../src/features/workout-local/completion-input.ts'
 import { session, bootstrap, SESSION_EXERCISE as E, EXERCISE, OTHER } from './fixtures/workout-online-data.mjs'
 const local=()=>createLocalWorkout(session(),bootstrap.settings)
@@ -17,6 +18,14 @@ const suggestion=(workout,id,sets,weightKg='42.123456')=>{
   return new Map([[key,{status:'ready',value:{key,latestWeight:{...closed,performedSetId:OTHER,weightKg},
     previousRepetitions:{...closed,sessionExerciseId:E,sourcePlacementId,sets}}}]])
 }
+test('WORK B rounds weights to the nearest adjustment step with exact ties rounded up', () => {
+  for (const [value, loadType, expected] of [
+    ['11', 'PLATE', '10'], ['61', 'PLATE', '60'], ['62', 'STACK', '62.5'],
+    ['61.249999', 'STACK', '60'], ['61.25', 'STACK', '62.5'], ['62.499999', 'DUMBBELL', '62'],
+    ['62.5', 'DUMBBELL', '63'], ['62.5', null, '63'], ['0', 'PLATE', '0'], ['999.999999', 'STACK', '1000'],
+  ]) assert.equal(roundWeightToLoadStep(value, loadType), expected, `${value} kg / ${loadType}`)
+})
+
 test('save status distinguishes durable drafts, unconfirmed requests and acknowledged finish',()=>{
   const workout=local(), editor={...state(workout),pending:0,unsavedDrafts:false}
   assert.equal(workoutSaveStatus({...editor,syncStatus:'WAITING'},false),'saved')

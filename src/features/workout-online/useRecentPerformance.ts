@@ -16,6 +16,7 @@ function transientLookupError(error: unknown) {
 function useSuggestions<Api, T extends { key: string }, Result extends { key: string }>(
   api: Api | undefined, scope: Scope | null, items: T[], revision: number,
   read: Read<Api, T, Result>, onInvalid?: (error: unknown) => void, editorKey?: string, keepOnTransientFailure = true, independentBatches = false,
+  keepLookupOnRemoval = false,
 ): Suggestions<Result> {
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -32,7 +33,18 @@ function useSuggestions<Api, T extends { key: string }, Result extends { key: st
     const items = JSON.parse(payload) as T[]
     return { items, conditions: new Map(items.map(item => [item.key, JSON.stringify(item)])) }
   }, [payload])
-  const request = useMemo(() => ({ owner, lookup, revision, attempt }), [owner, lookup, revision, attempt])
+  const desired = useMemo(() => ({ owner, lookup, revision, attempt }), [owner, lookup, revision, attempt])
+  const [selection, setSelection] = useState({ desired, request: desired })
+  let { request } = selection
+  if (selection.desired !== desired) {
+    const previous = selection.desired
+    // Removing a row must not restart the reads of the rows still using that batch.
+    const removedOnly = keepLookupOnRemoval && lookup.items.length > 0 && lookup.items.length < previous.lookup.items.length
+      && owner === previous.owner && revision === previous.revision && attempt === previous.attempt
+      && [...lookup.conditions].every(([key, condition]) => previous.lookup.conditions.get(key) === condition)
+    if (!removedOnly) request = desired
+    setSelection({ desired, request })
+  }
   const [stored, setState] = useState<{ request: typeof request; values: Suggestions<Result> }>()
   let state = stored
   if (state?.request !== request) {
@@ -95,7 +107,7 @@ function useSuggestions<Api, T extends { key: string }, Result extends { key: st
     return () => abort.abort()
   }, [request, read, onInvalid, keepOnTransientFailure, independentBatches])
 
-  return state.values
+  return request === desired ? state.values : new Map([...state.values].filter(([key]) => lookup.conditions.has(key)))
 }
 
 type WeightApi = Pick<WorkoutApi, 'recentPerformance'>
@@ -104,10 +116,10 @@ const readWeights: Read<WeightApi, WeightLookup, RecentPerformance> = (api, scop
 const readCardio: Read<CardioApi, CardioLookup, RecentCardio> = (api, scope, items, signal) => api.recentCardio(scope, items, signal)
 
 export function useRecentPerformance(api: WeightApi | undefined, scope: Scope | null, items: WeightLookup[],
-  revision: number, onInvalid?: (error: unknown) => void, editorKey?: string, { keepOnTransientFailure, independentBatches }: {
-    keepOnTransientFailure?: boolean; independentBatches?: boolean
+  revision: number, onInvalid?: (error: unknown) => void, editorKey?: string, { keepOnTransientFailure, independentBatches, keepLookupOnRemoval }: {
+    keepOnTransientFailure?: boolean; independentBatches?: boolean; keepLookupOnRemoval?: boolean
   } = {}) {
-  return useSuggestions(api, scope, items, revision, readWeights, onInvalid, editorKey, keepOnTransientFailure, independentBatches)
+  return useSuggestions(api, scope, items, revision, readWeights, onInvalid, editorKey, keepOnTransientFailure, independentBatches, keepLookupOnRemoval)
 }
 
 export function useRecentCardio(api: CardioApi | undefined, scope: Scope | null, items: CardioLookup[],

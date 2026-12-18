@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.21', date: '2026-12-19', notes: [
+    { title: '장비 변경 시 중량', items: ['부하 방식을 바꾸면 화면의 중량을 새 조절 단위에 맞춰요. 제조사를 바꾸면 해당 장비에서 마지막으로 수행한 중량을 그대로 가져와요.'] },
+  ] },
+  { version: '0.15.20', date: '2026-12-19', notes: [
+    { title: '부하 방식 변경', items: ['루틴과 진행 중 운동에서 부하 방식을 바꾸면 최근 실제 중량을 새 조절 단위에 맞춰 제안해요. 일반 운동과 디로딩 운동에 같은 규칙을 적용해요.'] },
+  ] },
   { version: '0.15.19', date: '2026-12-19', notes: [
     { title: '공통 업데이트 복구', items: ['같은 주소의 복구 화면에서 여러 버전을 건너뛰어 현재 최신 앱으로 전환할 수 있어요. 저장된 운동과 미전송 요청은 먼저 복원 가능 여부를 확인해요.'] },
   ] },
