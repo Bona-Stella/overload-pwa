@@ -123,9 +123,11 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
   </div>
   const deferred = state.issue && ['other-windows', 'cooperation-blocked', 'workout', 'unsaved', 'unknown'].includes(state.issue)
   const info = <><UpdateInfo required={required} current={currentVersion ?? ''} latest={latest ?? ''} />
-    {state.issue && <StatusNotice error={!deferred}>{deferred ? '업데이트를 잠시 미뤘어요.' : '업데이트를 완료하지 못했어요.'} {issueText[state.issue === 'other-windows' && !onCooperate ? 'cooperation-blocked' : state.issue]}
-      {required && ['workout', 'unsaved', 'unknown'].includes(state.issue) && ' 다시 시도하면 운동 저장 상태를 확인해요.'}</StatusNotice>}
-    <ErrorDetails details={state.issueDetails} inline />
+    {state.issue && <StatusNotice error={!deferred} block>
+      <p>{deferred ? '업데이트를 잠시 미뤘어요.' : '업데이트를 완료하지 못했어요.'} {issueText[state.issue === 'other-windows' && !onCooperate ? 'cooperation-blocked' : state.issue]}
+        {required && ['workout', 'unsaved', 'unknown'].includes(state.issue) && ' 다시 시도하면 운동 저장 상태를 확인해요.'}</p>
+      {!deferred && <ErrorDetails details={state.issueDetails} triggerClassName={styles.detailsAction} />}
+    </StatusNotice>}
   </>
   const hint = <p className={styles.hint} data-required={required}><FeedbackIcon name={required ? 'warning' : 'info'} />
     {required ? '업데이트를 완료해야 앱의 모든 기능을 다시 사용할 수 있습니다.' : '나중에 업데이트해도 앱을 계속 사용할 수 있습니다.'}

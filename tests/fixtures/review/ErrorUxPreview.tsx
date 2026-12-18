@@ -56,12 +56,15 @@ const safeProxy = '10000000-1111-4222-8333-000000000102'
 const acceptedDiagnostic = '10000000-1111-4222-8333-000000000103'
 const occurredAt = '2026-12-14T03:25:00.000Z'
 const releaseId = '100000000000000000000104'
-const receipt = { receivedId: () => acceptedDiagnostic, subscribe: () => noop }
+const acceptedReceipt = { receivedId: () => acceptedDiagnostic, subscribe: () => noop }
 
 function fixtureDetails(title: string, component: Parameters<typeof errorDetails>[2] = 'workout',
-  options: { noRequest?: boolean; received?: boolean } = {}) {
-  return { ...errorDetails(title, { occurredAt, requestId: options.noRequest ? undefined : safeRequest,
-    proxyRequestId: options.noRequest ? undefined : safeProxy, diagnostic: options.received ? receipt : undefined }, component),
+  options: { noRequest?: boolean; received?: boolean; status?: number } = {}) {
+  const diagnostic = component === 'pwa' ? { event: 'pwa.update.failed' as const, errorCode: 'DOWNLOAD' }
+    : options.status && options.status >= 500 ? { event: 'client.http.failed' as const, errorCode: 'HTTP' } : undefined
+  return { ...errorDetails(title, { occurredAt, status: options.status, requestId: options.noRequest ? undefined : safeRequest,
+    proxyRequestId: options.noRequest ? undefined : safeProxy }, component,
+  diagnostic && { ...diagnostic, occurredAt, receipt: options.received ? acceptedReceipt : undefined }),
     buildVersion: app.version, releaseId }
 }
 
@@ -130,7 +133,7 @@ function RequestExample({ scenario }: { scenario: Scenario }) {
   const code = scenario === 'internet' || scenario === 'server' ? 'NETWORK' : scenario === 'timeout' ? 'TIMEOUT' : undefined
   const title = requestIssue({ status, code }, '현재 상태를 확인해 주세요.')
   const details = useMemo(() => fixtureDetails(title, scenario === 'expired' ? 'auth' : 'workout',
-    { noRequest: status === undefined }), [title, scenario, status])
+    { noRequest: status === undefined, status }), [title, scenario, status])
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const retry = () => {
@@ -236,7 +239,7 @@ function StartupExample() {
     <style>{style}</style>
     <main id="startup-error">
       <div dangerouslySetInnerHTML={{ __html: startText }} />
-      <ErrorDetails details={details} inline />
+      <ErrorDetails details={details} />
     </main>
   </>
 }
@@ -263,8 +266,8 @@ function UpdateExample({ deferred }: { deferred: boolean }) {
 function DetailsExample({ scenario }: { scenario: Scenario }) {
   const wrap = useRef<HTMLDivElement>(null)
   const details = useMemo(() => fixtureDetails(requestIssue({ status: 502 }, ''), 'workout',
-    { received: scenario === 'received' || scenario === 'copy', noRequest: scenario === 'no-request' }), [scenario])
-  useEffect(() => { wrap.current?.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click() }, [])
+    { received: scenario === 'received' || scenario === 'copy', noRequest: scenario === 'no-request', status: 502 }), [scenario])
+  useEffect(() => { wrap.current?.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')?.click() }, [])
   return <AppShell tab="settings" authenticated={false} onNavigate={noop}>
     <div ref={wrap}><ErrorDetails details={details} /></div>
   </AppShell>

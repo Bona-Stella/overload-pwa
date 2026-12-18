@@ -65,11 +65,13 @@ export function registerUpdateSafety(check: SafetyCheck) {
 }
 
 function updateFailure(issue: UpdateIssue, code: string, error?: unknown) {
-  const diagnostic = recordDiagnostic('pwa.update.failed', 'pwa', code, undefined, error)
   const reason = error instanceof DOMException && error.name === 'TimeoutError' ? { code: 'TIMEOUT' } : error
   const message = requestIssue(reason, issue === 'policy' ? '서버의 앱 버전 정보를 확인하지 못했어요.'
     : issue === 'verification' ? '실행 중인 앱과 배포된 릴리스를 확인하지 못했어요.' : '업데이트를 완료하지 못했어요.')
-  set({ applying: false, version: 'failed', latest: false, issue, issueDetails: { ...errorDetails(message, error, 'pwa'), diagnostic } })
+  const issueDetails = errorDetails(message, error, 'pwa')
+  const { status, requestId, proxyRequestId } = issueDetails
+  const diagnostic = recordDiagnostic('pwa.update.failed', 'pwa', code, { component: 'pwa', status, requestId, proxyRequestId }, error)
+  set({ applying: false, version: 'failed', latest: false, issue, issueDetails: { ...issueDetails, diagnostic } })
 }
 
 function readStored(key: string, session = false): unknown {
@@ -111,15 +113,19 @@ async function getJson(path: string, retry = false): Promise<unknown> {
       const failure = error as Error & { status?: number; retryAfter?: string | null }
       if (navigator.onLine === false || failure.retryAfter ||
         !(failure instanceof TypeError || failure.name === 'TimeoutError' || (failure.status ?? 0) >= 500)) throw error
+      try { return await getJson(path) }
+      catch { throw error }
     }
   }
   const response = await fetch(path, { cache: 'no-store', signal: AbortSignal.timeout(7000),
     ...(appVersion ? { headers: { 'X-App-Version': appVersion } } : {}) })
-  if (!response.ok) throw Object.assign(new Error('Version information unavailable'), {
-    status: response.status, retryAfter: response.headers.get('Retry-After'),
+  const evidence = {
+    status: response.status, retryAfter: response.headers.get('Retry-After'), occurredAt: new Date().toISOString(),
     requestId: response.headers.get('X-Request-Id'), proxyRequestId: response.headers.get('X-Overload-Review-Request'),
-  })
-  return response.json()
+  }
+  if (!response.ok) throw Object.assign(new Error('Version information unavailable'), evidence)
+  try { return await response.json() }
+  catch (error) { throw Object.assign(error instanceof Error ? error : new Error('Version information unreadable'), evidence) }
 }
 function showPolicy(policy: VersionPolicy, manual = false) {
   if (!appVersion) return
@@ -488,12 +494,12 @@ export async function applyUpdate(checkSafety: SafetyCheck, cooperative = false,
   set({ version: 'checking', applying: true, issue: undefined, cooperationProgress: undefined })
   let phase: UpdateIssue = 'policy'
   let navigating = false
-  const fail = (issue: UpdateIssue) => {
+  const fail = (issue: UpdateIssue, error?: unknown) => {
     if (issue === 'cooperation-blocked' || issue === 'workout' || issue === 'unsaved' || issue === 'unknown' || issue === 'other-windows') {
       recordDiagnostic('pwa.update.deferred', 'pwa', issue === 'cooperation-blocked' ? 'OTHER_WINDOWS' : issue.toUpperCase().replace('-', '_'))
       set({ applying: false, version: 'failed', issue })
     } else {
-      updateFailure(issue, (issue === 'network' ? phase : issue).toUpperCase())
+      updateFailure(issue, (issue === 'network' ? phase : issue).toUpperCase(), error)
     }
   }
   try {
@@ -566,8 +572,8 @@ export async function applyUpdate(checkSafety: SafetyCheck, cooperative = false,
     if (recovery) window.location.replace('/')
     else window.location.reload()
     navigating = true
-  } catch {
-    fail(navigator.onLine === false ? 'network' : phase)
+  } catch (error) {
+    fail(navigator.onLine === false ? 'network' : phase, error)
   } finally {
     const handoff = workoutHandoff
     if (handoff) {

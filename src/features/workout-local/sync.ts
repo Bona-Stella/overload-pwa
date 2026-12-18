@@ -117,7 +117,7 @@ export class WorkoutSynchronizer {
   }
   private unknown(error: unknown) {
     const diagnostic = traceSync('workout.sync.failed', 'ACK_UNKNOWN', error)
-    this.unconfirmed ??= { ...errorDetails('저장 결과를 확인하지 못했어요.', error, 'workout'), ...(diagnostic ? { diagnostic } : {}) }
+    this.unconfirmed ??= errorDetails('저장 결과를 확인하지 못했어요.', error, 'workout', diagnostic)
   }
   private async checkAfterRejection(error: unknown) {
     try { return await this.detail() }
@@ -177,7 +177,7 @@ export class WorkoutSynchronizer {
     else if (readFailed && (failure.afterAck || !hasPendingWorkoutSave(this.access.read()))) {
       const diagnostic = traceSync('workout.sync.failed', 'READBACK', error)
       const message = '운동 정보를 다시 확인하지 못했어요. 저장된 기록은 유지돼요.'
-      this.access.status('READ', message, { ...errorDetails(message, error, 'workout'), ...(diagnostic ? { diagnostic } : {}) }, this.retryNotBefore)
+      this.access.status('READ', message, errorDetails(message, error, 'workout', diagnostic), this.retryNotBefore)
       return
     }
     const conflict = error instanceof state.SyncStateConflict
@@ -189,7 +189,7 @@ export class WorkoutSynchronizer {
     }
     const message = conflict ? error.message : error instanceof LocalStoreError ? error.message : rejected ? code === 'CLOCK_CONTEXT_INVALID' ? '운동 시각에 모순이 있습니다. 기기 날짜·시간과 입력을 확인해 주세요. 원본은 보존했습니다.' : '서버가 요청을 적용하지 못했습니다. 입력과 현재 서버 상태를 확인해 주세요. 원본은 보존했습니다.'
       : this.unconfirmed ? '서버에 저장됐는지 아직 확인하지 못했어요.' : '서버 저장 상태를 확인하지 못했어요.'
-    const details = this.unconfirmed ?? { ...errorDetails(message, error, 'workout'), ...(diagnostic ? { diagnostic } : {}) }
+    const details = this.unconfirmed ?? errorDetails(message, error, 'workout', diagnostic)
     this.access.status(conflict ? error.otherEditor ? 'OTHER' : 'CHECK' : error instanceof LocalStoreError || rejected ? 'CHECK' : 'WAITING', message, details, this.retryNotBefore)
   }
   private async sendSnapshot() {

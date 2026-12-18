@@ -37,10 +37,11 @@ type Event = {
   execution: 'browser' | 'standalone'; event: EventName; component: Component; errorCode: string
   status?: number; requestId?: string; proxyRequestId?: string; exceptionType?: ExceptionType; durationMs?: number
 }
-export type DiagnosticReference = {
+type DiagnosticReceipt = {
   receivedId: () => string | undefined
   subscribe: (listener: () => void) => () => void
 }
+export type DiagnosticReference = Pick<Event, 'event' | 'errorCode' | 'occurredAt'> & { receipt?: DiagnosticReceipt }
 type Entry = { event: Event; attempts: number; accept?: () => void }
 type DiagnosticOptions = {
   now: () => number; send: (body: string, signal: AbortSignal) => Promise<{ status: number; retryAfter?: number }>
@@ -130,8 +131,7 @@ export function diagnosticQueue({ now, send, store, online, id }: DiagnosticOpti
     }
   }
 
-  function add(event: Omit<Event, 'schemaVersion' | 'diagnosticId' | 'occurredAt'>) {
-    const timestamp = now()
+  function add(event: Omit<Event, 'schemaVersion' | 'diagnosticId' | 'occurredAt'>, timestamp = now()) {
     const value: Event = { ...event, schemaVersion: 1, diagnosticId: id(), occurredAt: new Date(timestamp).toISOString() }
     if (!validEvent(value, timestamp)) return
     if (entries.some(({ event: old }) => old.event === value.event && old.component === value.component
@@ -149,7 +149,7 @@ export function diagnosticQueue({ now, send, store, online, id }: DiagnosticOpti
     return { receivedId: () => received, subscribe(listener: () => void) {
       if (!received) listeners.add(listener)
       return () => { listeners.delete(listener) }
-    } } satisfies DiagnosticReference
+    } } satisfies DiagnosticReceipt
   }
 
   function clear() {
@@ -213,14 +213,19 @@ export function diagnosticRelease(id: string) {
 
 export function clearDiagnostics() { active?.clear() }
 
-export function recordDiagnostic(event: EventName, component: Component, errorCode: string, http?: HttpEvidence, failure?: unknown) {
-  if (!active || !appVersion) return
+export function recordDiagnostic(event: EventName, component: Component, errorCode: string, http?: HttpEvidence, failure?: unknown): DiagnosticReference | undefined {
+  if (!includes(events[event], errorCode)) return
+  const timestamp = Date.now()
+  const details = { event, errorCode, occurredAt: new Date(timestamp).toISOString() }
+  if (!active || !appVersion) return details
   try {
     const name = failure instanceof Error || failure instanceof DOMException ? failure.name : undefined
-    return active.add({ event, component, errorCode, buildVersion: appVersion, execution, releaseId: confirmedRelease,
+    const receipt = active.add({ event, component, errorCode, buildVersion: appVersion, execution, releaseId: confirmedRelease,
       status: http?.status, requestId: http?.requestId, proxyRequestId: http?.proxyRequestId, durationMs: http?.durationMs,
-      exceptionType: name ? includes(exceptionTypes, name) ? name as ExceptionType : 'Other' : undefined })
+      exceptionType: name ? includes(exceptionTypes, name) ? name as ExceptionType : 'Other' : undefined }, timestamp)
+    return { ...details, receipt }
   } catch { /* Diagnostics must never change the caller's outcome. */ }
+  return details
 }
 
 function httpComponent(path: string): Component {

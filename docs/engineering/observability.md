@@ -69,6 +69,10 @@ Servlet 진입 전에 거부된 HTTP/TLS는 앞단에서 확인한다. Security�
 
 Phase C에서 공통 검수 v0.9.1의 전용 브라우저 진입점에 초기화가 빠져 있음을 확인했다. C-R01에서 공통 v0.9.2를 적용했고, PC·LAN Chromium의 실제 오류가 Spring 수집 로그에 해당 진단 ID와 함께 남는 것을 확인했다. 부재를 조사할 때는 서버 수신 상태와 브라우저 진입점 및 실제 전송을 함께 확인한다. [C-R01 배포 증거](reports/WORK11-PHASE-C-R01-DIAGNOSTIC-DEPLOYMENT.md)
 
+## 사용자용 오류 상세
+
+오류 상세는 기존 허용 목록으로 확인한 `event`와 `errorCode`, 사건 시각과 기기 시간대, 기능, 앱 버전과 실행 유형을 표시한다. HTTP 상태·릴리스·원래 요청 번호·연결 추적 번호는 확인된 항목만 표시한다. 진단 전송이 비활성화되거나 중복이 억제된 사건도 확인된 코드와 이벤트를 표시할 수 있다. 진단 번호는 해당 사건을 포함한 배치의 204 응답을 받은 경우에만 표시한다. 열린 상세는 같은 사건을 유지하며, 뒤따른 재확인 요청은 그 사건의 식별자를 바꾸지 않는다. 화면 요약과 상세 텍스트가 곧 복사 내용이다. [수집 계약](../../../overload-server/docs/api/client-diagnostics.md) · [화면 조작](../product/ui-ux.md#prelaunch-error-details-ux)
+
 ## 일반 Health와 내부 지표
 
 공개 `GET /api/v1/health`는 HTTP 가용성과 기존 `{"status":"UP"}`를 유지한다. Spring Boot 4.1.3 Actuator와 BOM의 Micrometer 1.17.3이 내부 Health와 메트릭을 제공한다. 기본 관리 포트는 비활성이다. Windows 공통 검수 실행기는 전용 루프백 포트와 실행별 64자리 hex 키를 사용한다. `npm run review:common -- ops`로 `GET /actuator/health/liveness`, `/actuator/health/readiness`, `/actuator/metrics`를 조회한다. `npm run review:common -- ops --meter http.server.requests`는 개별 메트릭을 조회한다.

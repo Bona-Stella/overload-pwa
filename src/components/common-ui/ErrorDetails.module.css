@@ -1,12 +1,37 @@
-.information {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-  text-align: start;
+dialog.dialog[data-editor-dialog] { width: min(calc(100% - 28px), 420px); }
+.dialog > :global(.section-heading) > button[data-close-text] { color: var(--text-muted); }
+
+button.trigger {
+  color: var(--accent);
+  font-size: 12px;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: .2em;
 }
 
-.information :is(p, dl, dd) { margin: 0; }
-.information dl { display: grid; gap: 8px; }
-.information dt { color: var(--text-muted); }
-.information dd { overflow-wrap: anywhere; user-select: text; }
-.information textarea { box-sizing: border-box; width: 100%; min-height: 8rem; }
+.information { display: grid; gap: 12px; min-width: 0; text-align: start; }
+.intro, .detail { display: grid; gap: 4px; }
+.information p { margin: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.summary { font-weight: 650; }
+.caption { color: var(--text-muted); font-size: 12px; line-height: var(--type-caption-line, 1.4); }
+
+.message {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card-compact, 5px);
+  background: var(--surface-page);
+  color: var(--text-primary);
+  font: 400 12px / 1.5 var(--font-family-app, sans-serif);
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: min(18rem, 40dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+.actions > button[data-size='modal'] { min-height: 48px; }

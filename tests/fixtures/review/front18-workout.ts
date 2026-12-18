@@ -96,7 +96,8 @@ export function createWorkoutExample(example: WorkoutExample) {
     return { held: () => held, release: () => { held = false } }
   }, { online: () => !offline, api: {
     detail: async () => {
-      if (readFailed || failNextRead) { failNextRead = false; unavailable() }
+      if (failNextRead) { failNextRead = false; throw { status: 403 } }
+      if (readFailed) unavailable()
       return structuredClone(remote)
     },
     routine: async () => structuredClone(reviewSample('normal').routines[0]),

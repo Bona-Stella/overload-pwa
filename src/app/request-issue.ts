@@ -34,13 +34,16 @@ const componentNames: Record<HttpEvidence['component'], string> = {
 }
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 
-export function errorDetails(title: string, error?: unknown, component: HttpEvidence['component'] = 'app') {
+export function errorDetails(title: string, error?: unknown, component: HttpEvidence['component'] = 'app', diagnostic?: DiagnosticReference) {
   const failure = (error ?? {}) as RequestFailure
-  const occurredAt = failure.occurredAt ?? new Date().toISOString()
+  const incident = failure.diagnostic ?? diagnostic
+  const occurredAt = failure.occurredAt ?? incident?.occurredAt ?? new Date().toISOString()
+  const { status } = failure
   return { ...diagnosticContext(), title, occurredAt, feature: componentNames[failure.component ?? component],
+    status: typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599 ? status : undefined,
     requestId: failure.requestId && uuid.test(failure.requestId) ? failure.requestId : undefined,
     proxyRequestId: failure.proxyRequestId && uuid.test(failure.proxyRequestId) ? failure.proxyRequestId : undefined,
-    diagnostic: failure.diagnostic }
+    diagnostic: incident }
 }
 
 export type ErrorDetailsData = ReturnType<typeof errorDetails>

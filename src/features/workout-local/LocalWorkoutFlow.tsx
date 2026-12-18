@@ -563,7 +563,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
       open={visible && !preparingSummary && !finishDialogDismissed && (finishRecovery || retryingFinish)}
       title={workout.finish?.ack ? '운동 요약을 불러오지 못했어요' : '운동 종료를 확인하지 못했습니다'}
       description={<p>{retryingFinish && retryDescription ? retryDescription : finishDescription}</p>}
-      secondaryContent={<ErrorDetails details={state.syncDetails ?? state.issueDetails} inline />}
+      secondaryContent={<ErrorDetails details={state.syncDetails ?? state.issueDetails} />}
       confirmLabel={finishRecoveryLabel} pending={retryingFinish} confirmDisabled={syncCoolingDown}
       onConfirm={() => void recoverFinish()} onDismiss={() => setFinishDialogDismissed(true)} />
     {saveDetailsOpen && !workout.finish && <Dialog title={draftRecovery ? draftSaveFailure.title : '데이터 저장 상태'}
@@ -588,7 +588,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
           {state.syncStatus === 'READ' ? '운동 정보 다시 조회' : '저장 결과 확인'}
         </Button>}
         {syncCoolingDown && <p className="muted small">안내된 대기 시간이 지나면 다시 확인할 수 있어요.</p>}
-        <ErrorDetails details={detailsLocalIssue ? state.issueDetails ?? state.syncDetails : state.syncDetails} inline />
+        <ErrorDetails details={detailsLocalIssue ? state.issueDetails ?? state.syncDetails : state.syncDetails} />
         {canReview && <Button variant={sessionRecovery ? 'recovery' : 'secondary'} onClick={onRecheckSession}>세션 상세 다시 확인</Button>}
         {onReopenLocal && <Button variant={sessionRecovery && !canReview ? 'recovery' : 'secondary'} loading={reopeningLocal} onClick={onReopenLocal}>로컬 운동 다시 확인</Button>}
         {localOnly && onReconnect && <Button variant={sessionRecovery && !canReview && !onReopenLocal ? 'recovery' : 'secondary'} onClick={onReconnect}>같은 계정 인증 다시 확인</Button>}

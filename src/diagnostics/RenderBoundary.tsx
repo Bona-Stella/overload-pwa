@@ -16,7 +16,7 @@ function RenderFailure({ details }: { details?: ErrorDetailsData }) {
     <Card className="stack">
       <h1 role="alert">{title}</h1>
       <p>진행 중인 운동이 있다면 현재 창을 열어 둔 채 문의 정보를 확인해 주세요.</p>
-      <ErrorDetails details={details} inline />
+      <ErrorDetails details={details} />
     </Card>
   </main>
 }
@@ -26,7 +26,7 @@ export class RenderBoundary extends Component<{ children: ReactNode }, { failed:
   static getDerivedStateFromError() { return { failed: true } }
   componentDidCatch(error: Error) {
     const diagnostic = recordDiagnostic('client.render.failed', 'app', 'RENDER', undefined, error)
-    this.setState({ details: { ...errorDetails(title), diagnostic } })
+    this.setState({ details: errorDetails(title, undefined, 'app', diagnostic) })
   }
   render() {
     if (this.state.failed) return <RenderFailure details={this.state.details} />

@@ -27,6 +27,7 @@ test('optional prompt dismissal, actual build verification, required policy pers
   let policy = { latestVersion: '0.1.0', minimumSupportedVersion: '0.1.0', updateRequired: false }
   let carrier, forceFailure = false, releaseOffline = false, reloads = 0, activations = 0, denied = false, online = true
   let transientPolicy = false
+  const policyFailures = []
   const reads = []
   let activateError = false
   const serviceWorker = { controller: {}, async register() { return registration } }
@@ -55,6 +56,10 @@ test('optional prompt dismissal, actual build verification, required policy pers
       transientPolicy = false
       return new Response(null, { status: 503 })
     }
+    if (path === '/api/v1/app-version' && policyFailures.length) {
+      const [status, id] = policyFailures.shift()
+      return new Response(null, { status, headers: { 'X-Request-ID': id } })
+    }
     if (path === '/release.json' && releaseOffline) { online = false; throw new TypeError('connection lost during download') }
     if (forceFailure) throw new TypeError('fetch failed')
     return Response.json(path === '/release.json' ? published : policy)
@@ -68,6 +73,15 @@ test('optional prompt dismissal, actual build verification, required policy pers
   assert.equal(await checkUpdate(), 'current')
   assert.deepEqual(reads.splice(0), ['/api/v1/app-version', '/release.json', '/api/v1/app-version'])
   assert.equal(pwaSnapshot().latest, true)
+  const originalRequest = '10000000-1111-4222-8333-000000000101'
+  policyFailures.push([503, originalRequest], [504, '10000000-1111-4222-8333-000000000102'])
+  assert.equal(await checkUpdate(), 'failed')
+  const { issueDetails } = pwaSnapshot()
+  assert.equal(issueDetails.status, 503)
+  assert.equal(issueDetails.requestId, originalRequest)
+  assert.equal(issueDetails.diagnostic.event, 'pwa.update.failed')
+  assert.equal(issueDetails.diagnostic.errorCode, 'POLICY')
+  assert.equal(issueDetails.diagnostic.receipt, undefined)
   published = { ...published, appFiles: ['/assets/other.js'] }
   await checkUpdate()
   assert.equal(pwaSnapshot().latest, false)

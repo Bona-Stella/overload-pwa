@@ -1,6 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useId, useRef, useState, useSyncExternalStore } from 'react'
 import { Dialog } from '../Dialog.tsx'
 import { Button } from '../ui.tsx'
+import { ActionButton } from './ActionButton.tsx'
+import { Toast } from './Toast.tsx'
+import { useSuccessToast } from './useSuccessToast.ts'
 import { copyText } from './clipboard.ts'
 import type { ErrorDetailsData } from '../../app/request-issue.ts'
 import styles from './ErrorDetails.module.css'
@@ -8,47 +11,68 @@ import styles from './ErrorDetails.module.css'
 const idleSubscribe = () => () => {}
 const noReceipt = () => undefined
 
-export function ErrorDetails({ details, inline = false, triggerClassName }: {
-  details?: ErrorDetailsData; inline?: boolean; triggerClassName?: string
+export function ErrorDetails({ details, triggerClassName }: {
+  details?: ErrorDetailsData; triggerClassName?: string
 }) {
   const [openFor, setOpenFor] = useState<ErrorDetailsData>()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const summaryId = useId()
+  const close = () => setOpenFor(undefined)
   return <>
-    {details && <Button shape="control" variant="quiet" className={triggerClassName} aria-expanded={!!openFor && (!inline || openFor === details)}
-      onClick={() => setOpenFor(inline && openFor === details ? undefined : details)}>오류 상세</Button>}
-    {inline ? details && openFor === details && <ErrorInformation details={details} />
-      : openFor && <Dialog title="오류 상세" onClose={() => setOpenFor(undefined)}>
-        <ErrorInformation details={openFor} onClose={() => setOpenFor(undefined)} />
-      </Dialog>}
+    {details && <Button ref={trigger} shape="control" variant="quiet" aria-haspopup="dialog"
+      className={[styles.trigger, triggerClassName].filter(Boolean).join(' ')}
+      onClick={() => setOpenFor(details)}>오류 상세</Button>}
+    {openFor && <Dialog title="오류 상세" className={styles.dialog} descriptionId={summaryId} restoreFocus={trigger} onClose={close}>
+      <ErrorInformation details={openFor} summaryId={summaryId} onClose={close} />
+    </Dialog>}
   </>
 }
 
-function ErrorInformation({ details, onClose }: { details: ErrorDetailsData; onClose?: () => void }) {
-  const [copy, setCopy] = useState<'ready' | 'copied' | 'manual'>('ready')
-  const receipt = useSyncExternalStore(details.diagnostic?.subscribe ?? idleSubscribe, details.diagnostic?.receivedId ?? noReceipt)
-  useEffect(() => {
-    if (copy !== 'copied') return
-    const timer = setTimeout(() => setCopy('ready'), 4000)
-    return () => clearTimeout(timer)
-  }, [copy])
+function ErrorInformation({ details, summaryId, onClose }: {
+  details: ErrorDetailsData; summaryId: string; onClose: () => void
+}) {
+  const feedback = useSuccessToast('error-details')
+  const [manual, setManual] = useState(false)
+  const labelId = useId()
+  const message = useRef<HTMLPreElement>(null)
+  const receipt = details.diagnostic?.receipt
+  const receivedId = useSyncExternalStore(receipt?.subscribe ?? idleSubscribe, receipt?.receivedId ?? noReceipt)
   const date = new Date(details.occurredAt)
   const time = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'medium' }).format(date)
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const rows: [string, string | undefined][] = [
-    ['발생 시각', `${time} (${zone})`], ['기능', details.feature], ['앱 버전', details.buildVersion],
-    ['릴리스', details.releaseId], ['실행 유형', details.execution === 'standalone' ? '설치 앱' : '브라우저'],
-    ['요청 번호', details.requestId], ['연결 추적 번호', details.proxyRequestId], ['진단 번호', receipt],
+  const execution = details.execution === 'standalone' ? '설치 앱' : '브라우저'
+  const rows = [
+    ['오류 코드', details.diagnostic?.errorCode], ['이벤트', details.diagnostic?.event],
+    ['발생 시각', time + ' (' + zone + ')'], ['기능', details.feature],
+    ['앱 버전', details.buildVersion && 'v' + details.buildVersion + ' · ' + execution],
+    ['HTTP 상태', details.status], ['릴리스', details.releaseId], ['요청 번호', details.requestId],
+    ['연결 추적 번호', details.proxyRequestId], ['진단 번호', receivedId],
   ]
-  const shown = rows.filter((row): row is [string, string] => !!row[1])
-  const report = [details.title, ...shown.map(([label, value]) => `${label} · ${value}`)].join('\n')
-  const copyReport = async () => setCopy(await copyText(report) ? 'copied' : 'manual')
+  const diagnosticText = rows.filter(([, value]) => value !== undefined && value !== '')
+    .map(([label, value]) => label + ': ' + value).join('\n')
+  const copyReport = async () => {
+    const copied = await copyText(details.title + '\n' + diagnosticText)
+    setManual(!copied)
+    if (copied) feedback.show('문의 정보를 복사했어요.')
+    else {
+      feedback.clear()
+      message.current?.focus()
+    }
+  }
   return <div className={styles.information}>
-    <p>{details.title}</p>
-    <dl>{shown.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-    <div className="row">
-      {onClose && <Button onClick={onClose}>닫기</Button>}
-      <Button variant="primary" onClick={() => void copyReport()}>문의 정보 복사</Button>
+    <div className={styles.intro}>
+      <p id={summaryId} className={styles.summary}>{details.title}</p>
+      <p className={styles.caption}>문의할 때 아래 정보를 복사해 전달해 주세요.</p>
     </div>
-    <span role="status" className="muted">{copy === 'copied' ? '문의 정보를 복사했어요.' : ''}</span>
-    {copy === 'manual' && <textarea aria-label="복사할 문의 정보" readOnly value={report} onFocus={event => event.target.select()} />}
+    <div className={styles.detail}>
+      <span id={labelId} className={styles.caption}>오류 상세 메시지</span>
+      <pre className={styles.message} ref={message} tabIndex={0} role="region" aria-labelledby={labelId}>{diagnosticText}</pre>
+    </div>
+    <span className="sr-only" role="status">{manual ? '오류 상세 메시지를 선택해 직접 복사해 주세요.' : ''}</span>
+    <div className={styles.actions} data-dialog-actions>
+      <ActionButton size="modal" appearance="contrast-outline" onClick={onClose}>닫기</ActionButton>
+      <ActionButton size="modal" appearance="primary" onClick={() => void copyReport()}>문의 정보 복사</ActionButton>
+    </div>
+    <Toast toast={feedback.toast} onDismiss={feedback.dismiss} />
   </div>
 }

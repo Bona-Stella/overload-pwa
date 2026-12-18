@@ -315,6 +315,12 @@ Onyx 셸의 탭바는 `#08090C` 바탕과 1px `#282C34` 테두리, 안쪽 4px �
 - 56px 트리거는 제목과 펼침 아이콘을 수직 중앙에 놓고 개폐 시 정렬을 유지한다. 같은 너비의 패널을 바로 아래에 연결하며 `--surface-card`와 `--border-subtle`을 쓴다. 패널은 화면 경계 안에서 최대 340px까지 펼친다. [공통 드롭다운 CSS](../../src/components/common-ui/ConnectedDropdown.module.css)
 - 홈 필터는 운동 종목 검색과 Pill 스타일을 공유한다. 홈의 최종 칩 외형은 높이 36px이며 터치 영역은 44px 이상이다. 간격은 6px이며 선택 상태는 `--accent`와 `--on-accent`를 쓴다. 루틴명은 실제 루틴 편집의 태그 선택과 같은 14px·900, 보조 설명과 배정 요일은 12px·400이다. [공통 필터 CSS](../../src/components/common-ui/FilterTags.module.css) · [공통 목록 글자](../../src/components/common-ui/RoutineOptionText.module.css) · [홈 적용](../../src/features/home/Home.module.css)
 
+<a id="prelaunch-error-details-visual"></a>
+
+### 공통 오류 상세 Dialog
+
+Onyx 기능형 Dialog의 표면·테두리·제목·닫기 아이콘을 적용한다. 최대 폭 420 CSS px 안에 오류 요약과 문의 안내를 두고, `오류 상세 메시지` 아래 하나의 Onyx 페이지 표면에 진단 텍스트를 표시한다. 본문 높이는 내용에 맞추며 긴 식별자는 너비에 맞춰 줄바꿈한다. 최대 높이를 넘을 때 진단 영역 안에서 스크롤할 수 있다. 하단 `닫기`와 주요 `문의 정보 복사`는 각각 높이 48 CSS px, 간격 8 CSS px, 동일 너비를 사용한다. 업데이트 안내의 상세 링크는 빨간 안내 영역 우측 하단에 둔다. [화면 조작](ui-ux.md#prelaunch-error-details-ux)
+
 <a id="front18-feedback-visual"></a>
 
 ## 18. FRONT 18 공통 안내·조회 복구 시각 규칙

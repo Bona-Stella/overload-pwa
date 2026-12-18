@@ -1410,7 +1410,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     {workoutLoading && <><RecordSubpageHeader title="운동 진행" onBack={leaveWorkout} backLabel="이전 화면으로" backDisabled={recheckingWorkoutLoad} />
       <ActionDialog kind="confirm" tone="critical" open={!!state.scope && (!!state.issue || recheckingWorkoutLoad) && dismissedWorkoutRoute !== workoutRoute}
         title="운동을 불러오지 못했습니다" description={<p>{state.issue ?? '현재 운동 상태를 확인하고 있어요.'}</p>}
-        secondaryContent={<ErrorDetails details={state.issueDetails} inline />}
+        secondaryContent={<ErrorDetails details={state.issueDetails} />}
         confirmLabel="다시 확인" pending={recheckingWorkoutLoad} onDismiss={() => setDismissedWorkoutRoute(workoutRoute)}
         onConfirm={() => {
           if (!accountReady || controller.getSnapshot().busy || recheckingWorkoutLoad) return

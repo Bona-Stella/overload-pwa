@@ -97,6 +97,7 @@ export async function checkErrorUxPreview({ evaluate, send, waitFor, click, url 
     await contains('이 기기에 저장한 운동 기록은 유지돼요.', 'dialog[open]')
     await frameButton('오류 상세', 'dialog[open] button')
     await contains('문의 정보 복사', 'dialog[open]')
+    await frameButton('닫기', 'dialog[open] dialog[open] [data-dialog-actions] button')
     await frameButton('저장 결과 확인', 'dialog[open] button')
     await contains('필요한 저장을 완료했습니다.', 'dialog[open]')
     await choose(...groups['운동 저장·복구'][3])
@@ -122,15 +123,53 @@ export async function checkErrorUxPreview({ evaluate, send, waitFor, click, url 
     await frameButton('문의 정보 복사')
     await contains('문의 정보를 복사했어요.', 'dialog[open]')
     const copied = await evaluate(`${frame}.contentWindow.errorPreviewCopy`)
-    assert.match(copied, /발생 시각 · /)
-    assert.match(copied, /앱 버전 · 0\.9\.2/)
-    assert.match(copied, /요청 번호 · 10000000-1111-4222-8333-000000000101/)
-    assert.match(copied, /진단 번호 · 10000000-1111-4222-8333-000000000103/)
+    assert.equal(copied, await evaluate(`(() => {
+      const dialog = ${inner}.querySelector('dialog[open]')
+      return dialog.querySelector('[id=' + JSON.stringify(dialog.getAttribute('aria-describedby')) + ']').textContent + '\\n' + dialog.querySelector('pre').textContent
+    })()`))
+    assert.match(copied, /오류 코드: HTTP\n이벤트: client\.http\.failed/)
+    assert.match(copied, /HTTP 상태: 502/)
+    assert.match(copied, /발생 시각: /)
+    assert.match(copied, /앱 버전: v\d+\.\d+\.\d+ · 브라우저/)
+    assert.match(copied, /요청 번호: 10000000-1111-4222-8333-000000000101/)
+    assert.match(copied, /진단 번호: 10000000-1111-4222-8333-000000000103/)
     assert.doesNotMatch(copied, /수집 Request ID|Stack|쿠키|이메일|\/api\//)
     await evaluate(`${frame}.contentWindow.errorPreviewClipboardDenied = true`)
     await frameButton('문의 정보 복사')
-    await waitFor(() => evaluate(`${inner}.querySelector('textarea[readonly]')?.value === ${JSON.stringify(copied)}`), 'manual copy fallback')
+    await waitFor(() => evaluate(`${inner}.activeElement?.tagName === 'PRE' && ${frame}.contentWindow.getComputedStyle(${inner}.activeElement).userSelect === 'text'`), 'selectable manual copy fallback')
 
+    const go = async scenario => {
+      await send('Page.navigate', { url: url + '?updateFrame=' + scenario })
+      await waitFor(() => evaluate(`new URLSearchParams(location.search).get('updateFrame') === ${JSON.stringify(scenario)} && !!document.querySelector('[aria-label="앱 관리"]')`), scenario)
+    }
+    for (const width of [320, 393, 1280]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 640, deviceScaleFactor: 1, mobile: width < 500 })
+      await go('current')
+      const height = await evaluate(`document.querySelector('[aria-label="앱 관리"]').offsetHeight`)
+      await go('policy')
+      assert.equal(await evaluate(`document.querySelector('[aria-label="앱 관리"]').offsetHeight`), height)
+      await click('오류 상세', '[aria-label="앱 관리"] button')
+      await waitFor(() => evaluate(`document.querySelector('dialog[open] pre')?.textContent.includes('오류 코드: POLICY')`), 'settings detail')
+      await click('닫기', 'dialog[open] [data-dialog-actions] button')
+      await waitFor(() => evaluate(`document.activeElement.textContent === '오류 상세'`), 'settings focus restored')
+      await click('다시 확인', '[aria-label="앱 관리"] button')
+      for (const scenario of ['download', 'required-download']) {
+        await go(scenario)
+        await click('오류 상세', 'dialog[open] .notice.error button')
+        await waitFor(() => evaluate(`(() => {
+          const dialog = [...document.querySelectorAll('dialog[open]')].at(-1), area = dialog.querySelector('pre')
+          const buttons = [...dialog.querySelectorAll('[data-dialog-actions] button')]
+          return area?.textContent.includes('오류 코드: DOWNLOAD') && area.scrollWidth <= area.clientWidth
+            && buttons.length === 2 && buttons[0].offsetWidth === buttons[1].offsetWidth
+        })()`), 'update detail fits viewport')
+        await click('닫기', 'dialog[open] dialog[open] [data-dialog-actions] button')
+        await waitFor(() => evaluate(`document.querySelectorAll('dialog[open]').length === 1 && document.activeElement.textContent === '오류 상세'`), 'update focus restored')
+        await click('업데이트 다시 시도', 'dialog[open] button')
+      }
+    }
+
+    await send('Page.navigate', { url: url + '?errors=1&error=copy&tier=PLUS' })
+    await contains('문의 정보 복사')
     await click('초기화')
     assert.equal(await evaluate(`!!${frame}`), false)
     assert.equal(await evaluate('new URLSearchParams(location.search).has("error")'), false)

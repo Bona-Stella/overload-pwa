@@ -3,6 +3,7 @@
 .brand { width: 148px; max-width: 60%; margin: var(--space-page) auto; }
 .panel { display: grid; gap: var(--card-gap); min-width: 0; }
 .panel p { margin: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.panel button.detailsAction { display: flex; margin-inline-start: auto; padding-inline: 0; color: inherit; }
 .heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .heading h3, .notes h4 { margin: 0; }
 .required h1 { margin: 0; font-size: var(--type-subpage-size); word-break: keep-all; }

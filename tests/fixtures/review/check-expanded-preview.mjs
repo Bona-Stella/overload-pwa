@@ -28,7 +28,8 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
     button.click()
     return true
   })()`), label)
-  const appAction = `${frame}.querySelector('[aria-label="앱 관리"] small').parentElement.parentElement.querySelector('button')`
+  const versionRow = `${frame}.querySelector('[aria-label="앱 관리"] small').closest('[aria-label="앱 관리"] > div')`
+  const appAction = `${versionRow}.querySelector(':scope > button')`
   const inspectVersionFrames = async () => {
     const motion = value => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] })
     await motion('no-preference')
@@ -170,7 +171,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
     await send('Page.navigate', { url: url + '?update=1' })
     await frameText('v0.1.0')
     if (width === 393) await inspectVersionFrames()
-    const appRow = `${frame}.querySelector('[aria-label="앱 관리"] small').parentElement.parentElement`
+    const appRow = versionRow
     const rowHeight = () => evaluate(`${appRow}.getBoundingClientRect().height`)
     const height = await rowHeight()
     assert.equal(await evaluate(`${appRow}.querySelector('button').innerText.trim()`), '버전 확인')
