@@ -399,6 +399,9 @@ async function serve(action, options) {
       const html = await readFile(join(outDir, 'index.html'), 'utf8')
       if (release.version !== version || !/^[a-f0-9]{24}$/.test(release.id) || !worker.includes(release.id)
           || !html.includes(`content="v${version}"`)) throw new Error('Existing review bundle identity did not match.')
+      // The preview has its own fixtures and entry point. Refresh it even when
+      // the previously verified application release is reused.
+      await buildReviewHtml(outDir, ['common-ui-preview.html'])
     } else {
       const staged = outDir + '-' + randomUUID()
       try {

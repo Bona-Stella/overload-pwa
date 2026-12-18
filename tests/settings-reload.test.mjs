@@ -95,6 +95,16 @@ test('WORK 15 mandatory update asks once before discarding an unrecoverable loca
 test('WORK 11 collects a startup DTO failure and uncaught browser errors without credentials or source text',
   { timeout: 90_000 }, t => runSettingsBrowser(t, 'diagnostics'))
 test('PWA applies an optional release without a manual reload', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-optional'))
+test('Archived v0.13.1 updates an idle v4 database with no workout documents', { timeout: 90_000 }, t => {
+  if (!process.env.OVERLOAD_UPDATE_BASELINE || !process.env.OVERLOAD_UPDATE_TARGET) return t.skip('Provide the archived review bundle and candidate build')
+  return runSettingsBrowser(t, 'app-update-v4-empty')
+})
+test('Archived v0.13.1 and v0.15.12 recover v4 storage without losing protected work or blocking logout', { timeout: 140_000 }, t => {
+  if (!process.env.OVERLOAD_UPDATE_BASELINE || !process.env.OVERLOAD_UPDATE_TARGET || !process.env.OVERLOAD_UPDATE_BROKEN) {
+    return t.skip('Provide the two archived review bundles and the candidate build')
+  }
+  return runSettingsBrowser(t, 'app-update-v4')
+})
 test('PWA reveals recoverable startup errors without clearing the workout generation fence', { timeout: 90_000 }, t => runSettingsBrowser(t, 'startup-generation'))
 test('Phase B keeps auth startup and the settings version row stable across temporary failures', { timeout: 90_000 }, t => runSettingsBrowser(t, 'startup-version'))
 test('PWA reconnects a disposable review scope on the same server generation with pending data protection', { timeout: 90_000 }, t => runSettingsBrowser(t, 'review-generation'))
@@ -131,6 +141,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
   const baseline = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE : undefined
   let directory
   const recoveryUpdate = mode === 'app-update-recovery'
+  const v4Update = mode === 'app-update-v4'
+  const v4EmptyUpdate = mode === 'app-update-v4-empty'
   const finishUpdate = mode === 'app-update-finish'
   const startUpdate = mode === 'app-update-start'
   const workoutUpdate = mode === 'app-update-workout' || finishUpdate || startUpdate
@@ -138,7 +150,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
   const idleWindowsUpdate = mode === 'app-update-idle-windows'
   const reviewGeneration = mode === 'review-generation'
   const optionalUpdate = mode === 'app-update-optional' || recoveryUpdate
-  const updateMode = mode === 'app-update' || optionalUpdate || workoutUpdate || discardUpdate || idleWindowsUpdate
+  const updateMode = mode === 'app-update' || optionalUpdate || workoutUpdate || discardUpdate || idleWindowsUpdate || v4Update || v4EmptyUpdate
   const archived = workoutUpdate ? process.env.OVERLOAD_UPDATE_WORKOUT_BASELINE : updateMode ? process.env.OVERLOAD_UPDATE_BASELINE : undefined
   const reviewTarget = archived && !workoutUpdate ? process.env.OVERLOAD_UPDATE_TARGET : undefined
   let nextDirectory = reviewTarget
@@ -220,6 +232,10 @@ async function runSettingsBrowser(t, mode = 'reload') {
         const updateRequired = req.headers['x-app-version'] === currentVersion && minimumSupportedVersion !== currentVersion
         return res.writeHead(policyFailed ? 503 : 200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
           .end(JSON.stringify({ latestVersion, minimumSupportedVersion, updateRequired }))
+      }
+      if (v4Update && path === api + 'auth/logout' && req.method === 'POST') {
+        sessionStatus = 401
+        return res.writeHead(204).end()
       }
       if (generationFailure && path === routinesPath) return res.writeHead(503, { 'content-type': 'application/json' }).end('{}')
       const methodPath = deloadPeriod && deloadPath + '/' + deloadPeriod.id + '/method'
@@ -531,8 +547,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
     })
     try {
       return await new Promise((resolve, reject) => {
-        const tx = db.transaction(${JSON.stringify(store)}, '${method === 'get' ? 'readonly' : 'readwrite'}')
-        const request = tx.objectStore(${JSON.stringify(store)})[${JSON.stringify(method)}](...${JSON.stringify(key === undefined ? [value] : [value, key])})
+        const tx = db.transaction(${JSON.stringify(store)}, '${method === 'get' || method === 'count' ? 'readonly' : 'readwrite'}')
+        const request = tx.objectStore(${JSON.stringify(store)})[${JSON.stringify(method)}](...${JSON.stringify(key === undefined ? value === undefined ? [] : [value] : [value, key])})
         tx.oncomplete = () => resolve(request.result)
         tx.onabort = () => reject(tx.error)
       })
@@ -579,15 +595,22 @@ async function runSettingsBrowser(t, mode = 'reload') {
     }
     await new Promise((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done))
     const profile = join(temp, 'profile')
-    browser = spawn(chromeExecutable(), ['--headless', '--disable-gpu', '--disable-background-networking',
-      '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--window-size=700,810',
-      '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
-    closed = new Promise(done => browser.once('close', done))
-    const port = await until(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0], 'Chromium debugging port')
-    const [target] = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()
-    socket = new WebSocket(target.webSocketDebuggerUrl)
-    await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail })
-    socket.onmessage = ({ data }) => {
+    const launchBrowser = async () => {
+      await rm(join(profile, 'DevToolsActivePort'), { force: true })
+      browser = spawn(chromeExecutable(), ['--headless', '--disable-gpu', '--disable-background-networking',
+        '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--window-size=700,810',
+        '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
+      closed = new Promise(done => browser.once('close', done))
+      const port = await until(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0], 'Chromium debugging port')
+      const [target] = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()
+      socket = new WebSocket(target.webSocketDebuggerUrl)
+      await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail })
+      socket.onmessage = onMessage
+      await send('Page.enable')
+      await send('Runtime.enable')
+      await send('Network.enable')
+    }
+    const onMessage = ({ data }) => {
       const event = JSON.parse(data)
       if (event.method === 'Runtime.consoleAPICalled' && event.params.args[0]?.value === 'overload-a06-frame') {
         frames.push(JSON.parse(event.params.args[1].value))
@@ -601,9 +624,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
       if (event.error) callback.reject(Error(event.error.message))
       else callback.resolve(event.result)
     }
-    await send('Page.enable')
-    await send('Runtime.enable')
-    await send('Network.enable')
+    await launchBrowser()
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
     await send('Network.setBypassServiceWorker', { bypass: true })
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `{
@@ -1018,6 +1039,128 @@ async function runSettingsBrowser(t, mode = 'reload') {
       }
       assert.ok(await runningVersion(currentVersion))
       if (!archived) await verifyLatest()
+
+      if (v4EmptyUpdate) {
+        const dbVersion = () => evaluate(`indexedDB.databases().then(list => list.find(db => db.name === '${idb}')?.version)`)
+        assert.equal(currentVersion, '0.13.1')
+        assert.equal(await dbVersion(), 4)
+        assert.equal(await idbRequest('localWorkouts', 'count', undefined), 0)
+        assert.equal(await idbRequest('startAttempts', 'count', undefined), 0)
+        served = nextDirectory
+        latestVersion = nextVersion
+        await button('버전 확인', versionRow)
+        await until(() => textIs('OPTIONAL UPDATE'), 'idle v4 update offered')
+        const before = await evaluate('performance.timeOrigin')
+        await button('지금 업데이트', 'dialog[open]')
+        await afterNavigation(before)
+        await ready()
+        await openSettings()
+        assert.ok(await runningVersion(nextVersion))
+        assert.equal(await dbVersion(), 5)
+        assert.equal(await idbRequest('localWorkouts', 'count', undefined), 0)
+        await verifyLatest()
+        // Reopen exactly the same temporary profile in a fresh Chromium process.
+        await Promise.race([send('Browser.close').catch(() => {}), closed, delay(5000)])
+        if (browser.exitCode === null && browser.signalCode === null) await Promise.race([closed, delay(5000)])
+        if (browser.exitCode === null && browser.signalCode === null) browser.kill()
+        await closed
+        socket.close()
+        pending.clear()
+        await launchBrowser()
+        await nav()
+        await ready()
+        await openSettings()
+        assert.ok(await runningVersion(nextVersion))
+        assert.equal(await dbVersion(), 5)
+        assert.equal(await idbRequest('localWorkouts', 'count', undefined), 0)
+        return
+      }
+
+      if (v4Update) {
+        const dbVersion = () => evaluate(`indexedDB.databases().then(list => list.find(db => db.name === '${idb}')?.version)`)
+        assert.equal(currentVersion, '0.13.1')
+        assert.equal(await dbVersion(), 4)
+        const original = createLocalWorkout(session(), bootstrap.settings)
+        const pending = applyLocalChange(original, next => {
+          editDraft(next, SESSION_EXERCISE, 1, { weight: '67.5', reps: '8' })
+          completeSet(next, SESSION_EXERCISE, 1, Date.parse(next.startedAt) + 60_000)
+        })
+        const snapshot = structuredClone(pending)
+        sealSnapshot(snapshot)
+        const finish = structuredClone(pending)
+        intendFinish(finish, Date.parse(finish.startedAt) + 60_000)
+        sealFinish(finish)
+        const local = localKey(original)
+        await idbRequest('localWorkouts', 'put', original)
+        served = nextDirectory
+        latestVersion = nextVersion
+        await button('버전 확인', versionRow)
+        await until(() => textIs('OPTIONAL UPDATE'), 'v4 update offered')
+        const before = await evaluate('performance.timeOrigin')
+        for (const [index, workout] of [original, snapshot, finish].entries()) {
+          await idbRequest('localWorkouts', 'put', workout)
+          await button(index ? '업데이트 다시 시도' : '지금 업데이트', 'dialog[open]')
+          await until(() => textIs('최신 앱 파일을 다운로드하거나 확인하지 못했어요.'), 'legacy shell defers protected work')
+          assert.equal(await dbVersion(), 4)
+          assert.deepEqual(await idbRequest('localWorkouts', 'get', local), workout)
+          assert.equal(await evaluate('performance.timeOrigin'), before)
+        }
+        await idbRequest('localWorkouts', 'delete', local)
+        const confirmed = { ...updateArchive(), initialPlan: { malformed: true } }
+        assert.ok(confirmedWorkoutForUpdate(confirmed))
+        await idbRequest('localWorkouts', 'put', confirmed)
+
+        const recovery = async expected => {
+          const origin = await evaluate('performance.timeOrigin')
+          await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?app-recovery=1` })
+          await afterNavigation(origin)
+          await ready()
+          await openSettings()
+          assert.ok(await runningVersion(expected))
+        }
+        served = process.env.OVERLOAD_UPDATE_BROKEN
+        latestVersion = '0.15.12'
+        await recovery(latestVersion)
+        assert.equal(await dbVersion(), 4)
+        await button('로그아웃')
+        await button('로컬 유지 후 로그아웃', 'dialog[open]')
+        await until(() => textIs('운동 기록 또는 서버 연결을 확인하지 못했어요.'), 'reproduce 0.15.12 logout failure')
+        assert.equal(requests.filter(row => row.path === api + 'auth/logout').length, 0)
+
+        served = nextDirectory
+        latestVersion = nextVersion
+        await recovery(nextVersion)
+        await until(async () => await dbVersion() === 5, 'v4 upgrades atomically')
+        await button('업데이트', versionRow)
+        await until(() => textIs('OPTIONAL UPDATE'), 'recovery can replace the old Worker')
+        const recoveryOrigin = await evaluate('performance.timeOrigin')
+        await button('지금 업데이트', 'dialog[open]')
+        await afterNavigation(recoveryOrigin)
+        await ready()
+        await openSettings()
+        assert.ok(await runningVersion(nextVersion))
+        assert.deepEqual(await idbRequest('localWorkouts', 'get', localKey(confirmed)), confirmed)
+        await verifyLatest()
+        await button('로그아웃')
+        await button('로그아웃', 'dialog[open]')
+        await until(() => evaluate('!!document.getElementById("auth-email")'), 'normal logout reaches login')
+        assert.equal(requests.filter(row => row.path === api + 'auth/logout').length, 1)
+        sessionStatus = 200
+        await refresh()
+        await openSettings()
+        assert.equal(await dbVersion(), 5)
+        assert.deepEqual(await idbRequest('localWorkouts', 'get', localKey(confirmed)), confirmed)
+        // A previously downloaded v4 app cannot downgrade the upgraded database.
+        served = archived
+        await recovery(currentVersion)
+        assert.equal(await dbVersion(), 5)
+        assert.deepEqual(await idbRequest('localWorkouts', 'get', localKey(confirmed)), confirmed)
+        served = nextDirectory
+        await recovery(nextVersion)
+        await verifyLatest()
+        assert.equal(await dbVersion(), 5)
+        return
+      }
 
       if (idleWindowsUpdate) {
         const target = await send('Target.createTarget', { url: `http://127.0.0.1:${server.address().port}/` })

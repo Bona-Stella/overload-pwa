@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { loadEnv } from 'vite'
+import { build, loadEnv } from 'vite'
 import type { Plugin } from 'vite'
 import { isAppVersion } from '../src/pwa/version-policy.ts'
 import { releaseHistory } from '../src/pwa/release-notes.ts'
@@ -79,7 +79,14 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
       const notes = releaseHistory.find(release => release.version === version)?.notes ?? []
       await writeFile(releasePath, JSON.stringify({ version, id, appFiles, notes }))
       const template = await readFile(new URL('../src/pwa/worker.js', import.meta.url), 'utf8')
-      await writeFile(resolve(directory, 'sw.js'), template.replace('__SHELL_CONFIG__', JSON.stringify({ id, version, assets, workoutDatabaseVersion, workoutResumeFormat })))
+      // Bundle the same read-only v4 proof used by the app's version-change transaction.
+      const guard = await build({ configFile: false, envDir: false, publicDir: false, logLevel: 'warn',
+        build: { write: false, minify: false, lib: { entry: resolve('src/features/workout-online/storage-transition.ts'),
+          name: 'workoutStorageTransition', formats: ['iife'], fileName: 'storage-transition' } } })
+      if (!Array.isArray(guard) || guard.length !== 1 || !('output' in guard[0])) throw new Error('Missing workout storage transition bundle')
+      const chunk = guard[0].output.find(file => file.type === 'chunk')
+      if (!chunk) throw new Error('Missing workout storage transition code')
+      await writeFile(resolve(directory, 'sw.js'), chunk.code + '\n' + template.replace('__SHELL_CONFIG__', JSON.stringify({ id, version, assets, workoutDatabaseVersion, workoutResumeFormat })))
     },
   }
 }

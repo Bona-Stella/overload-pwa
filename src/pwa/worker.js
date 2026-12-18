@@ -1,3 +1,4 @@
+/* global workoutStorageTransition */
 /* Activation is requested by an idle app after it verifies this build. */
 const shell = __SHELL_CONFIG__
 const prefix = 'overload-static-shell-v1-'
@@ -35,22 +36,34 @@ async function verifiedAsset(asset) {
   return response
 }
 async function compatibleDatabase() {
-  // Read the version only. Abort creation when no database exists; never migrate/write workout data.
+  // Abort creation when no database exists. The Worker only reads existing stores.
   return new Promise((resolve, reject) => {
     const opening = indexedDB.open('overload.workout.v1')
-    let absent = false
+    let absent = false, blocked = false
     opening.onupgradeneeded = () => { absent = true; opening.transaction.abort() }
     opening.onerror = () => absent ? resolve(0) : reject(Error('Local storage compatibility could not be checked'))
-    opening.onblocked = () => reject(Error('Local storage compatibility check blocked'))
-    opening.onsuccess = () => {
-      const db = opening.result, version = db.version
-      db.close()
-      version === shell.workoutDatabaseVersion ? resolve(version) : reject(Error('Unverified workout storage: keep the installed app'))
+    opening.onblocked = () => { blocked = true; reject(Error('Local storage compatibility check blocked')) }
+    opening.onsuccess = async () => {
+      const db = opening.result
+      try {
+        if (blocked) return
+        if (db.version === shell.workoutDatabaseVersion) { resolve(db.version); return }
+        if (db.version === workoutStorageTransition.previousWorkoutDatabaseVersion) {
+          try {
+            const safe = await workoutStorageTransition.canUpgradeWorkoutStorage(db.transaction(workoutStorageTransition.workoutStores, 'readonly'))
+            if (safe) { resolve(db.version); return }
+          } catch { /* An unreadable v4 store also needs its existing app. */ }
+          throw Object.assign(Error('Protected work in the previous workout storage'), { previousStorage: true })
+        }
+        throw Error('Unverified workout storage: keep the installed app')
+      } catch (error) { reject(error) }
+      finally { db.close() }
     }
   })
 }
 self.addEventListener('install', event => event.waitUntil((async () => {
-  await compatibleDatabase()
+  try { await compatibleDatabase() }
+  catch (error) { await diagnostic('INSTALL'); throw error }
   const verified = []
   for (let index = 0; index < publicAssets.length; index += 6) {
     verified.push(...await Promise.all(publicAssets.slice(index, index + 6).map(async asset => [asset.path, await verifiedAsset(asset)])))
@@ -64,6 +77,7 @@ self.addEventListener('install', event => event.waitUntil((async () => {
   }
 })()))
 async function activateShell(claim) {
+  const database = await compatibleDatabase()
   const superseded = (await caches.keys()).filter(name => name.startsWith(prefix) && name !== cacheName)
   const cache = await caches.open(cacheName)
   const cooperating = !!await cache.match(cooperationKey)
@@ -71,7 +85,9 @@ async function activateShell(claim) {
   // Chromium can switch controllers even if activate.waitUntil rejects. Persist completion across Worker restarts.
   await cache.put(activationKey, new Response(null, { status: 204 }))
   // Cleanup is best effort, after the new shell is usable. Workout IndexedDB is outside this cache namespace.
-  if (!cooperating) await Promise.allSettled(superseded.map(async name => caches.delete(name)))
+  if (!cooperating && database !== workoutStorageTransition.previousWorkoutDatabaseVersion) {
+    await Promise.allSettled(superseded.map(async name => caches.delete(name)))
+  }
 }
 self.addEventListener('activate', event => event.waitUntil(activateShell(requestedActivation).catch(async error => {
   await diagnostic('ACTIVATION')
@@ -217,7 +233,13 @@ self.addEventListener('message', event => {
     return { id: shell.id }
   }
   const result = (async () => {
-    if (!resume) return applySingle()
+    if (!resume) {
+      const database = await compatibleDatabase()
+      if (database === workoutStorageTransition.previousWorkoutDatabaseVersion && self.navigator?.locks) {
+        return self.navigator.locks.request('overload.pwa.update-writes', { ifAvailable: true }, lock => lock ? applySingle() : { error: 'other-windows' })
+      }
+      return applySingle()
+    }
     if (!self.navigator.locks || type === 'CHECK_RELEASE_WINDOW' || typeof shell.workoutResumeFormat !== 'string'
       || event.data.resumeFormat !== shell.workoutResumeFormat) return { error: 'workout' }
     if (!await alone() || applying) return { error: 'other-windows' }
@@ -228,11 +250,31 @@ self.addEventListener('message', event => {
       throw error
     }
   })()
-  event.waitUntil(result.then(value => port.postMessage(value), () => {
+  event.waitUntil(result.then(value => port.postMessage(value), error => {
     diagnostic('ACTIVATION')
-    port.postMessage({ error: 'activation' })
+    port.postMessage({ error: error.previousStorage ? 'workout' : 'activation' })
   }))
 })
+
+// If the old app acquired protected work after installation, automatic activation
+// can occur when its last window closes. Retained verified shells keep that work
+// accessible to the original app until the storage is safe to upgrade.
+async function previousDocument() {
+  const prior = (await caches.keys()).filter(name => name.startsWith(prefix) && name !== cacheName)
+  if (!prior.length) return undefined
+  try { await compatibleDatabase() }
+  catch (error) {
+    if (!error.previousStorage) return undefined
+    for (const name of prior.reverse()) {
+      const cache = await caches.open(name)
+      const marker = new URL('/?overload-activated=' + name.slice(prefix.length), self.location.origin).href
+      if (await cache.match(marker)) {
+        const document = await cache.match('/index.html')
+        if (document && /name="overload-release" content="v0\.13\.[012]"/.test(await document.clone().text())) return document
+      }
+    }
+  }
+}
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url)
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.search) return
@@ -250,5 +292,11 @@ self.addEventListener('fetch', event => {
     })())
     return
   }
-  event.respondWith((async () => (await (await caches.open(cacheName)).match(path)) ?? verifiedAsset(asset))())
+  event.respondWith((async () => {
+    if (path === '/index.html' && event.request.mode === 'navigate') {
+      const previous = await previousDocument()
+      if (previous) return previous
+    }
+    return (await (await caches.open(cacheName)).match(path)) ?? verifiedAsset(asset)
+  })())
 })

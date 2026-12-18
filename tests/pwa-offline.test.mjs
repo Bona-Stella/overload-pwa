@@ -179,23 +179,26 @@ test('editor release can await the browser lock request completion before a new 
 })
 
 const template=readFileSync(new URL('../src/pwa/worker.js',import.meta.url),'utf8')
-function worker({version=3,wrongBytes=false,extraPaths=[],windows=[]}={}){
+function worker({version=5,previousSafe=true,wrongBytes=false,extraPaths=[],windows=[]}={}){
   const events={},writes=[],deletes=[],net=[]
   const bytes='public immutable build bytes',digest=createHash('sha256').update(bytes).digest('hex')
-  const config={id:'test',assets:['/index.html','/assets/app.js',...extraPaths].map(path=>({path,sha256:digest}))}
-  const store=new Map(),db={version,close(){}}
+  const config={id:'test',workoutDatabaseVersion:5,assets:['/index.html','/assets/app.js',...extraPaths].map(path=>({path,sha256:digest}))}
+  const store=new Map(),db={version,close(){},transaction(){return {}}}
+  const workoutStorageTransition={previousWorkoutDatabaseVersion:4,workoutStores:[],canUpgradeWorkoutStorage:async()=>previousSafe}
   const idb={open(name,...args){assert.equal(name,'overload.workout.v1');assert.equal(args.length,0);const req={result:db,transaction:{abort(){queueMicrotask(()=>req.onerror())}}};queueMicrotask(()=>{if(version===0)req.onupgradeneeded();else req.onsuccess()});return req}}
   const cache={put:async(path,response)=>{writes.push(path);store.set(path,response)},match:async path=>store.get(path)}
+  const previousHtml='<meta name="overload-release" content="v0.13.1">'
+  const previousCache={match:async path=>path==='/index.html'?new Response(previousHtml):path==='https://example.test/?overload-activated=old'?new Response(null,{status:204}):undefined}
   const lifecycle=[]
   const self={location:{origin:'https://example.test'},clients:{matchAll:async()=>windows,claim:async()=>lifecycle.push('claim')},
     skipWaiting:async()=>lifecycle.push('skipWaiting'),addEventListener:(type,fn)=>events[type]=fn}
-  runInNewContext(template.replace('__SHELL_CONFIG__',JSON.stringify(config)),{self,indexedDB:idb,AbortSignal,URL,Response,Uint8Array,crypto:webcrypto,caches:{open:async()=>cache,match:cache.match,keys:async()=>['overload-static-shell-v1-old','other-app-cache'],delete:async name=>deletes.push(name)},fetch:async(path,options)=>{net.push({path,options});return new Response(wrongBytes?'personal or wrong deploy':bytes)}})
+  runInNewContext(template.replace('__SHELL_CONFIG__',JSON.stringify(config)),{self,indexedDB:idb,workoutStorageTransition,AbortSignal,URL,Response,Uint8Array,crypto:webcrypto,caches:{open:async name=>name==='overload-static-shell-v1-old'?previousCache:cache,match:cache.match,keys:async()=>['overload-static-shell-v1-old','other-app-cache'],delete:async name=>deletes.push(name)},fetch:async(path,options)=>{net.push({path,options});return new Response(wrongBytes?'personal or wrong deploy':bytes)}})
   const install=()=>{let pending;events.install({waitUntil:p=>pending=p});return pending}
   const fetchPath=(path,{mode='cors',method='GET'}={})=>{let result;events.fetch({request:{url:new URL(path,self.location.origin).href,mode,method},respondWith:p=>result=p});return result}
   const activate=()=>{let pending;events.activate({waitUntil:p=>pending=p});return pending}
   const apply=async (id,type='APPLY_RELEASE')=>{let pending,reply;events.message({source:{id:'primary',type:'window'},
     data:{id,type},ports:[{postMessage:x=>reply=x}],waitUntil:p=>pending=p});await pending;return reply}
-  return{events,install,activate,apply,fetchPath,writes,deletes,net,config,lifecycle}
+  return{events,install,activate,apply,fetchPath,writes,deletes,net,config,lifecycle,previousHtml,setPreviousSafe:value=>{previousSafe=value}}
 }
 test('worker precaches only digest-verified public assets with credentials omitted',async()=>{
   const w=worker();await w.install();assert.deepEqual(w.writes,['/index.html','/assets/app.js']);assert.equal(w.net[0].options.credentials,'omit');assert.equal(w.net[0].options.redirect,'error')
@@ -216,8 +219,22 @@ test('worker bypasses video API and CDN even if included in the shell manifest',
     assert.equal(w.fetchPath(path),undefined)
   }
 })
-test('worker aborts absent DB creation, accepts v3 and rejects newer workout schema without writes',async()=>{
-  await worker({version:0}).install();await worker({version:2}).install();await worker({version:3}).install();const w=worker({version:4});await assert.rejects(w.install(),/Newer workout storage/);assert.deepEqual(w.writes,[])
+test('worker aborts absent DB creation, accepts current or proven v4 storage and rejects unverified storage without writes',async()=>{
+  await worker({version:0}).install();await worker({version:5}).install()
+  const previous=worker({version:4});await previous.install();await previous.activate();assert.deepEqual(previous.deletes,[])
+  const protectedWork=worker({version:4,previousSafe:false});await assert.rejects(protectedWork.install(),/Protected work/);assert.deepEqual(protectedWork.writes,[])
+  for(const version of [3,6]){const w=worker({version});await assert.rejects(w.install(),/Unverified workout storage/);assert.deepEqual(w.writes,[])}
+})
+test('a new protected v4 write after Worker installation preserves the previous verified shell',async()=>{
+  const w=worker({version:4,windows:[{id:'primary'}]})
+  await w.install();w.setPreviousSafe(false)
+  await assert.rejects(w.activate(),/Protected work/)
+  assert.deepEqual(w.deletes,[])
+  assert.equal(await (await w.fetchPath('/',{mode:'navigate'})).text(),w.previousHtml)
+  assert.equal((await w.apply('test')).error,'workout')
+  w.setPreviousSafe(true)
+  assert.equal((await w.apply('test','CLAIM_RELEASE')).id,'test')
+  assert.equal(await (await w.fetchPath('/',{mode:'navigate'})).text(),'public immutable build bytes')
 })
 test('worker claims a verified consenting window and preserves workout storage',async()=>{
   assert.doesNotMatch(template,/objectStore\(|\.put\(.*workout|sync['"]/)

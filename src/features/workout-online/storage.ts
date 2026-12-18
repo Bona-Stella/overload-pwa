@@ -14,6 +14,7 @@ import { offlinePermit } from '../workout-local/offline-access.ts'
 import type { OfflinePermit } from '../workout-local/offline-access.ts'
 import { recordDiagnostic } from '../../diagnostics/client.ts'
 import type { DiagnosticReference } from '../../diagnostics/client.ts'
+import { canUpgradeWorkoutStorage, closedWriteForUpdate, copyReference, previousWorkoutDatabaseVersion } from './storage-transition.ts'
 
 export const DATABASE_NAME = 'overload.workout.v1'
 export type StartAttempt = Scope & { request: StartRequest; requestJson: string; deloadPeriodId?: string }
@@ -59,26 +60,6 @@ export function isAttempt(value: unknown, scope: Scope): value is StartAttempt {
     && typeof r.workoutDate === 'string' && typeof r.startedTimeZone === 'string' && value.requestJson === JSON.stringify(r)
 }
 
-// Only ownership and lifecycle facts are consumed during startup. Display data is fetched from the API.
-function copyReference(value: unknown, scope: Scope): value is SessionCopyReference {
-  if (!object(value) || value.userId !== scope.userId || value.dataGeneration !== scope.dataGeneration || !object(value.server)) return false
-  const { server } = value
-  return server.userId === scope.userId && server.dataGeneration === scope.dataGeneration
-    && uuid(server.id) && value.sessionId === server.id && uuid(server.editorDeviceId) && value.editorDeviceId === server.editorDeviceId
-    && counter(server.writerEpoch) && value.writerEpoch === server.writerEpoch && counter(server.version)
-    && (server.status === 'ACTIVE' || server.status === 'FINISHED' || server.status === 'AUTO_CLOSED')
-    && (server.deletedAt === null || instant(server.deletedAt))
-    && (value.discardedEdit === undefined || counter(value.discardedEdit))
-}
-
-function closedWriteForUpdate(value: unknown, key: IDBValidKey) {
-  return object(value) && uuid(value.userId) && counter(value.dataGeneration) && uuid(value.sessionId)
-    && JSON.stringify(key) === JSON.stringify(['closedWrite', value.userId, value.dataGeneration, value.sessionId])
-    && (value.kind === 'records' || value.kind === 'delete' || value.kind === 'approval')
-    && object(value.body) && value.body.dataGeneration === value.dataGeneration && counter(value.body.expectedVersion)
-    && value.requestJson === JSON.stringify(value.body) && (value.status === 'CONFIRMED' || value.status === 'REVIEWED')
-}
-
 /** START recovery, server copies, and one complete local workout document per writer epoch. */
 export class WorkoutStore {
   private connection: Promise<IDBDatabase> | null = null
@@ -96,20 +77,28 @@ export class WorkoutStore {
       if (!factory) { reject(new LocalStoreError(new DOMException('IndexedDB is unavailable', 'NotSupportedError'), 'open')); return }
       const opening = factory.open(this.databaseName, workoutDatabaseVersion)
       let failed = false
+      const rejectUpgrade = (error?: unknown) => {
+        failed = true
+        try { opening.transaction?.abort() } catch { /* transaction already aborted */ }
+        reject(new LocalStoreError(error, 'upgrade'))
+      }
       opening.onupgradeneeded = event => {
         try {
           const db = opening.result
           if (failed) { opening.transaction!.abort(); return }
-          // Resolve pending work using its original app and storage before switching formats.
+          if (event.oldVersion === previousWorkoutDatabaseVersion) {
+            // The version-change transaction repeats the read-only proof atomically.
+            // Keep every row and key unchanged; let the old app resolve protected work.
+            void canUpgradeWorkoutStorage(opening.transaction!).then(safe => { if (!safe) rejectUpgrade() }, rejectUpgrade)
+            return
+          }
           if (event.oldVersion !== 0) throw new LocalStoreError(undefined, 'upgrade')
           db.createObjectStore('meta')
           db.createObjectStore('startAttempts', { keyPath: ['userId', 'dataGeneration'] })
           db.createObjectStore('sessionCopies', { keyPath: ['userId', 'dataGeneration', 'sessionId', 'editorDeviceId', 'writerEpoch'] }).createIndex('scope', ['userId', 'dataGeneration'])
           db.createObjectStore('localWorkouts', { keyPath: ['userId', 'dataGeneration', 'sessionId', 'editorDeviceId', 'writerEpoch'] })
         } catch (error) {
-          failed = true
-          try { opening.transaction?.abort() } catch { /* transaction already aborted */ }
-          reject(new LocalStoreError(error, 'upgrade'))
+          rejectUpgrade(error)
         }
       }
       opening.onerror = () => { failed = true; reject(new LocalStoreError(opening.error, 'open')) }
@@ -394,10 +383,11 @@ export class WorkoutStore {
     return this.run(['localWorkouts'], 'readonly', async tx => {
       const prefix = scopeKey(scope)
       const values: unknown[] = await request(tx.objectStore('localWorkouts').getAll(IDBKeyRange.bound(prefix, [...prefix, []])))
-      if (!values.every(localWorkout) || values.some(value => value.userId !== scope.userId || value.dataGeneration !== scope.dataGeneration)) {
+      const pending = values.filter(value => !confirmedWorkoutForUpdate(value))
+      if (!pending.every(localWorkout) || values.some(value => !object(value) || value.userId !== scope.userId || value.dataGeneration !== scope.dataGeneration)) {
         throw new LocalStoreError(undefined, 'cache')
       }
-      return values.filter(hasPendingWorkoutSave)
+      return pending.filter(hasPendingWorkoutSave)
     })
   }
   hasPendingWorkoutWrites(scope: Scope) {
@@ -408,11 +398,12 @@ export class WorkoutStore {
         request(tx.objectStore('localWorkouts').getAll(range(account))),
         request(tx.objectStore('meta').getAll(range(['closedWrite', ...account]))),
       ])
-      if (!workouts.every(localWorkout) || !writes.every(object)
-        || workouts.some(workout => workout.userId !== scope.userId || workout.dataGeneration !== scope.dataGeneration)
+      const pending = workouts.filter(value => !confirmedWorkoutForUpdate(value))
+      if (!pending.every(localWorkout) || !writes.every(object)
+        || workouts.some(workout => !object(workout) || workout.userId !== scope.userId || workout.dataGeneration !== scope.dataGeneration)
         || writes.some(write => write.userId !== scope.userId || write.dataGeneration !== scope.dataGeneration
           || !['PENDING', 'CONFIRMED', 'REVIEWED'].includes(String(write.status)))) throw new LocalStoreError()
-      return workouts.some(hasPendingWorkoutSave) || writes.some(write => write.status === 'PENDING')
+      return pending.some(hasPendingWorkoutSave) || writes.some(write => write.status === 'PENDING')
     })
   }
   async hasProtectedUpdateData() {

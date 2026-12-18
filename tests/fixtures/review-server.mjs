@@ -17,9 +17,13 @@ export function reviewFixtureEntry(entry = '/tests/fixtures/review/main.tsx') {
   }
 }
 
-export function buildReviewHtml(outDir, pages) {
+export async function buildReviewHtml(outDir, pages) {
   const root = resolve('scripts/review')
-  return build({ configFile: false, envDir: false, root, publicDir: false, plugins: [react()],
+  const previewVersion = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8')).version
+  return build({ configFile: false, envDir: false, root, publicDir: false, plugins: [react(), {
+    name: 'overload-preview-version', transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'overload-preview-release', content: `v${previewVersion}` }, injectTo: 'head' }],
+  }],
+    define: { __OVERLOAD_APP_VERSION__: JSON.stringify(previewVersion) },
     build: { outDir, emptyOutDir: false, assetsDir: 'review-assets',
       rolldownOptions: { input: pages.map(page => resolve(root, page)) } },
   })

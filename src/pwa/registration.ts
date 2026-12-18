@@ -511,7 +511,13 @@ export async function applyUpdate(checkSafety: SafetyCheck, cooperative = false,
       || runningRelease(published) !== recovery) { fail('download'); return }
     set({ notes: published.notes })
     const candidate = await verifiedWorker(worker, published)
-    if (!candidate) { fail('download'); return }
+    if (!candidate) {
+      // A candidate may intentionally refuse to install while older workout
+      // storage still needs protection. Report that condition before retrying files.
+      const blocked = await checkSafety().catch(() => 'unknown' as const)
+      fail(blocked ?? 'download')
+      return
+    }
     phase = 'activation'
     let blocked = await checkSafety()
     if (blocked && state.kind === 'required' && !cooperative && navigator.locks) {

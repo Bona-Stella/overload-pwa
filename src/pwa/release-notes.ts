@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.13', date: '2026-12-18', notes: [
+    { title: '앱 업데이트와 로그아웃', items: ['이전 운동 저장소에 보호할 작업이 없는지 확인한 뒤 기존 기록을 유지하며 업데이트할 수 있어요.', '종료가 확인된 운동 사본은 로그아웃 확인을 막지 않아요.'] },
+  ] },
   { version: '0.15.12', date: '2026-12-18', notes: [
     { title: '화면 전환 안정화', items: ['새 본문이 부드럽게 나타나고 하단 메뉴와 고정 조작 영역은 유지돼요.', '브라우저 뒤로가기와 가장자리 스와이프에서 화면을 자연스럽게 복원해요.'] },
   ] },
