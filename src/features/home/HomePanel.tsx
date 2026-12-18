@@ -420,6 +420,7 @@ export function HomeView(props: HomeViewProps) {
   // Keep a confirmed result visible while Home rechecks a just-finished default routine.
   const checkingToday = showDefaultResult && !completed && !!props.finishPending
   const showPlan = !restDay && !completed && !checkingToday
+  const showRoutineGuide = showPlan && !props.temporary && !chosenId && !props.detailPending
   const hideStartForRest = restDay
   const voluntaryStart = props.completionRestDay && !props.protectedView && !!overrideId
   const showStart = !(props.completionRestDay && props.protectedView) && (props.attempt || props.action === 'start'
@@ -484,7 +485,7 @@ export function HomeView(props: HomeViewProps) {
     <HomeHeader>{props.header}</HomeHeader>
     {props.headerActions}
     {active && props.progress && <ActiveRoutine routineName={active.initialPlan.routineName} progress={props.progress} />}
-      {!active && <Card hero className={!data || todayMessage || firstRoutine ? styles.today : `${styles.today} ${styles.planCard}`} aria-label="오늘의 루틴" aria-busy={checkingToday || showPlan && !!props.detailPending || !data && !!loading}>
+      {!active && <Card hero className={!data || todayMessage || showRoutineGuide ? styles.today : `${styles.today} ${styles.planCard}`} aria-label="오늘의 루틴" aria-busy={checkingToday || showPlan && !!props.detailPending || !data && !!loading}>
         {!data ? homeError ? <ContentError embedded title="홈을 불러오지 못했어요." action={refresh} /> : <HomePlaceholder area="today" /> : <>
         <div className={styles.kicker}><span>TODAY'S ROUTINE</span><time dateTime={today}>{today.slice(5).replace('-', '.')} {weekdays[dayOfWeek(today) - 1]}</time></div>
         {checkingToday && !props.completionRestDay ? <HomePlaceholder area="today" /> : <>
@@ -493,7 +494,7 @@ export function HomeView(props: HomeViewProps) {
             <p className="muted small">{todayMessage.description}</p>
           </div> : <h2>{chosen?.name ?? chosenSummary?.name ?? (chosenId ? '루틴 확인 필요' : '첫 루틴을 준비해 보세요')}</h2>}
           {showPlan && (chosen?.tag ?? chosenSummary?.tag) && <span className={styles.routineTag}>{chosen?.tag ?? chosenSummary?.tag}</span>}
-          {showPlan && (chosen ? <RoutinePlan routine={chosen} /> : props.detailPending ? <HomePlaceholder area="today" /> : <p className={firstRoutine ? `muted small ${styles.firstRoutineDescription}` : 'muted small'}>{chosenId ? '이 루틴의 최신 구성을 확인하지 못했습니다. 새로고침하거나 다른 루틴을 선택하세요.' : '루틴 탭에서 운동과 주간 일정을 등록할 수 있습니다.'}</p>)}
+          {showPlan && (chosen ? <RoutinePlan routine={chosen} /> : props.detailPending ? <HomePlaceholder area="today" /> : <p className={showRoutineGuide ? `muted small ${styles.routineGuideDescription}` : 'muted small'}>{chosenId ? '이 루틴의 최신 구성을 확인하지 못했습니다. 새로고침하거나 다른 루틴을 선택하세요.' : '루틴 탭에서 운동과 주간 일정을 등록할 수 있습니다.'}</p>)}
         </>}
         {startNotice && <p className="muted small" role="status">{startNotice}</p>}
         </>}

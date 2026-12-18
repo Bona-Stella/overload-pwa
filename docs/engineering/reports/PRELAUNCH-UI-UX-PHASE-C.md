@@ -24,3 +24,15 @@
 - PC 4175 및 LAN HTTPS 4176에서 Spring Health `UP`, 번들 v0.15.8, Worker `69d25ef5d2688f2eba0d1773`와 정적 자산 37개의 SHA-256을 확인했다. v0.15.6과 v0.15.7의 이전 진입 JS·CSS도 응답했다. [PC 검수](http://127.0.0.1:4175/) · [LAN HTTPS 검수](https://192.168.0.3:4176/) · [Common Preview](http://127.0.0.1:4175/common-ui-preview.html?fixture=routine&tab=home)
 - 서버 최신 v0.15.8, 최소 v0.13.0의 선택 업데이트다. 로컬 저장 형식은 기존 계약을 사용하며 초기화는 필요 없다. PostgreSQL 18.7의 기존 전용 볼륨을 재사용했고 Flyway V83, 성공 83건을 확인했다. 첫 교체 시 실행 환경에 `JAVA_HOME`이 필요해 설치된 JDK 25를 지정했다.
 - 공통 검수 환경은 실행 상태로 유지한다. 최종 격리 검수에서 서버 로그아웃을 확인하고 Chromium과 일회용 Spring·PostgreSQL을 종료했다. 운영 반영은 기존 CI/CD를 따르며 커밋과 푸시는 사용자가 진행한다.
+
+## 공개 전 검수 C · 첫 루틴 안내 후속 검수
+
+피드백 03의 루틴만 등록된 상태는 신규 사용자와 같은 TODAY'S ROUTINE 안내를 표시했다. 안내 높이와 설명 여백이 루틴 개수에 연결되어 있어, 320px의 v0.15.15 Preview에서는 신규 사용자가 약 134px, 루틴만 등록된 상태가 176px이었다. `HomeView`는 두 상태에서 같은 첫 루틴 안내를 표시할 때 공통 강조 카드 패딩과 자연 높이를 사용한다. 일반 계획 카드 최소 높이와 휴식·완료·진행 카드, 운동 시작 자격에는 기존 조건을 적용한다. [홈 동작](../../product/ui-ux.md#31-홈--home)
+
+검수 B의 `오류 상세 메시지` 라벨, 확인된 `event`·`errorCode` 및 동일한 텍스트의 복사 연결을 현행 소스에서 확인했다. [공통 오류 상세](../../../src/components/common-ui/ErrorDetails.tsx)
+
+320·393·1280 CSS px에서 배포된 PC 앱과 Common Preview의 두 안내 카드 높이가 각각 약 134·116·116px로 일치했다. 320px에서는 문구가 두 줄로 줄바꿈했고 넓은 화면에서는 한 줄이었다. 하단 여백은 테두리를 포함해 17px, 운동 시작 버튼은 48px, 앞뒤 간격은 12px이었다. 제품 앱의 상태 비교에는 브라우저의 루틴·일정 조회 응답만 바꿨다. 첫 임시 검수 브라우저의 로그아웃 확인은 시간 초과했고, 재검수 브라우저는 로그아웃 204를 확인했다.
+
+격리 Chromium의 안내 카드 집중 검사 및 D-02 홈 회귀, 배포된 PC Preview 집중 검사, `npm run lint`, `npm run build`, 양쪽 `git diff --check`가 통과했다. iPhone Safari·설치형 PWA 실기기는 미검증이다.
+
+PC 4175와 LAN HTTPS 4176은 v0.15.16 및 최소 지원 v0.13.0을 제공한다. Worker 릴리스 `2d8a738f0b494a024ba3cc21`, 설치 자산 37개와 직전 진입 자산 2개, 4173·4175·4176 Preview 자산 111개를 대조했다. 기존 PostgreSQL 18.7 클러스터의 V85와 V84·V85 체크섬이 일치했다. [공통 검수 접속](../../../scripts/review/COMMON-REVIEW.md) · [서버 마이그레이션 상태](../../../../overload-server/docs/engineering/test-environment.md#공통-4175)

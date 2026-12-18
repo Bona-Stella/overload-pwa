@@ -42,6 +42,7 @@ describe('common UI controls', () => {
   test('common weight, numeric and timer controls', { timeout: 90000 }, () => preview.run('controls'))
 })
 test('D-02 Home completion and recent records', { timeout: 60000 }, () => runPreview('home'))
+test('first-routine guidance uses content height before the weekly schedule is assigned', { timeout: 60000 }, () => runPreview('first-routine-guide'))
 test('update, deload and authentication previews use isolated service UI', { timeout: 90000 }, () => runPreview('expanded'))
 test('D-R02 error preview shows all 25 isolated product UI scenarios', { timeout: 90000 }, () => runPreview('error-ux'))
 
@@ -1446,6 +1447,57 @@ async function openPreview() {
       await waitFor(() => evaluate("document.querySelector('[data-tier]')?.textContent === 'TEST'"), 'tier preserved between preview routes')
       assert.deepEqual(requests, [])
       assert.deepEqual(exceptions, [])
+      return
+    }
+    if (focus === 'first-routine-guide') {
+      await send('Page.navigate', { url: url + '?fixture=routine&tab=home' })
+      const scenario = '[aria-label="Mock 검토 설정"] label:first-of-type select'
+      const card = '[aria-label="오늘의 루틴"]'
+      const start = '[data-click-action="start"]'
+      const guide = async value => {
+        await evaluate(`new Promise(resolve => {
+          const select = document.querySelector('${scenario}')
+          select.value = '${value}'
+          select.dispatchEvent(new Event('change', { bubbles: true }))
+          requestAnimationFrame(() => requestAnimationFrame(resolve))
+        })`)
+        return waitFor(() => evaluate(`(() => {
+          const card = document.querySelector('${card}'), start = card?.nextElementSibling, paragraph = card?.querySelector('p')
+          if (!paragraph?.textContent.startsWith('루틴 탭에서 운동과 주간 일정') || !start?.matches('${start}')) return null
+          const style = getComputedStyle(card), bounds = card.getBoundingClientRect(), button = start.getBoundingClientRect()
+          const lines = document.createRange(); lines.selectNodeContents(paragraph)
+          return { padding: style.padding, minimum: style.minBlockSize, height: bounds.height,
+            belowText: bounds.bottom - paragraph.getBoundingClientRect().bottom,
+            lines: lines.getClientRects().length, startGap: button.top - bounds.bottom, buttonHeight: button.height,
+            nextGap: start.nextElementSibling.getBoundingClientRect().top - button.bottom, disabled: start.disabled,
+            fits: document.documentElement.scrollWidth <= innerWidth }
+        })()`), value)
+      }
+      await waitFor(() => evaluate(`!!document.querySelector('${scenario}')`), 'home scenarios')
+      const heights = []
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 768 })
+        const empty = await guide('empty')
+        const unassigned = await guide('unassigned')
+        assert.deepEqual(unassigned, empty, `${width}px guidance layout`)
+        assert.equal(empty.padding, '16px 12px')
+        assert.equal(empty.minimum, 'auto')
+        assert.equal(empty.belowText, 17)
+        assert.ok(empty.disabled && empty.fits && empty.buttonHeight >= 48)
+        heights.push(empty.height)
+      }
+      assert.ok(heights[0] > heights[2], 'wrapped mobile copy grows the card')
+      await click('오늘만 다른 루틴 선택')
+      await click('미배정', '[aria-label="루틴 일정 필터"] button')
+      await waitFor(() => evaluate(`(() => {
+        const routine = [...document.querySelectorAll('[aria-label="선택할 루틴"] button')]
+          .find(button => !button.disabled && button.querySelector('strong')?.textContent === '상체 푸시 + 러닝')
+        if (!routine) return false
+        routine.click()
+        return true
+      })()`), 'choose unassigned routine')
+      await waitFor(() => evaluate(`!!document.querySelector('${card} ol li') && !!document.querySelector('${start}:enabled')`), 'selected plan and enabled START')
+      assert.equal(await evaluate(`getComputedStyle(document.querySelector('${card}')).minBlockSize`), '176px')
       return
     }
     if (focus === 'expanded') {

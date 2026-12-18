@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.16', date: '2026-12-18', notes: [
+    { title: '홈 첫 루틴 안내', items: ['주간 일정에 아직 루틴을 배정하지 않았을 때 홈 안내 카드가 내용에 맞는 높이로 표시돼요.'] },
+  ] },
   { version: '0.15.15', date: '2026-12-18', notes: [
     { title: '오류 상세', items: ['업데이트 안내와 앱 버전에서 오류 상세를 열 수 있어요.', '오류와 진단 정보를 한 화면에서 확인하고 문의용으로 복사할 수 있어요.'] },
   ] },
