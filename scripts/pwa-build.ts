@@ -10,7 +10,7 @@ import { workoutDatabaseVersion, workoutResumeFormat } from '../src/pwa/update-w
 
 /** Cache only the exact public bytes produced by this build, never runtime responses. */
 export function appShell(version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version as string,
-  diagnostics = process.env.OVERLOAD_BUILD_CLIENT_DIAGNOSTICS === 'true'): Plugin {
+  diagnostics = process.env.OVERLOAD_BUILD_CLIENT_DIAGNOSTICS === 'true', previewPath?: string): Plugin {
   let directory = ''
   if (!isAppVersion(version)) throw new Error('package.json requires a MAJOR.MINOR.PATCH app version')
   return {
@@ -89,7 +89,8 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
       if (!Array.isArray(guard) || guard.length !== 1 || !('output' in guard[0])) throw new Error('Missing workout storage transition bundle')
       const chunk = guard[0].output.find(file => file.type === 'chunk')
       if (!chunk) throw new Error('Missing workout storage transition code')
-      await writeFile(resolve(directory, 'sw.js'), chunk.code + '\n' + template.replace('__SHELL_CONFIG__', JSON.stringify({ id, version, assets, workoutDatabaseVersion, workoutResumeFormat })))
+      const shell = { id, version, assets, workoutDatabaseVersion, workoutResumeFormat, previewPath }
+      await writeFile(resolve(directory, 'sw.js'), chunk.code + '\n' + template.replace('__SHELL_CONFIG__', JSON.stringify(shell)))
     },
   }
 }

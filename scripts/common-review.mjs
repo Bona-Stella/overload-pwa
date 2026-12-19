@@ -410,7 +410,7 @@ async function serve(action, options) {
           define: { 'import.meta.env.VITE_HTTP_WORKOUT_REVIEW_ORIGIN': JSON.stringify(origins[2] ?? ''),
             ...(developerBaseline && { __OVERLOAD_REVIEW_RECOVERY_OWNER__: JSON.stringify('3c395d21-a451-47af-88fe-6951aaa4c5d7') }) },
           build: { outDir: staged, emptyOutDir: true },
-          plugins: [react(), appShell(version, true), reviewFixtureEntry(accountEntry)],
+          plugins: [react(), appShell(version, true, '/common-ui-preview.html'), reviewFixtureEntry(accountEntry)],
         })
         await buildReviewHtml(staged, ['common-ui-preview.html'])
         release = JSON.parse(await readFile(join(staged, 'release.json'), 'utf8'))

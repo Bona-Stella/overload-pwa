@@ -13,7 +13,11 @@ let requestedActivation = false
 let activation
 let applying = false
 let progressWrites = Promise.resolve()
-const appWindows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+async function appWindows() {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  // The common review preview uses fixtures and has no live workout state or preparation listener.
+  return shell.previewPath ? windows.filter(client => new URL(client.url).pathname !== shell.previewPath) : windows
+}
 const recoveryWindow = client => {
   const url = new URL(client.url)
   return url.pathname === recoveryPath || url.pathname === '/' && url.searchParams.get('app-recovery') === '1'

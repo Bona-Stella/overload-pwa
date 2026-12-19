@@ -168,13 +168,16 @@ function runningRelease(release: Release) {
     && files.length === release.appFiles.length
     && release.appFiles.every(path => files.includes(path))
 }
+function retryableVersionRead(error: unknown) {
+  if (!(error instanceof Error)) return false
+  const { status, retryAfter } = error as Error & { status?: number; retryAfter?: string | null }
+  return !retryAfter && (error instanceof TypeError || error.name === 'TimeoutError' || (status ?? 0) >= 500)
+}
 async function getJson(path: string, retry = false): Promise<unknown> {
   if (retry) {
     try { return await getJson(path) }
     catch (error) {
-      const failure = error as Error & { status?: number; retryAfter?: string | null }
-      if (navigator.onLine === false || failure.retryAfter ||
-        !(failure instanceof TypeError || failure.name === 'TimeoutError' || (failure.status ?? 0) >= 500)) throw error
+      if (navigator.onLine === false || !retryableVersionRead(error)) throw error
       try { return await getJson(path) }
       catch { throw error }
     }
@@ -570,6 +573,12 @@ export async function applyUpdate(checkSafety: SafetyCheck, recoveryOptions?: Re
   set({ version: 'checking', applying: true, issue: undefined })
   let phase: UpdateIssue = 'policy'
   let navigating = false
+  let temporaryVersionReadFailure = false
+  const onVersionReadFailure = (error: unknown): never => {
+    temporaryVersionReadFailure = retryableVersionRead(error)
+    throw error
+  }
+  const retryVersionRead = automatic || retry
   const fail = (issue: UpdateIssue, error?: unknown) => {
     if (issue === 'cooperation-blocked' || issue === 'workout' || issue === 'unsaved' || issue === 'unknown' || issue === 'other-windows') {
       recordDiagnostic('pwa.update.deferred', 'pwa', issue === 'cooperation-blocked' ? 'OTHER_WINDOWS' : issue.toUpperCase().replace('-', '_'))
@@ -579,7 +588,7 @@ export async function applyUpdate(checkSafety: SafetyCheck, recoveryOptions?: Re
     }
   }
   try {
-    const policy = await fetchPolicy(retry)
+    const policy = await fetchPolicy(retryVersionRead).catch(onVersionReadFailure)
     showPolicy(policy)
     if (state.kind === 'current' && !recovery) {
       set({ applying: false, version: 'unconfirmed' })
@@ -588,7 +597,9 @@ export async function applyUpdate(checkSafety: SafetyCheck, recoveryOptions?: Re
     }
     phase = 'download'
     set({ version: 'preparing' })
-    const [worker, published] = await Promise.all([workerRegistration(), publishedRelease(retry)])
+    const [worker, published] = await Promise.all([
+      workerRegistration(), publishedRelease(retryVersionRead).catch(onVersionReadFailure),
+    ])
     if (published.version !== policy.latestVersion || compareVersions(published.version, appVersion) < 0
       || runningRelease(published) !== recovery) { fail(state.kind === 'required' ? 'release-mismatch' : 'download'); return }
     set({ notes: published.notes })
@@ -678,6 +689,8 @@ export async function applyUpdate(checkSafety: SafetyCheck, recoveryOptions?: Re
     else window.location.reload()
     navigating = true
   } catch (error) {
+    // The failed state stops the current attempt. A later successful version check can try again.
+    if (automatic && temporaryVersionReadFailure) attemptedAutomatically = undefined
     fail(navigator.onLine === false ? 'network' : phase, error)
   } finally {
     const handoff = workoutHandoff

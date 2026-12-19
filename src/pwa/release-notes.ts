@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.31', date: '2026-12-19', notes: [
+    { title: '자동 업데이트 재시도', items: ['버전 확인 중 연결이나 서버에 일시적인 문제가 생겨도 다시 확인해 업데이트를 이어가요.'] },
+  ] },
+  { version: '0.15.30', date: '2026-12-19', notes: [
+    { title: '공통 검수 업데이트', items: ['같은 브라우저에 공통 UI Preview가 열려 있어도 웹과 설치형 앱을 업데이트할 수 있어요.'] },
+  ] },
   { version: '0.15.29', date: '2026-12-19', notes: [
     { title: '홈 주간 일정 표시', items: ['홈 날짜에도 루틴 탭과 같은 최신 루틴 태그를 표시해요. 일정 상단 오른쪽에는 일정 이름을 표시해요.'] },
   ] },

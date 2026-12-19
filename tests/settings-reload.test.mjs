@@ -100,6 +100,12 @@ test('WORK 11 collects a startup DTO failure and uncaught browser errors without
 test('PWA applies an optional release without a manual reload', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-optional'))
 test('PWA waits for the activation marker before committing an automatic update', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-activation-order'))
+test('PWA retries a transient policy read during automatic update', { timeout: 90_000 },
+  t => runSettingsBrowser(t, 'auto-retry-policy'))
+test('PWA resumes an automatic update after failed policy reads and a successful foreground check', { timeout: 90_000 },
+  t => runSettingsBrowser(t, 'auto-resume-policy'))
+test('A same-origin Common UI Preview does not block the common review app update', { timeout: 90_000 },
+  t => runSettingsBrowser(t, 'auto-preview-window'))
 test('Archived v0.13.1 updates an idle v4 database with no workout documents', { timeout: 90_000 }, t => {
   if (!process.env.OVERLOAD_UPDATE_BASELINE || !process.env.OVERLOAD_UPDATE_TARGET) return t.skip('Provide the archived review bundle and candidate build')
   return runSettingsBrowser(t, 'app-update-v4-empty')
@@ -177,6 +183,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
   const idleWindowsUpdate = mode === 'app-update-idle-windows' || partialWindowsUpdate
   const automaticUpdate = mode.startsWith('auto-')
   const activationOrder = mode === 'auto-activation-order'
+  const reviewPreviewWindow = mode === 'auto-preview-window'
   const reviewGeneration = mode === 'review-generation'
   const optionalUpdate = mode === 'app-update-optional' || recoveryUpdate
   const editorWindowRecovery = mode === 'editor-window-recovery'
@@ -187,6 +194,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
   const { version: packageVersion } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   const currentVersion = archived ? JSON.parse(await readFile(join(archived, 'release.json'), 'utf8')).version : packageVersion
   let latestVersion = currentVersion, minimumSupportedVersion = currentVersion, policyFailed = false
+  let policyReadsBeforeFailure = 0, remainingPolicyFailures = 0, failedPolicyReads = 0
   let served = archived || baseline, documents = 0, sessionStatus = 200, active = null, workerRevision = 0
   let serverGeneration = mode === 'startup-generation' || reviewGeneration ? '0' : undefined
   let generationFailure = false
@@ -261,8 +269,15 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       }
       if (path === api + 'app-version') {
         if (mode === 'startup-version') await delay(400)
+        let transientFailure = false
+        if (policyReadsBeforeFailure > 0) policyReadsBeforeFailure--
+        else if (remainingPolicyFailures > 0) {
+          remainingPolicyFailures--
+          failedPolicyReads++
+          transientFailure = true
+        }
         const updateRequired = req.headers['x-app-version'] === currentVersion && minimumSupportedVersion !== currentVersion
-        return res.writeHead(policyFailed ? 503 : 200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+        return res.writeHead(policyFailed || transientFailure ? 503 : 200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
           .end(JSON.stringify({ latestVersion, minimumSupportedVersion, updateRequired }))
       }
       if (v4Update && path === api + 'auth/logout' && req.method === 'POST') {
@@ -525,6 +540,10 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
     if ((workoutUpdate || v3Update) && path === '/other-update-window') {
       return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><title>Second update client</title>')
     }
+    if (reviewPreviewWindow && path === '/common-ui-preview.html') {
+      return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+        .end('<!doctype html><title>Overload · Common UI Preview</title>')
+    }
     if (path.endsWith('.js') && path.startsWith('/assets/')) await gates.get('app')?.promise
     const file = path === '/' || updateMode && path === '/account' ? '/index.html' : path
     try {
@@ -652,8 +671,10 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
     const nextVersion = reviewTarget ? JSON.parse(await readFile(join(reviewTarget, 'release.json'), 'utf8')).version
       : archived && !workoutUpdate ? packageVersion : currentVersion.replace(/\d+$/, patch => String(BigInt(patch) + 1n))
     if (updateMode && !reviewTarget) {
-      nextDirectory = await fixtureRelease('next-' + nextVersion, {
-        ...overloadViteConfig({ command: 'build', mode: 'production' }, nextVersion), configFile: false,
+      nextDirectory = await fixtureRelease((reviewPreviewWindow ? 'common-review-' : 'next-') + nextVersion, {
+        ...(reviewPreviewWindow
+          ? { mode: 'ui-review', envDir: false, plugins: [react(), appShell(nextVersion, true, '/common-ui-preview.html')] }
+          : overloadViteConfig({ command: 'build', mode: 'production' }, nextVersion)), configFile: false,
       })
     }
     await new Promise((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done))
@@ -1156,6 +1177,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         const protectedWorkout = mode === 'auto-protected'
         const activeWorkout = mode.endsWith('-active')
         const failure = mode === 'auto-retry'
+        const retryPolicy = mode === 'auto-retry-policy'
+        const resumePolicy = mode === 'auto-resume-policy'
         const pendingStart = { ...scope, request: start, requestJson: JSON.stringify(start) }
         if (protectedWorkout) await idbRequest('startAttempts', 'put', pendingStart)
         if (activeWorkout) {
@@ -1166,12 +1189,40 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
           await until(async () => !!await idbRequest('sessionCopies', 'get', [scope.userId, scope.dataGeneration, active.id, DEVICE, active.writerEpoch]),
             'active workout is visible in the device store')
         }
+        let preview
+        if (reviewPreviewWindow) {
+          const { targetId } = await send('Target.createTarget', {
+            url: `http://127.0.0.1:${server.address().port}/common-ui-preview.html?tier=TEST`,
+          })
+          const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true })
+          preview = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true }, sessionId)).result.value
+          await until(() => preview("document.title === 'Overload · Common UI Preview' && !!navigator.serviceWorker.controller"),
+            'same-origin preview is open and controlled by the old Worker')
+          await send('Page.bringToFront')
+        }
+        const previewOrigin = await preview?.('performance.timeOrigin')
         latestVersion = nextVersion
         if (mode === 'auto-required' || failure) minimumSupportedVersion = nextVersion
         if (!failure) served = nextDirectory
         const before = await evaluate('performance.timeOrigin')
+        if (retryPolicy || resumePolicy) {
+          policyReadsBeforeFailure = 1
+          remainingPolicyFailures = resumePolicy ? 2 : 1
+        }
         if (mode === 'auto-optional' || mode === 'auto-required') await nav()
         else await button('버전 확인', versionRow)
+        if (resumePolicy) {
+          await until(() => textIs('오류 상세'), 'failed apply remains visible after the metadata retry')
+          assert.equal(failedPolicyReads, 2)
+          assert.equal(await evaluate('navigator.onLine'), true)
+          assert.equal(await evaluate('performance.timeOrigin'), before)
+          await evaluate(`(() => {
+            const now = Date.now
+            Date.now = () => now() + 61_000
+            try { window.dispatchEvent(new Event('focus')) }
+            finally { Date.now = now }
+          })()`)
+        }
         if (activationOrder) {
           await until(() => activationStarted, 'candidate reached the activation marker write')
           try { assert.equal(await evaluate('performance.timeOrigin'), before) }
@@ -1213,6 +1264,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
           await idbRequest('startAttempts', 'delete', key)
         }
         await afterNavigation(before)
+        if (retryPolicy) assert.equal(failedPolicyReads, 1)
         await until(() => evaluate(`document.querySelector('meta[name=overload-release]')?.content === 'v${nextVersion}'`), 'startup activates the verified release')
         await ready()
         await openSettings()
@@ -1226,6 +1278,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         const applied = await evaluate('performance.timeOrigin')
         await verifyLatest()
         assert.equal(await evaluate('performance.timeOrigin'), applied)
+        if (preview) assert.equal(await preview('performance.timeOrigin'), previewOrigin)
         return
       }
 

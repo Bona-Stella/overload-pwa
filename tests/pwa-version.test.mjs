@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 globalThis.__OVERLOAD_APP_VERSION__ = '0.1.0'
 const { compareVersions, readVersionPolicy, updateKind } = await import('../src/pwa/version-policy.ts')
-const { applyUpdate, checkUpdate, dismissUpdate, pwaSnapshot, registerPwa } = await import('../src/pwa/registration.ts')
+const { applyUpdate, checkUpdate, pwaSnapshot, registerPwa } = await import('../src/pwa/registration.ts')
 
 test('release versions compare numerically and reject invalid formats or support ranges', () => {
   assert.equal(compareVersions('0.1.0', '0.2.0'), -1)
@@ -21,7 +21,7 @@ test('release versions compare numerically and reject invalid formats or support
   assert.deepEqual(['0.3.0', '0.2.0', '0.1.0'].map(version => updateKind(version, policy)), ['current', 'optional', 'required'])
 })
 
-test('optional prompt dismissal, actual build verification, required policy persistence and opt-in activation', async t => {
+test('version verification, required policy persistence and guarded activation', async t => {
   const currentFiles = ['/assets/index-one.js', '/assets/index-one.css']
   let published = { version: '0.1.0', id: 'a'.repeat(24), appFiles: currentFiles }
   let policy = { latestVersion: '0.1.0', minimumSupportedVersion: '0.1.0', updateRequired: false }
@@ -86,23 +86,15 @@ test('optional prompt dismissal, actual build verification, required policy pers
   await checkUpdate()
   assert.equal(pwaSnapshot().latest, false)
 
-  policy = { ...policy, latestVersion: '0.2.0' }
-  await checkUpdate()
-  assert.equal(pwaSnapshot().prompt, true)
-  dismissUpdate()
-  await checkUpdate()
-  assert.equal(pwaSnapshot().prompt, false)
-  await checkUpdate(true)
-  assert.equal(pwaSnapshot().prompt, true)
-  dismissUpdate()
   policy = { ...policy, latestVersion: '0.3.0' }
-  await checkUpdate()
-  assert.equal(pwaSnapshot().prompt, true)
+  assert.equal(await checkUpdate(), 'current')
+  assert.equal(pwaSnapshot().kind, 'optional')
+  assert.equal(pwaSnapshot().latest, false)
 
   policy = { ...policy, minimumSupportedVersion: '0.2.0', updateRequired: true }
-  await checkUpdate()
+  assert.equal(await checkUpdate(), 'failed')
   assert.equal(pwaSnapshot().kind, 'required')
-  assert.equal(pwaSnapshot().prompt, false)
+  assert.equal(pwaSnapshot().issue, 'release-mismatch')
   forceFailure = true
   assert.equal(await checkUpdate(), 'failed')
   assert.equal(pwaSnapshot().kind, 'required')
@@ -115,7 +107,7 @@ test('optional prompt dismissal, actual build verification, required policy pers
   forceFailure = false
 
   await applyUpdate(async () => undefined)
-  assert.equal(pwaSnapshot().issue, 'download')
+  assert.equal(pwaSnapshot().issue, 'release-mismatch')
   releaseOffline = true
   await applyUpdate(async () => undefined)
   assert.equal(pwaSnapshot().issue, 'network')
