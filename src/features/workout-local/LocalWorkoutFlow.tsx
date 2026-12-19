@@ -2,6 +2,7 @@ import { sessionTimers } from './session-clock.ts'
 import { ErrorDetails } from '../../components/common-ui/ErrorDetails.tsx'
 import { useRetryDelay } from '../../components/useRetryDelay.ts'
 import { revealWorkingWeight } from '../workout-flow/revealWorkingWeight.ts'
+import { animateWorkoutStart, captureWorkoutStart, motionPreference } from '../workout-flow/workoutMotion.ts'
 import { benchmarkIncrease } from './benchmark-reference.ts'
 import type { SessionBenchmarks } from '../workout-online/types.ts'
 import { CombinationMemo } from '../workout-online/CombinationMemo.tsx'
@@ -71,8 +72,9 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   const [modalFailure, setModalFailure] = useState<{ target: Modal; message: string } | null>(null)
   if (modalFailure && modalFailure.target !== modal) setModalFailure(null)
   const [hiddenRecommendations,setHiddenRecommendations]=useState<Set<string>>(()=>new Set())
-  const [completedScroll, setCompletedScroll] = useState<{ exerciseId: string; top: number; starting?: boolean } | null>(null)
+  const [completedScroll, setCompletedScroll] = useState<{ exerciseId: string; top: number; startLayout?: Map<Element, number> } | null>(null)
   const [exerciseScroll, setExerciseScroll] = useState<ExerciseScrollPosition | null>(null)
+  const [swipeDestination, setSwipeDestination] = useState<string>()
   const [memoOpen, setMemoOpen] = useState<Record<string, boolean>>({})
   const [restChange, setRestChange] = useState<{ key: string; kind: 'manual' | 'undo' } | null>(null)
   const [finishing, setFinishing] = useState(false)
@@ -201,13 +203,44 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   }, [visible])
   useLayoutEffect(() => {
     if (!completedScroll || completedScroll.exerciseId !== workout?.currentExerciseId || !visible || awaitingReview) return
-    if (completedScroll.starting && !startedWeight) return
-    // The frame has committed the new memo order and measured its fixed controls before the layout read.
-    const frame = requestAnimationFrame(() => {
-      revealWorkingWeight(clock.current, completedScroll.top, completedScroll.starting)
-      setCompletedScroll(null)
-    })
-    return () => cancelAnimationFrame(frame)
+    const { top, startLayout } = completedScroll
+    if (startLayout && !startedWeight) return
+    const abort = new AbortController()
+    const { signal } = abort
+    const clear = () => setCompletedScroll(current => current === completedScroll ? null : current)
+    const interrupt = () => {
+      abort.abort()
+      clear()
+    }
+    if (startLayout) {
+      for (const event of ['pointerdown', 'wheel', 'touchstart', 'touchmove', 'keydown', 'pagehide', 'resize']) {
+        window.addEventListener(event, interrupt, { capture: true, passive: true, signal })
+      }
+      document.addEventListener('visibilitychange', interrupt, { signal })
+    }
+    const animations = startLayout ? animateWorkoutStart(startLayout) : []
+    const cancelLayout = () => animations.filter(animation => animation.id === 'workout-start-layout').forEach(animation => animation.cancel())
+    if (animations.length) {
+      matchMedia(motionPreference).addEventListener('change', cancelLayout, { signal })
+      document.addEventListener('visibilitychange', cancelLayout, { signal })
+    }
+    const scroll = () => {
+      if (signal.aborted) return
+      const motion = revealWorkingWeight(clock.current, top, !!startLayout, startLayout ? signal : undefined)
+      if (motion) void motion.then(() => { if (!signal.aborted) clear() })
+      else clear()
+    }
+    let frame = 0
+    if (animations.length) {
+      void Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+        if (!signal.aborted) frame = requestAnimationFrame(scroll)
+      })
+    } else frame = requestAnimationFrame(scroll)
+    return () => {
+      abort.abort()
+      cancelAnimationFrame(frame)
+      cancelLayout()
+    }
   }, [awaitingReview, completedScroll, startedWeight, visible, workout?.currentExerciseId])
   if (!workout) return null
   const id = workout.currentExerciseId
@@ -268,8 +301,9 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
       setRestChange(current => current === change ? null : current)
     })
   }
-  const go = async (next: string) => {
+  const go = async (next: string, fromSwipe = false) => {
     if (action.current || blocked) return false
+    setSwipeDestination(fromSwipe ? next : undefined)
     const scrollPosition = next === id ? null : { exerciseId: next, top: window.scrollY }
     if (scrollPosition) setExerciseScroll(scrollPosition)
     const saved = await act(w => { w.currentExerciseId = next }, modal === 'list')
@@ -315,6 +349,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   }
   const requestEnd = () => { if (blocked) return; if (allDone) void end(); else setModal('end') }
   const completeExercise = async (transform: (w: LocalWorkout, now: number) => void, ordinal?: number) => {
+    setSwipeDestination(undefined)
     const request = { exerciseId: id, ordinal, saving: true }
     setCompletion(request)
     try {
@@ -365,11 +400,13 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     })
   }
   const startExercise = () => {
+    if (action.current || blocked) return
     const startTop = window.scrollY
+    const startLayout = weight ? captureWorkoutStart(clock.current) : undefined
     void unlock()
     void act((w, at) => model.startExercise(w, id, at)).then(saved => {
       if (saved && weight && controller.getSnapshot().workout?.currentExerciseId === id) {
-        setCompletedScroll({ exerciseId: id, top: startTop, starting: true })
+        setCompletedScroll({ exerciseId: id, top: startTop, startLayout })
       }
     })
   }
@@ -530,7 +567,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
         })}
         onWeight={() => setModal('weight')} onEdit={() => setEditing(true)}
         onList={() => setModal('list')} onEnd={requestEnd}
-        editTools={<>{visible && !blocked && <EquipmentEditor key={`${id}:${!!equipmentApi}`} equipment={weight} manufacturers={manufacturers} editingWeight={modal === 'weight'}
+        editTools={<>{visible && !blocked && <EquipmentEditor key={`${id}:${!!equipmentApi}`} equipment={weight} manufacturers={manufacturers} editingWeight={!editing || modal === 'weight'}
           readWeight={async (value, field, signal) => {
             feedback.clear()
             if (field === 'loadType') {
@@ -565,7 +602,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
             <Button disabled={weight.sets.some(s => !!s.result)} onClick={() => setModal('replace')}>현재 종목 교체</Button>
             <Button variant="danger" disabled={weight.sets.some(s => !!s.result) || items.length < 2} onClick={() => setModal('remove')}>현재 종목 제외</Button>
           </Card></>} />}
-      {activity && <CardioFocus preview={preview} cardio={{ ...activity, previous: previousCardio ?? undefined }} activeMs={activity.activeMs} estimate={estimateCardio} navigation={navigation} editing={!preview && editing}
+      {activity && <CardioFocus key={id} preview={preview} cardio={{ ...activity, previous: previousCardio ?? undefined }} activeMs={activity.activeMs} estimate={estimateCardio} navigation={navigation} editing={!preview && editing}
         onEdit={() => setEditing(v => !v)} onUndo={() => setModal('undo-cardio')}
         onDraft={patch => { feedback.clearError(); controller.cardioDraft(id, patch) }}
         onCancelReview={() => void act(w => { if (w.timers[id]) w.timers[id].reviewing = false })}
@@ -583,10 +620,11 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
       position={warmup ? 0 : index + 1} count={items.length}
       flash={visual.top} restScreen={restScreen}
       timerHeading={timerHeading} timerLabel={timerLabel} timer={timer} clockRef={clock}
+      phase={`${timerHeading}:${activity?.phase ?? ''}`} swipeDestination={swipeDestination}
       navigation={weight && !warmup ? { previous: items[index - 1], next: items[index + 1], onGo: go } : undefined}
       swipe={!warmup && index >= 0 ? { currentId: id, previous: items[index - 1], next: items[index + 1],
         renderPreview: next => renderExercise(exercises.findIndex(exercise => exercise.id === next), true),
-        disabled: !visible || blocked || !!modal || editing, canMove: () => !action.current, onGo: go } : undefined}
+        disabled: !visible || blocked || !!modal || editing, canMove: () => !action.current, onGo: next => go(next, true) } : undefined}
       cardioFocus={!!activity && !warmup}
       onHome={onHome} backLabel={backLabel} onEnd={requestEnd}
       actions={actions || footerRecommendation ? <>{footerRecommendation}{actions}</> : undefined}

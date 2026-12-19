@@ -3,11 +3,13 @@ import type { ReactNode } from 'react'
 import { Button } from '../ui.tsx'
 import styles from './CircleCheck.module.css'
 
-export function CircleCheckMark({ checked }: { checked: boolean }) {
-  return <span className={styles.mark} data-checked={checked || undefined} aria-hidden="true">{checked ? iconGlyphs.check : ''}</span>
+export function CircleCheckMark({ checked, animated }: { checked: boolean; animated?: boolean }) {
+  return <span className={styles.mark} data-checked={checked || undefined} data-animated={animated || undefined} aria-hidden="true">
+    {animated ? <span>{iconGlyphs.check}</span> : checked ? iconGlyphs.check : ''}
+  </span>
 }
 
-export function CircleCheck({ label, checked, disabled, pending, onClick, onCheckedChange, children, className }: {
+export function CircleCheck({ label, checked, disabled, pending, onClick, onCheckedChange, children, className, animated }: {
   label: string
   checked: boolean
   disabled?: boolean
@@ -16,8 +18,9 @@ export function CircleCheck({ label, checked, disabled, pending, onClick, onChec
   onCheckedChange?: (checked: boolean) => void
   children?: ReactNode
   className?: string
+  animated?: boolean
 }) {
-  const mark = <CircleCheckMark checked={checked} />
+  const mark = <CircleCheckMark checked={checked} animated={animated} />
 
   if (onCheckedChange) {
     return <label className={`${styles.control} ${styles.choice} ${className ?? ''}`} data-done={checked || undefined}>

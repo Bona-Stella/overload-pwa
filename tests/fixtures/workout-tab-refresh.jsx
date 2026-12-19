@@ -41,6 +41,7 @@ const unlink = '/api/v1/auth/identities/google/unlink'
 const g01 = location.pathname === '/g01'
 const f59 = location.pathname === '/f59'
 const phaseD = location.pathname === '/phase-d'
+const workoutArrival = location.pathname === '/workout-arrival'
 const homeWeekReview = location.pathname === '/home-week'
 const r02 = location.pathname === '/r02'
 const deload = location.pathname.startsWith('/deload-') || homeWeekReview
@@ -1244,7 +1245,38 @@ async function deloadScreens() {
   measurements.deloadViewport = [innerWidth, publicDeload ? 'public' : 'normal']
 }
 
+const workoutEntrance = { from: '32px 0px', to: '0px 0px', duration: 250, easing: 'cubic-bezier(.2, .7, .3, 1)' }
+
+function observeWorkoutStart() {
+  const starts = []
+  const summaries = []
+  const animate = Element.prototype.animate
+  Element.prototype.animate = function (keyframes, options) {
+    const animation = animate.call(this, keyframes, options)
+    queueMicrotask(() => {
+      const motions = animation.id === 'workout-start' ? starts : animation.id === 'workout-arrival' ? summaries : null
+      motions?.push({
+        from: keyframes[0].translate, to: keyframes.at(-1).translate, duration: options.duration, easing: options.easing,
+      })
+    })
+    return animation
+  }
+  return { starts, summaries, restore: () => { Element.prototype.animate = animate } }
+}
+
+async function generalWorkoutArrival() {
+  const { starts, restore } = observeWorkoutStart()
+  try {
+    ;(await until(startButton, 'general home workout start')).click()
+    await until(() => visible('[data-workout-frame]'), 'general workout opened')
+    check('general home START enters from the right', starts, [workoutEntrance, workoutEntrance])
+    check('general workout START is sent once', count(startPath, 'POST'), 1)
+    check('the new workout has no horizontal overflow', document.documentElement.scrollWidth <= innerWidth, true)
+  } finally { restore() }
+}
+
 async function deloadPerformances() {
+  const { starts, summaries, restore } = observeWorkoutStart()
   const choose = async label => (await until(() => {
     const root = Array.from(document.querySelectorAll('dialog[open]')).at(-1) ?? document
     return [...root.querySelectorAll('button')].find(node => node.checkVisibility() && !node.disabled
@@ -1280,6 +1312,9 @@ async function deloadPerformances() {
   }
   await choose('운동 시작')
   await until(() => has('DELOAD') && button('준비운동 완료'), 'common workout view')
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  check('home START enters from the right like the next exercise', starts, reduced ? [] : [workoutEntrance, workoutEntrance])
+  check('workout entrance does not introduce horizontal scrolling', document.documentElement.scrollWidth <= innerWidth, true)
   const started = requests.find(row => row.path === startPath + '/deload')
   const minimum = publicDeload ? DEVICE : active.editorDeviceId
   check('exercise START preserves the plan version, zoned date and the current editor',
@@ -1289,7 +1324,22 @@ async function deloadPerformances() {
   await goHome()
   await choose('운동 이어가기')
   await until(() => has('DELOAD') && button('준비운동 완료'), 'same session reopened')
+  check('workout resume does not replay the entrance', starts.length, reduced ? 0 : 2)
   check('resuming does not issue a second workout START', count(startPath + '/deload', 'POST'), 1)
+  if (location.pathname === '/deload-perform-summary') {
+    await choose('종료')
+    await until(() => document.querySelector('dialog[open]'), 'exercise finish confirmation')
+    await choose('운동 종료')
+    await until(() => visible('[data-workout-summary-arrival]'), 'confirmed workout summary')
+    check('workout FINISH summary enters from the right like START', summaries, reduced ? [] : [workoutEntrance, workoutEntrance])
+    check('summary entrance does not produce horizontal overflow', document.documentElement.scrollWidth <= innerWidth, true)
+    check('exercise FINISH is sent once', requests.filter(row => row.path.endsWith('/finish')).length, 1)
+    await until(() => !document.querySelector('[data-workout-arriving]'), 'summary slide cleanup')
+    restore()
+    return
+  }
+  restore()
+  if (location.pathname === '/deload-perform-arrival') return
   if (publicDeload) {
     await goHome()
     await openDetail()
@@ -1620,7 +1670,7 @@ try {
   if (g01) { hasGoogle = true; maskedEmail = 'n•••@e•••.test' }
   if (homeWeekReview) routineSummaries = homeWeekRoutines.map(({ id, name, tag }) => ({ ...bootstrap.routines[0], id, name, tag }))
   await auth.start()
-  const scenarios = homeWeekReview ? [homeWeekDetails] : phaseD ? [pageFades] : deloadTransitions ? [deloadTransitionPublication] : deloadPerform ? [deloadPerformances] : deload ? [deloadScreens] : g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
+  const scenarios = workoutArrival ? [generalWorkoutArrival] : homeWeekReview ? [homeWeekDetails] : phaseD ? [pageFades] : deloadTransitions ? [deloadTransitionPublication] : deloadPerform ? [deloadPerformances] : deload ? [deloadScreens] : g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
     startButton, settings, overview, trend, growth, exercise: EXERCISE, reauth, emailLink, unlink, auth,
     removeGoogle: () => { hasGoogle = false }, setEmailLinked: value => { emailLoginLinked = value }, saveSettings: body => { serverSettings = body },
     benchmarkPath: () => startPath + '/' + active.id + '/benchmarks', setBenchmark: value => { benchmarkAvailable = value },

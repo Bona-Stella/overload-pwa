@@ -40,6 +40,7 @@ import { RoutineDetail } from './RoutineDetail.tsx'
 import detailStyles from './RoutineDetail.module.css'
 import { RoutineForm } from './RoutineForm.tsx'
 import { LocalWorkoutScreen } from '../workout-local/LocalWorkoutScreen.tsx'
+import { useWorkoutMotion } from '../workout-flow/workoutMotion.ts'
 import { protectWorkoutLogout } from './logout-protection.ts'
 import type { LogoutMode } from './logout-protection.ts'
 import type { LocalWorkoutController } from '../workout-local/controller.ts'
@@ -824,6 +825,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const localSession = editable ?? handoffEditor
   const recordFocused = !!recordId && !detailOpening
   const visibleSummary = visible && !localOnly && recordFocused && summary && !summaryPending ? summaryIdentity : null
+  const summaryContent = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (visibleSummary) window.scrollTo({ top: 0, behavior: 'instant' })
   }, [visibleSummary])
@@ -842,6 +844,11 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const inHandoff = visible && !publicDemo && otherEditor && requestedHandoff && workoutRoute === session.id
   const showHandoffRoutine = inHandoff && handoffRoutine === session.id
   const focused = inHandoff || visible && !opening && !!editable && (localOnly || workoutRoute === editable.id)
+  const workoutContent = useRef<HTMLDivElement>(null)
+  const newWorkout = focused && editableKey && entry?.action === 'start' && entry.scope === state.scope && entry.id === editable?.id
+    ? editableKey : null
+  useWorkoutMotion(workoutContent, newWorkout, '[data-swipe-current], [data-workout-warmup]', 'start')
+  useWorkoutMotion(summaryContent, handoff ? visibleSummary : null, '[data-workout-summary-arrival]', 'arrival')
   const readOnlyId = inHandoff ? session.id : null
   const abandonedRoute = !!closedWorkoutRoute && !handoff || visible && otherEditor && workoutRoute === session.id && !requestedHandoff
   useLayoutEffect(() => {
@@ -1458,6 +1465,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
           onTakeover={controller.takeover} onRoutine={session.initialPlan.routineId === null ? undefined : () => setHandoffRoutine(session.id)} /></>)}
     {summaryPending && !handoffEditor && <RecordSubpageHeader title="운동 기록 요약" onBack={leaveWorkout} />}
     {showSummaryWait && !handoffEditor && <StatusNotice>운동 기록 요약을 불러오고 있습니다.</StatusNotice>}
+    <div ref={workoutContent} style={{ display: 'contents' }}>
     {localSession && <LocalWorkoutScreen key={editorIdentity(localSession)}
       assessmentApi={localOnly ? undefined : api}
       visible={focused || summaryPending} timingVisible={focused || !!opening?.id && visible && opening.id === localSession.id}
@@ -1469,7 +1477,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       recentApi={accountReady ? api : undefined} recordsRevision={state.recordsRevision}
       server={localSession} settings={state.data!.settings} definitions={localOnly ? [] : sessionDefinitions} manufacturers={localOnly ? [] : state.data!.manufacturers} activities={localOnly ? [] : activities} authorized={authorized} localOnly={localOnly} onExitGuard={registerExit} onReady={admitOffline} onWorkoutChange={setHomeWorkout} onOpened={onEditorOpened}
       sync={{ api, online: () => { const a = authentication.getSnapshot(), s = controller.getSnapshot(); return navigator.onLine && !retiredWorkoutScope(localSession) && s.scope?.dataGeneration === localSession.dataGeneration && a.status === 'authenticated' && a.pending === null && a.userId === localSession.userId && s.status === 'ready' && !s.busy }, onServer: observeSyncedSession, onSaved: controller.observeWorkoutSave, onInvalid: controller.invalidateScope }} authenticated={!localOnly && auth.pending === null && state.status === 'ready' && !state.busy} />}
-    <div hidden={!visible || focused || !recordFocused || summaryPending}>
+    </div>
+    <div ref={summaryContent} hidden={!visible || focused || !recordFocused || summaryPending}>
       {((visible && !localOnly) || preserveDrafts) && recordId && state.scope && recordCache.key === recordKey && <ClosedWorkout key={[recordKey, recordId].join(':')} api={api} scope={state.scope} recordId={recordId} cache={recordCache.entries}
       getListVersion={summary ? undefined : getListVersion}
       generalReadOnly={!!period && !training.completionRestDay || deloadLocked}

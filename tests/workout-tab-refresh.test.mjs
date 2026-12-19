@@ -80,6 +80,13 @@ test('PHASE 2-04-B deload screens in desktop Chromium', { timeout: 60_000 }, t =
 test('PHASE 2-04-B deload screens in 393px Chromium with public login', { timeout: 60_000 }, t => runFixture(t, '/deload-mobile'))
 test('PHASE 2-04-C workout, period completion and records in desktop Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-desktop', true))
 test('PHASE 2-04-C public editor and empty cancellation in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-mobile'))
+test('WORK H home START slide in desktop Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-arrival', true))
+test('WORK H home START slide in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-arrival'))
+test('WORK H home START skips the slide with reduced motion', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-arrival', false, 393, true))
+test('WORK H general home START slide in Chromium', { timeout: 60_000 }, t => runFixture(t, '/workout-arrival'))
+test('WORK H workout FINISH slide in desktop Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-summary', true))
+test('WORK H workout FINISH slide in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-summary'))
+test('WORK H workout FINISH respects reduced motion', { timeout: 60_000 }, t => runFixture(t, '/deload-perform-summary', false, 393, true))
 for (const width of [320, 393, 1280]) {
   test(`WORK 05 deload transition publication at ${width}px`, { timeout: 60_000 },
     t => runFixture(t, '/deload-transitions', width === 1280, width))

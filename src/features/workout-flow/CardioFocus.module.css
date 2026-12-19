@@ -14,6 +14,7 @@
   color: color-mix(in srgb, var(--accent) 68%, var(--text-primary));
   font-size: 11px;
   line-height: 1.5;
+  transition: color 180ms ease, background-color 180ms ease;
 }
 .phase[data-phase='running'] {
   color: color-mix(in srgb, var(--status-done) 65%, var(--text-primary));
@@ -40,6 +41,10 @@
 .timerStatus { display: inline-flex; align-items: center; gap: 7px; color: var(--text-muted); font-size: 12px; }
 .timerStatus[data-phase='running'] { color: color-mix(in srgb, var(--status-done) 65%, var(--text-primary)); }
 .timerStatus[data-phase='paused'] { color: var(--status-warning); }
+.timerStatus { transition: color 180ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  .phase, .timerStatus { transition: none; }
+}
 .timerStatus:is([data-phase='running'], [data-phase='paused'])::before {
   content: '';
   width: 7px;

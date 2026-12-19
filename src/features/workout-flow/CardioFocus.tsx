@@ -4,6 +4,7 @@ import { cardioReview, cardioStopwatch } from '../../components/icons/workout.ts
 
 import type { ReactNode } from 'react'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
+import { SettingsReveal } from '../../components/common-ui/SettingsReveal.tsx'
 import { Button, Card } from '../../components/ui.tsx'
 import { compactDuration, formatDuration, roundedDurationMs } from '../../components/duration.ts'
 import { calculatedSpeed, estimatedCardioDistance, projectCardioResult } from '../workout-online/cardio-measurement.ts'
@@ -75,7 +76,7 @@ export function CardioFocus({ cardio, activeMs, estimate = false, navigation, is
   return <>
     <header className={cardioStyles.heading}>
       <p>CARDIO</p>
-      <span className={cardioStyles.phase} data-phase={phase} role="status">
+      <span className={cardioStyles.phase} data-phase={phase} role="status" data-workout-phase-label>
         {phase === 'paused' ? '일시정지' : phase === 'review' ? '완료 확인' : cardioPhaseLabel[phase]}
       </span>
       <h1>{plan.name}</h1>
@@ -86,17 +87,21 @@ export function CardioFocus({ cardio, activeMs, estimate = false, navigation, is
       <CardioGoalRows plan={plan} />
       {changedPlan && <p className="muted small">시작 목표 {cardioPlanLabel(initialPlan)}</p>}
     </Card>
+    <div>
     <Card className={`${cardioStyles.card} ${cardioStyles.timer}`}>
       <p>
         <Icon icon={cardioStopwatch} />
         {phase === 'ready' || phase === 'skipped' ? '실제 활동 시간' : '실제 활동 시간 · 일시정지 제외'}
       </p>
       <strong data-long-time={activityTime.length > 8 || undefined}>{activityTime}</strong>
-      <small className={cardioStyles.timerStatus} data-phase={phase}>{measurementStatus}</small>
+      <small className={cardioStyles.timerStatus} data-phase={phase} data-workout-phase-label>{measurementStatus}</small>
     </Card>
-    {phase === 'review' && <CardioReview key={cardio.id} draft={draft} activeMs={activeMs} plan={plan} previous={cardio.previous} estimate={estimate}
-      issue={issue} onDraft={onDraft} onCancel={onCancelReview} preview={preview} />}
-    {result && <Card className={cardioStyles.card}>
+    <SettingsReveal open={phase === 'review'} className={styles.cardioReveal} unmountOnClose>
+      <CardioReview key={cardio.id} draft={draft} activeMs={activeMs} plan={plan} previous={cardio.previous} estimate={estimate}
+        issue={issue} onDraft={onDraft} onCancel={onCancelReview} preview={preview} />
+    </SettingsReveal>
+    </div>
+    {result && <Card className={cardioStyles.card} data-workout-phase-label>
       <h2>실제 완료 기록</h2>
       <dl className={cardioStyles.completedMetrics} aria-label="실제 완료 기록">
         {cardioRecordMetrics(projectCardioResult(result), plan.kind).map(metric => <div key={metric.label}>
@@ -106,9 +111,13 @@ export function CardioFocus({ cardio, activeMs, estimate = false, navigation, is
       </dl>
       <Button onClick={preview ? undefined : onUndo}>유산소 완료 취소</Button>
     </Card>}
-    <Button className={styles.editClose} aria-expanded={editing} onClick={preview ? undefined : onEdit}>
+    <div>
+    <Button className={`${styles.editClose} ${styles.cardioEditButton}`} aria-expanded={editing} onClick={preview ? undefined : onEdit}>
       {editing ? '편집 닫기' : '운동·세트 편집'}
     </Button>
-    {editing && <section aria-label="운동·세트 편집" className="stack">{editTools}</section>}
+    <SettingsReveal open={editing} className={`${styles.cardioReveal} ${styles.editToolsReveal}`} unmountOnClose>
+      <section aria-label="운동·세트 편집" className="stack">{editTools}</section>
+    </SettingsReveal>
+    </div>
   </>
 }

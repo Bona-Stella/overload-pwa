@@ -92,7 +92,7 @@ export async function verifyWorkoutClockDisplay({ origin, send, evaluate, wait, 
     await wait(() => evaluate(`(() => {
       const button = document.querySelector('${footer} > button');
       return button?.textContent === ${JSON.stringify(label)} && getComputedStyle(button.parentElement).position === 'fixed' &&
-        !button.getAnimations().some(animation => animation instanceof CSSTransition);
+        !button.getAnimations().some(animation => animation instanceof CSSTransition || animation.id === 'workout-phase');
     })()`), label + ' in fixed footer')
     return evaluate(`(${buttonVisuals})(document.querySelector('${footer} > button'))`)
   }
@@ -228,7 +228,8 @@ export async function verifyWorkoutClockDisplay({ origin, send, evaluate, wait, 
   await action('운동 시작하기')
   const setVisuals = await footerButton('1세트 완료')
   assert.deepEqual(editVisuals, setVisuals)
-  assert.deepEqual(Object.keys(setVisuals).filter(key => setVisuals[key] !== startVisuals[key]), ['backgroundColor', 'color'])
+  assert.deepEqual(Object.keys(setVisuals).filter(key => setVisuals[key] !== startVisuals[key]), ['backgroundColor', 'color', 'borderTopWidth'])
+  assert.equal(startVisuals.borderTopWidth, '3px')
   assert.equal(setVisuals.backgroundColor, startVisuals.color)
   assert.equal(await evaluate(`document.querySelector('${footer} > button').getAnimations().length`), 0)
   assert.equal(await evaluate(`document.querySelector('${plateCard}').textContent.includes('한쪽 원판')`), false)

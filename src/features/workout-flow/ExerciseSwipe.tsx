@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { ReactNode } from 'react'
+import { ExerciseSlide } from './ExerciseSlide.tsx'
 import styles from './WorkoutFlow.module.css'
 
 type Direction = 'previous' | 'next'
@@ -34,7 +35,9 @@ type Drag = {
   lastAt: number; velocity: number; horizontal: boolean
 }
 
-export function ExerciseSwipe({ options, cardio, children }: { options: ExerciseSwipeOptions; cardio?: boolean; children: ReactNode }) {
+export function ExerciseSwipe({ options, cardio, position, skipSlide, children }: {
+  options: ExerciseSwipeOptions; cardio?: boolean; position: number; skipSlide: boolean; children: ReactNode
+}) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   const latest = useRef(options)
@@ -183,11 +186,11 @@ export function ExerciseSwipe({ options, cardio, children }: { options: Exercise
 
   const target = preview?.from === currentId && !disabled ? options[preview.direction] : undefined
   const adjacent = target && options.canPreview?.(target.id) !== false ? target : undefined
-  return <div ref={viewportRef} className={styles.swipeViewport} data-exercise-swipe>
+  return <ExerciseSlide viewport={viewportRef} exerciseId={currentId} position={position} skip={skipSlide}>
     <div ref={trackRef} className={styles.swipeTrack} data-swipe-track>
       <div className={styles.swipePage} data-swipe-current data-cardio-page={cardio || undefined}>{children}</div>
       {preview && adjacent && <div key={adjacent.id} className={`${styles.swipePage} ${styles.swipePreview}`} data-swipe-preview={preview.direction}
         data-cardio-page={adjacent.cardio || undefined} aria-hidden="true" inert>{options.renderPreview(adjacent.id)}</div>}
     </div>
-  </div>
+  </ExerciseSlide>
 }

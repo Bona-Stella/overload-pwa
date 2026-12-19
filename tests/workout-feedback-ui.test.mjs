@@ -137,7 +137,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     })
     await t.test('WORK C moves one memo through preparation and performance in both modes', async () => {
       const press = (label, scope = '[data-workout-frame]') => wait(() => evaluate(`(() => {
-        const button = [...document.querySelectorAll(${JSON.stringify(scope + ' button')})].find(b => !b.disabled &&
+        const button = [...document.querySelectorAll(${JSON.stringify(scope + ' button')})].find(b => !b.disabled && !b.closest('[inert]') &&
           b.getClientRects().length && (b.textContent.trim() === ${JSON.stringify(label)} || b.ariaLabel === ${JSON.stringify(label)}))
         if (!button) return false
         button.click()
@@ -152,7 +152,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         const edit = [...screen.querySelectorAll('button')].find(b => b.textContent === '운동·세트 편집')
         return { count: screen.querySelectorAll('[data-workout-memo]').length,
           prep: weights.nextElementSibling === memo && memo.nextElementSibling === sets,
-          belowEdit: edit?.nextElementSibling === memo, visible: field.getClientRects().length > 0,
+          belowEdit: memo.previousElementSibling?.contains(edit) ?? false, visible: !field.closest('[inert]'),
           value: field.value, sameNode: field === window.preparationMemo }
       })()`)
       const startAndAlign = async () => {
@@ -164,8 +164,10 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
             window.originalStartScroll = page.scrollTo.bind(page)
             page.scrollTo = options => {
               const memo = document.querySelector('[data-swipe-current] [data-workout-memo-card]')
-              window.startScrollCalls.push({ top: options.top, collapsed: !!memo.querySelector('[hidden]'),
-                afterEdit: memo.previousElementSibling?.textContent === '운동·세트 편집' })
+              const fold = memo.querySelector('[data-settings-reveal]')
+              const activeLayout = document.getAnimations().some(animation => animation.id === 'workout-start-layout')
+              window.startScrollCalls.push({ top: options.top, time: performance.now(), collapsed: fold.offsetHeight === 0 && fold.inert,
+                afterEdit: memo.previousElementSibling?.textContent === '운동·세트 편집', activeLayout })
               window.originalStartScroll(options)
             }
           }
@@ -179,20 +181,30 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
           const gap = card.getBoundingClientRect().top - header.getBoundingClientRect().bottom
           const expected = Math.max(0, scrollY + gap - 8)
           const descriptionVisible = card.previousElementSibling.getBoundingClientRect().bottom > header.getBoundingClientRect().bottom
-          return { y: scrollY, expected, gap, descriptionVisible, limit: page.scrollHeight - page.clientHeight, calls: window.startScrollCalls }
+          return { y: scrollY, expected, gap, descriptionVisible, limit: page.scrollHeight - page.clientHeight, calls: window.startScrollCalls, now: performance.now() }
         })()`)
-        await wait(async () => (await alignment()).calls.length > 0)
-        await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
-        const result = await alignment()
-        assert.deepEqual(result.calls.map(({ collapsed, afterEdit }) => [collapsed, afterEdit]), [[true, true]])
+        const reduced = await evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
+        const result = await wait(async () => {
+          const current = await alignment()
+          const elapsed = current.calls.at(-1)?.time - current.calls[0]?.time
+          const settled = reduced || elapsed >= 350 && current.now - current.calls[0].time >= 450
+          return current.calls.length && settled && Math.abs(current.gap - 8) <= 1 ? current : false
+        })
+        assert.ok(result.calls.every(({ collapsed, afterEdit, activeLayout }) => collapsed && afterEdit && !activeLayout))
+        if (reduced) assert.equal(result.calls.length, 1)
+        else {
+          assert.ok(result.calls.length > 5, 'the document moves across multiple frames')
+          assert.ok(result.calls[0].top < result.expected / 2)
+          assert.ok(result.calls.every(({ top }, i) => !i || top >= result.calls[i - 1].top && top <= result.expected + 1))
+        }
         assert.ok(Math.abs(result.y - result.expected) <= 1, JSON.stringify(result))
-        assert.ok(Math.abs(result.calls[0].top - result.expected) <= 1)
+        assert.ok(Math.abs(result.calls.at(-1).top - result.expected) <= 1)
         assert.ok(Math.abs(result.gap - 8) <= 1, 'same 8px alignment as the pre-WORK C set-completion target')
         assert.equal(result.descriptionVisible, false)
         await evaluate(`window.scrollTo({ top: 0, behavior: 'instant' })`)
         await evaluate('new Promise(resolve => setTimeout(resolve, 300))')
         assert.equal(await evaluate('scrollY'), 0, 'manual scrolling is not overridden by a later clock render')
-        assert.equal(await evaluate('window.startScrollCalls.length'), 1)
+        assert.equal(await evaluate('window.startScrollCalls.length'), result.calls.length)
       }
       try {
         for (const [mode, width] of [['normal', 393], ['deload', 393], ['normal', 1280], ['deload', 1280]]) {
@@ -211,7 +223,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
             return [border, before.height, fixed, matchingColor]
           })()`), ['3px', 50, true, true])
           assert.deepEqual(await memoState(), { count: 1, prep: true, belowEdit: false, visible: true, value: '', sameNode: false })
-          if (width < 500) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+          if (width < 500 || mode === 'normal') await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
           await evaluate(`(() => {
             const field = window.preparationMemo = document.querySelector('[data-swipe-current] [data-workout-memo]')
             field.focus()
@@ -273,6 +285,18 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
           await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
           assert.equal(await evaluate('scrollY'), manualTop, 'scrolling during the pending start is preserved')
         }
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+        await send('Page.navigate', { url: origin + '/boundary?work-c&equipment=normal' })
+        await wait(() => evaluate('!!window.feedback?.ready && !!document.querySelector("[data-workout-memo]")'))
+        await press('운동 시작하기')
+        await wait(() => evaluate('scrollY > 20'))
+        const interruptedTop = await evaluate(`(() => {
+          window.dispatchEvent(new WheelEvent('wheel', { deltaY: 10 }))
+          window.scrollTo({ top: 12, behavior: 'instant' })
+          return scrollY
+        })()`)
+        await evaluate('new Promise(resolve => setTimeout(resolve, 475))')
+        assert.equal(await evaluate('scrollY'), interruptedTop, 'manual scrolling stops an in-flight start scroll')
       } finally {
         await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom: 0 } })
         await send('Emulation.setEmulatedMedia', { features: [] })
@@ -1836,9 +1860,10 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         observer.observe(document.body, { childList: true, attributes: true, subtree: true })
       }, label, exerciseInline)
       const afterAppearance = ms => run(ms => new Promise(resolve => setTimeout(resolve, Math.max(0, window.setShownAt + ms - performance.now()))), ms)
-      const checkAppearance = ({hovered,hoverCapable,mouseHover,filter,cursor,...appearance}) => {
+      const checkAppearance = ({hovered,hoverCapable,mouseHover,filter,cursor,opacity,...appearance}) => {
         assert.equal(filter,hovered && hoverCapable && mouseHover ? 'brightness(1.13)' : 'none')
         assert.equal(cursor,'pointer')
+        assert.ok(Number(opacity) >= .72 && Number(opacity) <= 1)
         return appearance
       }
       const checkFrames = async label => {
@@ -1916,12 +1941,14 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         const arrival=entryFrames.filter(frame=>frame.label==='휴식 종료')
         assert.ok(arrival.length>1)
         for(const frame of arrival){
-          assert.deepEqual(frame,{...arrival[0],elapsed:frame.elapsed})
+          assert.deepEqual(frame,{...arrival[0],elapsed:frame.elapsed,parentOpacity:frame.parentOpacity})
+          assert.ok(Number(frame.parentOpacity) >= .72 && Number(frame.parentOpacity) <= 1)
           assert.equal(frame.filter,'none','a pointer carried from the completed set does not highlight the rest button')
           assert.equal(frame.opacity,'1')
           assert.equal(frame.disabled,false)
           assert.equal(frame.spinner,false)
         }
+        assert.equal(arrival.at(-1).parentOpacity, '1')
         if(mobile) assert.ok(entryFrames.filter(frame=>frame.label==='1세트 완료').every(frame=>frame.filter==='none'))
         else {
           await send('Input.dispatchMouseEvent',{type:'mouseMoved',...point(rest)})

@@ -92,7 +92,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
   const returnLabel = backLabel ?? (detail ? '기록으로' : '홈으로')
   return <article className={`${styles.summary} ${detailStyles.detail}`}>
     <RecordSubpageHeader title={detail ? '운동 기록 상세' : '운동 기록 요약'} onBack={onBack} backLabel={returnLabel} />
-    <Card hero className={`${styles.summaryHeader} ${detailStyles.summaryCard}`}>
+    <Card hero className={`${styles.summaryHeader} ${detailStyles.summaryCard}`} data-workout-summary-arrival>
       <div className={detailStyles.summaryInfo}>
         <div className={detailStyles.summaryTop}>
           <div className={detailStyles.recordDateGroup}>
@@ -135,7 +135,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
       : reviewContent}
     {reviewContent===undefined && !detail && !deload && !reviewExcluded && reviews.length > 0
       && <WeightReview key={JSON.stringify(reviews)} weights={reviews} preview={previewApproval} onApprove={onPreviewApprove} />}
-    {(weights.length > 0 || cardio.length > 0) && <Card className={styles.performance}>
+    {(weights.length > 0 || cardio.length > 0) && <Card className={styles.performance} data-workout-summary-arrival>
       {weights.length > 0 && <section aria-label="웨이트 수행">
         <div className={styles.performanceHeading}><h3 className={styles.eyebrow}>WEIGHT</h3><hr/>
           {detail ? recordFacts && <b>총 {recordFacts.completedSets}/{recordFacts.plannedSets}세트 · 총 {recordKg(recordFacts.volumeKg)}</b>

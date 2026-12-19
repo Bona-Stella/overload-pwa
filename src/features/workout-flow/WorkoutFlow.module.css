@@ -6,6 +6,8 @@
 .swipePage { display: grid; gap: 14px; align-content: start; min-width: 0; }
 .swipePage[data-cardio-page] { gap: 12px; }
 .swipeViewport[data-swiping] { overflow: clip; background-color: var(--surface-page); }
+.swipeViewport[data-exercise-sliding] { position: relative; overflow: clip; }
+.slideOutgoing { position: absolute; inset-inline-start: 0; pointer-events: none; }
 .swipeViewport[data-swiping] > .swipeTrack { position: relative; transform: translate3d(var(--exercise-swipe-offset), 0, 0); will-change: transform; }
 .swipeViewport[data-swipe-settling] > .swipeTrack { transition: transform 220ms cubic-bezier(.2, .7, .3, 1); }
 .swipePreview { position: absolute; inset-block-start: var(--exercise-swipe-clamp, 0px); width: 100%; pointer-events: none; display: none; }
@@ -17,6 +19,7 @@
   .swipeViewport[data-swipe-settling] > .swipeTrack { transition: none; }
 }
 .flow { --radius-card: 5px; --radius-control: 5px; --card-padding-override: var(--space-card); --workout-input-space: var(--editor-keyboard-space, 0px); margin-top: calc(-20px - env(safe-area-inset-top)); padding-top: calc(var(--workout-clock-height, 80px) + 12px); padding-bottom: calc(var(--workout-footer-height, 0px) + var(--workout-input-space) + 8px); }
+:global([data-workout-arriving]) { overflow-x: clip; }
 .flow :is(input, textarea, select) { border-radius: var(--radius-control); }
 .flow:not([data-fixed-actions]) { padding-bottom: calc(var(--workout-input-space) + env(safe-area-inset-bottom) + 8px); }
 .flow:has([data-workout-memo]) { --workout-input-space: max(var(--memo-keyboard-space, 0px), var(--editor-keyboard-space, 0px)); }
@@ -163,8 +166,17 @@
 .setsHeading > span { max-inline-size: min(42vw, 200px); text-align: center; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .setsHeading > b { text-align: right; font-size: 13px; overflow-wrap: anywhere; }
 .setCompletion { display: inline-block; min-inline-size: 2em; text-align: end; }
-.sets > :is(div, progress) { margin-inline: 3px; }
-.setProgress { width: calc(100% - 6px); margin-block: 0; }
+.sets > div { margin-inline: 3px; }
+.setProgress { height: 4px; border-radius: 10px; overflow: hidden; background: #293344; }
+.setProgress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--blue);
+  transform-origin: left;
+  transition: transform 180ms ease;
+}
+.segments > span { transition: background-color 180ms ease; }
 .setHead, .setRow { display: grid; grid-template-columns: minmax(var(--set-number-min, 26px), .5fr) minmax(44px, .85fr) minmax(176px, 2fr) 44px; gap: 3px; align-items: center; text-align: center; }
 @media (max-width: 350px) {
   .sets > [role="table"] { margin-inline: -8px; }
@@ -172,16 +184,24 @@
 }
 .setHead { color: var(--text-muted); font-size: 10px; padding: 9px 0 3px; }
 .setRow { border-top: 1px solid var(--line); padding-block: 6px; font-size: 12px; }
+.setRow > b { transition: color 180ms ease; }
+.setRow[data-active] > b { color: var(--accent); }
 .setValues { display: grid; gap: 3px; min-width: 0; }
 .prior { font-size: 12px; color: var(--text-muted); }
 .checkCell { align-self: center; }
-.memoSection { display: grid; gap: 4px; min-width: 0; }
+.memoSection { display: grid; min-width: 0; }
+.memoReveal { --reveal-padding-top: 4px; }
+.editReveal { --reveal-padding-top: 0px; }
+.cardioReveal { --reveal-padding-top: 12px; }
+.cardioEditButton { width: 100%; }
+.editToolsReveal[data-open='true'] { overflow: visible; }
+.editToolsReveal[data-open='true'] > div { overflow: clip; overflow-clip-margin: 4px; }
 .memoSection :global(.stack) { gap: 6px; }
 .flow .memoToggle { display: flex; align-items: center; justify-content: space-between; width: 100%; min-width: 0; min-height: 0; padding: 10px 0; line-height: 24px; color: var(--text-primary); text-align: start; }
 .memoToggle svg { flex: none; transition: transform .16s ease; }
 .memoToggle[aria-expanded='true'] svg { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) {
-  .memoToggle svg { transition: none; }
+  .memoToggle svg, .setProgress > span, .segments > span, .setRow > b { transition: none; }
 }
 .flow :global(button.outline).endWorkout { color: var(--status-warning); border-color: var(--status-warning); border-width: 2px; padding-block: 8px; }
 .setActions { grid-column: 1 / -1; display: flex; gap: 8px; padding-block: 3px; }

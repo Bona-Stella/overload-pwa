@@ -12,6 +12,8 @@ export async function verifyWorkoutProcess({ origin, send, evaluate, wait, click
   const clock = '[data-workout-frame] [aria-label="운동 시간"]'
   const timerHeading = () => text(clock + ' > div:last-child small')
   const timer = () => text(clock + ' > div:last-child strong')
+  const motions = (id, target) => evaluate(`window.workoutMotions.filter(motion => motion.id === ${JSON.stringify(id)}
+    && (!${JSON.stringify(target ?? '')} || motion.target === ${JSON.stringify(target ?? '')}))`)
   const expectTitle = title => wait(async () => (await text(frame + ' h1'))?.endsWith(title), title)
   const heading = label => wait(() => evaluate(`Array.from(document.querySelectorAll('h1')).some(e=>e.textContent===${JSON.stringify(label)})`), label)
   const scrollWorkout = async position => {
@@ -59,6 +61,19 @@ export async function verifyWorkoutProcess({ origin, send, evaluate, wait, click
   }
 
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+    window.workoutMotions = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options);
+      const target = ['data-workout-warmup', 'data-swipe-current', 'data-workout-summary-arrival', 'data-workout-phase-label']
+        .find(attribute => this.hasAttribute(attribute));
+      queueMicrotask(() => {
+        if (animation.id.startsWith('workout-')) window.workoutMotions.push({ id: animation.id, target, from: frames[0], to: frames.at(-1), duration: options.duration });
+      });
+      return animation;
+    };
+  }` })
   await send('Page.navigate', { url: origin + '/rest-audio-preview?process=1' })
   await wait(async () => (await text('[aria-label="오늘의 루틴"]'))?.includes('TODAY\'S ROUTINE'), 'idle home')
   await click('운동 시작')
@@ -68,6 +83,10 @@ export async function verifyWorkoutProcess({ origin, send, evaluate, wait, click
   await expectTitle('벤치 프레스')
   assert.equal(await timerHeading(), '이동 시간')
   await wait(async () => /^00:00:0[1-9]$/.test(await timer()), 'warmup completion starts the first preparation clock')
+  assert.equal((await motions('workout-warmup')).at(-1)?.from.translate, '12px 0px')
+  const phaseCount = (await motions('workout-phase')).length
+  await wait(async () => /^00:00:0[2-9]$/.test(await timer()), 'the preparation clock ticks again')
+  assert.equal((await motions('workout-phase')).length, phaseCount, 'clock ticks do not restart motion')
   assert.equal(await evaluate(`document.querySelector('${memo}').ariaExpanded`), 'true')
   for (const width of [320, 375, 393, 430]) {
     await verifyWidth(width)
@@ -93,8 +112,9 @@ export async function verifyWorkoutProcess({ origin, send, evaluate, wait, click
   await homeStatus('벤치 프레스 · 0/3세트')
   await action('1세트 완료')
   await wait(async () => await timerHeading() === '휴식 시간', 'rest')
-  const completed = await evaluate(`(() => {
+  const completed = await evaluate(`(async () => {
     const row = document.querySelector('${frame} [role="row"][data-done]');
+    await Promise.allSettled(row.getAnimations({ subtree: true }).map(animation => animation.finished));
     const value = row.querySelector('[data-set-input] [data-wheel-readout] [data-numeric-value="confirmed"]');
     return [getComputedStyle(value).color, getComputedStyle(row.querySelector('b')).color,
       getComputedStyle(row.querySelector('button span')).color, getComputedStyle(row).getPropertyValue('--text-primary').trim(),
@@ -146,6 +166,18 @@ export async function verifyWorkoutProcess({ origin, send, evaluate, wait, click
   await action('휴식 종료')
   await action('3세트 완료')
   await expectTitle('바벨 스쿼트')
+  assert.equal((await motions('workout-exercise-in')).at(-1)?.from.translate, '32px 0px')
+  assert.equal((await motions('workout-exercise-out')).at(-1)?.to.translate, '-32px 0px')
+  assert.equal((await motions('workout-exercise-in')).at(-1)?.duration, 250)
+  await click('이전 운동 · 벤치 프레스', 'ariaLabel')
+  await expectTitle('벤치 프레스')
+  assert.equal((await motions('workout-exercise-in')).at(-1)?.from.translate, '-32px 0px')
+  assert.equal((await motions('workout-exercise-out')).at(-1)?.to.translate, '32px 0px')
+  await click('다음 운동 · 바벨 스쿼트', 'ariaLabel')
+  await expectTitle('바벨 스쿼트')
+  assert.equal(await evaluate(`[...document.querySelectorAll('[data-exercise-outgoing]')].filter(node => node.inert && node.getAttribute('aria-hidden') === 'true').length`), 1)
+  assert.equal(await evaluate('document.querySelectorAll("[data-swipe-current]").length'), 1)
+  await wait(() => evaluate('!document.querySelector("[data-exercise-outgoing]")'), 'slide visual is removed after rapid movement')
   assert.equal(await timerHeading(), '이동 시간')
   assert.equal(await evaluate(`document.querySelector('${memo}').ariaExpanded`), 'true')
   await homeStatus('바벨 스쿼트 · 시작 전')

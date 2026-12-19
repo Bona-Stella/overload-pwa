@@ -5,6 +5,7 @@ import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button, Card, Help } from '../../components/ui.tsx'
 import { CircleCheck } from '../../components/common-ui/CircleCheck.tsx'
+import { SettingsReveal } from '../../components/common-ui/SettingsReveal.tsx'
 import { NumberWheel, NumberWheelReadout } from '../../components/NumberWheel.tsx'
 import type { NumericValueState } from '../../components/wheel-options.ts'
 import { adjustRepsDraft } from '../workout/reps.ts'
@@ -52,6 +53,7 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
 }) {
   const completed = weight.sets.filter(s => s.result).length
   const count = weight.plannedCount ?? weight.sets.length
+  const activeOrdinal = weight.sets.find(set => !set.result)?.id
   const title = `${String(position).padStart(2, '0')}. ${weight.name}`
   const titleRef = useFitWorkoutTitle(title, !preview)
   const manufacturer = manufacturers.find(m => m.id === weight.manufacturerId)
@@ -63,10 +65,12 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
   const weightCaption = deload ? '디로딩 중량' : `${approved}${todayOnly ? ' · 오늘만' : ''}`
   const memoId = useId()
   const training = <Fragment key="training">
-    <Card className={styles.sets}>
+    <Card className={styles.sets} data-workout-start-layout>
       <div className={styles.setsHeading}><h2>세트 기록</h2><span>{weight.min}–{weight.max}회 × {count}세트</span>
         <b><span>{completed}/{count}</span>{' '}<span className={styles.setCompletion}>{completed >= count && '완료'}</span></b></div>
-      <progress className={styles.setProgress} aria-label="현재 종목 세트 진행률" value={completed} max={count} />
+      <div className={styles.setProgress} role="progressbar" aria-label="현재 종목 세트 진행률" aria-valuenow={completed} aria-valuemin={0} aria-valuemax={count}>
+        <span key={weight.id} style={{ transform: `scaleX(${count ? completed / count : 0})` }} />
+      </div>
       {issue}
       <div role="table" aria-label="세트별 기존 기록과 이번 기록">
         <div role="row" className={styles.setHead}>
@@ -76,7 +80,8 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
           const ordinal = set.id
           const result = set.result
           const canAddHere = index === weight.sets.length - 1
-          return <div key={set.id} role="row" className={styles.setRow} data-done={!!result || undefined}>
+          return <div key={`${weight.id}:${set.id}`} role="row" className={styles.setRow} data-done={!!result || undefined}
+            data-active={!preparing && !resting && !completionProtected && ordinal === activeOrdinal || undefined}>
             <b role="cell">{String(ordinal).padStart(2, '0')}</b>
             <span role="cell" className={styles.prior}>{set.previous ? set.previous.reps + '회' : '—'}</span>
             <div role="cell" className={styles.setValues} data-set-input={ordinal}>{result ? <NumberWheelReadout value={String(result.reps)} unit="회" plainSteps /> :
@@ -88,7 +93,7 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
             </div>
             <div role="cell" className={styles.checkCell} data-completion-protected={!result && completionProtected || undefined}>
               <CircleCheck label={`${ordinal}세트 ${result ? '완료 취소' : '완료'}`} checked={!!result}
-                disabled={!result && (resting || completionProtected)} onClick={preview ? undefined : () => result ? onUndo(set.id) : onComplete(set.id)} />
+                animated={!preview} disabled={!result && (resting || completionProtected)} onClick={preview ? undefined : () => result ? onUndo(set.id) : onComplete(set.id)} />
             </div>
             {editing && (canAddHere || !result) && <div className={styles.setActions}>
               {canAddHere && <Button onClick={onAddSet} disabled={count >= MAX_SETS}>+ 세트 추가</Button>}
@@ -99,15 +104,21 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
       </div>
     </Card>
     {weight.sets.length < count && <p className="muted small">입력할 세트 주변 20개와 완료 기록을 표시합니다. 전체 {count}세트 계획은 유지됩니다.</p>}
-    {!editing && <Button aria-expanded={false} onClick={preview ? undefined : onEdit}>운동·세트 편집</Button>}
-    {editing && <section aria-label="운동·세트 편집" className="stack">{editTools}</section>}
+    <div className={styles.editReveal} data-workout-start-layout>
+      <SettingsReveal open={!editing}>
+        <Button aria-expanded={false} onClick={preview ? undefined : onEdit}>운동·세트 편집</Button>
+      </SettingsReveal>
+      <SettingsReveal open={editing} className={styles.editToolsReveal} unmountOnClose>
+        <section aria-label="운동·세트 편집" className="stack">{editTools}</section>
+      </SettingsReveal>
+    </div>
   </Fragment>
-  const memo = <section key="memo" className={styles.memoSection} data-workout-memo-card={weight.id}>
+  const memo = <section key="memo" className={styles.memoSection} data-workout-memo-card={weight.id} data-workout-start-layout>
     {onMemoToggle && <Button shape="control" variant="quiet" className={styles.memoToggle} aria-expanded={memoOpen} aria-controls={memoId} onClick={preview ? undefined : onMemoToggle}>
         기구 세팅 메모
         <Icon icon={memoChevron} />
       </Button>}
-    <div id={memoId} hidden={!!onMemoToggle && !memoOpen}>{memoContent}</div>
+    <SettingsReveal id={memoId} open={!onMemoToggle || memoOpen} className={styles.memoReveal}>{memoContent}</SettingsReveal>
   </section>
   return <>
     <section className={styles.focus}>
@@ -119,7 +130,7 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
       <p className="muted small">{description}</p>
       {progressNote && <p className="muted small">{progressNote}</p>}
     </section>
-    <Card hero className={styles.working} aria-label={weight.loadSemantics === 'ASSISTANCE' ? '진행 보조 중량' : '진행 중량'}>
+    <Card hero className={styles.working} data-workout-start-layout aria-label={weight.loadSemantics === 'ASSISTANCE' ? '진행 보조 중량' : '진행 중량'}>
       <div className={styles.workingHead}>
         <span className={styles.workingLabel}>{weight.loadSemantics === 'ASSISTANCE' ? '진행 보조 중량' : weight.loadType === 'BODYWEIGHT' ? '진행 중량 (추가 중량)' : '진행 중량'} · 잠금</span>
         {plateWeight !== null && <span className={`${styles.workingLabel} ${styles.plateLabel}`}>한쪽 원판</span>}
@@ -138,7 +149,7 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
       <div className={styles.equipment} aria-label="현재 장비"><span>{manufacturer?.name ?? '제조사 미지정'}</span><span>{weight.loadType ? LOAD_LABELS[weight.loadType] : '부하 미지정'}</span></div>
     </Card>
     {preparing ? [memo, training] : [training, memo]}
-    <Button className={styles.endWorkout} onClick={preview ? undefined : onEnd}>운동 종료</Button>
+    <Button className={styles.endWorkout} data-workout-start-layout onClick={preview ? undefined : onEnd}>운동 종료</Button>
   </>
 }
 

@@ -12,6 +12,7 @@ import { ExerciseSwipe } from './ExerciseSwipe.tsx'
 import type { ExerciseSwipeOptions } from './ExerciseSwipe.tsx'
 import { WorkoutSaveLabel } from './WorkoutSaveLabel.tsx'
 import type { WorkoutSaveStatus } from '../workout-local/save-status.ts'
+import { useWorkoutMotion } from './workoutMotion.ts'
 import styles from './WorkoutFlow.module.css'
 
 type Step = { id: string; name: string }
@@ -35,7 +36,7 @@ function measureWorkoutFrame(frame: HTMLElement, clock: HTMLElement | null, foot
   }
 }
 
-export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, restScreen, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, dataStatus, syncing, saveNeedsCheck, onDataStatusDetails }: {
+export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, restScreen, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, dataStatus, syncing, saveNeedsCheck, onDataStatusDetails, phase, swipeDestination }: {
   routine: string; deload: boolean; workoutMs: number; weightTime?: { accumulatedMs: number; emphasized: boolean }; position: number; count: number
   timerHeading?: string; timerLabel: string; timer?: number; flash?: boolean; restScreen?: RestScreen; children: ReactNode; actions?: ReactNode; actionsBlocked?: boolean
   footerGuard?: RepeatPointerGuard
@@ -45,6 +46,8 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
   navigation?: Navigation; swipe?: ExerciseSwipeOptions; reviewNote?: ReactNode; hidden?: boolean; cardioFocus?: boolean
   dataStatus?: WorkoutSaveStatus; syncing?: boolean; saveNeedsCheck?: boolean; onDataStatusDetails?: () => void
   exerciseScroll?: ExerciseScrollPosition | null
+  phase?: string
+  swipeDestination?: string
 }) {
   const root = useRef<HTMLDivElement>(null)
   const ownClock = useRef<HTMLDivElement>(null)
@@ -81,6 +84,8 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
   const elapsedHeading = weightTime?.emphasized ? weightTimeLabel : workoutTimeLabel
   const elapsedText = formatDuration(weightTime?.emphasized ? weightTime.accumulatedMs : workoutMs)
   const timerText = timer === undefined ? timerLabel : formatDuration(timer)
+  useWorkoutMotion(root, hidden ? null : position, '[data-swipe-current]', 'warmup')
+  useWorkoutMotion(root, hidden || phase === undefined ? null : phase, '[data-workout-phase-label], [data-workout-phase-footer] > :not([data-flash])', 'phase')
   useLayoutEffect(() => {
     const frame = root.current, dock = timeBar.current, actionBar = footer.current
     if (!frame || !dock) return
@@ -134,7 +139,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
           <strong>{position ? `현재 ${position} / ${count}종목` : '준비운동'}</strong>
           <ProgressSegments className={styles.segments} count={count} filled={position} />
         </div>
-        <div><small>{timerHeading}</small><strong data-time={timer !== undefined || undefined}
+        <div><small data-workout-phase-label>{timerHeading}</small><strong data-time={timer !== undefined || undefined}
           data-long-time={timer !== undefined && timerText.length > 8 || undefined}>{timerText}</strong></div>
       </div>
     </div>
@@ -149,7 +154,8 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
     </header>
     <div className={styles.controls} inert={restInputBlocked}>
       {reviewNote}
-      {swipe ? <ExerciseSwipe options={{ ...swipe, disabled: swipe.disabled || restInputBlocked }} cardio={cardioFocus}>{children}</ExerciseSwipe> : children}
+      {swipe ? <ExerciseSwipe options={{ ...swipe, disabled: swipe.disabled || restInputBlocked }} cardio={cardioFocus}
+        position={position} skipSlide={!!hidden || restInputBlocked || swipeDestination === currentExercise}>{children}</ExerciseSwipe> : children}
     </div>
     {restScreen && <div className={styles.restDimmer} key={restScreen.intervalId} data-rest-screen data-minimized={restMinimized || undefined}>
       <div id={restSurfaceId} ref={restSurface} className={styles.restSurface} aria-hidden={restMinimized}>
@@ -168,7 +174,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
         <span aria-hidden="true" />
       </button>
     </div>}
-    {hasActions && <footer className={styles.footer} ref={footer} inert={actionsBlocked}
+    {hasActions && <footer className={styles.footer} ref={footer} inert={actionsBlocked} data-workout-phase-footer
       onPointerMove={event => {
         if (event.pointerType !== 'mouse' || !(event.target instanceof Element)) return
         const button = event.target.closest('button')
@@ -192,13 +198,13 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
 
 export function Warmup({ next }: { next: { name: string; target: string; equipment?: string } }) {
   return <>
-    <Card hero className={styles.warmup}>
+    <Card hero className={styles.warmup} data-workout-warmup>
       <span aria-hidden="true" className={styles.warmupMark}>{iconGlyphs.diagonal}</span>
       <p className={styles.eyebrow}>준비운동</p>
       <h1>몸을 깨우는 시간.</h1>
       <p className="muted">스트레칭과 워밍업으로<br />자유롭게 준비하세요.</p>
     </Card>
-    <Card>
+    <Card data-workout-warmup>
       <p className={styles.eyebrow}>다음 운동</p><strong>{next.name}</strong>
       <p className="muted">{next.target}</p>
       {next.equipment && <p className="muted small">{next.equipment}</p>}
