@@ -94,6 +94,9 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
     if (root.current) measureWorkoutFrame(root.current, timeBar.current, footer.current)
   }, [timeBar, actions, cardioFocus, hidden])
   useLayoutEffect(() => {
+    root.current?.style.removeProperty('--workout-reveal-min-height')
+  }, [currentExercise, hidden])
+  useLayoutEffect(() => {
     if (!exerciseScroll || exerciseScroll.exerciseId !== currentExercise || appliedScroll.current === exerciseScroll) return
     appliedScroll.current = exerciseScroll
     const frame = root.current, page = document.scrollingElement

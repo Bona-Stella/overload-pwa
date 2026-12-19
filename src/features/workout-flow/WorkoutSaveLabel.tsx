@@ -9,6 +9,7 @@ const labels = {
   saving: { text: '저장 중', icon: 'syncing' },
   waiting: { text: '전송 대기', icon: 'offline' },
   failed: { text: '저장 실패', icon: 'error' },
+  readonly: { text: '읽기 전용', icon: 'info' },
 } as const
 
 export function WorkoutSaveLabel({ status, syncing = false, needsCheck = false, onDetails }: { status: WorkoutSaveStatus; syncing?: boolean; needsCheck?: boolean; onDetails?: () => void }) {
@@ -24,7 +25,7 @@ export function WorkoutSaveLabel({ status, syncing = false, needsCheck = false, 
     <small className={styles.saveLabel} data-workout-save-status={displayed}>
       <FeedbackIcon name={label.icon} size={10} spinning={status === 'saving' && syncing} />{text}
     </small>
-    <span className="sr-only" role="status">{status === 'failed' || status === 'waiting' ? text : ''}</span>
+    <span className="sr-only" role="status">{status === 'failed' || status === 'waiting' || status === 'readonly' ? text : ''}</span>
     {onDetails && <button type="button" className={styles.saveDetails} aria-label={`${text} · 데이터 상태 확인`}
       aria-haspopup="dialog" onClick={onDetails} />}
   </>

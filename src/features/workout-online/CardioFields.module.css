@@ -37,6 +37,8 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+.goalRange legend:has([aria-expanded='true']) { width: 100%; }
+.goalTitle { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; }
 .rangeFields {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);

@@ -9,8 +9,8 @@ import type { ErrorDetailsData } from '../app/request-issue.ts'
 import { useSuccessToast } from '../components/common-ui/useSuccessToast.ts'
 import { FeedbackIcon } from '../components/common-ui/FeedbackIcon.tsx'
 import { ProgressText } from '../components/common-ui/ProgressText.tsx'
-import { checkUpdate, installApp, pwaSnapshot, subscribePwa } from './registration.ts'
-import type { PwaVersion } from './registration.ts'
+import { requestAppUpdate, installApp, pwaSnapshot, subscribePwa } from './registration.ts'
+import type { PwaVersion, UpdateBlock } from './registration.ts'
 import { appVersion } from './version-policy.ts'
 import { chevronRight } from '../components/icons/common.tsx'
 import { successFeedbackDuration } from '../components/common-ui/Toast.tsx'
@@ -37,16 +37,13 @@ export function PwaStatus({ review = false, hidden = false }: { review?: boolean
   const ios = isIos()
   return <PwaStatusView version={state.version} release={appVersion && `v${appVersion}`} standalone={standalone} ios={ios}
     hidden={hidden} issueDetails={state.kind === 'required' ? undefined : state.issueDetails}
-    updateAvailable={state.kind === 'optional' || !!state.recoveryFrom} onCheck={review || !import.meta.env.PROD ? undefined : async () => {
-      await checkUpdate(true)
-      return pwaSnapshot().latest
-    }}
+    updateAvailable={state.kind === 'optional' || !!state.recoveryFrom} onCheck={review || !import.meta.env.PROD ? undefined : requestAppUpdate}
     onInstall={!review && !ios && state.installable ? installApp : undefined} />
 }
 
 export function PwaStatusView({ version, release, standalone = false, ios = false, hidden = false, updateAvailable = false, issueDetails, onCheck, onInstall }: {
   version: PwaVersion; release?: string; standalone?: boolean; ios?: boolean; hidden?: boolean; updateAvailable?: boolean
-  onCheck?: () => Promise<boolean>; onInstall?: () => Promise<void>
+  onCheck?: () => Promise<{ latest: boolean; blocked?: UpdateBlock }>; onInstall?: () => Promise<void>
   issueDetails?: ErrorDetailsData
 }) {
   const [installOpen, setInstallOpen] = useState(false)
@@ -71,7 +68,14 @@ export function PwaStatusView({ version, release, standalone = false, ios = fals
     if (!onCheck || checking.current || pending || complete) return
     checking.current = true
     setRequesting(true)
-    try { setChecked(await onCheck()) }
+    try {
+      const result = await onCheck()
+      setChecked(result.latest)
+      if (result.blocked) feedback.show(result.blocked === 'workout'
+        ? '진행 중인 운동을 마치면 앱이 자동으로 업데이트됩니다.'
+        : result.blocked === 'unsaved' ? '운동 기록을 저장하면 앱이 자동으로 업데이트됩니다.'
+          : '열려 있는 편집과 운동 저장 상태를 확인한 뒤 업데이트합니다.', 'info')
+    }
     finally { checking.current = false; setRequesting(false) }
   }
   const install = async () => {

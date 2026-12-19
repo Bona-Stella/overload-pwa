@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { NumberWheel } from '../../components/NumberWheel.tsx'
 import numeric from '../../components/NumberWheel.module.css'
 import segmented from '../../components/common-ui/SegmentedControl.module.css'
-import { Button } from '../../components/ui.tsx'
+import { Button, Help } from '../../components/ui.tsx'
+import { averageBpmEnabled } from './average-bpm.ts'
 import { CardioNumberField } from './CardioNumberField.tsx'
 import { CardioTimeField } from './CardioTimeField.tsx'
 import { adjustCardioWheel, adjustPaceWheel, cardioCadenceUnit, cardioGoalRangeBounds, cardioPaceSeconds, cardioResistanceValue, cardioWheelValue, parseGoalRange, missingCardioTime, paceDirectValue, paceFromSeconds, paceLabel, supportsCardioMotion, supportsCardioResistance } from './cardio-draft.ts'
@@ -47,8 +48,8 @@ export function CardioPlanFields({ value, onChange }: {
         {value.kind === 'TREADMILL' && <CardioNumberField field="incline" label="목표 경사도" value={value.incline} onChange={incline => patch({ incline })} />}
         {supportsCardioResistance(value) && <ResistanceGoal value={value.resistance} onChange={resistance => patch({ resistance })} />}
         {unitError && <small className={styles.note} role="status">{unitError}</small>}
-        <GoalRange field="heartRateBpm" label="심박수" unit="BPM" value={{ min: '', max: '' }} disabled />
         {motion && <GoalRange field="cadence" label="케이던스" unit={cardioCadenceUnit(value.kind)} value={value.cadence} onChange={cadence => patch({ cadence })} />}
+        <GoalRange field="heartRateBpm" label="심박수" unit="BPM" value={{ min: '', max: '' }} disabled />
       </div>}
     </details>
   </div>
@@ -90,7 +91,11 @@ function GoalRange({ field, label, unit, value, onChange, disabled = false }: { 
     return next >= 0 && next <= max ? String(next) : null
   }
   return <fieldset className={styles.goalRange}>
-    <legend>목표 {label}(범위) · 선택</legend>
+    <legend><span className={styles.goalTitle}>목표 {label}(범위) · 선택
+      {field === 'heartRateBpm' && disabled && !averageBpmEnabled && <Help label="목표 심박수 도움말" inline>
+        정식 버전 출시 전까지는 개인정보 보호를 위해 심박수 관련 기능을 비활성화하고 있습니다.
+      </Help>}
+    </span></legend>
     <div className={styles.rangeFields}>
       {(['min', 'max'] as const).map(bound => {
         const edge = bound === 'min' ? '최소' : '최대'

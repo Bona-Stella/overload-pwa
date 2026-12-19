@@ -86,16 +86,19 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
             await new Promise(requestAnimationFrame);
             await Promise.all(fields.flatMap(button => button.getAnimations({ subtree: true })).map(animation => animation.finished.catch(() => {})));
             const rect = node => node.getBoundingClientRect();
-            return { fits: document.documentElement.scrollWidth <= innerWidth, fields: fields.map((button, index) => {
+            const center = node => (rect(node).left + rect(node).right) / 2;
+            return { fits: document.documentElement.scrollWidth <= innerWidth, fields: fields.map(button => {
               const surface = button.firstElementChild, [value, arrow] = surface.children;
               const caption = button.parentElement.previousElementSibling;
-              const edgeDifference = index === 0 ? rect(value).left - rect(button).left : rect(arrow).right - rect(button).right;
               return [rect(button).height, getComputedStyle(caption).fontSize, getComputedStyle(value).fontSize,
-                Math.round((rect(arrow).left - rect(value).right) * 1000) / 1000, Math.abs(edgeDifference) < 0.001, value.scrollWidth <= value.clientWidth];
+                Math.round((rect(arrow).left - rect(value).right) * 1000) / 1000, Math.abs(center(value) - center(button)) < 1,
+                value.scrollWidth <= value.clientWidth, rect(button).width, getComputedStyle(caption).textAlign];
             }) };
           })()`)
           assert.ok(layout.fits, `current session at ${width}px`)
           for (const field of layout.fields) assert.deepEqual(field.slice(0, 5), [48, '12px', '14px', 4, true])
+          assert.ok(Math.abs(layout.fields[0][6] - layout.fields[1][6]) < 1)
+          assert.deepEqual(layout.fields.map(field => field[7]), ['center', 'center'])
           if (width === 393) assert.equal(layout.fields[0][5], true, 'the complete manufacturer name fits the iPhone 15 CSS width')
         }
         await press('오늘만 장비 변경 적용')
@@ -130,6 +133,152 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         await send('Emulation.clearDeviceMetricsOverride')
         await send('Page.reload')
         await wait(() => evaluate('!!document.querySelector("[data-swipe-current] [data-set-input]") && !!window.feedback?.ready'))
+      }
+    })
+    await t.test('WORK C moves one memo through preparation and performance in both modes', async () => {
+      const press = (label, scope = '[data-workout-frame]') => wait(() => evaluate(`(() => {
+        const button = [...document.querySelectorAll(${JSON.stringify(scope + ' button')})].find(b => !b.disabled &&
+          b.getClientRects().length && (b.textContent.trim() === ${JSON.stringify(label)} || b.ariaLabel === ${JSON.stringify(label)}))
+        if (!button) return false
+        button.click()
+        return true
+      })()`))
+      const memoState = () => evaluate(`(() => {
+        const screen = document.querySelector('[data-swipe-current]')
+        const memo = screen.querySelector('[data-workout-memo-card]')
+        const field = memo.querySelector('textarea')
+        const weights = screen.querySelector('[aria-label="진행 중량"]')
+        const sets = screen.querySelector('[role=table]').closest('.app-card')
+        const edit = [...screen.querySelectorAll('button')].find(b => b.textContent === '운동·세트 편집')
+        return { count: screen.querySelectorAll('[data-workout-memo]').length,
+          prep: weights.nextElementSibling === memo && memo.nextElementSibling === sets,
+          belowEdit: edit?.nextElementSibling === memo, visible: field.getClientRects().length > 0,
+          value: field.value, sameNode: field === window.preparationMemo }
+      })()`)
+      const startAndAlign = async () => {
+        await evaluate(`(() => {
+          window.scrollTo({ top: 0, behavior: 'instant' })
+          window.startScrollCalls = []
+          const page = document.scrollingElement
+          if (!window.originalStartScroll) {
+            window.originalStartScroll = page.scrollTo.bind(page)
+            page.scrollTo = options => {
+              const memo = document.querySelector('[data-swipe-current] [data-workout-memo-card]')
+              window.startScrollCalls.push({ top: options.top, collapsed: !!memo.querySelector('[hidden]'),
+                afterEdit: memo.previousElementSibling?.textContent === '운동·세트 편집' })
+              window.originalStartScroll(options)
+            }
+          }
+        })()`)
+        await press('운동 시작하기')
+        await wait(async () => (await memoState()).belowEdit)
+        const alignment = () => evaluate(`(() => {
+          const page = document.scrollingElement
+          const header = document.querySelector('[data-workout-frame] [data-keyboard-header]')
+          const card = document.querySelector('[data-swipe-current] [aria-label="진행 중량"]')
+          const gap = card.getBoundingClientRect().top - header.getBoundingClientRect().bottom
+          const expected = Math.max(0, scrollY + gap - 8)
+          const descriptionVisible = card.previousElementSibling.getBoundingClientRect().bottom > header.getBoundingClientRect().bottom
+          return { y: scrollY, expected, gap, descriptionVisible, limit: page.scrollHeight - page.clientHeight, calls: window.startScrollCalls }
+        })()`)
+        await wait(async () => (await alignment()).calls.length > 0)
+        await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+        const result = await alignment()
+        assert.deepEqual(result.calls.map(({ collapsed, afterEdit }) => [collapsed, afterEdit]), [[true, true]])
+        assert.ok(Math.abs(result.y - result.expected) <= 1, JSON.stringify(result))
+        assert.ok(Math.abs(result.calls[0].top - result.expected) <= 1)
+        assert.ok(Math.abs(result.gap - 8) <= 1, 'same 8px alignment as the pre-WORK C set-completion target')
+        assert.equal(result.descriptionVisible, false)
+        await evaluate(`window.scrollTo({ top: 0, behavior: 'instant' })`)
+        await evaluate('new Promise(resolve => setTimeout(resolve, 300))')
+        assert.equal(await evaluate('scrollY'), 0, 'manual scrolling is not overridden by a later clock render')
+        assert.equal(await evaluate('window.startScrollCalls.length'), 1)
+      }
+      try {
+        for (const [mode, width] of [['normal', 393], ['deload', 393], ['normal', 1280], ['deload', 1280]]) {
+          await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 })
+          await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: width < 500 ? 59 : 0, bottom: width < 500 ? 34 : 0 } })
+          await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+          await send('Page.navigate', { url: origin + '/boundary?work-c&equipment=' + mode })
+          await wait(() => evaluate('!!window.feedback?.ready && !!document.querySelector("[data-workout-memo]")'))
+          assert.deepEqual(await evaluate(`(() => {
+            const button = document.querySelector('button[data-click-action$=":start"]')
+            const style = getComputedStyle(button), rect = () => button.getBoundingClientRect().toJSON()
+            const before = rect(), border = style.borderTopWidth, matchingColor = style.color === style.borderTopColor
+            button.style.borderWidth = '1px'
+            const fixed = JSON.stringify(rect()) === JSON.stringify(before)
+            button.style.removeProperty('border-width')
+            return [border, before.height, fixed, matchingColor]
+          })()`), ['3px', 50, true, true])
+          assert.deepEqual(await memoState(), { count: 1, prep: true, belowEdit: false, visible: true, value: '', sameNode: false })
+          if (width < 500) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+          await evaluate(`(() => {
+            const field = window.preparationMemo = document.querySelector('[data-swipe-current] [data-workout-memo]')
+            field.focus()
+            Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, '시트 높이 3')
+            field.dispatchEvent(new Event('input', { bubbles: true }))
+            field.blur()
+          })()`)
+          await startAndAlign()
+          assert.deepEqual(await memoState(), { count: 1, prep: false, belowEdit: true, visible: false, value: '시트 높이 3', sameNode: true })
+          await press('기구 세팅 메모')
+          assert.equal((await memoState()).visible, true)
+          assert.equal((await memoState()).value, '시트 높이 3')
+          await press('운동·세트 편집')
+          const editLabels = () => evaluate(`[...document.querySelectorAll('section[aria-label="운동·세트 편집"] button')].map(b => b.textContent.trim())`)
+          const weightEdit = await editLabels()
+          assert.ok(weightEdit.includes('+ 다음 종목 추가') && weightEdit.includes('현재 종목 교체'))
+          assert.ok(!weightEdit.includes('+ 유산소 추가'))
+          await press('편집 닫기')
+          await press('1세트 완료')
+          await wait(() => evaluate(`(() => {
+            const frame = document.querySelector('[data-workout-frame]')
+            const header = frame.querySelector('[data-keyboard-header]')
+            const card = frame.querySelector('[data-swipe-current] [aria-label="진행 중량"]')
+            const bottom = header.getBoundingClientRect().bottom
+            return !!window.feedback.currentRest() && Math.abs(card.getBoundingClientRect().top - bottom - 8) <= 1
+              && card.previousElementSibling.getBoundingClientRect().bottom <= bottom
+          })()`))
+          await press('휴식 종료')
+          await press('2세트 완료')
+          await wait(() => evaluate(`document.querySelector('[data-swipe-current] h1')?.textContent.includes('다음 웨이트')`))
+          assert.equal(await evaluate(`document.querySelector('[data-workout-frame]').style.getPropertyValue('--workout-reveal-min-height')`), '')
+          assert.deepEqual(await memoState(), { count: 1, prep: true, belowEdit: false, visible: true, value: '', sameNode: true })
+          await startAndAlign()
+          await press('1세트 완료')
+          await wait(() => evaluate(`!!document.querySelector('button[data-click-action$=":add-cardio"]')`))
+          await press('다음 종목으로')
+          await press('운동·세트 편집')
+          const cardioEdit = await editLabels()
+          assert.ok(cardioEdit.includes('유산소 계획 편집') && !cardioEdit.includes('+ 유산소 추가'))
+          await press('편집 닫기')
+          await press('운동 시작하기')
+          await wait(() => evaluate(`[...document.querySelectorAll('footer button')].some(b => b.textContent === '유산소 완료')`))
+          await wait(() => evaluate(`Object.values(window.feedback.stored().timers).some(timer => Date.now() - Date.parse(timer.runningSince) >= 1000)`))
+          await press('유산소 완료')
+          await press('유산소 기록 확정')
+          await wait(() => evaluate(`window.feedback.stored().snapshot.cardioResults.some(result => result.status === 'COMPLETED')`))
+        }
+        for (const mode of ['normal', 'deload']) {
+          await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 520, deviceScaleFactor: 1, mobile: true })
+          await send('Page.navigate', { url: origin + '/boundary?work-c&equipment=' + mode })
+          await wait(() => evaluate('!!window.feedback?.ready && !!document.querySelector("[data-workout-memo]")'))
+          await evaluate("window.scrollTo({top:0,behavior:'instant'}); window.feedback.hold()")
+          await press('운동 시작하기')
+          assert.equal((await memoState()).prep, true)
+          const manualTop = await evaluate("window.scrollTo({top:40,behavior:'instant'}); scrollY")
+          assert.ok(manualTop >= 1)
+          await evaluate('window.feedback.release()')
+          await wait(async () => (await memoState()).belowEdit)
+          await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+          assert.equal(await evaluate('scrollY'), manualTop, 'scrolling during the pending start is preserved')
+        }
+      } finally {
+        await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom: 0 } })
+        await send('Emulation.setEmulatedMedia', { features: [] })
+        await send('Emulation.clearDeviceMetricsOverride')
+        await send('Page.navigate', { url: origin + '/boundary' })
+        await wait(() => evaluate('!!window.feedback?.ready'))
       }
     })
     await t.test('WORK B keeps load changes local and uses only the latest manufacturer read in both modes', async () => {

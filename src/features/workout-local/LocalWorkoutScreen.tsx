@@ -203,8 +203,7 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     {permissionIssue && <StatusNotice>{permissionIssue}</StatusNotice>}
     {localOnly && onReconnect && <Button onClick={onReconnect}>같은 계정 인증 다시 확인</Button>}
   </section>
-  const retryLocal = !state.writable && !state.unsavedDrafts && !state.pending &&
-    (!!state.workout.finish || !!state.issue && !state.syncIssue)
+  const retryLocal = !state.writable && !state.unsavedDrafts && !state.pending
   // A saved FINISH can reach the editor before the workspace commits the summary handoff.
   const confirmingFinish = !!state.workout.finish && (state.syncStatus === 'SENDING' ||
     authenticated && state.writable && state.syncStatus === undefined ||

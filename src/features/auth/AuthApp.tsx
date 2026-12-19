@@ -536,8 +536,12 @@ export function AuthApp() {
           && (!cooperative || !focused && !before.challenge
             && !Array.from(document.querySelectorAll<HTMLInputElement>('#auth-email, #auth-code')).some(input => input.value))
           && !document.querySelector('dialog[open]:not(:has([data-app-update-action]))')
-        if (!clear()) return 'unknown'
         try {
+          if (!resume && before.status === 'authenticated' && before.pending === null) {
+            const block = await checkUpdateBlock()
+            if (block) return block
+          }
+          if (!clear()) return 'unknown'
           if (resume) {
             if (before.status !== 'authenticated' || pwaSnapshot().kind !== 'required') return 'unknown'
             const ready = await workspaceActions.current?.prepareRequiredUpdate(resume)
@@ -546,8 +550,6 @@ export function AuthApp() {
           const locks = await navigator.locks?.query?.()
           if (locks?.held?.some(lock => lock.name?.startsWith('overload.workout.editor:'))) return 'workout'
           if (before.status === 'authenticated') {
-            const block = await checkUpdateBlock()
-            if (block) return block
             if (!await workspaceActions.current?.canReload(async () => clear(), 'update')) return 'unknown'
           } else if (before.status !== 'anonymous') return 'unknown'
           else if (await offlineStore.hasProtectedUpdateData()) return 'unsaved'

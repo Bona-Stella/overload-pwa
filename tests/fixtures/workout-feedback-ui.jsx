@@ -6,7 +6,7 @@ import React,{useCallback,useEffect,useState,useSyncExternalStore} from 'react'
 import {createRoot} from 'react-dom/client'
 import {LocalWorkoutController} from '../../src/features/workout-local/controller.ts'
 import {LocalStoreError, WorkoutStore} from '../../src/features/workout-online/storage.ts'
-import {changeEquipment,changeWeight,createLocalWorkout,editDraft,exerciseRest,startExercise} from '../../src/features/workout-local/model.ts'
+import {addCardio,addWeight,changeEquipment,changeWeight,createLocalWorkout,editDraft,exerciseRest,startExercise,updateTargets} from '../../src/features/workout-local/model.ts'
 import {WorkoutFrame,WeightRecommendation} from '../../src/features/workout-flow/WorkoutFrame.tsx'
 import {Button} from '../../src/components/ui.tsx'
 import {ClosedWorkout,ClosedWorkoutView} from '../../src/features/workout-online/ClosedWorkout.tsx'
@@ -34,6 +34,7 @@ import '../../src/App.css'
 import '../../src/features/workout-online/online.css'
 const activeStartedAt = new Date(Date.now() - 60_000).toISOString()
 const equipmentMode = new URLSearchParams(location.search).get('equipment')
+const workC = new URLSearchParams(location.search).has('work-c')
 const activeSession = (equipmentMode === 'deload' ? deloadSession : session)({ startedAt: activeStartedAt, lastWorkoutSyncedAt: activeStartedAt })
 const equipmentReads = []
 const backgroundWeightReads = []
@@ -49,6 +50,18 @@ const equipmentApi = { recentPerformance: (_scope, items, signal) => new Promise
 const manufacturers = [{ id: 'd3200000-0000-4000-8000-000000000100', name: '검수 플레이트 장비' }]
 let stored=createLocalWorkout(activeSession,bootstrap.settings),gate=null,release=null,failNextDraft=false
 stored.warmupCompleted=true
+if (workC) {
+ const first = stored.currentExerciseId
+ const standardId = activeSession.initialPlan.weightExercises[0].standardExerciseId
+ updateTargets(stored, first, 2, 6, 10)
+ addWeight(stored, standardId, '다음 웨이트', undefined, { manufacturerId: null, loadType: 'STACK' })
+ updateTargets(stored, stored.currentExerciseId, 1, 6, 10)
+ changeWeight(stored, stored.currentExerciseId, '20', false, Date.now())
+ addCardio(stored, { kind: 'OTHER', name: '준비된 유산소', targetSeconds: 60, targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null })
+ const planned = stored.snapshot.appliedPlan.cardioActivities[0]
+ stored.initialPlan.cardioActivities.push({ ...structuredClone(planned), sourcePlacementId: crypto.randomUUID() })
+ stored.currentExerciseId = first
+}
 editDraft(stored,stored.currentExerciseId,1,{reps:'8'})
 const c=new LocalWorkoutController({readLocal:async()=>structuredClone(stored),openLocal:async()=>structuredClone(stored),saveLocal:async(next,expected,guard)=>{
  if(gate)await gate
@@ -137,7 +150,7 @@ window.feedback.estimateCardio = enabled => {
  localStorage.setItem('overload.cardio-estimate.v1:' + recordServer.userId, enabled ? 'on' : 'off')
  window.dispatchEvent(new Event('overload:cardio-estimate'))
 }
-if (!equipmentMode) await c.open(activeSession,bootstrap.settings)
+if (!equipmentMode || workC) await c.open(activeSession,bootstrap.settings)
 const frozenRecordState=structuredClone(recordState),frozenServer=frozenRecordState.server,first=frozenServer.initialPlan.weightExercises[0]
 frozenServer.initialPlan.weightExercises=[first]
 frozenServer.snapshot.state.appliedPlan.weightExercises=frozenServer.snapshot.state.appliedPlan.weightExercises.slice(0,1)
@@ -308,7 +321,7 @@ function RestSafetyFixture({ finalFooter = false, validation = false }) {
    progressAssessment={progress.value} progressAssessmentPending={progress.pending}/>
  </AppShell>
 }
-function Fixture(){const state=useSyncExternalStore(c.subscribe,c.getSnapshot),[advice,setAdvice]=useState(null),[record,setRecord]=useState(null),[history,setHistory]=useState([]);window.feedback.history=setHistory;window.feedback.advice=setAdvice;window.feedback.record=setRecord;return <AppShell authenticated focused tab="home" onNavigate={()=>{}}>{record?.startsWith('alerts')?<Preferences key={record} owner={record==='alerts' ? USER : OTHER} onBack={()=>setRecord(null)}/>:record==='growth'?<GrowthPanel api={growthApi} scope={recordServer} onInvalid={onGrowthInvalid} onOpen={()=>{}} refreshKey="fixture"/>:record==='chart'?<RecordChart data={[{id:'zero',label:'실제 0',value:'0'},{id:'missing',label:'미확인',value:null},{id:'value',label:'정확한 수치',value:'52.500001'}]} label="수치 검증" unit="kg"/>:record?.startsWith('saved-review:') ? <SavedReviewFixture key={record} mode={record.split(':')[1]}/> : record?.startsWith('approval-summary:') ? <ApprovalSummaryFixture key={record} empty={record==='approval-summary:empty'}/> : record==='cardio-completed' ? <CardioFocus cardio={{id:cardioId,plan:cardioPlan,phase:'completed',result:derivedRecord.result}} preview/> : record==='handoff' ? <HandoffFixture/> : record ? <ClosedWorkoutView key={record} state={recordViewStates[record] ?? recordState} controller={recordController} summary={record==='summary'||record==='derived-summary'} onBack={()=>setRecord(null)}/> : advice ? <WorkoutFrame routine="안내 높이 검증" workoutMs={0} timerLabel="준비 중" deload={false} position={1} count={2} onHome={()=>{}} onEnd={()=>{}} actions={<><WeightRecommendation direction={advice.direction} kg={advice.kg}/><Button variant="primary">다음 종목으로</Button></>}><p>두 줄 안내와 다음 종목 버튼</p></WorkoutFrame> : <LocalWorkoutView state={state} settings={cachedWorkoutSettings(bootstrap.settings) ?? bootstrap.settings} controller={c} definitions={bootstrap.exercises} manufacturers={manufacturers} history={history} equipmentApi={equipmentApi}/>} </AppShell>}
+function Fixture(){const state=useSyncExternalStore(c.subscribe,c.getSnapshot),[advice,setAdvice]=useState(null),[record,setRecord]=useState(null),[history,setHistory]=useState([]);window.feedback.history=setHistory;window.feedback.advice=setAdvice;window.feedback.record=setRecord;return <AppShell authenticated focused tab="home" displayTheme={workC && equipmentMode === 'deload' ? 'deload' : 'normal'} onNavigate={()=>{}}>{record?.startsWith('alerts')?<Preferences key={record} owner={record==='alerts' ? USER : OTHER} onBack={()=>setRecord(null)}/>:record==='growth'?<GrowthPanel api={growthApi} scope={recordServer} onInvalid={onGrowthInvalid} onOpen={()=>{}} refreshKey="fixture"/>:record==='chart'?<RecordChart data={[{id:'zero',label:'실제 0',value:'0'},{id:'missing',label:'미확인',value:null},{id:'value',label:'정확한 수치',value:'52.500001'}]} label="수치 검증" unit="kg"/>:record?.startsWith('saved-review:') ? <SavedReviewFixture key={record} mode={record.split(':')[1]}/> : record?.startsWith('approval-summary:') ? <ApprovalSummaryFixture key={record} empty={record==='approval-summary:empty'}/> : record==='cardio-completed' ? <CardioFocus cardio={{id:cardioId,plan:cardioPlan,phase:'completed',result:derivedRecord.result}} preview/> : record==='handoff' ? <HandoffFixture/> : record ? <ClosedWorkoutView key={record} state={recordViewStates[record] ?? recordState} controller={recordController} summary={record==='summary'||record==='derived-summary'} onBack={()=>setRecord(null)}/> : advice ? <WorkoutFrame routine="안내 높이 검증" workoutMs={0} timerLabel="준비 중" deload={false} position={1} count={2} onHome={()=>{}} onEnd={()=>{}} actions={<><WeightRecommendation direction={advice.direction} kg={advice.kg}/><Button variant="primary">다음 종목으로</Button></>}><p>두 줄 안내와 다음 종목 버튼</p></WorkoutFrame> : <LocalWorkoutView state={state} settings={cachedWorkoutSettings(bootstrap.settings) ?? bootstrap.settings} controller={c} definitions={bootstrap.exercises} manufacturers={manufacturers} history={history} equipmentApi={equipmentApi}/>} </AppShell>}
 
 function HandoffFixture() {
  const [fixture]=useState(()=>{
@@ -379,7 +392,7 @@ function FailedDeleteFixture(){
  }}))
  return <AppShell authenticated focused tab="history" onNavigate={()=>{}}><ClosedWorkoutView state={state} controller={controller}/></AppShell>
 }
-if(equipmentMode)root.render(<AppShell authenticated focused tab="home" onNavigate={()=>{}}>
+if(equipmentMode && !workC)root.render(<AppShell authenticated focused tab="home" onNavigate={()=>{}}>
   <LocalWorkoutScreen server={activeSession} settings={bootstrap.settings} definitions={bootstrap.exercises}
     manufacturers={manufacturers} editor={c} authorized={()=>true} authenticated recentApi={equipmentApi}/>
 </AppShell>)

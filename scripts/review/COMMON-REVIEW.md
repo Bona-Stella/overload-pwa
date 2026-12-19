@@ -20,6 +20,16 @@ PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사�
 
 앱 번들은 `logs/common-review/frontend-<버전>`에 준비한다. 기존 실행 버전이 참조하는 해시 자산을 유지하고, Spring 최신 버전과 번들 버전을 함께 확인한다. 이미 준비된 버전의 앱 번들이 달라지면 새 버전을 부여한 뒤 시작한다. [앱 버전 관리](../../docs/engineering/pwa-updates.md)
 
+2026-12-19 WORK C는 [PC 4175](http://127.0.0.1:4175/)와 [LAN HTTPS 4176](https://192.168.0.3:4176/)에 v0.15.22를 제공한다. 최소 지원 v0.13.0의 선택 업데이트이며 기존 PostgreSQL 18.7·Flyway V85를 재사용한다. [변경과 검증 현황](../../docs/engineering/frontend.md#work-c-workout-ui-status)
+
+2026-12-19 WORK C-R1 사용자 피드백을 같은 PC·LAN 환경에 v0.15.23으로 반영했다. 최소 지원 v0.13.0의 선택 업데이트이며 기존 전용 DB와 정적 구번들 자산을 유지했다. [수정·검증 현황](../../docs/engineering/frontend.md#work-c-r1-status)
+
+2026-12-19 WORK C-R2 진행 운동·다중 창 검수 오류 수정은 PC 4175와 LAN HTTPS 4176에 v0.15.24로 제공한다. 최소 지원 v0.13.0 및 기존 DB를 유지했다. [수정·검증 현황](../../docs/engineering/frontend.md#work-c-r2-status)
+
+2026-12-19 WORK C-R3 진행 중량 카드 정렬 수정은 PC 4175와 LAN HTTPS 4176에 v0.15.25로 제공한다. 최소 지원 v0.13.0 및 기존 DB를 유지했다. [수정·검증 현황](../../docs/engineering/frontend.md#work-c-r3-status)
+
+2026-12-19 설치형 PWA 활성화 순서 수정은 [PC 4175](http://127.0.0.1:4175/)와 [LAN HTTPS 4176](https://192.168.0.3:4176/)에 v0.15.26으로 제공한다. 기존 DB를 사용하며 최소 지원 v0.13.0의 선택 업데이트다. [Worker 전환 절차와 검수](../../docs/engineering/pwa-updates.md#선택과-적용)
+
 2026-12-18 v0.15.13부터 `--reuse-frontend`도 동일 소스의 Common Preview를 다시 빌드한다. Preview 문서의 `overload-preview-release`와 정적 진입 파일로 실제 제공 상태를 확인할 수 있다. 공식 검수는 [PC Common Preview](http://127.0.0.1:4175/common-ui-preview.html)와 [LAN HTTPS Common Preview](https://192.168.0.3:4176/common-ui-preview.html)를 사용한다. 4173은 같은 Preview 소스를 별도 합성 실행기로 제공한다. 버전 업데이트와 저장소·실제 인증 검증은 4175/4176의 제품 앱에서 수행한다. [검수 장애와 배포 확인](../../docs/engineering/reports/PRELAUNCH-PWA-STORAGE-INCIDENT-2026-12-18.md)
 
 2026-12-18 공개 전 UI/UX 검수 A는 공통 PC 4175 및 LAN HTTPS 4176에 v0.15.14, 최소 지원 v0.13.0으로 제공한다. 4173·4175·4176의 공통 Preview 토스트와 조회 실패·새로고침 예시도 v0.15.14로 갱신했다. 기존 전용 PostgreSQL 18.7·Flyway V83을 재사용한다. [변경 및 검증 현황](../../docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)

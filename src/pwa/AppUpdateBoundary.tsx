@@ -94,7 +94,7 @@ export function AppUpdateBoundary({ children, checkSafety, recovery }: {
     cancelLabel="취소" confirmLabel="지우고 업데이트" onDismiss={() => decide(false)} onConfirm={() => decide(true)} />}</>
 }
 
-type UpdateViewState = Pick<ReturnType<typeof pwaSnapshot>, 'kind' | 'policy' | 'issue' | 'issueDetails' | 'version' | 'applying' | 'notes' | 'cooperating' | 'cooperationProgress'> & { prompt: boolean }
+type UpdateViewState = Pick<ReturnType<typeof pwaSnapshot>, 'kind' | 'policy' | 'issue' | 'issueDetails' | 'version' | 'applying' | 'notes' | 'cooperating'> & { prompt: boolean }
 
 export function AppUpdateView({ children, state, currentVersion, revealStartup = false, onApply, onCooperate, onDismiss }: {
   children: ReactNode; state: UpdateViewState; currentVersion?: string; revealStartup?: boolean
@@ -153,14 +153,8 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
       <Button pending={pending} onClick={() => setConfirmCooperation(true)}>다른 창도 업데이트</Button>}
     {!required && <Button pending={pending} onClick={onDismiss}>나중에</Button>}
   </div>
-  const result = state.cooperationProgress
-  const resultNotice = result && <StatusNotice>
-    {result.total}개 창 중 {result.completed}개에서 업데이트를 확인했어요.
-    {result.completed < result.total && ' 나머지 창에서 앱 버전을 확인하거나 업데이트를 다시 시도해 주세요.'}
-  </StatusNotice>
   return <>
     <div hidden={required} inert={required || state.cooperating || state.applying && !state.prompt}>
-      {resultNotice && <div className={styles.cooperationNotice}>{resultNotice}</div>}
       {children}
     </div>
     {state.cooperating && !state.applying && <div className={styles.cooperationNotice}>
@@ -173,7 +167,7 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
         <img className={styles.brand} src={wordmark} alt="OVERLOAD" />
         <Card className={styles.panel}><div><StatusTag kind="warning" label="REQUIRED UPDATE" /></div>
           <h1 id={requiredTitle} ref={title} tabIndex={-1}>업데이트가 필요합니다.</h1>
-          {info}{toggleNotes}{releaseNotes}{hint}{resultNotice}{actions}
+          {info}{toggleNotes}{releaseNotes}{hint}{actions}
         </Card>
       </div>
       </AppShell>
@@ -181,7 +175,7 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
       <Dialog title="선택 업데이트" className={styles.modal} onClose={() => onDismiss?.()} dismissBlocked={pending}
         headerLabel={<span className={styles.tag}><StatusTag kind="activity" label="OPTIONAL UPDATE" /></span>}
         headerAction={toggleNotes}>
-        <div className={styles.panel}>{info}{releaseNotes}{hint}{resultNotice}{actions}</div>
+        <div className={styles.panel}>{info}{releaseNotes}{hint}{actions}</div>
       </Dialog>
     </div>)}
     <ActionDialog open={confirmCooperation} kind="confirm" title="다른 창도 업데이트할까요?"

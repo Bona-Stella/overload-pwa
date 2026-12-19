@@ -164,11 +164,11 @@ export function PwaStatusReview({ onBack }: { onBack: () => void }) {
       onDismiss={() => setPrompt(false)} onApply={() => { if (!updateBlock) setMode('updating') }}>
       <PwaStatusView version={version} release="v0.1.0" ios={platform === 'ios'} standalone={platform === 'standalone'}
         updateAvailable={version === 'waiting'} onCheck={async () => {
-          if (version === 'waiting') { setPrompt(true); return false }
+          if (version === 'waiting') { setPrompt(true); return { latest: false } }
           setMode('checking')
           await new Promise(resolve => window.setTimeout(resolve, 650))
           setMode('current')
-          return true
+          return { latest: true }
         }}
         onInstall={platform === 'native' ? async () => feedback.show('Mock에서 브라우저 설치 기능 선택을 확인했어요.', 'info') : undefined} />
     </AppUpdateView>

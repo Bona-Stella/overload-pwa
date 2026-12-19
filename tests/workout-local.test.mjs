@@ -500,6 +500,23 @@ test('unsupported locks and a second tab both remain read only without optimisti
   assert.equal(editorLockName(local()),editorLockName({...local(),writerEpoch:'9',editorDeviceId:OTHER}))
   assert.notEqual(editorLockName(local()),editorLockName({...local(),dataGeneration:'1'}));assert.notEqual(editorLockName(local()),editorLockName({...local(),userId:OTHER}))
 })
+test('a preserved read-only workout reacquires editing and can finish after the other window releases its lock',async()=>{
+  let occupied=true
+  const e=await editor({acquire:async()=>occupied?null:{held:()=>true,release(){}}})
+  const before=structuredClone(e.stored())
+  assert.deepEqual(e.c.getSnapshot().openFailure,{kind:'lock',preserved:true})
+  assert.equal(await e.c.change(w=>m.updateTargets(w,E,4,6,10)),false)
+  assert.deepEqual(e.stored(),before)
+  occupied=false
+  await e.c.open(session(),policy)
+  assert.equal(e.c.getSnapshot().writable,true)
+  assert.equal(e.c.getSnapshot().openFailure,null)
+  assert.deepEqual(e.stored(),before)
+  assert.equal(await e.c.change(w=>m.editDraft(w,E,1,{reps:'8'})),true)
+  assert.equal(await e.c.finish(Date.now()),true)
+  assert.ok(e.stored().finish)
+  e.c.stop()
+})
 test('StrictMode setup-cleanup-setup cannot revive an obsolete acquisition or lose the active lease',async()=>{
   let stored=local(), held=false
   const acquire=async()=>{assert.equal(held,false);held=true;return{held:()=>held,release(){held=false}}}

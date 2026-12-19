@@ -79,10 +79,12 @@
 
 .popoverFields:global(.form-grid) { column-gap: var(--card-gap-dense); }
 .popoverFields > .field { grid-template-rows: 1lh auto; }
-.popoverFields > .field > span { align-self: center; font-size: 12px; }
-.popoverFields > .field:last-child > span { text-align: end; }
+.popoverFields > .field > span { align-self: center; font-size: 12px; text-align: center; }
 .popoverFields .trigger > .surface {
-  justify-content: start;
+  display: grid;
+  grid-template-columns: 14px minmax(0, max-content) 14px;
+  justify-content: center;
+  text-align: center;
   gap: 4px;
   padding-inline: 0;
   border: 0;
@@ -90,15 +92,7 @@
   font-size: 14px;
   font-weight: var(--type-button-weight);
 }
-.popoverFields > .field:last-child .surface { justify-content: end; }
-.centeredFields.popoverFields > .field > span { text-align: center; }
-.centeredFields.popoverFields > .field .surface {
-  display: grid;
-  grid-template-columns: 14px minmax(0, max-content) 14px;
-  justify-content: center;
-  text-align: center;
-}
-.centeredFields .surface > .value { grid-column: 2; }
+.popoverFields .surface > .value { grid-column: 2; }
 
 .panel {
   position: absolute;

@@ -10,6 +10,7 @@ const legacyRecoveryKey = new URL('/?overload-legacy-recovery=' + shell.id, self
 const publicAssets = shell.assets.filter(asset => asset.path.startsWith('/') && !asset.path.startsWith('//') && !asset.path.startsWith('/api/'))
 const paths = new Map(publicAssets.map(asset => [asset.path, asset]))
 let requestedActivation = false
+let activation
 let applying = false
 let progressWrites = Promise.resolve()
 const appWindows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true })
@@ -86,7 +87,7 @@ async function activateShell(claim) {
   const database = await compatibleDatabase()
   const superseded = (await caches.keys()).filter(name => name.startsWith(prefix) && name !== cacheName)
   const cache = await caches.open(cacheName)
-  const cooperating = !!await cache.match(cooperationKey)
+  const cooperating = await cache.match(cooperationKey)
   if (claim || cooperating) await self.clients.claim()
   // Chromium can switch controllers even if activate.waitUntil rejects. Persist completion across Worker restarts.
   await cache.put(activationKey, new Response(null, { status: 204 }))
@@ -94,14 +95,19 @@ async function activateShell(claim) {
   if (!cooperating && !workoutStorageTransition.isEarlierWorkoutStorage(database)) {
     await Promise.allSettled(superseded.map(async name => caches.delete(name)))
   }
+  return cooperating
 }
-self.addEventListener('activate', event => event.waitUntil(activateShell(requestedActivation).catch(async error => {
-  // Closing the last legacy window can activate this Worker before workout recovery.
-  // Keep the verified shell and wait for explicit recovery before marking it active.
-  if (error.legacyStorage && !requestedActivation) { await markLegacyRecovery(); return }
-  await diagnostic('ACTIVATION')
-  throw error
-})))
+self.addEventListener('activate', event => {
+  activation = activateShell(requestedActivation).catch(async error => {
+    // Closing the last legacy window can activate this Worker before workout recovery.
+    // Keep the verified shell and wait for explicit recovery before marking it active.
+    if (error.legacyStorage && !requestedActivation) { await markLegacyRecovery(); return }
+    console.warn('Overload Worker activation failed', error.name)
+    await diagnostic('ACTIVATION')
+    throw error
+  })
+  event.waitUntil(activation.then(notifyActivatedWindows))
+})
 
 function askWindow(client, message) {
   return new Promise(resolve => {
@@ -118,6 +124,13 @@ function notifyWindows(windows, message) {
   for (const client of windows) {
     try { client.postMessage(message) } catch { /* The document may have gone away. */ }
   }
+}
+
+async function notifyActivatedWindows(cooperation) {
+  const pending = (await cooperation?.json())?.pending
+  if (!pending || Date.now() >= pending.deadline) return
+  const windows = (await appWindows()).filter(client => pending.clientIds.includes(client.id))
+  notifyWindows(windows, { type: 'COMMIT_RELEASE', id: shell.id, attempt: pending.attempt })
 }
 
 async function cooperate(source, type) {
@@ -137,22 +150,25 @@ async function cooperate(source, type) {
     let activationRequested = false, committed = false, journal, previous
     try {
       if (!await ready('PREPARE_RELEASE')) return { error: 'other-windows' }
+      if (!await ready('RECHECK_RELEASE')) return { error: 'other-windows' }
       journal = await caches.open(cacheName)
       previous = await journal.match(cooperationKey)
       await journal.put(cooperationKey, Response.json({ attempt, expires: Date.now() + 600_000,
-        tickets: participants.map(({ ticket }) => ticket), completed: {} }))
-      if (!await ready('RECHECK_RELEASE')) return { error: 'other-windows' }
+        tickets: participants.map(({ ticket }) => ticket), completed: {},
+        // The Worker can restart between the request and the activate event.
+        ...(type === 'COOPERATE_APPLY' && { pending: { attempt, deadline, clientIds: windows.map(client => client.id) } }) }))
       const final = await appWindows()
       if (Date.now() >= deadline || final.length !== windows.length || !final.every(client =>
         windows.some(original => original.id === client.id))) return { error: 'other-windows' }
       activationRequested = true
-      if (type === 'COOPERATE_CLAIM') await activateShell(true)
-      else {
+      if (type === 'COOPERATE_CLAIM') {
+        await activateShell(true)
+        notifyWindows(windows, { ...target, type: 'COMMIT_RELEASE' })
+      } else {
         requestedActivation = true
         await self.skipWaiting()
       }
       committed = true
-      notifyWindows(windows, { ...target, type: 'COMMIT_RELEASE' })
       return { id: shell.id }
     } finally {
       if (!committed) {
@@ -188,6 +204,8 @@ self.addEventListener('message', event => {
   if (!port || event.source?.type !== 'window') return
   if (event.data?.type === 'GET_RELEASE') {
     event.waitUntil((async () => {
+      // A client can observe the new controller while its activate event is still running.
+      await activation?.catch(() => {})
       const activated = !!(await caches.match(activationKey, { cacheName }).catch(() => undefined))
       const legacy = !activated && await caches.match(legacyRecoveryKey, { cacheName }).catch(() => undefined)
       const previousVersion = legacy && (await legacy.json().catch(() => ({}))).previousVersion
@@ -217,6 +235,7 @@ self.addEventListener('message', event => {
     if (applying) { port.postMessage({ error: 'other-windows' }); return }
     applying = true
     event.waitUntil(cooperate(event.source, type).then(result => port.postMessage(result), error => {
+      console.warn('Overload cooperative Worker activation failed', error.name)
       diagnostic('ACTIVATION')
       port.postMessage({ error: 'activation' })
     }).finally(() => { applying = false }))

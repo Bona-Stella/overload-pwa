@@ -35,6 +35,7 @@ test('save status distinguishes durable drafts, unconfirmed requests and acknowl
   assert.equal(workoutSaveStatus({...editor,workout:{...workout,editVersion:'1'}},false),'saved')
   assert.equal(workoutSaveStatus({...editor,pending:1,unsavedDrafts:true},false),'saving')
   assert.equal(workoutSaveStatus({...editor,unsavedDrafts:true},false),'failed')
+  assert.equal(workoutSaveStatus({...editor,writable:false,openFailure:{kind:'lock',preserved:true},issue:'다른 창 편집 중'},false),'readonly')
   assert.equal(workoutSaveStatus({...editor,pending:1,issue:'로컬 저장 오류'},false),'failed')
   assert.equal(workoutSaveStatus({...editor,syncStatus:'SENDING'},false),'saving')
   assert.equal(workoutSaveStatus({...editor,workout:{...workout,localRevision:'1'}},false),'waiting')

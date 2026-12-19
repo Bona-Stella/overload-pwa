@@ -42,7 +42,7 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
   const [issue, setIssue] = useState('')
   const [now, setNow] = useReviewClock()
   const clockRef = useRef<HTMLDivElement>(null)
-  const [completedScroll, setCompletedScroll] = useState<{ exerciseId: string; top: number } | null>(null)
+  const [completedScroll, setCompletedScroll] = useState<{ exerciseId: string; top: number; starting?: boolean } | null>(null)
   const [exerciseScroll, setExerciseScroll] = useState<ExerciseScrollPosition | null>(null)
   const issueRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -63,13 +63,13 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
   const preparing = weightPreparation && !!weight && !weight.started && !doneCount(weight)
   const nextSet = weight?.sets.find(s => !s.result)
   useLayoutEffect(() => {
-    if (!completedScroll || completedScroll.exerciseId !== currentId) return
+    if (!completedScroll || completedScroll.exerciseId !== currentId || completedScroll.starting && preparing) return
     const frame = requestAnimationFrame(() => {
-      revealWorkingWeight(clockRef.current, completedScroll.top)
+      revealWorkingWeight(clockRef.current, completedScroll.top, completedScroll.starting)
       setCompletedScroll(null)
     })
     return () => cancelAnimationFrame(frame)
-  }, [completedScroll, currentId])
+  }, [completedScroll, currentId, preparing])
   const rest = weight?.rest
   const restStarted = weight?.sets.find(set => set.id === rest?.slot)?.result?.at
   const intervalId = rest && weight ? `${weight.id}:${rest.slot}:${restStarted}` : null
@@ -177,6 +177,7 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
     actions = <Button variant="primary" className={flow.editClose} onClick={() => setEditing(false)}>편집 닫기</Button>
   } else if (weight && preparing) {
     actions = <Button variant="primary" className={flow.startExercise} onClick={() => {
+      setCompletedScroll({ exerciseId: weight.id, top: window.scrollY, starting: true })
       updateWeight({ ...weight, started: true })
       setMemoOpen(value => ({ ...value, [weight.id]: false }))
     }}>운동 시작하기</Button>
@@ -248,7 +249,6 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
           <Card>
             <p className="muted small">변경은 이번 운동에만 적용됩니다. 교체하거나 제외하려면 완료 세트를 먼저 취소해 주세요.</p>
             <Button onClick={() => setModal('add')}>+ 다음 종목 추가</Button>
-            <Button onClick={() => setModal('cardio')}>+ 유산소 추가</Button>
             <Button disabled={doneCount(weight) > 0} onClick={() => setModal('replace')}>현재 종목 교체</Button>
             <Button variant="danger" disabled={doneCount(weight) > 0 || items.length < 2} onClick={() => setModal('remove')}>현재 종목 제외</Button>
           </Card>
@@ -259,7 +259,6 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
         editTools={<Card>
           <p className="muted small">이번 운동에만 적용됩니다. 제외하려면 진행 중인 측정을 멈추고, 완료한 기록은 먼저 취소해 주세요.</p>
           <Button onClick={() => setModal('add')}>+ 종목 추가</Button>
-          <Button onClick={() => setModal('cardio')}>+ 유산소 추가</Button>
           <Button variant="danger" disabled={!!activity.result || activity.phase === 'running' || items.length < 2} onClick={() => setModal('remove')}>현재 종목 제외</Button>
         </Card>} onCancelReview={() => cardioPhase('paused')} onUndo={() => setModal('undo-cardio')} />}
       {!preview && activity && activity.phase !== 'review' && issueView}

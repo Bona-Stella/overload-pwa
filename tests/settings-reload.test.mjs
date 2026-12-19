@@ -92,10 +92,14 @@ test('WORK 15 mandatory update retains a current sealed workout in IndexedDB', {
 test('WORK 15 mandatory update rechecks a fixed FINISH without another user action', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-finish'))
 test('WORK 15 mandatory update confirms an existing START without submitting it again', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-start'))
 test('WORK 15 mandatory update coordinates two idle windows from one application click', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-idle-windows'))
+test('WORK C-R1 partial multi-window update reports counts only in developer logs', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-partial-windows'))
+test('a second workout window explains its read-only state and regains editing after the owner closes', { timeout: 90_000 }, t => runSettingsBrowser(t, 'editor-window-recovery'))
 test('WORK 15 mandatory update asks once before discarding an unrecoverable local workout', { timeout: 115_000 }, t => runSettingsBrowser(t, 'app-update-discard'))
 test('WORK 11 collects a startup DTO failure and uncaught browser errors without credentials or source text',
   { timeout: 90_000 }, t => runSettingsBrowser(t, 'diagnostics'))
 test('PWA applies an optional release without a manual reload', { timeout: 90_000 }, t => runSettingsBrowser(t, 'app-update-optional'))
+test('PWA waits for the activation marker before committing an automatic update', { timeout: 90_000 },
+  t => runSettingsBrowser(t, 'auto-activation-order'))
 test('Archived v0.13.1 updates an idle v4 database with no workout documents', { timeout: 90_000 }, t => {
   if (!process.env.OVERLOAD_UPDATE_BASELINE || !process.env.OVERLOAD_UPDATE_TARGET) return t.skip('Provide the archived review bundle and candidate build')
   return runSettingsBrowser(t, 'app-update-v4-empty')
@@ -169,11 +173,14 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
   const startUpdate = mode === 'app-update-start'
   const workoutUpdate = mode === 'app-update-workout' || finishUpdate || startUpdate
   const discardUpdate = mode === 'app-update-discard'
-  const idleWindowsUpdate = mode === 'app-update-idle-windows'
+  const partialWindowsUpdate = mode === 'app-update-partial-windows'
+  const idleWindowsUpdate = mode === 'app-update-idle-windows' || partialWindowsUpdate
   const automaticUpdate = mode.startsWith('auto-')
+  const activationOrder = mode === 'auto-activation-order'
   const reviewGeneration = mode === 'review-generation'
   const optionalUpdate = mode === 'app-update-optional' || recoveryUpdate
-  const updateMode = optionalUpdate || workoutUpdate || discardUpdate || idleWindowsUpdate || v3Update || v4Update || v4EmptyUpdate || automaticUpdate
+  const editorWindowRecovery = mode === 'editor-window-recovery'
+  const updateMode = optionalUpdate || workoutUpdate || discardUpdate || idleWindowsUpdate || v3Update || v4Update || v4EmptyUpdate || automaticUpdate || editorWindowRecovery
   const archived = archivedRelease ?? (workoutUpdate ? process.env.OVERLOAD_UPDATE_WORKOUT_BASELINE : updateMode ? process.env.OVERLOAD_UPDATE_BASELINE : undefined)
   const reviewTarget = archived && !workoutUpdate ? process.env.OVERLOAD_UPDATE_TARGET : undefined
   let nextDirectory = reviewTarget
@@ -186,6 +193,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
   let releaseUnavailable = false
   let startupSessionFailures = 0
   let releaseReads = 0
+  let activationStarted = false
+  let finishActivation
   const gates = new Map()
   const requests = []
   const diagnostics = []
@@ -504,6 +513,11 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
           serverGeneration !== undefined && key === 'dataGeneration' ? serverGeneration : value))
     }
     if (req.headers['sec-fetch-dest'] === 'document') documents++
+    if (activationOrder && path === '/fixture/finish-activation') {
+      activationStarted = true
+      finishActivation = () => res.writeHead(204).end()
+      return
+    }
     if (path === '/release.json') {
       releaseReads++
       if (releaseUnavailable) return res.writeHead(503).end()
@@ -514,12 +528,38 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
     if (path.endsWith('.js') && path.startsWith('/assets/')) await gates.get('app')?.promise
     const file = path === '/' || updateMode && path === '/account' ? '/index.html' : path
     try {
-      const bytes = await readFile(join(served, file))
+      let bytes = await readFile(join(served, file))
+      if (activationOrder && path === '/sw.js' && served === nextDirectory) {
+        bytes = Buffer.concat([bytes, Buffer.from(`
+          // Model an engine that resolves skipWaiting when activation is requested.
+          const skipWaiting = self.skipWaiting.bind(self)
+          self.skipWaiting = () => {
+            void skipWaiting()
+            return Promise.resolve()
+          }
+          let markerWritten = false
+          const put = Cache.prototype.put
+          Cache.prototype.put = async function(key, response) {
+            if (key !== activationKey) return put.call(this, key, response)
+            await fetch('/fixture/finish-activation', { signal: AbortSignal.timeout(6000) })
+            await put.call(this, key, response)
+            markerWritten = true
+          }
+          const notify = notifyWindows
+          notifyWindows = (windows, message) => {
+            if (message.type === 'COMMIT_RELEASE' && !markerWritten) {
+              for (const client of windows) client.postMessage({ type: 'FIXTURE_EARLY_COMMIT' })
+            }
+            notify(windows, message)
+          }
+        `)])
+      }
       res.writeHead(200, { 'content-type': mime[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' })
         .end(path === '/sw.js' && workerRevision ? Buffer.concat([bytes, Buffer.from('\n// Fixture revision ' + workerRevision)]) : bytes)
     } catch { res.writeHead(404).end() }
   })
   let browser, closed, socket
+  const windowVerification = []
   let next = 0, canceledDialogs = 0
   const pending = new Map()
   const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
@@ -637,6 +677,9 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       const event = JSON.parse(data)
       if (event.method === 'Runtime.consoleAPICalled' && event.params.args[0]?.value === 'overload-a06-frame') {
         frames.push(JSON.parse(event.params.args[1].value))
+      }
+      if (event.method === 'Runtime.consoleAPICalled' && event.params.args[0]?.value === 'Overload update window verification') {
+        windowVerification.push(event.params.args.slice(1, 3).map(arg => arg.value))
       }
       if (event.method === 'Page.javascriptDialogOpening' && event.params.type === 'beforeunload') {
         void send('Page.handleJavaScriptDialog', { accept: false }).then(() => { canceledDialogs++ }, () => {})
@@ -1035,6 +1078,16 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
     }
     if (updateMode) {
       await send('Network.setBypassServiceWorker', { bypass: false })
+      if (activationOrder) await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        const post = ServiceWorker.prototype.postMessage
+        ServiceWorker.prototype.postMessage = function(message, ...rest) {
+          if (message.type.startsWith('COOPERATE_')) sessionStorage.setItem('fixture:cooperative-request', message.type)
+          return post.call(this, message, ...rest)
+        }
+        navigator.serviceWorker.addEventListener('message', event => {
+          if (event.data?.type === 'FIXTURE_EARLY_COMMIT') sessionStorage.setItem('fixture:early-commit', 'true')
+        })
+      ` })
       await nav()
       await ready()
       await evaluate('navigator.serviceWorker.ready.then(() => true)')
@@ -1063,6 +1116,42 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       assert.ok(await runningVersion(currentVersion))
       if (!archived) await verifyLatest()
 
+      if (editorWindowRecovery) {
+        active = session({ editorDeviceId: DEVICE })
+        await idbRequest('meta', 'put', DEVICE, 'editorDeviceId')
+        const original = createLocalWorkout(active)
+        original.warmupCompleted = true
+        await idbRequest('localWorkouts', 'put', original)
+        const origin = `http://127.0.0.1:${server.address().port}/`
+        const { targetId } = await send('Target.createTarget', { url: origin })
+        const { sessionId: peer } = await send('Target.attachToTarget', { targetId, flatten: true })
+        const peerEval = async expression => (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, peer)).result.value
+        await until(() => peerEval(`navigator.locks.query().then(locks => locks.held.some(lock => lock.name.startsWith('overload.workout.editor:')))`), 'owner window holds the workout lock')
+        await send('Page.bringToFront')
+        await refresh()
+        await openSettings()
+        await button('기록', 'nav')
+        await until(() => textIs('진행 중인 운동을 마치면 기록을 확인할 수 있습니다.'), 'history is blocked with a toast')
+        assert.equal(await evaluate(`document.querySelector('${settingsTab}').getAttribute('aria-current')`), 'page')
+        await button('홈', 'nav')
+        await button('운동 이어가기')
+        await until(async () => await textIs('읽기 전용') && await textIs('편집 권한 다시 확인'), 'read-only editor explains the lock')
+        await button('편집 권한 다시 확인')
+        await until(() => evaluate(`!![...document.querySelectorAll('footer button')].find(b => b.textContent.trim() === '편집 권한 다시 확인' && !b.disabled)`), 'retry leaves the original owner in place')
+        assert.equal(await evaluate(`document.querySelector('[data-workout-save-status]').dataset.workoutSaveStatus`), 'readonly')
+        assert.equal(await idbRequest('localWorkouts', 'count'), 1)
+        await send('Target.closeTarget', { targetId })
+        await until(() => evaluate(`navigator.locks.query().then(locks => !locks.held.some(lock => lock.name.startsWith('overload.workout.editor:')))`), 'owner lock released')
+        await button('편집 권한 다시 확인')
+        await until(() => evaluate(`!!document.querySelector('button[data-click-action$=":start"]:enabled')`), 'the same workout becomes editable')
+        await button('운동 시작하기')
+        await until(() => evaluate(`!!document.querySelector('button[data-click-action$=":complete:1"]:enabled')`), 'set completion is available')
+        await button('운동 종료')
+        await until(() => evaluate(`!!document.querySelector('dialog[open]') && [...document.querySelectorAll('dialog[open] button')].some(b => b.textContent === '운동 종료' && !b.disabled)`), 'finish confirmation is available')
+        assert.equal(await idbRequest('localWorkouts', 'count'), 1)
+        return
+      }
+
       if (automaticUpdate) {
         const protectedWorkout = mode === 'auto-protected'
         const activeWorkout = mode.endsWith('-active')
@@ -1083,6 +1172,11 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         const before = await evaluate('performance.timeOrigin')
         if (mode === 'auto-optional' || mode === 'auto-required') await nav()
         else await button('버전 확인', versionRow)
+        if (activationOrder) {
+          await until(() => activationStarted, 'candidate reached the activation marker write')
+          try { assert.equal(await evaluate('performance.timeOrigin'), before) }
+          finally { finishActivation() }
+        }
         if (failure) {
           await until(() => textIs('서버가 안내한 버전과 배포된 앱 파일이 일치하지 않아요.'), 'mismatched deployment blocks a mandatory update')
           served = nextDirectory
@@ -1098,6 +1192,12 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         }
         if (activeWorkout) {
           await until(() => textIs('업데이트'), 'latest release detected during an active workout')
+          await until(() => textIs('진행 중인 운동을 마치면 앱이 자동으로 업데이트됩니다.'), 'manual update explains its deferral')
+          const overviewReads = requests.filter(request => request.path.includes('/statistics/overview')).length
+          await button('기록', 'nav')
+          await until(() => textIs('진행 중인 운동을 마치면 기록을 확인할 수 있습니다.'), 'history is blocked with a toast')
+          assert.equal(await evaluate(`document.querySelector('${settingsTab}').getAttribute('aria-current')`), 'page')
+          assert.equal(requests.filter(request => request.path.includes('/statistics/overview')).length, overviewReads)
           await delay(1800)
           assert.equal(await evaluate('performance.timeOrigin'), before)
           assert.ok(await runningVersion(currentVersion))
@@ -1118,6 +1218,11 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         await openSettings()
         assert.ok(await runningVersion(nextVersion))
         assert.equal(await textIs('OPTIONAL UPDATE'), false)
+        assert.equal(await evaluate('/개 창 중|개에서 업데이트를 확인했어요|나머지 창에서 앱 버전을 확인/.test(document.body.textContent)'), false)
+        if (activationOrder) {
+          assert.equal(await evaluate("sessionStorage.getItem('fixture:cooperative-request')"), 'COOPERATE_APPLY')
+          assert.equal(await evaluate("sessionStorage.getItem('fixture:early-commit')"), null)
+        }
         const applied = await evaluate('performance.timeOrigin')
         await verifyLatest()
         assert.equal(await evaluate('performance.timeOrigin'), applied)
@@ -1361,10 +1466,23 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       }
 
       if (idleWindowsUpdate) {
-        const target = await send('Target.createTarget', { url: `http://127.0.0.1:${server.address().port}/` })
+        const origin = `http://127.0.0.1:${server.address().port}/`
+        const target = await send('Target.createTarget', { url: 'about:blank' })
         const { sessionId: peer } = await send('Target.attachToTarget', { targetId: target.targetId, flatten: true })
+        if (partialWindowsUpdate) {
+          await send('Page.enable', {}, peer)
+          await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+            window.workCR1DropReceipt = true
+            const post = ServiceWorker.prototype.postMessage
+            ServiceWorker.prototype.postMessage = function (message, ...args) {
+              if (message?.type !== 'RELEASE_REOPENED') return post.call(this, message, ...args)
+            }
+          ` }, peer)
+        }
+        await send('Page.navigate', { url: origin }, peer)
         const peerEval = async expression => (await send('Runtime.evaluate', { expression, returnByValue: true }, peer)).result.value
         await until(() => peerEval("!!navigator.serviceWorker.controller && !!document.querySelector('nav')"), 'idle peer is ready and controlled')
+        if (partialWindowsUpdate) assert.equal(await peerEval('window.workCR1DropReceipt'), true)
         served = nextDirectory
         latestVersion = nextVersion
         minimumSupportedVersion = nextVersion
@@ -1375,7 +1493,12 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         await until(() => textIs('업데이트가 필요합니다.'), 'required update is visible')
         await afterNavigation(before)
         await until(() => peerEval(`performance.timeOrigin !== ${peerBefore} && document.querySelector('meta[name=overload-release]')?.content === 'v${nextVersion}'`), 'peer updated after the same click')
-        await until(() => textIs('2개 창 중 2개에서 업데이트를 확인했어요.'), 'both execution receipts verified')
+        if (partialWindowsUpdate) assert.equal(await peerEval('window.workCR1DropReceipt'), true)
+        const verified = partialWindowsUpdate ? 1 : 2
+        await until(() => windowVerification.some(([completed, total]) => completed === verified && total === 2), 'execution receipts verified in developer logs')
+        const countNotice = '/개 창 중|개에서 업데이트를 확인했어요|나머지 창에서 앱 버전을 확인/.test(document.body.textContent)'
+        assert.equal(await evaluate(countNotice), false)
+        assert.equal(await peerEval(countNotice), false)
         return
       }
 
@@ -1488,8 +1611,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         await until(() => textIs('업데이트가 필요합니다.'), 'required update visible')
         const confirmation = '이 기기의 작업을 지우고 업데이트할까요?'
         const before = await evaluate('performance.timeOrigin')
-        await button('지금 업데이트')
-        await until(() => textIs('업데이트 다시 시도'), 'another account cannot be discarded')
+        await until(() => textIs('업데이트 다시 시도'), 'automatic update defers when another account has protected work')
         assert.equal(await textIs(confirmation), false)
         assert.deepEqual(await idbRequest('localWorkouts', 'get', localKey(other)), other)
         await idbRequest('localWorkouts', 'delete', localKey(other))

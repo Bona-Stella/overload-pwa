@@ -886,7 +886,20 @@ test('routine UI preserves individual edits and supports weekly views, compact c
       assert.match(await evaluate(`document.querySelector('${cardioCard}').textContent`),/목표 시간 · 필수00:00:00/)
       assert.doesNotMatch(await evaluate(`document.querySelector('${cardioCard}').textContent`),/분으로 직접 입력/)
       await click('추가 목표 설정')
-      assert.equal(await evaluate(`document.querySelectorAll('${cardioCard} button[aria-label^="목표"]').length`),4)
+      assert.equal(await evaluate(`document.querySelectorAll('${cardioCard} button[aria-label^="목표"]').length`),5)
+      assert.ok(await evaluate(`!!document.querySelector('${cardioCard} button[aria-label="목표 심박수 도움말"]')`))
+      assert.deepEqual(await evaluate(`(async () => {
+        const button = document.querySelector('${cardioCard} button[aria-label="목표 심박수 도움말"]')
+        button.click()
+        await new Promise(requestAnimationFrame)
+        const note = document.getElementById(button.getAttribute('aria-controls'))
+        const rect = note.getBoundingClientRect()
+        const fields = button.closest('fieldset').querySelector('legend').nextElementSibling
+        const position = [rect.top >= button.getBoundingClientRect().bottom - 1,
+          rect.bottom <= fields.getBoundingClientRect().top + 1, rect.left >= 0, rect.right <= innerWidth]
+        button.click()
+        return position
+      })()`), [true, true, true, true])
       assert.equal(await evaluate(`document.querySelector('${cardioCard} button[aria-label="목표 경사도 (%)"]').getClientRects().length`),1)
       await click('추가 목표 설정')
       await tap(cardioCard+' button.danger')

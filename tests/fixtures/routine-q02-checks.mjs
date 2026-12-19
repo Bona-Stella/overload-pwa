@@ -223,9 +223,9 @@ export async function verifyRoutineEquipmentAppearance({ send, evaluate, wait, o
   await evaluate('window.equipmentReads[1].resolve("32.5")')
   await wait(() => evaluate(dom(maker) + '.dataset.value === ' + JSON.stringify(brand)))
   await chooseDropdown(evaluate, load, 'PLATE')
-  await wait(() => evaluate('!!window.equipmentReads[2]'))
-  await evaluate('window.equipmentReads[2].resolve("55")')
   await wait(() => evaluate(dom(load) + '.dataset.value === "PLATE"'))
+  assert.equal(await evaluate('window.equipmentReads.length'), 2)
+  assert.match(await evaluate(dom(card) + '.textContent'), /32\.5 kg/)
   const create = await inspect('create')
   assert.deepEqual(browserErrors, [])
   if (process.env.OVERLOAD_Q02_EVIDENCE) {

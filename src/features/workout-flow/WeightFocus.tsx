@@ -1,7 +1,7 @@
 import { Icon } from '../../components/icons/Icon.tsx'
 import { memoChevron } from '../../components/icons/workout.tsx'
 
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button, Card, Help } from '../../components/ui.tsx'
 import { CircleCheck } from '../../components/common-ui/CircleCheck.tsx'
@@ -62,34 +62,7 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
   const approved = weight.approved === null ? '미승인' : `${todayOnly ? '승인' : '승인 중량'} ${weight.approved}kg`
   const weightCaption = deload ? '디로딩 중량' : `${approved}${todayOnly ? ' · 오늘만' : ''}`
   const memoId = useId()
-  return <>
-    <section className={styles.focus}>
-      <p className={styles.eyebrow}>WEIGHT</p>
-      <div className={styles.focusTitle}>
-        <h1 ref={titleRef} className={styles.exerciseTitle} title={title} aria-label={title}>{title}</h1>
-        <Button compact className={styles.listTrigger} onClick={preview ? undefined : onList}>종목 보기/변경</Button>
-      </div>
-      <p className="muted small">{description}</p>
-      {progressNote && <p className="muted small">{progressNote}</p>}
-    </section>
-    <Card hero className={styles.working} aria-label={weight.loadSemantics === 'ASSISTANCE' ? '진행 보조 중량' : '진행 중량'}>
-      <div className={styles.workingHead}>
-        <span className={styles.workingLabel}>{weight.loadSemantics === 'ASSISTANCE' ? '진행 보조 중량' : weight.loadType === 'BODYWEIGHT' ? '진행 중량 (추가 중량)' : '진행 중량'} · 잠금</span>
-        {plateWeight !== null && <span className={`${styles.workingLabel} ${styles.plateLabel}`}>한쪽 원판</span>}
-        <Button compact variant="quiet" className={styles.weightChange} onClick={preview ? undefined : onWeight}>{weight.loadSemantics === 'ASSISTANCE' ? '보조 중량 변경' : '중량 변경'}</Button>
-      </div>
-      <div className={styles.workingValues}>
-        <strong><span data-numeric-value={workingInitial ? 'initial' : undefined}
-          aria-label={weight.workingUnavailable === 'pending' ? '이전 중량 확인 중' : weight.workingUnavailable
-            ? '진행 중량 미입력' : workingInitial ? `${shownWeight} kg 초기값` : undefined}>{shownWeight}</span><small>kg</small></strong>
-        <p className="muted small">{weightCaption}
-          {weight.mode === 'progression' && (' · ' + (approvalNote ?? '진행 중량 변경 시연'))}</p>
-      </div>
-      {plateWeight !== null && <div className={`${styles.workingValues} ${styles.plateSide}`}>
-        <strong><span>{plateWeight}</span><small>kg</small></strong>
-      </div>}
-      <div className={styles.equipment} aria-label="현재 장비"><span>{manufacturer?.name ?? '제조사 미지정'}</span><span>{weight.loadType ? LOAD_LABELS[weight.loadType] : '부하 미지정'}</span></div>
-    </Card>
+  const training = <Fragment key="training">
     <Card className={styles.sets}>
       <div className={styles.setsHeading}><h2>세트 기록</h2><span>{weight.min}–{weight.max}회 × {count}세트</span>
         <b><span>{completed}/{count}</span>{' '}<span className={styles.setCompletion}>{completed >= count && '완료'}</span></b></div>
@@ -128,13 +101,43 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
     {weight.sets.length < count && <p className="muted small">입력할 세트 주변 20개와 완료 기록을 표시합니다. 전체 {count}세트 계획은 유지됩니다.</p>}
     {!editing && <Button aria-expanded={false} onClick={preview ? undefined : onEdit}>운동·세트 편집</Button>}
     {editing && <section aria-label="운동·세트 편집" className="stack">{editTools}</section>}
-    <section className={styles.memoSection} data-workout-memo-card={weight.id}>
-      {onMemoToggle && <Button shape="control" variant="quiet" className={styles.memoToggle} aria-expanded={memoOpen} aria-controls={memoId} onClick={preview ? undefined : onMemoToggle}>
+  </Fragment>
+  const memo = <section key="memo" className={styles.memoSection} data-workout-memo-card={weight.id}>
+    {onMemoToggle && <Button shape="control" variant="quiet" className={styles.memoToggle} aria-expanded={memoOpen} aria-controls={memoId} onClick={preview ? undefined : onMemoToggle}>
         기구 세팅 메모
         <Icon icon={memoChevron} />
       </Button>}
-      {onMemoToggle ? <div id={memoId} hidden={!memoOpen}>{memoContent}</div> : memoContent}
+    <div id={memoId} hidden={!!onMemoToggle && !memoOpen}>{memoContent}</div>
+  </section>
+  return <>
+    <section className={styles.focus}>
+      <p className={styles.eyebrow}>WEIGHT</p>
+      <div className={styles.focusTitle}>
+        <h1 ref={titleRef} className={styles.exerciseTitle} title={title} aria-label={title}>{title}</h1>
+        <Button compact className={styles.listTrigger} onClick={preview ? undefined : onList}>종목 보기/변경</Button>
+      </div>
+      <p className="muted small">{description}</p>
+      {progressNote && <p className="muted small">{progressNote}</p>}
     </section>
+    <Card hero className={styles.working} aria-label={weight.loadSemantics === 'ASSISTANCE' ? '진행 보조 중량' : '진행 중량'}>
+      <div className={styles.workingHead}>
+        <span className={styles.workingLabel}>{weight.loadSemantics === 'ASSISTANCE' ? '진행 보조 중량' : weight.loadType === 'BODYWEIGHT' ? '진행 중량 (추가 중량)' : '진행 중량'} · 잠금</span>
+        {plateWeight !== null && <span className={`${styles.workingLabel} ${styles.plateLabel}`}>한쪽 원판</span>}
+        <Button compact variant="quiet" className={styles.weightChange} onClick={preview ? undefined : onWeight}>{weight.loadSemantics === 'ASSISTANCE' ? '보조 중량 변경' : '중량 변경'}</Button>
+      </div>
+      <div className={styles.workingValues}>
+        <strong><span data-numeric-value={workingInitial ? 'initial' : undefined}
+          aria-label={weight.workingUnavailable === 'pending' ? '이전 중량 확인 중' : weight.workingUnavailable
+            ? '진행 중량 미입력' : workingInitial ? `${shownWeight} kg 초기값` : undefined}>{shownWeight}</span><small>kg</small></strong>
+        <p className="muted small">{weightCaption}
+          {weight.mode === 'progression' && (' · ' + (approvalNote ?? '진행 중량 변경 시연'))}</p>
+      </div>
+      {plateWeight !== null && <div className={`${styles.workingValues} ${styles.plateSide}`}>
+        <strong><span>{plateWeight}</span><small>kg</small></strong>
+      </div>}
+      <div className={styles.equipment} aria-label="현재 장비"><span>{manufacturer?.name ?? '제조사 미지정'}</span><span>{weight.loadType ? LOAD_LABELS[weight.loadType] : '부하 미지정'}</span></div>
+    </Card>
+    {preparing ? [memo, training] : [training, memo]}
     <Button className={styles.endWorkout} onClick={preview ? undefined : onEnd}>운동 종료</Button>
   </>
 }
@@ -183,7 +186,7 @@ export function EquipmentEditor({ equipment, manufacturers, readWeight, onApply,
   return <Card>
     <div className={styles.headingRow}><h2>현재 세션의 장비 설정</h2>
       <Help label="장비 변경 범위">이후 세트에 적용됩니다. 완료 당시 장비와 원본 루틴은 보존합니다.</Help></div>
-    <EquipmentFields popover disabled={phase === 'saving'} loadSemantics={equipment.loadSemantics} value={draft} onChange={(value, field) => {
+    <EquipmentFields disabled={phase === 'saving'} loadSemantics={equipment.loadSemantics} value={draft} onChange={(value, field) => {
       lookup.current?.abort()
       lookup.current = null
       setPhase(null)

@@ -23,7 +23,7 @@ type SafetyCheck = (resume?: UpdateResumeStage) => Promise<UpdateBlock | undefin
 type RecoveryOptions = { check: RecoveryCheck; confirm: ConfirmRecovery }
 type State = { ready: boolean; version: PwaVersion; installable: boolean; latest: boolean
   policy?: VersionPolicy; kind?: UpdateKind; issue?: UpdateIssue; issueDetails?: ErrorDetailsData; applying: boolean; notes?: ReleaseNote[]; recoveryFrom?: string
-  cooperating?: boolean; cooperationProgress?: Progress; legacyRecovery?: boolean }
+  cooperating?: boolean; legacyRecovery?: boolean }
 const policyKey = 'overload:app-version-policy'
 const appliedKey = 'overload:app-update-target'
 const cooperationKey = 'overload:cooperative-update'
@@ -44,7 +44,7 @@ let workoutHandoff: { worker: ServiceWorker; id: string; check: SafetyCheck; dis
 let reopenedWorkout: WorkoutResume | undefined
 let automaticUpdate: { check: SafetyCheck; recovery?: RecoveryOptions } | undefined
 let automaticTimer: ReturnType<typeof setTimeout> | undefined
-let automaticProbe = false
+let automaticProbe: Promise<UpdateBlock | undefined> | undefined
 let attemptedAutomatically: string | undefined
 export function rememberWorkoutUpdateResume(workout: WorkoutResume | null) {
   if (workoutHandoff) workoutHandoff.resume = workout ? { userId: workout.userId, dataGeneration: workout.dataGeneration,
@@ -76,29 +76,54 @@ export function registerAutomaticUpdate(check: SafetyCheck, recovery?: RecoveryO
   return () => { if (automaticUpdate === entry) automaticUpdate = undefined }
 }
 
-function scheduleAutomaticUpdate() {
+function automaticCandidate() {
   const entry = automaticUpdate, policy = state.policy
-  if (!entry || !policy || automaticTimer || automaticProbe || state.applying || state.cooperating
+  if (!entry || !policy || state.applying || state.cooperating
     || state.version !== 'current' || document.hidden || navigator.onLine === false
     || state.kind === 'current' && !state.recoveryFrom) return
   const release = policy.latestVersion + '/' + policy.minimumSupportedVersion
   if (attemptedAutomatically === release) return
-  automaticTimer = setTimeout(async () => {
+  return { entry, policy, release }
+}
+
+function probeAutomaticUpdate(): Promise<UpdateBlock | undefined> {
+  if (automaticProbe) return automaticProbe
+  const candidate = automaticCandidate()
+  if (!candidate) return Promise.resolve(undefined)
+  const { entry, policy, release } = candidate
+  automaticProbe = Promise.resolve().then(async () => {
+    const current = automaticCandidate()
+    if (!current || current.entry !== entry || current.policy !== policy) return
+    const blocked = await entry.check().catch(() => 'unknown' as const)
+    if (automaticUpdate !== entry || state.policy !== policy || state.applying || state.cooperating || document.hidden) return
+    if (blocked && (state.kind !== 'required' || blocked === 'unknown' && !state.recoveryFrom)) return blocked
+    attemptedAutomatically = release
+    await applyUpdate(entry.check, entry.recovery, true)
+  }).finally(() => {
+    automaticProbe = undefined
+    scheduleAutomaticUpdate()
+  })
+  return automaticProbe
+}
+
+function scheduleAutomaticUpdate() {
+  if (automaticTimer || automaticProbe || !automaticCandidate()) return
+  automaticTimer = setTimeout(() => {
     automaticTimer = undefined
-    automaticProbe = true
-    try {
-      if (automaticUpdate !== entry || state.policy !== policy || state.applying || state.cooperating || state.version !== 'current'
-        || document.hidden || navigator.onLine === false) return
-      const blocked = await entry.check().catch(() => 'unknown')
-      if (automaticUpdate !== entry || state.policy !== policy || state.applying || state.cooperating || document.hidden) return
-      if (blocked && (state.kind !== 'required' || blocked === 'unknown' && !state.recoveryFrom)) return
-      attemptedAutomatically = release
-      await applyUpdate(entry.check, entry.recovery, true)
-    } finally {
-      automaticProbe = false
-      scheduleAutomaticUpdate()
-    }
+    void probeAutomaticUpdate()
   }, 800)
+}
+
+export async function requestAppUpdate() {
+  clearTimeout(automaticTimer)
+  automaticTimer = undefined
+  await automaticProbe
+  await checkUpdate(true)
+  if (state.kind !== 'optional' || state.version !== 'current') return { latest: state.latest }
+  clearTimeout(automaticTimer)
+  automaticTimer = undefined
+  const blocked = await probeAutomaticUpdate()
+  return { latest: state.latest, blocked }
 }
 
 function updateFailure(issue: UpdateIssue, code: string, error?: unknown) {
@@ -434,7 +459,7 @@ async function receiveCooperation(event: MessageEvent) {
         }, data.deadline - Date.now()) }
       preparation = current
       holdUpdateWrites(true)
-      set({ cooperating: true, cooperationProgress: undefined })
+      set({ cooperating: true })
       const ready = await isPrepared(current)
       if (!ready) { releasePreparation(current); saveStored(cooperationKey, null, true) }
       reply(ready)
@@ -506,11 +531,15 @@ async function reportReopened() {
     if (!controller) return
     const request = { id: release.id, attempt: receipt.attempt, ticket: receipt.ticket }
     const reopened = runningRelease(release)
+    let lastProgress: Progress | undefined
     for (let poll = 0; poll < 12; poll++) {
       const { completed, total } = await askWorker(controller,
         { ...request, type: reopened && poll === 0 ? 'RELEASE_REOPENED' : 'RELEASE_PROGRESS' })
       if (typeof completed !== 'number' || typeof total !== 'number' || preparation || checkingProgress !== receipt.attempt) return
-      set({ cooperationProgress: { completed, total } })
+      if (lastProgress?.completed !== completed || lastProgress.total !== total) {
+        console.debug('Overload update window verification', completed, total)
+        lastProgress = { completed, total }
+      }
       if (completed === total) {
         saveStored(cooperationKey, null, true)
         return
@@ -538,7 +567,7 @@ export async function applyUpdate(checkSafety: SafetyCheck, recoveryOptions?: Re
   const recovery = !!state.recoveryFrom
   const retry = state.kind === 'required' && state.version === 'failed'
   const retryAfterClosingWindows = retry && state.issue === 'cooperation-blocked'
-  set({ version: 'checking', applying: true, issue: undefined, cooperationProgress: undefined })
+  set({ version: 'checking', applying: true, issue: undefined })
   let phase: UpdateIssue = 'policy'
   let navigating = false
   const fail = (issue: UpdateIssue, error?: unknown) => {

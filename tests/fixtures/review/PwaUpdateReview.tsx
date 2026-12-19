@@ -98,12 +98,12 @@ function UpdateFrame({ scenario, next }: { scenario: Scenario; next: string }) {
           updateAvailable={state.kind === 'optional'} onCheck={async () => {
             if (state.kind === 'optional') {
               setState(previous => ({ ...previous, prompt: true }))
-              return false
+              return { latest: false }
             }
             setState(previous => ({ ...previous, version: 'checking', issue: undefined }))
             await new Promise(resolve => window.setTimeout(resolve, 650))
             setState(previous => ({ ...previous, version: 'current' }))
-            return true
+            return { latest: true }
           }} />} />
     </AppShell>
   </AppUpdateView>

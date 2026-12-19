@@ -502,6 +502,12 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
 }
 export type WorkspaceActions = { switchWorkoutGeneration: (scope: Scope) => Promise<{ cleaned: boolean; settings?: WorkoutSettingsResponse }>; refreshTab: () => void; retryDeloadHome: () => void; canReload: (paint: () => Promise<boolean>, mode?: 'reload' | 'update') => Promise<boolean>; prepareRequiredUpdate: (stage: 'prepare' | 'verify') => Promise<boolean>; updateRecovery: () => Promise<UpdateRecovery | null>; flushMemos: () => Promise<boolean>; hasPendingLogout: () => Promise<boolean>; protectLogout: (mode: LogoutMode, submit: () => Promise<boolean>) => Promise<boolean> }
 
+function blocksHistory(state: OnlineState, demoDeviceId?: string | null) {
+  const active = state.active ?? (state.detail?.status === 'ACTIVE' ? state.detail : null)
+  return !!active && (!demoDeviceId || active.editorDeviceId === demoDeviceId)
+}
+const activeHistoryMessage = '진행 중인 운동을 마치면 기록을 확인할 수 있습니다.'
+
 export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, preparingTab, onTabPrepared, settingsReloadReady = false, catalogOpen = false, manufacturerOpen = false, routineFileMode, restOpen = false, restAlertsOpen = false, deloadSettingsOpen = false, onSettingsBack, onRestExitGuard }: {
   onExitGuard?: ExitGuardRegistration; tab?: AppTab; onNavigate?: (tab: AppTab, replace?: boolean, children?: Record<string, unknown>) => Promise<boolean>
   renderShell?: (content: ReactNode, focused: boolean, routineEditor: boolean, prepareCatalog: (open: () => void) => void, checkUpdateBlock: () => Promise<UpdateBlock | undefined>,
@@ -635,8 +641,9 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       const current = controller.getSnapshot()
       return current.userId === auth.userId && current.scope === state.scope && !current.revalidatingScope
         && (!current.scope || !retiredWorkoutScope(current.scope))
+        && (preparingTab !== 'history' || !blocksHistory(current, auth.publicDemoDeviceId))
     }, failed)
-  }, [onTabPrepared, controller, auth.userId, state.scope])
+  }, [onTabPrepared, controller, auth.userId, auth.publicDemoDeviceId, state.scope, preparingTab])
   const [permissionIssue, setPermissionIssue] = useState<string | null>(null)
   const [workoutRoute, setWorkoutRoute] = useScreenHistory<string | null>('workout-view:' + state.scope?.userId + ':' + state.scope?.dataGeneration, null)
   const [handoffEntry, setHandoffEntry] = useState<{ scope: Scope; id: string } | null>(null)
@@ -661,6 +668,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const [recordOpening, setRecordOpening] = useState<{ key: string; id: string; origin: unknown; trigger?: HTMLElement } | null>(null)
   const latestRecordRequest = useRef<typeof recordOpening>(null)
   const recordFeedback = useSuccessToast(accountReady ? 'record-open:' + tab : null)
+  const showRecordFeedback = recordFeedback.show
   const bootstrapRecovery = useReadRecoveryToast(auth.status === 'authenticated' && !auth.accountOpen ? auth.userId + ':' + tab : null,
     state.status === 'loading' ? 'pending' : state.issue ? 'failed' : state.data ? 'ready' : 'pending')
   useLayoutEffect(() => {
@@ -735,15 +743,18 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const preparingHistory = preparingTab === 'history' && !training.schedulePending
   const initialReadFailed = !state.data && !!state.issue && state.status !== 'loading' && !state.revalidatingScope
   const routineRootReady = tabReadsEnabled && !!state.data && !state.busy && !training.loading && !training.busy
-  const activeBlocksHistory = session?.status === 'ACTIVE' && !sharedWorkoutBusy
+  const activeBlocksHistory = blocksHistory(state, auth.publicDemoDeviceId)
   const historyBlocked = tabReadsEnabled && activeBlocksHistory
   useLayoutEffect(() => {
     if (preparingTab === 'routines') reportTabReady((deloadView && !!period || routineRootReady) || initialReadFailed)
     if (preparingHome && !deloadView && !state.data) reportTabReady(initialReadFailed)
     if (preparingTab === 'history' && (!state.scope || historyBlocked || !preparingHistory)) {
-      reportTabReady(historyBlocked || initialReadFailed)
+      if (historyBlocked) {
+        showRecordFeedback(activeHistoryMessage, 'info')
+        reportTabReady(false, true)
+      } else reportTabReady(initialReadFailed)
     }
-  }, [preparingTab, preparingHome, preparingHistory, routineRootReady, initialReadFailed, historyBlocked, state.data, state.scope, reportTabReady, deloadView, period])
+  }, [preparingTab, preparingHome, preparingHistory, routineRootReady, initialReadFailed, historyBlocked, state.data, state.scope, reportTabReady, deloadView, period, showRecordFeedback])
   const generalReady = useCallback((ready: boolean) => {
     if (!ready || !periodKey || preparingGeneral !== periodKey || tab !== 'home') return
     setGeneralPeriod(periodKey)
@@ -1212,6 +1223,13 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     return saved && current
   }
   const navigate = async (next: AppTab) => onNavigate ? onNavigate(next) : flush()
+  const openHistory = () => {
+    if (blocksHistory(controller.getSnapshot(), authentication.getSnapshot().publicDemoDeviceId)) {
+      recordFeedback.show(activeHistoryMessage, 'info')
+      return
+    }
+    void onNavigate?.('history', false, { ['records:' + state.scope?.userId + ':' + state.scope?.dataGeneration]: 'history' })
+  }
   const openRecord = async (id: string) => {
     const entry = window.history.state?.overloadNavigation
     const active = document.activeElement
@@ -1330,7 +1348,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       startUnconfirmed={state.startUnconfirmed} issueDetails={homeStartIssue ? undefined : state.issueDetails} retryAt={state.retryAt}
       startIssueTone={homeStartIssue || state.issueCode === 'ROUTINE_VERSION_CONFLICT' ? 'warning' : undefined}
       issue={homeStartIssue ?? (state.readIssue ? null : state.issue)} readIssue={state.readIssue ? state.issue : null}
-      onInvalid={controller.invalidateScope} onHistory={() => { void onNavigate?.('history', false, { ['records:' + state.scope?.userId + ':' + state.scope?.dataGeneration]: 'history' }) }} onNavigate={next => void navigate(next)} onOpen={id => void openRecord(id)} onResume={() => void runHomeAction('resume', resume)} onRetry={() => void runHomeAction('retry', startWorkout)}
+      onInvalid={controller.invalidateScope} onHistory={openHistory} onNavigate={next => void navigate(next)} onOpen={id => void openRecord(id)} onResume={() => void runHomeAction('resume', resume)} onRetry={() => void runHomeAction('retry', startWorkout)}
       onStart={routine => runHomeAction('start', async () => {
           const before = controller.getSnapshot(), origin = window.history.state?.overloadNavigation
           if (!canStartFromHome.current || before.busy || before.active || before.attempt || before.routineRefreshes.has(routine.id) || !await flush()) return
@@ -1387,7 +1405,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
         onRetryStart={deloadAttempt ? () => void retryDeloadStart() : undefined} action={homeAction}
         progress={state.active && !starting ? activeWorkoutProgress(state.active, homeWorkout, state.data.exercises) : undefined}
         sharedWorkoutBusy={sharedWorkoutBusy} onResume={() => void runHomeAction('resume', resume)} onRefresh={refreshTab}
-        onOpen={id => void openRecord(id)} onHistory={() => void onNavigate?.('history', false, { ['records:' + state.scope?.userId + ':' + state.scope?.dataGeneration]: 'history' })}
+        onOpen={id => void openRecord(id)} onHistory={openHistory}
         startIssue={state.issue ?? (!training.loading && training.protection !== 'ACTIVE' ? training.issue : undefined)} recentRecords={deloadRecent} />
     </div>}
     {(!localOnly || preserveDrafts) && <div hidden={!offlineMemoEditor && (!visible || localOnly || focused || workoutLoading || recordFocused || tab !== 'routines' || deloadView)}>
@@ -1398,7 +1416,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
 
     <div ref={tab === 'history' ? recordList : undefined} hidden={!historyVisible}
       data-tab-overview={(!state.scope || activeBlocksHistory) || undefined}>{retainOnlineViews && !localOnly &&
-      (activeBlocksHistory ? <StatusNotice>진행 중인 운동을 마치면 기록을 확인할 수 있습니다.</StatusNotice>
+      (activeBlocksHistory ? <StatusNotice>{activeHistoryMessage}</StatusNotice>
         : state.scope ? <StatisticsPanel enabled={accountReady && visit.history || tabReadsEnabled && preparingHistory} visible={historyVisible || preparingHistory} deletedRecords={state.deletedRecords} key={'statistics:' + state.scope.userId + ':' + state.scope.dataGeneration} api={statistics} scope={state.scope} refreshRef={historyRefresh}
           onNavigationReady={preparingHistory ? reportTabReady : undefined}
           sessionScope={period && !generalView ? 'DELOAD' : 'GENERAL'} generalViewReadOnly={period?.status === 'ACTIVE' && generalView}

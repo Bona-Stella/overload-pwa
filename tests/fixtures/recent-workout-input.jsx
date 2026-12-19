@@ -13,6 +13,8 @@ import { EquipmentFields } from '../../src/features/workout-online/EquipmentFiel
 import { CardioSearch } from '../../src/features/workout-online/CardioSearch.tsx'
 import { ExerciseSearch } from '../../src/features/workout-online/ExerciseSearch.tsx'
 import { CardioPlanFields } from '../../src/features/workout-online/CardioPlanFields.tsx'
+import { averageBpmEnabled } from '../../src/features/workout-online/average-bpm.ts'
+import { AppUpdateView } from '../../src/pwa/AppUpdateBoundary.tsx'
 import { CardioFocus } from '../../src/features/workout-flow/CardioFocus.tsx'
 import { emptyCardio, selectCardio } from '../../src/features/workout-online/cardio-draft.ts'
 import { cardioMeasurementDraft } from '../../src/features/workout-online/cardio-measurement.ts'
@@ -537,12 +539,61 @@ async function stairsCases() {
   check('stairs record displays actual time and hides obsolete heart rate',
     [...metrics.querySelectorAll('dt')].map(field => field.textContent), ['실제 활동 시간'])
 }
+async function cardioGoalHelpCase() {
+  const draft = { ...emptyCardio(), kind: 'TREADMILL', seconds: '60', cadence: { min: '150', max: '' } }
+  const rootNode = document.querySelector('#root')
+  flushSync(() => root.render(<CardioPlanFields value={draft} onChange={() => {}} />))
+  check('cadence precedes the disabled target heart rate',
+    [...rootNode.querySelectorAll('fieldset legend')].map(legend => legend.textContent.trim().split(' · ')[0]),
+    ['목표 케이던스(범위)', '목표 심박수(범위)'])
+  const help = rootNode.querySelector('button[aria-label="목표 심박수 도움말"]')
+  if (averageBpmEnabled) {
+    check('the privacy message is absent when average BPM is enabled', help === null, true)
+    return
+  }
+  help.click()
+  const popover = await until(() => document.getElementById(help.getAttribute('aria-controls')), 'target heart rate help')
+  const { left, right, top, bottom } = popover.getBoundingClientRect()
+  const title = help.getBoundingClientRect()
+  const range = help.closest('fieldset').querySelector('legend').nextElementSibling.getBoundingClientRect()
+  check('the shared help opens with the privacy message inside the mobile viewport',
+    [popover.textContent.trim(), left >= 0 && right <= innerWidth],
+    ['정식 버전 출시 전까지는 개인정보 보호를 위해 심박수 관련 기능을 비활성화하고 있습니다.', true])
+  check('heart rate help stays between the title and the minimum and maximum fields',
+    [top >= title.bottom - 1, bottom <= range.top + 1], [true, true])
+  help.click()
+  await until(() => !document.getElementById(help.getAttribute('aria-controls')), 'closed help')
+  check('closing help restores the original goal fields', help.getAttribute('aria-expanded'), 'false')
+}
+function updateWindowNoticeCase() {
+  const policy = { latestVersion: '0.15.23', minimumSupportedVersion: '0.13.0' }
+  for (const [kind, issue, completed, total] of [
+    ['current', undefined, 2, 2], ['optional', undefined, 1, 2],
+    ['required', 'cooperation-blocked', 0, 1], ['required', 'activation', 0, 2],
+  ]) {
+    const state = { kind, policy, issue, version: issue ? 'failed' : 'current', applying: false,
+      prompt: kind === 'optional', cooperationProgress: { completed, total } }
+    flushSync(() => root.render(<AppUpdateView key={kind + issue} currentVersion="0.15.22" state={state} onApply={() => {}}>
+      <span>실행 화면</span>
+    </AppUpdateView>))
+    const text = document.querySelector('#root').textContent
+    check(`update diagnostic is absent for ${kind} ${completed}/${total}`,
+      /개 창 중|개에서 업데이트를 확인했어요|나머지 창에서 앱 버전을 확인/.test(text), false)
+    if (kind === 'required') check(`required action remains for ${issue}`,
+      text.includes('업데이트가 필요합니다.') && text.includes('업데이트 다시 시도'), true)
+  }
+  flushSync(() => root.render(null))
+}
 try {
-  await staleDetailCase()
-  await workoutCases()
-  await lookupCases()
-  await assistanceCases()
-  await stairsCases()
+  if (!averageBpmEnabled && !new URLSearchParams(location.search).has('goals-only')) {
+    await staleDetailCase()
+    await workoutCases()
+    await lookupCases()
+    await assistanceCases()
+    await stairsCases()
+    updateWindowNoticeCase()
+  }
+  await cardioGoalHelpCase()
 } catch (error) {
   results.push({ name: 'fixture execution', error: error.stack + '\n' + document.body.innerText.slice(-400) })
 }

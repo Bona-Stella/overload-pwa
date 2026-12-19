@@ -417,7 +417,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
                 event.currentTarget.focus({ preventScroll: true })
                 setReplacement({ rowId })
               }} />
-            <EquipmentFields popover centered loadSemantics={w.loadSemantics} value={setting} manufacturers={manufacturers} allowReselect={equipmentPending} onChange={(value, field) => {
+            <EquipmentFields loadSemantics={w.loadSemantics} value={setting} manufacturers={manufacturers} allowReselect={equipmentPending} onChange={(value, field) => {
               const replacementId = newId()
               setWeights(values => values.map(current => {
                 if (weightRowId(current) !== rowId) return current

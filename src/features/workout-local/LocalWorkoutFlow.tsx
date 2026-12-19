@@ -71,7 +71,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   const [modalFailure, setModalFailure] = useState<{ target: Modal; message: string } | null>(null)
   if (modalFailure && modalFailure.target !== modal) setModalFailure(null)
   const [hiddenRecommendations,setHiddenRecommendations]=useState<Set<string>>(()=>new Set())
-  const [completedScroll, setCompletedScroll] = useState<{ exerciseId: string; top: number } | null>(null)
+  const [completedScroll, setCompletedScroll] = useState<{ exerciseId: string; top: number; starting?: boolean } | null>(null)
   const [exerciseScroll, setExerciseScroll] = useState<ExerciseScrollPosition | null>(null)
   const [memoOpen, setMemoOpen] = useState<Record<string, boolean>>({})
   const [restChange, setRestChange] = useState<{ key: string; kind: 'manual' | 'undo' } | null>(null)
@@ -103,8 +103,13 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   useEffect(() => {
     if (visible && recheckIssue) showFeedback(recheckIssue, 'error')
   }, [visible, recheckIssue, showFeedback])
+  const waitingForEditor = !state.writable && state.openFailure?.kind === 'lock'
+  useEffect(() => {
+    if (visible && waitingForEditor && !reopeningLocal) showFeedback('운동을 편집 중인 다른 창을 닫은 뒤 편집 권한을 다시 확인해 주세요.', 'info')
+  }, [visible, waitingForEditor, reopeningLocal, showFeedback])
   const weights = useMemo(() => state.workout ? flowWeights(state, suggestions, definitions) : [], [state, suggestions, definitions])
   const weight = weights.find(weight => weight.id === workout?.currentExerciseId)
+  const startedWeight = !!workout && !!weight && model.weightStarted(workout, weight.id)
   const nextSet = weight?.sets.find(set => !set.result)
   const completeWeight = !!weight && isWeightDone(weight)
   const changedCombination = !!workout && changedOriginalCombination(workout.initialPlan, workout.snapshot)
@@ -196,12 +201,14 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   }, [visible])
   useLayoutEffect(() => {
     if (!completedScroll || completedScroll.exerciseId !== workout?.currentExerciseId || !visible || awaitingReview) return
+    if (completedScroll.starting && !startedWeight) return
+    // The frame has committed the new memo order and measured its fixed controls before the layout read.
     const frame = requestAnimationFrame(() => {
-      revealWorkingWeight(clock.current, completedScroll.top)
+      revealWorkingWeight(clock.current, completedScroll.top, completedScroll.starting)
       setCompletedScroll(null)
     })
     return () => cancelAnimationFrame(frame)
-  }, [awaitingReview, completedScroll, visible, workout?.currentExerciseId])
+  }, [awaitingReview, completedScroll, startedWeight, visible, workout?.currentExerciseId])
   if (!workout) return null
   const id = workout.currentExerciseId
   const cardio = flowCardio(state, now)
@@ -216,7 +223,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   const intervalId = restKey(rest)
   const restScreen = visual.dim && intervalId && !editing && !blocked && !modal
     ? { exerciseId: id, intervalId, seconds: remaining } : undefined
-  const preparingWeight = !!weight && !completeWeight && !model.weightStarted(workout, id)
+  const preparingWeight = !!weight && !completeWeight && !startedWeight
   const preparing = !warmup && (preparingWeight || activity?.phase === 'ready')
   const allWeights = weights.every(isWeightDone)
   const clocks = sessionTimers(workout, now)
@@ -267,6 +274,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     if (scrollPosition) setExerciseScroll(scrollPosition)
     const saved = await act(w => { w.currentExerciseId = next }, modal === 'list')
     if (saved) {
+      if (next !== id) setMemoOpen(value => ({ ...value, [next + ':preparation']: true }))
       setModal(null)
       setEditing(false)
     } else if (scrollPosition) {
@@ -318,9 +326,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
       const next = controller.getSnapshot().workout
       if (saved && next && next.currentExerciseId !== id) {
         const destination = next.currentExerciseId
-        if (next.snapshot.appliedPlan.weightExercises.some(e => e.sessionExerciseId === destination) && !model.weightStarted(next, destination)) {
-          setMemoOpen(value => ({ ...value, [destination]: true }))
-        }
+        setMemoOpen(value => ({ ...value, [destination + ':preparation']: true }))
         setEditing(false)
         setExerciseScroll({ exerciseId: destination, top: 0 })
       }
@@ -359,9 +365,12 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     })
   }
   const startExercise = () => {
+    const startTop = window.scrollY
     void unlock()
     void act((w, at) => model.startExercise(w, id, at)).then(saved => {
-      if (saved && weight) setMemoOpen(value => ({ ...value, [id]: false }))
+      if (saved && weight && controller.getSnapshot().workout?.currentExerciseId === id) {
+        setCompletedScroll({ exerciseId: id, top: startTop, starting: true })
+      }
     })
   }
   const addSet = () => void act(w => {
@@ -411,7 +420,8 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   else if (finishRecovery) actions = finishAction
   else if (blocked && !finishInFlight) {
     const recheck = localOnly ? onReconnect : onReopenLocal ?? onRecheckSession
-    actions = recheck && <Button loading={reopeningLocal} onClick={recheck}>{localOnly ? '같은 계정 인증 다시 확인' : '서버 저장 상태 다시 확인'}</Button>
+    actions = recheck && <Button loading={reopeningLocal} onClick={recheck}>{localOnly ? '같은 계정 인증 다시 확인'
+      : waitingForEditor ? '편집 권한 다시 확인' : '서버 저장 상태 다시 확인'}</Button>
   }
   else if (warmup) actions = <Button variant="primary" data-click-action="warmup" onClick={() => {
     void unlock()
@@ -494,14 +504,16 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     const id = exercise.id
     const started = model.weightStarted(workout, id)
     const resting = model.restRemaining(workout, now, id) > 0
-    const open = memoOpen[id] ?? !started
+    const preparing = !!weight && !started && !resting && !isWeightDone(weight)
+    const memoKey = preparing ? id + ':preparation' : id
+    const open = memoOpen[memoKey] ?? preparing
     return <>
       {weight && <WeightFocus preview={preview} weight={weight} position={at + 1} manufacturers={manufacturers} deload={workout.initialPlan.routineId === null}
         description={exerciseDescription(definitions.find(d => d.id === weight.standardId) ?? { id: weight.standardId, name: weight.name, aliases: [] })}
-        preparing={!started && !resting && !isWeightDone(weight)}
+        preparing={preparing}
         resting={!started || resting || id === workout.currentExerciseId && endingRest}
         completionProtected={id === workout.currentExerciseId && restProtected} editing={!preview && editing}
-        memoOpen={open} onMemoToggle={() => setMemoOpen(value => ({ ...value, [id]: !open }))}
+        memoOpen={open} onMemoToggle={() => setMemoOpen(value => ({ ...value, [memoKey]: !open }))}
         memoContent={<CombinationMemo preview={preview} hiddenLabel compact exerciseId={weight.standardId} equipment={weight} active={visible && open && !preview} />}
         progressNote={workout.snapshot.sessionExercises.some(e => e.id === id && e.replacesInitialExerciseId) ? '대체 수행 ' + weight.sets.filter(s => s.result).length + '/' + weight.sets.length + '세트 · 원계획 슬롯 완료 인정은 서버 확인이 필요합니다.' : changedCombination ? '오늘만 조합 변경 · 공식 중량 검토 제외' : undefined}
         approvalNote={workout.approvalResults.some(r => r.sessionExerciseId === id && r.status === 'PENDING') ? '승인 확인 필요' : '승인 요청 상태 확인'}
@@ -549,7 +561,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
             return saved
           }} />}
           <Card><p className="muted small">변경은 이번 운동에만 적용됩니다. 완료 세트를 취소한 뒤 교체하거나 제외할 수 있습니다.</p>
-            <Button onClick={() => setModal('add')}>+ 다음 종목 추가</Button><Button onClick={() => setModal('cardio')}>+ 유산소 추가</Button>
+            <Button onClick={() => setModal('add')}>+ 다음 종목 추가</Button>
             <Button disabled={weight.sets.some(s => !!s.result)} onClick={() => setModal('replace')}>현재 종목 교체</Button>
             <Button variant="danger" disabled={weight.sets.some(s => !!s.result) || items.length < 2} onClick={() => setModal('remove')}>현재 종목 제외</Button>
           </Card></>} />}
@@ -558,7 +570,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
         onDraft={patch => { feedback.clearError(); controller.cardioDraft(id, patch) }}
         onCancelReview={() => void act(w => { if (w.timers[id]) w.timers[id].reviewing = false })}
         editTools={<Card><p className="muted small">이번 운동에만 적용됩니다. 제외하려면 진행 중인 측정을 멈추고, 완료한 기록은 먼저 취소해 주세요.</p>
-          <Button onClick={() => setModal('add')}>+ 종목 추가</Button><Button onClick={() => setModal('cardio')}>+ 유산소 추가</Button>
+          <Button onClick={() => setModal('add')}>+ 종목 추가</Button>
           <Button disabled={activity.phase === 'completed' || activity.phase === 'skipped'} onClick={() => setModal('edit-cardio')}>유산소 계획 편집</Button>
           <Button variant="danger" disabled={!!workout.snapshot.cardioResults.find(c => c.sessionActivityId === id) || activity.phase === 'running' || items.length < 2} onClick={() => setModal('remove')}>현재 종목 제외</Button></Card>} />}
     </>
