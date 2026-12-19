@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.42', date: '2026-12-19', notes: [
+    { title: '앱 업데이트', items: ['기존 앱의 시작 파일이 사라져도 업데이트 복구 화면을 열 수 있어요.', '이미 연결된 서비스 워커를 복구할 때 전환 메시지가 누락되어도 앱을 다시 열어요.'] },
+  ] },
+  { version: '0.15.41', date: '2026-12-19', notes: [
+    { title: '앱 업데이트', items: ['앱을 열어 둔 상태에서도 새 버전을 확인하고, 일시적인 다운로드 실패 뒤 자동으로 다시 시도해요.', '서비스 워커의 활성화가 확인되면 새 화면을 한 번 열어요.'] },
+  ] },
   { version: '0.15.40', date: '2026-12-19', notes: [
     { title: '디로딩 설정', items: ['권장 유효 주수와 적용률 슬라이더의 펼침·접힘, 드래그 및 초기화 움직임을 부드럽게 개선했어요.', '추천 분석 상태에 맞는 안내 문구를 자연스럽게 전환해요.'] },
   ] },

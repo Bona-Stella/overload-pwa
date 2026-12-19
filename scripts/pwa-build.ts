@@ -101,7 +101,7 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
       if (!Array.isArray(guard) || guard.length !== 1 || !('output' in guard[0])) throw new Error('Missing workout storage transition bundle')
       const chunk = guard[0].output.find(file => file.type === 'chunk')
       if (!chunk) throw new Error('Missing workout storage transition code')
-      const shell = { id, version, assets, workoutDatabaseVersion, workoutResumeFormat, previewPath }
+      const shell = { id, version, assets, appFiles, workoutDatabaseVersion, workoutResumeFormat, previewPath }
       await writeFile(resolve(directory, 'sw.js'), chunk.code + '\n' + template.replace('__SHELL_CONFIG__', JSON.stringify(shell)))
     },
   }

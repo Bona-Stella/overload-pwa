@@ -183,7 +183,8 @@ const template=readFileSync(new URL('../src/pwa/worker.js',import.meta.url),'utf
 function worker({version=5,previousSafe=true,wrongBytes=false,extraPaths=[],windows=[],minimumSupportedVersion='0.13.0'}={}){
   const events={},writes=[],deletes=[],net=[]
   const bytes='public immutable build bytes',digest=createHash('sha256').update(bytes).digest('hex')
-  const config={id:'test',workoutDatabaseVersion:5,assets:['/index.html','/assets/app.js',...extraPaths].map(path=>({path,sha256:digest}))}
+  const config={id:'test',workoutDatabaseVersion:5,appFiles:['/assets/app.js'],
+    assets:['/index.html','/assets/app.js',...extraPaths].map(path=>({path,sha256:digest}))}
   const store=new Map(),db={version,close(){},transaction(){return {}}}
   const workoutStorageTransition={workoutDatabaseName:'overload.workout.v1',isEarlierWorkoutStorage:version=>version>=2&&version<=4,
     appRecoveryPath,isAppVersion,readVersionPolicy,updateKind,workoutStores:[],hasWorkoutStorageLayout:()=>true,canUpgradeWorkoutStorage:async()=>previousSafe}
@@ -210,12 +211,27 @@ function worker({version=5,previousSafe=true,wrongBytes=false,extraPaths=[],wind
 test('worker precaches only digest-verified public assets with credentials omitted',async()=>{
   const w=worker();await w.install();assert.deepEqual(w.writes,['/index.html','/assets/app.js']);assert.equal(w.net[0].options.credentials,'omit');assert.equal(w.net[0].options.redirect,'error')
   for(const path of ['/api/v1/auth/session','/api/v1/workout-sessions','/oauth2/authorization/google','/auth/complete','https://accounts.google.com/','/?code=secret'])assert.equal(w.fetchPath(path,{mode:'navigate'}),undefined,path)
-  assert.ok(w.fetchPath('/',{mode:'navigate'}));assert.ok(w.fetchPath('/account',{mode:'navigate'}));assert.equal(w.fetchPath('/assets/app.js',{method:'POST'}),undefined)
+  assert.equal((await w.fetchPath('/',{mode:'navigate'})).status,200)
+  assert.equal((await w.fetchPath('/account',{mode:'navigate'})).status,200)
+  assert.equal(w.net.length,2)
+  assert.equal(w.fetchPath('/assets/app.js',{method:'POST'}),undefined)
 })
 test('wrong deployment/personalized bytes abort install BEFORE any cache write',async()=>{
   const w=worker({wrongBytes:true});await assert.rejects(w.install(),/differs/);assert.deepEqual(w.writes,[])
-  await assert.rejects(w.fetchPath('/', {mode:'navigate'}),/differs/)
+  const response=await w.fetchPath('/',{mode:'navigate'})
+  assert.equal(response.status,302)
+  assert.equal(response.headers.get('location'),'https://example.test/app-recovery.html')
+  assert.deepEqual(w.writes,[])
   assert.equal(w.net.at(-1).options.credentials,'omit')
+})
+test('normal navigation repairs missing shell entries when verified bytes still exist',async()=>{
+  const w=worker()
+  const response=await w.fetchPath('/',{mode:'navigate'})
+  assert.equal(await response.text(),'public immutable build bytes')
+  assert.deepEqual(w.writes.sort(),['/assets/app.js','/index.html'])
+  const reads=w.net.length
+  assert.equal((await w.fetchPath('/',{mode:'navigate'})).status,200)
+  assert.equal(w.net.length,reads)
 })
 test('worker bypasses video API and CDN even if included in the shell manifest',async()=>{
   const paths=['/api/v1/standard-exercises/demo-video','https://cdn.exercisedb.dev/videos/sample.mp4']

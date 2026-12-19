@@ -339,6 +339,27 @@ async function legacyNavigation() {
   }
   return Response.redirect(new URL(recoveryPath, self.location.origin).href, 302)
 }
+
+async function appDocument() {
+  try {
+    if (await needsLegacyRecovery()) return await legacyNavigation()
+    const cache = await caches.open(cacheName)
+    const load = async path => {
+      const saved = await cache.match(path)
+      if (saved) return saved
+      const response = await verifiedAsset(paths.get(path))
+      await cache.put(path, response.clone())
+      return response
+    }
+    const [document] = await Promise.all([load('/index.html'), ...shell.appFiles.map(load)])
+    return document
+  } catch {
+    // The old controller may have lost its shell after the origin stopped serving it.
+    // The same-origin recovery document runs the normal release and workout checks.
+    return Response.redirect(new URL(recoveryPath, self.location.origin).href, 302)
+  }
+}
+
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url)
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return
@@ -364,8 +385,6 @@ self.addEventListener('fetch', event => {
     })())
     return
   }
-  event.respondWith((async () => {
-    if (path === '/index.html' && event.request.mode === 'navigate' && await needsLegacyRecovery()) return legacyNavigation()
-    return (await (await caches.open(cacheName)).match(path)) ?? verifiedAsset(asset)
-  })())
+  if (path === '/index.html' && event.request.mode === 'navigate') event.respondWith(appDocument())
+  else event.respondWith((async () => (await caches.match(path, { cacheName })) ?? verifiedAsset(asset))())
 })

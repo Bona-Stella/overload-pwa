@@ -30,7 +30,9 @@ test('version verification, required policy persistence and guarded activation',
   const policyFailures = []
   const reads = []
   let activateError = false
-  const serviceWorker = { controller: {}, async register() { return registration } }
+  const serviceWorker = { controller: { postMessage(_message, [port]) {
+    port.postMessage({ id: 'a'.repeat(24), version: '0.1.0', activated: true })
+  } }, async register() { return registration } }
   const registration = Object.assign(new EventTarget(), { active: {}, waiting: null, installing: null, async update() {
     assert.fail('A running release does not need a blocking worker update check')
   } })
@@ -39,7 +41,8 @@ test('version verification, required policy persistence and guarded activation',
     return { getItem: key => items.get(key), setItem: (key, value) => items.set(key, value), removeItem: key => items.delete(key) }
   }
   Object.assign(globalThis, {
-    window: Object.assign(new EventTarget(), { isSecureContext: true, location: { reload: () => { reloads++ } } }),
+    window: Object.assign(new EventTarget(), { isSecureContext: true, setInterval: () => 0, setTimeout: () => 0,
+      location: { reload: () => { reloads++ } } }),
     document: Object.assign(new EventTarget(), {
       querySelector: () => ({ getAttribute: () => 'v0.1.0' }),
       querySelectorAll: () => currentFiles.map(path => ({ getAttribute: () => path })),
@@ -87,8 +90,9 @@ test('version verification, required policy persistence and guarded activation',
   assert.equal(pwaSnapshot().latest, false)
 
   policy = { ...policy, latestVersion: '0.3.0' }
-  assert.equal(await checkUpdate(), 'current')
+  assert.equal(await checkUpdate(), 'failed')
   assert.equal(pwaSnapshot().kind, 'optional')
+  assert.equal(pwaSnapshot().issue, 'release-mismatch')
   assert.equal(pwaSnapshot().latest, false)
 
   policy = { ...policy, minimumSupportedVersion: '0.2.0', updateRequired: true }

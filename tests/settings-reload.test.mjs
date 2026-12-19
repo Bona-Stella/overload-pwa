@@ -21,7 +21,7 @@ import { confirmedWorkoutForUpdate, localWorkout } from '../src/features/workout
 import { acceptFinish, intendFinish, sealFinish, sealSnapshot } from '../src/features/workout-local/sync-state.ts'
 import { localKey } from '../src/features/workout-local/types.ts'
 import { supportInquiries, supportMailto, supportRecipient } from '../src/features/settings/support-email.ts'
-import { appRecoveryPath } from '../src/pwa/version-policy.ts'
+import { appRecoveryPath, compareVersions } from '../src/pwa/version-policy.ts'
 
 const marker = 'overload:settings-reload'
 const settingsTab = 'nav button[data-tab="settings"]'
@@ -104,6 +104,20 @@ test('PWA retries a transient policy read during automatic update', { timeout: 9
   t => runSettingsBrowser(t, 'auto-retry-policy'))
 test('PWA resumes an automatic update after failed policy reads and a successful foreground check', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-resume-policy'))
+test('PWA detects a release in an already open foreground app and retries a failed worker download', { timeout: 90_000 },
+  t => runSettingsBrowser(t, 'auto-retry-asset'))
+test('PWA switches once when controllerchange arrives without the cooperative commit message', { timeout: 90_000 },
+  t => runSettingsBrowser(t, 'auto-lost-commit'))
+test('PWA defers an optional update until the protected START request is resolved', { timeout: 90_000 },
+  t => runSettingsBrowser(t, 'auto-protected'))
+test('PWA recovers from the normal URL when the cached old document was removed', { timeout: 90_000 },
+  t => runSettingsBrowser(t, 'auto-missing-document'))
+test('PWA recovers from the normal URL when the old entry script is unavailable', { timeout: 90_000 },
+  t => runSettingsBrowser(t, 'auto-missing-entry'))
+test('PWA completes a claim of its existing controller even if the commit message is lost', { timeout: 90_000 },
+  t => runSettingsBrowser(t, 'auto-claim-lost-commit'))
+test('PWA waits for deployment metadata to agree and then applies without another manual check', { timeout: 90_000 },
+  t => runSettingsBrowser(t, 'auto-release-skew'))
 test('A same-origin Common UI Preview does not block the common review app update', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-preview-window'))
 test('Archived v0.13.1 updates an idle v4 database with no workout documents', { timeout: 90_000 }, t => {
@@ -192,6 +206,11 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
   const idleWindowsUpdate = mode === 'app-update-idle-windows' || partialWindowsUpdate
   const automaticUpdate = mode.startsWith('auto-')
   const activationOrder = mode === 'auto-activation-order'
+  const failedAssetUpdate = mode === 'auto-retry-asset'
+  const lostCommit = mode === 'auto-lost-commit'
+  const lostClaimCommit = mode === 'auto-claim-lost-commit'
+  const releaseSkew = mode === 'auto-release-skew'
+  const missingShell = mode === 'auto-missing-document' || mode === 'auto-missing-entry'
   const reviewPreviewWindow = mode === 'auto-preview-window'
   const reviewGeneration = mode === 'review-generation'
   const optionalUpdate = mode === 'app-update-optional' || recoveryUpdate
@@ -210,7 +229,10 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
   let releaseUnavailable = false
   let startupSessionFailures = 0
   let releaseReads = 0
+  let recoveryReads = 0
   let activationStarted = false
+  let assetUnavailable = failedAssetUpdate
+  let failedAssetReads = 0
   let finishActivation
   const gates = new Map()
   const requests = []
@@ -547,6 +569,11 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       releaseReads++
       if (releaseUnavailable) return res.writeHead(503).end()
     }
+    if (path === '/app-recovery.html' && !url.searchParams.has('overload-release')) recoveryReads++
+    if (served === nextDirectory && assetUnavailable && path === '/index.html' && url.searchParams.has('overload-release')) {
+      failedAssetReads++
+      return res.writeHead(503).end()
+    }
     if ((workoutUpdate || v3Update) && path === '/other-update-window') {
       return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><title>Second update client</title>')
     }
@@ -558,6 +585,14 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
     const file = path === '/' || updateMode && path === '/account' ? '/index.html' : path
     try {
       let bytes = await readFile(join(served, file))
+      if (path === '/sw.js' && (lostClaimCommit || lostCommit && served === nextDirectory)) {
+        bytes = Buffer.concat([bytes, Buffer.from(`
+          const notify = notifyWindows
+          notifyWindows = (windows, message) => {
+            if (message.type !== 'COMMIT_RELEASE') notify(windows, message)
+          }
+        `)])
+      }
       if (activationOrder && path === '/sw.js' && served === nextDirectory) {
         bytes = Buffer.concat([bytes, Buffer.from(`
           // Model an engine that resolves skipWaiting when activation is requested.
@@ -679,7 +714,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       served ??= directory
     }
     const nextVersion = reviewTarget ? JSON.parse(await readFile(join(reviewTarget, 'release.json'), 'utf8')).version
-      : archived && !workoutUpdate ? packageVersion : currentVersion.replace(/\d+$/, patch => String(BigInt(patch) + 1n))
+      : archived && !workoutUpdate && compareVersions(packageVersion, currentVersion) > 0 ? packageVersion
+        : currentVersion.replace(/\d+$/, patch => String(BigInt(patch) + 1n))
     if (updateMode && !reviewTarget) {
       nextDirectory = await fixtureRelease((reviewPreviewWindow ? 'common-review-' : 'next-') + nextVersion, {
         ...(reviewPreviewWindow
@@ -1167,6 +1203,11 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
     }
     if (updateMode) {
       await send('Network.setBypassServiceWorker', { bypass: false })
+      if (failedAssetUpdate || releaseSkew) await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        const interval = window.setInterval.bind(window)
+        window.setInterval = (callback, milliseconds, ...args) => interval(
+          callback, milliseconds === 60_000 ? 1800 : milliseconds, ...args)
+      ` })
       if (activationOrder) await send('Page.addScriptToEvaluateOnNewDocument', { source: `
         const post = ServiceWorker.prototype.postMessage
         ServiceWorker.prototype.postMessage = function(message, ...rest) {
@@ -1242,6 +1283,24 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       }
 
       if (automaticUpdate) {
+        if (lostClaimCommit) {
+          const installedRelease = JSON.parse(await readFile(join(served, 'release.json'), 'utf8'))
+          const cache = JSON.stringify('overload-static-shell-v1-' + installedRelease.id)
+          const marker = JSON.stringify('/?overload-activated=' + installedRelease.id)
+          await verifyLatest()
+          assert.equal(await evaluate(`caches.open(${cache}).then(entry => entry.delete(${marker}))`), true)
+          const before = await evaluate('performance.timeOrigin')
+          await button('버전 확인', versionRow)
+          await afterNavigation(before)
+          await ready()
+          await openSettings()
+          assert.equal(await runningVersion(currentVersion), true)
+          assert.equal(await evaluate(`caches.open(${cache}).then(async entry => !!await entry.match(${marker}))`), true)
+          const reopened = await evaluate('performance.timeOrigin')
+          await verifyLatest()
+          assert.equal(await evaluate('performance.timeOrigin'), reopened)
+          return
+        }
         const protectedWorkout = mode === 'auto-protected'
         const activeWorkout = mode.endsWith('-active')
         const failure = mode === 'auto-retry'
@@ -1269,16 +1328,37 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
           await send('Page.bringToFront')
         }
         const previewOrigin = await preview?.('performance.timeOrigin')
+        if (missingShell) {
+          const oldRelease = JSON.parse(await readFile(join(served, 'release.json'), 'utf8'))
+          const removed = mode === 'auto-missing-document' ? '/index.html' : oldRelease.appFiles.find(path => path.endsWith('.js'))
+          assert.ok(removed)
+          assert.equal(await evaluate(`caches.open(${JSON.stringify('overload-static-shell-v1-' + oldRelease.id)})
+            .then(cache => cache.delete(${JSON.stringify(removed)}))`), true)
+          await idbRequest('meta', 'put', 'preserve this isolated value', 'fixture:missing-shell')
+        }
         latestVersion = nextVersion
         if (mode === 'auto-required' || failure) minimumSupportedVersion = nextVersion
-        if (!failure) served = nextDirectory
+        if (!failure && !releaseSkew) served = nextDirectory
         const before = await evaluate('performance.timeOrigin')
         if (retryPolicy || resumePolicy) {
           policyReadsBeforeFailure = 1
           remainingPolicyFailures = resumePolicy ? 2 : 1
         }
-        if (mode === 'auto-optional' || mode === 'auto-required') await nav()
-        else await button('버전 확인', versionRow)
+        if (missingShell || mode === 'auto-optional' || mode === 'auto-required') await nav()
+        else if (!failedAssetUpdate && !releaseSkew) await button('버전 확인', versionRow)
+        if (releaseSkew) {
+          await until(() => textIs('오류 상세'), 'policy and release disagreement is visible while the app stays usable')
+          assert.equal(await evaluate('performance.timeOrigin'), before)
+          assert.ok(await runningVersion(currentVersion))
+          served = nextDirectory
+        }
+        if (failedAssetUpdate) {
+          await until(() => textIs('오류 상세'), 'failed worker download in the foreground without manual version check')
+          assert.ok(failedAssetReads > 0)
+          assert.equal(await evaluate('performance.timeOrigin'), before)
+          assert.equal(await evaluate('navigator.onLine'), true)
+          assetUnavailable = false
+        }
         if (resumePolicy) {
           await until(() => textIs('오류 상세'), 'failed apply remains visible after the metadata retry')
           assert.equal(failedPolicyReads, 2)
@@ -1331,9 +1411,24 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
           // Simulate the existing START flow resolving its durable request.
           await idbRequest('startAttempts', 'delete', key)
         }
-        await afterNavigation(before)
+        try { await afterNavigation(before) } catch (error) {
+          throw new Error('Update state: ' + await evaluate('document.body.innerText'), { cause: error })
+        }
         if (retryPolicy) assert.equal(failedPolicyReads, 1)
+        if (missingShell) {
+          await until(() => evaluate(`location.pathname === '/' &&
+            document.querySelector('meta[name=overload-release]')?.content === 'v${nextVersion}'`), 'the recovery page returns to the app')
+          assert.equal(recoveryReads, 1)
+          assert.equal(await idbRequest('meta', 'get', 'fixture:missing-shell'), 'preserve this isolated value')
+        }
         await until(() => evaluate(`document.querySelector('meta[name=overload-release]')?.content === 'v${nextVersion}'`), 'startup activates the verified release')
+        const nextRelease = JSON.parse(await readFile(join(nextDirectory, 'release.json'), 'utf8'))
+        const actualWorker = await evaluate(`new Promise(resolve => {
+          const channel = new MessageChannel()
+          channel.port1.onmessage = event => { channel.port1.close(); resolve(event.data) }
+          navigator.serviceWorker.controller.postMessage({ type: 'GET_RELEASE' }, [channel.port2])
+        })`)
+        assert.deepEqual(actualWorker, { id: nextRelease.id, version: nextVersion, activated: true })
         await ready()
         await openSettings()
         assert.ok(await runningVersion(nextVersion))
