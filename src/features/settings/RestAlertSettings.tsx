@@ -2,7 +2,9 @@ import { Icon } from '../../components/icons/Icon.tsx'
 import { restAlertIcons } from '../../components/icons/rest-alert.tsx'
 import { restBandInfo } from '../../components/icons/settings.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { SettingsReveal } from '../../components/common-ui/SettingsReveal.tsx'
+import { ContinuousSettingsRange } from '../../components/common-ui/ContinuousSettingsRange.tsx'
 import { Dialog } from '../../components/Dialog.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
@@ -23,7 +25,7 @@ function RestAlertIcon({ name }: { name: IconName }) {
 }
 
 export function SwitchMark({ on }: { on: boolean }) {
-  return <span className={styles.switchMark} data-on={on || undefined} aria-hidden="true"><span />{on ? 'ON' : 'OFF'}</span>
+  return <span className={styles.switchMark} data-on={on || undefined} aria-hidden="true"><span /><b>{on ? 'ON' : 'OFF'}</b></span>
 }
 
 function AlertSection({ title, icon, checked, locked, pending, onToggle, onPlay, playing, playDisabled, children }: {
@@ -180,12 +182,12 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false, lo
     <RecordSubpageHeader title="휴식 타이머 알림" onBack={onBack} backLabel="설정으로" headingRef={title} />
     <Card className={styles.card}>
       <AlertSection title="화면 어둡게" icon="dim" checked={dim} locked={running} pending={locked} onToggle={() => update({ visual: dim ? 'off' : 'dim' })}>
-        {flash && <p>{visualChoiceNote}</p>}
-        {dim && <p>휴식이 시작되면 바로 화면을 어둡게 하고 남은 시간을 크게 보여줘요.</p>}
+        <SettingsReveal open={flash}><p>{visualChoiceNote}</p></SettingsReveal>
+        <SettingsReveal open={dim}><p>휴식이 시작되면 바로 화면을 어둡게 하고 남은 시간을 크게 보여줘요.</p></SettingsReveal>
       </AlertSection>
       <AlertSection title="화면 깜빡임" icon="flash" checked={flash} locked={running} pending={locked} onToggle={() => update({ visual: flash ? 'off' : 'flash' })}>
-        {dim && <p>{visualChoiceNote}</p>}
-        {flash && <>
+        <SettingsReveal open={dim}><p>{visualChoiceNote}</p></SettingsReveal>
+        <SettingsReveal open={flash}>
           <p>휴식 종료 전, 선택한 운동 화면 영역을 깜빡여 알려줘요.</p>
           <div className={styles.field}>
             <span>알림 표시 위치</span>
@@ -195,40 +197,37 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false, lo
             </div>
           </div>
           <Times label="깜빡임 시작 시점" options={[3, 5, 10] as const} selected={alerts.threshold} disabled={running} pending={locked} onSelect={threshold => update({ threshold })} />
-        </>}
+        </SettingsReveal>
       </AlertSection>
       <AlertSection title="효과음" icon="sound" checked={alerts.sound} locked={running} pending={locked} onToggle={() => update({ sound: !alerts.sound })}
         onPlay={() => void playSample(1)} playing={playingSample === 1} playDisabled={!alerts.sound || !alerts.volume}>
-        {(alerts.sound || alerts.middle) &&
+        <SettingsReveal open={alerts.sound || alerts.middle}>
           <label className={styles.volume}>
             <span>효과음 볼륨 <strong aria-hidden="true">{displayedVolume}%</strong></span>
-            <span><RestAlertIcon name="quiet" /><input type="range" aria-label="효과음 볼륨" aria-valuetext={`${displayedVolume}%`} min={0} max={100} step={5}
-              value={displayedVolume} disabled={running || locked} style={{ '--volume': displayedVolume / 100 } as CSSProperties}
-              onChange={event => { stopSample(); setVolumeDraft(event.currentTarget.valueAsNumber) }}
-              onPointerUp={event => commitVolume(event.currentTarget.valueAsNumber)}
-              onPointerCancel={event => commitVolume(event.currentTarget.valueAsNumber)}
-              onKeyUp={event => commitVolume(event.currentTarget.valueAsNumber)}
-              onBlur={event => commitVolume(event.currentTarget.valueAsNumber)} /><RestAlertIcon name="sound" /></span>
-          </label>}
-        {alerts.sound && <p>휴식 종료 전 마지막 5초에 효과음이 재생돼요.</p>}
+            <span><RestAlertIcon name="quiet" /><ContinuousSettingsRange label="효과음 볼륨" valueText={displayedVolume + '%'} min={0} max={100} step={5}
+              value={displayedVolume} disabled={running || locked || !(alerts.sound || alerts.middle)}
+              onChange={value => { stopSample(); setVolumeDraft(value) }} onCommit={commitVolume}
+              onCancel={() => setVolumeDraft(null)} /><RestAlertIcon name="sound" /></span>
+          </label></SettingsReveal>
+        <SettingsReveal open={alerts.sound}><p>휴식 종료 전 마지막 5초에 효과음이 재생돼요.</p></SettingsReveal>
       </AlertSection>
       <AlertSection title="중간 알림음" icon="middle" checked={alerts.middle} locked={running} pending={locked} onToggle={() => update({ middle: !alerts.middle })}
         onPlay={() => void playSample(3)} playing={playingSample === 3} playDisabled={!(alerts.sound || alerts.middle) || !alerts.volume}>
-        {alerts.middle && <Times label="휴식 종료 몇 초 전에 알릴까요?" options={REST_MIDDLE_OPTIONS} selected={alerts.middleAt} disabled={running} pending={locked}
-          onSelect={middleAt => update({ middleAt })} />}
+        <SettingsReveal open={alerts.middle}><Times label="휴식 종료 몇 초 전에 알릴까요?" options={REST_MIDDLE_OPTIONS} selected={alerts.middleAt} disabled={running} pending={locked}
+          onSelect={middleAt => update({ middleAt })} /></SettingsReveal>
       </AlertSection>
       <AlertSection title="휴식 테스트" checked={alerts.testMode} locked={running} pending={locked} onToggle={() => update({ testMode: !alerts.testMode })}>
-        <p>켜면 실제 운동의 휴식 시간이 12초로 적용됩니다.</p>
+        <div className={styles.staticDescription}><p>켜면 실제 운동의 휴식 시간이 12초로 적용됩니다.</p></div>
       </AlertSection>
     </Card>
     {saveIssue && <StatusNotice error>이 기기에서 휴식 테스트 설정을 저장하지 못했어요.</StatusNotice>}
     {children}
     {running && previewDim ? <div className={styles.previewButtonSpace} /> : previewButton}
     {playIssue && <StatusNotice>이 브라우저에서 효과음을 재생하지 못했어요.</StatusNotice>}
-    {(previewFlash || running && !previewDim || completed) && <Card ref={preview} className={styles.preview} aria-label="미리보기">
+    <SettingsReveal className={styles.previewFold} open={previewFlash || running && !previewDim || completed}><Card ref={preview} className={styles.preview} aria-label="미리보기">
       <div className={styles.previewHeading}><h2>미리보기</h2><span>{text}</span></div>
-      {previewFlash && <FlashPreview alerts={previewAlerts} seconds={running || completed ? seconds : previewAlerts.threshold} running={running} />}
-    </Card>}
+      <SettingsReveal className={styles.previewDetails} open={previewFlash}><FlashPreview alerts={previewAlerts} seconds={running || completed ? seconds : previewAlerts.threshold} running={running} /></SettingsReveal>
+    </Card></SettingsReveal>
     <p className={styles.note}><Icon icon={restBandInfo} /><span>효과음 크기는 기기 음량과 브라우저 환경의 영향을 받을 수 있어요.</span></p>
     {review && <p className={styles.note}>UI 검토용 설정입니다.</p>}
     {running && previewDim && <div className={styles.dimPreview}>

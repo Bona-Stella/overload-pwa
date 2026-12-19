@@ -97,8 +97,8 @@ try {
 
   await settingsOpen(a, '루틴 내보내기')
   await readyText(a, mixed.name, exp)
-  assert.deepEqual(await a.evaluate(`[...document.querySelectorAll('${settings.replace(':not([hidden])', '')} [aria-label="데이터 및 앱"] strong')].map(x=>x.textContent)`),
-    ['루틴 가져오기', '루틴 내보내기', '앱 새로고침'])
+  assert.deepEqual(await a.evaluate(`[...document.querySelectorAll('${settings.replace(':not([hidden])', '')} [aria-label="루틴 관리"] strong')].map(x=>x.textContent)`),
+    ['루틴 가져오기', '루틴 내보내기'])
   assert.equal(await button(a, exp, '루틴 0개 내보내기'), true)
   const memoToggle = `${exp} [role="switch"]`
   assert.equal(await a.evaluate(`document.querySelector('${memoToggle}').ariaChecked`), 'false')

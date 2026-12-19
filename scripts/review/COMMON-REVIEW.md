@@ -18,6 +18,14 @@ npm run review:common -- start --port 4175 --lan 192.168.0.9
 
 PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사용한다. 최초 실행 또는 명시적인 초기화 때 최신 스키마와 새 전용 표본을 적용한다. 게이트웨이 Node와 Spring Java는 호스트 프로세스이며 Spring·제어·DB 포트는 상태를 확인한다. 기존 실행 터미널을 유지한다. 소유 환경을 종료할 때는 다른 터미널에서 `npm run review:common -- stop`을 사용한다. 표준 스크립트는 게이트웨이와 Spring 및 자신이 시작한 DB 컨테이너만 중지하며 볼륨은 보존한다. 2026-12-02 V55 전환 당시의 4175 실행에는 기존 DB 중지 호출을 건너뛰는 실행별 보호가 적용됐다. [환경과 적용 이력](../../../overload-server/docs/engineering/test-environment.md#공통-4175)
 
+<a id="work-g04-review"></a>
+
+2026-12-19 WORK G-04를 [PC 4175](http://127.0.0.1:4175/)와 [LAN HTTPS 4176](https://192.168.0.3:4176/)에 v0.15.40으로 반영했다. 최소 지원 v0.15.37의 선택 업데이트이며 Worker `4c4d1d98a9c8952a24658310`, 두 주소의 Spring Health UP, 정적 자산 39개 해시 및 이전 진입 자산 2개를 확인했다. 기존 PostgreSQL 18.7·Flyway V86의 검증 대상 데이터와 로그인 세션 지문이 일치했다. [구현 및 검증](../../docs/engineering/frontend.md#work-g04-deload-status)
+
+<a id="work-g-review"></a>
+
+2026-12-19 WORK G 1차를 [PC 4175](http://127.0.0.1:4175/)와 [LAN HTTPS 4176](https://192.168.0.3:4176/)에 v0.15.39로 반영했다. 최소 지원 v0.15.37의 선택 업데이트이며 Worker `a9564efa7f2d366f6ae2af45`, 두 주소의 Spring Health UP과 정적 자산 39개 해시, 이전 진입 자산 2개를 확인했다. 기존 PostgreSQL 18.7·Flyway V86 및 확인한 사용자·운동 데이터 지문은 일치한다. [코드·검증 현황](../../docs/engineering/frontend.md#work-g-settings-status)
+
 <a id="work-f-review"></a>
 
 2026-12-19 WORK F를 [PC 4175](http://127.0.0.1:4175/)와 [LAN HTTPS 4176](https://192.168.0.3:4176/)에 v0.15.37로 반영했다. 최신·최소 지원 버전은 v0.15.37이며 Worker ID는 `909c29937147dd77eca8d945`다. 기존 PostgreSQL 18.7을 재사용해 V86의 방식·분할 제약만 확장했다. 두 주소에서 Spring Health UP, 정적 자산 39개 해시, 기존 v0.15.36 진입 자산 및 라이선스 29개를 확인했다. [검증과 데이터 보존](../../docs/engineering/reports/WORK-F-SETTINGS-DELOAD.md)

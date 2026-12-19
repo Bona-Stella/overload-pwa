@@ -1,6 +1,7 @@
 import { Icon } from '../components/icons/Icon.tsx'
 import { settingsIcons } from '../components/icons/settings.tsx'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { ReactNode } from 'react'
 import { Dialog } from '../components/Dialog.tsx'
 import { Button, Card } from '../components/ui.tsx'
 import { Toast } from '../components/common-ui/Toast.tsx'
@@ -31,20 +32,20 @@ function isIos() {
     navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 }
 
-export function PwaStatus({ review = false, hidden = false }: { review?: boolean; hidden?: boolean }) {
+export function PwaStatus({ review = false, hidden = false, leadingRow }: { review?: boolean; hidden?: boolean; leadingRow?: ReactNode }) {
   const state = useSyncExternalStore(subscribePwa, pwaSnapshot, pwaSnapshot)
   const standalone = useSyncExternalStore(subscribeDisplayMode, standaloneMode, () => false)
   const ios = isIos()
   return <PwaStatusView version={state.version} release={appVersion && `v${appVersion}`} standalone={standalone} ios={ios}
-    hidden={hidden} issueDetails={state.kind === 'required' ? undefined : state.issueDetails}
+    hidden={hidden} leadingRow={leadingRow} issueDetails={state.kind === 'required' ? undefined : state.issueDetails}
     updateAvailable={state.kind === 'optional' || !!state.recoveryFrom} onCheck={review || !import.meta.env.PROD ? undefined : requestAppUpdate}
     onInstall={!review && !ios && state.installable ? installApp : undefined} />
 }
 
-export function PwaStatusView({ version, release, standalone = false, ios = false, hidden = false, updateAvailable = false, issueDetails, onCheck, onInstall }: {
+export function PwaStatusView({ version, release, standalone = false, ios = false, hidden = false, updateAvailable = false, issueDetails, onCheck, onInstall, leadingRow }: {
   version: PwaVersion; release?: string; standalone?: boolean; ios?: boolean; hidden?: boolean; updateAvailable?: boolean
   onCheck?: () => Promise<{ latest: boolean; blocked?: UpdateBlock }>; onInstall?: () => Promise<void>
-  issueDetails?: ErrorDetailsData
+  issueDetails?: ErrorDetailsData; leadingRow?: ReactNode
 }) {
   const [installOpen, setInstallOpen] = useState(false)
   const [checked, setChecked] = useState(false)
@@ -84,6 +85,7 @@ export function PwaStatusView({ version, release, standalone = false, ios = fals
     try { await onInstall() } catch { feedback.show('설치 안내를 열지 못했어요. 브라우저의 설치 메뉴를 확인해 주세요.', 'error') }
   }
   return <Card className={styles.card} aria-label="앱 관리">
+    {leadingRow}
     {!standalone && <button type="button" className={styles.row} onClick={() => setInstallOpen(true)}>
       <span className={styles.icon} aria-hidden="true"><Icon icon={settingsIcons.phone} size={18} strokeWidth={1.65} /></span><strong>앱 설치</strong><span className={`${styles.action} ${styles.versionAction}`}>설치 안내 <Icon icon={chevronRight} size={15} /></span>
     </button>}

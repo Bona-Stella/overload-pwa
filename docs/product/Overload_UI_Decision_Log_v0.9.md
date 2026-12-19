@@ -1898,3 +1898,25 @@ R08~R13의 기록 달력은 기존 그리드를 공통 모달에서 열고 배�
 - F-08은 주 2일 상체·하체를 기존 서버 편성에 연결한다. F-12는 복귀 확인 후 일반 홈으로 직접 이동한다. [디로딩 설계](Overload_Deloading_Design_Specification_v1.8.md#4-선택-가능한-디로딩-방식)
 
 [시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#work-f-settings-visual) · [구현 현황](../engineering/frontend.md#work-f-settings-deload-status)
+
+<a id="work-g-settings"></a>
+
+## WORK G · 설정 메뉴 및 인터랙션
+
+- G-01은 계정, 운동 설정, 앱 관리, 루틴 관리, 서비스 지원, 서비스 정책, 삭제, 로그아웃 순으로 그룹을 구성한다. 앱 관리는 새로고침·설치·버전이며 설치형 앱에서는 설치를 숨긴다. 유산소 거리 자동 추정은 기존 계정별 기기 저장값을 공통 ON/OFF 스위치에서 직접 전환한다.
+- G-02 A~C는 공통 스위치, 휴식 타이머 하위 설정의 콘텐츠 높이·불투명도 및 뒤따르는 행, 효과음 볼륨의 연속 드래그와 기존 5% 단위 정렬을 전환한다. 움직임 줄이기를 지원한다. G-02 D의 디로딩 수치 슬라이더 공통화는 볼륨의 사용자 화면 검수 승인 후 진행한다.
+- G-03은 추천 분석의 ON·OFF 상태에서 안내 문구를 한 개씩 표시한다. 추천 분석 및 누적 주수 정책은 기존 계약을 따른다.
+
+[설정 메인](ui-ux.md#설정-메인) · [시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#work-g-settings-motion) · [구현 현황](../engineering/frontend.md#work-g-settings-status)
+
+<a id="work-g04-deload-motion"></a>
+
+## WORK G-04 · 디로딩 설정 인터랙션 확장
+
+WORK G의 스위치, 설정 영역 전환 및 볼륨 슬라이더는 사용자 화면 검수를 통과했다. 디로딩 설정에 같은 전환을 적용한다.
+
+- 추천 분석 스위치는 공통 `SwitchMark`를 사용한다. 분석 상태에 따른 한 안내 문구를 불투명도로 전환하며 기존 안내 영역 높이와 분석 저장·epoch 계약을 유지한다.
+- 권장 유효 주수·웨이트 중량·유산소 시간 및 속도의 네 입력은 공통 `ContinuousSettingsRange`를 사용한다. 드래그 중 원시 위치와 단계별 초안을 각각 반영하고 종료 시 유효 위치에 정렬한다. 카드별 초기화와 전체 기본값 복원은 기존 네 수치 초안의 경계에서 즉시 반영한다.
+- `SettingsReveal`의 실제 콘텐츠 높이 전환으로 이전 자체 FLIP을 대체한다. 펼친 입력의 높이와 후속 행의 문서 흐름을 함께 바꾸며 접힌 입력은 즉시 조작에서 제외한다. 기존 화살표도 같은 전환에 맞춘다. 동작 줄이기, 읽기 전용 항목, 계산 예시, 편집·저장·취소·충돌 확인은 기존 정책을 따른다.
+
+[화면 조작](ui-ux.md#work09-deload-settings-ux) · [시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#work-g04-deload-visual) · [구현 현황](../engineering/frontend.md#work-g04-deload-status)

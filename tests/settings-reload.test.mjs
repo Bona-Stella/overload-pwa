@@ -868,14 +868,42 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       await openSettings()
       assert.equal(await appActionsAligned(), true)
       assert.deepEqual(await evaluate(`(() => {
+        const main = document.querySelector(${JSON.stringify(settings)});
+        return [...main.querySelectorAll(':scope > section')].map(card => [...card.querySelectorAll('strong')].map(title => title.textContent));
+      })()`), [
+        ['내 계정'],
+        ['세트 사이 휴식', '휴식 타이머 알림', '유산소 거리 자동 추정', '운동 종목 보기', '사용 제조사 설정', '디로딩 설정'],
+        ['앱 새로고침', '앱 설치', '앱 버전'],
+        ['루틴 가져오기', '루틴 내보내기'],
+        ['공지사항', '고객지원'],
+        ['이용약관', '개인정보 처리방침'],
+        ['전체 운동 데이터 초기화', '회원 탈퇴'],
+      ])
+      const estimateSwitch = '[role="switch"][aria-label="유산소 거리 자동 추정"]'
+      assert.equal(await evaluate(`document.querySelector('${estimateSwitch}').ariaChecked`), 'false')
+      await evaluate(`document.querySelector('${estimateSwitch}').click()`)
+      assert.equal(await evaluate(`document.querySelector('${estimateSwitch}').ariaChecked`), 'true')
+      assert.ok(await evaluate(`Object.keys(localStorage).some(key => key.startsWith('overload.cardio-estimate.v1:') && localStorage.getItem(key) === 'on')`))
+      await evaluate(`Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })`)
+      await evaluate(`document.querySelector('${estimateSwitch}').click()`)
+      assert.equal(await evaluate(`document.querySelector('${estimateSwitch}').ariaChecked`), 'false')
+      assert.deepEqual(await evaluate(`(() => {
+        const card = document.querySelector('[aria-label="앱 관리"]');
+        return [...card.children].filter(row => row.querySelector('strong')).map(row => [row.querySelector('strong').textContent, getComputedStyle(row).borderTopWidth]);
+      })()`), [['앱 새로고침', '0px'], ['앱 버전', '1px']])
+      await evaluate(`delete navigator.standalone; document.querySelector('${estimateSwitch}').click()`)
+      await evaluate(`document.querySelector('${estimateSwitch}').click()`)
+      assert.equal(await appActionsAligned(), true)
+      assert.deepEqual(await evaluate(`(() => {
         const main = document.querySelector(${JSON.stringify(settings)})
         const row = [...main.querySelectorAll(${JSON.stringify(entry)})].find(button => button.querySelector('strong').textContent === '고객지원')
         return {
           entries: [...main.querySelectorAll('[aria-label="서비스 정보 메뉴"] button strong')].filter(title => title.textContent === '고객지원').length,
           supportTitle: row?.querySelector('strong')?.textContent,
           description: row?.querySelector('small')?.textContent,
-          afterApp: !!row?.closest('section').previousElementSibling?.querySelector('[aria-label="앱 관리"]'),
-          version: main.querySelector('[aria-label="앱 관리"] small')?.textContent,
+          afterApp: row?.closest('section').previousElementSibling?.ariaLabel === '루틴 관리' &&
+            row.closest('section').previousElementSibling.previousElementSibling?.ariaLabel === '앱 관리',
+          version: main.querySelector('[aria-label="앱 관리"] > div small')?.textContent,
           separate: [...main.querySelectorAll('strong')].some(el => ${JSON.stringify(inquiryTitles)}.includes(el.textContent)),
         }
       })()`), { entries: 1, supportTitle: '고객지원', description: '문의, 도움말 및 서비스 정보', afterApp: true, version: 'v' + currentVersion, separate: false })
@@ -1848,7 +1876,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       assert.equal(await evaluate(comparisonEntry), false)
       await click('권장 유효 주수')
       await until(() => evaluate(`(() => {
-        const input = document.querySelector('[data-open] input[type=range][aria-label="권장 유효 주수"]')
+        const input = document.querySelector('[data-open=true] input[type=range][aria-label="권장 유효 주수"]')
         if (!input) return false
         input.focus()
         return true
@@ -1879,6 +1907,16 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       assert.equal(await evaluate(`${navQuery}.querySelector('[aria-current=page]').dataset.tab`), 'settings')
       await click('디로딩 설정')
       await until(() => evaluate("document.querySelector('section[aria-label=\"디로딩 설정\"]')?.innerText.includes('12주')"), 'saved target on reentry')
+      const analysisMessage = () => evaluate(`document.querySelector('button[role="switch"][aria-label="디로딩 분석"]').parentElement.parentElement.querySelector('[data-open=true] p').textContent`)
+      assert.equal(await analysisMessage(), '운동 기록을 분석하여 디로딩을 추천해요.')
+      await evaluate(`(() => { const toggle = document.querySelector('button[role="switch"][aria-label="디로딩 분석"]'); toggle.click(); toggle.click() })()`)
+      await until(async () => await analysisMessage() === '분석을 다시 켜면 0주부터 시작해요.', 'disabled analysis message')
+      assert.equal(deloadSettings.length, 1)
+      assert.equal(deloadSettings[0].enabled, false)
+      await click('디로딩 분석')
+      await until(async () => await analysisMessage() === '운동 기록을 분석하여 디로딩을 추천해요.', 'enabled analysis message')
+      assert.equal(deloadSettings.length, 2)
+      assert.equal(deloadSettings[1].enabled, true)
       await evaluate('history.back()')
       await until(() => evaluate(`${navQuery}?.querySelector('[aria-current=page]')?.dataset.tab === 'settings'`), 'browser back restores navigation')
       return
@@ -3734,8 +3772,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         await nav()
         await ready()
         await openSettings()
-        assert.deepEqual(await evaluate(`[...document.querySelectorAll('[aria-label="데이터 및 앱"] button strong')].map(e => e.textContent)`),
-          ['루틴 가져오기', '루틴 내보내기', '앱 새로고침'])
+        assert.deepEqual(await evaluate(`[...document.querySelectorAll('[aria-label="루틴 관리"] button strong')].map(e => e.textContent)`),
+          ['루틴 가져오기', '루틴 내보내기'])
         assert.match(await icon(button('루틴 가져오기')), download)
         assert.match(await icon(button('루틴 내보내기')), upload)
         await click('루틴 내보내기')

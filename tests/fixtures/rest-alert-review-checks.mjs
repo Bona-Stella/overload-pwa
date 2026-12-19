@@ -62,7 +62,7 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   const dimOff = await icon('화면 어둡게'), flashOn = await icon('화면 깜빡임')
   const commonNote = '화면 어둡게와 화면 깜빡임은 동시에 사용할 수 없어요. 필요할 때 하나만 선택해 주세요.'
   const notices = () => evaluate(`['화면 어둡게', '화면 깜빡임'].map(title =>
-    [...document.querySelectorAll('section[aria-label="' + title + ' 설정"] > p')]
+    [...document.querySelectorAll('section[aria-label="' + title + ' 설정"] [data-settings-reveal][data-open="true"] p')]
       .filter(p => p.textContent === ${JSON.stringify(commonNote)}).length)`)
   assert.deepEqual(await notices(), [1, 0])
   await press('화면 깜빡임')
@@ -78,10 +78,106 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   assert.deepEqual(await notices(), [1, 0])
   assert.deepEqual(await icon('화면 어둡게'), dimOff)
   assert.deepEqual(await icon('화면 깜빡임'), flashOn)
+  // WORK G: sample actual rendered frames during a reversible layout transition.
+  await wait(() => evaluate(`(() => {
+    const panel = document.querySelector('[aria-label="화면 깜빡임 설정"] [data-open="true"]');
+    return panel.getBoundingClientRect().height > 100 && panel.getAnimations().length === 0;
+  })()`), 'flash panel settles before frame measurement')
+  // Headless Chromium can skip most of a 250ms CSS transition under CPU load.
+  // Slow the browser animation timeline only while recording intermediate frames.
+  await send('Animation.enable')
+  await send('Animation.setPlaybackRate', { playbackRate: 0.25 })
+  const frames = await evaluate(`(async () => {
+    const flash = document.querySelector('[aria-label="화면 깜빡임"][role="switch"]');
+    const panel = flash.closest('section').querySelector('[data-settings-reveal][data-open="true"]');
+    const next = document.querySelector('[aria-label="효과음 설정"]');
+    const thumb = flash.querySelector('[data-on] > span');
+    const samples = []; const at = () => [panel.getBoundingClientRect().height, next.getBoundingClientRect().top + scrollY, thumb.getBoundingClientRect().left];
+    window.scrollTo({ top: 0, behavior: 'instant' }); samples.push(at()); flash.click();
+    const start = performance.now();
+    do { await new Promise(requestAnimationFrame); samples.push(at()); }
+    while (performance.now() - start < 2500 && (getComputedStyle(panel).visibility !== 'hidden' || panel.getAnimations().length));
+    return { samples, inert: panel.inert, scroll: scrollY, hidden: getComputedStyle(panel).visibility };
+  })()`)
+  await send('Animation.setPlaybackRate', { playbackRate: 1 })
+  await send('Animation.disable')
+  assert.equal(frames.inert, true)
+  assert.equal(frames.hidden, 'hidden')
+  assert.equal(frames.scroll, 0)
+  assert.ok(frames.samples[0][0] > 100 && frames.samples.at(-1)[0] < 1, 'flash controls collapse fully')
+  assert.ok(new Set(frames.samples.map(row => Math.round(row[0]))).size >= 3, `height interpolates across frames: ${JSON.stringify(frames.samples)}`)
+  assert.ok(new Set(frames.samples.map(row => Math.round(row[1]))).size >= 3, 'following section moves in normal flow')
+  assert.ok(Math.abs(frames.samples[0][2] - frames.samples.at(-1)[2]) > 5, 'shared switch handle moves')
+  await press('화면 깜빡임')
+  await wait(() => evaluate(`document.querySelector('[aria-label="화면 깜빡임 설정"] [data-open="true"]').getBoundingClientRect().height > 100`), 'flash reopens')
+  await evaluate(`new Promise(resolve => setTimeout(resolve, 280))`)
+  // Reversing a running transition never leaves a focusable closed control.
+  await evaluate(`(async () => { const b = document.querySelector('[aria-label="화면 깜빡임"][role="switch"]'); b.click(); await new Promise(requestAnimationFrame); b.click(); })()`)
+  await wait(() => evaluate(`document.querySelector('[aria-label="화면 깜빡임"][role="switch"]').ariaChecked === 'true'`), 'rapid reverse ends open')
+  const rangeSelector = `${page} input[type=range]`
+  const point = ratio => evaluate(`(() => {
+    const input = document.querySelector('${rangeSelector}'); input.scrollIntoView({block:'center'});
+    const r = input.getBoundingClientRect(); return {x: r.left + 10 + (r.width - 20) * ${ratio}, y: r.top + r.height / 2};
+  })()`)
+  const readRange = () => evaluate(`(() => { const input = document.querySelector('${rangeSelector}');
+    const range = input.parentElement, thumb = range.children[1].getBoundingClientRect(), box = input.getBoundingClientRect();
+    return { value: +input.value, text: input.getAttribute('aria-valuetext'), fraction: (thumb.x + thumb.width/2 - box.left - 10)/(box.width - 20), dragging: range.hasAttribute('data-range-dragging') };
+  })()`)
+  await verifyWidth(1280)
+  const startPoint = await point(.31), movePoint = await point(.32), finalPoint = await point(.634)
+  await send('Input.dispatchMouseEvent', {type:'mousePressed', ...startPoint, button:'left', buttons:1, clickCount:1})
+  const first = await readRange()
+  assert.equal(first.value, 30); assert.ok(first.dragging); assert.ok(Math.abs(first.fraction - .31) < .01)
+  await send('Input.dispatchMouseEvent', {type:'mouseMoved', ...movePoint, button:'left', buttons:1})
+  const second = await readRange()
+  assert.equal(second.value, 30); assert.ok(second.fraction > first.fraction + .003)
+  await send('Input.dispatchMouseEvent', {type:'mouseMoved', ...finalPoint, button:'left', buttons:1})
+  assert.ok(Math.abs((await readRange()).fraction - .634) < .01)
+  await send('Input.dispatchMouseEvent', {type:'mouseReleased', ...finalPoint, button:'left', clickCount:1})
+  await wait(async () => { const r = await readRange(); return !r.dragging && r.text === '65%' && Math.abs(r.fraction - .65) < .002 }, 'mouse settles at 65%')
+  await verifyWidth(393)
+  const phoneStart = await point(.65), phoneEnd = await point(.423)
+  await send('Emulation.setTouchEmulationEnabled', {enabled:true})
+  await send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[phoneStart]})
+  await send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[phoneEnd]})
+  await wait(async () => { const r = await readRange(); return r.dragging && Math.abs(r.fraction - .423) < .02 }, 'touch moves continuously')
+  await send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]})
+  await wait(async () => { const r = await readRange(); return !r.dragging && r.text === '40%' && Math.abs(r.fraction - .4) < .002 }, 'touch settles at 40%')
+  const tapPoint = await point(.48)
+  await send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[tapPoint]})
+  await send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]})
+  await wait(async () => { const r = await readRange(); return !r.dragging && r.text === '50%' && Math.abs(r.fraction - .5) < .002 }, 'track tap settles at 50%')
+  const resetPoint = await point(.4)
+  await send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[resetPoint]})
+  await send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]})
+  await wait(async () => { const r = await readRange(); return !r.dragging && r.text === '40%' && Math.abs(r.fraction - .4) < .002 }, 'track tap settles at 40%')
+  const verticalStart = await point(.8)
+  await send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[verticalStart]})
+  await send('Input.dispatchTouchEvent', {type:'touchMove', touchPoints:[{x:verticalStart.x, y:verticalStart.y - 60}]})
+  await send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]})
+  await send('Emulation.setTouchEmulationEnabled', {enabled:false})
+  assert.equal((await readRange()).text, '40%', 'vertical scrolling does not change the volume')
+  await evaluate(`document.querySelector('${rangeSelector}').focus({preventScroll:true})`)
+  await send('Input.dispatchKeyEvent', {type:'rawKeyDown', key:'ArrowLeft', code:'ArrowLeft', windowsVirtualKeyCode:37})
+  await send('Input.dispatchKeyEvent', {type:'keyUp', key:'ArrowLeft', code:'ArrowLeft', windowsVirtualKeyCode:37})
+  await wait(async () => (await readRange()).text === '35%', 'keyboard retains 5% step')
+  const interrupted = await point(.6)
+  await send('Input.dispatchMouseEvent', {type:'mousePressed', ...interrupted, button:'left', buttons:1, clickCount:1})
+  assert.equal((await readRange()).value, 60)
+  await press('효과음')
+  await send('Input.dispatchMouseEvent', {type:'mouseReleased', ...interrupted, button:'left', clickCount:1})
+  await press('효과음')
+  await wait(async () => { const r = await readRange(); return !r.dragging && r.text === '35%' && Math.abs(r.fraction - .35) < .002 },
+    'disabling a range during a drag restores the saved volume')
+  await motion('reduce')
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('[data-settings-reveal]')).transitionDuration`), '0s')
+  assert.equal(await evaluate(`getComputedStyle(document.querySelector('${rangeSelector}').parentElement.children[1]).transitionDuration`), '0s')
+  await motion('no-preference')
+  await screenshot('work-g-volume-393')
   await set(`${page} input[type=range]`, '35')
   await evaluate(`document.querySelector('${page} input[type=range]').dispatchEvent(new KeyboardEvent('keyup', {key: 'ArrowLeft', bubbles: true}))`)
   await left('35%')
-  assert.deepEqual(await evaluate(`(()=>{const e=document.querySelector('${page} input[type=range]');return [e.getAttribute('aria-valuetext'),getComputedStyle(e).getPropertyValue('--volume').trim()]})()`), ['35%', '0.35'])
+  assert.deepEqual(await evaluate(`(()=>{const e=document.querySelector('${page} input[type=range]');return [e.getAttribute('aria-valuetext'),getComputedStyle(e).getPropertyValue('--range-position').trim()]})()`), ['35%', '0.35'])
   await observeSampleStart('효과음'); await listen('효과음 미리듣기')
   await wait(async () => await tones() === 1, 'single rest tone').catch(async error => {
     throw new Error(`Rest tone did not play (${await tones()} tones, sound ${await heads('효과음')}): ${await evaluate(`document.querySelector(${JSON.stringify(page)})?.innerText`)}`, { cause: error })
@@ -95,7 +191,7 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   await evaluate(`void (window.reviewVolume = document.querySelector('${slider}'))`)
   const volume = () => evaluate(`(() => {
     const input = document.querySelector('${slider}'), style = getComputedStyle(input);
-    return [input === window.reviewVolume, input.value, style.opacity, style.getPropertyValue('--track'),
+    return [input === window.reviewVolume, input.value, style.opacity, style.getPropertyValue('--range-position'),
       getComputedStyle(input, '::-webkit-slider-thumb').backgroundColor];
   })()`)
   const previousVolume = await volume()
@@ -138,7 +234,7 @@ export async function verifyRestAlerts({ send, evaluate, wait, click, set, body,
   assert.equal(await heads('중간 알림음'), 'true')
   assert.ok(await evaluate(`!!document.querySelector('${page} input[type=range]')`))
   await press('중간 알림음')
-  assert.ok(!await evaluate(`document.querySelector('${page} input[type=range]')`))
+  assert.ok(await evaluate(`document.querySelector('${page} input[type=range]').closest('[data-settings-reveal]').inert`))
   await press('중간 알림음')
   await press('효과음')
   assert.deepEqual(await icon('효과음'), soundOn)

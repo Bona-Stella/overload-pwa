@@ -1,0 +1,19 @@
+.reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  min-width: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows 250ms ease, opacity 200ms ease, visibility 0s 250ms;
+}
+.reveal[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+.clip { min-height: 0; min-width: 0; overflow: hidden; }
+.content { display: grid; gap: var(--reveal-gap, 10px); padding-block: var(--reveal-padding-top, 10px) var(--reveal-padding-bottom, 0px); min-width: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .reveal { transition: none; }
+}

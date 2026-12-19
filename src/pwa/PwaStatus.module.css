@@ -4,7 +4,7 @@
   width: 100%; min-height: 64px; padding: 0; border: 0; border-radius: 0;
   background: transparent; color: var(--text-primary); text-align: start;
 }
-.card .row + .row { border-top: 1px solid var(--border-subtle); }
+.card > .row:not(:first-child) { border-top: 1px solid var(--border-subtle); }
 .row strong { font-size: 14px; font-weight: 650; }
 .icon {
   display: grid; place-items: center; width: 36px; height: 36px;

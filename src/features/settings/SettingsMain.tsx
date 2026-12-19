@@ -14,6 +14,7 @@ import { PwaStatus } from '../../pwa/PwaStatus.tsx'
 import { useCardioEstimate } from './useCardioEstimate.ts'
 import type { AccountTier } from '../auth/api.ts'
 import styles from './SettingsMain.module.css'
+import { SwitchMark } from './RestAlertSettings.tsx'
 import { UnreadDot } from '../../components/common-ui/UnreadDot.tsx'
 
 type Click = MouseEventHandler<HTMLButtonElement>
@@ -70,20 +71,18 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
           else feedback.show('자동 추정 설정을 저장하지 못했어요.', 'error')
         }}>
         <SettingsRowContent icon="sliders" title="유산소 거리 자동 추정" description="실제 평균 속도와 활동 시간으로 계산" />
-        <span className={styles.estimateStatus} aria-hidden="true">{estimate ? '켜짐' : '꺼짐'}</span>
+        <SwitchMark on={estimate} />
       </button>}
       <SettingsRow icon="weight" title="운동 종목 보기" description="운동 이름과 별칭으로 검색" onClick={onCatalog} busy={busy} />
       {onManufacturers && <SettingsRow icon="manufacturer" title="사용 제조사 설정" description="장비 선택 목록에 표시할 제조사" onClick={onManufacturers} busy={busy} />}
       <SettingsRow icon="sliders" title="디로딩 설정" description="추천 분석 설정 · 적용률 안내" onClick={onDeload} busy={busy} pending={deloadPending} />
     </Card>
-    <div className={styles.dataCards}>
-      <Card className={styles.rows} aria-label="데이터 및 앱">
-        <SettingsRow icon="download" title="루틴 가져오기" description="JSON 파일을 새 루틴으로 추가" onClick={onRoutineImport} busy={busy} />
-        <SettingsRow icon="upload" title="루틴 내보내기" description="선택한 루틴을 JSON 파일로 저장" onClick={onRoutineExport} busy={busy} />
-        {onReload && <SettingsRow icon="refresh" title="앱 새로고침" description="현재 페이지 다시 열기" onClick={onReload} busy={busy} pending={reloadPending} />}
-      </Card>
-      {reviewPwa ?? <PwaStatus review={review} hidden={hidden} />}
-    </div>
+    {reviewPwa ?? <PwaStatus review={review} hidden={hidden}
+      leadingRow={onReload && <SettingsRow icon="refresh" title="앱 새로고침" description="현재 페이지 다시 열기" onClick={onReload} busy={busy} pending={reloadPending} />} />}
+    <Card className={styles.rows} aria-label="루틴 관리">
+      <SettingsRow icon="download" title="루틴 가져오기" description="JSON 파일을 새 루틴으로 추가" onClick={onRoutineImport} busy={busy} />
+      <SettingsRow icon="upload" title="루틴 내보내기" description="선택한 루틴을 JSON 파일로 저장" onClick={onRoutineExport} busy={busy} />
+    </Card>
     {(onSupport || onNotices) && <Card className={styles.rows} aria-label="서비스 정보 메뉴">
       {onNotices && <SettingsRow icon="bell" title="공지사항" description="서비스 운영 안내" onClick={onNotices} busy={busy} unread={unreadNotices} />}
       {onSupport && <SettingsRow icon="support" title="고객지원" description="문의, 도움말 및 서비스 정보" onClick={onSupport} busy={busy} wrapDescription />}

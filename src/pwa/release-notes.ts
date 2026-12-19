@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.40', date: '2026-12-19', notes: [
+    { title: '디로딩 설정', items: ['권장 유효 주수와 적용률 슬라이더의 펼침·접힘, 드래그 및 초기화 움직임을 부드럽게 개선했어요.', '추천 분석 상태에 맞는 안내 문구를 자연스럽게 전환해요.'] },
+  ] },
+  { version: '0.15.39', date: '2026-12-19', notes: [
+    { title: '설정', items: ['앱 관리 메뉴를 한 카드로 모았어요.', '설정 스위치와 휴식 타이머 알림의 펼침·접힘, 효과음 볼륨 조작을 부드럽게 개선했어요.', '디로딩 추천 분석 상태에 맞는 안내를 표시해요.'] },
+  ] },
   { version: '0.15.38', date: '2026-12-19', notes: [
     { title: '디로딩 설정', items: ['설정값의 오른쪽 위치와 디로딩 기간 카드의 행 여백을 맞췄어요.'] },
   ] },

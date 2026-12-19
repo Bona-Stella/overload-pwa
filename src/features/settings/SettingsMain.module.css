@@ -5,12 +5,11 @@
   border-radius: var(--radius-card-compact);
 }
 .page :global(button.outline).logout { color: var(--status-warning); border-color: var(--status-warning); }
-.dataCards { display: grid; gap: var(--card-gap-dense); min-width: 0; }
 .page .accountLink, .itemLayout {
   display: grid; align-items: center; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px;
 }
 .itemLayout[data-no-icon] { grid-template-columns: minmax(0, 1fr) auto; }
-.page .accountLink, .rows .row, .row[data-wrap-description] {
+.page .accountLink, .page .row, .rows .row, .row[data-wrap-description] {
   width: 100%; min-width: 0; padding: 0; border: 0; border-radius: 0;
   background: transparent; color: var(--text-primary); text-align: start;
 }
@@ -43,7 +42,7 @@
 }
 .accountStats svg { width: 14px; height: 14px; color: var(--accent-icon); }
 .page .rows { gap: 0; padding: 0 var(--card-padding); }
-.rows .row { min-height: 64px; }
+.page .row, .rows .row { min-height: 64px; }
 .rows a.row { text-decoration: none; }
 .rows .row + .row { border-top: 1px solid var(--border-subtle); }
 .rows .row[data-unavailable] { color: #b0b5bf; opacity: 1; }
@@ -64,7 +63,5 @@
 .row[data-danger] .text strong { color: #c6b0b7; }
 .accountLink > svg, .row > svg { width: 15px; height: 15px; color: #8e9caf; }
 .status { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
-.estimateStatus { color: var(--text-muted); font-size: 12px; }
-.row[aria-checked='true'] .estimateStatus { color: var(--accent); }
 .row:is([role='switch'], [data-wrap-description]) .text small { white-space: normal; }
 .logout svg { width: 16px; height: 16px; }

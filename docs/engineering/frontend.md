@@ -595,6 +595,24 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+<a id="work-g04-deload-status"></a>
+
+**2026-12-19 · WORK G-04 디로딩 설정 인터랙션 (v0.15.40).** WORK G 사용자 화면 검수 승인에 따라 디로딩의 네 범위 입력을 `ContinuousSettingsRange`로 연결하고 자체 `DeloadPolicyRange`의 제스처·애니메이션과 FLIP 위치 전환을 제거했다. 기존 44px 조작 영역·20px 강조색 손잡이·5px 트랙 및 폼 구조를 유지한다. `SettingsReveal`의 콘텐츠 높이 250ms·불투명도 200ms 전환과 `inert`를 적용한다. 추천 분석 안내는 실제 높이를 확보한 영역 안에서 상태에 맞게 불투명도를 바꾼다. 드래그 종료와 초기화의 정렬은 150ms다. 공통 범위 입력의 비활성·외부 수치 변경 시 진행 제스처를 정리하며 휴식 타이머의 미확정 볼륨은 저장값으로 복원한다. 서버 설정·계산·수치 및 버전 저장 계약과 로컬 형식은 기존 규칙을 따른다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#work-g04-deload-motion) · [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#work-g04-deload-visual)
+
+격리 Chromium에서 추천 분석 ON/OFF 및 안내 높이, 네 항목의 실제 연속 드래그·단계 정렬·키보드, 카드별·전체 초기화, 값과 계산 예시, 고정 저장 푸터 및 Safe Area, 접힘 중 입력 잠금, 스크롤·320/393/519/1280px 폭·양쪽 테마와 동작 줄이기를 확인했다. 실제 제품 셸에서 분석 토글 중복 조작의 단일 쓰기 및 최종 서버 응답, 디로딩 수치 저장·복귀 및 기존 설정 화면을 검증했다. 휴식 타이머 알림의 기존 F-56 회귀와 조작 중 비활성 시 저장 볼륨 복원 검사를 통과했다. TypeScript·ESLint·프로덕션 빌드와 관련 단위 검사 10건을 통과했다. 전체 FAST 755건 중 750건 통과, 실패 5건은 직전 WORK G에서 원래 HEAD에 재현했던 동일한 홈 로더·유산소 검사다. iPhone Safari 및 실제 설치형 PWA, 최종 체감 품질은 사용자 검수 대기다.
+
+PC 4175·LAN HTTPS 4176에 v0.15.39에서 v0.15.40으로 교체했다. 최소 지원 v0.15.37의 선택 업데이트다. 두 주소에서 Spring Health UP, Worker `4c4d1d98a9c8952a24658310`, 정적 자산 해시 39개 및 v0.15.39 진입 자산 2개를 확인했다. 배포된 4175 Common Preview에서도 네 슬라이더와 추천 분석 안내의 조작 검사를 통과했다. 동일 PostgreSQL 18.7·Flyway V86에서 운동 세션 105개, 수행 세트 1,310개, 로그인 세션 29개, 디로딩 분석 이력 48개를 포함한 10개 테이블의 배포 전후 지문이 일치했다. 로컬 초기화는 필요 없다. [공통 검수](../../scripts/review/COMMON-REVIEW.md#work-g04-review)
+
+<a id="work-g-settings-status"></a>
+
+**2026-12-19 · WORK G 설정 메뉴 및 인터랙션 (v0.15.39).** PWA HEAD `603eeaa`의 작업 트리에서 앱 관리와 루틴 관리 카드 순서를 정리하고 유산소 거리 자동 추정에 기존 `SwitchMark`를 사용한다. 공통 스위치는 180ms, `SettingsReveal`은 콘텐츠에 맞춘 높이 250ms 및 불투명도 200ms 전환과 즉시 `inert`, `ContinuousSettingsRange`는 드래그 없는 구간의 150ms 정렬을 사용한다. 볼륨의 5% 저장 단위와 계정별 알림 설정 계약을 유지한다. 추천 분석 안내는 상태별 한 문구를 표시한다. 기존 디로딩 수치 슬라이더는 WORK G 사용자 검수 승인 이후 공통화할 예정이다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#work-g-settings) · [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#work-g-settings-motion)
+
+격리 Chromium에서 휴식 타이머의 펼침·접힘 중 높이와 후속 행 위치 변화, 빠른 반전, 마우스·터치 연속 조작·5% 최종 정렬, 트랙 터치, 세로 스크롤과 키보드, 미리듣기 및 점멸 회귀를 확인했다. 제품 셸에서 전체 설정 카드 순서, 유산소 추정 기기 저장, 설치형 표시 조건 시뮬레이션, 일반·디로딩 강조 토큰, 추천 분석 문구와 기존 디로딩 설정 저장을 확인했다. 관련 단위 검사 10건, TypeScript·ESLint·프로덕션 빌드를 통과했다. 전체 FAST 755건 중 750건을 통과했다. 홈 로더·유산소 관련 5건과 F-74 루틴 상세 조회 실패 처리 검사는 변경 전 HEAD `603eeaa`에서도 동일하게 실패함을 확인했다. WORK G-04 착수 시 사용자 시각 검수를 승인받았다. 자동화의 iPhone Safari·실제 설치형 PWA 실기기 검증 기록은 없다.
+
+전체 통합 Preview는 설정 카드 및 설치 안내 구간을 통과하고 이후 운동 편집의 `+ 유산소 추가` 조작에서 시간 초과로 종료됐다. 이 검사 구간의 변경 전 HEAD 비교는 수행하지 않았다.
+
+PC 4175·LAN HTTPS 4176에서 v0.15.38 → v0.15.39, 최소 지원 v0.15.37의 선택 업데이트를 제공한다. 두 주소의 Spring Health UP, Worker `a9564efa7f2d366f6ae2af45`, 정적 자산 39개 해시와 기존 진입 자산 2개를 확인했다. 같은 PostgreSQL 18.7·Flyway V86 클러스터의 사용자·로그인 세션·루틴·일정·운동 세션 105개·수행 세트 1,310개·디로딩 기간·임시 계획 등 9개 테이블의 배포 전후 지문이 일치했다. 로컬 저장 형식 변경과 초기화는 필요 없다. [공통 검수](../../scripts/review/COMMON-REVIEW.md#work-g-review)
+
 <a id="work-f-settings-deload-status"></a>
 
 **2026-12-19 · WORK F 설정과 디로딩.** 설정은 기존 읽기 전용 행과 현재 모드 강조 토큰을 재사용한다. 공지는 서버의 분류·중요도·revision을 유지하고 중요 미확인만 기존 알림을 발생시킨다. 지원의 라이선스 목록과 원문은 번들에 포함된 패키지와 기존 Lucide·Google Sans 고지에서 함께 생성하며 Service Worker는 카탈로그 바이트도 확인한다. 일반·디로딩 홈의 오늘 루틴 카드는 공통 루틴 태그를 머리행에 표시한다. 완료 복귀 응답을 반영한 후 일반 홈을 표시한다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#work-f-settings-deload) · [공통 검수](../../scripts/review/COMMON-REVIEW.md#work-f-review)
