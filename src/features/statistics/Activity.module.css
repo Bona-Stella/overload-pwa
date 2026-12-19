@@ -1,13 +1,14 @@
 .page:global(.stack), .page :global(.record-statistics-body) { gap: var(--card-gap-independent); }
 .page :global(.app-card) { padding: var(--card-padding-statistics); }
-.page :global(.record-period[data-layout='activity']) { display: grid; margin: 0; }
-.page :global(.record-period-row) { grid-template-columns: 44px minmax(0,1fr) 44px 44px; gap: 4px; }
-.page :global(.record-period[data-layout='activity'] .record-period-row > button) { position: relative; min-width: 44px; min-height: 44px; height: auto; border: 0; border-radius: 5px; background: transparent; color: var(--text-primary); }
-.page :global(.record-period[data-layout='activity'] .record-period-row > button)::before { content: ''; position: absolute; inset: 0; margin: auto; width: 36px; height: 36px; box-sizing: border-box; border: 1px solid var(--border-subtle); border-radius: inherit; pointer-events: none; }
-.page :global(.record-period[data-layout='activity'] .record-period-row > button > svg) { position: relative; }
-.page :global(.record-period[data-layout='activity'] .record-period-row .record-calendar-trigger[aria-expanded='true']) { background: transparent; color: var(--on-accent); }
-.page :global(.record-period[data-layout='activity'] .record-period-row .record-calendar-trigger[aria-expanded='true'])::before { border-color: var(--accent); background: var(--accent); }
-.page :global(.record-period-row b) { min-width: 0; font-size: 14px; line-height: 1.5; white-space: nowrap; }
+.period:global(.record-period[data-layout='activity']) { display: grid; margin: 0; }
+.period:global(.app-card) { padding: var(--card-padding-statistics); }
+.period :global(.record-period-row) { grid-template-columns: 44px minmax(0,1fr) 44px 44px; gap: 4px; }
+.period:global(.record-period[data-layout='activity']) :global(.record-period-row > button) { position: relative; min-width: 44px; min-height: 44px; height: auto; border: 0; border-radius: 5px; background: transparent; color: var(--text-primary); }
+.period:global(.record-period[data-layout='activity']) :global(.record-period-row > button)::before { content: ''; position: absolute; inset: 0; margin: auto; width: 36px; height: 36px; box-sizing: border-box; border: 1px solid var(--border-subtle); border-radius: inherit; pointer-events: none; }
+.period:global(.record-period[data-layout='activity']) :global(.record-period-row > button > svg) { position: relative; }
+.period:global(.record-period[data-layout='activity']) :global(.record-period-row .record-calendar-trigger[aria-expanded='true']) { background: transparent; color: var(--on-accent); }
+.period:global(.record-period[data-layout='activity']) :global(.record-period-row .record-calendar-trigger[aria-expanded='true'])::before { border-color: var(--accent); background: var(--accent); }
+.period :global(.record-period-row b) { min-width: 0; font-size: 14px; line-height: 1.5; white-space: nowrap; }
 .summary { display: grid; gap: 10px; min-width: 0; }
 .sectionHeading { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
 .page .sectionHeading h2 { margin: 0; font-size: var(--type-heading-size); font-weight: var(--type-heading-weight); line-height: var(--type-heading-line); }
@@ -37,7 +38,6 @@
 .activityTrendPlot { display: block; font-size: 10px; fill: var(--text-muted); }
 .activityTrendPlot:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; border-radius: var(--radius-control); }
 .activityTrendHit { fill: transparent; }
-.activityTrendPoint[data-active='true'] .activityTrendHit { fill: var(--accent-soft); }
 .activityTrendTooltip { position: absolute; inset-block-start: 0; inset-inline-end: 0; max-inline-size: 100%; overflow-wrap: anywhere; white-space: normal; pointer-events: none; }
 .progress { height: 6px; background: var(--border-subtle); border-radius: 4px; overflow: hidden; }
 .progress > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }

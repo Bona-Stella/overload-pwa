@@ -9,7 +9,7 @@
 .icon { width: 15px; height: 15px; flex: none; }
 .iconBox {
   display: grid; place-items: center; width: 36px; height: 36px; flex: none;
-  border-radius: 10px; background: var(--surface-input); color: #9fbce3; font-weight: 750;
+  border-radius: 10px; background: var(--surface-input); color: var(--accent-icon); font-weight: 750;
 }
 .iconBox .icon { width: 18px; height: 18px; }
 .status { display: inline-flex; align-items: center; gap: 4px; flex: none; }
@@ -25,7 +25,7 @@
   min-height: 44px; padding: 6px 8px; border: var(--border-card);
   font-size: 13px; overflow-wrap: anywhere; transition: none;
 }
-.page .action[data-connect] { background: #2b3a51; }
+.page .action[data-connect] { background: var(--accent-tint); }
 .page .action:disabled:not([data-button-pending]) { background: var(--surface-input); border-color: var(--border-subtle); color: var(--text-muted); }
 .page .devices { padding-block: 0; }
 .page .devices .deviceLink { padding-inline: 0; border: 0; color: var(--text-primary); text-align: start; }

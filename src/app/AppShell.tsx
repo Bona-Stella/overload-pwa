@@ -148,7 +148,7 @@ export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authe
             <button type="button" data-tab={item.id}
               data-click-action={expandsMenu ? 'expand-tabs' : item.id}
               aria-label={expandsMenu ? '하단 메뉴 펼치기' : item.label}
-              aria-description={item.id === 'settings' && unreadNotices ? '미확인 공지' : undefined} aria-current={active ? 'page' : undefined}
+              aria-description={item.id === 'settings' && unreadNotices ? '미확인 중요 공지' : undefined} aria-current={active ? 'page' : undefined}
               aria-expanded={expandsMenu ? false : undefined} inert={hidden} aria-hidden={hidden || undefined} disabled={locked}
               data-button-pending={locked && !hidden || undefined}
               onPointerDown={expandedTabGuard.pointerDown} onPointerCancel={expandedTabGuard.pointerCancel}

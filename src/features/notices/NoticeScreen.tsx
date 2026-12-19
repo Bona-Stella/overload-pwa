@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
+import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { LegalBody } from '../auth/LegalScreen.tsx'
 import { legalPaths } from '../auth/legal-document.ts'
 import type { LegalDocument } from '../auth/legal-document.ts'
 import { SettingsRow } from '../settings/SettingsMain.tsx'
-import { noticeTypes } from './contract.ts'
+import { isUnreadImportantNotice, noticeTypes } from './contract.ts'
 import type { Notice, NoticeDetail } from './contract.ts'
 import settings from '../settings/SettingsMain.module.css'
 import legal from '../auth/LegalScreen.module.css'
@@ -39,7 +40,9 @@ export function NoticeListScreen({ items, loading, issue, onBack, onOpen, onRetr
       : <Button variant="secondary" shape="control" onClick={onRetry}>다시 확인</Button>)
       : !items.length ? <StatusNotice>등록된 공지사항이 없어요.</StatusNotice>
         : <Card className={settings.rows}>
-          {items.map(notice => <SettingsRow key={notice.id} title={notice.title} description={<Metadata notice={notice} />} unread={!notice.read}
+          {items.map(notice => <SettingsRow key={notice.id} title={notice.title} description={<Metadata notice={notice} />}
+            titleTag={notice.importance === 'IMPORTANT' ? <StatusTag kind="error" label="중요" /> : <StatusTag kind="neutral" label="일반" />}
+            unread={isUnreadImportantNotice(notice)}
             ref={node => { if (node) rows.current.set(notice.id, node); else rows.current.delete(notice.id) }}
             onClick={() => onOpen(notice.id)} />)}
         </Card>}

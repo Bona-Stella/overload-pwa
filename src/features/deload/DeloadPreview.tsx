@@ -18,7 +18,8 @@ import { addDays, dayOfWeek, weekdays } from '../home/model.ts'
 import { routineTags } from '../home/tags.ts'
 import { CardioGoalMetrics } from '../workout-online/CardioGoalRows.tsx'
 import { cardioGoalValues } from '../workout-online/cardio-draft.ts'
-import { ExerciseHeading, RoutineDetailTag } from '../workout-online/RoutineDetail.tsx'
+import { ExerciseHeading } from '../workout-online/RoutineDetail.tsx'
+import { RoutineTag } from '../../components/common-ui/RoutineTag.tsx'
 import type { GeneratedPlan, Period, PlanPreview } from './api.ts'
 import { datesBetween, deloadDateLabel, issueLabel, methodTitle, splitLabel } from './presentation.ts'
 import styles from './DeloadPreview.module.css'
@@ -128,7 +129,7 @@ function PreviewRoutines({ preview, sorted, identify, expanded, toggle, locked, 
           data-expanded={open || undefined}
           style={sorting.rowStyle('preview', index)}>
           <div className={styles.routineHeader}>
-            <h3><time dateTime={plan.date}>{deloadDateLabel(plan.date)}요일</time>{tag && <RoutineDetailTag tag={tag} uniform />}<span>{title}</span></h3>
+            <h3><time dateTime={plan.date}>{deloadDateLabel(plan.date)}요일</time>{tag && <RoutineTag tag={tag} uniform />}<span>{title}</span></h3>
             <DragOrderHandle disabled={plans.length < 2} aria-disabled={locked || undefined} aria-label={`${title} 순서 이동`}
               aria-keyshortcuts={plans.length > 1 ? 'ArrowUp ArrowDown' : undefined} {...(!locked && sorting.handleProps('preview', key, ids, index))} />
             <Button variant="quiet" shape="control" className={styles.collapse} aria-label={`${title} ${open ? '접기' : '펼치기'}`}
@@ -158,10 +159,10 @@ function RoutineComparison({ plan }: { plan: GeneratedPlan }) {
     <ComparisonLabels />
     {plan.weights.map((weight, index) => {
       const original = weight.original
-      const loadLabel = original.loadSemantics === 'ASSISTANCE' ? '보조 중량' : original.loadType === 'BODYWEIGHT' ? '추가 중량' : null
+      const assisted = original.loadSemantics === 'ASSISTANCE'
       return <div key={original.id} className={styles.exercise}>
         <div className={styles.exerciseHeading}><ExerciseHeading as="h4" index={index} name={original.exerciseName} />
-          {loadLabel && <small className="muted">{loadLabel}</small>}
+          {assisted && <small className="muted">보조 중량</small>}
         </div>
         <ComparisonValues weight original={weightSummary(original.approvedWeightKg ?? original.initialWeightKg, original)}
           target={weightSummary(weight.weightKg, weight)} />

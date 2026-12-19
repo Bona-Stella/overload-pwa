@@ -71,12 +71,13 @@ function uncertain(error: unknown) {
 type Props = {
   transport: WorkoutTransport; scope: Scope | null; enabled: boolean; training: TrainingSchedule; revision: string
   onInvalid: (error: unknown) => void; current: (scope: Scope) => boolean; prepareTransition: (scope: Scope) => Promise<boolean>
+  onReturnHome?: () => void
   readActive: (scope: Scope, signal: AbortSignal) => Promise<Session | null>
 }
 type Detail = { owner: string; key: string; value: EligibilityView }
 type FixedChange = { key: string; body: Change }
 type FixedStart = { key: string; body: StartInput }
-export function useDeloadControls({ transport, scope, enabled, training, revision, onInvalid, current, prepareTransition, readActive }: Props) {
+export function useDeloadControls({ transport, scope, enabled, training, revision, onInvalid, current, prepareTransition, readActive, onReturnHome }: Props) {
   const accountTier = useAccountTier()
   const [api] = useState(() => new DeloadApi(transport))
   const owner = scope ? scope.userId + ':' + scope.dataGeneration : ''
@@ -135,6 +136,10 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
     } else navigateToCurrentTabRoot(() => setDetail(false, true))
   }
   const preparingStartHome = !!startedPeriod?.openingHome && detailOpen
+  function returnHome() {
+    setDetail(false, true)
+    onReturnHome?.()
+  }
   async function run<T>(action: string, task: (scope: Scope, signal: AbortSignal) => Promise<T>,
     publish: (result: T) => void, fail?: (error: unknown) => void): Promise<boolean> {
     if (!scope || !enabled || writeFlight.current || !current(scope)) return false
@@ -259,7 +264,7 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
       if (!unconfirmed && errorCode(error) !== 'KNOWN_UNSAVED') training.refresh()
     })
   }
-  return { api, open, close, detailOpen, opening, present, readIssue: readIssue?.owner === owner ? readIssue.message : undefined,
+  return { api, open, close, returnHome, detailOpen, opening, present, readIssue: readIssue?.owner === owner ? readIssue.message : undefined,
     busy: busy?.owner === owner ? busy.action : null, issue: issue?.owner === owner ? issue : null,
     clearIssue: () => setIssue(null),
     startUncertain: startUncertain && !!fixedStart.current, changeUncertain: fixedChange.current ? changeUncertain : null,
@@ -271,6 +276,7 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
     }, ({ period }) => {
       setDetails(null)
       training.publishPeriod(period)
+      returnHome()
     }, () => training.refresh()),
     retryChange: () => retryChange.current?.(),
     end: (period: Period, action: 'complete' | 'cancel') => planChange(action, period, {},

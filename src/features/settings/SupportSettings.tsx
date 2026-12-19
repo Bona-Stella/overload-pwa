@@ -1,15 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Dialog } from '../../components/Dialog.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
+import { navigateBack, useScreenHistory } from '../../app/navigation.ts'
 import { copyText } from '../../components/common-ui/clipboard.ts'
 import { successFeedbackDuration } from '../../components/common-ui/Toast.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { settingsIcons } from '../../components/icons/settings.tsx'
 import { feedbackIcons } from '../../components/icons/feedback.tsx'
-import { Button, Card } from '../../components/ui.tsx'
+import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { releaseHistory } from '../../pwa/release-notes.ts'
 import { appVersion } from '../../pwa/version-policy.ts'
 import { SettingsLink, SettingsRow, SettingsRowContent } from './SettingsMain.tsx'
+import { OpenSourceLicenses } from './OpenSourceLicenses.tsx'
+import type { LicenseEntry } from './OpenSourceLicenses.tsx'
 import { supportFaq, supportGuide } from './support-content.ts'
 import { supportAddressLink, supportInquiries, supportMailto, supportRecipient } from './support-email.ts'
 import settings from './SettingsMain.module.css'
@@ -22,7 +25,20 @@ export function SupportSettings({ onBack, onNotices }: { onBack: () => void; onN
   const heading = useRef<HTMLHeadingElement>(null)
   const [documentTitle, setDocumentTitle] = useState<SupportDocument>()
   const [copyState, setCopyState] = useState<'copied' | 'manual'>()
-  useLayoutEffect(() => { heading.current?.focus({ preventScroll: true }) }, [])
+  const [licensePage, setLicensePage] = useScreenHistory<{ selected?: number } | null>('support-licenses', null)
+  const [licenses, setLicenses] = useState<LicenseEntry[] | null>(null)
+  const [licenseFailed, setLicenseFailed] = useState(false)
+  const licenseRead = useRef<AbortController | null>(null)
+  const licenseButton = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (licensePage) return
+    if (licenses) licenseButton.current?.focus()
+    else heading.current?.focus({ preventScroll: true })
+  }, [licensePage, licenses])
+  useEffect(() => () => {
+    licenseRead.current?.abort()
+    licenseRead.current = null
+  }, [])
   useEffect(() => {
     if (copyState !== 'copied') return
     const timer = setTimeout(() => setCopyState(undefined), successFeedbackDuration)
@@ -33,6 +49,36 @@ export function SupportSettings({ onBack, onNotices }: { onBack: () => void; onN
     if (!supportEmail) return
     setCopyState(await copyText(supportEmail) ? 'copied' : 'manual')
   }
+
+  const loadLicenses = useCallback(async (open: boolean) => {
+    if (licenseRead.current) return
+    const abort = new AbortController()
+    licenseRead.current = abort
+    try {
+      const response = await fetch('/licenses/catalog.json', { signal: abort.signal })
+      if (!response.ok) throw new Error('License catalog not available')
+      const entries: LicenseEntry[] = await response.json()
+      if (abort.signal.aborted) return
+      setLicenseFailed(false)
+      setLicenses(entries)
+      if (open) setLicensePage({})
+    } catch {
+      if (!abort.signal.aborted) setLicenseFailed(true)
+    } finally {
+      if (licenseRead.current === abort) licenseRead.current = null
+    }
+  }, [setLicensePage])
+  useEffect(() => {
+    if (!licensePage || licenses || licenseFailed) return
+    let current = true
+    queueMicrotask(() => { if (current) void loadLicenses(false) })
+    return () => { current = false }
+  }, [licensePage, licenses, licenseFailed, loadLicenses])
+  if (licensePage) return <>
+    <OpenSourceLicenses entries={licenses} selected={licensePage.selected} onOpen={selected => setLicensePage({ selected })}
+      onBack={() => navigateBack(() => setLicensePage(licensePage.selected === undefined ? null : {}, true))} />
+    {licenseFailed && <StatusNotice error>라이선스를 불러오지 못했어요. <Button onClick={() => void loadLicenses(false)}>다시 확인</Button></StatusNotice>}
+  </>
 
   return <section aria-label="고객지원" className={settings.page}>
     <RecordSubpageHeader title="고객지원" onBack={onBack} backLabel="설정으로" headingRef={heading} />
@@ -73,7 +119,9 @@ export function SupportSettings({ onBack, onNotices }: { onBack: () => void; onN
       <h2 id="support-info-heading">서비스 정보</h2>
       <Card className={settings.rows}>
         {onNotices && <SettingsRow icon="bell" title="공지사항" description="서비스 운영 안내" onClick={onNotices} wrapDescription />}
-        <SettingsLink icon="book" title="오픈소스 라이선스" href="/licenses/third-party.txt" description="서드파티 저작권 및 이용 조건" />
+        <SettingsRow icon="book" title="오픈소스 라이선스" ref={licenseButton} description="서드파티 저작권 및 이용 조건"
+          onClick={() => licenses ? setLicensePage({}) : void loadLicenses(true)} />
+        {licenseFailed && <StatusNotice error>라이선스를 불러오지 못했어요.</StatusNotice>}
         <SettingsRow icon="info" title="업데이트 내역" description="버전별 변경사항" onClick={() => setDocumentTitle('업데이트 내역')} wrapDescription />
       </Card>
     </section>

@@ -7,6 +7,7 @@ import { achievementDisplay } from '../statistics/display-achievement.ts'
 import { achievementCount, achievementUncertainty } from '../home/achievement.ts'
 import { recordTime } from '../../components/record-time.ts'
 import { Button, Card } from '../../components/ui.tsx'
+import { RecentWorkoutHeading } from '../../components/common-ui/RecentWorkoutHeading.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { ContentError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
@@ -216,10 +217,7 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
   const retry = <RefreshButton disabled={!enabled} loading={busy} failure={!hasVerifiedPage ? issue?.issue : null} onRefresh={() => recovery.retry(() => void load(issue?.cursor))} />
   const range = page?.range
   return <section className={`stack record-feed ${recent ? '' : activityStyles.page}`} aria-label={recent ? '최근 7일 운동 기록' : '전체 운동 이력'}>
-    {recent && <div className={styles.recentHeading}><h2>최근 운동</h2>
-      {range?.fromDate && range.toDateExclusive && <span className={styles.recentRange}>{range.fromDate.slice(2)} ~ {addDays(range.toDateExclusive, -1).slice(2)}</span>}
-      {onViewAll && <Button compact variant="quiet" onClick={onViewAll}>전체 보기 {iconGlyphs.next}</Button>}
-    </div>}
+    {recent && <RecentWorkoutHeading range={range?.fromDate && range.toDateExclusive ? `${range.fromDate.slice(2)} ~ ${addDays(range.toDateExclusive, -1).slice(2)}` : undefined} onViewAll={onViewAll} />}
     {!recent && <Card className={activityStyles.trend}>
       <PeriodControls variant="activity" value={periodShown} pendingValue={queuedMonth} onChange={changeMonth}
         entireHistory={displayedSearch} changingHistory={searching !== displayedSearch || periodShown !== visiblePeriod}

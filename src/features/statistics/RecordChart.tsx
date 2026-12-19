@@ -1,8 +1,21 @@
-import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceDot, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, DefaultZIndexes, LabelList, Line, LineChart, ReferenceDot, Tooltip, XAxis, YAxis, ZIndexLayer, usePlotArea, useXAxisScale } from 'recharts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { RecordGauge } from './RecordGauge.tsx'
 
 export type RecordChartPoint = { id: string; label: string; value: string | null; series?: string; timestamp?: number }
+
+function SelectedPointArea({ data, selectedId }: { data: RecordChartPoint[]; selectedId?: string }) {
+  const plot = usePlotArea()
+  const scale = useXAxisScale()
+  const selected = data.find(point => point.id === selectedId && point.value !== null)
+  const center = selected && scale?.(selected.timestamp ?? selected.label)
+  if (!plot || center === undefined) return null
+  const column = plot.width / new Set(data.map(point => point.timestamp ?? point.label)).size
+  const left = Math.max(plot.x, center - column / 2)
+  const right = Math.min(plot.x + plot.width, center + column / 2)
+  return <rect className="record-chart-selection" data-chart-selection={selectedId} x={left} y={plot.y}
+    width={Math.max(0, right - left)} height={plot.height} pointerEvents="none" aria-hidden="true" />
+}
 
 /** Shared rendering only. Original decimal strings remain the source for labels and tooltips. */
 export function RecordChart({ data, kind = 'bar', unit, label, maximum, guide, compact = false, timeZone, selectedId, onPointSelect, onPointPreview }: {
@@ -39,6 +52,7 @@ export function RecordChart({ data, kind = 'bar', unit, label, maximum, guide, c
     <div className="record-chart-canvas" ref={canvas} style={{height,minWidth:0}}>
       {width > 0 && (kind==='line'?<LineChart width={width} height={height} data={points} accessibilityLayer={!onPointSelect} margin={{top:14,right:18,bottom:4,left:0}}>
           <CartesianGrid stroke="var(--border-subtle)" strokeDasharray="3 3" vertical={false}/><XAxis {...axis} dataKey={points.some(p=>p.timestamp!==undefined)?"timestamp":"label"} type={points.some(p=>p.timestamp!==undefined)?"number":"category"} scale={points.some(p=>p.timestamp!==undefined)?"time":"auto"} domain={['dataMin','dataMax']} minTickGap={26} tickFormatter={points.some(p=>p.timestamp!==undefined)?value=>new Intl.DateTimeFormat('ko-KR',{month:'numeric',day:'numeric',timeZone}).format(new Date(value)):undefined}/><YAxis {...axis} width={44} tickFormatter={tick} domain={['auto','auto']}/>
+          <SelectedPointArea data={data} selectedId={selectedId} />
           {series.map(id => <Line key={id} type="linear" dataKey={(point: (typeof points)[number]) => point.series === id ? point.plot : null}
             stroke="var(--chart-primary)" strokeWidth={2} dot={false} activeDot={false} isAnimationActive={false} connectNulls />)}
           <Line type="linear" dataKey="plot" stroke="none" activeDot={false} isAnimationActive={false} dot={({ cx, cy, payload }) => {
@@ -54,7 +68,9 @@ export function RecordChart({ data, kind = 'bar', unit, label, maximum, guide, c
                 onPointSelect?.(point.id)
               }}>
               <circle cx={cx} cy={cy} r={11} fill="transparent" />
-              <circle cx={cx} cy={cy} r={selected ? 5 : 4} fill="var(--surface-card)" stroke="var(--chart-primary)" strokeWidth={2} />
+              <circle cx={cx} cy={cy} r={selected ? 5 : 4} fill={selected ? 'var(--chart-primary)' : 'var(--surface-card)'} stroke="var(--chart-primary)" strokeWidth={2} />
+              {selected && points.some(other => other.id !== point.id && other.timestamp === point.timestamp && other.plot === point.plot && (point.timestamp !== undefined || other.label === point.label)) &&
+                <ZIndexLayer zIndex={DefaultZIndexes.activeDot}><circle cx={cx} cy={cy} r={5} fill="var(--chart-primary)" stroke="var(--chart-primary)" strokeWidth={2} pointerEvents="none" aria-hidden="true" /></ZIndexLayer>}
             </g>
           }} />
         </LineChart>:<BarChart width={width} height={height} data={points} layout={kind==='horizontal'?'vertical':'horizontal'} margin={compact?{top:guide===undefined?0:14,right:0,bottom:0,left:0}:{top:20,right:8,bottom:4,left:0}} barSize={kind==='horizontal'?8:22}>

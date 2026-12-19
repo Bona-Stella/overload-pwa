@@ -18,6 +18,7 @@ import { boundRecordPeriod, localToday, monthMove, navigationTarget, selectedPer
 import type { PeriodSelection } from './period-selection.ts'
 import { achievementDisplay } from './display-achievement.ts'
 import segmented from '../../components/common-ui/SegmentedControl.module.css'
+import activityStyles from './Activity.module.css'
 
 export type CalendarRead = (period: Period, signal: AbortSignal) => Promise<Overview>
 export type CalendarBands = {
@@ -72,10 +73,10 @@ function CalendarGrid({ month, today, maxDate, anchor, deload, onSelect }: {
   </div>
 }
 
-export function PeriodControls({ value: selection, onChange, monthOnly = false, compact = false, overview, variant, pendingMode, pendingValue,
+export function PeriodControls({ value: selection, onChange, monthOnly = false, weekOnly = false, compact = false, overview, variant, pendingMode, pendingValue,
   today = localToday(), maxDate, navigationDates, calendarBands, readCalendar, deload = false, calendarScope = '', active = true,
   entireHistory = false, changingHistory = false }: {
-  value: PeriodSelection; onChange: (value: PeriodSelection) => void; today?: string; monthOnly?: boolean; compact?: boolean
+  value: PeriodSelection; onChange: (value: PeriodSelection) => void; today?: string; monthOnly?: boolean; weekOnly?: boolean; compact?: boolean
   maxDate?: string
   overview?: Overview; variant?: 'activity'; pendingMode?: PeriodSelection['mode']; pendingValue?: PeriodSelection
   navigationDates?: readonly string[]; calendarBands?: CalendarBands; readCalendar?: CalendarRead
@@ -164,8 +165,8 @@ export function PeriodControls({ value: selection, onChange, monthOnly = false, 
     ? variant === 'activity' ? value.anchor.slice(0, 7).replace('-', '/') : monthLabel(value.anchor)
     : range.fromDate.slice(5).replace('-', '/') + ' ~ ' + addDays(range.toDateExclusive, -1).slice(5).replace('-', '/')
   const Container = compact ? 'section' : Card
-  return <Container className="record-period" data-layout={variant} aria-label={monthOnly ? '조회 월' : '조회 기간'}>
-    {!monthOnly && <>{variant !== 'activity' && <h2>조회 기간</h2>}<div className={'record-tabs ' + segmented.segment} data-period-tabs>
+  return <Container className={`record-period${variant === 'activity' ? ' ' + activityStyles.period : ''}`} data-layout={variant} aria-label={monthOnly ? '조회 월' : '조회 기간'}>
+    {!monthOnly && !weekOnly && <>{variant !== 'activity' && <h2>조회 기간</h2>}<div className={'record-tabs ' + segmented.segment} data-period-tabs>
       {(['week', 'month'] as const).map(mode => <Button key={mode} aria-pressed={value.mode === mode}
         loading={pendingMode === mode} keepLabelDuringLoading
         onClick={() => { if (pendingValue || value.mode !== mode) onChange({ ...value, mode }) }}>

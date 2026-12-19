@@ -85,7 +85,7 @@ export function PwaStatusView({ version, release, standalone = false, ios = fals
   }
   return <Card className={styles.card} aria-label="앱 관리">
     {!standalone && <button type="button" className={styles.row} onClick={() => setInstallOpen(true)}>
-      <span className={styles.icon} aria-hidden="true"><Icon icon={settingsIcons.phone} size={18} strokeWidth={1.65} /></span><strong>앱 설치</strong><span className={styles.action}>설치 안내 <span aria-hidden="true">›</span></span>
+      <span className={styles.icon} aria-hidden="true"><Icon icon={settingsIcons.phone} size={18} strokeWidth={1.65} /></span><strong>앱 설치</strong><span className={`${styles.action} ${styles.versionAction}`}>설치 안내 <Icon icon={chevronRight} size={15} /></span>
     </button>}
     <div className={styles.row}>
       <span className={styles.icon} aria-hidden="true"><FeedbackIcon name="info" strokeWidth={1.65} /></span>

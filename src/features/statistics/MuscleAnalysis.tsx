@@ -1,5 +1,3 @@
-import { Icon } from '../../components/icons/Icon.tsx'
-import { musclePeriod } from '../../components/icons/record.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { DropdownField } from '../../components/common-ui/SelectDropdown.tsx'
 import { RecordGauge } from './RecordGauge.tsx'
@@ -9,11 +7,10 @@ import { Button, Card } from '../../components/ui.tsx'
 import type { WorkoutApi } from '../workout-online/api.ts'
 import type { Scope } from '../workout-online/types.ts'
 import type { LiveSchedule } from './weekly-schedule.ts'
-import { actualAnalysis, muscleGroups, weeklyPlanDisplay, muscleSubtotal, deloadPlanDisplay } from './muscle-analysis.ts'
+import { actualAnalysis, muscleGroups, weeklyPlanDisplay, muscleSubtotal, deloadPlanDisplay, weeklySetAchievement } from './muscle-analysis.ts'
 import type { AnalysisData, AnalysisRow } from './muscle-analysis.ts'
 import type { Overview } from './api.ts'
 import { boundaryError, readAccessDenied } from '../home/load.ts'
-import { addDays } from '../home/model.ts'
 import { useScreenHistory } from '../../app/navigation.ts'
 import { useGrowthGuide, useIncludeZeroSets } from './weekly-muscle-preferences.ts'
 import { useRecordPreview } from './RecordDisplayContext.ts'
@@ -53,7 +50,7 @@ function AnalysisRows({ rows, plan, metric, showAll, recommendation }: {
   })}{!visible.length && <p className="muted">표시할 항목이 없습니다.</p>}</>
 }
 
-export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelect, stateKey = 'isolated', period, loading = false, userId, deload = false }: { data: AnalysisData | null; plan: boolean; presets?: { id: string; name: string }[]; selected?: string; onSelect?: (id: string) => void; stateKey?: string; period?: { fromDate: string; toDateExclusive: string }; loading?: boolean; userId?: string; deload?: boolean }) {
+export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelect, stateKey = 'isolated', loading = false, userId, deload = false }: { data: AnalysisData | null; plan: boolean; presets?: { id: string; name: string }[]; selected?: string; onSelect?: (id: string) => void; stateKey?: string; loading?: boolean; userId?: string; deload?: boolean }) {
   const [view, setView] = useScreenHistory('muscle-view:' + stateKey, { tab:'groups', metric:'sets' })
   const { tab, metric } = view
   const [showAll, setShowAll] = useIncludeZeroSets(plan ? userId : undefined)
@@ -103,19 +100,15 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
     </div>
   </section>
   if (!data) return null
+  const achievement = weeklySetAchievement(data)
   return <section className={`stack muscle-analysis ${planStyles.page} ${statisticsStyles.page}`} aria-label="주간 근육 통계">
-    <div className={statisticsStyles.period} aria-label="이번 주 조회 기간">
-      <span><Icon icon={musclePeriod} />{period ? <><time dateTime={period.fromDate}>{period.fromDate.slice(5).replace('-','.')}</time><span aria-hidden="true">–</span><time dateTime={addDays(period.toDateExclusive,-1)}>{addDays(period.toDateExclusive,-1).slice(5).replace('-','.')}</time></> : '기간 미확인'}</span>
-      <small>이번 주</small>
-    </div>
     <Card className={statisticsStyles.controls}>
       <div><span className={statisticsStyles.controlLabel}>분석 기준</span><div className={planStyles.segment} aria-label="분석 기준"><Button aria-pressed={tab === 'groups'} onClick={() => setView({ ...view, tab:'groups' }, true)}>분류별</Button><Button aria-pressed={tab === 'muscles'} onClick={() => setView({ ...view, tab:'muscles' }, true)}>근육별</Button></div></div>
       <div><span className={statisticsStyles.controlLabel}>측정 지표</span><div className={planStyles.segment} aria-label="측정 지표"><Button aria-pressed={metric === 'sets'} onClick={() => setView({ ...view, metric:'sets' }, true)}>세트</Button><Button aria-pressed={metric === 'volume'} onClick={() => setView({ ...view, metric:'volume' }, true)}>총중량</Button></div></div>
     </Card>
     <Card className={statisticsStyles.achievement} aria-label="주간 세트 달성">
-      <div><h2>주간 세트 달성</h2><strong>미확인</strong></div>
-      {/* Set volume has no official achievement rate. */}
-      <div><span className={statisticsStyles.track} role="progressbar" aria-label="주간 세트 달성률" aria-valuetext="세트 달성률 미확인"/><span>{data.total==='—'?'미확인':displayDecimal(data.total)} / {data.plannedTotal == null ? '미확인' : displayDecimal(data.plannedTotal)} 세트</span></div>
+      <div><h2>주간 세트 달성</h2><strong data-known={achievement.percent !== undefined}>{achievement.label}</strong></div>
+      <div><span className={statisticsStyles.track} role="progressbar" aria-label="주간 세트 달성률" aria-valuemin={0} aria-valuemax={100} aria-valuenow={achievement.percent} aria-valuetext={achievement.label}><span style={{ width: (achievement.percent ?? 0) + '%' }} /></span><span>{data.total==='—'?'미확인':displayDecimal(data.total)} / {data.plannedTotal == null ? '미확인' : displayDecimal(data.plannedTotal)} 세트</span></div>
     </Card>
     <div className={planStyles.distributionHeading}><h2>{tab==='groups'?'분류별':'근육별'} 달성 현황</h2></div>
     <Card className={planStyles.distribution} aria-label={tab==='groups'?'분류별 달성 현황':'근육별 달성 현황'}>
@@ -201,8 +194,7 @@ export function DeloadMusclePlan({ data, userId }: { data: Overview | null; user
 }
 
 export function WeeklyMuscleStatistics({ data, deload }: { data: Overview; deload?: boolean }) {
-  const preview = useRecordPreview()
   const { statistics } = data
   return <MuscleAnalysisView stateKey={statistics.userId + ':' + statistics.dataGeneration + ':actual:' + !!deload}
-    data={(!deload && preview?.actual) || actualAnalysis(data)} plan={false} period={statistics} deload={deload} />
+    data={actualAnalysis(data)} plan={false} deload={deload} />
 }

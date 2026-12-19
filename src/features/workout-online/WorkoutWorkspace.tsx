@@ -608,6 +608,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const deloadView = period?.status === 'ACTIVE' && !generalView
   const deloadControls = useDeloadControls({ transport: authentication, scope: state.scope, training, revision: dataRevision,
     enabled: accountReady, onInvalid: controller.invalidateScope, current: deloadScopeCurrent, prepareTransition: prepareWorkoutPlanChange,
+    onReturnHome: () => { if (tab !== 'home') void onNavigate?.('home', true) },
     readActive: async (scope, signal) => (await api.active(scope, signal)).session })
   const deloadLocked = !!deloadControls.busy || deloadControls.startUncertain || !!deloadControls.changeUncertain
   const deloadAttempt = state.attempt?.deloadPeriodId !== undefined

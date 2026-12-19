@@ -12,8 +12,8 @@
 .placeholder[data-loading-skeleton='home-chooser'] { min-block-size: 56px; padding: 14px 12px; border: 1px solid var(--border-subtle); border-radius: 5px; background: var(--surface-card); }
 .placeholder[data-loading-skeleton='home-week'] > span { inline-size: 100%; block-size: 78px; margin-block-start: 28px; background: repeating-linear-gradient(90deg, var(--surface-input) 0 12%, transparent 12% calc(100% / 7)); }
 .placeholder[data-loading-skeleton='home-recent'] { min-block-size: 44px; padding: 10px; border: 1px solid var(--border-subtle); border-radius: 5px; background: var(--surface-card); }
-.kicker { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; font-weight: 750; color: var(--accent); margin: 0 0 10px; }
-.kicker time { flex: none; font-size: 12px; font-weight: 400; color: var(--text-muted); }
+.kicker { display: flex; align-items: center; flex-wrap: wrap; gap: 4px clamp(4px, 2vw, 8px); font-size: 13px; font-weight: 750; color: var(--accent); margin: 0 0 10px; }
+.kicker time { margin-inline-start: auto; flex: none; font-size: 12px; font-weight: 400; color: var(--text-muted); }
 .kicker > span:first-child { flex-shrink: 0; }
 .activeStatus { min-width: 0; font-size: 12px; font-weight: 500; text-align: end; color: var(--text-muted); overflow-wrap: anywhere; }
 .activeSummary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-block: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle); color: var(--text-muted); font-size: 12px; }
@@ -42,13 +42,11 @@
 .choiceTitle + small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .choiceTitle > span { flex: none; }
 .home .week { display: block; }
-.sectionTitle { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .weekTitle { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; }
 .weekTitle > :not(.weekName) { flex: none; }
 .home .weekTitle h2 { font-size: 14px; }
 .weekPeriod { font-size: 11px; color: var(--text-muted); }
 .weekName { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: end; font-size: 12px; }
-.sectionTitle > button { font-size: 11px; }
 .days { composes: grid from '../../components/common-ui/WeekDateGrid.module.css'; margin-top: var(--card-gap); }
 .day { composes: day from '../../components/common-ui/WeekDateGrid.module.css'; }
 .home .days > .day { border-radius: 0; }
@@ -79,9 +77,8 @@
 }
 .dayDetail > span:first-child { min-width: 0; }
 .dayDetailAction { display: inline-flex; align-items: center; flex: none; gap: 2px; white-space: nowrap; color: var(--text-muted); }
-.dayDetail svg, .recentAll svg { display: block; flex: none; color: var(--text-muted); }
-.recentAll :global([data-compact-label]), .trainingToggle :global([data-compact-label]) { display: inline-flex; align-items: center; }
-.recentAll :global([data-compact-label]) { gap: 2px; }
+.dayDetail svg { display: block; flex: none; color: var(--text-muted); }
+.trainingToggle :global([data-compact-label]) { display: inline-flex; align-items: center; }
 .trainingToggle { flex: none; }
 .trainingToggle :global([data-compact-label]) { gap: 5px; }
 .recent { display: grid; gap: var(--card-gap-dense); }
@@ -92,10 +89,8 @@
 .recordFacts > span { display:grid; grid-template-columns:18px minmax(0,1fr); gap:3px; align-items:center; white-space:nowrap; }
 .recordFacts svg, .recordFacts img { flex: none; width: 18px; height: 18px; object-fit: contain; }
 .recordState { composes: mark from '../../components/common-ui/AchievementMark.module.css'; display:grid; place-items:center; flex:0 0 18px; width:18px; height:18px; font-size:16px; line-height:18px; color:var(--text-muted); }
-.home .recent .sectionTitle h2 { font-size: var(--type-heading-size); font-weight: var(--type-heading-weight); line-height: var(--type-heading-line); }
 .httpNote { margin: 0; font-size: 11px; line-height: 1.5; color: var(--text-muted); }
 .choiceFilters { flex: none; margin: 0 0 1px; }
-.routineTag { display:inline-block; margin-bottom:8px; color:var(--accent); font-size:11px; }
 .trainingGauge, .trainingEntry { display:flex; align-items:center; gap:4px; min-width:0; font-size:12px; margin-inline-start:auto; }
 .trainingGauge { flex:1; }
 .homeHeader .trainingButton { display:flex; justify-content:flex-start; align-items:center; gap:4px; min-width:0; padding-inline:2px; color:var(--text-primary); }

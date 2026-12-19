@@ -53,7 +53,7 @@ export function deloadProgress(analysis?: HomeAnalysis) {
 
 export const methodLabel: Record<Method, string> = { KEEP: '원본 유지형', THREE: '3일형', TWO: '2일형', FREE: '자율 구성', REST: '완전 휴식' }
 export const methodTitle: Record<Method, string> = { KEEP: '기존 운동일 유지', THREE: '주 3일 운동', TWO: '주 2일 운동', FREE: '자율 구성', REST: '완전 휴식' }
-export const splitLabel: Record<Split, string> = { ORIGINAL: '원본 요일·분할', PPL: '밀기·당기기·하체', FRONT_BACK: '전면·후면', EQUAL: '균등 분배', FREE: '자율 구성', REST: '휴식' }
+export const splitLabel: Record<Split, string> = { ORIGINAL: '원본 요일·분할', PPL: '밀기·당기기·하체', FRONT_BACK: '전면·후면', UPPER_LOWER: '상체·하체', EQUAL: '균등 분배', FREE: '자율 구성', REST: '휴식' }
 export const completedTodayNotice = {
   title: '오늘 디로딩을 완료했어요.',
   description: '완료 당일에는 새 디로딩을 시작할 수 없어요.',

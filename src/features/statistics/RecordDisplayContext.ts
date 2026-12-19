@@ -22,7 +22,6 @@ export type RecordPreviewData = {
   definitions: StandardExercise[]
   overview: (range: Period) => Overview
   plan: (preset: string) => AnalysisData
-  actual: AnalysisData
   growthCandidates: (period: GrowthPeriod, query: string, tag: CatalogGroup | 'ALL') => StandardExercise[]
   growth: { exerciseId: string; sessionId: string; date: string; kg: string; previousKg: string }[]
 }

@@ -1,11 +1,11 @@
 .page { display: grid; gap: var(--card-gap); min-width: 0; }
 .page h2, .page h3, .page p { margin: 0; }
 .page h2 { font-size: 14px; font-weight: 650; }
-.page .summary { padding: var(--card-padding-statistics); background: #202630; border-color: var(--hero-border); }
+.page .summary { padding: var(--card-padding-statistics); background: var(--hero-gradient); border-color: var(--hero-border); }
 .deviceList { display: grid; gap: var(--card-gap-dense); min-width: 0; }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .row > span { color: var(--text-muted); font-size: 12px; }
-.summary .row > svg { color: #9fbce3; }
+.summary .row > svg { color: var(--accent-icon); }
 .metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin: 0; }
 .metrics > div { display: flex; flex-direction: column-reverse; gap: 3px; min-width: 0; text-align: center; }
 .metrics > div + div { border-inline-start: 1px solid var(--hero-border); }
@@ -14,20 +14,20 @@
 .deviceHeading { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .deviceIcon {
   display: grid; place-items: center; width: 42px; height: 42px; flex: none;
-  background: var(--surface-input); border-radius: 10px; color: #9fbce3;
+  background: var(--surface-input); border-radius: 10px; color: var(--accent-icon);
 }
 .deviceIcon > svg { width: 20px; height: 20px; }
 .deviceName { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .deviceName h3 { font-size: 15px; }
 .deviceName p { margin-top: 3px; font-size: 12px; color: var(--text-muted); }
-.thisDevice { flex: none; padding: 2px 7px; border-radius: 5px; color: #b9d3fa; background: #293b52; font-size: 11px; }
+.thisDevice { flex: none; padding: 2px 7px; border-radius: 5px; color: var(--accent-tint-text); background: var(--accent-tint); font-size: 11px; }
 .times { display: grid; gap: 0; margin: 0; border-top: 1px solid var(--border-subtle); padding-top: 6px; }
 .times > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding-block: 8px; font-size: 12px; }
 .times dt { color: var(--text-muted); }
 .times dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; }
 .workout {
   display: flex; align-items: flex-start; gap: 7px; padding: 11px; border-radius: var(--radius-card-compact);
-  color: #c2d9f5; background: #28374a; font-size: 13px;
+  color: var(--accent-tint-text); background: var(--accent-tint); font-size: 13px;
 }
 .workout > svg { margin-top: 2px; }
 .workout[data-read-only] { background: var(--surface-input); color: #d7dce5; }

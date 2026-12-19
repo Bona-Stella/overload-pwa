@@ -6,7 +6,7 @@ import type { ActivityTrend, Period, PerformedExercise, PlannedDay, TrendSelecti
 import type { AnalysisData, AnalysisRow } from '../../../src/features/statistics/muscle-analysis.ts'
 import type { RecordPreviewData } from '../../../src/features/statistics/RecordDisplayContext.ts'
 import { muscleGroups } from '../../../src/features/statistics/muscle-analysis.ts'
-import { addDays, weekDates } from '../../../src/features/home/model.ts'
+import { addDays } from '../../../src/features/home/model.ts'
 import { reviewToday, scope } from './routine-samples.ts'
 import type { DeloadBand } from '../../../src/features/deload/presentation.ts'
 import { browseExercises } from '../../../src/features/workout-online/catalog-browse.ts'
@@ -144,7 +144,6 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
  }
  const inRange=(date:string,range:Period)=>date>=range.fromDate&&date<range.toDateExclusive
  const weightStats=(rows:typeof facts):WeightStats=>({plannedSets:String(rows.reduce((n,r)=>n+r.planned,0)),completedSets:String(rows.reduce((n,r)=>n+r.actual,0)),reps:String(rows.reduce((n,r)=>n+r.reps,0)),volumeLoadKg:rows.some(row => row.actual > 0) ? sumDecimals(rows.map(row => row.volume)) : null,setsWithoutVolume:'0'})
- const week=weekDates(reviewToday), range={fromDate:week[0],toDateExclusive:addDays(week[6],1)}
  const growth = definitions.slice(0,5).flatMap((e,i)=>{
    if(i===2)return []
    const records=sessions.filter(s=>s.initialPlan.weightExercises.some(w=>w.standardExerciseId===e.id)).toSorted((a,b)=>a.workoutDate.localeCompare(b.workoutDate))
@@ -152,7 +151,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
    return records.flatMap(s=>{const kg=s.initialPlan.weightExercises.find(w=>w.standardExerciseId===e.id)!.approvedWeightKg;const previousKg=previous;previous=kg;if(previousKg===null||previousKg===kg)return [];return [{exerciseId:e.id,sessionId:s.id,date:s.workoutDate,kg,previousKg}]})
   })
  return {source:'synthetic-preview',today:reviewToday,sessions,evidence:seeds,definitions,
-  overview:range=>{const rows=facts.filter(f=>inRange(f.date,range)), dates:string[]=[];for(let d=range.fromDate;d<range.toDateExclusive;d=addDays(d,1))dates.push(d)
+  overview:range=>{const performed=facts.filter(f=>inRange(f.date,range)), dates:string[]=[];for(let d=range.fromDate;d<range.toDateExclusive;d=addDays(d,1))dates.push(d)
    const knownDays = dates.map(date => {
     if (!deload) return days.find(day => day.date === date)
     const session = sessions.find(item => item.workoutDate === date)
@@ -170,6 +169,9 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
       officialFraction: { numerator: planned.completedExercises, denominator: planned.plannedExercises } } } satisfies PlannedDay
    })
    const unknown=knownDays.filter(d=>!d||d.status==='UNKNOWN'||d.status==='UNVERIFIABLE').length
+   const rows = [...performed.map(row => ({ ...row, planned: 0 })), ...knownDays.flatMap(day => (day?.plan?.weightPlacements ?? []).filter(placement => !placement.deletedAt).map(placement => ({
+    id: placement.standardExerciseId, date: day!.date, lastPerformedAt: undefined, actual: 0, planned: placement.setCount, reps: 0, volume: '0',
+   })))]
    const plannedDays=unknown?null:knownDays.filter(d=>d?.status==='PLANNED').length
    const effective=unknown?null:String(knownDays.reduce((n,d)=>n+(d?.achievement.officialFraction ? Number(d.achievement.officialFraction.numerator) / Number(d.achievement.officialFraction.denominator) : 0),0))
    const percent=plannedDays&&effective!==null?(Number(effective)/plannedDays*100).toFixed(6).replace(/\.?0+$/,''):null
@@ -209,7 +211,6 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
      return {kind,activeMs:String(records.reduce((n,c)=>n+c.result.activeMs,0)),distanceKm:distance(records),manualDistanceKm:distance(source('MANUAL')),calculatedDistanceKm:distance(source('CALCULATED')),unknownSourceDistanceKm:distance(source(null)),manualRecords:String(source('MANUAL').length),calculatedRecords:String(source('CALCULATED').length),unknownSourceRecords:String(source(null).length),recordsWithoutDistance:String(records.filter(c=>c.result.distanceKm===null).length)}
     })}
   },
-  actual:aggregate(facts.filter(f=>inRange(f.date,range))),
   plan:preset=>{const p=schedule.presets.find(p=>p.id===preset);const rows=(p?.assignments??[]).flatMap(a=>{const r=routines.find(r=>r.id===a.routineId);return (r?.weightPlacements.filter(p=>!p.deletedAt)??[]).flatMap(e=>{const at=definitions.findIndex(d=>d.id===e.standardExerciseId);return at<0?[]:[{id:definitions[at].id,date:reviewToday,lastPerformedAt:undefined,actual:0,planned:e.setCount,reps:0,volume:'0'}]})});const plannedWorkoutDays=(p?.assignments??[]).filter(a=>routines.some(r=>r.id===a.routineId&&
     [...r.weightPlacements,...r.cardioPlacements].some(placement=>!placement.deletedAt))).length
    return {...aggregate(rows,true),plannedWorkoutDays}},

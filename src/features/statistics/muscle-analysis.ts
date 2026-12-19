@@ -6,6 +6,18 @@ import type { Overview } from './api.ts'
 export const muscleGroups = groupNames
 export type AnalysisRow = { id: string; name: string; group: string; actual: string | null; planned: string | null; planState?: 'none' | 'unknown'; volume: string | null; participatingSets?: string; growthGuide?: GrowthGuide | null; recommendationBasis?: RecommendationBasis }
 export type AnalysisData = { muscles: AnalysisRow[]; frontBack: AnalysisRow[]; ppl: AnalysisRow[]; groups: AnalysisRow[]; total: string; plannedTotal?: string | null; issues: string[]; plannedWorkoutDays?: number; muscleGroupSubtotals?: Record<string, string> }
+
+/** Only the physical set totals from a complete weekly plan can yield a rate. */
+export function weeklySetAchievement(data: Pick<AnalysisData, 'total' | 'plannedTotal'>) {
+  const { total, plannedTotal } = data
+  if (plannedTotal == null || !/^\d+$/.test(plannedTotal)) return { label: '미확인', percent: undefined }
+  const planned = BigInt(plannedTotal)
+  if (planned === 0n) return { label: '계획 없음', percent: undefined }
+  if (!/^\d+$/.test(total)) return { label: '미확인', percent: undefined }
+  const actual = BigInt(total)
+  const rounded = (actual * 200n + planned) / (2n * planned)
+  return { label: displayDecimal(rounded.toString(), 0) + '%', percent: Math.min(100, Number(actual) / Number(planned) * 100) }
+}
 const base = (id: string, name: string, group = ''): AnalysisRow => ({ id, name, group, actual: null, planned: '0', volume: null })
 
 export function weeklyPlanDisplay(plan: WeeklyMusclePlanData): AnalysisData {

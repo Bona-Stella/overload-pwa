@@ -142,10 +142,7 @@ test('weekly muscle statistics uses server classifications and preserves exact m
   assert.equal(analysis.groups.find(g => g.id === 'LEGS').actual, '3')
   const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'muscles',onScreen(){},onOpen(){},onHistory(){}}))
   assert.match(html,/주간 근육 통계/)
-  const periodRow = html.match(/<div[^>]*aria-label="이번 주 조회 기간"[^>]*>(.*?)<\/div>/s)?.[1]
-  assert.ok(periodRow, 'weekly date range')
-  assert.match(periodRow, /<time dateTime="2026-10-26">10\.26<\/time>.*<time dateTime="2026-11-01">11\.01<\/time>.*<small>이번 주<\/small>/s)
-  assert.doesNotMatch(periodRow, /<(?:button|input|select|a)\b|role="button"|tabindex=/)
+  assert.match(html,/주간 세트 달성률/)
   assert.match(html,/당시 계획 확인 필요/);assert.doesNotMatch(html,/>주간<|>월간<|type="date"/)
 })
 

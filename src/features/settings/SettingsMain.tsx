@@ -103,15 +103,15 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
 
 type RowText = { icon: IconName; title: string; description: string }
 
-export function SettingsRow({ icon, title, description, onClick, busy = false, pending = false, danger = false, unread = false, wrapDescription = false, unavailableLabel = '미구현', ref }: {
-  icon?: IconName; title: string; description: ReactNode; onClick?: Click; busy?: boolean; pending?: boolean;
+export function SettingsRow({ icon, title, titleTag, description, onClick, busy = false, pending = false, danger = false, unread = false, wrapDescription = false, unavailableLabel = '미구현', ref }: {
+  icon?: IconName; title: string; titleTag?: ReactNode; description: ReactNode; onClick?: Click; busy?: boolean; pending?: boolean;
   danger?: boolean; unread?: boolean; wrapDescription?: boolean; unavailableLabel?: string; ref?: Ref<HTMLButtonElement>
 }) {
   const titleId = useId(), descriptionId = useId()
   return <button type="button" className={styles.row + ' ' + styles.itemLayout} aria-labelledby={titleId} aria-describedby={descriptionId}
     ref={ref} data-no-icon={!icon || undefined} data-unavailable={!onClick || undefined} data-danger={danger || undefined} data-wrap-description={wrapDescription || undefined}
     onClick={onClick} disabled={busy || pending || !onClick} data-button-pending={!!onClick && (busy || pending) || undefined}>
-    <SettingsRowContent icon={icon} title={title} description={description} titleId={titleId} descriptionId={descriptionId} unread={unread}
+    <SettingsRowContent icon={icon} title={title} titleTag={titleTag} description={description} titleId={titleId} descriptionId={descriptionId} unread={unread}
       status={!onClick && unavailableLabel && <span className="sr-only"> · {unavailableLabel}</span>} />
     {onClick ? <SettingsIcon name="forward" /> : unavailableLabel && <span className={styles.status} aria-hidden="true">{unavailableLabel}</span>}
   </button>
@@ -125,13 +125,13 @@ export function SettingsLink({ icon, title, description, href }: RowText & { hre
   </a>
 }
 
-export function SettingsRowContent({ icon, title, description, titleId, descriptionId, status, unread }: {
-  icon?: IconName; title: string; description: ReactNode; titleId?: string; descriptionId?: string; status?: ReactNode; unread?: boolean
+export function SettingsRowContent({ icon, title, titleTag, description, titleId, descriptionId, status, unread }: {
+  icon?: IconName; title: string; titleTag?: ReactNode; description: ReactNode; titleId?: string; descriptionId?: string; status?: ReactNode; unread?: boolean
 }) {
   return <>
     {icon && <span className={styles.iconBox}><SettingsIcon name={icon} /></span>}
-    <span className={styles.text}><strong id={titleId} className={unread ? styles.unreadTitle : undefined}>
-      {unread ? <><span>{title}</span><UnreadDot /></> : title}
+    <span className={styles.text}><strong id={titleId} className={titleTag || unread ? styles.taggedTitle : undefined}>
+      {titleTag || unread ? <>{titleTag}<span className={styles.titleText}>{title}</span>{unread && <UnreadDot />}</> : title}
     </strong><small id={descriptionId}>{description}{status}</small></span>
   </>
 }

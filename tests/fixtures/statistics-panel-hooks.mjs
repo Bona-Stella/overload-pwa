@@ -22,6 +22,7 @@ export function useCallback(callback, deps) {
 export const observeNavigation = () => () => {}
 export const useDialogHistory = () => {}
 export const useRef = initial => useState(() => ({ current: initial }))[0]
+export const useId = () => useState(() => String(active.index))[0]
 export function useEffectEvent(callback) {
   const ref = useRef(callback)
   ref.current = callback

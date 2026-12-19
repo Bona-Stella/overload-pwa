@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { demoNoticeRead, markDemoNoticeRead } from '../src/features/notices/demo-reads.ts'
 import { AuthApi } from '../src/features/auth/api.ts'
+import { isUnreadImportantNotice } from '../src/features/notices/contract.ts'
 
 const id = '19ba717d-5187-4386-bdaa-89945b66be68'
 const owner = '30000000-1111-4222-8333-000000000003'
@@ -9,6 +10,18 @@ const notice = { id, revision: 1, title: 'Test', type: 'POLICY', importance: 'NO
   publishedAt: '2026-12-20T00:00:00Z', updatedAt: '2026-12-18T01:00:00Z',
   effectiveOn: null, termsVersion: '1.0', privacyVersion: '1.0', read: false }
 const response = data => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } })
+
+test('WORK F preserves legacy read revisions and removes the alert after all important notices are read', async () => {
+  const existing = { ...notice, importance: undefined, revision: 2 }
+  const important = { ...notice, id: '19ba717d-5187-4386-bdaa-89945b66be69', importance: 'IMPORTANT' }
+  const api = new AuthApi(async () => response({ userId: owner, items: [existing, important] }))
+  const signal = new AbortController().signal
+  const items = await api.noticeList(owner, signal)
+  assert.deepEqual(items[0], { ...notice, revision: 2 })
+  assert.equal(items.some(isUnreadImportantNotice), true)
+  important.read = true
+  assert.equal((await api.noticeList(owner, signal)).some(isUnreadImportantNotice), false)
+})
 
 test('DEMO read marker stays scoped to the browser and old acknowledgements never lower its revision', () => {
   const store = () => {

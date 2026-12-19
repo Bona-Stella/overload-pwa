@@ -595,6 +595,28 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+<a id="work-f-settings-deload-status"></a>
+
+**2026-12-19 · WORK F 설정과 디로딩.** 설정은 기존 읽기 전용 행과 현재 모드 강조 토큰을 재사용한다. 공지는 서버의 분류·중요도·revision을 유지하고 중요 미확인만 기존 알림을 발생시킨다. 지원의 라이선스 목록과 원문은 번들에 포함된 패키지와 기존 Lucide·Google Sans 고지에서 함께 생성하며 Service Worker는 카탈로그 바이트도 확인한다. 일반·디로딩 홈의 오늘 루틴 카드는 공통 루틴 태그를 머리행에 표시한다. 완료 복귀 응답을 반영한 후 일반 홈을 표시한다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#work-f-settings-deload) · [공통 검수](../../scripts/review/COMMON-REVIEW.md#work-f-review)
+
+주 2일 상체·하체의 선택 가능 여부와 편성 사유는 옵션 응답을 사용한다. 옵션·미리보기·기간·이력에서 `UPPER_LOWER`를 읽고 기존 디로딩 요청 보호를 적용한다. 구번들은 이미 저장된 `currentSplit=UPPER_LOWER`와 이력의 새 분할을 읽을 수 없다. 이 분할을 제공하는 공통 검수에서는 기존 안전 전환 절차로 필수 업데이트를 적용한다. 운동·인증 저장소 구조 변경과 초기화는 필요 없다. [서버 계약](../../../overload-server/docs/api/deload-periods.md)
+
+PC 4175 및 LAN HTTPS 4176에서 v0.15.37, 최소 v0.15.37과 Worker `909c29937147dd77eca8d945`를 확인했다. [구현·검증 보고서](reports/WORK-F-SETTINGS-DELOAD.md)
+
+**WORK F 추가 검수 · v0.15.38.** 디로딩 설정의 모든 수치·자동 문구는 동일한 화살표 열 앞에서 끝난다. 네 카드의 제목 위·마지막 내용 아래와 기간 구분선 주변 여백은 약 16px로 맞췄다. 320·393·519·1280px에서 값 좌표, 행 높이 및 여백을 비교했고 편집·저장·FLIP 회귀를 통과했다. PC 4175·LAN HTTPS 4176의 최신은 v0.15.38, 최소 v0.15.37의 선택 업데이트이며 Worker는 `eebeaf0aae9e0a3059e6a0de`다.
+
+<a id="work-e-record-status"></a>
+
+**2026-12-19 · WORK E 전체 보기 중앙 정렬 (v0.15.36).** `RecentWorkoutHeading`의 기존 SVG 화살표에서 투명 좌우 영역을 줄이고 내부 간격과 양끝 여백을 맞췄다. 실제 도형의 높이·경로와 버튼 표면 크기를 유지하며 일반 홈·디로딩 홈·기록 탭에 공통 적용한다. 320·393·1280px Chromium에서 보이는 내용의 수평 중심 오차가 약 −2.02px에서 −0.27px로 감소했고, 세 화면 버튼의 크기와 정렬 비교를 통과했다. TypeScript·ESLint·프로덕션 빌드 통과. PC 4175·LAN HTTPS 4176에 v0.15.36, 최소 지원 v0.13.0, Worker `0eaaac11690aa3deb91fcbf4`를 반영했으며 Spring Health UP, 기존 PostgreSQL 18.7·Flyway V85, 운동 세션 104건·수행 세트 1309건을 확인했다. 선택 업데이트이며 실기기 확인은 대기 중이다.
+
+**2026-12-19 · WORK E 기록 및 통계 UI/UX (v0.15.35).**
+
+작업 시작 PWA HEAD `375def0`의 WORK A~D 작업 트리를 보존했으며 검증 시 HEAD는 `df24192`로 갱신되어 있었다. WORK E 변경은 작업 트리에 있다. Backend HEAD `66a57d2`의 기존 Overview 계약을 재사용한다. 기존 `actualAnalysis`는 `FULL_SCHEDULE_HISTORY`일 때만 `summary.plannedSets`를 노출했으나 `MuscleAnalysisView`의 달성률과 트랙은 미제공 시기의 결정에 따라 고정되어 있었다. `weeklySetAchievement`로 물리적 완료/전체 계획 세트를 표시하며 분류·기여 합계, 승인 사건 및 루틴 달성 판정의 원본을 보존한다. `StatisticsPanel`에서 독립 주간 선택과 조회 응답을 함께 확정하고 기존 요청 취소·기간 검증을 적용한다. `PeriodControls`, `record-chart-selection`, `RecentWorkoutHeading`을 공유한다. [결정](../product/Overload_UI_Decision_Log_v0.9.md#work-e-record-statistics) · [API](../../../overload-server/docs/api/statistics.md#work-e-weekly-muscle-statistics).
+
+격리 Spring/PostgreSQL에서 완전한 66세트 계획의 실제 0·18·78세트, 부분 계획 이력 및 기존 승인 이력을 조회했다. PWA에서는 각각 0%·27%·118%와 100% 막대 상한을 검증하고 계획 없음·미확인·분류 중복 방지 및 늦은 응답 보호를 확인했다. 관련 단위 검사 98건, TypeScript·ESLint·프로덕션 빌드를 통과했다. 격리 Chromium의 일반/디로딩 주간 기간·달력·성장 선택·320/393/1280px 최근 운동 헤더 및 기존 홈 검사 1건, 배포된 Preview의 WORK E·기존 기록·달력 검사 4건을 통과했다. 기존 검사에서 성장 지연 로딩과 Chrome 날짜 고정 설정의 결함을 확인하고 대기/페이지 활성화로 보정했다. 기존 전체 FAST 754건 중 749건 통과, 실패 5건은 `df24192`의 격리 복사본에서 같은 이름으로 재현했다. 서버 전체 StatisticsIntegrationTests 최초 40건 중 38건 통과, 기존 조회 트랜잭션 관찰 검사 2건은 HTTP 500으로 실패했다. 18/66 신규 검사와 기존 주간/성장 집중 검사 6건은 전부 통과했다.
+
+공통 PC 4175·LAN HTTPS 4176에서 v0.15.34 → v0.15.35, 최소 지원 v0.13.0, Worker `6031115e3f725e32ce21c165`, 양쪽 Spring Health UP, 정적 해시 38개 및 이전 진입 파일 2개를 확인했다. 동일 PostgreSQL 18.7·Flyway V85 클러스터의 사용자 1명·루틴 14개·프리셋 3개·일정 이력 10개·운동 세션 104건·수행 세트 1309건·승인 요청 152건·루틴 계획 이력 71건의 행 수와 지문이 일치했다. API·DB·IndexedDB 구조가 같아 선택 업데이트이며 로컬 초기화가 필요 없다. 실제 공통 계정 UI 로그인 및 iPhone Safari·설치형 PWA 적용 검수는 대기 중이다. [검수 환경](../../scripts/review/COMMON-REVIEW.md).
+
 <a id="work-d02-d07-status"></a>
 
 **2026-12-19 · WORK D-02~07 일반 주간 일정과 루틴 관리.** `presetNumber`의 서버 정렬 기반 한 자리 표시를 헤더·배정 후보·홈·루틴 상세·순환 편집에 적용한다. `PresetNumberBadge`의 기존 표면 규격을 이름 오른쪽의 소형 표시에도 공유한다. 생성 완료 안내는 동일 일정 ID의 최신 표시 이름과 순번을 함께 사용한다. 서버 응답의 이름은 보존한다. 일반 일정의 날짜는 `WeekDateGrid`의 기존 날짜 슬롯을 사용하고 `RoutineCards`의 기존 요일 필터 상태에서 제목과 미배정 안내를 결정한다. 일반 루틴 카드와 안내 카드의 기본 최소 높이는 132px이며 콘텐츠에 따라 확장한다. 임시 디로딩 루틴의 배정 표기는 이전 두 자리 규격을 유지한다. 전체 편집은 `RecordSubpageHeader`, `InlineNotice`를 재사용하고 기존 순서 변경·이탈 보호 및 저장 계약을 따른다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#work-d02-d07-weekly-routines) · [화면 조작](../product/ui-ux.md#32-루틴-목록--routinelist) · [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#work-d02-d07-visual)
@@ -2546,7 +2568,7 @@ Vite 환경변수는 다음 원칙을 따릅니다.
 - 데이터가 부족할 경우 해당 상태를 명확히 표시합니다.
 - 추정 데이터는 실제 기록과 구분합니다.
 
-현재 실제 계정 화면은 [통계 overview·성장·기간 계약](../../../overload-server/docs/api/statistics.md#현재-frontend-연결과-기간시간-표시)을 따릅니다. 통계·일정은 기존 AuthController/AuthApi의 온라인 전용 transport를 통과하며 IndexedDB/SW에 응답을 캐싱하지 않습니다. 운동 현황은 공통 기간을 쓰며 주간 근육 통계는 이번 주로 고정합니다. 유산소 실제/계획 시간은 같은 선택 기간의 응답에서 표시합니다. 표시용 합산을 완료 판정·새 달성률이나 Backend 집계 정책으로 바꾸지 않습니다.
+현재 실제 계정 화면은 [통계 overview·성장·기간 계약](../../../overload-server/docs/api/statistics.md#현재-frontend-연결과-기간시간-표시)을 따릅니다. 통계·일정은 기존 AuthController/AuthApi의 온라인 전용 transport를 통과하며 IndexedDB/SW에 응답을 캐싱하지 않습니다. 운동 현황은 공통 기간을 쓰며 주간 근육 통계는 독립적인 주간 기간을 사용합니다. WORK E에서 이번 주를 기본으로 이전/다음·달력을 지원합니다. 유산소 실제/계획 시간은 같은 선택 기간의 응답에서 표시합니다. 표시용 합산을 완료 판정·새 달성률이나 Backend 집계 정책으로 바꾸지 않습니다.
 
 #### 근육별 독립 집계와 선택 프리셋 계획 — 2026-11-13
 
@@ -2557,7 +2579,7 @@ Vite 환경변수는 다음 원칙을 따릅니다.
 - 현재 [StatisticsPanel.tsx](../../src/features/statistics/StatisticsPanel.tsx)의 `WeightChart`·`StatisticsView`는 실제 `contributionSets`와 정수 `weights.completedSets`를 기여/실제 참여로 구분하고 `groupActuals`를 표시한다. `weights.plannedSets`는 현재 가중하지 않은 계획 참여다. 이 구현은 계획 기여·네 수준 전체·선택 프리셋 현재 계획 분석까지 지원하지 않는다.
 - 전면/후면·PPL·부위는 검수된 운동 분류와 원본 세트에서 각자 계산한 서버 결과를 사용한다. 프론트에서 세부 근육 기여나 `groups` 역할 행을 더해 상위 분류·전체 세트를 만들지 않는다. 세부 근육 기여는 계획/실제 각각 PRIMARY 1.0 / SECONDARY 0.5이며 참여 정수·기여 소수·반복/볼륨의 의미와 정확한 십진 표현을 유지한다.
 - 기존 주간 프리셋 조회·선택과 루틴 배정을 재사용한다. 선택한 활성/비활성 프리셋의 월~일 현재 계획 분석을 과거 날짜 Overview·실제 완료량·디로딩 임시 계획으로 대체하지 않는다. 새 조회의 경로·DTO·상태 표현은 후속 계약으로 연결하며 아직 없는 응답 필드를 가정하지 않는다. 분류 없음/확인 필요를 0 또는 임의 분류로 바꾸지 않는다.
-- 최신 표시명은 주간 근육 계획/주간 근육 통계다. 계획은 선택 프리셋의 현재 반복 월~일, 통계는 이번 주 월~일 실제/당시 계획 고정이다. 종전 독립 week/month·offset은 과거 구현 기록이며 `f2a6768`은 이번 주 읽기 전용 행만 제공한다. 화면 식별자 변경을 강제하지 않는다.
+- 최신 표시명은 주간 근육 계획/주간 근육 통계다. 계획은 선택 프리셋의 현재 반복 월~일, 통계는 선택 주 월~일 실제/당시 계획이다. `f2a6768`의 이번 주 읽기 전용 행은 WORK E에서 독립적인 주간 조회 카드로 갱신했다. 화면 식별자 변경을 강제하지 않는다.
 - 운동 현황 상단 period 상태 하나를 요약·추이·달성·하단 유산소 카드에 공유한다. 기존 운동 검색 컴포넌트를 전체/운동별/분류별/근육별 후보 목록에 재사용하고 선택 항목 통계를 별도로 조회한다. 현재 Overview에는 선택 항목 날짜별 시계열이 없으므로 기간 전체 합계 필터를 날짜별 추이로 가장하지 않는다.
 - 홈과 기록의 날짜 기호는 같은 근거·같은 순수 판정 함수를 사용한다. 10.24.4절의 정확히 50%·min(2, 원계획 세트)·유산소 시간/거리 AND·혼합 조건을 적용하고 근거 부족/미래/검사 대기를 중립으로 유지한다. 공식 effectiveDay/G4나 기존 status enum을 UI △로 덮지 않는다.
 - 기록 메인 최근 7일과 이번 주를 분리한다. 월간 이력의 선택 월·달력과 루틴별/운동별 전체 기간 검색 상태를 분리하고 해제 시 월을 복원한다. 현재 closed cursor·기간/이름 필터·종료 정렬·카드 요약의 부족은 서버 계약 검토로 연결한다. 원계획·장비·승인 문맥과 서버 확정 수행의 정정·변경 이력을 보존한다.

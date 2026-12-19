@@ -30,16 +30,19 @@ const { AuthContext } = await import('../src/features/auth/context.ts')
 const { AccountSettings } = await import('../src/features/auth/AccountSettings.tsx')
 const { LoggedInDevices } = await import('../src/features/auth/LoggedInDevices.tsx')
 const { emptyAccount } = await import('../src/features/auth/account.ts')
-test('WORK 19-R01 displays an unread dot and escapes notice bodies with fixed legal links', async () => {
+test('WORK F shows both importance tags, alerts only for unread important notices, and escapes notice bodies', async () => {
   const { NoticeDetailScreen, NoticeListScreen } = await import('../src/features/notices/NoticeScreen.tsx')
   const notice = { id: '30000000-1111-4222-8333-000000000003', revision: 1, title: '정책 안내', type: 'POLICY',
     importance: 'NORMAL', publishedAt: '2026-12-20T00:00:00Z', termsVersion: '1.0', privacyVersion: '1.0', read: false }
   const props = { onBack: () => {}, onRetry: () => {}, loading: false, issue: '' }
-  const list = read => renderToStaticMarkup(React.createElement(NoticeListScreen, {
-    ...props, items: [{ ...notice, read }], onOpen: () => {}, returnId: null, backLabel: '설정으로',
+  const list = (importance, read) => renderToStaticMarkup(React.createElement(NoticeListScreen, {
+    ...props, items: [{ ...notice, importance, read }], onOpen: () => {}, returnId: null, backLabel: '설정으로',
   }))
-  assert.match(list(false), /미확인 공지/)
-  assert.doesNotMatch(list(true), /미확인 공지/)
+  assert.match(list('NORMAL', false), /data-kind="neutral">일반/)
+  assert.doesNotMatch(list('NORMAL', false), /미확인 공지/)
+  assert.match(list('IMPORTANT', false), /미확인 공지/)
+  assert.match(list('IMPORTANT', true), /data-kind="error">중요/)
+  assert.doesNotMatch(list('IMPORTANT', true), /미확인 공지/)
   const html = renderToStaticMarkup(React.createElement(NoticeDetailScreen, {
     ...props, detail: { notice, body: '<script>alert(1)</script>' }, onLegal: () => {}, markRead: async () => {},
   }))

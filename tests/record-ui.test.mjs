@@ -10,7 +10,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { session, scope, OTHER, routine } from './fixtures/workout-online-data.mjs'
 import { dayStatus } from '../src/features/home/model.ts'
-import { weeklyPlanDisplay, actualAnalysis } from '../src/features/statistics/muscle-analysis.ts'
+import { weeklyPlanDisplay, actualAnalysis, weeklySetAchievement } from '../src/features/statistics/muscle-analysis.ts'
 import { mergeRecordPages, recordWeek } from '../src/features/history/record-feed.ts'
 import { suggestedApproval, approvalStep, adjustApproval, changedOriginalCombination } from '../src/features/workout-online/approval-weight.ts'
 import { updatedWeights } from '../src/features/workout-online/routine-weights.ts'
@@ -68,6 +68,27 @@ test('actual muscle contribution preserves half sets and never weights volume or
     participatingSets: '6', contributionSets: '4.5', volumeKg: '100.25' }]
   const result = actualAnalysis({ ...groups, statistics: { summary: { completedSets: '6' } } })
   assert.equal(result.muscles[0].actual,'4.5');assert.equal(result.muscles[0].volume,'100.25');assert.equal(result.muscles[0].planned,null)
+})
+test('weekly set achievement uses full physical totals, preserves excess and distinguishes missing plans', () => {
+  const groups = emptyOverviewGroups()
+  groups.actualGroups.byDimension.muscles = [{ muscleId: 'm', name: '근육', groupCode: 'CHEST',
+    participatingSets: '18', contributionSets: '9', volumeKg: '500' }]
+  const data = actualAnalysis({ ...groups, statistics: { planCoverage: 'FULL_SCHEDULE_HISTORY', summary: { completedSets: '18', plannedSets: '66' } } })
+  assert.equal(data.plannedTotal, '66')
+  for (const [total, plannedTotal, label, percent] of [
+    ['18', '66', '27%', 18 / 66 * 100], ['0', '66', '0%', 0], ['78', '66', '118%', 100], ['80', '66', '121%', 100],
+    ['0', '0', '계획 없음', undefined], ['18', '0', '계획 없음', undefined], ['18', null, '미확인', undefined], ['—', '66', '미확인', undefined],
+  ]) {
+    const sample = { ...data, total, plannedTotal }
+    assert.deepEqual(weeklySetAchievement(sample), { label, percent })
+    const result = html(MuscleAnalysisView, { data: sample, plan: false })
+    assert.ok(result.includes(`aria-valuetext="${label}"`))
+    assert.equal(result.includes('aria-valuenow='), percent !== undefined)
+    assert.ok(result.includes(`width:${percent ?? 0}%`))
+  }
+  const partial = actualAnalysis({ ...groups, statistics: { planCoverage: 'PARTIAL_SCHEDULE_HISTORY', summary: { completedSets: '18', plannedSets: '66' } } })
+  assert.equal(partial.plannedTotal, null)
+  assert.equal(weeklySetAchievement(partial).label, '미확인')
 })
 test('week captions show actual Monday-Sunday ranges across month and year boundaries',()=>{
   assert.deepEqual(recordWeek('2026-11-01'),{key:'2026-10-26',title:'10월 4주차',range:'10/26~11/1',start:'2026-10-26',end:'2026-11-01'})

@@ -135,6 +135,14 @@ test('Archived v0.13.1 directly recovers protected v4 storage using the same man
   if (!process.env.OVERLOAD_UPDATE_V4_BASELINE || !process.env.OVERLOAD_UPDATE_TARGET) return t.skip('Requires the archived v0.13.1 and target releases')
   return runSettingsBrowser(t, 'app-update-v3-resume', process.env.OVERLOAD_UPDATE_V4_BASELINE)
 })
+test('WORK F updates v0.15.36 with a protected workout and preserves its stored snapshot', { timeout: 100_000 }, t => {
+  if (!process.env.OVERLOAD_WORK_F_BASELINE || !process.env.OVERLOAD_UPDATE_TARGET) return t.skip('Requires the v0.15.36 review bundle and WORK F build')
+  return runSettingsBrowser(t, 'app-update-v3-resume', process.env.OVERLOAD_WORK_F_BASELINE, '0.15.36')
+})
+test('Required update hands off an active deload directly from the existing app tab', { timeout: 115_000 }, t => {
+  if (!process.env.OVERLOAD_WORK_F_BASELINE || !process.env.OVERLOAD_UPDATE_TARGET) return t.skip('Requires the v0.15.36 review bundle and candidate build')
+  return runSettingsBrowser(t, 'app-update-active-deload', process.env.OVERLOAD_WORK_F_BASELINE)
+})
 for (const mode of ['auto-optional', 'auto-required', 'auto-protected', 'auto-active', 'auto-deload-active']) {
   test('PWA ' + mode + ' applies only at a safe transition without approval', { timeout: 100_000 }, t => runSettingsBrowser(t, mode))
 }
@@ -161,7 +169,7 @@ test('WORK 12 support address and mail encoding validate independently of the cl
   assert.ok(new URL(link).searchParams.get('body').endsWith('앱 버전: '))
 })
 
-async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
+async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedArchive = '0.13.1') {
   const temp = await mkdtemp(join(tmpdir(), 'a06-'))
   const evidence = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_EVIDENCE
     : mode === 'app-update' ? process.env.OVERLOAD_APP_UPDATE_EVIDENCE
@@ -177,7 +185,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
   const v4EmptyUpdate = mode === 'app-update-v4-empty'
   const finishUpdate = mode === 'app-update-finish'
   const startUpdate = mode === 'app-update-start'
-  const workoutUpdate = mode === 'app-update-workout' || finishUpdate || startUpdate
+  const activeDeloadUpdate = mode === 'app-update-active-deload'
+  const workoutUpdate = mode === 'app-update-workout' || finishUpdate || startUpdate || activeDeloadUpdate
   const discardUpdate = mode === 'app-update-discard'
   const partialWindowsUpdate = mode === 'app-update-partial-windows'
   const idleWindowsUpdate = mode === 'app-update-idle-windows' || partialWindowsUpdate
@@ -189,7 +198,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
   const editorWindowRecovery = mode === 'editor-window-recovery'
   const updateMode = optionalUpdate || workoutUpdate || discardUpdate || idleWindowsUpdate || v3Update || v4Update || v4EmptyUpdate || automaticUpdate || editorWindowRecovery
   const archived = archivedRelease ?? (workoutUpdate ? process.env.OVERLOAD_UPDATE_WORKOUT_BASELINE : updateMode ? process.env.OVERLOAD_UPDATE_BASELINE : undefined)
-  const reviewTarget = archived && !workoutUpdate ? process.env.OVERLOAD_UPDATE_TARGET : undefined
+  const reviewTarget = archived && (!workoutUpdate || activeDeloadUpdate) ? process.env.OVERLOAD_UPDATE_TARGET : undefined
   let nextDirectory = reviewTarget
   const { version: packageVersion } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   const currentVersion = archived ? JSON.parse(await readFile(join(archived, 'release.json'), 'utf8')).version : packageVersion
@@ -379,7 +388,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         const preview = previewFixture(previewToday, { method, split, dates })
         preview.source.presetId = presetId
         if (previewMode) {
-          const labels = { PPL: ['PULL', 'PUSH', 'LEGS'], FRONT_BACK: ['FRONT', 'BACK'], EQUAL: ['A', 'B', 'C'], ORIGINAL: ['상체 루틴', '하체 루틴'], FREE: [], REST: [] }[split]
+          const labels = { PPL: ['PULL', 'PUSH', 'LEGS'], FRONT_BACK: ['FRONT', 'BACK'], UPPER_LOWER: ['UPPER', 'LOWER'], EQUAL: ['A', 'B', 'C'], ORIGINAL: ['상체 루틴', '하체 루틴'], FREE: [], REST: [] }[split]
           const tags = ['UPPER', 'LOWER']
           preview.source.days = preview.source.days.filter(day => originalDays.includes(day.weekday)).map((day, index) => ({ ...day,
             routine: { ...day.routine, tag: tags[index % tags.length] } }))
@@ -512,6 +521,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
               { method: 'THREE', split: 'EQUAL', available: true, suggestedDates: [deloadDates[0], deloadDates[2], deloadDates[4]], issues: [] },
               { method: 'TWO', split: 'FRONT_BACK', available: previewMode, suggestedDates: [deloadDates[0], deloadDates[3]], issues: previewMode ? [] : [{ code: 'SPLIT_UNAVAILABLE', sourceId: null }] },
               { method: 'TWO', split: 'EQUAL', available: true, suggestedDates: [deloadDates[0], deloadDates[3]], issues: [] },
+              { method: 'TWO', split: 'UPPER_LOWER', available: previewMode, suggestedDates: [deloadDates[0], deloadDates[3]], issues: previewMode ? [] : [{ code: 'SPLIT_UNAVAILABLE', sourceId: null }] },
             ] : [])] },
         [analysisPath]: deloadAnalysis,
         [api + 'statistics/overview']: { statistics: { ...scope, fromDate: url.searchParams.get('fromDate'),
@@ -591,8 +601,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
     if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text)
     return result.result.value
   }
-  const until = async (action, label) => {
-    const deadline = Date.now() + 12000
+  const until = async (action, label, timeout = 12000) => {
+    const deadline = Date.now() + timeout
     let last
     while (Date.now() < deadline) {
       try { if (last = await action()) return last }
@@ -749,7 +759,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
     if (supportMode) {
       const settings = 'section[aria-label="설정"]'
       const support = 'section[aria-label="고객지원"]'
-      const entry = `${settings} [aria-label="고객지원 메뉴"] button`
+      const entry = `${settings} [aria-label="서비스 정보 메뉴"] button:last-child`
       const addressLink = `${support} a[href^="mailto:"]:not([href*="?"])`
       const inquiryTitles = ['버그 신고', '기능 건의', '일반 문의']
       const click = name => evaluate(`(() => {
@@ -776,6 +786,20 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         await until(() => evaluate(`!document.querySelector('dialog[open]') && document.activeElement?.querySelector('strong')?.textContent === ${JSON.stringify(title)}`), 'dialog closes and restores focus')
       }
       const viewport = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 })
+      const appActionsAligned = () => evaluate(`(() => {
+        const card = document.querySelector('[aria-label="앱 관리"]');
+        const buttons = [...card.querySelectorAll('button')];
+        const install = buttons.find(button => button.querySelector('strong')?.textContent === '앱 설치')?.lastElementChild;
+        const version = buttons.find(button => button.textContent.trim() === '버전 확인');
+        if (!install || !version) return false;
+        const metrics = node => {
+          const arrow = node.querySelector('svg');
+          const style = getComputedStyle(node), bounds = arrow.getBoundingClientRect();
+          const box = node.getBoundingClientRect();
+          return [style.fontSize, style.color, style.columnGap, bounds.width, bounds.height, bounds.right, bounds.top + bounds.height / 2 - box.top - box.height / 2];
+        };
+        return JSON.stringify(metrics(install)) === JSON.stringify(metrics(version));
+      })()`)
       const fits = () => evaluate(`(() => {
         const screen = document.querySelector(${JSON.stringify(support)})
         return document.documentElement.scrollWidth <= innerWidth && screen.getBoundingClientRect().width <= 520
@@ -842,11 +866,12 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       await nav()
       await ready()
       await openSettings()
+      assert.equal(await appActionsAligned(), true)
       assert.deepEqual(await evaluate(`(() => {
         const main = document.querySelector(${JSON.stringify(settings)})
-        const row = main.querySelector(${JSON.stringify(entry)})
+        const row = [...main.querySelectorAll(${JSON.stringify(entry)})].find(button => button.querySelector('strong').textContent === '고객지원')
         return {
-          entries: main.querySelectorAll('[aria-label="고객지원 메뉴"] button').length,
+          entries: [...main.querySelectorAll('[aria-label="서비스 정보 메뉴"] button strong')].filter(title => title.textContent === '고객지원').length,
           supportTitle: row?.querySelector('strong')?.textContent,
           description: row?.querySelector('small')?.textContent,
           afterApp: !!row?.closest('section').previousElementSibling?.querySelector('[aria-label="앱 관리"]'),
@@ -932,10 +957,24 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
           return dialog.scrollTop > 0 && dialog.scrollWidth <= dialog.clientWidth
         })()`), true)
         await closeDocument('사용법')
-        await openDocument('공지사항')
-        assert.match(await evaluate(`document.querySelector('dialog[open]').innerText`), /등록된 공지사항이 없어요/)
+        await click('오픈소스 라이선스')
+        await until(() => evaluate("document.querySelector('h1')?.textContent === '오픈소스 라이선스'"), 'license list')
+        assert.match(await evaluate('document.body.innerText'), /Google Sans.*OFL-1.1/s)
+        assert.match(await evaluate('document.body.innerText'), /Lucide icons.*ISC \/ MIT/s)
+        assert.match(await evaluate('document.body.innerText'), /react-dom.*MIT · [0-9]/s)
+        await evaluate("[...document.querySelectorAll('button')].find(row => row.querySelector('strong')?.textContent === 'Google Sans').click()")
+        await until(() => evaluate("document.querySelector('h1')?.textContent === 'Google Sans'"), 'license detail')
+        const expectedLicense = await readFile(join(served, 'licenses/Google-Sans-OFL.txt'), 'utf8')
+        assert.equal(await evaluate("document.querySelector('pre').textContent"), expectedLicense)
+        for (const width of [320, 393, 1280]) {
+          await viewport(width, 850)
+          assert.equal(await evaluate("document.querySelector('pre').scrollWidth <= document.querySelector('pre').clientWidth"), true)
+        }
+        await viewport(320, 510)
         await evaluate('history.back()')
-        await until(() => evaluate(`!document.querySelector('dialog[open]') && document.querySelector(${JSON.stringify(support)})?.checkVisibility()`), 'browser back closes only the dialog')
+        await until(() => evaluate("document.activeElement.querySelector('strong')?.textContent === 'Google Sans'"), 'license list focus restored')
+        await evaluate('history.back()')
+        await until(() => evaluate("document.activeElement.querySelector('strong')?.textContent === '오픈소스 라이선스'"), 'support focus restored')
         await openDocument('업데이트 내역')
         assert.match(await evaluate(`document.querySelector('dialog[open]').innerText`), /v0\.9\.3\s*2026-12-14[\s\S]*v0\.9\.2\s*2026-12-13[\s\S]*버그 수정/)
         await closeDocument('업데이트 내역')
@@ -949,6 +988,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       await evaluate('history.back()')
       await until(returned, 'browser back restores settings scroll and focus')
       await viewport(1280, 850)
+      assert.equal(await appActionsAligned(), true)
       await open(entry)
       assert.equal(await fits(), true)
       if (supportConfigured) {
@@ -1283,8 +1323,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       }
 
       if (v3Update) {
-        assert.equal(currentVersion, archivedRelease ? '0.13.1' : '0.2.2')
-        const earlierDatabase = archivedRelease ? 4 : 3
+        assert.equal(currentVersion, archivedRelease ? expectedArchive : '0.2.2')
+        const earlierDatabase = expectedArchive === '0.15.36' ? 5 : archivedRelease ? 4 : 3
         const databaseVersion = () => evaluate(`indexedDB.databases().then(list => list.find(db => db.name === '${idb}')?.version)`)
         assert.equal(await databaseVersion(), earlierDatabase)
         assert.equal(await idbRequest('localWorkouts', 'count'), 0)
@@ -1335,7 +1375,13 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
           if (v3Resume) {
             await until(() => textIs('다른 OVERLOAD 탭이나 앱 창에서 작업을 마치고 닫은 뒤 다시 시도해 주세요.'), 'another tab keeps the original storage')
             assert.equal(await databaseVersion(), earlierDatabase)
-            assert.deepEqual(await idbRequest('localWorkouts', 'get', local), saved)
+            const protectedLocal = await idbRequest('localWorkouts', 'get', local)
+            if (earlierDatabase === 5) {
+              // The current app can advance the live timeline while the sealed upload stays fixed.
+              assert.deepEqual(protectedLocal.snapshot.performedSets, saved.snapshot.performedSets)
+              assert.deepEqual(protectedLocal.drafts, saved.drafts)
+              assert.deepEqual(protectedLocal.pendingSnapshot, saved.pendingSnapshot)
+            } else assert.deepEqual(protectedLocal, saved)
             await send('Target.closeTarget', { targetId: peerTarget })
             await until(async () => !(await send('Target.getTargets')).targetInfos.some(target => target.targetId === peerTarget), 'other tab has closed')
             await button('업데이트 다시 시도')
@@ -1556,7 +1602,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       }
 
       if (workoutUpdate) {
-        active = session({ editorDeviceId: DEVICE })
+        active = (activeDeloadUpdate ? deloadSession : session)({ editorDeviceId: DEVICE })
         await idbRequest('meta', 'put', DEVICE, 'editorDeviceId')
         const original = applyLocalChange(createLocalWorkout(active, bootstrap.settings), next => {
           editDraft(next, SESSION_EXERCISE, 1, { weight: '00062.500000', reps: '0008' })
@@ -1576,6 +1622,29 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         latestVersion = nextVersion
         minimumSupportedVersion = nextVersion
         await openSettings()
+        if (activeDeloadUpdate) {
+          await evaluate(`(() => {
+            const post = ServiceWorker.prototype.postMessage;
+            const trace = event => sessionStorage.setItem('activation-wire', (sessionStorage.getItem('activation-wire') || '') + event + ' ');
+            ServiceWorker.prototype.postMessage = function(message, ...rest) {
+              trace('send:' + message.type + ':' + this.state);
+              return post.call(this, message, ...rest);
+            };
+            navigator.serviceWorker.addEventListener('message', event => trace('receive:' + event.data?.type));
+          })()`)
+          const before = await evaluate('performance.timeOrigin')
+          await button('버전 확인', versionRow)
+          try {
+            await until(() => evaluate(`performance.timeOrigin !== ${before} && document.querySelector('meta[name=overload-release]')?.content === 'v${nextVersion}'`),
+              'new release takes over the existing tab', 30_000)
+          } catch (error) {
+            throw new Error(await evaluate("JSON.stringify({ wire: sessionStorage.getItem('activation-wire'), dialog: document.querySelector('dialog[open]')?.innerText })"), { cause: error })
+          }
+          const restored = await idbRequest('localWorkouts', 'get', localKey(saved))
+          assert.equal(restored.pendingSnapshot.requestJson, saved.pendingSnapshot.requestJson)
+          assert.deepEqual(restored.snapshot.performedSets, saved.snapshot.performedSets)
+          return
+        }
         await button('버전 확인', versionRow)
         await until(() => textIs('업데이트가 필요합니다.'), 'required workout update')
         if (finishUpdate || startUpdate) {
@@ -1917,6 +1986,14 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       assert.equal(await selectedMethod(), '주 2일 운동')
       await showPlan()
       assert.deepEqual(await headers(), [['12.09 수요일', 'FRONT', '1일차 루틴'], ['12.12 토요일', 'BACK', '2일차 루틴']])
+      await click('뒤로 가기')
+      await click('상체·하체')
+      await showPlan()
+      assert.deepEqual(await headers(), [['12.09 수요일', 'UPPER', '1일차 루틴'], ['12.12 토요일', 'LOWER', '2일차 루틴']])
+      assert.equal(previews.at(-1).choice.split, 'UPPER_LOWER')
+      await click('뒤로 가기')
+      await click('전면·후면')
+      await showPlan()
       const selectedPreviewDay = () => evaluate(`document.querySelector('${dates}[aria-pressed=true]')?.dataset.weekDay ?? null`)
       const openPreviewDay = () => evaluate(`document.querySelector('${rows}[data-expanded] time')?.dateTime ?? null`)
       assert.equal(await selectedPreviewDay(), deloadDates[0])
@@ -1948,11 +2025,13 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
           const target = document.querySelector('[title="65kg · 2세트 · 5~8회"]');
           const bounds = node => node.getBoundingClientRect();
           const pair = original.parentElement.parentElement, arrow = bounds(pair.querySelector('svg'));
+          const recommendation = [...document.querySelectorAll('b')].find(node => node.textContent === '디로딩 추천');
           const back = (${button('뒤로 가기')}), start = (${button('디로딩 시작')});
           const center = box => (box.left + box.right) / 2;
           return document.documentElement.scrollWidth <= document.documentElement.clientWidth &&
             [original, target].every(el => el.scrollWidth <= el.clientWidth && getComputedStyle(el).whiteSpace === 'nowrap') &&
             Math.abs(center(arrow) - center(bounds(pair)) + 3) < 1 &&
+            Math.abs(bounds(recommendation).left - bounds(target).left) < 1 &&
             bounds(back).width === bounds(start).width && bounds(back).height === bounds(start).height;
         })()`), true, `comparison and actions fit at ${width}px`)
         assert.deepEqual(await evaluate(`(() => {
@@ -1991,7 +2070,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
               getComputedStyle(dateGrid).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(dateGrid).borderTopWidth === '0px' &&
               rect(recommendation).right <= rect(period).right && dateGrid.children.length === 7,
             checks: checks.length === 2 && checks.every(check => check.textContent === '${iconGlyphs.check}' && !check.children.length &&
-              getComputedStyle(check).borderTopWidth === '0px' && getComputedStyle(check).color === color(theme.getPropertyValue('--accent'))),
+              getComputedStyle(check).borderTopWidth === '0px' && getComputedStyle(check).color === color(theme.getPropertyValue('--status-done'))),
             routine: routines.every(row => getComputedStyle(row).borderTopWidth === '1px' &&
               getComputedStyle(row).backgroundColor === color(theme.getPropertyValue('--surface-card'))) &&
               getComputedStyle(routines[0]).borderTopColor === color(theme.getPropertyValue('--accent')) &&
@@ -2759,11 +2838,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       assert.match(await evaluate(`${methods}.querySelector('[role=alert]').innerText`), /분할/)
       await split('상체·하체')
       assert.equal(await evaluate(`${segments}.querySelector('[aria-pressed=true]').textContent`), '상체·하체')
-      const warning = `${methods}.querySelector('[role=status][data-state=warning]')`
-      assert.deepEqual(await evaluate(`${warning}.innerText.split('\\n')`),
-        ['상체·하체로 운동 일정을 구성할 수 없어요.', '다른 분할 방식을 선택해 주세요.'])
-      assert.equal(await evaluate(`${warning}.querySelectorAll('p > br').length`), 1)
-      assert.equal(await evaluate(`!!${methods}.querySelector('[data-state=warning] [data-feedback-icon=warning]')`), true)
+      assert.match(await evaluate(`${methods}.querySelector('[role=alert]').innerText`), /분할/)
       assert.equal(await evaluate(`(${cta}).disabled && !${grid}`), true)
       await evaluate(`(${cta}).click()`)
       assert.equal(requests.some(row => row.path === deloadPath + '/preview'), false)
@@ -3020,12 +3095,39 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       assert.ok(deloadPeriod.routines.some(row => row.id === swapPlan.routineId))
       await tab('home')
       deloadPeriod = periodFixture(liveDate)
+      deloadPeriod.routines[0].content = { ...deloadPeriod.routines[0].content, tag: 'UPPER' }
       periodSessions = []
       await reloadDetail()
       await tab('history')
       await tab('settings')
+      const themeIcons = selector => evaluate(`(() => {
+        const parent = document.querySelector(${JSON.stringify(selector)});
+        const icons = [...parent.querySelectorAll('span[class*="iconBox"], span[class*="icon"]')].filter(element => element.querySelector(':scope > svg'));
+        const swatch = document.createElement('span');
+        swatch.style.color = 'var(--accent-icon)';
+        parent.append(swatch);
+        const color = getComputedStyle(swatch).color;
+        swatch.remove();
+        return [document.querySelector('.app-shell').dataset.theme, icons.length > 0 && icons.every(icon => getComputedStyle(icon).color === color)];
+      })()`)
+      assert.deepEqual(await themeIcons('[aria-label="앱 관리"]'), ['deload', true])
+      await clickLabel('내 계정')
+      await until(() => evaluate(`document.querySelector('[aria-label="계정 설정"]')?.checkVisibility()`), 'deload account settings')
+      assert.deepEqual(await themeIcons('[aria-label="계정 설정"]'), ['deload', true])
+      await clickBack('설정으로')
       await tab('home')
       const activeHome = 'section[aria-label="디로딩 홈"]'
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: width <= 430 })
+        assert.equal(await evaluate(`(() => {
+          const card = document.querySelector('${activeHome} [aria-label="오늘의 루틴"]');
+          const [title, tag, date] = card.firstElementChild.children;
+          const rect = node => node.getBoundingClientRect();
+          return title.textContent === "TODAY'S ROUTINE" && tag.textContent === 'UPPER' &&
+            rect(title).right <= rect(tag).left && rect(tag).right <= rect(date).left &&
+            rect(date).right <= rect(card).right && rect(card.querySelector('h2')).top >= rect(tag).bottom;
+        })()`), true, 'today routine tag and date fit at ' + width)
+      }
       const alignments = () => evaluate(`(() => {
         const week = document.querySelector('${activeHome} section[aria-label="이번 주 일정"]');
         const box = [...week.children].at(-1);
@@ -3085,7 +3187,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 780, deviceScaleFactor: 1, mobile: width <= 430 })
         const deload = await homeActions()
         assert.deepEqual(deload.dot, ['neutral', true, '8px', '8px', true], 'deload view indicator at ' + width)
-        assert.deepEqual([deload.all[0], deload.all[1], ...deload.all.slice(4)], [true, 30, '0 0 24 24', 12, '2px', true, true], 'recent workouts alignment at ' + width)
+        assert.deepEqual([deload.all[0], deload.all[1], ...deload.all.slice(4)], [true, 30, '7 0 10 24', 5, '5px', true, true], 'recent workouts alignment at ' + width)
         assert.equal(deload.fits, true)
         await clickLabel('보기 전환')
         await until(() => evaluate(`document.querySelector('${notice}')?.checkVisibility()`), 'read-only home notice')
@@ -3155,7 +3257,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         const date = row.querySelector('time');
         const arrow = row.querySelector('h4').parentElement.nextElementSibling.querySelector('svg');
         return draft.closest('.app-shell').dataset.theme === 'deload' && selectedDay.dataset.weekDay === date.dateTime
-          && getComputedStyle(marker).color === getComputedStyle(date).color
+          && getComputedStyle(marker).color === getComputedStyle(draft).getPropertyValue('--status-done').trim().replace(/^#(.{2})(.{2})(.{2})$/, (_, r, g, b) => 'rgb(' + [r,g,b].map(value => Number.parseInt(value, 16)).join(', ') + ')')
           && getComputedStyle(arrow).color === getComputedStyle(date).color
           && getComputedStyle(row).borderTopColor === getComputedStyle(date).color;
       })()`), true)
@@ -3195,9 +3297,11 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       assert.equal(await shellTheme(), 'deload')
       await clickLabel('일반 모드로 복귀')
       await until(() => evaluate(`document.querySelector('.app-shell').dataset.theme === 'normal' &&
-        !!document.querySelector('[data-deload-entry]') && !document.querySelector('[aria-label="디로딩 관리"]') &&
-        document.body.innerText.includes('디로딩 시작 계획')`), 'manual return opens the original deload entry')
-      await checkCompletedEligibility(evaluate, 1280)
+        ${navBar}?.checkVisibility() && !document.querySelector('[aria-label="디로딩 관리"]') &&
+        document.body.innerText.includes('오늘은 쉬어가는 날')`), 'manual return opens general home directly')
+      await evaluate('history.back()')
+      await until(() => evaluate(`${navBar}?.checkVisibility() && !document.querySelector('[aria-label="디로딩 관리"]')`), 'browser back stays clear of the completed detail')
+      await openFromHome(false)
       for (const [account, width] of [['일반', 320], ['developer', 393], ['demo', 1280]]) {
         const ordinary = account === '일반'
         deloadEligibility.eligibility = eligibilityFixture(deloadToday, {
@@ -3236,6 +3340,11 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       await reloadDetail()
       await until(() => evaluate(`document.querySelector('.app-shell')?.dataset.theme === 'normal' &&
         !document.body.innerText.includes('오늘까지 휴식을 권장해요.')`), 'next-day current response restores ordinary home')
+      await tab('settings')
+      assert.deepEqual(await themeIcons('[aria-label="앱 관리"]'), ['normal', true])
+      await clickLabel('내 계정')
+      await until(() => evaluate(`document.querySelector('[aria-label="계정 설정"]')?.checkVisibility()`), 'general account settings')
+      assert.deepEqual(await themeIcons('[aria-label="계정 설정"]'), ['normal', true])
 
       return
     }

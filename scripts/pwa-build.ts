@@ -8,6 +8,12 @@ import { appRecoveryPath, isAppVersion } from '../src/pwa/version-policy.ts'
 import { releaseHistory } from '../src/pwa/release-notes.ts'
 import { workoutDatabaseVersion, workoutResumeFormat } from '../src/pwa/update-write-lock.ts'
 
+const bundledAssets = [
+  { name: 'Lucide icons', license: 'ISC / MIT', file: 'Lucide-LICENSE.txt' },
+  { name: 'Google Sans', license: 'OFL-1.1', file: 'Google-Sans-OFL.txt' },
+]
+const licenseCatalogPath = 'licenses/catalog.json'
+
 /** Cache only the exact public bytes produced by this build, never runtime responses. */
 export function appShell(version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version as string,
   diagnostics = process.env.OVERLOAD_BUILD_CLIENT_DIAGNOSTICS === 'true', previewPath?: string): Plugin {
@@ -53,17 +59,23 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
         const { name, version, license } = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8'))
         const names = (await readdir(root)).filter(file => /^(?:licen[cs]e|notice|copying)(?:[._-].*)?$/i.test(file)).sort()
         if (!names.length) throw new Error('Missing distributed license for ' + name)
-        const texts = await Promise.all(names.map(async file => file + '\n' + await readFile(resolve(root, file), 'utf8')))
-        return [name + ' ' + version + ' (' + license + ')', ...texts].join('\n\n')
+        const documents = await Promise.all(names.map(async file => ({ file, text: await readFile(resolve(root, file), 'utf8') })))
+        return { name, version, license: license ?? 'See license text', documents }
       }))
+      const assets = await Promise.all(bundledAssets.map(async ({ name, license, file }) => ({
+        name, version: null, license, documents: [{ file, text: await readFile(new URL('../public/licenses/' + file, import.meta.url), 'utf8') }],
+      })))
+      this.emitFile({ type: 'asset', fileName: licenseCatalogPath, source: JSON.stringify([...assets, ...information]) })
       this.emitFile({ type: 'asset', fileName: 'licenses/third-party.txt',
-        source: ['OVERLOAD third-party notices', 'Lucide icons: Lucide-LICENSE.txt\nGoogle Sans: Google-Sans-OFL.txt',
-          ...information].join('\n\n' + '='.repeat(72) + '\n\n') + '\n' })
+        source: ['OVERLOAD third-party notices', bundledAssets.map(({ name, file }) => name + ': ' + file).join('\n'),
+          ...information.map(({ name, version, license, documents }) =>
+            [name + ' ' + version + ' (' + license + ')', ...documents.map(({ file, text }) => file + '\n' + text)].join('\n\n')),
+        ].join('\n\n' + '='.repeat(72) + '\n\n') + '\n' })
     },
     async closeBundle() {
       if (!directory) return
       const manifest = JSON.parse(await readFile(resolve(directory, 'manifest.webmanifest'), 'utf8')) as { icons: { src: string }[] }
-      const paths = ['index.html', 'manifest.webmanifest', ...manifest.icons.map(({ src }) => src.slice(1))]
+      const paths = ['index.html', 'manifest.webmanifest', licenseCatalogPath, ...manifest.icons.map(({ src }) => src.slice(1))]
       const html = await readFile(resolve(directory, 'index.html'), 'utf8')
       // Served directly by the origin even when an older Worker caches / and /index.html.
       await writeFile(resolve(directory, appRecoveryPath.slice(1)), html)

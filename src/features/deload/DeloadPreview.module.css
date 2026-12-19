@@ -21,7 +21,7 @@
   font-size: var(--font-metadata);
   color: var(--text-muted);
 }
-.period :global([data-week-info][data-state='workout']) { color: var(--accent); font-size: 14px; }
+.period :global([data-week-info][data-state='workout']) { color: var(--status-done); font-size: 14px; }
 .issues { margin: 0; padding-inline-start: 1.4rem; color: var(--status-danger-text); }
 
 .routine { min-width: 0; gap: 0; padding-block: var(--card-gap-title); }
@@ -61,7 +61,7 @@
   align-items: start;
 }
 .labels { padding-block: var(--card-gap-dense); font-size: 12px; }
-.labels > :last-child { grid-column: 3; justify-self: end; }
+.labels > :last-child { grid-column: 3; }
 .labels > :last-child, .values > :last-child { color: var(--accent-value); }
 .values > svg { align-self: center; color: var(--accent); }
 .weightValues > svg { transform: translateX(-3px); }

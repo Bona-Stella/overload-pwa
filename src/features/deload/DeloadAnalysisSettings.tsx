@@ -270,11 +270,7 @@ export function DeloadAnalysisSettings({ training, controls, onBack, onExitGuard
         </>, ['weightPercent'])}
         {fieldRow('weightPercent', weight !== undefined ? <>예시 50kg → <strong>{weight}kg</strong> · 원판·스택 기준</> : undefined)}
         <div data-fold-item="position" className={settings.row}>
-          <div className={settings.line}><span>세트 적용률</span><strong className={settings.value}>50<small>%</small></strong></div>
-          <p className={settings.description}>예시 4세트 → <strong>2세트</strong></p>
-        </div>
-        <div data-fold-item="position" className={settings.row}>
-          <div className={settings.line}><span>반복 횟수</span><span className="muted small">자동 보정</span></div>
+          <div className={settings.line}><span>세트 수·반복 횟수</span><span className={settings.current}><span className="muted small">자동 보정</span></span></div>
           <p className={settings.description}>예시 3세트 × 10회 → <strong>2세트 × 8회</strong></p>
         </div>
       </Card>
@@ -284,15 +280,19 @@ export function DeloadAnalysisSettings({ training, controls, onBack, onExitGuard
         {fieldRow('cardioTimePercent', minutes !== undefined ? <>예시 30분 → <strong>{minutes}분</strong></> : undefined)}
         {fieldRow('cardioSpeedPercent', speedTenths !== undefined ? <>예시 8km/h → <strong>{motionExample(speedTenths / 10)}km/h</strong></> : undefined)}
         <div data-fold-item="position" className={settings.row}>
-          <div className={settings.line}><span>거리 · 페이스</span><span className="muted small">자동 계산</span></div>
+          <div className={settings.line}><span>거리 · 페이스</span><span className={settings.current}><span className="muted small">자동 계산</span></span></div>
           {distance !== undefined && <p className={settings.description}>예시 4km → <strong>{motionExample(distance)}km</strong></p>}
         </div>
       </Card>
-      <Card className={settings.card}>
+      <Card className={settings.card + ' ' + settings.periodCard}>
         {surface}
         {cardHeading('디로딩 기간', '권장 및 최대 진행 기간', <Icon icon={periodCalendar} />, '시작일을 포함해 7일을 권장하며 최대 10일까지 진행할 수 있어요.')}
-        <div data-fold-item="position" className={settings.row + ' ' + settings.line}><span>권장 기간</span><strong className={settings.value}>7<small>일</small></strong></div>
-        <div data-fold-item="position" className={settings.row + ' ' + settings.line}><span>최대 기간</span><strong className={settings.value}>10<small>일</small></strong></div>
+        <div data-fold-item="position" className={settings.row + ' ' + settings.periodRow}>
+          <div className={settings.line}><span>권장 기간</span><span className={settings.current}><strong className={settings.value}>7<small>일</small></strong></span></div>
+        </div>
+        <div data-fold-item="position" className={settings.row + ' ' + settings.periodRow}>
+          <div className={settings.line}><span>최대 기간</span><span className={settings.current}><strong className={settings.value}>10<small>일</small></strong></span></div>
+        </div>
       </Card>
       <div data-fold-item="position"><p className="muted small">저장한 적용률은 새로 자동 생성하는 루틴부터 적용돼요.</p></div>
       {draft && <footer ref={footer} className={commonUi.fixedFooter + ' ' + settings.footer} aria-label="디로딩 설정 저장">

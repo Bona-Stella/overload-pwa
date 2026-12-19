@@ -28,3 +28,11 @@ dialog.document > button[data-close-text] { width: 100%; margin-top: 16px; color
 .entries ul { padding-inline-start: 20px; }
 .entries time { margin-inline-start: 4px; color: var(--text-muted); font-size: 12px; font-weight: 400; }
 .note { margin-top: 8px; }
+.licenseDocument { min-width: 0; }
+.licenseDocument pre {
+  margin: 0;
+  font: inherit;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

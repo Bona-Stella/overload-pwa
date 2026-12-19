@@ -13,7 +13,8 @@ test('review aggregates satisfy the real overview contract and retain exact perf
   const facts=records.flatMap(s=>s.snapshot.state.performedSets)
   assert.equal(result.statistics.summary.completedSets,String(facts.length))
   assert.equal(result.statistics.summary.reps,String(facts.reduce((n,f)=>n+f.reps,0)))
-  assert.equal(result.statistics.summary.volumeLoadKg,String(facts.reduce((n,f)=>n+Number(f.weightKg)*f.reps,0)))
+  assert.equal(result.statistics.summary.volumeLoadKg,facts.length ? String(facts.reduce((n,f)=>n+Number(f.weightKg)*f.reps,0)) : null)
+  assert.equal(result.statistics.summary.plannedSets,String(result.plannedDays.flatMap(day=>day.plan?.weightPlacements??[]).filter(placement=>!placement.deletedAt).reduce((n,placement)=>n+placement.setCount,0)))
   for(const kind of result.cardioByKind){
    const results=records.flatMap(s=>s.snapshot.state.cardioResults.filter(c=>c.status==='COMPLETED'&&s.initialPlan.cardioActivities.find(a=>a.sessionActivityId===c.sessionActivityId)?.plan.kind===kind.kind))
    assert.equal(kind.distanceKm,String(results.reduce((n,c)=>n+Number(c.result.distanceKm??0),0)))

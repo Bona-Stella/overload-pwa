@@ -3,6 +3,7 @@ import { routineDelete } from '../../components/icons/common.tsx'
 import { settingsIcons } from '../../components/icons/settings.tsx'
 import { removeRetention } from '../../components/icons/routine.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
+import { RoutineTag } from '../../components/common-ui/RoutineTag.tsx'
 import type { ReactNode } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import { activeCardio, activeWeights, dateInZone } from '../home/model.ts'
@@ -32,10 +33,6 @@ export function ExerciseHeading({ index, name, as: Heading = 'h3' }: { index: nu
     <span className={styles.number}>{String(index + 1).padStart(2, '0')}</span>
     <span className={styles.truncate} title={name}>{name}</span>
   </Heading>
-}
-
-export function RoutineDetailTag({ tag, uniform = false }: { tag: NonNullable<Routine['tag']>; uniform?: boolean }) {
-  return <span className={styles.tag} data-uniform-width={uniform || undefined}>{uniform ? <span>{tag}</span> : tag}</span>
 }
 
 type RoutineScheduleEntry = { id: string; name: string; number: string; days: number[] }
@@ -72,7 +69,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
     <Card hero className={styles.summary}>
       <div className={styles.identity}>
         <div className={styles.routineTitle}>
-          {routine.tag && <RoutineDetailTag tag={routine.tag} />}
+          {routine.tag && <RoutineTag tag={routine.tag} />}
           <h2 title={routine.name}>{routine.name}</h2>
         </div>
         {created && Number.isFinite(created.getTime()) && <p className={styles.date}>

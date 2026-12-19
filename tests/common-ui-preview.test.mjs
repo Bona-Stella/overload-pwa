@@ -47,6 +47,7 @@ test('update, deload and authentication previews use isolated service UI', { tim
 test('D-R02 error preview shows all 25 isolated product UI scenarios', { timeout: 90000 }, () => runPreview('error-ux'))
 
 test('WORK 03 common preview separates record modes and moves through actual and rest periods', { timeout: 90000 }, () => runPreview('work03'))
+test('WORK E shares chart selection, weekly controls and recent workout heading', { timeout: 120000 }, () => runPreview('work-e'))
 test('activity total shows zero for empty records and keeps failed reads recoverable', { timeout: 60000 }, () => runPreview('activity-total'))
 test('WORK 03 calendar publishes complete months and blocks background controls', { timeout: 90000 }, () => runPreview('calendar'))
 test('WORK 03 calendar keeps header coordinates through four, five and six rows', { timeout: 90000 }, () => runPreview('calendar-anchor'))
@@ -260,7 +261,7 @@ async function openPreview() {
       await expand(weight, false)
       await click('웨이트 운동 도움말')
       const fixed = await evaluate(`(() => {
-        const span = [...document.querySelectorAll(${JSON.stringify(section + ' span')})].find(node => node.textContent === '세트 적용률')
+        const span = [...document.querySelectorAll(${JSON.stringify(section + ' span')})].find(node => node.textContent === '세트 수·반복 횟수')
         span.scrollIntoView({ block: 'center', behavior: 'instant' })
         const box = span.getBoundingClientRect()
         return { x: Math.round(box.left + 4), y: Math.round(box.top + box.height / 2) }
@@ -331,7 +332,7 @@ async function openPreview() {
       return
     }
     if (focus === 'deload-settings') {
-      const settingLabels = ['권장 유효 주수', '중량 적용률', '세트 적용률', '시간 적용률', '속도 적용률', '권장 기간', '최대 기간']
+      const numericLabels = ['권장 유효 주수', '중량 적용률', '시간 적용률', '속도 적용률', '권장 기간', '최대 기간']
       const cardTitles = ['디로딩 분석', '웨이트 운동', '유산소 운동', '디로딩 기간']
       const cardDescriptions = ['추천 분석 및 권장 주수 설정', '중량·세트·반복 적용 기준', '시간·속도·거리 적용 기준', '권장 및 최대 진행 기간']
       const nav = 'nav[aria-label="기본 탐색"]'
@@ -355,6 +356,50 @@ async function openPreview() {
         }
       })`
       let mainHeader
+      const verifyReadingAlignment = async () => {
+        const layout = await evaluate(`(() => {
+          const section = document.querySelector(${JSON.stringify(detail)})
+          const spans = [...section.querySelectorAll('span')]
+          const labels = ${JSON.stringify([...numericLabels, '세트 수·반복 횟수', '거리 · 페이스'])}
+          const rect = node => node.getBoundingClientRect()
+          const center = box => (box.top + box.bottom) / 2
+          const lines = labels.map(label => spans.find(span => span.textContent === label).parentElement)
+          const values = lines.map(line => rect(line.lastElementChild.firstElementChild))
+          const arrows = lines.map(line => line.lastElementChild.querySelector('svg')?.getBoundingClientRect().right ?? null)
+          const [first, second] = lines.slice(4, 6)
+          const firstRow = first.parentElement, secondRow = second.parentElement
+          const card = first.closest('.app-card'), heading = card.querySelector('h2').closest('[data-fold-item="position"]')
+          const top = rect(first.firstElementChild), bottom = rect(second.firstElementChild)
+          const divider = rect(secondRow).top
+          const cardPadding = [...section.querySelectorAll('form > .app-card')].map(card => {
+            const box = rect(card)
+            const header = card.querySelector('h2').closest('[data-fold-item="position"]')
+            const headerText = rect(header.children[1])
+            const last = card.lastElementChild
+            const label = last.querySelector('p') ?? last.querySelector('button > span:last-child') ?? last.querySelector('div > span:first-child')
+            const content = rect(label)
+            return [card.querySelector('h2').textContent, headerText.top - box.top - 1, box.bottom - content.bottom - 1]
+          })
+          return {
+            values: values.map(value => value.right),
+            centers: lines.map((line, index) => center(rect(line.firstElementChild)) - center(values[index])),
+            arrows,
+            rowHeights: [rect(firstRow).height, rect(secondRow).height - 1],
+            gaps: [top.top - rect(heading).bottom, divider - top.bottom, bottom.top - divider - 1, rect(card).bottom - 1 - bottom.bottom],
+            readonly: lines.filter((line, index) => arrows[index] === null).every(line => !line.closest('button')),
+            cardPadding,
+          }
+        })()`)
+        const spread = values => Math.max(...values) - Math.min(...values)
+        assert.ok(spread(layout.values) < 1, JSON.stringify(layout))
+        assert.ok(layout.centers.every(value => Math.abs(value) < 1), JSON.stringify(layout))
+        assert.equal(layout.arrows.filter(value => value !== null).length, 4)
+        assert.ok(layout.arrows.filter(value => value !== null).every(edge => Math.abs(edge - layout.values[0] - 20) < 1), JSON.stringify(layout))
+        assert.deepEqual(layout.rowHeights, [57, 57])
+        assert.ok(spread(layout.gaps) < 1, JSON.stringify(layout))
+        assert.ok(spread(layout.cardPadding.flatMap(([, top, bottom]) => [top, bottom])) < 1, JSON.stringify(layout))
+        assert.equal(layout.readonly, true)
+      }
       const open = async (width, mode = '') => {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 })
         await send('Emulation.setTouchEmulationEnabled', { enabled: width < 500 })
@@ -368,6 +413,7 @@ async function openPreview() {
         await waitFor(() => evaluate("document.querySelector('section[aria-label=\"디로딩 설정\"] h1')?.textContent === '디로딩 설정'"), 'deload settings heading')
         await assertNoNavigation()
         assert.ok(await fit(width))
+        await verifyReadingAlignment()
       }
       const slider = label => '[data-open] input[type=range][aria-label=' + JSON.stringify(label) + ']'
       const setNumber = async (label, value, limits) => {
@@ -476,7 +522,7 @@ async function openPreview() {
         assert.deepEqual(headers.map(([, spec]) => spec.icon[0]), ['span', 'svg', 'svg', 'svg'])
         const valueSpecs = await evaluate(`(() => {
           const page = document.querySelector('section[aria-label="디로딩 설정"]')
-          return ${JSON.stringify(settingLabels)}.map(label => {
+          return ${JSON.stringify(numericLabels)}.map(label => {
             const row = [...page.querySelectorAll('button[aria-expanded], .app-card span')]
               .find(node => node.ariaLabel === label || (!node.ariaLabel && node.textContent === label))
             const value = (row.querySelector('strong') || row.parentElement.querySelector('strong'))
@@ -484,9 +530,18 @@ async function openPreview() {
             return [number.fontSize, number.fontWeight, number.fontVariantNumeric, unit.fontSize]
           })
         })()`)
-        assert.deepEqual(valueSpecs, settingLabels.map(() => ['18px', '600', 'tabular-nums', '12px']))
+        assert.deepEqual(valueSpecs, numericLabels.map(() => ['18px', '600', 'tabular-nums', '12px']))
       }
       await open(320)
+      await send('Emulation.setDeviceMetricsOverride', { width: 519, height: 911, deviceScaleFactor: 1, mobile: false })
+      await verifyReadingAlignment()
+      if (process.env.OVERLOAD_CAPTURE_COMMON_UI) {
+        await evaluate(`document.querySelector(${JSON.stringify(detail)}).scrollIntoView({ block: 'start', behavior: 'instant' })`)
+        await capture('work-f-deload-settings-519')
+        await evaluate(`[...document.querySelectorAll('h2')].find(heading => heading.textContent === '디로딩 기간').closest('.app-card').scrollIntoView({ block: 'end', behavior: 'instant' })`)
+        await capture('work-f-deload-settings-period-519')
+      }
+      await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 852, deviceScaleFactor: 1, mobile: true })
       assert.equal(await mainPadding(), 28)
       await shown('예시 50kg → 40kg')
       await shown('예시 4km → 1.7km')
@@ -983,6 +1038,7 @@ async function openPreview() {
       return
     }
     if (focus === 'calendar') {
+      await send('Page.enable')
       await send('Page.addScriptToEvaluateOnNewDocument', { source: `
         const RealDate = Date
         window.Date = class extends RealDate {
@@ -1318,6 +1374,111 @@ async function openPreview() {
       })()`), 'measured activity total')
       return
     }
+    if (focus === 'work-e') {
+      await send('Page.navigate', { url: url + '?work03=1' })
+      const recent = async () => waitFor(() => evaluate(`(() => {
+        const button = [...document.querySelectorAll('button')].find(node => node.checkVisibility() && node.textContent.trim() === '전체 보기')
+        if (!button) return null
+        const heading = button.parentElement, title = heading.querySelector('h2'), surface = button.querySelector('[data-compact-surface]'), arrow = button.querySelector('svg')
+        const center = node => { const box = node.getBoundingClientRect(); return (box.top + box.bottom) / 2 }
+        const style = getComputedStyle(button), face = getComputedStyle(surface), box = button.getBoundingClientRect()
+        const text = document.createRange(); text.selectNodeContents(button.querySelector('[data-compact-label]').firstChild)
+        const textBox = text.getBoundingClientRect(), path = arrow.querySelector('path'), pathBox = path.getBoundingClientRect(), surfaceBox = surface.getBoundingClientRect()
+        const stroke = parseFloat(getComputedStyle(path).strokeWidth) * arrow.getScreenCTM().a / 2
+        const opticalOffset = (textBox.left + pathBox.right + stroke - surfaceBox.left - surfaceBox.right) / 2
+        return { width: box.width, height: box.height, color: style.color, font: style.fontSize, border: face.border, radius: face.borderRadius,
+          padding: face.paddingInline, arrowWidth: arrow.getBoundingClientRect().width, titleSize: getComputedStyle(title).fontSize,
+          opticalOffset: Math.round(opticalOffset * 100) / 100,
+          aligned: [...heading.children].every(node => Math.abs(center(node) - center(button)) < 1) }
+      })()`), 'recent workout heading')
+      const recordHeading = new Map()
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 440 })
+        const heading = await recent()
+        assert.equal(heading.aligned, true)
+        assert.ok(Math.abs(heading.opticalOffset) < 1, `text and visible arrow centered at ${width}px: ${heading.opticalOffset}px`)
+        assert.ok(await fit(width))
+        recordHeading.set(width, heading)
+      }
+      console.log('Recent workout heading center offsets', JSON.stringify([...recordHeading].map(([width, heading]) => [width, heading.opticalOffset])))
+      await click('운동 현황')
+      await waitFor(() => evaluate("!!document.querySelector('.activity-trend-canvas [data-activity-point]')"), 'activity chart')
+      await evaluate("document.querySelector('.activity-trend-canvas [data-activity-point]').dispatchEvent(new MouseEvent('click', {bubbles:true}))")
+      const selectionFill = await waitFor(() => evaluate("document.querySelector('.activity-trend-canvas .record-chart-selection') && getComputedStyle(document.querySelector('.activity-trend-canvas .record-chart-selection')).fill"), 'activity selection')
+      const period = () => evaluate("document.querySelector('.record-period-row b')?.textContent")
+      const activityWeek = await period()
+      await click('기록으로')
+      await click('성장 추적')
+      await waitFor(() => evaluate("document.querySelectorAll('[data-chart-point]').length >= 2"), 'growth points')
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 440 })
+        for (const index of [0, 1]) {
+          const id = await evaluate(`(() => { const point = document.querySelectorAll('[data-chart-point]')[${index}]; point.dispatchEvent(new MouseEvent('click', {bubbles:true})); return point.dataset.chartPoint })()`)
+          await waitFor(() => evaluate(`document.querySelector('[data-chart-selection]')?.getAttribute('data-chart-selection') === ${JSON.stringify(id)}`), 'selected growth point')
+          const selected = await evaluate(`(() => {
+            const active = document.querySelector('[data-chart-point][aria-pressed=true]'), area = document.querySelector('[data-chart-selection]'), svg = area.ownerSVGElement, box = area.getBoundingClientRect(), bounds = svg.getBoundingClientRect()
+            const dot = active.querySelector('circle:last-child'), other = [...document.querySelectorAll('[data-chart-point][aria-pressed=false] circle:last-child')]
+            return { count: document.querySelectorAll('[data-chart-selection]').length, fill: getComputedStyle(area).fill, selectedFill: getComputedStyle(dot).fill,
+              stroke: getComputedStyle(dot).stroke, othersHollow: other.every(point => getComputedStyle(point).fill !== getComputedStyle(point).stroke),
+              inside: box.left >= bounds.left && box.right <= bounds.right && box.top >= bounds.top && box.bottom <= bounds.bottom,
+              info: !!document.querySelector('[aria-label="선택한 승인 기록"]') }
+          })()`)
+          assert.equal(selected.count, 1); assert.equal(selected.fill, selectionFill); assert.equal(selected.selectedFill, selected.stroke)
+          assert.equal(selected.othersHollow, true); assert.equal(selected.inside, true); assert.equal(selected.info, true)
+        }
+      }
+      await click('기록으로')
+      await click('주간 근육 통계')
+      await waitFor(() => evaluate("!!document.querySelector('[aria-label=\"주간 세트 달성률\"]')"), 'weekly set achievement')
+      assert.equal(await period(), activityWeek)
+      assert.equal(await evaluate("!!document.querySelector('[data-period-tabs]')"), false)
+      assert.equal(await evaluate("document.querySelector('button[aria-label=\"다음 기간\"]').disabled"), true)
+      await click('근육별'); await click('총중량')
+      await click('이전 기간')
+      await waitFor(async () => (await period()) !== activityWeek, 'previous week')
+      assert.equal(await evaluate("[...document.querySelectorAll('button[aria-pressed=true]')].map(b=>b.textContent).includes('총중량')"), true)
+      await click('다음 기간'); await waitFor(async () => (await period()) === activityWeek, 'return to this week')
+      await click('달력 열기'); await waitFor(() => evaluate("!!document.querySelector('.record-calendar-grid button[aria-current=date]')"), 'calendar dates')
+      assert.equal(await evaluate(`(() => { const grid = document.querySelector('.record-calendar-grid'), today = grid.querySelector('[aria-current=date]').ariaLabel
+        return [...grid.querySelectorAll('button')].every(button => button.ariaLabel <= today || button.disabled) })()`), true)
+      const title = () => evaluate("document.querySelector('.record-calendar .section-heading b')?.textContent")
+      const oldMonth = await title()
+      await click('달력 이전 달'); await waitFor(async () => (await title()) !== oldMonth, 'calendar month')
+      const day = await evaluate("(() => { const button = document.querySelector('.record-calendar-grid button:not(:disabled)'); button.click(); return button.ariaLabel })()")
+      const monday = new Date(day + 'T12:00:00Z')
+      monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7)
+      const sunday = new Date(monday); sunday.setUTCDate(sunday.getUTCDate() + 6)
+      const weekLabel = date => date.toISOString().slice(5, 10).replace('-', '/')
+      await modalClosed(); await waitFor(async () => (await period()) === weekLabel(monday) + ' ~ ' + weekLabel(sunday), 'calendar selected full week')
+      assert.equal(await evaluate("[...document.querySelectorAll('button[aria-pressed=true]')].map(b=>b.textContent).includes('근육별')"), true)
+      await click('기록으로'); await click('운동 현황')
+      assert.equal(await period(), activityWeek, 'independent activity period')
+      await click('기록으로')
+      await evaluate(`(() => {
+        const select = [...document.querySelectorAll('select')].find(input => input.options[0]?.value === 'general')
+        select.value = 'deload'; select.dispatchEvent(new Event('change', { bubbles: true }))
+      })()`)
+      await waitFor(() => evaluate("document.body.innerText.includes('최근 7일간 운동 기록이 없어요')"), 'empty deload recent records')
+      assert.deepEqual(await recent(), recordHeading.get(1280))
+      await click('주간 근육 통계')
+      await waitFor(() => evaluate("!!document.querySelector('[aria-label=\"주간 세트 달성률\"]')"), 'deload weekly sets')
+      assert.equal(await period(), activityWeek)
+      assert.equal(await evaluate("!!document.querySelector('[data-period-tabs]')"), false)
+      await click('이전 기간'); await waitFor(async () => (await period()) !== activityWeek, 'deload previous week')
+      await click('다음 기간'); await waitFor(async () => (await period()) === activityWeek, 'deload current week')
+      await send('Page.navigate', { url: url + '?fixture=routine&tab=home' })
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 440 })
+        assert.deepEqual(await recent(), recordHeading.get(width))
+      }
+      await send('Page.navigate', { url: url + '?deload=1&tier=TEST' })
+      for (const width of [320, 393, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 440 })
+        assert.deepEqual(await recent(), recordHeading.get(width))
+      }
+      assert.deepEqual(requests, []); assert.deepEqual(exceptions, [])
+      return
+    }
     if (focus === 'work03') {
       await send('Page.navigate', { url: url + '?work03=1' })
       await click('운동 현황')
@@ -1333,7 +1494,7 @@ async function openPreview() {
       assert.deepEqual(await getMenu(), ['운동 현황', '성장 추적', '주간 근육 계획', '주간 근육 통계'])
       await waitFor(() => evaluate("document.querySelector('[aria-label=\"주간 운동 요약\"] strong')?.textContent === '0:00'"), 'deload zero time')
       await click('성장 추적')
-      assert.ok(await evaluate("document.body.innerText.includes('공식 승인 중량')"))
+      await waitFor(() => evaluate("document.body.innerText.includes('공식 승인 중량')"), 'growth subpage ready')
       await evaluate(`(() => {
         const input = document.querySelector('input[placeholder="과거 운동 검색"]')
         input.focus()

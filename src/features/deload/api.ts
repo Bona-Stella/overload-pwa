@@ -14,7 +14,7 @@ export type HomeAnalysis = Scope & { enabled: boolean; version: string; timeZone
   recommendationThreshold: Fraction; recommendationReady: boolean; policy: DeloadPolicy }
 export type HomeProtection = 'ACTIVE' | 'COMPLETED' | null
 export const methods = ['KEEP', 'THREE', 'TWO', 'FREE', 'REST'] as const
-export const splits = ['ORIGINAL', 'PPL', 'FRONT_BACK', 'EQUAL', 'FREE', 'REST'] as const
+export const splits = ['ORIGINAL', 'PPL', 'FRONT_BACK', 'UPPER_LOWER', 'EQUAL', 'FREE', 'REST'] as const
 export type Method = typeof methods[number]
 export type Split = typeof splits[number]
 export type Choice = { method: Method; split: Split; dates: string[] }

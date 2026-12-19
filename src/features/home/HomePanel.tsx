@@ -33,6 +33,7 @@ import { HomeReviewContext } from '../../app/review-context.ts'
 import { useStartupReveal } from '../../app/useStartupReveal.ts'
 import { supportsWorkoutEditing } from '../workout-local/lock.ts'
 import { RecentWorkout } from './RecentWorkout.tsx'
+import { RecentWorkoutHeading } from '../../components/common-ui/RecentWorkoutHeading.tsx'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
 import { scheduleRoutineLabel } from './tags.ts'
 import { DeloadReadOnlyNotice } from '../deload/DeloadReadOnlyNotice.tsx'
@@ -42,6 +43,7 @@ import type { SchedulePreset } from '../workout-online/preset-schedule.ts'
 import type { ActiveWorkoutProgress, PlanWeight, PlanCardio } from './active-workout.ts'
 import filterStyles from '../../components/common-ui/FilterTags.module.css'
 import optionText from '../../components/common-ui/RoutineOptionText.module.css'
+import { RoutineTag } from '../../components/common-ui/RoutineTag.tsx'
 import styles from './Home.module.css'
 
 const wordmark = new URL('../../assets/OVERLOAD_white_transparent_4x.png', import.meta.url).href
@@ -486,6 +488,7 @@ export function HomeView(props: HomeViewProps) {
   const routineRecovery = useReadRecoveryToast(props.feedbackVisible !== false && chosenId ? chosenId : null, routineRefresh ? routineRefresh.failed ? 'failed' : 'pending' : chosen ? 'ready' : 'pending')
   const refresh = <RefreshButton loading={props.refreshing ?? loading} onRefresh={() => recovery.retry(props.onRefresh)} retryAt={props.retryAt}
     failure={homeError ? '홈을 불러오지 못했어요.' : weekError && !active ? '이번 주 일정을 불러오지 못했어요.' : recentError ? '최근 운동을 불러오지 못했어요.' : undefined} />
+  const todayTag = showPlan ? chosen?.tag ?? chosenSummary?.tag : undefined
   const completedCard = completed && !recommendRest
   const todayMessage = completedCard ? { title: '오늘의 운동을 완료했어요', description: '운동 기록은 기록 탭에서 확인할 수 있어요.' }
     : restDay ? { title: '오늘은 쉬어가는 날', description: recommendRest ? '오늘까지 휴식을 권장해요.'
@@ -497,13 +500,15 @@ export function HomeView(props: HomeViewProps) {
     {active && props.progress && <ActiveRoutine routineName={active.initialPlan.routineName} progress={props.progress} />}
       {!active && <Card hero className={!data || todayMessage || showRoutineGuide ? styles.today : `${styles.today} ${styles.planCard}`} aria-label="오늘의 루틴" aria-busy={checkingToday || showPlan && !!props.detailPending || !data && !!loading}>
         {!data ? homeError ? <ContentError embedded title="홈을 불러오지 못했어요." action={refresh} /> : <HomePlaceholder area="today" /> : <>
-        <div className={styles.kicker}><span>TODAY'S ROUTINE</span><time dateTime={today}>{today.slice(5).replace('-', '.')} {weekdays[dayOfWeek(today) - 1]}</time></div>
+        <div className={styles.kicker}>
+          <span>TODAY'S ROUTINE</span>{todayTag && <RoutineTag tag={todayTag} />}
+          <time dateTime={today}>{today.slice(5).replace('-', '.')} {weekdays[dayOfWeek(today) - 1]}</time>
+        </div>
         {checkingToday && !props.completionRestDay ? <HomePlaceholder area="today" /> : <>
           {todayMessage ? <div className={styles.todayState} data-today-state={completedCard ? 'complete' : 'rest'}>
             <h2>{todayMessage.title}</h2>
             <p className="muted small">{todayMessage.description}</p>
           </div> : <h2>{chosen?.name ?? chosenSummary?.name ?? (chosenId ? '루틴 확인 필요' : '첫 루틴을 준비해 보세요')}</h2>}
-          {showPlan && (chosen?.tag ?? chosenSummary?.tag) && <span className={styles.routineTag}>{chosen?.tag ?? chosenSummary?.tag}</span>}
           {showPlan && (chosen ? <RoutinePlan routine={chosen} /> : props.detailPending ? <HomePlaceholder area="today" /> : <p className={showRoutineGuide ? `muted small ${styles.routineGuideDescription}` : 'muted small'}>{chosenId ? '이 루틴의 최신 구성을 확인하지 못했습니다. 새로고침하거나 다른 루틴을 선택하세요.' : '루틴 탭에서 운동과 주간 일정을 등록할 수 있습니다.'}</p>)}
         </>}
         {startNotice && <p className="muted small" role="status">{startNotice}</p>}
@@ -587,7 +592,7 @@ export function HomeView(props: HomeViewProps) {
           : <p className={styles.dayDetail}><span>{dayDetail}</span></p>}
         </>}
       </Card>
-      <section aria-label="최근 운동" className={styles.recent} aria-busy={!(props.recentRows ?? data?.recentRows) && !props.recentFailed}><div className={styles.sectionTitle}><h2>최근 운동</h2><Button compact className={styles.recentAll} onClick={() => props.onHistory?props.onHistory():props.onNavigate('history')}>전체 보기<Icon icon={chevronRight} size={12} /></Button></div>
+      <section aria-label="최근 운동" className={styles.recent} aria-busy={!(props.recentRows ?? data?.recentRows) && !props.recentFailed}><RecentWorkoutHeading onViewAll={() => props.onHistory?props.onHistory():props.onNavigate('history')} />
         {!(props.recentRows ?? data?.recentRows) && !props.recentFailed && <HomePlaceholder area="recent" />}
         {(props.recentRows ?? data?.recentRows)?.length === 0 && <EmptyState icon={<FeedbackIcon name="record" size={24} />} title="아직 운동 기록이 없어요" />}
         {(props.recentRows ?? data?.recentRows)?.map(item => <RecentWorkout key={item.id} row={item} onOpen={props.onOpen} />)}

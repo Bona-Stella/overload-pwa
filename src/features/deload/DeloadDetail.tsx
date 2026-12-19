@@ -26,7 +26,6 @@ import type { Choice, Eligibility, MethodOptions, MethodPreview, Options, Previe
 import { choiceReady, completedTodayNotice, datesBetween, deloadProgress, issueLabel, weeksLabel } from './presentation.ts'
 import { DeloadGauge } from './DeloadGauge.tsx'
 import { DeloadPlanMethods, DeloadPlanPresets } from './DeloadPlanning.tsx'
-import type { PlanningChoice } from './DeloadPlanning.tsx'
 import { DeloadPreview, DeloadStartNotes } from './DeloadPreview.tsx'
 import { DeloadRoutineBrowse } from './DeloadRoutineBrowse.tsx'
 import type { DeloadBrowseRoute, DeloadRoutineSource } from './DeloadRoutineBrowse.tsx'
@@ -49,7 +48,7 @@ const eligibilityChecks = [
 ] as const
 
 type PlanningRoute = { id: string; step: 'choice' | 'preview' }
-type Flow = { id: string; options: Options; choice: PlanningChoice; preview?: Preview | MethodPreview; method?: MethodOptions }
+type Flow = { id: string; options: Options; choice: Choice; preview?: Preview | MethodPreview; method?: MethodOptions }
 export function DeloadDetail({ scope, controls, training, routineSource, onInvalid, active = null, periodDay, startHomeReady }: {
   scope: Scope; controls: DeloadControls; training: TrainingSchedule; onInvalid: (error: unknown) => void
   routineSource?: DeloadRoutineSource
@@ -108,13 +107,13 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
     setReadIssue(null)
     navigateBack(() => setPlanningRoute(null, true))
   }
-  const openOptions = (id?: string, preferred?: PlanningChoice) => {
+  const openOptions = (id?: string, preferred?: Choice) => {
     if (request || write) return
     const schedule = training.schedule
     const preset = schedule?.presets.find(x => x.id === (id ?? schedule.activeId))
     const key = [preset?.id, preset?.version, latestEligibility?.today, latestEligibility?.revision].join(':')
     const ready = (options: Options) => {
-      const select = (choice: PlanningChoice) => {
+      const select = (choice: Choice) => {
         const id = flow?.id ?? newId()
         setDraft({ id, options, choice, preview: flow?.preview })
         if (!flow) setPlanningRoute({ id, step: 'choice' })
@@ -156,7 +155,7 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
   }
   const dateOptions = flow?.method ? flow.method.availableDates
     : latestEligibility?.today ? datesBetween(latestEligibility.today, addDays(latestEligibility.today, 6)) : []
-  const previewChoice = flow && flow.choice.split !== 'UPPER_LOWER' && choiceReady(flow.options.options, flow.choice, dateOptions)
+  const previewChoice = flow && choiceReady(flow.options.options, flow.choice, dateOptions)
     ? flow.choice : null
   const readPreview = (action: 'preview' | 'reorder', choice: Choice, onReady?: () => void) => {
     if (!flow) return
@@ -226,7 +225,7 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
     {!period && <DeloadEndRetry controls={controls} />}
     {!flow && (period ? <DeloadLifecycle period={period} active={active} writable={!training.loading && training.protection === 'ACTIVE'}
       controls={controls} periodDay={periodDay} opening={request === 'options'} onMethod={openMethod}
-      returnAction={<ReturnToGeneral training={training} controls={controls} onAutomatic={controls.close} />} /> : <>
+      returnAction={<ReturnToGeneral training={training} controls={controls} onAutomatic={controls.returnHome} />} /> : <>
         <DeloadAnalysisCard training={training} controls={controls} entry />
         <Card>
           <h2>회복을 위한 기간</h2>

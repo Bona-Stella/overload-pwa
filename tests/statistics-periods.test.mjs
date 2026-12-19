@@ -16,7 +16,7 @@ const panelUrl = new URL('../src/features/statistics/StatisticsPanel.tsx', impor
 const growthUrl = new URL('../src/features/statistics/GrowthPanel.tsx', import.meta.url).href
 registerHooks({
   resolve(specifier, context, next) {
-    if (specifier.endsWith('/app/navigation.ts') || specifier === 'react' && ([panelUrl, growthUrl].includes(context.parentURL) || context.parentURL?.endsWith('/useReadErrorToast.ts') || context.parentURL?.endsWith('/useRecordDetailHistory.ts') || context.parentURL?.endsWith('/useActivityTrend.ts'))) return { url: new URL('./fixtures/statistics-panel-hooks.mjs', import.meta.url).href, shortCircuit: true }
+    if (specifier.endsWith('/app/navigation.ts') || specifier === 'react' && ([panelUrl, growthUrl].includes(context.parentURL) || context.parentURL?.endsWith('/useReadErrorToast.ts') || context.parentURL?.endsWith('/useReadRecoveryToast.ts') || context.parentURL?.endsWith('/useRecordDetailHistory.ts') || context.parentURL?.endsWith('/useActivityTrend.ts'))) return { url: new URL('./fixtures/statistics-panel-hooks.mjs', import.meta.url).href, shortCircuit: true }
     return next(specifier, context)
   },
   load(url, context, next) {
@@ -50,6 +50,8 @@ function setup(t, owner = scope, freezeTime = true) {
       dispatchEvent: events.dispatchEvent.bind(events), setInterval: () => 0, clearInterval: () => {} }
     globalThis.document = { activeElement: null }
     globalThis.HTMLElement = class {}
+    globalThis.requestAnimationFrame = callback => setTimeout(callback, 0)
+    globalThis.cancelAnimationFrame = clearTimeout
   }
   if (freezeTime) t.mock.timers.enable({ apis: ['Date'], now: now.getTime() })
   const requests = [], invalid = []
@@ -121,12 +123,42 @@ test('activity period is retained and muscle statistics reuses the matching curr
   f.open('muscles');assert.equal(f.requests.length,beforeMuscles)
   assert.equal(f.view().props.screen,'muscles')
   assert.equal(f.view().props.data.summary.completedSets,'4')
-  assert(!nodes(f.render()).some(n=>n.type?.name==='PeriodControls'))
+  assert.equal(f.control().weekOnly,true)
+  assert.equal(f.control().value.mode,'week')
   f.back('주간 근육 통계');await f.respond(6);assert.equal(f.view().props.screen,'summary')
   const beforeReturn=f.requests.length
   f.open('activity')
   assert.equal(f.requests.slice(beforeReturn).some(request => request.period.fromDate === '2026-10-01'), false)
   assert.equal(f.view().props.data.summary.completedSets,'3')
+})
+
+test('weekly muscle periods publish complete matching responses and keep activity selection independent', async t => {
+  const f = setup(t)
+  await f.respond(18)
+  f.open('muscles')
+  const current = f.control().value
+  const first = { mode: 'week', anchor: '2026-10-31' }
+  const latest = { mode: 'week', anchor: '2026-10-18' }
+  f.period(first)
+  const stale = f.requests.at(-1)
+  assert.deepEqual(stale.period, { fromDate: '2026-10-26', toDateExclusive: '2026-11-02' })
+  assert.deepEqual(f.control().value, current)
+  assert.equal(f.view().props.data.summary.completedSets, '18')
+  f.period(latest)
+  assert.equal(stale.signal.aborted, true)
+  assert.deepEqual(f.requests.at(-1).period, { fromDate: '2026-10-12', toDateExclusive: '2026-10-19' })
+  await f.respond(9)
+  stale.respond(99)
+  await flush(); f.render()
+  assert.deepEqual(f.control().value, latest)
+  assert.equal(f.view().props.data.summary.completedSets, '9')
+  f.back('주간 근육 통계'); await f.respond(18)
+  f.open('activity'); await f.respond(18)
+  assert.deepEqual(f.control().value, current)
+  f.back('운동 현황'); await f.respond(18)
+  f.open('muscles')
+  assert.deepEqual(f.control().value, latest)
+  assert.equal(f.view().props.data.summary.completedSets, '9')
 })
 
 test('first mode switch retains the committed mode and data, then cached switches send no requests', async t => {
@@ -283,7 +315,7 @@ test('revisiting a period renders its own ready snapshot through refresh and a t
 })
 test('a forbidden revalidation discards previously displayed statistics',async t=>{
   const f=setup(t);await f.respond(3)
-  f.open('growth');f.back('성장 추적')
+  f.open('growth');await flush();f.render();f.back('성장 추적')
   f.requests.at(-1).reject({ status:403 });await flush();f.render()
   assert.equal(f.view().props.data,null)
   assert(nodes(f.render()).some(n=>n.type?.name==='ContentError'&&n.props.title==='운동 통계를 불러오지 못했어요.'))
@@ -304,6 +336,7 @@ test('a DELOAD Overview failure still allows independent growth and history navi
   f.render()
   assert.ok(f.view().props.summaryIssue)
   f.open('growth')
+  await flush(); f.render()
   assert.ok(nodes(f.render()).some(node => node.type === GrowthPanel))
   f.back('성장 추적')
   f.requests.at(-1).reject(Error('Overview still unavailable'))
@@ -358,7 +391,7 @@ test('the visible record screen advances its upper date on the account calendar 
 
 test('growth and plan screens stop overview reads',async t=>{
   const f=setup(t);await f.respond(1);const count=f.requests.length
-  f.open('growth');assert.equal(f.requests.length,count);assert.equal(f.requests.at(-1).signal.aborted,true)
+  f.open('growth');await flush();f.render();assert.equal(f.requests.length,count);assert.equal(f.requests.at(-1).signal.aborted,true)
   f.back('성장 추적');requested(f,'week',0,count);await f.respond(2);assert.equal(f.view().props.screen,'summary')
   f.open('plan');assert.equal(f.requests.length,count+1)
   assert.equal(f.requests.at(-1).signal.aborted,true)

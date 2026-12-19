@@ -1,6 +1,6 @@
 import { useId, useState } from 'react'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
-import { ContentError, WarningNotice } from '../../components/common-ui/ContentFeedback.tsx'
+import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { SelectDropdown } from '../../components/common-ui/SelectDropdown.tsx'
 import { WeekDateGrid } from '../../components/common-ui/WeekDateGrid.tsx'
 import segmented from '../../components/common-ui/SegmentedControl.module.css'
@@ -14,8 +14,6 @@ import { methods } from './api.ts'
 import type { Choice, Method, Option } from './api.ts'
 import { deloadDateLabel, issueLabel, methodTitle } from './presentation.ts'
 import styles from './Deload.module.css'
-
-export type PlanningChoice = Choice | { method: 'TWO'; split: 'UPPER_LOWER'; dates: string[] }
 
 const descriptions = {
   KEEP: '선택한 원본의 운동 요일·분할 방식 유지 · 운동량만 감소',
@@ -51,7 +49,7 @@ export function DeloadPlanPresets({ presets, selected, pending, onSelect, onDeta
 }
 
 export function DeloadPlanMethods({ options, choice, setChoice, dates, pending }: {
-  options: Option[]; choice: PlanningChoice; setChoice: (choice: PlanningChoice) => void; dates: string[]; pending: boolean
+  options: Option[]; choice: Choice; setChoice: (choice: Choice) => void; dates: string[]; pending: boolean
 }) {
   const name = useId()
   const [collapsed, setCollapsed] = useState(false)
@@ -102,14 +100,10 @@ export function DeloadPlanMethods({ options, choice, setChoice, dates, pending }
                   if (pending || choice.split === split.id) return
                   const option = alternatives.find(item => item.split === split.id)
                   const selectedDates = selectedOption?.available ? choice.dates : option?.suggestedDates ?? []
-                  if (split.id === 'UPPER_LOWER') setChoice({ method: 'TWO', split: split.id, dates: [] })
-                  else setChoice({ method, split: split.id, dates: option?.available ? selectedDates : [] })
+                  setChoice({ method, split: split.id, dates: option?.available ? selectedDates : [] })
                 }}>{split.title}</Button>)}
             </div>}
-            {choice.split === 'UPPER_LOWER' ? <WarningNotice>
-              상체·하체로 운동 일정을 구성할 수 없어요.<br />다른 분할 방식을 선택해 주세요.
-            </WarningNotice>
-              : !selectedOption?.available ? <ContentError embedded title={reason} />
+            {!selectedOption?.available ? <ContentError embedded title={reason} />
               : splitOptions && <DeloadDatePicker dates={dates} selected={choice.dates} limit={selectedOption.suggestedDates.length}
                 disabled={pending} checkSelection onChange={selectedDates => setChoice({ ...choice, dates: selectedDates })} />}
           </>}

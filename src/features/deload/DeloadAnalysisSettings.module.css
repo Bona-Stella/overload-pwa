@@ -9,7 +9,7 @@
   background: var(--surface-card); border: var(--border-card); border-radius: inherit;
 }
 .card > :not(.foldSurface) { position: relative; }
-.line, .current { display: flex; align-items: center; }
+.line { display: flex; align-items: center; }
 .heading { position: relative; min-width: 0; }
 .heading:has([role='note']) { z-index: 1; }
 .title { display: flex; align-items: center; color: var(--text-primary); }
@@ -21,6 +21,11 @@
 .heading [role='note'] > span + span { margin-block-start: var(--card-gap-dense); }
 .row { min-width: 0; padding-block: 7px 9px; }
 .row + .row { border-top: 1px solid var(--border-subtle); }
+.row:last-child:not(.fieldRow, .periodRow) { padding-block-end: 4px; }
+.card.periodCard { padding-block-end: 0; }
+.periodCard .heading { min-height: 48px; }
+.periodRow { padding-block: 0; }
+.periodRow .line { min-height: 57px; }
 .line { justify-content: space-between; gap: 8px; min-height: 44px; text-align: start; }
 .line > :first-child {
   color: var(--text-primary);
@@ -28,18 +33,19 @@
   font-weight: var(--type-control-weight);
   min-width: 0;
 }
-.line > :last-child, .current { flex: none; }
+.line > :last-child { flex: none; }
 .value small, .limits small { margin-inline-start: .25em; color: var(--text-muted); font-size: var(--font-metadata); }
 .value { color: var(--text-primary); font-size: var(--type-heading-size); font-weight: var(--type-heading-weight); font-variant-numeric: tabular-nums; }
 .value small { font-size: 12px; font-weight: 400; }
 .switch.switch { padding: 0; }
 .fieldRow { padding: 0; }
 .field.field[data-action-shape] {
-  display: block; width: 100%; padding: 7px 0 9px; border-radius: 0;
+  display: block; width: 100%; padding: 7px 0 9px; border-inline-width: 0; border-radius: 0;
   text-align: start; touch-action: manipulation;
 }
+.fieldRow:last-child .field.field[data-action-shape] { padding-block-end: 3px; }
 .field > .description { display: block; font-weight: 400; line-height: var(--type-body-line); }
-.current { gap: 6px; }
+.current { display: grid; grid-template-columns: auto 14px; align-items: center; gap: 6px; }
 .current svg { color: var(--text-muted); transition: transform var(--range-fold); }
 .field[aria-expanded='true'] .current svg { transform: rotate(90deg); }
 .description, .limits { color: var(--text-muted); font-size: var(--font-metadata); }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AuthApi, AuthError } from '../auth/api.ts'
 import type { Notice } from './contract.ts'
+import { isUnreadImportantNotice } from './contract.ts'
 import { demoNoticeRead, markDemoNoticeRead, demoNoticePrefix } from './demo-reads.ts'
 
 export function useNotices(owner: string | null, demo: boolean) {
@@ -91,5 +92,5 @@ export function useNotices(owner: string | null, demo: boolean) {
   }, [api, owner])
   const items = owner && list?.owner === owner ? list.items : null
   return { items, load, publish, refresh, markRead, detail,
-    unread: items?.some(notice => !notice.read) ?? false }
+    unread: items?.some(isUnreadImportantNotice) ?? false }
 }

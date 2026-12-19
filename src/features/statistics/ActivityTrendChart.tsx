@@ -75,7 +75,7 @@ export function ActivityTrendChart({ data, label, unit }: {
             onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(point.id) }}
             onPointerLeave={() => setHovered(null)}
             onClick={() => { setHovered(null); setFocused(null); setSelected(previous => previous === point.id ? null : point.id) }}>
-            <rect x={x} y={top} width={column} height={bottom - top} className={styles.activityTrendHit} />
+            <rect x={x} y={top} width={column} height={bottom - top} className={active === index ? 'record-chart-selection' : styles.activityTrendHit} />
             {point.value !== null && <rect x={middle - barWidth / 2} y={barTop} width={barWidth} height={bottom - barTop}
               rx={4} fill="var(--chart-primary)" data-value={point.value} />}
             {point.value !== '0' && <text x={middle} y={barTop - 6} textAnchor="middle" fill="var(--text-primary)" className={styles.activityTrendValue}>{point.value === null ? '?' : formatTick(Number(point.value))}</text>}
