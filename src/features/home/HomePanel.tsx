@@ -37,6 +37,7 @@ import { DeloadMoon } from '../../components/DeloadMoon.tsx'
 import { scheduleRoutineLabel } from './tags.ts'
 import { DeloadReadOnlyNotice } from '../deload/DeloadReadOnlyNotice.tsx'
 import { presetNumber } from '../workout-online/preset-schedule.ts'
+import { PresetNumberBadge } from '../workout-online/PresetControls.tsx'
 import type { SchedulePreset } from '../workout-online/preset-schedule.ts'
 import type { ActiveWorkoutProgress, PlanWeight, PlanCardio } from './active-workout.ts'
 import filterStyles from '../../components/common-ui/FilterTags.module.css'
@@ -466,6 +467,7 @@ export function HomeView(props: HomeViewProps) {
   const canOpenDay = !selectedRest && selectedRoutineId && props.onOpenRoutine
     && data?.summaries.some(routine => routine.id === selectedRoutineId)
   const scheduleName = props.temporary ? '디로딩 주간' : props.appliedScheduleName
+  const appliedPresetIndex = !props.temporary && presetFilter ? presetFilter.presets.findIndex(preset => preset.id === presetFilter.activeId) : -1
   const dayDetail = [
     `${selected.slice(5).replace('-', '.')} ${weekdays[dayOfWeek(selected) - 1]}요일`,
     selected === today && props.completionRestDay ? '휴식'
@@ -555,7 +557,7 @@ export function HomeView(props: HomeViewProps) {
         {!calendarReady ? weekError ? <ContentError embedded title="이번 주 일정을 불러오지 못했어요." action={!homeError && refresh} /> : <HomePlaceholder area="week" /> : <>
         <div className={styles.weekTitle}>
           <h2>이번 주 일정</h2><span className={styles.weekPeriod}>{dates[0].slice(5).replace('-', '.')} – {dates.at(-1)?.slice(5).replace('-', '.')}</span>
-          {scheduleName && <span className={styles.weekName} title={scheduleName}>{scheduleName}</span>}
+          {scheduleName && <><span className={styles.weekName} title={scheduleName}>{scheduleName}</span>{appliedPresetIndex >= 0 && <PresetNumberBadge number={presetNumber(appliedPresetIndex)} inline />}</>}
         </div>
         <div className={styles.days} ref={dayGrid} data-pointer-input={datePointer !== null || undefined} onFocus={event => {
           if (event.target.matches(':focus-visible')) setDatePointer(null)

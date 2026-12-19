@@ -21,7 +21,7 @@ export type ScheduleCommand =
   | { type: 'rename'; id: string; name: string }
   | { type: 'assign'; id: string; version: string; assignments: Assignment[]; swapWeekStart?: string }
   | { type: 'rotate'; enabled: boolean; entries: Pick<SchedulePreset, 'id' | 'included'>[] }
-export const presetNumber = (index: number) => String(index + 1).padStart(2, '0')
+export const presetNumber = (index: number) => String(index + 1)
 export function swapWeekAssignments(assignments: readonly Assignment[], from: number, to: number): Assignment[] {
   return assignments.map(assignment => {
     if (assignment.dayOfWeek === from) return { ...assignment, dayOfWeek: to }
@@ -29,10 +29,11 @@ export function swapWeekAssignments(assignments: readonly Assignment[], from: nu
     return assignment
   }).sort((left, right) => left.dayOfWeek - right.dayOfWeek)
 }
-export function routinePresetEntries(presets: SchedulePreset[], routineId: string) {
+export function routinePresetEntries(presets: SchedulePreset[], routineId: string, temporary = false) {
   return presets.flatMap((preset, index) => {
     const days = [...new Set(preset.assignments.filter(a => a.routineId === routineId).map(a => a.dayOfWeek))].sort((a,b) => a-b)
-    return days.length ? [{ preset, number: presetNumber(index), days }] : []
+    const number = presetNumber(index)
+    return days.length ? [{ preset, number: temporary ? number.padStart(2, '0') : number, days }] : []
   })
 }
 export const presetNameLimit = 100

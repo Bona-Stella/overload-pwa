@@ -70,6 +70,8 @@
 .grid[data-vertical] .mark, .grid[data-vertical] .info { margin-top: 0; }
 .grid[data-vertical] .info { font-size: 13px; text-align: start; }
 .grid[data-vertical] > .day > .info[data-state='rest']:last-child { grid-column: 2 / -1; text-align: center; }
+.grid[data-vertical-dates] > .day { grid-template-columns: 20px 24px minmax(0, 1fr) max-content; }
+.grid[data-vertical-dates] > .day > .info[data-state='rest']:last-child { grid-column: 3 / -1; }
 
 .detail { padding: 10px; border-radius: var(--radius-card-compact); background: var(--surface-input); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 

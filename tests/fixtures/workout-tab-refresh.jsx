@@ -133,7 +133,8 @@ async function fetcher(input, options) {
   else if (homeWeekReview && path === schedule) reply = response({ dataGeneration: scope.dataGeneration,
     stateVersion: appliedScheduleName ? '1' : '0', activePresetId: OTHER, timeZone: 'Asia/Seoul', autoEnabled: false, nextRotationAt: null,
     appliedScheduleVersion: appliedScheduleName ? '1' : null, appliedAt: appliedScheduleName ? '2026-11-06T00:00:00Z' : null,
-    presets: [{ id: OTHER, name: appliedScheduleName ?? '미적용 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false,
+    presets: [{ id: alternatePreset, name: '다른 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false, assignments: [] },
+      { id: OTHER, name: appliedScheduleName ?? '미적용 일정', displayOrder: 2, presetVersion: '0', rotationIncluded: false,
       assignments: appliedScheduleName ? homeWeekRoutines.map(({ id }, i) => ({ dayOfWeek: i + 1, routineId: id })) : [] }] })
   else if (path === schedule) reply = response({ dataGeneration: scope.dataGeneration, stateVersion: '0', activePresetId: OTHER,
     timeZone: 'Asia/Seoul', appliedScheduleVersion: null, appliedAt: null, autoEnabled: false, nextRotationAt: null,
@@ -1558,10 +1559,10 @@ async function homeWeekDetails() {
     const { left, width } = child.getBoundingClientRect()
     return [left, width]
   })
-  const checkHeader = name => {
+  const checkHeader = (name, deload = false) => {
     const boxes = Array.from(heading().children, child => child.getBoundingClientRect())
     const center = box => box.top + box.height / 2
-    check(name + ' keeps the three labels in one row without an applied tag', boxes.length === 3 &&
+    check(name + ' keeps the labels in one row without an applied tag', boxes.length === (deload ? 3 : 4) &&
       boxes.every(box => Math.abs(center(box) - center(boxes[0])) < 1) &&
       Math.abs(boxes.at(-1).right - heading().getBoundingClientRect().right) < 1, true)
   }
@@ -1577,6 +1578,7 @@ async function homeWeekDetails() {
   const baseline = fixedPositions()
   await activateSchedule('아주 긴 주간 일정 이름 '.repeat(7).trim())
   checkHeader('D-01 general header')
+  check('D-02 home shows the applied preset number', heading().querySelector('[aria-label="2번 일정"]')?.textContent, '2')
   check('D-01 fixed header positions survive name changes', fixedPositions(), baseline)
   const name = heading().querySelector('[title]')
   check('D-01 long schedule name ellipsizes', [getComputedStyle(name).textOverflow, name.scrollWidth > name.clientWidth], ['ellipsis', true])
@@ -1602,7 +1604,8 @@ async function homeWeekDetails() {
   deloadPeriod = periodFixture(deloadToday())
   window.dispatchEvent(new PageTransitionEvent('pageshow'))
   await until(() => heading()?.querySelector('[title]')?.title === '디로딩 주간', 'deload schedule')
-  checkHeader('D-01 deload header')
+  checkHeader('D-01 deload header', true)
+  check('D-02 deload has no number badge', !!heading().querySelector('[aria-label$="번 일정"]'), false)
   await selectDay(2)
   check('D-01 deload rest omits the detail action', detail() === null, true)
   await selectDay(1)

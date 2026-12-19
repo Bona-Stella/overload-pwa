@@ -45,6 +45,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
   const [dateSelection, setDateSelection] = useState<{ date: string; previous: string } | null>(null)
   const [vertical, setVertical] = useState(false)
   const [filter, setFilter] = useState('all')
+  const generalList = !temporary && !assignedView && !selection
   const [detailPointerGuard] = useState(createRepeatPointerGuard)
   const root = useRef<HTMLDivElement>(null)
   function deleteFromMenu(event: MouseEvent<HTMLButtonElement>, id: string) {
@@ -85,7 +86,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
   const viewToggle = <button type="button" className={styles.viewToggle} aria-label={vertical ? '가로 일정 보기' : '세로 일정 보기'} aria-pressed={vertical} onClick={() => setVertical(v => !v)}>
           <Icon icon={vertical ? weekColumns : weekRows} />
         </button>
-  return <div className={styles.list} ref={root}>
+  return <div className={styles.list} data-general-list={generalList || undefined} ref={root}>
     {!selection && <>{heading ?? (!assignedView && <header hidden={scheduleEditing} className={styles.hero}>
       <div className={styles.eyebrow}>YOUR TRAINING PLAN</div>
       <div className={styles.title}>
@@ -116,14 +117,14 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
             </span>,
           }
         })} today={today} selected={selectedDate} previousSelected={selectedDate ? dateSelection?.previous : null} onSelect={chooseDate}
-          label={vertical ? '세로 주간 일정' : '가로 주간 일정'} disabled={!week} vertical={vertical} dateDot fillWeek={!!datedSchedule} swap={swap} />}
-        {!scheduleState && selectedDate && day !== null && <p className={styles.selectedDay}>{[`${dayNames[day - 1]}요일`, dayRoutine(selectedDate)?.tag, dayLabel(selectedDate)].filter(Boolean).join(' - ')}<button type="button" className="quiet" aria-label="요일 필터 해제" onClick={() => chooseDate(null)}>{iconGlyphs.close}</button></p>}
+          label={vertical ? '세로 주간 일정' : '가로 주간 일정'} disabled={!week} vertical={vertical} verticalDates={generalList} dateDot fillWeek={!!datedSchedule} swap={swap} />}
+        {!generalList && !scheduleState && selectedDate && day !== null && <p className={styles.selectedDay}>{[`${dayNames[day - 1]}요일`, dayRoutine(selectedDate)?.tag, dayLabel(selectedDate)].filter(Boolean).join(' - ')}<button type="button" className="quiet" aria-label="요일 필터 해제" onClick={() => chooseDate(null)}>{iconGlyphs.close}</button></p>}
       </div>
       {schedule}
     </Card>
     {presetNavigation}</>}
     {listState ?? <div hidden={scheduleEditing}>
-      <div className={styles.listHeading} data-preset={!!presetHeader}><strong>{assignedView ? '배정된 루틴' : '저장된 루틴'} {summaries.length}개</strong>
+      <div className={styles.listHeading} data-preset={!!presetHeader}><strong>{generalList && day !== null ? `${dayNames[day - 1]}요일 선택됨` : `${assignedView ? '배정된 루틴' : '저장된 루틴'} ${summaries.length}개`}</strong>
         {selection && <Button shape="control" variant="quiet" className={`${commonUi.selectionAction} ${styles.selectAll}`} aria-pressed={!!selection.ids.size} disabled={!selection.ids.size && !filtered.length}
           pending={selection.pending} onClick={() => selection.toggleAll(filtered.map(routine => routine.id))}>
           {selection.ids.size ? '선택 해제' : '전체 선택'}
@@ -137,10 +138,10 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
           { id: 'unassigned', name: presetHeader ? '이 일정 미배정' : '미배정된 루틴', disabled: !week },
           ...(selection ? routineTags.map(tag => ({ id: `tag:${tag}`, name: tag })) : []),
         ]} />}{listRetry}</div>
-      {!summaries.length && <Card><EmptyState embedded icon={<FeedbackIcon name="routine" size={24} />}
+      {!summaries.length && !(generalList && day !== null) && <Card><EmptyState embedded icon={<FeedbackIcon name="routine" size={24} />}
         title={assignedView ? '이 일정에 배정된 루틴이 없어요.' : '등록된 루틴이 없어요'}
         description={temporary || assignedView || selection ? undefined : '첫 번째 루틴을 만들어 보세요.'} /></Card>}
-      {!!summaries.length && !filtered.length && <EmptyState icon={<FeedbackIcon name="search" size={24} />} title={day !== null ? `${dayNames[day-1]}요일에 배정된 루틴이 없어요` : '조건에 맞는 루틴이 없어요'} />}
+      {(!!summaries.length || generalList && day !== null) && !filtered.length && <EmptyState className={generalList && day !== null ? styles.emptyDayCard : undefined} icon={<FeedbackIcon name="search" size={24} />} title={day !== null ? `${dayNames[day-1]}요일에 배정된 루틴이 없어요` : '조건에 맞는 루틴이 없어요'} />}
       <div className={styles.cardList}>{filtered.map(r => {
         const { weightExerciseCount, cardioExerciseCount, representativeExerciseNames } = r.scheduleSummary
         const weight = exerciseSummary(weightExerciseCount ? representativeExerciseNames[0] : null, weightExerciseCount)

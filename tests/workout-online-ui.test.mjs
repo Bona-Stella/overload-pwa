@@ -181,7 +181,9 @@ test('routine detail formats stored goals and schedule membership without form c
   assert.match(html,/목표 시간.*10:01.*목표 페이스.*3:08.*분\/km.*목표 저항<\/dt><dd>8<\/dd>/)
   assert.match(html,/목표 경사도<\/dt><dd>0\.0<small>%/)
   assert.deepEqual(selected, original)
-  assert.match(html,/총 1개 일정.*>02<.*연결된 일정.*>월<.*>일</)
+  assert.match(html,/총 1개 일정.*>2<.*연결된 일정.*>월<.*>일</)
+  const temporaryHtml=render(RoutineDetail,{routine:selected,exercises:bootstrap.exercises,activities,manufacturers:bootstrap.manufacturers,presets:[presets[1]],temporary:true,managementBlocked:false,onBack(){}})
+  assert.match(temporaryHtml,/총 1개 일정.*>01<.*연결된 일정.*>월<.*>일</)
   assert.doesNotMatch(html,/<(?:form|fieldset|input|select|textarea)|배정되지 않은 프리셋|루틴 저장|제거한 배치|종목 추가|증량 가능|감량 가능|메모 없음/)
 })
 test('an ACTIVE session with no performed sets shows real plan totals and can be taken over',()=>{

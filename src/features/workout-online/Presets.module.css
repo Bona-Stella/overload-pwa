@@ -4,6 +4,7 @@
 .presetIdentity { display:flex; align-items:center; gap:6px; min-width:0; }
 .presetIdentity strong,.orderInfo > * { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .number { display:grid; place-items:center; flex:none; width:24px; height:24px; background:var(--surface-input); border:1px solid var(--border-subtle); border-radius:5px; font-size:11px; }
+.number[data-inline] { width:1.45em; height:1.45em; font-size:.85em; line-height:1; }
 .tools { display:flex; align-items:center; flex:none; }
 .header .tools > button { display:grid; place-items:center; width:44px; height:44px; min-height:44px; padding:0; background:transparent; border:0; color:var(--text-muted); }
 .titleRow .status { display:inline-flex; align-items:center; justify-content:center; gap:3px; width:76px; min-width:76px; height:32px; min-height:32px; padding:0 4px; border:1px solid var(--border-subtle); border-radius:999px; background:var(--surface-input); font-size:11px; font-weight:650; white-space:nowrap; }
@@ -24,6 +25,11 @@
 .membership p { margin:0; }
 .membership b { color:var(--accent); }
 .orderEditor { display:grid; gap:var(--card-gap); }
+.orderCount { color:var(--text-muted); font-size:var(--font-metadata); white-space:nowrap; }
+.rotationExplanation { display:grid; gap:var(--card-gap-dense); color:var(--text-muted); font-size:14px; }
+.rotationExplanation p { margin:0; }
+.rotationExplanation strong { color:var(--accent); }
+.rotationExample { padding:var(--card-padding-compact); background:var(--surface-input); border-radius:var(--radius-card-compact); font-size:var(--font-metadata); }
 .orderRow { display:grid; align-items:center; grid-template-columns:auto minmax(0,1fr) auto; gap:9px; min-width:0; }
 .orderRow .number { width:32px; height:32px; font-size:13px; font-weight:650; }
 .orderInfo { display:grid; min-width:0; font-size:13px; }
@@ -46,3 +52,5 @@
 }
 .assignmentDetails dt { color: var(--text-muted); }
 .assignmentDetails dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+.assignmentPreset { display:flex; align-items:center; justify-content:flex-end; min-width:0; gap:6px; }
+.assignmentPreset > span:first-child { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

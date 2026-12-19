@@ -75,7 +75,7 @@ export function ScheduleEditor({ state, routines, busy, readOnly = false, readRe
       const assigned = draft.find(a => a.dayOfWeek === slot)?.routineId ?? ''
       const shown = candidates
       const options = [
-        ...(priority ? [{ id: priority.id, name: `✦ 새 루틴 · ${priority.name}` }] : []),
+        ...(priority ? [{ id: priority.id, name: `⭐ 새 루틴 · ${priority.name}` }] : []),
         { id: '', name: emptyLabel },
         ...(assigned && assigned !== priority?.id && !shown.some(r => r.id === assigned)
           ? [{ id: assigned, name: (routines.find(r => r.id === assigned) ?? lockedSummaries.find(r => r.id === assigned))?.name ?? '사용할 수 없는 루틴 · 변경 필요' }] : []),

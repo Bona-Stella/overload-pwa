@@ -307,6 +307,8 @@ export async function verifyRoutineWeekDates({ send, evaluate, wait, origin, bro
     await tap(day(4))
     await wait(() => evaluate(dom(day(4)) + '.ariaPressed === "true"'))
     assert.deepEqual(metrics(await read()), metrics(original))
+    assert.deepEqual((await read()).card, original.card, 'the schedule card does not grow when a day is selected')
+    assert.equal(await evaluate('!!document.querySelector(\'[aria-label="요일 필터 해제"]\')'), false)
     await tap(day(2))
     await wait(() => evaluate(dom(day(2)) + '.ariaPressed === "true"'))
     assert.deepEqual(glyphs(await read()), ['30', 'dot', '02', '03', '04', '05', '06'])
@@ -320,6 +322,12 @@ export async function verifyRoutineWeekDates({ send, evaluate, wait, origin, bro
       await send('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32 })
     }
     await wait(() => evaluate('!!' + dom(vertical)))
+    const visualDates = () => evaluate(`[...${dom(vertical)}.children].map(row => {
+      const slot = row.firstElementChild, text = slot.firstElementChild;
+      return [slot.hasAttribute('data-week-dot') ? 'dot' : slot.textContent, text ? getComputedStyle(text).fontSize : null,
+        slot.getBoundingClientRect().width, row.getBoundingClientRect().height];
+    })`)
+    assert.deepEqual(await visualDates(), original.items.map(item => [item.glyph, item.glyph === 'dot' ? null : item.font, 20, 44]))
     assert.ok(await evaluate(`(() => {
       const tiles = [...${dom(vertical)}.children];
       const rest = tiles.filter(tile => tile.querySelector('[data-state="rest"]'));
@@ -339,6 +347,30 @@ export async function verifyRoutineWeekDates({ send, evaluate, wait, origin, bro
       });
     })()`), `rest starts at the routine label and keeps one badge at the end at ${width}px`)
     assert.ok(await evaluate(dom(toHorizontal) + '.matches(":focus-visible")'))
+    const listHeading = () => evaluate(`document.querySelector('strong:has(+ [data-dropdown-label="저장된 루틴 필터"]), [data-general-list] [data-preset] > strong')?.textContent`)
+    const defaultHeading = await listHeading()
+    const cardHeight = await evaluate(`Math.min(...[...document.querySelectorAll('[data-general-list] article')].map(card => card.getBoundingClientRect().height))`)
+    const scheduleHeight = () => evaluate(`document.querySelector('[aria-label="루틴 주간 일정"]').getBoundingClientRect().height`)
+    const verticalHeight = await scheduleHeight()
+    await evaluate(`${dom(vertical)}.children[3].click()`)
+    await wait(() => evaluate(`${dom(vertical)}.children[3].ariaPressed === 'true'`))
+    assert.equal(await listHeading(), '목요일 선택됨')
+    assert.equal(await scheduleHeight(), verticalHeight)
+    assert.equal(await evaluate('!!document.querySelector(\'[aria-label="요일 필터 해제"]\')'), false)
+    assert.equal((await visualDates())[3][0], 'dot')
+    const emptyHeight = await evaluate(`document.querySelector('[data-general-list] [data-content-state="empty"]').getBoundingClientRect().height`)
+    assert.ok(Math.abs(emptyHeight - cardHeight) <= 1, `empty ${emptyHeight}px matches routine ${cardHeight}px at ${width}px`)
+    if (width === 320) {
+      assert.ok(await evaluate(`(() => { const card = document.querySelector('[data-general-list] [data-content-state="empty"]');
+        const title = card.querySelector('h2'); title.style.fontSize = '28px';
+        const fits = card.scrollHeight <= card.clientHeight && card.scrollWidth <= card.clientWidth;
+        title.style.removeProperty('font-size'); return fits; })()`), 'enlarged empty-card text stays within its growing container')
+    }
+    await evaluate(`${dom(vertical)}.children[0].click()`)
+    assert.equal(await listHeading(), '월요일 선택됨')
+    assert.equal(await scheduleHeight(), verticalHeight)
+    await evaluate(`${dom(vertical)}.children[0].click()`)
+    assert.equal(await listHeading(), defaultHeading)
     const after = await toggle(toHorizontal)
     assert.deepEqual(after.box, before.box)
     assert.deepEqual(after.focus, before.focus)
@@ -367,14 +399,15 @@ export async function verifyRoutineWeekDates({ send, evaluate, wait, origin, bro
   assert.deepEqual(metrics(selected), metrics(baseline))
   assert.deepEqual(selected.items[5].outline, baseline.items[5].outline)
   assert.equal(selected.items[3].outline[0], '2px')
-  assert.match(await evaluate(dom('p:has(> button[aria-label="요일 필터 해제"])') + '.textContent'), /목요일.*휴식/)
+  assert.deepEqual(selected.card, baseline.card)
+  assert.equal(await evaluate('!!document.querySelector(\'[aria-label="요일 필터 해제"]\')'), false)
   assert.equal(await evaluate(dom('[data-dropdown-label="저장된 루틴 필터"]') + '.disabled'), true)
   await capture(send, 'f58-selected-thursday')
   await tap(day(2))
   await wait(() => evaluate(dom(day(2)) + '.ariaPressed === "true"'))
   assert.deepEqual((await read()).card, selected.card)
-  await click(evaluate, '[aria-label="요일 필터 해제"]')
-  await wait(() => evaluate(`!${dom('p:has(> button[aria-label="요일 필터 해제"])')}`))
+  await tap(day(2))
+  await wait(() => evaluate(dom(day(2)) + '.ariaPressed === "false"'))
   assert.deepEqual(await read(), baseline)
   assert.equal(await evaluate(dom('[data-dropdown-label="저장된 루틴 필터"]') + '.dataset.value'), 'all')
 
@@ -393,8 +426,8 @@ export async function verifyRoutineWeekDates({ send, evaluate, wait, origin, bro
   assert.equal(await evaluate('[...document.querySelectorAll("button")].find(button => button.textContent === "주간 일정 편집").disabled'), false)
   await click(evaluate, 'button[aria-label="세로 일정 보기"]')
   await wait(() => evaluate('!!' + dom(vertical)))
-  assert.deepEqual(await evaluate(`[...${dom(vertical)}.children].map(tile => [tile.firstElementChild.tagName, tile.firstElementChild.textContent, tile.querySelector('[data-week-dot], time')])`),
-    baseline.items.map(item => ['STRONG', item.label, null]))
+  assert.deepEqual(await evaluate(`[...${dom(vertical)}.children].map(tile => [tile.firstElementChild.hasAttribute('data-week-dot') ? 'dot' : tile.firstElementChild.textContent, tile.children[1].textContent, tile.firstElementChild.getBoundingClientRect().width])`),
+    baseline.items.map(item => [item.glyph, item.label, 20]))
   await evaluate('window.listUi.showHome()')
   await wait(() => evaluate(`document.querySelectorAll(${JSON.stringify(homeDays)}).length === 7`))
   assert.deepEqual(await evaluate(`[...document.querySelectorAll(${JSON.stringify(homeDays)})].map(tile => tile.firstElementChild.textContent)`), dates)

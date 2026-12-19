@@ -11,13 +11,17 @@ import { canDeletePreset, presetLimit, presetNumber, routinePresetEntries } from
 import type { PresetSchedule, SchedulePreset } from './preset-schedule.ts'
 import styles from './Presets.module.css'
 
+export function PresetNumberBadge({ number, inline = false }: { number: string; inline?: boolean }) {
+  return <span className={styles.number} data-inline={inline || undefined} aria-label={number + '번 일정'}>{number}</span>
+}
+
 export function PresetHeader({ schedule, viewed, busy, readOnly, viewOnly = false, rotating = false, viewToggle, onActivate, onToggle, onRename, onOrganize, onDelete, onPlan }: {
   schedule: PresetSchedule; viewed: SchedulePreset; busy: boolean; readOnly: boolean; rotating?: boolean; viewToggle: ReactNode
   viewOnly?: boolean; onActivate?: () => void; onToggle?: () => void; onRename?: () => void; onOrganize?: () => void; onDelete?: () => void
   onPlan?: () => void
 }) {
   const active = schedule.activeId === viewed.id
-  const number = presetNumber(schedule.presets.indexOf(viewed))
+  const number = presetNumber(schedule.presets.findIndex(preset => preset.id === viewed.id))
   return <>
     <div className={styles.titleRow}>
       <span className={styles.kicker}>주간 루틴 일정</span>
@@ -28,7 +32,7 @@ export function PresetHeader({ schedule, viewed, busy, readOnly, viewOnly = fals
             <Icon icon={scheduleSwitch} size={11} />전환</button>}
     </div>
     <div className={styles.header}>
-      <div className={styles.presetIdentity}><span className={styles.number} aria-label={number + '번 일정'}>{number}</span><strong title={viewed.name}>{viewed.name}</strong></div>
+      <div className={styles.presetIdentity}><PresetNumberBadge number={number} /><strong title={viewed.name}>{viewed.name}</strong></div>
       <div className={styles.tools}>
         {!viewOnly && <button type="button" className={styles.icon} aria-label="자동 순환" title={schedule.autoEnabled ? '자동 순환 ON' : '자동 순환 OFF'} aria-pressed={schedule.autoEnabled} aria-busy={rotating || undefined} disabled={busy || readOnly} data-button-pending={busy && !readOnly || undefined} onClick={onToggle}>
           <FeedbackIcon name="syncing" size={15} spinning={rotating} />
@@ -63,8 +67,9 @@ export function PresetLoadingNavigation() {
 
 export type RoutineAssignmentOffer = { id: string; name: string; presetId: string; presetName: string }
 
-export function RoutineCreatedDialog({ offer, open, blocked, onDismiss, onAssign }: {
+export function RoutineCreatedDialog({ offer, presets, open, blocked, onDismiss, onAssign }: {
   offer: RoutineAssignmentOffer | null; open: boolean; blocked: boolean; onDismiss: () => void
+  presets?: SchedulePreset[]
   onAssign: (presetId: string, routineId: string) => void
 }) {
   const assignment = useRef<(() => void) | null>(null)
@@ -73,12 +78,14 @@ export function RoutineCreatedDialog({ offer, open, blocked, onDismiss, onAssign
     assignment.current = null
     assign?.()
   }, [])
+  const index = presets?.findIndex(preset => preset.id === offer?.presetId) ?? -1
+  const presetName = presets?.[index]?.name ?? offer?.presetName
 
   return offer && <ActionDialog kind="confirm" tone="success" open={open} title="루틴 생성 완료"
     description="새 루틴을 주간 일정에 배정할까요?"
     secondaryContent={<dl className={styles.assignmentDetails}>
       <dt>생성된 루틴</dt><dd>{offer.name}</dd>
-      <dt>배정할 일정</dt><dd>{offer.presetName}</dd>
+      <dt>배정할 일정</dt><dd className={styles.assignmentPreset}><span title={presetName}>{presetName}</span>{index >= 0 && <PresetNumberBadge number={presetNumber(index)} inline />}</dd>
     </dl>}
     cancelLabel="나중에" confirmLabel="배정하기" confirmDisabled={blocked}
     onDismiss={onDismiss} onDismissed={afterDismiss} onConfirm={() => {
@@ -98,8 +105,8 @@ export function PresetNavigation({ schedule, viewed, busy, readOnly, onView, onA
   </div>
 }
 
-export function PresetMembership({ presets, routineId, hideUnassigned = false }: { presets: SchedulePreset[]; routineId: string; hideUnassigned?: boolean }) {
-  const entries = routinePresetEntries(presets, routineId)
+export function PresetMembership({ presets, routineId, hideUnassigned = false, temporary = false }: { presets: SchedulePreset[]; routineId: string; hideUnassigned?: boolean; temporary?: boolean }) {
+  const entries = routinePresetEntries(presets, routineId, temporary)
   if (!entries.length && hideUnassigned) return null
   return <div className={styles.membership} aria-label="주간 일정 배정">
     {entries.length ? entries.map(({ preset, number, days }) => <p key={preset.id}><b>{number}</b> {preset.name} · {days.map(day => dayNames[day - 1]).join('·')}</p>) : <p>주간 일정 미배정</p>}

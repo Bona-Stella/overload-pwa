@@ -53,15 +53,16 @@ export function FieldValidation({ error, describedBy, children }: {
   </div>
 }
 
-export function EmptyState({ icon, title, description, action, embedded = false, error = false }: {
+export function EmptyState({ icon, title, description, action, embedded = false, error = false, className }: {
   icon: ReactNode
   title: string
   description?: string
   action?: ReactNode
   embedded?: boolean
   error?: boolean
+  className?: string
 }) {
-  return <section className={styles.empty} data-content-state={error ? 'error' : 'empty'} data-embedded={embedded || undefined}>
+  return <section className={className ? `${styles.empty} ${className}` : styles.empty} data-content-state={error ? 'error' : 'empty'} data-embedded={embedded || undefined}>
     <span className={styles.emptyIcon} aria-hidden="true">{icon}</span>
     <h2 role={error ? 'alert' : undefined}>{title}</h2>
     {description && <p>{description}</p>}

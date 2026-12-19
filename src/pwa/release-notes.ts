@@ -1,6 +1,15 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.34', date: '2026-12-19', notes: [
+    { title: '루틴 주간 일정', items: ['요일을 선택하면 하단 루틴 목록에 배정 정보를 표시해요. 같은 요일을 다시 누르면 전체 목록으로 돌아가요.'] },
+  ] },
+  { version: '0.15.33', date: '2026-12-19', notes: [
+    { title: '주간 일정 순번', items: ['일반 일정의 새 순번 표기를 적용하고 디로딩 임시 루틴의 기존 배정 표기를 유지해요.'] },
+  ] },
+  { version: '0.15.32', date: '2026-12-19', notes: [
+    { title: '주간 일정과 루틴 관리', items: ['주간 일정 순번을 1~4로 표시하고 홈과 루틴 생성 완료 안내에서도 확인할 수 있어요.', '세로 일정에 날짜를 표시하고, 요일을 선택하면 루틴 목록 제목과 미배정 안내가 바뀌어요.', '신규 루틴을 별 아이콘으로 표시하고 전체 일정 편집에 자동 순환 및 순서 변경 안내를 추가했어요.'] },
+  ] },
   { version: '0.15.31', date: '2026-12-19', notes: [
     { title: '자동 업데이트 재시도', items: ['버전 확인 중 연결이나 서버에 일시적인 문제가 생겨도 다시 확인해 업데이트를 이어가요.'] },
   ] },

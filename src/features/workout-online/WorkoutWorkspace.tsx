@@ -496,7 +496,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
           aria-busy={training.busy || undefined} data-button-pending={training.busy && deleting.base.version === schedule?.version || undefined}
           onClick={async () => { if (await training.write({ type: 'delete', id: deleting.id }, deleting.base)) setDeleting(null) }}>삭제</button></div>
     </Dialog>}
-    <RoutineCreatedDialog offer={created} open={visible && !focused && !planPreset}
+    <RoutineCreatedDialog offer={created} presets={schedule?.presets} open={visible && !focused && !planPreset}
       blocked={scheduleBlocked || !schedule?.presets.some(preset => preset.id === created?.presetId)}
       onDismiss={() => setCreated(null)} onAssign={openSchedule} />
     {confirmation}

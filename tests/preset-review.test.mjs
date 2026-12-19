@@ -30,6 +30,7 @@ test('workout preview retains session transitions from START through summary', {
 
 test('account tier and exercise demo layout follow the authenticated tier at narrow widths', { timeout: 240000 }, () => runPresetReview('tiers'))
 test('routine creation confirms the viewed schedule once and opens that same preset', { timeout: 60000 }, () => runPresetReview('creation'))
+test('WORK D-02~07 weekly and routine management regression', { timeout: 90000 }, () => runPresetReview('weekly'))
 
 async function runPresetReview(focus) {
   const preview = await openPresetReview(focus)
@@ -255,6 +256,14 @@ async function openPresetReview(entry) {
       await menu(); await click('주간 일정 이름 변경')
       await set('dialog input[name="name"]', presetName); await click('이름 저장')
       await wait(() => evaluate(`document.querySelector('button[aria-label="2번 프리셋 보기"]')?.title === ${JSON.stringify(presetName)}`), 'viewed schedule renamed')
+      for (const width of [320, 393, 1280]) {
+        await verifyWidth(width)
+        assert.ok(await evaluate(`(() => { const badge=document.querySelector('[aria-label="루틴 주간 일정"] [aria-label="2번 일정"]');
+          const name=badge.nextElementSibling, header=badge.parentElement.parentElement, tools=header.lastElementChild;
+          return badge.textContent==='2' && name.title===${JSON.stringify(presetName)} && getComputedStyle(name).textOverflow==='ellipsis' &&
+            name.scrollWidth>name.clientWidth && name.getBoundingClientRect().right<=tools.getBoundingClientRect().left; })()`), `viewed preset badge, long name and fixed tools at ${width}`)
+      }
+      await verifyWidth(393)
       const dialog = 'dialog[open][data-message-tone="success"]'
       const create = async name => {
         await click('+ 새 루틴')
@@ -272,7 +281,7 @@ async function openPresetReview(entry) {
         assert.equal(await evaluate(`document.querySelector('${dialog} [data-dialog-description]').textContent`),
           '새 루틴을 주간 일정에 배정할까요?')
         assert.deepEqual(await evaluate(`[...document.querySelectorAll('${dialog} dl > *')].map(row=>row.textContent)`),
-          ['생성된 루틴', name, '배정할 일정', presetName])
+          ['생성된 루틴', name, '배정할 일정', presetName + '2'])
         assert.equal(await evaluate(`document.querySelectorAll('${dialog}').length`), 1)
         assert.equal(await evaluate(`!!document.querySelector('[aria-label="새 루틴 일정 배정"], form[aria-label="루틴 생성"]')`), false)
         assert.equal(await evaluate(`!!document.querySelector('button[aria-label="2번 프리셋 보기"][aria-pressed="true"]')`), true)
@@ -285,8 +294,10 @@ async function openPresetReview(entry) {
           const label = value.previousElementSibling.getBoundingClientRect()
           const box = value.getBoundingClientRect()
           return box.left > label.right && box.top === label.top && value.scrollWidth <= value.clientWidth
-            && getComputedStyle(value).textAlign === 'end' && box.height > parseFloat(getComputedStyle(value).lineHeight)
-        })`), true, 'both right-aligned names wrap beside their labels at ' + width)
+            && getComputedStyle(value).textAlign === 'end' && (value.querySelector('[aria-label="2번 일정"]')
+              ? value.firstElementChild.scrollWidth > value.firstElementChild.clientWidth && getComputedStyle(value.firstElementChild).textOverflow === 'ellipsis'
+              : box.height > parseFloat(getComputedStyle(value).lineHeight))
+        })`), true, 'the routine name wraps and the schedule name ellipsizes beside its fixed badge at ' + width)
       }
       await click('나중에', 'textContent', dialog + ' button')
       await wait(() => evaluate(`!document.querySelector('${dialog}, ${editor}')`), 'Later closes only the dialog')
@@ -299,7 +310,7 @@ async function openPresetReview(entry) {
       const monday = '[data-dropdown-label="월요일 루틴"]'
       await wait(() => evaluate(`document.querySelector('${presetSelector}')?.dataset.value === '${presetId}'`), 'matching schedule editor')
       const [newRoutine] = await dropdownOptions(evaluate, monday)
-      assert.equal(newRoutine.name, '✦ 새 루틴 · 배정 후보 새 루틴')
+      assert.equal(newRoutine.name, '⭐ 새 루틴 · 배정 후보 새 루틴')
       assert.equal(await evaluate(`document.querySelector('${monday}').dataset.value`), '', 'a weekday is still unassigned')
       await chooseDropdown(evaluate, monday, newRoutine.id)
       assert.equal(await evaluate(`document.querySelector('${monday}').dataset.value`), newRoutine.id)
@@ -320,7 +331,7 @@ async function openPresetReview(entry) {
       return
     }
     assert.match(await body(), /상체 푸시 \+ 러닝/)
-    assert.match(await body(), /11\.11 수요일 - PUSH/)
+    assert.match(await body(), /11\.11 수요일 - 상체 푸시 \+ 러닝/)
     assert.equal(await evaluate('document.querySelectorAll("[aria-label=홈] [data-session-id]").length'), 3)
     assert.deepEqual(await evaluate('[...document.querySelectorAll("[aria-label=홈] [data-session-id] [data-state]")].map(e=>e.dataset.state)'), ['complete','missed','unknown'])
     const activeTab = label => wait(() => evaluate(`document.querySelector('${nav} [aria-current=page]')?.ariaLabel === ${JSON.stringify(label)}`), 'active tab ' + label)
@@ -486,7 +497,7 @@ async function openPresetReview(entry) {
     assert.equal(await evaluate('document.querySelector("[data-mode=active]").textContent'), '✓진행중')
     await preset(2); await verifyWidth(393); await verifyWidth(320)
     assert.ok(await evaluate(`(() => {
-      const status = document.querySelector('[aria-label^="02번 주간 일정으로"]')
+      const status = document.querySelector('[aria-label^="2번 주간 일정으로"]')
       const title = status.parentElement
       const rotation = document.querySelector('[aria-label="자동 순환"]')
       const icon = getComputedStyle(rotation)
@@ -510,10 +521,11 @@ async function openPresetReview(entry) {
       assert.ok(await evaluate(`(() => {
         const rows = [...document.querySelectorAll('[aria-label="세로 주간 일정"] button')].filter(row => row.querySelector('img'))
         return rows.length > 0 && rows.every(row => {
-          const [day, info, counts] = row.children
+          const [date, day, info, counts] = row.children
           const { columnGap, paddingLeft, borderLeftWidth } = getComputedStyle(row)
-          return row.children.length === 3 &&
-            Math.abs(day.getBoundingClientRect().left - row.getBoundingClientRect().left - parseFloat(paddingLeft) - parseFloat(borderLeftWidth)) < .5 &&
+          return row.children.length === 4 &&
+            Math.abs(date.getBoundingClientRect().left - row.getBoundingClientRect().left - parseFloat(paddingLeft) - parseFloat(borderLeftWidth)) < .5 &&
+            date.getBoundingClientRect().width === 20 && day.getBoundingClientRect().left > date.getBoundingClientRect().right &&
             Math.abs(info.getBoundingClientRect().left - day.getBoundingClientRect().right - parseFloat(columnGap)) < .5 &&
             info.getBoundingClientRect().right <= counts.getBoundingClientRect().left &&
             getComputedStyle(info).textOverflow === 'ellipsis' && row.getBoundingClientRect().height === 44
@@ -524,8 +536,8 @@ async function openPresetReview(entry) {
     assert.equal(await evaluate('document.querySelectorAll("[aria-label=\'가로 주간 일정\'] button").length'), 7)
     await click('세로 일정 보기', 'ariaLabel')
     assert.match(await body(), /전환/)
-    assert.match(await body(), /01 기본 훈련 주간 · 월·수·금/)
-    assert.match(await body(), /02 하체 중심.* · 화/)
+    assert.match(await body(), /1 기본 훈련 주간 · 월·수·금/)
+    assert.match(await body(), /2 하체 중심.* · 화/)
     await navTo('홈')
     assert.match(await evaluate('document.querySelector("[aria-label=홈] h2").innerText'), /상체 푸시/)
     const weekCard = '[aria-label="이번 주 일정"]'
@@ -645,7 +657,7 @@ async function openPresetReview(entry) {
     const chooserOpen = () => evaluate(`document.querySelector(${JSON.stringify(chooserTrigger)}).ariaExpanded === 'true'`)
     const weekText = () => evaluate('document.querySelector(\'[aria-label="이번 주 일정"]\').textContent')
     const openChooser = () => click('오늘만 다른 루틴 선택', 'textContent', chooserTrigger)
-    assert.equal(await activeFilter(), '01')
+    assert.equal(await activeFilter(), '1')
     const filterGroup = '[aria-label="루틴 일정 필터"]'
     const filterButtons = filterGroup + ' button'
     const tagAppearance = selector => evaluate(`(() => {
@@ -659,7 +671,7 @@ async function openPresetReview(entry) {
       }
       return { gap: getComputedStyle(group).gap, selected: state(true), unselected: state(false) }
     })()`)
-    assert.deepEqual(await evaluate(`[...document.querySelectorAll(${JSON.stringify(filterButtons)})].map(b => b.textContent)`), ['전체', '미배정', '01', '02', '03', '휴식'])
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll(${JSON.stringify(filterButtons)})].map(b => b.textContent)`), ['전체', '미배정', '1', '2', '3', '휴식'])
     assert.equal(await evaluate(`[...document.querySelectorAll(${JSON.stringify(filterButtons)})].every(button => {
       const rect = button.getBoundingClientRect()
       const pill = button.firstElementChild.getBoundingClientRect()
@@ -725,17 +737,17 @@ async function openPresetReview(entry) {
       return getComputedStyle(panel).overflowY === 'hidden' && getComputedStyle(list).overflowY === 'auto' &&
         getComputedStyle(list).overscrollBehaviorY === 'contain' && !list.contains(filters)
     })()`), true, 'the home scroll region keeps the filters above the list')
-    await click('03')
+    await click('3')
     assert.match(await body(), /가벼운 러닝/)
     assert.equal(await homeTitle(), '오늘은 쉬어가는 날')
     await click('가벼운 러닝', 'title', chooserRows + ' strong')
     assert.equal(await chooserOpen(), false)
     assert.equal(await homeTitle(), '가벼운 러닝')
     assert.equal(await hasStart(), true)
-    await navTo('루틴'); await click('02번 주간 일정으로 즉시 전환', 'ariaLabel')
+    await navTo('루틴'); await click('2번 주간 일정으로 즉시 전환', 'ariaLabel')
     await wait(async () => (await body()).includes('진행중'), 'manual activation')
     await navTo('홈'); await click('오늘만 다른 루틴 선택', 'textContent', chooserTrigger)
-    assert.equal(await activeFilter(), '02')
+    assert.equal(await activeFilter(), '2')
     await tuesday()
     assert.match(await body(), /11\.10 화요일 - 휴식/)
     await click('오늘의 원래 일정으로')
@@ -746,11 +758,12 @@ async function openPresetReview(entry) {
     assert.equal(await evaluate('document.querySelector("[aria-label=\'보기 · 조회 전용\'] svg circle") !== null'), true)
     assert.equal(await evaluate('document.querySelector("[aria-label$=\'즉시 전환\']") === null'), true)
     await menu(); await click('주간 일정 전체 편집'); await verifyWidth(320)
+    assert.ok(await evaluate(`(() => { const page = document.querySelector('[aria-label="주간 일정 전체 편집"]'); const help = page.querySelector('#preset-order-help'); return page.querySelector('header h1').textContent === '주간 일정 전체 편집' && !!page.querySelector('header button[aria-label="루틴으로"]') && page.querySelector('strong').textContent === '항상 1번 일정부터 시작' && !!help.querySelector('[data-feedback-icon=info]') && help.nextElementSibling.textContent.includes('변경사항 저장'); })()`))
     assert.equal(await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent==="변경사항 저장").disabled'), true)
     await click(await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent==="제외").ariaLabel'), 'ariaLabel')
     assert.match(await body(), /최소 2개/)
     assert.equal(await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent==="변경사항 저장").disabled'), true)
-    await click('취소'); await audit('순환 설정 변경 폐기', 'destructive'); await click('버리기', 'textContent', 'dialog[open] button')
+    await click('루틴으로', 'ariaLabel'); await audit('순환 설정 변경 폐기', 'destructive'); await click('버리기', 'textContent', 'dialog[open] button')
 
     await menu()
     assert.equal(await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent==="현재 일정 삭제").disabled'), true)
@@ -760,7 +773,7 @@ async function openPresetReview(entry) {
     await preset(2)
     await menu(); await click('주간 일정 전체 편집')
     const originalOrder = await rowIds()
-    for (const width of [320, 393]) {
+    for (const width of [320, 393, 1280]) {
       await verifyWidth(width)
       assert.ok(await evaluate(`[...document.querySelectorAll('[data-preset-row]')].every(row => {
         const [badge, info, actions] = [...row.children].map(e=>e.getBoundingClientRect())
@@ -769,6 +782,7 @@ async function openPresetReview(entry) {
           info.left - badge.right >= 9 && info.right <= actions.left
       })`))
     }
+    await verifyWidth(393)
     const beforeMouse = await rowTops()
     assert.equal(await evaluate('[...document.querySelectorAll("[data-preset-row] button")].some(b=>["↑","↓"].includes(b.textContent))'), false)
     await drag(0, 2)
@@ -851,11 +865,11 @@ async function openPresetReview(entry) {
     assert.equal(await evaluate(`document.querySelector('form[aria-label="루틴 생성"] input[placeholder="나의 루틴"]').value`),createdName)
     assert.doesNotMatch(await body(), /루틴 생성 완료/)
     await click('저장 결과 확인')
-    await wait(async () => (await body()).includes('“기본 훈련 주간”에 배정할까요?'), 'creation confirmation after retry')
+    await wait(async () => (await body()).includes('새 루틴을 주간 일정에 배정할까요?'), 'creation confirmation after retry')
     await click('배정하기', 'textContent', 'dialog[open] button')
     const monday = '[data-dropdown-label="월요일 루틴"]'
     const creationOptions = await dropdownOptions(evaluate, monday)
-    assert.equal(creationOptions[0].name, '✦ 새 루틴 · ' + createdName)
+    assert.equal(creationOptions[0].name, '⭐ 새 루틴 · ' + createdName)
     assert.equal(await evaluate('document.querySelector("[data-dropdown-label=\'월요일 루틴\']").dataset.value'), '')
     const createdId = creationOptions[0].id
     await set('[data-dropdown-label="월요일 루틴"]', createdId)
@@ -878,13 +892,18 @@ async function openPresetReview(entry) {
     await set('[data-dropdown-label="수요일 루틴"]', createdId); await saveSchedule()
     await wait(async () => (await body()).includes('주간 일정 편집') && !(await evaluate('!!document.querySelector(' + JSON.stringify(editor) + ')')), 'schedule saved')
     await click('주간 일정 편집')
-    assert.equal((await dropdownOptions(evaluate, monday)).some(option => option.name.startsWith('✦')), false)
+    assert.equal((await dropdownOptions(evaluate, monday)).some(option => option.name.startsWith('⭐')), false)
     await click('루틴으로', 'ariaLabel', editor + ' button')
     await navTo('홈')
     assert.match(await evaluate('document.querySelector("[aria-label=홈] h2").innerText'), /시연용 새 루틴/)
     await navTo('루틴'); await click(createdName + ' 상세', 'ariaLabel')
-    assert.deepEqual(await evaluate(`[...document.querySelectorAll('[aria-label="루틴 상세"] [aria-label="주간 일정 배정"] li')].map(row=>[...row.children].map(cell=>cell.textContent))`),[['01','기본 훈련 주간','수']])
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('[aria-label="루틴 상세"] [aria-label="주간 일정 배정"] li')].map(row=>[...row.children].map(cell=>cell.textContent))`),[['1','기본 훈련 주간','수']])
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('[aria-label="루틴 상세"] [aria-label="유산소 1"] dd')].map(cell=>cell.textContent.trim())`),['20:00','2.5 km','8.0 km/h','0.0%'])
+    if (focus === 'weekly') {
+      assert.deepEqual(apiRequests, [])
+      assert.deepEqual(errors, [])
+      return
+    }
     await click('편집'); await set('input[placeholder="나의 루틴"]', '시연용 수정 루틴')
     await set(fault, 'network'); await click('변경 사항 저장')
     await wait(async () => (await body()).includes('연결이 끊겼습니다'), 'routine save failure')
@@ -918,7 +937,7 @@ async function openPresetReview(entry) {
     assert.doesNotMatch(await body(), /루틴 확인 필요/)
     await navTo('홈')
     await evaluate('document.querySelector("button[aria-label^=\'2026-11-09\']").click()')
-    assert.match(await body(), /11\.09 월요일 - PUSH/)
+    assert.match(await body(), /11\.09 월요일 - 상체 푸시 \+ 러닝/)
     assert.match(await evaluate('document.querySelector("[aria-label=홈] [data-session-id]").innerText'), /상체 푸시/)
     await set(scenario, 'active'); await click('일반 보기')
     assert.equal(await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent==="운동 시작").disabled'), true)

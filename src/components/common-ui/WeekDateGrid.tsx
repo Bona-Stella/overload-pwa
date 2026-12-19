@@ -21,7 +21,7 @@ type DateItem = {
   swapValue?: string | null
 }
 
-export function WeekDateGrid({ days, today, selected = null, previousSelected, selectedDates, onSelect, label, disabled, vertical, dateDot = false, checkSelection = false, fillWeek = false, swap }: {
+export function WeekDateGrid({ days, today, selected = null, previousSelected, selectedDates, onSelect, label, disabled, vertical, verticalDates = false, dateDot = false, checkSelection = false, fillWeek = false, swap }: {
   days: DateItem[]
   today: string
   selected?: string | null
@@ -31,6 +31,7 @@ export function WeekDateGrid({ days, today, selected = null, previousSelected, s
   label: string
   disabled?: boolean
   vertical?: boolean
+  verticalDates?: boolean
   dateDot?: boolean
   checkSelection?: boolean
   fillWeek?: boolean
@@ -47,7 +48,7 @@ export function WeekDateGrid({ days, today, selected = null, previousSelected, s
     onPointerCancel={swap ? interaction.cancelPointer : undefined} onLostPointerCapture={swap ? interaction.cancelPointer : undefined}
     onPointerLeave={swap ? interaction.leave : undefined}
     onContextMenu={swap ? interaction.contextMenu : undefined} onKeyDown={swap ? interaction.keyDown : undefined}
-    data-week-grid data-date-dot={dateDot || undefined} data-vertical={vertical || undefined} data-date-choice={!!selectedDates || undefined}
+    data-week-grid data-date-dot={dateDot || undefined} data-vertical={vertical || undefined} data-vertical-dates={vertical && verticalDates || undefined} data-date-choice={!!selectedDates || undefined}
     data-check-selection={checkSelection || undefined}>
     {days.map(({ date, selectable = true, weekday, label, mark, markStatus, info, infoLabel, infoTitle, infoStatus, counts }) => {
       const isSelected = selectedDates ? selectedDates.includes(date) : selected === date
@@ -60,7 +61,7 @@ export function WeekDateGrid({ days, today, selected = null, previousSelected, s
       }
       const content = <>
         {dateDot
-          ? !vertical && <span className={styles.dateSlot} aria-hidden="true" data-week-dot={showDot || undefined}>
+          ? (!vertical || verticalDates) && <span className={styles.dateSlot} aria-hidden="true" data-week-dot={showDot || undefined}>
             {!showDot && <span className={styles.date}>{date.slice(8)}</span>}
           </span>
           : <time className={styles.date} dateTime={date} data-past={isPast}>{date.slice(8)}</time>}

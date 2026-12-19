@@ -43,7 +43,7 @@
 .choiceTitle > span { flex: none; }
 .home .week { display: block; }
 .sectionTitle { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.weekTitle { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.weekTitle { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 12px; }
 .weekTitle > :not(.weekName) { flex: none; }
 .home .weekTitle h2 { font-size: 14px; }
 .weekPeriod { font-size: 11px; color: var(--text-muted); }

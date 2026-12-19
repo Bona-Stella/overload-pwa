@@ -717,7 +717,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
       const style = getComputedStyle(detail)
       return [style.backgroundColor, style.borderRadius, style.paddingBlockStart, style.paddingInlineStart, style.fontSize, style.lineHeight]
     })()`)
-    const routineDetailStyle = await detailStyle('p:has(> button[aria-label="요일 필터 해제"])')
+    assert.equal(await evaluate('!!document.querySelector(\'[aria-label="요일 필터 해제"]\')'), false)
     await tap(otherTile)
     assert.deepEqual(await dateDisplay(otherTile), {
       ...otherBase, date: '', dot: true, dotColor: todayBase.dotColor, border: todayBase.dotColor, borderWidth: '2px', weekday: todayBase.dotColor,
@@ -1262,7 +1262,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     const homeDayDetail = () => evaluate(`document.querySelector('${homeWeek} > p').textContent`)
     await tap(homeDate)
     const selectedHomeDetail = await homeDayDetail()
-    assert.deepEqual(await detailStyle(homeWeek + ' > p'), routineDetailStyle)
+    assert.deepEqual(await detailStyle(homeWeek + ' > p'), ['rgb(37, 40, 46)', '5px', '10px', '10px', '11px', '16.5px'])
     assert.match(selectedHomeDetail, /^\d{2}\.\d{2} 화요일 - 태그 없는/)
     assert.doesNotMatch(selectedHomeDetail, /기록 ›|검사 대기/)
     await tap(homeDate)

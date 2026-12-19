@@ -217,7 +217,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
             && deloadScheduleDates(period, dateInZone(new Date(), period.timeZone))[0] === visibleDates[0])
         },
       } : undefined}
-      managementPending={busy} presetAssignments={id => <PresetMembership presets={periodPreset} routineId={id} hideUnassigned />}
+      managementPending={busy} presetAssignments={id => <PresetMembership presets={periodPreset} routineId={id} hideUnassigned temporary />}
       onSelect={open} onNew={periodWritable ? () => setRoute({ page: 'create', version: period.version }) : undefined}
       schedule={periodWritable && <div className={commonUi.actionPair}>
         <Button className={commonUi.cardAction} disabled={!!serverActive} pending={busy} onClick={openSchedule}>주간 일정 편집</Button>

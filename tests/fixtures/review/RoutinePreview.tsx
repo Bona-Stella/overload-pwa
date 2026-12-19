@@ -284,6 +284,7 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
           unconfirmed={homeReady ? undefined : scenario === 'loading' ? '분석 확인 중' : '분석 미확인'} />}
         headerActions={scenario === 'active' && <button type="button" className="outline full" onClick={() => setNormalView(value => !value)}>{normalView ? '디로딩 복귀' : '일반 보기'}</button>}
         todayNotice={scenario === 'completed' ? '오늘은 회복 마무리' : undefined}
+        appliedScheduleName={data.applied ? schedule.presets.find(preset => preset.id === schedule.activeId)?.name : undefined}
         presetFilter={{ presets: schedule.presets, activeId: schedule.activeId, visit: homeVisit }}
         busy={busy} active={session} attempt={false} localReady canStart protectedView={protectedView && !deloadView}
         progress={session ? reviewResumeProgress(session) : undefined}
@@ -350,7 +351,7 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
         }}
         onClose={closeEditor} navigationKey="routine-editor:review" backLabel={editorRoute?.fromDetail ? '루틴 상세로' : undefined}
         onSaved={editor.type === 'new' ? (id, name) => setCreated({ id, name, presetId: viewed.id, presetName: viewed.name }) : undefined} />}
-      <RoutineCreatedDialog offer={created} open={!editor} blocked={busy || protectedView}
+      <RoutineCreatedDialog offer={created} presets={schedule.presets} open={!editor} blocked={busy || protectedView}
         onDismiss={() => setCreated(null)} onAssign={openSchedule} />
     </>}
     {visitedRecords && <div hidden={!showRecords}><RecordPreview enabled={showRecords} days={home.overview.plannedDays} initialPreset={planPreset??undefined}

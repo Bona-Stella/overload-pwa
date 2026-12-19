@@ -2,7 +2,7 @@ import type { Scope } from '../workout-online/types.ts'
 import type { WorkoutTransport } from '../workout-online/api.ts'
 import { WorkoutApiError } from '../workout-online/api.ts'
 import * as v from '../workout-online/validation.ts'
-import { normalizePresetName, presetLimit, presetNumber, validPresetName } from '../workout-online/preset-schedule.ts'
+import { normalizePresetName, presetLimit, validPresetName } from '../workout-online/preset-schedule.ts'
 import type { PresetSchedule, ScheduleCommand } from '../workout-online/preset-schedule.ts'
 
 export type Assignment = { dayOfWeek: number; routineId: string }
@@ -52,7 +52,7 @@ function checked(scope: Scope, result: { status: number; data: unknown }, expect
     timeZone: data.timeZone, appliedVersion: data.appliedScheduleVersion, appliedAt: data.appliedAt, nextRotationAt: data.nextRotationAt,
     renameSupported: presets.every(p => p.name !== undefined),
     presets: presets.map(p => ({
-      id: p.id, name: p.name ?? presetNumber(p.displayOrder - 1) + ' 주간 일정', version: p.presetVersion,
+      id: p.id, name: p.name ?? String(p.displayOrder).padStart(2, '0') + ' 주간 일정', version: p.presetVersion,
       included: p.rotationIncluded, assignments: p.assignments,
     })),
   }

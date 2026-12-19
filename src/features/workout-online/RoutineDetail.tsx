@@ -49,7 +49,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
 }) {
   const weights = activeWeights(routine)
   const cardio = activeCardio(routine)
-  const entries = scheduleEntries ?? (presets && routinePresetEntries(presets, routine.id)
+  const entries = scheduleEntries ?? (presets && routinePresetEntries(presets, routine.id, temporary)
     .map(({ preset, number, days }) => ({ id: preset.id, name: preset.name, number, days })))
   const created = routine.createdAt ? new Date(routine.createdAt) : null
   const editAction = onEdit && <Button compact className={styles.edit} disabled={managementBlocked && !managementPending}

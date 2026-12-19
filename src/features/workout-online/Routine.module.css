@@ -46,6 +46,9 @@
 .filters select { width:100%; min-width:0; font-size:13px; }
 .cardList { display:grid; gap:var(--card-gap-dense); }
 .compactCard { position:relative; composes: cardSurface from '../../components/ui.module.css'; min-width:0; padding:var(--card-padding-compact); }
+.list[data-general-list] { --routine-card-min-height: 132px; }
+.list[data-general-list] .compactCard, .list .emptyDayCard { min-height:var(--routine-card-min-height); }
+.list .emptyDayCard { padding:var(--card-padding-compact); }
 .compactCard .eyebrow { flex:none; white-space:nowrap; color:var(--text-muted); font-size:11px; }
 .compactCard.assignedCard { background:var(--hero-gradient); }
 .compactCard[data-routine-selected] { border-color:var(--accent); }

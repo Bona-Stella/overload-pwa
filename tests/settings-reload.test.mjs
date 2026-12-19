@@ -1939,7 +1939,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       assert.deepEqual(await evaluate(`[...document.querySelectorAll('${dates}')].map(day => [day.dataset.weekDay, day.querySelector('strong').textContent, day.querySelector('[data-week-info]').textContent])`),
         deloadDates.map((date, index) => [date, ['수', '목', '금', '토', '일', '월', '화'][index], [0, 3].includes(index) ? iconGlyphs.check : '휴식']))
       const visiblePreview = await evaluate(`document.querySelector('${detail}').innerText`)
-      assert.match(visiblePreview, /01\. 검수 일정.*12\.09 수 ~ 12\.15 화/s)
+      assert.match(visiblePreview, /1\. 검수 일정.*12\.09 수 ~ 12\.15 화/s)
       assert.doesNotMatch(visiblePreview, /날짜별 운동 루틴|카드 표시 순서|핸들을 끌거나|시작 전 확인/)
       for (const width of [320, 393, 1280]) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width <= 430 })
@@ -2631,7 +2631,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
             label: input.parentElement.textContent.trim(), checked: input.checked, disabled: input.disabled,
           })), grid: !!methods.querySelector('[data-week-grid]') };
       })()`), {
-        presets: ['01. 검수 일정'],
+        presets: ['1. 검수 일정'],
         methods: [
           { label: '기존 운동일 유지', checked: false, disabled: true },
           { label: '주 3일 운동', checked: false, disabled: true },
@@ -2694,12 +2694,12 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       await evaluate(`${dropdown}.click()`)
       assert.equal(await evaluate(`${dropdown}.getAttribute('aria-expanded')`), 'true')
       assert.deepEqual(await evaluate(`[...document.querySelectorAll('[role=listbox][aria-label="주간 루틴 일정 선택"] [role=option]')]
-        .map(option => [option.innerText.trim(), option.getAttribute('aria-selected')])`), [['01. 검수 일정', 'true'], ['02. 운동 배정 일정', 'false']])
+        .map(option => [option.innerText.trim(), option.getAttribute('aria-selected')])`), [['1. 검수 일정', 'true'], ['2. 운동 배정 일정', 'false']])
       const releaseOptions = hold(deloadPath + '/options')
       try {
         await evaluate(`document.querySelector('[role=option][data-value="${planningPreset}"]').click()`)
         await until(() => evaluate(`${dropdown}.disabled`), 'weekly plan selection pending')
-        assert.equal(await evaluate(`${dropdown}.textContent.trim()`), '01. 검수 일정')
+        assert.equal(await evaluate(`${dropdown}.textContent.trim()`), '1. 검수 일정')
         assert.equal(await evaluate(`(${showWeekly}).disabled`), true)
       } finally { releaseOptions() }
       await until(() => evaluate(`${dropdown}.dataset.value === '${planningPreset}' && !${dropdown}.disabled`), 'selected weekly plan applied')
