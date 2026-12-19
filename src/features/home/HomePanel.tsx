@@ -113,6 +113,7 @@ type Props = {
   startIssueTone?: 'warning'
   onStart: (routine: Routine) => Promise<void>; onResume: () => void; onRetry: () => void; onNavigate: (tab: AppTab) => void;
   onHistory?:()=>void; onOpen: (id: string) => void; onInvalid: (error: unknown) => void
+  onOpenRoutine?: (id: string, trigger: HTMLButtonElement) => void
   onRefreshRoutines?: () => void
   routineRefreshes?: OnlineState['routineRefreshes']
   onRetryRoutineRefresh?: (routineId: string) => void
@@ -327,6 +328,8 @@ export function HomePanel(props: Props) {
     headerActions={effectiveProtection === 'ACTIVE' ? <DeloadReadOnlyNotice /> : undefined}
     refreshIssue={selectionIssue ?? refreshIssue} feedbackVisible={props.startupHome !== false}
     header={props.deloadHeader ?? <HomeTrainingHeader analysis={analysis} protection={protection} />}
+    appliedScheduleName={shown.schedule?.appliedVersion != null
+      ? shown.schedule.presets.find(preset => preset.id === shown.schedule?.activeId)?.name : undefined}
     presetFilter={shown.schedule ? { presets: shown.schedule.presets, activeId: shown.schedule.activeId, visit: props.visit } : undefined}
     showHttpNote={!!review && !editingSupported} onRefresh={() => {
       if (props.onRefreshRoutines) props.onRefreshRoutines()
@@ -340,7 +343,7 @@ type HomeViewData = Pick<HomeData, 'summaries' | 'routines'> & Partial<Pick<Home
   unavailable?: string[]
 }
 
-type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutBusy' | 'localReady' | 'localIssue' | 'issue' | 'issueDetails' | 'retryAt' | 'startUnconfirmed' | 'startIssueTone' | 'onStart' | 'onResume' | 'onRetry' | 'onNavigate' | 'onHistory' | 'onOpen' | 'routineRefreshes' | 'onRetryRoutineRefresh'> & {
+type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutBusy' | 'localReady' | 'localIssue' | 'issue' | 'issueDetails' | 'retryAt' | 'startUnconfirmed' | 'startIssueTone' | 'onStart' | 'onResume' | 'onRetry' | 'onNavigate' | 'onHistory' | 'onOpen' | 'onOpenRoutine' | 'routineRefreshes' | 'onRetryRoutineRefresh'> & {
   refreshIssue?: string
   feedbackVisible?: boolean
   active: Pick<Session, 'initialPlan'> | null
@@ -369,14 +372,13 @@ type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutB
   hideChooser?: boolean
   onRefresh: () => void
   presetFilter?: { presets: SchedulePreset[]; activeId: string; visit: number }
+  appliedScheduleName?: string
   protectedView?: boolean
   completionRestDay?: boolean
   temporary?: {
     dates: string[]
     choices: ReadonlySet<string>
-    calendar: (date: string) => { name?: string; tag?: Routine['tag']; state: ReturnType<typeof dayStatus> }
-    openDay: (date: string) => void
-    canOpenDay?: (date: string) => boolean
+    calendar: (date: string) => { name?: string; tag?: Routine['tag']; routineId?: string; state: ReturnType<typeof dayStatus> }
     showStart: boolean
     restDescription: string
   }
@@ -458,11 +460,17 @@ export function HomeView(props: HomeViewProps) {
   }, [pointerDateSelected])
   const day = overview?.plannedDays.find(d => d.date === selected)
   const selectedPlan = props.temporary?.calendar(selected)
+  const selectedRest = selected === today && props.completionRestDay
+    || (selectedPlan?.state ?? dayStatus(day, selected, today, emptyInitialPreset)).kind === 'rest'
+  const selectedRoutineId = props.temporary ? selectedPlan?.routineId : day?.plan?.id
+  const canOpenDay = !selectedRest && selectedRoutineId && props.onOpenRoutine
+    && data?.summaries.some(routine => routine.id === selectedRoutineId)
+  const scheduleName = props.temporary ? '디로딩 주간' : props.appliedScheduleName
   const dayDetail = [
     `${selected.slice(5).replace('-', '.')} ${weekdays[dayOfWeek(selected) - 1]}요일`,
     selected === today && props.completionRestDay ? '휴식'
       : selectedPlan ? selectedPlan.tag ?? selectedPlan.name ?? selectedPlan.state.label
-      : dayStatus(day, selected, today, emptyInitialPreset).kind === 'rest' ? '휴식' : day?.plan?.tag ?? day?.plan?.name ?? '일정 미확인',
+      : selectedRest ? '휴식' : day?.plan?.name ?? '일정 미확인',
   ].filter(Boolean).join(' - ')
   const unconfirmed = !!props.issue && (props.startUnconfirmed ?? props.attempt)
   const feedback = useReadErrorToast(props.feedbackVisible !== false
@@ -545,17 +553,23 @@ export function HomeView(props: HomeViewProps) {
       </div>}</ConnectedDropdown> : <HomePlaceholder area="chooser" />)}
       <Card aria-label="이번 주 일정" className={styles.week} aria-busy={!calendarReady && !props.weekFailed}>
         {!calendarReady ? weekError ? <ContentError embedded title="이번 주 일정을 불러오지 못했어요." action={!homeError && refresh} /> : <HomePlaceholder area="week" /> : <>
-        <div className={styles.sectionTitle}><h2>이번 주 일정</h2><span>{dates[0].slice(5).replace('-', '.')} – {dates.at(-1)?.slice(5).replace('-', '.')}</span></div>
+        <div className={styles.weekTitle}>
+          <h2>이번 주 일정</h2><span className={styles.weekPeriod}>{dates[0].slice(5).replace('-', '.')} – {dates.at(-1)?.slice(5).replace('-', '.')}</span>
+          {scheduleName && <span className={styles.weekName} title={scheduleName}>{scheduleName}</span>}
+        </div>
         <div className={styles.days} ref={dayGrid} data-pointer-input={datePointer !== null || undefined} onFocus={event => {
           if (event.target.matches(':focus-visible')) setDatePointer(null)
         }} onKeyDown={() => setDatePointer(null)}>{dates.map(date => {
           const planned = overview?.plannedDays.find(d => d.date === date)
           const temporary = props.temporary?.calendar(date)
+          const plan = props.temporary ? undefined : planned?.plan
+          const routine = plan && data?.summaries.find(r => r.id === plan.id)
+          const tag = routine ? routine.tag : plan?.tag
           const restToday = date === today && props.completionRestDay
           const state = restToday ? { mark: '–', label: '휴식', kind: 'rest' }
             : temporary?.state ?? dayStatus(planned, date, today, emptyInitialPreset)
           const routineLabel = restToday ? '휴식' : temporary ? temporary.tag ?? temporary.name ?? state.label
-            : planned?.plan ? scheduleRoutineLabel(planned.plan.name, planned.plan.tag ?? undefined) : state.kind === 'rest' ? '휴식' : '미확인'
+            : plan ? scheduleRoutineLabel(plan.name, tag ?? undefined) : state.kind === 'rest' ? '휴식' : '미확인'
           return <button type="button" className={styles.day} key={date} aria-pressed={selected === date} aria-label={`${date} ${weekdays[dayOfWeek(date) - 1]} ${routineLabel} ${state.label}`} aria-current={date === today ? 'date' : undefined}
             data-pointer-highlight={pointerDateSelected && selected === date && date !== today ? true : undefined} onClick={event => {
               setSelectedDay(date)
@@ -566,8 +580,8 @@ export function HomeView(props: HomeViewProps) {
             <span className={styles.dayInfo} data-past={date < today}>{routineLabel}</span>
           </button>
         })}{props.temporary && <WeekDatePlaceholders dayCount={dates.length} />}</div>
-        {(props.temporary?.canOpenDay?.(selected) ?? !!selectedPlan?.name)
-          ? <button type="button" className={styles.dayDetail} aria-label={`${dayDetail} 상세`} onClick={() => props.temporary?.openDay(selected)}><span>{dayDetail}</span><Icon icon={chevronRight} size={14} /></button>
+        {canOpenDay
+          ? <button type="button" className={styles.dayDetail} onClick={event => props.onOpenRoutine?.(selectedRoutineId, event.currentTarget)}><span>{dayDetail}</span><span className={styles.dayDetailAction}>상세보기<Icon icon={chevronRight} size={14} /></span></button>
           : <p className={styles.dayDetail}><span>{dayDetail}</span></p>}
         </>}
       </Card>

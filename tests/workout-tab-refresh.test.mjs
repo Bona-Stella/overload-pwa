@@ -66,6 +66,10 @@ async function runFixture(t, mobilePath = '', desktop = false, width = 393, redu
 }
 
 test('active tab refresh in isolated Chromium', { timeout: 60_000 }, t => runFixture(t))
+for (const width of [320, 393, 1280]) {
+  test(`WORK D-01 Home schedule and routine details at ${width}px`, { timeout: 60_000 },
+    t => runFixture(t, '/home-week', width === 1280, width))
+}
 test('G-01 screen stability in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/g01'))
 test('F-59 tab publication in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/f59'))
 test('Phase D page fades on the desktop shell', { timeout: 60_000 }, t => runFixture(t, '/phase-d', true))

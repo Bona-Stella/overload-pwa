@@ -244,7 +244,8 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
       <StatusNotice>권장 7일이 지났어요. 최대 기간이 끝나면 자동으로 완료돼요.</StatusNotice>}</>}
     active={serverActive} progress={progress}
     sharedWorkoutBusy={sharedWorkoutBusy} onResume={onResume} onRefresh={onRefresh} onOpen={onOpen} onHistory={onHistory}
-    onNavigate={onRoutines} onStart={async () => { if (todayPlan) onStart?.(todayPlan) }} onRetry={() => onRetryStart?.()}
+    onNavigate={onRoutines} onOpenRoutine={open}
+    onStart={async () => { if (todayPlan) onStart?.(todayPlan) }} onRetry={() => onRetryStart?.()}
     recentRows={recentRecords} recentFailed={records.sessionFailed}
     issue={startIssue ?? null} action={action} attempt={!!onRetryStart} busy={busy}
     localReady={!!onStart || !!onRetryStart} canStart={periodWritable && !todayLocked && !!onStart}
@@ -260,18 +261,14 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
       choices: new Set(routines.keys()),
       showStart: !!todayPlan && !todayLocked && !todayStarted && !!onStart,
       restDescription: '오늘 배정된 루틴이 없어요.',
-      openDay: date => {
-        const plan = byDate.get(date)
-        if (plan?.routineId) open(plan.routineId)
-      },
-      canOpenDay: date => !!byDate.get(date)?.routineId,
       calendar: date => {
         const plan = byDate.get(date)
+        const routineId = plan?.routineId && routineList.has(plan.routineId) ? plan.routineId : undefined
         const mark = weekdays[dayOfWeek(date) - 1]
-        if (performed.has(date)) return { name: plan?.current.label, state: { mark: '✓', label: '운동 완료', kind: 'complete' } }
+        if (performed.has(date)) return { routineId, name: plan?.current.label, state: { mark: '✓', label: '운동 완료', kind: 'complete' } }
         if (!plan) return { state: date < today ? { mark: extension ? mark : '–', label: '경과', kind: 'past' }
           : { mark: extension ? mark : '–', label: '휴식', kind: 'rest' } }
-        return { name: plan.current.label, state: { mark, label: date < today ? '경과' : '예정', kind: 'planned' } }
+        return { routineId, name: plan.current.label, state: { mark, label: date < today ? '경과' : '예정', kind: 'planned' } }
       },
     }} />
 }

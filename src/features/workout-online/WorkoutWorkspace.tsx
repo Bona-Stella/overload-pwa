@@ -102,11 +102,13 @@ type ScheduleEditorState = { type: 'assign'; id: string; base: LiveSchedule; pri
 type RenameDraft = { id: string; version: string; base: LiveSchedule; value: string; issue?: string }
 const editorIdentity = (session: Session) => [session.userId, session.dataGeneration, session.id, session.editorDeviceId, session.writerEpoch].join(':')
 
-export function WorkspaceView({ state, controller, api, training, enabled, activities = [], activitiesPending = false, memoSession, routes, visible = true, offlineMemoEditor = false, publicDemo = false, deloadLocked = false, prepareScheduleSwap }: {
+export function WorkspaceView({ state, controller, api, training, enabled, activities = [], activitiesPending = false, memoSession, routes, visible = true, offlineMemoEditor = false, publicDemo = false, deloadLocked = false, prepareScheduleSwap, fromHome = false, homeRoutineDetailRef }: {
   state: OnlineState; controller: WorkoutOnlineController; api: WorkoutApi; training: TrainingSchedule
   enabled: boolean; activities?: CardioActivity[]; activitiesPending?: boolean; memoSession?: CombinationMemoSession | null
   routes: ReturnType<typeof useRoutineEditorRoutes>; visible?: boolean; offlineMemoEditor?: boolean; publicDemo?: boolean; deloadLocked?: boolean
   prepareScheduleSwap?: (scope: Scope) => Promise<boolean>
+  fromHome?: boolean
+  homeRoutineDetailRef?: Ref<(id: string, trigger: HTMLButtonElement) => void>
 }) {
   const { schedule, protection } = training
   const [requestedPlan, setRequestedPlan] = useState<string | null>(null)
@@ -276,6 +278,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
       else openFeedback.show(readFailure(error, '루틴을 불러오지 못했어요.'), 'error')
     })
   }
+  useImperativeHandle(homeRoutineDetailRef, () => (id, trigger) => openRoutine(id, true, trigger))
   const detailReady = !!preparedDetail && !waitingForDetailFields(preparedDetail.routine)
   useLayoutEffect(() => {
     if (!canPrepareDetail || !preparedDetail || !detailReady) return
@@ -353,6 +356,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
     ?? (state.data && state.readIssue && state.status !== 'loading' ? state.issue : undefined)
     ?? (state.data && (!editor || editor.readOnly) && state.status !== 'loading' && !state.startUnconfirmed ? state.issue : null) : null
   const readFeedback = useReadErrorToast(workspaceIssue, scheduleReadIssue ? 'error' : writeIssue ? training.writeIssueTone ?? 'error' : state.startUnconfirmed ? 'warning' : 'error')
+  if (fromHome && !focused) return <Toast toast={openFeedback.toast} onDismiss={openFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   return <section className={`stack workout-online ${editor ? detailStyles.workspace : ''}`}
     aria-label="루틴"
     data-tab-overview={!focused && !planPreset || undefined}>
@@ -432,7 +436,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
       {editor?.readOnly && editor.routine && <RoutineDetail routine={editor.routine} exercises={state.data.exercises} activities={activities} manufacturers={state.data.manufacturers}
         presets={schedule?.presets} scheduleLoading={training.loading} timeZone={schedule?.timeZone ?? undefined} managementBlocked={managementBlocked} managementPending={managementPending} memoActive={visible} deleting={deletingRoutine === editor.routine.id}
         memosPrepared={editor.memosPrepared}
-        onBack={backFromEditor} onEdit={() => { if (!managementBlocked) setEditor({ ...editor, readOnly: false }, true) }}
+        onBack={backFromEditor} backLabel={fromHome ? '홈으로' : undefined} onEdit={() => { if (!managementBlocked) setEditor({ ...editor, readOnly: false }, true) }}
         onDelete={publicDemo || protection === 'ACTIVE' ? undefined : () => { if (editor.routine) void deleteRoutine(editor.routine.id) }}
         retry={editorRefresh && (editorRefresh.failed || editorRefresh.retrying) &&
           <RefreshButton loading={!editorRefresh.failed} failure={editorRefresh.failed ? '최신 루틴을 불러오지 못했어요.' : null}
@@ -649,6 +653,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const [handoffEntry, setHandoffEntry] = useState<{ scope: Scope; id: string } | null>(null)
   const [handoffRoutine, setHandoffRoutine] = useScreenHistory<string | null>('workout-view:routine:' + state.scope?.userId + ':' + state.scope?.dataGeneration, null)
   const routineRoutes = useRoutineEditorRoutes(state.scope)
+  const homeRoutineDetail = useRef<(id: string, trigger: HTMLButtonElement) => void>(null)
   const [navigationIssue, setNavigationIssue] = useState(false)
   const [homeStartIssue, setHomeStartIssue] = useState<string | null>(null)
   const [homeAction, setHomeAction] = useState<'start' | 'retry' | 'resume' | null>(null)
@@ -910,8 +915,9 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   if (!workoutLoading && dismissedWorkoutRoute) setDismissedWorkoutRoute(null)
   const offlineMemoEditor = !localOnly && preserveDrafts && auth.pending !== 'logout' && !!auth.offlineNetworkFailure
     && auth.localWorkoutUserId === state.scope?.userId && tab === 'routines' && routineRoutes.editorRoute?.readOnly === false
+  const homeRoutineFocused = tab === 'home' && !deloadView && !!routineRoutes.editorRoute
   const routineEditor = offlineMemoEditor || visible && (deloadView
-    ? (tab === 'home' || tab === 'routines') && (deloadPlanRoute?.page === 'edit' || deloadPlanRoute?.page === 'create') : tab === 'routines' && routineRoutes.focused)
+    ? (tab === 'home' || tab === 'routines') && (deloadPlanRoute?.page === 'edit' || deloadPlanRoute?.page === 'create') : homeRoutineFocused || tab === 'routines' && routineRoutes.focused)
   const shellFocused = routineEditor || visible && (focused || workoutLoading || recordFocused)
   const catalogRead = usePageRead(accountReady && tab === 'settings' && !catalogOpen)
   const [loadedCatalog, setLoadedCatalog] = useState<{ scope: Scope; items: CatalogExercise[] }>()
@@ -1116,11 +1122,12 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const displayedWorkout = focused ? localSession ?? session : recordFocused && recordId
     ? recordCache.entries.get(recordId)?.server ?? (session?.id === recordId ? session : null) : null
   const overviewVisible = visible && !focused && !workoutLoading && !recordFocused
-  const homeVisible = overviewVisible && tab === 'home'
+  const homeVisible = overviewVisible && tab === 'home' && !homeRoutineFocused
   const deloadDetailVisible = homeVisible && deloadControls.detailOpen && !!state.scope
   const displayTheme: DisplayTheme = (displayedWorkout ? displayedWorkout.initialPlan.routineId === null
     : !!period && !period.returnedToGeneral && (!generalView || deloadDetailVisible)) ? 'deload' : 'normal'
   const deloadNavigation = deloadDetailVisible || overviewVisible && deloadView && !!deloadPlanRoute && (tab === 'home' || tab === 'routines')
+  const generalRoutineWorkspaceVisible = overviewVisible && !deloadView && (tab === 'routines' || tab === 'home' && !deloadDetailVisible)
   const currentWorkoutScope = auth.status === 'authenticated' && state.status === 'ready' && !state.revalidatingScope
     && state.scope?.userId === auth.userId && !retiredWorkoutScope(state.scope)
   const localDeviceId = currentWorkoutScope && state.localReady ? state.deviceId : null
@@ -1348,7 +1355,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       startUnconfirmed={state.startUnconfirmed} issueDetails={homeStartIssue ? undefined : state.issueDetails} retryAt={state.retryAt}
       startIssueTone={homeStartIssue || state.issueCode === 'ROUTINE_VERSION_CONFLICT' ? 'warning' : undefined}
       issue={homeStartIssue ?? (state.readIssue ? null : state.issue)} readIssue={state.readIssue ? state.issue : null}
-      onInvalid={controller.invalidateScope} onHistory={openHistory} onNavigate={next => void navigate(next)} onOpen={id => void openRecord(id)} onResume={() => void runHomeAction('resume', resume)} onRetry={() => void runHomeAction('retry', startWorkout)}
+      onInvalid={controller.invalidateScope} onHistory={openHistory} onNavigate={next => void navigate(next)} onOpen={id => void openRecord(id)}
+      onOpenRoutine={(id, trigger) => homeRoutineDetail.current?.(id, trigger)} onResume={() => void runHomeAction('resume', resume)} onRetry={() => void runHomeAction('retry', startWorkout)}
       onStart={routine => runHomeAction('start', async () => {
           const before = controller.getSnapshot(), origin = window.history.state?.overloadNavigation
           if (!canStartFromHome.current || before.busy || before.active || before.attempt || before.routineRefreshes.has(routine.id) || !await flush()) return
@@ -1408,10 +1416,11 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
         onOpen={id => void openRecord(id)} onHistory={openHistory}
         startIssue={state.issue ?? (!training.loading && training.protection !== 'ACTIVE' ? training.issue : undefined)} recentRecords={deloadRecent} />
     </div>}
-    {(!localOnly || preserveDrafts) && <div hidden={!offlineMemoEditor && (!visible || localOnly || focused || workoutLoading || recordFocused || tab !== 'routines' || deloadView)}>
-      <WorkspaceView activities={activities} activitiesPending={!!cardioKey && cardioChoices?.key !== cardioKey} memoSession={memoSession} training={training} enabled={accountReady && visit.routines && !deloadView} api={api} key={state.userId + ':' + (state.scope?.dataGeneration ?? 'checking')} state={state} controller={controller} routes={routineRoutes} publicDemo={publicDemo}
+    {(!localOnly || preserveDrafts) && <div hidden={!offlineMemoEditor && (localOnly || !generalRoutineWorkspaceVisible)}>
+      <WorkspaceView activities={activities} activitiesPending={!!cardioKey && cardioChoices?.key !== cardioKey} memoSession={memoSession} training={training} enabled={accountReady && (visit.routines || tab === 'home') && !deloadView} api={api} key={state.userId + ':' + (state.scope?.dataGeneration ?? 'checking')} state={state} controller={controller} routes={routineRoutes} publicDemo={publicDemo}
         prepareScheduleSwap={prepareWorkoutPlanChange}
-        deloadLocked={deloadLocked} offlineMemoEditor={offlineMemoEditor} visible={offlineMemoEditor || visible && !localOnly && !focused && !workoutLoading && !recordFocused && tab === 'routines' && !deloadView} />
+        fromHome={tab === 'home'} homeRoutineDetailRef={homeRoutineDetail}
+        deloadLocked={deloadLocked} offlineMemoEditor={offlineMemoEditor} visible={offlineMemoEditor || !localOnly && generalRoutineWorkspaceVisible} />
     </div>}
 
     <div ref={tab === 'history' ? recordList : undefined} hidden={!historyVisible}

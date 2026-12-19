@@ -41,8 +41,9 @@ const unlink = '/api/v1/auth/identities/google/unlink'
 const g01 = location.pathname === '/g01'
 const f59 = location.pathname === '/f59'
 const phaseD = location.pathname === '/phase-d'
+const homeWeekReview = location.pathname === '/home-week'
 const r02 = location.pathname === '/r02'
-const deload = location.pathname.startsWith('/deload-')
+const deload = location.pathname.startsWith('/deload-') || homeWeekReview
 const deloadPerform = location.pathname.startsWith('/deload-perform-')
 const deloadTransitions = location.pathname === '/deload-transitions'
 const publicDeload = location.pathname.startsWith('/deload-') && location.pathname.endsWith('-mobile')
@@ -62,6 +63,11 @@ const release = (path, method = 'GET', reply) => {
 const store = new WorkoutStore()
 let serverSettings = structuredClone(bootstrap.settings), active = null
 let routineSummaries = bootstrap.routines, routineDetail = routine, maskedEmail
+const longRoutineName = '태그 없는 긴 루틴 이름 '.repeat(8).trim()
+const untaggedRoutine = { ...routine, id: OTHER, name: longRoutineName, tag: null }
+const taggedRoutine = { ...routine, tag: 'PUSH' }
+const homeWeekRoutines = [taggedRoutine, untaggedRoutine]
+let appliedScheduleName = null
 let hasGoogle = false, hasDevice = false, deloadPeriod = null
 let deloadAnalysis = analysisFixture(), deloadEligible = false, staleStart = true, lostStart = true, fixedStart = null
 const deloadToday = () => dateInZone(new Date(), 'Asia/Seoul')
@@ -118,11 +124,17 @@ async function fetcher(input, options) {
     devices: hasDevice ? [{ deviceId: DEVICE, current: true, status: 'SIGNED_IN', os: 'macOS', browser: 'Chrome',
       deviceType: 'DESKTOP', executionEnvironment: 'BROWSER', loginStartedAt: '2026-11-01T00:00:00Z', lastAuthenticatedAt: '2026-11-01T00:30:00Z' }] : [] })
   else if (path === routines) reply = response({ ...scope, routines: routineSummaries })
-  else if (path === routines + '/' + routine.id) reply = response(routineDetail)
+  else if (path === routines + '/' + routine.id) reply = response(homeWeekReview ? taggedRoutine : routineDetail)
+  else if (homeWeekReview && path === routines + '/' + untaggedRoutine.id) reply = response(untaggedRoutine)
   else if (path === '/api/v1/standard-exercises/search-data') reply = response({ schemaVersion: 1, exercises: bootstrap.exercises })
   else if (path === '/api/v1/standard-exercises/catalog') reply = response({ exercises: [] })
   else if (path === '/api/v1/standard-exercises/cardio-choices') reply = response({ activities: [] })
   else if (path === '/api/v1/manufacturers') reply = response({ manufacturers: [] })
+  else if (homeWeekReview && path === schedule) reply = response({ dataGeneration: scope.dataGeneration,
+    stateVersion: appliedScheduleName ? '1' : '0', activePresetId: OTHER, timeZone: 'Asia/Seoul', autoEnabled: false, nextRotationAt: null,
+    appliedScheduleVersion: appliedScheduleName ? '1' : null, appliedAt: appliedScheduleName ? '2026-11-06T00:00:00Z' : null,
+    presets: [{ id: OTHER, name: appliedScheduleName ?? '미적용 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false,
+      assignments: appliedScheduleName ? homeWeekRoutines.map(({ id }, i) => ({ dayOfWeek: i + 1, routineId: id })) : [] }] })
   else if (path === schedule) reply = response({ dataGeneration: scope.dataGeneration, stateVersion: '0', activePresetId: OTHER,
     timeZone: 'Asia/Seoul', appliedScheduleVersion: null, appliedAt: null, autoEnabled: false, nextRotationAt: null,
     presets: [{ id: OTHER, name: '검수 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false,
@@ -244,7 +256,13 @@ async function fetcher(input, options) {
     toDateExclusive: searchParams.get('toDateExclusive'), planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null,
     routineAchievementPercent: null, summary: { plannedSets: '0', completedSets: g01 ? String(rangeDays(searchParams).length) : '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
     officialWorkoutMs: '0', sessionsWithoutCompleteTiming: '0', cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], cardio: [] },
-  effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() })
+  effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0,
+  plannedDays: homeWeekReview ? rangeDays(searchParams).map((date, i) => {
+    const plan = !appliedScheduleName ? null : i === 0 ? { ...taggedRoutine, tag: null }
+      : i === 1 ? { ...untaggedRoutine, tag: 'LEGS' } : null
+    return { date, plan, status: plan ? 'PLANNED' : 'REST', scheduleVersion: appliedScheduleName ? '1' : null, reviewStatus: null, reviewRevision: null,
+      achievement: { displayStatus: plan ? 'SCHEDULED' : 'REST', plannedExercises: null, completedExercises: null, selectedSessionId: null, officialFraction: null } }
+  }) : [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() })
   else if (path === trend) {
     const dates = rangeDays(searchParams)
     reply = response({ ...scope, dimension: searchParams.get('dimension'), target: searchParams.get('target'),
@@ -1522,10 +1540,84 @@ async function deloadTransitionPublication() {
     [periodControls() === heldControls, previous()?.disabled, emptyDates.length], [true, true, 1])
 }
 
+async function homeWeekDetails() {
+  const week = () => visible('[aria-label="이번 주 일정"]')
+  const heading = () => week()?.querySelector('h2')?.parentElement
+  const tiles = () => week()?.querySelectorAll('button[aria-pressed]')
+  const detail = () => week()?.querySelector(':scope > button')
+  const selectDay = async index => {
+    tiles()[index].click()
+    await until(() => tiles()[index].ariaPressed === 'true', 'selected date')
+  }
+  const activateSchedule = async name => {
+    appliedScheduleName = name
+    window.dispatchEvent(new PageTransitionEvent('pageshow'))
+    await until(() => heading()?.querySelector('[title]')?.title === name, 'applied schedule name')
+  }
+  const fixedPositions = () => Array.from(heading().children).slice(0, 2).map(child => {
+    const { left, width } = child.getBoundingClientRect()
+    return [left, width]
+  })
+  const checkHeader = name => {
+    const boxes = Array.from(heading().children, child => child.getBoundingClientRect())
+    const center = box => box.top + box.height / 2
+    check(name + ' keeps the three labels in one row without an applied tag', boxes.length === 3 &&
+      boxes.every(box => Math.abs(center(box) - center(boxes[0])) < 1) &&
+      Math.abs(boxes.at(-1).right - heading().getBoundingClientRect().right) < 1, true)
+  }
+  const checkAction = name => {
+    const action = detail().lastElementChild
+    check(name + ' keeps the entire detail action visible', action.textContent === '상세보기' &&
+      action.getBoundingClientRect().right < detail().getBoundingClientRect().right && action.scrollWidth <= action.clientWidth, true)
+  }
+
+  await until(() => tiles()?.length === 7, 'initial weekly schedule')
+  check('D-01 unapplied placeholder preset is hidden', heading().children.length, 2)
+  await activateSchedule('검수 일정')
+  const baseline = fixedPositions()
+  await activateSchedule('아주 긴 주간 일정 이름 '.repeat(7).trim())
+  checkHeader('D-01 general header')
+  check('D-01 fixed header positions survive name changes', fixedPositions(), baseline)
+  const name = heading().querySelector('[title]')
+  check('D-01 long schedule name ellipsizes', [getComputedStyle(name).textOverflow, name.scrollWidth > name.clientWidth], ['ellipsis', true])
+
+  await selectDay(0)
+  check('D-01 current routine tag appears even when the saved date has no tag',
+    [tiles()[0].lastElementChild.textContent, detail().firstElementChild.textContent.endsWith(routine.name)], ['PUSH', true])
+  await selectDay(1)
+  check('D-01 a removed tag does not come back from an older date plan',
+    [tiles()[1].lastElementChild.textContent, detail().firstElementChild.textContent.endsWith(longRoutineName)], [longRoutineName, true])
+  checkAction('D-01 long general routine')
+  const read = hold(routines + '/' + untaggedRoutine.id)
+  detail().click()
+  await until(() => read.length, 'general routine detail read')
+  check('D-01 keeps the selected Home visible during the detail read', [!!week(), tiles()[1].ariaPressed], [true, 'true'])
+  release(routines + '/' + untaggedRoutine.id)
+  await until(() => [...document.querySelectorAll('h2[title]')].some(node => node.title === longRoutineName && node.checkVisibility()), 'general routine detail')
+  await until(() => button('홈으로'), 'return to Home').then(node => node.click())
+  await until(() => week() && tiles()[1]?.ariaPressed === 'true', 'selected Home day restored')
+  await selectDay(2)
+  check('D-01 general rest omits the detail action', detail() === null && week().querySelector(':scope > p')?.textContent.endsWith('휴식'), true)
+
+  deloadPeriod = periodFixture(deloadToday())
+  window.dispatchEvent(new PageTransitionEvent('pageshow'))
+  await until(() => heading()?.querySelector('[title]')?.title === '디로딩 주간', 'deload schedule')
+  checkHeader('D-01 deload header')
+  await selectDay(2)
+  check('D-01 deload rest omits the detail action', detail() === null, true)
+  await selectDay(1)
+  check('D-01 deload day keeps its own label', tiles()[1].lastElementChild.textContent, '임시 하체')
+  checkAction('D-01 temporary routine')
+  detail().click()
+  await until(() => visible('h2[title="임시 하체"]'), 'matching temporary routine detail')
+  check('D-01 deload detail uses the selected temporary routine', visible('h2[title="임시 하체"]').textContent, '임시 하체')
+}
+
 try {
   if (g01) { hasGoogle = true; maskedEmail = 'n•••@e•••.test' }
+  if (homeWeekReview) routineSummaries = homeWeekRoutines.map(({ id, name, tag }) => ({ ...bootstrap.routines[0], id, name, tag }))
   await auth.start()
-  const scenarios = phaseD ? [pageFades] : deloadTransitions ? [deloadTransitionPublication] : deloadPerform ? [deloadPerformances] : deload ? [deloadScreens] : g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
+  const scenarios = homeWeekReview ? [homeWeekDetails] : phaseD ? [pageFades] : deloadTransitions ? [deloadTransitionPublication] : deloadPerform ? [deloadPerformances] : deload ? [deloadScreens] : g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
     startButton, settings, overview, trend, growth, exercise: EXERCISE, reauth, emailLink, unlink, auth,
     removeGoogle: () => { hasGoogle = false }, setEmailLinked: value => { emailLoginLinked = value }, saveSettings: body => { serverSettings = body },
     benchmarkPath: () => startPath + '/' + active.id + '/benchmarks', setBenchmark: value => { benchmarkAvailable = value },

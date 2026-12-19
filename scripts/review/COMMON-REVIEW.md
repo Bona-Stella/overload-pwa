@@ -20,6 +20,8 @@ PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사�
 
 앱 번들은 `logs/common-review/frontend-<버전>`에 준비한다. 기존 실행 버전이 참조하는 해시 자산을 유지하고, Spring 최신 버전과 번들 버전을 함께 확인한다. 이미 준비된 버전의 앱 번들이 달라지면 새 버전을 부여한 뒤 시작한다. [앱 버전 관리](../../docs/engineering/pwa-updates.md)
 
+2026-12-19 WORK D-01 홈 주간 일정의 태그 표시 수정은 [PC 4175](http://127.0.0.1:4175/)와 [LAN HTTPS 4176](https://192.168.0.3:4176/)에 v0.15.29로 제공한다. 최소 지원 v0.13.0의 선택 업데이트다. 기존 PostgreSQL 18.7·Flyway V85와 직전 검수 번들의 진입 자산을 유지했다. [검증 현황](../../docs/engineering/frontend.md#work-d01-home-week-status)
+
 2026-12-19 WORK C는 [PC 4175](http://127.0.0.1:4175/)와 [LAN HTTPS 4176](https://192.168.0.3:4176/)에 v0.15.22를 제공한다. 최소 지원 v0.13.0의 선택 업데이트이며 기존 PostgreSQL 18.7·Flyway V85를 재사용한다. [변경과 검증 현황](../../docs/engineering/frontend.md#work-c-workout-ui-status)
 
 2026-12-19 WORK C-R1 사용자 피드백을 같은 PC·LAN 환경에 v0.15.23으로 반영했다. 최소 지원 v0.13.0의 선택 업데이트이며 기존 전용 DB와 정적 구번들 자산을 유지했다. [수정·검증 현황](../../docs/engineering/frontend.md#work-c-r1-status)

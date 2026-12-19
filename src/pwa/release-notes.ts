@@ -1,6 +1,15 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.29', date: '2026-12-19', notes: [
+    { title: '홈 주간 일정 표시', items: ['홈 날짜에도 루틴 탭과 같은 최신 루틴 태그를 표시해요. 일정 상단 오른쪽에는 일정 이름을 표시해요.'] },
+  ] },
+  { version: '0.15.28', date: '2026-12-19', notes: [
+    { title: '홈 주간 일정 상세보기', items: ['홈에서 루틴 상세를 열 수 있고, 루틴 탭에서는 기존 위치에 일정 조회 오류를 안내해요.'] },
+  ] },
+  { version: '0.15.27', date: '2026-12-19', notes: [
+    { title: '홈 주간 일정', items: ['이번 주에 적용 중인 일정 이름을 확인할 수 있어요. 일반 일정은 요일별로 루틴 태그를 우선 표시해요.', '일반·디로딩 홈에서 요일을 선택하고 상세보기를 누르면 해당 루틴을 열 수 있어요.'] },
+  ] },
   { version: '0.15.26', date: '2026-12-19', notes: [
     { title: '앱 업데이트 안정화', items: ['새 버전의 활성화가 완료된 뒤 앱을 다시 열어요.'] },
   ] },
