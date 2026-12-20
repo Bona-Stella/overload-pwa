@@ -1,8 +1,9 @@
-FROM nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+FROM docker.io/library/caddy:2.11.9-alpine@sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424
 
 RUN apk upgrade --no-cache
-COPY deploy/nginx.conf /etc/nginx/nginx.conf
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
 COPY dist/ /srv/pwa/
-EXPOSE 8080
-USER nginx
-ENTRYPOINT ["nginx", "-g", "daemon off;"]
+
+USER 10891:10891
+ENTRYPOINT ["caddy"]
+CMD ["run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

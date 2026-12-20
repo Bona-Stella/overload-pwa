@@ -38,21 +38,33 @@ jobs:
           version=$(node -p 'require("./package.json").version')
           echo "IMAGE=$image" >> "$GITHUB_ENV"
           echo "APP_VERSION=$version" >> "$GITHUB_ENV"
-          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+          docker build --platform linux/amd64 --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$version" --tag "$image" .
-          docker run --rm --entrypoint nginx "$image" -t
-          container=$(docker run --rm -d -p 127.0.0.1::8080 "$image")
-          trap 'docker stop "$container"' EXIT
+          test "$(docker image inspect --format '{{.Config.User}}' "$image")" = "10891:10891"
+          docker run --rm --network none --read-only --cap-drop ALL --entrypoint caddy "$image" \
+            validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          container=$(docker run --rm -d --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /config:rw,noexec,nosuid,nodev,size=8m,uid=10891,gid=10891 \
+            --tmpfs /data:rw,noexec,nosuid,nodev,size=8m,uid=10891,gid=10891 -p 127.0.0.1::8080 "$image")
+          response=$(mktemp)
+          trap 'docker stop "$container"; rm -f "$response"' EXIT
           port=$(docker port "$container" 8080/tcp | cut -d: -f2)
-          curl -fsS --retry 10 --retry-connrefused "http://127.0.0.1:$port/release.json" > /tmp/release.json
-          cmp dist/release.json /tmp/release.json
-          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/api/v1/auth/private-review/login")" = 404
+          base="http://127.0.0.1:$port"
+          for path in release.json sw.js manifest.webmanifest app-recovery.html; do
+            curl -fsS --retry 10 --retry-connrefused "$base/$path" -o "$response"
+            cmp "dist/$path" "$response"
+          done
+          curl -fsS "$base/account/contact/complete" -o "$response"
+          cmp dist/index.html "$response"
+          for path in api/v1/auth/private-review/login assets/missing.js; do
+            test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/$path")" = 404
+          done
       - name: Scan image
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ env.IMAGE }}
           format: table
-          scanners: vuln
+          scanners: vuln,secret
           severity: HIGH,CRITICAL
           exit-code: '1'
       - name: Export verified image
