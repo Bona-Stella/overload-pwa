@@ -597,6 +597,8 @@ iPhone의 화면 구조를 고려합니다.
 
 **2026-12-20 · 첫 CI 이미지 준비 (v0.15.48).** 운동 진행 종목 목록의 순서 변경에도 주간 일정 및 디로딩과 같은 `DragOrderHandle`과 행 스타일을 연결한다. 터치의 스크롤 차단과 포인터 취소·목록 닫기·변경 적용은 기존 순서 편집 계약을 따른다. CI 브라우저 테스트는 실제 포인터 입력과 그룹 내 순서 변경을 확인하며, 유산소 기록은 설치 글꼴에 따른 자연 줄바꿈과 제한된 폭에서 라벨·값 묶음의 줄바꿈을 각각 검사한다.
 
+**2026-12-20 · HOMELAB FRONTEND 런타임 (v0.15.48).** 승인된 Caddy 소스와 Go 도구 체인을 고정하고 바이너리 SHA256을 대조한 후 `scratch` 실행층에서 UID/GID `10891:10891`로 실행한다. 이미지의 TCP 8081 설정은 정적 검사에 사용한다. 같은 포트의 운영 API 경계와 Public Caddy 피어 제한은 HOMELAB이 마운트한 설정을 따른다. 최초 운영 조합은 검수 PWA 자산을 사용하지 않는다. [운영 후보 계약](../../../overload-server/deploy/production/CI-HANDOFF.md#homelab-운영-후보와-이미지-계약)
+
 **2026-12-20 · WORK H 운동 종료 요약 방향 조정 (v0.15.46~0.15.47).** 사용자 추가 피드백에 따라 실제 종료 직후의 요약·수행 카드에도 홈 START와 동일한 오른쪽 32px·250ms·easing을 적용한다. 두 진입 방식은 동일한 모션 구현과 가로 넘침 방지를 사용한다. 요약을 다시 열 때와 동작 줄이기에서는 기존 표시 조건을 유지한다. PC·393px Chromium의 일반/디로딩 시작과 디로딩 종료·동작 줄이기 집중 검사 55건 및 TypeScript·프로덕션 빌드를 통과했다. DOM 속성 변경을 표준 메서드로 수정해 ESLint의 불변성 검사도 해결한 v0.15.47을 최종 적용했다. [공통 검수](../../scripts/review/COMMON-REVIEW.md#work-h-finish-direction-review)
 
 **2026-12-20 · WORK H 홈 시작 방향 조정 (v0.15.45).** 사용자 추가 피드백으로 새 운동 본문 진입에 기존 다음 종목 이동의 오른쪽 32px·250ms·easing을 적용했다. 종료 요약 진입은 기존 H-08 규격을 사용한다. 일반 홈 및 PC·393px 디로딩 홈의 실제 앱 컴포넌트 Chromium 집중 검사 25건(동작 줄이기, 이어가기 포함), TypeScript·ESLint·프로덕션 빌드가 통과했다. 앞서 실행한 PHASE 2-04-C 전체 desktop fixture는 시간 초과했고 mobile fixture는 통과했다. [공통 검수](../../scripts/review/COMMON-REVIEW.md#work-h-start-direction-review)

@@ -1,0 +1,37 @@
+{
+	admin off
+	persist_config off
+	auto_https off
+}
+
+:8081 {
+	root * /srv/pwa
+	header X-Content-Type-Options nosniff
+
+	@internal path /api /api/* /oauth2 /oauth2/* /login/oauth2 /login/oauth2/* /auth/google /auth/google/* /admin /admin/* /_ops /_ops/* /actuator /actuator/* /__review /__review/* /tests /tests/* /.* /*/.*
+	handle @internal {
+		header Cache-Control no-store
+		respond 404
+	}
+
+	@assets {
+		path /assets/*
+		file
+	}
+	handle @assets {
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	@static path /sw.js /release.json /manifest.webmanifest /app-recovery.html /assets/* /icons/* /startup/* /licenses/*
+	handle @static {
+		header Cache-Control no-store
+		file_server
+	}
+
+	handle {
+		header Cache-Control no-store
+		try_files {path} /index.html
+		file_server
+	}
+}
