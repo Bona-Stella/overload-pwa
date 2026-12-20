@@ -80,7 +80,7 @@ async function release(directory, version, common = false, cooperative = false) 
             }
           });
         ` : ''}
-        globalThis.work11 = { checkUpdate, pwaSnapshot, apply: () => applyUpdate(async () => globalThis.work11Block) };
+        globalThis.work11 = { checkUpdate, pwaSnapshot, apply: (automatic = false) => applyUpdate(async () => globalThis.work11Block, undefined, automatic) };
         function Probe({ children }) {
           const [fails, setFails] = useState(false);
           if (fails) throw new TypeError(${JSON.stringify(secret)});
@@ -353,7 +353,7 @@ test('WORK 11 Chromium render and Worker technical follow-up', { timeout: 210000
       assert.equal((await snapshot()).latest, false)
       assert.equal((await snapshot()).applying, false)
       assert.equal((await snapshot()).issue, fault === 'drop-release' ? 'download' : 'activation')
-      assert.ok((await evaluate('document.body.innerText')).includes('업데이트를 완료하지 못했어요.'))
+      assert.equal((await snapshot()).version, 'failed')
       if (fault === 'activate') {
         await received(origin, 'ACTIVATION')
         assert.ok(workerErrors.some(text => text.includes('fixture activate cleanup')))
@@ -386,14 +386,7 @@ test('WORK 13 cooperative PWA updates in isolated Chromium', { timeout: 240000 }
   const snapshot = session => evaluate('globalThis.work11?.pwaSnapshot()', session)
   const verification = session => evaluate('globalThis.work13?.windowVerification', session)
   const atVersion = (release, session) => evaluate(`document.querySelector('meta[name=overload-release]')?.content === 'v${release.metadata.version}'`, session)
-  const click = (label, title) => evaluate(`(() => {
-    const scopes = ${title ? `[...document.querySelectorAll('dialog[open]')].filter(d => d.querySelector('h1,h2')?.textContent === ${JSON.stringify(title)})` : '[...document.querySelectorAll("dialog[open]")]'};
-    const button = scopes.flatMap(d => [...d.querySelectorAll('button')]).find(b => b.textContent.trim() === ${JSON.stringify(label)} && !b.disabled);
-    if (button) button.click();
-    return !!button;
-  })()`)
-  const press = (label, title) => waitFor(() => click(label, title), label)
-  const confirmTitle = '다른 창도 업데이트할까요?'
+  const startTogether = session => evaluate('void work11.apply(true); true', session)
 
   async function scenario(sub, mode, peerSource = '') {
     const origin = await originFixture(sub, old, next)
@@ -412,9 +405,7 @@ test('WORK 13 cooperative PWA updates in isolated Chromium', { timeout: 240000 }
     if (peerSource) await evaluate(peerSource, sessionId)
     origin.publish(next, mode)
     await evaluate('work11.checkUpdate(true)')
-    await press('지금 업데이트')
-    await waitFor(async () => (await snapshot())?.issue === 'other-windows', 'manual update detects peer')
-    await press('다른 창도 업데이트', '선택 업데이트')
+    await waitFor(() => evaluate('navigator.serviceWorker.getRegistration().then(reg => reg?.waiting?.state === "installed")'), 'verified candidate ready')
     return { sessionId, targetId, origin }
   }
 
@@ -428,17 +419,17 @@ test('WORK 13 cooperative PWA updates in isolated Chromium', { timeout: 240000 }
     }
   }
 
-  await t.test('cancel retains controller, then both tabs reload and verify exactly once', async sub => {
+  await t.test('unsaved input retains controller, then both tabs reload and verify exactly once', async sub => {
     const { sessionId } = await scenario(sub)
     const before = await evaluate('performance.timeOrigin'), peerBefore = await evaluate('performance.timeOrigin', sessionId)
     const boots = await evaluate('work13.boots'), peerBoots = await evaluate('work13.boots', sessionId)
-    await press('취소', confirmTitle)
-    assert.equal((await snapshot())?.issue, 'other-windows')
+    await evaluate('globalThis.work11Block = "unsaved"; work11.apply(true)')
+    assert.equal((await snapshot())?.issue, 'unsaved')
     assert.equal(await evaluate('performance.timeOrigin'), before)
     assert.equal(await evaluate('performance.timeOrigin', sessionId), peerBefore)
     assert.equal(await evaluate('work13.phases.includes("PREPARE_RELEASE")', sessionId), false)
-    await press('다른 창도 업데이트', '선택 업데이트')
-    await press('다른 창도 업데이트', confirmTitle)
+    await evaluate('globalThis.work11Block = undefined')
+    await startTogether()
     for (const [session, prior, previousBoots] of [[undefined, before, boots], [sessionId, peerBefore, peerBoots]]) {
       await waitFor(async () => (await verification(session))?.completed === 2, 'all reopened proofs recorded')
       assert.equal(await atVersion(next, session), true)
@@ -457,7 +448,7 @@ test('WORK 13 cooperative PWA updates in isolated Chromium', { timeout: 240000 }
   ]) {
     await t.test(name, async sub => {
       const { sessionId } = await scenario(sub, undefined, script)
-      await press('다른 창도 업데이트', confirmTitle)
+      await startTogether()
       await blocked(sessionId, name)
       if (script.includes('checkWrite')) assert.equal(await evaluate('work13.writeResult', sessionId), 'blocked')
       if (script.includes('workoutLock')) {
@@ -469,7 +460,7 @@ test('WORK 13 cooperative PWA updates in isolated Chromium', { timeout: 240000 }
 
   await t.test('the waiting Worker rejects a second attempt during preparation', async sub => {
     const { sessionId } = await scenario(sub, undefined, 'work13.pause = true')
-    await press('다른 창도 업데이트', confirmTitle)
+    await startTogether()
     await waitFor(() => evaluate('!!work13.resume', sessionId), 'first attempt holds readiness')
     const response = await evaluate(`(async () => {
       const channel = new MessageChannel();
@@ -487,7 +478,7 @@ test('WORK 13 cooperative PWA updates in isolated Chromium', { timeout: 240000 }
   for (const change of ['close', 'open']) {
     await t.test(`target set changes during preparation: ${change}`, async sub => {
       const { sessionId, targetId, origin } = await scenario(sub, undefined, 'work13.pause = true')
-      await press('다른 창도 업데이트', confirmTitle)
+      await startTogether()
       await waitFor(() => evaluate('!!work13.resume', sessionId), 'final readiness paused')
       if (change === 'close') await send('Target.closeTarget', { targetId })
       else {
@@ -503,7 +494,7 @@ test('WORK 13 cooperative PWA updates in isolated Chromium', { timeout: 240000 }
 
   await t.test('activation failure keeps previous cache and neither document reloads', async sub => {
     const { sessionId } = await scenario(sub, 'activate')
-    await press('다른 창도 업데이트', confirmTitle)
+    await startTogether()
     for (const session of [undefined, sessionId]) {
       await waitFor(async () => (await snapshot(session))?.issue === 'activation', 'verified activation failed')
       assert.equal(await atVersion(old, session), true)
@@ -512,21 +503,14 @@ test('WORK 13 cooperative PWA updates in isolated Chromium', { timeout: 240000 }
     }
   })
 
-  await t.test('lost commit message produces a partial count and explicit retry recovers', async sub => {
+  await t.test('controller change recovers a missing commit message and verifies both windows', async sub => {
     const { sessionId } = await scenario(sub, undefined, 'work13.drop = "COMMIT_RELEASE"')
-    await press('다른 창도 업데이트', confirmTitle)
-    await waitFor(async () => (await verification())?.completed === 1, 'one window reopened')
+    const peerBoots = await evaluate('work13.boots', sessionId)
+    await startTogether()
+    await waitFor(async () => await atVersion(next, sessionId), 'controller change reopened peer')
+    await waitFor(async () => (await verification())?.completed === 2, 'both windows verified')
     assert.equal((await verification()).total, 2)
-    assert.equal(await atVersion(old, sessionId), true)
-    await waitFor(async () => !(await snapshot(sessionId))?.cooperating, 'lost commit releases the peer')
-    await evaluate('work11.checkUpdate(true)', sessionId)
-    await evaluate('work11.apply()', sessionId)
-    assert.equal((await snapshot(sessionId)).issue, 'other-windows')
-    await evaluate('globalThis.work13.drop = undefined', sessionId)
-    await evaluate('Array.from(document.querySelectorAll("dialog[open] button")).find(b => b.textContent === "다른 창도 업데이트").click()', sessionId)
-    await waitFor(() => evaluate(`document.body.innerText.includes(${JSON.stringify(confirmTitle)})`, sessionId), 'retry confirmation')
-    await evaluate('Array.from(document.querySelectorAll("dialog[open]")).at(-1).querySelector("[data-dialog-actions] button:last-child").click()', sessionId)
-    await waitFor(async () => await atVersion(next, sessionId), 'explicit retry reopened peer')
-    await waitFor(async () => (await verification(sessionId))?.completed === 2, 'explicit retry verified both windows')
+    assert.equal(await evaluate('work13.boots', sessionId), peerBoots + 1)
+    assert.deepEqual(await evaluate(controller, sessionId), { id: next.metadata.id, version: next.metadata.version, activated: true })
   })
 })
