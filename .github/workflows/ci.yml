@@ -41,14 +41,14 @@ jobs:
           docker build --platform linux/amd64 --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$version" --tag "$image" .
           test "$(docker image inspect --format '{{.Config.User}}' "$image")" = "10891:10891"
-          docker run --rm --network none --read-only --cap-drop ALL --entrypoint caddy "$image" \
+          docker run --rm --network none --read-only --cap-drop ALL --entrypoint /usr/bin/caddy "$image" \
             validate --config /etc/caddy/Caddyfile --adapter caddyfile
           container=$(docker run --rm -d --read-only --cap-drop ALL --security-opt no-new-privileges \
             --tmpfs /config:rw,noexec,nosuid,nodev,size=8m,uid=10891,gid=10891 \
-            --tmpfs /data:rw,noexec,nosuid,nodev,size=8m,uid=10891,gid=10891 -p 127.0.0.1::8080 "$image")
+            --tmpfs /data:rw,noexec,nosuid,nodev,size=8m,uid=10891,gid=10891 -p 127.0.0.1::8081 "$image")
           response=$(mktemp)
           trap 'docker stop "$container"; rm -f "$response"' EXIT
-          port=$(docker port "$container" 8080/tcp | cut -d: -f2)
+          port=$(docker port "$container" 8081/tcp | cut -d: -f2)
           base="http://127.0.0.1:$port"
           for path in release.json sw.js manifest.webmanifest app-recovery.html; do
             curl -fsS --retry 10 --retry-connrefused "$base/$path" -o "$response"
@@ -63,17 +63,41 @@ jobs:
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ env.IMAGE }}
-          format: table
+          version: v0.77.0
+          format: json
+          output: trivy-image.json
           scanners: vuln,secret
           severity: HIGH,CRITICAL
           exit-code: '1'
+      - name: Record image audit evidence
+        run: |
+          mkdir image-audit
+          mv trivy-image.json image-audit/
+          trivy --version > image-audit/trivy-version.txt
+          cp .cache/trivy/db/metadata.json image-audit/trivy-db-metadata.json
+          if [[ -f .cache/trivy/java-db/metadata.json ]]; then
+            cp .cache/trivy/java-db/metadata.json image-audit/trivy-java-db-metadata.json
+          fi
+          docker image inspect --format '{{.Id}}' "$IMAGE" > image-audit/engine-id.txt
+          cp dist/release.json image-audit/pwa-release.json
+          container=$(docker create "$IMAGE")
+          trap 'docker rm "$container"' EXIT
+          docker cp "$container:/usr/bin/caddy" image-audit/caddy
+          sha256sum image-audit/caddy | cut -d ' ' -f 1 > image-audit/caddy-binary.sha256
+          rm image-audit/caddy
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: frontend-image-audit
+          path: image-audit/
+          if-no-files-found: error
+          retention-days: 30
       - name: Export verified image
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/codex/initial-ci-cd' || (github.ref == 'refs/heads/main' && github.ref_protected))
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/codex/homelab-runtime-contract' || (github.ref == 'refs/heads/main' && github.ref_protected))
         run: |
           docker save "$IMAGE" -o verified-image.tar
           sha256sum verified-image.tar > verified-image.sha256
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/codex/initial-ci-cd' || (github.ref == 'refs/heads/main' && github.ref_protected))
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/codex/homelab-runtime-contract' || (github.ref == 'refs/heads/main' && github.ref_protected))
         with:
           name: frontend-verified-image
           path: |
@@ -83,7 +107,7 @@ jobs:
           retention-days: 1
   publish-test:
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/initial-ci-cd'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/homelab-runtime-contract'
     runs-on: ubuntu-latest
     permissions:
       contents: read

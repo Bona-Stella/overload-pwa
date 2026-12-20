@@ -4,7 +4,7 @@
 	auto_https off
 }
 
-:8080 {
+:8081 {
 	root * /srv/pwa
 	header X-Content-Type-Options nosniff
 
