@@ -43,15 +43,26 @@ jobs:
           test "$(docker image inspect --format '{{.Config.User}}' "$image")" = "10891:10891"
           docker run --rm --network none --read-only --cap-drop ALL --entrypoint /usr/bin/caddy "$image" \
             validate --config /etc/caddy/Caddyfile --adapter caddyfile
-          container=$(docker run --rm -d --read-only --cap-drop ALL --security-opt no-new-privileges \
+          response=$(mktemp)
+          container=$(docker run -d --read-only --cap-drop ALL --security-opt no-new-privileges \
             --tmpfs /config:rw,noexec,nosuid,nodev,size=8m,uid=10891,gid=10891 \
             --tmpfs /data:rw,noexec,nosuid,nodev,size=8m,uid=10891,gid=10891 -p 127.0.0.1::8081 "$image")
-          response=$(mktemp)
-          trap 'docker stop "$container"; rm -f "$response"' EXIT
+          cleanup() {
+            result=$?
+            if (( result != 0 )); then docker logs "$container" >&2 || true; fi
+            docker rm -f "$container" >/dev/null || true
+            rm -f "$response"
+            exit "$result"
+          }
+          trap cleanup EXIT
           port=$(docker port "$container" 8081/tcp | cut -d: -f2)
           base="http://127.0.0.1:$port"
-          for path in release.json sw.js manifest.webmanifest app-recovery.html; do
-            curl -fsS --retry 10 --retry-connrefused "$base/$path" -o "$response"
+          # The published port can briefly reset a connection while Caddy starts.
+          curl -fsS --retry 8 --retry-delay 1 --retry-max-time 15 --retry-all-errors \
+            --connect-timeout 2 --max-time 3 "$base/release.json" -o "$response"
+          cmp dist/release.json "$response"
+          for path in sw.js manifest.webmanifest app-recovery.html; do
+            curl -fsS --max-time 5 "$base/$path" -o "$response"
             cmp "dist/$path" "$response"
           done
           curl -fsS "$base/account/contact/complete" -o "$response"
