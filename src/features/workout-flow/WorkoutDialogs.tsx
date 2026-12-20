@@ -4,6 +4,8 @@ import type { ReactNode } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import { Dialog } from '../../components/Dialog.tsx'
 import { useDragOrder } from '../../components/useDragOrder.ts'
+import { DragOrderHandle } from '../../components/DragOrderHandle.tsx'
+import dragStyles from '../../components/DragOrder.module.css'
 import { CardioPlanFields } from '../workout-online/CardioPlanFields.tsx'
 import { ExerciseEditHeading } from '../workout-online/ExerciseEditHeading.tsx'
 import { CardioSearch } from '../workout-online/CardioSearch.tsx'
@@ -95,7 +97,7 @@ export function ExerciseList({ weights, cardio, current, onClose, onSelect, onAp
         const dragging = sorting.drag?.group === kind
         return items.length > 0 && <section key={kind} data-order-group={kind} data-sorting={dragging}>
           <h3 className={styles.eyebrow}>{kind === 'weights' ? 'WEIGHT' : 'CARDIO'}</h3>
-          {items.map((item, index) => <div className={`${orderStyles.orderRow} ${styles.exerciseOrderRow}`} key={item.id}
+          {items.map((item, index) => <div className={`${orderStyles.orderRow} ${styles.exerciseOrderRow} ${dragStyles.row}`} key={item.id}
             data-order-row={item.id} data-workout-row={item.id} data-dragging={dragging && sorting.drag?.from === index}
             style={sorting.rowStyle(kind, index)}>
             <span className={orderStyles.number}>{String(index + 1).padStart(2, '0')}</span>
@@ -104,10 +106,8 @@ export function ExerciseList({ weights, cardio, current, onClose, onSelect, onAp
               <span className={orderStyles.orderInfo}><strong title={item.name}>{item.name}</strong><small>{item.status}</small></span>
             </Button>
             <div className={orderStyles.orderActions}>
-              <button type="button" className={orderStyles.dragHandle} aria-label={item.name + ' 순서 이동'} aria-describedby={helpId}
-                disabled={items.length < 2} {...sorting.handleProps(kind, item.id, order[kind], index)}>
-                <span aria-hidden="true">⠿</span>
-              </button>
+              <DragOrderHandle aria-label={item.name + ' 순서 이동'} aria-describedby={helpId}
+                disabled={items.length < 2} {...sorting.handleProps(kind, item.id, order[kind], index)} />
             </div>
           </div>)}
         </section>

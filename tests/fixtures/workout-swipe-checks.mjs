@@ -6,7 +6,7 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
   const track = '[data-swipe-track]'
   const current = '[data-swipe-current]'
   const move = (type, x, y) => send('Input.dispatchTouchEvent', {
-    type, touchPoints: type === 'touchEnd' || type === 'touchCancel' ? [] : [{ x, y, id: 1 }],
+    type, touchPoints: type === 'touchEnd' || type === 'touchCancel' ? [] : [{ x, y, id: 1, radiusX: 1, radiusY: 1 }],
   })
   const position = () => evaluate('document.querySelector(\'[aria-label="운동 시간"]\').children[1].querySelector("strong").textContent')
   const show = async (number, name, total = 3) => {
@@ -16,8 +16,7 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
   const offset = () => evaluate(`parseFloat(document.querySelector('${track}').style.getPropertyValue('--exercise-swipe-offset') || '0')`)
   const settle = () => wait(async () => await offset() === 0 &&
     await evaluate(`!document.querySelector('${slide}').hasAttribute('data-swiping')`), 'exercise swipe settled')
-  const point = (distance = 0) => evaluate(`(() => {
-    const title = document.querySelector('${current} h1').getBoundingClientRect()
+  const point = (distance = 0, yDistance = 0) => evaluate(`(() => {
     const panel = document.querySelector('${slide}').getBoundingClientRect()
     const header = document.querySelector('[data-keyboard-header]').getBoundingClientRect()
     const top = Math.ceil(Math.max(panel.top, header.bottom))
@@ -30,29 +29,21 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
       }
       return true
     }
-    const center = Math.round(panel.left + panel.width / 2)
-    const titleY = Math.round(title.top + 10)
     const inBounds = x => x >= 24 && x <= innerWidth - 24 && x + ${distance} >= 24 && x + ${distance} <= innerWidth - 24
-    if (title.top >= top && titleY < innerHeight && inBounds(center) && contentPoint(center, titleY)) return { x: center, y: titleY, width: panel.width }
-    const fractions = ${distance} < 0 ? [0.42, 0.65, 0.8, 0.5, 0.93] : [0.35, 0.2, 0.5, 0.1]
-    const footer = document.querySelector('[data-workout-frame] > footer')?.getBoundingClientRect()
-    const bottom = Math.min(panel.bottom, footer?.top ?? innerHeight, innerHeight)
-    for (let y = top + 22; y < bottom - 18; y += 8) {
-      for (const fraction of fractions) {
-        const x = Math.round(panel.left + panel.width * fraction)
-        const clear = [[0, 0], [-18, 0], [18, 0], [0, -18], [0, 18]].every(([dx, dy]) => contentPoint(x + dx, y + dy))
-        if (clear && inBounds(x)) return { x, y, width: panel.width }
-      }
-    }
+    const footer = document.querySelector('[data-workout-frame] > footer')
+    const footerTop = footer?.getClientRects().length ? footer.getBoundingClientRect().top : innerHeight
+    const bottom = Math.min(panel.bottom, footerTop, innerHeight)
     // Chrome can retarget a touch to a nearby control even when the point hits a row gap.
-    const controls = [...document.querySelectorAll('button, input, textarea, select, a, summary')]
+    // Choose the largest clearance from all visible controls, including labels and auxiliary actions.
+    const controls = [...document.querySelectorAll('button,input,textarea,label,a,select,summary,[contenteditable],[draggable=true],[role=button],[role=slider],[role=listbox],[role=combobox],[role=spinbutton],[data-swipe-ignore]')]
       .filter(node => node.getClientRects().length).map(node => node.getBoundingClientRect())
     let best;
     for (let y = top + 22; y < bottom - 18; y += 4) {
+      if (y + ${yDistance} < 0 || y + ${yDistance} >= innerHeight) continue;
       for (let x = Math.max(32, Math.ceil(panel.left + 5)); x < Math.min(innerWidth - 32, panel.right - 5); x += 8) {
-        if (!inBounds(x) || !contentPoint(x, y)) continue;
-        const clearance = Math.min(...controls.map(rect => Math.hypot(Math.max(rect.left - x, 0, x - rect.right), Math.max(rect.top - y, 0, y - rect.bottom))));
-        if (!best || clearance > best.clearance) best = { x, y, width: panel.width, clearance };
+        if (!inBounds(x)) continue;
+        const clearance = Math.min(y - top, bottom - y, ...controls.map(rect => Math.hypot(Math.max(rect.left - x, 0, x - rect.right), Math.max(rect.top - y, 0, y - rect.bottom))));
+        if ((!best || clearance > best.clearance) && contentPoint(x, y)) best = { x, y, width: panel.width, clearance };
       }
     }
     if (best) return best;
@@ -60,7 +51,7 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
   })()`)
   const drag = async (distance, { from, yDistance = 0, end = 'touchEnd', pause = 130, during, landingOffset } = {}) => {
     if (!from) await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
-    const { x, y } = from ?? await point(distance)
+    const { x, y } = from ?? await point(distance, yDistance)
     if (during) await evaluate(`(() => {
       window.swipeEventTrace?.abort();
       const controller = window.swipeEventTrace = new AbortController();
@@ -244,7 +235,7 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
 
     await evaluate('window.scrollBy(0, 55)')
     const scrollBeforeDrag = await evaluate('window.scrollY')
-    const { x, y } = await point()
+    const { x, y } = await point(-69)
     const ends = await fixedLeft()
     await move('touchStart', x, y)
     await move('touchMove', x - 32, y)
@@ -312,7 +303,7 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
     await wait(() => evaluate('scrollY > 0'), 'vertical drag still scrolls')
     await show(1, '벤치 프레스')
     await evaluate('window.scrollTo(0, 0)')
-    const behindDialog = await point()
+    const behindDialog = await point(-172)
     await click('중량 변경')
     await wait(() => evaluate('!!document.querySelector("dialog[open]")'), 'weight dialog')
     await drag(-172, { from: behindDialog })
@@ -379,6 +370,8 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
     await transition(1, 3, '러닝머신')
     await transition(1, 2, '바벨 스쿼트')
   } finally {
+    await move('touchCancel').catch(() => {})
+    await evaluate('window.swipeEventTrace?.abort()')
     if (scrollOnly) await evaluate('window.exerciseScrollTrace?.stop()')
     await send('Emulation.setEmulatedMedia', { features: [] })
     await send('Emulation.setTouchEmulationEnabled', { enabled: false })

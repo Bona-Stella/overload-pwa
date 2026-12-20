@@ -101,7 +101,8 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
     assert.equal(metrics.margin, '0px')
     assert.ok(Math.abs(metrics.scroll - metrics.maxScroll) <= 1, label + ' reached page bottom: ' + JSON.stringify(metrics))
     assert.ok(Number.isFinite(metrics.gap) && metrics.gap >= 7, label + ' last content clears footer')
-    if (metrics.maxScroll > 0) assert.ok(Math.abs(metrics.gap - 8) < 1, label + ' no extra scroll tail: ' + JSON.stringify(metrics))
+    // scrollHeight rounds fractional layout pixels; a scrolled page can settle one CSS pixel from the measured bottom.
+    if (metrics.maxScroll > 0) assert.ok(Math.abs(metrics.gap - 8) <= 1, label + ' no extra scroll tail: ' + JSON.stringify(metrics))
     assert.ok(Math.abs(metrics.footerBottom - metrics.viewportBottom) < 1, 'fixed buttons retain viewport position')
     layoutMeasurements.push({ label, ...metrics })
     await screenshot('final-bottom-' + label + '-' + metrics.width)

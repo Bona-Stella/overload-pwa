@@ -1,6 +1,6 @@
 import { chooseDropdown, dropdownOptions } from './fixtures/dropdown-driver.mjs'
 import assert from 'node:assert/strict'
-import { after, before, describe, test } from 'node:test'
+import { describe, test } from 'node:test'
 import { spawn } from 'node:child_process'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -16,11 +16,9 @@ import { chooserPanel, chooserRows, chooserTrigger } from './fixtures/home-choos
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 
 describe('isolated preset preview', () => {
-  let preview
-  before(async () => { preview = await openPresetReview() })
-  after(() => preview?.close())
-  test('exercise switch preserves scroll by button and swipe at four widths', { timeout: 60000 }, () => preview.run('scroll'))
-  test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support their workflows', { timeout: 150000 }, () => preview.run())
+  test('exercise switch preserves scroll by button and swipe at four widths', { timeout: 60000 }, () => runPresetReview('scroll'))
+  test('exercise swipe preserves frames, input protection and navigation', { timeout: 90000 }, () => runPresetReview('swipe'))
+  test('isolated HOME, ROUTINE, SETTINGS, CATALOG and WORKOUT previews support their workflows', { timeout: 150000 }, () => runPresetReview())
 })
 test('D-01 integrated Preview cardio completion segment', { timeout: 60000 }, () => runPresetReview('cardio'))
 test('E-01 workout clock and J-02 workout prep, edit footer, and plate layout', { timeout: 60000 }, () => runPresetReview('clock'))
@@ -89,7 +87,11 @@ async function openPresetReview(entry) {
   const rowIds = () => evaluate('[...document.querySelectorAll("[data-preset-row]")].map(row => row.dataset.presetRow)')
   const rowTops = () => evaluate('[...document.querySelectorAll("[data-preset-row]")].map(row => row.getBoundingClientRect().top)')
   const drag = async (from, to, { touch = false, cancel = false, during, rows = '[data-preset-row]', handle = '[aria-describedby="preset-order-help"]' } = {}) => {
-    const { start, end } = await wait(() => evaluate(`(() => {
+    const paint = () => evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+    // Touch emulation is applied in the renderer. Measure the handles only after it has settled.
+    await send('Emulation.setTouchEmulationEnabled', { enabled: touch })
+    await paint()
+    const { start, end, order, sameGroup } = await wait(() => evaluate(`(() => {
       const rows = document.querySelectorAll(${JSON.stringify(rows)})
       const from = rows[${from}], to = rows[${to}]
       const grip = from?.querySelector(${JSON.stringify(handle)})
@@ -102,21 +104,49 @@ async function openPresetReview(entry) {
       const target = to.getBoundingClientRect()
       const distance = (target.y + target.height / 2) - (source.y + source.height / 2)
       // Cross the row midpoint so pointer rounding cannot turn the intended drop into a no-op.
-      return { start, end: { x: start.x, y: Math.round(start.y + distance + 4 * Math.sign(distance)) } }
+      return { start, end: { x: start.x, y: Math.round(start.y + distance + 4 * Math.sign(distance)) },
+        order: [...rows].map(row => row.dataset.orderRow),
+        sameGroup: from.closest('[data-order-group]') === to.closest('[data-order-group]') }
     })()`), 'drag handle is ready')
+    await evaluate(`(() => {
+      window.dragTrace?.stop()
+      const controller = new AbortController()
+      const events = []
+      for (const type of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture']) {
+        document.addEventListener(type, event => {
+          const group = event.target.closest('[data-order-group]')
+          const bounds = group?.getBoundingClientRect()
+          const row = event.target.closest('[data-order-row]')
+          events.push({type, pointer: event.pointerType, primary: event.isPrimary, x: event.clientX, y: event.clientY,
+            target: event.target.closest('button')?.ariaLabel, row: row?.dataset.orderRow, group: bounds && [bounds.left, bounds.top, bounds.right, bounds.bottom],
+            transform: row?.style.transform, scrollY})
+        }, {capture:true, signal:controller.signal})
+      }
+      window.dragTrace = {events, stop: () => controller.abort()}
+    })()`)
     const dragStarted = () => wait(() => evaluate(`document.querySelectorAll(${JSON.stringify(rows)})[${from}]?.dataset.dragging === 'true'`), 'drag starts on the source row')
+    const touchPoint = point => ({ ...point, id: 1, radiusX: 1, radiusY: 1 })
     if (touch) {
-      await send('Emulation.setTouchEmulationEnabled', { enabled: true })
-      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
-      await dragStarted()
-      await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] })
-      await during?.()
-      await send('Input.dispatchTouchEvent', { type: cancel ? 'touchCancel' : 'touchEnd', touchPoints: [] })
-      await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touchPoint(start)] })
+      let active = true
+      try {
+        await dragStarted()
+        await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [touchPoint(end)] })
+        await paint()
+        await during?.()
+        await send('Input.dispatchTouchEvent', { type: cancel ? 'touchCancel' : 'touchEnd', touchPoints: [] })
+        active = false
+        await paint()
+      } finally {
+        if (active) await send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }).catch(() => {})
+        await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+      }
     } else {
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...start, button: 'none', buttons: 0 })
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...start, button: 'left', buttons: 1, clickCount: 1 })
       await dragStarted()
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...end, button: 'left', buttons: 1 })
+      await paint()
       await during?.()
       if (cancel) {
         await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
@@ -125,6 +155,11 @@ async function openPresetReview(entry) {
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...end, button: 'left', clickCount: 1 })
     }
     await wait(() => evaluate(`!document.querySelector(${JSON.stringify(rows + '[data-dragging="true"]')})`), 'the drag has ended')
+    await paint()
+    if (sameGroup && !cancel) order.splice(to, 0, ...order.splice(from, 1))
+    const trace = await evaluate('window.dragTrace.stop(); window.dragTrace.events')
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll(${JSON.stringify(rows)})].map(row => row.dataset.orderRow)`), order,
+      'a completed drag changes only its own group and cancellation preserves the order: ' + JSON.stringify({start, end, trace}))
   }
   const verifyLiveMove = (from, to, originalOrder, before) => async () => {
     const direction = Math.sign(to - from)
@@ -171,10 +206,11 @@ async function openPresetReview(entry) {
     apiRequests.length = 0
     errors.length = 0
     responses.clear()
-    if (focus === 'scroll') {
-      await verifyExerciseSwipe({ origin, send, evaluate, wait, click, set, verifyWidth, scrollOnly: true })
+    if (focus === 'scroll' || focus === 'swipe') {
+      await verifyExerciseSwipe({ origin, send, evaluate, wait, click, set, verifyWidth, scrollOnly: focus === 'scroll' })
       assert.deepEqual(apiRequests, [])
       assert.deepEqual(errors, [])
+      assert.equal(await evaluate(`indexedDB.databases().then(dbs => dbs.every(db => db.name === 'overload.review-combination-memos.v1'))`), true)
       return
     }
     if (focus === 'tiers') {
@@ -1318,7 +1354,6 @@ async function openPresetReview(entry) {
     await click('운동 목록으로 돌아가기', 'ariaLabel')
     await wait(() => evaluate(`document.activeElement.ariaLabel === ${JSON.stringify(detailLabel)}`), 'focus returns to the result that opened the detail')
     await verifyWorkoutReview({ origin, send, evaluate, wait, click, set, body, verifyWidth, drag })
-    await verifyExerciseSwipe({ origin, send, evaluate, wait, click, set, verifyWidth })
     assert.deepEqual(apiRequests, [])
     assert.deepEqual(errors, [])
     assert.equal(await evaluate(`indexedDB.databases().then(dbs => dbs.every(db => db.name === 'overload.review-combination-memos.v1'))`), true)
