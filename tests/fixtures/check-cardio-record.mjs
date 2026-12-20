@@ -124,7 +124,20 @@ export async function checkCardioRecord(width) {
         }
       }
       if (!completed && scenario === 'long' && width === 320) {
+        // The installed fonts determine whether both groups fit the natural card width.
+        // Constrain the card to one complete group to exercise the wrapping rule on every platform.
+        const pairWidth = Math.max(...fields.map(field => field.getBoundingClientRect().width))
+        record.style.maxWidth = `${Math.ceil(pairWidth) + 2}px`
+        await render()
         require(fields[1].getBoundingClientRect().top > fields[0].getBoundingClientRect().top, `${context} long distance should move as a pair`)
+        checkRecordText(record, fields, `${context} constrained`)
+        for (const field of fields) {
+          const label = field.querySelector('dt').getBoundingClientRect()
+          const value = field.querySelector('dd').getBoundingClientRect()
+          require(label.top < value.bottom && value.top < label.bottom && value.right <= field.getBoundingClientRect().right, `${context} constrained pair`)
+        }
+        record.style.removeProperty('max-width')
+        await render()
       }
       checked++
     }

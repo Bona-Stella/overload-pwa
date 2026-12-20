@@ -191,8 +191,14 @@ export function screenStability(env) {
       await click('변경 사항 저장')
       await until(() => !target.disabled && !button('변경 사항 저장'), 'retry after latest version')
       const flash = named('화면 깜빡임')
+      if (flash.getAttribute('aria-checked') !== 'true') {
+        flash.click()
+        await until(() => !flash.disabled && flash.getAttribute('aria-checked') === 'true', 'flash enabled')
+      }
       flash.click()
-      await until(() => !flash.disabled && !visible('[aria-label="알림 표시 위치"]'), 'dependent flash controls hide based on the setting')
+      await until(() => !flash.disabled && flash.getAttribute('aria-checked') === 'false' &&
+        document.querySelector('[aria-label="알림 표시 위치"]')?.closest('[data-settings-reveal]')?.inert,
+      'dependent flash controls become inert when turned off')
       check('F-28 real dependent change preserves unrelated action', [sample.isConnected, sample.disabled], [true, false])
       await click('설정으로')
     } finally { watched.stop() }
@@ -200,8 +206,11 @@ export function screenStability(env) {
 
   async function account() {
     await openTab('settings')
-    await click('내 계정')
-    const page = await until(() => visible('[aria-label="계정 설정"]'), 'account page')
+    ;(await until(() => named('내 계정'), 'account entry')).click()
+    const page = await until(() => {
+      const account = visible('[aria-label="계정 설정"]')
+      return account && named('대표 이메일 로그인 연결', account) && account
+    }, 'account page and verified login methods')
     const proof = named('이메일로 재인증', page), addEmail = named('대표 이메일 로그인 연결', page),
       google = named('Google 로그인 추가 연결', page), device = named('로그인된 기기 관리', page)
     const proofCard = page.querySelector('#account-email-proof')
@@ -223,6 +232,14 @@ export function screenStability(env) {
     }
     try {
       const identityList = '/api/v1/auth/identities'
+      const rejected = hold(emailLink, 'POST')
+      addEmail.click()
+      await until(() => rejected.length, 'email change pending before reauth rejection')
+      release(emailLink, 'POST', failure('EMAIL_OWNERSHIP_PROOF_REQUIRED', 409))
+      await until(() => auth.getSnapshot().pending === null && page.querySelector('#account-email-proof'), 'email proof error recovery')
+      check('F-42 server reauth rejection unlocks the existing controls and leaves the proof card available',
+        [page.contains(addEmail), !addEmail.disabled, page.contains(proofCard), page.contains(device), auth.getSnapshot().issue?.code,
+          !!page.querySelector('a[href="#account-email-proof"]')], [true, true, true, true, 'EMAIL_OWNERSHIP_PROOF_REQUIRED', false])
       await pauseRequest(addEmail, emailLink, 'POST', [proof, google, device])
       setEmailLinked(true)
       release(emailLink, 'POST')
@@ -241,7 +258,13 @@ export function screenStability(env) {
       const code = await until(() => visible('#account-code'), 'proof code field')
       type(code, '123456')
       await click('코드 확인')
-      await until(() => document.body.innerText.includes('최근 확인됨'), 'verified')
+      try {
+        await until(() => auth.getSnapshot().account.contact?.emailProof?.validUntil != null, 'verified')
+      } catch (error) {
+        throw new Error(JSON.stringify({ issue: auth.getSnapshot().issue?.code,
+          proof: auth.getSnapshot().account.contact?.emailProof,
+          requests: requests.slice(-8).map(({ method, path }) => method + ' ' + path) }), { cause: error })
+      }
       await click('Google 계정 연결 해제')
       const dialog = await until(() => visible('dialog[open]'), 'unlink confirmation')
       const yes = named('연결 해제', dialog), no = named('취소', dialog)
@@ -255,20 +278,6 @@ export function screenStability(env) {
       check('F-42 real last-login protection stays disabled after confirmed unlink', [
         last?.disabled, !dialog.isConnected, page.contains(device), auth.getSnapshot().account.identities.length, auth.getSnapshot().issue?.code ?? null,
       ], [true, true, true, 1, null])
-      setEmailLinked(false)
-      await click('연결 상태 확인')
-      const retryLink = await until(() => {
-        const target = named('대표 이메일 로그인 연결', page)
-        return target && !target.disabled && target
-      }, 'email link for rejection check')
-      const rejected = hold(emailLink, 'POST')
-      retryLink.click()
-      await until(() => rejected.length, 'email change pending before reauth rejection')
-      release(emailLink, 'POST', failure('EMAIL_OWNERSHIP_PROOF_REQUIRED', 409))
-      await until(() => auth.getSnapshot().pending === null && page.querySelector('#account-email-proof'), 'email proof error recovery')
-      check('F-42 server reauth rejection unlocks the existing controls and leaves the proof card available',
-        [page.contains(retryLink), !retryLink.disabled, page.contains(proofCard), page.contains(device), auth.getSnapshot().issue?.code,
-          !!page.querySelector('a[href="#account-email-proof"]')], [true, true, true, true, 'EMAIL_OWNERSHIP_PROOF_REQUIRED', false])
       await click('설정으로')
       await flush()
     } finally { release(unlink, 'POST') }

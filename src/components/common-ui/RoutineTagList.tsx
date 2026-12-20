@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { SkeletonRegion, SkeletonSlot } from './ContentFeedback'
+import { SkeletonRegion, SkeletonSlot } from './ContentFeedback.tsx'
 import styles from './RoutineTagList.module.css'
 
 type RoutineTagOption = {

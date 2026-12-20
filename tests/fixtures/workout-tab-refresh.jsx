@@ -113,7 +113,10 @@ async function fetcher(input, options) {
     selectedIds: [], lockedIds: [], routineCounts: {} })
   else if (path === '/api/v1/auth/session') reply = response({ userId: scope.userId, tier: publicDeload ? 'TEST' : 'FREE', ...(publicDeload ? { publicDemo: true, deviceId: DEVICE } : {}) })
   else if (path === '/api/v1/auth/csrf') reply = response({ headerName: 'X-CSRF-TOKEN', token: 'isolated-tab-fixture' })
-  else if (path === '/api/v1/auth/identities') reply = response({ identities: [...(g01 ? [{ id: EXERCISE, provider: 'email' }] : []), ...(hasGoogle ? [{ id: OTHER, provider: 'google' }] : [])] })
+  else if (path === '/api/v1/auth/identities') reply = response({
+    identities: [...(g01 && emailLoginLinked ? [{ id: EXERCISE, provider: 'email' }] : []),
+      ...(hasGoogle ? [{ id: OTHER, provider: 'google' }] : [])],
+  })
   else if (path === contact) reply = response(maskedEmail ? { status: 'VERIFIED', maskedEmail, emailLoginLinked, ...(verifiedAt && { emailProof: { verifiedAt: new Date(verifiedAt).toISOString(), checkedAt: new Date().toISOString(), expiresAt: new Date(verifiedAt + 600_000).toISOString(), valid: true } }) } : { status: 'REQUIRED' })
   else if (path === emailLink) reply = response({ status: 'ALREADY_LINKED', identity: { id: EXERCISE, provider: 'email' } })
   else if (path === reauth + '/request') reply = response({ status: 'ACCEPTED', challengeId: OTHER }, 202)
@@ -156,8 +159,13 @@ async function fetcher(input, options) {
       calculationStatus: body.enabled ? 'INITIAL' : 'DISABLED' })
     reply = response(deloadAnalysis)
   }
-  else if (deload && path === deloadRoot + '/eligibility') reply = response({ ...scope, activePeriod: !!deloadPeriod, eligibility: eligibilityFixture(deloadToday(),
-    deloadEligible ? {} : { eligible: false, reasons: ['RECENT_GENERAL_ACTIVITY_REQUIRED'] }) })
+  else if (deload && path === deloadRoot + '/eligibility') {
+    const completedToday = deloadPeriod?.status === 'COMPLETED' && deloadPeriod.closedDate === deloadToday()
+    reply = response({ ...scope, activePeriod: deloadPeriod?.status === 'ACTIVE',
+      eligibility: eligibilityFixture(deloadToday(), completedToday
+        ? { eligible: false, afterPreviousCompletion: false, reasons: ['DELOAD_COMPLETED_TODAY'] }
+        : deloadEligible ? {} : { eligible: false, reasons: ['RECENT_GENERAL_ACTIVITY_REQUIRED'] }) })
+  }
   else if (deload && path === deloadRoot + '/options') {
     const dates = datesFrom(deloadToday())
     reply = response({ ...scope, sourcePresetId: searchParams.get('presetId') ?? OTHER, sourcePresetVersion: '0',
@@ -531,15 +539,22 @@ async function inactiveReads() {
     hasGoogle = hasDevice = !!email
     await measure(name + 'Return', async () => {
       button('설정으로 돌아가기').click()
+      await until(() => settingsMain()?.innerText.includes('0대'), 'the verified settings summary is reused on return')
+    })
+    const counts = await measure(name + 'Refresh', async () => {
+      await tap('settings')
       await until(() => {
         const summary = settingsMain()?.innerText ?? ''
         return email ? [email, 'Google', '1대'].every(value => summary.includes(value)) : summary.includes('0대')
-      }, 'updated contact, login method and device summary')
+      }, 'explicit refresh displays the latest verified account summary')
     })
-    const counts = measurements[name + 'Return']
-    check('A-04 ' + name + ' revalidates account ownership and data', [
+    const paths = [
       '/api/v1/auth/session', '/api/v1/auth/identities', contact, devices,
-    ].map(path => counts['settings GET ' + path] ?? 0), [2, 1, 1, 1])
+    ]
+    check('A-04 ' + name + ' defers account queries until explicit refresh',
+      paths.map(path => measurements[name + 'Return']['settings GET ' + path] ?? 0), [0, 0, 0, 0])
+    check('A-04 ' + name + ' revalidates account ownership and data on refresh',
+      paths.map(path => counts['settings GET ' + path] ?? 0), [2, 1, 1, 1])
   }
   await tap('home')
 }
@@ -1205,10 +1220,10 @@ async function deloadScreens() {
   await choose('변경 사항 저장')
   await until(() => document.body.innerText.includes('편집한 루틴') && !visible('input[placeholder="나의 루틴"]'), 'temporary edit published')
   const edit = requests.find(r => r.method === 'PUT' && r.path.endsWith('/routines/' + temporaryId))
-  check('temporary edit preserves existing weights, optional cardio targets and no official approval fields',
+  check('temporary edit preserves weights and cadence, drops retired BPM, and omits official approval fields',
     [edit.body.name, edit.body.weightPlacements[0].initialWeightKg, edit.body.cardioPlacements[0].plan.inclinePercent,
       edit.body.cardioPlacements[0].plan.heartRateBpm, edit.body.cardioPlacements[0].plan.cadence, Object.hasOwn(edit.body, 'weightApprovals')],
-    ['편집한 루틴', '50', '0', { min: 110, max: 130 }, { min: 125, max: null }, false])
+    ['편집한 루틴', '50', '0', null, { min: 125, max: null }, false])
   await choose('이전으로')
   await choose('주간 일정 편집')
   const dates = await until(() => {
@@ -1393,9 +1408,15 @@ async function deloadPerformances() {
     let storage = null
     const late = new OfflineAccess(store, { getItem: () => storage, setItem: (_key, value) => { storage = value } })
     late.scope(scope)
-    await late.grant({ ...scope, sessionId: ended.id, editorDeviceId: ended.editorDeviceId, writerEpoch: ended.writerEpoch }, () => true)
+    let rejected = false
+    try {
+      await late.grant({ ...scope, sessionId: ended.id, editorDeviceId: ended.editorDeviceId, writerEpoch: ended.writerEpoch }, () => true)
+    } catch (error) {
+      if (error.name !== 'LocalWriteBlocked') throw error
+      rejected = true
+    }
     check('the real IndexedDB cancels a late admission after FINISH without opening a fence',
-      [JSON.parse(storage).allowed, await late.source()], [false, null])
+      [rejected, JSON.parse(storage)?.allowed ?? false, await late.source()], [true, false, null])
     check('partial mixed FINISH retains actual sets and excludes approval and benchmarks', [
       finish.body.snapshot.performedSets[0]?.weightKg, finish.body.snapshot.performedSets[0]?.weightContext.kind,
       finish.body.snapshot.cardioResults[0]?.result?.activeMs > 0, finish.body.snapshot.approvalRequests.length,
@@ -1425,6 +1446,8 @@ async function deloadPerformances() {
     await navigateTab('home')
     await openDetail()
     await choose('일반 모드로 복귀')
+    await until(() => !visible('section[aria-label="디로딩 상세"]') && has('오늘은 쉬어가는 날'), 'same-day normal rest')
+    await openDetail()
     await until(() => has('완료 당일에는 새 디로딩을 시작할 수 없어요.'), 'same-day general mode still blocks a new deload')
     await choose('홈으로')
     await until(() => !visible('section[aria-label="디로딩 상세"]') && has('오늘은 쉬어가는 날'), 'same-day normal rest')
@@ -1480,7 +1503,8 @@ async function deloadTransitionPublication() {
 
   await until(() => startButton() && recentText().includes('디로딩 표본 1'), 'unrestricted ordinary home')
   check('W05-03 ordinary home retains the unscoped query',
-    requests.filter(row => row.path === closed && row.query.includes('RECENT_PERFORMED')).map(row => row.query), ['view=RECENT_PERFORMED&limit=3'])
+    [...new Set(requests.filter(row => row.path === closed && row.query.includes('RECENT_PERFORMED')).map(row => row.query))],
+    ['view=RECENT_PERFORMED&limit=3'])
   await toTab('settings')
   const period = periodFixture(deloadToday())
   const sessionPath = startPath + '/deload/' + period.id

@@ -1,0 +1,126 @@
+name: Frontend CI
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install and audit dependencies
+        run: |
+          npm ci
+          npm audit --audit-level=high
+      - name: Verify and build
+        env:
+          OVERLOAD_CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          npm run lint
+          npm run test:fast
+          npm run test:heavy
+          npm run build
+          node scripts/verify-release.mjs
+      - name: Build and smoke test image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:test-${GITHUB_SHA}"
+          version=$(node -p 'require("./package.json").version')
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" --label "org.opencontainers.image.version=$version" --tag "$image" .
+          docker run --rm --entrypoint nginx "$image" -t
+          container=$(docker run --rm -d -p 127.0.0.1::8080 "$image")
+          trap 'docker stop "$container"' EXIT
+          port=$(docker port "$container" 8080/tcp | cut -d: -f2)
+          curl -fsS --retry 10 --retry-connrefused "http://127.0.0.1:$port/release.json" > /tmp/release.json
+          cmp dist/release.json /tmp/release.json
+          test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/api/v1/auth/private-review/login")" = 404
+      - name: Scan image
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          format: table
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+      - name: Export verified image
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/codex/initial-ci-cd' || (github.ref == 'refs/heads/main' && github.ref_protected))
+        run: |
+          docker save "$IMAGE" -o verified-image.tar
+          sha256sum verified-image.tar > verified-image.sha256
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/codex/initial-ci-cd' || (github.ref == 'refs/heads/main' && github.ref_protected))
+        with:
+          name: frontend-verified-image
+          path: |
+            verified-image.tar
+            verified-image.sha256
+          if-no-files-found: error
+          retention-days: 1
+  publish-test:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/initial-ci-cd'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: frontend-verified-image
+      - name: Publish verified test image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:test-${GITHUB_SHA}"
+          sha256sum --check verified-image.sha256
+          docker load -i verified-image.tar
+          APP_VERSION=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$IMAGE")
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+          digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
+          # Backticks are literal Markdown formatting.
+          # shellcheck disable=SC2016
+          printf '### Test image\n\n- Commit: `%s`\n- Digest: `%s`\n- PWA: `%s`\n' "$GITHUB_SHA" "$digest" "$APP_VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+  publish-main:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: frontend-verified-image
+      - name: Publish verified protected-main image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REPOSITORY="ghcr.io/${GITHUB_REPOSITORY,,}"
+          VERIFIED="$REPOSITORY:test-$GITHUB_SHA"
+          IMAGE="$REPOSITORY:sha-$GITHUB_SHA"
+          sha256sum --check verified-image.sha256
+          docker load -i verified-image.tar
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$VERIFIED")" = "$GITHUB_SHA"
+          docker tag "$VERIFIED" "$IMAGE"
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+          digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
+          APP_VERSION=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$IMAGE")
+          # Backticks are literal Markdown formatting.
+          # shellcheck disable=SC2016
+          printf '### Main image\n\n- Commit: `%s`\n- Digest: `%s`\n- PWA: `%s`\n' "$GITHUB_SHA" "$digest" "$APP_VERSION" >> "$GITHUB_STEP_SUMMARY"

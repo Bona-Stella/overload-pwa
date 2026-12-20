@@ -74,7 +74,7 @@ test('review cardio preserves paused time, corrected time and measurements with 
   assert.equal(result.distanceKm, '0.133333')
   assert.equal(result.measurement.distanceSource, 'CALCULATED')
   assert.equal(model.recordCardio(corrected).distanceKm, null)
-  assert.throws(() => model.recordCardio({ ...corrected, draft: { ...corrected.draft, bpm: '251' } }), /심박수/)
+  assert.equal(model.recordCardio({ ...corrected, draft: { ...corrected.draft, bpm: '251' } }).averageBpm, null)
   assert.throws(() => model.recordCardio({ ...corrected, draft: { ...corrected.draft, correctedSeconds: '0' } }))
 })
 

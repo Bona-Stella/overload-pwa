@@ -90,13 +90,15 @@ function DeloadExample({ day, mode, attempt, tier, controlsBar }: {
     canWrite: true, rotating: false, busy: false, hasPendingWrite: () => false, write: async () => null,
     issue: undefined, writeIssue: null, writeIssueTone: undefined, clearWriteIssue: ignore,
   } satisfies TrainingSchedule
-  const actual = useDeloadControls({ transport: fixture.transport, scope, enabled: true, training, revision: 'preview',
-    onInvalid: ignore, current: () => true, prepareTransition: async () => true, readActive: async () => workout })
   const open = (next: typeof page) => { setRoute(null, true); setPage(next) }
-  const controls = { ...actual, present: actual.present ?? (period?.returnedToGeneral ? undefined : fixture.eligibility), close: () => {
+  const returnHome = () => {
     if (mode === 'automatic') setPeriod(undefined)
     open('home')
-  },
+  }
+  const actual = useDeloadControls({ transport: fixture.transport, scope, enabled: true, training, revision: 'preview',
+    onInvalid: ignore, current: () => true, prepareTransition: async () => true, readActive: async () => workout,
+    onReturnHome: mode === 'automatic' ? returnHome : undefined })
+  const controls = { ...actual, present: actual.present ?? (period?.returnedToGeneral ? undefined : fixture.eligibility), close: returnHome,
     start: async (...args: Parameters<typeof actual.start>) => {
       const started = await actual.start(...args)
       if (started) {

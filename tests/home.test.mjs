@@ -107,7 +107,7 @@ test('START stays disabled pending the selected detail, and keeps active and unc
   const rest = { schedule: { version: '1', assignments: [] } }
   assert.match(render(rest), /오늘은 쉬어가는 날/)
   assert.equal(start(render(rest)), '')
-  assert.match(render(rest, { attempt: true }), /data-click-action="retry-start"[^>]*>기존 시작 요청 다시 확인/)
+  assert.match(render(rest, { attempt: true }), /data-click-action="retry-start"[^>]*>운동 시작 상태 확인/)
   const empty = render({ routines: new Map([[routine.id, { ...routine, weightPlacements: [], cardioPlacements: [] }]]) })
   assert.match(start(empty), / disabled=/)
   assert.match(empty, /이 루틴에 등록된 운동이 없어요/)

@@ -88,7 +88,7 @@ test('standard cardio filtering uses catalog metadata and composes with shared a
     const plan = cardioPlan({ ...selected, seconds: '60', distance: '1', intensity: '3', incline: '7', resistance: '2',
       heartRateBpm: { min: '120', max: '' }, cadence: { min: '90', max: '' } })
     assert.deepEqual(plan, { kind: 'STAIRS', name: a.name, activityId, standardExerciseId: a.id, targetSeconds: 60,
-      targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null, heartRateBpm: { min: 120, max: null } })
+      targetDistanceKm: null, intensity: null, inclinePercent: null, resistance: null })
   }
 })
 

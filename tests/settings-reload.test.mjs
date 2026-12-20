@@ -149,9 +149,21 @@ test('Archived v0.13.1 directly recovers protected v4 storage using the same man
   if (!process.env.OVERLOAD_UPDATE_V4_BASELINE || !process.env.OVERLOAD_UPDATE_TARGET) return t.skip('Requires the archived v0.13.1 and target releases')
   return runSettingsBrowser(t, 'app-update-v3-resume', process.env.OVERLOAD_UPDATE_V4_BASELINE)
 })
+test('Archived v0.15.1 directly recovers protected workout data in the current release', { timeout: 100_000 }, async t => {
+  const archive = process.env.OVERLOAD_UPDATE_V0151_BASELINE
+  if (!archive || !process.env.OVERLOAD_UPDATE_TARGET) return t.skip('Requires the archived v0.15.1 and target releases')
+  const release = JSON.parse(await readFile(join(archive, 'release.json'), 'utf8'))
+  assert.equal(release.id, '94182fefd51400228027b9ca')
+  return runSettingsBrowser(t, 'app-update-v3-resume', archive, '0.15.1', 5)
+})
+test('Archived v0.15.1 keeps stored work during a compatible optional update', { timeout: 100_000 }, t => {
+  const archive = process.env.OVERLOAD_UPDATE_V0151_BASELINE
+  if (!archive || !process.env.OVERLOAD_UPDATE_TARGET) return t.skip('Requires the archived v0.15.1 and target releases')
+  return runSettingsBrowser(t, 'app-update-optional', archive, '0.15.1', 5)
+})
 test('WORK F updates v0.15.36 with a protected workout and preserves its stored snapshot', { timeout: 100_000 }, t => {
   if (!process.env.OVERLOAD_WORK_F_BASELINE || !process.env.OVERLOAD_UPDATE_TARGET) return t.skip('Requires the v0.15.36 review bundle and WORK F build')
-  return runSettingsBrowser(t, 'app-update-v3-resume', process.env.OVERLOAD_WORK_F_BASELINE, '0.15.36')
+  return runSettingsBrowser(t, 'app-update-v3-resume', process.env.OVERLOAD_WORK_F_BASELINE, '0.15.36', 5)
 })
 test('Required update hands off an active deload directly from the existing app tab', { timeout: 115_000 }, t => {
   if (!process.env.OVERLOAD_WORK_F_BASELINE || !process.env.OVERLOAD_UPDATE_TARGET) return t.skip('Requires the v0.15.36 review bundle and candidate build')
@@ -183,7 +195,8 @@ test('WORK 12 support address and mail encoding validate independently of the cl
   assert.ok(new URL(link).searchParams.get('body').endsWith('앱 버전: '))
 })
 
-async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedArchive = '0.13.1') {
+async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedArchive = '0.13.1',
+  archivedDatabaseVersion = archivedRelease ? 4 : 3) {
   const temp = await mkdtemp(join(tmpdir(), 'a06-'))
   const evidence = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_EVIDENCE
     : mode === 'app-update' ? process.env.OVERLOAD_APP_UPDATE_EVIDENCE
@@ -248,7 +261,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
   const diagnosticRequestId = '3d813849-7f79-4216-af3c-fffce1000201'
   let routineFiles
   const deloadToday = '2026-12-09'
-  let previewToday = deloadToday
+  const previewToday = deloadToday
   const deloadDates = datesFrom(deloadToday)
   const previewMode = mode === 'deload-preview'
   const previews = [], deloadStarts = []
@@ -737,8 +750,16 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail })
       socket.onmessage = onMessage
       await send('Page.enable')
+      if (previewMode) await send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+        const RealDate = Date, offset = RealDate.parse('${deloadToday}T03:00:00Z') - RealDate.now();
+        window.Date = class extends RealDate {
+          constructor(...args) { super(...(args.length ? args : [RealDate.now() + offset])); }
+          static now() { return RealDate.now() + offset; }
+        };
+      }` })
       await send('Runtime.enable')
       await send('Network.enable')
+      if (mode === 'deload-detail') await send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Seoul' })
     }
     const onMessage = ({ data }) => {
       const event = JSON.parse(data)
@@ -1112,7 +1133,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       await evaluate(`Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copiedDetails = text } } })`)
       await click('문의 정보 복사')
       const copied = await evaluate('window.copiedDetails')
-      for (const label of ['발생 시각', '앱 버전', currentVersion, '릴리스', '실행 유형']) assert.ok(copied.includes(label), label)
+      for (const label of ['발생 시각', `앱 버전: v${currentVersion} · 브라우저`, '릴리스']) assert.ok(copied.includes(label), label)
       assert.equal(reads(versionPath), 3)
       assert.equal(releaseReads, 2)
       policyFailed = false
@@ -1447,7 +1468,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
 
       if (v3Update) {
         assert.equal(currentVersion, archivedRelease ? expectedArchive : '0.2.2')
-        const earlierDatabase = expectedArchive === '0.15.36' ? 5 : archivedRelease ? 4 : 3
+        const earlierDatabase = archivedDatabaseVersion
         const databaseVersion = () => evaluate(`indexedDB.databases().then(list => list.find(db => db.name === '${idb}')?.version)`)
         assert.equal(await databaseVersion(), earlierDatabase)
         assert.equal(await idbRequest('localWorkouts', 'count'), 0)
@@ -2328,7 +2349,12 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         assert.equal(await headingIs('디로딩 일정 미리보기'), true)
         assert.equal(await evaluate('document.scrollingElement.scrollTop'), startOffset)
       } finally { releaseSessions() }
-      await until(() => evaluate(`document.querySelector('section[aria-label="디로딩 홈"]')?.checkVisibility()`), 'reordered workout period started')
+      await until(() => evaluate(`document.querySelector('section[aria-label="디로딩 홈"]')?.checkVisibility()`), 'reordered workout period started').catch(async error => {
+        const page = await evaluate(`({ history: history.state?.overloadNavigation, path: location.pathname,
+          text: document.body.innerText.slice(0, 1200), backMoves: window.deloadBackMoves,
+          firstHomeFrame: window.firstDeloadHomeFrame })`)
+        throw new Error('Deload start transition: ' + JSON.stringify({ page, recentRequests: requests.slice(beforeStart), period: deloadPeriod?.status }), { cause: error })
+      })
       assert.deepEqual(await until(() => evaluate('window.firstDeloadHomeFrame'), 'first visible deload Home frame'), [0, 'false'])
       assert.deepEqual(deloadStarts.at(-1).dates, [deloadDates[3], deloadDates[0]])
       const homeOffset = await evaluate('window.scrollTo(0, 100); document.scrollingElement.scrollTop')
@@ -2377,7 +2403,6 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       assert.deepEqual(deloadStarts.at(-1).dates, [])
       assert.deepEqual(deloadPeriod.plans, [])
       deloadPeriod = null
-      previewToday = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date())
       deloadEligibility = { ...scope, activePeriod: false, eligibility: eligibilityFixture(previewToday) }
       const previousOrigin = (await snapshot()).origin
       await browserReload()
@@ -4018,7 +4043,9 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         await until(() => evaluate(`!!document.querySelector('${exp}') && Math.abs(scrollY - ${scroll}) <= 1`), 'browser back restores list')
         const missing = routineFiles.routines[0].name + ' 상세 미리보기'
         await click(missing)
-        await until(() => evaluate(`document.querySelector('${exp} [role="alert"]')?.textContent === '루틴을 불러오지 못했어요.'`), 'failed detail leaves the list open')
+        await until(() => evaluate(`!!document.querySelector('${exp}') &&
+          [...document.querySelectorAll('[data-tone="error"]')].some(node => node.textContent.includes('항목을 찾을 수 없어요.'))`),
+        'failed detail leaves the list open and reports the error')
         assert.equal(await selected(), 1)
         const exportButton = button('루틴 1개 내보내기')
         const exportBefore = await visuals(exportButton), memoBefore = await visuals(memo)

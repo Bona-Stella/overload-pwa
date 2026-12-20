@@ -24,7 +24,15 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
  const send=(method,params={})=>new Promise((resolve,reject)=>{const id=++serial;pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}))})
  const evaluate=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});assert.ok(!r.exceptionDetails,r.exceptionDetails ? r.exceptionDetails.exception?.description + ' while evaluating ' + expression.slice(0,160) : undefined);return r.result.value}
  const wait=async(fn,label)=>{const end=Date.now()+15000;while(Date.now()<end){const r=await fn();if(r)return r;await delay(40)}assert.fail('Timed out: '+label)}
- const click=async(text,selector='button')=>wait(()=>evaluate('(()=>{const e=[...document.querySelectorAll('+JSON.stringify(selector)+')].find(e=>e.getClientRects().length&&!e.disabled&&(e.textContent.trim()==='+JSON.stringify(text)+'||e.getAttribute("aria-label")==='+JSON.stringify(text.replace(/ ›$/,''))+'));if(!e)return false;e.click();return true})()'),text)
+ const click=async(text,selector='button')=>wait(()=>evaluate(`(() => {
+   const label = ${JSON.stringify(text.replace(/ ›$/, ''))}
+   const button = [...document.querySelectorAll(${JSON.stringify(selector)})].find(element =>
+     element.getClientRects().length && !element.disabled
+     && (element.textContent.trim().replace(/ ›$/, '') === label || element.getAttribute('aria-label') === label))
+   if (!button) return false
+   button.click()
+   return true
+ })()`),text)
  const set=async(selector,value)=>{
   if(selector==='.record-search select'&&!await evaluate('!!document.querySelector(".record-search select")')){
    const trigger='.record-search button[aria-haspopup="listbox"]'
@@ -156,7 +164,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   await go('/routine-preview?tab=history');await title('이번 주 요약')
   await click('운동 현황 ›');await title('운동 현황');await tab('홈');await tab('기록');await title('이번 주 요약');report.navigation.push('records/activity/home/records/root')
   await click('주간 근육 계획 ›');await title('주간 근육 계획');await tab('루틴');await tab('기록');await title('이번 주 요약');report.navigation.push('records/plan/routines/records/root')
-  await click('전체 보기 ›');await title('전체 운동 이력');await wait(() => evaluate('!!document.querySelector("button.session-record-card[data-session-id]")'),'first server record card');await click((await evaluate('document.querySelector("button.session-record-card[data-session-id]").textContent.trim()')),'button.session-record-card[data-session-id]');await title('운동 기록 상세');assert.doesNotMatch(await body(),/중량 검토/);await click('기록으로');await title('전체 운동 이력');report.navigation.push('history/detail/back/history')
+  await click('전체 보기', '.recent-records button');await title('전체 운동 이력');await wait(() => evaluate('!!document.querySelector("button.session-record-card[data-session-id]")'),'first server record card');await click((await evaluate('document.querySelector("button.session-record-card[data-session-id]").textContent.trim()')),'button.session-record-card[data-session-id]');await title('운동 기록 상세');assert.doesNotMatch(await body(),/중량 검토/);await click('기록으로');await title('전체 운동 이력');report.navigation.push('history/detail/back/history')
   await evaluate('history.forward()'); await title('운동 기록 상세')
   await verifyRecordReturnButton('기록으로 돌아가기')
   await click('기록으로 돌아가기'); await title('전체 운동 이력')
@@ -297,7 +305,9 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   await wait(async () => (await body()).includes('승인 중량 변경 기록이 없어요'), 'empty approval history after clearing')
   report.interactions.push('weekly actuals sets/volume; growth period, approved-only search, empty approval history')
   await tab('기록');await click('운동 현황 ›');await title('운동 현황')
-  await click('주간');await evaluate('document.querySelector('+JSON.stringify('button[aria-label="달력 열기"]')+').click()');await evaluate('document.querySelector('+JSON.stringify('button[aria-label="2026-11-11"]')+').click()')
+  await click('주간')
+  await click('달력 열기')
+  await click('2026-11-11', 'button[aria-label="2026-11-11"]')
   await wait(()=>evaluate('document.querySelectorAll("[data-week-day] [data-week-info]").length===7'),'activity day evidence')
   await wait(()=>evaluate('!!document.querySelector(".record-statistics-body")'),'current weekly achievement loaded')
   const activityMarks=await evaluate('[...document.querySelectorAll("[data-week-day] [data-week-info]")].map(e=>e.textContent)')
@@ -307,7 +317,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('${homeWeekMarks}')]
     .map(mark => /^[월화수목금토일]$/.test(mark.textContent) ? '·' : mark.textContent)`), activityMarks)
   report.interactions.push('home and activity share identical date status glyphs')
-  await tab('기록');await click('전체 보기 ›');await title('전체 운동 이력');await reactCapture('history')
+  await tab('기록');await click('전체 보기', '.recent-records button');await title('전체 운동 이력');await reactCapture('history')
   await evaluate('document.querySelector('+JSON.stringify('button[aria-label="이전 기간"]')+').click()');await wait(()=>evaluate('document.querySelector(".record-period-row b").textContent.includes("2026/10")'),'October')
   await set('.record-search select','exercise')
   await set('.record-search input','벤치')

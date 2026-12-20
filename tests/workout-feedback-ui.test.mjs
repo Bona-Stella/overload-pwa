@@ -1815,7 +1815,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         const { x, y, width, height } = button.getBoundingClientRect()
         const css = getComputedStyle(button)
         return { x, y, width, height, disabled: button.disabled, opacity: css.opacity, filter: css.filter,
-          hovered: button.matches(':hover'), hoverCapable: matchMedia('(hover: hover)').matches, mouseHover: button.hasAttribute('data-mouse-hover'),
+          hovered: button.matches(':hover'), mouseHover: button.hasAttribute('data-mouse-hover'),
           cursor: css.cursor, busy: button.getAttribute('aria-busy'),
           appearance: [css.backgroundColor, css.color, css.padding, css.borderRadius],
           footerWidth: button.closest('footer').clientWidth }
@@ -1835,7 +1835,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
           const css = getComputedStyle(button)
           const footer = button.closest('footer')
           const {x,y,width,height} = button.getBoundingClientRect()
-          window.restTransitionFrames.push({ disabled:button.disabled, hovered:button.matches(':hover'), hoverCapable:matchMedia('(hover: hover)').matches,
+          window.restTransitionFrames.push({ disabled:button.disabled, hovered:button.matches(':hover'),
             mouseHover:button.hasAttribute('data-mouse-hover'), filter:css.filter, cursor:css.cursor, opacity:css.opacity, background:css.backgroundColor, color:css.color,
             padding:css.padding, radius:css.borderRadius, busy:button.getAttribute('aria-busy'), text:button.textContent.trim(),
             rect:[x,y,width,height],
@@ -1860,8 +1860,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         observer.observe(document.body, { childList: true, attributes: true, subtree: true })
       }, label, exerciseInline)
       const afterAppearance = ms => run(ms => new Promise(resolve => setTimeout(resolve, Math.max(0, window.setShownAt + ms - performance.now()))), ms)
-      const checkAppearance = ({hovered,hoverCapable,mouseHover,filter,cursor,opacity,...appearance}) => {
-        assert.equal(filter,hovered && hoverCapable && mouseHover ? 'brightness(1.13)' : 'none')
+      const checkAppearance = ({hovered,mouseHover,filter,cursor,opacity,...appearance}) => {
+        assert.equal(filter,hovered && mouseHover ? 'brightness(1.13)' : 'none')
         assert.equal(cursor,'pointer')
         assert.ok(Number(opacity) >= .72 && Number(opacity) <= 1)
         return appearance

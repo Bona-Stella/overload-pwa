@@ -1,9 +1,9 @@
 import { useId } from 'react'
 import type { ReactNode } from 'react'
-import { Dialog } from '../Dialog'
-import type { DialogTone } from '../Dialog'
-import { ActionButton } from './ActionButton'
-import type { ActionAppearance } from './ActionButton'
+import { Dialog } from '../Dialog.tsx'
+import type { DialogTone } from '../Dialog.tsx'
+import { ActionButton } from './ActionButton.tsx'
+import type { ActionAppearance } from './ActionButton.tsx'
 import styles from './ActionDialog.module.css'
 
 type ActionDialogProps = {

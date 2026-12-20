@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { withdrawnWorkoutAccount } from '../features/workout-online/workout-generation.ts'
 import { uuid } from '../features/workout-online/validation.ts'
 
@@ -285,7 +285,9 @@ export function useScreenHistory<T>(key: string, initial: T): [T, (next: T | ((v
 }
 
 export function useNavigationGuard(guard: Guard, key?: string) {
-  useEffect(() => { guards.set(guard, key); return () => { guards.delete(guard) } }, [guard, key])
+  // A parent can begin a prepared History traversal in its layout effect.
+  // Publish the guard for the committed screen before that traversal starts.
+  useLayoutEffect(() => { guards.set(guard, key); return () => { guards.delete(guard) } }, [guard, key])
 }
 
 export function useDialogHistory(id: string, close: () => void, canClose: () => boolean, duringTraversal = false, onDismissed?: () => void) {

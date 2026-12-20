@@ -229,6 +229,10 @@ export class AuthController {
         ...this.otpResend(result),
         notice: result.localCode ? '' : '인증코드를 보냈습니다. 메일함을 확인해 주세요.' })
     } catch (error) {
+      if (error instanceof AuthError && error.code === 'EMAIL_LOGIN_UNAVAILABLE') {
+        this.set({ challenge: null, issue: authIssue(error), notice: '' })
+        return
+      }
       const uncertain = error instanceof AuthError && (['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(error.code) || error.status === 503)
       this.set({ issue: authIssue(error), notice: localCode || error instanceof AuthError && error.status === 429 ? '' : uncertain
         ? '메일 요청 결과를 확인하지 못했습니다. 메일함을 확인하고 기다려 주세요. 자동으로 재발송하지 않습니다.' : '발송 요청이 완료되지 않았습니다.',

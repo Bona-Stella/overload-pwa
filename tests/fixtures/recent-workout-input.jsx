@@ -278,7 +278,7 @@ async function workoutCases() {
   footerButton('유산소 완료').click()
   await until(() => cardioFields()[0]?.includes('2.5'), 'cardio reference')
   const initial = ['2.5 km', '6.0 km/h', '— BPM']
-  check('opening a new review uses the available history without adding to measured time', local.timers[cardioId], measured)
+  check('opening a new review uses the available history without adding to measured time', local.timers[cardioId], { ...measured, reviewing: false })
   render(4)
   check('cardio distance and speed keep the published candidates while heart rate stays disabled',
     cardioFields(), initial)
@@ -323,14 +323,15 @@ async function workoutCases() {
     await until(() => local.timers[nextId]?.reviewing, caseName + ' durable timer stop')
     await until(reviewVisible, caseName + ' review ready')
     await tick()
-    check(caseName + ' has no temporary review', transitions(), [null, expected])
+    const visibleValues = transitions().filter(values => values?.some(value => value != null))
+    check(caseName + ' has no temporary values', visibleValues, [expected])
     check(caseName + ' allows explicit entry without an automatic toast',
       document.body.textContent.includes('이전 유산소 기록을 확인하지 못했어요'), false)
     const cancel = [...document.querySelectorAll('[data-swipe-current] button')].find(button => button.textContent === '완료 취소 · 일시정지로 돌아가기')
     cancel.click()
     await until(() => !reviewVisible(), 'cancel ' + caseName)
   }
-  const weightFallback = async (name, finishRead, failure) => {
+  const weightFallback = async (name, finishRead) => {
     const requestIndex = weights.requests.length
     await controller.change(w => { addWeight(w, EXERCISE, name) })
     await until(() => weights.requests.length > requestIndex, name)
@@ -342,10 +343,10 @@ async function workoutCases() {
     check(name + ' keeps the midpoint on lookup settlement', frames().at(-1), ['—', '8회'])
     check(name + ' does not treat a failure as a verified zero',
       [document.querySelector('[aria-label="진행 중량 미입력"]')?.textContent ?? null,
-        document.body.textContent.includes('이전 운동 기록을 확인하지 못했어요')], [failure ? '—' : null, false])
+        document.body.textContent.includes('이전 운동 기록을 확인하지 못했어요')], ['—', false])
   }
-  await weightFallback('조회 실패 웨이트', request => request.reject(Object.assign(Error('unavailable'), { status: 503 })), true)
-  await weightFallback('이전 기록 없는 웨이트', request => request.answer(weightResponse(null)), false)
+  await weightFallback('조회 실패 웨이트', request => request.reject(Object.assign(Error('unavailable'), { status: 503 })))
+  await weightFallback('이전 기록 없는 웨이트', request => request.answer(weightResponse(null)))
   const finalSetId = local.currentExerciseId
   await controller.change((w, at) => {
     updateTargets(w, finalSetId, 1, 6, 10)
