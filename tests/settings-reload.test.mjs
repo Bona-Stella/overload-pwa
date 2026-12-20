@@ -1112,7 +1112,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       await evaluate(`Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copiedDetails = text } } })`)
       await click('문의 정보 복사')
       const copied = await evaluate('window.copiedDetails')
-      for (const label of ['발생 시각', '앱 버전', currentVersion, '릴리스', '실행 유형']) assert.ok(copied.includes(label), label)
+      for (const label of ['발생 시각', `앱 버전: v${currentVersion} · 브라우저`, '릴리스']) assert.ok(copied.includes(label), label)
       assert.equal(reads(versionPath), 3)
       assert.equal(releaseReads, 2)
       policyFailed = false
