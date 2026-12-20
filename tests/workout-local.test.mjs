@@ -181,9 +181,11 @@ test('cardio manual correction keeps original timer, cancellation and re-complet
 test('unfinished cardio is never automatically SKIPPED; invalid measurements and clock reversal preserve originals',()=>{
   let w=cardio(), c=w.currentExerciseId;w=change(w,x=>m.timerAction(x,c,'start',at))
   const before=structuredClone(w)
-  for(const patch of [{distance:'0.000001'},{distance:'1000.000001'},{bpm:'301'},{correctedSeconds:'86401'}]){
+  for(const patch of [{distance:'0.000001'},{distance:'1000.000001'},{correctedSeconds:'86401'}]){
     assert.throws(()=>change(w,x=>{Object.assign(x.timers[c],patch);m.completeCardio(x,c,at+1000)}));assert.deepEqual(w,before)
   }
+  const withoutBpm=change(w,x=>{x.timers[c].bpm='301';m.completeCardio(x,c,at+1000)})
+  assert.equal(withoutBpm.snapshot.cardioResults[0].result.averageBpm,null);assert.deepEqual(w,before)
   assert.throws(()=>change(w,x=>m.timerAction(x,c,'pause',at-1)));assert.equal(w.snapshot.cardioResults.length,0)
   w=change(w,x=>m.timerAction(x,c,'pause',at+1000));assert.throws(()=>change(w,x=>m.timerAction(x,c,'start',at+500)))
 })
@@ -482,7 +484,7 @@ test('cardio drafts survive failed saves and navigation, and exit waits for all 
   let exited=false;const flushing=e.c.flushDrafts().then(value=>{exited=true;return value})
   await settle();assert.equal(exited,false);disk.resolve();assert.equal(await flushing,false)
   assert.equal(e.c.getSnapshot().cardioDrafts[c].distance,'0001.250000');assert.equal(e.c.getSnapshot().unsavedDrafts,true)
-  disk=null;failed=false;assert.equal(await e.c.flushDrafts(),true);assert.equal(stored.timers[c].distance,'0001.250000');assert.equal(stored.timers[c].bpm,'120');assert.equal(e.c.getSnapshot().unsavedDrafts,false);e.c.stop()
+  disk=null;failed=false;assert.equal(await e.c.flushDrafts(),true);assert.equal(stored.timers[c].distance,'0001.250000');assert.equal(stored.timers[c].bpm,'');assert.equal(e.c.getSnapshot().unsavedDrafts,false);e.c.stop()
 })
 test('queued completions serialize against the last commit with strictly increasing revision',async()=>{
   const e=await editor();const results=await Promise.all([1,2,3,4].map(n=>e.c.change(x=>{m.editDraft(x,E,n,{weight:'0',reps:String(n)});m.completeSet(x,E,n,at+n)})))

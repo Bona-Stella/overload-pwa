@@ -64,6 +64,22 @@ test('disabled public DEMO remains on the existing email screen without falling 
   assert.ok(h.calls.some(call => Array.isArray(call) && call[0] === 'request' && call[1] === EMAIL))
 })
 
+test('disabled developer email stays anonymous without showing an OTP challenge or retrying', async () => {
+  const h = fake()
+  h.api.requestOtp = async email => {
+    h.calls.push(['request', email])
+    throw new AuthError('EMAIL_LOGIN_UNAVAILABLE', 503)
+  }
+  await h.controller.start()
+  h.calls.length = 0
+  await h.controller.requestOtp('developer@overload.test')
+  assert.deepEqual(h.calls, [['request', 'developer@overload.test']])
+  assert.equal(h.controller.getSnapshot().status, 'anonymous')
+  assert.equal(h.controller.getSnapshot().challenge, null)
+  assert.equal(h.controller.getSnapshot().notice, '')
+  assert.equal(h.controller.getSnapshot().issue.code, 'EMAIL_LOGIN_UNAVAILABLE')
+})
+
 test('settings account summary uses verified masked contact and linked methods without opening account settings', async () => {
   const { api, controller, setSession } = fake()
   setSession({ userId: USER, tier: 'FREE' })
