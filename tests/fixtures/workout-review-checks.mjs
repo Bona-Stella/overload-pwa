@@ -1112,14 +1112,12 @@ export async function verifyCardioCompletion({ click, set, evaluate, wait, body,
   await click('유산소 완료')
   await verifyFrameLayouts('cardio-review')
   assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'cardio plan, goals, timer, pause and completion review fonts')
-  await press('평균 심박수 (BPM)')
-  await dialogClick('직접 입력'); await set('dialog[open] input', '301'); await dialogClick('확인')
-  await has('평균 심박수는 20~250 BPM')
-  await set('dialog[open] input', '120'); await dialogClick('확인'); await notOpen()
+  const bpmControl = 'button[aria-label="평균 심박수 (BPM)"]'
+  assert.equal(await evaluate(`document.querySelector(${JSON.stringify(bpmControl)})?.disabled`), true)
   await press('실제 거리 수정');await dialogClick('직접 입력');await set('dialog[open] input','0.012');await dialogClick('확인');await notOpen()
   await click('완료 취소 · 일시정지로 돌아가기')
   await click('유산소 완료')
-  assert.equal(await evaluate(`document.querySelector('button[aria-label="평균 심박수 (BPM)"]').textContent.trim()`), '120 BPM')
+  assert.equal(await evaluate(`document.querySelector(${JSON.stringify(bpmControl)})?.textContent.trim()`), '— BPM')
   await press('실제 활동 시간 수정')
   assert.equal(await evaluate(`!!document.querySelector('button[aria-label="실제 활동 시간 수정"]').parentElement.querySelector('strong [data-numeric-value="modified"]')`), false)
   await press('실제 활동 초');await dialogClick('직접 입력');await set('dialog[open] input','35');await dialogClick('확인')
@@ -1135,19 +1133,18 @@ export async function verifyCardioCompletion({ click, set, evaluate, wait, body,
     const fields = [...grid.children].map(cell => [cell.querySelector('dt').textContent,
       [...cell.querySelectorAll('dd')].map(value => value.textContent),
       cell.querySelector('[data-numeric-value="modified"]')?.textContent ?? null]);
-    const [first, second, third, , last] = [...grid.children].map(cell => cell.getBoundingClientRect());
+    const [first, second, third, fourth] = [...grid.children].map(cell => cell.getBoundingClientRect());
     return {
       fields, twoColumns: first.y === second.y && first.width === second.width && first.x < second.x && first.y < third.y,
-      lastHalfWidth: last.x === first.x && last.width === first.width && last.y > third.y,
+      secondRow: third.x === first.x && fourth.x === second.x && third.y === fourth.y,
       editOnly: !/자동 측정 원본|자동 기록으로 복원/.test(grid.parentElement.textContent)
     };
   })()`), { fields: [
     ['실제 활동 시간 (수정됨)', ['0:35'], '0:35'],
     ['실제 거리', ['0.012 km'], null],
     ['평균 속도', ['—'], null],
-    ['평균 심박수', ['120 BPM'], null],
     ['실제 경사도', ['—'], null],
-  ], twoColumns: true, lastHalfWidth: true, editOnly: true })
+  ], twoColumns: true, secondRow: true, editOnly: true })
   assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'dynamic corrected and completed activity fonts')
   await verifyFrameLayouts('cardio-completed')
   await click('유산소 완료 취소')

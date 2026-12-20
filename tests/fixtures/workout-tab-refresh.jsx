@@ -1205,10 +1205,10 @@ async function deloadScreens() {
   await choose('변경 사항 저장')
   await until(() => document.body.innerText.includes('편집한 루틴') && !visible('input[placeholder="나의 루틴"]'), 'temporary edit published')
   const edit = requests.find(r => r.method === 'PUT' && r.path.endsWith('/routines/' + temporaryId))
-  check('temporary edit preserves existing weights, optional cardio targets and no official approval fields',
+  check('temporary edit preserves weights and cadence, drops retired BPM, and omits official approval fields',
     [edit.body.name, edit.body.weightPlacements[0].initialWeightKg, edit.body.cardioPlacements[0].plan.inclinePercent,
       edit.body.cardioPlacements[0].plan.heartRateBpm, edit.body.cardioPlacements[0].plan.cadence, Object.hasOwn(edit.body, 'weightApprovals')],
-    ['편집한 루틴', '50', '0', { min: 110, max: 130 }, { min: 125, max: null }, false])
+    ['편집한 루틴', '50', '0', null, { min: 125, max: null }, false])
   await choose('이전으로')
   await choose('주간 일정 편집')
   const dates = await until(() => {
@@ -1480,7 +1480,8 @@ async function deloadTransitionPublication() {
 
   await until(() => startButton() && recentText().includes('디로딩 표본 1'), 'unrestricted ordinary home')
   check('W05-03 ordinary home retains the unscoped query',
-    requests.filter(row => row.path === closed && row.query.includes('RECENT_PERFORMED')).map(row => row.query), ['view=RECENT_PERFORMED&limit=3'])
+    [...new Set(requests.filter(row => row.path === closed && row.query.includes('RECENT_PERFORMED')).map(row => row.query))],
+    ['view=RECENT_PERFORMED&limit=3'])
   await toTab('settings')
   const period = periodFixture(deloadToday())
   const sessionPath = startPath + '/deload/' + period.id

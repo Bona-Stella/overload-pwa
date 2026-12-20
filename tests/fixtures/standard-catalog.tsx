@@ -6,6 +6,7 @@ import { RoutineForm } from '/src/features/workout-online/RoutineForm.tsx'
 import { WorkoutStore } from '/src/features/workout-online/storage.ts'
 import * as model from '/src/features/workout-local/model.ts'
 import { OfflineAccess } from '/src/features/workout-local/offline-access.ts'
+import { workoutDatabaseVersion } from '/src/pwa/update-write-lock.ts'
 import { scope, session, DEVICE, routine } from './workout-online-data.mjs'
 import '/src/index.css'
 import '/src/App.css'
@@ -22,13 +23,24 @@ async function databaseTests() {
   const cache = await caches.open('another-app-cache')
   await cache.put('/sentinel', new Response('keep'))
 
-  const name = 'overload.test.catalog.schema'
-  const retired = await obsolete(name)
-  await transaction(retired, ['obsolete'], tx => tx.objectStore('obsolete').put('discard', 'sentinel'))
+  const retiredName = 'overload.test.catalog.retired'
+  const retired = await obsolete(retiredName)
+  await transaction(retired, ['obsolete'], tx => tx.objectStore('obsolete').put('keep', 'sentinel'))
   retired.close()
+  let rejected = false
+  try { await new WorkoutStore(indexedDB, () => DEVICE, retiredName).deviceId() } catch { rejected = true }
+  check(rejected, 'incompatible storage is rejected')
+  const unchanged = await raw(retiredName, 2)
+  await new Promise(resolve => {
+    const read = unchanged.transaction('obsolete').objectStore('obsolete').get('sentinel')
+    read.onsuccess = () => { check(read.result === 'keep', 'failed upgrade preserves the existing document'); resolve() }
+  })
+  unchanged.close()
+
+  const name = 'overload.test.catalog.schema'
   const store = new WorkoutStore(indexedDB, () => DEVICE, name)
-  check(await store.deviceId() === DEVICE, 'one current schema after opening obsolete storage')
-  const inspected = await raw(name, 3)
+  check(await store.deviceId() === DEVICE, 'current storage registers the device')
+  const inspected = await raw(name, workoutDatabaseVersion)
   check([...inspected.objectStoreNames].join() === 'localWorkouts,meta,sessionCopies,startAttempts', 'only current stores exist')
   const server = session()
   await store.saveSession(scope, server)
@@ -61,19 +73,15 @@ async function databaseTests() {
   }))
   check(await reopened.offlineSource() === null, 'invalid local document cannot be admitted offline')
   let denied = false
-  let guardCalls = 0
-  try { await reopened.openLocal(server, () => ++guardCalls === 1) } catch { denied = true }
-  check(denied, 'a revoked writer cannot discard or recreate the document')
+  try { await reopened.openLocal(server, () => true) } catch { denied = true }
+  check(denied, 'opening an invalid document requires explicit recovery even with write access')
   const blockedRead = await new Promise(resolve => {
     const request = inspected.transaction('localWorkouts').objectStore('localWorkouts').get([
       workout.userId, workout.dataGeneration, workout.sessionId, workout.editorDeviceId, workout.writerEpoch,
     ])
     request.onsuccess = () => resolve(request.result)
   })
-  check('rest' in blockedRead && !('rests' in blockedRead), 'revoked replacement rolls back')
-  const replaced = await reopened.openLocal(server, () => true)
-  check(Object.keys(replaced.rests).length === 0 && replaced.editVersion === '0' && replaced.snapshot.performedSets.length === 0, 'recreate from verified server without converting data')
-  check(await reopened.offlineSource() === null, 'permit for discarded workout was removed')
+  check('rest' in blockedRead && !('rests' in blockedRead), 'opening invalid storage does not discard the saved document')
   check(JSON.stringify(await reopened.readLocal(keep)) === JSON.stringify(keep), 'other generation stays intact')
   inspected.close()
   await reopened.close()
@@ -84,21 +92,6 @@ async function databaseTests() {
   })
   other.close()
   passed.push('현행 스키마·휴식 문서 재열기와 다른 데이터 세대 및 저장소 격리')
-
-  const abortedName = 'overload.test.catalog.abort'
-  const aborted = await obsolete(abortedName)
-  aborted.close()
-  const remove = IDBDatabase.prototype.deleteObjectStore
-  IDBDatabase.prototype.deleteObjectStore = function (storeName) {
-    remove.call(this, storeName)
-    if (this.name === abortedName) throw Error('test upgrade failure')
-  }
-  const failing = new WorkoutStore(indexedDB, () => DEVICE, abortedName)
-  let rejected = false
-  try { await failing.deviceId() } catch { rejected = true } finally { IDBDatabase.prototype.deleteObjectStore = remove }
-  const unchanged = await raw(abortedName, 2)
-  check(rejected && unchanged.version === 2 && unchanged.objectStoreNames.contains('obsolete'), 'failed recreation is atomic')
-  unchanged.close()
 
   const blockedName = 'overload.test.catalog.blocked'
   const holder = await obsolete(blockedName)
@@ -112,11 +105,11 @@ async function databaseTests() {
   kept.close()
 
   const first=new WorkoutStore(indexedDB,()=>DEVICE,'overload.test.catalog.versionchange');await first.deviceId()
-  const newer=await raw('overload.test.catalog.versionchange',4);check(newer.version===4,'versionchange closes active store connection')
+  const newer=await raw('overload.test.catalog.versionchange',workoutDatabaseVersion+1);check(newer.version===workoutDatabaseVersion+1,'versionchange closes active store connection')
   rejected=false;try{await first.deviceId()}catch{rejected=true}check(rejected,'older client cannot reopen or overwrite newer DB');newer.close()
   const fresh=new WorkoutStore(indexedDB,()=>DEVICE,'overload.test.catalog.fresh');await fresh.deviceId();await fresh.saveSession(scope,session());await fresh.close()
-  const again=new WorkoutStore(indexedDB,()=>DEVICE,'overload.test.catalog.fresh');check((await again.copies(scope)).length===1,'fresh DB3 never resets');await again.close()
-  passed.push('생성 실패 원자 롤백·탭 차단·상위 버전 fence·현행 v3 보존')
+  const again=new WorkoutStore(indexedDB,()=>DEVICE,'overload.test.catalog.fresh');check((await again.copies(scope)).length===1,'current schema keeps saved sessions');await again.close()
+  passed.push('호환되지 않는 저장소 보존·탭 차단·상위 버전 fence·현행 스키마 보존')
   return passed
 }
 const exercises=[{id:'40000000-1111-4222-8333-000000000001',name:'벤치프레스',aliases:['Bench Press','공통 별칭']},{id:'40000000-1111-4222-8333-000000000002',name:'덤벨 벤치프레스',aliases:['공통 별칭']}]

@@ -1719,6 +1719,7 @@ async function openPreview() {
           const style = getComputedStyle(card), bounds = card.getBoundingClientRect(), button = start.getBoundingClientRect()
           const lines = document.createRange(); lines.selectNodeContents(paragraph)
           return { padding: style.padding, minimum: style.minBlockSize, height: bounds.height,
+            paragraphHeight: paragraph.getBoundingClientRect().height,
             belowText: bounds.bottom - paragraph.getBoundingClientRect().bottom,
             lines: lines.getClientRects().length, startGap: button.top - bounds.bottom, buttonHeight: button.height,
             nextGap: start.nextElementSibling.getBoundingClientRect().top - button.bottom, disabled: start.disabled,
@@ -1726,9 +1727,11 @@ async function openPreview() {
         })()`), value)
       }
       await waitFor(() => evaluate(`!!document.querySelector('${scenario}')`), 'home scenarios')
-      const heights = []
+      const measurements = []
       for (const width of [320, 393, 1280]) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 768 })
+        await waitFor(() => evaluate(`innerWidth === ${width}`), `${width}px guidance viewport`)
+        await evaluate('document.fonts.ready.then(() => true)')
         const empty = await guide('empty')
         const unassigned = await guide('unassigned')
         assert.deepEqual(unassigned, empty, `${width}px guidance layout`)
@@ -1736,9 +1739,11 @@ async function openPreview() {
         assert.equal(empty.minimum, 'auto')
         assert.equal(empty.belowText, 17)
         assert.ok(empty.disabled && empty.fits && empty.buttonHeight >= 48)
-        heights.push(empty.height)
+        measurements.push(empty)
       }
-      assert.ok(heights[0] > heights[2], 'wrapped mobile copy grows the card')
+      const [mobile, , desktop] = measurements
+      assert.ok(Math.abs((mobile.height - desktop.height) - (mobile.paragraphHeight - desktop.paragraphHeight)) < 1,
+        'the card grows by the rendered copy height when the text wraps')
       await click('오늘만 다른 루틴 선택')
       await click('미배정', '[aria-label="루틴 일정 필터"] button')
       await waitFor(() => evaluate(`(() => {

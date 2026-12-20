@@ -58,17 +58,21 @@ async function loadWeekSwapFixture({ evaluate, wait }) {
 }
 
 async function dragWeekSlots({ send, evaluate, wait }, from, to, { touch = false, offline = false, beforeDrop } = {}) {
-  const slots = await evaluate(`(() => {
+  await evaluate(`document.querySelector(${JSON.stringify(weekSwapGrid)}).scrollIntoView({block: 'center', behavior: 'instant'})`)
+  const slots = await wait(() => evaluate(`(() => {
     const grid = document.querySelector(${JSON.stringify(weekSwapGrid)});
-    grid.scrollIntoView({block: 'center', behavior: 'instant'});
+    const source = grid.querySelectorAll('button[data-week-day]')[${from}];
+    const hit = source?.getBoundingClientRect();
+    if (!hit || !source.contains(document.elementFromPoint(hit.left + hit.width / 2, hit.top + hit.height / 2))) return false;
     return [...grid.querySelectorAll('button[data-week-day]')].map(button => {
       const rect = button.getBoundingClientRect();
       return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, date: button.dataset.weekDay };
     });
-  })()`)
+  })()`))
   const dispatch = (type, { x, y }) => touch
     ? send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
-    : send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1 })
+    : send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1,
+      clickCount: type === 'mouseMoved' ? 0 : 1 })
   await dispatch(touch ? 'touchStart' : 'mousePressed', slots[from])
   if (!offline) {
     await wait(() => evaluate(`document.querySelector('[data-swap-source]')?.dataset.weekDay === ${JSON.stringify(slots[from].date)}`))

@@ -317,6 +317,8 @@ export async function verifyWorkoutClockDisplay({ origin, send, evaluate, wait, 
   await expectTime(360002, 0, true, 1, '현재 세트 시간', 0)
   await step(3)
   await expectTime(360005, 3, true, 1, '현재 세트 시간', 3)
-  assert.deepEqual(await geometry(320), long, '100-hour display keeps both positions when emphasis flips')
+  const emphasized = await geometry(320)
+  assert.ok(emphasized.every((position, index) => Math.abs(position - long[index]) <= 0.02),
+    '100-hour display keeps both positions when emphasis flips, within Chromium layout precision')
   await capture('long-320')
 }

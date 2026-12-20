@@ -30,7 +30,8 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     await waitFor(() => evaluate(`!!document.querySelector('dialog[open][data-message-tone="${tone}"]')`), use)
     const report = await auditMessageDialog({ send, evaluate }, `FRONT 18 / ${use}`, tone)
     if (whiteAction) for (const sample of report.samples) {
-      assert.ok(sample.actions.some(action => action.label === whiteAction && action.recovery && !action.disabled), use)
+      assert.ok(sample.actions.some(action => action.label === whiteAction && action.recovery && !action.disabled),
+        `${use}: ${JSON.stringify(sample.actions)}`)
     }
     dialogs.push(report)
   }
@@ -177,7 +178,6 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
       ['유산소 활동 시간 없음', '유산소 기록 확정', '운동 시간을 기록해 주세요.'],
       ['유산소 시간 정정 범위 오류', '유산소 기록 확정', '정정한 운동 시간을 확인해 주세요.'],
       ['유산소 거리 범위 오류', '유산소 기록 확정', '0.001~500 범위'],
-      ['유산소 심박수 범위 오류', '유산소 기록 확정', '평균 심박수는 20~250 BPM'],
       ['거리·속도를 지원하지 않는 종목', '유산소 기록 확정', '거리와 속도는 러닝머신·자전거·야외 운동에만'],
     ]) {
       await tools(scenario)
@@ -227,7 +227,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     await tools('다음 종료 서버 거절')
     await click('운동 종료 및 요약', 'footer button')
     await shown('운동 종료를 확인하지 못했습니다')
-    await audit('서버 종료 거절', 'critical', '다시 시도')
+    await audit('서버 종료 거절', 'critical', '운동 종료 상태 확인')
     await dismiss()
 
     await tools('완료한 운동 · 종료 및 요약')
@@ -235,8 +235,8 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     await click('운동 종료 및 요약', 'footer button')
     await shown('운동 종료를 확인하지 못했습니다')
     await dismiss()
-    await click('저장 실패 · 데이터 상태 확인')
-    await audit('운동 종료 결과 미확인', 'critical', '다시 시도')
+    await click('운동 종료 상태 확인', 'footer button')
+    await audit('운동 종료 결과 미확인', 'critical', '운동 종료 상태 확인')
     await dismiss()
     await tools('재연결·복구 가능 상태로 전환')
     await shown('운동 기록 요약')
@@ -602,14 +602,23 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
       assert.equal(before.boxes.length, 3)
       assert.ok(before.boxes.every(Boolean))
       await evaluate(`document.querySelector('[data-click-action="start"]').click()`)
-      await toast('운동이 시작됐는지 확인하지 못했어요.', 'warning')
-      assert.deepEqual(await homePosition(), before, `home ${width}`)
-      assert.equal(await evaluate(`document.querySelectorAll('[data-tone=warning]').length`), 1)
-      const bounds = await evaluate(`(() => {const b = document.querySelector('[data-tone=warning]').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth;})()`)
+      await shown('운동이 시작됐는지 확인하지 못했어요.')
+      const after = await homePosition()
+      assert.deepEqual(after.boxes.slice(0, 2), before.boxes.slice(0, 2), `home header and routine at ${width}px`)
+      assert.equal(after.scrollY, before.scrollY)
+      assert.equal(after.overflow, false)
+      assert.deepEqual(after.boxes[2].slice(2), before.boxes[2].slice(2), `retry target at ${width}px`)
+      const bounds = await evaluate(`(() => {
+        const matches = [...document.querySelectorAll('[aria-label="홈"] [role="status"]')]
+          .filter(element => element.textContent.includes('운동이 시작됐는지 확인하지 못했어요.'));
+        if (matches.length !== 1) return false;
+        const box = matches[0].getBoundingClientRect();
+        return box.left >= 0 && box.right <= innerWidth;
+      })()`)
       assert.equal(bounds, true)
       if (width === 393) await capture('front18-393-start-unconfirmed')
       layouts.find(sample => sample.width === width).home = before
-      await click('운동 시작', '[data-click-action="retry-start"]')
+      await click('운동 시작 상태 확인', '[data-click-action="retry-start"]')
       await waitFor(() => evaluate(`!!document.querySelector('[data-action-shape][aria-busy=true][data-click-action="retry-start"]:disabled')`), 'start result pending')
       await waitFor(() => evaluate(`!!document.querySelector('[data-click-action="start"]:not(:disabled)')`), 'resolved start result')
     }

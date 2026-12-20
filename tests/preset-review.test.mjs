@@ -124,6 +124,7 @@ async function openPresetReview(entry) {
       }
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...end, button: 'left', clickCount: 1 })
     }
+    await wait(() => evaluate(`!document.querySelector(${JSON.stringify(rows + '[data-dragging="true"]')})`), 'the drag has ended')
   }
   const verifyLiveMove = (from, to, originalOrder, before) => async () => {
     const direction = Math.sign(to - from)
