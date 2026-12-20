@@ -107,8 +107,21 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
   const pending = new Map()
   const browserErrors = []
   const wait = async fn => { const until = Date.now() + 12000; while (Date.now() < until) { const r = await fn(); if (r) return r; await new Promise(r => setTimeout(r, 30)) } throw Error('Component DOM transition timeout') }
-  const send = (method, params = {}) => new Promise((resolve, reject) => { const id = ++next; pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })) })
+  const send = (method, params = {}) => new Promise((resolve, reject) => { const id = ++next; pending.set(id, { method, resolve, reject }); ws.send(JSON.stringify({ id, method, params })) })
   const evaluate = async expression => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description ?? 'Component error'); return r.result.value }
+  const navigate = async url => {
+    const response = await send('Page.navigate', { url })
+    assert.ok(!response.errorText, response.errorText)
+    // A successful Page.navigate can precede creation of the new renderer execution context.
+    await wait(async () => {
+      try {
+        return await evaluate(`location.href === ${JSON.stringify(url)} && document.readyState !== 'loading'`)
+      } catch (error) {
+        if (/Inspected target navigated or closed|Execution context was destroyed|Cannot find context with specified id/.test(error.message)) return false
+        throw error
+      }
+    })
+  }
   const accessible = async (role, name) => (await send('Accessibility.getFullAXTree')).nodes.some(node =>
     !node.ignored && node.role?.value === role && node.name?.value === name)
   const count = () => evaluate('document.querySelectorAll(".statistics").length')
@@ -123,11 +136,11 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
     const port = await wait(async () => { try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false } })
     const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page')
     ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
-    ws.onmessage = e => { const m = JSON.parse(e.data), p = pending.get(m.id); if (p) { pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result) }
+    ws.onmessage = e => { const m = JSON.parse(e.data), p = pending.get(m.id); if (p) { pending.delete(m.id); m.error ? p.reject(Error(p.method + ': ' + m.error.message)) : p.resolve(m.result) }
       if (m.method === 'Runtime.exceptionThrown') browserErrors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)
     }
     ws.onclose = () => { for (const p of pending.values()) p.reject(Error('Browser closed')); pending.clear() }
-    await send('Runtime.enable'); await send('Page.enable'); await send('Page.navigate', { url: origin + '/boundary' + (indexedDBOnly ? '?indexeddb' : '') })
+    await send('Runtime.enable'); await send('Page.enable'); await navigate(origin + '/boundary' + (indexedDBOnly ? '?indexeddb' : ''))
     if (indexedDBOnly) {
       await wait(() => evaluate("document.title === 'IndexedDB test'"))
       const result = await evaluate(`(async () => {
@@ -428,7 +441,7 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
     await evaluate('new Promise(requestAnimationFrame)')
     assert.equal(await evaluate('window.watchStart=false;window.startFrames.some(f=>f.home)&&window.startFrames.some(f=>f.warmup)&&window.startFrames.every(f=>!f.resume&&!f.skeleton&&(!f.warmup||!f.home&&!f.tabs))&&window.startScenario.posts===1'),true)
 
-    const access = phase => send('Page.navigate', { url: origin + '/boundary?access=' + phase })
+    const access = phase => navigate(origin + '/boundary?access=' + phase)
     const dialog = 'dialog[open][data-message-tone="critical"]'
     const confirm = `${dialog} [data-dialog-actions] button`
     const modalReady = () => wait(() => evaluate(`!!document.querySelector('${dialog}')`))
@@ -517,7 +530,7 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
     assert.equal(await evaluate('window.workoutAccess.read()'),null)
 
     for (const closedStatus of ['FINISHED', 'AUTO_CLOSED']) {
-      await send('Page.navigate', { url: origin + '/boundary' })
+      await navigate(origin + '/boundary')
       await wait(() => evaluate('typeof window.startBoundary === "function"'))
       const continueButton = findButton('운동 이어가기')
       const handoff = 'document.querySelector(\'[aria-label="운동 세션 상태"]\')'
@@ -755,7 +768,7 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
     assert.ok(await accessible('heading', '운동 기록 요약'))
 
     await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 565, deviceScaleFactor: 1, mobile: true })
-    await send('Page.navigate', { url: origin + '/boundary?surface=cardio' })
+    await navigate(origin + '/boundary?surface=cardio')
     await wait(() => evaluate('!!window.cardioSurface'))
     const topDialog = 'dialog[open]:not(:has(dialog[open]))'
     const clickInDialog = label => evaluate(`[...document.querySelectorAll('${topDialog} button')].find(b=>b.textContent.trim()===${JSON.stringify(label)}).click()`)
@@ -899,7 +912,7 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
       assert.deepEqual(frozen, { times: [[1124,1000,false], [1500,2000,false]], snapshotActiveMs: 1000, exactFinish: true, otherEpoch: null, otherGeneration: null })
     })
     await t.test('home and record requests track different session scopes while overlapping', async () => {
-      await send('Page.navigate', { url: origin + '/boundary' })
+      await navigate(origin + '/boundary')
       await wait(() => evaluate('typeof window.startOverviewProbe === "function"'))
       for (const independent of [true, false]) {
         await evaluate(`window.startOverviewProbe(${independent})`)
@@ -919,7 +932,7 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
       }
     })
     await t.test('real IndexedDB preserves current scoped workouts and the catalog keeps distinct alias choices', async () => {
-      await send('Page.navigate', { url: origin + '/tests/fixtures/standard-catalog.html' })
+      await navigate(origin + '/tests/fixtures/standard-catalog.html')
       const result = await wait(async () => {
         const state = await evaluate('window.catalogResult')
         return state && state.status !== 'RUNNING' ? state : null

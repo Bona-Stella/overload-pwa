@@ -2349,7 +2349,12 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         assert.equal(await headingIs('디로딩 일정 미리보기'), true)
         assert.equal(await evaluate('document.scrollingElement.scrollTop'), startOffset)
       } finally { releaseSessions() }
-      await until(() => evaluate(`document.querySelector('section[aria-label="디로딩 홈"]')?.checkVisibility()`), 'reordered workout period started')
+      await until(() => evaluate(`document.querySelector('section[aria-label="디로딩 홈"]')?.checkVisibility()`), 'reordered workout period started').catch(async error => {
+        const page = await evaluate(`({ history: history.state?.overloadNavigation, path: location.pathname,
+          text: document.body.innerText.slice(0, 1200), backMoves: window.deloadBackMoves,
+          firstHomeFrame: window.firstDeloadHomeFrame })`)
+        throw new Error('Deload start transition: ' + JSON.stringify({ page, recentRequests: requests.slice(beforeStart), period: deloadPeriod?.status }), { cause: error })
+      })
       assert.deepEqual(await until(() => evaluate('window.firstDeloadHomeFrame'), 'first visible deload Home frame'), [0, 'false'])
       assert.deepEqual(deloadStarts.at(-1).dates, [deloadDates[3], deloadDates[0]])
       const homeOffset = await evaluate('window.scrollTo(0, 100); document.scrollingElement.scrollTop')
