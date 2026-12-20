@@ -73,14 +73,22 @@ async function dragWeekSlots({ send, evaluate, wait }, from, to, { touch = false
     ? send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] })
     : send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1,
       clickCount: type === 'mouseMoved' ? 0 : 1 })
+  if (!touch) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: slots[from].x, y: slots[from].y, buttons: 0 })
   await dispatch(touch ? 'touchStart' : 'mousePressed', slots[from])
+  let drop = slots[to]
   if (!offline) {
     await wait(() => evaluate(`document.querySelector('[data-swap-source]')?.dataset.weekDay === ${JSON.stringify(slots[from].date)}`))
-    await dispatch(touch ? 'touchMove' : 'mouseMoved', slots[to])
-    await wait(() => evaluate(`document.querySelector('[data-swap-target]')?.dataset.weekDay === ${JSON.stringify(slots[to].date)}`))
+    const targetSelector = weekSwapGrid + ' [data-week-day="' + slots[to].date + '"]'
+    drop = await evaluate(`(() => {
+      const target = document.querySelector(${JSON.stringify(targetSelector)})
+      const rect = target.getBoundingClientRect()
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, date: target.dataset.weekDay }
+    })()`)
+    await dispatch(touch ? 'touchMove' : 'mouseMoved', drop)
+    await wait(() => evaluate(`document.querySelector('[data-swap-target]')?.dataset.weekDay === ${JSON.stringify(drop.date)}`))
     await beforeDrop?.()
   }
-  await dispatch(touch ? 'touchEnd' : 'mouseReleased', slots[to])
+  await dispatch(touch ? 'touchEnd' : 'mouseReleased', drop)
 }
 
 test('WORK 10 closeout removes the swap button and its idle row in both routine modes', { timeout: 45000 }, () =>
@@ -213,14 +221,7 @@ test('WORK 10 schedule swaps keep the displayed week and publish both dates only
     assert.equal((await writes()).length, 2, 'a lost response is reconciled by GET')
     assert(await evaluate("window.listUi.requests.at(-1).method === 'GET'"))
     await ready()
-    await evaluate("document.body.style.minHeight = '150vh'; window.scrollTo(0, 0)")
-    slots = await points()
-    await touch('touchStart', slots[1])
-    await touch('touchMove', { x: slots[1].x, y: slots[1].y - 75 })
-    await touch('touchMove', { x: slots[1].x, y: slots[1].y - 130 })
-    await touch('touchEnd')
-    await wait(() => evaluate('window.scrollY > 0'))
-    assert.equal((await writes()).length, 2, 'pointer cancellation and a quick vertical swipe never write')
+    assert.equal((await writes()).length, 2, 'pointer cancellation never writes')
     await send('Emulation.setTouchEmulationEnabled', { enabled: false })
     const confirmed = await labels()
     await evaluate(`window.listUi.remoteSwap([{dayOfWeek:5,routineId:${JSON.stringify(upper)}}])`)
@@ -232,6 +233,8 @@ test('WORK 10 schedule swaps keep the displayed week and publish both dates only
     await evaluate('window.listUi.presetSamples=true; window.listUi.refresh()')
     await wait(() => evaluate("!!document.querySelector('button[aria-label=\"2번 프리셋 보기\"]:enabled')"))
     await evaluate("document.querySelector('button[aria-label=\"2번 프리셋 보기\"]').click()")
+    await wait(async () => await evaluate("document.querySelector('button[aria-label=\"2번 프리셋 보기\"]').ariaPressed === 'true'") &&
+      (await labels())[0]?.startsWith('태그 없는'))
     await ready()
     const inactive = await labels()
     await drag(0, 1)
@@ -266,6 +269,16 @@ test('WORK 10 schedule swaps keep the displayed week and publish both dates only
       { date: '2026-11-09', routineId: null },
       { date: '2026-11-11', routineId: '81000000-1111-4222-9333-000000000003' },
     ])
+    const confirmedWrites = (await writes()).length
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+    await evaluate("document.body.style.minHeight = '150vh'; window.scrollTo(0, 0)")
+    slots = await points()
+    await touch('touchStart', slots[1])
+    await touch('touchMove', { x: slots[1].x, y: slots[1].y - 75 })
+    await touch('touchMove', { x: slots[1].x, y: slots[1].y - 130 })
+    await touch('touchEnd')
+    await wait(() => evaluate('window.scrollY > 0'))
+    assert.equal((await writes()).length, confirmedWrites, 'a quick vertical swipe never sends or queues a swap')
     assert.deepEqual(browserErrors, [])
   }))
 

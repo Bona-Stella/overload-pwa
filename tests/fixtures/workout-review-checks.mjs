@@ -67,11 +67,12 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
       const frame = document.querySelector('[data-workout-frame]'), footer = frame.querySelector('footer')
       return Math.abs(parseFloat(getComputedStyle(frame).paddingBottom) - footer.getBoundingClientRect().height - 8) < 1
     })()`), 'all workout screens reserve actual footer height')
-    await evaluate(`new Promise(resolve => requestAnimationFrame(() => {
-      window.scrollTo({ top: document.scrollingElement.scrollHeight, behavior: 'instant' })
-      requestAnimationFrame(resolve)
-    }))`)
-    const metrics = await evaluate(`(() => {
+    await wait(() => evaluate(`new Promise(resolve => requestAnimationFrame(() => {
+      const page = document.scrollingElement
+      window.scrollTo({ top: page.scrollHeight, behavior: 'instant' })
+      requestAnimationFrame(() => resolve(Math.abs(page.scrollHeight - page.clientHeight - page.scrollTop) <= 1))
+    }))`), 'workout footer layout settles at the bottom')
+    const measure = () => evaluate(`(() => {
       const frame = document.querySelector('[data-workout-frame]'), footer = frame.querySelector('footer')
       const page = document.scrollingElement, rect = footer.getBoundingClientRect()
       const flowBoxes = element => {
@@ -87,6 +88,14 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
         maxScroll: page.scrollHeight - page.clientHeight, scroll: page.scrollTop, windowScrollOwner: page === document.documentElement,
         footerBottom: rect.bottom, viewportBottom: innerHeight }
     })()`)
+    const metrics = await wait(async () => {
+      const current = await measure()
+      if (current.maxScroll - current.scroll > 1) {
+        await evaluate("window.scrollTo({ top: document.scrollingElement.scrollHeight, behavior: 'instant' })")
+        return false
+      }
+      return current.gap >= 7 && current
+    }, label + ' last content clears footer at its settled height')
     assert.equal(metrics.windowScrollOwner, true)
     assert.equal(metrics.parentPadding, '0px')
     assert.equal(metrics.margin, '0px')
@@ -322,6 +331,20 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
     await dialogClick('확인')
     await notOpen()
   }
+  const finishRemainingWeight = async () => {
+    if (await evaluate(`[...document.querySelectorAll('footer button')].some(button => button.textContent.trim() === '운동 시작하기')`)) {
+      await click('운동 시작하기')
+    }
+    const remaining = await evaluate(`[...document.querySelectorAll('[data-swipe-current] [data-set-input]')]
+      .filter(node => !node.querySelector('[data-wheel-value]')?.closest('[data-wheel-readout]'))
+      .map(node => Number(node.dataset.setInput))`)
+    assert.ok(remaining.length)
+    for (const [index, ordinal] of remaining.entries()) {
+      await setRep(ordinal, '8')
+      await click(ordinal + '세트 완료', 'textContent', 'footer button')
+      if (index < remaining.length - 1) await click('휴식 종료')
+    }
+  }
   const rowContains = (ordinal, text) => evaluate(`[...document.querySelectorAll('[role=row]')][${ordinal}].innerText.includes(${JSON.stringify(text)})`)
   const assertSetReps = async (ordinal, value, completed) => {
     assert.deepEqual(await evaluate(`(() => {
@@ -465,7 +488,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
       fields.map(e => getComputedStyle(e).fontSize),
       fields.every(e => e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().height < 23),
       controls.map(e => getComputedStyle(e).borderTopWidth),
-      controls.every(e => e.getBoundingClientRect().height >= 44 && e.getBoundingClientRect().width >= 44)]
+      controls.every(e => e.offsetHeight >= 44 && e.offsetWidth >= 44)]
   })()`), ['12px', '4px', true, ['13px', '13px', '13px'], true, ['0px', '0px', '0px'], true])
   await press('1세트 이번 반복 횟수 증가')
   assert.equal(await evaluate(`document.querySelector('[aria-label="1세트 이번 반복 횟수"] > button:nth-child(2)').textContent`), '9회')
@@ -818,6 +841,12 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await openList()
   await click('벤치 프레스', 'textContent', dialog + ' strong')
   await click('운동·세트 편집')
+  assert.equal(await evaluate(`!!document.querySelector('[data-click-action$=":add-cardio"]')`), false,
+    'the current workout still has unfinished weight sets')
+  await click('편집 닫기')
+  await press('이전 운동 · 랫 풀다운')
+  await wait(async () => (await title()).includes('랫 풀다운'), 'previous weight exercise')
+  await finishRemainingWeight()
   await click('+ 유산소 추가')
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('dialog[open][data-editor-dialog]')).paddingBottom`), '16px')
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('dialog[open] form')).paddingBottom`), '0px')
@@ -1045,7 +1074,10 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await set(scenario, 'workout-weight')
   await click('운동 시작')
   await click('준비운동 완료')
-  await click('운동·세트 편집')
+  await finishRemainingWeight()
+  await click('다음 종목으로')
+  await wait(async () => (await title()).includes('레그 컬'), 'second weight exercise before adding cardio')
+  await finishRemainingWeight()
   const openCardio = async (number, type, name) => {
     await click('+ 유산소 추가')
     await dialogClick(type)
@@ -1080,7 +1112,8 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await click('현재 종목 제외')
   await dialogClick('종목 제외')
   await notOpen()
-  await click('운동·세트 편집')
+  await openList()
+  await click('벤치 프레스', 'textContent', dialog + ' strong')
   await openCardio('03', '달리기', '러닝머신')
   await saveCardio()
   await openList()

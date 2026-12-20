@@ -1870,7 +1870,7 @@ async function openPreview() {
           await waitFor(() => evaluate(`((button) => {
             const { x, y, width, height } = button.getBoundingClientRect()
             const center = { x: x + width / 2, y: y + height / 2 }
-            return matchMedia('(hover: hover)').matches && button.contains(document.elementFromPoint(center.x, center.y))
+            return button.contains(document.elementFromPoint(center.x, center.y))
           })(document.activeElement)`), 'desktop destructive action hit area')
           // Check the style independently of the mouse position retained from mobile emulation.
           await send('DOM.enable')

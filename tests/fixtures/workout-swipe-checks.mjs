@@ -148,7 +148,11 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
   }
   const signature = selector => evaluate(`(() => {
     const pane = document.querySelector(${JSON.stringify(selector)}), rect = pane.getBoundingClientRect()
-    return { text: pane.textContent.replace(/\\s+/g, ' ').trim(), width: rect.width, height: rect.height,
+    const names = 'button[aria-label$="세트 완료"], button[aria-label$="세트 완료 취소"]'
+    const copy = pane.cloneNode(true)
+    for (const mark of copy.querySelectorAll('button[aria-label$="세트 완료"] [aria-hidden="true"]')) mark.remove()
+    return { text: copy.textContent.replace(/\\s+/g, ' ').trim(), width: rect.width, height: rect.height,
+      completion: [...pane.querySelectorAll(names)].map(button => [button.ariaLabel, button.hasAttribute('data-done')]),
       layout: [...pane.querySelectorAll('h1, h2, .app-card')].map(node => {
         const box = node.getBoundingClientRect()
         return [box.width, box.height, Math.round(box.top - rect.top), getComputedStyle(node).fontSize]
@@ -197,7 +201,7 @@ export async function verifyExerciseSwipe({ origin, send, evaluate, wait, click,
         const swipeScroll = await beginScrollTrace(50)
         assert.ok(swipeScroll >= 49, 'the swipe begins below the workout header')
         const distance = Math.ceil((await point()).width * 0.42)
-        await drag(distance, { pause: 0 })
+        await drag(distance, { during: async () => {} })
         await show(1, '벤치 프레스', 4)
         await verifyScroll(swipeScroll)
         if (process.env.OVERLOAD_TEST_PROFILE === '1') console.info('WORK07_SCROLL', width, buttonScroll, swipeScroll, await scroll())
