@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.52', date: '2026-12-22', notes: [
+    { title: '운동 진행', items: ['일반·디로딩에서 웨이트를 시작하면 진행 중량 카드로 더 빠르게 이동해요.'] },
+  ] },
   { version: '0.15.51', date: '2026-12-22', notes: [
     { title: '디로딩', items: ['처음 로그인하면 기기 시간대로 운동 날짜가 자동 설정돼요.', '홈과 디로딩 상세에서 초기 누적 0주를 확인할 수 있어요.'] },
   ] },

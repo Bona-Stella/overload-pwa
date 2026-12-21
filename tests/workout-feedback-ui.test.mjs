@@ -218,12 +218,14 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         const result = await wait(async () => {
           const current = await alignment()
           const elapsed = current.calls.at(-1)?.time - current.calls[0]?.time
-          const settled = reduced || elapsed >= 350 && current.now - current.calls[0].time >= 450
+          const settled = reduced || elapsed >= 200 && current.now - current.calls[0].time >= 300
           return current.calls.length && settled && Math.abs(current.gap - 8) <= 1 ? current : false
         })
         assert.ok(result.calls.every(({ collapsed, afterEdit, activeLayout }) => collapsed && afterEdit && !activeLayout))
         if (reduced) assert.equal(result.calls.length, 1)
         else {
+          const elapsed = result.calls.at(-1).time - result.calls[0].time
+          assert.ok(elapsed <= 340, `250ms start scroll took ${elapsed.toFixed(1)}ms between scroll frames`)
           assert.ok(result.calls.length > 5, 'the document moves across multiple frames')
           assert.ok(result.calls[0].top < result.expected / 2)
           assert.ok(result.calls.every(({ top }, i) => !i || top >= result.calls[i - 1].top && top <= result.expected + 1))
@@ -326,7 +328,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
           window.scrollTo({ top: 12, behavior: 'instant' })
           return scrollY
         })()`)
-        await evaluate('new Promise(resolve => setTimeout(resolve, 475))')
+        await evaluate('new Promise(resolve => setTimeout(resolve, 325))')
         assert.equal(await evaluate('scrollY'), interruptedTop, 'manual scrolling stops an in-flight start scroll')
       } finally {
         await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom: 0 } })
