@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useScreenHistory, navigateToCurrentTabRoot } from '../../app/navigation.ts'
 import { useAccountTier } from '../auth/context.ts'
+import { deviceTimeZone } from '../statistics/weekly-schedule.ts'
 import { usePageRead } from '../../app/usePageRead.ts'
 import { newId } from '../../id.ts'
 import { boundaryError } from '../home/load.ts'
@@ -171,8 +172,11 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
     }
   }
   function setting(value: HomeAnalysis, enabled: boolean) {
-    return run('setting', (scope, signal) => api.setting(scope, value, enabled,
-      value.timeZone ?? training.schedule?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone, signal),
+    return run('setting', (scope, signal) => {
+      const zone = value.timeZone ?? training.schedule?.timeZone ?? deviceTimeZone()
+      if (!zone) throw { code: 'AWAITING_TIME_ZONE' }
+      return api.setting(scope, value, enabled, zone, signal)
+    },
       result => training.publishAnalysis(result), () => training.refresh())
   }
   async function savePolicy(version: string, values: DeloadPolicyValues) {
@@ -190,14 +194,6 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
       training.publishAnalysis(result)
     })
     return policy
-  }
-  function setTimeZone(value: HomeAnalysis | undefined) {
-    return run('time-zone', async (scope, signal) => {
-      const analysis = value ?? await api.analysis(scope, signal)
-      if (analysis.timeZone) return analysis
-      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
-      return api.setting(scope, analysis, analysis.enabled, timeZone, signal)
-    }, result => training.publishAnalysis(result), () => training.refresh())
   }
   function start(preview: Preview) {
     const options = { ...preview.choice, dataGeneration: preview.dataGeneration, presetId: preview.source.presetId, previewToken: preview.previewToken }
@@ -269,7 +265,7 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
     clearIssue: () => setIssue(null),
     startUncertain: startUncertain && !!fixedStart.current, changeUncertain: fixedChange.current ? changeUncertain : null,
     preparingStartHome, finishStartHome,
-    setting, savePolicy, reviewPolicy, setTimeZone, start, retryStart: () => retryStart.current?.(), rememberEligibility: (value: EligibilityView) => setDetails({ owner, key, value }),
+    setting, savePolicy, reviewPolicy, start, retryStart: () => retryStart.current?.(), rememberEligibility: (value: EligibilityView) => setDetails({ owner, key, value }),
     returnToGeneral: (period: Period) => run('return', async (scope, signal) => {
       if (!await prepareTransition(scope) || signal.aborted || !current(scope)) throw { code: 'KNOWN_UNSAVED' }
       return api.returnToGeneral(scope, period.id, signal)

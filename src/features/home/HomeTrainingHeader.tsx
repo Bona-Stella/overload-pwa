@@ -3,11 +3,11 @@ import { Button } from '../../components/ui.tsx'
 import { StatusDot } from '../../components/common-ui/StatusIndicator.tsx'
 import type { HomeAnalysis, HomeProtection } from '../deload/api.ts'
 import { DeloadGauge } from '../deload/DeloadGauge.tsx'
-import { deloadProgress } from '../deload/presentation.ts'
+import { deloadProgress, deloadStatusLabel, weeksLabel } from '../deload/presentation.ts'
 import styles from './Home.module.css'
 
-export function HomeTrainingHeader({ analysis, protection, day, generalView = false, onOpen, onToggle, onReturn, opening, pending }: {
-  analysis?: HomeAnalysis; protection?: HomeProtection; day?: number; generalView?: boolean
+export function HomeTrainingHeader({ analysis, analysisPending, protection, day, generalView = false, onOpen, onToggle, onReturn, opening, pending }: {
+  analysis?: HomeAnalysis; analysisPending?: boolean; protection?: HomeProtection; day?: number; generalView?: boolean
   onOpen?: () => void; onToggle?: () => void; onReturn?: () => void; opening?: boolean; pending?: boolean
 }) {
   const gauge = analysis?.enabled && !protection
@@ -15,18 +15,22 @@ export function HomeTrainingHeader({ analysis, protection, day, generalView = fa
   const statusLabel = protection ? protection === 'COMPLETED' ? '디로딩 완료'
     : '디로딩' + (day ? ' · ' + day + '일차' : '')
     : null
-  const gaugeLabel = gauge ? gauge.label ?? '누적 미확정' : null
+  const waitingForZone = analysis?.calculationStatus === 'AWAITING_TIME_ZONE'
+  const gaugeLabel = analysis?.calculationStatus === 'INITIAL' && gauge?.label && !analysis.displayWeeks
+    ? `누적 ${weeksLabel(analysis.epochInitialWeeks)}주`
+    : gauge?.label ?? (waitingForZone ? null : gauge && analysis ? deloadStatusLabel[analysis.calculationStatus] : null)
   const analysisRunning = analysis?.enabled && analysis.calculationStatus !== 'PAUSED'
     && analysis.calculationStatus !== 'AWAITING_TIME_ZONE' && analysis.calculationStatus !== 'DISABLED'
   const recommended = !protection && gauge && analysis?.recommendationReady
   const label = [statusLabel, gaugeLabel].filter(Boolean).join(' · ')
+  const track = gauge ?? (!analysis && analysisPending && !protection ? { fill: 0 } : null)
   const content = <>
     <span><DeloadMoon tone={protection || analysisRunning && gauge?.aboveHalf ? 'deload' : 'normal'} /></span>
     {label && <b>{label}</b>}
     {recommended && <small className={styles.trainingRecommended}>추천</small>}
-    {gauge && <DeloadGauge {...gauge} />}
+    {track && <DeloadGauge {...track} />}
   </>
-  return <div className={gauge ? styles.trainingGauge : styles.trainingEntry} data-training-protection={protection}>
+  return <div className={track ? styles.trainingGauge : styles.trainingEntry} data-training-protection={protection}>
     {onOpen ? <Button variant="quiet" className={styles.trainingButton} loading={opening} pending={pending}
       aria-label={'디로딩 상세' + (label ? ' · ' + label : analysis?.enabled === false ? ' · 분석 꺼짐' : '') + (recommended ? ' · 추천' : '')}
       onClick={onOpen}>{content}</Button> : <span className={styles.trainingButton}>{content}</span>}

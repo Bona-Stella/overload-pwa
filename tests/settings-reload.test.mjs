@@ -175,6 +175,12 @@ test('F-74 routine file settings preserve preview navigation and original import
 test('F-75 deletion settings share a layout and keep independent export and confirmation flows', { timeout: 60_000 }, t => runSettingsBrowser(t, 'data-removal'))
 test('F-76 modal opening frames preserve ready content, scroll and focus', { timeout: 60_000 }, t => runSettingsBrowser(t, 'modal-frames'))
 test('Deload detail restores history and renders the server decisions at desktop and mobile widths', { timeout: 100_000 }, t => runSettingsBrowser(t, 'deload-detail'))
+test('Authenticated home resolves an unset analysis time zone once and keeps server settings on reentry',
+  { timeout: 100_000 }, t => runSettingsBrowser(t, 'analysis-time-zone'))
+test('Archived new account captures the previous deload entry', { timeout: 60_000 }, t => {
+  const archived = process.env.OVERLOAD_TIME_ZONE_BASELINE
+  return archived ? runSettingsBrowser(t, 'analysis-time-zone', archived) : t.skip('Requires the archived review release')
+})
 test('WORK 09 production shell saves its scoped deload settings and returns to Settings', { timeout: 90_000 }, t => runSettingsBrowser(t, 'deload-policy'))
 test('Deload preview confirms routine reorder and starts workout and rest plans in Chromium', { timeout: 100_000 }, t => runSettingsBrowser(t, 'deload-preview'))
 test('WORK 12 settings support preserves its origin and opens help and release documents', { timeout: 90_000 }, t => runSettingsBrowser(t, 'support'))
@@ -200,7 +206,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
   const evidence = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_EVIDENCE
     : mode === 'app-update' ? process.env.OVERLOAD_APP_UPDATE_EVIDENCE
     : mode === 'deload-detail' ? process.env.OVERLOAD_DELOAD_DETAIL_EVIDENCE
-      : mode === 'deload-preview' ? process.env.OVERLOAD_DELOAD_PREVIEW_EVIDENCE : undefined
+      : mode === 'deload-preview' ? process.env.OVERLOAD_DELOAD_PREVIEW_EVIDENCE
+        : mode === 'analysis-time-zone' ? process.env.OVERLOAD_TIME_ZONE_EVIDENCE : undefined
   const baseline = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE : undefined
   let directory
   const recoveryUpdate = mode === 'app-update-recovery'
@@ -263,6 +270,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
   const previewToday = deloadToday
   const deloadDates = datesFrom(deloadToday)
   const previewMode = mode === 'deload-preview'
+  const timeZoneReview = mode === 'analysis-time-zone'
+  let timeZoneReviewSession = { userId: scope.userId, tier: 'FREE' }
   const previews = [], deloadStarts = []
   let rejectNextDeloadStart = false
   let loseDeloadStart = false
@@ -273,8 +282,15 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
     ...Array.from({ length: 8 }, (_, index) => ({ ...extraRoutine, id: crypto.randomUUID(), name: `하체 루틴 ${index + 1}`, tag: 'LEGS' }))]
   const importWrites = []
   let lastImport
-  let deloadAnalysis = analysisFixture(previewMode ? undefined : { timeZone: null })
+  const unsetEligibility = eligibilityFixture(null, { eligible: false, timeZone: null, recentActual: false,
+    afterPreviousCompletion: false, todayClear: false, activeSessionClear: false, reasons: ['AWAITING_TIME_ZONE'], revision: 'UNAVAILABLE' })
+  const noRecentEligibility = eligibilityFixture(deloadToday, { eligible: false, recentActual: false,
+    reasons: ['RECENT_GENERAL_ACTIVITY_REQUIRED'] })
+  let scheduleZone = timeZoneReview ? null : 'Asia/Seoul'
+  let deloadAnalysis = analysisFixture(timeZoneReview ? { timeZone: null, calculationStatus: 'AWAITING_TIME_ZONE' } : undefined)
   let deloadEligibility = { ...scope, activePeriod: false, eligibility: eligibilityFixture(deloadToday) }
+  if (timeZoneReview) deloadEligibility.eligibility = unsetEligibility
+  let timeZoneFault
   let deloadPeriod = null
   let periodSessions = []
   const scheduleWrites = []
@@ -480,6 +496,23 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         for await (const chunk of req) chunks.push(chunk)
         const settings = JSON.parse(Buffer.concat(chunks).toString('utf8'))
         deloadSettings.push(settings)
+        if (timeZoneFault) {
+          const fault = timeZoneFault
+          timeZoneFault = undefined
+          if (fault === 'unavailable') return res.writeHead(503, { 'content-type': 'application/json' }).end('{"code":"DELOAD_DATA_UNAVAILABLE"}')
+          if (fault === 'version') return res.writeHead(409, { 'content-type': 'application/json' }).end('{"code":"DELOAD_VERSION_CONFLICT"}')
+          if (fault === 'lost-ack') {
+            deloadAnalysis = { ...deloadAnalysis, timeZone: settings.timeZone, version: '1', calculationStatus: 'INITIAL' }
+            deloadEligibility.eligibility = { ...noRecentEligibility, timeZone: settings.timeZone }
+            res.writeHead(200, { 'content-type': 'application/json', 'content-length': '128' })
+            res.write('{')
+            await delay(50)
+            return res.destroy()
+          }
+        }
+        if (deloadAnalysis.timeZone === null && (timeZoneReview || mode === 'deload-detail')) {
+          deloadEligibility.eligibility = { ...(timeZoneReview ? noRecentEligibility : eligibilityFixture(deloadToday)), timeZone: settings.timeZone }
+        }
         deloadAnalysis = analysisFixture({ ...deloadAnalysis, enabled: settings.enabled, timeZone: settings.timeZone,
           version: String(Number(deloadAnalysis.version) + 1), calculationStatus: settings.enabled ? 'INITIAL' : 'DISABLED' })
         return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(deloadAnalysis))
@@ -519,14 +552,14 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         return res.writeHead(503, { 'content-type': 'application/json' }).end('{"code":"TEMPORARILY_UNAVAILABLE"}')
       }
       const data = {
-        [api + 'auth/session']: sessionStatus === 200 ? { userId: scope.userId, tier: 'FREE' } : { code: 'AUTHENTICATION_REQUIRED' },
+        [api + 'auth/session']: sessionStatus === 200 ? timeZoneReviewSession : { code: 'AUTHENTICATION_REQUIRED' },
         [api + 'auth/csrf']: { headerName: 'X-CSRF-TOKEN', token: 'isolated-a06' },
         [api + 'auth/identities']: { identities: [] },
         [api + 'auth/reauth/email/contact']: { status: 'VERIFIED', maskedEmail: 'f•••@e•••.test', emailLoginLinked: false,
           emailProof: mode === 'data-removal' || mode === 'modal-frames' ? { valid: true, verifiedAt: new Date(now - 30_000).toISOString(),
             checkedAt: new Date(now).toISOString(), expiresAt: new Date(now + 570_000).toISOString() } : undefined },
         [devicesPath]: { userId: scope.userId, currentDeviceId: null, devices: [] },
-        [routinesPath]: { ...scope, routines: routineFiles?.routines ?? (previewMode ? importSources : mode === 'deload-detail' ? [...bootstrap.routines, extraRoutine] : bootstrap.routines) },
+        [routinesPath]: { ...scope, routines: routineFiles?.routines ?? (previewMode ? importSources : timeZoneReview ? [] : mode === 'deload-detail' ? [...bootstrap.routines, extraRoutine] : bootstrap.routines) },
         [routinesPath + '/' + routine.id]: routine,
         [memoPath]: { ...scope, version: '1', text: '첫 화면 메모', updatedAt: new Date(now).toISOString() },
         [api + 'workout-settings']: bootstrap.settings,
@@ -537,7 +570,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         [api + 'workout-sessions/active']: { ...scope, session: active },
         [api + 'workout-sessions/' + session().id]: active,
         [api + 'weekly-schedule']: { dataGeneration: scope.dataGeneration, stateVersion: '0', activePresetId: OTHER,
-          timeZone: 'Asia/Seoul', appliedScheduleVersion: null, appliedAt: null, autoEnabled: false, nextRotationAt: null,
+          timeZone: scheduleZone, appliedScheduleVersion: null, appliedAt: null, autoEnabled: false, nextRotationAt: null,
           presets: [{ id: OTHER, name: '검수 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false,
             assignments: previewMode ? originalDays.map(dayOfWeek => ({ dayOfWeek, routineId: routine.id })) : [] },
             ...(mode === 'deload-detail' ? [{ id: planningPreset, name: '운동 배정 일정', displayOrder: 2, presetVersion: '0', rotationIncluded: false,
@@ -568,8 +601,11 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       }
       const status = path === sessionPath ? sessionStatus : data[path] === undefined || req.method !== 'GET' ? 404 : 200
       return res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
-        .end(JSON.stringify(data[path] ?? { code: 'NOT_FOUND' }, (key, value) =>
-          serverGeneration !== undefined && key === 'dataGeneration' ? serverGeneration : value))
+        .end(JSON.stringify(data[path] ?? { code: 'NOT_FOUND' }, (key, value) => {
+          if (serverGeneration !== undefined && key === 'dataGeneration') return serverGeneration
+          if (timeZoneReview && key === 'userId' && value === scope.userId) return timeZoneReviewSession.userId
+          return value
+        }))
     }
     if (req.headers['sec-fetch-dest'] === 'document') documents++
     if (activationOrder && path === '/fixture/finish-activation') {
@@ -759,6 +795,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       await send('Runtime.enable')
       await send('Network.enable')
       if (mode === 'deload-detail') await send('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Seoul' })
+      if (timeZoneReview) await send('Emulation.setTimezoneOverride', { timezoneId: 'America/Los_Angeles' })
     }
     const onMessage = ({ data }) => {
       const event = JSON.parse(data)
@@ -2620,6 +2657,126 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       return
     }
 
+    if (timeZoneReview) {
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+      const header = `document.querySelector('button[aria-label^="디로딩 상세"]')`
+      const detail = `document.querySelector('[data-deload-entry]')`
+      const waitText = (element, copy) => until(() => evaluate(`${element}?.innerText.includes(${JSON.stringify(copy)})`), copy)
+      const open = async () => {
+        await until(() => evaluate(`(() => { const button = ${header}; if (!button?.checkVisibility() || button.disabled) return false; button.click(); return true })()`), 'open deload detail')
+        await until(() => evaluate(`!!${detail}`), 'deload detail visible')
+      }
+      const reloadHome = async () => {
+        await evaluate(`${detail}?.querySelector('[aria-label="홈으로"]')?.click()`)
+        await until(() => evaluate(`${header}?.checkVisibility()`), 'home visible')
+        const previous = (await snapshot()).origin
+        await browserReload()
+        await afterNavigation(previous)
+        await ready()
+      }
+      const unset = () => {
+        scheduleZone = null
+        deloadAnalysis = analysisFixture({ timeZone: null, calculationStatus: 'AWAITING_TIME_ZONE' })
+        deloadEligibility.eligibility = unsetEligibility
+      }
+      const expected = { dataGeneration: scope.dataGeneration, expectedVersion: '0', enabled: true, timeZone: 'America/Los_Angeles' }
+      if (archived) {
+        await nav()
+        await ready()
+        await waitText(header, '누적 미확정')
+        await capture('before-home')
+        await open()
+        await waitText(detail, '현재 기기 시간으로 설정')
+        await capture('before-deload-detail')
+        assert.deepEqual(deloadSettings, [])
+        return
+      }
+      const releaseWrite = hold('PUT ' + analysisPath + '/settings')
+      await nav()
+      await ready()
+      const writes = () => requests.filter(row => row.method === 'PUT' && row.path === analysisPath + '/settings').length
+      await until(() => writes() === 1, 'automatic write')
+      await evaluate(`window.dispatchEvent(new Event('pageshow'))`)
+      await open()
+      await waitText(detail, '운동 날짜를 확인하고 있어요.')
+      assert.doesNotMatch(await evaluate(`${detail}.innerText`), /시간대 미확정|현재 기기 시간으로 설정|확인하지 못했어요/)
+      assert.equal(writes(), 1)
+      releaseWrite()
+      await waitText(detail, '0 / 8주')
+      await waitText(detail, '유효 훈련 주수가 자동으로 집계돼요.')
+      await capture('after-deload-detail')
+      assert.deepEqual(deloadSettings, [expected])
+      await evaluate(`${detail}.querySelector('[aria-label="홈으로"]').click()`)
+      await waitText(header, '누적 0주')
+      await capture('after-home')
+
+      await send('Emulation.setTimezoneOverride', { timezoneId: 'Europe/Paris' })
+      deloadAnalysis = { ...deloadAnalysis, calculationStatus: 'CONFIRMED', confirmedWeeks: { numerator: '19', denominator: '4' } }
+      await reloadHome()
+      await waitText(header, '4.7/8주')
+      assert.equal(writes(), 1)
+      assert.equal(deloadAnalysis.timeZone, 'America/Los_Angeles')
+
+      unset()
+      scheduleZone = 'America/New_York'
+      deloadAnalysis = { ...deloadAnalysis, enabled: false, calculationStatus: 'DISABLED', version: '5' }
+      await reloadHome()
+      await until(() => deloadSettings.length === 2, 'existing OFF account without a time zone')
+      assert.deepEqual(deloadSettings.at(-1), { ...expected, expectedVersion: '5', enabled: false, timeZone: 'America/New_York' })
+      assert.equal(deloadAnalysis.enabled, false)
+      await open()
+      await waitText(detail, '분석이 꺼져 있습니다.')
+
+      unset()
+      timeZoneFault = 'lost-ack'
+      await reloadHome()
+      await waitText(header, '누적 0주')
+      assert.equal(writes(), 3, JSON.stringify(deloadSettings))
+      assert.equal(deloadAnalysis.timeZone, 'Europe/Paris')
+
+      unset()
+      timeZoneFault = 'unavailable'
+      await reloadHome()
+      await open()
+      await waitText(detail, '운동 날짜를 확인하지 못했어요.')
+      assert.equal(writes(), 4)
+      await evaluate(`window.dispatchEvent(new Event('online'))`)
+      await waitText(detail, '0 / 8주')
+      assert.equal(writes(), 5)
+
+      unset()
+      const releaseConflict = hold('PUT ' + analysisPath + '/settings')
+      await reloadHome()
+      await until(() => writes() === 6, 'contending time zone request')
+      timeZoneFault = 'version'
+      deloadAnalysis = analysisFixture({ timeZone: 'America/Toronto', enabled: false, calculationStatus: 'DISABLED', version: '2' })
+      deloadEligibility.eligibility = { ...noRecentEligibility, timeZone: deloadAnalysis.timeZone }
+      releaseConflict()
+      await open()
+      await waitText(detail, '분석이 꺼져 있습니다.')
+      assert.equal(writes(), 6)
+      assert.equal(deloadAnalysis.timeZone, 'America/Toronto')
+
+      unset()
+      serverGeneration = (BigInt(scope.dataGeneration) + 1n).toString()
+      deloadAnalysis.dataGeneration = serverGeneration
+      await reloadHome()
+      await waitText(header, '누적 0주')
+      assert.deepEqual(deloadSettings.at(-1), { ...expected, dataGeneration: serverGeneration, timeZone: 'Europe/Paris' })
+      assert.equal(writes(), 7)
+
+      unset()
+      deloadAnalysis.displayWeeks = { numerator: '6', denominator: '1' }
+      timeZoneReviewSession = { userId: OTHER, tier: 'TEST', publicDemo: true, deviceId: DEVICE }
+      await reloadHome()
+      await waitText(header, '6/8주')
+      await evaluate(`window.dispatchEvent(new Event('online'))`)
+      await open()
+      await waitText(detail, '6 / 8주')
+      assert.equal(writes(), 7)
+      return
+    }
+
     if (mode === 'deload-detail') {
       await nav()
       await ready()
@@ -2809,7 +2966,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       result = await loaded('시작 가능')
       assert.equal(result.fill, null)
       assert.doesNotMatch(result.text, /\d+ \/ 8주/)
-      assert.match(result.text, /누적 미확정/)
+      assert.match(result.text, /집계 대기/)
 
       deloadEligibility.eligibility = eligibilityFixture(deloadToday, { recentActual: false, afterPreviousCompletion: false })
       deloadAnalysis = analysisFixture({ displayWeeks: { numerator: '6', denominator: '1' }, calculationStatus: 'PAUSED' })
@@ -2829,22 +2986,16 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       })
       deloadAnalysis = analysisFixture({ timeZone: null, calculationStatus: 'AWAITING_TIME_ZONE' })
       await reloadDetail()
-      result = await loaded('시간대 미확정')
-      assert.equal(result.disabled, true)
-      assert.deepEqual(result.checks, [])
-      assert.match(result.text, /운동 날짜 설정이 필요해요\./)
-
-      deloadEligibility.eligibility = eligibilityFixture(deloadToday)
-      await evaluate(`[...${entry}.querySelectorAll('button')].find(button => button.textContent.trim() === '현재 기기 시간으로 설정').click()`)
       result = await loaded('시작 가능')
+      assert.doesNotMatch(result.text, /시간대 미확정|현재 기기 시간으로 설정/)
       assert.equal(result.checked, 'true')
-      assert.equal(requests.filter(row => row.document === documents && row.path === deloadPath + '/eligibility').length, 2)
       assert.deepEqual(deloadSettings, [{ dataGeneration: scope.dataGeneration, expectedVersion: '0', enabled: true, timeZone: 'Asia/Seoul' }])
+      const eligibilityReads = requests.filter(row => row.document === documents && row.path === deloadPath + '/eligibility').length
       await evaluate(`${entry}.querySelector('[role=switch]').click()`)
       await until(async () => (await entryRead())?.checked === 'false', 'analysis switch remains independent')
       result = await loaded('시작 가능')
       assert.equal(result.checked, 'false')
-      assert.equal(requests.filter(row => row.document === documents && row.path === deloadPath + '/eligibility').length, 2)
+      assert.equal(requests.filter(row => row.document === documents && row.path === deloadPath + '/eligibility').length, eligibilityReads)
       assert.deepEqual(deloadSettings.at(-1), { dataGeneration: scope.dataGeneration, expectedVersion: '1', enabled: false, timeZone: 'Asia/Seoul' })
       assert.equal(result.fill, null)
       assert.doesNotMatch(result.text, /훈련 주기 현황|유효 주/)

@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.51', date: '2026-12-22', notes: [
+    { title: '디로딩', items: ['처음 로그인하면 기기 시간대로 운동 날짜가 자동 설정돼요.', '홈과 디로딩 상세에서 초기 누적 0주를 확인할 수 있어요.'] },
+  ] },
   { version: '0.15.50', date: '2026-12-22', notes: [
     { title: '운동 저장', items: [
       '연결이 잠시 끊겨도 확정한 세트와 종료 요청을 기기에 보관하고 연결이 돌아오면 다시 전송해요.',

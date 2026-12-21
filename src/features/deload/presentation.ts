@@ -36,6 +36,12 @@ export function analysisWeeks(analysis?: HomeAnalysis) {
   return analysis?.confirmedWeeks ?? (analysis?.calculationStatus === 'INITIAL' ? analysis.epochInitialWeeks : null)
 }
 
+export const deloadStatusLabel: Record<HomeAnalysis['calculationStatus'], string> = {
+  DISABLED: '분석 꺼짐', AWAITING_TIME_ZONE: '운동 날짜 확인 중', INITIAL: '초기 누적',
+  PAUSED: '누적 일시 정지', CONFIRMED: '누적 확정', AWAITING_REVIEW: '주간 판정 대기',
+  PENDING: '집계 대기', RECALCULATING: '다시 계산 중',
+}
+
 export function deloadProgress(analysis?: HomeAnalysis) {
   if (!analysis || !analysis.enabled && !analysis.displayWeeks) return null
   const weeks = analysis.displayWeeks ?? analysisWeeks(analysis)

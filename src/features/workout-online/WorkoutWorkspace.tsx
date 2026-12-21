@@ -594,7 +594,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     routines: visit.routines || tab === 'routines', history: visit.history || tab === 'history' })
   const dataRevision = [state.recordsRevision, state.data?.routines.map(r => r.id + ':' + r.version).join(',')].join('|')
   const overviewRevision = [dataRevision, state.overviewRevision].join(':')
-  const training = useTrainingSchedule(authentication, cardioScope, overviewRevision, controller.invalidateScope, tabReadsEnabled, auth.accountOpen)
+  const training = useTrainingSchedule(authentication, cardioScope, overviewRevision, controller.invalidateScope,
+    tabReadsEnabled, auth.accountOpen, auth.tier !== 'TEST' && !auth.publicDemoDeviceId)
   const period = training.period
   const periodDay = usePeriodDay(period)
   const periodKey = period ? [period.userId, period.dataGeneration, period.id].join(':') : null
@@ -1338,7 +1339,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const starting = opening !== null && opening.action !== 'resume'
   const activeDeloadHome = deloadView
   const prepareGeneral = activeDeloadHome && preparingGeneral === periodKey
-  const deloadHeader = <HomeTrainingHeader analysis={training.analysis} protection={training.completionRestDay ? null : period?.status ?? training.protection}
+  const deloadHeader = <HomeTrainingHeader analysis={training.analysis} analysisPending={training.analysisPending} protection={training.completionRestDay ? null : period?.status ?? training.protection}
     day={periodDay?.day} generalView={generalView} onOpen={accountReady && (!state.active || !!period && state.active.deloadPeriodId === period.id) ? deloadControls.open : undefined}
     opening={deloadControls.opening} pending={prepareGeneral || !!preparingDeload || deloadLocked}
     onToggle={period?.status === 'ACTIVE' && periodKey && !state.active ? () => {

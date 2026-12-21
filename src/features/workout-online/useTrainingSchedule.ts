@@ -5,7 +5,7 @@ import type { Scope } from './types.ts'
 import type { ScheduleCommand } from './preset-schedule.ts'
 import type { LiveSchedule } from '../statistics/weekly-schedule.ts'
 import { WeeklyScheduleApi, scheduleIssue } from '../statistics/weekly-schedule.ts'
-import { readHomeAnalysis, readHomeProtection } from '../statistics/deload-home.ts'
+import { initializeAnalysisTimeZone, readHomeAnalysis, readHomeProtection } from '../statistics/deload-home.ts'
 import type { HomeAnalysis, HomeProtection } from '../statistics/deload-home.ts'
 import type { Current, Period } from '../deload/api.ts'
 import { boundaryError, readAccessDenied } from '../home/load.ts'
@@ -21,8 +21,10 @@ type Snapshot = {
   issue?: string
   scheduleVerified: boolean
 }
+type TimeZoneAttempt = { abort: AbortController; result: Promise<HomeAnalysis>; settled: boolean }
 
-export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | null, revision: string, onInvalid: (error: unknown) => void, enabled = true, accountOpen = false) {
+export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | null, revision: string, onInvalid: (error: unknown) => void,
+  enabled = true, accountOpen = false, autoTimeZone = true) {
   const [api] = useState(() => new WeeklyScheduleApi(transport))
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
   const [analysis, setAnalysis] = useState<{ owner: string; request: string; value?: HomeAnalysis } | null>(null)
@@ -32,7 +34,12 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
   const readFlight = useRef<AbortController | null>(null)
   const periodPublication = useRef(0)
   const writeFlight = useRef<AbortController | null>(null)
+  const timeZoneAttempt = useRef<TimeZoneAttempt | null>(null)
   const refresh = useCallback(() => setReload(value => value + 1), [])
+  const recheckTimeZone = useCallback(() => {
+    if (timeZoneAttempt.current?.settled) timeZoneAttempt.current = null
+    refresh()
+  }, [refresh])
   const userId = scope?.userId, dataGeneration = scope?.dataGeneration
   const owner = userId && dataGeneration !== undefined ? userId + ':' + dataGeneration : null
   const request = [owner, revision, reload].join('|')
@@ -46,6 +53,10 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
     writeFlight.current?.abort()
     writeFlight.current = null
   }, [owner])
+  useEffect(() => () => {
+    timeZoneAttempt.current?.abort.abort()
+    timeZoneAttempt.current = null
+  }, [owner, enabled, autoTimeZone])
   useEffect(() => {
     if (!enabled || !owner || !userId || dataGeneration === undefined || busy) return
     const abort = new AbortController()
@@ -58,7 +69,26 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
       setSnapshot(previous => previous?.owner === owner ? { ...previous, schedule, scheduleRequest: request }
         : { owner, request: '', schedule, scheduleRequest: request, scheduleVerified: false })
     }, () => {})
-    void readWithDeadline(abort.signal, signal => readHomeAnalysis(transport, scope, signal)).then(value => {
+    void readWithDeadline(abort.signal, signal => readHomeAnalysis(transport, scope, signal)).then(async value => {
+      if (autoTimeZone && value.timeZone === null) {
+        const schedule = await scheduleRead.catch(() => undefined)
+        if (abort.signal.aborted) return
+        if (schedule) {
+          if (!timeZoneAttempt.current) {
+            const writeAbort = new AbortController()
+            const attempt: TimeZoneAttempt = { abort: writeAbort, settled: false,
+              result: initializeAnalysisTimeZone(transport, scope, value, schedule.timeZone, writeAbort.signal)
+                .finally(() => { attempt.settled = true }) }
+            timeZoneAttempt.current = attempt
+          }
+          try {
+            const resolved = await timeZoneAttempt.current.result
+            if (BigInt(resolved.version) > BigInt(value.version)) value = resolved
+          } catch (error) {
+            if (boundaryError(error) || readAccessDenied(error) || (error as { code?: string })?.code === 'REQUEST_SUPERSEDED') throw error
+          }
+        }
+      }
       if (!abort.signal.aborted) setAnalysis({ owner, request, value })
     }).catch(error => {
       if (abort.signal.aborted || error?.code === 'REQUEST_SUPERSEDED') return
@@ -93,24 +123,26 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
     })
     return () => abort.abort()
   // Account exit rotates the auth controller's read generation, even when the workout scope is unchanged.
-  }, [owner, userId, dataGeneration, request, api, transport, onInvalid, busy, enabled, accountOpen])
+  }, [owner, userId, dataGeneration, request, api, transport, onInvalid, busy, enabled, accountOpen, autoTimeZone])
 
   // Returning to the app can cross a server-side rotation or deload boundary.
   useEffect(() => {
     let frame = 0
     const resume = () => {
       if (frame) return
-      frame = requestAnimationFrame(() => { frame = 0; refresh() })
+      frame = requestAnimationFrame(() => { frame = 0; recheckTimeZone() })
     }
     const visible = () => { if (document.visibilityState === 'visible') resume() }
     window.addEventListener('pageshow', resume)
     document.addEventListener('visibilitychange', visible)
+    if (autoTimeZone) window.addEventListener('online', resume)
     return () => {
       cancelAnimationFrame(frame)
       window.removeEventListener('pageshow', resume)
       document.removeEventListener('visibilitychange', visible)
+      if (autoTimeZone) window.removeEventListener('online', resume)
     }
-  }, [refresh])
+  }, [autoTimeZone, recheckTimeZone])
 
   const canWrite = enabled && !!current?.schedule && current.scheduleVerified && !loading && current.protection === null && !busy
   const completionRestDay = current?.period?.returnedToGeneral === true
@@ -167,6 +199,6 @@ export function useTrainingSchedule(transport: WorkoutTransport, scope: Scope | 
     publishPeriod, publishAnalysis, periodReadVersion: current?.periodReadVersion, rotating: busy && saving?.type === 'rotate', analysis: analysis?.owner === owner ? analysis.value : undefined, loading, schedulePending, analysisPending, busy,
     canWrite, completionRestDay, hasPendingWrite: () => writeFlight.current !== null, issue: current?.issue, writeIssue: writeIssue?.owner === owner ? writeIssue.text : null,
     writeIssueTone: writeIssue?.owner === owner ? writeIssue.tone : undefined,
-    clearWriteIssue: () => setWriteIssue(null), refresh, write }
+    clearWriteIssue: () => setWriteIssue(null), refresh, recheckTimeZone, write }
 }
 export type TrainingSchedule = ReturnType<typeof useTrainingSchedule>

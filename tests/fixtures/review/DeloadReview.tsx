@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import { useScreenHistory } from '../../../src/app/navigation.ts'
@@ -15,6 +15,7 @@ import { DeloadReadOnlyNotice } from '../../../src/features/deload/DeloadReadOnl
 import { useDeloadControls } from '../../../src/features/deload/useDeloadControls.ts'
 import { HomeView } from '../../../src/features/home/HomePanel.tsx'
 import { HomeTrainingHeader } from '../../../src/features/home/HomeTrainingHeader.tsx'
+import { initializeAnalysisTimeZone } from '../../../src/features/statistics/deload-home.ts'
 import { WorkoutOnlineController } from '../../../src/features/workout-online/controller.ts'
 import type { TrainingSchedule } from '../../../src/features/workout-online/useTrainingSchedule.ts'
 import { createDeloadExample, deloadCases, reviewDays, sample } from './deload-review.ts'
@@ -65,6 +66,19 @@ function DeloadExample({ day, mode, attempt, tier, controlsBar }: {
   const [period, setPeriod] = useState<Period | undefined>(fixture.initialPeriod)
   const [workout, setWorkout] = useState(fixture.active)
   const [analysis, setAnalysis] = useState(fixture.initialAnalysis)
+  const [timeZoneRetry, retryTimeZone] = useState(0)
+  const [finishedTimeZoneRetry, setFinishedTimeZoneRetry] = useState(-1)
+  const analysisPending = fixture.initialAnalysis.timeZone === null && finishedTimeZoneRetry !== timeZoneRetry
+  useEffect(() => {
+    if (fixture.initialAnalysis.timeZone !== null) return
+    const abort = new AbortController()
+    void initializeAnalysisTimeZone(fixture.transport, scope, fixture.initialAnalysis, null, abort.signal).then(value => {
+      if (!abort.signal.aborted) setAnalysis(value)
+    }, ignore).finally(() => {
+      if (!abort.signal.aborted) setFinishedTimeZoneRetry(timeZoneRetry)
+    })
+    return () => abort.abort()
+  }, [fixture, timeZoneRetry])
   const [uncertain, setUncertain] = useState(fixture.uncertain)
   const [page, setPage] = useState<'home' | 'detail' | 'routines'>(
     period && !period.returnedToGeneral && mode !== 'automatic' ? 'home' : 'detail',
@@ -84,9 +98,9 @@ function DeloadExample({ day, mode, attempt, tier, controlsBar }: {
       setPeriod(value)
       if (value.status === 'CANCELLED') setPage('home')
     },
-    publishAnalysis: setAnalysis, refresh: ignore, analysis,
+    publishAnalysis: setAnalysis, refresh: ignore, recheckTimeZone: () => retryTimeZone(value => value + 1), analysis,
     completionRestDay: period?.status === 'COMPLETED' && period.closedDate === fixture.today,
-    loading: false, schedulePending: false, analysisPending: false,
+    loading: false, schedulePending: false, analysisPending,
     canWrite: true, rotating: false, busy: false, hasPendingWrite: () => false, write: async () => null,
     issue: undefined, writeIssue: null, writeIssueTone: undefined, clearWriteIssue: ignore,
   } satisfies TrainingSchedule

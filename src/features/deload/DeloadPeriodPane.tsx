@@ -82,7 +82,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
   const target = route && 'routine' in route ? routineList.get(route.routine) : undefined
   const formSaved = savedForm?.route === route && savedForm.version === period.version
   const stale = !!route && 'version' in route && route.version !== period.version && !formSaved
-  const issue = controls.issue && !['start', 'setting', 'time-zone'].includes(controls.issue.action) ? controls.issue.text : null
+  const issue = controls.issue && !['start', 'setting'].includes(controls.issue.action) ? controls.issue.text : null
   const periodName = shortDate(period.startDate) + ' ~ ' + shortDate(period.maximumEndDate)
   const periodPreset = [{ id: period.id, name: periodName, version: period.version, included: false,
     assignments: plans.flatMap(plan => plan.routineId ? [{ dayOfWeek: dayOfWeek(plan.plannedDate), routineId: plan.routineId }] : []) }]

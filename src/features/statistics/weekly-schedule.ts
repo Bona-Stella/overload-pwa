@@ -18,8 +18,14 @@ const root = '/api/v1/weekly-schedule'
 const nullableString = (value: unknown, guard: (x: unknown) => boolean): value is string | null =>
   value === null || typeof value === 'string' && guard(value)
 export function timeZone(value: unknown): value is string {
-  if (typeof value !== 'string' || !value) return false
+  if (typeof value !== 'string' || !value || /^[+-]/.test(value)) return false
   try { new Intl.DateTimeFormat('en', { timeZone: value }); return true } catch { return false }
+}
+export function deviceTimeZone() {
+  try {
+    const detected = Intl.DateTimeFormat().resolvedOptions().timeZone
+    return timeZone(detected) ? detected : undefined
+  } catch { return undefined }
 }
 function assignments(value: unknown): value is Assignment[] {
   return v.array(value, a => v.object(a) && Number.isInteger(a.dayOfWeek) && Number(a.dayOfWeek) >= 1 &&
@@ -66,7 +72,7 @@ export class WeeklyScheduleApi {
   }
   async write(scope: Scope, base: LiveSchedule, command: ScheduleCommand, signal: AbortSignal) {
     const version = { dataGeneration: scope.dataGeneration, expectedStateVersion: base.version }
-    const zone = { timeZone: base.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone }
+    const zone = { timeZone: base.timeZone ?? deviceTimeZone() }
     const request = async (method: string, path: string, body: object, status = 200) =>
       checked(scope, await this.transport.workoutRequest(scope.userId, root + path, method, body, signal), status)
     switch (command.type) {
