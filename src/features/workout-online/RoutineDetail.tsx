@@ -1,5 +1,6 @@
 import { Icon } from '../../components/icons/Icon.tsx'
-import { routineDelete } from '../../components/icons/common.tsx'
+import { chevronRight, routineDelete } from '../../components/icons/common.tsx'
+import { useExerciseDetails } from '../../components/search-detail-context.ts'
 import { settingsIcons } from '../../components/icons/settings.tsx'
 import { removeRetention } from '../../components/icons/routine.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
@@ -16,6 +17,7 @@ import type { SchedulePreset } from './preset-schedule.ts'
 import { dayNames } from './routine-schedule.ts'
 import type { CardioActivity, Manufacturer, Routine, StandardExercise } from './types.ts'
 import styles from './RoutineDetail.module.css'
+import commonUi from '../../components/ui.module.css'
 
 type Metric = { label: string; value: string | number | null; unit?: string; highlighted?: boolean }
 
@@ -33,6 +35,17 @@ export function ExerciseHeading({ index, name, as: Heading = 'h3' }: { index: nu
     <span className={styles.number}>{String(index + 1).padStart(2, '0')}</span>
     <span className={styles.truncate} title={name}>{name}</span>
   </Heading>
+}
+
+function RoutineExerciseHeading({ index, name, exerciseId }: { index: number; name: string; exerciseId?: string }) {
+  const open = useExerciseDetails()
+  return <div className={styles.exerciseTitleRow}>
+    <ExerciseHeading index={index} name={name} />
+    {exerciseId && open && <Button type="button" variant="quiet" shape="control" className={`${commonUi.detailAction} ${styles.exerciseDetailAction}`}
+      aria-label={`${name} 상세보기`} onClick={event => open({ exerciseId, name }, event.currentTarget, 'routine')}>
+      상세보기<Icon icon={chevronRight} />
+    </Button>}
+  </div>
 }
 
 type RoutineScheduleEntry = { id: string; name: string; number: string; days: number[] }
@@ -91,7 +104,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
         const manufacturer = placement.manufacturerId && (manufacturers.find(item => item.id === placement.manufacturerId)?.name ?? '현재 목록에 없는 제조사')
         const equipment = [placement.loadType && LOAD_LABELS[placement.loadType], manufacturer].filter(Boolean).join(' · ')
         return <Card key={placement.id} className={styles.exercise} aria-label={`웨이트 ${index + 1}`}>
-          <ExerciseHeading index={index} name={placement.exerciseName} />
+          <RoutineExerciseHeading index={index} name={placement.exerciseName} exerciseId={placement.standardExerciseId} />
           <div className={styles.metadata}>
             <span title={muscle}>{muscle}</span>
             {equipment && <span title={equipment}>{equipment}</span>}
@@ -113,7 +126,7 @@ export function RoutineDetail({ routine, exercises, activities, manufacturers, p
       {cardio.map(({ id, plan }, index) => {
         const description = cardioDescription(plan, activities)
         return <Card key={id} className={styles.exercise} aria-label={`유산소 ${index + 1}`}>
-          <ExerciseHeading index={index} name={plan.name} />
+          <RoutineExerciseHeading index={index} name={plan.name} exerciseId={plan.standardExerciseId} />
           <div className={styles.metadata}><span title={description}>{description}</span></div>
           <CardioGoalRows plan={plan} className={styles.cardioGoals} />
         </Card>

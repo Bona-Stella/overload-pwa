@@ -19,6 +19,7 @@ import type { Equipment, Manufacturer } from '../workout-online/types.ts'
 import type { WeightFocusData } from './types.ts'
 import styles from './WorkoutFlow.module.css'
 import { useFitWorkoutTitle } from './useFitWorkoutTitle.ts'
+import { WorkoutTitleAction } from './WorkoutTitleAction.tsx'
 
 function adjustKg(value: string, direction: -1 | 1, step?: 1 | 2.5) {
   try {
@@ -130,7 +131,9 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
     <section className={styles.focus}>
       <p className={styles.eyebrow}>WEIGHT</p>
       <div className={styles.focusTitle}>
-        <h1 ref={titleRef} className={styles.exerciseTitle} title={title} aria-label={title}>{title}</h1>
+        <h1 ref={titleRef} className={styles.exerciseTitle} title={title} aria-label={title}>
+          <WorkoutTitleAction key={`${weight.id}:${weight.standardId}`} exerciseId={weight.standardId} name={weight.name} title={title} preview={preview} />
+        </h1>
         <Button compact className={styles.listTrigger} onClick={preview ? undefined : onList}>종목 보기/변경</Button>
       </div>
       <p className="muted small">{description}</p>

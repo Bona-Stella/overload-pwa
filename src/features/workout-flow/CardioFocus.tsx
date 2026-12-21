@@ -19,6 +19,7 @@ import { cardioPhaseLabel } from './types.ts'
 import type { CardioDraft, CardioFocusData } from './types.ts'
 import styles from './WorkoutFlow.module.css'
 import cardioStyles from './CardioFocus.module.css'
+import { WorkoutTitleAction } from './WorkoutTitleAction.tsx'
 
 function CardioReview({ draft, activeMs, plan, previous, estimate, issue, onDraft, onCancel, preview }: {
   draft: CardioDraft; activeMs: number; plan: CardioFocusData['plan']; estimate: boolean; issue: ReactNode
@@ -79,7 +80,7 @@ export function CardioFocus({ cardio, activeMs, estimate = false, navigation, is
       <span className={cardioStyles.phase} data-phase={phase} role="status" data-workout-phase-label>
         {phase === 'paused' ? '일시정지' : phase === 'review' ? '완료 확인' : cardioPhaseLabel[phase]}
       </span>
-      <h1>{plan.name}</h1>
+      <h1><WorkoutTitleAction key={plan.standardExerciseId} exerciseId={plan.standardExerciseId} name={plan.name} preview={preview} /></h1>
     </header>
     {navigation}
     <Card className={cardioStyles.card}>

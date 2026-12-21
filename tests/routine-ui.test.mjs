@@ -968,8 +968,8 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${detail} dl')].map(e=>e.children.length)`),[3,4,4,4,1,1])
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${detail} [aria-label="CARDIO"] dt')].map(e=>e.textContent)`),['목표 시간','목표 시간'])
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${detail} .app-card')].map(e=>getComputedStyle(e).borderRadius)`),Array(7).fill(listRadius))
-    const labels = await evaluate(`['웨이트 1','유산소 1'].map(label=>{const h=document.querySelector('${detail} [aria-label="'+label+'"] h3'),m=h.nextElementSibling.firstElementChild,s=getComputedStyle(m)
-      return {font:getComputedStyle(h).fontSize,classification:m.textContent,style:[s.fontSize,s.color],gap:m.parentElement.getBoundingClientRect().top-h.getBoundingClientRect().bottom}
+    const labels = await evaluate(`['웨이트 1','유산소 1'].map(label=>{const h=document.querySelector('${detail} [aria-label="'+label+'"] h3'),row=h.parentElement,m=row.nextElementSibling.firstElementChild,s=getComputedStyle(m)
+      return {font:getComputedStyle(h).fontSize,classification:m.textContent,style:[s.fontSize,s.color],gap:m.parentElement.getBoundingClientRect().top-row.getBoundingClientRect().bottom}
     })`)
     assert.equal(labels[0].font,'17px')
     assert.equal(labels[1].font,labels[0].font)

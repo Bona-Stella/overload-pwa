@@ -131,9 +131,9 @@ export function CatalogView({ items, failed = false, message, refreshing = false
 }
 
 /** The existing standard catalog detail page, also used by search-result navigation. */
-export function CatalogDetail({exercise,onBack,headingRef,loadDetail,detailCache,instructionNote,loadVideo,reviewNote,prepared,fromCatalog}:{exercise:CatalogBrowseExercise;onBack:()=>void;headingRef:Ref<HTMLHeadingElement>;loadDetail?:DetailLoader;detailCache?:Map<string,CatalogBrowseExercise>;instructionNote?:string;loadVideo?:VideoLoader;reviewNote?:string;prepared?:CatalogBrowseExercise;fromCatalog?:boolean}){
+export function CatalogDetail({exercise,onBack,headingRef,loadDetail,detailCache,instructionNote,loadVideo,reviewNote,prepared,fromCatalog,backLabel='운동 목록으로 돌아가기'}:{exercise:CatalogBrowseExercise;onBack:()=>void;headingRef:Ref<HTMLHeadingElement>;loadDetail?:DetailLoader;detailCache?:Map<string,CatalogBrowseExercise>;instructionNote?:string;loadVideo?:VideoLoader;reviewNote?:string;prepared?:CatalogBrowseExercise;fromCatalog?:boolean;backLabel?:string}){
   return <div className={`${styles.screen} catalog-detail-page`} data-catalog-detail>
-    <RecordSubpageHeader title="운동 상세" backLabel="운동 목록으로 돌아가기" onBack={onBack} headingRef={headingRef} />
+    <RecordSubpageHeader title="운동 상세" backLabel={backLabel} onBack={onBack} headingRef={headingRef} />
     <SelectedExercise key={exercise.id} exercise={exercise} prepared={prepared} loadDetail={loadDetail} detailCache={detailCache} instructionNote={instructionNote} loadVideo={loadVideo} fromCatalog={fromCatalog} />
     {reviewNote && <p className={styles.description}>{reviewNote}</p>}
   </div>

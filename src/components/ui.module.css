@@ -1,5 +1,6 @@
 .button { font-weight: var(--type-button-weight); line-height: var(--type-control-line); min-height: 44px; padding: 11px 16px; transition: background-color .15s, border-color .15s; }
 .cardAction { font-size: 13px; }
+.button.detailAction { display: inline-flex; align-items: center; gap: 2px; padding-inline: 2px; white-space: nowrap; font-size: 13px; }
 .button.selectionAction:global(.quiet) { min-height:44px; padding:0 4px; font-size:13px; white-space:nowrap; }
 .button.selectionAction:global(.quiet):not([aria-pressed='true']) { color:var(--accent); }
 .button[data-modal-neutral] { border-width: 2px; padding: 10px 15px; }

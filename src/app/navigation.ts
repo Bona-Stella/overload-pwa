@@ -61,6 +61,17 @@ function keepsWorkoutScroll(entry: Entry) {
   return Object.entries(entry.values).some(([key, value]) => isWorkoutView(key) && !!value || isFinishSummary(key, value))
 }
 
+function traversesWorkoutExerciseDetail(target: Entry | null) {
+  if (!target || !current || window.location.pathname !== currentPath || !keepsWorkoutScroll(current)) return false
+  const before = current.values, after = target.values
+  const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter(key => JSON.stringify(before[key] ?? null) !== JSON.stringify(after[key] ?? null))
+  const [key] = changed
+  return changed.length === 1 && key.startsWith('exercise-detail:')
+    && ((before[key] ?? after[key]) as { source?: string })?.source === 'workout'
+    && (!before[key] || !after[key])
+}
+
 function activate(next: Entry, animate = true) {
   const path = window.location.pathname
   const previousEntry = current!
@@ -171,6 +182,8 @@ async function settleTraversal() {
     // The latest destination wins while a draft is being checked.
     do {
       target = requested
+      // The same workout editor and its drafts stay mounted under its read-only detail.
+      if (traversesWorkoutExerciseDetail(target)) break
       for (const [guard, key] of [...guards]) {
         if (accepted.has(guard) || !guards.has(guard)) continue
         if (key && JSON.stringify(current!.values[key]) === JSON.stringify(target?.values[key])) continue

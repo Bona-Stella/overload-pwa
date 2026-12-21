@@ -24,7 +24,7 @@ export function ExerciseSearch<T extends SearchExercise>({ exercises, onSelect, 
       onDetail={(id, event) => {
         const exercise = results.find(e => e.id === id)
         if (!exercise) return
-        const open = (trigger: HTMLButtonElement) => detail?.({ id, exerciseId: id, name: exercise.name, description: '' }, trigger)
+        const open = (trigger: HTMLButtonElement) => detail?.({ exerciseId: id, name: exercise.name }, trigger)
         if (openDetailAfterClose) { if (detail) openDetailAfterClose(open) }
         else if (!resetOnSelect) onSelect(exercise, event)
         else { onCancel?.(); open(event.currentTarget) }

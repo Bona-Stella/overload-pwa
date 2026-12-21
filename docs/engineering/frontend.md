@@ -595,6 +595,8 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+**2026-12-22 · WORK 02-A-04 · v0.15.53.** 일반·디로딩의 루틴 종목 행과 진행 중인 종목 제목을 표준 UUID로 기존 `CatalogDetail`에 연결했다. `SearchExerciseDetails`가 조회를 준비한 뒤 SPA 이력을 추가하고 원래 화면을 숨긴 채 마운트를 유지한다. 운동 상세 진입·복귀에서 편집기를 유지하고 스크롤과 포커스를 복원한다. 카탈로그 읽기 권한과 PLUS 시연 조건을 그대로 적용한다. 격리 Chromium에서 루틴·운동 상세, 키보드, 스와이프, 휴식 효과음, 유산소 타이머, IndexedDB 세트·초안·메모와 250ms 시작 스크롤 회귀를 확인했다. iPhone Safari와 설치형 PWA는 사용자 실기기 검수 대상이다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#84-루틴운동-진행에서-해당-종목-상세-사용) · [공통 검수](../../scripts/review/COMMON-REVIEW.md#work02-a04-review)
+
 **2026-12-22 · WORK 02-A-03 · v0.15.52.** 일반·디로딩의 웨이트 시작 전용 자동 스크롤을 400ms에서 250ms로 단축했다. 기구 세팅 메모 배치와 접힘이 완료되면 기존 ease-in-out으로 고정 타이머 아래 8px에 정렬한다. Chromium 집중 회귀 20건에서 일반·디로딩의 시작 시간, 8px 정렬, 수동 스크롤 개입, 동작 줄이기, 메모 보존과 세트 완료를 확인했다. TypeScript·변경 파일 ESLint·프로덕션 빌드가 통과했다. iPhone Safari와 설치형 PWA는 사용자 검수 대상이다. [현행 시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#work-h08-h10-visual) · [공통 검수](../../scripts/review/COMMON-REVIEW.md#work02-a03-review)
 
 **2026-12-22 · WORK 02-A-02 · v0.15.51.** 인증된 일반 계정의 운동 세대에서 분석 시간대가 비어 있으면 확정 일정 시간대 또는 기기 IANA 시간대를 기존 설정 API로 등록한다. 조회된 ON/OFF와 설정 버전을 보내며, 충돌과 응답 유실은 최신 조회로 확인한다. 같은 화면의 재조회는 진행 중인 등록을 공유한다. 실패 후에는 앱 복귀, 재연결 또는 상세의 재확인에서 다시 조회한다. 공개 DEMO와 TEST 계정은 기존 분석·표시 정책을 사용한다. 홈과 상세는 서버의 `INITIAL`과 목표 주수를 표시하며 미확인 누적을 0주로 바꾸지 않는다. [분석 API](../../../overload-server/docs/api/deload-analysis.md#put-apiv1deload-analysissettings) · [공통 검수](../../scripts/review/COMMON-REVIEW.md#work02-a02-review)

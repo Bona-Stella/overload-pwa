@@ -155,7 +155,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
         return <article className={`${styles.compactCard} ${highlighted ? styles.assignedCard : ''}`} key={r.id} aria-label={`${r.name} 루틴 카드`}
           data-routine-selected={selected || undefined}>
           <div className={styles.cardTop}><span className={styles.eyebrow}>ROUTINE {String(newest.findIndex(x => x.id === r.id) + 1).padStart(2, '0')}</span>{r.tag && <span className={styles.tag}>{r.tag}</span>}
-            {selection && <Button variant="quiet" shape="control" className={`${commonUi.cardAction} ${styles.detailLink}`} pending={selection.pending || !!openingRoutineId}
+            {selection && <Button variant="quiet" shape="control" className={`${commonUi.detailAction} ${styles.detailLink}`} pending={selection.pending || !!openingRoutineId}
               aria-label={`${r.name} 상세보기`} aria-busy={openingRoutineId === r.id || undefined} onClick={event => onSelect(r.id, event.currentTarget)}>
               상세보기<Icon icon={chevronRight} />
             </Button>}

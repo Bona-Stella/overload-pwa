@@ -1353,7 +1353,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const workoutPermissionIssue = editable && localSession?.status === 'ACTIVE' && !summaryPending &&
     permissionIssue === editorIdentity(localSession) ? workoutPermissionFailure : undefined
   return present(<CombinationMemoProvider session={memoSession} online={auth.status === 'authenticated' && auth.pending === null
-    && auth.userId === state.scope?.userId && !state.revalidatingScope}><SearchExerciseDetails api={api} userId={state.scope?.userId} enabled={accountReady} onInvalid={controller.invalidateScope} workout={focused}>
+    && auth.userId === state.scope?.userId && !state.revalidatingScope}><SearchExerciseDetails api={localOnly ? undefined : api} userId={state.scope?.userId}
+      enabled={accountReady || localOnly && focused} onInvalid={controller.invalidateScope} workout={focused}>
     {scopeReady && !publicDemo && conflicts && conflicts.scope === state.scope && conflicts.count > 0 && !focused && tab === 'home' &&
       <StatusNotice>종료 또는 기기 변경으로 서버 반영을 확인하지 못한 운동 {conflicts.count}건의 원본을 이 기기에 보관하고 있어요. 운동 기록에서 확인해 주세요.</StatusNotice>}
     <Toast toast={deloadOpenFeedback.toast} onDismiss={deloadOpenFeedback.dismiss} />

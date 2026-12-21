@@ -1,3 +1,4 @@
+import { SearchExerciseDetails } from '../../components/SearchExerciseDetails.tsx'
 import { cachedWorkoutSettings } from '../workout-online/workout-settings.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { navigateBack, useScreenHistory } from '../../app/navigation.ts'
@@ -80,9 +81,9 @@ export function OfflineResume({ onExitGuard, onActiveChange, onReconnect }: { on
   }
   return <section className="stack" aria-label="오프라인 운동 이어가기">
     {issue && <StatusNotice error>이 기기의 운동을 불러오지 못했습니다. 연결 상태를 확인해 주세요.</StatusNotice>}
-    {chosen && source && <CombinationMemoProvider session={memoSession} online={false}><LocalWorkoutScreen key={source.permit.sessionId + ':' + source.permit.writerEpoch} server={source.server} settings={cachedWorkoutSettings(source.workout) ?? undefined} definitions={[]} authorized={authorized} localOnly offlineRestart onExitGuard={registerExit}
+    {chosen && source && <CombinationMemoProvider session={memoSession} online={false}><SearchExerciseDetails userId={source.permit.userId} workout><LocalWorkoutScreen key={source.permit.sessionId + ':' + source.permit.writerEpoch} server={source.server} settings={cachedWorkoutSettings(source.workout) ?? undefined} definitions={[]} authorized={authorized} localOnly offlineRestart onExitGuard={registerExit}
       onHome={() => navigateBack(() => { void (async () => (await memoSession?.flushLocal()) !== false && await (exitGuard.current?.() ?? Promise.resolve(true)))().then(saved => { if (saved) setSelected(null, true) }) })}
-      accountIssue={state.issue?.message} onReconnect={onReconnect} sync={{ api, online: () => false }} /></CombinationMemoProvider>}
+      accountIssue={state.issue?.message} onReconnect={onReconnect} sync={{ api, online: () => false }} /></SearchExerciseDetails></CombinationMemoProvider>}
     {readingSource && <LoadingSkeleton layout="workout" label="이 기기에 저장된 운동을 확인하는 중입니다." />}
   </section>
 }

@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.53', date: '2026-12-22', notes: [
+    { title: '운동 상세', items: ['루틴 상세의 상세보기 버튼이나 운동 중 종목 이름을 눌러 운동 자세와 자극 근육을 확인할 수 있어요.'] },
+  ] },
   { version: '0.15.52', date: '2026-12-22', notes: [
     { title: '운동 진행', items: ['일반·디로딩에서 웨이트를 시작하면 진행 중량 카드로 더 빠르게 이동해요.'] },
   ] },

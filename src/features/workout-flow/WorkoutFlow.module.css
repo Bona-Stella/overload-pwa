@@ -24,7 +24,7 @@
 .flow:not([data-fixed-actions]) { padding-bottom: calc(var(--workout-input-space) + env(safe-area-inset-bottom) + 8px); }
 .flow:has([data-workout-memo]) { --workout-input-space: max(var(--memo-keyboard-space, 0px), var(--editor-keyboard-space, 0px)); }
 :global(html):has([data-workout-frame]:not([hidden]) [data-exercise-swipe]) { overflow-anchor: none; }
-:global(html):has([data-rest-input-blocked]) { overflow: hidden; overscroll-behavior: none; }
+:global(html):has([data-rest-input-blocked]:not([hidden] *)) { overflow: hidden; overscroll-behavior: none; }
 .flow:is([data-weight-focus], [data-cardio-focus]) { display: flex; flex-direction: column; min-block-size: max(100dvh, var(--workout-reveal-min-height, 0px)); }
 .flow h1, .summary h1 { font-size: clamp(22px, 6.5vw, 29px); line-height: 1.2; }
 .flow h2, .summary h2 { font-size: 16px; }
@@ -132,6 +132,21 @@
 .focusTitle .listTrigger { flex-shrink: 0; font-size: 11px; }
 .flow .exerciseTitle { font-size: var(--workout-title-size, clamp(22px, 6.5vw, 29px)); min-width: 0; min-height: calc(clamp(22px, 6.5vw, 29px) * 1.2); margin-bottom: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .focusTitle .exerciseTitle { margin-block: 0; }
+.flow button.titleAction:global(.quiet) {
+  min-height: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: top;
+}
+.flow button.titleAction:active { background: var(--accent-soft); }
 .equipment { display: grid; gap: 2px; align-content: center; min-width: 0; font-size: 11px; line-height: 1.4; text-align: right; color: var(--text-primary); }
 .equipment span { display: block; margin-top: 3px; }
 .exerciseNav { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; }
