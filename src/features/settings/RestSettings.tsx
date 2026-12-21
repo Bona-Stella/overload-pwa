@@ -1,3 +1,4 @@
+import { AddLabel } from '../../components/icons/Glyph.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { restBandDelete, restBandInfo } from '../../components/icons/settings.tsx'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
@@ -196,7 +197,7 @@ export function RestSettings({ settings: saved, onBack, onRequest, onExitGuard, 
             </div>
           })}
           <Button className={styles.add} aria-describedby={hint} disabled={splitEnd >= MAX_COUNT || busy && !saving}
-            pending={saving} onClick={addInterval}>+ 구간 추가</Button>
+            pending={saving} onClick={addInterval}><AddLabel>구간 추가</AddLabel></Button>
           <p className={styles.hint} id={hint}>
             <Icon icon={restBandInfo} />
             <span>구간은 1회부터 이어져요. 0초로 설정하면<br />해당 구간에서 자동으로 쉬지 않아요.</span>

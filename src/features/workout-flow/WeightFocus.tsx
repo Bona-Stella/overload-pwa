@@ -1,8 +1,9 @@
+import { AddLabel } from '../../components/icons/Glyph.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { memoChevron } from '../../components/icons/workout.tsx'
 
 import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Button, Card, Help } from '../../components/ui.tsx'
 import { CircleCheck } from '../../components/common-ui/CircleCheck.tsx'
 import { SettingsReveal } from '../../components/common-ui/SettingsReveal.tsx'
@@ -37,6 +38,11 @@ export function KgWheel({ label, value, onChange, step = 2.5, compact = false, p
     displayValue={!value && !required ? '—' : undefined} valueState={valueState ?? (!value && !required ? 'empty' : undefined)} valueNote={valueNote}
     adjust={(value, direction) => adjustKg(value, direction, step)} validate={value => required || value.trim() ? weightDraft(value) : ''}
     stepLabel={compact || plainSteps ? '' : String(step)} compactStepper={compact} plainSteps={plainSteps} stableValue={stableValue} prominent={prominent} />
+}
+
+// A decimal point takes roughly half a tabular digit. Keep the actual value intact.
+function weightWidth(value: string) {
+  return { '--weight-digits': value.length - (value.includes('.') ? 0.5 : 0) } as CSSProperties
 }
 
 export function WeightFocus({ weight, position, description, manufacturers, progressNote, issue, deload, preparing, resting, completionProtected, editing, editTools,
@@ -96,7 +102,7 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
                 animated={!preview} disabled={!result && (resting || completionProtected)} onClick={preview ? undefined : () => result ? onUndo(set.id) : onComplete(set.id)} />
             </div>
             {editing && (canAddHere || !result) && <div className={styles.setActions}>
-              {canAddHere && <Button onClick={onAddSet} disabled={count >= MAX_SETS}>+ 세트 추가</Button>}
+              {canAddHere && <Button onClick={onAddSet} disabled={count >= MAX_SETS}><AddLabel>세트 추가</AddLabel></Button>}
               {!result && <Button disabled={count === 1} onClick={() => onExcludeSet(set.id)}>{ordinal}세트 제외</Button>}
             </div>}
           </div>
@@ -137,14 +143,14 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
         <Button compact variant="quiet" className={styles.weightChange} onClick={preview ? undefined : onWeight}>{weight.loadSemantics === 'ASSISTANCE' ? '보조 중량 변경' : '중량 변경'}</Button>
       </div>
       <div className={styles.workingValues}>
-        <strong><span data-numeric-value={workingInitial ? 'initial' : undefined}
+        <strong><span style={weightWidth(shownWeight)} data-numeric-value={workingInitial ? 'initial' : undefined}
           aria-label={weight.workingUnavailable === 'pending' ? '이전 중량 확인 중' : weight.workingUnavailable
             ? '진행 중량 미입력' : workingInitial ? `${shownWeight} kg 초기값` : undefined}>{shownWeight}</span><small>kg</small></strong>
         <p className="muted small">{weightCaption}
           {weight.mode === 'progression' && (' · ' + (approvalNote ?? '진행 중량 변경 시연'))}</p>
       </div>
       {plateWeight !== null && <div className={`${styles.workingValues} ${styles.plateSide}`}>
-        <strong><span>{plateWeight}</span><small>kg</small></strong>
+        <strong><span style={weightWidth(plateWeight)}>{plateWeight}</span><small>kg</small></strong>
       </div>}
       <div className={styles.equipment} aria-label="현재 장비"><span>{manufacturer?.name ?? '제조사 미지정'}</span><span>{weight.loadType ? LOAD_LABELS[weight.loadType] : '부하 미지정'}</span></div>
     </Card>

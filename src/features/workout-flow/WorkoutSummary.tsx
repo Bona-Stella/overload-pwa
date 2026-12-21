@@ -1,4 +1,4 @@
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
+import { Glyph, StatusMark } from '../../components/icons/Glyph.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { approvalChevron } from '../../components/icons/workout.tsx'
 import {compactRecordTime} from '../../components/record-time.ts'
@@ -86,7 +86,7 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
     if (deload) return null
     const reasons = groupedAchievementReasons(achievementReasons[id] ?? [])
     return reasons.length > 0 && <div className={styles.achievementReasons}>
-      {reasons.map(reason => <span key={reason}><span aria-hidden="true">{recordFacts?.status.mark}</span> {reason}</span>)}
+      {reasons.map(reason => <span key={reason}><span aria-hidden="true"><StatusMark mark={recordFacts?.status.mark} /></span> {reason}</span>)}
     </div>
   }
   const returnLabel = backLabel ?? (detail ? '기록으로' : '홈으로')
@@ -100,8 +100,8 @@ export function WorkoutSummary({ routine, date, recordTime, elapsed, deload, wei
             {recordFacts?.recordCorrected && <StatusTag kind="corrected" label="수정됨" />}
           </div>
           {deload ? <span className={detailStyles.status} data-state="deload">DELOAD</span>
-            : recordFacts && <span className={detailStyles.status} data-state={recordFacts.status.kind}><b aria-hidden="true">{recordFacts.status.mark}</b>{recordFacts.status.kind==='complete'?'전체 완료':recordFacts.status.kind==='partial'?'부분 완료':recordFacts.status.label}</span>}
-          {!deload && !recordFacts && !detail && whole && <span className={detailStyles.status} data-state="complete"><b aria-hidden="true">{iconGlyphs.check}</b>전체 루틴 완료</span>}
+            : recordFacts && <span className={detailStyles.status} data-state={recordFacts.status.kind}><b aria-hidden="true"><StatusMark mark={recordFacts.status.mark} /></b>{recordFacts.status.kind==='complete'?'전체 완료':recordFacts.status.kind==='partial'?'부분 완료':recordFacts.status.label}</span>}
+          {!deload && !recordFacts && !detail && whole && <span className={detailStyles.status} data-state="complete"><b aria-hidden="true"><Glyph name="check" /></b>전체 루틴 완료</span>}
           {recordMenu && <div className={detailStyles.menu}>{recordMenu}</div>}
         </div>
         <h2 className={`${styles.recordRoutine} ${detailStyles.routine}`} title={routine}>{routine}</h2>

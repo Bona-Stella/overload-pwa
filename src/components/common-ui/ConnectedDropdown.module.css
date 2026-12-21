@@ -66,6 +66,7 @@
 .root[data-dropdown='scope'] .indicator { width: 12px; height: 12px; }
 
 .root[data-dropdown='action'] { flex: none; }
+.root[data-dropdown='action'] .surface > span { display: grid; place-items: center; }
 .root[data-dropdown='action'] > .trigger {
   width: 44px;
   min-height: 44px;

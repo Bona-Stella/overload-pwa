@@ -1,3 +1,4 @@
+import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { navigateBack } from '../../app/navigation.ts'
 import { usePageRead } from '../../app/usePageRead.ts'
@@ -265,7 +266,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
         const plan = byDate.get(date)
         const routineId = plan?.routineId && routineList.has(plan.routineId) ? plan.routineId : undefined
         const mark = weekdays[dayOfWeek(date) - 1]
-        if (performed.has(date)) return { routineId, name: plan?.current.label, state: { mark: '✓', label: '운동 완료', kind: 'complete' } }
+        if (performed.has(date)) return { routineId, name: plan?.current.label, state: { mark: iconGlyphs.check, label: '운동 완료', kind: 'complete' } }
         if (!plan) return { state: date < today ? { mark: extension ? mark : '–', label: '경과', kind: 'past' }
           : { mark: extension ? mark : '–', label: '휴식', kind: 'rest' } }
         return { routineId, name: plan.current.label, state: { mark, label: date < today ? '경과' : '예정', kind: 'planned' } }

@@ -13,7 +13,8 @@ import { accountIcons } from '../../../src/components/icons/account.tsx'
 import { chevronLeft, chevronRight, routineDelete } from '../../../src/components/icons/common.tsx'
 import { dropdownChevron, searchClear, searchOpen } from '../../../src/components/icons/controls.tsx'
 import { feedbackIcons } from '../../../src/components/icons/feedback.tsx'
-import { iconGlyphs } from '../../../src/components/icons/glyphs.ts'
+import { glyphIcons } from '../../../src/components/icons/glyph-definitions.ts'
+import { Glyph } from '../../../src/components/icons/Glyph.tsx'
 import { NavigationIcon } from '../../../src/components/icons/NavigationIcon.tsx'
 import { navigationIcons } from '../../../src/components/icons/navigation.tsx'
 import { periodCalendar } from '../../../src/components/icons/period.tsx'
@@ -108,9 +109,9 @@ export default function IconCatalogPreview() {
       </ul>
     </section>)}
     <section className={styles.section}>
-      <h2>기존 문자 표기</h2>
+      <h2>상태와 조작 아이콘</h2>
       <ul className={styles.icons} data-tone={tone}>
-        {Object.entries(iconGlyphs).map(([name, glyph]) => <li key={name}><span aria-hidden="true">{glyph}</span><strong>{name}</strong></li>)}
+        {(Object.keys(glyphIcons) as (keyof typeof glyphIcons)[]).map(name => <li key={name}><span aria-hidden="true"><Glyph name={name} /></span><strong>{name}</strong></li>)}
       </ul>
     </section>
   </AppShell>

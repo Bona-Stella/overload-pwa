@@ -1,4 +1,4 @@
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
+import { Glyph } from '../../components/icons/Glyph.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '../../components/ui.tsx'
 import ui from '../../components/ui.module.css'
@@ -62,7 +62,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
 
   return <section className={styles.screen} hidden={hidden} aria-busy={busy} aria-label={otp ? '이메일 인증' : '로그인'}>
     <div className={styles.backSlot}>{challenge && <Button variant="quiet" shape="control" className={styles.back} disabled={busy}
-      onClick={() => { setCode(''); controller.cancelOtp() }}>{iconGlyphs.previous} 이메일 주소 변경</Button>}</div>
+      onClick={() => { setCode(''); controller.cancelOtp() }}><Glyph name="previous" /> 이메일 주소 변경</Button>}</div>
     <div className={styles.brand}>
       <img src={wordmark} width="3624" height="428" alt="OVERLOAD" />
       <p>기록하고, 더 강해지다.</p>

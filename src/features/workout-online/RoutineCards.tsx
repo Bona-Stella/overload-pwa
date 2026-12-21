@@ -1,6 +1,6 @@
+import { AddLabel, Glyph } from '../../components/icons/Glyph.tsx'
 import { WeekDateGrid } from '../../components/common-ui/WeekDateGrid.tsx'
 import type { WeekSwap } from '../../components/common-ui/useWeekSwap.ts'
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { chevronRight } from '../../components/icons/common.tsx'
 import { weekColumns, weekRows } from '../../components/icons/routine.tsx'
@@ -91,7 +91,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
       <div className={styles.eyebrow}>YOUR TRAINING PLAN</div>
       <div className={styles.title}>
         <div><h2>{temporary ? '디로딩 루틴' : '나의 루틴'}</h2>{!temporary && <p className="muted small">다음 운동을 위한 준비. 나에게 맞는 순서로.</p>}</div>
-        {onNew && <Button type="button" disabled={(busy || managementBlocked) && !managementPending} pending={managementPending} onClick={event => onNew(event.currentTarget)}>+ 새 루틴</Button>}
+        {onNew && <Button type="button" disabled={(busy || managementBlocked) && !managementPending} pending={managementPending} onClick={event => onNew(event.currentTarget)}><AddLabel>새 루틴</AddLabel></Button>}
       </div>
     </header>)}
     <Card className={styles.weekSection} aria-label="루틴 주간 일정" aria-busy={scheduleLoading || undefined}>
@@ -118,7 +118,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
           }
         })} today={today} selected={selectedDate} previousSelected={selectedDate ? dateSelection?.previous : null} onSelect={chooseDate}
           label={vertical ? '세로 주간 일정' : '가로 주간 일정'} disabled={!week} vertical={vertical} verticalDates={generalList} dateDot fillWeek={!!datedSchedule} swap={swap} />}
-        {!generalList && !scheduleState && selectedDate && day !== null && <p className={styles.selectedDay}>{[`${dayNames[day - 1]}요일`, dayRoutine(selectedDate)?.tag, dayLabel(selectedDate)].filter(Boolean).join(' - ')}<button type="button" className="quiet" aria-label="요일 필터 해제" onClick={() => chooseDate(null)}>{iconGlyphs.close}</button></p>}
+        {!generalList && !scheduleState && selectedDate && day !== null && <p className={styles.selectedDay}>{[`${dayNames[day - 1]}요일`, dayRoutine(selectedDate)?.tag, dayLabel(selectedDate)].filter(Boolean).join(' - ')}<button type="button" className="quiet" aria-label="요일 필터 해제" onClick={() => chooseDate(null)}><Glyph name="close" /></button></p>}
       </div>
       {schedule}
     </Card>

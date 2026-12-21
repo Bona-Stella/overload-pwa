@@ -25,7 +25,7 @@
   inset-block: 0;
   inset-inline-end: var(--record-menu-outset);
   display: grid;
-  align-items: center;
+  align-content: center;
   pointer-events: none;
 }
 .menu > :global([data-dropdown='action']) > button[aria-haspopup]:is(:hover, :focus-visible, [aria-expanded='true']) { color: var(--text-primary); }

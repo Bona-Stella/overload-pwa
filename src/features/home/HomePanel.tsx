@@ -1,3 +1,4 @@
+import { StatusMark } from '../../components/icons/Glyph.tsx'
 import { cardioRecordedValue } from '../workout-online/cardio-measurement.ts'
 import { compactDuration, formatDuration } from '../../components/duration.ts'
 import type { ReactNode } from 'react'
@@ -583,7 +584,7 @@ export function HomeView(props: HomeViewProps) {
               setDatePointer(event.detail > 0 ? { date } : null)
             }}>
             <small className={styles.dayDate} data-past={date < today}>{date.slice(8)}</small>
-            <strong className={styles.dayMark} data-state={state.kind}>{state.mark}</strong>
+            <strong className={styles.dayMark} data-state={state.kind}><StatusMark mark={state.mark} /></strong>
             <span className={styles.dayInfo} data-past={date < today}>{routineLabel}</span>
           </button>
         })}{props.temporary && <WeekDatePlaceholders dayCount={dates.length} />}</div>

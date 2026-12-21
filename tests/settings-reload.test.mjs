@@ -14,7 +14,6 @@ import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { bootstrap, deloadSession, DEVICE, OTHER, routine, scope, session, SESSION_EXERCISE, start } from './fixtures/workout-online-data.mjs'
 import { analysisFixture, datesFrom, eligibilityFixture, periodFixture, previewFixture } from './fixtures/deload-ui-data.mjs'
 import { checkCompletedEligibility } from './fixtures/review/check-completed-eligibility.mjs'
-import { iconGlyphs } from '../src/components/icons/glyphs.ts'
 import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
 import { applyLocalChange, completeSet, createLocalWorkout, editDraft } from '../src/features/workout-local/model.ts'
 import { confirmedWorkoutForUpdate, localWorkout } from '../src/features/workout-local/validation.ts'
@@ -1044,6 +1043,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         await closeDocument('사용법')
         await click('오픈소스 라이선스')
         await until(() => evaluate("document.querySelector('h1')?.textContent === '오픈소스 라이선스'"), 'license list')
+        assert.match(await evaluate('document.body.innerText'), /Pretendard Variable.*OFL-1.1 · 1.3.9/s)
         assert.match(await evaluate('document.body.innerText'), /Google Sans.*OFL-1.1/s)
         assert.match(await evaluate('document.body.innerText'), /Lucide icons.*ISC \/ MIT/s)
         assert.match(await evaluate('document.body.innerText'), /react-dom.*MIT · [0-9]/s)
@@ -2098,7 +2098,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         const buttons = [...document.querySelectorAll('${detail} [data-check-selection] button[aria-pressed="true"]')];
         return buttons.length && buttons.every(button => {
           const mark = button.querySelector('strong');
-          return mark.textContent === '${iconGlyphs.check}' && getComputedStyle(mark).borderTopWidth === '0px' &&
+          return mark.querySelector('svg[data-glyph=check] path') && getComputedStyle(mark).borderTopWidth === '0px' &&
             getComputedStyle(button).borderTopWidth === '0px' && getComputedStyle(button, '::after').display === 'none';
         }) ? buttons.length : 0;
       })()`)
@@ -2167,8 +2167,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         return tags.length === 2 && tags[0].offsetWidth === tags[1].offsetWidth
           && tags.every(tag => Math.abs((tag.offsetWidth - tag.firstElementChild.offsetWidth) / 2 - tag.firstElementChild.getBoundingClientRect().left + tag.getBoundingClientRect().left) < 1);
       })()`), true)
-      assert.deepEqual(await evaluate(`[...document.querySelectorAll('${dates}')].map(day => [day.dataset.weekDay, day.querySelector('strong').textContent, day.querySelector('[data-week-info]').textContent])`),
-        deloadDates.map((date, index) => [date, ['수', '목', '금', '토', '일', '월', '화'][index], [0, 3].includes(index) ? iconGlyphs.check : '휴식']))
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('${dates}')].map(day => [day.dataset.weekDay, day.querySelector('strong').textContent, day.querySelector('[data-week-info] svg')?.dataset.glyph ?? day.querySelector('[data-week-info]').textContent])`),
+        deloadDates.map((date, index) => [date, ['수', '목', '금', '토', '일', '월', '화'][index], [0, 3].includes(index) ? 'check' : '휴식']))
       const visiblePreview = await evaluate(`document.querySelector('${detail}').innerText`)
       assert.match(visiblePreview, /1\. 검수 일정.*12\.09 수 ~ 12\.15 화/s)
       assert.doesNotMatch(visiblePreview, /날짜별 운동 루틴|카드 표시 순서|핸들을 끌거나|시작 전 확인/)
@@ -2223,7 +2223,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
                   (day.getAttribute('aria-pressed') === 'true' ? color(theme.getPropertyValue('--accent')) : 'rgba(0, 0, 0, 0)')) &&
               getComputedStyle(dateGrid).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(dateGrid).borderTopWidth === '0px' &&
               rect(recommendation).right <= rect(period).right && dateGrid.children.length === 7,
-            checks: checks.length === 2 && checks.every(check => check.textContent === '${iconGlyphs.check}' && !check.children.length &&
+            checks: checks.length === 2 && checks.every(check => check.querySelector('svg[data-glyph=check] path') && check.children.length === 1 &&
               getComputedStyle(check).borderTopWidth === '0px' && getComputedStyle(check).color === color(theme.getPropertyValue('--status-done'))),
             routine: routines.every(row => getComputedStyle(row).borderTopWidth === '1px' &&
               getComputedStyle(row).backgroundColor === color(theme.getPropertyValue('--surface-card'))) &&
@@ -2979,8 +2979,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       assert.deepEqual(await evaluate(`[...${segments}.querySelectorAll('button')].map(button => button.textContent.trim())`), ['PPL 분배', '균등 분배'])
       assert.equal(await evaluate(`${methods}.innerText.includes('운동 분할 방식')`), false)
       assert.deepEqual(await evaluate(`[...${grid}.querySelectorAll('button')].map(button => [button.dataset.weekDay,
-        button.querySelector('time').textContent, button.querySelector('strong').textContent, button.children.length])`),
-      deloadDates.map((date, index) => [date, date.slice(8), [0, 2, 4].includes(index) ? iconGlyphs.check : ['수', '목', '금', '토', '일', '월', '화'][index], 2]))
+        button.querySelector('time').textContent, button.querySelector('strong svg')?.dataset.glyph ?? button.querySelector('strong').textContent, button.children.length])`),
+      deloadDates.map((date, index) => [date, date.slice(8), [0, 2, 4].includes(index) ? 'check' : ['수', '목', '금', '토', '일', '월', '화'][index], 2]))
       await evaluate(`${grid}.querySelector('button[aria-pressed=true]').click()`)
       assert.equal(await evaluate(`(${cta}).disabled`), true)
       await split('균등 분배')

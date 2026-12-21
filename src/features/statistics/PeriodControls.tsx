@@ -1,3 +1,4 @@
+import { StatusMark } from '../../components/icons/Glyph.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { chevronLeft, chevronRight } from '../../components/icons/common.tsx'
@@ -67,7 +68,7 @@ function CalendarGrid({ month, today, maxDate, anchor, deload, onSelect }: {
         data-deload-start={start || undefined} data-deload-end={end || undefined}
         onClick={() => onSelect(day)} title={inDeload ? '디로딩' : status?.label}>
         <span>{index + 1}</span>
-        <small aria-hidden={!moon} data-state={status?.kind}>{moon ? <DeloadMoon tone="deload" /> : status?.mark}</small>
+        <small aria-hidden={!moon} data-state={status?.kind}>{moon ? <DeloadMoon tone="deload" /> : <StatusMark mark={status?.mark} />}</small>
       </button>
     })}
   </div>

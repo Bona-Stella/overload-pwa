@@ -1,4 +1,4 @@
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
+import { AddLabel, Glyph } from '../../components/icons/Glyph.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { routineDelete } from '../../components/icons/common.tsx'
 import { recordIcons } from '../../components/icons/record.tsx'
@@ -90,8 +90,8 @@ function ExerciseActions({ index, count, onMove, onRemove }: {
   index: number; count: number; onMove: (delta: number) => void; onRemove: () => void
 }) {
   return <div className={editStyles.exerciseActions}>
-    <button type="button" disabled={index === 0} onClick={() => onMove(-1)}>{iconGlyphs.up} 위로</button>
-    <button type="button" disabled={index === count - 1} onClick={() => onMove(1)}>{iconGlyphs.down} 아래로</button>
+    <button type="button" disabled={index === 0} onClick={() => onMove(-1)}><Glyph name="up" /> 위로</button>
+    <button type="button" disabled={index === count - 1} onClick={() => onMove(1)}><Glyph name="down" /> 아래로</button>
     <button type="button" className={`danger ${editStyles.cardAction}`} onClick={onRemove}>
       <Icon icon={routineDelete} />
       삭제
@@ -457,7 +457,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         </Card>
       })}
       <div className={editStyles.groupContents} inert={offlineMemoEditor}>
-        <button data-close-text={editing && picker || undefined} type="button" className="outline" aria-expanded={picker} onClick={()=>{ if (!editing || !picker) showPicker(); else setPicker(false) }}>{editing && picker ? '종목 선택 닫기' : '+ 웨이트 종목 추가'}</button>
+        <button data-close-text={editing && picker || undefined} type="button" className="outline" aria-expanded={picker} onClick={()=>{ if (!editing || !picker) showPicker(); else setPicker(false) }}>{editing && picker ? '종목 선택 닫기' : <AddLabel>웨이트 종목 추가</AddLabel>}</button>
         {picker && <section ref={searchRegion} data-edit-picker className={`${styles.formbox} ${styles.searchRegion} stack`} aria-label="웨이트 종목 추가 선택"><ExerciseSearch exercises={exercises} defaultOpen onCancel={() => setPicker(false)} onSelect={exercise => {
           const fresh: WeightDraft = { id: newId(), standardExerciseId: exercise.id, exerciseName: exercise.name, manufacturerId: null,
             loadSemantics: exercise.loadSemantics ?? undefined, loadType: exercise.loadSemantics === 'ASSISTANCE' ? 'STACK' : null,
@@ -489,7 +489,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
             }} />
           </Card>
         })}
-        <button type="button" className="outline action-pill" onClick={addCardio}>+ 유산소 종목 추가</button>
+        <button type="button" className="outline action-pill" onClick={addCardio}><AddLabel>유산소 종목 추가</AddLabel></button>
         {editing && !temporarySave && <details className={editStyles.restore}>
           <summary>제거한 종목 복원</summary>
           <div className="stack">

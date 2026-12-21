@@ -1298,9 +1298,12 @@ test('routine UI preserves individual edits and supports weekly views, compact c
       await assertHomeTruncation()
     }
     const markSelector = homeWeek + ' button > strong'
-    const firstMark=()=>evaluate(`document.querySelector(${JSON.stringify(markSelector)})?.textContent`)
-    for(const [state,mark,color]of [['pending','월'],['completed','✓','rgb(116, 166, 138)'],['partial','△','rgb(214, 188, 101)'],
-      ['below','×','rgb(177, 123, 131)'],['missed','×','rgb(177, 123, 131)'],['rest','–'],['unknown','월']]){
+    const firstMark=()=>evaluate(`(() => {
+      const el = document.querySelector(${JSON.stringify(markSelector)})
+      return el?.querySelector('svg')?.dataset.glyph ?? el?.textContent
+    })()`)
+    for(const [state,mark,color]of [['pending','월'],['completed','check','rgb(116, 166, 138)'],['partial','partial','rgb(214, 188, 101)'],
+      ['below','close','rgb(177, 123, 131)'],['missed','close','rgb(177, 123, 131)'],['rest','rest'],['unknown','월']]){
       await evaluate(`window.listUi.setHomeReview(${JSON.stringify(state)})`);await wait(async()=>await firstMark()===mark)
       if (color) assert.equal(await evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(markSelector)})).color`), color)
       await verifyLayout('home-week-'+state+'-393',393);await verifyLayout('home-week-'+state+'-320',320)

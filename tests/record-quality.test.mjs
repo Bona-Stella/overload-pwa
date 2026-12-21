@@ -310,12 +310,12 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   await click('2026-11-11', 'button[aria-label="2026-11-11"]')
   await wait(()=>evaluate('document.querySelectorAll("[data-week-day] [data-week-info]").length===7'),'activity day evidence')
   await wait(()=>evaluate('!!document.querySelector(".record-statistics-body")'),'current weekly achievement loaded')
-  const activityMarks=await evaluate('[...document.querySelectorAll("[data-week-day] [data-week-info]")].map(e=>e.textContent)')
+  const activityMarks=await evaluate('[...document.querySelectorAll("[data-week-day] [data-week-info]")].map(e=>e.querySelector("svg")?.dataset.glyph ?? e.textContent)')
   await tab('홈')
   const homeWeekMarks = '[aria-label="이번 주 일정"] button strong[data-state]'
   await wait(() => evaluate(`document.querySelectorAll('${homeWeekMarks}').length === 7`), 'Home publishes its weekly marks')
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('${homeWeekMarks}')]
-    .map(mark => /^[월화수목금토일]$/.test(mark.textContent) ? '·' : mark.textContent)`), activityMarks)
+    .map(mark => /^[월화수목금토일]$/.test(mark.textContent) ? 'dot' : mark.querySelector('svg')?.dataset.glyph ?? mark.textContent)`), activityMarks)
   report.interactions.push('home and activity share identical date status glyphs')
   await tab('기록');await click('전체 보기', '.recent-records button');await title('전체 운동 이력');await reactCapture('history')
   await evaluate('document.querySelector('+JSON.stringify('button[aria-label="이전 기간"]')+').click()');await wait(()=>evaluate('document.querySelector(".record-period-row b").textContent.includes("2026/10")'),'October')

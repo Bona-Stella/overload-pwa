@@ -595,6 +595,14 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+<a id="second-work01"></a>
+
+**2026-12-21 · 2차 WORK 01 검수본 v0.15.49.** [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#work-01--플랫폼-공통-표시)을 공통 토큰·폼·상태 아이콘·기록 메뉴와 중량 열에 적용했다. iPhone 15 Pro, Galaxy와 PC의 최종 사용자 승인은 대기 중이다.
+
+- [공식 v1.3.9 전체 WOFF2](https://github.com/orioncactus/pretendard/blob/v1.3.9/packages/pretendard/dist/web/variable/woff2/PretendardVariable.woff2) SHA256 `9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4` · [OFL 원문](../../public/licenses/Pretendard-OFL.txt)과 빌드 라이선스 목록. 파일의 wght 45~930, tnum 및 완성형 11,172자를 확인했다. [동적 분할 CSS](https://github.com/orioncactus/pretendard/blob/v1.3.9/packages/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css)의 92개 파일은 사용 글자만 내려받으면 최초 전송을 줄일 수 있으나 오프라인에서 신규 입력을 보장하려면 전부 캐시해야 한다. 단일 2,057,688바이트 파일을 preload·swap으로 제공하고 Vite 해시와 기존 Worker 검증을 사용한다. 기존 `useFitWorkoutTitle`은 fonts.ready·loadingdone과 폭 변경 시 재측정한다.
+- 프로덕션 빌드 2,507,061→4,577,266바이트, 검증 셸 원본 합계 2,418,585→4,484,361바이트. 0.15.48→0.15.49 격리 전환 및 오프라인 폰트 로딩을 확인했다. 프로덕션 빌드 Worker `c8c1d722619898c1000c4ce4`, [4175·4176 검수](../../scripts/review/COMMON-REVIEW.md#second-work01) Worker `ec0c0bc1713e9826f078bc93`. 최소 0.15.37, 선택 업데이트, 저장소 초기화 없음.
+- Chrome 159 합성 화면 10종 × 13개 크기에서 문서 가로 넘침 및 검사한 행의 열 중첩 0건. 지연 로딩 전후 393px 진행 중량 카드 116.7px·세트 행 61px 유지. 일반·디로딩, 키보드 높이 및 Safe Area 모의 결과는 실기기와 구분한다. FAST 769 통과, heavy 첫 실행 913 통과·7 실패·이전 번들 지정 필요 10 생략. 문자 기반 기대값, 기록 메뉴 중앙 정렬, 중량 줄바꿈과 편집 펼침 시점 등을 수정하고 실패한 검사를 개별 재실행해 통과했다. 타입 검사·lint·빌드·릴리스 해시 통과.
+
 **2026-12-20 · 첫 CI 이미지 준비 (v0.15.48).** 운동 진행 종목 목록의 순서 변경에도 주간 일정 및 디로딩과 같은 `DragOrderHandle`과 행 스타일을 연결한다. 터치의 스크롤 차단과 포인터 취소·목록 닫기·변경 적용은 기존 순서 편집 계약을 따른다. CI 브라우저 테스트는 실제 포인터 입력과 그룹 내 순서 변경을 확인하며, 유산소 기록은 설치 글꼴에 따른 자연 줄바꿈과 제한된 폭에서 라벨·값 묶음의 줄바꿈을 각각 검사한다.
 
 **2026-12-20 · HOMELAB FRONTEND 런타임 (v0.15.48).** 승인된 Caddy 소스와 Go 도구 체인을 고정하고 바이너리 SHA256을 대조한 후 `scratch` 실행층에서 UID/GID `10891:10891`로 실행한다. 이미지의 TCP 8081 설정은 정적 검사에 사용한다. 같은 포트의 운영 API 경계와 Public Caddy 피어 제한은 HOMELAB이 마운트한 설정을 따른다. 최초 운영 조합은 검수 PWA 자산을 사용하지 않는다. [운영 후보 계약](../../../overload-server/deploy/production/CI-HANDOFF.md#homelab-운영-후보와-이미지-계약)

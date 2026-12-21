@@ -1,4 +1,3 @@
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { DropdownField, SelectDropdown } from '../../components/common-ui/SelectDropdown.tsx'
 import filterTags from '../../components/common-ui/FilterTags.module.css'
 import { Button } from '../../components/ui.tsx'
@@ -75,7 +74,7 @@ export function ScheduleEditor({ state, routines, busy, readOnly = false, readRe
       const assigned = draft.find(a => a.dayOfWeek === slot)?.routineId ?? ''
       const shown = candidates
       const options = [
-        ...(priority ? [{ id: priority.id, name: `⭐ 새 루틴 · ${priority.name}` }] : []),
+        ...(priority ? [{ id: priority.id, name: `새 루틴 · ${priority.name}`, starred: true }] : []),
         { id: '', name: emptyLabel },
         ...(assigned && assigned !== priority?.id && !shown.some(r => r.id === assigned)
           ? [{ id: assigned, name: (routines.find(r => r.id === assigned) ?? lockedSummaries.find(r => r.id === assigned))?.name ?? '사용할 수 없는 루틴 · 변경 필요' }] : []),
@@ -94,7 +93,7 @@ export function ScheduleEditor({ state, routines, busy, readOnly = false, readRe
       const before = state.assignments.find(a => a.dayOfWeek === slot)?.routineId
       const after = draft.find(a => a.dayOfWeek === slot)?.routineId
       const nameFor = (id?: string) => id ? (routines.find(r => r.id === id) ?? lockedSummaries.find(r => r.id === id))?.name ?? '사용할 수 없는 루틴' : emptyLabel
-      return before === after ? null : <li key={slot}>{label} · {nameFor(before)} {iconGlyphs.forward} {nameFor(after)}</li>
+      return before === after ? null : <li key={slot}>{label} · {nameFor(before)} → {nameFor(after)}</li>
     })}</ul><div className="row"><Button type="button" variant="neutral" onClick={() => setConfirm(false)}>취소</Button><Button type="button" variant="primary" onClick={async () => {
       setConfirm(false)
       if (await onSave(draft) && navigationKey) { saved.current = true; navigateBack(onCancel) }

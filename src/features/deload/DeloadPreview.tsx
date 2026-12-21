@@ -1,3 +1,4 @@
+import { Glyph } from '../../components/icons/Glyph.tsx'
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
@@ -12,7 +13,6 @@ import { Icon } from '../../components/icons/Icon.tsx'
 import { accountIcons } from '../../components/icons/account.tsx'
 import { arrowRight } from '../../components/icons/common.tsx'
 import { periodCalendar } from '../../components/icons/period.tsx'
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { approvalChevron } from '../../components/icons/workout.tsx'
 import { addDays, dayOfWeek, weekdays } from '../home/model.ts'
 import { routineTags } from '../home/tags.ts'
@@ -66,7 +66,7 @@ export function DeloadPreview({ preview, sourceName, changePeriod, locked, reord
           const weekday = weekdays[dayOfWeek(date) - 1]
           const workout = plans.some(plan => plan.date === date)
           return { date, weekday, selectable: workout, label: `${deloadDateLabel(date)}요일 · ${workout ? '운동' : '휴식'}`,
-            info: workout ? iconGlyphs.check : '휴식', infoLabel: workout ? '운동' : undefined,
+            info: workout ? <Glyph name="check" /> : '휴식', infoLabel: workout ? '운동' : undefined,
             infoStatus: workout ? 'workout' : undefined }
       })} />}
     </Card>

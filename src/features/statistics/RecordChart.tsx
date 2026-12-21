@@ -1,3 +1,4 @@
+import { Glyph } from '../../components/icons/Glyph.tsx'
 import { Bar, BarChart, CartesianGrid, DefaultZIndexes, LabelList, Line, LineChart, ReferenceDot, Tooltip, XAxis, YAxis, ZIndexLayer, usePlotArea, useXAxisScale } from 'recharts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { RecordGauge } from './RecordGauge.tsx'
@@ -79,10 +80,11 @@ export function RecordChart({ data, kind = 'bar', unit, label, maximum, guide, c
           <YAxis {...axis} hide={compact} type={kind==='horizontal'?'category':'number'} dataKey={kind==='horizontal'?'label':undefined} width={kind==='horizontal'?90:44} tickFormatter={kind==='horizontal'?undefined:tick}/>
           <Tooltip cursor={{fill:'var(--accent-soft)'}} content={({active,payload})=>active&&payload?.length?<div className="record-chart-tooltip">{payload[0].payload.label} · {payload[0].payload.raw===null?'확인 불가':payload[0].payload.raw+unit}</div>:null}/>
           <Bar radius={kind==='horizontal'?0:4} dataKey="plot" fill="var(--chart-primary)" background={compact?{fill:'var(--surface-input)'}:false} isAnimationActive={false}>{!compact&&<LabelList dataKey="raw" position="top" fill="var(--text-primary)" fontSize={10} formatter={value=>value===null?'?':String(value)}/>}</Bar>
-          {guide!==undefined&&data.map(p=><ReferenceDot key={p.id} x={guide} y={p.label} r={0} label={{value:'▼',position:'top',fill:'var(--text-muted)',fontSize:10}}/>)}
+          {guide!==undefined&&data.map(p=><ReferenceDot key={p.id} x={guide} y={p.label} r={0} shape={({ cx = 0, cy = 0 }) =>
+            <g transform={`translate(${cx - 5} ${cy - 14})`} fontSize={10} color="var(--text-muted)"><Glyph name="guide" /></g>}/>)}
         </BarChart>)}
     </div>
     {!compact&&data.some(p=>p.value===null)&&<p className="muted small">{data.filter(p=>p.value===null).map(p=>p.label).join(' · ')} · 확인 불가</p>}
-    <ul className="sr-only" aria-label={label+' 수치'}>{data.map(p=><li key={p.id}>{p.label}: {p.value===null?'확인 불가':p.value+unit}{guide!==undefined?' · ▼ 권장 시작점 '+guide+unit:''}</li>)}</ul>
+    <ul className="sr-only" aria-label={label+' 수치'}>{data.map(p=><li key={p.id}>{p.label}: {p.value===null?'확인 불가':p.value+unit}{guide!==undefined?' · 권장 시작점 '+guide+unit:''}</li>)}</ul>
   </div>
 }

@@ -1,4 +1,4 @@
-import { iconGlyphs } from './icons/glyphs.ts'
+import { Glyph } from './icons/Glyph.tsx'
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from 'react'
 import { useDialogHistory } from '../app/navigation.ts'
 import type { ReactNode, RefObject } from 'react'
@@ -55,7 +55,7 @@ export function Dialog({ title, tone, surface, onClose, children, initialFocus, 
       {headerAction}
       <button type="button" className="icon-button" data-close-text aria-label="닫기" disabled={dismissBlocked} data-button-pending={dismissBlocked || undefined}
         onPointerDown={closePointerGuard?.pointerDown} onPointerCancel={closePointerGuard?.pointerCancel}
-        onClick={event => { if (!closePointerGuard?.blocksClick(event)) requestClose() }}>{iconGlyphs.close}</button></div>}
+        onClick={event => { if (!closePointerGuard?.blocksClick(event)) requestClose() }}><Glyph name="close" /></button></div>}
     {children}
   </dialog>
 }

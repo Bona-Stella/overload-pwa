@@ -1,3 +1,4 @@
+import { Glyph } from './icons/Glyph.tsx'
 import { Icon } from './icons/Icon.tsx'
 import { searchOpen, searchClear } from './icons/controls.tsx'
 import {useEffect,useId,useRef,useState} from 'react'
@@ -20,7 +21,7 @@ export function SearchResults({options,onSelect,onDetail,onEndReached,disabled=f
   if(list.scrollHeight-list.scrollTop-list.clientHeight<=12)onEndReached()
  })}>{options.map(o=><li key={o.id}>
   <button type="button" className={styles.result} disabled={disabled||pending} data-button-pending={!disabled&&pending||undefined} onClick={e=>onSelect(o.id,e)}>{o.icon}<span className={styles.resultText}><strong>{o.name}</strong><small className="muted">{o.description}</small></span></button>
-  {o.exerciseId&&<button type="button" className={searchStyles.detail} aria-label={o.name+' 상세 보기'} disabled={disabled||pending||!detail&&!onDetail} data-button-pending={!disabled&&pending&&!!(detail||onDetail)||undefined} onClick={e=>onDetail?onDetail(o.id,e):detail?.(o,e.currentTarget)}><span aria-hidden="true">›</span></button>}
+  {o.exerciseId&&<button type="button" className={searchStyles.detail} aria-label={o.name+' 상세 보기'} disabled={disabled||pending||!detail&&!onDetail} data-button-pending={!disabled&&pending&&!!(detail||onDetail)||undefined} onClick={e=>onDetail?onDetail(o.id,e):detail?.(o,e.currentTarget)}><span aria-hidden="true"><Glyph name="next" /></span></button>}
  </li>)}</ul>
 }
 export function SearchList({scopes=[],scope='exercise',onScope,renderScope,tags,onDetail,query,onQuery,options,onSelect,selected,onClear,disabled,issue,emptyTitle='검색 결과가 없어요',loading=false,emptyConfirmed=!loading&&!issue,resultsPending=false,resultsFooter,onEndReached,onCloseSearch,clearClosesSearch=false,showQueryClear=false,onSearchOpenChange,autoFocus=false,defaultOpen=false,closeOnSelect=true,resultsLabel='검색 결과',persistent=false,filterAction,renderResults,label='이름 검색'}:{

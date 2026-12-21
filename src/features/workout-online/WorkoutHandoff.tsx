@@ -1,3 +1,4 @@
+import { Glyph } from '../../components/icons/Glyph.tsx'
 import { averageBpmEnabled } from "./average-bpm.ts"
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -162,7 +163,7 @@ export function WorkoutHandoff({ session, saved, busy, definitions = [], readDev
           <dd>{Number.isFinite(elapsed) && elapsed >= 0 ? durationMinutesLabel(elapsed) : '확인 불가'}</dd></div>
         <div><dt>마지막 서버 저장</dt><dd><time dateTime={session.lastWorkoutSyncedAt}>{savedAt}</time></dd></div></dl>
       </Device>
-      <div className={styles.arrow} aria-hidden="true">↓</div>
+      <div className={styles.arrow} aria-hidden="true"><Glyph name="down" /></div>
       <Device info={currentDevice()} />
       <p className={styles.help}>기기를 변경하면 이전 기기의 미동기화 기록은 삭제됩니다.</p>
       {saved ? <Button variant="primary" shape="control" loading={pending} disabled={busy && !pending}

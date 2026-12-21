@@ -10,13 +10,13 @@ export type MenuAction = {
   run?: (event: MouseEvent<HTMLButtonElement>) => void
 }
 
-export function ActionMenu({ label, actions, className, icon }: {
+export function ActionMenu({ label, actions, className, vertical }: {
   label: string
   actions: MenuAction[]
   className?: string
-  icon?: string
+  vertical?: boolean
 }) {
-  return <ConnectedDropdown label={label} value={icon} className={className} variant="action">{close =>
+  return <ConnectedDropdown label={label} vertical={vertical} className={className} variant="action">{close =>
     <div className={styles.scroll} data-dropdown-scroll role="presentation">
       {actions.map(action => <button key={action.label} type="button" role="menuitem" className={styles.item} data-dropdown-item
         data-danger={action.danger || undefined} disabled={action.disabled} onClick={event => {

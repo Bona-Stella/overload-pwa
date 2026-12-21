@@ -1,6 +1,5 @@
 import { useCardioEstimate } from '../settings/useCardioEstimate.ts'
 import { usePublicDemo } from '../auth/context.ts'
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import type { SavedReview } from './saved-weight-review.ts'
 import {SavedWeightReview} from './SavedWeightReview.tsx'
@@ -206,7 +205,7 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
       <RefreshButton loading={state.busy} onRefresh={refresh} />}
     {pendingActions}
   </>
-  const menu = <ActionMenu label="운동 기록 메뉴" className={styles.recordMenu} icon={iconGlyphs.moreVertical} actions={[
+  const menu = <ActionMenu label="운동 기록 메뉴" className={styles.recordMenu} vertical actions={[
     { label: '기록 정정', disabled: disabled || correcting, run: () => setBaseline(server) },
     ...(!summary && !publicDemo ? [{ label: '기록 전체 삭제', danger: true, disabled: disabled || correcting, run: (event: Parameters<typeof deleteCloseGuard.arm>[0]) => { deleteCloseGuard.arm(event); setDialog(true) } }] : []),
   ]} />

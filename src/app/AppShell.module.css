@@ -3,7 +3,8 @@
   --tabs-padding: 4px;
   --tabs-offset: env(safe-area-inset-bottom);
   --tabs-height: calc(var(--tab-height) + 2 * var(--tabs-padding) + 2px);
-  width: min(100%, 520px);
+  --side-clearance: max(env(safe-area-inset-left), env(safe-area-inset-right));
+  width: min(calc(100% - 2 * var(--side-clearance)), 520px);
   min-height: 100dvh;
   margin-inline: auto;
   background: var(--surface-page);
@@ -36,7 +37,7 @@
   position: fixed;
   inset: auto 0 var(--tabs-offset);
   z-index: 10;
-  width: min(calc(100% - 24px), 336px);
+  width: min(calc(100% - 24px - 2 * var(--side-clearance)), 336px);
   height: var(--tabs-height);
   margin-inline: auto;
   pointer-events: none;

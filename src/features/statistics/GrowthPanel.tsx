@@ -1,5 +1,5 @@
+import { Glyph } from '../../components/icons/Glyph.tsx'
 import segmented from '../../components/common-ui/SegmentedControl.module.css'
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { weightHistory } from '../../components/icons/record.tsx'
 import {catalogGroups} from '../workout-online/catalog-browse.ts'
@@ -121,9 +121,9 @@ export function GrowthGraph({ points, zone }: { points: GrowthPoint[]; zone: str
         <span className={styles.eventValues}><GrowthWeights point={selected} /><GrowthDelta point={selected} /></span>
       </div>
       {group && group.length > 1 && <div className={styles.overlapControls} aria-label="같은 위치의 승인 기록">
-        <Button compact variant="quiet" aria-label="이전 승인점" onClick={() => select(group[(index + group.length - 1) % group.length])}>{iconGlyphs.previous}</Button>
+        <Button compact variant="quiet" aria-label="이전 승인점" onClick={() => select(group[(index + group.length - 1) % group.length])}><Glyph name="previous" /></Button>
         <span>{index + 1}/{group.length}</span>
-        <Button compact variant="quiet" aria-label="다음 승인점" onClick={() => select(group[(index + 1) % group.length])}>{iconGlyphs.next}</Button>
+        <Button compact variant="quiet" aria-label="다음 승인점" onClick={() => select(group[(index + 1) % group.length])}><Glyph name="next" /></Button>
       </div>}
     </div>}
   </>
@@ -393,7 +393,7 @@ function eventTime(occurredAt: string, zone: string, hoursOnly = false) {
 }
 
 function GrowthWeights({ point }: { point: GrowthPoint }) {
-  return <span className={styles.weights}>{point.loadSemantics === 'ASSISTANCE' && '보조 중량 '}{point.previousWeightKg}kg {iconGlyphs.forward} <b>{point.approvedWeightKg}kg</b></span>
+  return <span className={styles.weights}>{point.loadSemantics === 'ASSISTANCE' && '보조 중량 '}{point.previousWeightKg}kg → <b>{point.approvedWeightKg}kg</b></span>
 }
 
 function GrowthEvent({ point, name, zone, onOpen }: { point: GrowthPoint; name: string; zone: string; onOpen: (id: string) => void }) {
@@ -408,6 +408,6 @@ function GrowthEvent({ point, name, zone, onOpen }: { point: GrowthPoint; name: 
       </span>
       <span className={styles.eventValues}><GrowthWeights point={point} /><GrowthDelta point={point} /></span>
     </span>
-    <span className={styles.detail} aria-label={sessionId ? '운동 기록 상세' : '연결 운동 기록 없음'}>{sessionId ? iconGlyphs.next : '–'}</span>
+    <span className={styles.detail} aria-label={sessionId ? '운동 기록 상세' : '연결 운동 기록 없음'}>{sessionId ? <Glyph name="next" /> : '–'}</span>
   </Tag>
 }

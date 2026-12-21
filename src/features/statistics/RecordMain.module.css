@@ -30,7 +30,7 @@
   min-width: 0; width: 100%; padding: var(--card-padding); text-align: left;
   background: var(--surface-card); color: var(--text-primary); border-radius: var(--radius-card-compact);
 }
-.recentCard .recentCardHeading { display: grid; grid-template-columns: minmax(0, 1fr) auto 8px; align-items: center; gap: 6px; font-size: 11px; }
+.recentCard .recentCardHeading { display: grid; grid-template-columns: minmax(0, 1fr) auto 1em; align-items: center; gap: 6px; font-size: 11px; }
 .recordDateGroup { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; min-width: 0; }
 .recentCard .recentCardHeading time { grid-column: auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; font-size: inherit; font-variant-numeric: tabular-nums; }
 .recentCardHeading .recentStatus { display: inline-flex; align-items: center; gap: 4px; width: auto; height: auto; margin: 0; font-size: 11px; line-height: 1.5; white-space: nowrap; }

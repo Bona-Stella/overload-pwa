@@ -59,8 +59,8 @@ export async function verifyFifthUi({go,title,click,set,evaluate,send,wait,width
  }
  await byLabel('달력 열기')
  await wait(() => evaluate('!!document.querySelector(".record-calendar-grid small[data-state=complete]")'), 'calendar publishes completed-day markers')
- const marks=await evaluate('[...document.querySelectorAll(".record-calendar-grid small[data-state=complete]")].map(e=>({text:e.textContent,color:getComputedStyle(e).color}))')
- assert(marks.length>0);assert(marks.every(m=>m.text==='✓'&&m.color==='rgb(116, 166, 138)'))
+ const marks=await evaluate('[...document.querySelectorAll(".record-calendar-grid small[data-state=complete]")].map(e=>({text:e.querySelector("svg")?.dataset.glyph,color:getComputedStyle(e).color}))')
+ assert(marks.length>0);assert(marks.every(m=>m.text==='check'&&m.color==='rgb(116, 166, 138)'))
  await click('닫기');assert.doesNotMatch(await body(),/선택 기간 갱신 중/)
  await tab('기록');await click('주간 근육 계획 ›');await title('주간 근육 계획');await click('근육별')
  const planSwitch = label => 'button[role="switch"][aria-label="' + label + '"]'
@@ -72,9 +72,9 @@ export async function verifyFifthUi({go,title,click,set,evaluate,send,wait,width
  await click('기본 성장')
  for(const w of [320,375,390,430]){
   await width(w,'react')
-  const gauges=await evaluate('[...document.querySelectorAll(".analysis-row")].map(e=>{const track=e.querySelector(".record-gauge-track"),fill=track.querySelector(".record-gauge-fill"),guide=e.querySelector(".record-gauge-guide"),r=track.getBoundingClientRect();return {value:Number(e.querySelector(".record-chart li").textContent.split(": ")[1].split("세트")[0]),track:r.width,fill:fill.getBoundingClientRect().width,height:r.height,radius:getComputedStyle(track).borderRadius,fillRadius:getComputedStyle(fill).borderRadius,guide:guide.textContent,left:guide.getBoundingClientRect().x+guide.getBoundingClientRect().width/2-r.x}})')
+  const gauges=await evaluate('[...document.querySelectorAll(".analysis-row")].map(e=>{const track=e.querySelector(".record-gauge-track"),fill=track.querySelector(".record-gauge-fill"),guide=e.querySelector(".record-gauge-guide"),r=track.getBoundingClientRect();return {value:Number(e.querySelector(".record-chart li").textContent.split(": ")[1].split("세트")[0]),track:r.width,fill:fill.getBoundingClientRect().width,height:r.height,radius:getComputedStyle(track).borderRadius,fillRadius:getComputedStyle(fill).borderRadius,guide:guide.querySelector("svg")?.dataset.glyph,left:guide.getBoundingClientRect().x+guide.getBoundingClientRect().width/2-r.x}})')
   assert(gauges.length>=12);assert(gauges.some(g=>g.value===0));assert(gauges.some(g=>g.value>0))
-  for(const g of gauges){assert(g.track>0);assert.equal(g.height,8);assert.equal(g.radius,'4px');assert.equal(g.fillRadius,'4px');assert.equal(g.guide,'▼');assert(Math.abs(g.left-g.track/3)<1);g.value===0?assert.equal(g.fill,0):assert(g.fill>0)}
+  for(const g of gauges){assert(g.track>0);assert.equal(g.height,8);assert.equal(g.radius,'4px');assert.equal(g.fillRadius,'4px');assert.equal(g.guide,'guide');assert(Math.abs(g.left-g.track/3)<1);g.value===0?assert.equal(g.fill,0):assert(g.fill>0)}
   await capture('fifth-plan-gauges','react',w)
  }
  if (restoreZeroOff) await click('0세트 포함', includeZero)

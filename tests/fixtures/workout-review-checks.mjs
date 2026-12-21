@@ -26,8 +26,9 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   const title = async () => (await displayedTitle()).replace(/^\d+\. /, '')
   const verifyEndClearance = async () => {
     const scroll = await evaluate('window.scrollY')
-    await evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
     await wait(() => evaluate(`(() => {
+      // The edit section can still be expanding when the first scroll is dispatched.
+      window.scrollTo({ top: document.scrollingElement.scrollHeight, behavior: 'instant' })
       const end = [...document.querySelectorAll('button')].find(b => b.textContent === '운동 종료')
       return Math.abs(document.querySelector('footer').getBoundingClientRect().top - end.getBoundingClientRect().bottom - 8) < 1
     })()`), 'last button clears measured footer by 8px')
@@ -570,7 +571,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   assert.equal(await evaluate('document.querySelector(\'[aria-label="2세트 완료"]\').disabled'), true)
   await openList()
   assert.equal(await applyDisabled(), true)
-  assert.equal(await evaluate(`[...document.querySelectorAll('dialog[open] button')].some(b => ['↑', '↓'].includes(b.textContent.trim()))`), false)
+  assert.equal(await evaluate(`[...document.querySelectorAll('dialog[open] button')].some(b => b.querySelector('[data-glyph=up],[data-glyph=down]'))`), false)
   const originalIds = await evaluate(`[...document.querySelectorAll('[data-workout-row]')].map(r => r.dataset.workoutRow)`)
   const originalTops = await evaluate(`[...document.querySelectorAll('[data-workout-row]')].map(r => r.getBoundingClientRect().top)`)
   await dragExercise(0, 1, { during: async () => {
@@ -747,7 +748,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await setRep(2, '9')
   await openList()
   await click('러닝머신', 'textContent', dialog + ' strong')
-  await click('‹ 홈')
+  await click('홈', 'textContent', 'header button:has(svg[data-glyph=previous])')
   await click('운동 이어가기')
   await openList()
   await click('벤치 프레스', 'textContent', dialog + ' strong')
@@ -1054,7 +1055,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   assert.match(await body(), /해머 스트렝스/)
   await openList()
   await click('러닝머신', 'textContent', dialog + ' strong')
-  await click('‹ 홈')
+  await click('홈', 'textContent', 'header button:has(svg[data-glyph=previous])')
   await click('검토 초기화')
   await set(scenario, 'workout-rest-day')
   assert.equal(await evaluate(`!!document.querySelector('[aria-label="홈"] [data-click-action="start"]')`), false)

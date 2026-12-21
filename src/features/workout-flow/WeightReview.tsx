@@ -1,5 +1,5 @@
+import { Glyph } from '../../components/icons/Glyph.tsx'
 import type { LoadSemantics } from '../workout-online/types.ts'
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigationGuard } from '../../app/navigation.ts'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
@@ -24,10 +24,10 @@ export function ReviewWeightChange({ previous, next, loadSemantics, confirmed = 
   const directionLabel = (assisted ? (direction === 'increase' ? '보조 중량 증가' : '보조 중량 감소') : direction === 'increase' ? '증량' : '감량') + (confirmed ? '' : ' 검토')
   return <span className={`${styles.reviewChange} approval-values`}>
     <span>{assisted && '보조 중량 '}{previous}kg</span>
-    {next !== undefined && <>{' '}<span>{iconGlyphs.forward}</span>{' '}
+    {next !== undefined && <>{' '}<span>→</span>{' '}
       <span className={styles.reviewResult} data-approval-direction={tone}>
         <strong>{next}kg</strong>
-        {direction !== 'same' && <>{' '}<b role="img" aria-label={directionLabel}>{direction === 'increase' ? iconGlyphs.up : iconGlyphs.down}</b></>}
+        {direction !== 'same' && <>{' '}<b role="img" aria-label={directionLabel}>{direction === 'increase' ? <Glyph name="up" /> : <Glyph name="down" />}</b></>}
       </span>
     </>}
   </span>

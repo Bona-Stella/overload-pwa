@@ -1,4 +1,4 @@
-import { iconGlyphs } from './icons/glyphs.ts'
+import { Glyph } from './icons/Glyph.tsx'
 
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -66,12 +66,12 @@ function NumberWheelControls({ label, value, onChange, disabled, pending, unit, 
     : [shownValue === '—' ? numericStateDescription.empty : shownValue, showUnit, numericStateDescription[state], valueNote].filter(Boolean).join(' ')
   if (renderTrigger) return <>{renderTrigger(open, disabled || pending)}{children}</>
   return <div className={`${styles.control} ${stepLabel ? styles.weightControl : ''} ${plainSteps ? styles.plainSteps : ''} ${hideSteps ? styles.hideSteps : ''} ${compactStepper ? styles.compactStepper : ''} ${stableValue || prominent ? styles.stable : ''} ${prominent ? styles.prominent : ''}`} role="group" aria-label={label} aria-busy={pending || undefined}>
-    {!hideSteps&&<Button shape="control" aria-label={label + ' 감소'} pending={pending} disabled={disabled || adjust(value, -1) === null} onClick={onChange && (() => change(-1))}>{iconGlyphs.subtract}{stepLabel}</Button>}
+    {!hideSteps&&<Button shape="control" aria-label={label + ' 감소'} pending={pending} disabled={disabled || adjust(value, -1) === null} onClick={onChange && (() => change(-1))}>{stepLabel ? '−' + stepLabel : <Glyph name="subtract" />}</Button>}
     <Button shape="control" className={compactStepper ? styles.valueButton : undefined} aria-label={label} aria-description={description}
       data-wheel-value data-wheel-empty={state === 'empty' || undefined} pending={pending} disabled={disabled} onClick={open}>
       <WheelValue stable={stableValue || prominent} value={shownValue} unit={showUnit || undefined} state={valueState} />
     </Button>
-    {!hideSteps&&<Button shape="control" aria-label={label + ' 증가'} pending={pending} disabled={disabled || adjust(value, 1) === null} onClick={onChange && (() => change(1))}>{iconGlyphs.add}{stepLabel}</Button>}
+    {!hideSteps&&<Button shape="control" aria-label={label + ' 증가'} pending={pending} disabled={disabled || adjust(value, 1) === null} onClick={onChange && (() => change(1))}>{stepLabel ? '+' + stepLabel : <Glyph name="add" />}</Button>}
     {children}
   </div>
 }

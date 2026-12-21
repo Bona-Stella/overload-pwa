@@ -1,3 +1,4 @@
+import { AddLabel } from '../../components/icons/Glyph.tsx'
 import { sessionTimers } from './session-clock.ts'
 import { ErrorDetails } from '../../components/common-ui/ErrorDetails.tsx'
 import { useRetryDelay } from '../../components/useRetryDelay.ts'
@@ -442,7 +443,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     onClick={finishRecovery ? () => setFinishDialogDismissed(false) : () => void end()}>
     {finishRecovery ? finishRecoveryLabel : pending ? '남은 유산소 건너뛰고 종료' : '운동 종료 및 요약'}
   </Button>
-  const finalActions = <>{allWeights && <Button key={id + ':add-cardio'} data-click-action={id + ':add-cardio'} disabled={finishRecovery} onClick={() => setModal('cardio')}>+ 유산소 추가</Button>}
+  const finalActions = <>{allWeights && <Button key={id + ':add-cardio'} data-click-action={id + ':add-cardio'} disabled={finishRecovery} onClick={() => setModal('cardio')}><AddLabel>유산소 추가</AddLabel></Button>}
     {pending && <Button key={id + ':next'} variant="primary" data-click-action={id + ':next'} disabled={finishRecovery} onClick={() => void go(pending.id)}>다음 종목으로</Button>}
     {(!pending || allWeights) && finishAction}</>
   const candidate = (finishInFlight || keepFinalActions ? finishAssessment : progressAssessment)?.evaluation?.exercises.find(e => e.sessionExerciseId === id)
@@ -598,7 +599,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
             return saved
           }} />}
           <Card><p className="muted small">변경은 이번 운동에만 적용됩니다. 완료 세트를 취소한 뒤 교체하거나 제외할 수 있습니다.</p>
-            <Button onClick={() => setModal('add')}>+ 다음 종목 추가</Button>
+            <Button onClick={() => setModal('add')}><AddLabel>다음 종목 추가</AddLabel></Button>
             <Button disabled={weight.sets.some(s => !!s.result)} onClick={() => setModal('replace')}>현재 종목 교체</Button>
             <Button variant="danger" disabled={weight.sets.some(s => !!s.result) || items.length < 2} onClick={() => setModal('remove')}>현재 종목 제외</Button>
           </Card></>} />}
@@ -607,7 +608,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
         onDraft={patch => { feedback.clearError(); controller.cardioDraft(id, patch) }}
         onCancelReview={() => void act(w => { if (w.timers[id]) w.timers[id].reviewing = false })}
         editTools={<Card><p className="muted small">이번 운동에만 적용됩니다. 제외하려면 진행 중인 측정을 멈추고, 완료한 기록은 먼저 취소해 주세요.</p>
-          <Button onClick={() => setModal('add')}>+ 종목 추가</Button>
+          <Button onClick={() => setModal('add')}><AddLabel>종목 추가</AddLabel></Button>
           <Button disabled={activity.phase === 'completed' || activity.phase === 'skipped'} onClick={() => setModal('edit-cardio')}>유산소 계획 편집</Button>
           <Button variant="danger" disabled={!!workout.snapshot.cardioResults.find(c => c.sessionActivityId === id) || activity.phase === 'running' || items.length < 2} onClick={() => setModal('remove')}>현재 종목 제외</Button></Card>} />}
     </>

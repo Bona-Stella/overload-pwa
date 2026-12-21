@@ -1,4 +1,4 @@
-import { iconGlyphs } from '../icons/glyphs.ts'
+import { Glyph } from '../icons/Glyph.tsx'
 import { Icon } from '../icons/Icon.tsx'
 import { dropdownChevron } from '../icons/controls.tsx'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
@@ -9,6 +9,8 @@ import styles from './ConnectedDropdown.module.css'
 type Props = {
   label: string
   value?: string
+  vertical?: boolean
+  starred?: boolean
   selectedValue?: string
   variant?: 'value' | 'filter' | 'content' | 'scope' | 'action'
   className?: string
@@ -21,7 +23,7 @@ type Props = {
 
 const openedEvent = 'overload-dropdown-open'
 
-export function ConnectedDropdown({ label, value, selectedValue, variant = 'content', className, disabled, selected, popover = false, onOpen, children }: Props) {
+export function ConnectedDropdown({ label, value, vertical, starred, selectedValue, variant = 'content', className, disabled, selected, popover = false, onOpen, children }: Props) {
   const id = useId()
   const triggerId = `${id}-trigger`
   const root = useRef<HTMLDivElement>(null)
@@ -119,8 +121,8 @@ export function ConnectedDropdown({ label, value, selectedValue, variant = 'cont
       aria-haspopup={role} aria-pressed={selected} aria-controls={open ? id : undefined} data-dropdown-label={label} data-value={selectedValue} data-selected={selected}
       onClick={() => { if (open) close(); else show() }}>
       <span className={styles.surface}>
-        {variant === 'action' ? <span aria-hidden="true">{value ?? iconGlyphs.more}</span> : <>
-          <span className={styles.value} title={value}>{value ?? label}</span>
+        {variant === 'action' ? <span aria-hidden="true"><Glyph name={vertical ? 'moreVertical' : 'more'} /></span> : <>
+          <span className={styles.value} title={value}>{starred && <Glyph name="star" />}{value ?? label}</span>
           <Icon icon={dropdownChevron} className={styles.indicator} />
         </>}
       </span>

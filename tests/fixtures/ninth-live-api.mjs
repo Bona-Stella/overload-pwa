@@ -51,7 +51,8 @@ try{
  let history=await d.text('[aria-label="당시 중량 검토"]');assert.match(history,/25kg.*27.5kg/s);assert.match(history,/증량 완료/);assert.doesNotMatch(history,/2026|当時|당시 권고|오후|오전/)
  const columns=await d.evaluate('[...document.querySelector("[aria-label=\\"운동 기록 요약\\"]").querySelectorAll("strong")].map(e=>e.textContent)')
  assert.deepEqual(columns,['1:10:00','10:00','40:00','1/1','20:00','0/1'])
- assert.match(await d.text('article:has([aria-label="운동 기록 요약"])'),/△ 거리 목표 미달/)
+ assert.match(await d.text('article:has([aria-label="운동 기록 요약"])'),/거리 목표 미달/)
+ assert.equal(await d.evaluate(`!!document.querySelector('article:has([aria-label="운동 기록 요약"]) svg[data-glyph=partial]')`),true)
  for(const width of [320,375,390,430]){await d.send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});assert.equal(await d.evaluate('document.documentElement.scrollWidth>innerWidth'),false)}
  await shot('ninth-real-detail')
  console.log('STEP compared recent/history/detail at all widths')

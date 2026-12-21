@@ -1,4 +1,4 @@
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
+import { Glyph, StatusMark } from '../../components/icons/Glyph.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { recordIcons } from '../../components/icons/record.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
@@ -94,7 +94,7 @@ function RecordSummary({ data, planning, onScreen, deload, issue }: { data: Stat
         <img className={styles.wordmark} src={wordmark} alt="OVERLOAD" width={3624} height={428} />
       </div>
       <div className={styles.analysisGrid} aria-label="운동 분석 메뉴">
-        {([['activity','운동 현황','운동량과 추이'],['growth','성장 추적','중량과 기록 변화'],['plan','주간 근육 계획','운동 부위별 계획'],['muscles','주간 근육 통계','근육별 운동 분석']] as const).map(([id,label,description])=><button type="button" className={styles.analysisCard} aria-label={label} key={id} onClick={()=>onScreen(id)}><span className={styles.analysisTop}><RecordMainIcon kind={id} /><span aria-hidden="true">{iconGlyphs.diagonal}</span></span><span className={styles.analysisText}><strong>{label}</strong><small>{description}</small></span></button>)}
+        {([['activity','운동 현황','운동량과 추이'],['growth','성장 추적','중량과 기록 변화'],['plan','주간 근육 계획','운동 부위별 계획'],['muscles','주간 근육 통계','근육별 운동 분석']] as const).map(([id,label,description])=><button type="button" className={styles.analysisCard} aria-label={label} key={id} onClick={()=>onScreen(id)}><span className={styles.analysisTop}><RecordMainIcon kind={id} /><span aria-hidden="true"><Glyph name="diagonal" /></span></span><span className={styles.analysisText}><strong>{label}</strong><small>{description}</small></span></button>)}
       </div>
     </section>
   </>
@@ -159,11 +159,11 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
           : result.kind === 'planned' ? '·' : result.mark
         return { date: day.date, weekday: weekdays[dayOfWeek(day.date) - 1],
           label: weeklyPlanning ? day.date + ' ' + result.label : day.date,
-          info: weeklyPlanning ? mark : '', infoLabel: weeklyPlanning ? result.label : undefined, infoStatus: weeklyPlanning ? result.kind : undefined }
+          info: weeklyPlanning ? <StatusMark mark={mark} /> : '', infoLabel: weeklyPlanning ? result.label : undefined, infoStatus: weeklyPlanning ? result.kind : undefined }
       })} today={today} label="주간 루틴 달성 날짜" />
       <p className={`muted small ${activityStyles.legend}`}><span>– 휴식</span><span>· 미수행</span><span>? 미확인</span></p>
     </Card>
-    <Card className={activityStyles.cardio} aria-busy={periodLoading}><div className={activityStyles.sectionHeading}><h2>유산소 현황</h2><Button variant="quiet" compact onClick={()=>setCardioDetail(!cardioDetail)} aria-expanded={cardioDetail}>{cardioDetail?'상세 닫기':'상세 보기 ›'}</Button></div>
+    <Card className={activityStyles.cardio} aria-busy={periodLoading}><div className={activityStyles.sectionHeading}><h2>유산소 현황</h2><Button variant="quiet" compact onClick={()=>setCardioDetail(!cardioDetail)} aria-expanded={cardioDetail}>{cardioDetail?'상세 닫기':<>상세 보기 <Glyph name="next" /></>}</Button></div>
       <div className={activityStyles.cardioMetrics}>
         <div><span><RecordMainIcon kind="clock" />누적 유산소 시간</span><strong>{activeCardioMs !== undefined && cardioTime(activeCardioMs)}</strong></div>
         <div><span><RecordMainIcon kind="plan" />누적 일수</span><strong>{data && (sampleCardio?.days ?? data.cardioWorkoutDays) + '일'}</strong></div>
@@ -175,7 +175,7 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
       </section>
       <p className="muted small">{sampleCardio?'UI 검토용 합성 유산소 기록':<>선택 기간 실제 기록 기준 · 계획 외 유산소도 포함{!preview&&'. 미전송 기록은 포함되지 않습니다.'}</>}</p>
       <div className={`stack ${activityStyles.cardioDetails}`} hidden={!cardioDetail}>
-        <div className="record-pair">{activeCardioMs !== undefined && <p className="muted small">{sampleCardio?'시연':'실제'} 누적 {cardioTime(activeCardioMs)}{sampleCardio?' · 계획 없음':plannedMs===null?' · 계획 시간 확인 불가':plannedMs==='0'?' · 계획 없음':' / 계획 '+cardioTime(plannedMs)}</p>}<Button variant="quiet" onClick={onHistory}>운동 이력 ›</Button></div>
+        <div className="record-pair">{activeCardioMs !== undefined && <p className="muted small">{sampleCardio?'시연':'실제'} 누적 {cardioTime(activeCardioMs)}{sampleCardio?' · 계획 없음':plannedMs===null?' · 계획 시간 확인 불가':plannedMs==='0'?' · 계획 없음':' / 계획 '+cardioTime(plannedMs)}</p>}<Button variant="quiet" onClick={onHistory}>운동 이력 <Glyph name="next" /></Button></div>
         {cardioTotals.map(c=><section key={c.kind}>
           <p className="muted small">{cardioKinds[c.kind]??c.kind} · {cardioTime(c.activeMs)}{c.distanceKm!==null&&' · '+c.distanceKm+' km'}</p>
           <small className="muted">{[
@@ -185,7 +185,7 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
             c.recordsWithoutDistance!=='0'?'거리 미입력 기록 포함':null,
           ].filter(Boolean).join(' · ')||'거리 미입력'}</small>
         </section>)}
-        {data&&cardioDetail&&!sampleCardio&&preview?.sessions.filter(s=>s.workoutDate>=data.fromDate&&s.workoutDate<data.toDateExclusive).flatMap(s=>s.snapshot.state.cardioResults.filter(c=>c.status==='COMPLETED').map(c=><div className="record-pair" key={c.id}><span>{s.workoutDate} · {c.status==='COMPLETED'?cardioTime(String(c.result.activeMs)):''}</span><Button variant="quiet" onClick={()=>onOpen(s.id)}>상세 ›</Button></div>))}
+        {data&&cardioDetail&&!sampleCardio&&preview?.sessions.filter(s=>s.workoutDate>=data.fromDate&&s.workoutDate<data.toDateExclusive).flatMap(s=>s.snapshot.state.cardioResults.filter(c=>c.status==='COMPLETED').map(c=><div className="record-pair" key={c.id}><span>{s.workoutDate} · {c.status==='COMPLETED'?cardioTime(String(c.result.activeMs)):''}</span><Button variant="quiet" onClick={()=>onOpen(s.id)}>상세 <Glyph name="next" /></Button></div>))}
       </div>
     </Card>
   </>

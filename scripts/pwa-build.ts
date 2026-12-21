@@ -10,6 +10,7 @@ import { workoutDatabaseVersion, workoutResumeFormat } from '../src/pwa/update-w
 
 const bundledAssets = [
   { name: 'Lucide icons', license: 'ISC / MIT', file: 'Lucide-LICENSE.txt' },
+  { name: 'Pretendard Variable', version: '1.3.9', license: 'OFL-1.1', file: 'Pretendard-OFL.txt' },
   { name: 'Google Sans', license: 'OFL-1.1', file: 'Google-Sans-OFL.txt' },
 ]
 const licenseCatalogPath = 'licenses/catalog.json'
@@ -62,8 +63,8 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
         const documents = await Promise.all(names.map(async file => ({ file, text: await readFile(resolve(root, file), 'utf8') })))
         return { name, version, license: license ?? 'See license text', documents }
       }))
-      const assets = await Promise.all(bundledAssets.map(async ({ name, license, file }) => ({
-        name, version: null, license, documents: [{ file, text: await readFile(new URL('../public/licenses/' + file, import.meta.url), 'utf8') }],
+      const assets = await Promise.all(bundledAssets.map(async ({ name, version = null, license, file }) => ({
+        name, version, license, documents: [{ file, text: await readFile(new URL('../public/licenses/' + file, import.meta.url), 'utf8') }],
       })))
       this.emitFile({ type: 'asset', fileName: licenseCatalogPath, source: JSON.stringify([...assets, ...information]) })
       this.emitFile({ type: 'asset', fileName: 'licenses/third-party.txt',

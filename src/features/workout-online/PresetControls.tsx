@@ -1,4 +1,4 @@
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
+import { Glyph } from '../../components/icons/Glyph.tsx'
 import { Icon } from '../../components/icons/Icon.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { scheduleView, scheduleSwitch } from '../../components/icons/routine.tsx'
@@ -25,7 +25,7 @@ export function PresetHeader({ schedule, viewed, busy, readOnly, viewOnly = fals
   return <>
     <div className={styles.titleRow}>
       <span className={styles.kicker}>주간 루틴 일정</span>
-      {active && !viewOnly ? <span className={styles.status} data-mode="active" title="현재 적용된 주간 일정"><span aria-hidden="true">{iconGlyphs.check}</span>진행중</span>
+      {active && !viewOnly ? <span className={styles.status} data-mode="active" title="현재 적용된 주간 일정"><span aria-hidden="true"><Glyph name="check" /></span>진행중</span>
         : viewOnly || schedule.autoEnabled ? <span className={styles.status} data-mode="preview" role="status" aria-label="보기 · 조회 전용" title={viewOnly ? '조회 전용' : '자동 순환 중 · 조회 전용'}>
           <Icon icon={scheduleView} />보기</span>
           : <button type="button" className={styles.status} disabled={busy || readOnly} data-button-pending={busy && !readOnly || undefined} onClick={onActivate} aria-label={number + '번 주간 일정으로 즉시 전환'}>
@@ -101,7 +101,7 @@ export function PresetNavigation({ schedule, viewed, busy, readOnly, onView, onA
   return <div className={styles.navigation} role="group" aria-label="주간 일정 프리셋">
       {schedule.presets.map((preset, index) => <button type="button" key={preset.id} aria-label={(index + 1) + '번 프리셋 보기'}
         title={preset.name} aria-pressed={viewed.id === preset.id} onClick={() => onView(preset.id)}>{index + 1}</button>)}
-      {schedule.presets.length < presetLimit && !readOnly && <button type="button" aria-label="빈 프리셋 추가" disabled={busy} data-button-pending={busy || undefined} onClick={onAdd}>{iconGlyphs.add}</button>}
+      {schedule.presets.length < presetLimit && !readOnly && <button type="button" aria-label="빈 프리셋 추가" disabled={busy} data-button-pending={busy || undefined} onClick={onAdd}><Glyph name="add" /></button>}
   </div>
 }
 

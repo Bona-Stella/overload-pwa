@@ -1,6 +1,6 @@
+import { Glyph, StatusMark } from '../../components/icons/Glyph.tsx'
 import { Fragment, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Dispatch, Ref, SetStateAction } from 'react'
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { compactDuration } from '../../components/duration.ts'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
 import { achievementDisplay } from '../statistics/display-achievement.ts'
@@ -35,7 +35,7 @@ import type { HistorySearch } from './RecordSearch.tsx'
 
 function RecordCardPlaceholder() {
   return <article className={`session-record-card ${styles.recentCard}`} aria-busy="true" aria-label="운동 기록을 확인하는 중입니다.">
-   <div className={styles.recentCardHeading} aria-hidden="true"><span className={styles.recordPlaceholder} style={{width:'9em'}} /><span className={styles.recentStatus}><span className={styles.recordPlaceholder} style={{width:'3em'}} /></span><span>{iconGlyphs.next}</span></div>
+   <div className={styles.recentCardHeading} aria-hidden="true"><span className={styles.recordPlaceholder} style={{width:'9em'}} /><span className={styles.recentStatus}><span className={styles.recordPlaceholder} style={{width:'3em'}} /></span><span><Glyph name="next" /></span></div>
    <h4 aria-hidden="true"><span className={styles.recordPlaceholder} style={{width:'4em'}} /></h4>
    <div className={styles.recentFacts} aria-hidden="true"><span className={styles.recordPlaceholder} style={{width:'10em'}} /></div>
   </article>
@@ -60,8 +60,8 @@ export function SessionRecordCard({ row, onOpen }: { row: ClosedSummary; onOpen:
     <div className={styles.recentCardHeading}>
       <div className={styles.recordDateGroup}><time dateTime={row.startedAt}>{date}</time>{row.recordCorrected && <StatusTag kind="corrected" label="수정됨" />}</div>
       <span className={`record-card-status ${styles.recentStatus}`} data-state={deload ? undefined : status.kind}>
-        {!deload && <b aria-hidden="true">{status.mark}</b>}{deload ? '디로딩' : label}</span>
-      <span aria-hidden="true">{iconGlyphs.next}</span>
+        {!deload && <b aria-hidden="true"><StatusMark mark={status.mark} /></b>}{deload ? '디로딩' : label}</span>
+      <span aria-hidden="true"><Glyph name="next" /></span>
     </div>
     <h4>{row.routineName}</h4>
     <div className={styles.recentFacts}>{counts}{counts && ' · '}<span className="record-durations">총 {duration}</span></div>

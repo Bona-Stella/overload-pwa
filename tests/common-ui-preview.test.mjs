@@ -88,7 +88,7 @@ async function openPreview() {
     await waitFor(() => evaluate(`(() => {
       const button = [...document.querySelectorAll(${JSON.stringify(selector)})].find(button => {
         const labelled = button.getAttribute('aria-labelledby')?.split(' ').map(id => document.getElementById(id)?.textContent ?? '').join(' ').trim()
-        return !button.disabled && button.getClientRects().length && (button.ariaLabel || labelled || button.innerText.trim()) === ${JSON.stringify(label)}
+        return !button.disabled && button.getClientRects().length && (button.ariaLabel || labelled || (button.querySelector('svg[data-glyph=add]') ? button.textContent : button.innerText).trim()) === ${JSON.stringify(label)}
       })
       if (!button) return false
       button.focus()
@@ -944,11 +944,20 @@ async function openPreview() {
         const equipment = card.querySelector('[aria-label="현재 장비"]').getBoundingClientRect()
         const change = card.querySelector('button').getBoundingClientRect()
         const [working, plate] = card.querySelectorAll('strong')
+        const font = getComputedStyle(working)
+        const valuesFit = [working, plate].filter(Boolean).every(group => {
+          const number = group.querySelector('span')
+          const unit = group.querySelector('small')
+          return number.getBoundingClientRect().right <= unit.getBoundingClientRect().left &&
+            number.offsetHeight <= parseFloat(getComputedStyle(number).lineHeight) + 1
+        })
         const value = working.getBoundingClientRect()
         return { text: caption.textContent, weight: working.textContent,
           lines: new Set(lines.map(line => line.top)).size, height: bounds.height,
           plate: plate?.textContent ?? null, columns: getComputedStyle(card).gridTemplateColumns.split(' ').length,
-          fits: lines.every(line => line.left >= bounds.left && line.right <= equipment.left &&
+          fits: valuesFit && font.fontFamily.startsWith('"Pretendard Variable"') &&
+            document.fonts.check('600 30px "Pretendard Variable"', '중량 12.5') &&
+            lines.every(line => line.left >= bounds.left && line.right <= equipment.left &&
             line.top >= Math.max(change.bottom, value.bottom) - 1 && line.bottom <= bounds.bottom),
           pageFits: document.documentElement.scrollWidth === document.documentElement.clientWidth }
       })()`)
@@ -1236,7 +1245,7 @@ async function openPreview() {
       await evaluate('calendarReads[5].resolve()')
       await shown('2026년 7월')
       assert.ok(await evaluate(`document.querySelector('[aria-label="2026-07-25"] [data-state=complete]')
-        && document.querySelector('[aria-label="2026-07-24"] small').textContent === '·'`))
+        && document.querySelector('[aria-label="2026-07-24"] small svg[data-glyph=dot]') !== null`))
       await clickPrevious()
       await requested(['2026-11-01', '2026-11-01', '2026-10-01', '2026-09-01', '2026-08-01', '2026-07-01', '2026-06-01'])
       await evaluate('calendarReads[6].resolve()')

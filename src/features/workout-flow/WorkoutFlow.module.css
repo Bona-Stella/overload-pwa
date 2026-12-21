@@ -148,8 +148,14 @@
 .working:has(.plateSide) .equipment { grid-area: 2 / 3 / 4; overflow-wrap: anywhere; }
 .workingValues { min-width: 0; display: grid; gap: 4px; }
 .workingValues > p { overflow-wrap: anywhere; }
-.workingValues > strong { display: flex; align-items: baseline; gap: 4px; min-width: 0; font-size: var(--type-metric-size); font-weight: var(--type-heading-weight); line-height: var(--type-control-line); }
-.workingValues > strong span { min-width: 0; overflow-wrap: anywhere; }
+.workingValues > strong { container-type: inline-size; min-height: 1.2em; display: flex; align-items: baseline; gap: 4px; min-width: 0; font-size: var(--type-metric-size); font-weight: var(--type-heading-weight); line-height: var(--type-control-line); }
+/* Reserve the unit and gap. At 600 a Pretendard tabular digit is 0.641em. */
+.workingValues > strong span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(16px, calc((100cqi - 21px) / (var(--weight-digits) * .65)), 1em);
+  text-wrap: balance;
+}
 .workingValues > strong small { flex: none; font-size: 13px; color: var(--text-muted); }
 .plateLabel, .plateSide > strong { text-align: center; }
 .plateSide > strong { justify-content: center; font-size: clamp(24px, 6.5vw, 30px); }
@@ -206,7 +212,7 @@
 .flow :global(button.outline).endWorkout { color: var(--status-warning); border-color: var(--status-warning); border-width: 2px; padding-block: 8px; }
 .setActions { grid-column: 1 / -1; display: flex; gap: 8px; padding-block: 3px; }
 .setActions > button { flex: 1; min-width: 0; min-height: 44px; padding: 7px 6px; font-size: 12px; }
-.footer { --workout-action-height: 50px; position: fixed; z-index: 8; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 520px); display: grid; gap: 6px; padding: 9px var(--space-page) calc(9px + env(safe-area-inset-bottom)); background: var(--surface-page); border-top: 1px solid var(--line); }
+.footer { --workout-action-height: 50px; position: fixed; z-index: 8; bottom: 0; left: 50%; transform: translateX(-50%); width: min(calc(100% - 2 * var(--side-clearance, 0px)), 520px); display: grid; gap: 6px; padding: 9px var(--space-page) calc(9px + env(safe-area-inset-bottom)); background: var(--surface-page); border-top: 1px solid var(--line); }
 .footer > button[data-action-shape], .footer > .actions > button {
   display: flex; align-items: center; justify-content: center; text-align: center;
   height: var(--workout-action-height); min-height: var(--workout-action-height); padding: 0 12px;

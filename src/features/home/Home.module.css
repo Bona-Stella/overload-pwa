@@ -89,6 +89,7 @@
 .recordFacts > span { display:grid; grid-template-columns:18px minmax(0,1fr); gap:3px; align-items:center; white-space:nowrap; }
 .recordFacts svg, .recordFacts img { flex: none; width: 18px; height: 18px; object-fit: contain; }
 .recordState { composes: mark from '../../components/common-ui/AchievementMark.module.css'; display:grid; place-items:center; flex:0 0 18px; width:18px; height:18px; font-size:16px; line-height:18px; color:var(--text-muted); }
+.recordState > span { display: grid; place-items: center; }
 .httpNote { margin: 0; font-size: 11px; line-height: 1.5; color: var(--text-muted); }
 .choiceFilters { flex: none; margin: 0 0 1px; }
 .trainingGauge, .trainingEntry { display:flex; align-items:center; gap:4px; min-width:0; font-size:12px; margin-inline-start:auto; }

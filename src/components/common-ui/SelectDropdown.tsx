@@ -1,4 +1,5 @@
 import type { ComponentProps } from 'react'
+import { Glyph } from '../icons/Glyph.tsx'
 import { ConnectedDropdown } from './ConnectedDropdown.tsx'
 import optionText from './RoutineOptionText.module.css'
 import styles from './ConnectedDropdown.module.css'
@@ -7,6 +8,7 @@ export type DropdownOption = {
   id: string
   name: string
   description?: string
+  starred?: boolean
   disabled?: boolean
 }
 
@@ -25,14 +27,14 @@ export function SelectDropdown({ label, options, value, currentLabel, onChange, 
   allowReselect?: boolean
   popover?: boolean
 }) {
-  const current = options.find(option => option.id === value)?.name
-  return <ConnectedDropdown label={label} value={current ?? currentLabel ?? placeholder ?? label} disabled={disabled}
+  const current = options.find(option => option.id === value)
+  return <ConnectedDropdown label={label} starred={current?.starred} value={current?.name ?? currentLabel ?? placeholder ?? label} disabled={disabled}
     variant={variant} selectedValue={value} className={className} onOpen={onOpen} selected={selected} popover={popover}>
     {close => <div className={styles.scroll} data-dropdown-scroll role="listbox" aria-label={label}>
       {options.map(option => <button key={option.id} type="button" role="option" className={styles.item} data-dropdown-item
         data-value={option.id} aria-selected={value === option.id} data-description={!!option.description || undefined} disabled={option.disabled}
         onClick={() => { close(); if (option.id !== value || allowReselect) onChange(option.id) }}>
-        {option.description ? <><strong className={optionText.title}>{option.name}</strong><small className={optionText.description}>{option.description}</small></> : option.name}
+        {option.description ? <><strong className={optionText.title}>{option.name}</strong><small className={optionText.description}>{option.description}</small></> : option.starred ? <span><Glyph name="star" /> {option.name}</span> : option.name}
       </button>)}
       {!options.length && <p className={styles.empty} role="status">선택할 항목이 없어요.</p>}
     </div>}

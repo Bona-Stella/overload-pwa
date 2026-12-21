@@ -1,3 +1,4 @@
+import { Glyph } from '../../components/icons/Glyph.tsx'
 import type { RecordChartPoint } from './RecordChart.tsx'
 
 export function RecordGauge({ data, unit, label, maximum, guide }: {
@@ -14,11 +15,11 @@ export function RecordGauge({ data, unit, label, maximum, guide }: {
           {guide !== undefined && <span className="record-gauge-range" style={{ left: percent(guide) + '%' }} />}
           <i className="record-gauge-fill" style={{ width: percent(Number(point.value ?? 0)) + '%' }} />
         </div>
-        {guide !== undefined && <span aria-hidden="true" className="record-gauge-guide" style={{ left: percent(guide) + '%' }}>▼</span>}
+        {guide !== undefined && <span aria-hidden="true" className="record-gauge-guide" style={{ left: percent(guide) + '%' }}><Glyph name="guide" /></span>}
       </div>
     })}
     <ul className="sr-only" aria-label={label + ' 수치'}>{data.map(point => <li key={point.id}>
-      {point.label}: {point.value === null ? '확인 불가' : point.value + unit}{guide !== undefined ? ' · ▼ 권장 시작점 ' + guide + unit : ''}
+      {point.label}: {point.value === null ? '확인 불가' : point.value + unit}{guide !== undefined ? ' · 권장 시작점 ' + guide + unit : ''}
     </li>)}</ul>
   </div>
 }

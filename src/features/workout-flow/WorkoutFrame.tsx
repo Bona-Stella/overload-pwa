@@ -1,4 +1,4 @@
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
+import { Glyph } from '../../components/icons/Glyph.tsx'
 import { ProgressSegments } from '../../components/common-ui/ProgressSegments.tsx'
 
 import { suggestedApproval } from '../workout-online/approval-weight.ts'
@@ -145,11 +145,11 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
     </div>
     <header className={styles.topNav} data-exercise-navigation={!!navigation || undefined} aria-label={navigation ? '운동 종목 이동' : undefined} inert={restInputBlocked}>
       {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.previous ? '이전 운동 · ' + navigation.previous.name : '이전 운동'} disabled={!navigation.previous} pending={navigation.pending} onClick={() => navigation.previous && navigation.onGo(navigation.previous.id)}>
-        {iconGlyphs.previous} 이전<small title={navigation.previous?.name}>{navigation.previous?.name ?? '첫 종목'}</small>
-      </Button> : <Button shape="control" variant="quiet" onClick={onHome}>{iconGlyphs.previous} {backLabel}</Button>}
+        <Glyph name="previous" /> 이전<small title={navigation.previous?.name}>{navigation.previous?.name ?? '첫 종목'}</small>
+      </Button> : <Button shape="control" variant="quiet" onClick={onHome}><Glyph name="previous" /> {backLabel}</Button>}
       <strong title={routine} aria-label={routine}>{deload && <small className={styles.eyebrow}>DELOAD</small>}<span>{routine}</span></strong>
       {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.next ? '다음 운동 · ' + navigation.next.name : '다음 운동'} disabled={!navigation.next} pending={navigation.pending} onClick={() => navigation.next && navigation.onGo(navigation.next.id)}>
-        다음 {iconGlyphs.next}<small title={navigation.next?.name}>{navigation.next?.name ?? '마지막 종목'}</small>
+        다음 <Glyph name="next" /><small title={navigation.next?.name}>{navigation.next?.name ?? '마지막 종목'}</small>
       </Button> : <Button shape="control" variant="quiet" className={styles.endNavigation} onClick={onEnd}>종료</Button>}
     </header>
     <div className={styles.controls} inert={restInputBlocked}>
@@ -199,7 +199,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
 export function Warmup({ next }: { next: { name: string; target: string; equipment?: string } }) {
   return <>
     <Card hero className={styles.warmup} data-workout-warmup>
-      <span aria-hidden="true" className={styles.warmupMark}>{iconGlyphs.diagonal}</span>
+      <span aria-hidden="true" className={styles.warmupMark}><Glyph name="diagonal" /></span>
       <p className={styles.eyebrow}>준비운동</p>
       <h1>몸을 깨우는 시간.</h1>
       <p className="muted">스트레칭과 워밍업으로<br />자유롭게 준비하세요.</p>
@@ -216,9 +216,9 @@ export function ExerciseNavigation({ previous, next, onList, onGo, preview = fal
   previous?: Step; next?: Step; onList: () => void; onGo: (id: string) => void; preview?: boolean
 }) {
   return <nav className={styles.exerciseNav} aria-label="운동 종목 이동">
-    <Button shape="control" variant="quiet" disabled={!previous} onClick={preview ? undefined : () => previous && onGo(previous.id)}>{iconGlyphs.previous} 이전{previous && <small title={previous.name}>{previous.name}</small>}</Button>
+    <Button shape="control" variant="quiet" disabled={!previous} onClick={preview ? undefined : () => previous && onGo(previous.id)}><Glyph name="previous" /> 이전{previous && <small title={previous.name}>{previous.name}</small>}</Button>
     <Button compact onClick={preview ? undefined : onList}>종목 목록</Button>
-    <Button shape="control" variant="quiet" disabled={!next} onClick={preview ? undefined : () => next && onGo(next.id)}>다음 {iconGlyphs.next}{next && <small title={next.name}>{next.name}</small>}</Button>
+    <Button shape="control" variant="quiet" disabled={!next} onClick={preview ? undefined : () => next && onGo(next.id)}>다음 <Glyph name="next" />{next && <small title={next.name}>{next.name}</small>}</Button>
   </nav>
 }
 
@@ -234,7 +234,7 @@ export function WeightRecommendation({ direction, kg, provisional = false, loadT
     title={provisional ? '현재 종목의 서버 저장 수행 기준 잠정 안내입니다. 공식 평가는 운동 종료 후 전체 계획을 기준으로 다시 계산합니다.' : undefined}>
     <div><b>{label}{kg && ` · ${kg}kg → ${proposal}kg`}</b>
     <small>{source === 'benchmark' ? '이전 유효 기준 기록' : assisted ? '운동 난이도에 맞춰 보조량을 조절해 보세요.' : direction === 'increase' ? '중량 증가를 고려해 보세요.' : '중량 감소를 고려해 보세요.'}</small></div>
-    {onDismiss && <Button shape="control" variant="quiet" aria-label="중량 안내 숨기기" onClick={onDismiss}>{iconGlyphs.close}</Button>}
+    {onDismiss && <Button shape="control" variant="quiet" aria-label="중량 안내 숨기기" onClick={onDismiss}><Glyph name="close" /></Button>}
   </div>
 }
 
@@ -253,7 +253,7 @@ export function RestActions({ remaining, flash, onEnd, onExtend, disabled }: {
     </div>}
     <div className={styles.actions}>
       <Button shape="control" variant="primary" pending={disabled} onClick={onEnd}>휴식 종료</Button>
-      <Button shape="control" pending={disabled} onClick={onExtend}>{iconGlyphs.add}30초</Button>
+      <Button shape="control" pending={disabled} onClick={onExtend}>+30초</Button>
     </div>
   </>
 }

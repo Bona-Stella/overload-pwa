@@ -347,9 +347,10 @@ async function openPresetReview(entry) {
       const monday = '[data-dropdown-label="월요일 루틴"]'
       await wait(() => evaluate(`document.querySelector('${presetSelector}')?.dataset.value === '${presetId}'`), 'matching schedule editor')
       const [newRoutine] = await dropdownOptions(evaluate, monday)
-      assert.equal(newRoutine.name, '⭐ 새 루틴 · 배정 후보 새 루틴')
+      assert.equal(newRoutine.name, '새 루틴 · 배정 후보 새 루틴')
       assert.equal(await evaluate(`document.querySelector('${monday}').dataset.value`), '', 'a weekday is still unassigned')
       await chooseDropdown(evaluate, monday, newRoutine.id)
+        assert.equal(await evaluate(`!!document.querySelector('${monday} svg[data-glyph=star]')`), true)
       assert.equal(await evaluate(`document.querySelector('${monday}').dataset.value`), newRoutine.id)
       await saveSchedule()
       await wait(() => evaluate(`!document.querySelector('${dialog}, ${editor}')`), 'assignment returns to the routine list without reopening the dialog')
@@ -531,7 +532,7 @@ async function openPresetReview(entry) {
     assert.doesNotMatch(await body(), /당일 배정 확인 불가|확인할 수 있는 계획 없음/)
 
     await navTo('루틴')
-    assert.equal(await evaluate('document.querySelector("[data-mode=active]").textContent'), '✓진행중')
+    assert.equal(await evaluate('document.querySelector("[data-mode=active] svg[data-glyph=check]").closest("[data-mode]").textContent'), '진행중')
     await preset(2); await verifyWidth(393); await verifyWidth(320)
     assert.ok(await evaluate(`(() => {
       const status = document.querySelector('[aria-label^="2번 주간 일정으로"]')
@@ -821,7 +822,7 @@ async function openPresetReview(entry) {
     }
     await verifyWidth(393)
     const beforeMouse = await rowTops()
-    assert.equal(await evaluate('[...document.querySelectorAll("[data-preset-row] button")].some(b=>["↑","↓"].includes(b.textContent))'), false)
+    assert.equal(await evaluate('[...document.querySelectorAll("[data-preset-row] button")].some(b=>b.querySelector("[data-glyph=up],[data-glyph=down]"))'), false)
     await drag(0, 2)
     assert.deepEqual(await rowIds(), originalOrder, 'drag cannot cross groups')
     await drag(0, 1, { during: verifyLiveMove(0, 1, originalOrder, beforeMouse), cancel: true })
@@ -906,7 +907,7 @@ async function openPresetReview(entry) {
     await click('배정하기', 'textContent', 'dialog[open] button')
     const monday = '[data-dropdown-label="월요일 루틴"]'
     const creationOptions = await dropdownOptions(evaluate, monday)
-    assert.equal(creationOptions[0].name, '⭐ 새 루틴 · ' + createdName)
+    assert.equal(creationOptions[0].name, '새 루틴 · ' + createdName)
     assert.equal(await evaluate('document.querySelector("[data-dropdown-label=\'월요일 루틴\']").dataset.value'), '')
     const createdId = creationOptions[0].id
     await set('[data-dropdown-label="월요일 루틴"]', createdId)
@@ -929,7 +930,7 @@ async function openPresetReview(entry) {
     await set('[data-dropdown-label="수요일 루틴"]', createdId); await saveSchedule()
     await wait(async () => (await body()).includes('주간 일정 편집') && !(await evaluate('!!document.querySelector(' + JSON.stringify(editor) + ')')), 'schedule saved')
     await click('주간 일정 편집')
-    assert.equal((await dropdownOptions(evaluate, monday)).some(option => option.name.startsWith('⭐')), false)
+    assert.equal((await dropdownOptions(evaluate, monday)).some(option => option.name === '새 루틴 · ' + createdName), false)
     await click('루틴으로', 'ariaLabel', editor + ' button')
     await navTo('홈')
     assert.match(await evaluate('document.querySelector("[aria-label=홈] h2").innerText'), /시연용 새 루틴/)

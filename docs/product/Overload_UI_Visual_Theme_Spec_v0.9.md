@@ -544,9 +544,16 @@ WORK 09 당시 최종 규격은 R04의 B안 자체 FLIP이었다. 슬라이더 �
 | 일반 액션·입력 | 일반 텍스트 버튼 600, 홈 운동 시작·이어가기와 운동 고정 푸터의 주요 액션 700. 소형 인라인·아이콘 등 기존 용도 치수는 유지한다. 기본 수치 입력 16px·500 및 줄 높이 1.2를 사용한다. |
 | 핵심 수치와 시간 | 주요 중량 30px·600, 큰 유산소 타이머 24px·600, 줄 높이 1.2. 상단 고정 3열의 시간은 기존 반응형 폭에 맞춘다. 수치·단위는 기준선과 중앙을 맞춘다. |
 
-시스템 스택은 `-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', sans-serif`이며 `font-synthesis: none`과 `tabular-nums`를 유지한다. `--text-primary`, `--text-muted`, Onyx/디로딩의 `--accent`와 상태 토큰은 [테마](../../src/app/theme.module.css)를 기준으로 한다. 7단계 초기값·확정·변경·NULL의 색은 [값 상태](#front18-value-state-visual)를 따른다.
+앱의 기본 글꼴은 동일 출처의 [Pretendard Variable 1.3.9](../../src/assets/PretendardVariable.woff2)이다. 로드 전·실패 시 대체 스택은 `-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', sans-serif`이며 `font-synthesis: none`과 `tabular-nums`를 유지한다. `--text-primary`, `--text-muted`, Onyx/디로딩의 `--accent`와 상태 토큰은 [테마](../../src/app/theme.module.css)를 기준으로 한다. 7단계 초기값·확정·변경·NULL의 색은 [값 상태](#front18-value-state-visual)를 따른다.
 
 숫자 휠은 52px 선택 행, 기기 폭과 자릿수에 따른 선택 수치 및 단위 위계를 사용한다. 휴식 디머의 대형 수치는 56~84px, 웨이트 운동명은 기본 반응형 크기에서 실제 글자 폭을 측정해 16px까지 맞춘다. 그 폭에서도 넘치면 한 줄 말줄임과 원래 이름을 유지한다. 페이지와 카드·입력·Dialog 외곽을 바꿔 조판을 맞추지 않는다. [루트 글자](../../src/index.css) · [수치 휠](../../src/components/NumberWheel.module.css) · [운동명 맞춤](../../src/features/workout-flow/useFitWorkoutTitle.ts)
+
+### WORK 01 · 플랫폼 공통 표시
+
+- 393×852 CSS px의 정보 위계와 역할 토큰을 기준으로 한다. 위 표의 수치는 기본값이며 워드마크, 기존 개별 화면의 승인 치수와 동작은 유지한다. 버튼·입력·선택·대화상자·토스트·차트도 앱 글꼴을 사용한다. 숫자 폭은 굵기별로 비교한다.
+- [중앙 정의](../../src/components/icons/glyph-definitions.ts)의 조작·상태 도형은 [Glyph와 StatusMark](../../src/components/icons/Glyph.tsx)를 통해 공통 Icon으로 그린다. 24 단위의 도형을 기존 글자 슬롯 1em에 중앙 정렬하고 색은 currentColor로 상속한다. 완료·부분·미달·확인 불가·휴식·빈 날짜는 각각 체크·삼각형·가위표·물음표·가로선·점이다. 달성 판정과 요일 대체 조건, 달과 기존 점의 용도는 유지한다. 숫자의 증감 부호, 수식·전후 값 비교와 사용자가 입력한 문자열은 본문으로 취급한다.
+- 진행 중량의 기본 30px, 원판의 24~30px와 동일 폭 3열을 유지한다. 단위와 간격을 제외한 열 너비가 부족할 때만 수치 길이에 따라 16px까지 조정한다. 그래도 긴 소수는 원본 그대로 줄바꿈한다. 카드·버튼·아이콘 전체를 축소하지 않는다.
+- 앱 본문과 운동 푸터는 좌우 Safe Area 중 큰 값을 양쪽에 확보한 공간 안에서 최대 520px로 제한한다. 탭은 최대 336px, 운동 타이머와 푸터는 실제 높이 측정을 유지한다. 디로딩 활성 헤더는 기존 360px 이하 좌우 3px 여백을 유지한다.
 
 ### 안정적인 정보 슬롯
 
