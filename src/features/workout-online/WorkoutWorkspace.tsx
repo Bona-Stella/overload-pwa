@@ -94,6 +94,7 @@ import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { ReadOnlyDetailContext } from '../../components/detail-view-mode.ts'
 import { useDelayedPending } from '../../components/useDelayedPending.ts'
 import { useRoutineEditorRoutes } from './useRoutineEditorRoutes.ts'
+import { usePresetMotion } from './usePresetMotion.ts'
 
 export const workoutNavigationFailure = '입력 초안을 저장하지 못해 화면 이동을 보류했습니다. 운동 원본과 입력을 유지합니다.'
 export const workoutPermissionFailure = '오프라인 재실행 허용을 저장하지 못했습니다. 운동 원본은 유지됩니다. 저장소 설정을 확인해 주세요.'
@@ -136,7 +137,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
       ? { ...scheduleRoute, base: schedule } : null)
   // A route restored by History needs the same fixed editing base as an editor opened from the list.
   if (scheduleEditor !== scheduleData) setScheduleData(scheduleEditor)
-  const setScheduleEditor = (next: ScheduleEditorState, replace = false) => {
+  const setScheduleEditor = (next: ScheduleEditorState, replace: boolean | 'dialog' = false) => {
     feedback.clear()
     setScheduleData(next)
     setScheduleRoute(next.type === 'assign' ? { type: next.type, id: next.id, priorityId: next.priorityId } : { type: next.type }, replace)
@@ -147,6 +148,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
   }
   const [viewedId, setViewedId] = useState<string | null>(null)
   const [created, setCreated] = useState<RoutineAssignmentOffer | null>(null)
+  const [shownCreation, setShownCreation] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<{ id: string; base: LiveSchedule } | null>(null)
   const [renaming, setRenaming] = useState<RenameDraft | null>(null)
   const [previews, setPreviews] = useState(() => new Map<string, Routine>())
@@ -201,6 +203,13 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
   }, [api, controller, editingDraft, editorId, editorTarget, editorVersion, editorRetry, enabled, memoSession, prepareRoutineMemos, readOnly, scope])
 
   const viewed = schedule?.presets.find(p => p.id === viewedId) ?? schedule?.presets.find(p => p.id === schedule.activeId)
+  const routineListRoot = useRef<HTMLDivElement>(null)
+  const presetMotion = usePresetMotion(routineListRoot, viewed?.id, visible && !focused && !planPreset, setViewedId, schedule?.presets.map(preset => preset.id) ?? [])
+  const viewPreset = (id: string) => {
+    const from = schedule?.presets.findIndex(p => p.id === viewed?.id) ?? -1
+    const to = schedule?.presets.findIndex(p => p.id === id) ?? -1
+    if (from >= 0 && to >= 0) presetMotion.select(id, Math.sign(to - from))
+  }
   const busy = state.busy || training.busy
   const ownActive = state.active && (!publicDemo || state.active.editorDeviceId === state.deviceId)
   const managementReadOnly = !enabled || !state.data || !!ownActive || !!state.attempt || protection !== null
@@ -208,6 +217,11 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
   const managementBlocked = managementReadOnly || managementPending
   const scheduleReadOnly = managementReadOnly || !training.canWrite && !training.loading && !training.busy
   const scheduleBlocked = managementBlocked || !training.canWrite
+  // Creation refreshes both the routine list and the protected schedule. Publish the offer
+  // only after their first settled read, then keep the same dialog during revalidation.
+  if (created && shownCreation !== created.id && visible && !focused && !planPreset && !managementPending) {
+    setShownCreation(created.id)
+  }
   const swapZone = schedule?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const swapDates = weekDates(dateInZone(new Date(), swapZone))
   const swapIdentity = visible && !focused && !planPreset && enabled && scope && schedule && viewed && protection === null && prepareScheduleSwap
@@ -365,10 +379,10 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
     data-tab-overview={!focused && !planPreset || undefined}>
     {protection === 'ACTIVE' && !focused && !planPreset && <DeloadReadOnlyNotice />}
     {protection === 'COMPLETED' && <StatusNotice>디로딩 완료 당일에는 일반 운동을 시작할 수 없어요.</StatusNotice>}
-      <div hidden={focused || !!planPreset}>
-        <RoutineCards week={viewed} timeZone={schedule?.timeZone ?? undefined} summaries={state.data?.routines ?? []} busy={busy} managementBlocked={managementBlocked} managementPending={managementPending} openingRoutineId={openingRoutineId}
+      <div ref={routineListRoot} hidden={focused || !!planPreset}>
+        <RoutineCards week={viewed} timeZone={schedule?.timeZone ?? undefined} summaries={state.data?.routines ?? []} busy={busy || presetMotion.selecting} managementBlocked={managementBlocked} managementPending={managementPending || presetMotion.selecting} openingRoutineId={openingRoutineId} presetSelecting={presetMotion.selecting}
           bulkDelete={bulkMode && scope && !publicDemo ? {
-            ...bulkMode, available: !managementBlocked && !deletingRoutine,
+            ...bulkMode, available: !managementReadOnly, pending: managementPending || !!deletingRoutine,
             revision: JSON.stringify([viewed?.id, viewed?.version, swapDates[0]]),
             submit: async targets => {
               const deleted = await controller.deleteRoutines(scope, targets)
@@ -399,9 +413,9 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
           scheduleState={!schedule && training.issue ? unavailableSchedule : undefined}
           onNew={bulkMode?.active ? undefined : trigger => { pageRead.cancel(); rememberRoutineReturn(trigger); setCreated(null); setEditor({ routine: null, readOnly: false }) }}
           onEdit={id => void openRoutine(id, false)} onSelect={(id, trigger) => openRoutine(id, true, trigger)} onDelete={publicDemo ? undefined : id => void deleteRoutine(id)}
-          presetHeader={schedule && viewed ? viewToggle => <PresetHeader schedule={schedule} viewed={viewed} busy={busy || training.loading} readOnly={scheduleReadOnly || !!bulkMode?.active} rotating={training.rotating} viewToggle={viewToggle}
+          presetHeader={schedule && viewed ? viewToggle => <PresetHeader schedule={schedule} viewed={viewed} visible={visible && !focused && !planPreset} busy={busy || training.loading || presetMotion.selecting} readOnly={scheduleReadOnly || !!bulkMode?.active} rotating={training.rotating} viewToggle={viewToggle}
             onPlan={() => { pageRead.cancel(); openFeedback.clear(); feedback.clear(); rememberRoutineReturn(); setRequestedPlan(viewed.id) }}
-            onActivate={() => void training.write({ type: 'activate', id: viewed.id })}
+            onActivate={async () => (await training.write({ type: 'activate', id: viewed.id }))?.activeId === viewed.id}
             onToggle={() => void training.write({ type: 'rotate', enabled: !schedule.autoEnabled, entries: schedule.presets })}
             onRename={schedule.renameSupported ? () => {
               training.clearWriteIssue()
@@ -409,14 +423,15 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
             } : undefined}
             onOrganize={() => { rememberRoutineReturn(); setScheduleEditor({ type: 'order', base: schedule }) }}
             onDelete={publicDemo ? undefined : () => setDeleting({ id: viewed.id, base: schedule })} /> : !training.issue ? () => <PresetLoadingHeader /> : undefined}
-          schedule={!bulkMode?.active && (schedule ? retrySchedule || <button type="button" className="outline full action-pill" disabled={scheduleBlocked} data-button-pending={managementPending && !scheduleReadOnly || undefined} onClick={() => openSchedule()}>주간 일정 편집</button>
+          schedule={!bulkMode?.active && (schedule ? retrySchedule || <button type="button" className="outline full action-pill" disabled={scheduleBlocked || presetMotion.selecting} data-button-pending={(managementPending || presetMotion.selecting) && !scheduleReadOnly || undefined} onClick={() => openSchedule()}>주간 일정 편집</button>
             : !training.issue && <button type="button" className="outline full action-pill" disabled>주간 일정 편집</button>)}
           presetNavigation={schedule && viewed ? <PresetNavigation schedule={schedule} viewed={viewed} busy={busy || scheduleBlocked}
             readOnly={!!bulkMode?.active || scheduleReadOnly && !training.issue}
-            onView={setViewedId} onAdd={async () => {
+            onView={viewPreset} onAdd={async () => {
+              const intent = presetMotion.intent.current
               const saved = await training.write({ type: 'add' })
               const added = saved?.presets.find(p => !schedule.presets.some(old => old.id === p.id))
-              if (added) setViewedId(added.id)
+              if (added && intent === presetMotion.intent.current) presetMotion.select(added.id, 1)
             }} /> : !training.issue && <PresetLoadingNavigation />}
           presetAssignments={schedule ? membership : undefined} />
       </div>
@@ -514,9 +529,15 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
           aria-busy={training.busy || undefined} data-button-pending={training.busy && deleting.base.version === schedule?.version || undefined}
           onClick={async () => { if (await training.write({ type: 'delete', id: deleting.id }, deleting.base)) setDeleting(null) }}>삭제</button></div>
     </Dialog>}
-    <RoutineCreatedDialog offer={created} presets={schedule?.presets} open={visible && !focused && !planPreset}
-      blocked={scheduleBlocked || !schedule?.presets.some(preset => preset.id === created?.presetId)}
-      onDismiss={() => setCreated(null)} onAssign={openSchedule} />
+    <RoutineCreatedDialog offer={created} presets={schedule?.presets} open={visible && !focused && !planPreset && !!created && shownCreation === created.id}
+      blocked={scheduleReadOnly || !schedule?.presets.some(preset => preset.id === created?.presetId)} pending={managementPending}
+      onDismiss={() => setCreated(null)} onAssign={(id, priorityId) => {
+        if (!schedule || scheduleBlocked || !schedule.presets.some(preset => preset.id === id)) return
+        pageRead.cancel()
+        rememberRoutineReturn()
+        setScheduleEditor({ type: 'assign', id, base: schedule, priorityId }, 'dialog')
+        setCreated(null)
+      }} />
     {confirmation}
     <Toast toast={openFeedback.toast ?? readFeedback.toast ?? routinesRecovery.toast ?? scheduleRecovery.toast ?? editorRecovery.toast ?? routineRecovery.toast ?? (visible && (!focused || editor?.readOnly) && !planPreset ? feedback.toast : null)}
       onDismiss={openFeedback.toast ? openFeedback.dismiss : readFeedback.toast ? readFeedback.dismiss : routinesRecovery.toast ? routinesRecovery.dismiss : scheduleRecovery.toast ? scheduleRecovery.dismiss : editorRecovery.toast ? editorRecovery.dismiss : routineRecovery.toast ? routineRecovery.dismiss : feedback.dismiss} bottomClearance={focused ? '0px' : 'var(--tabs-height, 56px)'} />
@@ -1454,6 +1475,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
         publishPeriod={training.publishPeriod} refreshPeriod={training.refresh}
         generalSource={{ api, routines: state.data.routines, exercises: state.data.exercises, manufacturers: state.data.manufacturers, activities, memoSession }}
         serverActive={state.active} writable={accountReady && training.protection === 'ACTIVE' && !training.loading}
+        writePending={accountReady && training.protection === 'ACTIVE' && training.loading}
         inheritedLock={state.busy || training.busy} exercises={state.data.exercises} activities={activities}
         manufacturers={state.data.manufacturers} controller={controller} controls={deloadControls} onRoutines={() => void navigate('routines')}
         onStart={!state.attempt && state.localReady && !afterDeadline ? plan => void startDeload(plan) : undefined}

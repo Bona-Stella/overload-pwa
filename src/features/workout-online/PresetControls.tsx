@@ -4,7 +4,7 @@ import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { scheduleView, scheduleSwitch } from '../../components/icons/routine.tsx'
 import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
-import { useCallback, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { dayNames } from './routine-schedule.ts'
 import { canDeletePreset, presetLimit, presetNumber, routinePresetEntries } from './preset-schedule.ts'
@@ -15,27 +15,60 @@ export function PresetNumberBadge({ number, inline = false }: { number: string; 
   return <span className={styles.number} data-inline={inline || undefined} aria-label={number + '번 일정'}>{number}</span>
 }
 
-export function PresetHeader({ schedule, viewed, busy, readOnly, viewOnly = false, rotating = false, viewToggle, onActivate, onToggle, onRename, onOrganize, onDelete, onPlan }: {
+export function PresetHeader({ schedule, viewed, busy, readOnly, viewOnly = false, rotating = false, visible = true, viewToggle, onActivate, onToggle, onRename, onOrganize, onDelete, onPlan }: {
   schedule: PresetSchedule; viewed: SchedulePreset; busy: boolean; readOnly: boolean; rotating?: boolean; viewToggle: ReactNode
-  viewOnly?: boolean; onActivate?: () => void; onToggle?: () => void; onRename?: () => void; onOrganize?: () => void; onDelete?: () => void
+  viewOnly?: boolean; visible?: boolean; onActivate?: () => Promise<boolean>; onToggle?: () => void; onRename?: () => void; onOrganize?: () => void; onDelete?: () => void
   onPlan?: () => void
 }) {
   const active = schedule.activeId === viewed.id
   const number = presetNumber(schedule.presets.findIndex(preset => preset.id === viewed.id))
+  const [success, setSuccess] = useState<string | null>(null)
+  const currentView = useRef(0)
+  const rotation = useRef<Animation | null>(null)
+  useLayoutEffect(() => {
+    const generation = currentView.current + 1
+    currentView.current = generation
+    return () => { currentView.current = generation + 1 }
+  }, [viewed.id, visible])
+  if (success && (success !== viewed.id || !visible)) setSuccess(null)
+  useLayoutEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const cancel = () => { rotation.current?.cancel(); rotation.current = null; setSuccess(null) }
+    preference.addEventListener('change', cancel)
+    return () => { preference.removeEventListener('change', cancel); rotation.current?.cancel() }
+  }, [])
+  const activate = async () => {
+    const id = viewed.id
+    const view = currentView.current
+    if (await onActivate?.() && visible && currentView.current === view && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) setSuccess(id)
+  }
   return <>
     <div className={styles.titleRow}>
       <span className={styles.kicker}>주간 루틴 일정</span>
-      {active && !viewOnly ? <span className={styles.status} data-mode="active" title="현재 적용된 주간 일정"><span aria-hidden="true"><Glyph name="check" /></span>진행중</span>
+      {active && !viewOnly ? <span className={styles.status} data-mode="active" data-switch-success={success === viewed.id || undefined} title="현재 적용된 주간 일정"
+        onAnimationEnd={event => { if (event.target === event.currentTarget) setSuccess(null) }}>
+        {success === viewed.id && <span className={styles.switchPrevious} aria-hidden="true"><Icon icon={scheduleSwitch} size={11} />전환</span>}
+        <span className={styles.switchCurrent}><span aria-hidden="true"><Glyph name="check" /></span><span>진행중</span></span></span>
         : viewOnly || schedule.autoEnabled ? <span className={styles.status} data-mode="preview" role="status" aria-label="보기 · 조회 전용" title={viewOnly ? '조회 전용' : '자동 순환 중 · 조회 전용'}>
           <Icon icon={scheduleView} />보기</span>
-          : <button type="button" className={styles.status} disabled={busy || readOnly} data-button-pending={busy && !readOnly || undefined} onClick={onActivate} aria-label={number + '번 주간 일정으로 즉시 전환'}>
+          : <button type="button" className={styles.status} disabled={busy || readOnly} data-button-pending={busy && !readOnly || undefined} onClick={() => void activate()} aria-label={number + '번 주간 일정으로 즉시 전환'}>
             <Icon icon={scheduleSwitch} size={11} />전환</button>}
     </div>
     <div className={styles.header}>
-      <div className={styles.presetIdentity}><PresetNumberBadge number={number} /><strong title={viewed.name}>{viewed.name}</strong></div>
+      <div className={styles.presetIdentity} data-preset-motion-region><PresetNumberBadge number={number} /><strong title={viewed.name}>{viewed.name}</strong></div>
       <div className={styles.tools}>
-        {!viewOnly && <button type="button" className={styles.icon} aria-label="자동 순환" title={schedule.autoEnabled ? '자동 순환 ON' : '자동 순환 OFF'} aria-pressed={schedule.autoEnabled} aria-busy={rotating || undefined} disabled={busy || readOnly} data-button-pending={busy && !readOnly || undefined} onClick={onToggle}>
-          <FeedbackIcon name="syncing" size={15} spinning={rotating} />
+        {!viewOnly && <button type="button" className={styles.icon} aria-label="자동 순환" title={schedule.autoEnabled ? '자동 순환 ON' : '자동 순환 OFF'} aria-pressed={schedule.autoEnabled} aria-busy={rotating || undefined} disabled={busy || readOnly} data-button-pending={busy && !readOnly || undefined} onClick={event => {
+          const icon = event.currentTarget.querySelector('svg')
+          if (icon?.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            rotation.current?.cancel()
+            const animation = icon.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }], { duration: 500, easing: 'ease-in-out', fill: 'backwards' })
+            animation.id = 'preset-rotation'
+            rotation.current = animation
+            void animation.finished.then(() => { if (rotation.current === animation) rotation.current = null }, () => {})
+          }
+          onToggle?.()
+        }}>
+          <FeedbackIcon name="syncing" size={15} />
         </button>}
         {viewToggle}
         {!viewOnly && <ActionMenu label="주간 루틴 일정 메뉴" actions={[
@@ -67,17 +100,11 @@ export function PresetLoadingNavigation() {
 
 export type RoutineAssignmentOffer = { id: string; name: string; presetId: string; presetName: string }
 
-export function RoutineCreatedDialog({ offer, presets, open, blocked, onDismiss, onAssign }: {
-  offer: RoutineAssignmentOffer | null; open: boolean; blocked: boolean; onDismiss: () => void
+export function RoutineCreatedDialog({ offer, presets, open, blocked, pending, onDismiss, onAssign }: {
+  offer: RoutineAssignmentOffer | null; open: boolean; blocked: boolean; pending: boolean; onDismiss: () => void
   presets?: SchedulePreset[]
   onAssign: (presetId: string, routineId: string) => void
 }) {
-  const assignment = useRef<(() => void) | null>(null)
-  const afterDismiss = useCallback(() => {
-    const assign = assignment.current
-    assignment.current = null
-    assign?.()
-  }, [])
   const index = presets?.findIndex(preset => preset.id === offer?.presetId) ?? -1
   const presetName = presets?.[index]?.name ?? offer?.presetName
 
@@ -87,11 +114,8 @@ export function RoutineCreatedDialog({ offer, presets, open, blocked, onDismiss,
       <dt>생성된 루틴</dt><dd>{offer.name}</dd>
       <dt>배정할 일정</dt><dd className={styles.assignmentPreset}><span title={presetName}>{presetName}</span>{index >= 0 && <PresetNumberBadge number={presetNumber(index)} inline />}</dd>
     </dl>}
-    cancelLabel="나중에" confirmLabel="배정하기" confirmDisabled={blocked}
-    onDismiss={onDismiss} onDismissed={afterDismiss} onConfirm={() => {
-      assignment.current = () => onAssign(offer.presetId, offer.id)
-      onDismiss()
-    }} />
+    cancelLabel="나중에" confirmLabel="배정하기" confirmDisabled={blocked} confirmPending={pending}
+    onDismiss={onDismiss} onConfirm={() => onAssign(offer.presetId, offer.id)} />
 }
 
 export function PresetNavigation({ schedule, viewed, busy, readOnly, onView, onAdd }: {

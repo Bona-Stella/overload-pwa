@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.57', date: '2026-12-22', notes: [
+    { title: '루틴 선택', items: ['주간 일정 전환이나 조회 중에도 선택 버튼의 색상과 형태를 유지해요.'] },
+  ] },
+  { version: '0.15.56', date: '2026-12-22', notes: [
+    { title: '루틴 화면 전환', items: ['주간 일정 조회와 자동 순환·일정 전환에 짧은 애니메이션을 적용했어요.', '새 루틴 생성 완료와 주간 일정 배정 화면이 자연스럽게 이어져요.'] },
+  ] },
   { version: '0.15.55', date: '2026-12-22', notes: [
     { title: '루틴 선택', items: ['선택·선택 해제 버튼을 기존 텍스트 스타일로 표시하고, 현재 스크롤에서 바로 선택하거나 취소할 수 있어요.'] },
   ] },

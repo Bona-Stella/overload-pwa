@@ -146,7 +146,7 @@ export function observeNavigation(listener: () => void) {
 /** The visual effect observes publication in the same React batch as the screen state. */
 export function usePageMotion() {
   const [motion, setMotion] = useState(pageMotion)
-  useEffect(() => observeNavigation(() => setMotion(pageMotion)), [])
+  useLayoutEffect(() => observeNavigation(() => setMotion(pageMotion)), [])
   return motion
 }
 
@@ -272,19 +272,19 @@ function initialize() {
 }
 
 /** Browser-native history; only navigation context belongs here, never workout facts. */
-export function useScreenHistory<T>(key: string, initial: T): [T, (next: T | ((value: T) => T), replace?: boolean) => void] {
+export function useScreenHistory<T>(key: string, initial: T): [T, (next: T | ((value: T) => T), replace?: boolean | 'dialog') => void] {
   const initialJson = JSON.stringify(initial)
   const fallback = useMemo(() => JSON.parse(initialJson) as T, [initialJson])
   const fromEntry = useCallback((entry: Entry) => Object.hasOwn(entry.values, key) ? entry.values[key] as T : fallback, [key, fallback])
   const [stored, setStored] = useState(() => ({ key, value: typeof window === 'undefined' ? fallback : fromEntry(current ?? read()) }))
   const value = stored.key === key ? stored.value : typeof window === 'undefined' ? fallback : fromEntry(current ?? read())
-  useEffect(() => {
+  useLayoutEffect(() => {
     initialize()
     const update = () => setStored({ key, value: fromEntry(current!) })
     listeners.add(update); update()
     return () => { listeners.delete(update) }
   }, [key, fromEntry])
-  const change = useCallback((next: T | ((value: T) => T), replace = false) => {
+  const change = useCallback((next: T | ((value: T) => T), replace: boolean | 'dialog' = false) => {
     initialize()
     afterDialogClose(() => {
       if (checking || rollback) return
@@ -293,7 +293,7 @@ export function useScreenHistory<T>(key: string, initial: T): [T, (next: T | ((v
       if (JSON.stringify(result) === JSON.stringify(old)) return
       const values = { ...current!.values, [key]: result }
       delete values.__dialog
-      write(values, replace)
+      write(values, replace === 'dialog' ? !!current!.values.__dialog : replace)
     })
   }, [key, fromEntry])
   return [value, change]

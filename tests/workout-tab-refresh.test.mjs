@@ -1,17 +1,25 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { build } from 'vite'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { closeChromium } from './fixtures/close-chromium.mjs'
 
 async function runFixture(t, mobilePath = '', desktop = false, width = 393, reducedMotion = false) {
   const executable = chromeExecutable()
-  const bundle = await build({ configFile: false, envDir: false, logLevel: 'error', build: {
+  // The same delayed-read fixture can reproduce the regression using the original Git source.
+  const baseline = process.env.OVERLOAD_MOTION_BASELINE === '1'
+  const originalSources = baseline ? new Set(execFileSync('git', ['diff', '--name-only', 'HEAD', '--', 'src'], { encoding: 'utf8' }).trim().split(/\r?\n/)) : new Set()
+  const bundle = await build({ configFile: false, envDir: false, logLevel: 'error', plugins: baseline ? [{
+    name: 'motion-baseline', enforce: 'pre', load(id) {
+      const file = relative(process.cwd(), id).replaceAll('\\', '/')
+      if (originalSources.has(file)) return execFileSync('git', ['show', 'HEAD:' + file], { encoding: 'utf8' })
+    },
+  }] : [], build: {
     write: false, minify: false, lib: { entry: resolve('tests/fixtures/workout-tab-refresh.jsx'), formats: ['es'] },
   }, define: { 'process.env.NODE_ENV': '"production"' }, esbuild: { jsx: 'automatic' } })
   const files = bundle[0].output
@@ -74,6 +82,9 @@ test('G-01 screen stability in 393px Chromium', { timeout: 60_000 }, t => runFix
 test('F-59 tab publication in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/f59'))
 test('Phase D page fades on the desktop shell', { timeout: 60_000 }, t => runFixture(t, '/phase-d', true))
 test('Phase D page fades on the 393px shell', { timeout: 60_000 }, t => runFixture(t, '/phase-d'))
+test('Phase D page fades in a simulated standalone shell', { timeout: 60_000 }, t => runFixture(t, '/phase-d-standalone'))
+test('routine creation motion waits for schedule protection and enters assignment atomically', { timeout: 60_000 }, t => runFixture(t, '/routine-motion'))
+test('deload routine creation shares the Phase D page fade', { timeout: 60_000 }, t => runFixture(t, '/deload-motion'))
 test('Phase D skips page fades with reduced motion', { timeout: 60_000 }, t => runFixture(t, '/phase-d', false, 393, true))
 test('F-60 and F-61 candidate publication in 393px Chromium', { timeout: 60_000 }, t => runFixture(t, '/r02'))
 test('PHASE 2-04-B deload screens in desktop Chromium', { timeout: 60_000 }, t => runFixture(t, '/deload-desktop', true))

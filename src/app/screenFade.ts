@@ -36,7 +36,9 @@ export function useScreenFade(content: RefObject<HTMLElement | null>, authentica
   useLayoutEffect(() => {
     const interrupt = () => cancel.current()
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const events = ['pointerdown', 'touchstart', 'keydown', 'popstate', 'pagehide'] as const
+    // The committed History revision cancels the old fade. A raw popstate listener
+    // can run after the new revision's layout effect and accidentally cancel its arrival.
+    const events = ['pointerdown', 'touchstart', 'keydown', 'pagehide'] as const
     for (const event of events) window.addEventListener(event, interrupt, { capture: true, passive: true })
     document.addEventListener('visibilitychange', interrupt)
     preference.addEventListener('change', interrupt)
@@ -62,7 +64,7 @@ export function useScreenFade(content: RefObject<HTMLElement | null>, authentica
     try {
       for (const node of targets) {
         const opacity = Number(getComputedStyle(node).opacity)
-        const animation = node.animate([{ opacity: opacity * .45 }, { opacity }], { duration: 220, easing: 'ease-out' })
+        const animation = node.animate([{ opacity: opacity * .45 }, { opacity }], { duration: 220, easing: 'ease-out', fill: 'backwards' })
         animation.id = 'screen-arrival'
         animations.push(animation)
       }

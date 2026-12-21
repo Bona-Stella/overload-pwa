@@ -53,6 +53,76 @@ const bulkFooter = 'footer[aria-label="선택한 루틴 관리"]'
 const routineCard = 'article[aria-label$=" 루틴 카드"]'
 
 for (const temporary of [false, true]) {
+  test(`routine selection pending preserves every visible style (${temporary ? 'deload' : 'general'})`,
+    { timeout: 45000 }, () => withRoutineBrowser(async ({ send, evaluate, wait, browserErrors }) => {
+      await wait(() => evaluate("typeof window.loadRoutineList === 'function'"))
+      await evaluate('window.weekSwapFixture=true; window.bulkRoutineFixture=true; window.loadRoutineList()')
+      await wait(() => evaluate('typeof window.listUi?.setBusy === "function"'))
+      if (temporary) await evaluate('window.listUi.enterDeloadBulk()')
+      await send('Emulation.setDeviceMetricsOverride', { width:393, height:852, deviceScaleFactor:1, mobile:true })
+      const selection = label => `[...document.querySelectorAll('button')].find(b=>b.getClientRects().length && b.textContent.trim()===${JSON.stringify(label)})`
+      const active = () => evaluate(`!!document.querySelector('${bulkFooter}')?.getClientRects().length`)
+      const sample = label => evaluate(`(() => {
+        const node=${selection(label)}
+        if (!node) return null
+        const css=getComputedStyle(node),box=node.getBoundingClientRect()
+        return {disabled:node.disabled,pending:node.hasAttribute('data-button-pending'),appearance:[css.color,css.backgroundColor,css.borderColor,css.opacity,css.filter,box.x,box.y,box.width,box.height]}
+      })()`)
+      const normal = label => wait(async () => { const state=await sample(label); return state && !state.disabled && state })
+      async function lock(label, expectedActive) {
+        const before=await normal(label)
+        await evaluate('window.listUi.setBusy(true)')
+        const pending=await wait(async()=>{const state=await sample(label);return state?.disabled && state})
+        assert.equal(pending.pending,true,label)
+        assert.deepEqual(pending.appearance,before.appearance,label)
+        await evaluate(`${selection(label)}.click()`)
+        assert.equal(await active(),expectedActive,label)
+        assert.deepEqual((await sample(label)).appearance,before.appearance,label)
+        await evaluate('window.listUi.setBusy(false)')
+        assert.deepEqual((await normal(label)).appearance,before.appearance,label)
+      }
+      await normal('선택')
+      if (!temporary) {
+        await evaluate('window.listUi.presetSamples=true;window.listUi.refresh()')
+        await wait(()=>evaluate(`!!document.querySelector('[aria-label="2번 프리셋 보기"]')`))
+        const before=await normal('선택')
+        const transition=await evaluate(`new Promise(resolve=>{
+          const frames=[];const start=performance.now()
+          const button=()=>${selection('선택')}
+          document.querySelector('[aria-label="2번 프리셋 보기"]').click()
+          function sample(){
+            const node=button(),css=node&&getComputedStyle(node),box=node?.getBoundingClientRect()
+            frames.push(node&&{disabled:node.disabled,pending:node.hasAttribute('data-button-pending'),appearance:[css.color,css.backgroundColor,css.borderColor,css.opacity,css.filter,box.x,box.y,box.width,box.height]})
+            if(node?.disabled)node.click()
+            if(performance.now()-start<400)requestAnimationFrame(sample);else resolve(frames)
+          }
+          requestAnimationFrame(sample)
+        })`)
+        assert(transition.some(frame=>frame?.disabled && frame.pending),'temporary preset lock observed')
+        assert(transition.every(frame=>frame && JSON.stringify(frame.appearance)===JSON.stringify(before.appearance)),'selection style stays fixed throughout preset motion')
+        assert.equal(await active(),false)
+      }
+      const beforeRead=await normal('선택')
+      await evaluate('window.listUi.holdRead=true;window.listUi.refresh()')
+      await wait(()=>evaluate('typeof window.listUi.releaseRead === "function"'))
+      const readPending=await sample('선택')
+      assert.equal(readPending?.disabled,true)
+      assert.equal(readPending.pending,true)
+      assert.deepEqual(readPending.appearance,beforeRead.appearance)
+      await evaluate('window.listUi.releaseRead()')
+      await normal('선택')
+      await lock('선택',false)
+      await evaluate(`${selection('선택')}.click()`)
+      await wait(active)
+      await lock('전체 선택',true)
+      await evaluate(`${selection('전체 선택')}.click()`)
+      await normal('선택 해제')
+      await lock('선택 해제',true)
+      assert.deepEqual(browserErrors,[])
+    }))
+}
+
+for (const temporary of [false, true]) {
   test(`routine selection stays on the same screen with real pointer input (${temporary ? 'deload' : 'general'})`,
     { timeout: 55000 }, () => withRoutineBrowser(async ({ send, evaluate, wait, browserErrors }) => {
       await wait(() => evaluate("typeof window.loadRoutineList === 'function'"))

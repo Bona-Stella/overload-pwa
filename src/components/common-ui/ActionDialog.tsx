@@ -25,6 +25,7 @@ type ActionDialogProps = {
     pending?: boolean
     pendingLabel?: string
     confirmDisabled?: boolean
+    confirmPending?: boolean
   }
 )
 
@@ -56,6 +57,7 @@ export function ActionDialog(props: ActionDialogProps) {
         appearance={appearance}
         onClick={props.kind === 'alert' ? props.onDismiss : props.onConfirm}
         loading={props.kind === 'alert' ? undefined : props.pending}
+        pending={props.kind === 'alert' ? undefined : props.confirmPending}
         disabled={props.kind === 'alert' ? undefined : props.confirmDisabled}
         loadingLabel={props.kind === 'alert' ? undefined : props.pendingLabel}
         keepLabelDuringLoading={props.kind !== 'alert' && !props.pendingLabel}

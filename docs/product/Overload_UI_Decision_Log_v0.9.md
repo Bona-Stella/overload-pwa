@@ -1766,6 +1766,8 @@ F-24 운동 현황·성장 추적, F-28 휴식 타이머 알림, F-39 증량 가
 - **공통 화면 전환.** 다른 탭과 설정 하위 페이지, 루틴 상세·생성·편집, 기록 상세 및 같은 성격의 페이지를 오갈 때 준비된 새 본문의 불투명도를 45%에서 100%까지 220ms 동안 부드럽게 바꾼다. v0.15.11 검수에서 화면 캡처 방식의 하단 분리 렌더링과 뒤로가기 중간 프레임이 보고되어 v0.15.12에서는 실제 DOM에만 적용한다. 앱 배경과 고정 영역을 유지한다. [조작 범위](ui-ux.md#prelaunch-page-fade-ux) · [시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#prelaunch-page-fade-visual)
 - **표시 시점.** 기존 탐색과 목적지 조회 규칙에 따라 화면이 확정된 시점에 시작한다. API와 데이터 처리는 페이드 완료를 기다리지 않는다. 새 조작 시 남은 페이드를 취소한다. 브라우저 자체 History 이동과 모션 줄이기를 사용하는 기기에서는 목적지를 즉시 표시한다. [전환과 검증](../engineering/screen-transitions.md#prelaunch-page-fade)
 
+- **WORK 02-B-02~05.** 루틴 생성 완료 모달 최초 상태, 일정 조회 및 실제 적용의 모션, 자동 순환 ON/OFF, 새 루틴 및 배정 편집 진입을 [루틴 조작](ui-ux.md#32-루틴-목록--routinelist)과 [모션 시각 규격](Overload_UI_Visual_Theme_Spec_v0.9.md#work02-routine-motion-visual)에 맞춘다. 데이터는 기존 서버 확인 기준을 사용하며 일반·디로딩의 공통 페이지와 저장 보호 경로를 적용한다.
+
 <a id="prelaunch-review-d"></a>
 
 ## 공개 전 UI/UX 검수 D · 운동량 요약 총중량 (피드백 08)

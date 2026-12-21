@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { spawn } from 'node:child_process'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
@@ -28,6 +28,7 @@ test('workout preview retains session transitions from START through summary', {
 
 test('account tier and exercise demo layout follow the authenticated tier at narrow widths', { timeout: 240000 }, () => runPresetReview('tiers'))
 test('routine creation confirms the viewed schedule once and opens that same preset', { timeout: 60000 }, () => runPresetReview('creation'))
+test('routine motion samples real frames, directions, success and reduced motion', { timeout: 60000 }, () => runPresetReview('motion'))
 test('WORK D-02~07 weekly and routine management regression', { timeout: 90000 }, () => runPresetReview('weekly'))
 
 async function runPresetReview(focus) {
@@ -41,6 +42,7 @@ async function openPresetReview(entry) {
   const profile = await mkdtemp(resolve(root, 'browser-'))
   let vite, origin, browser, socket, next = 0
   const pending = new Map(), apiRequests = [], errors = [], responses = new Map()
+  let screencast = null
   async function wait(check, label) {
     const deadline = Date.now() + (label === 'home' || label.startsWith('tier:') ? 90000 : 12000)
     while (Date.now() < deadline) {
@@ -62,6 +64,18 @@ async function openPresetReview(entry) {
   }
   const click = (text, by = 'textContent', selector = 'button') => wait(() => evaluate(
     '(() => { const e = [...document.querySelectorAll(' + JSON.stringify(selector) + ')].find(e => e.getClientRects().length && !e.disabled && (e[' + JSON.stringify(by) + '] ?? "").trim() === ' + JSON.stringify(text) + '); if (!e) return false; e.click(); return true })()'), text)
+  const touchClick = async (text, selector = 'button') => {
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+    const point = await wait(() => evaluate(`(() => {
+      const target=[...document.querySelectorAll(${JSON.stringify(selector)})].find(e=>e.getClientRects().length&&!e.disabled&&e.textContent.trim()===${JSON.stringify(text)})
+      if(!target)return false
+      const box=target.getBoundingClientRect(),x=box.x+box.width/2,y=box.y+box.height/2
+      if(!target.contains(document.elementFromPoint(x,y))){target.scrollIntoView({block:'center',behavior:'instant'});return false}
+      return {x,y}
+    })()`), 'touch ' + text)
+    await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+    await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
   const nav = 'nav[aria-label="기본 탐색"]'
   const navTo = label => wait(() => evaluate(`(() => {
     const buttons = [...document.querySelectorAll('${nav} button:not([inert]):enabled')];
@@ -73,11 +87,65 @@ async function openPresetReview(entry) {
   const set = (selector, value) => selector.includes('data-dropdown-label') ? chooseDropdown(evaluate, selector, value) : evaluate(
     '(() => { const e = document.querySelector(' + JSON.stringify(selector) + '); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), "value").set.call(e, ' + JSON.stringify(value) + '); e.dispatchEvent(new Event(e.tagName === "SELECT" ? "change" : "input", {bubbles:true})); })()')
   const body = () => evaluate("document.body?.innerText ?? ''")
+  async function motionTrace(name, action, ready = async () => true) {
+    const directory = process.env.ROUTINE_MOTION_CAPTURE_DIR
+    if (directory) {
+      screencast = []
+      await send('Page.startScreencast', { format: 'jpeg', quality: 76, everyNthFrame: 1 })
+      await wait(() => screencast.length > 0, 'initial screencast frame')
+    }
+    await evaluate(`(() => {
+      window.motionFrames = []
+      window.motionFrameId = requestAnimationFrame(function sample(time) {
+        const dialog = document.querySelector('dialog[open][data-message-tone="success"]')
+        const assign = dialog && [...dialog.querySelectorAll('button')].find(b=>b.textContent.trim()==='배정하기')
+        const css = assign && getComputedStyle(assign)
+        const visible = selector => [...document.querySelectorAll(selector)].find(node=>node.getClientRects().length)
+        const selected = visible('[aria-label="주간 일정 프리셋"] [aria-pressed="true"]')
+        const status = visible('[aria-label="루틴 주간 일정"] [data-mode], [aria-label$="즉시 전환"]')
+        const rotation = visible('[aria-label="자동 순환"]')
+        const transform = rotation && getComputedStyle(rotation.querySelector('svg')).transform
+        const matrix = transform && transform !== 'none' ? new DOMMatrix(transform) : null
+        const edit = [...document.querySelectorAll('button')].find(node=>node.getClientRects().length&&node.textContent.trim()==='주간 일정 편집')
+        const fixed = [visible('[data-general-list] > header'),visible('[aria-label="루틴 주간 일정"]'), edit, visible('[aria-label="주간 일정 프리셋"]'), visible('[data-dropdown-label="저장된 루틴 필터"]')]
+          .map(node=>node && [node.getBoundingClientRect().x,node.getBoundingClientRect().y,node.getBoundingClientRect().width])
+        const animations = document.getAnimations().filter(a=>a.id.startsWith('preset-') || a.id==='screen-arrival' || a.animationName?.includes('preset-'))
+          .map(a=>({name:a.id || a.animationName,time:a.currentTime,duration:a.effect.getTiming().duration,easing:a.effect.getTiming().easing,
+            keyframes:a.effect.getKeyframes().map(k=>({offset:k.computedOffset,transform:k.transform,opacity:k.opacity})),
+            opacity:getComputedStyle(a.effect.target).opacity,transform:getComputedStyle(a.effect.target).transform}))
+        window.motionFrames.push({time,selected:selected?.textContent,numberTransition:selected&&getComputedStyle(selected).transitionDuration,status:status?.textContent,rotation:rotation?.getAttribute('aria-pressed'),
+          angle:matrix ? (Math.atan2(matrix.b,matrix.a)*180/Math.PI+360)%360 : 0,fixed,animations,
+          dialog:!!dialog,assign:css && {disabled:assign.disabled,background:css.backgroundColor,color:css.color,opacity:css.opacity,filter:css.filter},
+          scene:visible('form[aria-label="주간 일정 편집"]')?'assignment':visible('form[aria-label="루틴 생성"]')?'creation':visible('[aria-label="루틴 주간 일정"]')?'list':'other'})
+        window.motionFrameId = requestAnimationFrame(sample)
+      })
+    })()`)
+    let frames
+    try {
+      await action(); await wait(ready, name); await delay(620)
+    } finally {
+      frames = await evaluate('cancelAnimationFrame(window.motionFrameId); window.motionFrames')
+      if (directory) {
+        await send('Page.stopScreencast')
+        const captured = screencast; screencast = null
+        const folder = resolve(directory, name)
+        await mkdir(folder, { recursive: true })
+        await writeFile(resolve(folder, 'frames.json'), JSON.stringify(frames, null, 2))
+        await Promise.all(captured.map((frame, index) => writeFile(resolve(folder, `frame-${String(index).padStart(3, '0')}.jpg`), Buffer.from(frame.data, 'base64'))))
+        await writeFile(resolve(folder, 'capture-times.json'), JSON.stringify(captured.map(frame => frame.metadata.timestamp)))
+      }
+    }
+    return frames
+  }
   const audit = (use, tone) => auditMessageDialog({ send, evaluate }, use, tone)
   const scenario = 'aside[aria-label="Mock 검토 설정"] label:nth-of-type(1) select'
   const fault = 'aside[aria-label="Mock 검토 설정"] label:nth-of-type(2) select'
   const editor = 'form[aria-label="주간 일정 편집"]'
-  const preset = number => click(number + '번 프리셋 보기', 'ariaLabel')
+  const preset = async number => {
+    const label = number + '번 프리셋 보기'
+    await click(label, 'ariaLabel')
+    await wait(() => evaluate(`document.querySelector('[aria-label="${label}"]')?.getAttribute('aria-pressed') === 'true' && !document.getAnimations().some(a=>a.id.startsWith('preset-view-'))`), 'viewed preset ' + number)
+  }
   const menu = () => click('주간 루틴 일정 메뉴', 'ariaLabel')
   const saveSchedule = async () => { await click('일정 저장'); await click('저장', 'textContent', 'dialog[open] button') }
   const verifyWidth = async width => {
@@ -193,6 +261,10 @@ async function openPresetReview(entry) {
       if (message.method === 'Network.loadingFailed') responses.get(message.params.requestId)?.push(message.params.errorText)
       if (message.method === 'Network.requestWillBeSent' && new URL(message.params.request.url).pathname.startsWith('/api/')) apiRequests.push(message.params.request.url)
       if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails)
+      if (message.method === 'Page.screencastFrame') {
+        screencast?.push(message.params)
+        void send('Page.screencastFrameAck', { sessionId: message.params.sessionId }).catch(() => {})
+      }
     }
     socket.onclose = () => { for (const request of pending.values()) request.reject(Error('Chrome closed')); pending.clear() }
     await send('Page.enable');await send('Page.addScriptToEvaluateOnNewDocument',{source:`{const BaseDate=Date,offset=Date.parse('2026-11-11T03:00:00Z')-BaseDate.now();window.Date=class extends BaseDate{constructor(...args){super(...(args.length?args:[BaseDate.now()+offset]))}static now(){return BaseDate.now()+offset}}}`}); await send('Network.enable'); await send('Runtime.enable')
@@ -206,6 +278,72 @@ async function openPresetReview(entry) {
     apiRequests.length = 0
     errors.length = 0
     responses.clear()
+    if (focus === 'motion') {
+      await send('Page.navigate', { url: origin + '/routine-preview?tab=routines' })
+      await verifyWidth(393)
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+      await wait(() => evaluate(`!!document.querySelector('[aria-label="1번 프리셋 보기"]')`), 'routine list')
+      await evaluate('document.fonts.ready.then(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))')
+      const selected = number => evaluate(`document.querySelector('[aria-label="${number}번 프리셋 보기"]')?.getAttribute('aria-pressed') === 'true'`)
+      const number = n => click(n + '번 프리셋 보기', 'ariaLabel')
+      const motion = (frames, id) => frames.flatMap(f => f.animations.filter(a => a.name === id))
+      for (const [from,to,direction] of [[1,2,1],[2,1,-1]]) {
+        const frames = await motionTrace(`preset-${from}-to-${to}`, () => number(to), () => selected(to))
+        const exit = motion(frames, 'preset-view-exit'), enter = motion(frames, 'preset-view-enter')
+        assert.ok(exit.length && enter.length)
+        for (const a of [...exit, ...enter]) assert.deepEqual([a.duration, a.easing], [125, 'ease-in-out'])
+        assert.equal(exit[0].keyframes[1].transform, `translateX(${-12*direction}px)`)
+        assert.equal(enter[0].keyframes[0].transform, `translateX(${12*direction}px)`)
+        assert.ok(frames.some(f => f.animations.filter(a=>a.name==='preset-view-exit').length===3))
+        assert.ok(frames.every(f=>JSON.stringify(f.fixed)===JSON.stringify(frames[0].fixed)))
+        assert.equal(frames.at(-1).numberTransition,'0.2s, 0.2s, 0.2s')
+        assert.equal(frames.at(-1).animations.length, 0)
+      }
+      const same = await motionTrace('preset-same', () => number(1))
+      assert.equal(motion(same, 'preset-view-exit').length, 0)
+      const rapid = await motionTrace('preset-rapid', () => evaluate(`(() => {
+        document.querySelector('[aria-label="2번 프리셋 보기"]').click()
+        document.querySelector('[aria-label="3번 프리셋 보기"]').click()
+      })()`), () => selected(3))
+      assert.equal(rapid.some(frame=>frame.selected === '2'), false)
+      await preset(2); await delay(270)
+      const success = await motionTrace('activate-success', () => click('2번 주간 일정으로 즉시 전환','ariaLabel'), async () => (await body()).includes('진행중'))
+      assert.ok(success.some(f=>f.animations.some(a=>a.name.includes('preset-success') && a.duration===300)))
+      assert.ok(success.some(f=>f.animations.some(a=>a.name.includes('preset-check-in') && a.duration===300)))
+      assert.equal(success.at(-1).status, '진행중')
+      await preset(1); await delay(270); await set(fault, 'network')
+      const failed = await motionTrace('activate-failure', () => click('1번 주간 일정으로 즉시 전환','ariaLabel'), async () => (await body()).includes('연결'))
+      assert.equal(failed.some(f=>f.animations.some(a=>a.name.includes('preset-success'))),false)
+      assert.equal(failed.at(-1).status, '전환')
+      await set(fault, 'none')
+      for (const enabled of [true,false]) {
+        const frames = await motionTrace(`rotate-${enabled?'on':'off'}`, () => click('자동 순환','ariaLabel'), () => evaluate(`document.querySelector('[aria-label="자동 순환"]').getAttribute('aria-pressed') === '${enabled}'`))
+        const rotation = motion(frames,'preset-rotation')
+        assert.ok(rotation.length >= 3)
+        assert.ok(rotation.every(a=>a.duration===500 && a.easing==='ease-in-out' && a.keyframes[0].transform==='rotate(0deg)' && a.keyframes[1].transform==='rotate(360deg)'))
+        const angles = frames.filter(f=>f.animations.some(a=>a.name==='preset-rotation')).map(f=>f.angle)
+        assert.ok(Math.max(...angles)>300 && angles.every((angle,i)=>i===0 || angle + .1 >= angles[i-1]))
+        assert.equal(frames.at(-1).rotation, String(enabled))
+        assert.equal(frames.at(-1).animations.length,0)
+      }
+      await set(fault, 'network')
+      const failedRotation = await motionTrace('rotate-failure', () => click('자동 순환','ariaLabel'), async () => (await body()).includes('연결'))
+      assert.ok(motion(failedRotation,'preset-rotation').length>0)
+      assert.equal(failedRotation.at(-1).rotation,'false')
+      await set(fault, 'none')
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+      const reduced = await motionTrace('reduced-preset', () => number(3), () => selected(3))
+      assert.equal(motion(reduced,'preset-view-exit').length,0)
+      assert.equal(motion(reduced,'preset-view-enter').length,0)
+      const reducedRotate = await motionTrace('reduced-rotation', () => click('자동 순환','ariaLabel'), () => evaluate(`document.querySelector('[aria-label="자동 순환"]').getAttribute('aria-pressed')==='true'`))
+      assert.equal(motion(reducedRotate,'preset-rotation').length,0)
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+      const added = await motionTrace('preset-add', () => click('빈 프리셋 추가','ariaLabel'), () => selected(4))
+      assert.ok(motion(added,'preset-view-exit').length>0 && motion(added,'preset-view-enter').length>0)
+      assert.equal(added.at(-1).selected, '4')
+      assert.deepEqual(errors,[])
+      return
+    }
     if (focus === 'scroll' || focus === 'swipe') {
       await verifyExerciseSwipe({ origin, send, evaluate, wait, click, set, verifyWidth, scrollOnly: focus === 'scroll' })
       assert.deepEqual(apiRequests, [])
@@ -302,8 +440,13 @@ async function openPresetReview(entry) {
       }
       await verifyWidth(393)
       const dialog = 'dialog[open][data-message-tone="success"]'
-      const create = async name => {
-        await click('+ 새 루틴')
+      const create = async (name, capture = false) => {
+        if (capture) {
+          await evaluate(`Object.defineProperty(navigator, 'standalone', { configurable:true, value:true })`)
+          const opening = await motionTrace('new-routine-standalone-simulated', () => touchClick('+ 새 루틴'), () => evaluate(`!!document.querySelector('form[aria-label="루틴 생성"]')`))
+          assert.ok(opening.some(f=>f.scene==='creation' && f.animations.some(a=>a.name==='screen-arrival'&&a.duration===220)))
+          assert.equal(opening.some(f=>f.scene==='list' && f.animations.some(a=>a.name==='screen-arrival')),false)
+        } else await click('+ 새 루틴')
         await set('input[placeholder="나의 루틴"]', name)
         await click('+ 유산소 종목 추가'); await click('달리기')
         await click('러닝머신', 'textContent', '[aria-label="표준 유산소 목록"] strong')
@@ -313,7 +456,12 @@ async function openPresetReview(entry) {
         await set('dialog[open] input', '20')
         await click('확인', 'textContent', 'dialog[open] button')
         await click('시간 적용')
-        await click('루틴 생성')
+        if (capture) {
+          const frames = await motionTrace('routine-created-dialog', () => click('루틴 생성'), () => evaluate(`!!document.querySelector('${dialog}')`))
+          const shown = frames.filter(f=>f.dialog)
+          assert.ok(shown.length > 0 && shown.every(f=>!f.assign.disabled))
+          assert.equal(new Set(shown.map(f=>JSON.stringify(f.assign))).size,1)
+        } else await click('루틴 생성')
         await wait(() => evaluate(`document.querySelector('${dialog} [data-dialog-heading]')?.textContent === '루틴 생성 완료'`), 'creation confirmation')
         assert.equal(await evaluate(`document.querySelector('${dialog} [data-dialog-description]').textContent`),
           '새 루틴을 주간 일정에 배정할까요?')
@@ -341,8 +489,10 @@ async function openPresetReview(entry) {
       await create('닫기로 닫을 루틴')
       await click('닫기', 'ariaLabel', dialog + ' button')
       await wait(() => evaluate(`!document.querySelector('${dialog}, ${editor}')`), 'Close closes only the dialog')
-      await create('배정 후보 새 루틴')
-      await click('배정하기', 'textContent', dialog + ' button')
+      await create('배정 후보 새 루틴', true)
+      const assignmentFrames = await motionTrace('created-to-assignment', () => touchClick('배정하기', dialog + ' button'), () => evaluate(`!!document.querySelector('${editor}')`))
+      assert.ok(assignmentFrames.some(f=>f.scene==='assignment'&&f.animations.some(a=>a.name==='screen-arrival'&&a.duration===220)))
+      assert.equal(assignmentFrames.some(f=>f.scene==='list'&&!f.dialog),false)
       const presetSelector = '[data-dropdown-label="편집할 주간 일정"]'
       const monday = '[data-dropdown-label="월요일 루틴"]'
       await wait(() => evaluate(`document.querySelector('${presetSelector}')?.dataset.value === '${presetId}'`), 'matching schedule editor')

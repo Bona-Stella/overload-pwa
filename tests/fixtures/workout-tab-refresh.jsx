@@ -20,6 +20,7 @@ import { candidateStability } from './record-candidate-stability.mjs'
 import { analysisFixture, datesFrom, eligibilityFixture, exerciseFixture, periodFixture, previewFixture } from './deload-ui-data.mjs'
 import { deloadRecordRow } from '../../src/features/deload/presentation.ts'
 import { addDays, dateInZone } from '../../src/features/home/model.ts'
+import { routineSummary } from './review/routine-samples.ts'
 
 const settings = '/api/v1/workout-settings'
 const routines = '/api/v1/routines'
@@ -40,7 +41,10 @@ const emailLink = '/api/v1/auth/identities/email/link'
 const unlink = '/api/v1/auth/identities/google/unlink'
 const g01 = location.pathname === '/g01'
 const f59 = location.pathname === '/f59'
-const phaseD = location.pathname === '/phase-d'
+const phaseD = location.pathname === '/phase-d' || location.pathname === '/phase-d-standalone'
+const routineMotion = location.pathname === '/routine-motion'
+const deloadMotion = location.pathname === '/deload-motion'
+if (location.pathname === '/phase-d-standalone') Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })
 const workoutArrival = location.pathname === '/workout-arrival'
 const homeWeekReview = location.pathname === '/home-week'
 const r02 = location.pathname === '/r02'
@@ -64,6 +68,7 @@ const release = (path, method = 'GET', reply) => {
 const store = new WorkoutStore()
 let serverSettings = structuredClone(bootstrap.settings), active = null
 let routineSummaries = bootstrap.routines, routineDetail = routine, maskedEmail
+const createdRoutines = new Map()
 const longRoutineName = '태그 없는 긴 루틴 이름 '.repeat(8).trim()
 const untaggedRoutine = { ...routine, id: OTHER, name: longRoutineName, tag: null }
 const taggedRoutine = { ...routine, tag: 'PUSH' }
@@ -88,6 +93,7 @@ if (deloadPerform) {
       startedAt: new Date().toISOString(), workoutDate: deloadToday(), startedTimeZone: deloadPeriod.timeZone, editorDeviceId: EXERCISE })
   }
 }
+if (deloadMotion) deloadPeriod = periodFixture(deloadToday())
 let benchmarkAvailable = true, emailLoginLinked = false, verifiedAt
 let candidateRevision = 0
 const candidateDate = '2026-12-04T02:00:00Z'
@@ -127,8 +133,20 @@ async function fetcher(input, options) {
   else if (path === devices) reply = response({ userId: scope.userId, currentDeviceId: hasDevice ? DEVICE : null,
     devices: hasDevice ? [{ deviceId: DEVICE, current: true, status: 'SIGNED_IN', os: 'macOS', browser: 'Chrome',
       deviceType: 'DESKTOP', executionEnvironment: 'BROWSER', loginStartedAt: '2026-11-01T00:00:00Z', lastAuthenticatedAt: '2026-11-01T00:30:00Z' }] : [] })
+  else if (routineMotion && path === routines && method === 'POST') {
+    const created = { ...scope, id: body.id, name: body.name, tag: body.tag, version: '1', createdAt: new Date().toISOString(),
+      weightPlacements: body.weightPlacements.map(placement => ({ ...placement, exerciseName: '벤치프레스', approvedWeightKg: placement.initialWeightKg, deletedAt: null })),
+      cardioPlacements: body.cardioPlacements.map(placement => ({ ...placement, deletedAt: null })) }
+    createdRoutines.set(created.id, created)
+    routineSummaries = [...routineSummaries, routineSummary(created)]
+    reply = response(created, 201)
+  }
   else if (path === routines) reply = response({ ...scope, routines: routineSummaries })
   else if (path === routines + '/' + routine.id) reply = response(homeWeekReview ? taggedRoutine : routineDetail)
+  else if (routineMotion && path.startsWith(routines + '/')) {
+    const created = createdRoutines.get(path.split('/').at(-1))
+    reply = created ? response(created) : response({ code: 'ROUTINE_NOT_FOUND' }, 404)
+  }
   else if (homeWeekReview && path === routines + '/' + untaggedRoutine.id) reply = response(untaggedRoutine)
   else if (path === '/api/v1/standard-exercises/search-data') reply = response({ schemaVersion: 1, exercises: bootstrap.exercises })
   else if (path === '/api/v1/standard-exercises/catalog') reply = response({ exercises: [] })
@@ -144,7 +162,7 @@ async function fetcher(input, options) {
     timeZone: 'Asia/Seoul', appliedScheduleVersion: null, appliedAt: null, autoEnabled: false, nextRotationAt: null,
     presets: [{ id: OTHER, name: '검수 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false,
       assignments: Array.from({ length: 7 }, (_, day) => ({ dayOfWeek: day + 1, routineId: routine.id })) },
-    ...(deload ? [{ id: alternatePreset, name: '순환 제외 검수 일정', displayOrder: 2, presetVersion: '0', rotationIncluded: false,
+    ...(deload || routineMotion ? [{ id: alternatePreset, name: '순환 제외 검수 일정', displayOrder: 2, presetVersion: '0', rotationIncluded: false,
       assignments: Array.from({ length: 7 }, (_, day) => ({ dayOfWeek: day + 1, routineId: routine.id })) }] : [])] })
   else if (path === protection) reply = response({ ...scope, period: deloadPeriod })
   else if (deload && path === deloadRoot + '/history') reply = response({ ...scope, nextOffset: null,
@@ -1000,6 +1018,18 @@ async function pageFades() {
     finally { cancelAnimationFrame(id) }
   }
   let nativeCaptures = 0
+  const trace = []
+  const animateElement = Element.prototype.animate
+  const cancelAnimation = Animation.prototype.cancel
+  Element.prototype.animate = function (...args) {
+    const animation = animateElement.apply(this, args)
+    if (args[1]?.duration === 220) trace.push(['start', scene(), this.tagName, performance.now()])
+    return animation
+  }
+  Animation.prototype.cancel = function () {
+    if (this.id === 'screen-arrival') trace.push(['cancel', scene(), performance.now(), new Error().stack])
+    return cancelAnimation.call(this)
+  }
   const startViewTransition = document.startViewTransition?.bind(document)
   if (startViewTransition) document.startViewTransition = (...args) => {
     nativeCaptures++
@@ -1070,13 +1100,14 @@ async function pageFades() {
         check(name + ' retains the source scroll until the destination renders', frames.every(frame => frame.scene !== source || frame.scroll === sourceScroll), true)
         check(name + ' retains the complete settings summary on history traversal', frames.every(frame => frame.settingsReady), true)
       }
-    } finally { cancelAnimationFrame(frameId) }
+    } catch (error) { throw Error(error.message + '\n' + JSON.stringify(trace.slice(-8))) }
+    finally { cancelAnimationFrame(frameId) }
   }
 
   await until(startButton, 'first Home ready')
   check('initial render skips motion', fades().length, 0)
   await transition('Routines tab', openTab('routines'), 'routines', { inspect: true })
-  await transition('Routine creation', () => click('+ 새 루틴'), 'create')
+  await transition('Routine creation', () => click('+ 새 루틴'), 'create', { inspect: true })
   await transition('Routine creation browser back', () => history.back(), 'routines', { native: true })
   await transition('Routine detail', () => click(`${routine.name} 상세`), 'routine-detail')
   await transition('Routine edit', () => click('편집'), 'edit')
@@ -1135,6 +1166,90 @@ async function pageFades() {
   await noFade('no preceding tab is shown after rapid navigation', flush)
   check('rapid navigation ends on Home', selectedTab(), 'home')
   check('navigation never uses native snapshot overlays', nativeCaptures, 0)
+}
+
+async function routineCreationMotion() {
+  const click = async label => (await until(() => button(label), label)).click()
+  const input = async (selector, value) => {
+    const element = await until(() => visible(selector), selector)
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(element, value)
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const dialog = () => visible('dialog[open][data-message-tone="success"]')
+  const sample = () => {
+    const assign = dialog() && [...dialog().querySelectorAll('button')].find(node=>node.textContent.trim()==='배정하기')
+    const css = assign && getComputedStyle(assign)
+    return { time: performance.now(), scene: dialog() ? 'dialog' : visible('form[aria-label="주간 일정 편집"]') ? 'assignment' : visible('form[aria-label="루틴 생성"]') ? 'create' : 'list',
+      dialogs: document.querySelectorAll('dialog[open][data-message-tone="success"]').length,
+      assign: css && { disabled: assign.disabled, background: css.backgroundColor, color: css.color, opacity: css.opacity, filter: css.filter },
+      fade: document.getAnimations().filter(a=>a.id==='screen-arrival').map(a=>({ duration: a.effect.getTiming().duration, easing: a.effect.getTiming().easing, opacity: getComputedStyle(a.effect.target).opacity })) }
+  }
+  await until(startButton, 'home ready')
+  await tap('routines')
+  await click('2번 프리셋 보기')
+  await until(() => visible('[aria-label="2번 프리셋 보기"][aria-pressed="true"]'), 'second preset')
+  await click('+ 새 루틴')
+  await input('input[placeholder="나의 루틴"]', '모션 검수 루틴')
+  await click('+ 웨이트 종목 추가')
+  ;(await until(() => visible('[aria-label="표준 운동 목록"] button'), 'weight choice')).click()
+  await click('설정 중량'); await click('직접 입력')
+  await input('dialog[open] input', '20'); await click('확인')
+  await until(() => !visible('dialog[open]'), 'weight confirmation closed')
+  const protectionReads = hold(protection)
+  const frames = []
+  let frameId = requestAnimationFrame(function record() { frames.push(sample()); frameId = requestAnimationFrame(record) })
+  try {
+    await click('루틴 생성')
+    await until(() => protectionReads.length && !visible('form[aria-label="루틴 생성"]'), 'saved routine awaiting protection read')
+    await flush()
+    check('B-02 holds the initial offer until its revalidation settles', !dialog(), true)
+    release(protection)
+    await until(() => dialog() && button('배정하기'), 'complete creation offer')
+    await flush()
+    const openFrames = frames.filter(f=>f.scene==='dialog')
+    check('B-02 one dialog and enabled assignment on every displayed frame', openFrames.length > 0 && openFrames.every(f=>f.dialogs===1 && f.assign && !f.assign.disabled), true)
+    check('B-02 assignment style stable across the first frames', new Set(openFrames.map(f=>JSON.stringify(f.assign))).size, 1)
+    check('B-02 actual creation requested once', count(routines,'POST'), 1)
+    const begin = frames.length
+    await click('배정하기')
+    await until(() => visible('form[aria-label="주간 일정 편집"]'), 'assignment editor')
+    await until(() => !document.getAnimations().some(a=>a.id==='screen-arrival'), 'assignment fade settled')
+    await flush()
+    const transition = frames.slice(begin)
+    check('B-05 assignment directly follows dialog without a list frame', transition.every(f=>f.scene==='dialog'||f.scene==='assignment'), true)
+    check('B-05 assignment fades with Phase D timing', transition.some(f=>f.scene==='assignment'&&f.fade.some(a=>a.duration===220&&a.easing==='ease-out')), true)
+    check('B-05 assignment preserves the viewed preset', visible('[data-dropdown-label="편집할 주간 일정"]').dataset.value, alternatePreset)
+    const weekday = visible('[data-dropdown-label="월요일 루틴"]')
+    weekday.click()
+    await until(() => visible('[role="listbox"] [role="option"]'), 'assignment candidates')
+    check('B-05 newly saved routine is the first candidate after rest', [...document.querySelectorAll('[role="listbox"] [role="option"]')].some(node=>node.textContent.includes('새 루틴 · 모션 검수 루틴')), true)
+    weekday.click()
+    measurements.routineCreationMotion = frames
+  } finally { cancelAnimationFrame(frameId); release(protection) }
+}
+
+async function deloadRoutineMotion() {
+  await until(() => visible('section[aria-label="디로딩 홈"]'), 'deload home')
+  await tap('routines')
+  await until(() => visible('section[aria-label="디로딩 루틴"]'), 'deload routines')
+  await until(() => !document.getAnimations().some(a=>a.id==='screen-arrival'), 'tab fade settled')
+  const frames = []
+  const sample = () => ({ scene: visible('form[aria-label="루틴 생성"]') ? 'create' : visible('section[aria-label="디로딩 루틴"]') ? 'list' : 'other',
+    fade: document.getAnimations().filter(a=>a.id==='screen-arrival').map(a=>({duration:a.effect.getTiming().duration, easing:a.effect.getTiming().easing, opacity:getComputedStyle(a.effect.target).opacity})) })
+  let frameId = requestAnimationFrame(function record() { frames.push(sample()); frameId = requestAnimationFrame(record) })
+  try {
+    ;(await until(() => button('+ 새 루틴'), 'deload new routine')).click()
+    await until(() => visible('form[aria-label="루틴 생성"]'), 'deload routine creation')
+    await until(() => !document.getAnimations().some(a=>a.id==='screen-arrival'), 'creation fade settled')
+    await flush()
+    check('deload new routine uses the shared 220ms fade', frames.some(f=>f.scene==='create'&&f.fade.some(a=>a.duration===220&&a.easing==='ease-out')),true)
+    check('deload creation paints only source and destination',frames.every(f=>f.scene==='create'||f.scene==='list'),true)
+    ;(await until(() => button('루틴 목록으로'), 'back to deload routines')).click()
+    await until(() => visible('section[aria-label="디로딩 루틴"]'), 'deload list restored')
+    await until(() => !document.getAnimations().some(a=>a.id==='screen-arrival'), 'return fade settled')
+    check('deload routine return keeps the deload theme', document.querySelector('.app-shell').dataset.theme, 'deload')
+    measurements.deloadRoutineMotion = frames
+  } finally { cancelAnimationFrame(frameId) }
 }
 
 async function deloadScreens() {
@@ -1694,7 +1809,7 @@ try {
   if (g01) { hasGoogle = true; maskedEmail = 'n•••@e•••.test' }
   if (homeWeekReview) routineSummaries = homeWeekRoutines.map(({ id, name, tag }) => ({ ...bootstrap.routines[0], id, name, tag }))
   await auth.start()
-  const scenarios = workoutArrival ? [generalWorkoutArrival] : homeWeekReview ? [homeWeekDetails] : phaseD ? [pageFades] : deloadTransitions ? [deloadTransitionPublication] : deloadPerform ? [deloadPerformances] : deload ? [deloadScreens] : g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
+  const scenarios = workoutArrival ? [generalWorkoutArrival] : homeWeekReview ? [homeWeekDetails] : routineMotion ? [routineCreationMotion] : deloadMotion ? [deloadRoutineMotion] : phaseD ? [pageFades] : deloadTransitions ? [deloadTransitionPublication] : deloadPerform ? [deloadPerformances] : deload ? [deloadScreens] : g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
     startButton, settings, overview, trend, growth, exercise: EXERCISE, reauth, emailLink, unlink, auth,
     removeGoogle: () => { hasGoogle = false }, setEmailLinked: value => { emailLoginLinked = value }, saveSettings: body => { serverSettings = body },
     benchmarkPath: () => startPath + '/' + active.id + '/benchmarks', setBenchmark: value => { benchmarkAvailable = value },

@@ -132,6 +132,7 @@ function ReviewWorkspace() {
   const [controller] = useState(() => {
     let current = initial
     const update = patch => { current = { ...current, ...patch }; setState(current) }
+    ui.setBusy = busy => update({ busy })
     ui.setActive = active => update({ active: active ? session() : null })
     ui.setAttempt = active => update({ attempt: active ? { ...scope, request: start, requestJson: JSON.stringify(start) } : null })
     ui.staleSelection = () => update({ selected: { ...plans[0], version: '0', weightPlacements: [{ ...plans[0].weightPlacements[0], exerciseName: 'STALE EXERCISE' }] } })
@@ -182,7 +183,7 @@ function ReviewWorkspace() {
     <div hidden={tab !== 'routines'}>{visible && <CombinationMemoProvider session={memos} online={false}>
       {window.weekSwapFixture && activePeriod ? <DeloadPeriodPane period={activePeriod} today={dateInZone(new Date(), activePeriod.timeZone)}
         tab="routines" swapVisible={tab === 'routines'} header={null} records={{ sessionsVerified: true }} serverActive={state.active}
-        writable={!training.loading} inheritedLock={false} controls={controls} exercises={[]} activities={[treadmill]} manufacturers={[]}
+        writable={!training.loading} writePending={training.loading} inheritedLock={state.busy} controls={controls} exercises={[]} activities={[treadmill]} manufacturers={[]}
         controller={controller} route={bulkMode ? bulkDetail : deloadRoute} setRoute={bulkMode ? setBulkDetail : setDeloadRoute} navigationKey="swap-deload"
         bulkMode={bulkMode} publishPeriod={training.publishPeriod} refreshPeriod={training.refresh} />
         : <WorkspaceView state={state} controller={controller} api={api} activities={[treadmill]} training={training} enabled routes={routes}

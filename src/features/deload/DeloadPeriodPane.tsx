@@ -30,7 +30,7 @@ import type { ReactNode } from 'react'
 
 type PaneProps = {
   period: Period; today: string; tab: 'home' | 'routines'; header: ReactNode; serverActive: Session | null;
-  records: DeloadRecordsState; writable: boolean; controls: DeloadControls; inheritedLock: boolean
+  records: DeloadRecordsState; writable: boolean; writePending?: boolean; controls: DeloadControls; inheritedLock: boolean
   exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; controller: WorkoutOnlineController;
   generalSource: DeloadRoutineSource; generalSchedule?: LiveSchedule; recordsRevision: number
   onRoutines: () => void; onStart?: (plan: SavedPlan) => void; onRetryStart?: () => void; action?: 'start' | 'retry' | 'resume' | null
@@ -45,7 +45,7 @@ export type DeloadPlanRoute = { page: 'detail'; routine: string } | { page: 'edi
   | { page: 'schedule'; version: string; firstDate: string } | { page: 'create'; version: string }
   | { page: 'import'; version: string; routineId?: string } | null
 
-export function DeloadPeriodPane({ period, today, tab, header, serverActive, records, writable, inheritedLock,
+export function DeloadPeriodPane({ period, today, tab, header, serverActive, records, writable, writePending = false, inheritedLock,
   controls, exercises, activities, manufacturers, controller, generalSource, generalSchedule, recordsRevision, onRoutines, onStart, onRetryStart, action, startIssue, recentRecords,
   onOpen, onHistory, progress, sharedWorkoutBusy, onResume, onRefresh, route, setRoute, navigationKey, publishPeriod, refreshPeriod, swapVisible, bulkMode }: PaneProps) {
   const [confirmation, dialog] = useConfirmation()
@@ -60,8 +60,10 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
   }, [route])
   const performed = new Set(period.performedDates)
   const active = period.status === 'ACTIVE'
-  const periodWritable = active && writable && today >= period.startDate && today <= period.maximumEndDate && records.sessionsVerified
+  const periodEligible = active && today >= period.startDate && today <= period.maximumEndDate && records.sessionsVerified
     && !controls.changeUncertain
+  const periodWritable = periodEligible && writable
+  const periodControlsAvailable = periodEligible && (writable || writePending)
   const busy = !!controls.busy || inheritedLock || openingImport
   const plans = period.plans.filter(plan => plan.deletedAt === null)
   const byDate = new Map(plans.map(plan => [plan.plannedDate, plan]))
@@ -214,9 +216,9 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
     {message}
     {importReadIssue && <StatusNotice error>{importReadIssue}</StatusNotice>}
     <RoutineCards temporary summaries={summaries} week={{ assignments, version: period.version }}
-      datedSchedule={{ dates: visibleDates, byDate }} date={today} busy={busy}
+      datedSchedule={{ dates: visibleDates, byDate }} date={today} busy={busy || writePending}
       bulkDelete={bulkMode ? {
-        ...bulkMode, available: periodWritable, revision: period.version + ':' + visibleDates[0],
+        ...bulkMode, available: periodControlsAvailable, pending: writePending, revision: period.version + ':' + visibleDates[0],
         submit: targets => controls.bulkDelete(period, targets),
       } : undefined}
       swap={!bulkMode?.active && swapIdentity && swapRevision ? {
@@ -230,13 +232,13 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
             && deloadScheduleDates(period, dateInZone(new Date(), period.timeZone))[0] === visibleDates[0])
         },
       } : undefined}
-      managementPending={busy} presetAssignments={id => <PresetMembership presets={periodPreset} routineId={id} hideUnassigned temporary />}
-      onSelect={open} onNew={periodWritable && !bulkMode?.active ? () => setRoute({ page: 'create', version: period.version }) : undefined}
-      schedule={periodWritable && !bulkMode?.active && <div className={commonUi.actionPair}>
-        <Button className={commonUi.cardAction} disabled={!!serverActive} pending={busy} onClick={openSchedule}>주간 일정 편집</Button>
-        <Button className={commonUi.cardAction} pending={busy} onClick={openImport}>일반 루틴 불러오기</Button>
+      managementPending={busy || writePending} presetAssignments={id => <PresetMembership presets={periodPreset} routineId={id} hideUnassigned temporary />}
+      onSelect={open} onNew={periodControlsAvailable && !bulkMode?.active ? () => setRoute({ page: 'create', version: period.version }) : undefined}
+      schedule={periodControlsAvailable && !bulkMode?.active && <div className={commonUi.actionPair}>
+        <Button className={commonUi.cardAction} disabled={!!serverActive} pending={busy || writePending} onClick={openSchedule}>주간 일정 편집</Button>
+        <Button className={commonUi.cardAction} pending={busy || writePending} onClick={openImport}>일반 루틴 불러오기</Button>
       </div>}
-      onEdit={edit} onDelete={deleteRoutine} retention={retention} canManage={() => periodWritable} />
+      onEdit={edit} onDelete={deleteRoutine} retention={retention} canManage={() => periodControlsAvailable} />
     </section>}
     {detail}
     {dialog}

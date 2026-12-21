@@ -18,6 +18,7 @@ import { HomeTrainingHeader } from '../../../src/features/home/HomeTrainingHeade
 import { activeCardio, activeWeights, dayOfWeek } from '../../../src/features/home/model.ts'
 import { PresetAssignmentEditor } from '../../../src/features/statistics/WeeklySchedulePanel.tsx'
 import { PresetHeader, PresetMembership, PresetNavigation, RoutineCreatedDialog } from '../../../src/features/workout-online/PresetControls.tsx'
+import { usePresetMotion } from '../../../src/features/workout-online/usePresetMotion.ts'
 import type { RoutineAssignmentOffer } from '../../../src/features/workout-online/PresetControls.tsx'
 import { PresetOrderEditor } from '../../../src/features/workout-online/PresetOrderEditor.tsx'
 import { RoutineCards } from '../../../src/features/workout-online/RoutineCards.tsx'
@@ -100,7 +101,7 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
     const routine=routines.find(r=>r.id===editorRoute.id)
     return routine?{type:editorRoute.type,routine}:null
   })()
-  const setEditor=(next:Editor|null, replace = next === null)=>{
+  const setEditor=(next:Editor|null, replace: boolean | 'dialog' = next === null)=>{
     setEditorData(next)
     setEditorRoute(next?{type:next.type,...('routine' in next?{id:next.routine.id}:'id' in next?{id:next.id}:{}),
       ...(next.type === 'edit' && editorRoute?.type === 'detail' ? { fromDetail: true } : {})}:null,replace)
@@ -136,6 +137,8 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
   const protectedView = scenario === 'active' || scenario === 'completed'
   const deloadView = scenario === 'active' && !normalView
   const viewed = schedule.presets.find(preset => preset.id === viewedId) ?? schedule.presets.find(preset => preset.id === schedule.activeId)!
+  const listRoot = useRef<HTMLDivElement>(null)
+  const presetMotion = usePresetMotion(listRoot, viewed.id, tab === 'routines' && !editor, setViewedId, schedule.presets.map(preset => preset.id))
   const details = new Map(routines.map(r => [r.id, { ...r, weightPlacements: activeWeights(r), cardioPlacements: activeCardio(r) }]))
   const home = useMemo(() => {
     const base = reviewHome(data)
@@ -206,7 +209,7 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
   }
   const openSchedule = (id = viewed.id, priorityId?: string) => {
     setCreated(null); setIssue(null)
-    setEditor({ type: 'schedule', id, base: schedule, priorityId })
+    setEditor({ type: 'schedule', id, base: schedule, priorityId }, priorityId ? 'dialog' : false)
   }
   const membership = (id: string) => <PresetMembership presets={schedule.presets} routineId={id} />
   const editPreset = editor?.type === 'schedule' ? editor.base.presets.find(p => p.id === editor.id) : undefined
@@ -296,20 +299,20 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
     </div>
     {tab === 'routines' && <>
       {protectedView && <p className="notice" role="status">{scenario === 'completed' ? '디로딩 완료 당일' : '디로딩 진행 중'} · 일반 루틴과 주간 일정은 조회 전용입니다.</p>}
-      <div hidden={!!editor}>
-        <RoutineCards summaries={routines.map(routineSummary)} busy={busy} managementBlocked={protectedView}
+      <div ref={listRoot} hidden={!!editor}>
+        <RoutineCards summaries={routines.map(routineSummary)} busy={busy || presetMotion.selecting} managementBlocked={protectedView} managementPending={presetMotion.selecting} presetSelecting={presetMotion.selecting}
           week={{ assignments: viewed.assignments, version: viewed.version }}
-          presetHeader={viewToggle => <PresetHeader schedule={schedule} viewed={viewed} busy={busy} readOnly={protectedView} viewToggle={viewToggle}
+          presetHeader={viewToggle => <PresetHeader schedule={schedule} viewed={viewed} busy={busy || presetMotion.selecting} visible={!editor} readOnly={protectedView} viewToggle={viewToggle}
             onPlan={() => { navigateTabRoot('review-tab','history',{'routine-plan:review':viewed.id}); window.scrollTo(0,0) }}
-            onActivate={() => void scheduleWrite({ type: 'activate', id: viewed.id })}
+            onActivate={() => scheduleWrite({ type: 'activate', id: viewed.id })}
             onToggle={() => void scheduleWrite({ type: 'rotate', enabled: !schedule.autoEnabled, entries: schedule.presets })}
             onRename={() => setModal({ type: 'rename', id: viewed.id })}
             onOrganize={() => { setIssue(null); setEditor({ type: 'order', base: schedule }) }}
             onDelete={() => setModal({ type: 'deletePreset', id: viewed.id })} />}
-          schedule={<button type="button" className="outline full" disabled={busy || protectedView} onClick={() => openSchedule()}>주간 일정 편집</button>}
+          schedule={<button type="button" className="outline full" disabled={busy || protectedView || presetMotion.selecting} data-button-pending={presetMotion.selecting || undefined} onClick={() => openSchedule()}>주간 일정 편집</button>}
           presetNavigation={<PresetNavigation schedule={schedule} viewed={viewed} busy={busy} readOnly={protectedView}
-            onView={id => { setViewedId(id); setIssue(null) }}
-            onAdd={async () => { const id = newId(); if (await scheduleWrite({ type: 'add', id })) setViewedId(id) }} />}
+            onView={id => { presetMotion.select(id, Math.sign(schedule.presets.findIndex(p => p.id === id) - schedule.presets.findIndex(p => p.id === viewed.id))); setIssue(null) }}
+            onAdd={async () => { const id = newId(), intent = presetMotion.intent.current; if (await scheduleWrite({ type: 'add', id }) && intent === presetMotion.intent.current) presetMotion.select(id, 1) }} />}
           presetAssignments={membership}
           onNew={() => { setCreated(null); setIssue(null); setEditor({ type: 'new' }) }}
           onSelect={id => { setIssue(null); setEditor({ type: 'detail', routine: details.get(id)! }) }}
@@ -351,7 +354,7 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
         }}
         onClose={closeEditor} navigationKey="routine-editor:review" backLabel={editorRoute?.fromDetail ? '루틴 상세로' : undefined}
         onSaved={editor.type === 'new' ? (id, name) => setCreated({ id, name, presetId: viewed.id, presetName: viewed.name }) : undefined} />}
-      <RoutineCreatedDialog offer={created} presets={schedule.presets} open={!editor} blocked={busy || protectedView}
+      <RoutineCreatedDialog offer={created} presets={schedule.presets} open={!editor && !busy} blocked={protectedView} pending={busy}
         onDismiss={() => setCreated(null)} onAssign={openSchedule} />
     </>}
     {visitedRecords && <div hidden={!showRecords}><RecordPreview enabled={showRecords} days={home.overview.plannedDays} initialPreset={planPreset??undefined}

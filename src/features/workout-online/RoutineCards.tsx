@@ -29,12 +29,13 @@ function exerciseSummary(first: string | null, count: number) {
   return (first ?? '없음') + (count > 1 ? ` 외 ${count - 1}` : '')
 }
 
-export function RoutineCards({ summaries, busy, managementBlocked = false, managementPending = false, openingRoutineId, onSelect, onNew, onEdit, onDelete, retention, canManage, schedule, scheduleEditing = false, week, datedSchedule, presetHeader, presetNavigation, presetAssignments, scheduleState, scheduleLoading = false, listState, listRetry, timeZone, date, temporary, assignedView = false, heading, selection, bulkDelete, swap }: {
+export function RoutineCards({ summaries, busy, managementBlocked = false, managementPending = false, openingRoutineId, onSelect, onNew, onEdit, onDelete, retention, canManage, schedule, scheduleEditing = false, week, datedSchedule, presetHeader, presetNavigation, presetAssignments, scheduleState, scheduleLoading = false, listState, listRetry, timeZone, date, temporary, assignedView = false, heading, selection, bulkDelete, swap, presetSelecting = false }: {
   timeZone?: string;
   date?: string; temporary?: boolean; assignedView?: boolean; heading?: ReactNode;
   week?: Pick<SchedulePreset, 'assignments' | 'version'>;
   datedSchedule?: { dates: readonly string[]; byDate: ReadonlyMap<string, { id: string; routineId: string | null; current: { label: string } }> };
   swap?: WeekSwap;
+  presetSelecting?: boolean;
   presetHeader?: (viewToggle: ReactNode) => ReactNode; presetNavigation?: ReactNode; presetAssignments?: (id: string) => ReactNode; schedule?: ReactNode; scheduleEditing?: boolean;
   scheduleState?: ReactNode; scheduleLoading?: boolean; listState?: ReactNode; listRetry?: ReactNode;
   onEdit?: (id: string) => void; onDelete?: (id: string) => void;
@@ -43,7 +44,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
   summaries: RoutineList['routines']; busy: boolean; managementBlocked?: boolean; managementPending?: boolean; openingRoutineId?: string | null;
   onSelect: (id: string, trigger: HTMLButtonElement) => void; onNew?: (trigger: HTMLButtonElement) => void;
   selection?: { ids: ReadonlySet<string>; toggle: (id: string) => void; toggleAll: (visibleIds: string[]) => void; pending: boolean }
-  bulkDelete?: { active: boolean; available: boolean; revision: string; enter: () => void; exit: () => void;
+  bulkDelete?: { active: boolean; available: boolean; pending?: boolean; revision: string; enter: () => void; exit: () => void;
     submit: (targets: RoutineDeleteTarget[]) => Promise<boolean> }
 }) {
   const [dateSelection, setDateSelection] = useState<{ date: string; previous: string } | null>(null)
@@ -87,7 +88,8 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
     .map(r => ({ id: r.id, expectedVersion: r.version }))
   const live = useRef<{ revision: string; submit: NonNullable<typeof bulkDelete>['submit'] } | null>(null)
   const [confirm, dialog] = useConfirmation()
-  const bulkReady = !!bulkDelete?.available && !busy && !openingRoutineId
+  const bulkPending = !!bulkDelete?.available && (busy || !!openingRoutineId || !!bulkDelete.pending)
+  const bulkReady = !!bulkDelete?.available && !bulkPending
   useLayoutEffect(() => {
     live.current = bulkActive && bulkReady ? { revision, submit: bulkDelete.submit } : null
     return () => { live.current = null }
@@ -136,7 +138,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
     <Card className={styles.weekSection} aria-label="루틴 주간 일정" aria-busy={scheduleLoading || undefined}>
       <div className={styles.weekContent} hidden={scheduleEditing}>
         {presetHeader ? presetHeader(viewToggle) : <div className={styles.title}><strong>이번 주 일정</strong>{viewToggle}</div>}
-        {scheduleState ?? <WeekDateGrid days={dates.map(date => {
+        <div inert={presetSelecting} data-preset-motion-region={presetHeader ? true : undefined}>{scheduleState ?? <WeekDateGrid days={dates.map(date => {
           const weekday = dayNames[dayOfWeek(date) - 1]
           const routine = dayRoutine(date)
           const name = dayLabel(date)
@@ -156,7 +158,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
             </span>,
           }
         })} today={today} selected={selectedDate} previousSelected={selectedDate ? dateSelection?.previous : null} onSelect={chooseDate}
-          label={vertical ? '세로 주간 일정' : '가로 주간 일정'} disabled={!week} vertical={vertical} verticalDates={generalList} dateDot fillWeek={!!datedSchedule} swap={swap} />}
+          label={vertical ? '세로 주간 일정' : '가로 주간 일정'} disabled={!week} vertical={vertical} verticalDates={generalList} dateDot fillWeek={!!datedSchedule} swap={swap} />}</div>
         {!generalList && !scheduleState && selectedDate && day !== null && <p className={styles.selectedDay}>{[`${dayNames[day - 1]}요일`, dayRoutine(selectedDate)?.tag, dayLabel(selectedDate)].filter(Boolean).join(' - ')}<button type="button" className="quiet" aria-label="요일 필터 해제" onClick={() => chooseDate(null)}><Glyph name="close" /></button></p>}
       </div>
       {schedule}
@@ -166,7 +168,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
       <div className={styles.listHeading} data-preset={!!presetHeader}><strong>{generalList && day !== null ? `${dayNames[day - 1]}요일 선택됨` : `${assignedView ? '배정된 루틴' : '저장된 루틴'} ${summaries.length}개`}</strong>
         {bulkDelete && (bulkActive || bulkDelete.available && !!filtered.length) && <Button shape="control" variant="quiet"
           className={`${commonUi.selectionAction} ${styles.selectAll}`} aria-pressed={bulkActive ? !!targets.length : undefined}
-          disabled={!bulkReady || bulkActive && !filtered.length} onClick={() => {
+          disabled={!bulkDelete.available || bulkActive && !filtered.length} pending={bulkPending} onClick={() => {
             if (!bulkActive) bulkDelete.enter()
             else setPicked({ revision, ids: new Set(targets.length ? [] : filtered.map(routine => routine.id)) })
           }}>{bulkActive ? bulkLabel : '선택'}</Button>}
@@ -183,6 +185,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
           { id: 'unassigned', name: presetHeader ? '이 일정 미배정' : '미배정된 루틴', disabled: !week },
           ...(selection ? routineTags.map(tag => ({ id: `tag:${tag}`, name: tag })) : []),
         ]} />}{listRetry}</div>
+      <div inert={presetSelecting} data-preset-motion-region={presetHeader ? true : undefined}>
       {!summaries.length && !(generalList && day !== null) && <Card><EmptyState embedded icon={<FeedbackIcon name="routine" size={24} />}
         title={assignedView ? '이 일정에 배정된 루틴이 없어요.' : '등록된 루틴이 없어요'}
         description={temporary || assignedView || selection ? undefined : '첫 번째 루틴을 만들어 보세요.'} /></Card>}
@@ -226,7 +229,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
             onClick={event => { if (!detailPointerGuard.blocksClick(event)) onSelect(r.id, event.currentTarget) }}>{body}</button>}
           {presetAssignments?.(r.id)}
         </article>
-      })}</div>
+      })}</div></div>
     </div>}
     {bulkActive && <FixedActionFooter label="선택한 루틴 관리" paired>
       <Button variant="neutral" disabled={busy} onClick={bulkDelete.exit}>취소</Button>

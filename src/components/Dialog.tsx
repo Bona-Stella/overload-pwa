@@ -1,5 +1,5 @@
 import { Glyph } from './icons/Glyph.tsx'
-import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffectEvent, useId, useLayoutEffect, useRef } from 'react'
 import { useDialogHistory } from '../app/navigation.ts'
 import type { ReactNode, RefObject } from 'react'
 import type { RepeatPointerGuard } from './repeatPointerGuard.ts'
@@ -32,7 +32,7 @@ export function Dialog({ title, tone, surface, onClose, children, initialFocus, 
   const requestClose = useCallback(() => { if (canClose()) dismissal.current.onClose() }, [canClose])
   const prepareOpenedDialog = useEffectEvent(() => onOpened?.())
   useDialogHistory(titleId, requestClose, canClose, duringTraversal, onDismissed)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current
     const previous = restoreFocus?.current ?? document.activeElement
     dialog?.showModal()
