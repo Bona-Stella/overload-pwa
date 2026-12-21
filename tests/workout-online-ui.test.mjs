@@ -240,11 +240,11 @@ test('closed completed sets display the recorded manufacturer rather than the cu
   assert.match(html,/파나타 · 원판식/)
 })
 
-test('workout status reflects confirmed storage and offers details only when needed',()=>{
+test('workout status reflects confirmed storage and offers details without opening a dialog',()=>{
   const w=createLocalWorkout(session(),bootstrap.settings)
   const view=patch=>render(LocalWorkoutView,{state:{...editorState(w),...patch},controller:{},definitions:[]})
   assert.match(view({syncStatus:'SAVED'}),/data-workout-save-status="saved"/)
-  assert.doesNotMatch(view({syncStatus:'WAITING'}),/데이터 상태 확인|<aside|<dialog/)
+  assert.doesNotMatch(view({syncStatus:'WAITING'}),/<aside|<dialog/)
   assert.match(view({pending:1,unsavedDrafts:true}),/data-workout-save-status="saving"/)
   assert.match(view({workout:{...w,syncState:'UNSENT'},syncStatus:'WAITING'}),/전송 대기 · 데이터 상태 확인/)
   assert.match(view({syncStatus:'CHECK',syncIssue:'서버 저장 실패'}),/저장 실패 · 데이터 상태 확인/)

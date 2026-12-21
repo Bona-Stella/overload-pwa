@@ -745,6 +745,16 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const preserveDrafts = state.revalidatingScope || auth.offlineNetworkFailure && !!state.scope && state.scope.userId === auth.localWorkoutUserId
   const session = state.detail
   const publicDemo = !!auth.publicDemoDeviceId
+  const [conflicts, setConflicts] = useState<{ scope: Scope; count: number }>()
+  useEffect(() => {
+    const scope = state.scope
+    if (!scope || !scopeReady || publicDemo || !state.localReady || state.busy) return
+    let current = true
+    void store.conflictCount(scope).then(count => {
+      if (current) setConflicts({ scope, count })
+    }).catch(() => { /* A failed count cannot change the writer or the archived data. */ })
+    return () => { current = false }
+  }, [store, scopeReady, publicDemo, state.scope, state.localReady, state.busy, state.active?.writerEpoch, state.active?.id, state.detail?.status])
   const sharedWorkoutBusy = publicDemo && state.active !== null && state.active.editorDeviceId !== auth.publicDemoDeviceId
   const preparingHome = preparingTab === 'home'
   const preparingHistory = preparingTab === 'history' && !training.schedulePending
@@ -1343,6 +1353,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     permissionIssue === editorIdentity(localSession) ? workoutPermissionFailure : undefined
   return present(<CombinationMemoProvider session={memoSession} online={auth.status === 'authenticated' && auth.pending === null
     && auth.userId === state.scope?.userId && !state.revalidatingScope}><SearchExerciseDetails api={api} userId={state.scope?.userId} enabled={accountReady} onInvalid={controller.invalidateScope} workout={focused}>
+    {scopeReady && !publicDemo && conflicts && conflicts.scope === state.scope && conflicts.count > 0 && !focused && tab === 'home' &&
+      <StatusNotice>종료 또는 기기 변경으로 서버 반영을 확인하지 못한 운동 {conflicts.count}건의 원본을 이 기기에 보관하고 있어요. 운동 기록에서 확인해 주세요.</StatusNotice>}
     <Toast toast={deloadOpenFeedback.toast} onDismiss={deloadOpenFeedback.dismiss} />
     {state.revalidatingScope && state.issue && <ContentError title={state.issue} action={<>
       <RefreshButton loading={state.status === 'loading'} retryAt={state.retryAt} onRefresh={() => bootstrapRecovery.retry(() => void controller.refresh(true))} />

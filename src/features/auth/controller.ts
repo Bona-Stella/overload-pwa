@@ -574,8 +574,9 @@ export class AuthController {
   }
   private async prepareWrite(expected: string, generation: number) {
     await this.owner(expected, generation)
-    await this.api.refreshCsrf()
+    const csrf = await this.api.refreshCsrf()
     await this.owner(expected, generation)
+    return csrf
   }
   private async checkSessionAfterReadFailure(generation: number, expected: string) {
     if (this.readSessionCheck?.generation !== generation) {
@@ -598,17 +599,19 @@ export class AuthController {
     // These POST endpoints only read data and return the authenticated owner in the response.
     const scopedReadPost = method === 'POST' && (deloadPreviewRequest(path)
       || /^\/api\/v1\/workout-sessions\/recent-(performance|cardio)\/lookup$/.test(path))
+    let preparing = true
     try {
       // The schedule response carries a generation but no account ID.
       const schedule = path === '/api/v1/weekly-schedule' || path.startsWith('/api/v1/weekly-schedule/')
-      if (method !== 'GET' && !scopedReadPost) await this.prepareWrite(expected, generation)
-      else if (schedule) await this.owner(expected, generation, signal)
+      const csrf = method !== 'GET' && !scopedReadPost ? await this.prepareWrite(expected, generation) : undefined
+      if (schedule && method === 'GET') await this.owner(expected, generation, signal)
       if (!current()) throw obsolete()
-      const result = await this.api.workoutRequest(path, method, body, signal).catch(async error => {
+      preparing = false
+      const result = await this.api.workoutRequest(path, method, body, signal, csrf).catch(async error => {
         if (!scopedReadPost || !current() || !(error instanceof AuthError) || error.code !== 'CSRF_INVALID') throw error
-        await this.prepareWrite(expected, generation)
+        const refreshed = await this.prepareWrite(expected, generation)
         if (!current()) throw obsolete()
-        return this.api.workoutRequest(path, method, body, signal)
+        return this.api.workoutRequest(path, method, body, signal, refreshed)
       })
       if ((schedule || path === routineExportPath || path === routineImportPath || path === workoutResetPath) && current()) await this.owner(expected, generation, signal)
       if (!current()) throw obsolete()
@@ -617,6 +620,7 @@ export class AuthController {
       return result
     } catch (error) {
       if (signal.aborted || this.generation !== generation) throw obsolete()
+      if (preparing && error instanceof AuthError) error.beforeDispatch = true
       let failure = error
       if (current() && exerciseDemoRequest(path) && error instanceof AuthError && error.code === 'EXERCISE_VIDEO_PLUS_REQUIRED') {
         void this.owner(expected, generation).catch(() => {})

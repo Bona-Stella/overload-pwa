@@ -275,7 +275,7 @@ test('a suspended snapshot is reconciled automatically when finish is requested'
   const e=await editor({beforeSnapshot:()=>{if(errors-- > 0)throw new TypeError('Lost response')}})
   t.after(()=>e.c.stop())
   await e.c.change(w=>complete(w,1));await e.c.syncSettled()
-  assert.equal(e.c.getSnapshot().syncStatus,'WAITING')
+  assert.equal(e.c.getSnapshot().syncStatus,'RECOVERING')
   await e.c.finish(at+20);await e.c.syncSettled()
   assert.deepEqual(e.calls.map(call=>call.kind),['snapshot','snapshot','snapshot','finish'])
   assert.equal(new Set(e.calls.slice(0,3).map(call=>JSON.stringify(call.body))).size,1)
@@ -311,7 +311,7 @@ test('a failed FINISH is replayed once only after the server confirms ACTIVE',as
   e.api.detail=async()=>{reads++;return e.remote()}
   await e.c.finish(at+20);await e.c.syncSettled()
   assert.equal(reads,2);assert.equal(e.calls.length,2)
-  assert.equal(e.c.getSnapshot().syncStatus,'WAITING')
+  assert.equal(e.c.getSnapshot().syncStatus,'RECOVERING')
   assert.equal(JSON.stringify(e.calls[1].body),e.read().finish.requestJson)
   await e.c.retrySync()
   assert.ok(e.read().finish.ack);assert.equal(e.calls.length,3)

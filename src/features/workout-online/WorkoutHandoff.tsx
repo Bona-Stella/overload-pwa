@@ -165,7 +165,7 @@ export function WorkoutHandoff({ session, saved, busy, definitions = [], readDev
       </Device>
       <div className={styles.arrow} aria-hidden="true"><Glyph name="down" /></div>
       <Device info={currentDevice()} />
-      <p className={styles.help}>기기를 변경하면 이전 기기의 미동기화 기록은 삭제됩니다.</p>
+      <p className={styles.help}>이전 기기의 미동기화 기록은 이 기기로 넘어오지 않으며 자동으로 합쳐지지 않습니다.</p>
       {saved ? <Button variant="primary" shape="control" loading={pending} disabled={busy && !pending}
         onClick={() => void requestTakeover()}>이 기기로 운동 가져오기</Button>
         : <Button loading={busy} onClick={onRefresh}>세션 상세 다시 확인</Button>}

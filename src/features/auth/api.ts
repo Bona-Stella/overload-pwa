@@ -21,6 +21,7 @@ export type LinkForm = { csrf: string }
 export type OtpRequestWait = { kind: 'RESEND_COOLDOWN' | 'REQUEST_LIMIT'; milliseconds: number }
 type Csrf = { headerName: string; token: string }
 export class AuthError extends Error {
+  beforeDispatch = false
   readonly status: number
   readonly code: string
   readonly retryAfter: number
@@ -220,12 +221,17 @@ export const workoutResetPath = '/api/v1/account/workout-reset'
 
 export class AuthApi {
   private csrf: Csrf | null = null
+  private csrfGeneration = 0
   private readonly fetcher: typeof fetch
   private readonly timeoutMs: number
   constructor(fetcher: typeof fetch = (input, init) => fetch(input, init), timeoutMs = 10_000) { this.fetcher = fetcher; this.timeoutMs = timeoutMs }
-  clearCsrf() { this.csrf = null }
+  clearCsrf() { this.csrfGeneration++; this.csrf = null }
   private call(path: string, method = 'GET', body?: unknown, csrf?: Csrf, parent?: AbortSignal) {
-    const send = () => this.send(path, method, body, csrf, parent)
+    const generation = this.csrfGeneration
+    const send = () => {
+      if (csrf && generation !== this.csrfGeneration) throw Object.assign(new AuthError('REQUEST_SUPERSEDED'), { beforeDispatch: true })
+      return this.send(path, method, body, csrf, parent)
+    }
     return method === 'GET' ? send() : withAppWrite(send, () => new AuthError('UPDATE_IN_PROGRESS', 0, 0, 'cancelled'))
   }
   private async send(path: string, method: string, body?: unknown, csrf?: Csrf, parent?: AbortSignal) {
@@ -271,7 +277,7 @@ export class AuthApi {
     } finally { clearTimeout(timeout); parent?.removeEventListener('abort', cancel) }
   }
   /** Uses the existing in-memory CSRF token; the controller prepares writes and fences the account. */
-  async workoutRequest(path: string, method: string, body: unknown, signal: AbortSignal) {
+  async workoutRequest(path: string, method: string, body: unknown, signal: AbortSignal, prepared?: Csrf & { generation: number }) {
     if ((path === '/api/v1/workout-sessions/closed' || path.split('?')[0] === '/api/v1/workout-sessions/closed/routine-candidates')
       && !closedWorkoutPage(path, method, body)) throw new AuthError('INVALID_REQUEST', 400)
     const reset = path === workoutResetPath && method === 'POST' && object(body)
@@ -284,8 +290,11 @@ export class AuthApi {
       || !['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) throw new AuthError('INVALID_REQUEST', 400)
     if ((path === routineImportPath || path === routineExportPath) && (method !== 'POST'
       || (path === routineImportPath ? typeof body !== 'string' : !object(body)))) throw new AuthError('INVALID_REQUEST', 400)
-    if (method !== 'GET' && !this.csrf) throw new AuthError('CSRF_INVALID', 403)
-    const result = await this.call(path, method, body, method === 'GET' ? undefined : this.csrf!, signal)
+    const csrf = prepared ?? this.csrf
+    if (method !== 'GET' && (!csrf || prepared && prepared.generation !== this.csrfGeneration)) {
+      throw Object.assign(new AuthError('CSRF_INVALID', 403), { beforeDispatch: true })
+    }
+    const result = await this.call(path, method, body, method === 'GET' ? undefined : csrf!, signal)
     if (result.status !== 204 && !/^application\/json(?:\s*;|$)/i.test(result.contentType ?? '')) {
       throw new AuthError('RESPONSE_INVALID', result.status, 0, 'mime', result.evidence)
     }
@@ -314,11 +323,14 @@ export class AuthApi {
     if (result.status !== 204) throw new AuthError('RESPONSE_INVALID', result.status, 0, 'dto', result.evidence)
   }
   async refreshCsrf() {
-    this.clearCsrf()
+    // Parallel writes may still be verifying their owner. Only invalidation retires their tokens.
+    const generation = this.csrfGeneration
     const { status, data, evidence } = await this.call('/api/v1/auth/csrf')
     if (status !== 200 || !object(data) || typeof data.token !== 'string' || !data.token || data.token.length > 4096
       || typeof data.headerName !== 'string' || !/^X-[A-Za-z0-9-]{1,60}$/.test(data.headerName)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
+    if (generation !== this.csrfGeneration) throw new AuthError('REQUEST_SUPERSEDED')
     this.csrf = { token: data.token, headerName: data.headerName }
+    return { ...this.csrf, generation }
   }
   private async post(path: string, body: unknown) {
     if (!this.csrf) await this.refreshCsrf()

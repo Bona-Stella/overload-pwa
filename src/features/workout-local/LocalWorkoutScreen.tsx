@@ -2,7 +2,6 @@ import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { StatusNotice, Button } from '../../components/ui.tsx'
-import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { WorkoutStore } from '../workout-online/storage.ts'
@@ -41,7 +40,6 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   const [checking, setChecking] = useState(false)
   const [checkFailure, setCheckFailure] = useState<'read' | 'changed' | null>(null)
   const [retryFailure, setRetryFailure] = useState<EditorState['openFailure']>()
-  const [dismissed, setDismissed] = useState(false)
   const retrying = useRef(false)
   const mounted = useRef(false)
   const [{ controller, store }] = useState(() => {
@@ -104,7 +102,6 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   const opening = state.loading || checking
   const openFailure = checking ? retryFailure ?? state.openFailure : state.openFailure
   const showOpening = visible && !openFailure && !preparingSummary
-  if (dismissed && (!visible || !state.openFailure)) setDismissed(false)
   useEffect(() => {
     if (!opened.current && !state.loading && !controller.isStopped()) {
       opened.current = true
@@ -174,15 +171,16 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     return result.issue ?? result.syncIssue ?? (result.syncStatus === 'WAITING' ? '연결과 로그인 상태를 확인한 뒤 다시 시도해 주세요.' : undefined)
   }
   useEffect(() => {
-    const retry = () => {
+    const retry = (restored: boolean) => {
       const update = pwaSnapshot()
-      if (authenticated && !(update.kind === 'required' && update.applying)) void controller.retrySync()
+      if (authenticated && !(update.kind === 'required' && update.applying)) void controller.resumeSync(restored)
     }
-    const visibleAgain = () => { if (document.visibilityState === 'visible') retry() }
-    window.addEventListener('online', retry)
+    const online = () => retry(false)
+    const visibleAgain = () => { if (document.visibilityState === 'visible') retry(false) }
+    window.addEventListener('online', online)
     document.addEventListener('visibilitychange', visibleAgain)
-    if (authenticated) retry()
-    return () => { window.removeEventListener('online', retry); document.removeEventListener('visibilitychange', visibleAgain) }
+    retry(true)
+    return () => { window.removeEventListener('online', online); document.removeEventListener('visibilitychange', visibleAgain) }
   }, [controller, authenticated])
   useEffect(() => { onExitGuard?.(controller.flushDrafts); return () => onExitGuard?.(null) }, [controller, onExitGuard])
   useEffect(() => {
@@ -194,12 +192,12 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   if (!state.workout) return <section hidden={!visible} className="stack" aria-label="실제 운동 로컬 기록">
     {!preparingSummary && <RecordSubpageHeader title="운동 진행" onBack={onHome} backLabel={backLabel ?? '홈으로'} backDisabled={opening} />}
     {showOpening && <LoadingSkeleton layout="workout" label="로컬 운동과 편집 잠금을 확인하고 있습니다." />}
-    <ActionDialog kind="confirm" tone="critical" open={visible && !preparingSummary && !!openFailure && !dismissed} title="운동을 불러오지 못했습니다"
-      description={<p>{openFailure?.preserved && <>운동 데이터는 보존되어 있습니다.<br /></>}
+    {!preparingSummary && openFailure && <><StatusNotice error>운동을 불러오지 못했습니다</StatusNotice>
+      <p>{openFailure?.preserved && <>운동 데이터는 보존되어 있습니다.<br /></>}
         {checkFailure === 'read' ? '현재 운동 상태를 확인하지 못했습니다. 연결을 확인해 주세요.' : checkFailure === 'changed'
           ? '운동 상태가 바뀌었습니다. 이전 화면에서 현재 운동을 확인해 주세요.' : openFailure?.kind === 'lock'
-          ? '다른 탭에서 운동을 편집 중인지 확인한 뒤 다시 확인해 주세요.' : '현재 운동 상태를 다시 확인해 주세요.'}</p>}
-      confirmLabel="다시 확인" pending={opening} onConfirm={() => void retryOpen()} onDismiss={() => setDismissed(true)} />
+          ? '다른 탭에서 운동을 편집 중인지 확인한 뒤 다시 확인해 주세요.' : '현재 운동 상태를 다시 확인해 주세요.'}</p>
+      <Button pending={opening} onClick={() => void retryOpen()}>다시 확인</Button></>}
     {permissionIssue && <StatusNotice>{permissionIssue}</StatusNotice>}
     {localOnly && onReconnect && <Button onClick={onReconnect}>같은 계정 인증 다시 확인</Button>}
   </section>

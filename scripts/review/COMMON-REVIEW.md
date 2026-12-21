@@ -20,6 +20,8 @@ PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사�
 
 <a id="second-work01"></a>
 
+2026-12-22 WORK 02-A-01 검수본 v0.15.50을 [PC](http://127.0.0.1:4175/)와 [LAN HTTPS](https://192.168.0.3:4176/)에 반영했다. v0.15.49에서 최소 v0.15.37을 유지한 선택 업데이트다. Worker `d7a73002cd77f290ab86147c`와 두 주소의 Spring UP, 정적 자산 40개·직전 진입 자산 2개, Flyway V86과 7개 테이블 지문 일치를 확인했다. [운동 전송과 충돌 원본](../../docs/engineering/frontend.md#122-전송-및-중복-방지)
+
 2026-12-21 [2차 WORK 01](../../docs/engineering/frontend.md#second-work01) 검수본 v0.15.49를 [PC](http://127.0.0.1:4175/)와 [신뢰 CA를 쓰는 LAN HTTPS](https://192.168.0.3:4176/)에 제공한다. 직전 검수본 v0.15.47에서 최소 v0.15.37을 유지했다. Worker `ec0c0bc1713e9826f078bc93`, 두 주소에서 Spring UP, 정적 자산 40개와 직전 진입 자산 2개, 라이선스 30개를 확인했다. PostgreSQL 18.7, Flyway V86, 운동·계정·세션 등 9개 테이블의 건수와 지문은 교체 전후 일치했다. [합성 완료 홈](https://192.168.0.3:4176/common-ui-preview.html?fixture=home-completion)과 [운동 진행 시연](https://192.168.0.3:4176/common-ui-preview.html?fixture=routine&tab=home&review=weight)은 로그인 없이 확인할 수 있다.
 
 <a id="pwa-update-followup-review"></a>

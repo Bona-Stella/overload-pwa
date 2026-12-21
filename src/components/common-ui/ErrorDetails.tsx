@@ -28,8 +28,8 @@ export function ErrorDetails({ details, triggerClassName }: {
   </>
 }
 
-function ErrorInformation({ details, summaryId, onClose }: {
-  details: ErrorDetailsData; summaryId: string; onClose: () => void
+export function ErrorInformation({ details, summaryId, onClose }: {
+  details: ErrorDetailsData; summaryId?: string; onClose?: () => void
 }) {
   const feedback = useSuccessToast('error-details')
   const [manual, setManual] = useState(false)
@@ -69,8 +69,8 @@ function ErrorInformation({ details, summaryId, onClose }: {
       <pre className={styles.message} ref={message} tabIndex={0} role="region" aria-labelledby={labelId}>{diagnosticText}</pre>
     </div>
     <span className="sr-only" role="status">{manual ? '오류 상세 메시지를 선택해 직접 복사해 주세요.' : ''}</span>
-    <div className={styles.actions} data-dialog-actions>
-      <ActionButton size="modal" appearance="contrast-outline" onClick={onClose}>닫기</ActionButton>
+    <div className={styles.actions} data-dialog-actions={onClose ? true : undefined}>
+      {onClose && <ActionButton size="modal" appearance="contrast-outline" onClick={onClose}>닫기</ActionButton>}
       <ActionButton size="modal" appearance="primary" onClick={() => void copyReport()}>문의 정보 복사</ActionButton>
     </div>
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} />

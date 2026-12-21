@@ -36,7 +36,7 @@ function measureWorkoutFrame(frame: HTMLElement, clock: HTMLElement | null, foot
   }
 }
 
-export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, restScreen, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, dataStatus, syncing, saveNeedsCheck, onDataStatusDetails, phase, swipeDestination }: {
+export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, restScreen, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, dataStatus, syncing, saveDetails, onDataStatusDetails, phase, swipeDestination }: {
   routine: string; deload: boolean; workoutMs: number; weightTime?: { accumulatedMs: number; emphasized: boolean }; position: number; count: number
   timerHeading?: string; timerLabel: string; timer?: number; flash?: boolean; restScreen?: RestScreen; children: ReactNode; actions?: ReactNode; actionsBlocked?: boolean
   footerGuard?: RepeatPointerGuard
@@ -44,7 +44,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
   onHome: () => void; backLabel?: string; onEnd: () => void; onRestInteraction?: () => void
   clockRef?: RefObject<HTMLDivElement | null>
   navigation?: Navigation; swipe?: ExerciseSwipeOptions; reviewNote?: ReactNode; hidden?: boolean; cardioFocus?: boolean
-  dataStatus?: WorkoutSaveStatus; syncing?: boolean; saveNeedsCheck?: boolean; onDataStatusDetails?: () => void
+  dataStatus?: WorkoutSaveStatus; syncing?: boolean; saveDetails?: ReactNode; onDataStatusDetails?: () => void
   exerciseScroll?: ExerciseScrollPosition | null
   phase?: string
   swipeDestination?: string
@@ -135,13 +135,14 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
             <span className="sr-only">{elapsedHeading} </span>{elapsedText}
           </strong>
         </div>
-        <div className={styles.clockProgress}>{dataStatus ? <WorkoutSaveLabel status={dataStatus} syncing={syncing} needsCheck={saveNeedsCheck} onDetails={onDataStatusDetails} /> : <small>운동 진행</small>}
+        <div className={styles.clockProgress}>{dataStatus ? <WorkoutSaveLabel status={dataStatus} syncing={syncing} expanded={!!saveDetails} onDetails={onDataStatusDetails} /> : <small>운동 진행</small>}
           <strong>{position ? `현재 ${position} / ${count}종목` : '준비운동'}</strong>
           <ProgressSegments className={styles.segments} count={count} filled={position} />
         </div>
         <div><small data-workout-phase-label>{timerHeading}</small><strong data-time={timer !== undefined || undefined}
           data-long-time={timer !== undefined && timerText.length > 8 || undefined}>{timerText}</strong></div>
       </div>
+      {saveDetails && <div className={styles.savePanel} data-workout-save-details>{saveDetails}</div>}
     </div>
     <header className={styles.topNav} data-exercise-navigation={!!navigation || undefined} aria-label={navigation ? '운동 종목 이동' : undefined} inert={restInputBlocked}>
       {navigation ? <Button shape="control" variant="quiet" aria-label={navigation.previous ? '이전 운동 · ' + navigation.previous.name : '이전 운동'} disabled={!navigation.previous} pending={navigation.pending} onClick={() => navigation.previous && navigation.onGo(navigation.previous.id)}>

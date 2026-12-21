@@ -31,6 +31,37 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
 
 
     await wait(()=>evaluate('!!window.feedback?.ready'))
+    await t.test('all seven workout save states have non-modal details', async () => {
+      const initial = await evaluate("window.feedback.c.getSnapshot()")
+      const unsent = { ...initial.workout, syncState: 'UNSENT' }
+      const states = {
+        saved: { syncStatus: 'SAVED' }, saving: { syncStatus: 'SENDING', workout: unsent },
+        recovering: { syncStatus: 'RECOVERING', workout: unsent, syncIssue: '서버 연결과 저장 결과를 자동으로 다시 확인하고 있어요.' },
+        waiting: { syncStatus: 'WAITING', workout: unsent },
+        check: { syncStatus: 'WAITING', workout: unsent, syncIssue: '서버에 저장됐는지 아직 확인하지 못했어요.' },
+        failed: { issue: '기기 저장소를 확인해 주세요.' }, readonly: { syncStatus: 'OTHER', writable: false },
+      }
+      await send('Emulation.setDeviceMetricsOverride',{width:393,height:852,deviceScaleFactor:2,mobile:true})
+      const panel = '[data-workout-save-details]'
+      try {
+        for(const [status,patch] of Object.entries(states)){
+          await evaluate(`window.feedback.c.set(${JSON.stringify({...initial, ...patch})})`)
+          await wait(()=>evaluate(`!!document.querySelector('[data-workout-save-status="${status}"] svg')`))
+          await evaluate('document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true)))))')
+          assert.equal(await evaluate("!!document.querySelector('dialog[open]')"),false)
+          if(captureEvidence) await writeFile(resolve(directory,status+'.png'),Buffer.from((await send('Page.captureScreenshot')).data,'base64'))
+          await evaluate(`document.querySelector('button[aria-label$="· 데이터 상태 확인"]').click()`)
+          await wait(()=>evaluate(`!!document.querySelector('${panel}')`))
+          assert.equal(await evaluate("!!document.querySelector('dialog[open]')"),false)
+          await evaluate(`document.querySelector('${panel} button').click()`)
+          await wait(()=>evaluate(`!document.querySelector('${panel}')`))
+        }
+      } finally {
+        await send('Emulation.clearDeviceMetricsOverride')
+        await send('Page.navigate',{url:origin+'/boundary?reset=save'})
+        await wait(()=>evaluate("location.search==='?reset=save' && !!window.feedback?.ready"))
+      }
+    })
     await t.test('S-01 removes completed row controls and reuses equipment popovers while keeping workout memos', async () => {
       const press = label => wait(() => evaluate(`(() => {
         const button = [...document.querySelectorAll('button')].find(b => !b.disabled && b.getClientRects().length &&
@@ -461,11 +492,11 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
           assert.equal(await evaluate(`!!document.querySelector('dialog[open], [data-workout-frame] aside, [data-tone="error"]')`),false)
           assert.equal(await evaluate(`document.querySelector('[data-swipe-current] button[aria-label="1세트 이번 반복 횟수"]').textContent`),'9회')
           await evaluate(`document.querySelector('button[aria-label="저장 실패 · 데이터 상태 확인"]').click()`)
-          await wait(()=>evaluate(`!!document.querySelector('dialog[open] [role=alert]')`))
-          assert.equal(await evaluate(`document.querySelectorAll('dialog[open] [role=alert]').length`),1)
-          await evaluate(`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent==='다시 저장').click()`)
+          await wait(()=>evaluate(`!!document.querySelector('[data-workout-save-details] [role=alert]')`))
+          assert.equal(await evaluate(`[...document.querySelectorAll('[data-workout-save-details] [role=alert]')].filter(node=>node.textContent.trim()).length`),1)
+          await evaluate(`[...document.querySelectorAll('[data-workout-save-details] button')].find(b=>b.textContent==='다시 저장').click()`)
           await wait(()=>evaluate('!window.feedback.c.getSnapshot().unsavedDrafts'))
-          await evaluate(`document.querySelector('dialog[open] button[aria-label="닫기"]').click()`)
+          await evaluate(`document.querySelector('[data-workout-save-details] button').click()`)
           await wait(async()=>(await status())==='saved')
           assert.deepEqual(await layout(),baseline,`draft recovery at ${width}px`)
           assert.equal(await evaluate('Object.values(window.feedback.stored().drafts)[0].reps'),'9')
@@ -2148,11 +2179,11 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         assert.equal(await evaluate('window.restSafety.local().snapshot.performedSets.length'),1)
         const before = await screen()
         await evaluate(`document.querySelector('button[aria-label="전송 대기 · 데이터 상태 확인"]').click()`)
-        await wait(()=>evaluate(`!!document.querySelector('dialog[open]')`))
-        await evaluate(`window.restSafety.online();[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent==='저장 결과 확인').click()`)
+        await wait(()=>evaluate(`!!document.querySelector('[data-workout-save-details]')`))
+        await evaluate(`window.restSafety.online();[...document.querySelectorAll('[data-workout-save-details] button')].find(b=>b.textContent==='저장 결과 확인').click()`)
         await wait(async()=>(await status())==='saved')
-        await evaluate(`document.querySelector('dialog[open] button[aria-label="닫기"]').click()`)
-        await wait(()=>evaluate(`!document.querySelector('dialog[open]')`))
+        await evaluate(`document.querySelector('[data-workout-save-details] button').click()`)
+        await wait(()=>evaluate(`!document.querySelector('[data-workout-save-details]')`))
         assert.equal(before.overflow,false)
         assert.deepEqual(await screen(),before,`server ACK at ${width}px`)
         assert.equal(await evaluate('window.restSafety.requests.length'),1)
@@ -2179,11 +2210,8 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
       assert.equal(await click('운동 종료 및 요약'),true)
       await wait(()=>evaluate('!!window.restSafety.controller.getSnapshot().syncIssue'))
       assert.deepEqual(await geometry('운동 종료 상태 확인'),before)
-      assert.equal(await evaluate(`document.querySelector('dialog[open] h2')?.textContent`),'운동 종료를 확인하지 못했습니다')
-      await evaluate(`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent==='오류 상세').click()`)
-      await wait(() => evaluate(`document.querySelector('dialog[open] dialog[open]')?.textContent.includes('문의 정보 복사')`))
-      assert.equal(await evaluate(`document.querySelector('dialog[open] dialog[open] pre').textContent.includes('진단 번호')`), false)
-      assert.equal(await evaluate(`document.querySelector('[data-workout-save-status]').dataset.workoutSaveStatus`),'failed')
+        assert.equal(await evaluate(`!!document.querySelector('dialog[open]')`),false)
+        assert.equal(await evaluate(`document.querySelector('[data-workout-save-status]').dataset.workoutSaveStatus`),'recovering')
       assert.equal(await evaluate(`document.querySelector('[data-workout-frame] footer button:first-child').disabled`),true)
       assert.equal(await evaluate(`[...document.querySelectorAll('[data-workout-frame] footer button')].filter(button=>!button.disabled).length`),1)
       assert.equal(await evaluate(`document.querySelectorAll('[data-workout-frame]').length`),1)

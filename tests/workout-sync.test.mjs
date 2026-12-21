@@ -1,6 +1,9 @@
 import { projectCardioResult } from '../src/features/workout-online/cardio-measurement.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { AuthApi, AuthError } from '../src/features/auth/api.ts'
+import { AuthController } from '../src/features/auth/controller.ts'
+import { WorkoutApi } from '../src/features/workout-online/api.ts'
 import { LocalWorkoutController } from '../src/features/workout-local/controller.ts'
 import { LocalStoreError } from '../src/features/workout-online/storage.ts'
 import * as m from '../src/features/workout-local/model.ts'
@@ -134,8 +137,8 @@ test('a detail-only read failure stays separate from failure to confirm a pendin
   assert.equal(workoutSaveStatus(e.c.getSnapshot(),false),'waiting')
   e.online(true)
   await e.c.retrySync()
-  assert.equal(e.c.getSnapshot().syncStatus,'WAITING')
-  assert.equal(workoutSaveStatus(e.c.getSnapshot(),false),'failed')
+  assert.equal(e.c.getSnapshot().syncStatus,'RECOVERING')
+  assert.equal(workoutSaveStatus(e.c.getSnapshot(),false),'recovering')
   assert.equal(e.writes.length,0)
   assert.equal(e.read().snapshot.performedSets.length,1)
   e.c.stop()
@@ -244,11 +247,11 @@ test('offline explicit bodyweight load survives durable storage and lost ACK wit
   } finally { e.c.stop() }
 })
 
-test('unconfirmed low revision is retried verbatim once per trigger, never an automatic loop',async()=>{
+test('edits coalesce behind a scheduled retry and manual confirmation keeps the same bytes',async()=>{
   let count=0;const e=await setup({api:{snapshot:async()=>{count++;throw Error('offline')}}})
   await e.c.change(w=>complete(w));await e.c.syncSettled();const frozen=e.read().pendingSnapshot.requestJson;assert.equal(count,2)
-  await e.c.change(w=>complete(w,2));await e.c.syncSettled();assert.equal(count,4);assert.equal(e.read().pendingSnapshot.requestJson,frozen)
-  await e.c.retrySync();assert.equal(count,6);assert.equal(e.read().pendingSnapshot.requestJson,frozen);e.c.stop()
+  await e.c.change(w=>complete(w,2));await e.c.syncSettled();assert.equal(count,2);assert.equal(e.read().pendingSnapshot.requestJson,frozen)
+  await e.c.retrySync();assert.equal(count,4);assert.equal(e.read().pendingSnapshot.requestJson,frozen);e.c.stop()
 })
 
 test('failure reading detail after a durable ACK cannot strand newer sets', async t => {
@@ -277,6 +280,7 @@ test('failure reading detail after a durable ACK cannot strand newer sets', asyn
 })
 
 test('a new durable set queued during a transient retry resumes after that attempt fails', async t => {
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:time+5000})
   const replayStarted = gate(), failReplay = gate()
   let sends = 0
   const e = await setup({ beforeSend: async () => {
@@ -293,6 +297,8 @@ test('a new durable set queued during a transient retry resumes after that attem
   await e.c.change(w => complete(w, 2))
   failReplay.resolve()
   await e.c.syncSettled()
+  assert.equal(e.writes.length,2)
+  t.mock.timers.tick(2000)
   await e.c.syncSettled()
   assert.equal(e.writes.length, 4)
   assert.equal(new Set(e.writes.slice(0, 3)).size, 1)
@@ -435,4 +441,193 @@ test('generation changes during approval preparation also stop writes without sa
   assert.equal(await e.c.resolveApproval(E,seed.ids,'KEEP_CURRENT',''),false)
   assert.equal(e.c.getSnapshot().writable,false);assert.equal(sent,0);assert.equal(e.read().pendingResolution,undefined)
   assert.deepEqual(e.read().snapshot,before.snapshot);e.c.stop()
+})
+
+for (const deload of [false, true]) {
+  for (const memoFirst of [false, true]) test(`parallel memo and snapshot share no invalidation gap (deload=${deload}, memoFirst=${memoFirst})`, async t => {
+    const server = deload ? deloadSession() : session()
+    const e = await setup({server, stored: m.createLocalWorkout(server)})
+    t.after(() => e.c.stop())
+    const owner = gate(), resumeOwner = gate(), refresh = gate(), resumeRefresh = gate()
+    let sessions = 0, tokens = 0, memos = 0
+    const auth = new AuthController(new AuthApi(async (path, init) => {
+      if (path.endsWith('/session')) {
+        if (++sessions === 3) { owner.resolve(); await resumeOwner.promise }
+        return Response.json({userId:scope.userId,tier:'FREE'})
+      }
+      if (path.endsWith('/csrf')) {
+        if (++tokens === 3) { refresh.resolve(); await resumeRefresh.promise }
+        return Response.json({headerName:'X-CSRF-TOKEN',token:'fixture-' + tokens})
+      }
+      assert.equal(init.headers['X-CSRF-TOKEN'], 'fixture-' + (tokens === 3 && !memos && !e.writes.length ? 2 : 3))
+      if (path.includes('exercise-combination-memos/')) {
+        memos++
+        return Response.json({...scope,text:null,outcome:'APPLIED',version:'1',updatedAt:new Date(time).toISOString()})
+      }
+      assert.ok(path.endsWith('/snapshot'))
+      return Response.json(await send(scope,server.id,JSON.parse(init.body)))
+    }))
+    await auth.start()
+    const api = new WorkoutApi(auth), send = e.api.snapshot
+    e.api.snapshot = api.snapshot.bind(api)
+    const memo = () => api.saveCombinationMemo(scope,{exerciseId:server.initialPlan.weightExercises[0].standardExerciseId,manufacturerId:null,loadType:null},
+      {dataGeneration:scope.dataGeneration,writerId:crypto.randomUUID(),writerRevision:'1',text:null},new AbortController().signal)
+    const snapshot = async () => {assert.ok(await e.c.change(w=>complete(w)));await e.c.syncSettled()}
+    const first = memoFirst ? memo() : snapshot()
+    await owner.promise
+    const second = memoFirst ? snapshot() : memo()
+    await refresh.promise
+    resumeOwner.resolve()
+    await first
+    resumeRefresh.resolve()
+    await second
+    assert.equal(e.writes.length,1)
+    assert.equal(memos,1)
+    assert.equal(workoutSaveStatus(e.c.getSnapshot(),false),'saved')
+  })
+  test(`four single retry slots, no duplicates, next edit restores (deload=${deload})`,async t=>{
+    t.mock.timers.enable({apis:['setTimeout','Date'],now:time+5000})
+    const server = deload ? deloadSession() : session()
+    let fail=true
+    const e=await setup({server,stored:m.createLocalWorkout(server),beforeSend(){if(fail)throw new AuthError('TIMEOUT')}})
+    t.after(()=>e.c.stop())
+    await e.c.change(w=>complete(w));await e.c.syncSettled()
+    let calls=2
+    for(const delay of [2000,5000,10000,30000]){
+      assert.equal(workoutSaveStatus(e.c.getSnapshot(),false),'recovering')
+      t.mock.timers.tick(delay-1);await tick();assert.equal(e.writes.length,calls)
+      t.mock.timers.tick(1);await e.c.syncSettled();assert.equal(e.writes.length,++calls)
+    }
+    assert.equal(workoutSaveStatus(e.c.getSnapshot(),false),'check')
+    t.mock.timers.tick(60000);await tick()
+    assert.equal(e.writes.length,6);assert.equal(new Set(e.writes).size,1)
+    fail=false;await e.c.change(w=>complete(w,2));await e.c.syncSettled()
+    assert.equal(e.remote().snapshot.state.performedSets.length,2)
+    assert.equal(e.read().syncState,'CLEAN')
+  })
+}
+for (const status of [429,503]) test('honor Retry-After and merge event and timer '+status,async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:time+5000})
+  let fail=true
+  const e=await setup({beforeSend(){if(fail)throw new AuthError('RATE_LIMITED',status,7,'http')}})
+  t.after(()=>e.c.stop())
+  await e.c.change(w=>complete(w));await e.c.syncSettled()
+  fail=false
+  t.mock.timers.tick(6999);await e.c.retrySync();assert.equal(e.writes.length,1)
+  t.mock.timers.tick(1);await Promise.all([e.c.resumeSync(),e.c.resumeSync(),e.c.retrySync()])
+  assert.equal(e.writes.length,2);assert.equal(e.read().syncState,'CLEAN')
+})
+test('keep first inconclusive evidence and last rejection without replaying a permanent failure',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  let attempts=0
+  const e=await setup({beforeSend(){throw ++attempts===1?{status:500}:{status:422,code:'INVALID_SNAPSHOT'}}})
+  t.after(()=>e.c.stop())
+  await e.c.change(w=>complete(w));await e.c.syncSettled()
+  const state=e.c.getSnapshot()
+  assert.equal(state.syncDetails.status,500);assert.equal(state.lastSyncFailure.status,422)
+  assert.equal(workoutSaveStatus(state,false),'failed')
+  await e.c.resumeSync();t.mock.timers.tick(60000);await tick()
+  assert.equal(e.writes.length,2)
+  assert.equal(e.read().pendingSnapshot.requestJson,e.writes[0])
+})
+
+for (const status of [401, 403, 409]) test('no automatic replay of HTTP '+status+' even if conflict detail fails', async t => {
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:time+5000})
+  let deny = true
+  const e = await setup({beforeSend(){ if(deny) throw new AuthError('DENIED',status,0,'http') }})
+  t.after(()=>e.c.stop())
+  if(status===409) e.api.detail = async()=>{throw {status:503}}
+  await e.c.change(w=>complete(w)); await e.c.syncSettled()
+  assert.equal(e.c.getSnapshot().syncDetails.status,status)
+  const frozen = e.read().pendingSnapshot.requestJson
+  await e.c.resumeSync(); t.mock.timers.tick(60000); await tick()
+  assert.equal(e.writes.length,1)
+  if(status===401){
+    deny=false; await e.c.resumeSync(true)
+    assert.equal(e.writes[1],frozen)
+    assert.equal(e.read().syncState,'CLEAN')
+  }
+})
+
+test('an edit during the timer PUT does not start a second retry cycle',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date'],now:time+5000})
+  const entered=gate(), finish=gate()
+  let sends=0
+  const e=await setup({async beforeSend(){
+    if(++sends===3){ entered.resolve(); await finish.promise }
+    throw {status:500}
+  }})
+  t.after(()=>e.c.stop())
+  await e.c.change(w=>complete(w)); await e.c.syncSettled()
+  t.mock.timers.tick(2000); await entered.promise
+  await e.c.change(w=>complete(w,2)); finish.resolve(); await e.c.syncSettled()
+  assert.equal(sends,3)
+  t.mock.timers.tick(4999); await tick(); assert.equal(sends,3)
+  t.mock.timers.tick(1); await e.c.syncSettled(); assert.equal(sends,4)
+  assert.equal(new Set(e.writes).size,1)
+  assert.equal(e.read().snapshot.performedSets.length,2)
+})
+
+test('late ACK cannot clear the local failure of a newer set',async t=>{
+  const entered=gate(), finish=gate()
+  const e=await setup({async beforeSend(){entered.resolve();await finish.promise}})
+  t.after(()=>e.c.stop())
+  await e.c.change(w=>complete(w)); await entered.promise
+  e.fail(w=>w.snapshot.performedSets.length===2)
+  assert.equal(await e.c.change(w=>complete(w,2)),false)
+  finish.resolve(); await e.c.syncSettled()
+  assert.equal(e.remote().snapshot.state.performedSets.length,1)
+  assert.equal(workoutSaveStatus(e.c.getSnapshot(),false),'failed')
+  e.fail(()=>false)
+  await e.c.change(w=>complete(w,2)); await e.c.syncSettled()
+  assert.equal(workoutSaveStatus(e.c.getSnapshot(),false),'saved')
+})
+
+test('a cleared CSRF generation never dispatches its prepared token or accepts a late refresh', async()=>{
+  const read=gate(), release=gate()
+  let count=0
+  const api=new AuthApi(async path=>{
+    assert.equal(path,'/api/v1/auth/csrf')
+    if(++count===2){read.resolve();await release.promise}
+    return Response.json({headerName:'X-CSRF-TOKEN',token:'fixture'})
+  })
+  const prepared=await api.refreshCsrf()
+  const pending=api.refreshCsrf()
+  await read.promise
+  api.clearCsrf()
+  release.resolve()
+  await assert.rejects(pending,{code:'REQUEST_SUPERSEDED'})
+  await assert.rejects(api.workoutRequest('/api/v1/workout-settings','PATCH',{},new AbortController().signal,prepared),
+    {code:'CSRF_INVALID',beforeDispatch:true})
+  assert.equal(count,2)
+})
+
+for (const deload of [false, true]) test('rapid edits, undo and re-completion while navigating during PUT, deload='+deload, async t=>{
+  const server=deload ? deloadSession() : session()
+  const sent=gate(), ackReady=gate()
+  const e=await setup({server,stored:m.createLocalWorkout(server),async beforeSend(){sent.resolve();await ackReady.promise}})
+  t.after(()=>e.c.stop())
+  await e.c.change(w=>complete(w)); await sent.promise
+  const first=e.read().snapshot.performedSets[0], original=e.read().pendingSnapshot.requestJson
+  const results=await Promise.all([
+    e.c.change(w=>m.undoSet(w, first.id)),
+    e.c.change(w=>m.editDraft(w,E,1,{weight:'50.25',reps:'7'})),
+    e.c.change(w=>m.editDraft(w,E,1,{weight:'52.75',reps:'9'})),
+    e.c.change(w=>m.completeSet(w,E,1,time+20)),
+    e.c.change(w=>m.addWeight(w,server.initialPlan.weightExercises[0].standardExerciseId,'다음 운동')),
+  ])
+  assert.ok(results.every(Boolean))
+  const current=e.read()
+  assert.notEqual(current.currentExerciseId,E)
+  assert.equal(current.pendingSnapshot.requestJson,original)
+  assert.equal(e.writes.length,1)
+  ackReady.resolve();await e.c.syncSettled()
+  assert.equal(e.writes.length,2)
+  const rows=e.remote().snapshot.state.performedSets
+  assert.equal(rows.length,1)
+  assert.notEqual(rows[0].id,first.id)
+  assert.equal(rows[0].reps,9)
+  assert.equal(rows[0].weightKg,'52.75')
+  assert.equal(e.read().currentExerciseId,current.currentExerciseId)
+  assert.equal(e.read().syncState,'CLEAN')
 })

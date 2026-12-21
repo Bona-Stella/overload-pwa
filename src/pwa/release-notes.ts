@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.50', date: '2026-12-22', notes: [
+    { title: '운동 저장', items: [
+      '연결이 잠시 끊겨도 확정한 세트와 종료 요청을 기기에 보관하고 연결이 돌아오면 다시 전송해요.',
+      '운동 중 상단 저장 상태를 눌러 진행 상황과 확인이 필요한 내용을 볼 수 있어요.',
+    ] },
+  ] },
   { version: '0.15.49', date: '2026-12-21', notes: [
     { title: '화면 표시', items: ['기기마다 다르게 보이던 글꼴과 체크 표시를 통일하고 좁은 화면에서 배치를 다듬었어요.'] },
   ] },

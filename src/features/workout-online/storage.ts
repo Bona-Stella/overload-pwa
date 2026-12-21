@@ -7,6 +7,7 @@ import type { LocalKey, LocalWorkout } from '../workout-local/types.ts'
 import { localKey } from '../workout-local/types.ts'
 import { advancesLocalRevision, createLocalWorkout } from '../workout-local/model.ts'
 import { confirmedWorkoutForUpdate, localWorkout } from '../workout-local/validation.ts'
+import { matchesFinish } from '../workout-local/sync-state.ts'
 import { hasPendingWorkoutSave } from '../workout-local/save-status.ts'
 import { retiredWorkoutScope } from './workout-generation.ts'
 import type { ClosedWrite } from './closed-model.ts'
@@ -178,6 +179,7 @@ export class WorkoutStore {
           || !copyReference(value, { userId: owner, dataGeneration: value.dataGeneration }) || value.server.status === 'ACTIVE')) return false
       await request(copies.delete(range([owner])))
       await request(meta.delete(range(['closedWrite', owner])))
+      await request(meta.delete(range(['workoutConflict', owner])))
       await request(meta.put(scope.dataGeneration, mark))
       return true
     })
@@ -197,7 +199,7 @@ export class WorkoutStore {
           if (Array.isArray(key) && discard(key[1])) await request(store.delete(key))
         }
       }
-      for (const kind of ['takeover', 'closedWrite']) {
+      for (const kind of ['takeover', 'closedWrite', 'workoutConflict']) {
         for (const key of await request(meta.getAllKeys(range([kind, userId])))) {
           if (Array.isArray(key) && discard(key[2])) await request(meta.delete(key))
         }
@@ -322,7 +324,28 @@ export class WorkoutStore {
     })
   }
 
-  private async replaceSessionCopy(tx: IDBTransaction, value: SessionReference, active?: Session, discardedEdit?: string) {
+  // Quarantine the durable original in the same transaction that revokes its writer.
+  // Neither offline admission nor the normal sender reads these keys.
+  private async retireLocal(tx: IDBTransaction, key: IDBValidKey, reason: string, closed?: Session) {
+    const store = tx.objectStore('localWorkouts')
+    const original: unknown = await request(store.get(key))
+    if (original === undefined) return
+    if (!Array.isArray(key)) throw new LocalStoreError()
+    const confirmed = localWorkout(original) && (!hasPendingWorkoutSave(original) ||
+      !!closed && !!original.finish && matchesFinish(original, closed))
+    if (!confirmed) {
+      await request(tx.objectStore('meta').put({ reason, original }, ['workoutConflict', ...key]))
+    }
+    await request(store.delete(key))
+  }
+  conflictCount(scope: Scope) {
+    return this.run(['meta'], 'readonly', async tx => {
+      await this.checkGeneration(tx, scope)
+      const prefix = ['workoutConflict', ...scopeKey(scope)]
+      return request(tx.objectStore('meta').count(IDBKeyRange.bound(prefix, [...prefix, []])))
+    })
+  }
+  private async replaceSessionCopy(tx: IDBTransaction, value: SessionReference, active?: Session, discardedEdit?: string, acknowledged?: LocalWorkout) {
     const { id, userId, dataGeneration, status, version, editorDeviceId, writerEpoch, deletedAt } = value
     const range = sessionKeys(value, id)
     const copies = tx.objectStore('sessionCopies'), workouts = tx.objectStore('localWorkouts'), meta = tx.objectStore('meta')
@@ -332,13 +355,18 @@ export class WorkoutStore {
     const server = active ?? { id, userId, dataGeneration, status, version, editorDeviceId, writerEpoch, deletedAt }
     await request(copies.put({ userId, dataGeneration, sessionId: id, editorDeviceId, writerEpoch, server,
       ...(discardedEdit === undefined ? {} : { discardedEdit }) } satisfies SessionCopyReference))
+    if (deletedAt) {
+      const prefix = ['workoutConflict', userId, dataGeneration, id]
+      await request(meta.delete(IDBKeyRange.bound(prefix, [...prefix, []])))
+    }
     if (!active) {
-      await request(workouts.delete(range))
       const prefix = ['takeover', userId, dataGeneration, id]
       await request(meta.delete(IDBKeyRange.bound(prefix, [...prefix, []])))
     }
-    else for (const old of await request(workouts.getAllKeys(range))) {
-      if (!keep(old)) await request(workouts.delete(old))
+    for (const old of await request(workouts.getAllKeys(range))) {
+      if (active && keep(old)) continue
+      if (deletedAt || acknowledged?.finish?.ack && keep(old)) await request(workouts.delete(old))
+      else await this.retireLocal(tx, old, active ? 'EDITOR_OWNERSHIP_LOST' : status, session(value) ? value : undefined)
     }
     const permit: unknown = await request(meta.get('offlineResume'))
     if (offlinePermit(permit) && permit.userId === userId && permit.dataGeneration === dataGeneration
@@ -561,7 +589,7 @@ export class WorkoutStore {
       return value
     })
   }
-  discardLocal(key: LocalKey) {
+  discardLocal(key: LocalKey, reason = 'EDITOR_OWNERSHIP_LOST') {
     return this.run(['localWorkouts', 'sessionCopies', 'meta'], 'readwrite', async tx => {
       const id = localKey(key), copies = tx.objectStore('sessionCopies')
       const copy: SessionCopyReference | undefined = await request(copies.get(id))
@@ -570,7 +598,11 @@ export class WorkoutStore {
         await request(copies.put({ ...copy, writerInvalidated: true,
           server: { id: sessionId, userId, dataGeneration, status, version, editorDeviceId, writerEpoch, deletedAt } }))
       }
-      await request(tx.objectStore('localWorkouts').delete(id))
+      if (reason === 'SESSION_DELETED') {
+        await request(tx.objectStore('localWorkouts').delete(id))
+        const prefix = ['workoutConflict', key.userId, key.dataGeneration, key.sessionId]
+        await request(tx.objectStore('meta').delete(IDBKeyRange.bound(prefix, [...prefix, []])))
+      } else await this.retireLocal(tx, id, reason)
       const meta = tx.objectStore('meta'), permit: unknown = await request(meta.get('offlineResume'))
       if (offlinePermit(permit) && IDBKeyRange.only(id).includes(localKey(permit))) await request(meta.delete('offlineResume'))
     })
@@ -677,7 +709,7 @@ export class WorkoutStore {
         // The ACK remains in the mounted editor for the summary GET. The transaction closes the durable writer.
         await this.replaceSessionCopy(tx, { id: value.sessionId, userId: value.userId, dataGeneration: value.dataGeneration,
           editorDeviceId: value.editorDeviceId, writerEpoch: value.writerEpoch, status: ack.status,
-          version: ack.currentVersion, deletedAt: ack.deletedAt })
+          version: ack.currentVersion, deletedAt: ack.deletedAt }, undefined, undefined, value)
       } else await request(store.put(value))
       if (!canWrite()) throw new LocalWriteBlocked()
     })
