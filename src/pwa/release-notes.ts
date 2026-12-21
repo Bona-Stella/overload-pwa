@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.55', date: '2026-12-22', notes: [
+    { title: '루틴 선택', items: ['선택·선택 해제 버튼을 기존 텍스트 스타일로 표시하고, 현재 스크롤에서 바로 선택하거나 취소할 수 있어요.'] },
+  ] },
+  { version: '0.15.54', date: '2026-12-22', notes: [
+    { title: '루틴 일괄 삭제', items: ['일반 및 디로딩 루틴 목록에서 여러 루틴을 선택해 한 번에 삭제할 수 있어요.'] },
+  ] },
   { version: '0.15.53', date: '2026-12-22', notes: [
     { title: '운동 상세', items: ['루틴 상세의 상세보기 버튼이나 운동 중 종목 이름을 눌러 운동 자세와 자극 근육을 확인할 수 있어요.'] },
   ] },

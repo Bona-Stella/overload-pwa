@@ -595,6 +595,10 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+**2026-12-22 · WORK 02-B-01 사용자 검수 보완 · v0.15.55.** 루틴 선택 텍스트 버튼의 공통 quiet 스타일이 일반 운동 화면의 `aria-pressed` 테두리 규칙으로 바뀌지 않도록 보완했다. 루틴 선택 History는 탭 자식 이력으로 관리하며 화면 식별에서는 제외한다. Chromium의 모션 기본값에서 실제 마우스·터치로 선택 진입, 개별 및 전체 선택, 취소, 시스템 뒤로가기, 삭제 성공 시 공통 페이드 0건을 확인했다. 스크롤 위치와 키보드 focus-visible, 상세 진입·복귀의 기존 페이드·선택·필터·스크롤 복원을 확인했다. 루틴·계약 검사 37건, 기존 화면 전환 검사 272건, 디로딩 불러오기 및 루틴 파일 검사 2건, TypeScript·ESLint·빌드가 통과했다. [화면 전환](screen-transitions.md#prelaunch-page-fade) · [공통 검수](../../scripts/review/COMMON-REVIEW.md#work02-b01-feedback-review)
+
+**2026-12-22 · WORK 02-B-01 · v0.15.54.** 일반과 디로딩 루틴 탭에 목록 내 복수 선택과 일괄 삭제를 적용했다. 선택은 현재 필터·요일·일정 조회 범위에 한정된다. 선택 전후 배정 배경을 유지하고 모드별 강조 테두리를 사용한다. 공통 상세보기로 진입하면 원래 목록을 유지해 복귀 시 선택·필터·스크롤을 복원한다. 앱 하단 탭을 공통 고정 푸터로 대체하며 공통 위험 확인을 거쳐 모드별 일괄 DELETE를 한 번 요청한다. 관련 UI·계약 검사 35건과 온라인 운동 검사 75건을 통과했다. Chromium 320·360·393·430·1280px에서 푸터와 가로 넘침을 확인했으며 실기기 Safe Area 검수는 남아 있다. [일반 루틴 API](../../../overload-server/docs/api/routine-management.md) · [디로딩 루틴 API](../../../overload-server/docs/api/deload-periods.md) · [공통 검수](../../scripts/review/COMMON-REVIEW.md#work02-b01-review)
+
 **2026-12-22 · WORK 02-A-04 · v0.15.53.** 일반·디로딩의 루틴 종목 행과 진행 중인 종목 제목을 표준 UUID로 기존 `CatalogDetail`에 연결했다. `SearchExerciseDetails`가 조회를 준비한 뒤 SPA 이력을 추가하고 원래 화면을 숨긴 채 마운트를 유지한다. 운동 상세 진입·복귀에서 편집기를 유지하고 스크롤과 포커스를 복원한다. 카탈로그 읽기 권한과 PLUS 시연 조건을 그대로 적용한다. 격리 Chromium에서 루틴·운동 상세, 키보드, 스와이프, 휴식 효과음, 유산소 타이머, IndexedDB 세트·초안·메모와 250ms 시작 스크롤 회귀를 확인했다. iPhone Safari와 설치형 PWA는 사용자 실기기 검수 대상이다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#84-루틴운동-진행에서-해당-종목-상세-사용) · [공통 검수](../../scripts/review/COMMON-REVIEW.md#work02-a04-review)
 
 **2026-12-22 · WORK 02-A-03 · v0.15.52.** 일반·디로딩의 웨이트 시작 전용 자동 스크롤을 400ms에서 250ms로 단축했다. 기구 세팅 메모 배치와 접힘이 완료되면 기존 ease-in-out으로 고정 타이머 아래 8px에 정렬한다. Chromium 집중 회귀 20건에서 일반·디로딩의 시작 시간, 8px 정렬, 수동 스크롤 개입, 동작 줄이기, 메모 보존과 세트 완료를 확인했다. TypeScript·변경 파일 ESLint·프로덕션 빌드가 통과했다. iPhone Safari와 설치형 PWA는 사용자 검수 대상이다. [현행 시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#work-h08-h10-visual) · [공통 검수](../../scripts/review/COMMON-REVIEW.md#work02-a03-review)

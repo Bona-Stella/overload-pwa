@@ -4,7 +4,7 @@ import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 import { test } from 'node:test'
 import { spawn } from 'node:child_process'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
-import { mkdir, readFile, rm } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve, relative, isAbsolute } from 'node:path'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
 import { verifyRoutineEquipmentAppearance, verifyRoutineWeekDates } from './fixtures/routine-q02-checks.mjs'
@@ -49,6 +49,318 @@ test('Q-02 F-58 displays the dates around the selected routine day', { timeout: 
   withRoutineBrowser(verifyRoutineWeekDates))
 
 const scheduleCard = '[aria-label="루틴 주간 일정"]'
+const bulkFooter = 'footer[aria-label="선택한 루틴 관리"]'
+const routineCard = 'article[aria-label$=" 루틴 카드"]'
+
+for (const temporary of [false, true]) {
+  test(`routine selection stays on the same screen with real pointer input (${temporary ? 'deload' : 'general'})`,
+    { timeout: 55000 }, () => withRoutineBrowser(async ({ send, evaluate, wait, browserErrors }) => {
+      await wait(() => evaluate("typeof window.loadRoutineList === 'function'"))
+      await evaluate('window.weekSwapFixture=true; window.bulkRoutineFixture=true; window.loadRoutineList()')
+      await wait(() => evaluate('typeof window.listUi?.enterDeloadBulk === "function"'))
+      if (temporary) await evaluate('window.listUi.enterDeloadBulk()')
+      await send('Emulation.setDeviceMetricsOverride', { width:393, height:560, deviceScaleFactor:1, mobile:false })
+      await send('Emulation.setEmulatedMedia', { features: [{ name:'prefers-reduced-motion', value:'no-preference' }] })
+      assert.equal(await evaluate("matchMedia('(prefers-reduced-motion: no-preference)').matches"),true)
+      await evaluate(`(() => {
+        window.selectionAnimations = []
+        const animate = Element.prototype.animate
+        Element.prototype.animate = function (...args) {
+          const animation = animate.apply(this,args)
+          window.selectionAnimations.push(animation)
+          return animation
+        }
+        window.selectionPointers = []
+        document.addEventListener('pointerdown', event => window.selectionPointers.push([event.pointerType,event.isTrusted]), true)
+      })()`)
+      const button = label => `[...document.querySelectorAll('button')].find(b=>b.getClientRects().length && b.textContent.trim()===${JSON.stringify(label)})`
+      const element = selector => `document.querySelector(${JSON.stringify(selector)})`
+      const active = () => evaluate(`!!document.querySelector('${bulkFooter}')?.getClientRects().length`)
+      const has = label => evaluate(`Boolean(${button(label)})`)
+      const frames = () => evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+      const fades = () => evaluate("window.selectionAnimations.filter(a=>a.id==='screen-arrival').length")
+      const measure = () => evaluate(`({scroll:scrollY,max:Math.max(0,document.documentElement.scrollHeight-innerHeight)})`)
+      const observations = []
+      const captureDir = process.env.BULK_MOTION_CAPTURE_DIR
+      const capture = async name => {
+        if (!captureDir) return
+        const directory = resolve(captureDir)
+        await mkdir(directory, { recursive:true })
+        const { data } = await send('Page.captureScreenshot', { format:'png' })
+        await writeFile(resolve(directory, `${temporary ? 'deload' : 'general'}-${name}.png`), Buffer.from(data,'base64'))
+      }
+      async function locate(expression) {
+        return wait(() => evaluate(`(() => {
+          const target=${expression}
+          if (!target || target.disabled || !target.getClientRects().length) return false
+          const box=target.getBoundingClientRect(), x=box.x+box.width/2, y=box.y+box.height/2
+          if (target.contains(document.elementFromPoint(x,y))) return {x,y}
+          target.scrollIntoView({block:'center',behavior:'instant'})
+          return false
+        })()`))
+      }
+      async function pointer(expression, kind) {
+        const {x,y}=await locate(expression)
+        if (kind==='touch') {
+          await send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
+          await send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+        } else {
+          await send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1})
+          await send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',buttons:0,clickCount:1})
+        }
+      }
+      async function sameScreen(name, expression, kind, ready, preserveScroll=true) {
+        if (expression) await locate(expression)
+        const before=await measure(), count=await fades()
+        if (expression) await pointer(expression, kind)
+        else await evaluate('history.back()')
+        await wait(ready)
+        await frames()
+        const after=await measure()
+        observations.push({ name, fades:(await fades())-count, before, after, preserveScroll })
+      }
+      async function style(label,state) {
+        await locate(button(label))
+        await evaluate('new Promise(resolve=>setTimeout(resolve,180))')
+        const value=await evaluate(`(() => {
+          const node=${button(label)}, css=getComputedStyle(node)
+          const pseudo=['::before','::after'].map(name=>{const s=getComputedStyle(node,name);return {content:s.content,border:s.borderColor,background:s.backgroundColor,shadow:s.boxShadow}})
+          const filter=document.querySelector('[data-dropdown-label="저장된 루틴 필터"]'), f=getComputedStyle(filter)
+          return { state:${JSON.stringify(state)},border:css.borderColor,style:css.borderStyle,outline:css.outlineStyle,shadow:css.boxShadow,
+            background:css.backgroundColor,pressed:node.getAttribute('aria-pressed'),pseudo,filter:{border:f.borderColor,background:f.backgroundColor},
+            focusVisible:node.matches(':focus-visible'),color:css.color }
+        })()`)
+        return value
+      }
+      const styles=[]
+      await wait(()=>has('선택'))
+      for (const kind of ['mouse','touch']) {
+        await send('Emulation.setTouchEmulationEnabled',{enabled:kind==='touch',maxTouchPoints:1})
+        await evaluate(`${button('선택')}.scrollIntoView({block:'center',behavior:'instant'})`)
+        await locate(button('선택'))
+        styles.push(await style('선택',kind+'-entry'))
+        await sameScreen(kind+' enter',button('선택'),kind,active)
+        styles.push(await style('전체 선택',kind+'-empty'))
+        if (kind==='mouse') await capture('empty')
+        const first=element(routineCard+' button[aria-pressed]')
+        await sameScreen(kind+' card select',first,kind,()=>has('1개 삭제'))
+        styles.push(await style('선택 해제',kind+'-partial'))
+        if (kind==='mouse') await capture('partial')
+        await sameScreen(kind+' card deselect',first,kind,()=>has('0개 삭제'))
+        await sameScreen(kind+' card reselect',first,kind,()=>has('1개 삭제'))
+        await sameScreen(kind+' clear',button('선택 해제'),kind,()=>has('0개 삭제'))
+        await sameScreen(kind+' all',button('전체 선택'),kind,()=>has((temporary?2:3)+'개 삭제'))
+        styles.push(await style('선택 해제',kind+'-all'))
+        if (kind==='mouse') await capture('all')
+        await chooseDropdown(evaluate,'[data-dropdown-label="저장된 루틴 필터"]','newest')
+        await wait(()=>has('0개 삭제'))
+        await sameScreen(kind+' select filtered list',button('전체 선택'),kind,()=>has((temporary?2:3)+'개 삭제'))
+        const detail=element(routineCard+' button[aria-label$=" 상세보기"]')
+        await locate(detail)
+        const beforeDetail=await measure(), beforeFade=await fades()
+        await pointer(detail,kind)
+        await wait(async()=>!await active())
+        await frames()
+        const detailFades=(await fades())-beforeFade
+        const previousFade=await fades()
+        const back=element(temporary?'button[aria-label="이전으로"]':'button[aria-label="루틴 목록으로"]')
+        await pointer(back,kind)
+        await wait(active)
+        await wait(()=>evaluate(`Math.abs(scrollY-${beforeDetail.scroll})<=2`))
+        await frames()
+        observations.push({name:kind+' detail',detailFades,returnFades:(await fades())-previousFade,returnedSelection:await has((temporary?2:3)+'개 삭제'),
+          returnedFilter:await evaluate(`${element('[data-dropdown-label="저장된 루틴 필터"]')}.dataset.value`)})
+        await chooseDropdown(evaluate,'[data-dropdown-label="저장된 루틴 필터"]','all')
+        if (kind==='mouse') await sameScreen('mouse cancel',element(bulkFooter+' button:first-child'),kind,async()=>!await active())
+        else await sameScreen('touch system back',null,kind,async()=>!await active())
+      }
+      await send('Emulation.setTouchEmulationEnabled',{enabled:false})
+      await pointer(button('선택'),'mouse')
+      await wait(active)
+      await pointer(button('전체 선택'),'mouse')
+      await wait(()=>has('선택 해제'))
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9})
+      await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9})
+      await send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,modifiers:8})
+      await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,modifiers:8})
+      const keyboard=await evaluate(`(() => { const button=${button('선택 해제')}, css=getComputedStyle(button);return { focused:document.activeElement===button,visible:button.matches(':focus-visible'),outline:css.outlineStyle,width:css.outlineWidth } })()`)
+      await sameScreen('delete confirmation',element(bulkFooter+' button:last-child'),'mouse',()=>evaluate('!!document.querySelector("dialog[open]")'),false)
+      const deleteButton=`[...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent==='삭제')`
+      await sameScreen('delete success',deleteButton,'mouse',async()=>!await active(),false)
+      const trustedPointers=await evaluate('window.selectionPointers')
+      const result={temporary,styles,observations,keyboard,trustedPointers}
+      if (captureDir) await writeFile(resolve(captureDir,`${temporary?'deload':'general'}-observations.json`),JSON.stringify(result,null,2))
+      for (const entry of styles) {
+        assert.equal(entry.border,'rgba(0, 0, 0, 0)',entry.state)
+        assert.equal(entry.background,'rgba(0, 0, 0, 0)',entry.state)
+        assert.equal(entry.outline,'none',entry.state)
+        assert.equal(entry.shadow,'none',entry.state)
+        assert.deepEqual(entry.filter,styles[0].filter,entry.state)
+        assert(entry.pseudo.every(p=>p.content==='none'||p.content==='normal'),entry.state)
+      }
+      for (const entry of observations) {
+        if ('detailFades' in entry) {
+          assert(entry.detailFades>0,entry.name+' must animate actual detail entry')
+          assert(entry.returnFades>0,entry.name+' must animate actual detail return')
+          assert(entry.returnedSelection,entry.name)
+          assert.equal(entry.returnedFilter,'newest',entry.name)
+        } else {
+          assert.equal(entry.fades,0,entry.name)
+          if (entry.preserveScroll) assert(Math.abs(entry.after.scroll-Math.min(entry.before.scroll,entry.after.max))<=2,JSON.stringify(entry))
+        }
+      }
+      assert.deepEqual(keyboard,{focused:true,visible:true,outline:'solid',width:'2px'})
+      assert(trustedPointers.some(([type,trusted])=>type==='mouse'&&trusted))
+      assert(trustedPointers.some(([type,trusted])=>type==='touch'&&trusted))
+      assert.deepEqual(browserErrors,[])
+    }))
+}
+
+for (const temporary of [false, true]) {
+  test(`bulk routine deletion preserves card appearance, navigation and filter scope (${temporary ? 'deload' : 'general'})`,
+    { timeout: 55000 }, () => withRoutineBrowser(async ({ send, evaluate, wait, browserErrors }) => {
+      await wait(() => evaluate("typeof window.loadRoutineList === 'function'"))
+      await evaluate('window.weekSwapFixture=true; window.bulkRoutineFixture=true; window.loadRoutineList()')
+      await wait(() => evaluate('typeof window.listUi?.enterDeloadBulk === "function"'))
+      if (temporary) await evaluate('window.listUi.enterDeloadBulk()')
+      const click = (label, root = 'body') => evaluate(`[...document.querySelector(${JSON.stringify(root)}).querySelectorAll('button')].find(b => b.getClientRects().length && b.textContent.trim() === ${JSON.stringify(label)}).click()`)
+      const cards = () => evaluate(`[...document.querySelectorAll('${routineCard}')].filter(card => card.getClientRects().length).map(card => {
+        const view = getComputedStyle(card), box = card.getBoundingClientRect();
+        return { label:card.getAttribute('aria-label'), background:view.backgroundColor + view.backgroundImage, border:view.borderColor,
+          color:view.color, opacity:view.opacity, width:box.width, height:box.height };
+      })`)
+      const active = () => evaluate(`!!document.querySelector('${bulkFooter}')?.getClientRects().length`)
+      const visibleText = text => evaluate(`[...document.querySelectorAll('button')].some(b => b.getClientRects().length && b.textContent.trim() === ${JSON.stringify(text)})`)
+      const capture = async name => {
+        if (!process.env.BULK_REVIEW_CAPTURE_DIR) return
+        const directory = resolve(process.env.BULK_REVIEW_CAPTURE_DIR)
+        await mkdir(directory, { recursive: true })
+        const { data } = await send('Page.captureScreenshot', { format: 'png' })
+        await writeFile(resolve(directory, `${temporary ? 'deload' : 'general'}-${name}.png`), Buffer.from(data, 'base64'))
+      }
+      await send('Emulation.setDeviceMetricsOverride', { width:393, height:850, deviceScaleFactor:1, mobile:false })
+      await send('Emulation.setEmulatedMedia', { features: [{ name:'prefers-reduced-motion', value:'reduce' }] })
+      await wait(() => visibleText('선택'))
+      await evaluate(`document.querySelector('${routineCard}').scrollIntoView({block:'center'})`)
+      await capture('01-default')
+      const before = await cards()
+      assert.notEqual(before[0].background, before.at(-1).background)
+      await click('선택')
+      await wait(active)
+      assert.equal(await evaluate(`document.querySelector('${bulkFooter} button:last-child').disabled`), true)
+      assert.equal(await evaluate('!!document.querySelector(\'nav[aria-label="기본 탐색"]\')'), false)
+      const unchecked = await cards()
+      assert.deepEqual(unchecked.map(c => c.background), before.map(c => c.background))
+      await click('전체 선택')
+      const checked = await cards()
+      assert.equal(checked.length, unchecked.length)
+      for (let i=0; i<checked.length; i++) {
+        const { border: oldBorder, ...oldCard } = unchecked[i]
+        const { border, ...card } = checked[i]
+        assert.deepEqual(card, oldCard)
+        assert.notEqual(border, oldBorder)
+        assert.equal(border, temporary ? 'rgb(120, 184, 154)' : 'rgb(108, 147, 198)')
+      }
+      assert.equal(await evaluate(`[...document.querySelectorAll('${routineCard} button[aria-pressed]')].every(b=>b.getAttribute('aria-pressed')==='true')`), true)
+      await capture('02-all-selected')
+      await click('선택 해제')
+      await evaluate(`document.querySelector('${routineCard} button[aria-pressed]').click()`)
+      await wait(() => visibleText('1개 삭제'))
+      await evaluate(`document.querySelector('${routineCard}').scrollIntoView({block:'center'})`)
+      await capture('05-assigned-selected')
+      await click('선택 해제')
+      await evaluate(`[...document.querySelectorAll('${routineCard} button[aria-pressed]')].at(-1).click()`)
+      await evaluate(`[...document.querySelectorAll('${routineCard}')].at(-1).scrollIntoView({block:'center'})`)
+      await capture('06-unassigned-selected')
+      await click('선택 해제')
+      await evaluate(`document.querySelector('${routineCard} button[aria-pressed]').click()`)
+      const scroll = await evaluate('scrollY')
+      await evaluate(`document.querySelector('${routineCard} button[aria-label$=" 상세보기"]').click()`)
+      await wait(async () => !await active())
+      await evaluate('history.back()')
+      await wait(active)
+      assert.equal(await visibleText('1개 삭제'), true)
+      await wait(() => evaluate(`Math.abs(scrollY-${scroll})<2`))
+      await evaluate('history.back()')
+      await wait(async () => !await active())
+      await click('선택')
+      await wait(active)
+      await click('전체 선택')
+      await evaluate("document.querySelector('[data-week-grid] button[data-week-day]').click()")
+      await wait(() => visibleText('0개 삭제'))
+      await click('전체 선택')
+      await wait(() => visibleText('1개 삭제'))
+      await evaluate("document.querySelector('[data-week-grid] button[data-week-day]').click()")
+      await wait(() => visibleText('0개 삭제'))
+      if (!temporary) {
+        await evaluate('window.listUi.presetSamples=true; window.listUi.refresh()')
+        await wait(() => evaluate('!!document.querySelector("[aria-label=\'2번 프리셋 보기\']")'))
+        await click('전체 선택')
+        await evaluate('document.querySelector("[aria-label=\'2번 프리셋 보기\']").click()')
+        await wait(() => visibleText('0개 삭제'))
+        await evaluate('document.querySelector("[aria-label=\'1번 프리셋 보기\']").click()')
+      }
+      await click('전체 선택')
+      await chooseDropdown(evaluate, '[data-dropdown-label="저장된 루틴 필터"]', 'unassigned')
+      await wait(() => visibleText('0개 삭제'))
+      await click('전체 선택')
+      await wait(() => visibleText('1개 삭제'))
+      await evaluate(`document.querySelector('${routineCard}').scrollIntoView({block:'center'})`)
+      await capture('03-filtered')
+      for (const width of [320, 360, 393, 430, 1280]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height:850, deviceScaleFactor:1, mobile:false })
+        assert.equal(await evaluate(`(() => {
+          const footer=document.querySelector('${bulkFooter}'), [left,right]=footer.querySelectorAll('button'), box=footer.getBoundingClientRect();
+          return document.documentElement.scrollWidth<=innerWidth && box.bottom===innerHeight
+            && Math.abs(left.offsetWidth-right.offsetWidth)<=1 && box.left>=0 && box.right<=innerWidth;
+        })()`), true, String(width))
+      }
+      await click('1개 삭제', bulkFooter)
+      await wait(() => evaluate('!!document.querySelector("dialog[open]")'))
+      await capture('04-confirmation')
+      await send('Emulation.setDeviceMetricsOverride', { width:393, height:850, deviceScaleFactor:1, mobile:false })
+      await capture('07-mobile-confirmation')
+      await click('취소','dialog[open]')
+      await wait(() => evaluate('!document.querySelector("dialog[open]")'))
+      assert.equal(await visibleText('1개 삭제'), true)
+      await evaluate('window.listUi.bulkConflict=true')
+      await click('1개 삭제', bulkFooter)
+      await wait(() => evaluate('!!document.querySelector("dialog[open]")'))
+      await click('삭제','dialog[open]')
+      await wait(() => evaluate('!document.querySelector("dialog[open]")'))
+      await wait(() => visibleText('1개 삭제'))
+      assert.equal((await cards()).length, 1)
+      await evaluate(`window.listUi.bulkConflict=false; window.listUi.loseBulkAck=${temporary}`)
+      await click('1개 삭제', bulkFooter)
+      await wait(() => evaluate('!!document.querySelector("dialog[open]")'))
+      await click('삭제','dialog[open]')
+      if (temporary) {
+        await wait(() => visibleText('저장 결과 확인'))
+        await click('저장 결과 확인')
+      }
+      await wait(async () => !await active())
+      if (temporary) {
+        const last = await evaluate("window.listUi.requests.filter(r=>r.method==='DELETE').slice(-2).map(r=>r.body)")
+        assert.deepEqual(last[0], last[1])
+        assert.equal(last[0].routines.length, 1)
+      } else assert.equal((await evaluate('window.listUi.bulkTargets')).length, 1)
+      await chooseDropdown(evaluate, '[data-dropdown-label="저장된 루틴 필터"]', 'all')
+      await wait(() => visibleText('선택'))
+      await click('선택')
+      await wait(active)
+      await click('전체 선택')
+      const remaining = temporary ? 1 : 2
+      await wait(() => visibleText(remaining + '개 삭제'))
+      await click(remaining + '개 삭제', bulkFooter)
+      await wait(() => evaluate('!!document.querySelector("dialog[open]")'))
+      await click('삭제', 'dialog[open]')
+      await wait(async () => !await active())
+      assert.equal((await cards()).length, 0)
+      assert.equal(await visibleText('선택'), false)
+      assert.deepEqual(browserErrors, [])
+    }))
+}
+
 const weekSwapGrid = scheduleCard + ' [data-week-grid]'
 
 async function loadWeekSwapFixture({ evaluate, wait }) {

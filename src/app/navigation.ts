@@ -34,6 +34,8 @@ const read = (): Entry => stripRetiredAccount(window.history.state?.overloadNavi
 const publish = () => listeners.forEach(listener => listener())
 export const screenPathname = () => current ? currentPath : window.location.pathname
 const generalChild = /^(exercise-detail:|records:|record-detail:|routine-plan:|routine-editor:|routine-schedule:|routine-export-preview:|account-devices:|support-licenses$|review-settings$|review-record$)/
+// Routine selection has its own Back entry, but the visible list is still the same screen.
+const isRoutineSelection = (key: string) => key.startsWith('routine-selection:')
 
 function screenValue(key: string, value: unknown) {
   if (key.startsWith('app:')) {
@@ -163,7 +165,7 @@ export function navigateTabRoot(key: string, value: unknown, children: Record<st
     if (checking || rollback) return
     const values = { ...current!.values }
     for (const name of Object.keys(values)) {
-      if (generalChild.test(name) || isWorkoutView(name) || name === '__dialog') delete values[name]
+      if (generalChild.test(name) || isRoutineSelection(name) || isWorkoutView(name) || name === '__dialog') delete values[name]
     }
     Object.assign(values, children)
     values[key] = value

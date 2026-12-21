@@ -7,6 +7,7 @@ import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { Button } from '../../components/ui.tsx'
+import { FixedActionFooter } from '../../components/common-ui/FixedActionFooter.tsx'
 import commonUi from '../../components/ui.module.css'
 import { useDetailReturn } from '../history/useRecordDetailHistory.ts'
 import { boundaryError } from '../home/load.ts'
@@ -77,9 +78,9 @@ export function DeloadRoutineImport({ scope, source, presets, activePreset, time
           return next
         }), toggleAll: visibleIds => setSelected(new Set(ids.length ? [] : visibleIds)) }} />
     </div>
-    {!routineId && <footer className={commonUi.fixedFooter} aria-label="일반 루틴 불러오기 실행">
+    {!routineId && <FixedActionFooter label="일반 루틴 불러오기 실행">
       <Button variant="primary" disabled={!ids.length || blocked} pending={busy || !!opening} onClick={() => onImport(ids)}>불러오기</Button>
-    </footer>}
+    </FixedActionFooter>}
     {routineId && <div className={`${theme.theme} ${styles.page}`} data-theme="normal">
       {detail ? <RoutineDetail routine={detail} exercises={source.exercises} activities={source.activities} manufacturers={source.manufacturers}
         presets={presets} timeZone={timeZone} managementBlocked memosPrepared={!!source.memoSession}

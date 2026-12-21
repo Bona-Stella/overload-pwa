@@ -10,6 +10,7 @@ import { useDeloadControls } from '../../src/features/deload/useDeloadControls.t
 import { useTrainingSchedule } from '../../src/features/workout-online/useTrainingSchedule.ts'
 import { WorkoutApiError } from '../../src/features/workout-online/api.ts'
 import { AppShell } from '../../src/app/AppShell.tsx'
+import { navigateBack, useScreenHistory } from '../../src/app/navigation.ts'
 import { CombinationMemoProvider } from '../../src/features/workout-online/CombinationMemo.tsx'
 import { reviewCombinationMemos } from './review/workout-model.ts'
 import { addDays, dateInZone, dayOfWeek } from '../../src/features/home/model.ts'
@@ -34,6 +35,7 @@ const plans = [
 ]
 let calendar = { ...scope, version: '1', timeZone: 'Asia/Seoul', appliedAt: '2026-11-06T00:00:00Z', assignments: [{ dayOfWeek: 1, routineId: ids[0] }, { dayOfWeek: 3, routineId: ids[1] }, { dayOfWeek: 5, routineId: ids[0] }] }
 let swapPeriod
+let lastBulkDelete
 let editedInactive
 const ui = window.listUi = { ids, requests: [], selected: [], edited: [], deleted: [], started: [], routineWrites:[], invalid: [], activeError: false, versionConflict: false, loseAck: false }
 const presetId = '90000000-0000-4000-8000-000000000011'
@@ -47,6 +49,17 @@ const transport = { workoutRequest: async (owner, path, method, body) => {
   if (path === '/api/v1/deload-periods/current') return { status: 200, data: { ...scope, period: swapPeriod ?? (ui.deloadPeriod ? periodFixture(dateInZone(new Date(), calendar.timeZone), ui.deloadPeriod) : null) } }
   if (path === '/api/v1/deload-analysis') return { status: 200, data: analysisFixture() }
   ui.requests.push({ path, method, body: structuredClone(body) })
+  if (method === 'DELETE' && swapPeriod && path === '/api/v1/deload-periods/' + swapPeriod.id + '/routines') {
+    if (lastBulkDelete?.requestId === body.requestId) return { status: 200, data: { ...scope, period: swapPeriod } }
+    if (ui.bulkConflict) throw new WorkoutApiError('DELOAD_ROUTINE_VERSION_CONFLICT', 409)
+    const ids = new Set(body.routines.map(routine => routine.id))
+    swapPeriod = { ...swapPeriod, version: String(BigInt(swapPeriod.version) + 1n),
+      routines: swapPeriod.routines.filter(routine => !ids.has(routine.id)),
+      plans: swapPeriod.plans.filter(plan => !ids.has(plan.routineId)) }
+    lastBulkDelete = body
+    if (ui.loseBulkAck) { ui.loseBulkAck = false; throw new WorkoutApiError('NETWORK') }
+    return { status: 200, data: { ...scope, period: swapPeriod } }
+  }
   if (method === 'PUT' && swapPeriod && path === '/api/v1/deload-periods/' + swapPeriod.id + '/schedule') {
     if (body.expectedVersion !== swapPeriod.version) throw new WorkoutApiError('DELOAD_PERIOD_VERSION_CONFLICT', 409)
     const previous = swapPeriod.plans
@@ -110,6 +123,11 @@ function ReviewWorkspace() {
   const initial = { userId: scope.userId, scope, data: { ...bootstrap, manufacturers: [longManufacturer], scope, routines: summaries }, selected: null, active: null, detail: null, deviceId: null, attempt: null, status: 'ready', busy: false, localReady: true, copySaved: false, issue: null, notice: '' }
   const [state, setState] = useState(initial), [refresh, setRefresh] = useState(0), [tab, setTab] = useState('routines')
   const [deloadRoute, setDeloadRoute] = useState(null)
+  const [bulkDetail, setBulkDetail] = useScreenHistory('deload-plan:bulk-fixture', null)
+  const [bulkActive, setBulkActive] = useScreenHistory('routine-selection:fixture', false)
+  const bulkMode = window.bulkRoutineFixture ? {
+    active: bulkActive, enter: () => setBulkActive(true), exit: () => navigateBack(() => setBulkActive(false, true)),
+  } : undefined
   const routes = useRoutineEditorRoutes(scope)
   const [controller] = useState(() => {
     let current = initial
@@ -117,7 +135,16 @@ function ReviewWorkspace() {
     ui.setActive = active => update({ active: active ? session() : null })
     ui.setAttempt = active => update({ attempt: active ? { ...scope, request: start, requestJson: JSON.stringify(start) } : null })
     ui.staleSelection = () => update({ selected: { ...plans[0], version: '0', weightPlacements: [{ ...plans[0].weightPlacements[0], exerciseName: 'STALE EXERCISE' }] } })
-    return { getSnapshot: () => current, refresh: async () => setRefresh(n => n + 1), invalidateScope: error => ui.invalid.push(error?.code), select: async id => { ui.selected.push(id); update({ selected: plans.find(p => p.id === id) }) }, deleteRoutine: async () => { ui.deleted.push(current.selected?.id);update({selected:null});return true }, removedRoutine: async () => null, saveRoutine:async body=>{ui.routineWrites.push(structuredClone(body));return true},start:async()=>{ui.started.push(current.selected?.id)} }
+    return { getSnapshot: () => current, refresh: async () => setRefresh(n => n + 1), invalidateScope: error => ui.invalid.push(error?.code), select: async id => { ui.selected.push(id); update({ selected: plans.find(p => p.id === id) }) }, deleteRoutine: async () => { ui.deleted.push(current.selected?.id);update({selected:null});return true },
+      deleteRoutines: async (_scope, targets) => {
+        ui.bulkTargets = structuredClone(targets)
+        if (ui.bulkConflict) return false
+        const ids = new Set(targets.map(target => target.id))
+        update({ data: { ...current.data, routines: current.data.routines.filter(routine => !ids.has(routine.id)) } })
+        calendar = { ...calendar, version: String(BigInt(calendar.version) + 1n), assignments: calendar.assignments.filter(assignment => !ids.has(assignment.routineId)) }
+        return true
+      },
+      removedRoutine: async () => null, saveRoutine:async body=>{ui.routineWrites.push(structuredClone(body));return true},start:async()=>{ui.started.push(current.selected?.id)} }
   })
   const training = useTrainingSchedule(transport, scope, String(refresh), controller.invalidateScope)
   const controls = useDeloadControls({ transport, scope, enabled: !!window.weekSwapFixture, training, revision: String(refresh),
@@ -125,6 +152,11 @@ function ReviewWorkspace() {
   ui.enterDeloadSwap = () => {
     const startDate = addDays(dateInZone(new Date(), calendar.timeZone), -2)
     swapPeriod = periodFixture(startDate, { performedDates: [startDate], hasActivity: true })
+    setRefresh(n => n + 1)
+  }
+  ui.enterDeloadBulk = () => {
+    const period = periodFixture(dateInZone(new Date(), calendar.timeZone))
+    swapPeriod = { ...period, plans: period.plans.slice(0,1) }
     setRefresh(n => n + 1)
   }
   ui.showHome = () => setTab('home')
@@ -145,14 +177,16 @@ function ReviewWorkspace() {
   const [visible, setVisible] = useState(true)
   ui.hide = () => setVisible(false)
   ui.reveal = () => setVisible(true)
-  return <AppShell authenticated tab={tab} focused={visible && tab === 'routines' && routes.focused} routineEditor={visible && tab === 'routines' && routes.focused} onNavigate={setTab}>
+  return <AppShell authenticated tab={tab} focused={visible && tab === 'routines' && (routes.focused || !!bulkMode?.active)} routineEditor={visible && tab === 'routines' && routes.focused}
+    displayTheme={bulkMode && activePeriod ? 'deload' : 'normal'} onNavigate={setTab}>
     <div hidden={tab !== 'routines'}>{visible && <CombinationMemoProvider session={memos} online={false}>
       {window.weekSwapFixture && activePeriod ? <DeloadPeriodPane period={activePeriod} today={dateInZone(new Date(), activePeriod.timeZone)}
         tab="routines" swapVisible={tab === 'routines'} header={null} records={{ sessionsVerified: true }} serverActive={state.active}
         writable={!training.loading} inheritedLock={false} controls={controls} exercises={[]} activities={[treadmill]} manufacturers={[]}
-        controller={controller} route={deloadRoute} setRoute={setDeloadRoute} navigationKey="swap-deload" publishPeriod={training.publishPeriod} refreshPeriod={training.refresh} />
+        controller={controller} route={bulkMode ? bulkDetail : deloadRoute} setRoute={bulkMode ? setBulkDetail : setDeloadRoute} navigationKey="swap-deload"
+        bulkMode={bulkMode} publishPeriod={training.publishPeriod} refreshPeriod={training.refresh} />
         : <WorkspaceView state={state} controller={controller} api={api} activities={[treadmill]} training={training} enabled routes={routes}
-          visible={tab === 'routines'} prepareScheduleSwap={window.weekSwapFixture ? async () => !controller.getSnapshot().attempt : undefined} />}
+          visible={tab === 'routines'} bulkMode={bulkMode} prepareScheduleSwap={window.weekSwapFixture ? async () => !controller.getSnapshot().attempt : undefined} />}
     </CombinationMemoProvider>}</div>
     {tab === 'home' && (activePeriod ? <DeloadPeriodPane period={activePeriod} today={dateInZone(new Date(), activePeriod.timeZone)}
       tab="home" header={null} records={{sessionsVerified:false}} serverActive={null} writable={false} inheritedLock={false}

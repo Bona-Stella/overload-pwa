@@ -2,6 +2,8 @@
 .cardAction { font-size: 13px; }
 .button.detailAction { display: inline-flex; align-items: center; gap: 2px; padding-inline: 2px; white-space: nowrap; font-size: 13px; }
 .button.selectionAction:global(.quiet) { min-height:44px; padding:0 4px; font-size:13px; white-space:nowrap; }
+/* Selection text keeps its quiet surface even in a pressed workout control group. */
+.button.selectionAction:global(.quiet)[aria-pressed] { border-color:transparent; }
 .button.selectionAction:global(.quiet):not([aria-pressed='true']) { color:var(--accent); }
 .button[data-modal-neutral] { border-width: 2px; padding: 10px 15px; }
 .button[data-action-shape='pill']:where(:not([data-button-size])) {

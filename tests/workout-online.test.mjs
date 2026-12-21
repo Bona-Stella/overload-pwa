@@ -993,6 +993,43 @@ test('routine deletion version conflict preserves selection without automatic re
   assert.match(s.controller.getSnapshot().issue, /루틴이 변경됐어요/);s.disconnect()
 })
 
+test('bulk routine deletion retries the same targets after a lost response and blocks duplicate submissions', async () => {
+  const release = gate()
+  const writes = []
+  const summary = bootstrap.routines[0]
+  const targets = [{ id: summary.id, expectedVersion: summary.version }]
+  const s = setup({ deleteRoutines: async (_scope, body) => {
+    writes.push(structuredClone(body))
+    if (writes.length === 1) { await release.promise; throw new WorkoutApiError('NETWORK') }
+  } })
+  await settle()
+  const owner = s.controller.getSnapshot().scope
+  const pending = s.controller.deleteRoutines(owner, targets)
+  assert.equal(await s.controller.deleteRoutines(owner, targets), false)
+  assert.equal(s.controller.getSnapshot().data.routines.length, bootstrap.routines.length)
+  release.resolve()
+  assert.equal(await pending, true)
+  assert.deepEqual(writes, [targets, targets])
+  assert.equal(s.controller.getSnapshot().data.routines.some(r => r.id === summary.id), false)
+  s.disconnect()
+})
+
+test('bulk routine deletion keeps the list intact when a target version conflicts', async () => {
+  let writes = 0
+  const s = setup({ deleteRoutines: async () => {
+    writes++
+    throw new WorkoutApiError('ROUTINE_VERSION_CONFLICT', 409)
+  } })
+  await settle()
+  const before = s.controller.getSnapshot()
+  const targets = before.data.routines.map(r => ({ id: r.id, expectedVersion: r.version }))
+  assert.equal(await s.controller.deleteRoutines(before.scope, targets), false)
+  assert.equal(writes, 1)
+  assert.deepEqual(s.controller.getSnapshot().data.routines, before.data.routines)
+  assert.equal(s.controller.getSnapshot().issueCode, 'ROUTINE_VERSION_CONFLICT')
+  s.disconnect()
+})
+
 test('provisional assessment validates owner, generation, session, kind and matching saved version',async()=>{
   const evaluation={schemaVersion:2,ruleVersion:'task009-completion-v1',sessionVersion:'3',assessedAt:'2026-11-13T00:00:00Z',overallWeightPlanComplete:false,exercises:[]}
   const valid={...scope,sessionId:start.id,status:'ACTIVE',version:'3',writerEpoch:'0',localRevision:'2',kind:'PROVISIONAL',reasonCodes:[],evaluation}

@@ -4181,7 +4181,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         assert.deepEqual(await evaluate(`(() => { cancelAnimationFrame(window.routineFrame);
           return { frames: [...new Set(window.routineFrames)], mounted: window.routineNodes.size };
         })()`), { frames: ['list', 'prepared'], mounted: 1 })
-        assert.equal(await evaluate(`document.querySelector('[aria-label="루틴 상세"]').querySelectorAll('button').length`), 1)
+        assert.deepEqual(await evaluate(`[...document.querySelector('[aria-label="루틴 상세"]').querySelectorAll('button')].map(button => button.getAttribute('aria-label'))`),
+          ['내보내기 목록으로', '벤치프레스 상세보기'])
         assert.equal(await evaluate('scrollY'), 0)
         await click('내보내기 목록으로')
         await until(() => evaluate(`!!document.querySelector('${exp}') && Math.abs(scrollY - ${scroll}) <= 1`), 'export scroll restored')

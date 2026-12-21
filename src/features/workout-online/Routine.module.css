@@ -63,6 +63,7 @@
 .compactCard .cardSelect { position:absolute; inset:-1px; z-index:1; border:0; border-radius:inherit; background:transparent; cursor:pointer; padding:0; }
 .cardSelect:focus-visible { outline:2px solid var(--border-focus); outline-offset:2px; }
 .cardTop .detailLink { position:absolute; z-index:2; inset-block-start:0; inset-inline-end:var(--card-padding); }
+.list[data-bulk-mode] .cardTop { padding-inline-end:80px; }
 .cardName { font-size:var(--type-card-title-size); font-weight:var(--type-control-weight); line-height:var(--type-heading-line); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 .exerciseLine { display:flex; gap:8px; min-width:0; align-items:baseline; font-size:13px; }
 .exerciseLine b { flex:none; width:51px; color:var(--accent); font-size:11px; }

@@ -177,3 +177,4 @@ export type ClosedPage = Scope & { range: ClosedRange; sessions: ClosedSummary[]
 
 export type ClosedRoutineCandidate = { key: string; name: string; lastClosedAt: Instant }
 export type ClosedRoutineCandidates = Scope & { items: ClosedRoutineCandidate[]; nextCursor: string | null }
+export type RoutineDeleteTarget = { id: string; expectedVersion: string }

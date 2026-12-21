@@ -7,7 +7,7 @@ import { newId } from '../../id.ts'
 import { boundaryError } from '../home/load.ts'
 import type { WorkoutTransport } from '../workout-online/api.ts'
 import type { Scope } from '../workout-online/types.ts'
-import type { Session } from '../workout-online/types.ts'
+import type { RoutineDeleteTarget, Session } from '../workout-online/types.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import { DeloadApi } from './api.ts'
 import type { Change, Choice, EligibilityView, DeloadRoutineInput, DeloadAssignment, HomeAnalysis, Period, PlanContent, Preview, StartInput } from './api.ts'
@@ -41,6 +41,7 @@ const messages: Record<string, string> = {
   DELOAD_VERSION_CONFLICT: '분석 설정이 변경됐어요. 최신 설정을 확인해 주세요.',
   DELOAD_POLICY_VERSION_CONFLICT: '다른 기기에서 설정이 변경됐어요. 최신 저장값을 확인해 주세요.',
   DELOAD_PERIOD_VERSION_CONFLICT: '기간이 변경됐어요. 최신 계획을 확인한 뒤 다시 선택해 주세요.',
+  DELOAD_ROUTINE_VERSION_CONFLICT: '루틴이 변경됐어요. 최신 루틴을 확인한 뒤 다시 선택해 주세요.',
   DELOAD_PLAN_FROZEN: '이미 운동을 시작한 날짜의 루틴은 변경할 수 없어요.',
   DELOAD_PLAN_DELETED: '이미 삭제된 날짜별 운동 계획이에요.',
   DELOAD_DATE_CONFLICT: '선택할 수 없는 날짜예요.',
@@ -296,6 +297,8 @@ export function useDeloadControls({ transport, scope, enabled, training, revisio
       }),
     remove: (period: Period, routine: string) => planChange('remove:' + routine, period, {},
       (scope, change, signal) => api.remove(scope, period.id, routine, change, signal), { routineOnly: true }),
+    bulkDelete: (period: Period, routines: RoutineDeleteTarget[]) => planChange('bulk-delete', period, { routines },
+      (scope, change, signal) => api.bulkDelete(scope, period.id, { ...change, routines }, signal)),
     change: (period: Period, choice: Choice, previewToken: string) => planChange('method', period, { choice, previewToken },
       (scope, change, signal) => api.change(scope, period.id, { ...change, ...choice, previewToken }, signal)),
   }

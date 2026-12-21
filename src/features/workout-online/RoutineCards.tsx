@@ -6,7 +6,9 @@ import { chevronRight } from '../../components/icons/common.tsx'
 import { weekColumns, weekRows } from '../../components/icons/routine.tsx'
 import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import { SelectDropdown } from '../../components/common-ui/SelectDropdown.tsx'
-import { useRef, useState } from 'react'
+import { FixedActionFooter } from '../../components/common-ui/FixedActionFooter.tsx'
+import { useConfirmation } from '../../components/useConfirmation.tsx'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import { createRepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
 import type { SchedulePreset } from './preset-schedule.ts'
@@ -20,14 +22,14 @@ import { EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { newestRoutines } from './routine-order.ts'
 import { dayNames } from './routine-schedule.ts'
-import type { RoutineList } from './types.ts'
+import type { RoutineDeleteTarget, RoutineList } from './types.ts'
 import styles from './Routine.module.css'
 
 function exerciseSummary(first: string | null, count: number) {
   return (first ?? '없음') + (count > 1 ? ` 외 ${count - 1}` : '')
 }
 
-export function RoutineCards({ summaries, busy, managementBlocked = false, managementPending = false, openingRoutineId, onSelect, onNew, onEdit, onDelete, retention, canManage, schedule, scheduleEditing = false, week, datedSchedule, presetHeader, presetNavigation, presetAssignments, scheduleState, scheduleLoading = false, listState, listRetry, timeZone, date, temporary, assignedView = false, heading, selection, swap }: {
+export function RoutineCards({ summaries, busy, managementBlocked = false, managementPending = false, openingRoutineId, onSelect, onNew, onEdit, onDelete, retention, canManage, schedule, scheduleEditing = false, week, datedSchedule, presetHeader, presetNavigation, presetAssignments, scheduleState, scheduleLoading = false, listState, listRetry, timeZone, date, temporary, assignedView = false, heading, selection, bulkDelete, swap }: {
   timeZone?: string;
   date?: string; temporary?: boolean; assignedView?: boolean; heading?: ReactNode;
   week?: Pick<SchedulePreset, 'assignments' | 'version'>;
@@ -41,6 +43,8 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
   summaries: RoutineList['routines']; busy: boolean; managementBlocked?: boolean; managementPending?: boolean; openingRoutineId?: string | null;
   onSelect: (id: string, trigger: HTMLButtonElement) => void; onNew?: (trigger: HTMLButtonElement) => void;
   selection?: { ids: ReadonlySet<string>; toggle: (id: string) => void; toggleAll: (visibleIds: string[]) => void; pending: boolean }
+  bulkDelete?: { active: boolean; available: boolean; revision: string; enter: () => void; exit: () => void;
+    submit: (targets: RoutineDeleteTarget[]) => Promise<boolean> }
 }) {
   const [dateSelection, setDateSelection] = useState<{ date: string; previous: string } | null>(null)
   const [vertical, setVertical] = useState(false)
@@ -75,6 +79,41 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
   if (filter === 'all' && day === null) {
     filtered.sort((a, b) => Number(assignedIds.has(b.id)) - Number(assignedIds.has(a.id)))
   } else if (filter === 'oldest') filtered.reverse()
+  const bulkActive = !!bulkDelete?.active
+  const revision = bulkActive ? JSON.stringify([bulkDelete.revision, filter, selectedDate, filtered.map(r => [r.id, r.version])]) : ''
+  const [picked, setPicked] = useState({ revision, ids: new Set<string>() })
+  if (picked.revision !== revision) setPicked({ revision, ids: new Set() })
+  const targets = filtered.filter(r => picked.revision === revision && picked.ids.has(r.id))
+    .map(r => ({ id: r.id, expectedVersion: r.version }))
+  const live = useRef<{ revision: string; submit: NonNullable<typeof bulkDelete>['submit'] } | null>(null)
+  const [confirm, dialog] = useConfirmation()
+  const bulkReady = !!bulkDelete?.available && !busy && !openingRoutineId
+  useLayoutEffect(() => {
+    live.current = bulkActive && bulkReady ? { revision, submit: bulkDelete.submit } : null
+    return () => { live.current = null }
+  }, [bulkActive, bulkDelete, bulkReady, revision])
+  const toggle = (id: string) => setPicked(previous => {
+    const ids = new Set(previous.ids)
+    if (!ids.delete(id)) ids.add(id)
+    return { revision, ids }
+  })
+  const bulkLabel = targets.length ? '선택 해제' : '전체 선택'
+  async function confirmDelete() {
+    if (!bulkDelete || !live.current || !targets.length) return
+    let deleted = false
+    await confirm({
+      title: `선택한 ${temporary ? '디로딩 임시 루틴' : '루틴'} ${targets.length}개를 삭제할까요?`,
+      description: temporary
+        ? <p>보관한 루틴도 목록에서 삭제됩니다. 오늘 이후 아직 시작하지 않은 배정만 해제되며, 기존 운동 기록은 유지됩니다.</p>
+        : <p>삭제한 루틴은 모든 주간 일정에서 제외됩니다.<br />기존 운동 기록은 유지됩니다.</p>,
+      confirmLabel: '삭제', destructive: true,
+      onConfirm: async () => {
+        const current = live.current
+        if (current?.revision === revision) deleted = await current.submit(targets)
+      },
+    })
+    if (deleted) bulkDelete.exit()
+  }
   const chooseDate = (date: string | null) => {
     setDateSelection(date && date !== selectedDate ? { date, previous: selectedDate ?? today } : null)
     setFilter('all')
@@ -86,7 +125,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
   const viewToggle = <button type="button" className={styles.viewToggle} aria-label={vertical ? '가로 일정 보기' : '세로 일정 보기'} aria-pressed={vertical} onClick={() => setVertical(v => !v)}>
           <Icon icon={vertical ? weekColumns : weekRows} />
         </button>
-  return <div className={styles.list} data-general-list={generalList || undefined} ref={root}>
+  return <div className={`${styles.list} ${bulkActive ? commonUi.withFixedFooter : ''}`} data-general-list={generalList || undefined} data-bulk-mode={bulkActive || undefined} ref={root}>
     {!selection && <>{heading ?? (!assignedView && <header hidden={scheduleEditing} className={styles.hero}>
       <div className={styles.eyebrow}>YOUR TRAINING PLAN</div>
       <div className={styles.title}>
@@ -125,6 +164,12 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
     {presetNavigation}</>}
     {listState ?? <div hidden={scheduleEditing}>
       <div className={styles.listHeading} data-preset={!!presetHeader}><strong>{generalList && day !== null ? `${dayNames[day - 1]}요일 선택됨` : `${assignedView ? '배정된 루틴' : '저장된 루틴'} ${summaries.length}개`}</strong>
+        {bulkDelete && (bulkActive || bulkDelete.available && !!filtered.length) && <Button shape="control" variant="quiet"
+          className={`${commonUi.selectionAction} ${styles.selectAll}`} aria-pressed={bulkActive ? !!targets.length : undefined}
+          disabled={!bulkReady || bulkActive && !filtered.length} onClick={() => {
+            if (!bulkActive) bulkDelete.enter()
+            else setPicked({ revision, ids: new Set(targets.length ? [] : filtered.map(routine => routine.id)) })
+          }}>{bulkActive ? bulkLabel : '선택'}</Button>}
         {selection && <Button shape="control" variant="quiet" className={`${commonUi.selectionAction} ${styles.selectAll}`} aria-pressed={!!selection.ids.size} disabled={!selection.ids.size && !filtered.length}
           pending={selection.pending} onClick={() => selection.toggleAll(filtered.map(routine => routine.id))}>
           {selection.ids.size ? '선택 해제' : '전체 선택'}
@@ -147,7 +192,7 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
         const weight = exerciseSummary(weightExerciseCount ? representativeExerciseNames[0] : null, weightExerciseCount)
         const cardio = exerciseSummary(r.firstCardioExerciseName, cardioExerciseCount)
         const preserve = retention?.(r.id)
-        const selected = selection?.ids.has(r.id)
+        const selected = selection?.ids.has(r.id) ?? (bulkActive && picked.revision === revision && picked.ids.has(r.id))
         const highlighted = selection ? selected : assignedIds.has(r.id)
         const body = <><span className={styles.cardName}>{r.name}</span>
           <span className={styles.exerciseLine}><b>WEIGHT</b><span title={weight}>{weight}</span></span>
@@ -155,11 +200,12 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
         return <article className={`${styles.compactCard} ${highlighted ? styles.assignedCard : ''}`} key={r.id} aria-label={`${r.name} 루틴 카드`}
           data-routine-selected={selected || undefined}>
           <div className={styles.cardTop}><span className={styles.eyebrow}>ROUTINE {String(newest.findIndex(x => x.id === r.id) + 1).padStart(2, '0')}</span>{r.tag && <span className={styles.tag}>{r.tag}</span>}
-            {selection && <Button variant="quiet" shape="control" className={`${commonUi.detailAction} ${styles.detailLink}`} pending={selection.pending || !!openingRoutineId}
+            {(selection || bulkActive) && <Button variant="quiet" shape="control" className={`${commonUi.detailAction} ${styles.detailLink}`} pending={(selection ? selection.pending : busy) || !!openingRoutineId}
               aria-label={`${r.name} 상세보기`} aria-busy={openingRoutineId === r.id || undefined} onClick={event => onSelect(r.id, event.currentTarget)}>
               상세보기<Icon icon={chevronRight} />
             </Button>}
-            {!selection && <div className={styles.cardActions}>
+            {bulkActive && preserve?.retained && <Icon icon={settingsIcons.folder} className={styles.retained} label="보관됨" />}
+            {!selection && !bulkActive && <div className={styles.cardActions}>
               {preserve?.retained && <Icon icon={settingsIcons.folder} className={styles.retained} label="보관됨" />}
               {(onEdit || onDelete || preserve) && (canManage?.(r.id) ?? true) && <ActionMenu label={`${r.name} 메뉴`} actions={[
               ...(onEdit ? [{ label: '수정', disabled: busy || managementBlocked, run: () => onEdit(r.id) }] : []),
@@ -169,10 +215,11 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
               ]} />}
             </div>}
           </div>
-          {selection ? <>
+          {selection || bulkActive ? <>
             <div className={styles.cardBody}>{body}</div>
             <button type="button" className={styles.cardSelect} aria-label={`${r.name} 선택`} aria-pressed={selected}
-              disabled={selection.pending} data-button-pending={selection.pending || undefined} onClick={() => selection.toggle(r.id)} />
+              disabled={selection ? selection.pending : !bulkReady} data-button-pending={(selection ? selection.pending : busy) || undefined}
+              onClick={() => selection ? selection.toggle(r.id) : toggle(r.id)} />
           </> : <button type="button" className={styles.cardBody} aria-label={`${r.name} 상세`} data-routine-detail
             disabled={openingRoutineId === r.id} data-button-pending={openingRoutineId === r.id || undefined}
             onPointerDown={detailPointerGuard.pointerDown} onPointerCancel={detailPointerGuard.pointerCancel}
@@ -181,5 +228,10 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
         </article>
       })}</div>
     </div>}
+    {bulkActive && <FixedActionFooter label="선택한 루틴 관리" paired>
+      <Button variant="neutral" disabled={busy} onClick={bulkDelete.exit}>취소</Button>
+      <Button variant="destructive" disabled={!bulkReady || !targets.length} onClick={() => void confirmDelete()}>{targets.length}개 삭제</Button>
+    </FixedActionFooter>}
+    {dialog}
   </div>
 }

@@ -8,7 +8,7 @@ import type { AuthController, AuthState } from '../auth/controller.ts'
 import { WorkoutApi, WorkoutApiError } from './api.ts'
 import { WorkoutStore, LocalStoreError } from './storage.ts'
 import type { StartAttempt, SessionCopyReference } from './storage.ts'
-import type { Scope, Session, Routine, RoutineList, CreateRoutine, UpdateRoutine, WorkoutSettingsResponse, WorkoutSettingsPatch, StartRequest } from './types.ts'
+import type { Scope, Session, Routine, RoutineList, CreateRoutine, UpdateRoutine, WorkoutSettingsResponse, WorkoutSettingsPatch, StartRequest, RoutineDeleteTarget } from './types.ts'
 import { acquireEditor, supportsWorkoutEditing, usesReviewEditorLock } from '../workout-local/lock.ts'
 import { retiredWorkoutScope } from './workout-generation.ts'
 import { cacheWorkoutSettings, matchesWorkoutSettings } from './workout-settings.ts'
@@ -711,6 +711,32 @@ export class WorkoutOnlineController {
       return true
     } catch (error) { if (context.current()) this.failure(error); return false }
     finally { if (context.current()) this.set({ busy: false }) }
+  }
+  deleteRoutines = async (scope: Scope, targets: RoutineDeleteTarget[]) => {
+    const { data, active, attempt } = this.state
+    if (scope !== this.state.scope || !data || active || attempt) return false
+    const context = this.context()
+    if (!context) return false
+    this.cancelRoutineRead()
+    this.set({ busy: true, issue: null })
+    try {
+      try {
+        await this.api.deleteRoutines(scope, targets, context.signal)
+      } catch (error) {
+        const status = (error as { status?: number } | null)?.status ?? 0
+        if (!context.current() || status >= 400 && status < 500) throw error
+        await this.api.deleteRoutines(scope, targets, context.signal)
+      }
+      if (!context.current()) return false
+      const ids = new Set(targets.map(target => target.id))
+      this.set(this.routineListPatch(data.routines.filter(routine => !ids.has(routine.id))))
+      return true
+    } catch (error) {
+      if (context.current()) this.failure(error)
+      return false
+    } finally {
+      if (context.current()) this.set({ busy: false })
+    }
   }
   saveRoutine = async (body: CreateRoutine | UpdateRoutine, id?: string, confirming = false) => {
     const scope = this.state.scope, context = this.context(); if (!scope || !context) return false

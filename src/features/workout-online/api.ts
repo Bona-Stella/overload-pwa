@@ -11,6 +11,7 @@ import type { MemoCombination, MemoEdit, MemoResult, MemoView } from './combinat
 import {savedReview} from './saved-weight-review.ts'
 import type {SavedReview,ReviewApproval} from './saved-weight-review.ts'
 import type { AuthController } from '../auth/controller.ts'
+import type { RoutineDeleteTarget } from './types.ts'
 import type { ProgressAssessment, CardioActivity, CatalogExercise, WeeklyMusclePlanData, StandardExerciseDetail, WorkoutSettingsResponse, WorkoutSettingsPatch, StandardExercise, Manufacturer, Scope, Start, RoutineList, Routine, CreateRoutine, UpdateRoutine, Session, SnapshotRequest, SnapshotAck, FinishRequest, FinishAck,
   ActiveResolution, ClosedResolution, ResolutionAck, ClosedResolutionAck, RecordEdit, RecordAck, SessionBenchmarks, ChangeEvents, ClosedPage, ClosedQuery, ClosedRoutineCandidates, DeloadStart, DeloadAbandon } from './types.ts'
 import * as v from './validation.ts'
@@ -247,6 +248,10 @@ export class WorkoutApi {
   removedPlacements(scope: Scope, id: string, signal: AbortSignal) { return this.call<Routine>(scope, idPath('/api/v1/routines', id) + '/removed-placements', 'GET', undefined, signal, v.routine, id) }
   async deleteRoutine(scope: Scope, id: string, expectedVersion: string, signal: AbortSignal) {
     const result = await this.transport.workoutRequest(scope.userId, idPath('/api/v1/routines', id), 'DELETE', { dataGeneration: scope.dataGeneration, expectedVersion }, signal)
+    if (result.status !== 204) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
+  }
+  async deleteRoutines(scope: Scope, routines: RoutineDeleteTarget[], signal: AbortSignal) {
+    const result = await this.transport.workoutRequest(scope.userId, '/api/v1/routines', 'DELETE', { dataGeneration: scope.dataGeneration, routines }, signal)
     if (result.status !== 204) throw new WorkoutApiError('RESPONSE_INVALID', result.status, result.evidence)
   }
   async readCurrentWorkoutSettings(userId: string, signal: AbortSignal) {
