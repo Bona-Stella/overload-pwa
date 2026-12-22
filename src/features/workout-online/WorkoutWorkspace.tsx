@@ -1,6 +1,6 @@
 import { ManufacturerSettings } from '../settings/ManufacturerSettings.tsx'
 import { ErrorDetails } from '../../components/common-ui/ErrorDetails.tsx'
-import { ManufacturerPreferencesContext } from './manufacturer-preferences.ts'
+import { ManufacturerPreferencesContext, OpenManufacturerSettingsContext } from './manufacturer-preferences.ts'
 import type { WorkoutSettingsResponse } from './types.ts'
 import { retiredWorkoutScope, workoutGenerationEvent } from './workout-generation.ts'
 import { workoutGenerationCleanup } from './workout-generation-cleanup.ts'
@@ -1002,16 +1002,44 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     })
   }
   const [manufacturerEditing, setManufacturerEditing] = useState(false)
-  const manufacturerRead = usePageRead(accountReady && tab === 'settings' && !manufacturerOpen)
+  const manufacturerRouteKey = 'manufacturer-settings:' + state.scope?.userId + ':' + state.scope?.dataGeneration
+  const [manufacturerRoute, setManufacturerRoute] = useScreenHistory<string | null>(manufacturerRouteKey, null)
+  const manufacturerSource = useRef<HTMLButtonElement>(null)
+  const previousManufacturerRoute = useRef<string | null>(null)
+  const manufacturerShortcutOpen = !!manufacturerRoute && accountReady && !!state.data?.manufacturerPreferences
+  const rememberManufacturerSource = useDetailReturn(manufacturerShortcutOpen ? manufacturerRoute : undefined, manufacturerRouteKey, { restoreScroll: true })
+  const manufacturerFeedback = useSuccessToast(accountReady ? manufacturerRouteKey : null)
+  const manufacturerRead = usePageRead(accountReady && !manufacturerOpen && !manufacturerShortcutOpen)
+  useLayoutEffect(() => {
+    const previous = previousManufacturerRoute.current
+    previousManufacturerRoute.current = manufacturerRoute
+    if (manufacturerRoute || !previous) return
+    const trigger = manufacturerSource.current
+    if (!trigger || trigger.id !== previous) return
+    const frame = requestAnimationFrame(() => {
+      if (trigger.isConnected && trigger.getClientRects().length && !trigger.closest('[hidden], [inert]') && !trigger.disabled
+          && trigger.ariaExpanded === 'false') trigger.click()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [manufacturerRoute])
   const prepareManufacturers = (open: () => void) => {
     const scope = state.scope
     if (!scope || !accountReady) return
-    catalogFeedback.clear()
+    manufacturerFeedback.clear()
     void manufacturerRead.read(signal => controller.readManufacturerPreferences(scope, signal), () => {
       if (controller.getSnapshot().scope === scope) open()
     }, error => {
       if (boundaryError(error)) controller.invalidateScope(error)
-      else catalogFeedback.show(readFailure(error, '제조사 설정을 불러오지 못했어요.'), 'error')
+      else manufacturerFeedback.show(readFailure(error, '제조사 설정을 불러오지 못했어요.'), 'error')
+    })
+  }
+  const openManufacturerSettings = (trigger: HTMLButtonElement, close: () => void) => {
+    prepareManufacturers(() => {
+      if (!trigger.isConnected || trigger.closest('[hidden], [inert]') || trigger.ariaExpanded !== 'true') return
+      rememberManufacturerSource(trigger)
+      manufacturerSource.current = trigger
+      close()
+      setManufacturerRoute(trigger.id)
     })
   }
   const refreshTab = () => {
@@ -1198,7 +1226,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const activeEditor = currentWorkoutScope && state.active?.status === 'ACTIVE' && !state.active.deletedAt ? state.active.editorDeviceId : null
   const present = (content: ReactNode) => <ManufacturerPreferencesContext.Provider value={state.data?.manufacturerPreferences}>
     <ReadOnlyDetailContext.Provider value={period?.status === 'ACTIVE' && generalView && tab !== 'settings' && !deloadDetailVisible}>
-    {renderShell ? renderShell(content, shellFocused || deloadNavigation || manufacturerOpen && manufacturerEditing, routineEditor, prepareCatalog, checkUpdateBlock,
+    {renderShell ? renderShell(content, shellFocused || deloadNavigation || manufacturerShortcutOpen || manufacturerOpen && manufacturerEditing, routineEditor, prepareCatalog, checkUpdateBlock,
       activeEditor, prepareManufacturers, displayTheme, training.analysisPending, localDeviceId) : content}
     </ReadOnlyDetailContext.Provider>
   </ManufacturerPreferencesContext.Provider>
@@ -1236,14 +1264,20 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     return !!fileScope && !retiredWorkoutScope(fileScope) && workspace.scope === fileScope && !workspace.revalidatingScope
       && current.status === 'authenticated' && current.userId === fileScope.userId && current.pending === null && !current.accountOpen
   }
+  const manufacturerSettings = fileScope && state.data?.manufacturerPreferences &&
+    <ManufacturerSettings key={fileScope.userId + ':' + fileScope.dataGeneration} manufacturers={state.data.manufacturers}
+      preferences={state.data.manufacturerPreferences}
+      backLabel={manufacturerShortcutOpen ? focused ? '운동 진행으로 돌아가기' : '루틴 편집으로 돌아가기' : undefined}
+      onBack={manufacturerShortcutOpen ? guard => navigateBack(async () => {
+        if (!guard || await guard()) setManufacturerRoute(null, true)
+      }) : guard => onSettingsBack?.(guard)}
+      onExitGuard={onRestExitGuard} onEditingChange={setManufacturerEditing}
+      onRead={signal => controller.readManufacturerPreferences(fileScope, signal)}
+      onSave={(base, all, ids, signal) => controller.saveManufacturerPreferences(fileScope, base.version, all, ids, signal)} />
   const settingsDetail = onSettingsBack && <>
     {deloadSettingsOpen && accountReady && !shellFocused && <DeloadAnalysisSettings key={state.scope?.userId + ':' + state.scope?.dataGeneration}
       training={training} controls={deloadControls} onBack={onSettingsBack} onExitGuard={onRestExitGuard} />}
-    {manufacturerOpen && accountReady && !shellFocused && fileScope && state.data?.manufacturerPreferences &&
-      <ManufacturerSettings key={fileScope.userId + ':' + fileScope.dataGeneration} manufacturers={state.data.manufacturers}
-        preferences={state.data.manufacturerPreferences} onBack={onSettingsBack} onExitGuard={onRestExitGuard}
-        onEditingChange={setManufacturerEditing} onRead={signal => controller.readManufacturerPreferences(fileScope, signal)}
-        onSave={(base, all, ids, signal) => controller.saveManufacturerPreferences(fileScope, base.version, all, ids, signal)} />}
+    {manufacturerOpen && accountReady && !shellFocused && manufacturerSettings}
     {routineFileMode === 'routine-export' && !shellFocused &&
       <RoutineExportSettings key={fileScope?.userId + ':' + fileScope?.dataGeneration} active ready={accountReady} busy={state.busy} current={fileCurrent} loadIssue={state.issue}
         retryLoad={() => void controller.refresh()} onBack={onSettingsBack} onExitGuard={onRestExitGuard} routines={state.data?.routines}
@@ -1397,7 +1431,10 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const workoutNavigationIssue = navigationIssue ? workoutNavigationFailure : undefined
   const workoutPermissionIssue = editable && localSession?.status === 'ACTIVE' && !summaryPending &&
     permissionIssue === editorIdentity(localSession) ? workoutPermissionFailure : undefined
-  return present(<CombinationMemoProvider session={memoSession} online={auth.status === 'authenticated' && auth.pending === null
+  return present(<>
+    <div hidden={manufacturerShortcutOpen} inert={manufacturerShortcutOpen} style={manufacturerShortcutOpen ? undefined : { display: 'contents' }}>
+    <OpenManufacturerSettingsContext.Provider value={accountReady && !localOnly ? openManufacturerSettings : undefined}>
+    <CombinationMemoProvider session={memoSession} online={auth.status === 'authenticated' && auth.pending === null
     && auth.userId === state.scope?.userId && !state.revalidatingScope}><SearchExerciseDetails api={localOnly ? undefined : api} userId={state.scope?.userId}
       enabled={accountReady || localOnly && focused} onInvalid={controller.invalidateScope} workout={focused}>
     {scopeReady && !publicDemo && conflicts && conflicts.scope === state.scope && conflicts.count > 0 && !focused && tab === 'home' &&
@@ -1568,5 +1605,10 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       await authentication.restore()
       // The same authenticated account may still need to retry its failed initial workout read.
       if (!controller.getSnapshot().data) await controller.refresh()
-    }}>로그인 상태 다시 확인</button>}</SearchExerciseDetails></CombinationMemoProvider>)
+    }}>로그인 상태 다시 확인</button>}</SearchExerciseDetails></CombinationMemoProvider>
+    </OpenManufacturerSettingsContext.Provider>
+    </div>
+    {manufacturerShortcutOpen && manufacturerSettings}
+    <Toast toast={manufacturerFeedback.toast} onDismiss={manufacturerFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+  </>)
 }

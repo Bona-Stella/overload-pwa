@@ -16,7 +16,7 @@ export function revealDropdownItem(list: HTMLElement, item: HTMLElement) {
   else if (rect.top < area.top) list.scrollTop += rect.top - area.top
 }
 
-export function placeDropdown(root: HTMLElement, trigger: HTMLElement, panel: HTMLElement, connected: boolean, preferBelow: boolean, alignEnd: boolean, popover = false) {
+export function placeDropdown(root: HTMLElement, trigger: HTMLElement, panel: HTMLElement, connected: boolean, preferBelow: boolean, alignEnd: boolean, popover = false, hasFooterAction = false) {
   const dialog = root.closest('dialog[open]')
   const shell = root.closest('.app-shell')
   const chrome = dialog ? [] : [...(shell?.querySelectorAll<HTMLElement>('main ~ nav, main footer, main [data-keyboard-header], main header') ?? [])]
@@ -89,11 +89,11 @@ export function placeDropdown(root: HTMLElement, trigger: HTMLElement, panel: HT
     return true
   }
   const update = () => { measure() }
-  measure(!popover)
+  measure(!popover || hasFooterAction)
   const list = panel.querySelector<HTMLElement>('[data-dropdown-scroll][role="listbox"]')
   const current = list?.querySelector<HTMLElement>('[aria-selected="true"]')
   if (list && current) revealDropdownItem(list, current)
-  const resize = () => { measure(!popover) }
+  const resize = () => { measure(!popover || hasFooterAction) }
   const observer = new ResizeObserver(update)
   for (const element of [trigger, root.parentElement, panel, ...chrome, ...clipped]) if (element) observer.observe(element)
   const viewport = window.visualViewport

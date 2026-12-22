@@ -14,6 +14,7 @@ import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { bootstrap, deloadSession, DEVICE, OTHER, routine, scope, session, SESSION_EXERCISE, start } from './fixtures/workout-online-data.mjs'
 import { analysisFixture, datesFrom, eligibilityFixture, periodFixture, previewFixture } from './fixtures/deload-ui-data.mjs'
 import { checkCompletedEligibility } from './fixtures/review/check-completed-eligibility.mjs'
+import { checkManufacturerSettings, manufacturerFixture } from './fixtures/review/check-manufacturer-settings.mjs'
 import { emptyOverviewGroups } from './fixtures/review/overview-groups.ts'
 import { applyLocalChange, completeSet, createLocalWorkout, editDraft } from '../src/features/workout-local/model.ts'
 import { confirmedWorkoutForUpdate, localWorkout } from '../src/features/workout-local/validation.ts'
@@ -183,6 +184,10 @@ test('Archived new account captures the previous deload entry', { timeout: 60_00
 })
 test('WORK 09 production shell saves its scoped deload settings and returns to Settings', { timeout: 90_000 }, t => runSettingsBrowser(t, 'deload-policy'))
 test('Deload preview confirms routine reorder and starts workout and rest plans in Chromium', { timeout: 100_000 }, t => runSettingsBrowser(t, 'deload-preview'))
+for (const theme of ['normal', 'deload']) {
+  test('Manufacturer settings preserve the ' + theme + ' routine draft and dropdown', { timeout: 90_000 },
+    t => runSettingsBrowser(t, 'manufacturers-' + theme))
+}
 test('WORK 12 settings support preserves its origin and opens help and release documents', { timeout: 90_000 }, t => runSettingsBrowser(t, 'support'))
 test('WORK 12 configured support links and address copy use only the supplied recipient', { timeout: 90_000 }, t => runSettingsBrowser(t, 'support-email'))
 test('WORK 12 support address and mail encoding validate independently of the clipboard', () => {
@@ -203,12 +208,16 @@ test('WORK 12 support address and mail encoding validate independently of the cl
 async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedArchive = '0.13.1',
   archivedDatabaseVersion = archivedRelease ? 4 : 3) {
   const temp = await mkdtemp(join(tmpdir(), 'a06-'))
+  const makerReview = mode.startsWith('manufacturers-') ? manufacturerFixture() : undefined
+  const makerDeload = mode === 'manufacturers-deload'
   const evidence = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_EVIDENCE
     : mode === 'app-update' ? process.env.OVERLOAD_APP_UPDATE_EVIDENCE
     : mode === 'deload-detail' ? process.env.OVERLOAD_DELOAD_DETAIL_EVIDENCE
       : mode === 'deload-preview' ? process.env.OVERLOAD_DELOAD_PREVIEW_EVIDENCE
-        : mode === 'analysis-time-zone' ? process.env.OVERLOAD_TIME_ZONE_EVIDENCE : undefined
-  const baseline = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE : undefined
+        : mode === 'analysis-time-zone' ? process.env.OVERLOAD_TIME_ZONE_EVIDENCE
+          : makerReview ? process.env.OVERLOAD_MANUFACTURER_EVIDENCE : undefined
+  const makerBaseline = makerReview && process.env.OVERLOAD_MANUFACTURER_BASELINE
+  const baseline = mode === 'reload' ? process.env.OVERLOAD_SETTINGS_RELOAD_BASELINE : makerBaseline
   let directory
   const recoveryUpdate = mode === 'app-update-recovery'
   const v3Update = mode.startsWith('app-update-v3')
@@ -239,7 +248,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
   const reviewTarget = archived && (!workoutUpdate || activeDeloadUpdate) ? process.env.OVERLOAD_UPDATE_TARGET : undefined
   let nextDirectory = reviewTarget
   const { version: packageVersion } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
-  const currentVersion = archived ? JSON.parse(await readFile(join(archived, 'release.json'), 'utf8')).version : packageVersion
+  const currentVersion = archived || makerBaseline
+    ? JSON.parse(await readFile(join(archived || makerBaseline, 'release.json'), 'utf8')).version : packageVersion
   let latestVersion = currentVersion, minimumSupportedVersion = currentVersion, policyFailed = false
   let policyReadsBeforeFailure = 0, remainingPolicyFailures = 0, failedPolicyReads = 0
   let served = archived || baseline, documents = 0, sessionStatus = 200, active = null, workerRevision = 0
@@ -291,7 +301,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
   let deloadEligibility = { ...scope, activePeriod: false, eligibility: eligibilityFixture(deloadToday) }
   if (timeZoneReview) deloadEligibility.eligibility = unsetEligibility
   let timeZoneFault
-  let deloadPeriod = null
+  let deloadPeriod = makerDeload ? periodFixture(deloadToday) : null
   let periodSessions = []
   const scheduleWrites = []
   let methodPreview
@@ -310,6 +320,16 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       await gates.get(req.method + ' ' + path)?.promise
       await gates.get(path)?.promise
       if (req.aborted) return
+      if (makerReview && path === api + 'workout-settings/manufacturers' && req.method === 'PUT') {
+        const body = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(makerReview.save(body)))
+      }
+      if (makerReview && path === api + 'workout-sessions/recent-performance/lookup' && req.method === 'POST') {
+        const { items } = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+          ...scope, items: items.map(({ key }) => ({ key, latestWeight: null, previousRepetitions: null })),
+        }))
+      }
       if (diagnosticTest && path === sessionPath) {
         return res.writeHead(200, { 'content-type': 'application/json', 'x-request-id': diagnosticRequestId })
           .end('{"internal":"synthetic-response-marker"}')
@@ -563,10 +583,10 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         [routinesPath + '/' + routine.id]: routine,
         [memoPath]: { ...scope, version: '1', text: '첫 화면 메모', updatedAt: new Date(now).toISOString() },
         [api + 'workout-settings']: bootstrap.settings,
-        [api + 'workout-settings/manufacturers']: { ...bootstrap.scope, version: '0', useAll: true, selectedIds: [], lockedIds: [], routineCounts: {} },
+        [api + 'workout-settings/manufacturers']: makerReview?.preferences ?? { ...bootstrap.scope, version: '0', useAll: true, selectedIds: [], lockedIds: [], routineCounts: {} },
         [api + 'standard-exercises/search-data']: { schemaVersion: 1, exercises: bootstrap.exercises },
         [api + 'standard-exercises/cardio-choices']: { activities: [] },
-        [api + 'manufacturers']: { manufacturers: [] },
+        [api + 'manufacturers']: { manufacturers: makerReview?.manufacturers ?? [] },
         [api + 'workout-sessions/active']: { ...scope, session: active },
         [api + 'workout-sessions/' + session().id]: active,
         [api + 'weekly-schedule']: { dataGeneration: scope.dataGeneration, stateVersion: '0', activePresetId: OTHER,
@@ -785,7 +805,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail })
       socket.onmessage = onMessage
       await send('Page.enable')
-      if (previewMode) await send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+      if (previewMode || makerDeload) await send('Page.addScriptToEvaluateOnNewDocument', { source: `{
         const RealDate = Date, offset = RealDate.parse('${deloadToday}T03:00:00Z') - RealDate.now();
         window.Date = class extends RealDate {
           constructor(...args) { super(...(args.length ? args : [RealDate.now() + offset])); }
@@ -831,6 +851,11 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       requestAnimationFrame(frame)
     }` })
 
+    if (makerReview) {
+      await nav()
+      await checkManufacturerSettings({ evaluate, until, send, evidence, baseline: !!makerBaseline, deload: makerDeload, review: makerReview })
+      return
+    }
     if (diagnosticTest) {
       const origin = 'http://127.0.0.1:' + server.address().port
       await send('Page.navigate', { url: origin + '/' })

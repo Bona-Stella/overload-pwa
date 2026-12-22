@@ -12,7 +12,7 @@ export type DropdownOption = {
   disabled?: boolean
 }
 
-export function SelectDropdown({ label, options, value, currentLabel, onChange, disabled, variant = 'value', className, onOpen, placeholder, selected, allowReselect, popover }: {
+export function SelectDropdown({ label, options, value, currentLabel, onChange, disabled, variant = 'value', className, onOpen, placeholder, selected, allowReselect, popover, footerAction }: {
   label: string
   options: DropdownOption[]
   value?: string
@@ -26,10 +26,11 @@ export function SelectDropdown({ label, options, value, currentLabel, onChange, 
   selected?: boolean
   allowReselect?: boolean
   popover?: boolean
+  footerAction?: ComponentProps<typeof ConnectedDropdown>['footerAction']
 }) {
   const current = options.find(option => option.id === value)
   return <ConnectedDropdown label={label} starred={current?.starred} value={current?.name ?? currentLabel ?? placeholder ?? label} disabled={disabled}
-    variant={variant} selectedValue={value} className={className} onOpen={onOpen} selected={selected} popover={popover}>
+    variant={variant} selectedValue={value} className={className} onOpen={onOpen} selected={selected} popover={popover} footerAction={footerAction}>
     {close => <div className={styles.scroll} data-dropdown-scroll role="listbox" aria-label={label}>
       {options.map(option => <button key={option.id} type="button" role="option" className={styles.item} data-dropdown-item
         data-value={option.id} aria-selected={value === option.id} data-description={!!option.description || undefined} disabled={option.disabled}

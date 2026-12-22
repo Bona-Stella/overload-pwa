@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.60', date: '2026-12-22', notes: [
+    { title: '사용 제조사 설정', items: ['선택한 제조사와 루틴에 쓰는 제조사를 위에 표시해요.', '제조사 선택 메뉴에서 설정을 열고 같은 운동 카드로 돌아올 수 있어요.'] },
+  ] },
   { version: '0.15.59', date: '2026-12-22', notes: [
     { title: '운동 기록', items: ['첫 운동 안내 문구를 두 줄로 표시해요.'] },
   ] },

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Card, Button } from '../../components/ui.tsx'
-import { CircleCheck } from '../../components/common-ui/CircleCheck.tsx'
+import { CircleCheck, CircleCheckMark } from '../../components/common-ui/CircleCheck.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { SearchList } from '../../components/SearchList.tsx'
@@ -25,24 +25,29 @@ function selectedSet(value: ManufacturerPreferences, makers: Manufacturer[]) {
   return new Set([...(value.useAll ? makers.map(m => m.id) : value.selectedIds), ...value.lockedIds])
 }
 
-export function ManufacturerSettings({ manufacturers, preferences, onSave, onRead, onBack, onExitGuard, onEditingChange }: {
+export function ManufacturerSettings({ manufacturers, preferences, onSave, onRead, onBack, onExitGuard, onEditingChange, backLabel = '설정으로 돌아가기' }: {
   manufacturers: Manufacturer[]; preferences: ManufacturerPreferences
   onSave: (base: ManufacturerPreferences, useAll: boolean, ids: string[], signal: AbortSignal) => Promise<ManufacturerPreferences>
   onRead: (signal: AbortSignal) => Promise<ManufacturerPreferences>
   onBack: (guard?: RestExitGuard) => void
   onExitGuard?: (guard: RestExitGuard | null) => void
   onEditingChange: (editing: boolean) => void
+  backLabel?: string
 }) {
   const [query, setQuery] = useState('')
   const [region, setRegion] = useState('all')
-  const [edit, setEdit] = useState<{ base: ManufacturerPreferences; ids: Set<string> }>()
+  const [edit, setEdit] = useState<{ base: ManufacturerPreferences; ids: Set<string>; priority: Set<string> }>()
   const [operation, setOperation] = useState<'saving' | 'reading'>()
   const [conflict, setConflict] = useState(false)
   const flight = useRef<AbortController | undefined>(undefined)
   const heading = useRef<HTMLHeadingElement>(null)
   const [confirm, dialog] = useConfirmation()
   const feedback = useSuccessToast(preferences.userId)
-  const sorted = useMemo(() => [...manufacturers].sort((a, b) => collator.compare(a.name, b.name) || a.id.localeCompare(b.id)), [manufacturers])
+  const priority = useMemo(() => selectedSet(preferences, manufacturers), [preferences, manufacturers])
+  const sortPriority = edit?.priority ?? priority
+  const sorted = useMemo(() => [...manufacturers].sort((a, b) =>
+    Number(sortPriority.has(b.id)) - Number(sortPriority.has(a.id))
+    || collator.compare(a.name, b.name) || a.id.localeCompare(b.id)), [manufacturers, sortPriority])
   const base = edit?.base ?? preferences
   const saved = selectedSet(base, manufacturers)
   const selected = edit?.ids ?? saved
@@ -63,7 +68,7 @@ export function ManufacturerSettings({ manufacturers, preferences, onSave, onRea
     onEditingChange(editing)
     return () => onEditingChange(false)
   }, [editing, onEditingChange])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!editing || !onExitGuard) return
     onExitGuard(canLeave)
     return () => onExitGuard(null)
@@ -97,7 +102,7 @@ export function ManufacturerSettings({ manufacturers, preferences, onSave, onRea
         const merged = selectedSet(latest, manufacturers)
         for (const id of saved) if (!selected.has(id) && !latest.lockedIds.includes(id)) merged.delete(id)
         for (const id of selected) if (!saved.has(id)) merged.add(id)
-        setEdit({ base: latest, ids: merged })
+        setEdit({ ...edit, base: latest, ids: merged })
         setConflict(false)
         feedback.show('최신 선택과 루틴 사용 상태를 불러왔어요. 저장할 내용을 확인해 주세요.', 'info')
         return
@@ -129,12 +134,12 @@ export function ManufacturerSettings({ manufacturers, preferences, onSave, onRea
 
   const options = results.map(m => ({ id: m.id, name: m.name, description: '' }))
   return <section className={catalog.screen + ' ' + catalog.catalogList + (editing ? ' ' + styles.editing : '')} aria-label={title}>
-    <RecordSubpageHeader title={title} backLabel="설정으로 돌아가기" headingRef={heading} backDisabled={!!operation}
+    <RecordSubpageHeader title={title} backLabel={backLabel} headingRef={heading} backDisabled={!!operation}
       onBack={() => onBack(editing ? canLeave : undefined)} />
     <Card className={catalog.catalogCard}>
       <div className={catalog.sectionHeader}>
         <h2>장비 제조사</h2>
-        {!editing && <Button compact className={buttonStyles.cardAction} onClick={() => { feedback.clear(); setEdit({ base: preferences, ids: selectedSet(preferences, manufacturers) }) }}>편집</Button>}
+        {!editing && <Button compact className={buttonStyles.cardAction} onClick={() => { feedback.clear(); setEdit({ base: preferences, ids: priority, priority }) }}>편집</Button>}
       </div>
       <div className="exercise-search">
         <SearchList persistent showQueryClear query={query} onQuery={setQuery} onClear={() => setQuery('')}
@@ -152,7 +157,8 @@ export function ManufacturerSettings({ manufacturers, preferences, onSave, onRea
                 <small className={styles.usage + ' muted'}>{routineCount > 0 ? `루틴 ${routineCount}개` : null}</small>
                 {editing ? <CircleCheck label={m.name + (locked.has(m.id) ? ' 루틴 사용 중' : '')} checked={selected.has(m.id)} disabled={locked.has(m.id)}
                   pending={!!operation} onCheckedChange={checked => toggle([m], checked)} />
-                  : <span className="muted">{locked.has(m.id) ? '루틴 사용 중' : selected.has(m.id) ? '선택됨' : '미선택'}</span>}
+                  : <span className={styles.readCheck} data-locked={locked.has(m.id) || undefined} role="img"
+                    aria-label={selected.has(m.id) ? '선택됨' : '미선택'}><CircleCheckMark checked={selected.has(m.id)} /></span>}
               </li>
             })}
           </ul>} />

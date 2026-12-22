@@ -33,7 +33,7 @@ function stripRetiredAccount(entry: Entry): Entry {
 const read = (): Entry => stripRetiredAccount(window.history.state?.overloadNavigation ?? { index: 0, values: {} })
 const publish = () => listeners.forEach(listener => listener())
 export const screenPathname = () => current ? currentPath : window.location.pathname
-const generalChild = /^(exercise-detail:|records:|record-detail:|routine-plan:|routine-editor:|routine-schedule:|routine-export-preview:|account-devices:|support-licenses$|review-settings$|review-record$)/
+const generalChild = /^(exercise-detail:|manufacturer-settings:|records:|record-detail:|routine-plan:|routine-editor:|routine-schedule:|routine-export-preview:|account-devices:|support-licenses$|review-settings$|review-record$)/
 // Routine selection has its own Back entry, but the visible list is still the same screen.
 const isRoutineSelection = (key: string) => key.startsWith('routine-selection:')
 

@@ -4,6 +4,7 @@ import { dropdownChevron } from '../icons/controls.tsx'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { placeDropdown, revealDropdownItem } from './dropdown-placement.ts'
+import { Button } from '../ui.tsx'
 import styles from './ConnectedDropdown.module.css'
 
 type Props = {
@@ -18,12 +19,17 @@ type Props = {
   selected?: boolean
   popover?: boolean
   onOpen?: () => void
+  footerAction?: {
+    label: string
+    icon?: ReactNode
+    onClick: (trigger: HTMLButtonElement, close: () => void) => void
+  }
   children: (close: () => void) => ReactNode
 }
 
 const openedEvent = 'overload-dropdown-open'
 
-export function ConnectedDropdown({ label, value, vertical, starred, selectedValue, variant = 'content', className, disabled, selected, popover = false, onOpen, children }: Props) {
+export function ConnectedDropdown({ label, value, vertical, starred, selectedValue, variant = 'content', className, disabled, selected, popover = false, onOpen, footerAction, children }: Props) {
   const id = useId()
   const triggerId = `${id}-trigger`
   const root = useRef<HTMLDivElement>(null)
@@ -33,6 +39,7 @@ export function ConnectedDropdown({ label, value, vertical, starred, selectedVal
   const [requested, setOpen] = useState(false)
   if (disabled && requested) setOpen(false)
   const open = requested && !disabled
+  const hasFooterAction = !!footerAction
   const role = variant === 'action' ? 'menu' : variant === 'content' ? undefined : 'listbox'
   const connected = !popover && (variant === 'value' || variant === 'content')
   const close = () => {
@@ -57,7 +64,7 @@ export function ConnectedDropdown({ label, value, vertical, starred, selectedVal
   useLayoutEffect(() => {
     const region = root.current, button = trigger.current, content = panel.current
     if (!open || !region || !button || !content) return
-    const stop = placeDropdown(region, button, content, connected, variant === 'content', variant === 'action', popover)
+    const stop = placeDropdown(region, button, content, connected, variant === 'content', variant === 'action', popover, hasFooterAction)
     const dismiss = (event: Event) => {
       const inside = event.target instanceof Node && region.contains(event.target)
       if (event.type === 'pointerdown') pressingInside.current = inside
@@ -83,7 +90,7 @@ export function ConnectedDropdown({ label, value, vertical, starred, selectedVal
       window.removeEventListener('popstate', navigate)
       delete region.dataset.placement
     }
-  }, [open, connected, variant, popover])
+  }, [open, connected, variant, popover, hasFooterAction])
 
   return <div ref={root} className={[styles.root, className].filter(Boolean).join(' ')} data-dropdown={variant} data-open={open} data-dropdown-popover={popover || undefined}
     onBlur={event => {
@@ -131,6 +138,11 @@ export function ConnectedDropdown({ label, value, vertical, starred, selectedVal
       aria-hidden={popover && !open || undefined}
       role={variant === 'action' ? 'menu' : variant === 'content' ? 'region' : undefined} aria-labelledby={triggerId}>
       {popover ? <div className={styles.popoverOptions} inert={!open}>{children(close)}</div> : children(close)}
+      {footerAction && open && <div className={styles.footerAction}>
+        <Button variant="quiet" onClick={() => { if (trigger.current) footerAction.onClick(trigger.current, close) }}>
+          {footerAction.icon}{footerAction.label}
+        </Button>
+      </div>}
     </div>}
   </div>
 }

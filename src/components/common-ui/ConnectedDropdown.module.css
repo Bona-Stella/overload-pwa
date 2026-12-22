@@ -147,6 +147,21 @@
   overscroll-behavior-y: contain;
   scrollbar-width: thin;
 }
+.footerAction {
+  flex: none;
+  border-block-start: 1px solid var(--border-subtle);
+}
+.footerAction > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+.footerAction svg { flex: none; }
 
 .scroll > button.item {
   display: grid;
