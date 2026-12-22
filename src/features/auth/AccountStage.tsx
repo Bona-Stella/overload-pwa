@@ -54,12 +54,12 @@ export function AccountStage({ stage, children }: { stage: string; children: Rea
         window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
         document.getAnimations().some(animation => animation.id === 'screen-arrival')) return
 
-    fade.current = inner.animate([{ opacity: .45 }, { opacity: 1 }], { duration: 200, easing: 'ease' })
+    fade.current = inner.animate([{ opacity: .45 }, { opacity: 1 }], { duration: 200, easing: 'ease', fill: 'backwards' })
     fade.current.id = 'account-stage-fade'
     if (Math.abs(from - height) < 1) return
     heightMotion.current = outer.animate([
       { height: `${from}px`, overflow: 'clip' }, { height: `${height}px`, overflow: 'clip' },
-    ], { duration: 250, easing: 'ease' })
+    ], { duration: 250, easing: 'ease', fill: 'backwards' })
     heightMotion.current.id = 'account-stage-height'
   }, [stage, revision])
 

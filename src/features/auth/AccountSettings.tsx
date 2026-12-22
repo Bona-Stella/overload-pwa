@@ -69,10 +69,13 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
     }
   }, [controller, monitorProof])
   const changing = !!action
-  const changingEmail = action === 'change' && (recent || state.pending === 'proof-verify' && !!account.challenge?.changeEmail)
+  const changingEmail = action === 'change' && (recent || state.pending === 'email-change-request' ||
+    (state.pending === 'proof-verify' || state.pending === 'email-change-cancel') && !!account.challenge?.changeEmail)
   const challenge = account.challenge?.changeEmail && !changingEmail ? null : account.challenge
-  const stage = !changing && !proofOnly ? 'methods' : !proofOnly && recent && action === 'link' ? 'google-link'
-    : !proofOnly && recent && action === 'unlink' ? 'google-unlink' : challenge
+  const connectingGoogle = action === 'link' && (recent || state.pending === 'link' || state.pending === 'link-navigation')
+  const disconnectingGoogle = action === 'unlink' && (recent || state.pending === 'identity-unlink')
+  const stage = !changing && !proofOnly ? 'methods' : !proofOnly && connectingGoogle ? 'google-link'
+    : !proofOnly && disconnectingGoogle ? 'google-unlink' : challenge
       ? challenge.changeEmail ? 'change-code' : 'proof-code' : changingEmail ? 'change-email' : 'proof-request'
   const challengeId = challenge?.id
   const [entry, setEntry] = useState({ challengeId, code: '' })
@@ -89,20 +92,18 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - clock) / 1000)) : 0
   const validEmail = nativeEmailValid && isLoginEmail(email.trim())
   const verifyDisabled = busy || !remaining || verifyWait > 0 || !!challenge?.verificationUnavailable
-  const clear = () => setCode('')
+  const clear = () => setEntry(current => current.challengeId === challengeId ? { challengeId, code: '' } : current)
   const cancel = () => {
-    clear()
     void controller?.cancelAction().then(done => {
-      if (!done) return
+      if (!done) { clear(); return }
       setEmail('')
       if (proofOnly) onBack?.()
     })
   }
   const request = () => {
     if (busy || waitSeconds > 0 || changingEmail && !challenge?.changeEmail && !validEmail) return
-    clear()
-    if (changingEmail) void controller?.requestEmailChange(challenge?.changeEmail ?? email)
-    else void controller?.requestEmailProof()
+    if (changingEmail) void controller?.requestEmailChange(challenge?.changeEmail ?? email).then(clear)
+    else void controller?.requestEmailProof().then(clear)
   }
   const waitSeconds = changingEmail ? changeWait : wait
   const google = account.identities.some(identity => identity.provider === 'google')
@@ -184,9 +185,9 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
           event.preventDefault()
           if (!challenge) { request(); return }
           if (verifyDisabled || code.length !== 6) return
-          clear()
           void controller?.verifyEmailProof(code).then(verified => {
             if (verified && challenge.changeEmail) setEmail('')
+            if (!verified) clear()
           })
         }}>
           <h2 className={styles.authTitle}>{changingEmail ? '이메일 변경' : '이메일 재인증'}</h2>

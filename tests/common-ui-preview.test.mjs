@@ -224,6 +224,19 @@ async function openPreview() {
       const enabled = label => evaluate(`[...document.querySelectorAll('button')].some(b => b.innerText.trim() === ${JSON.stringify(label)} && !b.disabled && b.getAttribute('aria-disabled') !== 'true')`)
       const show = message => waitFor(() => evaluate(`document.body.innerText.includes(${JSON.stringify(message)})`), message)
       if (focus === 'auth-motion') {
+        await evaluate(`(() => {
+          window.accountMotionStarts = []
+          const animate = Element.prototype.animate
+          Element.prototype.animate = function (frames, options) {
+            const result = animate.call(this, frames, options)
+            if (this.closest('[data-account-stage]') && [200, 250].includes(options?.duration)) {
+              accountMotionStarts.push({ duration: options.duration, fill: result.effect.getTiming().fill,
+                opacity: Number(getComputedStyle(this).opacity), height: this.getBoundingClientRect().height,
+                first: frames[0], pending: result.pending })
+            }
+            return result
+          }
+        })()`)
         const stage = () => evaluate("document.querySelector('[data-account-stage]')?.dataset.accountStage")
         const animations = () => evaluate("document.getAnimations().filter(a => a.id.startsWith('account-stage-')).map(a => [a.id, a.effect.getTiming().duration])")
         const settled = () => waitFor(async () => !(await animations()).length, 'account stage settled')
@@ -235,9 +248,29 @@ async function openPreview() {
         const move = async (label, next, reduced = false) => {
           await settled()
           const before = await geometry()
+          const source = await stage()
+          await evaluate(`(() => {
+            window.accountMotionStarts = []
+            window.accountFrames = []
+            const sample = () => {
+              const node = document.querySelector('[data-account-stage]')
+              accountFrames.push({ stage: node.dataset.accountStage, height: node.getBoundingClientRect().height,
+                opacity: Number(getComputedStyle(node.firstElementChild).opacity) })
+              window.accountFrame = requestAnimationFrame(sample)
+            }
+            sample()
+          })()`)
           await click(label)
           await waitFor(async () => await stage() === next, next)
           const running = await animations()
+          const starts = await evaluate('window.accountMotionStarts')
+          if (!reduced) {
+            const opacity = starts.find(start => start.duration === 200)
+            assert.ok(opacity && Math.abs(opacity.opacity - Number(opacity.first.opacity)) < .03, JSON.stringify(starts))
+            const height = starts.find(start => start.duration === 250)
+            if (height) assert.ok(Math.abs(height.height - before.height) < 1, JSON.stringify(starts))
+            assert.ok(starts.every(start => start.fill === 'backwards'), JSON.stringify(starts))
+          }
           assert.equal(running.some(([id, duration]) => id === 'account-stage-fade' && duration === 200), !reduced)
           const during = await geometry()
           if (!reduced && Math.abs(before.height - during.natural) > 1) {
@@ -246,6 +279,17 @@ async function openPreview() {
           }
           await settled()
           const after = await geometry()
+          await evaluate('new Promise(resolve => requestAnimationFrame(resolve))')
+          const frames = await evaluate('cancelAnimationFrame(window.accountFrame); window.accountFrames')
+          assert.deepEqual([...new Set(frames.map(frame => frame.stage))], [source, next])
+          let lastHeight = before.height, lastOpacity = .45
+          for (const frame of frames.filter(frame => frame.stage === next)) {
+            assert.ok(frame.opacity + .01 >= lastOpacity, 'opacity must never flash back to a darker frame')
+            assert.ok(after.height >= before.height ? frame.height + 1 >= lastHeight : frame.height - 1 <= lastHeight,
+              'height must move in one direction without jumping back')
+            lastHeight = frame.height
+            lastOpacity = frame.opacity
+          }
           assert.ok(Math.abs(after.height - after.natural) < 1)
           assert.ok(Math.abs(after.devices - before.devices - (after.height - before.height)) < 1)
         }
@@ -319,6 +363,35 @@ async function openPreview() {
         await choose('account-no-proof')
         await move('이메일 변경', 'proof-request', true)
         await move('취소', 'methods', true)
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+        await send('Page.navigate', { url: url + '?authAccount=1&scenario=proof-code&slowAccount=1' })
+        await show('이메일 재인증')
+        const checkPendingCode = async (label, value) => {
+          const before = await geometry()
+          await click(label)
+          await waitFor(() => evaluate("document.querySelector('section[aria-label=\"계정 설정\"]').getAttribute('aria-busy') === 'true'"), 'pending authentication')
+          assert.equal(await evaluate("document.getElementById('account-code').value"), value)
+          assert.equal(await stage(), 'proof-code')
+          assert.deepEqual(await animations(), [])
+          assert.ok(Math.abs((await geometry()).height - before.height) < 1)
+        }
+        await fill('#account-code', '000000')
+        await checkPendingCode('확인', '000000')
+        await show('코드가 맞지 않거나 만료됐습니다.')
+        await fill('#account-code', '123456')
+        await checkPendingCode('확인', '123456')
+        assert.ok(await evaluate("document.querySelector('#auth-feedback')?.textContent.includes('코드가 맞지 않거나 만료됐습니다.')"))
+        await waitFor(async () => await stage() === 'change-email', 'verified email change')
+        await settled()
+        for (const [scenario, button, destination] of [['proof-resend', '인증코드 재전송', 'proof-code'], ['proof-code', '취소', 'methods']]) {
+          await choose(scenario)
+          await fill('#account-code', '654321')
+          await checkPendingCode(button, '654321')
+          await waitFor(() => evaluate("document.querySelector('section[aria-label=\"계정 설정\"]').getAttribute('aria-busy') === 'false'"), 'account request completed')
+          assert.equal(await stage(), destination)
+          if (destination === 'proof-code') assert.equal(await evaluate("document.getElementById('account-code').value"), '')
+          await settled()
+        }
         assert.deepEqual(requests, [])
         assert.deepEqual(exceptions, [])
         return

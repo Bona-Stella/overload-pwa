@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.72', date: '2026-12-22', notes: [
+    { title: '계정 설정', items: ['인증 결과를 기다리는 동안 현재 입력과 카드가 유지되고, 다음 인증 단계가 부드럽게 표시돼요.'] },
+  ] },
   { version: '0.15.71', date: '2026-12-22', notes: [
     { title: '계정 설정', items: ['이메일 변경과 Google 연결·해제의 인증 단계를 빠르게 오갈 때도 카드의 크기가 자연스럽게 변해요.'] },
   ] },

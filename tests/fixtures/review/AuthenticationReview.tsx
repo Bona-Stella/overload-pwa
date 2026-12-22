@@ -118,7 +118,7 @@ function sample(scenario: Scenario, now: number): AuthState {
 
 // This adapter changes only the React state of this preview tab. It does not
 // construct an AuthApi, AuthController, storage client, or navigation request.
-export function AuthenticationReviewContent({ initial = 'login', onBack }: { initial?: Scenario; onBack: () => void }) {
+export function AuthenticationReviewContent({ initial = 'login', onBack, responseDelay = 0 }: { initial?: Scenario; onBack: () => void; responseDelay?: number }) {
   const [scenario, setScenario] = useState<Scenario>(initial)
   const [state, setState] = useState(() => sample(initial, Date.now()))
   const [now, setNow] = useState(Date.now)
@@ -142,6 +142,11 @@ export function AuthenticationReviewContent({ initial = 'login', onBack }: { ini
   const update = (patch: Partial<AuthState>) => setState(current => ({ ...current, ...patch, updatedAt: Date.now() }))
   const updateAccount = (patch: Partial<AuthState['account']>, outer: Partial<AuthState> = {}) =>
     setState(current => ({ ...current, ...outer, account: { ...current.account, ...patch }, updatedAt: Date.now() }))
+  const waitForAccount = async (pending: AuthState['pending']) => {
+    if (!responseDelay) return
+    update({ pending })
+    await new Promise<void>(resolve => { timer.current = window.setTimeout(resolve, responseDelay) })
+  }
   const link = () => {
     updateAccount({ action: 'link', challenge: null,
       contact: { status: 'VERIFIED', maskedEmail: 'r•••@e•••.test', emailProof: proof(now) } }, { pending: 'link', issue: null })
@@ -151,7 +156,11 @@ export function AuthenticationReviewContent({ initial = 'login', onBack }: { ini
   }
   const fakeAccount: AccountActions = {
     refreshAccountEmailProof: async () => {},
-    cancelAction: async () => { updateAccount({ action: undefined, challenge: null, verifyAt: 0, unlink: null }, { issue: null }); return true },
+    cancelAction: async () => {
+      await waitForAccount('email-change-cancel')
+      updateAccount({ action: undefined, challenge: null, verifyAt: 0, unlink: null }, { issue: null, pending: null })
+      return true
+    },
     closeAccount: () => choose('login'),
     openAccount: async () => choose('account'),
     dismissAccountSuccess: () => update({ accountSuccess: undefined }),
@@ -159,20 +168,27 @@ export function AuthenticationReviewContent({ initial = 'login', onBack }: { ini
       if (action === 'link' && (state.account.contact?.emailProof?.validUntil ?? 0) > now) { link(); return }
       updateAccount({ action, challenge: null, unlink: action === 'unlink' ? { userId, identity: google } : null }, { issue: null })
     },
-    requestEmailProof: async () => updateAccount({ challenge: { id: challengeId + ':' + ++challengeRevision.current, expiresAt: now + 300_000 },
-      resendAt: now + 60_000, resendLimited: false }, { issue: null }),
-    requestEmailChange: async address => updateAccount({ challenge: { id: challengeId + ':' + ++challengeRevision.current, changeEmail: address, expiresAt: now + 300_000 },
-      changeResendAt: now + 60_000, changeResendLimited: false }, { issue: null }),
+    requestEmailProof: async () => {
+      await waitForAccount('proof-request')
+      updateAccount({ challenge: { id: challengeId + ':' + ++challengeRevision.current, expiresAt: now + 300_000 },
+        resendAt: now + 60_000, resendLimited: false }, { issue: null, pending: null })
+    },
+    requestEmailChange: async address => {
+      await waitForAccount('email-change-request')
+      updateAccount({ challenge: { id: challengeId + ':' + ++challengeRevision.current, changeEmail: address, expiresAt: now + 300_000 },
+        changeResendAt: now + 60_000, changeResendLimited: false }, { issue: null, pending: null })
+    },
     verifyEmailProof: async code => {
-      if (code !== '123456') { update({ issue: issue('OTP_INVALID', 401) }); return false }
+      await waitForAccount('proof-verify')
+      if (code !== '123456') { update({ issue: issue('OTP_INVALID', 401), pending: null }); return false }
       if (state.account.challenge?.changeEmail) {
         updateAccount({ action: undefined, challenge: null, contact: {
           status: 'VERIFIED', maskedEmail: 'n•••@e•••.test', emailProof: proof(now),
-        } }, { issue: null, accountSuccess: { id: Date.now(), message: '이메일을 변경했어요.' } })
+        } }, { issue: null, pending: null, accountSuccess: { id: Date.now(), message: '이메일을 변경했어요.' } })
         return true
       }
       if (state.account.action === 'link') { link(); return true }
-      updateAccount({ challenge: null, contact: { status: 'VERIFIED', maskedEmail: 'r•••@e•••.test', emailProof: proof(now) } }, { issue: null })
+      updateAccount({ challenge: null, contact: { status: 'VERIFIED', maskedEmail: 'r•••@e•••.test', emailProof: proof(now) } }, { issue: null, pending: null })
       return true
     },
     confirmGoogle: async () => updateAccount({ action: undefined, identities: [...identities], unlink: null }, {
@@ -224,6 +240,6 @@ export default function AuthenticationReview() {
       <Button aria-pressed={theme === 'normal'} onClick={() => setTheme('normal')}>일반</Button>
       <Button aria-pressed={theme === 'deload'} onClick={() => setTheme('deload')}>디로딩</Button>
     </div>
-    <AuthenticationReviewContent initial={initial} onBack={() => { location.href = './common-ui-preview.html' }} />
+    <AuthenticationReviewContent initial={initial} responseDelay={query.has('slowAccount') ? 500 : 0} onBack={() => { location.href = './common-ui-preview.html' }} />
   </AppShell>
 }

@@ -563,7 +563,9 @@ export class AuthController {
     }
   }
 
-  private accountPatch(patch: Partial<AccountState>) { this.set({ account: { ...this.state.account, ...patch } }) }
+  private accountPatch(patch: Partial<AccountState>, outer?: Partial<Omit<AuthState, 'account'>>) {
+    this.set({ ...outer, account: { ...this.state.account, ...patch } })
+  }
   private async finish() {
     this.running = false; this.set({ pending: null })
     if (this.resumePending) { this.resumePending = false; await this.restore(this.resumeFlow) }
@@ -832,7 +834,7 @@ export class AuthController {
     const account = this.state.account
     if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !account.loaded || !account.contact || this.now() < account.resendAt) return
     const expected = this.state.userId, generation = this.generation, started = this.now()
-    this.running = true; this.set({ pending: 'proof-request', issue: null, notice: '' })
+    this.running = true; this.set({ pending: 'proof-request', notice: '' })
     try {
       await this.prepareWrite(expected, generation)
       // Re-read the server-owned recipient. No address or login identity is sent in the OTP body.
@@ -842,8 +844,9 @@ export class AuthController {
       const resend = this.otpResend(result)
       await this.owner(expected, generation)
       this.accountPatch({ contact, challenge: { id: result.challengeId,
-        expiresAt: started + 300_000, localCode: result.localCode }, ...resend })
-      this.set({ notice: result.localCode ? '서버에 설정한 6자리 테스트 코드를 입력해 주세요.' : '인증코드를 보냈습니다. 메일함을 확인해 주세요.' })
+        expiresAt: started + 300_000, localCode: result.localCode }, ...resend }, {
+        issue: null, notice: result.localCode ? '서버에 설정한 6자리 테스트 코드를 입력해 주세요.' : '인증코드를 보냈습니다. 메일함을 확인해 주세요.',
+      })
     } catch (error) {
       this.accountPatch({ challenge: account.challenge && invalidatesIssuedCode(error)
         ? { ...account.challenge, verificationUnavailable: true } : account.challenge,
@@ -865,7 +868,7 @@ export class AuthController {
       return
     }
     this.running = true
-    this.set({ pending: 'email-change-request', issue: null, notice: '' })
+    this.set({ pending: 'email-change-request', notice: '' })
     this.accountPatch({ unlink: null })
     try {
       await this.prepareWrite(userId, generation)
@@ -873,8 +876,9 @@ export class AuthController {
       const resend = this.otpResend(result)
       await this.owner(userId, generation)
       this.accountPatch({ challenge: { id: result.challengeId, changeEmail: email, expiresAt: started + 300_000 },
-        changeResendAt: resend.resendAt, changeResendLimited: resend.resendLimited })
-      this.set({ notice: '새 이메일로 보낸 인증코드를 입력해 주세요.' })
+        changeResendAt: resend.resendAt, changeResendLimited: resend.resendLimited }, {
+        issue: null, notice: '새 이메일로 보낸 인증코드를 입력해 주세요.',
+      })
     } catch (error) {
       const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
       const resend = this.otpResend(e)
@@ -891,13 +895,12 @@ export class AuthController {
     const { userId, status, account } = this.state
     if (this.running || status !== 'authenticated' || !userId || !account.loaded) return false
     const reset = () => {
-      this.accountPatch({ action: undefined, unlink: null, challenge: null, verifyAt: 0 })
-      this.set({ issue: null, notice: '' })
+      this.accountPatch({ action: undefined, unlink: null, challenge: null, verifyAt: 0 }, { issue: null, notice: '' })
       return true
     }
     if (!account.challenge) return reset()
     this.running = true
-    this.set({ pending: 'email-change-cancel', issue: null, notice: '' })
+    this.set({ pending: 'email-change-cancel', notice: '' })
     try {
       await this.prepareWrite(userId, this.generation)
       if (account.challenge.changeEmail) await this.api.cancelEmailChange()
@@ -914,7 +917,7 @@ export class AuthController {
     if (this.now() >= challenge.expiresAt) { this.set({ issue: authIssue(new AuthError('CODE_EXPIRED')) }); return }
     const expected = this.state.userId, generation = this.generation
     let consumed = false, startLink = false
-    this.running = true; this.set({ pending: 'proof-verify', issue: null, notice: '' })
+    this.running = true; this.set({ pending: 'proof-verify', notice: '' })
     try {
       await this.prepareWrite(expected, generation)
       if (challenge.changeEmail) await this.api.verifyEmailChange(challenge.changeEmail, challenge.id, code)
@@ -928,7 +931,7 @@ export class AuthController {
       // Publish the confirmed destination together. The consumed code stays locked
       // while account details are being checked, without exposing a request form.
       this.accountPatch({ ...details, loaded: true, challenge: null, verifyAt: 0,
-        action: challenge.changeEmail ? undefined : this.state.account.action })
+        action: challenge.changeEmail ? undefined : this.state.account.action }, { issue: null })
       if (!challenge.changeEmail) startLink = account.action === 'link' && this.state.account.action === 'link' && this.state.accountOpen
       this.accountSucceeded(challenge.changeEmail ? '이메일을 변경했어요.' :
         '이메일 재인증을 완료했습니다.')
@@ -944,8 +947,9 @@ export class AuthController {
         this.api.clearCsrf()
         try {
           const details = await this.accountDetails(expected, generation)
-          this.accountPatch({ ...details, loaded: true, challenge: null, action: undefined })
-          this.set({ issue: { code: 'EMAIL_CHANGE_UNCONFIRMED', message: '변경 요청 결과를 확인하지 못했어요. 현재 이메일을 확인해 주세요.' } })
+          this.accountPatch({ ...details, loaded: true, challenge: null, action: undefined }, {
+            issue: { code: 'EMAIL_CHANGE_UNCONFIRMED', message: '변경 요청 결과를 확인하지 못했어요. 현재 이메일을 확인해 주세요.' },
+          })
         } catch (readError) {
           this.accountPatch({ loaded: false, identities: [], contact: null, challenge: null })
           this.accountFailure(readError)
@@ -984,15 +988,19 @@ export class AuthController {
         return
       }
       await this.api.unlinkIdentity(selected.identity)
-      await this.readAccount(userId, generation)
-      if (this.state.account.identities.some(value => value.provider === 'google')) throw new AuthError('RESPONSE_INVALID')
-      this.accountPatch({ action: undefined, unlink: null })
+      const details = await this.accountDetails(userId, generation)
+      if (details.identities.some(value => value.provider === 'google')) throw new AuthError('RESPONSE_INVALID')
+      this.accountPatch({ ...details, loaded: true, action: undefined, unlink: null })
       this.accountSucceeded('Google 계정 연결을 해제했어요.')
     } catch (error) {
       if (!(error instanceof AuthError && error.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED')) {
-        this.accountPatch({ action: undefined, unlink: null })
-        try { await this.readAccount(userId, generation) }
-        catch (readError) { this.accountFailure(readError); return }
+        try {
+          const details = await this.accountDetails(userId, generation)
+          this.accountPatch({ ...details, loaded: true, action: undefined, unlink: null })
+        } catch (readError) {
+          this.accountPatch({ action: undefined, unlink: null })
+          this.accountFailure(readError); return
+        }
       }
       this.accountFailure(error)
     } finally { if (!navigating) await this.finish() }

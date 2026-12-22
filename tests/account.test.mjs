@@ -33,6 +33,11 @@ test('account verification keeps the OTP stage until confirmed account details a
       f.api.requestEmailChange = async () => ({ challengeId: CHALLENGE })
       await f.controller.requestEmailChange('new@example.test')
     }
+    const wrongCode = async () => { throw new AuthError('OTP_INVALID', 401) }
+    if (change) f.api.verifyEmailChange = wrongCode
+    else f.api.verifyEmailProof = wrongCode
+    await f.controller.verifyEmailProof('000000')
+    assert.equal(f.controller.getSnapshot().issue.code, 'OTP_INVALID')
     const hold = gate(), entered = gate()
     const contact = f.api.contact
     const verifyWithReadDelay = async () => {
@@ -47,12 +52,14 @@ test('account verification keeps the OTP stage until confirmed account details a
     await entered.promise
     assert.equal(f.controller.getSnapshot().pending, 'proof-verify')
     assert.equal(f.controller.getSnapshot().account.challenge.id, CHALLENGE)
+    assert.equal(f.controller.getSnapshot().issue.code, 'OTP_INVALID')
     hold.resolve()
     assert.equal(await verifying, true)
     unsubscribe()
     f.api.contact = contact
     assert.ok(snapshots.every(account => account.challenge || (change ? !account.action : account.contact.emailProof)))
     assert.equal(f.controller.getSnapshot().account.challenge, null)
+    assert.equal(f.controller.getSnapshot().issue, null)
     assert.equal(f.controller.getSnapshot().account.action, change ? undefined : 'change')
   }
 })

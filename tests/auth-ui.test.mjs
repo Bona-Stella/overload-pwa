@@ -258,6 +258,20 @@ test('account presents only one email and one Google action, with no persistent 
   }
 })
 
+test('proof expiry keeps the submitted account step visible until its pending request settles', () => {
+  const contact = { status: 'VERIFIED', maskedEmail: 'a•••@e•••.test', emailProof: { validUntil: NOW } }
+  const identities = [{ id: ID, provider: 'email' }]
+  const challenge = { id: ID, changeEmail: 'new@example.test', expiresAt: NOW + 300_000 }
+  const change = { contact, identities, action: 'change', challenge }
+  for (const pending of ['email-change-request', 'proof-verify', 'email-change-cancel']) {
+    assert.match(accountHtml(change, { pending }), /data-account-stage="change-code"/)
+  }
+  assert.match(accountHtml(change), /data-account-stage="proof-request"/)
+  assert.match(accountHtml({ contact, identities, action: 'change' }, { pending: 'email-change-request' }), /data-account-stage="change-email"/)
+  assert.match(accountHtml({ contact, identities, action: 'link' }, { pending: 'link-navigation' }), /data-account-stage="google-link"/)
+  assert.match(accountHtml({ contact, identities, action: 'unlink' }, { pending: 'identity-unlink' }), /data-account-stage="google-unlink"/)
+})
+
 test('account issued-code limits distinguish resend from verification and remove the Google confirmation', () => {
   const contact = { status: 'VERIFIED', maskedEmail: 'a•••@e•••.test', emailProof: { validUntil: NOW + 600_000 } }
   const identities = [{ id: ID, provider: 'email' }]
