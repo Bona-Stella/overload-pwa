@@ -89,7 +89,7 @@ export function SettingsReview({ route, alerts, onAlerts, onRestExitGuard, takeR
       if (values?.rest) setRest(current => ({ ...current, rest: values.rest ?? current.rest }))
       return null
     }} />}
-    {view === 'alerts' && alerts && onAlerts && <RestAlertSettings alerts={alerts} onChange={onAlerts} onBack={back} review />}
+    {view === 'alerts' && alerts && onAlerts && <RestAlertSettings alerts={alerts} onChange={onAlerts} onBack={back} canTestRest={tier === 'TEST'} review />}
     <DeloadSettingsReview key={tier} tier={tier} open={view === 'deload'} onBack={back}
       onExitGuard={onRestExitGuard} onReturn={onDeloadReturn} />
     {logoutOpen && <Dialog title="로그아웃할까요?" tone="warning" onClose={() => setLogoutOpen(false)}>

@@ -12,7 +12,7 @@ import { readWithDeadline } from '../../app/read-deadline.ts'
 import { boundaryError } from '../home/load.ts'
 import type { WorkoutApi } from '../workout-online/api.ts'
 import { localStoreErrorMessage } from '../workout-online/storage.ts'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { draftSaveFailure } from '../../components/common-ui/message-copy.ts'
@@ -42,7 +42,8 @@ import { WorkoutActionError } from './action-error.ts'
 import type { WorkoutActionFailure } from './action-error.ts'
 import { cardioCompletionInput, setCompletionInput } from './completion-input.ts'
 import { useRestAudio, useRestTimerAudio } from '../workout-flow/useRestAudio.ts'
-import { useRestTestMode } from '../workout-flow/useRestTestMode.ts'
+import { AuthContext } from '../auth/context.ts'
+import { readRestTestMode } from '../workout-flow/useRestTestMode.ts'
 import { useCardioEstimate } from '../settings/useCardioEstimate.ts'
 import { defaultRestAlerts, restAlertPreferences, restAlertVisual } from '../workout-flow/rest-alerts.ts'
 import styles from '../workout-flow/WorkoutFlow.module.css'
@@ -90,9 +91,9 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   const manualEndPending = useRef(false)
   const action = useRef(false), clock = useRef<HTMLDivElement>(null)
   const workout = state.workout
-  const [testMode] = useRestTestMode(workout)
+  const authController = useContext(AuthContext)?.controller
   const preferences = workout && settings?.userId === workout.userId && settings.dataGeneration === workout.dataGeneration ? settings : undefined
-  const alerts = restAlertPreferences(preferences?.alerts, testMode)
+  const alerts = restAlertPreferences(preferences?.alerts, false)
   const [estimateCardio] = useCardioEstimate(workout?.userId ?? null)
   const feedback = useSuccessToast(workout && visible ? workout.sessionId + ':' + workout.currentExerciseId : null)
   const showFeedback = feedback.show
@@ -390,7 +391,8 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
         throw new WorkoutActionError('입력값이 변경됐어요. 현재 값을 확인한 뒤 완료해 주세요.')
       }
       model.editDraft(w, id, ordinal, draft)
-      model.completeSet(w, id, ordinal, at, createSetId, alerts, preferences?.rest)
+      const testMode = readRestTestMode(w, authController?.getSnapshot())
+      model.completeSet(w, id, ordinal, at, createSetId, { ...alerts, testMode }, preferences?.rest)
     }, ordinal).then(saved => {
       if (saved && controller.getSnapshot().workout?.currentExerciseId === id) setCompletedScroll({ exerciseId: id, top: completionTop })
     })

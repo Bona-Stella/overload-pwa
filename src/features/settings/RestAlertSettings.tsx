@@ -83,8 +83,8 @@ function FlashPreview({ alerts, seconds, running }: { alerts: RestAlerts; second
   </div>
 }
 
-export function RestAlertSettings({ alerts, onChange, onBack, review = false, locked = false, children }: {
-  alerts: RestAlerts; onChange: (next: RestAlerts) => boolean | void; onBack: () => void; review?: boolean; locked?: boolean; children?: ReactNode
+export function RestAlertSettings({ alerts, onChange, onBack, review = false, locked = false, canTestRest = false, children }: {
+  alerts: RestAlerts; onChange: (next: RestAlerts) => boolean | void; onBack: () => void; review?: boolean; locked?: boolean; canTestRest?: boolean; children?: ReactNode
 }) {
   const [volumeDraft, setVolumeDraft] = useState<number | null>(null)
   const [run, setRun] = useState<{ id: string; ends: number; alerts: RestAlerts } | null>(null)
@@ -216,11 +216,11 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false, lo
         <SettingsReveal open={alerts.middle}><Times label="휴식 종료 몇 초 전에 알릴까요?" options={REST_MIDDLE_OPTIONS} selected={alerts.middleAt} disabled={running} pending={locked}
           onSelect={middleAt => update({ middleAt })} /></SettingsReveal>
       </AlertSection>
-      <AlertSection title="휴식 테스트" checked={alerts.testMode} locked={running} pending={locked} onToggle={() => update({ testMode: !alerts.testMode })}>
+      {canTestRest && <AlertSection title="휴식 테스트" checked={alerts.testMode} locked={running} pending={locked} onToggle={() => update({ testMode: !alerts.testMode })}>
         <div className={styles.staticDescription}><p>켜면 실제 운동의 휴식 시간이 12초로 적용됩니다.</p></div>
-      </AlertSection>
+      </AlertSection>}
     </Card>
-    {saveIssue && <StatusNotice error>이 기기에서 휴식 테스트 설정을 저장하지 못했어요.</StatusNotice>}
+    {canTestRest && saveIssue && <StatusNotice error>이 기기에서 휴식 테스트 설정을 저장하지 못했어요.</StatusNotice>}
     {children}
     {running && previewDim ? <div className={styles.previewButtonSpace} /> : previewButton}
     {playIssue && <StatusNotice>이 브라우저에서 효과음을 재생하지 못했어요.</StatusNotice>}

@@ -33,7 +33,7 @@ export function AccountRestAlertSettings({ settings, hidden, locked, onRequest, 
   onBack: (guard?: RestExitGuard) => void
   onExitGuard?: (guard: RestExitGuard | null) => void
 }) {
-  const [testMode, saveTestMode] = useRestTestMode(settings)
+  const [testMode, saveTestMode, canTestRest] = useRestTestMode(settings)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saving, setSaving] = useState(false)
   const pending = useRef(false)
@@ -87,7 +87,7 @@ export function AccountRestAlertSettings({ settings, hidden, locked, onRequest, 
   }
   if (hidden) return null
   return <>
-    <RestAlertSettings alerts={preferences} onChange={change} locked={locked || saving}
+    <RestAlertSettings alerts={preferences} onChange={change} locked={locked || saving} canTestRest={canTestRest}
       onBack={() => onBack(canLeave)}>
       {draft?.issue && <StatusNotice error={draft.issue.tone !== 'warning' && !draft.issue.conflict}>{draft.issue.message}</StatusNotice>}
       {draft?.reviewed && <StatusNotice>최신 저장값은 {(Object.keys(draft.patch) as (keyof AccountRestAlerts)[])

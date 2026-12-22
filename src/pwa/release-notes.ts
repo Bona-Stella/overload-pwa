@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.62', date: '2026-12-22', notes: [
+    { title: '휴식 타이머 알림', items: ['공개 체험 계정을 포함한 TEST 계정에서 휴식 테스트를 사용할 수 있어요.'] },
+  ] },
+  { version: '0.15.61', date: '2026-12-22', notes: [
+    { title: '설정', items: ['휴식 테스트는 TEST 계정에서 사용할 수 있어요.', '설정의 공지사항 아이콘을 확성기로 바꿨어요.'] },
+  ] },
   { version: '0.15.60', date: '2026-12-22', notes: [
     { title: '사용 제조사 설정', items: ['선택한 제조사와 루틴에 쓰는 제조사를 위에 표시해요.', '제조사 선택 메뉴에서 설정을 열고 같은 운동 카드로 돌아올 수 있어요.'] },
   ] },

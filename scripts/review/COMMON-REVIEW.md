@@ -18,6 +18,12 @@ npm run review:common -- start --port 4175 --lan 192.168.0.9
 
 PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사용한다. 최초 실행 또는 명시적인 초기화 때 최신 스키마와 새 전용 표본을 적용한다. 게이트웨이 Node와 Spring Java는 호스트 프로세스이며 Spring·제어·DB 포트는 상태를 확인한다. 기존 실행 터미널을 유지한다. 소유 환경을 종료할 때는 다른 터미널에서 `npm run review:common -- stop`을 사용한다. 표준 스크립트는 게이트웨이와 Spring 및 자신이 시작한 DB 컨테이너만 중지하며 볼륨은 보존한다. 2026-12-02 V55 전환 당시의 4175 실행에는 기존 DB 중지 호출을 건너뛰는 실행별 보호가 적용됐다. [환경과 적용 이력](../../../overload-server/docs/engineering/test-environment.md#공통-4175)
 
+<a id="work02-e-review"></a>
+
+공개 DEMO 권한을 정정한 v0.15.62를 같은 PC·LAN에 반영했다. 양쪽 Spring Health UP, 최신 v0.15.62, 최소 지원 v0.15.37, Worker `609d3a2c78b8b7307f10fc3b`, 정적 자산 40개와 v0.15.61 진입 자산 2개의 해시를 확인했다. 휴식 테스트는 새 기기 저장 키에서 기본 OFF로 시작한다. Flyway V86의 운동·수행 세트·주간 일정 프리셋 지문은 교체 전후 일치했다.
+
+2026-12-22 WORK 02-E-01~02 검수본을 v0.15.60에서 v0.15.61로 교체했다. [PC 4175](http://127.0.0.1:4175/)와 [LAN HTTPS 4176](https://192.168.0.3:4176/)에서 Spring Health UP, Worker `d64aa0309afdb3772970763e`, 정적 자산 해시 40개와 직전 진입 자산 2개를 확인했다. 최소 지원 v0.15.37의 선택 업데이트이며 로컬 초기화가 필요 없다. 기존 Flyway V86과 운동 125건, 수행 세트 1,387건, 주간 일정 프리셋 3건의 교체 전후 지문이 일치했다. [구현 현황](../../docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)
+
 <a id="work02-d-review"></a>
 
 ## WORK 02-D-01~02 사용 제조사

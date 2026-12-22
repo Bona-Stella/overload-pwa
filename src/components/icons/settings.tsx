@@ -16,6 +16,7 @@ export const settingsIcons = { ...lineIcons({
   timer: "M9 2h6m-3 8v4m8-10-2 2M20 14a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z",
   bell: "M10 21h4M6 9a6 6 0 0 1 12 0v4l2 4H4l2-4V9ZM2 9a10 10 0 0 1 3-6m17 6a10 10 0 0 0-3-6",
   weight: equipmentWeightPath,
+  megaphone: "M3 10v4a1 1 0 0 0 1 1h5l10 4V5L9 9H4a1 1 0 0 0-1 1Zm6 5 2 5H8l-2-5m15-4v2",
   manufacturer: settingsGearPath,
   sliders: "M4 6h7m4 0h5m-9-2v4m-7 4h3m4 0h9m-9-2v4m-7 4h11m4 0h1m-5-2v4",
   upload: "M12 15V3m-4 4 4-4 4 4M5 16v4h14v-4",

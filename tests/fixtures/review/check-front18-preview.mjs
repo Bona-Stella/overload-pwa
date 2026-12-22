@@ -644,12 +644,13 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     await click('검토 메뉴')
     await click('설정 메인·휴식 타이머 알림')
     await shown('운동 이름과 별칭으로 검색')
+    const storedSettings = () => evaluate(`Object.entries(localStorage)`)
+    const beforeAlerts = await storedSettings()
     await click('휴식 타이머 알림')
-    await shown('휴식 테스트')
-    const settingsCache = `overload.workout-settings.v1:${scope.userId}:${scope.dataGeneration}`
-    assert.deepEqual(await evaluate(`Object.keys(localStorage)`), [settingsCache])
+    await shown('알림 미리보기')
+    assert.equal(await evaluate(`!!document.querySelector('[aria-label="휴식 테스트 설정"]')`), false)
+    assert.deepEqual(await storedSettings(), beforeAlerts)
     assert.deepEqual(await evaluate(`Object.keys(sessionStorage)`), [])
-    assert.equal(await evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(settingsCache)})).rest[0].seconds`), 150)
   }
   const layout = layouts.find(sample => sample.width === 393)
   layout.additionalRefreshScenarios = { ...layout.additionalRefreshScenarios, ...refreshCases }

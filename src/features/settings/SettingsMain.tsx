@@ -84,7 +84,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
       <SettingsRow icon="upload" title="루틴 내보내기" description="선택한 루틴을 JSON 파일로 저장" onClick={onRoutineExport} busy={busy} />
     </Card>
     {(onSupport || onNotices) && <Card className={styles.rows} aria-label="서비스 정보 메뉴">
-      {onNotices && <SettingsRow icon="bell" title="공지사항" description="서비스 운영 안내" onClick={onNotices} busy={busy} unread={unreadNotices} />}
+      {onNotices && <SettingsRow icon="megaphone" title="공지사항" description="서비스 운영 안내" onClick={onNotices} busy={busy} unread={unreadNotices} />}
       {onSupport && <SettingsRow icon="support" title="고객지원" description="문의, 도움말 및 서비스 정보" onClick={onSupport} busy={busy} wrapDescription />}
     </Card>}
     {onTerms && onPrivacy && <Card className={styles.rows} aria-label="서비스 문서">

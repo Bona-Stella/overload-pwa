@@ -8,7 +8,8 @@ import { localWorkout } from '../src/features/workout-local/validation.ts'
 import { workoutSaveStatus } from '../src/features/workout-local/save-status.ts'
 import { roundWeightToLoadStep } from '../src/features/workout-online/approval-weight.ts'
 import { cardioCompletionInput } from '../src/features/workout-local/completion-input.ts'
-import { session, bootstrap, SESSION_EXERCISE as E, EXERCISE, OTHER } from './fixtures/workout-online-data.mjs'
+import { readRestTestMode } from '../src/features/workout-flow/useRestTestMode.ts'
+import { session, deloadSession, bootstrap, SESSION_EXERCISE as E, EXERCISE, OTHER } from './fixtures/workout-online-data.mjs'
 const local=()=>createLocalWorkout(session(),bootstrap.settings)
 const state=w=>({workout:w,drafts:{},cardioDrafts:{},writable:true})
 const at=Date.parse(session().startedAt)+1000
@@ -88,6 +89,48 @@ test('only newly started rest uses the 12-second override and the configured ban
       assert.equal(w.restPolicy, undefined)
     }
     assert.ok(localWorkout(w))
+  }
+})
+test('rest creation reads the current account, tier and generation in general and deload workouts', t => {
+  const stored = new Map()
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true, value: { getItem: key => stored.get(key) ?? null },
+  })
+  t.after(() => {
+    if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage)
+    else delete globalThis.localStorage
+  })
+  for (const start of [session, deloadSession]) {
+    stored.clear()
+    const workout = createLocalWorkout(start())
+    const { userId, dataGeneration } = workout
+    const testAccount = { status: 'authenticated', userId, tier: 'TEST' }
+    const key = `overload.rest-test-mode.v2:${userId}:${dataGeneration}`
+    const publicDemo = { ...testAccount, publicDemoDeviceId: OTHER }
+    stored.set(`overload.rest-test-mode.v1:${userId}:${dataGeneration}`, 'true')
+    assert.equal(readRestTestMode(workout, testAccount), false)
+    assert.equal(readRestTestMode(workout, publicDemo), false)
+    stored.set(key, 'true')
+    const normal = bootstrap.settings.rest.find(band => workout.snapshot.appliedPlan.weightExercises[0].maxReps >= band.minReps
+      && (band.maxReps === null || workout.snapshot.appliedPlan.weightExercises[0].maxReps <= band.maxReps)).seconds
+    for (const [auth, seconds] of [
+      [testAccount, 12],
+      [{ ...testAccount, tier: 'FREE' }, normal],
+      [{ ...testAccount, tier: 'PLUS' }, normal],
+      [{ ...testAccount, tier: 'DEMO' }, normal],
+      [{ ...testAccount, tier: undefined }, normal],
+      [publicDemo, 12],
+      [{ ...testAccount, userId: OTHER }, normal],
+      [{ ...testAccount, status: 'anonymous' }, normal],
+      [testAccount, 12],
+    ]) {
+      const w = createLocalWorkout(start())
+      editDraft(w, E, 1, { reps: '8' })
+      completeSet(w, E, 1, at, undefined, { testMode: readRestTestMode(w, auth) }, bootstrap.settings.rest)
+      assert.equal(w.rests[E].seconds, seconds)
+    }
+    assert.equal(readRestTestMode({ ...workout, dataGeneration: '1' }, testAccount), false)
   }
 })
 test('a settings update applies to the next rest and finishing a newer set retires the earlier audio anchor', () => {
