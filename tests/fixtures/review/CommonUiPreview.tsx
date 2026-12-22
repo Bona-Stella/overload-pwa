@@ -39,6 +39,7 @@ const HomeCompletionPreview = lazy(() => import('./HomeCompletionPreview.tsx'))
 const RestAudioPreview = lazy(() => import('./RestAudioPreview.tsx'))
 const ErrorUxPreview = lazy(() => import('./ErrorUxPreview.tsx'))
 const RecordCardsPreview = lazy(() => import('./RecordCardsPreview.tsx'))
+const AuthenticationReview = lazy(() => import('./AuthenticationReview.tsx'))
 const refreshExamples = { success: '조회 성공', failure: '조회 실패', timeout: '응답 시간 초과' } as const
 type RefreshExample = keyof typeof refreshExamples
 
@@ -174,7 +175,7 @@ export default function CommonUiPreview() {
   }
   const fixture = query.get('fixture')
   const work03 = query.get('work03') === '1'
-  const Review = query.has('pwaAuth') ? PwaAuthReview : query.has('icons') ? IconCatalogPreview
+  const Review = query.has('authAccount') ? AuthenticationReview : query.has('pwaAuth') ? PwaAuthReview : query.has('icons') ? IconCatalogPreview
     : fixture === 'record-cards' ? RecordCardsPreview
     : query.has('dropdowns') ? DropdownFoundationPreview : query.has('controls') ? ControlFoundationPreview
       : query.has('front18') ? Front18Review : query.has('update') || query.has('updateFrame') ? PwaUpdateReview
@@ -262,7 +263,7 @@ function ComponentExamples() {
         <a href={href('front18=1&section=workout')}>운동 진행</a>
         <a href={href('deload=1')}>디로딩</a>
         <a href={href('update=1')}>앱 업데이트</a>
-        <a href={href('pwaAuth=1&auth=1')}>로그인·인증</a>
+        <a href={href('authAccount=1')}>로그인·인증·계정 설정</a>
         <a href={href('errors=1')}>오류 안내·복구</a>
       </nav>
       <div className={styles.controls}>

@@ -423,7 +423,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
 
     await send('Page.navigate', { url: url + '?pwaAuth=1&auth=1' })
     for (const [state, message] of [
-      ['sending', '인증코드를 보내는 중…'], ['verifying', '인증 중…'], ['google-moving', 'Google로 이동 중…'],
+      ['sending', '인증코드 요청 중…'], ['verifying', '인증 중…'], ['google-moving', 'Google로 이동 중…'],
       ['google-failed', 'Google 로그인을 완료하지 못했습니다.'], ['google-unconfirmed', 'Google 로그인 결과를 확인할 수 없습니다.'],
       ['unavailable', '연결을 확인해 주세요'],
     ]) {

@@ -1,4 +1,3 @@
-import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { navigateBack } from '../../app/navigation.ts'
 import { usePageRead } from '../../app/usePageRead.ts'
@@ -9,7 +8,7 @@ import { useConfirmation } from '../../components/useConfirmation.tsx'
 import { useDetailReturn } from '../history/useRecordDetailHistory.ts'
 import { HomeView } from '../home/HomePanel.tsx'
 import type { ActiveWorkoutProgress } from '../home/active-workout.ts'
-import { addDays, dateInZone, dayOfWeek, weekdays } from '../home/model.ts'
+import { addDays, dateInZone, dayOfWeek, dayStatus, weekdays } from '../home/model.ts'
 import { ScheduleEditor } from '../statistics/WeeklySchedulePanel.tsx'
 import { PresetMembership } from '../workout-online/PresetControls.tsx'
 import { RoutineDetail } from '../workout-online/RoutineDetail.tsx'
@@ -79,7 +78,6 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
   useLayoutEffect(() => {
     liveSwap.current = periodWritable && !inheritedLock ? swapRevision : null
   }, [inheritedLock, periodWritable, swapRevision])
-  const extension = today > period.recommendedEndDate
   const week = new Set(visibleDates)
   const assignments = plans.flatMap(plan => week.has(plan.plannedDate) && plan.routineId
     ? [{ dayOfWeek: dayOfWeek(plan.plannedDate), routineId: plan.routineId }] : [])
@@ -264,6 +262,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
     onNavigate={onRoutines} onOpenRoutine={open}
     onStart={async () => { if (todayPlan) onStart?.(todayPlan) }} onRetry={() => onRetryStart?.()}
     recentRows={recentRecords} recentFailed={records.sessionFailed}
+    overview={records.homeWeek} weekFailed={records.homeWeekFailed}
     issue={startIssue ?? null} action={action} attempt={!!onRetryStart} busy={busy}
     localReady={!!onStart || !!onRetryStart} canStart={periodWritable && !todayLocked && !!onStart}
     data={{ summaries: homeSummaries, routines: homeRoutines, schedule: { assignments: homeAssignments, version: period.version } }}
@@ -281,11 +280,12 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
       calendar: date => {
         const plan = byDate.get(date)
         const routineId = plan?.routineId && routineList.has(plan.routineId) ? plan.routineId : undefined
-        const mark = weekdays[dayOfWeek(date) - 1]
-        if (performed.has(date)) return { routineId, name: plan?.current.label, state: { mark: iconGlyphs.check, label: '운동 완료', kind: 'complete' } }
-        if (!plan) return { state: date < today ? { mark: extension ? mark : '–', label: '경과', kind: 'past' }
-          : { mark: extension ? mark : '–', label: '휴식', kind: 'rest' } }
-        return { routineId, name: plan.current.label, state: { mark, label: date < today ? '경과' : '예정', kind: 'planned' } }
+        const assessed = records.homeWeek?.plannedDays.find(day => day.date === date)
+        const historical = date < today ? assessed?.plan : null
+        const state = date < today ? dayStatus(assessed, date, today)
+          : plan ? { mark: '', label: '예정', kind: 'planned' } : { mark: '–', label: '휴식', kind: 'rest' }
+        return { routineId: historical && historical.id !== plan?.id ? undefined : routineId,
+          name: historical?.name ?? plan?.current.label, tag: historical ? historical.tag : plan?.current.tag, state }
       },
     }} />
 }

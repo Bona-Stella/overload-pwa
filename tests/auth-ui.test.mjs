@@ -6,7 +6,8 @@ import { test } from 'node:test'
 import ts from 'typescript'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { AuthController } from '../src/features/auth/controller.ts'
+import { AuthController, authIssue } from '../src/features/auth/controller.ts'
+import { AuthError } from '../src/features/auth/api.ts'
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -84,16 +85,21 @@ test('login uses the wordmark, Korean slogan, Google-first layout and legal link
 test('OTP uses one numeric/autofill field and displays the current validity and resend wait', () => {
   const state = { ...initial, resendAt: NOW + 60_000, challenge: { id: 'test', email: 'athlete@example.test', expiresAt: NOW + 300_000 } }
   const html = login(state)
-  for (const part of ['inputMode="numeric"', 'autoComplete="one-time-code"', 'maxLength="6"', '5:00', '60초 후 재전송', '이메일 주소 변경', '최대 5회 입력']) assert.ok(html.includes(part), part)
+  for (const part of ['inputMode="numeric"', 'autoComplete="one-time-code"', 'maxLength="6"', '5:00', '인증코드 재전송은 1분 후 가능해요', '이메일 입력으로', '최대 5회 입력']) assert.ok(html.includes(part), part)
+  assert.match(html, /<header[^>]*>[\s\S]*?<h1[^>]*>이메일 인증<\/h1>/)
   assert.match(login({ ...state, challenge: { ...state.challenge, expiresAt: NOW } }), /코드 만료/)
   assert.match(login({ ...state, pending: 'request' }), /인증코드를 보내는 중/)
 })
 test('request limit shows the exact minute and second countdown and releases resend at zero', () => {
   const state = { ...initial, resendLimited: true, resendAt: NOW + 872_000,
-    challenge: { id: null, email: 'athlete@example.test', expiresAt: NOW + 300_000 } }
+    challenge: { id: 'test', email: 'athlete@example.test', expiresAt: NOW + 300_000 } }
   const limited = login(state)
-  assert.match(limited, /지금은 더 요청할 수 없어요\./)
-  assert.match(limited, /14분 32초 후 다시 시도해 주세요\./)
+  assert.doesNotMatch(limited, /role="alert"|지금은 더 요청할 수 없어요/)
+  assert.match(limited, /인증코드 재전송은 14분 32초 후 가능해요/)
+  assert.doesNotMatch(limited.match(/<input[^>]*id="auth-code"[^>]*>/)?.[0] ?? '', /disabled/)
+  const initialLimit = login({ ...state, challenge: null })
+  assert.match(initialLimit, /지금은 더 요청할 수 없어요/)
+  assert.match(initialLimit, /14분 32초 후 다시 시도해 주세요/)
   assert.match(limited, /<button[^>]*disabled=""[^>]*>인증코드 재전송/)
   const released = login({ ...state, updatedAt: state.resendAt })
   assert.doesNotMatch(released, /지금은 더 요청할 수 없어요|<button[^>]*disabled=""[^>]*>인증코드 재전송/)
@@ -101,17 +107,18 @@ test('request limit shows the exact minute and second countdown and releases res
 })
 test('a stale interval tick cannot display 5:01 or a spurious 61-second resend delay', () => {
   const html = login({ ...initial, updatedAt: NOW + 500, resendAt: NOW + 60_500, challenge: { id: 'test', email: 'athlete@example.test', expiresAt: NOW + 300_500 } })
-  assert.match(html, /5:00/); assert.match(html, /60초 후 재전송/); assert.doesNotMatch(html, /5:01|61초 후/)
+  assert.match(html, /5:00/); assert.match(html, /인증코드 재전송은 1분 후 가능해요/); assert.doesNotMatch(html, /5:01|1분 1초 후/)
 })
-test('unaccepted requests never present an active code lifetime or enabled verification input', () => {
-  const html = login({ ...initial, challenge: { id: null, email: 'athlete@example.test', expiresAt: NOW + 300_000 } })
-  assert.match(html, /발송 완료 후 5분간 유효/); assert.doesNotMatch(html, /유효시간 5:00/)
-  assert.doesNotMatch(html, /이메일로 전송된 6자리 코드/)
-  assert.match(html, /disabled=""/)
+test('a rejected initial request keeps the email form with a single alert and its detail action', () => {
+  const html = login({ ...initial, issue: authIssue(new AuthError('REVIEW_ACCOUNT_ONLY', 403)) })
+  assert.match(html, /id="auth-email"/)
+  assert.doesNotMatch(html, /id="auth-code"|유효시간|최대 5회 입력/)
+  assert.equal([...html.matchAll(/role="alert"/g)].length, 1)
+  assert.match(html, /role="alert">[\s\S]*?오류 상세/)
 })
 test('verification Retry-After disables code input and shows a separate verification wait', () => {
   const html = login({ ...initial, verifyAt: NOW + 120_000, challenge: { id: 'test', email: 'athlete@example.test', expiresAt: NOW + 300_000 } })
-  assert.match(html, /120초 후 인증 가능/); assert.match(html, /disabled=""/)
+  assert.match(html, /2분 후 인증 가능/); assert.match(html, /disabled=""/)
 })
 test('authenticated UI is separated from demo data and identity-management preview actions', () => {
   const html = render({ ...initial, status: 'authenticated', userId: 'a-private-user' })
@@ -226,6 +233,7 @@ test('account presents only one email and one Google action, with no persistent 
     const identities = [{ id: ID, provider:'email' }, ...(linked ? [{ id:'other', provider:'google' }] : [])]
     const html = accountHtml({ contact, identities })
     assert.match(html, /이메일 변경/)
+    assert.equal((html.match(/data-positive="true"/g) ?? []).length, linked ? 2 : 1)
     assert.match(html, linked ? />Google 계정 연결 해제</ : />Google 계정 연결</)
     assert.doesNotMatch(html,/대표|이메일 재인증 상태|추가 연결|이메일 로그인 해제|oauth2/)
     const proof = accountHtml({ contact, identities, action:'change' })
@@ -238,10 +246,25 @@ test('account presents only one email and one Google action, with no persistent 
     const code = accountHtml({ contact:verified, identities, action:'change', changeResendAt:NOW+20000,
       challenge:{ id:ID, changeEmail:'private@example.test', expiresAt:NOW+300000 } })
     assert.match(code,/one-time-code/)
-    assert.match(code,/20초 후 재전송/)
+    assert.match(code,/인증코드 재전송은 20초 후 가능해요/)
     assert.match(code,/확인 및 변경/)
     assert.doesNotMatch(code,/private@example.test|새 이메일 주소/)
   }
+})
+
+test('account issued-code limits distinguish resend from verification and remove the Google confirmation', () => {
+  const contact = { status: 'VERIFIED', maskedEmail: 'a•••@e•••.test', emailProof: { validUntil: NOW + 600_000 } }
+  const identities = [{ id: ID, provider: 'email' }]
+  const change = { contact, identities, action: 'change', changeResendAt: NOW + 2_172_000, changeResendLimited: true,
+    challenge: { id: ID, changeEmail: 'new@example.test', expiresAt: NOW + 300_000 } }
+  const html = accountHtml(change)
+  assert.match(html, /인증코드 재전송은 36분 12초 후 가능해요/)
+  assert.doesNotMatch(html, /지금은 더 요청할 수 없어요/)
+  assert.doesNotMatch(html.match(/<input[^>]*id="account-code"[^>]*>/)?.[0] ?? '', /disabled/)
+  assert.match(accountHtml({ ...change, verifyAt: NOW + 60_000 }), /1분 후 확인/)
+  const link = accountHtml({ contact, identities, action: 'link' })
+  assert.doesNotMatch(link, /Google로 이동|다른 Google 계정/)
+  assert.match(link, /Google 연결을 준비하고 있어요/)
 })
 test('Google collision offers consent and a fixed masked recipient', () => {
   const html = login({ ...initial, signup:{ attemptId:ID,link:true,maskedEmail:'g•••@e•••.test' } })

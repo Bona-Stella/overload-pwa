@@ -65,9 +65,9 @@ function authExample(scenario: AuthCase, now: number, email = reviewEmail): Auth
   const limited = scenario === 'limited'
   const message = failed ? '발송 요청이 완료되지 않았습니다.' : limited ? '입력 제한에 도달했습니다. 안내된 시간이 지난 뒤 다시 시도해 주세요.' :
     scenario === 'wrong' ? '코드가 맞지 않거나 만료됐습니다. 받은 메일과 유효시간을 확인해 주세요.' : ''
-  const otp = ['sent', 'failed', 'wrong', 'expired', 'limited', 'resend', 'long', 'sending', 'verifying'].includes(scenario)
+  const otp = ['sent', 'wrong', 'expired', 'limited', 'resend', 'long', 'verifying'].includes(scenario)
   const challenge = !otp ? null : {
-    id: failed || scenario === 'sending' ? null : 'review-challenge',
+    id: 'review-challenge',
     email: scenario === 'long' ? `${'overload-review-'.repeat(4)}sets@training.example.test` : email,
     expiresAt: scenario === 'expired' ? now : now + 300_000,
   }
@@ -79,7 +79,7 @@ function authExample(scenario: AuthCase, now: number, email = reviewEmail): Auth
     userId: null, pending: scenario === 'sending' ? 'request' : scenario === 'verifying' ? 'verify'
       : scenario === 'google-moving' ? 'google' : scenario === 'checking' ? 'restore' : null,
     challenge, verifyAt: limited ? now + 120_000 : 0,
-    resendAt: limited ? now + 120_000 : scenario === 'sent' || failed ? now + 57_000 : 0,
+    resendAt: scenario === 'sent' || failed ? now + 57_000 : 0,
     issue, notice: '', updatedAt: now, accountOpen: false, account: emptyAccount(),
   }
 }
@@ -112,7 +112,8 @@ function AuthReview({ onBack, initialLegal }: { onBack: () => void; initialLegal
         <Button onClick={onBack}>검토 메뉴</Button>
       </div>
     </details>}
-    {state.status === 'anonymous' ? <LoginScreens key={reset} state={state} now={clock} hidden={!!legal} legalLinks={reviewLegalLinks} onLegal={setLegal} controller={{
+    {state.status === 'anonymous' ? <LoginScreens key={reset} state={state} now={clock} hidden={!!legal} legalLinks={reviewLegalLinks} onLegal={setLegal}
+      initialEmail={scenario === 'sending' || scenario === 'failed' ? reviewEmail : ''} controller={{
       requestOtp: async email => setState(authExample('sent', Date.now(), email.trim())),
       verifyOtp: async () => setState(current => ({ ...current, issue: authExample('wrong', Date.now()).issue })),
       cancelOtp: () => load('login'),

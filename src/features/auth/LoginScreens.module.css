@@ -10,7 +10,6 @@
 .screen > :global(#auth-feedback) p + p { margin-block-start: 4px; }
 .screen > :global(#auth-feedback), .otpIntro, .legal, .otpFooter { word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
 .backSlot { min-height: 48px; }
-.backSlot button.back { padding-inline: 0; color: var(--text-muted); }
 .brand { display: grid; justify-items: center; gap: 12px; text-align: center; margin-block: 18px 28px; }
 .brand img { width: min(100%, 250px); height: auto; display: block; }
 .brand p { color: var(--text-muted); font-size: 14px; }

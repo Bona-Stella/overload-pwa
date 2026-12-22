@@ -30,6 +30,38 @@ test('delivery rejects cross-origin, unknown challenges and other account reques
   const denied = await new Promise((resolve,reject)=>{const req=request(origin+'/__review/config',{headers:{Host:'foreign.invalid'}},res=>{res.resume();resolve(res.statusCode)});req.on('error',reject);req.end()}); assert.equal(denied,403)
 })
 
+test('live email forwards general OTP requests without exposing their challenge through the review mailbox', async t => {
+  const evidence = { reviewEmail: 'developer@overload.test', runId: 'live-run', instanceId: 'live-instance', backendPid: 123 }
+  const challengeId = 'a0000000-0000-4000-8000-000000000001'
+  let requests = 0
+  const upstream = createServer(async (req, res) => {
+    for await (const _chunk of req) { /* Drain the request. */ }
+    if (req.url === '/__v22_identity') {
+      res.writeHead(204, { 'X-V22-Run': evidence.runId, 'X-V22-Instance': evidence.instanceId,
+        'X-V22-Pid': '123', 'X-V22-Backend': evidence.backendOrigin }).end()
+      return
+    }
+    requests++
+    res.writeHead(202, { 'Content-Type': 'application/json' }).end(JSON.stringify({ challengeId, status: 'ACCEPTED' }))
+  })
+  await new Promise(done => upstream.listen(0, '127.0.0.1', done))
+  evidence.backendOrigin = evidence.browserControlOrigin = 'http://127.0.0.1:' + upstream.address().port
+  const origins = []
+  const handler = reviewAccess(evidence, origins, null, undefined, '123456', true)
+  const gateway = createServer((req, res) => { void handler(req, res, () => res.writeHead(404).end()).catch(() => res.writeHead(500).end()) })
+  await new Promise(done => gateway.listen(0, '127.0.0.1', done))
+  const origin = 'http://127.0.0.1:' + gateway.address().port
+  origins.push(origin)
+  t.after(() => { gateway.close(); gateway.closeAllConnections(); upstream.close(); upstream.closeAllConnections() })
+  const post = (path, payload, source = origin) => fetch(origin + path, { method: 'POST',
+    headers: { Origin: source, 'Content-Type': 'application/json', 'X-CSRF-TOKEN': 'fixture' }, body: JSON.stringify(payload) })
+  assert.equal((await post('/api/v1/auth/email-otp/request', { email: 'general@example.test' })).status, 202)
+  assert.equal(requests, 1)
+  assert.equal((await post('/__review/otp', { challengeId })).status, 403)
+  assert.equal((await post('/api/v1/auth/email-otp/request', { email: 'general@example.test' }, 'http://foreign.invalid')).status, 403)
+  assert.equal(requests, 1)
+})
+
 test('review clients share the Backend Retry-After without repeating OTP requests or blocking verification', async t => {
   const evidence = { reviewEmail: 'review@example.test', runId: 'unit-run', instanceId: 'unit-instance', backendPid: 123 }
   let requests = 0, verifications = 0

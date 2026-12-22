@@ -7,7 +7,7 @@ const USER='10000000-1111-4222-8333-000000000001', OTHER='20000000-1111-4222-833
 const ID='30000000-1111-4222-8333-000000000003', CANDIDATE='40000000-1111-4222-8333-000000000004', CHALLENGE='50000000-1111-4222-8333-000000000005'
 const json=(data,status=200,headers={})=>new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json',...headers}})
 const gate=()=>{let resolve;return {promise:new Promise(r=>resolve=r),resolve}}
-function fake(providers=['email'], initialContact={status:'VERIFIED',maskedEmail:'a•••@e•••.test',emailLoginLinked:false,emailProof:null}) {
+function fake(providers=['email'], initialContact={status:'VERIFIED',maskedEmail:'a•••@e•••.test',emailLoginLinked:false,emailProof:null}, navigate=()=>{throw Error('No navigation expected')}) {
   let now=1_800_000_000_000, session={userId:USER}, contact=initialContact
   const calls=[],routes=[]
   const api={
@@ -17,10 +17,48 @@ function fake(providers=['email'], initialContact={status:'VERIFIED',maskedEmail
     verifyEmailProof:async(...args)=>{calls.push(['verify',...args]);contact={status:'VERIFIED',maskedEmail:'a•••@e•••.test',emailLoginLinked:providers.includes('email'),emailProof:{verifiedAt:new Date(now).toISOString(),validUntil:now+600_000}}},
     logout:async()=>{calls.push('logout');session=null},
   }
-  const controller=new AuthController(api,()=>now,()=>{throw Error('No navigation expected')},path=>routes.push(path))
+  const controller=new AuthController(api,()=>now,navigate,path=>routes.push(path))
   return {api,controller,calls,routes,advance:ms=>now+=ms,setSession:value=>session=value,setContact:value=>contact=value}
 }
 async function open(f){await f.controller.start();await f.controller.openAccount()}
+
+test('Google linking starts immediately after valid proof and after fresh proof, once per intent', async () => {
+  for (const recent of [true, false]) {
+    const proof = recent ? { verifiedAt: new Date(1_800_000_000_000).toISOString(), validUntil: 1_800_000_600_000 } : null
+    const destinations = []
+    const f = fake(['email'], { status: 'VERIFIED', maskedEmail: 'a•••@e•••.test', emailProof: proof }, value => destinations.push(value))
+    let links = 0
+    f.api.startGoogleLink = async () => { links++; return 'https://accounts.google.com/o/oauth2/v2/auth?fixture=1' }
+    await open(f)
+    await f.controller.startSecurityAction('link')
+    if (!recent) {
+      assert.equal(links, 0)
+      await f.controller.requestEmailProof()
+      await f.controller.verifyEmailProof('123456')
+    }
+    assert.equal(links, 1)
+    assert.equal(destinations.length, 1)
+    assert.equal(f.controller.getSnapshot().pending, 'link-navigation')
+    await f.controller.startSecurityAction('link')
+    assert.equal(links, 1)
+    await f.controller.resume('account')
+    assert.equal(f.controller.getSnapshot().pending, null)
+    assert.equal(f.controller.getSnapshot().account.action, undefined)
+    assert.equal(links, 1)
+  }
+})
+
+test('email change rejects malformed addresses before calling the API', async () => {
+  const f = fake(['email'], { status:'VERIFIED',maskedEmail:'a•••@e•••.test',emailProof:{verifiedAt:new Date(1_800_000_000_000).toISOString(),validUntil:1_800_000_600_000} })
+  const sent = []
+  f.api.requestEmailChange = async address => { sent.push(address); return { challengeId: CHALLENGE } }
+  await open(f); await f.controller.startSecurityAction('change')
+  for (const value of ['', ' ', 'd', 'abc@', 'abc@gmail', 'a<>@gmail.com', 'a@-gmail.com', 'a'.repeat(255) + '@gmail.com'])
+    await f.controller.requestEmailChange(value)
+  assert.deepEqual(sent, [])
+  await f.controller.requestEmailChange('new@example.test')
+  assert.deepEqual(sent, ['new@example.test'])
+})
 
 test('refreshing current email proof removes revoked authority without sending a code', async () => {
   const proof = { verifiedAt: new Date(1_800_000_000_000).toISOString(), validUntil: 1_800_000_600_000 }

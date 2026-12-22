@@ -10,7 +10,7 @@ export function reviewAccountRequest(path, method, body, email) {
   if (method !== 'POST' || !['/api/v1/auth/email-otp/request', '/api/v1/auth/email-otp/verify'].includes(path)) return true
   try { return JSON.parse(body.toString()).email === email } catch { return false }
 }
-export function reviewAccess(evidence, origins, lan, prepareOtpRequest, developerOtp) {
+export function reviewAccess(evidence, origins, lan, prepareOtpRequest, developerOtp, liveEmail = false) {
   const issued = new Set()
   let requestBlockedUntil = 0, lastLoginResponse = null
   const remaining = () => Math.max(0, Math.ceil((requestBlockedUntil - Date.now()) / 1000))
@@ -63,11 +63,12 @@ export function reviewAccess(evidence, origins, lan, prepareOtpRequest, develope
       if (!message) { json(res, 404, { code: 'REVIEW_CODE_UNAVAILABLE' }); return }
       issued.delete(id); json(res, 200, { code: message.code }); return
     }
-    if (req.headers.origin && req.headers.origin !== origin || !reviewAccountRequest(path, req.method, body, evidence.reviewEmail)) { json(res, 403, { code: 'REVIEW_ACCOUNT_ONLY' }); return }
+    const reviewAccount = reviewAccountRequest(path, req.method, body, evidence.reviewEmail)
+    if (req.headers.origin && req.headers.origin !== origin || !liveEmail && !reviewAccount) { json(res, 403, { code: 'REVIEW_ACCOUNT_ONLY' }); return }
     const requestingOtp = path === '/api/v1/auth/email-otp/request' && req.method === 'POST'
     const immediateOtp = Boolean(requestingOtp && prepareOtpRequest && req.headers['x-overload-review-otp'] === '1')
     if (immediateOtp && (req.headers.origin !== origin || !req.headers['x-csrf-token'])) { json(res, 403, { code: 'REVIEW_ACCOUNT_ONLY' }); return }
-    if (requestingOtp && !immediateOtp && remaining() > 0) {
+    if (requestingOtp && reviewAccount && !immediateOtp && remaining() > 0) {
       res.setHeader('Retry-After', String(remaining()))
       json(res, 429, { code: 'OTP_RATE_LIMITED' }); return
     }
@@ -87,7 +88,7 @@ export function reviewAccess(evidence, origins, lan, prepareOtpRequest, develope
       let bytes
       try { bytes = Buffer.concat(await Array.fromAsync(upstream)) }
       catch (error) { throw upstream.reviewFailure ?? Object.assign(error, { stage: 'BODY' }) }
-      if (['/api/v1/auth/email-otp/request', '/api/v1/auth/email-otp/verify'].includes(path)) {
+      if (reviewAccount && ['/api/v1/auth/email-otp/request', '/api/v1/auth/email-otp/verify'].includes(path)) {
         let code = null
         try { const value = JSON.parse(bytes.toString()); if (/^[A-Z_]{1,80}$/.test(value.code ?? '')) code = value.code } catch { /* 204 has no body. */ }
         const header = String(upstream.headers['retry-after'] ?? '')
@@ -96,7 +97,7 @@ export function reviewAccess(evidence, origins, lan, prepareOtpRequest, develope
           client: /iPhone|iPad/.test(req.headers['user-agent'] ?? '') ? 'iOS' : 'other', at: new Date().toISOString() }
         if (requestingOtp && !immediateOtp && upstream.statusCode === 429 && code === 'OTP_RATE_LIMITED' && retryAfter > 0) requestBlockedUntil = Date.now() + retryAfter * 1000
       }
-      if (path === '/api/v1/auth/email-otp/request' && upstream.statusCode === 202) {
+      if (requestingOtp && reviewAccount && upstream.statusCode === 202) {
         const value = JSON.parse(bytes.toString())
         if (typeof value.challengeId === 'string' && (!developerOtp || value.localCode === true)) {
           issued.clear(); issued.add(value.challengeId)

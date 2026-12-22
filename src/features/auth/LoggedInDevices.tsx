@@ -151,7 +151,7 @@ export function LoggedInDevices({ onBack, headingRef, state, localDeviceId = nul
 }
 
 export function AccountDevices({ state, controller, localDeviceId, activeEditor, onCurrentLogout, prepared = false, ...navigation }: DevicesNavigation & {
-  state: AuthState; controller: AuthController; localDeviceId?: string | null; activeEditor?: string | null; onCurrentLogout?: (request: DeviceLogout) => void; prepared?: boolean
+  state: AuthState; controller: Pick<AuthController, 'cachedDevices' | 'readDevices' | 'logoutOtherDevices'>; localDeviceId?: string | null; activeEditor?: string | null; onCurrentLogout?: (request: DeviceLogout) => void; prepared?: boolean
 }) {
   const [sequence, setSequence] = useState(0)
   const expected = state.status === 'authenticated' ? state.userId : null

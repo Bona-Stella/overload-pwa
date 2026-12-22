@@ -341,3 +341,21 @@ v0.15.43을 [PC 4175](http://127.0.0.1:4175/)와 [LAN HTTPS 4176](https://192.16
 ## WORK 02-F-03 공통 검수
 
 2026-12-22. v0.15.64에서 v0.15.65의 1차 검수본을 거쳐 휠 활동 및 실제 운동 헤더 안내를 반영한 v0.15.66을 제공했다. [PC 4175](http://127.0.0.1:4175/) · [LAN HTTPS 4176](https://192.168.0.3:4176/)의 Spring Health UP, 최신·최소 지원 v0.15.66, Worker `4c15040d61705c595660fd05` 및 각 출처의 정적 해시 40개를 확인했다. 필수 업데이트이며 IndexedDB 초기화는 없다. 기존 PostgreSQL 전용 볼륨, Flyway V87, 운동 125건·수행 세트 1,387건·진행 운동 0건을 전후 확인했다. 공통 개발자 검수는 기존 계정 환경으로 유지했다. 공개 DEMO 로그인 및 만료 경계는 일회용 PostgreSQL과 격리 Chromium에서 검증했으며 별도의 정지된 15184 환경, iPhone 실기기 및 HOMELAB에는 적용하지 않았다. [PWA 인증](../../docs/engineering/authentication.md#work-02-f-03-공개-demo-이용-시간)
+
+## WORK 02-G 공통 실메일 검수
+
+기존 초기화된 developer 검수 환경에서 `start --port 4175 --developer-baseline --live-email --minimum-supported-version 0.15.66`을 사용한다. 이 모드는 새 합성 표본을 생성하지 않는다. 기존 PC 4175와 LAN TLS 4176에서 같은 검수 앱을 연다. 실행기는 WORK 16 실연동에서 승인한 로컬 Backend `.env`의 `OVERLOAD_RESEND_API_KEY`와 기존 승인 발신 주소를 사용한다. 키는 실행기의 비공개 표준 입력을 통해 Spring으로 전달한다. 일반 주소의 OTP는 계정·CSRF·발급 제한 등 제품 계약을 통과해야 한다. developer의 고정 검수 코드와 공개 DEMO는 기존 로그인 흐름을 사용한다.
+
+검수자는 로그인 화면에서 직접 관리하는 이메일을 입력해 가입 또는 로그인한다. 로그인 뒤 **설정 → 계정 설정**에서 기존 주소로 재인증하고 직접 관리하는 새 주소로 이메일 변경 코드를 요청한다. 변경 종료 후 기존 이메일의 보안 알림을 확인한다. 공통 서버에서도 실제 발송은 검수자가 화면에서 요청한다.
+
+2026-12-22 · 최신 v0.15.67, 최소 지원 v0.15.66, Worker `43f1a1576cb101f3833ba628`. PC와 LAN TLS에서 Spring UP 및 문서·Worker·정적 파일 해시 263개를 확인했다. 두 출처에서 CSRF 없는 요청 401, 정상 CSRF의 잘못된 주소 400, 교차 출처·검수 메일함의 모르는 challenge 403을 확인했다. 실발송 준비는 서버 sender의 ready 확인을 통과했으며 메일 수신은 검수자가 직접 확인한다. 같은 PostgreSQL 18.7/V87에 운동 125건, 수행 세트 1,387건, 진행 운동 0건을 유지했고 정상 일별 검토가 12/21까지 진행됐다.
+
+2026-12-22 · 실발송 검수 중 Resend가 중복 표시명이 결합된 from 필드를 HTTP 422로 거절했다. 공통 실행기의 `OVERLOAD_RESEND_FROM_EMAIL`을 주소 `auth@notify.comma.my`로 정정했으며 서버 sender가 표시명을 한 번 추가한다. 발신 주소에 이미 표시명이 있는 경우 준비 상태에서 거절하도록 검사한다. 제품 프런트 번들은 기존 v0.15.67을 재사용한다.
+
+발신 정정 후 JDK Temurin 25.0.5로 공통 실행기를 다시 기동하여 기존 V87 DB, 4175 Spring Health UP, 최신 v0.15.67 및 최소 v0.15.66을 실행기의 통합 준비 검사로 확인했다. 추가 LAN HTTP 검사는 자동 권한 검토 시간 초과로 수행하지 못했다. 실제 발송은 검수자가 요청해 확인한다.
+
+## WORK 02-H 인증 Preview
+
+공통 Preview의 **로그인·인증·계정 설정**에서 상태를 선택한다. PC는 `http://127.0.0.1:4175/common-ui-preview.html?authAccount=1`, 신뢰된 LAN TLS는 `https://192.168.0.3:4176/common-ui-preview.html?authAccount=1`이다. 일반·디로딩 테마, 이메일 로그인·Google 가입과 연결·계정 설정·기기 관리 상태를 제품 컴포넌트로 검토한다. 예시 코드 `123456`은 합성 값이며 메모리 전용 fixture에서만 검증한다. 실제 인증 API, 메일 발송, Google 탐색, DB와 사용자 세션 쓰기를 사용하지 않는다. 제품 앱의 배포 번들에는 검수 페이지를 포함하지 않는다.
+
+2026-12-22 · v0.15.68. PC·LAN HTTPS 모두 Spring UP, 최신 v0.15.68·최소 v0.15.66, 인증 Preview HTTP 200과 버전 표식을 확인했다. Worker `912b68cc9bac2af22ccd63f2`, 기존 Flyway V87을 사용한다.

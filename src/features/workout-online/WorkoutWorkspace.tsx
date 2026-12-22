@@ -934,14 +934,16 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const workoutLoading = visible && !opening && !!workoutRoute && !inHandoff && !abandonedRoute
     && (workoutRoute !== session?.id || session.status === 'ACTIVE' && !editable)
   const preparingDeloadHome = !!periodKey && (preparingHome && deloadView || preparingDeload === periodKey)
-  const periodRecords = useDeloadRecords(deloadControls.api, state.scope, period, training.periodReadVersion, String(state.recordsRevision),
+  const periodRecords = useDeloadRecords(deloadControls.api, statistics, state.scope, period, training.periodReadVersion, String(state.recordsRevision),
     tabReadsEnabled && (preparingDeloadHome || !recordFocused && !focused && !workoutLoading &&
       (tab === 'home' || tab === 'routines' || tab === 'history' || preparingTab === 'history')),
+    tabReadsEnabled && (preparingDeloadHome || tab === 'home' && deloadView) ? periodDay?.today : undefined,
     tabReadsEnabled && (tab === 'history' || preparingTab === 'history'), controller.invalidateScope)
   const { sessionsVerified, sessionFailed, retrySessions } = periodRecords
-  const deloadHomeReady = routineRootReady && !!periodDay && training.protection === 'ACTIVE' && sessionsVerified
+  const deloadHomeReady = routineRootReady && !!periodDay && training.protection === 'ACTIVE' && sessionsVerified && !!periodRecords.homeWeek
   const deloadHomeFailure = !training.loading && training.protection !== 'ACTIVE' ? training.issue
-    : sessionFailed ? '디로딩 최근 운동을 불러오지 못했어요. 다시 선택해 주세요.' : undefined
+    : sessionFailed ? '디로딩 최근 운동을 불러오지 못했어요. 다시 선택해 주세요.'
+    : periodRecords.homeWeekFailed ? '디로딩 일정을 불러오지 못했어요. 다시 선택해 주세요.' : undefined
   const { preparingStartHome, finishStartHome } = deloadControls
   useLayoutEffect(() => {
     if (tab === 'home' && !deloadControls.busy && preparingStartHome && (deloadHomeReady || deloadHomeFailure)) finishStartHome()
@@ -950,7 +952,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const retryDeloadHome = () => {
     if (deloadOpenIssue?.period !== periodKey) return
     setDeloadOpenIssue(null)
-    if (sessionFailed) retrySessions()
+    if (sessionFailed || periodRecords.homeWeekFailed) retrySessions()
     if (!training.loading && training.protection !== 'ACTIVE') refreshTraining()
   }
   if (preparingDeloadHome && periodKey && deloadHomeFailure && deloadOpenIssue?.message !== deloadHomeFailure) {

@@ -27,7 +27,9 @@ export function dayStatus(day: PlannedDay | undefined, date: string, today: stri
     case 'PENDING': return { mark: weekday, label: '운동 판정 대기', kind: 'unknown' }
     case 'REST': return rest
     case 'SCHEDULED': return { mark: weekday, label: date === today ? '오늘 예정' : '검사 대기', kind: 'planned' }
-    case 'MISSED': return { mark: iconGlyphs.close, label: '미수행', kind: 'missed' }
+    case 'MISSED': return day.reviewStatus === 'PENDING'
+      ? { mark: weekday, label: '운동 판정 대기', kind: 'unknown' }
+      : { mark: iconGlyphs.close, label: '미수행', kind: 'missed' }
     case 'UNVERIFIABLE': return { mark: weekday, label: '달성 확인 불가', kind: 'unknown' }
     default: return achievementDisplay(day.achievement.displayStatus)
   }

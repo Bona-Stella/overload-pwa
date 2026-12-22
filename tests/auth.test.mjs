@@ -389,9 +389,23 @@ test('ambiguous send failure has no guessed deadline and never auto sends', asyn
   const f = fake(); await f.controller.start(); let sends = 0
   f.api.requestOtp = async () => { sends++; throw new AuthError('NETWORK') }
   await f.controller.requestOtp(EMAIL); f.advance(5)
-  assert.equal(sends, 1); assert.equal(f.controller.getSnapshot().challenge.id, null)
+  assert.equal(sends, 1); assert.equal(f.controller.getSnapshot().challenge, null)
+  assert.match(f.controller.getSnapshot().issue.message, /발송 결과를 확인할 수 없어요/)
   assert.equal(f.controller.getSnapshot().resendAt, 0)
   f.controller.cancelOtp(); await f.controller.requestOtp('other@example.test'); assert.equal(sends, 2)
+})
+test('a rejected send stays on email entry and a failed resend retains the issued screen', async () => {
+  const f = fake(); await f.controller.start()
+  f.api.requestOtp = async () => { throw new AuthError('REVIEW_ACCOUNT_ONLY', 403) }
+  await f.controller.requestOtp(EMAIL)
+  assert.equal(f.controller.getSnapshot().challenge, null)
+  f.api.requestOtp = async () => ({ challengeId: CHALLENGE, localCode: false })
+  await f.controller.requestOtp(EMAIL)
+  f.advance(60_001)
+  f.api.requestOtp = async () => { throw new AuthError('NETWORK') }
+  await f.controller.requestOtp(EMAIL)
+  assert.equal(f.controller.getSnapshot().challenge.id, CHALLENGE)
+  assert.equal(f.controller.getSnapshot().challenge.verificationUnavailable, true)
 })
 test('rate limits remain across cancel/address changes and honor the server retry window', async () => {
   const f = fake(); await f.controller.start(); let sends = 0
@@ -438,10 +452,11 @@ test('consumed OTP is not verified again when session restoration fails, retry i
   f.api.session = async () => ({ userId: USER }); await f.controller.restore()
   assert.equal(verifies, 1); assert.equal(f.controller.getSnapshot().status, 'authenticated')
 })
-test('verification 429 blocks both verification and resend until Retry-After', async () => {
+test('verification 429 blocks verification without extending the independent resend deadline', async () => {
   const f = fake(); await f.controller.start(); await f.controller.requestOtp(EMAIL); let verifies = 0
   f.api.verifyOtp = async () => { verifies++; throw new AuthError('OTP_RATE_LIMITED', 429, 120) }
   await f.controller.verifyOtp('123456'); await f.controller.verifyOtp('123456'); assert.equal(verifies, 1)
+  assert.ok(f.controller.getSnapshot().resendAt < f.controller.getSnapshot().verifyAt)
   f.advance(60_001); await f.controller.verifyOtp('123456'); assert.equal(verifies, 1)
   f.advance(60_000); await f.controller.verifyOtp('123456'); assert.equal(verifies, 2)
 })

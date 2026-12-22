@@ -595,6 +595,10 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+2026-12-22 · WORK 02-H · v0.15.68. 확인된 이메일에 공통 연결 상태를 표시하고 유효 증명 후 Google 연결 요청을 바로 시작한다. 이메일 변경 입력을 로그인과 일치하도록 검사하고, 발급 제한과 검증 제한을 독립 표시한다. 신규 인증 Preview는 기존 common-ui-preview.html의 `?authAccount=1` 경로에서 실제 로그인·계정·기기 UI와 메모리 전용 fixture를 사용한다. 인증 집중 Node 95건, TypeScript·ESLint·제품 빌드 및 Preview 빌드, 격리 PostgreSQL OTP 회귀 1건을 통과했다. 4개 모바일 폭과 2개 테마의 새 Chromium 검사는 시작 전 자동 승인 시간 초과 및 일반 권한 Chromium 기동 실패로 완료되지 않았다. 공통 PC 4175·LAN TLS 4176에서 Health UP, 최신 v0.15.68·최소 v0.15.66, Worker `912b68cc9bac2af22ccd63f2`, 인증 Preview HTTP 200과 버전 표식을 확인했다. 선택 업데이트이며 기존 V87을 사용한다. [인증](authentication.md#work-02-h-계정-설정과-otp-제한-표시) · [공통 Preview](../../scripts/review/COMMON-REVIEW.md#work-02-h-인증-preview)
+
+2026-12-22 · WORK 02-G-01~03 · v0.15.67. 공통 게이트웨이의 일반 이메일 제한을 승인된 실발송 옵션으로 전환했다. 최초 OTP 발급 전에 입력 화면을 유지하고 발급 이후 공통 헤더·오류 상자를 사용한다. 일반·디로딩 홈은 Overview의 날짜별 확정 표시 판정을 사용하며 오늘 이후에는 요일을 유지한다. 공통 데이터에서 12/21은 일정 v10·미운동·검토 커서 미진행으로 SCHEDULED였으며, 12/22는 종료 운동의 BELOW를 홈 타일에 표시했다. 공통 일별 검토 재개 후 12/21의 MISSED를 확인했다. 집중 Node 132건 및 추가 게이트웨이 회귀 1건, 격리 Chromium 320px 인증 흐름, 서버 단위 40건·격리 PostgreSQL 통합 126건, TypeScript·ESLint·빌드 통과. 공통 PC 4175·LAN TLS 4176의 Health UP, 최신 v0.15.67·최소 v0.15.66, Worker `43f1a1576cb101f3833ba628`, 각 출처 정적 파일 및 문서 해시 263개를 확인했다. V87·운동 125건·수행 세트 1,387건·진행 운동 0건을 보존했다. 선택 업데이트이며 로컬 초기화는 없다. 실제 수신과 iPhone 실기기는 사용자 직접 검수 범위다. [공통 실행](../../scripts/review/COMMON-REVIEW.md#work-02-g-공통-실메일-검수)
+
 2026-12-22 · WORK 02-F-03 · v0.15.66. 공개 DEMO의 서버 만료·활동 연동, 운동 상단 안내, 로그인 기기별 미전송 차단을 적용했다. 관련 Node 94건, 로그인 안내 1건 및 격리 Chromium 실제 클릭·스크롤·자동 복귀·재실행·만료와 공개 디로딩 편집권·상단 안내를 확인했다. 과거 04-B 디로딩 초기 분수 표기 기대값은 기존 HEAD에서도 같은 실패를 재현했다. TypeScript·ESLint·빌드 통과. 공통 4175와 LAN TLS 4176의 최신·최소 지원 v0.15.66, V87, Worker `4c15040d61705c595660fd05`, 정적 해시 40개를 확인했다. [공통 검수](../../scripts/review/COMMON-REVIEW.md#work-02-f-03-공통-검수) · [PWA 인증](authentication.md#work-02-f-03-공개-demo-이용-시간)
 
 2026-12-22 · WORK 02-F-00~02. 정식 회원의 로그인·재인증 이메일 1개와 선택 Google 최대 1개를 적용했다. Google 최초 가입은 보증된 미점유 주소만 자동 등록하고, 불확실한 주소와 기존 계정 연결은 이메일 OTP로 확인한다. 기존 CONTACT와 EMAIL 다중 연결 경로를 제거했다. [PWA 인증](authentication.md)

@@ -22,7 +22,7 @@ import { DeloadSettingsReview } from './DeloadSettingsReview.tsx'
 export type SettingsReviewView = 'account' | 'rest' | 'catalog' | 'alerts' | 'deload' | null
 export const settingsReviewRouteKey = 'review-settings'
 const reviewNote = 'UI 검토용 예시 데이터입니다.'
-const accountProviders = { email: ['email'], both: ['email', 'google'], google: ['google'] } as const
+const accountProviders = { email: ['email'], both: ['email', 'google'] } as const
 
 function accountExample(example: keyof typeof accountProviders): AuthState {
   return {
@@ -31,7 +31,7 @@ function accountExample(example: keyof typeof accountProviders): AuthState {
     account: {
       ...emptyAccount(), loaded: true,
       identities: accountProviders[example].map(provider => ({ provider, id: provider })),
-      contact: { status: 'VERIFIED', maskedEmail: 'r•••@e•••.test', emailLoginLinked: example !== 'google', emailProof: null },
+      contact: { status: 'VERIFIED', maskedEmail: 'r•••@e•••.test', emailProof: null },
     },
   }
 }
@@ -80,7 +80,6 @@ export function SettingsReview({ route, alerts, onAlerts, onRestExitGuard, takeR
       <label>로그인 수단 예시<select value={accountMode} onChange={event => setAccountMode(event.target.value as keyof typeof accountProviders)}>
         <option value="email">이메일만 연결</option>
         <option value="both">이메일과 Google 연결</option>
-        <option value="google">Google만 연결</option>
       </select></label>
       <p className="muted small">{reviewNote} 인증과 계정 변경은 실제 앱에서 진행합니다.</p>
     </AccountSettings>}

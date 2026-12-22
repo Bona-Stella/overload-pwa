@@ -41,7 +41,7 @@ test('past-day marks distinguish server achievement from pending, missed and res
   assert.equal(classify('REST', 'BEFORE_REGISTRATION').label, '일정 등록 전')
   assert.equal(classify('SCHEDULED').label, '검사 대기')
 })
-test('weekday occupies the status slot until a server result replaces it, including same-day completion',()=>{
+test('the common day classifier retains same-day results for the Today card and Records',()=>{
   const mark=(displayStatus,date,today)=>dayStatus({status:'PLANNED',achievement:{displayStatus}},date,today).mark
   assert.equal(mark('SCHEDULED','2026-11-02','2026-11-02'),'월')
   assert.equal(mark('FULL','2026-11-02','2026-11-02'),'✓')
@@ -51,6 +51,25 @@ test('weekday occupies the status slot until a server result replaces it, includ
   assert.equal(mark('PARTIAL','2026-11-02','2026-11-02'),'△')
   assert.equal(mark('PENDING','2026-11-04','2026-11-06'),'수')
   assert.equal(dayStatus(undefined,'2026-11-05','2026-11-06').mark,'목')
+})
+test('Home uses past results and keeps weekdays for today and future rest', () => {
+  const historical = { ...routine, name: '이전 전체 루틴 이름', tag: 'UPPER' }
+  const days = [
+    { date: '2026-12-21', status: 'PLANNED', achievement: { displayStatus: 'MISSED' }, plan: historical },
+    { date: '2026-12-22', status: 'PLANNED', achievement: { displayStatus: 'BELOW' }, plan: historical },
+    { date: '2026-12-23', status: 'REST', achievement: { displayStatus: 'REST' } },
+  ]
+  const html = renderToStaticMarkup(React.createElement(HomeView, {
+    today: '2026-12-22', overview: { plannedDays: days },
+    data: { schedule: { version: '10', assignments: [] }, routines: new Map(),
+      summaries: [{ ...bootstrap.routines[0], name: '현재 루틴 이름', tag: 'LOWER' }], recentRows: [] },
+  }))
+  const row = date => html.match(new RegExp('aria-label="' + date + ' [^"]*"[^>]*>.*?<\\/button>'))?.[0] ?? ''
+  assert.match(row('2026-12-21'), /UPPER 미수행.*data-glyph/)
+  assert.doesNotMatch(row('2026-12-21'), /LOWER/)
+  assert.match(row('2026-12-22'), /<strong[^>]*>화<\/strong>/)
+  assert.match(row('2026-12-23'), /<strong[^>]*>수<\/strong>.*휴식/)
+  assert.match(html, /12\.22 화요일 - 이전 전체 루틴 이름/)
 })
 test('saved plan strings retain precision and WEIGHT/CARDIO have independent lists and totals', () => {
   const mixed = { ...routine, cardioPlacements: [{ id: OTHER, plan: cardio, deletedAt: null }] }

@@ -46,6 +46,7 @@ test('first-routine guidance uses content height before the weekly schedule is a
 test('update, deload and authentication previews use isolated service UI', { timeout: 90000 }, () => runPreview('expanded'))
 test('D-R02 error preview shows all 25 isolated product UI scenarios', { timeout: 90000 }, () => runPreview('error-ux'))
 test('WORK 02-C card preview switches scenarios and themes without account requests', { timeout: 60000 }, () => runPreview('record-cards'))
+test('WORK 02-H authentication preview exercises OTP and account states at four widths', { timeout: 90000 }, () => runPreview('auth-account'))
 
 test('WORK 03 common preview separates record modes and moves through actual and rest periods', { timeout: 90000 }, () => runPreview('work03'))
 test('WORK E shares chart selection, weekly controls and recent workout heading', { timeout: 120000 }, () => runPreview('work-e'))
@@ -191,6 +192,67 @@ async function openPreview() {
     requests.length = 0
     exceptions.length = 0
     const url = process.env.OVERLOAD_COMMON_UI_REVIEW_URL ?? ('http://127.0.0.1:' + vite.httpServer.address().port + (focus === 'home' ? '/home-completion-preview' : '/common-ui-preview.html'))
+    if (focus === 'auth-account') {
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        const forbidden = name => () => { throw Error('Unexpected preview access: ' + name) }
+        for (const method of ['open', 'deleteDatabase']) IDBFactory.prototype[method] = forbidden('IndexedDB.' + method)
+        Storage.prototype.setItem = forbidden('persistent state')
+        Storage.prototype.removeItem = forbidden('persistent state')
+        if (window.ServiceWorkerContainer) ServiceWorkerContainer.prototype.register = forbidden('worker registration')
+      ` })
+      await send('Page.navigate', { url: url + '?authAccount=1' })
+      const choose = async value => {
+        await waitFor(() => evaluate("!!document.querySelector('select')"), 'scenario selector')
+        await evaluate(`(() => { const select=document.querySelector('select'); select.value=${JSON.stringify(value)}; select.dispatchEvent(new Event('change',{bubbles:true})) })()`)
+        await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+      }
+      const fill = (selector, value) => evaluate(`(() => {
+        const input = document.querySelector(${JSON.stringify(selector)})
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)})
+        input.dispatchEvent(new Event('input',{bubbles:true}))
+      })()`)
+      const enabled = label => evaluate(`[...document.querySelectorAll('button')].some(b => b.textContent.trim() === ${JSON.stringify(label)} && !b.disabled && b.getAttribute('aria-disabled') !== 'true')`)
+      const show = message => waitFor(() => evaluate(`document.body.innerText.includes(${JSON.stringify(message)})`), message)
+      for (const width of [320, 360, 393, 430]) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: true })
+        for (const theme of ['일반', '디로딩']) {
+          await click(theme)
+          await choose('active-limited'); await show('인증코드 재전송은')
+          await fill('#auth-code','123456')
+          assert.equal(await enabled('인증하기'), true)
+          assert.equal(await evaluate("!!document.querySelector('#auth-feedback [role=alert]')"), false)
+          await choose('verify-limited')
+          assert.equal(await evaluate("document.querySelector('#auth-code').disabled"), true)
+          await choose('change')
+          const selector = 'section[aria-label="계정 설정"] input[type=email]'
+          for (const invalid of ['', 'd', 'abc@', 'abc@gmail', 'bad<>@gmail.com']) {
+            await fill(selector, invalid)
+            assert.equal(await enabled('인증코드 요청'), false)
+          }
+          await fill(selector, 'new@example.test')
+          assert.equal(await enabled('인증코드 요청'), true)
+          await click('인증코드 요청')
+          await show('이 주소로 보낸 인증코드를 입력해 주세요.')
+          await fill('#account-code','123456')
+          await click('확인 및 변경')
+          await show('n•••@e•••.test')
+          await choose('account')
+          assert.equal(await evaluate("document.querySelectorAll('[data-positive=true]').length"), 1)
+          await click('Google 계정 연결')
+          await show('Google 연결을 준비하고 있어요.')
+          await show('Google 계정 연결 해제')
+          assert.equal(await evaluate("document.querySelectorAll('[data-positive=true]').length"), 2)
+          assert.equal(await evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true)
+        }
+      }
+      await choose('google-existing'); await show('기존 계정이 있어요')
+      await click('인증코드 요청'); await show('Google 계정 연결 인증')
+      await choose('devices'); await show('로그인된 기기')
+      assert.equal(await evaluate("location.origin + location.pathname"), new URL(url).origin + new URL(url).pathname)
+      assert.deepEqual(requests, [])
+      assert.deepEqual(exceptions, [])
+      return
+    }
     if (focus === 'record-cards') {
       await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
       await send('Page.navigate', { url })

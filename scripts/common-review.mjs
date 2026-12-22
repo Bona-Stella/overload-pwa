@@ -72,6 +72,17 @@ async function readExerciseDemo() {
   return { rapidApiKey: key }
 }
 
+async function readLiveEmail() {
+  const input = await readOptional(join(backend, '.env'))
+  let key
+  try { key = input === null ? undefined : parseEnv(input).OVERLOAD_RESEND_API_KEY }
+  catch { throw new Error('Invalid dotenv format in the Backend local configuration.') }
+  if (!key || !/^re_[A-Za-z0-9_-]+$/.test(key)) {
+    throw new Error('Set the previously approved local OVERLOAD_RESEND_API_KEY in overload-server/.env.')
+  }
+  return { apiKey: key }
+}
+
 async function preflight(port, lanIp) {
   if (Number(process.versions.node.split('.')[0]) < 24) throw new Error('Node.js 24 or newer is required.')
   const overrides = Object.keys(process.env).filter(key =>
@@ -161,7 +172,8 @@ async function startBackend(java, config, directory, classpath, lifecycle) {
   await writeFile(argsFile, [arg('-XX:ErrorFile=' + join(crashDir, 'hs_err_' + config.backendInstanceId + '_%p.log')),
     '-XX:-HeapDumpOnOutOfMemoryError', '-cp', arg(classpath.trim()), 'com.overload.testfixture.CommonReviewEnvironment', arg(directory)].join('\n'),
   { flag: 'wx', mode: 0o600 })
-  const child = spawn(java, ['@' + argsFile], { cwd: backend, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+  const trust = windows && config.liveEmail ? ['-Djavax.net.ssl.trustStore=NONE', '-Djavax.net.ssl.trustStoreType=Windows-ROOT'] : []
+  const child = spawn(java, [...trust, '@' + argsFile], { cwd: backend, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
   const evidence = { role: 'backend', backendInstanceId: config.backendInstanceId, pid: child.pid,
     parentPid: process.pid, buildId: config.backendBuildId, releaseId: config.releaseId }
   let stopRequested = false
@@ -291,6 +303,7 @@ async function serve(action, options) {
   const developerBaseline = options['developer-baseline'] === true
   const currentPath = join(privateState, developerBaseline ? 'developer-baseline' : 'current')
   const exerciseDemo = options['exercise-demo'] ? await readExerciseDemo() : undefined
+  const liveEmail = options['live-email'] ? await readLiveEmail() : undefined
   const instanceId = randomUUID()
   const attempt = operationalLog(join(operations, 'preflight'), { component: 'launcher', category: 'lifecycle', instanceId },
     { days: 30, bytes: 1024 * 1024, partBytes: 128 * 1024 })
@@ -365,6 +378,7 @@ async function serve(action, options) {
     const selectedScope = developerBaseline ? 'none' : options.scenarios
     if (!initialScope) await writeState(initialScopePath, selectedScope ?? 'all')
     const initialized = await readOptional(initializedPath)
+    if (liveEmail && !initialized) throw new Error('Live email requires the existing initialized developer review dataset.')
     if (!current) await writeState(currentPath, dataset)
     const routineKeyPath = join(directory, 'routine-share-hmac.private')
     const storedRoutineKey = await readOptional(routineKeyPath)
@@ -445,7 +459,7 @@ async function serve(action, options) {
     phase = 'SPRING'
     processState = await startBackend(java, {
       runId, date, scenarios: selectedScope ?? (initialized ? 'none' : initialScope ?? 'all'), databasePort: database.port,
-      password: database.password, cluster: database.cluster, key, routineShareHmacKey, exerciseDemo,
+      password: database.password, cluster: database.cluster, key, routineShareHmacKey, exerciseDemo, liveEmail,
       emailAesKey: database.emailAesKey, emailSearchKey: database.emailSearchKey,
       developerOtp, initialized: Boolean(initialized), appLatestVersion: version, appMinimumSupportedVersion: minimumSupportedVersion,
       backendInstanceId, backendBuildVersion: build.version, backendBuildId: build.id, releaseId: release.id,
@@ -471,7 +485,7 @@ async function serve(action, options) {
       pid: evidence.backendPid, listener: evidence.backendOrigin, control: evidence.browserControlOrigin, outcome: 'READY' })
     evidence.reviewControlKey = key
     evidence.observabilityProxyKey = observabilityProxyKey
-    const accessReview = reviewAccess(evidence, origins, lan, developerBaseline ? undefined : database.prepareOtpRequest, developerOtp)
+    const accessReview = reviewAccess(evidence, origins, lan, developerBaseline ? undefined : database.prepareOtpRequest, developerOtp, !!liveEmail)
     requestLog = operationalLog(join(operations, 'gateway'), { component: 'gateway', category: 'access',
       instanceId, buildVersion: version, releaseId: release.id }, { days: 7, bytes: 23 * 1024 * 1024 })
     phase = 'GATEWAY'
@@ -615,12 +629,15 @@ async function main() {
     port: { type: 'string', default: '4173' }, lan: { type: 'string' },
     scenarios: { type: 'string' }, date: { type: 'string' }, 'exercise-demo': { type: 'boolean' },
     'developer-baseline': { type: 'boolean' }, 'minimum-supported-version': { type: 'string' },
-    'reuse-frontend': { type: 'boolean' },
+    'reuse-frontend': { type: 'boolean' }, 'live-email': { type: 'boolean' },
   } })
   if (values['reuse-frontend'] && action !== 'start') throw new Error('Use --reuse-frontend only on start.')
   if (values['minimum-supported-version'] !== undefined && action !== 'start') throw new Error('Use --minimum-supported-version only on start.')
   const port = Number(values.port)
   if (!/^\d+$/.test(values.port) || !Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Use a port from 1024 to 65535.')
+  if (values['live-email'] && (action !== 'start' || port !== 4175 || !values['developer-baseline'])) {
+    throw new Error('Use --live-email on start --port 4175 --developer-baseline.')
+  }
   // This opt-in is for a confirmed non-billable allowance in the existing review subscription.
   if (values['exercise-demo'] && (action !== 'start' || port !== 4175)) {
     throw new Error('Use --exercise-demo on start --port 4175.')

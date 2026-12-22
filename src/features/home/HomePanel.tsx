@@ -366,6 +366,7 @@ type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutB
   selection?: { override: RoutineOverride | null; setOverride: (value: RoutineOverride | null) => void }
   startReadIssue?: string
   week?: HomeWeek
+  overview?: HomeViewData['overview']
   weekFailed?: boolean
   finishPending?: boolean
   canStart: boolean
@@ -416,7 +417,7 @@ export function HomeView(props: HomeViewProps) {
   const recommendRest = props.completionRestDay && (!overrideId || props.protectedView)
   const restDay = recommendRest || restSelected
     || !chosenId && !!data && (!!props.temporary || data.schedule.version !== '0')
-  const overview = props.week?.overview ?? data?.overview
+  const overview = props.week?.overview ?? props.overview ?? data?.overview
   const emptyInitialPreset = data?.schedule.version === '0' && data.schedule.assignments.length === 0
   const todayPlan = overview?.plannedDays.find(day => day.date === today)
   const showDefaultResult = !!defaultId && !overrideId && !restSelected && !props.attempt && props.action !== 'start'
@@ -474,8 +475,10 @@ export function HomeView(props: HomeViewProps) {
   const dayDetail = [
     `${selected.slice(5).replace('-', '.')} ${weekdays[dayOfWeek(selected) - 1]}요일`,
     selected === today && props.completionRestDay ? '휴식'
-      : selectedPlan ? selectedPlan.tag ?? selectedPlan.name ?? selectedPlan.state.label
+      : selectedPlan ? selectedPlan.name ?? selectedPlan.state.label
       : selectedRest ? '휴식' : day?.plan?.name ?? '일정 미확인',
+    selected < today && !selectedRest && (selectedPlan?.name || day?.plan) &&
+      (selectedPlan?.state ?? dayStatus(day, selected, today, emptyInitialPreset)).label,
   ].filter(Boolean).join(' - ')
   const unconfirmed = !!props.issue && (props.startUnconfirmed ?? props.attempt)
   const feedback = useReadErrorToast(props.feedbackVisible !== false
@@ -571,21 +574,21 @@ export function HomeView(props: HomeViewProps) {
           const planned = overview?.plannedDays.find(d => d.date === date)
           const temporary = props.temporary?.calendar(date)
           const plan = props.temporary ? undefined : planned?.plan
-          const routine = plan && data?.summaries.find(r => r.id === plan.id)
-          const tag = routine ? routine.tag : plan?.tag
           const restToday = date === today && props.completionRestDay
           const state = restToday ? { mark: '–', label: '휴식', kind: 'rest' }
             : temporary?.state ?? dayStatus(planned, date, today, emptyInitialPreset)
           const routineLabel = restToday ? '휴식' : temporary ? temporary.tag ?? temporary.name ?? state.label
-            : plan ? scheduleRoutineLabel(plan.name, tag ?? undefined) : state.kind === 'rest' ? '휴식' : '미확인'
+            : plan ? scheduleRoutineLabel(plan.name, plan.tag ?? undefined) : state.kind === 'rest' ? '휴식' : '미확인'
+          const past = date < today
+          const weekday = weekdays[dayOfWeek(date) - 1]
           return <button type="button" className={styles.day} key={date} aria-pressed={selected === date} aria-label={`${date} ${weekdays[dayOfWeek(date) - 1]} ${routineLabel} ${state.label}`} aria-current={date === today ? 'date' : undefined}
             data-pointer-highlight={pointerDateSelected && selected === date && date !== today ? true : undefined} onClick={event => {
               setSelectedDay(date)
               setDatePointer(event.detail > 0 ? { date } : null)
             }}>
-            <small className={styles.dayDate} data-past={date < today}>{date.slice(8)}</small>
-            <strong className={styles.dayMark} data-state={state.kind}><StatusMark mark={state.mark} /></strong>
-            <span className={styles.dayInfo} data-past={date < today}>{routineLabel}</span>
+            <small className={styles.dayDate} data-past={past}>{date.slice(8)}</small>
+            <strong className={styles.dayMark} data-state={past ? state.kind : undefined}><StatusMark mark={past ? state.mark : weekday} /></strong>
+            <span className={styles.dayInfo} data-past={past}>{routineLabel}</span>
           </button>
         })}{props.temporary && <WeekDatePlaceholders dayCount={dates.length} />}</div>
         {canOpenDay

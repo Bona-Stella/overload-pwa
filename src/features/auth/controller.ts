@@ -29,7 +29,7 @@ export type AuthState = {
   offlineNetworkFailure?: boolean
   pending: null | 'request' | 'verify' | 'logout' | 'withdrawal' | 'remote-logout' | 'google' | 'restore' | 'account' | 'proof-request' | 'proof-verify' | 'identity-unlink' | 'email-change-request' | 'email-change-cancel' | 'link' | 'link-navigation'
   signup?: GoogleSignup
-  challenge: null | { id: string | null; email: string; expiresAt: number; localCode?: boolean }
+  challenge: null | { id: string; email: string; expiresAt: number; localCode?: boolean; verificationUnavailable?: boolean }
   resendAt: number
   resendLimited?: boolean
   verifyAt: number
@@ -56,10 +56,11 @@ const withdrawalRejections = ['INVALID_REQUEST', 'CSRF_INVALID', 'ACCESS_DENIED'
   'REAUTH_EMAIL_REQUIRED', 'ACCOUNT_MISMATCH', 'DATA_GENERATION_MISMATCH']
 
 export type ReturnFlow = 'none' | 'complete' | 'failed' | 'account' | 'signup' | 'link-complete' | 'link-failed'
-export const isLoginEmail = (address: string) => address.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)
+export const isLoginEmail = (address: string) => address.length <= 254 &&
+  /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/.test(address)
 export const returnFlow = (path: string): ReturnFlow => path === '/auth/complete' ? 'complete' : path === '/auth/failed' ? 'failed'
   : path === '/account/link/complete' ? 'link-complete' : path === '/account/link/failed' ? 'link-failed' : path === '/account' ? 'account' : 'none'
-export function authIssue(error: unknown): AuthIssue {
+export function authIssue(error: unknown, messageOverride?: string): AuthIssue {
   const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
   let message = requestIssue(e, '요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.')
   if (e.status === 429 && e.requestWait) message = ''
@@ -76,6 +77,8 @@ export function authIssue(error: unknown): AuthIssue {
   else if (e.code === 'GOOGLE_SIGNUP_EXPIRED') message = '인증이 만료됐어요. Google 로그인을 다시 시작해 주세요.'
   else if (e.code === 'EMAIL_UNCHANGED') message = '현재 주소와 같은 이메일이에요.'
   else if (e.code === 'PUBLIC_DEMO_UNAVAILABLE') message = '이 환경에서는 공개 데모를 시작할 수 없어요.'
+  else if (e.code === 'REVIEW_ACCOUNT_ONLY') message = '이 검수 환경에서는 지정된 검수 계정으로만 이메일 로그인을 요청할 수 있어요.'
+  else if (e.code === 'OTP_UNAVAILABLE') message = '지금은 이메일 인증을 완료할 수 없어요. 잠시 후 다시 시도해 주세요.'
   else if (e.code === 'EMAIL_LOGIN_UNAVAILABLE') message = '현재 이메일 로그인을 사용할 수 없어요. 기존 로그인 수단을 유지해요.'
   else if (e.code === 'IDENTITY_ALREADY_OWNED') message = '이 로그인 수단은 이미 다른 계정에 연결되어 있습니다. 계정은 자동으로 합쳐지지 않습니다.'
   else if (e.code === 'LAST_LOGIN_IDENTITY') message = '마지막으로 사용할 수 있는 로그인 수단은 해제할 수 없습니다. 다른 로그인 수단을 먼저 연결해 주세요.'
@@ -87,11 +90,18 @@ export function authIssue(error: unknown): AuthIssue {
   else if (e.code === 'REAUTH_EMAIL_REQUIRED') message = '이메일을 다시 확인해 주세요.'
   else if (e.code === 'AUTHENTICATION_REQUIRED') message = '로그인 상태를 다시 확인해 주세요.'
   else if (e.code === 'SESSION_CHANGED') message = '계정 상태가 변경됐습니다. 인증 상태를 다시 확인해 주세요. 이전 요청은 반복하지 않습니다.'
+  message = messageOverride ?? message
   return { code: e.code, message, details: message ? errorDetails(message, e, 'auth') : undefined, retryAt: retryAt(e) }
 }
 
 function transientSessionFailure(error: unknown) {
   return error instanceof AuthError && (['NETWORK', 'TIMEOUT'].includes(error.code) || (error.status ?? 0) >= 500)
+}
+
+function invalidatesIssuedCode(error: unknown) {
+  return error instanceof AuthError && (['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(error.code)
+    || error.code === 'OTP_UNAVAILABLE' && !!error.requestWait
+    || error.status >= 500 && !['OTP_UNAVAILABLE', 'EMAIL_LOGIN_UNAVAILABLE'].includes(error.code))
 }
 
 export class AuthController {
@@ -238,8 +248,8 @@ export class AuthController {
     }
     this.running = true
     const issuedAt = this.now()
-    const localCode = this.state.challenge?.email === address && this.state.challenge.localCode === true
-    this.set({ pending: 'request', issue: null, notice: '', challenge: { id: null, email: address, expiresAt: issuedAt + 300_000, localCode } })
+    const challenge = this.state.challenge
+    this.set({ pending: 'request', issue: null, notice: '' })
     try {
       const result = await this.api.requestOtp(address, signup)
       this.set({ challenge: { id: result.challengeId, email: address, expiresAt: issuedAt + 300_000, localCode: result.localCode },
@@ -250,14 +260,16 @@ export class AuthController {
         this.set({ signup: undefined, challenge: null, issue: authIssue(error), notice: '' })
         return
       }
-      if (error instanceof AuthError && error.code === 'EMAIL_LOGIN_UNAVAILABLE') {
-        this.set({ challenge: null, issue: authIssue(error), notice: '' })
-        return
-      }
-      const uncertain = error instanceof AuthError && (['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(error.code) || error.status === 503)
-      this.set({ issue: authIssue(error), notice: localCode || error instanceof AuthError && error.status === 429 ? '' : uncertain
-        ? '메일 요청 결과를 확인하지 못했습니다. 메일함을 확인하고 기다려 주세요. 자동으로 재발송하지 않습니다.' : '발송 요청이 완료되지 않았습니다.',
-        ...this.otpResend(error instanceof AuthError ? error : {}) })
+      const failure = error instanceof AuthError ? error : undefined
+      const uncertain = failure && (['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(failure.code)
+        || failure.status >= 500 && !['OTP_UNAVAILABLE', 'EMAIL_LOGIN_UNAVAILABLE'].includes(failure.code))
+      const invalidated = invalidatesIssuedCode(error)
+      const message = uncertain
+        ? '인증코드 발송 결과를 확인할 수 없어요. 잠시 기다린 뒤 새 코드를 직접 요청해 주세요.'
+        : failure?.code === 'OTP_UNAVAILABLE' ? '인증코드를 발급하지 못했어요. 안내된 대기 시간이 지나면 다시 요청해 주세요.' : undefined
+      this.set({ issue: authIssue(error, message),
+        challenge: challenge && invalidated ? { ...challenge, verificationUnavailable: true } : challenge,
+        ...this.otpResend(failure ?? {}) })
       if (error instanceof AuthError && error.code === 'LOGOUT_REQUIRED') await this.recoverSession()
     } finally { await this.finish() }
   }
@@ -318,7 +330,7 @@ export class AuthController {
   }
   async verifyOtp(code: string) {
     const challenge = this.state.challenge
-    if (this.running || this.state.status !== 'anonymous' || !challenge?.id || this.now() < this.state.verifyAt || !/^\d{6}$/.test(code)) return
+    if (this.running || this.state.status !== 'anonymous' || !challenge || challenge.verificationUnavailable || this.now() < this.state.verifyAt || !/^\d{6}$/.test(code)) return
     if (this.now() >= challenge.expiresAt) { this.set({ issue: authIssue(new AuthError('CODE_EXPIRED')) }); return }
     const generation = this.generation
     this.running = true; this.set({ pending: 'verify', issue: null, notice: '' })
@@ -336,8 +348,6 @@ export class AuthController {
       const limited = error instanceof AuthError && error.status === 429
       const wait = limited ? error.retryAfter * 1000 : 0
       this.set({ issue: authIssue(error),
-        ...(wait > 0 && !challenge.localCode && this.now() + wait > this.state.resendAt
-          ? { resendAt: this.now() + wait, resendLimited: true } : {}),
         verifyAt: limited ? this.now() + wait : this.state.verifyAt })
       const uncertain = error instanceof AuthError && (['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(error.code) || error.status >= 500)
       if (!this.state.challenge || uncertain) this.set({ status: 'unavailable', challenge: null })
@@ -346,6 +356,10 @@ export class AuthController {
   async cancelOtp() {
     if (this.running) return
     const signup = this.state.signup
+    if (signup && this.state.challenge && !signup.link) {
+      this.set({ challenge: null, issue: null, notice: '' })
+      return
+    }
     this.set({ signup: undefined, challenge: null, issue: null, notice: '' })
     if (signup) {
       this.running = true
@@ -797,6 +811,7 @@ export class AuthController {
     const { userId, account } = this.state
     if (this.running || !userId || !account.loaded || this.state.status !== 'authenticated') return
     const generation = this.generation
+    let startLink = false
     this.running = true
     this.set({ pending: 'account', issue: null, notice: '' })
     try {
@@ -806,9 +821,12 @@ export class AuthController {
         this.accountPatch(details)
         throw new AuthError('IDENTITY_CHANGE_SUPERSEDED')
       }
-      this.accountPatch({ ...details, action, challenge: null, unlink: google && action === 'unlink' ? { userId, identity: google } : null })
+      this.accountPatch({ ...details, action, challenge: null, verifyAt: 0, unlink: google && action === 'unlink' ? { userId, identity: google } : null })
+      startLink = action === 'link' && details.contact?.status === 'VERIFIED' &&
+        (details.contact.emailProof?.validUntil ?? 0) > this.now()
     } catch (error) { this.accountFailure(error) }
     finally { await this.finish() }
+    if (startLink && generation === this.generation) await this.confirmGoogle()
   }
   async requestEmailProof() {
     const account = this.state.account
@@ -827,7 +845,9 @@ export class AuthController {
         expiresAt: started + 300_000, localCode: result.localCode }, ...resend })
       this.set({ notice: result.localCode ? '서버에 설정한 6자리 테스트 코드를 입력해 주세요.' : '인증코드를 보냈습니다. 메일함을 확인해 주세요.' })
     } catch (error) {
-      this.accountPatch({ challenge: null, ...this.otpResend(error instanceof AuthError ? error : {}) })
+      this.accountPatch({ challenge: account.challenge && invalidatesIssuedCode(error)
+        ? { ...account.challenge, verificationUnavailable: true } : account.challenge,
+        ...this.otpResend(error instanceof AuthError ? error : {}) })
       this.accountFailure(error)
     } finally {
       await this.finish()
@@ -835,6 +855,7 @@ export class AuthController {
   }
   async requestEmailChange(email: string) {
     const { account, userId, status } = this.state
+    email = email.trim()
     if (this.running || status !== 'authenticated' || !userId || !account.loaded ||
       account.contact?.status !== 'VERIFIED' || this.now() < account.changeResendAt || !isLoginEmail(email)) return
     const generation = this.generation, started = this.now()
@@ -845,7 +866,7 @@ export class AuthController {
     }
     this.running = true
     this.set({ pending: 'email-change-request', issue: null, notice: '' })
-    this.accountPatch({ challenge: null, verifyAt: 0, unlink: null })
+    this.accountPatch({ unlink: null })
     try {
       await this.prepareWrite(userId, generation)
       const result = await this.api.requestEmailChange(email)
@@ -857,7 +878,9 @@ export class AuthController {
     } catch (error) {
       const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
       const resend = this.otpResend(e)
-      this.accountPatch({ changeResendAt: resend.resendAt, changeResendLimited: resend.resendLimited })
+      this.accountPatch({ challenge: account.challenge && invalidatesIssuedCode(e)
+        ? { ...account.challenge, verificationUnavailable: true } : account.challenge,
+        changeResendAt: resend.resendAt, changeResendLimited: resend.resendLimited })
       if (e.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED' && account.contact.status === 'VERIFIED') {
         this.accountPatch({ contact: { ...account.contact, emailProof: null } })
       }
@@ -887,22 +910,23 @@ export class AuthController {
   }
   async verifyEmailProof(code: string) {
     const account = this.state.account, challenge = account.challenge
-    if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !challenge || this.now() < account.verifyAt || !/^\d{6}$/.test(code)) return
+    if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !challenge || challenge.verificationUnavailable || this.now() < account.verifyAt || !/^\d{6}$/.test(code)) return
     if (this.now() >= challenge.expiresAt) { this.set({ issue: authIssue(new AuthError('CODE_EXPIRED')) }); return }
     const expected = this.state.userId, generation = this.generation
-    let consumed = false
+    let consumed = false, startLink = false
     this.running = true; this.set({ pending: 'proof-verify', issue: null, notice: '' })
     try {
       await this.prepareWrite(expected, generation)
       if (challenge.changeEmail) await this.api.verifyEmailChange(challenge.changeEmail, challenge.id, code)
       else await this.api.verifyEmailProof(challenge.id, code)
-      consumed = true; this.accountPatch({ challenge: null })
+      consumed = true; this.accountPatch({ challenge: null, verifyAt: 0 })
       await this.owner(expected, generation)
       await this.api.refreshCsrf()
       await this.readAccount(expected, generation)
       const contact = this.state.account.contact
       if (contact?.status !== 'VERIFIED' || contact.emailProof?.validUntil == null) throw new AuthError('RESPONSE_INVALID')
       if (challenge.changeEmail) this.accountPatch({ action: undefined })
+      else startLink = account.action === 'link' && this.state.account.action === 'link' && this.state.accountOpen
       this.accountSucceeded(challenge.changeEmail ? '이메일을 변경했어요.' :
         '이메일 재인증을 완료했습니다.')
       return true
@@ -910,10 +934,7 @@ export class AuthController {
       const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
       if (e.status === 429) {
         const until = this.now() + e.retryAfter * 1000
-        const resend = e.retryAfter > 0 && !challenge.localCode && until > (challenge.changeEmail ? account.changeResendAt : account.resendAt)
-          ? challenge.changeEmail ? { changeResendAt: until, changeResendLimited: true } : { resendAt: until, resendLimited: true }
-          : {}
-        this.accountPatch({ verifyAt: until, ...resend })
+        this.accountPatch({ verifyAt: until })
       }
       const uncertain = consumed || ['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(e.code) || e.status >= 500
       if (challenge.changeEmail && uncertain) {
@@ -934,7 +955,10 @@ export class AuthController {
       }
       if (uncertain) { this.set({ status: 'unavailable', account: emptyAccount() }); this.api.clearCsrf() }
       this.accountFailure(error)
-    } finally { await this.finish() }
+    } finally {
+      await this.finish()
+      if (startLink && generation === this.generation) await this.confirmGoogle()
+    }
   }
   async confirmGoogle() {
     const { userId, account } = this.state

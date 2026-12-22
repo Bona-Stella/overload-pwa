@@ -7,7 +7,9 @@ import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import ui from '../../components/ui.module.css'
-import { OtpRequestLimit } from './AuthFeedback.tsx'
+import { OtpRequestLimit, OtpResendWait } from './AuthFeedback.tsx'
+import { durationLabel } from '../../components/duration.ts'
+import { ErrorDetails } from '../../components/common-ui/ErrorDetails.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
@@ -17,20 +19,26 @@ import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { AccountIcon, AccountItem, AccountNote, AccountStatus } from './AccountDetailUi.tsx'
 import type { DeviceLogout } from './api.ts'
 import type { AuthController, AuthState } from './controller.ts'
+import { isLoginEmail } from './controller.ts'
 import { maskEmail } from './email-display.ts'
 import { OtpInput } from './OtpInput.tsx'
 import { AccountDevices } from './LoggedInDevices.tsx'
 import type { DevicesNavigation } from './LoggedInDevices.tsx'
 import styles from './AccountSettings.module.css'
 
+export type AccountActions = Pick<AuthController, 'refreshAccountEmailProof' | 'cancelAction' | 'requestEmailChange' |
+  'requestEmailProof' | 'dismissAccountSuccess' | 'closeAccount' | 'openAccount' | 'startSecurityAction' |
+  'confirmGoogle' | 'verifyEmailProof' | 'cachedDevices' | 'readDevices' | 'logoutOtherDevices'>
+
 export function AccountSettings({ state, controller, now, headingRef, onBack, DevicesPage, localDeviceId, activeEditor, onCurrentLogout, proofOnly = false, proofBackLabel = '초기화 화면으로', children }: {
-  state: AuthState; controller?: AuthController; now: number; headingRef?: Ref<HTMLHeadingElement>; onBack?: () => void
+  state: AuthState; controller?: AccountActions; now: number; headingRef?: Ref<HTMLHeadingElement>; onBack?: () => void
   DevicesPage?: ComponentType<DevicesNavigation>; localDeviceId?: string | null; activeEditor?: string | null; proofOnly?: boolean; proofBackLabel?: string; onCurrentLogout?: (request: DeviceLogout) => void; children?: ReactNode
 }) {
   const account = state.account, busy = state.pending !== null
   const requestingProof = state.pending === 'proof-request'
   const contact = account.contact
   const [email, setEmail] = useState('')
+  const [nativeEmailValid, setNativeEmailValid] = useState(false)
   const { action } = account
   const clock = Math.max(now, state.updatedAt)
   const verified = contact?.status === 'VERIFIED'
@@ -73,6 +81,8 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
   const requestingChange = state.pending === 'email-change-request'
   const verifyWait = Math.max(0, Math.ceil((account.verifyAt - clock) / 1000))
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - clock) / 1000)) : 0
+  const validEmail = nativeEmailValid && isLoginEmail(email.trim())
+  const verifyDisabled = busy || !remaining || verifyWait > 0 || !!challenge?.verificationUnavailable
   const clear = () => setCode('')
   const cancel = () => {
     clear()
@@ -83,12 +93,14 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
     })
   }
   const request = () => {
+    if (busy || waitSeconds > 0 || changingEmail && !challenge?.changeEmail && !validEmail) return
     clear()
-    if (changingEmail) void controller?.requestEmailChange(email)
+    if (changingEmail) void controller?.requestEmailChange(challenge?.changeEmail ?? email)
     else void controller?.requestEmailProof()
   }
   const waitSeconds = changingEmail ? changeWait : wait
   const google = account.identities.some(identity => identity.provider === 'google')
+  const emailLinked = verified && account.identities.some(identity => identity.provider === 'email')
   const [devicesOpen, setDevicesOpen] = useScreenHistory('account-devices:' + (state.userId ?? 'review'), false)
   const [openingDevices, setOpeningDevices] = useState(false)
   const [preparedDevices, setPreparedDevices] = useState(false)
@@ -98,7 +110,8 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
   const deviceFeedback = useSuccessToast(!devicesOpen && !proofOnly ? state.userId : null)
   const success = state.accountSuccess
   const issueTone = state.issue?.tone ?? 'error'
-  const issueMessage = requestLimit > 0 && state.issue?.code === 'OTP_RATE_LIMITED' ? undefined : state.issue?.message
+  const issuanceOnly = waitSeconds > 0 && verifyWait === 0 && state.issue?.code === 'OTP_RATE_LIMITED'
+  const issueMessage = issuanceOnly ? undefined : state.issue?.message
   const feedback = useReadErrorToast(account.loaded && !busy && !challenge && !devicesOpen ? issueMessage : null, issueTone)
   const recovery = useReadRecoveryToast(!devicesOpen ? state.userId : null, state.pending === 'account' ? 'pending' : account.loaded ? 'ready' : 'failed')
   useEffect(() => {
@@ -136,7 +149,8 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
         {!changing && !proofOnly ? <>
           <h2>로그인 수단</h2>
           <div className={styles.provider}>
-            <AccountItem icon="email" title="이메일 로그인" description={contact?.maskedEmail ?? '확인 불가'} />
+            <AccountItem icon="email" title="이메일 로그인" description={contact?.maskedEmail ?? '확인 불가'}
+              status={emailLinked && <AccountStatus positive>연결됨</AccountStatus>} />
             <Button className={styles.action} pending={busy} disabled={!controller || !verified}
               onClick={() => { setEmail(''); void controller?.startSecurityAction('change') }}>이메일 변경</Button>
           </div>
@@ -148,17 +162,21 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
               {google ? 'Google 계정 연결 해제' : 'Google 계정 연결'}
             </Button>
           </div>
-        </> : !proofOnly && recent && action !== 'change' ? <>
-          <h2>{google ? 'Google 계정 연결을 해제할까요?' : 'Google 계정 연결'}</h2>
-          <AccountNote>{google ? '이메일 로그인과 운동 기록은 그대로 유지돼요.' : '로그인 이메일과 다른 Google 계정도 연결할 수 있어요.'}</AccountNote>
+        </> : !proofOnly && recent && action === 'link' ? <>
+          <h2>Google 계정 연결</h2>
+          <LoadingSkeleton layout="settings" label="Google 연결을 준비하고 있어요." />
+        </> : !proofOnly && recent && action === 'unlink' ? <>
+          <h2>Google 계정 연결을 해제할까요?</h2>
+          <AccountNote>이메일 로그인과 운동 기록은 그대로 유지돼요.</AccountNote>
           <div className={ui.actionPair}>
             <Button pending={busy} onClick={cancel}>취소</Button>
-            <Button pending={busy} loading={state.pending === 'link' || state.pending === 'identity-unlink'}
-              variant={google ? 'warning' : 'primary'} onClick={() => void controller?.confirmGoogle()}>{google ? '연결 해제' : 'Google로 이동'}</Button>
+            <Button pending={busy} loading={state.pending === 'identity-unlink'}
+              variant="warning" onClick={() => void controller?.confirmGoogle()}>연결 해제</Button>
           </div>
         </> : <form className="stack" onSubmit={event => {
           event.preventDefault()
           if (!challenge) { request(); return }
+          if (verifyDisabled || code.length !== 6) return
           clear()
           void controller?.verifyEmailProof(code).then(verified => {
             if (verified && challenge.changeEmail) setEmail('')
@@ -168,25 +186,28 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
           {challenge ? <>
             <AccountItem icon="email" title={challenge.changeEmail ? maskEmail(challenge.changeEmail) : contact?.maskedEmail ?? ''}
               description={challenge.localCode ? '설정된 테스트 코드를 입력해 주세요.' : '이 주소로 보낸 인증코드를 입력해 주세요.'} />
-            <OtpInput id="account-code" code={code} onChange={setCode} disabled={busy || !remaining || verifyWait > 0} />
-            <p className="muted small" id="account-code-hint">{remaining ? '남은 시간 ' + Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0') : '코드가 만료됐어요'} · 최대 5회 입력</p>
-            {issueMessage && <div id="auth-feedback" role="alert"><StatusNotice error>{issueMessage}</StatusNotice></div>}
+            <OtpInput id="account-code" code={code} onChange={setCode} disabled={verifyDisabled} />
+            <p className="muted small" id="account-code-hint">{challenge.verificationUnavailable ? '새 코드 요청 필요' : remaining ? '남은 시간 ' + Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0') : '코드가 만료됐어요'} · 최대 5회 입력</p>
+            {issueMessage && <div id="auth-feedback"><StatusNotice error block>{issueMessage}<ErrorDetails details={state.issue?.details} /></StatusNotice></div>}
           </> : changingEmail ? <label className={ui.field}>새 이메일 주소
             <input className={ui.input} type="email" maxLength={254} required autoComplete="off" autoCapitalize="none"
-              spellCheck={false} value={email} disabled={busy} onChange={event => setEmail(event.target.value)} />
+              spellCheck={false} value={email} disabled={busy} onChange={event => {
+                setEmail(event.target.value)
+                setNativeEmailValid(event.currentTarget.validity.valid)
+              }} />
           </label> : <AccountItem icon="email" title={contact?.maskedEmail ?? ''} description="계속하려면 이 이메일로 인증해 주세요." />}
-          <OtpRequestLimit seconds={requestLimit} />
+          {!challenge && <OtpRequestLimit seconds={requestLimit} />}
           <div className={ui.actionPair}>
             <Button type="button" pending={busy} onClick={cancel}>취소</Button>
             <Button type="submit" variant="primary" pending={busy} loading={requestingProof || requestingChange || state.pending === 'proof-verify'}
-              disabled={challenge ? code.length !== 6 || !remaining || verifyWait > 0 : waitSeconds > 0 || changingEmail && !email}>
-              {challenge ? verifyWait ? verifyWait + '초 후 확인' : changingEmail ? '확인 및 변경' : '확인'
+              disabled={challenge ? code.length !== 6 || verifyDisabled : waitSeconds > 0 || changingEmail && !validEmail}>
+              {challenge ? verifyWait ? durationLabel(verifyWait * 1000) + ' 후 확인' : changingEmail ? '확인 및 변경' : '확인'
                 : waitSeconds ? waitSeconds + '초 후 요청' : '인증코드 요청'}
             </Button>
           </div>
-          {challenge && <Button type="button" variant="quiet" disabled={waitSeconds > 0} pending={busy} onClick={request}>
-            {waitSeconds ? waitSeconds + '초 후 재전송' : '인증코드 재전송'}
-          </Button>}
+          {challenge && <><Button type="button" variant="quiet" disabled={waitSeconds > 0} pending={busy} onClick={request}>
+            인증코드 재전송
+          </Button><OtpResendWait seconds={waitSeconds} /></>}
         </form>}
       </Card>
       {!proofOnly && <>
