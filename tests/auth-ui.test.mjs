@@ -58,6 +58,12 @@ const initial = { status: 'anonymous', userId: null, account: emptyAccount(), up
 const render = state => renderToStaticMarkup(React.createElement(AuthContext, { value: { state, controller } }, React.createElement(AuthApp)))
 const login = state => renderToStaticMarkup(React.createElement(LoginScreens, { state, controller, now: NOW, onLegal: () => {} }))
 
+test('expired public DEMO uses the existing login notice', () => {
+  const html = login({ ...initial, notice: '데모 이용 시간이 종료됐어요. 다시 시작할 수 있어요.' })
+  assert.match(html, /role="status"><p>데모 이용 시간이 종료됐어요\.<\/p><p>다시 시작할 수 있어요\.<\/p>/)
+  assert.doesNotMatch(html, /<dialog/)
+})
+
 test('OTP shows the first letters and extension, and never renders the submitted address', () => {
   const email = 'Display.Name@Group.example.COM'
   const html = login({ ...initial, challenge: { id: 'test', email, expiresAt: NOW + 300_000 } })

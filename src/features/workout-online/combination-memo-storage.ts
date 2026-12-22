@@ -8,6 +8,7 @@ import type { Scope } from './types.ts'
 type Draft = { id: string; text: string }
 export type MemoDocument = Scope & {
   combination: MemoCombination
+  demoDeviceId?: string
   writerId: string
   revision: string
   confirmed: ConfirmedMemo | null
@@ -25,7 +26,8 @@ export const memoKey = (combination: MemoCombination) => JSON.stringify(combinat
 export class CombinationMemoStore {
   private connection: Promise<IDBDatabase> | null = null
   private readonly databaseName: string
-  constructor(databaseName = 'overload.combination-memos.v1') { this.databaseName = databaseName }
+  private readonly demoDeviceId?: string
+  constructor(databaseName = 'overload.combination-memos.v1', demoDeviceId?: string) { this.databaseName = databaseName; this.demoDeviceId = demoDeviceId }
 
   private open() {
     if (this.connection) return this.connection
@@ -120,7 +122,7 @@ export class CombinationMemoStore {
     return new Promise((resolve, reject) => {
       const tx = db.transaction(storeName, 'readonly')
       const request = tx.objectStore(storeName).index('scope').getAll(scopeKey(scope))
-      tx.oncomplete = () => resolve(allowed() && !retiredWorkoutScope(scope) ? request.result : [])
+      tx.oncomplete = () => resolve(allowed() && !retiredWorkoutScope(scope) ? request.result.filter((doc: MemoDocument) => doc.demoDeviceId === this.demoDeviceId) : [])
       tx.onabort = () => reject(tx.error)
     })
   }
@@ -148,9 +150,10 @@ export class CombinationMemoStore {
         if (!allowed() || retiredWorkoutScope(scope) || generation.result === 'withdrawn'
           || counter(generation.result) && BigInt(scope.dataGeneration) < BigInt(generation.result)) return
         try {
-          const current: MemoDocument | undefined = request.result
+          const stored: MemoDocument | undefined = request.result
+          const current = stored?.demoDeviceId === this.demoDeviceId ? stored : undefined
           if (!change) { result = current ?? null; return }
-          const base = current ?? { ...scope, combination, writerId: newId(), revision: '0',
+          const base = current ?? { ...scope, combination, ...(this.demoDeviceId && { demoDeviceId: this.demoDeviceId }), writerId: newId(), revision: '0',
             confirmed: null, draft: null, queued: null, frozen: null }
           result = change(base)
           if (result !== base) store.put(result, key)

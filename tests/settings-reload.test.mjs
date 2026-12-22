@@ -176,6 +176,8 @@ test('F-74 routine file settings preserve preview navigation and original import
 test('F-75 deletion settings share a layout and keep independent export and confirmation flows', { timeout: 60_000 }, t => runSettingsBrowser(t, 'data-removal'))
 test('F-76 modal opening frames preserve ready content, scroll and focus', { timeout: 60_000 }, t => runSettingsBrowser(t, 'modal-frames'))
 test('Deload detail restores history and renders the server decisions at desktop and mobile widths', { timeout: 100_000 }, t => runSettingsBrowser(t, 'deload-detail'))
+test('Public DEMO trusted interaction, automatic return checks and expired PWA reload',
+  { timeout: 90_000 }, t => runSettingsBrowser(t, 'demo-activity'))
 test('Authenticated home resolves an unset analysis time zone once and keeps server settings on reentry',
   { timeout: 100_000 }, t => runSettingsBrowser(t, 'analysis-time-zone'))
 test('Archived new account captures the previous deload entry', { timeout: 60_000 }, t => {
@@ -281,7 +283,11 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
   const deloadDates = datesFrom(deloadToday)
   const previewMode = mode === 'deload-preview'
   const timeZoneReview = mode === 'analysis-time-zone'
-  let timeZoneReviewSession = { userId: scope.userId, tier: 'FREE' }
+  const demoActivityRequests = []
+  let timeZoneReviewSession = mode === 'demo-activity'
+    ? { userId: scope.userId, tier: 'TEST', publicDemo: true, deviceId: DEVICE, checkedAt: new Date().toISOString(),
+      idleExpiresAt: new Date(Date.now() + 1800000).toISOString(), absoluteExpiresAt: new Date(Date.now() + 7200000).toISOString() }
+    : { userId: scope.userId, tier: 'FREE' }
   const previews = [], deloadStarts = []
   let rejectNextDeloadStart = false
   let loseDeloadStart = false
@@ -320,6 +326,16 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       await gates.get(req.method + ' ' + path)?.promise
       await gates.get(path)?.promise
       if (req.aborted) return
+      if (mode === 'demo-activity' && path === api + 'auth/public-demo/activity' && req.method === 'POST') {
+        const body = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
+        demoActivityRequests.push({ body, csrf: req.headers['x-csrf-token'] })
+        const { deviceId, absoluteExpiresAt } = timeZoneReviewSession
+        const checkedAt = new Date().toISOString()
+        timeZoneReviewSession = { ...timeZoneReviewSession, checkedAt, idleExpiresAt: new Date(Date.now() + 1800000).toISOString() }
+        return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
+          deviceId, checkedAt, idleExpiresAt: timeZoneReviewSession.idleExpiresAt, absoluteExpiresAt,
+        }))
+      }
       if (makerReview && path === api + 'workout-settings/manufacturers' && req.method === 'PUT') {
         const body = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
         return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(makerReview.save(body)))
@@ -2682,6 +2698,42 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       return
     }
 
+    if (mode === 'demo-activity') {
+      await nav()
+      await ready()
+      await until(() => evaluate('!!document.querySelector("nav [aria-current=page]")'), 'DEMO app')
+      const before = requests.filter(request => request.path === sessionPath).length
+      await evaluate('document.dispatchEvent(new Event("visibilitychange"))')
+      await until(() => requests.filter(request => request.path === sessionPath).length > before, 'return session read')
+      assert.equal(demoActivityRequests.length, 0)
+      const point = await evaluate(`(() => {
+        const button = document.querySelector('nav button[data-tab="settings"]')
+        const rect = button.getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      })()`)
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 })
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 })
+      await until(() => demoActivityRequests.length === 1, 'trusted activity POST')
+      assert.deepEqual(demoActivityRequests[0], { body: { deviceId: DEVICE }, csrf: 'isolated-a06' })
+      await evaluate('window.dispatchEvent(new Event("online"))')
+      await delay(300)
+      assert.equal(demoActivityRequests.length, 1)
+      const previous = (await snapshot()).origin
+      await browserReload()
+      await afterNavigation(previous)
+      await ready()
+      await until(() => evaluate('!!document.querySelector("nav [aria-current=page]")'), 'same DEMO restored')
+      assert.equal(demoActivityRequests.length, 1)
+      await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 100, y: 250, deltaX: 0, deltaY: 250 })
+      await until(() => demoActivityRequests.length === 2, 'trusted scroll is activity')
+      sessionStatus = 401
+      await evaluate('document.dispatchEvent(new Event("visibilitychange"))')
+      await until(() => evaluate('document.getElementById("auth-email")?.checkVisibility()'), 'expired DEMO login')
+      assert.equal(await evaluate('document.body.innerText.includes("데모 이용 시간이 종료됐어요.")'), true)
+      assert.equal(await evaluate('document.body.innerText.includes("다시 시작할 수 있어요.")'), true)
+      assert.equal(await evaluate('!!document.querySelector("dialog[open]")'), false)
+      return
+    }
     if (timeZoneReview) {
       await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
       const header = `document.querySelector('button[aria-label^="디로딩 상세"]')`
@@ -2792,7 +2844,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
 
       unset()
       deloadAnalysis.displayWeeks = { numerator: '6', denominator: '1' }
-      timeZoneReviewSession = { userId: OTHER, tier: 'TEST', publicDemo: true, deviceId: DEVICE }
+      timeZoneReviewSession = { userId: OTHER, tier: 'TEST', publicDemo: true, deviceId: DEVICE, checkedAt: new Date().toISOString(), idleExpiresAt: new Date(Date.now() + 1800000).toISOString(), absoluteExpiresAt: new Date(Date.now() + 7200000).toISOString() }
       await reloadHome()
       await waitText(header, '6/8주')
       await evaluate(`window.dispatchEvent(new Event('online'))`)

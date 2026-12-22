@@ -13,6 +13,7 @@ import ui from '../../components/ui.module.css'
 import {SearchExerciseDetails} from '../../components/SearchExerciseDetails.tsx'
 import { CombinationMemoProvider } from './CombinationMemo.tsx'
 import { CombinationMemoSession } from './combination-memo-session.ts'
+import { CombinationMemoStore } from './combination-memo-storage.ts'
 import { activeCardio, dateInZone, dayOfWeek, weekDates } from '../home/model.ts'
 import type { LiveSchedule } from '../statistics/weekly-schedule.ts'
 import { PresetAssignmentEditor } from '../statistics/WeeklySchedulePanel.tsx'
@@ -599,14 +600,14 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     const authForMemo = () => {
       const current = controller.getSnapshot()
       const account = authentication.getSnapshot()
-      if (retiredWorkoutScope(scope) || current.scope !== scope || current.revalidatingScope || account.pending === 'logout') return null
+      if (retiredWorkoutScope(scope) || current.scope !== scope || current.revalidatingScope || account.pending === 'logout' || account.publicDemoDeviceId !== auth.publicDemoDeviceId) return null
       if (account.status === 'authenticated' && account.userId === scope.userId) return 'authenticated'
       if (account.offlineNetworkFailure && account.localWorkoutUserId === scope.userId) return 'offline'
       return null
     }
     return new CombinationMemoSession(scope, api, () => authForMemo() !== null,
-      () => navigator.onLine && authForMemo() === 'authenticated' && authentication.getSnapshot().pending === null, controller.invalidateScope)
-  }, [api, authentication, controller, state.scope])
+      () => navigator.onLine && authForMemo() === 'authenticated' && authentication.getSnapshot().pending === null, controller.invalidateScope, new CombinationMemoStore(undefined, auth.publicDemoDeviceId))
+  }, [api, authentication, controller, state.scope, auth.publicDemoDeviceId])
   const cardioScope = auth.status === 'authenticated' && !state.revalidatingScope && state.scope?.userId === auth.userId ? state.scope : null
   const [cardioChoices, setCardioChoices] = useState<{ key: string; values: CardioActivity[]; verified: boolean } | null>(null)
   const cardioKey = cardioScope ? cardioScope.userId + ':' + cardioScope.dataGeneration : null
@@ -742,7 +743,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const admitOffline = useCallback((workout: LocalWorkout) => {
     const allowed = () => {
       const a = authentication.getSnapshot(), s = controller.getSnapshot(), server = s.detail
-      return a.status === 'authenticated' && a.pending === null && a.userId === workout.userId && s.scope?.dataGeneration === workout.dataGeneration
+      return a.status === 'authenticated' && !a.publicDemoDeviceId && a.pending === null && a.userId === workout.userId && s.scope?.dataGeneration === workout.dataGeneration
         && !!server && server.id === workout.sessionId && server.status === 'ACTIVE' && !server.deletedAt && server.writerEpoch === workout.writerEpoch && server.editorDeviceId === workout.editorDeviceId
     }
     const server = controller.getSnapshot().detail
@@ -1411,7 +1412,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   }
   const authorized = () => {
     const a = authentication.getSnapshot(), s = controller.getSnapshot()
-    return a.pending !== 'logout' && !!session && !retiredWorkoutScope(session) && s.scope?.dataGeneration === session.dataGeneration && s.detail?.id === session.id
+    return a.pending !== 'logout' && !!session && (!a.publicDemoDeviceId || a.publicDemoDeviceId === session.editorDeviceId) && a.publicDemoDeviceId === auth.publicDemoDeviceId && !retiredWorkoutScope(session) && s.scope?.dataGeneration === session.dataGeneration && s.detail?.id === session.id
       && s.detail.writerEpoch === session.writerEpoch && s.detail.editorDeviceId === session.editorDeviceId && s.detail.status === 'ACTIVE'
       && (a.status === 'authenticated' && a.userId === session.userId || a.localWorkoutUserId === session.userId)
   }
@@ -1575,10 +1576,10 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       recheckBeforeOpen={() => recheckWorkoutSession(localSession.id)}
       recentApi={accountReady ? api : undefined} recordsRevision={state.recordsRevision}
       server={localSession} settings={state.data!.settings} definitions={localOnly ? [] : sessionDefinitions} manufacturers={localOnly ? [] : state.data!.manufacturers} activities={localOnly ? [] : activities} authorized={authorized} localOnly={localOnly} onExitGuard={registerExit} onReady={admitOffline} onWorkoutChange={setHomeWorkout} onOpened={onEditorOpened}
-      sync={{ api, online: () => { const a = authentication.getSnapshot(), s = controller.getSnapshot(); return navigator.onLine && !retiredWorkoutScope(localSession) && s.scope?.dataGeneration === localSession.dataGeneration && a.status === 'authenticated' && a.pending === null && a.userId === localSession.userId && s.status === 'ready' && !s.busy }, onServer: observeSyncedSession, onSaved: controller.observeWorkoutSave, onInvalid: controller.invalidateScope }} authenticated={!localOnly && auth.pending === null && state.status === 'ready' && !state.busy} />}
+      sync={{ api, online: () => { const a = authentication.getSnapshot(), s = controller.getSnapshot(); return navigator.onLine && !retiredWorkoutScope(localSession) && s.scope?.dataGeneration === localSession.dataGeneration && a.status === 'authenticated' && a.pending === null && a.userId === localSession.userId && a.publicDemoDeviceId === auth.publicDemoDeviceId && (!a.publicDemoDeviceId || a.publicDemoDeviceId === localSession.editorDeviceId) && s.status === 'ready' && !s.busy }, onServer: observeSyncedSession, onSaved: controller.observeWorkoutSave, onInvalid: controller.invalidateScope }} authenticated={!localOnly && auth.pending === null && state.status === 'ready' && !state.busy} />}
     </div>
     <div ref={summaryContent} hidden={!visible || focused || !recordFocused || summaryPending}>
-      {((visible && !localOnly) || preserveDrafts) && recordId && state.scope && recordCache.key === recordKey && <ClosedWorkout key={[recordKey, recordId].join(':')} api={api} scope={state.scope} recordId={recordId} cache={recordCache.entries}
+      {((visible && !localOnly) || preserveDrafts) && recordId && state.scope && recordCache.key === recordKey && <ClosedWorkout key={[recordKey, recordId, auth.publicDemoDeviceId].join(':')} api={api} scope={state.scope} recordId={recordId} cache={recordCache.entries}
       getListVersion={summary ? undefined : getListVersion}
       generalReadOnly={!!period && !training.completionRestDay || deloadLocked}
       session={session?.id === recordId && session.status !== 'ACTIVE' ? session : null}
@@ -1592,7 +1593,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
         } : undefined}
       onBack={backFromRecord} onServer={controller.observeClosedRecord} onRoutineApproved={controller.observeRoutineApproval} onInvalid={error => { if (boundaryError(error)) controller.invalidateScope(error) }} authorized={() => {
       const a = authentication.getSnapshot(), s = controller.getSnapshot()
-      return a.status === 'authenticated' && a.pending === null && !a.accountOpen && a.userId === state.scope?.userId
+      return a.status === 'authenticated' && a.pending === null && !a.accountOpen && a.publicDemoDeviceId === auth.publicDemoDeviceId && a.userId === state.scope?.userId
         && s.scope?.dataGeneration === state.scope?.dataGeneration && (window.history.state?.overloadNavigation?.values?.[recordKey]?.id === recordId
           || !!detailOpening && latestRecordRequest.current === detailOpening && window.history.state?.overloadNavigation === detailOpening.origin
           || window.history.state?.overloadNavigation?.values?.['workout-view:' + state.scope?.userId + ':' + state.scope?.dataGeneration] === recordId && s.detail?.id === recordId && s.detail.status === 'FINISHED')

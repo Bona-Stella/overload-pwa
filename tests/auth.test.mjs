@@ -52,6 +52,79 @@ test('public DEMO uses one CSRF-protected login and confirms the server device w
   assert.deepEqual(JSON.parse(requests[1].body), { email: 'demo@overload.test' })
 })
 
+test('DEMO expiration returns to login and never recovers a prior device', async () => {
+  const h = fake()
+  h.api.clearCsrf = () => {}
+  h.setSession({ userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE, demoIdleDeadline: 1800000, demoAbsoluteDeadline: 7200000 })
+  await h.controller.start()
+  h.api.demoActivity = async id => {
+    assert.equal(id, DEVICE)
+    return { publicDemoDeviceId: DEVICE, demoIdleDeadline: 2400000, demoAbsoluteDeadline: 7200000 }
+  }
+  await h.controller.checkDemo(true)
+  assert.equal(h.controller.getSnapshot().demoIdleDeadline, 2400000)
+  h.setSession(null)
+  await h.controller.checkDemo()
+  assert.equal(h.controller.getSnapshot().status, 'anonymous')
+  assert.equal(h.controller.getSnapshot().localWorkoutUserId, null)
+  assert.equal(h.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 다시 시작할 수 있어요.')
+})
+
+test('a DEMO PWA reload reuses only the server-confirmed device and displays the expiry notice after 401', async () => {
+  const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const values = new Map()
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key),
+  } })
+  try {
+    const first = fake()
+    const server = { userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE,
+      demoIdleDeadline: 1800000, demoAbsoluteDeadline: 7200000 }
+    first.setSession(server)
+    await first.controller.start()
+    assert.deepEqual([...values.values()], ['true'])
+    const reopened = fake()
+    reopened.setSession(server)
+    await reopened.controller.start()
+    assert.equal(reopened.controller.getSnapshot().publicDemoDeviceId, DEVICE)
+    assert.deepEqual(reopened.calls, ['session', 'csrf'])
+    reopened.setSession(null)
+    await reopened.controller.restore()
+    assert.equal(reopened.controller.getSnapshot().status, 'anonymous')
+    assert.equal(reopened.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 다시 시작할 수 있어요.')
+    assert.equal(reopened.controller.getSnapshot().localWorkoutUserId, null)
+    assert.equal(values.size, 0)
+    first.setSession(server)
+    await first.controller.restore()
+    const coldExpired = fake()
+    await coldExpired.controller.start()
+    assert.equal(coldExpired.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 다시 시작할 수 있어요.')
+  } finally {
+    if (prior) Object.defineProperty(globalThis, 'localStorage', prior)
+    else delete globalThis.localStorage
+  }
+})
+
+test('DEMO activity is an explicit CSRF-protected request with the current server device', async () => {
+  const requests = []
+  const now = Date.now()
+  const api = new AuthApi(async (path, options) => {
+    requests.push({ path, method: options.method, headers: options.headers, body: options.body })
+    if (path.endsWith('/csrf')) return json(csrf)
+    return json({ deviceId: DEVICE, checkedAt: new Date(now).toISOString(),
+      idleExpiresAt: new Date(now + 1800000).toISOString(), absoluteExpiresAt: new Date(now + 7200000).toISOString() })
+  })
+  await api.refreshCsrf()
+  const window = await api.demoActivity(DEVICE)
+  assert.equal(window.publicDemoDeviceId, DEVICE)
+  assert.equal(requests[1].path, '/api/v1/auth/public-demo/activity')
+  assert.equal(requests[1].method, 'POST')
+  assert.equal(requests[1].headers['X-CSRF-TOKEN'], csrf.token)
+  assert.deepEqual(JSON.parse(requests[1].body), { deviceId: DEVICE })
+})
+
 test('disabled public DEMO remains on the existing email screen without falling back to OTP', async () => {
   const h = fake()
   h.api.loginPublicDemo = async () => { throw new AuthError('PUBLIC_DEMO_UNAVAILABLE', 503) }
@@ -198,8 +271,13 @@ test('session validates UUID and distinguishes network/server/protocol errors fr
   for (const tier of ['TEST', 'FREE', 'PLUS']) {
     assert.deepEqual(await new AuthApi(async () => json({ userId: USER, tier })).session(), { userId: USER, tier })
   }
-  const session = { userId: USER, publicDemo: true, deviceId: DEVICE, tier: 'TEST' }
-  assert.deepEqual(await new AuthApi(async () => json(session)).session(), { userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE })
+  const checkedAt = new Date().toISOString()
+  const session = { userId: USER, publicDemo: true, deviceId: DEVICE, tier: 'TEST', checkedAt,
+    idleExpiresAt: new Date(Date.parse(checkedAt) + 1800000).toISOString(), absoluteExpiresAt: new Date(Date.parse(checkedAt) + 7200000).toISOString() }
+  const demo = await new AuthApi(async () => json(session)).session()
+  assert.equal(demo.publicDemoDeviceId, DEVICE)
+  assert.ok(demo.demoAbsoluteDeadline >= Date.parse(checkedAt) + 7200000)
+  assert.equal(demo.demoAbsoluteDeadline - demo.demoIdleDeadline, 5400000)
   for (const tier of [undefined, 'ADMIN', 'plus', null]) {
     await assert.rejects(new AuthApi(async () => json({ userId: USER, tier })).session(), { code: 'RESPONSE_INVALID' })
   }
@@ -403,7 +481,7 @@ test('callback path cannot authenticate by itself and failures are explicit', as
   const failure = fake(); await failure.controller.start('failed'); assert.equal(failure.controller.getSnapshot().issue.code, 'GOOGLE_FAILED'); assert.equal(failure.controller.getSnapshot().status, 'anonymous')
   const success = fake(); success.setSession({ userId: USER }); await success.controller.start('complete'); assert.equal(success.controller.getSnapshot().userId, USER)
 })
-test('auth never reads or writes browser storage and subscriptions detach', async () => {
+test('auth remains usable without browser storage and subscriptions detach', async () => {
   const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw Error('Auth must not touch demo/auth storage') } })
   try {

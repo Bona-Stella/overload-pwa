@@ -56,8 +56,10 @@ export class ClosedWorkoutController {
   private observe?: (server: Session) => void
   private acquire: typeof acquireEditor
   private invalid?: (error: unknown) => void
-  constructor(api: Api, store: Store, scope: Scope, id: string, authorized: () => boolean, observe?: (server: Session) => void, acquire = acquireEditor, invalid?: (error: unknown) => void, cached?: ClosedDisplay, listVersion?: string) {
+  private readonly demoDeviceId?: string
+  constructor(api: Api, store: Store, scope: Scope, id: string, authorized: () => boolean, observe?: (server: Session) => void, acquire = acquireEditor, invalid?: (error: unknown) => void, cached?: ClosedDisplay, listVersion?: string, demoDeviceId?: string) {
     this.api = api; this.store = store; this.scope = scope; this.id = id; this.authorized = authorized; this.observe = observe
+    this.demoDeviceId = demoDeviceId
     this.acquire = acquire
     this.invalid = invalid
     this.state.minimumVersion = listVersion
@@ -106,7 +108,7 @@ export class ClosedWorkoutController {
     if (minimum === undefined || olderRecordVersion(minimum, version)) this.set({ minimumVersion: version })
   }
   private async read(initial?: Session) {
-    const [{ server, changes, changesIssue }, pending] = await Promise.all([
+    const [{ server, changes, changesIssue }, stored] = await Promise.all([
       readWithDeadline(this.abort.signal, async signal => {
         const [candidate, history] = await Promise.all([
           (initial ? Promise.resolve(initial) : this.api.detail(this.scope, this.id, signal)).then(server => {
@@ -134,6 +136,12 @@ export class ClosedWorkoutController {
       }), this.store.closedWrite(this.scope, this.id),
     ])
     if (!this.current()) return
+    let pending = stored
+    if (this.demoDeviceId && pending && pending.demoDeviceId !== this.demoDeviceId) {
+      // A previous DEMO login can only be reconciled from confirmed server facts.
+      if (this.canWrite()) await this.store.saveClosedWrite({ ...pending, status: 'REVIEWED' }, pending, this.canWrite)
+      pending = null
+    }
     await this.store.saveSession(this.scope, server)
     if (!this.current()) return
     // A failed history read can retain the last verified events for this exact version.
@@ -191,7 +199,7 @@ export class ClosedWorkoutController {
     this.set({ busy: true, issue: null, notice: '' })
     try {
       if (input.body.expectedVersion !== this.state.server.version) this.conflict('화면의 기록이 바뀌었습니다. 다시 확인해 주세요.')
-      const write: ClosedWrite = { ...this.scope, sessionId: this.id, ...input, requestJson: JSON.stringify(input.body), status: 'PENDING' }
+      const write: ClosedWrite = { ...this.scope, sessionId: this.id, ...(this.demoDeviceId && { demoDeviceId: this.demoDeviceId }), ...input, requestJson: JSON.stringify(input.body), status: 'PENDING' }
       await this.store.saveClosedWrite(write, this.state.pending, this.canWrite)
       if (!this.canWrite()) return false
       this.set({ pending: write }); return await this.send(write)
@@ -232,7 +240,7 @@ export class ClosedWorkoutController {
     try {
       await this.read()
       const pending = this.state.pending
-      if (!this.canWrite() || pending?.status !== 'PENDING') return
+      if (!this.canWrite() || pending?.status !== 'PENDING' || pending.demoDeviceId !== this.demoDeviceId) return
       const server = this.state.server
       if (!this.state.changes || this.state.changesIssue) this.conflict('변경 이력을 먼저 다시 확인해 주세요.')
       if (!server || server.deletedAt || server.version !== pending.body.expectedVersion) {

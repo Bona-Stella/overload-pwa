@@ -10,7 +10,16 @@ import { httpEvidence, recordHttpError } from '../../diagnostics/client.ts'
 import type { DiagnosticReference, HttpEvidence, HttpStage } from '../../diagnostics/client.ts'
 
 export type AccountTier = 'TEST' | 'FREE' | 'PLUS'
-export type ServerSession = { userId: string; tier: AccountTier; publicDemoDeviceId?: string }
+export type DemoWindow = { publicDemoDeviceId: string; demoIdleDeadline: number; demoAbsoluteDeadline: number }
+export type ServerSession = { userId: string; tier: AccountTier } & Partial<DemoWindow>
+
+function demoWindow(data: Record<string, unknown>): DemoWindow {
+  const instant = (value: unknown) => typeof value === 'string' ? Date.parse(value) : NaN
+  const checked = instant(data.checkedAt), idle = instant(data.idleExpiresAt), absolute = instant(data.absoluteExpiresAt)
+  if (!uuid(data.deviceId) || !Number.isFinite(checked) || !(idle > checked) || !(absolute > checked)) throw new AuthError('RESPONSE_INVALID')
+  const now = Date.now()
+  return { publicDemoDeviceId: data.deviceId, demoIdleDeadline: now + idle - checked, demoAbsoluteDeadline: now + absolute - checked }
+}
 export type Identity = { id: string; provider: 'email' | 'google' }
 export type Contact = { status: 'VERIFIED'; maskedEmail: string; emailProof: { verifiedAt: string; validUntil: number | null } | null }
 export type GoogleSignup = { attemptId: string; link: boolean; maskedEmail: string }
@@ -345,13 +354,20 @@ export class AuthApi {
         || (data.tier !== 'TEST' && data.tier !== 'FREE' && data.tier !== 'PLUS')) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
       if (data.publicDemo === true) {
         if (data.tier !== 'TEST' || !uuid(data.deviceId)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
-        return { userId: data.userId, tier: data.tier, publicDemoDeviceId: data.deviceId }
+        return { userId: data.userId, tier: data.tier, ...demoWindow(data) }
       }
       return { userId: data.userId, tier: data.tier }
     } catch (error) {
       if (error instanceof AuthError && error.status === 401) return null
       throw error
     }
+  }
+  async demoActivity(deviceId: string): Promise<DemoWindow> {
+    const csrf = this.csrf
+    if (!csrf) throw new AuthError('CSRF_INVALID', 403)
+    const { data, status } = await this.call('/api/v1/auth/public-demo/activity', 'POST', { deviceId }, csrf)
+    if (status !== 200 || !object(data) || data.deviceId !== deviceId) throw new AuthError('RESPONSE_INVALID')
+    return demoWindow(data)
   }
   async loginPublicDemo(email: string) {
     const { status, evidence } = await this.post('/api/v1/auth/public-demo/login', { email })

@@ -1,5 +1,5 @@
 import { useCardioEstimate } from '../settings/useCardioEstimate.ts'
-import { usePublicDemo } from '../auth/context.ts'
+import { AuthContext, usePublicDemo } from '../auth/context.ts'
 import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import type { SavedReview } from './saved-weight-review.ts'
 import {SavedWeightReview} from './SavedWeightReview.tsx'
@@ -48,6 +48,7 @@ const recordName = (server: Session, id: string, definitions: StandardExercise[]
 type ClosedPersistence = { store: ConstructorParameters<typeof ClosedWorkoutController>[1]; acquire: ConstructorParameters<typeof ClosedWorkoutController>[6] }
 
 export function ClosedWorkout({ api, scope, recordId, getListVersion, session, cache, authorized, onServer, onRoutineApproved, onInvalid, manufacturers = [], definitions = [], onBack, backLabel, accountReady, summary = false, onSettled, persistence, generalReadOnly = false }: { summary?: boolean; onSettled?: (loaded: boolean) => void; api: WorkoutApi; scope: Scope; recordId: string; getListVersion?: (id: string) => string | undefined; session: Session | null; cache: Map<string, ClosedDisplay>; manufacturers?: Manufacturer[]; definitions?: StandardExercise[]; onBack?: () => void; backLabel?: string; accountReady: boolean; authorized: () => boolean; onServer: (server: Session, changed: boolean) => void; onRoutineApproved: (scope: Scope, routineId: string, version: string) => void; onInvalid?: (error: unknown) => void; persistence?: ClosedPersistence; generalReadOnly?: boolean }) {
+  const demoDeviceId = useContext(AuthContext)?.state.publicDemoDeviceId
   const latest = useRef({ session, authorized, onServer, onInvalid, accountReady, onSettled })
   useLayoutEffect(() => { latest.current = { session, authorized, onServer, onInvalid, accountReady, onSettled } }, [session, authorized, onServer, onInvalid, accountReady, onSettled])
   const [view, setView] = useState<{ controller: ClosedWorkoutController; state: ClosedState } | null>(null)
@@ -97,7 +98,7 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
       }, persistence?.acquire, error => {
         cache.delete(recordId)
         latest.current.onInvalid?.(error)
-      }, cached, listVersion)
+      }, cached, listVersion, demoDeviceId)
     const update = () => {
       const state = c.getSnapshot()
       if (!state.busy) setLastIssue(state.issue)
@@ -113,7 +114,7 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
       void c.open(initial && !olderRecordVersion(initial.version, listVersion) ? initial : undefined)
     })
     return () => { cancelled = true; unsubscribe(); c.stop(); void store?.close() }
-  }, [api, accountReady, cache, scope, recordId, getListVersion, retry, persistence, summary])
+  }, [api, accountReady, cache, scope, recordId, getListVersion, retry, persistence, summary, demoDeviceId])
   const readOnly = useContext(ReadOnlyDetailContext)
   const writable = !!(!readOnly && accountReady && !stale && !view?.state.changesIssue && view?.state.writable
     && (deload || !generalReadOnly && review?.verified && review.version === view.state.server?.version))

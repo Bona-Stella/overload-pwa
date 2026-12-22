@@ -30,6 +30,60 @@ export function AuthProvider({ children, flow = 'none' }: { children: ReactNode;
     window.addEventListener('pageshow', restore)
     return () => { window.removeEventListener('pageshow', restore); stop() }
   }, [controller, flow])
+  const demoDevice = state.status === 'authenticated' ? state.publicDemoDeviceId : undefined
+  useEffect(() => {
+    if (!demoDevice) return
+    let activityTimer: ReturnType<typeof setTimeout> | undefined
+    let lastSent = -Infinity
+    let inFlight = false
+    let queued = false
+    const visible = () => document.visibilityState === 'visible'
+    const send = async (activity: boolean) => {
+      if (inFlight || !visible() || !navigator.onLine) return
+      inFlight = true
+      if (activity) { lastSent = Date.now(); queued = false }
+      try { await controller.checkDemo(activity) }
+      finally { inFlight = false; if (queued) schedule() }
+    }
+    const schedule = () => {
+      clearTimeout(activityTimer)
+      if (!queued || !visible() || !navigator.onLine) return
+      activityTimer = setTimeout(() => {
+        if (!inFlight) void send(true)
+      }, Math.max(0, lastSent + 20_000 - Date.now()))
+    }
+    const interact = (event: Event) => {
+      if (!event.isTrusted || !visible() || event instanceof KeyboardEvent && event.repeat) return
+      queued = true
+      schedule()
+    }
+    const returned = () => {
+      // A stale queued gesture must not extend a session upon background recovery.
+      queued = false
+      clearTimeout(activityTimer)
+      if (visible()) void send(false)
+    }
+    const events = ['pointerdown', 'click', 'input', 'keydown', 'wheel', 'popstate'] as const
+    events.forEach(event => window.addEventListener(event, interact, { capture: true, passive: true }))
+    document.addEventListener('visibilitychange', returned)
+    window.addEventListener('online', returned)
+    return () => {
+      queued = false
+      clearTimeout(activityTimer)
+      events.forEach(event => window.removeEventListener(event, interact, true))
+      document.removeEventListener('visibilitychange', returned)
+      window.removeEventListener('online', returned)
+    }
+  }, [controller, demoDevice])
+  useEffect(() => {
+    if (!demoDevice || !state.demoAbsoluteDeadline || !state.demoIdleDeadline) return
+    const deadline = Math.min(state.demoIdleDeadline, state.demoAbsoluteDeadline)
+    const check = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) void controller.checkDemo()
+    }
+    const timer = setTimeout(check, Math.max(1000, deadline - Date.now()))
+    return () => clearTimeout(timer)
+  }, [controller, demoDevice, state.demoIdleDeadline, state.demoAbsoluteDeadline])
   useEffect(() => {
     if (!environmentOwner) { observed.current = null; return }
     const abort = new AbortController()

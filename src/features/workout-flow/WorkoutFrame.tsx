@@ -36,7 +36,7 @@ function measureWorkoutFrame(frame: HTMLElement, clock: HTMLElement | null, foot
   }
 }
 
-export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, restScreen, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, dataStatus, syncing, saveDetails, onDataStatusDetails, phase, swipeDestination }: {
+export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position, count, timerHeading = '휴식 시간', timerLabel, timer, flash, restScreen, children, actions, actionsBlocked, footerGuard, onHome, backLabel = '홈', onEnd, onRestInteraction, clockRef, navigation, swipe, reviewNote, hidden, cardioFocus, exerciseScroll, feedback, statusMessage, dataStatus, syncing, saveDetails, onDataStatusDetails, phase, swipeDestination }: {
   routine: string; deload: boolean; workoutMs: number; weightTime?: { accumulatedMs: number; emphasized: boolean }; position: number; count: number
   timerHeading?: string; timerLabel: string; timer?: number; flash?: boolean; restScreen?: RestScreen; children: ReactNode; actions?: ReactNode; actionsBlocked?: boolean
   footerGuard?: RepeatPointerGuard
@@ -44,7 +44,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
   onHome: () => void; backLabel?: string; onEnd: () => void; onRestInteraction?: () => void
   clockRef?: RefObject<HTMLDivElement | null>
   navigation?: Navigation; swipe?: ExerciseSwipeOptions; reviewNote?: ReactNode; hidden?: boolean; cardioFocus?: boolean
-  dataStatus?: WorkoutSaveStatus; syncing?: boolean; saveDetails?: ReactNode; onDataStatusDetails?: () => void
+  statusMessage?: string; dataStatus?: WorkoutSaveStatus; syncing?: boolean; saveDetails?: ReactNode; onDataStatusDetails?: () => void
   exerciseScroll?: ExerciseScrollPosition | null
   phase?: string
   swipeDestination?: string
@@ -97,7 +97,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
   // Read the committed rows before paint and before restoring the next exercise's scroll position.
   useLayoutEffect(() => {
     if (root.current) measureWorkoutFrame(root.current, timeBar.current, footer.current)
-  }, [timeBar, actions, cardioFocus, hidden])
+  }, [timeBar, actions, cardioFocus, hidden, statusMessage])
   useLayoutEffect(() => {
     root.current?.style.removeProperty('--workout-reveal-min-height')
   }, [currentExercise, hidden])
@@ -142,6 +142,7 @@ export function WorkoutFrame({ routine, deload, workoutMs, weightTime, position,
         <div><small data-workout-phase-label>{timerHeading}</small><strong data-time={timer !== undefined || undefined}
           data-long-time={timer !== undefined && timerText.length > 8 || undefined}>{timerText}</strong></div>
       </div>
+      {statusMessage && <p className={styles.statusMessage} role="status">{statusMessage}</p>}
       {saveDetails && <div className={styles.savePanel} data-workout-save-details>{saveDetails}</div>}
     </div>
     <header className={styles.topNav} data-exercise-navigation={!!navigation || undefined} aria-label={navigation ? '운동 종목 이동' : undefined} inert={restInputBlocked}>

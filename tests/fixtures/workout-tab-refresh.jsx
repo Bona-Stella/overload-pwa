@@ -116,7 +116,7 @@ async function fetcher(input, options) {
   } else if (path === settings) reply = response(serverSettings)
   else if (path === settings + '/manufacturers') reply = response({ ...scope, version: '0', useAll: true,
     selectedIds: [], lockedIds: [], routineCounts: {} })
-  else if (path === '/api/v1/auth/session') reply = response({ userId: scope.userId, tier: publicDeload ? 'TEST' : 'FREE', ...(publicDeload ? { publicDemo: true, deviceId: DEVICE } : {}) })
+  else if (path === '/api/v1/auth/session') reply = response({ userId: scope.userId, tier: publicDeload ? 'TEST' : 'FREE', ...(publicDeload ? { publicDemo: true, deviceId: DEVICE, checkedAt: new Date().toISOString(), idleExpiresAt: new Date(Date.now() + 1800000).toISOString(), absoluteExpiresAt: new Date(Date.now() + (deloadPerform ? 240000 : 7200000)).toISOString() } : {}) })
   else if (path === '/api/v1/auth/csrf') reply = response({ headerName: 'X-CSRF-TOKEN', token: 'isolated-tab-fixture' })
   else if (path === '/api/v1/auth/identities') reply = response({
     identities: [{ id: EXERCISE, provider: 'email' },
@@ -1449,6 +1449,7 @@ async function deloadPerformances() {
     [started.body.planId, started.body.expectedPlanVersion, started.body.startedTimeZone, started.body.editorDeviceId, Object.hasOwn(started.body, 'routineId')],
     [deloadPeriod.plans[0].id, '0', 'Asia/Seoul', minimum, false])
   check('the shared warmup uses the sealed deload weight', has('50kg'), true)
+  if (publicDeload) await until(() => has('데모 이용 시간이 5분 이내에 종료돼요.'), 'non-modal DEMO expiry warning')
   await goHome()
   await choose('운동 이어가기')
   await until(() => has('DELOAD') && button('준비운동 완료'), 'same session reopened')

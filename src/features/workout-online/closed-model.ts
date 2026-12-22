@@ -2,7 +2,7 @@ import type { CardioResult, ChangeEvents, ClosedResolution, PerformedSet, Record
 import { projectCardioCorrection } from './cardio-measurement.ts'
 import { resolutionFact } from '../workout-local/sync-state.ts'
 
-export type ClosedWrite = Scope & { sessionId: string; requestJson: string; status: 'PENDING' | 'CONFIRMED' | 'REVIEWED'; ack?: unknown } & (
+export type ClosedWrite = Scope & { sessionId: string; demoDeviceId?: string; requestJson: string; status: 'PENDING' | 'CONFIRMED' | 'REVIEWED'; ack?: unknown } & (
   { kind: 'records'; body: RecordEdit } | { kind: 'delete'; body: { dataGeneration: string; expectedVersion: string } } | { kind: 'approval'; body: ClosedResolution })
 /** Confirm a lost online response using preserved server facts, never by raising expectedVersion. */
 export function closedWriteFact(write: ClosedWrite, server: Session, changes: ChangeEvents) {

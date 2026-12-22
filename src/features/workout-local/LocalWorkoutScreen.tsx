@@ -1,6 +1,7 @@
+import { AuthContext } from '../auth/context.ts'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { StatusNotice, Button } from '../../components/ui.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
@@ -35,6 +36,18 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   editor?: LocalWorkoutController
   onController?: (controller: LocalWorkoutController | null) => void
 }) {
+  const demo = useContext(AuthContext)?.state
+  const demoDeadline = demo?.publicDemoDeviceId ? demo.demoAbsoluteDeadline : undefined
+  const demoIdleDeadline = demo?.publicDemoDeviceId ? demo.demoIdleDeadline : undefined
+  const [demoNow, setDemoNow] = useState(Date.now)
+  useEffect(() => {
+    if (!demoDeadline || !demoIdleDeadline) return
+    const update = () => setDemoNow(Date.now())
+    const timers = [demoDeadline, demoIdleDeadline].map(deadline =>
+      setTimeout(update, Math.max(0, deadline - 300_000 - Date.now())))
+    document.addEventListener('visibilitychange', update)
+    return () => { timers.forEach(clearTimeout); document.removeEventListener('visibilitychange', update) }
+  }, [demoDeadline, demoIdleDeadline])
   const [initial] = useState(() => ({ server, onReady }))
   const opened = useRef(false)
   const [checking, setChecking] = useState(false)
@@ -207,6 +220,10 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     authenticated && state.writable && state.syncStatus === undefined ||
     authenticated && state.syncStatus === 'SAVED' && !state.writable)
   const onReopenLocal = retryLocal ? () => void retryOpen() : undefined
+  const statusMessage = demoDeadline && demoNow >= demoDeadline - 300_000
+    ? '데모 이용 시간이 5분 이내에 종료돼요.'
+    : demoIdleDeadline && demoNow >= demoIdleDeadline - 300_000
+      ? '데모를 계속 이용하려면 화면을 조작해 주세요.' : undefined
   const notices = [
     localOnly && <p key="local">{offlineRestart ? <>이 기기에 남은 운동을 이어가고 있어요.<br />로그인 상태를 확인하면 서버로 전송할 수 있어요.</> : '로그인 상태를 확인하기 전까지 이 기기에 기록해요.'}</p>,
     accountIssue && <StatusNotice key="account" error>{accountIssue}</StatusNotice>,
@@ -222,7 +239,7 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     definitions={definitions} manufacturers={manufacturers} activities={activities}
     equipmentApi={equipmentApi} onInvalidEquipment={sync?.onInvalid}
     benchmarks={benchmarks} suggestions={suggestions} cardioSuggestions={cardioSuggestions} currentCardioReference={currentReview}
-    visible={visible} timingVisible={timingVisible} onHome={onHome} backLabel={backLabel} notices={notices} progressAssessment={progress.value}
+    visible={visible} timingVisible={timingVisible} onHome={onHome} backLabel={backLabel} statusMessage={statusMessage} notices={notices} progressAssessment={progress.value}
     progressAssessmentPending={progress.pending} readRecovery={recovery}
     preparingSummary={preparingSummary} confirmingFinish={confirmingFinish} navigationIssue={navigationIssue}
     recheckIssue={checkFailure === 'read' ? '현재 운동 상태를 확인하지 못했습니다. 연결을 확인해 주세요.' : checkFailure === 'changed'

@@ -41,6 +41,7 @@
 .clock .saveLabel { display: inline-flex; align-items: center; justify-content: center; inline-size: 100%; gap: 3px; white-space: nowrap; }
 .saveLabel svg { flex: none; }
 .saveLabel[data-workout-save-status='saved'] svg { color: var(--status-done); }
+.statusMessage { margin: 0; padding: 6px 12px; text-align: center; color: var(--status-warning); background: var(--surface-warning); border-bottom: 1px solid var(--line); font-size: 12px; line-height: 1.4; }
 .savePanel { max-height: 45dvh; overflow: auto; overscroll-behavior: contain; padding: 12px 16px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .savePanel summary { cursor: pointer; padding-block: 8px; }
 .saveLabel[data-workout-save-status='check'] svg,

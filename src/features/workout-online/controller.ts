@@ -107,6 +107,7 @@ export class WorkoutOnlineController {
   private cancelSettingsRead() { this.settingsRead?.abort.abort(); this.settingsRead = null }
   connect(auth: AuthSource) {
     this.auth = auth
+    let demoDevice: string | undefined
     const update = () => {
       const authState = auth.getSnapshot()
       if (this.settingsRead && (eligible(authState) !== this.owner || authState.accountOpen)) this.cancelSettingsRead()
@@ -120,7 +121,10 @@ export class WorkoutOnlineController {
         this.cancel(); this.cancelRoutineRead(); this.needsRevalidation = true; this.set({ busy: false }); return
       }
       const owner = authState.status === 'authenticated' && (authState.pending === null || authState.userId === this.owner) ? authState.userId : null
-      if (this.owner === owner) {
+      const device = authState.publicDemoDeviceId
+      const sameDevice = device === demoDevice
+      demoDevice = device
+      if (this.owner === owner && sameDevice) {
         if (this.needsRevalidation && eligible(authState)) { this.needsRevalidation = false; void this.refresh(true) }
         else if (eligible(authState)) void this.refreshApprovedRoutines()
         return
