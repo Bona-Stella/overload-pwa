@@ -47,6 +47,7 @@ test('update, deload and authentication previews use isolated service UI', { tim
 test('D-R02 error preview shows all 25 isolated product UI scenarios', { timeout: 90000 }, () => runPreview('error-ux'))
 test('WORK 02-C card preview switches scenarios and themes without account requests', { timeout: 60000 }, () => runPreview('record-cards'))
 test('WORK 02-H authentication preview exercises OTP and account states at four widths', { timeout: 90000 }, () => runPreview('auth-account'))
+test('WORK 02-I account stages animate without restarting live inputs', { timeout: 90000 }, () => runPreview('auth-motion'))
 
 test('WORK 03 common preview separates record modes and moves through actual and rest periods', { timeout: 90000 }, () => runPreview('work03'))
 test('WORK E shares chart selection, weekly controls and recent workout heading', { timeout: 120000 }, () => runPreview('work-e'))
@@ -192,7 +193,7 @@ async function openPreview() {
     requests.length = 0
     exceptions.length = 0
     const url = process.env.OVERLOAD_COMMON_UI_REVIEW_URL ?? ('http://127.0.0.1:' + vite.httpServer.address().port + (focus === 'home' ? '/home-completion-preview' : '/common-ui-preview.html'))
-    if (focus === 'auth-account') {
+    if (focus === 'auth-account' || focus === 'auth-motion') {
       await send('Page.addScriptToEvaluateOnNewDocument', { source: `
         const forbidden = name => () => { throw Error('Unexpected preview access: ' + name) }
         for (const method of ['open', 'deleteDatabase']) IDBFactory.prototype[method] = forbidden('IndexedDB.' + method)
@@ -222,6 +223,106 @@ async function openPreview() {
       })()`)
       const enabled = label => evaluate(`[...document.querySelectorAll('button')].some(b => b.innerText.trim() === ${JSON.stringify(label)} && !b.disabled && b.getAttribute('aria-disabled') !== 'true')`)
       const show = message => waitFor(() => evaluate(`document.body.innerText.includes(${JSON.stringify(message)})`), message)
+      if (focus === 'auth-motion') {
+        const stage = () => evaluate("document.querySelector('[data-account-stage]')?.dataset.accountStage")
+        const animations = () => evaluate("document.getAnimations().filter(a => a.id.startsWith('account-stage-')).map(a => [a.id, a.effect.getTiming().duration])")
+        const settled = () => waitFor(async () => !(await animations()).length, 'account stage settled')
+        const geometry = () => evaluate(`(() => {
+          const node = document.querySelector('[data-account-stage]')
+          return { height: node.getBoundingClientRect().height, natural: node.firstElementChild.getBoundingClientRect().height,
+            devices: document.querySelector('[aria-label="로그인된 기기 관리"]').getBoundingClientRect().top + scrollY }
+        })()`)
+        const move = async (label, next, reduced = false) => {
+          await settled()
+          const before = await geometry()
+          await click(label)
+          await waitFor(async () => await stage() === next, next)
+          const running = await animations()
+          assert.equal(running.some(([id, duration]) => id === 'account-stage-fade' && duration === 200), !reduced)
+          const during = await geometry()
+          if (!reduced && Math.abs(before.height - during.natural) > 1) {
+            assert.ok(running.some(([id, duration]) => id === 'account-stage-height' && duration === 250))
+            assert.ok(during.height >= Math.min(before.height, during.natural) - 1 && during.height <= Math.max(before.height, during.natural) + 1)
+          }
+          await settled()
+          const after = await geometry()
+          assert.ok(Math.abs(after.height - after.natural) < 1)
+          assert.ok(Math.abs(after.devices - before.devices - (after.height - before.height)) < 1)
+        }
+        const email = 'section[aria-label="계정 설정"] input[type=email]'
+        for (const [width, theme] of [[320, '일반'], [393, '디로딩']]) {
+          await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: true })
+          await click(theme)
+          await choose('account-no-proof')
+          assert.deepEqual(await animations(), [])
+          await move('이메일 변경', 'proof-request')
+          await move('인증코드 요청', 'proof-code')
+          await evaluate("window.liveOtp = document.getElementById('account-code'); liveOtp.focus()")
+          await fill('#account-code', '12345')
+          await fill('#account-code', '1234')
+          await delay(1050)
+          assert.equal(await evaluate("document.activeElement === liveOtp && liveOtp === document.getElementById('account-code') && liveOtp.value === '1234' && liveOtp.autocomplete === 'one-time-code'"), true)
+          assert.deepEqual(await animations(), [])
+          await click('1분 경과')
+          await click('인증코드 재전송')
+          assert.deepEqual(await animations(), [])
+          assert.equal(await evaluate("document.getElementById('account-code') === liveOtp"), true)
+          await fill('#account-code', '000000')
+          await click('확인')
+          assert.deepEqual(await animations(), [])
+          await fill('#account-code', '123456')
+          await move('확인', 'change-email')
+          await fill(email, 'new@example.test')
+          assert.deepEqual(await animations(), [])
+          await move('인증코드 요청', 'change-code')
+          await fill('#account-code', '123456')
+          await move('확인 및 변경', 'methods')
+          for (const scenario of ['proof-code', 'change-code']) {
+            await choose(scenario)
+            await move('취소', 'methods')
+          }
+          await choose('account-google-no-proof')
+          await move('Google 계정 연결 해제', 'proof-request')
+          await move('인증코드 요청', 'proof-code')
+          await fill('#account-code', '123456')
+          await move('확인', 'google-unlink')
+          await move('취소', 'methods')
+          await move('Google 계정 연결 해제', 'google-unlink')
+          await move('연결 해제', 'methods')
+          await choose('account-no-proof')
+          await move('Google 계정 연결', 'proof-request')
+          await move('인증코드 요청', 'proof-code')
+          await fill('#account-code', '123456')
+          await move('확인', 'google-link')
+          await waitFor(async () => await stage() === 'methods', 'Google link completion')
+          await settled()
+          await choose('account-no-proof')
+          await click('이메일 변경')
+          await waitFor(async () => await stage() === 'proof-request', 'quick stage')
+          await delay(80)
+          const interrupted = await geometry()
+          assert.ok(Math.abs(interrupted.height - interrupted.natural) > 1, 'first height animation is in flight')
+          await click('취소')
+          await waitFor(async () => await stage() === 'methods', 'quick cancel')
+          const reversal = await evaluate("document.getAnimations().find(a => a.id === 'account-stage-height')?.effect.getKeyframes()[0].height")
+          assert.ok(reversal && Math.abs(parseFloat(reversal) - interrupted.natural) > 1, 'reversal starts from the in-flight height')
+          await settled()
+          await click('로그인된 기기 관리')
+          await show('로그인된 기기')
+          assert.equal(await stage(), undefined)
+          await click('계정 설정으로')
+          await waitFor(async () => await stage() === 'methods', 'devices return')
+          assert.deepEqual(await animations(), [])
+          assert.ok(await fit(width))
+        }
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+        await choose('account-no-proof')
+        await move('이메일 변경', 'proof-request', true)
+        await move('취소', 'methods', true)
+        assert.deepEqual(requests, [])
+        assert.deepEqual(exceptions, [])
+        return
+      }
       const checkPair = async () => {
         const pair = await evaluate(`(() => {
           const cancel = [...document.querySelectorAll('button[data-size=regular]')].find(b => b.innerText.trim() === '취소')

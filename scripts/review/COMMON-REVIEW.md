@@ -363,3 +363,9 @@ v0.15.43을 [PC 4175](http://127.0.0.1:4175/)와 [LAN HTTPS 4176](https://192.16
 인증 디자인 추가 검수는 `?authAccount=1&scenario=proof-code`처럼 상태를 직접 열 수 있다. `theme=deload`를 추가하면 디로딩 테마로 시작한다. 주요 상태는 `google-enter`, `google-enter-valid`, `google-existing`, `google-requesting`, `proof`, `proof-sending`, `proof-code`, `proof-resend`, `proof-limited`, `proof-verifying`, `change`, `change-sending`, `change-code`, `change-resend`, `change-limited`, `change-verifying`, `google-unlink`다. Preview의 1분 경과 버튼으로 재전송 영역 전환을 확인한다.
 
 2026-12-22 · 인증 디자인 Preview v0.15.69를 기존 실행 중인 4175 게이트웨이에 정적 Preview 자산과 HTML로 갱신하고 Edge에서 재인증 카드 표시를 확인했다. 제품 v0.15.68의 release 및 Worker는 계속 사용 중이다. 제품 v0.15.69 교체 요청은 자동 권한 검토 시간 초과로 실행되지 않았으며 LAN HTTPS 재확인과 Chromium computed style 검사도 남아 있다.
+
+## WORK 02-I 계정 단계 전환
+
+2026-12-22 · v0.15.70으로 최초 반영 후 빠른 연속 전환을 보완한 최종 v0.15.71을 [PC 4175](http://127.0.0.1:4175/) 및 [신뢰 LAN HTTPS 4176](https://192.168.0.3:4176/)에서 제공한다. 최소 지원 v0.15.66의 선택 업데이트다. Worker `99c8a8e21da27e371c05d7d0`, 양쪽 정적 해시 40개와 v0.15.70 진입 자산 2개, Spring Health UP, V87 데이터 지문 일치를 확인했다.
+
+[PC 계정 Preview](http://127.0.0.1:4175/common-ui-preview.html?authAccount=1&scenario=account-no-proof) · [LAN 계정 Preview](https://192.168.0.3:4176/common-ui-preview.html?authAccount=1&scenario=account-no-proof)에서 `계정 · 재인증 필요, Google 미연결` 또는 `계정 · 재인증 필요, Google 연결됨`을 선택한다. 이메일 변경 및 Google 연결·해제를 시작하고, 합성 OTP `123456`으로 다음 단계와 완료·취소를 확인한다. 1분 경과 버튼으로 코드 재전송, 타이머와 같은 단계의 상태 갱신도 검토한다. 실메일이나 외부 Google 이동 없이 메모리 내에서 동작한다. [구현·검증 현황](../../docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)

@@ -919,14 +919,17 @@ export class AuthController {
       await this.prepareWrite(expected, generation)
       if (challenge.changeEmail) await this.api.verifyEmailChange(challenge.changeEmail, challenge.id, code)
       else await this.api.verifyEmailProof(challenge.id, code)
-      consumed = true; this.accountPatch({ challenge: null, verifyAt: 0 })
+      consumed = true; this.accountPatch({ verifyAt: 0 })
       await this.owner(expected, generation)
       await this.api.refreshCsrf()
-      await this.readAccount(expected, generation)
-      const contact = this.state.account.contact
+      const details = await this.accountDetails(expected, generation)
+      const contact = details.contact
       if (contact?.status !== 'VERIFIED' || contact.emailProof?.validUntil == null) throw new AuthError('RESPONSE_INVALID')
-      if (challenge.changeEmail) this.accountPatch({ action: undefined })
-      else startLink = account.action === 'link' && this.state.account.action === 'link' && this.state.accountOpen
+      // Publish the confirmed destination together. The consumed code stays locked
+      // while account details are being checked, without exposing a request form.
+      this.accountPatch({ ...details, loaded: true, challenge: null, verifyAt: 0,
+        action: challenge.changeEmail ? undefined : this.state.account.action })
+      if (!challenge.changeEmail) startLink = account.action === 'link' && this.state.account.action === 'link' && this.state.accountOpen
       this.accountSucceeded(challenge.changeEmail ? '이메일을 변경했어요.' :
         '이메일 재인증을 완료했습니다.')
       return true
@@ -939,13 +942,12 @@ export class AuthController {
       const uncertain = consumed || ['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(e.code) || e.status >= 500
       if (challenge.changeEmail && uncertain) {
         this.api.clearCsrf()
-        this.accountPatch({ challenge: null })
         try {
-          await this.readAccount(expected, generation)
-          this.accountPatch({ action: undefined })
+          const details = await this.accountDetails(expected, generation)
+          this.accountPatch({ ...details, loaded: true, challenge: null, action: undefined })
           this.set({ issue: { code: 'EMAIL_CHANGE_UNCONFIRMED', message: '변경 요청 결과를 확인하지 못했어요. 현재 이메일을 확인해 주세요.' } })
         } catch (readError) {
-          this.accountPatch({ loaded: false, identities: [], contact: null })
+          this.accountPatch({ loaded: false, identities: [], contact: null, challenge: null })
           this.accountFailure(readError)
         }
         return false

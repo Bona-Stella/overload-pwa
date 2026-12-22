@@ -125,6 +125,13 @@ DEMO는 새 로그인 기기 UUID를 받으므로 이전 운동·START 사본을
 - [공통 인증 Preview](../../scripts/review/COMMON-REVIEW.md#work-02-h-인증-preview)는 실제 로그인·계정 설정·기기 UI에 합성 상태와 메모리 전용 조작을 연결한다. 공통 Preview 문서의 CSP가 외부 연결·폼 전송·Worker 등록을 차단한다.
 - 사용자 Preview 검수 후 공통 액션의 일반 48px 캡슐 규격과 8px 균등 쌍을 적용했다. `OtpInput`, `OtpTiming`, `OtpResend`를 로그인과 계정 인증에서 공유하며 재전송 대기 문구와 가능 버튼은 동일한 높이의 영역을 사용한다. 이메일 변경 입력에는 기존 조회 결과의 마스킹 주소와 공통 정보 행을 사용한다. 인증 요청·검증 정책 및 서버 계약은 유지한다.
 
+## WORK 02-I-01 계정 내부 단계 전환
+
+- 계정 설정의 로그인 수단, 이메일 재인증 요청·코드 입력, 새 이메일 입력·코드 입력, Google 연결 준비·연결 해제 확인을 실제 표시 단계로 식별한다. 같은 단계의 입력, 타이머, 재전송, 오류와 요청 상태는 기존 노드에서 갱신한다.
+- [AccountStage](../../src/features/auth/AccountStage.tsx)는 내부 콘텐츠의 opacity 200ms ease와 실측 높이 250ms ease를 동시에 적용한다. 최초 표시, 전체 페이지 전환 또는 동작 줄이기 설정에서는 생략한다. 진행 중 새 단계가 확정되면 현재 높이에서 이어지며 입력 필드에 포커스가 들어오면 높이 제한을 해제한다.
+- OTP 검증에 성공해도 계정 정보와 새로운 증명이 확인될 때까지 현재 코드 입력을 잠근 채 유지한다. 확인된 다음 단계를 한 번에 표시하며 Google 연결 시작과 서버의 인증·제한·소유권 계약은 기존 동작을 따른다. 로그인된 기기 관리는 기존 History 본문 전환을 사용한다.
+- [합성 인증 Preview](../../scripts/review/COMMON-REVIEW.md#work-02-i-계정-단계-전환)에서 재인증 필요 여부를 선택하여 전체 조작을 확인한다.
+
 ## 세션과 계정 등급
 
 `AuthApi.session`은 서버 `GET /api/v1/auth/session`의 `userId`와 `tier`를 검증한다. 공개 체험 세션은 `tier: "TEST"`, `publicDemo: true`, 기기 UUID를 받는다. `AuthController`가 인증 메모리 상태에 등급을 보관하고 세션과 소유권을 재확인할 때 갱신한다. 설정 메인은 이 값을 계정명 옆에 표시한다. 공개 체험 주소는 기존 이메일 화면에서 **데모 시작하기**로 제출한다. 전용 POST 이후 새 세션의 TEST 등급과 서버 발급 기기를 확인하고 CSRF를 다시 읽는다. 일반 이메일과 지정 내부 계정은 기존 OTP 경로를 사용한다. [서버 판정과 응답](../../../overload-server/docs/engineering/security-session.md#계정-등급과-기능-권한)

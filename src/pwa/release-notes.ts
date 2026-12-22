@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.71', date: '2026-12-22', notes: [
+    { title: '계정 설정', items: ['이메일 변경과 Google 연결·해제의 인증 단계를 빠르게 오갈 때도 카드의 크기가 자연스럽게 변해요.'] },
+  ] },
+  { version: '0.15.70', date: '2026-12-22', notes: [
+    { title: '계정 설정', items: ['이메일 변경과 Google 연결·해제의 인증 단계가 자연스럽게 이어져요.'] },
+  ] },
   { version: '0.15.64', date: '2026-12-22', notes: [
     { title: '로그인과 계정 설정', items: ['로그인 이메일로 본인 확인을 하고 Google 계정 하나를 연결할 수 있어요.', 'Google 가입이 끝나거나 만료되면 이전 인증 안내를 닫아요.'] },
   ] },

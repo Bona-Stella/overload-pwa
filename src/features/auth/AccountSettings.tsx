@@ -25,6 +25,7 @@ import { maskEmail } from './email-display.ts'
 import { OtpInput, OtpTiming, OtpResend } from './OtpInput.tsx'
 import { AccountDevices } from './LoggedInDevices.tsx'
 import type { DevicesNavigation } from './LoggedInDevices.tsx'
+import { AccountStage } from './AccountStage.tsx'
 import styles from './AccountSettings.module.css'
 import controls from './AuthControls.module.css'
 
@@ -68,8 +69,11 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
     }
   }, [controller, monitorProof])
   const changing = !!action
-  const changingEmail = action === 'change' && recent
+  const changingEmail = action === 'change' && (recent || state.pending === 'proof-verify' && !!account.challenge?.changeEmail)
   const challenge = account.challenge?.changeEmail && !changingEmail ? null : account.challenge
+  const stage = !changing && !proofOnly ? 'methods' : !proofOnly && recent && action === 'link' ? 'google-link'
+    : !proofOnly && recent && action === 'unlink' ? 'google-unlink' : challenge
+      ? challenge.changeEmail ? 'change-code' : 'proof-code' : changingEmail ? 'change-email' : 'proof-request'
   const challengeId = challenge?.id
   const [entry, setEntry] = useState({ challengeId, code: '' })
   if (entry.challengeId !== challengeId) setEntry({ challengeId, code: '' })
@@ -148,7 +152,8 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
       action={<RefreshButton disabled={!controller} locked={busy} loading={state.pending === 'account'}
         failure={state.issue?.message} onRefresh={() => recovery.retry(() => { clear(); void controller?.openAccount() })} />} /> : <>
       <Card className={styles.card}>
-        {!changing && !proofOnly ? <>
+        <AccountStage stage={stage}>
+        {stage === 'methods' ? <>
           <h2>로그인 수단</h2>
           <div className={styles.provider}>
             <AccountItem icon="email" title="이메일 로그인" description={contact?.maskedEmail ?? '확인 불가'}
@@ -164,10 +169,10 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
               {google ? 'Google 계정 연결 해제' : 'Google 계정 연결'}
             </Button>
           </div>
-        </> : !proofOnly && recent && action === 'link' ? <>
+        </> : stage === 'google-link' ? <>
           <h2>Google 계정 연결</h2>
           <LoadingSkeleton layout="settings" label="Google 연결을 준비하고 있어요." />
-        </> : !proofOnly && recent && action === 'unlink' ? <>
+        </> : stage === 'google-unlink' ? <>
           <h2 className={styles.authTitle}>Google 계정 연결을 해제할까요?</h2>
           <AccountNote>이메일 로그인과 운동 기록은 그대로 유지돼요.</AccountNote>
           <div className={controls.actionPair}>
@@ -216,6 +221,7 @@ export function AccountSettings({ state, controller, now, headingRef, onBack, De
           </div>
           {challenge && <OtpResend seconds={waitSeconds} pending={busy} onRequest={request} />}
         </form>}
+        </AccountStage>
       </Card>
       {!proofOnly && <>
       <Card className={`${styles.card} ${styles.devices}`}>

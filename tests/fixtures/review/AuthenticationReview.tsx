@@ -28,6 +28,7 @@ const scenarios = {
   'google-success': 'Google 연결 성공', 'google-failed': 'Google 연결 실패',
   'google-owned': '이미 사용 중인 Google 계정', 'google-unlink': 'Google 연결 해제 확인',
   account: '계정 · 이메일 연결, Google 미연결', 'account-google': '계정 · 이메일과 Google 연결',
+  'account-no-proof': '계정 · 재인증 필요, Google 미연결', 'account-google-no-proof': '계정 · 재인증 필요, Google 연결됨',
   proof: '이메일 재인증 필요', 'proof-code': '이메일 재인증 코드 입력', 'proof-limited': '재인증 발급 제한 · 유효 코드',
   'proof-sending': '재인증 · 발급 요청 중', 'proof-resend': '재인증 · 재전송 가능', 'proof-verifying': '재인증 · 검증 중',
   'proof-verify-limit': '재인증 검증 제한', change: '이메일 변경 입력',
@@ -67,7 +68,7 @@ function sample(scenario: Scenario, now: number): AuthState {
   if (['google-enter', 'google-enter-valid', 'google-requesting', 'google-code'].includes(scenario)) state.signup = signup(false)
   if (scenario === 'google-requesting') state.pending = 'request'
   const accountScenario = ['google-preparing', 'google-success', 'google-failed', 'google-owned', 'google-unlink',
-    'account', 'account-google', 'proof', 'proof-code', 'proof-limited', 'proof-verify-limit', 'proof-sending', 'proof-resend', 'proof-verifying',
+    'account', 'account-google', 'account-no-proof', 'account-google-no-proof', 'proof', 'proof-code', 'proof-limited', 'proof-verify-limit', 'proof-sending', 'proof-resend', 'proof-verifying',
     'change', 'change-code', 'change-sending', 'change-resend', 'change-verifying',
     'change-limited', 'change-duplicate', 'change-failed', 'change-success', 'proof-expired', 'account-failed', 'devices'].includes(scenario)
   if (!accountScenario) return state
@@ -77,7 +78,10 @@ function sample(scenario: Scenario, now: number): AuthState {
   state.account = { ...emptyAccount(), identities: [...identities], loaded: true,
     contact: { status: 'VERIFIED', maskedEmail: 'r•••@e•••.test', emailProof: proof(now) } }
   const account = state.account
-  if (['account-google', 'google-success', 'google-unlink'].includes(scenario)) account.identities.push(google)
+  if (['account-google', 'account-google-no-proof', 'google-success', 'google-unlink'].includes(scenario)) account.identities.push(google)
+  if (['account-no-proof', 'account-google-no-proof'].includes(scenario)) {
+    account.contact = { status: 'VERIFIED', maskedEmail: 'r•••@e•••.test', emailProof: null }
+  }
   if (['proof', 'proof-code', 'proof-limited', 'proof-verify-limit', 'proof-expired', 'proof-sending', 'proof-resend', 'proof-verifying'].includes(scenario)) {
     account.action = 'change'
     account.contact = { status: 'VERIFIED', maskedEmail: 'r•••@e•••.test', emailProof: null }
@@ -123,6 +127,7 @@ export function AuthenticationReviewContent({ initial = 'login', onBack }: { ini
   const [, setDevicesOpen] = useScreenHistory('account-devices:' + userId, false)
   const timer = useRef<number | undefined>(undefined)
   const offset = useRef(0)
+  const challengeRevision = useRef(0)
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now() + offset.current), 1000)
     return () => { window.clearInterval(interval); window.clearTimeout(timer.current) }
@@ -138,12 +143,15 @@ export function AuthenticationReviewContent({ initial = 'login', onBack }: { ini
   const updateAccount = (patch: Partial<AuthState['account']>, outer: Partial<AuthState> = {}) =>
     setState(current => ({ ...current, ...outer, account: { ...current.account, ...patch }, updatedAt: Date.now() }))
   const link = () => {
-    updateAccount({ action: 'link' }, { pending: 'link', issue: null })
-    timer.current = window.setTimeout(() => choose('google-success'), 600)
+    updateAccount({ action: 'link', challenge: null,
+      contact: { status: 'VERIFIED', maskedEmail: 'r•••@e•••.test', emailProof: proof(now) } }, { pending: 'link', issue: null })
+    timer.current = window.setTimeout(() => updateAccount({ action: undefined, identities: [...identities, google] }, {
+      pending: null, accountSuccess: { id: Date.now(), message: 'Google 로그인 수단을 연결했어요.' },
+    }), 600)
   }
   const fakeAccount: AccountActions = {
     refreshAccountEmailProof: async () => {},
-    cancelAction: async () => { updateAccount({ action: undefined, challenge: null, verifyAt: 0 }, { issue: null }); return true },
+    cancelAction: async () => { updateAccount({ action: undefined, challenge: null, verifyAt: 0, unlink: null }, { issue: null }); return true },
     closeAccount: () => choose('login'),
     openAccount: async () => choose('account'),
     dismissAccountSuccess: () => update({ accountSuccess: undefined }),
@@ -151,18 +159,25 @@ export function AuthenticationReviewContent({ initial = 'login', onBack }: { ini
       if (action === 'link' && (state.account.contact?.emailProof?.validUntil ?? 0) > now) { link(); return }
       updateAccount({ action, challenge: null, unlink: action === 'unlink' ? { userId, identity: google } : null }, { issue: null })
     },
-    requestEmailProof: async () => updateAccount({ challenge: { id: challengeId, expiresAt: Date.now() + 300_000 },
-      resendAt: Date.now() + 60_000, resendLimited: false }, { issue: null }),
-    requestEmailChange: async address => updateAccount({ challenge: { id: challengeId, changeEmail: address, expiresAt: Date.now() + 300_000 },
-      changeResendAt: Date.now() + 60_000, changeResendLimited: false }, { issue: null }),
+    requestEmailProof: async () => updateAccount({ challenge: { id: challengeId + ':' + ++challengeRevision.current, expiresAt: now + 300_000 },
+      resendAt: now + 60_000, resendLimited: false }, { issue: null }),
+    requestEmailChange: async address => updateAccount({ challenge: { id: challengeId + ':' + ++challengeRevision.current, changeEmail: address, expiresAt: now + 300_000 },
+      changeResendAt: now + 60_000, changeResendLimited: false }, { issue: null }),
     verifyEmailProof: async code => {
       if (code !== '123456') { update({ issue: issue('OTP_INVALID', 401) }); return false }
-      if (state.account.challenge?.changeEmail) { choose('change-success'); return true }
+      if (state.account.challenge?.changeEmail) {
+        updateAccount({ action: undefined, challenge: null, contact: {
+          status: 'VERIFIED', maskedEmail: 'n•••@e•••.test', emailProof: proof(now),
+        } }, { issue: null, accountSuccess: { id: Date.now(), message: '이메일을 변경했어요.' } })
+        return true
+      }
       if (state.account.action === 'link') { link(); return true }
-      updateAccount({ challenge: null, contact: { status: 'VERIFIED', maskedEmail: 'r•••@e•••.test', emailProof: proof(Date.now()) } }, { issue: null })
+      updateAccount({ challenge: null, contact: { status: 'VERIFIED', maskedEmail: 'r•••@e•••.test', emailProof: proof(now) } }, { issue: null })
       return true
     },
-    confirmGoogle: async () => choose('account'),
+    confirmGoogle: async () => updateAccount({ action: undefined, identities: [...identities], unlink: null }, {
+      issue: null, accountSuccess: { id: Date.now(), message: 'Google 계정 연결을 해제했어요.' },
+    }),
     cachedDevices: () => null,
     readDevices: async () => ({ userId, currentDeviceId: null, devices: [] }),
     logoutOtherDevices: async () => true,

@@ -22,6 +22,41 @@ function fake(providers=['email'], initialContact={status:'VERIFIED',maskedEmail
 }
 async function open(f){await f.controller.start();await f.controller.openAccount()}
 
+test('account verification keeps the OTP stage until confirmed account details are ready', async () => {
+  const f = fake()
+  await open(f)
+  await f.controller.startSecurityAction('change')
+  await f.controller.requestEmailProof()
+  const verify = f.api.verifyEmailProof
+  for (const change of [false, true]) {
+    if (change) {
+      f.api.requestEmailChange = async () => ({ challengeId: CHALLENGE })
+      await f.controller.requestEmailChange('new@example.test')
+    }
+    const hold = gate(), entered = gate()
+    const contact = f.api.contact
+    const verifyWithReadDelay = async () => {
+      await verify()
+      f.api.contact = async () => { entered.resolve(); await hold.promise; return contact() }
+    }
+    if (change) f.api.verifyEmailChange = verifyWithReadDelay
+    else f.api.verifyEmailProof = verifyWithReadDelay
+    const snapshots = []
+    const unsubscribe = f.controller.subscribe(() => snapshots.push(f.controller.getSnapshot().account))
+    const verifying = f.controller.verifyEmailProof('123456')
+    await entered.promise
+    assert.equal(f.controller.getSnapshot().pending, 'proof-verify')
+    assert.equal(f.controller.getSnapshot().account.challenge.id, CHALLENGE)
+    hold.resolve()
+    assert.equal(await verifying, true)
+    unsubscribe()
+    f.api.contact = contact
+    assert.ok(snapshots.every(account => account.challenge || (change ? !account.action : account.contact.emailProof)))
+    assert.equal(f.controller.getSnapshot().account.challenge, null)
+    assert.equal(f.controller.getSnapshot().account.action, change ? undefined : 'change')
+  }
+})
+
 test('Google linking starts immediately after valid proof and after fresh proof, once per intent', async () => {
   for (const recent of [true, false]) {
     const proof = recent ? { verifiedAt: new Date(1_800_000_000_000).toISOString(), validUntil: 1_800_000_600_000 } : null

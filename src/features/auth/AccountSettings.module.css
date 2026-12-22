@@ -1,6 +1,8 @@
 .page { display: grid; gap: var(--card-gap-independent); min-width: 0; }
 .page .card { gap: var(--card-gap); }
 .page h2 { font-size: 15px; margin: 0; }
+.stage { min-width: 0; }
+.stageContent { display: grid; gap: var(--card-gap); min-width: 0; }
 .page h2.authTitle {
   font-size: var(--type-card-title-size);
   font-weight: var(--type-control-weight);
