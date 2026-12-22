@@ -38,6 +38,7 @@ const RoutinePreview = lazy(() => import('./RoutinePreview.tsx'))
 const HomeCompletionPreview = lazy(() => import('./HomeCompletionPreview.tsx'))
 const RestAudioPreview = lazy(() => import('./RestAudioPreview.tsx'))
 const ErrorUxPreview = lazy(() => import('./ErrorUxPreview.tsx'))
+const RecordCardsPreview = lazy(() => import('./RecordCardsPreview.tsx'))
 const refreshExamples = { success: '조회 성공', failure: '조회 실패', timeout: '응답 시간 초과' } as const
 type RefreshExample = keyof typeof refreshExamples
 
@@ -174,13 +175,14 @@ export default function CommonUiPreview() {
   const fixture = query.get('fixture')
   const work03 = query.get('work03') === '1'
   const Review = query.has('pwaAuth') ? PwaAuthReview : query.has('icons') ? IconCatalogPreview
+    : fixture === 'record-cards' ? RecordCardsPreview
     : query.has('dropdowns') ? DropdownFoundationPreview : query.has('controls') ? ControlFoundationPreview
       : query.has('front18') ? Front18Review : query.has('update') || query.has('updateFrame') ? PwaUpdateReview
         : query.has('deload') ? DeloadReview : fixture === 'routine' && !work03 ? RoutinePreview
           : fixture === 'home-completion' ? HomeCompletionPreview : fixture === 'rest-audio' ? RestAudioPreview
             : query.has('errors') || query.has('errorFrame') ? ErrorUxPreview : null
   return <AuthContext value={{ state: { ...reviewController.getSnapshot(), status: 'authenticated', userId: scope.userId, tier }, controller: reviewController }}>
-    {!query.has('updateFrame') && !query.has('errorFrame') && <div className={styles.tierBar}>
+    {fixture !== 'record-cards' && !query.has('updateFrame') && !query.has('errorFrame') && <div className={styles.tierBar}>
       <span id="preview-tier-label">검수 계정 등급</span>
       <div className={segmented.segment} data-options="three" role="group" aria-labelledby="preview-tier-label">
         {reviewTiers.map(value => <Button key={value} aria-pressed={tier === value} onClick={() => selectTier(value)}>{value}</Button>)}
@@ -255,6 +257,7 @@ function ComponentExamples() {
       <nav aria-label="검수 기능" className={styles.controls}>
         <a href="#common-controls">공통 UI</a>
         <a href={href('fixture=routine&tab=home')}>홈·루틴·기록</a>
+        <a href={href('fixture=record-cards')}>주간 요약·빈 카드</a>
         <a href={href('fixture=routine&tab=settings')}>설정·운동 종목</a>
         <a href={href('front18=1&section=workout')}>운동 진행</a>
         <a href={href('deload=1')}>디로딩</a>

@@ -43,6 +43,7 @@ type ActualBucket = { code: string; completedSets: string; volumeKg: string | nu
 type MuscleSets = { muscleId: string; participatingSets: string; contributionSets: string }
 export type ActualMuscle = MuscleSets & { groupCode: RegionCode; name: string; volumeKg: string | null }
 export type Overview = { statistics: Statistics; effectiveWorkoutDays: string | null; unknownPlanDays: number; unverifiableDays: number;
+  hasCompletedWorkout: boolean; completedSessions: number; noPlannedWorkouts: boolean;
   plannedDays: PlannedDay[]; cardioByKind: CardioTotal[]; plannedCardioMs: string | null;
   plannedGroups: { byDimension: Dimensions<PlannedBucket, MuscleSets>; unknownByDimension: UnknownByDimension };
   actualGroups: { byDimension: Dimensions<ActualBucket, ActualMuscle>; unknownByDimension: UnknownByDimension } }
@@ -97,6 +98,10 @@ function facts(x: unknown): x is Statistics {
 }
 export function overview(x: unknown, sessionScope?: RecordSessionScope): x is Overview {
   return v.object(x) && facts(x.statistics) && ['FULL_SCHEDULE_HISTORY', 'PARTIAL_SCHEDULE_HISTORY'].includes(x.statistics.planCoverage)
+    && typeof x.hasCompletedWorkout === 'boolean' && nonnegative(x.completedSessions)
+    && (x.hasCompletedWorkout || x.completedSessions === 0)
+    && typeof x.noPlannedWorkouts === 'boolean'
+    && (x.statistics.plannedWorkoutDays === null || x.noPlannedWorkouts === (x.statistics.plannedWorkoutDays === 0))
     && v.nullable(x.statistics.plannedWorkoutDays, n => nonnegative(n) && n <= 366)
     && v.nullable(x.statistics.routineAchievementPercent, n => fraction(n, 100))
     && v.nullable(x.effectiveWorkoutDays, n => fraction(n, 366)) && nonnegative(x.unknownPlanDays) && x.unknownPlanDays <= 366

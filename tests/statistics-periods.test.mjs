@@ -35,7 +35,7 @@ const weights = count => ({ plannedSets: '0', completedSets: String(count), reps
 function overview(owner, period, count) {
   return { statistics: { ...owner, ...period, planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
     summary: weights(count), cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs:'0',cardio: [],
-  }, effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() }
+  }, hasCompletedWorkout: count > 0, completedSessions: count > 0 ? 1 : 0, noPlannedWorkouts: false, effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() }
 }
 function nodes(tree) {
   if (Array.isArray(tree)) return tree.flatMap(nodes)
@@ -228,6 +228,20 @@ test('failed and canceled mode switches cannot replace the committed period', as
   await f.respond(0)
   assert.deepEqual(f.control().value, month)
   assert.equal(f.view().props.data.summary.completedSets, '0')
+})
+
+test('the first saved workout replaces the current week guide through the existing Overview refresh', async t => {
+  const f = setup(t)
+  await f.respond(0)
+  assert.equal(f.view().props.planning.hasCompletedWorkout, false)
+  const before = f.requests.length
+  f.update({ dataRevision: 'first-finished', refreshKey: 'first-finished' })
+  assert.equal(f.view().props.planning.hasCompletedWorkout, false)
+  assert.equal(f.requests.length, before + 1)
+  await f.respond(3)
+  assert.equal(f.view().props.planning.hasCompletedWorkout, true)
+  assert.equal(f.view().props.data.summary.completedSets, '3')
+  assert.equal(f.requests.length, before + 1)
 })
 
 test('record changes revalidate the current week and revalidate cached months when next selected', async t => {

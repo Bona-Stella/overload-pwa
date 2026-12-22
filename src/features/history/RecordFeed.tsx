@@ -230,7 +230,7 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
     </Card>}
     <div className="stack" aria-busy={busy || !!queuedMonth || undefined}>
       {!hasVerifiedPage && (issue ? <ContentError title={readIssue} action={retry} /> : <RecordCardPlaceholder />)}
-      {hasVerifiedPage && !rows.length && <EmptyState icon={<FeedbackIcon name={displayedSearch ? 'search' : 'record'} size={24} />}
+      {hasVerifiedPage && !rows.length && <EmptyState compact={!!displayedSearch} icon={<FeedbackIcon name={displayedSearch ? 'search' : 'record'} size={24} />}
         title={displayedSearch ? '검색 결과가 없어요' : recent ? '최근 7일간 운동 기록이 없어요' : '선택한 기간에 운동 기록이 없어요'} />}
       {rows.map((row, index) => {
         const week = recordWeek(row.recordDate)

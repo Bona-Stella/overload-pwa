@@ -1,5 +1,18 @@
 .main:global(.stack), .main :global(.record-statistics-body) { gap: var(--card-gap-section); }
-.main .weeklySummary { gap: 0; padding: 16px 14px 14px; }
+.main .weeklySummary {
+  gap: 0;
+  padding: 16px 14px 14px;
+  /* Reserve the shared metric row's responsive line height even when the guide replaces it. */
+  min-block-size: calc(258px + clamp(0px, 6.4vw - 22.4px, 6.4px));
+  grid-template-rows: auto 1fr;
+}
+.main .weeklySummary > .firstWorkout { padding: 16px 0; }
+.summaryPending { display: grid; align-content: center; }
+.achievementSlot { display: flow-root; min-block-size: 102px; }
+.planNotice { display: grid; min-block-size: 102px; align-content: center; justify-items: center; gap: 4px; text-align: center; padding-block: 8px; }
+.planNotice svg { width: 22px; height: 22px; color: var(--accent); }
+.planNotice strong { font-size: 15px; }
+.planNotice p { font-size: 13px; color: var(--text-muted); }
 .summaryHeading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .summaryHeading h2 { color: var(--accent); }
 .summaryHeading > span { flex: none; font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }

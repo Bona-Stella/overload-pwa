@@ -595,7 +595,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
           toDateExclusive: url.searchParams.get('toDateExclusive'), planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null,
           routineAchievementPercent: null, summary: { plannedSets: '0', completedSets: '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
           officialWorkoutMs: '0', cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], cardio: [] },
-          effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() },
+          hasCompletedWorkout: false, completedSessions: 0, noPlannedWorkouts: false, effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() },
         [api + 'workout-sessions/closed']: { ...scope, sessions: [], nextCursor: null,
           range: { fromDate: null, toDateExclusive: null, timeZone: null, dateBasis: null } },
       }

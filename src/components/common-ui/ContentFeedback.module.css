@@ -37,9 +37,9 @@
   justify-items: center;
   align-content: center;
   gap: 6px;
-  min-height: 222px;
-  padding: 20px 16px;
-  border: 1px solid var(--border-subtle);
+  min-height: 168px;
+  padding: 28px var(--card-padding);
+  border: var(--border-card);
   border-radius: var(--radius-card-compact);
   background: var(--surface-card);
   text-align: center;
@@ -54,10 +54,13 @@
 }
 
 .emptyIcon { width: 50px; height: 50px; margin-bottom: 4px; }
+.empty[data-content-state='empty']:not([data-embedded], [data-compact]) .emptyIcon > svg { width: 24px; height: 24px; }
 .empty h2 { color: var(--text-primary); font-size: 15px; }
 .empty p { color: var(--text-muted); font-size: 13px; }
 .empty h2, .empty p { word-break: keep-all; overflow-wrap: anywhere; }
 .empty[data-embedded] { min-height: 0; padding: 16px 0; border: 0; background: transparent; }
+.empty[data-compact] { min-height: 0; padding: 16px var(--card-padding); }
+.empty[data-content-state='error']:not([data-embedded]) { min-height: 222px; padding: 20px 16px; }
 .empty[data-content-state='error'] .emptyIcon { color: var(--status-danger-icon); background: none; border: 0; border-radius: 0; }
 .emptyAction { margin-top: 4px; }
 

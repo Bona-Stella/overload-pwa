@@ -45,6 +45,7 @@ test('D-02 Home completion and recent records', { timeout: 60000 }, () => runPre
 test('first-routine guidance uses content height before the weekly schedule is assigned', { timeout: 60000 }, () => runPreview('first-routine-guide'))
 test('update, deload and authentication previews use isolated service UI', { timeout: 90000 }, () => runPreview('expanded'))
 test('D-R02 error preview shows all 25 isolated product UI scenarios', { timeout: 90000 }, () => runPreview('error-ux'))
+test('WORK 02-C card preview switches scenarios and themes without account requests', { timeout: 60000 }, () => runPreview('record-cards'))
 
 test('WORK 03 common preview separates record modes and moves through actual and rest periods', { timeout: 90000 }, () => runPreview('work03'))
 test('WORK E shares chart selection, weekly controls and recent workout heading', { timeout: 120000 }, () => runPreview('work-e'))
@@ -190,6 +191,39 @@ async function openPreview() {
     requests.length = 0
     exceptions.length = 0
     const url = process.env.OVERLOAD_COMMON_UI_REVIEW_URL ?? ('http://127.0.0.1:' + vite.httpServer.address().port + (focus === 'home' ? '/home-completion-preview' : '/common-ui-preview.html'))
+    if (focus === 'record-cards') {
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+      await send('Page.navigate', { url })
+      await click('주간 요약·빈 카드', 'a')
+      const summary = '[aria-label="주간 요약 카드 프리뷰"]'
+      const showing = text => evaluate(`document.querySelector(${JSON.stringify(summary)})?.innerText.includes(${JSON.stringify(text)})`)
+      await waitFor(() => showing('첫 운동을 기록해 보세요'), 'new account preview')
+      assert.equal(await evaluate(`document.querySelector(${JSON.stringify(summary + ' [data-content-state="empty"] p')}).innerText`),
+        '운동을 완료하면 이번 주 루틴 달성률과\n운동 시간, 수행 세트를 확인할 수 있어요.')
+      await click('첫 운동 완료 예시')
+      await waitFor(() => showing('계획한 3일 중 1일 운동 완료'), 'first workout transition')
+      for (const [state, text] of [['past', '자유 운동도 아래 통계에 포함돼요.'], ['zero', '계획한 3일 중 0일 운동 완료'],
+        ['free', '이번 주 자유 운동을 2회 완료했어요.'], ['unknown', '계획 근거가 부족해요.'], ['loading', '이번 주 요약을 불러오고 있어요.'],
+        ['failure', '운동 통계를 불러오지 못했어요.']]) {
+        await evaluate(`(() => {
+          const select = document.querySelector('select')
+          select.value = ${JSON.stringify(state)}
+          select.dispatchEvent(new Event('change', { bubbles: true }))
+        })()`)
+        await waitFor(() => showing(text), state + ' preview')
+      }
+      await click('새로고침')
+      await waitFor(() => showing('계획한 3일 중 1일 운동 완료'), 'retry recovery')
+      await click('디로딩')
+      assert.equal(await evaluate('document.querySelector(".app-shell").dataset.theme'), 'deload')
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('[aria-label="공통 빈 카드 프리뷰"] [data-content-state="empty"]')]
+        .map(card => Math.round(card.getBoundingClientRect().height))`), [168, 168, 168, 168])
+      await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 852, deviceScaleFactor: 1, mobile: true })
+      assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true)
+      assert.deepEqual(requests, [])
+      assert.deepEqual(exceptions, [])
+      return
+    }
     if (focus === 'deload-motion') {
       const labels = ['권장 유효 주수', '중량 적용률', '시간 적용률', '속도 적용률']
       const section = 'section[aria-label="디로딩 설정"]'

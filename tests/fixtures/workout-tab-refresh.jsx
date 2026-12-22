@@ -284,7 +284,7 @@ async function fetcher(input, options) {
     toDateExclusive: searchParams.get('toDateExclusive'), planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null,
     routineAchievementPercent: null, summary: { plannedSets: '0', completedSets: g01 ? String(rangeDays(searchParams).length) : '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
     officialWorkoutMs: '0', sessionsWithoutCompleteTiming: '0', cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], cardio: [] },
-  effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0,
+  hasCompletedWorkout: g01, completedSessions: g01 ? 1 : 0, noPlannedWorkouts: false, effectiveWorkoutDays: null, unknownPlanDays: 7, unverifiableDays: 0,
   plannedDays: homeWeekReview ? rangeDays(searchParams).map((date, i) => {
     const plan = !appliedScheduleName ? null : i === 0 ? { ...taggedRoutine, tag: null }
       : i === 1 ? { ...untaggedRoutine, tag: 'LEGS' } : null

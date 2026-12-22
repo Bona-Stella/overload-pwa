@@ -1,6 +1,13 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.59', date: '2026-12-22', notes: [
+    { title: '운동 기록', items: ['첫 운동 안내 문구를 두 줄로 표시해요.'] },
+  ] },
+  { version: '0.15.58', date: '2026-12-22', notes: [
+    { title: '운동 기록', items: ['기록 탭의 이번 주 요약에서 첫 운동 안내와 주간 계획·자유 운동 상태를 확인할 수 있어요.'] },
+    { title: '빈 목록', items: ['일반·디로딩 모드의 빈 목록 카드가 같은 크기와 정렬을 사용해요.'] },
+  ] },
   { version: '0.15.57', date: '2026-12-22', notes: [
     { title: '루틴 선택', items: ['주간 일정 전환이나 조회 중에도 선택 버튼의 색상과 형태를 유지해요.'] },
   ] },

@@ -68,27 +68,46 @@ export function WeightChart({ rows }: { rows: Row[] }) {
 }
 
 type RecordScreen = 'summary' | 'activity' | 'muscles' | 'growth' | 'plan' | 'history'
-function RecordSummary({ data, planning, onScreen, deload, issue }: { data: Statistics | null; planning: Overview | null; onScreen: (screen: RecordScreen) => void; deload?: boolean; issue?: ReactNode }) {
-  const format = displayDecimal
-  const duration = data?.officialWorkoutMs
-  const sets = data?.summary.completedSets
-  const cardio = data?.cardioActiveMs
-  const dates = data ? { from: data.fromDate, through: addDays(data.toDateExclusive,-1) } : undefined
-  return <>
-    <Card className={styles.weeklySummary} aria-busy={!data && !issue}>
-      <div className={styles.summaryHeading}><h2>이번 주 요약</h2><span>{dates && dates.from.slice(5).replace('-','.') + ' – ' + dates.through.slice(5).replace('-','.')}</span></div>
-      {!deload && <><div className={styles.achievement}><strong>{data && format(data.routineAchievementPercent,0)}{data && data.routineAchievementPercent!==null?'%':''}</strong><span>루틴 달성률{data?.routineAchievementPercent===null&&' · 확인 불가'}</span></div>
-      <div className={styles.progress} role="progressbar" aria-label="루틴 달성률" aria-valuemin={0} aria-valuemax={100} aria-valuenow={data?.routineAchievementPercent == null ? undefined : Number(data.routineAchievementPercent)} aria-valuetext={data ? data.routineAchievementPercent===null?'확인 불가':format(data.routineAchievementPercent,0)+'%' : undefined}><span style={{width:(data?.routineAchievementPercent??'0')+'%'}} /></div>
-      <p className={styles.completion}>{data && planning && ('계획한 ' + (data.plannedWorkoutDays??'—') + '일 중 ' + format(planning.effectiveWorkoutDays) + '일 운동 완료')}</p></>}
-      <div className={styles.metrics} role="group" aria-label="주간 운동 요약">
-        <div><RecordMainIcon kind="clock" /><strong>{data && compactDuration(duration)}</strong>
-          <small>총 운동 시간</small></div>
-        <div><RecordMainIcon kind="weight" /><strong>{sets !== undefined ? format(sets) + '세트' : undefined}</strong><small>웨이트 세트</small></div>
-        <div><RecordMainIcon kind="footprints" /><strong>{data && compactDuration(cardio)}</strong><small>유산소 시간</small></div>
-      </div>
-      {issue}
-    </Card>
-    <section className={styles.analysis} aria-label="운동 분석">
+export function WeeklySummaryCard({ planning, week, issue }: { planning: Overview | null; week: Period; issue?: ReactNode }) {
+  const firstWorkout = planning?.hasCompletedWorkout === false
+  const data = planning?.statistics
+  const plannedDays = data?.plannedWorkoutDays
+  const noCompletedSessions = plannedDays != null && plannedDays > 0 && planning?.completedSessions === 0
+  const rate = noCompletedSessions ? '0' : data?.routineAchievementPercent
+  const effectiveDays = noCompletedSessions ? '0' : planning?.effectiveWorkoutDays
+  const dates = [week.fromDate, addDays(week.toDateExclusive, -1)].map(date => date.slice(5).replace('-', '.')).join(' – ')
+  return <Card className={styles.weeklySummary} aria-busy={!planning && !issue}>
+      <div className={styles.summaryHeading}><h2>이번 주 요약</h2><span>{dates}</span></div>
+      {firstWorkout ? <EmptyState className={styles.firstWorkout} embedded icon={<FeedbackIcon name="record" size={24} />}
+        title="첫 운동을 기록해 보세요" description={<>운동을 완료하면 이번 주 루틴 달성률과<br />운동 시간, 수행 세트를 확인할 수 있어요.</>} />
+        : data && planning ? <>
+          <div className={styles.achievementSlot}>
+            {planning.noPlannedWorkouts ? <div className={styles.planNotice}>
+              <RecordMainIcon kind="plan" />
+              <strong>이번 주에 계획된 운동이 없어요.</strong>
+              <p>{planning.completedSessions > 0
+                ? `이번 주 자유 운동을 ${displayDecimal(String(planning.completedSessions))}회 완료했어요.`
+                : '자유 운동도 아래 통계에 포함돼요.'}</p>
+            </div> : plannedDays != null && rate != null && effectiveDays != null ? <>
+              <div className={styles.achievement}><strong>{displayDecimal(rate, 0)}%</strong><span>루틴 달성률</span></div>
+              <div className={styles.progress} role="progressbar" aria-label="루틴 달성률" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Number(rate)}><span style={{ width: rate + '%' }} /></div>
+              <p className={styles.completion}>계획한 {plannedDays}일 중 {displayDecimal(effectiveDays)}일 운동 완료</p>
+            </> : <div className={styles.planNotice}><RecordMainIcon kind="plan" />
+              <p>{plannedDays == null ? '이번 주 일정의 계획 근거가 부족해요.' : '이번 주 루틴 달성률을 확인할 수 없어요.'}</p>
+            </div>}
+          </div>
+          <div className={styles.metrics} role="group" aria-label="주간 운동 요약">
+            <div><RecordMainIcon kind="clock" /><strong>{compactDuration(data.officialWorkoutMs)}</strong><small>총 운동 시간</small></div>
+            <div><RecordMainIcon kind="weight" /><strong>{displayDecimal(data.summary.completedSets)}세트</strong><small>웨이트 세트</small></div>
+            <div><RecordMainIcon kind="footprints" /><strong>{compactDuration(data.cardioActiveMs)}</strong><small>유산소 시간</small></div>
+          </div>
+        </> : <div className={styles.summaryPending}>{issue ?? <LoadingSkeleton layout="row" label="이번 주 요약을 불러오고 있어요." />}</div>}
+      {planning && issue}
+  </Card>
+}
+
+function RecordAnalysis({ onScreen }: { onScreen: (screen: RecordScreen) => void }) {
+  return <section className={styles.analysis} aria-label="운동 분석">
       <div className={styles.analysisHeading}>
         <h2>운동 분석</h2>
         <img className={styles.wordmark} src={wordmark} alt="OVERLOAD" width={3624} height={428} />
@@ -96,8 +115,7 @@ function RecordSummary({ data, planning, onScreen, deload, issue }: { data: Stat
       <div className={styles.analysisGrid} aria-label="운동 분석 메뉴">
         {([['activity','운동 현황','운동량과 추이'],['growth','성장 추적','중량과 기록 변화'],['plan','주간 근육 계획','운동 부위별 계획'],['muscles','주간 근육 통계','근육별 운동 분석']] as const).map(([id,label,description])=><button type="button" className={styles.analysisCard} aria-label={label} key={id} onClick={()=>onScreen(id)}><span className={styles.analysisTop}><RecordMainIcon kind={id} /><span aria-hidden="true"><Glyph name="diagonal" /></span></span><span className={styles.analysisText}><strong>{label}</strong><small>{description}</small></span></button>)}
       </div>
-    </section>
-  </>
+  </section>
 }
 
 export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHistory, achievementPlanning, achievementAnchor, activityState, activityReads, today: accountToday, deload, summaryIssue }: {
@@ -109,9 +127,12 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
   const preview = useRecordPreview()
   const [cardioDetail,setCardioDetail] = useState(false)
   const [metric, setMetric] = useState<TrendMetric>('sets')
-  if (screen === 'summary') return <RecordSummary data={data} planning={planning} onScreen={onScreen} deload={deload} issue={summaryIssue} />
-  if (screen === 'muscles') return planning ? <WeeklyMuscleStatistics data={planning} deload={deload} /> : null
   const today = preview?.today ?? accountToday ?? localToday()
+  if (screen === 'summary') return <>
+    <WeeklySummaryCard planning={planning} week={data ?? selectedPeriod({ mode: 'week', anchor: today })} issue={summaryIssue} />
+    <RecordAnalysis onScreen={onScreen} />
+  </>
+  if (screen === 'muscles') return planning ? <WeeklyMuscleStatistics data={planning} deload={deload} /> : null
   const plannedMs = planning?.plannedCardioMs ?? null
   const format = displayDecimal
   const range = data && {fromDate:data.fromDate,toDateExclusive:data.toDateExclusive}

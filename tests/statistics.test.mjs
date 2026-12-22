@@ -154,7 +154,7 @@ test('explicit bodyweight load enables total-weight view while unknown sets reta
   const html=renderToStaticMarkup(React.createElement(WeightChart,{rows:[{key:'body',name:'중량 푸시업',weights:{plannedSets:'0',completedSets:'2',reps:'18',volumeLoadKg:'80',setsWithoutVolume:'1'}}]}))
   assert.match(html,/>총중량</);assert.match(html,/2세트 · 18회/);assert.match(html,/추가 중량 근거가 없는 맨몸 세트는 총중량에서 제외/)
 })
-const planned=()=>({...overviewGroups(),plannedCardioMs:'0',statistics:{...fixture(),planCoverage:'FULL_SCHEDULE_HISTORY',plannedWorkoutDays:4,routineAchievementPercent:'56.25'},effectiveWorkoutDays:'2.25',unknownPlanDays:0,unverifiableDays:0,plannedDays:[],cardioByKind:[{kind:'TREADMILL',activeMs:'1800000',distanceKm:'3.8',manualDistanceKm:'3.8',calculatedDistanceKm:null,unknownSourceDistanceKm:null,manualRecords:'1',calculatedRecords:'0',unknownSourceRecords:'0',recordsWithoutDistance:'0'}]})
+const planned=()=>({...overviewGroups(),plannedCardioMs:'0',statistics:{...fixture(),planCoverage:'FULL_SCHEDULE_HISTORY',plannedWorkoutDays:4,routineAchievementPercent:'56.25'},hasCompletedWorkout:true,completedSessions:2,noPlannedWorkouts:false,effectiveWorkoutDays:'2.25',unknownPlanDays:0,unverifiableDays:0,plannedDays:[],cardioByKind:[{kind:'TREADMILL',activeMs:'1800000',distanceKm:'3.8',manualDistanceKm:'3.8',calculatedDistanceKm:null,unknownSourceDistanceKm:null,manualRecords:'1',calculatedRecords:'0',unknownSourceRecords:'0',recordsWithoutDistance:'0'}]})
 const partial=()=>({...planned(),statistics:fixture(),...overviewGroups(),plannedCardioMs:null,effectiveWorkoutDays:null,unknownPlanDays:7})
 const weekly=()=>({...scope,version:'0',timeZone:'Asia/Seoul',appliedAt:null,assignments:[]})
 test('overview accepts verified weekly rate and rejects fabricated denominators for unknown history',async()=>{
@@ -268,6 +268,7 @@ function cardioTimeData(activeMs, plans = [{ date: period.fromDate, targets: [{ 
   const data = planned()
   const kind = plans[0]?.targets[0]?.kind ?? 'TREADMILL'
   Object.assign(data.statistics, range, { cardioActiveMs: activeMs, cardio: activeMs === '0' ? [] : [{ kind, name: kind, activeMs, distanceKm: null, recordsWithoutDistance: '1' }], plannedWorkoutDays: plans.length, routineAchievementPercent: null })
+  data.noPlannedWorkouts = plans.length === 0
   data.effectiveWorkoutDays = '0'
   data.cardioByKind = activeMs === '0' ? [] : [{ kind, activeMs, distanceKm: null, manualDistanceKm: null, calculatedDistanceKm: null, unknownSourceDistanceKm: null,
     manualRecords: '0', calculatedRecords: '0', unknownSourceRecords: '0', recordsWithoutDistance: '1' }]

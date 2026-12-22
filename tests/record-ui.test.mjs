@@ -129,6 +129,30 @@ test('record main is exactly four analysis entries without a separate history an
   for(const title of ['운동 현황','성장 추적','주간 근육 계획','주간 근육 통계'])assert.match(result,new RegExp(title))
   assert.equal((result.match(/<button/g)||[]).length,4);assert.doesNotMatch(result,/근육별 통계 분석|운동 이력 전체 보기/)
 })
+test('weekly summary distinguishes first workout, zero achievement, free workouts and unready reads in both modes', () => {
+  const statistics = { ...scope, fromDate: '2026-11-09', toDateExclusive: '2026-11-16', summary: { completedSets: '0' },
+    officialWorkoutMs: '0', cardioActiveMs: '0', plannedWorkoutDays: 3, routineAchievementPercent: '0' }
+  const established = { statistics, hasCompletedWorkout: true, completedSessions: 0, noPlannedWorkouts: false, effectiveWorkoutDays: '0' }
+  for (const deload of [false, true]) {
+    const render = (planning, summaryIssue) => html(StatisticsView, { planning, data: planning?.statistics ?? null,
+      screen: 'summary', today: '2026-11-12', deload, summaryIssue, onScreen() {}, onOpen() {}, onHistory() {} })
+    const first = render({ ...established, hasCompletedWorkout: false, noPlannedWorkouts: true })
+    assert.match(first, /이번 주 요약.*11\.09 – 11\.15.*첫 운동을 기록해 보세요/)
+    assert.match(first, /달성률과<br\/>운동 시간, 수행 세트를 확인할 수 있어요\./)
+    assert.doesNotMatch(first, /role="progressbar"|총 운동 시간/)
+    assert.match(render(established), /0%.*aria-valuenow="0".*계획한 3일 중 0일 운동 완료.*0:00.*0세트.*0:00/)
+    const unplanned = { ...established, noPlannedWorkouts: true, statistics: { ...statistics, plannedWorkoutDays: null, routineAchievementPercent: null } }
+    const past = render(unplanned)
+    assert.match(past, /이번 주에 계획된 운동이 없어요.*자유 운동도 아래 통계에 포함돼요.*0세트/)
+    assert.doesNotMatch(past, /—|확인 불가|미확인|role="progressbar"/)
+    assert.match(render({ ...unplanned, completedSessions: 2, statistics: { ...unplanned.statistics,
+      officialWorkoutMs: '1800000', cardioActiveMs: '300000', summary: { completedSets: '12' } } }), /자유 운동을 2회 완료했어요.*30:00.*12세트.*5:00/)
+    assert.match(render(null), /aria-busy="true".*이번 주 요약을 불러오고 있어요/)
+    const error = render(null, React.createElement('button', null, '다시 조회'))
+    assert.match(error, /다시 조회/)
+    assert.doesNotMatch(error, /첫 운동을 기록해 보세요|0세트|role="progressbar"/)
+  }
+})
 test('new equipment combination is serialized as a separate placement, never an approval on the old placement',()=>{
   const draft={...routine.weightPlacements[0],id:OTHER,approvedWeightKg:null,setCount:'3',minReps:'6',maxReps:'10',initialWeightKg:'40',approve:false,nextWeightKg:''}
   const result=updatedWeights([draft])

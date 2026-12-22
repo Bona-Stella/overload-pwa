@@ -18,6 +18,14 @@ npm run review:common -- start --port 4175 --lan 192.168.0.9
 
 PostgreSQL 18.6 컨테이너와 현재 지정된 전용 named volume을 재사용한다. 최초 실행 또는 명시적인 초기화 때 최신 스키마와 새 전용 표본을 적용한다. 게이트웨이 Node와 Spring Java는 호스트 프로세스이며 Spring·제어·DB 포트는 상태를 확인한다. 기존 실행 터미널을 유지한다. 소유 환경을 종료할 때는 다른 터미널에서 `npm run review:common -- stop`을 사용한다. 표준 스크립트는 게이트웨이와 Spring 및 자신이 시작한 DB 컨테이너만 중지하며 볼륨은 보존한다. 2026-12-02 V55 전환 당시의 4175 실행에는 기존 DB 중지 호출을 건너뛰는 실행별 보호가 적용됐다. [환경과 적용 이력](../../../overload-server/docs/engineering/test-environment.md#공통-4175)
 
+<a id="work02-c-review"></a>
+
+v0.15.59는 첫 운동 안내 문구에서 `달성률과` 뒤에 줄바꿈을 적용한다. PC 4175와 LAN HTTPS 4176의 Health `UP`, 최소 지원 v0.15.37, Worker `a9e341fc175eb66a1713adc3`을 확인했다. 배포된 프리뷰에서 줄바꿈을 검증했으며 기존 Flyway V86과 검수 데이터 지문이 일치했다.
+
+공통 UI 프리뷰의 **주간 요약·빈 카드**에서 일반·디로딩 테마와 요약 상태를 선택한다. 첫 운동 완료 예시와 조회 실패의 새로고침으로 카드 전환을 확인한다. 루틴·운동 기록·주간 근육 계획·로그인 기기의 빈 카드를 같은 페이지에서 비교한다. 프리뷰는 합성 데이터를 사용한다. [PC 프리뷰](http://127.0.0.1:4175/common-ui-preview.html?fixture=record-cards) · [LAN HTTPS 프리뷰](https://192.168.0.3:4176/common-ui-preview.html?fixture=record-cards)
+
+2026-12-22 WORK 02-C-01~02 v0.15.58을 [PC 4175](http://127.0.0.1:4175/)와 [LAN HTTPS 4176](https://192.168.0.3:4176/)에 반영했다. 직전 제공 버전은 v0.15.57이며 최소 지원 v0.15.37의 선택 업데이트다. 양쪽 Spring Health `UP`, Worker `f669530ab506f246523b5ea8`, 정적 파일 40개 해시와 직전 진입 파일 2개를 확인했다. 기존 PostgreSQL 18.7 클러스터와 Flyway V86, 운동 125건·웨이트 세트 1,387건을 포함한 8개 테이블의 교체 전후 지문이 일치했다. 로컬 저장소 초기화는 필요 없다. [구현과 검증](../../docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)
+
 <a id="work02-b02-b05-review"></a>
 
 2026-12-22 추가 피드백 v0.15.57을 PC 4175와 LAN HTTPS 4176에 반영했다. 루틴 선택 버튼의 일시적인 잠금 시 기존 스타일과 위치를 유지한다. 최소 지원 v0.15.37, Worker `4a19917c6ebf03f01fc895dc`, 양쪽 Health UP 및 정적 자산 SHA256 40개와 V86 확인 대상 14개 테이블 지문 일치를 확인했다.

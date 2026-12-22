@@ -186,10 +186,10 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
           ...(selection ? routineTags.map(tag => ({ id: `tag:${tag}`, name: tag })) : []),
         ]} />}{listRetry}</div>
       <div inert={presetSelecting} data-preset-motion-region={presetHeader ? true : undefined}>
-      {!summaries.length && !(generalList && day !== null) && <Card><EmptyState embedded icon={<FeedbackIcon name="routine" size={24} />}
+      {!summaries.length && !(generalList && day !== null) && <EmptyState icon={<FeedbackIcon name="routine" size={24} />}
         title={assignedView ? '이 일정에 배정된 루틴이 없어요.' : '등록된 루틴이 없어요'}
-        description={temporary || assignedView || selection ? undefined : '첫 번째 루틴을 만들어 보세요.'} /></Card>}
-      {(!!summaries.length || generalList && day !== null) && !filtered.length && <EmptyState className={generalList && day !== null ? styles.emptyDayCard : undefined} icon={<FeedbackIcon name="search" size={24} />} title={day !== null ? `${dayNames[day-1]}요일에 배정된 루틴이 없어요` : '조건에 맞는 루틴이 없어요'} />}
+        description={temporary || assignedView || selection ? undefined : '첫 번째 루틴을 만들어 보세요.'} />}
+      {(!!summaries.length || generalList && day !== null) && !filtered.length && <EmptyState compact className={generalList && day !== null ? styles.emptyDayCard : undefined} icon={<FeedbackIcon name="search" size={24} />} title={day !== null ? `${dayNames[day-1]}요일에 배정된 루틴이 없어요` : '조건에 맞는 루틴이 없어요'} />}
       <div className={styles.cardList}>{filtered.map(r => {
         const { weightExerciseCount, cardioExerciseCount, representativeExerciseNames } = r.scheduleSummary
         const weight = exerciseSummary(weightExerciseCount ? representativeExerciseNames[0] : null, weightExerciseCount)
