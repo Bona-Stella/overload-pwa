@@ -359,3 +359,7 @@ v0.15.43을 [PC 4175](http://127.0.0.1:4175/)와 [LAN HTTPS 4176](https://192.16
 공통 Preview의 **로그인·인증·계정 설정**에서 상태를 선택한다. PC는 `http://127.0.0.1:4175/common-ui-preview.html?authAccount=1`, 신뢰된 LAN TLS는 `https://192.168.0.3:4176/common-ui-preview.html?authAccount=1`이다. 일반·디로딩 테마, 이메일 로그인·Google 가입과 연결·계정 설정·기기 관리 상태를 제품 컴포넌트로 검토한다. 예시 코드 `123456`은 합성 값이며 메모리 전용 fixture에서만 검증한다. 실제 인증 API, 메일 발송, Google 탐색, DB와 사용자 세션 쓰기를 사용하지 않는다. 제품 앱의 배포 번들에는 검수 페이지를 포함하지 않는다.
 
 2026-12-22 · v0.15.68. PC·LAN HTTPS 모두 Spring UP, 최신 v0.15.68·최소 v0.15.66, 인증 Preview HTTP 200과 버전 표식을 확인했다. Worker `912b68cc9bac2af22ccd63f2`, 기존 Flyway V87을 사용한다.
+
+인증 디자인 추가 검수는 `?authAccount=1&scenario=proof-code`처럼 상태를 직접 열 수 있다. `theme=deload`를 추가하면 디로딩 테마로 시작한다. 주요 상태는 `google-enter`, `google-enter-valid`, `google-existing`, `google-requesting`, `proof`, `proof-sending`, `proof-code`, `proof-resend`, `proof-limited`, `proof-verifying`, `change`, `change-sending`, `change-code`, `change-resend`, `change-limited`, `change-verifying`, `google-unlink`다. Preview의 1분 경과 버튼으로 재전송 영역 전환을 확인한다.
+
+2026-12-22 · 인증 디자인 Preview v0.15.69를 기존 실행 중인 4175 게이트웨이에 정적 Preview 자산과 HTML로 갱신하고 Edge에서 재인증 카드 표시를 확인했다. 제품 v0.15.68의 release 및 Worker는 계속 사용 중이다. 제품 v0.15.69 교체 요청은 자동 권한 검토 시간 초과로 실행되지 않았으며 LAN HTTPS 재확인과 Chromium computed style 검사도 남아 있다.

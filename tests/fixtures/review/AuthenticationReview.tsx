@@ -23,13 +23,16 @@ const scenarios = {
   'issue-limited': '발급 요청 제한 · 최초', 'active-limited': '발급 제한 · 유효한 OTP',
   'verify-limited': '검증 요청 제한', failed: '발송 실패', network: '발송 통신 오류',
   'google-existing': 'Google · 기존 계정 발견', 'google-enter': 'Google · 새 이메일 직접 입력',
+  'google-enter-valid': 'Google · 유효한 이메일 입력', 'google-requesting': 'Google · 발급 요청 중',
   'google-code': 'Google · 추가 OTP 인증', 'google-preparing': 'Google 연결 준비',
   'google-success': 'Google 연결 성공', 'google-failed': 'Google 연결 실패',
   'google-owned': '이미 사용 중인 Google 계정', 'google-unlink': 'Google 연결 해제 확인',
   account: '계정 · 이메일 연결, Google 미연결', 'account-google': '계정 · 이메일과 Google 연결',
   proof: '이메일 재인증 필요', 'proof-code': '이메일 재인증 코드 입력', 'proof-limited': '재인증 발급 제한 · 유효 코드',
+  'proof-sending': '재인증 · 발급 요청 중', 'proof-resend': '재인증 · 재전송 가능', 'proof-verifying': '재인증 · 검증 중',
   'proof-verify-limit': '재인증 검증 제한', change: '이메일 변경 입력',
   'change-code': '신규 이메일 코드 확인', 'change-limited': '신규 이메일 발급 제한 · 유효 코드',
+  'change-sending': '신규 이메일 · 발급 요청 중', 'change-resend': '신규 이메일 · 재전송 가능', 'change-verifying': '신규 이메일 · 검증 중',
   'change-duplicate': '이메일 중복', 'change-failed': '이메일 변경 실패', 'change-success': '이메일 변경 성공',
   'proof-expired': '재인증 만료', 'account-failed': '계정 조회 실패', devices: '로그인 기기 관리',
 } as const
@@ -61,9 +64,11 @@ function sample(scenario: Scenario, now: number): AuthState {
   }
   if (scenario === 'verify-limited') { state.verifyAt = now + 120_000; state.issue = issue('OTP_RATE_LIMITED', 429) }
   if (scenario === 'google-existing') state.signup = signup(true)
-  if (scenario === 'google-enter' || scenario === 'google-code') state.signup = signup(false)
+  if (['google-enter', 'google-enter-valid', 'google-requesting', 'google-code'].includes(scenario)) state.signup = signup(false)
+  if (scenario === 'google-requesting') state.pending = 'request'
   const accountScenario = ['google-preparing', 'google-success', 'google-failed', 'google-owned', 'google-unlink',
-    'account', 'account-google', 'proof', 'proof-code', 'proof-limited', 'proof-verify-limit', 'change', 'change-code',
+    'account', 'account-google', 'proof', 'proof-code', 'proof-limited', 'proof-verify-limit', 'proof-sending', 'proof-resend', 'proof-verifying',
+    'change', 'change-code', 'change-sending', 'change-resend', 'change-verifying',
     'change-limited', 'change-duplicate', 'change-failed', 'change-success', 'proof-expired', 'account-failed', 'devices'].includes(scenario)
   if (!accountScenario) return state
   state.status = 'authenticated'
@@ -73,19 +78,22 @@ function sample(scenario: Scenario, now: number): AuthState {
     contact: { status: 'VERIFIED', maskedEmail: 'r•••@e•••.test', emailProof: proof(now) } }
   const account = state.account
   if (['account-google', 'google-success', 'google-unlink'].includes(scenario)) account.identities.push(google)
-  if (['proof', 'proof-code', 'proof-limited', 'proof-verify-limit', 'proof-expired'].includes(scenario)) {
+  if (['proof', 'proof-code', 'proof-limited', 'proof-verify-limit', 'proof-expired', 'proof-sending', 'proof-resend', 'proof-verifying'].includes(scenario)) {
     account.action = 'change'
     account.contact = { status: 'VERIFIED', maskedEmail: 'r•••@e•••.test', emailProof: null }
   }
-  if (['change', 'change-code', 'change-limited', 'change-duplicate', 'change-failed'].includes(scenario)) account.action = 'change'
-  if (scenario === 'proof-code' || scenario === 'proof-limited' || scenario === 'proof-verify-limit') {
+  if (['change', 'change-code', 'change-limited', 'change-duplicate', 'change-failed', 'change-sending', 'change-resend', 'change-verifying'].includes(scenario)) account.action = 'change'
+  if (['proof-code', 'proof-limited', 'proof-verify-limit', 'proof-resend', 'proof-verifying'].includes(scenario)) {
     account.challenge = { id: challengeId, expiresAt: now + 300_000 }
-    account.resendAt = now + 60_000
+    account.resendAt = scenario === 'proof-resend' ? 0 : now + 60_000
   }
-  if (scenario === 'change-code' || scenario === 'change-limited') {
+  if (['change-code', 'change-limited', 'change-resend', 'change-verifying'].includes(scenario)) {
     account.challenge = { id: challengeId, changeEmail: newEmail, expiresAt: now + 300_000 }
-    account.changeResendAt = now + 60_000
+    account.changeResendAt = scenario === 'change-resend' ? 0 : now + 60_000
   }
+  if (scenario === 'proof-sending') state.pending = 'proof-request'
+  if (scenario === 'change-sending') state.pending = 'email-change-request'
+  if (scenario === 'proof-verifying' || scenario === 'change-verifying') state.pending = 'proof-verify'
   if (scenario === 'proof-limited') { account.resendAt = now + 2_172_000; account.resendLimited = true }
   if (scenario === 'change-limited') { account.changeResendAt = now + 2_172_000; account.changeResendLimited = true }
   if (scenario === 'proof-verify-limit') { account.verifyAt = now + 120_000; state.issue = issue('OTP_RATE_LIMITED', 429) }
@@ -166,6 +174,7 @@ export function AuthenticationReviewContent({ initial = 'login', onBack }: { ini
           {Object.entries(scenarios).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
         </select></label>
         <Button onClick={() => choose(scenario)}>다시 시작</Button>
+        <Button onClick={() => { offset.current += 60_000; setNow(Date.now() + offset.current) }}>1분 경과</Button>
         <Button onClick={() => { offset.current += 301_000; setNow(Date.now() + offset.current) }}>5분 경과</Button>
         <Button onClick={onBack}>검수 메뉴</Button>
       </div>
@@ -175,7 +184,7 @@ export function AuthenticationReviewContent({ initial = 'login', onBack }: { ini
       : <AccountSettings key={revision} state={state} controller={fakeAccount} now={now} onBack={() => choose('login')} DevicesPage={DevicesReview} />
       : <LoginScreens key={revision} state={state} now={now} hidden={!!legal} onLegal={setLegal}
         legalLinks={{ terms: '?authAccount=1#terms', privacy: '?authAccount=1#privacy' }}
-        initialEmail={scenario === 'invalid' ? 'abc@' : scenario === 'entered' || scenario === 'failed' || scenario === 'network' || scenario === 'issue-limited' || scenario === 'sending' ? email : ''}
+        initialEmail={scenario === 'invalid' ? 'abc@' : ['entered', 'failed', 'network', 'issue-limited', 'sending', 'google-enter-valid', 'google-requesting'].includes(scenario) ? email : ''}
         controller={{
           requestOtp: async address => {
             update({ pending: 'request', issue: null })
@@ -191,12 +200,15 @@ export function AuthenticationReviewContent({ initial = 'login', onBack }: { ini
 }
 
 export default function AuthenticationReview() {
-  const [theme, setTheme] = useState<DisplayTheme>('normal')
+  const query = new URLSearchParams(location.search)
+  const scenario = query.get('scenario')
+  const initial = scenario && Object.hasOwn(scenarios, scenario) ? scenario as Scenario : 'login'
+  const [theme, setTheme] = useState<DisplayTheme>(query.get('theme') === 'deload' ? 'deload' : 'normal')
   return <AppShell tab="settings" authenticated={false} displayTheme={theme} onNavigate={() => {}}>
     <div className={styles.controls} aria-label="인증 Preview 테마">
       <Button aria-pressed={theme === 'normal'} onClick={() => setTheme('normal')}>일반</Button>
       <Button aria-pressed={theme === 'deload'} onClick={() => setTheme('deload')}>디로딩</Button>
     </div>
-    <AuthenticationReviewContent onBack={() => { location.href = './common-ui-preview.html' }} />
+    <AuthenticationReviewContent initial={initial} onBack={() => { location.href = './common-ui-preview.html' }} />
   </AppShell>
 }

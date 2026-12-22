@@ -1,6 +1,15 @@
 .page { display: grid; gap: var(--card-gap-independent); min-width: 0; }
 .page .card { gap: var(--card-gap); }
 .page h2 { font-size: 15px; margin: 0; }
+.page h2.authTitle {
+  font-size: var(--type-card-title-size);
+  font-weight: var(--type-control-weight);
+  line-height: var(--type-heading-line);
+  letter-spacing: normal;
+}
+.authForm { display: grid; gap: var(--card-gap); min-width: 0; }
+.authForm > label { font-size: 14px; font-weight: var(--type-button-weight); line-height: var(--type-caption-line); }
+.authForm > :global(#auth-feedback) > :global(.notice) { margin: 0; }
 .heading, .item { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .heading > .status, .item > .status { margin-inline-start: auto; }
 .itemText { display: grid; gap: var(--card-gap-title); min-width: 0; overflow-wrap: anywhere; }
@@ -18,7 +27,8 @@
 .note { display: flex; align-items: baseline; gap: 7px; margin: 0; }
 .note .icon { align-self: start; margin-top: 3px; }
 .provider { display: grid; gap: 10px; min-width: 0; }
-.provider + .provider, .divider { padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.provider + .provider { padding-top: var(--card-gap); border-top: 1px solid var(--border-subtle); }
+.divider { width: 100%; border: 0; border-top: 1px solid var(--border-subtle); margin: 0; }
 .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .page .action {
   display: inline-flex; justify-content: center; align-items: center; gap: 7px; width: 100%; min-width: 0;

@@ -200,7 +200,16 @@ async function openPreview() {
         Storage.prototype.removeItem = forbidden('persistent state')
         if (window.ServiceWorkerContainer) ServiceWorkerContainer.prototype.register = forbidden('worker registration')
       ` })
-      await send('Page.navigate', { url: url + '?authAccount=1' })
+      await send('Page.navigate', { url })
+      const actionStyle = label => evaluate(`(() => {
+        const button = [...document.querySelectorAll('button[data-size=regular]')].find(b => b.innerText.trim() === ${JSON.stringify(label)})
+        if (!button) return null
+        const css = getComputedStyle(button)
+        return Object.fromEntries(['fontFamily','fontSize','fontWeight','letterSpacing','lineHeight','borderRadius','minHeight','display','alignItems','justifyItems'].map(key => [key, css[key]]))
+      })()`)
+      const approvedStyle = await waitFor(() => actionStyle('조회 성공'), 'approved common action button')
+      assert.equal(approvedStyle.minHeight, '48px')
+      await send('Page.navigate', { url: url + '?authAccount=1&scenario=proof-code&theme=deload' })
       const choose = async value => {
         await waitFor(() => evaluate("!!document.querySelector('select')"), 'scenario selector')
         await evaluate(`(() => { const select=document.querySelector('select'); select.value=${JSON.stringify(value)}; select.dispatchEvent(new Event('change',{bubbles:true})) })()`)
@@ -211,13 +220,46 @@ async function openPreview() {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)})
         input.dispatchEvent(new Event('input',{bubbles:true}))
       })()`)
-      const enabled = label => evaluate(`[...document.querySelectorAll('button')].some(b => b.textContent.trim() === ${JSON.stringify(label)} && !b.disabled && b.getAttribute('aria-disabled') !== 'true')`)
+      const enabled = label => evaluate(`[...document.querySelectorAll('button')].some(b => b.innerText.trim() === ${JSON.stringify(label)} && !b.disabled && b.getAttribute('aria-disabled') !== 'true')`)
       const show = message => waitFor(() => evaluate(`document.body.innerText.includes(${JSON.stringify(message)})`), message)
+      const checkPair = async () => {
+        const pair = await evaluate(`(() => {
+          const cancel = [...document.querySelectorAll('button[data-size=regular]')].find(b => b.innerText.trim() === '취소')
+          const buttons = [...cancel.parentElement.children]
+          const css = getComputedStyle(cancel.parentElement)
+          return { gap: css.columnGap, buttons: buttons.map(b => ({ width: b.getBoundingClientRect().width, height: b.getBoundingClientRect().height, appearance: b.dataset.appearance })) }
+        })()`)
+        assert.equal(pair.gap, '8px')
+        assert.equal(pair.buttons.length, 2)
+        assert.equal(pair.buttons[0].width, pair.buttons[1].width)
+        assert.ok(pair.buttons.every(b => b.height === 48))
+        assert.equal(pair.buttons[0].appearance, 'secondary')
+        assert.deepEqual(await actionStyle('취소'), approvedStyle)
+      }
+      await show('이메일 재인증')
+      assert.equal(await evaluate("document.querySelector('.app-shell').dataset.theme"), 'deload')
       for (const width of [320, 360, 393, 430]) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: true })
         for (const theme of ['일반', '디로딩']) {
           await click(theme)
-          await choose('active-limited'); await show('인증코드 재전송은')
+          for (const scenario of ['google-enter', 'google-enter-valid', 'google-existing', 'proof', 'proof-code', 'proof-limited', 'change', 'change-code', 'google-unlink']) {
+            await choose(scenario)
+            await checkPair()
+            assert.equal(await evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true)
+          }
+          await choose('proof-code')
+          await show('후 재전송 가능')
+          const resendHeight = () => evaluate(`document.querySelector('[role=group][aria-label="인증코드 재전송"]').getBoundingClientRect().height`)
+          const waitingHeight = await resendHeight()
+          await click('1분 경과')
+          await show('인증코드 재전송')
+          assert.equal(await enabled('인증코드 재전송'), true)
+          assert.equal(await resendHeight(), waitingHeight)
+          for (const scenario of ['google-requesting', 'proof-sending', 'proof-verifying', 'change-sending', 'change-verifying']) {
+            await choose(scenario)
+            assert.equal(await evaluate("!!document.querySelector('button[data-size=regular][aria-busy=true][disabled]')"), true)
+          }
+          await choose('active-limited'); await show('후 재전송 가능')
           await fill('#auth-code','123456')
           assert.equal(await enabled('인증하기'), true)
           assert.equal(await evaluate("!!document.querySelector('#auth-feedback [role=alert]')"), false)
@@ -232,7 +274,7 @@ async function openPreview() {
           await fill(selector, 'new@example.test')
           assert.equal(await enabled('인증코드 요청'), true)
           await click('인증코드 요청')
-          await show('이 주소로 보낸 인증코드를 입력해 주세요.')
+          await show('새 이메일로 전송된 인증코드를 입력해 주세요.')
           await fill('#account-code','123456')
           await click('확인 및 변경')
           await show('n•••@e•••.test')

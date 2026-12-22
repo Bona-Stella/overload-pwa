@@ -16,10 +16,6 @@ export function OtpRequestLimit({ seconds }: { seconds: number }) {
   </StatusNotice>
 }
 
-export function OtpResendWait({ seconds }: { seconds: number }) {
-  return seconds > 0 ? <p className="muted small" aria-live="off">인증코드 재전송은 {durationLabel(seconds * 1000)} 후 가능해요.</p> : null
-}
-
 export function AuthFeedback({ state, sentenceBreaks = false, requestLimitSeconds = 0 }: {
   state: Pick<AuthState, 'issue' | 'notice' | 'challenge'>; sentenceBreaks?: boolean
   requestLimitSeconds?: number

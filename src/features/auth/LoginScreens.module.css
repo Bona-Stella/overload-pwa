@@ -24,14 +24,9 @@
 .form label { font-size: 14px; font-weight: 600; }
 .google { display: inline-flex; align-items: center; justify-content: center; gap: var(--card-gap); }
 .google img { flex: none; object-fit: contain; }
-.codeLabel, .screen input.code, .screen input.code::placeholder { text-align: center; }
-.screen input.code { letter-spacing: .2em; font-variant-numeric: tabular-nums; }
 .legal { margin: 20px auto 0; color: var(--text-muted); text-align: center; font-size: 12px; line-height: 1.7; }
 .legal a { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
 .legal a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
-.otpFooter { color: var(--text-muted); text-align: center; font-size: 12px; }
-.codeCaption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; margin-top: 10px; }
-.expired { color: var(--status-danger-text); }
-.resend { display: flex; justify-content: center; align-items: center; gap: 4px 8px; flex-wrap: wrap; margin-top: 5px; }
+.otpFooter { color: var(--text-muted); text-align: center; font-size: 12px; margin-top: 10px; }
 .legal p { margin: 0; }
 .eligibility { margin: 0; color: var(--text-muted); font-size: 13px; line-height: 1.55; word-break: keep-all; text-wrap: pretty; }
