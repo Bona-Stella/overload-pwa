@@ -14,7 +14,7 @@ if (import.meta.env.PROD) registerPwa()
 try {
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <RenderBoundary><AuthProvider flow={returnFlow(window.location.pathname)}><AuthApp /></AuthProvider></RenderBoundary>
+      <RenderBoundary><AuthProvider flow={window.location.pathname === '/auth/complete' && window.location.search === '?google=signup' ? 'signup' : returnFlow(window.location.pathname)}><AuthApp /></AuthProvider></RenderBoundary>
     </StrictMode>,
   )
 } catch (error) {

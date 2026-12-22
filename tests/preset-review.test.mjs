@@ -1182,7 +1182,7 @@ async function openPresetReview(entry) {
     await click('닫기', 'ariaLabel', 'dialog button')
     assert.deepEqual(await installationSurface(), ['5px', '0px 12px', '0px', 16, 16])
     await click('내 계정', 'ariaLabel', settingsPage + ' button')
-    assert.match(await body(), /대표 재인증 이메일/)
+    assert.match(await body(), /이메일 변경/)
     const accountPage = 'section[aria-label="계정 설정"]'
     for (const width of [320, 375, 393, 430, 1280]) {
       await verifyWidth(width)

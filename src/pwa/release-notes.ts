@@ -1,6 +1,12 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.64', date: '2026-12-22', notes: [
+    { title: '로그인과 계정 설정', items: ['로그인 이메일로 본인 확인을 하고 Google 계정 하나를 연결할 수 있어요.', 'Google 가입이 끝나거나 만료되면 이전 인증 안내를 닫아요.'] },
+  ] },
+  { version: '0.15.63', date: '2026-12-22', notes: [
+    { title: '로그인과 계정 설정', items: ['이메일 하나로 로그인과 본인 확인을 할 수 있어요.', '계정 설정에서 이메일을 변경하거나 Google 계정 하나를 연결하고 해제할 수 있어요.'] },
+  ] },
   { version: '0.15.62', date: '2026-12-22', notes: [
     { title: '휴식 타이머 알림', items: ['공개 체험 계정을 포함한 TEST 계정에서 휴식 테스트를 사용할 수 있어요.'] },
   ] },

@@ -19,7 +19,7 @@ export function AuthProvider({ children, flow = 'none' }: { children: ReactNode;
   const observed = useRef<{ userId: string; environment: ExecutionEnvironment } | null>(null)
   useEffect(() => {
     void controller.start(flow)
-    if (flow !== 'none' && flow !== 'account') changeScreenPath(flow.startsWith('contact-') || flow.startsWith('link-') ? '/account' : '/', true)
+    if (flow !== 'none' && flow !== 'account') changeScreenPath(flow.startsWith('link-') ? '/account' : '/', true)
     const restore = (event: PageTransitionEvent) => { if (event.persisted) controller.resume(returnFlow(window.location.pathname)) }
     const stop = observeNavigation(() => {
       const route = returnFlow(window.location.pathname)

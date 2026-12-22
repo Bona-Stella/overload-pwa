@@ -1,3 +1,4 @@
+import { OtpInput } from './OtpInput.tsx'
 import { Glyph } from '../../components/icons/Glyph.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '../../components/ui.tsx'
@@ -29,7 +30,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
   const otpTitle = useRef<HTMLHeadingElement>(null)
   const legalTrigger = useRef<HTMLAnchorElement | null>(null)
   const busy = state.pending !== null
-  const challenge = state.challenge
+  const { challenge, signup } = state
   const otp = !!challenge
   const previousOtp = useRef(otp)
   useLayoutEffect(() => {
@@ -46,13 +47,13 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
   }, [hidden, otp])
   const clock = Math.max(now, state.updatedAt ?? now)
   const resend = Math.max(0, Math.ceil((state.resendAt - clock) / 1000))
-  const demo = !challenge && isPublicDemoEmail(email)
+  const demo = !signup && !challenge && isPublicDemoEmail(email)
   const requestLimit = !demo && state.resendLimited ? resend : 0
   const verifyWait = Math.max(0, Math.ceil(((state.verifyAt ?? 0) - clock) / 1000))
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - clock) / 1000)) : 0
   const codeDisabled = busy || !challenge?.id || remaining === 0 || verifyWait > 0
   const submitDisabled = challenge ? codeDisabled || code.length !== 6 :
-    busy || !demo && resend > 0 || !nativeEmailValid || !isLoginEmail(email.trim())
+    busy || !demo && resend > 0 || !signup?.link && (!nativeEmailValid || !isLoginEmail(email.trim()))
   const legalLink = (document: LegalDocument, label: string) => <a href={legalLinks[document]} onClick={event => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
@@ -62,7 +63,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
 
   return <section className={styles.screen} hidden={hidden} aria-busy={busy} aria-label={otp ? '이메일 인증' : '로그인'}>
     <div className={styles.backSlot}>{challenge && <Button variant="quiet" shape="control" className={styles.back} disabled={busy}
-      onClick={() => { setCode(''); controller.cancelOtp() }}><Glyph name="previous" /> 이메일 주소 변경</Button>}</div>
+      onClick={() => { setCode(''); controller.cancelOtp() }}><Glyph name="previous" /> {signup ? '취소' : '이메일 주소 변경'}</Button>}</div>
     <div className={styles.brand}>
       <img src={wordmark} width="3624" height="428" alt="OVERLOAD" />
       <p>기록하고, 더 강해지다.</p>
@@ -74,7 +75,12 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
           ? '서버에 설정한 6자리 테스트 코드를 입력해 주세요.'
           : state.pending === 'request' ? '인증코드를 보내는 중…' : challenge.id
             ? '이메일로 전송된 6자리 코드를 입력해 주세요.' : '인증코드 발송 상태를 확인해 주세요.'}</p>
-        <p className={styles.address}>{maskEmail(challenge.email)}</p>
+        <p className={styles.address}>{signup?.link ? signup.maskedEmail : maskEmail(challenge.email)}</p>
+      </div> : signup ? <div className={styles.otpIntro}>
+        <h1>{signup.link ? '기존 계정이 있어요' : '이메일을 인증해 주세요'}</h1>
+        <p id="auth-eligibility">{signup.link ? '이메일 인증을 완료하면 기존 운동 기록을 유지하면서 Google로도 로그인할 수 있어요.'
+          : '로그인에 사용할 이메일을 입력해 주세요. 이미 가입한 주소라면 인증 후 그 계정에 Google을 연결합니다.'}</p>
+        {signup.link && <p className={styles.address}>{signup.maskedEmail}</p>}
       </div> : <>
         {privateReview ? <p id="auth-eligibility" className={styles.eligibility}>허용된 검수 계정의 이메일로 로그인해 주세요.</p> : <>
           <p id="auth-eligibility" className={styles.eligibility}>만 14세 이상 이용할 수 있는 무료 공개 테스트베드입니다. 운영 중 데이터가 초기화될 수 있습니다.</p>
@@ -93,12 +99,8 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
       if (challenge) { setCode(''); void controller.verifyOtp(code) }
       else void controller.requestOtp(email)
     }}>
-      {challenge ? <label className={`${ui.field} ${styles.codeLabel}`} htmlFor="auth-code">인증코드
-        <input className={`${ui.input} ${styles.code}`} id="auth-code" type="text" inputMode="numeric"
-          autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} enterKeyHint="done" placeholder="000000"
-          value={code} disabled={codeDisabled} aria-describedby="auth-code-hint auth-feedback"
-          onChange={event => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} />
-      </label> : <label className={ui.field} htmlFor="auth-email">이메일
+      {challenge ? <OtpInput id="auth-code" fieldClass={styles.codeLabel} inputClass={styles.code}
+        code={code} disabled={codeDisabled} onChange={setCode} /> : signup?.link ? null : <label className={ui.field} htmlFor="auth-email">이메일
         <input className={ui.input} ref={emailInput} id="auth-email" type="email" inputMode="email"
           autoComplete="email" autoCapitalize="none" spellCheck={false} enterKeyHint="go" placeholder="you@example.com"
           required maxLength={254} value={email} disabled={busy} aria-describedby="auth-feedback" onChange={event => {
@@ -109,11 +111,14 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
       {demo && <p id="auth-demo-notice" className={styles.eligibility}>공동으로 이용하는 데모입니다. 입력한 내용은 다른 데모 이용자에게 보일 수 있으니 본인이나 타인의 개인정보와 민감정보를 입력하지 마세요.
         {demoSupport && <> 노출을 발견하면 <a href={supportAddressLink(demoSupport)}>고객지원 이메일</a>로 알려 주세요.</>}
       </p>}
+      <div className={signup && !challenge ? ui.actionPair : 'stack'}>
+      {signup && !challenge && <Button type="button" pending={busy} onClick={() => void controller.cancelOtp()}>취소</Button>}
       <Button variant="primary" shape="control" type="submit" disabled={!busy && submitDisabled} pending={busy}
         aria-describedby={challenge ? undefined : demo ? 'auth-eligibility auth-demo-notice' : 'auth-eligibility'}>
         {challenge ? state.pending === 'verify' ? '인증 중…' : verifyWait > 0 ? `${verifyWait}초 후 인증 가능` : '인증하기' :
-          demo ? '데모 시작하기' : privateReview ? '로그인' : resend > 0 && !requestLimit ? `${resend}초 후 요청 가능` : '이메일로 계속하기'}
+          demo ? '데모 시작하기' : privateReview ? '로그인' : resend > 0 && !requestLimit ? `${resend}초 후 요청 가능` : signup ? '인증코드 요청' : '이메일로 계속하기'}
       </Button>
+      </div>
     </form>
 
     <AuthFeedback state={state} showChallengeNotice={!!challenge && !challenge.id} sentenceBreaks requestLimitSeconds={requestLimit} />
@@ -127,12 +132,12 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
         {!challenge.localCode && <span>코드를 받지 못하셨나요?</span>}
         <Button variant="quiet" shape="control" disabled={resend > 0} pending={busy}
           onClick={() => { setCode(''); void controller.requestOtp(challenge.email) }}>
-          {challenge.localCode ? '코드 다시 요청' : resend > 0 && !requestLimit ? `${resend}초 후 재전송` : '재전송'}
+          {challenge.localCode ? '코드 다시 요청' : resend > 0 && !requestLimit ? `${resend}초 후 재전송` : '인증코드 재전송'}
         </Button>
       </div>
       <p>새 코드를 요청하면 기존 코드는 사용할 수 없습니다.</p>
     </div> : <div className={styles.legal}>
-      {privateReview ? <p>{legalLink('terms', '이용약관')}</p> : <p>계속하기를 선택하면 만 14세 이상임을 확인하고 {legalLink('terms', '이용약관')}에 동의하게 됩니다.</p>}
+      {privateReview ? <p>{legalLink('terms', '이용약관')}</p> : <p>{signup ? '인증코드를 요청하면' : '계속하기를 선택하면'} 만 14세 이상임을 확인하고 {legalLink('terms', '이용약관')}에 동의하게 됩니다.</p>}
       <p>개인정보 처리에 관한 사항은 {legalLink('privacy', '개인정보 처리방침')}을 확인해 주세요.</p>
     </div>}
   </section>

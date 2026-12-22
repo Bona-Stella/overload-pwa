@@ -88,10 +88,10 @@ test('request limit shows the exact minute and second countdown and releases res
   const limited = login(state)
   assert.match(limited, /지금은 더 요청할 수 없어요\./)
   assert.match(limited, /14분 32초 후 다시 시도해 주세요\./)
-  assert.match(limited, /<button[^>]*disabled=""[^>]*>재전송/)
+  assert.match(limited, /<button[^>]*disabled=""[^>]*>인증코드 재전송/)
   const released = login({ ...state, updatedAt: state.resendAt })
-  assert.doesNotMatch(released, /지금은 더 요청할 수 없어요|<button[^>]*disabled=""[^>]*>재전송/)
-  assert.match(released, /<button[^>]*>재전송/)
+  assert.doesNotMatch(released, /지금은 더 요청할 수 없어요|<button[^>]*disabled=""[^>]*>인증코드 재전송/)
+  assert.match(released, /<button[^>]*>인증코드 재전송/)
 })
 test('a stale interval tick cannot display 5:01 or a spurious 61-second resend delay', () => {
   const html = login({ ...initial, updatedAt: NOW + 500, resendAt: NOW + 60_500, challenge: { id: 'test', email: 'athlete@example.test', expiresAt: NOW + 300_500 } })
@@ -148,106 +148,11 @@ test('login and OTP render the same official wordmark and slogan', () => {
 
 const accountHtml = (patch = {}, statePatch = {}) => renderToStaticMarkup(React.createElement(AccountSettings, { state: { ...initial, status: 'authenticated', updatedAt: NOW, accountOpen: true, account: { ...emptyAccount(), loaded: true, ...patch }, ...statePatch }, controller, now: NOW }))
 const ID='30000000-1111-4222-8333-000000000003'
-for (const providers of [['email'], ['google'], ['email','google'], []]) test(`account read-only UI: ${providers.join('+') || 'no identities'}`, () => {
-  const html=accountHtml({ identities: providers.map(provider => ({ id: ID, provider })), contact: { status: 'VERIFIED', maskedEmail: 'a•••@e•••.test' } })
-  assert.match(html,/계정 설정|로그인 수단/);assert.match(html,/a•••@e•••\.test/);assert.doesNotMatch(html,new RegExp(ID))
-  assert.doesNotMatch(html,/로그인 수단 연결|Google 연결|이메일 연결|해제 버튼|issuer|sub=/)
-  assert.match(html,/보안 설정 변경 시 재인증이 필요해요\./)
-  if(!providers.length)assert.match(html,/연결된 로그인 수단을 확인할 수 없습니다/)
-})
-test('REQUIRED with EMAIL-only explains normal OTP login instead of inventing an address-registration form',()=>{
-  const html=accountHtml({identities:[{id:ID,provider:'email'}],contact:{status:'REQUIRED'}})
-  assert.match(html,/대표 이메일 등록 필요/);assert.match(html,/같은 이메일로 다시 로그인/)
-  assert.doesNotMatch(html,/REQUIRED|type="email"|Google로 등록 이메일 확인|>이메일로 재인증<\/button>/)
-})
-test('Google CONTACT has a single submit action in the fixed native POST form',()=>{
-  const html=accountHtml({identities:[{id:ID,provider:'google'}],contact:{status:'REQUIRED'}})
-  assert.match(html,/action="\/oauth2\/contact\/google" method="post"/);assert.match(html,/type="hidden" name="_csrf"/);assert.match(html,/type="hidden" name="identityId"/)
-  assert.match(html, /type="submit"[^>]*>Google로 등록 이메일 확인<\/button>/)
-  assert.doesNotMatch(html,/연결된 Google 계정을 선택해 주세요|Google에서 이메일 확인 계속|대표 이메일 등록 취소/)
-  assert.doesNotMatch(html,/type="email"|\/oauth2\/link\/|\/oauth2\/reauth\/|Google 비밀번호 재인증을 강제합니다/)
-})
-test('candidate UI remains REQUIRED until OTP success and uses only masked address',()=>{
-  const html=accountHtml({identities:[{id:ID,provider:'google'}],contact:{status:'REQUIRED',candidate:{id:ID,maskedEmail:'g•••@e•••.test'}}})
-  assert.match(html,/후보 이메일로 등록 코드 요청|아직 등록되지 않았습니다|대표 이메일 등록 취소/);assert.doesNotMatch(html,/등록 완료 · VERIFIED|type="email"/)
-})
-test('proof OTP field, local expiration, resend wait and verification budget are visible',()=>{
-  const account={identities:[{id:ID,provider:'google'}],contact:{status:'VERIFIED',maskedEmail:'g•••@e•••.test'},challenge:{id:ID,expiresAt:NOW+300_000},resendAt:NOW+60_000}
-  const html=accountHtml(account)
-  for(const text of ['autoComplete="one-time-code"','inputMode="numeric"','maxLength="6"','5:00','최대 5회 입력','60초 후 요청 가능'])assert.ok(html.includes(text),text)
-  assert.match(accountHtml({...account,verifyAt:NOW+120_000}),/120초 후 코드 확인/)
-  assert.match(accountHtml({...account,challenge:{id:ID,expiresAt:NOW}}),/코드가 만료됐어요/)
-})
-test('email proof shows current permission and identical pending states after expiry or revocation', () => {
-  const proof = { verifiedAt: new Date(NOW - 508_000).toISOString(), validUntil: NOW + 92_000 }
-  const contact = { status: 'VERIFIED', maskedEmail: 'a•••@e•••.test', emailLoginLinked: true, emailProof: proof }
-  const valid = accountHtml({ contact })
-  assert.match(valid, /이메일 재인증 상태/)
-  assert.match(valid, /data-positive="true"[^>]*>.*확인 완료/s)
-  assert.match(valid, /보안 설정을 변경할 수 있어요/)
-  assert.match(valid, /남은 시간 01:32/)
-  const expired = accountHtml({ contact }, { updatedAt: proof.validUntil })
-  const missing = accountHtml({ contact: { ...contact, emailProof: null } })
-  for (const html of [expired, missing]) {
-    assert.match(html, /재인증 필요/)
-    assert.match(html, /보안 설정 변경 시 재인증이 필요해요/)
-    assert.match(html, /재인증 후 10분간 유효해요/)
-    assert.doesNotMatch(html, /남은 시간|확인 완료|이메일 재인증이 만료/)
-  }
-  assert.match(valid, /<button[^>]*data-action-shape="pill"[^>]*>[\s\S]*?이메일로 재인증<\/button>/)
-  assert.match(valid, /<button[^>]*data-action-shape="pill"[^>]*>대표 이메일 변경<\/button>/)
-})
-test('account shows the two masked emails and offers replacement only with a current proof and one identity', () => {
-  const contact = { status: 'VERIFIED', maskedEmail: 'n•••@e•••.test', emailLoginLinked: false,
-    emailLogin: { identityId: ID, maskedEmail: 'a•••@e•••.test', canReplace: true, contactVersion: ID },
-    emailProof: { verifiedAt: new Date(NOW - 10).toISOString(), validUntil: NOW + 100 } }
-  const email = { id: ID, provider: 'email' }
-  const html = accountHtml({ identities: [email], contact })
-  assert.match(html, /n•••@e•••\.test/)
-  assert.match(html, /a•••@e•••\.test/)
-  assert.match(html, /대표 이메일 변경/)
-  assert.match(html, /이메일 로그인 주소 교체/)
-  assert.doesNotMatch(accountHtml({ identities: [email], contact: { ...contact, emailProof: null } }), />이메일 로그인 주소 교체</)
-  assert.doesNotMatch(accountHtml({ identities: [email, { ...email, id: 'other' }], contact }), />이메일 로그인 주소 교체</)
-})
-
 test('account loading and retryable lookup failure are distinct and contain no private identifiers',()=>{
   assert.match(accountHtml({loaded:false},{pending:'account'}),/계정 정보를 확인하고 있어요/)
   assert.match(accountHtml({loaded:false}),/data-content-state="error".*계정 정보를 불러오지 못했어요.*새로고침/s)
 })
 
-test('identity management keeps VERIFIED contact separate and offers explicit actions without raw identifiers',()=>{
-  const html=accountHtml({identities:[{id:ID,provider:'google'}],contact:{status:'VERIFIED',maskedEmail:'g•••@e•••.test'}})
-  for(const label of ['이메일 로그인 연결','Google 로그인 추가 연결','Google 계정 연결 해제','대표 재인증 이메일','10분 이내에 이메일로 재인증'])assert.ok(html.includes(label),label)
-  assert.doesNotMatch(html,new RegExp(ID));assert.doesNotMatch(html,/type="email"/)
-})
-test('Google LINK renders fixed form POST containing only CSRF and never identityId or returnUrl',()=>{
-  const html=accountHtml({identities:[{id:ID,provider:'email'}],contact:{status:'VERIFIED',maskedEmail:'e•••@e•••.test'},linkForm:{csrf:'test-only-csrf'}})
-  assert.match(html,/action="\/oauth2\/link\/google" method="post"/);assert.match(html,/type="hidden" name="_csrf"/)
-  assert.doesNotMatch(html,/name="identityId"|name="next"|name="returnUrl"/)
-})
-for(const provider of ['email','google'])test(`${provider} unlink confirmation explains new account, sessions, contact preservation, and explicit final action`,()=>{
-  const html=accountHtml({identities:[{id:ID,provider}],contact:{status:'VERIFIED',maskedEmail:'a•••@e•••.test'},unlink:{userId:'private-user',identity:{id:ID,provider}}})
-  for(const label of ['연결 해제','취소','새 계정이 생성될 수','다른 기기는 모두 즉시 로그아웃되지는','대표 재인증 이메일과 운동 기록은 유지'])assert.ok(html.includes(label),label)
-  assert.doesNotMatch(html,/private-user/);assert.doesNotMatch(html,new RegExp(ID))
-})
-test('multiple same-provider identities expose neither guessed addresses nor an arbitrary unlink button',()=>{
-  const html=accountHtml({identities:[{id:ID,provider:'google'},{id:'50000000-1111-4222-8333-000000000005',provider:'google'}],contact:{status:'VERIFIED',maskedEmail:'g•••@e•••.test'}})
-  assert.match(html,/2개 연결됨/);assert.match(html,/개별 연결을 해제할 수 없어요/);assert.doesNotMatch(html,/Google 계정 연결 해제|sub=|example\.test/)
-})
-test('account settings disables the last identity and exposes both unlink actions when two are listed', () => {
-  const email = { id: ID, provider: 'email' }
-  const google = { id: '50000000-1111-4222-8333-000000000005', provider: 'google' }
-  for (const identities of [[email], [google], [email, google]]) {
-    const markup = accountHtml({ identities, contact: { status: 'VERIFIED', maskedEmail: 'a•••@e•••.test' } })
-    const buttons = markup.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)
-    const unlink = buttons.filter(button => />(?:Google 계정 )?연결 해제<\/button>/.test(button))
-    assert.equal(unlink.length, identities.length)
-    assert.ok(unlink.every(button => /\bdisabled\b/.test(button) === (identities.length === 1)))
-    assert.match(markup, /보안 설정 변경 시 재인증이 필요해요\..*aria-label="로그인된 기기 관리"/s)
-    assert.doesNotMatch(markup, /\d대|새로고침/)
-  }
-})
 test('a failed device read leaves counts unset and remote actions disabled', () => {
   const markup = renderToStaticMarkup(React.createElement(LoggedInDevices, { onBack: () => {}, state: { status: 'error' }, onRetry: () => {} }))
   assert.match(markup, /로그인 현황.*로그인된 기기를 불러오지 못했어요/s)
@@ -278,11 +183,6 @@ test('login device labels require the local UUID while workout ownership follows
   assert.doesNotMatch(afterHandoff, /aria-label="현재 로그인한 기기"|현재 운동은 읽기 전용/)
   assert.match(afterHandoff, /<button\b[^>]*disabled=""[^>]*>[^<]*(?:(?!<\/button>).)*다른 기기 모두 로그아웃<\/button>/s)
 })
-test('server proof refusal keeps the existing email reauthentication section without a jump link',()=>{
-  const html=accountHtml({identities:[{id:ID,provider:'google'}],contact:{status:'VERIFIED',maskedEmail:'g•••@e•••.test'}},{issue:{code:'EMAIL_OWNERSHIP_PROOF_REQUIRED',message:'재인증 필요'}})
-  assert.doesNotMatch(html,/href="#account-email-proof"/);assert.match(html,/id="account-email-proof"/);assert.equal((html.match(/>이메일로 재인증</g)||[]).length,1)
-})
-
 test('review documents show v1.0, the planned date and the current processing policies', async () => {
   const { LegalScreen } = await import('../src/features/auth/LegalScreen.tsx')
   for (const document of ['terms', 'privacy']) {
@@ -312,4 +212,34 @@ test('WORK 19 average BPM field retains its disabled layout and hides old values
   assert.match(html, /정식 서비스에서 제공할 예정이에요/)
   assert.doesNotMatch(html, />142</)
   assert.match(html, /실제 평균 속도/)
+})
+
+test('account presents only one email and one Google action, with no persistent proof UI', () => {
+  const contact = { status:'VERIFIED', maskedEmail:'a•••@e•••.test', emailProof:null }
+  for (const linked of [false,true]) {
+    const identities = [{ id: ID, provider:'email' }, ...(linked ? [{ id:'other', provider:'google' }] : [])]
+    const html = accountHtml({ contact, identities })
+    assert.match(html, /이메일 변경/)
+    assert.match(html, linked ? />Google 계정 연결 해제</ : />Google 계정 연결</)
+    assert.doesNotMatch(html,/대표|이메일 재인증 상태|추가 연결|이메일 로그인 해제|oauth2/)
+    const proof = accountHtml({ contact, identities, action:'change' })
+    assert.match(proof,/이메일 재인증/)
+    assert.doesNotMatch(proof,/새 이메일 주소/)
+    const verified = { ...contact, emailProof: { validUntil: NOW+600000 } }
+    const first = accountHtml({ contact:verified, identities, action:'change' })
+    assert.match(first,/새 이메일 주소/)
+    assert.doesNotMatch(first,/one-time-code/)
+    const code = accountHtml({ contact:verified, identities, action:'change', changeResendAt:NOW+20000,
+      challenge:{ id:ID, changeEmail:'private@example.test', expiresAt:NOW+300000 } })
+    assert.match(code,/one-time-code/)
+    assert.match(code,/20초 후 재전송/)
+    assert.match(code,/확인 및 변경/)
+    assert.doesNotMatch(code,/private@example.test|새 이메일 주소/)
+  }
+})
+test('Google collision offers consent and a fixed masked recipient', () => {
+  const html = login({ ...initial, signup:{ attemptId:ID,link:true,maskedEmail:'g•••@e•••.test' } })
+  assert.match(html,/기존 계정이 있어요/)
+  assert.match(html,/인증코드 요청/)
+  assert.doesNotMatch(html,/type="email"|Google로 계속하기/)
 })

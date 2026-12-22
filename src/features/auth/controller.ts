@@ -6,7 +6,7 @@ import { AuthApi, AuthError } from './api.ts'
 import { isPublicDemoEmail, maskEmail, publicDemoEmail } from './email-display.ts'
 import { emptyAccount } from './account.ts'
 import type { AccountState } from './account.ts'
-import type { AccountTier, ContactForm, DeviceLogout, Identity, LoginDevices, ServerSession } from './api.ts'
+import type { AccountTier, GoogleSignup, DeviceLogout, LoginDevices, ServerSession } from './api.ts'
 import type { AuthBoundary } from '../workout-local/offline-access.ts'
 import { offlineStore } from '../workout-local/offline.ts'
 import { rememberAccountWithdrawal, withdrawnWorkoutAccount } from '../workout-online/workout-generation.ts'
@@ -25,7 +25,8 @@ export type AuthState = {
   localWorkoutUserId?: string | null
   // A transient outage can admit the scoped local workout. A definite 401 cannot.
   offlineNetworkFailure?: boolean
-  pending: null | 'request' | 'verify' | 'logout' | 'withdrawal' | 'remote-logout' | 'google' | 'restore' | 'account' | 'proof-request' | 'proof-verify' | 'contact' | 'contact-navigation' | 'cancel-registration' | 'identity-change' | 'identity-unlink' | 'email-replace' | 'email-change-request' | 'email-change-cancel' | 'link' | 'link-navigation'
+  pending: null | 'request' | 'verify' | 'logout' | 'withdrawal' | 'remote-logout' | 'google' | 'restore' | 'account' | 'proof-request' | 'proof-verify' | 'identity-unlink' | 'email-change-request' | 'email-change-cancel' | 'link' | 'link-navigation'
+  signup?: GoogleSignup
   challenge: null | { id: string | null; email: string; expiresAt: number; localCode?: boolean }
   resendAt: number
   resendLimited?: boolean
@@ -44,10 +45,9 @@ const withdrawalConfirmed = '회원 탈퇴를 완료했어요.'
 const withdrawalRejections = ['INVALID_REQUEST', 'CSRF_INVALID', 'ACCESS_DENIED', 'EMAIL_OWNERSHIP_PROOF_REQUIRED',
   'REAUTH_EMAIL_REQUIRED', 'ACCOUNT_MISMATCH', 'DATA_GENERATION_MISMATCH']
 
-export type ReturnFlow = 'none' | 'complete' | 'failed' | 'account' | 'contact-complete' | 'contact-failed' | 'link-complete' | 'link-failed'
+export type ReturnFlow = 'none' | 'complete' | 'failed' | 'account' | 'signup' | 'link-complete' | 'link-failed'
 export const isLoginEmail = (address: string) => address.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)
 export const returnFlow = (path: string): ReturnFlow => path === '/auth/complete' ? 'complete' : path === '/auth/failed' ? 'failed'
-  : path === '/account/contact/complete' ? 'contact-complete' : path === '/account/contact/failed' ? 'contact-failed'
   : path === '/account/link/complete' ? 'link-complete' : path === '/account/link/failed' ? 'link-failed' : path === '/account' ? 'account' : 'none'
 export function authIssue(error: unknown): AuthIssue {
   const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
@@ -61,12 +61,10 @@ export function authIssue(error: unknown): AuthIssue {
   else if (e.code === 'GOOGLE_FAILED') message = 'Google 로그인을 완료하지 못했습니다. 다시 시도해 주세요.'
   else if (e.code === 'GOOGLE_NOT_CONFIRMED') message = 'Google 로그인 결과를 확인할 수 없습니다. 로그인 상태를 다시 확인해 주세요.'
   else if (e.code === 'SIGNUP_DOCUMENTS_REQUIRED') message = '최신 앱에서 가입 안내를 확인한 뒤 다시 시작해 주세요.'
-  else if (e.code === 'GOOGLE_CONTACT_FAILED') message = 'Google 이메일 확인을 완료하지 못했습니다. 연결된 Google 계정과 동의 여부를 확인해 주세요.'
-  else if (e.code === 'CONTACT_NOT_CONFIRMED') message = '유효한 이메일 후보를 확인하지 못했습니다. Google 이메일 확인부터 다시 진행해 주세요.'
-  else if (e.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED') message = '최근 10분 이내의 이메일 소유 확인이 필요합니다. 대표 이메일로 재인증한 뒤 다시 시도해 주세요.'
+  else if (e.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED') message = '최근 10분 이내의 이메일 소유 확인이 필요합니다. 이메일로 재인증한 뒤 다시 시도해 주세요.'
+  else if (e.code === 'EMAIL_UNAVAILABLE') message = '이 주소는 사용할 수 없어요. 다른 이메일을 입력해 주세요.'
+  else if (e.code === 'GOOGLE_SIGNUP_EXPIRED') message = '인증이 만료됐어요. Google 로그인을 다시 시작해 주세요.'
   else if (e.code === 'EMAIL_UNCHANGED') message = '현재 주소와 같은 이메일이에요.'
-  else if (e.code === 'CONTACT_CHANGED') message = '대표 이메일이 변경됐어요. 주소를 확인한 뒤 다시 선택해 주세요.'
-  else if (e.code === 'EMAIL_REPLACEMENT_REQUIRED') message = '이메일 로그인이 이미 연결돼 있어요. 로그인 주소 교체를 선택해 주세요.'
   else if (e.code === 'PUBLIC_DEMO_UNAVAILABLE') message = '이 환경에서는 공개 데모를 시작할 수 없어요.'
   else if (e.code === 'EMAIL_LOGIN_UNAVAILABLE') message = '현재 이메일 로그인을 사용할 수 없어요. 기존 로그인 수단을 유지해요.'
   else if (e.code === 'IDENTITY_ALREADY_OWNED') message = '이 로그인 수단은 이미 다른 계정에 연결되어 있습니다. 계정은 자동으로 합쳐지지 않습니다.'
@@ -76,8 +74,7 @@ export function authIssue(error: unknown): AuthIssue {
   else if (e.code === 'IDENTITY_CHANGE_SUPERSEDED') message = '다른 로그인 수단 변경으로 이 요청이 만료됐습니다. 현재 상태를 확인한 뒤 직접 다시 시작해 주세요.'
   else if (e.code === 'GOOGLE_LINK_FAILED') message = 'Google 연결을 완료했는지 확인할 수 없습니다. 취소·충돌·요청 또는 이메일 증명 만료 등이 원인일 수 있습니다. 현재 연결 상태를 확인하고 필요하면 이메일 재인증 후 직접 다시 시작해 주세요.'
   else if (e.code === 'GOOGLE_LINK_NOT_CONFIRMED') message = '서버에서 Google 로그인 연결을 확인하지 못했습니다. 복귀 주소만으로 성공 처리하지 않습니다.'
-  else if (e.code === 'REAUTH_EMAIL_REQUIRED') message = '대표 재인증 이메일을 먼저 등록해 주세요.'
-  else if (e.code === 'REAUTH_EMAIL_ALREADY_VERIFIED') message = '대표 이메일이 이미 등록됐습니다. 계정 정보를 다시 확인해 주세요.'
+  else if (e.code === 'REAUTH_EMAIL_REQUIRED') message = '이메일을 다시 확인해 주세요.'
   else if (e.code === 'AUTHENTICATION_REQUIRED') message = '로그인 상태를 다시 확인해 주세요.'
   else if (e.code === 'SESSION_CHANGED') message = '계정 상태가 변경됐습니다. 인증 상태를 다시 확인해 주세요. 이전 요청은 반복하지 않습니다.'
   return { code: e.code, message, details: message ? errorDetails(message, e, 'auth') : undefined, retryAt: retryAt(e) }
@@ -138,7 +135,7 @@ export class AuthController {
     this.generation++
     this.set({ account: this.accountDuringRestore(flow), challenge: null, notice: '', issue: null })
     this.api.clearCsrf?.()
-    if (['google', 'contact-navigation', 'link-navigation'].includes(this.state.pending ?? '')) { this.running = false; this.set({ pending: null }) }
+    if (['google', 'link-navigation'].includes(this.state.pending ?? '')) { this.running = false; this.set({ pending: null }) }
     if (this.running) { this.resumePending = true; this.resumeFlow = flow; return }
     return this.restore(flow)
   }
@@ -167,15 +164,20 @@ export class AuthController {
       csrfIssue = authIssue(error)
     }
     if (generation !== this.generation) throw new AuthError('SESSION_CHANGED', 409)
+    const signup = flow === 'signup' && !session ? await this.api.googleSignup().catch(error => {
+      csrfIssue = authIssue(error)
+      return undefined
+    }) : undefined
+    if (generation !== this.generation) throw new AuthError('SESSION_CHANGED', 409)
     if (session) this.localWorkoutLocked = false
     const issue = flow === 'failed' ? authIssue(new AuthError('GOOGLE_FAILED'))
       : flow === 'link-failed' ? authIssue(new AuthError('GOOGLE_LINK_FAILED'))
       : flow === 'link-complete' && !session ? authIssue(new AuthError('AUTHENTICATION_REQUIRED', 401))
       : flow === 'complete' && !session ? authIssue(new AuthError('GOOGLE_NOT_CONFIRMED')) : csrfIssue
-    this.set({ status: session ? 'authenticated' : 'anonymous', userId: session?.userId ?? null, tier: session?.tier, publicDemoDeviceId: session?.publicDemoDeviceId, offlineNetworkFailure: false,
+    this.set({ signup, status: session ? 'authenticated' : 'anonymous', userId: session?.userId ?? null, tier: session?.tier, publicDemoDeviceId: session?.publicDemoDeviceId, offlineNetworkFailure: false,
       localWorkoutUserId: session || this.localWorkoutLocked ? null : this.state.localWorkoutUserId ?? this.state.userId, challenge: null,
       account: session?.userId === this.state.userId ? this.accountDuringRestore(flow) : emptyAccount(),
-      accountOpen: Boolean(session && ['account', 'contact-complete', 'contact-failed', 'link-complete', 'link-failed'].includes(flow)), issue, notice })
+      accountOpen: Boolean(session && ['account', 'link-complete', 'link-failed'].includes(flow)), issue, notice })
   }
   async restore(flow: ReturnFlow = this.state.accountOpen ? 'account' : 'none') {
     if (this.running) return
@@ -189,8 +191,6 @@ export class AuthController {
       await this.loadSession(flow)
       if (this.state.accountOpen && this.state.userId) {
         await this.readAccount(this.state.userId, this.generation)
-        if (flow === 'contact-failed') this.set({ issue: authIssue(new AuthError('GOOGLE_CONTACT_FAILED')) })
-        if (flow === 'contact-complete' && this.state.account.contact?.status === 'REQUIRED' && !this.state.account.contact.candidate) this.set({ issue: authIssue(new AuthError('CONTACT_NOT_CONFIRMED')) })
         if (flow === 'link-failed') this.set({ issue: authIssue(new AuthError('GOOGLE_LINK_FAILED')) })
         if (flow === 'link-complete') {
           if (!this.state.account.identities.some(identity => identity.provider === 'google')) this.set({ issue: authIssue(new AuthError('GOOGLE_LINK_NOT_CONFIRMED')) })
@@ -211,12 +211,13 @@ export class AuthController {
   async requestOtp(email: string) {
     if (this.running || this.state.status !== 'anonymous') return
     if (import.meta.env?.MODE === 'private-review') return this.loginPrivateReview(email)
-    if (isPublicDemoEmail(email)) return this.loginPublicDemo()
+    const signup = this.state.signup
+    if (!signup && isPublicDemoEmail(email)) return this.loginPublicDemo()
     if (this.now() < this.state.resendAt) return
     const entered = email.trim()
     const at = entered.indexOf('@')
     const address = entered.slice(0, at + 1) + entered.slice(at + 1).toLowerCase()
-    if (!isLoginEmail(address)) {
+    if (!signup?.link && !isLoginEmail(address)) {
       this.set({ issue: { code: 'EMAIL_INVALID', message: '올바른 이메일 주소를 입력해 주세요.' } }); return
     }
     this.running = true
@@ -224,11 +225,15 @@ export class AuthController {
     const localCode = this.state.challenge?.email === address && this.state.challenge.localCode === true
     this.set({ pending: 'request', issue: null, notice: '', challenge: { id: null, email: address, expiresAt: issuedAt + 300_000, localCode } })
     try {
-      const result = await this.api.requestOtp(address)
+      const result = await this.api.requestOtp(address, signup)
       this.set({ challenge: { id: result.challengeId, email: address, expiresAt: issuedAt + 300_000, localCode: result.localCode },
         ...this.otpResend(result),
         notice: result.localCode ? '' : '인증코드를 보냈습니다. 메일함을 확인해 주세요.' })
     } catch (error) {
+      if (signup && error instanceof AuthError && error.code === 'GOOGLE_SIGNUP_EXPIRED') {
+        this.set({ signup: undefined, challenge: null, issue: authIssue(error), notice: '' })
+        return
+      }
       if (error instanceof AuthError && error.code === 'EMAIL_LOGIN_UNAVAILABLE') {
         this.set({ challenge: null, issue: authIssue(error), notice: '' })
         return
@@ -284,7 +289,8 @@ export class AuthController {
     await this.api.refreshCsrf()
     if (generation !== this.generation) throw new AuthError('SESSION_CHANGED', 409)
     this.localWorkoutLocked = false
-    this.set({ status: 'authenticated', userId: session.userId, tier: session.tier, publicDemoDeviceId: session.publicDemoDeviceId, localWorkoutUserId: null, offlineNetworkFailure: false, challenge: null, issue: null })
+    this.set({ status: 'authenticated', userId: session.userId, tier: session.tier, publicDemoDeviceId: session.publicDemoDeviceId,
+      localWorkoutUserId: null, offlineNetworkFailure: false, signup: undefined, challenge: null, issue: null })
   }
   private otpResend(result: { localCode?: boolean; requestWait?: import('./api.ts').OtpRequestWait; retryAfter?: number; challengeId?: string }) {
     const wait = result.requestWait
@@ -300,11 +306,15 @@ export class AuthController {
     this.running = true; this.set({ pending: 'verify', issue: null, notice: '' })
     try {
       const deviceId = await this.loginDeviceId()
-      await this.api.verifyOtp(challenge.email, challenge.id, code, deviceId)
+      await this.api.verifyOtp(challenge.email, challenge.id, code, deviceId, this.state.signup)
       // A consumed OTP is never retried if session restoration or CSRF retrieval fails.
       this.set({ challenge: null })
       await this.confirmEmailSession(generation)
     } catch (error) {
+      if (this.state.signup && error instanceof AuthError && error.code === 'GOOGLE_SIGNUP_EXPIRED') {
+        this.set({ signup: undefined, challenge: null, issue: authIssue(error), notice: '' })
+        return
+      }
       const limited = error instanceof AuthError && error.status === 429
       const wait = limited ? error.retryAfter * 1000 : 0
       this.set({ issue: authIssue(error),
@@ -315,8 +325,17 @@ export class AuthController {
       if (!this.state.challenge || uncertain) this.set({ status: 'unavailable', challenge: null })
     } finally { await this.finish() }
   }
-  cancelOtp() {
-    if (!this.running) this.set({ challenge: null, issue: null, notice: '' })
+  async cancelOtp() {
+    if (this.running) return
+    const signup = this.state.signup
+    this.set({ signup: undefined, challenge: null, issue: null, notice: '' })
+    if (signup) {
+      this.running = true
+      this.set({ pending: 'request' })
+      try { await this.api.cancelGoogleSignup(signup.attemptId) }
+      catch (error) { this.set({ issue: authIssue(error) }) }
+      finally { await this.finish() }
+    }
   }
   async logout(request?: DeviceLogout) {
     const expected = this.state.userId
@@ -533,8 +552,8 @@ export class AuthController {
   }
   private async readAccount(expected: string, generation: number) {
     const details = await this.accountDetails(expected, generation)
-    this.accountPatch({ ...details, loaded: true, linkForm: null,
-      unlink: this.state.pending === 'identity-unlink' ? this.state.account.unlink : null })
+    this.accountPatch({ ...details, loaded: true,
+      unlink: this.state.account.unlink })
   }
   async readSettingsAccount(expected: string, signal: AbortSignal) {
     if (signal.aborted || this.state.status !== 'authenticated' || this.state.pending !== null || this.state.userId !== expected) {
@@ -708,7 +727,7 @@ export class AuthController {
     }
     finally {
       if (!entering && this.state.userId === expected && generation === this.generation) {
-        this.accountPatch({ challenge: null, linkForm: null, unlink: null, verifyAt: 0 })
+        this.accountPatch({ challenge: null, unlink: null, verifyAt: 0 })
       }
       await this.finish()
     }
@@ -719,52 +738,43 @@ export class AuthController {
       changeResendAt: this.state.account.changeResendAt, changeResendLimited: this.state.account.changeResendLimited }, issue: null, notice: '' })
     if (updateRoute) this.route('/')
   }
-  async startGoogleContact(submit: (form: ContactForm) => void) {
-    const account = this.state.account
-    if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !account.loaded ||
-      account.contact?.status !== 'REQUIRED' || account.contact.candidate) return
-    const google = account.identities.filter(value => value.provider === 'google')
-    const identity = google.length === 1 ? google[0] : undefined
-    if (!identity) return
-    this.running = true; this.set({ pending: 'contact', issue: null, notice: '' }); this.accountPatch({ challenge: null, linkForm: null, unlink: null })
-    const expected = this.state.userId, generation = this.generation
+  async startSecurityAction(action: 'change' | 'link' | 'unlink') {
+    const { userId, account } = this.state
+    if (this.running || !userId || !account.loaded || this.state.status !== 'authenticated') return
+    const generation = this.generation
+    this.running = true
+    this.set({ pending: 'account', issue: null, notice: '' })
     try {
-      await this.owner(expected, generation)
-      const form = await this.api.contactForm(identity.id)
-      await this.owner(expected, generation)
-      this.set({ pending: 'contact-navigation' })
-      submit(form)
-    } catch (error) {
-      this.accountFailure(error)
-      await this.finish()
-    }
+      const details = await this.accountDetails(userId, generation)
+      const google = details.identities.find(value => value.provider === 'google')
+      if (action !== 'change' && (action === 'unlink') !== !!google) {
+        this.accountPatch(details)
+        throw new AuthError('IDENTITY_CHANGE_SUPERSEDED')
+      }
+      this.accountPatch({ ...details, action, challenge: null, unlink: google && action === 'unlink' ? { userId, identity: google } : null })
+    } catch (error) { this.accountFailure(error) }
+    finally { await this.finish() }
   }
   async requestEmailProof() {
     const account = this.state.account
     if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !account.loaded || !account.contact || this.now() < account.resendAt) return
-    const candidateId = account.contact.status === 'REQUIRED' ? account.contact.candidate?.id : undefined
-    if (account.contact.status === 'REQUIRED' && !candidateId) return
     const expected = this.state.userId, generation = this.generation, started = this.now()
     this.running = true; this.set({ pending: 'proof-request', issue: null, notice: '' })
     try {
       await this.prepareWrite(expected, generation)
-      // Re-read the server-owned recipient/candidate. No address or login identity is sent in the OTP body.
+      // Re-read the server-owned recipient. No address or login identity is sent in the OTP body.
       const contact = await this.api.contact()
-      if (candidateId ? contact.status !== 'REQUIRED' || contact.candidate?.id !== candidateId : contact.status !== 'VERIFIED') throw new AuthError('CONTACT_NOT_CONFIRMED', 409)
       await this.owner(expected, generation)
-      const result = await this.api.requestEmailProof(candidateId)
+      const result = await this.api.requestEmailProof()
       const resend = this.otpResend(result)
       await this.owner(expected, generation)
-      this.accountPatch({ contact, challenge: { id: result.challengeId, ...(candidateId ? { candidateId } : {}),
+      this.accountPatch({ contact, challenge: { id: result.challengeId,
         expiresAt: started + 300_000, localCode: result.localCode }, ...resend })
       this.set({ notice: result.localCode ? '서버에 설정한 6자리 테스트 코드를 입력해 주세요.' : '인증코드를 보냈습니다. 메일함을 확인해 주세요.' })
     } catch (error) {
       this.accountPatch({ challenge: null, ...this.otpResend(error instanceof AuthError ? error : {}) })
       this.accountFailure(error)
     } finally {
-      if (this.state.userId === expected && generation === this.generation) {
-        this.accountPatch({ linkForm: null, unlink: null })
-      }
       await this.finish()
     }
   }
@@ -780,7 +790,7 @@ export class AuthController {
     }
     this.running = true
     this.set({ pending: 'email-change-request', issue: null, notice: '' })
-    this.accountPatch({ challenge: null, verifyAt: 0, linkForm: null, unlink: null })
+    this.accountPatch({ challenge: null, verifyAt: 0, unlink: null })
     try {
       await this.prepareWrite(userId, generation)
       const result = await this.api.requestEmailChange(email)
@@ -799,20 +809,22 @@ export class AuthController {
       this.accountFailure(e)
     } finally { await this.finish() }
   }
-  async cancelEmailChange(cancelOnServer: boolean) {
+  async cancelAction() {
     const { userId, status, account } = this.state
     if (this.running || status !== 'authenticated' || !userId || !account.loaded) return false
-    if (!cancelOnServer) {
-      this.clearAccountCode()
+    const reset = () => {
+      this.accountPatch({ action: undefined, unlink: null, challenge: null, verifyAt: 0 })
+      this.set({ issue: null, notice: '' })
       return true
     }
+    if (!account.challenge) return reset()
     this.running = true
     this.set({ pending: 'email-change-cancel', issue: null, notice: '' })
     try {
       await this.prepareWrite(userId, this.generation)
-      await this.api.cancelEmailChange()
-      this.accountPatch({ challenge: null, verifyAt: 0 })
-      return true
+      if (account.challenge.changeEmail) await this.api.cancelEmailChange()
+      else await this.api.cancelEmailProof(account.challenge.id)
+      return reset()
     } catch (error) {
       this.accountFailure(error)
       return false
@@ -828,15 +840,16 @@ export class AuthController {
     try {
       await this.prepareWrite(expected, generation)
       if (challenge.changeEmail) await this.api.verifyEmailChange(challenge.changeEmail, challenge.id, code)
-      else await this.api.verifyEmailProof(challenge.id, code, challenge.candidateId)
+      else await this.api.verifyEmailProof(challenge.id, code)
       consumed = true; this.accountPatch({ challenge: null })
       await this.owner(expected, generation)
       await this.api.refreshCsrf()
       await this.readAccount(expected, generation)
       const contact = this.state.account.contact
       if (contact?.status !== 'VERIFIED' || contact.emailProof?.validUntil == null) throw new AuthError('RESPONSE_INVALID')
-      this.accountSucceeded(challenge.changeEmail ? '대표 이메일을 변경했어요.' :
-        challenge.candidateId ? '대표 이메일을 등록하고 이메일 재인증을 완료했습니다.' : '이메일 재인증을 완료했습니다.')
+      if (challenge.changeEmail) this.accountPatch({ action: undefined })
+      this.accountSucceeded(challenge.changeEmail ? '이메일을 변경했어요.' :
+        '이메일 재인증을 완료했습니다.')
       return true
     } catch (error) {
       const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
@@ -853,7 +866,8 @@ export class AuthController {
         this.accountPatch({ challenge: null })
         try {
           await this.readAccount(expected, generation)
-          this.set({ issue: { code: 'EMAIL_CHANGE_UNCONFIRMED', message: '변경 요청 결과를 확인하지 못했어요. 현재 대표 이메일을 확인해 주세요.' } })
+          this.accountPatch({ action: undefined })
+          this.set({ issue: { code: 'EMAIL_CHANGE_UNCONFIRMED', message: '변경 요청 결과를 확인하지 못했어요. 현재 이메일을 확인해 주세요.' } })
         } catch (readError) {
           this.accountPatch({ loaded: false, identities: [], contact: null })
           this.accountFailure(readError)
@@ -867,146 +881,40 @@ export class AuthController {
       this.accountFailure(error)
     } finally { await this.finish() }
   }
-  clearAccountCode() {
-    if (!this.running) { this.accountPatch({ challenge: null }); this.set({ issue: null, notice: '' }) }
-  }
-  async cancelRegistration() {
-    if (this.running || this.state.status !== 'authenticated' || !this.state.userId || this.state.account.contact?.status !== 'REQUIRED') return
-    const expected = this.state.userId, generation = this.generation
-    this.running = true; this.set({ pending: 'cancel-registration', issue: null, notice: '' }); this.accountPatch({ challenge: null })
-    try { await this.prepareWrite(expected, generation); await this.api.cancelRegistration(); await this.readAccount(expected, generation); this.accountSucceeded('대표 이메일 등록을 취소했습니다.') }
-    catch (error) { this.accountFailure(error) }
-    finally { await this.finish() }
-  }
-
-  selectUnlink(identity: Identity) {
-    if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !this.state.account.loaded) return
-    const matches = this.state.account.identities.filter(value => value.provider === identity.provider)
-    if (matches.length !== 1 || matches[0].id !== identity.id) { this.set({ issue: authIssue(new AuthError('IDENTITY_AMBIGUOUS')) }); return }
-    this.accountPatch({ unlink: { userId: this.state.userId, identity: { ...matches[0] } }, linkForm: null })
-    this.set({ issue: null, notice: '' })
-  }
-  cancelIdentityChange() {
-    if (!this.running) { this.accountPatch({ unlink: null, linkForm: null }); this.set({ issue: null, notice: '' }) }
-  }
-  async linkEmail() { await this.changeIdentity() }
-  async confirmUnlink() {
-    const selected = this.state.account.unlink
-    if (!selected) return
-    if (selected.userId !== this.state.userId) { this.accountPatch({ unlink: null }); this.accountFailure(new AuthError('SESSION_CHANGED', 409)); return }
-    await this.changeIdentity(selected.identity)
-  }
-  private async changeIdentity(target?: Identity) {
-    if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !this.state.account.loaded) return
-    const expected = this.state.userId, generation = this.generation
-    this.running = true; this.set({ pending: target ? 'identity-unlink' : 'identity-change', issue: null, notice: '' })
-    this.accountPatch({ linkForm: null, challenge: null })
-    let sent = false
-    let linked: Awaited<ReturnType<AuthApi['linkEmail']>> | undefined
-    const notifyLink = () => linked?.status === 'ALREADY_LINKED'
-      ? this.accountSucceeded('이미 연결된 이메일이에요.', 'info') : this.accountSucceeded('이메일 로그인을 연결했어요.')
-    const unconfirmedLink = () => this.set({ issue: { code: 'EMAIL_LINK_STATUS_UNCONFIRMED', message: linked
-      ? '이메일 연결 상태를 불러오지 못했어요. 계정 정보를 다시 확인해 주세요.'
-      : '이메일 연결 결과를 확인하지 못했어요. 계정 정보를 다시 확인해 주세요.' } })
-    try {
-      await this.readAccount(expected, generation)
-      if (this.state.account.contact?.status !== 'VERIFIED') throw new AuthError('REAUTH_EMAIL_REQUIRED', 409)
-      if (target) {
-        const matches = this.state.account.identities.filter(value => value.provider === target.provider)
-        if (!matches.some(value => value.id === target.id)) throw new AuthError('IDENTITY_NOT_FOUND', 404)
-        if (matches.length !== 1) throw new AuthError('IDENTITY_AMBIGUOUS')
-      }
-      await this.prepareWrite(expected, generation)
-      sent = true
-      const result = target ? await this.api.unlinkIdentity(target) : await this.api.linkEmail()
-      if (result) linked = result
-      await this.readAccount(expected, generation)
-      if (target ? this.state.account.identities.some(value => value.id === target.id)
-        : !result || !this.state.account.identities.some(value => value.id === result.identity.id && value.provider === 'email')) throw new AuthError('RESPONSE_INVALID')
-      if (target) this.accountSucceeded('로그인 수단을 해제했어요.')
-      else notifyLink()
-    } catch (error) {
-      const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
-      const uncertain = sent && (['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(e.code) || e.status >= 500)
-      this.accountPatch({ unlink: null, linkForm: null })
-      if (!target && (e.code === 'SESSION_CHANGED' || e.status === 401)) { this.accountFailure(e); return }
-      if (sent) {
-        // Read only: a failed/uncertain mutation is never retried, including after CSRF refresh.
-        try { await this.readAccount(expected, generation) }
-        catch (readError) {
-          this.accountPatch({ loaded: false, identities: [], contact: null })
-          this.accountFailure(readError)
-          // Acknowledgement and readback are separate outcomes. Authentication/owner failures still win.
-          if (!target && (linked || uncertain) && this.state.status === 'authenticated') unconfirmedLink()
-          return
-        }
-      }
-      if (!target && (linked || uncertain)) {
-        const confirmed = this.state.account.identities.some(value => value.provider === 'email' && (!linked || value.id === linked.identity.id))
-        if (confirmed && linked) { this.set({ issue: null }); notifyLink() }
-        else if (confirmed) { this.set({ issue: null }); this.accountSucceeded('이메일 로그인 연결을 확인했어요.', 'info') }
-        else unconfirmedLink()
-        return
-      }
-      this.accountFailure(e)
-      if (!target && e.code === 'IDENTITY_ALREADY_OWNED') this.set({ issue: { code: e.code, message: '이 이메일은 다른 계정에 연결돼 있어요.' } })
-      if (target && uncertain && this.state.status === 'authenticated') this.set({ issue: { code: e.code, tone: 'warning', message: '연결 해제 결과를 확인하지 못했어요. 계정 정보를 다시 확인해 주세요.' } })
-    } finally {
-      if (target && this.state.userId === expected && generation === this.generation) this.accountPatch({ unlink: null })
-      await this.finish()
-    }
-  }
-  async replaceEmailLogin(identityId: string, contactVersion: string) {
-    const { account, userId, status } = this.state
-    if (this.running || !userId || status !== 'authenticated' || account.contact?.status !== 'VERIFIED' ||
-      !account.contact.emailLogin?.canReplace || account.contact.emailLogin.identityId !== identityId ||
-      account.contact.emailLogin.contactVersion !== contactVersion) return
+  async confirmGoogle() {
+    const { userId, account } = this.state
+    const selected = account.unlink
+    if (this.running || !userId || this.state.status !== 'authenticated' || !account.loaded ||
+        !(account.action === 'link' || account.action === 'unlink' && selected?.userId === userId)) return
     const generation = this.generation
     this.running = true
-    this.set({ pending: 'email-replace', issue: null, notice: '' })
-    let sent = false
+    this.set({ pending: selected ? 'identity-unlink' : 'link', issue: null, notice: '' })
+    let navigating = false
     try {
       await this.prepareWrite(userId, generation)
-      sent = true
-      await this.api.replaceEmail(identityId, contactVersion)
-      await this.readAccount(userId, generation)
-      const contact = this.state.account.contact
-      if (contact?.status !== 'VERIFIED' || !contact.emailLoginLinked ||
-        this.state.account.identities.some(identity => identity.id === identityId)) throw new AuthError('RESPONSE_INVALID')
-      this.accountSucceeded('이메일 로그인 주소를 교체했어요.')
-    } catch (error) {
-      const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
-      if (sent && (e.status >= 500 || ['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID', 'EMAIL_OWNERSHIP_PROOF_REQUIRED', 'CONTACT_CHANGED'].includes(e.code))) {
-        try { await this.readAccount(userId, generation) }
-        catch (readError) {
-          this.accountPatch({ loaded: false, identities: [], contact: null })
-          this.accountFailure(readError)
-          return
-        }
-        if (!['EMAIL_OWNERSHIP_PROOF_REQUIRED', 'EMAIL_LOGIN_UNAVAILABLE', 'CONTACT_CHANGED'].includes(e.code)) {
-          this.set({ issue: { code: 'EMAIL_REPLACEMENT_UNCONFIRMED', message: '교체 요청 결과를 확인하지 못했어요. 현재 로그인 주소를 확인해 주세요.' } })
-          return
-        }
+      const { identities } = await this.accountDetails(userId, generation)
+      if (identities.find(value => value.provider === 'google')?.id !== selected?.identity.id) throw new AuthError('IDENTITY_CHANGE_SUPERSEDED')
+      if (!selected) {
+        const destination = await this.api.startGoogleLink()
+        await this.owner(userId, generation)
+        this.set({ pending: 'link-navigation' })
+        this.navigate(destination)
+        navigating = true
+        return
       }
-      this.accountFailure(e)
-    } finally { await this.finish() }
-  }
-  async prepareGoogleLink() {
-    if (this.running || this.state.status !== 'authenticated' || !this.state.userId || !this.state.account.loaded) return
-    const expected = this.state.userId, generation = this.generation
-    this.running = true; this.set({ pending: 'link', issue: null, notice: '' }); this.accountPatch({ unlink: null, linkForm: null, challenge: null })
-    try {
-      await this.readAccount(expected, generation)
-      if (this.state.account.contact?.status !== 'VERIFIED') throw new AuthError('REAUTH_EMAIL_REQUIRED', 409)
-      const linkForm = await this.api.googleLinkForm()
-      await this.owner(expected, generation)
-      this.accountPatch({ linkForm })
-    } catch (error) { this.accountFailure(error) }
-    finally { await this.finish() }
-  }
-  beginLinkNavigation() {
-    if (this.running || this.state.status !== 'authenticated' || !this.state.account.linkForm) return false
-    this.running = true; this.set({ pending: 'link-navigation', issue: null, notice: '' }); return true
+      await this.api.unlinkIdentity(selected.identity)
+      await this.readAccount(userId, generation)
+      if (this.state.account.identities.some(value => value.provider === 'google')) throw new AuthError('RESPONSE_INVALID')
+      this.accountPatch({ action: undefined, unlink: null })
+      this.accountSucceeded('Google 계정 연결을 해제했어요.')
+    } catch (error) {
+      if (!(error instanceof AuthError && error.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED')) {
+        this.accountPatch({ action: undefined, unlink: null })
+        try { await this.readAccount(userId, generation) }
+        catch (readError) { this.accountFailure(readError); return }
+      }
+      this.accountFailure(error)
+    } finally { if (!navigating) await this.finish() }
   }
 }
 import { clearDiagnostics } from '../../diagnostics/client.ts'

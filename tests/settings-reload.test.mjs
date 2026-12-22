@@ -574,8 +574,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       const data = {
         [api + 'auth/session']: sessionStatus === 200 ? timeZoneReviewSession : { code: 'AUTHENTICATION_REQUIRED' },
         [api + 'auth/csrf']: { headerName: 'X-CSRF-TOKEN', token: 'isolated-a06' },
-        [api + 'auth/identities']: { identities: [] },
-        [api + 'auth/reauth/email/contact']: { status: 'VERIFIED', maskedEmail: 'f•••@e•••.test', emailLoginLinked: false,
+        [api + 'auth/identities']: { identities: [{ id: scope.userId, provider: 'email' }] },
+        [api + 'auth/reauth/email/contact']: { status: 'VERIFIED', maskedEmail: 'f•••@e•••.test',
           emailProof: mode === 'data-removal' || mode === 'modal-frames' ? { valid: true, verifiedAt: new Date(now - 30_000).toISOString(),
             checkedAt: new Date(now).toISOString(), expiresAt: new Date(now + 570_000).toISOString() } : undefined },
         [devicesPath]: { userId: scope.userId, currentDeviceId: null, devices: [] },

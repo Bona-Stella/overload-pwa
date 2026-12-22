@@ -230,7 +230,7 @@ Onyx 전역 배경과 Dusty Blue `--accent`를 사용한다. 루틴에 한정된
 - 로그인은 공식 워드마크를 사용한다. 인증 이메일은 Electric Blue 워드마크, 검은 헤더, Off White 인증번호와 최종 슬로건을 사용한다. [로그인·회원가입](../../scripts/review/otp-login-preview.html) · [최초 등록](../../scripts/review/otp-contact-enroll-preview.html) · [재인증](../../scripts/review/otp-reauth-preview.html) · [이메일 변경](../../scripts/review/otp-contact-change-preview.html) · [변경 완료 알림](../../scripts/review/security-contact-changed-preview.html)
 
 - 다섯 로컬 HTML은 승인된 파란 워드마크 PNG를 포함하며, 이미지 차단 시 OVERLOAD 대체 텍스트를 제공한다. 메일과 미리보기는 [Backend 공통 레이아웃](../../../overload-server/src/main/resources/auth-email/layout.html)과 같은 승인 문구를 사용한다. [미리보기 생성 파일](../../scripts/review/render-email-previews.mjs)
-- 상세 정보는 서버의 요청 시각과 기존 신뢰 프록시·기기 식별 계약에서 가져온다. 변경 완료 알림은 기존 대표 이메일로 보내며 확정 시각과 변경 전·후 마스킹 주소를 사용한다. 확인할 수 없는 값은 **확인 불가**로 표시한다. User-Agent 원문과 위치는 표시하지 않는다. [서버 세션과 신뢰 프록시](../../../overload-server/docs/engineering/security-session.md#이메일-저장과-신뢰-프록시)
+- 상세 정보는 서버의 요청 시각과 기존 신뢰 프록시·기기 식별 계약에서 가져온다. 변경 완료 알림은 변경 전 로그인 이메일로 보내며 확정 시각과 변경 전·후 마스킹 주소를 사용한다. 확인할 수 없는 값은 **확인 불가**로 표시한다. User-Agent 원문과 위치는 표시하지 않는다. [서버 세션과 신뢰 프록시](../../../overload-server/docs/engineering/security-session.md#이메일-저장과-신뢰-프록시)
 
 ## 13. 설정 메인과 계정 설정 — 2026-11-18
 
@@ -694,3 +694,7 @@ WORK 02-D의 사용 제조사 설정은 한글·영문 이름, 루틴 건수, 44
 | 버튼·목록·자동 종목 이동 | 기존 스와이프 easing으로 총 250ms. 다음 종목으로 갈 때 이전 데이터는 왼쪽으로 32px 이동하며 사라지고 목적지 데이터는 오른쪽 32px에서 들어온다. 이전 방향은 반대로 적용한다. |
 
 종목 콘텐츠 영역에서만 전환을 표시한다. 저장된 목적지와 조작은 즉시 갱신하고 출발 화면은 시각 전환 동안에만 표시한다. 연속 조작은 이전 전환을 정리한다. [화면 조작](ui-ux.md#work-h-후속--start-진행-중량-종목-전환)
+
+## WORK 02-F 로그인 수단과 코드 입력
+
+기존 Onyx 일반·디로딩 색상, Pretendard, 공통 카드와 버튼, 기존 로그인 워드마크를 사용한다. 계정의 한 카드 안에서 기본 정보, 재인증, 새 주소, 코드 확인을 교체한다. 마스크와 안내를 위에, 6자리 숫자 입력 및 남은 시간·횟수를 그 아래에 둔다. 취소와 주 동작은 같은 폭으로 나란히, 재전송은 하단 텍스트 버튼으로 배치한다. Google은 연결 상태에 맞는 버튼 한 개만 표시한다.

@@ -60,14 +60,14 @@
 
 ## 설정 메인과 계정 설정 연동
 
-설정 요약은 세션의 `userId`만으로 로그인 이메일·현재 방식·기기 수를 표시할 수 없다. 연결된 제공자, 대표 재인증 이메일, 현재 로그인 방식은 각기 다른 정보다. 계정 상세의 조회·쓰기 계약은 [인증 연동](authentication.md#task-007-1d-2b-로그인-수단-관리)과 [서버 세션 규칙](../../../overload-server/docs/engineering/security-session.md)을 따른다.
+설정 요약은 서버가 확인한 로그인 이메일 마스크와 연결된 제공자를 사용한다. [인증 연동](authentication.md)과 [세션 규칙](../../../overload-server/docs/engineering/security-session.md)을 따른다.
 
 | 동작 | 운영에서 사용하는 범위 |
 | --- | --- |
-| 계정 상세·연결 상태 확인 | 컨트롤러가 `GET /api/v1/auth/session`의 소유권을 확인하며 `GET /api/v1/auth/identities`(연결된 ID·제공자) 및 `GET /api/v1/auth/reauth/email/contact`(`VERIFIED/REQUIRED`, 마스킹 주소 또는 후보, 대표 이메일 연결 여부와 현재 세션 증명)를 다시 읽는다. |
-| Email OTP와 Google | 이메일 로그인은 6자리 OTP 요청·확인이다. 대표 이메일의 로그인 연결은 `POST /api/v1/auth/identities/email/link`, Google 추가 연결은 CSRF를 포함한 `POST /oauth2/link/google` 폼과 복귀 후 재조회다. |
-| 연결 해제 | 대상 확인과 최근 이메일 소유 증명 뒤 `POST /api/v1/auth/identities/{email,google}/unlink`로 대상 ID를 보낸다. 서버는 실제로 사용 가능한 마지막 수단의 해제를 차단하며, 성공 뒤 연결 목록을 읽어 확인한다. |
-| 이메일 재인증 | `/api/v1/auth/reauth/email`의 요청·검증을 사용하며 후보 등록 흐름은 별도다. 현재 세션 증명은 기존 연락처 조회 응답으로 받는다. 검증·만료 시각과 서버 유효성만 표시한다. |
+| 계정 상세 | session으로 소유권 확인 후 identities와 reauth/email/contact에서 제공자·마스킹 주소·선택 증명을 조회한다. |
+| 이메일 변경 | 기존 주소 증명과 새 주소 코드를 확인한다. 변경이 끝나면 회전된 세션과 CSRF로 재조회한다. |
+| Google | 연결 시 CSRF 헤더로 POST /oauth2/link/google 후 서버의 인가 URL로 이동한다. 해제는 POST /api/v1/auth/identities/google/unlink에 대상 ID를 보낸다. |
+| 이메일 재인증 | 보안 작업에 필요한 시점에만 서버 증명을 확인한다. 증명이 없으면 기존 주소 OTP를 사용한다. |
 | 설정의 로그아웃 | 운동 초안 보호와 사용자 확인을 거쳐 `POST /api/v1/auth/logout`으로 현재 브라우저 세션을 종료한다. 기기 조회와 원격 종료는 다음 절을 따른다. |
 
 앱 설치·오프라인 상태는 브라우저와 Service Worker의 기존 상태를 표시한다. [UI 구성](../product/ui-ux.md#설정-메인)

@@ -37,7 +37,6 @@ const schedule = '/api/v1/weekly-schedule'
 const protection = '/api/v1/deload-periods/current'
 const contact = '/api/v1/auth/reauth/email/contact'
 const reauth = '/api/v1/auth/reauth/email'
-const emailLink = '/api/v1/auth/identities/email/link'
 const unlink = '/api/v1/auth/identities/google/unlink'
 const g01 = location.pathname === '/g01'
 const f59 = location.pathname === '/f59'
@@ -94,7 +93,7 @@ if (deloadPerform) {
   }
 }
 if (deloadMotion) deloadPeriod = periodFixture(deloadToday())
-let benchmarkAvailable = true, emailLoginLinked = false, verifiedAt
+let benchmarkAvailable = true, verifiedAt
 let candidateRevision = 0
 const candidateDate = '2026-12-04T02:00:00Z'
 function candidateRows(query, region) {
@@ -120,11 +119,10 @@ async function fetcher(input, options) {
   else if (path === '/api/v1/auth/session') reply = response({ userId: scope.userId, tier: publicDeload ? 'TEST' : 'FREE', ...(publicDeload ? { publicDemo: true, deviceId: DEVICE } : {}) })
   else if (path === '/api/v1/auth/csrf') reply = response({ headerName: 'X-CSRF-TOKEN', token: 'isolated-tab-fixture' })
   else if (path === '/api/v1/auth/identities') reply = response({
-    identities: [...(g01 && emailLoginLinked ? [{ id: EXERCISE, provider: 'email' }] : []),
+    identities: [{ id: EXERCISE, provider: 'email' },
       ...(hasGoogle ? [{ id: OTHER, provider: 'google' }] : [])],
   })
-  else if (path === contact) reply = response(maskedEmail ? { status: 'VERIFIED', maskedEmail, emailLoginLinked, ...(verifiedAt && { emailProof: { verifiedAt: new Date(verifiedAt).toISOString(), checkedAt: new Date().toISOString(), expiresAt: new Date(verifiedAt + 600_000).toISOString(), valid: true } }) } : { status: 'REQUIRED' })
-  else if (path === emailLink) reply = response({ status: 'ALREADY_LINKED', identity: { id: EXERCISE, provider: 'email' } })
+  else if (path === contact) reply = response(maskedEmail ? { status: 'VERIFIED', maskedEmail, ...(verifiedAt && { emailProof: { verifiedAt: new Date(verifiedAt).toISOString(), checkedAt: new Date().toISOString(), expiresAt: new Date(verifiedAt + 600_000).toISOString(), valid: true } }) } : { status: 'REQUIRED' })
   else if (path === reauth + '/request') reply = response({ status: 'ACCEPTED', challengeId: OTHER }, 202)
   else if (path === reauth + '/verify' || path === unlink) {
     if (path.endsWith('/verify')) verifiedAt = Date.now()
@@ -1810,8 +1808,8 @@ try {
   if (homeWeekReview) routineSummaries = homeWeekRoutines.map(({ id, name, tag }) => ({ ...bootstrap.routines[0], id, name, tag }))
   await auth.start()
   const scenarios = workoutArrival ? [generalWorkoutArrival] : homeWeekReview ? [homeWeekDetails] : routineMotion ? [routineCreationMotion] : deloadMotion ? [deloadRoutineMotion] : phaseD ? [pageFades] : deloadTransitions ? [deloadTransitionPublication] : deloadPerform ? [deloadPerformances] : deload ? [deloadScreens] : g01 ? screenStability({ button, check, count, flush, hold, release, response, tap, until, visible, requests,
-    startButton, settings, overview, trend, growth, exercise: EXERCISE, reauth, emailLink, unlink, auth,
-    removeGoogle: () => { hasGoogle = false }, setEmailLinked: value => { emailLoginLinked = value }, saveSettings: body => { serverSettings = body },
+    startButton, settings, overview, trend, growth, exercise: EXERCISE, reauth, unlink, auth,
+    removeGoogle: () => { hasGoogle = false }, saveSettings: body => { serverSettings = body },
     benchmarkPath: () => startPath + '/' + active.id + '/benchmarks', setBenchmark: value => { benchmarkAvailable = value },
     scope: () => ({ ...scope, active })
   }) : f59 ? [tabPublication] : r02 ? candidateStability({ performed, growth, hold, release, response, check, until, visible, button, flush, requests })

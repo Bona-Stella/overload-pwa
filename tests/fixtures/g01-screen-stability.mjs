@@ -28,7 +28,7 @@ function track(nodes) {
 
 export function screenStability(env) {
   const { button, check, count, flush, hold, release, response, tap, until, visible, requests,
-    startButton, settings, overview, trend, growth, exercise, reauth, emailLink, unlink, auth, setEmailLinked,
+    startButton, settings, overview, trend, growth, exercise, reauth, unlink, auth,
     removeGoogle, saveSettings, benchmarkPath, setBenchmark } = env
   const named = (label, root = document) => [...root.querySelectorAll('button')].find(node =>
     node.checkVisibility() && (node.getAttribute('aria-label') === label || node.textContent.trim() === label))
@@ -209,78 +209,39 @@ export function screenStability(env) {
     ;(await until(() => named('내 계정'), 'account entry')).click()
     const page = await until(() => {
       const account = visible('[aria-label="계정 설정"]')
-      return account && named('대표 이메일 로그인 연결', account) && account
+      return account && named('이메일 변경', account) && account
     }, 'account page and verified login methods')
-    const proof = named('이메일로 재인증', page), addEmail = named('대표 이메일 로그인 연결', page),
-      google = named('Google 로그인 추가 연결', page), device = named('로그인된 기기 관리', page)
-    const proofCard = page.querySelector('#account-email-proof')
-    const pauseRequest = async (trigger, path, method, peers) => {
-      const held = hold(path, method)
-      const observed = track(peers)
-      const visual = visuals(trigger)
-      try {
-        trigger.click()
-        await until(() => held.length, 'account request ' + path)
-        const early = [spinner(trigger), visuals(trigger)]
-        trigger.click()
-        await pause(350)
-        check('F-42 only the operated button shows delayed progress for ' + path, [
-          early, spinner(trigger), visuals(trigger), observed.stable(), peers.some(spinner), held.length,
-        ], [[false, visual], true, visual, true, false, 1])
-      } finally { observed.stop() }
-      return held
-    }
+    const device = named('로그인된 기기 관리', page)
+    const proof = hold(reauth + '/request', 'POST')
     try {
-      const identityList = '/api/v1/auth/identities'
-      const rejected = hold(emailLink, 'POST')
-      addEmail.click()
-      await until(() => rejected.length, 'email change pending before reauth rejection')
-      release(emailLink, 'POST', failure('EMAIL_OWNERSHIP_PROOF_REQUIRED', 409))
-      await until(() => auth.getSnapshot().pending === null && page.querySelector('#account-email-proof'), 'email proof error recovery')
-      check('F-42 server reauth rejection unlocks the existing controls and leaves the proof card available',
-        [page.contains(addEmail), !addEmail.disabled, page.contains(proofCard), page.contains(device), auth.getSnapshot().issue?.code,
-          !!page.querySelector('a[href="#account-email-proof"]')], [true, true, true, true, 'EMAIL_OWNERSHIP_PROOF_REQUIRED', false])
-      await pauseRequest(addEmail, emailLink, 'POST', [proof, google, device])
-      setEmailLinked(true)
-      release(emailLink, 'POST')
-      const link = await until(() => named('연결 상태 확인', page), 'email link check finished')
-      await until(() => !link.disabled, 'read-only email action available')
-      const writes = count(emailLink, 'POST')
-      await pauseRequest(link, identityList, 'GET', [proof, google, device])
-      release(identityList)
-      await until(() => !link.disabled, 'read-only email action finished')
-      check('F-41 checking an existing representative email link never writes', count(emailLink, 'POST'), writes)
-      await pauseRequest(google, identityList, 'GET', [proof, link, device])
-      release(identityList)
-      await click('Google 연결 준비 취소')
-      await pauseRequest(proof, reauth + '/request', 'POST', [link, named('Google 로그인 추가 연결', page), device])
+      await click('Google 계정 연결 해제')
+      const issue = await until(() => named('인증코드 요청', page), 'inline proof request')
+      issue.click()
+      await until(() => proof.length, 'proof request')
+      issue.click()
+      await pause(350)
+      check('F-42 only one request while awaiting proof', [proof.length, spinner(issue), device.isConnected], [1, true, true])
       release(reauth + '/request', 'POST')
       const code = await until(() => visible('#account-code'), 'proof code field')
       type(code, '123456')
-      await click('코드 확인')
-      try {
-        await until(() => auth.getSnapshot().account.contact?.emailProof?.validUntil != null, 'verified')
-      } catch (error) {
-        throw new Error(JSON.stringify({ issue: auth.getSnapshot().issue?.code,
-          proof: auth.getSnapshot().account.contact?.emailProof,
-          requests: requests.slice(-8).map(({ method, path }) => method + ' ' + path) }), { cause: error })
-      }
-      await click('Google 계정 연결 해제')
-      const dialog = await until(() => visible('dialog[open]'), 'unlink confirmation')
-      const yes = named('연결 해제', dialog), no = named('취소', dialog)
-      await pauseRequest(yes, unlink, 'POST', [no, link, device])
-      check('F-42 unlink keeps its modal and account cards visible during the write', [dialog.isConnected, dialog.open, page.contains(proofCard), page.contains(device)], [true, true, true, true])
+      await click('확인')
+      const yes = await until(() => named('연결 해제', page), 'inline unlink confirmation')
+      check('F-42 proof alone cannot unlink Google', count(unlink, 'POST'), 0)
+      const pending = hold(unlink, 'POST')
+      yes.click()
+      await until(() => pending.length, 'unlink pending')
+      yes.click()
+      check('F-42 keeps confirmation and devices stable during unlink', [pending.length, yes.isConnected, device.isConnected], [1, true, true])
       removeGoogle()
       release(unlink, 'POST')
-      await until(() => auth.getSnapshot().pending === null, 'unlink completed')
-      await flush()
-      const last = [...page.querySelectorAll('button')].find(node => node.textContent.trim() === '연결 해제')
-      check('F-42 real last-login protection stays disabled after confirmed unlink', [
-        last?.disabled, !dialog.isConnected, page.contains(device), auth.getSnapshot().account.identities.length, auth.getSnapshot().issue?.code ?? null,
-      ], [true, true, true, 1, null])
+      await until(() => auth.getSnapshot().pending === null && named('Google 계정 연결', page), 'unlink completed')
+      check('F-42 only the required email remains', auth.getSnapshot().account.identities.map(i => i.provider), ['email'])
       await click('설정으로')
       await flush()
-    } finally { release(unlink, 'POST') }
+    } finally {
+      release(reauth + '/request', 'POST')
+      release(unlink, 'POST')
+    }
   }
 
   async function recommendation() {

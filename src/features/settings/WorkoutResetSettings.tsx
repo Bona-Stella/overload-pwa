@@ -179,7 +179,7 @@ export function WorkoutResetSettings({ userId, active, controller, proofReturn, 
         </div>
         <div className={`${styles.divided} ${styles.detailGroup}`}>
           <DataRemovalHeading icon={settingsIcons.shield} tone="protected">유지되는 정보</DataRemovalHeading>
-          <p className={styles.description}>계정 · 로그인 수단 · 대표 재인증 이메일 · 로그인된 기기 및 세션</p>
+          <p className={styles.description}>계정 · 로그인 수단 · 로그인된 기기 및 세션</p>
         </div>
       </Card>
       <RoutineBackupCard pending={!!pending} onExport={onExport}

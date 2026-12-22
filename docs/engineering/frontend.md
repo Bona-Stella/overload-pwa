@@ -595,6 +595,12 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+2026-12-22 · WORK 02-F-00~02. 정식 회원의 로그인·재인증 이메일 1개와 선택 Google 최대 1개를 적용했다. Google 최초 가입은 보증된 미점유 주소만 자동 등록하고, 불확실한 주소와 기존 계정 연결은 이메일 OTP로 확인한다. 기존 CONTACT와 EMAIL 다중 연결 경로를 제거했다. [PWA 인증](authentication.md)
+
+공통 검수의 PostgreSQL 18.7을 V86에서 V87로 전환했다. 운동 125건·수행 세트 1,387건·루틴 17건·주간 프리셋 3건·로그인 기기 29건·세션 속성 105건과 신원 소유 정보의 전후 지문이 일치했다. [PC](http://127.0.0.1:4175/)와 [LAN HTTPS](https://192.168.0.3:4176/)에서 Spring UP, v0.15.64, Worker `ce6568c62d83c457168cc080`, 정적 파일 40개 해시를 확인했다. v0.15.62에서 최초 전환한 v0.15.63의 Google 가입 종료 상태를 정리한 후 최종 번들을 교체했다. 구 인증 계약 종료로 최소 지원은 v0.15.37에서 v0.15.64로 상향했다. 미전송 운동 및 IndexedDB 초기화는 없다. 실메일·실제 Google·iPhone·운영 전환은 수행하지 않았다.
+
+TypeScript·Vite 빌드와 ESLint, 인증 관련 118건, G-01 23건을 통과했다. 0.15.63의 설정·업데이트 회귀 11건도 통과했다. 최종 Chromium 제품 빌드에서 가상 API로 320·360·393·430px 일반·디로딩 화면과 CSP 위반 없는 Google 연결 탐색을 확인했다.
+
 **2026-12-22 · WORK 02-E-01~02 · v0.15.62.** 공개 체험을 포함해 현재 인증 계정의 서버 등급이 TEST이면 휴식 테스트를 표시하고 저장할 수 있다. 일반·디로딩 공통 세트 완료는 저장을 적용하는 시점에 같은 조건과 해당 계정·세대의 기기 설정을 다시 읽는다. 새 저장 키에서 기본 OFF로 시작하며 이전 휴식 테스트 값의 이관은 없다. 설정 메인 공지사항에는 공통 확성기 SVG를 적용했다. [화면과 조작](../product/ui-ux.md#휴식-타이머-알림)
 
 격리 Chromium에서 공개 체험의 기본 OFF와 ON 전환, 이전 ON 미이관, FREE·PLUS의 영역 제거를 검증했다. 일반·디로딩 실휴식과 알림·공지 회귀 26건, TypeScript·ESLint·빌드가 통과했다. F-56·Q-01-R·FRONT 18 및 두 테마의 아이콘 규격·정렬은 v0.15.61 검수에서 확인했다. iPhone Safari와 홈 화면 앱의 실기기 검수는 남았다. [공통 검수](../../scripts/review/COMMON-REVIEW.md#work02-e-review)
@@ -990,8 +996,8 @@ PHASE 1-03-B-02에서 카탈로그·루틴·세션·성장의 부하 의미를 �
 | 이력·통계·성장 | 월·최근 기간과 전체 이력의 식별자 검색, 독립 커서, 서버 Overview와 선택 대상의 실제 일별 추이·독립 분류·선택 프리셋 계획을 사용합니다. 승인 성장 후보는 공식 승인 사건이 있는 표준 종목을 선택하고 배치 전반의 공식 사건을 표시합니다. [통계](../../../overload-server/docs/api/statistics.md) · [성장](../../../overload-server/docs/api/approved-weight-growth.md) · [이력 검사](../../tests/fixtures/verify-c03-record-search.mjs) · [성장 검사](../../tests/growth.test.mjs) |
 | 설정·휴식·알림 | V58 가변 휴식 구간과 계정 알림은 계정 API에 저장합니다. 자동 휴식은 완료 세트 당시 계획의 목표 반복 상한으로 구간을 고릅니다. 시각·오디오 예약과 휴식 테스트 모드, 유산소 거리 자동 추정 선택은 해당 브라우저 범위를 따릅니다. [설정 API](../../../overload-server/docs/api/workout-online-write.md) · [가변 휴식 검사](../../tests/fixtures/verify-l02-rest.mjs) · [오디오 검사](../../tests/rest-audio.test.mjs) |
 | 카탈로그·시연 | 공개 열람과 신규 선택의 적격성을 구분하며 신규 장비 선택은 활성 제조사를 사용합니다. UUID별 MP4 조회는 정확 일치·동일 PPL 대체와 실제 시연 운동명을 받아 기존 정사각형 영역에서 표시합니다. 전용 내부 계정은 기존 이메일 OTP 화면을 사용합니다. [시연 API](../../../overload-server/docs/api/standard-exercise-catalog.md#standard-exercise-demo-by-id) · [카탈로그 검사](../../tests/catalog-detail.test.mjs) · [전용 환경 검증](../../../overload-server/docs/engineering/local-postgresql.md#phase-1-05-local-account) |
-| 인증·계정·기기 | 이메일 OTP·Google OAuth, 신원 연결·해제, 대표 이메일 증명, 로그인 기기 조회와 원격 종료가 연결됐습니다. 현재 기기가 종료 대상이면 미전송 운동 보호를 확인합니다. [인증 연동](authentication.md) · [계정 검사](../../tests/account.test.mjs) |
-| 전체 운동 데이터 초기화·회원 탈퇴 | 각 상세에서 선택적으로 루틴을 내보낼 수 있고 현재 세션의 대표 이메일 증명 뒤 최종 확인합니다. 초기화는 계정·로그인과 세션을 유지하며 운동 세대를 바꿉니다. 탈퇴는 계정·신원·세션을 삭제하고 브라우저에서 해당 계정 접근과 저장 데이터를 정리합니다. [초기화](#n04b-workout-reset-handoff) · [탈퇴](#n05b-account-withdrawal-handoff) · [설정 화면 검사](../../tests/settings-reload.test.mjs) · [탈퇴 검사](../../tests/account-withdrawal.test.mjs) |
+| 인증·계정·기기 | 이메일 OTP·Google OAuth, Google 연결·해제, 로그인 이메일 증명, 로그인 기기 조회와 원격 종료가 연결됐습니다. 현재 기기가 종료 대상이면 미전송 운동 보호를 확인합니다. [인증 연동](authentication.md) · [계정 검사](../../tests/account.test.mjs) |
+| 전체 운동 데이터 초기화·회원 탈퇴 | 각 상세에서 선택적으로 루틴을 내보낼 수 있고 현재 세션의 로그인 이메일 증명 뒤 최종 확인합니다. 초기화는 계정·로그인과 세션을 유지하며 운동 세대를 바꿉니다. 탈퇴는 계정·신원·세션을 삭제하고 브라우저에서 해당 계정 접근과 저장 데이터를 정리합니다. [초기화](#n04b-workout-reset-handoff) · [탈퇴](#n05b-account-withdrawal-handoff) · [설정 화면 검사](../../tests/settings-reload.test.mjs) · [탈퇴 검사](../../tests/account-withdrawal.test.mjs) |
 | PC·모바일·PWA | 공통 검수의 마지막 문서화된 기준은 4175 HTTP·신뢰 CA의 4176 HTTPS 및 Flyway V62입니다. 정적 앱 셸, 설치 안내, 설정 앱 재로드 및 활성 탭 재조회 경계를 적용합니다. 기존 데스크톱·모바일 Chromium 기록과 최신 iPhone Safari·설치형 PWA 및 장기 실사용 확인은 각각의 실행 근거로 판단합니다. [검수 환경](../../../overload-server/docs/engineering/test-environment.md#공통-4175) · [PWA 규칙](#11-pwa-개발-규칙) |
 
 **현행 범위.** 혼재 세션의 공통 파싱·로컬 저장·복원·동기화, 분석 설정·자격, 편성 미리보기·기간 시작, 임시 계획 관리, 운동 진입·종료, 기간 완료·취소·자동 종료·일반 복귀와 기간별 기록·통계가 연결돼 있습니다. [G6 연동](backend-ui-v0.9.md#g6-실제-연동-선행조건)
@@ -1645,7 +1651,7 @@ Frontend HEAD `5543e7f`의 작업 트리에서 기존 통계 화면과 기간 �
 
 | 설정 항목 | 기준 HEAD의 React 구현과 현재 계정 경로 | 검토 화면의 조치 |
 | --- | --- | --- |
-| 계정 정보 | `AuthApp`에서 `AccountSettings`로 진입한다. 로그인 수단·대표 이메일·OTP·연결/해제를 실제 controller에 연결했다. | 공통 `AccountSettingsPage` 구획을 재사용해 합성 계정의 조회 예시와 복귀를 제공한다. |
+| 계정 정보 | `AuthApp`에서 `AccountSettings`로 진입한다. 로그인 수단·로그인 이메일·OTP·연결/해제를 실제 controller에 연결했다. | 공통 `AccountSettingsPage` 구획을 재사용해 합성 계정의 조회 예시와 복귀를 제공한다. |
 | 세트 사이 휴식 | `WorkoutWorkspace`가 `RestSettings`에 계정별 저장값과 GET/PATCH 핸들러를 연결한다. | `RestSettings`를 재사용하며 180·120·90초에서 시작하는 검토 값만 변경한다. |
 | 휴식 타이머 알림 | `RestAlertSettings`에서 계정별 브라우저 설정을 관리한다. 운동의 `LocalWorkoutView`가 읽어 적용한다. | `SettingsReview`와 `WorkoutReview`가 `RoutinePreview`의 합성 설정을 공유한다. |
 | 운동 종목 보기 | 기존 카탈로그 GET 목록에서 현재 CATALOG-01·02로 이동한다. | 같은 `CatalogView`를 전체 설정 메뉴에 연결한다. |
@@ -1666,7 +1672,7 @@ Frontend HEAD `5543e7f`의 작업 트리에서 기존 통계 화면과 기간 �
 
 아래는 당시 구현과 검증 기록이다. 앱 설치·오프라인 준비 및 업데이트의 현재 기준은 [11절](#11-pwa-개발-규칙)을 따른다.
 
-- [SettingsMain](../../src/features/settings/SettingsMain.tsx)은 요약·그룹·독립 로그아웃을 공통 Card/Button과 페이지 CSS로 구성한다. `AuthApp`은 기존 계정 조회로 확인한 마스킹 대표 이메일과 연결된 로그인 수단을 전달한다. 고유 기기 수는 조회 미지원으로 표시한다. 값 조회 중에는 계정 카드 안의 스켈레톤을 사용한다.
+- [SettingsMain](../../src/features/settings/SettingsMain.tsx)은 요약·그룹·독립 로그아웃을 공통 Card/Button과 페이지 CSS로 구성한다. `AuthApp`은 기존 계정 조회로 확인한 마스킹 로그인 이메일과 연결된 로그인 수단을 전달한다. 고유 기기 수는 조회 미지원으로 표시한다. 값 조회 중에는 계정 카드 안의 스켈레톤을 사용한다.
 - `AuthApp`이 계정·휴식 조회·카탈로그 이동과 현재 브라우저 로그아웃을 연결하고 설정 복귀 시 초점과 스크롤을 유지한다. 알림 조작은 개발 검토에만 연결한다. 디로딩 설정·데이터 상태·내보내기·초기화·탈퇴는 기존 비활성 행이다. [PwaStatus](../../src/pwa/PwaStatus.tsx)는 네이티브 접이식 영역에서 설치 가능 여부·준비·실패·업데이트와 오프라인 안내를 표시한다. 기존 로컬 운동 저장·이어가기와 서버 ACK는 [12절](#12-진행-운동의-로컬-보호-및-복원)을 따른다.
 - [AccountSettings](../../src/features/auth/AccountSettings.tsx)는 공통 `RecordSubpageHeader`, `AccountDetailUi`와 페이지 CSS를 사용한다. `IdentityManagement`는 서버의 연결 목록, 이메일 연결·Google 폼·해제 확인을 표현한다. `AuthController`가 사용자·세대와 CSRF, OTP·조회·쓰기 경계를 관리한다. 최근 OTP 성공 표시는 마운트 상태의 `confirmedAt`으로 표시하는 피드백이며 권한 판정과 서버 이력 조회와 구분한다. [계정 API 범위](backend-ui-v0.9.md#설정-메인과-계정-설정-연동)
 - `/routine-preview?tab=settings`의 [SettingsReview](../../tests/fixtures/review/SettingsReview.tsx)는 합성 계정과 세 로그인 수단 조합을 같은 상세 레이아웃에 주입한다. 운영의 컨트롤러와 쓰기 권한은 주입하지 않는다. 기기 관리로의 분기와 복귀는 다음 절을 따른다.

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 
 export function createAuthServer(frontend = 'http://localhost:3057') {
-  const sessions = new Map(), challenges = new Map(), pendingGoogle = new Map(), pendingContact = new Map(), accounts = new Map(), events = []
+  const sessions = new Map(), challenges = new Map(), pendingGoogle = new Map(), accounts = new Map(), events = []
   let mode = 'normal', sendCount = 0
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost')
@@ -18,7 +18,11 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
     const sid = /(?:^|;\s*)SESSION=([^;]+)/.exec(req.headers.cookie ?? '')?.[1]
     let session = sessions.get(sid)
     const account = () => {
-      if(!accounts.has(session.userId))accounts.set(session.userId, {identities: session.userId.startsWith('3') ? [{id:'31000000-1111-4222-8333-000000000003',provider:'google'}] : [{id:'11000000-1111-4222-8333-000000000001',provider:'email'}],contact:session.userId.startsWith('3')?{status:'REQUIRED'}:{status:'VERIFIED',maskedEmail:'a•••@e•••.test'}})
+      if (!accounts.has(session.userId)) accounts.set(session.userId, {
+        identities: [{ id:'11000000-1111-4222-8333-000000000001', provider:'email' },
+          ...(session.userId.startsWith('3') ? [{id:'31000000-1111-4222-8333-000000000003',provider:'google'}] : [])],
+        contact: {status:'VERIFIED',maskedEmail:'a•••@e•••.test'},
+      })
       const value=accounts.get(session.userId)
       if(mode==='mixed')value.identities=[{id:'11000000-1111-4222-8333-000000000001',provider:'email'},{id:'31000000-1111-4222-8333-000000000003',provider:'google'}]
       if(mode==='empty-identities')value.identities=[]
@@ -66,7 +70,7 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
     if(['/api/v1/auth/identities','/api/v1/auth/reauth/email/contact'].includes(path)&&req.method==='GET'){
       if(!session?.userId)return send(401,{code:'AUTHENTICATION_REQUIRED'})
       if(mode==='account-down')return send(503,{code:'OTP_UNAVAILABLE'})
-      return send(200,path.endsWith('/identities')?{identities:account().identities}:account().contact.status==='VERIFIED'?{...account().contact,emailLoginLinked:account().identities.some(identity=>identity.provider==='email'),emailProof:session.emailProof}:account().contact)
+      return send(200,path.endsWith('/identities')?{identities:account().identities}:{...account().contact,emailProof:session.emailProof})
     }
     if (path === '/oauth2/authorization/google') {
       if (mode === 'google-failed') return send(302, undefined, { Location: frontend + '/auth/failed' })
@@ -83,40 +87,28 @@ export function createAuthServer(frontend = 'http://localhost:3057') {
       return matched ? send(302, undefined, { ...establish('30000000-1111-4222-8333-000000000003', expected.deviceId), Location: frontend + '/auth/complete' })
         : send(302, undefined, { Location: frontend + '/auth/failed' })
     }
-    if(path==='/login/oauth2/code/google-contact'&&req.method==='GET'){
-      const flow=url.searchParams.get('fixture'),expected=pendingContact.get(flow);pendingContact.delete(flow)
-      const matched=Boolean(expected&&expected===sid&&session?.userId&&mode!=='contact-failed')
-      events.push({contactCallbackCookieMatched:matched})
-      if(matched)account().contact={status:'REQUIRED',candidate:{id:randomUUID(),maskedEmail:'g•••@e•••.test'}}
-      return send(302,undefined,{Location:frontend+(matched?'/account/contact/complete':'/account/contact/failed')})
-    }
     if (req.method !== 'POST') return send(404, { code: 'NOT_FOUND' })
     if (!session || (req.headers['x-csrf-token']??body._csrf) !== session.csrf || mode === 'csrf-invalid') return send(403, { code: 'CSRF_INVALID' })
-    if(path==='/oauth2/contact/google'){
-      if(!session.userId)return send(401,{code:'AUTHENTICATION_REQUIRED'})
-      if(Object.keys(body).some(k=>!['identityId','_csrf'].includes(k))||!account().identities.some(v=>v.id===body.identityId&&v.provider==='google'))return send(400,{code:'INVALID_REQUEST'})
-      const flow=randomUUID();pendingContact.set(flow,sid)
-      return send(302,undefined,{Location:`http://localhost:${server.address().port}/login/oauth2/code/google-contact?fixture=${flow}`})
-    }
     const reauth='/api/v1/auth/reauth/email/'
     if(path.startsWith(reauth)){
       if(!session.userId)return send(401,{code:'AUTHENTICATION_REQUIRED'})
-      if(path===reauth+'registration/cancel'){if(account().contact.status!=='VERIFIED')account().contact={status:'REQUIRED'};return send(204)}
-      const enrollment=path.includes('/registration/'),candidate=account().contact.candidate
-      if(path.endsWith('/request')){
+      if(path===reauth+'cancel'){
+        if(challenges.get(body.challengeId)?.sid===sid)challenges.delete(body.challengeId)
+        return send(204)
+      }
+      if(path===reauth+'request'){
+        if(Object.keys(body).length)return send(400,{code:'INVALID_REQUEST'})
         if(mode==='request-down')return send(503,{code:'OTP_UNAVAILABLE'})
         if(mode==='rate-limited')return send(429,{code:'OTP_RATE_LIMITED'},{'Retry-After':'120'})
-        if(Object.keys(body).some(k=>k!=='candidateId'))return send(400,{code:'INVALID_REQUEST'})
-        if(enrollment?(!candidate||candidate.id!==body.candidateId):account().contact.status!=='VERIFIED')return send(409,{code:'REAUTH_EMAIL_REQUIRED'})
-        const id=randomUUID();challenges.set(id,{sid,userId:session.userId,enrollment,candidateId:body.candidateId});sendCount++
+        const id=randomUUID();challenges.set(id,{sid,userId:session.userId});sendCount++
         return send(202,{status:'ACCEPTED',challengeId:id})
       }
-      if(path.endsWith('/verify')){
+      if(path===reauth+'verify'){
         if(mode==='verify-down')return send(503,{code:'OTP_UNAVAILABLE'})
         if(mode==='verify-limited')return send(429,{code:'OTP_RATE_LIMITED'},{'Retry-After':'120'})
         const challenge=challenges.get(body.challengeId)
-        if(!challenge||challenge.sid!==sid||challenge.userId!==session.userId||challenge.enrollment!==enrollment||challenge.candidateId!==body.candidateId||body.code!=='246810'||mode==='otp-invalid')return send(401,{code:'OTP_INVALID'})
-        challenges.delete(body.challengeId);const checkedAt=Date.now();session.emailProof={valid:true,verifiedAt:new Date(checkedAt).toISOString(),checkedAt:new Date(checkedAt).toISOString(),expiresAt:new Date(checkedAt+600_000).toISOString()};account().contact={status:'VERIFIED',maskedEmail:enrollment?'g•••@e•••.test':account().contact.maskedEmail}
+        if(!challenge||challenge.sid!==sid||challenge.userId!==session.userId||body.code!=='246810'||mode==='otp-invalid')return send(401,{code:'OTP_INVALID'})
+        challenges.delete(body.challengeId);const checkedAt=Date.now();session.emailProof={valid:true,verifiedAt:new Date(checkedAt).toISOString(),checkedAt:new Date(checkedAt).toISOString(),expiresAt:new Date(checkedAt+600_000).toISOString()}
         return send(204,undefined,establish(session.userId))
       }
     }

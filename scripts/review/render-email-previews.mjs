@@ -10,7 +10,6 @@ const [layout, otp, notice, copyJson, png] = await Promise.all([
 const copy = JSON.parse(copyJson)
 const files = {
   LOGIN: 'otp-login-preview.html',
-  CONTACT_ENROLL: 'otp-contact-enroll-preview.html',
   REAUTH: 'otp-reauth-preview.html',
   CONTACT_CHANGE: 'otp-contact-change-preview.html',
   CONTACT_CHANGED: 'security-contact-changed-preview.html',

@@ -73,7 +73,6 @@ export function overloadViteConfig({ command, mode, isPreview }: ConfigEnv, vers
   const proxy = target ? {
     '/api': options,
     '/oauth2/authorization/google': options,
-    '/oauth2/contact/google': options,
     '/oauth2/link/google': options,
   } : undefined
   return {

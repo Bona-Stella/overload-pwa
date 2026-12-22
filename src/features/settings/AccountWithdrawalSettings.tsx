@@ -26,7 +26,7 @@ const unconfirmed = '회원 탈퇴 요청의 결과를 확인하지 못했어요
 function rejection(code: string) {
   if (['ACCOUNT_MISMATCH', 'DATA_GENERATION_MISMATCH', 'SESSION_CHANGED', 'OWNER_MISMATCH', 'REQUEST_SUPERSEDED'].includes(code)) return changed
   if (['CSRF_INVALID', 'ACCESS_DENIED'].includes(code)) return '보안 확인에 실패했어요. 다시 처음부터 진행해 주세요.'
-  if (['EMAIL_OWNERSHIP_PROOF_REQUIRED', 'REAUTH_EMAIL_REQUIRED'].includes(code)) return '대표 이메일을 다시 확인한 뒤 회원 탈퇴를 선택해 주세요.'
+  if (['EMAIL_OWNERSHIP_PROOF_REQUIRED', 'REAUTH_EMAIL_REQUIRED'].includes(code)) return '로그인 이메일을 다시 확인한 뒤 회원 탈퇴를 선택해 주세요.'
   return '회원 탈퇴에 실패했어요. 이 기기의 운동 데이터는 보존했어요.'
 }
 
