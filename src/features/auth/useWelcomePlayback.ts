@@ -28,7 +28,7 @@ const nearestSlide = (element: HTMLDivElement) => Math.max(0, Math.min(lastIndex
 type Playback = { index: number; elapsed: number; rendered: number }
 
 /** One clock for the settled slide. Offscreen slides have no scheduled work. */
-export function useWelcomePlayback() {
+export function useWelcomePlayback(active = true) {
   const deck = useRef<HTMLDivElement>(null)
   const target = useRef<number | null>(null)
   const touching = useRef(false)
@@ -38,13 +38,13 @@ export function useWelcomePlayback() {
   const [view, setView] = useState({ index: 0, elapsed: 0 })
   const [moving, setMoving] = useState(false)
   const movingRef = useRef(false)
-  const [visible, setVisible] = useState(() => !document.hidden)
-  const [reduced, setReduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-  const [automatic, setAutomatic] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [visible, setVisible] = useState(() => typeof document !== 'undefined' && !document.hidden)
+  const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [automatic, setAutomatic] = useState(() => typeof window !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [paused, setPaused] = useState(false)
   const [touchActive, setTouchActive] = useState(false)
   const automaticRef = useRef(automatic)
-  const suspended = paused || !visible || moving || touchActive
+  const suspended = !active || paused || !visible || moving || touchActive
 
   const stopAutomatic = useCallback(() => {
     automaticRef.current = false
@@ -192,6 +192,14 @@ export function useWelcomePlayback() {
       window.clearTimeout(settleTimer.current)
     }
   }, [settle])
+
+  useLayoutEffect(() => {
+    const element = deck.current
+    if (!active || !element?.clientWidth) return
+    const index = target.current ?? clock.current.index
+    element.scrollTo({ left: element.clientWidth * index, behavior: 'instant' })
+    settle()
+  }, [active, settle])
 
   useLayoutEffect(() => {
     if (suspended || reduced) return

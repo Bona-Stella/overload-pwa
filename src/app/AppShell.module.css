@@ -20,6 +20,8 @@
   min-width: 0;
 }
 .content > * { min-width: 0; }
+.shell:has(> .welcomeContent) { --side-clearance: 0px; }
+.shell .welcomeContent { padding: 0; gap: 0; }
 :where(.content p) { line-height: var(--type-body-line); }
 .shell .homeContent,
 .shell .content:has([data-tab-overview]:not([hidden], [hidden] *)) {

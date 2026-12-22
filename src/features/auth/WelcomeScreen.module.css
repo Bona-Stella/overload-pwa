@@ -160,6 +160,8 @@
 .dots button[aria-current]::after { width: 20px; background: var(--accent); opacity: 1; }
 .dots button:focus-visible, .legal button:focus-visible { outline-offset: -2px; }
 .actions { display: grid; gap: 8px; padding-top: 8px; }
+.actions > :global(#auth-feedback:empty) { display: none; }
+.screen .dots button, .screen .legal button, .screen .pause { min-height: 44px; }
 .legal { gap: 6px; margin-top: 8px; color: var(--text-muted); font-size: .75rem; }
 .legal button { padding-inline: 6px; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 374px) {

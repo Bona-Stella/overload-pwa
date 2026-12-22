@@ -18,9 +18,14 @@ import styles from './WelcomeScreen.module.css'
 
 type WelcomeActions = {
   onStart: () => void
-  onDemo: () => void
+  onDemo?: () => void
   onTerms: () => void
   onPrivacy: () => void
+  embedded?: boolean
+  hidden?: boolean
+  busy?: boolean
+  demoNotice?: ReactNode
+  feedback?: ReactNode
 }
 
 function MiniatureHeading({ icon, title, children }: { icon: ReactNode; title: string; children?: ReactNode }) {
@@ -184,15 +189,16 @@ const slides = [
   { name: '디로딩', title: '회복까지 계획하세요', text: '운동 기록을 바탕으로 회복 시점을 추천해요.', Miniature: DeloadMiniature },
 ]
 
-export function WelcomeScreen({ onStart, onDemo, onTerms, onPrivacy }: WelcomeActions) {
+export function WelcomeScreen({ onStart, onDemo, onTerms, onPrivacy, embedded = false, hidden = false, busy = false, demoNotice, feedback }: WelcomeActions) {
   const {
     deck, view, moving, reduced, automatic, paused, togglePause,
     select, interruptScroll, onScroll, onTouchStart, onTouchEnd,
-  } = useWelcomePlayback()
+  } = useWelcomePlayback(!hidden && !busy)
   const active = view.index
   const dots = useRef<HTMLDivElement>(null)
 
-  return <main className={`${theme.theme} ${styles.screen}`} aria-label="OVERLOAD 시작">
+  const Container = embedded ? 'section' : 'main'
+  return <Container className={`${theme.theme} ${styles.screen}`} hidden={hidden} aria-busy={busy || undefined} aria-label="OVERLOAD 시작">
     <header className={styles.brand}>
       <img src={wordmark} width="3624" height="428" alt="OVERLOAD" />
       <p>기록하고, 더 강해지다.</p>
@@ -231,12 +237,14 @@ export function WelcomeScreen({ onStart, onDemo, onTerms, onPrivacy }: WelcomeAc
       <span className="sr-only" role="status">{active + 1} / {slides.length} · {slides[active].name}</span>
     </section>
     <div className={styles.actions}>
-      <ActionButton appearance="primary" onClick={onStart}>시작하기</ActionButton>
-      <ActionButton onClick={onDemo}>데모 체험하기</ActionButton>
+      {feedback}
+      <ActionButton appearance="primary" disabled={busy} onClick={onStart}>시작하기</ActionButton>
+      {onDemo && <ActionButton onClick={onDemo} loading={busy} loadingLabel="데모 시작 중…" aria-describedby={demoNotice ? 'welcome-demo-notice' : undefined}>데모 체험하기</ActionButton>}
+      {onDemo && demoNotice}
     </div>
     <footer className={styles.legal}>
-      <button type="button" onClick={onTerms}>이용약관</button><span aria-hidden="true">·</span>
-      <button type="button" onClick={onPrivacy}>개인정보 처리방침</button>
+      <button type="button" disabled={busy} onClick={onTerms}>이용약관</button><span aria-hidden="true">·</span>
+      <button type="button" disabled={busy} onClick={onPrivacy}>개인정보 처리방침</button>
     </footer>
-  </main>
+  </Container>
 }

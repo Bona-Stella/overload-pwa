@@ -20,6 +20,9 @@ import type { DeviceLogout } from './api.ts'
 import type { LogoutMode } from '../workout-online/logout-protection.ts'
 import { useAuth } from './context.ts'
 import { LoginScreens } from './LoginScreens'
+import { WelcomeScreen } from './WelcomeScreen.tsx'
+import { PublicDemoNotice } from './PublicDemoNotice.tsx'
+import { useAnonymousEntry } from './useAnonymousEntry.ts'
 import { LegalScreen } from './LegalScreen.tsx'
 import { legalPaths } from './legal-document.ts'
 import { AccountSettings } from './AccountSettings'
@@ -77,6 +80,7 @@ function legalDocument() {
 
 export function AuthApp() {
   const { state, controller } = useAuth()
+  const entry = useAnonymousEntry(state, controller)
   const [clock, setClock] = useState(() => Date.now())
   const now = Math.max(clock, state.updatedAt)
   const [logout, setLogout] = useState<{ request?: DeviceLogout; pendingData: boolean | null; issue?: string } | null>(null)
@@ -154,6 +158,9 @@ export function AuthApp() {
     if (tabRequest && !preparingTab) cancelTabRequest()
   }, [tabRequest, preparingTab, cancelTabRequest])
   const checkingSession = state.status === 'checking' || state.pending === 'restore'
+  const anonymousEntry = state.status === 'anonymous' && !checkingSession
+  const welcomeVisible = anonymousEntry && entry.screen === 'welcome' && !legal
+  const onDemo = import.meta.env?.MODE === 'private-review' ? undefined : () => { void controller.loginPublicDemo() }
   const checkingHome = checkingSession && tab === 'home' && typeof window !== 'undefined' && window.location.pathname === '/' &&
     !Object.entries(window.history.state?.overloadNavigation?.values ?? {}).some(([key, value]) =>
       key.startsWith('app:') && value && typeof value === 'object' && 'tab' in value && value.tab !== 'home')
@@ -566,14 +573,19 @@ export function AuthApp() {
         }
         workspaceActions.current?.refreshTab()
       }}
-      focused={!!legal || !!routineFileMode || deloadSettingsOpen || supportOpen || noticesOpen || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating || enteringAccount}>
-    {state.status === 'anonymous' && <LoginScreens hidden={!!legal || checkingSession} state={state} controller={controller} now={now}
-      onLegal={document => changeScreenPath(legalPaths[document])} />}
+      focused={!!legal || !!routineFileMode || deloadSettingsOpen || supportOpen || noticesOpen || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating || enteringAccount}
+      welcome={welcomeVisible} anonymousEntry={anonymousEntry && !legal}>
+    {state.status === 'anonymous' && <WelcomeScreen embedded hidden={!welcomeVisible} busy={busy} onStart={entry.start} onDemo={onDemo}
+      onTerms={() => changeScreenPath(legalPaths.terms)} onPrivacy={() => changeScreenPath(legalPaths.privacy)}
+      demoNotice={onDemo && <PublicDemoNotice id="welcome-demo-notice" compact />}
+      feedback={welcomeVisible && <AuthFeedback state={state} />}/>}
+    {state.status === 'anonymous' && entry.screen === 'login' && <LoginScreens hidden={!!legal || checkingSession} state={state} controller={controller} now={now}
+      onBack={entry.back} onCancel={entry.cancelStep} onDemo={onDemo} onLegal={document => changeScreenPath(legalPaths[document])} />}
     {!legal && cleanupPending && <div className="stack">
       <StatusNotice error={!(busy && state.pending === 'withdrawal')}>이 기기의 탈퇴 계정 데이터 정리가 남아 있어요.</StatusNotice>
       <Button shape="control" loading={checkingCleanup} keepLabelDuringLoading onClick={() => void retryCleanup()}>이 기기 데이터 다시 정리</Button>
     </div>}
-    {legal ? <LegalScreen document={legal} backLabel={noticesOpen ? '공지사항으로' : authenticated ? '설정으로' : '로그인으로'} onBack={() => navigateBack(() => changeScreenPath('/', true))} /> : <>
+    {legal ? <LegalScreen document={legal} backLabel={noticesOpen ? '공지사항으로' : authenticated ? '설정으로' : entry.screen === 'welcome' ? '시작 화면으로' : '로그인으로'} onBack={() => navigateBack(() => changeScreenPath('/', true))} /> : <>
     {state.status === 'authenticated' && !showingOfflineEditor && !state.accountOpen && <AuthFeedback state={settingsMain ? { ...state, issue: null } : state} />}
     {(checkingSession && !authenticated) || state.status === 'unavailable' ? !showingOfflineEditor && !checkingOffline &&
       <AuthSessionStatus checking={checkingSession} home={checkingHome} busy={busy} issue={state.issue}

@@ -81,7 +81,11 @@ function activate(next: Entry, animate = true) {
   const keys = [...new Set([...Object.keys(previous), ...Object.keys(next.values)])]
   const changed = path !== currentPath || keys.some(key =>
     (generalChild.test(key) || isWorkoutView(key) || key.startsWith('deload-plan:') || key.startsWith('deload-detail:') || key.startsWith('app:') || tabKeys.has(key)) &&
-    JSON.stringify(screenValue(key, previous[key])) !== JSON.stringify(screenValue(key, next.values[key])))
+    JSON.stringify(screenValue(key, previous[key])) !== JSON.stringify(screenValue(key, next.values[key]))) || (() => {
+      const before = previous['auth-entry'] as { visit?: string; revision?: number; screen?: string } | undefined
+      const after = next.values['auth-entry'] as typeof before
+      return !!before && !!after && before.visit === after.visit && before.revision === after.revision && before.screen !== after.screen
+    })()
   const changedNotice = keys.some(key => key.startsWith('app:') &&
     (previous[key] as { noticeId?: string } | null)?.noticeId !== (next.values[key] as { noticeId?: string } | null)?.noticeId)
   const keepsScroll = keepsWorkoutScroll(next)

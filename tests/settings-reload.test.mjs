@@ -2728,7 +2728,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       await until(() => demoActivityRequests.length === 2, 'trusted scroll is activity')
       sessionStatus = 401
       await evaluate('document.dispatchEvent(new Event("visibilitychange"))')
-      await until(() => evaluate('document.getElementById("auth-email")?.checkVisibility()'), 'expired DEMO login')
+      await until(() => evaluate('document.querySelector(\'[aria-label="OVERLOAD 시작"]\')?.checkVisibility()'), 'expired DEMO welcome')
       assert.equal(await evaluate('document.body.innerText.includes("데모 이용 시간이 종료됐어요.")'), true)
       assert.equal(await evaluate('document.body.innerText.includes("다시 시작할 수 있어요.")'), true)
       assert.equal(await evaluate('!!document.querySelector("dialog[open]")'), false)

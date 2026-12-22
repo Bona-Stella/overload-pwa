@@ -169,6 +169,15 @@ export async function launchV22Browser(runId, frontendRoot = '.', options = {}) 
   }
   try {
     await startPreview(); await startBrowser()
+    // These isolated, fresh profiles begin at the product introduction.
+    // Existing API/workout scenarios proceed through the regular login action.
+    await waitFor(() => driver.evaluate(`(() => {
+      if (document.querySelector('#auth-email')?.checkVisibility()) return true
+      const button = [...document.querySelectorAll('[aria-label="OVERLOAD 시작"] button')]
+        .find(item => item.innerText.trim() === '시작하기' && item.checkVisibility() && !item.disabled)
+      if (button) button.click()
+      return false
+    })()`), 'fresh profile login entry')
     return driver
   } catch (error) { await driver.close(); throw error }
 }

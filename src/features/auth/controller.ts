@@ -14,6 +14,8 @@ import { accountWithdrawalConfirmed, retryAccountWorkoutCleanup } from '../worko
 import type { Scope } from '../workout-online/types.ts'
 import { errorDetails, requestIssue, retryAt } from '../../app/request-issue.ts'
 import type { ErrorDetailsData } from '../../app/request-issue.ts'
+import { createWelcomeEntry } from './welcomeEntry.ts'
+import type { AnonymousScreen, EntryReason } from './welcomeEntry.ts'
 
 export type AuthIssue = { code: string; message: string; tone?: 'warning'; details?: ErrorDetailsData; retryAt?: number }
 export type AuthState = {
@@ -21,13 +23,14 @@ export type AuthState = {
   userId: string | null
   tier?: AccountTier
   publicDemoDeviceId?: string
+  anonymousEntry?: { screen: AnonymousScreen; revision: number }
   demoIdleDeadline?: number
   demoAbsoluteDeadline?: number
   // Memory-only access for an already open workout after expiry. Never admits a cold restart.
   localWorkoutUserId?: string | null
   // A transient outage can admit the scoped local workout. A definite 401 cannot.
   offlineNetworkFailure?: boolean
-  pending: null | 'request' | 'verify' | 'logout' | 'withdrawal' | 'remote-logout' | 'google' | 'restore' | 'account' | 'proof-request' | 'proof-verify' | 'identity-unlink' | 'email-change-request' | 'email-change-cancel' | 'link' | 'link-navigation'
+  pending: null | 'request' | 'verify' | 'demo' | 'logout' | 'withdrawal' | 'remote-logout' | 'google' | 'restore' | 'account' | 'proof-request' | 'proof-verify' | 'identity-unlink' | 'email-change-request' | 'email-change-cancel' | 'link' | 'link-navigation'
   signup?: GoogleSignup
   challenge: null | { id: string; email: string; expiresAt: number; localCode?: boolean; verificationUnavailable?: boolean }
   resendAt: number
@@ -123,6 +126,8 @@ export class AuthController {
   private devicesCache: { snapshot: LoginDevices; observedAt: number } | null = null
   private readonly boundary?: AuthBoundary
   private readonly deviceId: () => Promise<string>
+  private readonly welcomeEntry = createWelcomeEntry()
+  private entryRevision = 0
   constructor(api = new AuthApi(), now = () => Date.now(), navigate = (path: string) => window.location.assign(path), route: (path: string) => void = () => {}, boundary?: AuthBoundary, deviceId = () => offlineStore.deviceId()) { this.api = api; this.now = now; this.navigate = navigate; this.route = route; this.boundary = boundary; this.deviceId = deviceId }
   getSnapshot = () => this.state
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
@@ -135,7 +140,15 @@ export class AuthController {
   }
   private set(patch: Partial<AuthState>) {
     const previous = this.state
+    if (patch.status === 'anonymous' && !patch.anonymousEntry && previous.status !== 'anonymous') {
+      const reason = previous.publicDemoDeviceId ? 'demoEnded' : previous.userId || previous.localWorkoutUserId ? 'signedOut' : 'launch'
+      // Keep the already chosen entry on a connection-check retry for an anonymous visitor.
+      patch = { ...patch, anonymousEntry: reason === 'launch' && previous.anonymousEntry ? previous.anonymousEntry : this.anonymousEntry(reason) }
+    }
     this.state = { ...previous, ...patch, updatedAt: this.now() }
+    if (patch.status === 'authenticated' && this.state.userId) {
+      this.welcomeEntry.onConfirmedSession(this.state.publicDemoDeviceId ? 'publicDemo' : 'regular')
+    }
     const { status, userId, pending } = this.state
     if (userId !== previous.userId) clearDiagnostics()
     if (this.state.accountSuccess && (status !== 'authenticated' || !this.state.accountOpen || userId !== previous.userId ||
@@ -143,6 +156,9 @@ export class AuthController {
     if (status !== 'authenticated' || pending === 'logout' || pending === 'withdrawal' || pending === 'restore' ||
       previous.userId !== userId) this.devicesCache = null
     this.listeners.forEach(listener => listener())
+  }
+  private anonymousEntry(reason: EntryReason) {
+    return { screen: this.welcomeEntry.anonymousScreen(reason), revision: ++this.entryRevision }
   }
   start(flow: ReturnFlow = 'none') {
     if (this.started) return
@@ -200,6 +216,7 @@ export class AuthController {
       : flow === 'link-complete' && !session ? authIssue(new AuthError('AUTHENTICATION_REQUIRED', 401))
       : flow === 'complete' && !session ? authIssue(new AuthError('GOOGLE_NOT_CONFIRMED')) : csrfIssue
     this.set({ signup, status: session ? 'authenticated' : 'anonymous', userId: session?.userId ?? null, tier: session?.tier, publicDemoDeviceId: session?.publicDemoDeviceId, demoIdleDeadline: session?.demoIdleDeadline, demoAbsoluteDeadline: session?.demoAbsoluteDeadline, offlineNetworkFailure: false,
+      ...(!session && (expiredDemo || flow !== 'none') && { anonymousEntry: this.anonymousEntry(expiredDemo ? 'demoEnded' : 'start') }),
       localWorkoutUserId: session || this.localWorkoutLocked ? null : this.state.localWorkoutUserId ?? this.state.userId, challenge: null,
       account: session?.userId === this.state.userId ? this.accountDuringRestore(flow) : emptyAccount(),
       accountOpen: Boolean(session && ['account', 'link-complete', 'link-failed'].includes(flow)), issue: expiredDemo ? null : issue, notice: expiredDemo ? demoExpiredNotice : notice })
@@ -294,10 +311,11 @@ export class AuthController {
       }
     } finally { await this.finish() }
   }
-  private async loginPublicDemo() {
+  async loginPublicDemo() {
+    if (this.running || this.state.status !== 'anonymous' || this.state.signup || this.state.challenge || import.meta.env?.MODE === 'private-review') return
     const generation = this.generation
     this.running = true
-    this.set({ pending: 'verify', challenge: null, issue: null, notice: '' })
+    this.set({ pending: 'demo', challenge: null, issue: null, notice: '' })
     try {
       await this.api.loginPublicDemo(publicDemoEmail)
       await this.confirmEmailSession(generation, true)

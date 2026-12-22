@@ -6,7 +6,7 @@ import { ActionButton } from '../../components/common-ui/ActionButton.tsx'
 import ui from '../../components/ui.module.css'
 import wordmark from '../../assets/OVERLOAD_white_transparent_4x.png'
 import googleG from '../../assets/google-g.png'
-import { supportAddressLink, supportRecipient } from '../settings/support-email.ts'
+import { PublicDemoNotice } from './PublicDemoNotice.tsx'
 import { AuthFeedback } from './AuthFeedback.tsx'
 import { durationLabel } from '../../components/duration.ts'
 import { isLoginEmail } from './controller.ts'
@@ -18,13 +18,13 @@ import styles from './LoginScreens.module.css'
 import controls from './AuthControls.module.css'
 
 const privateReview = import.meta.env?.MODE === 'private-review'
-const demoSupport = supportRecipient(import.meta.env?.VITE_SUPPORT_EMAIL)
 
 type Actions = Pick<AuthController, 'requestOtp' | 'verifyOtp' | 'cancelOtp' | 'googleLogin'>
 
-export function LoginScreens({ state, controller, now, onLegal, legalLinks = legalPaths, hidden = false, initialEmail = '' }: {
+export function LoginScreens({ state, controller, now, onLegal, legalLinks = legalPaths, hidden = false, initialEmail = '', onBack, onCancel, onDemo }: {
   state: AuthState; controller: Actions; now: number; onLegal: (document: LegalDocument) => void
   legalLinks?: Record<LegalDocument, string>; hidden?: boolean; initialEmail?: string
+  onBack?: () => void; onCancel?: () => void; onDemo?: () => void
 }) {
   const [email, setEmail] = useState(initialEmail)
   const [nativeEmailValid, setNativeEmailValid] = useState(isLoginEmail(initialEmail))
@@ -51,6 +51,8 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
   const clock = Math.max(now, state.updatedAt ?? now)
   const resend = Math.max(0, Math.ceil((state.resendAt - clock) / 1000))
   const demo = !signup && !challenge && isPublicDemoEmail(email)
+  const directDemo = !privateReview && !signup && !challenge && !!onDemo && !demo
+  const cancel = () => { setCode(''); if (onCancel) onCancel(); else void controller.cancelOtp() }
   const requestLimit = !demo && state.resendLimited ? resend : 0
   const verifyWait = Math.max(0, Math.ceil(((state.verifyAt ?? 0) - clock) / 1000))
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - clock) / 1000)) : 0
@@ -69,10 +71,10 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
   }}>{label}</a>
 
   return <section className={styles.screen} hidden={hidden} aria-busy={busy} aria-label={otp ? '이메일 인증' : '로그인'}>
-    <div className={styles.backSlot}>{challenge && <RecordSubpageHeader
+    <div className={styles.backSlot}>{challenge ? <RecordSubpageHeader
       title={signup?.link ? 'Google 계정 연결 인증' : signup ? 'Google 가입 이메일 인증' : '이메일 인증'}
       headingRef={otpTitle} backDisabled={busy} backLabel={signup?.link ? '로그인으로' : '이메일 입력으로'}
-      onBack={() => { setCode(''); void controller.cancelOtp() }} />}</div>
+      onBack={cancel} /> : !signup && onBack ? <RecordSubpageHeader title="로그인" backLabel="시작 화면으로" backDisabled={busy} onBack={onBack} /> : null}</div>
     <div className={styles.brand}>
       <img src={wordmark} width="3624" height="428" alt="OVERLOAD" />
       <p>기록하고, 더 강해지다.</p>
@@ -115,11 +117,9 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
             setNativeEmailValid(event.currentTarget.validity.valid)
           }} />
       </label>}
-      {demo && <p id="auth-demo-notice" className={styles.eligibility}>공동으로 이용하는 데모입니다. 입력한 내용은 다른 데모 이용자에게 보일 수 있으니 본인이나 타인의 개인정보와 민감정보를 입력하지 마세요.
-        {demoSupport && <> 노출을 발견하면 <a href={supportAddressLink(demoSupport)}>고객지원 이메일</a>로 알려 주세요.</>}
-      </p>}
+      {demo && <PublicDemoNotice id="auth-demo-notice" />}
       {signup && !challenge ? <div className={controls.actionPair}>
-        <ActionButton pending={busy} onClick={() => void controller.cancelOtp()}>취소</ActionButton>
+        <ActionButton pending={busy} onClick={cancel}>취소</ActionButton>
         <ActionButton appearance="primary" type="submit" disabled={!busy && submitDisabled} pending={busy}
           loading={state.pending === 'request'} loadingLabel="요청 중…" aria-describedby="auth-eligibility">
           {state.pending === 'request' ? '인증코드 요청' : submitLabel}
@@ -131,6 +131,12 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
             aria-describedby={demo ? 'auth-eligibility auth-demo-notice' : 'auth-eligibility'}>{submitLabel}</Button>}
       </div>}
     </form>
+
+    {directDemo && <div className={styles.form}>
+      <ActionButton appearance="secondary" disabled={busy && state.pending !== 'demo'} loading={state.pending === 'demo'} loadingLabel="데모 시작 중…"
+        onClick={onDemo} aria-describedby="auth-demo-notice">데모 체험하기</ActionButton>
+      <PublicDemoNotice id="auth-demo-notice" compact />
+    </div>}
 
     <AuthFeedback state={feedback} sentenceBreaks requestLimitSeconds={challenge ? 0 : requestLimit} />
     {challenge ? <div className={styles.otpFooter}>

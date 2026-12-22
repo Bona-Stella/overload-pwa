@@ -399,3 +399,7 @@ PC 4175의 배포된 페이지에서 Chromium 검사를 통과했다. LAN 4176�
 - 320px부터 큰 글씨까지 확인하고 iPhone Safari와 설치형 PWA에서 회전, 숫자, 체크, 차트, 디로딩 전환을 각각 멈췄다가 재생해 본다.
 
 2026-12-23 · [PC 4175](http://127.0.0.1:4175/common-ui-preview.html?fixture=welcome) · [신뢰 LAN HTTPS 4176](https://192.168.0.3:4176/common-ui-preview.html?fixture=welcome). 최종 Preview 진입 자산 `common-ui-preview-BpqwEN-d.js`, 제품 v0.15.72·최소 v0.15.66·Worker `425259e1442f1483002a82be`를 확인했다. PC와 기존 검수 CA 기반 HTTPS 양쪽의 Health UP, Preview HTML·자산 56개 및 제품 파일 5개 해시를 확인했다. 기존 V87 실행을 유지했다. 실제 PC Chromium의 자동 시연과 각 장 진행 중 정지·재생, 수동 조작, 320×568·360×640·393×852·430×932·1280×900 배치 및 인증 회귀를 통과했다. 393px 자동 시연·정지/재생/직접 조작 영상은 실제 공통 Preview 캡처로 준비했다. iPhone Safari/PWA와 최종 디자인 검수는 대기 중이다.
+
+### WORK 03-B 실제 시작 화면과 인증
+
+2026-12-23 · [PC 앱](http://127.0.0.1:4175/)과 [LAN HTTPS 앱](https://192.168.0.3:4176/)에 v0.15.73, Worker `a14c6cb623adcaf3fb6bd7e9`, 최소 지원 v0.15.66의 선택 업데이트를 제공한다. [독립 Preview](http://127.0.0.1:4175/common-ui-preview.html?fixture=welcome)도 제공한다. 기존 로컬 검수 CA로 양쪽 Spring Health·앱 버전·정적 파일 해시를 확인했다. 기존 PostgreSQL 18.7·Flyway V87과 운동 125건, 수행 세트 1,387건, 루틴 17건의 행 수를 유지했다. 격리 PostgreSQL 18.6·Flyway V87에서 공개 데모 직접 로그인 후 60kg 3회 1세트 실제 운동을 종료하고 데이터베이스의 `FINISHED`와 세트를 확인했다. 공통 실행 환경에서는 검수 계정으로 자동 로그인하거나 운동을 기록하지 않았다. [인증 진입 정책](../../docs/engineering/authentication.md#work-03-b-시작-화면과-인증-진입)

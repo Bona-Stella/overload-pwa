@@ -76,12 +76,12 @@ function useTabBarCollapse(tab: AppTab, visible: boolean) {
 const routineReturnWindow = 275
 const modifierKeys = new Set(['Alt', 'AltGraph', 'Control', 'Meta', 'Shift'])
 
-export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authenticated, unreadNotices = false, focused = false, routineEditor = false, busy = false, displayTheme = 'normal' }: {
-  children: ReactNode; tab: AppTab; pendingTab?: AppTab; onNavigate: (tab: AppTab) => void; onRetap?: () => void; authenticated: boolean; unreadNotices?: boolean; focused?: boolean; routineEditor?: boolean; busy?: boolean; displayTheme?: DisplayTheme
+export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authenticated, unreadNotices = false, focused = false, routineEditor = false, busy = false, displayTheme = 'normal', welcome = false, anonymousEntry = false }: {
+  children: ReactNode; tab: AppTab; pendingTab?: AppTab; onNavigate: (tab: AppTab) => void; onRetap?: () => void; authenticated: boolean; unreadNotices?: boolean; focused?: boolean; routineEditor?: boolean; busy?: boolean; displayTheme?: DisplayTheme; welcome?: boolean; anonymousEntry?: boolean
 }) {
   const shell = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLElement>(null)
-  useScreenFade(content, authenticated)
+  useScreenFade(content, authenticated || anonymousEntry)
   const pressed = useRef<{ button: HTMLButtonElement | null; pointerId: number; action?: string } | null>(null)
   const { occluded, keyboardOpen } = useEditorKeyboard(shell)
   const reserveTabs = authenticated && !focused
@@ -132,7 +132,7 @@ export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authe
       }
       if (routineEditor && button) lastRoutineClick.current = { x: event.clientX, y: event.clientY, at: performance.now() }
     }}>
-    <main ref={content} className={`${styles.content} ${reserveTabs ? styles.withTabs : ''} ${authenticated && !focused && tab === 'home' ? styles.homeContent : ''} page`}>
+    <main ref={content} className={`${styles.content} ${welcome ? styles.welcomeContent : ''} ${reserveTabs ? styles.withTabs : ''} ${authenticated && !focused && tab === 'home' ? styles.homeContent : ''} page`}>
       <EditorViewportOccluded value={occluded}>{children}</EditorViewportOccluded>
     </main>
     {showTabs && <nav ref={navigation} className={styles.tabs} aria-label="기본 탐색" data-collapsed={collapsed}>

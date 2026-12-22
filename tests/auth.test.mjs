@@ -52,7 +52,7 @@ test('public DEMO uses one CSRF-protected login and confirms the server device w
   assert.deepEqual(JSON.parse(requests[1].body), { email: 'demo@overload.test' })
 })
 
-test('DEMO expiration returns to login and never recovers a prior device', async () => {
+test('DEMO expiration returns to welcome and never recovers a prior device', async () => {
   const h = fake()
   h.api.clearCsrf = () => {}
   h.setSession({ userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE, demoIdleDeadline: 1800000, demoAbsoluteDeadline: 7200000 })
@@ -66,6 +66,7 @@ test('DEMO expiration returns to login and never recovers a prior device', async
   h.setSession(null)
   await h.controller.checkDemo()
   assert.equal(h.controller.getSnapshot().status, 'anonymous')
+  assert.equal(h.controller.getSnapshot().anonymousEntry.screen, 'welcome')
   assert.equal(h.controller.getSnapshot().localWorkoutUserId, null)
   assert.equal(h.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 다시 시작할 수 있어요.')
 })

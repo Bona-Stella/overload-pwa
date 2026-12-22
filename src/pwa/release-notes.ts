@@ -1,6 +1,9 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.73', date: '2026-12-23', notes: [
+    { title: '앱 시작', items: ['주요 기능을 둘러보고 로그인하거나 공개 데모를 바로 시작할 수 있어요.', '일반 로그인 이력과 데모 종료에 맞춰 시작 화면과 로그인 화면을 표시해요.'] },
+  ] },
   { version: '0.15.72', date: '2026-12-22', notes: [
     { title: '계정 설정', items: ['인증 결과를 기다리는 동안 현재 입력과 카드가 유지되고, 다음 인증 단계가 부드럽게 표시돼요.'] },
   ] },
