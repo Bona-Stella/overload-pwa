@@ -48,6 +48,8 @@ test('D-R02 error preview shows all 25 isolated product UI scenarios', { timeout
 test('WORK 02-C card preview switches scenarios and themes without account requests', { timeout: 60000 }, () => runPreview('record-cards'))
 test('WORK 02-H authentication preview exercises OTP and account states at four widths', { timeout: 90000 }, () => runPreview('auth-account'))
 test('WORK 02-I account stages animate without restarting live inputs', { timeout: 90000 }, () => runPreview('auth-motion'))
+test('WORK 03-A-01 welcome preview keeps controls stable across slides and viewport sizes', { timeout: 90000 }, () => runPreview('welcome'))
+test('WORK 03-A-03 welcome preview rotates weeks, pauses, resumes and honors manual input', { timeout: 150000 }, () => runPreview('welcome-motion'))
 
 test('WORK 03 common preview separates record modes and moves through actual and rest periods', { timeout: 90000 }, () => runPreview('work03'))
 test('WORK E shares chart selection, weekly controls and recent workout heading', { timeout: 120000 }, () => runPreview('work-e'))
@@ -73,7 +75,7 @@ async function openPreview() {
   await mkdir(directory, { recursive: true })
   const profile = await mkdtemp(resolve(directory, 'browser-'))
   const requests = [], exceptions = [], pending = new Map()
-  let vite, chrome, socket, lastId = 0
+  let vite, chrome, socket, lastId = 0, screencast
 
   function send(method, params = {}) {
     return new Promise((resolve, reject) => {
@@ -175,6 +177,10 @@ async function openPreview() {
         else request.resolve(message.result)
       }
       if (message.method === 'Runtime.exceptionThrown') exceptions.push(message.params.exceptionDetails)
+      if (message.method === 'Page.screencastFrame') {
+        if (screencast) screencast.frames.push({ at: performance.now(), data: message.params.data })
+        void send('Page.screencastFrameAck', { sessionId: message.params.sessionId }).catch(() => {})
+      }
       if (message.method === 'Network.requestWillBeSent' && /^\/(api|oauth2|__review(?:-media)?)(?:\/|$)/.test(new URL(message.params.request.url).pathname)) requests.push(message.params.request.url)
     }
     socket.onclose = () => {
@@ -193,6 +199,382 @@ async function openPreview() {
     requests.length = 0
     exceptions.length = 0
     const url = process.env.OVERLOAD_COMMON_UI_REVIEW_URL ?? ('http://127.0.0.1:' + vite.httpServer.address().port + (focus === 'home' ? '/home-completion-preview' : '/common-ui-preview.html'))
+    if (focus === 'welcome' || focus === 'welcome-motion') {
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        const forbidden = () => { throw Error('Welcome preview must use synthetic data only') }
+        IDBFactory.prototype.open = forbidden
+        Storage.prototype.setItem = forbidden
+        Storage.prototype.getItem = forbidden
+        if (window.ServiceWorkerContainer) ServiceWorkerContainer.prototype.register = forbidden
+      ` })
+      const names = ['루틴 관리', '운동 기록', '성장 분석', '디로딩']
+      const deck = '[data-welcome-deck]'
+      const indicators = '[aria-label="기능 선택"] button'
+      const settled = index => waitFor(() => evaluate(`(() => {
+        const deck = document.querySelector('${deck}')
+        return deck && Math.abs(deck.scrollLeft - deck.clientWidth * ${index}) < 1 &&
+          document.querySelectorAll('${indicators}')[${index}]?.getAttribute('aria-current') === 'step' &&
+          !deck.hasAttribute('data-moving') && deck.querySelectorAll(':scope > [aria-hidden="false"]').length === 1
+      })()`), 'welcome slide ' + index)
+      const position = () => evaluate(`(() => {
+        const screen = document.querySelector('main[aria-label="OVERLOAD 시작"]')
+        return ['header img', '[aria-label="기능 선택"]', '[data-appearance="primary"]', 'footer']
+          .map(selector => { const r = screen.querySelector(selector).getBoundingClientRect(); return [r.x, r.y, r.width, r.height] })
+      })()`)
+      const dimensions = [[320,568], [360,640], [393,852], [430,932], [1280,900]]
+      const measurements = {}
+      if (focus === 'welcome-motion') {
+        const evidence = []
+        const phase = (name, state) => waitFor(() => evaluate(`document.querySelector('[data-miniature="${name}"]')?.dataset.miniaturePhase === '${state}'`), name + ' ' + state)
+        const snapshot = async name => {
+          if (!process.env.OVERLOAD_CAPTURE_WELCOME_MOTION) return
+          if (name.endsWith('-complete')) await delay(300)
+          const { data } = await send('Page.captureScreenshot', { format: 'png' })
+          await writeFile(resolve(directory, 'welcome-motion-' + name + '.png'), Buffer.from(data, 'base64'))
+        }
+        const startVideo = async name => {
+          if (!process.env.OVERLOAD_CAPTURE_WELCOME_MOTION) return
+          screencast = { name, frames: [] }
+          await send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: 393, maxHeight: 852, everyNthFrame: 1 })
+        }
+        const stopVideo = async () => {
+          if (!screencast) return
+          const recording = screencast
+          await send('Page.stopScreencast')
+          const end = performance.now()
+          screencast = undefined
+          const folder = resolve(directory, 'welcome-motion-' + recording.name)
+          await mkdir(folder, { recursive: true })
+          const lines = ['ffconcat version 1.0']
+          for (const [index, frame] of recording.frames.entries()) {
+            const file = `frame-${String(index).padStart(4, '0')}.jpg`
+            await writeFile(resolve(folder, file), Buffer.from(frame.data, 'base64'))
+            lines.push(`file '${file}'`, `duration ${Math.max(.001, ((recording.frames[index + 1]?.at ?? end) - frame.at) / 1000).toFixed(4)}`)
+          }
+          assert.ok(recording.frames.length > 10, 'actual animation frames captured')
+          lines.push(`file 'frame-${String(recording.frames.length - 1).padStart(4, '0')}.jpg'`)
+          await writeFile(resolve(folder, 'frames.ffconcat'), lines.join('\n') + '\n')
+        }
+        const viewport = () => send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+        const navigate = async suffix => {
+          const navigation = await send('Page.navigate', { url: url + '?fixture=welcome&motion=' + suffix })
+          assert.ok(!navigation.errorText, navigation.errorText)
+          await settled(0)
+        }
+        const inactive = () => evaluate(`document.querySelector('[aria-label="주요 기능"]').dataset.automatic === 'false'`)
+        const read = name => evaluate(`document.querySelector('[data-miniature="${name}"]').innerText`)
+        const record = (name, state) => evidence.push({ name, state, timeMs: Math.round(performance.now() - started) })
+        const visitTimes = []
+        let started = performance.now()
+        await viewport()
+        await navigate('auto')
+        started = performance.now()
+        await startVideo('automatic')
+        const fixed = await position()
+        visitTimes.push(0)
+        await phase('routine', 'initial'); await snapshot('routine-initial'); record('routine', 'initial')
+        const week = () => evaluate(`document.querySelector('[data-miniature=routine] [data-week-start][aria-hidden=false]')?.dataset.weekStart`)
+        assert.match(await read('routine'), /1주차 일정/)
+        assert.equal(await week(), '2026-12-07')
+        await phase('routine', 'rotate'); await snapshot('routine-mid'); record('routine', 'rotate')
+        for (let sample = 0; sample < 4; sample++) {
+          assert.equal(await evaluate(`(() => {
+            const panels=[...document.querySelectorAll('[data-week-start]')], box=panels[0].parentElement.getBoundingClientRect()
+            const height=panels.reduce((total,panel)=>{ const r=panel.getBoundingClientRect(); return total+(getComputedStyle(panel).visibility==='visible'?Math.max(0,Math.min(box.bottom,r.bottom)-Math.max(box.top,r.top)):0) },0)
+            return height>=box.height-1
+          })()`), true, 'calendar remains visible during week roll')
+          await delay(25)
+        }
+        await waitFor(async () => (await read('routine')).includes('2주차 일정'), 'second week label')
+        await phase('routine', 'complete'); await snapshot('routine-complete'); record('routine', 'complete')
+        assert.equal(await week(), '2026-12-14')
+        assert.match(await read('routine'), /60kg · 3세트/)
+        assert.match(await read('routine'), /상체/)
+        assert.doesNotMatch(await read('routine'), /PUSH|PULL|LEGS/)
+        await settled(1); visitTimes.push(performance.now() - started)
+        await phase('workout', 'initial'); await snapshot('workout-initial'); record('workout', 'initial')
+        const workout = '[data-miniature="workout"]'
+        const workoutState = () => evaluate(`(() => { const card=document.querySelector('${workout}'); return { reps:card.querySelector('tbody tr:last-child td:nth-child(3) span > span:last-child').innerText, filled:card.querySelectorAll('[data-filled]').length, checked:card.querySelectorAll('[data-checked]').length, rows:[...card.querySelectorAll('td,th')].map(e=>[e.offsetWidth,e.offsetHeight]) } })()`)
+        const initial = await workoutState()
+        assert.equal(initial.reps, '8회'); assert.equal(initial.filled, 2); assert.equal(initial.checked, 2)
+        await waitFor(async () => (await workoutState()).reps === '9회', 'third set increments to nine')
+        await snapshot('workout-mid'); record('workout', '9 reps')
+        await waitFor(async () => (await workoutState()).reps === '10회', 'third set increments to ten')
+        await waitFor(async () => { const s = await workoutState(); return s.checked === 3 && s.filled === 2 }, 'completion check before segment')
+        await phase('workout', 'complete'); await snapshot('workout-complete'); record('workout', 'complete')
+        const complete = await workoutState()
+        assert.equal(complete.filled, 3); assert.equal(complete.checked, 3); assert.deepEqual(complete.rows, initial.rows)
+        await settled(2); visitTimes.push(performance.now() - started)
+        await phase('growth', 'initial'); await snapshot('growth-initial'); record('growth', 'initial')
+        assert.match(await read('growth'), /50\s*kg/)
+        const growthValue = () => evaluate(`Number(document.querySelector('[data-miniature="growth"] [role="img"]').ariaLabel.match(/[0-9.]+(?=kg)/)[0])`)
+        await waitFor(async () => { const value = await growthValue(); return value >= 54 && value <= 56 }, 'growth middle weight')
+        assert.equal(await evaluate(`(() => {
+          const plot = document.querySelector('[data-miniature="growth"] [role="img"]')
+          const box = plot.getBoundingClientRect(), dot = plot.lastElementChild.getBoundingClientRect()
+          const kg = 50 + (86 - (dot.y + dot.height / 2 - box.y) / box.height * 100) / 7.2
+          const caption = Number(plot.ariaLabel.match(/[0-9.]+(?=kg)/)[0])
+          return Math.abs(kg - caption) < .8
+        })()`), true, 'chart point and numeric caption follow the same trajectory')
+        await snapshot('growth-mid'); record('growth', 'middle')
+        await phase('growth', 'complete'); await snapshot('growth-complete'); record('growth', 'complete')
+        assert.equal(await growthValue(), 60); assert.match(await read('growth'), /\+10kg/)
+        assert.equal(await evaluate(`(() => { const plot=document.querySelector('[data-miniature="growth"] [role="img"]'); const dot=plot.lastElementChild.getBoundingClientRect(); return dot.width === dot.height && dot.width === 8 })()`), true)
+        await settled(3); visitTimes.push(performance.now() - started)
+        const moon = () => evaluate(`getComputedStyle(document.querySelector('[data-miniature=deload] [data-moon-tone]')).backgroundColor`)
+        await phase('deload', 'initial'); await snapshot('deload-initial'); record('deload', 'initial')
+        assert.equal(await moon(), 'rgb(108, 147, 198)')
+        assert.equal(await evaluate("document.querySelector('[data-miniature=deload]').hasAttribute('data-theme')"), false)
+        await waitFor(() => evaluate("document.querySelector('[data-miniature=deload] b[data-reveal][aria-hidden=false]') !== null"), 'deload comparison reveal')
+        await delay(120)
+        await snapshot('deload-mid'); record('deload', 'middle')
+        await phase('deload', 'complete'); await snapshot('deload-complete'); record('deload', 'complete')
+        assert.equal(await evaluate("document.querySelector('[data-miniature=deload]').dataset.theme"), 'deload')
+        assert.equal(await moon(), 'rgb(120, 184, 154)')
+        assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-miniature=deload] b')].map(n => n.innerText.replaceAll(' ', ''))`),
+          ['60kg', '50kg', '3세트', '2세트', '10회', '8회'])
+        await waitFor(inactive, 'automatic presentation stops on last slide')
+        assert.equal(await evaluate(`document.querySelector('[aria-label="자동 슬라이드 멈추기"]') === null`), true)
+        visitTimes.push(performance.now() - started)
+        await delay(700); await settled(3)
+        assert.deepEqual(await position(), fixed)
+        await stopVideo()
+        for (let index = 1; index < visitTimes.length; index++) {
+          const duration = visitTimes[index] - visitTimes[index - 1]
+          assert.ok(duration >= 4600 && duration < 6000, `real display duration ${Math.round(duration)}ms`)
+        }
+        await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+        await navigate('manual')
+        await startVideo('manual')
+        const pausedMotions = []
+        const pauseState = name => evaluate(`(() => {
+          const card = document.querySelector('[data-miniature="${name}"]')
+          const visual = [...card.querySelectorAll('[data-week-start], [aria-label="주간 일정 자동 순환"], [data-previous-count], tbody tr:last-child, [data-checked], [data-growth-line], [data-growth-point], [data-moon-tone], [data-reveal]')].map(element => {
+            const css = getComputedStyle(element), bounds = element.getBoundingClientRect()
+            return [css.transform, css.opacity, css.color, css.backgroundColor, css.clipPath, bounds.x, bounds.y, bounds.width, bounds.height]
+          })
+          return { phase: card.dataset.miniaturePhase, text: card.innerText,
+            motions: card.getAnimations({subtree:true}).filter(animation => animation.playState === 'paused')
+              .map(animation => ({ time: animation.currentTime, duration: animation.effect.getTiming().duration })), visual }
+        })()`)
+        const freezeAndResume = async (name, index, hold = 5300, label = name) => {
+          await delay(100)
+          await click('자동 슬라이드 멈추기')
+          await waitFor(() => evaluate(`document.querySelector('[data-paused=true]') !== null`), 'paused ' + name)
+          await delay(100)
+          const before = await pauseState(name)
+          assert.ok(before.motions.length > 0, 'a visible motion paused in ' + name)
+          assert.ok(before.motions.some(motion => motion.time > 0 && motion.time < motion.duration), 'motion actually progressed before pausing: ' + name)
+          await snapshot(label + '-paused')
+          await delay(hold)
+          await settled(index)
+          assert.deepEqual(await pauseState(name), before, 'timeline and visible motion remain frozen: ' + name)
+          assert.equal(await inactive(), false)
+          pausedMotions.push({ name: label, heldMs: hold, phase: before.phase, motions: before.motions })
+          await click('자동 슬라이드 계속 재생')
+          await waitFor(() => evaluate("document.querySelector('[data-paused=true]') === null"), 'resumed ' + name)
+        }
+        const swipe = async direction => {
+          const y = await evaluate(`document.querySelector('${deck} .app-card').getBoundingClientRect().top + 85`)
+          const start = direction === 1 ? 335 : 58
+          await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: start, y }] })
+          for (let step = 1; step <= 7; step++) { await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start - direction * 39 * step, y }] }); await delay(25) }
+          await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        }
+        await phase('routine', 'rotate'); await freezeAndResume('routine', 0, 1400)
+        await phase('routine', 'complete'); await swipe(1); await settled(1); await phase('workout', 'initial')
+        assert.equal(await inactive(), true)
+        await waitFor(async () => (await workoutState()).reps === '9회', 'manual workout starts')
+        await swipe(-1); await settled(0); await phase('routine', 'initial')
+        await click(names[3], indicators)
+        await delay(70)
+        await click(names[1], indicators)
+        await delay(70)
+        await click(names[3], indicators)
+        await settled(3); await phase('deload', 'initial')
+        for (const label of ['시작하기', '데모 체험하기', '이용약관', '개인정보 처리방침']) {
+          await click(label); await status(label + ' 선택 · 디자인 검수 중')
+        }
+        await phase('deload', 'complete')
+        await click(names[3], indicators); await phase('deload', 'complete')
+        await delay(2500); await settled(3); await stopVideo()
+        await click(names[1], indicators); await settled(1); await phase('workout', 'initial')
+        assert.equal((await workoutState()).reps, '8회')
+        await send('Emulation.setDeviceMetricsOverride', { width: 430, height: 932, deviceScaleFactor: 1, mobile: true })
+        await settled(1)
+        await viewport(); await settled(1)
+        await navigate('background')
+        await phase('routine', 'rotate')
+        const { targetId } = await send('Target.createTarget', { url: 'about:blank' })
+        try {
+          await send('Target.activateTarget', { targetId })
+          await waitFor(() => evaluate('document.hidden'), 'welcome tab backgrounded')
+          await waitFor(async () => (await pauseState('routine')).motions.length > 0, 'background freezes the running calendar')
+          const hidden = await pauseState('routine')
+          await delay(5200)
+          assert.equal(await evaluate(`document.querySelector('${indicators}[aria-current]').ariaLabel`), names[0])
+          assert.deepEqual(await pauseState('routine'), hidden, 'hidden tab preserves the animation and visit clock')
+        } finally { await send('Target.closeTarget', { targetId }) }
+        await waitFor(() => evaluate('!document.hidden'), 'welcome tab foregrounded')
+        await settled(0)
+        await phase('routine', 'complete')
+        await navigate('pause')
+        await phase('routine', 'rotate')
+        await freezeAndResume('routine', 0)
+        await phase('routine', 'complete')
+        await settled(1)
+        await waitFor(async () => (await workoutState()).reps === '9회', 'pause in workout')
+        await freezeAndResume('workout', 1)
+        await waitFor(async () => { const s = await workoutState(); return s.checked === 3 && s.filled === 3 }, 'pause while completion segment fills')
+        await freezeAndResume('workout', 1, 5300, 'workout-completion')
+        await phase('workout', 'complete')
+        await settled(2)
+        await waitFor(async () => (await growthValue()) >= 52, 'pause in growth')
+        await freezeAndResume('growth', 2)
+        await phase('growth', 'complete')
+        await settled(3)
+        await phase('deload', 'progress')
+        await freezeAndResume('deload', 3)
+        await phase('deload', 'complete')
+        // Selecting a dot while paused cancels the auto sequence and starts that visit.
+        await click('자동 슬라이드 멈추기')
+        await click(names[0], indicators); await settled(0)
+        assert.equal(await inactive(), true)
+        assert.equal(await evaluate(`document.querySelector('[aria-label="자동 슬라이드 계속 재생"]') === null`), true)
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+        await phase('routine', 'complete')
+        assert.equal(await evaluate(`document.querySelectorAll('[data-miniature-phase=complete]').length`), 4)
+        assert.equal(await evaluate(`document.querySelectorAll('[data-theme="deload"][data-miniature=deload]').length`), 1)
+        await click(names[2], indicators); await settled(2); await phase('growth', 'complete')
+        assert.equal(await growthValue(), 60)
+        await snapshot('reduced-motion')
+        assert.equal(await inactive(), true)
+        await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+        for (const [index, [width, height]] of [[320,568], [360,640], [430,932], [1280,900]].entries()) {
+          await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 })
+          await navigate('layout-' + width)
+          await click('자동 슬라이드 멈추기')
+          const baseline = await position()
+          await click(names[index], indicators); await settled(index)
+          const name = ['routine', 'workout', 'growth', 'deload'][index]
+          await phase(name, 'initial')
+          await phase(name, 'complete')
+          assert.deepEqual(await position(), baseline, 'motion layout stays fixed at ' + width)
+          assert.equal(await fit(width), true, 'motion fits viewport ' + width)
+          assert.equal(await evaluate(`[...document.querySelectorAll('[data-miniature]')].every(card =>
+            card.scrollWidth <= card.clientWidth + 1 && card.scrollHeight <= card.clientHeight + 1)`), true, 'card bounds fit ' + width)
+        }
+        await send('Emulation.setTouchEmulationEnabled', { enabled: false })
+        await navigate('trackpad')
+        await click(names[3], indicators)
+        await delay(100)
+        const point = await evaluate(`(() => { const r=document.querySelector('${deck}').getBoundingClientRect(); return { x:r.x+r.width/2, y:r.y+80 } })()`)
+        await send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...point, deltaX: -260, deltaY: 0 })
+        await waitFor(() => evaluate(`(() => {
+          const element=document.querySelector('${deck}')
+          const index=Math.round(element.scrollLeft/element.clientWidth)
+          return !element.hasAttribute('data-moving') && Math.abs(element.scrollLeft-element.clientWidth*index)<1 &&
+            document.querySelectorAll('${indicators}')[index].getAttribute('aria-current')==='step'
+        })()`), 'trackpad interruption settles to the visible slide')
+        assert.deepEqual(requests, [], 'no API or OAuth requests')
+        assert.deepEqual(exceptions, [], 'no runtime errors')
+        if (process.env.OVERLOAD_CAPTURE_WELCOME_MOTION) await writeFile(resolve(directory, 'welcome-motion-evidence.json'), JSON.stringify({ visitTimesMs: visitTimes.map(Math.round), events: evidence, pausedMotions }, null, 2))
+        return
+      }
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+      const navigation = await send('Page.navigate', { url })
+      assert.ok(!navigation.errorText, navigation.errorText)
+      await waitFor(() => evaluate("!!document.querySelector('a[href*=" + JSON.stringify('fixture=welcome') + "]')"), 'welcome menu link')
+      for (const [width, height] of dimensions) {
+        await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 })
+        await send('Page.navigate', { url: url + '?fixture=welcome&width=' + width })
+        await settled(0)
+        await evaluate('document.fonts.ready.then(() => true)')
+        assert.equal(await evaluate(`(() => {
+          const screen = document.querySelector('main'), r = screen.getBoundingClientRect()
+          const dots = [...document.querySelectorAll('${indicators}')]
+          const body = document.body.getBoundingClientRect()
+          return r.width <= 520 && Math.abs((r.left + r.right) - (body.left + body.right)) < 2 &&
+            dots.length === 4 && dots.every(dot => dot.offsetWidth >= 44 && dot.offsetHeight >= 44) &&
+            [...screen.querySelectorAll('footer button, [data-appearance]')].every(button => !button.disabled && button.offsetHeight >= 44) &&
+            document.querySelector('meta[name=viewport]').content.includes('viewport-fit=cover')
+        })()`), true, 'screen and touch controls fit ' + width)
+        assert.equal(await fit(width), true, JSON.stringify(await evaluate(`({ width: innerWidth, client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, nodes: [...document.querySelectorAll('main, header, section, ${deck}, footer')].map(e => [e.className, e.getBoundingClientRect().x, e.getBoundingClientRect().width, e.scrollWidth]) })`)))
+        const baseline = await position()
+        for (const [index, name] of names.entries()) {
+          await click(name, indicators)
+          await settled(index)
+          assert.deepEqual(await position(), baseline, 'fixed layout at ' + width + ', slide ' + index)
+          assert.equal(await evaluate(`(() => {
+            const slide = document.querySelector('${deck} > [aria-hidden="false"]')
+            const card = slide.querySelector('.app-card')
+            return card.scrollWidth <= card.clientWidth && ![...slide.querySelectorAll('[data-week-info], th, td, h2, p')].some(e => e.scrollWidth > e.clientWidth + 1) &&
+              document.querySelectorAll('${deck} [data-miniature="deload"]').length === 1
+          })()`), true, 'miniature content fits ' + name + ' at ' + width)
+          if (width === 393) await capture('welcome-393-' + (index + 1))
+          if (width === 320) await capture('welcome-320-' + (index + 1))
+        }
+        measurements[width] = { height, controls: baseline, scrollHeight: await evaluate('document.documentElement.scrollHeight') }
+        await key('ArrowRight', 'ArrowRight', 39)
+        await settled(3)
+        await key('ArrowLeft', 'ArrowLeft', 37)
+        await settled(2)
+        await evaluate(`(() => { const dots = document.querySelectorAll('${indicators}'); dots[0].click(); dots[3].click(); dots[1].click() })()`)
+        await settled(1)
+        await click(names[0], indicators)
+        await settled(0)
+        await key('ArrowLeft', 'ArrowLeft', 37)
+        await settled(0)
+      }
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+      await send('Emulation.setTouchEmulationEnabled', { enabled: true })
+      await send('Page.navigate', { url: url + '?fixture=welcome&touch=1' })
+      await settled(0)
+      const swipe = async direction => {
+        const box = await evaluate(`(() => { const r = document.querySelector('${deck} .app-card').getBoundingClientRect(); return { y: r.y + r.height / 2 } })()`)
+        const start = direction === 1 ? 335 : 58
+        await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: start, y: box.y }] })
+        for (let step = 1; step <= 7; step++) {
+          await send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start - direction * 39 * step, y: box.y }] })
+          await delay(25)
+        }
+        await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+      }
+      await swipe(1); await settled(1)
+      await swipe(-1); await settled(0)
+      await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34, left: 24, right: 24 } })
+      assert.equal(await evaluate(`(() => {
+        const css = getComputedStyle(document.querySelector('main'))
+        return parseFloat(css.paddingTop) >= 47 && parseFloat(css.paddingBottom) >= 34 &&
+          parseFloat(css.paddingLeft) >= 24 && parseFloat(css.paddingRight) >= 24
+      })()`), true, 'safe area insets keep the screen content inside the device')
+      await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom: 0, left: 0, right: 0 } })
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+      assert.equal(await evaluate(`getComputedStyle(document.querySelector('${deck}')).scrollBehavior`), 'auto')
+      await click(names[3], indicators); await settled(3)
+      await delay(1000); await settled(3)
+      for (const label of ['시작하기', '데모 체험하기', '이용약관', '개인정보 처리방침']) {
+        await click(label)
+        await status(label + ' 선택 · 디자인 검수 중')
+      }
+      await send('Emulation.setDeviceMetricsOverride', { width: 320, height: 568, deviceScaleFactor: 1, mobile: true })
+      await evaluate("document.documentElement.style.fontSize = '200%'")
+      for (const [index, name] of names.entries()) {
+        await click(name, indicators); await settled(index)
+        assert.equal(await fit(320), true, 'large text stays within horizontal viewport')
+        assert.equal(await evaluate(`(() => {
+          const card=document.querySelector('${deck} > [aria-hidden=false] .app-card')
+          return card.scrollWidth <= card.clientWidth + 1 && card.scrollHeight <= card.clientHeight + 1
+        })()`), true, 'large text fits ' + name)
+      }
+      await capture('welcome-320-large-deload', '[data-miniature="deload"]')
+      await evaluate("document.querySelector('footer').scrollIntoView({block:'end'})")
+      assert.equal(await evaluate("document.querySelector('footer').getBoundingClientRect().bottom <= innerHeight + 1"), true)
+      assert.deepEqual(requests, [], 'no API, OAuth or review service requests')
+      assert.deepEqual(exceptions, [], 'no runtime error')
+      if (process.env.OVERLOAD_CAPTURE_COMMON_UI) await writeFile(resolve(directory, 'welcome-measurements.json'), JSON.stringify(measurements, null, 2))
+      return
+    }
     if (focus === 'auth-account' || focus === 'auth-motion') {
       await send('Page.addScriptToEvaluateOnNewDocument', { source: `
         const forbidden = name => () => { throw Error('Unexpected preview access: ' + name) }

@@ -371,3 +371,31 @@ v0.15.43을 [PC 4175](http://127.0.0.1:4175/)와 [LAN HTTPS 4176](https://192.16
 [PC 계정 Preview](http://127.0.0.1:4175/common-ui-preview.html?authAccount=1&scenario=account-no-proof) · [LAN 계정 Preview](https://192.168.0.3:4176/common-ui-preview.html?authAccount=1&scenario=account-no-proof)에서 `계정 · 재인증 필요, Google 미연결` 또는 `계정 · 재인증 필요, Google 연결됨`을 선택한다. 이메일 변경 및 Google 연결·해제를 시작하고, 합성 OTP `123456`으로 다음 단계와 완료·취소를 확인한다. 1분 경과 버튼으로 코드 재전송, 타이머와 같은 단계의 상태 갱신도 검토한다. 실메일이나 외부 Google 이동 없이 메모리 내에서 동작한다. [구현·검증 현황](../../docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)
 
 후속 깜빡임 개선 v0.15.72를 같은 PC·LAN 검수 서버에 반영했다. 최소 지원 v0.15.66, Worker `425259e1442f1483002a82be`, 각 출처 정적 해시 40개·직전 진입 자산 2개 및 Spring Health UP, 동일 V87 데이터 지문을 확인했다. `slowAccount=1`을 추가한 [PC 지연 응답 Preview](http://127.0.0.1:4175/common-ui-preview.html?authAccount=1&scenario=proof-code&slowAccount=1) 및 [LAN 지연 응답 Preview](https://192.168.0.3:4176/common-ui-preview.html?authAccount=1&scenario=proof-code&slowAccount=1)에서 인증 요청에 500ms 지연을 두고 이전 화면이 유지된 뒤 바로 다음 단계로 이어지는지 검토할 수 있다.
+
+## WORK 03-A-01 앱 시작 화면 Preview
+
+2026-12-22 · [PC 4175](http://127.0.0.1:4175/common-ui-preview.html?fixture=welcome) · [신뢰 LAN HTTPS 4176](https://192.168.0.3:4176/common-ui-preview.html?fixture=welcome). 공통 UI Preview 메뉴의 **앱 시작 화면**을 선택해 루틴 관리·운동 기록·성장 분석·디로딩을 스와이프하거나 점으로 선택한다. 시작하기·데모 체험하기·이용약관·개인정보 처리방침은 합성 선택 안내를 표시한다. 디자인 승인 대기 상태다.
+
+기존 실행 중인 V87 검수 환경에 Preview 자산과 HTML을 반영했다. 제품 v0.15.72·최소 지원 v0.15.66·Worker `425259e1442f1483002a82be`를 유지한다. 양쪽 Health UP 및 Preview HTML·정적 자산 56개, 제품 진입 자산·문서·Worker·release 5개의 SHA-256을 확인했다. 새 Preview 진입 파일은 `common-ui-preview-Bnkb6mIB.js`다. Chromium에서 320×568, 360×640, 393×852, 430×932, 1280×900 배치 및 수동 이동을 확인했다. 실제 iPhone 검수는 사용자 디자인 검수 범위다.
+
+PC 4175의 배포된 페이지에서 Chromium 검사를 통과했다. LAN 4176은 기존 검수 CA를 명시한 HTTPS 클라이언트에서 56개 Preview 파일과 5개 제품 파일을 확인했다. 격리 Chromium은 해당 로컬 CA를 신뢰하지 않아 브라우저 탐색이 차단됐다. iPhone에서는 기존 검수 CA의 신뢰 설정이 필요하다.
+
+## WORK 03-A-02 앱 시작 화면 시연 Preview
+
+2026-12-23 · [PC 4175](http://127.0.0.1:4175/common-ui-preview.html?fixture=welcome) · [신뢰 LAN HTTPS 4176](https://192.168.0.3:4176/common-ui-preview.html?fixture=welcome). WORK 03-A-01의 승인된 배치를 사용하며 루틴 관리·운동 기록·성장 분석·디로딩을 약 5초씩 자동 시연하고 마지막 완료 카드에서 멈춘다. 점, 방향키, 스와이프 또는 자동 진행 중지 버튼을 사용하면 자동 전환이 종료되고 직접 선택한 카드의 시연을 볼 수 있다. 동작 줄이기에서는 완료 카드가 즉시 표시된다. 최종 디자인 승인 대기 상태다.
+
+공통 실행 중인 V87 환경의 Preview HTML과 정적 자산을 독립 갱신했다. 제품 v0.15.72, 최소 지원 v0.15.66, Worker `425259e1442f1483002a82be`를 유지한다. 새 Preview 진입 파일 `common-ui-preview-Nb_Z_noK.js`, PC 및 기존 검수 CA 기반 LAN HTTPS에서 Spring Health UP, Preview HTML·자산 56개 및 제품 파일 5개의 SHA-256 일치를 확인했다.
+
+최종 PC 4175에서 393×852 실제 자동 시연 및 수동 조작 영상을 캡처하고, 320×568·360×640·430×932·1280×900의 배치와 모션을 확인했다. 정렬 완료 기준 5초 표시 및 약 0.3초 이동을 실측했다. 기존 LAN CA가 신뢰된 iPhone에서 동일 Preview를 열어 최종 디자인을 검수한다.
+
+## WORK 03-A-03 시작 화면 모션
+
+공통 Preview의 `?fixture=welcome`에서 다음 항목을 검수한다. A-02의 자동 진행 중지 버튼은 일시정지·재생 버튼으로 바뀌었다.
+
+- 1주차 일정 7~13일에서 2주차 일정 14~20일로 자동 순환한다. 회전 중에도 월요일 운동과 카드 제목이 남는다.
+- 마지막 세트가 8→9→10회로 올라가며 완료 체크와 진행률이 이어진다. 8주차 60kg 도달 후 +10kg이 한 번 강조된다.
+- 일반 운동의 파란 달이 민트색으로 바뀌고 60kg·3세트·10회와 추천 50kg·2세트·8회를 비교한다.
+- 각 장에서 시연 중 멈추고 5초 이상 기다려 화면이 유지되는지 확인한다. 재생하면 남은 구간이 이어진다. 직접 이동·자동 종료·동작 줄이기에서는 재생 제어가 숨겨진다.
+- 320px부터 큰 글씨까지 확인하고 iPhone Safari와 설치형 PWA에서 회전, 숫자, 체크, 차트, 디로딩 전환을 각각 멈췄다가 재생해 본다.
+
+2026-12-23 · [PC 4175](http://127.0.0.1:4175/common-ui-preview.html?fixture=welcome) · [신뢰 LAN HTTPS 4176](https://192.168.0.3:4176/common-ui-preview.html?fixture=welcome). 최종 Preview 진입 자산 `common-ui-preview-BpqwEN-d.js`, 제품 v0.15.72·최소 v0.15.66·Worker `425259e1442f1483002a82be`를 확인했다. PC와 기존 검수 CA 기반 HTTPS 양쪽의 Health UP, Preview HTML·자산 56개 및 제품 파일 5개 해시를 확인했다. 기존 V87 실행을 유지했다. 실제 PC Chromium의 자동 시연과 각 장 진행 중 정지·재생, 수동 조작, 320×568·360×640·393×852·430×932·1280×900 배치 및 인증 회귀를 통과했다. 393px 자동 시연·정지/재생/직접 조작 영상은 실제 공통 Preview 캡처로 준비했다. iPhone Safari/PWA와 최종 디자인 검수는 대기 중이다.
