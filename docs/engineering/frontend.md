@@ -595,7 +595,15 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
-**현행 기준 2026-12-23 · WORK 03-B · v0.15.73.** WORK 03-A-03의 최종 시연을 승인된 제품 시작 화면에 적용했다. 신규 회원 온보딩(WORK 03-C)은 미구현·논의 대상이다. [승인 결정](../product/Overload_UI_Decision_Log_v0.9.md#work03-entry-decision) · [사용자 조작](../product/ui-ux.md#work03-entry-ux) · [검수 이력](../../scripts/review/COMMON-REVIEW.md#work-03-b-실제-시작-화면과-인증)
+<a id="work03-home-setup-status"></a>
+
+**WORK 03-C-01~02-R01 · v0.15.75.** 일반 HOME은 확정 루틴 0건과 미설정 일정에 다음 조작을 안내한다. 마지막 루틴 삭제 후에는 적용 이력을 유지하면서 루틴 만들기와 가져오기를 다시 제공한다. 최초 빈 홈과 홈에서 생성·가져오기·당일 선택에 이어 준비된 조작은 계정·운동 세대별 홈 인스턴스에서 각각 한 번 강조한다. 가져오기와 일정 저장은 성공 결과를 유지하고 후속 조회가 실패하면 기존 복구 경로를 사용한다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#work03-home-setup-decision) · [화면 전환](screen-transitions.md#work03-home-setup-transitions)
+
+**현행 기준 · WORK 03-C-01~02-R02 · v0.15.76.** 홈에서 시작한 루틴 생성은 완료 모달과 목적지 홈을 함께 공개한다. 생성 성공 뒤 후속 목록 조회 실패는 기존 읽기 복구로 처리한다. 적용 이력이 있는 홈에서 마지막 루틴 삭제 후 새로 생성하거나 가져오면 현재 휴식일을 표시하면서 전체 필터의 당일 후보를 제공한다. 적용 일정 저장과 탭 이탈 및 앱 재실행은 일반 홈 선택 정책을 적용한다. [전환과 읽기 경계](screen-transitions.md#work03-home-setup-transitions)
+
+격리 Chromium과 실제 Spring·PostgreSQL에서 루틴 생성과 JSON 가져오기 각각의 START·FINISH, 마지막 루틴 삭제, 일정 저장과 동시 변경, 가져오기·일정 저장 뒤 조회 실패 및 복구를 확인했다. 공통 4175·4176은 최소 지원 v0.15.66을 유지해 v0.15.75 선택 업데이트를 제공한다. iPhone 실기기 검수와 사용자 최종 승인은 대기 중이다. [공통 실행과 적용 근거](../../scripts/review/COMMON-REVIEW.md#work03-c-r01-common-review)
+
+**2026-12-23 · WORK 03-B · v0.15.73.** WORK 03-A-03의 최종 시연을 승인된 제품 시작 화면에 적용했다. 현행 가이드는 [WORK 03-C-01~02](#work03-home-setup-status)를 따른다. [승인 결정](../product/Overload_UI_Decision_Log_v0.9.md#work03-entry-decision) · [사용자 조작](../product/ui-ux.md#work03-entry-ux) · [검수 이력](../../scripts/review/COMMON-REVIEW.md#work-03-b-실제-시작-화면과-인증)
 
 2026-12-23 · WORK 03-B 승인된 시작 화면과 실제 인증 진입 정책을 제품 v0.15.73에 통합했다. 일반 로그인 이력(표시용 값 `overload.hasSignedIn`), 데모 직접 인증과 종료 복귀, 공통 뒤로가기·History 및 공개 문서 복귀를 기존 `AuthController`와 공통 앱 셸에 연결했다. 미니어처와 재생 상태는 시작 화면에서 로그인·문서로 이동하는 동안 정지하고 복귀 시 유지한다. 서버 API·운동 데이터·DB 스키마 변경은 없다. [인증 계약](authentication.md#work-03-b-시작-화면과-인증-진입)
 

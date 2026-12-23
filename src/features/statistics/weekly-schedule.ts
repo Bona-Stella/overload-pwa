@@ -1,4 +1,8 @@
 import type { Scope } from '../workout-online/types.ts'
+
+export function scheduleVersionReady(current: string | null, saved: string | null) {
+  return saved === null || current !== null && BigInt(current) >= BigInt(saved)
+}
 import type { WorkoutTransport } from '../workout-online/api.ts'
 import { WorkoutApiError } from '../workout-online/api.ts'
 import * as v from '../workout-online/validation.ts'

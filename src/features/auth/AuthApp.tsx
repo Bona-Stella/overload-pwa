@@ -142,6 +142,7 @@ export function AuthApp() {
     return () => { unsubscribe(); window.removeEventListener('popstate', cancelOnNavigation) }
   }, [cancelTabRequest])
   const settingsTrigger = useRef<HTMLButtonElement | null>(null)
+  const homeImportTrigger = useRef<HTMLButtonElement | null>(null)
   const supportReturn = useRef<{ userId: string; top: number } | null>(null)
   const registerExitGuard = useCallback<ExitGuardRegistration>(guard => { localExitGuard.current = guard }, [])
   const registerRestExit = useCallback((guard: RestExitGuard | null) => { restExitGuard.current = guard }, [])
@@ -301,7 +302,15 @@ export function AuthApp() {
   const catalogOpen = settingsVisible && selection?.settingsView === 'catalog'
   const restAlertsOpen = tab === 'settings' && !state.accountOpen && (authenticated || state.offlineNetworkFailure) && selection?.settingsView === 'alerts'
   const restOpen = tab === 'settings' && !state.accountOpen && (authenticated || state.offlineNetworkFailure) && selection?.settingsView === 'rest'
-  const routineFileMode = settingsVisible && (selection?.settingsView === 'routine-import' || selection?.settingsView === 'routine-export')
+  const homeImportOpen = authenticated && !state.accountOpen && !state.publicDemoDeviceId && tab === 'home'
+    && selection?.userId === state.userId && selection.settingsView === 'routine-import'
+  useLayoutEffect(() => {
+    if (homeImportOpen) return
+    const trigger = homeImportTrigger.current
+    homeImportTrigger.current = null
+    if (trigger?.isConnected && trigger.getClientRects().length) trigger.focus({ preventScroll: true })
+  }, [homeImportOpen])
+  const routineFileMode = homeImportOpen ? 'routine-import' : settingsVisible && (selection?.settingsView === 'routine-import' || selection?.settingsView === 'routine-export')
     ? selection.settingsView : undefined
   const selectedRisk = !state.publicDemoDeviceId && tab === 'settings' && selection?.userId === state.userId &&
     (selection?.settingsView === 'workout-reset' || selection?.settingsView === 'account-withdrawal') ? selection.settingsView : undefined
@@ -469,6 +478,14 @@ export function AuthApp() {
     if (!canLeave || await canLeave()) setSelection(current => current && { ...current,
       settingsView: current.exportFrom ?? 'main', exportFrom: undefined, supportReturnScroll: undefined }, true)
   })
+  const openHomeImport = (trigger: HTMLButtonElement) => {
+    const account = controller.getSnapshot()
+    if (tab === 'home' && account.status === 'authenticated' && account.userId && account.pending === null
+      && !account.accountOpen && !account.publicDemoDeviceId) {
+      homeImportTrigger.current = trigger
+      setSelection({ userId: account.userId, tab: 'home', settingsView: 'routine-import' })
+    }
+  }
   const openRiskProof = useCallback((proof: ProofReturn) => {
     const account = controller.getSnapshot()
     if (account.status !== 'authenticated' || account.userId !== proof.userId || account.accountOpen || account.pending) return
@@ -521,7 +538,8 @@ export function AuthApp() {
   return <WorkoutWorkspace actionsRef={workspaceActions} onExitGuard={registerExitGuard} tab={tab} onNavigate={navigate}
     preparingTab={preparingTab?.tab} onTabPrepared={publishTab}
     settingsReloadReady={settingsMain && !!settingsSummary && settingsSummary.request === settingsAccountRetry}
-    catalogOpen={catalogOpen} manufacturerOpen={manufacturerOpen} routineFileMode={routineFileMode} restOpen={restOpen} restAlertsOpen={restAlertsOpen} deloadSettingsOpen={deloadSettingsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
+    catalogOpen={catalogOpen} manufacturerOpen={manufacturerOpen} routineFileMode={routineFileMode} homeImportOpen={homeImportOpen} onHomeImport={openHomeImport}
+    restOpen={restOpen} restAlertsOpen={restAlertsOpen} deloadSettingsOpen={deloadSettingsOpen} onSettingsBack={settingsBack} onRestExitGuard={registerRestExit}
     renderShell={(workspace, focused, routineEditor, prepareCatalog, checkUpdateBlock, activeEditor, prepareManufacturers, displayTheme, deloadPending, localDeviceId) => {
       const showingOfflineEditor = state.status === 'unavailable' && (offlineWorkoutOpen || focused && !!state.localWorkoutUserId)
       return <AppUpdateBoundary recovery={async () => {

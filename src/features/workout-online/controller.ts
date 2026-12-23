@@ -742,7 +742,7 @@ export class WorkoutOnlineController {
       if (context.current()) this.set({ busy: false })
     }
   }
-  saveRoutine = async (body: CreateRoutine | UpdateRoutine, id?: string, confirming = false) => {
+  saveRoutine = async (body: CreateRoutine | UpdateRoutine, id?: string, confirming = false, homeCreation = false) => {
     const scope = this.state.scope, context = this.context(); if (!scope || !context) return false
     this.cancelRoutineRead()
     this.set({ busy: true, issue: null, notice: '' })
@@ -775,9 +775,18 @@ export class WorkoutOnlineController {
           catch (failure) { rejected = explicitRejection(failure); throw failure }
         }
       }
-      const list: RoutineList = await this.api.routines(scope, context.signal)
-      if (!context.current()) return false
-      this.set({ ...this.routineListPatch(list.routines), selected: value })
+      try {
+        const list = homeCreation && !id
+          ? await readWithDeadline(context.signal, signal => this.api.routines(scope, signal))
+          : await this.api.routines(scope, context.signal)
+        if (!context.current()) return false
+        this.set({ ...this.routineListPatch(list.routines), selected: value })
+      } catch (error) {
+        if (!homeCreation || id || !context.current()) throw error
+        // The owner already received a valid create response. Recover the list as a read.
+        this.failure(error, true, { routineSaveRejected: false })
+        return context.current() && this.state.scope === scope
+      }
       const preferences = this.state.data?.manufacturerPreferences
       if (preferences && !preferences.useAll && value.weightPlacements.some(p => p.manufacturerId && !preferences.selectedIds.includes(p.manufacturerId))) {
         await this.readManufacturerPreferences(scope, context.signal).catch(error => this.settingsBoundary(error))

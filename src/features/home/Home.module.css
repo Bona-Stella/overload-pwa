@@ -20,6 +20,12 @@
 .activeSummary strong { color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .today h2 { font-size: 22px; line-height: 1.4; margin: 9px 0 5px; overflow-wrap: anywhere; }
 .routineGuideDescription { margin: 0; }
+.setupActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.setupActions > button { flex: 1 1 112px; min-height: 44px; }
+.home .setupChooser > button > span { border-color: var(--accent); background: var(--accent-soft); }
+.setupChooser > button svg { color: var(--accent-icon); }
+.home .setupSchedule { min-height: 44px; color: var(--text-muted); }
+.setupNotice { margin: 12px 0 0; }
 .todayState p { line-height: 1.4; }
 @media (max-width: 360px) { .todayState p { min-block-size: 2lh; } }
 .planSection h3 { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 5px; font-size: 13px; font-weight: 750; letter-spacing: .055em; color: var(--accent); }

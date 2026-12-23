@@ -1,6 +1,6 @@
 # Overload — 제품 요구사항 v1.0
 
-**2026-12-23 현행 적용** — WORK 03-B의 [시작 화면과 실제 인증 진입](Overload_UI_Decision_Log_v0.9.md#work03-entry-decision), WORK 02-F의 [단일 이메일/Google 계정 정책](Overload_UI_Decision_Log_v0.9.md#work02-f), [신규/기존 기록 표시 및 홈 일정](ui-ux.md#310-기록-및-설정--history--settings)을 적용한다. V1 출시 전 개발 계약은 [공통 원칙](../../AGENTS.md#42-v1-출시-전-설계와-호환성)을 따른다. WORK 03-C 신규 일반 회원 온보딩, 별도 외부 서비스 소개 웹 및 WORK 04 사용 가이드는 후속 논의 대상이며 구체적 정책·디자인은 확정되지 않았다.
+**2026-12-23 현행 적용** — WORK 03-B의 [시작 화면과 실제 인증 진입](Overload_UI_Decision_Log_v0.9.md#work03-entry-decision), WORK 02-F의 [단일 이메일/Google 계정 정책](Overload_UI_Decision_Log_v0.9.md#work02-f), [신규/기존 기록 표시 및 홈 일정](ui-ux.md#310-기록-및-설정--history--settings)을 적용한다. V1 출시 전 개발 계약은 [공통 원칙](../../AGENTS.md#42-v1-출시-전-설계와-호환성)을 따른다. [WORK 03-C-01~02](Overload_UI_Decision_Log_v0.9.md#work03-home-setup-decision)는 일반 회원의 실제 운동 데이터로 홈 안내를 결정한다. 별도 외부 소개 웹과 WORK 04 사용 가이드는 후속 논의 범위다.
 
 - 작성일: 2026-10-26
 - Task 005 보완일: 2026-10-27 · 로컬 유산소 V1 구현, 아래 8절 적용

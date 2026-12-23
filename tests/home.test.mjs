@@ -9,6 +9,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { dateInZone, weekDates, dayStatus } from '../src/features/home/model.ts'
 import { readSelectedRoutine, routineDetailKey } from '../src/features/home/load.ts'
+import { scheduleVersionReady } from '../src/features/statistics/weekly-schedule.ts'
 import { routine, scope, OTHER, session, bootstrap } from './fixtures/workout-online-data.mjs'
 registerHooks({ load(url, context, next) {
   if (url.endsWith('.css')) return { format: 'module', source: 'export default new Proxy({}, {get:(_,key)=>String(key)})', shortCircuit: true }
@@ -71,6 +72,114 @@ test('Home uses past results and keeps weekdays for today and future rest', () =
   assert.match(row('2026-12-23'), /<strong[^>]*>수<\/strong>.*휴식/)
   assert.match(html, /12\.22 화요일 - 이전 전체 루틴 이름/)
 })
+test('general Home distinguishes confirmed empty routines, unapplied schedules and saved rest', () => {
+  const setup = { create() {}, importFile() {}, schedule() {}, pending: false, blocked: false }
+  const date = '2026-12-23'
+  const render = (data, extra = {}) => renderToStaticMarkup(React.createElement(HomeView, {
+    today: date, canStart: true, localReady: true, regularSetup: setup,
+    overview: { plannedDays: [{ date, status: 'UNKNOWN', scheduleVersion: null }] },
+    data: { summaries: [], schedule: { version: '0', assignments: [] }, scheduleUnconfigured: true, routines: new Map(), ...data },
+    ...extra,
+  }))
+  const empty = render({})
+  assert.match(empty, /첫 루틴을 준비해 보세요/)
+  assert.match(empty, />루틴 만들기<\/button>/)
+  assert.match(empty, />루틴 가져오기<\/button>/)
+  assert.match(empty, /12\.23 수요일 - 일정 미설정/)
+  assert.doesNotMatch(empty, /data-click-action="start"|data-dropdown-label="오늘만 다른 루틴 선택"/)
+
+  const summaries = bootstrap.routines
+  const unapplied = render({ summaries })
+  assert.match(unapplied, /오늘 할 루틴을 선택하세요/)
+  assert.match(unapplied, /data-dropdown-label="오늘 할 루틴 선택"/)
+  assert.match(unapplied, />주간 일정 설정<\/button>/)
+  assert.doesNotMatch(unapplied, /첫 루틴을 준비해 보세요|data-click-action="start"/)
+
+  const manual = render({ summaries, routines: new Map([[routine.id, routine]]) }, {
+    selection: { override: { date, routineId: routine.id }, setOverride() {} },
+  })
+  assert.match(manual, /data-click-action="start"/)
+  assert.match(manual, /data-dropdown-label="오늘만 다른 루틴 선택"/)
+  assert.match(manual, /오늘 선택한 루틴은 주간 일정에 반영되지 않아요/)
+
+  const rest = render({ summaries, scheduleUnconfigured: false, schedule: { version: '1', assignments: [] } })
+  assert.match(rest, /정해진 휴식일입니다/)
+  assert.doesNotMatch(rest, /오늘 할 루틴을 선택하세요|주간 일정 설정/)
+  assert.match(render({ summaries }, { selection: { override: { date, routineId: null }, setOverride() {} } }), /오늘은 휴식을 선택했어요/)
+  assert.match(render({ summaries: [{ ...summaries[0], scheduleSummary: { weightExerciseCount: 0, cardioExerciseCount: 0 } }] }), /시작할 수 있는 루틴이 없어요/)
+  assert.doesNotMatch(render({}, { data: null, loading: true }), /첫 루틴을 준비해 보세요/)
+  assert.doesNotMatch(render({}, { startReadIssue: '일정 확인 실패' }), /첫 루틴을 준비해 보세요|루틴 가져오기/)
+  assert.doesNotMatch(render({}, { attempt: true, startUnconfirmed: true }), /루틴 가져오기/)
+  const demo = render({}, { regularSetup: undefined })
+  assert.match(demo, /data-dropdown-label="오늘만 다른 루틴 선택"/)
+  assert.doesNotMatch(demo, /루틴 가져오기/)
+})
+test('the last routine can be replaced with an applied schedule, subject to workout and read protections', () => {
+  const date = '2026-12-23'
+  const regularSetup = { create() {}, importFile() {}, schedule() {}, pending: false, blocked: false }
+  const render = extra => renderToStaticMarkup(React.createElement(HomeView, {
+    today: date, regularSetup, canStart: true, localReady: true,
+    data: { summaries: [], schedule: { version: '8', assignments: [] }, routines: new Map(), recentRows: [] },
+    overview: { plannedDays: [{ date, status: 'REST' }] }, ...extra,
+  }))
+  assert.match(render(), /첫 루틴을 준비해 보세요.*루틴 가져오기/)
+  assert.match(render(), /12\.23 수요일 - 휴식/)
+  for (const extra of [
+    { active: session }, { attempt: true }, { action: 'start' }, { protectedView: true }, { deloadBlocked: true },
+    { sharedWorkoutBusy: true }, { completionRestDay: true }, { todayCompleted: true }, { setupChecking: true },
+    { startReadIssue: '최신 목록 확인 실패' }, { setupWeekFailed: true }, { regularSetup: undefined },
+  ]) assert.doesNotMatch(render(extra), />루틴 가져오기<|>첫 루틴을 준비해 보세요</)
+  assert.match(render({ startReadIssue: '최신 목록 확인 실패' }), /최신 루틴과 일정을 불러오지 못했어요/)
+  assert.match(render({ overview: { plannedDays: [{ date, status: 'PLANNED', plan: routine,
+    achievement: { displayStatus: 'FULL' } }] } }), /오늘의 운동을 완료했어요/)
+})
+test('explicit Home re-registration offers a one-day choice and preserves the applied rest day', () => {
+  const date = '2026-12-23'
+  const regularSetup = { registered: routine.id, create() {}, importFile() {}, schedule() {}, pending: false, blocked: false }
+  const preset = { id: OTHER, name: '적용 일정', assignments: [] }
+  const render = extra => renderToStaticMarkup(React.createElement(HomeView, {
+    today: date, regularSetup, canStart: true, localReady: true,
+    data: { summaries: bootstrap.routines, schedule: { version: '8', assignments: [] }, routines: new Map([[routine.id, routine]]) },
+    overview: { plannedDays: [{ date, status: 'REST' }] }, presetFilter: { presets: [preset], activeId: OTHER, visit: 1 }, ...extra,
+  }))
+  const recovering = render()
+  assert.match(recovering, /정해진 휴식일입니다/)
+  assert.match(recovering, /12\.23 수요일 - 휴식/)
+  assert.match(recovering, /data-dropdown-label="오늘 할 루틴 선택"/)
+  assert.doesNotMatch(recovering, /일정 미설정|주간 일정 설정|data-click-action="start"/)
+  const picked = render({ selection: { override: { date, routineId: routine.id }, setOverride() {} } })
+  assert.match(picked, /data-click-action="start"/)
+  assert.match(picked, /12\.23 수요일 - 휴식/)
+  for (const extra of [{ regularSetup: { ...regularSetup, registered: undefined } }, { protectedView: true }, { attempt: true },
+    { todayCompleted: true }, { startReadIssue: '목록 확인 실패' }, { setupChecking: true }]) {
+    assert.doesNotMatch(render(extra), /data-dropdown-label="오늘 할 루틴 선택"/)
+  }
+})
+test('unconfigured calendar hides repeated visual labels and retains accessible state and historical results', () => {
+  const dates = weekDates('2026-12-23')
+  const historical = { date: dates[0], status: 'PLANNED', scheduleVersion: '4', plan: routine, achievement: { displayStatus: 'PARTIAL' } }
+  const plannedDays = dates.map(date => ({ date, status: 'UNKNOWN', scheduleVersion: null }))
+  const render = days => renderToStaticMarkup(React.createElement(HomeView, {
+    today: dates[2], regularSetup: { create() {}, importFile() {}, schedule() {} },
+    data: { schedule: { version: '0', assignments: [] }, scheduleUnconfigured: true, routines: new Map(), summaries: bootstrap.routines },
+    overview: { plannedDays: days },
+  }))
+  const blank = render(plannedDays)
+  assert.equal((blank.match(/aria-label="2026-12-[^"]*미설정/g) ?? []).length, 7)
+  assert.doesNotMatch(blank, />미설정<|[> ]- 휴식</)
+  assert.match(blank, /12\.23 수요일 - 일정 미설정/)
+  const mixed = render([historical, { date: dates[1], status: 'REST' }, ...plannedDays.slice(2)])
+  assert.match(mixed, /aria-label="2026-12-21 [^"]*부분 달성|aria-label="2026-12-21 [^"]*일부 달성/)
+  assert.match(mixed, /aria-label="2026-12-22 [^"]*휴식/)
+  assert.equal((mixed.match(/aria-label="2026-12-[^"]*미설정/g) ?? []).length, 5)
+})
+test('schedule return accepts the confirmed applied version or a newer one', () => {
+  assert.equal(scheduleVersionReady('9007199254740994', '9007199254740993'), true)
+  assert.equal(scheduleVersionReady('9', '9'), true)
+  assert.equal(scheduleVersionReady('9', '10'), false)
+  assert.equal(scheduleVersionReady(null, '1'), false)
+  assert.equal(scheduleVersionReady(null, null), true)
+})
 test('saved plan strings retain precision and WEIGHT/CARDIO have independent lists and totals', () => {
   const mixed = { ...routine, cardioPlacements: [{ id: OTHER, plan: cardio, deletedAt: null }] }
   const html = renderToStaticMarkup(React.createElement(RoutinePlan, { routine: mixed }))
@@ -131,7 +240,7 @@ test('START stays disabled pending the selected detail, and keeps active and unc
   assert.match(start(empty), / disabled=/)
   assert.match(empty, /이 루틴에 등록된 운동이 없어요/)
 })
-test('a new account shows one routine setup hint and keeps START disabled', () => {
+test('the legacy Home used by DEMO keeps one setup hint and a disabled START', () => {
   const html = renderToStaticMarkup(React.createElement(HomeView, {
     today: '2026-11-02', localReady: true, canStart: true,
     data: { schedule: { version: '0', assignments: [] }, summaries: [], routines: new Map() },

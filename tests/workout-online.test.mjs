@@ -958,6 +958,24 @@ test('a routine POST response loss is reconciled by the same UUID GET without cr
   assert.equal(await s.controller.saveRoutine(body),false);assert.equal(await s.controller.saveRoutine(body),true)
   assert.equal(posts,1);assert.equal(s.controller.getSnapshot().selected.id,ROUTINE);s.disconnect()
 })
+test('confirmed Home creation survives a failed routine-list read and recovers without another POST', async () => {
+  const s = setup(); await settle()
+  let posts = 0
+  s.api.routine = async () => { throw { status: 404 } }
+  s.api.createRoutine = async () => { posts++; return routine }
+  s.api.routines = async () => { throw { status: 503 } }
+  const body = { id: ROUTINE, dataGeneration: scope.dataGeneration, name: routine.name, weightPlacements: [], cardioPlacements: [] }
+  assert.equal(await s.controller.saveRoutine(body, undefined, false, true), true)
+  const failed = s.controller.getSnapshot()
+  assert.equal(failed.readIssue, true)
+  assert.equal(failed.busy, false)
+  assert.equal(failed.routineSaveRejected, false)
+  s.api.routines = async () => ({ ...scope, routines: bootstrap.routines })
+  await s.controller.refresh(false, 'overview')
+  assert.equal(s.controller.getSnapshot().issue, null)
+  assert.equal(posts, 1)
+  s.disconnect()
+})
 test('a stale routine PUT is not silently rebased and sends only the submitted expected version',async()=>{
   const s=setup();await settle();const bodies=[]
   s.api.updateRoutine=async(_scope,_id,body)=>{bodies.push(structuredClone(body));throw{status:409,code:'ROUTINE_VERSION_CONFLICT'}}

@@ -106,11 +106,11 @@ function EmptyExerciseList({ weight = false }: { weight?: boolean }) {
   </Card>
 }
 
-export function RoutineForm({ routine, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', recentApi, recentScope = null, recordsRevision = 0, memoSession, memoActive = true, memosPrepared = false, offlineMemoEditor = false, temporarySave, temporarySaved = false }: {
+export function RoutineForm({ routine, generation, exercises, manufacturers = [], busy, controller, onClose, activities = [], onSaved, homeCreation = false, managementBlocked = false, navigationKey, backLabel = '루틴 목록으로', recentApi, recentScope = null, recordsRevision = 0, memoSession, memoActive = true, memosPrepared = false, offlineMemoEditor = false, temporarySave, temporarySaved = false }: {
   temporarySave?: (content: PlanContent) => Promise<boolean>
   temporarySaved?: boolean
   recentApi?: Pick<WorkoutApi, 'recentPerformance'>; recentScope?: Scope | null; recordsRevision?: number; memoSession?: CombinationMemoSession | null; memoActive?: boolean; memosPrepared?: boolean; offlineMemoEditor?: boolean
-  activities?:CardioActivity[]; onSaved?:(id: string, name: string)=>void; managementBlocked?:boolean; routine: Routine | null; generation: string; exercises: StandardExercise[]; manufacturers?: Manufacturer[]; busy: boolean; controller: Pick<WorkoutOnlineController, 'saveRoutine' | 'removedRoutine' | 'invalidateScope'> & Partial<Pick<WorkoutOnlineController, 'getSnapshot'>>; onClose: () => void; navigationKey?: string; backLabel?: string
+  activities?:CardioActivity[]; onSaved?:(id: string, name: string, signal: AbortSignal)=>void | Promise<boolean>; homeCreation?: boolean; managementBlocked?:boolean; routine: Routine | null; generation: string; exercises: StandardExercise[]; manufacturers?: Manufacturer[]; busy: boolean; controller: Pick<WorkoutOnlineController, 'saveRoutine' | 'removedRoutine' | 'invalidateScope'> & Partial<Pick<WorkoutOnlineController, 'getSnapshot'>>; onClose: () => void; navigationKey?: string; backLabel?: string
 }) {
   const editing = routine !== null
   const temporary = temporarySave !== undefined
@@ -323,7 +323,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
       setSubmitted(body)
       validating = false
       feedback.clear()
-      confirmed = await controller.saveRoutine(body, routine?.id, !!submitted)
+      confirmed = await controller.saveRoutine(body, routine?.id, !!submitted, homeCreation)
       if (!confirmed && !abort.current.signal.aborted) {
         const outcome = controller.getSnapshot?.()
         if (outcome?.routineSaveRejected) {
@@ -376,8 +376,9 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         }
       } else await persist(body)
       if (confirmed && !abort.current.signal.aborted) {
+        const prepared = onSaved?.(id, body.name.trim(), abort.current.signal)
+        if (prepared && (!await prepared || abort.current.signal.aborted)) return
         saved.current = true
-        onSaved?.(id, body.name.trim())
         if (navigationKey) navigateBack(onClose)
         else onClose()
       }

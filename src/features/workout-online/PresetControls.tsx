@@ -100,8 +100,9 @@ export function PresetLoadingNavigation() {
 
 export type RoutineAssignmentOffer = { id: string; name: string; presetId: string; presetName: string }
 
-export function RoutineCreatedDialog({ offer, presets, open, blocked, pending, onDismiss, onAssign }: {
+export function RoutineCreatedDialog({ offer, presets, open, blocked, pending, scheduleOptional = false, onDismiss, onAssign }: {
   offer: RoutineAssignmentOffer | null; open: boolean; blocked: boolean; pending: boolean; onDismiss: () => void
+  scheduleOptional?: boolean
   presets?: SchedulePreset[]
   onAssign: (presetId: string, routineId: string) => void
 }) {
@@ -109,7 +110,7 @@ export function RoutineCreatedDialog({ offer, presets, open, blocked, pending, o
   const presetName = presets?.[index]?.name ?? offer?.presetName
 
   return offer && <ActionDialog kind="confirm" tone="success" open={open} title="루틴 생성 완료"
-    description="새 루틴을 주간 일정에 배정할까요?"
+    description={<>새 루틴을 주간 일정에 배정할까요?{scheduleOptional && <><br />일정을 배정하지 않아도 홈에서 오늘 할 루틴을 선택할 수 있어요.</>}</>}
     secondaryContent={<dl className={styles.assignmentDetails}>
       <dt>생성된 루틴</dt><dd>{offer.name}</dd>
       <dt>배정할 일정</dt><dd className={styles.assignmentPreset}><span title={presetName}>{presetName}</span>{index >= 0 && <PresetNumberBadge number={presetNumber(index)} inline />}</dd>

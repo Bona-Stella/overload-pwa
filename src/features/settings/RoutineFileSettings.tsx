@@ -44,15 +44,15 @@ type Screen = {
   onExitGuard?: (guard: RestExitGuard | null) => void
 }
 
-function useFileAction(active: boolean, onExitGuard?: Screen['onExitGuard']) {
+function useFileAction(active: boolean, onExitGuard?: Screen['onExitGuard'], confirmed?: { current: boolean }) {
   const request = useRef<AbortController | null>(null)
   const [pending, setPending] = useState(false)
   useEffect(() => () => request.current?.abort(), [])
   useEffect(() => {
     if (!active || !onExitGuard) return
-    onExitGuard(() => !request.current)
+    onExitGuard(() => !request.current || !!confirmed?.current)
     return () => onExitGuard(null)
-  }, [active, onExitGuard])
+  }, [active, onExitGuard, confirmed])
   return {
     pending,
     start() {
@@ -70,15 +70,16 @@ function useFileAction(active: boolean, onExitGuard?: Screen['onExitGuard']) {
   }
 }
 
-function FileScreen({ active, title, pending, onBack, children, fixedFooter = false }: {
+function FileScreen({ active, title, pending, onBack, children, fixedFooter = false, backLabel = '설정으로' }: {
   active: boolean; title: string; pending: boolean; onBack: () => void; children: ReactNode; fixedFooter?: boolean
+  backLabel?: string
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
   useLayoutEffect(() => {
     if (active) heading.current?.focus({ preventScroll: true })
   }, [active])
   return <section className={`${styles.page} ${fixedFooter ? commonUi.withFixedFooter : ''}`} hidden={!active} aria-label={title}>
-    <RecordSubpageHeader title={title} backLabel="설정으로" onBack={onBack} backDisabled={pending} headingRef={heading} />
+    <RecordSubpageHeader title={title} backLabel={backLabel} onBack={onBack} backDisabled={pending} headingRef={heading} />
     {children}
   </section>
 }
@@ -336,11 +337,13 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
   </>
 }
 
-export function RoutineImportSettings({ generation, importFile, refreshRoutines, onGenerationChange, ...screen }: Screen & {
+export function RoutineImportSettings({ generation, importFile, refreshRoutines, onGenerationChange, onImported, fromHome = false, ...screen }: Screen & {
   generation?: string
+  fromHome?: boolean
   importFile: (body: string, count: number, signal: AbortSignal) => Promise<RoutineFileImport>
   refreshRoutines: (signal: AbortSignal) => Promise<void>
   onGenerationChange: () => void
+  onImported?: (result: RoutineFileImport) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [draft, setDraft] = useState<RoutineFileDraft>()
@@ -350,10 +353,13 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
   const [result, setResult] = useState<RoutineFileImport>()
   const [listIssue, setListIssue] = useState(false)
   const [actionType, setActionType] = useState<'select' | 'import' | 'refresh'>('select')
-  const action = useFileAction(screen.active, screen.onExitGuard)
+  const imported = useRef(false)
+  const [closing, setClosing] = useState(false)
+  const action = useFileAction(screen.active, screen.onExitGuard, imported)
   const locked = action.pending || screen.busy
 
   const clear = () => {
+    imported.current = false
     requestId.current = undefined
     setDraft(undefined)
     setResult(undefined)
@@ -361,11 +367,18 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
     setListIssue(false)
     setIssue(undefined)
   }
+  if (closing && !screen.active && !action.pending) {
+    setClosing(false)
+    setDraft(undefined)
+    setResult(undefined)
+    setListIssue(false)
+  }
 
   const select = async (file: File) => {
     if (!generation || !screen.ready || screen.busy || !screen.current()) return
     const signal = action.start()
     if (!signal) return
+    imported.current = false
     setActionType('select')
     setIssue(undefined)
     try {
@@ -400,6 +413,8 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
       const body = routineImportBody(generation, requestId.current, draft.raw)
       const confirmed = await importFile(body, draft.routines.length, signal)
       if (signal.aborted || !screen.current()) return
+      imported.current = true
+      onImported?.(confirmed)
       setResult(confirmed)
       await refresh(signal)
     } catch (error) {
@@ -412,12 +427,13 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
   }
 
   const finish = () => {
-    if (action.pending) return
-    if (result) clear()
+    if (!result && locked) return
+    if (result) { requestId.current = undefined; setClosing(true) }
     screen.onBack()
   }
 
-  return <FileScreen active={screen.active} title="루틴 가져오기" pending={locked} onBack={finish} fixedFooter={!result}>
+  return <FileScreen active={screen.active} title="루틴 가져오기" backLabel={fromHome ? '홈으로' : undefined}
+    pending={!result && locked} onBack={finish} fixedFooter={!result}>
     {result ? <>
       <Card>
         <h2 role="status">루틴 {result.routineIds.length}개를 가져왔어요.</h2>
@@ -432,7 +448,7 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
           setActionType('refresh')
           try { await refresh(signal) } finally { action.finish(signal) }
         }}>목록 다시 불러오기</Button>} />}
-      <Button variant="primary" pending={locked} onClick={finish}>확인</Button>
+      <Button variant="primary" onClick={finish}>확인</Button>
     </> : <>
       <input type="file" accept=".json,application/json" aria-label="Overload 루틴 파일" ref={input} hidden
         onChange={event => {
