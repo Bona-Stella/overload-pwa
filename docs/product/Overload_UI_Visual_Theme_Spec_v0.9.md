@@ -1,5 +1,10 @@
 # Overload UI v0.9 — Visual Theme Specification
 
+<a id="work03-welcome-visual"></a>
+## WORK 03-A-03 / 03-B · 시작 화면
+
+승인된 공식 워드마크와 공통 Onyx 카드·아이콘·버튼·타이포그래피를 적용한다. 앱 셸 최대 520px 중앙 배치, Safe Area, 작은 화면 스크롤·글자 확대·키보드·동작 줄이기를 지원한다. 루틴 관리·운동 기록·성장 분석·디로딩의 네 합성 카드에서 기존 주간 일정 번호·요일과 순환, 세트 완료 체크·진행 표시, 성장 SVG, 디로딩 비교 표현을 공유한다. A-03의 60kg 3세트와 일반 3세트 10회/디로딩 2세트 8회 예시는 시연 값이다. 미니어처 전환이나 정지·복귀가 실제 운동 및 사용자 설정을 변경하지 않는다. [화면 동작](ui-ux.md#work03-entry-ux) · [최종 검수](../engineering/frontend.md#87-v09-적용-범위와-구현-상태) · [규격 소스](../../src/features/auth/WelcomeScreen.module.css)
+
 **기준일:** 2026-11-07 · v0.9 T02-B 개정 (기존 컬러/토큰 유지)
 
 FRONT 18의 현행 시각 규격은 [18절 메시지](#front18-feedback-visual), [19절 카드](#front18-card-visual), [20절 버튼·입력](#front18-controls-visual), [21절 선택·기능형 모달](#front18-selection-dialog-visual), [22절 타이포그래피·아이콘·레이아웃](#front18-stage8-visual)을 적용한다.
@@ -228,7 +233,7 @@ Onyx 전역 배경과 Dusty Blue `--accent`를 사용한다. 루틴에 한정된
 - 인증 화면은 Onyx 바탕과 공식 흰색 OVERLOAD 워드마크를 사용한다. 워드마크는 원본 비율을 유지하며 최대 너비 250px이다. 슬로건은 `기록하고, 더 강해지다.`다. Google 버튼, 이메일·OTP 입력과 주요 버튼의 외곽은 동일한 폭에 높이 50px, 모서리 12px, 테두리 1px로 맞춘다. 폼 간격은 12px이며 주요 버튼은 Dusty Blue, OTP 만료는 기존 오류 토큰을 사용한다. [공통 인증 화면 스타일](../../src/features/auth/LoginScreens.module.css)
 - 확인된 이메일과 Google 연결 상태는 계정 행 오른쪽의 공통 AccountStatus 체크 SVG 및 완료 토큰을 사용한다. 발급된 유효 코드의 재전송 제한은 재전송 위치의 보조 텍스트와 중립 토큰으로 표시하고, 실제 오류에는 공통 오류 안내·상세를 적용한다. 일반·디로딩 테마에 같은 규격을 적용한다.
 - 공식 앱 아이콘은 검은 바탕에 Electric Blue(`#0085FE`) O 심벌을 사용한다. 기본 및 Maskable은 각각 192·512px, Apple Touch는 180px이며 브라우저 탭은 32px PNG와 ICO를 제공한다. 별도 편집이나 모서리 마스킹 없이 승인된 원본을 배포한다. [브랜드 자산](assets/branding/README.md) · [매니페스트](../../public/manifest.webmanifest)
-- 로그인은 공식 워드마크를 사용한다. 인증 이메일은 Electric Blue 워드마크, 검은 헤더, Off White 인증번호와 최종 슬로건을 사용한다. [로그인·회원가입](../../scripts/review/otp-login-preview.html) · [최초 등록](../../scripts/review/otp-contact-enroll-preview.html) · [재인증](../../scripts/review/otp-reauth-preview.html) · [이메일 변경](../../scripts/review/otp-contact-change-preview.html) · [변경 완료 알림](../../scripts/review/security-contact-changed-preview.html)
+- 로그인은 공식 워드마크를 사용한다. 인증 이메일은 Electric Blue 워드마크, 검은 헤더, Off White 인증번호와 최종 슬로건을 사용한다. [로그인·회원가입](../../scripts/review/otp-login-preview.html) · 최초 등록(과거 Preview, WORK 02-F에서 대체) · [재인증](../../scripts/review/otp-reauth-preview.html) · [이메일 변경](../../scripts/review/otp-contact-change-preview.html) · [변경 완료 알림](../../scripts/review/security-contact-changed-preview.html)
 
 - 다섯 로컬 HTML은 승인된 파란 워드마크 PNG를 포함하며, 이미지 차단 시 OVERLOAD 대체 텍스트를 제공한다. 메일과 미리보기는 [Backend 공통 레이아웃](../../../overload-server/src/main/resources/auth-email/layout.html)과 같은 승인 문구를 사용한다. [미리보기 생성 파일](../../scripts/review/render-email-previews.mjs)
 - 상세 정보는 서버의 요청 시각과 기존 신뢰 프록시·기기 식별 계약에서 가져온다. 변경 완료 알림은 변경 전 로그인 이메일로 보내며 확정 시각과 변경 전·후 마스킹 주소를 사용한다. 확인할 수 없는 값은 **확인 불가**로 표시한다. User-Agent 원문과 위치는 표시하지 않는다. [서버 세션과 신뢰 프록시](../../../overload-server/docs/engineering/security-session.md#이메일-저장과-신뢰-프록시)

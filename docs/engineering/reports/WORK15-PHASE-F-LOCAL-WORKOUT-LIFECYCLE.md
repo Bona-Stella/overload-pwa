@@ -4,7 +4,7 @@
 
 ## 원인과 정책 정합성
 
-`FINISH` ACK를 검증한 동기화 코드가 `saveSyncLocal`로 전체 `LocalWorkout`을 다시 저장했다. 직후 상세 GET이 성공해 `saveSession`에서 종료 상태를 처리해야 진행 사본이 삭제됐다. ACK 이후 상세 GET이 실패하거나 창이 먼저 닫히면 FINISH 원본·요청·ACK가 함께 남았다. 상세 조회까지 성공해도 `sessionCopies`에는 종료된 서버 스냅샷 전체가 남았다. 확정 문서는 FINISHED·AUTO_CLOSED·편집권 상실을 확인하면 해당 진행 사본을 폐기하고 종료 기록은 서버에서 읽도록 규정한다. [확정 정책](../../product/Overload_UI_Decision_Log_v0.9.md#종료와-복구-폐기) · [세션 API](../../../../overload-server/docs/api/workout-sessions.md) · [Phase D 실제 실패](WORK15-PHASE-D-USER-REVIEW-UI.md#localhost-기존-edge-프로필의-선택-업데이트-실패) · [Phase E 보호 검사](WORK15-PHASE-E-UPDATE-PROTECTION.md)
+`FINISH` ACK를 검증한 동기화 코드가 `saveSyncLocal`로 전체 `LocalWorkout`을 다시 저장했다. 직후 상세 GET이 성공해 `saveSession`에서 종료 상태를 처리해야 진행 사본이 삭제됐다. ACK 이후 상세 GET이 실패하거나 창이 먼저 닫히면 FINISH 원본·요청·ACK가 함께 남았다. 상세 조회까지 성공해도 `sessionCopies`에는 종료된 서버 스냅샷 전체가 남았다. 확정 문서는 FINISHED·AUTO_CLOSED·편집권 상실을 확인하면 해당 진행 사본을 폐기하고 종료 기록은 서버에서 읽도록 규정한다. [확정 정책](../../product/Overload_UI_Decision_Log_v0.9.md) (해당 절의 과거 내용은 Git 이력) · [세션 API](../../../../overload-server/docs/api/workout-sessions.md) · [Phase D 실제 실패](WORK15-PHASE-D-USER-REVIEW-UI.md#localhost-기존-edge-프로필의-선택-업데이트-실패) · [Phase E 보호 검사](WORK15-PHASE-E-UPDATE-PROTECTION.md)
 
 | 기존 구현 | v0.9.11 처리 |
 | --- | --- |
@@ -36,7 +36,7 @@ Phase E의 읽기 전용 판정은 이전 설치에 남은 사본의 확정 FINI
 
 - [IndexedDB 저장과 보호](../../../src/features/workout-online/storage.ts) · [종료 정정 결과 확인](../../../src/features/workout-online/closed-controller.ts) · [운동 재확인](../../../src/features/workout-online/WorkoutWorkspace.tsx) · [앱 적용 검사](../../../src/features/auth/AuthApp.tsx)
 - [업데이트 화면](../../../src/pwa/AppUpdateBoundary.tsx) · [전환 요청](../../../src/pwa/registration.ts) · [Service Worker](../../../src/pwa/worker.js) · [쓰기 잠금과 포맷 표기](../../../src/pwa/update-write-lock.ts) · [빌드](../../../scripts/pwa-build.ts) · [릴리스 이력](../../../src/pwa/release-notes.ts) · [버전](../../../package.json) · [잠금 파일](../../../package-lock.json)
-- [실제 IndexedDB fixture](../../../tests/fixtures/task-009-5b-indexeddb.html) · [격리 브라우저 실행기](../../../tests/fixtures/run-workout-local-browser.mjs) · [필수 전환과 복원 검사](../../../tests/settings-reload.test.mjs) · [다중 창 회귀 fixture](../../../tests/work11-browser.test.mjs) · [Frontend 구현 현황](../frontend.md#12-진행-운동의-로컬-보호-및-복원) · [PWA 업데이트 정책](../pwa-updates.md#선택과-적용) · [종료와 폐기 결정](../../product/Overload_UI_Decision_Log_v0.9.md#종료와-복구-폐기) · [운동 종료 화면](../../product/ui-ux.md)
+- [실제 IndexedDB fixture](../../../tests/fixtures/task-009-5b-indexeddb.html) · [격리 브라우저 실행기](../../../tests/fixtures/run-workout-local-browser.mjs) · [필수 전환과 복원 검사](../../../tests/settings-reload.test.mjs) · [다중 창 회귀 fixture](../../../tests/work11-browser.test.mjs) · [Frontend 구현 현황](../frontend.md#12-진행-운동의-로컬-보호-및-복원) · [PWA 업데이트 정책](../pwa-updates.md#선택과-적용) · [종료와 폐기 결정](../../product/Overload_UI_Decision_Log_v0.9.md) (해당 절의 과거 내용은 Git 이력) · [운동 종료 화면](../../product/ui-ux.md)
 
 ## 집중 검증
 

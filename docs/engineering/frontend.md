@@ -595,15 +595,17 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+**현행 기준 2026-12-23 · WORK 03-B · v0.15.73.** WORK 03-A-03의 최종 시연을 승인된 제품 시작 화면에 적용했다. 신규 회원 온보딩(WORK 03-C)은 미구현·논의 대상이다. [승인 결정](../product/Overload_UI_Decision_Log_v0.9.md#work03-entry-decision) · [사용자 조작](../product/ui-ux.md#work03-entry-ux) · [검수 이력](../../scripts/review/COMMON-REVIEW.md#work-03-b-실제-시작-화면과-인증)
+
 2026-12-23 · WORK 03-B 승인된 시작 화면과 실제 인증 진입 정책을 제품 v0.15.73에 통합했다. 일반 로그인 이력(표시용 값 `overload.hasSignedIn`), 데모 직접 인증과 종료 복귀, 공통 뒤로가기·History 및 공개 문서 복귀를 기존 `AuthController`와 공통 앱 셸에 연결했다. 미니어처와 재생 상태는 시작 화면에서 로그인·문서로 이동하는 동안 정지하고 복귀 시 유지한다. 서버 API·운동 데이터·DB 스키마 변경은 없다. [인증 계약](authentication.md#work-03-b-시작-화면과-인증-진입)
 
 실제 Chromium과 별도 임시 PostgreSQL 18.6·Flyway V87에서 공개 DEMO의 운동 START·60kg 3회 1세트·FINISH, OTP 취소와 재요청 제한, 일반 인증 및 로그아웃, 데모 만료와 일반 로그인 이력별 재실행을 검증했다. 503·느린 세션 조회에서 익명 화면의 미노출, 온라인 복구, OAuth 미확인·실패 복귀, 이력 저장소 오류를 확인했다. 공통 PC에서 320·360·393·430·1280px 배치, 동작 줄이기와 독립 Preview를 확인했다. FAST의 기존 운동 상세 Chromium 초기화 및 루틴 상세 기대값 오류 두 건은 A-03과 동일하다. 외부 Google·실제 메일 및 iPhone Safari/PWA 조작은 실기기 검수 범위다. [공통 검수 결과](../../scripts/review/COMMON-REVIEW.md#work-03-b-실제-시작-화면과-인증)
 
-2026-12-23 · WORK 03-A-03 시작 화면 Preview 변경안. 주간 일정은 월요일 기준으로 한 주씩 순환하는 합성 사례다. 주간 루틴 제목과 운동 상세는 고정하고 자동 순환 아이콘 회전과 함께 주차·날짜·배정을 전환한다. 벤치 프레스 60kg 3세트를 계획·기록·분석 결과·일반 운동 기준으로 연결한다. 일반 3세트 10회와 디로딩 추천 2세트 8회 예시는 DL-40~43을 따른다. 사용자가 멈추면 시연 시간과 현재 모션을 보존하고 재생 버튼으로 이어 본다. 직접 이동하거나 마지막 장을 마치면 자동 재생 버튼을 숨긴다. 제품 진입 정책, 버전 및 실제 저장 데이터에는 영향이 없다. [검수 항목](../../scripts/review/COMMON-REVIEW.md#work-03-a-03-시작-화면-모션)
+2026-12-23 · WORK 03-A-03 시작 화면 Preview 변경안(이후 WORK 03-B에 최종 시연 적용). 주간 일정은 월요일 기준으로 한 주씩 순환하는 합성 사례다. 주간 루틴 제목과 운동 상세는 고정하고 자동 순환 아이콘 회전과 함께 주차·날짜·배정을 전환한다. 벤치 프레스 60kg 3세트를 계획·기록·분석 결과·일반 운동 기준으로 연결한다. 일반 3세트 10회와 디로딩 추천 2세트 8회 예시는 DL-40~43을 따른다. 사용자가 멈추면 시연 시간과 현재 모션을 보존하고 재생 버튼으로 이어 본다. 직접 이동하거나 마지막 장을 마치면 자동 재생 버튼을 숨긴다. 제품 진입 정책, 버전 및 실제 저장 데이터에는 영향이 없다. [검수 항목](../../scripts/review/COMMON-REVIEW.md#work-03-a-03-시작-화면-모션)
 
 첨부 증분 패치 적용 검사 및 9개 파일 SHA-256 확인 후 A-02에 반영했다. 공통 재생 아이콘과 달의 일반·디로딩 `tone`을 사용하며 `useWelcomePlayback`에서 활성 카드의 브라우저 모션과 방문 시계를 함께 정지한다. 이동 중인 기존 카드와 백그라운드에서 모션을 정지하고 새로 정렬된 장은 처음부터 시연한다. 격리 Chromium A-01·03 통과, 최종 공통 PC Chromium 시작 화면 및 기존 인증 회귀 4건 PASS. 자동 정렬 완료 시각 0·5,349·10,679·16,006ms, 마지막 자동 종료 20,994ms를 실측했다. 루틴·숫자·완료 세그먼트·성장·회복의 진행 중 정지(각 5.3초)에서 실제 애니메이션 시간, 스타일 및 표시값 동결과 재생 후 진행을 확인했다. 작은 화면, 200% 글자 확대, Safe Area, 수동·빠른 역방향 및 탭 복귀, 동작 줄이기, API·저장소 호출 차단 검사를 통과했다. TypeScript·ESLint·제품/독립 Preview 빌드 PASS, FAST는 731건 중 729건 PASS로 A-02의 운동 상세 Chromium 초기화 및 루틴 상세 기존 기대값 오류와 같다. PC·기존 CA 기반 LAN HTTPS 자산 해시 56개와 제품 파일 5개, Health UP을 확인했다. 실제 iPhone 및 최종 디자인 승인은 대기 중이다.
 
-2026-12-23 · WORK 03-A-01 디자인 초안 승인 및 WORK 03-A-02 시연 검수안. 승인된 시작 화면 배치 안에서 `WelcomeScreen`과 [`useWelcomePlayback`](../../src/features/auth/useWelcomePlayback.ts)을 연결했다. 초기 1→4 슬라이드 자동 시연은 한 번 진행하며 각 정렬 완료 후 5초를 확보한다. 직접 스와이프·점·방향키·자동 중지 버튼은 자동 진행을 종료하고 다시 진입한 슬라이드는 자체 시연을 초기 상태부터 실행한다. 동일 슬라이드 재선택은 진행 중인 상태를 유지한다. 스크롤 정렬 완료와 시연 시작을 구분하고, 백그라운드에서 시연 시간을 일시 정지하며 동작 줄이기에서는 정적인 완료 상태로 표시한다.
+2026-12-23 · WORK 03-A-01 디자인 초안 승인 및 WORK 03-A-02 시연 검수안(과거 이력, 최종 동작은 A-03·B). 승인된 시작 화면 배치 안에서 `WelcomeScreen`과 [`useWelcomePlayback`](../../src/features/auth/useWelcomePlayback.ts)을 연결했다. 초기 1→4 슬라이드 자동 시연은 한 번 진행하며 각 정렬 완료 후 5초를 확보한다. 직접 스와이프·점·방향키·자동 중지 버튼은 자동 진행을 종료하고 다시 진입한 슬라이드는 자체 시연을 초기 상태부터 실행한다. 동일 슬라이드 재선택은 진행 중인 상태를 유지한다. 스크롤 정렬 완료와 시연 시작을 구분하고, 백그라운드에서 시연 시간을 일시 정지하며 동작 줄이기에서는 정적인 완료 상태로 표시한다.
 
 루틴 일정은 공통 `PresetNumberBadge`와 `WeekDateGrid`를 사용해 WORK 02-B-04의 125ms 퇴장·125ms 진입 사이에 번호·이름·요일 배정·하단 상세를 같은 데이터로 교체한다. 운동 기록은 3세트 8→9→10회, 공통 완료 체크와 진행 세그먼트 채움, 마지막 세트 강조 순으로 진행한다. 성장 SVG는 시간 축 1·4·8주에 대응하는 경로와 현재 중량을 같은 합성 데이터에서 계산하고 원형 점과 선 채움을 그린다. 디로딩은 카드 내부 일반→Mint Sage 전환, 달 아이콘 및 비교 수치 60→50kg·3→2세트 공개를 적용한다. 실제 최초 진입·인증·API·DB 변경 없이 공통 Preview에서 최종 디자인 승인을 기다린다. [검수](../../scripts/review/COMMON-REVIEW.md#work-03-a-02-앱-시작-화면-시연-preview)
 
@@ -1028,7 +1030,7 @@ PHASE 1-03-B-02에서 카탈로그·루틴·세션·성장의 부하 의미를 �
 | 카탈로그·시연 | 공개 열람과 신규 선택의 적격성을 구분하며 신규 장비 선택은 활성 제조사를 사용합니다. UUID별 MP4 조회는 정확 일치·동일 PPL 대체와 실제 시연 운동명을 받아 기존 정사각형 영역에서 표시합니다. 전용 내부 계정은 기존 이메일 OTP 화면을 사용합니다. [시연 API](../../../overload-server/docs/api/standard-exercise-catalog.md#standard-exercise-demo-by-id) · [카탈로그 검사](../../tests/catalog-detail.test.mjs) · [전용 환경 검증](../../../overload-server/docs/engineering/local-postgresql.md#phase-1-05-local-account) |
 | 인증·계정·기기 | 이메일 OTP·Google OAuth, Google 연결·해제, 로그인 이메일 증명, 로그인 기기 조회와 원격 종료가 연결됐습니다. 현재 기기가 종료 대상이면 미전송 운동 보호를 확인합니다. [인증 연동](authentication.md) · [계정 검사](../../tests/account.test.mjs) |
 | 전체 운동 데이터 초기화·회원 탈퇴 | 각 상세에서 선택적으로 루틴을 내보낼 수 있고 현재 세션의 로그인 이메일 증명 뒤 최종 확인합니다. 초기화는 계정·로그인과 세션을 유지하며 운동 세대를 바꿉니다. 탈퇴는 계정·신원·세션을 삭제하고 브라우저에서 해당 계정 접근과 저장 데이터를 정리합니다. [초기화](#n04b-workout-reset-handoff) · [탈퇴](#n05b-account-withdrawal-handoff) · [설정 화면 검사](../../tests/settings-reload.test.mjs) · [탈퇴 검사](../../tests/account-withdrawal.test.mjs) |
-| PC·모바일·PWA | 공통 검수의 마지막 문서화된 기준은 4175 HTTP·신뢰 CA의 4176 HTTPS 및 Flyway V62입니다. 정적 앱 셸, 설치 안내, 설정 앱 재로드 및 활성 탭 재조회 경계를 적용합니다. 기존 데스크톱·모바일 Chromium 기록과 최신 iPhone Safari·설치형 PWA 및 장기 실사용 확인은 각각의 실행 근거로 판단합니다. [검수 환경](../../../overload-server/docs/engineering/test-environment.md#공통-4175) · [PWA 규칙](#11-pwa-개발-규칙) |
+| PC·모바일·PWA | 공통 검수의 현행 문서 기준은 4175 HTTP·신뢰 CA의 4176 HTTPS, PostgreSQL 18.7 및 Flyway V87입니다. 정적 앱 셸, 설치 안내, 설정 앱 재로드 및 활성 탭 재조회 경계를 적용합니다. 기존 데스크톱·모바일 Chromium 기록과 최신 iPhone Safari·설치형 PWA 및 장기 실사용 확인은 각각의 실행 근거로 판단합니다. [검수 환경](../../../overload-server/docs/engineering/test-environment.md#공통-4175) · [PWA 규칙](#11-pwa-개발-규칙) |
 
 **현행 범위.** 혼재 세션의 공통 파싱·로컬 저장·복원·동기화, 분석 설정·자격, 편성 미리보기·기간 시작, 임시 계획 관리, 운동 진입·종료, 기간 완료·취소·자동 종료·일반 복귀와 기간별 기록·통계가 연결돼 있습니다. [G6 연동](backend-ui-v0.9.md#g6-실제-연동-선행조건)
 
@@ -3009,7 +3011,7 @@ Mock은 검토 환경임을 화면에 표시하고 현실적인 합성 데이터
 
 #### 공통 4175 PWA 검수
 
-기본 공유 주소는 PC `http://127.0.0.1:4175/`, 현 검수 호스트의 사설 LAN `http://192.168.0.9:4175/`입니다. 이미 실행 중이면 `npm run review:common -- status`와 `GET /api/v1/health`를 확인해 기존 계정과 데이터를 재사용합니다. 기존 공통 검수를 시작할 때는 명시적으로 `start --port 4175 --lan 192.168.0.9`를 사용합니다. 실행 옵션·볼륨·안전 종료는 [공통 검수 실행 안내](../../scripts/review/COMMON-REVIEW.md)를 적용합니다. 과거 4173 V37 기록은 [검수 환경 이력](../../../overload-server/docs/engineering/test-environment.md#review-4173-backend)에 남겨 둡니다.
+기본 공유 주소는 PC `http://127.0.0.1:4175/`, 같은 Wi-Fi의 신뢰 CA 기반 LAN HTTPS 4176입니다. 호스트는 검수 직전 확인합니다. 이미 실행 중이면 `npm run review:common -- status`와 `GET /api/v1/health`를 확인해 기존 계정과 데이터를 재사용합니다. 시작은 명시적으로 `start --port 4175 --lan <검수 호스트 사설 IPv4>`를 사용합니다. 실행 옵션·볼륨·안전 종료는 [공통 검수 실행 안내](../../scripts/review/COMMON-REVIEW.md)를 적용합니다. 과거 4173 V37 기록은 [검수 환경 이력](../../../overload-server/docs/engineering/test-environment.md#review-4173-backend)에 남겨 둡니다.
 
 공통 게이트웨이는 프로덕션 셸과 실제 Spring을 제공하며 검수 계정의 합성 메일을 사용합니다. 변경을 허용한 시험에서는 실제 START와 snapshot ACK를 확인하고 만든 시험 데이터만 정리합니다. 새 운동이나 FINISH의 오류·중복 검증은 [격리 실행기](../../../overload-server/docs/engineering/test-environment.md#v62-자동-테스트와-일회용-브라우저-fixture)를 권장합니다. 보안 출처는 Web Locks를, 검수 주소로 구성한 LAN HTTP는 필요한 경우 [IndexedDB 편집 잠금](../../src/features/workout-local/review-lock.ts)을 사용합니다. LAN HTTP 검수와 iPhone 설치형 PWA 검수는 별도입니다. 실행 전 대상 호스트와 상태를 확인합니다. 마지막 문서화된 [공통 4175 V62 전환](../../../overload-server/docs/engineering/test-environment.md#공통-4175)과 과거 [B-05 기록](../../../overload-server/docs/engineering/test-environment.md#b05-common-review)의 시점을 구분합니다.
 

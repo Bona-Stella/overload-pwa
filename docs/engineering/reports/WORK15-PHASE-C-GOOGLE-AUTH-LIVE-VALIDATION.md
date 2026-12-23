@@ -48,6 +48,6 @@ DB 점검은 소유권 확인 후 `REPEATABLE READ READ ONLY` 트랜잭션에서
 5. **CONTACT 후보.** **설정 → 내 계정 → 대표 재인증 이메일 → Google로 등록 이메일 확인 → Google에서 이메일 확인 계속**에서 현재 OVERLOAD 계정에 연결된 같은 Google 계정을 선택한다. 마스킹된 후보가 보이고 대표 이메일은 **미등록**으로 남는지 확인한다. **후보 이메일로 등록 코드 요청**은 누르지 않는다.
 6. **다른 Google 계정 또는 취소.** 같은 CONTACT 절차에서 다른 Google 계정을 선택할 수 있으면 선택하고, 별도 시도에서는 Google 화면에서 취소하거나 앱으로 돌아온다. 현재 OVERLOAD 계정과 로그인 상태가 유지되고 잘못된 주소가 등록되지 않는지 본다. 후보가 이미 표시돼 재진입 버튼이 없으면, 코드 요청 없이 **대표 이메일 등록 취소**로 후보만 정리한 뒤 다시 시작할 수 있다. 다른 계정 선택과 취소는 정상 후보 확인과 각각 독립적으로 기록한다.
 
-후속 확인에는 성공 여부와 화면에 표시된 오류 이름이면 충분하다. 코드·쿼리·쿠키 및 전체 계정 주소는 결과에 포함할 필요가 없다. EMAIL OTP 등록·재인증·LINK·UNLINK의 실제 이메일 검수는 WORK 16에 남아 있다. [CONTACT 계약](../../../../overload-server/docs/engineering/reauthentication-email.md#google-only-최초-등록의-증명) · [PWA 인증·로그아웃 흐름](../authentication.md)
+후속 확인에는 성공 여부와 화면에 표시된 오류 이름이면 충분하다. 코드·쿼리·쿠키 및 전체 계정 주소는 결과에 포함할 필요가 없다. EMAIL OTP 등록·재인증·LINK·UNLINK의 실제 이메일 검수는 WORK 16에 남아 있다. [CONTACT 계약](../../../../overload-server/docs/engineering/reauthentication-email.md) (해당 절의 과거 내용은 Git 이력) · [PWA 인증·로그아웃 흐름](../authentication.md)
 
 이 보고서만 작성했다. 제품 코드·UI/UX·설정·앱 버전은 변경하지 않았다. 검수 환경과 브라우저 로그인 상태를 유지했고, 인증·메일 요청, DB 쓰기, 테스트·빌드·재시작 및 Git 스테이지·커밋·푸시는 수행하지 않았다.

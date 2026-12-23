@@ -1,5 +1,7 @@
 # Task 005.5 — 인증·계정 정책 및 UX 프리뷰
 
+> 역사적 Task 005.5 합성 인증 Preview 자료. 다중 수단·Google-only·별도 대표 이메일 등 이전 시나리오는 WORK 02-F의 단일 필수 이메일 및 선택 Google 계약으로 대체됐다. 현재 [인증·계정 Preview](../../scripts/review/COMMON-REVIEW.md#work-02-h-인증-preview), [WORK 03-B 제품 진입](Overload_UI_Decision_Log_v0.9.md#work03-entry-decision), [인증 구현](../engineering/authentication.md)을 사용한다.
+
 > **초기 계정 UX와 목업 기록.** 제품 흐름의 형성 배경을 보존한다. 실제 인증·계정 API 및 세션 동작은 [현행 작업별 기준](../../AGENTS.md#3-required-engineering-documents)과 [PWA 인증 지침](../engineering/authentication.md)을 사용한다.
 
 2026-10-27의 합성 목업은 사용자 1차 검토를 통과했습니다. 이 문서는 유지되는 제품 정책과 개발 프리뷰의 범위를 설명합니다.

@@ -1,6 +1,6 @@
 <div align="center">
 
-2026-12-22 · WORK 02-F-00~02. 정식 회원의 로그인·재인증 이메일 1개와 선택 Google 최대 1개를 적용했다. Google 최초 가입은 보증된 미점유 주소만 자동 등록하고, 불확실한 주소와 기존 계정 연결은 이메일 OTP로 확인한다. 기존 CONTACT와 EMAIL 다중 연결 경로를 제거했다. [계정 설정과 인증](docs/engineering/authentication.md)
+2026-12-23 · WORK 03-B · v0.15.73. 시작 화면과 실제 인증 진입을 통합했습니다. [현재 진입 정책](docs/product/Overload_UI_Decision_Log_v0.9.md#work03-entry-decision) · [인증 구현](docs/engineering/authentication.md) · [현재 개발 현황](docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)
   <h1>🏋️ overload-app</h1>
 
   <h3>꾸준한 운동을 데이터로, 성장의 과정을 기록으로.</h3>
@@ -17,9 +17,9 @@
 
   <img src="https://img.shields.io/badge/React-19.3.1-61DAFB?style=flat-square&amp;logo=react&amp;logoColor=black" alt="React">
   <img src="https://img.shields.io/badge/TypeScript-6.0.3-3178C6?style=flat-square&amp;logo=typescript&amp;logoColor=white" alt="TypeScript">
-  <img src="https://img.shields.io/badge/Vite-8.3.5-646CFF?style=flat-square&amp;logo=vite&amp;logoColor=white" alt="Vite">
+  <img src="https://img.shields.io/badge/Vite-8.4.4-646CFF?style=flat-square&amp;logo=vite&amp;logoColor=white" alt="Vite">
   <img src="https://img.shields.io/badge/PWA-App_Shell-5A0FC8?style=flat-square&amp;logo=pwa&amp;logoColor=white" alt="PWA App Shell">
-  <img src="https://img.shields.io/badge/Status-UI_v0.9_Foundation-6B7280?style=flat-square" alt="Status">
+  <img src="https://img.shields.io/badge/Status-WORK_03B_v0.15.73-6B7280?style=flat-square" alt="Status">
 </div>
 
 ---
@@ -38,6 +38,10 @@ React와 TypeScript를 기반으로 개발하며, **PWA(Progressive Web App)** �
 - **ChatGPT**에서 로컬 파일을 읽을 수 없는 경우, 작업 목표와 해당 저장소의 현황 절·기준 커밋을 붙여넣거나 첨부합니다. 관련 `AGENTS.md`와 작업에 해당하는 현행 설계·API의 절만 함께 제공하고, 필요한 경우 최신 Codex 작업 보고, 코드 일부 또는 스크린샷을 추가합니다. 두 저장소의 현황 절에서 마지막 검증과 미검증 범위를 확인할 수 있습니다. [Frontend 개발 현황](docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태) · [Backend 개발 현황](../overload-server/docs/engineering/backend.md#11-현재-개발-현황)
 - 화면·조작은 UI/UX와 연결된 Decision Log, 데이터 통신은 해당 API 계약을 가져옵니다. 스키마·실행을 다루는 작업에는 필요한 DB 자료나 테스트 환경 안내를 추가합니다. [UI/UX와 결정 적용 지점](docs/product/ui-ux.md) · [API 계약](../overload-server/docs/api/) · [ERD](../overload-server/docs/database/erd.md) · [DB 설계서](../overload-server/docs/database/schema.md) · [테스트 환경 안내](../overload-server/docs/engineering/test-environment.md)
 
+### 현재 제품 범위와 후속 작업
+
+V1 출시 전 최신 확정 설계와 [공통 개발 원칙](AGENTS.md#42-v1-출시-전-설계와-호환성)을 적용합니다. 실제 운동 수행·기록·통계·성장·디로딩, 일반 계정/기기 관리, 공개 DEMO와 시작 화면이 구현되어 있으며 적용·미검증 범위는 [개발 현황](docs/engineering/frontend.md#87-v09-적용-범위와-구현-상태)을 확인합니다. WORK 03-C는 신규 일반 회원 온보딩의 정책·디자인 논의 단계입니다. 별도 서비스 소개 웹과 WORK 04 사용 가이드는 후속 예정입니다.
+
 ### 🎯 프로젝트 목표
 
 - 빠르고 간편한 웨이트 트레이닝 기록
@@ -51,7 +55,7 @@ React와 TypeScript를 기반으로 개발하며, **PWA(Progressive Web App)** �
 
 ### PWA 빌드·배포
 
-현재 계정 화면은 표준 운동 목록·UUID 상세, 신규 웨이트·유산소 선택, 통계·기구 메모·계정 운동 설정을 사용합니다. 공통 검수의 마지막 문서화된 DB 적용은 V62입니다. 머신 하이 로우 시연은 계정별 접근을 확인하는 ExerciseDB V2 MP4 PoC입니다. [카탈로그와 시연](../overload-server/docs/api/standard-exercise-catalog.md) · [공통 검수](docs/engineering/frontend.md#review-4175)
+현재 계정 화면은 표준 운동 목록·UUID 상세, 신규 웨이트·유산소 선택, 통계·기구 메모·계정 운동 설정을 사용합니다. 공통 검수의 마지막 문서화된 DB 적용은 PostgreSQL 18.7·Flyway V87입니다. 머신 하이 로우 시연은 계정별 접근을 확인하는 ExerciseDB V2 MP4 PoC입니다. [카탈로그와 시연](../overload-server/docs/api/standard-exercise-catalog.md) · [공통 검수](docs/engineering/frontend.md#review-4175)
 
 `npm run build`가 `dist/manifest.webmanifest`, 아이콘, 빌드 파일 목록·SHA-256을 포함한 `dist/sw.js`를 생성합니다. 개발 서버에는 Service Worker를 등록하지 않습니다. 루트 경로(`/`)의 HTTPS 정적 배포가 필요합니다(검증용 loopback HTTP는 브라우저가 secure context로 취급). `/`, `/account`, `/terms`, `/privacy`를 앱 진입 HTML로 연결하고 `/api`·OAuth/인증 복귀 경로는 실제 Backend/인증 라우팅을 유지하세요. Service Worker의 오프라인 탐색 지원은 `/`와 `/account`에 적용됩니다. `/sw.js`는 JavaScript MIME·재검증 가능한 캐시 정책으로 제공해야 합니다. 해시가 있는 자산과 index를 같은 릴리스로 배포하고, 열려 있는 이전 앱을 위해 이전 자산도 유지하세요. 사용자별 HTML 주입이나 파일 변환으로 원래 빌드 바이트가 바뀌면 오프라인 준비가 실패하도록 설계했습니다.
 
@@ -391,7 +395,7 @@ http://localhost:3000
 
 ### 공통 4175 PWA 검수
 
-PC [루프백](http://127.0.0.1:4175/) 또는 같은 Wi-Fi의 [LAN](http://192.168.0.9:4175/)에서 기존 전용 계정과 공통 V62 데이터를 사용합니다. 기동·종료와 상태 확인은 [공통 검수 실행 안내](scripts/review/COMMON-REVIEW.md)를 따릅니다. 별도 Chrome의 오프라인·권한·FINISH는 [일회용 검증 환경](../overload-server/docs/engineering/test-environment.md#v62-자동-테스트와-일회용-브라우저-fixture)에서 검증합니다.
+PC [루프백](http://127.0.0.1:4175/) 또는 같은 Wi-Fi의 신뢰 CA 기반 LAN HTTPS 4176에서 기존 전용 계정과 공통 V87 데이터를 사용합니다. LAN 호스트는 실행기 상태에서 확인합니다. 기동·종료와 상태 확인은 [공통 검수 실행 안내](scripts/review/COMMON-REVIEW.md)를 따릅니다. 별도 Chrome의 오프라인·권한·FINISH는 [일회용 검증 환경](../overload-server/docs/engineering/test-environment.md#v62-자동-테스트와-일회용-브라우저-fixture)에서 검증합니다.
 
 ### Production Build
 

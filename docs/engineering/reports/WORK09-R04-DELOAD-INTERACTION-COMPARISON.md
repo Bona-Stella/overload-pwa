@@ -79,7 +79,7 @@ gzip 수치는 같은 zlib 설정으로 파일을 압축한 값이다. 일반 �
 
 Backend·DB·API 계약의 검증은 [Phase B](WORK09-PHASE-B-DELOAD-SETTINGS.md), [Phase C](WORK09-PHASE-C-DELOAD-SETTINGS-UI.md), [R01](WORK09-R01-DELOAD-SETTINGS-UI.md), [R02](WORK09-R02-DELOAD-SETTINGS-UI.md), [R03](WORK09-R03-DELOAD-SETTINGS-MOTION.md)에서 확인한 범위를 재사용했다.
 
-주요 파일은 [실제 설정 버튼·카드](../../../src/features/deload/DeloadAnalysisSettings.tsx), [터치와 전환 CSS](../../../src/features/deload/DeloadAnalysisSettings.module.css), [샘플·FLIP·계측](../../../src/features/deload/DeloadMotionComparison.tsx), [Motion 레이아웃](../../../src/features/deload/DeloadMotionLayout.tsx), [실제 앱 진입](../../../src/features/auth/AuthApp.tsx), [좌표와 전환 검사](../../../tests/common-ui-preview.test.mjs)에 있다.
+주요 파일은 [실제 설정 버튼·카드](../../../src/features/deload/DeloadAnalysisSettings.tsx), [터치와 전환 CSS](../../../src/features/deload/DeloadAnalysisSettings.module.css), 샘플·FLIP·계측 (`../../../src/features/deload/DeloadMotionComparison.tsx`, 당시 파일·Git 이력), Motion 레이아웃 (`../../../src/features/deload/DeloadMotionLayout.tsx`, 당시 파일·Git 이력), [실제 앱 진입](../../../src/features/auth/AuthApp.tsx), [좌표와 전환 검사](../../../tests/common-ui-preview.test.mjs)에 있다.
 
 기존 Windows 환경에 설치된 WebKit 실행기를 확인하지 못했다. iPhone Safari 및 홈 화면 설치형 PWA에서 열고 닫는 체감, 실제 입력, 전환 중 스크롤은 실기기 비교 검수 대기다. 제품의 기본 방식은 A이며 최종 방식과 Motion 정식 도입은 사용자 비교 이후 결정한다.
 

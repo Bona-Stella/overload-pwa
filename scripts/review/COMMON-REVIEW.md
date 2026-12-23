@@ -1,5 +1,7 @@
 # Overload 공통 검수 환경
 
+**현행 공통 검수 기록 — WORK 03-B(2026-12-23).** PC 4175 HTTP, 동일 검수 호스트의 신뢰 CA 기반 LAN HTTPS 4176, PostgreSQL 18.7·Flyway V87, 앱 v0.15.73·최소 지원 v0.15.66이다. 아래 이전 포트·주소·버전은 해당 시점 이력 또는 실행 명령 예시다. 실행 직전 실제 주소, 컨테이너, Spring Health, Flyway 및 번들·Worker를 확인한다. [WORK 03-B 검수 결과](#work-03-b-실제-시작-화면과-인증)
+
 `overload-pwa`와 `overload-server`를 같은 부모 폴더에 두고 두 저장소에서 Git Pull을 실행한다. Windows·macOS에는 Node.js 24+, npm, JDK 25, Docker Desktop의 로컬 Linux 엔진이 필요하다. npm·Gradle·Docker 이미지의 최초 다운로드에 네트워크가 필요하다. `JAVA_HOME`을 설치된 JDK 25로 설정한다. macOS에서는 `export JAVA_HOME="$(/usr/libexec/java_home -v 25)"`를 사용할 수 있다. Windows에서는 PowerShell에서 `$env:JAVA_HOME = '설치한 JDK 25 경로'`로 지정한다.
 
 공통 검수 명령은 모두 PWA 저장소 루트에서 실행한다.

@@ -21,7 +21,7 @@
 
 확정값은 흰색, 저장 전 변경값은 노란색, 단위·설명·예시는 보조 회색을 유지했다. 카드 초기화의 기본값 비교, 일괄 저장, 다른 카드의 초안 보존, 실패·충돌·응답 유실 복구를 기존 방식으로 처리한다. 조정 중에는 초안만 갱신한다. 하단의 기존 조건부 일반 모드 복귀를 사용한다.
 
-동작은 [설정 화면](../../../src/features/deload/DeloadAnalysisSettings.tsx)과 [범위 입력](../../../src/features/deload/DeloadPolicyRange.tsx), 시각 규격은 [설정 CSS](../../../src/features/deload/DeloadAnalysisSettings.module.css) 및 [설정 메인 스타일](../../../src/features/settings/SettingsMain.module.css)에 있다. [Preview Chromium 검사](../../../tests/common-ui-preview.test.mjs)는 제품 컴포넌트를 사용한다.
+동작은 [설정 화면](../../../src/features/deload/DeloadAnalysisSettings.tsx)과 범위 입력 (`../../../src/features/deload/DeloadPolicyRange.tsx`, 당시 파일·Git 이력), 시각 규격은 [설정 CSS](../../../src/features/deload/DeloadAnalysisSettings.module.css) 및 [설정 메인 스타일](../../../src/features/settings/SettingsMain.module.css)에 있다. [Preview Chromium 검사](../../../tests/common-ui-preview.test.mjs)는 제품 컴포넌트를 사용한다.
 
 ## 검증 및 배포
 

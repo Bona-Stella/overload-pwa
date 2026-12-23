@@ -20,7 +20,7 @@ v0.8.4에서 첫 펼침과 탭 제거가 겹칠 수 있었고, 높이 전환에 
 
 조회 본문은 공통 집중 화면의 하단 28px과 안전 영역을 사용한다. 편집 본문은 저장 푸터의 높이와 12px 추가 여유를 확보하며 안전 영역을 한 번 반영한다. 0px과 34px 모의 안전 영역에서 각각 67px과 101px의 푸터를 확인했다. 마지막 안내가 푸터 위까지 스크롤되는 것을 제품 셸에서 확인했다.
 
-주요 구현은 [범위 입력 DOM](../../../src/features/deload/DeloadPolicyRange.tsx), [범위 높이·클리핑 CSS](../../../src/features/deload/DeloadAnalysisSettings.module.css), [설정 화면·푸터](../../../src/features/deload/DeloadAnalysisSettings.tsx), [실제 앱 경로](../../../src/features/auth/AuthApp.tsx), [Preview 경로](../../../tests/fixtures/review/RoutinePreview.tsx)에 있다.
+주요 구현은 범위 입력 DOM (`../../../src/features/deload/DeloadPolicyRange.tsx`, 당시 파일·Git 이력), [범위 높이·클리핑 CSS](../../../src/features/deload/DeloadAnalysisSettings.module.css), [설정 화면·푸터](../../../src/features/deload/DeloadAnalysisSettings.tsx), [실제 앱 경로](../../../src/features/auth/AuthApp.tsx), [Preview 경로](../../../tests/fixtures/review/RoutinePreview.tsx)에 있다.
 
 ## Chromium 전후 계측
 
