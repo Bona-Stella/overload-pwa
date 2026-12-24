@@ -107,7 +107,9 @@ type Props = {
   visible?: boolean
   startupHome?: boolean
   deletedRecords?: ReadonlySet<string>
-  recentFinish?: { id: string; workoutDate: string; routineId: string | null }
+  recentFinish?: { id: string; workoutDate: string; routineId: string | null; performed: boolean; recordsRevision: number }
+  recordsRevision?: number
+  homeVisit?: number
   scope: Scope; routines: RoutineList['routines']; api: WorkoutApi; training: TrainingSchedule; statistics: StatisticsApi; visit: number;
   refreshKey: string; active: Session | null; sharedWorkoutBusy?: boolean; attempt: boolean; busy: boolean; localReady: boolean; localIssue?: string; issue: string | null;
   progress?: ActiveWorkoutProgress
@@ -154,23 +156,43 @@ export function HomePanel(props: Props) {
   const { schedule, protection, analysis, refresh } = training
   const [clock, setClock] = useState(() => new Date())
   const [reload, setReload] = useState(0)
+  const [visibleRevision, setVisibleRevision] = useState(0)
   const lastWeekReload = useRef(0)
   const weekFlight = useRef<AbortController | null>(null)
   const [override, setOverride] = useState<RoutineOverride | null>(null)
+  const [lastFinish, setLastFinish] = useState(props.recentFinish?.id)
+  if (lastFinish !== props.recentFinish?.id) {
+    setLastFinish(props.recentFinish?.id)
+    if (props.regularSetup && props.recentFinish?.routineId) setOverride(null)
+  }
   const [changingRoutine, setChangingRoutine] = useState(false)
   const [selectionIssue, setSelectionIssue] = useState<string | null>(null)
   const [weekly, setWeekly] = useState<{ key: string; context: string; finishId?: string; data: HomeWeek } | null>(null)
   const [weekFailed, setWeekFailed] = useState<string | null>(null)
   const [recent, setRecent] = useState<{ context: string; request: string; data?: Awaited<ReturnType<typeof loadRecent>>; failed?: boolean } | null>(null)
+  const [todayRead, setTodayRead] = useState<{ context: string; request: string; performed?: boolean; failed?: boolean; denied?: boolean } | null>(null)
   const [detailFailure, setDetailFailure] = useState<string | null>(null)
   const [details, setDetails] = useState(() => new Map<string, Routine>())
   const invalid = useRef(props.onInvalid)
   useEffect(() => { invalid.current = props.onInvalid }, [props.onInvalid])
   useEffect(() => {
     const tick = () => setClock(new Date())
+    let frame = 0
+    const recheck = () => {
+      tick()
+      if (document.visibilityState !== 'visible' || frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        if (document.visibilityState === 'visible') setVisibleRevision(revision => revision + 1)
+      })
+    }
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) recheck(); else tick() }
     const interval = window.setInterval(tick, 30000)
-    window.addEventListener('pageshow', tick); document.addEventListener('visibilitychange', tick)
-    return () => { clearInterval(interval); window.removeEventListener('pageshow', tick); document.removeEventListener('visibilitychange', tick) }
+    window.addEventListener('pageshow', restore); document.addEventListener('visibilitychange', recheck)
+    return () => {
+      clearInterval(interval); cancelAnimationFrame(frame)
+      window.removeEventListener('pageshow', restore); document.removeEventListener('visibilitychange', recheck)
+    }
   }, [])
   const zone = schedule?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const today = dateInZone(clock, zone)
@@ -186,10 +208,25 @@ export function HomePanel(props: Props) {
     : props.recentFinish
   const finishId = defaultId && recentFinish?.routineId === defaultId && recentFinish.workoutDate === today
     ? recentFinish.id : undefined
-  const requestKey = [context, schedule?.activeId, preset?.version, schedule?.appliedVersion, refreshKey, reload, finishId].join('|')
+  const returnRevision = props.regularSetup ? JSON.stringify([props.homeVisit, visibleRevision]) : ''
+  const requestKey = [context, schedule?.activeId, preset?.version, schedule?.appliedVersion, refreshKey, reload, finishId, returnRevision].join('|')
   const weekContext = JSON.stringify([context, schedule?.appliedVersion])
   const recentContext = JSON.stringify([owner, props.recentSessionScope, props.generalRecordsOnly, zone])
-  const recentRequest = JSON.stringify([recentContext, refreshKey, today, reload])
+  const recentRequest = JSON.stringify([recentContext, refreshKey, today, reload, returnRevision])
+  const effectiveProtection = protection === undefined ? training.period?.status : protection
+  const protectedView = effectiveProtection === 'ACTIVE' || effectiveProtection === 'COMPLETED'
+  const readToday = !!props.regularSetup && !!preset && !defaultId && routines.length > 0
+    && !protectedView && !props.deloadBlocked && !training.completionRestDay && !props.active && !props.attempt
+  const todayContext = JSON.stringify([owner, zone, today, props.recordsRevision])
+  const todayRequest = JSON.stringify([todayContext, refreshKey, reload, returnRevision])
+  const todayResult = todayRead?.context === todayContext ? todayRead : null
+  const todayFailed = todayResult?.request === todayRequest && todayResult.failed
+  const confirmed = props.recentFinish
+  const finishPerformed = confirmed?.workoutDate === today && confirmed.recordsRevision === props.recordsRevision
+    && confirmed.performed && !props.deletedRecords?.has(confirmed.id)
+  const todayRecorded = todayResult?.performed ?? (finishPerformed && !todayResult?.denied ? true : undefined)
+  const todayRecord = !readToday ? undefined : todayRecorded !== undefined ? (todayRecorded ? 'recorded' : 'empty')
+    : todayFailed ? 'failed' : 'pending'
   const chosenVersion = routines.find(routine => routine.id === chosenId)?.version
   const detailKey = chosenId && chosenVersion !== undefined ? routineDetailKey(scope, chosenId, chosenVersion) : null
   const detail = detailKey ? details.get(detailKey) : undefined
@@ -273,22 +310,56 @@ export function HomePanel(props: Props) {
     if (canRead && hasSchedule) readWeek()
   }, [canRead, hasSchedule, requestKey, statistics, scope])
 
-  const readRecent = useEffectEvent(() => {
-    if (recent?.request === recentRequest) return
+  const readWorkoutRecords = useEffectEvent(() => {
+    const needsRecent = recent?.request !== recentRequest
+    const needsToday = readToday && todayRead?.request !== todayRequest
+    if (!needsRecent && !needsToday) return
     const abort = new AbortController()
-    void readWithDeadline(abort.signal, signal => loadRecent(api, scope, signal, props.recentSessionScope)).then(data => {
-      if (!abort.signal.aborted) setRecent({ context: recentContext, request: recentRequest, data })
-    }).catch(error => {
+    const recentRead = needsRecent
+      ? readWithDeadline(abort.signal, signal => loadRecent(api, scope, signal, props.recentSessionScope))
+      : undefined
+    const performedRead = needsToday
+      ? readWithDeadline(abort.signal, signal => statistics.performedExercises(scope, {
+        period: { fromDate: today, toDateExclusive: addDays(today, 1) }, sessionScope: 'GENERAL', limit: 1,
+      }, signal))
+      : undefined
+    const publishRecent = (result: PromiseSettledResult<Awaited<ReturnType<typeof loadRecent>>>) => {
       if (abort.signal.aborted) return
-      if (boundaryError(error)) invalid.current(error)
+      if (result.status === 'fulfilled') {
+        setRecent({ context: recentContext, request: recentRequest, data: result.value })
+        return
+      }
+      const denied = boundaryError(result.reason) || readAccessDenied(result.reason)
+      if (boundaryError(result.reason)) invalid.current(result.reason)
       setRecent(previous => ({ context: recentContext, request: recentRequest, failed: true,
-        data: !readAccessDenied(error) && !boundaryError(error) && previous?.context === recentContext ? previous.data : undefined }))
-    })
+        data: !denied && previous?.context === recentContext ? previous.data : undefined }))
+    }
+    const publishToday = (result: PromiseSettledResult<Awaited<ReturnType<StatisticsApi['performedExercises']>>>) => {
+      if (abort.signal.aborted) return
+      if (result.status === 'fulfilled') {
+        setTodayRead({ context: todayContext, request: todayRequest, performed: result.value.items.length > 0 })
+        return
+      }
+      const denied = boundaryError(result.reason) || readAccessDenied(result.reason)
+      if (boundaryError(result.reason)) invalid.current(result.reason)
+      setTodayRead(previous => ({ context: todayContext, request: todayRequest, failed: true, denied,
+        performed: !denied && previous?.context === todayContext ? previous.performed : undefined }))
+    }
+    if (recentRead && performedRead && recent?.context === recentContext && recent.data && todayResult?.performed !== undefined) {
+      // Keep the already confirmed Home together until both fresh reads have settled.
+      void Promise.allSettled([recentRead, performedRead]).then(([rows, performed]) => {
+        publishRecent(rows)
+        publishToday(performed)
+      })
+    } else {
+      if (recentRead) void recentRead.then(value => publishRecent({ status: 'fulfilled', value }), reason => publishRecent({ status: 'rejected', reason }))
+      if (performedRead) void performedRead.then(value => publishToday({ status: 'fulfilled', value }), reason => publishToday({ status: 'rejected', reason }))
+    }
     return () => abort.abort()
   })
   useEffect(() => {
-    if (canRead) return readRecent()
-  }, [api, scope, recentRequest, canRead])
+    if (canRead) return readWorkoutRecords()
+  }, [api, statistics, scope, recentRequest, todayRequest, readToday, canRead])
   const data = useMemo(() => schedule && preset ? { summaries: routines, schedule: { version: schedule.appliedVersion ?? '0', assignments: preset.assignments },
     scheduleUnconfigured: schedule.appliedVersion === null && preset.assignments.length === 0,
     routines: new Map(detail ? [[detail.id, detail]] : []), unavailable: detailFailed && chosenId ? [chosenId] : [] } : null,
@@ -301,15 +372,14 @@ export function HomePanel(props: Props) {
   const recentRows = recentResult?.data?.filter(row => !props.deletedRecords?.has(row.id) && (!props.generalRecordsOnly || row.routineId !== null))
   const displayRecentRows = !props.recentSessionScope && !props.generalRecordsOnly && recentResult?.data?.length && !recentRows?.length ? undefined : recentRows
   useStartupReveal(!!props.startupHome && props.enabled !== false && !props.busy && !training.loading &&
-    !detailPending && (!!data || !loading) && (!!week || weekUnavailable))
-  const effectiveProtection = protection === undefined ? training.period?.status : protection
-  const protectedView = effectiveProtection === 'ACTIVE' || effectiveProtection === 'COMPLETED'
+    !detailPending && (!!data || !loading) && (!!week || weekUnavailable) && todayRecord !== 'pending')
   const staleIssue = props.routinesStale && !props.busy ? '루틴 목록을 갱신하지 못했어요.' : undefined
   const refreshIssue = props.readIssue ?? training.issue ?? staleIssue
     ?? (week && weekUnavailable ? '이번 주 일정을 새로 불러오지 못했어요.' : undefined)
+    ?? (readToday && todayFailed && todayRecorded !== undefined ? '오늘 운동 기록을 새로 불러오지 못했어요.' : undefined)
     ?? (displayRecentRows && recentResult?.failed ? '최근 운동을 모두 불러오지 못했어요.' : undefined)
   const refreshing = props.busy || training.loading || detailPending || hasSchedule && !weekUnavailable && weekly?.key !== requestKey
-    || recentResult?.request !== recentRequest
+    || recentResult?.request !== recentRequest || readToday && todayResult?.request !== todayRequest
   const settledPlan = !!data && !training.loading && !detailPending && (weekly?.key === requestKey || weekUnavailable)
   const plan = useMemo(() => ({ data, week, today, override, schedule }), [data, week, today, override, schedule])
   const [lastPlan, setLastPlan] = useState<typeof plan | null>(null)
@@ -335,10 +405,11 @@ export function HomePanel(props: Props) {
     data={shown.data} selection={{ override: shown.override, setOverride: chooseRoutine }} detailPending={!holdingPlan && detailPending}
     changingRoutine={changingRoutine} updatingPlan={holdingPlan}
     startReadIssue={props.readIssue ?? training.issue ?? staleIssue}
-    setupChecking={!!props.regularSetup && (!settledPlan && !training.issue || !!props.routinesStale && props.busy || props.routinesLoading)}
+    setupChecking={!!props.regularSetup && (!settledPlan && !holdingPlan && !training.issue || !!props.routinesStale && props.busy || props.routinesLoading)}
     setupReadyForMotion={canRead && settledPlan && !props.busy && !training.busy && !weekUnavailable && !props.deloadBlocked}
     setupWeekFailed={weekUnavailable && !week}
     week={shown.week ?? undefined} weekFailed={weekUnavailable} finishPending={finishPending} today={shown.today} loading={loading}
+    todayRecord={shown.today === today ? todayRecord : undefined}
     homeFailed={!!training.issue && !data} refreshing={refreshing}
     recentRows={displayRecentRows} recentFailed={recentResult?.failed}
     canStart={canRead && editingSupported && props.localReady && !props.readIssue && !props.routinesStale && !props.scheduleRecheck && training.canWrite && !holdingPlan && !props.deloadBlocked}
@@ -394,6 +465,7 @@ type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutB
   header?: ReactNode
   headerActions?: ReactNode
   todayCompleted?: boolean
+  todayRecord?: 'pending' | 'empty' | 'recorded' | 'failed'
   hideChooser?: boolean
   onRefresh: () => void
   presetFilter?: { presets: SchedulePreset[]; activeId: string; visit: number }
@@ -480,6 +552,12 @@ export function HomeView(props: HomeViewProps) {
     && (todayStatus === 'complete' || todayStatus === 'partial')
   // Keep a confirmed result visible while Home rechecks a just-finished default routine.
   const checkingToday = showDefaultResult && !completed && !!props.finishPending
+  const showTodayRecord = !chosenId && !restSelected && !defaultId && !noRoutines && !props.active && !props.attempt
+    && !props.action && !props.issue && !props.startReadIssue && !props.sharedWorkoutBusy && !props.deloadBlocked
+    && !props.protectedView && !recommendRest && !props.temporary && !props.scheduleRecheck
+  const recordedToday = showTodayRecord && props.todayRecord === 'recorded'
+  const checkingRecord = showTodayRecord && props.todayRecord === 'pending'
+  const todayRecordFailed = showTodayRecord && props.todayRecord === 'failed'
   const setup = props.regularSetup
   const canShowSetup = !!setup && !!data && !props.temporary && !props.active && !props.attempt && !props.action
     && !props.protectedView && !props.sharedWorkoutBusy && !props.deloadBlocked && !recommendRest && !completed && !checkingToday
@@ -499,7 +577,7 @@ export function HomeView(props: HomeViewProps) {
   const chooseFilter = (value: string) => setFilter({ context: filterContext, value })
   const restDay = recommendRest || !(noRoutines && canShowSetup) && (restSelected
     || !chosenId && !!data && (!!props.temporary || data.schedule.version !== '0'))
-  const showPlan = !restDay && !completed && !checkingToday
+  const showPlan = !restDay && !completed && !checkingToday && !recordedToday && !checkingRecord && !todayRecordFailed
   const showRoutineGuide = showPlan && !props.temporary && !chosenId && !props.detailPending
   const setupReadFailed = canShowSetup && ((showRoutineGuide || registeredOnRestDay) && (!!props.startReadIssue || noRoutines && !!props.setupWeekFailed)
     || props.scheduleRecheck === 'failed')
@@ -509,12 +587,16 @@ export function HomeView(props: HomeViewProps) {
   const emptyRoutines = setupVisible && noRoutines
   const chooseToday = setupVisible && unconfigured && !emptyRoutines
   const guideRoutineChoice = chooseToday || registeredOnRestDay && !chosenId && !restSelected && !props.detailPending && !setupReadFailed && !checkingSetup
+  const chooseAfterRecord = recordedToday && unconfigured
+  const offerFirstRoutine = emptyRoutines || noRoutines && showDefaultResult && completed && !props.active && !props.action
+    && !props.protectedView && !props.deloadBlocked && !props.sharedWorkoutBusy && !recommendRest && !props.startReadIssue
   const setupBlocked = setup?.blocked || setup?.pending
   const hideStartForRest = restDay
   const voluntaryStart = props.completionRestDay && !props.protectedView && !!overrideId
   const showStart = !(props.completionRestDay && props.protectedView) && (props.attempt || props.action === 'start'
     || (props.temporary ? props.temporary.showStart && !restSelected : voluntaryStart || !hideStartForRest && !completed && !checkingToday
-      && (!!chosenId || !!data && !props.hideChooser && !emptyRoutines && !chooseToday && !setupReadFailed)))
+      && (!!chosenId || !!data && !props.hideChooser && !emptyRoutines && !chooseToday && !setupReadFailed
+        && !recordedToday && !checkingRecord && !todayRecordFailed)))
   const checkingStart = props.action === 'start' || props.action === 'retry'
   const startLabel = checkingStart ? '확인 중' : props.attempt ? '운동 시작 상태 확인' : '운동 시작'
   const waitingToRetry = useRetryDelay(props.retryAt)
@@ -525,6 +607,7 @@ export function HomeView(props: HomeViewProps) {
   const startDisabled = !props.action && (props.busy || (props.attempt ? !props.localReady : !canStart))
   const startPending = (props.changingRoutine || (props.tabRefreshing || props.updatingPlan) && startDisabled) && !props.attempt && !props.protectedView && props.localReady && startable(chosen)
   const motionReady = props.setupReadyForMotion && props.feedbackVisible !== false && !setup?.blocked
+    && props.todayRecord !== 'recorded' && !checkingRecord && !todayRecordFailed
     && !props.startReadIssue && !props.tabRefreshing && !props.updatingPlan && !props.changingRoutine && !props.scheduleRecheck
   const startCue = routineFirst && !!overrideId && overrideId === startCueRoutine?.id && setup?.registered === startCueRoutine.registration && canShowSetup
     && showStart && !startDisabled && !startPending && !waitingToRetry
@@ -536,7 +619,7 @@ export function HomeView(props: HomeViewProps) {
   const noUsableRoutine = !!data && !data.summaries.some(hasExercises)
   const routineReadIssue = data && !completed && !checkingToday && !props.attempt && !props.protectedView && !!data.unavailable?.length &&
     (chosenId ? !chosen : noUsableRoutine) ? '루틴 구성을 불러오지 못했어요.' : null
-  const startNotice = !data || completed || checkingToday || props.attempt || props.protectedView || props.startReadIssue || routineReadIssue || recommendRest || props.temporary && restDay ? null
+  const startNotice = !data || completed || checkingToday || recordedToday || checkingRecord || todayRecordFailed || props.attempt || props.protectedView || props.startReadIssue || routineReadIssue || recommendRest || props.temporary && restDay ? null
     : chosen && !startable(chosen) ? '이 루틴에 등록된 운동이 없어요.'
     : noUsableRoutine && !firstRoutine ? '시작할 수 있는 루틴이 없어요. 루틴 탭에서 운동을 등록해 주세요.'
     : !props.localReady && !props.busy ? props.localIssue ?? null : null
@@ -583,14 +666,17 @@ export function HomeView(props: HomeViewProps) {
   const homeError = !active && !data && (props.homeFailed || !loading)
   const weekError = !overview && props.weekFailed || props.scheduleRecheck === 'failed'
   const recentError = props.recentFailed && !(props.recentRows ?? data?.recentRows)
-  const readFailed = homeError || weekError || recentError || routineReadIssue || props.refreshIssue
+  const readFailed = homeError || weekError || recentError || todayRecordFailed || routineReadIssue || props.refreshIssue
   const recovery = useReadRecoveryToast(props.feedbackVisible !== false ? 'home' : null, (props.refreshing ?? loading) ? 'pending' : readFailed ? 'failed' : data ? 'ready' : 'pending')
   const routineRecovery = useReadRecoveryToast(props.feedbackVisible !== false && chosenId ? chosenId : null, routineRefresh ? routineRefresh.failed ? 'failed' : 'pending' : chosen ? 'ready' : 'pending')
   const refresh = <RefreshButton loading={props.refreshing ?? loading} onRefresh={() => recovery.retry(props.onRefresh)} retryAt={props.retryAt}
     failure={homeError ? '홈을 불러오지 못했어요.' : weekError && !active ? '이번 주 일정을 불러오지 못했어요.' : recentError ? '최근 운동을 불러오지 못했어요.' : undefined} />
   const todayTag = showPlan ? chosen?.tag ?? chosenSummary?.tag : undefined
   const completedCard = completed && !recommendRest
-  const todayMessage = completedCard ? { title: '오늘의 운동을 완료했어요', description: '운동 기록은 기록 탭에서 확인할 수 있어요.' }
+  const scheduledRestDay = !unconfigured && todayPlan?.status === 'REST' && todayPlan.plan === null
+  const todayMessage = recordedToday ? { title: '오늘 운동을 기록했어요', description: scheduledRestDay
+    ? '오늘은 주간 일정의 휴식일이에요.' : '운동 기록은 기록 탭에서 확인할 수 있어요.' }
+    : completedCard ? { title: '오늘의 운동을 완료했어요', description: '운동 기록은 기록 탭에서 확인할 수 있어요.' }
     : restDay ? { title: '오늘은 쉬어가는 날', description: recommendRest ? '오늘까지 휴식을 권장해요.'
       : props.temporary && restSelected ? '오늘은 운동하지 않고 쉬어갑니다.'
       : setup && restSelected ? '오늘은 휴식을 선택했어요. 다른 루틴을 선택할 수 있습니다.'
@@ -599,15 +685,15 @@ export function HomeView(props: HomeViewProps) {
     <HomeHeader>{props.header}</HomeHeader>
     {props.headerActions}
     {active && props.progress && <ActiveRoutine routineName={active.initialPlan.routineName} progress={props.progress} />}
-      {!active && <Card hero className={!data || todayMessage || showRoutineGuide ? styles.today : `${styles.today} ${styles.planCard}`} aria-label="오늘의 루틴" aria-busy={checkingSetup || checkingToday || showPlan && !!props.detailPending || !data && !!loading}>
+      {!active && <Card hero className={!data || todayMessage || showRoutineGuide || checkingRecord || todayRecordFailed ? styles.today : `${styles.today} ${styles.planCard}`} aria-label="오늘의 루틴" aria-busy={checkingSetup || checkingToday || checkingRecord || showPlan && !!props.detailPending || !data && !!loading}>
         {!data ? homeError ? <ContentError embedded title="홈을 불러오지 못했어요." action={refresh} /> : <HomePlaceholder area="today" /> : <>
         <div className={styles.kicker}>
           <span>TODAY'S ROUTINE</span>{todayTag && <RoutineTag tag={todayTag} />}
           <time dateTime={today}>{today.slice(5).replace('-', '.')} {weekdays[dayOfWeek(today) - 1]}</time>
         </div>
-        {checkingSetup || checkingToday && !props.completionRestDay ? <HomePlaceholder area="today" /> :
-          setupReadFailed ? <ContentError embedded title="최신 루틴과 일정을 불러오지 못했어요." action={refresh} /> : <>
-          {todayMessage ? <div className={styles.todayState} data-today-state={completedCard ? 'complete' : 'rest'}>
+        {checkingSetup || checkingRecord || checkingToday && !props.completionRestDay ? <HomePlaceholder area="today" /> :
+          setupReadFailed || todayRecordFailed ? <ContentError embedded title={todayRecordFailed ? '오늘 운동 기록을 불러오지 못했어요.' : '최신 루틴과 일정을 불러오지 못했어요.'} action={refresh} /> : <>
+          {todayMessage ? <div className={styles.todayState} data-today-state={recordedToday ? 'recorded' : completedCard ? 'complete' : 'rest'}>
             <h2>{todayMessage.title}</h2>
             <p className="muted small">{todayMessage.description}</p>
           </div> : <h2>{chosen?.name ?? chosenSummary?.name ?? (chosenId ? '루틴 확인 필요'
@@ -616,7 +702,7 @@ export function HomeView(props: HomeViewProps) {
             : <p className={showRoutineGuide ? `muted small ${styles.routineGuideDescription}` : 'muted small'}>{chosenId ? '이 루틴의 최신 구성을 확인하지 못했습니다. 새로고침하거나 다른 루틴을 선택하세요.'
             : emptyRoutines ? '나의 운동 종목과 목표를 등록하고 운동을 시작해 보세요.'
             : chooseToday ? '주간 일정 없이도 원하는 루틴으로 운동할 수 있어요.' : '루틴 탭에서 운동과 주간 일정을 등록할 수 있습니다.'}</p>)}
-          {setup && emptyRoutines && <div className={styles.setupActions}>
+          {setup && offerFirstRoutine && <div className={styles.setupActions}>
             <Button variant="primary" data-home-setup-target="create" disabled={setupBlocked} onClick={event => setup.create(event.currentTarget)}>루틴 만들기</Button>
             <Button disabled={setupBlocked} onClick={event => setup.importFile(event.currentTarget)}>루틴 가져오기</Button>
           </div>}
@@ -642,7 +728,7 @@ export function HomeView(props: HomeViewProps) {
         {startLabel}</Button>}
       {props.feedbackVisible !== false && !checkingStart && <ErrorDetails details={props.issueDetails} />}
       {waitingToRetry && !active && <p className="muted small">안내된 대기 시간이 지나면 다시 확인할 수 있어요.</p>}
-      {!props.hideChooser && !emptyRoutines && !setupReadFailed && (data && !checkingSetup ? <ConnectedDropdown className={guideRoutineChoice ? styles.setupChooser : undefined} label={guideRoutineChoice ? '오늘 할 루틴 선택' : '오늘만 다른 루틴 선택'}>{close => {
+      {!props.hideChooser && !offerFirstRoutine && !setupReadFailed && (data && !checkingSetup && !checkingRecord ? <ConnectedDropdown className={guideRoutineChoice || chooseAfterRecord ? styles.setupChooser : undefined} label={guideRoutineChoice || chooseAfterRecord ? '오늘 할 루틴 선택' : '오늘만 다른 루틴 선택'}>{close => {
         const restOption = <button className={dropdown.item} data-dropdown-item data-description data-rest-option type="button" aria-pressed={restSelected || !!props.temporary && !chosenId} disabled={chooserLocked}
           data-button-pending={props.updatingPlan || undefined}
           onClick={() => { setStartCueRoutine(null); setOverride({ date: today, routineId: null }); close() }}>
@@ -673,7 +759,7 @@ export function HomeView(props: HomeViewProps) {
         {!restFilter && !!data.summaries.length && !candidates?.length && !props.temporary && <EmptyState embedded icon={<FeedbackIcon name="search" size={22} />} title="조건에 맞는 루틴이 없어요" />}
         {(restSelected || overrideId) && <Button variant="quiet" onClick={() => setOverride(null)}>오늘의 원래 일정으로</Button>}
       </div>}}</ConnectedDropdown> : <HomePlaceholder area="chooser" />)}
-      {setup && chooseToday && <Button className={styles.setupSchedule} variant="quiet" disabled={setupBlocked} onClick={event => setup.schedule(event.currentTarget)}>주간 일정 설정</Button>}
+      {setup && (chooseToday || chooseAfterRecord) && <Button className={styles.setupSchedule} variant="quiet" disabled={setupBlocked} onClick={event => setup.schedule(event.currentTarget)}>주간 일정 설정</Button>}
       <Card aria-label="이번 주 일정" className={styles.week} aria-busy={!calendarReady && !weekError}>
         {!calendarReady ? weekError ? <ContentError embedded title="이번 주 일정을 불러오지 못했어요." action={!homeError && refresh} /> : <HomePlaceholder area="week" /> : <>
         <div className={styles.weekTitle}>

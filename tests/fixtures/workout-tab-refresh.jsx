@@ -506,7 +506,7 @@ async function inactiveReads() {
   await measure('historyRetap', () => tap('history'))
   await measure('historyToHome', () => tap('home'))
   await measure('unchangedHomeRoundTrip', async () => { await tap('routines'); await tap('home') })
-  check('A-04 unchanged home round trip reuses its current data', homeReads(measurements.unchangedHomeRoundTrip), [0, 0])
+  check('A-04 returning Home checks recent workouts and the schedule result once', homeReads(measurements.unchangedHomeRoundTrip), [1, 1])
 
   await measure('homeToRoutinesForUpdate', () => tap('routines'))
   routineDetail = { ...routine, name: '다른 기기에서 수정된 루틴', version: (BigInt(routine.version) + 1n).toString() }

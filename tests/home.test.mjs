@@ -133,6 +133,62 @@ test('the last routine can be replaced with an applied schedule, subject to work
   assert.match(render({ overview: { plannedDays: [{ date, status: 'PLANNED', plan: routine,
     achievement: { displayStatus: 'FULL' } }] } }), /오늘의 운동을 완료했어요/)
 })
+test('an independently recorded workout replaces the empty Today card and leaves deliberate choices available', () => {
+  const date = '2026-12-23'
+  const setup = { create() {}, importFile() {}, schedule() {}, pending: false, blocked: false }
+  const data = { summaries: bootstrap.routines, schedule: { version: '0', assignments: [] },
+    scheduleUnconfigured: true, routines: new Map([[routine.id, routine]]) }
+  const render = (extra = {}, changes = {}) => renderToStaticMarkup(React.createElement(HomeView, {
+    today: date, localReady: true, canStart: true, regularSetup: setup, todayRecord: 'recorded',
+    data: { ...data, ...changes }, ...extra,
+  }))
+  assert.match(render(), /오늘 운동을 기록했어요.*운동 기록은 기록 탭에서 확인할 수 있어요/)
+  assert.match(render(), /data-dropdown-label="오늘 할 루틴 선택".*>주간 일정 설정<\/button>/)
+  assert.doesNotMatch(render(), /data-click-action="start"|계획된 웨이트 없음/)
+  const appliedRest = { plannedDays: [{ date, status: 'REST', plan: null }] }
+  assert.match(render({ overview: appliedRest }, { schedule: { version: '1', assignments: [] }, scheduleUnconfigured: false }), /오늘은 주간 일정의 휴식일이에요/)
+  const selected = render({ selection: { override: { date, routineId: routine.id }, setOverride() {} } })
+  assert.match(selected, /data-click-action="start"/)
+  assert.doesNotMatch(selected, /오늘 운동을 기록했어요|data-home-setup-target="start"/)
+  assert.match(render({ todayRecord: 'failed' }), /오늘 운동 기록을 불러오지 못했어요/)
+  assert.doesNotMatch(render({ todayRecord: 'pending' }), /오늘 할 루틴을 선택하세요|data-click-action="start"/)
+  assert.match(render({}, { summaries: [] }), /첫 루틴을 준비해 보세요.*루틴 가져오기/)
+  for (const extra of [{ active: session }, { attempt: true }, { completionRestDay: true }, { protectedView: true }, { deloadBlocked: true }])
+    assert.doesNotMatch(render(extra), /오늘 운동을 기록했어요/)
+  const assignments = [{ dayOfWeek: 3, routineId: routine.id }]
+  const applied = { schedule: { version: '1', assignments }, scheduleUnconfigured: false }
+  assert.match(render({}, applied), /data-click-action="start"/)
+  const overview = { plannedDays: [{ date, status: 'PLANNED', plan: routine, achievement: { displayStatus: 'PARTIAL' } }] }
+  assert.match(render({ overview }, applied), /오늘의 운동을 완료했어요/)
+})
+test('the recorded Today card uses rest copy only for a confirmed rest day in the applied schedule', () => {
+  const today = '2026-12-23'
+  const plan = { ...routine, id: OTHER, name: '보존된 배정 루틴', tag: null }
+  const rest = { date: today, status: 'REST', plan: null }
+  const render = (plannedDays, extra = {}) => renderToStaticMarkup(React.createElement(HomeView, {
+    today, localReady: true, canStart: true, todayRecord: 'recorded',
+    regularSetup: { create() {}, importFile() {}, schedule() {}, pending: false, blocked: false },
+    data: { summaries: bootstrap.routines, schedule: { version: '2', assignments: [] }, routines: new Map() },
+    overview: plannedDays && { plannedDays },
+    ...extra,
+  }))
+  const recordedCopy = /오늘 운동을 기록했어요.*운동 기록은 기록 탭에서 확인할 수 있어요/
+  const restCopy = /오늘은 주간 일정의 휴식일이에요/
+  assert.match(render([rest]), restCopy)
+  const preserved = render([{ date: today, status: 'PLANNED', plan, achievement: { displayStatus: 'FULL' } }])
+  assert.match(preserved, recordedCopy)
+  assert.match(preserved, /12\.23 수요일 - 보존된 배정 루틴/)
+  assert.doesNotMatch(preserved, restCopy)
+  for (const days of [[], [{ ...rest, date: '2026-12-22' }], [{ date: today, status: 'UNKNOWN', plan: null }]]) {
+    const html = render(days)
+    assert.match(html, recordedCopy)
+    assert.doesNotMatch(html, restCopy)
+  }
+  const failed = render(undefined, { weekFailed: true })
+  assert.match(failed, recordedCopy)
+  assert.match(failed, /이번 주 일정을 불러오지 못했어요/)
+  assert.doesNotMatch(failed, restCopy)
+})
 test('explicit Home re-registration offers a one-day choice and preserves the applied rest day', () => {
   const date = '2026-12-23'
   const regularSetup = { registered: routine.id, create() {}, importFile() {}, schedule() {}, pending: false, blocked: false }

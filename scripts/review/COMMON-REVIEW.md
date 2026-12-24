@@ -1,6 +1,6 @@
 # Overload 공통 검수 환경
 
-**현행 공통 검수 기록 — WORK 03-C-01~02-R02(2026-12-24).** PC 4175 HTTP, 동일 검수 호스트의 신뢰 CA 기반 LAN HTTPS 4176, PostgreSQL 18.7·Flyway V87, 앱 v0.15.76·최소 지원 v0.15.66이다. 아래 이전 포트·주소·버전은 해당 시점 이력 또는 실행 명령 예시다. 실행 직전 실제 주소, 컨테이너, Spring Health, Flyway 및 번들·Worker를 확인한다. [R02 적용 결과](#work03-c-r02-common-review)
+**현행 공통 검수 기록 — WORK 03-C-03-R02(2026-12-24).** PC 4175 HTTP, 동일 검수 호스트의 신뢰 CA 기반 LAN HTTPS 4176, PostgreSQL 18.7·Flyway V87, 앱 v0.15.79·최소 지원 v0.15.66이다. 아래 이전 포트·주소·버전은 해당 시점 이력 또는 실행 명령 예시다. 실행 직전 실제 주소, 컨테이너, Spring Health, Flyway 및 번들·Worker를 확인한다. [R02 적용 결과](#work03-c03-r02-common-review)
 
 `overload-pwa`와 `overload-server`를 같은 부모 폴더에 두고 두 저장소에서 Git Pull을 실행한다. Windows·macOS에는 Node.js 24+, npm, JDK 25, Docker Desktop의 로컬 Linux 엔진이 필요하다. npm·Gradle·Docker 이미지의 최초 다운로드에 네트워크가 필요하다. `JAVA_HOME`을 설치된 JDK 25로 설정한다. macOS에서는 `export JAVA_HOME="$(/usr/libexec/java_home -v 25)"`를 사용할 수 있다. Windows에서는 PowerShell에서 `$env:JAVA_HOME = '설치한 JDK 25 경로'`로 지정한다.
 
@@ -423,3 +423,21 @@ PC 4175의 배포된 페이지에서 Chromium 검사를 통과했다. LAN 4176�
 ### WORK 03-C-01~02-R02 홈 전환과 마지막 루틴 재등록
 
 2026-12-24 · v0.15.75에서 v0.15.76으로 교체했다. PC 4175와 LAN HTTPS 4176에서 Spring Health `UP`, Worker `d36d1b1e9838a64d16dec980`, 정적 자산 40개와 직전 진입 자산 2개, 공통 Preview 자산을 대조했다. PC Chromium에서 제어 Worker 응답과 Preview 테마 전환을 확인했다. LAN은 검수 CA를 명시해 HTTPS 응답을 확인했다. 최소 지원 v0.15.66의 선택 업데이트이며 로컬 초기화는 필요 없다. PostgreSQL 18.7·Flyway V87 및 회원·운동·세션을 비롯한 23개 테이블의 교체 전후 건수와 지문이 일치했다. [홈 전환 구현](../../docs/engineering/frontend.md#work03-home-setup-status)
+
+<a id="work03-c03-common-review"></a>
+
+### WORK 03-C-03 운동 종료 후 홈 복귀
+
+2026-12-24 · [PC 앱](http://127.0.0.1:4175/)과 [LAN HTTPS 앱](https://192.168.0.3:4176/)의 v0.15.76을 v0.15.77로 교체했다. 양쪽 Spring Health `UP`, Worker `e419cc9afd9a177bdfc441b9`, 정적 자산 40개, 공통 Preview 56개 및 직전 진입 자산 2개를 해시로 확인했다. 최소 지원 v0.15.66의 선택 업데이트이며 로컬 초기화는 필요 없다. 동일 PostgreSQL 18.7·Flyway V87의 회원·루틴·일정·운동·로그인 세션 등 26개 테이블 지문이 교체 전후 일치했다. 실제 START·FINISH 및 기록 수정·삭제 검증은 일회용 PostgreSQL에서 실행했다. 실기기 검수는 후속 WORK 03-C와 함께 진행한다. [홈 제품 동작](../../docs/product/Overload_UI_Decision_Log_v0.9.md#work03-home-record-decision)
+
+<a id="work03-c03-r01-common-review"></a>
+
+### WORK 03-C-03-R01 일반 홈 복귀 정합성
+
+2026-12-24 · [PC 앱](http://127.0.0.1:4175/)과 [LAN HTTPS 앱](https://192.168.0.3:4176/)에 v0.15.78을 반영했다. 최소 지원 v0.15.66의 선택 업데이트다. 두 주소에서 Spring Health `UP`, Worker `032828303bd64bc0f711da4e`, 정적 자산 40개, Preview 56개와 직전 진입 자산을 확인했다. 같은 PostgreSQL 18.7·Flyway V87의 26개 테이블 지문이 일치했다. 독립 로그인 브라우저의 FINISH·삭제와 홈 갱신은 일회용 환경에서 검증했다. [복귀 규격](../../docs/engineering/screen-transitions.md#work03-home-record-resume)
+
+<a id="work03-c03-r02-common-review"></a>
+
+### WORK 03-C-03-R02 일반 홈의 휴식일 안내
+
+2026-12-24 · [PC 앱](http://127.0.0.1:4175/)과 [LAN HTTPS 앱](https://192.168.0.3:4176/)에 v0.15.79를 반영했다. 최소 지원 v0.15.66의 선택 업데이트다. 두 주소에서 Spring Health `UP`, Worker `8017ea5fe68a75f8f047ad1e`, 정적 자산 40개, 공통 Preview 56개와 직전 진입 자산을 확인했다. 같은 PostgreSQL 18.7·Flyway V87에서 회원·일정·운동·인증 세션을 포함한 26개 테이블의 교체 전후 지문이 일치했다. [홈 운동 기록 안내](../../docs/product/ui-ux.md#31-홈--home)

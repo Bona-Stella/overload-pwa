@@ -748,12 +748,19 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const onEditorOpened = useCallback((session: Session) => setOpenedEditor(editorIdentity(session)), [])
   const [retainedEditor, setRetainedEditor] = useState<Session | null>(null)
   const [finishedHere, setFinishedHere] = useState<(Scope & {
-    identity: string; id: string; workoutDate: string; routineId: string | null
+    identity: string; id: string; workoutDate: string; routineId: string | null; performed: boolean; recordsRevision: number
   }) | null>(null)
   const observeSyncedSession = useCallback((server: Session, localFinish?: boolean) => {
-    if (localFinish) setFinishedHere({ identity: editorIdentity(server), id: server.id, userId: server.userId,
-      dataGeneration: server.dataGeneration, workoutDate: server.workoutDate, routineId: server.initialPlan.routineId })
     controller.observeSession(server)
+    const { detail, recordsRevision } = controller.getSnapshot()
+    if (localFinish && detail === server) {
+      const { performedSets, cardioResults } = server.snapshot.state
+      setFinishedHere({ identity: editorIdentity(server), id: server.id, userId: server.userId,
+        dataGeneration: server.dataGeneration, workoutDate: server.workoutDate, routineId: server.initialPlan.routineId,
+        performed: server.status === 'FINISHED' && !server.deloadPeriodId && !server.deletedAt
+          && (performedSets.length > 0 || cardioResults.some(result => result.status === 'COMPLETED')),
+        recordsRevision })
+    }
   }, [controller])
   const [settledSummary, setSettledSummary] = useState<string | null>(null)
   const [recordOpening, setRecordOpening] = useState<{ key: string; id: string; origin: unknown; trigger?: HTMLElement } | null>(null)
@@ -1601,8 +1608,9 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     {visible && !localSession && workoutNavigationIssue && <StatusNotice error>{workoutNavigationIssue}</StatusNotice>}
     <div ref={tab === 'home' && !activeDeloadHome ? recordList : undefined} data-tab-overview hidden={!homeVisible || activeDeloadHome || deloadDetailVisible}>{retainOnlineViews && !localOnly && (state.scope && state.data ? <HomePanel
       key={'home:' + state.scope.userId + ':' + state.scope.dataGeneration} scope={state.scope} routines={state.data.routines} api={api} training={training} statistics={statistics} visit={visit.home}
-      enabled={accountReady || preparingHome && tabReadsEnabled} visible={(!activeDeloadHome || prepareGeneral) && (homeVisible || preparingHome || homeScheduleOpen || homeImportOpen || preparingCreationHome)}
+      enabled={accountReady || preparingHome && tabReadsEnabled} visible={(!activeDeloadHome || prepareGeneral) && (homeVisible || preparingHome || homeScheduleOpen || homeImportOpen || preparingCreationHome || summary)}
       startupHome={homeVisible && !activeDeloadHome && !deloadDetailVisible} deletedRecords={state.deletedRecords} recentFinish={recentFinish ?? undefined}
+      recordsRevision={state.recordsRevision} homeVisit={visit.home + Number(preparingHome && tab !== 'home')}
       routinesStale={routinesStale} routinesLoading={state.status === 'loading'} scheduleRecheck={scheduleRecheck ?? (creationRead?.timedOut ? 'failed' : undefined)}
       regularSetup={publicDemo ? undefined : { blocked: !homeManagementReady || !navigator.onLine, pending: homeSetupPending, registered: homeSetupChoice?.id,
         create: trigger => void openHomeSetup('create', trigger), importFile: trigger => void openHomeSetup('importFile', trigger),
