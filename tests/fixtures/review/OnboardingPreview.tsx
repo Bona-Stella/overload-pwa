@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import type { AppTab } from '../../../src/app/types.ts'
@@ -30,6 +30,10 @@ import type { SettingsReviewView } from './SettingsReview.tsx'
 import { exampleFileInput, prepareOnboarding } from './onboarding-actions.ts'
 import { changeRemoteRecord, exampleFile, exampleRecord, importRoutines, initialOnboardingData, performed, workoutReads } from './onboarding-data.ts'
 import { onboardingGroups, onboardingScenarios } from './onboarding-scenarios.ts'
+import { SpotlightHome } from './SpotlightHome.tsx'
+import { SpotlightReveal } from './SpotlightGuide.tsx'
+import { guideCases, guideSteps } from './spotlight.ts'
+import type { GuideCase, Step } from './spotlight.ts'
 import type { OnboardingScenario, Screen } from './onboarding-scenarios.ts'
 import { reviewTiers } from './preview-tier.ts'
 import { mockScheduleWrite, unassignRoutine } from './preset-mock.ts'
@@ -62,14 +66,15 @@ function readScenario() {
   return new URLSearchParams(location.search).get('scenario')
 }
 
-export default function OnboardingPreview({ tier, onTier, description }: { tier: AccountTier; onTier: (tier: AccountTier) => void; description: string }) {
+export default function OnboardingPreview({ tier, onTier, description, spotlight }: { tier: AccountTier; onTier: (tier: AccountTier) => void; description: string; spotlight: boolean }) {
   const [requested, setRequested] = useState(readScenario)
   const locationScenario = useRef(requested)
   const [selected, setSelected] = useState(requested)
   const [generation, setGeneration] = useState(0)
   const [replay, setReplay] = useState(false)
-  const current = onboardingScenarios.find(scenario => scenario.id === requested)
-  const index = current ? onboardingScenarios.indexOf(current) : -1
+  const scenarios = spotlight ? guideCases : onboardingScenarios
+  const current = scenarios.find(scenario => scenario.id === requested)
+  const index = current ? scenarios.indexOf(current) : -1
   const visit = useCallback((id: string | null) => {
     locationScenario.current = id
     if (id) setSelected(id)
@@ -85,7 +90,7 @@ export default function OnboardingPreview({ tier, onTier, description }: { tier:
     })
   }, [visit])
 
-  const navigate = (id?: string) => changeScreenPath(scenarioUrl(id).href)
+  const navigate = (id?: string) => changeScreenPath(spotlight ? `?fixture=spotlight${id ? '&scenario=' + id : ''}` : scenarioUrl(id).href)
   const follow = (event: MouseEvent<HTMLAnchorElement>, id?: string) => {
     if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     event.preventDefault()
@@ -99,10 +104,24 @@ export default function OnboardingPreview({ tier, onTier, description }: { tier:
   const tierButtons = <div role="group" aria-label="검수 계정 등급" className={styles.tiers}>
     {reviewTiers.map(value => <Button key={value} aria-pressed={tier === value} onClick={() => onTier(value)}>{value}</Button>)}
   </div>
+  if (spotlight && !current) return <AppShell authenticated focused tab="home" onNavigate={() => {}}>
+    <section className={styles.catalog}>
+      <a href="?">공통 UI Preview</a>
+      <h1>첫 운동 스팟라이트 가이드</h1>
+      <p>FREE 회원의 첫 홈에서 시작합니다. 가장자리의 검수 버튼으로 단계를 다시 보거나 가이드를 숨길 수 있어요.</p>
+      <nav aria-label="가이드 검수 목록"><ul>{guideCases.map(item => <li key={item.id}>
+        <a href={`?fixture=spotlight&scenario=${item.id}`} onClick={event => follow(event, item.id)}>
+          <span>{item.number}</span> {item.title}
+        </a>
+      </li>)}</ul></nav>
+      <a href="?fixture=onboarding">{title}</a>
+    </section>
+  </AppShell>
   if (!current) return <AppShell authenticated focused tab="home" onNavigate={() => {}}>
     <section className={styles.catalog} aria-label={title}>
       <a href={`/common-ui-preview.html?tier=${tier}`}>공통 UI Preview</a>
       <h1>{title}</h1><p>{description}</p>
+      <a href="?fixture=spotlight">첫 운동 스팟라이트 가이드</a>
       {tierButtons}
       {requested && <p role="status">해당 시나리오를 찾지 못했어요. 아래 목록에서 선택해 주세요.</p>}
       <nav aria-label="시나리오 목록">
@@ -118,13 +137,15 @@ export default function OnboardingPreview({ tier, onTier, description }: { tier:
     </section>
   </AppShell>
   return <OnboardingExperience key={`${current.id}:${generation}`} scenario={current} replay={replay}
-    tierButtons={tierButtons} reset={reset} next={onboardingScenarios[index + 1] && (() => navigate(onboardingScenarios[index + 1].id))}
-    previous={onboardingScenarios[index - 1] && (() => navigate(onboardingScenarios[index - 1].id))} list={() => navigate()} />
+    guide={spotlight ? guideCases[index] : undefined} tierButtons={spotlight ? null : tierButtons} reset={reset}
+    next={scenarios[index + 1] && (() => navigate(scenarios[index + 1].id))}
+    previous={scenarios[index - 1] && (() => navigate(scenarios[index - 1].id))} list={() => navigate()} />
 }
 
-function ReviewTools({ scenario, reset, list, previous, next, available, onAction, tierButtons }: {
+function ReviewTools({ scenario, reset, list, previous, next, available, onAction, tierButtons, guide }: {
   scenario: OnboardingScenario; reset: (motion: boolean) => void; list: () => void; previous?: () => void; next?: () => void
   available: ToolAction[]; onAction: (action: ToolAction) => void; tierButtons: ReactNode
+  guide?: { step: Step | null; hidden: boolean; show: (step: Step) => void; toggle: () => void }
 }) {
   const [open, setOpen] = useState(false)
   const [hidden, setHidden] = useState(false)
@@ -145,8 +166,9 @@ function ReviewTools({ scenario, reset, list, previous, next, available, onActio
     return () => window.removeEventListener('keydown', shortcut)
   }, [])
   const run = (action: () => void) => { afterClose.current = action; setOpen(false) }
+  const address = guide ? new URL('?fixture=spotlight&scenario=' + scenario.id, location.href).href : location.href
   return <>
-    <button className={styles.handle} data-compact={hidden || undefined} type="button" aria-keyshortcuts="Alt+Shift+P"
+    <button className={styles.handle} data-guide={!!guide || undefined} data-compact={hidden || undefined} type="button" aria-keyshortcuts="Alt+Shift+P"
       aria-label={hidden ? '검수 도구 다시 표시' : '검수 도구 열기'} title="검수 도구 (Alt+Shift+P)"
       onClick={() => { setHidden(false); setOpen(true) }}><span>{hidden ? '‹' : '검수'}</span></button>
     {open && <Dialog title="Preview 검수 도구" onClose={() => setOpen(false)} onDismissed={dismiss}>
@@ -155,29 +177,52 @@ function ReviewTools({ scenario, reset, list, previous, next, available, onActio
       {tierButtons}
       <div className={styles.tools}>
         <Button onClick={() => run(list)}>시나리오 목록</Button>
-        <Button disabled={!previous} onClick={() => previous && run(previous)}>이전 단계</Button>
-        <Button disabled={!next} onClick={() => next && run(next)}>다음 단계</Button>
-        <Button onClick={() => run(() => reset(false))}>현재 단계 다시 보기</Button>
-        <Button onClick={() => run(() => reset(false))}>초기 상태로 복원</Button>
-        <Button onClick={() => run(() => reset(true))}>애니메이션 다시 재생</Button>
+        {guide ? <>
+          <Button onClick={() => run(() => guide.show(1))}>처음부터 다시 보기</Button>
+          {guideSteps.map(item => <Button key={item.step} onClick={() => run(() => guide.show(item.step))}>{item.label}</Button>)}
+          <Button onClick={() => run(() => guide.show(guide.step ?? 1))}>현재 단계 다시 보기</Button>
+          <Button onClick={() => run(() => guide.show(guide.step ?? 1))}>애니메이션 다시 재생</Button>
+          <Button onClick={() => run(guide.toggle)}>{guide.step && !guide.hidden ? '가이드 숨기기' : '가이드 표시'}</Button>
+          <Button onClick={() => run(() => reset(false))}>초기 상태로 복원</Button>
+          <a href="?fixture=onboarding&scenario=empty-home-settled">기존 홈 화면과 비교</a>
+        </> : <>
+          <Button disabled={!previous} onClick={() => previous && run(previous)}>이전 단계</Button>
+          <Button disabled={!next} onClick={() => next && run(next)}>다음 단계</Button>
+          <Button onClick={() => run(() => reset(false))}>현재 단계 다시 보기</Button>
+          <Button onClick={() => run(() => reset(false))}>초기 상태로 복원</Button>
+          <Button onClick={() => run(() => reset(true))}>애니메이션 다시 재생</Button>
+          <a href="?fixture=spotlight">첫 운동 스팟라이트 가이드</a>
+        </>}
         {available.map(action => <Button key={action} onClick={() => run(() => onAction(action))}>{actions[action]}</Button>)}
         <Button onClick={async () => {
-          try { await navigator.clipboard.writeText(location.href); setCopy('copied') }
+          try { await navigator.clipboard.writeText(address); setCopy('copied') }
           catch { setCopy('manual') }
         }}>현재 시나리오 주소 복사</Button>
         <Button onClick={() => { setOpen(false); setHidden(true) }}>검수 도구 숨기기</Button>
       </div>
       {copy === 'copied' && <p role="status">주소를 복사했어요.</p>}
-      {copy === 'manual' && <input aria-label="현재 시나리오 주소" value={location.href} readOnly onFocus={event => event.currentTarget.select()} />}
+      {copy === 'manual' && <input aria-label="현재 시나리오 주소" value={address} readOnly onFocus={event => event.currentTarget.select()} />}
     </Dialog>}
   </>
 }
 
-function OnboardingExperience({ scenario, replay, ...tools }: {
+function OnboardingExperience({ scenario, replay, guide, ...tools }: {
+  guide?: GuideCase
   scenario: OnboardingScenario; replay: boolean; reset: (motion: boolean) => void; list: () => void
   previous?: () => void; next?: () => void; tierButtons: ReactNode
 }) {
   const root = useRef<HTMLDivElement>(null)
+  const [step, setStep] = useState(guide?.step ?? null)
+  const [exitCase, setExitCase] = useState<string>()
+  const [returnReady, setReturnReady] = useState(false)
+  const [reveal, setReveal] = useState(false)
+  useLayoutEffect(() => {
+    if (!exitCase) return
+    window.scrollTo(0, 0)
+    root.current?.querySelector<HTMLElement>('[data-home-setup-target="create"]')?.focus({ preventScroll: true })
+  }, [exitCase])
+  const [hidden, setHidden] = useState(false)
+  const [run, setRun] = useState(0)
   const [data, setData] = useState(() => initialOnboardingData(scenario))
   const [remoteTarget] = useState(() => scenario.remote === 'record-change' ? data.records[0].session.id : null)
   const [screen, setScreen] = useState<Screen>(scenario.screen ?? 'home')
@@ -239,8 +284,9 @@ function OnboardingExperience({ scenario, replay, ...tools }: {
     setVisit(value => value + 1)
   })
   const finishHomeRead = useCallback((ready: boolean) => {
+    if (guide) setReturnReady(ready)
     if (ready) { const resolve = homeReady.current; homeReady.current = null; resolve?.() }
-  }, [])
+  }, [guide])
   const attachFile = useCallback((mode: 'single' | 'multiple' | 'bad-file') => {
     if (root.current) exampleFileInput(root.current, exampleFile(mode, data.publishedAssignments.length > 0 && data.routines.length === 0))
   }, [data.publishedAssignments.length, data.routines.length])
@@ -352,10 +398,29 @@ function OnboardingExperience({ scenario, replay, ...tools }: {
   }
   const trainings = useMemo(() => ({ loading: false, canWrite: true, schedule: data.schedule, refresh: clearFault }) as Parameters<typeof HomePanel>[0]['training'],
     [clearFault, data.schedule])
+  const show = (next: Step) => {
+    if (screen !== 'home' || data.routines.length || data.records.length || workout || offer) {
+      if (scenario.id === 'step-' + next) tools.reset(false)
+      else changeScreenPath(`?fixture=spotlight&scenario=step-${next}`)
+      return
+    }
+    setExitCase(undefined); setReveal(false); setStep(next); setHidden(false); setRun(value => value + 1)
+    window.scrollTo(0, 0)
+  }
+  const start = async (routine: Routine) => { setWorkout(startReview(routine, false, Date.now(), reads.sessions)); go('workout') }
   return <div ref={root} className={ready ? undefined : styles.preparing} data-onboarding-scenario={scenario.id} data-onboarding-screen={screen} data-onboarding-ready={ready}>
     {!ready && <p className={styles.preparingStatus} role="status">검수 상태를 준비하고 있어요.</p>}
     <AppShell authenticated tab={tab} onNavigate={navigate} focused={screen !== tab} routineEditor={screen === 'create'}>
-      <div hidden={screen !== 'home'}>
+      {reveal && <SpotlightReveal />}
+      {step && <SpotlightHome key={run} step={step} hidden={hidden} returnReady={returnReady} today={data.today} onStep={setStep}
+        onCreate={() => { setStep(null); openCreate('home') }} onImport={() => { setStep(null); go('import') }}
+        onStart={async routine => { setStep(null); publishRoutine(routine); await start(routine) }}
+        onClose={result => {
+          setReveal(step !== 1 && !hidden)
+          setExitCase(result)
+          setStep(null)
+        }} />}
+      <div hidden={screen !== 'home' || !!step}>
         <HomePanel scope={scope} routines={summaries} api={api} statistics={statistics} training={trainings} visible={screen === 'home' || screen === 'summary' || preparingHome}
           homeVisit={visit} visit={visit} refreshKey={String(visit)} localReady issue={null} busy={false} attempt={false}
           active={started} progress={workout ? reviewResumeProgress(workout) : undefined} recentSessionScope="GENERAL" recordsRevision={recordsRevision}
@@ -365,7 +430,7 @@ function OnboardingExperience({ scenario, replay, ...tools }: {
             workoutDate: recentFinish.workoutDate, performed: true, recordsRevision } : undefined}
           regularSetup={{ registered, blocked: hasWrite || !!offer || screen !== 'home', pending: false, create: () => openCreate('home'),
             importFile: () => go('import'), schedule: () => openSchedule() }}
-          onStart={async routine => { setWorkout(startReview(routine, false, Date.now(), reads.sessions)); go('workout') }}
+          onStart={start}
           onResume={() => go('workout')} onRetry={clearFault} onNavigate={navigate} onOpen={openRecord} onInvalid={() => {}}
           onOpenRoutine={id => { setEditing(data.routines.find(routine => routine.id === id) ?? null); go('detail') }} />
       </div>
@@ -431,7 +496,9 @@ function OnboardingExperience({ scenario, replay, ...tools }: {
       {screen === 'history' && <Card aria-label="최근 운동 기록">{reads.recent.map(row => <SessionRecordCard key={row.id} row={row} onOpen={openRecord} />)}</Card>}
       {confirmDialog}
       {setupIssue && <p role="alert" data-onboarding-error className={styles.fixtureIssue}>{setupIssue}</p>}
-      <ReviewTools scenario={scenario} available={available} onAction={runTool} {...tools} />
+      <ReviewTools scenario={guideCases.find(item => item.id === (step ? 'step-' + step : exitCase)) ?? scenario}
+        available={available} onAction={runTool} {...tools}
+        guide={guide && { step, hidden, show, toggle: () => step ? setHidden(!hidden) : show(guide.step ?? 1) }} />
     </AppShell>
   </div>
 }

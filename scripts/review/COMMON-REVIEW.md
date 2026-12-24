@@ -1,5 +1,9 @@
 # Overload 공통 검수 환경
 
+**WORK 03-C-04-R01 · 스팟라이트 Preview 보완.** [PC에서 실행](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight&scenario=start) · [LAN HTTPS에서 실행](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight&scenario=start) · [목록 조작과 종료 검수](ONBOARDING-PREVIEW.md#work-03-c-04-첫-운동-스팟라이트-가이드). 2026-12-24 실행 중인 서버에 Preview 해시 자산을 먼저 추가하고 진입 HTML을 교체했다. 새 진입 자산은 `common-ui-preview-BQXlbCpI.js`다. 두 주소에서 Health UP 및 Preview 60개 일치, 제품 파일 42개와 Worker `8017ea5fe68a75f8f047ad1e` 유지, 앱·서버 최신 v0.15.79 및 최소 v0.15.66을 확인했다. PostgreSQL 18.7·V87의 검수 대상 23개 테이블 건수와 지문은 교체 전후 동일했다.
+
+**WORK 03-C-04 · 첫 운동 스팟라이트 가이드 Preview.** [PC에서 실행](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight&scenario=start) · [iPhone에서 실행](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight&scenario=start) · [6개 상태와 조작](ONBOARDING-PREVIEW.md#work-03-c-04-첫-운동-스팟라이트-가이드). 2026-12-24에 실행 중인 공통 환경의 Preview만 갱신했다. 진입 자산은 `common-ui-preview-BhvzHTpS.js`다. 양쪽 Health UP, Preview 60개와 기존 제품 파일 42개 해시를 확인했다. 앱 v0.15.79, 최소 v0.15.66, Worker `8017ea5fe68a75f8f047ad1e`, PostgreSQL 18.7·V87의 검수 대상 23개 테이블 건수와 지문을 유지했다.
+
 **현행 공통 검수 기록 — WORK 03-C-03-R02(2026-12-24).** PC 4175 HTTP, 동일 검수 호스트의 신뢰 CA 기반 LAN HTTPS 4176, PostgreSQL 18.7·Flyway V87, 앱 v0.15.79·최소 지원 v0.15.66이다. 아래 이전 포트·주소·버전은 해당 시점 이력 또는 실행 명령 예시다. 실행 직전 실제 주소, 컨테이너, Spring Health, Flyway 및 번들·Worker를 확인한다. [R02 적용 결과](#work03-c03-r02-common-review)
 
 **WORK 03-C-P01 · 첫 운동 및 홈 상태 Preview.** 공통 UI Preview 목록에서 첫 로그인, 루틴 등록, 일정 적용, 운동 완료, 루틴 삭제 후 복구와 조회 실패를 시나리오별로 연다. [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=onboarding) · [LAN HTTPS](https://192.168.0.3:4176/common-ui-preview.html?fixture=onboarding) · [전체 시나리오와 조작·확장 안내](ONBOARDING-PREVIEW.md)

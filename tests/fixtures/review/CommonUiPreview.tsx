@@ -177,6 +177,7 @@ export default function CommonUiPreview() {
     setTier(value)
   }
   const fixture = query.get('fixture')
+  const spotlight = fixture === 'spotlight'
   useEffect(() => {
     if (fixture !== 'onboarding') return
     const restore = () => setTier(previewTier(new URLSearchParams(location.search)))
@@ -192,9 +193,9 @@ export default function CommonUiPreview() {
         : query.has('deload') ? DeloadReview : fixture === 'routine' && !work03 ? RoutinePreview
           : fixture === 'home-completion' ? HomeCompletionPreview : fixture === 'rest-audio' ? RestAudioPreview
             : query.has('errors') || query.has('errorFrame') ? ErrorUxPreview : null
-  return <AuthContext value={{ state: { ...reviewController.getSnapshot(), status: 'authenticated', userId: scope.userId, tier }, controller: reviewController }}>
-    {fixture === 'onboarding' ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}>
-      <OnboardingPreview tier={tier} onTier={selectTier} description={onboardingDescription} />
+  return <AuthContext value={{ state: { ...reviewController.getSnapshot(), status: 'authenticated', userId: scope.userId, tier: spotlight ? 'FREE' : tier }, controller: reviewController }}>
+    {fixture === 'onboarding' || spotlight ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}>
+      <OnboardingPreview tier={tier} onTier={selectTier} description={onboardingDescription} spotlight={spotlight} />
     </Suspense> : <>
     {fixture !== 'record-cards' && !query.has('updateFrame') && !query.has('errorFrame') && <div className={styles.tierBar}>
       <span id="preview-tier-label">검수 계정 등급</span>
@@ -280,6 +281,7 @@ function ComponentExamples() {
         <a href={href('authAccount=1')}>로그인·인증·계정 설정</a>
         <a href={href('fixture=welcome')}>앱 시작 화면</a>
         <a href={href('fixture=onboarding')} aria-describedby="onboarding-preview-description">첫 운동 및 홈 상태</a>
+        <a href="?fixture=spotlight">첫 운동 스팟라이트 가이드</a>
         <a href={href('errors=1')}>오류 안내·복구</a>
       </nav>
       <p id="onboarding-preview-description">{onboardingDescription}</p>

@@ -609,6 +609,10 @@ iPhone의 화면 구조를 고려합니다.
 
 **WORK 03-C-P01 · 공통 Preview.** 실제 홈·루틴·일정·운동 화면에서 82개 합성 상태를 검수한다. 홈은 `HomePanel`의 일정·기록 판정과 강조를 적용한다. 검수 진입점은 별도 공통 Preview 빌드에서 제공하며 앱 릴리스는 v0.15.79를 유지한다. [시나리오 및 검수 절차](../../scripts/review/ONBOARDING-PREVIEW.md)
 
+**WORK 03-C-04 · 스팟라이트 Preview.** [별도 검수 메뉴와 6개 직접 주소](../../scripts/review/ONBOARDING-PREVIEW.md#work-03-c-04-첫-운동-스팟라이트-가이드)에서 실제 `HomeView`에 세 가지 메모리 상태를 전달한다. 가이드 이동 중에는 기존 홈의 900ms 강조를 재생하지 않는다. 완료와 건너뛰기는 예시 상태를 버리고 기존 `HomePanel`로 복귀한다. 격리 및 공통 서버의 Chromium에서 기존 82개 상태와 대표 경로 A~E, 신규 가이드의 조작과 저장 격리를 확인했다. 제품 노출 정책과 저장 기능은 미적용이며 실제 iPhone과 디자인 최종 승인은 별도 검수 대상이다.
+
+**WORK 03-C-04-R01 · Preview 내부 분리와 복귀.** `tests/fixtures/review`의 `SpotlightGuide.tsx`와 `spotlight-position.ts`가 단계 배열과 대상 선택자로 안내·위치·포커스를 처리한다. 홈 문구와 예시 상태는 `spotlight.ts`와 `SpotlightHome.tsx`에 둔다. 선택 목록도 강조하고 2·3단계 종료 시 원래 홈의 준비 신호와 강조 해제를 확인한 뒤 배경을 밝힌다. 공통 서버 Chromium에서 82개 상태, A~E, 목록 터치와 Esc, 대상 제거·복구, 종료 프레임을 확인했다. 공통 Preview 회귀 검사 34개 중 32개가 통과했고 기존 확장 화면과 오류 안내 검사 실패 2개는 남아 있다. 제품 및 실기기 승인 범위는 유지한다.
+
 격리 Chromium과 실제 Spring·PostgreSQL에서 루틴 생성과 JSON 가져오기 각각의 START·FINISH, 마지막 루틴 삭제, 일정 저장과 동시 변경, 가져오기·일정 저장 뒤 조회 실패 및 복구를 확인했다. 공통 4175·4176은 최소 지원 v0.15.66을 유지해 v0.15.75 선택 업데이트를 제공한다. iPhone 실기기 검수와 사용자 최종 승인은 대기 중이다. [공통 실행과 적용 근거](../../scripts/review/COMMON-REVIEW.md#work03-c-r01-common-review)
 
 **2026-12-23 · WORK 03-B · v0.15.73.** WORK 03-A-03의 최종 시연을 승인된 제품 시작 화면에 적용했다. 현행 가이드는 [WORK 03-C-01~02](#work03-home-setup-status)를 따른다. [승인 결정](../product/Overload_UI_Decision_Log_v0.9.md#work03-entry-decision) · [사용자 조작](../product/ui-ux.md#work03-entry-ux) · [검수 이력](../../scripts/review/COMMON-REVIEW.md#work-03-b-실제-시작-화면과-인증)

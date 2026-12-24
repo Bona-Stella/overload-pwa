@@ -1,0 +1,133 @@
+.stage { overflow-anchor: none; }
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  padding: env(safe-area-inset-top) max(20px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(20px, env(safe-area-inset-left));
+  pointer-events: none;
+}
+.spot {
+  position: absolute;
+  left: var(--spot-x);
+  top: var(--spot-y);
+  width: var(--spot-w);
+  height: var(--spot-h);
+  border-radius: 34px;
+  box-shadow: 0 0 0 200vmax rgb(0 0 0 / 76%);
+  animation: openSpot 175ms ease-out both;
+}
+
+.spot i { position: absolute; inset: 0; border-radius: inherit; border: 1.5px solid #a8ceff; animation: fade 200ms ease-out; }
+.card {
+  position: absolute;
+  top: var(--spot-top);
+  left: var(--spot-left);
+  pointer-events: auto;
+  background: #f7f9fd;
+  color: #172438;
+  border-radius: 16px;
+  box-shadow: 0 13px 34px #0006;
+  word-break: keep-all;
+  letter-spacing: -.025em;
+  line-height: 1.4;
+  outline: none;
+  animation: arrive 205ms 25ms ease-out both;
+}
+.card::before {
+  content: '';
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  left: calc(var(--spot-arrow) - 7.5px);
+  top: -6px;
+  background: inherit;
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+.layer[data-side="above"] .card { --from: 6px; }
+.layer[data-side="above"] .card::before { top: auto; bottom: -6px; }
+.content { position: relative; max-height: inherit; overflow-y: auto; overscroll-behavior: contain; padding: 8px 19px 10px; }
+.top, .bottom { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.progress, .dots, .card button { display: flex; align-items: center; gap: 4px; }
+.progress { gap: 9px; font-size: .75rem; color: #446a9b; font-weight: 800; letter-spacing: .03em; white-space: nowrap; }
+.dots i { width: 6px; height: 6px; border-radius: 9px; background: #cdd9e9; }
+.dots i[data-past] { background: #8daed6; }
+.dots i[data-current] { width: 17px; background: #527fb7; }
+.card button {
+  padding: 0;
+  border: none;
+  background: none;
+  min-height: 44px;
+  min-width: 44px;
+  color: #526983;
+  font-weight: 700;
+  font-size: .8125rem;
+  justify-content: center;
+  touch-action: manipulation;
+}
+.card button:focus-visible { outline-color: #3368a7; }
+.card .skip { color: #5f6e83; font-size: .75rem; font-weight: 550; padding-inline-start: 8px; }
+.card h3 { margin: 6px 0 7px; font-size: 1.0625rem; letter-spacing: -.04em; font-weight: 800; }
+.card p { color: #53647a; font-size: .8125rem; line-height: 1.65; min-height: 2lh; text-wrap: balance; }
+.bottom { margin-top: 17px; border-top: 1px solid #e0e6ef; padding-top: 8px; }
+.bottom svg { width: 15px; height: 15px; stroke-width: 2.2; }
+.card .next { background: #3368a7; color: white; border-radius: 9px; min-width: 80px; padding-inline: 14px; }
+.card .next:hover { background: #29598f; }
+.card button:active:not(:disabled) { transform: scale(.97); }
+@keyframes fade { from { opacity: 0; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(var(--from, -6px)); } }
+@media (max-width: 380px) {
+  .content { padding-inline: 16px; }
+  .card h3 { font-size: 1rem; }
+}
+@media (max-height: 450px) {
+  .content { padding-block: 0 4px; }
+  .card h3 { margin: 0; }
+  .card p { line-height: 1.4; }
+  .bottom { margin-top: 4px; padding-top: 3px; }
+}
+
+.mount { position: relative; z-index: 20; animation: fade 220ms ease-out; }
+.example {
+  display: inline-block;
+  padding: 2px 6px;
+  margin-left: 6px;
+  border-radius: 6px;
+  background: #e7edf6;
+  color: #536780;
+  font-size: .6875rem;
+  font-weight: 650;
+  letter-spacing: 0;
+  vertical-align: middle;
+}
+.card [role="status"] { min-height: 0; margin-top: 6px; color: #335c8e; font-weight: 650; }
+.stage [data-dropdown-panel] {
+  max-height: min(340px, var(--dropdown-available, 340px), var(--spot-panel-limit, 340px));
+}
+.layer[data-expanded] .content { padding-block: 0; }
+.layer[data-expanded] .card { border-radius: 12px; animation: none; }
+.layer[data-expanded] .card::before, .layer[data-expanded] .content > :not(.top) { display: none; }
+.layer[data-missing], .reveal { background: rgb(0 0 0 / 76%); }
+.layer[data-missing] .spot { display: none; }
+.layer[data-missing] .card {
+  width: min(332px, 100% - 40px);
+  max-height: 80dvh;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+}
+.layer[data-missing] .card::before { display: none; }
+.layer[data-leaving] { pointer-events: auto; }
+.layer[data-leaving] .card { pointer-events: none; }
+.layer[data-leaving="cover"] .spot { animation: cover 70ms ease-in both; }
+.layer[data-leaving="cover"] .spot i, .layer[data-leaving="cover"] .card { animation: disappear 70ms ease-in both; }
+.layer[data-leaving="fade"] { animation: disappear 180ms ease-out both; }
+.reveal { position: fixed; inset: 0; z-index: 20; animation: disappear 130ms ease-out forwards; }
+@keyframes cover { from { background: transparent; } to { background: rgb(0 0 0 / 76%); } }
+@keyframes openSpot { from { background: rgb(0 0 0 / 76%); } }
+@keyframes disappear { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) {
+  .stage .mount, .stage .mount .layer, .stage .mount .layer :is(.spot, .spot i, .card) { animation: none; }
+  .reveal { display: none; }
+  .card button:active:not(:disabled) { transform: none; }
+}

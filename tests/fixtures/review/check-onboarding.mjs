@@ -141,6 +141,63 @@ const calendarStatus = label => wait(() => evaluate(`document.querySelector('[ar
 const recentRows = () => evaluate(`[...document.querySelectorAll('[aria-label="최근 운동"] [data-session-id]')]
   .map(card => ({ id: card.dataset.sessionId, version: card.dataset.sessionVersion, text: card.innerText }))`)
 
+async function checkSpotlight() {
+  const guide = '[data-guide-step]'
+  const at = step => wait(() => evaluate(`document.querySelector('[data-guide-step="${step}"] #spot-title') !== null`), 'guide ' + step)
+  const open = async id => {
+    await send('Page.navigate', { url: origin + '/common-ui-preview.html?fixture=spotlight&scenario=' + id })
+    await wait(() => evaluate(`document.querySelector('[data-onboarding-scenario="${id}"]') !== null`), id)
+  }
+  const home = async () => {
+    await wait(() => evaluate(`!document.querySelector('[data-guide-step], dialog[open]') && document.body.innerText.includes('첫 루틴을 준비해 보세요')`), 'restore home')
+    assert.doesNotMatch(await evaluate('document.body.innerText'), /가슴·삼두|운동 시작|오늘 할 루틴 선택/)
+  }
+  for (const id of ['complete', 'skip']) { await open(id); await home() }
+  for (const step of [1, 2, 3]) {
+    await open('step-' + step); await at(step)
+    assert.equal(await evaluate("document.querySelector('#spot-progress').textContent.includes('예시')"), step > 1)
+    await click('가이드 건너뛰기'); await home()
+    assert.equal(await evaluate("document.activeElement.dataset.homeSetupTarget"), 'create')
+  }
+  await open('start'); await at(1)
+  assert.equal(await evaluate(`document.querySelector('#spot-title').parentElement.querySelector('button:disabled') !== null`), true)
+  for (const step of [2, 3, 2, 1, 2, 3]) {
+    await click(step > Number(await evaluate(`document.querySelector('[data-guide-step]').dataset.guideStep`)) ? '다음' : '이전', '[role=dialog] button')
+    await at(step)
+    assert.equal(await evaluate(`document.getAnimations().some(a => a.id.startsWith('home-setup-')) || !!document.querySelector('[data-guide-step] [data-loading-skeleton]')`), false)
+  }
+  await click('완료', '[role=dialog] button'); await home()
+  await tools('처음부터 다시 보기'); await at(1)
+  await click('루틴 만들기', guide + ' button'); await screen('create')
+  await open('step-1'); await click('루틴 가져오기', guide + ' button'); await screen('import')
+  await open('step-2'); await click('오늘 할 루틴 선택', guide + ' button')
+  await wait(() => evaluate(`(() => {
+    const root = document.querySelector('[data-guide-step]')
+    const trigger = root.querySelector('[data-dropdown=content]').getBoundingClientRect()
+    const list = root.querySelector('[data-dropdown-panel]')?.getBoundingClientRect()
+    const spot = root.querySelector('[data-spotlight]')
+    const rect = spot.getBoundingClientRect()
+    return list && Math.abs(rect.top - Math.min(trigger.top, list.top) + 7) < 1 &&
+      Math.abs(rect.bottom - Math.max(trigger.bottom, list.bottom) - 7) < 1 &&
+      getComputedStyle(spot).boxShadow.includes('0.76') && !root.querySelector('#spot-title').offsetHeight &&
+      root.querySelector('[data-guide-skip]').offsetHeight >= 44 && document.querySelector('nav[data-collapsed]').inert
+  })()`), 'expanded spotlight')
+  await click(/휴식/, guide + ' [data-rest-option]')
+  await text('휴식은 예시 운동에 포함되지 않아요.')
+  await click('오늘 할 루틴 선택', guide + ' button')
+  await click('가이드 건너뛰기'); await home()
+  await open('step-2'); await click('오늘 할 루틴 선택', guide + ' button')
+  await click(/가슴·삼두/, '[data-dropdown-item]'); await at(3)
+  await text('운동은 이렇게 시작해요')
+  await click('운동 시작', guide + ' button'); await screen('workout')
+  await open('step-3'); await at(3)
+  await evaluate("document.querySelector('[data-guide-step] [data-click-action=start]').remove()")
+  await wait(() => evaluate("!document.querySelector('[data-spotlight]').getClientRects().length"), 'missing target')
+  await click('가이드 건너뛰기'); await home()
+  console.log('PASS R01: example, focus, expanded bounds, rest, list skip, updated title, missing target')
+  console.log('PASS spotlight: six entries, reverse, complete, skip, replay, create, import, select and START')
+}
+
 async function checkR01() {
   // The assertions here use the product headings and controls, independently of the scenario seed.
   await visit('create-refresh-failed')
@@ -260,12 +317,15 @@ try {
   const items = await evaluate(`[...document.querySelectorAll('nav[aria-label="시나리오 목록"] a')].map(a => ({ id: new URL(a.href).searchParams.get('scenario'), title: a.textContent.trim() }))`)
   assert.equal(items.length, 82)
   assert.equal(new Set(items.map(item => item.id)).size, items.length)
+  assert.equal(await evaluate("document.querySelectorAll('nav details').length"), 11)
+  await checkSpotlight()
   await checkR01()
   await picture('scenario-list')
   const failures = []
   if (!process.env.P01_PATHS_ONLY) for (const item of items) {
     try {
       await visit(item.id)
+      assert.equal(await evaluate("!!document.querySelector('[data-guide-step]')"), false)
       assert.equal(await evaluate(`document.querySelector('[data-onboarding-error]')?.textContent ?? null`), null)
       const seed = onboardingScenarios.find(scenario => scenario.id === item.id)
       await screen(seed.screen ?? 'home')

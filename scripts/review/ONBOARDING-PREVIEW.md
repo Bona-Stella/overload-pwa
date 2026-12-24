@@ -16,6 +16,28 @@
 
 시나리오를 추가할 때 [`onboarding-scenarios.ts`](../../tests/fixtures/review/onboarding-scenarios.ts)의 적절한 그룹에 고유 ID, 한국어 이름과 초기 데이터를 추가합니다. [`onboarding-data.ts`](../../tests/fixtures/review/onboarding-data.ts)의 메모리 응답으로 재현하고, 제품 조작이 필요한 첫 상태는 [`onboarding-actions.ts`](../../tests/fixtures/review/onboarding-actions.ts)의 조작을 사용합니다. [`check-onboarding.mjs`](../../tests/fixtures/review/check-onboarding.mjs)에서 직접 진입과 제품 조작을 검증합니다. PWA 루트에서 `node tests/fixtures/review/check-onboarding.mjs`를 실행하면 격리 HTTP Preview를, 실행 명령 뒤에 기존 PC 원점을 지정하면 해당 Preview를 검증합니다.
 
+## WORK 03-C-04 첫 운동 스팟라이트 가이드
+
+공통 UI Preview 또는 첫 운동 및 홈 상태 목록에서 **첫 운동 스팟라이트 가이드**를 선택합니다. 별도 FREE 시연이며 아래의 11개 그룹 82개 시나리오에는 자동으로 표시되지 않습니다.
+
+| 검수 상태 | PC | iPhone LAN HTTPS |
+| --- | --- | --- |
+| 검수 목록 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight) | [iPhone](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight) |
+| 전체 가이드 처음부터 실행 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight&scenario=start) | [iPhone](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight&scenario=start) |
+| STEP 1 첫 루틴 준비 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight&scenario=step-1) | [iPhone](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight&scenario=step-1) |
+| STEP 2 오늘 할 루틴 선택 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight&scenario=step-2) | [iPhone](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight&scenario=step-2) |
+| STEP 3 운동 시작 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight&scenario=step-3) | [iPhone](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight&scenario=step-3) |
+| 가이드 완료 후 원래 홈 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight&scenario=complete) | [iPhone](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight&scenario=complete) |
+| 가이드 건너뛰기 후 원래 홈 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight&scenario=skip) | [iPhone](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight&scenario=skip) |
+
+이전·다음으로 빈 홈, 예시 루틴 1개, 당일 선택을 오갑니다. 1단계에서 만들기·가져오기를 누르면 해당 검수 화면으로 이동합니다. 2·3단계에는 진행률 옆에 **예시**가 표시됩니다.
+
+2단계에서 목록을 열면 어두운 배경 위에 선택 버튼과 필터·루틴 목록이 함께 강조됩니다. 안내 본문과 이전·다음은 숨고 진행률과 건너뛰기는 남습니다. **휴식**은 짧은 안내와 함께 2단계로 돌아갑니다. **가슴·삼두**를 선택하면 3단계로 이어지며 운동 시작은 검수 메모리에서만 실행됩니다.
+
+열린 목록에서 Esc는 먼저 목록을 닫습니다. 완료·건너뛰기·가이드 Esc는 원래 빈 홈으로 돌아갑니다. R01에서는 2·3단계의 예시 선택을 어두운 상태에서 해제하고 원래 홈이 준비되면 밝기와 포커스를 복원합니다. 1단계에서는 한 번만 흐려집니다.
+
+오른쪽 위 **검수** 또는 `Alt+Shift+P`로 단계 이동, 가이드 표시·숨기기, 애니메이션 재생, 원래 홈과 비교, 현재 단계 주소 복사를 사용합니다. 가이드 숨기기는 같은 단계에서 레이어만 비교하는 기능입니다. **초기 상태로 복원**과 새로고침은 진입 주소를 다시 엽니다. 가이드 안에서 이전·다음을 누를 때마다 브라우저 방문 기록을 추가하지 않습니다. 검수 목록에서 상태를 연 뒤 뒤로가기를 누르면 목록으로 돌아갑니다.
+
 ## 전체 시나리오
 
 ### 01. 첫 로그인
