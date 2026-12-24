@@ -41,6 +41,8 @@ const ErrorUxPreview = lazy(() => import('./ErrorUxPreview.tsx'))
 const RecordCardsPreview = lazy(() => import('./RecordCardsPreview.tsx'))
 const AuthenticationReview = lazy(() => import('./AuthenticationReview.tsx'))
 const WelcomePreview = lazy(() => import('./WelcomePreview.tsx'))
+const OnboardingPreview = lazy(() => import('./OnboardingPreview.tsx'))
+const onboardingDescription = '첫 로그인부터 루틴 등록, 일정 설정, 운동 완료까지 사용자 상태별 화면을 확인합니다.'
 const refreshExamples = { success: '조회 성공', failure: '조회 실패', timeout: '응답 시간 초과' } as const
 type RefreshExample = keyof typeof refreshExamples
 
@@ -175,6 +177,12 @@ export default function CommonUiPreview() {
     setTier(value)
   }
   const fixture = query.get('fixture')
+  useEffect(() => {
+    if (fixture !== 'onboarding') return
+    const restore = () => setTier(previewTier(new URLSearchParams(location.search)))
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [fixture])
   if (fixture === 'welcome') return <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}><WelcomePreview /></Suspense>
   const work03 = query.get('work03') === '1'
   const Review = query.has('authAccount') ? AuthenticationReview : query.has('pwaAuth') ? PwaAuthReview : query.has('icons') ? IconCatalogPreview
@@ -185,6 +193,9 @@ export default function CommonUiPreview() {
           : fixture === 'home-completion' ? HomeCompletionPreview : fixture === 'rest-audio' ? RestAudioPreview
             : query.has('errors') || query.has('errorFrame') ? ErrorUxPreview : null
   return <AuthContext value={{ state: { ...reviewController.getSnapshot(), status: 'authenticated', userId: scope.userId, tier }, controller: reviewController }}>
+    {fixture === 'onboarding' ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}>
+      <OnboardingPreview tier={tier} onTier={selectTier} description={onboardingDescription} />
+    </Suspense> : <>
     {fixture !== 'record-cards' && !query.has('updateFrame') && !query.has('errorFrame') && <div className={styles.tierBar}>
       <span id="preview-tier-label">검수 계정 등급</span>
       <div className={segmented.segment} data-options="three" role="group" aria-labelledby="preview-tier-label">
@@ -192,6 +203,7 @@ export default function CommonUiPreview() {
       </div>
     </div>}
     {work03 ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}><RoutinePreview defaultTab="history" /></Suspense> : Review ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}><Review interactive={fixture === 'home-completion'} /></Suspense> : <ComponentExamples />}
+    </>}
   </AuthContext>
 }
 
@@ -267,8 +279,10 @@ function ComponentExamples() {
         <a href={href('update=1')}>앱 업데이트</a>
         <a href={href('authAccount=1')}>로그인·인증·계정 설정</a>
         <a href={href('fixture=welcome')}>앱 시작 화면</a>
+        <a href={href('fixture=onboarding')} aria-describedby="onboarding-preview-description">첫 운동 및 홈 상태</a>
         <a href={href('errors=1')}>오류 안내·복구</a>
       </nav>
+      <p id="onboarding-preview-description">{onboardingDescription}</p>
       <div className={styles.controls}>
         <a href={href('fixture=home-completion')}>홈 완료 검수</a>
         <a href={href('fixture=rest-audio')}>휴식 타이머 검수</a>

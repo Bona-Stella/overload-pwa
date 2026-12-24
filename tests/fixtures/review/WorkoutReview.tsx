@@ -31,9 +31,9 @@ import type { ReviewCardio, ReviewRecord, ReviewSession, ReviewWeight } from './
 
 type Modal = 'weight' | 'list' | 'add' | 'replace' | 'cardio' | 'end' | 'remove' | 'undo-cardio' | { undo: number }
 
-export function WorkoutReview({ session, onChange, onHome, onEnd, history, alerts, shortRest, audio, records = [], hiddenRecommendations, onDismissRecommendation, estimate = false, weightPreparation = false }: {
+export function WorkoutReview({ session, onChange, onHome, onEnd, history, alerts, shortRest, audio, records = [], hiddenRecommendations, onDismissRecommendation, estimate = false, weightPreparation = false, showReviewNote = true }: {
   session: ReviewSession; onChange: (session: ReviewSession) => void; onHome: () => void
-  estimate?: boolean; weightPreparation?: boolean
+  estimate?: boolean; weightPreparation?: boolean; showReviewNote?: boolean
   onEnd: (endedAt: number) => void; history: Session[]; records?: ReviewRecord[]; hiddenRecommendations:ReadonlySet<string>; onDismissRecommendation:(key:string)=>void; alerts: RestAlerts; shortRest: boolean; audio: ReturnType<typeof useRestAudio>
 }) {
   const [modal, setModal] = useState<Modal | null>(null)
@@ -272,7 +272,7 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
         renderPreview: next => renderExercise(exercises.findIndex(exercise => exercise.id === next), true),
         disabled: !!modal || editing, onGo: go } : undefined}
       cardioFocus={!!activity && !warmup}
-      reviewNote={<aside className="muted small" aria-label="검토용 세션">UI 검토 · 합성 데이터{shortRest ? ' · 휴식 12초 시연' : ''}</aside>}
+      reviewNote={showReviewNote && <aside className="muted small" aria-label="검토용 세션">UI 검토 · 합성 데이터{shortRest ? ' · 휴식 12초 시연' : ''}</aside>}
       workoutMs={Math.max(0, now - session.startedAt)} position={warmup ? 0 : index + 1} count={items.length}
       timerHeading={timerHeading} timerLabel={timerLabel} timer={timer}
       flash={visual.top} restScreen={visual.dim && intervalId && !editing && !modal ? { exerciseId: currentId, intervalId, seconds: remaining } : undefined}

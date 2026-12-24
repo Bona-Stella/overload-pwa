@@ -2,6 +2,10 @@
 
 **현행 공통 검수 기록 — WORK 03-C-03-R02(2026-12-24).** PC 4175 HTTP, 동일 검수 호스트의 신뢰 CA 기반 LAN HTTPS 4176, PostgreSQL 18.7·Flyway V87, 앱 v0.15.79·최소 지원 v0.15.66이다. 아래 이전 포트·주소·버전은 해당 시점 이력 또는 실행 명령 예시다. 실행 직전 실제 주소, 컨테이너, Spring Health, Flyway 및 번들·Worker를 확인한다. [R02 적용 결과](#work03-c03-r02-common-review)
 
+**WORK 03-C-P01 · 첫 운동 및 홈 상태 Preview.** 공통 UI Preview 목록에서 첫 로그인, 루틴 등록, 일정 적용, 운동 완료, 루틴 삭제 후 복구와 조회 실패를 시나리오별로 연다. [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=onboarding) · [LAN HTTPS](https://192.168.0.3:4176/common-ui-preview.html?fixture=onboarding) · [전체 시나리오와 조작·확장 안내](ONBOARDING-PREVIEW.md)
+
+**WORK 03-C-P01-R01 · 재현 정확성.** 생성 성공 뒤 조회 실패의 홈과 완료 모달, 다른 기기 기록의 독립 삭제·정정, 설정 탭과 직접 진입 첫 표시를 보완했다. 제품 v0.15.79·최소 지원 v0.15.66의 공통 Preview에서 확인한다. [변경된 시나리오](ONBOARDING-PREVIEW.md#work-03-c-p01-r01)
+
 `overload-pwa`와 `overload-server`를 같은 부모 폴더에 두고 두 저장소에서 Git Pull을 실행한다. Windows·macOS에는 Node.js 24+, npm, JDK 25, Docker Desktop의 로컬 Linux 엔진이 필요하다. npm·Gradle·Docker 이미지의 최초 다운로드에 네트워크가 필요하다. `JAVA_HOME`을 설치된 JDK 25로 설정한다. macOS에서는 `export JAVA_HOME="$(/usr/libexec/java_home -v 25)"`를 사용할 수 있다. Windows에서는 PowerShell에서 `$env:JAVA_HOME = '설치한 JDK 25 경로'`로 지정한다.
 
 공통 검수 명령은 모두 PWA 저장소 루트에서 실행한다.

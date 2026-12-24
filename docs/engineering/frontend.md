@@ -607,6 +607,8 @@ iPhone의 화면 구조를 고려합니다.
 
 **WORK 03-C-03-R02 · v0.15.79.** 일반 홈의 기록 안내는 기존 주간 Overview의 `plannedDays`에서 홈 시간대의 오늘을 확인한다. 보조 문구는 적용 일정의 명시적 `REST`와 `plan: null` 근거가 있을 때 휴식일을 안내한다. 일정 미설정, 과거 배정 계획 보존, 당일 일정 근거 미확인에서는 기록 탭을 안내한다. 이 문구와 공식 달성 표시, 달력의 상세 날짜 선택은 각각 기존 계약을 적용한다. [화면 조작](../product/ui-ux.md#31-홈--home)
 
+**WORK 03-C-P01 · 공통 Preview.** 실제 홈·루틴·일정·운동 화면에서 82개 합성 상태를 검수한다. 홈은 `HomePanel`의 일정·기록 판정과 강조를 적용한다. 검수 진입점은 별도 공통 Preview 빌드에서 제공하며 앱 릴리스는 v0.15.79를 유지한다. [시나리오 및 검수 절차](../../scripts/review/ONBOARDING-PREVIEW.md)
+
 격리 Chromium과 실제 Spring·PostgreSQL에서 루틴 생성과 JSON 가져오기 각각의 START·FINISH, 마지막 루틴 삭제, 일정 저장과 동시 변경, 가져오기·일정 저장 뒤 조회 실패 및 복구를 확인했다. 공통 4175·4176은 최소 지원 v0.15.66을 유지해 v0.15.75 선택 업데이트를 제공한다. iPhone 실기기 검수와 사용자 최종 승인은 대기 중이다. [공통 실행과 적용 근거](../../scripts/review/COMMON-REVIEW.md#work03-c-r01-common-review)
 
 **2026-12-23 · WORK 03-B · v0.15.73.** WORK 03-A-03의 최종 시연을 승인된 제품 시작 화면에 적용했다. 현행 가이드는 [WORK 03-C-01~02](#work03-home-setup-status)를 따른다. [승인 결정](../product/Overload_UI_Decision_Log_v0.9.md#work03-entry-decision) · [사용자 조작](../product/ui-ux.md#work03-entry-ux) · [검수 이력](../../scripts/review/COMMON-REVIEW.md#work-03-b-실제-시작-화면과-인증)
