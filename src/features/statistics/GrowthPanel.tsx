@@ -5,6 +5,7 @@ import { weightHistory } from '../../components/icons/record.tsx'
 import {catalogGroups} from '../workout-online/catalog-browse.ts'
 import type {CatalogGroup} from '../workout-online/catalog-browse.ts'
 import { growthChartData, growthPointGroups } from './growth-chart.ts'
+import { growthWeight } from './growth.ts'
 import type { ReactNode } from 'react'
 import { RecordChart } from './RecordChart.tsx'
 import { useRecordPreview } from './RecordDisplayContext.ts'
@@ -40,6 +41,7 @@ function GrowthPeriods({ period, pending, onChange }: { period: GrowthPeriod; pe
 }
 
 function GrowthDelta({ point, comparison = false }: { point: GrowthPoint; comparison?: boolean }) {
+  if (point.source === 'FIRST_WORKOUT') return null
   const delta = amount(point.approvedWeightKg) - amount(point.previousWeightKg)
   if (delta === 0n) return null
   const increase = delta > 0n
@@ -57,36 +59,42 @@ function GrowthCount({ count, partial = false }: { count?: number; partial?: boo
   return <span>{count===undefined?'':`${partial?'불러온 ':''}${count}건`}</span>
 }
 
-function GrowthAnalysis({ controls, latest, count, partial, zone, children }: {
-  controls?: ReactNode; latest?: GrowthPoint; count?: number; partial?: boolean; zone: string; children: ReactNode
+function GrowthAnalysis({ controls, points, partial, zone, children }: {
+  controls?: ReactNode; points?: GrowthPoint[]; partial?: boolean; zone: string; children: ReactNode
 }) {
+  const approvals = points?.filter(point => point.source !== 'FIRST_WORKOUT')
+  const latest = approvals?.[0] ?? points?.[0]
+  const load = latest?.loadSemantics === 'ASSISTANCE' ? '보조 중량' : '중량'
+  const first = latest?.source === 'FIRST_WORKOUT'
   return <Card>
-    <div className={styles.heading}><h2>성장 분석</h2><span>공식 승인 중량</span></div>
+    <div className={styles.heading}><h2>성장 분석</h2><span>첫 기록 · 승인 중량</span></div>
     {controls}
     <div className={styles.summary}>
       <div className={styles.latestRow}>
         <div className={styles.latest}>
-          <span>{latest?.loadSemantics === 'ASSISTANCE' ? '최신 공식 승인 보조 중량' : '최신 공식 승인 중량'}</span>
-          <strong className="growth-latest">{latest?<>{latest.approvedWeightKg}<small>kg</small></>:count !== undefined && '기록 없음'}</strong>
-          {latest&&<time dateTime={latest.occurredAt}>최근 승인 · {new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric',timeZone:zone}).format(new Date(latest.occurredAt))}</time>}
+          <span>{first ? '첫 운동 기록' : '최신 공식 승인'} {load}</span>
+          <strong className="growth-latest">{latest?<>{growthWeight(latest)}<small>kg</small></>:points && '기록 없음'}</strong>
+          {latest&&<time dateTime={latest.occurredAt}>{first ? '첫 운동' : '최근 승인'} · {new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric',timeZone:zone}).format(new Date(latest.occurredAt))}</time>}
         </div>
         {latest&&<GrowthDelta point={latest} comparison />}
       </div>
       <div className={styles.countRow}>
         <span><Icon icon={weightHistory} />승인 중량 변경</span>
-        <GrowthCount count={count} partial={partial} />
+        <GrowthCount count={approvals?.length} partial={partial} />
       </div>
     </div>
     {children}
-    <p className="muted small">공식 승인 중량만 성장 그래프에 반영하며 일반 운동 세트와 디로딩 중량은 포함하지 않습니다.</p>
+    <p className="muted small">루틴별 첫 기록은 그 운동을 처음 한 날 완료한 가장 무거운 중량(보조 중량은 가장 적은 값)입니다. 이후에는 공식 승인 중량만 성장 그래프에 반영하며 일반 운동 세트와 디로딩 중량은 포함하지 않습니다.</p>
   </Card>
 }
 
 function GrowthChartSection({ points, zone }: { points: GrowthPoint[]; zone: string }) {
   const weightLabel = points[0]?.loadSemantics === 'ASSISTANCE' ? '보조 중량' : '중량'
   return <section className={styles.chart} aria-label={weightLabel + ' 변화 그래프'}>
-    <div className={styles.heading}><h3>{weightLabel} 변화 그래프</h3>{points.length>0&&<span className={styles.legend}>승인 {weightLabel}</span>}</div>
-    <p className="muted small">공식 승인 기록 기준 · kg</p>
+    <div className={styles.heading}><h3>{weightLabel} 변화 그래프</h3>{points.length>0&&<span className={styles.legends}>
+      {points.some(point => point.source === 'FIRST_WORKOUT') && <span className={styles.legend} data-start>첫 기록</span>}
+      <span className={styles.legend}>승인 {weightLabel}</span></span>}</div>
+    <p className="muted small">첫 운동 기록과 공식 승인 기준 · kg</p>
     <GrowthGraph points={points} zone={zone} />
   </section>
 }
@@ -95,7 +103,7 @@ function GrowthHistoryCard({ points, name, zone, onOpen, partial = false }: {
   points: GrowthPoint[]; name: string; zone: string; onOpen: (id: string) => void; partial?: boolean
 }) {
   return <Card className={styles.historyCard}>
-    <div className={styles.heading}><h2>승인 중량 변경 이력</h2><GrowthCount count={points.length} partial={partial} /></div>
+    <div className={styles.heading}><h2>중량 변화 이력</h2><GrowthCount count={points.length} partial={partial} /></div>
     {points.length>0&&<ul className={styles.historyList}>{points.toReversed().map(p=><li key={p.id}><GrowthEvent point={p} name={name} zone={zone} onOpen={onOpen} /></li>)}</ul>}
   </Card>
 }
@@ -112,7 +120,7 @@ export function GrowthGraph({ points, zone }: { points: GrowthPoint[]; zone: str
       {points.length ? <RecordChart data={data} kind="line" unit="kg" label={points[0]?.loadSemantics === 'ASSISTANCE' ? '승인 보조 중량 변화' : '승인 중량 변화'} timeZone={zone}
         selectedId={selected?.id} onPointSelect={select} onPointPreview={id => {
           if (!selection || !groups.get(id)?.includes(selection)) select(id)
-        }} /> : <EmptyState embedded icon={<FeedbackIcon name="record" size={24} />} title="선택한 기간에 승인 중량 변경 기록이 없어요" />}
+        }} /> : <EmptyState embedded icon={<FeedbackIcon name="record" size={24} />} title="선택한 기간에 첫 운동이나 승인 중량 변경 기록이 없어요" />}
     </div>
     {selected && <div className={styles.chartSelection} aria-label="선택한 승인 기록">
       <div className={styles.selectionFacts} aria-live="polite">
@@ -202,7 +210,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
     onClear={() => { closeSearch(); onClear() }} label="과거 운동 검색" issue={issue?.message}
     emptyConfirmed={!!retained} loading={!retained && !issue} resultsPending={!current}
     options={rows.map(exercise => ({ id: exercise.standardExerciseId, exerciseId: exercise.standardExerciseId, ...recordExerciseOption(exercise) }))}
-    emptyTitle="선택 기간에 승인 이력이 있는 운동이 없어요"
+    emptyTitle="선택 기간에 첫 운동이나 승인 기록이 있는 운동이 없어요"
     onSelect={id=>{const row=current?.rows.find(e=>e.standardExerciseId===id);if(row){closeSearch();onSelect(row)}}}
     resultsFooter={issue
       ? <RefreshButton loading={retryBusy || moreBusy} failure={!rows.length ? issue.message : null} onRefresh={() => recovery.retry(() => {
@@ -319,7 +327,7 @@ function Selected({ exercise, api, scope, period, zone, today, refreshKey, onInv
   const pendingPeriod = !failureMessage || retrying ? queuedPeriod : undefined
   return <>
     <GrowthAnalysis controls={<GrowthPeriods period={period} pending={pendingPeriod} onChange={changePeriod} />}
-      latest={view?.points[0]} count={view?.points.length} partial={view?.next != null} zone={zone}>
+      points={view?.points} partial={view?.next != null} zone={zone}>
       {view && <GrowthChartSection points={view.points} zone={zone} />}
       {!view && failureMessage && <ContentError embedded title={failureMessage} action={<RefreshButton loading={retrying} failure={failureMessage} onRefresh={() => recovery.retry(reload)} />} />}
       {view?.next && <><p className="muted small">일부 승인 이력입니다. 이전 이력을 더 불러올 수 있습니다.</p>
@@ -373,7 +381,7 @@ function PreviewGrowth({ data, onOpen }: { data:RecordPreviewData; onOpen:(id:st
       name: exercise.name, regionCode: exercise.reviewedRegionCode,
       primaryMuscleName: exercise.muscles?.find(muscle => muscle.id === exercise.firstPrimaryMuscleId)?.name,
     }) }))} onSelect={id=>{setSelected(id);setQuery('')}} onClear={()=>{setQuery('');setSelected('')}} /></Card>
-  <GrowthAnalysis controls={<GrowthPeriods period={period} onChange={setPeriod} />} latest={points[0]} count={points.length} zone="Asia/Seoul">
+  <GrowthAnalysis controls={<GrowthPeriods period={period} onChange={setPeriod} />} points={points} zone="Asia/Seoul">
     <GrowthChartSection key={selected} points={points} zone="Asia/Seoul" />
   </GrowthAnalysis>
   <GrowthHistoryCard points={points} name={exercise?.name??'운동'} zone="Asia/Seoul" onOpen={onOpen} />
@@ -393,6 +401,7 @@ function eventTime(occurredAt: string, zone: string, hoursOnly = false) {
 }
 
 function GrowthWeights({ point }: { point: GrowthPoint }) {
+  if (point.source === 'FIRST_WORKOUT') return <span className={styles.weights}>첫 기록 <b>{point.performedWeightKg}kg</b></span>
   return <span className={styles.weights}>{point.loadSemantics === 'ASSISTANCE' && '보조 중량 '}{point.previousWeightKg}kg → <b>{point.approvedWeightKg}kg</b></span>
 }
 

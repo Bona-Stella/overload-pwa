@@ -117,7 +117,7 @@ export function screenStability(env) {
     const chart = await until(() => visible('.growth-graph'), 'growth chart')
     const header = visible('.growth-latest')
     const group = visible('[aria-label="성장 추적 기간"]')
-    const history = [...document.querySelectorAll('.growth-screen .app-card')].find(card => card.innerText.includes('승인 중량 변경 이력'))
+    const history = [...document.querySelectorAll('.growth-screen .app-card')].find(card => card.innerText.includes('중량 변화 이력'))
     const untouched = named('전체', group), three = named('3개월', group), six = named('6개월', group), one = named('1개월', group)
     const watched = track([chart, header, history, untouched, group])
     const path = growth + '/' + exercise

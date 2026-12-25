@@ -5,12 +5,16 @@ import * as v from '../workout-online/validation.ts'
 
 export type GrowthPeriod = '1' | '3' | '6' | 'all'
 export type GrowthExercise = {
-  standardExerciseId: string; name: string; aliases: string[]; regionCode: RegionCode | null; primaryMuscleName: string | null; lastApprovalAt: string
+  standardExerciseId: string; name: string; aliases: string[]; regionCode: RegionCode | null; primaryMuscleName: string | null; lastApprovalAt: string | null
 }
 export type GrowthPoint = {
-  id: string; placementId: string; routineName: string; previousWeightKg: string; approvedWeightKg: string
-  occurredAt: string; recordedAt: string; loadSemantics?: LoadSemantics; source: 'ROUTINE_EDITOR' | 'WORKOUT'; sessionId: string | null
-}
+  id: string; placementId: string; routineName: string
+  occurredAt: string; recordedAt: string; loadSemantics?: LoadSemantics; sessionId: string | null
+} & (GrowthApproval | GrowthStart)
+type GrowthApproval = { source: 'ROUTINE_EDITOR' | 'WORKOUT'; previousWeightKg: string; approvedWeightKg: string; performedWeightKg?: null }
+/** The first closed workout of a placement: the weight actually lifted, before any approval. */
+type GrowthStart = { source: 'FIRST_WORKOUT'; previousWeightKg: null; approvedWeightKg: null; performedWeightKg: string }
+export const growthWeight = (point: GrowthPoint) => point.source === 'FIRST_WORKOUT' ? point.performedWeightKg : point.approvedWeightKg
 type Envelope = Scope & { period: GrowthPeriod; range: { fromDate: string | null; toDateExclusive: string; timeZone: string } }
 export type GrowthSearch = Envelope & { query: string; offset: number; exercises: GrowthExercise[]; nextOffset: number | null }
 export type GrowthHistory = Envelope & { standardExerciseId: string; loadSemantics?: LoadSemantics; points: GrowthPoint[]; nextCursor: string | null }
@@ -18,11 +22,13 @@ const date = (x: unknown): x is string => typeof x === 'string' && /^(?!0000)\d{
 const integer = (x: unknown): x is number => Number.isInteger(x) && Number(x) >= 0 && Number(x) <= 2147483647
 const kg = (x: unknown): x is string => typeof x === 'string' && /^(0|[1-9][0-9]{0,13})(\.[0-9]{0,5}[1-9])?$/.test(x)
 const growthExercise = (x: unknown) => v.object(x) && v.uuid(x.standardExerciseId) && v.name(x.name) && v.array(x.aliases, v.name)
-  && v.nullable(x.regionCode, v.regionCode) && v.nullable(x.primaryMuscleName, v.name) && v.instant(x.lastApprovalAt)
+  && v.nullable(x.regionCode, v.regionCode) && v.nullable(x.primaryMuscleName, v.name) && v.nullable(x.lastApprovalAt, v.instant)
 const bookmark = (x: unknown): x is string => typeof x === 'string' && /^[A-Za-z0-9_-]{1,240}$/.test(x)
 export const growthPoint = (x: unknown): x is GrowthPoint => v.object(x) && v.uuid(x.id) && v.uuid(x.placementId) && v.name(x.routineName)
-  && kg(x.previousWeightKg) && kg(x.approvedWeightKg) && x.previousWeightKg !== x.approvedWeightKg && v.instant(x.occurredAt) && v.instant(x.recordedAt)
-  && (x.source === 'WORKOUT' && v.nullable(x.sessionId, v.uuid) || x.source === 'ROUTINE_EDITOR' && x.sessionId === null)
+  && v.instant(x.occurredAt) && v.instant(x.recordedAt)
+  && (x.source === 'FIRST_WORKOUT' ? kg(x.performedWeightKg) && x.previousWeightKg === null && x.approvedWeightKg === null && v.uuid(x.sessionId)
+    : kg(x.previousWeightKg) && kg(x.approvedWeightKg) && x.previousWeightKg !== x.approvedWeightKg && x.performedWeightKg == null
+  && (x.source === 'WORKOUT' && v.nullable(x.sessionId, v.uuid) || x.source === 'ROUTINE_EDITOR' && x.sessionId === null))
 export class GrowthApi {
   private readonly transport: WorkoutTransport
   constructor(transport: WorkoutTransport) { this.transport = transport }

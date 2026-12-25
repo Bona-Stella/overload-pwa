@@ -138,7 +138,7 @@ try {
   await browser.click('검색 목록 열기', '.growth-screen')
   const searchInput = '.growth-screen input[type=search]'
   await browser.input(searchInput, 'candidate-without-approval')
-  await waitFor(() => has('선택 기간에 승인 이력이 있는 운동이 없어요'), 'no obsolete candidate after query change')
+  await waitFor(() => has('선택 기간에 첫 운동이나 승인 기록이 있는 운동이 없어요'), 'no obsolete candidate after query change')
   assert.equal(await has('V22 synthetic weight'), false)
   console.log(JSON.stringify({ points: points.length, placements: 3, latest: points[0].occurredAt,
     deltasAtSameLocation: points.slice(0, 2).map(p => Number(p.approvedWeightKg) - Number(p.previousWeightKg)),

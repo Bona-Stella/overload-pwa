@@ -34,6 +34,8 @@
 .chart { display: grid; gap: 4px; min-width: 0; }
 .chart h3 { margin: 0; font-size: 15px; font-weight: 600; }
 .chart .legend { display: inline-flex; align-items: center; gap: 4px; }
+.chart .legends { display: inline-flex; gap: 10px; }
+.chart .legend[data-start]::before { background: var(--text-primary); }
 .legend::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--chart-primary); }
 .screen .chart .plot { margin: 4px 0 0; padding: 4px 0; border: 0; border-radius: 5px; background: var(--surface-input); }
 .chart .plot > p:not(:global(.sr-only)) { padding: 8px; color: var(--text-muted); font-size: 12px; }

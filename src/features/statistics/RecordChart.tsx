@@ -3,7 +3,7 @@ import { Bar, BarChart, CartesianGrid, DefaultZIndexes, LabelList, Line, LineCha
 import { useLayoutEffect, useRef, useState } from 'react'
 import { RecordGauge } from './RecordGauge.tsx'
 
-export type RecordChartPoint = { id: string; label: string; value: string | null; series?: string; timestamp?: number }
+export type RecordChartPoint = { id: string; label: string; value: string | null; series?: string; timestamp?: number; start?: boolean }
 
 function SelectedPointArea({ data, selectedId }: { data: RecordChartPoint[]; selectedId?: string }) {
   const plot = usePlotArea()
@@ -60,7 +60,7 @@ export function RecordChart({ data, kind = 'bar', unit, label, maximum, guide, c
             if (cx === undefined || cy === undefined || !payload || payload.plot === null) return null
             const point = payload as (typeof points)[number]
             const selected = point.id === selectedId
-            return <g key={point.id} role="button" tabIndex={0} aria-pressed={selected} aria-label={point.label + ' · ' + point.raw + unit}
+            return <g key={point.id} role="button" tabIndex={0} aria-pressed={selected} aria-label={point.label + (point.start ? ' · 첫 기록' : '') + ' · ' + point.raw + unit}
               data-chart-point={point.id} cursor="pointer" onClick={() => onPointSelect?.(point.id)}
               onPointerEnter={event => { if (event.pointerType === 'mouse') onPointPreview?.(point.id) }}
               onKeyDown={event => {
@@ -69,7 +69,7 @@ export function RecordChart({ data, kind = 'bar', unit, label, maximum, guide, c
                 onPointSelect?.(point.id)
               }}>
               <circle cx={cx} cy={cy} r={11} fill="transparent" />
-              <circle cx={cx} cy={cy} r={selected ? 5 : 4} fill={selected ? 'var(--chart-primary)' : 'var(--surface-card)'} stroke="var(--chart-primary)" strokeWidth={2} />
+              <circle cx={cx} cy={cy} r={selected ? 5 : 4} fill={selected ? 'var(--chart-primary)' : point.start ? 'var(--text-primary)' : 'var(--surface-card)'} stroke="var(--chart-primary)" strokeWidth={2} />
               {selected && points.some(other => other.id !== point.id && other.timestamp === point.timestamp && other.plot === point.plot && (point.timestamp !== undefined || other.label === point.label)) &&
                 <ZIndexLayer zIndex={DefaultZIndexes.activeDot}><circle cx={cx} cy={cy} r={5} fill="var(--chart-primary)" stroke="var(--chart-primary)" strokeWidth={2} pointerEvents="none" aria-hidden="true" /></ZIndexLayer>}
             </g>
