@@ -238,7 +238,9 @@ async function roundedCardio() {
   await login('cardio')
   await d.send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
   await d.click('설정', 'nav')
+  await d.evaluate(`[...document.querySelectorAll('main button')].find(row => row.querySelector('strong')?.textContent === '편의 기능').click()`)
   await d.click('유산소 거리 자동 추정', 'main')
+  await d.click('설정으로', 'main')
   await d.click('홈', 'nav')
   const routine = await prepare('B-05 유산소', false, true)
   const server = await start(routine), id = server.id
@@ -357,8 +359,10 @@ async function roundedCardio() {
 async function synchronization() {
   const a = await login('a')
   await d.click('설정', 'nav')
+  await d.evaluate(`[...document.querySelectorAll('main button')].find(row => row.querySelector('strong')?.textContent === '편의 기능').click()`)
   await d.click('유산소 거리 자동 추정', 'main')
   assert(await selector('[aria-label="유산소 거리 자동 추정"][aria-checked="true"]'))
+  await d.click('설정으로', 'main')
   await d.click('홈', 'nav')
   const routine = await prepare('V22 offline A'), server = await start(routine), id = server.id
   const repsButton = '[data-swipe-current] button[aria-label="1세트 이번 반복 횟수"]'

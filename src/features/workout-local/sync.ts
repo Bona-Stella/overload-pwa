@@ -41,7 +41,8 @@ function rejectedWrite(error: unknown) {
 function invalidWriter(error: unknown) {
   return ['SESSION_NOT_ACTIVE', 'SESSION_AUTO_CLOSED', 'SESSION_DELETED', 'EDITOR_OWNERSHIP_LOST'].includes((error as { code?: string } | null)?.code ?? '')
 }
-export type SyncApi = Pick<WorkoutApi, 'detail' | 'snapshot' | 'resolve' | 'routine'> & Partial<Pick<WorkoutApi, 'finish'>>
+export type SyncApi = Pick<WorkoutApi, 'detail' | 'snapshot' | 'resolve' | 'routine'> & Partial<Pick<WorkoutApi, 'finish' | 'cancelWorkout'>>
+export type CancelResult = 'cancelled' | 'offline' | 'recorded' | 'failed'
 export type SyncOptions = { api: SyncApi; online: () => boolean; onServer?: (server: Session, finish?: boolean) => void; onSaved?: (scope: Scope) => void; onInvalid?: (error: unknown) => void }
 type Access = { read: () => LocalWorkout | null; allowed: () => boolean; mutate: (fn: (w: LocalWorkout) => void) => Promise<boolean>;
   saveServer: (server: Session) => Promise<unknown>; discardLocal?: (workout: LocalWorkout, reason?: string) => Promise<unknown> | undefined;
@@ -423,6 +424,37 @@ export class WorkoutSynchronizer {
     this.running = action; await action; if (this.running === action) this.running = null
     if (!this.suspended) this.request()
     return !this.suspended
+  }
+  /** Erases this workout on the server first. The local copy goes away only after that is confirmed. */
+  async cancelWorkout(): Promise<CancelResult> {
+    this.cancelTimer()
+    while (this.running) await this.running
+    if (!this.current() || !this.options.api.cancelWorkout) return 'offline'
+    let result: CancelResult = 'failed'
+    const work = async () => {
+      // The latest read also covers a save or an earlier cancellation whose response was lost.
+      const server = await this.detail()
+      if (server.status !== 'ACTIVE') return
+      let closed: Session
+      try {
+        closed = await this.options.api.cancelWorkout!(server, server, { dataGeneration: server.dataGeneration, expectedVersion: server.version,
+          editorDeviceId: server.editorDeviceId, writerEpoch: server.writerEpoch, localRevision: server.localRevision, confirm: true }, this.abort.signal)
+      } catch (error) {
+        if ((error as { code?: string } | null)?.code !== 'DELOAD_ACTIVITY_RECORDED') throw error
+        result = 'recorded'
+        return
+      }
+      if (await this.access.saveServer(closed) === false) throw new state.SyncStateConflict()
+      await this.access.block()
+      result = 'cancelled'
+      if (!this.stopped) this.options.onServer?.(closed)
+    }
+    const action = work().catch(error => this.failure(error))
+    this.running = action
+    await action
+    if (this.running === action) this.running = null
+    if (!this.stopped && !this.suspended && hasPendingWorkoutSave(this.access.read()) && (result as CancelResult) !== 'cancelled') this.request()
+    return result
   }
   async confirmForLogout(expected: string) {
     await this.running

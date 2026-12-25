@@ -676,17 +676,6 @@ export class WorkoutOnlineController {
     }
     finally { await lease?.release(); if (context.current()) this.set({ busy: false }) }
   }
-  acceptAbandoned = async (before: Session, result: Session) => {
-    const scope = this.state.scope
-    if (!scope || !this.currentScope(scope) || this.state.active?.id !== before.id
-      || result.id !== before.id || result.status === 'ACTIVE' || sessionSourceChanged(before, result)) return false
-    if (await this.store.saveSession(scope, result) === false || !this.currentScope(scope)) return false
-    const latest = this.state.active
-    if (latest?.id !== before.id || latest.writerEpoch !== before.writerEpoch || latest.editorDeviceId !== before.editorDeviceId) return false
-    this.set({ active: null, detail: this.state.detail?.id === before.id ? null : this.state.detail,
-      copySaved: false, recordsRevision: this.state.recordsRevision + 1 })
-    return true
-  }
   removedRoutine = async (id: string) => {
     const scope = this.state.scope, context = this.context()
     if (!scope || !context) return null

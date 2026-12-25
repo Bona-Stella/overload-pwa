@@ -957,13 +957,16 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const abandonedRoute = !!closedWorkoutRoute && !handoff || visible && otherEditor && workoutRoute === session.id && !requestedHandoff
   const autoClosedHere = closedWorkoutRoute?.status === 'AUTO_CLOSED' && !closedWorkoutRoute.deletedAt
     && closedWorkoutRoute.editorDeviceId === state.deviceId
+  const cancelledHere = closedWorkoutRoute?.status === 'AUTO_CLOSED' && !!closedWorkoutRoute.deletedAt
+    && closedWorkoutRoute.editorDeviceId === state.deviceId
   useLayoutEffect(() => {
     if (!abandonedRoute) return
+    if (cancelledHere) showClosedFeedback('운동을 취소했어요. 기록은 남지 않아요.')
     if (autoClosedHere) showClosedFeedback('운동이 자동 마감됐어요. 서버에 저장된 기록까지만 남았어요.', 'warning')
     if (handoffRoutine) setHandoffRoutine(null, true)
     setWorkoutRoute(null, true)
     if (tab !== 'home') void onNavigate?.('home', true)
-  }, [abandonedRoute, autoClosedHere, showClosedFeedback, handoffRoutine, onNavigate, setHandoffRoutine, setWorkoutRoute, tab])
+  }, [abandonedRoute, autoClosedHere, cancelledHere, showClosedFeedback, handoffRoutine, onNavigate, setHandoffRoutine, setWorkoutRoute, tab])
   if (handoffEntry && (!requestedHandoff || editable || closedWorkoutRoute)) setHandoffEntry(null)
   useEffect(() => {
     if (!accountReady || !readOnlyId) return

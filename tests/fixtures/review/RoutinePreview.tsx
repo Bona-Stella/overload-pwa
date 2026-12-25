@@ -33,7 +33,8 @@ import { mockSaveRoutine } from './routine-mock.ts'
 import { activities, exercises, manufacturers, recoveryRoutine, reviewHome, reviewSample, reviewToday, scenarios, scope } from './routine-samples.ts'
 import type { ReviewData, Scenario } from './routine-samples.ts'
 import { ReviewHeader } from './ReviewHeader.tsx'
-import { SettingsReview, settingsReviewRouteKey } from './SettingsReview.tsx'
+import { useAutoStart, useCardioEstimate, useWeightGuide } from '../../../src/features/settings/convenience.ts'
+import { reviewUserId, SettingsReview, settingsReviewRouteKey } from './SettingsReview.tsx'
 import type { SettingsReviewView } from './SettingsReview.tsx'
 import { defaultDeloadPolicy } from '../../../src/features/deload/policy.ts'
 import { WorkoutReview } from './WorkoutReview.tsx'
@@ -122,7 +123,9 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
   const [summaryId] = useScreenHistory<string | null>('review-record-summary', initialSummary)
   const { route: recordRoute, open: openRecord, back: backFromRecord } = useRecordDetailHistory('review-record', tab)
   const [alerts, setAlerts] = useState(defaultRestAlerts)
-  const [estimate, setEstimate] = useState(false)
+  const [estimate] = useCardioEstimate(reviewUserId)
+  const [autoStart] = useAutoStart(reviewUserId)
+  const [weightGuide] = useWeightGuide(reviewUserId)
   const settingsRoute = useScreenHistory<SettingsReviewView>(settingsReviewRouteKey, null)
   const [deloadSettingsTheme, setDeloadSettingsTheme] = useState(() => {
     const mode = new URLSearchParams(location.search).get('deloadSettings')
@@ -232,7 +235,7 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
   }
 
   if (session && workoutId === session.id) return <ReviewShell authenticated tab={tab} focused displayTheme={session.deload ? 'deload' : 'normal'} onNavigate={navigate}>
-    <WorkoutReview estimate={estimate} hiddenRecommendations={hiddenRecommendations} onDismissRecommendation={key=>setHiddenRecommendations(ids=>new Set(ids).add(key))} records={records} session={session} onChange={setSession} history={data.sessions} alerts={alerts} shortRest={shortRest} audio={audio} weightPreparation={weightPreparation}
+    <WorkoutReview estimate={estimate} weightGuide={weightGuide} autoStartMinutes={autoStart.on ? autoStart.minutes : undefined} hiddenRecommendations={hiddenRecommendations} onDismissRecommendation={key=>setHiddenRecommendations(ids=>new Set(ids).add(key))} records={records} session={session} onChange={setSession} history={data.sessions} alerts={alerts} shortRest={shortRest} audio={audio} weightPreparation={weightPreparation}
       onHome={() => navigateBack(() => setWorkoutId(null, true))}
       onEnd={endedAt => {
         markSummaryEntry(session.id)
@@ -360,7 +363,7 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
     {visitedRecords && <div hidden={!showRecords}><RecordPreview enabled={showRecords} days={home.overview.plannedDays} initialPreset={planPreset??undefined}
       routines={routines} schedule={schedule} sessions={data.sessions} records={records} selected={recordRoute?.id}
       onOpen={id => openRecord(id)} onBack={backFromRecord} backLabel={backLabel} /></div>}
-    {tab === 'settings' && <SettingsReview route={settingsRoute} estimate={estimate} onEstimate={setEstimate} alerts={alerts} onAlerts={setAlerts}
+    {tab === 'settings' && <SettingsReview route={settingsRoute} alerts={alerts} onAlerts={setAlerts}
       onRestExitGuard={registerRestExit} onDeloadReturn={() => setDeloadSettingsTheme(false)} takeRestSaveFailure={() => {
       if (fault !== 'network') return false
       setFault('none')

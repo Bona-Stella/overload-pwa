@@ -20,14 +20,14 @@ import styles from './WorkoutFlow.module.css'
 import editStyles from '../workout-online/RoutineEdit.module.css'
 import orderStyles from '../workout-online/Presets.module.css'
 
-export function ConfirmWorkoutAction({ title, action, message, onClose, onConfirm, saveIssue, pending = false, tone = 'info' }: {
-  title: string; action: string; message: ReactNode; saveIssue?: ReactNode; pending?: boolean; onClose: () => void; onConfirm: () => void
+export function ConfirmWorkoutAction({ title, action, message, onClose, onConfirm, saveIssue, pending = false, tone = 'info', dismiss = '취소' }: {
+  title: string; dismiss?: string; action: string; message: ReactNode; saveIssue?: ReactNode; pending?: boolean; onClose: () => void; onConfirm: () => void
   tone?: 'info' | 'warning' | 'destructive'
 }) {
   const cancel = useRef<HTMLButtonElement>(null)
   return <Dialog title={title} tone={tone} onClose={onClose} dismissBlocked={pending} initialFocus={cancel}>
     <div className="stack"><p>{message}</p>{saveIssue}<div className={styles.actions} data-dialog-actions>
-      <button type="button" className="action-pill modal-neutral" data-modal-neutral ref={cancel} disabled={pending} data-button-pending={pending || undefined} onClick={onClose}>취소</button>
+      <button type="button" className="action-pill modal-neutral" data-modal-neutral ref={cancel} disabled={pending} data-button-pending={pending || undefined} onClick={onClose}>{dismiss}</button>
       <Button variant={tone === 'info' ? 'primary' : tone} loading={pending} onClick={onConfirm}>{action}</Button>
     </div></div>
   </Dialog>

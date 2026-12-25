@@ -402,12 +402,14 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   if (restOnly) {
     const estimate = 'button[aria-label="유산소 거리 자동 추정"]'
     const estimateState = () => evaluate(`document.querySelector('${estimate}').ariaChecked`)
-    assert.equal(await evaluate(`document.querySelector('${estimate} small').textContent`), '실제 평균 속도와 활동 시간으로 계산')
+    await click('편의 기능', 'textContent', 'button strong')
+    assert.equal(await evaluate(`document.querySelector('${estimate}').closest('section').textContent.includes('실제 평균 속도와 활동 시간으로 거리를 계산해요.')`), true)
     const initial = await estimateState()
     await click('유산소 거리 자동 추정', 'ariaLabel', estimate)
     assert.notEqual(await estimateState(), initial)
     await click('유산소 거리 자동 추정', 'ariaLabel', estimate)
     assert.equal(await estimateState(), initial)
+    await click('설정으로', 'ariaLabel')
     await click('세트 사이 휴식', 'textContent', 'button strong')
     await click('편집')
     const rows = () => evaluate('document.querySelectorAll("[data-rest-row]").length')

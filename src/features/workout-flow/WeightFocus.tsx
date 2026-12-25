@@ -47,14 +47,14 @@ function weightWidth(value: string) {
 }
 
 export function WeightFocus({ weight, position, description, manufacturers, progressNote, issue, deload, preparing, resting, completionProtected, editing, editTools,
-  onReps, onComplete, onUndo, onExcludeSet, onAddSet, onWeight, onEdit, onList, onEnd, approvalNote, memoContent, memoOpen = true, onMemoToggle, preview = false }: {
+  onReps, onComplete, onUndo, onExcludeSet, onAddSet, onWeight, onEdit, onList, onEnd, onCancel, approvalNote, memoContent, memoOpen = true, onMemoToggle, preview = false }: {
   weight: WeightFocusData; position: number; description: string; manufacturers: Manufacturer[]; progressNote?: string
   issue?: ReactNode; deload: boolean; preparing?: boolean; resting: boolean; completionProtected?: boolean; editing: boolean; editTools: ReactNode
   onReps: (id: number, reps: string) => void; onComplete: (id: number) => void
   onUndo: (id: number) => void; onExcludeSet: (id: number) => void
   onAddSet: () => void
   onWeight: () => void; onEdit: () => void
-  onList: () => void; onEnd: () => void
+  onList: () => void; onEnd: () => void; onCancel?: () => void
   memoContent: ReactNode; approvalNote?: string; preview?: boolean
   memoOpen?: boolean; onMemoToggle?: () => void
 }) {
@@ -158,8 +158,15 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
       <div className={styles.equipment} aria-label="현재 장비"><span>{manufacturer?.name ?? '제조사 미지정'}</span><span>{weight.loadType ? LOAD_LABELS[weight.loadType] : '부하 미지정'}</span></div>
     </Card>
     {preparing ? [memo, training] : [training, memo]}
-    <Button className={styles.endWorkout} data-workout-start-layout onClick={preview ? undefined : onEnd}>운동 종료</Button>
+    <div className={`${styles.actions} ${styles.workoutExit}`} data-workout-start-layout>
+      {onCancel && <CancelWorkoutButton onCancel={preview ? undefined : onCancel} />}
+      <Button className={styles.endWorkout} onClick={preview ? undefined : onEnd}>운동 종료</Button>
+    </div>
   </>
+}
+
+export function CancelWorkoutButton({ onCancel }: { onCancel?: () => void }) {
+  return <Button className={styles.cancelWorkout} onClick={onCancel}>운동 취소</Button>
 }
 
 export function EquipmentEditor({ equipment, manufacturers, readWeight, onApply, editingWeight = false }: {

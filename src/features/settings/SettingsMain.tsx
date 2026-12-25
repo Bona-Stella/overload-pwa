@@ -9,36 +9,29 @@ import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { ContentError } from '../../components/common-ui/ContentFeedback.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
-import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { PwaStatus } from '../../pwa/PwaStatus.tsx'
-import { useCardioEstimate } from './useCardioEstimate.ts'
 import type { AccountTier } from '../auth/api.ts'
 import styles from './SettingsMain.module.css'
-import { SwitchMark } from './RestAlertSettings.tsx'
 import { UnreadDot } from '../../components/common-ui/UnreadDot.tsx'
 
 type Click = MouseEventHandler<HTMLButtonElement>
 type LoginMethod = 'email' | 'google'
 type AccountSummary = { email?: string; loginMethod?: LoginMethod; loginMethods?: LoginMethod[]; deviceCount?: number }
 
-export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, tier, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onCatalog, onManufacturers, onDeload, deloadPending, onRoutineImport, onRoutineExport, onSupport, onNotices, unreadNotices = false, onTerms, onPrivacy, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewEstimate, reviewPwa }: {
+export function SettingsMain({ hidden = false, busy = false, review = false, publicDemo = false, tier, account, accountLoading = false, accountIssue, onRetryAccount, onAccount, onRest, onRestAlerts, onConvenience, onCatalog, onManufacturers, onDeload, deloadPending, onRoutineImport, onRoutineExport, onSupport, onNotices, unreadNotices = false, onTerms, onPrivacy, onWorkoutReset, onWithdraw, onReload, reloadPending = false, logoutChecking = false, onLogout, userId, reviewPwa }: {
   hidden?: boolean; busy?: boolean; review?: boolean; publicDemo?: boolean; tier?: AccountTier; account?: AccountSummary; accountLoading?: boolean; accountIssue?: string; onRetryAccount?: () => void
-  onAccount: Click; onRest: Click; onRestAlerts?: Click; onCatalog: Click; onManufacturers?: Click; onRoutineImport?: Click; onRoutineExport?: Click; onWorkoutReset?: Click; onWithdraw?: Click; onReload?: Click; reloadPending?: boolean; logoutChecking?: boolean; onLogout: () => void
+  onAccount: Click; onRest: Click; onRestAlerts?: Click; onConvenience?: Click; onCatalog: Click; onManufacturers?: Click; onRoutineImport?: Click; onRoutineExport?: Click; onWorkoutReset?: Click; onWithdraw?: Click; onReload?: Click; reloadPending?: boolean; logoutChecking?: boolean; onLogout: () => void
   onSupport?: Click; onNotices?: Click; unreadNotices?: boolean; onTerms?: Click; onPrivacy?: Click
   userId?: string | null
   onDeload?: Click; deloadPending?: boolean
-  reviewEstimate?: { value: boolean; onChange: (value: boolean) => void }
   reviewPwa?: ReactNode
 }) {
   const email = account?.email?.trim() ?? ''
   const [initial] = email
   const emailId = useId()
-  const [storedEstimate, saveEstimate] = useCardioEstimate(userId ?? null)
   const accountFeedback = useReadErrorToast(account && !hidden && !accountLoading ? accountIssue : null)
   const recovery = useReadRecoveryToast(hidden ? null : userId ?? 'review', accountLoading ? 'pending' : accountIssue || onRetryAccount ? 'failed' : account ? 'ready' : 'pending')
   const accountRetry = onRetryAccount && <RefreshButton loading={accountLoading} failure={!account ? accountIssue : null} onRefresh={() => recovery.retry(onRetryAccount)} />
-  const estimate = reviewEstimate?.value ?? storedEstimate
-  const feedback = useSuccessToast(hidden ? null : 'settings:' + (userId ?? 'review'))
   const methods = account?.loginMethods ?? (account?.loginMethod ? [account.loginMethod] : [])
   const loginMethod = methods.map(method => method === 'google' ? 'Google' : '이메일').join(' · ') || '확인 불가'
   const devices = account?.deviceCount === undefined ? '—' : account.deviceCount + '대'
@@ -64,15 +57,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
     <Card className={styles.rows} aria-label="운동 설정">
       <SettingsRow icon="timer" title="세트 사이 휴식" description="반복 구간별 휴식 시간 설정" onClick={onRest} busy={busy} />
       <SettingsRow icon="bell" title="휴식 타이머 알림" description="화면 깜빡임 · 효과음" onClick={onRestAlerts} busy={busy} />
-      {(userId || reviewEstimate) && <button type="button" className={styles.row + ' ' + styles.itemLayout} role="switch" aria-checked={estimate} aria-label="유산소 거리 자동 추정"
-        disabled={busy} data-button-pending={busy || undefined} onClick={() => {
-          if (reviewEstimate) reviewEstimate.onChange(!estimate)
-          else if (saveEstimate(!estimate)) feedback.clear()
-          else feedback.show('자동 추정 설정을 저장하지 못했어요.', 'error')
-        }}>
-        <SettingsRowContent icon="sliders" title="유산소 거리 자동 추정" description="실제 평균 속도와 활동 시간으로 계산" />
-        <SwitchMark on={estimate} />
-      </button>}
+      <SettingsRow icon="lightbulb" title="편의 기능" description="자동 시작 · 중량 안내 · 유산소 거리 추정" onClick={onConvenience} busy={busy} />
       <SettingsRow icon="weight" title="운동 종목 보기" description="운동 이름과 별칭으로 검색" onClick={onCatalog} busy={busy} />
       {onManufacturers && <SettingsRow icon="manufacturer" title="사용 제조사 설정" description="장비 선택 목록에 표시할 제조사" onClick={onManufacturers} busy={busy} />}
       <SettingsRow icon="sliders" title="디로딩 설정" description="추천 분석 설정 · 적용률 안내" onClick={onDeload} busy={busy} pending={deloadPending} />
@@ -96,7 +81,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
       <SettingsRow icon="withdraw" title="회원 탈퇴" description="계정과 운동 데이터 삭제" onClick={onWithdraw} busy={busy} danger />
     </Card>}
     <Button className={styles.logout} pending={busy} aria-busy={logoutChecking || undefined} onClick={onLogout}><SettingsIcon name="logout" />로그아웃</Button>
-    <Toast toast={feedback.toast ?? accountFeedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : accountFeedback.toast ? accountFeedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+    <Toast toast={accountFeedback.toast ?? recovery.toast} onDismiss={accountFeedback.toast ? accountFeedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </section>
 }
 

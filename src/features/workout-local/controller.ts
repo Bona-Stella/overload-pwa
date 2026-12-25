@@ -8,7 +8,7 @@ import { acquireEditor } from './lock.ts'
 import type { EditorLease } from './lock.ts'
 import type { CardioTimer, LocalKey, LocalWorkout, SetDraft } from './types.ts'
 import { WorkoutSynchronizer } from './sync.ts'
-import type { SyncOptions, SyncStatus } from './sync.ts'
+import type { CancelResult, SyncOptions, SyncStatus } from './sync.ts'
 import { WorkoutActionError } from './action-error.ts'
 import type { WorkoutActionFailure } from './action-error.ts'
 import { recordDiagnostic } from '../../diagnostics/client.ts'
@@ -251,6 +251,11 @@ export class LocalWorkoutController {
     // A prior snapshot failure can suspend automatic sends. An explicit finish must restart reconciliation.
     if (saved) void this.synchronizer?.retry()
     return saved
+  }
+  cancelWorkout = async (): Promise<CancelResult> => {
+    if (this.holdingForLogout || !this.allowed() || !this.state.writable || this.state.workout?.finish) return 'failed'
+    await this.tail
+    return await this.synchronizer?.cancelWorkout() ?? 'offline'
   }
   async syncSettled() { await this.synchronizer?.settled(); await this.tail }
   async holdForLogout(server: Session, synchronize: boolean, logout: () => Promise<boolean>) {

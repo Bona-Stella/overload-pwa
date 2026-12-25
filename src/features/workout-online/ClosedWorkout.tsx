@@ -1,4 +1,4 @@
-import { useCardioEstimate } from '../settings/useCardioEstimate.ts'
+import { useCardioEstimate } from '../settings/convenience.ts'
 import { AuthContext, usePublicDemo } from '../auth/context.ts'
 import { ActionMenu } from '../../components/common-ui/ActionMenu.tsx'
 import type { SavedReview } from './saved-weight-review.ts'

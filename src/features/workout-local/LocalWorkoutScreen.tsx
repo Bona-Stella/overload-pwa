@@ -16,6 +16,7 @@ import type { SyncOptions } from './sync.ts'
 import { LocalWorkoutView } from './LocalWorkoutFlow.tsx'
 import { ApprovalControls } from './ApprovalControls.tsx'
 import type { WorkoutApi } from '../workout-online/api.ts'
+import { useWeightGuide } from '../settings/convenience.ts'
 import { useProgressAssessment } from './useProgressAssessment.ts'
 import { useWorkoutBenchmarks } from './useWorkoutBenchmarks.ts'
 import { cardioLookup, weightLookup } from './flow-data.ts'
@@ -62,10 +63,13 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const workout = state.workout
   const deload = workout?.initialPlan.routineId === null
-  const progress = useProgressAssessment(workout, authenticated && !deload ? assessmentApi : undefined)
+  const [weightGuide] = useWeightGuide(workout?.userId ?? null)
+  // Both reads only feed the advice shown during the workout.
+  const adviceApi = authenticated && !deload && weightGuide ? assessmentApi : undefined
+  const progress = useProgressAssessment(workout, adviceApi)
   const recovery = useReadRecoveryToast(visible && workout && authenticated && !deload ? JSON.stringify([localKey(workout), workout.localRevision]) : null,
     progress.pending ? 'pending' : progress.failed ? 'failed' : progress.value ? 'ready' : 'pending')
-  const benchmarks = useWorkoutBenchmarks(workout, authenticated && !deload ? assessmentApi : undefined, recordsRevision)
+  const benchmarks = useWorkoutBenchmarks(workout, adviceApi, recordsRevision)
   const equipmentApi = authenticated && state.writable && authorized() && !preparingSummary && !workout?.finish ? recentApi : undefined
   const lookupApi = deload ? undefined : equipmentApi
   const editorKey = workout ? JSON.stringify(localKey(workout)) : undefined

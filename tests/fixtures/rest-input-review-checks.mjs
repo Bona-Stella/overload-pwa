@@ -52,7 +52,7 @@ export async function verifyRestInputShield({ origin, send, evaluate, wait, clic
   assert.equal(await evaluate(`${dom('[data-keyboard-header]')}.inert && ${dom(nextExercise)}.closest('header').inert`), true)
 
   // The real footer stays usable and buys time to exercise the input transitions.
-  const extend = `${frame} footer button:last-child`
+  const extend = `${frame} footer button:first-child`
   const beforeExtension = await evaluate(`parseInt(${dom(screen + ' strong')}.textContent, 10)`)
   await touch(await point(extend))
   await wait(() => evaluate(`parseInt(${dom(screen + ' strong')}.textContent, 10) >= ${beforeExtension + 27}`), 'footer extends while the rest screen is expanded')
@@ -104,7 +104,7 @@ export async function verifyRestInputShield({ origin, send, evaluate, wait, clic
   await touch(transitionPoint)
   assert.equal(await repetition(), initialReps + 1)
   assert.equal(await isHit(screen, transitionPoint), true)
-  const end = `${frame} footer button:first-child`
+  const end = `${frame} footer button:last-child`
   await touch(await point(end))
   await wait(() => evaluate(`!${dom(screen)} && !${dom(frame)}.hasAttribute('data-rest-input-blocked')`), 'ending during collapse releases the input lock')
   assert.equal(await evaluate(`${dom('[data-keyboard-header]')}.inert || !!${dom(reps)}.closest('[inert]')`), false)

@@ -17,9 +17,9 @@ import type { MouseEvent, ReactNode } from 'react'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { draftSaveFailure } from '../../components/common-ui/message-copy.ts'
 import { createRepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
-import { WorkoutFrame, Warmup, RestActions, ExerciseNavigation, WeightRecommendation } from '../workout-flow/WorkoutFrame.tsx'
+import { WorkoutFrame, Warmup, RestActions, StartActions, ExerciseNavigation, WeightRecommendation } from '../workout-flow/WorkoutFrame.tsx'
 import type { ExerciseScrollPosition } from '../workout-flow/WorkoutFrame.tsx'
-import { WeightFocus, EquipmentEditor } from '../workout-flow/WeightFocus.tsx'
+import { CancelWorkoutButton, WeightFocus, EquipmentEditor } from '../workout-flow/WeightFocus.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import type { ToastMessage } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
@@ -31,6 +31,7 @@ import { equipmentLabel } from '../workout-online/equipment.ts'
 import type { CardioActivity, Manufacturer, ProgressAssessment, StandardExercise, WorkoutSettingsResponse } from '../workout-online/types.ts'
 import { decimalDraft } from '../workout-online/validation.ts'
 import type { EditorState, LocalWorkoutController } from './controller.ts'
+import type { CancelResult } from './sync.ts'
 import type { LocalWorkout } from './types.ts'
 import { slotKey } from './types.ts'
 import * as model from './model.ts'
@@ -44,13 +45,19 @@ import { cardioCompletionInput, setCompletionInput } from './completion-input.ts
 import { useRestAudio, useRestTimerAudio } from '../workout-flow/useRestAudio.ts'
 import { AuthContext } from '../auth/context.ts'
 import { readRestTestMode } from '../workout-flow/useRestTestMode.ts'
-import { useCardioEstimate } from '../settings/useCardioEstimate.ts'
+import { useStartCountdown } from '../workout-flow/useStartCountdown.ts'
+import { useAutoStart, useCardioEstimate } from '../settings/convenience.ts'
 import { defaultRestAlerts, restAlertPreferences, restAlertVisual } from '../workout-flow/rest-alerts.ts'
 import styles from '../workout-flow/WorkoutFlow.module.css'
 
-type Modal = 'list' | 'weight' | 'end' | 'add' | 'replace' | 'cardio' | 'edit-cardio' | 'remove' | 'undo-cardio' | { undo: number }
+type Modal = 'list' | 'weight' | 'end' | 'cancel' | 'add' | 'replace' | 'cardio' | 'edit-cardio' | 'remove' | 'undo-cardio' | { undo: number }
 const restKey = (rest: LocalWorkout['rests'][string] | undefined) => rest ? [rest.sessionExerciseId, rest.ordinal, rest.startedAt].join(':') : null
 const REST_TRANSITION_GUARD_MS = 275
+const cancelIssues: Record<Exclude<CancelResult, 'cancelled'>, string> = {
+  offline: '서버에 연결된 뒤 취소할 수 있어요. 운동 기록은 그대로예요.',
+  recorded: '수행한 기록이 있는 디로딩 운동은 취소할 수 없어요. 운동 종료를 이용해 주세요.',
+  failed: '취소 결과를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.',
+}
 const FINAL_SET_REVIEW_WINDOW_MS = 750
 export function LocalWorkoutView({ settings, state, controller, definitions, manufacturers = [], activities = [], suggestions, cardioSuggestions, equipmentApi, onInvalidEquipment, visible = true, timingVisible = visible, currentCardioReference, onHome = () => {}, backLabel, statusMessage, notices, progressAssessment, progressAssessmentPending = false, readRecovery, benchmarks, createSetId, preparingSummary = false, confirmingFinish = false, navigationIssue, recheckIssue, localOnly = false, onReconnect, onRecheckSession, onReopenLocal, retryFinish, reopeningLocal = false }: {
   settings?: WorkoutSettingsResponse; state: EditorState; controller: LocalWorkoutController; definitions: StandardExercise[]; manufacturers?: Manufacturer[]
@@ -78,6 +85,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   const [memoOpen, setMemoOpen] = useState<Record<string, boolean>>({})
   const [restChange, setRestChange] = useState<{ key: string; kind: 'manual' | 'undo' } | null>(null)
   const [finishing, setFinishing] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const [retryingFinish, setRetryingFinish] = useState(false)
   const [finishRetryIssue, setFinishRetryIssue] = useState<string>()
   const [finishAssessment, setFinishAssessment] = useState<ProgressAssessment>()
@@ -95,6 +103,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   const preferences = workout && settings?.userId === workout.userId && settings.dataGeneration === workout.dataGeneration ? settings : undefined
   const alerts = restAlertPreferences(preferences?.alerts, false)
   const [estimateCardio] = useCardioEstimate(workout?.userId ?? null)
+  const [autoStart] = useAutoStart(workout?.userId ?? null)
   const feedback = useSuccessToast(workout && visible ? workout.sessionId + ':' + workout.currentExerciseId : null)
   const showFeedback = feedback.show
   useEffect(() => {
@@ -136,15 +145,21 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   const remaining = workout && rest && (!changingCurrentRest || endingRest)
     ? model.restRemaining(workout, Math.max(now, Date.parse(rest.startedAt)), workout.currentExerciseId) : 0
   const showingRest = remaining > 0 || endingRest && changingCurrentRest
+  const warmup = workout?.warmupCompleted === false && weights.length > 0
+  const blocked = !state.writable || !!workout?.finish || finishInFlight
+  const preparingWeight = !!weight && !completeWeight && !startedWeight
+  const autoStartId = workout && autoStart.on && !warmup && preparingWeight ? workout.sessionId + ':' + weight.id : null
+  const countdown = useStartCountdown({ id: autoStartId, seconds: autoStart.minutes * 60, held: !visible || blocked || editing || !!modal, now })
+  const footerMayChange = showingRest || !!autoStartId
   const nextSetScope = workout && nextSet ? `${workout.userId}:${workout.dataGeneration}:${workout.sessionId}:${workout.currentExerciseId}:${nextSet.id}` : null
   const restScope = timingReady && visible && !editing && restChange?.kind !== 'undo' ? nextSetScope : null
   const restProtected = nextSetScope !== null && guardedSet === nextSetScope
   useLayoutEffect(() => {
     const previous = previousRest.current
-    previousRest.current = { nextSet: restScope, active: showingRest }
-    if (!restScope || previous?.nextSet !== restScope || !previous.active || showingRest) return
+    previousRest.current = { nextSet: restScope, active: footerMayChange }
+    if (!restScope || previous?.nextSet !== restScope || !previous.active || footerMayChange) return
 
-    // Start at the committed transition, including expiry observed by the timer.
+    // Start at the committed transition, including a rest or automatic start observed by the timer.
     const until = performance.now() + REST_TRANSITION_GUARD_MS
     completionGuard.current = restScope
     setGuardedSet(restScope)
@@ -156,7 +171,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
       setGuardedSet(null)
     }
     guardTimer.current = window.setTimeout(release, REST_TRANSITION_GUARD_MS)
-  }, [restScope, showingRest])
+  }, [restScope, footerMayChange])
   useEffect(() => () => window.clearTimeout(guardTimer.current), [])
   useEffect(() => {
     if (!timingReady) return
@@ -248,13 +263,10 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   const index = items.findIndex(e => e.id === id)
   const activity = cardio.find(c => c.id === id)
   const savingCompletion = completion?.exerciseId === id && completion.saving
-  const warmup = workout.warmupCompleted === false && weights.length > 0
-  const blocked = !state.writable || !!workout.finish || finishInFlight
   const visual = restAlertVisual(alerts, alertsActive && weight && !warmup ? remaining : 0)
   const intervalId = restKey(rest)
   const restScreen = visual.dim && intervalId && !editing && !blocked && !modal
     ? { exerciseId: id, intervalId, seconds: remaining } : undefined
-  const preparingWeight = !!weight && !completeWeight && !startedWeight
   const preparing = !warmup && (preparingWeight || activity?.phase === 'ready')
   const allWeights = weights.every(isWeightDone)
   const clocks = sessionTimers(workout, now)
@@ -326,6 +338,21 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
       }
     }
     finally { action.current = false; setFinishing(false) }
+  }
+  // The server keeps a deload workout that has a recorded performance.
+  const requestCancel = workout.initialPlan.routineId === null && (workout.snapshot.performedSets.length > 0 || workout.snapshot.cardioResults.some(result => result.status === 'COMPLETED'))
+    ? undefined : () => { if (!blocked) setModal('cancel') }
+  const cancelWorkout = async () => {
+    if (action.current || blocked) return
+    action.current = true
+    setModalFailure(null)
+    setCancelling(true)
+    try {
+      const result = await controller.cancelWorkout()
+      if (result === 'cancelled') { stop(); setModal(null) }
+      else setModalFailure({ target: 'cancel', message: cancelIssues[result] })
+    }
+    finally { action.current = false; setCancelling(false) }
   }
   const undoSet = async (ordinal: number) => {
     if (manualEndPending.current || action.current || blocked) return
@@ -402,10 +429,11 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     const startTop = window.scrollY
     const startLayout = weight ? captureWorkoutStart(clock.current) : undefined
     void unlock()
-    void act((w, at) => model.startExercise(w, id, at)).then(saved => {
+    return act((w, at) => model.startExercise(w, id, at)).then(saved => {
       if (saved && weight && controller.getSnapshot().workout?.currentExerciseId === id) {
         setCompletedScroll({ exerciseId: id, top: startTop, startLayout })
       }
+      return saved
     })
   }
   const addSet = () => void act(w => {
@@ -462,7 +490,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     void act(model.completeWarmup).then(saved => { if (saved) setExerciseScroll({ exerciseId: id, top: 0 }) })
   }}>준비운동 완료</Button>
   else if (weight && editing) actions = <Button variant="primary" className={styles.editClose} onClick={() => { feedback.clear(); setEditing(false) }}>편집 닫기</Button>
-  else if (preparing) actions = <Button variant="primary" className={styles.startExercise} data-click-action={id + ':start'} onClick={startExercise}>운동 시작하기</Button>
+  else if (preparing) actions = <StartActions key={id} countdown={countdown} clickAction={id + ':start'} onStart={startExercise} />
   else if (weight && showingRest) actions = <RestActions remaining={remaining} flash={visual.bottom} disabled={endingRest}
     onEnd={endRest}
     onExtend={() => {
@@ -563,7 +591,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
           w.excludedSetOrdinals = { ...w.excludedSetOrdinals, [id]: [...(w.excludedSetOrdinals?.[id] ?? []), ordinal] }
         })}
         onWeight={() => setModal('weight')} onEdit={() => setEditing(true)}
-        onList={() => setModal('list')} onEnd={requestEnd}
+        onList={() => setModal('list')} onEnd={requestEnd} onCancel={requestCancel}
         editTools={<>{visible && !blocked && <EquipmentEditor key={`${id}:${!!equipmentApi}`} equipment={weight} manufacturers={manufacturers} editingWeight={!editing || modal === 'weight'}
           readWeight={async (value, field, signal) => {
             feedback.clear()
@@ -607,6 +635,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
           <Button onClick={() => setModal('add')}><AddLabel>종목 추가</AddLabel></Button>
           <Button disabled={activity.phase === 'completed' || activity.phase === 'skipped'} onClick={() => setModal('edit-cardio')}>유산소 계획 편집</Button>
           <Button variant="danger" disabled={!!workout.snapshot.cardioResults.find(c => c.sessionActivityId === id) || activity.phase === 'running' || items.length < 2} onClick={() => setModal('remove')}>현재 종목 제외</Button></Card>} />}
+      {activity && requestCancel && <div className={`${styles.actions} ${styles.workoutExit}`}><CancelWorkoutButton onCancel={preview ? undefined : requestCancel} /></div>}
     </>
   }
   return <>
@@ -666,6 +695,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
       <fieldset inert={finishInFlight} disabled={blocked && !finishInFlight} className={styles.controls}>
         {warmup ? <Warmup next={weight ? { name: weight.name, target: `${weight.working || '중량 미지정'}kg · ${weight.min}–${weight.max}회 × ${weight.plannedCount ?? weight.sets.length}세트`,
           equipment: equipmentLabel(weight, manufacturers) } : { name: activity!.plan.name, target: '목표 ' + formatDuration(activity!.plan.targetSeconds * 1000) }} /> : renderExercise(index)}
+        {warmup && requestCancel && <div className={`${styles.actions} ${styles.workoutExit}`}><CancelWorkoutButton onCancel={requestCancel} /></div>}
       </fieldset>
     </WorkoutFrame>
     {modal === 'list' && <ExerciseList saveIssue={issue} current={id} weights={weights.map(w => ({ id: w.id, name: w.name, status: `${w.sets.filter(s => s.result).length}/${w.plannedCount ?? w.sets.length}세트 완료` }))}
@@ -712,6 +742,9 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
         if (record) model.undoCardio(w, record.id)
         if (w.timers[id]) w.timers[id].reviewing = false
       }, true)} />}
+    {modal === 'cancel' && <ConfirmWorkoutAction tone="destructive" saveIssue={issue} title="운동을 취소할까요?" dismiss="계속 운동"
+      message={<>이번 기록은 모두 지워지고 되돌릴 수 없어요.<br />기록을 남기려면 운동 종료를 이용해 주세요.</>}
+      action="운동 취소" pending={cancelling} onClose={() => { if (!cancelling) setModal(null) }} onConfirm={() => void cancelWorkout()} />}
     {modal === 'end' && <ConfirmWorkoutAction tone="warning" saveIssue={issue} title="운동을 종료할까요?"
       message={<>미완료 종목이 있어요.<br />완료한 기록만 요약에 표시돼요.</>}
       action="운동 종료" pending={finishing} onClose={() => { if (!finishing) setModal(null) }} onConfirm={() => void end()} />}

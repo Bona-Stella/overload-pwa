@@ -3,7 +3,7 @@ import { ProgressSegments } from '../../components/common-ui/ProgressSegments.ts
 
 import { suggestedApproval } from '../workout-online/approval-weight.ts'
 import type { LoadSemantics, LoadType } from '../workout-online/types.ts'
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, RefObject } from 'react'
 import { Button, Card } from '../../components/ui.tsx'
 import type { RepeatPointerGuard } from '../../components/repeatPointerGuard.ts'
@@ -12,6 +12,7 @@ import { ExerciseSwipe } from './ExerciseSwipe.tsx'
 import type { ExerciseSwipeOptions } from './ExerciseSwipe.tsx'
 import { WorkoutSaveLabel } from './WorkoutSaveLabel.tsx'
 import type { WorkoutSaveStatus } from '../workout-local/save-status.ts'
+import type { StartCountdown } from './useStartCountdown.ts'
 import { useWorkoutMotion } from './workoutMotion.ts'
 import styles from './WorkoutFlow.module.css'
 
@@ -246,6 +247,23 @@ export function RestCountdown({ seconds }: { seconds: number }) {
   </div>
 }
 
+/** `onStart` returns undefined when another action is still running. */
+export function StartActions({ countdown, onStart, clickAction }: {
+  countdown?: StartCountdown; onStart: () => Promise<boolean> | undefined; clickAction?: string
+}) {
+  useEffect(() => {
+    if (!countdown?.due || document.visibilityState !== 'visible') return
+    void onStart()?.then(saved => { if (!saved) countdown.stop() })
+  })
+  const start = <Button variant="primary" className={`${styles.startExercise} ${styles.mainAction}`} data-click-action={clickAction} onClick={() => void onStart()}>
+    운동 시작하기{countdown && <span className={styles.startCountdown}><span className="sr-only"> · 자동 시작까지 </span>{Math.floor(countdown.seconds / 60)}:{String(countdown.seconds % 60).padStart(2, '0')}</span>}
+  </Button>
+  return countdown ? <div className={styles.actions}>
+    <Button aria-label="자동 시작 30초 미루기" onClick={countdown.extend}>+30초</Button>
+    {start}
+  </div> : start
+}
+
 export function RestActions({ remaining, flash, onEnd, onExtend, disabled }: {
   remaining: number; flash?: boolean; onEnd: () => void; onExtend: () => void; disabled?: boolean
 }) {
@@ -254,8 +272,8 @@ export function RestActions({ remaining, flash, onEnd, onExtend, disabled }: {
       <b>다음 세트 준비</b><strong>{remaining}초</strong>
     </div>}
     <div className={styles.actions}>
-      <Button shape="control" variant="primary" pending={disabled} onClick={onEnd}>휴식 종료</Button>
       <Button shape="control" pending={disabled} onClick={onExtend}>+30초</Button>
+      <Button shape="control" variant="primary" className={styles.mainAction} pending={disabled} onClick={onEnd}>휴식 종료</Button>
     </div>
   </>
 }

@@ -12,6 +12,7 @@ import { RestAlertSettings } from '../../../src/features/settings/RestAlertSetti
 import { useAccountTier } from '../../../src/features/auth/context.ts'
 import { useReviewVideo } from './preview-video.ts'
 import { CatalogView } from '../../../src/features/workout-online/PublicCatalog.tsx'
+import { ConvenienceSettings } from '../../../src/features/settings/ConvenienceSettings.tsx'
 import { SettingsMain } from '../../../src/features/settings/SettingsMain.tsx'
 import { catalogInstructionNotes, catalogSamples } from './catalog-samples.ts'
 import type { RestAlerts } from '../../../src/features/workout-flow/rest-alerts.ts'
@@ -19,8 +20,9 @@ import { reviewSettings } from './workout-model.ts'
 import { DevicesReview } from './DevicesReview.tsx'
 import { DeloadSettingsReview } from './DeloadSettingsReview.tsx'
 
-export type SettingsReviewView = 'account' | 'rest' | 'catalog' | 'alerts' | 'deload' | null
+export type SettingsReviewView = 'account' | 'rest' | 'catalog' | 'alerts' | 'deload' | 'convenience' | null
 export const settingsReviewRouteKey = 'review-settings'
+export const reviewUserId = 'review'
 const reviewNote = 'UI 검토용 예시 데이터입니다.'
 const accountProviders = { email: ['email'], both: ['email', 'google'] } as const
 
@@ -36,11 +38,10 @@ function accountExample(example: keyof typeof accountProviders): AuthState {
   }
 }
 
-export function SettingsReview({ route, alerts, onAlerts, onRestExitGuard, takeRestSaveFailure, estimate, onEstimate, onDeloadReturn }: {
+export function SettingsReview({ route, alerts, onAlerts, onRestExitGuard, takeRestSaveFailure, onDeloadReturn }: {
   route: [SettingsReviewView, (next: SettingsReviewView, replace?: boolean) => void]
   alerts?: RestAlerts; onAlerts?: (value: RestAlerts) => void; onRestExitGuard?: (guard: RestExitGuard | null) => void
   takeRestSaveFailure?: () => boolean
-  estimate?: boolean; onEstimate?: (value: boolean) => void
   onDeloadReturn?: () => void
 }) {
   const tier = useAccountTier() ?? 'FREE'
@@ -69,9 +70,10 @@ export function SettingsReview({ route, alerts, onAlerts, onRestExitGuard, takeR
   }
 
   return <>
-    <SettingsMain hidden={view !== null} review tier={tier} reviewEstimate={onEstimate && { value: !!estimate, onChange: onEstimate }} account={{ email: maskEmail('review@example.test'), loginMethod: 'email', deviceCount: 2 }}
+    <SettingsMain hidden={view !== null} review tier={tier} account={{ email: maskEmail('review@example.test'), loginMethod: 'email', deviceCount: 2 }}
       onAccount={event => open('account', event.currentTarget)} onRest={event => open('rest', event.currentTarget)}
       onRestAlerts={alerts && onAlerts ? event => open('alerts', event.currentTarget) : undefined}
+      onConvenience={event => open('convenience', event.currentTarget)}
       onDeload={event => open('deload', event.currentTarget)}
       onCatalog={event => open('catalog', event.currentTarget)} onLogout={() => setLogoutOpen(true)} />
     {!view && <p className="muted small">{reviewNote}</p>}
@@ -88,6 +90,7 @@ export function SettingsReview({ route, alerts, onAlerts, onRestExitGuard, takeR
       if (values?.rest) setRest(current => ({ ...current, rest: values.rest ?? current.rest }))
       return null
     }} />}
+    {view === 'convenience' && <ConvenienceSettings userId={reviewUserId} onBack={back} />}
     {view === 'alerts' && alerts && onAlerts && <RestAlertSettings alerts={alerts} onChange={onAlerts} onBack={back} canTestRest={tier === 'TEST'} review />}
     <DeloadSettingsReview key={tier} tier={tier} open={view === 'deload'} onBack={back}
       onExitGuard={onRestExitGuard} onReturn={onDeloadReturn} />

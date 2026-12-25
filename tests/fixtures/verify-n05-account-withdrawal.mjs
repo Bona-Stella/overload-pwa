@@ -105,6 +105,8 @@ async function local(owner, active, device) {
       meta.put({userId:owner,dataGeneration:'0',sessionId:${JSON.stringify(active)},editorDeviceId:device,writerEpoch:'0',nonce,confirmedAt:new Date().toISOString()},'offlineResume');
       localStorage.setItem('overload.offline.access.v1',JSON.stringify({userId:owner,dataGeneration:'0',nonce,allowed:true}));
       localStorage.setItem('overload.cardio-estimate.v1:'+owner,'on');
+      localStorage.setItem('overload.weight-guide.v1:'+owner,'off');
+      localStorage.setItem('overload.auto-start.v1:'+owner,'on:3');
       localStorage.setItem('overload.weekly-muscle-growth-guide.v1:'+owner,'on:focus');
       localStorage.setItem('overload.rest-alert-submissions.v1:'+owner,'fixture');
       localStorage.setItem('overload.n05-unscoped-test','preserve');

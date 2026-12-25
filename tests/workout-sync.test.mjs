@@ -65,7 +65,7 @@ test('a deload draft rejects a different sealed period and an approval-bearing a
 async function setup(options={}){
   let stored=options.stored??local(), server=options.server??session(), payload=null, authorized=true, online=true, held=true, fail=()=>false
   const writes=[], gets=[], statuses=[]
-  const store={openLocal:async()=>structuredClone(stored),readLocal:async()=>structuredClone(stored),saveSession:async()=>{},saveLocal:async(value,expected,guard)=>{
+  const store={openLocal:async()=>structuredClone(stored),readLocal:async()=>structuredClone(stored),saveSession:options.saveSession??(async()=>{}),saveLocal:async(value,expected,guard)=>{
     if(!guard())throw new LocalStoreError();assert.equal(expected,stored.editVersion);if(fail(value,stored))throw new LocalStoreError();stored=structuredClone(value)
   }};store.saveSyncLocal=store.saveLocal
   const api={detail:async()=>{gets.push(server.localRevision);return structuredClone(server)},routine:async()=>structuredClone(routine),resolve:async()=>{throw Error('unexpected resolution')},snapshot:async(_scope,id,body)=>{
@@ -84,10 +84,61 @@ async function setup(options={}){
     if(options.afterSend)await options.afterSend(value)
     return value
   },...options.api}
-  const c=new LocalWorkoutController(store,()=>authorized,async()=>({held:()=>held,release(){held=false}}),{api,online:()=>online,onSaved:options.onSaved})
+  const c=new LocalWorkoutController(store,()=>authorized,async()=>({held:()=>held,release(){held=false}}),{api,online:()=>online,onSaved:options.onSaved,onServer:options.onServer})
   await c.open(server,bootstrap.settings);await c.syncSettled()
   return{c,store,api,writes,gets,statuses,read:()=>structuredClone(stored),remote:()=>structuredClone(server),setServer:value=>server=value,fail:fn=>fail=fn,authorize:value=>authorized=value,online:value=>online=value}
 }
+// Mirrors the server: it erases the workout and answers with the closed, deleted session.
+const cancelled = server => ({ ...server, status: 'AUTO_CLOSED', version: String(BigInt(server.version) + 1n), closedAt: new Date(time).toISOString(), deletedAt: new Date(time).toISOString() })
+test('cancelling erases the workout on the server before this device lets go of it', async () => {
+  const order = [], requests = []
+  const e = await setup({ saveSession: async (_scope, value) => { order.push(value.deletedAt ? 'local cleared' : 'read') },
+    onServer: value => { if (value.deletedAt) order.push('announced') },
+    api: { cancelWorkout: async (_scope, server, body) => { requests.push(body); order.push('server'); e.setServer(cancelled(server)); return e.remote() } } })
+  try {
+    await e.c.change(w => complete(w)); await e.c.syncSettled()
+    order.length = 0
+    assert.equal(await e.c.cancelWorkout(), 'cancelled')
+    assert.deepEqual(order, ['read', 'server', 'local cleared', 'announced'])
+    const { dataGeneration, editorDeviceId, writerEpoch } = e.read()
+    assert.deepEqual(requests, [{ dataGeneration, expectedVersion: '1', editorDeviceId, writerEpoch, localRevision: '1', confirm: true }])
+    assert.equal(e.c.getSnapshot().writable, false)
+    assert.equal(await e.c.change(w => complete(w, 2)), false)
+    assert.equal(e.writes.length, 1)
+  } finally { e.c.stop() }
+})
+test('a refused or unreachable cancellation keeps the workout editable and synchronized', async () => {
+  let failure = { status: 409, code: 'DELOAD_ACTIVITY_RECORDED' }, calls = 0
+  const e = await setup({ api: { cancelWorkout: async () => { calls++; throw failure } } })
+  try {
+    e.online(false)
+    assert.equal(await e.c.cancelWorkout(), 'offline')
+    assert.equal(calls, 0)
+    e.online(true)
+    assert.equal(await e.c.cancelWorkout(), 'recorded')
+    failure = { code: 'NETWORK' }
+    assert.equal(await e.c.cancelWorkout(), 'failed')
+    assert.equal(e.c.getSnapshot().writable, true)
+    assert.equal(await e.c.change(w => complete(w)), true)
+    await e.c.retrySync()
+    assert.equal(e.remote().localRevision, '1')
+    assert.equal(e.read().syncState, 'CLEAN')
+  } finally { e.c.stop() }
+})
+test('a cancellation whose response was lost is confirmed by the next attempt', async () => {
+  let calls = 0
+  const announced = []
+  const e = await setup({ onServer: value => { if (value.deletedAt) announced.push(value.id) },
+    api: { cancelWorkout: async (_scope, server) => { calls++; e.setServer(cancelled(server)); throw { code: 'TIMEOUT' } } } })
+  try {
+    assert.equal(await e.c.cancelWorkout(), 'failed')
+    assert.deepEqual(announced, [])
+    await e.c.cancelWorkout()
+    assert.equal(calls, 1)
+    assert.deepEqual(announced, [e.read().sessionId])
+    assert.equal(e.c.getSnapshot().writable, false)
+  } finally { e.c.stop() }
+})
 test('protected logout confirms the newest revision and holds new edits until logout settles', async () => {
   const sending = gate(), revoked = gate()
   const e = await setup({ beforeSend: () => sending.promise })

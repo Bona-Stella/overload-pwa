@@ -14,6 +14,10 @@ test('IndexedDB restores a sealed deload without accepting different session own
 
 test('an automatic close explains why this device returned to HOME', { timeout: 60000 }, t => workspaceBoundary(t, 'auto-close'))
 
+test('automatic start waits, pauses, extends and starts only a prepared weight exercise', { timeout: 60000 }, t => workspaceBoundary(t, 'auto-start'))
+
+test('the device switch hides weight advice only while a workout is active', { timeout: 60000 }, t => workspaceBoundary(t, 'weight-guide'))
+
 async function workspaceBoundary(t, scenario) {
   const indexedDBOnly = scenario === 'indexeddb'
   // Chromium adds nested CacheStorage paths under the profile, so keep it independent of checkout depth.
@@ -205,6 +209,113 @@ async function workspaceBoundary(t, scenario) {
         }
         assert.equal(await evaluate('!!document.querySelector("dialog[open], [data-boundary-summary]")'), false)
       }
+      const cancelNotice = 'document.body.innerText.includes("운동을 취소했어요. 기록은 남지 않아요.")'
+      await navigate(origin + '/boundary')
+      await wait(() => evaluate('typeof window.startBoundary === "function"'))
+      await evaluate('window.closeActiveBoundary(window.boundaryState.deviceId, true)')
+      await wait(() => evaluate(cancelNotice))
+      assert.equal(await evaluate(closeNotice), false)
+      assert.equal(await evaluate('history.state?.overloadNavigation?.values["boundary-tab"]'), 'home')
+      assert.deepEqual(browserErrors, [])
+      return
+    }
+    if (scenario === 'auto-start') {
+      const setting = value => evaluate(`localStorage.setItem('overload.auto-start.v1:10000000-1111-4222-8333-000000000001', '${value}'); window.dispatchEvent(new Event('overload:auto-start'))`)
+      const buttons = () => evaluate(`[...document.querySelectorAll('[data-workout-frame] footer button')].map(button => button.textContent)`)
+      const seconds = async () => {
+        const match = (await buttons()).join('|').match(/^\+30초\|운동 시작하기 · 자동 시작까지 (\d+):(\d\d)$/)
+        return match ? Number(match[1]) * 60 + Number(match[2]) : null
+      }
+      const near = async expected => {
+        const actual = await seconds()
+        assert.ok(actual !== null && actual <= expected && actual >= expected - 4, `${actual} is close to ${expected}`)
+      }
+      // The countdown reads the clock, so the test can move time instead of waiting for minutes.
+      const pass = async value => {
+        await evaluate(`window.clockSkew += ${value} * 1000`)
+        await evaluate('new Promise(resolve => setTimeout(resolve, 350))')
+      }
+      const started = () => evaluate('window.workoutAccess.read().then(w => Object.keys(w.startedWeights ?? {}).length)')
+      const press = selector => evaluate(`document.querySelector('${selector}').click()`)
+      await setting('off:2')
+      await navigate(origin + '/boundary?access=complete-auto')
+      await wait(async () => (await buttons()).join() === '운동 시작하기')
+      await evaluate('window.clockSkew = 0; { const real = Date.now; Date.now = () => real() + window.clockSkew }')
+      const previous = '[data-swipe-current] nav[aria-label="운동 종목 이동"] button:first-of-type', next = 'header[aria-label="운동 종목 이동"] button:last-of-type'
+      await setting('on:2')
+      await pass(400)
+      assert.deepEqual(await buttons(), ['운동 시작하기'], 'cardio waits for the user')
+      await setting('off:2')
+      await press(previous)
+      await wait(() => evaluate(`!!document.querySelector('${next}')`))
+      await pass(400)
+      assert.deepEqual(await buttons(), ['운동 시작하기'])
+      assert.equal(await started(), 0, 'OFF never starts an exercise')
+      await setting('on:3')
+      await wait(async () => await seconds() !== null)
+      await near(180)
+      await setting('on:2')
+      await wait(async () => await seconds() <= 120)
+      await near(120)
+      await press('[data-workout-frame] footer button')
+      await wait(async () => await seconds() > 120)
+      await near(150)
+      await pass(60)
+      await near(90)
+      await evaluate(`{ const input = document.createElement('textarea'); document.querySelector('[data-workout-frame]').append(input); input.focus() }`)
+      await pass(0)
+      await pass(600)
+      assert.equal(await started(), 0, 'typing pauses the countdown')
+      await evaluate('document.activeElement.remove()')
+      await wait(async () => await seconds() !== null)
+      await near(90)
+      await evaluate(`[...document.querySelectorAll('[data-swipe-current] button')].find(button => button.textContent.includes('종목 보기/변경')).click()`)
+      await wait(() => evaluate(`!!document.querySelector('dialog[open]')`))
+      await pass(0)
+      await pass(600)
+      assert.equal(await started(), 0, 'an open dialog pauses the countdown')
+      await evaluate(`document.querySelector('dialog[open] button[aria-label="닫기"]').click()`)
+      await wait(() => evaluate(`!document.querySelector('dialog[open]')`))
+      await wait(async () => await seconds() !== null)
+      await near(90)
+      await press(next)
+      await wait(async () => (await buttons()).join() === '운동 시작하기')
+      await wait(() => evaluate(`!!document.querySelector('${previous}')`))
+      await press(previous)
+      await wait(async () => await seconds() !== null)
+      await near(120)
+      await evaluate(`window.startFrames = []; { const sample = () => {
+        const button = document.querySelector('[data-workout-frame] footer button')
+        window.startFrames.push([button?.textContent, !!button?.disabled]); requestAnimationFrame(sample) }; sample() }`)
+      await pass(121)
+      await wait(async () => (await buttons()).join() === '1세트 완료')
+      assert.equal(await started(), 1)
+      assert.equal(await evaluate('window.workoutAccess.read().then(w => w.snapshot.performedSets.length)'), 0)
+      assert.deepEqual(await evaluate(`window.startFrames.find(([text]) => text === '1세트 완료')`), ['1세트 완료', true], 'a late tap cannot complete the first set')
+      await wait(() => evaluate(`!document.querySelector('[data-workout-frame] footer button').disabled`))
+      assert.deepEqual(browserErrors, [])
+      return
+    }
+    if (scenario === 'weight-guide') {
+      const guideKey = JSON.stringify('overload.weight-guide.v1:10000000-1111-4222-8333-000000000001')
+      const saveGuide = value => evaluate(`localStorage.setItem(${guideKey}, '${value}'); window.dispatchEvent(new Event('overload:weight-guide'))`)
+      const guideShown = () => evaluate(`document.querySelector('[data-workout-frame] footer').textContent.includes('증량 가능')`)
+      await saveGuide('off')
+      await navigate(origin + '/boundary?access=complete-guide')
+      await wait(() => evaluate(`window.workoutAccess?.phase==='complete-guide' && window.workoutAccess.state().syncStatus==='SAVED'
+        && document.querySelector('[data-workout-frame] footer button:enabled')?.textContent==='1세트 완료'`))
+      await evaluate(`document.querySelector('[data-workout-frame] footer button').click()`)
+      await wait(() => evaluate('window.workoutAccess.completionWrites===1'))
+      await evaluate('window.workoutAccess.commitCompletion()')
+      await wait(() => evaluate(`document.querySelector('[data-workout-frame] footer').textContent.includes('운동 종료 및 요약') && window.workoutAccess.state().syncStatus==='SAVED'`))
+      await evaluate('new Promise(resolve => setTimeout(resolve, 300))')
+      assert.equal(await guideShown(), false)
+      assert.equal(await evaluate('window.workoutAccess.assessmentReads ?? 0'), 0, 'hidden advice is never requested')
+      await saveGuide('on')
+      await wait(guideShown)
+      await saveGuide('off')
+      await wait(async () => !await guideShown())
+      assert.equal(await evaluate('window.workoutAccess.read().then(w => w.snapshot.performedSets.length)'), 1)
       assert.deepEqual(browserErrors, [])
       return
     }

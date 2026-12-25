@@ -1006,27 +1006,58 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         return [...main.querySelectorAll(':scope > section')].map(card => [...card.querySelectorAll('strong')].map(title => title.textContent));
       })()`), [
         ['내 계정'],
-        ['세트 사이 휴식', '휴식 타이머 알림', '유산소 거리 자동 추정', '운동 종목 보기', '사용 제조사 설정', '디로딩 설정'],
+        ['세트 사이 휴식', '휴식 타이머 알림', '편의 기능', '운동 종목 보기', '사용 제조사 설정', '디로딩 설정'],
         ['앱 새로고침', '앱 설치', '앱 버전'],
         ['루틴 가져오기', '루틴 내보내기'],
         ['공지사항', '고객지원'],
         ['이용약관', '개인정보 처리방침'],
         ['전체 운동 데이터 초기화', '회원 탈퇴'],
       ])
+      const convenience = 'section[aria-label="편의 기능"]'
+      const openConvenience = async () => {
+        await evaluate(`[...document.querySelectorAll('${settings} button')].find(row => row.querySelector('strong')?.textContent === '편의 기능').click()`)
+        await until(() => evaluate(`!!document.querySelector('${convenience}')`), 'convenience settings')
+      }
+      const closeConvenience = async () => {
+        await evaluate(`document.querySelector('${convenience} button[aria-label="설정으로"]').click()`)
+        await until(() => evaluate(`document.activeElement?.querySelector('strong')?.textContent === '편의 기능'`), 'convenience row focus restored')
+      }
+      await openConvenience()
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('${convenience} [role="switch"]')].map(row => [row.ariaLabel, row.ariaChecked])`),
+        [['운동 자동 시작', 'false'], ['운동 중 중량 안내', 'true'], ['유산소 거리 자동 추정', 'false']])
+      assert.equal(await evaluate(`document.documentElement.scrollWidth <= innerWidth && !document.querySelector('nav[aria-label="기본 탐색"]')`), true)
+      const startSwitch = '[role="switch"][aria-label="운동 자동 시작"]', waits = '[role="group"][aria-label="준비 화면이 나오고 몇 분 뒤에 시작할까요?"]'
+      const autoStart = () => evaluate(`[document.querySelector('${startSwitch}').ariaChecked, !!document.querySelector('${waits}').closest('[inert]'),
+        ...[...document.querySelectorAll('${waits} button')].map(button => button.textContent + (button.ariaPressed === 'true' ? ' 선택' : ''))]`)
+      assert.deepEqual(await autoStart(), ['false', true, '2분 선택', '3분', '4분'])
+      await evaluate(`document.querySelector('${startSwitch}').click()`)
+      await evaluate(`document.querySelectorAll('${waits} button')[2].click()`)
+      assert.deepEqual(await autoStart(), ['true', false, '2분', '3분', '4분 선택'])
+      const guideSwitch = '[role="switch"][aria-label="운동 중 중량 안내"]'
+      await evaluate(`document.querySelector('${guideSwitch}').click()`)
+      await closeConvenience()
+      await openConvenience()
+      assert.equal(await evaluate(`document.querySelector('${guideSwitch}').ariaChecked`), 'false')
+      await evaluate(`document.querySelector('${guideSwitch}').click()`)
+      assert.equal(await evaluate(`document.querySelector('${guideSwitch}').ariaChecked`), 'true')
+      await evaluate(`document.querySelector('${startSwitch}').click()`)
+      assert.deepEqual(await autoStart(), ['false', true, '2분', '3분', '4분 선택'], 'OFF keeps the chosen time')
       const estimateSwitch = '[role="switch"][aria-label="유산소 거리 자동 추정"]'
       assert.equal(await evaluate(`document.querySelector('${estimateSwitch}').ariaChecked`), 'false')
       await evaluate(`document.querySelector('${estimateSwitch}').click()`)
       assert.equal(await evaluate(`document.querySelector('${estimateSwitch}').ariaChecked`), 'true')
       assert.ok(await evaluate(`Object.keys(localStorage).some(key => key.startsWith('overload.cardio-estimate.v1:') && localStorage.getItem(key) === 'on')`))
-      await evaluate(`Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })`)
       await evaluate(`document.querySelector('${estimateSwitch}').click()`)
       assert.equal(await evaluate(`document.querySelector('${estimateSwitch}').ariaChecked`), 'false')
+      await evaluate(`Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })`)
+      await closeConvenience()
       assert.deepEqual(await evaluate(`(() => {
         const card = document.querySelector('[aria-label="앱 관리"]');
         return [...card.children].filter(row => row.querySelector('strong')).map(row => [row.querySelector('strong').textContent, getComputedStyle(row).borderTopWidth]);
       })()`), [['앱 새로고침', '0px'], ['앱 버전', '1px']])
-      await evaluate(`delete navigator.standalone; document.querySelector('${estimateSwitch}').click()`)
-      await evaluate(`document.querySelector('${estimateSwitch}').click()`)
+      await evaluate('delete navigator.standalone')
+      await openConvenience()
+      await closeConvenience()
       assert.equal(await appActionsAligned(), true)
       assert.deepEqual(await evaluate(`(() => {
         const main = document.querySelector(${JSON.stringify(settings)})

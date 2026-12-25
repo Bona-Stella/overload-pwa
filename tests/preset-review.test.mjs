@@ -1151,7 +1151,7 @@ async function openPresetReview(entry) {
     await wait(() => evaluate(`!!document.querySelector('${settingsPage}')`), 'full settings')
     assert.equal(await evaluate(`document.querySelectorAll('${settingsPage} h1, ${settingsPage} h2').length`), 0)
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${settingsPage} button strong, ${settingsPage} summary strong')].map(e => e.textContent)`),
-      ['내 계정', '세트 사이 휴식', '휴식 타이머 알림', '유산소 거리 자동 추정', '운동 종목 보기', '디로딩 설정', '앱 설치',
+      ['내 계정', '세트 사이 휴식', '휴식 타이머 알림', '편의 기능', '운동 종목 보기', '디로딩 설정', '앱 설치',
         '루틴 가져오기', '루틴 내보내기', '전체 운동 데이터 초기화', '회원 탈퇴'])
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${settingsPage} button:disabled strong')].map(e => e.textContent)`),
       ['루틴 가져오기', '루틴 내보내기', '전체 운동 데이터 초기화', '회원 탈퇴'])

@@ -112,7 +112,7 @@ window.renderBoundary = (owner = 'A', generation = '0', active = false, finishFl
     {finishFlow ? <FinishRouteHarness /> : tab === 'settings' ? <SettingsRouteHarness /> : <WorkoutWorkspace tab={tab} />}
   </AuthContext>)
 }
-window.closeActiveBoundary = async editorDeviceId => {
+window.closeActiveBoundary = async (editorDeviceId, cancelled = false) => {
   const frame = () => new Promise(requestAnimationFrame)
   window.resetBoundary()
   window.renderBoundary('A', '0', true, true)
@@ -122,7 +122,8 @@ window.closeActiveBoundary = async editorDeviceId => {
   document.querySelector('#test-open-workout').click()
   await frame()
   const { detail } = window.boundaryState
-  const closed = { ...detail, editorDeviceId, status: 'AUTO_CLOSED', version: '1', closedAt: new Date().toISOString() }
+  const closedAt = new Date().toISOString()
+  const closed = { ...detail, editorDeviceId, status: 'AUTO_CLOSED', version: '1', closedAt, ...(cancelled && { deletedAt: closedAt }) }
   window.boundaryState = { ...window.boundaryState, active: null, detail: closed }
   root.render(<AuthContext value={{ state: { ...window.boundaryAuth }, controller: authentication }}><FinishRouteHarness /></AuthContext>)
 }

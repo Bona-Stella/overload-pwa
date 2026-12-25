@@ -34,6 +34,7 @@ import type { WorkspaceActions } from '../workout-online/WorkoutWorkspace'
 import type { ExitGuardRegistration } from '../workout-local/types.ts'
 import { OfflineResume } from '../workout-local/OfflineResume.tsx'
 import { SettingsMain } from '../settings/SettingsMain.tsx'
+import { ConvenienceSettings } from '../settings/ConvenienceSettings.tsx'
 import { SupportSettings } from '../settings/SupportSettings.tsx'
 import type { RestExitGuard } from '../settings/RestSettings.tsx'
 import { AppShell } from '../../app/AppShell.tsx'
@@ -90,7 +91,7 @@ export function AuthApp() {
   const legal = useSyncExternalStore(observeNavigation, legalDocument, () => null)
   const [localExitIssue, setLocalExitIssue] = useState(false)
   const [offlineWorkoutOpen, setOfflineWorkoutOpen] = useState<boolean | null>(null)
-  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'manufacturers' | 'alerts' | 'deload' | 'support' | 'notices' | RiskView | RoutineFileMode; exportFrom?: RiskView; supportReturnScroll?: number; noticeId?: string; noticeFromSupport?: boolean } | null>('app:' + state.userId, null)
+  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'manufacturers' | 'alerts' | 'deload' | 'convenience' | 'support' | 'notices' | RiskView | RoutineFileMode; exportFrom?: RiskView; supportReturnScroll?: number; noticeId?: string; noticeFromSupport?: boolean } | null>('app:' + state.userId, null)
   const [riskProofFor, setRiskProofFor] = useState(readProofReturn)
   const [proofReturn, setProofReturn] = useState(0)
   const [withdrawalProofReturn, setWithdrawalProofReturn] = useState<Scope | null>(null)
@@ -319,6 +320,7 @@ export function AuthApp() {
   const riskInFlow = selectedRisk || (riskProofOpen && riskProofFor?.view) ||
     (routineFileMode === 'routine-export' && selection?.exportFrom)
   const deloadSettingsOpen = settingsVisible && selection?.settingsView === 'deload'
+  const convenienceOpen = settingsVisible && selection?.settingsView === 'convenience'
   const supportOpen = settingsVisible && selection?.settingsView === 'support'
   const noticesOpen = settingsVisible && selection?.settingsView === 'notices'
   const noticeId = noticesOpen ? selection?.noticeId : undefined
@@ -341,7 +343,7 @@ export function AuthApp() {
     }).finally(() => { if (!abort.signal.aborted) setNoticeLoading(false) })
     return () => abort.abort()
   }, [displayedNotice, legal, noticeId, noticeIssue, readNotice])
-  const settingsMain = settingsVisible && !catalogOpen && !manufacturerOpen && !restOpen && !restAlertsOpen && !routineFileMode && !visibleRisk && !deloadSettingsOpen && !supportOpen && !noticesOpen
+  const settingsMain = settingsVisible && !catalogOpen && !manufacturerOpen && !restOpen && !restAlertsOpen && !routineFileMode && !visibleRisk && !deloadSettingsOpen && !convenienceOpen && !supportOpen && !noticesOpen
   const supportReturnScroll = selection?.supportReturnScroll
   const coldOffline = state.status === 'unavailable' && !!state.offlineNetworkFailure && !state.localWorkoutUserId
   const checkingOffline = coldOffline && offlineWorkoutOpen === null
@@ -591,7 +593,7 @@ export function AuthApp() {
         }
         workspaceActions.current?.refreshTab()
       }}
-      focused={!!legal || !!routineFileMode || deloadSettingsOpen || supportOpen || noticesOpen || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating || enteringAccount}
+      focused={!!legal || !!routineFileMode || deloadSettingsOpen || convenienceOpen || supportOpen || noticesOpen || focused && !state.accountOpen} routineEditor={routineEditor} busy={busy || navigating || enteringAccount}
       welcome={welcomeVisible} anonymousEntry={anonymousEntry && !legal}>
     {state.status === 'anonymous' && <WelcomeScreen embedded hidden={!welcomeVisible} busy={busy} onStart={entry.start} onDemo={onDemo}
       onTerms={() => changeScreenPath(legalPaths.terms)} onPrivacy={() => changeScreenPath(legalPaths.privacy)}
@@ -628,6 +630,7 @@ export function AuthApp() {
       }}
       onRest={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'rest' }) }}
       onRestAlerts={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'alerts' }) }}
+      onConvenience={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'convenience' }) }}
       onCatalog={event => { rememberSettings(event.currentTarget); prepareCatalog(() => setSelection(current => current && { ...current, settingsView: 'catalog' })) }}
       onManufacturers={event => { rememberSettings(event.currentTarget); prepareManufacturers(() => setSelection(current => current && { ...current, settingsView: 'manufacturers' })) }}
       deloadPending={deloadPending} onDeload={event => { rememberSettings(event.currentTarget); setSelection(current => current && { ...current, settingsView: 'deload' }) }}
@@ -652,6 +655,7 @@ export function AuthApp() {
         setSelection(current => current && { ...current, settingsView: 'account-withdrawal' })
       }}
       onReload={() => void reloadApp()} reloadPending={reloadPending} logoutChecking={logout?.pendingData === null} onLogout={() => openLogout()} />}
+    {convenienceOpen && !focused && state.userId && <ConvenienceSettings userId={state.userId} onBack={settingsBack} />}
     {supportOpen && !focused && <SupportSettings onBack={settingsBack} onNotices={event => openNotices(event.currentTarget, true)} />}
     {noticesOpen && !focused && (noticeId
       ? <NoticeDetailScreen key={noticeId} detail={displayedNotice} loading={noticeLoading || !displayedNotice && !noticeIssue} issue={noticeIssue}
