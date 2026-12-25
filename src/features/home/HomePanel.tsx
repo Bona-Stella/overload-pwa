@@ -26,7 +26,7 @@ import type { Routine, RoutineList, Scope, Session } from '../workout-online/typ
 import type { StatisticsApi } from '../statistics/api.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
 import { HomeTrainingHeader } from './HomeTrainingHeader.tsx'
-import { activeCardio, activeWeights, addDays, dateInZone, dayOfWeek, dayStatus, weekdays, weekDates } from './model.ts'
+import { activeCardio, activeWeights, addDays, dateInZone, dayOfWeek, dayStatus, showsDayResult, weekdays, weekDates } from './model.ts'
 import { boundaryError, readAccessDenied, readSelectedRoutine, routineDetailKey } from './load.ts'
 import type { HomeData, HomeWeek } from './load.ts'
 import { loadRecent } from './recent.ts'
@@ -659,7 +659,7 @@ export function HomeView(props: HomeViewProps) {
       : selectedPlan ? selectedPlan.name ?? selectedPlan.state.label
       : selectedRest ? '휴식' : selectedStatus.kind === 'unconfigured' ? '일정 미설정'
       : dayRoutine?.name ?? (selectedStatus.kind === 'empty' ? selectedStatus.label : '일정 미확인'),
-    selected < today && !selectedRest && (selectedPlan?.name || dayRoutine) &&
+    showsDayResult(day, selected, today) && !selectedRest && (selectedPlan?.name || dayRoutine) &&
       selectedStatus.label,
   ].filter(Boolean).join(' - ')
   const unconfirmed = !!props.issue && (props.startUnconfirmed ?? props.attempt)
@@ -778,9 +778,13 @@ export function HomeView(props: HomeViewProps) {
           const restToday = date === today && props.completionRestDay
           const state = restToday ? { mark: '–', label: '휴식', kind: 'rest' }
             : temporary?.state ?? calendarStatus(planned, date)
-          const routineLabel = restToday ? '휴식' : temporary ? temporary.tag ?? temporary.name ?? state.label
-            : plan ? scheduleRoutineLabel(plan.name, plan.tag ?? undefined) : ['rest', 'unconfigured', 'empty'].includes(state.kind) ? state.label : '미확인'
           const past = date < today
+          // Today and later follow the routine tab. A past day keeps the tag it had, or the current one if it had none.
+          const routine = plan && data?.summaries.find(item => item.id === plan.id)
+          const tag = past ? plan?.tag ?? routine?.tag : routine ? routine.tag : plan?.tag
+          const routineLabel = restToday ? '휴식' : temporary ? temporary.tag ?? temporary.name ?? state.label
+            : plan ? scheduleRoutineLabel(plan.name, tag ?? undefined) : ['rest', 'unconfigured', 'empty'].includes(state.kind) ? state.label : '미확인'
+          const showResult = !restToday && showsDayResult(planned, date, today)
           const weekday = weekdays[dayOfWeek(date) - 1]
           return <button type="button" className={styles.day} key={date} aria-pressed={selected === date} aria-label={`${date} ${weekdays[dayOfWeek(date) - 1]} ${routineLabel} ${state.label}`} aria-current={date === today ? 'date' : undefined}
             data-pointer-highlight={pointerDateSelected && selected === date && date !== today ? true : undefined} onClick={event => {
@@ -788,7 +792,7 @@ export function HomeView(props: HomeViewProps) {
               setDatePointer(event.detail > 0 ? { date } : null)
             }}>
             <small className={styles.dayDate} data-past={past}>{date.slice(8)}</small>
-            <strong className={styles.dayMark} data-state={past ? state.kind : undefined}><StatusMark mark={past ? state.mark : weekday} /></strong>
+            <strong className={styles.dayMark} data-state={showResult ? state.kind : undefined}><StatusMark mark={showResult ? state.mark : weekday} /></strong>
             <span className={styles.dayInfo} data-past={past}>{(state.kind === 'unconfigured' || state.kind === 'empty') && !plan ? '' : routineLabel}</span>
           </button>
         })}{props.temporary && <WeekDatePlaceholders dayCount={dates.length} />}</div>

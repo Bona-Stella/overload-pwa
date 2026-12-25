@@ -35,5 +35,8 @@ export function dayStatus(day: PlannedDay | undefined, date: string, today: stri
     default: return achievementDisplay(day.achievement.displayStatus)
   }
 }
+/** Past days show their outcome. Today shows it as soon as a finished workout has been assessed. */
+export const showsDayResult = (day: PlannedDay | undefined, date: string, today: string) => date < today
+  || date === today && !!day && ['FULL', 'PARTIAL', 'BELOW'].includes(day.achievement.displayStatus)
 export const activeWeights = (routine: Routine) => routine.weightPlacements.filter(p => p.deletedAt === null)
 export const activeCardio = (routine: Routine) => routine.cardioPlacements.filter(p => p.deletedAt === null)

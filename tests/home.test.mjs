@@ -53,7 +53,7 @@ test('the common day classifier retains same-day results for the Today card and 
   assert.equal(mark('PENDING','2026-11-04','2026-11-06'),'수')
   assert.equal(dayStatus(undefined,'2026-11-05','2026-11-06').mark,'목')
 })
-test('Home uses past results and keeps weekdays for today and future rest', () => {
+test('Home shows today as soon as its workout is assessed and otherwise keeps the weekday', () => {
   const historical = { ...routine, name: '이전 전체 루틴 이름', tag: 'UPPER' }
   const days = [
     { date: '2026-12-21', status: 'PLANNED', achievement: { displayStatus: 'MISSED' }, plan: historical },
@@ -68,9 +68,31 @@ test('Home uses past results and keeps weekdays for today and future rest', () =
   const row = date => html.match(new RegExp('aria-label="' + date + ' [^"]*"[^>]*>.*?<\\/button>'))?.[0] ?? ''
   assert.match(row('2026-12-21'), /UPPER 미수행.*data-glyph/)
   assert.doesNotMatch(row('2026-12-21'), /LOWER/)
-  assert.match(row('2026-12-22'), /<strong[^>]*>화<\/strong>/)
+  assert.match(row('2026-12-22'), /data-state="missed".*data-glyph.*LOWER/)
   assert.match(row('2026-12-23'), /<strong[^>]*>수<\/strong>.*휴식/)
-  assert.match(html, /12\.22 화요일 - 이전 전체 루틴 이름/)
+  assert.match(html, /12\.22 화요일 - 이전 전체 루틴 이름 - 기준 미달/)
+  for (const displayStatus of ['SCHEDULED', 'PENDING', 'UNVERIFIABLE']) {
+    const waiting = renderToStaticMarkup(React.createElement(HomeView, { today: '2026-12-22',
+      overview: { plannedDays: [{ ...days[1], achievement: { displayStatus } }] },
+      data: { schedule: { version: '10', assignments: [] }, routines: new Map(), summaries: [], recentRows: [] } }))
+    assert.match(waiting, /aria-label="2026-12-22 [^"]*"[^>]*>.*?<strong[^>]*>화<\/strong>/)
+    assert.match(waiting, /12\.22 화요일 - 이전 전체 루틴 이름</)
+  }
+})
+test('Home names a day by the tag the routine tab shows', () => {
+  const summary = { ...bootstrap.routines[0], name: '현재 이름', tag: 'PUSH' }
+  const label = (date, planTag, summaries) => {
+    const html = renderToStaticMarkup(React.createElement(HomeView, { today: '2026-12-22',
+      overview: { plannedDays: [{ date, status: 'PLANNED', achievement: { displayStatus: 'SCHEDULED' }, plan: { ...routine, id: summary.id, name: '계획 이름', tag: planTag } }] },
+      data: { schedule: { version: '10', assignments: [] }, routines: new Map(), summaries, recentRows: [] } }))
+    return html.match(new RegExp('aria-label="' + date + ' . (.*?) (?:오늘 예정|예정|검사 대기)"'))?.[1]
+  }
+  assert.equal(label('2026-12-22', null, [summary]), 'PUSH', 'a tag added after the plan was stored')
+  assert.equal(label('2026-12-24', 'UPPER', [summary]), 'PUSH')
+  assert.equal(label('2026-12-24', 'UPPER', [{ ...summary, tag: null }]), '계획 이름', 'a removed tag')
+  assert.equal(label('2026-12-24', 'UPPER', []), 'UPPER', 'a deleted routine')
+  assert.equal(label('2026-12-21', null, [summary]), 'PUSH', 'a past day without a stored tag')
+  assert.equal(label('2026-12-21', 'UPPER', [summary]), 'UPPER', 'a past day keeps the tag it had')
 })
 test('the calendar names the routine that was done and marks the replaced date as done on another day', () => {
   const assigned = { ...routine, id: OTHER, name: '하체 루틴', tag: 'LEGS' }
