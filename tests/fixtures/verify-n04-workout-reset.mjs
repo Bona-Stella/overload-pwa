@@ -16,7 +16,7 @@ const routinePath = '/api/v1/routines'
 const email = 'n04-' + crypto.randomUUID() + '@example.invalid'
 const otherOwner = crypto.randomUUID()
 const issued = new Map()
-const rest = [[1,5,210], [6,10,180], [11,15,120], [16,null,90]]
+const rest = [[1,10,180], [11,12,150], [13,15,120], [16,null,90]]
 async function call(d, method, path, status, payload) {
   const result = await d.api(method, path, payload)
   assert.equal(result.status, status, method + ' ' + path + ' ' + JSON.stringify(result.body?.code))
@@ -197,7 +197,7 @@ try {
     })()`)
   } finally { gate.resolve() }
   await text(a,'운동 데이터 초기화 완료',resetPage)
-  await text(a,'210초',resetPage)
+  await text(a,'150초',resetPage)
   await text(a,'이 기기의 이전 데이터를 정리하지 못했어요.',resetPage)
   await a.evaluate('window.restoreN04Storage(); delete window.restoreN04Storage')
   await a.click('정리 및 최신 상태 다시 확인',resetPage)

@@ -1,6 +1,11 @@
 export type ReleaseNote = { title: string; items: string[] }
 
 export const releaseHistory: { version: string; date: string; notes: ReleaseNote[] }[] = [
+  { version: '0.15.85', date: '2026-12-26', notes: [
+    { title: '세트 사이 휴식', items: ['휴식 시간이 정해지는 기준과 구간별 예시를 볼 수 있어요.'] },
+    { title: '성장 추적', items: ['첫 운동 기록부터 표시하고, 그다음은 승인한 중량으로 이어져요.'] },
+    { title: '디로딩', items: ['홈에서 보기를 바꾸면 강조된 색이 각 모드의 색으로 서서히 바뀌어요.'] },
+  ] },
   { version: '0.15.81', date: '2026-12-26', notes: [
     { title: '운동 진행', items: ['잘못 시작한 운동은 기록을 남기지 않고 취소할 수 있어요.', '휴식 중 +30초와 휴식 종료 버튼의 위치와 크기를 운동 시작 화면과 맞췄어요.'] },
     { title: '편의 기능', items: ['설정에서 운동 자동 시작과 운동 중 중량 안내를 켜고 끌 수 있어요.'] },

@@ -27,6 +27,27 @@ function intervalLabel({ minReps, maxReps }: RestInterval) {
   return maxReps === null ? `${minReps}회 이상` : `${minReps}~${maxReps}회`
 }
 
+/** A familiar rep target whose upper end falls in the interval, such as 10~12 for the band ending at 12. */
+function exampleTarget({ minReps, maxReps }: RestInterval) {
+  const upper = maxReps ?? Math.ceil((minReps + 1) / 5) * 5
+  const lower = Math.max(1, upper - (upper >= 20 ? 5 : upper >= 15 ? 3 : 2))
+  return { upper, target: lower === upper ? `${upper}회` : `${lower}~${upper}회` }
+}
+function restLabel(seconds: number) {
+  if (!seconds) return '자동 휴식 없음'
+  const minutes = Math.floor(seconds / 60), rest = seconds % 60
+  return [minutes && `${minutes}분`, rest && `${rest}초`].filter(Boolean).join(' ') + ' 휴식'
+}
+function RestGuide({ rest }: { rest: RestPolicy }) {
+  return <div className={styles.guide}>
+    <p>운동에 설정한 목표 반복의 <strong>최대 횟수</strong>가 속한 구간의 시간만큼 쉬어요. 세트에서 실제로 한 횟수는 영향을 주지 않아요.</p>
+    <ul aria-label="구간별 적용 예시">{rest.map(interval => {
+      const { upper, target } = exampleTarget(interval)
+      return <li key={interval.minReps}><span>목표 {target}</span><span>최대 {upper}회</span><strong>{restLabel(interval.seconds)}</strong></li>
+    })}</ul>
+  </div>
+}
+
 export function RestTimeColumns({ rest, label = '반복 구간별 휴식' }: {
   rest: RestPolicy; label?: string
 }) {
@@ -168,7 +189,7 @@ export function RestSettings({ settings: saved, onBack, onRequest, onExitGuard, 
         <div className={styles.cardHeading}>
           <div className={styles.cardTitle}>
             <h2>반복 구간별 휴식 시간</h2>
-            <p>{draft ? '구간별 휴식 시간을 수정할 수 있어요.' : '목표 반복 횟수에 따른 휴식 기준'}</p>
+            <p>{draft ? '구간별 휴식 시간을 수정할 수 있어요.' : '목표의 최대 반복 횟수로 정해지는 휴식'}</p>
           </div>
           <Button compact className={buttonStyles.cardAction} disabled={busy && !saving} pending={saving} onClick={toggleEdit}>{draft ? '취소' : '편집'}</Button>
         </div>
@@ -203,6 +224,7 @@ export function RestSettings({ settings: saved, onBack, onRequest, onExitGuard, 
             <span>구간은 1회부터 이어져요. 0초로 설정하면<br />해당 구간에서 자동으로 쉬지 않아요.</span>
           </p>
         </> : <RestTimeColumns rest={settings} />}
+        <RestGuide rest={draft ?? settings} />
       </Card>
       {draft && <Button type="submit" className={styles.save} variant={canSave ? 'primary' : 'secondary'}
         disabled={busy && !saving || !canSave} loading={saving} keepLabelDuringLoading>

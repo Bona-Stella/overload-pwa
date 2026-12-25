@@ -245,7 +245,7 @@ try {
   await login(a)
   const fresh = await call(a, 'GET', settingsPath, 200)
   assert.notEqual(fresh.userId, userId)
-  assert.deepEqual(fresh.rest.map(row => row.seconds), [210, 180, 120, 90])
+  assert.deepEqual(fresh.rest.map(row => row.seconds), [180, 150, 120, 90])
   assert.equal((await call(a, 'GET', sessionPath + '/active', 200)).session, null)
   const imported = await call(a, 'POST', routines + '/import', 201,
     { dataGeneration: fresh.dataGeneration, requestId: crypto.randomUUID(), file })

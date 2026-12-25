@@ -55,7 +55,7 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
       {onRetryAccount && (account ? accountRetry : <ContentError embedded title="계정 정보를 불러오지 못했어요." action={accountRetry} />)}
     </Card>
     <Card className={styles.rows} aria-label="운동 설정">
-      <SettingsRow icon="timer" title="세트 사이 휴식" description="반복 구간별 휴식 시간 설정" onClick={onRest} busy={busy} />
+      <SettingsRow icon="timer" title="세트 사이 휴식" description="목표의 최대 반복 횟수별 휴식 시간" onClick={onRest} busy={busy} />
       <SettingsRow icon="bell" title="휴식 타이머 알림" description="화면 깜빡임 · 효과음" onClick={onRestAlerts} busy={busy} />
       <SettingsRow icon="lightbulb" title="편의 기능" description="자동 시작 · 중량 안내 · 유산소 거리 추정" onClick={onConvenience} busy={busy} />
       <SettingsRow icon="weight" title="운동 종목 보기" description="운동 이름과 별칭으로 검색" onClick={onCatalog} busy={busy} />

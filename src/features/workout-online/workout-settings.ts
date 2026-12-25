@@ -4,9 +4,9 @@ import * as v from './validation.ts'
 import { isRestMiddleSeconds, isRestVolume } from '../workout-flow/rest-alerts.ts'
 
 export const defaultRestPolicy: RestPolicy = [
-  { minReps: 1, maxReps: 5, seconds: 210 },
-  { minReps: 6, maxReps: 10, seconds: 180 },
-  { minReps: 11, maxReps: 15, seconds: 120 },
+  { minReps: 1, maxReps: 10, seconds: 180 },
+  { minReps: 11, maxReps: 12, seconds: 150 },
+  { minReps: 13, maxReps: 15, seconds: 120 },
   { minReps: 16, maxReps: null, seconds: 90 },
 ]
 
