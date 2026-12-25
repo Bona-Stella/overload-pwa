@@ -8,6 +8,7 @@ import theme from './theme.module.css'
 import { EditorViewportOccluded, useEditorKeyboard } from '../components/useEditorKeyboard.ts'
 import { createRepeatPointerGuard } from '../components/repeatPointerGuard.ts'
 import { useScreenFade } from './screenFade.ts'
+import { useThemeShift } from './themeShift.ts'
 
 const tabs: { id: AppTab; label: string }[] = [
   { id: 'home', label: '홈' },
@@ -82,6 +83,7 @@ export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authe
   const shell = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLElement>(null)
   useScreenFade(content, authenticated || anonymousEntry)
+  const armThemeShift = useThemeShift(shell)
   const pressed = useRef<{ button: HTMLButtonElement | null; pointerId: number; action?: string } | null>(null)
   const { occluded, keyboardOpen } = useEditorKeyboard(shell)
   const reserveTabs = authenticated && !focused
@@ -121,15 +123,17 @@ export function AppShell({ children, tab, pendingTab, onNavigate, onRetap, authe
       }
       const start = pressed.current
       pressed.current = null
-      // Async content can move under a finger between pointerdown and click.
-      if (event.detail === 0 || !(event.target instanceof Element)) return
+      if (!(event.target instanceof Element)) return
       const button = event.target.closest('button')
+      if (event.detail === 0) { armThemeShift(button); return }
+      // Async content can move under a finger between pointerdown and click.
       if (start && (!('pointerId' in event.nativeEvent) || event.nativeEvent.pointerId === start.pointerId)
         && button && (button !== start.button || button.dataset.clickAction !== start.action)) { event.preventDefault(); event.stopPropagation(); return }
       const recent = revealedTabs.current
       if (recent && button?.dataset.tab && performance.now() < recent.until && Math.hypot(event.clientX - recent.x, event.clientY - recent.y) <= 24) {
         event.preventDefault(); event.stopPropagation(); return
       }
+      armThemeShift(button)
       if (routineEditor && button) lastRoutineClick.current = { x: event.clientX, y: event.clientY, at: performance.now() }
     }}>
     <main ref={content} className={`${styles.content} ${welcome ? styles.welcomeContent : ''} ${reserveTabs ? styles.withTabs : ''} ${authenticated && !focused && tab === 'home' ? styles.homeContent : ''} page`}>

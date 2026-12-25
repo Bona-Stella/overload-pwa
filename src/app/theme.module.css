@@ -1,3 +1,16 @@
+/* Registered so the view toggle can tint them; every other theme change still applies at once. */
+@property --accent { syntax: '<color>'; inherits: true; initial-value: #6C93C6; }
+@property --accent-soft { syntax: '<color>'; inherits: true; initial-value: #6C93C615; }
+@property --accent-collapsed { syntax: '<color>'; inherits: true; initial-value: #5E82B1; }
+@property --accent-icon { syntax: '<color>'; inherits: true; initial-value: #9FBCE3; }
+@property --accent-tint { syntax: '<color>'; inherits: true; initial-value: #304360; }
+@property --accent-tint-text { syntax: '<color>'; inherits: true; initial-value: #BCD5F7; }
+@property --accent-value { syntax: '<color>'; inherits: true; initial-value: #B9D3FA; }
+@property --border-focus { syntax: '<color>'; inherits: true; initial-value: #6C93C6; }
+@property --hero-border { syntax: '<color>'; inherits: true; initial-value: #3B4453; }
+@property --hero-start { syntax: '<color>'; inherits: true; initial-value: #272D37; }
+@property --hero-middle { syntax: '<color>'; inherits: true; initial-value: #222832; }
+@property --hero-end { syntax: '<color>'; inherits: true; initial-value: #1C212A; }
 .theme {
   font-family: var(--font-family-app);
   --surface-page: #111216;
@@ -30,7 +43,10 @@
   --action-danger-active: #892637;
   --surface-danger: #302127;
   --surface-warning: #302B20;
-  --hero-gradient: linear-gradient(142deg, #272D37 0%, #222832 50%, #1C212A 100%);
+  --hero-start: #272D37;
+  --hero-middle: #222832;
+  --hero-end: #1C212A;
+  --hero-gradient: linear-gradient(142deg, var(--hero-start) 0%, var(--hero-middle) 50%, var(--hero-end) 100%);
   --hero-border: #3B4453;
   --space-page: 20px;
   --space-card: 18px;
@@ -87,9 +103,20 @@
   --accent-tint-text: color-mix(in srgb, var(--accent) 44%, var(--text-primary));
   --accent-value: var(--accent-tint-text);
   --border-focus: var(--accent);
-  --hero-gradient: linear-gradient(142deg, #28312C 0%, #222B26 50%, #1A231E 100%);
+  --hero-start: #28312C;
+  --hero-middle: #222B26;
+  --hero-end: #1A231E;
   --hero-border: #3B4A40;
 }
+.theme[data-theme-shift] {
+  transition: 500ms ease-in-out;
+  transition-property: --accent, --accent-soft, --accent-collapsed, --accent-icon, --accent-tint, --accent-tint-text, --accent-value,
+    --border-focus, --hero-border, --hero-start, --hero-middle, --hero-end;
+}
+/* Their own short colour transitions would trail behind the tokens. */
+.theme[data-theme-shift] :global(main :is(button, button *)), .theme[data-theme-shift] :global(main button)::after { transition: none; }
+.theme[data-theme-shift] :global([data-tab-indicator]) { transition-property: width; }
+@media (prefers-reduced-motion: reduce) { .theme[data-theme-shift] { transition: none; } }
 .theme :global([hidden]) { display: none !important; }
 .theme :global(button) { min-height: 44px; background: var(--surface-input); color: var(--text-primary); border-radius: var(--radius-control); }
 .theme :global(button.primary) { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }

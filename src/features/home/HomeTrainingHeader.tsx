@@ -34,7 +34,7 @@ export function HomeTrainingHeader({ analysis, analysisPending, protection, day,
     {onOpen ? <Button variant="quiet" className={styles.trainingButton} loading={opening} pending={pending}
       aria-label={'디로딩 상세' + (label ? ' · ' + label : analysis?.enabled === false ? ' · 분석 꺼짐' : '') + (recommended ? ' · 추천' : '')}
       onClick={onOpen}>{content}</Button> : <span className={styles.trainingButton}>{content}</span>}
-    {onToggle && <Button compact className={styles.trainingToggle} aria-pressed={generalView} pending={pending || opening} onClick={onToggle}>
+    {onToggle && <Button compact className={styles.trainingToggle} data-theme-toggle aria-pressed={generalView} pending={pending || opening} onClick={onToggle}>
       <StatusDot kind={generalView ? 'deload' : 'neutral'} />보기 전환
     </Button>}
     {onReturn && <Button compact pending={pending || opening} onClick={onReturn}>일반 복귀</Button>}
