@@ -3,6 +3,8 @@ import { WorkoutApiError } from '../workout-online/api.ts'
 import type { Equipment, PlannedRoutine, RegionCode, Scope } from '../workout-online/types.ts'
 import * as v from '../workout-online/validation.ts'
 import { GrowthApi } from './growth.ts'
+import { routineTags } from '../home/tags.ts'
+import type { RoutineTag } from '../home/tags.ts'
 
 export type WeightStats = { plannedSets: string; completedSets: string; reps: string; volumeLoadKg: string | null; setsWithoutVolume: string }
 export type Statistics = Scope & { fromDate: string; toDateExclusive: string; planCoverage: 'FULL_SCHEDULE_HISTORY' | 'PARTIAL_SCHEDULE_HISTORY'; plannedWorkoutDays: number | null; routineAchievementPercent: string | null;
@@ -33,7 +35,8 @@ export type ActivityTrend = Scope & { range: Period; dimension: TrendSelection['
 export type PlannedDay = { date: string; status: 'UNKNOWN' | 'BEFORE_REGISTRATION' | 'REST' | 'PLANNED' | 'UNVERIFIABLE' | 'PENDING'; scheduleVersion: string | null;
   plan: PlannedRoutine | null; reviewStatus: string | null; reviewRevision: string | null;
   achievement: { plannedExercises: number | null; completedExercises: number | null; selectedSessionId: string | null;
-    displayStatus: import('../workout-online/types.ts').AchievementStatus | 'REST' | 'PENDING' | 'MISSED' | 'SCHEDULED';
+    displayStatus: import('../workout-online/types.ts').AchievementStatus | 'REST' | 'PENDING' | 'MISSED' | 'SCHEDULED' | 'MADE_UP';
+    performedRoutine: { id: string; name: string; tag: RoutineTag | null } | null;
     officialFraction: { numerator: string; denominator: string } | null } }
 export type CardioTotal = { kind: string; activeMs: string; distanceKm: string | null; manualDistanceKm: string | null; calculatedDistanceKm: string | null; unknownSourceDistanceKm: string | null; manualRecords: string; calculatedRecords: string; unknownSourceRecords: string; recordsWithoutDistance: string }
 type UnknownByDimension = { frontBack: string; ppl: string; region: string; muscles: string }
@@ -83,7 +86,8 @@ function classifiedGroups(value: unknown, actual: boolean) {
 }
 function dayAchievement(value: unknown) {
   return v.object(value) && v.nullable(value.plannedExercises, nonnegative) && v.nullable(value.completedExercises, nonnegative)
-    && v.nullable(value.selectedSessionId, v.uuid) && (v.achievementStatus(value.displayStatus) || ['REST','PENDING','MISSED','SCHEDULED'].includes(String(value.displayStatus)))
+    && v.nullable(value.selectedSessionId, v.uuid) && (v.achievementStatus(value.displayStatus) || ['REST','PENDING','MISSED','SCHEDULED','MADE_UP'].includes(String(value.displayStatus)))
+    && v.nullable(value.performedRoutine, r => v.object(r) && v.uuid(r.id) && v.name(r.name) && v.nullable(r.tag, tag => routineTags.includes(tag as RoutineTag)))
     && v.nullable(value.officialFraction, f => v.object(f) && v.counter(f.numerator) && v.counter(f.denominator)
       && f.denominator !== '0' && BigInt(f.numerator) <= BigInt(f.denominator))
 }

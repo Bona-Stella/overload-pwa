@@ -287,7 +287,7 @@ async function fetcher(input, options) {
     const plan = !appliedScheduleName ? null : i === 0 ? { ...taggedRoutine, tag: null }
       : i === 1 ? { ...untaggedRoutine, tag: 'LEGS' } : null
     return { date, plan, status: plan ? 'PLANNED' : 'REST', scheduleVersion: appliedScheduleName ? '1' : null, reviewStatus: null, reviewRevision: null,
-      achievement: { displayStatus: plan ? 'SCHEDULED' : 'REST', plannedExercises: null, completedExercises: null, selectedSessionId: null, officialFraction: null } }
+      achievement: { displayStatus: plan ? 'SCHEDULED' : 'REST', plannedExercises: null, completedExercises: null, selectedSessionId: null, performedRoutine: null, officialFraction: null } }
   }) : [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() })
   else if (path === trend) {
     const dates = rangeDays(searchParams)

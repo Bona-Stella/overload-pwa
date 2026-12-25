@@ -47,7 +47,7 @@ test('DELOAD Overview accepts an unapproved planned weight and still fences malf
     plan: { ...routine, weightPlacements: routine.weightPlacements.map(weight => ({ ...weight, approvedWeightKg: null })) },
     reviewStatus: null, reviewRevision: null,
     achievement: { plannedExercises: 1, completedExercises: 0, selectedSessionId: null, displayStatus: 'SCHEDULED',
-      officialFraction: { numerator: '0', denominator: '1' } },
+      performedRoutine: null, officialFraction: { numerator: '0', denominator: '1' } },
   }]
   const api = new StatisticsApi({ workoutRequest: async () => ({ status: 200, data }) })
   const signal = new AbortController().signal
@@ -201,7 +201,7 @@ test('existing schedule editor applies immediately without reservation controls'
 
 test('first registration week renders two out of three without inventing plans before registration',()=>{
   const data=planned();data.statistics.plannedWorkoutDays=3;data.statistics.routineAchievementPercent='66.666667';data.effectiveWorkoutDays='2'
-  data.plannedDays=[{date:'2026-11-09',status:'BEFORE_REGISTRATION',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',officialFraction:null}}]
+  data.plannedDays=[{date:'2026-11-09',status:'BEFORE_REGISTRATION',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',performedRoutine: null, officialFraction:null}}]
   const render=()=>{
     assert.equal(overview(data),true)
     return renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:'2026-11-09',screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
@@ -213,12 +213,25 @@ test('first registration week renders two out of three without inventing plans b
   data.statistics.days=[{date:'2026-11-09',weights,cardioActiveMs:'0'}]
   assert.match(render(),/title="2026-11-09 운동 기록 있음"/);assert.doesNotMatch(render(),/2026-11-09 미수행/)
 })
+test('weekly achievement shows a rest-day workout and clears the date it replaced',()=>{
+  const dates=Array.from({length:7},(_,i)=>'2026-12-'+(21+i)),week={fromDate:dates[0],toDateExclusive:'2026-12-28'}
+  const performedRoutine={id:scope.userId,name:'하체',tag:'LEGS'},states=['FULL','REST','MADE_UP','FULL','MISSED','REST','REST']
+  const data={...planned(),noPlannedWorkouts:false,effectiveWorkoutDays:'2',plannedDays:dates.map((date,i)=>({date,status:[1,3,5,6].includes(i)?'REST':'PLANNED',
+    scheduleVersion:'1',plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:1,completedExercises:states[i]==='FULL'?1:0,selectedSessionId:null,
+      displayStatus:states[i],performedRoutine:states[i]==='FULL'?performedRoutine:null,officialFraction:null}}))}
+  Object.assign(data.statistics,week,{plannedWorkoutDays:3,routineAchievementPercent:'66.666667',days:[]})
+  assert.equal(overview(data),true)
+  assert.equal(overview({...data,plannedDays:data.plannedDays.map(day=>({...day,achievement:{...day.achievement,performedRoutine:{id:'x',name:'',tag:null}}}))}),false)
+  const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:dates[0],today:dates[6],screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
+  assert.match(html,/2 \/ 3일/);assert.match(html,/title="2026-12-23 다른 날 수행"/);assert.match(html,/title="2026-12-24 전체 달성"/)
+  assert.match(html,/title="2026-12-25 미수행"/);assert.match(html,/title="2026-12-22 휴식"/);assert.doesNotMatch(html,/미확인/)
+})
 test('a new account sees both units and unperformed days instead of unknown evidence',()=>{
   const dates=Array.from({length:7},(_,i)=>'2026-12-'+(21+i)),week={fromDate:dates[0],toDateExclusive:'2026-12-28'}
   const zero={plannedSets:'0',completedSets:'0',reps:'0',volumeLoadKg:null,setsWithoutVolume:'0'}
   const data={...planned(),hasCompletedWorkout:false,completedSessions:0,noPlannedWorkouts:true,effectiveWorkoutDays:'0',cardioByKind:[],
     plannedDays:dates.map(date=>({date,status:'BEFORE_REGISTRATION',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,
-      achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',officialFraction:null}}))}
+      achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',performedRoutine: null, officialFraction:null}}))}
   Object.assign(data.statistics,week,{plannedWorkoutDays:0,routineAchievementPercent:null,summary:zero,officialWorkoutMs:'0',cardioActiveMs:'0',cardioWorkoutDays:'0',days:[],exercises:[],cardio:[]})
   assert.equal(overview(data),true)
   const reads={trendPending:false,search:{query:'',selected:'',selectedName:'',scope:'all',tag:'ALL'},setSearch(){},retryTrend(){},
@@ -280,7 +293,7 @@ test('overview requires planning fields while preserving null evidence and unkno
     const data=planned();delete data[key];assert.equal(overview(data),false)
   }
   const data=partial();data.cardioByKind=[{...planned().cardioByKind[0],distanceKm:null,manualDistanceKm:null,manualRecords:'0',recordsWithoutDistance:'1'}]
-  data.plannedDays=[{date:period.fromDate,status:'UNKNOWN',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',officialFraction:null}}]
+  data.plannedDays=[{date:period.fromDate,status:'UNKNOWN',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',performedRoutine: null, officialFraction:null}}]
   assert.equal(overview(data),true)
   const activity=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
   assert.match(activity,/러닝머신 · 30분/);assert.match(activity,/거리 미입력 기록 포함/);assert.doesNotMatch(activity,/ km/)
@@ -311,7 +324,7 @@ function cardioTimeData(activeMs, plans = [{ date: period.fromDate, targets: [{ 
         })),
       } : null, reviewStatus: null, reviewRevision: null, achievement: {
         plannedExercises: entry?.targets.length ?? 0, completedExercises: 0, selectedSessionId: null,
-        displayStatus: entry ? 'SCHEDULED' : 'REST', officialFraction: { numerator: '0', denominator: '1' },
+        displayStatus: entry ? 'SCHEDULED' : 'REST', performedRoutine: null, officialFraction: { numerator: '0', denominator: '1' },
       },
     })
   }

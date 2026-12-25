@@ -646,7 +646,9 @@ export function HomeView(props: HomeViewProps) {
   const selectedStatus = selectedPlan?.state ?? calendarStatus(day, selected)
   const selectedRest = selected === today && props.completionRestDay
     || selectedStatus.kind === 'rest'
-  const selectedRoutineId = props.temporary ? selectedPlan?.routineId : day?.plan?.id
+  // The day shows the routine that was actually done, which can differ from the assigned one.
+  const dayRoutine = day?.achievement.performedRoutine ?? day?.plan
+  const selectedRoutineId = props.temporary ? selectedPlan?.routineId : dayRoutine?.id
   const canOpenDay = !selectedRest && selectedRoutineId && props.onOpenRoutine
     && data?.summaries.some(routine => routine.id === selectedRoutineId)
   const scheduleName = props.temporary ? '디로딩 주간' : props.appliedScheduleName
@@ -656,8 +658,8 @@ export function HomeView(props: HomeViewProps) {
     selected === today && props.completionRestDay ? '휴식'
       : selectedPlan ? selectedPlan.name ?? selectedPlan.state.label
       : selectedRest ? '휴식' : selectedStatus.kind === 'unconfigured' ? '일정 미설정'
-      : day?.plan?.name ?? (selectedStatus.kind === 'empty' ? selectedStatus.label : '일정 미확인'),
-    selected < today && !selectedRest && (selectedPlan?.name || day?.plan) &&
+      : dayRoutine?.name ?? (selectedStatus.kind === 'empty' ? selectedStatus.label : '일정 미확인'),
+    selected < today && !selectedRest && (selectedPlan?.name || dayRoutine) &&
       selectedStatus.label,
   ].filter(Boolean).join(' - ')
   const unconfirmed = !!props.issue && (props.startUnconfirmed ?? props.attempt)
@@ -772,7 +774,7 @@ export function HomeView(props: HomeViewProps) {
         }} onKeyDown={() => setDatePointer(null)}>{dates.map(date => {
           const planned = overview?.plannedDays.find(d => d.date === date)
           const temporary = props.temporary?.calendar(date)
-          const plan = props.temporary ? undefined : planned?.plan
+          const plan = props.temporary ? undefined : planned?.achievement.performedRoutine ?? planned?.plan
           const restToday = date === today && props.completionRestDay
           const state = restToday ? { mark: '–', label: '휴식', kind: 'rest' }
             : temporary?.state ?? calendarStatus(planned, date)

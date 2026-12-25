@@ -72,12 +72,26 @@ test('Home uses past results and keeps weekdays for today and future rest', () =
   assert.match(row('2026-12-23'), /<strong[^>]*>수<\/strong>.*휴식/)
   assert.match(html, /12\.22 화요일 - 이전 전체 루틴 이름/)
 })
+test('the calendar names the routine that was done and marks the replaced date as done on another day', () => {
+  const assigned = { ...routine, id: OTHER, name: '하체 루틴', tag: 'LEGS' }
+  const performedRoutine = { id: routine.id, name: '상체 루틴', tag: 'UPPER' }
+  const day = (date, status, displayStatus, plan, performed = null) => ({ date, status, plan, achievement: { displayStatus, performedRoutine: performed } })
+  const plannedDays = [day('2026-12-21', 'PLANNED', 'FULL', assigned, performedRoutine), day('2026-12-22', 'REST', 'REST', null),
+    day('2026-12-23', 'PLANNED', 'MADE_UP', assigned), day('2026-12-24', 'REST', 'FULL', null, performedRoutine), day('2026-12-25', 'REST', 'REST', null),
+    day('2026-12-26', 'REST', 'REST', null), day('2026-12-27', 'REST', 'REST', null)]
+  const html = renderToStaticMarkup(React.createElement(HomeView, { today: '2026-12-25', overview: { plannedDays },
+    data: { summaries: [], routines: new Map(), schedule: { version: '1', assignments: [] } } }))
+  assert.match(html, /aria-label="2026-12-21 월 UPPER 전체 달성"/)
+  assert.match(html, /aria-label="2026-12-23 수 LEGS 다른 날 수행"/)
+  assert.match(html, /aria-label="2026-12-24 목 UPPER 전체 달성"/)
+  assert.match(html, /aria-label="2026-12-22 화 휴식 휴식"/)
+})
 test('general Home distinguishes confirmed empty routines, unapplied schedules and saved rest', () => {
   const setup = { create() {}, importFile() {}, schedule() {}, pending: false, blocked: false }
   const date = '2026-12-23'
   const render = (data, extra = {}) => renderToStaticMarkup(React.createElement(HomeView, {
     today: date, canStart: true, localReady: true, regularSetup: setup,
-    overview: { plannedDays: [{ date, status: 'BEFORE_REGISTRATION', scheduleVersion: null }] },
+    overview: { plannedDays: [{ date, status: 'BEFORE_REGISTRATION', scheduleVersion: null, achievement: { displayStatus: 'UNVERIFIABLE', performedRoutine: null } }] },
     data: { summaries: [], schedule: { version: '0', assignments: [] }, scheduleUnconfigured: true, routines: new Map(), ...data },
     ...extra,
   }))
@@ -120,7 +134,7 @@ test('the last routine can be replaced with an applied schedule, subject to work
   const render = extra => renderToStaticMarkup(React.createElement(HomeView, {
     today: date, regularSetup, canStart: true, localReady: true,
     data: { summaries: [], schedule: { version: '8', assignments: [] }, routines: new Map(), recentRows: [] },
-    overview: { plannedDays: [{ date, status: 'REST' }] }, ...extra,
+    overview: { plannedDays: [{ date, status: 'REST', achievement: { displayStatus: 'REST', performedRoutine: null } }] }, ...extra,
   }))
   assert.match(render(), /첫 루틴을 준비해 보세요.*루틴 가져오기/)
   assert.match(render(), /12\.23 수요일 - 휴식/)
@@ -145,7 +159,7 @@ test('an independently recorded workout replaces the empty Today card and leaves
   assert.match(render(), /오늘 운동을 기록했어요.*운동 기록은 기록 탭에서 확인할 수 있어요/)
   assert.match(render(), /data-dropdown-label="오늘 할 루틴 선택".*>주간 일정 설정<\/button>/)
   assert.doesNotMatch(render(), /data-click-action="start"|계획된 웨이트 없음/)
-  const appliedRest = { plannedDays: [{ date, status: 'REST', plan: null }] }
+  const appliedRest = { plannedDays: [{ date, status: 'REST', plan: null, achievement: { displayStatus: 'REST', performedRoutine: null } }] }
   assert.match(render({ overview: appliedRest }, { schedule: { version: '1', assignments: [] }, scheduleUnconfigured: false }), /오늘은 주간 일정의 휴식일이에요/)
   const selected = render({ selection: { override: { date, routineId: routine.id }, setOverride() {} } })
   assert.match(selected, /data-click-action="start"/)
@@ -164,7 +178,7 @@ test('an independently recorded workout replaces the empty Today card and leaves
 test('the recorded Today card uses rest copy only for a confirmed rest day in the applied schedule', () => {
   const today = '2026-12-23'
   const plan = { ...routine, id: OTHER, name: '보존된 배정 루틴', tag: null }
-  const rest = { date: today, status: 'REST', plan: null }
+  const rest = { date: today, status: 'REST', plan: null, achievement: { displayStatus: 'REST', performedRoutine: null } }
   const render = (plannedDays, extra = {}) => renderToStaticMarkup(React.createElement(HomeView, {
     today, localReady: true, canStart: true, todayRecord: 'recorded',
     regularSetup: { create() {}, importFile() {}, schedule() {}, pending: false, blocked: false },
@@ -179,7 +193,7 @@ test('the recorded Today card uses rest copy only for a confirmed rest day in th
   assert.match(preserved, recordedCopy)
   assert.match(preserved, /12\.23 수요일 - 보존된 배정 루틴/)
   assert.doesNotMatch(preserved, restCopy)
-  for (const days of [[], [{ ...rest, date: '2026-12-22' }], [{ date: today, status: 'UNKNOWN', plan: null }]]) {
+  for (const days of [[], [{ ...rest, date: '2026-12-22' }], [{ date: today, status: 'UNKNOWN', plan: null, achievement: { displayStatus: 'UNVERIFIABLE', performedRoutine: null } }]]) {
     const html = render(days)
     assert.match(html, recordedCopy)
     assert.doesNotMatch(html, restCopy)
@@ -196,7 +210,7 @@ test('explicit Home re-registration offers a one-day choice and preserves the ap
   const render = extra => renderToStaticMarkup(React.createElement(HomeView, {
     today: date, regularSetup, canStart: true, localReady: true,
     data: { summaries: bootstrap.routines, schedule: { version: '8', assignments: [] }, routines: new Map([[routine.id, routine]]) },
-    overview: { plannedDays: [{ date, status: 'REST' }] }, presetFilter: { presets: [preset], activeId: OTHER, visit: 1 }, ...extra,
+    overview: { plannedDays: [{ date, status: 'REST', achievement: { displayStatus: 'REST', performedRoutine: null } }] }, presetFilter: { presets: [preset], activeId: OTHER, visit: 1 }, ...extra,
   }))
   const recovering = render()
   assert.match(recovering, /정해진 휴식일입니다/)
@@ -214,7 +228,7 @@ test('explicit Home re-registration offers a one-day choice and preserves the ap
 test('unconfigured calendar hides repeated visual labels and retains accessible state and historical results', () => {
   const dates = weekDates('2026-12-23')
   const historical = { date: dates[0], status: 'PLANNED', scheduleVersion: '4', plan: routine, achievement: { displayStatus: 'PARTIAL' } }
-  const plannedDays = dates.map(date => ({ date, status: 'BEFORE_REGISTRATION', scheduleVersion: null }))
+  const plannedDays = dates.map(date => ({ date, status: 'BEFORE_REGISTRATION', scheduleVersion: null, achievement: { displayStatus: 'UNVERIFIABLE', performedRoutine: null } }))
   const render = days => renderToStaticMarkup(React.createElement(HomeView, {
     today: dates[2], regularSetup: { create() {}, importFile() {}, schedule() {} },
     data: { schedule: { version: '0', assignments: [] }, scheduleUnconfigured: true, routines: new Map(), summaries: bootstrap.routines },
@@ -224,7 +238,7 @@ test('unconfigured calendar hides repeated visual labels and retains accessible 
   assert.equal((blank.match(/aria-label="2026-12-[^"]*미설정/g) ?? []).length, 7)
   assert.doesNotMatch(blank, />미설정<|[> ]- 휴식</)
   assert.match(blank, /12\.23 수요일 - 일정 미설정/)
-  const mixed = render([historical, { date: dates[1], status: 'REST' }, ...plannedDays.slice(2)])
+  const mixed = render([historical, { date: dates[1], status: 'REST', achievement: { displayStatus: 'REST', performedRoutine: null } }, ...plannedDays.slice(2)])
   assert.match(mixed, /aria-label="2026-12-21 [^"]*부분 달성|aria-label="2026-12-21 [^"]*일부 달성/)
   assert.match(mixed, /aria-label="2026-12-22 [^"]*휴식/)
   assert.equal((mixed.match(/aria-label="2026-12-[^"]*미설정/g) ?? []).length, 5)

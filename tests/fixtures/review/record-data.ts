@@ -156,7 +156,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
     if (!deload) return days.find(day => day.date === date)
     const session = sessions.find(item => item.workoutDate === date)
     if (!session) return { date, status: 'REST', scheduleVersion: null, plan: null, reviewStatus: null, reviewRevision: null,
-     achievement: { plannedExercises: 0, completedExercises: 0, selectedSessionId: null, displayStatus: 'REST', officialFraction: null } } satisfies PlannedDay
+     achievement: { plannedExercises: 0, completedExercises: 0, selectedSessionId: null, displayStatus: 'REST', performedRoutine: null, officialFraction: null } } satisfies PlannedDay
     const planned = session.achievement!
     const routine = routines[0]
     return { date, status: 'PLANNED', scheduleVersion: null,
@@ -166,7 +166,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
      reviewStatus: null, reviewRevision: null,
      achievement: { plannedExercises: Number(planned.plannedExercises), completedExercises: Number(planned.completedExercises),
       selectedSessionId: session.id, displayStatus: planned.displayStatus,
-      officialFraction: { numerator: planned.completedExercises, denominator: planned.plannedExercises } } } satisfies PlannedDay
+      performedRoutine: null, officialFraction: { numerator: planned.completedExercises, denominator: planned.plannedExercises } } } satisfies PlannedDay
    })
    const unknown=knownDays.filter(d=>!d||d.status==='UNKNOWN'||d.status==='UNVERIFIABLE').length
    const rows = [...performed.map(row => ({ ...row, planned: 0 })), ...knownDays.flatMap(day => (day?.plan?.weightPlacements ?? []).filter(placement => !placement.deletedAt).map(placement => ({
@@ -203,7 +203,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
    }))
    const periodSessions = sessions.filter(s => inRange(s.workoutDate, range))
    const officialWorkoutMs = String(periodSessions.reduce((sum, session) => sum + Number(session.timing.officialWorkoutMs), 0))
-   return {statistics:{...scope,...range,planCoverage:unknown?'PARTIAL_SCHEDULE_HISTORY':'FULL_SCHEDULE_HISTORY',plannedWorkoutDays:plannedDays,routineAchievementPercent:percent,summary:weightStats(rows),cardioActiveMs:String(cardioMs),cardioWorkoutDays:String(new Set(periodSessions.filter(session => session.snapshot.state.cardioResults.some(item => item.status === 'COMPLETED')).map(session => session.workoutDate)).size),days:dates.map(date=>({date,weights:weightStats(rows.filter(r=>r.date===date)),cardioActiveMs:'0'})),exercises:definitions.map(e=>({standardExerciseId:e.id,name:e.name,weights:weightStats(rows.filter(r=>r.id===e.id))})),officialWorkoutMs,cardio:[]},hasCompletedWorkout:sessions.length>0,completedSessions:periodSessions.length,noPlannedWorkouts:plannedDays===0,effectiveWorkoutDays:effective,unknownPlanDays:unknown,unverifiableDays:0,plannedDays:dates.map((date,index)=>knownDays[index]??{date,status:'UNKNOWN',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',officialFraction:null}}),
+   return {statistics:{...scope,...range,planCoverage:unknown?'PARTIAL_SCHEDULE_HISTORY':'FULL_SCHEDULE_HISTORY',plannedWorkoutDays:plannedDays,routineAchievementPercent:percent,summary:weightStats(rows),cardioActiveMs:String(cardioMs),cardioWorkoutDays:String(new Set(periodSessions.filter(session => session.snapshot.state.cardioResults.some(item => item.status === 'COMPLETED')).map(session => session.workoutDate)).size),days:dates.map(date=>({date,weights:weightStats(rows.filter(r=>r.date===date)),cardioActiveMs:'0'})),exercises:definitions.map(e=>({standardExerciseId:e.id,name:e.name,weights:weightStats(rows.filter(r=>r.id===e.id))})),officialWorkoutMs,cardio:[]},hasCompletedWorkout:sessions.length>0,completedSessions:periodSessions.length,noPlannedWorkouts:plannedDays===0,effectiveWorkoutDays:effective,unknownPlanDays:unknown,unverifiableDays:0,plannedDays:dates.map((date,index)=>knownDays[index]??{date,status:'UNKNOWN',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',performedRoutine: null, officialFraction:null}}),
     ...groups, plannedCardioMs: unknown ? null : String(knownDays.reduce((total, day) => total
      + (day?.plan?.cardioPlacements ?? []).reduce((sum, item) => sum + item.plan.targetSeconds * 1000, 0), 0)),
     cardioByKind:[...new Set(cardios.map(c=>c.kind))].map(kind=>{

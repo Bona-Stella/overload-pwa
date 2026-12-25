@@ -17,7 +17,7 @@ export const weekDates = (date: string) => Array.from({ length: 7 }, (_, i) => a
 export function dayStatus(day: PlannedDay | undefined, date: string, today: string, emptyInitialPreset = false) {
   const weekday = weekdays[dayOfWeek(date) - 1]
   const rest = { mark: '–', label: '휴식', kind: 'rest' }
-  if (day?.status === 'REST' || emptyInitialPreset && day?.status === 'BEFORE_REGISTRATION') {
+  if (day?.status === 'REST' && day.achievement.displayStatus === 'REST' || emptyInitialPreset && day?.status === 'BEFORE_REGISTRATION') {
     return rest
   }
   if (!day || day.status === 'UNKNOWN') return { mark: weekday, label: '확인 불가', kind: 'unknown' }
@@ -30,6 +30,7 @@ export function dayStatus(day: PlannedDay | undefined, date: string, today: stri
     case 'MISSED': return day.reviewStatus === 'PENDING'
       ? { mark: weekday, label: '운동 판정 대기', kind: 'unknown' }
       : { mark: iconGlyphs.close, label: '미수행', kind: 'missed' }
+    case 'MADE_UP': return { mark: '–', label: '다른 날 수행', kind: 'made-up' }
     case 'UNVERIFIABLE': return { mark: weekday, label: '달성 확인 불가', kind: 'unknown' }
     default: return achievementDisplay(day.achievement.displayStatus)
   }

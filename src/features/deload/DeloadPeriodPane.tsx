@@ -281,7 +281,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
         const plan = byDate.get(date)
         const routineId = plan?.routineId && routineList.has(plan.routineId) ? plan.routineId : undefined
         const assessed = records.homeWeek?.plannedDays.find(day => day.date === date)
-        const historical = date < today ? assessed?.plan : null
+        const historical = date < today ? assessed?.achievement.performedRoutine ?? assessed?.plan : null
         const state = date < today ? dayStatus(assessed, date, today)
           : plan ? { mark: '', label: '예정', kind: 'planned' } : { mark: '–', label: '휴식', kind: 'rest' }
         return { routineId: historical && historical.id !== plan?.id ? undefined : routineId,

@@ -58,7 +58,7 @@ function CalendarGrid({ month, today, maxDate, anchor, deload, onSelect }: {
       const assessed = planned && dayStatus(planned, day, today)
       const status = disabled || deload || inDeload ? undefined : performed
         ? assessed && ['complete', 'partial', 'missed'].includes(assessed.kind) ? assessed : recordedDisplay
-        : assessed?.kind === 'rest' ? assessed : actual ? { mark: '·', label: '운동 기록 없음', kind: 'empty' } : undefined
+        : assessed && ['rest', 'made-up'].includes(assessed.kind) ? assessed : actual ? { mark: '·', label: '운동 기록 없음', kind: 'empty' } : undefined
       const capsule = deload && inDeload
       const start = capsule && (weekday === 1 || index === 0 || !covered(bands, addDays(day, -1)))
       const end = capsule && (weekday === 7 || index === count - 1 || day === today || !covered(bands, addDays(day, 1)))

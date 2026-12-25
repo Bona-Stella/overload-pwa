@@ -138,7 +138,7 @@ export function reviewHome({ schedule, routines, sessions, applied, pastPreset }
       reviewStatus: confirmed ? 'PERFORMED' : null, reviewRevision: confirmed ? '1' : null,
       achievement: { plannedExercises: null, completedExercises: null, selectedSessionId: confirmed ? confirmedMondaySession.id : null,
         displayStatus: confirmed ? 'FULL' : plan ? 'SCHEDULED' : assignment ? 'UNVERIFIABLE' : 'REST',
-        officialFraction: confirmed ? { numerator: '1', denominator: '1' } : null } }
+        performedRoutine: null, officialFraction: confirmed ? { numerator: '1', denominator: '1' } : null } }
   })
   return {
     schedule: { assignments: active.assignments, version: applied ? '1' : '0' },

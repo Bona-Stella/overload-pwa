@@ -98,7 +98,7 @@ export function workoutReads(data: OnboardingData) {
     return { date, plan, scheduleVersion: appliedVersion, status: !appliedVersion ? 'BEFORE_REGISTRATION' : plan ? 'PLANNED' : 'REST',
       reviewStatus: hasPerformed ? 'PERFORMED' : null, reviewRevision: hasPerformed ? '1' : null,
       achievement: { displayStatus, plannedExercises: planned, completedExercises: completed, selectedSessionId: selected?.id ?? null,
-        officialFraction: planned ? { numerator: String(completed ?? 0), denominator: String(planned) } : null } }
+        performedRoutine: null, officialFraction: planned ? { numerator: String(completed ?? 0), denominator: String(planned) } : null } }
   })
   return { sessions, performedSessions, statistics: recordPreviewData(data.publishedRoutines, data.schedule, [], plannedDays, false, sessions),
     recent: performedSessions.slice(0, 3).map(session => previewClosedSummary(session)),

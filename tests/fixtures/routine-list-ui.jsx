@@ -116,7 +116,7 @@ const statistics = { overview: async (_scope, period) => ({ plannedDays: Array.f
     scheduleVersion: calendar.version, plan: displayStatus === 'REST' ? null : plan ?? null,
     reviewStatus: performed ? 'PERFORMED' : review === 'missed' ? 'MISSED' : null, reviewRevision: performed ? '1' : null,
     achievement: { displayStatus, plannedExercises: null, completedExercises: null, selectedSessionId: null,
-      officialFraction: performed ? { numerator: '1', denominator: review === 'completed' ? '1' : '2' } : null } }
+      performedRoutine: null, officialFraction: performed ? { numerator: '1', denominator: review === 'completed' ? '1' : '2' } : null } }
 }) }) }
 function ReviewWorkspace() {
   const [memos] = useState(reviewCombinationMemos)

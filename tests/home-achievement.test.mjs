@@ -8,11 +8,17 @@ import { dayStatus } from '../src/features/home/model.ts'
 test('home shows confirmed rest even for future dates and an empty initial preset only with a week response', () => {
   const today = '2026-12-07', date = '2026-12-08'
   const unregistered = { status: 'BEFORE_REGISTRATION', scheduleVersion: null }
-  assert.equal(dayStatus({ status: 'REST' }, date, today).kind, 'rest')
+  assert.equal(dayStatus({ status: 'REST', achievement: { displayStatus: 'REST' } }, date, today).kind, 'rest')
   assert.equal(dayStatus(unregistered, date, today, true).kind, 'rest')
   assert.equal(dayStatus(unregistered, date, today).kind, 'empty')
   assert.equal(dayStatus({ status: 'UNKNOWN', scheduleVersion: '1' }, date, today, true).kind, 'unknown')
   assert.equal(dayStatus(undefined, date, today, true).kind, 'unknown')
+})
+
+test('a rest-day workout keeps its own result and the date it replaced is neutral', () => {
+  const day = (status, displayStatus) => ({ status, achievement: { displayStatus } })
+  assert.deepEqual(['FULL', 'PARTIAL', 'REST'].map(value => dayStatus(day('REST', value), '2026-12-24', '2026-12-25').mark), ['✓', '△', '–'])
+  assert.deepEqual(dayStatus(day('PLANNED', 'MADE_UP'), '2026-12-23', '2026-12-25'), { mark: '–', label: '다른 날 수행', kind: 'made-up' })
 })
 
 test('home requests three performed summaries in one call, with no detail or additional page reads', async () => {
