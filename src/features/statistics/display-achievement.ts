@@ -1,5 +1,6 @@
 import { iconGlyphs } from '../../components/icons/glyphs.ts'
 import type { AchievementStatus, Session } from '../workout-online/types.ts'
+import type { Statistics } from './api.ts'
 
 const statuses = {
   FULL: { kind: 'complete', mark: iconGlyphs.check, label: '전체 달성' },
@@ -11,6 +12,11 @@ const statuses = {
 export function achievementDisplay(status?: AchievementStatus) {
   return statuses[status ?? 'UNVERIFIABLE']
 }
+
+/** A workout outside the assigned plan. It is a record, not a plan result. */
+export const recordedDisplay = { ...statuses.FULL, label: '운동 기록 있음' }
+export const hasPerformed = (day?: Statistics['days'][number]) =>
+  !!day && (day.weights.completedSets !== '0' || day.cardioActiveMs !== '0')
 
 const messages: Record<string, string> = {
   SETS_NOT_PERFORMED: '계획 세트 미수행',

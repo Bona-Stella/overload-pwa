@@ -7,11 +7,11 @@ import { dayStatus } from '../src/features/home/model.ts'
 
 test('home shows confirmed rest even for future dates and an empty initial preset only with a week response', () => {
   const today = '2026-12-07', date = '2026-12-08'
-  const unknown = { status: 'UNKNOWN', scheduleVersion: null }
+  const unregistered = { status: 'BEFORE_REGISTRATION', scheduleVersion: null }
   assert.equal(dayStatus({ status: 'REST' }, date, today).kind, 'rest')
-  assert.equal(dayStatus(unknown, date, today, true).kind, 'rest')
-  assert.equal(dayStatus(unknown, date, today).kind, 'unknown')
-  assert.equal(dayStatus({ ...unknown, scheduleVersion: '1' }, date, today, true).kind, 'unknown')
+  assert.equal(dayStatus(unregistered, date, today, true).kind, 'rest')
+  assert.equal(dayStatus(unregistered, date, today).kind, 'empty')
+  assert.equal(dayStatus({ status: 'UNKNOWN', scheduleVersion: '1' }, date, today, true).kind, 'unknown')
   assert.equal(dayStatus(undefined, date, today, true).kind, 'unknown')
 })
 

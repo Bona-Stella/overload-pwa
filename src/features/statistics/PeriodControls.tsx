@@ -17,7 +17,7 @@ import type { DeloadBand } from '../deload/presentation.ts'
 import type { Overview, Period } from './api.ts'
 import { boundRecordPeriod, localToday, monthMove, navigationTarget, selectedPeriod } from './period-selection.ts'
 import type { PeriodSelection } from './period-selection.ts'
-import { achievementDisplay } from './display-achievement.ts'
+import { hasPerformed, recordedDisplay } from './display-achievement.ts'
 import segmented from '../../components/common-ui/SegmentedControl.module.css'
 import activityStyles from './Activity.module.css'
 
@@ -54,10 +54,10 @@ function CalendarGrid({ month, today, maxDate, anchor, deload, onSelect }: {
       const inDeload = day <= today && !disabled && covered(bands, day)
       const actual = actualByDate.get(day)
       const planned = byDate.get(day)
-      const performed = actual && (actual.weights.completedSets !== '0' || actual.cardioActiveMs !== '0')
+      const performed = hasPerformed(actual)
       const assessed = planned && dayStatus(planned, day, today)
       const status = disabled || deload || inDeload ? undefined : performed
-        ? assessed && ['complete', 'partial', 'missed'].includes(assessed.kind) ? assessed : { ...achievementDisplay('FULL'), label: '운동 기록 있음' }
+        ? assessed && ['complete', 'partial', 'missed'].includes(assessed.kind) ? assessed : recordedDisplay
         : assessed?.kind === 'rest' ? assessed : actual ? { mark: '·', label: '운동 기록 없음', kind: 'empty' } : undefined
       const capsule = deload && inDeload
       const start = capsule && (weekday === 1 || index === 0 || !covered(bands, addDays(day, -1)))

@@ -637,7 +637,7 @@ export function HomeView(props: HomeViewProps) {
   }, [pointerDateSelected])
   const day = overview?.plannedDays.find(d => d.date === selected)
   const calendarStatus = (planned: typeof day, date: string) => {
-    if (unconfigured && planned?.status === 'UNKNOWN' && planned.scheduleVersion === null) {
+    if (unconfigured && planned?.status === 'BEFORE_REGISTRATION') {
       return { mark: weekdays[dayOfWeek(date) - 1], label: '미설정', kind: 'unconfigured' }
     }
     return dayStatus(planned, date, today, emptyInitialPreset)
@@ -655,7 +655,8 @@ export function HomeView(props: HomeViewProps) {
     `${selected.slice(5).replace('-', '.')} ${weekdays[dayOfWeek(selected) - 1]}요일`,
     selected === today && props.completionRestDay ? '휴식'
       : selectedPlan ? selectedPlan.name ?? selectedPlan.state.label
-      : selectedRest ? '휴식' : selectedStatus.kind === 'unconfigured' ? '일정 미설정' : day?.plan?.name ?? '일정 미확인',
+      : selectedRest ? '휴식' : selectedStatus.kind === 'unconfigured' ? '일정 미설정'
+      : day?.plan?.name ?? (selectedStatus.kind === 'empty' ? selectedStatus.label : '일정 미확인'),
     selected < today && !selectedRest && (selectedPlan?.name || day?.plan) &&
       selectedStatus.label,
   ].filter(Boolean).join(' - ')
@@ -776,7 +777,7 @@ export function HomeView(props: HomeViewProps) {
           const state = restToday ? { mark: '–', label: '휴식', kind: 'rest' }
             : temporary?.state ?? calendarStatus(planned, date)
           const routineLabel = restToday ? '휴식' : temporary ? temporary.tag ?? temporary.name ?? state.label
-            : plan ? scheduleRoutineLabel(plan.name, plan.tag ?? undefined) : state.kind === 'rest' || state.kind === 'unconfigured' ? state.label : '미확인'
+            : plan ? scheduleRoutineLabel(plan.name, plan.tag ?? undefined) : ['rest', 'unconfigured', 'empty'].includes(state.kind) ? state.label : '미확인'
           const past = date < today
           const weekday = weekdays[dayOfWeek(date) - 1]
           return <button type="button" className={styles.day} key={date} aria-pressed={selected === date} aria-label={`${date} ${weekdays[dayOfWeek(date) - 1]} ${routineLabel} ${state.label}`} aria-current={date === today ? 'date' : undefined}
@@ -786,7 +787,7 @@ export function HomeView(props: HomeViewProps) {
             }}>
             <small className={styles.dayDate} data-past={past}>{date.slice(8)}</small>
             <strong className={styles.dayMark} data-state={past ? state.kind : undefined}><StatusMark mark={past ? state.mark : weekday} /></strong>
-            <span className={styles.dayInfo} data-past={past}>{state.kind === 'unconfigured' && !plan ? '' : routineLabel}</span>
+            <span className={styles.dayInfo} data-past={past}>{(state.kind === 'unconfigured' || state.kind === 'empty') && !plan ? '' : routineLabel}</span>
           </button>
         })}{props.temporary && <WeekDatePlaceholders dayCount={dates.length} />}</div>
         {canOpenDay

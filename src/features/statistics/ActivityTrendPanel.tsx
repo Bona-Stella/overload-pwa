@@ -15,7 +15,7 @@ import type { RegionCode, Scope } from '../workout-online/types.ts'
 import { regionCodes } from '../workout-online/validation.ts'
 import { ActivityTrendChart } from './ActivityTrendChart.tsx'
 import type { ActivityTrend, PerformedExercise, RecordSessionScope, Statistics, StatisticsApi } from './api.ts'
-import { displayDecimal, sumDecimals } from './display-decimal.ts'
+import { displayDecimal, performedVolume, sumDecimals } from './display-decimal.ts'
 import { muscleGroups } from './muscle-analysis.ts'
 import { SearchScopePopover } from './SearchScopePopover.tsx'
 import { initialActivitySearch } from './useActivityTrend.ts'
@@ -136,27 +136,25 @@ export function ActivityTrendPanel({ data, actualMuscles = [], actualRegions, re
   const { trend, trendIssue, retryTrend } = reads ?? {}
   const selected = reads ? reads.trendLabel ?? '' : search.selectedName
   const trendPending = overviewLoading || !!reads?.trendPending
-  const hasVolume = trend && trend.totals.volumeKg !== null
-  const displayedMetric = metric === 'volume' && hasVolume !== false ? 'volume' : 'sets'
-  const unit = displayedMetric === 'sets' ? '세트' : 'kg'
-  const daily = trend?.days.map(day => displayedMetric === 'sets' ? day.completedSets : day.volumeKg) ?? []
+  const unit = metric === 'sets' ? '세트' : 'kg'
+  const daily = trend?.days.map(day => metric === 'sets' ? day.completedSets : performedVolume(day.volumeKg, day.completedSets)) ?? []
   const monthly = daily.length > 7
   const values = monthly ? Array.from({ length: Math.ceil(daily.length / 7) }, (_, index) => {
     const week = daily.slice(index * 7, (index + 1) * 7)
     return week.every(value => value !== null) ? sumDecimals(week) : null
   }) : daily
   const labels = monthly ? values.map((_, i) => (i * 7 + 1) + '–' + Math.min((i + 1) * 7, daily.length) + '일') : ['월', '화', '수', '목', '금', '토', '일']
-  const total = trend && (displayedMetric === 'sets' ? trend.totals.completedSets : trend.totals.volumeKg)
+  const total = trend && (metric === 'sets' ? trend.totals.completedSets : performedVolume(trend.totals.volumeKg, trend.totals.completedSets))
   const tagOptions = search.scope === 'exercise' ? regionTags : search.scope === 'muscle' ? muscleTags : undefined
   const feedback = useReadErrorToast(open && retained ? failure?.message : undefined)
   const searchRecovery = useReadRecoveryToast(open && exerciseSearch ? searchKey : null, more ? 'pending' : failure ? 'failed' : current ? 'ready' : 'pending')
-  const trendRecovery = useReadRecoveryToast(scopeKey ? JSON.stringify([scopeKey, reads?.sessionScope, search.selected, displayedMetric, fromDate, toDateExclusive]) : null,
+  const trendRecovery = useReadRecoveryToast(scopeKey ? JSON.stringify([scopeKey, reads?.sessionScope, search.selected, metric, fromDate, toDateExclusive]) : null,
     trendPending ? 'pending' : trendIssue ? 'failed' : trend ? 'ready' : 'pending')
   return <Card className={styles.trend}>
     <div className={styles.sectionHeading}><h2>운동량 추이</h2><span>완료 기록 기준</span></div>
     <div className={segmented.segment} role="group" aria-label="운동량 지표">
-      <Button aria-pressed={displayedMetric === 'sets'} onClick={() => onMetric('sets')}>세트</Button>
-      {hasVolume !== false && <Button disabled={!trend && !trendPending} pending={!trend && trendPending} aria-pressed={displayedMetric === 'volume'} onClick={() => onMetric('volume')}>총중량</Button>}
+      <Button aria-pressed={metric === 'sets'} onClick={() => onMetric('sets')}>세트</Button>
+      <Button disabled={!trend && !trendPending} pending={!trend && trendPending} aria-pressed={metric === 'volume'} onClick={() => onMetric('volume')}>총중량</Button>
     </div>
     <SearchList scopes={scopes} scope={search.scope} renderScope={control => <SearchScopePopover {...control} />}
       onScope={scope => setSearch({ ...search, scope, query: '', selected: '', selectedName: '', tag: 'ALL' }, true)}
@@ -183,9 +181,9 @@ export function ActivityTrendPanel({ data, actualMuscles = [], actualRegions, re
     <div className={styles.chartContent} aria-busy={trendPending}>
       {trend && <ActivityTrendChart data={values.map((value, index) => ({ id: trend.days[monthly ? index * 7 : index].date, label: labels[index], value,
       }))}
-        unit={unit} label={(selected || '전체 운동') + ' ' + (displayedMetric === 'sets' ? '완료 세트' : '총중량') + ' 추이'} />}
+        unit={unit} label={(selected || '전체 운동') + ' ' + (metric === 'sets' ? '완료 세트' : '총중량') + ' 추이'} />}
       {trendIssue && <ContentError embedded title={trendIssue} action={<RefreshButton failure={trendIssue} onRefresh={() => trendRecovery.retry(() => retryTrend?.())} />} />}
     </div>
-    <p className="muted small">{displayedMetric === 'sets' ? '근육별 실제 참여 세트 · 전체·분류별 완료 세트' : '실제 중량 × 실제 반복 합계 · 기여 계수 미적용'}</p>
+    <p className="muted small">{metric === 'sets' ? '근육별 실제 참여 세트 · 전체·분류별 완료 세트' : '실제 중량 × 실제 반복 합계 · 기여 계수 미적용'}</p>
   </Card>
 }

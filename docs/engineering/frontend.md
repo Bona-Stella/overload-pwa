@@ -615,7 +615,7 @@ iPhone의 화면 구조를 고려합니다.
 
 격리 Chromium과 실제 Spring·PostgreSQL에서 루틴 생성과 JSON 가져오기 각각의 START·FINISH, 마지막 루틴 삭제, 일정 저장과 동시 변경, 가져오기·일정 저장 뒤 조회 실패 및 복구를 확인했다. 공통 4175·4176은 최소 지원 v0.15.66을 유지해 v0.15.75 선택 업데이트를 제공한다. iPhone 실기기 검수와 사용자 최종 승인은 대기 중이다. [공통 실행과 적용 근거](../../scripts/review/COMMON-REVIEW.md#work03-c-r01-common-review)
 
-**2026-12-26 · 2차 배포 전 피드백 · 버전 미지정.** 공개 DEMO의 긴 유산소 중 운동이 먼저 마감되던 문제를 [진행 운동 중 유지](../product/Overload_UI_Decision_Log_v0.9.md#demo-active-workout-deadline) 결정으로 수정했다. 서버는 편집 중인 DEMO 로그인에 2시간 절대 만료만 적용한다. PWA는 운동 화면의 비활동 안내를 제거하고 자동 마감 이유를 안내한다. 서버와 PWA를 함께 배포해야 한다. 병합 시 앱 버전을 올리며 실기기 확인은 남아 있다.
+**2026-12-26 · 2차 배포 전 피드백 · 버전 미지정.** 공개 DEMO의 긴 유산소 중 운동이 먼저 마감되던 문제를 [진행 운동 중 유지](../product/Overload_UI_Decision_Log_v0.9.md#demo-active-workout-deadline) 결정으로 수정했다. 서버는 편집 중인 DEMO 로그인에 2시간 절대 만료만 적용한다. PWA는 운동 화면의 비활동 안내를 제거하고 자동 마감 이유를 안내한다. 또한 [미확인 표시와 빈 데이터](../product/Overload_UI_Decision_Log_v0.9.md#record-unknown-policy) 결정에 따라 일정 등록 전 날짜를 미수행으로 표시하고 운동량 추이의 총중량 선택을 항상 제공한다. 서버와 PWA를 함께 배포해야 한다. 병합 시 앱 버전을 올리며 실기기 확인은 남아 있다.
 
 **2026-12-23 · WORK 03-B · v0.15.73.** WORK 03-A-03의 최종 시연을 승인된 제품 시작 화면에 적용했다. 현행 가이드는 [WORK 03-C-01~02](#work03-home-setup-status)를 따른다. [승인 결정](../product/Overload_UI_Decision_Log_v0.9.md#work03-entry-decision) · [사용자 조작](../product/ui-ux.md#work03-entry-ux) · [검수 이력](../../scripts/review/COMMON-REVIEW.md#work-03-b-실제-시작-화면과-인증)
 

@@ -17,6 +17,7 @@ registerHooks({load(url,context,next){
 }})
 const {StatisticsView,WeightChart}=await import('../src/features/statistics/StatisticsPanel.tsx')
 const { ActivityTrendChart } = await import('../src/features/statistics/ActivityTrendChart.tsx')
+const { ActivityTrendPanel } = await import('../src/features/statistics/ActivityTrendPanel.tsx')
 const { SearchResults } = await import('../src/components/SearchList.tsx')
 const { actualAnalysis } = await import('../src/features/statistics/muscle-analysis.ts')
 const {ScheduleEditor}=await import('../src/features/statistics/WeeklySchedulePanel.tsx')
@@ -201,9 +202,36 @@ test('existing schedule editor applies immediately without reservation controls'
 test('first registration week renders two out of three without inventing plans before registration',()=>{
   const data=planned();data.statistics.plannedWorkoutDays=3;data.statistics.routineAchievementPercent='66.666667';data.effectiveWorkoutDays='2'
   data.plannedDays=[{date:'2026-11-09',status:'BEFORE_REGISTRATION',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',officialFraction:null}}]
+  const render=()=>{
+    assert.equal(overview(data),true)
+    return renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:'2026-11-09',screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
+  }
+  data.statistics.days=[]
+  const html=render()
+  assert.match(html,/2 \/ 3일/);assert.match(html,/67%/);assert.match(html,/title="2026-11-09 미수행"/);assert.doesNotMatch(html,/과거 계획 확인 불가|undefined|null종목/)
+  // A free workout before registration is a record. Never call that day missed.
+  data.statistics.days=[{date:'2026-11-09',weights,cardioActiveMs:'0'}]
+  assert.match(render(),/title="2026-11-09 운동 기록 있음"/);assert.doesNotMatch(render(),/2026-11-09 미수행/)
+})
+test('a new account sees both units and unperformed days instead of unknown evidence',()=>{
+  const dates=Array.from({length:7},(_,i)=>'2026-12-'+(21+i)),week={fromDate:dates[0],toDateExclusive:'2026-12-28'}
+  const zero={plannedSets:'0',completedSets:'0',reps:'0',volumeLoadKg:null,setsWithoutVolume:'0'}
+  const data={...planned(),hasCompletedWorkout:false,completedSessions:0,noPlannedWorkouts:true,effectiveWorkoutDays:'0',cardioByKind:[],
+    plannedDays:dates.map(date=>({date,status:'BEFORE_REGISTRATION',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,
+      achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',officialFraction:null}}))}
+  Object.assign(data.statistics,week,{plannedWorkoutDays:0,routineAchievementPercent:null,summary:zero,officialWorkoutMs:'0',cardioActiveMs:'0',cardioWorkoutDays:'0',days:[],exercises:[],cardio:[]})
   assert.equal(overview(data),true)
-  const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:'2026-11-09',screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
-  assert.match(html,/2 \/ 3일/);assert.match(html,/67%/);assert.match(html,/일정 등록 전/);assert.doesNotMatch(html,/과거 계획 확인 불가|undefined|null종목/)
+  const reads={trendPending:false,search:{query:'',selected:'',selectedName:'',scope:'all',tag:'ALL'},setSearch(){},retryTrend(){},
+    trend:{...scope,range:week,dimension:'ALL',target:null,days:dates.map(date=>({date,completedSets:'0',volumeKg:null})),totals:{completedSets:'0',volumeKg:null}}}
+  const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:dates[0],today:dates[1],screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
+  assert.match(html,/title="2026-12-21 미수행"/);assert.match(html,/계획된 운동이 없어요/)
+  assert.doesNotMatch(html,/확인할 수 없습니다|확인 불가|확인 필요|미확인|aria-label="[^"]*"[^>]*>\?</)
+  const trend=metric=>renderToStaticMarkup(React.createElement(ActivityTrendPanel,{data:data.statistics,reads,overviewLoading:false,metric,onMetric(){}}))
+  for(const metric of ['sets','volume'])assert.match(trend(metric),/>세트<\/button>.*>총중량<\/button>/)
+  assert.match(trend('volume'),/<b>0kg<\/b>/);assert.doesNotMatch(trend('volume'),/확인 불가|>\?</)
+  // A bodyweight set without a recorded load is still missing evidence.
+  reads.trend.days[0]={date:dates[0],completedSets:'1',volumeKg:null};reads.trend.totals={completedSets:'1',volumeKg:null}
+  assert.match(trend('volume'),/총중량<\/button>/);assert.match(trend('volume'),/월 · 확인 불가/)
 })
 test('cardio totals keep different kinds separate and label manual calculated and unknown legacy distances',()=>{
   const data=planned();data.cardioByKind=[{kind:'TREADMILL',activeMs:'1800000',distanceKm:'4',manualDistanceKm:null,calculatedDistanceKm:'4',unknownSourceDistanceKm:null,manualRecords:'0',calculatedRecords:'1',unknownSourceRecords:'0',recordsWithoutDistance:'0'},

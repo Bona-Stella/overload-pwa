@@ -77,7 +77,7 @@ test('general Home distinguishes confirmed empty routines, unapplied schedules a
   const date = '2026-12-23'
   const render = (data, extra = {}) => renderToStaticMarkup(React.createElement(HomeView, {
     today: date, canStart: true, localReady: true, regularSetup: setup,
-    overview: { plannedDays: [{ date, status: 'UNKNOWN', scheduleVersion: null }] },
+    overview: { plannedDays: [{ date, status: 'BEFORE_REGISTRATION', scheduleVersion: null }] },
     data: { summaries: [], schedule: { version: '0', assignments: [] }, scheduleUnconfigured: true, routines: new Map(), ...data },
     ...extra,
   }))
@@ -214,7 +214,7 @@ test('explicit Home re-registration offers a one-day choice and preserves the ap
 test('unconfigured calendar hides repeated visual labels and retains accessible state and historical results', () => {
   const dates = weekDates('2026-12-23')
   const historical = { date: dates[0], status: 'PLANNED', scheduleVersion: '4', plan: routine, achievement: { displayStatus: 'PARTIAL' } }
-  const plannedDays = dates.map(date => ({ date, status: 'UNKNOWN', scheduleVersion: null }))
+  const plannedDays = dates.map(date => ({ date, status: 'BEFORE_REGISTRATION', scheduleVersion: null }))
   const render = days => renderToStaticMarkup(React.createElement(HomeView, {
     today: dates[2], regularSetup: { create() {}, importFile() {}, schedule() {} },
     data: { schedule: { version: '0', assignments: [] }, scheduleUnconfigured: true, routines: new Map(), summaries: bootstrap.routines },

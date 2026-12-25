@@ -13,6 +13,7 @@ import { DeloadReadOnlyNotice } from '../deload/DeloadReadOnlyNotice.tsx'
 import { durationLabel, compactDuration } from '../../components/duration.ts'
 import { RecordGauge } from './RecordGauge.tsx'
 import { displayDecimal } from './display-decimal.ts'
+import { hasPerformed, recordedDisplay } from './display-achievement.ts'
 import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, Ref } from 'react'
 import type { Scope } from '../workout-online/types.ts'
@@ -154,6 +155,20 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
   const achievementRate = sampleAchievement?.achievement.routineAchievementPercent??(plannedDays === null ? null : weekStatistics?.routineAchievementPercent??null)
   const completedDays = sampleAchievement?.achievement.effectiveWorkoutDays??weeklyPlanning?.effectiveWorkoutDays??null
 
+  const achievementDays = weekDays.map(day => {
+    const assessed = dayStatus(day.plan, day.date, today)
+    const result = assessed.kind !== 'empty' ? assessed
+      : hasPerformed(weekStatistics?.days.find(actual => actual.date === day.date)) ? recordedDisplay
+      : day.date < today ? { ...assessed, label: '미수행' } : assessed
+    // A pending or rechecked day will settle by itself. Only missing evidence is shown as unknown.
+    const waiting = ['PENDING', 'MISSED'].includes(day.plan?.achievement.displayStatus ?? '') || day.date > today
+    const mark = result.kind === 'unknown' ? waiting ? '·' : '?'
+      : result.kind === 'planned' || result.kind === 'empty' ? '·' : result.mark
+    return { date: day.date, weekday: weekdays[dayOfWeek(day.date) - 1],
+      label: weeklyPlanning ? day.date + ' ' + result.label : day.date,
+      info: weeklyPlanning ? <StatusMark mark={mark} /> : '', infoLabel: weeklyPlanning ? result.label : undefined, infoStatus: weeklyPlanning ? result.kind : undefined, unknown: !!weeklyPlanning && mark === '?' }
+  })
+
   return <>
     <section className={activityStyles.summary} aria-label="운동량 요약" aria-busy={periodLoading}>
       <div className={activityStyles.sectionHeading}><h2>운동량 요약</h2><span>선택 기간 전체</span></div>
@@ -165,24 +180,16 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
     <ActivityTrendPanel data={data} actualMuscles={planning?.actualGroups.byDimension.muscles} actualRegions={planning?.actualGroups.byDimension.region} reads={activityReads} overviewLoading={periodLoading} metric={metric} onMetric={setMetric} />
     <Card className={activityStyles.achievement}>
       <div className={activityStyles.sectionHeading}><h2>주간 루틴 달성</h2><strong>{weeklyPlanning && (achievementRate===null?'—':format(achievementRate,0)+'%')}</strong></div>
-      <div className={activityStyles.progress} role="progressbar" aria-label="주간 루틴 달성률" aria-valuemin={0} aria-valuemax={100} aria-valuenow={achievementRate===null?undefined:Number(achievementRate)} aria-valuetext={weeklyPlanning ? achievementRate===null?'확인 불가':format(achievementRate,0)+'%' : undefined}><span style={{width:(achievementRate??'0')+'%'}} /></div>
+      <div className={activityStyles.progress} role="progressbar" aria-label="주간 루틴 달성률" aria-valuemin={0} aria-valuemax={100} aria-valuenow={achievementRate===null?undefined:Number(achievementRate)} aria-valuetext={weeklyPlanning ? plannedDays===0?'계획 없음':achievementRate===null?'확인 불가':format(achievementRate,0)+'%' : undefined}><span style={{width:(achievementRate??'0')+'%'}} /></div>
       <div className={activityStyles.achievementSummarySlot}>
-        {weeklyPlanning && (plannedDays===null?<p className="muted small">주간 계획 운동일과 루틴 달성률은 아직 확인할 수 없습니다.</p>:<div className={activityStyles.achievementSummary}>
+        {weeklyPlanning && (plannedDays===null?<p className="muted small">주간 계획 운동일과 루틴 달성률은 아직 확인할 수 없습니다.</p>:plannedDays===0?<p className="muted small">계획된 운동이 없어요.</p>:<div className={activityStyles.achievementSummary}>
           <span>{completedDays===null?`계획 ${plannedDays}일 · 완료일 확인 중`:`계획한 ${plannedDays}일 중 ${format(completedDays)}일 완료`}</span>
           <span>{format(completedDays)} / {plannedDays}일</span>
         </div>)}
-        {plannedDays!==null&&achievementRate===null&&<p className="muted small">유산소 목표 달성 확인 필요</p>}
+        {!!plannedDays&&achievementRate===null&&<p className="muted small">유산소 목표 달성 확인 필요</p>}
       </div>
-      <WeekDateGrid days={weekDays.map(day => {
-        const result = dayStatus(day.plan, day.date, today)
-        const display = day.plan?.achievement.displayStatus
-        const mark = result.kind === 'unknown' ? (display === 'PENDING' || day.date > today ? '·' : '?')
-          : result.kind === 'planned' ? '·' : result.mark
-        return { date: day.date, weekday: weekdays[dayOfWeek(day.date) - 1],
-          label: weeklyPlanning ? day.date + ' ' + result.label : day.date,
-          info: weeklyPlanning ? <StatusMark mark={mark} /> : '', infoLabel: weeklyPlanning ? result.label : undefined, infoStatus: weeklyPlanning ? result.kind : undefined }
-      })} today={today} label="주간 루틴 달성 날짜" />
-      <p className={`muted small ${activityStyles.legend}`}><span>– 휴식</span><span>· 미수행</span><span>? 미확인</span></p>
+      <WeekDateGrid days={achievementDays} today={today} label="주간 루틴 달성 날짜" />
+      <p className={`muted small ${activityStyles.legend}`}><span>– 휴식</span><span>· 미수행</span>{achievementDays.some(day => day.unknown) && <span>? 미확인</span>}</p>
     </Card>
     <Card className={activityStyles.cardio} aria-busy={periodLoading}><div className={activityStyles.sectionHeading}><h2>유산소 현황</h2><Button variant="quiet" compact onClick={()=>setCardioDetail(!cardioDetail)} aria-expanded={cardioDetail}>{cardioDetail?'상세 닫기':<>상세 보기 <Glyph name="next" /></>}</Button></div>
       <div className={activityStyles.cardioMetrics}>

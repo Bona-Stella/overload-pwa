@@ -1,4 +1,4 @@
-import {sumDecimals,displayDecimal} from './display-decimal.ts'
+import {sumDecimals,displayDecimal,performedVolume} from './display-decimal.ts'
 import type { GrowthGuide, RecommendationBasis, WeeklyMusclePlanData } from '../workout-online/types.ts'
 import { groupNames } from '../workout-online/catalog-label.ts'
 import type { Overview } from './api.ts'
@@ -50,7 +50,7 @@ export function actualAnalysis({ statistics, plannedGroups, actualGroups }: Over
     actual[dimension].map(row => ({
       ...base(row.code, names[row.code] ?? row.code),
       ...plan(planned[dimension].find(bucket => bucket.code === row.code)?.plannedSets, plannedGroups.unknownByDimension[dimension]),
-      actual: row.completedSets, volume: row.volumeKg,
+      actual: row.completedSets, volume: performedVolume(row.volumeKg, row.completedSets),
     }))
   const plannedMuscles = new Map(planned.muscles.map(row => [row.muscleId, row.contributionSets]))
   return {
@@ -60,7 +60,8 @@ export function actualAnalysis({ statistics, plannedGroups, actualGroups }: Over
     muscles: actual.muscles.map(row => ({
       ...base(row.muscleId, row.name, row.groupCode),
       ...plan(plannedMuscles.get(row.muscleId), plannedGroups.unknownByDimension.muscles),
-      actual: row.contributionSets, participatingSets: row.participatingSets, volume: row.volumeKg,
+      actual: row.contributionSets, participatingSets: row.participatingSets,
+      volume: performedVolume(row.volumeKg, row.participatingSets),
     })),
     total: statistics.summary.completedSets,
     plannedTotal: knownPlan ? statistics.summary.plannedSets : null,

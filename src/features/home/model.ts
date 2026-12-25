@@ -17,11 +17,11 @@ export const weekDates = (date: string) => Array.from({ length: 7 }, (_, i) => a
 export function dayStatus(day: PlannedDay | undefined, date: string, today: string, emptyInitialPreset = false) {
   const weekday = weekdays[dayOfWeek(date) - 1]
   const rest = { mark: '–', label: '휴식', kind: 'rest' }
-  if (day?.status === 'REST' || emptyInitialPreset && day?.status === 'UNKNOWN' && day.scheduleVersion === null) {
+  if (day?.status === 'REST' || emptyInitialPreset && day?.status === 'BEFORE_REGISTRATION') {
     return rest
   }
   if (!day || day.status === 'UNKNOWN') return { mark: weekday, label: '확인 불가', kind: 'unknown' }
-  if (day.status === 'BEFORE_REGISTRATION') return { mark: weekday, label: '일정 등록 전', kind: 'unknown' }
+  if (day.status === 'BEFORE_REGISTRATION') return { mark: weekday, label: '일정 등록 전', kind: 'empty' }
   if (date > today) return { mark: weekday, label: '예정', kind: 'planned' }
   switch (day.achievement.displayStatus) {
     case 'PENDING': return { mark: weekday, label: '운동 판정 대기', kind: 'unknown' }

@@ -67,7 +67,7 @@ function GrowthAnalysis({ controls, latest, count, partial, zone, children }: {
       <div className={styles.latestRow}>
         <div className={styles.latest}>
           <span>{latest?.loadSemantics === 'ASSISTANCE' ? '최신 공식 승인 보조 중량' : '최신 공식 승인 중량'}</span>
-          <strong className="growth-latest">{latest?<>{latest.approvedWeightKg}<small>kg</small></>:count !== undefined && '미확인'}</strong>
+          <strong className="growth-latest">{latest?<>{latest.approvedWeightKg}<small>kg</small></>:count !== undefined && '기록 없음'}</strong>
           {latest&&<time dateTime={latest.occurredAt}>최근 승인 · {new Intl.DateTimeFormat('ko-KR',{month:'long',day:'numeric',timeZone:zone}).format(new Date(latest.occurredAt))}</time>}
         </div>
         {latest&&<GrowthDelta point={latest} comparison />}
