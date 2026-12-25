@@ -68,7 +68,7 @@ test('DEMO expiration returns to welcome and never recovers a prior device', asy
   assert.equal(h.controller.getSnapshot().status, 'anonymous')
   assert.equal(h.controller.getSnapshot().anonymousEntry.screen, 'welcome')
   assert.equal(h.controller.getSnapshot().localWorkoutUserId, null)
-  assert.equal(h.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 다시 시작할 수 있어요.')
+  assert.equal(h.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 진행 중이던 운동은 서버에 저장된 기록까지만 남아요.')
 })
 
 test('a DEMO PWA reload reuses only the server-confirmed device and displays the expiry notice after 401', async () => {
@@ -94,14 +94,14 @@ test('a DEMO PWA reload reuses only the server-confirmed device and displays the
     reopened.setSession(null)
     await reopened.controller.restore()
     assert.equal(reopened.controller.getSnapshot().status, 'anonymous')
-    assert.equal(reopened.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 다시 시작할 수 있어요.')
+    assert.equal(reopened.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 진행 중이던 운동은 서버에 저장된 기록까지만 남아요.')
     assert.equal(reopened.controller.getSnapshot().localWorkoutUserId, null)
     assert.equal(values.size, 0)
     first.setSession(server)
     await first.controller.restore()
     const coldExpired = fake()
     await coldExpired.controller.start()
-    assert.equal(coldExpired.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 다시 시작할 수 있어요.')
+    assert.equal(coldExpired.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 진행 중이던 운동은 서버에 저장된 기록까지만 남아요.')
   } finally {
     if (prior) Object.defineProperty(globalThis, 'localStorage', prior)
     else delete globalThis.localStorage

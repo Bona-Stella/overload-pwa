@@ -38,16 +38,14 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
 }) {
   const demo = useContext(AuthContext)?.state
   const demoDeadline = demo?.publicDemoDeviceId ? demo.demoAbsoluteDeadline : undefined
-  const demoIdleDeadline = demo?.publicDemoDeviceId ? demo.demoIdleDeadline : undefined
   const [demoNow, setDemoNow] = useState(Date.now)
   useEffect(() => {
-    if (!demoDeadline || !demoIdleDeadline) return
+    if (!demoDeadline) return
     const update = () => setDemoNow(Date.now())
-    const timers = [demoDeadline, demoIdleDeadline].map(deadline =>
-      setTimeout(update, Math.max(0, deadline - 300_000 - Date.now())))
+    const timer = setTimeout(update, Math.max(0, demoDeadline - 300_000 - Date.now()))
     document.addEventListener('visibilitychange', update)
-    return () => { timers.forEach(clearTimeout); document.removeEventListener('visibilitychange', update) }
-  }, [demoDeadline, demoIdleDeadline])
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', update) }
+  }, [demoDeadline])
   const [initial] = useState(() => ({ server, onReady }))
   const opened = useRef(false)
   const [checking, setChecking] = useState(false)
@@ -221,9 +219,7 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     authenticated && state.syncStatus === 'SAVED' && !state.writable)
   const onReopenLocal = retryLocal ? () => void retryOpen() : undefined
   const statusMessage = demoDeadline && demoNow >= demoDeadline - 300_000
-    ? '데모 이용 시간이 5분 이내에 종료돼요.'
-    : demoIdleDeadline && demoNow >= demoIdleDeadline - 300_000
-      ? '데모를 계속 이용하려면 화면을 조작해 주세요.' : undefined
+    ? '데모 이용 시간이 5분 이내에 종료돼요.' : undefined
   const notices = [
     localOnly && <p key="local">{offlineRestart ? <>이 기기에 남은 운동을 이어가고 있어요.<br />로그인 상태를 확인하면 서버로 전송할 수 있어요.</> : '로그인 상태를 확인하기 전까지 이 기기에 기록해요.'}</p>,
     accountIssue && <StatusNotice key="account" error>{accountIssue}</StatusNotice>,

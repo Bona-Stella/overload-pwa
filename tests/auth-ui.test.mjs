@@ -60,8 +60,8 @@ const render = state => renderToStaticMarkup(React.createElement(AuthContext, { 
 const login = state => renderToStaticMarkup(React.createElement(LoginScreens, { state, controller, now: NOW, onLegal: () => {} }))
 
 test('expired public DEMO uses the existing login notice', () => {
-  const html = login({ ...initial, notice: '데모 이용 시간이 종료됐어요. 다시 시작할 수 있어요.' })
-  assert.match(html, /role="status"><p>데모 이용 시간이 종료됐어요\.<\/p><p>다시 시작할 수 있어요\.<\/p>/)
+  const html = login({ ...initial, notice: '데모 이용 시간이 종료됐어요. 진행 중이던 운동은 서버에 저장된 기록까지만 남아요.' })
+  assert.match(html, /role="status"><p>데모 이용 시간이 종료됐어요\.<\/p><p>진행 중이던 운동은 서버에 저장된 기록까지만 남아요\.<\/p>/)
   assert.doesNotMatch(html, /<dialog/)
 })
 

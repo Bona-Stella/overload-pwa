@@ -767,6 +767,9 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const latestRecordRequest = useRef<typeof recordOpening>(null)
   const recordFeedback = useSuccessToast(accountReady ? 'record-open:' + tab : null)
   const showRecordFeedback = recordFeedback.show
+  // This reason must survive the return from another tab to HOME.
+  const closedFeedback = useSuccessToast(state.scope ? 'workout-closed:' + state.scope.userId : null)
+  const showClosedFeedback = closedFeedback.show
   const bootstrapRecovery = useReadRecoveryToast(auth.status === 'authenticated' && !auth.accountOpen ? auth.userId + ':' + tab : null,
     state.status === 'loading' ? 'pending' : state.issue ? 'failed' : state.data ? 'ready' : 'pending')
   useLayoutEffect(() => {
@@ -952,12 +955,15 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   useWorkoutMotion(summaryContent, handoff ? visibleSummary : null, '[data-workout-summary-arrival]', 'arrival')
   const readOnlyId = inHandoff ? session.id : null
   const abandonedRoute = !!closedWorkoutRoute && !handoff || visible && otherEditor && workoutRoute === session.id && !requestedHandoff
+  const autoClosedHere = closedWorkoutRoute?.status === 'AUTO_CLOSED' && !closedWorkoutRoute.deletedAt
+    && closedWorkoutRoute.editorDeviceId === state.deviceId
   useLayoutEffect(() => {
     if (!abandonedRoute) return
+    if (autoClosedHere) showClosedFeedback('운동이 자동 마감됐어요. 서버에 저장된 기록까지만 남았어요.', 'warning')
     if (handoffRoutine) setHandoffRoutine(null, true)
     setWorkoutRoute(null, true)
     if (tab !== 'home') void onNavigate?.('home', true)
-  }, [abandonedRoute, handoffRoutine, onNavigate, setHandoffRoutine, setWorkoutRoute, tab])
+  }, [abandonedRoute, autoClosedHere, showClosedFeedback, handoffRoutine, onNavigate, setHandoffRoutine, setWorkoutRoute, tab])
   if (handoffEntry && (!requestedHandoff || editable || closedWorkoutRoute)) setHandoffEntry(null)
   useEffect(() => {
     if (!accountReady || !readOnlyId) return
@@ -1767,7 +1773,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     }} />}</div>
     {settingsDetail}
     <Toast toast={catalogFeedback.toast} onDismiss={catalogFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
-    <Toast toast={recordFeedback.toast ?? bootstrapRecovery.toast} onDismiss={recordFeedback.toast ? recordFeedback.dismiss : bootstrapRecovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
+    <Toast toast={closedFeedback.toast ?? recordFeedback.toast ?? bootstrapRecovery.toast}
+      onDismiss={closedFeedback.toast ? closedFeedback.dismiss : recordFeedback.toast ? recordFeedback.dismiss : bootstrapRecovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     {localOnly && !localSession && <button className="outline action-pill" onClick={() => void authentication.restore()}>같은 계정 인증 다시 확인</button>}
     {visible && state.issue && !accountReady && !(state.scope && (workoutLoading || focused && !editable)) && <button type="button" className="outline action-pill" onClick={async () => {
       await authentication.restore()

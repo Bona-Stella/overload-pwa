@@ -45,7 +45,7 @@ export type AuthState = {
 }
 export type WithdrawalResult = { kind: 'confirmed' } | { kind: 'rejected'; code: string }
   | { kind: 'unconfirmed'; sameAccount: boolean }
-const demoExpiredNotice = '데모 이용 시간이 종료됐어요. 다시 시작할 수 있어요.'
+const demoExpiredNotice = '데모 이용 시간이 종료됐어요. 진행 중이던 운동은 서버에 저장된 기록까지만 남아요.'
 const demoMarker = 'overload.auth.public-demo'
 function previousDemo() {
   try { return globalThis.localStorage?.getItem(demoMarker) === 'true' } catch { return false }

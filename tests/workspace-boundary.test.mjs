@@ -10,9 +10,12 @@ import { createReviewFixtureServer } from './fixtures/review-server.mjs'
 
 test('real React reconciliation respects workout, settings, account, generation and late-response boundaries', { timeout: 60000 }, t => workspaceBoundary(t))
 
-test('IndexedDB restores a sealed deload without accepting different session ownership', { timeout: 60000 }, t => workspaceBoundary(t, true))
+test('IndexedDB restores a sealed deload without accepting different session ownership', { timeout: 60000 }, t => workspaceBoundary(t, 'indexeddb'))
 
-async function workspaceBoundary(t, indexedDBOnly = false) {
+test('an automatic close explains why this device returned to HOME', { timeout: 60000 }, t => workspaceBoundary(t, 'auto-close'))
+
+async function workspaceBoundary(t, scenario) {
+  const indexedDBOnly = scenario === 'indexeddb'
   // Chromium adds nested CacheStorage paths under the profile, so keep it independent of checkout depth.
   const directory = resolve(tmpdir())
   const profile = await mkdtemp(resolve(directory, 'overload-workspace-'))
@@ -186,6 +189,23 @@ async function workspaceBoundary(t, indexedDBOnly = false) {
         }
       })()`)
       assert.deepEqual(result, { preservedAfterRestore: true, routineId: null, periodId: true, weight: '50', revision: '1', conflictingSaved: false, retired: true, retiredWriteBlocked: true })
+      return
+    }
+    if (scenario === 'auto-close') {
+      const closeNotice = 'document.body.innerText.includes("운동이 자동 마감됐어요. 서버에 저장된 기록까지만 남았어요.")'
+      for (const [owner, expected] of [['window.boundaryState.deviceId', true], ['crypto.randomUUID()', false]]) {
+        await navigate(origin + '/boundary')
+        await wait(() => evaluate('typeof window.startBoundary === "function"'))
+        await evaluate('window.closeActiveBoundary(' + owner + ')')
+        await wait(() => evaluate('history.state?.overloadNavigation?.values["boundary-tab"] === "home"'))
+        if (expected) await wait(() => evaluate(closeNotice))
+        else {
+          await evaluate('new Promise(r => setTimeout(r, 200))')
+          assert.equal(await evaluate(closeNotice), false, 'another editor closing must not show this device a notice')
+        }
+        assert.equal(await evaluate('!!document.querySelector("dialog[open], [data-boundary-summary]")'), false)
+      }
+      assert.deepEqual(browserErrors, [])
       return
     }
     await wait(() => evaluate(`typeof window.renderBoundary==="function"&&!!document.querySelector('[aria-label="운동 분석 메뉴"]')`))

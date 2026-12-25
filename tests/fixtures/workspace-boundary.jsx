@@ -112,6 +112,20 @@ window.renderBoundary = (owner = 'A', generation = '0', active = false, finishFl
     {finishFlow ? <FinishRouteHarness /> : tab === 'settings' ? <SettingsRouteHarness /> : <WorkoutWorkspace tab={tab} />}
   </AuthContext>)
 }
+window.closeActiveBoundary = async editorDeviceId => {
+  const frame = () => new Promise(requestAnimationFrame)
+  window.resetBoundary()
+  window.renderBoundary('A', '0', true, true)
+  await frame()
+  navigateTabRoot('boundary-tab', 'routines')
+  await frame()
+  document.querySelector('#test-open-workout').click()
+  await frame()
+  const { detail } = window.boundaryState
+  const closed = { ...detail, editorDeviceId, status: 'AUTO_CLOSED', version: '1', closedAt: new Date().toISOString() }
+  window.boundaryState = { ...window.boundaryState, active: null, detail: closed }
+  root.render(<AuthContext value={{ state: { ...window.boundaryAuth }, controller: authentication }}><FinishRouteHarness /></AuthContext>)
+}
 window.startBoundary = () => {
   window.resetBoundary()
   window.recordScenario = null

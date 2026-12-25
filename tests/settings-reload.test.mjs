@@ -2730,7 +2730,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       await evaluate('document.dispatchEvent(new Event("visibilitychange"))')
       await until(() => evaluate('document.querySelector(\'[aria-label="OVERLOAD 시작"]\')?.checkVisibility()'), 'expired DEMO welcome')
       assert.equal(await evaluate('document.body.innerText.includes("데모 이용 시간이 종료됐어요.")'), true)
-      assert.equal(await evaluate('document.body.innerText.includes("다시 시작할 수 있어요.")'), true)
+      assert.equal(await evaluate('document.body.innerText.includes("진행 중이던 운동은 서버에 저장된 기록까지만 남아요.")'), true)
       assert.equal(await evaluate('!!document.querySelector("dialog[open]")'), false)
       return
     }
