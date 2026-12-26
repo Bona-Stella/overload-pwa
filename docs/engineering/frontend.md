@@ -937,13 +937,13 @@ v0.15.3은 설정 하위 화면에서 복귀할 때 같은 탭 방문에서 이�
 
 **WORK 11 Phase D-R01 · IMPLEMENTATION COMPLETE.** Frontend 소스에서 HTTP 상태별 안내, 운동 시작·종료 확인, ACK 이후 조회 오류, 시작·업데이트 오류, 사용자용 오류 상세를 적용했다. 운동 원본·편집권과 기존 저장 및 재확인 계약을 사용한다. 진단 번호는 실제 접수 응답을 확인한 사건에서만 표시한다. 이 후보의 공통 배포 및 iPhone 실기기 검수는 별도다. [D-R01 구현과 검증](reports/WORK11-PHASE-D-ERROR-UX-POLICY.md#m-d-r01-구현과-검증)
 
-**WORK 11 Phase D-R02 · IMPLEMENTED.** 기존 공통 UI Preview의 `?errors=1`에서 오류 상태 25개를 합성 fixture로 확인할 수 있다. 사용자 시각 검수는 디로딩 설정 등과 함께 진행하도록 보류했다(**UI PREVIEW REVIEW — DEFERRED**). [오류 안내 Preview 보고서](reports/WORK11-PHASE-D-R02-ERROR-UX-PREVIEW.md)
+**WORK 11 Phase D-R02 · IMPLEMENTED.** 기존 공통 UI Preview의 `?errors=1`에서 오류 상태 32개(오류 제보 7개 포함)를 합성 fixture로 확인할 수 있다. 사용자 시각 검수는 디로딩 설정 등과 함께 진행하도록 보류했다(**UI PREVIEW REVIEW — DEFERRED**). [오류 안내 Preview 보고서](reports/WORK11-PHASE-D-R02-ERROR-UX-PREVIEW.md)
 
 **2026-12-14 · WORK 10 기술 마감.** 사용자 검수 피드백에 따라 두 루틴 카드의 `일정 교환` 버튼과 여백을 제거했다. 길게 누르기와 1:1 교환 및 서버 확인형 저장을 유지한다. 이번 소스 수정은 격리 Chromium에서 검증했다. 공통 PC 4175와 LAN HTTPS 4176의 v0.9.3/V75는 Phase B 배포본이며 실기기 터치는 미검증이다. [최종 마감](reports/WORK10-FINAL-CLOSEOUT.md) · [Phase B 배포](reports/WORK10-PHASE-B-WEEKLY-SCHEDULE-DRAG.md)
 
 **2026-12-14 · WORK 11 기술 구현 COMPLETE.** 격리 Chromium에서 앱·공통 검수 진입점의 React 예외와 Worker 장애를 검증했다. 업데이트 적용은 제어 Worker의 릴리스와 활성화 완료를 확인한 뒤 다시 열린다. Worker 수정과 D-R01의 공통 환경 적용은 **PENDING — RELEASE VALIDATION**, iPhone 실기기는 **PENDING — DEVICE VALIDATION**이다. [기술 마감과 인수인계](reports/WORK11-TECHNICAL-CLOSEOUT.md)
 
-**2026-12-26 · 앱 문의와 이용 정지 안내 구현.** 고객지원의 세 문의와 오류 상세의 `문의하기`가 앱 안의 작성 창을 열고 `POST /api/v1/support/inquiries`로 보낸다. 로그인 화면은 이용 정지 사유를 안내한다. 이전의 메일 작성 링크는 제거했다. 서버 계약과 V88은 관리자 작업 브랜치에 있으므로 서버를 먼저 또는 함께 배포한다. 합성 서버와 격리 Chromium에서 검증했고, 실제 서버 연동은 통합 후 확인한다. [화면 동작](../product/ui-ux.md#work12-support-ux) · [정지 안내](authentication.md#account-suspension) · [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#in-app-inquiry)
+**2026-12-26 · 앱 문의와 이용 정지 안내 구현.** 고객지원의 세 문의와 오류 상세의 `문의하기`가 앱 안의 작성 창을 열고 `POST /api/v1/support/inquiries`로 보낸다. 로그인 화면은 이용 정지 사유를 안내한다. 이전의 메일 작성 링크는 제거했다. 오류 제보 과정은 `npm run review:lan`의 `/common-ui-preview.html?errors=1&error=report-sent`에서 오류를 만들지 않고 눌러 볼 수 있다. `오류 제보` 분류에서 접수 성공, 재전송, 제한 3종, 계정 변경, 로그인 전 화면을 고르며 실제 서버에는 보내지 않는다. 서버 계약과 V88은 관리자 작업 브랜치에 있으므로 서버를 먼저 또는 함께 배포한다. 합성 서버와 격리 Chromium에서 검증했고, 실제 서버 연동은 통합 후 확인한다. [화면 동작](../product/ui-ux.md#work12-support-ux) · [정지 안내](authentication.md#account-suspension) · [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#in-app-inquiry)
 
 **2026-12-14 · WORK 12 Phase B 고객지원 구현.** 설정의 단일 `고객지원` 행이 세 이메일 문의 유형, FAQ·사용법과 공지·업데이트 내역을 연다. 버그 신고에는 기존 WORK 11에서 복사한 정보를 사용자가 직접 붙여 넣을 수 있다. 고객지원 이메일을 문의 목록 마지막 행으로 통합하고 문의 아이콘을 구분한 v0.9.7을 공통 검수에 적용했다. PC 4175의 최신 `0.9.7` 및 최소 지원 `0.4.1`을 확인했다. 배포 후 LAN HTTPS 직접 확인과 사용자 UI 검수는 대기 중이다. [화면 조작](../product/ui-ux.md#work12-support-ux) · [구현과 배포 검증](reports/WORK12-PHASE-B-SUPPORT-INFO.md#v097-공통-검수-반영)
 

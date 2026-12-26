@@ -23,7 +23,9 @@ export async function buildReviewHtml(outDir, pages) {
   return build({ configFile: false, envDir: false, root, publicDir: false, plugins: [react(), {
     name: 'overload-preview-version', transformIndexHtml: () => [{ tag: 'meta', attrs: { name: 'overload-preview-release', content: `v${previewVersion}` }, injectTo: 'head' }],
   }],
-    define: { __OVERLOAD_APP_VERSION__: JSON.stringify(previewVersion) },
+    define: { __OVERLOAD_APP_VERSION__: JSON.stringify(previewVersion),
+      // A sample address keeps the email fallback visible without the real recipient.
+      'import.meta.env.VITE_SUPPORT_EMAIL': JSON.stringify('support@overload.example') },
     build: { outDir, emptyOutDir: false, assetsDir: 'review-assets',
       rolldownOptions: { input: pages.map(page => resolve(root, page)) } },
   })

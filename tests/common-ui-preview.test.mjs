@@ -44,7 +44,8 @@ describe('common UI controls', () => {
 test('D-02 Home completion and recent records', { timeout: 60000 }, () => runPreview('home'))
 test('first-routine guidance uses content height before the weekly schedule is assigned', { timeout: 60000 }, () => runPreview('first-routine-guide'))
 test('update, deload and authentication previews use isolated service UI', { timeout: 90000 }, () => runPreview('expanded'))
-test('D-R02 error preview shows all 25 isolated product UI scenarios', { timeout: 90000 }, () => runPreview('error-ux'))
+test('D-R02 error preview shows all 32 isolated product UI scenarios', { timeout: 90000 }, () => runPreview('error-ux'))
+test('error report preview walks from the error to the inquiry result for every answer', { timeout: 90000 }, () => runPreview('error-report'))
 test('WORK 02-C card preview switches scenarios and themes without account requests', { timeout: 60000 }, () => runPreview('record-cards'))
 test('WORK 02-H authentication preview exercises OTP and account states at four widths', { timeout: 90000 }, () => runPreview('auth-account'))
 test('WORK 02-I account stages animate without restarting live inputs', { timeout: 90000 }, () => runPreview('auth-motion'))
@@ -2466,8 +2467,8 @@ async function openPreview() {
       assert.deepEqual(exceptions, [])
       return
     }
-    if (focus === 'error-ux') {
-      await checkErrorUxPreview({ evaluate, send, waitFor, click, url })
+    if (focus === 'error-ux' || focus === 'error-report') {
+      await checkErrorUxPreview({ evaluate, send, waitFor, click, url }, focus === 'error-report')
       assert.deepEqual(requests, [])
       assert.deepEqual(exceptions, [])
       return

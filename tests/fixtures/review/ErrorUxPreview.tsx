@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ContextType } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import { errorDetails, requestIssue } from '../../../src/app/request-issue.ts'
 import { Button, Card, StatusNotice } from '../../../src/components/ui.tsx'
@@ -7,6 +7,8 @@ import { ConnectionBanner, ContentError } from '../../../src/components/common-u
 import { ErrorDetails } from '../../../src/components/common-ui/ErrorDetails.tsx'
 import { RefreshButton } from '../../../src/components/common-ui/RefreshButton.tsx'
 import { RenderBoundary } from '../../../src/diagnostics/RenderBoundary.tsx'
+import { AuthError } from '../../../src/features/auth/api.ts'
+import { AuthContext } from '../../../src/features/auth/context.ts'
 import { AuthSessionStatus } from '../../../src/features/auth/AuthSessionStatus.tsx'
 import { HomeView } from '../../../src/features/home/HomePanel.tsx'
 import { LocalWorkoutView } from '../../../src/features/workout-local/LocalWorkoutFlow.tsx'
@@ -39,6 +41,10 @@ const groups = {
   } },
   details: { label: '오류 상세', cases: {
     received: '진단 수집 성공', unconfirmed: '진단 수집 미확인', 'no-request': '요청 번호가 없는 오류', copy: '문의 정보 복사',
+  } },
+  report: { label: '오류 제보', cases: {
+    'report-sent': '접수 성공', 'report-retry': '전송 실패 후 재전송', 'report-soon': '1분 제한',
+    'report-daily': '하루 5건 제한', 'report-open': '처리 중 3건 제한', 'report-account': '계정 변경', 'report-guest': '로그인 전·데모',
   } },
 } as const
 
@@ -114,6 +120,7 @@ function ErrorControls({ initial }: { initial: Scenario | null }) {
 
 function ScenarioFrame({ scenario }: { scenario: Scenario }) {
   if (scenarios[scenario].group === 'details') return <DetailsExample scenario={scenario} />
+  if (scenarios[scenario].group === 'report') return <ReportExample scenario={scenario} />
   switch (scenario) {
     case 'start': return <StartExample />
     case 'snapshot': case 'finish': case 'readback': case 'indexeddb':
@@ -153,6 +160,30 @@ function RequestExample({ scenario }: { scenario: Scenario }) {
           : <ContentError title={scenario === 'server' ? '홈을 불러오지 못했어요.' : title}
             description={scenario === 'server' ? title : undefined} action={actions} />}
   </AppShell>
+}
+
+const reportFaults: Partial<Record<Scenario, { error: () => AuthError; once?: boolean }>> = {
+  'report-retry': { error: () => new AuthError('NETWORK', 0, 0, 'network'), once: true },
+  'report-soon': { error: () => new AuthError('INQUIRY_TOO_SOON', 429, 5), once: true },
+  'report-daily': { error: () => new AuthError('INQUIRY_DAILY_LIMIT', 429) },
+  'report-open': { error: () => new AuthError('INQUIRY_OPEN_LIMIT', 429) },
+  'report-account': { error: () => new AuthError('ACCOUNT_CHANGED', 409) },
+}
+
+/** The product error, details and inquiry dialog with only the server answer replaced. */
+function ReportExample({ scenario }: { scenario: Scenario }) {
+  const [member] = useState(() => {
+    if (scenario === 'report-guest') return null
+    const fault = reportFaults[scenario]
+    let attempts = 0
+    const submitInquiry = async () => {
+      attempts++
+      await new Promise(resolve => window.setTimeout(resolve, 700))
+      if (fault && !(fault.once && attempts > 1)) throw fault.error()
+    }
+    return { state: { status: 'authenticated', userId: safeRequest }, controller: { submitInquiry } } as unknown as ContextType<typeof AuthContext>
+  })
+  return <AuthContext value={member}><RequestExample scenario="http-503" /></AuthContext>
 }
 
 function StartExample() {

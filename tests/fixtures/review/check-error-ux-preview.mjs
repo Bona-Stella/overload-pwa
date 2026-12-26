@@ -36,9 +36,11 @@ const groups = {
     ['요청 번호가 없는 오류', '문의 정보 복사'],
     ['문의 정보 복사', '문의 정보 복사'],
   ],
+  '오류 제보': ['접수 성공', '전송 실패 후 재전송', '1분 제한', '하루 5건 제한', '처리 중 3건 제한', '계정 변경', '로그인 전·데모']
+    .map(label => [label, '서비스를 지금 이용하기 어려워요.']),
 }
 
-export async function checkErrorUxPreview({ evaluate, send, waitFor, click, url }) {
+export async function checkErrorUxPreview({ evaluate, send, waitFor, click, url }, reports = false) {
   await send('Page.enable')
   const script = await send('Page.addScriptToEvaluateOnNewDocument', { source: `
     window.errorPreviewIO = []
@@ -76,6 +78,45 @@ export async function checkErrorUxPreview({ evaluate, send, waitFor, click, url 
     })()`), 'existing preview link')
     await waitFor(() => evaluate('new URLSearchParams(location.search).get("tier") === "PLUS" && !!document.querySelector(\'[aria-label="오류 분류"]\')'), 'route and tier')
     assert.ok(await evaluate('Array.isArray(window.errorPreviewIO)'), 'Preview I/O instrumentation started before application scripts')
+
+    if (reports) {
+      await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
+      await click('오류 제보', '[aria-label="오류 분류"] button')
+      const reporting = 'dialog[open] dialog[open]'
+      const report = async index => {
+        await choose(...groups['오류 제보'][index])
+        await frameButton('오류 상세')
+        await frameButton('문의하기', 'dialog[open] button')
+        await contains('함께 보낼 오류 내용', reporting)
+        await evaluate(`(() => {
+          const area = ${inner}.querySelector('${reporting} textarea'), view = ${frame}.contentWindow
+          Object.getOwnPropertyDescriptor(view.HTMLTextAreaElement.prototype, 'value').set.call(area, '홈이 열리지 않아요.')
+          area.dispatchEvent(new view.Event('input', { bubbles: true }))
+        })()`)
+        await frameButton('보내기', `${reporting} button`)
+      }
+      const received = async () => {
+        await contains('문의를 접수했어요. 답변이 필요한 경우 가입한 이메일로 보내드려요.', '[data-screen-fixed][data-tone="success"]')
+        assert.equal(await evaluate(`${inner}.querySelectorAll('dialog[open]').length`), 1)
+      }
+      await report(0)
+      await received()
+      for (const [index, message] of [[1, '문의를 보내지 못했어요.'], [2, '문의는 1분에 한 번']]) {
+        await report(index)
+        await contains(message, reporting)
+        await frameButton('보내기', `${reporting} button`)
+        await received()
+      }
+      for (const [index, message] of [[3, '문의 5건을 모두 보냈어요.'], [4, '처리 중인 문의가 3건 있어요.'], [5, '로그인한 계정이 바뀌었어요.']]) {
+        await report(index)
+        await contains(message, reporting)
+      }
+      await choose(...groups['오류 제보'][6])
+      await frameButton('오류 상세')
+      await contains('문의 정보 복사', 'dialog[open]')
+      assert.deepEqual(await evaluate('window.errorPreviewIO'), [])
+      return
+    }
 
     for (const width of [320, 393, 1280]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 })
