@@ -329,8 +329,7 @@ test('revisiting a period renders its own ready snapshot through refresh and a t
 })
 test('a forbidden revalidation discards previously displayed statistics',async t=>{
   const f=setup(t);await f.respond(3)
-  f.open('growth');await flush();f.render();f.back('성장 추적')
-  f.requests.at(-1).reject({ status:403 });await flush();f.render()
+  f.update({ refreshKey:'again' });f.render();f.requests.at(-1).reject({ status:403 });await flush();f.render()
   assert.equal(f.view().props.data,null)
   assert(nodes(f.render()).some(n=>n.type?.name==='ContentError'&&n.props.title==='운동 통계를 불러오지 못했어요.'))
 })
@@ -406,8 +405,9 @@ test('the visible record screen advances its upper date on the account calendar 
 test('growth and plan screens stop overview reads',async t=>{
   const f=setup(t);await f.respond(1);const count=f.requests.length
   f.open('growth');await flush();f.render();assert.equal(f.requests.length,count);assert.equal(f.requests.at(-1).signal.aborted,true)
-  f.back('성장 추적');requested(f,'week',0,count);await f.respond(2);assert.equal(f.view().props.screen,'summary')
-  f.open('plan');assert.equal(f.requests.length,count+1)
+  f.back('성장 추적');await flush();f.render();assert.equal(f.requests.length,count,'returning reuses the confirmed week')
+  assert.equal(f.view().props.screen,'summary');assert.equal(f.view().props.data.summary.completedSets,'1')
+  f.open('plan');assert.equal(f.requests.length,count)
   assert.equal(f.requests.at(-1).signal.aborted,true)
   assert(nodes(f.render()).some(n=>n.type===RecordSubpageHeader&&n.props.title==='주간 근육 계획'))
 })
