@@ -595,6 +595,10 @@ iPhone의 화면 구조를 고려합니다.
 
 ### 8.7 v0.9 적용 범위와 구현 상태
 
+<a id="work03-guide-status"></a>
+
+**2026-12-27 · WORK 03-C-08-R01 · 설계 확정.** PWA `0221c5a`·서버 `619e966`과 이번 문서 변경을 기준으로 [사용자별 스팟라이트 정책](../product/spotlight-guides.md)과 [제품 분리 계획](../product/spotlight-guides.md#modules)을 정리했다. 일반 홈 안내는 제품, 네 가이드는 합성 Preview다. 앱 v0.15.79 유지. 문서 diff·경로·링크·지침 일관성을 점검했다. 계정 저장·설정 목록·자동 진입은 미구현이다. [실행 장애 및 최초 준비 보완](../product/spotlight-guides.md#open)을 반영했다. [03-C-09-01~06 구현·UI 승인과 03-C-10 통합 및 실기기 검수](../product/spotlight-guides.md#delivery)가 남았다. [G16 실측](../product/spotlight-guides.md#g16)으로 판단 상한의 적정성을 평가한다. 이번 단계에서 빌드·실행·배포·DB 적용은 하지 않았다.
+
 <a id="work03-home-setup-status"></a>
 
 **WORK 03-C-01~02-R01 · v0.15.75.** 일반 HOME은 확정 루틴 0건과 미설정 일정에 다음 조작을 안내한다. 마지막 루틴 삭제 후에는 적용 이력을 유지하면서 루틴 만들기와 가져오기를 다시 제공한다. 최초 빈 홈과 홈에서 생성·가져오기·당일 선택에 이어 준비된 조작은 계정·운동 세대별 홈 인스턴스에서 각각 한 번 강조한다. 가져오기와 일정 저장은 성공 결과를 유지하고 후속 조회가 실패하면 기존 복구 경로를 사용한다. [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#work03-home-setup-decision) · [화면 전환](screen-transitions.md#work03-home-setup-transitions)
