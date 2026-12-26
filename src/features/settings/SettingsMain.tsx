@@ -85,7 +85,6 @@ export function SettingsMain({ hidden = false, busy = false, review = false, pub
   </section>
 }
 
-type RowText = { icon: IconName; title: string; description: string }
 
 export function SettingsRow({ icon, title, titleTag, description, onClick, busy = false, pending = false, danger = false, unread = false, wrapDescription = false, unavailableLabel = '미구현', ref }: {
   icon?: IconName; title: string; titleTag?: ReactNode; description: ReactNode; onClick?: Click; busy?: boolean; pending?: boolean;
@@ -99,14 +98,6 @@ export function SettingsRow({ icon, title, titleTag, description, onClick, busy 
       status={!onClick && unavailableLabel && <span className="sr-only"> · {unavailableLabel}</span>} />
     {onClick ? <SettingsIcon name="forward" /> : unavailableLabel && <span className={styles.status} aria-hidden="true">{unavailableLabel}</span>}
   </button>
-}
-
-export function SettingsLink({ icon, title, description, href }: RowText & { href: string }) {
-  const titleId = useId(), descriptionId = useId()
-  return <a className={styles.row + ' ' + styles.itemLayout} data-wrap-description aria-labelledby={titleId} aria-describedby={descriptionId} href={href}>
-    <SettingsRowContent icon={icon} title={title} description={description} titleId={titleId} descriptionId={descriptionId} />
-    <SettingsIcon name="forward" />
-  </a>
 }
 
 export function SettingsRowContent({ icon, title, titleTag, description, titleId, descriptionId, status, unread }: {

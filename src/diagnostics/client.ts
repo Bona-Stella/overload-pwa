@@ -235,7 +235,7 @@ function httpComponent(path: string): Component {
   if (section === 'statistics' || section === 'approved-weight-growth') return 'statistics'
   if (section === 'routines' || section === 'training-schedule') return 'routines'
   if (section === 'standard-exercises' || section === 'manufacturers') return 'catalog'
-  if (section === 'workout-settings') return 'settings'
+  if (section === 'workout-settings' || section === 'support') return 'settings'
   return 'workout'
 }
 

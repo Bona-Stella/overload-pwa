@@ -494,6 +494,26 @@ test('callback path cannot authenticate by itself and failures are explicit', as
   const failure = fake(); await failure.controller.start('failed'); assert.equal(failure.controller.getSnapshot().issue.code, 'GOOGLE_FAILED'); assert.equal(failure.controller.getSnapshot().status, 'anonymous')
   const success = fake(); success.setSession({ userId: USER }); await success.controller.start('complete'); assert.equal(success.controller.getSnapshot().userId, USER)
 })
+test('a proven sign-in to a suspended account ends the attempt with one known reason', async () => {
+  const suspended = body => new AuthApi(async path => path.endsWith('/csrf') ? json(csrf) : json({ code: 'ACCOUNT_SUSPENDED', ...body }, 403))
+  for (const [reason, expected] of [['POLICY_VIOLATION', 'POLICY_VIOLATION'], ['USER_REQUEST', 'USER_REQUEST'], ['OPERATIONS', 'OPERATIONS'], ['<b>x</b>', 'OPERATIONS'], [undefined, 'OPERATIONS']]) {
+    await assert.rejects(suspended({ reason }).verifyOtp(EMAIL, CHALLENGE, '123456', DEVICE), { code: 'ACCOUNT_SUSPENDED', suspension: expected })
+    assert.equal(returnFlow('/auth/failed', '?google=suspended' + (reason ? '&reason=' + encodeURIComponent(reason) : '')), 'suspended:' + expected)
+  }
+  assert.equal(returnFlow('/auth/failed', '?google=other&reason=USER_REQUEST'), 'failed')
+  assert.equal(returnFlow('/auth/complete', '?google=signup'), 'signup')
+  assert.equal(returnFlow('/auth/complete', '?google=suspended'), 'complete')
+
+  const f = fake(); await f.controller.start(); await f.controller.requestOtp(EMAIL)
+  f.api.verifyOtp = async () => { throw Object.assign(new AuthError('ACCOUNT_SUSPENDED', 403), { suspension: 'USER_REQUEST' }) }
+  await f.controller.verifyOtp('123456')
+  const { status, challenge, issue } = f.controller.getSnapshot()
+  assert.deepEqual([status, challenge], ['anonymous', null])
+  assert.deepEqual(issue, { code: 'ACCOUNT_SUSPENDED', message: '이용이 정지된 계정이에요', suspension: 'USER_REQUEST' })
+  const google = fake(); await google.controller.start('suspended:POLICY_VIOLATION')
+  assert.equal(google.controller.getSnapshot().issue.suspension, 'POLICY_VIOLATION')
+  assert.equal(google.controller.getSnapshot().anonymousEntry.screen, 'login')
+})
 test('auth remains usable without browser storage and subscriptions detach', async () => {
   const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw Error('Auth must not touch demo/auth storage') } })

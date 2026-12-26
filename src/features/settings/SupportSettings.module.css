@@ -1,21 +1,6 @@
 .group { display: grid; gap: var(--card-gap-dense); min-width: 0; }
 .group h2 { margin-inline: var(--card-padding); font-size: var(--type-heading-size); font-weight: var(--type-heading-weight); }
 .group :is(button, a) :is(strong, small) { white-space: normal; overflow-wrap: anywhere; }
-.group a.addressLink {
-  color: inherit; text-decoration: none; overflow-wrap: anywhere;
-  -webkit-user-select: text; user-select: text;
-}
-.group a.addressLink:hover, .group a.addressLink:focus-visible { color: var(--text-primary); }
-.addressLink:focus-visible { outline-offset: -1px; }
-.copyButton[data-action-shape='control'] {
-  display: grid; place-items: center; box-sizing: border-box;
-  inline-size: 44px; min-block-size: 44px; padding: 0; border: 0; border-radius: var(--radius-control);
-}
-.copyButton .copyFace {
-  box-sizing: border-box; border: 1px solid var(--border-subtle); color: var(--text-primary);
-}
-.copyButton[data-copied] .copyFace { color: var(--status-done); }
-.copyHint { padding-bottom: 12px; }
 .document { overflow-wrap: anywhere; }
 dialog.document > button[data-close-text] { width: 100%; margin-top: 16px; color: var(--text-primary); }
 .entries { display: grid; margin-top: 10px; }

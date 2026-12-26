@@ -8,6 +8,9 @@ import { withAppWrite } from '../../pwa/update-write-lock.ts'
 import { isMaskedEmail } from './email-display.ts'
 import { httpEvidence, recordHttpError } from '../../diagnostics/client.ts'
 import type { DiagnosticReference, HttpEvidence, HttpStage } from '../../diagnostics/client.ts'
+import { suspensionReason } from './suspension.ts'
+import type { SuspensionReason } from './suspension.ts'
+import type { InquiryRequest } from '../support/inquiry.ts'
 
 export type AccountTier = 'TEST' | 'FREE' | 'PLUS'
 export type DemoWindow = { publicDemoDeviceId: string; demoIdleDeadline: number; demoAbsoluteDeadline: number }
@@ -27,6 +30,7 @@ export type OtpRequestWait = { kind: 'RESEND_COOLDOWN' | 'REQUEST_LIMIT'; millis
 type Csrf = { headerName: string; token: string }
 export class AuthError extends Error {
   beforeDispatch = false
+  suspension?: SuspensionReason
   readonly status: number
   readonly code: string
   readonly retryAfter: number
@@ -274,7 +278,9 @@ export class AuthApi {
         if (code === 'CSRF_INVALID' || response.status === 401) this.clearCsrf()
         const requestWait = object(data) && (code === 'OTP_RATE_LIMITED' || code === 'OTP_UNAVAILABLE')
           ? otpRequestWait(data.requestWait) : undefined
-        throw new AuthError(code, response.status, retryAfter, 'http', evidence, requestWait)
+        const failure = new AuthError(code, response.status, retryAfter, 'http', evidence, requestWait)
+        if (code === 'ACCOUNT_SUSPENDED') failure.suspension = suspensionReason(object(data) ? data.reason : undefined)
+        throw failure
       }
       return { status: response.status, data, contentType: response.headers.get('Content-Type'), requestId: evidence.requestId ?? null, evidence,
         ...(path === routineExportPath ? { attachment: response.headers.get('Content-Disposition') } : {}) }
@@ -322,14 +328,22 @@ export class AuthApi {
   }
   async markNoticeRead(owner: string, id: string, revision: number, signal: AbortSignal) {
     if (!uuid(id) || !uuid(owner) || !Number.isSafeInteger(revision) || revision < 1) throw new AuthError('INVALID_REQUEST', 400)
+    const result = await this.ownedWrite('/api/v1/notices/' + id + '/read', 'PUT', { expectedUserId: owner, revision }, signal)
+    if (result.status !== 204) throw new AuthError('RESPONSE_INVALID', result.status, 0, 'dto', result.evidence)
+  }
+  async submitInquiry(request: InquiryRequest) {
+    const { status, data, evidence } = await this.ownedWrite('/api/v1/support/inquiries', 'POST', request)
+    if (status !== 201 || !object(data) || data.id !== request.requestId) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
+  }
+  /** The body names its owner, so a rejected token can be replaced without reaching another account. */
+  private async ownedWrite(path: string, method: 'POST' | 'PUT', body: { expectedUserId: string } & Record<string, unknown>, signal?: AbortSignal) {
     if (!this.csrf) await this.refreshCsrf()
-    const send = () => this.call('/api/v1/notices/' + id + '/read', 'PUT', { expectedUserId: owner, revision }, this.csrf!, signal)
-    const result = await send().catch(async error => {
-      if (!(error instanceof AuthError) || error.code !== 'CSRF_INVALID' || signal.aborted) throw error
+    const send = () => this.call(path, method, body, this.csrf!, signal)
+    return send().catch(async error => {
+      if (!(error instanceof AuthError) || error.code !== 'CSRF_INVALID' || signal?.aborted) throw error
       await this.refreshCsrf()
       return send()
     })
-    if (result.status !== 204) throw new AuthError('RESPONSE_INVALID', result.status, 0, 'dto', result.evidence)
   }
   async refreshCsrf() {
     // Parallel writes may still be verifying their owner. Only invalidation retires their tokens.

@@ -1,4 +1,4 @@
-import { supportAddressLink, supportRecipient } from '../settings/support-email.ts'
+import { supportAddressLink, supportRecipient } from '../support/support-email.ts'
 import styles from './LoginScreens.module.css'
 
 const demoSupport = supportRecipient(import.meta.env?.VITE_SUPPORT_EMAIL)

@@ -943,6 +943,8 @@ v0.15.3은 설정 하위 화면에서 복귀할 때 같은 탭 방문에서 이�
 
 **2026-12-14 · WORK 11 기술 구현 COMPLETE.** 격리 Chromium에서 앱·공통 검수 진입점의 React 예외와 Worker 장애를 검증했다. 업데이트 적용은 제어 Worker의 릴리스와 활성화 완료를 확인한 뒤 다시 열린다. Worker 수정과 D-R01의 공통 환경 적용은 **PENDING — RELEASE VALIDATION**, iPhone 실기기는 **PENDING — DEVICE VALIDATION**이다. [기술 마감과 인수인계](reports/WORK11-TECHNICAL-CLOSEOUT.md)
 
+**2026-12-26 · 앱 문의와 이용 정지 안내 구현.** 고객지원의 세 문의와 오류 상세의 `문의하기`가 앱 안의 작성 창을 열고 `POST /api/v1/support/inquiries`로 보낸다. 로그인 화면은 이용 정지 사유를 안내한다. 이전의 메일 작성 링크는 제거했다. 서버 계약과 V88은 관리자 작업 브랜치에 있으므로 서버를 먼저 또는 함께 배포한다. 합성 서버와 격리 Chromium에서 검증했고, 실제 서버 연동은 통합 후 확인한다. [화면 동작](../product/ui-ux.md#work12-support-ux) · [정지 안내](authentication.md#account-suspension) · [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#in-app-inquiry)
+
 **2026-12-14 · WORK 12 Phase B 고객지원 구현.** 설정의 단일 `고객지원` 행이 세 이메일 문의 유형, FAQ·사용법과 공지·업데이트 내역을 연다. 버그 신고에는 기존 WORK 11에서 복사한 정보를 사용자가 직접 붙여 넣을 수 있다. 고객지원 이메일을 문의 목록 마지막 행으로 통합하고 문의 아이콘을 구분한 v0.9.7을 공통 검수에 적용했다. PC 4175의 최신 `0.9.7` 및 최소 지원 `0.4.1`을 확인했다. 배포 후 LAN HTTPS 직접 확인과 사용자 UI 검수는 대기 중이다. [화면 조작](../product/ui-ux.md#work12-support-ux) · [구현과 배포 검증](reports/WORK12-PHASE-B-SUPPORT-INFO.md#v097-공통-검수-반영)
 
 **2026-12-14 · WORK 13 Phase B-R01 다중 창 협력형 업데이트.** 사용자 동의 후 같은 저장소의 각 창이 운동·저장·편집 상태를 확인하고, 협력이 확인된 창이 자신의 제어 Worker와 실행 자산을 검증한다. 공통 PC 4175·LAN HTTPS 4176에 v0.9.8을 적용했다. 최소 지원은 v0.4.1이며, 양쪽에서 v0.9.7의 선택 업데이트와 실제 제어 Worker 교체를 확인했다. iPhone·설치형 실기기 검수는 대기 중이다. [구현과 격리 검증](reports/WORK13-PHASE-B-MULTIWINDOW-UPDATE.md) · [R01 실제 배포 및 검수 방법](reports/WORK13-PHASE-B-MULTIWINDOW-UPDATE.md#work13-phase-b-r01)

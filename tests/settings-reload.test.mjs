@@ -20,7 +20,7 @@ import { applyLocalChange, completeSet, createLocalWorkout, editDraft } from '..
 import { confirmedWorkoutForUpdate, localWorkout } from '../src/features/workout-local/validation.ts'
 import { acceptFinish, intendFinish, sealFinish, sealSnapshot } from '../src/features/workout-local/sync-state.ts'
 import { localKey } from '../src/features/workout-local/types.ts'
-import { supportInquiries, supportMailto, supportRecipient } from '../src/features/settings/support-email.ts'
+import { supportAddressLink, supportRecipient } from '../src/features/support/support-email.ts'
 import { appRecoveryPath, compareVersions } from '../src/pwa/version-policy.ts'
 
 const marker = 'overload:settings-reload'
@@ -192,19 +192,11 @@ for (const theme of ['normal', 'deload']) {
 }
 test('WORK 12 settings support preserves its origin and opens help and release documents', { timeout: 90_000 }, t => runSettingsBrowser(t, 'support'))
 test('WORK 12 configured support links and address copy use only the supplied recipient', { timeout: 90_000 }, t => runSettingsBrowser(t, 'support-email'))
-test('WORK 12 support address and mail encoding validate independently of the clipboard', () => {
+test('WORK 12 support address validates and encodes independently of the clipboard', () => {
   for (const address of [undefined, '', '  ', 'mailto:receiver@overload.test', 'r@overload.test?bcc=other', 'r@overload.test\r\nCc: other']) {
-    assert.equal(supportMailto(supportRecipient(address), supportInquiries[0], '0.9.3'), undefined)
+    assert.equal(supportRecipient(address), undefined)
   }
-  const address = supportRecipient(' ' + supportFixtureAddress + ' ')
-  const situation = '상황 & 기록 + # ? ='
-  const link = supportMailto(address, { ...supportInquiries[0], situation }, undefined)
-  assert.match(link, /work12-fixture%2Bsupport@overload\.test/)
-  assert.match(link, /%0D%0A/)
-  assert.match(link, /%26%20.*%2B%20%23%20%3F%20%3D/)
-  assert.equal(new URL(link).searchParams.get('subject'), '[OVERLOAD] 버그 신고')
-  assert.ok(new URL(link).searchParams.get('body').includes(situation))
-  assert.ok(new URL(link).searchParams.get('body').endsWith('앱 버전: '))
+  assert.equal(supportAddressLink(supportRecipient(' ' + supportFixtureAddress + ' ')), 'mailto:work12-fixture%2Bsupport@overload.test')
 })
 
 async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedArchive = '0.13.1',
@@ -268,6 +260,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
   const gates = new Map()
   const requests = []
   const diagnostics = []
+  const inquiries = [], inquiryReplies = []
   const workoutUpdateRequests = []
   const diagnosticTest = mode === 'diagnostics'
   const supportMode = mode === 'support' || mode === 'support-email'
@@ -345,6 +338,15 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
           ...scope, items: items.map(({ key }) => ({ key, latestWeight: null, previousRepetitions: null })),
         }))
+      }
+      if (path === api + 'support/inquiries' && req.method === 'POST') {
+        assert.equal(req.headers['x-csrf-token'], 'isolated-a06')
+        const inquiry = JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8'))
+        inquiries.push(inquiry)
+        const reply = inquiryReplies.shift()
+        if (reply === 'lost') return res.writeHead(201, { 'content-type': 'application/json' }).end('{')
+        return res.writeHead(reply?.status ?? 201, { 'content-type': 'application/json', ...reply?.headers })
+          .end(JSON.stringify(reply?.data ?? { id: inquiry.requestId, createdAt: new Date().toISOString() }))
       }
       if (diagnosticTest && path === sessionPath) {
         return res.writeHead(200, { 'content-type': 'application/json', 'x-request-id': diagnosticRequestId })
@@ -666,7 +668,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         .end('<!doctype html><title>Overload · Common UI Preview</title>')
     }
     if (path.endsWith('.js') && path.startsWith('/assets/')) await gates.get('app')?.promise
-    const file = path === '/' || updateMode && path === '/account' ? '/index.html' : path
+    const file = path === '/' || path === '/auth/failed' || updateMode && path === '/account' ? '/index.html' : path
     try {
       let bytes = await readFile(join(served, file))
       if (path === '/sw.js' && (lostClaimCommit || lostCommit && served === nextDirectory)) {
@@ -890,6 +892,17 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       assert.doesNotMatch(JSON.stringify(diagnostics), /synthetic-(response|browser|promise)-marker|fixture=test/)
       return
     }
+    const inquiryDialog = `[...document.querySelectorAll('dialog[open]')].at(-1)`
+    const inInquiry = name => evaluate(`(() => {
+      const button = [...${inquiryDialog}.querySelectorAll('button')].find(button => button.innerText.trim() === ${JSON.stringify(name)})
+      if (!button || button.disabled) return false
+      button.click(); return true
+    })()`)
+    const writeInquiry = async text => {
+      await evaluate(`${inquiryDialog}.querySelector('textarea').focus()`)
+      await send('Input.insertText', { text })
+    }
+    const inquiryText = () => evaluate(`${inquiryDialog}?.innerText ?? ''`)
     if (supportMode) {
       const settings = 'section[aria-label="설정"]'
       const support = 'section[aria-label="고객지원"]'
@@ -1087,20 +1100,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       assert.equal(await fits(), true)
 
       if (supportConfigured) {
-        const links = await evaluate(`Array.from(document.querySelectorAll('a[href^="mailto:"][href*="?"]'), link => link.getAttribute('href'))`)
-        assert.equal(links.length, 3)
-        for (const [index, href] of links.entries()) {
-          const link = new URL(href)
-          assert.equal(decodeURIComponent(link.pathname), expectedSupportAddress)
-          assert.equal(link.searchParams.get('subject'), '[OVERLOAD] ' + inquiryTitles[index])
-          const body = link.searchParams.get('body')
-          assert.match(body, /문의 내용:\r\n.*발생 상황/s)
-          assert.match(body, /사용 기기 및 브라우저/)
-          assert.ok(body.endsWith('앱 버전: ' + currentVersion))
-          assert.equal(body.includes('붙여 넣어 주세요'), index === 0)
-          assert.doesNotMatch(body, /fixture@|운동 세트|진단 번호|요청 번호|cookie|\bbcc\b/i)
-          assert.deepEqual([...link.searchParams.keys()], ['subject', 'body'])
-        }
+        assert.equal(await evaluate(`document.querySelectorAll('a[href^="mailto:"][href*="?"]').length`), 0, 'inquiries no longer open a mail app')
         const layout = await addressLayout()
         verifyAddressLayout(layout, localSupport)
         if (!localSupport) assert.ok(layout.lineCount > 1, 'the long address wraps at 320px')
@@ -1109,9 +1109,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
             const link = event.target.closest('a[href^="mailto:"]')
             if (link) { event.preventDefault(); window.supportOpened = link.getAttribute('href') }
           })
-          document.querySelector('a[href^="mailto:"]').click()
         })()`)
-        assert.equal(await evaluate('window.supportOpened'), links[0])
         await evaluate(`document.querySelector(${JSON.stringify(addressLink)}).click()`)
         const openedAddress = new URL(await evaluate('window.supportOpened'))
         assert.equal(decodeURIComponent(openedAddress.pathname), expectedSupportAddress)
@@ -1127,10 +1125,50 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         await send('Browser.grantPermissions', { origin, permissions: [] })
         await click('이메일 주소 복사됨')
         await until(() => evaluate("document.body.innerText.includes('위 이메일 주소를 직접 선택해 복사해 주세요.')"), 'manual copy fallback')
+        inquiryReplies.push({ status: 503, data: { code: 'INQUIRY_UNAVAILABLE' } })
+        await click('일반 문의')
+        await writeInquiry('주소가 보이나요?')
+        assert.equal(await inInquiry('보내기'), true)
+        await until(async () => (await inquiryText()).includes('이메일로 문의해 주세요'), 'a failed inquiry offers the address')
+        assert.ok((await inquiryText()).includes(expectedSupportAddress))
+        assert.equal(await evaluate(`${inquiryDialog}.scrollWidth <= ${inquiryDialog}.clientWidth`), true)
+        assert.equal(await inInquiry('닫기'), true)
+        await until(() => evaluate(`!document.querySelector('dialog[open]')`), 'inquiry closed')
       } else {
         assert.equal(await evaluate(`document.querySelectorAll('a[href^="mailto:"]').length`), 0)
-        assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(support + ' button:disabled strong')}), el => el.textContent)`), inquiryTitles)
+        assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(support + ' button:disabled')}).length`), 0, 'inquiries work without an address')
         assert.match(await evaluate('document.body.innerText'), /고객지원 이메일을 준비 중이에요/)
+        await click('버그 신고')
+        await until(() => evaluate(`document.activeElement?.textContent === '버그 신고'`), 'inquiry opens with its heading focused')
+        assert.equal(await inInquiry('보내기'), false, 'an empty inquiry cannot be sent')
+        await writeInquiry('첫 줄\n둘째 줄')
+        assert.match(await inquiryText(), /8 \/ 2,000자/)
+        assert.doesNotMatch(await inquiryText(), /오류 내용/)
+        assert.equal(await evaluate(`${inquiryDialog}.scrollWidth <= ${inquiryDialog}.clientWidth`), true)
+        inquiryReplies.push('lost', { status: 429, data: { code: 'INQUIRY_TOO_SOON' }, headers: { 'retry-after': '2' } })
+        assert.equal(await inInquiry('보내기'), true)
+        await until(async () => (await inquiryText()).includes('문의를 보내지 못했어요. 작성한 내용은 그대로 있어요.'), 'lost response')
+        assert.equal(await inInquiry('닫기'), true)
+        await until(() => evaluate(`document.activeElement?.querySelector('strong')?.textContent === '버그 신고'`), 'focus returns to the row')
+        await click('버그 신고')
+        assert.equal(await evaluate(`${inquiryDialog}.querySelector('textarea').value`), '첫 줄\n둘째 줄', 'closing keeps the text')
+        assert.equal(await inInquiry('보내기'), true)
+        await until(async () => (await inquiryText()).includes('1분에 한 번'), 'rate limit')
+        assert.equal(await inInquiry('보내기'), false, 'sending waits for Retry-After')
+        await until(() => inInquiry('보내기'), 'sending is available after the wait')
+        await until(async () => (await inquiryText()).includes('문의를 접수했어요. 답변은 가입한 이메일로 보내드려요.'), 'inquiry received')
+        assert.equal(await evaluate(`document.activeElement?.getAttribute('role')`), 'status')
+        assert.equal(inquiries.length, 3)
+        assert.deepEqual(inquiries[1], inquiries[0])
+        assert.deepEqual(inquiries[2], inquiries[0])
+        const { requestId, ...sent } = inquiries[0]
+        assert.match(requestId, /^[a-f0-9-]{36}$/)
+        assert.deepEqual(sent, { expectedUserId: scope.userId, kind: 'BUG', body: '첫 줄\n둘째 줄', appVersion: currentVersion, execution: 'browser' })
+        assert.equal(await inInquiry('확인'), true)
+        await click('버그 신고')
+        assert.equal(await evaluate(`${inquiryDialog}.querySelector('textarea').value`), '', 'a received inquiry starts over')
+        await evaluate('history.back()')
+        await until(() => evaluate(`!document.querySelector('dialog[open]') && document.querySelector(${JSON.stringify(support)})?.checkVisibility()`), 'back closes only the inquiry')
         await openDocument('자주 묻는 질문')
         assert.equal(await evaluate(`(() => {
           const faq = document.querySelector('dialog[open] details:last-child')
@@ -1202,6 +1240,25 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: end, y, button: 'left', clickCount: 1 })
         const selection = await evaluate('window.getSelection().toString()')
         assert.ok(selection.length >= 3 && expectedSupportAddress.includes(selection), 'the email text can be selected with a pointer')
+        sessionStatus = 401
+        await viewport(320, 780)
+        await send('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/auth/failed?google=suspended&reason=POLICY_VIOLATION' })
+        const notice = 'section[aria-label="로그인"] [role="alert"]'
+        await until(() => evaluate(`!!document.querySelector('${notice}')?.checkVisibility()`), 'Google sign-in explains the suspension')
+        const suspended = await evaluate(`document.querySelector('${notice}').innerText`)
+        for (const text of ['이용이 정지된 계정이에요', '사유: 이용약관 위반', '고객지원 이메일로 문의해 주세요.', expectedSupportAddress]) assert.ok(suspended.includes(text), text)
+        assert.doesNotMatch(suspended, /오류 상세|문의하기/)
+        assert.deepEqual(await evaluate(`[location.pathname + location.search, document.documentElement.scrollWidth <= innerWidth]`), ['/', true])
+      } else {
+        timeZoneReviewSession = { userId: scope.userId, tier: 'TEST', publicDemo: true, deviceId: DEVICE, checkedAt: new Date().toISOString(),
+          idleExpiresAt: new Date(Date.now() + 1800000).toISOString(), absoluteExpiresAt: new Date(Date.now() + 7200000).toISOString() }
+        await nav()
+        await ready()
+        await until(() => evaluate(`document.querySelector(${JSON.stringify(support)})?.checkVisibility()`), 'the demo reopens support')
+        await click('버그 신고')
+        await until(() => evaluate("document.body.innerText.includes('로그인한 회원만 앱에서 문의할 수 있어요.')"), 'demo explanation')
+        assert.equal(await evaluate(`!!document.querySelector('dialog[open]')`), false)
+        assert.equal(inquiries.length, 3)
       }
       return
     }
@@ -1239,10 +1296,28 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       await click('오류 상세')
       await until(() => evaluate(`document.querySelector('dialog[open]')?.innerText.includes('발생 시각')`), 'common error detail dialog')
       assert.deepEqual(await layout(), before)
-      await evaluate(`Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copiedDetails = text } } })`)
-      await click('문의 정보 복사')
-      const copied = await evaluate('window.copiedDetails')
-      for (const label of ['발생 시각', `앱 버전: v${currentVersion} · 브라우저`, '릴리스']) assert.ok(copied.includes(label), label)
+      assert.doesNotMatch(await inquiryText(), /문의 정보 복사/)
+      await click('문의하기')
+      await until(() => evaluate(`document.querySelectorAll('dialog[open]').length === 2 && document.activeElement?.textContent === '버그 신고'`), 'inquiry opens above the details')
+      for (const label of ['함께 보낼 오류 내용', '발생 시각', `앱 버전: v${currentVersion} · 브라우저`, '릴리스']) assert.ok((await inquiryText()).includes(label), label)
+      assert.equal(await evaluate(`${inquiryDialog}.scrollWidth <= ${inquiryDialog}.clientWidth`), true)
+      await writeInquiry('버전 확인이 안 돼요.')
+      assert.equal(await inInquiry('보내기'), true)
+      await until(async () => (await inquiryText()).includes('문의를 접수했어요.'), 'error inquiry received')
+      const { error } = inquiries[0]
+      assert.equal(inquiries[0].kind, 'BUG')
+      assert.ok(error.title && error.feature && /^[a-f0-9]{24}$/.test(error.releaseId) && Number.isFinite(Date.parse(error.occurredAt)))
+      assert.equal(await inInquiry('확인'), true)
+      await until(() => evaluate(`document.querySelectorAll('dialog[open]').length === 1`), 'the details stay open')
+      await click('문의하기')
+      await inInquiry('빼기')
+      assert.match(await inquiryText(), /오류 내용은 보내지 않아요/)
+      await writeInquiry('오류 없이 보내요.')
+      assert.equal(await inInquiry('보내기'), true)
+      await until(async () => (await inquiryText()).includes('문의를 접수했어요.'), 'inquiry without the error received')
+      assert.deepEqual([inquiries.length, Object.hasOwn(inquiries[1], 'error')], [2, false])
+      assert.equal(await inInquiry('확인'), true)
+      await until(() => evaluate(`document.querySelectorAll('dialog[open]').length === 1`), 'back to the details again')
       assert.equal(reads(versionPath), 3)
       assert.equal(releaseReads, 2)
       policyFailed = false

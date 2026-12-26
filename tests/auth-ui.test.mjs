@@ -116,6 +116,12 @@ test('a rejected initial request keeps the email form with a single alert and it
   assert.equal([...html.matchAll(/role="alert"/g)].length, 1)
   assert.match(html, /role="alert">[\s\S]*?오류 상세/)
 })
+test('a suspended account sees the reason and how to object without retry actions', () => {
+  const html = login({ ...initial, issue: { code: 'ACCOUNT_SUSPENDED', message: '이용이 정지된 계정이에요', suspension: 'POLICY_VIOLATION' } })
+  assert.match(html, /role="alert"><p><strong>이용이 정지된 계정이에요<\/strong><\/p><p>사유: 이용약관 위반<\/p>/)
+  assert.match(html, /고객지원 이메일로 문의해 주세요/)
+  assert.doesNotMatch(html, /오류 상세|새 코드|문의하기/)
+})
 test('verification Retry-After disables code input and shows a separate verification wait', () => {
   const html = login({ ...initial, verifyAt: NOW + 120_000, challenge: { id: 'test', email: 'athlete@example.test', expiresAt: NOW + 300_000 } })
   assert.match(html, /2분 후 인증 가능/); assert.match(html, /disabled=""/)

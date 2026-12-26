@@ -1,7 +1,9 @@
-import type { AuthState } from './controller.ts'
+import type { AuthIssue, AuthState } from './controller.ts'
 import { StatusNotice } from '../../components/ui.tsx'
 import { ErrorDetails } from '../../components/common-ui/ErrorDetails.tsx'
 import { durationLabel } from '../../components/duration.ts'
+import { SupportAddressLine } from '../support/SupportAddress.tsx'
+import { suspensionReasons } from './suspension.ts'
 
 function feedbackText(message: string, sentenceBreaks: boolean) {
   if (!sentenceBreaks) return message
@@ -16,13 +18,22 @@ export function OtpRequestLimit({ seconds }: { seconds: number }) {
   </StatusNotice>
 }
 
+function SuspensionNotice({ issue: { message, suspension } }: { issue: AuthIssue }) {
+  return <StatusNotice error block>
+    <p><strong>{message}</strong></p>
+    <p>사유: {suspension && suspensionReasons[suspension]}</p>
+    <p>이의가 있거나 자세한 내용이 궁금하면 고객지원 이메일로 문의해 주세요.</p>
+    <SupportAddressLine />
+  </StatusNotice>
+}
+
 export function AuthFeedback({ state, sentenceBreaks = false, requestLimitSeconds = 0 }: {
   state: Pick<AuthState, 'issue' | 'notice' | 'challenge'>; sentenceBreaks?: boolean
   requestLimitSeconds?: number
 }) {
   return <div id="auth-feedback">
     {requestLimitSeconds > 0 && !state.issue?.message && <OtpRequestLimit seconds={requestLimitSeconds} />}
-    {state.issue?.message && <StatusNotice error block>
+    {state.issue?.suspension ? <SuspensionNotice issue={state.issue} /> : state.issue?.message && <StatusNotice error block>
       {feedbackText(state.issue.message, sentenceBreaks)}
       <ErrorDetails details={state.issue.details} />
     </StatusNotice>}

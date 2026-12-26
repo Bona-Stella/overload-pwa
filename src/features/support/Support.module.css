@@ -1,0 +1,27 @@
+.addressLink.addressLink {
+  color: inherit; text-decoration: none; overflow-wrap: anywhere;
+  -webkit-user-select: text; user-select: text;
+}
+.addressLink.addressLink:is(:hover, :focus-visible) { color: var(--text-primary); }
+.addressLink:focus-visible { outline-offset: -1px; }
+.copyButton[data-action-shape='control'] {
+  display: grid; place-items: center; box-sizing: border-box;
+  inline-size: 44px; min-block-size: 44px; padding: 0; border: 0; border-radius: var(--radius-control);
+}
+.copyButton .copyFace {
+  box-sizing: border-box; border: 1px solid var(--border-subtle); color: var(--text-primary);
+}
+.copyButton[data-copied] .copyFace { color: var(--status-done); }
+.copyHint { padding-bottom: 12px; }
+.addressLine { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.addressLine > a { min-width: 0; }
+.addressLine > button { flex: none; }
+
+.inquiry { display: grid; gap: 12px; min-width: 0; text-align: start; }
+.inquiry p { margin: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.inquiry :global(.notice) { margin: 0; }
+.inquiry textarea { resize: vertical; }
+.count { margin-top: -8px !important; color: var(--text-muted); font-size: 12px; text-align: end; font-variant-numeric: tabular-nums; }
+.attachment { display: grid; gap: 4px; min-width: 0; }
+.attachmentHeading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.inquiry p[tabindex='-1']:focus { outline: none; }

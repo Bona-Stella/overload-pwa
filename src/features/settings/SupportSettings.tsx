@@ -2,29 +2,29 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Dialog } from '../../components/Dialog.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { navigateBack, useScreenHistory } from '../../app/navigation.ts'
-import { copyText } from '../../components/common-ui/clipboard.ts'
-import { successFeedbackDuration } from '../../components/common-ui/Toast.tsx'
-import { Icon } from '../../components/icons/Icon.tsx'
-import { settingsIcons } from '../../components/icons/settings.tsx'
-import { feedbackIcons } from '../../components/icons/feedback.tsx'
+import { Toast } from '../../components/common-ui/Toast.tsx'
+import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { releaseHistory } from '../../pwa/release-notes.ts'
-import { appVersion } from '../../pwa/version-policy.ts'
-import { SettingsLink, SettingsRow, SettingsRowContent } from './SettingsMain.tsx'
+import { InquiryDialog } from '../support/InquiryDialog.tsx'
+import { inquiries, useInquirySender } from '../support/inquiry.ts'
+import type { InquiryKind, InquirySender } from '../support/inquiry.ts'
+import { SupportAddress } from '../support/SupportAddress.tsx'
+import { SettingsRow, SettingsRowContent } from './SettingsMain.tsx'
 import { OpenSourceLicenses } from './OpenSourceLicenses.tsx'
 import type { LicenseEntry } from './OpenSourceLicenses.tsx'
 import { supportFaq, supportGuide } from './support-content.ts'
-import { supportAddressLink, supportInquiries, supportMailto, supportRecipient } from './support-email.ts'
 import settings from './SettingsMain.module.css'
 import styles from './SupportSettings.module.css'
 
-const supportEmail = supportRecipient(import.meta.env.VITE_SUPPORT_EMAIL)
 type SupportDocument = '자주 묻는 질문' | '사용법' | '업데이트 내역'
 
 export function SupportSettings({ onBack, onNotices }: { onBack: () => void; onNotices?: React.MouseEventHandler<HTMLButtonElement> }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const [documentTitle, setDocumentTitle] = useState<SupportDocument>()
-  const [copyState, setCopyState] = useState<'copied' | 'manual'>()
+  const sender = useInquirySender()
+  const [inquiry, setInquiry] = useState<{ sender: InquirySender; kind: InquiryKind }>()
+  const feedback = useSuccessToast('support')
   const [licensePage, setLicensePage] = useScreenHistory<{ selected?: number } | null>('support-licenses', null)
   const [licenses, setLicenses] = useState<LicenseEntry[] | null>(null)
   const [licenseFailed, setLicenseFailed] = useState(false)
@@ -39,16 +39,6 @@ export function SupportSettings({ onBack, onNotices }: { onBack: () => void; onN
     licenseRead.current?.abort()
     licenseRead.current = null
   }, [])
-  useEffect(() => {
-    if (copyState !== 'copied') return
-    const timer = setTimeout(() => setCopyState(undefined), successFeedbackDuration)
-    return () => clearTimeout(timer)
-  }, [copyState])
-
-  async function copyAddress() {
-    if (!supportEmail) return
-    setCopyState(await copyText(supportEmail) ? 'copied' : 'manual')
-  }
 
   const loadLicenses = useCallback(async (open: boolean) => {
     if (licenseRead.current) return
@@ -85,27 +75,11 @@ export function SupportSettings({ onBack, onNotices }: { onBack: () => void; onN
     <section className={styles.group} aria-labelledby="support-contact-heading">
       <h2 id="support-contact-heading">문의하기</h2>
       <Card className={settings.rows}>
-        {supportInquiries.map(inquiry => {
-          const href = supportMailto(supportEmail, inquiry, appVersion)
-          return href
-            ? <SettingsLink key={inquiry.title} icon={inquiry.icon} title={inquiry.title} description={inquiry.description} href={href} />
-            : <SettingsRow key={inquiry.title} icon={inquiry.icon} title={inquiry.title} description={inquiry.description} unavailableLabel="" wrapDescription />
-        })}
-        <div className={`${settings.row} ${settings.itemLayout}`} data-wrap-description>
-          <SettingsRowContent icon="email" title="고객지원 이메일" description={supportEmail
-            ? <a className={styles.addressLink} href={supportAddressLink(supportEmail)} draggable={false}>{supportEmail}</a>
-            : '고객지원 이메일을 준비 중이에요.'} />
-          {supportEmail && <Button className={styles.copyButton} variant="quiet" shape="control"
-            aria-label={copyState === 'copied' ? '이메일 주소 복사됨' : '이메일 주소 복사'} data-copied={copyState === 'copied' || undefined}
-            onClick={() => void copyAddress()}>
-            <span className={`${settings.iconBox} ${styles.copyFace}`}>
-              <Icon icon={copyState === 'copied' ? feedbackIcons.check : settingsIcons.copy} />
-            </span>
-          </Button>}
-        </div>
-        {supportEmail && <p className={copyState === 'manual' ? `muted small ${styles.copyHint}` : 'sr-only'} role="status">
-          {copyState === 'copied' ? '이메일 주소를 복사했어요.' : copyState === 'manual' ? '위 이메일 주소를 직접 선택해 복사해 주세요.' : ''}
-        </p>}
+        {inquiries.map(({ kind, icon, title, description }) => <SettingsRow key={kind} icon={icon} title={title} description={description} wrapDescription
+          onClick={() => sender ? setInquiry({ sender, kind }) : feedback.show('로그인한 회원만 앱에서 문의할 수 있어요.', 'info')} />)}
+        <SupportAddress>{(address, copyButton) => <div className={`${settings.row} ${settings.itemLayout}`} data-wrap-description>
+          <SettingsRowContent icon="email" title="고객지원 이메일" description={address} />{copyButton}
+        </div>}</SupportAddress>
       </Card>
     </section>
     <section className={styles.group} aria-labelledby="support-help-heading">
@@ -125,6 +99,8 @@ export function SupportSettings({ onBack, onNotices }: { onBack: () => void; onN
         <SettingsRow icon="info" title="업데이트 내역" description="버전별 변경사항" onClick={() => setDocumentTitle('업데이트 내역')} wrapDescription />
       </Card>
     </section>
+    {inquiry && <InquiryDialog {...inquiry} onClose={() => setInquiry(undefined)} />}
+    <Toast toast={feedback.toast} onDismiss={feedback.dismiss} />
     {documentTitle && <Dialog title={documentTitle} onClose={() => setDocumentTitle(undefined)} className={styles.document}>
       <div className={styles.entries}>
         {documentTitle === '자주 묻는 질문' && supportFaq.map(entry => <details key={entry.title}>

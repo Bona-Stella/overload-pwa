@@ -16,8 +16,11 @@ import { errorDetails, requestIssue, retryAt } from '../../app/request-issue.ts'
 import type { ErrorDetailsData } from '../../app/request-issue.ts'
 import { createWelcomeEntry } from './welcomeEntry.ts'
 import type { AnonymousScreen, EntryReason } from './welcomeEntry.ts'
+import { suspensionReason } from './suspension.ts'
+import type { SuspensionReason } from './suspension.ts'
+import type { InquiryRequest } from '../support/inquiry.ts'
 
-export type AuthIssue = { code: string; message: string; tone?: 'warning'; details?: ErrorDetailsData; retryAt?: number }
+export type AuthIssue = { code: string; message: string; tone?: 'warning'; details?: ErrorDetailsData; retryAt?: number; suspension?: SuspensionReason }
 export type AuthState = {
   status: 'checking' | 'anonymous' | 'authenticated' | 'unavailable'
   userId: string | null
@@ -62,13 +65,22 @@ export const loginSummary = ({ identities, contact }: Pick<AccountState, 'identi
   email: contact?.status === 'VERIFIED' ? contact.maskedEmail : undefined,
   loginMethods: [...new Set(identities.map(identity => identity.provider))],
 })
-export type ReturnFlow = 'none' | 'complete' | 'failed' | 'account' | 'signup' | 'link-complete' | 'link-failed'
+export type ReturnFlow = 'none' | 'complete' | 'failed' | `suspended:${SuspensionReason}` | 'account' | 'signup' | 'link-complete' | 'link-failed'
 export const isLoginEmail = (address: string) => address.length <= 254 &&
   /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/.test(address)
-export const returnFlow = (path: string): ReturnFlow => path === '/auth/complete' ? 'complete' : path === '/auth/failed' ? 'failed'
+function googleReturn(path: string, search: string): ReturnFlow {
+  const query = new URLSearchParams(search), google = query.get('google')
+  if (path === '/auth/complete') return google === 'signup' ? 'signup' : 'complete'
+  return google === 'suspended' ? `suspended:${suspensionReason(query.get('reason'))}` : 'failed'
+}
+export const returnFlow = (path: string, search = ''): ReturnFlow => path === '/auth/complete' || path === '/auth/failed' ? googleReturn(path, search)
   : path === '/account/link/complete' ? 'link-complete' : path === '/account/link/failed' ? 'link-failed' : path === '/account' ? 'account' : 'none'
+/** Trying again gives the same answer, so this carries no error details or retry time. */
+const suspendedIssue = (reason: SuspensionReason = 'OPERATIONS'): AuthIssue =>
+  ({ code: 'ACCOUNT_SUSPENDED', message: '이용이 정지된 계정이에요', suspension: reason })
 export function authIssue(error: unknown, messageOverride?: string): AuthIssue {
   const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
+  if (e.code === 'ACCOUNT_SUSPENDED') return suspendedIssue(e.suspension)
   let message = requestIssue(e, '요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.')
   if (e.status === 429 && e.requestWait) message = ''
   else if (e.code === 'DEVICE_STORAGE') message = '이 기기의 로그인 정보를 저장하지 못했습니다. 브라우저 저장소 설정을 확인해 주세요.'
@@ -215,7 +227,8 @@ export class AuthController {
     }) : undefined
     if (generation !== this.generation) throw new AuthError('SESSION_CHANGED', 409)
     if (session) this.localWorkoutLocked = false
-    const issue = flow === 'failed' ? authIssue(new AuthError('GOOGLE_FAILED'))
+    const issue = flow.startsWith('suspended:') ? suspendedIssue(suspensionReason(flow.slice('suspended:'.length)))
+      : flow === 'failed' ? authIssue(new AuthError('GOOGLE_FAILED'))
       : flow === 'link-failed' ? authIssue(new AuthError('GOOGLE_LINK_FAILED'))
       : flow === 'link-complete' && !session ? authIssue(new AuthError('AUTHENTICATION_REQUIRED', 401))
       : flow === 'complete' && !session ? authIssue(new AuthError('GOOGLE_NOT_CONFIRMED')) : csrfIssue
@@ -363,7 +376,7 @@ export class AuthController {
       this.set({ challenge: null })
       await this.confirmEmailSession(generation)
     } catch (error) {
-      if (this.state.signup && error instanceof AuthError && error.code === 'GOOGLE_SIGNUP_EXPIRED') {
+      if (error instanceof AuthError && (error.code === 'ACCOUNT_SUSPENDED' || this.state.signup && error.code === 'GOOGLE_SIGNUP_EXPIRED')) {
         this.set({ signup: undefined, challenge: null, issue: authIssue(error), notice: '' })
         return
       }
@@ -657,6 +670,12 @@ export class AuthController {
       this.accountDetails(expected, this.generation, signal), this.readDevices(expected, signal),
     ])
     return { tier: this.state.tier, deviceCount: devices.devices.length, ...loginSummary({ identities, contact }) }
+  }
+  async submitInquiry(request: InquiryRequest) {
+    const { status, userId, publicDemoDeviceId } = this.state
+    if (userId && userId !== request.expectedUserId) throw new AuthError('ACCOUNT_CHANGED', 409)
+    if (status !== 'authenticated' || publicDemoDeviceId) throw new AuthError('REQUEST_FAILED')
+    await this.api.submitInquiry(request)
   }
   async readEmailOwnership(expected: string, signal: AbortSignal) {
     const generation = this.generation
