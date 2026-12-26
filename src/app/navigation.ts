@@ -147,6 +147,12 @@ export function observeNavigation(listener: () => void) {
   return () => { listeners.delete(listener) }
 }
 
+/** A tab was chosen before the previous destination opened. The earlier choice must not replace it. */
+export function supersedePendingDestination() {
+  initialize()
+  publish()
+}
+
 /** The visual effect observes publication in the same React batch as the screen state. */
 export function usePageMotion() {
   const [motion, setMotion] = useState(pageMotion)

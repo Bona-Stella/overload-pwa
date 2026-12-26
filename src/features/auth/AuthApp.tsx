@@ -13,7 +13,7 @@ import { usePageRead } from '../../app/usePageRead.ts'
 import { useNotices } from '../notices/useNotices.ts'
 import { NoticeDetailScreen, NoticeListScreen } from '../notices/NoticeScreen.tsx'
 import type { NoticeDetail } from '../notices/contract.ts'
-import { changeScreenPath, observeNavigation, screenPathname, useScreenHistory, useNavigationGuard, navigateBack, navigateTabRoot, navigateToCurrentTabRoot } from '../../app/navigation.ts'
+import { changeScreenPath, observeNavigation, screenPathname, supersedePendingDestination, useScreenHistory, useNavigationGuard, navigateBack, navigateTabRoot, navigateToCurrentTabRoot } from '../../app/navigation.ts'
 import { Dialog } from '../../components/Dialog'
 import { Button, StatusNotice } from '../../components/ui.tsx'
 import type { DeviceLogout } from './api.ts'
@@ -179,6 +179,7 @@ export function AuthApp() {
   const navigateFromTabs = (next: AppTab) => {
     if (next !== tab) {
       if (!state.userId || latestTabRequest.current?.tab === next) return
+      supersedePendingDestination()
       const request = { tab: next, userId: state.userId, origin: window.history.state?.overloadNavigation,
         guarded: !!restExitGuard.current, accountOpen: state.accountOpen }
       if (next === 'home') workspaceActions.current?.retryDeloadHome()
