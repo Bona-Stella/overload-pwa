@@ -66,7 +66,7 @@ const release = (path, method = 'GET', reply) => {
 }
 const store = new WorkoutStore()
 let serverSettings = structuredClone(bootstrap.settings), active = null
-let routineSummaries = bootstrap.routines, routineDetail = routine, maskedEmail
+let routineSummaries = bootstrap.routines, routineDetail = routine, maskedEmail = 'f•••@e•••.test'
 const createdRoutines = new Map()
 const longRoutineName = '태그 없는 긴 루틴 이름 '.repeat(8).trim()
 const untaggedRoutine = { ...routine, id: OTHER, name: longRoutineName, tag: null }
@@ -551,7 +551,7 @@ async function inactiveReads() {
       ;(await until(() => [...(settingsMain()?.querySelectorAll('button') ?? [])].find(b => b.textContent.includes('운동 종목 보기')), 'catalog link')).click()
       await until(() => button('설정으로 돌아가기'), 'settings catalog')
     })
-    maskedEmail = email
+    if (email) maskedEmail = email
     hasGoogle = hasDevice = !!email
     await measure(name + 'Return', async () => {
       button('설정으로 돌아가기').click()
@@ -932,7 +932,7 @@ async function tabPublication() {
   })
   const unchangedFrom = requests.length
   await transition('F-59 warm Home', 'settings', 'home', flush)
-  check('F-59 warm Home uses its existing cache', [count(overview, 'GET', unchangedFrom), count(closed, 'GET', unchangedFrom)], [0, 0])
+  check('F-59 warm Home keeps its content while it refreshes once', [count(overview, 'GET', unchangedFrom), count(closed, 'GET', unchangedFrom)], [1, 1])
 
   const first = hold(devices)
   await transition('F-59 latest selection during a slow request', 'home', 'routines', async () => {

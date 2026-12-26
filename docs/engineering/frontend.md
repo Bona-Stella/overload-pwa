@@ -1525,7 +1525,7 @@ FRONT `ceaccda`, BACKEND `1b9b5e1`에서 시작했다. 프로덕션 빌드와 �
 - 서버의 접근 권한, 사용자 소유권, SQL 매개변수, 인증 코드 제한, DEMO 제한, 오류·로그 내용과 PWA의 저장소·Service Worker 캐시·가져오기 파일·외부 링크를 코드로 점검했다. 수정이 필요한 취약점은 확인되지 않았다. npm 감사와 OSV의 서버 런타임 의존성 114개 조회에서 알려진 취약점은 0건이었다. 침투 시험과 운영 환경 점검은 수행하지 않았다.
 - 사용자 승인으로 주간 일정의 모든 응답에 `userId`를 추가했다. PWA는 다른 응답과 같이 `userId`와 `dataGeneration`으로 소유자를 확인하고 불일치하면 `OWNER_MISMATCH`로 폐기한다. 일정 조회 전후의 세션 확인 2회와 일정 저장 후의 세션 확인 1회를 제거했다. 쓰기 전 세션·CSRF 확인은 유지한다. 표의 변경 후 요청 수는 이 변경을 적용하기 전에 측정했다.
 - 사용자 승인으로 배포 참고 설정 `Caddyfile.app`과 `Caddyfile.images`에 `script-src`를 추가했다. 앱 파일과 `index.html`의 인라인 스크립트 3개만 허용한다. 인라인 스크립트를 수정하면 두 설정의 해시도 갱신한다. [일치 검사](../../tests/production-csp.test.mjs)는 두 저장소가 나란히 있을 때 실행된다. 격리 Chromium에서 시작 화면, 설정 새로고침, 오류 안내, Service Worker 등록과 로그인 상태의 A-06 검사를 통과했고, 끼워 넣은 스크립트의 차단을 확인했다. 실제 운영 설정은 HOMELAB에서 관리하며 반영은 [배포 인계](../../../overload-server/deploy/production/CI-HANDOFF.md#script-src) 대상이다.
-- 관련 Controller·인증·이전 수행·탭·설정·종료 전환 검사를 이름으로 선택해 실행했다. `active tab refresh`의 5건과 `F-59`의 3건(상위 검사 포함)은 변경 전 소스에서도 같은 항목이 실패한다. 실제 Spring 연동과 iPhone Safari·설치형 PWA 검증은 미실행이다.
+- 관련 Controller·인증·이전 수행·탭·설정·종료 전환 검사를 이름으로 선택해 실행했다. `active tab refresh`의 5건과 `F-59`의 3건(상위 검사 포함)은 당시 변경 전 소스에서도 같은 항목이 실패했다. 후속 점검에서 원인이 검사용 응답과 기대값에 있음을 확인했다. `f00b015`부터 앱은 `VERIFIED` 로그인 이메일만 유효한 계정 응답으로 받는데 Fixture가 이전 형식을 보내 설정 조회가 즉시 실패했다. Fixture를 현재 계약에 맞추고 F-59의 홈 복귀 조회 횟수를 [R01](screen-transitions.md#work03-home-record-resume)에 맞춘 뒤 두 검사가 모두 통과했다. 앱 소스는 바꾸지 않았다. 느린 설정 조회 중 루틴을 이어서 누르면 홈에서 루틴으로 바로 전환된다. 실제 Spring 연동과 iPhone Safari·설치형 PWA 검증은 미실행이다.
 
 <a id="general-navigation-scroll-status"></a>
 
