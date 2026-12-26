@@ -902,6 +902,14 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       await evaluate(`${inquiryDialog}.querySelector('textarea').focus()`)
       await send('Input.insertText', { text })
     }
+    const inquiryReceipt = dialogs => until(() => evaluate(`(() => {
+      const toast = document.querySelector('[data-screen-fixed][data-tone="success"]')
+      if (!toast || document.querySelectorAll('dialog[open]').length !== ${dialogs}) return false
+      const { left, right, top, bottom } = toast.getBoundingClientRect()
+      return toast.innerText.trim() === '문의를 접수했어요. 답변이 필요한 경우 가입한 이메일로 보내드려요.'
+        && left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight
+        && toast.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
+    })()`), 'the inquiry closes and a visible toast confirms the receipt')
     const inquiryText = () => evaluate(`${inquiryDialog}?.innerText ?? ''`)
     if (supportMode) {
       const settings = 'section[aria-label="설정"]'
@@ -1156,15 +1164,14 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         await until(async () => (await inquiryText()).includes('1분에 한 번'), 'rate limit')
         assert.equal(await inInquiry('보내기'), false, 'sending waits for Retry-After')
         await until(() => inInquiry('보내기'), 'sending is available after the wait')
-        await until(async () => (await inquiryText()).includes('문의를 접수했어요. 답변은 가입한 이메일로 보내드려요.'), 'inquiry received')
-        assert.equal(await evaluate(`document.activeElement?.getAttribute('role')`), 'status')
+        await inquiryReceipt(0)
+        await until(() => evaluate(`document.activeElement?.querySelector('strong')?.textContent === '버그 신고'`), 'focus returns to the row after sending')
         assert.equal(inquiries.length, 3)
         assert.deepEqual(inquiries[1], inquiries[0])
         assert.deepEqual(inquiries[2], inquiries[0])
         const { requestId, ...sent } = inquiries[0]
         assert.match(requestId, /^[a-f0-9-]{36}$/)
         assert.deepEqual(sent, { expectedUserId: scope.userId, kind: 'BUG', body: '첫 줄\n둘째 줄', appVersion: currentVersion, execution: 'browser' })
-        assert.equal(await inInquiry('확인'), true)
         await click('버그 신고')
         assert.equal(await evaluate(`${inquiryDialog}.querySelector('textarea').value`), '', 'a received inquiry starts over')
         await evaluate('history.back()')
@@ -1303,21 +1310,18 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
       assert.equal(await evaluate(`${inquiryDialog}.scrollWidth <= ${inquiryDialog}.clientWidth`), true)
       await writeInquiry('버전 확인이 안 돼요.')
       assert.equal(await inInquiry('보내기'), true)
-      await until(async () => (await inquiryText()).includes('문의를 접수했어요.'), 'error inquiry received')
+      await inquiryReceipt(1)
       const { error } = inquiries[0]
       assert.equal(inquiries[0].kind, 'BUG')
       assert.ok(error.title && error.feature && /^[a-f0-9]{24}$/.test(error.releaseId) && Number.isFinite(Date.parse(error.occurredAt)))
-      assert.equal(await inInquiry('확인'), true)
-      await until(() => evaluate(`document.querySelectorAll('dialog[open]').length === 1`), 'the details stay open')
+      await evaluate(`document.querySelector('[aria-label="알림 닫기"]').click()`)
       await click('문의하기')
       await inInquiry('빼기')
       assert.match(await inquiryText(), /오류 내용은 보내지 않아요/)
       await writeInquiry('오류 없이 보내요.')
       assert.equal(await inInquiry('보내기'), true)
-      await until(async () => (await inquiryText()).includes('문의를 접수했어요.'), 'inquiry without the error received')
+      await inquiryReceipt(1)
       assert.deepEqual([inquiries.length, Object.hasOwn(inquiries[1], 'error')], [2, false])
-      assert.equal(await inInquiry('확인'), true)
-      await until(() => evaluate(`document.querySelectorAll('dialog[open]').length === 1`), 'back to the details again')
       assert.equal(reads(versionPath), 3)
       assert.equal(releaseReads, 2)
       policyFailed = false

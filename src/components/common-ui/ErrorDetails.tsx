@@ -7,7 +7,7 @@ import { useSuccessToast } from './useSuccessToast.ts'
 import { copyText } from './clipboard.ts'
 import { errorReport } from './error-report.ts'
 import { InquiryDialog } from '../../features/support/InquiryDialog.tsx'
-import { useInquirySender } from '../../features/support/inquiry.ts'
+import { inquiryReceived, useInquirySender } from '../../features/support/inquiry.ts'
 import type { InquirySender } from '../../features/support/inquiry.ts'
 import type { ErrorDetailsData } from '../../app/request-issue.ts'
 import styles from './ErrorDetails.module.css'
@@ -68,7 +68,8 @@ export function ErrorInformation({ details, summaryId, onClose }: {
       {sender ? <ActionButton size="modal" appearance="primary" aria-haspopup="dialog" onClick={() => setInquiry(sender)}>문의하기</ActionButton>
         : <ActionButton size="modal" appearance="primary" onClick={() => void copyReport()}>문의 정보 복사</ActionButton>}
     </div>
-    {inquiry && <InquiryDialog sender={inquiry} kind="BUG" details={details} onClose={() => setInquiry(undefined)} />}
+    {inquiry && <InquiryDialog sender={inquiry} kind="BUG" details={details} onClose={() => setInquiry(undefined)}
+      onReceived={() => { setInquiry(undefined); feedback.show(inquiryReceived) }} />}
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} />
   </div>
 }

@@ -7,7 +7,7 @@ import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { releaseHistory } from '../../pwa/release-notes.ts'
 import { InquiryDialog } from '../support/InquiryDialog.tsx'
-import { inquiries, useInquirySender } from '../support/inquiry.ts'
+import { inquiries, inquiryReceived, useInquirySender } from '../support/inquiry.ts'
 import type { InquiryKind, InquirySender } from '../support/inquiry.ts'
 import { SupportAddress } from '../support/SupportAddress.tsx'
 import { SettingsRow, SettingsRowContent } from './SettingsMain.tsx'
@@ -99,7 +99,8 @@ export function SupportSettings({ onBack, onNotices }: { onBack: () => void; onN
         <SettingsRow icon="info" title="업데이트 내역" description="버전별 변경사항" onClick={() => setDocumentTitle('업데이트 내역')} wrapDescription />
       </Card>
     </section>
-    {inquiry && <InquiryDialog {...inquiry} onClose={() => setInquiry(undefined)} />}
+    {inquiry && <InquiryDialog {...inquiry} onClose={() => setInquiry(undefined)}
+      onReceived={() => { setInquiry(undefined); feedback.show(inquiryReceived) }} />}
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} />
     {documentTitle && <Dialog title={documentTitle} onClose={() => setDocumentTitle(undefined)} className={styles.document}>
       <div className={styles.entries}>

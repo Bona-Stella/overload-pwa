@@ -22,6 +22,7 @@ export const inquiries = [
     placeholder: '궁금한 점을 적어 주세요.' },
 ] as const satisfies readonly { kind: InquiryKind; [text: string]: string }[]
 export const inquiryBodyLimit = 2000
+export const inquiryReceived = '문의를 접수했어요. 답변이 필요한 경우 가입한 이메일로 보내드려요.'
 
 export type InquirySender = { userId: string; submit: (request: InquiryRequest) => Promise<void> }
 

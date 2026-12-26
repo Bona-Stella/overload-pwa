@@ -12,37 +12,32 @@ import ui from '../../components/ui.module.css'
 import error from '../../components/common-ui/ErrorDetails.module.css'
 import styles from './Support.module.css'
 
-export function InquiryDialog({ sender, kind, details, onClose }: {
-  sender: InquirySender; kind: InquiryKind; details?: ErrorDetailsData; onClose: () => void
+/** `onReceived` closes the dialog and confirms the receipt on the screen behind it. */
+export function InquiryDialog({ sender, kind, details, onReceived, onClose }: {
+  sender: InquirySender; kind: InquiryKind; details?: ErrorDetailsData; onReceived: () => void; onClose: () => void
 }) {
   const inquiry = inquiries.find(item => item.kind === kind)!
   const [body, setBody] = useState(() => readInquiryDraft(sender.userId, kind))
   const [attached, setAttached] = useState(!!details)
-  const [state, setState] = useState<'writing' | 'sending' | 'received'>('writing')
+  const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<InquiryFailure>()
   const waiting = useRetryDelay(failure?.retryAt)
-  const received = useRef<HTMLParagraphElement>(null)
   const refused = useRef<HTMLDivElement>(null)
   const errorLabel = useId()
-  useLayoutEffect(() => { if (state === 'received') received.current?.focus({ preventScroll: true }) }, [state])
   useLayoutEffect(() => { if (failure) refused.current?.scrollIntoView({ block: 'nearest' }) }, [failure])
   const send = async () => {
-    setState('sending')
+    setSending(true)
     setFailure(undefined)
     try {
       await sendInquiry(sender, kind, attached ? details : undefined)
-      setState('received')
+      onReceived()
     } catch (reason) {
       setFailure(inquiryFailure(reason))
-      setState('writing')
+      setSending(false)
     }
   }
-  const sending = state === 'sending'
   return <Dialog title={inquiry.title} dismissBlocked={sending} busy={sending} onClose={onClose}>
-    {state === 'received' ? <div className={styles.inquiry}>
-      <p ref={received} tabIndex={-1} role="status">문의를 접수했어요. 답변은 가입한 이메일로 보내드려요.</p>
-      <ActionButton size="modal" appearance="primary" onClick={onClose}>확인</ActionButton>
-    </div> : <div className={styles.inquiry}>
+    <div className={styles.inquiry}>
       <label className={ui.field}><span>문의 내용</span>
         <textarea className={ui.input} rows={6} maxLength={inquiryBodyLimit} value={body} readOnly={sending} placeholder={inquiry.placeholder}
           onChange={event => { setBody(event.target.value); keepInquiryDraft(sender.userId, kind, event.target.value) }} />
@@ -56,7 +51,7 @@ export function InquiryDialog({ sender, kind, details, onClose }: {
         {attached && <pre className={error.message} tabIndex={0} role="region" aria-labelledby={errorLabel}>
           {details.title + '\n' + errorReport(details, details.diagnostic?.receipt?.receivedId())}</pre>}
       </div>}
-      <p className={error.caption}>앱 버전과 실행 환경도 함께 보내요. 답변은 가입한 이메일로 보내드려요.</p>
+      <p className={error.caption}>앱 버전과 실행 환경도 함께 보내요. 답변이 필요한 경우 가입한 이메일로 보내드려요.</p>
       {failure && <div ref={refused}><StatusNotice error block>
         <p>{failure.message}</p>
         {failure.offerEmail && <><p>계속 보내지지 않으면 이메일로 문의해 주세요.</p><SupportAddressLine /></>}
@@ -66,6 +61,6 @@ export function InquiryDialog({ sender, kind, details, onClose }: {
         <ActionButton size="modal" appearance="primary" loading={sending} loadingLabel="보내는 중…"
           disabled={!sending && (waiting || !inquiryText(body))} onClick={() => void send()}>보내기</ActionButton>
       </div>
-    </div>}
+    </div>
   </Dialog>
 }
