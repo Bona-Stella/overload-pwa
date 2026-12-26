@@ -4,6 +4,7 @@ import { restBandInfo } from '../../components/icons/settings.tsx'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { SettingsReveal } from '../../components/common-ui/SettingsReveal.tsx'
+import { Switch, SwitchMark } from '../../components/common-ui/Switch.tsx'
 import { ContinuousSettingsRange } from '../../components/common-ui/ContinuousSettingsRange.tsx'
 import { Dialog } from '../../components/Dialog.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
@@ -25,10 +26,6 @@ function RestAlertIcon({ name }: { name: IconName }) {
 }
 const alertIcon = (name: AlertIcon, on: boolean) => <RestAlertIcon name={on ? name : inactiveIcons[name]} />
 
-export function SwitchMark({ on }: { on: boolean }) {
-  return <span className={styles.switchMark} data-on={on || undefined} aria-hidden="true"><span /><b>{on ? 'ON' : 'OFF'}</b></span>
-}
-
 /** One switch with its explanation and detail choices. Shared by the settings screens made of switches. */
 export function ToggleSection({ title, icon, checked, locked, pending, onToggle, onPlay, playing, playDisabled, children }: {
   title: string; icon?: ReactNode; checked: boolean; locked?: boolean; pending?: boolean; onToggle: () => void
@@ -39,7 +36,7 @@ export function ToggleSection({ title, icon, checked, locked, pending, onToggle,
       <h2 data-on={checked || undefined}>{icon}{title}</h2>
       {onPlay && <Button shape="control" variant="quiet" className={styles.sample} aria-label={`${title} 미리듣기${playing ? ' 중지' : ''}`}
         disabled={locked || playDisabled} pending={pending} onClick={onPlay}><RestAlertIcon name={playing ? 'pause' : 'play'} /></Button>}
-      <Button className={styles.switch} role="switch" aria-label={title} aria-checked={checked} disabled={locked} pending={pending} onClick={onToggle}><SwitchMark on={checked} /></Button>
+      <Switch className={styles.switch} aria-label={title} checked={checked} disabled={locked} pending={pending} onClick={onToggle} />
     </div>
     {children}
   </section>

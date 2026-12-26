@@ -3,7 +3,7 @@ import { Glyph } from './icons/Glyph.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
-import { Button } from './ui.tsx'
+import { Button, StatusNotice } from './ui.tsx'
 import { Dialog } from './Dialog.tsx'
 import { extendWheelOptions, numericStateDescription, wheelOptions } from './wheel-options.ts'
 import type { NumericValueState, WheelAdjust } from './wheel-options.ts'
@@ -147,7 +147,7 @@ function WheelDialog({ label, seed, value, unit, adjust, validate, validateSelec
         <input ref={directInput} className={ui.input} inputMode={inputMode ?? (unit === 'kg' ? 'decimal' : 'numeric')} value={draft} onChange={event => setDraft(event.target.value)} />
         {directHint && <small>{directHint}</small>}
       </label>
-      {issue && <p className="notice error" role="alert">{issue}</p>}
+      {issue && <StatusNotice error>{issue}</StatusNotice>}
       <div className={styles.actions}>
         <Button onClick={onClose}>취소</Button>
         <Button variant="primary" disabled={disabled} onClick={confirmDirect}>확인</Button>
@@ -181,7 +181,7 @@ function WheelDialog({ label, seed, value, unit, adjust, validate, validateSelec
           })}
         </div>
       </div>
-      {issue && <p className="notice error" role="alert">{issue}</p>}
+      {issue && <StatusNotice error>{issue}</StatusNotice>}
       <div className={styles.footer}>
         <div className={styles.actions}>
           <Button onClick={() => {

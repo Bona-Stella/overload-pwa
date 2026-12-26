@@ -14,7 +14,7 @@ import { recordIcons } from '../../components/icons/record.tsx'
 import { restAlertIcons } from '../../components/icons/rest-alert.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
-import { SwitchMark } from '../settings/RestAlertSettings.tsx'
+import { Switch } from '../../components/common-ui/Switch.tsx'
 import { addDays } from '../home/model.ts'
 import { boundaryError } from '../home/load.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
@@ -353,10 +353,8 @@ function DeloadAnalysisCard({ training, controls, entry = false }: {
   const [accumulatedWeeks, targetWeeks] = gauge?.label?.split('/') ?? []
   return <Card hero={!entry} className={entry ? styles.entryAnalysis : 'stack'}>
     <div className={styles.analysisHeading}>{!entry && <DeloadMoon />}<h2>디로딩 분석</h2>
-      {analysis && <Button variant="quiet" className={styles.analysisToggle} role="switch" aria-checked={analysis.enabled}
-        aria-label="디로딩 분석" pending={!!controls.busy} onClick={() => void controls.setting(analysis, !analysis.enabled)}>
-        <SwitchMark on={analysis.enabled} />
-      </Button>}
+      {analysis && <Switch className={styles.analysisToggle} checked={analysis.enabled} aria-label="디로딩 분석" pending={!!controls.busy}
+        onClick={() => void controls.setting(analysis, !analysis.enabled)} />}
     </div>
     {entry && analysis && !analysis.enabled && <div className={styles.analysisOff}>
       <strong>분석이 꺼져 있습니다.</strong>

@@ -15,7 +15,7 @@ registerHooks({load(url,context,next){
   if(url.endsWith('.tsx'))return{format:'module',shortCircuit:true,source:ts.transpileModule(readFileSync(fileURLToPath(url),'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2023}}).outputText}
   return next(url,context)
 }})
-const {StatisticsView,WeightChart}=await import('../src/features/statistics/StatisticsPanel.tsx')
+const {StatisticsView}=await import('../src/features/statistics/StatisticsPanel.tsx')
 const { ActivityTrendChart } = await import('../src/features/statistics/ActivityTrendChart.tsx')
 const { ActivityTrendPanel } = await import('../src/features/statistics/ActivityTrendPanel.tsx')
 const { SearchResults } = await import('../src/components/SearchList.tsx')
@@ -147,14 +147,6 @@ test('weekly muscle statistics uses server classifications and preserves exact m
   assert.match(html,/당시 계획 확인 필요/);assert.doesNotMatch(html,/>주간<|>월간<|type="date"/)
 })
 
-test('bodyweight-only and no-plan rows retain sets and repetitions without a total-weight toggle',()=>{
-  const html=renderToStaticMarkup(React.createElement(WeightChart,{rows:[{key:'body',name:'푸시업',weights:{plannedSets:'0',completedSets:'3',reps:'30',volumeLoadKg:null,setsWithoutVolume:'3'}}]}))
-  assert.match(html,/3세트 · 30회/);assert.match(html,/확인된 계획 없음/);assert.doesNotMatch(html,/>총중량<|0 kg/)
-})
-test('explicit bodyweight load enables total-weight view while unknown sets retain their exclusion note',()=>{
-  const html=renderToStaticMarkup(React.createElement(WeightChart,{rows:[{key:'body',name:'중량 푸시업',weights:{plannedSets:'0',completedSets:'2',reps:'18',volumeLoadKg:'80',setsWithoutVolume:'1'}}]}))
-  assert.match(html,/>총중량</);assert.match(html,/2세트 · 18회/);assert.match(html,/추가 중량 근거가 없는 맨몸 세트는 총중량에서 제외/)
-})
 const planned=()=>({...overviewGroups(),plannedCardioMs:'0',statistics:{...fixture(),planCoverage:'FULL_SCHEDULE_HISTORY',plannedWorkoutDays:4,routineAchievementPercent:'56.25'},hasCompletedWorkout:true,completedSessions:2,noPlannedWorkouts:false,effectiveWorkoutDays:'2.25',unknownPlanDays:0,unverifiableDays:0,plannedDays:[],cardioByKind:[{kind:'TREADMILL',activeMs:'1800000',distanceKm:'3.8',manualDistanceKm:'3.8',calculatedDistanceKm:null,unknownSourceDistanceKm:null,manualRecords:'1',calculatedRecords:'0',unknownSourceRecords:'0',recordsWithoutDistance:'0'}]})
 const partial=()=>({...planned(),statistics:fixture(),...overviewGroups(),plannedCardioMs:null,effectiveWorkoutDays:null,unknownPlanDays:7})
 const weekly=()=>({...scope,version:'0',timeZone:'Asia/Seoul',appliedAt:null,assignments:[]})

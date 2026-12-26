@@ -7,7 +7,7 @@ import { ContentError, EmptyState } from '../../components/common-ui/ContentFeed
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { Dialog } from '../../components/Dialog.tsx'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
-import { Button, Card } from '../../components/ui.tsx'
+import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { readWithDeadline } from '../../app/read-deadline.ts'
 import { AccountIcon, AccountNote } from './AccountDetailUi.tsx'
 import { deviceKinds, executionEnvironmentLabel } from './device-environment.ts'
@@ -110,7 +110,7 @@ export function LoggedInDevices({ onBack, headingRef, state, localDeviceId = nul
         <div><dt>다른 기기</dt><dd>{countLabel(current ? others.length : null)}</dd></div>
       </dl>
     </Card>
-    {issue && <p className="notice error" role="alert">{issue}</p>}
+    {issue && <StatusNotice error>{issue}</StatusNotice>}
     {snapshot && refreshFailed && <RefreshButton onRefresh={() => recovery.retry(onRetry)} loading={refreshing} disabled={busy} failure="기기 상태를 다시 확인해 주세요." />}
     {state.status === 'loading' ? <LoadingSkeleton layout="settings" label="로그인된 기기를 확인하고 있어요." />
       : state.status === 'error' ? <ContentError title="로그인된 기기를 불러오지 못했어요."

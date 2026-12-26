@@ -78,7 +78,7 @@
 .heading { display:flex; justify-content:space-between; align-items:center; gap:var(--card-gap); }
 .heading { justify-content:flex-start; }
 .analysisHeading { display:flex; align-items:center; gap:var(--card-gap-dense); }
-.analysisHeading .analysisToggle { margin-inline-start:auto; min-width:56px; min-height:44px; border:0; padding:2px; }
+.analysisHeading .analysisToggle { margin-inline-start:auto; }
 .entryAnalysis .analysisToggle { margin-block:calc(-1 * var(--card-gap-dense)); }
 .recommended { color:var(--status-warning); }
 .reasons { margin:0; padding-inline-start:1.4rem; }

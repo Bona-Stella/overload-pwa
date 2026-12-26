@@ -1,5 +1,6 @@
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { DropdownField } from '../../components/common-ui/SelectDropdown.tsx'
+import { Switch } from '../../components/common-ui/Switch.tsx'
 import { RecordGauge } from './RecordGauge.tsx'
 import { displayDecimal } from './display-decimal.ts'
 import { useEffect, useLayoutEffect, useState } from 'react'
@@ -69,9 +70,7 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
       <div><span>운동 예정일</span><strong>{data?.plannedWorkoutDays !== undefined && <>{data.plannedWorkoutDays}<small>일</small></>}</strong></div>
     </Card>
     {!deload && tab === 'muscles' && <Card className={planStyles.recommendation}>
-      <label className={`analysis-toggle ${planStyles.toggle}`}>근성장 추천
-        <button type="button" role="switch" aria-label="근성장 추천" aria-checked={enabled} onClick={() => save(!enabled, mode)}><i /></button>
-      </label>
+      <label className={planStyles.toggle}>근성장 추천<Switch aria-label="근성장 추천" checked={enabled} onClick={() => save(!enabled, mode)} /></label>
       {enabled && <div className={planStyles.segment} role="group" aria-label="성장 모드">
         <Button aria-pressed={mode === 'baseline'} onClick={() => save(true, 'baseline')}>기본 성장</Button>
         <Button aria-pressed={mode === 'focus'} onClick={() => save(true, 'focus')}>집중 성장</Button>
@@ -79,7 +78,7 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
     </Card>}
     <div className={planStyles.distributionHeading}>
       <h2>계획 세트 분포</h2>
-      <label className={`analysis-toggle ${planStyles.toggle}`}>0세트 포함<button type="button" role="switch" aria-label="0세트 포함" aria-checked={showAll} onClick={()=>setShowAll(!showAll)}><i /></button></label>
+      <label className={planStyles.toggle}>0세트 포함<Switch aria-label="0세트 포함" checked={showAll} onClick={() => setShowAll(!showAll)} /></label>
     </div>
     <Card className={planStyles.distribution} aria-label="계획 세트 분포" aria-busy={loading}>
       {data && tab==='muscles' && !data.muscles.some(row=>showAll || row.planned!=='0') && <p className="muted">표시할 항목이 없습니다.</p>}

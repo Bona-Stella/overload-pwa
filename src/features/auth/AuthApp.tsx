@@ -694,7 +694,7 @@ export function AuthApp() {
     <Toast toast={reloadFeedback.toast ?? settingsFeedback.toast} onDismiss={reloadFeedback.toast ? reloadFeedback.dismiss : settingsFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     {coldOffline && <OfflineResume onExitGuard={registerExitGuard}
       onActiveChange={setOfflineWorkoutOpen} onReconnect={async () => { if (await flushLocal()) void controller.restore() }} />}
-    {localExitIssue && !showingOfflineEditor && <p className="notice error" role="alert">입력 초안을 이 기기에 저장하지 못해 화면을 유지했습니다. 로컬 저장 오류를 해결한 뒤 다시 시도해 주세요.</p>}
+    {localExitIssue && !showingOfflineEditor && <StatusNotice error>입력 초안을 이 기기에 저장하지 못해 화면을 유지했습니다. 로컬 저장 오류를 해결한 뒤 다시 시도해 주세요.</StatusNotice>}
     {logout && logout.pendingData !== null && authenticated && <Dialog tone="warning" title="로그아웃할까요?"
       dismissBlocked={busy || logoutPending} onClose={() => setLogout(null)}>
       <div className="stack">
@@ -702,7 +702,7 @@ export function AuthApp() {
         {logout.request?.scope === 'DEVICE' && <p>이 기기의 모든 로그인 세션에서 로그아웃해요.</p>}
         {logout.pendingData ? <p>미전송 기록을 서버에 저장하거나 이 기기에 보존할 수 있어요.<br />로컬 기록은 같은 계정으로 다시 로그인한 뒤 확인할 수 있어요.</p>
           : <p>입력 초안과 운동 사본은 이 기기에 보존해요.</p>}
-        {(localExitIssue || logout.issue) && <p className="notice error" role="alert">{logout.issue ?? '초안을 저장하지 못해 로그아웃을 보류했어요.'}</p>}
+        {(localExitIssue || logout.issue) && <StatusNotice error>{logout.issue ?? '초안을 저장하지 못해 로그아웃을 보류했어요.'}</StatusNotice>}
         {logout.pendingData && <Button variant="primary" disabled={busy || logoutPending} onClick={() => void confirmLogout('sync')}>동기화 후 로그아웃</Button>}
         <Button variant="warning" disabled={busy || logoutPending} onClick={() => void confirmLogout('keep')}>
           {logout.pendingData ? '로컬 유지 후 로그아웃' : '로그아웃'}

@@ -11,13 +11,12 @@ import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { DeloadReadOnlyNotice } from '../deload/DeloadReadOnlyNotice.tsx'
 import { durationLabel, compactDuration } from '../../components/duration.ts'
-import { RecordGauge } from './RecordGauge.tsx'
 import { displayDecimal } from './display-decimal.ts'
 import { hasPerformed, recordedDisplay } from './display-achievement.ts'
 import { useCallback, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode, Ref } from 'react'
 import type { Scope } from '../workout-online/types.ts'
-import type { Period, RecordSessionScope, Statistics, StatisticsApi, WeightStats, Overview } from './api.ts'
+import type { Period, RecordSessionScope, Statistics, StatisticsApi, Overview } from './api.ts'
 import type { WorkoutApi } from '../workout-online/api.ts'
 import type { LiveSchedule } from './weekly-schedule.ts'
 import { Button, Card } from '../../components/ui.tsx'
@@ -53,21 +52,6 @@ function RecordMainIcon({ kind }: { kind: keyof typeof recordIcons }) {
 
 const cardioKinds: Record<string, string> = { TREADMILL: '러닝머신', BIKE: '자전거', OUTDOOR: '야외 운동', STAIRS: '계단', OTHER: '기타', UNCLASSIFIED: '미분류' }
 const cardioTime = durationLabel
-type Row = { key: string; name: string; weights: WeightStats; contributionSets?: string }
-export function WeightChart({ rows }: { rows: Row[] }) {
-  const [metric, setMetric] = useState<'sets' | 'volume'>('sets')
-  const volumeAvailable = rows.some(r => r.weights.volumeLoadKg !== null)
-  const hasContribution = rows.some(r => r.contributionSets !== undefined)
-  const values = rows.map(r => metric === 'volume' && volumeAvailable ? r.weights.volumeLoadKg : r.contributionSets ?? r.weights.completedSets)
-  return <div className="stack">{volumeAvailable && <div className="row" aria-label="집계 항목"><button className="outline" aria-pressed={metric === 'sets'} onClick={() => setMetric('sets')}>{hasContribution ? '기여 세트' : '세트 수'}</button><button className="outline" aria-pressed={metric === 'volume'} onClick={() => setMetric('volume')}>총중량</button></div>}
-    {!rows.length && <EmptyState embedded icon={<FeedbackIcon name="record" size={24} />} title="선택한 기간에 운동 기록이 없어요" />}
-    {rows.map((row, index) => <div className="statistics-row" key={row.key}><div><strong>{row.name}</strong><span>{metric === 'volume' && volumeAvailable ? values[index] === null ? '중량 기록 없음' : `${values[index]} kg` : row.contributionSets === undefined ? `${row.weights.completedSets}세트 · ${row.weights.reps}회`
-      : `기여 ${row.contributionSets}세트 · 실제 참여 ${row.weights.completedSets}세트 · ${row.weights.reps}회`}</span></div>
-      <RecordGauge data={[{id:row.key,label:row.name,value:values[index]}]} unit={metric==='volume'?'kg':'세트'} label={row.name+' '+(metric==='volume'?'총중량':'세트')}/>
-      <small>{row.weights.plannedSets === '0' ? '확인된 계획 없음' : `계획 ${row.weights.plannedSets}세트`}{row.weights.setsWithoutVolume !== '0' && ' · 추가 중량 근거가 없는 맨몸 세트는 총중량에서 제외'}</small></div>)}
-  </div>
-}
-
 type RecordScreen = 'summary' | 'activity' | 'muscles' | 'growth' | 'plan' | 'history'
 export function WeeklySummaryCard({ planning, week, issue }: { planning: Overview | null; week: Period; issue?: ReactNode }) {
   const firstWorkout = planning?.hasCompletedWorkout === false

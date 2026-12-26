@@ -29,7 +29,7 @@ import { readRoutineFile, routineImportBody } from '../workout-online/routine-fi
 import type { RoutineFileDraft, RoutineFileExport, RoutineFileImport } from '../workout-online/routine-file.ts'
 import type { Routine, RoutineList, RoutineSummary } from '../workout-online/types.ts'
 import type { RestExitGuard } from './RestSettings.tsx'
-import { SwitchMark } from './RestAlertSettings.tsx'
+import { Switch } from '../../components/common-ui/Switch.tsx'
 import styles from './RoutineFileSettings.module.css'
 
 export type RoutineFileMode = 'routine-import' | 'routine-export'
@@ -260,11 +260,8 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
       <Card>
         <div className={styles.memoHeading}>
           <h2 id="routine-export-memos" className={styles.iconTitle}><Icon icon={equipmentMemoEdit} />기구 세팅 메모 포함</h2>
-          <Button shape="control" variant="quiet" className={styles.memoToggle} role="switch" aria-checked={include}
-            aria-labelledby="routine-export-memos" aria-describedby="routine-export-memo-hint"
-            disabled={!screen.ready} pending={locked} onClick={() => setInclude(value => !value)}>
-            <SwitchMark on={include} />
-          </Button>
+          <Switch className={styles.memoToggle} checked={include} aria-labelledby="routine-export-memos" aria-describedby="routine-export-memo-hint"
+            disabled={!screen.ready} pending={locked} onClick={() => setInclude(value => !value)} />
         </div>
         <p id="routine-export-memo-hint" className={styles.hint}>파일에 메모 내용이 담겨요.<br />메모는 같은 계정에서만 가져올 수 있어요.</p>
       </Card>

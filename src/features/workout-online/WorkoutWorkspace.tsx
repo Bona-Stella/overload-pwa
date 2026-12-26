@@ -62,7 +62,6 @@ import type { LocalWorkout } from '../workout-local/types.ts'
 import { StatisticsApi } from '../statistics/api.ts'
 import { StatisticsPanel } from '../statistics/StatisticsPanel.tsx'
 import type { AppTab, DisplayTheme } from '../../app/types.ts'
-import { StatusNotice } from '../../components/ui.tsx'
 import { useConfirmation } from '../../components/useConfirmation.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
@@ -73,7 +72,7 @@ import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
 import { boundaryError, readAccessDenied } from '../home/load.ts'
-import { Button } from '../../components/ui.tsx'
+import { Button, StatusNotice } from '../../components/ui.tsx'
 import { HomePanel, HomeStartup } from '../home/HomePanel.tsx'
 import { HomeTrainingHeader } from '../home/HomeTrainingHeader.tsx'
 import { useDeloadControls, usePeriodDay } from '../deload/useDeloadControls.ts'
@@ -456,8 +455,8 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
             } : undefined}
             onOrganize={() => { rememberRoutineReturn(); setScheduleEditor({ type: 'order', base: schedule }) }}
             onDelete={publicDemo ? undefined : () => setDeleting({ id: viewed.id, base: schedule })} /> : !training.issue ? () => <PresetLoadingHeader /> : undefined}
-          schedule={!bulkMode?.active && (schedule ? retrySchedule || <button type="button" className="outline full action-pill" disabled={scheduleBlocked || presetMotion.selecting} data-button-pending={(managementPending || presetMotion.selecting) && !scheduleReadOnly || undefined} onClick={() => openSchedule()}>주간 일정 편집</button>
-            : !training.issue && <button type="button" className="outline full action-pill" disabled>주간 일정 편집</button>)}
+          schedule={!bulkMode?.active && (schedule ? retrySchedule || <Button className="full" disabled={scheduleReadOnly} pending={managementPending || presetMotion.selecting} onClick={() => openSchedule()}>주간 일정 편집</Button>
+            : !training.issue && <Button className="full" disabled>주간 일정 편집</Button>)}
           presetNavigation={schedule && viewed ? <PresetNavigation schedule={schedule} viewed={viewed} busy={busy || scheduleBlocked}
             readOnly={!!bulkMode?.active || scheduleReadOnly && !training.issue}
             onView={viewPreset} onAdd={async () => {
@@ -553,13 +552,13 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
         {training.issue && <RefreshButton disabled={busy} loading={training.loading} onRefresh={() => scheduleRecovery.retry(training.refresh)} />}
         {renameStale && schedule && (latestName
           ? <><p role="status">현재 저장 이름 · {latestName.name}</p>
-            <button type="button" className="outline action-pill" disabled={scheduleBlocked} onClick={() => {
+            <Button disabled={scheduleBlocked} onClick={() => {
               training.clearWriteIssue()
               setRenaming({ ...renaming, base: schedule, version: latestName.version })
-            }}>최신 버전 사용</button></>
+            }}>최신 버전 사용</Button></>
           : <p role="status">이 일정이 삭제되었거나 더 이상 조회할 수 없습니다.</p>)}
         <div className="row" data-dialog-actions>
-          <button type="button" className="action-pill modal-neutral" data-modal-neutral disabled={busy} data-button-pending={training.busy || undefined} onClick={() => setRenaming(null)}>취소</button>
+          <Button variant="neutral" disabled={busy && !training.busy} pending={training.busy} onClick={() => setRenaming(null)}>취소</Button>
           <Button type="submit" variant="primary" disabled={!!renameStale || scheduleBlocked && !training.busy} pending={training.busy && !renameStale} aria-busy={training.busy || undefined}>저장</Button>
         </div>
       </form>
@@ -567,10 +566,9 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
     {enabled && !publicDemo && deleting && deletingPreset && <Dialog title="주간 일정 삭제" tone="destructive" dismissBlocked={busy} onClose={() => setDeleting(null)}>
       <p>“{deletingPreset.name}”에 저장된 요일 배정이 사라져요.</p>
       {training.writeIssue && <p role="alert">{training.writeIssue}</p>}
-      <div className="row"><button type="button" className="action-pill modal-neutral" data-modal-neutral disabled={busy} data-button-pending={training.busy || undefined} onClick={() => setDeleting(null)}>취소</button>
-        <button type="button" className="action-pill destructive-action" disabled={scheduleBlocked || deleting.base.version !== schedule?.version}
-          aria-busy={training.busy || undefined} data-button-pending={training.busy && deleting.base.version === schedule?.version || undefined}
-          onClick={async () => { if (await training.write({ type: 'delete', id: deleting.id }, deleting.base)) setDeleting(null) }}>삭제</button></div>
+      <div className="row"><Button variant="neutral" disabled={busy && !training.busy} pending={training.busy} onClick={() => setDeleting(null)}>취소</Button>
+        <Button variant="destructive" disabled={scheduleBlocked && !training.busy || deleting.base.version !== schedule?.version} pending={training.busy} aria-busy={training.busy || undefined}
+          onClick={async () => { if (await training.write({ type: 'delete', id: deleting.id }, deleting.base)) setDeleting(null) }}>삭제</Button></div>
     </Dialog>}
     {creationDialog}
     {confirmation}
@@ -1781,12 +1779,12 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     <Toast toast={catalogFeedback.toast} onDismiss={catalogFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     <Toast toast={closedFeedback.toast ?? recordFeedback.toast ?? bootstrapRecovery.toast}
       onDismiss={closedFeedback.toast ? closedFeedback.dismiss : recordFeedback.toast ? recordFeedback.dismiss : bootstrapRecovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
-    {localOnly && !localSession && <button className="outline action-pill" onClick={() => void authentication.restore()}>같은 계정 인증 다시 확인</button>}
-    {visible && state.issue && !accountReady && !(state.scope && (workoutLoading || focused && !editable)) && <button type="button" className="outline action-pill" onClick={async () => {
+    {localOnly && !localSession && <Button onClick={() => void authentication.restore()}>같은 계정 인증 다시 확인</Button>}
+    {visible && state.issue && !accountReady && !(state.scope && (workoutLoading || focused && !editable)) && <Button onClick={async () => {
       await authentication.restore()
       // The same authenticated account may still need to retry its failed initial workout read.
       if (!controller.getSnapshot().data) await controller.refresh()
-    }}>로그인 상태 다시 확인</button>}</SearchExerciseDetails></CombinationMemoProvider>
+    }}>로그인 상태 다시 확인</Button>}</SearchExerciseDetails></CombinationMemoProvider>
     </OpenManufacturerSettingsContext.Provider>
     </div>
     {manufacturerShortcutOpen && manufacturerSettings}

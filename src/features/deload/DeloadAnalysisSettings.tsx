@@ -15,7 +15,7 @@ import { useConfirmation } from '../../components/useConfirmation.tsx'
 import type { RestExitGuard } from '../settings/RestSettings.tsx'
 import { cardioMotionValue } from '../workout-online/cardio-measurement.ts'
 import type { TrainingSchedule } from '../workout-online/useTrainingSchedule.ts'
-import { SwitchMark } from '../settings/RestAlertSettings.tsx'
+import { Switch } from '../../components/common-ui/Switch.tsx'
 import { ReturnToGeneral } from './DeloadDetail.tsx'
 import { defaultDeloadPolicy, deloadPolicyFields, sameDeloadPolicy, validDeloadPolicyValue } from './policy.ts'
 import type { DeloadPolicy, DeloadPolicyField, DeloadPolicyValues } from './policy.ts'
@@ -215,9 +215,8 @@ export function DeloadAnalysisSettings({ training, controls, onBack, onExitGuard
         {cardHeading('디로딩 분석', '추천 분석 및 권장 주수 설정', <DeloadMoon />, '분석을 다시 켜면 누적은 0주부터 시작해요. 분석이 꺼져 있어도 디로딩을 직접 시작할 수 있어요.', ['targetWeeks'])}
         <div className={settings.row}>
           <div className={settings.line}><span>추천 분석</span>
-            {analysis && <Button variant="quiet" className={settings.switch} role="switch" aria-label="디로딩 분석"
-              aria-checked={analysis.enabled} pending={!!controls.busy}
-              onClick={() => void controls.setting(analysis, !analysis.enabled)}><SwitchMark on={analysis.enabled} /></Button>}
+            {analysis && <Switch className={settings.switch} aria-label="디로딩 분석" checked={analysis.enabled} pending={!!controls.busy}
+              onClick={() => void controls.setting(analysis, !analysis.enabled)} />}
           </div>
           <div className={settings.analysisMessages}>
             <SettingsReveal open={analysis?.enabled !== false}><p className={settings.description}>운동 기록을 분석하여 디로딩을 추천해요.</p></SettingsReveal>

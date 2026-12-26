@@ -458,7 +458,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
         </Card>
       })}
       <div className={editStyles.groupContents} inert={offlineMemoEditor}>
-        <button data-close-text={editing && picker || undefined} type="button" className="outline" aria-expanded={picker} onClick={()=>{ if (!editing || !picker) showPicker(); else setPicker(false) }}>{editing && picker ? '종목 선택 닫기' : <AddLabel>웨이트 종목 추가</AddLabel>}</button>
+        <Button aria-expanded={picker} onClick={() => { if (!editing || !picker) showPicker(); else setPicker(false) }}>{editing && picker ? '종목 선택 닫기' : <AddLabel>웨이트 종목 추가</AddLabel>}</Button>
         {picker && <section ref={searchRegion} data-edit-picker className={`${styles.formbox} ${styles.searchRegion} stack`} aria-label="웨이트 종목 추가 선택"><ExerciseSearch exercises={exercises} defaultOpen onCancel={() => setPicker(false)} onSelect={exercise => {
           const fresh: WeightDraft = { id: newId(), standardExerciseId: exercise.id, exerciseName: exercise.name, manufacturerId: null,
             loadSemantics: exercise.loadSemantics ?? undefined, loadType: exercise.loadSemantics === 'ASSISTANCE' ? 'STACK' : null,
@@ -467,7 +467,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
           setWeights(values => [...values, fresh])
           setAddedCardId(fresh.id)
           setPicker(false)
-        }} />{!editing && <button type="button" className="outline" data-close-text onClick={() => setPicker(false)}>종목 선택 닫기</button>}</section>}
+        }} />{!editing && <Button onClick={() => setPicker(false)}>종목 선택 닫기</Button>}</section>}
         <h3 className={editStyles.group}>CARDIO <small>총 {chosenCardio.length}종목</small></h3>
         {!editing && !chosenCardio.length && <EmptyExerciseList />}
         {cardio.map((c, index) => {
@@ -477,7 +477,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
             onSelect={activity => chooseCardio(c, selectCardio(c, activity))} />
           if (selectionOnly) return <section key={c.id} ref={cardioSearchRegion} data-edit-picker className={styles.formbox} aria-label="유산소 종목 추가 선택">
             {search}
-            <button type="button" className="outline" data-close-text onClick={() => openCardioPicker(null)}>유산소 종목 선택 닫기</button>
+            <Button onClick={() => openCardioPicker(null)}>유산소 종목 선택 닫기</Button>
           </section>
           return <Card className={cardClass} key={c.id} aria-label={`유산소 ${index + 1}`}
             data-edit-picker={picking || undefined} ref={addedCardId === c.id ? addedCard : picking ? cardioSearchRegion : undefined}>
@@ -490,7 +490,7 @@ export function RoutineForm({ routine, generation, exercises, manufacturers = []
             }} />
           </Card>
         })}
-        <button type="button" className="outline action-pill" onClick={addCardio}><AddLabel>유산소 종목 추가</AddLabel></button>
+        <Button onClick={addCardio}><AddLabel>유산소 종목 추가</AddLabel></Button>
         {editing && !temporarySave && <details className={editStyles.restore}>
           <summary>제거한 종목 복원</summary>
           <div className="stack">

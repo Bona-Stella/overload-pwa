@@ -1,7 +1,7 @@
 
 import { useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Button, Card } from '../../components/ui.tsx'
+import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import { Dialog } from '../../components/Dialog.tsx'
 import { useDragOrder } from '../../components/useDragOrder.ts'
 import { DragOrderHandle } from '../../components/DragOrderHandle.tsx'
@@ -27,7 +27,7 @@ export function ConfirmWorkoutAction({ title, action, message, onClose, onConfir
   const cancel = useRef<HTMLButtonElement>(null)
   return <Dialog title={title} tone={tone} onClose={onClose} dismissBlocked={pending} initialFocus={cancel}>
     <div className="stack"><p>{message}</p>{saveIssue}<div className={styles.actions} data-dialog-actions>
-      <button type="button" className="action-pill modal-neutral" data-modal-neutral ref={cancel} disabled={pending} data-button-pending={pending || undefined} onClick={onClose}>{dismiss}</button>
+      <Button variant="neutral" ref={cancel} pending={pending} onClick={onClose}>{dismiss}</Button>
       <Button variant={tone === 'info' ? 'primary' : tone} loading={pending} onClick={onConfirm}>{action}</Button>
     </div></div>
   </Dialog>
@@ -58,7 +58,7 @@ export function WeightChange({ weight, progressionAllowed, onSave, onClose, prog
           <span><b>진행 {label} 변경</b><small>{progressionAllowed ? progressionNote ?? '다음 정상 운동에 적용하는 승인 흐름을 시연합니다.' : '일반 운동의 원본 루틴 종목에서 사용할 수 있습니다.'}</small></span></label>
       </fieldset>
       <p className="muted small">완료한 세트는 보존됩니다.</p>
-      {issue && <p role="alert" className="notice error">{issue}</p>}
+      {issue && <StatusNotice error>{issue}</StatusNotice>}
       <div className={styles.actions} data-dialog-actions><Button variant="neutral" onClick={onClose}>취소</Button><Button variant="primary" onClick={() => {
         try { onSave(weightDraft(value), mode) }
         catch (error) { setIssue(error instanceof Error ? error.message : '변경 중량을 확인해 주세요.') }
@@ -158,7 +158,7 @@ export function SessionCardioPlan({ activities, index, plan, canReplace = true, 
         <CardioPlanFields key={draft.standardExerciseId ?? draft.name} value={draft} onChange={next => { setDraft(next); setIssue('') }} />
         {!canReplace && <small className="muted">종목 교체는 측정을 시작하기 전에 할 수 있습니다.</small>}
       </Card>}
-      {issue && <p role="alert" className="notice error">{issue}</p>}
+      {issue && <StatusNotice error>{issue}</StatusNotice>}
       <div className={styles.actions} data-dialog-actions><Button variant="neutral" onClick={onClose}>취소</Button>{!picking && <Button variant="primary" type="submit">{action}</Button>}</div>
     </form>
   </Dialog>

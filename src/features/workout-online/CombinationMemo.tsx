@@ -5,6 +5,7 @@ import type { ReactNode } from 'react'
 import { emptyMemo } from './combination-memo-session.ts'
 import type { CombinationMemoSession } from './combination-memo-session.ts'
 import type { Equipment } from './types.ts'
+import { Button } from '../../components/ui.tsx'
 import ui from '../../components/ui.module.css'
 
 const Context = createContext<{ session: CombinationMemoSession | null; online: boolean } | null>(null)
@@ -35,7 +36,7 @@ export function MemoEditor({ text, status, hiddenLabel, readOnly, onChange, onBl
         onChange={onChange && (event => onChange(event.target.value))} onBlur={onBlur} />
     </label>
     {status && <small className="muted" role="status">{status}</small>}
-    {onRetry && <button type="button" className="quiet" onClick={onRetry}>메모 다시 시도</button>}
+    {onRetry && <Button variant="quiet" onClick={onRetry}>메모 다시 시도</Button>}
   </div>
 }
 

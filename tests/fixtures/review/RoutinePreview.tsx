@@ -382,21 +382,21 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
     {modal?.type === 'deletePreset' && modalPreset && <Dialog title="주간 일정 삭제" tone="destructive" dismissBlocked={busy} onClose={() => setModal(null)}>
       <p>“{modalPreset.name}”에 저장된 요일 배정이 사라져요.</p>
       {issue && <p role="alert">{issue}</p>}
-      <div className="row"><button type="button" className="action-pill modal-neutral" data-modal-neutral disabled={busy} onClick={() => setModal(null)}>취소</button>
-        <button type="button" className="action-pill destructive-action" disabled={busy} onClick={async () => {
+      <div className="row"><Button variant="neutral" pending={busy} onClick={() => setModal(null)}>취소</Button>
+        <Button variant="destructive" pending={busy} onClick={async () => {
           if (await scheduleWrite({ type: 'delete', id: modal.id })) setModal(null)
-        }}>삭제</button></div>
+        }}>삭제</Button></div>
     </Dialog>}
     {modal?.type === 'deleteRoutine' && <Dialog title="루틴을 삭제할까요?" tone="destructive" dismissBlocked={busy} onClose={() => setModal(null)}>
       <p>“{routineName(modal.id)}”의 주간 일정 배정이 모두 해제돼요.<br />과거 운동 기록과 당시 계획은 유지돼요.</p>
       {issue && <p role="alert">{issue}</p>}
-      <div className="row"><button type="button" className="action-pill modal-neutral" data-modal-neutral disabled={busy} onClick={() => setModal(null)}>취소</button>
-        <button type="button" className="action-pill destructive-action" disabled={busy || protectedView} onClick={async () => {
+      <div className="row"><Button variant="neutral" pending={busy} onClick={() => setModal(null)}>취소</Button>
+        <Button variant="destructive" disabled={protectedView} pending={busy} onClick={async () => {
           if (await write(() => ({ ...data, routines: routines.filter(r => r.id !== modal.id), schedule: unassignRoutine(schedule, modal.id) }))) {
             if (created?.id === modal.id) setCreated(null)
             setModal(null); closeEditor()
           }
-        }}>삭제</button></div>
+        }}>삭제</Button></div>
     </Dialog>}
   </ReviewShell>
 }
