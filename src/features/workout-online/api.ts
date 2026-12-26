@@ -135,21 +135,22 @@ export class WorkoutApi {
     envelope(result.data, scope, result.evidence)
     return { scope, routines: result.data.routines }
   }
-  async bootstrap(userId: string, signal: AbortSignal): Promise<{ scope: Scope; exercises: StandardExercise[]; manufacturers: Manufacturer[]; settings: WorkoutSettingsResponse; manufacturerPreferences: ManufacturerPreferences; routines: RoutineList['routines'] }> {
+  async bootstrap(userId: string, signal: AbortSignal): Promise<{ active: Session | null; data: { scope: Scope; exercises: StandardExercise[]; manufacturers: Manufacturer[]; settings: WorkoutSettingsResponse; manufacturerPreferences: ManufacturerPreferences; routines: RoutineList['routines'] } }> {
     const scoped = this.readBootstrapScope(userId, signal).then(async ({ scope, routines }) => {
       if (retiredWorkoutScope(scope)) throw new WorkoutApiError('WORKOUT_GENERATION_UNVERIFIED')
-      const [settings, manufacturerPreferences] = await Promise.all([
+      const [settings, manufacturerPreferences, { session: active }] = await Promise.all([
         this.getWorkoutSettings(scope, signal),
         this.manufacturerPreferences(scope, signal),
+        this.active(scope, signal),
       ])
-      return { scope, routines, settings, manufacturerPreferences }
+      return { active, data: { scope, routines, settings, manufacturerPreferences } }
     })
-    const [data, exercises, manufacturers] = await Promise.all([
+    const [{ active, data }, exercises, manufacturers] = await Promise.all([
       scoped,
       this.catalog(userId, signal),
       this.manufacturers(userId, signal),
     ])
-    return { ...data, exercises, manufacturers }
+    return { active, data: { ...data, exercises, manufacturers } }
   }
   async catalog(userId: string, signal: AbortSignal): Promise<StandardExercise[]> {
     const { status, data, evidence } = await this.transport.workoutRequest(userId, '/api/v1/standard-exercises/search-data', 'GET', undefined, signal)

@@ -94,7 +94,7 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
     return structuredClone(result)
   }
   const api = Object.assign(new WorkoutApi(disconnected), {
-    bootstrap: (_userId: string, signal: AbortSignal) => read('routines', signal, mode => ({ scope, routines: listed(mode), exercises, manufacturers, settings })),
+    bootstrap: (_userId: string, signal: AbortSignal) => read('routines', signal, mode => ({ active: null, data: { scope, routines: listed(mode), exercises, manufacturers, settings } })),
     active: async () => ({ ...scope, session: null }),
     routine: (_scope: unknown, id: string, signal: AbortSignal) => {
       return read('details', signal, () => {

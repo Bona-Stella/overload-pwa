@@ -1227,7 +1227,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     const before = authentication.getSnapshot()
     const initialScope = controller.getSnapshot().scope
     if (before.status !== 'authenticated' || !before.userId || before.pending !== null) return false
-    const { scope } = initialScope ? { scope: initialScope } : await api.bootstrap(before.userId, AbortSignal.timeout(10_000))
+    const { scope } = initialScope ? { scope: initialScope } : await api.readBootstrapScope(before.userId, AbortSignal.timeout(10_000))
     const current = () => {
       const account = authentication.getSnapshot(), workspace = controller.getSnapshot()
       return account.status === 'authenticated' && account.pending === null && account.userId === scope.userId

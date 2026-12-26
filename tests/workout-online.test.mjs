@@ -26,6 +26,7 @@ test('bootstrap starts shared catalog reads before the account scope resolves', 
     '/api/v1/manufacturers': { manufacturers: [] },
     '/api/v1/workout-settings': bootstrap.settings,
     '/api/v1/workout-settings/manufacturers': { ...scope, version: '0', useAll: true, selectedIds: [], lockedIds: [], routineCounts: {} },
+    '/api/v1/workout-sessions/active': { ...scope, session: null },
   }
   const api = new WorkoutApi({ async workoutRequest(owner, path) {
     assert.equal(owner, USER)
@@ -37,9 +38,9 @@ test('bootstrap starts shared catalog reads before the account scope resolves', 
   const pending = api.bootstrap(USER, new AbortController().signal)
   assert.deepEqual(paths, ['/api/v1/routines', '/api/v1/standard-exercises/search-data', '/api/v1/manufacturers'])
   routines.resolve({ ...scope, routines: bootstrap.routines })
-  assert.deepEqual(await pending, { scope, routines: bootstrap.routines, exercises: [], manufacturers: [],
-    settings: bootstrap.settings, manufacturerPreferences: replies['/api/v1/workout-settings/manufacturers'] })
-  assert.deepEqual(paths.slice(3), ['/api/v1/workout-settings', '/api/v1/workout-settings/manufacturers'])
+  assert.deepEqual(await pending, { active: null, data: { scope, routines: bootstrap.routines, exercises: [], manufacturers: [],
+    settings: bootstrap.settings, manufacturerPreferences: replies['/api/v1/workout-settings/manufacturers'] } })
+  assert.deepEqual(paths.slice(3), ['/api/v1/workout-settings', '/api/v1/workout-settings/manufacturers', '/api/v1/workout-sessions/active'])
 })
 
 test('session validation requires the server-confirmed deload origin and matching sealed plan', () => {
@@ -85,6 +86,9 @@ function setup(options={}) {
   const change=patch=>{authState={...authState,...patch};for(const fn of listeners)fn()}
   const api={bootstrap:async userId=>({...structuredClone(bootstrap),scope:{...scope,userId}}),active:async()=>({...scope,session:null}),routine:async()=>structuredClone(routine),detail:async()=>session(),
     start:async(_scope,body)=>{starts.push(structuredClone(body));return session({id:body.id,startedAt:body.startedAt,workoutDate:body.workoutDate,startedTimeZone:body.startedTimeZone,editorDeviceId:body.editorDeviceId})},...options}
+  const loadData=api.bootstrap
+  // The first load answers with the active workout as well.
+  api.bootstrap=async(userId,signal)=>{const data=await loadData(userId,signal);return{data,active:(await api.active(data.scope,signal)).session}}
   const store={deviceId:async()=>DEVICE,attempt:async()=>attempt,copies:async()=>structuredClone(copies),prepareStart:async(s,body)=>{
     if(failPrepare)throw new LocalStoreError();attempt??={...s,request:structuredClone(body),requestJson:JSON.stringify(body)};return structuredClone(attempt)},
     rejectStart: async (owner, bytes) => {
@@ -197,7 +201,7 @@ test('overview refresh deduplicates routine reads, reuses the catalog and verifi
   s.api.routines = async () => { throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409) }
   s.api.bootstrap = async () => {
     assert.equal(s.controller.getSnapshot().data, null)
-    return { ...structuredClone(bootstrap), scope: nextScope }
+    return { active: null, data: { ...structuredClone(bootstrap), scope: nextScope } }
   }
   s.api.active = async () => ({ ...nextScope, session: null })
   await s.controller.refresh(false, 'overview')
@@ -251,7 +255,7 @@ test('confirmed record deletion invalidates visible rows once and is scoped to t
   assert.equal(s.controller.getSnapshot().recordsRevision, revision + 1)
 
   const nextScope = { ...scope, dataGeneration: (BigInt(scope.dataGeneration) + 1n).toString() }
-  s.api.bootstrap = async () => ({ ...structuredClone(bootstrap), scope: nextScope })
+  s.api.bootstrap = async () => ({ active: null, data: { ...structuredClone(bootstrap), scope: nextScope } })
   s.api.active = async () => ({ ...nextScope, session: null })
   await s.controller.refresh()
   s.controller.observeClosedRecord(deleted, true)
@@ -943,7 +947,7 @@ test('an admitted expired workout remains local, then reauthentication rechecks 
   const s=setup();await settle();await s.controller.select(ROUTINE);await s.controller.start();const old=s.controller.getSnapshot().detail
   s.change({status:'unavailable',localWorkoutUserId:USER});assert.equal(s.controller.getSnapshot().detail.id,old.id)
   const nextGeneration='9007199254740994'
-  s.store.copies=async()=>[];s.api.bootstrap=async()=>({...structuredClone(bootstrap),scope:{userId:USER,dataGeneration:nextGeneration}})
+  s.store.copies=async()=>[];s.api.bootstrap=async()=>({active:null,data:{...structuredClone(bootstrap),scope:{userId:USER,dataGeneration:nextGeneration}}})
   s.change({status:'authenticated',userId:USER,pending:'restore',localWorkoutUserId:null});assert.equal(s.controller.getSnapshot().scope.dataGeneration,scope.dataGeneration)
   s.change({pending:null});await settle();assert.equal(s.controller.getSnapshot().scope.dataGeneration,nextGeneration);assert.equal(s.controller.getSnapshot().detail,null)
   assert.equal(s.getCopies()[0].dataGeneration,scope.dataGeneration);s.disconnect()

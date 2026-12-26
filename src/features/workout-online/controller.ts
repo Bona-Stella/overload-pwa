@@ -15,7 +15,7 @@ import { cacheWorkoutSettings, matchesWorkoutSettings } from './workout-settings
 import { sessionSourceChanged } from './validation.ts'
 
 export type WorkoutSettingsIssue = { message: string; conflict?: boolean; unconfirmed?: boolean; tone?: 'warning' | 'error' }
-type Bootstrap = Awaited<ReturnType<WorkoutApi['bootstrap']>>
+type Bootstrap = Awaited<ReturnType<WorkoutApi['bootstrap']>>['data']
 type AuthSource = Pick<AuthController, 'getSnapshot' | 'subscribe'>
 type Store = Pick<WorkoutStore, 'deviceId' | 'attempt' | 'prepareStart' | 'saveSession' | 'copies'> & Partial<Pick<WorkoutStore, 'prepareTakeover' | 'rejectTakeover' | 'rejectStart' | 'discardArchived'>>
 type RoutineRefresh = { version: string; failed: boolean; retrying?: boolean }
@@ -175,7 +175,9 @@ export class WorkoutOnlineController {
     try {
       const { data, active } = await readWithDeadline(context.signal, async signal => {
         const existing = overviewOnly && previous.data ? previous.data : null
-        const data = existing ? { ...existing, routines: (await this.api.routines(existing.scope, signal)).routines }
+        const { data, active } = existing
+          ? await Promise.all([this.api.routines(existing.scope, signal), this.api.active(existing.scope, signal)])
+            .then(([{ routines }, { session }]) => ({ data: { ...existing, routines }, active: session }))
           : await this.api.bootstrap(context.userId, signal)
         if (previous.scope?.userId === data.scope.userId && previous.scope.dataGeneration === data.scope.dataGeneration) {
           this.routineListPatch(data.routines)
@@ -188,7 +190,7 @@ export class WorkoutOnlineController {
         if (!overviewOnly && context.current()) await this.prepareGeneration?.(data.scope)
         if (retiredWorkoutScope(data.scope)) throw new WorkoutApiError('REQUEST_SUPERSEDED')
         signal.throwIfAborted()
-        return { data, active: (await this.api.active(data.scope, signal)).session }
+        return { data, active }
       })
       if (!context.current()) return
       const sameScope = previous.scope?.userId === data.scope.userId && previous.scope.dataGeneration === data.scope.dataGeneration
