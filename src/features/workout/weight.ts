@@ -1,32 +1,9 @@
 import { decimal } from '../workout-online/validation.ts'
 
-function decimalParts(value: number) {
-  const [coefficient, exponent = '0'] = String(value).split('e')
-  const [whole, fraction = ''] = coefficient.split('.')
-  const scale = fraction.length - Number(exponent)
-  const units = BigInt(whole + fraction)
-  return scale < 0 ? { units: units * 10n ** BigInt(-scale), scale: 0 } : { units, scale }
-}
-
-function decimalText(units: bigint, scale: number) {
-  const digits = units.toString().padStart(scale + 1, '0')
-  return scale === 0 ? digits : `${digits.slice(0, -scale)}.${digits.slice(-scale)}`.replace(/0+$/, '').replace(/\.$/, '')
-}
-
 export function halfWeight(value: string): string | null {
   if (!decimal(value)) return null
   const [whole, fraction = ''] = value.split('.')
-  return decimalText(BigInt(whole + fraction) * 5n, fraction.length + 1)
-}
-
-export function adjustWeightDraft(value: string, direction: -1 | 1): string | null {
-  const weight = value.trim() ? Number(value) : NaN
-  if (!Number.isFinite(weight) || weight < 0) return null
-  const parts = decimalParts(weight)
-  const scale = Math.max(1, parts.scale)
-  const units = parts.units * 10n ** BigInt(scale - parts.scale) + BigInt(direction) * 25n * 10n ** BigInt(scale - 1)
-  if (units < 0n) return null
-  const result = decimalText(units, scale)
-  const next = Number(result)
-  return Number.isFinite(next) && next !== weight ? result : null
+  const digits = (BigInt(whole + fraction) * 5n).toString().padStart(fraction.length + 2, '0')
+  const point = digits.length - fraction.length - 1
+  return `${digits.slice(0, point)}.${digits.slice(point)}`.replace(/\.?0+$/, '')
 }

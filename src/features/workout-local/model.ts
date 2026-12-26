@@ -386,13 +386,6 @@ export function undoCardio(workout: LocalWorkout, recordId: string) {
   if (!workout.presence[record.id] || workout.presence[record.id] === 'UNKNOWN') { workout.presence[record.id] = 'UNKNOWN'; workout.syncState = 'UNKNOWN' }
   workout.snapshot.cardioResults = workout.snapshot.cardioResults.filter(x => x.id !== recordId)
 }
-/** Navigation order is presentation only. Initial unfinished weight exercises come first. */
-export function exerciseList(workout: LocalWorkout) {
-  const initial = new Set(workout.initialPlan.weightExercises.map(x => x.sessionExerciseId))
-  const weights = workout.snapshot.appliedPlan.weightExercises.map(x => ({ id: x.sessionExerciseId, name: workout.exerciseNames[x.sessionExerciseId] ?? '추가된 세션 종목', kind: 'WEIGHT' as const,
-    priority: initial.has(x.sessionExerciseId) && workout.snapshot.performedSets.filter(s => s.sessionExerciseId === x.sessionExerciseId).length < x.setCount ? 0 : 1 }))
-  return [...weights.sort((a, b) => a.priority - b.priority), ...workout.snapshot.appliedPlan.cardioActivities.map(x => ({ id: x.sessionActivityId, name: x.plan.name, kind: 'CARDIO' as const, priority: 2 }))]
-}
 // Persist every checkpoint locally. Phase transitions and record edits advance the snapshot revision.
 export function advancesLocalRevision(previous: LocalWorkout, next: LocalWorkout, deferTiming: boolean) {
   const snapshotJson = (state: LocalWorkout['snapshot']) => JSON.stringify(deferTiming ? { ...state, weightTiming: undefined, timeline: undefined } : state)

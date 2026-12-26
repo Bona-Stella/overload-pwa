@@ -5,13 +5,6 @@ body:has(.auth-app) { min-width: 0; }
 .auth-recovery { --card-padding-override: var(--card-padding-status-form); }
 .auth-code { text-align: center; letter-spacing: .3em; font-size: 1.7rem; min-height: 64px; }
 .auth-app .notice { margin-bottom: 18px; }
-.auth-account h1 { font-size: 1.8rem; }
-.auth-account .card { margin: 0; }
-.auth-account .auth-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.auth-account .auth-status span { color: var(--muted); font-size: .8rem; }
-.auth-account h2 { font-size: 1rem; }
-.auth-account .small { overflow-wrap: anywhere; }
-.auth-identity + .auth-identity { border-top: 1px solid var(--line); padding-top: 16px; }
 #account-email-proof { scroll-margin-top: 20px; }
 .demo-banner { margin: 0 auto; padding: 14px 20px; width: min(100%, 520px); border: 1px solid var(--line); border-radius: var(--radius-card-compact, 5px); background: var(--card); font-size: .8rem; }
 .demo-banner a { color: #87b5ff; display: inline-flex; min-height: 44px; align-items: center; }

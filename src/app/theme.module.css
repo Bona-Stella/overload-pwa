@@ -140,12 +140,11 @@
 .theme :global(input), .theme :global(select), .theme :global(textarea) { background: var(--surface-input); border-color: var(--border-subtle); color: var(--text-primary); accent-color: var(--accent); }
 .theme :global(input::placeholder) { color: var(--text-muted); }
 .theme :global(label), .theme :global(.muted), .theme :global(.eyebrow) { color: var(--text-muted); }
-.theme :global(.brand-dot) { color: var(--accent); }
 .theme :global(.card) { background: var(--surface-card); border: var(--border-card); border-radius: var(--radius-card); }
 .theme :global(.notice) { background: var(--surface-input); border-color: var(--border-subtle); color: var(--text-primary); }
 .theme :global(.notice.error) { background: var(--surface-danger); border-color: var(--status-missed); color: var(--status-danger-text); }
 .theme :global(.notice.warning) { background: var(--surface-warning); border-color: var(--status-warning); }
-.theme :global(.online-session-badge), .theme :global(.badge) { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.theme :global(.badge) { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .theme :global(.workout-online [aria-pressed='true']:where(:not([data-week-day]))) { border-color: var(--accent); }
 .theme :global(dialog) { background: var(--surface-card); color: var(--text-primary); border: var(--border-card); border-radius: var(--radius-card); }
 .theme :global(dialog[data-message-tone]) { border-radius: var(--radius-card-compact); }

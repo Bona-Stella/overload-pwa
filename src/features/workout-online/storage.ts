@@ -1,7 +1,7 @@
 import { withoutDisabledHeartRates } from "./average-bpm.ts"
 import type { Scope, Session, StartRequest } from './types.ts'
 import { newId } from '../../id.ts'
-import { withAppWrite, workoutDatabaseVersion } from '../../pwa/update-write-lock.ts'
+import { withAppWrite, workoutDatabaseName, workoutDatabaseVersion } from '../../pwa/update-write-lock.ts'
 import { counter, object, sameSealedWorkout, session, sessionSourceChanged, uuid, instant } from './validation.ts'
 import type { LocalKey, LocalWorkout } from '../workout-local/types.ts'
 import { localKey } from '../workout-local/types.ts'
@@ -15,9 +15,7 @@ import { offlinePermit } from '../workout-local/offline-access.ts'
 import type { OfflinePermit } from '../workout-local/offline-access.ts'
 import { recordDiagnostic } from '../../diagnostics/client.ts'
 import type { DiagnosticReference } from '../../diagnostics/client.ts'
-import { canUpgradeWorkoutStorage, closedWriteForUpdate, copyReference, isEarlierWorkoutStorage, workoutDatabaseName } from './storage-transition.ts'
 
-export const DATABASE_NAME = workoutDatabaseName
 export type StartAttempt = Scope & { request: StartRequest; requestJson: string; deloadPeriodId?: string }
 export type SessionCopy = Scope & { editorDeviceId: string; writerEpoch: string; sessionId: string; server: Session }
 type SessionReference = Pick<Session, 'id' | 'userId' | 'dataGeneration' | 'status' | 'version' | 'editorDeviceId' | 'writerEpoch' | 'deletedAt'>
@@ -60,6 +58,24 @@ export function isAttempt(value: unknown, scope: Scope): value is StartAttempt {
   return uuid(r.id) && source && uuid(r.editorDeviceId) && r.dataGeneration === scope.dataGeneration && instant(r.startedAt)
     && typeof r.workoutDate === 'string' && typeof r.startedTimeZone === 'string' && value.requestJson === JSON.stringify(r)
 }
+function copyReference(value: unknown, scope: Scope): value is SessionCopyReference {
+  if (!object(value) || value.userId !== scope.userId || value.dataGeneration !== scope.dataGeneration || !object(value.server)) return false
+  const { server } = value
+  return server.userId === scope.userId && server.dataGeneration === scope.dataGeneration
+    && uuid(server.id) && value.sessionId === server.id && uuid(server.editorDeviceId) && value.editorDeviceId === server.editorDeviceId
+    && counter(server.writerEpoch) && value.writerEpoch === server.writerEpoch && counter(server.version)
+    && (server.status === 'ACTIVE' || server.status === 'FINISHED' || server.status === 'AUTO_CLOSED')
+    && (server.deletedAt === null || instant(server.deletedAt))
+    && (value.discardedEdit === undefined || counter(value.discardedEdit))
+}
+
+function closedWriteForUpdate(value: unknown, key: IDBValidKey) {
+  return object(value) && uuid(value.userId) && counter(value.dataGeneration) && uuid(value.sessionId)
+    && JSON.stringify(key) === JSON.stringify(['closedWrite', value.userId, value.dataGeneration, value.sessionId])
+    && (value.kind === 'records' || value.kind === 'delete' || value.kind === 'approval')
+    && object(value.body) && value.body.dataGeneration === value.dataGeneration && counter(value.body.expectedVersion)
+    && value.requestJson === JSON.stringify(value.body) && (value.status === 'CONFIRMED' || value.status === 'REVIEWED')
+}
 
 /** START recovery, server copies, and one complete local workout document per writer epoch. */
 export class WorkoutStore {
@@ -67,7 +83,7 @@ export class WorkoutStore {
   private readonly factory?: IDBFactory
   private readonly randomId: () => string
   private readonly databaseName: string
-  constructor(factory?: IDBFactory, randomId = newId, databaseName = DATABASE_NAME) {
+  constructor(factory?: IDBFactory, randomId = newId, databaseName = workoutDatabaseName) {
     this.factory = factory; this.randomId = randomId; this.databaseName = databaseName
   }
   private open(): Promise<IDBDatabase> {
@@ -87,12 +103,6 @@ export class WorkoutStore {
         try {
           const db = opening.result
           if (failed) { opening.transaction!.abort(); return }
-          if (isEarlierWorkoutStorage(event.oldVersion)) {
-            // The version-change transaction repeats the read-only proof atomically.
-            // Keep every row and key unchanged; let the old app resolve protected work.
-            void canUpgradeWorkoutStorage(opening.transaction!).then(safe => { if (!safe) rejectUpgrade() }, rejectUpgrade)
-            return
-          }
           if (event.oldVersion !== 0) throw new LocalStoreError(undefined, 'upgrade')
           db.createObjectStore('meta')
           db.createObjectStore('startAttempts', { keyPath: ['userId', 'dataGeneration'] })
@@ -645,7 +655,7 @@ export class WorkoutStore {
   private async latestCopy(tx: IDBTransaction, scope: Scope, id: string) {
     const copies: unknown[] = await request(tx.objectStore('sessionCopies').getAll(sessionKeys(scope, id)))
     if (!copies.every(copy => copyReference(copy, scope))) throw new LocalStoreError(undefined, 'cache')
-    return (copies as SessionCopyReference[]).reduce<SessionCopyReference | undefined>((latest, copy) =>
+    return copies.reduce<SessionCopyReference | undefined>((latest, copy) =>
       !latest || BigInt(copy.server.version) > BigInt(latest.server.version) ? copy : latest, undefined)
   }
   private async latestSession(tx: IDBTransaction, scope: Scope, id: string) {

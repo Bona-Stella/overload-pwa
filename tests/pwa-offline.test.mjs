@@ -9,7 +9,7 @@ import { AuthError } from '../src/features/auth/api.ts'
 import { session, scope, USER, OTHER, DEVICE, SESSION } from './fixtures/workout-online-data.mjs'
 import { createLocalWorkout } from '../src/features/workout-local/model.ts'
 import { acquireEditor } from '../src/features/workout-local/lock.ts'
-import { appRecoveryPath, isAppVersion, readVersionPolicy, updateKind } from '../src/pwa/version-policy.ts'
+import { appRecoveryPath } from '../src/pwa/version-policy.ts'
 
 test('iOS launch images match the page background and their portrait device sizes', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
@@ -180,25 +180,21 @@ test('editor release can await the browser lock request completion before a new 
 })
 
 const template=readFileSync(new URL('../src/pwa/worker.js',import.meta.url),'utf8')
-function worker({version=5,previousSafe=true,wrongBytes=false,extraPaths=[],windows=[],minimumSupportedVersion='0.13.0'}={}){
+function worker({version=5,wrongBytes=false,extraPaths=[],windows=[]}={}){
   const events={},writes=[],deletes=[],net=[]
   const bytes='public immutable build bytes',digest=createHash('sha256').update(bytes).digest('hex')
-  const config={id:'test',workoutDatabaseVersion:5,appFiles:['/assets/app.js'],
+  const config={id:'test',workoutDatabaseName:'overload.workout.v1',workoutDatabaseVersion:5,recoveryPath:appRecoveryPath,appFiles:['/assets/app.js'],
     assets:['/index.html','/assets/app.js',...extraPaths].map(path=>({path,sha256:digest}))}
-  const store=new Map(),db={version,close(){},transaction(){return {}}}
-  const workoutStorageTransition={workoutDatabaseName:'overload.workout.v1',isEarlierWorkoutStorage:version=>version>=2&&version<=4,
-    appRecoveryPath,isAppVersion,readVersionPolicy,updateKind,workoutStores:[],hasWorkoutStorageLayout:()=>true,canUpgradeWorkoutStorage:async()=>previousSafe}
+  const store=new Map(),db={version,close(){}}
   const idb={open(name,...args){assert.equal(name,'overload.workout.v1');assert.equal(args.length,0);const req={result:db,transaction:{abort(){queueMicrotask(()=>req.onerror())}}};queueMicrotask(()=>{if(version===0)req.onupgradeneeded();else req.onsuccess()});return req}}
   const cache={put:async(path,response)=>{writes.push(path);store.set(path,response)},match:async path=>store.get(path)?.clone()}
-  const previousHtml='<meta name="overload-release" content="v0.13.1">'
-  const previousCache={match:async path=>path==='/index.html'?new Response(previousHtml):path==='https://example.test/?overload-activated=old'?new Response(null,{status:204}):undefined}
+  const previousCache={match:async()=>undefined}
   const lifecycle=[]
   const self={location:{origin:'https://example.test'},clients:{matchAll:async()=>windows,claim:async()=>lifecycle.push('claim')},
     skipWaiting:async()=>lifecycle.push('skipWaiting'),addEventListener:(type,fn)=>events[type]=fn}
   const cacheFor = name => name === 'overload-static-shell-v1-old' ? previousCache : cache
-  runInNewContext(template.replace('__SHELL_CONFIG__',JSON.stringify(config)),{self,indexedDB:idb,workoutStorageTransition,AbortSignal,URL,Response,Uint8Array,crypto:webcrypto,caches:{open:async name=>cacheFor(name),match:(path,options)=>cacheFor(options?.cacheName).match(path),keys:async()=>['overload-static-shell-v1-old','other-app-cache'],delete:async name=>deletes.push(name)},fetch:async(path,options)=>{
+  runInNewContext(template.replace('__SHELL_CONFIG__',JSON.stringify(config)),{self,indexedDB:idb,AbortSignal,URL,Response,Uint8Array,crypto:webcrypto,caches:{open:async name=>cacheFor(name),match:(path,options)=>cacheFor(options?.cacheName).match(path),keys:async()=>['overload-static-shell-v1-old','other-app-cache'],delete:async name=>deletes.push(name)},fetch:async(path,options)=>{
     net.push({path,options})
-    if (path === '/api/v1/app-version') return Response.json({ latestVersion:'0.20.0',minimumSupportedVersion })
     return new Response(wrongBytes?'personal or wrong deploy':bytes)
   }})
   const install=()=>{let pending;events.install({waitUntil:p=>pending=p});return pending}
@@ -206,7 +202,7 @@ function worker({version=5,previousSafe=true,wrongBytes=false,extraPaths=[],wind
   const activate=()=>{let pending;events.activate({waitUntil:p=>pending=p});return pending}
   const apply=async (id,type='APPLY_RELEASE')=>{let pending,reply;events.message({source:{id:'primary',type:'window'},
     data:{id,type},ports:[{postMessage:x=>reply=x}],waitUntil:p=>pending=p});await pending;return reply}
-  return{events,install,activate,apply,fetchPath,writes,deletes,net,config,lifecycle,previousHtml,setPreviousSafe:value=>{previousSafe=value}}
+  return{events,install,activate,apply,fetchPath,writes,deletes,net,config,lifecycle}
 }
 test('worker precaches only digest-verified public assets with credentials omitted',async()=>{
   const w=worker();await w.install();assert.deepEqual(w.writes,['/index.html','/assets/app.js']);assert.equal(w.net[0].options.credentials,'omit');assert.equal(w.net[0].options.redirect,'error')
@@ -242,32 +238,9 @@ test('worker bypasses video API and CDN even if included in the shell manifest',
     assert.equal(w.fetchPath(path),undefined)
   }
 })
-test('worker aborts absent DB creation, accepts current or proven v4 storage and rejects unverified storage without writes',async()=>{
+test('worker aborts absent DB creation, accepts current storage and rejects any other version without writes',async()=>{
   await worker({version:0}).install();await worker({version:5}).install()
-  const previous=worker({version:4});await previous.install();await previous.activate();assert.deepEqual(previous.deletes,[])
-  await worker({version:2}).install()
-  for(const version of [1,6]){const w=worker({version});await assert.rejects(w.install(),/Unverified workout storage/);assert.deepEqual(w.writes,[])}
-})
-test('a legacy Worker can install verified files while protected v3 data requires explicit recovery',async()=>{
-  const w=worker({version:3,previousSafe:false,minimumSupportedVersion:'0.15.0',windows:[{id:'primary'}]})
-  await w.install()
-  assert.equal((await w.apply('test')).error,'workout')
-  await w.activate()
-  assert.deepEqual(w.deletes,[])
-  assert.deepEqual(w.lifecycle,[])
-  assert.equal((await w.fetchPath('/',{mode:'navigate'})).headers.get('location'),'https://example.test/app-recovery.html')
-  assert.equal(await (await w.fetchPath(appRecoveryPath,{mode:'navigate'})).text(),'public immutable build bytes')
-})
-test('a new protected v4 write after Worker installation preserves the previous verified shell',async()=>{
-  const w=worker({version:4,windows:[{id:'primary'}]})
-  await w.install();w.setPreviousSafe(false)
-  await w.activate()
-  assert.deepEqual(w.deletes,[])
-  assert.equal(await (await w.fetchPath('/',{mode:'navigate'})).text(),w.previousHtml)
-  assert.equal((await w.apply('test')).error,'workout')
-  w.setPreviousSafe(true)
-  assert.equal((await w.apply('test','CLAIM_RELEASE')).id,'test')
-  assert.equal(await (await w.fetchPath('/',{mode:'navigate'})).text(),'public immutable build bytes')
+  for(const version of [4,6]){const w=worker({version});await assert.rejects(w.install(),/Unverified workout storage/);assert.deepEqual(w.writes,[])}
 })
 test('worker claims a verified consenting window and preserves workout storage',async()=>{
   assert.doesNotMatch(template,/objectStore\(|\.put\(.*workout|sync['"]/)

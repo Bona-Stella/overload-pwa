@@ -33,8 +33,6 @@ registerHooks({
 const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 globalThis.__OVERLOAD_APP_VERSION__ = version
 const { SettingsMain } = await import('../src/features/settings/SettingsMain.tsx')
-const { WeightInput } = await import('../src/components/WeightInput.tsx')
-const { RepsInput } = await import('../src/components/RepsInput.tsx')
 const noop = () => {}
 const html = (Component, props) => renderToStaticMarkup(React.createElement(Component, props))
 
@@ -74,34 +72,4 @@ test('connected settings exposes the account and exercise catalog without reques
   for (const label of ['내 계정', '로그인된 기기', '세트 사이 휴식', '운동 종목 보기', '로그아웃']) assert.ok(markup.includes(label))
   assert.doesNotMatch(markup, /서버 연결 진단|로컬 저장 안내/)
   assert.equal(globalThis.fetch.mock.calls.length, 0)
-})
-
-test('shared weight control exposes direct decimal input and non-submit step buttons with zero and invalid boundaries', () => {
-  const markup = html(WeightInput, { label: '중량', value: '61.3', onChange: noop })
-  assert.match(markup, /inputMode="decimal"/i)
-  assert.match(markup, /중량 직접 입력/)
-  assert.match(markup, /<input aria-label="중량"/)
-  assert.match(markup, /value="61\.3"/)
-  assert.match(markup, /type="button"[^>]*aria-label="중량 2.5kg 감소"/)
-  assert.match(markup, /중량 2.5kg 증가/)
-  assert.match(markup, /−2\.5/)
-  assert.match(markup, /\+2\.5/)
-  const zero = html(WeightInput, { label: '중량', value: '0', onChange: noop })
-  assert.match(zero, /aria-label="중량 2.5kg 감소" disabled=""/)
-  const blank = html(WeightInput, { label: '중량', value: '', onChange: noop })
-  assert.equal([...blank.matchAll(/ disabled=""/g)].length, 2)
-})
-
-test('per-set reps control provides named numeric direct input, draft-only step buttons and disabled completed values', () => {
-  const render = (value, disabled = false) => html(RepsInput, { ordinal: 2, value, disabled, onChange: noop })
-  const markup = render('11')
-  assert.match(markup, /type="text" inputMode="numeric" aria-label="2세트 이번 반복 횟수"/)
-  assert.match(markup, /type="button"[^>]*aria-label="2세트 1회 감소"/)
-  assert.match(markup, /2세트 1회 증가/)
-  assert.match(markup, /value="11"/)
-  assert.doesNotMatch(markup, /disabled/)
-  assert.match(render('1'), /aria-label="2세트 1회 감소" disabled=""/)
-  assert.match(render(String(Number.MAX_SAFE_INTEGER)), /aria-label="2세트 1회 증가" disabled=""/)
-  for (const value of ['', '.', '0', '-1', '1.5', '9007199254740992']) assert.equal([...render(value).matchAll(/ disabled=""/g)].length, 2)
-  assert.equal([...render('11', true).matchAll(/ disabled=""/g)].length, 3)
 })

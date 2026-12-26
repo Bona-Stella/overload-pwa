@@ -36,9 +36,6 @@ export function Button({ variant = 'secondary', shape = 'pill', compact = false,
 export function Card({ hero = false, className = '', ...props }: ComponentPropsWithRef<'section'> & { hero?: boolean }) {
   return <section {...props} className={`app-card ${styles.cardSurface} ${styles.card} ${hero ? styles.hero : ''} ${className}`} />
 }
-export function SectionHeading({ title, eyebrow, children }: { title: string; eyebrow?: string; children?: ReactNode }) {
-  return <header className={styles.heading}><div>{eyebrow && <p className={styles.eyebrow}>{eyebrow}</p>}<h1>{title}</h1></div>{children}</header>
-}
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className={styles.field}><span>{label}</span>{children}</label>
 }

@@ -189,12 +189,6 @@ test('unfinished cardio is never automatically SKIPPED; invalid measurements and
   assert.throws(()=>change(w,x=>m.timerAction(x,c,'pause',at-1)));assert.equal(w.snapshot.cardioResults.length,0)
   w=change(w,x=>m.timerAction(x,c,'pause',at+1000));assert.throws(()=>change(w,x=>m.timerAction(x,c,'start',at+500)))
 })
-test('navigation prioritizes original unfinished exercises without reordering any stored plan',()=>{
-  let w=change(local(),x=>m.addWeight(x,EXERCISE,'추가')), added=w.currentExerciseId
-  const order=structuredClone(w.snapshot.appliedPlan), revision=w.localRevision
-  assert.equal(m.exerciseList(w)[0].id,E);w=change(w,x=>{x.currentExerciseId=E})
-  assert.deepEqual(w.snapshot.appliedPlan,order);assert.equal(w.localRevision,revision);assert.equal(w.snapshot.appliedPlan.weightExercises[1].sessionExerciseId,added)
-})
 
 async function editor(options={}) {
   let stored=local(), fail=false, gateWrite=null, allowed=true, held=true

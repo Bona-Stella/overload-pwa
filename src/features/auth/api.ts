@@ -1,4 +1,4 @@
-import { normalizeNotice, validNoticeDetail, validNoticeList } from '../notices/contract.ts'
+import { validNoticeDetail, validNoticeList } from '../notices/contract.ts'
 import { signupDocuments } from './legal-document.ts'
 import { counter } from '../workout-online/validation.ts'
 import { routineExportPath, routineImportPath } from '../workout-online/routine-file.ts'
@@ -318,13 +318,13 @@ export class AuthApi {
   async noticeList(owner: string, signal: AbortSignal) {
     const { data, status, evidence } = await this.call('/api/v1/notices', 'GET', undefined, undefined, signal)
     if (status !== 200 || !validNoticeList(data, owner)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
-    return data.items.map(normalizeNotice)
+    return data.items
   }
   async noticeDetail(owner: string, id: string, signal: AbortSignal) {
     if (!uuid(id)) throw new AuthError('INVALID_REQUEST', 400)
     const { data, status, evidence } = await this.call('/api/v1/notices/' + id, 'GET', undefined, undefined, signal)
     if (status !== 200 || !validNoticeDetail(data, owner, id)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
-    return { ...data, notice: normalizeNotice(data.notice) }
+    return data
   }
   async markNoticeRead(owner: string, id: string, revision: number, signal: AbortSignal) {
     if (!uuid(id) || !uuid(owner) || !Number.isSafeInteger(revision) || revision < 1) throw new AuthError('INVALID_REQUEST', 400)

@@ -221,7 +221,6 @@ export function StatisticsView({ data, planning, screen, onScreen, onOpen, onHis
 
 export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, onInvalid, workoutApi, schedule = null, scheduleLoading, scheduleIssue, onRetrySchedule, initialPreset, enabled=true, visible=true, deletedRecords, refreshRef, sharedOverviewRevision, onNavigationReady, sessionScope, generalViewReadOnly, calendarBands }: { enabled?:boolean; visible?: boolean; deletedRecords?: ReadonlySet<string>; refreshRef?: Ref<() => boolean>;
   api: StatisticsApi; scope: Scope; refreshKey: string; onOpen: (id: string) => void; onInvalid: (error: unknown) => void; workoutApi?: WorkoutApi; schedule?: LiveSchedule | null
-  recentContent?: ReactNode
   initialPreset?: string
   dataRevision?: string
   sharedOverviewRevision?: string

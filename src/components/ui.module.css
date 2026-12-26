@@ -61,9 +61,6 @@
   background: var(--hero-gradient);
   border-color: var(--hero-border);
 }
-.heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
-.heading h1 { font-size: 24px; margin: 4px 0 0; }
-.eyebrow { font-size: 10px; color: var(--text-muted); letter-spacing: .14em; }
 .field { display: grid; gap: 4px; color: var(--text-muted); }
 .input.input { min-height: 48px; height: auto; min-width: 0; padding: 8px 12px; border-radius: 5px; font-size: var(--type-input-size); font-weight: var(--type-control-weight); line-height: var(--type-control-line); text-align: start; }
 textarea.input.input { height: auto; }

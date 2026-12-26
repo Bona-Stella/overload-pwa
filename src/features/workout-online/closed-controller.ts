@@ -253,7 +253,12 @@ export class ClosedWorkoutController {
     const pending = this.state.pending
     if (!pending || pending.status !== 'PENDING' || !this.state.changes || this.state.changesIssue || !this.canWrite() || this.state.busy) return
     const next: ClosedWrite = { ...pending, status: 'REVIEWED' }
-    try { await this.store.saveClosedWrite(next, pending, this.canWrite); this.set({ pending: next, issue: null, notice: '현재 기록을 확인했어요.', noticeTone: 'info' }) } catch (error) { this.failure(error) }
+    this.set({ busy: true })
+    try {
+      await this.store.saveClosedWrite(next, pending, this.canWrite)
+      this.set({ pending: next, issue: null, notice: '현재 기록을 확인했어요.', noticeTone: 'info' })
+    } catch (error) { this.failure(error) }
+    finally { this.set({ busy: false }) }
   }
   stop() { this.stopped = true; this.abort.abort(); this.lease?.release() }
 }

@@ -26,7 +26,6 @@ const issueText = {
   'release-mismatch': '서버가 안내한 버전과 배포된 앱 파일이 일치하지 않아요. 배포가 완료된 뒤 다시 시도해 주세요.',
   activation: '새 버전으로 전환하지 못했어요.',
   verification: '다시 열린 앱의 버전을 확인하지 못했어요.',
-  'storage-recovery': '이 기기의 운동 저장소를 열지 못했어요. 다른 OVERLOAD 창을 닫고 다시 시도해 주세요.',
   'other-windows': '다른 OVERLOAD 창이 열려 있어요. 각 창에서 작업을 마친 뒤 함께 업데이트할 수 있어요.',
   'cooperation-blocked': '다른 OVERLOAD 탭이나 앱 창에서 작업을 마치고 닫은 뒤 다시 시도해 주세요.',
   workout: '운동 종료 후 업데이트해 주세요.',

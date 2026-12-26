@@ -366,7 +366,7 @@ AccountProvisioningIntegrationTests 14건 · EmailOtpIntegrationTests 34건 · E
 
 | 실행 영역 | 대표 소스 | 필수 경계 |
 |---|---|---|
-| 직접 UI fixture | [홈](../../../tests/fixtures/run-home-review-browser.mjs) · [공통 UI](../../../tests/fixtures/run-t01-browser.mjs) · [로컬 운동](../../../tests/fixtures/run-workout-local-browser.mjs) | 격리 Chrome, 합성 데이터·실제 IndexedDB |
+| 직접 UI fixture | [홈](../../../tests/fixtures/run-home-review-browser.mjs) · 공통 UI `run-t01-browser.mjs`(2026-12-26 제거) · [로컬 운동](../../../tests/fixtures/run-workout-local-browser.mjs) | 격리 Chrome, 합성 데이터·실제 IndexedDB |
 | Spring 및 운동 | [운동 흐름](../../../tests/fixtures/verify-workout-flow-api.mjs) · [저장·동기화](../../../tests/fixtures/verify-v22-pwa.mjs) · [통계 수명주기](../../../tests/fixtures/verify-v22-statistics-lifecycle.mjs) · [계정 경계](../../../tests/fixtures/verify-v22-account-boundary.mjs) | 문서의 일회용 Spring·DB 및 Chromium |
 | 실제 사용자 도메인 | [성장](../../../tests/fixtures/verify-c02-growth.mjs) · [기록 검색](../../../tests/fixtures/verify-c03-record-search.mjs) · [승인 중량](../../../tests/fixtures/verify-k01-weight-review.mjs) · [휴식](../../../tests/fixtures/verify-l02-rest.mjs) | 기록·통계·루틴·오디오와 실제 응답 |
 | 계정·파일·초기화 | [기기](../../../tests/fixtures/verify-m02-account-devices.mjs) · [루틴 파일](../../../tests/fixtures/verify-n03-routine-files.mjs) · [운동 초기화](../../../tests/fixtures/verify-n04-workout-reset.mjs) · [탈퇴](../../../tests/fixtures/verify-n05-account-withdrawal.mjs) | 합성 계정과 전용 DB. 공유 DB 작업은 별도 승인 경계 |

@@ -154,7 +154,7 @@ test('routine weekly tiles distinguish unregistered, explicit rest and an unavai
 
 test('routine detail formats stored goals and schedule membership without form controls',()=>{
   const selected = { ...routine, tag: 'PUSH', createdAt: '2026-11-14T16:00:00Z', cardioPlacements: [
-    { id: 'bike', deletedAt: null, plan: { kind: 'BIKE', name: '실내 사이클', targetSeconds: 601, targetDistanceKm: null, activityId: 'legacy-bike',
+    { id: 'bike', deletedAt: null, plan: { kind: 'BIKE', name: '실내 사이클', targetSeconds: 601, targetDistanceKm: null, standardExerciseId: 'indoor-bike', activityId: 'bike-activity',
       intensity: { mode: 'PACE', value: '3.125' }, resistance: '7.5', inclinePercent: null } },
     { id: 'run', deletedAt: null, plan: { kind: 'TREADMILL', name: '당시 러닝머신 이름', targetSeconds: 1200, targetDistanceKm: '2.5', standardExerciseId: 'treadmill', activityId: 'run-activity',
       intensity: { mode: 'SPEED', value: '8' }, resistance: null, inclinePercent: '0' } },
@@ -164,7 +164,7 @@ test('routine detail formats stored goals and schedule membership without form c
   const activities = [
     { id: 'walking-pad', activityId: 'walk-activity', category: 'WALKING', name: '실내 걷기', kind: 'TREADMILL', aliases: [] },
     { id: 'treadmill', activityId: 'run-activity', category: 'RUNNING', name: '러닝머신', kind: 'TREADMILL', aliases: [] },
-    { id: 'indoor-bike', activityId: 'legacy-bike', category: 'CYCLING', name: '실내 자전거', kind: 'BIKE', aliases: [] },
+    { id: 'indoor-bike', activityId: 'bike-activity', category: 'CYCLING', name: '실내 자전거', kind: 'BIKE', aliases: [] },
   ]
   const presets = [
     { id: '1', name: '배정되지 않은 프리셋', assignments: [] },
@@ -175,9 +175,9 @@ test('routine detail formats stored goals and schedule membership without form c
   assert.match(html,/승인 중량.*999\.999999.*kg/)
   assert.match(html,/<h2[^>]*>실제 계정 루틴 Ω<\/h2>.*생성 · <time[^>]*>2026\.11\.15/)
   assert.match(html,/당시 러닝머신 이름<\/span><\/h3>.*달리기 · 러닝머신/)
-  assert.match(html,/실내 사이클<\/span><\/h3><div[^>]*><span title="사이클">사이클<\/span>/)
+  assert.match(html,/실내 사이클<\/span><\/h3><\/div><div[^>]*><span title="사이클 · 실내 자전거">사이클 · 실내 자전거<\/span>/)
   assert.match(html,/aria-label="유산소 3".*유산소 분류 미확인/)
-  assert.doesNotMatch(html,/걷기 · 실내 걷기|사이클 · 실내 자전거/)
+  assert.doesNotMatch(html,/걷기 · 실내 걷기/)
   assert.match(html,/목표 시간.*10:01.*목표 페이스.*3:08.*분\/km.*목표 저항<\/dt><dd>8<\/dd>/)
   assert.match(html,/목표 경사도<\/dt><dd>0\.0<small>%/)
   assert.deepEqual(selected, original)
