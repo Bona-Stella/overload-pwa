@@ -30,7 +30,8 @@ jobs:
           npm run lint
           npm run test:fast
           npm run test:heavy
-          npm run build
+          # The public support address, the same one the privacy policy and terms show.
+          VITE_SUPPORT_EMAIL=bona.stella.91@gmail.com npm run build
           node scripts/verify-release.mjs
       - name: Build and smoke test image
         run: |

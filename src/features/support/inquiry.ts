@@ -76,7 +76,7 @@ export function inquiryFailure(error: unknown): InquiryFailure {
   switch ((error as { code?: string } | null)?.code) {
     case 'INQUIRY_TOO_SOON': return { message: '문의는 1분에 한 번 보낼 수 있어요. 보내기 버튼이 켜지면 다시 보내 주세요.', retryAt: retryAt(error) }
     case 'INQUIRY_DAILY_LIMIT': return { message: '오늘 보낼 수 있는 문의 5건을 모두 보냈어요. 내일 다시 보내 주세요.' }
-    case 'INQUIRY_OPEN_LIMIT': return { message: '처리 중인 문의가 3건 있어요. 답변을 받은 뒤 다시 보내 주세요.' }
+    case 'INQUIRY_OPEN_LIMIT': return { message: '처리 중인 문의가 3건 있어요. 처리가 끝난 뒤 다시 보내 주세요.' }
     case 'ACCOUNT_CHANGED': return { message: '로그인한 계정이 바뀌었어요. 화면을 다시 열어 주세요.' }
   }
   return { message: '문의를 보내지 못했어요. 작성한 내용은 그대로 있어요.', offerEmail: true }

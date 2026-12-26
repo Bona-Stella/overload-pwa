@@ -63,7 +63,7 @@ test('inquiry text drops characters the server cannot store', () => {
 test('each refusal explains what the member can do next', () => {
   const limited = new AuthError('INQUIRY_TOO_SOON', 429, 42)
   assert.equal(inquiryFailure(limited).retryAt, Date.parse(limited.occurredAt) + 42_000)
-  for (const [code, message] of [['INQUIRY_DAILY_LIMIT', /5건.*내일/], ['INQUIRY_OPEN_LIMIT', /3건.*답변/], ['ACCOUNT_CHANGED', /계정이 바뀌었어요/]]) {
+  for (const [code, message] of [['INQUIRY_DAILY_LIMIT', /5건.*내일/], ['INQUIRY_OPEN_LIMIT', /3건.*처리가 끝난 뒤/], ['ACCOUNT_CHANGED', /계정이 바뀌었어요/]]) {
     const failure = inquiryFailure(new AuthError(code, 429))
     assert.match(failure.message, message)
     assert.equal(failure.offerEmail, undefined)
