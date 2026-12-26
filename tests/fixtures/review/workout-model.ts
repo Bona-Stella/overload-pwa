@@ -6,7 +6,8 @@ import { actualSetWeight } from '../../../src/features/workout-online/bodyweight
 import { projectCardioResult } from '../../../src/features/workout-online/cardio-measurement.ts'
 import { cardioCompletionInput } from '../../../src/features/workout-local/completion-input.ts'
 import { CombinationMemoSession } from '../../../src/features/workout-online/combination-memo-session.ts'
-import { CombinationMemoStore } from '../../../src/features/workout-online/combination-memo-storage.ts'
+import type { MemoDocument } from '../../../src/features/workout-online/combination-memo-storage.ts'
+import { CombinationMemoStore, memoKey } from '../../../src/features/workout-online/combination-memo-storage.ts'
 import type { CardioPlan, Equipment, InitialPlan, Routine, Session, StandardExercise } from '../../../src/features/workout-online/types.ts'
 import { countDraft, decimalDraft } from '../../../src/features/workout-online/validation.ts'
 import { restSeconds } from '../../../src/features/workout-local/model.ts'
@@ -24,11 +25,33 @@ export const reviewSettings: WorkoutSettingsResponse = {
 }
 export const reviewClock = () => Date.now()
 
-export function reviewCombinationMemos() {
+// A guide owns one disposable session. Its editor must never open the device memo DB.
+class GuideMemos extends CombinationMemoStore {
+  private readonly entries = new Map<string, MemoDocument>()
+
+  override async list() { return [...this.entries.values()] }
+
+  override async document(...[scope, combination, allowed, change]: Parameters<CombinationMemoStore['document']>) {
+    if (!allowed()) return null
+    const key = memoKey(combination)
+    const current = this.entries.get(key)
+    if (!change) return current ?? null
+    const base = current ?? { ...scope, combination, writerId: newId(), revision: '0',
+      confirmed: null, draft: null, queued: null, frozen: null }
+    const next = change(base)
+    if (next !== base) this.entries.set(key, next)
+    return this.entries.get(key) ?? null
+  }
+}
+
+export const guideCombinationMemos = () => reviewMemos(new GuideMemos())
+export const reviewCombinationMemos = () => reviewMemos(new CombinationMemoStore('overload.review-combination-memos.v1'))
+
+function reviewMemos(store: CombinationMemoStore) {
   const unavailable = async () => { throw new Error('Review memos are device-local') }
   return new CombinationMemoSession({ userId: newId(), dataGeneration: '0' },
     { combinationMemo: unavailable, saveCombinationMemo: unavailable }, () => true, () => false, () => {},
-    new CombinationMemoStore('overload.review-combination-memos.v1'))
+    store)
 }
 
 export type ReviewWeight = WeightFocusData & { memo: string } & {

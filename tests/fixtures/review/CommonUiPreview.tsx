@@ -41,6 +41,7 @@ const ErrorUxPreview = lazy(() => import('./ErrorUxPreview.tsx'))
 const RecordCardsPreview = lazy(() => import('./RecordCardsPreview.tsx'))
 const AuthenticationReview = lazy(() => import('./AuthenticationReview.tsx'))
 const WelcomePreview = lazy(() => import('./WelcomePreview.tsx'))
+const RoutineSpotlight = lazy(() => import('./RoutineSpotlight.tsx'))
 const OnboardingPreview = lazy(() => import('./OnboardingPreview.tsx'))
 const onboardingDescription = '첫 로그인부터 루틴 등록, 일정 설정, 운동 완료까지 사용자 상태별 화면을 확인합니다.'
 const refreshExamples = { success: '조회 성공', failure: '조회 실패', timeout: '응답 시간 초과' } as const
@@ -177,7 +178,8 @@ export default function CommonUiPreview() {
     setTier(value)
   }
   const fixture = query.get('fixture')
-  const spotlight = fixture === 'spotlight'
+  const routineGuide = fixture === 'spotlight-routines'
+  const spotlight = fixture === 'spotlight' || routineGuide
   useEffect(() => {
     if (fixture !== 'onboarding') return
     const restore = () => setTier(previewTier(new URLSearchParams(location.search)))
@@ -195,7 +197,7 @@ export default function CommonUiPreview() {
             : query.has('errors') || query.has('errorFrame') ? ErrorUxPreview : null
   return <AuthContext value={{ state: { ...reviewController.getSnapshot(), status: 'authenticated', userId: scope.userId, tier: spotlight ? 'FREE' : tier }, controller: reviewController }}>
     {fixture === 'onboarding' || spotlight ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}>
-      <OnboardingPreview tier={tier} onTier={selectTier} description={onboardingDescription} spotlight={spotlight} />
+      {routineGuide ? <RoutineSpotlight /> : <OnboardingPreview tier={tier} onTier={selectTier} description={onboardingDescription} spotlight={spotlight} />}
     </Suspense> : <>
     {fixture !== 'record-cards' && !query.has('updateFrame') && !query.has('errorFrame') && <div className={styles.tierBar}>
       <span id="preview-tier-label">검수 계정 등급</span>
@@ -282,6 +284,7 @@ function ComponentExamples() {
         <a href={href('fixture=welcome')}>앱 시작 화면</a>
         <a href={href('fixture=onboarding')} aria-describedby="onboarding-preview-description">첫 운동 및 홈 상태</a>
         <a href="?fixture=spotlight">첫 운동 스팟라이트 가이드</a>
+        <a href="?fixture=spotlight-routines">루틴 및 주간 일정 스팟라이트 가이드</a>
         <a href={href('errors=1')}>오류 안내·복구</a>
       </nav>
       <p id="onboarding-preview-description">{onboardingDescription}</p>

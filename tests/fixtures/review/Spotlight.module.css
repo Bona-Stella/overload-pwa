@@ -47,6 +47,18 @@
 .layer[data-side="above"] .card { --from: 6px; }
 .layer[data-side="above"] .card::before { top: auto; bottom: -6px; }
 .content { position: relative; max-height: inherit; overflow-y: auto; overscroll-behavior: contain; padding: 8px 19px 10px; }
+.card[data-more]::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: auto 0 0;
+  height: 22px;
+  background:
+    linear-gradient(45deg, transparent 40%, #446a9b 42% 60%, transparent 62%) calc(50% - 3px) 10px / 6px 6px no-repeat,
+    linear-gradient(-45deg, transparent 40%, #446a9b 42% 60%, transparent 62%) calc(50% + 3px) 10px / 6px 6px no-repeat,
+    linear-gradient(transparent, #f7f9fd 50%);
+  border-radius: 0 0 16px 16px;
+}
 .top, .bottom { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .progress, .dots, .card button { display: flex; align-items: center; gap: 4px; }
 .progress { gap: 9px; font-size: .75rem; color: #446a9b; font-weight: 800; letter-spacing: .03em; white-space: nowrap; }
@@ -131,3 +143,15 @@
   .reveal { display: none; }
   .card button:active:not(:disabled) { transform: none; }
 }
+
+@media (max-width: 360px) {
+  .progress:has(.dots i:nth-child(5)) { gap: 5px; }
+  .dots:has(i:nth-child(5)) { gap: 3px; }
+  .dots:has(i:nth-child(5)) i { width: 5px; height: 5px; }
+  .dots:has(i:nth-child(5)) i[data-current] { width: 13px; }
+}
+
+.layer[data-group] .content { padding-block: 3px; }
+.layer[data-group] .card p { margin-block: 0; }
+.layer[data-group] .bottom { margin-top: 6px; }
+.stage:has(dialog[open]) .mount { visibility: hidden; }

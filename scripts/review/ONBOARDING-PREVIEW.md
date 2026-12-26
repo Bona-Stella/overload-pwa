@@ -16,6 +16,42 @@
 
 시나리오를 추가할 때 [`onboarding-scenarios.ts`](../../tests/fixtures/review/onboarding-scenarios.ts)의 적절한 그룹에 고유 ID, 한국어 이름과 초기 데이터를 추가합니다. [`onboarding-data.ts`](../../tests/fixtures/review/onboarding-data.ts)의 메모리 응답으로 재현하고, 제품 조작이 필요한 첫 상태는 [`onboarding-actions.ts`](../../tests/fixtures/review/onboarding-actions.ts)의 조작을 사용합니다. [`check-onboarding.mjs`](../../tests/fixtures/review/check-onboarding.mjs)에서 직접 진입과 제품 조작을 검증합니다. PWA 루트에서 `node tests/fixtures/review/check-onboarding.mjs`를 실행하면 격리 HTTP Preview를, 실행 명령 뒤에 기존 PC 원점을 지정하면 해당 Preview를 검증합니다.
 
+## WORK 03-C-05 루틴 및 주간 일정 스팟라이트 가이드
+
+공통 UI Preview의 **루틴 및 주간 일정 스팟라이트 가이드**에서 FREE 회원의 다섯 단계를 검수합니다. [첫 운동 및 홈](#work-03-c-04-첫-운동-스팟라이트-가이드)과 같은 가이드와 검수 도구를 사용합니다. URL로 진입하거나 새로고침하면 해당 주소의 초기 상태로 시작합니다. 가장자리의 **검수** 또는 Alt+Shift+P로 단계 이동, 가이드 숨기기·표시, 애니메이션 재생, 초기화, 기존 루틴 화면과 비교 및 주소 복사를 실행합니다.
+
+**WORK 03-C-05-R01 확인 방법**
+
+- 4단계에서 월·수·금만 휴식을 지정하거나 7일 모두 휴식을 선택한 뒤 다음을 누릅니다. 이미 적용된 일정과 같으면 5단계의 저장 버튼은 비활성입니다. 이전으로 돌아가 금요일에 운동을 배정하면 금요일만 확인 창에 표시됩니다.
+- 수·금·일요일을 편집하고 앞뒤 단계를 왕복해 해당 요일과 초안이 유지되는지 확인합니다. 처음부터 다시 보기는 요일과 초안도 초기화합니다.
+- 568×320에서 말풍선 하단의 꺾쇠는 아래에 내용이 더 있음을 뜻합니다. Tab과 Shift+Tab으로 버튼을 이동하고 저장 확인을 취소하거나 닫았을 때 일정 저장으로 포커스가 돌아오는지 확인합니다.
+
+- 이전·다음으로 이동해도 직접 선택한 요일은 유지합니다. 5단계에서는 미선택 요일에만 예시를 채웁니다. 4단계에서 직접 고른 휴식도 유지합니다.
+- 완료·건너뛰기·Esc는 저장하지 않고 진입 전 루틴 탭을 복원합니다. 열린 메뉴와 선택 목록에서는 Esc로 먼저 목록을 닫습니다. 01과 15~17에서 복원되는 루틴 수와 주간 일정을 대조합니다.
+- 실제 새 루틴, 카드, 수정·삭제 메뉴는 기존 루틴 Preview에 연결됩니다. 일정 저장은 제품 확인 창을 거칩니다. 취소하면 5단계로 돌아가며 저장하면 메모리에만 반영됩니다. 저장 결과는 루틴 탭과 홈의 오늘 이후 일정에서 확인합니다. 실제 계정 로그인이나 서버 쓰기는 없습니다.
+- 4단계는 월요일에서 시작합니다. 다른 요일을 선택하거나 화면을 스크롤하면 해당 영역을 다시 측정합니다. 높이가 작은 가로 화면에서는 말풍선 내부를 스크롤할 수 있습니다.
+
+| 검수 상태 | PC 4175 | LAN HTTPS 4176 |
+|---|---|---|
+| 검수 목록 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines) |
+| 01 전체 가이드 처음부터 실행 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=start) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=start) |
+| 02 STEP 1 새 루틴 만들기 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=step-1) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=step-1) |
+| 03 STEP 2 저장된 루틴 관리 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=step-2) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=step-2) |
+| 04 STEP 3 주간 일정 편집 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=step-3) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=step-3) |
+| 05 STEP 4 요일별 루틴 배정 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=step-4) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=step-4) |
+| 06 STEP 5 일정 저장 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=step-5) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=step-5) |
+| 07 루틴 상세 화면 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=detail) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=detail) |
+| 08 루틴 더보기 메뉴 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=menu) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=menu) |
+| 09 요일별 루틴 선택 목록 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=choices) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=choices) |
+| 10 주간 일정 저장 확인 모달 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=confirm) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=confirm) |
+| 11 일정 저장 후 루틴 탭 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=saved) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=saved) |
+| 12 일정 저장 후 홈 반영 화면 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=home) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=home) |
+| 13 가이드 완료 후 원래 루틴 탭 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=complete) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=complete) |
+| 14 가이드 건너뛰기 후 원래 루틴 탭 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=skip) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=skip) |
+| 15 진입 전 루틴 1개 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=one) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=one) |
+| 16 진입 전 여러 루틴 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=many) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=many) |
+| 17 진입 전 주간 일정 배정됨 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-routines&scenario=planned) | [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-routines&scenario=planned) |
+
 ## WORK 03-C-04 첫 운동 스팟라이트 가이드
 
 공통 UI Preview 또는 첫 운동 및 홈 상태 목록에서 **첫 운동 스팟라이트 가이드**를 선택합니다. 별도 FREE 시연이며 아래의 11개 그룹 82개 시나리오에는 자동으로 표시되지 않습니다.

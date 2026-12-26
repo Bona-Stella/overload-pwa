@@ -14,6 +14,7 @@ type Guide = {
   onStep: (next: number) => void
   onClose: (result: Exit) => void
   notice?: string
+  advance?: boolean
 }
 
 export function Spotlight({ children, ...guide }: Guide & { children: ReactNode }) {
@@ -49,10 +50,11 @@ function restrictBackground(stage: HTMLElement, target: HTMLElement | null, tabs
   return () => blocked.forEach(node => { node.inert = false })
 }
 
-function SpotlightLayer({ steps, step, hidden, returnReady, onStep, onClose, notice }: Guide) {
+function SpotlightLayer({ steps, step, hidden, returnReady, onStep, onClose, notice, advance }: Guide) {
   const layer = useRef<HTMLDivElement>(null)
   const item = steps[step - 1]
-  const [destination, setDestination] = useState<number | Exit>()
+  const [requested, setDestination] = useState<number | Exit>()
+  const destination = requested ?? (advance && step < steps.length ? step + 1 : undefined)
   const skip = () => setDestination('skip')
   const exiting = typeof destination === 'string'
   const fadeOnly = exiting && !item.example
@@ -78,24 +80,33 @@ function SpotlightLayer({ steps, step, hidden, returnReady, onStep, onClose, not
     const overlay = layer.current
     const stage = overlay?.closest<HTMLElement>('[data-guide-step]')
     const card = overlay?.querySelector<HTMLElement>('[role=dialog]')
-    if (!stage || !overlay || !card) return
+    const content = card?.querySelector<HTMLElement>('.' + styles.content)
+    if (!stage || !overlay || !card || !content) return
+    const showOverflow = () => {
+      card.toggleAttribute('data-more', content.scrollHeight - content.clientHeight - content.scrollTop > 1)
+    }
+    content.addEventListener('scroll', showOverflow)
+    overlay.toggleAttribute('data-group', !!item.group)
     const shell = stage.closest('.app-shell')
     const tabs = shell?.querySelector<HTMLElement>('nav:has([data-tab])') ?? null
     const tools = shell?.querySelector<HTMLElement>('[data-guide]')
     let target: HTMLElement | null = null
     let panel: HTMLElement | null = null
+    let interactive: HTMLElement | null = null
     let release: (() => void) | undefined
     const measure = () => {
       const candidate = stage.querySelector<HTMLElement>(item.target)
       const next = candidate?.getClientRects().length && candidate.offsetWidth && candidate.offsetHeight ? candidate : null
       const expanded = item.panel && next?.querySelector<HTMLElement>(item.panel)
       const list = expanded && expanded.getClientRects().length ? expanded : null
-      if (next !== target || !release) {
+      const allowed = !list && item.group ? next?.closest<HTMLElement>(item.group) ?? next : next
+      if (next !== target || allowed !== interactive || !release) {
+        interactive = allowed
         release?.()
         if (target) resize.unobserve(target)
         target = next
         if (target) resize.observe(target)
-        release = restrictBackground(stage, target, tabs)
+        release = restrictBackground(stage, interactive, tabs)
         overlay.toggleAttribute('data-missing', !target)
         if (!target) {
           card.style.removeProperty('width')
@@ -109,13 +120,17 @@ function SpotlightLayer({ steps, step, hidden, returnReady, onStep, onClose, not
         if (panel) resize.observe(panel)
         overlay.toggleAttribute('data-expanded', !!panel)
       }
-      if (target && !hidden) positionGuide(target, panel, overlay, card, tabs)
+      if (target && !hidden) {
+        const anchor = panel?.closest<HTMLElement>('[data-dropdown="action"], [data-dropdown="value"]') ?? target
+        positionGuide(anchor, panel, overlay, card, tabs, item.group)
+      }
+      showOverflow()
     }
     const resize = new ResizeObserver(measure)
     for (const node of [stage, card, tabs]) if (node) resize.observe(node)
     const changes = new MutationObserver(measure)
     changes.observe(stage, { childList: true, subtree: true, attributes: true,
-      attributeFilter: ['hidden', 'data-open', 'data-placement', 'class', 'data-click-action'] })
+      attributeFilter: ['hidden', 'data-open', 'data-placement', 'class', 'data-click-action', 'data-spot-target'] })
     measure()
     const sources = [window, window.visualViewport]
     for (const source of sources) {
@@ -138,17 +153,26 @@ function SpotlightLayer({ steps, step, hidden, returnReady, onStep, onClose, not
         .filter(el => !el.closest('[inert]') && el.getClientRects().length)
       if (tools) controls.push(tools)
       if (!controls.length) return
-      const current = controls.indexOf(document.activeElement as HTMLElement)
+      const index = controls.indexOf(document.activeElement as HTMLElement)
+      const current = index < 0 && event.shiftKey ? 0 : index
       event.preventDefault()
       const next = controls[(current + (event.shiftKey ? -1 : 1) + controls.length) % controls.length]
       next.focus({ preventScroll: true })
-      if (next.closest('[data-dropdown-scroll]')) next.scrollIntoView({ block: 'nearest' })
+      if (content.contains(next)) {
+        const box = content.getBoundingClientRect()
+        const button = next.getBoundingClientRect()
+        // Keep the focus outline visible without scrolling the highlighted screen.
+        content.scrollBy({ top: Math.min(0, button.top - box.top - 4) + Math.max(0, button.bottom - box.bottom + 4),
+          behavior: 'instant' })
+      } else if (next.closest('[data-dropdown-scroll]')) next.scrollIntoView({ block: 'nearest' })
     }
     window.addEventListener('pointerdown', keepOpen, true)
     window.addEventListener('keydown', keys)
     if (!hidden) card.focus({ preventScroll: true })
     return () => {
       release?.()
+      if (item.group) stage.style.removeProperty('padding-top')
+      content.removeEventListener('scroll', showOverflow)
       changes.disconnect()
       resize.disconnect()
       window.removeEventListener('pointerdown', keepOpen, true)
