@@ -14,6 +14,8 @@ type Guide = {
   onStep: (next: number) => void
   onClose: (result: Exit) => void
   notice?: string
+  replay?: number
+  suspended?: boolean
   advance?: boolean
 }
 
@@ -23,7 +25,7 @@ export function Spotlight({ children, ...guide }: Guide & { children: ReactNode 
   }}>
     {children}
     <div className={styles.mount} hidden={guide.hidden}>
-      <SpotlightLayer key={guide.step} {...guide} />
+      {!guide.suspended && <SpotlightLayer key={guide.replay === undefined ? guide.step : guide.step + ':' + guide.replay} {...guide} />}
     </div>
   </div>
 }
@@ -130,7 +132,7 @@ function SpotlightLayer({ steps, step, hidden, returnReady, onStep, onClose, not
       }
       if (target && !hidden) {
         const anchor = panel?.closest<HTMLElement>('[data-dropdown="action"], [data-dropdown="value"]') ?? target
-        positionGuide(anchor, panel, overlay, card, tabs, item.group, item.fixed, second, item.includePrevious)
+        positionGuide(anchor, panel, overlay, card, tabs, item.group, item.fixed, second, item.includePrevious, item.scrollTarget)
       }
       showOverflow()
     }
@@ -172,6 +174,9 @@ function SpotlightLayer({ steps, step, hidden, returnReady, onStep, onClose, not
         // Keep the focus outline visible without scrolling the highlighted screen.
         content.scrollBy({ top: Math.min(0, button.top - box.top - 4) + Math.max(0, button.bottom - box.bottom + 4),
           behavior: 'instant' })
+      } else if (item.scrollTarget && target?.contains(next)) {
+        const rect = target.getBoundingClientRect(), button = next.getBoundingClientRect()
+        target.scrollBy({ top: Math.min(0, button.top - rect.top) + Math.max(0, button.bottom - rect.bottom), behavior: 'instant' })
       } else if (next.closest('[data-dropdown-scroll]')) next.scrollIntoView({ block: 'nearest' })
     }
     window.addEventListener('pointerdown', keepOpen, true)
@@ -179,7 +184,10 @@ function SpotlightLayer({ steps, step, hidden, returnReady, onStep, onClose, not
     if (!hidden) card.focus({ preventScroll: true })
     return () => {
       release?.()
-      if (item.group) stage.style.removeProperty('padding-top')
+      if (item.scrollTarget && target) {
+        for (const key of ['max-height', 'min-height', 'overflow-y', 'overscroll-behavior']) target.style.removeProperty(key)
+      }
+      if (item.group || item.scrollTarget) stage.style.removeProperty('padding-top')
       content.removeEventListener('scroll', showOverflow)
       changes.disconnect()
       resize.disconnect()

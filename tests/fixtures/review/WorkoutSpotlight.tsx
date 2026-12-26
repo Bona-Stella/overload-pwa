@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Toast } from '../../../src/components/common-ui/Toast.tsx'
+import { useSuccessToast } from '../../../src/components/common-ui/useSuccessToast.ts'
 import { newId } from '../../../src/id.ts'
+import { navigateTabRoot, useScreenHistory } from '../../../src/app/navigation.ts'
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import { Card, Button } from '../../../src/components/ui.tsx'
 import { SessionRecordCard } from '../../../src/features/history/RecordFeed.tsx'
@@ -16,7 +19,7 @@ import { catalogSamples } from './catalog-samples.ts'
 import { workoutReads } from './onboarding-data.ts'
 import { useReviewVideo } from './preview-video.ts'
 import { ReviewTools } from './ReviewTools.tsx'
-import { routineSummary } from './routine-samples.ts'
+import { routineSummary, scope } from './routine-samples.ts'
 import { Spotlight, SpotlightReveal } from './SpotlightGuide.tsx'
 import { SpotlightHome } from './SpotlightHome.tsx'
 import type { Step } from './spotlight.ts'
@@ -28,7 +31,7 @@ import { WorkoutReview } from './WorkoutReview.tsx'
 import { WorkoutRecordReview } from './WorkoutRecordReview.tsx'
 import styles from './OnboardingPreview.module.css'
 
-if (history.state?.overloadNavigation) {
+if (new URLSearchParams(location.search).get('fixture') === 'spotlight-workout' && history.state?.overloadNavigation) {
   const { overloadNavigation, ...state } = history.state
   history.replaceState({ ...state, overloadNavigation: { index: overloadNavigation.index, values: {} } }, '')
 }
@@ -43,6 +46,30 @@ function captureTour(session: ReviewSession, at: number, date: string, example: 
   const snapshot = example ? { ...session, id: newId() } : session
   return { ...captureReview(snapshot, at, date),
     source: example ? '종료 예시' : nextPending(session) ? '부분 종료' : '직접 체험' }
+}
+
+// Only the records fixture can supply this in-memory destination.
+type RecordRoute = {
+  mode: string
+  open: (destination: 'summary' | 'history') => void
+  render?: (data: ReturnType<typeof workoutSeed>['data']) => React.ReactNode
+}
+
+export function RecordPractice({ mode, renderRecords }: {
+  mode: string
+  renderRecords: (data: ReturnType<typeof workoutSeed>['data'], generation: number) => React.ReactNode
+}) {
+  const [generation] = useState(Date.now)
+  const identity = scope.userId + ':' + generation
+  const key = 'review-record-tab:' + identity
+  const [viewRecords] = useScreenHistory(key, false)
+  // Home → full history is one tab navigation. Back skips the record main page.
+  const route: RecordRoute = {
+    mode,
+    open: destination => navigateTabRoot(key, true, { ['records:' + identity]: destination }),
+    render: viewRecords ? data => renderRecords(data, generation) : undefined,
+  }
+  return <Tour entry={workoutCases.find(item => item.id === (mode === 'linked' ? 'practice' : 'preserve'))!} route={route} />
 }
 
 export default function WorkoutSpotlight() {
@@ -78,11 +105,18 @@ function useEntryDialog(id: string) {
   }, [id])
 }
 
-function Tour({ entry }: { entry: Entry }) {
+function Tour({ entry, route }: { entry: Entry; route?: RecordRoute }) {
+  const practiceMode = route?.mode
+  const protectedHome = !!practiceMode?.startsWith('active')
+  const feedback = useSuccessToast(practiceMode ?? null)
   const { id } = entry
-  const [seed] = useState(() => workoutSeed(id))
+  const [seed] = useState(() => {
+    const value = workoutSeed(id)
+    if (practiceMode === 'active-deload') value.original.deload = true
+    return value
+  })
   const { data, original } = seed
-  const [step, setStep] = useState(entry.step)
+  const [step, setStep] = useState(protectedHome ? null : entry.step)
   const [linked, setLinked] = useState<Step | null>(id === 'linked' ? 3 : null)
   const [draft, setDraft] = useState(seed.draft)
   const [free, setFree] = useState(entry.step || id === 'complete' || id === 'skip' ? original : seed.practice)
@@ -94,8 +128,8 @@ function Tour({ entry }: { entry: Entry }) {
   const [records, setRecords] = useState<TourRecord[]>([])
   const [exampleRecord, setExampleRecord] = useState<TourRecord | null>(null)
   const [suspended, setSuspended] = useState<ReviewSession[]>([])
-  const [home, setHome] = useState(false)
-  const [paused, setPaused] = useState(false)
+  const [home, setHome] = useState(protectedHome)
+  const [paused, setPaused] = useState(protectedHome)
   const [detail, setDetail] = useState(false)
   const [history, setHistory] = useState(false)
   const [hidden, setHidden] = useState(false)
@@ -229,17 +263,30 @@ function Tour({ entry }: { entry: Entry }) {
     weightPreparation showReviewNote={false} hiddenRecommendations={dismissed}
     onDismissRecommendation={key => dismiss(keys => new Set(keys).add(key))} />
   const review = workoutCases.find(item => item.id === (step ? 'step-' + step : result)) ?? entry
+  const canViewRecords = !!route && home && !step
+  if (canViewRecords && !paused && route.render) return route.render({ ...data, records })
+  const openRecords = (destination: 'summary' | 'history') => {
+    if (!route) {
+      setHistory(true)
+      setHome(false)
+    } else if (paused) {
+      if (!feedback.toast) feedback.show('진행 중인 운동을 마치면 기록을 확인할 수 있습니다.', 'info')
+    } else {
+      route.open(destination)
+    }
+  }
   return <div ref={root} data-workout-guide={step ? 'step-' + step : home ? 'home' : summary ? 'summary' : linked ? 'linked' : result || 'practice'}
     data-session-id={step ? session.id : summary?.session.id ?? (home || history ? undefined : free.id)}
     data-record-source={!step ? summary?.source : undefined} data-record-ended={!step ? summary?.endedAt : undefined}
     data-origin-pending={free.id === seed.pending?.sessionId && !step && !summary ? seed.pending.slot : undefined}
     data-origin-rest={original.weights[0].rest?.ends} data-approved={session.weights[0]?.approved} data-rest-ends={session.weights[0]?.rest?.ends}>
-    <AppShell authenticated tab="home" focused={!!step || !linked} onNavigate={ignore}>
+    <AppShell authenticated tab="home" displayTheme={free.deload ? 'deload' : 'normal'} focused={!canViewRecords && (!!step || !linked)}
+      onNavigate={tab => { if (canViewRecords && tab === 'history') openRecords('summary') }}>
       <SearchExerciseDetails preview={catalogSamples} previewVideo={previewVideo}>
         {step ? <Spotlight key={run} step={step} steps={step === 5 && !resting ? resumedSteps : workoutSteps}
             notice={notice} returnReady hidden={hidden} advance={advance} onStep={move} onClose={close}>{workout}</Spotlight>
           : home ? <ReturnHome data={data} reads={reads} active={paused ? free : null} open={openRecord}
-            onHistory={() => { setHistory(true); setHome(false) }} resume={() => setHome(false)} start={start} />
+            onHistory={() => openRecords('history')} resume={() => setHome(false)} start={start} />
           : history ? <Card aria-label="최근 운동 기록"><Button onClick={returnHome}>홈으로</Button>
             {reads.performedSessions.map(row => previewClosedSummary(row)).map(row => <SessionRecordCard key={row.id} row={row} onOpen={openRecord} />)}</Card>
           : summary ? <><p className="muted small">예시 운동 · {summary.source}</p>
@@ -250,6 +297,7 @@ function Tour({ entry }: { entry: Entry }) {
           : workout}
         {result && <SpotlightReveal />}
       </SearchExerciseDetails>
+      {practiceMode && <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />}
       <ReviewTools scenario={review} list={() => location.assign(workoutList)} reset={() => location.reload()}
         tierButtons={null} available={[]} onAction={ignore} guide={{ steps: workoutSteps, step, hidden, show, restart: () => show(1, true),
           restoreWorkout: !step && suspended.length ? restoreWorkout : undefined,

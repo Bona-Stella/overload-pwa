@@ -41,6 +41,7 @@ const ErrorUxPreview = lazy(() => import('./ErrorUxPreview.tsx'))
 const RecordCardsPreview = lazy(() => import('./RecordCardsPreview.tsx'))
 const AuthenticationReview = lazy(() => import('./AuthenticationReview.tsx'))
 const WelcomePreview = lazy(() => import('./WelcomePreview.tsx'))
+const RecordSpotlight = lazy(() => import('./RecordSpotlight.tsx'))
 const WorkoutSpotlight = lazy(() => import('./WorkoutSpotlight.tsx'))
 const RoutineSpotlight = lazy(() => import('./RoutineSpotlight.tsx'))
 const OnboardingPreview = lazy(() => import('./OnboardingPreview.tsx'))
@@ -181,7 +182,8 @@ export default function CommonUiPreview() {
   const fixture = query.get('fixture')
   const routineGuide = fixture === 'spotlight-routines'
   const workoutGuide = fixture === 'spotlight-workout'
-  const spotlight = fixture === 'spotlight' || routineGuide || workoutGuide
+  const recordGuide = fixture === 'spotlight-records'
+  const spotlight = recordGuide || fixture === 'spotlight' || routineGuide || workoutGuide
   useEffect(() => {
     if (fixture !== 'onboarding') return
     const restore = () => setTier(previewTier(new URLSearchParams(location.search)))
@@ -199,7 +201,7 @@ export default function CommonUiPreview() {
             : query.has('errors') || query.has('errorFrame') ? ErrorUxPreview : null
   return <AuthContext value={{ state: { ...reviewController.getSnapshot(), status: 'authenticated', userId: scope.userId, tier: spotlight ? 'FREE' : tier }, controller: reviewController }}>
     {fixture === 'onboarding' || spotlight ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}>
-      {workoutGuide ? <WorkoutSpotlight /> : routineGuide ? <RoutineSpotlight /> : <OnboardingPreview tier={tier} onTier={selectTier} description={onboardingDescription} spotlight={spotlight} />}
+      {recordGuide ? <RecordSpotlight /> : workoutGuide ? <WorkoutSpotlight /> : routineGuide ? <RoutineSpotlight /> : <OnboardingPreview tier={tier} onTier={selectTier} description={onboardingDescription} spotlight={spotlight} />}
     </Suspense> : <>
     {fixture !== 'record-cards' && !query.has('updateFrame') && !query.has('errorFrame') && <div className={styles.tierBar}>
       <span id="preview-tier-label">검수 계정 등급</span>
@@ -286,6 +288,7 @@ function ComponentExamples() {
         <a href={href('fixture=welcome')}>앱 시작 화면</a>
         <a href={href('fixture=onboarding')} aria-describedby="onboarding-preview-description">첫 운동 및 홈 상태</a>
         <a href="?fixture=spotlight">첫 운동 스팟라이트 가이드</a>
+        <a href="?fixture=spotlight-records">기록 탭 스팟라이트 가이드</a>
         <a href="?fixture=spotlight-workout">운동 수행 스팟라이트 가이드</a>
         <a href="?fixture=spotlight-routines">루틴 및 주간 일정 스팟라이트 가이드</a>
         <a href={href('errors=1')}>오류 안내·복구</a>

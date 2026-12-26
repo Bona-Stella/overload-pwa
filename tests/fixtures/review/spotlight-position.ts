@@ -1,4 +1,5 @@
 export type SpotlightStep = {
+  scrollTarget?: boolean
   fixed?: boolean
   target: string
   secondary?: string
@@ -20,7 +21,7 @@ function bounds(target: HTMLElement, panel: HTMLElement | null) {
   return new DOMRect(x, y, Math.max(base.right, list.right) - x, Math.max(base.bottom, list.bottom) - y)
 }
 
-export function positionGuide(target: HTMLElement, panel: HTMLElement | null, layer: HTMLElement, card: HTMLElement, tabs: HTMLElement | null, group?: string, fixed?: boolean, secondary?: HTMLElement | null, includePrevious?: string) {
+export function positionGuide(target: HTMLElement, panel: HTMLElement | null, layer: HTMLElement, card: HTMLElement, tabs: HTMLElement | null, group?: string, fixed?: boolean, secondary?: HTMLElement | null, includePrevious?: string, scrollTarget?: boolean) {
   const viewport = window.visualViewport
   const safe = getComputedStyle(layer)
   const top = (viewport?.offsetTop ?? 0) + parseFloat(safe.paddingTop) + 8
@@ -28,13 +29,25 @@ export function positionGuide(target: HTMLElement, panel: HTMLElement | null, la
     tabs?.getBoundingClientRect().top ?? Infinity) - 8
   const left = (viewport?.offsetLeft ?? 0) + parseFloat(safe.paddingLeft)
   const right = Math.min(document.documentElement.clientWidth, (viewport?.offsetLeft ?? 0) + (viewport?.width ?? innerWidth)) - parseFloat(safe.paddingRight)
-  const gap = panel ? 15 : group ? 18 : 24
+  const gap = panel ? 15 : group ? 18 : scrollTarget && bottom - top < 340 ? 18 : 24
   const width = Math.min(332, right - left)
   card.style.width = width + 'px'
   if (panel) {
     // Leave room for the compact progress/skip row even in landscape. The product list owns scrolling.
     const room = bottom - top - target.offsetHeight - card.offsetHeight - gap - 8
     panel.style.setProperty('--spot-panel-limit', Math.max(80, room) + 'px')
+  }
+  if (scrollTarget) {
+    // Short landscape viewports need two independently scrollable areas. Keep the
+    // original grid, labels and button heights, even when only one row fits.
+    const stage = layer.closest<HTMLElement>('[data-guide-step]')
+    if (stage) stage.style.paddingTop = Math.max(0, top + 8 - stage.getBoundingClientRect().top - scrollY) + 'px'
+    const room = Math.max(92, bottom - top - gap - 8 - 80)
+    const limited = room < 280
+    target.style.maxHeight = limited ? room + 'px' : ''
+    target.style.minHeight = limited ? '0' : ''
+    target.style.overflowY = limited ? 'auto' : ''
+    target.style.overscrollBehavior = limited ? 'contain' : ''
   }
   const previous = target.previousElementSibling
   const included = includePrevious && previous instanceof HTMLElement && previous.matches(includePrevious) ? previous : panel

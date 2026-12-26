@@ -7,7 +7,7 @@ import type { AnalysisData, AnalysisRow } from '../../../src/features/statistics
 import type { RecordPreviewData } from '../../../src/features/statistics/RecordDisplayContext.ts'
 import { muscleGroups } from '../../../src/features/statistics/muscle-analysis.ts'
 import { addDays } from '../../../src/features/home/model.ts'
-import { reviewToday, scope } from './routine-samples.ts'
+import { reviewToday, scope as reviewScope } from './routine-samples.ts'
 import type { DeloadBand } from '../../../src/features/deload/presentation.ts'
 import { browseExercises } from '../../../src/features/workout-online/catalog-browse.ts'
 import { setVolume } from '../../../src/features/workout-online/record-summary.ts'
@@ -77,10 +77,11 @@ function withPreviewAchievement(session: Session): Session {
  }}
 }
 
-export function recordPreviewData(routines: Routine[], schedule: PresetSchedule, seeds: Session[], days: PlannedDay[], empty = false, extraSessions:Session[]=[], deload = false, archive = false): RecordPreviewData & {
+export function recordPreviewData(routines: Routine[], schedule: PresetSchedule, seeds: Session[], days: PlannedDay[], empty = false, extraSessions:Session[]=[], deload = false, archive = false, guide?: { today: string; scope: typeof reviewScope }): RecordPreviewData & {
  trend: (range: Period, selection: TrendSelection) => ActivityTrend
  performed: (range: Period | undefined, query: string, region: RegionCode | 'ALL') => PerformedExercise[]
 } {
+ const scope = guide?.scope ?? reviewScope
  const definitions: StandardExercise[] = specs.map(([name,reviewedRegionCode,frontBackSplit,pplSplit,primary,secondary],i) => ({
    id:i<3?routines.flatMap(r=>r.weightPlacements).find(p=>p.exerciseName===name)?.standardExerciseId??uid(i+1):uid(i+1),
    name,aliases:[['bench press','squat','lat pulldown'][i]??name],reviewedRegionCode,frontBackSplit,pplSplit,
@@ -110,13 +111,14 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
   samples.forEach((source, index) => {
    if (!source) return
    const band = deloadReviewBands[index], date = band.from
-   const end = date + 'T10:25:00Z'
+   const end = date + (guide ? 'T10:30:00Z' : 'T10:25:00Z')
+   const timed = guide ? '1800000' : '1500000'
    sessions.push({
-    ...source, id: uid(9200 + index), workoutDate: date, startedAt: date + 'T10:00:00Z', endedAt: end, closedAt: end,
+    ...source, ...scope, id: uid(9200 + index), workoutDate: date, startedAt: date + 'T10:00:00Z', endedAt: end, closedAt: end,
     deloadPeriodId: band.id, deloadPlanId: uid(9300 + index),
     timing: index === 0 ? { officialWorkoutMs: '0', knownWorkoutMs: null, timingStatus: 'UNAVAILABLE',
       observedWeightMs: null, nonPerformingMs: null, cardioActiveMs: source.timing.cardioActiveMs }
-      : { ...source.timing, officialWorkoutMs: '1500000', knownWorkoutMs: '1500000', timingStatus: 'COMPLETE' },
+      : { ...source.timing, officialWorkoutMs: timed, knownWorkoutMs: timed, cardioActiveMs: guide ? '1800000' : source.timing.cardioActiveMs, timingStatus: 'COMPLETE' },
     initialPlan: { ...source.initialPlan, routineId: null, routineName: '디로딩 루틴 ' + (index + 1) },
     snapshot: { ...source.snapshot, state: { ...source.snapshot.state,
       performedSets: source.snapshot.state.performedSets.map(set => ({ ...set, completedAt: end })),
@@ -144,13 +146,13 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
  }
  const inRange=(date:string,range:Period)=>date>=range.fromDate&&date<range.toDateExclusive
  const weightStats=(rows:typeof facts):WeightStats=>({plannedSets:String(rows.reduce((n,r)=>n+r.planned,0)),completedSets:String(rows.reduce((n,r)=>n+r.actual,0)),reps:String(rows.reduce((n,r)=>n+r.reps,0)),volumeLoadKg:rows.some(row => row.actual > 0) ? sumDecimals(rows.map(row => row.volume)) : null,setsWithoutVolume:'0'})
- const growth = definitions.slice(0,5).flatMap((e,i)=>{
+ const growth = guide ? [] : definitions.slice(0,5).flatMap((e,i)=>{
    if(i===2)return []
    const records=sessions.filter(s=>s.initialPlan.weightExercises.some(w=>w.standardExerciseId===e.id)).toSorted((a,b)=>a.workoutDate.localeCompare(b.workoutDate))
    let previous:string|null=null
    return records.flatMap(s=>{const kg=s.initialPlan.weightExercises.find(w=>w.standardExerciseId===e.id)!.approvedWeightKg;const previousKg=previous;previous=kg;if(previousKg===null||previousKg===kg)return [];return [{exerciseId:e.id,sessionId:s.id,date:s.workoutDate,kg,previousKg}]})
   })
- return {source:'synthetic-preview',today:reviewToday,sessions,evidence:seeds,definitions,
+ return {source:'synthetic-preview',today:guide?.today ?? reviewToday,sessions,evidence:seeds,definitions,
   overview:range=>{const performed=facts.filter(f=>inRange(f.date,range)), dates:string[]=[];for(let d=range.fromDate;d<range.toDateExclusive;d=addDays(d,1))dates.push(d)
    const knownDays = dates.map(date => {
     if (!deload) return days.find(day => day.date === date)
@@ -160,7 +162,7 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
     const planned = session.achievement!
     const routine = routines[0]
     return { date, status: 'PLANNED', scheduleVersion: null,
-     plan: { ...routine, id: session.deloadPlanId!, name: session.initialPlan.routineName,
+     plan: { ...routine, ...scope, id: session.deloadPlanId!, name: session.initialPlan.routineName,
       weightPlacements: session.initialPlan.weightExercises.map(weight => ({ ...weight, id: weight.sourcePlacementId, approvedWeightKg: null, deletedAt: null })),
       cardioPlacements: session.initialPlan.cardioActivities.map(cardio => ({ id: cardio.sourcePlacementId, plan: cardio.plan, deletedAt: null })) },
      reviewStatus: null, reviewRevision: null,
@@ -203,7 +205,8 @@ export function recordPreviewData(routines: Routine[], schedule: PresetSchedule,
    }))
    const periodSessions = sessions.filter(s => inRange(s.workoutDate, range))
    const officialWorkoutMs = String(periodSessions.reduce((sum, session) => sum + Number(session.timing.officialWorkoutMs), 0))
-   return {statistics:{...scope,...range,planCoverage:unknown?'PARTIAL_SCHEDULE_HISTORY':'FULL_SCHEDULE_HISTORY',plannedWorkoutDays:plannedDays,routineAchievementPercent:percent,summary:weightStats(rows),cardioActiveMs:String(cardioMs),cardioWorkoutDays:String(new Set(periodSessions.filter(session => session.snapshot.state.cardioResults.some(item => item.status === 'COMPLETED')).map(session => session.workoutDate)).size),days:dates.map(date=>({date,weights:weightStats(rows.filter(r=>r.date===date)),cardioActiveMs:'0'})),exercises:definitions.map(e=>({standardExerciseId:e.id,name:e.name,weights:weightStats(rows.filter(r=>r.id===e.id))})),officialWorkoutMs,cardio:[]},hasCompletedWorkout:sessions.length>0,completedSessions:periodSessions.length,noPlannedWorkouts:plannedDays===0,effectiveWorkoutDays:effective,unknownPlanDays:unknown,unverifiableDays:0,plannedDays:dates.map((date,index)=>knownDays[index]??{date,status:'UNKNOWN',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',officialFraction:null}}),
+   return {statistics:{...scope,...range,planCoverage:unknown?'PARTIAL_SCHEDULE_HISTORY':'FULL_SCHEDULE_HISTORY',plannedWorkoutDays:plannedDays,routineAchievementPercent:percent,summary:weightStats(rows),cardioActiveMs:String(cardioMs),cardioWorkoutDays:String(new Set(periodSessions.filter(session => session.snapshot.state.cardioResults.some(item => item.status === 'COMPLETED')).map(session => session.workoutDate)).size),days:dates.map(date=>({date,weights:weightStats(rows.filter(r=>r.date===date)),cardioActiveMs:guide
+      ? String(periodSessions.filter(s=>s.workoutDate===date).reduce((sum,s)=>sum+Number(s.timing.cardioActiveMs),0)) : '0'})),exercises:definitions.map(e=>({standardExerciseId:e.id,name:e.name,weights:weightStats(rows.filter(r=>r.id===e.id))})),officialWorkoutMs,cardio:[]},hasCompletedWorkout:sessions.length>0,completedSessions:periodSessions.length,noPlannedWorkouts:plannedDays===0,effectiveWorkoutDays:effective,unknownPlanDays:unknown,unverifiableDays:0,plannedDays:dates.map((date,index)=>knownDays[index]??{date,status:'UNKNOWN',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',officialFraction:null}}),
     ...groups, plannedCardioMs: unknown ? null : String(knownDays.reduce((total, day) => total
      + (day?.plan?.cardioPlacements ?? []).reduce((sum, item) => sum + item.plan.targetSeconds * 1000, 0), 0)),
     cardioByKind:[...new Set(cardios.map(c=>c.kind))].map(kind=>{
@@ -257,7 +260,7 @@ export function reviewRecordSession(record:ReviewRecord):Session{
  const {session:s,endedAt}=record,at=new Date(endedAt).toISOString()
  const weights=s.weights.map(w=>({sessionExerciseId:w.id,setCount:w.sets.length,minReps:w.min,maxReps:w.max,manufacturerId:w.manufacturerId,loadType:w.loadType}))
  const cardio=s.cardio.map(c=>({sessionActivityId:c.id,plan:structuredClone(c.plan)}))
- return withPreviewAchievement({...scope,id:s.id,status:'FINISHED',version:'0',timingEditorStartedAt:null,recordCorrected:false,
+ return withPreviewAchievement({...reviewScope,id:s.id,status:'FINISHED',version:'0',timingEditorStartedAt:null,recordCorrected:false,
  timing:{officialWorkoutMs:String(endedAt-s.startedAt),knownWorkoutMs:String(endedAt-s.startedAt),timingStatus:'COMPLETE',observedWeightMs:null,nonPerformingMs:null,
  cardioActiveMs:String(s.cardio.reduce((ms,c)=>ms+(c.result?.activeMs??0),0))},startedAt:new Date(s.startedAt).toISOString(),workoutDate:record.workoutDate??new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(s.startedAt)),startedTimeZone:'Asia/Seoul',editorDeviceId:s.id,writerEpoch:'0',localRevision:'0',lastWorkoutSyncedAt:at,lastSnapshotSavedAt:at,initialPlan:structuredClone(s.initialPlan),endedAt:at,closedAt:at,deletedAt:null,completionAssessment:null,achievement:null,achievementDetails:[],
  snapshot:{state:{sessionExercises:[...s.weights.map(w=>({id:w.id,kind:'WEIGHT' as const,standardExerciseId:w.standardId})),...s.cardio.map(c=>({id:c.id,kind:'CARDIO' as const,standardExerciseId:null}))],appliedPlan:{schemaVersion:2,weightExercises:weights,cardioActivities:cardio},

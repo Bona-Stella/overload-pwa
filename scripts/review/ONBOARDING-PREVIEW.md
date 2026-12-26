@@ -256,3 +256,52 @@
 - 직접 기록이 없을 때는 종료 예시로 홈을 살펴볼 수 있다. 직접 수행 후에는 6단계 예시를 재생해도 홈에 직접 기록이 유지된다. 설명용 예시는 새 운동의 기존 세트 기록으로 사용하지 않는다. 기존 summary 주소의 초기 기록은 배정일·휴식일 검수 기준으로 유지한다. 홈 최근 목록은 최대 3건이고 전체 보기에서는 이 화면에서 수행한 이전 기록도 연다.
 - [기존 운동 보존](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-workout&scenario=preserve)에서 단계 완료·건너뛰기·ESC는 기존처럼 원래 화면으로 돌아간다. 두 세트를 직접 마치고 자유 수행으로 넘어가거나 종료 예시를 연 경우에는 검수 도구 → 기존 운동으로 돌아가기를 누른다. 체험 종료 후 요약과 홈에서도 가능하다. 여러 번 진입했다면 가장 최근에 보관한 운동부터 복귀한다.
 - 복귀는 임시 체험을 종료·기록하지 않는다. 저장하지 않은 체험을 떠나며 이미 종료한 기록은 유지한다. 휴식은 원래 종료 시각을 사용한다. 화면 새로고침, 시나리오 이동, 초기 상태 복원은 메모리 체험을 초기화한다. 실제 사용자 운동과 미전송 큐에는 연결하지 않는다.
+
+<a id="work03-c07"></a>
+## WORK 03-C-07 기록 탭 스팟라이트
+
+공통 UI Preview에서 **기록 탭 스팟라이트 가이드**를 선택합니다. 처음부터 보기에서는 이번 주 요약, 운동 분석, 최근 운동 한 건, 전체 보기를 차례로 확인합니다. 분석 네 곳과 상세, 전체 이력은 직접 열 수 있습니다. 화면 또는 브라우저 뒤로가기로 해당 단계에 돌아옵니다. 가로 화면에서는 강조 영역과 안내 말풍선을 각각 스크롤할 수 있습니다.
+
+- 기본 예시는 서울 기준 오늘의 가슴·삼두, 벤치 프레스 40kg × 11·8·9회와 별도 유산소, 부분 완료, 기준 미달, 이전 달 기록입니다. 성장 추적에는 승인 사건을 추가하지 않습니다.
+- 빈 상태나 기존 검색 결과에서 **검수 → 처음부터 다시 보기**로 가이드를 엽니다. 완료·건너뛰기·ESC 후 원본을 확인합니다. 보존 경로는 운동별 벤치 프레스를 선택한 상태입니다. 선택을 해제하면 원래의 이전 달이 나타납니다. 조회 실패에서는 주간 요약의 새로고침으로 복구합니다.
+- **직접 운동하고 기록 탭으로**에서 횟수를 조정하고 세트 완료와 휴식 종료를 반복합니다. 운동 종료 및 요약 → 홈으로 돌아가기 → 하단 기록 → 최근 기록 상세 → 기록으로 → 전체 보기 순으로 확인합니다. 직접 기록은 현재 문서의 메모리에만 남습니다. 홈의 **전체 보기**는 전체 운동 이력을 바로 엽니다. 상세에서 뒤로가면 이력으로, 이력에서 뒤로가면 홈으로 돌아옵니다.
+- **R01 진입 제한** · 일반·디로딩 진행 운동에서 하단 기록과 홈의 전체 보기를 각각 반복해서 누릅니다. 홈과 선택 탭을 유지하고 공통 안내 한 개만 표시합니다. 운동 이어가기에서 완료한 첫 세트, 42.5kg과 14회 초안, 메모 및 남은 휴식을 확인합니다.
+- **R01 환경설정** · 일반 기록의 주간 근육 계획에서 0세트 포함, 근육별 보기, 근성장 추천과 성장 모드를 설정합니다. 검수 → STEP 2 운동 분석에서 예시 값을 다르게 바꿉니다. 주간 근육 통계를 거쳐 계획을 다시 열면 예시 설정이 남습니다. 안내로 돌아와 완료·건너뛰기·ESC로 종료하면 원본 설정이 유지됩니다. 디로딩 계획에서는 근성장 추천이 표시되지 않습니다.
+- **검수** 또는 `Alt+Shift+P`로 단계 선택, 숨기기, 다시 표시, 초기 상태 복원 및 주소 복사를 사용합니다. 새로고침과 초기 상태 복원은 시나리오를 다시 만들며 직접 입력을 지웁니다. 실제 회원과 통신하거나 제품 안내를 자동으로 표시하지 않습니다.
+
+| 검수 상태 | PC · LAN HTTPS |
+|---|---|
+| 전체 검수 목록 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records) |
+| 01 처음부터 보기 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=start) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=start) |
+| 02 STEP 1 이번 주 요약 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=step-1) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=step-1) |
+| 03 STEP 2 운동 분석 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=step-2) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=step-2) |
+| 04 STEP 3 최근 운동 상세 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=step-3) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=step-3) |
+| 05 STEP 4 전체 보기 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=step-4) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=step-4) |
+| 06 운동 현황 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=activity) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=activity) |
+| 07 성장 추적 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=growth) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=growth) |
+| 08 주간 근육 계획 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=plan) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=plan) |
+| 09 주간 근육 통계 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=muscles) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=muscles) |
+| 10 최근 운동 기록 상세 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=detail) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=detail) |
+| 11 전체 운동 이력 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=history) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=history) |
+| 12 이전 달 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=previous) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=previous) |
+| 13 달력 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=calendar) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=calendar) |
+| 14 루틴별 검색 결과 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=routine) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=routine) |
+| 15 운동별 검색 결과 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=exercise) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=exercise) |
+| 16 검색 결과 상세 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=search-detail) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=search-detail) |
+| 17 첫 운동 전 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=empty) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=empty) |
+| 18 이번 주 수행 없음 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=planned) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=planned) |
+| 19 계획 없는 자유 운동 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=free) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=free) |
+| 20 과거 기록만 있음 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=past) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=past) |
+| 21 일반 기록 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=general) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=general) |
+| 22 같은 날 여러 운동 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=multi) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=multi) |
+| 23 디로딩 이력 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=deload) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=deload) |
+| 24 긴 이름과 다수 기록 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=many) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=many) |
+| 25 느린 조회 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=loading) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=loading) |
+| 26 조회 실패와 다시 시도 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=error) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=error) |
+| 27 대상 카드 누락 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=missing) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=missing) |
+| 28 완료 후 원본 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=complete) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=complete) |
+| 29 건너뛰기 후 원본 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=skip) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=skip) |
+| 30 이전 달과 검색 조건 보존 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=preserve) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=preserve) |
+| 31 일반 운동 중 진입 제한 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=active) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=active) |
+| 32 디로딩 중 진입 제한 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=active-deload) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=active-deload) |
+| 33 직접 운동하고 기록 탭으로 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-records&scenario=linked) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=spotlight-records&scenario=linked) |
