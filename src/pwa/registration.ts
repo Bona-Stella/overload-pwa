@@ -27,6 +27,10 @@ const policyKey = 'overload:app-version-policy'
 const appliedKey = 'overload:app-update-target'
 const cooperationKey = 'overload:cooperative-update'
 const checkInterval = 60_000
+const blockedRecheck = 5000
+const windowRetryInterval = 600_000
+// A slow connection can still be downloading. The Worker ends its own requests, so a failed install is reported at once.
+const installLimit = 120_000
 const recoveryEntry = typeof window !== 'undefined' && window.location.pathname === appRecoveryPath
 let state: State = { ready: false, version: 'unconfirmed', installable: false, latest: false, applying: false }
 let registration: ServiceWorkerRegistration | undefined
@@ -44,6 +48,7 @@ let automaticUpdate: { check: SafetyCheck; recovery?: RecoveryOptions } | undefi
 let automaticTimer: ReturnType<typeof setTimeout> | undefined
 let automaticProbe: Promise<UpdateBlock | undefined> | undefined
 let declinedRecovery: string | undefined
+let windowRetryAt = 0
 export function rememberWorkoutUpdateResume(workout: WorkoutResume | null) {
   if (workoutHandoff) workoutHandoff.resume = workout ? { userId: workout.userId, dataGeneration: workout.dataGeneration,
     id: workout.id, editorDeviceId: workout.editorDeviceId, writerEpoch: workout.writerEpoch } : undefined
@@ -78,7 +83,8 @@ function automaticCandidate() {
   const entry = automaticUpdate, policy = state.policy
   if (!entry || !policy || state.applying || state.cooperating
     || state.version !== 'current' || document.hidden || navigator.onLine === false
-    || state.kind === 'current' && !state.recoveryFrom) return
+    || state.kind === 'current' && !state.recoveryFrom
+    || state.kind !== 'required' && Date.now() < windowRetryAt) return
   const release = policy.latestVersion + '/' + policy.minimumSupportedVersion
   if (declinedRecovery === release) return
   return { entry, policy }
@@ -89,31 +95,35 @@ function probeAutomaticUpdate(): Promise<UpdateBlock | undefined> {
   const candidate = automaticCandidate()
   if (!candidate) return Promise.resolve(undefined)
   const { entry, policy } = candidate
+  let blocked: UpdateBlock | undefined
   automaticProbe = Promise.resolve().then(async () => {
     const current = automaticCandidate()
     if (!current || current.entry !== entry || current.policy !== policy) return
-    const blocked = await entry.check().catch(() => 'unknown' as const)
+    blocked = await entry.check().catch(() => 'unknown' as const)
     if (automaticUpdate !== entry || state.policy !== policy || state.applying || state.cooperating || document.hidden) return
     if (blocked && (state.kind !== 'required' || blocked === 'unknown' && !state.recoveryFrom)) return blocked
-    await applyUpdate(entry.check, entry.recovery, true)
+    blocked = await applyUpdate(entry.check, entry.recovery, true)
+    return blocked
   }).finally(() => {
     automaticProbe = undefined
-    scheduleAutomaticUpdate()
+    // Protected work usually lasts minutes. Reading its storage state continuously drains the device.
+    scheduleAutomaticUpdate(blocked ? blockedRecheck : undefined)
   })
   return automaticProbe
 }
 
-function scheduleAutomaticUpdate() {
+function scheduleAutomaticUpdate(delay = 800) {
   if (automaticTimer || automaticProbe || !automaticCandidate()) return
   automaticTimer = setTimeout(() => {
     automaticTimer = undefined
     void probeAutomaticUpdate()
-  }, 800)
+  }, delay)
 }
 
 export async function requestAppUpdate() {
   clearTimeout(automaticTimer)
   automaticTimer = undefined
+  windowRetryAt = 0
   await automaticProbe
   await checkUpdate(true)
   if (state.kind !== 'optional' || state.version !== 'current') return { latest: state.latest }
@@ -270,6 +280,7 @@ export function registerPwa() {
   })
   const recheck = (event: Event) => {
     if (document.hidden || navigator.onLine === false) return
+    windowRetryAt = 0
     const current = preparation
     if (current && navigator.serviceWorker.controller === current.worker) void commitPreparation(current, true)
     if (event.type === 'online' || state.issue === 'cooperation-blocked' || state.issue === 'other-windows') {
@@ -397,7 +408,7 @@ async function verifiedWorker(worker: ServiceWorkerRegistration, published: Rele
   const existing = await matchingInstalled()
   if (existing) return existing
   if (!worker.installing) await workerDeadline(worker.update())
-  for (let elapsed = 0; worker.installing && elapsed < 20_000; elapsed += 200) await wait(200)
+  for (const deadline = Date.now() + installLimit; worker.installing && Date.now() < deadline;) await wait(200)
   return matchingInstalled()
 }
 
@@ -594,7 +605,7 @@ export async function singleReleaseWindow() {
   } catch { return false }
 }
 
-export async function applyUpdate(checkSafety: SafetyCheck, recoveryOptions?: RecoveryOptions, automatic = false) {
+export async function applyUpdate(checkSafety: SafetyCheck, recoveryOptions?: RecoveryOptions, automatic = false): Promise<UpdateBlock | undefined> {
   if (!appVersion || state.applying || state.cooperating || workoutHandoff || !state.policy) return
   if (checking) await checking
   if (state.applying || state.cooperating || !state.policy) return
@@ -606,6 +617,8 @@ export async function applyUpdate(checkSafety: SafetyCheck, recoveryOptions?: Re
   const retryVersionRead = automatic || retry
   const fail = (issue: UpdateIssue, error?: unknown) => {
     if (issue === 'cooperation-blocked' || issue === 'workout' || issue === 'unsaved' || issue === 'unknown' || issue === 'other-windows') {
+      // An unanswered window pauses every responding one while it is asked. Do not repeat that each minute.
+      if (issue === 'cooperation-blocked') windowRetryAt = Date.now() + windowRetryInterval
       recordDiagnostic('pwa.update.deferred', 'pwa', issue === 'cooperation-blocked' ? 'OTHER_WINDOWS' : issue.toUpperCase().replace('-', '_'))
       set({ applying: false, version: 'failed', issue })
     } else {
@@ -675,6 +688,11 @@ export async function applyUpdate(checkSafety: SafetyCheck, recoveryOptions?: Re
           holdUpdateWrites(true)
         }
       }
+    }
+    if (blocked && automatic && state.kind !== 'required') {
+      // The app stayed usable during the download, so work may have started. The verified Worker waits for it.
+      set({ applying: false, version: 'current' })
+      return blocked
     }
     if (blocked) { fail(blocked); return }
     set({ version: 'updating' })

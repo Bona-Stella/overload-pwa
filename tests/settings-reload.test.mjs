@@ -118,6 +118,10 @@ test('PWA completes a claim of its existing controller even if the commit messag
   t => runSettingsBrowser(t, 'auto-claim-lost-commit'))
 test('PWA waits for deployment metadata to agree and then applies without another manual check', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-release-skew'))
+test('PWA stays usable across repeated releases and downloads only the changed files', { timeout: 115_000 },
+  t => runSettingsBrowser(t, 'auto-repeated-releases'))
+test('PWA asks a silent window once and updates after it closes', { timeout: 90_000 },
+  t => runSettingsBrowser(t, 'auto-silent-window'))
 test('A same-origin Common UI Preview does not block the common review app update', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-preview-window'))
 test('PWA reveals recoverable startup errors without clearing the workout generation fence', { timeout: 90_000 }, t => runSettingsBrowser(t, 'startup-generation'))
@@ -193,6 +197,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
   const releaseSkew = mode === 'auto-release-skew'
   const missingShell = mode === 'auto-missing-document' || mode === 'auto-missing-entry'
   const reviewPreviewWindow = mode === 'auto-preview-window'
+  const silentWindow = mode === 'auto-silent-window'
   const reviewGeneration = mode === 'review-generation'
   const optionalUpdate = mode === 'app-update-optional' || recoveryUpdate
   const editorWindowRecovery = mode === 'editor-window-recovery'
@@ -215,6 +220,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
   let activationStarted = false
   let assetUnavailable = failedAssetUpdate
   let failedAssetReads = 0
+  const shellReads = []
   let finishActivation
   const gates = new Map()
   const requests = []
@@ -613,11 +619,15 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
       if (releaseUnavailable) return res.writeHead(503).end()
     }
     if (path === '/app-recovery.html' && !url.searchParams.has('overload-release')) recoveryReads++
+    if (url.searchParams.has('overload-release')) {
+      shellReads.push({ directory: served, path })
+      if (path === '/index.html') await gates.get('shell')?.promise
+    }
     if (served === nextDirectory && assetUnavailable && path === '/index.html' && url.searchParams.has('overload-release')) {
       failedAssetReads++
       return res.writeHead(503).end()
     }
-    if ((workoutUpdate || resumeUpdate) && path === '/other-update-window') {
+    if ((workoutUpdate || resumeUpdate || silentWindow) && path === '/other-update-window') {
       return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><title>Second update client</title>')
     }
     if (reviewPreviewWindow && path === '/common-ui-preview.html') {
@@ -1369,7 +1379,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
     }
     if (updateMode) {
       await send('Network.setBypassServiceWorker', { bypass: false })
-      if (failedAssetUpdate || releaseSkew) await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      if (failedAssetUpdate || releaseSkew || silentWindow) await send('Page.addScriptToEvaluateOnNewDocument', { source: `
         const interval = window.setInterval.bind(window)
         window.setInterval = (callback, milliseconds, ...args) => interval(
           callback, milliseconds === 60_000 ? 1800 : milliseconds, ...args)
@@ -1445,6 +1455,76 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         await button('운동 종료')
         await until(() => evaluate(`!!document.querySelector('dialog[open]') && [...document.querySelectorAll('dialog[open] button')].some(b => b.textContent === '운동 종료' && !b.disabled)`), 'finish confirmation is available')
         assert.equal(await idbRequest('localWorkouts', 'count'), 1)
+        return
+      }
+
+      if (mode === 'auto-repeated-releases') {
+        const shells = () => evaluate("caches.keys().then(names => names.filter(name => name.startsWith('overload-static-shell-v1-')).length)")
+        // The growth screen loads its own script and stylesheet into the running document.
+        await button('기록', 'nav')
+        await button('성장 추적')
+        await until(() => evaluate(`!!document.querySelector('link[href*="GrowthPanel"]')`), 'growth screen adds its files to the document')
+        await openSettings()
+        await button('버전 확인', versionRow)
+        const lazyScreen = await until(() => evaluate(`(() => {
+          const row = document.querySelector('${versionRow}')
+          return row.querySelector('[data-feedback-icon="check"]') ? 'latest' : row.innerText.includes('오류 상세') ? 'failed' : ''
+        })()`), 'version check settles')
+
+        let release = hold('shell'), before = await evaluate('performance.timeOrigin')
+        served = nextDirectory
+        latestVersion = nextVersion
+        await button(lazyScreen === 'latest' ? '버전 확인' : '다시 확인', versionRow)
+          .catch(() => evaluate("window.dispatchEvent(new Event('online'))"))
+        await until(() => shellReads.some(read => read.directory === nextDirectory && read.path === '/index.html'), 'the next release is downloading')
+        await delay(1200)
+        const usableWhileDownloading = await evaluate("!document.querySelector('nav').closest('[inert]')")
+        release()
+        await afterNavigation(before)
+        await until(() => evaluate(`document.querySelector('meta[name=overload-release]')?.content === 'v${nextVersion}'`), 'the first release is running')
+        const unchangedFontDownloads = shellReads.filter(read => read.directory === nextDirectory && read.path.endsWith('.woff2')).length
+        await ready()
+        await openSettings()
+
+        const [major, minor, patch] = nextVersion.split('.').map(Number), lastVersion = [major, minor, patch + 1].join('.')
+        const lastDirectory = await fixtureRelease('next-' + lastVersion,
+          { ...overloadViteConfig({ command: 'build', mode: 'production' }, lastVersion), configFile: false })
+        before = await evaluate('performance.timeOrigin')
+        served = lastDirectory
+        latestVersion = lastVersion
+        await button('버전 확인', versionRow)
+        await afterNavigation(before)
+        await until(() => evaluate(`document.querySelector('meta[name=overload-release]')?.content === 'v${lastVersion}'`), 'the second release is running')
+        assert.deepEqual({ lazyScreen, usableWhileDownloading, unchangedFontDownloads, shells: await shells() },
+          { lazyScreen: 'latest', usableWhileDownloading: true, unchangedFontDownloads: 0, shells: 2 })
+        return
+      }
+
+      if (silentWindow) {
+        const { targetId } = await send('Target.createTarget', { url: `http://127.0.0.1:${server.address().port}/other-update-window`, background: true })
+        await evaluate(`(() => {
+          window.fixtureAttempts = 0
+          const post = ServiceWorker.prototype.postMessage
+          ServiceWorker.prototype.postMessage = function(message, ...rest) {
+            if (message.type.startsWith('COOPERATE_')) window.fixtureAttempts++
+            return post.call(this, message, ...rest)
+          }
+        })()`)
+        const before = await evaluate('performance.timeOrigin')
+        served = nextDirectory
+        latestVersion = nextVersion
+        await until(() => evaluate('window.fixtureAttempts === 1'), 'the other window is asked')
+        await until(() => evaluate("!document.querySelector('nav').closest('[inert]')"), 'the app is usable again after the unanswered request')
+        const reads = releaseReads
+        await until(() => releaseReads >= reads + 2, 'later version checks continue')
+        await delay(1200)
+        assert.equal(await evaluate('window.fixtureAttempts'), 1)
+        assert.equal(await evaluate('performance.timeOrigin'), before)
+        await send('Target.closeTarget', { targetId })
+        await until(async () => !(await send('Target.getTargets')).targetInfos.some(target => target.targetId === targetId), 'the other window has closed')
+        await evaluate("window.dispatchEvent(new Event('focus'))")
+        await afterNavigation(before)
+        await until(() => evaluate(`document.querySelector('meta[name=overload-release]')?.content === 'v${nextVersion}'`), 'returning to the app applies the release')
         return
       }
 
@@ -1571,7 +1651,13 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         }
         if (protectedWorkout) {
           await until(() => textIs('업데이트'), 'latest release detected while START is pending')
-          await delay(1200)
+          await evaluate(`(() => {
+            window.fixtureReads = 0
+            const open = IDBFactory.prototype.open
+            IDBFactory.prototype.open = function(...args) { window.fixtureReads++; return open.apply(this, args) }
+          })()`)
+          await delay(3000)
+          assert.ok(await evaluate('window.fixtureReads') <= 1, 'protected work is not read continuously')
           assert.deepEqual(await idbRequest('startAttempts', 'get', key), pendingStart)
           assert.equal(await evaluate('performance.timeOrigin'), before)
           // Simulate the existing START flow resolving its durable request.

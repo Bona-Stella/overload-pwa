@@ -85,7 +85,7 @@ export function AppUpdateBoundary({ children, checkSafety, recovery }: {
     resolve?.(confirmed)
   }
   return <><AppUpdateView state={{ ...state, prompt: false }} currentVersion={state.recoveryFrom ?? appVersion} revealStartup
-    onApply={() => applyUpdate(resume => safety.current(false, resume), recovery && { check: recovery, confirm })}>
+    onApply={async () => { await applyUpdate(resume => safety.current(false, resume), recovery && { check: recovery, confirm }) }}>
     {children}
   </AppUpdateView>
   {discard && <ActionDialog open kind="destructive" title="이 기기의 작업을 지우고 업데이트할까요?"
@@ -153,7 +153,7 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
     {!required && <Button pending={pending} onClick={onDismiss}>나중에</Button>}
   </div>
   return <>
-    <div hidden={required} inert={required || state.cooperating || state.applying && !state.prompt}>
+    <div hidden={required} inert={required || state.cooperating || state.applying && state.version === 'updating' && !state.prompt}>
       {children}
     </div>
     {state.cooperating && !state.applying && <div className={styles.cooperationNotice}>

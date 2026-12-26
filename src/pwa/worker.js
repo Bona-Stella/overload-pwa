@@ -20,25 +20,40 @@ function diagnostic(code) {
     for (const client of clients) client.postMessage({ type: 'OVERLOAD_DIAGNOSTIC', code })
   }).catch(() => {})
 }
-async function verifiedAsset(asset) {
-  let response, bytes
+async function matchesBuild(response, asset) {
+  const digest = await crypto.subtle.digest('SHA-256', await response.clone().arrayBuffer())
+  return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('') === asset.sha256
+}
+async function verifiedAsset(asset, limit = 15_000) {
+  let response, matches
   try {
     response = await fetch(asset.path + '?overload-release=' + shell.id, {
-      credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15_000),
+      credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(limit),
     })
     if (!response.ok || response.type === 'opaque') throw Error('App shell unavailable')
-    bytes = await response.clone().arrayBuffer()
+    matches = await matchesBuild(response, asset)
   } catch (error) {
     diagnostic('ASSET')
     throw error
   }
-  const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), n => n.toString(16).padStart(2, '0')).join('')
-  if (digest !== asset.sha256) {
+  if (!matches) {
     diagnostic('HASH')
     throw Error('App shell differs from this build')
   }
   return response
 }
+/** Fonts and images rarely change between releases. Reuse the installed bytes after the same digest check. */
+async function installedAsset(asset, shells) {
+  // Documents are always downloaded because their response headers carry the current security policy.
+  if (asset.path.endsWith('.html')) return
+  for (const name of shells) {
+    try {
+      const response = await caches.match(asset.path, { cacheName: name })
+      if (response && await matchesBuild(response, asset)) return response
+    } catch { /* The published file is still available. */ }
+  }
+}
+const otherShells = async () => (await caches.keys()).filter(name => name.startsWith(prefix) && name !== cacheName)
 async function compatibleDatabase() {
   // Abort creation when no database exists. The Worker only reads existing stores.
   return new Promise((resolve, reject) => {
@@ -59,9 +74,10 @@ async function compatibleDatabase() {
 self.addEventListener('install', event => event.waitUntil((async () => {
   try { await compatibleDatabase() }
   catch (error) { await diagnostic('INSTALL'); throw error }
-  const verified = []
+  const verified = [], shells = (await otherShells().catch(() => [])).reverse()
   for (let index = 0; index < publicAssets.length; index += 6) {
-    verified.push(...await Promise.all(publicAssets.slice(index, index + 6).map(async asset => [asset.path, await verifiedAsset(asset)])))
+    verified.push(...await Promise.all(publicAssets.slice(index, index + 6).map(async asset =>
+      [asset.path, await installedAsset(asset, shells) ?? await verifiedAsset(asset, 60_000)])))
   }
   try {
     const cache = await caches.open(cacheName)
@@ -73,14 +89,16 @@ self.addEventListener('install', event => event.waitUntil((async () => {
 })()))
 async function activateShell(claim) {
   await compatibleDatabase()
-  const superseded = (await caches.keys()).filter(name => name.startsWith(prefix) && name !== cacheName)
+  const superseded = await otherShells()
   const cache = await caches.open(cacheName)
   const cooperating = await cache.match(cooperationKey)
   if (claim || cooperating) await self.clients.claim()
   // Chromium can switch controllers even if activate.waitUntil rejects. Persist completion across Worker restarts.
   await cache.put(activationKey, new Response(null, { status: 204 }))
   // Cleanup is best effort, after the new shell is usable. Workout IndexedDB is outside this cache namespace.
-  if (!cooperating) await Promise.allSettled(superseded.map(async name => caches.delete(name)))
+  // Other windows can still run the previous release until they reopen. Older ones are no longer in use.
+  if (cooperating) superseded.pop()
+  await Promise.allSettled(superseded.map(async name => caches.delete(name)))
   return cooperating
 }
 self.addEventListener('activate', event => {
