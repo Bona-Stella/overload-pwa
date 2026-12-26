@@ -1,5 +1,8 @@
 export type SpotlightStep = {
+  fixed?: boolean
   target: string
+  secondary?: string
+  includePrevious?: string
   panel?: string
   group?: string
   radius?: number
@@ -17,7 +20,7 @@ function bounds(target: HTMLElement, panel: HTMLElement | null) {
   return new DOMRect(x, y, Math.max(base.right, list.right) - x, Math.max(base.bottom, list.bottom) - y)
 }
 
-export function positionGuide(target: HTMLElement, panel: HTMLElement | null, layer: HTMLElement, card: HTMLElement, tabs: HTMLElement | null, group?: string) {
+export function positionGuide(target: HTMLElement, panel: HTMLElement | null, layer: HTMLElement, card: HTMLElement, tabs: HTMLElement | null, group?: string, fixed?: boolean, secondary?: HTMLElement | null, includePrevious?: string) {
   const viewport = window.visualViewport
   const safe = getComputedStyle(layer)
   const top = (viewport?.offsetTop ?? 0) + parseFloat(safe.paddingTop) + 8
@@ -33,8 +36,20 @@ export function positionGuide(target: HTMLElement, panel: HTMLElement | null, la
     const room = bottom - top - target.offsetHeight - card.offsetHeight - gap - 8
     panel.style.setProperty('--spot-panel-limit', Math.max(80, room) + 'px')
   }
-  let rect = bounds(target, panel)
-  card.style.maxHeight = Math.max(80, bottom - top - rect.height - gap - 8) + 'px'
+  const previous = target.previousElementSibling
+  const included = includePrevious && previous instanceof HTMLElement && previous.matches(includePrevious) ? previous : panel
+  let rect = bounds(target, included)
+  // The card may overlay a dimmed dock. The input and its 7px cutout must never do so.
+  const stage = fixed === undefined ? null : layer.closest('[data-guide-step]')
+  const header = stage?.querySelector('[data-keyboard-header]')
+  const footer = stage?.querySelector('[data-workout-phase-footer]')
+  const upper = Math.max(top, (header?.getBoundingClientRect().bottom ?? 0) + 8)
+  const lower = Math.min(bottom, (footer?.getBoundingClientRect().top ?? Infinity) - 8)
+  const docked = !!header && !!footer && !fixed
+  const preferAbove = docked && (!!secondary || bottom - top < 440 || rect.bottom + gap + 180 > bottom)
+  const space = fixed ? rect.top - top : docked ? (preferAbove ? lower - top : bottom - upper) - rect.height
+    : bottom - top - rect.height - 8
+  card.style.maxHeight = Math.max(fixed || docked ? 72 : 80, space - gap - (docked ? 1 : 0)) + 'px'
   const height = card.offsetHeight
   if (group && !panel) {
     // Reserve only the extra room required by enlarged text above the first option.
@@ -43,19 +58,28 @@ export function positionGuide(target: HTMLElement, panel: HTMLElement | null, la
     if (stage && first) {
       const start = first.getBoundingClientRect().top + scrollY - (parseFloat(stage.style.paddingTop) || 0)
       stage.style.paddingTop = Math.max(0, Math.ceil(top + gap + height - start)) + 'px'
-      rect = bounds(target, panel)
+      rect = bounds(target, included)
     }
   }
-  const above = (!!group && !panel || rect.bottom + gap + height > bottom) && rect.top - gap - height >= top - 0.5
-  const minY = top + (above ? gap + height : 8)
-  const maxY = bottom - rect.height - (above ? 8 : gap + height)
+  const above = fixed || preferAbove || !docked && (!!group && !panel || rect.bottom + gap + height > bottom) && rect.top - gap - height >= top - 0.5
+  const minY = Math.max(upper, top + (above ? gap + height : 8))
+  const maxY = Math.min(lower, bottom - (above ? 8 : gap + height)) - rect.height
   const shift = rect.top - Math.max(minY, Math.min(rect.top, maxY))
-  if (Math.abs(shift) >= 1) {
+  if (!fixed && Math.abs(shift) >= 1) {
     window.scrollBy({ top: shift, behavior: 'instant' })
-    rect = bounds(target, panel)
+    rect = bounds(target, included)
+  }
+  if (secondary) {
+    const other = secondary.getBoundingClientRect()
+    // Split the two shadows in the gap above the fixed action, so the rest stays dimmed once.
+    const split = Math.round((other.top + rect.bottom) / 2)
+    for (const [key, value] of Object.entries({
+      x: other.left - 7, y: other.top - 7, w: other.width + 14, h: other.height + 14,
+      lower: rect.bottom + 7 - split, upper: split - other.top + 7,
+    })) layer.style.setProperty('--second-' + key, value + 'px')
   }
   const x = Math.max(left, Math.min(right - width, rect.left + (rect.width - width) / 2))
-  const y = above ? rect.top - gap - height : rect.bottom + gap
+  const y = above ? rect.top - gap - card.offsetHeight : rect.bottom + gap
   // Keep the standard inset for wide controls. Point into a narrow, offset target.
   const arrow = x + 46 < rect.left || x + 46 > rect.right ? rect.left + rect.width / 2 - x : 46
   layer.dataset.side = above ? 'above' : 'below'

@@ -33,20 +33,21 @@ export function SpotlightReveal() {
   return <div className={styles.reveal} aria-hidden="true" />
 }
 
-function restrictBackground(stage: HTMLElement, target: HTMLElement | null, tabs: HTMLElement | null) {
+function restrictBackground(stage: HTMLElement, target: HTMLElement | null, tabs: HTMLElement | null, second: HTMLElement | null) {
   const blocked: HTMLElement[] = []
   const block = (node: HTMLElement) => {
     if (!node.inert) { node.inert = true; blocked.push(node) }
   }
   if (tabs) block(tabs)
-  let branch: HTMLElement | null = target
-  while (branch !== stage) {
-    const parent: HTMLElement = branch?.parentElement ?? stage
+  const visit = (parent: HTMLElement) => {
     for (const child of parent.children) {
-      if (child instanceof HTMLElement && child !== branch && !child.classList.contains(styles.mount)) block(child)
+      if (!(child instanceof HTMLElement) || child instanceof HTMLDialogElement || child.classList.contains(styles.mount)) continue
+      if (child === target || child === second) continue
+      if (child.contains(target) || child.contains(second)) visit(child)
+      else block(child)
     }
-    branch = parent
   }
+  visit(stage)
   return () => blocked.forEach(node => { node.inert = false })
 }
 
@@ -92,6 +93,7 @@ function SpotlightLayer({ steps, step, hidden, returnReady, onStep, onClose, not
     const tools = shell?.querySelector<HTMLElement>('[data-guide]')
     let target: HTMLElement | null = null
     let panel: HTMLElement | null = null
+    let second: HTMLElement | null = null
     let interactive: HTMLElement | null = null
     let release: (() => void) | undefined
     const measure = () => {
@@ -100,13 +102,19 @@ function SpotlightLayer({ steps, step, hidden, returnReady, onStep, onClose, not
       const expanded = item.panel && next?.querySelector<HTMLElement>(item.panel)
       const list = expanded && expanded.getClientRects().length ? expanded : null
       const allowed = !list && item.group ? next?.closest<HTMLElement>(item.group) ?? next : next
-      if (next !== target || allowed !== interactive || !release) {
+      const action = next && item.secondary ? stage.querySelector<HTMLElement>(item.secondary) : null
+      const secondary = action?.getClientRects().length ? action : null
+      if (next !== target || allowed !== interactive || secondary !== second || !release) {
+        if (second) resize.unobserve(second)
+        second = secondary
+        if (second) resize.observe(second)
+        overlay.toggleAttribute('data-paired', !!second)
         interactive = allowed
         release?.()
         if (target) resize.unobserve(target)
         target = next
         if (target) resize.observe(target)
-        release = restrictBackground(stage, interactive, tabs)
+        release = restrictBackground(stage, interactive, tabs, second)
         overlay.toggleAttribute('data-missing', !target)
         if (!target) {
           card.style.removeProperty('width')
@@ -122,12 +130,12 @@ function SpotlightLayer({ steps, step, hidden, returnReady, onStep, onClose, not
       }
       if (target && !hidden) {
         const anchor = panel?.closest<HTMLElement>('[data-dropdown="action"], [data-dropdown="value"]') ?? target
-        positionGuide(anchor, panel, overlay, card, tabs, item.group)
+        positionGuide(anchor, panel, overlay, card, tabs, item.group, item.fixed, second, item.includePrevious)
       }
       showOverflow()
     }
     const resize = new ResizeObserver(measure)
-    for (const node of [stage, card, tabs]) if (node) resize.observe(node)
+    for (const node of [stage, card, tabs, ...stage.querySelectorAll('[data-keyboard-header], footer')]) if (node) resize.observe(node)
     const changes = new MutationObserver(measure)
     changes.observe(stage, { childList: true, subtree: true, attributes: true,
       attributeFilter: ['hidden', 'data-open', 'data-placement', 'class', 'data-click-action', 'data-spot-target'] })
@@ -186,6 +194,7 @@ function SpotlightLayer({ steps, step, hidden, returnReady, onStep, onClose, not
 
   return <div ref={layer} className={styles.layer} data-leaving={leaving ? fadeOnly ? 'fade' : 'cover' : undefined}>
     <div className={styles.spot} style={{ borderRadius: item.radius }} data-spotlight aria-hidden="true"><i /></div>
+    {item.secondary && <div className={styles.spot + ' ' + styles.secondary} style={{ borderRadius: item.radius }} aria-hidden="true"><i /></div>}
     <GuideBubble item={item} step={step} count={steps.length} notice={notice} onMove={setDestination} />
   </div>
 }

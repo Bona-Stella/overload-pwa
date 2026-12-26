@@ -31,9 +31,9 @@ import type { ReviewCardio, ReviewRecord, ReviewSession, ReviewWeight } from './
 
 type Modal = 'weight' | 'list' | 'add' | 'replace' | 'cardio' | 'end' | 'remove' | 'undo-cardio' | { undo: number }
 
-export function WorkoutReview({ session, onChange, onHome, onEnd, history, alerts, shortRest, audio, records = [], hiddenRecommendations, onDismissRecommendation, estimate = false, weightPreparation = false, showReviewNote = true }: {
+export function WorkoutReview({ session, onChange, onHome, onEnd, history, alerts, shortRest, audio, records = [], hiddenRecommendations, onDismissRecommendation, estimate = false, weightPreparation = false, showReviewNote = true, training = false, guided = false, replayFirst, onRestChange }: {
   session: ReviewSession; onChange: (session: ReviewSession) => void; onHome: () => void
-  estimate?: boolean; weightPreparation?: boolean; showReviewNote?: boolean
+  training?: boolean; guided?: boolean; replayFirst?: () => void; onRestChange?: (active: boolean) => void; estimate?: boolean; weightPreparation?: boolean; showReviewNote?: boolean
   onEnd: (endedAt: number) => void; history: Session[]; records?: ReviewRecord[]; hiddenRecommendations:ReadonlySet<string>; onDismissRecommendation:(key:string)=>void; alerts: RestAlerts; shortRest: boolean; audio: ReturnType<typeof useRestAudio>
 }) {
   const [modal, setModal] = useState<Modal | null>(null)
@@ -63,13 +63,22 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
   const preparing = weightPreparation && !!weight && !weight.started && !doneCount(weight)
   const nextSet = weight?.sets.find(s => !s.result)
   useLayoutEffect(() => {
-    if (!completedScroll || completedScroll.exerciseId !== currentId || completedScroll.starting && preparing) return
+    if (guided || !completedScroll || completedScroll.exerciseId !== currentId || completedScroll.starting && preparing) return
     const frame = requestAnimationFrame(() => {
       revealWorkingWeight(clockRef.current, completedScroll.top, completedScroll.starting)
       setCompletedScroll(null)
     })
     return () => cancelAnimationFrame(frame)
-  }, [completedScroll, currentId, preparing])
+  }, [completedScroll, currentId, preparing, guided])
+  // Protect the replacement CTA from the tap that ended rest, including natural expiry.
+  const resting = useRef(false)
+  const protectUntil = useRef(0)
+  useLayoutEffect(() => {
+    if (training && resting.current && !remaining) protectUntil.current = reviewClock() + 275
+    resting.current = remaining > 0
+    onRestChange?.(resting.current)
+  }, [training, remaining, onRestChange])
+  const protectedTap = () => training && reviewClock() < protectUntil.current
   const rest = weight?.rest
   const restStarted = weight?.sets.find(set => set.id === rest?.slot)?.result?.at
   const intervalId = rest && weight ? `${weight.id}:${rest.slot}:${restStarted}` : null
@@ -95,19 +104,20 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
     close()
     return id !== currentId
   }
-  const finish = () => onEnd(reviewClock())
+  const finish = () => { if (!protectedTap()) onEnd(reviewClock()) }
   const requestEnd = () => allDone || session.deload ? finish() : setModal('end')
   const complete = (id: number) => {
-    if (!weight || preparing) return
+    if (!weight || preparing || protectedTap()) return
     const set = weight.sets.find(s => s.id === id)
     if (!set) return
     const at = reviewClock()
     if (restRemaining(weight, at)) return
     try {
       const updated = finishSet(session, weight, set, at, shortRest || alerts.testMode, alerts.middleAt)
-      audio.unlock()
+      if (training) protectUntil.current = reviewClock() + 275
+      else audio.unlock()
       onChange(updated); setNow(at); setIssue('')
-      if (updated.currentId === weight.id) setCompletedScroll({ exerciseId: weight.id, top: window.scrollY })
+      if (!guided && updated.currentId === weight.id) setCompletedScroll({ exerciseId: weight.id, top: window.scrollY })
     } catch (error) {
       setIssue((error instanceof Error ? error.message : '입력값을 확인해 주세요.') + ' 중량과 반복 횟수를 확인해 주세요.')
     }
@@ -177,7 +187,7 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
     actions = <Button variant="primary" className={flow.editClose} onClick={() => setEditing(false)}>편집 닫기</Button>
   } else if (weight && preparing) {
     actions = <Button variant="primary" className={flow.startExercise} onClick={() => {
-      setCompletedScroll({ exerciseId: weight.id, top: window.scrollY, starting: true })
+      if (!guided) setCompletedScroll({ exerciseId: weight.id, top: window.scrollY, starting: true })
       updateWeight({ ...weight, started: true })
       setMemoOpen(value => ({ ...value, [weight.id]: false }))
     }}>운동 시작하기</Button>
@@ -185,15 +195,16 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
     actions = <RestActions remaining={remaining} flash={visual.bottom}
       onEnd={() => {
         const at = reviewClock()
+        if (protectedTap()) return
         audio.stop()
         updateWeight({ ...weight, rest: undefined })
         setNow(at)
       }}
       onExtend={() => {
-        if (weight.rest && weight.rest.ends > reviewClock()) updateWeight({ ...weight, rest: { ...weight.rest, ends: weight.rest.ends + 30000 } })
+        if (!protectedTap() && weight.rest && weight.rest.ends > reviewClock()) updateWeight({ ...weight, rest: { ...weight.rest, ends: weight.rest.ends + 30000 } })
       }} />
   } else if (weight && nextSet) {
-    actions = <Button variant="primary" onClick={() => complete(nextSet.id)}>{nextSet.id}세트 완료</Button>
+    actions = <Button variant="primary" onClick={replayFirst ?? (() => complete(nextSet.id))}>{nextSet.id}세트 완료</Button>
   } else if (weight) {
     actions = <>
       {weightsDone ? finalActions : <Button variant="primary" onClick={() => next && go(next)}>다음 종목으로</Button>}</>
@@ -230,7 +241,7 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
     const showMemo = memoOpen[exercise.id] ?? preparingWeight
     return <>
       {weight && <WeightFocus preview={preview} weight={weight} position={at + 1} deload={session.deload} preparing={preparingWeight}
-        completionProtected={preparingWeight && !editing} memoOpen={showMemo}
+        approvalNote={training ? '승인 요청 예시' : undefined} completionProtected={preparingWeight && !editing} memoOpen={showMemo}
         onMemoToggle={weightPreparation ? () => setMemoOpen(value => ({ ...value, [exercise.id]: !showMemo })) : undefined}
         memoContent={<MemoEditor text={weight.memo} readOnly={preview} status="검수용 메모" onChange={preview ? undefined : memo => updateWeight({ ...weight, memo })} />} onAddSet={() => updateWeight(addSet(weight))}
         description={exerciseDescription(sessionExercises.find(e => e.id === weight.standardId) ?? { id: weight.standardId, name: weight.name, aliases: [] })}
@@ -282,10 +293,19 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
         equipment: equipmentLabel(weight, manufacturers) }
         : { name: activity!.plan.name, target: '목표 ' + cardioPlanLabel(activity!.plan) }} /> : renderExercise(index)}
     </WorkoutFrame>
-    {modal === 'weight' && weight && <WeightChange weight={weight} progressionAllowed={!session.deload && weight.approved !== null}
+    {modal === 'weight' && weight && <WeightChange weight={weight} progressionNote={training ? '승인 요청 예시이며 실제 루틴과 승인 중량은 바뀌지 않아요.' : undefined}
+      progressionAllowed={!session.deload && weight.approved !== null && (!training || session.initialPlan.weightExercises.some(
+        source => source.sessionExerciseId === weight.id && source.sourcePlacementId && source.manufacturerId === weight.manufacturerId))}
       onSave={(value, mode) => {
         const historyAtWeight = previousSets(history, weight.standardId, weight, value)
-        updateWeight(changeWeight(weight, value, mode, historyAtWeight)); setIssue(''); close()
+        const changed = changeWeight(weight, value, mode, historyAtWeight)
+        if (training) {
+          changed.approved = weight.approved
+          changed.sets = changed.sets.map((set, i) => weight.sets[i].repsInitial || set.result ? set : {
+            ...set, repsInitial: false, draft: { ...set.draft, reps: weight.sets[i].draft.reps },
+          })
+        }
+        updateWeight(changed); setIssue(''); close()
       }} onClose={close} />}
     {modal === 'list' && <ExerciseList
       weights={weights.map(w => ({ ...w, status: `${doneCount(w)}/${w.sets.length}세트 완료` }))}

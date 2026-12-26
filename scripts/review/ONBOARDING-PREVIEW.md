@@ -212,3 +212,47 @@
 | 11-09 | 조회 실패 후 재시도 성공 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=onboarding&scenario=retry-succeeded) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=onboarding&scenario=retry-succeeded) |
 | 11-10 | 다른 기기 운동 종료 전후 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=onboarding&scenario=remote-workout-ended) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=onboarding&scenario=remote-workout-ended) |
 | 11-11 | 다른 기기 기록 삭제·정정 전후 | [PC](http://127.0.0.1:4175/common-ui-preview.html?fixture=onboarding&scenario=remote-workout-corrected) · [LAN](https://192.168.0.3:4176/common-ui-preview.html?fixture=onboarding&scenario=remote-workout-corrected) |
+
+<a id="work03-c06"></a>
+## WORK 03-C-06 운동 수행 스팟라이트 가이드
+
+[검수 목록](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-workout) · [처음부터](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-workout&scenario=start) · [홈에서 연결](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-workout&scenario=linked)
+
+같은 경로를 신뢰 CA가 적용된 공통 LAN HTTPS 4176에서도 연다. 로그인 없이 `scenario` 값으로 진입한다. 검수 손잡이 또는 Alt+Shift+P에서 단계 이동, 숨김·표시, 다시 재생, 초기화, 주소 복사, 일반 운동 비교 및 종료 임박 재현을 선택한다. 직접 주소는 시나리오의 초기 조건을 재현한다. 입력을 URL에 저장하지 않는다.
+
+| 검수 범위 | scenario |
+|---|---|
+| 첫 화면과 단계별 진입 | start, step-1, step-2, step-3, step-4, step-5, step-6 |
+| 입력 | weight, today, wheel, direct |
+| 첫 세트와 휴식 | first-set, rest-10, rest-end, extended, manual, expired |
+| 종료와 원본 복원 | last, partial, summary, complete, skip, preserve |
+| 연결·마지막 세트·종목 이동·자유 체험 | linked, last-ready, multiple, practice |
+
+- 기본값은 가슴·삼두 벤치 프레스 40kg, 8~12회 × 3세트다. 기존 기록은 비워 두며 최초 횟수는 기존 계산값 10회다. 중량 변경과 승인 요청은 메모리에서만 시연한다. 직접 입력은 기존 1~999회 검증을 사용한다.
+- 단계 이동은 저장 명령을 호출하지 않는다. 1단계 시작과 4단계 세트 완료를 직접 누르면 다음 안내로 이어진다. 4단계에서 다음을 누른 경우에는 별도 예시 휴식을 보여 준다. 5단계에서 휴식이 끝나면 직접 수행의 첫 미완료 세트로 돌아간다. 2세트를 직접 완료하면 안내를 벗어나 연속 수행한다. 6단계의 종료 버튼은 별도의 전체 완료 예시로 요약을 연다. 일반 수행의 부분 종료에서는 확인 후 완료한 기록만 요약한다.
+- 완료·건너뛰기·ESC는 원본으로 돌아간다. 모달이 있으면 모달이 먼저 닫힌다. 숨김은 표시만 바꾼다. `preserve`는 1세트 완료와 미전송 표식, 2세트 42.5kg·14회 초안, 메모 및 고정 종료 시각을 가진 합성 원본이다. 새로고침은 선택한 시나리오를 다시 만든다. 실제 미전송 큐와 계정 저장소를 열지 않는다.
+- `linked`에서 홈 3단계의 운동 시작 → 준비운동 완료 → 운동 시작하기 → 중량·횟수 확인 → 1세트 직접 완료 → 휴식 종료 → 2세트 직접 완료 → 휴식 종료 → 3세트 직접 완료 → 운동 종료 및 요약 → 홈으로 돌아가기를 확인한다. 실기기 알림, 오디오, API 저장은 검수 범위에 포함하지 않는다.
+
+<a id="work03-c06-r01"></a>
+### WORK 03-C-06-R01 검수 경로와 상태 복원
+
+기존 27개 주소를 그대로 사용한다. 추가 조건은 [11초부터 실제 휴식](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-workout&scenario=first-set&remaining=11), [배정일 요약](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-workout&scenario=summary&plan=assigned), [명시적 휴식일 요약](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-workout&scenario=summary&plan=rest)으로 재현한다. 11초 조건은 초기 종료 시각만 조정한다.
+
+| 조작 | 기대 결과 |
+|---|---|
+| 직접 1세트 완료 후 수동 종료 또는 자연 만료 | STEP 5에서 2세트 입력과 하단 완료 버튼이 함께 열린다. 증감·휠·직접 입력을 사용한다. |
+| 4단계 다음으로 예시 휴식 진입 | 설명용 1세트를 버리고 기존 1세트 입력 초안으로 돌아간다. 이를 직접 완료하면 실제 체험의 휴식이 시작된다. |
+| 5→6→5 또는 이전 단계에서 1세트 재완료 시도 | 직접 완료한 값, 이후 입력과 종료 시각을 보존한다. 종료 예시는 수행 기록에 추가하지 않는다. |
+| 40kg으로 11·8·9회 수행 | 총 1,120kg과 세트별 값 확인 후 홈으로 돌아간다. 최근 기록을 열고 다른 루틴을 선택해 다시 운동할 수 있다. |
+| 미완료 종료 | 실제 수행이 있으면 기록 안내와 최근 목록에 반영한다. 수행이 전혀 없으면 해당 세션을 최근 목록과 당일 수행에서 제외한다. |
+| 검수 도구 | 현재 단계 다시 보기는 초안을 유지한다. 처음부터 다시 보기는 새 체험을 연다. 초기 상태로 복원은 직접 주소의 조건을 다시 만든다. 진행 운동·요약·홈에서 가이드를 열고 건너뛰거나 완료하면 직전 화면으로 돌아간다. |
+
+운동 종료 시 당일 임시 선택은 해제된다. 주간 일정이 없는 날의 기록 안내와 적용 일정의 명시적 휴식일 안내, 기본 계획의 달성 결과는 제품 홈이 판정한다. 6단계의 종료 예시는 직접 기록과 분리하며 R02의 복귀 규칙을 따른다. 주간 일정 설정은 별도 루틴 검수 화면에서 연다.
+
+<a id="work03-c06-r02"></a>
+### WORK 03-C-06-R02 기록 출처 및 기존 운동으로 돌아가기
+
+- [STEP 6](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-workout&scenario=step-6)에서 운동 종료 및 요약을 누른 뒤 홈에서 다른 루틴을 골라 직접 운동한다. 한 세트 완료 후 종료하면 부분 종료, 전체 완료 후 종료하면 직접 체험으로 표시한다. 기존 상세를 다시 열어도 원래 출처와 종료 시각을 사용한다.
+- 직접 기록이 없을 때는 종료 예시로 홈을 살펴볼 수 있다. 직접 수행 후에는 6단계 예시를 재생해도 홈에 직접 기록이 유지된다. 설명용 예시는 새 운동의 기존 세트 기록으로 사용하지 않는다. 기존 summary 주소의 초기 기록은 배정일·휴식일 검수 기준으로 유지한다. 홈 최근 목록은 최대 3건이고 전체 보기에서는 이 화면에서 수행한 이전 기록도 연다.
+- [기존 운동 보존](http://127.0.0.1:4175/common-ui-preview.html?fixture=spotlight-workout&scenario=preserve)에서 단계 완료·건너뛰기·ESC는 기존처럼 원래 화면으로 돌아간다. 두 세트를 직접 마치고 자유 수행으로 넘어가거나 종료 예시를 연 경우에는 검수 도구 → 기존 운동으로 돌아가기를 누른다. 체험 종료 후 요약과 홈에서도 가능하다. 여러 번 진입했다면 가장 최근에 보관한 운동부터 복귀한다.
+- 복귀는 임시 체험을 종료·기록하지 않는다. 저장하지 않은 체험을 떠나며 이미 종료한 기록은 유지한다. 휴식은 원래 종료 시각을 사용한다. 화면 새로고침, 시나리오 이동, 초기 상태 복원은 메모리 체험을 초기화한다. 실제 사용자 운동과 미전송 큐에는 연결하지 않는다.

@@ -15,7 +15,7 @@ export type ToolAction = keyof typeof actions
 export function ReviewTools<T extends number>({ scenario, reset, list, previous, next, available, onAction, tierButtons, guide }: {
   scenario: OnboardingScenario; reset: (motion: boolean) => void; list: () => void; previous?: () => void; next?: () => void
   available: ToolAction[]; onAction: (action: ToolAction) => void; tierButtons: ReactNode
-  guide?: { steps: readonly { step: T; label: string }[]; address?: string; compare?: ReactNode; step: T | null; hidden: boolean; show: (step: T) => void; toggle: () => void }
+  guide?: { restart?: () => void; restoreWorkout?: () => void; steps: readonly { step: T; label: string }[]; address?: string; compare?: ReactNode; step: T | null; hidden: boolean; show: (step: T) => void; toggle: () => void }
 }) {
   const [open, setOpen] = useState(false)
   const [hidden, setHidden] = useState(false)
@@ -48,7 +48,8 @@ export function ReviewTools<T extends number>({ scenario, reset, list, previous,
       <div className={styles.tools}>
         <Button onClick={() => run(list)}>시나리오 목록</Button>
         {guide ? <>
-          <Button onClick={() => run(() => guide.show(guide.steps[0].step))}>처음부터 다시 보기</Button>
+          {guide.restoreWorkout && <Button onClick={() => guide.restoreWorkout && run(guide.restoreWorkout)}>기존 운동으로 돌아가기</Button>}
+          <Button onClick={() => run(guide.restart ?? (() => guide.show(guide.steps[0].step)))}>처음부터 다시 보기</Button>
           {guide.steps.map(item => <Button key={item.step} onClick={() => run(() => guide.show(item.step))}>{item.label}</Button>)}
           <Button onClick={() => run(() => guide.show(guide.step ?? guide.steps[0].step))}>현재 단계 다시 보기</Button>
           <Button onClick={() => run(() => guide.show(guide.step ?? guide.steps[0].step))}>애니메이션 다시 재생</Button>
