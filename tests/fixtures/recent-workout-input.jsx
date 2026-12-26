@@ -377,8 +377,8 @@ async function workoutCases() {
   await store.close()
 }
 
-function Lookup({ api, owner, item, items = [item], revision, editor, invalid, independentBatches }) {
-  const values = useRecentPerformance(api, owner, items, revision, invalid, editor, { independentBatches })
+function Lookup({ api, owner, item, items = [item], revision, retryRevision, editor, invalid, independentBatches }) {
+  const values = useRecentPerformance(api, owner, items, revision, invalid, editor, { independentBatches, retryRevision })
   const value = values.get(item.key)
   return <output>{JSON.stringify([value?.status ?? 'idle', suggestedWeight(value)])}</output>
 }
@@ -442,6 +442,17 @@ async function lookupCases() {
     await ready(6, '12')
   }
   check('scope invalidation uses the existing handler', [...invalidations], ['DATA_GENERATION_MISMATCH'])
+  const settled = requests.length
+  render({ retryRevision: 1 })
+  await tick()
+  check('saving the open workout keeps a confirmed reference without another read', [requests.length, ...view()], [settled, 'ready', '12'])
+  render({ revision: props.revision + 1 })
+  requests.at(-1).reject(new TypeError('network unavailable'))
+  await until(() => view()[0] === 'failed', 'transient lookup failure')
+  render({ retryRevision: 2 })
+  await until(() => requests.length === settled + 2, 'retry after a saved set')
+  await ready(6, '12')
+  check('a saved set repeats a failed reference once', [requests.length, ...view()], [settled + 2, 'ready', '12'])
   render({ revision: props.revision + 1 })
   const prior = requests.at(-1)
   render({ api: undefined })

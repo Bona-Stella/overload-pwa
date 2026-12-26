@@ -58,6 +58,10 @@ const withdrawalConfirmed = '회원 탈퇴를 완료했어요.'
 const withdrawalRejections = ['INVALID_REQUEST', 'CSRF_INVALID', 'ACCESS_DENIED', 'EMAIL_OWNERSHIP_PROOF_REQUIRED',
   'REAUTH_EMAIL_REQUIRED', 'ACCOUNT_MISMATCH', 'DATA_GENERATION_MISMATCH']
 
+export const loginSummary = ({ identities, contact }: Pick<AccountState, 'identities' | 'contact'>) => ({
+  email: contact?.status === 'VERIFIED' ? contact.maskedEmail : undefined,
+  loginMethods: [...new Set(identities.map(identity => identity.provider))],
+})
 export type ReturnFlow = 'none' | 'complete' | 'failed' | 'account' | 'signup' | 'link-complete' | 'link-failed'
 export const isLoginEmail = (address: string) => address.length <= 254 &&
   /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/.test(address)
@@ -642,16 +646,17 @@ export class AuthController {
     this.accountPatch({ ...details, loaded: true,
       unlink: this.state.account.unlink })
   }
-  async readSettingsAccount(expected: string, signal: AbortSignal) {
+  async readSettingsAccount(expected: string, signal: AbortSignal): Promise<{
+    tier?: AccountTier; deviceCount?: number; email?: string; loginMethods: AccountState['identities'][number]['provider'][]
+  }> {
     if (signal.aborted || this.state.status !== 'authenticated' || this.state.pending !== null || this.state.userId !== expected) {
       throw new AuthError('SESSION_CHANGED', 409)
     }
-    if (this.state.publicDemoDeviceId) return { tier: this.state.tier, email: maskEmail(publicDemoEmail), loginMethods: ['email' as const] }
+    if (this.state.publicDemoDeviceId) return { tier: this.state.tier, email: maskEmail(publicDemoEmail), loginMethods: ['email'] }
     const [{ identities, contact }, devices] = await Promise.all([
       this.accountDetails(expected, this.generation, signal), this.readDevices(expected, signal),
     ])
-    return { tier: this.state.tier, deviceCount: devices.devices.length, email: contact.status === 'VERIFIED' ? contact.maskedEmail : undefined,
-      loginMethods: [...new Set(identities.map(identity => identity.provider))] }
+    return { tier: this.state.tier, deviceCount: devices.devices.length, ...loginSummary({ identities, contact }) }
   }
   async readEmailOwnership(expected: string, signal: AbortSignal) {
     const generation = this.generation
@@ -707,10 +712,7 @@ export class AuthController {
       || /^\/api\/v1\/workout-sessions\/recent-(performance|cardio)\/lookup$/.test(path))
     let preparing = true
     try {
-      // The schedule response carries a generation but no account ID.
-      const schedule = path === '/api/v1/weekly-schedule' || path.startsWith('/api/v1/weekly-schedule/')
       const csrf = method !== 'GET' && !scopedReadPost ? await this.prepareWrite(expected, generation) : undefined
-      if (schedule && method === 'GET') await this.owner(expected, generation, signal)
       if (!current()) throw obsolete()
       preparing = false
       const result = await this.api.workoutRequest(path, method, body, signal, csrf).catch(async error => {
@@ -719,7 +721,7 @@ export class AuthController {
         if (!current()) throw obsolete()
         return this.api.workoutRequest(path, method, body, signal, refreshed)
       })
-      if ((schedule || path === routineExportPath || path === routineImportPath || path === workoutResetPath) && current()) await this.owner(expected, generation, signal)
+      if ((path === routineExportPath || path === routineImportPath || path === workoutResetPath) && current()) await this.owner(expected, generation, signal)
       if (!current()) throw obsolete()
       if (scopedReadPost && result.data && typeof result.data === 'object' && 'userId' in result.data
         && typeof result.data.userId === 'string' && result.data.userId !== expected) throw new AuthError('SESSION_CHANGED', 409)

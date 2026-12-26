@@ -44,13 +44,13 @@ function preset(value: unknown): value is ServerPreset {
 }
 function checked(scope: Scope, result: { status: number; data: unknown }, expected: number): LiveSchedule {
   const { status, data } = result
-  if (status !== expected || !v.object(data) || !v.counter(data.dataGeneration) || !v.counter(data.stateVersion) ||
+  if (status !== expected || !v.object(data) || !v.uuid(data.userId) || !v.counter(data.dataGeneration) || !v.counter(data.stateVersion) ||
     !v.uuid(data.activePresetId) || typeof data.autoEnabled !== 'boolean' || !nullableString(data.timeZone, timeZone) ||
     !nullableString(data.appliedScheduleVersion, v.counter) || !nullableString(data.appliedAt, v.instant) ||
     !nullableString(data.nextRotationAt, v.instant) || !v.array(data.presets, preset) || data.presets.length < 1 || data.presets.length > presetLimit) {
     throw new WorkoutApiError('RESPONSE_INVALID', status)
   }
-  // V30 derives the owner from the session; workoutRequest guards the account before and after the request.
+  if (data.userId !== scope.userId) throw new WorkoutApiError('OWNER_MISMATCH')
   if (data.dataGeneration !== scope.dataGeneration) throw new WorkoutApiError('DATA_GENERATION_MISMATCH', 409)
   const presets = data.presets as ServerPreset[]
   if (new Set(presets.map(p => p.id)).size !== presets.length || !presets.some(p => p.id === data.activePresetId) ||

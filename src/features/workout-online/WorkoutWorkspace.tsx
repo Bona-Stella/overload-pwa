@@ -666,9 +666,12 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const [visit, setVisit] = useState({ tab, home: 0, routines: tab === 'routines', history: tab === 'history' })
   if (visit.tab !== tab) setVisit({ tab, home: visit.home + Number(tab === 'home'),
     routines: visit.routines || tab === 'routines', history: visit.history || tab === 'history' })
-  const dataRevision = [state.recordsRevision, state.data?.routines.map(r => r.id + ':' + r.version).join(',')].join('|')
+  const routineVersions = state.data?.routines.map(r => r.id + ':' + r.version).join(',')
+  const dataRevision = [state.recordsRevision, routineVersions].join('|')
   const overviewRevision = [dataRevision, state.overviewRevision].join(':')
-  const training = useTrainingSchedule(authentication, cardioScope, overviewRevision, controller.invalidateScope,
+  // Saving a set cannot change the schedule, the deload state or past records.
+  const settledRecords = state.recordsRevision - state.progressSaves
+  const training = useTrainingSchedule(authentication, cardioScope, [settledRecords, routineVersions, state.overviewRevision].join(':'), controller.invalidateScope,
     tabReadsEnabled, auth.accountOpen, auth.tier !== 'TEST' && !auth.publicDemoDeviceId)
   const period = training.period
   const periodDay = usePeriodDay(period)
@@ -1750,7 +1753,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       accountIssue={localOnly ? auth.issue?.message : undefined} onReconnect={() => void authentication.restore()}
       onRecheckSession={() => { void recheckWorkoutSession(localSession.id) }}
       recheckBeforeOpen={() => recheckWorkoutSession(localSession.id)}
-      recentApi={accountReady ? api : undefined} recordsRevision={state.recordsRevision}
+      recentApi={accountReady ? api : undefined} recordsRevision={settledRecords} progressSaves={state.progressSaves}
       server={localSession} settings={state.data!.settings} definitions={localOnly ? [] : sessionDefinitions} manufacturers={localOnly ? [] : state.data!.manufacturers} activities={localOnly ? [] : activities} authorized={authorized} localOnly={localOnly} onExitGuard={registerExit} onReady={admitOffline} onWorkoutChange={setHomeWorkout} onOpened={onEditorOpened}
       sync={{ api, online: () => { const a = authentication.getSnapshot(), s = controller.getSnapshot(); return navigator.onLine && !retiredWorkoutScope(localSession) && s.scope?.dataGeneration === localSession.dataGeneration && a.status === 'authenticated' && a.pending === null && a.userId === localSession.userId && a.publicDemoDeviceId === auth.publicDemoDeviceId && (!a.publicDemoDeviceId || a.publicDemoDeviceId === localSession.editorDeviceId) && s.status === 'ready' && !s.busy }, onServer: observeSyncedSession, onSaved: controller.observeWorkoutSave, onInvalid: controller.invalidateScope }} authenticated={!localOnly && auth.pending === null && state.status === 'ready' && !state.busy} />}
     </div>

@@ -605,7 +605,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease, expectedA
         [api + 'manufacturers']: { manufacturers: makerReview?.manufacturers ?? [] },
         [api + 'workout-sessions/active']: { ...scope, session: active },
         [api + 'workout-sessions/' + session().id]: active,
-        [api + 'weekly-schedule']: { dataGeneration: scope.dataGeneration, stateVersion: '0', activePresetId: OTHER,
+        [api + 'weekly-schedule']: { ...scope, stateVersion: '0', activePresetId: OTHER,
           timeZone: scheduleZone, appliedScheduleVersion: null, appliedAt: null, autoEnabled: false, nextRotationAt: null,
           presets: [{ id: OTHER, name: '검수 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false,
             assignments: previewMode ? originalDays.map(dayOfWeek => ({ dayOfWeek, routineId: routine.id })) : [] },

@@ -91,7 +91,7 @@ const transport = { workoutRequest: async (owner, path, method, body) => {
       if (ui.loseAck) { ui.loseAck = false; throw Error('응답 유실 · 입력 유지') }
     }
   }
-  const value = { dataGeneration: scope.dataGeneration, stateVersion: calendar.appliedAt ? '1' : '0',
+  const value = { ...scope, stateVersion: calendar.appliedAt ? '1' : '0',
     activePresetId: presetId, autoEnabled: false, timeZone: calendar.timeZone, appliedAt: calendar.appliedAt,
     appliedScheduleVersion: calendar.appliedAt ? calendar.version : null, nextRotationAt: null,
     presets: [{ id: presetId, displayOrder: 1, presetVersion: calendar.version, rotationIncluded: false, assignments: structuredClone(calendar.assignments) },

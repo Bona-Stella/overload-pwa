@@ -14,7 +14,7 @@ const zone = 'Asia/Seoul'
 const signal = () => new AbortController().signal
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', ...headers } })
 const preset = { id: ROUTINE, displayOrder: 1, presetVersion: '0', rotationIncluded: false, assignments: [] }
-const schedule = () => ({ dataGeneration: scope.dataGeneration, stateVersion: '0', activePresetId: ROUTINE, autoEnabled: false,
+const schedule = () => ({ ...scope, stateVersion: '0', activePresetId: ROUTINE, autoEnabled: false,
   timeZone: zone, appliedAt: null, appliedScheduleVersion: null, nextRotationAt: null, presets: [preset] })
 const envelope = () => ({ ...scope, period: '3', range: { fromDate: '2026-08-03', toDateExclusive: '2026-11-04', timeZone: zone } })
 const overview = () => ({ statistics: {
@@ -213,11 +213,11 @@ test('V30 schedule uses queryless reads, separate versioned writes, and full ser
     presets: [{ ...preset, presetVersion: '1', assignments }] }
   const f = await connected((_path, init) => json(init.method === 'PUT' ? saved : schedule()))
   const base = await f.weekly.read(scope, signal())
-  assert.deepEqual(f.calls.slice(-3).map(call => call.path), ['/api/v1/auth/session', '/api/v1/weekly-schedule', '/api/v1/auth/session'])
+  assert.deepEqual(f.calls.map(call => call.path), ['/api/v1/auth/session', '/api/v1/auth/csrf', '/api/v1/weekly-schedule'], 'the schedule read adds no session check')
   const result = await f.weekly.write(scope, base, { type: 'assign', id: ROUTINE, version: '0', assignments }, signal())
   assert.equal(result.activeId, ROUTINE)
   assert.deepEqual(result.presets[0].assignments, assignments)
-  const { path, init } = f.calls.at(-2)
+  const { path, init } = f.calls.at(-1)
   assert.equal(path, '/api/v1/weekly-schedule/presets/' + ROUTINE + '/assignments')
   assert.equal(init.method, 'PUT')
   assert.equal(init.headers[csrf.headerName], csrf.token)
@@ -252,7 +252,7 @@ test('preset rename sends only the name and expected versions and requires the c
   const result = await f.weekly.write(scope, base, command, signal())
   assert.deepEqual(result.presets[0], { ...base.presets[0], name: '전신 일정 🏋', version: '1' })
   assert.equal(result.version, base.version)
-  const { path, init } = f.calls.at(-2)
+  const { path, init } = f.calls.at(-1)
   assert.equal(path, '/api/v1/weekly-schedule/presets/' + ROUTINE + '/name')
   assert.equal(init.headers[csrf.headerName], csrf.token)
   assert.deepEqual(JSON.parse(init.body), {
@@ -302,7 +302,6 @@ for (const kind of ['overview', 'growth', 'schedule']) {
     const valid = kind === 'overview' ? overview() : kind === 'growth' ? { ...envelope(), query: '', offset: 0, exercises: [], nextOffset: null } : schedule()
     const read = f => kind === 'overview' ? f.statistics.overview(scope, period, signal()) : kind === 'growth' ? f.statistics.growth.search(scope, '3', zone, '', 0, signal()) : f.weekly.read(scope, signal())
     for (const [patch, code] of [[{ userId: OTHER }, 'OWNER_MISMATCH'], [{ dataGeneration: '0' }, 'DATA_GENERATION_MISMATCH']]) {
-      if (kind === 'schedule' && code === 'OWNER_MISMATCH') continue
       const data = structuredClone(valid)
       Object.assign(kind === 'overview' ? data.statistics : data, patch)
       const f = await connected(() => json(data))

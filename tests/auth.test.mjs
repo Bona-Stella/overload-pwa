@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { AuthApi, AuthError } from '../src/features/auth/api.ts'
-import { AuthController, returnFlow } from '../src/features/auth/controller.ts'
+import { AuthController, loginSummary, returnFlow } from '../src/features/auth/controller.ts'
+import { WeeklyScheduleApi } from '../src/features/statistics/weekly-schedule.ts'
 
 const USER = '10000000-1111-4222-8333-000000000001'
 const CHALLENGE = '20000000-1111-4222-8333-000000000002'
@@ -364,19 +365,15 @@ test('network failure retains known identity and has an explicit recovery state'
   f.api.session = read; await f.controller.restore(); assert.equal(f.controller.getSnapshot().status, 'authenticated')
 })
 test('weekly schedule never publishes a response across a shared-cookie account change', async () => {
-  for (const changeBeforeRead of [true, false]) {
-    const f = fake(); f.setSession({ userId: USER }); await f.controller.start()
-    let reads = 0
-    f.api.workoutRequest = async () => {
-      reads++
-      f.setSession({ userId: CHALLENGE })
-      return { status: 200, data: { dataGeneration: '0' } }
-    }
-    if (changeBeforeRead) f.setSession({ userId: CHALLENGE })
-    await assert.rejects(f.controller.workoutRequest(USER, '/api/v1/weekly-schedule', 'GET', undefined, new AbortController().signal), { code: 'SESSION_CHANGED' })
-    assert.equal(reads, changeBeforeRead ? 0 : 1)
-    assert.equal(f.controller.getSnapshot().status, 'unavailable')
+  const f = fake(); f.setSession({ userId: USER }); await f.controller.start()
+  f.api.workoutRequest = async () => {
+    f.setSession({ userId: CHALLENGE })
+    return { status: 200, data: { userId: CHALLENGE, dataGeneration: '0', stateVersion: '0', activePresetId: USER, autoEnabled: false,
+      timeZone: null, nextRotationAt: null, appliedScheduleVersion: null, appliedAt: null,
+      presets: [{ id: USER, displayOrder: 1, presetVersion: '0', rotationIncluded: false, assignments: [], name: '01 주간 일정' }] } }
   }
+  const weekly = new WeeklyScheduleApi(f.controller)
+  await assert.rejects(weekly.read({ userId: USER, dataGeneration: '0' }, new AbortController().signal), { code: 'OWNER_MISMATCH' })
 })
 test('rapid duplicate send clicks produce one request and no timer-based resend', async () => {
   const f = fake(); await f.controller.start(); const wait = gate(); let sends = 0
@@ -541,4 +538,10 @@ test('device response rejects duplicate or inconsistent memberships', async () =
   assert.deepEqual((await list([device]).devices()).devices, [device])
   await assert.rejects(list([device, device]).devices(), { code: 'RESPONSE_INVALID' })
   await assert.rejects(list([{ ...device, current: false }]).devices(), { code: 'RESPONSE_INVALID' })
+})
+test('the settings summary follows the login methods confirmed in account details', () => {
+  const contact = { status: 'VERIFIED', maskedEmail: 'n•••@example.test' }
+  assert.deepEqual(loginSummary({ identities: [{ provider: 'email' }, { provider: 'google' }, { provider: 'google' }], contact }),
+    { email: contact.maskedEmail, loginMethods: ['email', 'google'] })
+  assert.deepEqual(loginSummary({ identities: [], contact: null }), { email: undefined, loginMethods: [] })
 })

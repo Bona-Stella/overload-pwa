@@ -24,9 +24,11 @@ export type OnlineState = { userId: string | null; scope: Scope | null; data: Bo
   routineRefreshes: ReadonlyMap<string, RoutineRefresh>;
   revalidatingScope?: boolean; readIssue?: boolean; issueCode?: string; startUnconfirmed?: boolean; routineSaveRejected?: boolean;
   issueDetails?: ErrorDetailsData; retryAt?: number;
-  status: 'idle' | 'loading' | 'ready'; busy: boolean; localReady: boolean; localIssue?: string; copySaved: boolean; issue: string | null; notice: string; recordsRevision: number; overviewRevision?: number; deletedRecords: ReadonlySet<string> }
+  status: 'idle' | 'loading' | 'ready'; busy: boolean; localReady: boolean; localIssue?: string; copySaved: boolean; issue: string | null; notice: string; recordsRevision: number;
+  // The part of recordsRevision that came from saving the open workout. It leaves past records unchanged.
+  progressSaves: number; overviewRevision?: number; deletedRecords: ReadonlySet<string> }
 const empty = (): OnlineState => ({ userId: null, scope: null, data: null, selected: null, active: null, detail: null, deviceId: null, attempt: null,
-  routineRefreshes: new Map(), status: 'idle', busy: false, localReady: false, localIssue: undefined, copySaved: false, issue: null, notice: '', recordsRevision: 0, deletedRecords: new Set() })
+  routineRefreshes: new Map(), status: 'idle', busy: false, localReady: false, localIssue: undefined, copySaved: false, issue: null, notice: '', recordsRevision: 0, progressSaves: 0, deletedRecords: new Set() })
 const eligible = (state: AuthState) => state.status === 'authenticated' && state.pending === null ? state.userId : null
 export function onlineIssue(error: unknown): string {
   if (error instanceof LocalStoreError) return error.message
@@ -209,6 +211,7 @@ export class WorkoutOnlineController {
       this.set({ scope: sameScope ? previous.scope : data.scope, data, active, detail, copySaved: copySaved && !!active, selected, issue: null,
         routineRefreshes: this.remainingRoutineRefreshes(data.routines),
         recordsRevision: sameScope ? previous.recordsRevision + Number(!overviewOnly) : 0,
+        progressSaves: sameScope ? previous.progressSaves : 0,
         overviewRevision: sameScope ? (previous.overviewRevision ?? 0) + Number(overviewOnly) : 0 })
       let deviceId: string | null = null, attempt: StartAttempt | null = null, copies: SessionCopyReference[] = []
       try {
@@ -492,8 +495,9 @@ export class WorkoutOnlineController {
     finally { if (context.current()) this.set({ busy: false }) }
     return null
   }
+  // The server read that follows a finish reports the closed record through observeSession.
   observeWorkoutSave = (scope: Scope) => {
-    if (this.currentScope(scope)) this.set({ recordsRevision: this.state.recordsRevision + 1 })
+    if (this.currentScope(scope)) this.set({ recordsRevision: this.state.recordsRevision + 1, progressSaves: this.state.progressSaves + 1 })
   }
   observeSession = (detail: Session) => {
     const current = this.state.detail

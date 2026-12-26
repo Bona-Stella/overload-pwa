@@ -220,6 +220,23 @@ test('opening a different closed record does not invalidate summary data; observ
     assert.equal(s.controller.getSnapshot().recordsRevision, before + 1)
   } finally { s.disconnect() }
 })
+test('saving the open workout is told apart from a change to past records', async () => {
+  const s = setup({detail: async (_scope, id) => session({id, status:'FINISHED'})})
+  const settled = () => { const state = s.controller.getSnapshot(); return state.recordsRevision - state.progressSaves }
+  try {
+    await settle()
+    const before = s.controller.getSnapshot(), records = settled()
+    s.controller.observeWorkoutSave(before.scope)
+    assert.equal(s.controller.getSnapshot().recordsRevision, before.recordsRevision + 1)
+    assert.equal(settled(), records)
+    s.controller.observeWorkoutSave({ ...before.scope, dataGeneration: '9' })
+    assert.equal(s.controller.getSnapshot().recordsRevision, before.recordsRevision + 1)
+    await s.controller.showDetail(start.id)
+    s.controller.observeSession({ ...s.controller.getSnapshot().detail, version: '1' })
+    assert.equal(settled(), records + 1)
+  } finally { s.disconnect() }
+})
+
 test('confirmed record deletion invalidates visible rows once and is scoped to the account and generation', async t => {
   const s = setup()
   t.after(s.disconnect)

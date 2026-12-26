@@ -24,13 +24,13 @@ import type { RecentCardio, WeightLookup } from '../workout-online/recent-perfor
 import { useRecentCardio, useRecentPerformance } from '../workout-online/useRecentPerformance.ts'
 export { LocalWorkoutView } from './LocalWorkoutFlow.tsx'
 
-export function LocalWorkoutScreen({ server, settings, definitions, manufacturers = [], activities = [], authorized, localOnly = false, onExitGuard, sync, authenticated = false, onReady, onOpened, onWorkoutChange, offlineRestart = false, visible = true, timingVisible = visible, preparingSummary = false, onHome, backLabel, assessmentApi, recentApi, recordsRevision = 0, navigationIssue, permissionIssue, accountIssue, onReconnect, onRecheckSession, recheckBeforeOpen, editor, onController }: {
+export function LocalWorkoutScreen({ server, settings, definitions, manufacturers = [], activities = [], authorized, localOnly = false, onExitGuard, sync, authenticated = false, onReady, onOpened, onWorkoutChange, offlineRestart = false, visible = true, timingVisible = visible, preparingSummary = false, onHome, backLabel, assessmentApi, recentApi, recordsRevision = 0, progressSaves = 0, navigationIssue, permissionIssue, accountIssue, onReconnect, onRecheckSession, recheckBeforeOpen, editor, onController }: {
   server: Session; settings?: WorkoutSettingsResponse; definitions: StandardExercise[]; manufacturers?: Manufacturer[]; activities?: CardioActivity[]
   authorized: () => boolean; localOnly?: boolean; onExitGuard?: ExitGuardRegistration; sync?: SyncOptions; authenticated?: boolean
   onReady?: (workout: LocalWorkout) => void; onWorkoutChange?: (workout: LocalWorkout) => void
   onOpened?: (session: Session) => void; preparingSummary?: boolean
   offlineRestart?: boolean; visible?: boolean; timingVisible?: boolean; onHome?: () => void; backLabel?: string
-  assessmentApi?: Pick<WorkoutApi, 'progressAssessment' | 'benchmarks'>; recordsRevision?: number
+  assessmentApi?: Pick<WorkoutApi, 'progressAssessment' | 'benchmarks'>; recordsRevision?: number; progressSaves?: number
   recentApi?: Pick<WorkoutApi, 'recentPerformance' | 'recentCardio'>
   navigationIssue?: string; permissionIssue?: string; accountIssue?: string; onReconnect?: () => void; onRecheckSession?: () => void
   recheckBeforeOpen?: () => Promise<Session | null>
@@ -102,8 +102,8 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     return lookup ? [lookup] : []
   }) ?? []
   const suggestions = useRecentPerformance(lookupApi, workout, weightItems, recordsRevision, sync?.onInvalid, editorKey,
-    { independentBatches: true, keepLookupOnRemoval: true })
-  const cardioSuggestions = useRecentCardio(lookupApi, workout, cardioItems, recordsRevision, sync?.onInvalid, editorKey)
+    { independentBatches: true, keepLookupOnRemoval: true, retryRevision: progressSaves })
+  const cardioSuggestions = useRecentCardio(lookupApi, workout, cardioItems, recordsRevision, sync?.onInvalid, editorKey, progressSaves)
   const [review, setReview] = useState<{ editorKey: string | undefined; id: string; reference?: RecentCardio['previous'] }>()
   const id = workout?.currentExerciseId
   let currentReview = review

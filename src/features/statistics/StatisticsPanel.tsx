@@ -424,11 +424,11 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
   const shown = screen
   const flights = useRef<Partial<Record<Mode, AbortController>>>({})
   const lastWeekRetry = useRef(0)
-  const weekReadSettled = useRef(false)
+  const weekRead = useRef<'ready' | 'failed' | null>(null)
 
   const settleOverview = useEffectEvent((mode: Mode, key: string, request: string, result: { data: Overview } | { error: unknown }) => {
     if (mode === 'week' ? !readWeek || request !== weekRequest : !visible || !readMonth || request !== monthRequest) return
-    if (mode === 'week') weekReadSettled.current = true
+    if (mode === 'week') weekRead.current = 'error' in result ? 'failed' : 'ready'
     if ('error' in result) {
       const { error } = result
       if (boundaryError(error) || readAccessDenied(error)) {
@@ -466,14 +466,15 @@ export function StatisticsPanel({ api, scope, refreshKey, dataRevision, onOpen, 
     })
     return () => flight.abort()
   })
-  // Period and subpage changes keep their existing revalidation. Hiding the tab alone does not.
+  // A new request replaces the week. Returning from a subpage reuses it and repeats only an unfinished or failed read.
+  useEffect(() => () => { weekRead.current = null }, [api, weekFrom, weekTo, weekKey, weekRequest])
   useEffect(() => () => {
-    weekReadSettled.current = false
+    if (weekRead.current === 'failed') weekRead.current = null
     flights.current.week?.abort()
     delete flights.current.week
   }, [api, readWeek, weekFrom, weekTo, weekKey, weekRequest])
   useEffect(() => {
-    if (readWeek && visible && !flights.current.week && !weekReadSettled.current) {
+    if (readWeek && visible && !flights.current.week && !weekRead.current) {
       requestOverview('week', weekFrom, weekTo, weekKey, weekRequest)
     }
   }, [api, readWeek, visible, weekFrom, weekTo, weekKey, weekRequest])

@@ -150,7 +150,7 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
         else if (method === 'DELETE') schedule = mockScheduleWrite(schedule, expected, { type: 'delete', id }, false)
         else { schedule = mockScheduleWrite(schedule, expected, { type: 'add', id: newId() }, false); status = 201 }
       }
-      return response({ dataGeneration: scope.dataGeneration, stateVersion: schedule.version, activePresetId: schedule.activeId,
+      return response({ ...scope, stateVersion: schedule.version, activePresetId: schedule.activeId,
         autoEnabled: schedule.autoEnabled, timeZone: 'Asia/Seoul', appliedScheduleVersion: schedule.version, appliedAt: historical.endedAt,
         nextRotationAt: null, presets: schedule.presets.map((preset, index) => ({ ...preset, displayOrder: index + 1,
           presetVersion: preset.version, rotationIncluded: preset.included })) }, status)

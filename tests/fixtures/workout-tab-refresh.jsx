@@ -150,13 +150,13 @@ async function fetcher(input, options) {
   else if (path === '/api/v1/standard-exercises/catalog') reply = response({ exercises: [] })
   else if (path === '/api/v1/standard-exercises/cardio-choices') reply = response({ activities: [] })
   else if (path === '/api/v1/manufacturers') reply = response({ manufacturers: [] })
-  else if (homeWeekReview && path === schedule) reply = response({ dataGeneration: scope.dataGeneration,
+  else if (homeWeekReview && path === schedule) reply = response({ ...scope,
     stateVersion: appliedScheduleName ? '1' : '0', activePresetId: OTHER, timeZone: 'Asia/Seoul', autoEnabled: false, nextRotationAt: null,
     appliedScheduleVersion: appliedScheduleName ? '1' : null, appliedAt: appliedScheduleName ? '2026-11-06T00:00:00Z' : null,
     presets: [{ id: alternatePreset, name: '다른 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false, assignments: [] },
       { id: OTHER, name: appliedScheduleName ?? '미적용 일정', displayOrder: 2, presetVersion: '0', rotationIncluded: false,
       assignments: appliedScheduleName ? homeWeekRoutines.map(({ id }, i) => ({ dayOfWeek: i + 1, routineId: id })) : [] }] })
-  else if (path === schedule) reply = response({ dataGeneration: scope.dataGeneration, stateVersion: '0', activePresetId: OTHER,
+  else if (path === schedule) reply = response({ ...scope, stateVersion: '0', activePresetId: OTHER,
     timeZone: 'Asia/Seoul', appliedScheduleVersion: null, appliedAt: null, autoEnabled: false, nextRotationAt: null,
     presets: [{ id: OTHER, name: '검수 일정', displayOrder: 1, presetVersion: '0', rotationIncluded: false,
       assignments: Array.from({ length: 7 }, (_, day) => ({ dayOfWeek: day + 1, routineId: routine.id })) },

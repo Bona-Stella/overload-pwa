@@ -41,6 +41,7 @@ import { AppShell } from '../../app/AppShell.tsx'
 import { useStartupReveal } from '../../app/useStartupReveal.ts'
 import { reloadSettingsDocument, waitForReloadPaint } from '../../app/settingsReload.ts'
 import type { AppTab } from '../../app/types.ts'
+import { loginSummary } from './controller.ts'
 import type { AuthController } from './controller.ts'
 import { AppUpdateBoundary } from '../../pwa/AppUpdateBoundary.tsx'
 import { checkUpdate, pwaSnapshot } from '../../pwa/registration.ts'
@@ -112,7 +113,7 @@ export function AuthApp() {
   const reloading = useRef(false)
   const workspaceActions = useRef<WorkspaceActions>(null)
   const [settingsAccount, setSettingsAccount] = useState<{ userId: string; data: Awaited<ReturnType<AuthController['readSettingsAccount']>> | null; failed?: boolean; request: number; message?: string } | null>(null)
-  if (settingsAccount && (state.status !== 'authenticated' || state.userId !== settingsAccount.userId || state.pending === 'logout' || state.accountOpen)) setSettingsAccount(null)
+  if (settingsAccount && (state.status !== 'authenticated' || state.userId !== settingsAccount.userId || state.pending === 'logout')) setSettingsAccount(null)
   const [settingsAccountRetry, setSettingsAccountRetry] = useState(0)
   const [tabRequest, setTabRequest] = useState<TabRequest | null>(null)
   const latestTabRequest = useRef<TabRequest | null>(null)
@@ -153,6 +154,15 @@ export function AuthApp() {
   if (tab !== 'settings' && settingsAccount && tabRequest?.tab !== 'settings') {
     if (!settingsAccount.data) setSettingsAccount(null)
     else if (settingsAccount.request === settingsAccountRetry) setSettingsAccountRetry(value => value + 1)
+  }
+  // Account details can change the summary. Show what they last confirmed on return, then read it again.
+  if (state.accountOpen && settingsAccount) {
+    if (!settingsAccount.data) setSettingsAccount(null)
+    else {
+      const data = state.account.loaded ? { ...settingsAccount.data, ...loginSummary(state.account) } : settingsAccount.data
+      if (JSON.stringify(data) !== JSON.stringify(settingsAccount.data)) setSettingsAccount({ ...settingsAccount, data })
+      if (settingsAccount.request === settingsAccountRetry) setSettingsAccountRetry(value => value + 1)
+    }
   }
   const preparingTab = state.status === 'authenticated' && state.pending === null && !legal
     && tabRequest?.userId === state.userId && tabRequest.accountOpen === state.accountOpen ? tabRequest : null

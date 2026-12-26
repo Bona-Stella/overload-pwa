@@ -16,7 +16,7 @@ function transientLookupError(error: unknown) {
 function useSuggestions<Api, T extends { key: string }, Result extends { key: string }>(
   api: Api | undefined, scope: Scope | null, items: T[], revision: number,
   read: Read<Api, T, Result>, onInvalid?: (error: unknown) => void, editorKey?: string, keepOnTransientFailure = true, independentBatches = false,
-  keepLookupOnRemoval = false,
+  keepLookupOnRemoval = false, retryRevision = 0,
 ): Suggestions<Result> {
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
@@ -26,6 +26,7 @@ function useSuggestions<Api, T extends { key: string }, Result extends { key: st
     return () => window.removeEventListener('online', reconnect)
   }, [api])
 
+  const [retriedRevision, setRetriedRevision] = useState(retryRevision)
   const userId = scope?.userId, dataGeneration = scope?.dataGeneration
   const payload = JSON.stringify([...items].sort((a, b) => a.key.localeCompare(b.key)))
   const owner = useMemo(() => ({ api, userId, dataGeneration, editorKey }), [api, userId, dataGeneration, editorKey])
@@ -59,6 +60,12 @@ function useSuggestions<Api, T extends { key: string }, Result extends { key: st
     }
     state = { request, values }
     setState(state)
+  }
+
+  // A saved set proves the connection works. Past records did not change, so only repeat a failed read.
+  if (retriedRevision !== retryRevision) {
+    setRetriedRevision(retryRevision)
+    if ([...state.values.values()].some(item => item.status === 'failed')) setAttempt(value => value + 1)
   }
 
   useEffect(() => {
@@ -116,13 +123,13 @@ const readWeights: Read<WeightApi, WeightLookup, RecentPerformance> = (api, scop
 const readCardio: Read<CardioApi, CardioLookup, RecentCardio> = (api, scope, items, signal) => api.recentCardio(scope, items, signal)
 
 export function useRecentPerformance(api: WeightApi | undefined, scope: Scope | null, items: WeightLookup[],
-  revision: number, onInvalid?: (error: unknown) => void, editorKey?: string, { keepOnTransientFailure, independentBatches, keepLookupOnRemoval }: {
-    keepOnTransientFailure?: boolean; independentBatches?: boolean; keepLookupOnRemoval?: boolean
+  revision: number, onInvalid?: (error: unknown) => void, editorKey?: string, { keepOnTransientFailure, independentBatches, keepLookupOnRemoval, retryRevision }: {
+    keepOnTransientFailure?: boolean; independentBatches?: boolean; keepLookupOnRemoval?: boolean; retryRevision?: number
   } = {}) {
-  return useSuggestions(api, scope, items, revision, readWeights, onInvalid, editorKey, keepOnTransientFailure, independentBatches, keepLookupOnRemoval)
+  return useSuggestions(api, scope, items, revision, readWeights, onInvalid, editorKey, keepOnTransientFailure, independentBatches, keepLookupOnRemoval, retryRevision)
 }
 
 export function useRecentCardio(api: CardioApi | undefined, scope: Scope | null, items: CardioLookup[],
-  revision: number, onInvalid?: (error: unknown) => void, editorKey?: string) {
-  return useSuggestions(api, scope, items, revision, readCardio, onInvalid, editorKey, true, true)
+  revision: number, onInvalid?: (error: unknown) => void, editorKey?: string, retryRevision?: number) {
+  return useSuggestions(api, scope, items, revision, readCardio, onInvalid, editorKey, true, true, false, retryRevision)
 }
