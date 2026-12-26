@@ -11,9 +11,14 @@ import type { GoogleSignup } from '../../../src/features/auth/api.ts'
 import { emptyAccount } from '../../../src/features/auth/account.ts'
 import { authIssue } from '../../../src/features/auth/controller.ts'
 import type { AuthState } from '../../../src/features/auth/controller.ts'
+import { AuthFeedback } from '../../../src/features/auth/AuthFeedback.tsx'
+import { AuthSessionStatus } from '../../../src/features/auth/AuthSessionStatus.tsx'
+import { suspensionReasons } from '../../../src/features/auth/suspension.ts'
+import type { SuspensionReason } from '../../../src/features/auth/suspension.ts'
 import { LegalScreen } from '../../../src/features/auth/LegalScreen.tsx'
 import type { LegalDocument } from '../../../src/features/auth/legal-document.ts'
 import { DevicesReview } from './DevicesReview.tsx'
+import { framed, previewOption } from './preview-mode.ts'
 import styles from './CommonUiPreview.module.css'
 import '../../../src/features/auth/auth.css'
 
@@ -21,7 +26,9 @@ const scenarios = {
   login: '기본 로그인', entered: '이메일 입력', invalid: '이메일 형식 오류', sending: 'OTP 발송 중',
   sent: 'OTP 발송 성공 · 입력', wrong: 'OTP 오입력', expired: 'OTP 만료', resend: '재전송 가능',
   'issue-limited': '발급 요청 제한 · 최초', 'active-limited': '발급 제한 · 유효한 OTP',
-  'verify-limited': '검증 요청 제한', failed: '발송 실패', network: '발송 통신 오류',
+  long: '긴 이메일 주소', verifying: 'OTP 확인 중', checking: '로그인 상태 확인 중', unavailable: '로그인 상태 확인 불가',
+  suspended: '이용 정지 안내', 'google-moving': 'Google로 이동 중', 'google-return-failed': 'Google 로그인 실패',
+  'google-unconfirmed': 'Google 로그인 결과 확인 불가', 'verify-limited': '검증 요청 제한', failed: '발송 실패', network: '발송 통신 오류',
   'google-existing': 'Google · 기존 계정 발견', 'google-enter': 'Google · 새 이메일 직접 입력',
   'google-enter-valid': 'Google · 유효한 이메일 입력', 'google-requesting': 'Google · 발급 요청 중',
   'google-code': 'Google · 추가 OTP 인증', 'google-preparing': 'Google 연결 준비',
@@ -51,11 +58,22 @@ function sample(scenario: Scenario, now: number): AuthState {
   const state: AuthState = { status: 'anonymous', userId: null, pending: null, challenge: null, resendAt: 0,
     verifyAt: 0, issue: null, notice: '', updatedAt: now, accountOpen: false, account: emptyAccount() }
   const loginChallenge = { id: challengeId, email, expiresAt: now + 300_000 }
-  if (['sent', 'wrong', 'expired', 'resend', 'active-limited', 'verify-limited', 'google-code'].includes(scenario)) {
-    state.challenge = { ...loginChallenge, expiresAt: scenario === 'expired' ? now : now + 300_000 }
+  if (['sent', 'wrong', 'expired', 'resend', 'active-limited', 'verify-limited', 'google-code', 'long', 'verifying'].includes(scenario)) {
+    state.challenge = { ...loginChallenge, ...(scenario === 'long' ? { email: 'overload-review-'.repeat(4) + 'sets@training.example.test' } : {}), expiresAt: scenario === 'expired' ? now : now + 300_000 }
     state.resendAt = scenario === 'sent' ? now + 60_000 : 0
   }
   if (scenario === 'sending') state.pending = 'request'
+  if (scenario === 'verifying') state.pending = 'verify'
+  if (scenario === 'google-moving') state.pending = 'google'
+  if (scenario === 'google-return-failed') state.issue = issue('GOOGLE_FAILED')
+  if (scenario === 'google-unconfirmed') state.issue = issue('GOOGLE_NOT_CONFIRMED')
+  if (scenario === 'checking') { state.status = 'checking'; state.pending = 'restore' }
+  if (scenario === 'unavailable') { state.status = 'unavailable'; state.issue = issue('NETWORK') }
+  if (scenario === 'suspended') {
+    const failure = new AuthError('ACCOUNT_SUSPENDED', 403)
+    failure.suspension = previewOption<SuspensionReason>('reason', suspensionReasons, 'POLICY_VIOLATION')
+    state.issue = authIssue(failure)
+  }
   if (scenario === 'wrong') state.issue = issue('OTP_INVALID', 401)
   if (scenario === 'failed') state.issue = issue('OTP_UNAVAILABLE', 503)
   if (scenario === 'network') state.issue = issue('NETWORK')
@@ -199,7 +217,7 @@ export function AuthenticationReviewContent({ initial = 'login', onBack, respons
     logoutOtherDevices: async () => true,
   }
   return <>
-    <details open><summary>인증 상태 선택 · 합성 데이터</summary>
+    <details open data-preview-tools><summary>인증 상태 선택 · 합성 데이터</summary>
       <div className={styles.controls}>
         <label>화면 및 상태<select value={scenario} onChange={event => choose(event.target.value as Scenario)}>
           {Object.entries(scenarios).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
@@ -213,6 +231,8 @@ export function AuthenticationReviewContent({ initial = 'login', onBack, respons
     </details>
     {state.status === 'authenticated' ? scenario === 'devices' ? <DevicesReview onBack={() => choose('account')} />
       : <AccountSettings key={revision} state={state} controller={fakeAccount} now={now} onBack={() => choose('login')} DevicesPage={DevicesReview} />
+      : state.status !== 'anonymous' ? <><AuthFeedback state={{ ...state, issue: null }} />
+        <AuthSessionStatus checking={state.status === 'checking'} busy={state.pending !== null} issue={state.issue} onRetry={() => choose('login')} /></>
       : <LoginScreens key={revision} state={state} now={now} hidden={!!legal} onLegal={setLegal}
         legalLinks={{ terms: '?authAccount=1#terms', privacy: '?authAccount=1#privacy' }}
         initialEmail={scenario === 'invalid' ? 'abc@' : ['entered', 'failed', 'network', 'issue-limited', 'sending', 'google-enter-valid', 'google-requesting'].includes(scenario) ? email : ''}
@@ -232,14 +252,13 @@ export function AuthenticationReviewContent({ initial = 'login', onBack, respons
 
 export default function AuthenticationReview() {
   const query = new URLSearchParams(location.search)
-  const scenario = query.get('scenario')
-  const initial = scenario && Object.hasOwn(scenarios, scenario) ? scenario as Scenario : 'login'
+  const initial = previewOption<Scenario>('scenario', scenarios, 'login')
   const [theme, setTheme] = useState<DisplayTheme>(query.get('theme') === 'deload' ? 'deload' : 'normal')
   return <AppShell tab="settings" authenticated={false} displayTheme={theme} onNavigate={() => {}}>
-    <div className={styles.controls} aria-label="인증 Preview 테마">
+    <div className={styles.controls} aria-label="인증 Preview 테마" data-preview-tools>
       <Button aria-pressed={theme === 'normal'} onClick={() => setTheme('normal')}>일반</Button>
       <Button aria-pressed={theme === 'deload'} onClick={() => setTheme('deload')}>디로딩</Button>
     </div>
-    <AuthenticationReviewContent initial={initial} responseDelay={query.has('slowAccount') ? 500 : 0} onBack={() => { location.href = './common-ui-preview.html' }} />
+    <AuthenticationReviewContent initial={initial} responseDelay={query.has('slowAccount') ? 500 : 0} onBack={() => { if (!framed) location.href = './common-ui-preview.html' }} />
   </AppShell>
 }

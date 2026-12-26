@@ -606,7 +606,7 @@ WORK 09 당시 최종 규격은 R04의 B안 자체 FLIP이었다. 슬라이더 �
 
 - 도형은 [기능별 정의](../../src/components/icons/)에 의미 기반 이름으로 등록하고 [Icon](../../src/components/icons/Icon.tsx)에서 렌더링한다. 수정 전에 동일 path를 확인한다. 기본 폭 20px, 정사각 viewBox 기본 24, 선 굵기 기본 2이며 원본에 맞는 크기·viewBox·선 끝·모서리·채움을 정의에서 지정한다. 호출부의 크기 변경은 버튼의 외곽과 터치 영역을 유지한다. 색은 `currentColor`와 역할 토큰으로 전달한다.
 - 장식 SVG는 접근성 트리에서 숨긴다. 의미는 부모 버튼·상태의 레이블을 우선 사용하고, 독립적인 의미가 필요한 SVG에는 레이블을 준다. 새로고침·저장처럼 동작으로 전달하는 상태의 모션 감소 표현을 유지한다. 차트, 워드마크, 운동 분류 원본 6종, 디로딩 달, 복합 그래픽 및 기존 문자 표기는 역할별 예외다.
-- [발 원본 PNG](../../src/assets/record-footprints.png)의 채움 윤곽을 [기록 아이콘 정의](../../src/components/icons/record.tsx)에 경로로 보존한다. 마스크 로딩에 의존하지 않으며 같은 경로가 운영과 Preview에 사용된다. 카탈로그 소스는 [IconCatalogPreview](../../tests/fixtures/review/IconCatalogPreview.tsx)이고 4174의 `/common-ui-preview.html?icons=1`에서 테마·색·표시 크기를 확인한다. 실제 집계 기준은 [Frontend 8단계 현황](../engineering/frontend.md#front18-stage8)을 따른다.
+- [발 원본 PNG](../../src/assets/record-footprints.png)의 채움 윤곽을 [기록 아이콘 정의](../../src/components/icons/record.tsx)에 경로로 보존한다. 마스크 로딩에 의존하지 않으며 같은 경로가 운영과 Preview에 사용된다. 카탈로그 소스는 [IconCatalogPreview](../../tests/fixtures/review/IconCatalogPreview.tsx)이고 [화면 Preview](../engineering/frontend.md#common-preview)의 `아이콘`에서 기본·디로딩 테마를 확인한다. `?icons=1`을 직접 열면 색과 표시 크기도 바꿀 수 있다. 실제 집계 기준은 [Frontend 8단계 현황](../engineering/frontend.md#front18-stage8)을 따른다.
 <a id="workout-record-final-visual"></a>
 
 ## 운동 기록 정정 최종 시각 규격 — 2026-11-29

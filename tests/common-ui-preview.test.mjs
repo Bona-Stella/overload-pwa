@@ -10,6 +10,7 @@ import { checkHomeCompletion } from './fixtures/review/check-home-completion.mjs
 import { checkFront18Preview } from './fixtures/review/check-front18-preview.mjs'
 import { checkControlFoundation } from './fixtures/review/check-control-foundation.mjs'
 import { checkExpandedPreview } from './fixtures/review/check-expanded-preview.mjs'
+import { checkCatalog, checkSituations } from './fixtures/review/check-situations.mjs'
 import { checkErrorUxPreview } from './fixtures/review/check-error-ux-preview.mjs'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 import { auditRefreshMotion } from './fixtures/review/refresh-audit.mjs'
@@ -44,7 +45,9 @@ describe('common UI controls', () => {
 test('D-02 Home completion and recent records', { timeout: 60000 }, () => runPreview('home'))
 test('first-routine guidance uses content height before the weekly schedule is assigned', { timeout: 60000 }, () => runPreview('first-routine-guide'))
 test('update, deload and authentication previews use isolated service UI', { timeout: 90000 }, () => runPreview('expanded'))
-test('D-R02 error preview shows all 32 isolated product UI scenarios', { timeout: 90000 }, () => runPreview('error-ux'))
+test('every preview situation opens its product screen without preparation', { timeout: 300000 }, () => runPreview('situations'))
+test('preview list opens a situation, moves between them and returns', { timeout: 60000 }, () => runPreview('catalog'))
+test('D-R02 error preview recovers, copies details and restores focus', { timeout: 90000 }, () => runPreview('error-ux'))
 test('error report preview walks from the error to the inquiry result for every answer', { timeout: 90000 }, () => runPreview('error-report'))
 test('WORK 02-C card preview switches scenarios and themes without account requests', { timeout: 60000 }, () => runPreview('record-cards'))
 test('WORK 02-H authentication preview exercises OTP and account states at four widths', { timeout: 90000 }, () => runPreview('auth-account'))
@@ -584,7 +587,7 @@ async function openPreview() {
         Storage.prototype.removeItem = forbidden('persistent state')
         if (window.ServiceWorkerContainer) ServiceWorkerContainer.prototype.register = forbidden('worker registration')
       ` })
-      await send('Page.navigate', { url })
+      await send('Page.navigate', { url: url + '?components=1' })
       const actionStyle = label => evaluate(`(() => {
         const button = [...document.querySelectorAll('button[data-size=regular]')].find(b => b.innerText.trim() === ${JSON.stringify(label)})
         if (!button) return null
@@ -854,8 +857,7 @@ async function openPreview() {
     }
     if (focus === 'record-cards') {
       await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
-      await send('Page.navigate', { url })
-      await click('주간 요약·빈 카드', 'a')
+      await send('Page.navigate', { url: url + '?fixture=record-cards' })
       const summary = '[aria-label="주간 요약 카드 프리뷰"]'
       const showing = text => evaluate(`document.querySelector(${JSON.stringify(summary)})?.innerText.includes(${JSON.stringify(text)})`)
       await waitFor(() => showing('첫 운동을 기록해 보세요'), 'new account preview')
@@ -2398,9 +2400,6 @@ async function openPreview() {
       await chooseTier('FREE')
       await plan(false)
       await chooseTier('TEST')
-      await click('공통 UI Preview', 'a')
-      await click('설정·운동 종목', 'a')
-      await waitFor(() => evaluate("document.querySelector('[data-tier]')?.textContent === 'TEST'"), 'tier preserved between preview routes')
       assert.deepEqual(requests, [])
       assert.deepEqual(exceptions, [])
       return
@@ -2461,6 +2460,16 @@ async function openPreview() {
       assert.equal(await evaluate(`getComputedStyle(document.querySelector('${card}')).minBlockSize`), '176px')
       return
     }
+    if (focus === 'situations' || focus === 'catalog') {
+      if (focus === 'catalog') await checkCatalog({ evaluate, send, waitFor, click, url })
+      else {
+        const { count, failures } = await checkSituations({ evaluate, send, waitFor, url })
+        assert.deepEqual(failures, [], count + ' situations')
+      }
+      assert.deepEqual(requests, [])
+      assert.deepEqual(exceptions, [])
+      return
+    }
     if (focus === 'expanded') {
       await checkExpandedPreview({ evaluate, send, waitFor, click, url })
       assert.deepEqual(requests, [])
@@ -2484,8 +2493,8 @@ async function openPreview() {
       return
     }
     if (!focus.startsWith('front18-') && focus !== 'controls') {
-      await send('Page.navigate', { url })
-      await waitFor(() => evaluate("document.querySelector('h1')?.textContent === '공통 UI Preview'"), 'preview mounted')
+      await send('Page.navigate', { url: url + '?components=1' })
+      await waitFor(() => evaluate("document.querySelector('h1')?.textContent === '공통 컴포넌트'"), 'preview mounted')
 
       await send('Emulation.setDeviceMetricsOverride', { width:393,height:852,deviceScaleFactor:1,mobile:true })
     }

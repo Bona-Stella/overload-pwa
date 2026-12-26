@@ -8,6 +8,7 @@ import type { ClosedWrite } from '../../../src/features/workout-online/closed-mo
 import type { ChangeEvents, RecordEdit, Scope, Session } from '../../../src/features/workout-online/types.ts'
 import { exercises, manufacturers, reviewSample } from './routine-samples.ts'
 import { processWeightReview } from './process-weight-review.ts'
+import { framed } from './preview-mode.ts'
 import { reviewRead } from './review-read.ts'
 
 export type RecordExample = 'history-error' | 'correction' | 'delete' | 'delete-local' | 'delete-conflict' | 'delete-success' | 'delete-busy' | 'summary-failed'
@@ -51,7 +52,7 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
           throw new TypeError('Preview history unavailable')
         })
         const result = () => ({ ...response(), ...(summaryFailed ? { version: String(BigInt(remote.version) + 1n) } : {}), events: structuredClone(events) })
-        return example === 'summary-failed' ? reviewRead(signal, result, { slow: true }) : Promise.resolve(result())
+        return example === 'summary-failed' ? reviewRead(signal, result, { slow: !framed }) : Promise.resolve(result())
       },
       ...review,
       records: async (_scope: Scope, _id: string, body: RecordEdit) => {
@@ -85,7 +86,7 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
         return commit()
       },
       deleteSession: async () => {
-        if (example === 'delete-busy') await sleep(4000)
+        if (example === 'delete-busy') await sleep(framed ? 2 ** 31 - 1 : 4000)
         if (example === 'delete-conflict') { commit(); throw { status: 409 } }
         if (example === 'delete' && loseFirstResponse()) return unavailable()
         remote = { ...remote, deletedAt: new Date().toISOString() }
@@ -108,5 +109,5 @@ export function Front18Record({ example, session, onBack }: { example?: RecordEx
   return <ClosedWorkout api={fixture.api} persistence={fixture.persistence} scope={fixture.initial} recordId={fixture.initial.id}
     session={fixture.initial} cache={fixture.cache} authorized={() => true} accountReady summary={!!session || example === 'summary-failed'}
     definitions={exercises} manufacturers={manufacturers} onServer={() => {}} onRoutineApproved={() => {}}
-    onBack={onBack} backLabel={session ? '운동 검수로 돌아가기' : '검수 분류로 돌아가기'} />
+    onBack={onBack} backLabel={framed ? '기록으로' : session ? '운동 검수로 돌아가기' : '검수 분류로 돌아가기'} />
 }

@@ -547,7 +547,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     assert.deepEqual(await compactButton('[aria-label="세트 사이 휴식"] button[data-button-size=compact]'), compactDimensions)
     await click('편집')
     await cardSurface('[aria-label="세트 사이 휴식"] .app-card', '12px')
-    await click('1~5회 휴식 (초)')
+    await click('1~10회 휴식 (초)')
     await click('직접 입력', 'dialog[open] button')
     await input('dialog[open] input', '135')
     await click('확인', 'dialog[open] button')

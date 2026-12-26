@@ -13,13 +13,16 @@ import { manufacturers, scope, reviewToday } from './routine-samples.ts'
 import { RecordDisplayContext } from '../../../src/features/statistics/RecordDisplayContext.ts'
 import { deloadReviewBands, recordPreviewData, reviewRecordSession } from './record-data.ts'
 import { previewClosedPage, previewRoutineCandidates, previewExerciseKey } from './closed-records.ts'
+import { framed, previewOption } from './preview-mode.ts'
 import theme from '../../../src/app/theme.module.css'
 import { activitySample } from './activity-sample.ts'
 
+const reads = { normal: '정상', empty: '빈 기록', loading: '느린 조회', error: '조회 오류' }
+
 export function RecordPreview({ routines, schedule, sessions, days, records = [], selected, onOpen, onBack, backLabel, initialPreset, enabled = true }: { routines: Routine[]; schedule: PresetSchedule; sessions: Session[]; days: PlannedDay[]; records?: ReviewRecord[]; selected?: string; onOpen: (id: string) => void; onBack: () => void; backLabel?: string; initialPreset?: string; enabled?: boolean }) {
  const work03 = new URLSearchParams(location.search).get('work03') === '1'
- const [deload, setDeload] = useState(false)
- const [fault,setFault]=useState(() => new URLSearchParams(location.search).get('record-loading') === '1' ? 'loading' : 'normal')
+ const [deload, setDeload] = useState(() => new URLSearchParams(location.search).get('mode') === 'deload')
+ const [fault,setFault]=useState(() => new URLSearchParams(location.search).get('record-loading') === '1' ? 'loading' : previewOption('records', reads, 'normal'))
  const general = useMemo(() => recordPreviewData(routines, schedule, sessions, days, fault === 'empty', records.map(reviewRecordSession), false, work03), [routines, schedule, sessions, days, fault, records, work03])
  const fixture = useMemo(() => deload ? recordPreviewData(routines, schedule, sessions, days, fault === 'empty', [], true) : general,
   [deload, general, routines, schedule, sessions, days, fault])
@@ -31,7 +34,7 @@ export function RecordPreview({ routines, schedule, sessions, days, records = []
  }, [fixture, general, routines, fault, deload])
  const {statistics,workout}=useMemo(()=>{
   const transport:WorkoutTransport={workoutRequest:async(_user,path,method,_body,signal)=>{
-   await new Promise<void>((resolve,reject)=>{const timer=setTimeout(resolve,fault==='loading'?4000:30);signal?.addEventListener('abort',()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))},{once:true})})
+   await new Promise<void>((resolve,reject)=>{const timer=setTimeout(resolve,fault==='loading'?framed?2**31-1:4000:30);signal?.addEventListener('abort',()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))},{once:true})})
    if(fault==='error')throw Error('Synthetic read error')
    if(method!=='GET')throw Error('Review transport is read-only')
    const url=new URL(path,'http://review.invalid')
@@ -82,8 +85,8 @@ export function RecordPreview({ routines, schedule, sessions, days, records = []
  },[fixture,routines,fault])
  const record=fixture.sessions.find(s=>s.id===selected) ?? general.sessions.find(s=>s.id===selected) ?? fixture.evidence.find(s=>s.id===selected)
  return <RecordDisplayContext value={preview}><div className={work03?theme.theme:undefined} data-theme={work03?(deload?'deload':'normal'):undefined}>{record?<WorkoutSummary {...summaryData(record,fixture.definitions)} detail manufacturers={manufacturers} onBack={onBack} backLabel={backLabel} />:<>
-  <details className="record-preview-controls"><summary>합성 데이터 시연 설정</summary><label>기록 조회 시연<select value={fault} onChange={e=>setFault(e.target.value)}><option value="normal">정상</option><option value="empty">빈 기록</option><option value="loading">느린 조회</option><option value="error">조회 오류</option></select></label></details>
-  {work03 && <label>기록 모드<select value={deload?'deload':'general'} onChange={event=>setDeload(event.target.value==='deload')}><option value="general">일반</option><option value="deload">디로딩</option></select></label>}
+  <details className="record-preview-controls" data-preview-tools><summary>합성 데이터 시연 설정</summary><label>기록 조회 시연<select value={fault} onChange={e=>setFault(e.target.value as keyof typeof reads)}>{Object.entries(reads).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label></details>
+  {work03 && <label data-preview-tools>기록 모드<select value={deload?'deload':'general'} onChange={event=>setDeload(event.target.value==='deload')}><option value="general">일반</option><option value="deload">디로딩</option></select></label>}
   <StatisticsPanel enabled={enabled} sessionScope={work03?(deload?'DELOAD':'GENERAL'):undefined}
     calendarBands={work03 ? { bands: deloadReviewBands, ready: true } : undefined}
     initialPreset={initialPreset} api={statistics} workoutApi={workout} scope={scope} schedule={{...schedule,timeZone:'Asia/Seoul',appliedVersion:'1',appliedAt:reviewToday+'T00:00:00Z',nextRotationAt:null,renameSupported:true}} refreshKey={fault} onOpen={onOpen} onInvalid={()=>{}} />

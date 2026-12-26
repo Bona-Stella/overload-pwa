@@ -61,6 +61,8 @@
 
 ## 실행 및 격리
 
+> 2026-12-26에 이 목업의 코드를 제거했다. 현행 인증·계정 화면은 [화면 Preview](../engineering/frontend.md#common-preview)의 `로그인·계정·기기`에서 확인한다. 아래는 당시 사용 기록이다.
+
 - `overload-pwa`에서 `npm run dev` → `http://localhost:3000/auth-preview`.
 - iPhone은 같은 LAN에서 `http://<PC의 LAN IP>:3000/auth-preview`로 접속한다. 기존 `server.host: true`, 포트 3000 설정을 유지한다.
 - 기존 앱은 `/`이며 인증으로 잠그지 않는다. 프리뷰 상단의 ‘기존 앱’ 링크로 돌아간다.

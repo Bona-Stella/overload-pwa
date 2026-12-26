@@ -16,6 +16,7 @@ import { ConvenienceSettings } from '../../../src/features/settings/ConvenienceS
 import { SettingsMain } from '../../../src/features/settings/SettingsMain.tsx'
 import { catalogInstructionNotes, catalogSamples } from './catalog-samples.ts'
 import type { RestAlerts } from '../../../src/features/workout-flow/rest-alerts.ts'
+import { framed, previewOption } from './preview-mode.ts'
 import { reviewSettings } from './workout-model.ts'
 import { DevicesReview } from './DevicesReview.tsx'
 import { DeloadSettingsReview } from './DeloadSettingsReview.tsx'
@@ -23,7 +24,7 @@ import { DeloadSettingsReview } from './DeloadSettingsReview.tsx'
 export type SettingsReviewView = 'account' | 'rest' | 'catalog' | 'alerts' | 'deload' | 'convenience' | null
 export const settingsReviewRouteKey = 'review-settings'
 export const reviewUserId = 'review'
-const reviewNote = 'UI 검토용 예시 데이터입니다.'
+const reviewNote = framed ? undefined : 'UI 검토용 예시 데이터입니다.'
 const accountProviders = { email: ['email'], both: ['email', 'google'] } as const
 
 function accountExample(example: keyof typeof accountProviders): AuthState {
@@ -47,7 +48,7 @@ export function SettingsReview({ route, alerts, onAlerts, onRestExitGuard, takeR
   const tier = useAccountTier() ?? 'FREE'
   const loadVideo = useReviewVideo()
   const [view, setView] = route
-  const [accountMode, setAccountMode] = useState<keyof typeof accountProviders>('email')
+  const [accountMode, setAccountMode] = useState(() => previewOption('login', accountProviders, 'email'))
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [rest, setRest] = useState(reviewSettings)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -76,14 +77,14 @@ export function SettingsReview({ route, alerts, onAlerts, onRestExitGuard, takeR
       onConvenience={event => open('convenience', event.currentTarget)}
       onDeload={event => open('deload', event.currentTarget)}
       onCatalog={event => open('catalog', event.currentTarget)} onLogout={() => setLogoutOpen(true)} />
-    {!view && <p className="muted small">{reviewNote}</p>}
+    {!view && reviewNote && <p className="muted small">{reviewNote}</p>}
     {view === 'catalog' && <CatalogView items={catalogSamples} reviewNote={reviewNote} instructionNotes={catalogInstructionNotes} loadVideo={loadVideo} onBack={back} />}
     {view === 'account' && <AccountSettings state={accountExample(accountMode)} now={0} headingRef={heading} onBack={back} DevicesPage={DevicesReview}>
-      <label>로그인 수단 예시<select value={accountMode} onChange={event => setAccountMode(event.target.value as keyof typeof accountProviders)}>
+      {!framed && <><label>로그인 수단 예시<select value={accountMode} onChange={event => setAccountMode(event.target.value as keyof typeof accountProviders)}>
         <option value="email">이메일만 연결</option>
         <option value="both">이메일과 Google 연결</option>
       </select></label>
-      <p className="muted small">{reviewNote} 인증과 계정 변경은 실제 앱에서 진행합니다.</p>
+      <p className="muted small">{reviewNote} 인증과 계정 변경은 실제 앱에서 진행합니다.</p></>}
     </AccountSettings>}
     {view === 'rest' && <RestSettings settings={rest} onBack={back} onExitGuard={onRestExitGuard} review onRequest={async values => {
       if (takeRestSaveFailure?.()) return { message: '연결을 확인하지 못했습니다. 입력을 유지하고 다시 시도해 주세요.' }

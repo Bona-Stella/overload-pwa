@@ -83,7 +83,7 @@ export function TagPickerExamples() {
 
   return <section className={styles.section} aria-label="목록 UI">
     <h2>목록 UI</h2>
-    <div className={styles.controls}>
+    <div className={styles.controls} data-preview-tools>
       <ActionButton size="small" aria-pressed={example === 'search'} onClick={() => setExample('search')}>검색 태그 UI</ActionButton>
       <ActionButton size="small" aria-pressed={example === 'routine'} onClick={event => {
         routineTrigger.current = event.currentTarget
@@ -93,7 +93,7 @@ export function TagPickerExamples() {
     </div>
     {example === 'search' && <TrendSearchExample />}
     {example === 'routine' && <>
-      <div className={styles.controls}>
+      <div className={styles.controls} data-preview-tools>
         <ActionButton size="small" aria-pressed={state === 'ready'} onClick={() => setState('ready')}>목록 표시</ActionButton>
         <ActionButton size="small" aria-pressed={state === 'loading'} onClick={() => setState('loading')}>목록 스켈레톤</ActionButton>
         <ActionButton size="small" aria-pressed={state === 'empty'} onClick={() => setState('empty')}>빈 목록</ActionButton>

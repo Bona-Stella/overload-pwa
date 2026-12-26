@@ -12,6 +12,7 @@ import recordStyles from '../../../src/features/statistics/RecordMain.module.css
 import { emptyOverviewGroups } from './overview-groups.ts'
 import { usePreviewHref } from './preview-tier.ts'
 import { reviewToday, scope } from './routine-samples.ts'
+import { framed, previewOption } from './preview-mode.ts'
 import styles from './CommonUiPreview.module.css'
 
 const scenarios = {
@@ -53,16 +54,18 @@ function sampleOverview(state: Scenario): Overview | null {
 
 export default function RecordCardsPreview() {
   const href = usePreviewHref()
-  const [scenario, setScenario] = useState<Scenario>('first')
-  const [deload, setDeload] = useState(false)
+  const [scenario, setScenario] = useState(() => previewOption<Scenario>('state', scenarios, 'first'))
+  const query = new URLSearchParams(location.search)
+  const [deload, setDeload] = useState(query.get('theme') === 'deload')
+  const emptyCards = query.has('emptyCards')
   return <AppShell tab="history" onNavigate={() => {}} authenticated focused displayTheme={deload ? 'deload' : 'normal'}>
-    <header className={styles.intro}>
+    <header className={styles.intro} data-preview-tools>
       <a href={href()}>공통 UI 프리뷰</a>
       <h1>주간 요약·빈 카드</h1>
       <p>검수용 예시 데이터</p>
     </header>
-    <div className={styles.section}>
-      <div role="group" aria-label="운동 모드" className={styles.controls}>
+    {!(framed && emptyCards) && <div className={styles.section}>
+      <div data-preview-tools className="stack"><div role="group" aria-label="운동 모드" className={styles.controls}>
         <Button aria-pressed={!deload} onClick={() => setDeload(false)}>일반</Button>
         <Button aria-pressed={deload} onClick={() => setDeload(true)}>디로딩</Button>
       </div>
@@ -70,20 +73,20 @@ export default function RecordCardsPreview() {
         <select value={scenario} onChange={event => setScenario(event.target.value as Scenario)}>
           {Object.entries(scenarios).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
-      </Field>
+      </Field></div>
       <section className={`statistics record-screen ${recordStyles.main}`} aria-label="주간 요약 카드 프리뷰">
         <WeeklySummaryCard week={week} planning={sampleOverview(scenario)} issue={scenario === 'failure'
           ? <ContentError embedded title="운동 통계를 불러오지 못했어요." action={<RefreshButton onRefresh={() => setScenario('trained')} />} />
           : undefined} />
       </section>
-      {scenario === 'first' && <div><Button variant="secondary" onClick={() => setScenario('trained')}>첫 운동 완료 예시</Button></div>}
-    </div>
-    <section className={styles.section} aria-label="공통 빈 카드 프리뷰">
-      <h2>공통 빈 카드</h2>
+      {scenario === 'first' && <div data-preview-tools><Button variant="secondary" onClick={() => setScenario('trained')}>첫 운동 완료 예시</Button></div>}
+    </div>}
+    {(!framed || emptyCards) && <section className={styles.section} aria-label="공통 빈 카드 프리뷰">
+      <h2 data-preview-tools>공통 빈 카드</h2>
       <EmptyState icon={<FeedbackIcon name="routine" size={24} />} title="등록된 루틴이 없어요" description="첫 번째 루틴을 만들어 보세요." />
       <EmptyState icon={<FeedbackIcon name="record" size={24} />} title="아직 운동 기록이 없어요" />
       <EmptyState icon={<FeedbackIcon name="routine" size={24} />} title="분석할 주간 일정이 없어요" />
       <EmptyState icon={<AccountIcon name="devices" />} title="다른 기기에 로그인되어 있지 않아요" />
-    </section>
+    </section>}
   </AppShell>
 }

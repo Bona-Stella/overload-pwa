@@ -27,17 +27,6 @@
   font-weight: 700;
 }
 .workoutTools { padding-block-end: calc(88px + env(safe-area-inset-bottom)); }
-.updateFrame {
-  width: 100%;
-  height: 80dvh;
-  border: 0;
-}
-.errorFrame {
-  width: calc(100% + 2 * var(--space-page));
-  margin-inline: calc(-1 * var(--space-page));
-  border-block-start: 1px solid var(--border-subtle);
-}
-
 .tierBar {
   display: grid; grid-template-columns: auto minmax(0, 220px); align-items: center; gap: 10px;
   width: min(100%, 520px); margin-inline: auto; padding: 8px var(--space-page);

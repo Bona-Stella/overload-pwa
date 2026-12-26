@@ -166,7 +166,7 @@ Phase B-R02에서 내부 조회는 실행별 전용 루프백 Actuator 포트로
 
 ## 계정 등급 UI 미리보기
 
-PWA 저장소에서 `npm run review:lan`을 실행한 뒤 `http://127.0.0.1:4173/common-ui-preview.html`을 연다. 상단에서 TEST·FREE·PLUS를 선택하고 **설정·운동 종목**으로 이동한다. 설정의 내 계정 태그가 바뀌며, PLUS에서만 벤치 프레스의 가로 영상과 랫 풀다운의 세로 영상을 볼 수 있다. 영상은 로컬 검수 파일이다.
+PWA 저장소에서 `npm run review:lan`을 실행한 뒤 `http://127.0.0.1:4173/common-ui-preview.html`을 연다. **설정**에서 FREE·PLUS·TEST 계정 상황을 누르면 내 계정 태그가 다른 화면이 열린다. **운동 종목 보기**의 PLUS 상황에서 벤치 프레스의 가로 영상과 랫 풀다운의 세로 영상을 볼 수 있다. 영상은 로컬 검수 파일이다. [화면 Preview 구성](../../docs/engineering/frontend.md#common-preview)
 
 `?deload=1`의 시작 자격 미충족 및 완료 당일 사례에서 TEST와 FREE·PLUS의 시작 가능 여부를 비교한다. URL의 `tier` 값으로 등급을 직접 지정할 수 있으며 기본값은 FREE다. 가상 세션의 등급은 Preview 내부에서 유지된다. 실제 계정 로그인과 CDN 영상은 각각 별도로 검수한다. [자동 검수와 화면 너비](../../docs/engineering/frontend.md#2026-12-11-계정-등급-적용-현황)
 

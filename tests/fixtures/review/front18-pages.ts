@@ -2,7 +2,7 @@ import { emptyOverviewGroups } from './overview-groups.ts'
 import { WorkoutApi, WorkoutApiError } from '../../../src/features/workout-online/api.ts'
 import { reviewRead } from './review-read.ts'
 import type { WorkoutTransport } from '../../../src/features/workout-online/api.ts'
-import type { CreateRoutine, UpdateRoutine, ClosedQuery, StandardExerciseDetail, WorkoutSettingsPatch } from '../../../src/features/workout-online/types.ts'
+import type { CreateRoutine, Routine, UpdateRoutine, ClosedQuery, StandardExerciseDetail, WorkoutSettingsPatch } from '../../../src/features/workout-online/types.ts'
 import { GrowthApi } from '../../../src/features/statistics/growth.ts'
 import type { GrowthPeriod } from '../../../src/features/statistics/growth.ts'
 import { StatisticsApi } from '../../../src/features/statistics/api.ts'
@@ -23,6 +23,36 @@ export const ignore = () => {}
 const netError = () => new TypeError('Preview response unavailable')
 const disconnected = { workoutRequest: async () => { throw netError() } }
 const response = (data: unknown, status = 200) => ({ data, status, contentType: 'application/json', requestId: null })
+
+/** Planned sets of one week, grouped the same way the server groups them. */
+function plannedMuscles(week: Routine[]) {
+  const { unknownByDimension, byDimension } = emptyOverviewGroups().plannedGroups
+  const placed = week.flatMap(routine => activeWeights(routine)).flatMap(weight => {
+    const exercise = exercises.find(value => value.id === weight.standardExerciseId)
+    return exercise ? [{ sets: weight.setCount, exercise }] : []
+  })
+  const count = (matches: (exercise: (typeof exercises)[number]) => boolean) =>
+    String(placed.reduce((sum, value) => sum + (matches(value.exercise) ? value.sets : 0), 0))
+  const muscles = new Map(placed.flatMap(({ exercise }) => exercise.muscles ?? []).map(muscle => [muscle.id, muscle]))
+  return { plannedSets: count(() => true), plannedWorkoutDays: week.length, unknownByDimension, byDimension: {
+    frontBack: byDimension.frontBack.map(row => ({ ...row, plannedSets: count(exercise => exercise.frontBackSplit === row.code) })),
+    ppl: byDimension.ppl.map(row => ({ ...row, plannedSets: count(exercise => exercise.pplSplit === row.code) })),
+    region: byDimension.region.map(row => ({ ...row, plannedSets: count(exercise => exercise.reviewedRegionCode === row.code) })),
+    muscles: [...muscles.values()].map(({ id, name, groupCode }) => {
+      const sets = count(exercise => !!exercise.muscles?.some(muscle => muscle.id === id))
+      return { muscleId: id, name, groupCode, participatingSets: sets, contributionSets: sets }
+    }),
+  } }
+}
+
+/** A week whose totals stay empty; only the planned days matter to the screens that read it. */
+export const exampleOverview = (period: Period, plannedDays: Overview['plannedDays']): Overview => ({
+  statistics: { ...scope, ...period, planCoverage: 'FULL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
+    summary: { plannedSets: '0', completedSets: '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
+    cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs: '0', cardio: [] },
+  hasCompletedWorkout: true, completedSessions: 0, noPlannedWorkouts: false, effectiveWorkoutDays: null, unknownPlanDays: 0, unverifiableDays: 0,
+  plannedDays, cardioByKind: [], plannedCardioMs: '0', ...emptyOverviewGroups(),
+})
 
 export function createPageExample(initialSchedule: ReadExample = 'normal') {
   const sample = reviewSample('normal')
@@ -87,7 +117,7 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
     weeklyMusclePlan: (_scope: unknown, presetId: string, signal: AbortSignal) => read('plan', signal, () => {
       const preset = schedule.presets.find(value => value.id === presetId)!
       return { ...scope, presetId, presetVersion: preset.version, scheduleVersion: schedule.version,
-        routineVersions: [], plannedSets: '0', plannedWorkoutDays: 0, ...emptyOverviewGroups().plannedGroups }
+        routineVersions: [], ...plannedMuscles(preset.assignments.flatMap(({ routineId }) => routines.filter(routine => routine.id === routineId))) }
     }),
     createRoutine: async (_scope: unknown, body: CreateRoutine) => update(body),
     updateRoutine: async (_scope: unknown, id: string, body: UpdateRoutine) => update(body, id),
@@ -156,12 +186,8 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
           presetVersion: preset.version, rotationIncluded: preset.included })) }, status)
     },
   }
-  const statistics = Object.assign(new StatisticsApi(disconnected), { overview: async (_scope: unknown, period: Period): Promise<Overview> => ({
-    statistics: { ...scope, ...period, planCoverage: 'FULL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
-      summary: { plannedSets: '0', completedSets: '0', reps: '0', volumeLoadKg: null, setsWithoutVolume: '0' },
-      cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs:'0',cardio: [] },
-    hasCompletedWorkout: true, completedSessions: 0, noPlannedWorkouts: false, effectiveWorkoutDays: null, unknownPlanDays: 0, unverifiableDays: 0, plannedDays: reviewHome({ ...sample, schedule, routines }).overview!.plannedDays, cardioByKind: [], plannedCardioMs: '0', ...emptyOverviewGroups(),
-  }) })
+  const statistics = Object.assign(new StatisticsApi(disconnected), { overview: async (_scope: unknown, period: Period): Promise<Overview> =>
+    exampleOverview(period, reviewHome({ ...sample, schedule, routines }).overview!.plannedDays) })
   const placed = activeWeights(first)[0], lastApprovalAt = recent.endedAt!, leaf = { standardExerciseId: placed.standardExerciseId,
     name: placed.exerciseName, aliases: [], regionCode: 'CHEST' as const, lastApprovalAt }
   const growthEnvelope = (period: GrowthPeriod, timeZone: string) => ({ ...scope, period, range: { fromDate: null, toDateExclusive: reviewToday, timeZone } })

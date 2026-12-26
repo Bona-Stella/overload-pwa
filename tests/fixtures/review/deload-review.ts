@@ -231,5 +231,9 @@ export function createDeloadExample(day: ReviewDay, mode: DeloadCase, tier: Acco
   return { today, transport, eligibility: initialEligibility, initialAnalysis, initialPeriod, confirmedStart: initial, uncertain,
     setPolicyFault: (value: PolicyReviewFault) => { policyFault = value },
     workout, active: mode === 'exercising' ? workout : null,
+    // The home calendar shows today's result once the finished workout has been assessed.
+    performedDays: performed ? [{ date: today, plan: routine, status: 'PLANNED' as const, scheduleVersion: '1',
+      reviewStatus: 'PERFORMED' as const, reviewRevision: '1', achievement: { plannedExercises: null, completedExercises: null,
+        selectedSessionId: workout.id, displayStatus: 'FULL' as const, performedRoutine: null, officialFraction: { numerator: '1', denominator: '1' } } }] : [],
     sessions: performed || mode === 'empty' ? [{ ...workout, status: 'FINISHED' as const }] : [] }
 }

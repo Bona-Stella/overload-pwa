@@ -19,6 +19,7 @@ import { useScreenHistory } from '../../../src/app/navigation.ts'
 import { activities, exercises, scope } from './routine-samples.ts'
 import { catalogSamples } from './catalog-samples.ts'
 import { createPageExample, ignore, sleep } from './front18-pages.ts'
+import { framed } from './preview-mode.ts'
 import { useReviewRecovery } from './review-read.ts'
 import type { ReadExample } from './front18-pages.ts'
 import styles from './CommonUiPreview.module.css'
@@ -86,7 +87,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
     setHomeFault('none')
   }
   if (page === 'catalog') return <>
-    <details open className="card" data-front18-tools><summary>상태 전환 · 운동 종목</summary><div className={styles.controls}>
+    <details open className="card" data-preview-tools><summary>상태 전환 · 운동 종목</summary><div className={styles.controls}>
       <Button onClick={() => showCatalog('normal')}>정상 운동 목록</Button>
       <Button onClick={() => showCatalog('empty')}>빈 운동 목록</Button>
       <Button onClick={() => showCatalog('failed')}>데이터 없는 운동 목록 조회 실패</Button>
@@ -101,7 +102,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
     read('records', mode)
   }
   return <>
-    <details open className="card" data-front18-tools data-routine-reads={page === 'routine' ? fixture.routineReadCount() : undefined}><summary>상태 전환 · {page === 'home' ? '홈' : page === 'routine' ? '루틴' : page === 'rest' ? '휴식 설정' : page === 'growth' ? '성장 추적' : page === 'records' ? '기록' : '주간 일정·계획 분석'}</summary>
+    <details open className="card" data-preview-tools data-routine-reads={page === 'routine' ? fixture.routineReadCount() : undefined}><summary>상태 전환 · {page === 'home' ? '홈' : page === 'routine' ? '루틴' : page === 'rest' ? '휴식 설정' : page === 'growth' ? '성장 추적' : page === 'records' ? '기록' : '주간 일정·계획 분석'}</summary>
       <div className={styles.controls}>
     {page === 'home' && <>
           <Button onClick={() => read('schedule', 'normal')}>정상 데이터 · 재조회</Button>
@@ -184,6 +185,6 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
     {page === 'records' && <RecordFeed key={readsCleared} api={fixture.api} scope={scope} recent={recent} definitions={exercises}
       refreshKey={String(revision)} cached={recordPage} onPage={setRecordPage} onOpen={ignore} onInvalid={ignore} onViewAll={() => setRecent(false)} />}
     {page === 'growth' && <GrowthPanel api={fixture.growth} scope={scope} onBack={onBack} onInvalid={ignore} onOpen={ignore} refreshKey={String(revision)} />}
-    {page === 'rest' && <RestSettings settings={state.data?.settings} onBack={onBack} onRequest={controller.requestWorkoutSettings} busy={state.busy} review />}
+    {page === 'rest' && <RestSettings settings={state.data?.settings} onBack={onBack} onRequest={controller.requestWorkoutSettings} busy={state.busy} review={!framed} />}
   </>
 }

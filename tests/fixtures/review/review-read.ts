@@ -1,8 +1,11 @@
 import { readWithDeadline } from '../../../src/app/read-deadline.ts'
 import { useEffect, useRef, useState } from 'react'
+import { framed } from './preview-mode.ts'
 
 // Keep the real pending state visible long enough to observe two complete rotations.
-const responseDelay = 2700
+const responseDelay = framed ? 500 : 2700
+// A catalog situation keeps its loading state on screen instead of finishing on its own.
+const slowDelay = framed ? 2 ** 31 - 1 : 3600
 
 function waitForResponse(signal: AbortSignal, delayMs: number) {
   signal.throwIfAborted()
@@ -26,7 +29,7 @@ export async function reviewRead<T>(signal: AbortSignal | undefined, response: (
       return response()
     }, responseDelay)
   }
-  await waitForResponse(parent, options?.slow ? 3600 : responseDelay)
+  await waitForResponse(parent, options?.slow ? slowDelay : responseDelay)
   parent.throwIfAborted()
   return response()
 }

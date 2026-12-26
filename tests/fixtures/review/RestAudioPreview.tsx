@@ -17,10 +17,12 @@ import type { Session, SnapshotRequest } from '../../../src/features/workout-onl
 import type { SyncOptions } from '../../../src/features/workout-local/sync.ts'
 import { newId } from '../../../src/id.ts'
 import { activities, exercises, reviewHome, reviewSample, reviewToday } from './routine-samples.ts'
+import { framed } from './preview-mode.ts'
 import { processWeightReview } from './process-weight-review.ts'
 import '../../../src/features/workout-online/online.css'
 
-const restSeconds = 10
+// Long enough to look at the timer; `shortRest` shows the last seconds and the end alert.
+const restSeconds = framed && !new URLSearchParams(location.search).has('shortRest') ? 90 : 10
 const rest = [{ minReps: 1, maxReps: null, seconds: restSeconds }]
 
 type ProcessPlan = 'mixed' | 'weight' | 'cardio'
@@ -113,7 +115,7 @@ function ReviewWorkout({ reset, swipe, matrix, dimRest }: { reset: () => void; s
   const { controller } = editor
   const state = useReviewEditor(editor)
   if (state.loading) return <p role="status">운동 검토 준비 중…</p>
-  return <><aside className="demo-banner"><strong>{swipe ? '개발 전용 · 운동 종목 스와이프 검토' : '개발 전용 · 세트 사이 휴식 10초 고정'}</strong>
+  return <><aside className="demo-banner" data-preview-tools><strong>{swipe ? '개발 전용 · 운동 종목 스와이프 검토' : '개발 전용 · 세트 사이 휴식 10초 고정'}</strong>
     <Button onClick={reset}>10초 검토 다시 시작</Button>
   </aside>
     {state.workout?.finish ? <p role="status">검토 운동을 종료했습니다.</p> :

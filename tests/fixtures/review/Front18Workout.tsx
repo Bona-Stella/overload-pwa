@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Dialog } from '../../../src/components/Dialog.tsx'
-import { Button } from '../../../src/components/ui.tsx'
+import { Button, StatusNotice } from '../../../src/components/ui.tsx'
 import { LocalWorkoutScreen } from '../../../src/features/workout-local/LocalWorkoutScreen.tsx'
 import { WorkoutHandoff } from '../../../src/features/workout-online/WorkoutHandoff.tsx'
 import { AuthError } from '../../../src/features/auth/api.ts'
@@ -12,6 +12,7 @@ import { reviewSettings } from './workout-model.ts'
 import { createWorkoutExample } from './front18-workout.ts'
 import type { WorkoutExample } from './front18-workout.ts'
 import { Front18Record } from './Front18Records.tsx'
+import { framed, previewOption } from './preview-mode.ts'
 import styles from './CommonUiPreview.module.css'
 
 const inputExamples = {
@@ -19,7 +20,7 @@ const inputExamples = {
   'weight-range': '중량 범위 오류', extra: '맨몸 추가 중량 범위 오류', time: '유산소 활동 시간 없음',
   'time-range': '유산소 시간 정정 범위 오류', distance: '유산소 거리 범위 오류', speed: '유산소 속도 범위 오류',
   'speed-only': '실측 속도만 입력', 'estimated-speed': '예상 거리와 수정 속도', 'derived-distance': '계산 거리 불일치',
-  motion: '거리·속도를 지원하지 않는 종목', bpm: '유산소 심박수 범위 오류', undo: '완료 세트 취소',
+  motion: '거리·속도를 지원하지 않는 종목', undo: '완료 세트 취소',
   'cardio-undo': '유산소 완료 취소', approval: '중량 승인 충돌 및 재선택',
   warmup: '준비운동부터 시작', done: '완료한 운동 · 종료 및 요약',
   assessment: '잠정 중량 검토 조회 실패·재시도',
@@ -28,8 +29,10 @@ const recoveryExamples = { offline: '이 기기에 보존된 운동 이어가기
   'offline-empty': '오프라인 원본 없음', 'open-error': '로컬 운동 열기 실패', 'read-only': '편집 잠금 · 읽기 전용' } satisfies Partial<Record<WorkoutExample, string>>
 const defensiveInputs = new Set(['reps-range', 'weight-range', 'extra', 'derived-distance', 'motion'])
 
+const examples = { ...inputExamples, ...recoveryExamples, 'future-finish': '종료 시각 오류' }
+
 export function Front18Workout({ onExit }: { onExit: () => void }) {
-  const [setup, setSetup] = useState({ example: 'reps' as WorkoutExample, attempt: 0 })
+  const [setup, setSetup] = useState(() => ({ example: previewOption<WorkoutExample>('example', examples, 'reps'), attempt: 0 }))
   const reset = (example: WorkoutExample) => setSetup(previous => ({ example, attempt: previous.attempt + 1 }))
   return <CombinationMemoProvider key={setup.attempt}>
     <WorkoutExampleView example={setup.example} reset={reset} onExit={onExit} />
@@ -53,10 +56,12 @@ function WorkoutExampleView({ example, reset, onExit }: { example: WorkoutExampl
   const run = (action: () => unknown) => { setToolsOpen(false); void action() }
   const begin = (next: WorkoutExample) => { setToolsOpen(false); reset(next) }
   const retry = () => { fixture.setOffline(false); fixture.setReadFailed(false); fixture.setFinishFault('none'); fixture.releaseWrite(); fixture.releaseDelivery(); setLocalOnly(false); void controller.retrySync() }
+  // A catalog situation stays in progress; the manual tools finish it after five seconds.
+  const releaseLater = (release: () => void) => { if (!framed) window.setTimeout(release, 5000) }
   const delayedSave = () => {
     fixture.holdWrite()
     fixture.draft()
-    window.setTimeout(fixture.releaseWrite, 5000)
+    releaseLater(fixture.releaseWrite)
   }
   const canWrite = state.writable && !state.workout?.finish
   const hasWeight = canWrite && !!state.workout?.snapshot.appliedPlan.weightExercises.length
@@ -70,7 +75,7 @@ function WorkoutExampleView({ example, reset, onExit }: { example: WorkoutExampl
       <Button disabled={!hasWeight} onClick={() => run(() => { fixture.failWrite(); return fixture.sync() })}>IndexedDB 저장 실패</Button>
       <Button disabled={!hasWeight} onClick={() => run(() => { fixture.setSnapshotFault('reject'); return fixture.sync() })}>자동 동기화 거절</Button>
       <Button disabled={!hasWeight} onClick={() => run(() => { fixture.setSnapshotFault('once'); return fixture.sync() })}>응답 유실 후 자동 재시도</Button>
-      <Button disabled={!hasWeight} onClick={() => run(() => { fixture.holdDelivery(); window.setTimeout(fixture.releaseDelivery, 5000); return fixture.sync() })}>서버 응답 5초 지연</Button>
+      <Button disabled={!hasWeight} onClick={() => run(() => { fixture.holdDelivery(); releaseLater(fixture.releaseDelivery); return fixture.sync() })}>서버 응답 5초 지연</Button>
       <Button onClick={() => run(() => { fixture.setReadFailed(true); return controller.retrySync() })}>저장과 무관한 조회 오류</Button>
       <Button onClick={() => run(retry)}>재연결·복구 가능 상태로 전환</Button>
     </div>
@@ -92,7 +97,7 @@ function WorkoutExampleView({ example, reset, onExit }: { example: WorkoutExampl
     <h3>운동 종료</h3>
     <p>오류를 선택한 뒤 운동 화면에서 ‘운동 종료’를 누르고 종료를 확인하세요.</p>
     <div className={styles.controls}>
-      <Button onClick={() => run(() => { fixture.holdDelivery(); window.setTimeout(fixture.releaseDelivery, 5000) })}>다음 종료 처리 5초 지연</Button>
+      <Button onClick={() => run(() => { fixture.holdDelivery(); releaseLater(fixture.releaseDelivery) })}>다음 종료 처리 5초 지연</Button>
       <Button onClick={() => run(fixture.failWrite)}>다음 종료 로컬 저장 실패</Button>
       <Button onClick={() => run(() => fixture.setFinishFault('reject'))}>다음 종료 서버 거절</Button>
       <Button onClick={() => run(() => fixture.setFinishFault('lost'))}>다음 종료 결과 미확인</Button>
@@ -118,17 +123,17 @@ function WorkoutExampleView({ example, reset, onExit }: { example: WorkoutExampl
           }
           reset('reps')
         }} />
-      : offlineUnavailable ? <p role="status">이 기기의 운동을 불러오지 못했습니다.</p>
+      : offlineUnavailable ? <StatusNotice error>이 기기의 운동을 불러오지 못했습니다. 연결 상태를 확인해 주세요.</StatusNotice>
       : <LocalWorkoutScreen server={fixture.initial} settings={{ ...reviewSettings, userId: fixture.initial.userId, dataGeneration: fixture.initial.dataGeneration }} definitions={exercises} manufacturers={manufacturers} activities={activities}
         authorized={() => true} editor={controller} localOnly={localOnly} authenticated={!localOnly} assessmentApi={fixture.assessmentApi}
         offlineRestart={localOnly} onReconnect={retry} onRecheckSession={() => setHandoff(true)}
         navigationIssue={state.unsavedDrafts ? navigationIssue : undefined} permissionIssue={permissionIssue}
         accountIssue={localOnly ? authIssue(new AuthError('NETWORK')).message : undefined}
-        onHome={() => setToolsOpen(true)} backLabel="운동 검수 도구" />}
-    <div className={`${styles.controls} ${styles.workoutTools}`}>
+        onHome={() => { if (!framed) setToolsOpen(true) }} backLabel={framed ? undefined : '운동 검수 도구'} />}
+    {framed ? <div data-preview-tools>{controls}</div> : <div className={`${styles.controls} ${styles.workoutTools}`}>
       <Button onClick={() => setToolsOpen(true)}>운동 검수 도구 열기</Button>
       <Button onClick={onExit}>검수 분류로 돌아가기</Button>
-    </div>
+    </div>}
     {toolsOpen && <Dialog title="운동 검수 도구" onClose={() => setToolsOpen(false)}><div className="stack">{controls}</div></Dialog>}
   </>
 }

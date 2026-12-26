@@ -23,6 +23,7 @@ import { restAlertIcons } from '../../../src/components/icons/rest-alert.tsx'
 import * as routine from '../../../src/components/icons/routine.tsx'
 import { restBandDelete, restBandInfo, settingsIcons } from '../../../src/components/icons/settings.tsx'
 import * as workout from '../../../src/components/icons/workout.tsx'
+import { previewOption } from './preview-mode.ts'
 import styles from './IconCatalogPreview.module.css'
 
 const { recordIcons, ...recordDetails } = records
@@ -51,7 +52,7 @@ type Tone = keyof typeof tones
 const themes = { normal: 'Onyx', deload: '디로딩' } as const
 
 export default function IconCatalogPreview() {
-  const [theme, setTheme] = useState<keyof typeof themes>('normal')
+  const [theme, setTheme] = useState(() => previewOption('theme', themes, 'normal'))
   const [tone, setTone] = useState<Tone>('primary')
   const [size, setSize] = useState<number>()
   const [active, setActive] = useState(false)
@@ -59,11 +60,11 @@ export default function IconCatalogPreview() {
   const [option, setOption] = useState('wide')
 
   return <AppShell tab="settings" displayTheme={theme} authenticated={false} onNavigate={() => {}}>
-    <header className={styles.header}>
+    <header className={styles.header} data-preview-tools>
       <h1>UI 아이콘 카탈로그</h1>
       <a href={location.pathname}>공통 UI Preview</a>
     </header>
-    <div className={styles.filters}>
+    <div className={styles.filters} data-preview-tools>
       <label>테마<select value={theme} onChange={event => setTheme(event.target.value as keyof typeof themes)}>
         {Object.entries(themes).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
       </select></label>

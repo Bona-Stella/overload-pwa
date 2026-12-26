@@ -8,7 +8,7 @@ import { reviewSample } from './routine-samples.ts'
 import { reviewRead } from './review-read.ts'
 
 export type WorkoutExample = 'reps' | 'weight' | 'reps-range' | 'weight-range' | 'extra' | 'time' | 'time-range'
-  | 'distance' | 'speed' | 'speed-only' | 'estimated-speed' | 'derived-distance' | 'motion' | 'bpm'
+  | 'distance' | 'speed' | 'speed-only' | 'estimated-speed' | 'derived-distance' | 'motion'
   | 'undo' | 'cardio-undo' | 'done' | 'assessment' | 'future-finish' | 'warmup' | 'read-only' | 'offline' | 'offline-error' | 'offline-empty' | 'open-error' | 'approval'
 
 export function createWorkoutExample(example: WorkoutExample) {
@@ -16,7 +16,7 @@ export function createWorkoutExample(example: WorkoutExample) {
   if (sample.initialPlan.routineId === null) throw new Error('Expected a regular workout fixture')
   const now = Date.now()
   const startedAt = new Date(now - 120_000).toISOString()
-  const cardio = ['time', 'time-range', 'distance', 'speed', 'speed-only', 'estimated-speed', 'derived-distance', 'motion', 'bpm', 'cardio-undo'].includes(example)
+  const cardio = ['time', 'time-range', 'distance', 'speed', 'speed-only', 'estimated-speed', 'derived-distance', 'motion', 'cardio-undo'].includes(example)
   const first = { ...sample.initialPlan.weightExercises[0], setCount: 3, minReps: 7, maxReps: 9,
     ...(example === 'extra' ? { loadType: 'BODYWEIGHT' as const } : {}) }
   const second = { ...first, exerciseName: '덤벨 프레스', sessionExerciseId: newId(), sourcePlacementId: newId() }
@@ -49,7 +49,6 @@ export function createWorkoutExample(example: WorkoutExample) {
       ...(example === 'estimated-speed' ? { distance: '1', distanceSource: 'estimated' as const, speed: '10', speedSource: 'manual' as const } : {}),
       ...(example === 'derived-distance' ? { distance: '1', distanceSource: 'derived' as const, speed: '10' } : {}),
       ...(example === 'motion' ? { distance: '1' } : {}),
-      ...(example === 'bpm' ? { bpm: '301' } : {}),
     }
     if (example === 'cardio-undo') completeCardio(local, id, now, newId)
   } else {
@@ -139,7 +138,7 @@ export function createWorkoutExample(example: WorkoutExample) {
     setOffline: (value: boolean) => { offline = value },
     setReadFailed: (value: boolean) => { readFailed = value },
     setSnapshotFault: (value: typeof snapshotFault) => { snapshotFault = value },
-    loseSnapshotResponses: () => { lostSnapshots = 2 },
+    loseSnapshotResponses: () => { lostSnapshots = Infinity },
     failSnapshotReadback: () => { failReadAfterSnapshot = true },
     setFinishFault: (value: typeof finishFault) => { finishFault = value },
     failSummary: () => { summaryFault = true },

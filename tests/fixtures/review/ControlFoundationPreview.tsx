@@ -1,3 +1,4 @@
+import { framed } from './preview-mode.ts'
 import { reviewSettings } from './workout-model.ts'
 import { useState } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
@@ -70,7 +71,7 @@ export default function ControlFoundationPreview() {
   const [future, setFuture] = useState(false)
   const back = () => { location.href = location.pathname }
   return <AppShell authenticated focused tab="settings" onNavigate={back}>
-    <RecordSubpageHeader title="버튼·입력 검수" backLabel="공통 UI Preview" onBack={back} />
+    {!framed && <RecordSubpageHeader title="버튼·입력 검수" backLabel="공통 UI Preview" onBack={back} />}
     <div className="stack">
       <Card data-control-example="actions">
         <h2>일반·소형 버튼</h2>

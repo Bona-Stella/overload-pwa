@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { LoggedInDevices } from '../../../src/features/auth/LoggedInDevices.tsx'
 import type { DevicesNavigation, DevicesState } from '../../../src/features/auth/LoggedInDevices.tsx'
 import type { LoginDevice } from '../../../src/features/auth/api.ts'
+import { framed, previewOption } from './preview-mode.ts'
 import { useReviewRecovery } from './review-read.ts'
 
 const userId = '60000000-0000-4000-8000-000000000000'
@@ -35,12 +36,12 @@ function example(scenario: Scenario): DevicesState {
 }
 
 export function DevicesReview(navigation: DevicesNavigation) {
-  const [scenario, setScenario] = useState<Scenario>('idle')
+  const [scenario, setScenario] = useState(() => previewOption<Scenario>('devices', scenarios, 'idle'))
   const read = useReviewRecovery()
   const editor = scenario === 'here' ? sampleDevices[0].deviceId : scenario === 'elsewhere' ? sampleDevices[1].deviceId : null
   return <LoggedInDevices {...navigation} state={example(scenario)} localDeviceId={sampleDevices[0].deviceId} editorDeviceId={editor} refreshing={read.pending}
     onRetry={() => read.recover(() => setScenario('idle'))}
-    previewControls={<label>기기 상태 예시<select value={scenario} onChange={event => { read.cancel(); setScenario(event.target.value as Scenario) }}>
+    previewControls={!framed && <label>기기 상태 예시<select value={scenario} onChange={event => { read.cancel(); setScenario(event.target.value as Scenario) }}>
       {Object.entries(scenarios).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </select></label>} />
 }

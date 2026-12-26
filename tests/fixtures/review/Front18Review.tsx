@@ -13,6 +13,7 @@ import { scope } from './routine-samples.ts'
 import { SettingsReview, settingsReviewRouteKey } from './SettingsReview.tsx'
 import type { SettingsReviewView } from './SettingsReview.tsx'
 import { defaultRestAlerts } from '../../../src/features/workout-flow/rest-alerts.ts'
+import { framed, previewOption } from './preview-mode.ts'
 import styles from './CommonUiPreview.module.css'
 import '../../../src/features/workout-online/online.css'
 import '../../../src/features/statistics/statistics.css'
@@ -30,12 +31,14 @@ const records = {
 } satisfies Record<RecordExample, string>
 type ReviewSection = 'menu' | 'workout' | 'account' | 'pwa' | 'settings' | PageExample | RecordExample
 const tabs: Record<AppTab, ReviewSection> = { home: 'home', routines: 'routine', history: 'records', settings: 'settings' }
+const sections = { menu: true, workout: true, account: true, pwa: true, settings: true, ...pages, ...records }
+const settingsViews = { main: null, account: 'account', rest: 'rest', catalog: 'catalog', alerts: 'alerts', deload: 'deload', convenience: 'convenience' } as const
 const route = 'front18-review'
 
 export default function Front18Review() {
-  const start = new URLSearchParams(location.search).get('section') === 'workout' ? 'workout' : 'menu'
-  const [section, setSection] = useScreenHistory<ReviewSection>(route, start)
-  const settingsRoute = useScreenHistory<SettingsReviewView>(settingsReviewRouteKey, null)
+  const [section, setSection] = useScreenHistory<ReviewSection>(route, previewOption<ReviewSection>('section', sections, 'menu'))
+  const settingsRoute = useScreenHistory<SettingsReviewView>(settingsReviewRouteKey,
+    settingsViews[previewOption('view', settingsViews, 'main')])
   const [alerts, setAlerts] = useState(defaultRestAlerts)
   const [homeRefresh, setHomeRefresh] = useState(0)
   useEffect(() => { window.scrollTo(0, 0) }, [section])
@@ -44,12 +47,12 @@ export default function Front18Review() {
     const owner = scope.userId + ':' + scope.dataGeneration
     navigateTabRoot(route, next, Object.fromEntries(['editor', 'schedule', 'plan'].map(key => [`routine-${key}:${owner}`, null])))
   }
-  const back = () => setSection('menu', true)
+  const back = () => { if (!framed) setSection('menu', true) }
   const tab: AppTab = section === 'routine' || section === 'schedule' ? 'routines'
     : section === 'records' || section === 'growth' || Object.hasOwn(records, section) ? 'history'
     : section === 'account' || section === 'settings' || section === 'pwa' || section === 'rest' || section === 'catalog' ? 'settings' : 'home'
   return <AppShell authenticated focused={section === 'workout' || Object.hasOwn(records, section) || section === 'settings' && settingsRoute[0] === 'deload'} tab={tab}
-    onNavigate={next => open(tabs[next])} onRetap={section === 'home' ? () => setHomeRefresh(value => value + 1) : undefined}>
+    onNavigate={next => { if (!framed) open(tabs[next]) }} onRetap={section === 'home' ? () => setHomeRefresh(value => value + 1) : undefined}>
     {section === 'menu' && <>
       <div className={styles.intro}>
         <h1>FRONT 18 안내·오류·복구 검수</h1>
@@ -82,6 +85,6 @@ export default function Front18Review() {
     {Object.hasOwn(records, section) && <Front18Record key={section} example={section as RecordExample} onBack={back} />}
     {section === 'account' && <Front18Account onBack={back} />}
     {section === 'pwa' && <Front18Pwa onBack={back} />}
-    {section === 'settings' && <><SettingsReview route={settingsRoute} alerts={alerts} onAlerts={setAlerts} /><Button onClick={back}>검수 분류로 돌아가기</Button></>}
+    {section === 'settings' && <><SettingsReview route={settingsRoute} alerts={alerts} onAlerts={setAlerts} /><div data-preview-tools><Button onClick={back}>검수 분류로 돌아가기</Button></div></>}
   </AppShell>
 }

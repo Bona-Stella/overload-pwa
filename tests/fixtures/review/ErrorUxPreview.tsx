@@ -1,60 +1,32 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { ComponentProps, ContextType } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import { errorDetails, requestIssue } from '../../../src/app/request-issue.ts'
-import { Button, Card, StatusNotice } from '../../../src/components/ui.tsx'
+import { Button, StatusNotice } from '../../../src/components/ui.tsx'
 import { ConnectionBanner, ContentError } from '../../../src/components/common-ui/ContentFeedback.tsx'
 import { ErrorDetails } from '../../../src/components/common-ui/ErrorDetails.tsx'
 import { RefreshButton } from '../../../src/components/common-ui/RefreshButton.tsx'
 import { RenderBoundary } from '../../../src/diagnostics/RenderBoundary.tsx'
-import { AuthError } from '../../../src/features/auth/api.ts'
 import { AuthContext } from '../../../src/features/auth/context.ts'
 import { AuthSessionStatus } from '../../../src/features/auth/AuthSessionStatus.tsx'
 import { HomeView } from '../../../src/features/home/HomePanel.tsx'
 import { LocalWorkoutView } from '../../../src/features/workout-local/LocalWorkoutFlow.tsx'
 import { CombinationMemoProvider } from '../../../src/features/workout-online/CombinationMemo.tsx'
 import { WorkoutHandoff } from '../../../src/features/workout-online/WorkoutHandoff.tsx'
-import { AppUpdateView } from '../../../src/pwa/AppUpdateBoundary.tsx'
 import appDocument from '../../../index.html?raw'
 import app from '../../../package.json'
-import { usePreviewHref } from './preview-tier.ts'
+import { inquiryMember } from './inquiry-mock.ts'
 import { createWorkoutExample } from './front18-workout.ts'
 import { activities, exercises, manufacturers, reviewSample, routineSummary } from './routine-samples.ts'
 import { reviewSettings } from './workout-model.ts'
 import { Front18Record } from './Front18Records.tsx'
-import styles from './CommonUiPreview.module.css'
 
-const groups = {
-  network: { label: '네트워크·서버', cases: {
-    internet: '인터넷 연결 실패', server: '서버 연결 실패', timeout: '요청 Timeout',
-    'http-500': 'HTTP 500', 'http-502': 'HTTP 502', 'http-503': 'HTTP 503', 'http-504': 'HTTP 504', 'http-429': 'HTTP 429',
-  } },
-  access: { label: '인증·권한', cases: {
-    expired: '로그인 만료', forbidden: '권한 부족', editor: '편집권 충돌', conflict: '상태 충돌',
-  } },
-  workout: { label: '운동 저장·복구', cases: {
-    start: '운동 시작 상태 미확인', snapshot: 'SNAPSHOT 저장 결과 미확인', finish: 'FINISH 저장 결과 미확인',
-    readback: '저장 성공 후 조회 실패', indexeddb: 'IndexedDB 저장 실패',
-  } },
-  app: { label: '앱·PWA', cases: {
-    startup: '앱 초기화 실패', render: 'React 렌더링 오류', update: 'Service Worker 업데이트 실패', deferred: '업데이트 적용 보류',
-  } },
-  details: { label: '오류 상세', cases: {
-    received: '진단 수집 성공', unconfirmed: '진단 수집 미확인', 'no-request': '요청 번호가 없는 오류', copy: '문의 정보 복사',
-  } },
-  report: { label: '오류 제보', cases: {
-    'report-sent': '접수 성공', 'report-retry': '전송 실패 후 재전송', 'report-soon': '1분 제한',
-    'report-daily': '하루 5건 제한', 'report-open': '처리 중 3건 제한', 'report-account': '계정 변경', 'report-guest': '로그인 전·데모',
-  } },
-} as const
-
-type Group = keyof typeof groups
-type Scenario = { [Key in Group]: keyof typeof groups[Key]['cases'] }[Group]
+const reportAnswers = { 'report-sent': 'sent', 'report-retry': 'retry', 'report-soon': 'soon',
+  'report-daily': 'daily', 'report-open': 'open', 'report-account': 'account' } as const
+const screens = ['internet', 'server', 'timeout', 'http-500', 'http-502', 'http-503', 'http-504', 'http-429', 'expired', 'forbidden', 'conflict',
+  'editor', 'start', 'snapshot', 'finish', 'readback', 'indexeddb', 'startup', 'render', 'received', 'unconfirmed', 'no-request', 'report-guest',
+  ...Object.keys(reportAnswers) as (keyof typeof reportAnswers)[]] as const
+type Scenario = typeof screens[number]
 type WorkoutScenario = 'snapshot' | 'finish' | 'readback' | 'indexeddb'
-const scenarios = Object.fromEntries(Object.entries(groups).flatMap(([group, section]) =>
-  Object.entries(section.cases).map(([id, label]) => [id, { label, group: group as Group }]),
-)) as Record<Scenario, { label: string; group: Group }>
-const scenarioFrom = (value: string | null) => value && Object.hasOwn(scenarios, value) ? value as Scenario : null
 const noop = () => {}
 
 const safeRequest = '10000000-1111-4222-8333-000000000101'
@@ -74,62 +46,20 @@ function fixtureDetails(title: string, component: Parameters<typeof errorDetails
     buildVersion: app.version, releaseId }
 }
 
+/** Shows the product screen for one error. The catalog lists every address. */
 export default function ErrorUxPreview() {
-  const query = new URLSearchParams(location.search)
-  if (query.has('errorFrame')) {
-    const scenario = scenarioFrom(query.get('errorFrame'))
-    return scenario ? <ScenarioFrame scenario={scenario} /> : null
-  }
-  return <ErrorControls initial={scenarioFrom(query.get('error'))} />
-}
-
-function ErrorControls({ initial }: { initial: Scenario | null }) {
-  const href = usePreviewHref()
-  const [selection, setSelection] = useState(initial)
-  const [group, setGroup] = useState<Group>(initial ? scenarios[initial].group : 'network')
-  const select = (next: Scenario | null) => {
-    setSelection(next)
-    const url = new URL(location.href)
-    if (next) url.searchParams.set('error', next)
-    else url.searchParams.delete('error')
-    history.replaceState(history.state, '', url)
-  }
-  return <AppShell authenticated={false} tab="settings" onNavigate={noop}>
-    <header className={styles.intro}>
-      <h1>오류 안내·복구</h1>
-      <p>검토용 예시 데이터</p>
-      <a href={href()}>공통 UI Preview</a>
-    </header>
-    <nav className={styles.controls} aria-label="오류 분류">
-      {(Object.keys(groups) as Group[]).map(key => <Button shape="control" key={key} aria-pressed={group === key}
-        onClick={() => setGroup(key)}>{groups[key].label}</Button>)}
-    </nav>
-    <section className={styles.section} aria-label={groups[group].label}>
-      <div className={styles.controls} aria-label="오류 유형" role="group">
-        {(Object.keys(groups[group].cases) as Scenario[]).map(id => <Button shape="control" key={id} aria-pressed={selection === id}
-          onClick={() => select(id)}>{scenarios[id].label}</Button>)}
-      </div>
-      <div className={styles.controls}>
-        <Button shape="control" disabled={!selection} onClick={() => { select(null); setGroup('network') }}>초기화</Button>
-      </div>
-    </section>
-    {selection && <iframe key={selection} className={`${styles.updateFrame} ${styles.errorFrame}`} title={`${scenarios[selection].label} 검수`}
-      src={href(`errorFrame=${selection}`)} allow="clipboard-write 'self'" />}
-  </AppShell>
-}
-
-function ScenarioFrame({ scenario }: { scenario: Scenario }) {
-  if (scenarios[scenario].group === 'details') return <DetailsExample scenario={scenario} />
-  if (scenarios[scenario].group === 'report') return <ReportExample scenario={scenario} />
+  const requested = new URLSearchParams(location.search).get('errorFrame')
+  const scenario = screens.find(value => value === requested)
   switch (scenario) {
+    case undefined: return null
     case 'start': return <StartExample />
     case 'snapshot': case 'finish': case 'readback': case 'indexeddb':
       return <WorkoutExample scenario={scenario} />
     case 'editor': return <EditorExample />
     case 'startup': return <StartupExample />
     case 'render': return <RenderBoundary><RenderFailureExample /></RenderBoundary>
-    case 'update': case 'deferred': return <UpdateExample deferred={scenario === 'deferred'} />
-    default: return <RequestExample scenario={scenario} />
+    case 'received': case 'unconfirmed': case 'no-request': return <DetailsExample scenario={scenario} />
+    default: return scenario.startsWith('report-') ? <ReportExample scenario={scenario} /> : <RequestExample scenario={scenario} />
   }
 }
 
@@ -162,27 +92,10 @@ function RequestExample({ scenario }: { scenario: Scenario }) {
   </AppShell>
 }
 
-const reportFaults: Partial<Record<Scenario, { error: () => AuthError; once?: boolean }>> = {
-  'report-retry': { error: () => new AuthError('NETWORK', 0, 0, 'network'), once: true },
-  'report-soon': { error: () => new AuthError('INQUIRY_TOO_SOON', 429, 5), once: true },
-  'report-daily': { error: () => new AuthError('INQUIRY_DAILY_LIMIT', 429) },
-  'report-open': { error: () => new AuthError('INQUIRY_OPEN_LIMIT', 429) },
-  'report-account': { error: () => new AuthError('ACCOUNT_CHANGED', 409) },
-}
-
 /** The product error, details and inquiry dialog with only the server answer replaced. */
 function ReportExample({ scenario }: { scenario: Scenario }) {
-  const [member] = useState(() => {
-    if (scenario === 'report-guest') return null
-    const fault = reportFaults[scenario]
-    let attempts = 0
-    const submitInquiry = async () => {
-      attempts++
-      await new Promise(resolve => window.setTimeout(resolve, 700))
-      if (fault && !(fault.once && attempts > 1)) throw fault.error()
-    }
-    return { state: { status: 'authenticated', userId: safeRequest }, controller: { submitInquiry } } as unknown as ContextType<typeof AuthContext>
-  })
+  const [member] = useState(() => scenario in reportAnswers
+    ? inquiryMember(reportAnswers[scenario as keyof typeof reportAnswers]) : null)
   return <AuthContext value={member}><RequestExample scenario="http-503" /></AuthContext>
 }
 
@@ -197,7 +110,7 @@ function StartExample() {
   const details = useMemo(() => fixtureDetails(title), [])
   return <AppShell tab="home" authenticated={false} onNavigate={noop}>
     {checked ? <StatusNotice>운동 시작 상태를 확인했어요.</StatusNotice>
-      : <HomeView active={null} attempt busy={false} localReady issue={title} issueDetails={details} startUnconfirmed data={data}
+      : <HomeView active={null} attempt busy={false} localReady issue={title} issueDetails={details} startUnconfirmed data={data} overview={{ plannedDays: [] }} recentRows={[]}
         today="2026-12-14" canStart={false} onStart={async () => {}} onRetry={() => setChecked(true)}
         onResume={noop} onNavigate={noop} onOpen={noop} onRefresh={noop} />}
   </AppShell>
@@ -246,7 +159,7 @@ function WorkoutExample({ scenario }: { scenario: WorkoutScenario }) {
   }, [controller, fixture, scenario])
   useEffect(() => {
     // Use the same control available in the product to show the initial recovery details.
-    if (ready && scenario !== 'finish') view.current?.querySelector<HTMLButtonElement>('[data-workout-save-status] ~ button[aria-haspopup="dialog"]')?.click()
+    if (ready && scenario !== 'finish') view.current?.querySelector<HTMLButtonElement>('button[aria-label$="데이터 상태 확인"]')?.click()
   }, [ready, scenario])
   const workout = state.workout
   const summary = workout?.finish?.ack && fixture.remote()
@@ -279,25 +192,10 @@ function RenderFailureExample(): never {
   throw new Error('Preview render failure')
 }
 
-type UpdateState = ComponentProps<typeof AppUpdateView>['state']
-function UpdateExample({ deferred }: { deferred: boolean }) {
-  const [state, setState] = useState<UpdateState>(() => ({ kind: 'optional', prompt: true, version: 'failed', applying: false,
-    policy: { latestVersion: '0.9.3', minimumSupportedVersion: '0.4.1' }, issue: deferred ? 'other-windows' : 'download',
-    issueDetails: deferred ? undefined : fixtureDetails('업데이트를 완료하지 못했어요.', 'pwa', { noRequest: true }) }))
-  return <AppUpdateView currentVersion={app.version} state={state} onApply={() => setState(previous => ({ ...previous, prompt: false, version: 'current', issue: undefined }))}
-    onDismiss={() => setState(previous => ({ ...previous, prompt: false }))}>
-    <AppShell tab="settings" authenticated={false} onNavigate={noop}>
-      <Card className="stack"><h2>앱 버전</h2><p>v{app.version}</p>
-        <Button onClick={() => setState(previous => ({ ...previous, prompt: true, version: 'failed', issue: deferred ? 'other-windows' : 'download' }))}>업데이트 상태 보기</Button>
-      </Card>
-    </AppShell>
-  </AppUpdateView>
-}
-
 function DetailsExample({ scenario }: { scenario: Scenario }) {
   const wrap = useRef<HTMLDivElement>(null)
   const details = useMemo(() => fixtureDetails(requestIssue({ status: 502 }, ''), 'workout',
-    { received: scenario === 'received' || scenario === 'copy', noRequest: scenario === 'no-request', status: 502 }), [scenario])
+    { received: scenario === 'received', noRequest: scenario === 'no-request', status: 502 }), [scenario])
   useEffect(() => { wrap.current?.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]')?.click() }, [])
   return <AppShell tab="settings" authenticated={false} onNavigate={noop}>
     <div ref={wrap}><ErrorDetails details={details} /></div>

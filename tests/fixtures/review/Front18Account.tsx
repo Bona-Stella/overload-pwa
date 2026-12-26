@@ -1,5 +1,5 @@
 import { AuthenticationReviewContent } from './AuthenticationReview.tsx'
-import { PwaStatusReview } from './PwaAuthReview.tsx'
+import { PwaStatusReview } from './AppManagementReview.tsx'
 
 export function Front18Account({ onBack }: { onBack: () => void }) {
   return <AuthenticationReviewContent initial="account" onBack={onBack} />

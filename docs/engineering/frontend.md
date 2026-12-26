@@ -937,13 +937,13 @@ v0.15.3은 설정 하위 화면에서 복귀할 때 같은 탭 방문에서 이�
 
 **WORK 11 Phase D-R01 · IMPLEMENTATION COMPLETE.** Frontend 소스에서 HTTP 상태별 안내, 운동 시작·종료 확인, ACK 이후 조회 오류, 시작·업데이트 오류, 사용자용 오류 상세를 적용했다. 운동 원본·편집권과 기존 저장 및 재확인 계약을 사용한다. 진단 번호는 실제 접수 응답을 확인한 사건에서만 표시한다. 이 후보의 공통 배포 및 iPhone 실기기 검수는 별도다. [D-R01 구현과 검증](reports/WORK11-PHASE-D-ERROR-UX-POLICY.md#m-d-r01-구현과-검증)
 
-**WORK 11 Phase D-R02 · IMPLEMENTED.** 기존 공통 UI Preview의 `?errors=1`에서 오류 상태 32개(오류 제보 7개 포함)를 합성 fixture로 확인할 수 있다. 사용자 시각 검수는 디로딩 설정 등과 함께 진행하도록 보류했다(**UI PREVIEW REVIEW — DEFERRED**). [오류 안내 Preview 보고서](reports/WORK11-PHASE-D-R02-ERROR-UX-PREVIEW.md)
+**WORK 11 Phase D-R02 · IMPLEMENTED.** 오류 상태는 [화면 Preview](#common-preview)의 `오류·제보`에서 합성 fixture로 확인할 수 있다. 사용자 시각 검수는 디로딩 설정 등과 함께 진행하도록 보류했다(**UI PREVIEW REVIEW — DEFERRED**). [오류 안내 Preview 보고서](reports/WORK11-PHASE-D-R02-ERROR-UX-PREVIEW.md)
 
 **2026-12-14 · WORK 10 기술 마감.** 사용자 검수 피드백에 따라 두 루틴 카드의 `일정 교환` 버튼과 여백을 제거했다. 길게 누르기와 1:1 교환 및 서버 확인형 저장을 유지한다. 이번 소스 수정은 격리 Chromium에서 검증했다. 공통 PC 4175와 LAN HTTPS 4176의 v0.9.3/V75는 Phase B 배포본이며 실기기 터치는 미검증이다. [최종 마감](reports/WORK10-FINAL-CLOSEOUT.md) · [Phase B 배포](reports/WORK10-PHASE-B-WEEKLY-SCHEDULE-DRAG.md)
 
 **2026-12-14 · WORK 11 기술 구현 COMPLETE.** 격리 Chromium에서 앱·공통 검수 진입점의 React 예외와 Worker 장애를 검증했다. 업데이트 적용은 제어 Worker의 릴리스와 활성화 완료를 확인한 뒤 다시 열린다. Worker 수정과 D-R01의 공통 환경 적용은 **PENDING — RELEASE VALIDATION**, iPhone 실기기는 **PENDING — DEVICE VALIDATION**이다. [기술 마감과 인수인계](reports/WORK11-TECHNICAL-CLOSEOUT.md)
 
-**2026-12-26 · 앱 문의와 이용 정지 안내 구현.** 고객지원의 세 문의와 오류 상세의 `문의하기`가 앱 안의 작성 창을 열고 `POST /api/v1/support/inquiries`로 보낸다. 로그인 화면은 이용 정지 사유를 안내한다. 이전의 메일 작성 링크는 제거했다. 오류 제보 과정은 `npm run review:lan`의 `/common-ui-preview.html?errors=1&error=report-sent`에서 오류를 만들지 않고 눌러 볼 수 있다. `오류 제보` 분류에서 접수 성공, 재전송, 제한 3종, 계정 변경, 로그인 전 화면을 고르며 실제 서버에는 보내지 않는다. 서버 계약과 V88은 관리자 작업 브랜치에 있으므로 서버를 먼저 또는 함께 배포한다. 합성 서버와 격리 Chromium에서 검증했고, 실제 서버 연동은 통합 후 확인한다. 운영 이미지의 지원 이메일은 [CI](../../.github/workflows/ci.yml)의 `npm run build`에 `VITE_SUPPORT_EMAIL`로 전달한다. 주소를 바꾸면 처리방침·이용약관의 문의 이메일과 함께 바꾼다. [화면 동작](../product/ui-ux.md#work12-support-ux) · [정지 안내](authentication.md#account-suspension) · [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#in-app-inquiry)
+**2026-12-26 · 앱 문의와 이용 정지 안내 구현.** 고객지원의 세 문의와 오류 상세의 `문의하기`가 앱 안의 작성 창을 열고 `POST /api/v1/support/inquiries`로 보낸다. 로그인 화면은 이용 정지 사유를 안내한다. 이전의 메일 작성 링크는 제거했다. 오류 제보 과정은 [화면 Preview](#common-preview)의 `오류·제보`에서 오류를 만들지 않고 눌러 볼 수 있다. 접수 완료, 전송 실패, 제한 3종, 계정 변경, 로그인 전 화면을 고르며 실제 서버에는 보내지 않는다. 서버 계약과 V88은 관리자 작업 브랜치에 있으므로 서버를 먼저 또는 함께 배포한다. 합성 서버와 격리 Chromium에서 검증했고, 실제 서버 연동은 통합 후 확인한다. 운영 이미지의 지원 이메일은 [CI](../../.github/workflows/ci.yml)의 `npm run build`에 `VITE_SUPPORT_EMAIL`로 전달한다. 주소를 바꾸면 처리방침·이용약관의 문의 이메일과 함께 바꾼다. [화면 동작](../product/ui-ux.md#work12-support-ux) · [정지 안내](authentication.md#account-suspension) · [제품 결정](../product/Overload_UI_Decision_Log_v0.9.md#in-app-inquiry)
 
 **2026-12-14 · WORK 12 Phase B 고객지원 구현.** 설정의 단일 `고객지원` 행이 세 이메일 문의 유형, FAQ·사용법과 공지·업데이트 내역을 연다. 버그 신고에는 기존 WORK 11에서 복사한 정보를 사용자가 직접 붙여 넣을 수 있다. 고객지원 이메일을 문의 목록 마지막 행으로 통합하고 문의 아이콘을 구분한 v0.9.7을 공통 검수에 적용했다. PC 4175의 최신 `0.9.7` 및 최소 지원 `0.4.1`을 확인했다. 배포 후 LAN HTTPS 직접 확인과 사용자 UI 검수는 대기 중이다. [화면 조작](../product/ui-ux.md#work12-support-ux) · [구현과 배포 검증](reports/WORK12-PHASE-B-SUPPORT-INFO.md#v097-공통-검수-반영)
 
@@ -1742,7 +1742,7 @@ Frontend HEAD `5543e7f`의 작업 트리에서 기존 통계 화면과 기간 �
 | 전체 운동 데이터 초기화·회원 탈퇴 | 실제 계정 설정의 화면·핸들러는 미구현이다. | 미구현·비활성 메뉴를 표시한다. |
 | 로그아웃 | `AuthApp`의 확인 대화상자와 초안 보호를 거쳐 실제 controller에 연결된다. | 확인·취소 시안을 제공하며 실행 버튼은 비활성이다. |
 
-`/auth-preview`에는 내보내기·초기화·탈퇴를 포함한 별도의 가상 인증 시연이 기존부터 있다. `/demo`의 휴식 편집·로컬 저장 안내·Health도 독립된 로컬 데모 기능이다. 두 경로는 현재 계정의 실제 설정 기능으로 집계하지 않는다. 과거 `workout-read`의 제거된 휴식 표시는 조회 전용이었으며 현행 조회 카드로 이어졌다.
+`/demo`의 휴식 편집·로컬 저장 안내·Health는 독립된 로컬 데모 기능이다. 이 경로는 현재 계정의 실제 설정 기능으로 집계하지 않는다. 과거 `workout-read`의 제거된 휴식 표시는 조회 전용이었으며 현행 조회 카드로 이어졌다.
 
 전체 Mock 시연은 기존 `ui-review`의 `/routine-preview?tab=settings`에서 계정 정보 → 운동 설정 → 데이터 및 앱 → 계정 및 데이터 삭제 → 로그아웃 순으로 제공한다. 기존 계정·인증·루틴·기록의 실제 동작은 해당 계정 경로에서 검증한다. 2026-11-12 CATALOG 마감에 포함해 시연 환경 보완을 커밋하며 위 미구현 기능은 후속 범위다.
 
@@ -1959,7 +1959,15 @@ F-77 조사 당시 설정 로그아웃은 화면별 로즈색 규칙보다 공�
 - 기존 4173 게이트웨이는 전용 빌드로 [검수 HTML](../../scripts/review/common-ui-preview.html)을 제공한다. 브라우저 자동 검사는 빌드한 검수 자산을 루프백 서버로 제공하고 같은 HTML 진입점을 검증한다. 앱과 Preview의 현재 주소 및 갱신 절차는 [로컬 4173 PWA 검수](#review-4173)를 따른다.
 - Vite 프로덕션 빌드에는 Preview 경로 분기, Preview 전용 부품과 4x 이미지가 포함되지 않는다. `npm run preview`는 운영 산출물을 제공한다. 운영에서도 사용하는 `Dialog`·`RecordSubpageHeader`·`SearchList`는 각 기존 호출부에서 재사용한다.
 
-**상태별 검수.** 합성 전용 `npm run review:lan`의 `/common-ui-preview.html`에서 디로딩·앱 업데이트·로그인 상태를 바로 열 수 있다. 상단 `검수 계정 등급`에서 TEST·FREE·PLUS를 선택한다. `설정·운동 종목`은 실제 설정 카드와 운동 상세를 열고, `?deload=1`은 1·7·8·9·10일차와 등급별 시작 자격을, `?update=1`은 선택·필수 업데이트와 적용 결과를, `?pwaAuth=1&auth=1`은 OTP·Google 복귀·세션 확인을 제공한다. 업데이트 화면은 프레임 안에서 운영 Dialog를 사용하므로 필수 차단 중에도 바깥의 검수 상태 선택과 초기화가 가능하다. 기존 독립 경로와 FRONT 18 시연은 계속 사용할 수 있다. 신규 상태의 응답과 변경은 메모리에 두며 운영 API·IndexedDB·인증·서비스 워커를 사용하지 않는다. [격리 브라우저 검사](../../tests/fixtures/review/check-expanded-preview.mjs)
+<a id="common-preview"></a>
+**화면 Preview.** 합성 전용 `npm run review:lan`의 `/common-ui-preview.html`은 미리 준비한 상황의 목록이다. 분류를 고르고 상황을 누르면 그 상태가 된 실제 화면이 바로 열린다. 상태 선택 상자나 예약 버튼을 조합할 필요가 없다. 휴대폰 폭에서는 화면이 전체를 채우고 `목록`으로 돌아가며, PC에서는 목록 옆에 표시한다. `이전`·`다음`·`다시 보기`·`새 탭`을 제공하고 `?view=<상황 ID>`로 한 상황을 바로 열 수 있다.
+
+- **분류.** 홈, 루틴·주간 일정, 운동 진행, 기록·통계, 디로딩, 설정, 로그인·계정·기기, 앱 업데이트·설치, 오류·제보, 공통 컴포넌트·아이콘, 시작 화면·가이드. 시작 화면·가이드는 제작 중인 별도 Preview로 연결한다.
+- **구성.** 화면은 제품 컴포넌트를 그대로 렌더링하고 응답만 합성 데이터로 바꾼다. 상황은 [situations.ts](../../tests/fixtures/review/catalog/situations.ts)에 이름, 주소, 준비 동작, 도착 확인 문구로 적는다. 준비 동작은 화면에 있는 버튼과 입력을 그대로 누르며, 끝날 때까지 화면을 숨긴다. 새 화면이나 상태를 추가하면 여기에 한 줄을 더한다.
+- **검사.** [공통 Preview 검사](../../tests/common-ui-preview.test.mjs)의 `every preview situation opens its product screen`이 모든 상황을 320px에서 열어 도착 문구, 가로 넘침, 예외, IndexedDB·Service Worker·저장소 쓰기를 확인한다. 상황이 제품 화면과 어긋나면 이 검사가 실패한다.
+- **개별 화면 주소.** 목록 없이 `?deload=1`, `?updateFrame=<상태>`, `?authAccount=1&scenario=<상태>`, `?front18=1`, `?components=1` 등을 직접 열면 기존 조작 도구가 함께 보인다. 자동 검사와 세부 조작에 사용한다.
+
+이전의 `?errors=1`, `?update=1`, `?pwaAuth=1` 메뉴는 목록으로 통합하고 제거했다. 연결되지 않은 초기 인증 목업 `/auth-preview`와 그 목업만 확인하던 검사도 제거했다. 현행 인증 화면은 `로그인·계정·기기`에서 연다. 화면의 응답과 변경은 메모리에 두며 운영 API·IndexedDB·인증·Service Worker를 사용하지 않는다.
 
 **구현 당시 검증.** Chrome **320·375·393·430·1280px**에서 [공통 UI Preview 테스트](../../tests/common-ui-preview.test.mjs) 단독 실행이 통과했다. 위험 버튼 상태, 검색 범위·긴 칩, 루틴 태그 선택과 빈/로딩 상태, 로고 비율과 제목 겹침, 계정 카드·루틴 태그 목록의 로딩 전후 경계 상자와 주변 위치, 가로 넘침, 포커스와 모달 닫기, 움직임 줄이기를 확인했다. 전체 테스트 **652/652**에는 기존 홈·루틴·기록·설정 브라우저 회귀도 포함된다. TypeScript·린트·프로덕션 빌드와 Preview의 번들 제외 검사가 통과했다. 빌드는 기존 500kB 초과 청크 경고를 냈다. `logs/common-ui-round3-full.log`는 당시 전체 실행 기록이며 문서 갱신에서는 코드와 그 기록을 대조했다. iPhone Safari·설치형 PWA 실기기와 서비스 화면별 적용 검증은 후속 단계다.
 
@@ -3364,7 +3372,7 @@ IndexedDB/ACK/writerEpoch/dataGeneration/타 기기 읽기 전용과 개발용 �
 
 격리 Chromium의 320·393·1280px COMMON-UI-PREVIEW에서 세 등급의 전환과 화면 간 유지, TEST·FREE의 시연 영역 전체 제거, PLUS의 가로·세로 MP4 원본 비율과 상세 최대 너비 520px을 확인했다. 320px의 별도 컴포넌트 검사에서 공개 체험 계정의 제목과 TEST 태그도 확인했다. 실제 계정 로그인, 공급자 CDN과 실기기 검수는 별도다.
 
-COMMON-UI-PREVIEW를 열려면 `npm run review:lan`에서 `http://127.0.0.1:4173/common-ui-preview.html`로 접속한다. 상단 세그먼트는 가상 세션의 등급만 바꾸고, 같은 문서의 화면 이동과 Preview 링크에서 유지한다. 링크로 `?tier=TEST` 또는 `?tier=PLUS`를 지정할 수 있다. 기본값은 FREE다. 설정의 운동 목록에서 벤치 프레스는 가로, 랫 풀다운은 세로 MP4를 제공한다. 테스트의 동영상은 합성 미디어이며 운영 CDN을 사용하지 않는다. [공통 Preview 검사](../../tests/common-ui-preview.test.mjs)
+계정 등급별 화면은 [화면 Preview](#common-preview)의 `설정`에서 FREE·PLUS·TEST 상황으로 연다. 개별 화면 주소에는 `?tier=TEST` 또는 `?tier=PLUS`를 지정할 수 있고 기본값은 FREE다. PLUS의 운동 상세에서 벤치 프레스는 가로, 랫 풀다운은 세로 MP4를 제공한다. 테스트의 동영상은 합성 미디어이며 운영 CDN을 사용하지 않는다. [공통 Preview 검사](../../tests/common-ui-preview.test.mjs)
 
 전체 PWA 회귀는 `npm test`로 실행한다. 파일 수준 동시 실행을 두 개로 제한하고 기존 테스트 파일을 모두 실행한다. 공통 Preview·루틴·운동 피드백의 Chromium 테스트는 빌드된 검수 자산을 로컬에서 제공하므로 테스트마다 Vite 개발 서버에서 모듈을 다시 변환하지 않는다. 등급 시나리오만 다시 보려면 `node --test --test-name-pattern="common preview switches" tests/common-ui-preview.test.mjs`를 사용한다. `OVERLOAD_CAPTURE_COMMON_UI=1`은 세 너비의 검수 캡처를 `logs/common-ui-preview`에 저장한다.
 

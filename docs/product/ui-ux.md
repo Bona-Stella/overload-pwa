@@ -680,7 +680,7 @@ ROUTINE-06의 `주간 일정 편집`은 조회 중인 프리셋의 월~일 드�
 
 ### 3.14 공통 UI Preview
 
-공통 UI Preview와 FRONT 18 안내·오류·복구 Preview는 실제 서비스 React 부품을 격리된 예시 데이터로 렌더링한다. Mac 4174의 `/common-ui-preview.html?controls=1`에서 버튼·숫자 입력·4열 휴식·목표 심박수 및 케이던스 표본을 확인한다. 기존 4173과 4174의 `/common-ui-preview.html?front18=1`은 안내·오류·복구 예시를 제공한다. 브라우저 자동 검사에서 사용하는 격리 Vite 경로는 `/common-ui-preview`다. [공통 UI Preview 검수](../engineering/frontend.md#front18-stage3)
+화면 Preview는 실제 서비스 React 부품을 격리된 예시 데이터로 렌더링한다. `npm run review:lan`의 `/common-ui-preview.html`에서 분류와 상황을 누르면 준비된 화면이 바로 열린다. 버튼·모달·토스트·입력 표본은 `공통 컴포넌트·아이콘` 분류에 있다. [화면 Preview 구성과 검사](../engineering/frontend.md#common-preview) · [공통 UI 검수 기록](../engineering/frontend.md#front18-stage3)
 
 | 예시 | 검토할 동작 |
 |---|---|
