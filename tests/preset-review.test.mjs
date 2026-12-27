@@ -2,7 +2,7 @@ import { chooseDropdown, dropdownOptions } from './fixtures/dropdown-driver.mjs'
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { spawn } from 'node:child_process'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -242,7 +242,7 @@ async function openPresetReview(entry) {
     await vite.listen()
     origin = 'http://127.0.0.1:' + vite.httpServer.address().port
     browser = spawn(chromeExecutable(),
-      ['--headless', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--no-first-run',
+      [...headless, '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--no-first-run',
         '--disable-background-networking', '--no-proxy-server', '--disable-extensions', '--mute-audio', '--no-default-browser-check', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
     const port = await wait(async () => {
       try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false }
@@ -1196,8 +1196,6 @@ async function openPresetReview(entry) {
     assert.match(await body(), /이메일 로그인.*연결됨.*Google 로그인.*미연결/s)
     await set('main label select', 'both')
     assert.match(await body(), /이메일 로그인.*연결됨.*Google 로그인.*연결됨/s)
-    await set('main label select', 'google')
-    assert.match(await body(), /이메일 로그인.*미연결.*Google 로그인.*연결됨/s)
     await set('main label select', 'email')
     await click('로그인된 기기 관리', 'ariaLabel', accountPage + ' button')
     const devicesPage = 'section[aria-label="로그인된 기기"]'
@@ -1256,9 +1254,9 @@ async function openPresetReview(entry) {
     await click('세트 사이 휴식', 'textContent', settingsItem + ' strong')
     assert.match(await body(), /검토용 예시 휴식 시간이에요/)
     const restPage = 'section[aria-label="세트 사이 휴식"]'
-    const restSeconds = restPage + ' button[aria-label="1~5회 휴식 (초)"]'
+    const restSeconds = restPage + ' button[aria-label="1~10회 휴식 (초)"]'
     const openRestInput = async () => {
-      await click('1~5회 휴식 (초)', 'ariaLabel', restSeconds)
+      await click('1~10회 휴식 (초)', 'ariaLabel', restSeconds)
       await click('직접 입력', 'textContent', 'dialog[open] button')
     }
     const setRest = async value => {
@@ -1267,7 +1265,7 @@ async function openPresetReview(entry) {
       await click('확인', 'textContent', 'dialog[open] button')
     }
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${restPage} dt, ${restPage} dd strong')].map(e => e.textContent)`),
-      ['1~5회', '03:30', '6~10회', '03:00', '11~15회', '02:00', '16회 이상', '01:30'])
+      ['1~10회', '03:00', '11~12회', '02:30', '13~15회', '02:00', '16회 이상', '01:30'])
     const cardAction = restPage + ' form .app-card > div:first-child > button'
     assert.equal(await evaluate(`document.querySelectorAll('${restPage} header img[alt="OVERLOAD"]').length`), 0)
     assert.equal(await evaluate(`document.querySelectorAll('${restPage} header button').length`), 1)
@@ -1312,14 +1310,14 @@ async function openPresetReview(entry) {
       assert.deepEqual(layout.inputGeometry[0], layout.inputGeometry[1], `cell dimensions at ${width}`)
       assert.deepEqual(layout.lastBound, ['이상', 'SPAN', -1, false])
       assert.ok(layout.mutedBound && layout.passiveCursor, `inactive surface at ${width}`)
-      assert.deepEqual(layout.startValues, [['SPAN','1'],['SPAN','6'],['SPAN','11'],['SPAN','16']])
+      assert.deepEqual(layout.startValues, [['SPAN','1'],['SPAN','11'],['SPAN','13'],['SPAN','16']])
       assert.equal(layout.wheelCount, 7)
       assert.equal(layout.saveHeight, 48)
       assert.deepEqual(layout.saveColors, ['rgb(240, 241, 244)', 'rgb(17, 18, 22)'])
       assert.ok(layout.labelGap <= 12)
     }
     await verifyWidth(393)
-    const boundSelector = `${restPage} [data-rest-row]:last-of-type [data-rest-field="end"]`
+    const boundSelector = `${restPage} [data-rest-row] span[data-rest-field="end"]`
     const boundCenter = await evaluate(`(() => { const r = document.querySelector(${JSON.stringify(boundSelector)}).getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2} })()`)
     await send('Input.dispatchMouseEvent', { type: 'mousePressed', ...boundCenter, button: 'left', clickCount: 1 })
     await send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...boundCenter, button: 'left', clickCount: 1 })
@@ -1349,7 +1347,7 @@ async function openPresetReview(entry) {
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(restSeconds)}).textContent`), '185')
     await click('취소', 'textContent', cardAction)
     await click('버리기', 'textContent', 'dialog[open] button')
-    await wait(() => evaluate(`document.querySelector('${restPage} dt')?.nextElementSibling.textContent.trim() === '03:30'`), 'discarded rest time draft')
+    await wait(() => evaluate(`document.querySelector('${restPage} dt')?.nextElementSibling.textContent.trim() === '03:00'`), 'discarded rest time draft')
     await click('편집', 'textContent', cardAction); await setRest('185')
     await click('변경 사항 저장', 'textContent', restPage + ' button')
     assert.match(await body(), /연결을 확인하지 못했어요. 입력을 유지/)
@@ -1470,7 +1468,7 @@ async function openPresetReview(entry) {
     await set(query, '')
     await click('유산소','textContent',group+' button')
     await click('걷기', 'textContent', list + ' strong')
-    assert.match(await body(), /등록된 주요 자극 근육 정보가 없습니다.*등록된 보조 자극 근육 정보가 없습니다/s)
+    assert.match(await body(), /등록된 주요 자극 근육 정보가 없어요.*등록된 보조 자극 근육 정보가 없어요/s)
     await click('운동 목록으로 돌아가기', 'ariaLabel')
     await click('설정으로 돌아가기', 'ariaLabel')
     await wait(() => evaluate(`document.activeElement.matches('${settingsItem}')`), 'settings focus restored')

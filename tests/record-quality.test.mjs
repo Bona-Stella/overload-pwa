@@ -8,7 +8,7 @@ import {verifyFourthUi} from './fixtures/fourth-ui-checks.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { spawn } from 'node:child_process'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
 import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import { resolve, dirname } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -80,7 +80,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
  let origin
  try{
   await vite.listen();origin='http://127.0.0.1:'+vite.httpServer.address().port
-  browser=spawn(chromeExecutable(),['--headless','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--no-first-run','--disable-background-networking','--no-proxy-server','--disable-extensions','--no-default-browser-check','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'})
+  browser=spawn(chromeExecutable(),[...headless,'--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--no-first-run','--disable-background-networking','--no-proxy-server','--disable-extensions','--no-default-browser-check','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'})
   const port=await wait(async()=>{try{return Number((await readFile(resolve(profile,'DevToolsActivePort'),'utf8')).split('\n')[0])}catch{return false}},'Chrome')
   const pages=await(await fetch('http://127.0.0.1:'+port+'/json/list')).json();socket=new WebSocket(pages.find(p=>p.type==='page').webSocketDebuggerUrl)
   await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=reject})
@@ -312,10 +312,15 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
   await wait(()=>evaluate('!!document.querySelector(".record-statistics-body")'),'current weekly achievement loaded')
   const activityMarks=await evaluate('[...document.querySelectorAll("[data-week-day] [data-week-info]")].map(e=>e.querySelector("svg")?.dataset.glyph ?? e.textContent)')
   await tab('홈')
-  const homeWeekMarks = '[aria-label="이번 주 일정"] button strong[data-state]'
+  const homeWeekMarks = '[aria-label="이번 주 일정"] button strong'
   await wait(() => evaluate(`document.querySelectorAll('${homeWeekMarks}').length === 7`), 'Home publishes its weekly marks')
-  assert.deepEqual(await evaluate(`[...document.querySelectorAll('${homeWeekMarks}')]
-    .map(mark => /^[월화수목금토일]$/.test(mark.textContent) ? 'dot' : mark.querySelector('svg')?.dataset.glyph ?? mark.textContent)`), activityMarks)
+  // Home shows outcomes up to today and only the weekday from then on.
+  const homeWeek = await evaluate(`[...document.querySelectorAll('${homeWeekMarks}')].map(mark => ({
+    today: mark.closest('button').ariaCurrent === 'date',
+    mark: /^[월화수목금토일]$/.test(mark.textContent) ? 'dot' : mark.querySelector('svg')?.dataset.glyph ?? mark.textContent }))`)
+  const todayIndex = homeWeek.findIndex(day => day.today)
+  assert.ok(todayIndex > 0)
+  assert.deepEqual(homeWeek.map(day => day.mark), activityMarks.map((mark, index) => index < todayIndex ? mark : 'dot'))
   report.interactions.push('home and activity share identical date status glyphs')
   await tab('기록');await click('전체 보기', '.recent-records button');await title('전체 운동 이력');await reactCapture('history')
   await evaluate('document.querySelector('+JSON.stringify('button[aria-label="이전 기간"]')+').click()');await wait(()=>evaluate('document.querySelector(".record-period-row b").textContent.includes("2026/10")'),'October')

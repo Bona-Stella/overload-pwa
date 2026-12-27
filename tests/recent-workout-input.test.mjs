@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { build } from 'vite'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
 import { closeChromium } from './fixtures/close-chromium.mjs'
 
 test('recent workout input in isolated Chromium', t => runRecentWorkoutInput(t, false))
@@ -43,7 +43,7 @@ async function runRecentWorkoutInput(t, averageBpmEnabled, desktop = false) {
   })
   const profile = await mkdtemp(join(tmpdir(), 'overload-input-'))
   await new Promise((done, fail) => http.once('error', fail).listen(0, '127.0.0.1', done))
-  const browser = spawn(executable, ['--headless', '--disable-gpu', '--disable-background-networking', desktop ? '--window-size=1280,852' : '--window-size=393,852',
+  const browser = spawn(executable, [...headless, '--disable-gpu', '--disable-background-networking', desktop ? '--window-size=1280,852' : '--window-size=393,852',
     '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--user-data-dir=' + profile,
     'http://127.0.0.1:' + http.address().port + (desktop ? '/?goals-only=1' : '')],
   { windowsHide: true, stdio: 'ignore' })

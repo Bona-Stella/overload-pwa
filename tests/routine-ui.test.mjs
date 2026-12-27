@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 import { test } from 'node:test'
 import { spawn } from 'node:child_process'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { resolve, relative, isAbsolute } from 'node:path'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
@@ -22,7 +22,7 @@ async function withRoutineBrowser(run, query = '') {
   try {
     await server.listen()
     const origin = `http://127.0.0.1:${server.httpServer.address().port}`
-    browser = spawn(chromeExecutable(), ['--headless', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
+    browser = spawn(chromeExecutable(), [...headless, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
     const port = await wait(async () => { try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false } })
     const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page')
     ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
@@ -433,9 +433,12 @@ for (const temporary of [false, true]) {
 
 const weekSwapGrid = scheduleCard + ' [data-week-grid]'
 
+// Past days show an outcome, so the result must not depend on the weekday the test runs on.
+const fixToday = date => "{ const RealDate = Date; const now = RealDate.parse('" + date + "T03:00:00Z'); window.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [now])) } static now() { return now } }; }"
+
 async function loadWeekSwapFixture({ evaluate, wait }) {
   await wait(() => evaluate("typeof window.loadRoutineList === 'function'"))
-  await evaluate("window.weekSwapFixture=true; { const RealDate = Date; const now = RealDate.parse('2026-11-11T03:00:00Z'); window.Date = class extends RealDate { constructor(...args) { super(...(args.length ? args : [now])) } static now() { return now } }; }")
+  await evaluate('window.weekSwapFixture=true; ' + fixToday('2026-11-11'))
   await evaluate('window.loadRoutineList()')
 }
 
@@ -1059,6 +1062,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     assert.equal(await evaluate('document.documentElement.scrollWidth<=393'),true)
     await send('Emulation.setDeviceMetricsOverride',{width:320,height:852,deviceScaleFactor:1,mobile:true});assert.equal(await evaluate('document.documentElement.scrollWidth<=320'),true)
     assert.equal(await evaluate('window.ui.scheduleCalls'),0,'routine save leaves all schedule assignments intact')
+    await evaluate(fixToday('2026-11-10'))
     await evaluate('window.loadRoutineList()')
     await wait(()=>evaluate(`document.querySelectorAll('article[aria-label$="루틴 카드"]').length===3`))
     const cardNames=()=>evaluate(`Array.from(document.querySelectorAll('article[aria-label$="루틴 카드"]')).map(e=>e.getAttribute('aria-label'))`)
@@ -1070,7 +1074,8 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     for (const [index, order] of [[1, ['달리기', '상체', '태그']], [2, ['태그', '상체', '달리기']],
       [3, ['상체', '달리기', '태그']], [4, ['달리기', '태그', '상체']]]) {
       await tap(presetButton(index))
-      assert.deepEqual((await cardNames()).map(name => name.split(' ')[0]), order)
+      // The list changes once the previous schedule has faded out.
+      await wait(async () => (await cardNames()).map(name => name.split(' ')[0]).join() === order.join())
     }
     assert.equal(await evaluate('JSON.stringify(window.listUi.calendar())'), original)
     assert.deepEqual(await evaluate('window.listUi.requests.filter(request => request.method !== "GET")'), [])

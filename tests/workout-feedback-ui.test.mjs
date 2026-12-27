@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { spawn } from 'node:child_process'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
 import { mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { resolve, relative, isAbsolute } from 'node:path'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
@@ -21,7 +21,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
   try {
     await server.listen()
     const origin = `http://127.0.0.1:${server.httpServer.address().port}`
-    browser = spawn(chromeExecutable(), ['--headless', '--enable-smooth-scrolling', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
+    browser = spawn(chromeExecutable(), [...headless, '--enable-smooth-scrolling', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
     const port = await wait(async () => { try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false } })
     const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page')
     ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
@@ -1944,9 +1944,9 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
           let firstRest
           const sample = () => {
             const now=performance.now()
-            const button=document.querySelector('[data-workout-frame] footer button')
+            const button=[...document.querySelectorAll('[data-workout-frame] footer button')].find(node=>['1세트 완료','휴식 종료'].includes(node.textContent))
             const label=button?.textContent
-            if(label==='1세트 완료'||label==='휴식 종료'){
+            if(button){
               const css=getComputedStyle(button), parent=getComputedStyle(button.parentElement)
               if(label==='휴식 종료') firstRest ??= now
               frames.push({label, elapsed:firstRest===undefined?null:now-firstRest, disabled:button.disabled, filter:css.filter,
@@ -1994,10 +1994,10 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
         for (const rect of [rest,extension,first]) {
           assert.ok(rect.height>=44 && rect.width>=44 && rect.x>=0 && rect.x+rect.width<=width)
         }
-        assert.ok(Math.abs(rest.width - extension.width) <= 1)
-        assert.ok(extension.x - (rest.x + rest.width) > 0)
-        assert.equal(rest.x, first.x)
-        assert.equal(extension.x + extension.width, first.x + first.width)
+        assert.ok(rest.width > extension.width * 2)
+        assert.ok(rest.x - (extension.x + extension.width) > 0)
+        assert.equal(extension.x, first.x)
+        assert.equal(rest.x + rest.width, first.x + first.width)
         restSafetyGeometry.push({width,rest,extension,completion:first})
         await wait(async () => (await snap()).remote.length===1)
         await evaluate('window.restSafety.controller.syncSettled()')

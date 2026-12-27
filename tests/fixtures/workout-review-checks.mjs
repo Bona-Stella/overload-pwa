@@ -420,7 +420,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
       const line = document.getElementById(button.getAttribute('aria-describedby')).querySelector('br');
       return [getComputedStyle(button).backgroundColor, width, height, icon.getAttribute('width'), line.nextSibling.textContent];
     })()`), ['rgba(0, 0, 0, 0)', 44, 44, '16', '해당 구간에서 자동으로 쉬지 않아요.'])
-    await click('1~5회 구간 삭제', 'ariaLabel')
+    await click('1~10회 구간 삭제', 'ariaLabel')
     assert.equal(await rows(), initialRows - 1)
     await click('변경 사항 저장')
     await wait(async () => await rows() === 0, 'rest policy saved')
@@ -476,11 +476,13 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   assert.deepEqual(await evaluate(`(() => {
     const buttons = [...document.querySelectorAll('button')]
     const end = buttons.find(b => b.textContent === '운동 종료')
+    const cancel = buttons.find(b => b.textContent === '운동 취소')
     const edit = buttons.find(b => b.textContent === '운동·세트 편집')
+    const box = edit.getBoundingClientRect(), left = cancel.getBoundingClientRect(), right = end.getBoundingClientRect()
     const endStyle = getComputedStyle(end), editStyle = getComputedStyle(edit)
     return [endStyle.color, endStyle.backgroundColor === editStyle.backgroundColor,
       endStyle.borderColor === endStyle.color, end.getBoundingClientRect().height === edit.getBoundingClientRect().height,
-      end.getBoundingClientRect().width === edit.getBoundingClientRect().width, endStyle.borderTopWidth]
+      Math.abs(left.left - box.left) < 1 && Math.abs(right.right - box.right) < 1 && Math.abs(left.width - right.width) < 1, endStyle.borderTopWidth]
   })()`), ['rgb(214, 188, 101)', true, true, true, true, '2px'])
   assert.deepEqual(await evaluate(`(() => {
     const card = document.querySelector('[aria-label="진행 중량"]')
@@ -545,7 +547,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await setRep(1, '8')
   assert.equal(await evaluate(`(() => {
     const button = [...document.querySelectorAll('button')].find(b => b.textContent === '운동 종료')
-    return button.previousElementSibling.querySelector('textarea') !== null
+    return button.parentElement.previousElementSibling.querySelector('textarea') !== null
   })()`), true)
   await evaluate('window.scrollTo(0, 420)')
   await wait(() => evaluate(`Math.abs(document.querySelector('[aria-label="운동 시간"]').parentElement.getBoundingClientRect().top) < 1`), 'sticky time bar')
@@ -665,7 +667,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
     const rows = [...footer.children].map(e => e.getBoundingClientRect())
     const buttons = [...footer.querySelectorAll('button')].map(e => e.getBoundingClientRect())
     return [Math.abs(rows[0].width - rows[1].width) < 1, Math.abs(rows[0].left - rows[1].left) < 1,
-      Math.abs(buttons[0].width - buttons[1].width) < 1, buttons[0].height === buttons[1].height,
+      buttons[1].left > buttons[0].right && buttons[1].width > buttons[0].width * 2, buttons[0].height === buttons[1].height,
       rows[0].height === buttons[0].height, buttons[0].height]
   })()`), [true, true, true, true, true, 50])
   await wait(() => evaluate('window.reviewTones > 0'), 'rest sound')
@@ -768,9 +770,9 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await click('다음 종목으로')
   assert.match(await title(), /레그 컬/)
   assert.equal(await evaluate(`(() => {
-    const title = document.querySelector('main h1')
-    return title.scrollWidth > title.clientWidth && title.title === title.textContent &&
-      getComputedStyle(title).textOverflow === 'ellipsis'
+    const title = document.querySelector('main h1'), name = title.querySelector('button')
+    return name.scrollWidth > name.clientWidth && title.title === title.textContent &&
+      getComputedStyle(name).textOverflow === 'ellipsis'
   })()`), true)
   await verifyWidth(320)
   const initialReps = await evaluate(`document.querySelector('[aria-label="1세트 이번 반복 횟수"] [data-numeric-value="initial"]').textContent`)

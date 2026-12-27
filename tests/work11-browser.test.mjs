@@ -10,7 +10,7 @@ import react from '@vitejs/plugin-react'
 import { build } from 'vite'
 import { appShell } from '../scripts/pwa-build.ts'
 import { workoutDatabaseName } from '../src/pwa/update-write-lock.ts'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
 import { closeChromium } from './fixtures/close-chromium.mjs'
 
 const currentVersion = '0.9.2'
@@ -100,7 +100,7 @@ async function browserFixture(t) {
   const parent = resolve('logs/pwa-profiles')
   await mkdir(parent, { recursive: true })
   const profile = await mkdtemp(join(parent, 'work11-'))
-  const browser = spawn(chromeExecutable(), ['--headless', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
+  const browser = spawn(chromeExecutable(), [...headless, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
     '--no-first-run', '--disable-background-networking', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
   const closed = once(browser, 'exit')
   let ws
@@ -465,8 +465,11 @@ test('WORK 13 cooperative PWA updates in isolated Chromium', { timeout: 240000 }
     const { sessionId } = await scenario(sub)
     const before = await evaluate('performance.timeOrigin'), peerBefore = await evaluate('performance.timeOrigin', sessionId)
     const boots = await evaluate('work13.boots'), peerBoots = await evaluate('work13.boots', sessionId)
-    await evaluate('globalThis.work11Block = "unsaved"; work11.apply(true)')
-    assert.equal((await snapshot())?.issue, 'unsaved')
+    // An optional update waits quietly for the work instead of showing a failure.
+    assert.equal(await evaluate('globalThis.work11Block = "unsaved"; work11.apply(true)'), 'unsaved')
+    const waiting = await snapshot()
+    assert.deepEqual([waiting.issue, waiting.applying, waiting.version], [undefined, false, 'current'])
+    assert.equal((await evaluate(controller))?.id, old.metadata.id)
     assert.equal(await evaluate('performance.timeOrigin'), before)
     assert.equal(await evaluate('performance.timeOrigin', sessionId), peerBefore)
     assert.equal(await evaluate('work13.phases.includes("PREPARE_RELEASE")', sessionId), false)

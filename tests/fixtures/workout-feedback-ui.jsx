@@ -18,6 +18,7 @@ import {useProgressAssessment} from '../../src/features/workout-local/useProgres
 import {AppShell} from '../../src/app/AppShell.tsx'
 import {changeScreenPath, navigateBack} from '../../src/app/navigation.ts'
 import {LoginScreens} from '../../src/features/auth/LoginScreens.tsx'
+import {AuthContext} from '../../src/features/auth/context.ts'
 import {AuthApi} from '../../src/features/auth/api.ts'
 import {AuthController} from '../../src/features/auth/controller.ts'
 import {WorkoutApi} from '../../src/features/workout-online/api.ts'
@@ -349,6 +350,9 @@ const authInput = new URLSearchParams(location.search).get('input')
 const now = Date.now()
 const challenge = authInput === 'otp' ? { id:'fixture', email:'sample@example.invalid', expiresAt:now+300000 } : null
 const root = createRoot(document.getElementById('root'))
+// The 12-second rest test is offered to TEST accounts only.
+const testAccount = { status: 'authenticated', userId: USER, tier: 'TEST' }
+const auth = { state: testAccount, controller: { getSnapshot: () => testAccount } }
 function ButtonTimingProbe() {
   const [loading,setLoading]=useState(false), [issue,setIssue]=useState(false)
   return <section className="theme">
@@ -404,7 +408,7 @@ else if(authInput==='failed-delete')root.render(<FailedDeleteFixture/>)
 else if(authInput) void import('../../src/features/auth/auth.css').then(()=>root.render(<AppShell authenticated={false} tab="home" onNavigate={()=>{}}>
   <LoginScreens state={{pending:null,challenge,resendAt:0,verifyAt:0,notice:'',updatedAt:now}} controller={{}} now={now} onLegal={()=>{}} />
 </AppShell>))
-else root.render(<CombinationMemoProvider session={memos} online={false}><Fixture/></CombinationMemoProvider>)
+else root.render(<AuthContext value={auth}><CombinationMemoProvider session={memos} online={false}><Fixture/></CombinationMemoProvider></AuthContext>)
 window.feedback.ready=true
 
 const queries=[]

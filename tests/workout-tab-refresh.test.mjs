@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { build } from 'vite'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
 import { closeChromium } from './fixtures/close-chromium.mjs'
 
 async function runFixture(t, mobilePath = '', desktop = false, width = 393, reducedMotion = false) {
@@ -47,10 +47,9 @@ async function runFixture(t, mobilePath = '', desktop = false, width = 393, redu
   const profile = await mkdtemp(join(tmpdir(), 'overload-tab-refresh-'))
   try {
     await new Promise((done, fail) => server.once('error', fail).listen(0, '127.0.0.1', done))
-    const browser = spawn(executable, ['--headless', '--disable-gpu', '--disable-background-networking',
+    const browser = spawn(executable, [...(reducedMotion ? ['--headless', '--force-prefers-reduced-motion'] : headless), '--disable-gpu', '--disable-background-networking',
       '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', desktop ? '--window-size=1280,900' : '--window-size=660,640',
-      ...(reducedMotion ? ['--force-prefers-reduced-motion'] : []),
-      '--user-data-dir=' + profile, 'http://127.0.0.1:' + server.address().port + (desktop ? mobilePath : '')], { windowsHide: true, stdio: 'ignore' })
+            '--user-data-dir=' + profile, 'http://127.0.0.1:' + server.address().port + (desktop ? mobilePath : '')], { windowsHide: true, stdio: 'ignore' })
     const closed = new Promise(done => browser.once('close', done))
     browser.once('error', result.reject)
     browser.once('exit', code => result.reject(Error('Chromium exited: ' + code)))

@@ -1254,14 +1254,14 @@ async function deloadScreens() {
   const choose = async label => (await until(() => button(label), label)).click()
   const openDetail = async () => (await until(() => visible('button[aria-label^="디로딩 상세"]:not(:disabled)'), 'deload header')).click()
   const eligiblePath = deloadRoot + '/eligibility'
-  await until(() => visible('button[aria-label^="디로딩 상세"]')?.textContent.includes('0/8주'), 'initial gauge')
+  await until(() => visible('button[aria-label^="디로딩 상세"]')?.textContent.includes('누적 0주'), 'initial gauge')
   const slow = hold(eligiblePath)
   await openDetail()
   await until(() => slow.length, 'eligibility in flight')
   await flush()
   check('deload detail retains Home until eligibility arrives', [!!visible('section[aria-label="홈"]'), !!visible('section[aria-label="디로딩 상세"]')], [true, false])
   release(eligiblePath)
-  await until(() => document.body.innerText.includes('최근 7일에 실제 일반 운동'), 'eligibility reasons')
+  await until(() => document.body.innerText.includes('최근 일반 운동 기록이 없어요.'), 'eligibility reasons')
   await choose('디로딩 분석')
   await until(() => visible('[role="switch"]')?.getAttribute('aria-checked') === 'false', 'analysis off')
   deloadEligible = true
@@ -1556,7 +1556,10 @@ async function deloadPerformances() {
     check('common history reuses the mixed deload session card', ['디로딩', '웨이트 1종목', '유산소 1종목'].map(text => record.textContent.includes(text)), [true, true, true])
     await choose('달력 열기')
     await until(() => visible('.record-calendar [data-deload-day] [aria-label="디로딩"]'), 'calendar marks the actual period')
+    // Closing the calendar steps back in history, which would undo a tab opened in the same instant.
+    const stepped = new Promise(resolve => addEventListener('popstate', resolve, { once: true }))
     await choose('닫기')
+    await stepped
     await navigateTab('home')
     await openDetail()
     await choose('일반 모드로 복귀')

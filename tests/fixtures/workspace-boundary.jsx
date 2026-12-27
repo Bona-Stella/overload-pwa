@@ -17,7 +17,7 @@ const overviewData = (scope, period) => {
   const count = scope.userId === USER && scope.dataGeneration === '0' ? 7 : 0
   return { statistics: { ...scope, ...period, planCoverage: 'PARTIAL_SCHEDULE_HISTORY', plannedWorkoutDays: null, routineAchievementPercent: null,
     summary: weights(count), cardioActiveMs: '0', cardioWorkoutDays: '0', days: [], exercises: [], officialWorkoutMs: '0', cardio: [] },
-    hasCompletedWorkout: false, completedSessions: 0, noPlannedWorkouts: false, effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() }
+    hasCompletedWorkout: true, completedSessions: 0, noPlannedWorkouts: false, effectiveWorkoutDays: null, unknownPlanDays: 1, unverifiableDays: 0, plannedDays: [], cardioByKind: [], plannedCardioMs: null, ...emptyOverviewGroups() }
 }
 window.boundaryOverview = (scope, period, signal) => {
   const value = overviewData(scope, period)
@@ -104,7 +104,11 @@ window.renderBoundary = (owner = 'A', generation = '0', active = false, finishFl
   window.boundaryAuth = { status: owner === 'logout' ? 'anonymous' : owner === 'expired' ? 'unavailable' : 'authenticated', pending: null, userId, accountOpen: false, localWorkoutUserId: null }
   const detail = active ? session({ ...scope, editorDeviceId: DEVICE, ...(active === 'finished'
     ? { status: 'FINISHED', endedAt: '2026-10-31T12:30:00Z', closedAt: '2026-10-31T12:30:01Z' } : {}) }) : null
-  if (finishFlow && active === 'finished' && window.boundaryState?.detail?.status === 'ACTIVE') window.commitBoundaryFinish?.(detail)
+  if (finishFlow && active === 'finished' && window.boundaryState?.detail?.status === 'ACTIVE') {
+    // The product publishes the finished session first, then marks it as finished on this device.
+    window.boundaryState = { ...window.boundaryState, detail }
+    window.commitBoundaryFinish?.(detail)
+  }
   window.boundaryState = { userId, scope, data: { ...bootstrap, scope, routines: [] }, selected: null,
     active: detail?.status === 'ACTIVE' ? detail : null, detail, deviceId: DEVICE,
     attempt: null, status: refreshing ? 'loading' : 'ready', busy: refreshing, localReady: true, copySaved: finishFlow && !!detail, issue: null, notice: '' }

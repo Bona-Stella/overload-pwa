@@ -11,6 +11,9 @@ function isExecutable(path) {
   }
 }
 
+/** Motion tests must not depend on whether this computer has system animations turned off. */
+export const headless = ['--headless', '--force-prefers-no-reduced-motion']
+
 export function chromeExecutable() {
   const override = process.env.OVERLOAD_CHROME_PATH
   if (override) {

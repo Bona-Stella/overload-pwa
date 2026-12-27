@@ -2,7 +2,7 @@ import { chooseDropdown, dropdownOptions } from './fixtures/dropdown-driver.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { spawn } from 'node:child_process'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve, relative, isAbsolute } from 'node:path'
@@ -77,7 +77,7 @@ async function workspaceBoundary(t, scenario) {
     export function LocalWorkoutScreen({server,onOpened,visible,sync}) {
       const [opened,setOpened]=useState(!window.startScenario);
       useEffect(()=>{
-        window.commitBoundaryFinish=result=>sync.onServer(result,{originalCombinationChanged:false});
+        window.commitBoundaryFinish=result=>sync.onServer(result,true);
         return ()=>{window.commitBoundaryFinish=null};
       },[sync]);
       useEffect(()=>{ if(window.startScenario) window.startScenario.open=()=>{
@@ -139,7 +139,7 @@ async function workspaceBoundary(t, scenario) {
   try {
     await server.listen()
     const origin = `http://127.0.0.1:${server.httpServer.address().port}`
-    browser = spawn(chromeExecutable(), ['--headless', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
+    browser = spawn(chromeExecutable(), [...headless, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
     const port = await wait(async () => { try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false } })
     const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page')
     ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
@@ -573,21 +573,21 @@ async function workspaceBoundary(t, scenario) {
     assert.equal(await evaluate('window.watchStart=false;window.startFrames.some(f=>f.home)&&window.startFrames.some(f=>f.warmup)&&window.startFrames.every(f=>!f.resume&&!f.skeleton&&(!f.warmup||!f.home&&!f.tabs))&&window.startScenario.posts===1'),true)
 
     const access = phase => navigate(origin + '/boundary?access=' + phase)
-    const dialog = 'dialog[open][data-message-tone="critical"]'
-    const confirm = `${dialog} [data-dialog-actions] button`
-    const modalReady = () => wait(() => evaluate(`!!document.querySelector('${dialog}')`))
+    const screen = 'section[aria-label="실제 운동 로컬 기록"]:has(> [role="alert"])'
+    const confirm = `${screen} > button`
+    const failureShown = () => wait(() => evaluate(`!!document.querySelector('${screen}')`))
     await send('Emulation.setDeviceMetricsOverride', { width: 393, height: 852, deviceScaleFactor: 1, mobile: true })
     await access('retry')
-    await modalReady()
+    await failureShown()
     assert.deepEqual(await evaluate(`(() => {
-      const d=document.querySelector('${dialog}'), button=d.querySelector('[data-dialog-actions] button');
-      return [d.querySelector('h2').textContent,d.querySelector('[data-dialog-description]').textContent,
-        button.textContent,getComputedStyle(d).borderRadius,getComputedStyle(d).padding,document.activeElement===d.querySelector('h2')];
-    })()`),['운동을 불러오지 못했어요','현재 운동 상태를 다시 확인해 주세요.','다시 확인','5px','16px',true])
+      const page=document.querySelector('${screen}');
+      return [page.querySelector('[role="alert"]').textContent,page.querySelector(':scope > p:not([role])').textContent,
+        document.querySelector('${confirm}').textContent,!!document.querySelector('dialog[open]')];
+    })()`),['운동을 불러오지 못했어요','현재 운동 상태를 다시 확인해 주세요.','다시 확인',false])
     await evaluate(`const button=document.querySelector('${confirm}');button.click();button.click()`)
     await wait(() => evaluate(`!!document.querySelector('${confirm}:disabled')`))
     assert.equal(await evaluate('window.workoutAccess.reads'),1)
-    assert.equal(await evaluate(`document.querySelector('${dialog} button[aria-label="닫기"]').disabled`),true)
+    assert.equal(await evaluate(`document.querySelector('${screen} button[aria-label="홈으로"]').disabled`),true)
     await evaluate(`(() => {
       for (const state of ['hidden','visible']) {
         Object.defineProperty(document,'visibilityState',{value:state,configurable:true});
@@ -597,34 +597,32 @@ async function workspaceBoundary(t, scenario) {
     })()`)
     assert.equal(await evaluate(`window.workoutAccess.reads===1 && document.querySelector('${confirm}').disabled`),true)
     await evaluate('window.workoutAccess.failRead()')
-    await wait(() => evaluate(`document.querySelector('${dialog}')?.textContent.includes('연결을 확인해 주세요.')`))
+    await wait(() => evaluate(`document.querySelector('${screen}')?.textContent.includes('연결을 확인해 주세요.')`))
     await evaluate(`{
-      const node=document.querySelector('${dialog}');
+      const node=document.querySelector('${screen}');
       window.workoutAccess.holdRetryRead=true;
-      window.previousOpenError = [node, node.offsetHeight, node.querySelector('[data-dialog-description]').textContent];
+      window.previousOpenError = [node, node.offsetHeight, node.textContent];
       document.querySelector('${confirm}').click()
     }`)
     await wait(() => evaluate(`!!document.querySelector('${confirm}:disabled')`))
     assert.equal(await evaluate(`(() => {
-      const node=document.querySelector('${dialog}'), [previous,height,message]=window.previousOpenError;
-      return node===previous && node.offsetHeight===height && node.querySelector('[data-dialog-description]').textContent===message;
+      const node=document.querySelector('${screen}'), [previous,height,message]=window.previousOpenError;
+      return node===previous && node.offsetHeight===height && node.textContent===message;
     })()`), true)
     await evaluate('window.workoutAccess.completeRead()')
-    await wait(() => evaluate(`!!document.querySelector('[data-workout-frame]') && !document.querySelector('${dialog}')`))
+    await wait(() => evaluate(`!!document.querySelector('[data-workout-frame]') && !document.querySelector('${screen}')`))
     assert.equal(await evaluate(`document.querySelector('[data-workout-frame] .timer-bar, [data-workout-frame] .rest-clock')`), null)
     assert.equal(await evaluate('window.workoutAccess.reads'),2)
     assert.deepEqual(await evaluate(`window.workoutAccess.read().then(w=>[w.serverRevision,w.snapshot.performedSets.length])`),['1',1])
 
     await access('conflict')
-    await modalReady()
-    assert.equal(await evaluate(`document.querySelector('${dialog}').textContent.includes('운동 기록은 그대로 있어요.')`),false)
+    await failureShown()
+    assert.equal(await evaluate(`document.querySelector('${screen}').textContent.includes('운동 기록은 그대로 있어요.')`),false)
     await evaluate(`document.querySelector('${confirm}').click()`)
     await wait(() => evaluate(`window.workoutAccess.reads===1 && !document.querySelector('${confirm}').disabled`))
     assert.equal(await evaluate('window.workoutAccess.state().writable'),false)
-    assert.equal(await evaluate(`document.querySelector('${dialog}').textContent.includes('운동 상태가 바뀌었어요.')`),true)
+    assert.equal(await evaluate(`document.querySelector('${screen}').textContent.includes('운동 상태가 바뀌었어요.')`),true)
     assert.equal(await evaluate('window.workoutAccess.read()'),null)
-    await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
-    await wait(() => evaluate(`!document.querySelector('${dialog}')`))
     await evaluate(`document.querySelector('button[aria-label="홈으로"]').click()`)
     await wait(() => evaluate("document.querySelector('main button')?.textContent==='운동 이어가기'"))
 
@@ -704,12 +702,16 @@ async function workspaceBoundary(t, scenario) {
 
     await access('finish-revoked')
     const recheckFinish = finishRetry
-    await wait(() => evaluate(`window.workoutAccess?.phase==='finish-revoked' && !!(${recheckFinish}) && !(${recheckFinish}).disabled`))
+    const refusedReason = '기기의 날짜와 시간 설정을 확인한 뒤 다시 종료해 주세요.'
+    const refusalShown = count => wait(() => evaluate(`window.workoutAccess?.requests.length===${count} && !(${recheckFinish})?.disabled &&
+      document.querySelector('[data-workout-save-details]')?.innerText.includes(${JSON.stringify(refusedReason)})`))
+    const editable = () => evaluate('window.workoutAccess.read().then(w=>!w.finish && w.snapshot.performedSets.length===1)')
+    await wait(() => evaluate(`window.workoutAccess?.phase==='finish-revoked'`))
+    await refusalShown(1)
+    assert.equal(await evaluate(`!!document.querySelector('dialog[open]')`),false)
+    assert.equal(await editable(),true,'a refused finish returns to editing with its record')
     await evaluate('window.workoutAccess.revoke()')
     assert.equal(await evaluate('window.workoutAccess.state().writable'),true, 'the view has not yet observed the revoked lock')
-    const elapsed = 'document.querySelector("[data-workout-frame] [data-keyboard-header] strong")?.textContent'
-    const stoppedTime = await evaluate(elapsed)
-    assert.ok(stoppedTime)
     const tapFinish = async () => {
       const point = await evaluate(`(() => {
         const {x,y,width,height}=(${recheckFinish}).getBoundingClientRect()
@@ -719,44 +721,37 @@ async function workspaceBoundary(t, scenario) {
       await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     }
     await tapFinish()
-    const openFinishDetails = async () => {
-      await wait(() => evaluate(`!!document.querySelector('[data-workout-save-status="failed"]')`))
-      assert.equal(await evaluate(`!!document.querySelector('dialog[open]')`),false)
-      await evaluate(`document.querySelector('button[aria-label$="· 데이터 상태 확인"]').click()`)
-    }
-    await openFinishDetails()
-    await wait(() => evaluate('window.workoutAccess.requests.length===2 && document.body.innerText.includes("기기의 날짜와 시간 설정을 확인해 주세요")'))
-    await evaluate(`document.querySelector('[data-workout-save-details] button').click()`)
+    const reopen = findButton('서버 저장 상태 다시 확인')
+    await wait(() => evaluate(`!window.workoutAccess.state().writable && !!(${reopen})`))
+    assert.equal(await evaluate('window.workoutAccess.requests.length'),1)
+    await evaluate(`(${reopen}).click()`)
+    await wait(() => evaluate(`window.workoutAccess.state().writable && !!(${recheckFinish})`))
     assert.equal(await evaluate('window.workoutAccess.reads'),1)
-    assert.equal(await evaluate('window.workoutAccess.requests.length'),2)
-    assert.equal(await evaluate('window.workoutAccess.read().then(w=>w.finish.requestJson===window.workoutAccess.original.finish.requestJson && w.snapshot.performedSets.length===1)'),true)
-    await evaluate('new Promise(resolve=>setTimeout(resolve,1100))')
-    assert.equal(await evaluate(elapsed),stoppedTime)
+    assert.equal(await editable(),true)
     await evaluate('window.workoutAccess.rejectFinish=false')
     await tapFinish()
     await wait(() => evaluate('typeof window.workoutAccess.completeRequest==="function"'))
     await evaluate('window.workoutAccess.completeRequest()')
     await wait(() => evaluate('document.querySelector("main h1")?.textContent==="운동 기록 요약" && window.workoutAccess?.closed?.()?.writable && !window.workoutAccess.closed().busy'))
-    assert.equal(await evaluate('new Set(window.workoutAccess.requests).size'),1)
+    assert.equal(await evaluate('window.workoutAccess.requests.length'),2)
     assert.equal(await evaluate('window.workoutAccess.read()'),null)
 
     await access('finish-rejected')
-    await wait(() => evaluate(`window.workoutAccess?.phase==='finish-rejected' && !!(${recheckFinish}) && !(${recheckFinish}).disabled`))
-    assert.equal(await evaluate('window.workoutAccess.requests.length'),1)
+    await wait(() => evaluate(`window.workoutAccess?.phase==='finish-rejected'`))
     assert.equal(await evaluate('window.workoutAccess.original.pendingSnapshot.rejected && !window.workoutAccess.original.finish.request'),true)
+    await refusalShown(1)
+    assert.equal(await editable(),true)
     await tapFinish()
-    const detail = '[data-workout-save-details]'
-    await openFinishDetails()
-    await wait(() => evaluate(`window.workoutAccess.requests.length===2 && !(${recheckFinish})?.disabled &&
-      document.querySelector('${detail}')?.innerText.includes('기기의 날짜와 시간 설정을 확인해 주세요')`))
-    assert.equal(await evaluate('window.workoutAccess.requests.length'),2)
-    assert.equal(await evaluate(`!document.querySelector('${detail}').innerText.includes('앞선 저장이 거절되었습니다.')`),true)
+    await refusalShown(2)
+    assert.equal(await editable(),true)
     await evaluate(`window.workoutAccess.rejectFinish=false;(${recheckFinish}).click()`)
     await wait(() => evaluate('typeof window.workoutAccess.completeRequest==="function"'))
     await evaluate('window.workoutAccess.completeRequest()')
     await wait(() => evaluate('document.querySelector("main h1")?.textContent==="운동 기록 요약" && window.workoutAccess?.closed?.()?.writable && !window.workoutAccess.closed().busy'))
-    assert.equal(await evaluate('window.workoutAccess.requests.length'),3)
-    assert.equal(await evaluate('new Set(window.workoutAccess.requests).size'),1)
+    assert.deepEqual(await evaluate(`(() => {
+      const sent=window.workoutAccess.requests.map(JSON.parse), ends=sent.map(r=>Date.parse(r.endedAt));
+      return [sent.length,new Set(sent.map(r=>JSON.stringify(r.snapshot.performedSets))).size,ends.every((end,i)=>!i||end>=ends[i-1])];
+    })()`),[3,1,true],'every finish carries the same record and its own end time')
     assert.equal(await evaluate('window.workoutAccess.read()'),null)
     assert.equal(await evaluate('window.workoutAccess.closed().server.snapshot.state.performedSets.length'),1)
     const completionChecks = []
@@ -863,11 +858,10 @@ async function workspaceBoundary(t, scenario) {
       assert.equal(await evaluate(`!!document.querySelector('${finishButton} [data-button-spinner]')`),true)
       if (phase === 'footer-cardio') {
         await evaluate('window.workoutAccess.failRequest()')
-        await wait(() => evaluate(`(${finishRetry})?.innerText.trim()==='운동 종료 상태 확인'`))
+        await wait(() => evaluate(`document.querySelector('${finishButton}:enabled')?.textContent==='운동 종료 및 요약'`))
         assert.equal(await evaluate(`!!document.querySelector('dialog[open]')`),false)
-        assert.equal(await evaluate(`document.querySelector('${finishButton}:enabled')?.textContent`),'운동 종료 상태 확인')
         assert.deepEqual(await evaluate(`(() => {const f=window.sampleFooter();return [f.same,f.height===window.footerFrames[0].height,f.locked]})()`),[true,true,false])
-        assert.equal(await evaluate('window.workoutAccess.read().then(w=>!w.finish.ack && w.snapshot.cardioResults.length===1)'),true)
+        assert.equal(await evaluate('window.workoutAccess.read().then(w=>!w.finish && w.snapshot.cardioResults.length===1)'),true)
         await evaluate(`{
           window.footerFrames=[];
           const retry=${finishRetry};retry.click();retry.click();
@@ -888,7 +882,10 @@ async function workspaceBoundary(t, scenario) {
         ['+ 유산소 추가,운동 종료 중', '+ 유산소 추가,운동 종료 및 요약'].includes(frame.labels.join())),
         JSON.stringify([...new Set(frames.map(frame=>JSON.stringify(frame)))]))
       assert.equal(await evaluate('window.workoutAccess.requests.length'),phase === 'footer-cardio' ? 2 : 1)
-      assert.equal(await evaluate('new Set(window.workoutAccess.requests).size'),1)
+      assert.equal(await evaluate(`new Set(window.workoutAccess.requests.map(request => {
+        const { performedSets, cardioResults } = JSON.parse(request).snapshot
+        return JSON.stringify([performedSets, cardioResults])
+      })).size`),1)
       assert.equal(await evaluate('window.workoutAccess.read()'),null)
       assert.equal(await evaluate('JSON.parse(window.workoutAccess.requests[0]).snapshot.performedSets.length'),1)
       await evaluate('window.workoutAccess.showSummary()')

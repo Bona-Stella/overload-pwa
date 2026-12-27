@@ -10,7 +10,7 @@ import { build, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { appShell } from '../scripts/pwa-build.ts'
 import { overloadViteConfig } from '../vite.config.ts'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
 import { bootstrap, deloadSession, DEVICE, OTHER, routine, scope, session, SESSION_EXERCISE, start } from './fixtures/workout-online-data.mjs'
 import { analysisFixture, datesFrom, eligibilityFixture, periodFixture, previewFixture } from './fixtures/deload-ui-data.mjs'
 import { checkCompletedEligibility } from './fixtures/review/check-completed-eligibility.mjs'
@@ -778,7 +778,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
     const profile = join(temp, 'profile')
     const launchBrowser = async () => {
       await rm(join(profile, 'DevToolsActivePort'), { force: true })
-      browser = spawn(chromeExecutable(), ['--headless', '--disable-gpu', '--disable-background-networking',
+      browser = spawn(chromeExecutable(), [...headless, '--disable-gpu', '--disable-background-networking',
         '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--window-size=700,810',
         '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
       closed = new Promise(done => browser.once('close', done))
@@ -3285,7 +3285,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         })()`), 'deload home schedule')
         assert.deepEqual(homeLabels.map(label => label.slice(0, 10)), expectedDates)
         const planLabel = homeLabels.find(label => label.startsWith(plan.plannedDate))
-        assert.ok(planLabel.includes(plan.current.label) && planLabel.endsWith(plan.plannedDate < todayDate ? '경과' : '예정'))
+        assert.ok(planLabel.includes(plan.current.label) && planLabel.endsWith(plan.plannedDate < todayDate ? '확인 불가' : '예정'))
         await tab('routines')
         await until(() => evaluate(`!!document.querySelector('${routineWeek}')?.checkVisibility()`), 'deload routine schedule')
         const viewToggle = await evaluate(`document.querySelector('${routineSchedule} button[aria-label$="일정 보기"]').ariaLabel`)

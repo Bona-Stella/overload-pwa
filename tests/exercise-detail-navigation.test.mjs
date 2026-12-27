@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'node:test'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
 import { closeChromium } from './fixtures/close-chromium.mjs'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
 import { EXERCISE, USER } from './fixtures/workout-online-data.mjs'
@@ -97,7 +97,7 @@ test('routine and active workout reuse the standard exercise detail', { timeout:
   try {
     if (captureDir) await mkdir(captureDir, { recursive: true })
     const origin = await start()
-    browser = spawn(chromeExecutable(), ['--headless', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
+    browser = spawn(chromeExecutable(), [...headless, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
       '--disable-background-networking', '--no-first-run', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
     closed = new Promise(resolve => browser.once('close', resolve))
     const port = await wait(async () => {
