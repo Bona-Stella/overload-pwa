@@ -16,9 +16,12 @@ export type SpotlightProps = {
   returnReady: boolean
   onStep: (next: number) => void
   onClose: (result: Exit) => void
-  notice?: string
+  notice?: ReactNode
   revision?: number
   advance?: boolean
+  exampleLabel?: string
+  reserveDocks?: boolean
+  onFailure?: (type: 'measurement' | 'target') => void
 }
 
 type Tap = { step: number; pointer: string; x: number; y: number }
@@ -42,10 +45,16 @@ export function SpotlightGuide({ children, visible = true, ...guide }: Spotlight
     }
   }, [visible])
 
-  return <div className={styles.stage} data-guide-step={guide.step} onBlurCapture={event => {
+  return <div className={styles.stage} data-guide-step={guide.step} onKeyDownCapture={event => {
+    if ((event.key === 'Enter' || event.key === ' ') &&
+        event.currentTarget.querySelector('[data-opening]:not([hidden])')) event.preventDefault()
+  }} onBlurCapture={event => {
     if (event.relatedTarget instanceof Element && event.relatedTarget.closest('[data-expanded] [data-guide-skip]')) event.stopPropagation()
   }}>
     {children}
+    {visible && guide.exampleLabel && <div className={styles.transition} data-example-transition hidden aria-hidden="true">
+      <span>예시</span>
+    </div>}
     <div className={styles.mount} hidden={!visible}>
       {visible && <SpotlightLayer key={guide.step + ':' + (guide.revision ?? 0)} originRef={originRef} tapRef={tapRef} {...guide} />}
     </div>
@@ -70,7 +79,8 @@ function background(stage: HTMLElement, tabs: HTMLElement | null) {
     if (tabs) inactive.add(tabs)
     const visit = (parent: HTMLElement) => {
       for (const child of parent.children) {
-        if (!(child instanceof HTMLElement) || child instanceof HTMLDialogElement || child.classList.contains(styles.mount)) continue
+        if (!(child instanceof HTMLElement) || child instanceof HTMLDialogElement || child.classList.contains(styles.mount) ||
+          child.hasAttribute('data-example-transition')) continue
         if (child === target || child === second) continue
         if (child.contains(target) || child.contains(second)) visit(child)
         else inactive.add(child)
@@ -88,7 +98,7 @@ function background(stage: HTMLElement, tabs: HTMLElement | null) {
   return { update, clear: () => blocked.forEach(release) }
 }
 
-function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additionalControls, returnReady, onStep, onClose, notice, advance }: LayerProps) {
+function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additionalControls, returnReady, onStep, onClose, notice, advance, onFailure, exampleLabel, reserveDocks }: LayerProps) {
   const layer = useRef<HTMLDivElement>(null)
   const item = steps[step - 1]
   const [request, setRequest] = useState<{ next: number | Exit; tap: Tap | null }>()
@@ -141,6 +151,14 @@ function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additional
     const card = overlay?.querySelector<HTMLElement>('[role=dialog]')
     const content = card?.querySelector<HTMLElement>('.' + styles.content)
     if (!stage || !overlay || !card || !content) return
+    const marker = stage.querySelector<HTMLElement>('[data-example-transition]')
+    const revealControl = (next: HTMLElement) => {
+      const box = content.getBoundingClientRect()
+      const button = next.getBoundingClientRect()
+      // Keep the focus outline visible without scrolling the highlighted screen.
+      content.scrollBy({ top: Math.min(0, button.top - box.top - 4) + Math.max(0, button.bottom - box.bottom + 4),
+        behavior: 'instant' })
+    }
     const showOverflow = () => {
       card.toggleAttribute('data-more', content.scrollHeight - content.clientHeight - content.scrollTop > 1)
     }
@@ -159,13 +177,51 @@ function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additional
     let interactive: HTMLElement | null = null
     let active = true
     let refresh = true
-    const measure = () => {
+    let retry = 0
+    let missingSince = 0
+    let stableFrames = 0
+    let viewport = ''
+    function recheck(now: number) {
+      retry = 0
+      if (!active || !onFailure || target || !stage) return
+      const view = window.visualViewport
+      const size = [view?.width, view?.height, view?.offsetTop, stage?.offsetHeight].join('/')
+      const waiting = stage?.querySelector('dialog[open], [data-open=true]') ||
+        stage?.getAnimations({ subtree: true }).some(a => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime))
+      stableFrames = !waiting && viewport === size ? stableFrames + 1 : 0
+      viewport = size
+      measure()
+      if (!target && ((now - missingSince >= 600 && stableFrames >= 4) || now - missingSince >= 3000)) {
+        onFailure('target')
+      }
+    }
+    function measure() {
+      try {
+        update()
+        if (!active || !onFailure) return
+        if (target) {
+          cancelAnimationFrame(retry)
+          retry = missingSince = stableFrames = 0
+        } else if (!retry) {
+          if (!missingSince) missingSince = performance.now()
+          retry = requestAnimationFrame(recheck)
+        }
+      } catch (error) {
+        if (!onFailure) throw error
+        onFailure('measurement')
+      }
+    }
+    const update = () => {
       if (!active) return
-      const candidate = stage.querySelector<HTMLElement>(item.target)
-      const next = candidate?.getClientRects().length && candidate.offsetWidth && candidate.offsetHeight ? candidate : null
+      const focused = item.interactiveGroup && document.activeElement?.matches(':focus-visible')
+        ? document.activeElement.closest<HTMLElement>(item.target) : null
+      const candidate = focused && stage.contains(focused) ? focused : stage.querySelector<HTMLElement>(item.target)
+      const next = candidate?.getClientRects().length && candidate.offsetWidth && candidate.offsetHeight &&
+        (!onFailure || getComputedStyle(candidate).visibility === 'visible') ? candidate : null
       const expanded = item.panel && next?.querySelector<HTMLElement>(item.panel)
       const list = expanded && expanded.getClientRects().length ? expanded : null
-      const group = !list && item.group ? next?.closest<HTMLElement>(item.group) : null
+      const container = item.group ?? item.interactiveGroup
+      const group = !list && container ? next?.closest<HTMLElement>(container) : null
       const allowed = group && stage.contains(group) ? group : next
       const action = next && item.secondary ? stage.querySelector<HTMLElement>(item.secondary) : null
       const secondary = action?.getClientRects().length ? action : null
@@ -185,6 +241,7 @@ function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additional
         if (!target) {
           card.style.removeProperty('width')
           card.style.removeProperty('max-height')
+          card.removeAttribute('data-short')
           card.focus({ preventScroll: true })
         }
       }
@@ -196,15 +253,29 @@ function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additional
         panel = list
         if (panel) resize.observe(panel)
         overlay.toggleAttribute('data-expanded', !!panel)
+        if (marker && panel) overlay.setAttribute('data-opened', '')
       }
       if (target) {
         const dropdown = panel?.closest<HTMLElement>('[data-dropdown="action"], [data-dropdown="value"]')
         const anchor = dropdown && target.contains(dropdown) ? dropdown : target
-        positionGuide(stage, anchor, panel, overlay, card, tabs, second, item, layout)
+        positionGuide(stage, anchor, panel, overlay, card, tabs, second, item, layout, reserveDocks)
+      }
+      if (marker) {
+        const box = card.getBoundingClientRect()
+        marker.style.setProperty('--label-top', box.top + 12 + 'px')
+        marker.style.setProperty('--label-left', box.left + 14 + 'px')
       }
       showOverflow()
     }
-    const resize = new ResizeObserver(measure)
+    // Recheck focus only when the scroll pane itself changes size, never on manual scroll.
+    const resize = new ResizeObserver(entries => {
+      measure()
+      const focused = document.activeElement
+      if (focused instanceof HTMLElement && content.contains(focused) && entries.some(entry => entry.target === content)) {
+        revealControl(focused)
+      }
+    })
+    resize.observe(content)
     for (const node of [stage, card, tabs, ...stage.querySelectorAll('[data-keyboard-header], footer')]) if (node) resize.observe(node)
     const changes = new MutationObserver(records => {
       if (records.some(record => record.type === 'childList')) refresh = true
@@ -230,6 +301,12 @@ function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additional
         if (panel) target?.querySelector<HTMLButtonElement>('button[aria-expanded=true]')?.click()
         else move('skip')
       }
+      // The initial focus and the fixed skip button sit outside the scroll pane.
+      if (event.target instanceof Node && card.contains(event.target) && !content.contains(event.target) &&
+          content.scrollHeight > content.clientHeight && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+        event.preventDefault()
+        content.scrollBy({ top: event.key === 'ArrowUp' ? -32 : 32, behavior: 'instant' })
+      }
       if (event.key !== 'Tab') return
       const controls = [...stage.querySelectorAll<HTMLElement>('button'), ...(additionalControls?.(stage) ?? [])]
         .filter(el => !el.matches(':disabled') && !el.closest('[inert], [hidden]') &&
@@ -241,11 +318,9 @@ function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additional
       const next = controls[(current + (event.shiftKey ? -1 : 1) + controls.length) % controls.length]
       next.focus({ preventScroll: true })
       if (content.contains(next)) {
-        const box = content.getBoundingClientRect()
-        const button = next.getBoundingClientRect()
-        // Keep the focus outline visible without scrolling the highlighted screen.
-        content.scrollBy({ top: Math.min(0, button.top - box.top - 4) + Math.max(0, button.bottom - box.bottom + 4),
-          behavior: 'instant' })
+        revealControl(next)
+      } else if (item.interactiveGroup && interactive?.contains(next)) {
+        measure()
       } else if (item.scrollTarget && target?.contains(next)) {
         const rect = target.getBoundingClientRect(), button = next.getBoundingClientRect()
         target.scrollBy({ top: Math.min(0, button.top - rect.top) + Math.max(0, button.bottom - rect.bottom), behavior: 'instant' })
@@ -256,6 +331,7 @@ function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additional
     card.focus({ preventScroll: true })
     return () => {
       active = false
+      cancelAnimationFrame(retry)
       changes.disconnect()
       resize.disconnect()
       blocked.clear()
@@ -268,30 +344,48 @@ function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additional
         source?.removeEventListener('scroll', measure)
       }
     }
-  }, [item, navigation, additionalControls, originRef, move])
+  }, [item, navigation, additionalControls, originRef, move, onFailure, reserveDocks])
 
-  return <div ref={layer} className={styles.layer} data-leaving={leaving ? fadeOnly ? 'fade' : 'cover' : undefined}>
+  // The example itself paints before a fading card can identify it. Keep the
+  // marker outside both opacity animations, including while the old step exits.
+  useLayoutEffect(() => {
+    const mount = layer.current?.parentElement
+    const marker = mount?.previousElementSibling
+    if (!mount || !(marker instanceof HTMLElement) || !marker.hasAttribute('data-example-transition')) return
+    const opening = mount.getAnimations()
+    const effects = [...opening, ...layer.current!.querySelector('[role=dialog]')!.getAnimations()]
+    marker.toggleAttribute('hidden', !leaving && !effects.length)
+    marker.toggleAttribute('data-opening', opening.length > 0)
+    let active = true
+    if (!leaving) void Promise.allSettled(effects.map(a => a.finished)).then(() => {
+      if (active) marker.setAttribute('hidden', '')
+    })
+    return () => { active = false }
+  }, [leaving])
+
+  return <div ref={layer} className={styles.layer} data-retrying={onFailure ? true : undefined} data-leaving={leaving ? fadeOnly ? 'fade' : 'cover' : undefined}>
     <div className={styles.spot} style={{ borderRadius: item.radius }} data-spotlight aria-hidden="true"><i /></div>
     {item.secondary && <div className={styles.spot + ' ' + styles.secondary} style={{ borderRadius: item.radius }} aria-hidden="true"><i /></div>}
-    <GuideBubble item={item} step={step} count={steps.length} notice={notice} onMove={move} />
+    <GuideBubble label={step === 1 ? exampleLabel : undefined} item={item} step={step} count={steps.length} notice={notice} onMove={move} />
   </div>
 }
 
-function GuideBubble({ item, step, count, notice, onMove }: {
-  item: SpotlightStep; step: number; count: number; notice?: string; onMove: (next: number | Exit, event: MouseEvent<HTMLButtonElement>) => void
+function GuideBubble({ label, item, step, count, notice, onMove }: {
+  label?: string; item: SpotlightStep; step: number; count: number; notice?: ReactNode; onMove: (next: number | Exit, event: MouseEvent<HTMLButtonElement>) => void
 }) {
   const last = step === count
   return <section className={styles.card} role="dialog" aria-labelledby="spot-title" tabIndex={-1}
-    aria-describedby="spot-progress spot-description">
-    <div className={styles.content}>
-      <div className={styles.top}>
-        <div className={styles.progress}>
-          <span className={styles.dots} aria-hidden="true">{Array.from({ length: count }, (_, index) =>
-            <i key={index} data-current={step === index + 1 || undefined} data-past={step > index + 1 || undefined} />)}</span>
-          <span id="spot-progress">{step} / {count}{item.example && <span className={styles.example}>예시</span>}</span>
-        </div>
-        <button type="button" className={styles.skip} data-guide-skip onClick={event => onMove('skip', event)}>가이드 건너뛰기</button>
+    aria-describedby={label ? "spot-progress spot-label spot-description" : "spot-progress spot-description"}>
+    <div className={styles.top}>
+      <div className={styles.progress}>
+        <span className={styles.dots} aria-hidden="true">{Array.from({ length: count }, (_, index) =>
+          <i key={index} data-current={step === index + 1 || undefined} data-past={step > index + 1 || undefined} />)}</span>
+        <span id="spot-progress">{step} / {count}{(item.example || label) && <span className={styles.example}>예시</span>}</span>
       </div>
+      <button type="button" className={styles.skip} data-guide-skip onClick={event => onMove('skip', event)}>가이드 건너뛰기</button>
+    </div>
+    {label && <span id="spot-label" className={styles.label}>{label}</span>}
+    <div className={styles.content} data-guide-scroll>
       <h3 id="spot-title">{item.title}</h3>
       <p id="spot-description">{item.body}</p>
       {notice && <p role="status">{notice}</p>}

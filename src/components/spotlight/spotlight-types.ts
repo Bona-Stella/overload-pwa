@@ -6,6 +6,7 @@ export type SpotlightStep = {
   includePrevious?: string
   panel?: string
   group?: string
+  interactiveGroup?: string
   radius?: number
   title: string
   body: string

@@ -16,6 +16,23 @@
 
 시나리오를 추가할 때 [`onboarding-scenarios.ts`](../../tests/fixtures/review/onboarding-scenarios.ts)의 적절한 그룹에 고유 ID, 한국어 이름과 초기 데이터를 추가합니다. [`onboarding-data.ts`](../../tests/fixtures/review/onboarding-data.ts)의 메모리 응답으로 재현하고, 제품 조작이 필요한 첫 상태는 [`onboarding-actions.ts`](../../tests/fixtures/review/onboarding-actions.ts)의 조작을 사용합니다. [`check-onboarding.mjs`](../../tests/fixtures/review/check-onboarding.mjs)에서 직접 진입과 제품 조작을 검증합니다. PWA 루트에서 `node tests/fixtures/review/check-onboarding.mjs`를 실행하면 격리 HTTP Preview를, 실행 명령 뒤에 기존 PC 원점을 지정하면 해당 Preview를 검증합니다.
 
+<a id="guide-lab"></a>
+
+## WORK 03-C-09-03 제품용 합성 화면 검수
+
+PWA 루트에서 `node tests/fixtures/review/guide-lab.mjs`를 실행하고 [로컬 검수 목록](http://127.0.0.1:4293/)을 연다. 임시 빌드와 127.0.0.1 전용 포트를 사용한다. Ctrl+C로 닫는다. 공통 검수 서버, 로그인, DB, Worker 등록이 필요 없다. 공통 Preview를 따로 빌드한 경우 `common-ui-preview.html?fixture=guide-lab`에서도 같은 화면을 사용한다. 일반 제품에는 검수 진입이 없다.
+
+| 처음부터 | 단계별 직접 진입 | 선택 조작 |
+|---|---|---|
+| [홈](http://127.0.0.1:4293/?guide=home) | `?guide=home&step=1`부터 3까지 | 준비·선택 목록·시작 |
+| [루틴](http://127.0.0.1:4293/?guide=routine) | `?guide=routine&step=1`부터 5까지 | 상세·더보기, 요일별 운동과 휴식, 저장 취소·확인 |
+| [운동](http://127.0.0.1:4293/?guide=workout) | `?guide=workout&step=1`부터 6까지 | 중량·횟수, 완료, 휴식 연장·종료, 다음 세트, 부분 종료·요약 |
+| [기록](http://127.0.0.1:4293/?guide=records) | `?guide=records&step=1`부터 4까지 | 분석 카드, 개별 상세, 전체 기록 검색과 표시 옵션 |
+
+다음·완료만으로 한 번, 직접 조작으로 한 번 확인한다. 결과와 횟수는 검수 목록의 output에서 확인한다. ‘다시 실행’은 직전 시작 단계에서 새 예시를 만든다. Esc와 뒤로가기는 최상위 한 층만 닫는다. Alt+Q는 호출자 취소, Alt+U는 강제 제거다. 복귀 확인 카드에서 모듈·표시 전후 오류, 일시·영구 소실과 DOM 교체를 실행할 수 있다. 예를 들어 [일시 소실](http://127.0.0.1:4293/?guide=home&step=3&test=delay) 후에는 같은 안내를 계속한다.
+
+`node --test tests/guide-examples.test.mjs`로 합성 값과 실행 분리를 검사한다. `node tests/fixtures/review/guide-lab.mjs build <새 경로>`는 검수 진입 빌드, `study <새 경로>`는 일반 진입과 실행 모듈을 별도 입력으로 둔 자산 분석용 빌드다. 두 빌드의 `chunks.json`은 진단 자료다. 검수용 빌드와 기존 단계별 시연은 배포하지 않는다.
+
 ## WORK 03-C-09-01 공통 표시 검수
 
 [Preview 연결부](../../tests/fixtures/review/SpotlightGuide.tsx)는 현재 AppShell의 하단 탐색과 보이는 검수 버튼만 [공통 부품](../../src/components/spotlight/SpotlightGuide.tsx)에 넘긴다. 검수 도구를 접었을 때는 보이는 복원 버튼으로 순환한다. 가이드 숨김 또는 하위 화면 진입 시 가이드의 차단과 이벤트를 해제한다. 목록을 열면 말풍선의 진행률과 건너뛰기만 남고, Esc는 목록이나 열린 모달부터 한 번에 하나씩 닫는다.

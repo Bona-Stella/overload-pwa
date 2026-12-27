@@ -41,6 +41,7 @@ const ErrorUxPreview = lazy(() => import('./ErrorUxPreview.tsx'))
 const RecordCardsPreview = lazy(() => import('./RecordCardsPreview.tsx'))
 const AuthenticationReview = lazy(() => import('./AuthenticationReview.tsx'))
 const WelcomePreview = lazy(() => import('./WelcomePreview.tsx'))
+const GuideLab = lazy(() => import('./GuideLab.tsx'))
 const RecordSpotlight = lazy(() => import('./RecordSpotlight.tsx'))
 const WorkoutSpotlight = lazy(() => import('./WorkoutSpotlight.tsx'))
 const RoutineSpotlight = lazy(() => import('./RoutineSpotlight.tsx'))
@@ -200,7 +201,7 @@ export default function CommonUiPreview() {
           : fixture === 'home-completion' ? HomeCompletionPreview : fixture === 'rest-audio' ? RestAudioPreview
             : query.has('errors') || query.has('errorFrame') ? ErrorUxPreview : null
   return <AuthContext value={{ state: { ...reviewController.getSnapshot(), status: 'authenticated', userId: scope.userId, tier: spotlight ? 'FREE' : tier }, controller: reviewController }}>
-    {fixture === 'onboarding' || spotlight ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}>
+    {fixture === 'guide-lab' ? <Suspense fallback={null}><GuideLab /></Suspense> : fixture === 'onboarding' || spotlight ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}>
       {recordGuide ? <RecordSpotlight /> : workoutGuide ? <WorkoutSpotlight /> : routineGuide ? <RoutineSpotlight /> : <OnboardingPreview tier={tier} onTier={selectTier} description={onboardingDescription} spotlight={spotlight} />}
     </Suspense> : <>
     {fixture !== 'record-cards' && !query.has('updateFrame') && !query.has('errorFrame') && <div className={styles.tierBar}>
@@ -287,6 +288,7 @@ function ComponentExamples() {
         <a href={href('authAccount=1')}>로그인·인증·계정 설정</a>
         <a href={href('fixture=welcome')}>앱 시작 화면</a>
         <a href={href('fixture=onboarding')} aria-describedby="onboarding-preview-description">첫 운동 및 홈 상태</a>
+        <a href="?fixture=guide-lab">제품용 합성 가이드 4종</a>
         <a href="?fixture=spotlight">첫 운동 스팟라이트 가이드</a>
         <a href="?fixture=spotlight-records">기록 탭 스팟라이트 가이드</a>
         <a href="?fixture=spotlight-workout">운동 수행 스팟라이트 가이드</a>

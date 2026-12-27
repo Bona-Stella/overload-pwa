@@ -44,20 +44,29 @@ function bounds(target: HTMLElement, panel: HTMLElement | null) {
 
 export function positionGuide(
   stage: HTMLElement, target: HTMLElement, panel: HTMLElement | null, layer: HTMLElement, card: HTMLElement,
-  tabs: HTMLElement | null, secondary: HTMLElement | null, item: SpotlightStep, styles: ReturnType<typeof temporaryStyles>,
+  tabs: HTMLElement | null, secondary: HTMLElement | null, item: SpotlightStep, styles: ReturnType<typeof temporaryStyles>, reserveDocks = false,
 ) {
   const { group, fixed, includePrevious, scrollTarget } = item
   const viewport = window.visualViewport
   const safe = getComputedStyle(layer)
-  const top = (viewport?.offsetTop ?? 0) + parseFloat(safe.paddingTop) + 8
-  const bottom = Math.min((viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight) - parseFloat(safe.paddingBottom),
+  const viewportTop = (viewport?.offsetTop ?? 0) + parseFloat(safe.paddingTop) + 8
+  const viewportBottom = Math.min((viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight) - parseFloat(safe.paddingBottom),
     tabs?.getBoundingClientRect().top ?? Infinity) - 8
+  const header = fixed === undefined ? null : stage.querySelector('[data-keyboard-header]')
+  const footer = fixed === undefined ? null : stage.querySelector('[data-workout-phase-footer]')
+  const upper = Math.max(viewportTop, (header?.getBoundingClientRect().bottom ?? 0) + 8)
+  const lower = Math.min(viewportBottom, (footer?.getBoundingClientRect().top ?? Infinity) - 8)
+  const docked = !!header && !!footer && !fixed
+  // The timer and fixed actions can remain visible even while the card scrolls.
+  const top = reserveDocks && header ? upper : viewportTop
+  const bottom = reserveDocks && docked ? lower : viewportBottom
   const left = (viewport?.offsetLeft ?? 0) + parseFloat(safe.paddingLeft)
   const right = Math.min(document.documentElement.clientWidth, (viewport?.offsetLeft ?? 0) + (viewport?.width ?? innerWidth)) - parseFloat(safe.paddingRight)
   const gap = panel ? 15 : group ? 18 : scrollTarget && bottom - top < 340 ? 18 : 24
-  const width = Math.min(332, right - left)
-  card.style.width = width + 'px'
+  const availableWidth = right - left
   if (panel) {
+    card.removeAttribute('data-short')
+    card.style.width = Math.min(332, availableWidth) + 'px'
     // Leave room for the compact progress/skip row even in landscape. The product list owns scrolling.
     const room = bottom - top - target.offsetHeight - card.offsetHeight - gap - 8
     styles.set(panel, '--spot-panel-limit', Math.max(80, room) + 'px')
@@ -77,17 +86,19 @@ export function positionGuide(
   const previous = target.previousElementSibling
   const included = includePrevious && previous instanceof HTMLElement && previous.matches(includePrevious) ? previous : panel
   let rect = bounds(target, included)
-  // The card may overlay a dimmed dock. The input and its 7px cutout must never do so.
-  const workout = fixed === undefined ? null : stage
-  const header = workout?.querySelector('[data-keyboard-header]')
-  const footer = workout?.querySelector('[data-workout-phase-footer]')
-  const upper = Math.max(top, (header?.getBoundingClientRect().bottom ?? 0) + 8)
-  const lower = Math.min(bottom, (footer?.getBoundingClientRect().top ?? Infinity) - 8)
-  const docked = !!header && !!footer && !fixed
   const preferAbove = docked && (!!secondary || bottom - top < 440 || rect.bottom + gap + 180 > bottom)
-  const space = fixed ? rect.top - top : docked ? (preferAbove ? lower - top : bottom - upper) - rect.height
+  // At scrollY=0 the target cannot move any lower to make room above it.
+  const aboveLimit = reserveDocks ? Math.min(lower - rect.height, rect.top + scrollY) : lower - rect.height
+  const space = fixed ? rect.top - top : docked ? (preferAbove ? aboveLimit - top : bottom - upper - rect.height)
     : bottom - top - rect.height - 8
-  card.style.maxHeight = Math.max(fixed || docked ? 72 : 80, space - gap - (docked ? 1 : 0)) + 'px'
+  const maxHeight = Math.max(fixed || docked ? 72 : 80, space - gap - (docked ? 1 : 0))
+  card.style.maxHeight = maxHeight + 'px'
+  // Below 124px a 44px header, first-step notice and 44px action leave little room for focus.
+  const short = !panel && maxHeight < 124
+  card.toggleAttribute('data-short', short)
+  // A first-step notice needs one line above the scroll pane at enlarged text sizes.
+  const width = Math.min(short && card.querySelector('#spot-label') ? 400 : 332, availableWidth)
+  card.style.width = width + 'px'
   const height = card.offsetHeight
   if (group && !panel) {
     // Reserve only the extra room required by enlarged text above the first option.
@@ -116,7 +127,12 @@ export function positionGuide(
     })) layer.style.setProperty('--second-' + key, value + 'px')
   }
   const x = Math.max(left, Math.min(right - width, rect.left + (rect.width - width) / 2))
-  const y = above ? rect.top - gap - card.offsetHeight : rect.bottom + gap
+  let y = above ? rect.top - gap - card.offsetHeight : rect.bottom + gap
+  if (reserveDocks && above && group && !panel) {
+    // Keep earlier days reachable even at the top of a page that cannot scroll further.
+    const first = target.closest(group)?.firstElementChild
+    if (first) y = Math.min(y, Math.max(top, first.getBoundingClientRect().top - gap - card.offsetHeight))
+  }
   // Keep the standard inset for wide controls. Point into a narrow, offset target.
   const arrow = x + 46 < rect.left || x + 46 > rect.right ? rect.left + rect.width / 2 - x : 46
   layer.dataset.side = above ? 'above' : 'below'

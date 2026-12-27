@@ -1,12 +1,15 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { assignments, suggestedDays } from '../../../src/features/guides/routines.ts'
+import type { Draft } from '../../../src/features/guides/routines.ts'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { dayGroup, firstCard, routineSteps as steps, save, unchangedSteps } from '../../../src/features/guides/routine.ts'
 import { AppShell } from '../../../src/app/AppShell.tsx'
-import { PresetAssignmentEditor } from '../../../src/features/statistics/WeeklySchedulePanel.tsx'
+import { GuideEditor } from '../../../src/features/guides/GuideEditor.tsx'
+import type { DayPosition } from '../../../src/features/guides/GuideEditor.tsx'
 import type { Assignment } from '../../../src/features/statistics/weekly-schedule.ts'
 import { sameAssignments } from '../../../src/features/workout-online/routine-schedule.ts'
 import { initialOnboardingData } from './onboarding-data.ts'
 import { mockScheduleWrite } from './preset-mock.ts'
-import { reviewSample, routineSummary } from './routine-samples.ts'
+import { reviewSample } from './routine-samples.ts'
 import type { ReviewData } from './routine-samples.ts'
 import { ReviewTools } from './ReviewTools.tsx'
 import RoutinePreview from './RoutinePreview.tsx'
@@ -22,7 +25,6 @@ if (history.state?.overloadNavigation) {
 
 const listUrl = '?fixture=spotlight-routines'
 const url = (id: string) => listUrl + '&scenario=' + id
-const weekdays = ['월', '화', '수', '목', '금', '토', '일']
 const entries = [
   { id: 'start', title: '전체 가이드 처음부터 실행', step: 1 },
   ...steps.map(({ step, label }) => ({ id: 'step-' + step, title: label, step })),
@@ -63,72 +65,6 @@ function firstApplication({ schedule }: ReturnType<typeof samples>) {
   return schedule.appliedVersion === null && schedule.presets[0].id === schedule.activeId
 }
 
-type Draft = Partial<Record<number, string>>
-function assignments(data: ReviewData, draft: Draft, fill: boolean) {
-  return weekdays.flatMap((_, index) => {
-    // An explicit rest is an empty ID. Only untouched days get an example.
-    const routineId = draft[index] ?? (fill && index % 2 === 0 ? data.routines[index / 2]?.id : undefined)
-    return routineId ? [{ dayOfWeek: index + 1, routineId }] : []
-  })
-}
-
-type DayPosition = { index: number; width: number; height: number; scroll: number }
-
-// The product editor snapshots its draft on mount. Then restore the real comparison
-// base before paint, keeping the same preset ID/version and the editor's own draft.
-function GuideEditor({ data, initial, position, onPick, onSave, onBack }: {
-  data: ReturnType<typeof samples>; initial: Assignment[]; position?: DayPosition; onPick: (index: number, id: string) => void
-  onSave: (values: Assignment[]) => void; onBack: () => void
-}) {
-  const { schedule, routines } = data
-  const [base, setBase] = useState(() => ({ ...schedule, presets: [{ ...schedule.presets[0], assignments: initial }] }))
-  const mounted = useCallback((element: HTMLDivElement | null) => {
-    if (!element) return
-    setBase(schedule)
-    const rows = element.querySelectorAll(dayGroup + ' > div')
-    const index = position?.index ?? 0
-    rows[index]?.setAttribute('data-spot-target', '')
-    // Restore a matching viewport before the layer measures and clamps the row.
-    const sameSize = position?.width === innerWidth && position.height === innerHeight
-    window.scrollTo({ top: sameSize ? position.scroll : 0, behavior: 'instant' })
-  }, [position, schedule])
-  useLayoutEffect(() => {
-    const follow = () => {
-      const group = document.querySelector(dayGroup)
-      const card = document.querySelector<HTMLElement>('[data-guide-step="4"] [role=dialog]')
-      if (!group || !card || !card.offsetHeight || group.querySelector('[data-open=true]')) return
-      const rows = [...group.children]
-      const firstVisible = scrollY <= 0 ? rows[0] : rows.find(row => row.getBoundingClientRect().top >= card.offsetHeight + 26)
-      const current = group.querySelector('[data-spot-target]')
-      if (!current || !firstVisible || firstVisible === current) return
-      const rect = current.getBoundingClientRect()
-      if (rect.top >= card.offsetHeight + 26 && rect.bottom <= innerHeight - 15) return
-      current.removeAttribute('data-spot-target')
-      firstVisible.setAttribute('data-spot-target', '')
-    }
-    window.addEventListener('scroll', follow)
-    return () => window.removeEventListener('scroll', follow)
-  }, [])
-  const day = (target: EventTarget) => target instanceof Element ? target.closest(dayGroup + ' > div') : null
-  const mark = (target: EventTarget) => {
-    const row = day(target)
-    if (!row || row.hasAttribute('data-spot-target')) return
-    row.parentElement?.querySelector('[data-spot-target]')?.removeAttribute('data-spot-target')
-    row.setAttribute('data-spot-target', '')
-  }
-  return <div ref={mounted} onFocusCapture={event => mark(event.target)} onClickCapture={event => {
-    mark(event.target)
-    const row = day(event.target)
-    const option = event.target instanceof Element && event.target.closest<HTMLElement>('[role=option][data-value]')
-    if (row?.parentElement && option) onPick([...row.parentElement.children].indexOf(row), option.dataset.value!)
-  }}>
-    <PresetAssignmentEditor base={base} current={schedule} id={schedule.activeId} routines={routines.map(routineSummary)}
-      busy={false} readOnly={false}
-      initialApply={firstApplication(data)} onSelect={() => {}} onReload={() => {}}
-      onClose={onBack} onSave={async values => { onSave(values); return true }} />
-  </div>
-}
-
 export default function RoutineSpotlight() {
   const requested = new URLSearchParams(location.search).get('scenario')
   const entry = entries.find(item => item.id === requested)
@@ -148,8 +84,9 @@ export default function RoutineSpotlight() {
 
 function Tour({ entry }: { entry: typeof entries[number] }) {
   const demo = useMemo(() => samples(), [])
+  const defaults = useMemo(() => suggestedDays(demo.routines), [demo])
   const seed = useMemo(() => entry.id === 'saved' || entry.id === 'home'
-    ? publish(demo, assignments(demo, {}, true)) : original(entry.id), [demo, entry])
+    ? publish(demo, assignments(demo.routines, {}, defaults)) : original(entry.id), [demo, entry, defaults])
   const [step, setStep] = useState(entry.step)
   const empty = useMemo(() => ({ ...demo, routines: [], applied: false }), [demo])
   const [draft, setDraft] = useState<Draft>({})
@@ -161,7 +98,7 @@ function Tour({ entry }: { entry: typeof entries[number] }) {
   const [reveal, setReveal] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<DayPosition>()
-  const initial = assignments(demo, draft, filled)
+  const initial = assignments(demo.routines, draft, filled ? defaults : undefined)
   const active = demo.schedule.presets[0]
   const unchanged = step === 5 && !firstApplication(demo) && sameAssignments(active.assignments, initial)
   const go = (next: number) => {
@@ -213,7 +150,7 @@ function Tour({ entry }: { entry: typeof entries[number] }) {
       render: (list, commit) => <Spotlight key={run} steps={unchanged ? unchangedSteps : steps} step={step!} hidden={hidden} advance={advance}
         returnReady onStep={go} onClose={reason => { setReveal(step !== 1 && !hidden); setResult(reason); setStep(null); setDraft({}); setFilled(false) }}>
         <section className="stack workout-online" aria-label="루틴" data-tab-overview={step! <= 3 || undefined}>
-          {step! <= 3 ? list : <GuideEditor key={step} data={demo} position={step === 4 ? position : undefined} initial={initial}
+          {step! <= 3 ? list : <GuideEditor key={step} data={demo} initialApply={firstApplication(demo)} position={step === 4 ? position : undefined} initial={initial}
             onPick={(index, id) => setDraft(previous => ({ ...previous, [index]: id }))}
             onBack={() => go(3)} onSave={values => {
               commit(publish(demo, values))

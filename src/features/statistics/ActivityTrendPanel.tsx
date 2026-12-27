@@ -24,10 +24,16 @@ import type { ActivitySearch } from './useActivityTrend.ts'
 import segmented from '../../components/common-ui/SegmentedControl.module.css'
 import styles from './Activity.module.css'
 
-export type ActivityReads = {
+type TrendSource = {
   api: StatisticsApi; scope: Scope; revision: string; onInvalid: (error: unknown) => void
+  exercises?: never
+} | {
+  exercises: PerformedExercise[]
+  api?: never; scope?: never; revision?: never; onInvalid?: never
+}
+export type ActivityReads = TrendSource & {
   search: ActivitySearch; setSearch: (value: ActivitySearch, replace?: boolean) => void
-  trend?: ActivityTrend; trendLabel?: string; trendPending: boolean; trendIssue?: string; retryTrend: () => void
+  trend?: ActivityTrend; trendLabel?: string; trendPending?: boolean; trendIssue?: string; retryTrend?: () => void
   sessionScope?: RecordSessionScope
 }
 export type TrendMetric = 'sets' | 'volume'
@@ -53,7 +59,8 @@ export function ActivityTrendPanel({ data, actualMuscles = [], actualRegions, re
   const scopeKey = scope && scope.userId + ':' + scope.dataGeneration
   const tag = search.tag ?? 'ALL'
   const regionCode = search.scope === 'exercise' ? regionCodes.find(code => code === tag) : undefined
-  const exerciseSearch = !!reads && (search.scope === 'all' || search.scope === 'exercise')
+  const exercises = reads?.exercises
+  const exerciseSearch = !!api && (search.scope === 'all' || search.scope === 'exercise')
   const term = search.query.trim()
   const context = JSON.stringify([scopeKey, reads?.sessionScope, fromDate, toDateExclusive])
   const searchKey = JSON.stringify([context, search.scope, tag, term, revision])
@@ -64,7 +71,7 @@ export function ActivityTrendPanel({ data, actualMuscles = [], actualRegions, re
   const failure = exerciseSearch && searchFailure?.key === searchKey ? searchFailure : undefined
   const more = paging?.key === searchKey && !paging.abort.signal.aborted
   const sessionScope = reads?.sessionScope
-  const invalid = useEffectEvent((error: unknown) => reads?.onInvalid(error))
+  const invalid = useEffectEvent((error: unknown) => reads?.onInvalid?.(error))
 
   useLayoutEffect(() => {
     if (!open || !api || !scope || !fromDate || !toDateExclusive || !exerciseSearch) return
@@ -107,7 +114,7 @@ export function ActivityTrendPanel({ data, actualMuscles = [], actualRegions, re
       if (abort.signal.aborted) return
       if (inaccessible(error)) clearPages()
       setSearchFailure({ key: searchKey, message: readFailure(error, '운동을 더 불러오지 못했어요.'), cursor: inaccessible(error) ? undefined : cursor })
-      reads?.onInvalid(error)
+      reads?.onInvalid?.(error)
     } finally {
       if (pageFlight.current === abort) pageFlight.current = null
       setPaging(value => value === request ? undefined : value)
@@ -120,8 +127,12 @@ export function ActivityTrendPanel({ data, actualMuscles = [], actualRegions, re
   const shownScope = retained?.scope ?? search.scope
   const shownTag = retained?.tag ?? tag
   const matches = (name: string) => name.toLocaleLowerCase().includes(shownTerm.toLocaleLowerCase())
+  const candidates = exercises
+    ? exercises.filter(row => (shownScope === 'all' || shownScope === 'exercise') &&
+        (!regionCode || row.regionCode === regionCode) && matches(row.name))
+    : retained?.rows
   const options = exerciseSearch && !retained ? [] : [
-    ...(retained?.rows.flatMap(row => row.standardExerciseId ? [{
+    ...(candidates?.flatMap(row => row.standardExerciseId ? [{
       id: 'exercise:' + row.standardExerciseId, exerciseId: row.standardExerciseId, ...recordExerciseOption(row),
     }] : []) ?? []),
     ...(shownScope === 'all' || shownScope === 'group' ? regionTags.filter(row => matches(row.name) && (!data || data.summary.completedSets !== '0') &&

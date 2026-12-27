@@ -1,6 +1,6 @@
 # WORK 03-C-08 · 사용자별 스팟라이트 가이드
 
-2026-12-27 · **03-C-08-R01 설계 확정 · 03-C-09-01 공통 표시와 단계 분리 · 제품 노출 전**
+2026-12-27 · **03-C-08-R01 설계 확정 · 03-C-09-03 네 가지 합성 가이드 구현 · 일반 제품 노출 전**
 [결정 이력](Overload_UI_Decision_Log_v0.9.md#work03-guide-decision) · [서버 저장·동기화 설계](../../../overload-server/docs/plans/spotlight-guide-state.md) · [현재 구현](../engineering/frontend.md#work03-guide-status)
 
 이 문서가 노출과 종료 정책의 기준이다. C08의 계정별 상태 저장·복구, 예시 격리, 공통 표시 부품 재사용과 Preview 분리 방향을 승인했다. R01은 운동 종류·계정 자격·직전 조회·안내 횟수를 확정하고 [실행 장애와 최초 준비 지연](#open)을 보완한다. 구현 위치·측정 방법 등의 권장안과 검수 기대값은 실행 결과가 아니다. V1 신규 서비스 기준으로 과거 이력 분류·백필·강제 재노출·단계별 버전을 두지 않는다. 기존 개발·검수 계정도 초기화하지 않는다.
@@ -187,20 +187,30 @@
 
 현행 [Preview 안내](../../scripts/review/ONBOARDING-PREVIEW.md)의 시나리오를 제품에 넣지 않는다. 아래 경로는 PWA 기준이다. `tests/fixtures/review/`를 줄여 Preview로 표기한다.
 
-**03-C-09-01 적용 범위.** [공통 표시](../../src/components/spotlight/SpotlightGuide.tsx)와 [단계 정의](../../src/features/guides/)를 분리했다. 실행 주체는 여전히 Preview다. 한 단계의 표시 대상은 해당 화면 안에서 찾고, 연결된 목록·그룹과 보조 강조를 그 범위에 한정한다. 바깥 탐색과 추가 포커스 대상은 호출자가 제공한다. [Preview 연결부](../../tests/fixtures/review/SpotlightGuide.tsx)가 검수 도구와 숨김·재생을 맡는다. 종료 시 원화면을 준비하고 공개하는 시점은 호출자가 결정한다. 예시 데이터 구성, 자동 진입, 이력과 계정 저장은 이번 공통 부품에 포함하지 않았다.
+### 8.1 WORK 03-C-09-03 구현 경계
+R01에서는 합성 화면이 처음 보일 때부터 예시임을 표시한다. 말풍선 전환 중에는 별도 표식을, 상세 화면에서는 상단 예시 안내를 유지한다. 일정 추천은 실행 시작 시의 요일과 루틴 ID에 고정한다. 삭제된 ID를 가리키는 요일만 휴식으로 바뀐다. 직접 세트를 기록한 후에는 휴식 중과 종료 후 모두 밑줄이 있는 부분 종료 버튼을 제공한다. 운동 현황의 세트와 총중량 추이, 운동·분류·근육 선택은 모두 같은 합성 기록을 사용한다.
 
-| 분리 전 의존성 (C08-R01 조사) | WORK 03-C-09 변경 후보 |
+
+R02에서는 예시 표식·진행 단계·건너뛰기를 스크롤 영역 밖에 둔다. 높이가 부족하면 이 정보를 왼쪽에 배치하고 오른쪽에서 제목·설명·동작을 스크롤한다. 포커스를 이동하거나 화면을 회전할 때 현재 조작이 보이도록 조정하고 사용자의 본문 스크롤을 되돌리지 않는다.
+
+[실행 계약](../../src/features/guides/guide-run.ts)의 `prepareGuide`가 요청한 종류만 동적으로 읽는다. [GuideRun](../../src/features/guides/GuideRun.tsx)은 호출별로 새 화면을 마운트한다. `guide`, `source`(AUTO 또는 MANUAL), `AbortSignal`과 결과 콜백을 받고 계정·서비스·운동 컨트롤러를 받지 않는다. 호스트가 유지되는 동안 실행 하나만 마운트하고 상위 취소는 signal로 알린다. 강제 언마운트는 정리만 한다.
+
+| 화면 | 실제 표시 부품과 실행 안에만 남는 상태 |
 |---|---|
-| Preview `SpotlightGuide.tsx` → `spotlight-position.ts`·`Spotlight.module.css`·제품 `Glyph`. `.app-shell`, 하단 nav, 검수 버튼 `[data-guide]`도 조회 | `src/components/spotlight/`로 순수 표시·위치·타입·스타일과 `SpotlightReveal`을 옮긴다. 검수 버튼·숨김·재생 제어는 외부로 빼고 양쪽이 같은 부품을 사용 |
-| `OnboardingPreview.tsx` → `SpotlightHome.tsx` → `HomeView`·`HomeTrainingHeader`·`spotlight.ts`·`onboarding-data.ts`. 시작 시 `publishRoutine` 후 체험으로 이동 | `src/features/guides/`에 3단계와 최소 합성 모델만 추출. 홈 선택·강조·하위 요청 등 실제 훅을 비활성화하거나 표시 부분만 분리. Preview 시작 연결은 제외 |
-| `RoutineSpotlight.tsx` → `RoutinePreview.tsx`·`PresetAssignmentEditor`·`preset-mock.ts`·`routine-mock.ts`. 모듈 시작 시 History 초기화 코드 존재 | 단계와 표시 전용 카드·편집기 재사용. 휴식 선택·요일 초안·변경 없음·확인 취소는 실행 내 상태로 처리. URL 이동·History 초기화·대체 API는 제외 |
-| `WorkoutSpotlight.tsx` → `workout-guide.ts`·`workout-model.ts`·`WorkoutReview.tsx`·`WorkoutRecordReview.tsx`. 시계·메모 세션·오디오 훅 연결 | 공통 프레임·입력·하단 동작·요약 표시만 공유. 직접 체험, 휴식·종료 설명용 예시를 각각 분리. 실제 운동 컨트롤러·시계·기기 저장·알림 훅 없이 단계별 순수 상태로 렌더링 |
-| `RecordSpotlight.tsx` → `record-guide.ts`·`RecordPreview.tsx`·`record-data.ts`·`RecordPractice`. 별도 식별자와 기록 History 키 활용 | 기록 카드·그래프·상세·검색 표시를 최소 합성 데이터와 메모리 선택으로 구동. 실제 통계 요청·세대 검증 저장·주간 근육 옵션 영속화가 붙은 컨테이너는 그대로 재사용하지 않음 |
-| `tests/fixtures/review-server.mjs`가 `weekly-muscle-preferences.ts`와 `workout-generation.ts`의 localStorage 접근을 `record-storage.ts`로 치환. `scripts/review/common-ui-preview.html`은 연결 차단 | 제품에서는 빌드 치환·전역 패치·Preview CSP에 의존하지 않는다. 예시가 표시용 값과 로컬 콜백만 받도록 하고 실제 저장소·전송 객체를 넘기지 않는다 |
-| `CommonUiPreview.tsx`, `ReviewTools.tsx`, `onboarding-scenarios.ts`, `onboarding-actions.ts`, 검수용 샘플·미디어·직접 URL·장애 주입 | 모두 테스트 쪽에 남긴다. 제품에서 fixture import 금지. Preview가 제품의 공통 단계·표시를 가져오게 하고 검수 도구는 바깥에서 조작 |
-| `src/features/auth/AuthApp.tsx`·`api.ts`·`controller.ts`, `src/app/AppShell.tsx`·`navigation.ts`, `src/features/settings/SettingsMain.tsx` | 인증된 앱 범위에서 계정별 상태와 단일 실행을 관리한다. 설정 하위 경로와 공통 종료·복귀 처리를 연결하고 실제 운동 보호는 `WorkoutWorkspace`의 판정을 받는다 |
+| [HOME](../../src/features/guides/HomeExample.tsx) · 3 | HomeView와 HomeTrainingHeader에 준비 전·후, 가상 루틴과 선택을 전달한다. 만들기와 가져오기는 예시 선택으로, 시작은 예시 설명으로 끝난다. |
+| [ROUTINE](../../src/features/guides/RoutineExample.tsx) · 5 | RoutineCards, RoutineDetail과 [공유 편집기](../../src/features/guides/GuideEditor.tsx) 안의 PresetAssignmentEditor를 쓴다. 직접 고른 휴식과 미선택을 구분하고 미선택 요일만 예시로 채운다. 같은 일정은 저장할 수 없다. 확인 후에만 실행 내 비교 기준을 바꾼다. |
+| [WORKOUT](../../src/features/guides/WorkoutExample.tsx) · 6 | WorkoutFrame, WeightFocus, RestActions와 WorkoutSummary를 사용한다. 입력 초안, 직접 완료한 세트, 설명용 스냅샷을 구분한다. 10초 준비와 60초 휴식은 정지한 표시 값이다. 직접 완료한 세트가 남아 있어도 종료 안내를 볼 수 있다. |
+| [RECORDS](../../src/features/guides/RecordsExample.tsx) · 4 | [개별 기록](../../src/features/guides/record-examples.ts)에서 주간 운동량·세트·성장과 상세 값을 만든다. StatisticsView, SessionRecordCard, SearchList, GrowthGraph와 저장 훅을 분리한 MuscleAnalysisContent를 쓴다. 검색·분류·표시 옵션은 실행마다 초기화한다. |
 
-**탐색과 접근성.** 원본은 마운트한 채 비활성화하고 예시 영역에만 대상 검색·스크롤·입력을 한정한다. `useScreenHistory`의 원래 계정·탭·하위 키를 유지하고 `useDialogHistory`의 임시 레이어 방식으로 가이드 한 건만 등록한다. 단계 이동은 메모리에서만 처리하고 History에 예시·입력·단계를 넣지 않는다. 하위 화면에는 별도 임시 항목을 준다. Esc·브라우저 뒤로·가장자리 제스처는 최상단 목록/모달 → 예시 상세 → 가이드 순으로 **한 번에 하나**만 소비한다. ‘이전’ 버튼은 단계 이동이다. 닫기와 popstate의 중복 전이를 막고 다중 이력 이동·새로고침·앞으로가기로 남은 표식은 살아 있는 실행과 맞지 않으면 복원하지 않는다. History 전체를 비우지 않는다.
+[공통 Spotlight](../../src/components/spotlight/SpotlightGuide.tsx)가 기존 단계 정의와 12 CSS px 연속 탭 보호를 사용한다. 첫 단계에는 ‘예시 · 실제 데이터에 저장되지 않아요’, 이후 진행 표시와 선택 목록·모달에는 ‘예시’를 둔다. 하위 화면의 고정 안내에는 건너뛰기를 함께 둔다. 제목·설명과 예시 영역을 접근성 트리에 제공한다. 가로 화면의 중량 표시는 타이머와 고정 동작 영역 사이에 맞추고, 요일 선택 시 앞선 요일이 말풍선에 가려지지 않도록 한다.
+
+종료는 `complete`, `skip`, `close`, `cancel`, `failure` 중 하나와 표시 여부 `shown`을 한 번만 전달한다. 장애는 모듈·렌더·탐색·측정·대상 소실을 구분한다. 대상 교체는 재측정하고 일시 부재에는 종료 조작을 남긴다. 회전·전환 중 다시 측정하며 600ms 이상 부재와 안정된 4프레임을 함께 확인한다. 무한 대기를 피하기 위한 대상 재측정 상한은 3초다. 이 값은 제품 진입 대기 시간이나 START 인계 기한으로 사용하지 않는다.
+
+[격리 검수](../../scripts/review/ONBOARDING-PREVIEW.md#guide-lab)는 위 모듈을 직접 호출한다. URL·시나리오·장애 주입과 과거 연결 시연은 검수 코드에서만 관리한다. 서버 [상태 계약](../../../overload-server/docs/api/guide-states.md)은 03-C-09-02에서 구현했다. PWA 자동·설정 진입과 상태 동기화는 연결하지 않았다.
+
+### 8.2 탐색과 번들
+
+**탐색과 접근성.** 원본은 마운트한 채 비활성화하고 예시 영역에만 대상 검색·스크롤·입력을 한정한다. `useScreenHistory`의 원래 계정·탭·하위 키를 유지하고 `useTransientSurface`로 가이드 한 건만 등록한다. 단계 이동은 메모리에서만 처리하고 History에 예시·입력·단계를 넣지 않는다. 하위 화면과 모달에는 실행 내 닫기 순서를 두고 Back을 소비하면 같은 임시 항목을 다시 둔다. Esc·브라우저 뒤로·가장자리 제스처는 최상단 목록/모달 → 예시 상세 → 가이드 순으로 **한 번에 하나**만 소비한다. ‘이전’ 버튼은 단계 이동이다. 닫기와 popstate의 중복 전이를 막고 다중 이력 이동·새로고침·앞으로가기로 남은 표식은 살아 있는 실행과 맞지 않으면 복원하지 않는다. History 전체를 비우지 않는다.
 
 말풍선은 제목·단계 수·내용을 연결한 dialog로 유지한다. 배경은 inert, Tab과 Shift+Tab은 안내와 현재 허용된 예시 조작 안에 둔다. 모달이 열리면 모달이 포커스를 소유하고, 닫으면 원래 예시 트리거를 복원한다. 예시 제거 후 원래 스크롤·트리거를 `preventScroll`로 복원하며 대상이 사라졌으면 현재 루트 제목으로 이동한다. 키 입력·포인터가 실제 버튼에 관통하지 않게 한다.
 
