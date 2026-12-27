@@ -79,7 +79,7 @@ Phase C에서 공통 검수 v0.9.1의 전용 브라우저 진입점에 초기화
 
 관리 응답은 `Cache-Control: no-store`를 보낸다. 키·루프백·허용 경로 검사를 통과한 GET만 처리하며 브라우저 쿠키·Origin·Authorization을 인가에 사용하지 않는다. 공개 Spring, PC 4175 및 TLS 4176에서 두 관리 접두사를 차단한다. 운영 배포는 내부 접근 경계를 별도로 적용한다.
 
-Liveness는 Spring의 프로세스 상태, readiness는 Spring 수명주기와 Flyway 성공 이력에 대한 DB 확인을 사용한다. 5초 간격으로 비동기 단일 검사를 실행한다. SQL timeout은 1초다. 검사 진행 및 결과가 2초를 넘기거나 표본이 15초 이상 오래되면 DOWN으로 판정한다. 관리 HTTP가 DB 작업을 기다리지 않는다. 기본 동기 DB indicator는 비활성이고 애플리케이션의 Hikari 정책은 그대로 적용된다.
+Liveness는 Spring의 프로세스 상태, readiness는 Spring 수명주기와 Flyway 성공 이력에 대한 DB 확인을 사용한다. 검사는 정기 작업의 공용 스케줄러와 분리된 전용 스레드에서 한 번에 하나씩, 이전 검사가 끝난 뒤 5초 간격으로 실행한다. 오래 걸리는 정기 작업은 준비 상태에 영향을 주지 않는다. SQL timeout은 1초다. 검사 진행 및 결과가 2초를 넘기거나 표본이 15초 이상 오래되면 DOWN으로 판정한다. 관리 HTTP가 DB 작업을 기다리지 않는다. 기본 동기 DB indicator는 비활성이고 애플리케이션의 Hikari 정책은 그대로 적용된다.
 
 | 지표 | 의미 |
 |---|---|

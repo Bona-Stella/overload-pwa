@@ -393,6 +393,14 @@ test('foreign takeover and AUTO_CLOSED stop writes and retain the old local orig
     e.setServer(session(patch));e.online(true);await e.c.retrySync();assert.equal(e.writes.length,0);assert.equal(e.c.getSnapshot().writable,false);assert.deepEqual(e.read().snapshot,before.snapshot);assert.equal(e.read().writerEpoch,'0');e.c.stop()
   }
 })
+test('a save that meets a brief account read waits and continues by itself',async()=>{
+  const response=gate();const e=await setup({afterSend:async()=>response.promise});await e.c.change(w=>complete(w));await tick();const frozen=e.writes[0]
+  e.online(false);response.resolve();await tick()
+  assert.equal(e.c.getSnapshot().syncStatus,'WAITING');assert.equal(e.c.getSnapshot().syncIssue,null);assert.ok(e.read().pendingSnapshot)
+  e.online(true);await e.c.resumeSync(true);await tick()
+  assert.equal(e.c.getSnapshot().syncStatus,'SAVED');assert.equal(e.read().pendingSnapshot,null);assert.equal(e.writes.every(body=>body===frozen),true)
+  await e.c.change(w=>complete(w,2));await tick();assert.equal(e.read().serverRevision,'2');assert.equal(e.c.getSnapshot().syncStatus,'SAVED')
+})
 test('logout while waiting for server response prevents late ACK from touching another account',async()=>{
   const response=gate();const e=await setup({afterSend:async()=>response.promise});await e.c.change(w=>complete(w));await tick();const frozen=e.read().pendingSnapshot.requestJson
   e.authorize(false);e.online(false);e.c.stop();response.resolve();await tick();assert.equal(e.read().pendingSnapshot.requestJson,frozen);assert.equal(e.read().serverRevision,'0')

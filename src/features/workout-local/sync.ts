@@ -26,6 +26,8 @@ function traceSync(event: 'workout.sync.failed' | 'workout.sync.recovered', stag
   return recordDiagnostic(event, 'workout', stage, related && { component: 'workout', status: related.status || undefined,
     requestId: related.requestId, proxyRequestId: related.proxyRequestId } || undefined)
 }
+/** The connection or account read is briefly unavailable. Nothing disagrees with the server. */
+class SyncPaused extends Error {}
 function transientFailure(error: unknown) {
   if (error instanceof state.SyncStateConflict || error instanceof LocalStoreError) return false
   const { status, code, stage } = (error ?? {}) as { status?: number; code?: string; stage?: string }
@@ -66,10 +68,17 @@ export class WorkoutSynchronizer {
   private abort = new AbortController()
   constructor(options: SyncOptions, access: Access) { this.options = options; this.access = access }
   private current() { return !this.stopped && this.access.allowed() && this.options.online() && !this.abort.signal.aborted }
-  private document() { const w = this.access.read(); if (!w || !this.current()) throw new state.SyncStateConflict(); return w }
+  private document() {
+    const w = this.access.read()
+    if (!this.current()) throw new SyncPaused()
+    if (!w) throw new state.SyncStateConflict()
+    return w
+  }
   private async mutate(fn: (w: LocalWorkout) => void) {
-    if (!this.current() || !await this.access.mutate(fn)) throw new LocalStoreError()
-    if (!this.current()) throw new state.SyncStateConflict()
+    if (!this.current()) throw new SyncPaused()
+    const saved = await this.access.mutate(fn)
+    if (!this.current()) throw new SyncPaused()
+    if (!saved) throw new LocalStoreError()
   }
   private async readSession(w: LocalWorkout) {
     const read = () => this.options.api.detail(w, w.sessionId, this.abort.signal)
@@ -89,7 +98,7 @@ export class WorkoutSynchronizer {
   }
   private async detail() {
     const w = this.document(), server = await this.readSession(w)
-    if (!this.current()) throw new state.SyncStateConflict()
+    if (!this.current()) throw new SyncPaused()
     if (server.userId !== w.userId || server.dataGeneration !== w.dataGeneration || server.id !== w.sessionId
       || !state.matchesSealedSource(w, server)) throw new SessionReadError(new state.SyncStateConflict())
     if (BigInt(server.version) < BigInt(this.document().serverVersion)) throw new SessionReadError(new StaleSessionRead())
@@ -98,7 +107,7 @@ export class WorkoutSynchronizer {
       state.assertWriter(w, server)
     }
     if (await this.access.saveServer(server) === false) throw new state.SyncStateConflict()
-    if (!this.current()) throw new state.SyncStateConflict()
+    if (!this.current()) throw new SyncPaused()
     try { state.assertWriter(w, server) } catch (error) {
       await this.access.block()
       const finishedHere = state.matchesFinish(w, server)
@@ -207,6 +216,12 @@ export class WorkoutSynchronizer {
   }
   private async failure(failure: unknown) {
     if (this.stopped) return
+    if (failure instanceof SyncPaused) {
+      // Resumes with a fresh read once the account is ready, on reconnection, or with the next edit.
+      this.suspended = 'retryable'
+      this.access.status('WAITING')
+      return
+    }
     if (failure instanceof FinishRefused) {
       const clock = (failure.cause as { code?: string }).code === 'CLOCK_CONTEXT_INVALID'
       const message = `운동을 종료하지 못했어요. ${clock ? '기기의 날짜와 시간 설정을' : '입력한 기록을'} 확인한 뒤 다시 종료해 주세요. 기록은 그대로 남아 있어요.`

@@ -496,6 +496,20 @@ test('unsupported locks and a second tab both remain read only without optimisti
   assert.equal(editorLockName(local()),editorLockName({...local(),writerEpoch:'9',editorDeviceId:OTHER}))
   assert.notEqual(editorLockName(local()),editorLockName({...local(),dataGeneration:'1'}));assert.notEqual(editorLockName(local()),editorLockName({...local(),userId:OTHER}))
 })
+test('an edit lock that ends unnoticed turns the screen read-only so the workout can be reopened', async () => {
+  let held = true
+  const e = await editor({ acquire: async () => { held = true; return { held: () => held, release() { held = false } } } })
+  assert.equal(await e.c.change(w => m.editDraft(w, E, 1, { reps: '8' })), true)
+  const before = structuredClone(e.stored())
+  held = false
+  assert.equal(await e.c.change(w => m.editDraft(w, E, 1, { reps: '9' })), false)
+  assert.equal(e.c.getSnapshot().writable, false)
+  assert.deepEqual(e.stored(), before)
+  await e.c.open(session(), policy)
+  assert.equal(e.c.getSnapshot().writable, true)
+  assert.equal(await e.c.change(w => m.editDraft(w, E, 1, { reps: '9' })), true)
+  e.c.stop()
+})
 test('a preserved read-only workout reacquires editing and can finish after the other window releases its lock',async()=>{
   let occupied=true
   const e=await editor({acquire:async()=>occupied?null:{held:()=>true,release(){}}})

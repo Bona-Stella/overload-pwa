@@ -134,6 +134,8 @@ export class LocalWorkoutController {
   }
   private update(transform: (workout: LocalWorkout, now: number) => void, sync: boolean, at?: number, draft?: DraftWrite, onFailure?: OnActionFailure): Promise<boolean> {
     const blocked = () => {
+      // The edit lock ended without this screen noticing. Read-only mode offers the check that takes it back.
+      if (this.state.writable && !this.stopped && this.lease && !this.lease.held()) this.set({ writable: false })
       onFailure?.({ kind: 'blocked', message: '지금은 이 화면에서 기록할 수 없어요. 운동을 다시 확인해 주세요.' })
       return false
     }
