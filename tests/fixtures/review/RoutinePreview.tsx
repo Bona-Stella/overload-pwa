@@ -169,15 +169,15 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
     try {
       await new Promise(resolve => window.setTimeout(resolve, 200))
       setFault('none')
-      if (fault === 'network') throw Error('연결이 끊겼습니다. 변경 초안을 유지했습니다. 다시 시도해 주세요.')
+      if (fault === 'network') throw Error('연결이 끊겼어요. 변경 초안을 유지했어요. 다시 시도해 주세요.')
       if (fault === 'conflict') {
         setData({ ...data, schedule: changedSchedule(schedule) })
-        throw Error('다른 변경으로 일정 버전이 달라졌습니다. 최신 상태를 확인한 뒤 다시 시도해 주세요.')
+        throw Error('다른 변경으로 일정 버전이 달라졌어요. 최신 상태를 확인한 뒤 다시 시도해 주세요.')
       }
       setData(change())
       return true
     } catch (error) {
-      setIssue(error instanceof Error ? error.message : '변경을 저장하지 못했습니다.')
+      setIssue(error instanceof Error ? error.message : '변경을 저장하지 못했어요.')
       return false
     } finally {
       inFlight.current = false
@@ -231,7 +231,7 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
       setSession(next)
       audio.unlock()
       setWorkoutId(next.id); setIssue(null); window.scrollTo(0, 0)
-    } catch (error) { setIssue(error instanceof Error ? error.message : '검토용 운동을 시작할 수 없습니다.') }
+    } catch (error) { setIssue(error instanceof Error ? error.message : '검토용 운동을 시작할 수 없어요.') }
   }
 
   if (session && workoutId === session.id) return <ReviewShell authenticated tab={tab} focused displayTheme={session.deload ? 'deload' : 'normal'} onNavigate={navigate}>
@@ -253,7 +253,7 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
     displayTheme={(tab === 'settings' ? deloadSettingsTheme : deloadView) ? 'deload' : 'normal'} onNavigate={navigate}>
     {tab !== 'settings' && !homeRecordOpen && <aside className={styles.controls + (tab === 'history' ? ' record-review-banner' : '')} aria-label="Mock 검토 설정">
       <b>UI 검토 · 합성 데이터</b>
-      <small>이 화면의 변경은 탭을 새로고침하면 초기화됩니다. 시연 날짜는 {reviewToday}입니다.</small>
+      <small>이 화면의 변경은 탭을 새로고침하면 초기화돼요. 시연 날짜는 {reviewToday}입니다.</small>
       <label>검토 상태<select value={scenario} disabled={busy || !!editor || !!modal} onChange={e => reset(e.target.value as ReviewScenario)}>
         <optgroup label="운동하기">{Object.entries(workoutScenarios).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</optgroup>
         <optgroup label="홈·루틴">{Object.entries(scenarios).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</optgroup>
@@ -295,13 +295,13 @@ function Review({ scenario, tab, reset, weightPreparation }: { scenario: ReviewS
         busy={busy} active={session} attempt={false} localReady canStart protectedView={protectedView && !deloadView}
         progress={session ? reviewResumeProgress(session) : undefined}
         hideChooser={deloadView || scenario === 'completed'}
-        issue={scenario === 'completed' ? '디로딩 완료 당일 · 일반 운동은 다음 날부터 시작할 수 있습니다.'
-          : scenario === 'active' ? normalView ? '일반 보기 · 디로딩 기간은 계속 진행 중입니다.' : '회복 주간 · 3일차' : null}
+        issue={scenario === 'completed' ? '디로딩 완료 당일 · 일반 운동은 다음 날부터 시작할 수 있어요.'
+          : scenario === 'active' ? normalView ? '일반 보기 · 디로딩 기간은 계속 진행 중이에요.' : '회복 주간 · 3일차' : null}
         onRefresh={() => setHomeReady(true)} onHistory={()=>navigate('history','history')} onNavigate={navigate} onStart={start}
         onOpen={id => openRecord(id)} onResume={() => { if (session) { audio.unlock(); setWorkoutId(session.id); window.scrollTo(0, 0) } }} onRetry={() => {}} />
     </div>
     {tab === 'routines' && <>
-      {protectedView && <p className="notice" role="status">{scenario === 'completed' ? '디로딩 완료 당일' : '디로딩 진행 중'} · 일반 루틴과 주간 일정은 조회 전용입니다.</p>}
+      {protectedView && <p className="notice" role="status">{scenario === 'completed' ? '디로딩 완료 당일' : '디로딩 진행 중'} · 일반 루틴과 주간 일정은 조회 전용이에요.</p>}
       <div ref={listRoot} hidden={!!editor}>
         <RoutineCards summaries={routines.map(routineSummary)} busy={busy || presetMotion.selecting} managementBlocked={protectedView} managementPending={presetMotion.selecting} presetSelecting={presetMotion.selecting}
           week={{ assignments: viewed.assignments, version: viewed.version }}

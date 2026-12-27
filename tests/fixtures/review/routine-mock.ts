@@ -3,7 +3,7 @@ import { exercises, scope } from './routine-samples.ts'
 
 export function mockSaveRoutine(body: CreateRoutine | UpdateRoutine, current?: Routine): Routine {
   const update = 'expectedVersion' in body ? body : null
-  if (update && current?.version !== update.expectedVersion) throw Error('루틴 버전이 달라졌습니다. 최신 루틴을 다시 열어 주세요.')
+  if (update && current?.version !== update.expectedVersion) throw Error('루틴 버전이 달라졌어요. 최신 루틴을 다시 열어 주세요.')
   const now = new Date().toISOString()
   const createPlacement = (p: WeightNew): WeightPlacement => ({
     ...p, exerciseName: exercises.find(e => e.id === p.standardExerciseId)!.name, approvedWeightKg: p.initialWeightKg, deletedAt: null,
@@ -13,7 +13,7 @@ export function mockSaveRoutine(body: CreateRoutine | UpdateRoutine, current?: R
     const { mode, ...placement } = p
     if (mode === 'NEW' && 'initialWeightKg' in placement) return createPlacement(placement)
     const original = current?.weightPlacements.find(item => item.id === p.id)
-    if (!original) throw Error('저장된 운동 배치를 확인하지 못했습니다.')
+    if (!original) throw Error('저장된 운동 배치를 확인하지 못했어요.')
     const approved = update?.weightApprovals.find(a => a.placementId === p.id)?.nextApprovedWeightKg
     return { ...original, ...placement, approvedWeightKg: approved ?? original.approvedWeightKg, deletedAt: null }
   })

@@ -234,9 +234,9 @@ export function WeightRecommendation({ direction, kg, provisional = false, loadT
   const label = assisted ? (direction === 'increase' ? '보조 중량 감소' : '보조 중량 증가')
     : direction === 'increase' ? '증량 가능' : '감량 검토'
   return <div className={styles.recommendation} data-direction={direction} role="status" aria-label={provisional ? '진행 중 잠정 중량 검토' : undefined}
-    title={provisional ? '현재 종목의 서버 저장 수행 기준 잠정 안내입니다. 공식 평가는 운동 종료 후 전체 계획을 기준으로 다시 계산합니다.' : undefined}>
+    title={provisional ? '지금까지 저장한 세트를 기준으로 한 안내예요. 최종 평가는 운동을 마친 뒤 전체 계획으로 다시 계산해요.' : undefined}>
     <div><b>{label}{kg && ` · ${kg}kg → ${proposal}kg`}</b>
-    <small>{source === 'benchmark' ? '이전 유효 기준 기록' : assisted ? '운동 난이도에 맞춰 보조량을 조절해 보세요.' : direction === 'increase' ? '중량 증가를 고려해 보세요.' : '중량 감소를 고려해 보세요.'}</small></div>
+    <small>{source === 'benchmark' ? '이전 기준 기록' : assisted ? '운동 난이도에 맞춰 보조량을 조절해 보세요.' : direction === 'increase' ? '중량 증가를 고려해 보세요.' : '중량 감소를 고려해 보세요.'}</small></div>
     {onDismiss && <Button shape="control" variant="quiet" aria-label="중량 안내 숨기기" onClick={onDismiss}><Glyph name="close" /></Button>}
   </div>
 }

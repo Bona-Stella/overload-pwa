@@ -16,7 +16,7 @@ const deletedData = [
   { icon: 'history', label: '전체 운동 기록과 진행 중인 운동' },
   { icon: 'growth', label: '승인 중량과 성장 기록' },
   { icon: 'memo', label: '기구 세팅 메모' },
-  { icon: 'pending', label: '미전송 및 기타 개인 운동 데이터' },
+  { icon: 'pending', label: '아직 저장하지 않은 운동과 그 밖의 데이터' },
 ] as const
 const requestCode = (error: unknown) => (error as { code?: string } | null)?.code
 const needsProof = (code?: string) => code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED' || code === 'REAUTH_EMAIL_REQUIRED'
@@ -157,7 +157,7 @@ export function WorkoutResetSettings({ userId, active, controller, proofReturn, 
       backDisabled={!!pending} onBack={outcome ? onDone : onBack} headingRef={heading} />
     {outcome ? <>
       <Card className={styles.card}>
-        <h2>{outcome.acknowledged ? '서버에서 운동 데이터를 초기화했어요.' : '현재 운동 데이터가 새 세대로 바뀌었어요.'}</h2>
+        <h2>{outcome.acknowledged ? '서버에서 운동 데이터를 초기화했어요.' : '운동 데이터가 이미 초기화됐어요.'}</h2>
         {!outcome.acknowledged && <p>서버에서 이전 운동 데이터가 교체된 것을 확인했어요. 이번 요청의 응답은 확인하지 못했어요.</p>}
         <p>계정과 로그인 상태는 유지돼요.</p>
         {outcome.settings && <dl className={styles.rest}><dt>현재 세트 사이 휴식</dt>{outcome.settings.rest.map(interval =>
@@ -194,7 +194,7 @@ export function WorkoutResetSettings({ userId, active, controller, proofReturn, 
           }}>{title}</Button>}
     </>}
     <ActionDialog kind="destructive" open={active && !!confirmation} title="전체 운동 데이터를 초기화할까요?"
-      description={<><p>모든 개인 운동 데이터, 진행 중인 운동과 미전송 데이터가 삭제되고 운동 설정이 기본값으로 돌아가요.</p>
+      description={<><p>모든 개인 운동 데이터, 진행 중인 운동과 아직 저장하지 않은 운동이 삭제되고 운동 설정이 기본값으로 돌아가요.</p>
         <p>계정과 로그인 상태는 유지돼요. 삭제된 운동 기록은 복구할 수 없어요.</p></>}
       cancelLabel="취소" confirmLabel="초기화" pending={pending === 'submit'} onConfirm={submit} onDismiss={() => {
         restoreFocusOnDismiss.current = true

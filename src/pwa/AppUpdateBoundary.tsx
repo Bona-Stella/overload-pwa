@@ -39,8 +39,8 @@ function UpdateInfo({ required, current, latest }: {
 }) {
   return <>
     <p className="muted">{required
-      ? '현재 사용 중인 앱 버전은 더 이상 지원되지 않습니다. 계속 사용하려면 최신 버전으로 업데이트해야 합니다.'
-      : '새로운 버전이 준비되었습니다. 업데이트 후 개선된 기능을 이용할 수 있습니다.'}</p>
+      ? '현재 사용 중인 앱 버전은 더 이상 지원되지 않아요. 계속 사용하려면 최신 버전으로 업데이트해야 해요.'
+      : '새로운 버전이 준비됐어요. 업데이트하면 개선된 기능을 이용할 수 있어요.'}</p>
     <div className={styles.compare} aria-label="앱 버전 비교">
       <div><small>현재 앱 버전</small><strong>{current}</strong></div>
       <Icon icon={arrowRight} />
@@ -138,7 +138,7 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
     </StatusNotice>}
   </>
   const hint = <p className={styles.hint} data-required={required}><FeedbackIcon name={required ? 'warning' : 'info'} />
-    {required ? '업데이트를 완료해야 앱의 모든 기능을 다시 사용할 수 있습니다.' : '나중에 업데이트해도 앱을 계속 사용할 수 있습니다.'}
+    {required ? '업데이트를 완료해야 앱의 모든 기능을 다시 사용할 수 있어요.' : '나중에 업데이트해도 앱을 계속 사용할 수 있어요.'}
   </p>
   const pending = state.applying || !!state.cooperating
   const showPending = useDelayedPending(pending)
@@ -165,7 +165,7 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
       <div className={styles.required}>
         <img className={styles.brand} src={wordmark} alt="OVERLOAD" />
         <Card className={styles.panel}><div><StatusTag kind="warning" label="REQUIRED UPDATE" /></div>
-          <h1 id={requiredTitle} ref={title} tabIndex={-1}>업데이트가 필요합니다.</h1>
+          <h1 id={requiredTitle} ref={title} tabIndex={-1}>업데이트가 필요해요.</h1>
           {info}{toggleNotes}{releaseNotes}{hint}{actions}
         </Card>
       </div>
@@ -178,7 +178,7 @@ export function AppUpdateView({ children, state, currentVersion, revealStartup =
       </Dialog>
     </div>)}
     <ActionDialog open={confirmCooperation} kind="confirm" title="다른 창도 업데이트할까요?"
-      description="현재 실행 중인 다른 OVERLOAD 창도 새 버전으로 전환합니다. 각 창의 운동 및 저장 상태를 확인한 후 안전하게 진행합니다."
+      description="현재 실행 중인 다른 OVERLOAD 창도 새 버전으로 전환해요. 각 창의 운동 및 저장 상태를 확인한 후 안전하게 진행해요."
       cancelLabel="취소" confirmLabel="다른 창도 업데이트" onDismiss={() => setConfirmCooperation(false)}
       onConfirm={() => { setConfirmCooperation(false); void onCooperate?.() }} />
   </>

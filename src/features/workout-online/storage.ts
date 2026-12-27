@@ -21,20 +21,20 @@ export type SessionCopy = Scope & { editorDeviceId: string; writerEpoch: string;
 type SessionReference = Pick<Session, 'id' | 'userId' | 'dataGeneration' | 'status' | 'version' | 'editorDeviceId' | 'writerEpoch' | 'deletedAt'>
 export type SessionCopyReference = Omit<SessionCopy, 'server'> & { server: SessionReference; writerInvalidated?: true; discardedEdit?: string }
 export type UpdateRecoveryWork = { kind: 'workout' | 'start' | 'closed'; key: string[]; value: unknown }
-export const localStoreErrorMessage = '이 기기에 저장하지 못했습니다. 저장소 설정과 여유 공간을 확인한 뒤 다시 시도해 주세요.'
+export const localStoreErrorMessage = '이 기기에 저장하지 못했어요. 브라우저의 데이터 저장 설정과 남은 공간을 확인한 뒤 다시 시도해 주세요.'
 export class LocalStoreError extends Error {
   readonly errorName?: string
   readonly occurredAt = new Date().toISOString()
   readonly diagnostic?: DiagnosticReference
   constructor(cause?: unknown, stage?: 'open' | 'upgrade' | 'transaction' | 'request' | 'cache' | 'blocked' | 'read' | 'write') {
     const errorName = object(cause) && typeof cause.name === 'string' ? cause.name : undefined
-    const message = stage === 'blocked' ? '다른 탭이 운동 저장소를 사용 중입니다. 해당 탭을 닫고 운동 정보를 다시 확인해 주세요.'
+    const message = stage === 'blocked' ? '다른 탭에서 운동을 저장하고 있어요. 그 탭을 닫고 운동 정보를 다시 확인해 주세요.'
       : stage === 'cache' ? '이 기기에 저장된 운동의 계정 또는 편집 정보를 확인할 수 없어요. 운동 정보를 다시 확인해 주세요.'
       : errorName === 'QuotaExceededError' ? '이 기기의 저장 공간이 부족해 운동을 저장하지 못했어요.'
       : errorName === 'SecurityError' || errorName === 'NotAllowedError' || errorName === 'NotSupportedError'
-        ? '브라우저가 운동 저장소 사용을 허용하지 않았어요. 데이터 저장 설정을 확인해 주세요.'
+        ? '브라우저가 데이터 저장을 허용하지 않았어요. 데이터 저장 설정을 확인해 주세요.'
       : errorName === 'VersionError' || errorName === 'NotFoundError' || stage === 'upgrade'
-        ? '운동 저장소 구조를 확인하지 못했어요. 최신 앱으로 다시 접속해 주세요.'
+        ? '저장된 운동을 열지 못했어요. 앱을 최신 버전으로 다시 열어 주세요.'
       : stage ? '이 기기의 운동 저장소를 이용하지 못했어요. 운동 정보를 다시 확인해 주세요.'
       : localStoreErrorMessage
     super(message, { cause })
@@ -45,7 +45,7 @@ export class LocalStoreError extends Error {
   }
 }
 export class LocalWriteBlocked extends Error {
-  constructor() { super('편집 권한 또는 저장 기준이 바뀌었습니다. 현재 운동을 다시 확인해 주세요.'); this.name = 'LocalWriteBlocked' }
+  constructor() { super('다른 창이나 기기에서 운동이 바뀌었어요. 운동을 다시 확인해 주세요.'); this.name = 'LocalWriteBlocked' }
 }
 const scopeKey = (scope: Scope) => [scope.userId, scope.dataGeneration]
 const sessionKeys = (scope: Scope, id: string) => IDBKeyRange.bound([...scopeKey(scope), id], [...scopeKey(scope), id, []])
@@ -58,6 +58,9 @@ export function isAttempt(value: unknown, scope: Scope): value is StartAttempt {
   return uuid(r.id) && source && uuid(r.editorDeviceId) && r.dataGeneration === scope.dataGeneration && instant(r.startedAt)
     && typeof r.workoutDate === 'string' && typeof r.startedTimeZone === 'string' && value.requestJson === JSON.stringify(r)
 }
+/** A workout that ended before this device could save it. Null when its stored content cannot be read. */
+export type KeptWorkout = { key: string[]; workout: LocalWorkout | null }
+
 function copyReference(value: unknown, scope: Scope): value is SessionCopyReference {
   if (!object(value) || value.userId !== scope.userId || value.dataGeneration !== scope.dataGeneration || !object(value.server)) return false
   const { server } = value
@@ -166,32 +169,17 @@ export class WorkoutStore {
   discardWithdrawnAccount(userId: string) {
     return this.discardAccountGenerations(userId)
   }
-  resetReviewGeneration(scope: Scope, previous: string, allowed: () => boolean) {
-    const owner = scope.userId
-    const range = (prefix: string[]) => IDBKeyRange.bound(prefix, [...prefix, []])
+  /** The account continues on an older server backup. Every kept generation belongs to the history the server lost. */
+  discardForRestoredServer(scope: Scope) {
     return this.run(['meta', 'startAttempts', 'sessionCopies', 'localWorkouts'], 'readwrite', async tx => {
-      const meta = tx.objectStore('meta'), mark = ['workoutGeneration', owner]
-      const copies = tx.objectStore('sessionCopies')
+      const meta = tx.objectStore('meta'), mark = ['workoutGeneration', scope.userId]
+      if (await request(meta.get(mark)) === 'withdrawn') throw new LocalWriteBlocked()
+      const range = (prefix: string[]) => IDBKeyRange.bound(prefix, [...prefix, []])
+      for (const name of ['startAttempts', 'sessionCopies', 'localWorkouts']) await request(tx.objectStore(name).delete(range([scope.userId])))
+      for (const kind of ['takeover', 'closedWrite', 'workoutConflict']) await request(meta.delete(range([kind, scope.userId])))
       const permit: unknown = await request(meta.get('offlineResume'))
-      const marker: unknown = await request(meta.get(mark))
-      if (marker !== undefined && marker !== previous && marker !== scope.dataGeneration ||
-        permit !== undefined && !offlinePermit(permit)) return false
-      const [starts, workouts, takeovers, closed, cached] = await Promise.all([
-        request(tx.objectStore('startAttempts').count(range([owner]))),
-        request(tx.objectStore('localWorkouts').count(range([owner]))),
-        request(meta.count(range(['takeover', owner]))),
-        request(meta.getAll(range(['closedWrite', owner]))),
-        request(copies.getAll(range([owner]))),
-      ])
-      if (!allowed() || starts || workouts || takeovers || offlinePermit(permit) && permit.userId === owner
-        || closed.some(value => !object(value) || !['CONFIRMED', 'REVIEWED'].includes(String(value.status)))
-        || cached.some(value => !object(value) || !counter(value.dataGeneration)
-          || !copyReference(value, { userId: owner, dataGeneration: value.dataGeneration }) || value.server.status === 'ACTIVE')) return false
-      await request(copies.delete(range([owner])))
-      await request(meta.delete(range(['closedWrite', owner])))
-      await request(meta.delete(range(['workoutConflict', owner])))
+      if (offlinePermit(permit) && permit.userId === scope.userId) await request(meta.delete('offlineResume'))
       await request(meta.put(scope.dataGeneration, mark))
-      return true
     })
   }
   private discardAccountGenerations(userId: string, generation?: string, resetGeneration = generation) {
@@ -348,11 +336,22 @@ export class WorkoutStore {
     }
     await request(store.delete(key))
   }
-  conflictCount(scope: Scope) {
+  keptWorkouts(scope: Scope): Promise<KeptWorkout[]> {
     return this.run(['meta'], 'readonly', async tx => {
       await this.checkGeneration(tx, scope)
-      const prefix = ['workoutConflict', ...scopeKey(scope)]
-      return request(tx.objectStore('meta').count(IDBKeyRange.bound(prefix, [...prefix, []])))
+      const meta = tx.objectStore('meta'), prefix = ['workoutConflict', ...scopeKey(scope)], range = IDBKeyRange.bound(prefix, [...prefix, []])
+      const [keys, values]: [IDBValidKey[], unknown[]] = await Promise.all([request(meta.getAllKeys(range)), request(meta.getAll(range))])
+      return keys.map((key, index) => {
+        const value = values[index], original = object(value) ? value.original : undefined
+        return { key: key as string[], workout: localWorkout(original) ? original : null }
+      })
+    })
+  }
+  deleteKeptWorkout(scope: Scope, key: string[]) {
+    return this.run(['meta'], 'readwrite', async tx => {
+      await this.checkGeneration(tx, scope)
+      if (JSON.stringify(key.slice(0, 3)) !== JSON.stringify(['workoutConflict', ...scopeKey(scope)])) throw new LocalStoreError()
+      await request(tx.objectStore('meta').delete(key))
     })
   }
   private async replaceSessionCopy(tx: IDBTransaction, value: SessionReference, active?: Session, discardedEdit?: string, acknowledged?: LocalWorkout) {
@@ -701,7 +700,7 @@ export class WorkoutStore {
       if (!localWorkout(previous) || previous.editVersion !== expectedEditVersion || BigInt(value.editVersion) !== BigInt(expectedEditVersion) + 1n
         || !sameSealedWorkout(previous, value)
         || !sync && !!previous.finish
-        || previous.finish && (value.finish?.endedAt !== previous.finish.endedAt || JSON.stringify(value.finish?.snapshot) !== JSON.stringify(previous.finish.snapshot)
+        || previous.finish && (value.finish || previous.finish.ack) && (value.finish?.endedAt !== previous.finish.endedAt || JSON.stringify(value.finish?.snapshot) !== JSON.stringify(previous.finish.snapshot)
           || previous.finish.requestJson && value.finish?.requestJson !== previous.finish.requestJson)
         || !sync && (value.serverRevision !== previous.serverRevision || value.serverVersion !== previous.serverVersion
           || JSON.stringify(value.pendingSnapshot) !== JSON.stringify(previous.pendingSnapshot) || JSON.stringify(value.pendingResolution) !== JSON.stringify(previous.pendingResolution))) throw new LocalWriteBlocked()

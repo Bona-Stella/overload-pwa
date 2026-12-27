@@ -14,11 +14,13 @@ export type SyncStatus = 'RECOVERING' | 'LOCAL' | 'SENDING' | 'SAVED' | 'WAITING
 class SessionReadError extends Error {
   readonly afterAck: boolean
   constructor(cause: unknown, afterAck = false) {
-    super('세션을 확인하지 못했습니다.', { cause })
+    super('세션을 확인하지 못했어요.', { cause })
     this.afterAck = afterAck
   }
 }
 class StaleSessionRead extends Error {}
+/** The finish was withdrawn from the local record, so the person can edit and finish again. */
+class FinishRefused extends Error {}
 function traceSync(event: 'workout.sync.failed' | 'workout.sync.recovered', stage: string, error?: unknown) {
   const related = error as { status?: number; requestId?: string; proxyRequestId?: string } | null
   return recordDiagnostic(event, 'workout', stage, related && { component: 'workout', status: related.status || undefined,
@@ -115,7 +117,7 @@ export class WorkoutSynchronizer {
     }
     this.options.onServer?.(server)
     if (w.finish && w.pendingSnapshot?.rejected && (server.localRevision !== w.serverRevision || BigInt(server.version) < BigInt(w.serverVersion))) {
-      throw new state.SyncStateConflict('서버 기록이 달라 이 기기의 운동을 종료할 수 없습니다. 이 기기의 기록은 보존했습니다.')
+      throw new state.SyncStateConflict('서버의 기록과 달라 이 기기에서 운동을 종료할 수 없어요. 기록은 이 기기에 남아 있어요.')
     }
     return server
   }
@@ -205,6 +207,14 @@ export class WorkoutSynchronizer {
   }
   private async failure(failure: unknown) {
     if (this.stopped) return
+    if (failure instanceof FinishRefused) {
+      const clock = (failure.cause as { code?: string }).code === 'CLOCK_CONTEXT_INVALID'
+      const message = `운동을 종료하지 못했어요. ${clock ? '기기의 날짜와 시간 설정을' : '입력한 기록을'} 확인한 뒤 다시 종료해 주세요. 기록은 그대로 남아 있어요.`
+      const diagnostic = traceSync('workout.sync.failed', 'SEND', failure.cause)
+      this.suspended = null
+      this.access.status('CHECK', message, errorDetails(message, failure.cause, 'workout', diagnostic))
+      return
+    }
     const readFailed = failure instanceof SessionReadError
     const error = readFailed ? failure.cause : failure
     const code = (error as { code?: string } | null)?.code
@@ -215,7 +225,7 @@ export class WorkoutSynchronizer {
       traceSync('workout.sync.failed', code === 'SESSION_AUTO_CLOSED' ? 'AUTO_CLOSED' : 'EDITOR_CHANGED', error)
       await this.access.block()
       try { await this.access.discardLocal?.(workout, code) }
-      catch { this.access.status('CHECK', '이 기기의 운동을 정리하지 못했습니다. 저장소 설정을 확인해 주세요.'); return }
+      catch { this.access.status('CHECK', '이 기기에 남은 운동을 정리하지 못했어요. 브라우저의 데이터 저장 설정을 확인해 주세요.'); return }
       this.access.status('CHECK', '현재 운동 상태를 다시 확인해 주세요.')
       return
     }
@@ -242,7 +252,7 @@ export class WorkoutSynchronizer {
     if (!(error instanceof state.SyncStateConflict)) {
       diagnostic = traceSync('workout.sync.failed', readFailed ? 'READBACK' : error instanceof LocalStoreError ? 'LOCAL' : 'SEND', beforeDispatch(error) ? undefined : error)
     }
-    const message = conflict ? error.message : error instanceof LocalStoreError ? error.message : rejected ? code === 'CLOCK_CONTEXT_INVALID' ? '운동 시각에 모순이 있습니다. 기기 날짜·시간과 입력을 확인해 주세요. 원본은 보존했습니다.' : '서버가 요청을 적용하지 못했습니다. 입력과 현재 서버 상태를 확인해 주세요. 원본은 보존했습니다.'
+    const message = conflict ? error.message : error instanceof LocalStoreError ? error.message : rejected ? code === 'CLOCK_CONTEXT_INVALID' ? '운동 시간이 맞지 않아 저장하지 못했어요. 기기의 날짜와 시간 설정을 확인해 주세요. 기록은 이 기기에 남아 있어요.' : '운동을 서버에 저장하지 못했어요. 입력한 내용을 확인해 주세요. 기록은 이 기기에 남아 있어요.'
       : this.unconfirmed ? '서버에 저장됐는지 아직 확인하지 못했어요.' : '서버 저장 상태를 확인하지 못했어요.'
     const latest = errorDetails(beforeDispatch(error) ? '저장 요청 전 인증 확인을 완료하지 못했어요.' : message, beforeDispatch(error) ? undefined : error, 'workout', diagnostic)
     const authFailure = http === 401 || http === 403
@@ -255,7 +265,7 @@ export class WorkoutSynchronizer {
     const status = conflict ? error.otherEditor ? 'OTHER' : 'CHECK'
       : error instanceof LocalStoreError || rejected ? 'CHECK' : recovering ? 'RECOVERING' : 'WAITING'
     const issue = authFailure ? '로그인 및 보안 상태를 확인한 뒤 다시 시도해 주세요.'
-      : this.unconfirmed && rejected ? '앞선 저장 결과는 미확인 상태이며 이후 요청은 거절됐어요. 원본을 보존했어요.'
+      : this.unconfirmed && rejected ? '운동이 서버에 저장됐는지 확인하지 못했어요. 기록은 이 기기에 남아 있어요.'
       : recovering ? '서버 연결과 저장 결과를 자동으로 다시 확인하고 있어요.' : message
     this.access.status(status, issue, this.unconfirmed ?? latest, this.retryNotBefore, this.unconfirmed ? latest : undefined)
   }
@@ -305,7 +315,7 @@ export class WorkoutSynchronizer {
     const status = (error as { status?: number })?.status
     if (status && status >= 400 && status < 500 && status !== 401 && status !== 403) {
       await this.mutate(next => { if (next.pendingResolution) next.pendingResolution.rejected = true })
-      throw new state.SyncStateConflict('루틴 또는 승인 상태가 바뀌어 적용하지 않았습니다. 현재 값을 확인하고 다시 명시적으로 선택해 주세요.')
+      throw new state.SyncStateConflict('그사이 루틴이나 승인 상태가 바뀌어 적용하지 않았어요. 현재 중량을 확인하고 다시 선택해 주세요.')
     }
     throw error ?? new state.SyncStateConflict()
   }
@@ -335,7 +345,7 @@ export class WorkoutSynchronizer {
         if (!w.finish.request) await this.mutate(state.sealFinish)
         await this.sendFinish(); return
       }
-      if (w.pendingSnapshot?.rejected && w.localRevision === w.pendingSnapshot.request.localRevision) throw new state.SyncStateConflict('서버가 입력을 거절했습니다. 입력을 수정한 뒤 다시 확인해 주세요.')
+      if (w.pendingSnapshot?.rejected && w.localRevision === w.pendingSnapshot.request.localRevision) throw new state.SyncStateConflict('입력한 내용을 서버에 저장하지 못했어요. 내용을 고친 뒤 다시 확인해 주세요.')
       if (!w.pendingSnapshot || w.pendingSnapshot.rejected) {
         if (w.localRevision === w.serverRevision) {
           if (!refreshAfterSave) { this.display(); return }
@@ -370,7 +380,17 @@ export class WorkoutSynchronizer {
       let ack
       try { ack = await api.finish(w, w.sessionId, request, this.abort.signal) }
       catch (error) {
-        const conflict = (error as { status?: number }).status === 409
+        const { status = 0, code } = (error ?? {}) as { status?: number; code?: string }
+        const conflict = status === 409
+        if (this.current() && rejectedWrite(error) && (conflict ? code !== 'WRITE_CONFLICT' : [400, 404, 422].includes(status))) {
+          // Only the server's own open session proves that this and every earlier send stayed unapplied.
+          const server = await this.checkAfterRejection(error)
+          if (server.status !== 'ACTIVE') return
+          if (server.localRevision !== w.serverRevision) throw error
+          await this.mutate(state.rejectFinish)
+          this.unconfirmed = undefined
+          throw new FinishRefused('Finish refused', { cause: error })
+        }
         if (!this.current() || beforeDispatch(error) || !conflict && !transientFailure(error)) throw error
         if (!conflict) this.unknown(error)
         if (retryAt(error) || this.attempt > 0 && !conflict) throw error

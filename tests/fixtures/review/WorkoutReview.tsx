@@ -251,7 +251,7 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
         editTools={<>
           <EquipmentEditor key={weight.id} equipment={weight} manufacturers={manufacturers} onApply={equipment => updateWeight({ ...weight, ...equipment })} />
           <Card>
-            <p className="muted small">변경은 이번 운동에만 적용됩니다. 교체하거나 제외하려면 완료 세트를 먼저 취소해 주세요.</p>
+            <p className="muted small">변경은 이번 운동에만 적용돼요. 교체하거나 제외하려면 완료 세트를 먼저 취소해 주세요.</p>
             <Button onClick={() => setModal('add')}>+ 다음 종목 추가</Button>
             <Button disabled={doneCount(weight) > 0} onClick={() => setModal('replace')}>현재 종목 교체</Button>
             <Button variant="danger" disabled={doneCount(weight) > 0 || items.length < 2} onClick={() => setModal('remove')}>현재 종목 제외</Button>
@@ -261,7 +261,7 @@ export function WorkoutReview({ session, onChange, onHome, onEnd, history, alert
         navigation={navigation} issue={preview ? null : issueView} editing={!preview && editing} onEdit={() => setEditing(value => !value)}
         onDraft={draft => { updateCardio({ ...activity, draft: { ...activity.draft, ...draft } }); setIssue('') }}
         editTools={<Card>
-          <p className="muted small">이번 운동에만 적용됩니다. 제외하려면 진행 중인 측정을 멈추고, 완료한 기록은 먼저 취소해 주세요.</p>
+          <p className="muted small">이번 운동에만 적용돼요. 제외하려면 진행 중인 측정을 멈추고, 완료한 기록은 먼저 취소해 주세요.</p>
           <Button onClick={() => setModal('add')}>+ 종목 추가</Button>
           <Button variant="danger" disabled={!!activity.result || activity.phase === 'running' || items.length < 2} onClick={() => setModal('remove')}>현재 종목 제외</Button>
         </Card>} onCancelReview={() => cardioPhase('paused')} onUndo={() => setModal('undo-cardio')} />}

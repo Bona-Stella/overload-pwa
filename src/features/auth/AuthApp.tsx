@@ -92,7 +92,7 @@ export function AuthApp() {
   const legal = useSyncExternalStore(observeNavigation, legalDocument, () => null)
   const [localExitIssue, setLocalExitIssue] = useState(false)
   const [offlineWorkoutOpen, setOfflineWorkoutOpen] = useState<boolean | null>(null)
-  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'manufacturers' | 'alerts' | 'deload' | 'convenience' | 'support' | 'notices' | RiskView | RoutineFileMode; exportFrom?: RiskView; supportReturnScroll?: number; noticeId?: string; noticeFromSupport?: boolean } | null>('app:' + state.userId, null)
+  const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'manufacturers' | 'alerts' | 'deload' | 'convenience' | 'support' | 'notices' | RiskView | RoutineFileMode; exportFrom?: RiskView; supportReturnScroll?: number; noticeId?: string } | null>('app:' + state.userId, null)
   const [riskProofFor, setRiskProofFor] = useState(readProofReturn)
   const [proofReturn, setProofReturn] = useState(0)
   const [withdrawalProofReturn, setWithdrawalProofReturn] = useState<Scope | null>(null)
@@ -281,10 +281,10 @@ export function AuthApp() {
       else if (needsChoice) setLogout(current => current && { ...current, pendingData: true })
       else setLogout(current => current && { ...current, pendingData: true,
         issue: submitted && account.issue ? account.issue.message : mode === 'sync'
-          ? '최신 운동 기록의 저장과 편집 권한을 확인하지 못했어요. 기록을 보존했고 로그아웃을 보류했어요.'
+          ? '운동 기록이 저장됐는지 확인하지 못해 로그아웃하지 않았어요. 기록은 그대로 있어요.'
           : '이 기기의 운동 저장 상태를 확인하지 못했어요. 운동을 편집 중인 다른 탭이 있는지 확인해 주세요.' })
     } catch {
-      setLogout(current => current && { ...current, pendingData: true, issue: '운동 기록 또는 서버 연결을 확인하지 못했어요. 기록을 보존했고 로그아웃을 보류했어요.' })
+      setLogout(current => current && { ...current, pendingData: true, issue: '운동 기록이나 서버 연결을 확인하지 못해 로그아웃하지 않았어요. 기록은 그대로 있어요.' })
     } finally { processingLogout.current = false; setLogoutPending(false) }
   }
   const showAuthTimer = !!state.challenge || state.accountOpen || state.status === 'anonymous' && state.resendAt > now
@@ -363,13 +363,13 @@ export function AuthApp() {
   useStartupReveal(nonHomeReady, nonHomeReady && !settingsMain)
   const reloadFeedback = useSuccessToast(settingsMain ? 'reload:' + state.userId : null)
   const noticeFeedback = useReadErrorToast(settingsVisible && !noticesOpen ? noticeIssue || null : null)
-  function openNotices(button: HTMLButtonElement, fromSupport = false) {
+  function openNotices(button: HTMLButtonElement) {
     rememberSettings(button)
     setNoticeIssue('')
     setNoticeReturnId(null)
     setNoticeLoading(false)
     const show = () => setSelection(current => current && {
-      ...current, settingsView: 'notices', noticeId: undefined, noticeFromSupport: fromSupport,
+      ...current, settingsView: 'notices', noticeId: undefined,
     })
     if (noticeItems) {
       show()
@@ -675,13 +675,13 @@ export function AuthApp() {
       }}
       onReload={() => void reloadApp()} reloadPending={reloadPending} logoutChecking={logout?.pendingData === null} onLogout={() => openLogout()} />}
     {convenienceOpen && !focused && state.userId && <ConvenienceSettings userId={state.userId} onBack={settingsBack} />}
-    {supportOpen && !focused && <SupportSettings onBack={settingsBack} onNotices={event => openNotices(event.currentTarget, true)} />}
+    {supportOpen && !focused && <SupportSettings onBack={settingsBack} />}
     {noticesOpen && !focused && (noticeId
       ? <NoticeDetailScreen key={noticeId} detail={displayedNotice} loading={noticeLoading || !displayedNotice && !noticeIssue} issue={noticeIssue}
           onBack={() => { setNoticeIssue(''); setNoticeLoading(false); navigateBack(() => setSelection(current => current && { ...current, noticeId: undefined }, true)) }}
           onRetry={() => openNotice(noticeId, true)} markRead={markNoticeRead} onLegal={document => changeScreenPath(legalPaths[document])} />
       : <NoticeListScreen items={noticeItems} loading={noticeLoading} issue={noticeIssue} returnId={noticeReturnId}
-          backLabel={selection?.noticeFromSupport ? '고객지원으로' : '설정으로'}
+          backLabel="설정으로"
           onBack={() => { setNoticeIssue(''); setNoticeLoading(false); settingsBack() }}
           onOpen={openNotice} onRetry={retryNotices} />)}
     <Toast toast={noticeFeedback.toast} onDismiss={noticeFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
@@ -708,10 +708,10 @@ export function AuthApp() {
       <div className="stack">
         {logout.request?.scope === 'ALL' && <p>이 기기를 포함한 모든 기기에서 로그아웃해요.</p>}
         {logout.request?.scope === 'DEVICE' && <p>이 기기의 모든 로그인 세션에서 로그아웃해요.</p>}
-        {logout.pendingData ? <p>미전송 기록을 서버에 저장하거나 이 기기에 보존할 수 있어요.<br />로컬 기록은 같은 계정으로 다시 로그인한 뒤 확인할 수 있어요.</p>
-          : <p>입력 초안과 운동 사본은 이 기기에 보존해요.</p>}
-        {(localExitIssue || logout.issue) && <StatusNotice error>{logout.issue ?? '초안을 저장하지 못해 로그아웃을 보류했어요.'}</StatusNotice>}
-        {logout.pendingData && <Button variant="primary" disabled={busy || logoutPending} onClick={() => void confirmLogout('sync')}>동기화 후 로그아웃</Button>}
+        {logout.pendingData ? <p>아직 저장하지 않은 기록을 서버에 저장하거나 이 기기에 남겨둘 수 있어요.<br />남겨둔 기록은 같은 계정으로 다시 로그인하면 볼 수 있어요.</p>
+          : <p>입력하던 내용과 운동은 이 기기에 남겨둬요.</p>}
+        {(localExitIssue || logout.issue) && <StatusNotice error>{logout.issue ?? '입력하던 내용을 저장하지 못해 로그아웃하지 않았어요.'}</StatusNotice>}
+        {logout.pendingData && <Button variant="primary" disabled={busy || logoutPending} onClick={() => void confirmLogout('sync')}>저장하고 로그아웃</Button>}
         <Button variant="warning" disabled={busy || logoutPending} onClick={() => void confirmLogout('keep')}>
           {logout.pendingData ? '로컬 유지 후 로그아웃' : '로그아웃'}
         </Button>

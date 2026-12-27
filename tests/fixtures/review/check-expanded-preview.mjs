@@ -186,7 +186,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
     await click('나중에')
     await waitFor(() => evaluate(`!document.querySelector('dialog[open]')`), 'optional dialog dismissed')
     await update('required')
-    await text('업데이트가 필요합니다.')
+    await text('업데이트가 필요해요.')
     assert.equal(await evaluate(`[...document.querySelectorAll('dialog button')].some(button => button.innerText === '나중에')`), false)
     assert.equal(await evaluate(`!!document.querySelector('div[hidden][inert]')`), true)
     assert.equal(await evaluate(`!document.querySelector('dialog').dispatchEvent(new Event('cancel', { cancelable: true }))`), true)
@@ -218,7 +218,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
     await select('select', 'active')
     const lifecycleMessages = new Map([
       [1, '권장 기간까지'], [7, '권장 기간의 마지막 날'], [8, '권장 기간이 지났어요. 디로딩을 계속'],
-      [9, '최대 기간까지'], [10, '오늘 종료 후 자동 완료됩니다.'],
+      [9, '최대 기간까지'], [10, '오늘 종료 후 자동 완료돼요.'],
     ])
     for (let day = 1; day <= 10; day++) {
       await click(day + '일차')
@@ -399,7 +399,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
 
     await click('1일차')
     await select('select', 'automatic')
-    await text('내일부터 일반 운동 모드로 자동 복귀합니다.')
+    await text('내일부터 일반 운동 모드로 자동 복귀해요.')
     assert.equal(await evaluate(`(() => {
       const message = document.querySelector('[aria-label="디로딩 관리"] p')
       return message.querySelector('br') && getComputedStyle(message).wordBreak === 'keep-all' && message.scrollWidth <= message.clientWidth

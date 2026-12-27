@@ -17,16 +17,16 @@ export const changedSchedule = (schedule: PresetSchedule) => ({ ...schedule, ver
 
 /** In-memory review responses. Time-based rotation and historical assessment belong to the backend. */
 export function mockScheduleWrite(schedule: PresetSchedule, expectedVersion: string, command: ScheduleCommand, protectedView: boolean): PresetSchedule {
-  if (protectedView) throw Error('디로딩 보호 중에는 일반 일정을 변경할 수 없습니다.')
-  if (schedule.version !== expectedVersion) throw Error('다른 변경으로 일정 버전이 달라졌습니다. 최신 일정을 열어 다시 확인해 주세요.')
+  if (protectedView) throw Error('디로딩 보호 중에는 일반 일정을 변경할 수 없어요.')
+  if (schedule.version !== expectedVersion) throw Error('다른 변경으로 일정 버전이 달라졌어요. 최신 일정을 열어 다시 확인해 주세요.')
   const { presets } = schedule
   if (command.type === 'add') {
-    if (presets.length >= presetLimit) throw Error('일정은 최대 4개까지 저장할 수 있습니다.')
+    if (presets.length >= presetLimit) throw Error('일정은 최대 4개까지 저장할 수 있어요.')
     return { ...changedSchedule(schedule), presets: [...presets, { id: command.id, name: '새 주간 일정', version: '0', included: false, assignments: [] }] }
   }
   if (command.type === 'rotate') {
     const included = command.entries.filter(entry => entry.included)
-    if (command.enabled && included.length < 2) throw Error('자동 순환을 켜려면 포함 일정이 최소 2개 필요합니다.')
+    if (command.enabled && included.length < 2) throw Error('자동 순환에는 일정이 2개 이상 필요해요.')
     const changed = command.entries.some((entry, index) => entry.id !== presets[index].id || entry.included !== presets[index].included)
     if (!changed && command.enabled === schedule.autoEnabled) return schedule
     return {
@@ -37,13 +37,13 @@ export function mockScheduleWrite(schedule: PresetSchedule, expectedVersion: str
     }
   }
   const target = presets.find(p => p.id === command.id)
-  if (!target) throw Error('일정이 삭제되었습니다. 최신 일정을 확인해 주세요.')
+  if (!target) throw Error('일정이 삭제됐어요. 최신 일정을 확인해 주세요.')
   if (command.type === 'activate') {
-    if (schedule.autoEnabled) throw Error('자동 순환 중에는 수동 전환할 수 없습니다.')
+    if (schedule.autoEnabled) throw Error('자동 순환 중에는 수동 전환할 수 없어요.')
     return target.id === schedule.activeId ? schedule : { ...changedSchedule(schedule), activeId: target.id }
   }
   if (command.type === 'delete') {
-    if (!canDeletePreset(schedule, target)) throw Error('현재 일정은 삭제할 수 없습니다.')
+    if (!canDeletePreset(schedule, target)) throw Error('현재 일정은 삭제할 수 없어요.')
     const remaining = presets.filter(p => p.id !== target.id)
     return { ...changedSchedule(schedule), presets: remaining, activeId: schedule.autoEnabled ? remaining.find(p => p.included)!.id : schedule.activeId }
   }
@@ -51,7 +51,7 @@ export function mockScheduleWrite(schedule: PresetSchedule, expectedVersion: str
     if (target.name === command.name) return schedule
     return { ...changedSchedule(schedule), presets: presets.map(p => p === target ? { ...p, name: command.name } : p) }
   }
-  if (target.version !== command.version) throw Error('요일 배정이 변경되었습니다. 최신 일정을 확인해 주세요.')
+  if (target.version !== command.version) throw Error('요일 배정이 변경됐어요. 최신 일정을 확인해 주세요.')
   if (sameAssignments(target.assignments, command.assignments)) return schedule
   return { ...schedule, presets: presets.map(p => p === target ? { ...p, version: nextVersion(p.version), assignments: command.assignments } : p) }
 }

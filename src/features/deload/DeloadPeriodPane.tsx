@@ -32,7 +32,7 @@ type PaneProps = {
   records: DeloadRecordsState; writable: boolean; writePending?: boolean; controls: DeloadControls; inheritedLock: boolean
   exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; controller: WorkoutOnlineController;
   generalSource: DeloadRoutineSource; generalSchedule?: LiveSchedule; recordsRevision: number
-  onRoutines: () => void; onStart?: (plan: SavedPlan) => void; onRetryStart?: () => void; action?: 'start' | 'retry' | 'resume' | null
+  onRoutines: () => void; onStart?: (plan: SavedPlan) => void; onRetryStart?: () => void; onCancelStart?: () => void; cancellingStart?: boolean; action?: 'start' | 'retry' | 'resume' | null
   startIssue?: string | null; recentRecords?: ClosedSummary[]; onOpen: (id: string) => void; onHistory: () => void
   progress?: ActiveWorkoutProgress; sharedWorkoutBusy: boolean; onResume: () => void; onRefresh: () => void
   route: DeloadPlanRoute; setRoute: (route: DeloadPlanRoute, replace?: boolean) => void; navigationKey: string
@@ -45,7 +45,7 @@ export type DeloadPlanRoute = { page: 'detail'; routine: string } | { page: 'edi
   | { page: 'import'; version: string; routineId?: string } | null
 
 export function DeloadPeriodPane({ period, today, tab, header, serverActive, records, writable, writePending = false, inheritedLock,
-  controls, exercises, activities, manufacturers, controller, generalSource, generalSchedule, recordsRevision, onRoutines, onStart, onRetryStart, action, startIssue, recentRecords,
+  controls, exercises, activities, manufacturers, controller, generalSource, generalSchedule, recordsRevision, onRoutines, onStart, onRetryStart, onCancelStart, cancellingStart, action, startIssue, recentRecords,
   onOpen, onHistory, progress, sharedWorkoutBusy, onResume, onRefresh, route, setRoute, navigationKey, publishPeriod, refreshPeriod, swapVisible, bulkMode }: PaneProps) {
   const [confirmation, dialog] = useConfirmation()
   const [savedForm, setSavedForm] = useState<{ route: DeloadPlanRoute; version: string }>()
@@ -124,7 +124,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
     const routine = routineList.get(id)
     if (!routine || !periodWritable || busy) return
     void confirmation({ title: '루틴을 삭제할까요?', confirmLabel: '삭제', destructive: true,
-      description: <p>{routine.content.label}의 아직 시작하지 않은 일정은 휴식으로 바뀝니다.</p>,
+      description: <p>{routine.content.label}의 아직 시작하지 않은 일정은 휴식으로 바뀌어요.</p>,
       onConfirm: async () => { if (await controls.remove(period, id)) root() } })
   }
   const message = <>
@@ -260,7 +260,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
     active={serverActive} progress={progress}
     sharedWorkoutBusy={sharedWorkoutBusy} onResume={onResume} onRefresh={onRefresh} onOpen={onOpen} onHistory={onHistory}
     onNavigate={onRoutines} onOpenRoutine={open}
-    onStart={async () => { if (todayPlan) onStart?.(todayPlan) }} onRetry={() => onRetryStart?.()}
+    onStart={async () => { if (todayPlan) onStart?.(todayPlan) }} onRetry={() => onRetryStart?.()} onCancelStart={onCancelStart} cancellingStart={cancellingStart}
     recentRows={recentRecords} recentFailed={records.sessionFailed}
     overview={records.homeWeek} weekFailed={records.homeWeekFailed}
     issue={startIssue ?? null} action={action} attempt={!!onRetryStart} busy={busy}

@@ -48,7 +48,7 @@ function AnalysisRows({ rows, plan, metric, showAll, recommendation }: {
       {guide && <p className={planStyles.range}>권장 {guide.min}~{guide.max}세트</p>}
       {recommendation && row.recommendationBasis === 'EXCLUDED' && <p className={planStyles.range}>기능·안정성 관리 · 추천 제외</p>}
     </div>
-  })}{!visible.length && <p className="muted">표시할 항목이 없습니다.</p>}</>
+  })}{!visible.length && <p className="muted">표시할 항목이 없어요.</p>}</>
 }
 
 export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelect, stateKey = 'isolated', loading = false, userId, deload = false }: { data: AnalysisData | null; plan: boolean; presets?: { id: string; name: string }[]; selected?: string; onSelect?: (id: string) => void; stateKey?: string; loading?: boolean; userId?: string; deload?: boolean }) {
@@ -81,8 +81,8 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
       <label className={planStyles.toggle}>0세트 포함<Switch aria-label="0세트 포함" checked={showAll} onClick={() => setShowAll(!showAll)} /></label>
     </div>
     <Card className={planStyles.distribution} aria-label="계획 세트 분포" aria-busy={loading}>
-      {data && tab==='muscles' && !data.muscles.some(row=>showAll || row.planned!=='0') && <p className="muted">표시할 항목이 없습니다.</p>}
-      {data && tab==='groups' && !showAll && data.total === '0' && <p className="muted">표시할 항목이 없습니다.</p>}
+      {data && tab==='muscles' && !data.muscles.some(row=>showAll || row.planned!=='0') && <p className="muted">표시할 항목이 없어요.</p>}
+      {data && tab==='groups' && !showAll && data.total === '0' && <p className="muted">표시할 항목이 없어요.</p>}
       {data && (tab==='groups'?([[data.frontBack,'전면 / 후면'],[data.ppl,'PPL'],[data.groups,'신체 부위']] as const).filter(([rows]) => showAll || rows.some(row => row.planned !== '0')).map(([rows,title])=><section className={planStyles.group} key={title}>
         <div className={`analysis-group ${planStyles.groupHeading}`}><h2>{title}</h2><hr /><PlanSubtotal total={data.total === '—' ? undefined : data.total} /></div>
         <AnalysisRows rows={rows} plan metric={metric} showAll={showAll} />
@@ -92,9 +92,9 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
       </section>))}
     </Card>
     <div className={planStyles.notes}>
-      <p>{tab==='groups'?'전면/후면, PPL, 신체 부위는 같은 계획의 서로 다른 분류입니다. 그룹 간 세트를 합산하지 않습니다.':showRecommendations
-        ? (mode === 'baseline' ? '기본 성장의 시작량을 표시합니다.' : '집중 성장을 위한 참고 범위를 표시합니다.') + ' 막대는 근육별 권장 최대 대비 계획량입니다. 권장값은 개인별 최적량을 뜻하지 않습니다.'
-        : '막대는 근육군 내 최대 계획 기여 세트를 기준으로 비교합니다.'}</p>
+      <p>{tab==='groups'?'전면/후면, PPL, 신체 부위는 같은 계획의 서로 다른 분류예요. 그룹끼리 세트를 더하지 않아요.':showRecommendations
+        ? (mode === 'baseline' ? '기본 성장을 시작하기 좋은 세트 수예요.' : '집중 성장을 위한 참고 범위예요.') + ' 막대는 근육별 최대 권장량 대비 계획한 세트 수예요. 권장량이 모두에게 딱 맞는 양은 아니에요.'
+        : '막대는 계획 세트가 가장 많은 근육을 기준으로 비교해요.'}</p>
       {!!data?.issues.length&&<p role="status">{data.issues.join(' ')}</p>}
     </div>
   </section>
@@ -120,7 +120,7 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
       </section>)}
     </Card>
     <div className={planStyles.notes}>
-      {data.plannedTotal == null && <p role="status">주간 전체 당시 계획 세트를 확인할 수 없습니다.</p>}
+      {data.plannedTotal == null && <p role="status">그 주에 계획한 전체 세트 수를 확인할 수 없어요.</p>}
       {data.issues.map(issue=><p role="status" key={issue}>{issue}</p>)}
     </div>
   </section>
@@ -183,7 +183,7 @@ export function WeeklyMusclePlan({ api, scope, schedule, initialPreset, refreshK
   return <>
     {(data || hasFailure) && <MuscleAnalysisView userId={userId} stateKey={stateKey} data={data} plan presets={presets} selected={displayed.id} loading={!ready && !hasFailure} onSelect={id => setSelected(id,true)} deload={deload} />}
     {hasFailure && (data ? retry : <ContentError title={issue.message || readIssue} action={retry} />)}
-    {active && !ready && !data && !hasFailure && <LoadingSkeleton layout="detail" label="주간 근육 계획을 불러오는 중입니다." />}
+    {active && !ready && !data && !hasFailure && <LoadingSkeleton layout="detail" label="주간 근육 계획을 불러오고 있어요." />}
     <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </>
 }

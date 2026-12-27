@@ -73,7 +73,7 @@ export const categories: Category[] = [
     { title: '루틴 목록', situations: [
       at('routine-list', '목록', page('routine'), '상체 푸시 + 러닝'),
       at('routine-empty', '루틴 없음', page('routine'), '등록된 루틴이 없어요', see('상체 푸시 + 러닝'), tool('빈 루틴 목록')),
-      at('routine-loading', '처음 불러오는 중', page('routine'), '루틴 목록을 확인하는 중입니다.', tool('최초 루틴 조회 지연')),
+      at('routine-loading', '처음 불러오는 중', page('routine'), '루틴 목록을 확인하고 있어요.', tool('최초 루틴 조회 지연')),
       at('routine-stale', '새로고침 실패 · 기존 목록 유지', page('routine'), '새로고침', see('상체 푸시 + 러닝'), tool('기존 루틴 데이터 조회 실패')),
       at('routine-failed', '첫 조회 실패', page('routine'), '인터넷 연결을 확인해 주세요.', see('상체 푸시 + 러닝'), tool('데이터 없는 루틴 조회 실패')),
     ] },
@@ -88,7 +88,7 @@ export const categories: Category[] = [
       at('routine-detail', '상세', page('routine'), '루틴 삭제', tool('루틴 상세 · 삭제 확인')),
       at('routine-delete', '삭제 확인', page('routine'), '취소', tool('루틴 상세 · 삭제 확인'), press('루틴 삭제')),
       at('routine-delete-failed', '삭제 실패', page('routine'), '알림 닫기', tool('루틴 상세 · 삭제 확인'), tool('다음 루틴 쓰기 실패'), press('루틴 삭제'), press('삭제', 'dialog[open]')),
-      at('routine-deleted', '삭제 완료', page('routine'), '루틴을 삭제했습니다.', tool('루틴 상세 · 삭제 확인'), press('루틴 삭제'), press('삭제', 'dialog[open]')),
+      at('routine-deleted', '삭제 완료', page('routine'), '루틴을 삭제했어요.', tool('루틴 상세 · 삭제 확인'), press('루틴 삭제'), press('삭제', 'dialog[open]')),
     ] },
     { title: '주간 일정', situations: [
       at('schedule-list', '주간 일정', page('schedule'), '주간 일정 편집'),
@@ -141,7 +141,7 @@ export const categories: Category[] = [
       at('undo-cardio', '완료한 유산소 취소', workout('cardio-undo'), '취소', press('유산소 완료 취소', '[data-swipe-current]')),
       at('finish-early', '남은 종목이 있을 때 종료', workout('undo'), '운동 종료', press('운동 종료', '[data-workout-frame]')),
       at('finish-pending', '종료 처리 중', workout('done'), '종료', see('운동 종료 및 요약'), tool('다음 종료 처리 5초 지연'), ...finishWorkout),
-      at('finish-rejected', '종료 거절', workout('done'), '확인', see('운동 종료 및 요약'), tool('다음 종료 서버 거절'), ...finishWorkout),
+      at('finish-rejected', '종료 거절', workout('done'), '운동을 종료하지 못했어요.', see('운동 종료 및 요약'), tool('다음 종료 서버 거절'), ...finishWorkout),
       at('finish-unknown', '종료 결과 미확인', workout('done'), '운동 종료 상태 확인', see('운동 종료 및 요약'), tool('다음 종료 결과 미확인'), ...finishWorkout),
       at('finish-future', '종료 시각 오류', workout('future-finish'), '시간', ...finishWorkout),
       at('finish-summary', '운동 요약', workout('done'), '운동 기록 요약', ...finishWorkout),
@@ -150,9 +150,9 @@ export const categories: Category[] = [
     { title: '다른 기기·오프라인', situations: [
       at('read-only', '읽기 전용', workout('read-only'), '읽기 전용'),
       at('handoff', '다른 기기에서 운동 중', workout('reps'), '이 기기로 운동 가져오기', see('저장 완료'), tool('읽기 전용 세션·기기 인계')),
-      at('handoff-failed', '운동 가져오기 실패', workout('reps'), '기기 변경 결과를 확인하지 못했습니다.', see('저장 완료'), tool('읽기 전용 세션·기기 인계'), press('이 기기로 운동 가져오기')),
+      at('handoff-failed', '운동 가져오기 실패', workout('reps'), '기기 변경 결과를 확인하지 못했어요.', see('저장 완료'), tool('읽기 전용 세션·기기 인계'), press('이 기기로 운동 가져오기')),
       at('offline', '오프라인으로 이어가기', workout('offline'), '로그인 상태 다시 확인', saveDetails('저장 완료')),
-      at('offline-lost', '이 기기의 운동을 불러오지 못함', workout('offline-error'), '이 기기의 운동을 불러오지 못했습니다.'),
+      at('offline-lost', '이 기기의 운동을 불러오지 못함', workout('offline-error'), '이 기기의 운동을 불러오지 못했어요.'),
       at('open-failed', '운동 열기 실패', workout('open-error'), '다시'),
     ] },
   ] },
@@ -175,7 +175,7 @@ export const categories: Category[] = [
       ['zero', '계획만 있음', '계획한 3일 중 0일 운동 완료'],
       ['trained', '계획과 완료', '계획한 3일 중 1일 운동 완료'],
       ['free', '자유 운동만 완료', '이번 주 자유 운동을 2회 완료했어요.'],
-      ['unknown', '일정 이력 부족', '계획 근거가 부족해요.'],
+      ['unknown', '일정 이력 부족', '이번 주 일정 정보가 부족해요.'],
       ['loading', '불러오는 중', '이번 주 요약을 불러오고 있어요.'],
       ['failure', '조회 실패', '운동 통계를 불러오지 못했어요.'],
     ]) },
@@ -224,7 +224,7 @@ export const categories: Category[] = [
       at('deload-day-7', '7일차 · 권장 기간 마지막 날', 'deload=1&day=7&mode=active', '권장 기간의 마지막 날', press('디로딩 상세 · 디로딩 · 7일차')),
       at('deload-day-8', '8일차 · 권장 기간 지남', 'deload=1&day=8&mode=active', '권장 디로딩 기간이 지났어요'),
       at('deload-day-8-assigned', '8일차 · 연장 일정에 루틴 배정', 'deload=1&day=8&mode=extension-assigned', '디로딩 · 8일차', press('계속하기', 'dialog[open]')),
-      at('deload-day-10', '10일차 · 오늘 자동 완료', 'deload=1&day=10&mode=acknowledged', '오늘 종료 후 자동 완료됩니다.', press('디로딩 상세 · 디로딩 · 10일차')),
+      at('deload-day-10', '10일차 · 오늘 자동 완료', 'deload=1&day=10&mode=acknowledged', '오늘 종료 후 자동 완료돼요.', press('디로딩 상세 · 디로딩 · 10일차')),
     ] },
     { title: '변경·취소·완료', situations: [
       at('deload-detail', '진행 현황', 'deload=1&mode=active', '디로딩 취소', press('디로딩 상세 · 디로딩 · 1일차')),
@@ -413,7 +413,7 @@ export const categories: Category[] = [
       ['checking', '버전 확인 중', '버전'],
       ['policy', '버전 확인 실패', '다시 확인'],
       ['optional', '선택 업데이트', '나중에'],
-      ['required', '필수 업데이트', '업데이트가 필요합니다.'],
+      ['required', '필수 업데이트', '업데이트가 필요해요.'],
       ['preparing', '업데이트 중', '업데이트 중'],
       ['download', '다운로드 실패', '최신 앱 파일을 다운로드하거나 확인하지 못했어요.'],
       ['required-download', '필수 업데이트 다운로드 실패', '최신 앱 파일을 다운로드하거나 확인하지 못했어요.'],
@@ -422,7 +422,7 @@ export const categories: Category[] = [
       ['other-windows', '다른 창에서 사용 중', '다른 OVERLOAD 탭이나 앱 창에서 작업을 마치고'],
       ['workout', '운동 진행 중', '운동 종료 후 업데이트해 주세요.'],
       ['unsaved', '저장 대기 중', '운동 기록 저장 후 업데이트해 주세요.'],
-      ['unknown', '저장 상태 확인 불가', '열려 있는 편집과 운동 기록의 저장 상태를 확인한 뒤'],
+      ['unknown', '저장 상태 확인 불가', '로그인 상태나 작업 중인 내용의 저장 상태를 확인하지 못했어요.'],
     ]) },
     { title: '설치', situations: each('install', 'app=settings&platform=', [
       ['ios', 'iPhone Safari', '홈 화면', press('앱 설치')],
@@ -433,6 +433,40 @@ export const categories: Category[] = [
     { title: '앱 아이콘', situations: [at('app-icons', '앱 아이콘', 'app=icons', 'Apple Touch')] },
   ] },
   { id: 'errors', title: '오류·제보', groups: [
+    { title: '운동 시작이 확인되지 않을 때', situations: [
+      ...each('error', 'errorFrame=', [
+        ['start', '시작 상태 미확인 · 시작 취소 버튼', '시작 취소'],
+      ]),
+      at('start-cancelled', '시작 취소 완료', 'errorFrame=start', '운동 시작을 취소했어요.', press('시작 취소')),
+      at('start-started', '취소했는데 이미 시작됨', 'errorFrame=start-started', '운동이 이미 시작됐어요.', press('시작 취소')),
+      at('start-check-failed', '취소 확인 실패', 'errorFrame=start-check-failed', '시작 상태를 확인하지 못해 취소하지 않았어요.', press('시작 취소')),
+      at('start-expired', '2시간 지난 시작 요청', 'errorFrame=start-expired', '이전 시작 요청은 오래되어 취소했어요.'),
+      at('start-deload', '디로딩 운동 시작 미확인', 'deload=1&mode=workout-unknown', '시작 취소'),
+    ] },
+    { title: '운동 종료가 거절될 때', situations: each('error', 'errorFrame=', [
+      ['finish-refused', '입력한 기록 확인 필요', '입력한 기록을 확인한 뒤 다시 종료해 주세요.', ...finishWorkout],
+      ['finish-refused-clock', '기기 시각 확인 필요', '기기의 날짜와 시간 설정을 확인한 뒤 다시 종료해 주세요.', ...finishWorkout],
+    ]) },
+    { title: '서버에 저장하지 못한 운동', situations: [
+      at('kept', '홈 안내', 'errorFrame=kept', '운동 2건이 이 기기에 남아 있어요.'),
+      at('kept-list', '내용 확인', 'errorFrame=kept', '내용을 읽을 수 없는 기록', press('확인하기')),
+      at('kept-delete', '지우기 확인', 'errorFrame=kept', '이 운동 기록을 지울까요?', press('확인하기'), press('이 기기에서 지우기')),
+      at('kept-failed', '지우기 실패', 'errorFrame=kept-failed', '기록을 지우지 못했어요.', press('확인하기'), press('이 기기에서 지우기'), press('지우기')),
+    ] },
+    { title: '서버가 이전 상태로 돌아갔을 때', situations: [
+      at('restored', '안내', 'errorFrame=restored', '이 기기의 기록 지우고 계속'),
+      at('restored-confirm', '지우기 확인', 'errorFrame=restored', '이 기기의 기록을 지울까요?', press('이 기기의 기록 지우고 계속')),
+      at('restored-done', '지운 뒤 홈', 'errorFrame=restored', '운동 시작', press('이 기기의 기록 지우고 계속'), press('지우고 계속')),
+      at('restored-failed', '지우기 실패', 'errorFrame=restored-failed', '기기의 기록을 지우지 못했어요.', press('이 기기의 기록 지우고 계속'), press('지우고 계속')),
+    ] },
+    { title: '데모·로그인이 끝났을 때', situations: [
+      ...each('error', 'errorFrame=', [
+        ['demo-closed', '데모 이용 불가', '지금은 데모를 이용할 수 없어요.'],
+        ['demo-expired', '데모 이용 시간 종료', '데모 이용 시간이 종료됐어요.'],
+        ['demo-limited', '데모 로그인 횟수 제한', '후 다시 시도해 주세요.'],
+      ]),
+      at('login-expired-notice', '로그인 만료 후 로그인 화면', 'authAccount=1&scenario=login-expired', '로그인이 만료됐어요.'),
+    ] },
     { title: '네트워크·서버', situations: each('error', 'errorFrame=', [
       ['internet', '인터넷 연결 실패', '인터넷 연결을 확인해 주세요.'],
       ['server', '서버 연결 실패', '홈을 불러오지 못했어요.'],
@@ -450,7 +484,6 @@ export const categories: Category[] = [
       ['conflict', '상태 충돌', '최신 상태를 확인해 주세요.'],
     ]) },
     { title: '운동 저장·복구', situations: each('error', 'errorFrame=', [
-      ['start', '운동 시작 상태 미확인', '운동 시작 상태 확인'],
       ['snapshot', '저장 결과 미확인', '저장 결과 확인'],
       ['finish', '종료 결과 미확인', '운동 종료 상태 확인'],
       ['readback', '저장 성공 후 조회 실패', '운동 정보 다시 조회'],
@@ -459,6 +492,7 @@ export const categories: Category[] = [
     { title: '앱 실행', situations: each('error', 'errorFrame=', [
       ['startup', '앱 시작 실패', '앱 화면을 열지 못했어요'],
       ['render', '화면 표시 오류', '앱 화면을 열지 못했어요'],
+      ['render-reopen', '화면 표시 오류 · 앱 다시 열기', '앱 다시 열기'],
     ]) },
     { title: '오류 상세', situations: each('error', 'errorFrame=', [
       ['received', '진단 번호 있음', '진단 번호'],

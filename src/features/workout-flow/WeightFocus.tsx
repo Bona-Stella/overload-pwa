@@ -110,7 +110,7 @@ export function WeightFocus({ weight, position, description, manufacturers, prog
         })}
       </div>
     </Card>
-    {weight.sets.length < count && <p className="muted small">입력할 세트 주변 20개와 완료 기록을 표시합니다. 전체 {count}세트 계획은 유지됩니다.</p>}
+    {weight.sets.length < count && <p className="muted small">입력할 세트 주변 20개와 완료 기록을 표시해요. 전체 {count}세트 계획은 유지돼요.</p>}
     <div className={styles.editReveal} data-workout-start-layout>
       <SettingsReveal open={!editing}>
         <Button aria-expanded={false} onClick={preview ? undefined : onEdit}>운동·세트 편집</Button>
@@ -212,7 +212,7 @@ export function EquipmentEditor({ equipment, manufacturers, readWeight, onApply,
 
   return <Card>
     <div className={styles.headingRow}><h2>현재 세션의 장비 설정</h2>
-      <Help label="장비 변경 범위">이후 세트에 적용됩니다. 완료 당시 장비와 원본 루틴은 보존합니다.</Help></div>
+      <Help label="장비 변경 범위">다음 세트부터 적용돼요. 이미 완료한 세트의 장비와 원래 루틴은 바뀌지 않아요.</Help></div>
     <EquipmentFields disabled={phase === 'saving'} loadSemantics={equipment.loadSemantics} value={draft} onChange={(value, field) => {
       lookup.current?.abort()
       lookup.current = null

@@ -34,17 +34,26 @@ export function onlineIssue(error: unknown): string {
   if (error instanceof LocalStoreError) return error.message
   const e = error as { code?: string; status?: number }
   if (e?.code === 'DATA_GENERATION_MISMATCH') return '운동 데이터가 변경됐어요. 로그인 상태와 운동 정보를 다시 확인해 주세요.'
-  if (e?.code === 'WORKOUT_GENERATION_UNVERIFIED') return '이 기기와 서버의 운동 데이터 상태가 일치하지 않아요. 연결된 서버를 확인한 뒤 다시 시도해 주세요.'
+  if (e?.code === 'WORKOUT_GENERATION_UNVERIFIED') return '서버의 운동 데이터가 이 기기에 남은 기록보다 이전 상태예요.'
   if (e?.status === 401 || e?.code === 'SESSION_CHANGED' || e?.code === 'OWNER_MISMATCH') return '로그인 상태를 다시 확인해 주세요.'
   if (e?.code === 'CSRF_INVALID') return '보안 확인이 만료됐어요. 다시 시도해 주세요.'
   if (e?.code === 'ACTIVE_SESSION_EXISTS') return '이미 진행 중인 운동이 있어요. 현재 운동을 확인해 주세요.'
   if (e?.code === 'ROUTINE_VERSION_CONFLICT') return '루틴이 변경됐어요. 최신 루틴을 확인해 주세요.'
+  if (e?.code === 'START_EXPIRED') return '이전 시작 요청은 오래되어 취소했어요. 운동을 다시 시작해 주세요.'
   if (e?.code === 'CLOCK_CONTEXT_INVALID') return '기기의 날짜와 시간 설정을 확인해 주세요.'
   return requestIssue(error, '요청을 완료하지 못했어요. 현재 상태를 확인해 주세요.')
 }
 function takeoverBoundary(error: unknown) {
   const { code, status } = (error ?? {}) as { code?: string; status?: number }
   return status === 401 || ['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED', 'AUTHENTICATION_REQUIRED'].includes(code ?? '')
+}
+// The server closes a workout after two quiet hours, so an older unanswered START has nothing left to resume.
+const startLifetimeMs = 2 * 60 * 60 * 1000
+/** The server looks the requested ID up before refusing a START, so its own refusal proves that nothing started. */
+function refusedStart(error: unknown) {
+  const { status = 0, code, stage } = (error ?? {}) as { status?: number; code?: string; stage?: string }
+  return status >= 400 && status < 500 && ![401, 403, 408, 425, 426, 429].includes(status)
+    && stage !== 'body' && stage !== 'timeout' && code !== undefined && !['REQUEST_FAILED', 'RESPONSE_INVALID'].includes(code)
 }
 export function startBody(scope: Scope, routineId: string, deviceId: string, id: string, now: Date, zone: string) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now)
@@ -529,7 +538,7 @@ export class WorkoutOnlineController {
       known?.id !== server.id || !sessionSourceChanged(known, server) && (BigInt(known.version) < BigInt(server.version)
       || known.version === server.version && known.writerEpoch === server.writerEpoch
       && known.editorDeviceId === server.editorDeviceId && known.status === server.status && known.deletedAt === server.deletedAt))
-    const unconfirmed = '기기 변경 결과를 확인하지 못했습니다. 다시 시도해 주세요.'
+    const unconfirmed = '기기 변경 결과를 확인하지 못했어요. 다시 시도해 주세요.'
     this.set({ busy: true, issue: null })
     let lease: Awaited<ReturnType<typeof acquireEditor>> = null
     let confirming = false
@@ -542,7 +551,7 @@ export class WorkoutOnlineController {
       const before = this.state.detail
       if (before?.status !== 'ACTIVE' || before.deletedAt) return
       if (before.writerEpoch !== detail.writerEpoch || before.editorDeviceId !== detail.editorDeviceId) {
-        return '편집 기기가 바뀌었습니다. 현재 상태를 확인하고 다시 선택해 주세요.'
+        return '편집 기기가 바뀌었어요. 현재 상태를 확인하고 다시 선택해 주세요.'
       }
       const expectedEpoch = BigInt(fixed.request.expectedWriterEpoch)
       let server: Session
@@ -573,7 +582,7 @@ export class WorkoutOnlineController {
       if (!current() || this.state.detail !== server) return
       this.set({ copySaved: true })
       if (server.status === 'ACTIVE' && !server.deletedAt && server.editorDeviceId !== deviceId) {
-        return server.writerEpoch === detail.writerEpoch ? unconfirmed : '편집 기기가 바뀌었습니다. 현재 상태를 확인하고 다시 선택해 주세요.'
+        return server.writerEpoch === detail.writerEpoch ? unconfirmed : '편집 기기가 바뀌었어요. 현재 상태를 확인하고 다시 선택해 주세요.'
       }
     } catch (error) {
       if (!current()) return
@@ -627,12 +636,17 @@ export class WorkoutOnlineController {
         return session
       }
       let detail: Session | null = null
-      if (attempt?.deloadPeriodId) {
+      const expired = !!attempt && Date.now() - Date.parse(attempt.request.startedAt) > startLifetimeMs
+      if (attempt && (attempt.deloadPeriodId || expired)) {
         try {
           detail = await this.api.detail(scope, pending.request.id, context.signal)
           if (!matchesStartFacts(detail, pending)) throw new WorkoutApiError('RESPONSE_INVALID')
         } catch (error) {
           if ((error as { status?: number }).status !== 404) throw error
+          if (expired && await this.store.rejectStart?.(scope, pending.requestJson)) {
+            if (context.current()) this.set({ attempt: null })
+            throw new WorkoutApiError('START_EXPIRED')
+          }
         }
       }
       if (!detail && attempt) detail = await readStarted()
@@ -648,13 +662,9 @@ export class WorkoutOnlineController {
         if (status >= 400 && status < 500 && stage !== 'body' && stage !== 'timeout' && code !== 'REQUEST_FAILED'
           || ['DATA_GENERATION_MISMATCH', 'OWNER_MISMATCH', 'SESSION_CHANGED', 'AUTHENTICATION_REQUIRED'].includes(code ?? '')) {
           canHaveStarted = priorUnconfirmed
-          // START rejects the clock context before entering the service. Retire only the exact rejected payload.
-          const demoConflict = !!this.auth?.getSnapshot().publicDemoDeviceId && code === 'ACTIVE_SESSION_EXISTS'
-          const deloadRejected = 'planId' in pending.request && ['DELOAD_DATE_CONFLICT', 'DELOAD_PLAN_VERSION_CONFLICT', 'DELOAD_PLAN_FROZEN',
-            'DELOAD_PLAN_NOT_FOUND', 'DELOAD_PLAN_DELETED', 'DELOAD_PERIOD_NOT_ACTIVE', 'DELOAD_PERIOD_WINDOW_CLOSED', 'DELOAD_EXERCISE_UNAVAILABLE',
-            'SESSION_ID_CONFLICT', 'ACTIVE_SESSION_EXISTS'].includes(code ?? '')
-          if (!priorUnconfirmed && (status === 422 && code === 'CLOCK_CONTEXT_INVALID' || demoConflict || deloadRejected)
-            && await this.store.rejectStart?.(scope, pending.requestJson)) {
+          // Keep nothing to retry after a refusal. Sending the same start again could never succeed.
+          if (refusedStart(error) && await this.store.rejectStart?.(scope, pending.requestJson)) {
+            canHaveStarted = false
             if (context.current()) this.set({ attempt: null })
           }
           if (code === 'ACTIVE_SESSION_EXISTS') await readStarted()
@@ -681,6 +691,29 @@ export class WorkoutOnlineController {
       }
     }
     finally { await lease?.release(); if (context.current()) this.set({ busy: false }) }
+  }
+  /** Gives up an unanswered START. The server is asked first, so a workout that did start stays available. */
+  cancelStart = async (): Promise<'cancelled' | 'started' | undefined> => {
+    const { scope, attempt } = this.state
+    const context = this.context()
+    if (!scope || !attempt || !context) return
+    this.set({ busy: true, issue: null, notice: '' })
+    try {
+      const started = await readWithDeadline(context.signal, signal => this.api.detail(scope, attempt.request.id, signal))
+        .catch(error => { if ((error as { status?: number }).status === 404) return null; throw error })
+      if (!context.current()) return
+      if (started) {
+        if (!matchesStartFacts(started, attempt, false) || await this.store.saveSession(scope, started, attempt.request.id) === false) throw new WorkoutApiError('RESPONSE_INVALID')
+        if (!context.current()) return
+        const open = started.status === 'ACTIVE' && !started.deletedAt
+        this.set({ attempt: null, ...(open ? { active: started, detail: started, copySaved: true } : {}) })
+        return open ? 'started' : 'cancelled'
+      }
+      if (!await this.store.rejectStart?.(scope, attempt.requestJson)) throw new LocalStoreError()
+      if (context.current()) this.set({ attempt: null })
+      return 'cancelled'
+    } catch (error) { if (context.current()) this.failure(error, false, { startUnconfirmed: true }) }
+    finally { if (context.current()) this.set({ busy: false }) }
   }
   removedRoutine = async (id: string) => {
     const scope = this.state.scope, context = this.context()

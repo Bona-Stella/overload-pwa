@@ -119,14 +119,14 @@ export function scheduleIssue(error: unknown) {
     case 'PRESET_VERSION_CONFLICT':
     case 'SCHEDULE_WEEK_CONFLICT':
     case 'SCHEDULE_TIME_ZONE_CONFLICT': return '일정이 변경됐어요. 최신 일정을 확인해 주세요.'
-    case 'DELOAD_ACTIVE_PERIOD': return '디로딩 진행 중이거나 완료 당일에는 일반 루틴과 일정을 변경할 수 없습니다.'
-    case 'ROTATION_REQUIRES_TWO_PRESETS': return '자동 순환에는 포함 일정이 최소 2개 필요합니다.'
-    case 'AUTO_ROTATION_ENABLED': return '자동 순환 중에는 수동으로 전환할 수 없습니다.'
-    case 'PRESET_LIMIT_REACHED': return '일정은 최대 4개까지 만들 수 있습니다.'
+    case 'DELOAD_ACTIVE_PERIOD': return '디로딩 진행 중이거나 완료 당일에는 일반 루틴과 일정을 변경할 수 없어요.'
+    case 'ROTATION_REQUIRES_TWO_PRESETS': return '자동 순환에는 일정이 2개 이상 필요해요.'
+    case 'AUTO_ROTATION_ENABLED': return '자동 순환 중에는 수동으로 전환할 수 없어요.'
+    case 'PRESET_LIMIT_REACHED': return '일정은 최대 4개까지 만들 수 있어요.'
     case 'ACTIVE_PRESET':
-    case 'LAST_PRESET': return '현재 적용된 일정이나 마지막 일정은 삭제할 수 없습니다.'
-    case 'PRESET_STATE_MISSING': return '이 계정의 주간 일정 상태를 찾을 수 없습니다.'
-    case 'PRESET_NOT_FOUND': return '이 일정을 찾을 수 없습니다. 최신 일정을 다시 조회해 주세요.'
+    case 'LAST_PRESET': return '현재 적용된 일정이나 마지막 일정은 삭제할 수 없어요.'
+    case 'PRESET_STATE_MISSING': return '주간 일정을 찾을 수 없어요.'
+    case 'PRESET_NOT_FOUND': return '이 일정을 찾을 수 없어요. 최신 일정을 다시 조회해 주세요.'
     case 'CSRF_INVALID':
     case 'CSRF_REQUIRED': return '보안 확인 시간이 지났어요. 최신 일정을 확인한 뒤 다시 시도해 주세요.'
     default: {

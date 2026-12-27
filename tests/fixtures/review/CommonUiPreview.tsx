@@ -54,7 +54,7 @@ export default function CommonUiPreview() {
   }, [fixture])
   const situation = findSituation(query.get('frame'))
   const frame = (content: ReactNode) => situation ? <SituationFrame situation={situation}>{content}</SituationFrame> : content
-  if (fixture === 'welcome') return frame(<Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}><WelcomePreview /></Suspense>)
+  if (fixture === 'welcome') return frame(<Suspense fallback={<p role="status">검수 항목을 준비하고 있어요.</p>}><WelcomePreview /></Suspense>)
   const work03 = query.get('work03') === '1' && !query.has('records')
   const Review = query.has('authAccount') ? AuthenticationReview : query.has('app') ? AppManagementReview : query.has('icons') ? IconCatalogPreview
     : fixture === 'record-cards' ? RecordCardsPreview
@@ -67,7 +67,7 @@ export default function CommonUiPreview() {
                 : query.has('components') ? ComponentExamples : null
   if (!Review && !work03 && !spotlight && fixture !== 'onboarding') return <PreviewCatalog />
   return frame(<AuthContext value={{ state: { ...reviewController.getSnapshot(), status: 'authenticated', userId: scope.userId, tier: spotlight ? 'FREE' : tier }, controller: reviewController }}>
-    {fixture === 'onboarding' || spotlight ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}>
+    {fixture === 'onboarding' || spotlight ? <Suspense fallback={<p role="status">검수 항목을 준비하고 있어요.</p>}>
       <OnboardingPreview tier={tier} onTier={selectTier} description={onboardingDescription} spotlight={spotlight} />
     </Suspense> : <>
     {!situation && fixture !== 'record-cards' && !query.has('updateFrame') && !query.has('errorFrame') && <div className={styles.tierBar}>
@@ -76,7 +76,7 @@ export default function CommonUiPreview() {
         {reviewTiers.map(value => <Button key={value} aria-pressed={tier === value} onClick={() => selectTier(value)}>{value}</Button>)}
       </div>
     </div>}
-    {work03 ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}><RoutinePreview defaultTab="history" /></Suspense> : Review ? <Suspense fallback={<p role="status">검수 항목을 준비하는 중입니다.</p>}><Review interactive={fixture === 'home-completion'} /></Suspense> : null}
+    {work03 ? <Suspense fallback={<p role="status">검수 항목을 준비하고 있어요.</p>}><RoutinePreview defaultTab="history" /></Suspense> : Review ? <Suspense fallback={<p role="status">검수 항목을 준비하고 있어요.</p>}><Review interactive={fixture === 'home-completion'} /></Suspense> : null}
     </>}
   </AuthContext>)
 }

@@ -421,8 +421,7 @@ async function serve(action, options) {
       try {
         await vite.build({
           configFile: false, mode: 'ui-review', envDir: false, logLevel: 'warn',
-          define: { 'import.meta.env.VITE_HTTP_WORKOUT_REVIEW_ORIGIN': JSON.stringify(origins[2] ?? ''),
-            ...(developerBaseline && { __OVERLOAD_REVIEW_RECOVERY_OWNER__: JSON.stringify('3c395d21-a451-47af-88fe-6951aaa4c5d7') }) },
+          define: { 'import.meta.env.VITE_HTTP_WORKOUT_REVIEW_ORIGIN': JSON.stringify(origins[2] ?? '') },
           build: { outDir: staged, emptyOutDir: true },
           plugins: [react(), appShell(version, true, '/common-ui-preview.html'), reviewFixtureEntry(accountEntry)],
         })

@@ -15,7 +15,7 @@ import { LocalWorkoutController } from '/src/features/workout-local/controller.t
 import { acquireEditor } from '/src/features/workout-local/lock.ts'
 import { checkpointSessionClock } from '/src/features/workout-local/session-clock.ts'
 import * as m from '/src/features/workout-local/model.ts'
-import { acceptFinish, intendFinish, matchesFinish, sealFinish } from '/src/features/workout-local/sync-state.ts'
+import { acceptFinish, intendFinish, matchesFinish, rejectFinish, sealFinish } from '/src/features/workout-local/sync-state.ts'
 import { localKey } from '/src/features/workout-local/types.ts'
 import { scope, session, start, SESSION_EXERCISE as E, OTHER, bootstrap } from './workout-online-data.mjs'
 const database='overload.test.task009.5b', result=document.querySelector('#result'), now=Date.parse('2026-10-31T12:10:00.000Z')
@@ -116,6 +116,36 @@ document.querySelector('#run').onclick=async()=>{
       let denied=false;try{await second.saveSyncLocal(change(sealed,()=>{}),sealed.editVersion,()=>true)}catch(error){denied=error instanceof LocalWriteBlocked}
       check(denied,observation+' denies a late local write')
     }
+    const refusedServer=session({...s,id:crypto.randomUUID()}), refusedKey=keyOf(refusedServer)
+    await store.saveSession(refusedServer,refusedServer)
+    let refused=await store.openLocal(refusedServer,()=>true)
+    const writeNext=async(fn,sync=true)=>{const next=change(refused,fn);await (sync?store.saveSyncLocal:store.saveLocal).call(store,next,refused.editVersion,()=>true);refused=next}
+    await writeNext(x=>{m.editDraft(x,E,1,{weight:'60',reps:'8'});m.completeSet(x,E,1,now)},false)
+    await writeNext(x=>intendFinish(x,now),false);await writeNext(sealFinish);await writeNext(rejectFinish)
+    const editable=await second.readLocal(refusedKey)
+    check(!editable.finish&&editable.snapshot.performedSets.length===1&&editable.syncState==='UNSENT','refused FINISH returns to an editable document')
+    await writeNext(x=>m.editDraft(x,E,2,{weight:'60',reps:'9'}),false)
+    passed.push('거절된 종료 요청 해제와 이후 편집 저장')
+    await store.discardLocal(refusedKey)
+    const kept=await second.keptWorkouts(s), mine=kept.find(value=>value.key[3]===refusedServer.id)
+    check(mine?.workout.snapshot.performedSets.length===1,'kept original is readable')
+    let foreign=false;try{await second.deleteKeptWorkout({...s,userId:OTHER},mine.key)}catch{foreign=true}
+    check(foreign,'another account cannot delete a kept original')
+    await second.deleteKeptWorkout(s,mine.key)
+    check(!(await store.keptWorkouts(s)).some(value=>value.key[3]===refusedServer.id),'kept original is deleted')
+    passed.push('보관된 운동 원본 조회와 삭제')
+    const restoredStore=new WorkoutStore(indexedDB,()=>s.editorDeviceId,database+'.restored')
+    try{
+      const lost=session({...s,id:crypto.randomUUID(),dataGeneration:'5'}), foreignSession=session({...s,userId:OTHER,id:crypto.randomUUID(),dataGeneration:'5'})
+      for(const value of [lost,foreignSession]){await restoredStore.saveSession(value,value);await restoredStore.openLocal(value,()=>true)}
+      await restoredStore.discardForRestoredServer({userId:s.userId,dataGeneration:'2'})
+      check(await restoredStore.readLocal(keyOf(lost))===null,'records of the lost generation are discarded')
+      check(!!await restoredStore.readLocal(keyOf(foreignSession)),'another account keeps its records')
+      const current=session({...s,id:crypto.randomUUID(),dataGeneration:'2'})
+      await restoredStore.saveSession(current,current)
+      check(!!await restoredStore.openLocal(current,()=>true),'the restored generation is writable')
+      passed.push('이전 백업 복원 뒤 계정별 기기 기록 폐기와 새 저장')
+    }finally{await restoredStore.close()}
     const invalidated=session({...s,id:crypto.randomUUID()})
     await store.saveSession(invalidated,invalidated)
     await store.openLocal(invalidated,()=>true)

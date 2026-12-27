@@ -197,7 +197,7 @@ export function PeriodControls({ value: selection, onChange, monthOnly = false, 
             chooseAfterClose.current = () => onChange({ ...value, anchor: day })
             close()
           }} />}
-        {showLoading && <p role="status">날짜 상태를 확인하는 중입니다.</p>}
+        {showLoading && <p role="status">날짜 상태를 확인하고 있어요.</p>}
         {(issue || bandIssue) && <div className="calendar-read-issue">
           <p role="status">{issue?.message ?? '디로딩 기간을 불러오지 못했어요.'}</p>
           <RefreshButton failure={issue?.message} onRefresh={() => recovery.retry(() => {

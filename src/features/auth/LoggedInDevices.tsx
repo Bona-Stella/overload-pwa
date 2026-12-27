@@ -102,7 +102,7 @@ export function LoggedInDevices({ onBack, headingRef, state, localDeviceId = nul
     enabled={enabled} locked={locked} editor={rowEditor} onLogout={() => choose({ request: { scope: 'DEVICE', deviceId: device.deviceId }, label: deviceName(device), current: device.current })} />
   return <section className={styles.page} aria-label="로그인된 기기" aria-busy={busy || refreshing}>
     <RecordSubpageHeader title="로그인된 기기" backLabel="계정 설정으로" headingRef={headingRef} backDisabled={busy} onBack={onBack} />
-    {previewControls && <><p className={styles.preview}>검토용 예시 · 실제 로그인 세션과 별개입니다.</p>{previewControls}</>}
+    {previewControls && <><p className={styles.preview}>검토용 예시 · 실제 로그인 세션과 별개예요.</p>{previewControls}</>}
     <Card className={styles.summary}>
       <div className={styles.row}><h2>로그인 현황</h2><AccountIcon name="devices" /></div>
       <dl className={styles.metrics}>
@@ -117,7 +117,7 @@ export function LoggedInDevices({ onBack, headingRef, state, localDeviceId = nul
         action={<RefreshButton onRefresh={() => recovery.retry(onRetry)} loading={refreshing} disabled={busy} />} />
       : snapshot && <>
         {current && card(current)}
-        {devices.length > 0 && !current && <AccountNote>현재 기기를 확인할 수 없습니다.</AccountNote>}
+        {devices.length > 0 && !current && <AccountNote>현재 기기를 확인할 수 없어요.</AccountNote>}
         {!current && localWorkout && <WorkoutDeviceStatus editing={editingHere} unlinked />}
         <div className={styles.row}><h2>{current ? '다른 기기' : '로그인 기기 목록'}</h2>{current && <span>{countLabel(others.length)}</span>}</div>
         {others.length ? <div className={styles.deviceList}>{others.map(card)}</div>

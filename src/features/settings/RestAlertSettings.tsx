@@ -216,7 +216,7 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false, lo
           onSelect={middleAt => update({ middleAt })} /></SettingsReveal>
       </ToggleSection>
       {canTestRest && <ToggleSection title="휴식 테스트" checked={alerts.testMode} locked={running} pending={locked} onToggle={() => update({ testMode: !alerts.testMode })}>
-        <div className={styles.staticDescription}><p>켜면 실제 운동의 휴식 시간이 12초로 적용됩니다.</p></div>
+        <div className={styles.staticDescription}><p>켜면 실제 운동의 휴식 시간이 12초로 적용돼요.</p></div>
       </ToggleSection>}
     </Card>
     {canTestRest && saveIssue && <StatusNotice error>이 기기에서 휴식 테스트 설정을 저장하지 못했어요.</StatusNotice>}
@@ -228,7 +228,7 @@ export function RestAlertSettings({ alerts, onChange, onBack, review = false, lo
       <SettingsReveal className={styles.previewDetails} open={previewFlash}><FlashPreview alerts={previewAlerts} seconds={running || completed ? seconds : previewAlerts.threshold} running={running} /></SettingsReveal>
     </Card></SettingsReveal>
     <p className={styles.note}><Icon icon={restBandInfo} /><span>효과음 크기는 기기 음량과 브라우저 환경의 영향을 받을 수 있어요.</span></p>
-    {review && <p className={styles.note}>UI 검토용 설정입니다.</p>}
+    {review && <p className={styles.note}>UI 검토용 설정이에요.</p>}
     {running && previewDim && <div className={styles.dimPreview}>
       <Dialog title="화면 어둡게 미리보기" surface="fullscreen" onClose={close} initialFocus={dimPreviewButton} onDismissed={restorePreviewFocus}>
         {previewButton}<RestCountdown seconds={seconds} />

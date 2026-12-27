@@ -6,7 +6,7 @@ import { matchesOriginalCombination } from '../workout-online/approval-weight.ts
 import { weightDraft } from '../workout-online/validation.ts'
 import { WeightWheelField } from '../workout-flow/WeightWheelFields.tsx'
 
-const approvalReason: Record<string, string> = { ROUTINE_CHANGED: '다른 곳에서 루틴이 바뀌었습니다.', SESSION_COMBINATION_CHANGED: '현재 운동의 종목 또는 장비가 바뀌었습니다.', SOURCE_REMOVED: '원래 루틴 또는 배치가 제거되었습니다.', NO_SOURCE_PLACEMENT: '원래 루틴 배치가 없는 종목입니다.', PREDECESSOR_PENDING: '앞선 승인 요청의 확인이 필요합니다.', PREDECESSOR_NOT_APPLIED: '앞선 승인 요청이 적용되지 않았습니다.' }
+const approvalReason: Record<string, string> = { ROUTINE_CHANGED: '다른 곳에서 루틴이 바뀌었어요.', SESSION_COMBINATION_CHANGED: '현재 운동의 종목 또는 장비가 바뀌었어요.', SOURCE_REMOVED: '원래 루틴이나 그 안의 운동이 삭제됐어요.', NO_SOURCE_PLACEMENT: '원래 루틴에 없던 운동이에요.', PREDECESSOR_PENDING: '앞서 요청한 중량 승인을 먼저 확인해 주세요.', PREDECESSOR_NOT_APPLIED: '앞서 요청한 중량 승인이 적용되지 않았어요.' }
 export function ApprovalControls({ state, controller }: { state: EditorState; controller: LocalWorkoutController }) {
   const workout = state.workout!
   const groups = [...new Set(workout.approvalResults.filter(r => r.status === 'PENDING').map(r => r.sessionExerciseId))]
@@ -34,16 +34,16 @@ function ApprovalChoice({ state, controller, id }: { state: EditorState; control
     setIssue('')
     void confirm({
       title: keep ? '현재 루틴 중량을 유지할까요?' : '새 중량을 승인할까요?',
-      description: <p>{keep ? '남은 승인 요청은 적용하지 않아요.' : <>{kg} kg을 지금부터 적용해요.<br />과거 수행은 유지돼요.</>}</p>,
+      description: <p>{keep ? '남은 승인 요청은 적용하지 않아요.' : <>{kg} kg을 지금부터 적용해요.<br />이전 기록은 그대로예요.</>}</p>,
       confirmLabel: keep ? '현재 중량 유지' : '중량 승인',
       onConfirm: async () => {
         const saved = await controller.resolveApproval(id, pending.map(r => r.id), keep ? 'KEEP_CURRENT' : 'REAPPROVE', kg)
-        if (!saved && !controller.getSnapshot().syncIssue) setIssue('중량 승인 요청을 진행하지 못했습니다. 연결과 현재 운동 상태를 확인해 주세요.')
+        if (!saved && !controller.getSnapshot().syncIssue) setIssue('중량 승인 요청을 진행하지 못했어요. 연결과 현재 운동 상태를 확인해 주세요.')
       },
     })
   }
   return <section className="card stack"><h3>{w.exerciseNames[id] ?? '운동 종목'} · 승인 확인 필요</h3>
-    <p>{approvalReason[pending[0]?.reason ?? ''] ?? '현재 루틴의 승인 중량을 확인해 주세요.'} 실제 수행 기록은 보존되었습니다. 아래 선택은 과거 수행의 승인 문맥을 바꾸지 않습니다.</p>
+    <p>{approvalReason[pending[0]?.reason ?? ''] ?? '현재 루틴의 승인 중량을 확인해 주세요.'} 완료한 세트는 그대로 저장돼 있어요. 여기서 선택해도 이전 기록은 바뀌지 않아요.</p>
     <Button disabled={busy} onClick={() => decide(true)}>현재 루틴 중량 유지</Button>
     {canApprove && <>
       <WeightWheelField label={w.loadSemanticsByExercise?.[id] === 'ASSISTANCE' ? '지금 다시 승인할 보조 중량' : '지금 다시 승인할 중량'} value={value} disabled={busy} loadType={source.loadType}

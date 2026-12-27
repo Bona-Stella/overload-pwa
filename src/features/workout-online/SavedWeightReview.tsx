@@ -50,7 +50,7 @@ export function SavedWeightReview({api,session,cached,readOnly,disabled,onChange
    setReadVersion(session.version)
    if (saved.version !== session.version && !awaitingHistory.current) {
     setView(null)
-    setIssue('조회 중 기록이 바뀌었습니다. 최신 기록을 다시 확인해 주세요.')
+    setIssue('조회 중 기록이 바뀌었어요. 최신 기록을 다시 확인해 주세요.')
     if (BigInt(saved.version) > BigInt(session.version)) void onChanged(saved.version)
     return
    }

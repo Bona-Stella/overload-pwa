@@ -171,7 +171,7 @@ try {
   await send('Page.reload'); await wait(() => evaluate(`document.querySelectorAll('nav button').length===4 && !!document.querySelector('[aria-label="오늘의 루틴"]')`), 'loaded home after cleanup')
   // Controlled browser-only faults exercise UI feedback; these screenshots are explicitly labelled.
   fault = 'hold'; await send('Fetch.enable', { patterns: [{ urlPattern: '*api/v1/weekly-schedule*', requestStage: 'Request' }] })
-  await click('새로고침'); await wait(() => evaluate('document.querySelector("[aria-label=홈]").innerText.includes("불러오고 있습니다")'), 'loading feedback')
+  await click('새로고침'); await wait(() => evaluate('document.querySelector("[aria-label=홈]").innerText.includes("불러오고 있어요")'), 'loading feedback')
   await screenshot('loading-injected-393')
   fault = null; for (const requestId of paused.splice(0)) await send('Fetch.continueRequest', { requestId }); await send('Fetch.disable')
   await wait(() => evaluate(`!!document.querySelector('[aria-label="오늘의 루틴"]')`), 'loading recovery')

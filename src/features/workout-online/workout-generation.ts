@@ -70,9 +70,9 @@ export function workoutGenerationEvent(event: StorageEvent, userId: string): Sco
     ? { userId, dataGeneration: event.newValue } : null
 }
 
-export function replaceReviewGeneration(scope: Scope, previous: string) {
-  if (withdrawnWorkoutAccount(scope.userId) || confirmedWorkoutGeneration(scope.userId) !== previous ||
-    localStorage.getItem(prefix + scope.userId) !== previous) return false
+/** Continues on a server that was restored to an older generation, after the device's records were discarded. */
+export function adoptWorkoutGeneration(scope: Scope, previous: string) {
+  if (withdrawnWorkoutAccount(scope.userId) || confirmedWorkoutGeneration(scope.userId) !== previous) return false
   localStorage.setItem(prefix + scope.userId, scope.dataGeneration)
   observed.set(scope.userId, scope.dataGeneration)
   return true

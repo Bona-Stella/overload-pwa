@@ -34,8 +34,8 @@ export function usePeriodDay(period?: Period | null) {
 
 const messages: Record<string, string> = {
   DELOAD_PREVIEW_STALE: '계획을 만드는 조건이 변경됐어요. 새 미리보기를 확인해 주세요.',
-  DELOAD_SOURCE_CHANGED: '원본 프리셋이 변경됐어요. 새 미리보기를 확인해 주세요.',
-  DELOAD_SOURCE_PRESET_NOT_FOUND: '선택한 원본 프리셋을 사용할 수 없어요.',
+  DELOAD_SOURCE_CHANGED: '선택한 일정이 바뀌었어요. 새 미리보기를 확인해 주세요.',
+  DELOAD_SOURCE_PRESET_NOT_FOUND: '선택한 일정을 사용할 수 없어요.',
   DELOAD_ACTIVE_PERIOD: '이미 디로딩 기간이 적용되어 있어요.',
   DELOAD_NOT_ELIGIBLE: '시작 자격이 변경됐어요. 최신 자격을 확인해 주세요.',
   DELOAD_VERSION_CONFLICT: '분석 설정이 변경됐어요. 최신 설정을 확인해 주세요.',
@@ -55,7 +55,7 @@ const messages: Record<string, string> = {
   DELOAD_PLAN_REQUIRES_POLICY: '선택한 방식으로 편성할 수 없어요. 다른 분할 또는 방식을 선택해 주세요.',
   DELOAD_EXERCISE_UNAVAILABLE: '선택한 종목 또는 장비를 이 계획에 저장할 수 없어요.',
   AWAITING_TIME_ZONE: '시간대가 확정된 뒤 계획을 확인할 수 있어요.',
-  KNOWN_UNSAVED: '이 기기의 미전송 운동과 저장 결과를 먼저 확인해 주세요.',
+  KNOWN_UNSAVED: '이 기기에 아직 저장하지 않은 운동을 먼저 확인해 주세요.',
   ACTIVE_SESSION_EXISTS: '진행 중인 운동을 먼저 종료하거나 무수행 회차를 정리해 주세요.',
   DELOAD_ACTIVITY_RECORDED: '실제 운동을 한 기간은 취소할 수 없어요. 디로딩 완료를 선택해 주세요.',
   DELOAD_AUTO_COMPLETION_DUE: '자동 완료 시점에 도달했어요. 서버의 종료 상태를 다시 확인해 주세요.',

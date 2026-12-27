@@ -596,15 +596,6 @@ async function reportReopened() {
 }
 
 /** Read-only window check used before replacing disposable review metadata. */
-export async function singleReleaseWindow() {
-  try {
-    const [worker, published] = await Promise.all([workerRegistration(), publishedRelease()])
-    if (!runningRelease(published)) return false
-    const candidate = await verifiedWorker(worker, published)
-    return !!candidate && (await askWorker(candidate, { type: 'CHECK_RELEASE_WINDOW', id: published.id })).id === published.id
-  } catch { return false }
-}
-
 export async function applyUpdate(checkSafety: SafetyCheck, recoveryOptions?: RecoveryOptions, automatic = false): Promise<UpdateBlock | undefined> {
   if (!appVersion || state.applying || state.cooperating || workoutHandoff || !state.policy) return
   if (checking) await checking

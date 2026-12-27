@@ -17,7 +17,7 @@ import styles from './Deload.module.css'
 
 const descriptions = {
   KEEP: '선택한 원본의 운동 요일·분할 방식 유지 · 운동량만 감소',
-  FREE: '정해진 운동 일정 없이 원하는 날 자유롭게 운동을 구성합니다.',
+  FREE: '정해진 운동 일정 없이 원하는 날 자유롭게 운동을 구성해요.',
   REST: '7일간 운동 계획 없이 휴식',
 } as const
 

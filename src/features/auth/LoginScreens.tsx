@@ -57,7 +57,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
   const verifyWait = Math.max(0, Math.ceil(((state.verifyAt ?? 0) - clock) / 1000))
   const remaining = challenge ? Math.max(0, Math.ceil((challenge.expiresAt - clock) / 1000)) : 0
   const codeDisabled = busy || !challenge || challenge.verificationUnavailable || remaining === 0 || verifyWait > 0
-  const issuanceOnly = resend > 0 && verifyWait === 0 && state.issue?.code === 'OTP_RATE_LIMITED'
+  const issuanceOnly = resend > 0 && verifyWait === 0 && state.issue?.code === 'OTP_RATE_LIMITED' && !state.issue.limitedUntil
   const feedback = issuanceOnly ? { ...state, issue: null } : state
   const submitDisabled = challenge ? codeDisabled || code.length !== 6 :
     busy || !demo && resend > 0 || !signup?.link && (!nativeEmailValid || !isLoginEmail(email.trim()))
@@ -88,11 +88,11 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
       </div> : signup ? <div className={styles.otpIntro}>
         <h1>{signup.link ? '기존 계정이 있어요' : '이메일을 인증해 주세요'}</h1>
         <p id="auth-eligibility">{signup.link ? '이메일 인증을 완료하면 기존 운동 기록을 유지하면서 Google로도 로그인할 수 있어요.'
-          : '로그인에 사용할 이메일을 입력해 주세요. 이미 가입한 주소라면 인증 후 그 계정에 Google을 연결합니다.'}</p>
+          : '로그인에 사용할 이메일을 입력해 주세요. 이미 가입한 주소라면 인증 후 그 계정에 Google을 연결해요.'}</p>
         {signup.link && <p className={styles.address}>{signup.maskedEmail}</p>}
       </div> : <>
         {privateReview ? <p id="auth-eligibility" className={styles.eligibility}>허용된 검수 계정의 이메일로 로그인해 주세요.</p> : <>
-          <p id="auth-eligibility" className={styles.eligibility}>만 14세 이상 이용할 수 있는 무료 공개 테스트베드입니다. 운영 중 데이터가 초기화될 수 있습니다.</p>
+          <p id="auth-eligibility" className={styles.eligibility}>만 14세 이상 이용할 수 있는 무료 공개 테스트베드예요. 운영 중 데이터가 초기화될 수 있어요.</p>
           <Button shape="control" className={styles.google} pending={busy} aria-describedby="auth-eligibility" onClick={() => controller.googleLogin()}>
             <img src={googleG} width="18" height="18" alt="" />
             {state.pending === 'google' ? 'Google로 이동 중…' : 'Google로 계속하기'}
@@ -143,9 +143,9 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
       <OtpTiming id="auth-code-hint" remaining={remaining} label="유효시간" verificationUnavailable={challenge.verificationUnavailable} />
       <OtpResend seconds={resend} pending={busy} localCode={challenge.localCode}
         onRequest={() => { setCode(''); void controller.requestOtp(challenge.email) }} />
-      <p>새 코드를 요청하면 기존 코드는 사용할 수 없습니다.</p>
+      <p>새 코드를 요청하면 기존 코드는 사용할 수 없어요.</p>
     </div> : <div className={styles.legal}>
-      {privateReview ? <p>{legalLink('terms', '이용약관')}</p> : <p>{signup ? '인증코드를 요청하면' : '계속하기를 선택하면'} 만 14세 이상임을 확인하고 {legalLink('terms', '이용약관')}에 동의하게 됩니다.</p>}
+      {privateReview ? <p>{legalLink('terms', '이용약관')}</p> : <p>{signup ? '인증코드를 요청하면' : '계속하기를 선택하면'} 만 14세 이상임을 확인하고 {legalLink('terms', '이용약관')}에 동의하게 돼요.</p>}
       <p>개인정보 처리에 관한 사항은 {legalLink('privacy', '개인정보 처리방침')}을 확인해 주세요.</p>
     </div>}
   </section>

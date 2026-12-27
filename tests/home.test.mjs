@@ -139,7 +139,7 @@ test('general Home distinguishes confirmed empty routines, unapplied schedules a
   assert.match(manual, /오늘 선택한 루틴은 주간 일정에 반영되지 않아요/)
 
   const rest = render({ summaries, scheduleUnconfigured: false, schedule: { version: '1', assignments: [] } })
-  assert.match(rest, /정해진 휴식일입니다/)
+  assert.match(rest, /정해진 휴식일이에요/)
   assert.doesNotMatch(rest, /오늘 할 루틴을 선택하세요|주간 일정 설정/)
   assert.match(render({ summaries }, { selection: { override: { date, routineId: null }, setOverride() {} } }), /오늘은 휴식을 선택했어요/)
   assert.match(render({ summaries: [{ ...summaries[0], scheduleSummary: { weightExerciseCount: 0, cardioExerciseCount: 0 } }] }), /시작할 수 있는 루틴이 없어요/)
@@ -235,7 +235,7 @@ test('explicit Home re-registration offers a one-day choice and preserves the ap
     overview: { plannedDays: [{ date, status: 'REST', achievement: { displayStatus: 'REST', performedRoutine: null } }] }, presetFilter: { presets: [preset], activeId: OTHER, visit: 1 }, ...extra,
   }))
   const recovering = render()
-  assert.match(recovering, /정해진 휴식일입니다/)
+  assert.match(recovering, /정해진 휴식일이에요/)
   assert.match(recovering, /12\.23 수요일 - 휴식/)
   assert.match(recovering, /data-dropdown-label="오늘 할 루틴 선택"/)
   assert.doesNotMatch(recovering, /일정 미설정|주간 일정 설정|data-click-action="start"/)
@@ -338,7 +338,7 @@ test('the legacy Home used by DEMO keeps one setup hint and a disabled START', (
     data: { schedule: { version: '0', assignments: [] }, summaries: [], routines: new Map() },
   }))
   assert.match(html, /첫 루틴을 준비해 보세요/)
-  assert.match(html, /루틴 탭에서 운동과 주간 일정을 등록할 수 있습니다/)
+  assert.match(html, /루틴 탭에서 운동과 주간 일정을 등록할 수 있어요/)
   assert.doesNotMatch(html, /시작할 수 있는 루틴이 없어요/)
   assert.match(html, /<button[^>]*data-click-action="start"[^>]*disabled=""[^>]*>운동 시작<\/button>/)
 })

@@ -24,7 +24,7 @@ import { DeloadSettingsReview } from './DeloadSettingsReview.tsx'
 export type SettingsReviewView = 'account' | 'rest' | 'catalog' | 'alerts' | 'deload' | 'convenience' | null
 export const settingsReviewRouteKey = 'review-settings'
 export const reviewUserId = 'review'
-const reviewNote = framed ? undefined : 'UI 검토용 예시 데이터입니다.'
+const reviewNote = framed ? undefined : 'UI 검토용 예시 데이터예요.'
 const accountProviders = { email: ['email'], both: ['email', 'google'] } as const
 
 function accountExample(example: keyof typeof accountProviders): AuthState {
@@ -84,10 +84,10 @@ export function SettingsReview({ route, alerts, onAlerts, onRestExitGuard, takeR
         <option value="email">이메일만 연결</option>
         <option value="both">이메일과 Google 연결</option>
       </select></label>
-      <p className="muted small">{reviewNote} 인증과 계정 변경은 실제 앱에서 진행합니다.</p></>}
+      <p className="muted small">{reviewNote} 인증과 계정 변경은 실제 앱에서 진행해요.</p></>}
     </AccountSettings>}
     {view === 'rest' && <RestSettings settings={rest} onBack={back} onExitGuard={onRestExitGuard} review onRequest={async values => {
-      if (takeRestSaveFailure?.()) return { message: '연결을 확인하지 못했습니다. 입력을 유지하고 다시 시도해 주세요.' }
+      if (takeRestSaveFailure?.()) return { message: '연결을 확인하지 못했어요. 입력을 유지하고 다시 시도해 주세요.' }
       if (values?.rest) setRest(current => ({ ...current, rest: values.rest ?? current.rest }))
       return null
     }} />}

@@ -128,7 +128,7 @@ export class ClosedWorkoutController {
         const server = initial && (version === undefined || candidate.version !== version)
           ? await this.api.detail(this.scope, this.id, signal) : candidate
         const consistent = !history.changes || server.version === history.changes.version
-        const changed = '조회 중 기록이 바뀌었습니다. 최신 기록을 다시 확인해 주세요.'
+        const changed = '조회 중 기록이 바뀌었어요. 최신 기록을 다시 확인해 주세요.'
         if (server.status === 'ACTIVE'
           || olderRecordVersion(server.version, this.state.minimumVersion))
           throw new WorkoutApiError('RESPONSE_INVALID')
@@ -167,7 +167,7 @@ export class ClosedWorkoutController {
       case 'records': return this.api.records(this.scope, this.id, write.body, this.abort.signal)
       case 'delete': return this.api.deleteSession(this.scope, this.id, write.body.expectedVersion, this.abort.signal)
       case 'approval':
-        if (this.state.server?.initialPlan.routineId === null) this.conflict('디로딩 기록에는 공식 중량을 승인할 수 없습니다.')
+        if (this.state.server?.initialPlan.routineId === null) this.conflict('디로딩 기록에는 공식 중량을 승인할 수 없어요.')
         return this.api.resolveClosed(this.scope, this.id, write.body, this.abort.signal)
     }
   }
@@ -198,7 +198,7 @@ export class ClosedWorkoutController {
     if (this.state.pending?.status === 'PENDING') { this.set({ issue: '먼저 이전 변경의 저장 결과를 확인해 주세요.' }); return false }
     this.set({ busy: true, issue: null, notice: '' })
     try {
-      if (input.body.expectedVersion !== this.state.server.version) this.conflict('화면의 기록이 바뀌었습니다. 다시 확인해 주세요.')
+      if (input.body.expectedVersion !== this.state.server.version) this.conflict('화면의 기록이 바뀌었어요. 다시 확인해 주세요.')
       const write: ClosedWrite = { ...this.scope, sessionId: this.id, ...(this.demoDeviceId && { demoDeviceId: this.demoDeviceId }), ...input, requestJson: JSON.stringify(input.body), status: 'PENDING' }
       await this.store.saveClosedWrite(write, this.state.pending, this.canWrite)
       if (!this.canWrite()) return false
@@ -214,7 +214,7 @@ export class ClosedWorkoutController {
       if (!this.canWrite()) return null
       const current = review.current.find(item => item.sessionExerciseId === exerciseId)
       if (review.version !== expectedVersion || this.state.server?.version !== expectedVersion || review.routineVersion === null || current?.approvedWeightKg == null)
-        this.conflict('원래 루틴 배치를 확인할 수 없습니다. 현재 중량 유지를 선택해 주세요.')
+        this.conflict('원래 루틴에서 이 운동을 찾을 수 없어요. 현재 중량 유지를 선택해 주세요.')
       return { routineVersion: review.routineVersion, weight: current.approvedWeightKg, eventId: current.approvalEventId }
     } catch (error) { this.failure(error); return null }
   }
@@ -222,7 +222,7 @@ export class ClosedWorkoutController {
     if (this.state.busy || !this.canWrite() || !this.state.server || this.state.server.initialPlan.routineId === null) return false
     const server = this.state.server
     try {
-      if (server.version !== expectedVersion) this.conflict('화면의 기록이 바뀌었습니다. 최신 기록을 확인하고 다시 선택해 주세요.')
+      if (server.version !== expectedVersion) this.conflict('화면의 기록이 바뀌었어요. 최신 기록을 확인하고 다시 선택해 주세요.')
       const basis = closedPendingApprovals(server).find(item => item.sessionExerciseId === exerciseId)
       if (!basis) return false
       const common = { dataGeneration: this.scope.dataGeneration, expectedVersion: server.version, sessionExerciseId: exerciseId,
@@ -244,7 +244,7 @@ export class ClosedWorkoutController {
       const server = this.state.server
       if (!this.state.changes || this.state.changesIssue) this.conflict('변경 이력을 먼저 다시 확인해 주세요.')
       if (!server || server.deletedAt || server.version !== pending.body.expectedVersion) {
-        this.conflict('기록이 바뀌었습니다. 최신 기록과 변경 이력을 확인한 뒤 다시 선택해 주세요.')
+        this.conflict('기록이 바뀌었어요. 최신 기록과 변경 이력을 확인한 뒤 다시 선택해 주세요.')
       }
       await this.send(pending)
     } catch (error) { this.failure(error) } finally { this.set({ busy: false }) }

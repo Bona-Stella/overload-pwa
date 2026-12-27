@@ -57,7 +57,7 @@ function HomePlaceholder({ area }: { area: 'today' | 'week' | 'recent' | 'choose
   return <div className={styles.placeholder} data-loading-skeleton={`home-${area}`} aria-hidden="true"><span />{area === 'today' && <><span /><span /></>}</div>
 }
 
-export function HomeStartup({ label = '홈 정보를 확인하는 중입니다.' }: { label?: string }) {
+export function HomeStartup({ label = '홈 정보를 확인하고 있어요.' }: { label?: string }) {
   return <section className={styles.home} aria-label="홈" aria-busy="true">
     <span role="status" className="sr-only">{label}</span>
     <HomeHeader />
@@ -114,7 +114,7 @@ type Props = {
   refreshKey: string; active: Session | null; sharedWorkoutBusy?: boolean; attempt: boolean; busy: boolean; localReady: boolean; localIssue?: string; issue: string | null;
   progress?: ActiveWorkoutProgress
   action?: 'start' | 'retry' | 'resume' | null
-  startUnconfirmed?: boolean
+  startUnconfirmed?: boolean; onCancelStart?: () => void; cancellingStart?: boolean
   issueDetails?: OnlineState['issueDetails']; retryAt?: number
   startIssueTone?: 'warning'
   onStart: (routine: Routine) => Promise<void>; onResume: () => void; onRetry: () => void; onNavigate: (tab: AppTab) => void;
@@ -435,7 +435,7 @@ type HomeViewData = Pick<HomeData, 'summaries' | 'routines'> & Partial<Pick<Home
   unavailable?: string[]
 }
 
-type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutBusy' | 'localReady' | 'localIssue' | 'issue' | 'issueDetails' | 'retryAt' | 'startUnconfirmed' | 'startIssueTone' | 'onStart' | 'onResume' | 'onRetry' | 'onNavigate' | 'onHistory' | 'onOpen' | 'onOpenRoutine' | 'routineRefreshes' | 'onRetryRoutineRefresh' | 'regularSetup' | 'scheduleRecheck' | 'deloadBlocked'> & {
+type HomeViewProps = Pick<Props, 'action' | 'attempt' | 'busy' | 'sharedWorkoutBusy' | 'localReady' | 'localIssue' | 'issue' | 'issueDetails' | 'retryAt' | 'startUnconfirmed' | 'onCancelStart' | 'cancellingStart' | 'startIssueTone' | 'onStart' | 'onResume' | 'onRetry' | 'onNavigate' | 'onHistory' | 'onOpen' | 'onOpenRoutine' | 'routineRefreshes' | 'onRetryRoutineRefresh' | 'regularSetup' | 'scheduleRecheck' | 'deloadBlocked'> & {
   refreshIssue?: string
   feedbackVisible?: boolean
   active: Pick<Session, 'initialPlan'> | null
@@ -681,9 +681,9 @@ export function HomeView(props: HomeViewProps) {
     ? '오늘은 주간 일정의 휴식일이에요.' : '운동 기록은 기록 탭에서 확인할 수 있어요.' }
     : completedCard ? { title: '오늘의 운동을 완료했어요', description: '운동 기록은 기록 탭에서 확인할 수 있어요.' }
     : restDay ? { title: '오늘은 쉬어가는 날', description: recommendRest ? '오늘까지 휴식을 권장해요.'
-      : props.temporary && restSelected ? '오늘은 운동하지 않고 쉬어갑니다.'
-      : setup && restSelected ? '오늘은 휴식을 선택했어요. 다른 루틴을 선택할 수 있습니다.'
-      : props.temporary?.restDescription ?? '정해진 휴식일입니다. 다른 루틴을 선택할 수 있습니다.' } : null
+      : props.temporary && restSelected ? '오늘은 운동하지 않고 쉬어가요.'
+      : setup && restSelected ? '오늘은 휴식을 선택했어요. 다른 루틴을 선택할 수 있어요.'
+      : props.temporary?.restDescription ?? '정해진 휴식일이에요. 다른 루틴을 선택할 수 있어요.' } : null
   return <section ref={home} className={styles.home} aria-label={props.temporary ? '디로딩 홈' : '홈'}>
     <HomeHeader>{props.header}</HomeHeader>
     {props.headerActions}
@@ -702,9 +702,9 @@ export function HomeView(props: HomeViewProps) {
           </div> : <h2>{chosen?.name ?? chosenSummary?.name ?? (chosenId ? '루틴 확인 필요'
             : chooseToday ? '오늘 할 루틴을 선택하세요' : setup && !emptyRoutines ? '오늘의 루틴이 없어요' : '첫 루틴을 준비해 보세요')}</h2>}
           {showPlan && (chosen ? <RoutinePlan routine={chosen} /> : props.detailPending ? <HomePlaceholder area="today" />
-            : <p className={showRoutineGuide ? `muted small ${styles.routineGuideDescription}` : 'muted small'}>{chosenId ? '이 루틴의 최신 구성을 확인하지 못했습니다. 새로고침하거나 다른 루틴을 선택하세요.'
+            : <p className={showRoutineGuide ? `muted small ${styles.routineGuideDescription}` : 'muted small'}>{chosenId ? '이 루틴의 최신 구성을 확인하지 못했어요. 새로고침하거나 다른 루틴을 선택하세요.'
             : emptyRoutines ? '나의 운동 종목과 목표를 등록하고 운동을 시작해 보세요.'
-            : chooseToday ? '주간 일정 없이도 원하는 루틴으로 운동할 수 있어요.' : '루틴 탭에서 운동과 주간 일정을 등록할 수 있습니다.'}</p>)}
+            : chooseToday ? '주간 일정 없이도 원하는 루틴으로 운동할 수 있어요.' : '루틴 탭에서 운동과 주간 일정을 등록할 수 있어요.'}</p>)}
           {setup && offerFirstRoutine && <div className={styles.setupActions}>
             <Button variant="primary" data-home-setup-target="create" disabled={setupBlocked} onClick={event => setup.create(event.currentTarget)}>루틴 만들기</Button>
             <Button disabled={setupBlocked} onClick={event => setup.importFile(event.currentTarget)}>루틴 가져오기</Button>
@@ -729,13 +729,15 @@ export function HomeView(props: HomeViewProps) {
         pending={startPending} disabled={waitingToRetry || startDisabled && !startPending}
         onClick={() => { if (props.attempt) props.onRetry(); else if (chosen) void props.onStart(chosen) }}>
         {startLabel}</Button>}
+      {props.attempt && !props.active && !props.sharedWorkoutBusy && !checkingStart && props.onCancelStart &&
+        <Button loading={props.cancellingStart} disabled={props.busy && !props.cancellingStart} onClick={props.onCancelStart}>시작 취소</Button>}
       {props.feedbackVisible !== false && !checkingStart && <ErrorDetails details={props.issueDetails} />}
       {waitingToRetry && !active && <p className="muted small">안내된 대기 시간이 지나면 다시 확인할 수 있어요.</p>}
       {!props.hideChooser && !offerFirstRoutine && !setupReadFailed && (data && !checkingSetup && !checkingRecord ? <ConnectedDropdown className={guideRoutineChoice || chooseAfterRecord ? styles.setupChooser : undefined} label={guideRoutineChoice || chooseAfterRecord ? '오늘 할 루틴 선택' : '오늘만 다른 루틴 선택'}>{close => {
         const restOption = <button className={dropdown.item} data-dropdown-item data-description data-rest-option type="button" aria-pressed={restSelected || !!props.temporary && !chosenId} disabled={chooserLocked}
           data-button-pending={props.updatingPlan || undefined}
           onClick={() => { setStartCueRoutine(null); setOverride({ date: today, routineId: null }); close() }}>
-          <span className={styles.choiceTitle}><strong className={optionText.title}>휴식</strong></span><small className={optionText.description}>오늘은 운동하지 않고 쉬어갑니다.</small>
+          <span className={styles.choiceTitle}><strong className={optionText.title}>휴식</strong></span><small className={optionText.description}>오늘은 운동하지 않고 쉬어가요.</small>
         </button>
         return <div className={styles.chooserContent}>
         {presetFilter && <div className={`${filterStyles.strip} ${styles.choiceFilters}`} role="group" aria-label="루틴 일정 필터">
@@ -806,7 +808,7 @@ export function HomeView(props: HomeViewProps) {
         {(props.recentRows ?? data?.recentRows)?.length === 0 && <EmptyState icon={<FeedbackIcon name="record" size={24} />} title="아직 운동 기록이 없어요" />}
         {(props.recentRows ?? data?.recentRows)?.map(item => <RecentWorkout key={item.id} row={item} onOpen={props.onOpen} />)}
         {recentError && <ContentError title="최근 운동을 불러오지 못했어요." action={!homeError && !weekError && refresh} />}
-        {props.showHttpNote && <p className={styles.httpNote}>HTTP에서는 홈·로그인·기록을 검토할 수 있습니다. 운동 편집은 PC localhost 또는 HTTPS에서, 설치형 PWA는 별도 HTTPS 빌드에서 확인하세요.</p>}
+        {props.showHttpNote && <p className={styles.httpNote}>HTTP에서는 홈·로그인·기록을 검토할 수 있어요. 운동 편집은 PC localhost 또는 HTTPS에서, 설치형 PWA는 별도 HTTPS 빌드에서 확인하세요.</p>}
       </section>
     <Toast toast={feedback.toast ?? recovery.toast ?? routineRecovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.toast ? recovery.dismiss : routineRecovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </section>

@@ -19,7 +19,7 @@ import styles from './SupportSettings.module.css'
 
 type SupportDocument = '자주 묻는 질문' | '사용법' | '업데이트 내역'
 
-export function SupportSettings({ onBack, onNotices }: { onBack: () => void; onNotices?: React.MouseEventHandler<HTMLButtonElement> }) {
+export function SupportSettings({ onBack }: { onBack: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const [documentTitle, setDocumentTitle] = useState<SupportDocument>()
   const sender = useInquirySender()
@@ -85,15 +85,14 @@ export function SupportSettings({ onBack, onNotices }: { onBack: () => void; onN
     <section className={styles.group} aria-labelledby="support-help-heading">
       <h2 id="support-help-heading">도움말</h2>
       <Card className={settings.rows}>
-        <SettingsRow icon="support" title="자주 묻는 질문" description="계정, 운동 기록과 동기화" onClick={() => setDocumentTitle('자주 묻는 질문')} wrapDescription />
+        <SettingsRow icon="support" title="자주 묻는 질문" description="계정과 운동 기록" onClick={() => setDocumentTitle('자주 묻는 질문')} wrapDescription />
         <SettingsRow icon="book" title="사용법" description="루틴 설정부터 운동 기록과 업데이트까지" onClick={() => setDocumentTitle('사용법')} wrapDescription />
       </Card>
     </section>
     <section className={styles.group} aria-labelledby="support-info-heading">
       <h2 id="support-info-heading">서비스 정보</h2>
       <Card className={settings.rows}>
-        {onNotices && <SettingsRow icon="bell" title="공지사항" description="서비스 운영 안내" onClick={onNotices} wrapDescription />}
-        <SettingsRow icon="book" title="오픈소스 라이선스" ref={licenseButton} description="서드파티 저작권 및 이용 조건"
+        <SettingsRow icon="book" title="오픈소스 라이선스" ref={licenseButton} description="앱에 사용한 오픈소스와 이용 조건"
           onClick={() => licenses ? setLicensePage({}) : void loadLicenses(true)} />
         {licenseFailed && <StatusNotice error>라이선스를 불러오지 못했어요.</StatusNotice>}
         <SettingsRow icon="info" title="업데이트 내역" description="버전별 변경사항" onClick={() => setDocumentTitle('업데이트 내역')} wrapDescription />

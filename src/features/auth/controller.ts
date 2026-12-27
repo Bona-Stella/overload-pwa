@@ -20,7 +20,7 @@ import { suspensionReason } from './suspension.ts'
 import type { SuspensionReason } from './suspension.ts'
 import type { InquiryRequest } from '../support/inquiry.ts'
 
-export type AuthIssue = { code: string; message: string; tone?: 'warning'; details?: ErrorDetailsData; retryAt?: number; suspension?: SuspensionReason }
+export type AuthIssue = { code: string; message: string; tone?: 'warning'; details?: ErrorDetailsData; retryAt?: number; limitedUntil?: number; suspension?: SuspensionReason }
 export type AuthState = {
   status: 'checking' | 'anonymous' | 'authenticated' | 'unavailable'
   userId: string | null
@@ -48,7 +48,7 @@ export type AuthState = {
 }
 export type WithdrawalResult = { kind: 'confirmed' } | { kind: 'rejected'; code: string }
   | { kind: 'unconfirmed'; sameAccount: boolean }
-const demoExpiredNotice = '데모 이용 시간이 종료됐어요. 진행 중이던 운동은 서버에 저장된 기록까지만 남아요.'
+export const demoExpiredNotice = '데모 이용 시간이 종료됐어요. 진행 중이던 운동은 서버에 저장된 기록까지만 남아요.'
 const demoClosedNotice = '지금은 데모를 이용할 수 없어요. 잠시 후 다시 시도하거나 다른 방법으로 로그인해 주세요.'
 const loginExpiredNotice = '로그인이 만료됐어요. 다시 로그인해 주세요.'
 const demoMarker = 'overload.auth.public-demo'
@@ -83,17 +83,17 @@ const suspendedIssue = (reason: SuspensionReason = 'OPERATIONS'): AuthIssue =>
 export function authIssue(error: unknown, messageOverride?: string): AuthIssue {
   const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
   if (e.code === 'ACCOUNT_SUSPENDED') return suspendedIssue(e.suspension)
-  let message = requestIssue(e, '요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+  let message = requestIssue(e, '요청을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.')
   if (e.status === 429 && e.requestWait) message = ''
-  else if (e.code === 'DEVICE_STORAGE') message = '이 기기의 로그인 정보를 저장하지 못했습니다. 브라우저 저장소 설정을 확인해 주세요.'
+  else if (e.code === 'DEVICE_STORAGE') message = '이 기기에 로그인 정보를 저장하지 못했어요. 브라우저의 데이터 저장 설정을 확인해 주세요.'
   else if (e.code === 'CSRF_INVALID') message = '보안 확인 시간이 지났어요. 한 번 더 눌러 주세요.'
-  else if (e.code === 'OTP_INVALID') message = '코드가 맞지 않거나 만료됐습니다. 받은 메일과 유효시간을 확인해 주세요.'
+  else if (e.code === 'OTP_INVALID') message = '코드가 맞지 않거나 만료됐어요. 받은 메일과 유효시간을 확인해 주세요.'
   else if (e.status === 429) message = '지금은 더 요청할 수 없어요. 안내된 시간이 지난 뒤 다시 시도해 주세요.'
-  else if (e.code === 'CODE_EXPIRED') message = '코드가 만료됐습니다. 재발송 가능 시간을 확인해 새 코드를 요청해 주세요.'
-  else if (e.code === 'GOOGLE_FAILED') message = 'Google 로그인을 완료하지 못했습니다. 다시 시도해 주세요.'
+  else if (e.code === 'CODE_EXPIRED') message = '코드가 만료됐어요. 재발송 가능 시간을 확인해 새 코드를 요청해 주세요.'
+  else if (e.code === 'GOOGLE_FAILED') message = 'Google 로그인을 완료하지 못했어요. 다시 시도해 주세요.'
   else if (e.code === 'GOOGLE_NOT_CONFIRMED') message = 'Google 로그인 결과를 확인하지 못했어요. 다시 로그인해 주세요.'
   else if (e.code === 'SIGNUP_DOCUMENTS_REQUIRED') message = '최신 앱에서 가입 안내를 확인한 뒤 다시 시작해 주세요.'
-  else if (e.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED') message = '최근 10분 이내의 이메일 소유 확인이 필요합니다. 이메일로 재인증한 뒤 다시 시도해 주세요.'
+  else if (e.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED') message = '이메일을 다시 확인한 뒤 10분 안에 시도해 주세요.'
   else if (e.code === 'EMAIL_UNAVAILABLE') message = '이 주소는 사용할 수 없어요. 다른 이메일을 입력해 주세요.'
   else if (e.code === 'GOOGLE_SIGNUP_EXPIRED') message = '인증이 만료됐어요. Google 로그인을 다시 시작해 주세요.'
   else if (e.code === 'EMAIL_UNCHANGED') message = '현재 주소와 같은 이메일이에요.'
@@ -101,8 +101,8 @@ export function authIssue(error: unknown, messageOverride?: string): AuthIssue {
   else if (e.code === 'REVIEW_ACCOUNT_ONLY') message = '이 검수 환경에서는 지정된 검수 계정으로만 이메일 로그인을 요청할 수 있어요.'
   else if (e.code === 'OTP_UNAVAILABLE') message = '지금은 이메일 인증을 완료할 수 없어요. 잠시 후 다시 시도해 주세요.'
   else if (e.code === 'EMAIL_LOGIN_UNAVAILABLE') message = '현재 이메일 로그인을 사용할 수 없어요. 기존 로그인 수단을 유지해요.'
-  else if (e.code === 'IDENTITY_ALREADY_OWNED') message = '이 로그인 수단은 이미 다른 계정에 연결되어 있습니다. 계정은 자동으로 합쳐지지 않습니다.'
-  else if (e.code === 'LAST_LOGIN_IDENTITY') message = '마지막으로 사용할 수 있는 로그인 수단은 해제할 수 없습니다. 다른 로그인 수단을 먼저 연결해 주세요.'
+  else if (e.code === 'IDENTITY_ALREADY_OWNED') message = '이 로그인 수단은 이미 다른 계정에 연결되어 있어요. 계정은 자동으로 합쳐지지 않아요.'
+  else if (e.code === 'LAST_LOGIN_IDENTITY') message = '마지막으로 사용할 수 있는 로그인 수단은 해제할 수 없어요. 다른 로그인 수단을 먼저 연결해 주세요.'
   else if (e.code === 'IDENTITY_NOT_FOUND') message = '해제할 로그인 수단을 찾지 못했어요. 계정 정보를 다시 확인해 주세요.'
   else if (e.code === 'IDENTITY_AMBIGUOUS') message = '같은 종류의 로그인 수단이 여러 개라 해제할 수 없어요. 고객지원으로 문의해 주세요.'
   else if (e.code === 'IDENTITY_CHANGE_SUPERSEDED') message = '로그인 수단이 먼저 변경되어 이 요청을 처리하지 못했어요. 현재 상태를 확인한 뒤 다시 시도해 주세요.'
@@ -113,6 +113,14 @@ export function authIssue(error: unknown, messageOverride?: string): AuthIssue {
   else if (e.code === 'SESSION_CHANGED') message = '계정 상태가 바뀌었어요. 로그인 상태를 다시 확인해 주세요.'
   message = messageOverride ?? message
   return { code: e.code, message, details: message ? errorDetails(message, e, 'auth') : undefined, retryAt: retryAt(e) }
+}
+
+/** The demo limit is separate from the email code limit, so it must not hold back an email login. */
+export function demoLoginIssue(error: unknown): AuthIssue {
+  if (!(error instanceof AuthError) || error.status !== 429) return authIssue(error)
+  const limitedUntil = retryAt(error)
+  return limitedUntil ? { ...authIssue(error, ''), limitedUntil }
+    : authIssue(error, '지금은 더 요청할 수 없어요. 잠시 후 다시 시도해 주세요.')
 }
 
 /** The server ended this DEMO login because DEMO itself is closed. */
@@ -274,7 +282,7 @@ export class AuthController {
         if (flow === 'link-failed') this.set({ issue: authIssue(new AuthError('GOOGLE_LINK_FAILED')) })
         if (flow === 'link-complete') {
           if (!this.state.account.identities.some(identity => identity.provider === 'google')) this.set({ issue: authIssue(new AuthError('GOOGLE_LINK_NOT_CONFIRMED')) })
-          else this.accountSucceeded('Google 로그인 수단 연결을 확인했습니다.')
+          else this.accountSucceeded('Google 로그인 수단 연결을 확인했어요.')
         }
       }
     }
@@ -308,7 +316,7 @@ export class AuthController {
       const result = await this.api.requestOtp(address, signup)
       this.set({ challenge: { id: result.challengeId, email: address, expiresAt: issuedAt + 300_000, localCode: result.localCode },
         ...this.otpResend(result),
-        notice: result.localCode ? '' : '인증코드를 보냈습니다. 메일함을 확인해 주세요.' })
+        notice: result.localCode ? '' : '인증코드를 보냈어요. 메일함을 확인해 주세요.' })
     } catch (error) {
       if (signup && error instanceof AuthError && error.code === 'GOOGLE_SIGNUP_EXPIRED') {
         this.set({ signup: undefined, challenge: null, issue: authIssue(error), notice: '' })
@@ -357,7 +365,7 @@ export class AuthController {
       await this.api.loginPublicDemo(publicDemoEmail)
       await this.confirmEmailSession(generation, true)
     } catch (error) {
-      this.set({ issue: authIssue(error) })
+      this.set({ issue: demoLoginIssue(error) })
       if (error instanceof AuthError && error.code === 'LOGOUT_REQUIRED') {
         await this.recoverSession()
       } else if (error instanceof AuthError && ['NETWORK', 'TIMEOUT', 'RESPONSE_INVALID'].includes(error.code)) {
@@ -905,7 +913,7 @@ export class AuthController {
       await this.owner(expected, generation)
       this.accountPatch({ contact, challenge: { id: result.challengeId,
         expiresAt: started + 300_000, localCode: result.localCode }, ...resend }, {
-        issue: null, notice: result.localCode ? '서버에 설정한 6자리 테스트 코드를 입력해 주세요.' : '인증코드를 보냈습니다. 메일함을 확인해 주세요.',
+        issue: null, notice: result.localCode ? '서버에 설정한 6자리 테스트 코드를 입력해 주세요.' : '인증코드를 보냈어요. 메일함을 확인해 주세요.',
       })
     } catch (error) {
       this.accountPatch({ challenge: account.challenge && invalidatesIssuedCode(error)
@@ -994,7 +1002,7 @@ export class AuthController {
         action: challenge.changeEmail ? undefined : this.state.account.action }, { issue: null })
       if (!challenge.changeEmail) startLink = account.action === 'link' && this.state.account.action === 'link' && this.state.accountOpen
       this.accountSucceeded(challenge.changeEmail ? '이메일을 변경했어요.' :
-        '이메일 재인증을 완료했습니다.')
+        '이메일 재인증을 완료했어요.')
       return true
     } catch (error) {
       const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')

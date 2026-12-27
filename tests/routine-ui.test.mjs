@@ -1038,7 +1038,7 @@ test('routine UI preserves individual edits and supports weekly views, compact c
     }
     await maxReps('2')
     await click('변경 사항 저장')
-    assert.match(await evaluate(`document.querySelector('form [role="alert"]').textContent`),/최소 반복 수는 최대 반복 수를 넘을 수 없습니다/)
+    assert.match(await evaluate(`document.querySelector('form [role="alert"]').textContent`),/최소 반복 수는 최대 반복 수를 넘을 수 없어요/)
     await maxReps('10')
     await tap(setting(1)+'[aria-label$=" 증가"]')
     await click('변경 사항 저장');assert.equal(await evaluate('window.ui.saved.length'),0)

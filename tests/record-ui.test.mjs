@@ -113,7 +113,7 @@ test('approval UI presents drafts and disabled server action, without invoking a
   const result=html(WeightReview,{weights})
   assert.match(result,/<h2\b[^>]*>중량 변경 검토 사항<\/h2>/);assert.match(result,/>95kg<\/span>.*→.*data-approval-direction="increase"><strong>100kg/)
   assert.match(result,/<button(?=[^>]*\bdisabled="")[^>]*>전체 승인</)
-  assert.match(result,/공식 승인 중량은 저장되지 않습니다/)
+  assert.match(result,/고친 중량은 저장되지 않아요/)
 })
 test('changed combination is excluded in the display while same-combination extra exercise preserves original eligibility',()=>{
   const s=session({status:'FINISHED'}),before=structuredClone(s)

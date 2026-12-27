@@ -396,7 +396,7 @@ try {
     assert(await localDevice(shared) !== replacement)
     const sharedView = await deviceScreen(shared, view => view.text.includes('현재 운동은 읽기 전용'))
     assert(!sharedView.current && sharedView.othersDisabled)
-    assert.match(sharedView.text, /현재 기기를 확인할 수 없습니다/)
+    assert.match(sharedView.text, /현재 기기를 확인할 수 없어요/)
     assert.match(sharedView.text, /현재 운동은 읽기 전용/)
     assert((await api(shared, 'GET', '/api/v1/workout-sessions/active', 200)).session.writerEpoch === workout.writerEpoch)
     await assertListed(shared, 2, replacement)
@@ -411,7 +411,7 @@ try {
   if (r01) {
     const before = await deviceScreen(a, view => view.text.includes('현재 운동은 읽기 전용'), true)
     assert(!before.current && before.othersDisabled)
-    assert.match(before.text, /현재 기기를 확인할 수 없습니다/)
+    assert.match(before.text, /현재 기기를 확인할 수 없어요/)
     assert.match(before.text, /현재 운동은 읽기 전용/)
     await a.send('Page.navigate', { url: origin(port) + '/' })
   }
@@ -437,7 +437,7 @@ try {
   if (r01) {
     const after = await deviceScreen(a, view => view.text.includes('이 기기에서 운동 진행 중'))
     assert(!after.current && after.othersDisabled)
-    assert.match(after.text, /현재 기기를 확인할 수 없습니다/)
+    assert.match(after.text, /현재 기기를 확인할 수 없어요/)
     assert.match(after.text, /이 기기에서 운동 진행 중/)
     assert.doesNotMatch(after.text, /현재 운동은 읽기 전용/)
     // Fixture a completed local set through the existing workout model and exact snapshot serializer.

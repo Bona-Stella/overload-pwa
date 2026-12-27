@@ -68,7 +68,7 @@ export function createWorkoutExample(example: WorkoutExample) {
   let offline = example === 'offline', readFailed = false, failedWrite = false, openFailure = example === 'open-error'
   let snapshotFault: 'none' | 'reject' | 'once' = 'none'
   let lostSnapshots = 0, failReadAfterSnapshot = false, failNextRead = false
-  let finishFault: 'none' | 'lost' | 'reject' = 'none'
+  let finishFault: 'none' | 'lost' | 'reject' | 'reject-record' = 'none'
   let release: (() => void) | undefined, hold: Promise<void> | undefined
   let deliveryRelease: (() => void) | undefined, deliveryHold: Promise<void> | undefined
   let summaryFault = false, assessmentFault = example === 'assessment'
@@ -113,6 +113,7 @@ export function createWorkoutExample(example: WorkoutExample) {
       if (deliveryHold) await deliveryHold
       if (finishFault === 'lost') unavailable()
       if (finishFault === 'reject') throw { status: 422, code: 'CLOCK_CONTEXT_INVALID' }
+      if (finishFault === 'reject-record') throw { status: 422, code: 'INVALID_SNAPSHOT' }
       const ack = acknowledged(request)
       const completionAssessment = { schemaVersion: 2 as const, ruleVersion: 'task009-completion-v1' as const,
         sessionVersion: ack.version, assessedAt: ack.snapshotSavedAt, overallWeightPlanComplete: null, exercises: [] }

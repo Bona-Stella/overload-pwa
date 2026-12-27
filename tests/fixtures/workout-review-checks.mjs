@@ -1034,7 +1034,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   assert.match(await body(),/중량 변경 검토 사항/,'banner dismissal leaves end review intact')
   await click('홈', 'ariaLabel', 'nav button')
   await click('운동 시작');await click('준비운동 완료')
-  await has('이전 유효 기준 기록');assert.match(await body(),/25kg → 30kg/)
+  await has('이전 기준 기록');assert.match(await body(),/25kg → 30kg/)
   assert.match(await evaluate('document.querySelector("[role=table]").parentElement.textContent'),/0\/3/)
   for(const w of [320,375,390,430]){await verifyWidth(w);await verifyFrameClearance('benchmark')}
   await click('운동 종료');await dialogClick('운동 종료');await has('운동 기록 요약');await click('홈', 'ariaLabel', 'nav button')
@@ -1061,7 +1061,7 @@ export async function verifyWorkoutReview({ origin, send, evaluate, wait, click,
   await click('검토 초기화')
   await set(scenario, 'workout-rest-day')
   assert.equal(await evaluate(`!!document.querySelector('[aria-label="홈"] [data-click-action="start"]')`), false)
-  await has('정해진 휴식일입니다. 다른 루틴을 선택할 수 있습니다.')
+  await has('정해진 휴식일이에요. 다른 루틴을 선택할 수 있어요.')
   await set(scenario, 'active')
   await click('운동 시작')
   await click('준비운동 완료')
@@ -1174,7 +1174,7 @@ export async function verifyCardioCompletion({ click, set, evaluate, wait, body,
     return {
       fields, twoColumns: first.y === second.y && first.width === second.width && first.x < second.x && first.y < third.y,
       secondRow: third.x === first.x && fourth.x === second.x && third.y === fourth.y,
-      editOnly: !/자동 측정 원본|자동 기록으로 복원/.test(grid.parentElement.textContent)
+      editOnly: !/자동으로 잰 시간|자동 기록으로 복원/.test(grid.parentElement.textContent)
     };
   })()`), { fields: [
     ['실제 활동 시간 (수정됨)', ['0:35'], '0:35'],

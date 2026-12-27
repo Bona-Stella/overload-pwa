@@ -105,6 +105,13 @@ test('request limit shows the exact minute and second countdown and releases res
   assert.doesNotMatch(released, /지금은 더 요청할 수 없어요|<button[^>]*disabled=""[^>]*>인증코드 재전송/)
   assert.match(released, /<button[^>]*>인증코드 재전송/)
 })
+test('a limited demo login shows the remaining time until it ends', async () => {
+  const { AuthFeedback } = await import('../src/features/auth/AuthFeedback.tsx')
+  const show = limitedUntil => renderToStaticMarkup(React.createElement(AuthFeedback, {
+    state: { issue: { code: 'OTP_RATE_LIMITED', message: '', limitedUntil }, notice: '', challenge: null } }))
+  assert.match(show(Date.now() + 600_000), /지금은 더 요청할 수 없어요\.[\s\S]*(?:10분|9분 5\d초) 후 다시 시도해 주세요/)
+  assert.doesNotMatch(show(Date.now() - 1), /더 요청할 수 없어요|다시 시도해 주세요/)
+})
 test('a stale interval tick cannot display 5:01 or a spurious 61-second resend delay', () => {
   const html = login({ ...initial, updatedAt: NOW + 500, resendAt: NOW + 60_500, challenge: { id: 'test', email: 'athlete@example.test', expiresAt: NOW + 300_500 } })
   assert.match(html, /5:00/); assert.match(html, /1분 후 재전송 가능/); assert.doesNotMatch(html, /5:01|1분 1초 후/)
@@ -136,11 +143,11 @@ test('authenticated UI is separated from demo data and identity-management previ
 })
 test('verified account success renders one common toast outside the persistent auth feedback', () => {
   const state = { ...initial, status: 'authenticated', userId: ID, updatedAt: NOW, accountOpen: true,
-    account: emptyAccount(), accountSuccess: { id: 1, message: '이메일 재인증을 완료했습니다.' } }
+    account: emptyAccount(), accountSuccess: { id: 1, message: '이메일 재인증을 완료했어요.' } }
   const html = render(state)
   assert.doesNotMatch(html, /id="auth-feedback"/)
   assert.equal([...html.matchAll(/data-tone="success"/g)].length, 1)
-  assert.match(html, /aria-hidden="true">이메일 재인증을 완료했습니다/)
+  assert.match(html, /aria-hidden="true">이메일 재인증을 완료했어요/)
   assert.doesNotMatch(render({ ...state, accountOpen: false }), /data-tone="success"/)
 })
 test('initial checking, connection failure, processing and logged-out states stay distinct', () => {
@@ -192,13 +199,13 @@ test('login device labels require the local UUID while workout ownership follows
   const matched = view(loginId, loginId)
   assert.match(matched, /aria-label="현재 로그인한 기기".*이 기기에서 운동 진행 중/s)
   const missing = view(null, null)
-  assert.match(missing, /현재 기기를 확인할 수 없습니다/)
+  assert.match(missing, /현재 기기를 확인할 수 없어요/)
   assert.doesNotMatch(missing, /aria-label="현재 로그인한 기기"|현재 운동은 읽기 전용/)
   const beforeHandoff = view(localId, loginId)
   assert.match(beforeHandoff, /현재 운동은 읽기 전용.*운동 진행 중/s)
   assert.doesNotMatch(beforeHandoff, /aria-label="현재 로그인한 기기"/)
   const afterHandoff = view(localId, localId)
-  assert.match(afterHandoff, /현재 기기를 확인할 수 없습니다.*이 기기에서 운동 진행 중/s)
+  assert.match(afterHandoff, /현재 기기를 확인할 수 없어요.*이 기기에서 운동 진행 중/s)
   assert.doesNotMatch(afterHandoff, /aria-label="현재 로그인한 기기"|현재 운동은 읽기 전용/)
   assert.match(afterHandoff, /<button\b[^>]*disabled=""[^>]*>[^<]*(?:(?!<\/button>).)*다른 기기 모두 로그아웃<\/button>/s)
 })
@@ -218,7 +225,7 @@ test('review documents show v1.0, the planned date and the current processing po
     }
   }
   assert.match(login(initial), /만 14세 이상.*무료 공개 테스트베드.*데이터가 초기화/s)
-  assert.match(login(initial), /계속하기를 선택하면.*동의하게 됩니다/s)
+  assert.match(login(initial), /계속하기를 선택하면.*동의하게 돼요/s)
 })
 
 test('WORK 19 average BPM field retains its disabled layout and hides old values', async () => {

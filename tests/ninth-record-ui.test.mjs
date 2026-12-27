@@ -91,7 +91,7 @@ test('server reasons keep missing distance and unverifiable evidence visible tog
   {sessionExerciseId:OTHER,initialSlotId:OTHER,kind:'CARDIO',status:'BELOW',reasonCodes:['DISTANCE_NOT_RECORDED','EVIDENCE_UNAVAILABLE']}
  ]
  assert.equal(achievementDisplay(s.achievement.displayStatus).kind,'missed')
- assert.deepEqual(achievementReasons(s),{[E]:['계획 세트 미수행'],[OTHER]:['거리 미기록','달성 근거 확인 불가']})
+ assert.deepEqual(achievementReasons(s),{[E]:['계획 세트 미수행'],[OTHER]:['거리 미기록','달성 여부 확인 불가']})
 })
 test('recent cards render the confirmed server verdict independently of inputs and detail availability',()=>{
  const s=mixedRecord();s.achievement.weight={planned:0,completed:0,unknown:0}
@@ -226,7 +226,7 @@ test('detail labels cardio values and shows only the confirmed time with its cor
   assert.match(html,/<dt>평균 속도<\/dt><dd><span>7\.5<\/span><small> km\/h<\/small>/)
   assert.doesNotMatch(html,/평균 심박수|125 BPM/)
   assert.match(html, corrected ? /<dt>실제 활동 시간<\/dt><dd><span data-numeric-value="modified">20:00/ : /<dt>실제 활동 시간<\/dt><dd><span>20:00/)
-  assert.doesNotMatch(html,/\(수정\)|자동 기록|자동 측정 원본/)
+  assert.doesNotMatch(html,/\(수정\)|자동 기록|자동으로 잰 시간/)
   assert.deepEqual(s,before)
  }
 })

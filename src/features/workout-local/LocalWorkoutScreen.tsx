@@ -207,10 +207,10 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   if (!state.workout) return <section hidden={!visible} className="stack" aria-label="실제 운동 로컬 기록">
     {!preparingSummary && <RecordSubpageHeader title="운동 진행" onBack={onHome} backLabel={backLabel ?? '홈으로'} backDisabled={opening} />}
     {showOpening && <LoadingSkeleton layout="workout" label="이 기기의 운동을 확인하고 있어요." />}
-    {!preparingSummary && openFailure && <><StatusNotice error>운동을 불러오지 못했습니다</StatusNotice>
-      <p>{openFailure?.preserved && <>운동 데이터는 보존되어 있습니다.<br /></>}
-        {checkFailure === 'read' ? '현재 운동 상태를 확인하지 못했습니다. 연결을 확인해 주세요.' : checkFailure === 'changed'
-          ? '운동 상태가 바뀌었습니다. 이전 화면에서 현재 운동을 확인해 주세요.' : openFailure?.kind === 'lock'
+    {!preparingSummary && openFailure && <><StatusNotice error>운동을 불러오지 못했어요</StatusNotice>
+      <p>{openFailure?.preserved && <>운동 기록은 그대로 있어요.<br /></>}
+        {checkFailure === 'read' ? '현재 운동 상태를 확인하지 못했어요. 연결을 확인해 주세요.' : checkFailure === 'changed'
+          ? '운동 상태가 바뀌었어요. 이전 화면에서 현재 운동을 확인해 주세요.' : openFailure?.kind === 'lock'
           ? '다른 탭에서 운동을 편집 중인지 확인한 뒤 다시 확인해 주세요.' : '현재 운동 상태를 다시 확인해 주세요.'}</p>
       <Button pending={opening} onClick={() => void retryOpen()}>다시 확인</Button></>}
     {permissionIssue && <StatusNotice>{permissionIssue}</StatusNotice>}
@@ -228,10 +228,10 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     localOnly && <p key="local">{offlineRestart ? <>이 기기에 남은 운동을 이어가고 있어요.<br />로그인 상태를 확인하면 서버로 전송할 수 있어요.</> : '로그인 상태를 확인하기 전까지 이 기기에 기록해요.'}</p>,
     accountIssue && <StatusNotice key="account" error>{accountIssue}</StatusNotice>,
     !state.writable && !state.issue && !state.syncIssue && state.syncStatus !== 'OTHER' && !preparingSummary && !confirmingFinish
-      && <p key="access">읽기 전용 · 편집 권한과 현재 서버 상태를 확인해 주세요.</p>,
+      && <p key="access">지금은 보기만 할 수 있어요. 운동 정보를 다시 확인해 주세요.</p>,
     permissionIssue && <p key="permission">{permissionIssue}</p>,
-    progress.failed && <div key="assessment"><p>잠정 중량 검토를 불러오지 못했어요.<br />수행 기록은 유지돼요.</p>
-      <RefreshButton loading={progress.pending} failure="잠정 중량 검토를 불러오지 못했어요." onRefresh={() => recovery.retry(progress.retry)} /></div>,
+    progress.failed && <div key="assessment"><p>중량 변경 안내를 불러오지 못했어요.<br />운동 기록은 그대로예요.</p>
+      <RefreshButton loading={progress.pending} failure="중량 변경 안내를 불러오지 못했어요." onRefresh={() => recovery.retry(progress.retry)} /></div>,
     !!(sync || editor) && (state.workout.approvalResults.some(r => r.status === 'PENDING') || !!state.workout.pendingResolution)
       && <ApprovalControls key="approval" state={state} controller={controller} />,
   ].filter(Boolean)
@@ -242,8 +242,8 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
     visible={visible} timingVisible={timingVisible} onHome={onHome} backLabel={backLabel} statusMessage={statusMessage} notices={notices} progressAssessment={progress.value}
     progressAssessmentPending={progress.pending} readRecovery={recovery}
     preparingSummary={preparingSummary} confirmingFinish={confirmingFinish} navigationIssue={navigationIssue}
-    recheckIssue={checkFailure === 'read' ? '현재 운동 상태를 확인하지 못했습니다. 연결을 확인해 주세요.' : checkFailure === 'changed'
-      ? '운동 상태가 바뀌었습니다. 현재 서버 기록을 확인해 주세요.' : undefined}
+    recheckIssue={checkFailure === 'read' ? '현재 운동 상태를 확인하지 못했어요. 연결을 확인해 주세요.' : checkFailure === 'changed'
+      ? '운동 상태가 바뀌었어요. 현재 서버 기록을 확인해 주세요.' : undefined}
     localOnly={localOnly} onReconnect={onReconnect} onRecheckSession={retryLocal ? undefined : onRecheckSession}
     onReopenLocal={onReopenLocal} retryFinish={retryFinish} reopeningLocal={opening} />
 }

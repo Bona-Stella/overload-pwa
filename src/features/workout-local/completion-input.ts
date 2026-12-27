@@ -32,10 +32,10 @@ export function cardioCompletionInput(draft: CardioDraft, kind: CardioPlan['kind
   if (activeMs > 86400000) throw new WorkoutActionError('운동 시간은 24시간 이내로 입력해 주세요.')
   const { distanceKm, measurement } = inputValue(() => actualCardioMeasurement(draft, activeMs, autoEstimate))
   if ((distanceKm !== null || measurement.actualSpeedKmh !== null) && !supportsCardioMotion(kind)) {
-    throw new WorkoutActionError('거리와 속도는 러닝머신·자전거·야외 운동에만 입력할 수 있습니다.')
+    throw new WorkoutActionError('거리와 속도는 러닝머신·자전거·야외 운동에만 입력할 수 있어요.')
   }
   if (measurement.actualInclinePercent != null && kind !== 'TREADMILL') {
-    throw new WorkoutActionError('실제 경사도는 러닝머신에만 입력할 수 있습니다.')
+    throw new WorkoutActionError('실제 경사도는 러닝머신에만 입력할 수 있어요.')
   }
   const averageBpm = averageBpmEnabled ? inputValue(() => actualAverageBpm(draft.bpm)) : null
   return { timerMs, activeMs, corrected, distanceKm, measurement, averageBpm }

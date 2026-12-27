@@ -62,7 +62,7 @@ export function displayedCardioDistance(draft: CardioMeasurementDraft, activeMs:
 export function calculatedDistance(speed: string | null, activeMs: number): string | null {
   if (speed === null || !validActiveMs(activeMs)) return null
   const numerator = scaled(decimalDraft(speed)) * BigInt(activeMs), distance = (numerator + 1800000n) / 3600000n
-  if (distance > 500000000n) throw new Error('계산 거리가 500 km를 초과했습니다.')
+  if (distance > 500000000n) throw new Error('계산 거리가 500 km를 초과했어요.')
   return decimal(distance)
 }
 // This projection serves local display and ACK verification. Requests carry measured inputs.

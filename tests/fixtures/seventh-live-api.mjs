@@ -45,7 +45,7 @@ try{
     await d.evaluate('document.querySelectorAll(".approval-item input").forEach(e=>e.click())')
     d.proxy.fault.beforeReview=true
     await d.click('전체 승인');await d.click('승인 확인','dialog[open]')
-    await waitFor(()=>d.evaluate('document.querySelector("dialog[open] [role=alert]")?.textContent.includes("승인 저장을 확인하지 못했습니다")'),'failed save is visible inside confirmation')
+    await waitFor(()=>d.evaluate('document.querySelector("dialog[open] [role=alert]")?.textContent.includes("승인한 중량이 저장됐는지 확인하지 못했어요")'),'failed save is visible inside confirmation')
     assert.equal((await api('GET',path+'/weight-review')).approvals.length,0)
     assert(await visible('[aria-label="중량 검토 카드"]'));d.proxy.fault.beforeReview=false
     await d.click('승인 확인','dialog[open]')
@@ -81,7 +81,7 @@ try{
  }
 
  await d.click('기록','nav');await waitFor(()=>visible('.recent-records .session-record-card'),'real record cache populated')
- await d.evaluate('window.__seventhLoading=[];window.__seventhObserver=new MutationObserver(()=>{if(document.querySelector(".recent-records")&&!document.querySelector(".recent-records").closest("[hidden]")&&document.querySelector(".recent-records").innerText.includes("운동 기록을 불러오는 중입니다"))window.__seventhLoading.push("loading")});window.__seventhObserver.observe(document.body,{subtree:true,childList:true,characterData:true})')
+ await d.evaluate('window.__seventhLoading=[];window.__seventhObserver=new MutationObserver(()=>{if(document.querySelector(".recent-records")&&!document.querySelector(".recent-records").closest("[hidden]")&&document.querySelector(".recent-records").innerText.includes("운동 기록을 불러오고 있어요"))window.__seventhLoading.push("loading")});window.__seventhObserver.observe(document.body,{subtree:true,childList:true,characterData:true})')
  for(let i=0;i<6;i++){await d.click('홈','nav');await d.click('기록','nav');assert(await visible('.recent-records .session-record-card'))}
  assert.deepEqual(await d.evaluate('window.__seventhObserver.disconnect();window.__seventhLoading'),[])
  report.rapidReentryWithoutLoader=true

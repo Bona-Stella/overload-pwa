@@ -883,12 +883,12 @@ async function openPresetReview(entry) {
     assert.equal(await homeTitle(), originalTitle)
     assert.equal(await hasStart(), true)
     assert.deepEqual(await optionNames(), ['휴식'])
-    assert.match(await body(), /오늘은 운동하지 않고 쉬어갑니다\./)
+    assert.match(await body(), /오늘은 운동하지 않고 쉬어가요\./)
     await chooseRest()
     assert.equal(await chooserOpen(), false)
     assert.equal(await homeTitle(), '오늘은 쉬어가는 날')
     assert.equal(await hasStart(), false)
-    assert.equal(await evaluate(`document.querySelector('[aria-label="오늘의 루틴"] p').textContent`), '정해진 휴식일입니다. 다른 루틴을 선택할 수 있습니다.')
+    assert.equal(await evaluate(`document.querySelector('[aria-label="오늘의 루틴"] p').textContent`), '정해진 휴식일이에요. 다른 루틴을 선택할 수 있어요.')
     assert.equal(await evaluate(`(() => {
       const card = document.querySelector('[aria-label="오늘의 루틴"]')
       const { top, bottom } = card.getBoundingClientRect()
@@ -949,7 +949,7 @@ async function openPresetReview(entry) {
     assert.ok(await evaluate(`(() => { const page = document.querySelector('[aria-label="주간 일정 전체 편집"]'); const help = page.querySelector('#preset-order-help'); return page.querySelector('header h1').textContent === '주간 일정 전체 편집' && !!page.querySelector('header button[aria-label="루틴으로"]') && page.querySelector('strong').textContent === '항상 1번 일정부터 시작' && !!help.querySelector('[data-feedback-icon=info]') && help.nextElementSibling.textContent.includes('변경사항 저장'); })()`))
     assert.equal(await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent==="변경사항 저장").disabled'), true)
     await click(await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent==="제외").ariaLabel'), 'ariaLabel')
-    assert.match(await body(), /최소 2개/)
+    assert.match(await body(), /2개 이상 필요/)
     assert.equal(await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent==="변경사항 저장").disabled'), true)
     await click('루틴으로', 'ariaLabel'); await audit('순환 설정 변경 폐기', 'destructive'); await click('버리기', 'textContent', 'dialog[open] button')
 
@@ -1018,7 +1018,7 @@ async function openPresetReview(entry) {
     assert.match(await body(), /진행중/)
     assert.match(await body(), /저장된 루틴 0개/)
     await click('자동 순환', 'ariaLabel')
-    await wait(async () => (await body()).includes('최소 2개'), 'minimum rotation')
+    await wait(async () => (await body()).includes('2개 이상 필요'), 'minimum rotation')
     await menu()
     assert.equal(await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent==="현재 일정 삭제").disabled'), true)
     await menu()
@@ -1049,7 +1049,7 @@ async function openPresetReview(entry) {
     }
     await click('추가 목표 설정', 'textContent', '[aria-label="유산소 1"] summary')
     await set(fault, 'network'); await click('루틴 생성')
-    await wait(async () => (await body()).includes('연결이 끊겼습니다'), 'routine creation failure')
+    await wait(async () => (await body()).includes('연결이 끊겼어요'), 'routine creation failure')
     assert.equal(await evaluate(`document.querySelector('form[aria-label="루틴 생성"] input[placeholder="나의 루틴"]').value`),createdName)
     assert.doesNotMatch(await body(), /루틴 생성 완료/)
     await click('저장 결과 확인')
@@ -1065,10 +1065,10 @@ async function openPresetReview(entry) {
     await click('배정 유무'); await click('배정 미완료')
     assert.equal(await evaluate('document.querySelector("[data-dropdown-label=\'수요일 루틴\']").dataset.value'), createdId)
     await set(fault, 'network'); await saveSchedule()
-    await wait(async () => (await body()).includes('연결이 끊겼습니다'), 'network error')
+    await wait(async () => (await body()).includes('연결이 끊겼어요'), 'network error')
     assert.equal(await evaluate('document.querySelector("[data-dropdown-label=\'월요일 루틴\']").dataset.value'), createdId)
     await set(fault, 'conflict'); await saveSchedule()
-    await wait(async () => (await body()).includes('버전이 달라졌습니다'), 'version conflict')
+    await wait(async () => (await body()).includes('버전이 달라졌어요'), 'version conflict')
     await verifyWidth(393); await verifyWidth(320)
     await click('루틴으로', 'ariaLabel', editor + ' button')
     await click('취소', 'textContent', 'dialog[open] button')
@@ -1094,7 +1094,7 @@ async function openPresetReview(entry) {
     }
     await click('편집'); await set('input[placeholder="나의 루틴"]', '시연용 수정 루틴')
     await set(fault, 'network'); await click('변경 사항 저장')
-    await wait(async () => (await body()).includes('연결이 끊겼습니다'), 'routine save failure')
+    await wait(async () => (await body()).includes('연결이 끊겼어요'), 'routine save failure')
     assert.equal(await evaluate(`document.querySelector('form[aria-label="루틴 편집"] input[placeholder="나의 루틴"]').value`), '시연용 수정 루틴')
     await click('저장 결과 확인')
     await wait(async () => (await body()).includes('시연용 수정 루틴'), 'routine edited')
@@ -1235,7 +1235,7 @@ async function openPresetReview(entry) {
     assert.match(await body(), /다른 기기에 로그인되어 있지 않아요/)
     assert.ok(await evaluate(`[...document.querySelectorAll('${devicesPage} button')].find(b=>b.textContent==='다른 기기 모두 로그아웃').disabled`))
     for (const [mode, message] of [
-      ['unknown', /현재 기기를 확인할 수 없습니다/],
+      ['unknown', /현재 기기를 확인할 수 없어요/],
       ['empty', /로그인된 기기가 없어요/],
       ['loading', /로그인된 기기를 확인하고 있어요/],
       ['error', /로그인된 기기를 불러오지 못했어요/],
@@ -1254,7 +1254,7 @@ async function openPresetReview(entry) {
     assert.equal(await evaluate('document.activeElement.querySelector("strong").textContent'), '내 계정')
     await navTo('루틴'); await set(fault, 'network'); await navTo('설정')
     await click('세트 사이 휴식', 'textContent', settingsItem + ' strong')
-    assert.match(await body(), /검토용 예시 휴식 시간입니다/)
+    assert.match(await body(), /검토용 예시 휴식 시간이에요/)
     const restPage = 'section[aria-label="세트 사이 휴식"]'
     const restSeconds = restPage + ' button[aria-label="1~5회 휴식 (초)"]'
     const openRestInput = async () => {
@@ -1352,7 +1352,7 @@ async function openPresetReview(entry) {
     await wait(() => evaluate(`document.querySelector('${restPage} dt')?.nextElementSibling.textContent.trim() === '03:30'`), 'discarded rest time draft')
     await click('편집', 'textContent', cardAction); await setRest('185')
     await click('변경 사항 저장', 'textContent', restPage + ' button')
-    assert.match(await body(), /연결을 확인하지 못했습니다. 입력을 유지/)
+    assert.match(await body(), /연결을 확인하지 못했어요. 입력을 유지/)
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(restSeconds)}).textContent`), '185')
     await click('변경 사항 저장', 'textContent', restPage + ' button')
     assert.match(await body(), /03:05/)
@@ -1465,7 +1465,7 @@ async function openPresetReview(entry) {
     assert.match(await body(), /chest supported seated cable row/)
     assert.doesNotMatch(await body(), /PULL|전면|후면\s*조회 전용/)
     await click('운동 자세 및 방법', 'textContent', 'summary')
-    assert.match(await body(), /등록된 운동 방법 정보가 없습니다/)
+    assert.match(await body(), /등록된 운동 방법 정보가 없어요/)
     await click('운동 목록으로 돌아가기', 'ariaLabel')
     await set(query, '')
     await click('유산소','textContent',group+' button')

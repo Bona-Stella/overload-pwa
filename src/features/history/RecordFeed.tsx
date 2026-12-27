@@ -34,7 +34,7 @@ import { RecordSearch } from './RecordSearch.tsx'
 import type { HistorySearch } from './RecordSearch.tsx'
 
 function RecordCardPlaceholder() {
-  return <article className={`session-record-card ${styles.recentCard}`} aria-busy="true" aria-label="운동 기록을 확인하는 중입니다.">
+  return <article className={`session-record-card ${styles.recentCard}`} aria-busy="true" aria-label="운동 기록을 확인하고 있어요.">
    <div className={styles.recentCardHeading} aria-hidden="true"><span className={styles.recordPlaceholder} style={{width:'9em'}} /><span className={styles.recentStatus}><span className={styles.recordPlaceholder} style={{width:'3em'}} /></span><span><Glyph name="next" /></span></div>
    <h4 aria-hidden="true"><span className={styles.recordPlaceholder} style={{width:'4em'}} /></h4>
    <div className={styles.recentFacts} aria-hidden="true"><span className={styles.recordPlaceholder} style={{width:'10em'}} /></div>

@@ -262,7 +262,7 @@ export function screenStability(env) {
       await pause(1100)
       const box = notice.getBoundingClientRect()
       check('F-39 previous benchmark survives elapsed time and an unsettled snapshot-version reread', [
-        watched.mounted(), notice.textContent.includes('40kg → 45kg'), notice.textContent.includes('이전 유효 기준 기록'), box.height,
+        watched.mounted(), notice.textContent.includes('40kg → 45kg'), notice.textContent.includes('이전 기준 기록'), box.height,
         footer.getBoundingClientRect().bottom,
       ], [true, true, true, bannerHeight, footerBottom])
       release(path, 'GET', failure('INTERNAL_SERVER_ERROR', 500))

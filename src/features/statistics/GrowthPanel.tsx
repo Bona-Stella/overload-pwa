@@ -84,7 +84,7 @@ function GrowthAnalysis({ controls, points, partial, zone, children }: {
       </div>
     </div>
     {children}
-    <p className="muted small">루틴별 첫 기록은 그 운동을 처음 한 날 완료한 가장 무거운 중량(보조 중량은 가장 적은 값)입니다. 이후에는 공식 승인 중량만 성장 그래프에 반영하며 일반 운동 세트와 디로딩 중량은 포함하지 않습니다.</p>
+    <p className="muted small">루틴별 첫 기록은 그 운동을 처음 한 날 완료한 가장 무거운 중량(보조 중량은 가장 적은 값)이에요. 그다음부터는 승인한 중량만 성장 그래프에 표시하고, 일반 세트와 디로딩 중량은 넣지 않아요.</p>
   </Card>
 }
 
@@ -330,13 +330,13 @@ function Selected({ exercise, api, scope, period, zone, today, refreshKey, onInv
       points={view?.points} partial={view?.next != null} zone={zone}>
       {view && <GrowthChartSection points={view.points} zone={zone} />}
       {!view && failureMessage && <ContentError embedded title={failureMessage} action={<RefreshButton loading={retrying} failure={failureMessage} onRefresh={() => recovery.retry(reload)} />} />}
-      {view?.next && <><p className="muted small">일부 승인 이력입니다. 이전 이력을 더 불러올 수 있습니다.</p>
+      {view?.next && <><p className="muted small">최근 승인 이력이에요. 이전 이력을 더 불러올 수 있어요.</p>
         {moreIssue ? <RefreshButton locked={!!queuedPeriod} loading={moreBusy} onRefresh={() => recovery.retry(() => void more())} />
           : <Button pending={!!queuedPeriod} loading={moreBusy} onClick={() => void more()}>이전 승인 더 보기</Button>}</>}
     </GrowthAnalysis>
     {view && <GrowthHistoryCard points={view.points} name={exercise.name} zone={zone} onOpen={onOpen} partial={view.next !== null} />}
     {view && failureMessage && <RefreshButton loading={retrying} onRefresh={() => recovery.retry(reload)} />}
-    <StatisticsWait pending={!view && !failureMessage} label="승인 이력을 불러오는 중입니다." />
+    <StatisticsWait pending={!view && !failureMessage} label="승인 이력을 불러오고 있어요." />
     <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </>
 }
@@ -385,7 +385,7 @@ function PreviewGrowth({ data, onOpen }: { data:RecordPreviewData; onOpen:(id:st
     <GrowthChartSection key={selected} points={points} zone="Asia/Seoul" />
   </GrowthAnalysis>
   <GrowthHistoryCard points={points} name={exercise?.name??'운동'} zone="Asia/Seoul" onOpen={onOpen} />
-  <p className="muted small">UI 검토 · 합성 승인 이력 · 실제 API와 영구 저장에 연결하지 않습니다.</p>
+  <p className="muted small">UI 검토 · 합성 승인 이력 · 실제 API와 영구 저장에 연결하지 않아요.</p>
  </>
 }
 

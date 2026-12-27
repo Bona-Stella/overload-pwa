@@ -8,7 +8,6 @@ import { RefreshButton } from '../../../src/components/common-ui/RefreshButton.t
 import { RenderBoundary } from '../../../src/diagnostics/RenderBoundary.tsx'
 import { AuthContext } from '../../../src/features/auth/context.ts'
 import { AuthSessionStatus } from '../../../src/features/auth/AuthSessionStatus.tsx'
-import { HomeView } from '../../../src/features/home/HomePanel.tsx'
 import { LocalWorkoutView } from '../../../src/features/workout-local/LocalWorkoutFlow.tsx'
 import { CombinationMemoProvider } from '../../../src/features/workout-online/CombinationMemo.tsx'
 import { WorkoutHandoff } from '../../../src/features/workout-online/WorkoutHandoff.tsx'
@@ -16,17 +15,21 @@ import appDocument from '../../../index.html?raw'
 import app from '../../../package.json'
 import { inquiryMember } from './inquiry-mock.ts'
 import { createWorkoutExample } from './front18-workout.ts'
-import { activities, exercises, manufacturers, reviewSample, routineSummary } from './routine-samples.ts'
+import { activities, exercises, manufacturers } from './routine-samples.ts'
 import { reviewSettings } from './workout-model.ts'
 import { Front18Record } from './Front18Records.tsx'
+import { DemoEndExample, KeptExample, RestoredExample, StartExample } from './RecoveryExamples.tsx'
+import { offlineStore } from '../../../src/features/workout-local/offline.ts'
 
 const reportAnswers = { 'report-sent': 'sent', 'report-retry': 'retry', 'report-soon': 'soon',
   'report-daily': 'daily', 'report-open': 'open', 'report-account': 'account' } as const
 const screens = ['internet', 'server', 'timeout', 'http-500', 'http-502', 'http-503', 'http-504', 'http-429', 'expired', 'forbidden', 'conflict',
   'editor', 'start', 'snapshot', 'finish', 'readback', 'indexeddb', 'startup', 'render', 'received', 'unconfirmed', 'no-request', 'report-guest',
+  'start-started', 'start-check-failed', 'start-expired', 'finish-refused', 'finish-refused-clock',
+  'kept', 'kept-failed', 'restored', 'restored-failed', 'render-reopen', 'demo-closed', 'demo-expired', 'demo-limited',
   ...Object.keys(reportAnswers) as (keyof typeof reportAnswers)[]] as const
 type Scenario = typeof screens[number]
-type WorkoutScenario = 'snapshot' | 'finish' | 'readback' | 'indexeddb'
+type WorkoutScenario = 'snapshot' | 'finish' | 'finish-refused' | 'finish-refused-clock' | 'readback' | 'indexeddb'
 const noop = () => {}
 
 const safeRequest = '10000000-1111-4222-8333-000000000101'
@@ -46,18 +49,28 @@ function fixtureDetails(title: string, component: Parameters<typeof errorDetails
     buildVersion: app.version, releaseId }
 }
 
+// The real check reads IndexedDB. Here nothing is unsent, so the app may be opened again.
+if (new URLSearchParams(location.search).get('errorFrame') === 'render-reopen') offlineStore.hasProtectedUpdateData = async () => false
+
+const startTitle = '운동 시작 상태를 확인하지 못했어요.'
+const startDetails = fixtureDetails(startTitle)
+
 /** Shows the product screen for one error. The catalog lists every address. */
 export default function ErrorUxPreview() {
   const requested = new URLSearchParams(location.search).get('errorFrame')
   const scenario = screens.find(value => value === requested)
   switch (scenario) {
     case undefined: return null
-    case 'start': return <StartExample />
-    case 'snapshot': case 'finish': case 'readback': case 'indexeddb':
+    case 'start': case 'start-started': case 'start-check-failed': case 'start-expired':
+      return <StartExample scenario={scenario} title={startTitle} details={startDetails} />
+    case 'kept': case 'kept-failed': return <KeptExample failed={scenario === 'kept-failed'} />
+    case 'restored': case 'restored-failed': return <RestoredExample failed={scenario === 'restored-failed'} />
+    case 'demo-closed': case 'demo-expired': case 'demo-limited': return <DemoEndExample scenario={scenario} />
+    case 'snapshot': case 'finish': case 'finish-refused': case 'finish-refused-clock': case 'readback': case 'indexeddb':
       return <WorkoutExample scenario={scenario} />
     case 'editor': return <EditorExample />
     case 'startup': return <StartupExample />
-    case 'render': return <RenderBoundary><RenderFailureExample /></RenderBoundary>
+    case 'render': case 'render-reopen': return <RenderBoundary><RenderFailureExample /></RenderBoundary>
     case 'received': case 'unconfirmed': case 'no-request': return <DetailsExample scenario={scenario} />
     default: return scenario.startsWith('report-') ? <ReportExample scenario={scenario} /> : <RequestExample scenario={scenario} />
   }
@@ -99,23 +112,6 @@ function ReportExample({ scenario }: { scenario: Scenario }) {
   return <AuthContext value={member}><RequestExample scenario="http-503" /></AuthContext>
 }
 
-function StartExample() {
-  const [checked, setChecked] = useState(false)
-  const [data] = useState(() => {
-    const { routines, schedule } = reviewSample('normal')
-    return { summaries: routines.map(routineSummary), routines: new Map(routines.map(routine => [routine.id, routine])),
-      schedule: { version: schedule.version, assignments: schedule.presets[0].assignments } }
-  })
-  const title = '운동 시작 상태를 확인하지 못했어요.'
-  const details = useMemo(() => fixtureDetails(title), [])
-  return <AppShell tab="home" authenticated={false} onNavigate={noop}>
-    {checked ? <StatusNotice>운동 시작 상태를 확인했어요.</StatusNotice>
-      : <HomeView active={null} attempt busy={false} localReady issue={title} issueDetails={details} startUnconfirmed data={data} overview={{ plannedDays: [] }} recentRows={[]}
-        today="2026-12-14" canStart={false} onStart={async () => {}} onRetry={() => setChecked(true)}
-        onResume={noop} onNavigate={noop} onOpen={noop} onRefresh={noop} />}
-  </AppShell>
-}
-
 function EditorExample() {
   const [confirmed, setConfirmed] = useState(false)
   const [session] = useState(() => createWorkoutExample('done').initial)
@@ -127,7 +123,7 @@ function EditorExample() {
 }
 
 function WorkoutExample({ scenario }: { scenario: WorkoutScenario }) {
-  const [fixture] = useState(() => createWorkoutExample(scenario === 'finish' ? 'done' : 'reps'))
+  const [fixture] = useState(() => createWorkoutExample(scenario.startsWith('finish') ? 'done' : 'reps'))
   const { controller } = fixture
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
   const [ready, setReady] = useState(false)
@@ -141,6 +137,9 @@ function WorkoutExample({ scenario }: { scenario: WorkoutScenario }) {
         fixture.failWrite()
         fixture.draft()
         await controller.settled()
+      } else if (scenario === 'finish-refused' || scenario === 'finish-refused-clock') {
+        // The reviewer presses the product's own finish button, so the screen reacts as it does in the app.
+        fixture.setFinishFault(scenario === 'finish-refused' ? 'reject-record' : 'reject')
       } else if (scenario === 'finish') {
         fixture.setFinishFault('lost')
         await controller.finish(Date.now())
@@ -159,13 +158,13 @@ function WorkoutExample({ scenario }: { scenario: WorkoutScenario }) {
   }, [controller, fixture, scenario])
   useEffect(() => {
     // Use the same control available in the product to show the initial recovery details.
-    if (ready && scenario !== 'finish') view.current?.querySelector<HTMLButtonElement>('button[aria-label$="데이터 상태 확인"]')?.click()
+    if (ready && !scenario.startsWith('finish')) view.current?.querySelector<HTMLButtonElement>('button[aria-label$="데이터 상태 확인"]')?.click()
   }, [ready, scenario])
   const workout = state.workout
   const summary = workout?.finish?.ack && fixture.remote()
   return <AppShell tab="home" authenticated={false} focused onNavigate={noop}>
     <div ref={view}>
-      {!ready || !workout ? <p role="status">검수 항목을 준비하는 중입니다.</p>
+      {!ready || !workout ? <p role="status">검수 항목을 준비하고 있어요.</p>
         : summary ? <Front18Record session={summary} onBack={noop} />
           : <CombinationMemoProvider session={null} online={false}><LocalWorkoutView state={state} controller={controller}
             settings={{ ...reviewSettings, userId: workout.userId, dataGeneration: workout.dataGeneration }}

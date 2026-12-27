@@ -257,10 +257,10 @@ async function roundedCardio() {
     await d.evaluate('Date.now = window.realNow; delete window.realNow')
   }
   assert.match(await d.text('[data-swipe-current]'), /00:00:01/)
-  const hasAutomaticTime = () => d.evaluate('/자동 측정 원본|자동 기록으로 복원/.test(document.body.innerText)')
+  const hasAutomaticTime = () => d.evaluate('/자동으로 잰 시간|자동 기록으로 복원/.test(document.body.innerText)')
   assert.equal(await hasAutomaticTime(), false)
   await d.click('실제 활동 시간 수정', frame)
-  assert(await textHas('자동 측정 원본 00:00:01'))
+  assert(await textHas('자동으로 잰 시간 00:00:01'))
   await d.click('시간 적용', frame)
   await enterNumber('실제 평균 속도 (km/h)', '8')
   await enterNumber('실제 경사도 (%)', '2.5')
@@ -339,7 +339,7 @@ async function roundedCardio() {
     await d.evaluate(`document.querySelector('[aria-label="유산소 수행"] button[aria-expanded="false"]').click()`)
     assert.equal(await hasAutomaticTime(), false)
     await d.click('실제 활동 시간 편집')
-    assert(await textHas('자동 측정 원본 00:00:01'))
+    assert(await textHas('자동으로 잰 시간 00:00:01'))
   }
   await openWheel()
   await enterNumber('실제 활동 초', '2', '[aria-label="수행 정정"]')

@@ -44,7 +44,7 @@ export class AuthError extends Error {
   readonly requestWait?: OtpRequestWait
   constructor(code: string, status = 0, retryAfter = 0, stage?: HttpStage, evidence?: HttpEvidence,
     requestWait?: OtpRequestWait) {
-    super('인증 요청을 완료하지 못했습니다.')
+    super('인증 요청을 완료하지 못했어요.')
     this.name = 'AuthError'; this.code = code; this.status = status; this.retryAfter = retryAfter
     this.requestId = evidence?.requestId
     this.proxyRequestId = evidence?.proxyRequestId

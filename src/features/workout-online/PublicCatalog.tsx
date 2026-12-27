@@ -151,7 +151,7 @@ export function SelectedExercise({ exercise, loadDetail, detailCache, instructio
   const [settled, setSettled] = useState(0)
   const refreshing = attempt !== settled
   const status = result?.error && typeof result.error === 'object' && 'status' in result.error ? result.error.status : null
-  const message = status === 404 ? '운동 정보를 찾을 수 없어요.' : status === 403 ? '이 운동 정보를 볼 권한이 없어요.' : readFailure(result?.error, '운동 정보를 불러오지 못했어요.')
+  const message = status === 404 ? '운동 정보를 찾을 수 없어요.' : status === 403 ? '이 운동 정보를 볼 수 없어요.' : readFailure(result?.error, '운동 정보를 불러오지 못했어요.')
   const feedback = useReadErrorToast(result?.detail && result.error && !refreshing ? message : null)
   const recovery = useReadRecoveryToast(exercise.id, refreshing || !result ? 'pending' : result.error ? 'failed' : 'ready')
   useEffect(() => {
@@ -170,7 +170,7 @@ export function SelectedExercise({ exercise, loadDetail, detailCache, instructio
     return () => abort.abort()
   }, [exercise.id, loadDetail, attempt, detailCache, prepared])
   if (!loadDetail) return <ExerciseDetail exercise={exercise} instructionNote={instructionNote} loadVideo={loadVideo} fromCatalog={fromCatalog} />
-  if (!result) return <LoadingSkeleton layout="detail" label="운동 정보를 불러오는 중입니다." />
+  if (!result) return <LoadingSkeleton layout="detail" label="운동 정보를 불러오고 있어요." />
   const retry = <RefreshButton loading={refreshing} failure={!result.detail ? message : null} onRefresh={() => recovery.retry(() => setAttempt(value => value + 1))} />
   return result.detail ? <>
     <ExerciseDetail exercise={result.detail} loadVideo={loadVideo} fromCatalog={fromCatalog} />
@@ -205,7 +205,7 @@ function ExerciseDetail({ exercise, instructionNote, loadVideo, fromCatalog }: {
         <div className={styles.steps}>
           {instructionNote && <p className={styles.description}>{instructionNote}</p>}
           {steps.length > 0 ? <ol>{steps.map((step, index) => <li key={index}>{step}</li>)}</ol>
-            : <p className={styles.description}>등록된 운동 방법 정보가 없습니다.</p>}
+            : <p className={styles.description}>등록된 운동 방법 정보가 없어요.</p>}
           {equipmentDescription && <p className={styles.description}>기구 설명 · {equipmentDescription}</p>}
         </div>
       </details>
@@ -221,6 +221,6 @@ function MuscleCard({ title, role, muscles }: { title: string; role: CatalogMusc
     {muscles.length > 0 ? <ul role="list" className={styles.muscles}>{muscles.map((muscle, index) => <li key={muscle.id}>
       <span className={styles.muscleLabel}><strong>{muscle.name}</strong><Metadata>{groupNames[muscle.groupCode] ?? muscle.groupCode}</Metadata></span>
       {role === 'PRIMARY' && index === 0 && <span className={styles.coreTag}>핵심</span>}
-    </li>)}</ul> : <p className={styles.description}>등록된 {title} 정보가 없습니다.</p>}
+    </li>)}</ul> : <p className={styles.description}>등록된 {title} 정보가 없어요.</p>}
   </Card>
 }

@@ -67,6 +67,6 @@ export function CardioActualFields({ time, draft, bpm, bpmConfirmed, initial, ac
     {incline && <CardioNumberField field="incline" label="실제 경사도" value={inclineValue} actual
       valueState={inclineModified ? 'modified' : inclineValue ? 'confirmed' : 'empty'}
       onChange={!disabled && onChange ? incline => onChange({ incline }) : undefined} />}
-    {calculated && <small className={styles.note}>자동 계산한 평균 속도는 확인용으로 표시됩니다.</small>}
+    {calculated && <small className={styles.note}>평균 속도는 거리와 시간으로 자동 계산해요.</small>}
   </div>
 }

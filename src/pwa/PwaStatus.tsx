@@ -73,9 +73,9 @@ export function PwaStatusView({ version, release, standalone = false, ios = fals
       const result = await onCheck()
       setChecked(result.latest)
       if (result.blocked) feedback.show(result.blocked === 'workout'
-        ? '진행 중인 운동을 마치면 앱이 자동으로 업데이트됩니다.'
-        : result.blocked === 'unsaved' ? '운동 기록을 저장하면 앱이 자동으로 업데이트됩니다.'
-          : '열려 있는 편집과 운동 저장 상태를 확인한 뒤 업데이트합니다.', 'info')
+        ? '진행 중인 운동을 마치면 앱이 자동으로 업데이트돼요.'
+        : result.blocked === 'unsaved' ? '운동 기록을 저장하면 앱이 자동으로 업데이트돼요.'
+          : '열려 있는 편집과 운동 저장 상태를 확인한 뒤 업데이트해요.', 'info')
     }
     finally { checking.current = false; setRequesting(false) }
   }

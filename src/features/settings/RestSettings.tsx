@@ -231,7 +231,7 @@ export function RestSettings({ settings: saved, onBack, onRequest, onExitGuard, 
         {reviewRequest ? '최신 설정 확인' : '변경 사항 저장'}
       </Button>}
     </form> : loadIssue ? <ContentError title="휴식 설정을 불러오지 못했어요." action={onRetry && <RefreshButton loading={busy} onRefresh={() => recovery.retry(onRetry)} failure={loadIssue} />} /> : <LoadingSkeleton layout="settings" label="휴식 설정을 불러오고 있어요." />}
-    {review && <p className="muted small">검토용 예시 휴식 시간입니다.</p>}
+    {review && <p className="muted small">검토용 예시 휴식 시간이에요.</p>}
     {confirmation}
     <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </section>

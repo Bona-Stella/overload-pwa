@@ -18,7 +18,7 @@ const deletedData = [
   { icon: 'history', label: '전체 운동 기록과 진행 중인 운동' },
   { icon: 'growth', label: '승인 중량과 성장 기록' },
   { icon: 'memo', label: '기구 세팅 메모와 개인 운동 설정' },
-  { icon: 'pending', label: '미전송 운동 데이터' },
+  { icon: 'pending', label: '아직 저장하지 않은 운동' },
 ] as const
 const changed = '계정이나 운동 데이터가 바뀌었어요. 현재 상태에서 회원 탈퇴를 다시 시작해 주세요.'
 const unconfirmed = '회원 탈퇴 요청의 결과를 확인하지 못했어요. 조회 시점에 같은 계정의 로그인이 확인됐어요.'
@@ -137,7 +137,7 @@ export function AccountWithdrawalSettings({ userId, active, controller, proofRet
     <Button variant="destructive" pending={!!confirmation || pending === 'submit'} loading={pending === 'prepare'}
       keepLabelDuringLoading onClick={() => void prepare()}>{title}</Button>
     <ActionDialog kind="destructive" open={active && !!confirmation} title="회원 탈퇴할까요?"
-      description={<><p>계정과 모든 개인 운동 데이터가 삭제돼요. 진행 중인 운동과 미전송 데이터도 모두 폐기돼요.</p>
+      description={<><p>계정과 모든 개인 운동 데이터가 삭제돼요. 진행 중인 운동과 아직 저장하지 않은 운동도 모두 삭제돼요.</p>
         <p>모든 기기에서 로그아웃되며 계정을 복구할 수 없어요.</p></>}
       cancelLabel="취소" confirmLabel={title} pending={pending === 'submit'} onConfirm={submit} onDismiss={() => setConfirmation(undefined)} />
   </section>

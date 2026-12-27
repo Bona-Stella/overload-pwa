@@ -46,10 +46,10 @@ export function DeloadPreview({ preview, sourceName, changePeriod, locked, reord
       <div className={styles.summaryTitle}><h2>{methodTitle[choice.method]}</h2>
         {compressed && <StatusTag kind="activity" label={choice.split === 'PPL' ? 'PPL 분배' : splitLabel[choice.split]} />}
       </div>
-      {free ? <p className="muted small">정해진 운동 일정 없이 자유롭게 운동을 구성합니다.</p>
-        : rest ? <p className="muted small">{changePeriod ? '남은 기간 동안 운동 계획 없이 휴식합니다.' : '7일간 운동 계획 없이 휴식합니다.'}</p> : <>
+      {free ? <p className="muted small">정해진 운동 일정 없이 자유롭게 운동을 구성해요.</p>
+        : rest ? <p className="muted small">{changePeriod ? '남은 기간 동안 운동 계획 없이 휴식해요.' : '7일간 운동 계획 없이 휴식해요.'}</p> : <>
         {sourceName && <div className={styles.source}><p className="muted small">선택한 주간 루틴 일정</p><strong>{sourceName}</strong></div>}
-        <p className="muted small">원본 루틴을 기준으로 디로딩 운동 구성을 비교합니다.</p>
+        <p className="muted small">원본 루틴을 기준으로 디로딩 운동 구성을 비교해요.</p>
       </>}
     </Card>
     <Card className={styles.period} aria-label="디로딩 예정 기간">
@@ -75,9 +75,9 @@ export function DeloadPreview({ preview, sourceName, changePeriod, locked, reord
     </ul>}
     {rest || free ? <Card className={styles.rest}>
       {free ? <Icon icon={periodCalendar} size={24} /> : <DeloadMoon />}
-      {free ? <div><h2>이번 기간은 자율 구성</h2><p className="muted small">미리 배정된 운동 루틴이 없습니다.</p>
-        <p className="muted small">디로딩 시작 후 원하는 날에 운동 루틴을 직접 구성할 수 있습니다.</p></div>
-        : <div><h2>이번 기간은 완전 휴식</h2><p className="muted small">{changePeriod ? '남은 기간에 예정된 운동 루틴이 없어요.' : '예정된 운동 루틴 없이 7일간 휴식하는 일정입니다.'}</p></div>}
+      {free ? <div><h2>이번 기간은 자율 구성</h2><p className="muted small">미리 배정된 운동 루틴이 없어요.</p>
+        <p className="muted small">디로딩 시작 후 원하는 날에 운동 루틴을 직접 구성할 수 있어요.</p></div>
+        : <div><h2>이번 기간은 완전 휴식</h2><p className="muted small">{changePeriod ? '남은 기간에 예정된 운동 루틴이 없어요.' : '예정된 운동 루틴 없이 7일간 휴식하는 일정이에요.'}</p></div>}
     </Card> : <PreviewRoutines preview={preview} sorted={plans} identify={identify} expanded={expanded} toggle={toggle}
       locked={locked} reordering={reordering} onReorder={onReorder} />}
   </>
@@ -100,7 +100,7 @@ function PreviewRoutines({ preview, sorted, identify, expanded, toggle, locked, 
     if (locked || from === to || from < 0 || to < 0) return
     const ordered = moveOrderItem(plans, from, to)
     const publishMove = () => {
-      setMoveNotice(`${from + 1}번째 카드가 ${to + 1}번째로 이동했습니다.`)
+      setMoveNotice(`${from + 1}번째 카드가 ${to + 1}번째로 이동했어요.`)
       requestAnimationFrame(() => handle.focus({ preventScroll: true }))
     }
     if (keep) {
@@ -192,11 +192,11 @@ export function DeloadStartNotes() {
   return <Card className={styles.notes} aria-label="시작 전 확인">
     <div className={styles.note}>
       <Icon icon={accountIcons.shield} size={20} />
-      <div><h3>원본 루틴 보존</h3><p className="muted small">원본 루틴과 공식 승인 중량은 그대로 유지됩니다.</p></div>
+      <div><h3>원본 루틴 보존</h3><p className="muted small">원본 루틴과 공식 승인 중량은 그대로 유지돼요.</p></div>
     </div>
     <div className={styles.note}>
       <FeedbackIcon name="edit" size={20} />
-      <div><h3>시작 후 변경 가능</h3><p className="muted small">디로딩 시작 후 루틴을 생성하거나 편집, 이동, 삭제할 수 있습니다.</p></div>
+      <div><h3>시작 후 변경 가능</h3><p className="muted small">디로딩 시작 후 루틴을 생성하거나 편집, 이동, 삭제할 수 있어요.</p></div>
     </div>
   </Card>
 }

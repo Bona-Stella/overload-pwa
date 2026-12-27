@@ -153,7 +153,7 @@ export function WorkoutHandoff({ session, saved, busy, definitions = [], readDev
           </div>
           {lastWeight && weightPlan && <div className={styles.right}><strong>{sets.get(lastWeight.sessionExerciseId)} / {weightPlan.setCount}</strong><p>세트 완료</p></div>}
           {lastCardio && <div className={styles.right}>완료</div>}
-        </div> : <p className={styles.empty}>아직 저장된 수행이 없습니다.</p>}
+        </div> : <p className={styles.empty}>아직 저장한 세트가 없어요.</p>}
       </div>
     </Card>
     <h2 className={styles.permissionTitle}>운동 편집 권한</h2>
@@ -165,7 +165,7 @@ export function WorkoutHandoff({ session, saved, busy, definitions = [], readDev
       </Device>
       <div className={styles.arrow} aria-hidden="true"><Glyph name="down" /></div>
       <Device info={currentDevice()} />
-      <p className={styles.help}>이전 기기의 미동기화 기록은 이 기기로 넘어오지 않으며 자동으로 합쳐지지 않습니다.</p>
+      <p className={styles.help}>이전 기기에서 아직 저장하지 못한 기록은 이 기기로 넘어오지 않아요.</p>
       {saved ? <Button variant="primary" shape="control" loading={pending} disabled={busy && !pending}
         onClick={() => void requestTakeover()}>이 기기로 운동 가져오기</Button>
         : <Button loading={busy} onClick={onRefresh}>운동 정보 다시 확인</Button>}

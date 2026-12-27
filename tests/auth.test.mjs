@@ -169,6 +169,19 @@ test('disabled public DEMO remains on the existing email screen without falling 
   assert.ok(h.calls.some(call => Array.isArray(call) && call[0] === 'request' && call[1] === EMAIL))
 })
 
+test('a limited public DEMO login keeps its own wait and leaves the email login available', async () => {
+  const h = fake()
+  h.api.loginPublicDemo = async () => { throw new AuthError('OTP_RATE_LIMITED', 429, 600) }
+  await h.controller.start()
+  await h.controller.loginPublicDemo()
+  const { issue, resendAt, status } = h.controller.getSnapshot()
+  assert.equal(status, 'anonymous')
+  assert.ok(Math.abs(issue.limitedUntil - Date.now() - 600_000) < 5_000)
+  assert.equal(resendAt, 0)
+  await h.controller.requestOtp(EMAIL)
+  assert.ok(h.calls.some(call => Array.isArray(call) && call[0] === 'request' && call[1] === EMAIL))
+})
+
 test('disabled developer email stays anonymous without showing an OTP challenge or retrying', async () => {
   const h = fake()
   h.api.requestOtp = async email => {

@@ -38,7 +38,7 @@ export function OpenSourceLicenses({ entries, selected, onOpen, onBack }: {
         <pre>{document.text}</pre>
       </section>)}
     </Card> : <>
-      <p className="muted small">OVERLOAD에서 사용하는 오픈소스의 저작권 및 이용 조건입니다.</p>
+      <p className="muted small">OVERLOAD에서 사용하는 오픈소스의 저작권 및 이용 조건이에요.</p>
       {entries ? <Card className={settings.rows}>{entries.map(({ name, version, license }, index) =>
         <SettingsRow key={name + '@' + version} title={name} description={version ? license + ' · ' + version : license} wrapDescription
           ref={node => { if (node) rows.current.set(index, node); else rows.current.delete(index) }}

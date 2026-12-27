@@ -18,7 +18,7 @@ import { actualSetWeight } from '../workout-online/bodyweight-load.ts'
 
 export function increment(value: string) {
   const next = (BigInt(value) + 1n).toString()
-  if (!counter(next)) throw new Error('로컬 순번 한도에 도달해 편집을 중단했습니다.')
+  if (!counter(next)) throw new Error('이 운동에서 저장할 수 있는 횟수를 넘었어요. 운동을 종료해 주세요.')
   return next
 }
 export function createLocalWorkout(server: Session): LocalWorkout {
@@ -55,13 +55,13 @@ export function createLocalWorkout(server: Session): LocalWorkout {
 }
 export const emptyTimer = (): CardioTimer => ({ startedAt: null, runningSince: null, accumulatedMs: 0, segments: [], distance: '', speed: '', bpm: '', correctedSeconds: null, reviewing: false })
 function eventTime(workout: LocalWorkout, now: number) {
-  if (!Number.isSafeInteger(now) || now < Date.parse(workout.startedAt)) throw new WorkoutActionError('기기 시각이 운동 시작보다 이릅니다. 입력을 보존하고 날짜·시간을 확인해 주세요.')
+  if (!Number.isSafeInteger(now) || now < Date.parse(workout.startedAt)) throw new WorkoutActionError('기기의 시간이 운동을 시작한 시간보다 이전이에요. 날짜·시간 설정을 확인해 주세요.')
   return new Date(now).toISOString()
 }
 function freshId(workout: LocalWorkout, randomId: () => string) {
   const id = randomId(), state = workout.snapshot
   if (!uuid(id) || [...state.sessionExercises, ...state.performedSets, ...state.cardioResults, ...state.approvalRequests, ...workout.cancelled.sets, ...workout.cancelled.cardio].some(x => x.id === id)
-    || state.deletedPerformedSetIds.includes(id) || state.deletedCardioResultIds.includes(id)) throw new Error('수행 UUID가 중복되어 저장하지 않았습니다. 다시 시도해 주세요.')
+    || state.deletedPerformedSetIds.includes(id) || state.deletedCardioResultIds.includes(id)) throw new Error('세트를 저장하지 못했어요. 다시 시도해 주세요.')
   return id
 }
 export function restSeconds(policy: RestPolicy, maxReps: number) {
@@ -170,13 +170,13 @@ export function editDraft(workout: LocalWorkout, id: string, ordinal: number, pa
 }
 function requireWeight(workout: LocalWorkout, id: string) {
   const e = workout.snapshot.appliedPlan.weightExercises.find(x => x.sessionExerciseId === id)
-  if (!e) throw new WorkoutActionError('현재 적용 계획에 없는 종목입니다.')
+  if (!e) throw new WorkoutActionError('지금 계획에 없는 운동이에요.')
   return e
 }
 export function completeSet(workout: LocalWorkout, id: string, ordinal: number, now: number, randomId = newId,
   alerts: Partial<RestAlerts> = defaultRestAlerts, policy: RestPolicy = defaultRestPolicy) {
   const plan = requireWeight(workout, id)
-  if (!count(ordinal) || workout.snapshot.performedSets.some(x => x.sessionExerciseId === id && x.ordinal === ordinal)) throw new WorkoutActionError('이미 완료한 세트입니다.')
+  if (!count(ordinal) || workout.snapshot.performedSets.some(x => x.sessionExerciseId === id && x.ordinal === ordinal)) throw new WorkoutActionError('이미 완료한 세트예요.')
   if (workout.snapshot.performedSets.filter(set => set.sessionExerciseId === id).length >= MAX_SETS)
     throw new WorkoutActionError(`종목마다 최대 ${MAX_SETS}세트까지 완료할 수 있어요.`)
   const draft = draftFor(workout, id, ordinal), { weightKg, reps, bodyweightLoad } = setCompletionInput(draft, plan.loadType)
@@ -186,7 +186,7 @@ export function completeSet(workout: LocalWorkout, id: string, ordinal: number, 
     : context.kind === 'APPROVAL_REQUEST' ? workout.snapshot.approvalRequests.find(x => x.id === context.requestId)?.nextApprovedWeightKg : null
   if (approved !== weightKg) context = { kind: 'TODAY_ONLY', requestId: null }
   const approval = context.kind === 'APPROVAL_REQUEST' ? workout.snapshot.approvalRequests.find(x => x.id === context.requestId) : null
-  if (approval && Date.parse(approval.occurredAt) > now) throw new WorkoutActionError('완료 시각이 승인 요청보다 이릅니다. 기기 시각을 확인해 주세요.')
+  if (approval && Date.parse(approval.occurredAt) > now) throw new WorkoutActionError('기기의 시간이 중량을 승인한 시간보다 이전이에요. 날짜·시간 설정을 확인해 주세요.')
   const attempt = workout.clock?.attempt
   const setId = attempt?.sessionExerciseId === id && attempt.setOrdinal === ordinal ? attempt.attemptId : randomId()
   const performed = { id: freshId(workout, () => setId), sessionExerciseId: id, ordinal, weightKg, reps, completedAt, weightContext: { ...context }, manufacturerId: plan.manufacturerId, loadType: plan.loadType,
@@ -208,7 +208,7 @@ export function completeSet(workout: LocalWorkout, id: string, ordinal: number, 
 }
 export function undoSet(workout: LocalWorkout, recordId: string) {
   const record = workout.snapshot.performedSets.find(x => x.id === recordId)
-  if (!record) throw new WorkoutActionError('완료 기록을 찾지 못했습니다.')
+  if (!record) throw new WorkoutActionError('완료 기록을 찾지 못했어요.')
   const starts = workout.startedWeights ??= {}
   starts[record.sessionExerciseId] ??= record.completedAt
   workout.cancelled.sets.push(structuredClone(record))
@@ -229,14 +229,14 @@ export function changeWeight(workout: LocalWorkout, id: string, value: string, a
   const weight = weightDraft(value)
   let context: ActiveWeightContext = { kind: 'TODAY_ONLY', requestId: null }
   if (approve) {
-    if (workout.initialPlan.routineId === null) throw new WorkoutActionError('디로딩 중량은 이번 운동에만 적용할 수 있습니다.')
+    if (workout.initialPlan.routineId === null) throw new WorkoutActionError('디로딩 중량은 이번 운동에만 적용할 수 있어요.')
     const resolving = workout.pendingResolution
-    if (resolving && !resolving.rejected && resolving.request.sessionExerciseId === id) throw new WorkoutActionError('이 종목의 승인 해결 결과를 먼저 확인해 주세요. 오늘만 중량 변경은 계속할 수 있습니다.')
+    if (resolving && !resolving.rejected && resolving.request.sessionExerciseId === id) throw new WorkoutActionError('이 운동의 중량 승인 결과를 먼저 확인해 주세요. 오늘만 변경은 계속할 수 있어요.')
     const initial = workout.initialPlan.weightExercises.find(x => x.sessionExerciseId === id)
-    if (!initial || !matchesOriginalCombination(workout.initialPlan, workout.snapshot, id)) throw new WorkoutActionError('원래 루틴의 운동 조합에서 중량을 승인할 수 있습니다.')
+    if (!initial || !matchesOriginalCombination(workout.initialPlan, workout.snapshot, id)) throw new WorkoutActionError('원래 루틴의 운동과 장비일 때만 중량을 승인할 수 있어요.')
     const previous = workout.snapshot.approvalRequests.filter(x => x.sessionExerciseId === id).sort((a, b) => BigInt(a.sequence) < BigInt(b.sequence) ? -1 : 1).at(-1)
     const occurredAt = eventTime(workout, now)
-    if (previous && Date.parse(previous.occurredAt) > now) throw new WorkoutActionError('승인 요청 시각이 선행 요청보다 이릅니다. 기기 시각을 확인해 주세요.')
+    if (previous && Date.parse(previous.occurredAt) > now) throw new WorkoutActionError('기기의 시간이 앞서 승인한 시간보다 이전이에요. 날짜·시간 설정을 확인해 주세요.')
     const request = { id: freshId(workout, randomId), sessionExerciseId: id, sequence: previous ? increment(previous.sequence) : '1', previousRequestId: previous?.id ?? null,
       expectedRoutineVersion: previous?.expectedRoutineVersion ?? workout.initialPlan.routineVersion,
       previousApprovedWeightKg: previous?.nextApprovedWeightKg ?? initial.approvedWeightKg, nextApprovedWeightKg: weight, occurredAt }
@@ -297,8 +297,8 @@ export function replaceWeight(workout: LocalWorkout, id: string, standardExercis
 export function updateCardioPlan(workout: LocalWorkout, id: string, plan: CardioPlan, estimate = false) {
   if (!cardioPlan(plan) || plan.name.length > 100) throw new WorkoutActionError('유산소 이름(100자 이내)과 계획을 확인해 주세요.')
   const activity = workout.snapshot.appliedPlan.cardioActivities.find(x => x.sessionActivityId === id)
-  if (!activity) throw new WorkoutActionError('현재 적용 계획에 없는 유산소입니다.')
-  if (workout.snapshot.cardioResults.some(result => result.sessionActivityId === id)) throw new WorkoutActionError('확정된 유산소 기록의 계획은 편집할 수 없습니다.')
+  if (!activity) throw new WorkoutActionError('지금 계획에 없는 유산소예요.')
+  if (workout.snapshot.cardioResults.some(result => result.sessionActivityId === id)) throw new WorkoutActionError('이미 완료한 유산소의 계획은 바꿀 수 없어요.')
   const previous = activity.plan
   if (plan.standardExerciseId !== previous.standardExerciseId || plan.activityId !== previous.activityId
     || plan.kind !== previous.kind || plan.name !== previous.name) throw new WorkoutActionError('다른 유산소는 종목 교체로 적용해 주세요.')
@@ -316,7 +316,7 @@ export function replaceCardio(workout: LocalWorkout, id: string, plan: CardioPla
   const activities = workout.snapshot.appliedPlan.cardioActivities
   const index = activities.findIndex(activity => activity.sessionActivityId === id)
   if (index < 0 || workout.timers[id]?.startedAt || workout.snapshot.cardioResults.some(result => result.sessionActivityId === id)) {
-    throw new WorkoutActionError('측정 시작 전의 유산소만 교체할 수 있습니다.')
+    throw new WorkoutActionError('측정 시작 전의 유산소만 교체할 수 있어요.')
   }
   if (!plan.standardExerciseId || !plan.activityId) throw new WorkoutActionError('표준 유산소 종목을 선택해 주세요.')
   addCardio(workout, plan, randomId)
@@ -326,7 +326,7 @@ export function replaceCardio(workout: LocalWorkout, id: string, plan: CardioPla
 export function removeExercise(workout: LocalWorkout, id: string) {
   if (workout.snapshot.performedSets.some(x => x.sessionExerciseId === id) || workout.snapshot.cardioResults.some(x => x.sessionActivityId === id)) throw new WorkoutActionError('완료 기록을 먼저 취소해 주세요.')
   const p = workout.snapshot.appliedPlan
-  if (p.weightExercises.length + p.cardioActivities.length <= 1) throw new WorkoutActionError('현재 계획에는 한 종목 이상이 필요합니다.')
+  if (p.weightExercises.length + p.cardioActivities.length <= 1) throw new WorkoutActionError('현재 계획에는 한 종목 이상이 필요해요.')
   if (workout.timers[id]?.runningSince) throw new WorkoutActionError('유산소 타이머를 먼저 정지해 주세요.')
   p.weightExercises = p.weightExercises.filter(x => x.sessionExerciseId !== id); p.cardioActivities = p.cardioActivities.filter(x => x.sessionActivityId !== id)
   delete workout.rests[id]
@@ -336,15 +336,15 @@ export function removeExercise(workout: LocalWorkout, id: string) {
 }
 export function elapsed(timer: CardioTimer, now: number) {
   const delta = timer.runningSince ? now - Date.parse(timer.runningSince) : 0
-  if (delta < 0) throw new WorkoutActionError('기기 시각이 타이머 시작보다 이릅니다. 원본을 보존하고 시각을 확인해 주세요.')
+  if (delta < 0) throw new WorkoutActionError('기기의 시간이 타이머를 시작한 시간보다 이전이에요. 날짜·시간 설정을 확인해 주세요.')
   const value = timer.accumulatedMs + delta
   if (!Number.isSafeInteger(value) || value < 0) throw new WorkoutActionError('타이머 시간 범위를 확인해 주세요.')
   return value
 }
 export function timerAction(workout: LocalWorkout, id: string, action: 'start' | 'pause', now: number) {
-  if (!workout.snapshot.appliedPlan.cardioActivities.some(x => x.sessionActivityId === id) || workout.snapshot.cardioResults.some(x => x.sessionActivityId === id)) throw new WorkoutActionError('현재 측정할 수 없는 유산소입니다.')
+  if (!workout.snapshot.appliedPlan.cardioActivities.some(x => x.sessionActivityId === id) || workout.snapshot.cardioResults.some(x => x.sessionActivityId === id)) throw new WorkoutActionError('현재 측정할 수 없는 유산소예요.')
   const at = eventTime(workout, now), timer = workout.timers[id] ??= emptyTimer()
-  if (timer.segments.at(-1) && Date.parse(timer.segments.at(-1)!.stoppedAt) > now) throw new WorkoutActionError('기기 시각이 이전 타이머 정지보다 이릅니다. 원본을 보존하고 시각을 확인해 주세요.')
+  if (timer.segments.at(-1) && Date.parse(timer.segments.at(-1)!.stoppedAt) > now) throw new WorkoutActionError('기기의 시간이 타이머를 멈춘 시간보다 이전이에요. 날짜·시간 설정을 확인해 주세요.')
   if (action === 'start' && !timer.runningSince) { timer.startedAt ??= at; timer.runningSince = at; timer.reviewing = false }
   if (action === 'pause' && timer.runningSince) {
     timer.accumulatedMs = elapsed(timer, now); timer.segments.push({ startedAt: timer.runningSince, stoppedAt: at }); timer.runningSince = null
@@ -372,7 +372,7 @@ export function completeCardio(workout: LocalWorkout, id: string, now: number, r
   const timer = workout.timers[id], activity = workout.snapshot.appliedPlan.cardioActivities.find(x => x.sessionActivityId === id)
   if (!timer?.startedAt || !activity) throw new WorkoutActionError('유산소를 먼저 시작해 주세요.')
   const timerMs = timer.accumulatedMs
-  if (timerMs > now - Date.parse(timer.startedAt)) throw new WorkoutActionError('운동 시간이 맞지 않습니다. 기기 시각과 타이머를 확인해 주세요.')
+  if (timerMs > now - Date.parse(timer.startedAt)) throw new WorkoutActionError('운동 시간이 맞지 않아요. 기기의 날짜·시간과 타이머를 확인해 주세요.')
   const { activeMs, corrected, distanceKm, measurement, averageBpm } = confirmed ?? cardioCompletionInput({ ...timer, speed: timer.speed ?? '' }, activity.plan.kind, timerMs, autoEstimate)
   const result = { id: freshId(workout, randomId), sessionActivityId: id, status: 'COMPLETED' as const, startedAt: timer.startedAt, occurredAt: eventTime(workout, now),
     result: { timerMs, activeMs, corrected, distanceKm, averageBpm, ...(distanceKm !== null || measurement.actualSpeedKmh !== null || measurement.actualInclinePercent !== null ? { measurement } : {}) } }
@@ -380,7 +380,7 @@ export function completeCardio(workout: LocalWorkout, id: string, now: number, r
 }
 export function undoCardio(workout: LocalWorkout, recordId: string) {
   const record = workout.snapshot.cardioResults.find(x => x.id === recordId)
-  if (!record) throw new WorkoutActionError('완료 유산소를 찾지 못했습니다.')
+  if (!record) throw new WorkoutActionError('완료 유산소를 찾지 못했어요.')
   workout.cancelled.cardio.push(structuredClone(record))
   if (workout.presence[record.id] !== 'LOCAL_ONLY') workout.snapshot.deletedCardioResultIds.push(record.id)
   if (!workout.presence[record.id] || workout.presence[record.id] === 'UNKNOWN') { workout.presence[record.id] = 'UNKNOWN'; workout.syncState = 'UNKNOWN' }
@@ -398,9 +398,9 @@ export function applyLocalChange(previous: LocalWorkout, transform: (next: Local
   const next = structuredClone(previous); transform(next)
   for (const record of previous.snapshot.performedSets) {
     const current = next.snapshot.performedSets.find(s => s.id === record.id)
-    if (current && (current.manufacturerId !== record.manufacturerId || current.loadType !== record.loadType)) throw new WorkoutActionError('완료 당시 장비는 변경할 수 없습니다.')
+    if (current && (current.manufacturerId !== record.manufacturerId || current.loadType !== record.loadType)) throw new WorkoutActionError('완료 당시 장비는 변경할 수 없어요.')
   }
-  if (!snapshot(next.snapshot)) throw new Error('운동 저장 형식을 확인하지 못했습니다.')
+  if (!snapshot(next.snapshot)) throw new Error('운동을 저장하지 못했어요. 입력한 내용을 확인해 주세요.')
   if (advancesLocalRevision(previous, next, deferTiming)) {
     next.localRevision = increment(previous.localRevision)
     next.syncState = next.syncState === 'UNKNOWN' ? 'UNKNOWN' : 'UNSENT'

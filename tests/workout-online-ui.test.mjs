@@ -40,7 +40,7 @@ const editorState=workout=>({workout:{...workout,warmupCompleted:true},writable:
 test('AUTO_CLOSED UI keeps actual end absent, hides the former assessment route and protocol counters',()=>{
   const server=session({status:'AUTO_CLOSED',closedAt:'2026-11-01T01:00:00.000Z'})
   const html=render(ClosedWorkoutView,{state:{server,changes:{events:[]},copies:[],pending:null,busy:false,writable:false,issue:null,notice:''},controller:{}})
-  assert.match(html,/종료 미확인/);assert.match(html,/기록이 자동 마감/);assert.doesNotMatch(html,/평가 변경 이력|기록 변경 이력|수정됨/);assert.match(html,/읽기 전용/);assert.doesNotMatch(html,/epoch|revision|hash/)
+  assert.match(html,/종료 미확인/);assert.match(html,/운동을 자동으로 마쳤어요/);assert.doesNotMatch(html,/평가 변경 이력|기록 변경 이력|수정됨/);assert.match(html,/읽기 전용/);assert.doesNotMatch(html,/epoch|revision|hash/)
 })
 test('deleted closed-session UI blocks corrections, recovery and deletion controls while retaining its history',()=>{
   const server=session({status:'AUTO_CLOSED',closedAt:'2026-11-01T01:00:00.000Z',deletedAt:'2026-11-01T01:01:00.000Z'})
@@ -190,7 +190,7 @@ test('an ACTIVE session with no performed sets shows real plan totals and can be
   const props={saved:true,busy:false,onRefresh(){},onTakeover:async()=>undefined,onRoutine(){}}
   const html=render(WorkoutHandoff,{...props,session:session({editorDeviceId:OTHER})})
   assert.match(html,/다른 기기.*편집 권한 보유.*이 기기.*읽기 전용/);assert.match(html,/이 기기로 운동 가져오기/)
-  assert.match(html,/WEIGHT.*0 \/ 1.*CARDIO.*0 \/ 0.*아직 저장된 수행이 없습니다\./)
+  assert.match(html,/WEIGHT.*0 \/ 1.*CARDIO.*0 \/ 0.*아직 저장한 세트가 없어요\./)
   assert.doesNotMatch(html,/<input|세트 완료|운동 기록 상세 보기/)
   for(const status of ['FINISHED','AUTO_CLOSED']) assert.equal(render(WorkoutHandoff,{...props,session:session({status})}),'')
 })

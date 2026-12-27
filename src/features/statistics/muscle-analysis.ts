@@ -66,9 +66,9 @@ export function actualAnalysis({ statistics, plannedGroups, actualGroups }: Over
     total: statistics.summary.completedSets,
     plannedTotal: knownPlan ? statistics.summary.plannedSets : null,
     issues: [
-      ...(!knownPlan ? ['당시 계획을 모두 확인할 수 없습니다.'] : []),
-      ...(Object.values(actualGroups.unknownByDimension).some(count => count !== '0') ? ['일부 실제 세트의 분류 근거를 확인할 수 없습니다.'] : []),
-      ...(Object.values(plannedGroups.unknownByDimension).some(count => count !== '0') ? ['일부 계획 세트의 분류 근거를 확인할 수 없습니다.'] : []),
+      ...(!knownPlan ? ['그때의 운동 계획이 일부 남아 있지 않아요.'] : []),
+      ...(Object.values(actualGroups.unknownByDimension).some(count => count !== '0') ? ['일부 완료 세트는 어느 근육 운동인지 확인할 수 없어요.'] : []),
+      ...(Object.values(plannedGroups.unknownByDimension).some(count => count !== '0') ? ['일부 계획 세트는 어느 근육 운동인지 확인할 수 없어요.'] : []),
     ],
   }
 }
@@ -90,7 +90,7 @@ export function deloadPlanDisplay({ statistics, plannedGroups, actualGroups }: O
     ppl: rows(byDimension.ppl), groups: rows(byDimension.region, muscleGroups), muscles,
     total: statistics.summary.plannedSets, plannedWorkoutDays: statistics.plannedWorkoutDays ?? undefined,
     muscleGroupSubtotals: subtotals,
-    issues: Object.values(plannedGroups.unknownByDimension).some(count => count !== '0') ? ['일부 계획 세트의 분류 근거를 확인할 수 없습니다.'] : [],
+    issues: Object.values(plannedGroups.unknownByDimension).some(count => count !== '0') ? ['일부 계획 세트는 어느 근육 운동인지 확인할 수 없어요.'] : [],
   }
 }
 

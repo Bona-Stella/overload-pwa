@@ -583,7 +583,7 @@ async function workspaceBoundary(t, scenario) {
       const d=document.querySelector('${dialog}'), button=d.querySelector('[data-dialog-actions] button');
       return [d.querySelector('h2').textContent,d.querySelector('[data-dialog-description]').textContent,
         button.textContent,getComputedStyle(d).borderRadius,getComputedStyle(d).padding,document.activeElement===d.querySelector('h2')];
-    })()`),['운동을 불러오지 못했습니다','현재 운동 상태를 다시 확인해 주세요.','다시 확인','5px','16px',true])
+    })()`),['운동을 불러오지 못했어요','현재 운동 상태를 다시 확인해 주세요.','다시 확인','5px','16px',true])
     await evaluate(`const button=document.querySelector('${confirm}');button.click();button.click()`)
     await wait(() => evaluate(`!!document.querySelector('${confirm}:disabled')`))
     assert.equal(await evaluate('window.workoutAccess.reads'),1)
@@ -617,11 +617,11 @@ async function workspaceBoundary(t, scenario) {
 
     await access('conflict')
     await modalReady()
-    assert.equal(await evaluate(`document.querySelector('${dialog}').textContent.includes('운동 데이터는 보존되어 있습니다.')`),false)
+    assert.equal(await evaluate(`document.querySelector('${dialog}').textContent.includes('운동 기록은 그대로 있어요.')`),false)
     await evaluate(`document.querySelector('${confirm}').click()`)
     await wait(() => evaluate(`window.workoutAccess.reads===1 && !document.querySelector('${confirm}').disabled`))
     assert.equal(await evaluate('window.workoutAccess.state().writable'),false)
-    assert.equal(await evaluate(`document.querySelector('${dialog}').textContent.includes('운동 상태가 바뀌었습니다.')`),true)
+    assert.equal(await evaluate(`document.querySelector('${dialog}').textContent.includes('운동 상태가 바뀌었어요.')`),true)
     assert.equal(await evaluate('window.workoutAccess.read()'),null)
     await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27})
     await wait(() => evaluate(`!document.querySelector('${dialog}')`))
@@ -725,7 +725,7 @@ async function workspaceBoundary(t, scenario) {
       await evaluate(`document.querySelector('button[aria-label$="· 데이터 상태 확인"]').click()`)
     }
     await openFinishDetails()
-    await wait(() => evaluate('window.workoutAccess.requests.length===2 && document.body.innerText.includes("기기 날짜·시간과 입력을 확인해 주세요")'))
+    await wait(() => evaluate('window.workoutAccess.requests.length===2 && document.body.innerText.includes("기기의 날짜와 시간 설정을 확인해 주세요")'))
     await evaluate(`document.querySelector('[data-workout-save-details] button').click()`)
     assert.equal(await evaluate('window.workoutAccess.reads'),1)
     assert.equal(await evaluate('window.workoutAccess.requests.length'),2)
@@ -748,7 +748,7 @@ async function workspaceBoundary(t, scenario) {
     const detail = '[data-workout-save-details]'
     await openFinishDetails()
     await wait(() => evaluate(`window.workoutAccess.requests.length===2 && !(${recheckFinish})?.disabled &&
-      document.querySelector('${detail}')?.innerText.includes('기기 날짜·시간과 입력을 확인해 주세요')`))
+      document.querySelector('${detail}')?.innerText.includes('기기의 날짜와 시간 설정을 확인해 주세요')`))
     assert.equal(await evaluate('window.workoutAccess.requests.length'),2)
     assert.equal(await evaluate(`!document.querySelector('${detail}').innerText.includes('앞선 저장이 거절되었습니다.')`),true)
     await evaluate(`window.workoutAccess.rejectFinish=false;(${recheckFinish}).click()`)
@@ -972,7 +972,7 @@ async function workspaceBoundary(t, scenario) {
       await evaluate(`window.cardioSurface.setView('${view}')`)
       await wait(() => evaluate(`!!document.querySelector('${actualGrid}')`))
       assert.equal(await evaluate(`(() => {const grid=document.querySelector('${actualGrid}');const values=grid.querySelectorAll('[data-numeric-value="modified"]');
-        return values.length===1 && values[0].textContent==='20:30' && grid.querySelector('dt [data-kind="corrected"]').textContent==='(수정됨)' && !/자동 기록|자동 측정 원본/.test(grid.textContent)})()`),true)
+        return values.length===1 && values[0].textContent==='20:30' && grid.querySelector('dt [data-kind="corrected"]').textContent==='(수정됨)' && !/자동 기록|자동으로 잰 시간/.test(grid.textContent)})()`),true)
       assert.deepEqual(await evaluate(`(() => {const card = document.querySelector('${actualGrid}').parentElement;
         return [getComputedStyle(card).borderRadius, getComputedStyle(card).padding];})()`), ['5px','12px'])
     }
@@ -982,7 +982,7 @@ async function workspaceBoundary(t, scenario) {
       await wait(() => evaluate(`!!document.querySelector('${recordGrid}')`))
       const measurements = await evaluate(`document.querySelector('${recordGrid}').textContent`)
       assert.match(measurements, /실제 활동 시간20:30실제 거리3\.234567 km.*평균 속도6\.1 km\/h실제 경사도—/)
-      assert.doesNotMatch(measurements, /자동 기록|자동 측정 원본|직접 입력 거리|수정됨|평균 심박수|BPM/)
+      assert.doesNotMatch(measurements, /자동 기록|자동으로 잰 시간|직접 입력 거리|수정됨|평균 심박수|BPM/)
     }
     await evaluate(`document.querySelector('button[aria-label="운동 기록 메뉴"]').click()`)
     await evaluate(`(${findButton('기록 정정')}).click()`)
@@ -990,7 +990,7 @@ async function workspaceBoundary(t, scenario) {
     await evaluate(`document.querySelector('button[aria-label="실제 활동 시간 편집"]').click()`)
     await wait(() => evaluate('!!document.querySelector(".duration-wheels")'))
     assert.ok(await accessible('button', '실제 활동 시간 편집'))
-    assert.match(await evaluate('document.querySelector(\'[aria-label="수행 정정"]\').textContent'), /자동 측정 원본 00:20:00.*자동 기록으로 복원/)
+    assert.match(await evaluate('document.querySelector(\'[aria-label="수행 정정"]\').textContent'), /자동으로 잰 시간 00:20:00.*자동 기록으로 복원/)
     assert.match(await evaluate('document.querySelector(".duration-wheels").textContent'), /30 초/)
     assert.equal(await evaluate(`(() => {
       const bpm = document.querySelector('button[aria-label="평균 심박수 (BPM)"]')

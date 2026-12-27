@@ -64,7 +64,7 @@ test('large decimal and zero approved weights render without floating point loss
 test('growth screen exposes all four periods and historical search without claiming workout load is approval',()=>{
   const html=renderToStaticMarkup(React.createElement(GrowthPanel,{api:new GrowthApi({workoutRequest:async()=>{throw Error('SSR must not fetch')}}),scope,refreshKey:'test',onInvalid(){},onOpen(){}}))
   for(const value of ['1개월','3개월','6개월','전체','과거 운동 검색'])assert.ok(html.includes(value))
-  assert.match(html,/분석할 운동을 선택해 주세요/);assert.match(html,/공식 승인 중량만 성장 그래프에 반영/)
+  assert.match(html,/분석할 운동을 선택해 주세요/);assert.match(html,/승인한 중량만 성장 그래프에 표시/)
 })
 test('growth rejects repeated cursors and duplicate event IDs within a page', async () => {
   const data = { ...envelope(), standardExerciseId: OTHER, points: [point()], nextCursor: null }

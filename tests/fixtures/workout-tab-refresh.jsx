@@ -1287,7 +1287,7 @@ async function deloadScreens() {
   const old = { ...scope, request: start, requestJson: JSON.stringify(start) }
   await store.prepareStart(scope, old.request)
   await choose('디로딩 시작')
-  await until(() => document.body.innerText.includes('미전송 운동과 저장 결과'), 'pending workout blocker')
+  await until(() => document.body.innerText.includes('아직 저장하지 않은 운동을 먼저'), 'pending workout blocker')
   check('local fixed START protects the period transition', count(deloadRoot, 'POST'), 0)
   await store.rejectStart(scope, old.requestJson)
   await choose('디로딩 시작')
@@ -1515,7 +1515,7 @@ async function deloadPerformances() {
     await choose('운동 종료')
     await until(() => has('운동 기록 요약') && has('DELOAD'), 'common deload finish summary')
     check('deload summary renders neutral facts in the common card', [
-      !!visible('[data-state="deload"]'), has('기준 미달'), has('세트 목표 미달'), has('계획 세트 미수행'), has('오프라인 재실행 허용을 저장하지 못했습니다'),
+      !!visible('[data-state="deload"]'), has('기준 미달'), has('세트 목표 미달'), has('계획 세트 미수행'), has('운동을 이어가지 못할 수 있어요'),
     ], [true, false, false, false, false])
     const finish = requests.find(row => row.path.endsWith('/finish'))
     const ended = [...finishedDeloadSessions.values()].at(-1)

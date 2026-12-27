@@ -113,7 +113,7 @@ test('refreshing an admitted workout survives a crash that retains the previous 
 })
 test('either durable logout barrier suffices; failure of BOTH is reported rather than logout success',async()=>{
   const f=permission();f.port.clearOfflinePermit=async()=>{throw Error('IDB unavailable')};await f.access.deny()
-  f.block();await assert.rejects(f.access.deny(),/차단/)
+  f.block();await assert.rejects(f.access.deny(),/잠그지 못했어요/)
 })
 function auth(api,boundary){return new AuthController({refreshCsrf:async()=>{},...api},()=>0,()=>{},()=>{},boundary)}
 test('network errors, timeouts and a 503 admit only the scoped offline path',async()=>{

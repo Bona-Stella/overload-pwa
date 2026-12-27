@@ -80,7 +80,7 @@ test('cancel local-only completion keeps its tombstone facts and re-completion a
   let w=set(local()), first=w.snapshot.performedSets[0]
   w=change(w,x=>m.undoSet(x,first.id));assert.deepEqual(w.cancelled.sets,[first]);assert.deepEqual(w.snapshot.deletedPerformedSetIds,[])
   assert.equal(w.snapshot.performedSets.length,0);assert.equal(w.localRevision,'2')
-  assert.throws(()=>change(w,x=>m.completeSet(x,E,1,at+2,()=>first.id)),/UUID/)
+  assert.throws(()=>change(w,x=>m.completeSet(x,E,1,at+2,()=>first.id)),/세트를 저장하지 못했어요/)
   w=change(w,x=>m.completeSet(x,E,1,at+3));assert.notEqual(w.snapshot.performedSets[0].id,first.id);assert.equal(w.localRevision,'3')
 })
 test('confirmed and unknown delivery cancellations cannot be treated as never sent',()=>{
@@ -511,6 +511,23 @@ test('a preserved read-only workout reacquires editing and can finish after the 
   assert.equal(await e.c.change(w=>m.editDraft(w,E,1,{reps:'8'})),true)
   assert.equal(await e.c.finish(Date.now()),true)
   assert.ok(e.stored().finish)
+  e.c.stop()
+})
+test('a clock set back slightly continues from the last measured moment, and a larger change never blocks opening', async context => {
+  const now = Date.parse(session().startedAt) + 600_000
+  let clock = now
+  context.mock.method(Date, 'now', () => clock)
+  const e = await editor({ acquire: async () => ({ held: () => true, release() {} }) })
+  assert.equal(await e.c.change(w => m.editDraft(w, E, 1, { reps: '8' })), true)
+  const through = e.stored().snapshot.timeline.throughAt
+  clock = now - 120_000
+  assert.equal(await e.c.change(w => m.editDraft(w, E, 1, { reps: '9' })), true)
+  assert.equal(e.stored().snapshot.timeline.throughAt, through)
+  clock = now - 3_600_000
+  assert.equal(await e.c.change(w => m.editDraft(w, E, 1, { reps: '10' })), false)
+  assert.equal(e.stored().drafts[E + ':1'].reps, '9')
+  await e.c.open(session(), policy)
+  assert.equal(e.c.getSnapshot().writable, true)
   e.c.stop()
 })
 test('StrictMode setup-cleanup-setup cannot revive an obsolete acquisition or lose the active lease',async()=>{

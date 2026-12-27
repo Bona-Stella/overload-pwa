@@ -23,7 +23,7 @@ import styles from './CommonUiPreview.module.css'
 import '../../../src/features/auth/auth.css'
 
 const scenarios = {
-  login: '기본 로그인', entered: '이메일 입력', invalid: '이메일 형식 오류', sending: 'OTP 발송 중',
+  login: '기본 로그인', 'login-expired': '로그인 만료 안내', entered: '이메일 입력', invalid: '이메일 형식 오류', sending: 'OTP 발송 중',
   sent: 'OTP 발송 성공 · 입력', wrong: 'OTP 오입력', expired: 'OTP 만료', resend: '재전송 가능',
   'issue-limited': '발급 요청 제한 · 최초', 'active-limited': '발급 제한 · 유효한 OTP',
   long: '긴 이메일 주소', verifying: 'OTP 확인 중', checking: '로그인 상태 확인 중', unavailable: '로그인 상태 확인 불가',
@@ -62,6 +62,7 @@ function sample(scenario: Scenario, now: number): AuthState {
     state.challenge = { ...loginChallenge, ...(scenario === 'long' ? { email: 'overload-review-'.repeat(4) + 'sets@training.example.test' } : {}), expiresAt: scenario === 'expired' ? now : now + 300_000 }
     state.resendAt = scenario === 'sent' ? now + 60_000 : 0
   }
+  if (scenario === 'login-expired') state.notice = issue('AUTHENTICATION_REQUIRED', 401).message
   if (scenario === 'sending') state.pending = 'request'
   if (scenario === 'verifying') state.pending = 'verify'
   if (scenario === 'google-moving') state.pending = 'google'

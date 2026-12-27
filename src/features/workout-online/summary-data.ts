@@ -20,7 +20,7 @@ export function summaryData(server: Session, definitions: StandardExercise[] = [
     const registry = snapshot.sessionExercises.find(e => e.id === id)
     const actual = snapshot.performedSets.filter(s => s.sessionExerciseId === id)
     const loadSemantics = server.loadSemanticsByExercise?.[id]
-    return { id, loadSemantics, loadType: applied?.loadType ?? planned?.loadType ?? null, name: planned?.exerciseName ?? definitions.find(e => e.id === registry?.standardExerciseId)?.name ?? '세션에서 추가한 운동',
+    return { id, loadSemantics, loadType: applied?.loadType ?? planned?.loadType ?? null, name: planned?.exerciseName ?? definitions.find(e => e.id === registry?.standardExerciseId)?.name ?? '운동 중 추가한 종목',
       referenceKg: planned?.approvedWeightKg ?? null, planned: target?.setCount, goal: target ? `${target.minReps}–${target.maxReps}회 × ${target.setCount}세트` : undefined,
       results: actual.sort((a, b) => a.ordinal - b.ordinal)
         .map(s => ({ id: s.ordinal, recordId: s.id, result: resultView(s), volume: setVolume(s, loadSemantics) })) }

@@ -231,7 +231,7 @@ async function deletedRead() {
   f.render()
   await until(() => f.calls.detail.length)
   f.detail({ ...f.server, version:'3', deletedAt:f.server.closedAt })
-  await until(() => document.body.innerText.includes('삭제된 운동입니다.'))
+  await until(() => document.body.innerText.includes('삭제된 운동이에요.'))
   check('T07 confirmed soft deletion hides the old body and evicts cache', [article(),menu(),f.cache.size], [null,null,0])
   close()
 }

@@ -138,7 +138,7 @@ try {
   const active = await call(a,'POST',sessionPath,201,{id:crypto.randomUUID(), dataGeneration,routineId:routine.id,editorDeviceId:device,startedAt:at,workoutDate:at.slice(0,10),startedTimeZone:'UTC'})
   await open()
   await fit('detail', resetPage)
-  for (const label of ['승인 중량과 성장 기록','미전송 운동 데이터','디로딩 설정','로그인 수단','복구할 수 없어요']) await text(a,label,resetPage)
+  for (const label of ['승인 중량과 성장 기록','아직 저장하지 않은 운동','디로딩 설정','로그인 수단','복구할 수 없어요']) await text(a,label,resetPage)
   await a.click('루틴 내보내기', resetPage)
   await text(a, routine.name, 'section[aria-label="루틴 내보내기"]')
   await a.click('설정으로', 'section[aria-label="루틴 내보내기"]')

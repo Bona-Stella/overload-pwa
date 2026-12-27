@@ -9,15 +9,15 @@ import { withoutDisabledHeartRates } from '../workout-online/average-bpm.ts'
 
 export class SyncStateConflict extends Error {
   readonly otherEditor: boolean
-  constructor(message = '서버 상태 확인이 필요합니다. 이 기기의 기록은 보존했습니다.', otherEditor = false) {
+  constructor(message = '서버의 운동 상태를 확인해야 해요. 기록은 이 기기에 남아 있어요.', otherEditor = false) {
     super(message); this.name = 'SyncStateConflict'; this.otherEditor = otherEditor
   }
 }
 export function assertWriter(w: LocalWorkout, server: Session) {
-  if (server.userId !== w.userId || server.dataGeneration !== w.dataGeneration || server.id !== w.sessionId) throw new SyncStateConflict('계정 또는 운동 데이터가 변경되었습니다. 이전 기록은 보존했습니다.')
-  if (!matchesSealedSource(w, server)) throw new SyncStateConflict('서버 세션의 출처가 달라 이 기기의 기록을 보존했습니다.')
-  if (server.status !== 'ACTIVE' || server.deletedAt) throw new SyncStateConflict('종료된 운동은 다시 이어갈 수 없습니다.')
-  if (server.writerEpoch !== w.writerEpoch || server.editorDeviceId !== w.editorDeviceId) throw new SyncStateConflict('다른 기기가 운동 편집 권한을 보유하고 있습니다.', true)
+  if (server.userId !== w.userId || server.dataGeneration !== w.dataGeneration || server.id !== w.sessionId) throw new SyncStateConflict('계정이나 운동 데이터가 바뀌었어요. 이전 기록은 이 기기에 남아 있어요.')
+  if (!matchesSealedSource(w, server)) throw new SyncStateConflict('서버에 저장된 운동과 시작한 루틴이 달라요. 기록은 이 기기에 남아 있어요.')
+  if (server.status !== 'ACTIVE' || server.deletedAt) throw new SyncStateConflict('종료된 운동은 다시 이어갈 수 없어요.')
+  if (server.writerEpoch !== w.writerEpoch || server.editorDeviceId !== w.editorDeviceId) throw new SyncStateConflict('다른 기기에서 운동을 기록하고 있어요.', true)
 }
 export function matchesSealedSource(w: LocalWorkout, server: Session) {
   return w.initialPlan.routineId !== null && server.initialPlan.routineId !== null || sameSealedWorkout(w, server)
@@ -35,9 +35,9 @@ export function sealSnapshot(w: LocalWorkout) {
   if (w.pendingSnapshot && !w.pendingSnapshot.rejected || w.pendingResolution && !w.pendingResolution.rejected) throw new SyncStateConflict()
   if (BigInt(w.localRevision) <= BigInt(w.serverRevision)) return
   if (w.initialPlan.routineId === null && !deloadSnapshot(w.snapshot)) throw new SyncStateConflict()
-  if (Object.values(w.presence).some(x => x === 'UNKNOWN')) throw new SyncStateConflict('이전 수행의 서버 반영 여부를 먼저 확인해 주세요. 원본을 유지합니다.')
+  if (Object.values(w.presence).some(x => x === 'UNKNOWN')) throw new SyncStateConflict('이전 기록이 서버에 저장됐는지 먼저 확인해 주세요. 기록은 이 기기에 남아 있어요.')
   const performedSets = w.snapshot.performedSets.map(s => {
-    if (s.weightContext.kind === 'UNVERIFIED') throw new SyncStateConflict('확인되지 않은 수행 문맥은 자동으로 전송하지 않습니다.')
+    if (s.weightContext.kind === 'UNVERIFIED') throw new SyncStateConflict('승인 상태를 확인하지 못한 기록이 있어 저장하지 못했어요.')
     return { ...structuredClone(s), weightContext: s.weightContext }
   })
   const request: SnapshotRequest = { dataGeneration: w.dataGeneration, editorDeviceId: w.editorDeviceId, writerEpoch: w.writerEpoch,
@@ -51,7 +51,7 @@ export function sealSnapshot(w: LocalWorkout) {
 export function intendFinish(w: LocalWorkout, now: number) {
   if (w.finish) return
   if (!Number.isSafeInteger(now) || now < Date.parse(w.startedAt) || w.snapshot.performedSets.some(s => Date.parse(s.completedAt) > now)
-    || w.snapshot.cardioResults.some(s => Date.parse(s.occurredAt) > now)) throw new WorkoutActionError('기기 시각과 마지막 수행 시각을 확인해 주세요. 종료 시각을 자동 보정하지 않습니다.')
+    || w.snapshot.cardioResults.some(s => Date.parse(s.occurredAt) > now)) throw new WorkoutActionError('기기의 시간이 마지막 기록보다 이전이에요. 날짜·시간 설정을 확인해 주세요.')
   w.finish = { endedAt: new Date(now).toISOString(), snapshot: withoutDisabledHeartRates(structuredClone(w.snapshot)) }
 }
 export function sealFinish(w: LocalWorkout) {
@@ -66,6 +66,13 @@ export function sealFinish(w: LocalWorkout) {
     snapshot: withoutDisabledHeartRates(copy.snapshot as SnapshotRequest['snapshot']), endedAt: w.finish.endedAt }
   w.finish.request = request; w.finish.requestJson = JSON.stringify(request)
   for (const record of [...request.snapshot.performedSets, ...request.snapshot.cardioResults]) if (w.presence[record.id] !== 'SERVER_CONFIRMED') w.presence[record.id] = 'UNKNOWN'
+}
+/** The server refused this FINISH and still has the open workout, so none of its records were applied. */
+export function rejectFinish(w: LocalWorkout) {
+  if (!w.finish || w.finish.ack) return
+  delete w.finish
+  for (const id of Object.keys(w.presence)) if (w.presence[id] === 'UNKNOWN') w.presence[id] = 'LOCAL_ONLY'
+  w.syncState = 'UNSENT'
 }
 export function acceptFinish(w: LocalWorkout, ack: FinishAck) {
   const request = w.finish?.request
@@ -150,11 +157,11 @@ export function makeResolution(w: LocalWorkout, server: Session, exerciseId: str
   if (w.initialPlan.routineId === null) throw new SyncStateConflict()
   if (w.pendingSnapshot && !w.pendingSnapshot.rejected || w.localRevision !== server.localRevision) throw new SyncStateConflict('먼저 현재 운동 기록을 서버에 저장해 주세요.')
   const actual = server.snapshot.approvalResults.filter(r => r.sessionExerciseId === exerciseId && r.status === 'PENDING').map(r => r.id).sort()
-  if (!actual.length || JSON.stringify(actual) !== JSON.stringify([...pendingIds].sort())) throw new SyncStateConflict('승인 상태가 바뀌었습니다. 다시 확인한 뒤 선택해 주세요.')
+  if (!actual.length || JSON.stringify(actual) !== JSON.stringify([...pendingIds].sort())) throw new SyncStateConflict('승인 상태가 바뀌었어요. 다시 확인한 뒤 선택해 주세요.')
   const common = { dataGeneration: w.dataGeneration, editorDeviceId: w.editorDeviceId, writerEpoch: w.writerEpoch, expectedSessionVersion: server.version,
     expectedLocalRevision: server.localRevision, sessionExerciseId: exerciseId, pendingRequestIds: [...pendingIds], occurredAt: new Date(now).toISOString() }
   if (decision === 'KEEP_CURRENT') return { ...common, decision, newApprovalRequest: null }
-  if (!routine) throw new SyncStateConflict('원래 루틴 배치를 확인할 수 없습니다. 현재 중량 유지만 선택할 수 있습니다.')
+  if (!routine) throw new SyncStateConflict('원래 루틴에서 이 운동을 찾을 수 없어요. 현재 중량 유지만 선택할 수 있어요.')
   const sequence = server.snapshot.state.approvalRequests.filter(r => r.sessionExerciseId === exerciseId).reduce((max, r) => BigInt(r.sequence) > BigInt(max) ? r.sequence : max, '0')
   return { ...common, decision, newApprovalRequest: { id: randomId(), sequence: increment(sequence), expectedRoutineVersion: routine.version,
     previousApprovedWeightKg: routine.approvedWeight, nextApprovedWeightKg: weightDraft(nextWeight) } }

@@ -95,7 +95,7 @@ export async function checkCardioRecord(width) {
       else checkRecordText(record, fields, context)
       require(!record.querySelector('dd + dd'), `${context} distance source`)
       require(record.querySelectorAll('[aria-label="미입력"]').length === expected.filter(([, value]) => value === '—').length, `${context} missing values`)
-      require(!/자동 기록|자동 측정 원본/.test(record.textContent), `${context} automatic time outside editor`)
+      require(!/자동 기록|자동으로 잰 시간/.test(record.textContent), `${context} automatic time outside editor`)
       require(innerWidth === width && document.documentElement.scrollWidth === document.documentElement.clientWidth, `${context} page overflow`)
       const corrected = scenario !== 'rounded'
       const timeValue = fields[0].querySelector('dd span')
@@ -149,7 +149,7 @@ export async function checkCardioTimeEditing() {
   const currentTime = () => element(`${recordSelector} dd span`)
   const editTime = label => button('실제 활동 시간 ' + label)
   const restore = () => button('자동 기록으로 복원')
-  const original = () => document.body.textContent.match(/자동 측정 원본 [\d:]+/)?.[0]
+  const original = () => document.body.textContent.match(/자동으로 잰 시간 [\d:]+/)?.[0]
   const warning = 'rgb(214, 188, 101)'
   const checkTime = (value, corrected) => {
     require(currentTime().textContent === value, 'Unexpected activity time')
@@ -176,7 +176,7 @@ export async function checkCardioTimeEditing() {
   await select('review', 'rounded')
   require(!original() && !restore(), 'Automatic time visible in completion review before time editing')
   await click(editTime('수정'))
-  require(original() === '자동 측정 원본 00:00:01' && !restore(), 'Original 1124 ms must round to 1 second')
+  require(original() === '자동으로 잰 시간 00:00:01' && !restore(), 'Original 1124 ms must round to 1 second')
   await enterSeconds('2')
   await click(button('시간 적용'))
   require(window.cardioSurface.draft.correctedSeconds === '2' && !original(), 'Completion review manual time')
@@ -213,7 +213,7 @@ export async function checkCardioTimeEditing() {
   for (const [scenario, originalTime] of [['short', '00:00:00'], ['over', '24:00:00']]) {
     await select('detail', scenario)
     await openCorrection()
-    require(original() === '자동 측정 원본 ' + originalTime && restore()?.disabled, `${scenario} must block restoration despite rounding`)
+    require(original() === '자동으로 잰 시간 ' + originalTime && restore()?.disabled, `${scenario} must block restoration despite rounding`)
   }
   await select('detail', 'default')
   return true

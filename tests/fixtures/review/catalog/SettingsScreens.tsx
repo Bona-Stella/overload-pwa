@@ -49,7 +49,7 @@ function SupportScreen() {
     const kind = previewOption<InquiryAnswer | 'guest'>('inquiry', inquiries, 'sent')
     return kind === 'guest' ? null : inquiryMember(kind)
   })
-  return <AuthContext value={member}><SupportSettings onBack={ignore} onNotices={ignore} /></AuthContext>
+  return <AuthContext value={member}><SupportSettings onBack={ignore} /></AuthContext>
 }
 
 const licenses = [

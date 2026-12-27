@@ -130,8 +130,8 @@ test('week periods are Monday to Sunday and month periods keep true calendar len
 })
 test('summary distinguishes confirmed server records from unsent local facts and does not invent a weekly achievement',()=>{
   const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:partial().statistics,planning:partial(),screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
-  assert.match(html,/완료 세트/);assert.match(html,/30분/);assert.match(html,/미전송 기록은 포함되지 않습니다/)
-  assert.match(html,/아직 확인할 수 없습니다/);assert.doesNotMatch(html.replace(/<[^>]*>/g,''),/75%|100%/)
+  assert.match(html,/완료 세트/);assert.match(html,/30분/);assert.match(html,/아직 서버에 저장하지 못한 기록은 빠져 있어요/)
+  assert.match(html,/아직 확인할 수 없어요/);assert.doesNotMatch(html.replace(/<[^>]*>/g,''),/75%|100%/)
   assert.doesNotMatch(html,/유산소 수행 기록 보기/);assert.match(html,/상세 보기/);assert.match(html,/운동량 추이/)
   assert.match(html,/주간 루틴 달성/);assert.match(html,/누적 일수/);assert.match(html,/미확인/)
 })
@@ -164,7 +164,7 @@ test('overview accepts verified weekly rate and rejects fabricated denominators 
 })
 test('weekly summary displays 2.25 out of 4 and rounded 56 percent without adding extra workouts',()=>{
   const data=planned(),html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
-  assert.match(html,/2\.25 \/ 4일/);assert.match(html,/56%/);assert.doesNotMatch(html,/아직 확인할 수 없습니다/)
+  assert.match(html,/2\.25 \/ 4일/);assert.match(html,/56%/);assert.doesNotMatch(html,/아직 확인할 수 없어요/)
 })
 test('activity summary shows zero only for a received empty total and keeps all decimal places', () => {
   const render = data => renderToStaticMarkup(React.createElement(StatisticsView, {
@@ -230,7 +230,7 @@ test('a new account sees both units and unperformed days instead of unknown evid
     trend:{...scope,range:week,dimension:'ALL',target:null,days:dates.map(date=>({date,completedSets:'0',volumeKg:null})),totals:{completedSets:'0',volumeKg:null}}}
   const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:dates[0],today:dates[1],screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
   assert.match(html,/title="2026-12-21 미수행"/);assert.match(html,/계획된 운동이 없어요/)
-  assert.doesNotMatch(html,/확인할 수 없습니다|확인 불가|확인 필요|미확인|aria-label="[^"]*"[^>]*>\?</)
+  assert.doesNotMatch(html,/확인할 수 없어요|확인 불가|확인 필요|미확인|aria-label="[^"]*"[^>]*>\?</)
   const trend=metric=>renderToStaticMarkup(React.createElement(ActivityTrendPanel,{data:data.statistics,reads,overviewLoading:false,metric,onMetric(){}}))
   for(const metric of ['sets','volume'])assert.match(trend(metric),/>세트<\/button>.*>총중량<\/button>/)
   assert.match(trend('volume'),/<b>0kg<\/b>/);assert.doesNotMatch(trend('volume'),/확인 불가|>\?</)

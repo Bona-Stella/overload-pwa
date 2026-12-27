@@ -26,6 +26,7 @@ export const deloadCases = {
   'time-zone-failure': '시간대 미확정 · 저장 실패',
   uncertain: '시작 결과 미확인',
   'uncertain-failure': '시작 결과 미확인 · 재확인 실패',
+  'workout-unknown': '운동 시작 결과 미확인',
   acknowledged: '기간 경과 안내 확인 완료',
   completed: '완료 당일',
   'returned-today': '완료 당일 · 일반 모드 복귀 후',

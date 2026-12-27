@@ -52,12 +52,12 @@ export function WeightChange({ weight, progressionAllowed, onSave, onClose, prog
       <fieldset className="stack online-fieldset">
         <legend>변경 방식</legend>
         <label className="radio-option"><input type="radio" name="weight-mode" checked={mode === 'today'} onChange={() => setMode('today')} />
-          <span><b>오늘만 변경</b><small>이번 운동에 적용하며 기준 기록에서 제외합니다.</small></span></label>
+          <span><b>오늘만 변경</b><small>이번 운동에만 적용하고 기준 기록에는 넣지 않아요.</small></span></label>
         <label className="radio-option"><input type="radio" name="weight-mode" disabled={!progressionAllowed}
           checked={mode === 'progression'} onChange={() => setMode('progression')} />
-          <span><b>진행 {label} 변경</b><small>{progressionAllowed ? progressionNote ?? '다음 정상 운동에 적용하는 승인 흐름을 시연합니다.' : '일반 운동의 원본 루틴 종목에서 사용할 수 있습니다.'}</small></span></label>
+          <span><b>진행 {label} 변경</b><small>{progressionAllowed ? progressionNote ?? '다음 정상 운동에 적용하는 승인 흐름을 시연해요.' : '원래 루틴에 있던 운동에서만 사용할 수 있어요.'}</small></span></label>
       </fieldset>
-      <p className="muted small">완료한 세트는 보존됩니다.</p>
+      <p className="muted small">완료한 세트는 그대로예요.</p>
       {issue && <StatusNotice error>{issue}</StatusNotice>}
       <div className={styles.actions} data-dialog-actions><Button variant="neutral" onClick={onClose}>취소</Button><Button variant="primary" onClick={() => {
         try { onSave(weightDraft(value), mode) }
@@ -84,13 +84,13 @@ export function ExerciseList({ weights, cardio, current, onClose, onSelect, onAp
     const [entry] = next.splice(from, 1)
     next.splice(to, 0, entry)
     setOrder({ ...order, [kind]: next })
-    setMoveNotice(`${from + 1}번 종목이 ${to + 1}번으로 이동했습니다.`)
+    setMoveNotice(`${from + 1}번 종목이 ${to + 1}번으로 이동했어요.`)
     requestAnimationFrame(() => handle.focus({ preventScroll: true }))
   }
   return <Dialog title="이번 운동 종목" onClose={onClose}>
     <div className="stack">
       {saveIssue}
-      <p className="muted small" id={helpId}>핸들을 드래그하거나 위·아래 방향키로 같은 구획 안에서 순서를 바꿀 수 있습니다.</p>
+      <p className="muted small" id={helpId}>핸들을 드래그하거나 위·아래 방향키로 같은 구역 안에서 순서를 바꿀 수 있어요.</p>
       <p className="sr-only" role="status">{moveNotice}</p>
       {([['weights', weights], ['cardio', cardio]] as const).map(([kind, source]) => {
         const items = order[kind].map(id => source.find(item => item.id === id)!)
@@ -126,7 +126,7 @@ export function SessionExerciseSearch({ replace, exercises, onSelect, onClose, s
   return <Dialog title={replace ? '현재 종목 교체' : '이번 운동에 종목 추가'} onClose={onClose}>
     <div className="stack">
       {saveIssue}
-      <p className="muted small">이번 운동에만 적용됩니다.</p>
+      <p className="muted small">이번 운동에만 적용돼요.</p>
       <ExerciseSearch exercises={exercises} defaultOpen onSelect={onSelect} />
       <Button variant="neutral" onClick={onClose}>취소</Button>
     </div>
@@ -150,13 +150,13 @@ export function SessionCardioPlan({ activities, index, plan, canReplace = true, 
       } catch (error) { setIssue(error instanceof Error ? error.message : '유산소 계획을 확인해 주세요.') }
     }}>
       {saveIssue}
-      <p className="muted small">이번 운동에만 적용됩니다.</p>
+      <p className="muted small">이번 운동에만 적용돼요.</p>
       {picking ? <CardioSearch activities={activities} onSelect={activity => {
         setDraft(selectCardio(draft, activity)); setPicking(false); setIssue('')
       }} /> : <Card className={editStyles.exercise}>
         <ExerciseEditHeading index={index} name={draft.name} picking={picking} disabled={!canReplace} onChange={() => setPicking(true)} />
         <CardioPlanFields key={draft.standardExerciseId ?? draft.name} value={draft} onChange={next => { setDraft(next); setIssue('') }} />
-        {!canReplace && <small className="muted">종목 교체는 측정을 시작하기 전에 할 수 있습니다.</small>}
+        {!canReplace && <small className="muted">종목 교체는 측정을 시작하기 전에 할 수 있어요.</small>}
       </Card>}
       {issue && <StatusNotice error>{issue}</StatusNotice>}
       <div className={styles.actions} data-dialog-actions><Button variant="neutral" onClick={onClose}>취소</Button>{!picking && <Button variant="primary" type="submit">{action}</Button>}</div>

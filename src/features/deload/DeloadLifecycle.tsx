@@ -22,7 +22,7 @@ import { datesBetween, shortDate } from './presentation.ts'
 import type { DeloadControls } from './useDeloadControls.ts'
 import styles from './Deload.module.css'
 
-const completionText = '디로딩 운동 기록은 그대로 보존됩니다. 오늘까지 휴식을 권장하며, 내일부터 일반 운동 모드로 자동 복귀합니다.'
+const completionText = '디로딩 운동 기록은 그대로 보존돼요. 오늘까지 휴식을 권장하며, 내일부터 일반 운동 모드로 자동 복귀해요.'
 
 export function DeloadEndRetry({ controls }: { controls: DeloadControls }) {
   const action = controls.changeUncertain
@@ -58,8 +58,8 @@ export function DeloadLifecycle({ period, active, writable, controls, periodDay,
     if (blocked || busy || action === 'cancel' && period.hasActivity) return
     const complete = action === 'complete'
     void confirm({ title: complete ? '디로딩을 완료하시겠어요?' : '디로딩을 취소하시겠어요?',
-      description: complete ? <><p>디로딩 운동 기록은 그대로 보존됩니다.</p><p>오늘까지 휴식을 권장하며, 내일부터 일반 운동 모드로 자동 복귀합니다.</p></>
-        : <><p>일반 운동 모드로 돌아갑니다.</p><p>기존 누적 훈련 주수는 유지됩니다.</p></>,
+      description: complete ? <><p>디로딩 운동 기록은 그대로 보존돼요.</p><p>오늘까지 휴식을 권장하며, 내일부터 일반 운동 모드로 자동 복귀해요.</p></>
+        : <><p>일반 운동 모드로 돌아가요.</p><p>기존 누적 훈련 주수는 유지돼요.</p></>,
       cancelLabel: '돌아가기', confirmLabel: complete ? '완료' : '디로딩 취소', destructive: !complete,
       onConfirm: async () => { await controls.end(period, action) },
     })
@@ -71,7 +71,7 @@ export function DeloadLifecycle({ period, active, writable, controls, periodDay,
     : day === 7 ? '오늘은 권장 기간의 마지막 날이에요.'
     : day === 8 ? '권장 기간이 지났어요. 디로딩을 계속할 수 있어요.'
     : day === 9 ? <>최대 기간까지 <strong>1일</strong> 남았어요.</>
-    : '오늘은 최대 기간의 마지막 날이에요. 오늘 종료 후 자동 완료됩니다.'
+    : '오늘은 최대 기간의 마지막 날이에요. 오늘 종료 후 자동 완료돼요.'
   return <><Card aria-label="디로딩 진행 현황">
     <div className={styles.lifecycleHeading}>
       <h2 className={styles.lifecycleTitle}>{completed ? <FeedbackIcon name="check" size={16} /> : <DeloadMoon />}
@@ -105,7 +105,7 @@ export function DeloadLifecycle({ period, active, writable, controls, periodDay,
     <h2>디로딩 관리</h2>
     {completed ? <>
       <div className={styles.lifecycleInfo}><FeedbackIcon name="info" size={16} />
-        <p className={styles.returnMessage}>오늘까지 휴식을 권장하며,<br />내일부터 일반 운동 모드로 자동 복귀합니다.</p></div>
+        <p className={styles.returnMessage}>오늘까지 휴식을 권장하며,<br />내일부터 일반 운동 모드로 자동 복귀해요.</p></div>
       {returnAction}
     </> : <>
       <SettingsRow icon="refresh" title="운동 방식 다시 선택" wrapDescription

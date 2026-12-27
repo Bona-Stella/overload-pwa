@@ -228,7 +228,7 @@ export function DeloadAnalysisSettings({ training, controls, onBack, onExitGuard
       </Card>
       <Card className={settings.card}>
         {cardHeading('웨이트 운동', '중량·세트·반복 적용 기준', <Icon icon={recordIcons.weight} />, <>
-          <span>원판·스택은 5kg, 덤벨은 2kg, 장비 미지정과 맨몸 추가 부하는 1kg 단위로 내립니다. 결과가 0kg이면 기존 중량을 사용하고, 어시스트는 보조 중량을 유지해요.</span>
+          <span>원판·스택은 5kg, 덤벨은 2kg, 장비를 정하지 않은 운동과 맨몸 운동의 추가 중량은 1kg 단위로 내려요. 결과가 0kg이면 기존 중량을 사용하고, 어시스트는 보조 중량을 유지해요.</span>
           <span>세트는 절반으로 줄여 최소 1세트를 유지하고, 홀수 세트는 전체 반복이 약 절반이 되도록 보정해요.</span>
         </>, ['weightPercent'])}
         {fieldRow('weightPercent', weight !== undefined ? <>예시 50kg → <strong>{weight}kg</strong> · 원판·스택 기준</> : undefined)}

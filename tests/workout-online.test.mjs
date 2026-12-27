@@ -705,7 +705,7 @@ test('authenticated takeover writes once and only reconciles timed-out responses
 
 test('an unconfirmed authenticated takeover retries the identical fixed body without advancing the server epoch twice', async t => {
   const { transport, controller, fixed } = await setupHandoff(t, { post: ['timeout'], detail: ['timeout'] })
-  assert.match(await controller.takeover(), /기기 변경 결과를 확인하지 못했습니다/)
+  assert.match(await controller.takeover(), /기기 변경 결과를 확인하지 못했어요/)
   assert.equal(controller.getSnapshot().detail.editorDeviceId, OTHER)
   assert.equal(transport.current().editorDeviceId, DEVICE)
   assert.equal(await controller.takeover(), undefined)
@@ -763,7 +763,7 @@ test('takeover result confirmation respects account, generation, session, and ne
       assert.notEqual(result.detail?.editorDeviceId, DEVICE)
       if (change === 'generation' || change === 'account') assert.equal(result.scope, null)
       if (change === 'late-writer') assert.equal(result.detail.writerEpoch, '2')
-      if (change === 'session' || change === 'late-writer') assert.match(issue, /결과를 확인하지 못했습니다/)
+      if (change === 'session' || change === 'late-writer') assert.match(issue, /결과를 확인하지 못했어요/)
     }
   })
 })
@@ -818,7 +818,7 @@ test('takeover retries the same epoch when both the response and confirmation ar
     const request = { dataGeneration: owner.dataGeneration, editorDeviceId, expectedWriterEpoch }
     return { request, requestJson: JSON.stringify(request) }
   }
-  assert.equal(await s.controller.takeover(), '기기 변경 결과를 확인하지 못했습니다. 다시 시도해 주세요.')
+  assert.equal(await s.controller.takeover(), '기기 변경 결과를 확인하지 못했어요. 다시 시도해 주세요.')
   assert.equal(s.controller.getSnapshot().detail.editorDeviceId, OTHER)
   assert.equal(s.controller.getSnapshot().issue, null)
   assert.equal(await s.controller.takeover(), undefined)
@@ -849,7 +849,7 @@ test('takeover race loads the competing writer and waits for another explicit ch
   assert.equal(sends, 1)
   assert.deepEqual(rejected, { expectedEpoch: '0', actualEpoch: '1' })
   assert.equal(s.controller.getSnapshot().detail.editorDeviceId, otherWriter)
-  assert.match(issue, /편집 기기가 바뀌었습니다/)
+  assert.match(issue, /편집 기기가 바뀌었어요/)
   assert.equal(s.controller.getSnapshot().issue, null)
 })
 test('START is dispatched only after durable attempt, and duplicate clicks do not start twice',async()=>{
@@ -894,25 +894,72 @@ test('lost START ACK and reload reuse the exact stored UUID, time, date, zone an
   s.disconnect();const fresh=new WorkoutOnlineController(s.api,s.store),stop=fresh.connect({getSnapshot:()=>({status:'authenticated',userId:USER,pending:null}),subscribe:()=>()=>{}})
   await settle();await fresh.start();assert.equal(s.starts.length,2);assert.deepEqual(s.starts[0],s.starts[1]);assert.equal(JSON.stringify(s.starts[1]),original.requestJson);assert.equal(s.getAttempt(),null);stop()
 })
-test('a later START rejection keeps an earlier unresolved attempt and its original request ID', async t => {
-  const s = setup(), requestId = crypto.randomUUID()
+test('a START refused after a lost response is dropped, so the next start is a new request', async t => {
+  const s = setup(), save = s.api.start
   t.after(s.disconnect)
   await settle()
   await s.controller.select(ROUTINE)
   const writes = []
   s.api.start = async (_scope, body) => {
-    writes.push(JSON.stringify(body))
-    if (writes.length === 1) throw { status: 502, stage: 'body', requestId }
-    throw new WorkoutApiError('CLOCK_CONTEXT_INVALID', 422)
+    writes.push(body.id)
+    if (writes.length === 1) throw { status: 502, stage: 'body' }
+    throw new WorkoutApiError('ROUTINE_VERSION_CONFLICT', 409)
   }
   await s.controller.start()
-  const original = s.getAttempt()
-  assert.equal(s.controller.getSnapshot().issueDetails.requestId, requestId)
+  assert.ok(s.getAttempt())
   await s.controller.start()
-  assert.deepEqual(writes, [original.requestJson, original.requestJson])
-  assert.deepEqual(s.getAttempt(), original)
-  assert.equal(s.controller.getSnapshot().startUnconfirmed, true)
-  assert.equal(s.controller.getSnapshot().issueDetails.requestId, requestId)
+  assert.equal(writes[0], writes[1])
+  assert.equal(s.getAttempt(), null)
+  assert.equal(s.controller.getSnapshot().attempt, null)
+  assert.equal(s.controller.getSnapshot().startUnconfirmed, false)
+  s.api.start = save
+  await s.controller.start()
+  assert.notEqual(s.starts[0].id, writes[0])
+})
+for (const status of [401, 429, 503]) test(`a START answered with ${status} keeps the attempt`, async t => {
+  const s = setup()
+  t.after(s.disconnect)
+  await settle()
+  await s.controller.select(ROUTINE)
+  s.api.start = async () => { throw new WorkoutApiError('TEMPORARY', status) }
+  await s.controller.start()
+  assert.ok(s.getAttempt())
+})
+test('cancelling an unanswered START asks the server first and keeps a workout that did start', async t => {
+  const s = setup(), save = s.api.start
+  t.after(s.disconnect)
+  await settle()
+  await s.controller.select(ROUTINE)
+  s.api.start = async () => { throw Error('lost') }
+  await s.controller.start()
+  s.api.detail = async () => { throw Error('offline') }
+  assert.equal(await s.controller.cancelStart(), undefined)
+  assert.ok(s.getAttempt())
+  s.api.detail = async () => { throw new WorkoutApiError('SESSION_NOT_FOUND', 404) }
+  assert.equal(await s.controller.cancelStart(), 'cancelled')
+  assert.equal(s.getAttempt(), null)
+  assert.equal(s.controller.getSnapshot().busy, false)
+  let started
+  s.api.start = async (...args) => { started = await save(...args); throw Error('lost after commit') }
+  await s.controller.start()
+  s.api.detail = async () => started
+  assert.equal(await s.controller.cancelStart(), 'started')
+  assert.equal(s.controller.getSnapshot().active.id, started.id)
+  assert.equal(s.getAttempt(), null)
+})
+test('a START left unanswered for over two hours is not sent again', async t => {
+  const s = setup()
+  t.after(s.disconnect)
+  await settle()
+  await s.controller.select(ROUTINE)
+  s.api.start = async () => { throw Error('lost') }
+  await s.controller.start()
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 2 * 60 * 60 * 1000 + 1000 })
+  s.api.detail = async () => { throw new WorkoutApiError('SESSION_NOT_FOUND', 404) }
+  s.api.start = async () => { assert.fail('an expired START was sent again') }
+  await s.controller.start()
+  assert.equal(s.getAttempt(), null)
+  assert.match(s.controller.getSnapshot().issue, /오래되어 취소했어요/)
 })
 test('a lost START response with a verified ACTIVE session opens the local copy without a second POST',async()=>{
   const s=setup();await settle();await s.controller.select(ROUTINE)

@@ -4,7 +4,9 @@ import { ManufacturerPreferencesContext, OpenManufacturerSettingsContext } from 
 import type { WorkoutSettingsResponse } from './types.ts'
 import { retiredWorkoutScope, workoutGenerationEvent } from './workout-generation.ts'
 import { workoutGenerationCleanup } from './workout-generation-cleanup.ts'
-import { canRecoverReviewGeneration, recoverReviewGeneration } from './review-generation-recovery.ts'
+import { adoptRestoredServer } from './restored-server.ts'
+import { RestoredServer } from './RestoredServer.tsx'
+import { KeptWorkouts } from './KeptWorkouts.tsx'
 import { RoutineExportSettings, RoutineImportSettings } from '../settings/RoutineFileSettings.tsx'
 import type { RoutineFileMode } from '../settings/RoutineFileSettings.tsx'
 import { usePageRead } from '../../app/usePageRead.ts'
@@ -33,6 +35,7 @@ import { PublicCatalog } from './PublicCatalog.tsx'
 import { WorkoutApi, WorkoutApiError } from './api.ts'
 import { WorkoutOnlineController } from './controller.ts'
 import { WorkoutStore } from './storage.ts'
+import type { KeptWorkout } from './storage.ts'
 import type { OnlineState } from './controller.ts'
 import type { CardioActivity, CatalogExercise, Routine, Scope, Session, StandardExercise } from './types.ts'
 import { WorkoutHandoff } from './WorkoutHandoff.tsx'
@@ -97,8 +100,8 @@ import { useDelayedPending } from '../../components/useDelayedPending.ts'
 import { useRoutineEditorRoutes } from './useRoutineEditorRoutes.ts'
 import { usePresetMotion } from './usePresetMotion.ts'
 
-export const workoutNavigationFailure = '입력 초안을 저장하지 못해 화면 이동을 보류했습니다. 운동 원본과 입력을 유지합니다.'
-export const workoutPermissionFailure = '오프라인 재실행 허용을 저장하지 못했습니다. 운동 원본은 유지됩니다. 저장소 설정을 확인해 주세요.'
+export const workoutNavigationFailure = '입력한 내용을 저장하지 못해 화면을 옮기지 않았어요. 입력한 내용은 그대로 있어요.'
+export const workoutPermissionFailure = '연결이 끊긴 상태에서 앱을 다시 열면 운동을 이어가지 못할 수 있어요. 기록은 그대로 있어요. 브라우저의 데이터 저장 설정을 확인해 주세요.'
 
 type RoutineEditorState = { routine: Routine | null; readOnly: boolean; memosPrepared?: boolean }
 type ScheduleEditorState = { type: 'assign'; id: string; base: LiveSchedule; priorityId?: string } | { type: 'order'; base: LiveSchedule }
@@ -363,7 +366,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
         } finally { setDeletingRoutine(null) }
       } })
     if (deleted) {
-      feedback.show('루틴을 삭제했습니다.')
+      feedback.show('루틴을 삭제했어요.')
       if (editorRoute) navigateBack(() => setEditor(null))
     }
   }
@@ -419,7 +422,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
             submit: async targets => {
               const deleted = await controller.deleteRoutines(scope, targets)
               if (deleted) {
-                feedback.show('선택한 루틴을 삭제했습니다.')
+                feedback.show('선택한 루틴을 삭제했어요.')
                 training.refresh()
                 void controller.refresh(false, 'overview')
               } else if (controller.getSnapshot().issueCode === 'ROUTINE_VERSION_CONFLICT') {
@@ -439,7 +442,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
             },
           } : undefined}
           listState={!state.data && (state.issue ? <ContentError embedded title={state.issue} action={retryRoutines} />
-            : <LoadingSkeleton layout="list" label="루틴 목록을 확인하는 중입니다." />) || undefined}
+            : <LoadingSkeleton layout="list" label="루틴 목록을 확인하고 있어요." />) || undefined}
           listRetry={state.data && state.readIssue && state.issue && retryRoutines}
           scheduleLoading={!schedule && !training.issue}
           scheduleState={!schedule && training.issue ? unavailableSchedule : undefined}
@@ -470,17 +473,17 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
     {planPreset && <RecordSubpageHeader title="주간 근육 계획" backLabel="루틴으로" onBack={() => navigateBack(() => setPlanPreset(null, true))} />}
     {scheduleRoute && (!scheduleEditor || !state.data) && <><RecordSubpageHeader title={scheduleRoute.type === 'order' ? '주간 일정 전체 편집' : '주간 일정 편집'} onBack={() => navigateBack(closeScheduleEditor)} />
       {unavailableSchedule || (state.issue && !state.data ? <ContentError embedded title={state.issue} action={retryRoutines} />
-        : training.loading || !state.data ? <LoadingSkeleton layout="detail" label="주간 일정을 확인하는 중입니다." /> : <StatusNotice>주간 일정을 찾을 수 없어요.</StatusNotice>)}</>}
+        : training.loading || !state.data ? <LoadingSkeleton layout="detail" label="주간 일정을 확인하고 있어요." /> : <StatusNotice>주간 일정을 찾을 수 없어요.</StatusNotice>)}</>}
     {state.data && state.scope && <>
       {(planPreset || requestedPlan) && schedule && <div hidden={!planPreset}>
         <WeeklyMusclePlan key={planPreset ?? requestedPlan} api={api} scope={state.scope} schedule={schedule}
           initialPreset={planPreset ?? requestedPlan ?? undefined} refreshKey={planRevision} onInvalid={controller.invalidateScope} onReadSettled={settlePlan} />
         {retrySchedule}
       </div>}
-      {planPreset && !schedule && (unavailableSchedule || <LoadingSkeleton layout="detail" label="주간 일정을 확인하는 중입니다." />)}
+      {planPreset && !schedule && (unavailableSchedule || <LoadingSkeleton layout="detail" label="주간 일정을 확인하고 있어요." />)}
       {editorRoute && !editor && <RecordSubpageHeader title="루틴" onBack={backFromEditor} />}
       {editorRoute && editorFailure && !editor && <ContentError title="루틴을 불러오지 못했어요." action={retryEditor} />}
-      {editorRoute && !editor && !editorFailure && <LoadingSkeleton layout="detail" label="루틴 정보를 확인하는 중입니다." />}
+      {editorRoute && !editor && !editorFailure && <LoadingSkeleton layout="detail" label="루틴 정보를 확인하고 있어요." />}
       {scheduleEditor?.type === 'assign' && <PresetAssignmentEditor base={scheduleEditor.base} current={schedule} id={scheduleEditor.id}
         priorityId={scheduleEditor.priorityId} routines={state.data.routines} busy={busy} savedReturning={fromHome && homeScheduleReturning} readOnly={scheduleBlocked} readRetry={retrySchedule || confirmSchedule}
         initialApply={scheduleEditor.base.appliedVersion === null && scheduleEditor.id === scheduleEditor.base.activeId}
@@ -520,7 +523,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
             })
           }
           if (!editor.routine && assignmentPreset) setCreated({ id, name, presetId: assignmentPreset.id, presetName: assignmentPreset.name })
-          else feedback.show(editor.routine ? '루틴 변경사항을 저장했습니다.' : '루틴을 만들었습니다.')
+          else feedback.show(editor.routine ? '루틴 변경사항을 저장했어요.' : '루틴을 만들었어요.')
           training.refresh()
         }}
         generation={state.scope.dataGeneration} exercises={state.data.exercises} manufacturers={state.data.manufacturers}
@@ -529,8 +532,8 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
     </>}
     {editor && retryEditor}
     {!state.data && editorRoute && <><RecordSubpageHeader title="루틴" onBack={backFromEditor} />
-      {state.issue ? <ContentError title={state.issue} action={retryRoutines} /> : <LoadingSkeleton layout="detail" label="루틴 정보를 확인하는 중입니다." />}</>}
-    {!state.data && planPreset && (state.issue ? <ContentError title={state.issue} action={retryRoutines} /> : <LoadingSkeleton layout="detail" label="계획을 확인하는 중입니다." />)}
+      {state.issue ? <ContentError title={state.issue} action={retryRoutines} /> : <LoadingSkeleton layout="detail" label="루틴 정보를 확인하고 있어요." />}</>}
+    {!state.data && planPreset && (state.issue ? <ContentError title={state.issue} action={retryRoutines} /> : <LoadingSkeleton layout="detail" label="계획을 확인하고 있어요." />)}
     {state.data && state.issue && state.readIssue && (focused || !!planPreset) && !training.issue && retryRoutines}
     {enabled && renaming && <Dialog title="주간 일정 이름 변경" dismissBlocked={busy} onClose={() => setRenaming(null)}>
       <form className="stack" onSubmit={async event => {
@@ -556,7 +559,7 @@ export function WorkspaceView({ state, controller, api, training, enabled, activ
               training.clearWriteIssue()
               setRenaming({ ...renaming, base: schedule, version: latestName.version })
             }}>최신 버전 사용</Button></>
-          : <p role="status">이 일정이 삭제되었거나 더 이상 조회할 수 없습니다.</p>)}
+          : <p role="status">이 일정이 삭제되었거나 더 이상 조회할 수 없어요.</p>)}
         <div className="row" data-dialog-actions>
           <Button variant="neutral" disabled={busy && !training.busy} pending={training.busy} onClick={() => setRenaming(null)}>취소</Button>
           <Button type="submit" variant="primary" disabled={!!renameStale || scheduleBlocked && !training.busy} pending={training.busy && !renameStale} aria-busy={training.busy || undefined}>저장</Button>
@@ -582,7 +585,7 @@ function blocksHistory(state: OnlineState, demoDeviceId?: string | null) {
   const active = state.active ?? (state.detail?.status === 'ACTIVE' ? state.detail : null)
   return !!active && (!demoDeviceId || active.editorDeviceId === demoDeviceId)
 }
-const activeHistoryMessage = '진행 중인 운동을 마치면 기록을 확인할 수 있습니다.'
+const activeHistoryMessage = '진행 중인 운동을 마치면 기록을 확인할 수 있어요.'
 
 export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, renderShell, actionsRef, preparingTab, onTabPrepared, settingsReloadReady = false, catalogOpen = false, manufacturerOpen = false, routineFileMode, homeImportOpen = false, onHomeImport, restOpen = false, restAlertsOpen = false, deloadSettingsOpen = false, onSettingsBack, onRestExitGuard }: {
   onExitGuard?: ExitGuardRegistration; tab?: AppTab; onNavigate?: (tab: AppTab, replace?: boolean, children?: Record<string, unknown>) => Promise<boolean>
@@ -605,22 +608,13 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const exitGuard = useRef<(() => Promise<boolean>) | null>(null)
   const registerExit = useCallback<ExitGuardRegistration>(guard => { exitGuard.current = guard; onExitGuard?.(guard) }, [onExitGuard])
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
-  const recoveringReview = useRef(false)
-  const [reviewRecovery, setReviewRecovery] = useState<'pending' | 'windows' | 'protected' | 'unavailable' | null>(null)
-  const canRecoverReview = state.issueCode === 'WORKOUT_GENERATION_UNVERIFIED' && canRecoverReviewGeneration(auth.userId)
-  const repairReview = async () => {
-    const account = authentication.getSnapshot(), before = controller.getSnapshot(), navigation = window.history.state?.overloadNavigation
-    if (!account.userId || !canRecoverReview || before.busy || recoveringReview.current) return
-    recoveringReview.current = true
-    setReviewRecovery('pending')
+  const adoptServer = async () => {
+    const account = authentication.getSnapshot(), { userId } = account, before = controller.getSnapshot()
     const current = () => authentication.getSnapshot() === account && account.status === 'authenticated' && account.pending === null
-      && controller.getSnapshot() === before && window.history.state?.overloadNavigation === navigation
-    try {
-      const result = await recoverReviewGeneration(account.userId, api, store, current)
-      setReviewRecovery(result === 'recovered' ? null : result)
-      if (result === 'recovered' && current()) void controller.refresh()
-    } catch { setReviewRecovery('unavailable') }
-    finally { recoveringReview.current = false }
+      && controller.getSnapshot() === before
+    if (!userId || before.busy || !current() || !await adoptRestoredServer(userId, api, store, current)) return false
+    void controller.refresh()
+    return true
   }
   const scopeReady = auth.status === 'authenticated' && auth.pending === null && state.scope?.userId === auth.userId && !state.revalidatingScope
   const accountReady = scopeReady && !auth.accountOpen
@@ -744,6 +738,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const [navigationIssue, setNavigationIssue] = useState(false)
   const [homeStartIssue, setHomeStartIssue] = useState<string | null>(null)
   const [homeAction, setHomeAction] = useState<'start' | 'retry' | 'resume' | null>(null)
+  const [cancellingStart, setCancellingStart] = useState(false)
   const [entry, setEntry] = useState<{ scope: Scope; tab: AppTab; action: 'start' | 'retry' | 'resume'; id: string | null } | null>(null)
   const [openedEditor, setOpenedEditor] = useState<string | null>(null)
   const onEditorOpened = useCallback((session: Session) => setOpenedEditor(editorIdentity(session)), [])
@@ -813,6 +808,8 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       const owner = authentication.getSnapshot().userId ?? authentication.getSnapshot().localWorkoutUserId
       const before = controller.getSnapshot().scope
       const scope = owner && workoutGenerationEvent(event, owner)
+      // Another tab continued on a restored server. This tab still remembers the discarded records.
+      if (scope && retiredWorkoutScope(scope)) { window.location.reload(); return }
       if (scope && before?.userId === owner && BigInt(scope.dataGeneration) > BigInt(before.dataGeneration)) {
         void controller.switchGeneration(scope, true)
       }
@@ -840,16 +837,17 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
   const preserveDrafts = state.revalidatingScope || auth.offlineNetworkFailure && !!state.scope && state.scope.userId === auth.localWorkoutUserId
   const session = state.detail
   const publicDemo = !!auth.publicDemoDeviceId
-  const [conflicts, setConflicts] = useState<{ scope: Scope; count: number }>()
+  const [kept, setKept] = useState<{ scope: Scope; workouts: KeptWorkout[] }>()
+  const [keptRevision, setKeptRevision] = useState(0)
   useEffect(() => {
     const scope = state.scope
     if (!scope || !scopeReady || publicDemo || !state.localReady || state.busy) return
     let current = true
-    void store.conflictCount(scope).then(count => {
-      if (current) setConflicts({ scope, count })
-    }).catch(() => { /* A failed count cannot change the writer or the archived data. */ })
+    void store.keptWorkouts(scope).then(workouts => {
+      if (current) setKept({ scope, workouts })
+    }).catch(() => { /* A failed read cannot change the writer or the kept workouts. */ })
     return () => { current = false }
-  }, [store, scopeReady, publicDemo, state.scope, state.localReady, state.busy, state.active?.writerEpoch, state.active?.id, state.detail?.status])
+  }, [store, scopeReady, publicDemo, keptRevision, state.scope, state.localReady, state.busy, state.active?.writerEpoch, state.active?.id, state.detail?.status])
   const sharedWorkoutBusy = publicDemo && state.active !== null && state.active.editorDeviceId !== auth.publicDemoDeviceId
   const preparingHome = preparingTab === 'home'
   const preparingHistory = preparingTab === 'history' && !training.schedulePending
@@ -1564,6 +1562,15 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       || active || attempt || !await prepareDeloadTransitionForStart(scope) || !await flush() || !deloadScopeCurrent(scope)) return
     await startWorkout({ periodId: period.id, planId: plan.id, version: plan.version, date: plan.plannedDate, timeZone: period.timeZone })
   })
+  const cancelStart = async () => {
+    if (cancellingStart) return
+    setCancellingStart(true)
+    try {
+      const result = await controller.cancelStart()
+      if (result) showRecordFeedback(result === 'cancelled' ? '운동 시작을 취소했어요.' : '운동이 이미 시작됐어요. 이어서 진행해 주세요.', result === 'cancelled' ? 'success' : 'info')
+      else if (controller.getSnapshot().startUnconfirmed) showRecordFeedback('시작 상태를 확인하지 못해 취소하지 않았어요. 연결을 확인하고 다시 시도해 주세요.', 'error')
+    } finally { setCancellingStart(false) }
+  }
   const retryDeloadStart = () => runHomeAction('retry', () => startWorkout('retry'))
   async function prepareDeloadTransitionForStart(scope: Scope) {
     if (!deloadScopeCurrent(scope) || training.hasPendingWrite() || controller.getSnapshot().busy) return false
@@ -1608,8 +1615,9 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     <CombinationMemoProvider session={memoSession} online={auth.status === 'authenticated' && auth.pending === null
     && auth.userId === state.scope?.userId && !state.revalidatingScope}><SearchExerciseDetails api={localOnly ? undefined : api} userId={state.scope?.userId}
       enabled={accountReady || localOnly && focused} onInvalid={controller.invalidateScope} workout={focused}>
-    {scopeReady && !publicDemo && conflicts && conflicts.scope === state.scope && conflicts.count > 0 && !focused && tab === 'home' &&
-      <StatusNotice>종료 또는 기기 변경으로 서버 반영을 확인하지 못한 운동 {conflicts.count}건의 원본을 이 기기에 보관하고 있어요. 운동 기록에서 확인해 주세요.</StatusNotice>}
+    {scopeReady && !publicDemo && kept && kept.scope === state.scope && !focused && tab === 'home' &&
+      <KeptWorkouts store={store} scope={kept.scope} workouts={kept.workouts} definitions={state.data?.exercises ?? []}
+        onChanged={() => setKeptRevision(value => value + 1)} />}
     <Toast toast={deloadOpenFeedback.toast} onDismiss={deloadOpenFeedback.dismiss} />
     {state.revalidatingScope && state.issue && <ContentError title={state.issue} action={<>
       <RefreshButton loading={state.status === 'loading'} retryAt={state.retryAt} onRefresh={() => bootstrapRecovery.retry(() => void controller.refresh(true))} />
@@ -1632,7 +1640,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       onReadPending={setHomeReadPending} onNavigationReady={creationRead ? reportCreationHomeReady : prepareGeneral ? generalReady : preparingHome && !deloadView ? reportTabReady : undefined} tabRefreshing={tabRefresh?.tab === 'home'} onRefreshRoutines={() => void controller.refresh(false, 'overview')}
       routineRefreshes={state.routineRefreshes} onRetryRoutineRefresh={controller.retryRoutineRefresh}
       attempt={!deloadAttempt && (starting ? opening.action === 'retry' : state.attempt !== null)} busy={state.busy} localReady={state.localReady} localIssue={state.localIssue} action={opening?.action ?? homeAction}
-      startUnconfirmed={state.startUnconfirmed} issueDetails={homeStartIssue ? undefined : state.issueDetails} retryAt={state.retryAt}
+      onCancelStart={() => void cancelStart()} cancellingStart={cancellingStart} startUnconfirmed={state.startUnconfirmed} issueDetails={homeStartIssue ? undefined : state.issueDetails} retryAt={state.retryAt}
       startIssueTone={homeStartIssue || state.issueCode === 'ROUTINE_VERSION_CONFLICT' ? 'warning' : undefined}
       issue={homeStartIssue ?? (state.readIssue ? null : state.issue)} readIssue={state.readIssue ? state.issue : null}
       onInvalid={controller.invalidateScope} onHistory={openHistory} onNavigate={next => void navigate(next)} onOpen={id => void openRecord(id)}
@@ -1650,22 +1658,14 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
           await startWorkout()
       })} /> : state.issue ? <ContentError title="홈을 불러오지 못했어요." description={state.issue}
         action={<div className="stack">
-          <RefreshButton loading={state.status === 'loading'} locked={reviewRecovery === 'pending'} retryAt={state.retryAt} onRefresh={() => bootstrapRecovery.retry(() => void controller.refresh())} />
+          <RefreshButton loading={state.status === 'loading'} retryAt={state.retryAt} onRefresh={() => bootstrapRecovery.retry(() => void controller.refresh())} />
           <ErrorDetails details={state.issueDetails} />
-          {canRecoverReview && <>
-            <p className="muted">이 브라우저의 검수 연결 정보와 다시 받을 수 있는 캐시를 정리해요.</p>
-            <Button variant="recovery" pending={reviewRecovery === 'pending' || state.busy}
-              onClick={() => void repairReview()}>이 기기의 검수 연결 복구</Button>
-            {reviewRecovery && reviewRecovery !== 'pending' && <StatusNotice error>{{
-              windows: '이 Safari의 다른 Overload 탭을 닫고, 최신 버전의 연결과 브라우저 저장소를 확인한 뒤 다시 시도해 주세요.',
-              protected: '이 기기에 보호할 운동이나 편집 기록이 있어 복구를 보류했어요.',
-              unavailable: '검수 서버와 기기의 상태를 확인하지 못했어요. 연결을 확인한 뒤 다시 시도해 주세요.',
-            }[reviewRecovery]}</StatusNotice>}
-          </>}
+          {state.issueCode === 'WORKOUT_GENERATION_UNVERIFIED' && <RestoredServer busy={state.busy} onAdopt={adoptServer} />}
         </div>} /> : <HomeStartup />)}</div>
     {homeVisible && deloadControls.readIssue && !deloadDetailVisible && <StatusNotice error>{deloadControls.readIssue}</StatusNotice>}
     {homeVisible && deloadAttempt && !activeDeloadHome && !state.active && !deloadDetailVisible && <StatusNotice>
       <Button loading={homeAction === 'retry'} keepLabelDuringLoading onClick={() => void retryDeloadStart()}>{homeAction === 'retry' ? '확인 중' : '운동 시작 상태 확인'}</Button>
+      <Button loading={cancellingStart} disabled={homeAction === 'retry'} onClick={() => void cancelStart()}>시작 취소</Button>
     </StatusNotice>}
     {homeVisible && !deloadDetailVisible && <DeloadStartRetry controls={deloadControls} />}
     {homeVisible && !deloadDetailVisible && <DeloadEndRetry controls={deloadControls} />}
@@ -1692,7 +1692,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
         inheritedLock={state.busy || training.busy} exercises={state.data.exercises} activities={activities}
         manufacturers={state.data.manufacturers} controller={controller} controls={deloadControls} onRoutines={() => void navigate('routines')}
         onStart={!state.attempt && state.localReady && !afterDeadline ? plan => void startDeload(plan) : undefined}
-        onRetryStart={deloadAttempt ? () => void retryDeloadStart() : undefined} action={homeAction}
+        onRetryStart={deloadAttempt ? () => void retryDeloadStart() : undefined} onCancelStart={() => void cancelStart()} cancellingStart={cancellingStart} action={homeAction}
         progress={state.active && !starting ? activeWorkoutProgress(state.active, homeWorkout, state.data.exercises) : undefined}
         sharedWorkoutBusy={sharedWorkoutBusy} onResume={() => void runHomeAction('resume', resume)} onRefresh={refreshTab}
         onOpen={id => void openRecord(id)} onHistory={openHistory}
@@ -1722,7 +1722,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
             : <LoadingSkeleton layout="detail" label="운동 기록을 불러오고 있어요." />)}</div>
     {workoutLoading && <><RecordSubpageHeader title="운동 진행" onBack={leaveWorkout} backLabel="이전 화면으로" backDisabled={recheckingWorkoutLoad} />
       <ActionDialog kind="confirm" tone="critical" open={!!state.scope && (!!state.issue || recheckingWorkoutLoad) && dismissedWorkoutRoute !== workoutRoute}
-        title="운동을 불러오지 못했습니다" description={<p>{state.issue ?? '현재 운동 상태를 확인하고 있어요.'}</p>}
+        title="운동을 불러오지 못했어요" description={<p>{state.issue ?? '현재 운동 상태를 확인하고 있어요.'}</p>}
         secondaryContent={<ErrorDetails details={state.issueDetails} />}
         confirmLabel="다시 확인" pending={recheckingWorkoutLoad} onDismiss={() => setDismissedWorkoutRoute(workoutRoute)}
         onConfirm={() => {
@@ -1730,7 +1730,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
           setRecheckingWorkoutLoad(true)
           void controller.showDetail(workoutRoute).finally(() => setRecheckingWorkoutLoad(false))
         }} />
-      {!state.issue && !recheckingWorkoutLoad && <LoadingSkeleton layout="workout" label="운동 정보를 확인하는 중입니다." />}</>}
+      {!state.issue && !recheckingWorkoutLoad && <LoadingSkeleton layout="workout" label="운동 정보를 확인하고 있어요." />}</>}
     {inHandoff && session && (showHandoffRoutine && session.initialPlan.routineId !== null && state.scope && state.data
       ? <HandoffRoutine key={session.id} api={api} scope={state.scope} routineId={session.initialPlan.routineId}
           definitions={sessionDefinitions} activities={activities} manufacturers={state.data.manufacturers}
@@ -1741,7 +1741,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
           definitions={sessionDefinitions} onRefresh={() => void recheckWorkoutSession(session.id)}
           onTakeover={controller.takeover} onRoutine={session.initialPlan.routineId === null ? undefined : () => setHandoffRoutine(session.id)} /></>)}
     {summaryPending && !handoffEditor && <RecordSubpageHeader title="운동 기록 요약" onBack={leaveWorkout} />}
-    {showSummaryWait && !handoffEditor && <StatusNotice>운동 기록 요약을 불러오고 있습니다.</StatusNotice>}
+    {showSummaryWait && !handoffEditor && <StatusNotice>운동 기록 요약을 불러오고 있어요.</StatusNotice>}
     <div ref={workoutContent} style={{ display: 'contents' }}>
     {localSession && <LocalWorkoutScreen key={editorIdentity(localSession)}
       assessmentApi={localOnly ? undefined : api}

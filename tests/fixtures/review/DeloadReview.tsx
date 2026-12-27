@@ -87,6 +87,7 @@ function DeloadExample({ day, mode, attempt, tier, controlsBar }: {
     })
     return () => abort.abort()
   }, [fixture, timeZoneRetry])
+  const [startUnknown, setStartUnknown] = useState(mode === 'workout-unknown')
   const [uncertain, setUncertain] = useState(fixture.uncertain)
   const [page, setPage] = useState<'home' | 'detail' | 'routines'>(
     period && !period.returnedToGeneral && mode !== 'automatic' ? 'home' : 'detail',
@@ -151,9 +152,11 @@ function DeloadExample({ day, mode, attempt, tier, controlsBar }: {
     {page === 'detail' ? <DeloadDetail key={String(!!period?.returnedToGeneral)} scope={scope} training={training} controls={controls}
       periodDay={{ today: fixture.today, day }} active={workout} onInvalid={ignore} />
       : active && !showGeneral ? <DeloadPeriodPane period={active} today={fixture.today} tab={page} header={header} serverActive={workout}
-          progress={workout ? activeWorkoutProgress({ ...workout, startedAt: new Date(startedAt).toISOString() }, null, exercises) : undefined} onStart={plan => setWorkout({
+          progress={workout ? activeWorkoutProgress({ ...workout, startedAt: new Date(startedAt).toISOString() }, null, exercises) : undefined} onStart={startUnknown ? undefined : plan => setWorkout({
           ...fixture.workout, deloadPlanId: plan.id,
         })}
+        onRetryStart={startUnknown ? () => setStartUnknown(false) : undefined} onCancelStart={() => setStartUnknown(false)}
+        startIssue={startUnknown ? '운동 시작 상태를 확인하지 못했어요.' : null}
         controls={controls} writable inheritedLock={false} sharedWorkoutBusy={false} controller={controller}
         exercises={exercises} activities={activities} manufacturers={manufacturers}
         generalSource={{ api: general.api, routines: generalRoutines, exercises, activities, manufacturers, memoSession: null }}

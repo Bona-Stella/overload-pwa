@@ -570,7 +570,7 @@ async function cardioGoalHelpCase() {
   const range = help.closest('fieldset').querySelector('legend').nextElementSibling.getBoundingClientRect()
   check('the shared help opens with the privacy message inside the mobile viewport',
     [popover.textContent.trim(), left >= 0 && right <= innerWidth],
-    ['정식 버전 출시 전까지는 개인정보 보호를 위해 심박수 관련 기능을 비활성화하고 있습니다.', true])
+    ['정식 버전 출시 전까지는 개인정보 보호를 위해 심박수 관련 기능을 비활성화하고 있어요.', true])
   check('heart rate help stays between the title and the minimum and maximum fields',
     [top >= title.bottom - 1, bottom <= range.top + 1], [true, true])
   help.click()
@@ -592,7 +592,7 @@ function updateWindowNoticeCase() {
     check(`update diagnostic is absent for ${kind} ${completed}/${total}`,
       /개 창 중|개에서 업데이트를 확인했어요|나머지 창에서 앱 버전을 확인/.test(text), false)
     if (kind === 'required') check(`required action remains for ${issue}`,
-      text.includes('업데이트가 필요합니다.') && text.includes('업데이트 다시 시도'), true)
+      text.includes('업데이트가 필요해요.') && text.includes('업데이트 다시 시도'), true)
   }
   flushSync(() => root.render(null))
 }

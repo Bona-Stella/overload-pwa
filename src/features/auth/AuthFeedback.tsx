@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { AuthIssue, AuthState } from './controller.ts'
 import { StatusNotice } from '../../components/ui.tsx'
 import { ErrorDetails } from '../../components/common-ui/ErrorDetails.tsx'
@@ -18,6 +19,17 @@ export function OtpRequestLimit({ seconds }: { seconds: number }) {
   </StatusNotice>
 }
 
+function RequestLimitUntil({ until }: { until: number }) {
+  const [now, setNow] = useState(() => Date.now())
+  const waiting = until > now
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [waiting])
+  return <OtpRequestLimit seconds={Math.ceil((until - now) / 1000)} />
+}
+
 function SuspensionNotice({ issue: { message, suspension } }: { issue: AuthIssue }) {
   return <StatusNotice error block>
     <p><strong>{message}</strong></p>
@@ -32,7 +44,8 @@ export function AuthFeedback({ state, sentenceBreaks = false, requestLimitSecond
   requestLimitSeconds?: number
 }) {
   return <div id="auth-feedback">
-    {requestLimitSeconds > 0 && !state.issue?.message && <OtpRequestLimit seconds={requestLimitSeconds} />}
+    {state.issue?.limitedUntil ? <RequestLimitUntil key={state.issue.limitedUntil} until={state.issue.limitedUntil} />
+      : requestLimitSeconds > 0 && !state.issue?.message && <OtpRequestLimit seconds={requestLimitSeconds} />}
     {state.issue?.suspension ? <SuspensionNotice issue={state.issue} /> : state.issue?.message && <StatusNotice error block>
       {feedbackText(state.issue.message, sentenceBreaks)}
       <ErrorDetails details={state.issue.details} />

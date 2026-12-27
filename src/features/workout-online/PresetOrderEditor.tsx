@@ -45,7 +45,7 @@ export function PresetOrderEditor({ schedule, busy, readOnly, locked = readOnly,
     const from = ordered.findIndex(entry => entry.id === id), to = ordered.findIndex(entry => entry.id === targetId)
     if (busy || locked || from < 0 || to < 0 || from === to || ordered[from].included !== group || ordered[to].included !== group) return
     setDraft(moveOrderItem(ordered, from, to))
-    setMoveNotice(presetNumber(from) + '번 일정이 ' + presetNumber(to) + '번으로 이동했습니다.')
+    setMoveNotice(presetNumber(from) + '번 일정이 ' + presetNumber(to) + '번으로 이동했어요.')
     requestAnimationFrame(() => handle.focus({ preventScroll: true }))
   }
   function changeGroup(entry: Entry) {
@@ -83,8 +83,8 @@ export function PresetOrderEditor({ schedule, busy, readOnly, locked = readOnly,
         })}
       </Card>
     })}
-    {tooFew && <p role="status">자동 순환에는 포함 프리셋이 최소 2개 필요합니다.</p>}
-    <div id="preset-order-help"><InlineNotice icon={<FeedbackIcon name="info" size={16} />}>{readOnly ? '디로딩 보호 중 · 순환 목록 조회 전용' : '핸들을 드래그하거나 위·아래 방향키로 같은 그룹 안에서 순서를 바꿀 수 있습니다.'}</InlineNotice></div>
+    {tooFew && <p role="status">자동 순환에는 일정이 2개 이상 필요해요.</p>}
+    <div id="preset-order-help"><InlineNotice icon={<FeedbackIcon name="info" size={16} />}>{readOnly ? '디로딩 보호 중 · 순환 목록 조회 전용' : '핸들을 드래그하거나 위·아래 방향키로 같은 그룹 안에서 순서를 바꿀 수 있어요.'}</InlineNotice></div>
     <div className="row"><Button data-close-text={readOnly||undefined} type="button" disabled={busy} onClick={close}>{readOnly ? '닫기' : '취소'}</Button>
       {readRetry || (stale ? <Button type="button" variant="primary" disabled={busy} onClick={() => leave(onReload)}>최신 일정 확인</Button>
         : !readOnly && <Button type="button" variant="primary" disabled={busy || locked || !!drag || tooFew || !changed} onClick={async () => {

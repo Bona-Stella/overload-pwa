@@ -140,7 +140,7 @@ export function parseGoalRange(field: CardioRangeField, range: RangeDraft): Card
         return Number(value)
     }
     const min = parse(range.min), max = parse(range.max)
-    if (min !== null && max !== null && min > max) throw Error('최소값은 최대값 이하여야 합니다.')
+    if (min !== null && max !== null && min > max) throw Error('최소값은 최대값 이하여야 해요.')
     return min === null && max === null ? null : { min, max }
 }
 

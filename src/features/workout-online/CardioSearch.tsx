@@ -21,7 +21,7 @@ export function CardioSearch({ activities, onSelect, onCancel }: {
     <SearchList defaultOpen tags={{ label: '유산소 유형', hideLabel: true, options: tags, selected: filter, onSelect: setFilter }}
       query={query} onQuery={setQuery} onClear={() => { setQuery(''); setFilter('ALL') }}
       label="유산소 검색 · 이름 또는 별칭" resultsLabel="표준 유산소 목록"
-      issue={!activities.length ? '선택 가능한 표준 유산소 종목이 없습니다.' : undefined}
+      issue={!activities.length ? '선택할 수 있는 유산소 운동이 없어요.' : undefined}
       options={results.map(activity => {
         const category = cardioCategory(activity)
         return { id: activity.id, name: activity.name, description: cardioCategoryLabels[category], icon: <ExerciseIcon kind={activity.kind === 'STAIRS' ? 'stairs' : icons[category]} /> }

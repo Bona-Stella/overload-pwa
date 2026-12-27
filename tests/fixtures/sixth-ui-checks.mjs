@@ -73,7 +73,7 @@ export async function verifySixthUi({go,title,click,set,evaluate,send,wait,width
  await wait(()=>evaluate('document.querySelectorAll(".recent-records button.session-record-card[data-session-id]").length>0'),'cached records')
  const texts=await evaluate('[...document.querySelectorAll(".recent-records button.session-record-card[data-session-id] time")].map(e=>e.textContent)')
  assert(texts.length);for(const t of texts)assert.match(t,/^\d{2}\.\d{2} · [월화수목금토일] · \d{2}:\d{2}$/)
- await evaluate('window.__sixthFlickers=[];window.__sixthWatch=new MutationObserver(()=>{if(document.querySelector(".recent-records")&&document.body.innerText.includes("운동 기록을 불러오는 중입니다"))window.__sixthFlickers.push("loading")});window.__sixthWatch.observe(document.body,{subtree:true,childList:true,characterData:true})')
+ await evaluate('window.__sixthFlickers=[];window.__sixthWatch=new MutationObserver(()=>{if(document.querySelector(".recent-records")&&document.body.innerText.includes("운동 기록을 불러오고 있어요"))window.__sixthFlickers.push("loading")});window.__sixthWatch.observe(document.body,{subtree:true,childList:true,characterData:true})')
  for(let i=0;i<6;i++){await tab('홈');await tab('기록');await title('이번 주 요약');assert(await evaluate('document.querySelectorAll(".recent-records button.session-record-card[data-session-id]").length>0'))}
  assert.deepEqual(await evaluate('window.__sixthWatch.disconnect();window.__sixthFlickers'),[])
  const first=await evaluate('document.querySelector(".recent-records button.session-record-card[data-session-id]").textContent.trim()')

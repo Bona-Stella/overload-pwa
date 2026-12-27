@@ -763,10 +763,10 @@ async function openPreview() {
         }
         await fill('#account-code', '000000')
         await checkPendingCode('확인', '000000')
-        await show('코드가 맞지 않거나 만료됐습니다.')
+        await show('코드가 맞지 않거나 만료됐어요.')
         await fill('#account-code', '123456')
         await checkPendingCode('확인', '123456')
-        assert.ok(await evaluate("document.querySelector('#auth-feedback')?.textContent.includes('코드가 맞지 않거나 만료됐습니다.')"))
+        assert.ok(await evaluate("document.querySelector('#auth-feedback')?.textContent.includes('코드가 맞지 않거나 만료됐어요.')"))
         await waitFor(async () => await stage() === 'change-email', 'verified email change')
         await settled()
         for (const [scenario, button, destination] of [['proof-resend', '인증코드 재전송', 'proof-code'], ['proof-code', '취소', 'methods']]) {
@@ -866,7 +866,7 @@ async function openPreview() {
       await click('첫 운동 완료 예시')
       await waitFor(() => showing('계획한 3일 중 1일 운동 완료'), 'first workout transition')
       for (const [state, text] of [['past', '자유 운동도 아래 통계에 포함돼요.'], ['zero', '계획한 3일 중 0일 운동 완료'],
-        ['free', '이번 주 자유 운동을 2회 완료했어요.'], ['unknown', '계획 근거가 부족해요.'], ['loading', '이번 주 요약을 불러오고 있어요.'],
+        ['free', '이번 주 자유 운동을 2회 완료했어요.'], ['unknown', '이번 주 일정 정보가 부족해요.'], ['loading', '이번 주 요약을 불러오고 있어요.'],
         ['failure', '운동 통계를 불러오지 못했어요.']]) {
         await evaluate(`(() => {
           const select = document.querySelector('select')

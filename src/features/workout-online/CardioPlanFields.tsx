@@ -28,7 +28,7 @@ export function CardioPlanFields({ value, onChange }: {
       if (converted !== null) cardioWheelValue(String(converted), mode === 'SPEED' ? 'speed' : 'pace')
       patch({ intensityMode: mode, intensity: converted === null ? '' : String(converted) })
       setUnitError('')
-    } catch { setUnitError('현재 강도를 새 단위로 바꿀 수 없습니다. 값을 확인해 주세요.') }
+    } catch { setUnitError('현재 강도를 새 단위로 바꿀 수 없어요. 값을 확인해 주세요.') }
   }
 
   return <div className={`${styles.fields} ${styles.planFields}`}>
@@ -93,7 +93,7 @@ function GoalRange({ field, label, unit, value, onChange, disabled = false }: { 
   return <fieldset className={styles.goalRange}>
     <legend><span className={styles.goalTitle}>목표 {label}(범위) · 선택
       {field === 'heartRateBpm' && disabled && !averageBpmEnabled && <Help label="목표 심박수 도움말" inline>
-        정식 버전 출시 전까지는 개인정보 보호를 위해 심박수 관련 기능을 비활성화하고 있습니다.
+        정식 버전 출시 전까지는 개인정보 보호를 위해 심박수 관련 기능을 비활성화하고 있어요.
       </Help>}
     </span></legend>
     <div className={styles.rangeFields}>

@@ -37,7 +37,7 @@ const eligibilityChecks = [
   { field: 'recentActual', reason: 'RECENT_GENERAL_ACTIVITY_REQUIRED', title: '최근 7일 내 실제 일반 운동 수행', detail: '오늘을 제외한 최근 7일의 운동 기록을 확인해요.' },
   { field: 'afterPreviousCompletion', reason: 'POST_COMPLETION_ACTIVITY_REQUIRED', title: '이전 디로딩 완료 이후 일반 운동 기록', detail: '이전 디로딩 완료 이력이 없다면 적용되지 않아요.' },
   { field: 'todayClear', reason: 'TODAY_GENERAL_ACTIVITY', title: '오늘 실제 일반 운동 수행 기록 없음', detail: '오늘의 실제 일반 운동 기록을 확인해요.' },
-  { field: 'activeSessionClear', reason: 'ACTIVE_GENERAL_SESSION', title: '진행 중인 일반 운동 세션 없음', detail: '아직 수행 기록이 없는 세션도 확인해요.' },
+  { field: 'activeSessionClear', reason: 'ACTIVE_GENERAL_SESSION', title: '진행 중인 일반 운동 없음', detail: '아직 기록이 없는 운동도 확인해요.' },
 ] as const
 
 type PlanningRoute = { id: string; step: 'choice' | 'preview' }
@@ -230,7 +230,7 @@ export function DeloadDetail({ scope, controls, training, routineSource, onInval
             <li><Icon icon={restAlertIcons.pause} size={16} /><p>운동량을 줄이거나 완전히 쉴 수 있어요.</p></li>
             <li><Icon icon={recordIcons.plan} size={16} /><p>계획된 운동을 반드시 완료할 필요는 없어요.</p></li>
           </ul>
-          <p className={`${styles.recoveryNote} muted small`}>원본 루틴과 공식 승인 중량은 그대로 유지됩니다.</p>
+          <p className={`${styles.recoveryNote} muted small`}>원본 루틴과 공식 승인 중량은 그대로 유지돼요.</p>
         </Card>
         <DeloadEligibilityCard eligibility={latestEligibility} loading={eligibilityPending} activePeriod={activePeriod}
           completedToday={completedToday} initializing={training.analysis?.calculationStatus === 'INITIAL'}
@@ -319,7 +319,7 @@ function DeloadEligibilityCard({ eligibility, loading, activePeriod, completedTo
     </> : <>
       <p className={styles.eligibilityMessage}>{message}</p>
       {noRecentWorkout && <p className="muted small">일반 운동을 시작하면 유효 훈련 주수가 자동으로 집계돼요.</p>}
-      <p className="muted small">디로딩 시작 가능 여부는 분석 ON/OFF 및 누적 주수와 별개로 확인합니다.</p>
+      <p className="muted small">디로딩을 시작할 수 있는지는 분석을 켰는지, 몇 주를 쌓았는지와 관계없이 확인해요.</p>
       {!!otherReasons?.length && <p className="muted small">{otherReasons.map(issueLabel).join(' ')}</p>}
       <ul className={styles.checklist} aria-label="시작 자격 체크리스트">
         {eligibilityChecks.map(check => {
@@ -357,7 +357,7 @@ function DeloadAnalysisCard({ training, controls, entry = false }: {
         onClick={() => void controls.setting(analysis, !analysis.enabled)} />}
     </div>
     {entry && analysis && !analysis.enabled && <div className={styles.analysisOff}>
-      <strong>분석이 꺼져 있습니다.</strong>
+      <strong>분석이 꺼져 있어요.</strong>
       <p className="muted small">디로딩 시작 자격은 아래에서 확인할 수 있어요.</p>
     </div>}
     {entry && analysis?.enabled && <>

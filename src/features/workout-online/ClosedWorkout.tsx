@@ -120,7 +120,7 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
     && (deload || !generalReadOnly && review?.verified && review.version === view.state.server?.version))
   if (accountReady && server?.deletedAt) return <>
     <RecordSubpageHeader title={summary ? '운동 기록 요약' : '운동 기록 상세'} onBack={onBack} backLabel={backLabel} />
-    <StatusNotice>삭제된 운동입니다. 기록을 변경할 수 없습니다.</StatusNotice>
+    <StatusNotice>삭제된 운동이에요. 기록을 변경할 수 없어요.</StatusNotice>
   </>
   return <>
     {!showRecord && <>
@@ -128,8 +128,8 @@ export function ClosedWorkout({ api, scope, recordId, getListVersion, session, c
       {issue ? <ContentError title={summary ? '운동 요약을 불러오지 못했어요.' : '운동 기록을 불러오지 못했어요.'}
         description={summary && session?.status === 'FINISHED' ? '운동을 종료했고 기록은 저장됐어요.' : undefined}
         action={<RefreshButton loading={!!view?.state.busy} failure={issue} onRefresh={() => recovery.retry(() => stale ? void view?.controller.refresh() : setRetry(value => value + 1))} />} />
-        : summary ? showSummaryWait && <StatusNotice>운동 기록 요약을 불러오고 있습니다.</StatusNotice>
-          : <LoadingSkeleton layout="detail" label="운동 기록을 확인하는 중입니다." />}
+        : summary ? showSummaryWait && <StatusNotice>운동 기록 요약을 불러오고 있어요.</StatusNotice>
+          : <LoadingSkeleton layout="detail" label="운동 기록을 확인하고 있어요." />}
     </>}
     {view?.state.server && <div hidden={!showRecord}>
       <ClosedWorkoutView {...view} writesReady={writable} accountReady={accountReady} manufacturers={manufacturers} definitions={definitions} onBack={onBack} backLabel={backLabel} summary={summary}
@@ -172,8 +172,8 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
   }
   if (confirmed && !state.busy) closeMode()
   const canDiscard = (duringTraversal = false) => !saving.current && !state.busy && (!dirty || confirm({
-    title: '저장하지 않은 변경사항이 있습니다.', description: <p>변경사항을 저장하지 않고 정정 모드를 종료할까요?</p>,
-    confirmLabel: '변경사항 폐기', cancelLabel: '계속 편집', duringTraversal,
+    title: '저장하지 않은 변경사항이 있어요.', description: <p>변경사항을 저장하지 않고 정정 모드를 종료할까요?</p>,
+    confirmLabel: '저장하지 않고 닫기', cancelLabel: '계속 편집', duringTraversal,
   }))
   useNavigationGuard(() => !correcting || !accountReady || canDiscard(true))
   useEffect(() => {
@@ -199,8 +199,8 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
     })}>현재 기록 확인 완료</Button>
   </Card>
   const status = <>
-    {server.status==='AUTO_CLOSED' && <StatusNotice>연결 종료로 기록이 자동 마감되었습니다. 실제 종료 시각은 기록되지 않았습니다.</StatusNotice>}
-    {server.deletedAt && <StatusNotice>삭제된 운동입니다. 기록을 변경할 수 없습니다.</StatusNotice>}
+    {server.status==='AUTO_CLOSED' && <StatusNotice>오랫동안 새 기록이 없어 운동을 자동으로 마쳤어요. 실제로 끝낸 시간은 알 수 없어요.</StatusNotice>}
+    {server.deletedAt && <StatusNotice>삭제된 운동이에요. 기록을 변경할 수 없어요.</StatusNotice>}
     {!readOnly && !state.busy && !state.writable && <StatusNotice>읽기 전용</StatusNotice>}
     {!state.writable && !server.deletedAt && accountReady && (!state.busy || state.issue) &&
       <RefreshButton loading={state.busy} onRefresh={refresh} />}
@@ -265,7 +265,7 @@ export function ClosedWorkoutView({ state, controller, writesReady = true, accou
   const data = summaryData(batch?.display ?? server, definitions)
   const preview = batch ? summaryData(batch.preview, definitions) : null
   const footer = correcting && <div className={detailStyles.batchActions}>
-    {stale && !pending && <StatusNotice error>서버 기록이 변경됐어요. 초안을 확인한 뒤 정정 모드를 종료하고 최신 기록에서 다시 열어 주세요.</StatusNotice>}
+    {stale && !pending && <StatusNotice error>그사이 기록이 바뀌었어요. 고치던 내용을 확인한 뒤 닫고 최신 기록에서 다시 열어 주세요.</StatusNotice>}
     {batch?.errors.size ? <StatusNotice error>입력값을 확인해 주세요.</StatusNotice> : null}
     {saveFailed && !pending && !stale && <StatusNotice error>{state.issue ?? '변경을 저장하지 못했어요.'}</StatusNotice>}
     <Button variant="primary" className={detailStyles.saveBatch} disabled={disabled || stale || !batch?.changed || !!batch.errors.size}
@@ -314,12 +314,12 @@ function ClosedApproval({ server, id, controller, disabled }: { server: Session;
     if (!keep && !current) return
     await confirm({
       title: keep ? '현재 루틴 ' + weightLabel + '을 유지할까요?' : '새 ' + weightLabel + '을 승인할까요?',
-      description: <p>{current ? <>{current.weight} kg에서 {weight} kg으로 변경해요.<br />과거 수행은 유지돼요.</> : '남은 승인 요청은 적용하지 않아요.'}</p>,
+      description: <p>{current ? <>{current.weight} kg에서 {weight} kg으로 변경해요.<br />이전 기록은 그대로예요.</> : '남은 승인 요청은 적용하지 않아요.'}</p>,
       confirmLabel: keep ? '현재 ' + weightLabel + ' 유지' : weightLabel + ' 승인',
       onConfirm: async () => { await controller.resolve(id, server.version, current ? { ...current, nextWeight: weight } : undefined) },
     })
   }
-  return <Card className={`${styles.approvalConfirmation} stack`}><h3>승인 확인 필요</h3><p>수행은 보존되었습니다. 지금 해결해도 과거 수행의 승인 문맥과 최초 평가는 바뀌지 않습니다.</p>
+  return <Card className={`${styles.approvalConfirmation} stack`}><h3>승인 확인 필요</h3><p>완료한 세트는 그대로 저장돼 있어요. 지금 선택해도 이전 기록과 그때의 평가는 바뀌지 않아요.</p>
     <Button disabled={disabled} onClick={() => decide(true)}>종료 후 현재 {weightLabel} 유지</Button>
     <WeightWheelField label={'지금 재승인할 ' + weightLabel} value={weight} disabled={disabled} onChange={setWeight} loadType={loadType} />
     <Button disabled={disabled} onClick={() => decide(false)}>종료 후 명시 재승인</Button>{confirmation}

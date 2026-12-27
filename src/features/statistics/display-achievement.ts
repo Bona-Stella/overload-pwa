@@ -25,7 +25,7 @@ const messages: Record<string, string> = {
   TIME_BELOW_GOAL: '시간 목표 미달',
   DISTANCE_NOT_RECORDED: '거리 미기록',
   DISTANCE_BELOW_GOAL: '거리 목표 미달',
-  EVIDENCE_UNAVAILABLE: '달성 근거 확인 불가',
+  EVIDENCE_UNAVAILABLE: '달성 여부 확인 불가',
   REPLACEMENT_NOT_ELIGIBLE: '대체 운동 인정 기준 미충족',
 }
 

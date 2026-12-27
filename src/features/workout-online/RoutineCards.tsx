@@ -106,8 +106,8 @@ export function RoutineCards({ summaries, busy, managementBlocked = false, manag
     await confirm({
       title: `선택한 ${temporary ? '디로딩 임시 루틴' : '루틴'} ${targets.length}개를 삭제할까요?`,
       description: temporary
-        ? <p>보관한 루틴도 목록에서 삭제됩니다. 오늘 이후 아직 시작하지 않은 배정만 해제되며, 기존 운동 기록은 유지됩니다.</p>
-        : <p>삭제한 루틴은 모든 주간 일정에서 제외됩니다.<br />기존 운동 기록은 유지됩니다.</p>,
+        ? <p>보관한 루틴도 목록에서 삭제돼요. 오늘부터의 일정에서만 빠지고, 기존 운동 기록은 그대로예요.</p>
+        : <p>삭제한 루틴은 모든 주간 일정에서 제외돼요.<br />기존 운동 기록은 유지돼요.</p>,
       confirmLabel: '삭제', destructive: true,
       onConfirm: async () => {
         const current = live.current

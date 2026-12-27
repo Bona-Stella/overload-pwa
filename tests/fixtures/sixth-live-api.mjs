@@ -56,7 +56,7 @@ try{
  }
 
  await d.click('기록','nav');await waitFor(()=>visible('.recent-records .session-record-card'),'real record cache populated')
- await d.evaluate('window.__sixthLoading=[];window.__sixthObserver=new MutationObserver(()=>{if(document.querySelector(".recent-records")&&!document.querySelector(".recent-records").closest("[hidden]")&&document.querySelector(".recent-records").innerText.includes("운동 기록을 불러오는 중입니다"))window.__sixthLoading.push("loading")});window.__sixthObserver.observe(document.body,{subtree:true,childList:true,characterData:true})')
+ await d.evaluate('window.__sixthLoading=[];window.__sixthObserver=new MutationObserver(()=>{if(document.querySelector(".recent-records")&&!document.querySelector(".recent-records").closest("[hidden]")&&document.querySelector(".recent-records").innerText.includes("운동 기록을 불러오고 있어요"))window.__sixthLoading.push("loading")});window.__sixthObserver.observe(document.body,{subtree:true,childList:true,characterData:true})')
  for(let i=0;i<6;i++){await d.click('홈','nav');await d.click('기록','nav');assert(await visible('.recent-records .session-record-card'))}
  assert.deepEqual(await d.evaluate('window.__sixthObserver.disconnect();window.__sixthLoading'),[])
  report.rapidReentryWithoutLoader=true

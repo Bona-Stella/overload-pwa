@@ -28,7 +28,7 @@ export class WorkoutApiError extends Error {
   readonly component?: HttpEvidence['component']
   readonly diagnostic?: DiagnosticReference
   constructor(code: string, status = 0, evidence?: HttpEvidence) {
-    super('운동 요청을 완료하지 못했습니다.'); this.code = code; this.status = status
+    super('운동 요청을 완료하지 못했어요.'); this.code = code; this.status = status
     this.requestId = evidence?.requestId; this.proxyRequestId = evidence?.proxyRequestId
     this.component = evidence?.component
     if (code === 'RESPONSE_INVALID' && evidence) this.diagnostic = recordHttpError('dto', evidence)

@@ -1350,7 +1350,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     assert.deepEqual(await evaluate('(()=>{const root=document.querySelector(".app-shell"),font=getComputedStyle(root).fontFamily;return [...root.querySelectorAll("*")].filter(e=>e.getClientRects().length&&[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())&&getComputedStyle(e).fontFamily!==font).map(e=>e.textContent.slice(0,60))})()'),[],'WEIGHT/CARDIO summary fonts')
     assert.equal(await evaluate(`document.querySelector('[aria-label="실제 완료 기록"] [data-numeric-value="modified"]').textContent`),'20:30',
       'summary highlights the corrected activity time and preserves rounded seconds')
-    assert.doesNotMatch(await evaluate('document.querySelector(\'[aria-label="유산소 수행"]\').textContent'),/자동 기록|자동 측정 원본/)
+    assert.doesNotMatch(await evaluate('document.querySelector(\'[aria-label="유산소 수행"]\').textContent'),/자동 기록|자동으로 잰 시간/)
     await evaluate("window.feedback.record('detail')")
     const recordMenu = 'button[aria-label="운동 기록 메뉴"]'
     const menuAction = expression => evaluate(`(menu=>{${expression}})(document.querySelector(${JSON.stringify(recordMenu)}))`)
@@ -1724,7 +1724,7 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     assert.equal(await draft(),'47.5kg')
     assert.equal(await checkedCount(),1)
     await evaluate('window.feedback.trySummaryBack()')
-    await wait(() => evaluate(`document.querySelector('dialog[open] h2')?.textContent==='승인 중량 초안을 버릴까요?'`))
+    await wait(() => evaluate(`document.querySelector('dialog[open] h2')?.textContent==='고친 승인 중량을 버릴까요?'`))
     await auditMessageDialog({ send, evaluate }, '승인 중량 초안 폐기', 'destructive')
     await click('취소')
     await wait(() => evaluate(`!document.querySelector('dialog[open]') && location.search==='?approval-draft-check'`))

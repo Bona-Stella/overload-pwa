@@ -78,6 +78,13 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   if (!visible && saveDetailsOpen) setSaveDetailsOpen(false)
   const [modalFailure, setModalFailure] = useState<{ target: Modal; message: string } | null>(null)
   if (modalFailure && modalFailure.target !== modal) setModalFailure(null)
+  // A finish that the server refused returns to editing. Its reason must not wait behind the status label.
+  const sealedSession = state.workout?.finish ? state.workout.sessionId : null
+  const [previousSealed, setPreviousSealed] = useState(sealedSession)
+  if (previousSealed !== sealedSession) {
+    setPreviousSealed(sealedSession)
+    if (!sealedSession && state.workout?.sessionId === previousSealed) setSaveDetailsOpen(true)
+  }
   const [hiddenRecommendations,setHiddenRecommendations]=useState<Set<string>>(()=>new Set())
   const [completedScroll, setCompletedScroll] = useState<{ exerciseId: string; top: number; startLayout?: Map<Element, number> } | null>(null)
   const [exerciseScroll, setExerciseScroll] = useState<ExerciseScrollPosition | null>(null)
@@ -114,7 +121,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   }, [visible, recheckIssue, showFeedback])
   const waitingForEditor = !state.writable && state.openFailure?.kind === 'lock'
   useEffect(() => {
-    if (visible && waitingForEditor && !reopeningLocal) showFeedback('운동을 편집 중인 다른 창을 닫은 뒤 편집 권한을 다시 확인해 주세요.', 'info')
+    if (visible && waitingForEditor && !reopeningLocal) showFeedback('운동을 열어 둔 다른 창을 닫은 뒤 다시 확인해 주세요.', 'info')
   }, [visible, waitingForEditor, reopeningLocal, showFeedback])
   const weights = useMemo(() => state.workout ? flowWeights(state, suggestions, definitions) : [], [state, suggestions, definitions])
   const weight = weights.find(weight => weight.id === workout?.currentExerciseId)
@@ -549,7 +556,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   const canRetrySync = showSyncDetails && state.writable && !localOnly
   const hasApprovalForm = workout.approvalResults.some(result => result.status === 'PENDING') || !!workout.pendingResolution
   const draftRecovery = draftsNeedRetry && !hasApprovalForm
-  const detailsLocalIssue = draftRecovery && localIssue === localStoreErrorMessage ? '저장소 설정과 여유 공간을 확인해 주세요.' : localIssue
+  const detailsLocalIssue = draftRecovery && localIssue === localStoreErrorMessage ? '브라우저의 데이터 저장 설정과 남은 공간을 확인해 주세요.' : localIssue
   const detailsTone = hasApprovalForm ? undefined
     : draftRecovery || dataStatus === 'failed' ? 'critical'
       : state.syncIssue ? 'error' : dataStatus === 'waiting' ? 'warning' : 'info'
@@ -577,7 +584,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
         completionProtected={id === workout.currentExerciseId && restProtected} editing={!preview && editing}
         memoOpen={open} onMemoToggle={() => setMemoOpen(value => ({ ...value, [memoKey]: !open }))}
         memoContent={<CombinationMemo preview={preview} hiddenLabel compact exerciseId={weight.standardId} equipment={weight} active={visible && open && !preview} />}
-        progressNote={workout.snapshot.sessionExercises.some(e => e.id === id && e.replacesInitialExerciseId) ? '대체 수행 ' + weight.sets.filter(s => s.result).length + '/' + weight.sets.length + '세트 · 원계획 슬롯 완료 인정은 서버 확인이 필요합니다.' : changedCombination ? '오늘만 조합 변경 · 공식 중량 검토 제외' : undefined}
+        progressNote={workout.snapshot.sessionExercises.some(e => e.id === id && e.replacesInitialExerciseId) ? '바꾼 운동 ' + weight.sets.filter(s => s.result).length + '/' + weight.sets.length + '세트 · 원래 계획을 달성했는지는 운동을 저장한 뒤 알 수 있어요.' : changedCombination ? '오늘만 바꾼 구성 · 승인 중량 검토에서 제외' : undefined}
         approvalNote={workout.approvalResults.some(r => r.sessionExerciseId === id && r.status === 'PENDING') ? '승인 확인 필요' : '승인 요청 상태 확인'}
         onReps={(ordinal, reps) => {
           feedback.clearError()
@@ -619,10 +626,10 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
               model.changeEquipment(w, id, value)
               model.changeWeight(w, id, kg, false, time)
             })
-            if (saved) feedback.show('이후 세트에 적용했습니다.')
+            if (saved) feedback.show('다음 세트부터 적용했어요.')
             return saved
           }} />}
-          <Card><p className="muted small">변경은 이번 운동에만 적용됩니다. 완료 세트를 취소한 뒤 교체하거나 제외할 수 있습니다.</p>
+          <Card><p className="muted small">변경은 이번 운동에만 적용돼요. 완료 세트를 취소한 뒤 교체하거나 제외할 수 있어요.</p>
             <Button onClick={() => setModal('add')}><AddLabel>다음 종목 추가</AddLabel></Button>
             <Button disabled={weight.sets.some(s => !!s.result)} onClick={() => setModal('replace')}>현재 종목 교체</Button>
             <Button variant="danger" disabled={weight.sets.some(s => !!s.result) || items.length < 2} onClick={() => setModal('remove')}>현재 종목 제외</Button>
@@ -631,7 +638,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
         onEdit={() => setEditing(v => !v)} onUndo={() => setModal('undo-cardio')}
         onDraft={patch => { feedback.clearError(); controller.cardioDraft(id, patch) }}
         onCancelReview={() => void act(w => { if (w.timers[id]) w.timers[id].reviewing = false })}
-        editTools={<Card><p className="muted small">이번 운동에만 적용됩니다. 제외하려면 진행 중인 측정을 멈추고, 완료한 기록은 먼저 취소해 주세요.</p>
+        editTools={<Card><p className="muted small">이번 운동에만 적용돼요. 제외하려면 진행 중인 측정을 멈추고, 완료한 기록은 먼저 취소해 주세요.</p>
           <Button onClick={() => setModal('add')}><AddLabel>종목 추가</AddLabel></Button>
           <Button disabled={activity.phase === 'completed' || activity.phase === 'skipped'} onClick={() => setModal('edit-cardio')}>유산소 계획 편집</Button>
           <Button variant="danger" disabled={!!workout.snapshot.cardioResults.find(c => c.sessionActivityId === id) || activity.phase === 'running' || items.length < 2} onClick={() => setModal('remove')}>현재 종목 제외</Button></Card>} />}
@@ -672,7 +679,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
           ? <>운동 정보를 다시 확인하지 못했어요.<br />저장된 기록은 유지돼요.</>
           : state.syncStatus === 'WAITING' && !state.unsavedDrafts && !localIssue ? <>{state.syncIssue}<br />이 기기에 저장한 운동 기록은 유지돼요.</>
             : state.syncIssue}</StatusNotice>
-          : dataStatus === 'waiting' && !state.unsavedDrafts ? <p>확정한 수행 기록은 이 기기에 저장됐어요.<br />서버 전송이 남아 있어요.</p>
+          : dataStatus === 'waiting' && !state.unsavedDrafts ? <p>완료한 기록은 이 기기에 저장됐어요.<br />아직 서버에는 저장하지 않았어요.</p>
             : state.syncStatus === 'OTHER' ? <p>다른 기기의 편집 권한을 확인해 주세요.</p>
               : (rejected || state.syncStatus === 'CHECK') && <p>서버에 저장된 기록을 확인해 주세요.</p>}
         {canRetrySync && !workout.finish && <Button variant={draftsNeedRetry ? 'secondary' : isRecovery ? 'recovery' : 'primary'} disabled={syncCoolingDown} pending={state.syncStatus === 'SENDING' || reopeningLocal}
@@ -687,7 +694,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
 
         {dataStatus === 'saving' && <p>운동 기록을 저장하고 있어요.</p>}
         {dataStatus === 'readonly' && <p>현재 이 기기에서는 운동 기록을 편집할 수 없어요.</p>}
-        {dataStatus === 'saved' && <p>확정한 운동 기록을 서버에 저장했어요.</p>}
+        {dataStatus === 'saved' && <p>완료한 운동 기록을 서버에 저장했어요.</p>}
         <p className="muted small">미완료 입력은 이 기기에만 남고 메모는 따로 저장돼요.</p>
         {saveError && <details><summary>오류 상세</summary><ErrorInformation details={saveError} /></details>}
         {state.lastSyncFailure && <details><summary>최근 재시도 오류</summary><ErrorInformation details={state.lastSyncFailure} /></details>}
@@ -706,11 +713,11 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
         plan.cardioActivities = order.cardio.map(next => plan.cardioActivities.find(e => e.sessionActivityId === next)!)
       }, true)} />}
     {modal === 'weight' && weight && <WeightChange saveIssue={issue} weight={weight} progressionAllowed={workout.initialPlan.routineId !== null && matchesOriginalCombination(workout.initialPlan, workout.snapshot, id)}
-      progressionNote="승인 요청을 서버에 저장하며, 적용 여부를 별도로 확인합니다." onClose={() => setModal(null)}
+      progressionNote="승인을 요청하고, 저장한 뒤 적용 결과를 알려드려요." onClose={() => setModal(null)}
       onSave={async (value, mode) => {
         feedback.clear()
         const saved = await act(w => model.changeWeight(w, id, value, mode === 'progression', Date.now()), true)
-        if (saved && mode === 'today') feedback.show('이후 세트에 적용했습니다.')
+        if (saved && mode === 'today') feedback.show('다음 세트부터 적용했어요.')
       }} />}
     {(modal === 'add' || modal === 'replace') && <SessionExerciseSearch saveIssue={issue} replace={modal === 'replace'} exercises={definitions}
       onClose={() => setModal(null)} onSelect={exercise => void act(w => {
