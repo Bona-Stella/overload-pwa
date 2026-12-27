@@ -10,7 +10,7 @@ function navigation(stage: HTMLElement) {
 export function GuideLayer({ run, steps, children, notice, advance }: {
   run: ExampleProps; steps: readonly SpotlightStep[]; children: ReactNode; notice?: ReactNode; advance?: boolean
 }) {
-  return <SpotlightGuide step={run.step} steps={steps} onStep={run.move} onClose={run.finish}
+  return <SpotlightGuide step={run.step} steps={steps} onStep={run.move} onClose={run.finish} onIntent={run.intent}
     returnReady reserveDocks notice={notice} advance={advance} onFailure={run.fail} navigation={navigation}
     exampleLabel="예시 · 실제 데이터에 저장되지 않아요">
     {children}

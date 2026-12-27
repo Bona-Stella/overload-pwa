@@ -9,13 +9,14 @@ import { GuideList } from './GuideSettings.tsx'
 export type GuideHost = {
   account: GuideAccount
   workout: GuideSafety
+  onIntent?: (result: GuideResult) => void
   onResult: (result: GuideResult) => void
   prepare?: typeof prepareGuide
 }
 type Selection = { userId: string; tab: string; settingsView?: string; guideReturnScroll?: number }
 
 // Share the account's Settings entry. GuideRun alone owns the transient child.
-export function useGuideSettings({ account, workout, onResult, prepare }: GuideHost) {
+export function useGuideSettings({ account, workout, onResult, onIntent, prepare }: GuideHost) {
   const access = guideAccess(account, workout)
   const [route, change] = useScreenHistory<Selection | null>('app:' + account.userId, null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -43,6 +44,6 @@ export function useGuideSettings({ account, workout, onResult, prepare }: GuideH
         ...current, settingsView: 'guides', guideReturnScroll: window.scrollY,
       })} />,
     page: open && <GuideList key={access.userId + ':' + access.generation}
-      reason={access.reason} onBack={back} onResult={onResult} prepare={prepare} />,
+      reason={access.reason} onBack={back} onResult={onResult} onIntent={onIntent} prepare={prepare} />,
   }
 }

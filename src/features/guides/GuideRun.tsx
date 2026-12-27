@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { AppShell } from '../../app/AppShell.tsx'
 import { TransientSurface, useTransientSurface } from '../../app/navigation.ts'
 import { temporaryStyles } from '../../components/spotlight/spotlight-position.ts'
-import { prepareGuide } from './guide-run.ts'
+import { hostObstructed, prepareGuide } from './guide-run.ts'
 import type { Example, ExampleProps, GuideResult } from './guide-run.ts'
 import '../workout-online/online.css'
 import styles from './Guide.module.css'
@@ -14,6 +14,8 @@ type Props = Pick<GuideResult, 'guide' | 'source'> & {
   onExit: (result: GuideResult) => void
   prepare?: typeof prepareGuide
   onShown?: () => void
+  onIntent?: (result: GuideResult) => void
+  prepared?: Example
 }
 
 class Boundary extends Component<{ children: ReactNode; fail: () => void }> {
@@ -24,27 +26,34 @@ class Boundary extends Component<{ children: ReactNode; fail: () => void }> {
 }
 
 // Mount one instance per launch. Cancellation is explicit, including while importing.
-export function GuideRun({ guide, source, signal, onExit, onShown, prepare = prepareGuide }: Props) {
-  const [Screen, setScreen] = useState<Example>()
+export function GuideRun({ guide, source, signal, onExit, onShown, prepared, onIntent, prepare = prepareGuide }: Props) {
+  const [Screen, setScreen] = useState<Example | undefined>(() => prepared)
   const [result, setResult] = useState<GuideResult>()
   const shown = useRef(false)
   const settled = useRef(false)
   const delivered = useRef(false)
+  const committed = useRef<GuideResult | null>(null)
+  const intent = useCallback((reason: 'skip' | 'complete' | 'close') => {
+    if (!shown.current || committed.current || signal.aborted) return
+    committed.current = { guide, source, reason, shown: true }
+    onIntent?.(committed.current)
+  }, [guide, source, signal, onIntent])
   const finish = useCallback((reason: GuideResult['reason'], failure?: GuideResult['failure']) => {
     if (settled.current) return
     settled.current = true
-    setResult({ guide, source, reason, shown: shown.current, ...(failure && { failure }) })
-  }, [guide, source])
+    if (reason === 'complete' || reason === 'skip' || reason === 'close') intent(reason)
+    setResult(committed.current ?? { guide, source, reason, shown: shown.current, ...(failure && { failure }) })
+  }, [guide, source, intent])
   useEffect(() => {
     let active = true
     const cancel = () => finish('cancel')
     if (signal.aborted) { cancel(); return }
     signal.addEventListener('abort', cancel)
-    void Promise.resolve().then(() => active && !signal.aborted ? prepare(guide) : undefined).then(screen => {
+    if (!prepared) void Promise.resolve().then(() => active && !signal.aborted ? prepare(guide) : undefined).then(screen => {
       if (active && !settled.current) setScreen(() => screen)
     }, () => { if (active) finish('failure', 'module') })
     return () => { active = false; signal.removeEventListener('abort', cancel) }
-  }, [guide, prepare, finish, signal])
+  }, [guide, prepare, prepared, finish, signal])
   useEffect(() => {
     if (result && !delivered.current) {
       delivered.current = true
@@ -56,14 +65,14 @@ export function GuideRun({ guide, source, signal, onExit, onShown, prepare = pre
   }, [Screen, result, signal, onShown])
   if (!Screen || result || signal.aborted) return null
   return createPortal(<Boundary fail={() => finish('failure', 'render')}>
-    <Stage Screen={Screen} guide={guide} finish={finish} shownRef={shown} />
+    <Stage Screen={Screen} guide={guide} intent={intent} finish={finish} shownRef={shown} />
   </Boundary>, document.body)
 }
 
 const ignore = () => {}
 
-function Stage({ Screen, guide, finish, shownRef }: {
-  Screen: Example; guide: Props['guide']; shownRef: { current: boolean }
+function Stage({ Screen, guide, intent, finish, shownRef }: {
+  Screen: Example; guide: Props['guide']; intent: ExampleProps['intent']; shownRef: { current: boolean }
   finish: (reason: GuideResult['reason'], failure?: GuideResult['failure']) => void
 }) {
   const id = useId()
@@ -109,6 +118,12 @@ function Stage({ Screen, guide, finish, shownRef }: {
     const node = root.current!
     const prior = document.activeElement
     const top = scrollY
+    // The underlying app continues its own protection and recovery while the portal is visible.
+    const host = document.getElementById('root')
+    if (hostObstructed()) { finish('cancel'); return }
+    const protection = new MutationObserver(() => { if (hostObstructed()) finish('cancel') })
+    if (host) protection.observe(host, { subtree: true, childList: true, characterData: true,
+      attributes: true, attributeFilter: ['hidden', 'open', 'data-open', 'role'] })
     const inline = temporaryStyles()
     const blocked: HTMLElement[] = []
     for (const sibling of document.body.children) {
@@ -136,6 +151,7 @@ function Stage({ Screen, guide, finish, shownRef }: {
     return () => {
       back.current = null
       changes.disconnect()
+      protection.disconnect()
       window.removeEventListener('keydown', escape, true)
       inline.clear()
       for (const element of blocked) if (element.getAttribute('inert') === 'inert') element.inert = false
@@ -152,13 +168,13 @@ function Stage({ Screen, guide, finish, shownRef }: {
       }
       window.scrollTo({ top, behavior: 'instant' })
     }
-  }, [close, dismissChild])
+  }, [close, dismissChild, finish])
   useLayoutEffect(() => { if (ready) shownRef.current = true }, [shownRef, ready])
   const tab = guide === 'records' ? 'history' : guide === 'routine' ? 'routines' : 'home'
   return <div className={styles.run} ref={attach} data-example={guide} role="region"
     aria-label="예시 · 실제 데이터에 저장되지 않아요">
     {ready && <TransientSurface value><AppShell tab={tab} authenticated focused={guide === 'workout' || guide === 'routine' && step >= 4} onNavigate={ignore}>
-      <Screen step={step} move={move} finish={finish} fail={fail} back={back} />
+      <Screen step={step} move={move} intent={intent} finish={finish} fail={fail} back={back} />
     </AppShell></TransientSurface>}
   </div>
 }

@@ -229,13 +229,13 @@ function loginDevice(value: unknown): value is LoginDevice {
 export const workoutResetPath = '/api/v1/account/workout-reset'
 
 export class AuthApi {
-  private csrf: Csrf | null = null
+  protected csrf: Csrf | null = null
   private csrfGeneration = 0
   private readonly fetcher: typeof fetch
   private readonly timeoutMs: number
   constructor(fetcher: typeof fetch = (input, init) => fetch(input, init), timeoutMs = 10_000) { this.fetcher = fetcher; this.timeoutMs = timeoutMs }
   clearCsrf() { this.csrfGeneration++; this.csrf = null }
-  private call(path: string, method = 'GET', body?: unknown, csrf?: Csrf, parent?: AbortSignal) {
+  protected call(path: string, method = 'GET', body?: unknown, csrf?: Csrf, parent?: AbortSignal) {
     const generation = this.csrfGeneration
     const send = () => {
       if (csrf && generation !== this.csrfGeneration) throw Object.assign(new AuthError('REQUEST_SUPERSEDED'), { beforeDispatch: true })
@@ -331,10 +331,10 @@ export class AuthApi {
     })
     if (result.status !== 204) throw new AuthError('RESPONSE_INVALID', result.status, 0, 'dto', result.evidence)
   }
-  async refreshCsrf() {
+  async refreshCsrf(signal?: AbortSignal) {
     // Parallel writes may still be verifying their owner. Only invalidation retires their tokens.
     const generation = this.csrfGeneration
-    const { status, data, evidence } = await this.call('/api/v1/auth/csrf')
+    const { status, data, evidence } = await this.call('/api/v1/auth/csrf', 'GET', undefined, undefined, signal)
     if (status !== 200 || !object(data) || typeof data.token !== 'string' || !data.token || data.token.length > 4096
       || typeof data.headerName !== 'string' || !/^X-[A-Za-z0-9-]{1,60}$/.test(data.headerName)) throw new AuthError('RESPONSE_INVALID', status, 0, 'dto', evidence)
     if (generation !== this.csrfGeneration) throw new AuthError('REQUEST_SUPERSEDED')

@@ -597,6 +597,14 @@ iPhone의 화면 구조를 고려합니다.
 
 <a id="work03-guide-status"></a>
 
+**2026-12-28 · WORK 03-C-09-05-R01 · 반복 시작 입력과 연속 탭 선택.** [격리 연동](../product/spotlight-guides.md#guide-integration)에서 운동 시작 버튼의 같은 활성화 입력은 최초 판단과 250ms 기한을 유지한다. 앞선 탭 이동이 다음 탭의 누름과 클릭 사이에 확정되면 해당 이동의 History 변경만 확인해 다음 탭의 준비 결과를 이어 쓴다. 사용자 스크롤 입력은 준비를 취소하고 탭 전환의 자동 스크롤은 준비를 유지한다.
+
+Chrome과 격리 Spring·PostgreSQL 18.6 V88에서 Enter·Space·반복 키·마우스·터치 에뮬레이션·혼합 입력, 양방향 빠른 탭 전환과 재진입, 실제 START와 편집 잠금·DB 세션 수를 확인했다. 0·50·100ms 제어 입력에서 Enter 인계가 350ms에서 250ms로 바뀌었고 포인터는 250ms를 유지했다. 별도 일회용 local 환경에서 공개 DEMO 로그인 후 가이드 조회·저장 0건을 확인했다. 실기기와 공통 환경은 미검증이며 v0.15.79 및 일반 제품 진입 범위를 유지한다.
+
+**2026-12-28 · WORK 03-C-09-05 · [실제 계정 연동](../product/spotlight-guides.md#guide-integration).** [격리 빌드](../../scripts/review/ONBOARDING-PREVIEW.md#guide-integration)에서만 AuthApp, 실제 탭·설정과 WorkoutWorkspace에 연결한다. 로그인별 GET과 명시적 종료 PATCH는 [서버 계약](../../../overload-server/docs/api/guide-states.md)을 따른다. 홈 신규 시작의 판정은 runHomeAction 전에 끝낸다. 일반 앱의 진입 모듈에는 구현을 가져오지 않는다. Worker는 전체 릴리스 해시를 유지하고 가이드만 사용하는 청크의 설치 다운로드를 유예한다.
+
+Chrome과 격리 Spring·PostgreSQL 18.6 V88에서 신규·기록 보유 계정의 네 가이드, 설정 재실행, 두 브라우저 간 수동 완료 후 직전 조회, 최초 입력 START 0회와 복귀 후 새 입력 1회를 확인했다. 장애·경계·보호 변경은 통제된 시험을 병행했다. 일반·연동·Preview 빌드 및 ESLint 통과. 기존 온보딩의 900ms 생성 강조, FAST, 일부 모션·탭·디로딩 검사와 검수 fixture 확장 타입 오류는 변경 전에도 재현된다. 실기기, 06의 안내·재전송·종합 동기화와 03-C-10 통합 검수는 미실행이다. v0.15.79 유지, 공통 환경과 DB에 적용하지 않았다.
+
 **2026-12-28 · WORK 03-C-09-04-R01 · 설정 가이드 안내 가시성.** 격리 목록의 행과 준비·실패 안내를 한 그룹으로 묶어 화면 회전 시에도 함께 보이도록 했다. 한국어 줄바꿈과 여백은 가이드 목록 전용 스타일로 제한했다. Chrome에서 4개 화면 크기와 글자 확대·안전 영역을 조합한 8조건의 첫 행과 마지막 행, 실제 청크 요청 차단·복구, 늦은 응답과 포커스 복원을 확인했다. C09-04와 일반 제품 빌드 47개 파일이 일치한다. 실기기 검증과 일반 제품 연결은 하지 않았다.
 
 **2026-12-28 · WORK 03-C-09-04 · [설정 사용 가이드](../product/spotlight-guides.md#manual-settings).** [격리 검수 진입](../../scripts/review/ONBOARDING-PREVIEW.md#manual-settings)에서 AppShell과 SettingsMain, 계정별 설정 하위 탐색을 연결했다. GuideRun 하나가 임시 History를 소유한다. 종료하면 호출한 행과 기존 스크롤을 복원한다. 앞으로가기와 새로고침에서 끝난 가이드를 다시 열지 않는다. 로그인·운동 보호 입력과 결과 저장은 검수 대역이다. 일반 앱 메뉴·상태 API·자동 노출·START와 연결하지 않았다. v0.15.79와 기존 Worker 설치 정책을 유지한다.

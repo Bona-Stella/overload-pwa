@@ -19,6 +19,7 @@ const licenseCatalogPath = 'licenses/catalog.json'
 export function appShell(version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version as string,
   diagnostics = process.env.OVERLOAD_BUILD_CLIENT_DIAGNOSTICS === 'true', previewPath?: string): Plugin {
   let directory = ''
+  const optional: string[] = []
   if (!isAppVersion(version)) throw new Error('package.json requires a MAJOR.MINOR.PATCH app version')
   return {
     name: 'overload-static-shell',
@@ -43,6 +44,28 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
       return [{ tag: 'meta', attrs: { name: 'overload-release', content: `v${version}` }, injectTo: 'head' }]
     },
     async generateBundle(_options, bundle) {
+      // Retain every digest. Defer only chunks exclusive to a guide import.
+      const examples = new Set(Object.values(bundle).filter(chunk => chunk.type === 'chunk' &&
+        /\/features\/guides\/(Home|Routine|Workout|Records)Example\.tsx$/.test(chunk.facadeModuleId?.replaceAll('\\', '/') ?? ''))
+        .map(chunk => chunk.fileName))
+      if (examples.size) {
+        const reachable = (roots: string[], skipExamples: boolean) => {
+          const seen = new Set(roots)
+          for (const file of seen) {
+            const chunk = bundle[file]
+            if (chunk?.type !== 'chunk') continue
+            for (const dependency of [...chunk.imports, ...chunk.dynamicImports, ...(chunk.viteMetadata?.importedCss ?? [])]) {
+              if (!skipExamples || !examples.has(dependency)) seen.add(dependency)
+            }
+          }
+          return seen
+        }
+        const entries = Object.values(bundle).filter(chunk => chunk.type === 'chunk' && chunk.isEntry).map(chunk => chunk.fileName)
+        const essential = reachable(entries, true)
+        if (essential.size) for (const name of reachable([...examples], false)) {
+          if (!essential.has(name) && name.startsWith('assets/') && /\.(js|css)$/.test(name)) optional.push('/' + name)
+        }
+      }
       const packageRoots = new Set<string>()
       for (const chunk of Object.values(bundle)) {
         if (chunk.type !== 'chunk') continue
@@ -102,7 +125,7 @@ export function appShell(version = JSON.parse(readFileSync(new URL('../package.j
       if (!Array.isArray(guard) || guard.length !== 1 || !('output' in guard[0])) throw new Error('Missing workout storage transition bundle')
       const chunk = guard[0].output.find(file => file.type === 'chunk')
       if (!chunk) throw new Error('Missing workout storage transition code')
-      const shell = { id, version, assets, appFiles, workoutDatabaseVersion, workoutResumeFormat, previewPath }
+      const shell = { id, version, assets, ...(optional.length && { optional }), appFiles, workoutDatabaseVersion, workoutResumeFormat, previewPath }
       await writeFile(resolve(directory, 'sw.js'), chunk.code + '\n' + template.replace('__SHELL_CONFIG__', JSON.stringify(shell)))
     },
   }

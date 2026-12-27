@@ -18,7 +18,7 @@ const guides = [
 
 type Run = { guide: GuideKind; controller: AbortController; shown: boolean; report: GuideHost['onResult'] }
 
-export function GuideList({ reason, onBack, onResult, prepare }: Pick<GuideHost, 'onResult' | 'prepare'> & {
+export function GuideList({ reason, onBack, onResult, onIntent, prepare }: Pick<GuideHost, 'onResult' | 'onIntent' | 'prepare'> & {
   reason: string | null; onBack: () => void
 }) {
   const heading = useRef<HTMLHeadingElement>(null)
@@ -107,7 +107,7 @@ export function GuideList({ reason, onBack, onResult, prepare }: Pick<GuideHost,
         </div>)}
     </Card>
     {run && !reason && <GuideRun guide={run.guide} source="MANUAL" signal={run.controller.signal}
-      prepare={prepare} onShown={shown} onExit={result => {
+      prepare={prepare} onIntent={onIntent} onShown={shown} onExit={result => {
         if (active.current !== run) return
         active.current = null
         setRun(undefined)

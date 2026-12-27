@@ -16,6 +16,7 @@ export type SpotlightProps = {
   returnReady: boolean
   onStep: (next: number) => void
   onClose: (result: Exit) => void
+  onIntent?: (result: Exit) => void
   notice?: ReactNode
   revision?: number
   advance?: boolean
@@ -98,7 +99,7 @@ function background(stage: HTMLElement, tabs: HTMLElement | null) {
   return { update, clear: () => blocked.forEach(release) }
 }
 
-function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additionalControls, returnReady, onStep, onClose, notice, advance, onFailure, exampleLabel, reserveDocks }: LayerProps) {
+function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additionalControls, returnReady, onStep, onClose, onIntent, notice, advance, onFailure, exampleLabel, reserveDocks }: LayerProps) {
   const layer = useRef<HTMLDivElement>(null)
   const item = steps[step - 1]
   const [request, setRequest] = useState<{ next: number | Exit; tap: Tap | null }>()
@@ -121,8 +122,10 @@ function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additional
       }
       if (typeof next === 'number') tap = { step: next, pointer, x, y }
     }
-    setRequest(current => current ?? { next, tap })
-  }, [step, tapRef])
+    if (request || delivered.current) return
+    if (typeof next === 'string') onIntent?.(next)
+    setRequest({ next, tap })
+  }, [step, tapRef, request, onIntent])
   const exiting = typeof destination === 'string'
   const fadeOnly = exiting && !item.example
   const leaving = destination !== undefined && (!fadeOnly || returnReady)
