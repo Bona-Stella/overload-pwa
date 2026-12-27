@@ -72,6 +72,36 @@ test('DEMO expiration returns to welcome and never recovers a prior device', asy
   assert.equal(h.controller.getSnapshot().notice, '데모 이용 시간이 종료됐어요. 진행 중이던 운동은 서버에 저장된 기록까지만 남아요.')
 })
 
+test('a DEMO closed by the server ends on the welcome screen with its own reason, on reload and during use', async () => {
+  const closed = () => new AuthError('PUBLIC_DEMO_UNAVAILABLE', 401)
+  const reason = '지금은 데모를 이용할 수 없어요. 잠시 후 다시 시도하거나 다른 방법으로 로그인해 주세요.'
+  for (const during of ['reload', 'check', 'request']) {
+    const h = fake()
+    h.api.clearCsrf = () => {}
+    if (during !== 'reload') {
+      h.setSession({ userId: USER, tier: 'TEST', publicDemoDeviceId: DEVICE, demoIdleDeadline: 1800000, demoAbsoluteDeadline: 7200000 })
+      await h.controller.start()
+    }
+    h.api.session = async () => { throw closed() }
+    h.api.workoutRequest = async () => { throw closed() }
+    if (during === 'reload') await h.controller.start()
+    else if (during === 'check') await h.controller.checkDemo()
+    else await assert.rejects(h.controller.workoutRequest(USER, '/api/v1/workout-sessions/active', 'GET', undefined, new AbortController().signal))
+    const state = h.controller.getSnapshot()
+    assert.deepEqual([state.status, state.anonymousEntry.screen, state.notice, state.issue], ['anonymous', 'welcome', reason, null], during)
+  }
+})
+
+test('a member login that expired says so on the login screen', async () => {
+  const h = fake()
+  h.setSession({ userId: USER })
+  await h.controller.start()
+  h.setSession(null)
+  await h.controller.restore()
+  const state = h.controller.getSnapshot()
+  assert.deepEqual([state.status, state.anonymousEntry.screen, state.notice], ['anonymous', 'login', '로그인이 만료됐어요. 다시 로그인해 주세요.'])
+})
+
 test('a DEMO PWA reload reuses only the server-confirmed device and displays the expiry notice after 401', async () => {
   const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   const values = new Map()

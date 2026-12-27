@@ -79,7 +79,7 @@ export class LocalWorkoutController {
         await this.releaseEditor()
         const workout = await this.store.readLocal(key)
         if (current()) this.set({ workout, loading: false,
-          issue: lease ? '편집 권한을 다시 확인해 주세요.' : '다른 탭이나 앱 창이 운동을 편집 중이거나 이 환경이 편집 잠금을 지원하지 않습니다.',
+          issue: lease ? '편집 권한을 다시 확인해 주세요.' : '다른 탭이나 창에서 이 운동을 열고 있어요. 닫은 뒤 다시 확인해 주세요.',
           openFailure: { kind: lease ? 'conflict' : 'lock', preserved: !!workout } })
         return
       }

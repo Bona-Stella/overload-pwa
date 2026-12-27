@@ -238,6 +238,7 @@ export function AuthApp() {
     setLocalExitIssue(!saved)
     return saved && controller.getSnapshot().userId === before.userId && localExitGuard.current === guard
   }, [controller]))
+  const expiredCheck = useRef(0)
   const flushLocal = async () => { const saved = (await workspaceActions.current?.flushMemos()) !== false && await (localExitGuard.current?.() ?? Promise.resolve(true)); setLocalExitIssue(!saved); return saved }
   const openLogout = (request?: DeviceLogout) => {
     const origin = controller.getSnapshot()
@@ -589,7 +590,8 @@ export function AuthApp() {
           if (locks?.held?.some(lock => lock.name?.startsWith('overload.workout.editor:'))) return 'workout'
           if (before.status === 'authenticated') {
             if (!await workspaceActions.current?.canReload(async () => clear(), 'update')) return 'unknown'
-          } else if (before.status !== 'anonymous') return 'unknown'
+          // A failed session check at launch has no open account. Refusing here would keep a broken version in place.
+          } else if (before.status !== 'anonymous' && (before.status !== 'unavailable' || before.userId || before.localWorkoutUserId)) return 'unknown'
           else if (await offlineStore.hasProtectedUpdateData()) return 'unsaved'
           return clear() ? undefined : 'unknown'
         } catch {
@@ -620,7 +622,13 @@ export function AuthApp() {
     {state.status === 'authenticated' && !showingOfflineEditor && !state.accountOpen && <AuthFeedback state={settingsMain ? { ...state, issue: null } : state} />}
     {(checkingSession && !authenticated) || state.status === 'unavailable' ? !showingOfflineEditor && !checkingOffline &&
       <AuthSessionStatus checking={checkingSession} home={checkingHome} busy={busy} issue={state.issue}
-        onRetry={async () => { if (await flushLocal()) void controller.restore() }} />
+        onRetry={async () => { if (await flushLocal()) void controller.restore() }}
+        onExpired={async () => {
+          // A server that keeps refusing a readable session must leave the card for a manual retry.
+          if (Date.now() - expiredCheck.current < 30_000) return
+          expiredCheck.current = Date.now()
+          if (await flushLocal()) void controller.restore()
+        }} />
       : authenticated && state.accountOpen ? <AccountSettings key={'account:' + state.userId} state={state} controller={controller} now={now} proofOnly={riskProofOpen} proofBackLabel={riskProofFor?.view === 'account-withdrawal' ? '회원 탈퇴 화면으로' : undefined} onBack={riskProofOpen ? () => returnFromRiskProof(false) : accountBack}
         localDeviceId={localDeviceId} activeEditor={activeEditor} onCurrentLogout={openLogout} /> : null}
     {authenticated && tab === 'settings' && <SettingsMain userId={state.userId} tier={state.tier} publicDemo={!!state.publicDemoDeviceId} hidden={!settingsMain || focused} busy={busy || enteringAccount} account={settingsSummary?.data ?? undefined} accountLoading={!settingsSummary || settingsSummary.request !== settingsAccountRetry} accountIssue={settingsSummary?.message}
@@ -694,7 +702,7 @@ export function AuthApp() {
     <Toast toast={reloadFeedback.toast ?? settingsFeedback.toast} onDismiss={reloadFeedback.toast ? reloadFeedback.dismiss : settingsFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     {coldOffline && <OfflineResume onExitGuard={registerExitGuard}
       onActiveChange={setOfflineWorkoutOpen} onReconnect={async () => { if (await flushLocal()) void controller.restore() }} />}
-    {localExitIssue && !showingOfflineEditor && <StatusNotice error>입력 초안을 이 기기에 저장하지 못해 화면을 유지했습니다. 로컬 저장 오류를 해결한 뒤 다시 시도해 주세요.</StatusNotice>}
+    {localExitIssue && !showingOfflineEditor && <StatusNotice error>입력하던 내용을 이 기기에 저장하지 못해 화면을 그대로 두었어요. 브라우저의 저장 공간 설정을 확인한 뒤 다시 시도해 주세요.</StatusNotice>}
     {logout && logout.pendingData !== null && authenticated && <Dialog tone="warning" title="로그아웃할까요?"
       dismissBlocked={busy || logoutPending} onClose={() => setLogout(null)}>
       <div className="stack">

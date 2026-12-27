@@ -128,7 +128,7 @@ export function scheduleIssue(error: unknown) {
     case 'PRESET_STATE_MISSING': return '이 계정의 주간 일정 상태를 찾을 수 없습니다.'
     case 'PRESET_NOT_FOUND': return '이 일정을 찾을 수 없습니다. 최신 일정을 다시 조회해 주세요.'
     case 'CSRF_INVALID':
-    case 'CSRF_REQUIRED': return '보안 확인이 만료됐습니다. 최신 일정을 확인한 뒤 다시 시도해 주세요.'
+    case 'CSRF_REQUIRED': return '보안 확인 시간이 지났어요. 최신 일정을 확인한 뒤 다시 시도해 주세요.'
     default: {
       const status = (error as { status?: number } | null)?.status ?? 0
       return status >= 400 && status < 500 ? '일정을 저장하지 못했어요.' : '일정 저장 결과를 확인하지 못했어요. 최신 일정을 확인해 주세요.'

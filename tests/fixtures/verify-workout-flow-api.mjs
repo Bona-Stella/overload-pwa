@@ -72,7 +72,7 @@ try{
   assert.equal((await detail(id)).snapshot.state.performedSets.length,0)
   assert.equal((await local(id)).snapshot.performedSets[0].weightKg,'22.5')
   d.proxy.fault.beforeSnapshot=false
-  if(await visible('같은 계정 인증 다시 확인')) await d.click('같은 계정 인증 다시 확인'); else await d.click('서버 저장 다시 확인',root)
+  if(await visible('로그인 상태 다시 확인')) await d.click('로그인 상태 다시 확인'); else await d.click('서버 저장 다시 확인',root)
   await saved(id)
   let actual=(await detail(id)).snapshot.state.performedSets
   assert.equal(actual[0].weightKg,'22.5');assert.equal(actual[0].reps,8)

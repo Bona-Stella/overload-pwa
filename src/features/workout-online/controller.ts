@@ -538,7 +538,7 @@ export class WorkoutOnlineController {
       if (!current()) return
       const fixed = lease?.held() && await this.store.prepareTakeover(scope, detail.id, deviceId, detail.writerEpoch)
       if (!current()) return
-      if (!fixed || !lease?.held()) return '다른 탭이 운동을 편집 중이거나 편집 잠금을 지원하지 않습니다.'
+      if (!fixed || !lease?.held()) return '다른 탭이나 창에서 이 운동을 열고 있어요. 닫은 뒤 다시 확인해 주세요.'
       const before = this.state.detail
       if (before?.status !== 'ACTIVE' || before.deletedAt) return
       if (before.writerEpoch !== detail.writerEpoch || before.editorDeviceId !== detail.editorDeviceId) {
@@ -613,7 +613,7 @@ export class WorkoutOnlineController {
       if (usesReviewEditorLock()) {
         lease = await acquireEditor({ ...scope, sessionId: pending.request.id, editorDeviceId: deviceId, writerEpoch: '0' })
         if (!context.current()) return
-        if (!lease?.held()) { this.set({ issue: '이 브라우저에서 운동 편집 잠금을 얻지 못했습니다. 다른 편집 탭을 닫은 뒤 다시 시도해 주세요.' }); return }
+        if (!lease?.held()) { this.set({ issue: '다른 탭이나 창에서 이 운동을 열고 있어요. 닫은 뒤 다시 시도해 주세요.' }); return }
       }
       const readStarted = async () => {
         const { session } = await this.api.active(scope, context.signal)

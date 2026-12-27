@@ -206,7 +206,7 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   useEffect(() => { if (state.workout) onWorkoutChange?.(state.workout) }, [state.workout, onWorkoutChange])
   if (!state.workout) return <section hidden={!visible} className="stack" aria-label="실제 운동 로컬 기록">
     {!preparingSummary && <RecordSubpageHeader title="운동 진행" onBack={onHome} backLabel={backLabel ?? '홈으로'} backDisabled={opening} />}
-    {showOpening && <LoadingSkeleton layout="workout" label="로컬 운동과 편집 잠금을 확인하고 있습니다." />}
+    {showOpening && <LoadingSkeleton layout="workout" label="이 기기의 운동을 확인하고 있어요." />}
     {!preparingSummary && openFailure && <><StatusNotice error>운동을 불러오지 못했습니다</StatusNotice>
       <p>{openFailure?.preserved && <>운동 데이터는 보존되어 있습니다.<br /></>}
         {checkFailure === 'read' ? '현재 운동 상태를 확인하지 못했습니다. 연결을 확인해 주세요.' : checkFailure === 'changed'
@@ -214,7 +214,7 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
           ? '다른 탭에서 운동을 편집 중인지 확인한 뒤 다시 확인해 주세요.' : '현재 운동 상태를 다시 확인해 주세요.'}</p>
       <Button pending={opening} onClick={() => void retryOpen()}>다시 확인</Button></>}
     {permissionIssue && <StatusNotice>{permissionIssue}</StatusNotice>}
-    {localOnly && onReconnect && <Button onClick={onReconnect}>같은 계정 인증 다시 확인</Button>}
+    {localOnly && onReconnect && <Button onClick={onReconnect}>로그인 상태 다시 확인</Button>}
   </section>
   const retryLocal = !state.writable && !state.unsavedDrafts && !state.pending
   // A saved FINISH can reach the editor before the workspace commits the summary handoff.

@@ -372,7 +372,7 @@ export class AuthApi {
       }
       return { userId: data.userId, tier: data.tier }
     } catch (error) {
-      if (error instanceof AuthError && error.status === 401) return null
+      if (error instanceof AuthError && error.status === 401 && error.code !== 'PUBLIC_DEMO_UNAVAILABLE') return null
       throw error
     }
   }

@@ -222,7 +222,7 @@ test('routine editor shows a single weight stepper and leaves approval to explic
 test('server strings are escaped, and the local-save warning never claims workout recording is ready',()=>{
   const value=session();value.initialPlan.routineName='<img src=x onerror=alert(1)>'
   const html=render(WorkoutHandoff,{session:value,saved:false,busy:false,onRefresh(){}})
-  assert.match(html,/&lt;img/);assert.doesNotMatch(html,/<img/);assert.match(html,/세션 상세 다시 확인/)
+  assert.match(html,/&lt;img/);assert.doesNotMatch(html,/<img/);assert.match(html,/운동 정보 다시 확인/)
 })
 
 test('standard routine UI shows catalog search and optional equipment without personal creation',()=>{

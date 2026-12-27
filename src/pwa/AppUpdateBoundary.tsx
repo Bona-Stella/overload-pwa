@@ -30,7 +30,7 @@ const issueText = {
   'cooperation-blocked': '다른 OVERLOAD 탭이나 앱 창에서 작업을 마치고 닫은 뒤 다시 시도해 주세요.',
   workout: '운동 종료 후 업데이트해 주세요.',
   unsaved: '운동 기록 저장 후 업데이트해 주세요.',
-  unknown: '열려 있는 편집과 운동 기록의 저장 상태를 확인한 뒤 다시 시도해 주세요.',
+  unknown: '로그인 상태나 작업 중인 내용의 저장 상태를 확인하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
 }
 const progress = { checking: '확인 중', preparing: '업데이트 중', updating: '업데이트 중' }
 

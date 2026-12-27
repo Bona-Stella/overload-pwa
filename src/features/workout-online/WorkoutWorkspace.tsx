@@ -1779,12 +1779,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     <Toast toast={catalogFeedback.toast} onDismiss={catalogFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     <Toast toast={closedFeedback.toast ?? recordFeedback.toast ?? bootstrapRecovery.toast}
       onDismiss={closedFeedback.toast ? closedFeedback.dismiss : recordFeedback.toast ? recordFeedback.dismiss : bootstrapRecovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
-    {localOnly && !localSession && <Button onClick={() => void authentication.restore()}>같은 계정 인증 다시 확인</Button>}
-    {visible && state.issue && !accountReady && !(state.scope && (workoutLoading || focused && !editable)) && <Button onClick={async () => {
-      await authentication.restore()
-      // The same authenticated account may still need to retry its failed initial workout read.
-      if (!controller.getSnapshot().data) await controller.refresh()
-    }}>로그인 상태 다시 확인</Button>}</SearchExerciseDetails></CombinationMemoProvider>
+    {localOnly && !localSession && <Button onClick={() => void authentication.restore()}>로그인 상태 다시 확인</Button>}</SearchExerciseDetails></CombinationMemoProvider>
     </OpenManufacturerSettingsContext.Provider>
     </div>
     {manufacturerShortcutOpen && manufacturerSettings}

@@ -49,6 +49,8 @@ export type AuthState = {
 export type WithdrawalResult = { kind: 'confirmed' } | { kind: 'rejected'; code: string }
   | { kind: 'unconfirmed'; sameAccount: boolean }
 const demoExpiredNotice = '데모 이용 시간이 종료됐어요. 진행 중이던 운동은 서버에 저장된 기록까지만 남아요.'
+const demoClosedNotice = '지금은 데모를 이용할 수 없어요. 잠시 후 다시 시도하거나 다른 방법으로 로그인해 주세요.'
+const loginExpiredNotice = '로그인이 만료됐어요. 다시 로그인해 주세요.'
 const demoMarker = 'overload.auth.public-demo'
 function previousDemo() {
   try { return globalThis.localStorage?.getItem(demoMarker) === 'true' } catch { return false }
@@ -84,35 +86,37 @@ export function authIssue(error: unknown, messageOverride?: string): AuthIssue {
   let message = requestIssue(e, '요청을 완료하지 못했습니다. 잠시 후 다시 시도해 주세요.')
   if (e.status === 429 && e.requestWait) message = ''
   else if (e.code === 'DEVICE_STORAGE') message = '이 기기의 로그인 정보를 저장하지 못했습니다. 브라우저 저장소 설정을 확인해 주세요.'
-  else if (e.code === 'CSRF_INVALID') message = '보안 확인이 만료됐습니다. 다시 눌러 새 보안 정보로 요청해 주세요. 이전 요청은 자동 재실행하지 않습니다.'
+  else if (e.code === 'CSRF_INVALID') message = '보안 확인 시간이 지났어요. 한 번 더 눌러 주세요.'
   else if (e.code === 'OTP_INVALID') message = '코드가 맞지 않거나 만료됐습니다. 받은 메일과 유효시간을 확인해 주세요.'
   else if (e.status === 429) message = '지금은 더 요청할 수 없어요. 안내된 시간이 지난 뒤 다시 시도해 주세요.'
   else if (e.code === 'CODE_EXPIRED') message = '코드가 만료됐습니다. 재발송 가능 시간을 확인해 새 코드를 요청해 주세요.'
   else if (e.code === 'GOOGLE_FAILED') message = 'Google 로그인을 완료하지 못했습니다. 다시 시도해 주세요.'
-  else if (e.code === 'GOOGLE_NOT_CONFIRMED') message = 'Google 로그인 결과를 확인할 수 없습니다. 로그인 상태를 다시 확인해 주세요.'
+  else if (e.code === 'GOOGLE_NOT_CONFIRMED') message = 'Google 로그인 결과를 확인하지 못했어요. 다시 로그인해 주세요.'
   else if (e.code === 'SIGNUP_DOCUMENTS_REQUIRED') message = '최신 앱에서 가입 안내를 확인한 뒤 다시 시작해 주세요.'
   else if (e.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED') message = '최근 10분 이내의 이메일 소유 확인이 필요합니다. 이메일로 재인증한 뒤 다시 시도해 주세요.'
   else if (e.code === 'EMAIL_UNAVAILABLE') message = '이 주소는 사용할 수 없어요. 다른 이메일을 입력해 주세요.'
   else if (e.code === 'GOOGLE_SIGNUP_EXPIRED') message = '인증이 만료됐어요. Google 로그인을 다시 시작해 주세요.'
   else if (e.code === 'EMAIL_UNCHANGED') message = '현재 주소와 같은 이메일이에요.'
-  else if (e.code === 'PUBLIC_DEMO_UNAVAILABLE') message = '이 환경에서는 공개 데모를 시작할 수 없어요.'
+  else if (e.code === 'PUBLIC_DEMO_UNAVAILABLE') message = demoClosedNotice
   else if (e.code === 'REVIEW_ACCOUNT_ONLY') message = '이 검수 환경에서는 지정된 검수 계정으로만 이메일 로그인을 요청할 수 있어요.'
   else if (e.code === 'OTP_UNAVAILABLE') message = '지금은 이메일 인증을 완료할 수 없어요. 잠시 후 다시 시도해 주세요.'
   else if (e.code === 'EMAIL_LOGIN_UNAVAILABLE') message = '현재 이메일 로그인을 사용할 수 없어요. 기존 로그인 수단을 유지해요.'
   else if (e.code === 'IDENTITY_ALREADY_OWNED') message = '이 로그인 수단은 이미 다른 계정에 연결되어 있습니다. 계정은 자동으로 합쳐지지 않습니다.'
   else if (e.code === 'LAST_LOGIN_IDENTITY') message = '마지막으로 사용할 수 있는 로그인 수단은 해제할 수 없습니다. 다른 로그인 수단을 먼저 연결해 주세요.'
-  else if (e.code === 'IDENTITY_NOT_FOUND') message = '해제 대상을 찾을 수 없습니다. 계정 정보를 다시 확인해 주세요.'
-  else if (e.code === 'IDENTITY_AMBIGUOUS') message = '같은 종류의 로그인 수단이 여러 개여서 해제 대상을 안전하게 구분할 수 없습니다. 개별 신원 확인 기능이 필요합니다.'
-  else if (e.code === 'IDENTITY_CHANGE_SUPERSEDED') message = '다른 로그인 수단 변경으로 이 요청이 만료됐습니다. 현재 상태를 확인한 뒤 직접 다시 시작해 주세요.'
-  else if (e.code === 'GOOGLE_LINK_FAILED') message = 'Google 연결을 완료했는지 확인할 수 없습니다. 취소·충돌·요청 또는 이메일 증명 만료 등이 원인일 수 있습니다. 현재 연결 상태를 확인하고 필요하면 이메일 재인증 후 직접 다시 시작해 주세요.'
-  else if (e.code === 'GOOGLE_LINK_NOT_CONFIRMED') message = '서버에서 Google 로그인 연결을 확인하지 못했습니다. 복귀 주소만으로 성공 처리하지 않습니다.'
+  else if (e.code === 'IDENTITY_NOT_FOUND') message = '해제할 로그인 수단을 찾지 못했어요. 계정 정보를 다시 확인해 주세요.'
+  else if (e.code === 'IDENTITY_AMBIGUOUS') message = '같은 종류의 로그인 수단이 여러 개라 해제할 수 없어요. 고객지원으로 문의해 주세요.'
+  else if (e.code === 'IDENTITY_CHANGE_SUPERSEDED') message = '로그인 수단이 먼저 변경되어 이 요청을 처리하지 못했어요. 현재 상태를 확인한 뒤 다시 시도해 주세요.'
+  else if (e.code === 'GOOGLE_LINK_FAILED') message = 'Google 로그인이 연결됐는지 확인하지 못했어요. 연결된 로그인 수단에 없다면 이메일을 확인한 뒤 다시 연결해 주세요.'
+  else if (e.code === 'GOOGLE_LINK_NOT_CONFIRMED') message = 'Google 로그인이 연결됐는지 확인하지 못했어요. 로그인 수단을 확인한 뒤 다시 연결해 주세요.'
   else if (e.code === 'REAUTH_EMAIL_REQUIRED') message = '이메일을 다시 확인해 주세요.'
-  else if (e.code === 'AUTHENTICATION_REQUIRED') message = '로그인 상태를 다시 확인해 주세요.'
-  else if (e.code === 'SESSION_CHANGED') message = '계정 상태가 변경됐습니다. 인증 상태를 다시 확인해 주세요. 이전 요청은 반복하지 않습니다.'
+  else if (e.code === 'AUTHENTICATION_REQUIRED') message = loginExpiredNotice
+  else if (e.code === 'SESSION_CHANGED') message = '계정 상태가 바뀌었어요. 로그인 상태를 다시 확인해 주세요.'
   message = messageOverride ?? message
   return { code: e.code, message, details: message ? errorDetails(message, e, 'auth') : undefined, retryAt: retryAt(e) }
 }
 
+/** The server ended this DEMO login because DEMO itself is closed. */
+const closedDemo = (error: unknown) => error instanceof AuthError && error.status === 401 && error.code === 'PUBLIC_DEMO_UNAVAILABLE'
 function transientSessionFailure(error: unknown) {
   return error instanceof AuthError && (['NETWORK', 'TIMEOUT'].includes(error.code) || (error.status ?? 0) >= 500)
 }
@@ -138,6 +142,7 @@ export class AuthController {
   private restoringFlow?: ReturnFlow
   private localWorkoutLocked = false
   private sessionRejected = false
+  private demoClosed = false
   private readSessionCheck: { generation: number; result: Promise<ServerSession | null> } | null = null
   private devicesCache: { snapshot: LoginDevices; observedAt: number } | null = null
   private readonly boundary?: AuthBoundary
@@ -197,16 +202,31 @@ export class AuthController {
       ? { ...emptyAccount(), loaded: true, identities: account.identities, contact: account.contact }
       : emptyAccount()
   }
+  private async readSession(signal?: AbortSignal) {
+    this.demoClosed = false
+    try { return await this.api.session(signal) }
+    catch (error) {
+      if (!closedDemo(error)) throw error
+      this.demoClosed = true
+      return null
+    }
+  }
+  private demoEndNotice() {
+    const notice = this.demoClosed ? demoClosedNotice : demoExpiredNotice
+    this.demoClosed = false
+    return notice
+  }
   private async loadSession(flow: ReturnFlow = 'none', notice = '') {
     const generation = this.generation
     const retryStartupRead = (error: unknown) => {
       if (this.state.status !== 'checking' || generation !== this.generation || globalThis.navigator?.onLine === false ||
         !transientSessionFailure(error) || retryAt(error)) throw error
     }
-    const checked = await this.api.session().catch(error => { retryStartupRead(error); return this.api.session() })
+    const checked = await this.readSession().catch(error => { retryStartupRead(error); return this.readSession() })
     if (generation !== this.generation) throw new AuthError('SESSION_CHANGED', 409)
     const session = checked && !withdrawnWorkoutAccount(checked.userId) ? checked : null
-    const expiredDemo = !session && (!!this.state.publicDemoDeviceId || previousDemo())
+    const expiredDemo = !session && (this.demoClosed || !!this.state.publicDemoDeviceId || previousDemo())
+    const lostLogin = !session && !!(this.state.userId ?? this.state.localWorkoutUserId)
     if (!session) this.sessionRejected = true
     if (session?.publicDemoDeviceId || expiredDemo) {
       this.localWorkoutLocked = true
@@ -236,7 +256,7 @@ export class AuthController {
       ...(!session && (expiredDemo || flow !== 'none') && { anonymousEntry: this.anonymousEntry(expiredDemo ? 'demoEnded' : 'start') }),
       localWorkoutUserId: session || this.localWorkoutLocked ? null : this.state.localWorkoutUserId ?? this.state.userId, challenge: null,
       account: session?.userId === this.state.userId ? this.accountDuringRestore(flow) : emptyAccount(),
-      accountOpen: Boolean(session && ['account', 'link-complete', 'link-failed'].includes(flow)), issue: expiredDemo ? null : issue, notice: expiredDemo ? demoExpiredNotice : notice })
+      accountOpen: Boolean(session && ['account', 'link-complete', 'link-failed'].includes(flow)), issue: expiredDemo ? null : issue, notice: expiredDemo ? this.demoEndNotice() : lostLogin ? loginExpiredNotice : notice })
     if (expiredDemo) this.route('/')
   }
   async restore(flow: ReturnFlow = this.state.accountOpen ? 'account' : 'none') {
@@ -346,7 +366,7 @@ export class AuthController {
     } finally { await this.finish() }
   }
   private async confirmEmailSession(generation: number, demo = false) {
-    const session = await this.api.session()
+    const session = await this.readSession()
     if (!session || withdrawnWorkoutAccount(session.userId) || demo && (session.tier !== 'TEST' || !session.publicDemoDeviceId)) throw new AuthError('RESPONSE_INVALID')
     if (session.publicDemoDeviceId) await this.boundary?.deny()
     else await this.boundary?.identity(session.userId)
@@ -426,7 +446,7 @@ export class AuthController {
       this.set({ issue: authIssue(error) })
     }
     try {
-      const session = await this.api.session()
+      const session = await this.readSession()
       if (session) {
         if (session.userId !== expected) { this.invalidateLocalWorkoutAccess(); return false }
         this.localWorkoutLocked = false
@@ -491,7 +511,7 @@ export class AuthController {
   }
 
   private async reconcileWithdrawal(userId: string, generation: number, notice: string) {
-    const session = await this.api.session().catch(() => undefined)
+    const session = await this.readSession().catch(() => undefined)
     if (generation !== this.generation) return false
     if (session?.userId === userId) return true
 
@@ -561,7 +581,7 @@ export class AuthController {
     } catch (error) {
       // Refresh the live list even when the response was lost. OTHERS may race with a new login.
       try {
-        const session = await this.api.session()
+        const session = await this.readSession()
         if (!session) throw new AuthError('AUTHENTICATION_REQUIRED', 401)
         if (session.userId !== expected || session.publicDemoDeviceId !== this.state.publicDemoDeviceId) throw new AuthError('SESSION_CHANGED', 409)
         const devices = await this.readDevices(expected)
@@ -605,7 +625,8 @@ export class AuthController {
     this.running = false; this.set({ pending: null })
     if (this.resumePending) { this.resumePending = false; await this.restore(this.resumeFlow) }
   }
-  private demoExpired() {
+  private demoExpired(error?: unknown) {
+    if (closedDemo(error)) this.demoClosed = true
     this.generation++
     this.localWorkoutLocked = true
     this.sessionRejected = true
@@ -614,7 +635,7 @@ export class AuthController {
     this.denyLocalRestart()
     this.set({ status: 'anonymous', userId: null, tier: undefined, publicDemoDeviceId: undefined,
       demoIdleDeadline: undefined, demoAbsoluteDeadline: undefined, localWorkoutUserId: null, offlineNetworkFailure: false,
-      account: emptyAccount(), accountOpen: false, challenge: null, issue: null, notice: demoExpiredNotice })
+      account: emptyAccount(), accountOpen: false, challenge: null, issue: null, notice: this.demoEndNotice() })
     this.route('/')
   }
 
@@ -624,13 +645,13 @@ export class AuthController {
     const generation = this.generation
     const current = () => generation === this.generation && this.state.publicDemoDeviceId === device
     try {
-      const window = activity ? await this.api.demoActivity(device) : await this.api.session()
+      const window = activity ? await this.api.demoActivity(device) : await this.readSession()
       if (!current()) return
       if (!window || window.publicDemoDeviceId !== device) { this.demoExpired(); return }
       this.set({ demoIdleDeadline: window.demoIdleDeadline, demoAbsoluteDeadline: window.demoAbsoluteDeadline })
     } catch (error) {
       if (!current()) return
-      if (error instanceof AuthError && error.status === 401) this.demoExpired()
+      if (error instanceof AuthError && error.status === 401) this.demoExpired(error)
       else if (activity && error instanceof AuthError && error.code === 'CSRF_INVALID') {
         // Re-read the current session, never replay the old activity.
         await this.checkDemo()
@@ -640,7 +661,7 @@ export class AuthController {
   }
 
   private async owner(expected: string, generation: number, signal?: AbortSignal) {
-    const session = await this.api.session(signal)
+    const session = await this.readSession(signal)
     if (generation !== this.generation || signal?.aborted || withdrawnWorkoutAccount(expected)) throw new AuthError('SESSION_CHANGED', 409)
     if (!session) throw new AuthError('AUTHENTICATION_REQUIRED', 401)
     if (session.userId !== expected || session.publicDemoDeviceId !== this.state.publicDemoDeviceId) throw new AuthError('SESSION_CHANGED', 409)
@@ -710,7 +731,7 @@ export class AuthController {
   }
   private async checkSessionAfterReadFailure(generation: number, expected: string) {
     if (this.readSessionCheck?.generation !== generation) {
-      const result = this.api.session()
+      const result = this.readSession()
       this.readSessionCheck = { generation, result }
       const clear = () => { if (this.readSessionCheck?.result === result) this.readSessionCheck = null }
       void result.then(clear, clear)
@@ -776,7 +797,7 @@ export class AuthController {
       if (signal.aborted || this.generation !== generation) throw obsolete()
       // A stale request cancelled by a transport outage is not evidence of another account.
       if (current() && failure instanceof AuthError && (failure.status === 401 || failure.code === 'SESSION_CHANGED')) {
-        if (this.state.publicDemoDeviceId) { this.demoExpired(); throw failure }
+        if (this.state.publicDemoDeviceId) { this.demoExpired(failure); throw failure }
         if (failure.code === 'SESSION_CHANGED') this.localWorkoutLocked = true
         await this.boundary?.deny()
         if (current()) this.set({ status: 'unavailable', offlineNetworkFailure: false, account: emptyAccount(), challenge: null,
@@ -788,7 +809,7 @@ export class AuthController {
   }
   private accountFailure(error: unknown) {
     const e = error instanceof AuthError ? error : new AuthError('REQUEST_FAILED')
-    if (this.state.publicDemoDeviceId && (e.status === 401 || e.code === 'SESSION_CHANGED')) { this.demoExpired(); return }
+    if (this.state.publicDemoDeviceId && (e.status === 401 || e.code === 'SESSION_CHANGED')) { this.demoExpired(e); return }
     if (e.code === 'EMAIL_OWNERSHIP_PROOF_REQUIRED' && this.state.account.contact?.status === 'VERIFIED' && this.state.account.contact.emailProof) {
       this.accountPatch({ contact: { ...this.state.account.contact, emailProof: null } })
     }
@@ -809,7 +830,7 @@ export class AuthController {
   }
   private denyLocalRestart() {
     // deny() writes its synchronous fence before yielding; an IDB failure must remain visible.
-    void this.boundary?.deny().catch(() => this.set({ offlineNetworkFailure: false, issue: { code: 'LOCAL_ACCESS_FAILED', message: '로컬 접근 차단을 저장하지 못했습니다. 저장소 설정을 확인해 주세요.' } }))
+    void this.boundary?.deny().catch(() => this.set({ offlineNetworkFailure: false, issue: { code: 'LOCAL_ACCESS_FAILED', message: '이 기기에 저장된 운동을 잠그지 못했어요. 브라우저의 저장 공간 설정을 확인해 주세요.' } }))
   }
   async openAccount(updateRoute = true) {
     if (this.running || this.state.status !== 'authenticated' || !this.state.userId) return

@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import react from '@vitejs/plugin-react'
 import { build } from 'vite'
 import { appShell } from '../scripts/pwa-build.ts'
+import { workoutDatabaseName } from '../src/pwa/update-write-lock.ts'
 import { chromeExecutable } from './fixtures/chrome-executable.mjs'
 import { closeChromium } from './fixtures/close-chromium.mjs'
 
@@ -161,7 +162,7 @@ const workerFaults = {
 }
 
 async function originFixture(t, old, next = old) {
-  let published = old, fault, mixed = false
+  let published = old, fault, mixed = false, sessionStatus = 401, required = false
   const diagnostics = []
   const oldEntry = old.metadata.appFiles.find(p => p.endsWith('.js'))
   const nextEntry = next.metadata.appFiles.find(p => p.endsWith('.js'))
@@ -184,8 +185,9 @@ async function originFixture(t, old, next = old) {
     }
     if (method !== 'GET') return send(405)
     if (path === '/api/v1/app-version') return send(200, JSON.stringify({ latestVersion: published.metadata.version,
-      minimumSupportedVersion: '0.4.1', updateRequired: false }))
-    if (path === '/api/v1/auth/session') return send(401, '{"code":"AUTHENTICATION_REQUIRED"}')
+      minimumSupportedVersion: required ? published.metadata.version : '0.4.1',
+      updateRequired: required && request.headers['x-app-version'] !== published.metadata.version }))
+    if (path === '/api/v1/auth/session') return send(sessionStatus, sessionStatus === 401 ? '{"code":"AUTHENTICATION_REQUIRED"}' : '{"code":"SERVICE_UNAVAILABLE"}')
     if (path === '/api/v1/auth/csrf') return send(200, '{"headerName":"X-CSRF-TOKEN","token":"isolated-fixture"}')
     if (path === '/release.json') return send(200, JSON.stringify(published.metadata))
     if (path === '/marker') return send(200, '<p>Isolated page outside the app shell asset list</p>', 'text/html')
@@ -200,7 +202,8 @@ async function originFixture(t, old, next = old) {
       if (filename === 'sw.js' && workerFaults[fault]) bytes = Buffer.from(bytes.toString().replace('let requestedActivation = false',
         workerFaults[fault] + '\nlet requestedActivation = false'))
       if (document && mixed) bytes = Buffer.from(bytes.toString().replace(oldEntry, nextEntry))
-      if (fault === 'hash' && id === next.metadata.id && filename.endsWith('.css')) bytes = Buffer.concat([bytes, Buffer.from('\n/* isolated hash mismatch */')])
+      // Unchanged files are reused from the installed release, so damage one that differs.
+      if (fault === 'hash' && id === next.metadata.id && path === nextEntry) bytes = Buffer.concat([bytes, Buffer.from('\n/* isolated hash mismatch */')])
       const type = filename.split('.').at(-1)
       return send(200, bytes, ({ html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json',
         png: 'image/png', svg: 'image/svg+xml', webmanifest: 'application/manifest+json' })[type] ?? 'application/octet-stream')
@@ -213,7 +216,8 @@ async function originFixture(t, old, next = old) {
     http.closeAllConnections()
   }))
   return { url: 'http://127.0.0.1:' + http.address().port, diagnostics,
-    publish: (version, mode) => { published = version; fault = mode }, mix: value => { mixed = value } }
+    publish: (version, mode) => { published = version; fault = mode }, mix: value => { mixed = value },
+    session: status => { sessionStatus = status }, require: () => { required = true } }
 }
 
 const workerRelease = `worker => !worker ? null : new Promise(resolve => {
@@ -299,8 +303,46 @@ test('WORK 11 Chromium render and Worker technical follow-up', { timeout: 210000
       await delay(300)
       assert.equal(await evaluate('performance.timeOrigin'), load)
       assert.equal(origin.diagnostics.filter(row => row.event === 'client.render.failed').length, 1)
+      const reopen = `[...document.querySelectorAll('button')].find(button => button.textContent === '앱 다시 열기')`
+      await waitFor(() => evaluate(`!!${reopen}`), 'reopen is offered without unsent work')
+      await evaluate(`${reopen}.click()`)
+      await waitFor(() => evaluate(`performance.timeOrigin !== ${load} && !!document.querySelector('#render-probe')`), 'reopened app')
     })
   }
+
+  await t.test('a required update applies while the session cannot be checked, except with unsent work', async sub => {
+    const origin = await originFixture(sub, old, next)
+    await controlOld(origin)
+    origin.session(503)
+    await open(origin)
+    await waitFor(async () => (await evaluate('document.body.innerText')).includes('로그인 상태 다시 확인'), 'failed session check')
+    const store = work => evaluate(`new Promise((resolve, reject) => {
+      const opening = indexedDB.open(${JSON.stringify(workoutDatabaseName)})
+      opening.onupgradeneeded = () => { for (const name of ['startAttempts', 'localWorkouts', 'meta'])
+        opening.result.createObjectStore(name, name === 'startAttempts' ? { keyPath: ['userId', 'dataGeneration'] } : undefined) }
+      opening.onerror = () => reject(opening.error)
+      opening.onsuccess = () => {
+        try {
+          const tx = opening.result.transaction('startAttempts', 'readwrite')
+          ${work}
+          tx.oncomplete = () => { opening.result.close(); resolve() }
+        } catch (error) { reject(error) }
+      }
+    })`)
+    await store("tx.objectStore('startAttempts').put({ userId: 'fixture', dataGeneration: '0' })")
+    const load = await evaluate('performance.timeOrigin')
+    origin.require()
+    origin.publish(next)
+    await evaluate('work11.checkUpdate(true)').catch(() => {})
+    // The app itself applies the update here, so its own safety check decides.
+    await waitFor(async () => (await evaluate('document.body.innerText')).includes('운동 기록 저장 후 업데이트해 주세요.'), 'unsent work is named')
+    assert.equal(await evaluate('performance.timeOrigin'), load)
+    assert.equal((await controlling())?.id, old.metadata.id)
+    await store("tx.objectStore('startAttempts').clear()")
+    await evaluate(`[...document.querySelectorAll('button')].find(button => button.textContent === '업데이트 다시 시도').click()`)
+    await waitFor(() => evaluate(`performance.timeOrigin !== ${load} && globalThis.work11?.pwaSnapshot().latest`), 'required update applies')
+    assert.equal((await controlling()).id, next.metadata.id)
+  })
 
   for (const [fault, code] of [['open', 'CACHE'], ['put', 'CACHE'], ['hash', 'HASH']]) {
     await t.test(`${fault === 'hash' ? 'C05-08/13' : 'C05-11'} candidate ${fault} failure preserves the installed shell`, async sub => {

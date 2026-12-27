@@ -261,7 +261,7 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     await tools('저장 완료 · 정상 상태 초기화')
     await tools('다른 기기에서 수정 · 편집권 충돌')
     await click('읽기 전용 · 데이터 상태 확인')
-    await inlineSave('로컬 운동 다시 확인')
+    await inlineSave('이 기기의 운동 다시 확인')
     await click('닫기', '[data-workout-save-details] button')
     await click('운동 검수 도구 열기')
     await click('로컬 운동 열기 실패', 'dialog button')

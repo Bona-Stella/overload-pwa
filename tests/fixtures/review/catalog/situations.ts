@@ -151,7 +151,7 @@ export const categories: Category[] = [
       at('read-only', '읽기 전용', workout('read-only'), '읽기 전용'),
       at('handoff', '다른 기기에서 운동 중', workout('reps'), '이 기기로 운동 가져오기', see('저장 완료'), tool('읽기 전용 세션·기기 인계')),
       at('handoff-failed', '운동 가져오기 실패', workout('reps'), '기기 변경 결과를 확인하지 못했습니다.', see('저장 완료'), tool('읽기 전용 세션·기기 인계'), press('이 기기로 운동 가져오기')),
-      at('offline', '오프라인으로 이어가기', workout('offline'), '같은 계정 인증 다시 확인', saveDetails('저장 완료')),
+      at('offline', '오프라인으로 이어가기', workout('offline'), '로그인 상태 다시 확인', saveDetails('저장 완료')),
       at('offline-lost', '이 기기의 운동을 불러오지 못함', workout('offline-error'), '이 기기의 운동을 불러오지 못했습니다.'),
       at('open-failed', '운동 열기 실패', workout('open-error'), '다시'),
     ] },

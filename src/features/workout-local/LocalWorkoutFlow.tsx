@@ -458,9 +458,9 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   const finishConflict = state.syncStatus === 'OTHER' || state.syncStatus === 'CHECK' || !!state.issue || !!workout.pendingSnapshot?.rejected
   const finishDescription = workout.finish?.ack ? '운동은 종료됐어요. 저장된 요약을 다시 불러와 주세요.'
     : finishConflict && finishIssue ? finishIssue
-    : localOnly ? '운동 기록은 보존되어 있습니다. 같은 계정의 로그인 상태를 확인해 주세요.'
+    : localOnly ? '운동 기록은 이 기기에 남아 있어요. 같은 계정으로 로그인되어 있는지 확인해 주세요.'
       : '서버에서 운동 종료를 확인하지 못했어요. 이 기기에 저장한 기록은 유지돼요.'
-  const finishRecoveryLabel = localOnly ? '같은 계정 인증 다시 확인' : workout.finish?.ack ? '운동 요약 다시 조회' : '운동 종료 상태 확인'
+  const finishRecoveryLabel = localOnly ? '로그인 상태 다시 확인' : workout.finish?.ack ? '운동 요약 다시 조회' : '운동 종료 상태 확인'
   // Completion controls and final controls must not share a button's visual state.
   const finishAction = <Button key={id + ':finish'} variant={pending ? 'warning' : 'primary'} data-click-action={id + ':finish'} pending={finishInFlight}
     loading={finishInFlight && modal !== 'end'} loadingLabel="운동 종료 중"
@@ -482,7 +482,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
   else if (finishRecovery) actions = finishAction
   else if (blocked && !finishInFlight) {
     const recheck = localOnly ? onReconnect : onReopenLocal ?? onRecheckSession
-    actions = recheck && <Button loading={reopeningLocal} onClick={recheck}>{localOnly ? '같은 계정 인증 다시 확인'
+    actions = recheck && <Button loading={reopeningLocal} onClick={recheck}>{localOnly ? '로그인 상태 다시 확인'
       : waitingForEditor ? '편집 권한 다시 확인' : '서버 저장 상태 다시 확인'}</Button>
   }
   else if (warmup) actions = <Button variant="primary" data-click-action="warmup" onClick={() => {
@@ -680,9 +680,9 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
           {state.syncStatus === 'READ' ? '운동 정보 다시 조회' : '저장 결과 확인'}
         </Button>}
         {syncCoolingDown && <p className="muted small">안내된 대기 시간이 지나면 다시 확인할 수 있어요.</p>}
-        {canReview && <Button variant={sessionRecovery ? 'recovery' : 'secondary'} onClick={onRecheckSession}>세션 상세 다시 확인</Button>}
-        {onReopenLocal && <Button variant={sessionRecovery && !canReview ? 'recovery' : 'secondary'} loading={reopeningLocal} onClick={onReopenLocal}>로컬 운동 다시 확인</Button>}
-        {!workout.finish && localOnly && onReconnect && <Button variant={sessionRecovery && !canReview && !onReopenLocal ? 'recovery' : 'secondary'} onClick={onReconnect}>같은 계정 인증 다시 확인</Button>}
+        {canReview && <Button variant={sessionRecovery ? 'recovery' : 'secondary'} onClick={onRecheckSession}>운동 정보 다시 확인</Button>}
+        {onReopenLocal && <Button variant={sessionRecovery && !canReview ? 'recovery' : 'secondary'} loading={reopeningLocal} onClick={onReopenLocal}>이 기기의 운동 다시 확인</Button>}
+        {!workout.finish && localOnly && onReconnect && <Button variant={sessionRecovery && !canReview && !onReopenLocal ? 'recovery' : 'secondary'} onClick={onReconnect}>로그인 상태 다시 확인</Button>}
         {notices}
 
         {dataStatus === 'saving' && <p>운동 기록을 저장하고 있어요.</p>}

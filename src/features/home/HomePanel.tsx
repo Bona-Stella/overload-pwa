@@ -401,7 +401,7 @@ export function HomePanel(props: Props) {
     if (canRead && settledPlan && schedule) onPlanReady?.(schedule.appliedVersion)
   }, [canRead, onPlanReady, schedule, settledPlan])
   return <HomeView {...props} localReady={props.localReady && editingSupported}
-    localIssue={props.localIssue ?? (!editingSupported ? '이 환경에서 운동 편집 잠금을 사용할 수 없어요.' : undefined)}
+    localIssue={props.localIssue ?? (!editingSupported ? '이 브라우저에서는 운동을 기록할 수 없어요. 브라우저를 최신 버전으로 업데이트해 주세요.' : undefined)}
     data={shown.data} selection={{ override: shown.override, setOverride: chooseRoutine }} detailPending={!holdingPlan && detailPending}
     changingRoutine={changingRoutine} updatingPlan={holdingPlan}
     startReadIssue={props.readIssue ?? training.issue ?? staleIssue}

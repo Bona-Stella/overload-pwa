@@ -40,7 +40,7 @@ function invalidClosedRead(error: unknown) {
     || status === 401 || status === 403 || status === 404
 }
 
-const lockedIssue = '다른 탭에서 운동을 열고 있거나 이 환경에서 편집 잠금을 사용할 수 없습니다. 다른 탭을 닫은 뒤 다시 확인해 주세요.'
+const lockedIssue = '다른 탭이나 창에서 이 운동을 열고 있어요. 닫은 뒤 다시 확인해 주세요.'
 /** One online closed-session edit at a time, with one durable result-check slot. No automatic write replay. */
 export class ClosedWorkoutController {
   private state: ClosedState = { server: null, changes: null, pending: null, busy: true, writable: false, issue: null, notice: '' }

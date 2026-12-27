@@ -32,7 +32,7 @@ test('Google complete path rereads session/identities and does not infer a new l
   }
 })
 test('Google failed callback is generic for cancellation/conflict/expiry and never claims specific HTTP cause',async()=>{
-  const f=fake([EMAIL,GOOGLE]);await f.controller.start('link-failed');assert.equal(f.controller.getSnapshot().issue.code,'GOOGLE_LINK_FAILED');assert.match(f.controller.getSnapshot().issue.message,/취소·충돌/);assert.ok(!f.controller.getSnapshot().notice)
+  const f=fake([EMAIL,GOOGLE]);await f.controller.start('link-failed');assert.equal(f.controller.getSnapshot().issue.code,'GOOGLE_LINK_FAILED');assert.match(f.controller.getSnapshot().issue.message,/연결됐는지 확인하지 못했어요/);assert.ok(!f.controller.getSnapshot().notice)
 })
 test('anonymous Google LINK return never reports success and displays a safe failure or login requirement',async()=>{
   for(const flow of ['link-complete','link-failed']) {
