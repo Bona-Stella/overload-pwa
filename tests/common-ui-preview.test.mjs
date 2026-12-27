@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { chromeExecutable } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import { after, before, describe, test } from 'node:test'
@@ -33,7 +33,7 @@ describe('common UI controls', () => {
   test('common navigation and responsive modal layout', { timeout: 90000 }, () => preview.run('layout'))
   test('common dialogs, timing and feedback', { timeout: 90000 }, () => preview.run('feedback'))
   test('common header, states and refresh', { timeout: 90000 }, () => preview.run('header'))
-  test('common search, filters and routine tags', { timeout: 90000 }, () => preview.run('filters'))
+  test('common search and filters', { timeout: 90000 }, () => preview.run('filters'))
   for (const [section, name] of [
     ['workout', 'workout saving, approval and handoff'], ['history', 'summary retry, correction and deletion'],
     ['account', 'account reauthentication and devices'], ['routine', 'routine and schedule writes'],
@@ -132,37 +132,28 @@ async function openPreview() {
     })
   })()`)
   const assertLogo = async () => {
-    await waitFor(() => evaluate("document.querySelector('header img')?.naturalWidth === 3624"), '4x OVERLOAD image decoded')
+    await waitFor(() => evaluate("document.querySelector('header img')?.naturalWidth === 906"), 'OVERLOAD image decoded')
     assert.equal(await evaluate(`(() => {
       const img = document.querySelector('header img'), header = img.closest('header')
       const box = img.getBoundingClientRect(), row = header.getBoundingClientRect()
       const title = header.querySelector('h1').getBoundingClientRect()
-      return img.alt === 'OVERLOAD' && img.naturalHeight === 428 && !img.closest('a, button') &&
+      return img.alt === 'OVERLOAD' && img.naturalHeight === 107 && !img.closest('a, button') &&
         Math.abs(box.width - Math.min(148, Math.max(112, innerWidth * .35))) < .02 &&
-        Math.abs(box.width / box.height - 3624 / 428) < .02 &&
+        Math.abs(box.width / box.height - 906 / 107) < .02 &&
         Math.abs(box.right - row.right) < 1 && title.right < box.left &&
         Math.abs((box.top + box.bottom - row.top - row.bottom) / 2) < 1
     })()`), true, 'logo ratio, bounds and alignment')
   }
-  const tags = '[data-routine-tag-list]'
   const search = '[aria-label="운동량 추이 검색 예시"]'
   const longTag = '상체 보조 · 어깨 안정화 운동'
   const dialogs = []
   const front18Layouts = [320, 375, 393, 430, 1280].map(width => ({ width }))
-  const clickItem = (selector, title) => waitFor(() => evaluate(`(() => {
-    const option = [...document.querySelectorAll(${JSON.stringify(selector + ' [role="option"]:not(:disabled)')})]
-      .find(element => element.querySelector('strong')?.textContent === ${JSON.stringify(title)})
-    if (!option) return false
-    option.focus()
-    option.click()
-    return true
-  })()`), title)
 
   try {
     const published = process.env.OVERLOAD_COMMON_UI_REVIEW_URL
     if (!published) { vite = await createReviewFixtureServer(); await vite.listen() }
     chrome = spawn(chromeExecutable(), [
-      '--headless', '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0',
+      ...headless, '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0',
       '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
       '--disable-extensions', '--user-data-dir=' + profile, 'about:blank',
     ], { windowsHide: true, stdio: 'ignore' })
@@ -488,7 +479,7 @@ async function openPreview() {
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
       const navigation = await send('Page.navigate', { url })
       assert.ok(!navigation.errorText, navigation.errorText)
-      await waitFor(() => evaluate("!!document.querySelector('a[href*=" + JSON.stringify('fixture=welcome') + "]')"), 'welcome menu link')
+      await waitFor(() => evaluate(`!!document.querySelector('nav[aria-label="화면 분류"]')`), 'preview list')
       for (const [width, height] of dimensions) {
         await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 })
         await send('Page.navigate', { url: url + '?fixture=welcome&width=' + width })
@@ -2777,25 +2768,6 @@ async function openPreview() {
       await capture('393-skeleton-loaded', settings)
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
 
-      await click('검증 예시')
-      assert.equal(await evaluate("document.querySelector('form input').hasAttribute('aria-invalid')"), false)
-      await click('변경 사항 저장', 'form button')
-      assert.equal(await evaluate(`(() => {
-        const input = document.querySelector('form input')
-        return input === document.activeElement && input.getAttribute('aria-invalid') === 'true' &&
-          document.getElementById(input.getAttribute('aria-describedby')).textContent === '루틴 이름을 입력해 주세요.'
-      })()`), true)
-      assert.deepEqual(await evaluate(`(() => {
-        const style = getComputedStyle(document.activeElement)
-        return [style.borderColor, style.outlineColor, style.outlineOffset]
-      })()`), ['rgb(177, 123, 131)', 'rgb(177, 123, 131)', '-2px'], 'invalid input keeps one error-colored focus indicator')
-      await capture('393-field-error', 'form')
-      await send('Input.insertText', { text: '나의 루틴' })
-      assert.equal(await evaluate("document.querySelector('form input').hasAttribute('aria-invalid')"), false)
-      await click('변경 사항 저장', 'form button')
-      await status('변경 사항이 저장됐어요.')
-      await click('알림 닫기')
-
       for (const [trigger, title] of [['루틴 없음', '등록된 루틴이 없어요'], ['기록 없음', '아직 운동 기록이 없어요'], ['검색 결과 없음', '검색 결과가 없어요']]) {
         await click(trigger)
         assert.equal(await evaluate(`(() => {
@@ -2854,31 +2826,15 @@ async function openPreview() {
       assert.equal(await evaluate('document.activeElement.innerText'), '우측 액션형')
 
       await click('상태 표시 예시')
-      assert.equal(await evaluate("document.querySelectorAll('[data-kind]').length"), 7)
+      assert.equal(await evaluate("document.querySelectorAll('[data-kind]').length"), 3)
       assert.equal(await evaluate("document.querySelector('[data-kind=recommendation]').getBoundingClientRect().height"), 22)
       await capture('393-status', '[data-kind=activity]')
       await click('증량 가능')
       assert.match(await evaluate("document.querySelector('dialog[open]').innerText"), /목표 반복을 달성한 검토용 예시/)
       await click('확인', 'dialog button')
       await modalClosed()
-      await click('오프라인')
-      assert.match(await evaluate("document.querySelector('[data-state=offline]').textContent"), /인터넷 연결이 끊겼어요/)
-      assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-state=offline]')).borderRadius"), '5px')
-      await capture('393-offline', '[data-state=offline]')
-      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
-      await click('동기화 중')
-      assert.match(await evaluate("document.querySelector('[data-state=syncing]').textContent"), /운동 기록을 동기화하는 중/)
-      assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-state=syncing] [data-feedback-icon=syncing]')).animationName !== 'none'"), true)
-      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
-      assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-state=syncing] [data-feedback-icon=syncing]')).animationName"), 'none')
-      assert.equal(await evaluate("document.querySelector('[data-feedback-icon=upload]').getAttribute('width')"), '20')
-      await send('Emulation.setEmulatedMedia', { features: [] })
-      await click('정상')
-      assert.equal(await evaluate("!document.querySelector('[data-state=offline], [data-state=syncing]')"), true)
-      assert.match(await evaluate('document.querySelector("main").innerText'), /최근 운동 기록/)
-
       assert.deepEqual(await evaluate(`[...document.querySelectorAll('section[aria-label="목록 UI"] button')].map(b => b.innerText)`),
-        ['검색 태그 UI', '루틴 태그 선택 목록'])
+        ['검색 태그 UI'])
     } else if (focus === 'filters') {
       const measurements = {}
       await click('검색 태그 UI')
@@ -2911,19 +2867,6 @@ async function openPreview() {
       await click('검색어 지우기', search + ' button')
       assert.equal(await evaluate(`document.querySelector('${search} input').value`), '')
 
-      await click('루틴 태그 선택 목록')
-      await clickItem(tags, 'PUSH')
-      assert.equal(await evaluate(`document.querySelector('${tags} [aria-selected="true"] strong').textContent`), 'PUSH')
-      await key('End', 'End', 35)
-      assert.equal(await evaluate('document.activeElement.querySelector("strong").textContent'), 'LEGS', 'keyboard skips disabled CARDIO')
-      await key('Enter', 'Enter', 13)
-      assert.equal(await evaluate(`document.querySelector('${tags} [aria-selected="true"] strong').textContent`), 'LEGS')
-      await key('Escape', 'Escape', 27)
-      assert.equal(await evaluate('document.activeElement.innerText'), '루틴 태그 선택 목록')
-      await click('루틴 태그 선택 목록')
-      assert.equal(await evaluate(`document.querySelector('${tags} [aria-selected="true"] strong').textContent`), 'LEGS')
-      await clickItem(tags, '미지정')
-
       await click('긴 제목')
       for (const width of [320, 375, 393, 430, 1280]) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 500 })
@@ -2943,18 +2886,7 @@ async function openPreview() {
             chip.innerText === ${JSON.stringify(longTag)} && chip.clientWidth <= strip.clientWidth
         })()`), true, 'long chip scrolls inside the filter strip at ' + width)
         assert.equal(await fit(width), true, 'search fits ' + width)
-        await click('루틴 태그 선택 목록')
-        const ready = await layout(tags)
-        if (width === 393) await capture('393-routine-tags', tags)
-        await click('목록 스켈레톤')
-        assert.deepEqual(await layout(tags), ready, 'routine tag geometry at ' + width)
-        assert.equal(await evaluate(`!!document.querySelector('${tags} [aria-busy="true"] [inert]')`), true)
-        if (width === 393) await capture('393-routine-tags-skeleton', tags)
-        measurements[width] = { content: loaded, routineTags: ready }
-        await click('빈 목록')
-        assert.match(await evaluate(`document.querySelector('${tags}').innerText`), /선택할 루틴 태그가 없어요/)
-        await click('목록 표시')
-        assert.equal(await fit(width), true, 'expanded examples fit ' + width)
+        measurements[width] = { content: loaded }
       }
       if (process.env.OVERLOAD_CAPTURE_COMMON_UI) await writeFile(resolve(directory, 'layout-measurements.json'), JSON.stringify(measurements, null, 2))
     } else if (focus.startsWith('front18-')) {

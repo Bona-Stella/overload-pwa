@@ -324,11 +324,10 @@ Onyx 셸의 탭바는 `#08090C` 바탕과 1px `#282C34` 테두리, 안쪽 4px �
 | 버튼·모달 | 일반·모달·소형 버튼 최소 높이는 48·44·36px이다. 모달 버튼은 999px 모서리다. 일반 주요 버튼은 `--accent` 72%와 페이지 표면을 혼합하고 밝은 글자를 사용한다. 처리 중 스피너는 16px, 회전은 700ms이며 움직임 줄이기에서 버튼 전환과 회전을 끈다. 모달 폭은 `min(calc(100% - 32px), 448px)`, 버튼 간격은 8px이다. |
 | 스켈레톤 | 실제 슬롯의 외곽·내부 패딩과 행 간격을 유지한다. 기본 선 높이는 11px이며 선·원·블록을 슬롯 위에 배치한다. 색은 `--text-muted` 20%와 `--surface-card`의 혼합이다. 1.6초 동안 불투명도를 0.6까지 바꾸는 교대 애니메이션을 쓰며 움직임 줄이기에서는 정적으로 표시한다. |
 | 검색 태그 UI | 기존 운동량 추이 CSS의 Onyx 검색 줄을 재사용한다. 범위 84px, 유동 입력, 원형 제어 42px이며 열 간격은 6px이다. 검색 입력·범위 버튼은 `--surface-input`의 캡슐형이고, 칩의 최소 시각 높이는 32px이다. 선택 칩은 `--accent` 채움과 `--on-accent` 글자, 비선택 칩은 `--surface-input` 바탕과 `--border-subtle` 윤곽을 쓴다. 칩 줄은 내부 가로 스크롤을 사용한다. |
-| 루틴 태그 선택 | 5px 목록 모서리, `--surface-card`와 `--border-subtle` 구분선, 최소 높이 52px와 패딩 10px의 행이다. 이름 14px·750, 설명 12px의 `--text-muted`이며 선택은 `--accent-soft` 바탕과 강조 제목으로 구분한다. 비활성 행은 보조색과 0.62 불투명도로 표시한다. |
-| 기본형 헤더 로고 | 제공된 투명 PNG 3624×428px를 `width: clamp(112px, 35vw, 148px)`, `height: auto`로 표시한다. 헤더의 최소 높이 44px와 제목 22px를 유지하며 로고를 오른쪽 끝과 수직 중앙에 맞춘다. 긴 제목은 왼쪽 열에서 줄바꿈한다. 우측 액션형에서는 액션을 표시한다. |
-| 기타 피드백 | 토스트는 `--surface-input`의 캡슐형에 성공 `--status-done`, 오류 `--status-danger-text`, 안내 `--accent`를 사용한다. 160ms 등장 애니메이션은 움직임 줄이기에서 끈다. 필드 오류는 `--status-missed` 테두리와 `--status-danger-text` 문구로 표시한다. |
+| 기본형 헤더 로고 | 투명 PNG 906×107px를 `width: clamp(112px, 35vw, 148px)`, `height: auto`로 표시한다. 헤더의 최소 높이 44px와 제목 22px를 유지하며 로고를 오른쪽 끝과 수직 중앙에 맞춘다. 긴 제목은 왼쪽 열에서 줄바꿈한다. 우측 액션형에서는 액션을 표시한다. |
+| 기타 피드백 | 토스트는 `--surface-input`의 캡슐형에 성공 `--status-done`, 오류 `--status-danger-text`, 안내 `--accent`를 사용한다. 160ms 등장 애니메이션은 움직임 줄이기에서 끈다. |
 
-[버튼](../../src/components/common-ui/ActionButton.module.css) · [모달](../../src/components/common-ui/ActionDialog.module.css) · [스켈레톤·피드백](../../src/components/common-ui/ContentFeedback.module.css) · [검색](../../src/features/statistics/Activity.module.css) · [루틴 태그](../../src/components/common-ui/RoutineTagList.module.css) · [헤더](../../src/components/RecordSubpageHeader.module.css) · [OVERLOAD 투명 PNG](../../src/assets/OVERLOAD_white_transparent_4x.png) · [토스트](../../src/components/common-ui/Toast.module.css)
+[버튼](../../src/components/common-ui/ActionButton.module.css) · [모달](../../src/components/common-ui/ActionDialog.module.css) · [스켈레톤·피드백](../../src/components/common-ui/ContentFeedback.module.css) · [검색](../../src/features/statistics/Activity.module.css) · [헤더](../../src/components/RecordSubpageHeader.module.css) · [OVERLOAD 투명 PNG](../../src/assets/OVERLOAD_white_transparent.png) · [토스트](../../src/components/common-ui/Toast.module.css)
 
 서비스 화면에서는 기존 홈 왼쪽의 로고 규격을 유지한다. 기록 메인 `운동 분석` 오른쪽에 같은 PNG를 `width: clamp(108px, 32vw, 132px)`, `height: auto`로 수직 중앙 정렬한다. `운동 분석`과 `최근 운동` 제목은 18px·600·줄 높이 1.3·`--text-primary`다. 서비스 하위 페이지의 공통 헤더는 뒤로가기와 제목을 표시하며 화면에 따른 기존 액션을 유지한다. [홈 CSS](../../src/features/home/Home.module.css) · [기록 메인 CSS](../../src/features/statistics/RecordMain.module.css)
 

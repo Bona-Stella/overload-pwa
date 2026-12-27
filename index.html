@@ -38,7 +38,7 @@
     <link rel="apple-touch-startup-image" href="/startup/onyx-1284x2778.png" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
     <link rel="apple-touch-startup-image" href="/startup/onyx-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
     <link rel="apple-touch-startup-image" href="/startup/onyx-1320x2868.png" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
-    <link rel="preload" as="image" href="/src/assets/OVERLOAD_white_transparent_4x.png" fetchpriority="high" />
+    <link rel="preload" as="image" href="/src/assets/OVERLOAD_white_transparent.png" fetchpriority="high" />
     <style>
       html, body, #root { margin: 0; background: #111216; }
       html:has(#startup-splash:not([hidden]), #settings-reload[data-pending]) { overflow: hidden; scrollbar-gutter: auto; }
@@ -83,8 +83,8 @@
       }
       @supports (mask-image: url('')) or (-webkit-mask-image: url('')) {
         .startup-wordmark {
-          -webkit-mask: url('/src/assets/OVERLOAD_white_transparent_4x.png') center / 100% 100% no-repeat;
-          mask: url('/src/assets/OVERLOAD_white_transparent_4x.png') center / 100% 100% no-repeat;
+          -webkit-mask: url('/src/assets/OVERLOAD_white_transparent.png') center / 100% 100% no-repeat;
+          mask: url('/src/assets/OVERLOAD_white_transparent.png') center / 100% 100% no-repeat;
         }
         .startup-wordmark-sweep {
           position: absolute;
@@ -129,7 +129,7 @@
   <body>
     <div id="startup-splash" role="status" aria-label="Overload 시작 중">
       <span class="startup-wordmark">
-        <img src="/src/assets/OVERLOAD_white_transparent_4x.png" alt="" width="3624" height="428" fetchpriority="high" />
+        <img src="/src/assets/OVERLOAD_white_transparent.png" alt="" width="906" height="107" fetchpriority="high" />
         <span class="startup-wordmark-sweep" aria-hidden="true"></span>
       </span>
     </div>

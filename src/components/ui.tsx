@@ -36,9 +36,6 @@ export function Button({ variant = 'secondary', shape = 'pill', compact = false,
 export function Card({ hero = false, className = '', ...props }: ComponentPropsWithRef<'section'> & { hero?: boolean }) {
   return <section {...props} className={`app-card ${styles.cardSurface} ${styles.card} ${hero ? styles.hero : ''} ${className}`} />
 }
-export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className={styles.field}><span>{label}</span>{children}</label>
-}
 export function StatusNotice({ children, error = false, block = false }: { children: ReactNode; error?: boolean; block?: boolean }) {
   const Surface = block ? 'div' : 'p'
   return <Surface className={`notice ${error ? 'error' : ''}`} role={error ? 'alert' : 'status'}>{children}</Surface>

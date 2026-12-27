@@ -2,7 +2,7 @@ import { framed } from './preview-mode.ts'
 import { reviewSettings } from './workout-model.ts'
 import { useState } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
-import { Button, Card, Field } from '../../../src/components/ui.tsx'
+import { Button, Card } from '../../../src/components/ui.tsx'
 import { Dialog } from '../../../src/components/Dialog.tsx'
 import { RecordSubpageHeader } from '../../../src/components/RecordSubpageHeader.tsx'
 import { SearchList } from '../../../src/components/SearchList.tsx'
@@ -85,7 +85,7 @@ export default function ControlFoundationPreview() {
       </Card>
       <Card data-control-example="fields">
         <h2>입력·검색</h2>
-        <Field label="루틴 이름"><input className={ui.input} placeholder="나의 루틴" /></Field>
+        <label>루틴 이름<input className={ui.input} placeholder="나의 루틴" /></label>
         <CardioNumberField field="distance" label="실제 거리" actual value={distance} onChange={setDistance} />
         <SearchList query={query} onQuery={setQuery} label="운동 검색" selected={selected}
           tags={{ label: '운동 부위', options: tags, selected: tag, onSelect: setTag }}

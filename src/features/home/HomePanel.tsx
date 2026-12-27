@@ -47,10 +47,10 @@ import optionText from '../../components/common-ui/RoutineOptionText.module.css'
 import { RoutineTag } from '../../components/common-ui/RoutineTag.tsx'
 import styles from './Home.module.css'
 
-const wordmark = new URL('../../assets/OVERLOAD_white_transparent_4x.png', import.meta.url).href
+const wordmark = new URL('../../assets/OVERLOAD_white_transparent.png', import.meta.url).href
 
 export function HomeHeader({ children }: { children?: ReactNode }) {
-  return <header className={styles.homeHeader}><img className={styles.brand} src={wordmark} alt="OVERLOAD" width={3624} height={428} />{children ?? <span className={styles.headerIcon}><DeloadMoon /></span>}</header>
+  return <header className={styles.homeHeader}><img className={styles.brand} src={wordmark} alt="OVERLOAD" width={906} height={107} />{children ?? <span className={styles.headerIcon}><DeloadMoon /></span>}</header>
 }
 
 function HomePlaceholder({ area }: { area: 'today' | 'week' | 'recent' | 'chooser' }) {

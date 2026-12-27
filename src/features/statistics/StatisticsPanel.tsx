@@ -44,7 +44,7 @@ import { StatisticsWait } from './StatisticsWait.tsx'
 import { ActivityTrendPanel } from './ActivityTrendPanel.tsx'
 import type { ActivityReads, TrendMetric } from './ActivityTrendPanel.tsx'
 
-const wordmark = new URL('../../assets/OVERLOAD_white_transparent_4x.png', import.meta.url).href
+const wordmark = new URL('../../assets/OVERLOAD_white_transparent.png', import.meta.url).href
 
 function RecordMainIcon({ kind }: { kind: keyof typeof recordIcons }) {
   return <Icon icon={recordIcons[kind]} />
@@ -95,7 +95,7 @@ function RecordAnalysis({ onScreen }: { onScreen: (screen: RecordScreen) => void
   return <section className={styles.analysis} aria-label="운동 분석">
       <div className={styles.analysisHeading}>
         <h2>운동 분석</h2>
-        <img className={styles.wordmark} src={wordmark} alt="OVERLOAD" width={3624} height={428} />
+        <img className={styles.wordmark} src={wordmark} alt="OVERLOAD" width={906} height={107} />
       </div>
       <div className={styles.analysisGrid} aria-label="운동 분석 메뉴">
         {([['activity','운동 현황','운동량과 추이'],['growth','성장 추적','중량과 기록 변화'],['plan','주간 근육 계획','운동 부위별 계획'],['muscles','주간 근육 통계','근육별 운동 분석']] as const).map(([id,label,description])=><button type="button" className={styles.analysisCard} aria-label={label} key={id} onClick={()=>onScreen(id)}><span className={styles.analysisTop}><RecordMainIcon kind={id} /><span aria-hidden="true"><Glyph name="diagonal" /></span></span><span className={styles.analysisText}><strong>{label}</strong><small>{description}</small></span></button>)}

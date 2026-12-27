@@ -2001,16 +2001,15 @@ F-77 조사 당시 설정 로그아웃은 화면별 로즈색 규칙보다 공�
 | [ActionButton](../../src/components/common-ui/ActionButton.tsx) | 네이티브 버튼 props에 `appearance`(`primary`, `secondary`, `danger-outline`, `danger-primary`, `contrast-outline`), `size`(`regular`, `modal`, `small`), `loading`·`loadingLabel`을 추가한다. 로딩 시 활성 내용을 스피너·문구로 바꾸고 `disabled`·`aria-busy`로 클릭을 차단한다. |
 | [ActionDialog](../../src/components/common-ui/ActionDialog.tsx) | `open`, `kind`, 제목·설명·버튼 라벨과 `onDismiss`·`onConfirm`을 받는다. `confirm`·`destructive`에 `pending`과 `pendingLabel`을 줄 수 있다. `alert`의 확인은 닫기다. 기존 [Dialog](../../src/components/Dialog.tsx)의 네이티브 모달, 브라우저 이력과 포커스 복귀를 재사용하며 제목·설명을 연결한다. 새 스타일은 전달된 클래스에 적용한다. |
 | [Toast](../../src/components/common-ui/Toast.tsx) | 한 건의 `toast` 또는 `null`, `onDismiss(id)`와 선택적인 `bottomClearance`를 받는다. 성공·정보 4초, 오류·주의 7초이며 포인터 호버나 닫기 버튼 포커스 중에 자동 종료를 멈춘다. 메시지 ID 교체 시 타이머를 정리하고 오류·주의는 `alert`, 성공·정보는 `status` 영역으로 알린다. |
-| [ContentFeedback](../../src/components/common-ui/ContentFeedback.tsx) | `SkeletonRegion`은 자식 레이아웃을 유지하고 `aria-busy`·`inert`로 로딩 상태를 전달한다. `SkeletonSlot`은 `visibility: hidden`으로 실제 콘텐츠의 크기를 남기고 같은 영역에 선·원·블록을 겹친다. `FieldValidation`은 전달받은 오류를 입력의 설명 및 `aria-invalid`와 연결한다. `EmptyState`와 `ConnectionBanner`는 아이콘·문구 및 오프라인/동기화 상태를 표현한다. |
-| [RoutineTagList](../../src/components/common-ui/RoutineTagList.tsx) | `options`, `selectedId`, `onSelect`에 선택적인 `onCancel`, `loading`, `emptyLabel`을 받는다. 단일 선택 `listbox`의 행 포커스 이동에서 비활성 항목을 건너뛰고, `onCancel`을 전달하면 Escape로 부모의 닫기 동작을 호출한다. 제목·설명 슬롯은 로딩 전후 동일한 구조다. |
+| [ContentFeedback](../../src/components/common-ui/ContentFeedback.tsx) | `SkeletonRegion`은 자식 레이아웃을 유지하고 `aria-busy`·`inert`로 로딩 상태를 전달한다. `SkeletonSlot`은 `visibility: hidden`으로 실제 콘텐츠의 크기를 남기고 같은 영역에 선·원·블록을 겹친다. `EmptyState`는 빈 상태의 아이콘과 문구를, `ContentError`는 조회 실패와 다시 시도 동작을 표시한다. |
 | 검색 태그 UI | [TagPickerExamples](../../tests/fixtures/review/TagPickerExamples.tsx)가 기존 [SearchList](../../src/components/SearchList.tsx), [SearchScopePopover](../../src/features/statistics/SearchScopePopover.tsx)와 운동량 추이 스타일을 조합한다. 검색어·범위·선택 칩·후보를 예시 상태로 전달한다. 화면 내 필터링은 합성 운동·분류·근육 후보에만 적용된다. |
-| [StatusIndicator](../../src/components/common-ui/StatusIndicator.tsx) | `StatusTag`와 `StatusText`에 `kind`와 라벨을 전달한다. 증량 권고는 선택적인 `onOpenDetails`로 안내를 열 수 있다. 아이콘은 [FeedbackIcon](../../src/components/common-ui/FeedbackIcon.tsx) 모듈에서 사용한다. |
-| [RecordSubpageHeader](../../src/components/RecordSubpageHeader.tsx) | 기존 헤더에 선택적인 `brandImage { src, alt, width, height }`를 추가했다. `action`이 있으면 우측은 액션을 표시한다. Preview 기본형은 [제공된 투명 4x PNG](../../src/assets/OVERLOAD_white_transparent_4x.png)를 전달하며 운영 호출부는 기존 헤더 props를 사용한다. |
+| [StatusIndicator](../../src/components/common-ui/StatusIndicator.tsx) | `StatusTag`에 `kind`와 라벨을 전달한다. 증량 권고는 선택적인 `onOpenDetails`로 안내를 열 수 있다. 아이콘은 [FeedbackIcon](../../src/components/common-ui/FeedbackIcon.tsx) 모듈에서 사용한다. |
+| [RecordSubpageHeader](../../src/components/RecordSubpageHeader.tsx) | 기존 헤더에 선택적인 `brandImage { src, alt, width, height }`를 추가했다. `action`이 있으면 우측은 액션을 표시한다. Preview 기본형은 [투명 PNG](../../src/assets/OVERLOAD_white_transparent.png)를 전달하며 운영 호출부는 기존 헤더 props를 사용한다. |
 
 **개발 진입과 데이터.** [CommonUiPreview](../../tests/fixtures/review/CommonUiPreview.tsx)는 같은 컴포넌트를 호출하는 보기·상태 전환 화면이다. 기존 `AppShell`을 사용하고 탭 선택, 저장·삭제 성공, 연결 카드, 운동 검색은 브라우저 메모리 상태와 합성 데이터로 시연한다. 셸의 `authenticated` 값은 탭 표시를 제어하며 인증 시연은 합성 상태와 동작을 사용한다.
 
 - 기존 4173 게이트웨이는 전용 빌드로 [검수 HTML](../../scripts/review/common-ui-preview.html)을 제공한다. 브라우저 자동 검사는 빌드한 검수 자산을 루프백 서버로 제공하고 같은 HTML 진입점을 검증한다. 앱과 Preview의 현재 주소 및 갱신 절차는 [로컬 4173 PWA 검수](#review-4173)를 따른다.
-- Vite 프로덕션 빌드에는 Preview 경로 분기, Preview 전용 부품과 4x 이미지가 포함되지 않는다. `npm run preview`는 운영 산출물을 제공한다. 운영에서도 사용하는 `Dialog`·`RecordSubpageHeader`·`SearchList`는 각 기존 호출부에서 재사용한다.
+- Vite 프로덕션 빌드에는 Preview 경로 분기와 Preview 전용 부품이 포함되지 않는다. `npm run preview`는 운영 산출물을 제공한다. 운영에서도 사용하는 `Dialog`·`RecordSubpageHeader`·`SearchList`는 각 기존 호출부에서 재사용한다.
 
 <a id="common-preview"></a>
 **화면 Preview.** 합성 전용 `npm run review:lan`의 `/common-ui-preview.html`은 미리 준비한 상황의 목록이다. 분류를 고르고 상황을 누르면 그 상태가 된 실제 화면이 바로 열린다. 상태 선택 상자나 예약 버튼을 조합할 필요가 없다. 휴대폰 폭에서는 화면이 전체를 채우고 `목록`으로 돌아가며, PC에서는 목록 옆에 표시한다. `이전`·`다음`·`다시 보기`·`새 탭`을 제공하고 `?view=<상황 ID>`로 한 상황을 바로 열 수 있다.
@@ -3045,7 +3044,7 @@ FAST와 heavy는 전체 glob의 상호 배타적 파일 파티션입니다. 새 
 | 변경 유형 | LEVEL 2에서 함께 선택할 무거운 범위 |
 |---|---|
 | 문구·CSS·홈 카드 | 영향을 받는 폭·레이아웃만. `common header, states and refresh` 또는 `D-02 Home completion` |
-| 공통 모달·입력·검색 | `common dialogs, timing and feedback`, `common search, filters and routine tags`, `common weight, numeric and timer controls` 및 바뀐 실제 사용처 |
+| 공통 모달·입력·검색 | `common dialogs, timing and feedback`, `common search and filters`, `common weight, numeric and timer controls` 및 바뀐 실제 사용처 |
 | 루틴 UI·일정 | `routine-ui.test.mjs`의 해당 조작이나 `preset-review.test.mjs`의 루틴·일정 흐름 |
 | 기록 그래프·검색·통계 API | `WORK 03 common preview`, 기록·상세/전환 관련 Chromium과 서버 통계 API의 영향이 있으면 [서버 통합](../../../overload-server/docs/engineering/backend.md#141-gradle-wrapper) |
 | 디로딩·운동 타이머 | 변경된 화면의 `Deload*` 또는 진행 탭 대상과 `preset-review`의 시계·휴식 검증. 저장·장기 타이머 계약의 영향을 확인 |

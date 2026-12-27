@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import { errorDetails, requestIssue } from '../../../src/app/request-issue.ts'
 import { Button, StatusNotice } from '../../../src/components/ui.tsx'
-import { ConnectionBanner, ContentError } from '../../../src/components/common-ui/ContentFeedback.tsx'
+import { ContentError } from '../../../src/components/common-ui/ContentFeedback.tsx'
 import { ErrorDetails } from '../../../src/components/common-ui/ErrorDetails.tsx'
 import { RefreshButton } from '../../../src/components/common-ui/RefreshButton.tsx'
 import { RenderBoundary } from '../../../src/diagnostics/RenderBoundary.tsx'
@@ -99,9 +99,8 @@ function RequestExample({ scenario }: { scenario: Scenario }) {
   return <AppShell tab="home" authenticated={false} onNavigate={noop}>
     {restored ? <StatusNotice>{scenario === 'expired' ? '로그인 상태를 확인했어요.' : '화면 정보를 확인했어요.'}</StatusNotice>
       : scenario === 'expired' ? <AuthSessionStatus checking={false} busy={refreshing} onRetry={retry} issue={{ code: 'AUTHENTICATION_REQUIRED', message: title, details }} />
-        : scenario === 'internet' ? <><ConnectionBanner state="offline" title={title} description="현재 연결이 끊긴 것으로 표시돼요." />{actions}</>
-          : <ContentError title={scenario === 'server' ? '홈을 불러오지 못했어요.' : title}
-            description={scenario === 'server' ? title : undefined} action={actions} />}
+        : <ContentError title={scenario === 'server' ? '홈을 불러오지 못했어요.' : title}
+          description={scenario === 'server' ? title : undefined} action={actions} />}
   </AppShell>
 }
 

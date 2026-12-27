@@ -1,21 +1,18 @@
-.tag, .status {
+.tag {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   max-width: 100%;
   min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 12px;
-  line-height: 1.25;
-}
-
-.tag {
   min-height: 22px;
   padding: 2px 7px;
   border: 1px solid transparent;
   border-radius: 8px;
   color: var(--text-muted);
   background: color-mix(in srgb, var(--text-muted) 10%, var(--surface-input));
+  font-size: 12px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 .tag[data-kind='recommendation'] {
   border-color: var(--status-done);
@@ -61,16 +58,13 @@ button.tagTrigger[aria-haspopup='dialog'] {
   background: transparent;
   font-weight: 400;
 }
-.status { color: var(--text-muted); }
-.status svg { flex: none; }
-.status[data-kind='connected'], .status[data-kind='online'] { color: var(--status-done); }
-.status:is([data-kind='online'], [data-kind='offline'])::before, .dot {
+.dot {
+  display: inline-block;
   flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
   background: currentColor;
+  color: var(--text-muted);
 }
-.status:is([data-kind='online'], [data-kind='offline'])::before { content: ''; }
-.dot { display: inline-block; color: var(--text-muted); }
 .dot[data-status-dot='deload'] { color: var(--deload-accent); }

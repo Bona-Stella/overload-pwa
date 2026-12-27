@@ -1,19 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
 import type { AppTab } from '../../../src/app/types.ts'
 import { RecordSubpageHeader } from '../../../src/components/RecordSubpageHeader.tsx'
-import wordmark from '../../../src/assets/OVERLOAD_white_transparent_4x.png'
-import { Card, Field } from '../../../src/components/ui.tsx'
+import wordmark from '../../../src/assets/OVERLOAD_white_transparent.png'
+import { Card } from '../../../src/components/ui.tsx'
 import { ActionButton } from '../../../src/components/common-ui/ActionButton.tsx'
 import { ActionDialog } from '../../../src/components/common-ui/ActionDialog.tsx'
 import { draftSaveFailure, recordDeletionConsequence } from '../../../src/components/common-ui/message-copy.ts'
 import type { DialogTone } from '../../../src/components/Dialog.tsx'
-import { FeedbackIcon } from '../../../src/components/common-ui/FeedbackIcon.tsx'
-import { ConnectionBanner, ContentError, EmptyState, FieldValidation, SkeletonRegion, SkeletonSlot } from '../../../src/components/common-ui/ContentFeedback.tsx'
+import { ContentError, EmptyState, SkeletonRegion, SkeletonSlot } from '../../../src/components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../../src/components/common-ui/RefreshButton.tsx'
 import { reviewRead } from './review-read.ts'
-import { StatusTag, StatusText } from '../../../src/components/common-ui/StatusIndicator.tsx'
+import { StatusTag } from '../../../src/components/common-ui/StatusIndicator.tsx'
 import { Toast } from '../../../src/components/common-ui/Toast.tsx'
 import { useReadRecoveryToast } from '../../../src/components/common-ui/useReadRecoveryToast.ts'
 import type { ToastMessage } from '../../../src/components/common-ui/Toast.tsx'
@@ -156,13 +154,11 @@ export default function ComponentExamples() {
   const [saving, setSaving] = useState(false)
   const saveTimer = useRef<number | null>(null)
   const [skeleton, setSkeleton] = useState<'loading' | 'loaded' | null>(null)
-  const [showForm, setShowForm] = useState(false)
   const [empty, setEmpty] = useState<keyof typeof emptyExamples | null>(null)
   const [header, setHeader] = useState<'basic' | 'long' | 'action' | null>(null)
   const [editing, setEditing] = useState(false)
   const headerTrigger = useRef<HTMLButtonElement | null>(null)
   const [showStatus, setShowStatus] = useState(false)
-  const [connection, setConnection] = useState<'offline' | 'syncing' | null>(null)
 
   useEffect(() => () => {
     if (confirmationTimer.current !== null) window.clearTimeout(confirmationTimer.current)
@@ -272,14 +268,6 @@ export default function ComponentExamples() {
       {skeleton && <SettingsLoadingExample loading={skeleton === 'loading'} />}
     </section>}
 
-    {included('validation') && <section className={styles.section}>
-      <h2>인라인 입력 오류</h2>
-      <div className={styles.controls} data-preview-tools>
-        <ActionButton size="small" aria-expanded={showForm} onClick={() => setShowForm(value => !value)}>검증 예시</ActionButton>
-      </div>
-      {showForm && <ValidationExample onSave={() => announce('success')} />}
-    </section>}
-
     {included('empty') && <section className={styles.section}>
       <h2>빈 상태</h2>
       <div className={styles.controls} data-preview-tools>
@@ -307,7 +295,7 @@ export default function ComponentExamples() {
       </div>
       {header && <div className={styles.headerExample}>
         <RecordSubpageHeader title={header === 'basic' ? '계정 설정' : header === 'long' ? '운동 기록과 로그인된 기기 관리 설정' : '세트 사이 휴식'}
-          backLabel="헤더 예시 닫기" brandImage={{ src: wordmark, alt: 'OVERLOAD', width: 3624, height: 428 }}
+          backLabel="헤더 예시 닫기" brandImage={{ src: wordmark, alt: 'OVERLOAD', width: 906, height: 107 }}
           onBack={() => { setHeader(null); headerTrigger.current?.focus() }}
           action={header === 'action' && <ActionButton size="small" onClick={() => setEditing(value => !value)}>{editing ? '취소' : '편집'}</ActionButton>} />
         <Card><h2>{header === 'action' ? '반복 구간별 휴식 시간' : '로그인 수단'}</h2></Card>
@@ -315,7 +303,7 @@ export default function ComponentExamples() {
     </section>}
 
     {included('status') && <section className={styles.section}>
-      <h2>상태 태그와 텍스트</h2>
+      <h2>상태 태그</h2>
       <div className={styles.controls} data-preview-tools>
         <ActionButton size="small" aria-expanded={showStatus} onClick={() => setShowStatus(value => !value)}>상태 표시 예시</ActionButton>
       </div>
@@ -323,59 +311,12 @@ export default function ComponentExamples() {
         <div><strong>벤치 프레스</strong><StatusTag kind="recommendation" label="증량 가능" onOpenDetails={() => setDialog('recommendation')} /></div>
         <div><strong>iPad Pro</strong><StatusTag kind="activity" label="운동 진행 중" /></div>
         <div><strong>로그인된 기기 관리</strong><StatusTag kind="quantity" label="3대" /></div>
-        <div><strong>이메일 로그인</strong><StatusText kind="connected" label="연결됨" /></div>
-        <div><strong>디로딩 분석</strong><StatusText kind="muted" label="꺼짐" /></div>
-        <div><strong>iPhone 15 Pro</strong><StatusText kind="online" label="온라인" /></div>
-        <div><strong>MacBook Air</strong><StatusText kind="offline" label="오프라인" /></div>
       </Card>}
-    </section>}
-
-    {included('connection') && <section className={styles.section}>
-      <h2>오프라인·동기화 상태 카드</h2>
-      <div className={styles.controls} data-preview-tools>
-        <ActionButton size="small" onClick={() => setConnection(null)}>정상</ActionButton>
-        <ActionButton size="small" onClick={() => setConnection('offline')}>오프라인</ActionButton>
-        <ActionButton size="small" onClick={() => setConnection('syncing')}>동기화 중</ActionButton>
-      </div>
-      {connection === 'offline' && <ConnectionBanner state="offline"
-        title="인터넷 연결이 끊겼어요" description="화면은 유지돼요. 연결 복구 후 저장 상태를 확인해 주세요." />}
-      {connection === 'syncing' && <ConnectionBanner state="syncing"
-        title="운동 기록을 동기화하는 중" description="서버 저장 결과를 확인하고 있어요." />}
-      <div className={styles.controls}><FeedbackIcon name="upload" size={20} /><span>서버 전송</span></div>
-      <p>최근 운동 기록</p>
     </section>}
 
     <Toast toast={toast} bottomClearance="var(--tabs-height)"
       onDismiss={id => setToast(current => current?.id === id ? null : current)} />
   </AppShell>
-}
-
-function ValidationExample({ onSave }: { onSave: () => void }) {
-  const [name, setName] = useState('')
-  const [submitted, setSubmitted] = useState(false)
-  const nameInput = useRef<HTMLInputElement>(null)
-  const error = submitted && !name.trim() ? '루틴 이름을 입력해 주세요.' : undefined
-
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    setSubmitted(true)
-    if (!name.trim()) {
-      nameInput.current?.focus()
-      return
-    }
-    onSave()
-  }
-
-  return <form className={styles.examples} noValidate onSubmit={submit}>
-    <Card>
-      <FieldValidation error={error}>{attributes => <Field label="루틴 이름 *">
-        <input {...attributes} required ref={nameInput} value={name}
-          placeholder="루틴 이름을 입력해 주세요" onChange={event => setName(event.target.value)} />
-      </Field>}</FieldValidation>
-      <Field label="루틴 태그"><select defaultValue=""><option value="">미지정</option><option>PUSH</option></select></Field>
-    </Card>
-    <ActionButton appearance="primary" type="submit">변경 사항 저장</ActionButton>
-  </form>
 }
 
 function SettingsLoadingExample({ loading }: { loading: boolean }) {

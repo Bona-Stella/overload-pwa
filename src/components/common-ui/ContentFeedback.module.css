@@ -18,20 +18,6 @@
 @keyframes breathe { to { opacity: .6; } }
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 
-.field :is(input, select, textarea)[aria-invalid='true'] { border-color: var(--status-missed); }
-
-.fieldError {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  color: var(--status-danger-text);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.fieldError:not(:empty) { margin-top: 8px; }
-.fieldError svg { flex: none; margin-top: 2px; }
-
 .empty {
   display: grid;
   justify-items: center;
@@ -45,7 +31,10 @@
   text-align: center;
 }
 
-.emptyIcon, .bannerIcon {
+.emptyIcon {
+  width: 50px;
+  height: 50px;
+  margin-bottom: 4px;
   display: grid;
   place-items: center;
   border-radius: 14px;
@@ -53,7 +42,6 @@
   color: color-mix(in srgb, var(--accent) 72%, var(--text-primary));
 }
 
-.emptyIcon { width: 50px; height: 50px; margin-bottom: 4px; }
 .empty[data-content-state='empty']:not([data-embedded], [data-compact]) .emptyIcon > svg { width: 24px; height: 24px; }
 .empty h2 { color: var(--text-primary); font-size: 15px; }
 .empty p { color: var(--text-muted); font-size: 13px; }
@@ -90,29 +78,6 @@ button.refresh[data-refresh][aria-busy='true'] { opacity: 1; }
   }
 }
 
-.banner {
-  --banner-tone: var(--accent);
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 12px;
-  padding: 12px;
-  background: var(--surface-input);
-  border: 1px solid color-mix(in srgb, var(--banner-tone) 40%, var(--border-subtle));
-  border-radius: var(--radius-card-compact);
-  color: var(--text-muted);
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.banner[data-state='offline'] { --banner-tone: var(--status-warning); }
-.bannerIcon {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--text-muted) 9%, var(--surface-input));
-  color: color-mix(in srgb, var(--banner-tone) 75%, var(--text-primary));
-}
-.banner .bannerTitle { margin-bottom: 2px; color: var(--text-primary); font-size: 15px; font-weight: 700; }
 .inlineNotice { display: flex; align-items: center; gap: var(--card-gap-dense); color: var(--text-muted); font-size: var(--font-metadata); }
 .inlineNotice > svg { display: block; flex: none; color: var(--accent); }
 .inlineNotice > p { margin: 0; font: inherit; line-height: var(--type-caption-line); }

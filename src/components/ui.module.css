@@ -61,7 +61,6 @@
   background: var(--hero-gradient);
   border-color: var(--hero-border);
 }
-.field { display: grid; gap: 4px; color: var(--text-muted); }
 .input.input { min-height: 48px; height: auto; min-width: 0; padding: 8px 12px; border-radius: 5px; font-size: var(--type-input-size); font-weight: var(--type-control-weight); line-height: var(--type-control-line); text-align: start; }
 textarea.input.input { height: auto; }
 .metadata { color: var(--text-muted); font-size: var(--font-metadata); font-weight: 400; }

@@ -524,7 +524,6 @@ export const categories: Category[] = [
     { title: '상태와 안내', situations: [
       at('component-button', '버튼', 'components=1&component=button', '루틴 삭제', tool('버튼 예시')),
       at('component-loading', '콘텐츠 로딩', 'components=1&component=loading', '', tool('스켈레톤 표시')),
-      at('component-validation', '입력 오류', 'components=1&component=validation', '루틴 이름을 입력해 주세요', tool('검증 예시'), press('변경 사항 저장')),
       ...['기본 서브페이지 헤더 보기', '긴 제목', '우측 액션형'].map((label, index) =>
       at('component-header-' + index, ['화면 제목', '긴 화면 제목', '버튼이 있는 화면 제목'][index], 'components=1&component=header', '헤더 예시 닫기', tool(label))),
       at('component-empty-routine', '루틴 없음', 'components=1&component=empty', '등록된 루틴이 없어요', tool('루틴 없음')),
@@ -532,14 +531,11 @@ export const categories: Category[] = [
       at('component-empty-search', '검색 결과 없음', 'components=1&component=empty', '검색 결과가 없어요', tool('검색 결과 없음')),
       at('component-empty-cards', '빈 카드 모음', 'fixture=record-cards&emptyCards=1', '분석할 주간 일정이 없어요'),
       at('component-status', '상태 태그', 'components=1&component=status', '증량 가능', tool('상태 표시 예시')),
-      at('component-offline', '오프라인 안내', 'components=1&component=connection', '오프라인', tool('오프라인')),
-      at('component-syncing', '동기화 중 안내', 'components=1&component=connection', '동기화', tool('동기화 중')),
       at('component-refresh', '새로고침 성공', 'components=1&component=refresh', '알림 닫기', tool('조회 성공'), press('새로고침')),
       at('component-refresh-failed', '새로고침 실패', 'components=1&component=refresh', '알림 닫기', tool('조회 실패'), press('새로고침')),
     ] },
     { title: '선택·입력', situations: [
       at('component-search', '검색과 태그', 'components=1&component=tags', '운동량 추이', tool('검색 태그 UI')),
-      at('component-tags', '루틴 태그 선택', 'components=1&component=tags', 'PUSH', tool('루틴 태그 선택 목록')),
       at('component-dropdowns', '드롭다운', 'dropdowns=1', ''),
       at('component-controls', '중량·숫자·타이머 입력', 'controls=1', ''),
     ] },

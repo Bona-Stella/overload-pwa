@@ -155,7 +155,7 @@ test('initial checking, connection failure, processing and logged-out states sta
   assert.match(startup, /<html[^>]*style="background-color: #111216; color-scheme: dark"/)
   assert.match(startup, /<div id="root" inert><\/div>/)
   assert.match(startup, /id="startup-splash" role="status"/)
-  assert.match(startup, /<img src="\/src\/assets\/OVERLOAD_white_transparent_4x\.png" alt="" width="3624" height="428"/)
+  assert.match(startup, /<img src="\/src\/assets\/OVERLOAD_white_transparent\.png" alt="" width="906" height="107"/)
   assert.match(startup, /prefers-reduced-motion: reduce/)
   assert.match(render({ ...initial, status: 'checking' }), /class="sr-only">로그인 상태를/)
   const offline = render({ ...initial, status: 'unavailable', userId: 'known-user', issue: { message: '연결 실패', code: 'NETWORK' } })
@@ -166,7 +166,7 @@ test('initial checking, connection failure, processing and logged-out states sta
 })
 test('login and OTP render the same official wordmark and slogan', () => {
   for (const html of [login(initial), login({ ...initial, challenge: { id: 'test', email: 'athlete@example.test', expiresAt: NOW + 1_000 } })]) {
-    assert.match(html, /OVERLOAD_white_transparent_4x\.png" width="3624" height="428" alt="OVERLOAD"/)
+    assert.match(html, /OVERLOAD_white_transparent\.png" width="906" height="107" alt="OVERLOAD"/)
     assert.match(html, /기록하고, 더 강해지다\./)
     assert.doesNotMatch(html, /CHECK YOUR EMAIL|YOUR PROGRESS, TOGETHER/)
   }

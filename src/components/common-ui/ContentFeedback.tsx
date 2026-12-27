@@ -1,4 +1,3 @@
-import { useId } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { FeedbackIcon } from './FeedbackIcon.tsx'
 import styles from './ContentFeedback.module.css'
@@ -34,25 +33,6 @@ export function SkeletonSlot({ loading, placeholderWidth = '75%', shape, childre
   </span>
 }
 
-type ValidationAttributes = { 'aria-invalid'?: true; 'aria-describedby'?: string }
-
-export function FieldValidation({ error, describedBy, children }: {
-  error?: string
-  describedBy?: string
-  children: (attributes: ValidationAttributes) => ReactNode
-}) {
-  const errorId = useId()
-  return <div className={styles.field}>
-    {children({
-      'aria-invalid': error ? true : undefined,
-      'aria-describedby': error ? [describedBy, errorId].filter(Boolean).join(' ') : describedBy,
-    })}
-    <p id={errorId} aria-live="polite" className={styles.fieldError}>
-      {error && <><FeedbackIcon name="critical" size={14} /><span>{error}</span></>}
-    </p>
-  </div>
-}
-
 export function EmptyState({ icon, title, description, action, embedded = false, compact = false, error = false, className }: {
   icon: ReactNode
   title: string
@@ -75,21 +55,6 @@ export function ContentError({ title, action, embedded, description }: { title: 
   return <EmptyState icon={<FeedbackIcon name="error" size={24} />} title={title} description={description} action={action} embedded={embedded} error />
 }
 
-export function ConnectionBanner({ state, title, description }: {
-  state: 'offline' | 'syncing'
-  title: string
-  description: string
-}) {
-  return <FeedbackBanner state={state}><p className={styles.bannerTitle}>{title}</p><p>{description}</p></FeedbackBanner>
-}
-
 export function InlineNotice({ icon, tone, children }: { icon: ReactNode; tone?: 'warning'; children: ReactNode }) {
   return <div className={styles.inlineNotice} data-tone={tone}>{icon}<p>{children}</p></div>
-}
-
-function FeedbackBanner({ state, children }: { state: 'offline' | 'syncing'; children: ReactNode }) {
-  return <div className={styles.banner} data-state={state} role="status">
-    <span className={styles.bannerIcon}><FeedbackIcon name={state} size={20} spinning={state === 'syncing'} /></span>
-    <div>{children}</div>
-  </div>
 }

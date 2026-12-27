@@ -5,7 +5,6 @@ import { CircleCheck } from '../../../src/components/common-ui/CircleCheck.tsx'
 import { FeedbackIcon } from '../../../src/components/common-ui/FeedbackIcon.tsx'
 import { RefreshButton } from '../../../src/components/common-ui/RefreshButton.tsx'
 import { SelectDropdown } from '../../../src/components/common-ui/SelectDropdown.tsx'
-import { StatusText } from '../../../src/components/common-ui/StatusIndicator.tsx'
 import { DeloadMoon } from '../../../src/components/DeloadMoon.tsx'
 import { Icon } from '../../../src/components/icons/Icon.tsx'
 import type { IconDefinition } from '../../../src/components/icons/definition.ts'
@@ -85,7 +84,6 @@ export default function IconCatalogPreview() {
         <span><FeedbackIcon name={active ? 'syncing' : 'check'} size={10} spinning={active} /> 운동 저장 10px</span>
         <span><FeedbackIcon name="info" size={24} /> Dialog 24px</span>
         <span><DeloadMoon /> 디로딩 달 24px</span>
-        <StatusText kind={active ? 'online' : 'offline'} label={active ? '온라인' : '오프라인'} />
         <CircleCheck label="세트 완료 표시" checked={active} onClick={() => setActive(value => !value)} />
         <Button loading={active} onClick={() => setActive(true)}>버튼 저장 상태</Button>
         <RefreshButton loading={active} onRefresh={() => setActive(true)} />

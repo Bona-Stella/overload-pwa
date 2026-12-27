@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '../../components/ui.tsx'
 import { ActionButton } from '../../components/common-ui/ActionButton.tsx'
 import ui from '../../components/ui.module.css'
-import wordmark from '../../assets/OVERLOAD_white_transparent_4x.png'
+import wordmark from '../../assets/OVERLOAD_white_transparent.png'
 import googleG from '../../assets/google-g.png'
 import { PublicDemoNotice } from './PublicDemoNotice.tsx'
 import { AuthFeedback } from './AuthFeedback.tsx'
@@ -76,7 +76,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
       headingRef={otpTitle} backDisabled={busy} backLabel={signup?.link ? '로그인으로' : '이메일 입력으로'}
       onBack={cancel} /> : !signup && onBack ? <RecordSubpageHeader title="로그인" backLabel="시작 화면으로" backDisabled={busy} onBack={onBack} /> : null}</div>
     <div className={styles.brand}>
-      <img src={wordmark} width="3624" height="428" alt="OVERLOAD" />
+      <img src={wordmark} width="906" height="107" alt="OVERLOAD" />
       <p>기록하고, 더 강해지다.</p>
     </div>
     <div className={styles.intro}>

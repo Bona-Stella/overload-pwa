@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AppShell } from '../../../src/app/AppShell.tsx'
-import { Button, Field } from '../../../src/components/ui.tsx'
+import { Button } from '../../../src/components/ui.tsx'
 import { ContentError, EmptyState } from '../../../src/components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../../src/components/common-ui/FeedbackIcon.tsx'
 import { RefreshButton } from '../../../src/components/common-ui/RefreshButton.tsx'
@@ -69,11 +69,11 @@ export default function RecordCardsPreview() {
         <Button aria-pressed={!deload} onClick={() => setDeload(false)}>일반</Button>
         <Button aria-pressed={deload} onClick={() => setDeload(true)}>디로딩</Button>
       </div>
-      <Field label="요약 상태">
+      <label>요약 상태
         <select value={scenario} onChange={event => setScenario(event.target.value as Scenario)}>
           {Object.entries(scenarios).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
-      </Field></div>
+      </label></div>
       <section className={`statistics record-screen ${recordStyles.main}`} aria-label="주간 요약 카드 프리뷰">
         <WeeklySummaryCard week={week} planning={sampleOverview(scenario)} issue={scenario === 'failure'
           ? <ContentError embedded title="운동 통계를 불러오지 못했어요." action={<RefreshButton onRefresh={() => setScenario('trained')} />} />

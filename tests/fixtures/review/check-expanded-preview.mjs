@@ -197,7 +197,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
         ['preparing', '업데이트 중'], ['updating', '업데이트 중'],
         ['verification', '다시 열린 앱의 버전을 확인하지 못했어요.'], ['activation', '새 버전으로 전환하지 못했어요.'],
         ['other-windows', '다른 OVERLOAD 탭이나 앱 창에서 작업을 마치고'], ['workout', '운동 종료 후 업데이트해 주세요.'],
-        ['unsaved', '운동 기록 저장 후 업데이트해 주세요.'], ['unknown', '열려 있는 편집과 운동 기록의 저장 상태를 확인한 뒤'],
+        ['unsaved', '운동 기록 저장 후 업데이트해 주세요.'], ['unknown', '로그인 상태나 작업 중인 내용의 저장 상태를 확인하지 못했어요.'],
       ]) {
         await update(state, '0.3.0')
         await text(message)
@@ -251,7 +251,7 @@ export async function checkExpandedPreview({ evaluate, send, waitFor, click, url
       })()`)
       const originalLogoWidth = Math.min(148, Math.max(112, width * 0.35))
       assert.ok(Math.abs(headerLayout.logo[0] - originalLogoWidth) < 0.1)
-      assert.ok(Math.abs(headerLayout.logo[1] - originalLogoWidth * 428 / 3624) < 0.1)
+      assert.ok(Math.abs(headerLayout.logo[1] - originalLogoWidth * 107 / 906) < 0.1)
       assert.deepEqual(headerLayout.moon, [24, 24])
       assert.ok(headerLayout.lines === 1 && headerLayout.logoRight <= headerLayout.moonLeft
         && headerLayout.labelRight <= headerLayout.toggleLeft && headerLayout.rowRight <= width,

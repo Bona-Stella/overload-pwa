@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import theme from '../../app/theme.module.css'
-import wordmark from '../../assets/OVERLOAD_white_transparent_4x.png'
+import wordmark from '../../assets/OVERLOAD_white_transparent.png'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
 import { ActionButton } from '../../components/common-ui/ActionButton.tsx'
 import { CircleCheckMark } from '../../components/common-ui/CircleCheck.tsx'
@@ -200,7 +200,7 @@ export function WelcomeScreen({ onStart, onDemo, onTerms, onPrivacy, embedded = 
   const Container = embedded ? 'section' : 'main'
   return <Container className={`${theme.theme} ${styles.screen}`} hidden={hidden} aria-busy={busy || undefined} aria-label="OVERLOAD 시작">
     <header className={styles.brand}>
-      <img src={wordmark} width="3624" height="428" alt="OVERLOAD" />
+      <img src={wordmark} width="906" height="107" alt="OVERLOAD" />
       <p>기록하고, 더 강해지다.</p>
     </header>
     <section className={styles.showcase} aria-label="주요 기능" aria-roledescription="슬라이드 모음" data-automatic={automatic} data-paused={paused}>
