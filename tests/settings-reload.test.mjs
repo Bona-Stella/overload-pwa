@@ -2101,7 +2101,7 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         assert.equal(await evaluate(`!!document.querySelector('nav[aria-label="기본 탐색"]')`), false)
       }
       const openChoices = async () => {
-        await until(() => evaluate(`(() => { const node = document.querySelector('button[aria-label^="디로딩 상세"]:not(:disabled)'); if (!node) return false; node.click(); return true })()`), 'home deload entry')
+        await until(() => evaluate(`(() => { const node = document.querySelector('button[aria-label^="디로딩 상세"]:not(:disabled)'); if (!node?.checkVisibility()) return false; node.click(); return true })()`), 'home deload entry')
         await click('디로딩 시작 계획')
       }
       const headers = () => evaluate(`[...document.querySelectorAll('${rows}')].map(row => [...row.querySelector('h3').children].map(node => node.textContent))`)
