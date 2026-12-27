@@ -1,6 +1,6 @@
 # WORK 03-C-08 · 사용자별 스팟라이트 가이드
 
-2026-12-27 · **03-C-08-R01 설계 확정 · 제품 미구현**
+2026-12-27 · **03-C-08-R01 설계 확정 · 03-C-09-01 공통 표시와 단계 분리 · 제품 노출 전**
 [결정 이력](Overload_UI_Decision_Log_v0.9.md#work03-guide-decision) · [서버 저장·동기화 설계](../../../overload-server/docs/plans/spotlight-guide-state.md) · [현재 구현](../engineering/frontend.md#work03-guide-status)
 
 이 문서가 노출과 종료 정책의 기준이다. C08의 계정별 상태 저장·복구, 예시 격리, 공통 표시 부품 재사용과 Preview 분리 방향을 승인했다. R01은 운동 종류·계정 자격·직전 조회·안내 횟수를 확정하고 [실행 장애와 최초 준비 지연](#open)을 보완한다. 구현 위치·측정 방법 등의 권장안과 검수 기대값은 실행 결과가 아니다. V1 신규 서비스 기준으로 과거 이력 분류·백필·강제 재노출·단계별 버전을 두지 않는다. 기존 개발·검수 계정도 초기화하지 않는다.
@@ -187,7 +187,9 @@
 
 현행 [Preview 안내](../../scripts/review/ONBOARDING-PREVIEW.md)의 시나리오를 제품에 넣지 않는다. 아래 경로는 PWA 기준이다. `tests/fixtures/review/`를 줄여 Preview로 표기한다.
 
-| 직접 확인한 의존성 | WORK 03-C-09 변경 후보 |
+**03-C-09-01 적용 범위.** [공통 표시](../../src/components/spotlight/SpotlightGuide.tsx)와 [단계 정의](../../src/features/guides/)를 분리했다. 실행 주체는 여전히 Preview다. 한 단계의 표시 대상은 해당 화면 안에서 찾고, 연결된 목록·그룹과 보조 강조를 그 범위에 한정한다. 바깥 탐색과 추가 포커스 대상은 호출자가 제공한다. [Preview 연결부](../../tests/fixtures/review/SpotlightGuide.tsx)가 검수 도구와 숨김·재생을 맡는다. 종료 시 원화면을 준비하고 공개하는 시점은 호출자가 결정한다. 예시 데이터 구성, 자동 진입, 이력과 계정 저장은 이번 공통 부품에 포함하지 않았다.
+
+| 분리 전 의존성 (C08-R01 조사) | WORK 03-C-09 변경 후보 |
 |---|---|
 | Preview `SpotlightGuide.tsx` → `spotlight-position.ts`·`Spotlight.module.css`·제품 `Glyph`. `.app-shell`, 하단 nav, 검수 버튼 `[data-guide]`도 조회 | `src/components/spotlight/`로 순수 표시·위치·타입·스타일과 `SpotlightReveal`을 옮긴다. 검수 버튼·숨김·재생 제어는 외부로 빼고 양쪽이 같은 부품을 사용 |
 | `OnboardingPreview.tsx` → `SpotlightHome.tsx` → `HomeView`·`HomeTrainingHeader`·`spotlight.ts`·`onboarding-data.ts`. 시작 시 `publishRoutine` 후 체험으로 이동 | `src/features/guides/`에 3단계와 최소 합성 모델만 추출. 홈 선택·강조·하위 요청 등 실제 훅을 비활성화하거나 표시 부분만 분리. Preview 시작 연결은 제외 |
@@ -212,7 +214,9 @@
 
 ## 9. 인계
 
-### 9.1 WORK 03-C-09 단계별 계획 · 미착수
+### 9.1 WORK 03-C-09 단계별 계획
+
+01은 [격리 환경에서 검증](../engineering/frontend.md#work03-guide-status)했다. 02~06 및 03-C-10 통합 검수는 남아 있다. 아래 표는 각 단계의 검수 기준이다.
 
 요청 순서를 유지한다. 서버 저장은 표시 부품 구현과 기술적으로 독립적이며, 02에서 격리 검증을 마치면 03~04를 실제 계정에 연결하지 않고 검수할 수 있다. [기본 UI 절차](../engineering/frontend.md#181-기본-ui-개발-절차)에 따라 대역 화면 검토와 실제 API 연동, PC와 iPhone 검토 및 명시적 UI 승인을 구분한다.
 

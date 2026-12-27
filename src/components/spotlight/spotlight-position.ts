@@ -1,15 +1,36 @@
-export type SpotlightStep = {
-  scrollTarget?: boolean
-  fixed?: boolean
-  target: string
-  secondary?: string
-  includePrevious?: string
-  panel?: string
-  group?: string
-  radius?: number
-  title: string
-  body: string
-  example?: boolean
+import type { SpotlightStep } from './spotlight-types.ts'
+
+// Only restore properties we wrote, including an existing !important priority.
+// A subsequent write by the screen supersedes the temporary value.
+export function temporaryStyles() {
+  const changes = new Map<HTMLElement, Map<string, { value: string; priority: string; applied: string }>>()
+  const restore = (node: HTMLElement) => {
+    const properties = changes.get(node)
+    if (!properties) return
+    for (const [key, { value, priority, applied }] of properties) {
+      if (node.style.getPropertyValue(key) === applied && !node.style.getPropertyPriority(key)) {
+        node.style.setProperty(key, value, priority)
+      }
+    }
+    changes.delete(node)
+  }
+  const set = (node: HTMLElement, key: string, value: string) => {
+    let properties = changes.get(node)
+    if (!properties) {
+      properties = new Map()
+      changes.set(node, properties)
+    }
+    const current = node.style.getPropertyValue(key)
+    const priority = node.style.getPropertyPriority(key)
+    const previous = properties.get(key)
+    if (current !== value || priority) node.style.setProperty(key, value)
+    // CSSOM can round fractional px values. Compare with the serialized write.
+    const applied = node.style.getPropertyValue(key)
+    if (!previous || previous.applied !== current || priority) {
+      properties.set(key, { value: current, priority, applied })
+    } else previous.applied = applied
+  }
+  return { set, restore, clear: () => changes.forEach((_, node) => restore(node)) }
 }
 
 // The connected panel is absolutely positioned, so its parent rect alone only covers the trigger.
@@ -21,7 +42,11 @@ function bounds(target: HTMLElement, panel: HTMLElement | null) {
   return new DOMRect(x, y, Math.max(base.right, list.right) - x, Math.max(base.bottom, list.bottom) - y)
 }
 
-export function positionGuide(target: HTMLElement, panel: HTMLElement | null, layer: HTMLElement, card: HTMLElement, tabs: HTMLElement | null, group?: string, fixed?: boolean, secondary?: HTMLElement | null, includePrevious?: string, scrollTarget?: boolean) {
+export function positionGuide(
+  stage: HTMLElement, target: HTMLElement, panel: HTMLElement | null, layer: HTMLElement, card: HTMLElement,
+  tabs: HTMLElement | null, secondary: HTMLElement | null, item: SpotlightStep, styles: ReturnType<typeof temporaryStyles>,
+) {
+  const { group, fixed, includePrevious, scrollTarget } = item
   const viewport = window.visualViewport
   const safe = getComputedStyle(layer)
   const top = (viewport?.offsetTop ?? 0) + parseFloat(safe.paddingTop) + 8
@@ -35,27 +60,27 @@ export function positionGuide(target: HTMLElement, panel: HTMLElement | null, la
   if (panel) {
     // Leave room for the compact progress/skip row even in landscape. The product list owns scrolling.
     const room = bottom - top - target.offsetHeight - card.offsetHeight - gap - 8
-    panel.style.setProperty('--spot-panel-limit', Math.max(80, room) + 'px')
+    styles.set(panel, '--spot-panel-limit', Math.max(80, room) + 'px')
   }
   if (scrollTarget) {
     // Short landscape viewports need two independently scrollable areas. Keep the
     // original grid, labels and button heights, even when only one row fits.
-    const stage = layer.closest<HTMLElement>('[data-guide-step]')
-    if (stage) stage.style.paddingTop = Math.max(0, top + 8 - stage.getBoundingClientRect().top - scrollY) + 'px'
+    styles.set(stage, 'padding-top', Math.max(0, top + 8 - stage.getBoundingClientRect().top - scrollY) + 'px')
     const room = Math.max(92, bottom - top - gap - 8 - 80)
-    const limited = room < 280
-    target.style.maxHeight = limited ? room + 'px' : ''
-    target.style.minHeight = limited ? '0' : ''
-    target.style.overflowY = limited ? 'auto' : ''
-    target.style.overscrollBehavior = limited ? 'contain' : ''
+    if (room < 280) {
+      styles.set(target, 'max-height', room + 'px')
+      styles.set(target, 'min-height', '0px')
+      styles.set(target, 'overflow-y', 'auto')
+      styles.set(target, 'overscroll-behavior', 'contain')
+    } else styles.restore(target)
   }
   const previous = target.previousElementSibling
   const included = includePrevious && previous instanceof HTMLElement && previous.matches(includePrevious) ? previous : panel
   let rect = bounds(target, included)
   // The card may overlay a dimmed dock. The input and its 7px cutout must never do so.
-  const stage = fixed === undefined ? null : layer.closest('[data-guide-step]')
-  const header = stage?.querySelector('[data-keyboard-header]')
-  const footer = stage?.querySelector('[data-workout-phase-footer]')
+  const workout = fixed === undefined ? null : stage
+  const header = workout?.querySelector('[data-keyboard-header]')
+  const footer = workout?.querySelector('[data-workout-phase-footer]')
   const upper = Math.max(top, (header?.getBoundingClientRect().bottom ?? 0) + 8)
   const lower = Math.min(bottom, (footer?.getBoundingClientRect().top ?? Infinity) - 8)
   const docked = !!header && !!footer && !fixed
@@ -67,10 +92,9 @@ export function positionGuide(target: HTMLElement, panel: HTMLElement | null, la
   if (group && !panel) {
     // Reserve only the extra room required by enlarged text above the first option.
     const first = target.closest(group)?.firstElementChild
-    const stage = layer.closest<HTMLElement>('[data-guide-step]')
-    if (stage && first) {
+    if (first && stage.contains(first)) {
       const start = first.getBoundingClientRect().top + scrollY - (parseFloat(stage.style.paddingTop) || 0)
-      stage.style.paddingTop = Math.max(0, Math.ceil(top + gap + height - start)) + 'px'
+      styles.set(stage, 'padding-top', Math.max(0, Math.ceil(top + gap + height - start)) + 'px')
       rect = bounds(target, included)
     }
   }

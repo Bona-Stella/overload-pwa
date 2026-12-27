@@ -16,6 +16,21 @@
 
 시나리오를 추가할 때 [`onboarding-scenarios.ts`](../../tests/fixtures/review/onboarding-scenarios.ts)의 적절한 그룹에 고유 ID, 한국어 이름과 초기 데이터를 추가합니다. [`onboarding-data.ts`](../../tests/fixtures/review/onboarding-data.ts)의 메모리 응답으로 재현하고, 제품 조작이 필요한 첫 상태는 [`onboarding-actions.ts`](../../tests/fixtures/review/onboarding-actions.ts)의 조작을 사용합니다. [`check-onboarding.mjs`](../../tests/fixtures/review/check-onboarding.mjs)에서 직접 진입과 제품 조작을 검증합니다. PWA 루트에서 `node tests/fixtures/review/check-onboarding.mjs`를 실행하면 격리 HTTP Preview를, 실행 명령 뒤에 기존 PC 원점을 지정하면 해당 Preview를 검증합니다.
 
+## WORK 03-C-09-01 공통 표시 검수
+
+[Preview 연결부](../../tests/fixtures/review/SpotlightGuide.tsx)는 현재 AppShell의 하단 탐색과 보이는 검수 버튼만 [공통 부품](../../src/components/spotlight/SpotlightGuide.tsx)에 넘긴다. 검수 도구를 접었을 때는 보이는 복원 버튼으로 순환한다. 가이드 숨김 또는 하위 화면 진입 시 가이드의 차단과 이벤트를 해제한다. 목록을 열면 말풍선의 진행률과 건너뛰기만 남고, Esc는 목록이나 열린 모달부터 한 번에 하나씩 닫는다.
+
+| Preview 목록의 `fixture` | 단계 | 직접 진입 | 단계 원본 |
+|---|---:|---:|---|
+| `spotlight` | 3 | 6 | [홈](../../src/features/guides/home.ts) |
+| `spotlight-routines` | 5 | 17 | [루틴과 변경 없는 일정](../../src/features/guides/routine.ts) |
+| `spotlight-workout` | 6 | 27 | [운동과 휴식 종료](../../src/features/guides/workout.ts) |
+| `spotlight-records` | 4 | 33 | [세션 ID에 따른 기록](../../src/features/guides/records.ts) |
+
+PWA 루트에서 `node tests/fixtures/review/check-spotlight.mjs`로 [독립 화면](../../tests/fixtures/review/SpotlightLifecycle.tsx)을 검사한다. 임시 Chrome 프로필과 루프백 서버를 사용한다. 검수 도구 없는 순환, 대상 교체, 원래 스타일·차단·포커스 복원, 반복 제거, 종료 대기 중 취소를 확인한다. 기존 `check-onboarding.mjs`의 82개와 A~E는 별도 범위다. 아래 공통 검수 주소에서 새 소스를 검토하려면 별도 배포가 필요하다.
+
+R01에서는 다음을 누른 자리에 새 단계의 건너뛰기가 나타나는 경우를 확인한다. 새 카드가 등장하는 동안 같은 종류의 포인터로 직전 위치에서 12 CSS px 이내를 다시 누르면 동작하지 않는다. 그보다 먼 건너뛰기·이전·다음·완료는 즉시 동작한다. 카드 등장이 끝났거나 동작 줄이기가 적용되면 같은 위치도 허용한다. 독립 검사에는 숨김·재실행·전환 취소 후 첫 입력, 콜백 중복 방지, 소수점 인라인 스타일과 호스트 변경 보존이 포함된다.
+
 ## WORK 03-C-05 루틴 및 주간 일정 스팟라이트 가이드
 
 공통 UI Preview의 **루틴 및 주간 일정 스팟라이트 가이드**에서 FREE 회원의 다섯 단계를 검수합니다. [첫 운동 및 홈](#work-03-c-04-첫-운동-스팟라이트-가이드)과 같은 가이드와 검수 도구를 사용합니다. URL로 진입하거나 새로고침하면 해당 주소의 초기 상태로 시작합니다. 가장자리의 **검수** 또는 Alt+Shift+P로 단계 이동, 가이드 숨기기·표시, 애니메이션 재생, 초기화, 기존 루틴 화면과 비교 및 주소 복사를 실행합니다.
