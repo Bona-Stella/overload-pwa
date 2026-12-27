@@ -220,7 +220,8 @@ export function LocalWorkoutScreen({ server, settings, definitions, manufacturer
   // A saved FINISH can reach the editor before the workspace commits the summary handoff.
   const confirmingFinish = !!state.workout.finish && (state.syncStatus === 'SENDING' ||
     authenticated && state.writable && state.syncStatus === undefined ||
-    authenticated && state.syncStatus === 'SAVED' && !state.writable)
+    // SAVED still describes the previous save until the FINISH request starts.
+    authenticated && state.syncStatus === 'SAVED' && (!state.writable || !state.workout.finish.ack))
   const onReopenLocal = retryLocal ? () => void retryOpen() : undefined
   const statusMessage = demoDeadline && demoNow >= demoDeadline - 300_000
     ? '데모 이용 시간이 5분 이내에 종료돼요.' : undefined
