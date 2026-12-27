@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { reviewFixtureEntry } from '../review-server.mjs'
 
-const [mode = 'serve', destination] = process.argv.slice(2)
+const [mode = 'serve', destination, entry] = process.argv.slice(2)
 if (!['serve', 'build', 'study'].includes(mode) || mode !== 'serve' && !destination) throw Error('Use serve or build/study <new directory>')
 const outDir = mode === 'serve' ? await mkdtemp(join(tmpdir(), 'guide-lab-')) : destination
 const { config } = await loadConfigFromFile({ command: 'build', mode: 'production' })
@@ -22,7 +22,7 @@ const graph = {
   },
 }
 await build({ ...config, configFile: false, envDir: false,
-  plugins: [...config.plugins, graph, ...(mode === 'study' ? [] : [reviewFixtureEntry('/tests/fixtures/review/guide-entry.tsx')])],
+  plugins: [...config.plugins, graph, ...(mode === 'study' ? [] : [reviewFixtureEntry(entry === 'settings' ? '/tests/fixtures/review/settings-guide-entry.tsx' : '/tests/fixtures/review/guide-entry.tsx')])],
   build: { outDir, emptyOutDir: false, rolldownOptions: mode === 'study'
     ? { input: { index: 'index.html', guide: 'src/features/guides/GuideRun.tsx' }, preserveEntrySignatures: 'strict' } : {} },
 })

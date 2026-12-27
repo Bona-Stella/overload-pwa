@@ -2,7 +2,7 @@
 
 **2026-12-23 현행 적용** — WORK 03-B의 [시작 화면과 실제 인증 진입](Overload_UI_Decision_Log_v0.9.md#work03-entry-decision), WORK 02-F의 [단일 이메일/Google 계정 정책](Overload_UI_Decision_Log_v0.9.md#work02-f), [신규/기존 기록 표시 및 홈 일정](ui-ux.md#310-기록-및-설정--history--settings)을 적용한다. V1 출시 전 개발 계약은 [공통 원칙](../../AGENTS.md#42-v1-출시-전-설계와-호환성)을 따른다. [WORK 03-C-01~02](Overload_UI_Decision_Log_v0.9.md#work03-home-setup-decision)는 일반 회원의 실제 운동 데이터로 홈 안내를 결정한다. 별도 외부 소개 웹과 WORK 04 사용 가이드는 후속 논의 범위다.
 
-**2026-12-27 · WORK 03-C-08** — [스팟라이트 노출과 복귀](spotlight-guides.md#exposure)는 제품 정책을 확정했다. [네 가지 합성 화면](spotlight-guides.md#81-work-03-c-09-03-구현-경계)은 격리 검수까지 구현했다. 일반 진입과 계정 연동은 후속 범위다. [기존 홈 안내와의 관계](Overload_UI_Decision_Log_v0.9.md#work03-guide-decision)
+**2026-12-28 · WORK 03-C-09-04** — [스팟라이트 노출과 복귀](spotlight-guides.md#exposure)는 제품 정책을 확정했다. [네 가지 합성 화면](spotlight-guides.md#81-work-03-c-09-03-구현-경계)과 [설정 수동 실행](spotlight-guides.md#manual-settings)은 격리 검수까지 구현했다. 일반 진입과 계정 연동은 후속 범위다. [기존 홈 안내와의 관계](Overload_UI_Decision_Log_v0.9.md#work03-guide-decision)
 
 [WORK 03-C-03](Overload_UI_Decision_Log_v0.9.md#work03-home-record-decision)은 일정 미설정과 휴식일의 홈에서 당일 유효 운동 기록을 확인할 수 있게 한다. 적용 계획의 달성은 해당 일정과 실제 달성 근거로 판단한다.
 

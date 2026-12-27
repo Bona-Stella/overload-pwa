@@ -363,7 +363,8 @@ function SpotlightLayer({ steps, step, originRef, tapRef, navigation, additional
     return () => { active = false }
   }, [leaving])
 
-  return <div ref={layer} className={styles.layer} data-retrying={onFailure ? true : undefined} data-leaving={leaving ? fadeOnly ? 'fade' : 'cover' : undefined}>
+  return <div ref={layer} className={styles.layer} data-retrying={onFailure ? true : undefined}
+    data-guide-exit={exiting ? destination : undefined} data-leaving={leaving ? fadeOnly ? 'fade' : 'cover' : undefined}>
     <div className={styles.spot} style={{ borderRadius: item.radius }} data-spotlight aria-hidden="true"><i /></div>
     {item.secondary && <div className={styles.spot + ' ' + styles.secondary} style={{ borderRadius: item.radius }} aria-hidden="true"><i /></div>}
     <GuideBubble label={step === 1 ? exampleLabel : undefined} item={item} step={step} count={steps.length} notice={notice} onMove={move} />

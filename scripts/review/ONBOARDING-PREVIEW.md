@@ -16,6 +16,14 @@
 
 시나리오를 추가할 때 [`onboarding-scenarios.ts`](../../tests/fixtures/review/onboarding-scenarios.ts)의 적절한 그룹에 고유 ID, 한국어 이름과 초기 데이터를 추가합니다. [`onboarding-data.ts`](../../tests/fixtures/review/onboarding-data.ts)의 메모리 응답으로 재현하고, 제품 조작이 필요한 첫 상태는 [`onboarding-actions.ts`](../../tests/fixtures/review/onboarding-actions.ts)의 조작을 사용합니다. [`check-onboarding.mjs`](../../tests/fixtures/review/check-onboarding.mjs)에서 직접 진입과 제품 조작을 검증합니다. PWA 루트에서 `node tests/fixtures/review/check-onboarding.mjs`를 실행하면 격리 HTTP Preview를, 실행 명령 뒤에 기존 PC 원점을 지정하면 해당 Preview를 검증합니다.
 
+<a id="manual-settings"></a>
+
+## WORK 03-C-09-04 설정에서 사용 가이드 실행
+
+`node tests/fixtures/review/guide-lab.mjs build <새 경로> settings`로 별도의 정적 검수 진입을 만든다. 검수 ZIP의 `serve.mjs`는 동봉된 정적 파일만 로컬에서 제공한다. 기존 설정 화면에서 서비스 정보 → 사용 가이드로 들어간다. 이 진입은 설정의 다른 업무를 실행하지 않는다. 계정과 운동 보호 입력은 대역이며 가이드 결과는 현재 문서 안에서만 유지된다.
+
+검수 창에서 Alt+P는 운동 보호 전환, Alt+D는 다음 준비 보류, Alt+R은 보류 해제, Alt+F는 다음 모듈 실패, Alt+E는 표시 후 렌더링 실패, Alt+T는 첫 운동 시작하기의 대상 소실, Alt+L은 진입 제거와 복귀다. `node --test tests/manual-guide.test.mjs`로 계정·운동 보호와 결과 전이를 검증한다.
+
 <a id="guide-lab"></a>
 
 ## WORK 03-C-09-03 제품용 합성 화면 검수

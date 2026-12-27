@@ -249,7 +249,14 @@ function initialize() {
   currentPath = window.location.pathname
   window.history.replaceState({ ...window.history.state, overloadNavigation: current }, '')
   setScrollRestoration(current)
+  // A reload or Forward can land on an entry whose in-memory surface has gone away.
+  // Return to its host without replaying it or leaving a duplicate Back stop.
+  if (window.history.state?.transientSurface) window.history.back()
   window.addEventListener('popstate', () => {
+    if (!surface && window.history.state?.transientSurface) {
+      window.history.back()
+      return
+    }
     if (surface) {
       const active = surface
       surface = undefined

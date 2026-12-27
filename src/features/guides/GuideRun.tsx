@@ -13,6 +13,7 @@ type Props = Pick<GuideResult, 'guide' | 'source'> & {
   signal: AbortSignal
   onExit: (result: GuideResult) => void
   prepare?: typeof prepareGuide
+  onShown?: () => void
 }
 
 class Boundary extends Component<{ children: ReactNode; fail: () => void }> {
@@ -23,7 +24,7 @@ class Boundary extends Component<{ children: ReactNode; fail: () => void }> {
 }
 
 // Mount one instance per launch. Cancellation is explicit, including while importing.
-export function GuideRun({ guide, source, signal, onExit, prepare = prepareGuide }: Props) {
+export function GuideRun({ guide, source, signal, onExit, onShown, prepare = prepareGuide }: Props) {
   const [Screen, setScreen] = useState<Example>()
   const [result, setResult] = useState<GuideResult>()
   const shown = useRef(false)
@@ -39,7 +40,7 @@ export function GuideRun({ guide, source, signal, onExit, prepare = prepareGuide
     const cancel = () => finish('cancel')
     if (signal.aborted) { cancel(); return }
     signal.addEventListener('abort', cancel)
-    void Promise.resolve().then(() => prepare(guide)).then(screen => {
+    void Promise.resolve().then(() => active && !signal.aborted ? prepare(guide) : undefined).then(screen => {
       if (active && !settled.current) setScreen(() => screen)
     }, () => { if (active) finish('failure', 'module') })
     return () => { active = false; signal.removeEventListener('abort', cancel) }
@@ -50,7 +51,10 @@ export function GuideRun({ guide, source, signal, onExit, prepare = prepareGuide
       onExit(result)
     }
   }, [result, onExit])
-  if (!Screen || result) return null
+  useLayoutEffect(() => {
+    if (Screen && !result && !signal.aborted) onShown?.()
+  }, [Screen, result, signal, onShown])
+  if (!Screen || result || signal.aborted) return null
   return createPortal(<Boundary fail={() => finish('failure', 'render')}>
     <Stage Screen={Screen} guide={guide} finish={finish} shownRef={shown} />
   </Boundary>, document.body)
@@ -71,7 +75,10 @@ function Stage({ Screen, guide, finish, shownRef }: {
     root.current = element
     if (element) setReady(true)
   }, [])
-  const close = useCallback(() => finish('close'), [finish])
+  const close = useCallback(() => {
+    // A committed completion or skip owns the result through its exit animation.
+    if (!root.current?.querySelector('[data-guide-exit]')) finish('close')
+  }, [finish])
   const fail = useCallback((kind: 'measurement' | 'target') => finish('failure', kind), [finish])
   const dismissChild = useCallback(() => {
     const trigger = root.current?.querySelector<HTMLButtonElement>('[data-dropdown][data-open=true] button[aria-expanded=true]')
