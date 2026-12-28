@@ -1,11 +1,11 @@
-import { localToday } from '../../../src/features/statistics/period-selection.ts'
-import { activeCardio, activeWeights, dayOfWeek, weekDates } from '../../../src/features/home/model.ts'
+import { activeCardio, activeWeights, dateInZone, dayOfWeek, weekDates } from '../../../src/features/home/model.ts'
 import { previewClosedSummary } from './closed-records.ts'
 import type { PlannedDay } from '../../../src/features/statistics/api.ts'
 import type { PresetSchedule } from '../../../src/features/workout-online/preset-schedule.ts'
 import type { CardioActivity, Manufacturer, Routine, RoutineSummary, Scope, Session, StandardExercise } from '../../../src/features/workout-online/types.ts'
 
-export const reviewToday = localToday()
+/** The review schedules use Seoul time, so today must not follow the time zone of this computer. */
+export const reviewToday = dateInZone(new Date(), 'Asia/Seoul')
 export const scope: Scope = { userId: '10000000-0000-4000-8000-000000000001', dataGeneration: '0' }
 const id = (number: number) => '10000000-0000-4000-8000-' + String(number).padStart(12, '0')
 const primary = (number: number, groupCode: string, name: string) => ({

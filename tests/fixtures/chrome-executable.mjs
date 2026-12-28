@@ -1,6 +1,8 @@
 import { accessSync, constants, statSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 
 function isExecutable(path) {
   try {
@@ -13,6 +15,17 @@ function isExecutable(path) {
 
 /** Results must not depend on this computer: its animation setting or how fast its sound device opens. */
 export const headless = ['--headless', '--force-prefers-no-reduced-motion', '--disable-audio-output']
+
+/** The port Chrome picked for `--remote-debugging-port=0`. A busy computer can need many seconds to start it. */
+export async function devtoolsPort(profile) {
+  const deadline = Date.now() + 30_000
+  while (Date.now() < deadline) {
+    const [port] = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '')).split('\n')
+    if (Number(port)) return Number(port)
+    await delay(50)
+  }
+  throw Error('Chrome did not start within 30 seconds')
+}
 
 export function chromeExecutable() {
   const override = process.env.OVERLOAD_CHROME_PATH

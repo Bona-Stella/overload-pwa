@@ -8,8 +8,8 @@ import {verifyFourthUi} from './fixtures/fourth-ui-checks.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { spawn } from 'node:child_process'
-import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
-import { mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
+import { chromeExecutable, devtoolsPort, headless } from './fixtures/chrome-executable.mjs'
+import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { resolve, dirname } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
@@ -86,7 +86,7 @@ test('record wireframe quality: navigation, complete isolated preview, responsiv
  try{
   await vite.listen();origin='http://127.0.0.1:'+vite.httpServer.address().port
   browser=spawn(chromeExecutable(),[...headless,'--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--no-first-run','--disable-background-networking','--no-proxy-server','--disable-extensions','--no-default-browser-check','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'})
-  const port=await wait(async()=>{try{return Number((await readFile(resolve(profile,'DevToolsActivePort'),'utf8')).split('\n')[0])}catch{return false}},'Chrome')
+  const port=await devtoolsPort(profile)
   const pages=await(await fetch('http://127.0.0.1:'+port+'/json/list')).json();socket=new WebSocket(pages.find(p=>p.type==='page').webSocketDebuggerUrl)
   await new Promise((resolve,reject)=>{socket.onopen=resolve;socket.onerror=reject})
   socket.onmessage=e=>{const m=JSON.parse(e.data),p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}if(m.method==='Page.javascriptDialogOpening'){errors.push(m.params.type);void send('Page.handleJavaScriptDialog',{accept:false})}if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails);if(m.method==='Network.requestWillBeSent'&&new URL(m.params.request.url).pathname.startsWith('/api/'))api.push(m.params.request.url)}

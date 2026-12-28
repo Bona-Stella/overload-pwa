@@ -10,7 +10,7 @@ import react from '@vitejs/plugin-react'
 import { build } from 'vite'
 import { appShell } from '../scripts/pwa-build.ts'
 import { workoutDatabaseName } from '../src/pwa/update-write-lock.ts'
-import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, devtoolsPort, headless } from './fixtures/chrome-executable.mjs'
 import { closeChromium } from './fixtures/close-chromium.mjs'
 
 const currentVersion = '0.9.2'
@@ -111,9 +111,7 @@ async function browserFixture(t) {
     assert.equal(resolve(profile, '..'), parent)
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   })
-  const port = await waitFor(async () => {
-    try { return Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false }
-  }, 'Chromium DevTools')
+  const port = await devtoolsPort(profile)
   const [target] = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).filter(item => item.type === 'page')
   ws = new WebSocket(target.webSocketDebuggerUrl)
   await Promise.race([once(ws, 'open'), once(ws, 'error').then(() => { throw Error('DevTools socket error') })])

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { auditMessageDialog } from './fixtures/review/modal-audit.mjs'
 import { test } from 'node:test'
 import { spawn } from 'node:child_process'
-import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, devtoolsPort, headless } from './fixtures/chrome-executable.mjs'
 import { pageSettled } from './fixtures/page-settled.mjs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { resolve, relative, isAbsolute } from 'node:path'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
 import { verifyRoutineEquipmentAppearance, verifyRoutineWeekDates } from './fixtures/routine-q02-checks.mjs'
@@ -24,7 +24,7 @@ async function withRoutineBrowser(run, query = '') {
     await server.listen()
     const origin = `http://127.0.0.1:${server.httpServer.address().port}`
     browser = spawn(chromeExecutable(), [...headless, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
-    const port = await wait(async () => { try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false } })
+    const port = await devtoolsPort(profile)
     const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(t => t.type === 'page')
     ws = new WebSocket(target.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
     ws.onmessage = e => { const m = JSON.parse(e.data), p = pending.get(m.id); if (p) { pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result) }

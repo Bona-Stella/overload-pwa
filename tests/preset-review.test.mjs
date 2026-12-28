@@ -2,9 +2,9 @@ import { chooseDropdown, dropdownOptions } from './fixtures/dropdown-driver.mjs'
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { spawn } from 'node:child_process'
-import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, devtoolsPort, headless } from './fixtures/chrome-executable.mjs'
 import { pageSettled } from './fixtures/page-settled.mjs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
@@ -245,9 +245,7 @@ async function openPresetReview(entry) {
     browser = spawn(chromeExecutable(),
       [...headless, '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', '--no-first-run',
         '--disable-background-networking', '--no-proxy-server', '--disable-extensions', '--no-default-browser-check', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
-    const port = await wait(async () => {
-      try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false }
-    }, 'Chrome')
+    const port = await devtoolsPort(profile)
     const pages = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()
     const page = pages.find(target => target.type === 'page')
     assert.ok(page)

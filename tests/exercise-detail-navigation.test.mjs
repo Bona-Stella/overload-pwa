@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'node:test'
-import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, devtoolsPort, headless } from './fixtures/chrome-executable.mjs'
 import { closeChromium } from './fixtures/close-chromium.mjs'
 import { createReviewFixtureServer } from './fixtures/review-server.mjs'
 import { EXERCISE, USER } from './fixtures/workout-online-data.mjs'
@@ -106,9 +106,7 @@ test('routine and active workout reuse the standard exercise detail', { timeout:
     browser = spawn(chromeExecutable(), [...headless, '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
       '--disable-background-networking', '--no-first-run', '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
     closed = new Promise(resolve => browser.once('close', resolve))
-    const port = await wait(async () => {
-      try { return Number((await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) } catch { return false }
-    }, 'Chromium port')
+    const port = await devtoolsPort(profile)
     const tabs = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()
     socket = new WebSocket(tabs.find(tab => tab.type === 'page').webSocketDebuggerUrl)
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject })

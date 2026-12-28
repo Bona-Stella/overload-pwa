@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, devtoolsPort, headless } from './fixtures/chrome-executable.mjs'
 import { pageSettled } from './fixtures/page-settled.mjs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -160,10 +160,7 @@ async function openPreview() {
       '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
       '--disable-extensions', '--user-data-dir=' + profile, 'about:blank',
     ], { windowsHide: true, stdio: 'ignore' })
-    const port = await waitFor(async () => {
-      try { return Number((await readFile(resolve(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0]) }
-      catch { return false }
-    }, 'Chrome')
+    const port = await devtoolsPort(profile)
     const targets = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()
     socket = new WebSocket(targets.find(target => target.type === 'page').webSocketDebuggerUrl)
     await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject })

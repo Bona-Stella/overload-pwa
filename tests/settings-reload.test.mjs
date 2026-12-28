@@ -10,7 +10,7 @@ import { build, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { appShell } from '../scripts/pwa-build.ts'
 import { overloadViteConfig } from '../vite.config.ts'
-import { chromeExecutable, headless } from './fixtures/chrome-executable.mjs'
+import { chromeExecutable, devtoolsPort, headless } from './fixtures/chrome-executable.mjs'
 import { bootstrap, deloadSession, DEVICE, OTHER, routine, scope, session, SESSION_EXERCISE, start } from './fixtures/workout-online-data.mjs'
 import { analysisFixture, datesFrom, eligibilityFixture, periodFixture, previewFixture } from './fixtures/deload-ui-data.mjs'
 import { checkCompletedEligibility } from './fixtures/review/check-completed-eligibility.mjs'
@@ -781,7 +781,7 @@ async function runSettingsBrowser(t, mode = 'reload') {
         '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--window-size=700,810',
         '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' })
       closed = new Promise(done => browser.once('close', done))
-      const port = await until(async () => (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).split('\n')[0], 'Chromium debugging port')
+      const port = await devtoolsPort(profile)
       const [target] = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()
       socket = new WebSocket(target.webSocketDebuggerUrl)
       await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail })
