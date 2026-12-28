@@ -1453,7 +1453,6 @@ test('workout feedback keeps manual rest silent through queued writes and fits a
     await evaluate("window.feedback.record('growth')")
     await wait(()=>evaluate('!!document.querySelector(".record-search")'))
     assert.equal(await evaluate('document.querySelector(".record-search select")'),null,'growth search has no scope')
-    await evaluate('document.querySelector(".search-disclosure").click()')
     await wait(()=>evaluate('!!document.querySelector(".record-search li button")'))
     const searchHeight=await evaluate('document.querySelector(".record-search").getBoundingClientRect().height')
     const typeGrowthQuery = query => evaluate(`(() => {

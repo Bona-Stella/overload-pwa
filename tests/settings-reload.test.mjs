@@ -1152,10 +1152,12 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         })()`), true)
         await closeDocument('자주 묻는 질문')
         await openDocument('사용법')
-        assert.match(await evaluate(`document.querySelector('dialog[open]').innerText`), /길게 눌러 다른 칸으로 끌면/)
-        assert.doesNotMatch(await evaluate(`document.querySelector('dialog[open]').innerText`), /일정 교환|두 날짜를 선택/)
+        assert.match(await evaluate(`document.querySelector('dialog[open]').textContent`), /길게 눌러 다른 칸으로 끌면/)
+        assert.doesNotMatch(await evaluate(`document.querySelector('dialog[open]').textContent`), /일정 교환|두 날짜를 선택/)
+        assert.deepEqual(await evaluate(`[...document.querySelectorAll('dialog[open] details')].map(entry => entry.open).slice(0, 3)`), [true, false, false])
         assert.equal(await evaluate(`(() => {
           const dialog = document.querySelector('dialog[open]')
+          for (const summary of dialog.querySelectorAll('details:not([open]) > summary')) summary.click()
           dialog.scrollTop = dialog.scrollHeight
           return dialog.scrollTop > 0 && dialog.scrollWidth <= dialog.clientWidth
         })()`), true)
@@ -1180,7 +1182,8 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         await evaluate('history.back()')
         await until(() => evaluate("document.activeElement.querySelector('strong')?.textContent === '오픈소스 라이선스'"), 'support focus restored')
         await openDocument('업데이트 내역')
-        assert.match(await evaluate(`document.querySelector('dialog[open]').innerText`), /v0\.9\.3\s*2026-12-14[\s\S]*v0\.9\.2\s*2026-12-13[\s\S]*버그 수정/)
+        assert.match(await evaluate(`document.querySelector('dialog[open]').textContent`), /v0\.9\.3\s*2026\.12\.14[\s\S]*v0\.9\.2\s*2026\.12\.13[\s\S]*버그 수정/)
+        assert.equal(await evaluate(`document.querySelectorAll('dialog[open] section > dl').length === 1 && !document.querySelector('dialog[open] details[open]')`), true, 'only the newest version starts open')
         await closeDocument('업데이트 내역')
       }
       await evaluate(`document.querySelector(${JSON.stringify(support + ' button[aria-label="설정으로"]')}).click()`)

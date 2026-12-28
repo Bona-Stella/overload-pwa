@@ -10,7 +10,7 @@ export async function verifyNinthUi({go,title,click,set,evaluate,send,wait,width
   if(screen==='운동 종목 보기'){await tab('설정');await click('운동 종목 보기','strong')}
   else{await tab('기록');await title('이번 주 요약');await click(screen==='전체 운동 이력'?'전체 보기 ›':screen+' ›')}
   await title(screen)
-  if(screen==='운동 종목 보기')assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group]").length'),1)
+  if(screen==='운동 종목 보기'||screen==='성장 추적')assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group]").length'),1)
   else assert.equal(await evaluate('document.querySelectorAll(".record-search [role=group]").length'),0)
   if(await evaluate('!!document.querySelector(".record-search :is(select,button[aria-haspopup=listbox])")'))await set('.record-search select','exercise')
   await pointer('.record-search input');await set('.record-search input','벤치');await settle()

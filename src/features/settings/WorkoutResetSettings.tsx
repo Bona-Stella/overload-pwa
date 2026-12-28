@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { ActionDialog } from '../../components/common-ui/ActionDialog.tsx'
+import { DoneMessage, ReadError } from '../../components/common-ui/ContentFeedback.tsx'
 import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { settingsIcons } from '../../components/icons/settings.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
@@ -9,6 +10,7 @@ import type { AuthController } from '../auth/controller.ts'
 import type { Scope, WorkoutSettingsResponse } from '../workout-online/types.ts'
 import type { RestExitGuard } from './RestSettings.tsx'
 import { DataRemovalHeading, DeletedDataCard, RoutineBackupCard } from './DataRemovalCards.tsx'
+import { intervalLabel, restClock } from './rest-labels.ts'
 import styles from './WorkoutResetSettings.module.css'
 
 const title = '전체 운동 데이터 초기화'
@@ -153,22 +155,28 @@ export function WorkoutResetSettings({ userId, active, controller, proofReturn, 
     })
   }
 
+  const recheck = outcome && <NoticeButton icon loading={pending === 'check'}
+    onClick={() => void run('check', signal => finish(outcome.scope, outcome.acknowledged, signal))}>다시 시도</NoticeButton>
+
   return <section className={styles.page} hidden={!active} aria-label={title}>
-    <RecordSubpageHeader title={outcome?.acknowledged ? '운동 데이터 초기화 완료' : title} backLabel="설정으로"
+    <RecordSubpageHeader title={outcome ? '운동 데이터 초기화' : title} backLabel="설정으로"
       backDisabled={!!pending} onBack={outcome ? onDone : onBack} headingRef={heading} />
     {outcome ? <>
       <Card className={styles.card}>
-        <h2>{outcome.acknowledged ? '서버에서 운동 데이터를 초기화했어요.' : '운동 데이터가 이미 초기화됐어요.'}</h2>
-        {!outcome.acknowledged && <p>서버에서 이전 운동 데이터가 교체된 것을 확인했어요. 이번 요청의 응답은 확인하지 못했어요.</p>}
-        <p>계정과 로그인 상태는 유지돼요.</p>
-        {outcome.settings && <dl className={styles.rest}><dt>현재 세트 사이 휴식</dt>{outcome.settings.rest.map(interval =>
-          <dd key={interval.minReps}>{interval.maxReps === null ? `${interval.minReps}회 이상` : `${interval.minReps}~${interval.maxReps}회`}
-            <strong>{interval.seconds}초</strong></dd>)}</dl>}
+        <DoneMessage title={outcome.acknowledged ? '운동 데이터를 초기화했어요' : '운동 데이터가 이미 초기화됐어요'}>
+          {!outcome.acknowledged && <p>이번 요청의 응답은 받지 못했지만, 서버에서 이전 운동 데이터가 교체된 것을 확인했어요.</p>}
+          <p>계정과 로그인 상태는 그대로예요.</p>
+        </DoneMessage>
+        {!outcome.cleaned && <div className={styles.divided}>
+          <ReadError title="기기를 정리하지 못했어요" description="이전 운동은 열리거나 전송되지 않아요." action={recheck} />
+        </div>}
+        {(outcome.settings || outcome.cleaned) && <div className={`${styles.divided} ${styles.rest}`}>
+          <h3 id="reset-rest">세트 사이 휴식</h3>
+          {outcome.settings ? <dl aria-labelledby="reset-rest">{outcome.settings.rest.map(interval => <div key={interval.minReps}>
+            <dt>{intervalLabel(interval)}</dt><dd aria-label={`${interval.seconds}초`}>{restClock(interval.seconds)}</dd>
+          </div>)}</dl> : <ReadError action={recheck} />}
+        </div>}
       </Card>
-      {!outcome.cleaned && <StatusNotice error>이 기기의 이전 데이터를 정리하지 못했어요. 이전 운동의 접근과 전송은 차단했어요.</StatusNotice>}
-      {!outcome.settings && <StatusNotice error>새 운동 설정을 불러오지 못했어요.</StatusNotice>}
-      {(!outcome.cleaned || !outcome.settings) && <NoticeButton icon loading={pending === 'check'}
-        onClick={() => void run('check', signal => finish(outcome.scope, outcome.acknowledged, signal))}>정리 및 최신 상태 다시 확인</NoticeButton>}
       <Button variant="primary" pending={!!pending} onClick={onDone}>설정으로 돌아가기</Button>
     </> : <>
       <DeletedDataCard icon={settingsIcons.reset} title="운동 데이터 초기화" description="가입 초기 운동 상태로 돌아가요."

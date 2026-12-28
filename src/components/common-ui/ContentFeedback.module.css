@@ -50,6 +50,15 @@
 .empty[data-compact] { min-height: 0; padding: 16px var(--card-padding); }
 .emptyAction { margin-top: 4px; }
 
+.messageLine { display: flex; align-items: center; gap: 10px; min-width: 0; word-break: keep-all; }
+.messageLine > div { display: grid; gap: 2px; min-width: 0; }
+.messageLine > span { display: grid; flex: none; color: var(--accent-icon); }
+.messageLine p { margin: 0; font-size: 14px; font-weight: 600; line-height: var(--type-caption-line); }
+.messageLine small { color: var(--text-muted); font-size: 12px; line-height: var(--type-caption-line); }
+.done > svg { flex: none; color: var(--status-done); }
+.done h2 { margin: 0; color: var(--text-primary); font-size: 15px; line-height: var(--type-caption-line); }
+.done p { color: var(--text-muted); font-size: 13px; font-weight: 400; }
+
 button.refresh[data-refresh] {
   display: inline-flex;
   align-items: center;
@@ -96,16 +105,28 @@ button.noticeButton:focus-visible > .noticeSurface { outline: 2px solid var(--bo
   border-radius: var(--radius-action);
   background: var(--surface-input);
 }
+a.noticeLink[href] { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-primary); font-size: 13px; font-weight: var(--type-control-weight); text-decoration: none; }
+a.noticeLink[href]:focus-visible { outline: 0; }
+a.noticeLink:focus-visible > .noticeSurface { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+.noticeLink svg { flex: none; color: var(--text-muted); }
 .noticeSurface > .refreshIcon { flex-basis: 16px; width: 16px; height: 16px; color: var(--accent-icon); }
 
 .readErrorSection { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--text-muted); }
 .readErrorSection > svg { flex: none; color: var(--status-danger-icon); }
 .readErrorSection > p { flex: 1; min-width: 0; font-size: 14px; line-height: var(--type-caption-line); word-break: keep-all; }
+/* The second line sits under the title. Narrow screens give it the button's width as well. */
+.readErrorSection:has(> small) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 10px; }
+.readErrorSection:has(> small) > :is(svg, button) { grid-row: span 2; }
+.readErrorSection > p:has(+ small) { color: var(--text-primary); font-weight: 600; }
+.readErrorSection > small { grid-area: 2 / 2; font-size: 12px; line-height: var(--type-caption-line); word-break: keep-all; }
 :global(.notice):has(> .noticeButton) { display: flex; align-items: center; justify-content: space-between; gap: 10px; word-break: keep-all; }
 :is(.readErrorSection, :global(.notice)) > button.noticeButton[type] { margin-block: -4px; }
 @media (max-width: 350px) {
   .readErrorSection, :global(.notice):has(> .noticeButton) { gap: 7px; }
   :is(.readErrorSection, :global(.notice)) > .noticeButton > .noticeSurface { padding-inline: 9px; }
+  .readErrorSection:has(> small) { gap: 0 7px; }
+  .readErrorSection:has(> small) > button { grid-row: auto; }
+  .readErrorSection > small { grid-column: 2 / -1; }
 }
 
 .readErrorPage { display: grid; justify-items: center; align-content: center; min-height: 44dvh; text-align: center; }

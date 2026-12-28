@@ -1201,23 +1201,23 @@ async function openPresetReview(entry) {
     await click('로그인된 기기 관리', 'ariaLabel', accountPage + ' button')
     const devicesPage = 'section[aria-label="로그인된 기기"]'
     const devicesMode = devicesPage + ' select'
-    assert.match(await body(), /검토용 예시.*로그인 현황.*3대.*2대.*iOS · 휴대전화.*iPadOS · 태블릿.*macOS · 컴퓨터/s)
+    assert.match(await body(), /검토용 예시.*이 기기.*iOS · 휴대전화.*다른 기기 2대.*모두 로그아웃.*iPadOS · 태블릿.*macOS · 컴퓨터/s)
     for (const width of [320, 375, 393, 430, 1280]) {
       await verifyWidth(width)
       assert.ok(await evaluate(`[...document.querySelectorAll('${devicesPage} .app-card')].every(card => card.scrollWidth <= card.clientWidth && getComputedStyle(card).borderRadius === '5px')`),
         'devices detail fits ' + width)
       assert.deepEqual(await evaluate(`(() => {
         const page = document.querySelector('${devicesPage}')
-        const summary = page.querySelector('.app-card'), cards = [...page.querySelectorAll('.app-card[aria-label]')]
-        const [first, second] = cards.slice(1).map(card => card.getBoundingClientRect())
-        return [getComputedStyle(summary).padding, getComputedStyle(cards[0]).padding, second.top - first.bottom]
-      })()`), ['14px 12px', '12px', 8])
+        const names = [...page.querySelectorAll('h3')]
+        return [...page.querySelectorAll('.app-card')].map(card => getComputedStyle(card).padding)
+          .concat(names.map(name => name.getClientRects().length && name.offsetHeight <= 24))
+      })()`), ['2px 12px', '2px 12px', true, true, true])
     }
     await set(devicesMode, 'here')
-    assert.match(await body(), /이 기기에서 운동 진행 중/)
+    assert.match(await body(), /iOS · 휴대전화\s*운동 중/)
     await set(devicesMode, 'elsewhere')
-    assert.match(await body(), /현재 운동은 읽기 전용.*iPadOS · 태블릿.*운동 진행 중/s)
-    await click('iPadOS · 태블릿 · 이 기기 로그아웃', 'ariaLabel', devicesPage + ' button')
+    assert.match(await body(), /다른 기기에서 운동 중이라 보기만 할 수 있어요.*iPadOS · 태블릿\s*운동 중/s)
+    await click('iPadOS · 태블릿 로그아웃', 'ariaLabel', devicesPage + ' button')
     assert.match(await body(), /로그아웃 확인.*iPadOS · 태블릿.*운동 진행 중인 기기가 포함되어 있어요/s)
     await audit('지정 기기 로그아웃 시연', 'warning')
     await click('취소', 'textContent', 'dialog button')
@@ -1226,18 +1226,18 @@ async function openPresetReview(entry) {
     await audit('모든 기기 로그아웃 시연', 'warning')
     await click('시안 확인', 'textContent', 'dialog button')
     assert.match(await body(), /iPadOS · 태블릿.*macOS · 컴퓨터/s)
-    await click('다른 기기 모두 로그아웃', 'textContent', devicesPage + ' button')
+    await click('다른 기기 모두 로그아웃', 'ariaLabel', devicesPage + ' button')
     assert.match(await body(), /이 기기의 로그인 상태는 유지돼요/)
     await audit('다른 기기 로그아웃 시연', 'warning')
     await click('취소', 'textContent', 'dialog button')
     await set(devicesMode, 'only')
     assert.match(await body(), /다른 기기에 로그인되어 있지 않아요/)
-    assert.ok(await evaluate(`[...document.querySelectorAll('${devicesPage} button')].find(b=>b.textContent==='다른 기기 모두 로그아웃').disabled`))
+    assert.equal(await evaluate(`[...document.querySelectorAll('${devicesPage} button')].some(b=>b.ariaLabel==='다른 기기 모두 로그아웃')`), false)
     for (const [mode, message] of [
       ['unknown', /현재 기기를 확인할 수 없어요/],
       ['empty', /로그인된 기기가 없어요/],
       ['loading', /로그인된 기기를 확인하고 있어요/],
-      ['error', /로그인 기기 목록\s*불러오지 못했어요/],
+      ['error', /로그인된 기기를 불러오지 못했어요/],
     ]) {
       await set(devicesMode, mode)
       assert.match(await body(), message)

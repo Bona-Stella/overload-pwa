@@ -129,10 +129,10 @@ test('week periods are Monday to Sunday and month periods keep true calendar len
   assert.deepEqual(periodFor(new Date(2024,1,29),'month',0),{fromDate:'2024-02-01',toDateExclusive:'2024-03-01'})
 })
 test('summary distinguishes confirmed server records from unsent local facts and does not invent a weekly achievement',()=>{
-  const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:partial().statistics,planning:partial(),screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
+  const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:partial().statistics,planning:partial(),screen:'activity',onScreen(){},onHistory(){}}))
   assert.match(html,/완료 세트/);assert.match(html,/30분/);assert.match(html,/아직 서버에 저장하지 못한 기록은 빠져 있어요/)
   assert.match(html,/아직 확인할 수 없어요/);assert.doesNotMatch(html.replace(/<[^>]*>/g,''),/75%|100%/)
-  assert.doesNotMatch(html,/유산소 수행 기록 보기/);assert.match(html,/상세 보기/);assert.match(html,/운동량 추이/)
+  assert.doesNotMatch(html,/유산소 수행 기록 보기/);assert.match(html,/운동 이력/);assert.match(html,/운동량 추이/)
   assert.match(html,/주간 루틴 달성/);assert.match(html,/누적 일수/);assert.match(html,/미확인/)
 })
 test('weekly muscle statistics uses server classifications and preserves exact muscle contributions',()=>{
@@ -141,7 +141,7 @@ test('weekly muscle statistics uses server classifications and preserves exact m
   assert.equal(analysis.muscles.find(m=>m.name==='대퇴사두근').actual,'3')
   assert.equal(analysis.muscles.find(m=>m.name==='대퇴사두근').planned,null)
   assert.equal(analysis.groups.find(g => g.id === 'LEGS').actual, '3')
-  const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'muscles',onScreen(){},onOpen(){},onHistory(){}}))
+  const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'muscles',onScreen(){},onHistory(){}}))
   assert.match(html,/주간 근육 통계/)
   assert.match(html,/주간 세트 달성률/)
   assert.match(html,/당시 계획 확인 필요/);assert.doesNotMatch(html,/>주간<|>월간<|type="date"/)
@@ -163,7 +163,7 @@ test('overview accepts verified weekly rate and rejects fabricated denominators 
   assert.match(request[1],/^\/api\/v1\/statistics\/overview\?/)
 })
 test('weekly summary displays 2.25 out of 4 and rounded 56 percent without adding extra workouts',()=>{
-  const data=planned(),html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
+  const data=planned(),html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onHistory(){}}))
   assert.match(html,/2\.25 \/ 4일/);assert.match(html,/56%/);assert.doesNotMatch(html,/아직 확인할 수 없어요/)
 })
 test('activity summary shows zero only for a received empty total and keeps all decimal places', () => {
@@ -196,7 +196,7 @@ test('first registration week renders two out of three without inventing plans b
   data.plannedDays=[{date:'2026-11-09',status:'BEFORE_REGISTRATION',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',performedRoutine: null, officialFraction:null}}]
   const render=()=>{
     assert.equal(overview(data),true)
-    return renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:'2026-11-09',screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
+    return renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:'2026-11-09',screen:'activity',onScreen(){},onHistory(){}}))
   }
   data.statistics.days=[]
   const html=render()
@@ -214,7 +214,7 @@ test('weekly achievement shows a rest-day workout and clears the date it replace
   Object.assign(data.statistics,week,{plannedWorkoutDays:3,routineAchievementPercent:'66.666667',days:[]})
   assert.equal(overview(data),true)
   assert.equal(overview({...data,plannedDays:data.plannedDays.map(day=>({...day,achievement:{...day.achievement,performedRoutine:{id:'x',name:'',tag:null}}}))}),false)
-  const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:dates[0],today:dates[6],screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
+  const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:dates[0],today:dates[6],screen:'activity',onScreen(){},onHistory(){}}))
   assert.match(html,/2 \/ 3일/);assert.match(html,/title="2026-12-23 다른 날 수행"/);assert.match(html,/title="2026-12-24 전체 달성"/)
   assert.match(html,/title="2026-12-25 미수행"/);assert.match(html,/title="2026-12-22 휴식"/);assert.doesNotMatch(html,/미확인/)
 })
@@ -228,7 +228,7 @@ test('a new account sees both units and unperformed days instead of unknown evid
   assert.equal(overview(data),true)
   const reads={trendPending:false,search:{query:'',selected:'',selectedName:'',scope:'all',tag:'ALL'},setSearch(){},retryTrend(){},
     trend:{...scope,range:week,dimension:'ALL',target:null,days:dates.map(date=>({date,completedSets:'0',volumeKg:null})),totals:{completedSets:'0',volumeKg:null}}}
-  const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:dates[0],today:dates[1],screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
+  const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,achievementAnchor:dates[0],today:dates[1],screen:'activity',onScreen(){},onHistory(){}}))
   assert.match(html,/title="2026-12-21 미수행"/);assert.match(html,/계획된 운동이 없어요/)
   assert.doesNotMatch(html,/확인할 수 없어요|확인 불가|확인 필요|미확인|aria-label="[^"]*"[^>]*>\?</)
   const trend=metric=>renderToStaticMarkup(React.createElement(ActivityTrendPanel,{data:data.statistics,reads,overviewLoading:false,metric,onMetric(){}}))
@@ -242,8 +242,8 @@ test('cardio totals keep different kinds separate and label manual calculated an
   const data=planned();data.cardioByKind=[{kind:'TREADMILL',activeMs:'1800000',distanceKm:'4',manualDistanceKm:null,calculatedDistanceKm:'4',unknownSourceDistanceKm:null,manualRecords:'0',calculatedRecords:'1',unknownSourceRecords:'0',recordsWithoutDistance:'0'},
     {kind:'BIKE',activeMs:'3600000',distanceKm:'20',manualDistanceKm:'18',calculatedDistanceKm:null,unknownSourceDistanceKm:'2',manualRecords:'1',calculatedRecords:'0',unknownSourceRecords:'1',recordsWithoutDistance:'0'}]
   assert.equal(overview(data),true)
-  const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
-  for(const text of ['러닝머신','자전거','계산 거리 4 km','직접 입력 18 km','출처 미확인 2 km'])assert.ok(html.includes(text))
+  const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onHistory(){}}))
+  for(const text of ['러닝머신 30분 4 km 계산한 거리','자전거 1시간 20 km 직접 입력 18 km · 출처 미확인 2 km'])assert.ok(shownText(html).includes(text),text)
   assert.doesNotMatch(html,/24 km|총 거리/)
 })
 
@@ -271,12 +271,12 @@ test('overview rejects missing or malformed required cardio totals instead of ac
 
 test('activity uses cardioByKind for both content and empty state without legacy cardio fallback',()=>{
   const data=planned();data.statistics.cardio[0].name='LEGACY_CARDIO_SENTINEL'
-  const render=()=>renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
+  const render=()=>renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onHistory(){}}))
   data.cardioByKind=[]
   assert.match(render(),/유산소 기록이 없어요/);assert.doesNotMatch(render(),/LEGACY_CARDIO_SENTINEL/)
   data.cardioByKind=planned().cardioByKind;data.statistics.cardio=[]
   const html=render()
-  assert.match(html,/러닝머신 · 30분 · 3.8 km/);assert.match(html,/직접 입력 3.8 km/)
+  assert.match(shownText(html),/러닝머신 30분 3\.8 km 직접 입력/)
   assert.doesNotMatch(html,/유산소 기록이 없어요|LEGACY_CARDIO_SENTINEL/)
 })
 
@@ -287,16 +287,17 @@ test('overview requires planning fields while preserving null evidence and unkno
   const data=partial();data.cardioByKind=[{...planned().cardioByKind[0],distanceKm:null,manualDistanceKm:null,manualRecords:'0',recordsWithoutDistance:'1'}]
   data.plannedDays=[{date:period.fromDate,status:'UNKNOWN',scheduleVersion:null,plan:null,reviewStatus:null,reviewRevision:null,achievement:{plannedExercises:null,completedExercises:null,selectedSessionId:null,displayStatus:'UNVERIFIABLE',performedRoutine: null, officialFraction:null}}]
   assert.equal(overview(data),true)
-  const activity=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
-  assert.match(activity,/러닝머신 · 30분/);assert.match(activity,/거리 미입력 기록 포함/);assert.doesNotMatch(activity,/ km/)
-  const summary=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
+  const activity=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onHistory(){}}))
+  assert.match(shownText(activity),/러닝머신 30분 거리 미입력/);assert.doesNotMatch(activity,/ km/)
+  const summary=renderToStaticMarkup(React.createElement(StatisticsView,{data:data.statistics,planning:data,screen:'activity',onScreen(){},onHistory(){}}))
   assert.match(summary,/확인 불가/);assert.doesNotMatch(summary.replace(/<[^>]*>/g,''),/0%|100%|null종목|undefined/)
   const unverifiable=planned();unverifiable.unverifiableDays=1;unverifiable.effectiveWorkoutDays=null;unverifiable.statistics.routineAchievementPercent=null
   assert.equal(overview(unverifiable),true)
-  const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:unverifiable.statistics,planning:unverifiable,screen:'activity',onScreen(){},onOpen(){},onHistory(){}}))
+  const html=renderToStaticMarkup(React.createElement(StatisticsView,{data:unverifiable.statistics,planning:unverifiable,screen:'activity',onScreen(){},onHistory(){}}))
   assert.match(html,/확인 중/);assert.match(html,/유산소 목표 달성 확인 필요/)
 })
 
+const shownText = html => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
 function cardioTimeData(activeMs, plans = [{ date: period.fromDate, targets: [{ kind: 'TREADMILL', seconds: 1800 }] }], range = period) {
   const data = planned()
   const kind = plans[0]?.targets[0]?.kind ?? 'TREADMILL'
@@ -324,14 +325,14 @@ function cardioTimeData(activeMs, plans = [{ date: period.fromDate, targets: [{ 
 }
 function renderCardioTime(data) {
   assert.equal(overview(data), true)
-  return renderToStaticMarkup(React.createElement(StatisticsView, { data: data.statistics, planning: data, screen: 'activity', onScreen() {}, onOpen() {}, onHistory() {} }))
+  return shownText(renderToStaticMarkup(React.createElement(StatisticsView, { data: data.statistics, planning: data, screen: 'activity', onScreen() {}, onHistory() {} })))
 }
 
 for (const [label, activeMs, text] of [['longer', '2400000', '40분'], ['shorter', '1200000', '20분'], ['equal', '1800000', '30분']]) {
   test(`cardio detail shows actual / planned period time when actual is ${label} without inventing achievement metrics`, () => {
     const html = renderCardioTime(cardioTimeData(activeMs))
-    assert.ok(html.includes(`실제 누적 ${text} / 계획 30분`))
-    assert.match(html, /계획 외 유산소도 포함/)
+    assert.ok(html.includes(`누적 유산소 시간 ${text} 계획 30분`))
+    assert.match(html, /계획하지 않은 유산소도 포함해요/)
     assert.doesNotMatch(html, /NaN|Infinity|유산소 달성률/)
   })
 }
@@ -346,15 +347,15 @@ test('cardio period comparison sums each dated plan once across kinds while pres
     { kind: 'BIKE', activeMs: '3600000', distanceKm: '20', manualDistanceKm: null, calculatedDistanceKm: '20', unknownSourceDistanceKm: null, manualRecords: '0', calculatedRecords: '1', unknownSourceRecords: '0', recordsWithoutDistance: '0' },
   ]
   const html = renderCardioTime(data)
-  assert.match(html, /실제 누적 1시간 30분 \/ 계획 1시간/)
-  for (const text of ['러닝머신 · 30분 · 3.8 km', '자전거 · 1시간 · 20 km', '직접 입력 3.8 km', '계산 거리 20 km']) assert.ok(html.includes(text))
+  assert.match(html, /시간 1시간 30분 계획 1시간/)
+  for (const text of ['러닝머신 30분 3.8 km 직접 입력', '자전거 1시간 20 km 계산한 거리']) assert.ok(html.includes(text), text)
   assert.doesNotMatch(html, /23.8 km|총 거리/)
 })
 
 test('known absence of cardio plans is distinct from unknown historical planning and never becomes a zero denominator', () => {
   const none = cardioTimeData('900000', [])
   let html = renderCardioTime(none)
-  assert.match(html, /실제 누적 15분 · 계획 없음/); assert.doesNotMatch(html, /계획 0분|NaN|Infinity/)
+  assert.match(html, /시간 15분 계획 없음/); assert.doesNotMatch(html, /계획 0분|NaN|Infinity/)
   // A known weight-only plan also has no cardio goal.
   const weightOnly = cardioTimeData('900000')
   weightOnly.plannedCardioMs = '0'
@@ -366,7 +367,7 @@ test('known absence of cardio plans is distinct from unknown historical planning
   unknown.unknownPlanDays = 1; unknown.effectiveWorkoutDays = null; unknown.plannedCardioMs = null
   Object.assign(unknown.plannedDays[1], { status: 'UNKNOWN', plan: null })
   html = renderCardioTime(unknown)
-  assert.match(html, /실제 누적 15분 · 계획 시간 확인 불가/); assert.doesNotMatch(html, /계획 없음|계획 0분|\/ 계획 30분/)
+  assert.match(html, /시간 15분 계획 시간 확인 불가/); assert.doesNotMatch(html, /계획 없음|계획 0분|계획 30분/)
 })
 
 test('first-registration exclusions and unverifiable intensity do not erase known time goals', () => {
@@ -375,23 +376,23 @@ test('first-registration exclusions and unverifiable intensity do not erase know
   Object.assign(data.plannedDays[3], { status: 'UNVERIFIABLE' })
   data.plannedDays[3].plan.cardioPlacements[0].plan.intensity = { mode: 'SPEED', value: '8' }
   data.unverifiableDays = 1; data.effectiveWorkoutDays = null
-  assert.match(renderCardioTime(data), /실제 누적 30분 \/ 계획 30분/)
+  assert.match(renderCardioTime(data), /시간 30분 계획 30분/)
 })
 
 test('an explicit zero cumulative actual time and empty performed arrays retain known goals', () => {
   const data = cardioTimeData('0')
   assert.deepEqual(data.cardioByKind, []); assert.deepEqual(data.statistics.cardio, [])
   const html = renderCardioTime(data)
-  assert.match(html, /실제 누적 0초 \/ 계획 30분/); assert.match(html, /유산소 기록이 없어요/)
+  assert.match(html, /시간 0초 계획 30분/); assert.match(html, /유산소 기록이 없어요/)
 })
 
 test('cardio display rounds seconds and preserves large integer counter precision', () => {
   const plans = [{ date: period.fromDate, targets: [{ kind: 'OTHER', seconds: 1 }] }]
-  assert.match(renderCardioTime(cardioTimeData('1', plans)), /실제 누적 0초 \/ 계획 1초/)
-  assert.match(renderCardioTime(cardioTimeData('1', plans)), /기타 · 0초/)
-  assert.match(renderCardioTime(cardioTimeData('59999', plans)), /실제 누적 1분 \/ 계획 1초/)
-  assert.match(renderCardioTime(cardioTimeData('60001', plans)), /실제 누적 1분 \/ 계획 1초/)
-  assert.match(renderCardioTime(cardioTimeData('9007199254740993', plans)), /실제 누적 2501999792시간 59분 1초 \/ 계획 1초/)
+  assert.match(renderCardioTime(cardioTimeData('1', plans)), /시간 0초 계획 1초/)
+  assert.match(renderCardioTime(cardioTimeData('1', plans)), /기타 0초/)
+  assert.match(renderCardioTime(cardioTimeData('59999', plans)), /시간 1분 계획 1초/)
+  assert.match(renderCardioTime(cardioTimeData('60001', plans)), /시간 1분 계획 1초/)
+  assert.match(renderCardioTime(cardioTimeData('9007199254740993', plans)), /시간 2501999792시간 59분 1초 계획 1초/)
 })
 
 test('missing or null actual time and unsupported zero/missing/null plan targets are rejected by the unchanged API validator', async () => {
@@ -419,6 +420,6 @@ test('cardio comparison uses only the selected week/month overview returned thro
       return { status: 200, data }
     } })
     const result = await api.overview(scope, range, new AbortController().signal)
-    assert.ok(renderCardioTime(result).includes(`실제 누적 ${expectedMinutes}분 / 계획 ${(index + 1) * 10}분`))
+    assert.ok(renderCardioTime(result).includes(`시간 ${expectedMinutes}분 계획 ${(index + 1) * 10}분`))
   }
 })

@@ -59,7 +59,6 @@ try {
 
   await browser.click('기록')
   await browser.click('성장 추적')
-  await browser.click('검색 목록 열기', '.growth-screen')
   await waitFor(() => has('V22 synthetic weight'), 'real candidate')
   await browser.evaluate('[...document.querySelectorAll(".growth-screen button")].find(b=>b.innerText.includes("V22 synthetic weight")).click()')
   const chart = '.growth-screen .growth-graph'
@@ -138,7 +137,7 @@ try {
   await browser.click('검색 목록 열기', '.growth-screen')
   const searchInput = '.growth-screen input[type=search]'
   await browser.input(searchInput, 'candidate-without-approval')
-  await waitFor(() => has('선택 기간에 첫 운동이나 승인 기록이 있는 운동이 없어요'), 'no obsolete candidate after query change')
+  await waitFor(() => has('검색 결과가 없어요'), 'no obsolete candidate after query change')
   assert.equal(await has('V22 synthetic weight'), false)
   console.log(JSON.stringify({ points: points.length, placements: 3, latest: points[0].occurredAt,
     deltasAtSameLocation: points.slice(0, 2).map(p => Number(p.approvedWeightKg) - Number(p.previousWeightKg)),

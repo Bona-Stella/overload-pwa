@@ -79,7 +79,7 @@ export async function verifyFifthUi({go,title,click,set,evaluate,send,wait,width
  }
  if (restoreZeroOff) await click('0세트 포함', includeZero)
  if (restoreRecommendationsOff) await click('근성장 추천', recommendGrowth)
- await tab('기록');await click('성장 추적 ›');await title('성장 추적')
+ await tab('기록');await click('성장 추적 ›');await title('성장 추적');await evaluate('document.querySelector(".record-search li button").click()')
  for(const w of [320,375,390,430]){
   await width(w,'react');const size=await evaluate('(()=>{const input=document.querySelector(".record-search input");return{height:input.getBoundingClientRect().height,value:input.value,extra:!!document.querySelector(".search-selected")}})()');assert.equal(size.height,44);assert(size.value);assert.equal(size.extra,false);await capture('fifth-growth-selection','react',w)
  }

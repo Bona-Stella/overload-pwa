@@ -112,7 +112,6 @@ export function screenStability(env) {
 
   async function growthHistory() {
     await click('성장 추적')
-    await click('검색 목록 열기')
     ;(await until(() => visible('.growth-screen [aria-label="검색 결과"] button'), 'growth search result')).click()
     const chart = await until(() => visible('.growth-graph'), 'growth chart')
     const header = visible('.growth-latest')

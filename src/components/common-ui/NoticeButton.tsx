@@ -1,5 +1,7 @@
 import type { ComponentPropsWithRef } from 'react'
 import { useDelayedPending } from '../useDelayedPending.ts'
+import { Icon } from '../icons/Icon.tsx'
+import { chevronRight } from '../icons/common.tsx'
 import { FeedbackIcon } from './FeedbackIcon.tsx'
 import styles from './ContentFeedback.module.css'
 
@@ -20,4 +22,9 @@ export function NoticeButton({ icon = false, centered = false, loading = false, 
       <span>{children}</span>
     </span>
   </button>
+}
+
+/** The same small surface for a link that opens another screen. */
+export function NoticeLink({ children, ...props }: Omit<ComponentPropsWithRef<'a'>, 'className'>) {
+  return <a {...props} className={styles.noticeLink}><span className={styles.noticeSurface}>{children}<Icon icon={chevronRight} size={14} /></span></a>
 }

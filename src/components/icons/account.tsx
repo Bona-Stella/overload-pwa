@@ -13,7 +13,5 @@ export const accountIcons = lineIcons({
   tablet: "M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm6 16h.01",
   computer: "M4 4h16v12H4zm0 12-3 4h22l-3-4",
   workout: equipmentWeightPath,
-  eye: "M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
   logout: logoutPath,
-  screenOff: "M3 4h18v13H3zm9 13v4m-4 0h8M10 8l4 5m0-5-4 5",
 }, { width: 15, strokeWidth: 1.65, lineCap: 'round', lineJoin: 'round' })

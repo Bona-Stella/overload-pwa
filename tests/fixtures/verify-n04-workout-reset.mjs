@@ -196,12 +196,12 @@ try {
       };
     })()`)
   } finally { gate.resolve() }
-  await text(a,'운동 데이터 초기화 완료',resetPage)
-  await text(a,'150초',resetPage)
-  await text(a,'이 기기의 이전 데이터를 정리하지 못했어요.',resetPage)
+  await text(a,'운동 데이터를 초기화했어요',resetPage)
+  await text(a,'02:30',resetPage)
+  await text(a,'기기를 정리하지 못했어요',resetPage)
   await a.evaluate('window.restoreN04Storage(); delete window.restoreN04Storage')
-  await a.click('정리 및 최신 상태 다시 확인',resetPage)
-  await waitFor(async () => !(await a.text(resetPage))?.includes('이 기기의 이전 데이터를 정리하지 못했어요.'), 'retry cleans only the old browser generation')
+  await a.click('다시 시도',resetPage)
+  await waitFor(async () => !(await a.text(resetPage))?.includes('기기를 정리하지 못했어요'), 'retry cleans only the old browser generation')
   const after = await readLocal()
   for(const rows of [after.attempts,after.copies,after.workouts,after.memos]) {
     assert(!rows.some(x=>x.userId===userId&&x.dataGeneration===dataGeneration))

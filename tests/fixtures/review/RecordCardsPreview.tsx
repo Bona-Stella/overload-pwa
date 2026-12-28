@@ -86,7 +86,7 @@ export default function RecordCardsPreview() {
       <EmptyState icon={<FeedbackIcon name="routine" size={24} />} title="등록된 루틴이 없어요" description="첫 번째 루틴을 만들어 보세요." />
       <EmptyState icon={<FeedbackIcon name="record" size={24} />} title="아직 운동 기록이 없어요" />
       <EmptyState icon={<FeedbackIcon name="routine" size={24} />} title="분석할 주간 일정이 없어요" />
-      <EmptyState icon={<AccountIcon name="devices" />} title="다른 기기에 로그인되어 있지 않아요" />
+      <EmptyState icon={<AccountIcon name="devices" />} title="로그인된 기기가 없어요" />
     </section>}
   </AppShell>
 }

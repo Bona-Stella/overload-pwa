@@ -175,15 +175,15 @@ async function deviceScreen(browser, matches = () => true, fromHome = false) {
     const result = await browser.evaluate(`(() => {
       const page = document.querySelector('section[aria-label="로그인된 기기"]')
       if (!page || page.getAttribute('aria-busy') === 'true') return null
-      const button = [...page.querySelectorAll('button')].find(item => item.textContent.trim() === '다른 기기 모두 로그아웃')
-      return { current: !!page.querySelector('[aria-label="현재 로그인한 기기"]'), text: page.innerText, othersDisabled: button?.disabled }
+      const button = [...page.querySelectorAll('button')].find(item => item.ariaLabel === '다른 기기 모두 로그아웃')
+      return { current: !!page.querySelector('[aria-label="현재 로그인한 기기"]'), text: page.innerText, othersDisabled: !button || button.disabled }
     })()`)
     return result && matches(result) ? result : null
   }, 'login device screen')
 }
 async function logOutListedDevice(browser, card) {
   const cookie = await currentCookie(browser)
-  await browser.click('이 기기 로그아웃', card)
+  await browser.click('로그아웃', card)
   await browser.click('로그아웃', 'dialog[open]')
   await waitFor(async () => await statusOf(browser, cookie) === 401, 'listed device logout confirmed')
 }
@@ -217,7 +217,7 @@ try {
   if (r01) {
     const noWorkout = await deviceScreen(a, view => view.current)
     assert(noWorkout.current)
-    assert.doesNotMatch(noWorkout.text, /이 기기에서 운동 진행 중|현재 운동은 읽기 전용/)
+    assert.doesNotMatch(noWorkout.text, /운동 중/)
     await a.send('Page.navigate', { url: origin(port) + '/' })
     await authenticated(a)
   }
@@ -394,10 +394,10 @@ try {
     await shared.click('운동 이어가기', '[aria-label="홈"]')
     await waitFor(() => shared.evaluate('document.querySelector(\'[aria-label="운동 세션 상태"]\')?.innerText.includes("읽기 전용")'), 'shared cookie needs handoff')
     assert(await localDevice(shared) !== replacement)
-    const sharedView = await deviceScreen(shared, view => view.text.includes('현재 운동은 읽기 전용'))
+    const sharedView = await deviceScreen(shared, view => view.text.includes('보기만 할 수 있어요'))
     assert(!sharedView.current && sharedView.othersDisabled)
     assert.match(sharedView.text, /현재 기기를 확인할 수 없어요/)
-    assert.match(sharedView.text, /현재 운동은 읽기 전용/)
+    assert.match(sharedView.text, /보기만 할 수 있어요/)
     assert((await api(shared, 'GET', '/api/v1/workout-sessions/active', 200)).session.writerEpoch === workout.writerEpoch)
     await assertListed(shared, 2, replacement)
     assert.equal(await close(shared), 'no-login')
@@ -409,10 +409,10 @@ try {
   await a.send('Page.reload')
   await authenticated(a)
   if (r01) {
-    const before = await deviceScreen(a, view => view.text.includes('현재 운동은 읽기 전용'), true)
+    const before = await deviceScreen(a, view => view.text.includes('보기만 할 수 있어요'), true)
     assert(!before.current && before.othersDisabled)
     assert.match(before.text, /현재 기기를 확인할 수 없어요/)
-    assert.match(before.text, /현재 운동은 읽기 전용/)
+    assert.match(before.text, /보기만 할 수 있어요/)
     await a.send('Page.navigate', { url: origin(port) + '/' })
   }
   await a.click('운동 이어가기', '[aria-label="홈"]')
@@ -435,11 +435,11 @@ try {
   assert(!listed.devices.some(device => device.deviceId === newLocal), 'workout editor is missing from login devices')
   await counts(a, owner, 2, 2)
   if (r01) {
-    const after = await deviceScreen(a, view => view.text.includes('이 기기에서 운동 진행 중'))
+    const after = await deviceScreen(a, view => view.text.includes('이 기기에서 운동 중이에요'))
     assert(!after.current && after.othersDisabled)
     assert.match(after.text, /현재 기기를 확인할 수 없어요/)
-    assert.match(after.text, /이 기기에서 운동 진행 중/)
-    assert.doesNotMatch(after.text, /현재 운동은 읽기 전용/)
+    assert.match(after.text, /이 기기에서 운동 중이에요/)
+    assert.doesNotMatch(after.text, /보기만 할 수 있어요/)
     // Fixture a completed local set through the existing workout model and exact snapshot serializer.
     // The account screen stays open, so an editor cannot concurrently write this disposable document.
     const now = Date.now()
@@ -453,8 +453,8 @@ try {
     sealSnapshot(pendingWorkout)
     const pending = pendingWorkout.pendingSnapshot.requestJson
     const originalWorkout = await replaceFixtureWorkout(a, pendingWorkout, null)
-    const currentLoginRow = 'section[aria-label="로그인된 기기"] [class*="deviceList"] > :first-child'
-    await a.click('이 기기 로그아웃', currentLoginRow)
+    const currentLoginRow = 'section[aria-label="로그인된 기기"] li:first-child'
+    await a.click('로그아웃', currentLoginRow)
     await waitFor(() => a.evaluate(`(() => {
       const dialog = document.querySelector('dialog[open]')
       return dialog?.innerText.includes('이 기기의 모든 로그인 세션에서 로그아웃해요')
@@ -473,9 +473,9 @@ try {
     await login(a)
     await assertListed(a, 2, newLocal)
     assert(!(await loginDevice(a)).devices.some(device => device.deviceId === replacement))
-    const reconnected = await deviceScreen(a, view => view.current && view.text.includes('이 기기에서 운동 진행 중'))
+    const reconnected = await deviceScreen(a, view => view.current && view.text.includes('운동 중'))
     assert(reconnected.current)
-    assert.match(reconnected.text, /이 기기에서 운동 진행 중/)
+    assert.doesNotMatch(reconnected.text, /보기만 할 수 있어요/)
     assert.equal((await api(a, 'GET', '/api/v1/workout-sessions/active', 200)).session.writerEpoch, taken.writerEpoch)
     console.log('PASS protected logout and fresh login link the same local UUID to the login list without changing the editor epoch')
   }
@@ -515,7 +515,7 @@ try {
     assert.equal(active.session, null)
     assert.equal(active.dataGeneration, reset.dataGeneration)
     const view = await deviceScreen(b, result => result.current)
-    assert.doesNotMatch(view.text, /이 기기에서 운동 진행 중|현재 운동은 읽기 전용/)
+    assert.doesNotMatch(view.text, /운동 중/)
     await b.send('Page.navigate', { url: origin(port + 1) + '/' })
     await authenticated(b)
     await logOut(b)
@@ -524,7 +524,7 @@ try {
     const nextOwner = (await api(b, 'GET', session, 200)).userId
     assert(nextOwner !== owner)
     const nextView = await deviceScreen(b, result => result.current)
-    assert.doesNotMatch(nextView.text, /이 기기에서 운동 진행 중|현재 운동은 읽기 전용/)
+    assert.doesNotMatch(nextView.text, /운동 중/)
     await b.send('Page.navigate', { url: origin(port + 1) + '/' })
     await authenticated(b)
     assert.equal(await close(b), 'verified-logout')

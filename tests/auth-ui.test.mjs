@@ -49,8 +49,8 @@ test('WORK F shows both importance tags, alerts only for unread important notice
   }))
   assert.doesNotMatch(html, /<script>/)
   assert.match(html, /&lt;script&gt;/)
-  assert.match(html, /href="\/terms">이용약관/)
-  assert.match(html, /href="\/privacy">개인정보 처리방침/)
+  assert.match(html, /href="\/terms"[^>]*><span[^>]*>이용약관/)
+  assert.match(html, /href="\/privacy"[^>]*><span[^>]*>개인정보 처리방침/)
 })
 
 const NOW = 1_800_000_000_000
@@ -179,12 +179,11 @@ test('account loading and retryable lookup failure are distinct and contain no p
   assert.match(accountHtml({loaded:false}),/data-content-state="error".*계정 정보를 불러오지 못했어요.*다시 시도/s)
 })
 
-test('a failed device read leaves counts unset and remote actions disabled', () => {
+test('a failed device read offers a retry and no logout action', () => {
   const markup = renderToStaticMarkup(React.createElement(LoggedInDevices, { onBack: () => {}, state: { status: 'error' }, onRetry: () => {} }))
-  assert.match(markup, /로그인 현황.*로그인 기기 목록.*불러오지 못했어요.*다시 시도/s)
+  assert.match(markup, /data-content-state="error".*로그인된 기기를 불러오지 못했어요.*다시 시도/s)
   assert.doesNotMatch(markup, /iPhone|MacBook|\d대|검토용|<dialog/)
-  const buttons = markup.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)
-  assert.equal(buttons.filter(button => /로그아웃.*<\/button>/.test(button) && /\bdisabled\b/.test(button)).length, 2)
+  assert.doesNotMatch(markup, /로그아웃/)
 })
 test('login device labels require the local UUID while workout ownership follows the active editor', () => {
   const loginId = '10000000-0000-4000-8000-000000000001'
@@ -197,17 +196,17 @@ test('login device labels require the local UUID while workout ownership follows
     state: { status: 'ready', observedAt: NOW, snapshot: { userId: ID, currentDeviceId: loginId, devices: [device] } },
   }))
   const matched = view(loginId, loginId)
-  assert.match(matched, /aria-label="현재 로그인한 기기".*이 기기에서 운동 진행 중/s)
+  assert.match(matched, /aria-label="현재 로그인한 기기".*운동 중/s)
+  assert.doesNotMatch(matched, /보기만 할 수 있어요/)
   const missing = view(null, null)
   assert.match(missing, /현재 기기를 확인할 수 없어요/)
-  assert.doesNotMatch(missing, /aria-label="현재 로그인한 기기"|현재 운동은 읽기 전용/)
+  assert.doesNotMatch(missing, /aria-label="현재 로그인한 기기"|보기만 할 수 있어요|운동 중/)
   const beforeHandoff = view(localId, loginId)
-  assert.match(beforeHandoff, /현재 운동은 읽기 전용.*운동 진행 중/s)
+  assert.match(beforeHandoff, /다른 기기에서 운동 중이라 보기만 할 수 있어요.*운동 중<\/span>/s)
   assert.doesNotMatch(beforeHandoff, /aria-label="현재 로그인한 기기"/)
   const afterHandoff = view(localId, localId)
-  assert.match(afterHandoff, /현재 기기를 확인할 수 없어요.*이 기기에서 운동 진행 중/s)
-  assert.doesNotMatch(afterHandoff, /aria-label="현재 로그인한 기기"|현재 운동은 읽기 전용/)
-  assert.match(afterHandoff, /<button\b[^>]*disabled=""[^>]*>[^<]*(?:(?!<\/button>).)*다른 기기 모두 로그아웃<\/button>/s)
+  assert.match(afterHandoff, /현재 기기를 확인할 수 없어요.*이 기기에서 운동 중이에요/s)
+  assert.doesNotMatch(afterHandoff, /aria-label="현재 로그인한 기기"|보기만 할 수 있어요|다른 기기 모두 로그아웃/)
 })
 test('review documents show v1.0, the planned date and the current processing policies', async () => {
   const { LegalScreen } = await import('../src/features/auth/LegalScreen.tsx')

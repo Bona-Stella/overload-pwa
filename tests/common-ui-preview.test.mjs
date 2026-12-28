@@ -2143,7 +2143,7 @@ async function openPreview() {
       await send('Page.navigate', { url: url + '?work03=1' })
       const recent = async () => waitFor(() => evaluate(`(() => {
         const button = [...document.querySelectorAll('button')].find(node => node.checkVisibility() && node.textContent.trim() === '전체 보기')
-        if (!button) return null
+        if (!button || document.fonts.status !== 'loaded') return null
         const heading = button.parentElement, title = heading.querySelector('h2'), surface = button.querySelector('[data-compact-surface]'), arrow = button.querySelector('svg')
         const center = node => { const box = node.getBoundingClientRect(); return (box.top + box.bottom) / 2 }
         const style = getComputedStyle(button), face = getComputedStyle(surface), box = button.getBoundingClientRect()
@@ -2174,6 +2174,7 @@ async function openPreview() {
       const activityWeek = await period()
       await click('기록으로')
       await click('성장 추적')
+      await waitFor(() => evaluate("(() => { const first = document.querySelector('.growth-screen .record-search li button'); first?.click(); return !!first })()"), 'growth exercise')
       await waitFor(() => evaluate("document.querySelectorAll('[data-chart-point]').length >= 2"), 'growth points')
       for (const width of [320, 393, 1280]) {
         await send('Emulation.setDeviceMetricsOverride', { width, height: 852, deviceScaleFactor: 1, mobile: width < 440 })
@@ -2259,7 +2260,7 @@ async function openPreview() {
       assert.deepEqual(await getMenu(), ['운동 현황', '성장 추적', '주간 근육 계획', '주간 근육 통계'])
       await waitFor(() => evaluate("document.querySelector('[aria-label=\"주간 운동 요약\"] strong')?.textContent === '0:00'"), 'deload zero time')
       await click('성장 추적')
-      await waitFor(() => evaluate("document.body.innerText.includes('공식 승인 중량')"), 'growth subpage ready')
+      await waitFor(() => evaluate("!!document.querySelector('.growth-screen .record-search li')"), 'growth subpage ready')
       await evaluate(`(() => {
         const input = document.querySelector('input[placeholder="과거 운동 검색"]')
         input.focus()

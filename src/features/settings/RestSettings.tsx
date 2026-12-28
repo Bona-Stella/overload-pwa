@@ -17,15 +17,12 @@ import type { RestInterval, RestPolicy, WorkoutSettingsPatch, WorkoutSettingsRes
 import type { WorkoutSettingsIssue } from '../workout-online/controller.ts'
 import { matchesWorkoutSettings, restPolicy, sameRestPolicy } from '../workout-online/workout-settings.ts'
 import { MAX_COUNT, MAX_REST_SECONDS } from '../workout-online/validation.ts'
+import { intervalLabel, restClock } from './rest-labels.ts'
 import styles from './RestSettings.module.css'
 import buttonStyles from '../../components/ui.module.css'
 import workoutStyles from '../workout-flow/WorkoutFlow.module.css'
 
 export type RestExitGuard = (duringTraversal?: boolean) => boolean | Promise<boolean>
-
-function intervalLabel({ minReps, maxReps }: RestInterval) {
-  return maxReps === null ? `${minReps}회 이상` : `${minReps}~${maxReps}회`
-}
 
 /** A familiar rep target whose upper end falls in the interval, such as 10~12 for the band ending at 12. */
 function exampleTarget({ minReps, maxReps }: RestInterval) {
@@ -54,7 +51,7 @@ export function RestTimeColumns({ rest, label = '반복 구간별 휴식' }: {
   return <dl className={`${workoutStyles.recordColumns} ${styles.times}`} aria-label={label}
     style={{ '--record-columns': Math.min(4, rest.length) } as CSSProperties}>
     {rest.map(interval => <div key={interval.minReps} className={styles.readRow}>
-      <dt>{intervalLabel(interval)}</dt><dd><strong aria-label={`${interval.seconds}초`}>{String(Math.floor(interval.seconds / 60)).padStart(2, '0')}:{String(interval.seconds % 60).padStart(2, '0')}</strong></dd>
+      <dt>{intervalLabel(interval)}</dt><dd><strong aria-label={`${interval.seconds}초`}>{restClock(interval.seconds)}</strong></dd>
     </div>)}
   </dl>
 }

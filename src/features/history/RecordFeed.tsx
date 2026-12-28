@@ -10,7 +10,7 @@ import { Button, Card } from '../../components/ui.tsx'
 import { RecentWorkoutHeading } from '../../components/common-ui/RecentWorkoutHeading.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
-import { ReadError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError, EmptyLine, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.ts'
@@ -230,8 +230,9 @@ export function RecordFeed({ api, scope, refreshKey, onOpen, onInvalid, recent =
     </Card>}
     <div className="stack" aria-busy={busy || !!queuedMonth || undefined}>
       {!hasVerifiedPage && (issue ? recent ? <Card><ReadError action={retry} /></Card> : <ReadError layout="page" title="운동 기록을 불러오지 못했어요" action={retry} /> : <RecordCardPlaceholder />)}
-      {hasVerifiedPage && !rows.length && <EmptyState compact={!!displayedSearch} icon={<FeedbackIcon name={displayedSearch ? 'search' : 'record'} size={24} />}
-        title={displayedSearch ? '검색 결과가 없어요' : recent ? '최근 7일간 운동 기록이 없어요' : '선택한 기간에 운동 기록이 없어요'} />}
+      {hasVerifiedPage && !rows.length && (recent ? <Card><EmptyLine icon={<FeedbackIcon name="record" size={20} />} title="최근 7일간 운동 기록이 없어요" /></Card>
+        : <EmptyState compact={!!displayedSearch} icon={<FeedbackIcon name={displayedSearch ? 'search' : 'record'} size={24} />}
+          title={displayedSearch ? '검색 결과가 없어요' : '선택한 기간에 운동 기록이 없어요'} />)}
       {rows.map((row, index) => {
         const week = recordWeek(row.recordDate)
         const header = !recent && (index === 0 || week.key !== recordWeek(rows[index - 1].recordDate).key)

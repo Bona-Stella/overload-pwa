@@ -93,6 +93,7 @@ export function AuthApp() {
   const legal = useSyncExternalStore(observeNavigation, legalDocument, () => null)
   const [localExitIssue, setLocalExitIssue] = useState(false)
   const [offlineWorkoutOpen, setOfflineWorkoutOpen] = useState<boolean | null>(null)
+  const [offlineWorkoutFailed, setOfflineWorkoutFailed] = useState(false)
   const [selection, setSelection] = useScreenHistory<{ userId: string; tab: AppTab; settingsView?: 'main' | 'rest' | 'catalog' | 'manufacturers' | 'alerts' | 'deload' | 'convenience' | 'support' | 'notices' | RiskView | RoutineFileMode; exportFrom?: RiskView; supportReturnScroll?: number; noticeId?: string } | null>('app:' + state.userId, null)
   const [riskProofFor, setRiskProofFor] = useState(readProofReturn)
   const [proofReturn, setProofReturn] = useState(0)
@@ -621,7 +622,7 @@ export function AuthApp() {
     {legal ? <LegalScreen document={legal} backLabel={noticesOpen ? '공지사항으로' : authenticated ? '설정으로' : entry.screen === 'welcome' ? '시작 화면으로' : '로그인으로'} onBack={() => navigateBack(() => changeScreenPath('/', true))} /> : <>
     {state.status === 'authenticated' && !showingOfflineEditor && !state.accountOpen && <AuthFeedback state={settingsMain ? { ...state, issue: null } : state} />}
     {(checkingSession && !authenticated) || state.status === 'unavailable' ? !showingOfflineEditor && !checkingOffline &&
-      <AuthSessionStatus checking={checkingSession} home={checkingHome} busy={busy} issue={state.issue}
+      <AuthSessionStatus checking={checkingSession} home={checkingHome} busy={busy} issue={state.issue} savedWorkoutFailed={offlineWorkoutFailed}
         onRetry={async () => { if (await flushLocal()) void controller.restore() }}
         onExpired={async () => {
           // A server that keeps refusing a readable session must leave the card for a manual retry.
@@ -701,7 +702,7 @@ export function AuthApp() {
       onReauthenticate={withdrawalProof} />}
     <Toast toast={reloadFeedback.toast ?? settingsFeedback.toast} onDismiss={reloadFeedback.toast ? reloadFeedback.dismiss : settingsFeedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />
     {coldOffline && <OfflineResume onExitGuard={registerExitGuard}
-      onActiveChange={setOfflineWorkoutOpen} onReconnect={async () => { if (await flushLocal()) void controller.restore() }} />}
+      onActiveChange={setOfflineWorkoutOpen} onIssueChange={setOfflineWorkoutFailed} onReconnect={async () => { if (await flushLocal()) void controller.restore() }} />}
     {localExitIssue && !showingOfflineEditor && <StatusNotice error>입력하던 내용을 이 기기에 저장하지 못해 화면을 그대로 두었어요. 브라우저의 저장 공간 설정을 확인한 뒤 다시 시도해 주세요.</StatusNotice>}
     {logout && logout.pendingData !== null && authenticated && <Dialog tone="warning" title="로그아웃할까요?"
       dismissBlocked={busy || logoutPending} onClose={() => setLogout(null)}>

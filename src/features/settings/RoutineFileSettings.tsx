@@ -14,7 +14,7 @@ import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
 import commonUi from '../../components/ui.module.css'
 import { LoadingSkeleton } from '../../components/LoadingSkeleton.tsx'
-import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
+import { DoneMessage, EmptyState, ReadError } from '../../components/common-ui/ContentFeedback.tsx'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import { Toast } from '../../components/common-ui/Toast.tsx'
@@ -256,6 +256,10 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
     } finally { action.finish(signal) }
   }
 
+  if (routines?.length === 0) return <FileScreen active={screen.active} title="루틴 내보내기" pending={screen.busy} onBack={screen.onBack}>
+    <EmptyState icon={<FeedbackIcon name="routine" />} title="내보낼 루틴이 없어요" description="루틴 탭에서 먼저 만들어 주세요." />
+  </FileScreen>
+
   return <>
     <FileScreen active={listVisible} title="루틴 내보내기" pending={action.pending || sharing || screen.busy} onBack={screen.onBack} fixedFooter>
       <Card>
@@ -278,7 +282,6 @@ export function RoutineExportSettings({ routines, preview, exportFile, memoSessi
         {!routines ? screen.loadIssue
           ? <ReadError action={<RefreshButton appearance="retry" onRefresh={screen.retryLoad} />} />
           : <LoadingSkeleton layout="list" label="루틴 목록을 불러오는 중" />
-          : routines.length === 0 ? <p className={styles.hint}>내보낼 루틴이 없어요.</p>
           : <ul className={`${styles.list} ${styles.exportRows}`} aria-labelledby="routine-export-selection">
             {routines.map(routine => <li key={routine.id} className={styles.routineRow}>
               <CircleCheck label={`${routine.name} 선택`} className={styles.routineChoice} checked={selected.has(routine.id)}
@@ -434,9 +437,10 @@ export function RoutineImportSettings({ generation, importFile, refreshRoutines,
     pending={!result && locked} onBack={finish} fixedFooter={!result}>
     {result ? <>
       <Card>
-        <h2 role="status">루틴 {result.routineIds.length}개를 가져왔어요.</h2>
-        {result.memoStatus === 'VERIFIED' && <p>메모 {result.restoredMemoCount}개 복원 · 기존 메모 {result.preservedMemoCount}개 유지</p>}
-        {result.memoStatus === 'SKIPPED_UNVERIFIED' && <p>이 계정에서 메모를 복원할 수 없어 루틴만 가져왔어요.</p>}
+        <DoneMessage title={`루틴 ${result.routineIds.length}개를 가져왔어요`}>
+          {result.memoStatus === 'VERIFIED' && <p>메모 {result.restoredMemoCount}개 복원 · 기존 메모 {result.preservedMemoCount}개 유지</p>}
+          {result.memoStatus === 'SKIPPED_UNVERIFIED' && <p>이 계정에서 메모를 복원할 수 없어 루틴만 가져왔어요.</p>}
+        </DoneMessage>
       </Card>
       {listIssue && <Card><h2>루틴 목록</h2><ReadError action={<RefreshButton appearance="retry" loading={action.pending && actionType === 'refresh'}
         locked={locked && !(action.pending && actionType === 'refresh')}

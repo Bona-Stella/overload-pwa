@@ -1,9 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Dialog } from '../../../src/components/Dialog.tsx'
-import { Button, StatusNotice } from '../../../src/components/ui.tsx'
+import { Button } from '../../../src/components/ui.tsx'
 import { LocalWorkoutScreen } from '../../../src/features/workout-local/LocalWorkoutScreen.tsx'
 import { WorkoutHandoff } from '../../../src/features/workout-online/WorkoutHandoff.tsx'
 import { AuthError } from '../../../src/features/auth/api.ts'
+import { AuthSessionStatus } from '../../../src/features/auth/AuthSessionStatus.tsx'
 import { authIssue } from '../../../src/features/auth/controller.ts'
 import { workoutNavigationFailure, workoutPermissionFailure } from '../../../src/features/workout-online/WorkoutWorkspace.tsx'
 import { CombinationMemoProvider } from '../../../src/features/workout-online/CombinationMemo.tsx'
@@ -123,7 +124,7 @@ function WorkoutExampleView({ example, reset, onExit }: { example: WorkoutExampl
           }
           reset('reps')
         }} />
-      : offlineUnavailable ? <StatusNotice error>이 기기의 운동을 불러오지 못했어요. 연결 상태를 확인해 주세요.</StatusNotice>
+      : offlineUnavailable ? <AuthSessionStatus checking={false} busy={false} issue={authIssue(new AuthError('NETWORK'))} savedWorkoutFailed onRetry={() => {}} />
       : <LocalWorkoutScreen server={fixture.initial} settings={{ ...reviewSettings, userId: fixture.initial.userId, dataGeneration: fixture.initial.dataGeneration }} definitions={exercises} manufacturers={manufacturers} activities={activities}
         authorized={() => true} editor={controller} localOnly={localOnly} authenticated={!localOnly} assessmentApi={fixture.assessmentApi}
         onReconnect={retry} onRecheckSession={() => setHandoff(true)}

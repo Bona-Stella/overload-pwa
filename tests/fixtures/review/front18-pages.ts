@@ -14,6 +14,7 @@ import { mockSaveRoutine } from './routine-mock.ts'
 import { exercises, manufacturers, reviewHome, reviewSample, reviewToday, routineSummary, scope } from './routine-samples.ts'
 import { previewClosedPage } from './closed-records.ts'
 import { reviewSettings } from './workout-model.ts'
+import { catalogSamples } from './catalog-samples.ts'
 
 export type ReadExample = 'normal' | 'delayed' | 'failed' | 'empty'
 type RecordRefresh = 'delayed' | 'failed' | 'timeout'
@@ -190,12 +191,14 @@ export function createPageExample(initialSchedule: ReadExample = 'normal') {
     exampleOverview(period, reviewHome({ ...sample, schedule, routines }).overview!.plannedDays) })
   const placed = activeWeights(first)[0], lastApprovalAt = recent.endedAt!, leaf = { standardExerciseId: placed.standardExerciseId,
     name: placed.exerciseName, aliases: [], regionCode: 'CHEST' as const, lastApprovalAt }
+  const grown = [leaf, ...catalogSamples.filter(value => value.name !== leaf.name && value.reviewedRegionCode !== 'CARDIO').map(value => ({ standardExerciseId: value.id,
+    name: value.name, aliases: value.aliases, regionCode: value.reviewedRegionCode, primaryMuscleName: value.muscles?.[0]?.name ?? null, lastApprovalAt }))]
   const growthEnvelope = (period: GrowthPeriod, timeZone: string) => ({ ...scope, period, range: { fromDate: null, toDateExclusive: reviewToday, timeZone } })
   const growth = Object.assign(new GrowthApi(disconnected), {
-    search: (_scope: unknown, period: GrowthPeriod, zone: string, query: string, offset: number, signal: AbortSignal) =>
-      read('growthSearch', signal, () => ({ ...growthEnvelope(period, zone), query, offset, exercises: leaf.name.includes(query) ? [leaf] : [], nextOffset: null })),
-    history: (_scope: unknown, _id: string, period: GrowthPeriod, zone: string, _cursor: string | null, signal: AbortSignal) =>
-      read('growthDetails', signal, () => ({ ...growthEnvelope(period, zone), standardExerciseId: leaf.standardExerciseId,
+    search: (_scope: unknown, period: GrowthPeriod, zone: string, query: string, offset: number, signal: AbortSignal, group = 'ALL') =>
+      read('growthSearch', signal, () => ({ ...growthEnvelope(period, zone), query, offset, exercises: grown.filter(value => value.name.includes(query) && (group === 'ALL' || value.regionCode === group)), nextOffset: null })),
+    history: (_scope: unknown, id: string, period: GrowthPeriod, zone: string, _cursor: string | null, signal: AbortSignal) =>
+      read('growthDetails', signal, () => ({ ...growthEnvelope(period, zone), standardExerciseId: id,
         points: [{ id: placed.id, placementId: placed.id, routineName: first.name, previousWeightKg: '25', approvedWeightKg: '27.5',
           occurredAt: lastApprovalAt, recordedAt: lastApprovalAt, source: 'WORKOUT', sessionId: recent.id }], nextCursor: null })),
   })

@@ -500,8 +500,6 @@ async function workspaceBoundary(t, scenario) {
     await evaluate('history.back()')
     await wait(() => visible(graphMenu))
     await click(graphMenu+' button[aria-label="성장 추적"]')
-    await wait(() => visible('.growth-screen [aria-label="검색 목록 열기"]'))
-    await click('.growth-screen [aria-label="검색 목록 열기"]')
     await wait(() => visible('.growth-screen ul[aria-label="검색 결과"] li button'))
     await click('.growth-screen ul[aria-label="검색 결과"] li button')
     await wait(() => evaluate('typeof window.releaseGrowth === "function"'))

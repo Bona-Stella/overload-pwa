@@ -6,7 +6,10 @@ import { navigateBack, useScreenHistory } from '../../app/navigation.ts'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
+import { DotList } from '../../components/common-ui/DotList.tsx'
+import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
 import { releaseHistory } from '../../pwa/release-notes.ts'
+import type { ReleaseNote } from '../../pwa/release-notes.ts'
 import { InquiryDialog } from '../support/InquiryDialog.tsx'
 import { inquiries, inquiryReceived, useInquirySender } from '../support/inquiry.ts'
 import type { InquiryKind, InquirySender } from '../support/inquiry.ts'
@@ -17,6 +20,16 @@ import type { LicenseEntry } from './OpenSourceLicenses.tsx'
 import { supportFaq, supportGuide } from './support-content.ts'
 import settings from './SettingsMain.module.css'
 import styles from './SupportSettings.module.css'
+
+function ReleaseDate({ date }: { date: string }) {
+  return <time dateTime={date}>{date.replaceAll('-', '.')}</time>
+}
+
+function ReleaseNotes({ notes }: { notes: ReleaseNote[] }) {
+  return <dl className={styles.notes}>{notes.map(note => <div key={note.title}>
+    <dt>{note.title}</dt><dd>{note.items.length > 1 ? <DotList items={note.items} /> : note.items[0]}</dd>
+  </div>)}</dl>
+}
 
 type SupportDocument = '자주 묻는 질문' | '사용법' | '업데이트 내역'
 
@@ -102,20 +115,20 @@ export function SupportSettings({ onBack }: { onBack: () => void }) {
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} />
     {documentTitle && <Dialog title={documentTitle} onClose={() => setDocumentTitle(undefined)} className={styles.document}>
       <div className={styles.entries}>
-        {documentTitle === '자주 묻는 질문' && supportFaq.map(entry => <details key={entry.title}>
-          <DisclosureSummary>{entry.title}</DisclosureSummary>
-          <p>{entry.text}</p>
-        </details>)}
-        {documentTitle === '사용법' && supportGuide.map(entry => <section key={entry.title}>
-          <h3>{entry.title}</h3><p>{entry.text}</p>
-        </section>)}
-        {documentTitle === '업데이트 내역' && releaseHistory.map(release => <section key={release.version}>
-          <h3>v{release.version} <time dateTime={release.date}>{release.date}</time></h3>
-          {release.notes.map(note => <div className={styles.note} key={note.title}>
-            <h4>{note.title}</h4>
-            <ul>{note.items.map(item => <li key={item}>{item}</li>)}</ul>
-          </div>)}
-        </section>)}
+        {(documentTitle === '자주 묻는 질문' || documentTitle === '사용법') && (documentTitle === '사용법' ? supportGuide : supportFaq).map((entry, index) =>
+          <details key={entry.title} open={documentTitle === '사용법' && index === 0}>
+            <DisclosureSummary>{entry.title}</DisclosureSummary>
+            <p>{entry.text}</p>
+          </details>)}
+        {documentTitle === '업데이트 내역' && releaseHistory.map((release, index) => index === 0
+          ? <section key={release.version}>
+            <h3 className={styles.release}><span>v{release.version}</span><StatusTag kind="activity" label="최신" /><ReleaseDate date={release.date} /></h3>
+            <ReleaseNotes notes={release.notes} />
+          </section>
+          : <details key={release.version}>
+            <DisclosureSummary><span className={styles.release}><span>v{release.version}</span><ReleaseDate date={release.date} /></span></DisclosureSummary>
+            <ReleaseNotes notes={release.notes} />
+          </details>)}
       </div>
       <Button onClick={() => setDocumentTitle(undefined)}>닫기</Button>
     </Dialog>}

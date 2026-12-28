@@ -22,12 +22,16 @@ import { useReadErrorToast } from '../../components/common-ui/useReadErrorToast.
 import { useReadRecoveryToast } from '../../components/common-ui/useReadRecoveryToast.ts'
 import { RefreshButton } from '../../components/common-ui/RefreshButton.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
-import { ReadError, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
+import { ReadError, EmptyLine, EmptyState } from '../../components/common-ui/ContentFeedback.tsx'
 import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
 import statisticsStyles from './WeeklyMuscleStatistics.module.css'
 
 function PlanSubtotal({ total }: { total?: string }) {
   return <span className="analysis-subtotal">{total && '합계 ' + displayDecimal(total) + '세트'}</span>
+}
+
+function NoRows({ zeroSwitch = false }: { zeroSwitch?: boolean }) {
+  return <EmptyLine icon={<FeedbackIcon name="record" size={20} />} title="표시할 항목이 없어요" description={zeroSwitch && '0세트 포함을 켜면 모든 항목이 보여요.'} />
 }
 
 function AnalysisRows({ rows, plan, metric, showAll, recommendation }: {
@@ -48,7 +52,7 @@ function AnalysisRows({ rows, plan, metric, showAll, recommendation }: {
       {guide && <p className={planStyles.range}>권장 {guide.min}~{guide.max}세트</p>}
       {recommendation && row.recommendationBasis === 'EXCLUDED' && <p className={planStyles.range}>기능·안정성 관리 · 추천 제외</p>}
     </div>
-  })}{!visible.length && <p className="muted">표시할 항목이 없어요.</p>}</>
+  })}{!visible.length && <NoRows />}</>
 }
 
 export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelect, stateKey = 'isolated', loading = false, failure, userId, deload = false }: { data: AnalysisData | null; plan: boolean; presets?: { id: string; name: string }[]; selected?: string; onSelect?: (id: string) => void; stateKey?: string; loading?: boolean; failure?: ReactNode; userId?: string; deload?: boolean }) {
@@ -82,8 +86,7 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
     </div>
     <Card className={planStyles.distribution} aria-label="계획 세트 분포" aria-busy={loading}>
       {failure}
-      {data && tab==='muscles' && !data.muscles.some(row=>showAll || row.planned!=='0') && <p className="muted">표시할 항목이 없어요.</p>}
-      {data && tab==='groups' && !showAll && data.total === '0' && <p className="muted">표시할 항목이 없어요.</p>}
+      {data && (tab === 'muscles' ? !data.muscles.some(row => showAll || row.planned !== '0') : !showAll && data.total === '0') && <NoRows zeroSwitch={!showAll} />}
       {data && (tab==='groups'?([[data.frontBack,'전면 / 후면'],[data.ppl,'PPL'],[data.groups,'신체 부위']] as const).filter(([rows]) => showAll || rows.some(row => row.planned !== '0')).map(([rows,title])=><section className={planStyles.group} key={title}>
         <div className={`analysis-group ${planStyles.groupHeading}`}><h2>{title}</h2><hr /><PlanSubtotal total={data.total === '—' ? undefined : data.total} /></div>
         <AnalysisRows rows={rows} plan metric={metric} showAll={showAll} />
@@ -101,6 +104,7 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
   </section>
   if (!data) return null
   const achievement = weeklySetAchievement(data)
+  const hasRows = (tab === 'groups' ? [...data.frontBack, ...data.ppl, ...data.groups] : data.muscles).some(row => row.actual !== '0' || row.planned !== null)
   return <section className={`stack muscle-analysis ${planStyles.page} ${statisticsStyles.page}`} aria-label="주간 근육 통계">
     <Card className={statisticsStyles.controls}>
       <div><span className={statisticsStyles.controlLabel}>분석 기준</span><div className={planStyles.segment} aria-label="분석 기준"><Button aria-pressed={tab === 'groups'} onClick={() => setView({ ...view, tab:'groups' }, true)}>분류별</Button><Button aria-pressed={tab === 'muscles'} onClick={() => setView({ ...view, tab:'muscles' }, true)}>근육별</Button></div></div>
@@ -112,7 +116,7 @@ export function MuscleAnalysisView({ data, plan, presets = [], selected, onSelec
     </Card>
     <div className={planStyles.distributionHeading}><h2>{tab==='groups'?'분류별':'근육별'} 달성 현황</h2></div>
     <Card className={planStyles.distribution} aria-label={tab==='groups'?'분류별 달성 현황':'근육별 달성 현황'}>
-      {tab==='groups'?([[data.frontBack,'전면 / 후면'],[data.ppl,'PPL'],[data.groups,'신체 부위']] as const).map(([rows,title])=><section className={planStyles.group} key={title}>
+      {!hasRows ? <NoRows /> : tab==='groups'?([[data.frontBack,'전면 / 후면'],[data.ppl,'PPL'],[data.groups,'신체 부위']] as const).map(([rows,title])=><section className={planStyles.group} key={title}>
         <div className={`analysis-group ${planStyles.groupHeading}`}><h2>{title}</h2><hr />{metric==='sets'&&<span className="analysis-subtotal">합계 {muscleSubtotal(rows)}</span>}</div>
         <AnalysisRows rows={rows} plan={false} metric={metric} showAll={showAll} />
       </section>):Object.entries(muscleGroups).filter(([code])=>data.muscles.some(m=>m.group===code&&(m.actual !== '0' || m.planned !== null))).map(([code,label])=><section className={planStyles.group} key={code}>

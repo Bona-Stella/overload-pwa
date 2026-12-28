@@ -174,7 +174,7 @@ try {
   assert.equal(a.proxy.routineFiles.at(-1).failure, 'AFTER_BACKEND_201')
   const requestHash = a.proxy.routineFiles.at(-1).requestSha256
   await a.click('루틴 2개 가져오기', imp)
-  await readyText(a, '루틴 2개를 가져왔어요.', imp)
+  await readyText(a, '루틴 2개를 가져왔어요', imp)
   await readyText(a, '메모 0개 복원 · 기존 메모 1개 유지', imp)
   assert.equal(a.proxy.routineFiles.at(-1).requestSha256, requestHash)
   assert.equal(a.proxy.routineFiles.at(-1).status, 201)
@@ -202,7 +202,7 @@ try {
   await file(b, downloaded)
   await readyText(b, 'overload-routines.json', imp)
   await b.click('루틴 2개 가져오기', imp)
-  await readyText(b, '루틴 2개를 가져왔어요.', imp)
+  await readyText(b, '루틴 2개를 가져왔어요', imp)
   await readyText(b, '루틴만 가져왔어요.', imp)
   assert.equal((await api(b, 'GET', memoPath, 200)).text, null)
   assert.equal((await api(b, 'GET', root, 200)).routines.length, 2)

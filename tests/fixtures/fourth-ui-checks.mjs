@@ -94,7 +94,10 @@ export async function verifyFourthUi({go,title,click,set,evaluate,send,wait,widt
  await wait(()=>evaluate('!!document.querySelector(".record-statistics-body")'),'normal query')
  for(const w of [320,375,390,430]){await capture('fourth-activity-month','react',w)}
  await tab('기록');await click('성장 추적 ›');await title('성장 추적')
- assert.equal(await evaluate('document.querySelector(".search-selected")'),null);assert.match(await evaluate('document.querySelector(".record-search input").value'),/벤치/)
+ assert.equal(await evaluate('document.querySelector(".record-search").dataset.searchState'),'EDITING','the exercise list opens with the screen')
+ await click('검색 닫기','.search-disclosure');assert.match(await body(),/분석할 운동을 선택해 주세요/)
+ await click('검색 목록 열기','.search-disclosure');await evaluate('document.querySelector(".record-search li button").click()')
+ await wait(()=>evaluate('!!document.querySelector(".growth-graph")'),'chosen growth exercise');assert.match(await evaluate('document.querySelector(".record-search input").value'),/벤치/)
  for(const w of [320,375,390,430])await capture('fourth-growth','react',w)
  const fonts=await evaluate('(()=>{const root=document.querySelector(".app-shell"),family=getComputedStyle(root).fontFamily;return[...root.querySelectorAll("h1,h2,h3,p,button,input,select,label,svg text")].filter(e=>e.getClientRects().length&&getComputedStyle(e).fontFamily!==family).map(e=>({tag:e.tagName,font:getComputedStyle(e).fontFamily,text:e.textContent.slice(0,30)}))})()')
  assert.deepEqual(fonts,[])

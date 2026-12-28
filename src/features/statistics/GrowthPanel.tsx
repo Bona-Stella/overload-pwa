@@ -29,6 +29,7 @@ import { boundaryError, readAccessDenied } from '../home/load.ts'
 import { dateInZone } from '../home/model.ts'
 import { StatisticsWait } from './StatisticsWait.tsx'
 import styles from './Growth.module.css'
+import catalog from '../workout-online/PublicCatalog.module.css'
 
 type Context = { api: GrowthApi; scope: Scope; period: GrowthPeriod; zone: string; today: string; refreshKey: string; onInvalid: (error: unknown) => void; onOpen: (id: string) => void }
 const amount = (text: string) => { const [whole, part = ''] = text.split('.'); return BigInt(whole) * 1000000n + BigInt(part.padEnd(6, '0')) }
@@ -120,7 +121,7 @@ export function GrowthGraph({ points, zone }: { points: GrowthPoint[]; zone: str
       {points.length ? <RecordChart data={data} kind="line" unit="kg" label={points[0]?.loadSemantics === 'ASSISTANCE' ? '승인 보조 중량 변화' : '승인 중량 변화'} timeZone={zone}
         selectedId={selected?.id} onPointSelect={select} onPointPreview={id => {
           if (!selection || !groups.get(id)?.includes(selection)) select(id)
-        }} /> : <EmptyState embedded icon={<FeedbackIcon name="record" size={24} />} title="선택한 기간에 첫 운동이나 승인 중량 변경 기록이 없어요" />}
+        }} /> : <EmptyState embedded icon={<FeedbackIcon name="record" size={24} />} title="이 기간에는 승인 중량 변경 기록이 없어요" description="다른 기간을 선택해 보세요." />}
     </div>
     {selected && <div className={styles.chartSelection} aria-label="선택한 승인 기록">
       <div className={styles.selectionFacts} aria-live="polite">
@@ -136,15 +137,15 @@ export function GrowthGraph({ points, zone }: { points: GrowthPoint[]; zone: str
     </div>}
   </>
 }
-function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context }: Context & { query: string; onQuery:(value:string)=>void; selected?:string; onClear:()=>void; onSelect: (value: GrowthExercise) => void }) {
-  const { api, scope, period, zone, today, onInvalid, refreshKey } = context
+/** Any period: the period is chosen after the exercise, so the list must not hide older ones. */
+function SearchResults({ query, onQuery, selected, onClear, onSelect, searchOpen, setSearchOpen, ...context }: Omit<Context, 'period'> & { searchOpen: boolean; setSearchOpen: (open: boolean) => void; query: string; onQuery:(value:string)=>void; selected?:string; onClear:()=>void; onSelect: (value: GrowthExercise) => void }) {
+  const { api, scope, zone, today, onInvalid, refreshKey } = context
   const { userId, dataGeneration } = scope
   const [tag, setTag] = useState('ALL')
-  const [searchOpen, setSearchOpen] = useState(false)
   const [retry, retrySearch] = useState(0)
   const [retrying, setRetrying] = useState<{ key: string; attempt: number }>()
   const term = query.trim()
-  const searchContext = JSON.stringify([userId, dataGeneration, period, zone, today])
+  const searchContext = JSON.stringify([userId, dataGeneration, zone, today])
   const queryKey = JSON.stringify([searchContext, refreshKey, term, tag])
   const { retained, current, publishPage, clearPages } = useSearchPages<{ key: string; rows: GrowthExercise[]; next: number | null }>(searchContext, queryKey)
   const [failure, setFailure] = useState<{ key: string; message: string; offset?: number }>()
@@ -160,7 +161,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
     if (currentKey) return () => flight.current?.abort()
     const abort = new AbortController()
     flight.current = abort
-    void readWithDeadline(abort.signal, signal => api.search({ userId, dataGeneration }, period, zone, term, 0, signal, tag))
+    void readWithDeadline(abort.signal, signal => api.search({ userId, dataGeneration }, 'all', zone, term, 0, signal, tag))
       .then(result => {
         if (abort.signal.aborted) return
         publishPage({ key: queryKey, rows: result.exercises, next: result.nextOffset })
@@ -175,7 +176,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
         setRetrying(value => value?.key === queryKey && value.attempt === retry ? undefined : value)
       })
     return () => { abort.abort(); flight.current?.abort() }
-  }, [api, userId, dataGeneration, period, zone, term, searchOpen, tag, queryKey, currentKey, retry, publishPage, clearPages])
+  }, [api, userId, dataGeneration, zone, term, searchOpen, tag, queryKey, currentKey, retry, publishPage, clearPages])
 
   const closeSearch = () => { flight.current?.abort(); setSearchOpen(false) }
   async function more() {
@@ -186,7 +187,7 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
     flight.current = abort
     setPaging(request)
     try {
-      const result = await readWithDeadline(abort.signal, signal => api.search(scope, period, zone, term, offset, signal, tag))
+      const result = await readWithDeadline(abort.signal, signal => api.search(scope, 'all', zone, term, offset, signal, tag))
       if (abort.signal.aborted) return
       const rows = [...new Map([...current.rows, ...result.exercises].map(row => [row.standardExerciseId, row])).values()]
       publishPage({ ...current, rows, next: result.nextOffset })
@@ -206,11 +207,11 @@ function SearchResults({ query, onQuery, selected, onClear, onSelect, ...context
   const feedback = useReadErrorToast(searchOpen && retained && !retryBusy && !moreBusy ? issue?.message : null)
   const recovery = useReadRecoveryToast(searchOpen ? queryKey : null, retryBusy || moreBusy ? 'pending' : issue ? 'failed' : current ? 'ready' : 'pending')
   return <div className="stack"><SearchList tags={{label:'운동 부위',options:[{id:'ALL',name:'전체'},...Object.entries(catalogGroups).map(([id,g])=>({id,name:g.label}))],selected:tag,onSelect:setTag}}
-    onSearchOpenChange={setSearchOpen} onCloseSearch={closeSearch} query={query} onQuery={onQuery} selected={selected}
+    defaultOpen onSearchOpenChange={setSearchOpen} onCloseSearch={closeSearch} query={query} onQuery={onQuery} selected={selected}
     onClear={() => { closeSearch(); onClear() }} label="과거 운동 검색" issue={issue?.message}
     emptyConfirmed={!!retained} loading={!retained && !issue} resultsPending={!current}
     options={rows.map(exercise => ({ id: exercise.standardExerciseId, exerciseId: exercise.standardExerciseId, ...recordExerciseOption(exercise) }))}
-    emptyTitle="선택 기간에 첫 운동이나 승인 기록이 있는 운동이 없어요"
+    emptyTitle={term || tag !== 'ALL' ? undefined : '아직 기록이 있는 운동이 없어요'}
     onSelect={id=>{const row=current?.rows.find(e=>e.standardExerciseId===id);if(row){closeSearch();onSelect(row)}}}
     resultsFooter={issue
       ? <RefreshButton appearance={rows.length ? 'refresh' : 'retry'} loading={retryBusy || moreBusy} failure={!rows.length ? issue.message : null} onRefresh={() => recovery.retry(() => {
@@ -340,23 +341,37 @@ function Selected({ exercise, api, scope, period, zone, today, refreshKey, onInv
     <Toast toast={feedback.toast ?? recovery.toast} onDismiss={feedback.toast ? feedback.dismiss : recovery.dismiss} bottomClearance="var(--tabs-height, 56px)" />
   </>
 }
-export function GrowthPanel({ api, scope, refreshKey, onInvalid, onOpen, onBack, backLabel, clock = new Date() }: Omit<Context, 'period' | 'zone' | 'today'> & { onBack?: () => void; backLabel?: string; clock?: Date }) {
-  const preview=useRecordPreview()
-  const [period, setPeriod] = useState<GrowthPeriod>('3'), [query, setQuery] = useState(''), [selected, setSelected] = useState<GrowthExercise | null>(null)
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
-  const controls=<GrowthPeriods period={period} onChange={setPeriod} />
-  const context = { api, scope, period, zone, today: dateInZone(clock, zone), onInvalid, onOpen, refreshKey }
-  const key = [scope.userId, scope.dataGeneration].join(':')
-  return <div className={`stack growth-screen ${styles.screen}`}>
+type GrowthScreen = { onBack?: () => void; backLabel?: string }
+
+export function GrowthPanel({ onOpen, ...props }: Omit<Context, 'period' | 'zone' | 'today'> & GrowthScreen & { clock?: Date }) {
+  const preview = useRecordPreview()
+  return preview ? <PreviewGrowth data={preview} onOpen={onOpen} onBack={props.onBack} backLabel={props.backLabel} /> : <ServerGrowth {...props} onOpen={onOpen} />
+}
+
+/** The list opens with the screen and fills it until an exercise is chosen. Closing it without a choice leaves the empty card. */
+function GrowthFrame({ searchOpen, chosen, search, onBack, backLabel, children }: GrowthScreen & { searchOpen: boolean; chosen: boolean; search: ReactNode; children: ReactNode }) {
+  const choosing = searchOpen && !chosen
+  return <div className={`stack growth-screen ${styles.screen}${choosing ? ' ' + catalog.catalogList : ''}`}>
     <RecordSubpageHeader title="성장 추적" onBack={onBack} backLabel={backLabel} />
-    {preview?<PreviewGrowth data={preview} onOpen={onOpen} />:<>
-      <Card className={styles.searchCard}><h2>분석할 운동</h2><SearchResults key={key} {...context} query={query} onQuery={setQuery} selected={selected?.name} onClear={()=>{setSelected(null);setQuery('')}} onSelect={value=>{setSelected(value);setQuery('')}} /></Card>
-      {selected?<Selected key={JSON.stringify([key, selected.standardExerciseId, zone])} {...context} exercise={selected} onPeriod={setPeriod} />:<GrowthAnalysis controls={controls} zone={zone}><EmptyState embedded icon={<FeedbackIcon name="search" size={24} />} title="분석할 운동을 선택해 주세요" /></GrowthAnalysis>}
-    </>}
+    <Card className={choosing ? `${styles.searchCard} ${catalog.catalogCard}` : styles.searchCard}><h2>분석할 운동</h2>{search}</Card>
+    {chosen ? children : !searchOpen && <EmptyState icon={<FeedbackIcon name="search" size={24} />} title="분석할 운동을 선택해 주세요" description="첫 기록과 승인한 중량의 변화를 보여드려요." />}
   </div>
 }
 
-function PreviewGrowth({ data, onOpen }: { data:RecordPreviewData; onOpen:(id:string)=>void }) {
+function ServerGrowth({ api, scope, refreshKey, onInvalid, onOpen, onBack, backLabel, clock = new Date() }: Omit<Context, 'period' | 'zone' | 'today'> & GrowthScreen & { clock?: Date }) {
+  const [period, setPeriod] = useState<GrowthPeriod>('3'), [query, setQuery] = useState(''), [selected, setSelected] = useState<GrowthExercise | null>(null)
+  const [searchOpen, setSearchOpen] = useState(true)
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const context = { api, scope, period, zone, today: dateInZone(clock, zone), onInvalid, onOpen, refreshKey }
+  const key = [scope.userId, scope.dataGeneration].join(':')
+  return <GrowthFrame searchOpen={searchOpen} chosen={!!selected} onBack={onBack} backLabel={backLabel}
+    search={<SearchResults key={key} {...context} searchOpen={searchOpen} setSearchOpen={setSearchOpen} query={query} onQuery={setQuery} selected={selected?.name}
+      onClear={()=>{setSelected(null);setQuery('')}} onSelect={value=>{setSelected(value);setQuery('')}} />}>
+    {selected && <Selected key={JSON.stringify([key, selected.standardExerciseId, zone])} {...context} exercise={selected} onPeriod={setPeriod} />}
+  </GrowthFrame>
+}
+
+function PreviewGrowth({ data, onOpen, ...screen }: GrowthScreen & { data:RecordPreviewData; onOpen:(id:string)=>void }) {
  const [tag,setTag]=useState('ALL')
  const [period,setPeriod]=useState<GrowthPeriod>('3'),[query,setQuery]=useState('')
  const from=(()=>{
@@ -366,7 +381,7 @@ function PreviewGrowth({ data, onOpen }: { data:RecordPreviewData; onOpen:(id:st
   d.setUTCDate(Math.min(day,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()))
   return d.toISOString().slice(0,10)
  })()
- const [selected,setSelected]=useState(()=>data.growthCandidates('3','','ALL')[0]?.id??'')
+ const [selected,setSelected]=useState(''),[searchOpen,setSearchOpen]=useState(true)
  const exercise=data.definitions.find(e=>e.id===selected)
  const rows=data.growth.filter(p=>p.exerciseId===selected&&p.date>=from)
  const points: GrowthPoint[] = rows.toReversed().map(p => ({
@@ -375,18 +390,18 @@ function PreviewGrowth({ data, onOpen }: { data:RecordPreviewData; onOpen:(id:st
    approvedWeightKg: p.kg, previousWeightKg: p.previousKg, occurredAt: p.date + 'T10:00:00Z',
    recordedAt: p.date + 'T10:00:00Z', source: 'WORKOUT', sessionId: p.sessionId,
  }))
- const candidates=data.growthCandidates(period,query,tag as CatalogGroup|'ALL')
- return <>
-  <Card className={styles.searchCard}><h2>분석할 운동</h2><SearchList tags={{label:'운동 부위',options:[{id:'ALL',name:'전체'},...Object.entries(catalogGroups).map(([id,g])=>({id,name:g.label}))],selected:tag,onSelect:tag=>{setTag(tag);setSelected('');setQuery('')}}} query={query} onQuery={setQuery} selected={exercise?.name} label="과거 운동 검색" options={candidates.map(exercise => ({ id: exercise.id, exerciseId: exercise.id, ...recordExerciseOption({
+ const candidates=data.growthCandidates('all',query,tag as CatalogGroup|'ALL')
+ return <GrowthFrame {...screen} searchOpen={searchOpen} chosen={!!exercise}
+  search={<SearchList tags={{label:'운동 부위',options:[{id:'ALL',name:'전체'},...Object.entries(catalogGroups).map(([id,g])=>({id,name:g.label}))],selected:tag,onSelect:setTag}} defaultOpen onSearchOpenChange={setSearchOpen} query={query} onQuery={setQuery} selected={exercise?.name} label="과거 운동 검색" options={candidates.map(exercise => ({ id: exercise.id, exerciseId: exercise.id, ...recordExerciseOption({
       name: exercise.name, regionCode: exercise.reviewedRegionCode,
       primaryMuscleName: exercise.muscles?.find(muscle => muscle.id === exercise.firstPrimaryMuscleId)?.name,
-    }) }))} onSelect={id=>{setSelected(id);setQuery('')}} onClear={()=>{setQuery('');setSelected('')}} /></Card>
+    }) }))} onSelect={id=>{setSelected(id);setQuery('')}} onClear={()=>{setQuery('');setSelected('')}} />}>
   <GrowthAnalysis controls={<GrowthPeriods period={period} onChange={setPeriod} />} points={points} zone="Asia/Seoul">
     <GrowthChartSection key={selected} points={points} zone="Asia/Seoul" />
   </GrowthAnalysis>
-  <GrowthHistoryCard points={points} name={exercise?.name??'운동'} zone="Asia/Seoul" onOpen={onOpen} />
+  <GrowthHistoryCard points={points} name={exercise?.name ?? ''} zone="Asia/Seoul" onOpen={onOpen} />
   <p className="muted small">UI 검토 · 합성 승인 이력 · 실제 API와 영구 저장에 연결하지 않아요.</p>
- </>
+ </GrowthFrame>
 }
 
 function eventTime(occurredAt: string, zone: string, hoursOnly = false) {

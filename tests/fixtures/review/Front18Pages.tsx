@@ -170,7 +170,7 @@ function PageExampleView({ page, openWorkout, onBack, homeRefresh, initialSchedu
       {page === 'home' && <p>시작 상태를 선택한 뒤 홈에서 ‘운동 시작’을 눌러 보세요.</p>}
       {page === 'routine' && <p>저장 오류는 편집 화면에서 이름을 바꾸고 저장해 확인해요.</p>}
       {page === 'schedule' && <p>저장 상태를 선택한 뒤 일정 편집 화면에서 요일 배정을 바꾸고 저장하세요. 최신 일정 확인 전 변경사항을 버릴지 선택할 수 있어요.</p>}
-      {page === 'growth' && <p>검색 오류는 검색창을 열고, 기간 오류는 운동을 선택한 뒤 기간을 바꿔 확인하세요.</p>}
+      {page === 'growth' && <p>검색 오류는 바로, 기간 오류는 운동을 선택한 뒤 기간을 바꿔 확인하세요.</p>}
       {page === 'records' && <p>기록 조회 실패를 선택한 다음 원하는 새로고침 상태를 예약하고 화면의 ‘새로고침’을 누르세요.</p>}
       {page === 'rest' && <p>저장 상태를 선택한 뒤 휴식 시간을 바꾸고 ‘변경 사항 저장’을 누르세요.</p>}
     </details>

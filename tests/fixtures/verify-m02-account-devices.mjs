@@ -130,21 +130,12 @@ try {
   await currentEnvironment(b, 'STANDALONE')
   await shot(b, 'account')
   await b.click('로그인된 기기 관리')
-  await waitFor(() => contains(b, '현재 운동은 읽기 전용', devicePage), 'editing device matches live login membership')
-  assert(await contains(b, '운동 진행 중', devicePage))
+  await waitFor(() => contains(b, '다른 기기에서 운동 중이라 보기만 할 수 있어요.', devicePage), 'editing device matches live login membership')
   assert(await contains(b, '일반 브라우저', devicePage))
   assert(await contains(b, '설치형 PWA', devicePage))
-  const actionStyle = await b.evaluate(`(() => {
-    const buttons = [...document.querySelectorAll('button')]
-    const read = label => {
-      const button = buttons.find(item => item.textContent.trim() === label)
-      const css = getComputedStyle(button)
-      return [css.borderTopColor, css.borderTopWidth, button.getBoundingClientRect().height]
-    }
-    return ['다른 기기 모두 로그아웃', '모든 기기에서 로그아웃', '이 기기 로그아웃'].map(read)
-  })()`)
-  assert.equal(new Set(actionStyle.map(style => style[0])).size, 3)
-  assert(actionStyle.every(style => style[1] === '1px' && style[2] === actionStyle[0][2]))
+  const actions = await b.evaluate(`['모두 로그아웃', '모든 기기에서 로그아웃', '로그아웃'].map(label =>
+    [...document.querySelectorAll('button')].find(item => item.textContent.trim() === label)?.getBoundingClientRect().height)`)
+  assert(actions.every(height => height >= 44))
   await shot(b, 'devices')
   await openHandoff(b)
   await waitFor(() => contains(b, 'iOS', screen), 'editor operating system')

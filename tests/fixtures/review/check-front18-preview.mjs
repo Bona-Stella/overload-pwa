@@ -527,7 +527,6 @@ export async function checkFront18Preview({ click, evaluate, send, waitFor, moda
     await click('설정으로 돌아가기')
     await click('성장 추적 검색·기간 변경')
     await click('검색 실패')
-    await click('검색 목록 열기')
     await fresh('성장 추적 검색 실패', '.record-search [data-refresh]')
     await click('기간·배치 조회 실패')
     await waitFor(() => evaluate(`(() => {

@@ -40,11 +40,11 @@ export function candidateStability({ performed, growth, hold, release, response,
   }
   const candidateReads = (from, path) => requests.slice(from).filter(request => request.path === path).map(row => new URLSearchParams(row.query))
 
-  async function verify(name, path, updatedName) {
+  async function verify(name, path, updatedName, open) {
     const first = hold(path)
     const start = requests.length
     const cold = await sample(async () => {
-      await tap('검색 목록 열기')
+      await open()
       await until(() => first.length === 1, 'first candidate read')
       await flush()
       check(name + ' pending first read has no fake result', [readFrame().busy, readFrame().empty], [true, false])
@@ -177,7 +177,8 @@ export function candidateStability({ performed, growth, hold, release, response,
   }
 
   return [
-    () => verify('F-60', performed, '1차 벤치프레스'),
-    async () => { await tap('성장 후보 검증'); await verify('F-61', growth, '2차 벤치프레스') },
+    () => verify('F-60', performed, '1차 벤치프레스', () => tap('검색 목록 열기')),
+    // The growth screen opens its list by itself.
+    () => verify('F-61', growth, '2차 벤치프레스', () => tap('성장 후보 검증')),
   ]
 }

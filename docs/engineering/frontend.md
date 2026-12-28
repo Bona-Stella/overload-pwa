@@ -3453,3 +3453,14 @@ IndexedDB/ACK/writerEpoch/dataGeneration/타 기기 읽기 전용과 개발용 �
 - [`DisclosureSummary`](../../src/components/common-ui/DisclosureSummary.tsx)를 자주 묻는 질문·추가 목표·제거한 종목 복원에, [`ValueRows`](../../src/components/common-ui/ValueRows.tsx)를 저장하지 못한 운동·루틴 승인·주간 일정 변경 확인에 적용했다.
 
 화면 Preview의 운동·루틴·기록·고객지원 88개 상황과 관련 단위·Chromium 검사를 확인했다. 320·390px에서 레이블이 한 줄로 들어간다. iPhone 실기기는 확인하지 않았다.
+
+**완료·빈 화면·문서·통계·기기 화면 정리 · 2026-12-28**
+
+[결정](../product/Overload_UI_Decision_Log_v0.9.md#plain-guide-decision)과 [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#plain-guide-visual)을 적용했다. 서버 계약과 로컬 저장 구조는 바꾸지 않았다.
+
+- [`ContentFeedback`](../../src/components/common-ui/ContentFeedback.tsx)의 `EmptyLine`은 한 구역만 비었을 때, `DoneMessage`는 완료 결과에, `ReadError`는 조회 실패에 쓴다. 본문의 문서 이동은 [`NoticeLink`](../../src/components/common-ui/NoticeButton.tsx), 점 목록은 [`DotList`](../../src/components/common-ui/DotList.tsx)를 쓴다.
+- 공지와 약관은 [`LegalScreen`](../../src/features/auth/LegalScreen.tsx)의 같은 해석기로 원문을 읽는다. 공지는 `NoticeBody`, 약관·처리방침은 `LegalBody`가 그린다. 표는 어느 열도 생략하지 않는다.
+- [`GrowthPanel`](../../src/features/statistics/GrowthPanel.tsx)은 후보를 `period=all`로 조회한다. 기간 세그먼트는 종목을 고른 뒤 이력 조회에만 쓴다.
+- 로그인된 기기는 목록을 불러온 뒤에만 로그아웃을 제공한다. 현재 기기를 확인할 수 없으면 `모두 로그아웃`을 그리지 않는다. [기기 연동](authentication.md#로그인-기기와-미전송-보호)
+
+화면 Preview의 전체 상황과 관련 단위·Chromium 검사를 확인했다. 바뀐 화면은 320·390px에서 넘치지 않는다. Spring 서버가 필요한 검사 스크립트는 새 문구에 맞게 고쳤으나 실행하지 않았고, iPhone 실기기는 확인하지 않았다.

@@ -52,10 +52,27 @@ export function EmptyState({ icon, title, description, action, embedded = false,
   </section>
 }
 
+/** One empty section among others that still have content. */
+export function EmptyLine({ icon, title, description }: { icon: ReactNode; title: string; description?: ReactNode }) {
+  return <div className={styles.messageLine} data-content-state="empty">
+    <span aria-hidden="true">{icon}</span>
+    <div><p>{title}</p>{description && <small>{description}</small>}</div>
+  </div>
+}
+
+/** The finished result of an action, at the top of its card. */
+export function DoneMessage({ title, children }: { title: string; children?: ReactNode }) {
+  return <div className={`${styles.messageLine} ${styles.done}`} role="status">
+    <FeedbackIcon name="check" size={22} />
+    <div><h2>{title}</h2>{children}</div>
+  </div>
+}
+
 /** A failed first read: one line under a section's own heading, or a centred message when the whole screen is empty. */
-export function ReadError({ layout = 'section', title = '불러오지 못했어요', details, action, children }: {
+export function ReadError({ layout = 'section', title = '불러오지 못했어요', description, details, action, children }: {
   layout?: 'section' | 'page'
   title?: string
+  description?: ReactNode
   details?: ErrorDetailsData
   action?: ReactNode
   children?: ReactNode
@@ -64,13 +81,14 @@ export function ReadError({ layout = 'section', title = '불러오지 못했어�
   return layout === 'section'
     ? <>
       <div className={styles.readErrorSection} data-content-state="error">
-        <FeedbackIcon name="critical" /><p role="alert">{message}</p><ErrorDetails details={details} />{action}
+        <FeedbackIcon name="critical" /><p role="alert">{message}</p>{description && <small>{description}</small>}<ErrorDetails details={details} />{action}
       </div>
       {children}
     </>
     : <section className={styles.readErrorPage} data-content-state="error">
       <span className={styles.readErrorBadge} aria-hidden="true"><FeedbackIcon name="critical" size={20} /></span>
       <h2 role="alert">{message}</h2>
+      {description && <p>{description}</p>}
       <div className={styles.readErrorActions}>{action}<ErrorDetails details={details} /></div>
       {children}
     </section>
