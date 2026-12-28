@@ -592,7 +592,8 @@ export function AuthApp() {
         const clear = () => sameAuthScope() && !before.pending
           && (!before.accountOpen || !cooperative && pwaSnapshot().kind === 'required') && !processingLogout.current
           && !navigationPending.current && (resume || !localExitGuard.current) && !restExitGuard.current && !reloading.current && !routineEditor
-          && (!cooperative || !focused && !before.challenge
+          // An open guide is not saved until it closes, so an optional release waits for it.
+          && (!cooperative || !focused && !before.challenge && !document.querySelector('[data-example]')
             && !Array.from(document.querySelectorAll<HTMLInputElement>('#auth-email, #auth-code')).some(input => input.value))
           && !document.querySelector('dialog[open]:not(:has([data-app-update-action]))')
         try {

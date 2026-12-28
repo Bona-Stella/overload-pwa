@@ -63,7 +63,8 @@ function load(session: GuideAccountSession, kind: GuideKind) {
 // A tab opens from memory, faster than any request. Its guide must already be here when it is pressed.
 function preloadTabs(session: GuideAccountSession) {
   for (const kind of ['routine', 'records'] as const) {
-    if (session.unseen(kind)) void load(session, kind).catch(() => {})
+    // Losing an early download is not a failed guide. Opening it tries again.
+    if (session.unseen(kind)) void prepareGuide(kind).catch(() => {})
   }
 }
 
@@ -297,7 +298,7 @@ export function useGuides(input: Inputs): GuideControls {
     if (choice?.key !== plan.current?.key) { click.current?.(); click.current = null; setCue(undefined) }
     plan.current = choice
     if (choice && session && safe && normal && root && tab === 'home' && !session.suppressed('workout')) {
-      void load(session, 'workout').catch(() => {})
+      void prepareGuide('workout').catch(() => {})
     }
   }, [session, safe, normal, root, tab])
   const start = (routine: Routine, proceed: () => Promise<void>) => {

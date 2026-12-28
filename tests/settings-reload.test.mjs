@@ -111,6 +111,8 @@ test('PWA switches once when controllerchange arrives without the cooperative co
   t => runSettingsBrowser(t, 'auto-lost-commit'))
 test('PWA defers an optional update until the protected START request is resolved', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-protected'))
+test('PWA keeps an open guide, updates after it closes and survives a missing guide file', { timeout: 90_000 },
+  t => runSettingsBrowser(t, 'auto-guide'))
 test('PWA recovers from the normal URL when the cached old document was removed', { timeout: 90_000 },
   t => runSettingsBrowser(t, 'auto-missing-document'))
 test('PWA recovers from the normal URL when the old entry script is unavailable', { timeout: 90_000 },
@@ -197,6 +199,8 @@ async function runSettingsBrowser(t, mode = 'reload') {
   let serverGeneration = mode === 'startup-generation' || restoredServer ? '0' : undefined
   let generationFailure = false
   let releaseUnavailable = false
+  const guideStates = { home: 'COMPLETED', routine: 'UNSEEN', workout: 'COMPLETED', records: 'UNSEEN' }, guideEnds = []
+  let guideFileMissing = false, missingGuideReads = 0
   let startupSessionFailures = 0
   let releaseReads = 0
   let recoveryReads = 0
@@ -311,6 +315,15 @@ async function runSettingsBrowser(t, mode = 'reload') {
           startupSessionFailures--
           return res.writeHead(503, { 'content-type': 'application/json' }).end('{"code":"TEMPORARILY_UNAVAILABLE"}')
         }
+      }
+      if (mode === 'auto-guide' && path === api + 'guide-states') {
+        const end = req.method === 'PATCH' ? JSON.parse(Buffer.concat(await Array.fromAsync(req)).toString('utf8')) : null
+        if (end) {
+          guideEnds.push(end.guide + ' ' + end.state)
+          guideStates[end.guide] = end.state
+        }
+        return res.writeHead(200, { 'content-type': 'application/json' })
+          .end(JSON.stringify({ userId: scope.userId, states: guideStates, ...(end && { showReplayHint: false }) }))
       }
       if (path === api + 'app-version') {
         if (mode === 'startup-version') await delay(400)
@@ -616,6 +629,10 @@ async function runSettingsBrowser(t, mode = 'reload') {
         .end('<!doctype html><title>Overload · Common UI Preview</title>')
     }
     if (path.endsWith('.js') && path.startsWith('/assets/')) await gates.get('app')?.promise
+    if (guideFileMissing && /^\/assets\/(Home|Records)Example/.test(path)) {
+      missingGuideReads++
+      return res.writeHead(404).end()
+    }
     const file = path === '/' || path === '/auth/failed' || updateMode && path === '/account' ? '/index.html' : path
     try {
       let bytes = await readFile(join(served, file))
@@ -1524,6 +1541,67 @@ async function runSettingsBrowser(t, mode = 'reload') {
         await until(() => evaluate(`document.querySelector('meta[name=overload-release]')?.content === 'v${lastVersion}'`), 'the second release is running')
         assert.deepEqual({ lazyScreen, usableWhileDownloading, unchangedFontDownloads, shells: await shells() },
           { lazyScreen: 'latest', usableWhileDownloading: true, unchangedFontDownloads: 0, shells: 2 })
+        return
+      }
+
+      if (mode === 'auto-guide') {
+        const guideStep = () => evaluate("document.querySelector('[data-guide-step]')?.dataset.guideStep")
+        const recheck = () => evaluate(`(() => {
+          const now = Date.now
+          Date.now = () => now() + 61_000
+          try { window.dispatchEvent(new Event('focus')) }
+          finally { Date.now = now }
+        })()`)
+        await button('루틴', 'nav')
+        await until(async () => await guideStep() === '1', 'the routine guide opens with its tab')
+        const before = await evaluate('performance.timeOrigin'), reads = releaseReads
+        served = nextDirectory
+        latestVersion = nextVersion
+        guideFileMissing = true
+        await recheck()
+        await until(() => releaseReads > reads, 'the open app checks the new release')
+        await delay(4000)
+        assert.equal(await evaluate('performance.timeOrigin'), before, 'the app is not reopened under the guide')
+        assert.equal(await guideStep(), '1', 'the guide stays open during the version check')
+        await evaluate("document.querySelector('[data-guide-skip]').click()")
+        await afterNavigation(before)
+        await until(() => evaluate(`document.querySelector('meta[name=overload-release]')?.content === 'v${nextVersion}'`), 'the release is applied after the guide closes')
+        await ready()
+        assert.deepEqual(guideEnds, ['routine SKIPPED'], 'the closed guide is saved once')
+
+        await button('기록', 'nav')
+        await until(() => evaluate(`document.querySelector('nav [aria-current=page]')?.dataset.tab === 'history'`), 'the records tab opens without its guide file')
+        await delay(600)
+        assert.equal(await guideStep(), undefined)
+        assert.equal(await evaluate("!!document.querySelector('nav').closest('[inert]')"), false)
+        await openSettings()
+        await button('사용 가이드')
+        await button('첫 운동 시작하기')
+        await until(() => evaluate(`[...document.querySelectorAll('main button')].some(node => node.checkVisibility() && node.textContent.trim() === '다시 시도')`), 'Settings offers a retry for the missing file')
+        guideFileMissing = false
+        await button('다시 시도')
+        await until(async () => await guideStep() === '1', 'the guide opens once its file is available')
+        await evaluate("document.querySelector('[data-guide-skip]').click()")
+        await until(async () => await guideStep() === undefined, 'the guide returns to its Settings list')
+        await evaluate('history.back()')
+        await openSettings()
+        await verifyLatest()
+
+        guideFileMissing = true
+        const missing = missingGuideReads
+        await refresh()
+        await until(() => missingGuideReads > missing, 'the early download of the records guide is lost')
+        await delay(300)
+        guideFileMissing = false
+        await button('기록', 'nav')
+        await until(() => evaluate(`document.querySelector('nav [aria-current=page]')?.dataset.tab === 'history'`), 'the records tab opens')
+        await delay(600)
+        if (!await guideStep()) {
+          await button('홈', 'nav')
+          await until(() => evaluate(`document.querySelector('nav [aria-current=page]')?.dataset.tab === 'home'`), 'back on Home')
+          await button('기록', 'nav')
+        }
+        await until(async () => await guideStep() === '1', 'a lost early download does not turn the guide off')
         return
       }
 
