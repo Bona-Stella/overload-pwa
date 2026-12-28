@@ -61,7 +61,7 @@ export async function verifyFifthUi({go,title,click,set,evaluate,send,wait,width
  await wait(() => evaluate('!!document.querySelector(".record-calendar-grid small[data-state=complete]")'), 'calendar publishes completed-day markers')
  const marks=await evaluate('[...document.querySelectorAll(".record-calendar-grid small[data-state=complete]")].map(e=>({text:e.querySelector("svg")?.dataset.glyph,color:getComputedStyle(e).color}))')
  assert(marks.length>0);assert(marks.every(m=>m.text==='check'&&m.color==='rgb(116, 166, 138)'))
- await click('닫기');assert.doesNotMatch(await body(),/선택 기간 갱신 중/)
+ await byLabel('닫기');assert.doesNotMatch(await body(),/선택 기간 갱신 중/)
  await tab('기록');await click('주간 근육 계획 ›');await title('주간 근육 계획');await click('근육별')
  const planSwitch = label => 'button[role="switch"][aria-label="' + label + '"]'
  const includeZero = planSwitch('0세트 포함'), recommendGrowth = planSwitch('근성장 추천')

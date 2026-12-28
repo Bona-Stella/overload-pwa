@@ -41,7 +41,7 @@ import type { RecentCardio, RecentPerformance, Suggestions } from '../workout-on
 import { suggestedWeight } from '../workout-online/recent-performance.ts'
 import { draftSaveFailed, saveMessages, workoutSaveLocations, workoutSaveStatus } from './save-status.ts'
 import { FootNote, SaveLocations, SaveNote } from '../workout-flow/SaveStatus.tsx'
-import { FeedbackIcon } from '../../components/common-ui/FeedbackIcon.tsx'
+import { DialogClose } from '../../components/Dialog.tsx'
 import { WorkoutActionError } from './action-error.ts'
 import type { WorkoutActionFailure } from './action-error.ts'
 import { cardioCompletionInput, setCompletionInput } from './completion-input.ts'
@@ -668,7 +668,7 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
       onDataStatusDetails={() => setSaveDetailsOpen(open => !open)}
       saveDetails={saveDetailsOpen && <section className={styles.saveStatus} aria-label="데이터 저장 상태">
         <div className={styles.saveHeading}><h2>데이터 저장 상태</h2>
-          <button type="button" className="quiet icon-button" aria-label="닫기" onClick={() => setSaveDetailsOpen(false)}><FeedbackIcon name="close" /></button></div>
+          <DialogClose onClick={() => setSaveDetailsOpen(false)} /></div>
         <SaveLocations {...workoutSaveLocations(state, finishInFlight, localOnly)} />
         {messages.map(message => <SaveNote key={message.title} {...message} />)}
         {hasSaveAction && <div className={styles.saveActions}>
@@ -731,9 +731,9 @@ export function LocalWorkoutView({ settings, state, controller, definitions, man
     {modal === 'remove' && <ConfirmWorkoutAction tone="destructive" saveIssue={issue} title="현재 종목을 제외할까요?"
       message={<>이번 운동에서만 제외돼요.<br />루틴과 시작 당시 계획은 유지돼요.</>} action="종목 제외"
       onClose={() => setModal(null)} onConfirm={() => void act(w => model.removeExercise(w, id), true)} />}
-    {typeof modal === 'object' && modal && <ConfirmWorkoutAction saveIssue={issue} title="세트 완료를 취소할까요?" message="세트가 미완료로 돌아가고 입력값은 복원돼요." action="완료 취소 확인"
+    {typeof modal === 'object' && modal && <ConfirmWorkoutAction saveIssue={issue} title="세트 완료를 취소할까요?" message="세트가 미완료로 돌아가고 입력값은 복원돼요." action="완료 취소"
       onClose={() => setModal(null)} onConfirm={() => void undoSet(modal.undo)} />}
-    {modal === 'undo-cardio' && <ConfirmWorkoutAction saveIssue={issue} title="유산소 완료를 취소할까요?" message="타이머가 일시정지 상태로 돌아가요." action="유산소 완료 취소 확인"
+    {modal === 'undo-cardio' && <ConfirmWorkoutAction saveIssue={issue} title="유산소 완료를 취소할까요?" message="타이머가 일시정지 상태로 돌아가요." action="완료 취소"
       onClose={() => setModal(null)} onConfirm={() => void act(w => {
         const record = w.snapshot.cardioResults.find(c => c.sessionActivityId === id)
         if (record) model.undoCardio(w, record.id)

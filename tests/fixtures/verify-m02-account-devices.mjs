@@ -156,13 +156,13 @@ try {
   await check(a, 'GET', devices, 401)
   await b.click('이전 화면으로', 'main')
   await openHandoff(b)
-  await waitFor(() => contains(b, 'OS 미확인', screen), 'no membership after logout')
+  await waitFor(() => contains(b, '기기 정보 미확인', screen), 'no membership after logout')
   await b.click('이전 화면으로', 'main')
   const blockedMark = b.requests.length
   await b.send('Network.setBlockedURLs', { urls: ['*/api/v1/auth/devices'] })
   await openHandoff(b)
   await waitFor(() => b.requests.slice(blockedMark).some(row => row.path === devices && row.canceled !== undefined), 'device request blocked')
-  assert(await contains(b, '실행 환경 미확인', screen))
+  assert(await contains(b, '기기 정보 미확인', screen))
   await b.click('이 기기로 운동 가져오기', screen)
   await waitFor(() => visible(b, '[data-workout-frame]'), 'takeover still available when login device lookup fails')
   const current = (await check(b, 'GET', '/api/v1/workout-sessions/active', 200)).session

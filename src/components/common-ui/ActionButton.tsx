@@ -9,11 +9,10 @@ type ActionButtonProps = ComponentPropsWithoutRef<'button'> & {
   loading?: boolean
   pending?: boolean
   loadingLabel?: string
-  keepLabelDuringLoading?: boolean
 }
 
 export function ActionButton({
-  appearance = 'secondary', size = 'regular', loading, pending, loadingLabel, keepLabelDuringLoading = false,
+  appearance = 'secondary', size = 'regular', loading, pending, loadingLabel,
   disabled, type = 'button', className, children, ...props
 }: ActionButtonProps) {
   const hasLoadingState = loading !== undefined || loadingLabel !== undefined
@@ -29,8 +28,8 @@ export function ActionButton({
     disabled={disabled || loading || pending}
     aria-busy={loading || pending || undefined}
   >
-    <span className={styles.content} data-progress-hidden={showSpinner && !loadingLabel && !keepLabelDuringLoading || undefined} aria-hidden={showSpinner && !!loadingLabel || undefined}>{children}</span>
-    {hasLoadingState && <span className={styles.content} data-progress-visible={showSpinner ? true : undefined} data-progress-with-label={keepLabelDuringLoading || undefined} aria-hidden={!showSpinner || !loadingLabel || undefined}>
+    <span className={styles.content} data-progress-hidden={showSpinner && !loadingLabel || undefined} aria-hidden={showSpinner && !!loadingLabel || undefined}>{children}</span>
+    {hasLoadingState && <span className={styles.content} data-progress-visible={showSpinner ? true : undefined} aria-hidden={!showSpinner || !loadingLabel || undefined}>
       <span className={styles.spinner} data-button-spinner={showSpinner || undefined} aria-hidden="true" />
       {loadingLabel}
     </span>}

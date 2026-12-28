@@ -1,5 +1,4 @@
 dialog.dialog[data-editor-dialog] { width: min(calc(100% - 28px), 420px); }
-.dialog > :global(.section-heading) > button[data-close-text] { color: var(--text-muted); }
 
 /* The attribute keeps the theme's button surface off this text. Negative margins give it a 44px press area without a taller row. */
 button.trigger[aria-haspopup] {

@@ -2,7 +2,6 @@
 .group h2 { margin-inline: var(--card-padding); font-size: var(--type-heading-size); font-weight: var(--type-heading-weight); }
 .group :is(button, a) :is(strong, small) { white-space: normal; overflow-wrap: anywhere; }
 .document { overflow-wrap: anywhere; }
-dialog.document > button[data-close-text] { width: 100%; margin-top: 16px; color: var(--text-primary); }
 .entries { display: grid; margin-top: 10px; }
 .entries > :is(section, details) { border-top: 1px solid var(--border-subtle); padding-block: 12px; }
 .entries summary { font-weight: var(--type-control-weight); }

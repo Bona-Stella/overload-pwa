@@ -9,7 +9,7 @@
 /* Keep viewport-centered controls aligned while async content changes document height. */
 :root { scrollbar-gutter: stable; --modal-scrim: rgb(0 0 0 / 65%); }
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 0; }
+body { margin: 0; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 button, input, textarea, select { font: inherit; font-variant-numeric: inherit; }
 dialog { font-family: var(--font-family-app); }
 svg[data-glyph] { flex: none; vertical-align: -0.125em; pointer-events: none; }
@@ -45,5 +45,3 @@ input::placeholder, textarea::placeholder { color: #8996a7; }
 textarea { resize: none; }
 label { display: grid; gap: 8px; color: #c3cbd8; font-size: .82rem; font-weight: 550; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
-
-button[data-close-text] {color:var(--status-danger-text,#F0B7BF);}

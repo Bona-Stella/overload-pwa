@@ -1,13 +1,17 @@
 import { Glyph } from './icons/Glyph.tsx'
 import { useCallback, useEffectEvent, useId, useLayoutEffect, useRef } from 'react'
 import { useDialogHistory } from '../app/navigation.ts'
-import type { ReactNode, RefObject } from 'react'
+import type { ComponentPropsWithRef, ReactNode, RefObject } from 'react'
 import type { RepeatPointerGuard } from './repeatPointerGuard.ts'
 import { FeedbackIcon } from './common-ui/FeedbackIcon.tsx'
 import styles from './Dialog.module.css'
 
 export type DialogTone = 'info' | 'success' | 'warning' | 'error' | 'critical' | 'destructive' | 'recheck' | 'processing'
 const toneIcons = { info: 'info', success: 'check', warning: 'warning', error: 'error', critical: 'critical', destructive: 'destructive', recheck: 'syncing', processing: 'syncing' } as const
+
+export function DialogClose(props: Omit<ComponentPropsWithRef<'button'>, 'type' | 'className' | 'children'>) {
+  return <button aria-label="닫기" {...props} type="button" className={`icon-button ${styles.close}`} data-dialog-close><Glyph name="close" /></button>
+}
 
 function isBackdrop(dialog: HTMLDialogElement, event: Pick<MouseEvent, 'target' | 'clientX' | 'clientY'>) {
   const { left, top, right, bottom } = dialog.getBoundingClientRect()
@@ -53,9 +57,9 @@ export function Dialog({ title, tone, surface, onClose, children, initialFocus, 
       {headerLabel}
       <h2 id={titleId} ref={titleRef} tabIndex={-1} data-dialog-heading>{title}</h2>
       {headerAction}
-      <button type="button" className="icon-button" data-close-text aria-label="닫기" disabled={dismissBlocked} data-button-pending={dismissBlocked || undefined}
+      <DialogClose disabled={dismissBlocked} data-button-pending={dismissBlocked || undefined}
         onPointerDown={closePointerGuard?.pointerDown} onPointerCancel={closePointerGuard?.pointerCancel}
-        onClick={event => { if (!closePointerGuard?.blocksClick(event)) requestClose() }}><Glyph name="close" /></button></div>}
+        onClick={event => { if (!closePointerGuard?.blocksClick(event)) requestClose() }} /></div>}
     {children}
   </dialog>
 }

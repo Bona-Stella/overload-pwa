@@ -113,6 +113,8 @@ a.noticeLink:focus-visible > .noticeSurface { outline: 2px solid var(--border-fo
 
 .readErrorSection { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--text-muted); }
 .readErrorSection > svg { flex: none; color: var(--status-danger-icon); }
+.readErrorSection[data-tone="warning"] > svg { color: var(--status-warning); }
+.readErrorSection[data-tone="warning"] > p { color: var(--text-primary); }
 .readErrorSection > p { flex: 1; min-width: 0; font-size: 14px; line-height: var(--type-caption-line); word-break: keep-all; }
 /* The second line sits under the title. Narrow screens give it the button's width as well. */
 .readErrorSection:has(> small) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 10px; }

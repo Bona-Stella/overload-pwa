@@ -81,13 +81,13 @@ export function KeptExample({ failed }: { failed: boolean }) {
   })
   const { userId, dataGeneration } = workouts[0]?.workout ?? { userId: '', dataGeneration: '0' }
   return <AppShell tab="home" authenticated={false} onNavigate={noop}>
-    <KeptWorkouts scope={{ userId, dataGeneration }} workouts={workouts} definitions={exercises} onChanged={noop} store={{
+    <HomeView headerActions={<KeptWorkouts scope={{ userId, dataGeneration }} workouts={workouts} definitions={exercises} onChanged={noop} store={{
       deleteKeptWorkout: async (_scope, key) => {
         if (failed) throw new LocalStoreError()
         setWorkouts(current => current.filter(item => item.key !== key))
       },
-    }} />
-    <HomeView active={null} attempt={false} busy={false} localReady issue={null} data={data} overview={{ plannedDays: [] }} recentRows={[]}
+    }} />}
+      active={null} attempt={false} busy={false} localReady issue={null} data={data} overview={{ plannedDays: [] }} recentRows={[]}
       today={today} canStart onStart={async () => {}} onRetry={noop} onResume={noop} onNavigate={noop} onOpen={noop} onRefresh={noop} />
   </AppShell>
 }

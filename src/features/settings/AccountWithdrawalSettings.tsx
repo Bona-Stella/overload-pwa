@@ -139,6 +139,6 @@ export function AccountWithdrawalSettings({ userId, active, controller, proofRet
     <ActionDialog kind="destructive" open={active && !!confirmation} title="회원 탈퇴할까요?"
       description={<><p>계정과 모든 개인 운동 데이터가 삭제돼요. 진행 중인 운동과 아직 저장하지 않은 운동도 모두 삭제돼요.</p>
         <p>모든 기기에서 로그아웃되며 계정을 복구할 수 없어요.</p></>}
-      cancelLabel="취소" confirmLabel={title} pending={pending === 'submit'} onConfirm={submit} onDismiss={() => setConfirmation(undefined)} />
+      cancelLabel="취소" confirmLabel={title} pending={pending === 'submit'} pendingLabel="탈퇴 중…" onConfirm={submit} onDismiss={() => setConfirmation(undefined)} />
   </section>
 }

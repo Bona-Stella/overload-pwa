@@ -2012,7 +2012,7 @@ F-77 조사 당시 설정 로그아웃은 화면별 로즈색 규칙보다 공�
 | 부품 | 실제 인터페이스와 책임 |
 |---|---|
 | [ActionButton](../../src/components/common-ui/ActionButton.tsx) | 네이티브 버튼 props에 `appearance`(`primary`, `secondary`, `danger-outline`, `danger-primary`, `contrast-outline`), `size`(`regular`, `modal`, `small`), `loading`·`loadingLabel`을 추가한다. 로딩 시 활성 내용을 스피너·문구로 바꾸고 `disabled`·`aria-busy`로 클릭을 차단한다. |
-| [ActionDialog](../../src/components/common-ui/ActionDialog.tsx) | `open`, `kind`, 제목·설명·버튼 라벨과 `onDismiss`·`onConfirm`을 받는다. `confirm`·`destructive`에 `pending`과 `pendingLabel`을 줄 수 있다. `alert`의 확인은 닫기다. 기존 [Dialog](../../src/components/Dialog.tsx)의 네이티브 모달, 브라우저 이력과 포커스 복귀를 재사용하며 제목·설명을 연결한다. 새 스타일은 전달된 클래스에 적용한다. |
+| [ActionDialog](../../src/components/common-ui/ActionDialog.tsx) | `open`, `kind`, 제목·설명·버튼 라벨과 `onDismiss`·`onConfirm`을 받는다. `confirm`·`destructive`에 `pending`을 줄 때는 처리 중에 보일 `pendingLabel`을 함께 준다. `alert`의 확인은 닫기다. 기존 [Dialog](../../src/components/Dialog.tsx)의 네이티브 모달, 브라우저 이력과 포커스 복귀를 재사용하며 제목·설명을 연결한다. 새 스타일은 전달된 클래스에 적용한다. |
 | [Toast](../../src/components/common-ui/Toast.tsx) | 한 건의 `toast` 또는 `null`, `onDismiss(id)`와 선택적인 `bottomClearance`를 받는다. 성공·정보 4초, 오류·주의 7초이며 포인터 호버나 닫기 버튼 포커스 중에 자동 종료를 멈춘다. 메시지 ID 교체 시 타이머를 정리하고 오류·주의는 `alert`, 성공·정보는 `status` 영역으로 알린다. |
 | [ContentFeedback](../../src/components/common-ui/ContentFeedback.tsx) | `SkeletonRegion`은 자식 레이아웃을 유지하고 `aria-busy`·`inert`로 로딩 상태를 전달한다. `SkeletonSlot`은 `visibility: hidden`으로 실제 콘텐츠의 크기를 남기고 같은 영역에 선·원·블록을 겹친다. `EmptyState`는 빈 상태의 아이콘과 문구를, `ReadError`는 불러오기 실패와 다시 시도 동작을 표시한다. 한 구역만 실패하면 `section`의 한 줄형, 화면 전체가 비면 `page`의 가운데형을 사용한다. |
 | 검색 태그 UI | [TagPickerExamples](../../tests/fixtures/review/TagPickerExamples.tsx)가 기존 [SearchList](../../src/components/SearchList.tsx), [SearchScopePopover](../../src/features/statistics/SearchScopePopover.tsx)와 운동량 추이 스타일을 조합한다. 검색어·범위·선택 칩·후보를 예시 상태로 전달한다. 화면 내 필터링은 합성 운동·분류·근육 후보에만 적용된다. |
@@ -3464,3 +3464,14 @@ IndexedDB/ACK/writerEpoch/dataGeneration/타 기기 읽기 전용과 개발용 �
 - 로그인된 기기는 목록을 불러온 뒤에만 로그아웃을 제공한다. 현재 기기를 확인할 수 없으면 `모두 로그아웃`을 그리지 않는다. [기기 연동](authentication.md#로그인-기기와-미전송-보호)
 
 화면 Preview의 전체 상황과 관련 단위·Chromium 검사를 확인했다. 바뀐 화면은 320·390px에서 넘치지 않는다. Spring 서버가 필요한 검사 스크립트는 새 문구에 맞게 고쳤으나 실행하지 않았고, iPhone 실기기는 확인하지 않았다.
+
+**처리 중·닫기·버튼 모양·줄바꿈 정리 · 2026-12-28**
+
+[결정](../product/Overload_UI_Decision_Log_v0.9.md#common-finish-decision)과 [시각 규격](../product/Overload_UI_Visual_Theme_Spec_v0.9.md#common-finish-visual)을 적용했다. 서버 계약과 로컬 저장 구조는 바꾸지 않았다.
+
+- [`ActionDialog`](../../src/components/common-ui/ActionDialog.tsx)의 `pending`은 `pendingLabel`과 함께만 줄 수 있다. 라벨 없이 회전 표시만 두던 선택지는 제거했다.
+- 창의 X는 [`DialogClose`](../../src/components/Dialog.tsx) 하나를 쓴다. 공통 `Dialog` 밖의 달력과 저장 상태 창도 같은 부품을 쓴다.
+- 줄바꿈 규칙은 [`index.css`](../../src/index.css)의 `body`에 한 번 둔다. `overflow-wrap: anywhere`는 좁은 칸의 숫자도 나눌 수 있으므로 달력처럼 폭이 고정된 칸에는 `white-space: nowrap`을 준다.
+- 저장하지 못한 운동은 `HomePanel`과 `DeloadPeriodPane`의 `notice`로 넘겨 로고 아래에 그린다. 보이는 홈 한 곳에만 넘긴다.
+
+화면 Preview의 전체 상황을 320·390px에서 열어 낱말이 잘리거나 화면을 넘치는 곳이 없는지 확인했고, 관련 단위·Chromium 검사를 실행했다. Spring 서버가 필요한 검사 스크립트는 새 문구에 맞게 고쳤으나 실행하지 않았고, iPhone 실기기는 확인하지 않았다.

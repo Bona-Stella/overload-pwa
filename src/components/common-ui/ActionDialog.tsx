@@ -22,11 +22,13 @@ type ActionDialogProps = {
     kind: 'confirm' | 'destructive'
     cancelLabel?: string
     onConfirm: () => void
-    pending?: boolean
-    pendingLabel?: string
     confirmDisabled?: boolean
     confirmPending?: boolean
-  }
+  } & ({ pending?: never; pendingLabel?: never } | {
+    pending: boolean
+    /** Replaces the button text beside the progress mark. */
+    pendingLabel: string
+  })
 )
 
 export function ActionDialog(props: ActionDialogProps) {
@@ -59,7 +61,6 @@ export function ActionDialog(props: ActionDialogProps) {
         pending={props.kind === 'alert' ? undefined : props.confirmPending}
         disabled={props.kind === 'alert' ? undefined : props.confirmDisabled}
         loadingLabel={props.kind === 'alert' ? undefined : props.pendingLabel}
-        keepLabelDuringLoading={props.kind !== 'alert' && !props.pendingLabel}
       >{props.confirmLabel}</ActionButton>
     </div>
   </Dialog>

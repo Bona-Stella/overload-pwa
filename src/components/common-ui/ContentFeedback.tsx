@@ -60,6 +60,11 @@ export function EmptyLine({ icon, title, description }: { icon: ReactNode; title
   </div>
 }
 
+/** One line above the content that asks the user to look at something. */
+export function AttentionLine({ children, action }: { children: ReactNode; action: ReactNode }) {
+  return <div className={styles.readErrorSection} data-tone="warning"><FeedbackIcon name="warning" /><p role="status">{children}</p>{action}</div>
+}
+
 /** The finished result of an action, at the top of its card. */
 export function DoneMessage({ title, children }: { title: string; children?: ReactNode }) {
   return <div className={`${styles.messageLine} ${styles.done}`} role="status">

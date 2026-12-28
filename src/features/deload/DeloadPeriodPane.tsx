@@ -29,7 +29,7 @@ import styles from './Deload.module.css'
 import type { ReactNode } from 'react'
 
 type PaneProps = {
-  period: Period; today: string; tab: 'home' | 'routines'; header: ReactNode; serverActive: Session | null;
+  period: Period; today: string; tab: 'home' | 'routines'; header: ReactNode; notice?: ReactNode; serverActive: Session | null;
   records: DeloadRecordsState; writable: boolean; writePending?: boolean; controls: DeloadControls; inheritedLock: boolean
   exercises: StandardExercise[]; activities: CardioActivity[]; manufacturers: Manufacturer[]; controller: WorkoutOnlineController;
   generalSource: DeloadRoutineSource; generalSchedule?: LiveSchedule; recordsRevision: number
@@ -45,7 +45,7 @@ export type DeloadPlanRoute = { page: 'detail'; routine: string } | { page: 'edi
   | { page: 'schedule'; version: string; firstDate: string } | { page: 'create'; version: string }
   | { page: 'import'; version: string; routineId?: string } | null
 
-export function DeloadPeriodPane({ period, today, tab, header, serverActive, records, writable, writePending = false, inheritedLock,
+export function DeloadPeriodPane({ period, today, tab, header, notice, serverActive, records, writable, writePending = false, inheritedLock,
   controls, exercises, activities, manufacturers, controller, generalSource, generalSchedule, recordsRevision, onRoutines, onStart, onRetryStart, onCancelStart, cancellingStart, action, startIssue, recentRecords,
   onOpen, onHistory, progress, sharedWorkoutBusy, onResume, onRefresh, route, setRoute, navigationKey, publishPeriod, refreshPeriod, swapVisible, bulkMode }: PaneProps) {
   const [confirmation, dialog] = useConfirmation()
@@ -256,7 +256,7 @@ export function DeloadPeriodPane({ period, today, tab, header, serverActive, rec
   const todayLocked = lockedDate(today)
   const todayStarted = !!todayPlan && !!records.sessions?.some(session => session.deloadPlanId === todayPlan.id)
   return <HomeView today={today} header={header}
-    headerActions={<>{message}{!serverActive && today >= addDays(period.recommendedEndDate, 2) &&
+    headerActions={<>{notice}{message}{!serverActive && today >= addDays(period.recommendedEndDate, 2) &&
       <StatusNotice>권장 7일이 지났어요. 최대 기간이 끝나면 자동으로 완료돼요.</StatusNotice>}</>}
     active={serverActive} progress={progress}
     sharedWorkoutBusy={sharedWorkoutBusy} onResume={onResume} onRefresh={onRefresh} onOpen={onOpen} onHistory={onHistory}

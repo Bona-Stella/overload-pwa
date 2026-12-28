@@ -4,7 +4,7 @@ import { Icon } from '../../components/icons/Icon.tsx'
 import { chevronLeft, chevronRight } from '../../components/icons/common.tsx'
 import { periodCalendar } from '../../components/icons/period.tsx'
 import { DeloadMoon } from '../../components/DeloadMoon.tsx'
-import { Dialog } from '../../components/Dialog.tsx'
+import { Dialog, DialogClose } from '../../components/Dialog.tsx'
 import { readFailure, readWithDeadline } from '../../app/read-deadline.ts'
 import { Button, Card } from '../../components/ui.tsx'
 import { ReadError } from '../../components/common-ui/ContentFeedback.tsx'
@@ -189,7 +189,7 @@ export function PeriodControls({ value: selection, onChange, monthOnly = false, 
           <button type="button" className="quiet" aria-label="달력 이전 달" disabled={!calendar} onClick={() => stepMonth(-1)}><Icon icon={chevronLeft} /></button>
           <b id={title}>{calendar ? monthLabel(calendar.first) : '조회 기간 선택'}</b>
           <button type="button" className="quiet" aria-label="달력 다음 달" disabled={!calendar || !!latestMonth && calendar.first >= latestMonth} onClick={() => stepMonth(1)}><Icon icon={chevronRight} /></button>
-          <button type="button" ref={dismiss} data-calendar-dismiss data-close-text className="quiet" onClick={close}>닫기</button>
+          <DialogClose ref={dismiss} data-calendar-dismiss onClick={close} />
         </div>}>
       <div className="record-calendar-body" ref={calendarBody}>
         {calendar && <CalendarGrid month={calendar} today={today} maxDate={maxDate} anchor={value.anchor} deload={deload}

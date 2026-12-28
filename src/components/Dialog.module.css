@@ -1,3 +1,11 @@
+/* One close mark everywhere. The attribute keeps button sizes of the screen behind from shrinking it. */
+button.close:global(.icon-button)[data-dialog-close] {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: 22px;
+}
 dialog.functional[data-editor-dialog] {
   padding: 16px;
   border-radius: var(--radius-card-compact, 5px);
@@ -57,14 +65,5 @@ dialog.message {
 .message[data-message-tone='success'] .symbol { color: var(--status-done); }
 .message[data-message-tone='warning'] .symbol { color: var(--status-warning); }
 .message:is([data-message-tone='error'], [data-message-tone='critical'], [data-message-tone='destructive']) .symbol { color: var(--status-danger-icon); }
-.messageHeading button:global(.icon-button)[data-close-text] {
-  position: absolute;
-  inset: -8px -8px auto auto;
-  width: 44px;
-  min-height: 44px;
-  padding: 0;
-  color: var(--text-muted);
-  font-size: 22px;
-  font-weight: 400;
-}
+.messageHeading button.close { position: absolute; inset: -8px -8px auto auto; }
 .message :global(.stack) > button[data-action-shape='pill'] { white-space: normal; overflow-wrap: anywhere; min-width: 0; }

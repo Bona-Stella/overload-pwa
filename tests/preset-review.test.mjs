@@ -946,7 +946,7 @@ async function openPresetReview(entry) {
     assert.equal(await evaluate('document.querySelector("[aria-label=\'보기 · 조회 전용\'] svg circle") !== null'), true)
     assert.equal(await evaluate('document.querySelector("[aria-label$=\'즉시 전환\']") === null'), true)
     await menu(); await click('주간 일정 전체 편집'); await verifyWidth(320)
-    assert.ok(await evaluate(`(() => { const page = document.querySelector('[aria-label="주간 일정 전체 편집"]'); const help = page.querySelector('#preset-order-help'); return page.querySelector('header h1').textContent === '주간 일정 전체 편집' && !!page.querySelector('header button[aria-label="루틴으로"]') && page.querySelector('strong').textContent === '항상 1번 일정부터 시작' && !!help.querySelector('[data-feedback-icon=info]') && help.nextElementSibling.textContent.includes('변경사항 저장'); })()`))
+    assert.ok(await evaluate(`(() => { const page = document.querySelector('[aria-label="주간 일정 전체 편집"]'); const help = page.querySelector('#preset-order-help'); return page.querySelector('header h1').textContent === '주간 일정 전체 편집' && !!page.querySelector('header button[aria-label="루틴으로"]') && page.querySelector('strong').textContent === '항상 1번 일정부터 시작해요.' && !!help.querySelector('[data-feedback-icon=info]') && help.nextElementSibling.textContent.includes('변경사항 저장'); })()`))
     assert.equal(await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent==="변경사항 저장").disabled'), true)
     await click(await evaluate('[...document.querySelectorAll("button")].find(b=>b.textContent==="제외").ariaLabel'), 'ariaLabel')
     assert.match(await body(), /2개 이상 필요/)

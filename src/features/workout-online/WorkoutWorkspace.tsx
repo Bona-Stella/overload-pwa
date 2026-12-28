@@ -1601,6 +1601,9 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     } : undefined}
     onReturn={period?.status === 'COMPLETED' && period.endReason === 'MANUAL_COMPLETION' && !period.returnedToGeneral && accountReady
       ? () => void deloadControls.returnToGeneral(period) : undefined} />
+  const keptNotice = scopeReady && !publicDemo && kept && kept.scope === state.scope && !focused && tab === 'home' &&
+    <KeptWorkouts store={store} scope={kept.scope} workouts={kept.workouts} definitions={state.data?.exercises ?? []}
+      onChanged={() => setKeptRevision(value => value + 1)} />
   const historyVisible = overviewVisible && tab === 'history'
   const workoutNavigationIssue = navigationIssue ? workoutNavigationFailure : undefined
   const workoutPermissionIssue = editable && localSession?.status === 'ACTIVE' && !summaryPending &&
@@ -1611,9 +1614,6 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     <CombinationMemoProvider session={memoSession} online={auth.status === 'authenticated' && auth.pending === null
     && auth.userId === state.scope?.userId && !state.revalidatingScope}><SearchExerciseDetails api={localOnly ? undefined : api} userId={state.scope?.userId}
       enabled={accountReady || localOnly && focused} onInvalid={controller.invalidateScope} workout={focused}>
-    {scopeReady && !publicDemo && kept && kept.scope === state.scope && !focused && tab === 'home' &&
-      <KeptWorkouts store={store} scope={kept.scope} workouts={kept.workouts} definitions={state.data?.exercises ?? []}
-        onChanged={() => setKeptRevision(value => value + 1)} />}
     <Toast toast={deloadOpenFeedback.toast} onDismiss={deloadOpenFeedback.dismiss} />
     {state.revalidatingScope && state.issue && <ReadError layout="page" title="운동 정보를 불러오지 못했어요" details={state.issueDetails}
       action={<RefreshButton appearance="retry" loading={state.status === 'loading'} retryAt={state.retryAt} failure={state.issue} onRefresh={() => bootstrapRecovery.retry(() => void controller.refresh(true))} />} />}
@@ -1627,7 +1627,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
       regularSetup={publicDemo ? undefined : { blocked: !homeManagementReady || !navigator.onLine, pending: homeSetupPending, registered: homeSetupChoice?.id,
         create: trigger => void openHomeSetup('create', trigger), importFile: trigger => void openHomeSetup('importFile', trigger),
         schedule: trigger => void openHomeSetup('schedule', trigger) }} onPlanReady={homePlanReady}
-      deloadHeader={deloadHeader} deloadBlocked={deloadLocked || deloadAttempt}
+      deloadHeader={deloadHeader} notice={!activeDeloadHome && keptNotice} deloadBlocked={deloadLocked || deloadAttempt}
       recentSessionScope={period?.status === 'ACTIVE' ? 'GENERAL' : undefined}
       generalRecordsOnly={!!period && period.status !== 'ACTIVE'}
       refreshKey={[overviewRevision, planningRevision].join('|')} sharedOverviewRevision={sharedOverviewRevision} active={starting ? null : state.active} progress={!starting && state.active ? activeWorkoutProgress(state.active, homeWorkout, state.data.exercises) : undefined} sharedWorkoutBusy={sharedWorkoutBusy}
@@ -1673,7 +1673,7 @@ export function WorkoutWorkspace({ onExitGuard, tab = 'home', onNavigate, render
     {period?.status === 'ACTIVE' && periodDay && state.data && <div
       ref={tab === 'home' && activeDeloadHome ? recordList : undefined} data-tab-overview={!deloadPlanRoute || undefined}
       hidden={!deloadView || !overviewVisible || deloadDetailVisible || tab !== 'routines' && (tab !== 'home' || !activeDeloadHome)}>
-      <DeloadPeriodPane key={periodKey} period={period} today={periodDay.today} tab={tab === 'routines' ? 'routines' : 'home'} header={deloadHeader} records={periodRecords} recordsRevision={state.recordsRevision}
+      <DeloadPeriodPane key={periodKey} period={period} today={periodDay.today} tab={tab === 'routines' ? 'routines' : 'home'} header={deloadHeader} notice={activeDeloadHome && keptNotice} records={periodRecords} recordsRevision={state.recordsRevision}
         swapVisible={deloadView && overviewVisible && !deloadDetailVisible && tab === 'routines' && !state.attempt}
         route={deloadPlanRoute} setRoute={setDeloadPlanRoute} navigationKey={deloadPlanKey} generalSchedule={training.schedule}
         bulkMode={deloadView && tab === 'routines' ? bulkMode : undefined}

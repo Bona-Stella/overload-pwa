@@ -150,6 +150,6 @@ export function DeloadReminder({ period, controls, onInvalid }: { period: Period
   }, [api, userId, dataGeneration, id, requestId, onInvalid])
   return <ActionDialog kind="confirm" open={open} title="권장 디로딩 기간이 지났어요"
     description={<p>{completionText}</p>} confirmLabel="완료하기" cancelLabel="계속하기"
-    pending={controls.busy === 'complete'} onDismiss={() => setOpen(false)}
+    pending={controls.busy === 'complete'} pendingLabel="처리 중…" onDismiss={() => setOpen(false)}
     onConfirm={() => { void controls.end(period, 'complete').then(() => setOpen(false)) }} />
 }

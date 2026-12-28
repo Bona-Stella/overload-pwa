@@ -222,7 +222,7 @@ export default function ComponentExamples() {
         ? <ActionDialog open kind="alert" {...noticeExamples[dialog]} confirmLabel="확인" onDismiss={dismissDialog} />
         : <ActionDialog open {...confirmationExamples[dialog]} tone={confirmationTone(dialog, confirming)} onDismiss={dismissDialog}
           onConfirm={confirmDialog} pending={confirming}
-          pendingLabel={dialog === 'save' ? '저장 중' : dialog === 'delete' ? '삭제 중' : undefined} />)}
+          pendingLabel={dialog === 'save' ? '저장 중' : dialog === 'delete' ? '삭제 중' : '처리 중'} />)}
     </section>}
 
     {included('toast') && <section className={styles.section}>

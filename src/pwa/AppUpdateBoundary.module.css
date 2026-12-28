@@ -29,4 +29,4 @@ dialog.modal { width: min(calc(100% - 28px), 640px); }
 .modal .tag { grid-area: 1 / 1; align-self: center; }
 .modal [data-dialog-heading] { grid-area: 2 / 1; margin: 0; }
 .modal .toggle { grid-area: 2 / 2; }
-.modal > :global(.section-heading) > button[data-close-text] { grid-area: 1 / 2; justify-self: end; color: var(--text-muted); }
+.modal > :global(.section-heading) > button[data-dialog-close] { grid-area: 1 / 2; justify-self: end; }

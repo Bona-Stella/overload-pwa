@@ -23,7 +23,7 @@ export function Button({ variant = 'secondary', shape = 'pill', compact = false,
   return <button {...props} disabled={disabled || loading || pending} aria-busy={loading || props['aria-busy']}
     data-action-shape={control ? 'control' : 'pill'} data-modal-neutral={variant === 'neutral' || undefined}
     data-button-size={compact ? 'compact' : undefined}
-    data-button-pending={!disabled && (loading || pending) || undefined} data-close-text={typeof children==='string'&&children.includes('닫기')||undefined}
+    data-button-pending={!disabled && (loading || pending) || undefined}
     type={type} className={`${styles.button} ${showSpinner && !showLoadingLabel ? keepLabelDuringLoading ? styles.labelledProgress : styles.loadingButton : ''} ${appearance} ${className}`}>
     {showLoadingLabel ? <span className={styles.loadingContent}>
       <span className={styles.buttonSpinner} data-button-spinner aria-hidden="true" />{loadingLabel}

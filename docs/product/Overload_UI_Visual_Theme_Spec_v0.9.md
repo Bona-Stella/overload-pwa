@@ -234,7 +234,7 @@ Onyx 전역 배경과 Dusty Blue `--accent`를 사용한다. 루틴에 한정된
 ### PWA 관리·인증·브랜드 최종 규격
 
 - 앱 버전 행은 36px 아이콘 표면에 18px Info와 1.65px 선을 적용한다. 제목 아래에는 현재 실행 버전을 보조 문구 규격으로 표시한다. 오른쪽 한 줄에서 보통 링크는 Dusty Blue, 최신 확인 체크는 완료 토큰, 실패 재확인은 기존 오류 토큰을 사용한다. 진행 점은 450ms마다 1~3개를 표시하고 세 점의 너비를 고정한다. 모션 감소에서는 세 점을 고정한다. [앱 관리 스타일](../../src/pwa/PwaStatus.module.css)
-- 인증 화면은 Onyx 바탕과 공식 흰색 OVERLOAD 워드마크를 사용한다. 워드마크는 원본 비율을 유지하며 최대 너비 250px이다. 슬로건은 `기록하고, 더 강해지다.`다. Google 버튼, 이메일·OTP 입력과 주요 버튼의 외곽은 동일한 폭에 높이 50px, 모서리 12px, 테두리 1px로 맞춘다. 폼 간격은 12px이며 주요 버튼은 Dusty Blue, OTP 만료는 기존 오류 토큰을 사용한다. [공통 인증 화면 스타일](../../src/features/auth/LoginScreens.module.css)
+- 인증 화면은 Onyx 바탕과 공식 흰색 OVERLOAD 워드마크를 사용한다. 워드마크는 원본 비율을 유지하며 최대 너비 250px이다. 슬로건은 `기록하고, 더 강해지다.`다. Google 버튼과 이메일·데모·OTP 버튼은 같은 폭의 999px 캡슐이고, 이메일·OTP 입력은 기존 입력 모서리를 쓴다. 폼 간격은 12px이며 주요 버튼은 Dusty Blue, OTP 만료는 기존 오류 토큰을 사용한다. [공통 인증 화면 스타일](../../src/features/auth/LoginScreens.module.css)
 - 확인된 이메일과 Google 연결 상태는 계정 행 오른쪽의 공통 AccountStatus 체크 SVG 및 완료 토큰을 사용한다. 발급된 유효 코드의 재전송 제한은 재전송 위치의 보조 텍스트와 중립 토큰으로 표시하고, 실제 오류에는 공통 오류 안내·상세를 적용한다. 일반·디로딩 테마에 같은 규격을 적용한다.
 - 공식 앱 아이콘은 검은 바탕에 Electric Blue(`#0085FE`) O 심벌을 사용한다. 기본 및 Maskable은 각각 192·512px, Apple Touch는 180px이며 브라우저 탭은 32px PNG와 ICO를 제공한다. 별도 편집이나 모서리 마스킹 없이 승인된 원본을 배포한다. [브랜드 자산](assets/branding/README.md) · [매니페스트](../../public/manifest.webmanifest)
 - 로그인은 공식 워드마크를 사용한다. 인증 이메일은 Electric Blue 워드마크, 검은 헤더, Off White 인증번호와 최종 슬로건을 사용한다. [로그인·회원가입](../../scripts/review/otp-login-preview.html) · 최초 등록(과거 Preview, WORK 02-F에서 대체) · [재인증](../../scripts/review/otp-reauth-preview.html) · [이메일 변경](../../scripts/review/otp-contact-change-preview.html) · [변경 완료 알림](../../scripts/review/security-contact-changed-preview.html)
@@ -550,6 +550,19 @@ WORK 09 당시 최종 규격은 R04의 B안 자체 FLIP이었다. 슬라이더 �
 [안내](../../src/components/common-ui/ContentFeedback.module.css) · [점 목록](../../src/components/common-ui/DotList.module.css) · [문서](../../src/features/auth/LegalScreen.module.css) · [고객지원](../../src/features/settings/SupportSettings.module.css) · [유산소 현황](../../src/features/statistics/Activity.module.css)
 
 [값 묶음](../../src/components/common-ui/ValueRows.module.css) · [접기](../../src/components/common-ui/DisclosureSummary.module.css) · [숫자 칸과 증감](../../src/components/NumberWheel.module.css) · [저장 상태](../../src/features/workout-flow/SaveStatus.module.css)
+
+<a id="common-finish-visual"></a>
+
+### 처리 중·닫기·줄바꿈
+
+| 요소 | 규격 |
+|---|---|
+| 처리 중 | 대화상자의 확인 버튼은 대기가 길어지면 스피너 옆에 `탈퇴 중…`처럼 하고 있는 일을 적는다. 버튼의 색과 크기는 유지한다. |
+| 닫기 | 모든 창은 오른쪽 위의 44×44px 조작 영역에 22px `--text-muted` X를 쓴다. 읽기만 하는 창에는 아래쪽 닫기 버튼을 두지 않는다. `닫기`와 다른 동작을 함께 고르는 창은 두 버튼을 유지한다. |
+| 확인할 일이 있는 한 줄 | `--status-warning` 아이콘, 14px 문구와 작은 회색 버튼을 상자 없이 한 줄로 둔다. |
+| 줄바꿈 | 앱 전체에서 낱말 중간을 자르지 않는다. 한 줄보다 긴 낱말만 나눈다. |
+
+[닫기](../../src/components/Dialog.module.css) · [처리 중](../../src/components/common-ui/ActionButton.module.css) · [한 줄](../../src/components/common-ui/ContentFeedback.module.css) · [줄바꿈](../../src/index.css)
 
 <a id="front18-value-state-visual"></a>
 

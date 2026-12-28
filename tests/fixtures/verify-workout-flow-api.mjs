@@ -77,7 +77,7 @@ try{
   let actual=(await detail(id)).snapshot.state.performedSets
   assert.equal(actual[0].weightKg,'22.5');assert.equal(actual[0].reps,8)
   note('failed real snapshot preserves completed input and explicit retry saves exact kg/reps')
-  await clickAria('1세트 완료 취소');await d.click('완료 취소 확인',dialog);await saved(id)
+  await clickAria('1세트 완료 취소');await d.click('완료 취소',dialog);await saved(id)
   assert.equal((await detail(id)).snapshot.state.performedSets.length,0)
   await d.click('중량 변경',root)
   await d.evaluate(`document.querySelector('${dialog} [aria-label="변경 방식"] > button[aria-pressed="false"]').click()`)

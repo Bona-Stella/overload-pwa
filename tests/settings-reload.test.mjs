@@ -895,14 +895,14 @@ async function runSettingsBrowser(t, mode = 'reload', archivedRelease) {
         await click(title)
         await until(() => evaluate(`document.querySelector('dialog[open] [data-dialog-heading]')?.textContent === ${JSON.stringify(title)}`), title)
         const style = await evaluate(`(() => {
-          const button = document.querySelector('dialog[open] > button[data-close-text]')
-          const css = getComputedStyle(button)
-          return [button.textContent, css.color, css.backgroundColor, css.borderTopColor, css.borderTopWidth, Math.ceil(button.getBoundingClientRect().height)]
+          const dialog = document.querySelector('dialog[open]'), button = dialog.querySelector('[data-dialog-close]')
+          const css = getComputedStyle(button), { width, height } = button.getBoundingClientRect()
+          return [button.ariaLabel, css.color, css.backgroundColor, width, height, [...dialog.querySelectorAll('button')].filter(node => node.textContent.trim() === '닫기').length]
         })()`)
-        assert.deepEqual(style, ['닫기', 'rgb(240, 241, 244)', 'rgba(0, 0, 0, 0)', 'rgb(53, 57, 65)', '1px', 48], title)
+        assert.deepEqual(style, ['닫기', 'rgb(169, 173, 183)', 'rgba(0, 0, 0, 0)', 44, 44, 0], title)
       }
       const closeDocument = async title => {
-        await evaluate(`document.querySelector('dialog[open] > button[data-close-text]').click()`)
+        await evaluate(`document.querySelector('dialog[open] [data-dialog-close]').click()`)
         await until(() => evaluate(`!document.querySelector('dialog[open]') && document.activeElement?.querySelector('strong')?.textContent === ${JSON.stringify(title)}`), 'dialog closes and restores focus')
       }
       const viewport = (width, height) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 })

@@ -122,7 +122,6 @@
 .theme :global(button.primary) { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .theme :global(button.outline) { background: transparent; border-color: var(--border-subtle); color: var(--text-primary); }
 .theme :global(button.quiet), .theme :global(button.icon-button) { background: transparent; color: var(--text-muted); }
-.theme :global(button[data-close-text]) { color: var(--status-danger-text); }
 .theme :global(button.danger) { color: var(--status-danger-text); }
 .theme :global(button[data-action-shape='pill']), .theme :global(button.action-pill),
 .theme :global(button.primary:not([data-action-shape='control'], [aria-pressed], [role='switch'])) { border-radius: var(--radius-action); }

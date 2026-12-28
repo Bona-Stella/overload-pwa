@@ -92,7 +92,7 @@ export function ExerciseList({ weights, cardio, current, onClose, onSelect, onAp
   return <Dialog title="이번 운동 종목" onClose={onClose}>
     <div className="stack">
       {saveIssue}
-      <p className="muted small" id={helpId}>핸들을 드래그하거나 위·아래 방향키로 같은 구역 안에서 순서를 바꿀 수 있어요.</p>
+      <p className="muted small" id={helpId}>오른쪽 점을 끌면 순서를 바꿀 수 있어요.<span className="sr-only"> 위·아래 방향키로도 바꿀 수 있어요.</span></p>
       <p className="sr-only" role="status">{moveNotice}</p>
       {([['weights', weights], ['cardio', cardio]] as const).map(([kind, source]) => {
         const items = order[kind].map(id => source.find(item => item.id === id)!)

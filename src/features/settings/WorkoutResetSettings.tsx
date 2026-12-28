@@ -205,7 +205,7 @@ export function WorkoutResetSettings({ userId, active, controller, proofReturn, 
     <ActionDialog kind="destructive" open={active && !!confirmation} title="전체 운동 데이터를 초기화할까요?"
       description={<><p>모든 개인 운동 데이터, 진행 중인 운동과 아직 저장하지 않은 운동이 삭제되고 운동 설정이 기본값으로 돌아가요.</p>
         <p>계정과 로그인 상태는 유지돼요. 삭제된 운동 기록은 복구할 수 없어요.</p></>}
-      cancelLabel="취소" confirmLabel="초기화" pending={pending === 'submit'} onConfirm={submit} onDismiss={() => {
+      cancelLabel="취소" confirmLabel="초기화" pending={pending === 'submit'} pendingLabel="초기화 중…" onConfirm={submit} onDismiss={() => {
         restoreFocusOnDismiss.current = true
         setConfirmation(undefined)
       }} />

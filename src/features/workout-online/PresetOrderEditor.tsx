@@ -57,7 +57,7 @@ export function PresetOrderEditor({ schedule, busy, readOnly, locked = readOnly,
   return <section className={styles.orderEditor} aria-label="주간 일정 전체 편집">
     <RecordSubpageHeader title="주간 일정 전체 편집" onBack={close} backLabel="루틴으로" backDisabled={busy} action={<span className={styles.orderCount}>{draft.length} / {presetLimit}</span>} />
     <div className={styles.rotationExplanation}>
-      <p>자동 순환은 여러 주간 일정을 한 주씩 번갈아 사용하는 기능이에요. 원하는 일정을 2개 이상 추가하고 자동 순환을 켜면, 현재 적용 중인 일정과 관계없이 <strong>항상 1번 일정부터 시작</strong>해요. 매주 월요일을 기준으로 다음 일정이 자동 적용되며, 마지막 일정이 끝나면 다시 1번으로 돌아가요.</p>
+      <p>일정을 2개 이상 넣고 켜면 매주 월요일에 다음 일정으로 바뀌어요. <strong>항상 1번 일정부터 시작해요.</strong></p>
       <p className={styles.rotationExample}>이번 주 1번 → 다음 주 2번 → 그다음 주 3번 → 다시 1번</p>
     </div>
     <p className="sr-only" role="status">{moveNotice}</p>
@@ -84,8 +84,8 @@ export function PresetOrderEditor({ schedule, busy, readOnly, locked = readOnly,
       </Card>
     })}
     {tooFew && <p role="status">자동 순환에는 일정이 2개 이상 필요해요.</p>}
-    <div id="preset-order-help"><InlineNotice icon={<FeedbackIcon name="info" size={16} />}>{readOnly ? '디로딩 보호 중 · 순환 목록 조회 전용' : '핸들을 드래그하거나 위·아래 방향키로 같은 그룹 안에서 순서를 바꿀 수 있어요.'}</InlineNotice></div>
-    <div className="row"><Button data-close-text={readOnly||undefined} type="button" disabled={busy} onClick={close}>{readOnly ? '닫기' : '취소'}</Button>
+    <div id="preset-order-help"><InlineNotice icon={<FeedbackIcon name="info" size={16} />}>{readOnly ? '디로딩 보호 중 · 순환 목록 조회 전용' : <>오른쪽 점을 끌면 순서를 바꿀 수 있어요.<span className="sr-only"> 위·아래 방향키로도 바꿀 수 있어요.</span></>}</InlineNotice></div>
+    <div className="row"><Button type="button" disabled={busy} onClick={close}>{readOnly ? '닫기' : '취소'}</Button>
       {readRetry || (stale ? <Button type="button" variant="primary" disabled={busy} onClick={() => leave(onReload)}>최신 일정 확인</Button>
         : !readOnly && <Button type="button" variant="primary" disabled={busy || locked || !!drag || tooFew || !changed} onClick={async () => {
         if (await onSave(ordered) && navigationKey) { saved.current = true; navigateBack(onClose) }

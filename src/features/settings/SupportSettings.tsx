@@ -5,7 +5,7 @@ import { RecordSubpageHeader } from '../../components/RecordSubpageHeader.tsx'
 import { navigateBack, useScreenHistory } from '../../app/navigation.ts'
 import { Toast } from '../../components/common-ui/Toast.tsx'
 import { useSuccessToast } from '../../components/common-ui/useSuccessToast.ts'
-import { Button, Card, StatusNotice } from '../../components/ui.tsx'
+import { Card, StatusNotice } from '../../components/ui.tsx'
 import { DotList } from '../../components/common-ui/DotList.tsx'
 import { StatusTag } from '../../components/common-ui/StatusIndicator.tsx'
 import { releaseHistory } from '../../pwa/release-notes.ts'
@@ -130,7 +130,6 @@ export function SupportSettings({ onBack }: { onBack: () => void }) {
             <ReleaseNotes notes={release.notes} />
           </details>)}
       </div>
-      <Button onClick={() => setDocumentTitle(undefined)}>닫기</Button>
     </Dialog>}
   </section>
 }

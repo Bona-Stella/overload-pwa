@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Dialog } from '../../components/Dialog.tsx'
 import { durationLabel } from '../../components/duration.ts'
+import { AttentionLine } from '../../components/common-ui/ContentFeedback.tsx'
 import { NoticeButton } from '../../components/common-ui/NoticeButton.tsx'
 import { ValueRows } from '../../components/common-ui/ValueRows.tsx'
 import { Button, Card, StatusNotice } from '../../components/ui.tsx'
@@ -44,9 +45,7 @@ export function KeptWorkouts({ store, scope, workouts, definitions, onChanged }:
     catch { setFailed(true) }
   }
   return <>
-    <StatusNotice><span>저장하지 못한 운동이 {workouts.length}건 있어요</span>
-      <NoticeButton onClick={() => setOpen(true)}>확인하기</NoticeButton>
-    </StatusNotice>
+    <AttentionLine action={<NoticeButton onClick={() => setOpen(true)}>확인하기</NoticeButton>}>저장하지 못한 운동 {workouts.length}건</AttentionLine>
     {open && <Dialog title="저장하지 못한 운동" onClose={() => setOpen(false)}>
       <div className="stack">
         <p className="muted">운동이 먼저 종료되거나 다른 기기로 옮겨져 서버에 저장하지 못한 기록이에요. 운동 기록과 통계에는 포함되지 않아요. 내용을 확인한 뒤 지워 주세요.</p>

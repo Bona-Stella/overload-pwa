@@ -179,7 +179,7 @@ async function workoutCases() {
     [local.snapshot.performedSets[0].reps, reps(2), reps(3)], [6, '11회', '9회'])
   button('1세트 완료 취소').click()
   await until(() => document.querySelector('dialog[open]'), 'undo dialog')
-  const confirmUndo = [...document.querySelectorAll('dialog[open] button')].find(b => b.textContent === '완료 취소 확인')
+  const confirmUndo = [...document.querySelectorAll('dialog[open] button')].find(b => b.textContent === '완료 취소')
   confirmUndo.click()
   await until(() => reps(1), 'undo restoration')
   check('undo restores the confirmed input', reps(1), '6회')

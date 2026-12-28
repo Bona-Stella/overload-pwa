@@ -88,9 +88,9 @@ export async function verifyFourthUi({go,title,click,set,evaluate,send,wait,widt
  await wait(()=>evaluate(`document.querySelector('${pendingPeriod} button[aria-pressed="true"]').textContent === '월간'`),'monthly statistics loaded')
  assert.equal(await evaluate('document.querySelectorAll("[data-week-day]").length'),7);assert.equal(await evaluate('document.querySelectorAll("[data-week-day] > time:first-child").length'),7);assert.equal(await evaluate('document.querySelector(".record-data-range")'),null);assert.equal(await evaluate('document.querySelector(".record-search input").value'),filter)
  await byLabel('달력 열기')
- const calendar=await evaluate('(()=>{const b=document.querySelector(".record-calendar-trigger"),c=[...document.querySelectorAll(".record-calendar button")].find(b=>b.textContent==="닫기");return{active:getComputedStyle(b,"::before").backgroundColor,close:getComputedStyle(c).color,background:getComputedStyle(c).backgroundColor}})()')
- assert.equal(calendar.active,'rgb(108, 147, 198)');assert.equal(calendar.close,'rgb(240, 183, 191)');assert.equal(calendar.background,'rgba(0, 0, 0, 0)')
- await click('닫기');await set('.record-preview-controls select','normal')
+ const calendar=await evaluate('(()=>{const b=document.querySelector(".record-calendar-trigger"),c=document.querySelector("[data-calendar-dismiss]");return{active:getComputedStyle(b,"::before").backgroundColor,close:getComputedStyle(c).color,background:getComputedStyle(c).backgroundColor}})()')
+ assert.equal(calendar.active,'rgb(108, 147, 198)');assert.equal(calendar.close,'rgb(169, 173, 183)');assert.equal(calendar.background,'rgba(0, 0, 0, 0)')
+ await byLabel('닫기');await set('.record-preview-controls select','normal')
  await wait(()=>evaluate('!!document.querySelector(".record-statistics-body")'),'normal query')
  for(const w of [320,375,390,430]){await capture('fourth-activity-month','react',w)}
  await tab('기록');await click('성장 추적 ›');await title('성장 추적')

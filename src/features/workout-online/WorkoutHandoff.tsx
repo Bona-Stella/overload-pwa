@@ -42,12 +42,12 @@ function Progress({ title, done, total }: { title: string; done: number; total: 
 
 function Device({ other = false, info, children }: { other?: boolean; info?: DeviceInfo; children?: ReactNode }) {
   const kind = info?.deviceType ? deviceKinds[info.deviceType] : null
+  const details = info && [kind?.label, info.browser, info.executionEnvironment && executionEnvironmentLabel(info.executionEnvironment)].filter(Boolean).join(' · ')
   return <div className={styles.device} data-current={!other || undefined}>
     <div className={styles.deviceHeading}>
       <span className={styles.deviceIcon}><AccountIcon name={kind?.icon ?? 'devices'} /></span>
-      <div className={styles.deviceName}><strong>{info?.os ?? 'OS 미확인'}</strong>
-        <small>{kind?.label ?? '기기 유형 미확인'} · {info?.browser ?? '브라우저 미확인'}</small>
-        <small>{executionEnvironmentLabel(info?.executionEnvironment)}{other && info?.executionEnvironment && ' · 마지막 확인'}</small></div>
+      <div className={styles.deviceName}><strong>{info?.os ?? (other ? '이전 기기' : '현재 기기')}</strong>
+        <small>{details || '기기 정보 미확인'}</small></div>
       <div className={styles.deviceRole}>
         <span>{other ? '다른 기기' : '이 기기'}</span>
         <small data-active={other || undefined}>{other ? '편집 권한 보유' : '읽기 전용'}</small>
@@ -166,8 +166,8 @@ export function WorkoutHandoff({ session, saved, busy, definitions = [], readDev
       </Device>
       <div className={styles.arrow} aria-hidden="true"><Glyph name="down" /></div>
       <Device info={currentDevice()} />
-      <p className={styles.help}>이전 기기에서 아직 저장하지 못한 기록은 이 기기로 넘어오지 않아요.</p>
-      {saved ? <Button variant="primary" shape="control" loading={pending} disabled={busy && !pending}
+      <p className={styles.help}>이전 기기에 남은 미저장 기록은 옮겨지지 않아요.</p>
+      {saved ? <Button variant="primary" loading={pending} disabled={busy && !pending}
         onClick={() => void requestTakeover()}>이 기기로 운동 가져오기</Button>
         : <NoticeButton icon centered loading={busy} onClick={onRefresh}>운동 정보 다시 확인</NoticeButton>}
     </Card>
@@ -175,7 +175,7 @@ export function WorkoutHandoff({ session, saved, busy, definitions = [], readDev
       <Button variant="quiet" shape="control" className={styles.routineRow} onClick={onRoutine}><span>루틴 상세 보기</span><AccountIcon name="forward" /></Button>
     </Card>}
     <ActionDialog kind="confirm" tone="error" open={!!issue} title="기기 변경 실패" description={<p>{issue}</p>}
-      cancelLabel="취소" confirmLabel="다시 시도" pending={pending || busy}
+      cancelLabel="취소" confirmLabel="다시 시도" pending={pending || busy} pendingLabel="확인 중…"
       onDismiss={() => setIssue(undefined)} onConfirm={() => void requestTakeover()} />
   </section>
 }

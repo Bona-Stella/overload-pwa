@@ -134,6 +134,7 @@ type Props = {
   sharedOverviewRevision?: string
   tabRefreshing?: boolean
   deloadHeader?: ReactNode
+  notice?: ReactNode
   deloadBlocked?: boolean
   generalRecordsOnly?: boolean
   recentSessionScope?: 'GENERAL'
@@ -417,7 +418,7 @@ export function HomePanel(props: Props) {
     protectedView={protectedView}
     completionRestDay={effectiveProtection === 'COMPLETED' || training.completionRestDay}
     hideChooser={effectiveProtection === 'COMPLETED'}
-    headerActions={effectiveProtection === 'ACTIVE' ? <DeloadReadOnlyNotice /> : undefined}
+    headerActions={<>{props.notice}{effectiveProtection === 'ACTIVE' && <DeloadReadOnlyNotice />}</>}
     refreshIssue={selectionIssue ?? refreshIssue} feedbackVisible={props.startupHome !== false}
     header={props.deloadHeader ?? <HomeTrainingHeader analysis={analysis} protection={protection} />}
     appliedScheduleName={shown.schedule?.appliedVersion != null

@@ -93,7 +93,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
       </div> : <>
         {privateReview ? <p id="auth-eligibility" className={styles.eligibility}>허용된 검수 계정의 이메일로 로그인해 주세요.</p> : <>
           <p id="auth-eligibility" className={styles.eligibility}>만 14세 이상 이용할 수 있는 무료 공개 테스트베드예요. 운영 중 데이터가 초기화될 수 있어요.</p>
-          <Button shape="control" className={styles.google} pending={busy} aria-describedby="auth-eligibility" onClick={() => controller.googleLogin()}>
+          <Button className={styles.google} pending={busy} aria-describedby="auth-eligibility" onClick={() => controller.googleLogin()}>
             <img src={googleG} width="18" height="18" alt="" />
             {state.pending === 'google' ? 'Google로 이동 중…' : 'Google로 계속하기'}
           </Button>
@@ -127,7 +127,7 @@ export function LoginScreens({ state, controller, now, onLegal, legalLinks = leg
       </div> : <div className="stack">
         {challenge ? <ActionButton appearance="primary" type="submit" disabled={!busy && submitDisabled}
           pending={busy} loading={state.pending === 'verify'}>{submitLabel}</ActionButton> :
-          <Button variant="primary" shape="control" type="submit" disabled={!busy && submitDisabled} pending={busy}
+          <Button variant="primary" type="submit" disabled={!busy && submitDisabled} pending={busy}
             aria-describedby={demo ? 'auth-eligibility auth-demo-notice' : 'auth-eligibility'}>{submitLabel}</Button>}
       </div>}
     </form>

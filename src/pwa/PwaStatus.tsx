@@ -114,7 +114,7 @@ export function PwaStatusView({ version, release, standalone = false, ios = fals
           <p>메뉴가 없다면 <span>Android Chrome</span>이나 <span>PC Chrome·Edge</span>에서 열어 주세요.</p>
         </div>}
         <p className={`small muted ${styles.installCopy}`}>설치 후 앱을 열고 인터넷에 연결된 상태에서<br />처음 이용해 주세요.</p>
-        <Button variant={onInstall ? 'primary' : 'neutral'} onClick={onInstall ? () => void install() : close}>{onInstall ? '설치' : '닫기'}</Button>
+        {onInstall && <Button variant="primary" onClick={() => void install()}>설치</Button>}
       </div>
     </Dialog>}
     <Toast toast={feedback.toast} onDismiss={feedback.dismiss} bottomClearance="var(--tabs-height, 56px)" />

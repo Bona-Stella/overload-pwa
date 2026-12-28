@@ -31,7 +31,7 @@ export async function auditMessageDialog({ send, evaluate }, use, expectedTone) 
           return getComputedStyle(dialog.parentElement).getPropertyValue('--radius-card').trim();
         }
         const title = dialog.querySelector('[data-dialog-heading]'), icon = dialog.querySelector('[data-feedback-icon]');
-        const actions = [...dialog.querySelectorAll('button:not([data-close-text]), button[data-modal-neutral], button[data-appearance]')];
+        const actions = [...dialog.querySelectorAll('button:not([data-dialog-close]), button[data-modal-neutral], button[data-appearance]')];
         const descriptions = [...dialog.querySelectorAll(':scope > [data-dialog-description], :scope > p, :scope > .stack > p')];
         const descriptionBlocks = dialog.querySelectorAll(':scope > :is([data-dialog-description], p, ul, .notice), :scope > .stack > :is([data-dialog-description], p, ul, .notice)');
         const actionGaps = [...descriptionBlocks].flatMap(block => {
